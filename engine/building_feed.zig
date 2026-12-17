@@ -116,7 +116,7 @@ fn updateStock(map: *const Map, herd: *const Herd, data: *const Data, rows: anyt
         if (b.diet != .carnivore) continue;
         const f = &stock[cursor];
         cursor += 1;
-        f.* = .{ .left_s = f.left_s, .paused = f.paused };
+        f.* = .{ .lot = row.id, .left_s = f.left_s, .paused = f.paused };
         var kg: f64 = 0;
         if (row.feeding and row.ready <= tick) {
             var sides = Sides.start(b, row.site);
@@ -265,6 +265,8 @@ pub const Update = struct {
                 },
                 .carnivore => {
                     if (gate_index >= herd.stock.feeders.len) return error.InvalidStockFeeder;
+                    // Derived from immutable lot identities, even after loading.
+                    herd.stock.feeders[gate_index].lot = row.id;
                     const f = herd.stock.feeders[gate_index];
                     if (f.left_s > @max(first_s, herd.kernel.tune.Game_DAY_LENGTH * 0.25)) return error.InvalidStockFeeder;
                     gate_index += 1;
@@ -441,4 +443,24 @@ test "livestock gates keep clocks by building id, open on completion and respect
     try t.expectEqual(-1, closed.cell);
     try t.expectEqual(left, closed.left_s);
     try Update.validate(m, &herd, data, rows[1..], 77);
+}
+
+pub const Balance = struct { need: f64, supply: f64 };
+
+/// Daily kilograms shown in the feeder inspector. Demand.gather accounts
+/// for swimmers' catch, growth and animals carried out of the enclosure.
+pub fn balance(map: *const Map, herd: *const Herd, data: *const Data, cell: i32) ?Balance {
+    if (cell < 0 or cell >= map.n * map.n) return null;
+    const r = map.region[@intCast(cell)];
+    if (!exhibit(map, r)) return null;
+    var scratch: [dinos.max_slots]Demand = undefined;
+    const need = Demand.gather(map, herd, data, &scratch);
+    const i = std.sort.binarySearch(Demand, need, r, Demand.compare) orelse return null;
+    var gates: u32 = 0;
+    for (herd.stock.feeders) |gate| {
+        if (gate.on and gate.cell >= 0 and map.region[@intCast(gate.cell)] == r) gates += 1;
+    }
+    // Four releases per day at equal odds of a goat or a pig.
+    const kinds = &herd.stock.kinds;
+    return .{ .need = need[i].kg, .supply = @as(f64, @floatFromInt(gates)) * 2 * (kinds[sp.GOAT].meat_kg + kinds[sp.PIG].meat_kg) };
 }

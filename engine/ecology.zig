@@ -301,10 +301,15 @@ pub const State = struct {
 // Append to DIN1. No host padding or pointers enter a checkpoint.
 // Only writes when live state requires this extension.
 const tag = "ECO1";
+const feeder_tag = "ECO2";
+const social_fields = std.meta.fieldNames(@import("stock.zig").Social);
 pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     const wild = &batch.ecology;
     const k = batch.kernel;
-    try out.writeAll(tag);
+    const sources = for (k.s_live, 0..) |live, id| {
+        if (live != 0 and batch.stock.social[id].source_lot != 0) break true;
+    } else false;
+    try out.writeAll(if (sources) feeder_tag else tag);
     const limit = park.world.get().map.flags.len;
     for (k.d_live, 0..) |live, id| {
         if (live == 0) continue;
@@ -317,7 +322,9 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
         if (live == 0) continue;
         const data = batch.stock.social[id];
         try data.check();
-        try encode(out, data);
+        inline for (social_fields) |field| {
+            if (sources or !std.mem.eql(u8, field, "source_lot")) try encode(out, @field(data, field));
+        }
     }
     try encode(out, wild.lost_trees);
     try encode(out, @as(u32, @intCast(wild.plants.items.len)));
@@ -332,7 +339,9 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     for (wild.nests.items) |n| try encode(out, n);
 }
 pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
-    if (!std.mem.eql(u8, try in.take(tag.len), tag)) return error.InvalidDinoLength;
+    const fmt = try in.take(tag.len);
+    const sources = std.mem.eql(u8, fmt, feeder_tag);
+    if (!sources and !std.mem.eql(u8, fmt, tag)) return error.InvalidDinoLength;
     const k = batch.kernel;
     const limit = park.world.get().map.flags.len;
     for (k.d_live, 0..) |live, id| {
@@ -346,7 +355,9 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
     if (batch.stock.next_band == 0) return error.InvalidAnimalRecord;
     for (k.s_live, 0..) |live, id| {
         if (live == 0) continue;
-        try decode(in, &batch.stock.social[id]);
+        inline for (social_fields) |field| {
+            if (sources or !std.mem.eql(u8, field, "source_lot")) try decode(in, &@field(batch.stock.social[id], field));
+        }
         try batch.stock.social[id].check();
     }
     try decode(in, &wild.lost_trees);

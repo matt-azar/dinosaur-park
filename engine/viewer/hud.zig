@@ -90,6 +90,9 @@ pub const Action = union(enum) {
     walk_view,
     survival: @import("survival.zig").Action,
     story: @import("../story.zig").Request,
+    challenge: @import("scenario.zig").Action,
+    staff: staff.Action,
+    park_control: @import("report.zig").Action,
     editor: @import("mission_editor.zig").Action,
     guests: @import("guests.zig").Action,
     animal_action: @import("animal.zig").Action,
@@ -165,6 +168,11 @@ pub const Ui = struct {
     pressed: ?Action = null,
     panel: Panel = .none,
     survival: @import("survival.zig").Ui = .{},
+    park_control: @import("report.zig").Ui = .{},
+    challenge: @import("scenario.zig").Ui = .{},
+    awards: @import("../achievements.zig").State = .{},
+    show_awards: bool = false,
+    mode: @import("../progress.zig").Mode = .park,
     mission_best: u64 = 0,
     guests: @import("guests.zig").Ui = .{},
     animal: @import("animal.zig").Ui = .{},
@@ -532,96 +540,6 @@ fn visitorCards(c: Canvas, report: visits.Report, paused: bool) !void {
     try controls(c, &.{ .{ "Previous party", .previous }, .{ "Next party", .next }, .{ "Next guest", .member }, .{ "Finances", .{ .key = 'f' } }, .{ "Done", .close } });
 }
 
-fn workerDetails(c: Canvas, x: f32, y: f32, worker: staff.Worker) !void {
-    const left = x + 18;
-    const right = left + 282;
-    var buf: [48]u8 = undefined;
-    const number = try std.fmt.bufPrint(&buf, "#{d}", .{worker.number});
-    try c.label(right - font.width(number), y + 15, number, ink);
-    const room = 272 - font.width(number);
-    try c.label(left, y + 15, caption(&buf, @tagName(worker.role), room), teal);
-    try c.box(x + 12, y + 39, 294, 29, 6, if (worker.blocked) madder else teal);
-    const mode = if (worker.blocked) "BLOCKED" else @tagName(worker.phase);
-    try c.label(left + 5, y + 46, caption(&buf, mode, 133), paper);
-    const task = switch (worker.phase) {
-        .outbound, .working, .returning, .delivering => caption(&buf, @tagName(worker.task), 128),
-        .boarding, .driving, .calling, .touring => try std.fmt.bufPrint(&buf, "{d} RIDERS", .{worker.seats}),
-        .idle => if (worker.position == null) "NO ACCESS" else if (worker.parked) "AT BASE" else "ON CALL",
-    };
-    try c.label(right - 5 - font.width(task), y + 46, task, paper);
-    try total(c, left, y + 78, "POST", worker.lot);
-    if (worker.shift) |shift| {
-        const change = try std.fmt.bufPrint(&buf, "{d}S", .{worker.seconds});
-        try c.label(left, y + 102, if (shift == 0) "EARLY SHIFT" else "LATE SHIFT", ink);
-        const status: []const u8 = if (worker.handover) "HANDOVER" else if (font.width(change) <= 136) change else "ON DUTY";
-        try c.label(right - font.width(status), y + 102, status, teal);
-    } else {
-        try c.label(left, y + 102, "FIXED SHIFT", ink);
-    }
-    if (worker.role == .bus or worker.role == .tour) {
-        try total(c, left, y + 126, "TRIPS", worker.trips);
-    } else {
-        try total(c, left, y + 126, "JOBS DONE", worker.finished);
-    }
-}
-
-fn staffCards(c: Canvas, report: staff.Report, paused: bool) !void {
-    const y: f32 = margin + bar_height + 10;
-    const left = margin + 18;
-    var buf: [64]u8 = undefined;
-    try c.plate(margin, y, 318, 300);
-    try c.title(left, y + 13, "Staff", 17, teal);
-    const status: []const u8 = if (report.fixed()) "FIXED" else "PER DAY";
-    try c.label(left + 282 - font.width(status), y + 15, status, ink);
-    try c.box(margin + 12, y + 39, 294, 29, 6, teal);
-    var money: [28]u8 = undefined;
-    const cost = if (report.role != null) dollars(&money, report.wage, 86) else "SALARY";
-    try c.label(left + 5, y + 46, caption(&buf, if (report.role) |role| @tagName(role) else "MEDICAL", 260 - font.width(cost)), paper);
-    try c.label(left + 277 - font.width(cost), y + 46, cost, paper);
-    try total(c, left, y + 78, "EMPLOYED", report.filled);
-    try total(c, left, y + 102, "VACANCIES", report.capacity -| report.filled);
-    const feedback: []const u8 = switch (report.feedback) {
-        .rejected => |why| reason(buf[0..21], why),
-        .applied => "ROSTER UPDATED",
-        .ready => if (report.capacity == 0) "NO COMPLETED POSTS" else if (report.fixed()) "FIXED STAFFING" else "ADJUST STAFF BELOW",
-    };
-    try c.label(left, y + 126, feedback, if (report.feedback == .rejected) madder else teal);
-    try c.rect(left, y + 151, 282, 1, ochre);
-    try c.label(left, y + 163, "STAFF HOUSING", teal);
-    const bill = &report.bill;
-    const beds = try std.fmt.bufPrint(&buf, "{d} OF {d}", .{ bill.lodged, bill.beds });
-    try c.label(left, y + 188, "BEDS", ink);
-    try c.label(left + 282 - font.width(beds), y + 188, beds, teal);
-    try total(c, left, y + 210, "IN HOTELS", bill.hotel);
-    try total(c, left, y + 232, "COMMUTERS", bill.commuters);
-    try figure(c, left, y + 254, 282, "TRAVEL PER DAY", @intCast(bill.transport));
-    try figure(c, left, y + 276, 282, "WAGES PER DAY", @intCast(bill.crew_wages));
-
-    const x = c.width - margin - 318;
-    const right = x + 18;
-    try c.plate(x, y, 318, 300);
-    if (report.worker) |worker| {
-        try workerDetails(c, x, y, worker);
-    } else {
-        try c.label(right, y + 15, "NO STAFF ON DUTY", teal);
-        if (report.capacity == 0) {
-            try c.label(right, y + 49, "COMPLETE A BUILDING", ink);
-            try c.label(right, y + 73, "FOR THIS DEPARTMENT", ink);
-        } else {
-            try c.label(right, y + 49, "HIRE TO FILL A VACANCY", ink);
-        }
-    }
-    try c.rect(right, y + 151, 282, 1, ochre);
-    try c.label(right, y + 163, "PARK OPERATIONS", teal);
-    try total(c, right, y + 188, "OPEN ORDERS", report.orders);
-    try total(c, right, y + 210, "BUS LINES", report.lines);
-    try total(c, right, y + 232, "ABOARD NOW", report.aboard);
-    try total(c, right, y + 254, "BUS BOARDINGS", report.boardings);
-    try total(c, right, y + 276, "SAFARIS", report.tours);
-    _ = paused;
-    try controls(c, &.{ .{ "Previous", .previous }, .{ "Next role", .next }, .{ "Next worker", .member }, .{ "Dismiss", .{ .key = '-' } }, .{ "Hire", .{ .key = '=' } }, .{ "Done", .close } });
-}
-
 test "plates append unlit clip-space triangles and leave the world untouched" {
     const t = std.testing;
     var mesh = geo.Mesh.init(t.allocator);
@@ -898,28 +816,6 @@ fn controls(c: Canvas, items: []const Control) !void {
     for (items, 0..) |item, i| try c.button(x + 10 + f(i) * 116, y + 10, 112, 36, item[0], item[1], i + 1 == items.len);
 }
 
-fn inspection(c: Canvas, w: *Simulation) !void {
-    const id = c.ui.inspected orelse return;
-    const b = w.buildings.get(id) orelse {
-        c.ui.panel = .none;
-        return;
-    };
-    const data = w.catalog.?.data();
-    const def = b.definition(data);
-    var buf: [144]u8 = undefined;
-    try c.plate(16, 90, 354, 335);
-    try c.picture(32, 108, 74, def.id);
-    try c.title(118, 119, "Building", 18, teal);
-    try c.text(118, 150, if (b.ready > w.time.tick) "Under construction" else "Complete", 12, ink);
-    try c.button(312, 105, 42, 32, "X", .close, false);
-    try c.centered(29, 199, 328, def.name, 17, teal);
-    try c.paragraph(36, 233, 312, def.desc, 4);
-    try c.text(36, 325, try print(&buf, "Daily upkeep   ${d}", .{def.upkeep}), 12, ink);
-    try c.text(36, 350, try print(&buf, "Lot #{d}   •   {d} x {d} cells", .{ id, def.size[0], def.size[1] }), 11, teal);
-    try c.button(32, 378, 151, 32, "Move", .move, true);
-    try c.button(193, 378, 161, 32, "Demolish...", .remove, false);
-}
-
 fn animalCard(c: Canvas, info: Info, id: u32, world: ?*Simulation, orbit: Orbit) !void {
     var buf: [80]u8 = undefined;
     var name: Text = "Dinosaur";
@@ -955,14 +851,21 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     if (width < 160 or height < 90) return;
     ui.scale = @min(ui.settings.scale, f(width) / 900, f(height) / 580);
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
-    if (ui.menu != null) {
+    if (ui.show_awards) {
+        try @import("scenario.zig").browse(c);
+    } else if (ui.menu != null) {
         _ = c.area(0, 0, c.width, c.height, .block);
         try @import("menu.zig").draw(c);
+    } else if (world != null and ui.challenge.modal(world.?)) {
+        try @import("scenario.zig").dialog(c, world.?);
+    } else if (world != null and world.?.scenario.mission() and world.?.scenario.status == .running) {
+        try @import("mission.zig").draw(c, world.?);
     } else if (world != null and world.?.owner.active()) {
         try @import("walk.zig").panel(c, world.?);
         try panels(c, world.?);
     } else {
         try park_hud.status(c, info, world);
+        if (world) |w| if (info.finances == null and info.roster == null and info.visitors == null) try @import("scenario.zig").objective(c, w);
         if (world) |w| if (w.scenario.status == .editing and ui.panel == .none and info.visitors == null and info.roster == null and info.finances == null) try @import("mission_editor.zig").draw(c, w, orbit);
         if (ui.settings.stats and ui.fps != 0) {
             const x = c.width - 121;
@@ -975,7 +878,9 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         } else if (info.visitors) |v| {
             if (world) |w| try @import("guests.zig").draw(c, w, v) else try visitorCards(c, v, info.paused);
         } else if (info.roster) |r| {
-            try staffCards(c, r, info.paused);
+            try park_hud.dock(c, info, world);
+            if (world) |w| try park_hud.navigation(c, w, orbit, false);
+            try staff.draw(c, r, world);
         } else {
             try park_hud.dock(c, info, world);
             if (world) |w| {
@@ -998,7 +903,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             }
         }
     }
-    if (ui.menu == null) if (world) |w| {
+    if (!ui.show_awards and ui.menu == null) if (world) |w| {
         if (w.story.talk != null) {
             _ = c.area(0, 0, c.width, c.height, .block);
             try @import("story.zig").dialog(c, w);
@@ -1034,7 +939,7 @@ fn panels(c: Canvas, w: *Simulation) !void {
         .dinosaurs => try @import("hatchery.zig").draw(c.besideDock(), w),
         .feedback => try @import("report.zig").feedback(c, w),
         .report => try @import("report.zig").draw(c, w),
-        .inspection => try inspection(c.besideDock(), w),
+        .inspection => try @import("inspection.zig").draw(c, w),
         .paleo => try @import("paleo.zig").draw(c.besideDock(), w),
         .engineering => try @import("development.zig").jobs(c.besideDock(), w, .project),
         .goals => if (w.progress.mode == .park) try @import("story.zig").goals(c.besideDock(), w) else try @import("development.zig").goals(c.besideDock(), w),

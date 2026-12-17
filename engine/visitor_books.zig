@@ -1,0 +1,221 @@
+//! Closing statistics for Park & Tickets and the building inspector. The
+//! treasury and guest counters remain the sole records of actual payments.
+const std = @import("std");
+const Sim = @import("simulation.zig").Simulation;
+const records = @import("building_records.zig");
+const payroll = @import("economy_payroll.zig");
+const Data = @import("catalog.zig").Data;
+const codec = @import("visitor_codec.zig");
+const history_days = @import("finance.zig").history_days;
+const Allocator = std.mem.Allocator;
+const Sale = @import("visitor_sales.zig").Sale;
+
+pub const Totals = struct {
+    income: u64 = 0,
+    customers: u64 = 0,
+    refused: u64 = 0,
+    looked: u64 = 0,
+
+    fn covers(self: Totals, prior: Totals) bool {
+        return self.income >= prior.income and self.customers >= prior.customers and self.refused >= prior.refused and self.looked >= prior.looked;
+    }
+    fn since(self: Totals, prior: Totals) Totals {
+        return .{
+            .income = self.income - prior.income,
+            .customers = self.customers - prior.customers,
+            .refused = self.refused - prior.refused,
+            .looked = self.looked - prior.looked,
+        };
+    }
+};
+
+pub const Day = struct {
+    total: Totals,
+    cost: u64,
+
+    pub fn profit(self: Day) i64 {
+        return @as(i64, @intCast(self.total.income)) - @as(i64, @intCast(self.cost));
+    }
+};
+
+pub const Venue = struct {
+    id: u32,
+    uses: u64 = 0,
+    refused: u64 = 0,
+    income: u64 = 0,
+    queue_high: u32 = 0,
+    sold: u64 = 0,
+    // One use is one party (or a member of staff). Count the remaining
+    // buyers separately so buying three souvenirs still counts as one guest.
+    extra: u64 = 0,
+    looked: u64 = 0,
+    morning: Totals = .{},
+    days: [7]?Day = @splat(null),
+
+    pub fn all(v: *const Venue) Totals {
+        return .{ .income = v.income, .customers = v.uses + v.extra, .refused = v.refused, .looked = v.looked };
+    }
+    pub fn today(v: *const Venue) Totals {
+        return v.all().since(v.morning);
+    }
+    pub fn check(v: *const Venue, day: u64) !void {
+        if (v.extra > @as(u128, v.uses) * 4 or v.extra > std.math.maxInt(u64) - v.uses or
+            v.sold > @as(u128, v.uses) * 15 or v.income > std.math.maxInt(i64) or
+            v.looked > std.math.maxInt(i64) or !v.all().covers(v.morning)) return error.InvalidVenueTotals;
+        var remaining = v.morning;
+        var gap = false;
+        for (v.days, 0..) |row, i| {
+            const ended = row orelse {
+                gap = true;
+                continue;
+            };
+            if (gap or i + 1 >= day or !remaining.covers(ended.total) or ended.cost > std.math.maxInt(i64)) return error.InvalidVenueTotals;
+            remaining = remaining.since(ended.total);
+        }
+    }
+    fn close(v: *Venue, cost: u64) void {
+        std.mem.copyBackwards(?Day, v.days[1..], v.days[0 .. v.days.len - 1]);
+        v.days[0] = .{ .total = v.today(), .cost = cost };
+        v.morning = v.all();
+    }
+};
+
+const Item = struct {
+    lot: u32,
+    item: u16,
+    units: u64 = 0,
+    start: u64 = 0,
+
+    fn less(a: Item, b: Item) bool {
+        return a.lot < b.lot or (a.lot == b.lot and a.item < b.item);
+    }
+};
+
+pub const State = struct {
+    // 0 means no reviews yet. Each slot names the same day as its
+    // corresponding row in the existing 60-day treasury history.
+    ratings: [history_days]u16 = @splat(0),
+    items: std.ArrayList(Item) = .empty,
+
+    pub fn deinit(self: *State, a: Allocator) void {
+        self.items.deinit(a);
+        self.* = .{};
+    }
+    pub fn rating(self: *const State, day: u64) ?f64 {
+        const n = self.ratings[day % history_days];
+        return if (n == 0) null else @as(f64, @floatFromInt(n - 1)) / 10_000;
+    }
+
+    fn index(self: *const State, key: Item) usize {
+        var lo: usize = 0;
+        var hi = self.items.items.len;
+        while (lo < hi) {
+            const i = (lo + hi) / 2;
+            if (self.items.items[i].less(key)) lo = i + 1 else hi = i;
+        }
+        return lo;
+    }
+    pub fn sold(self: *const State, lot: u32, item: u16, today: bool) u64 {
+        const key = Item{ .lot = lot, .item = item };
+        const i = self.index(key);
+        if (i == self.items.items.len or key.less(self.items.items[i])) return 0;
+        const row = self.items.items[i];
+        return if (today) row.units - row.start else row.units;
+    }
+    pub fn erase(self: *State, lot: u32) void {
+        const i = self.index(.{ .lot = lot, .item = 0 });
+        var j = i;
+        while (j < self.items.items.len and self.items.items[j].lot == lot) j += 1;
+        self.items.replaceRangeAssumeCapacity(i, j - i, &.{});
+    }
+
+    pub fn record(self: *State, a: Allocator, v: *Venue, sale: *const Sale) !void {
+        if (sale.browsed != 0) {
+            try self.items.ensureUnusedCapacity(a, 15);
+            for (sale.items, sale.extras) |first, more| {
+                for ([_]?u16{first} ++ more) |maybe| {
+                    const item = maybe orelse continue;
+                    const key = Item{ .lot = v.id, .item = item };
+                    const i = self.index(key);
+                    if (i == self.items.items.len or key.less(self.items.items[i])) self.items.insertAssumeCapacity(i, key);
+                    self.items.items[i].units += 1;
+                    v.sold += 1;
+                }
+            }
+            v.looked += @popCount(sale.browsed & ~(sale.served | sale.refused));
+        }
+        v.extra += @popCount(sale.served) -| 1;
+    }
+
+    pub fn write(self: *const State, w: *std.Io.Writer) !void {
+        if (self.items.items.len == 0 and std.mem.allEqual(u16, &self.ratings, 0)) return;
+        try w.writeAll("DAY1");
+        try codec.put(w, self.ratings);
+        try codec.put(w, @as(u32, @intCast(self.items.items.len)));
+        for (self.items.items) |row| try codec.put(w, row);
+    }
+    pub fn read(self: *State, a: Allocator, r: *std.Io.Reader, venues: []const Venue, table: *const records.Table, data: *const Data) !void {
+        var count: u32 = 0;
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "DAY1")) {
+            r.toss(4);
+            self.ratings = try codec.take(@TypeOf(self.ratings), r);
+            for (self.ratings) |n| if (n > 10_001) return error.InvalidVenueTotals;
+            count = try codec.take(u32, r);
+            if (count > venues.len * 256) return error.InvalidVenueTotals;
+        }
+        var vi: usize = 0;
+        var units: u128 = 0;
+        for (0..count) |i| {
+            const row = try codec.take(Item, r);
+            if (row.units == 0 or row.start > row.units or (i != 0 and !self.items.items[i - 1].less(row))) return error.InvalidVenueTotals;
+            while (vi < venues.len and venues[vi].id < row.lot) : (vi += 1) {
+                if (units != venues[vi].sold) return error.InvalidVenueTotals;
+                units = 0;
+            }
+            if (vi == venues.len or venues[vi].id != row.lot or row.item >= table.get(row.lot).?.definition(data).items.len) return error.InvalidVenueTotals;
+            units += row.units;
+            try self.items.append(a, row);
+        }
+        for (venues[vi..]) |*v| {
+            if (units != v.sold) return error.InvalidVenueTotals;
+            units = 0;
+        }
+    }
+};
+
+pub fn upkeep(s: *const Sim, e: records.Entry) u32 {
+    const data = s.catalog.?.data();
+    const b = e.definition(data);
+    if (b.kind == .entrance) for (s.buildings.rows.items) |row| {
+        if (row.id >= e.id) break;
+        if (row.ready <= s.time.tick and row.definition(data).kind == .entrance) return data.settings.second_entrance_upkeep;
+    };
+    return b.upkeep;
+}
+
+pub fn dailyCost(s: *const Sim, e: records.Entry, bill: *const payroll.Bill) u64 {
+    const data = s.catalog.?.data();
+    const b = e.definition(data);
+    const base: u64 = upkeep(s, e);
+    const role = payroll.Role.fromKind(b.kind) orelse return base + b.salaries;
+    const count = @max(1, s.buildings.count(data, b.kind, s.time.tick));
+    const wages = @as(u64, bill.filled.get(role)) * role.wage(data);
+    return base + (wages + count / 2) / count;
+}
+
+// Called immediately after the regular treasury has charged wages and upkeep.
+// Even an empty shop has a cost and belongs in the seven-day chart.
+pub fn close(s: *Sim) !void {
+    const v = &s.visits;
+    const day = s.economy.?.day - 1;
+    v.books.ratings[day % history_days] = if (v.rating()) |value| 1 + @as(u16, @intFromFloat(@round(value * 10_000))) else 0;
+    const bill = @import("economy.zig").projected(s);
+    for (s.buildings.rows.items) |lot| {
+        if (lot.ready > s.time.tick) continue;
+        const b = lot.definition(s.catalog.?.data());
+        if (b.price == 0 and b.meal_price == 0 and b.items.len == 0) continue;
+        const venue = try v.venue(s.allocator, lot.id);
+        venue.close(dailyCost(s, lot, &bill));
+    }
+    for (v.books.items.items) |*item| item.start = item.units;
+}

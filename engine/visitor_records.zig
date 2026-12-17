@@ -175,14 +175,8 @@ pub const Summary = struct {
 };
 
 pub const Litter = struct { cell: i32, tick: u64 };
-pub const Venue = struct {
-    id: u32,
-    uses: u64 = 0,
-    refused: u64 = 0,
-    income: u64 = 0,
-    queue_high: u32 = 0,
-    sold: u64 = 0,
-};
+const books = @import("visitor_books.zig");
+pub const Venue = books.Venue;
 
 /// Transient counts. Rebuilt from the parties in admission order each tick.
 pub const Load = struct {
@@ -204,6 +198,7 @@ pub const Visits = struct {
     parties: std.ArrayList(Party) = .empty,
     litter: std.ArrayList(Litter) = .empty,
     venues: std.ArrayList(Venue) = .empty,
+    books: books.State = .{},
     graph: Graph = .{},
     loads: std.ArrayList(Load) = .empty,
     reachable: std.ArrayList(i32) = .empty,
@@ -218,6 +213,7 @@ pub const Visits = struct {
         self.parties.deinit(a);
         self.litter.deinit(a);
         self.venues.deinit(a);
+        self.books.deinit(a);
         self.loads.deinit(a);
         self.reachable.deinit(a);
         self.* = .{};
@@ -253,9 +249,21 @@ pub const Visits = struct {
         }
         return false;
     }
+    fn venueIndex(self: *const Visits, id: u32) usize {
+        var lo: usize = 0;
+        var hi = self.venues.items.len;
+        while (lo < hi) {
+            const i = (lo + hi) / 2;
+            if (self.venues.items[i].id < id) lo = i + 1 else hi = i;
+        }
+        return lo;
+    }
+    pub fn receipts(self: *const Visits, id: u32) ?*const Venue {
+        const i = self.venueIndex(id);
+        return if (i < self.venues.items.len and self.venues.items[i].id == id) &self.venues.items[i] else null;
+    }
     pub fn venue(self: *Visits, a: Allocator, id: u32) !*Venue {
-        var index: usize = 0;
-        while (index < self.venues.items.len and self.venues.items[index].id < id) index += 1;
+        const index = self.venueIndex(id);
         if (index == self.venues.items.len or self.venues.items[index].id != id) {
             if (self.venues.items.len >= @import("building_records.zig").limit) return error.BuildingLimit;
             try self.venues.insert(a, index, .{ .id = id });
@@ -263,6 +271,7 @@ pub const Visits = struct {
         return &self.venues.items[index];
     }
     pub fn eraseLot(self: *Visits, id: u32) void {
+        self.books.erase(id);
         for (self.venues.items, 0..) |v, i| {
             if (v.id == id) {
                 _ = self.venues.orderedRemove(i);
@@ -285,6 +294,7 @@ pub const Visits = struct {
         }
         try self.feedback.write(w);
         try self.exhibits.write(w);
+        try self.books.write(w);
         try self.exposure.write(w);
     }
 
@@ -332,6 +342,7 @@ pub const Visits = struct {
         for (0..venues) |_| {
             const v = try codec.take(Venue, &r);
             if (v.id <= prev or table.get(v.id) == null or v.income > s.spent or v.uses > s.services) return error.InvalidVenueTotals;
+            try v.check(ledger.day);
             try result.venues.append(a, v);
             prev = v.id;
         }
@@ -354,6 +365,7 @@ pub const Visits = struct {
             if (result.stats.recent_count != result.feedback.count or result.stats.recent_rating != recent) return error.InvalidFeedback;
         }
         try result.exhibits.read(a, &r, now, revision);
+        try result.books.read(a, &r, result.venues.items, table, data);
         try result.exposure.read(a, &r, used);
         return result;
     }

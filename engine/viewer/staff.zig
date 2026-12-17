@@ -12,7 +12,22 @@ const economy = @import("../economy.zig");
 const entities = @import("../entities.zig");
 const HZ = @import("../clock.zig").HZ;
 
-const Role = payroll.Role;
+pub const Role = payroll.Role;
+const hud = @import("hud.zig");
+const Simulation = @import("../simulation.zig").Simulation;
+const operations = @import("../operations.zig");
+pub const Page = enum { staff, shifts, vehicles, dispatch, repairs, transport };
+pub const Action = union(enum) {
+    page: Page,
+    role: Role,
+    change: struct { role: Role, hire: bool },
+    inspect: entities.Handle,
+    next,
+    request: operations.Dispatch,
+    contractor: u32,
+};
+pub const draw = @import("roster.zig").draw;
+
 const roles = std.enums.values(Role);
 pub const pages = roles.len + 1; // clinics have their own fixed-salary medics
 
@@ -35,6 +50,10 @@ pub const Worker = struct {
 };
 
 pub const Report = struct {
+    page: Page = .staff,
+    selected: ?entities.Handle = null,
+    commuter: ?entities.Handle = null,
+
     role: ?Role,
     wage: u32,
     capacity: u32,
@@ -73,8 +92,12 @@ const Focus = struct {
 
 pub const Panel = struct {
     return_to: Orbit,
+    page: Page = .staff,
+    // Only an explicit inspection should pull the view away from the park.
+    following: bool = false,
     role: ?Role = .ranger,
     selected: ?entities.Handle = null,
+    commuter: ?entities.Handle = null,
     vehicle_camera: ?bool = null,
     feedback: Feedback = .ready,
 
@@ -91,7 +114,72 @@ pub const Panel = struct {
         return panel;
     }
 
+    fn choose(self: *Panel, h: entities.Handle, w: *const Simulation) !void {
+        const actor = w.ops.find(h) orelse for (w.ops.actors.items) |*a| {
+            if (a.duty.change) |other| if (other.person.eql(h)) break a;
+        } else return error.EmployeeUnavailable;
+        self.commuter = if (actor.duty.person.eql(h)) null else h;
+        self.selected = actor.duty.person;
+        self.role = actor.duty.post.job;
+        self.page = if (h.kind == .vehicle) .vehicles else .shifts;
+        self.following = true;
+        self.feedback = .ready;
+    }
+    pub fn inspect(orbit: *Orbit, w: *const Simulation, h: entities.Handle) !Panel {
+        const before = orbit.*;
+        errdefer orbit.* = before;
+        var panel = init(orbit, w.ops.actors.items);
+        try panel.choose(h, w);
+        return panel;
+    }
+    pub fn click(self: *Panel, ui: *hud.Ui, w: *Simulation, action: Action) !void {
+        self.feedback = .ready;
+        self.commuter = null;
+        switch (action) {
+            .page => |p| {
+                self.page = p;
+                self.following = false;
+                self.vehicle_camera = null;
+                if (p == .vehicles) for (w.ops.actors.items) |*a| {
+                    if (a.duty.person.kind != .vehicle) continue;
+                    self.role = a.duty.post.job;
+                    self.selected = a.duty.person;
+                    break;
+                };
+            },
+            .role => |r| {
+                self.page = .shifts;
+                self.role = r;
+                self.selected = null;
+                self.following = true;
+            },
+            .change => |change| {
+                if (self.role != change.role) self.selected = null;
+                self.role = change.role;
+                try self.adjust(w, change.hire);
+                return;
+            },
+            .inspect => |h| try self.choose(h, w),
+            .next => self.nextWorker(w.ops.actors.items),
+            .request => |order| {
+                try w.submit(.{ .dispatch = order });
+                self.feedback = .applied;
+                ui.message("Work order added to Dispatch.");
+                return;
+            },
+            .contractor => |id| {
+                try w.submit(.{ .contract = id });
+                self.feedback = .applied;
+                ui.message("Contractor finished the repairs.");
+                return;
+            },
+        }
+        ui.scroll = 0;
+    }
     pub fn cycle(self: *Panel, backwards: bool) void {
+        self.page = .shifts;
+        self.following = true;
+        self.commuter = null;
         const current: usize = if (self.role) |role| @backingInt(role) else roles.len;
         const index = (current + if (backwards) pages - 1 else 1) % pages;
         self.role = if (index < roles.len) roles[index] else null;
@@ -107,7 +195,7 @@ pub const Panel = struct {
         for (actors) |*actor| {
             const d = &actor.duty;
             result.aboard += d.seats;
-            if (d.post.job != self.role) continue;
+            if (d.post.job != self.role or (self.page == .vehicles and d.person.kind != .vehicle)) continue;
             result.count += 1;
             const match = self.selected != null and d.person.eql(self.selected.?);
             if (result.duty == null or next or (match and !advance)) {
@@ -121,6 +209,9 @@ pub const Panel = struct {
     }
 
     pub fn nextWorker(self: *Panel, actors: []const records.Actor) void {
+        if (self.page != .vehicles) self.page = .shifts;
+        self.following = true;
+        self.commuter = null;
         // Handles a second key press before the next frame has been drawn.
         if (self.selected == null) _ = self.focus(actors, false);
         _ = self.focus(actors, true);
@@ -130,6 +221,8 @@ pub const Panel = struct {
         const bill = economy.projected(world);
         const roster = self.focus(world.ops.actors.items, false);
         var result = Report{
+            .page = self.page,
+            .selected = self.selected,
             .role = self.role,
             .wage = if (self.role) |job| job.wage(world.catalog.?.data()) else 0,
             .capacity = if (self.role) |job| bill.capacity.get(job) else roster.count,
@@ -143,7 +236,13 @@ pub const Panel = struct {
             .feedback = self.feedback,
         };
         const d = roster.duty orelse return result;
-        const e = world.population.?.registry.get(d.person) orelse return result;
+        if (self.commuter) |h| {
+            if (d.change == null or !d.change.?.person.eql(h)) self.commuter = null;
+        }
+        result.commuter = self.commuter;
+        const reg = &world.population.?.registry;
+        const person = reg.get(self.commuter orelse d.person) orelse return result;
+        const e = if (person.vehicle) |carrier| reg.get(carrier) orelse person else person;
         result.worker = .{
             .role = d.post.role,
             .number = roster.number,
@@ -157,7 +256,7 @@ pub const Panel = struct {
             .seats = d.seats,
             .trips = d.trips,
             .finished = d.finished,
-            .vehicle = d.person.kind == .vehicle,
+            .vehicle = self.commuter == null and d.person.kind == .vehicle,
             .parked = !e.visible,
             .position = if (e.visible or d.base >= 0) residents.dutyPosition(e, world.time.alpha()) else null,
         };
@@ -165,6 +264,7 @@ pub const Panel = struct {
     }
 
     pub fn track(self: *Panel, orbit: *Orbit, worker: Worker) void {
+        if (!self.following) return;
         const base = worker.position orelse return;
         if (self.vehicle_camera != worker.vehicle) {
             orbit.distance = if (worker.vehicle) 22 else 11;

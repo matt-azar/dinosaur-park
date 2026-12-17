@@ -408,7 +408,10 @@ pub fn advance(s: *Simulation) !void {
     const days = economy.dayTicks(s.catalog.?.data());
     const market = &s.visits.market;
     @import("visitor_viewing.zig").witness(s);
-    if (now % days == 0) try morning(s, days);
+    if (now % days == 0) {
+        try @import("visitor_books.zig").close(s);
+        try morning(s, days);
+    }
     if (now % HZ == 0 and (market.known or s.buildings.open or s.population.?.herd.slots > 0 or s.buildings.rows.items.len > 0)) watch(s);
     const dt = 1 / @as(f64, @floatFromInt(days));
     market.reputation += (market.target - market.reputation) * (1 - @exp(-0.2 * dt));

@@ -41,6 +41,21 @@ pub fn draw(c: anytype) !void {
 }
 
 fn game(c: anytype, x: f32, y: f32) !void {
+    const level = &c.ui.challenge;
+    if (level.id.mission() or level.editing) {
+        try c.title(x, y + 143, level.id.definition().title, 21, teal);
+        try c.text(x, y + 184, if (level.editing) "Designs are saved separately in Developer tools." else "Missions use timed runs. Retrying starts at the beginning.", 14, ink);
+        if (level.editing) {
+            try c.button(x, y + 226, 220, 40, "Save island", .{ .editor = .save }, true);
+            try c.button(x + 236, y + 226, 220, 40, "Save and play", .{ .editor = .save_play }, false);
+        } else {
+            try c.button(x, y + 226, 220, 40, "Retry", .{ .challenge = .retry }, true);
+            try c.button(x + 236, y + 226, 220, 40, "Try another", .{ .challenge = .choose }, false);
+        }
+        try c.button(x, y + 463, 275, 36, if (level.editing) "Developer tools" else "Return to title", if (level.editing) .{ .editor = .exit } else .to_title, false);
+        try c.button(x + 290, y + 463, 274, 36, "Quit game", .quit, false);
+        return;
+    }
     try c.button(x, y + 132, 180, 40, "Save", .{ .file = .save }, true);
     try c.button(x + 192, y + 132, 180, 40, "Save as", .{ .file = .save_as }, false);
     try c.button(x + 384, y + 132, 180, 40, "Load", .{ .file = .open }, false);
@@ -70,6 +85,7 @@ fn game(c: anytype, x: f32, y: f32) !void {
         try c.text(x + 4, top, row[0], 13, teal);
         try c.text(x + 196, top, row[1], 13, ink);
     }
+    if (level.id != .none) try c.button(x + inner - 138, y + 426, 138, 28, "Retry", .{ .challenge = .retry }, false) else try c.button(x + inner - 138, y + 426, 138, 28, "Achievements", .{ .challenge = .{ .browse = .achievements } }, false);
     if (c.ui.seed) |seed| {
         var buf: [32]u8 = undefined;
         try c.rect(x, y + 428, inner, 1, sand);

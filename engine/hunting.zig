@@ -269,7 +269,8 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
         a.region = @floatFromInt(r);
         stock.counter = try std.math.add(u32, stock.counter, 1);
         a.number = @floatFromInt(stock.counter);
-        _ = try stock.add(a, .{});
+        const id = try stock.add(a, .{});
+        stock.social[id].source_lot = f.lot;
         try regions.put(alloc, r, n + 1);
         f.left_s = k.tune.Game_DAY_LENGTH * 0.25;
         living += 1;

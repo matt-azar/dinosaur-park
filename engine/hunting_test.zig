@@ -153,32 +153,41 @@ test "a nearby goat behind a fence takes no damage and the hunter abandons an is
 
 test "a switched feeder pauses at capacity, waits after a loss, and cannot release onto closed ground" {
     defer park.world.shutdown();
-    var batch = try paddock();
-    defer batch.deinit();
-    const cell = 4 * side + 10;
-    try batch.stock.setFeeders(&.{
-        .{ .cell = cell, .low = 0, .high = 1 },
-        .{ .cell = cell + 1, .on = false },
-        .{ .cell = 8 * side + 4 }, // built
-        .{ .cell = -1 }, // no release side
-    });
-    batch.stock.acc = 0.95;
-    try equal(1, (try run(&batch, 1)).releases);
-    const f = &batch.stock.feeders[0];
-    try equal(120, f.left_s);
-    try equal(0, (try run(&batch, 17)).releases);
-    try expect(f.paused and f.left_s == 8);
-    try equal(1, batch.kernel.stock.used);
-    try batch.stock.remove(0);
-    f.on = false;
-    try equal(0, (try run(&batch, 170)).releases);
-    try expect(!f.paused and f.left_s == 8);
-    f.on = true;
-    try equal(0, (try run(&batch, 90)).releases);
-    try equal(1, (try run(&batch, 60)).releases);
-    try equal(2, batch.stock.counter);
-    try equal(1, batch.kernel.stock.used);
-    try equal(2, batch.kernel.stockRow(0).number);
+    var saved = std.Io.Writer.Allocating.init(testing.allocator);
+    defer saved.deinit();
+    {
+        var batch = try paddock();
+        defer batch.deinit();
+        const cell = 4 * side + 10;
+        try batch.stock.setFeeders(&.{
+            .{ .cell = cell, .low = 0, .high = 1, .lot = 67 },
+            .{ .cell = cell + 1, .on = false },
+            .{ .cell = 8 * side + 4 }, // built
+            .{ .cell = -1 }, // no release side
+        });
+        batch.stock.acc = 0.95;
+        try equal(1, (try run(&batch, 1)).releases);
+        const f = &batch.stock.feeders[0];
+        try equal(120, f.left_s);
+        try equal(0, (try run(&batch, 17)).releases);
+        try expect(f.paused and f.left_s == 8);
+        try equal(1, batch.kernel.stock.used);
+        try batch.stock.remove(0);
+        f.on = false;
+        try equal(0, (try run(&batch, 170)).releases);
+        try expect(!f.paused and f.left_s == 8);
+        f.on = true;
+        try equal(0, (try run(&batch, 90)).releases);
+        try equal(1, (try run(&batch, 60)).releases);
+        try equal(2, batch.stock.counter);
+        try equal(1, batch.kernel.stock.used);
+        try equal(2, batch.kernel.stockRow(0).number);
+        try equal(67, batch.stock.social[0].source_lot);
+        try batch.writeState(&saved.writer);
+    }
+    var restored = try Batch.restore(saved.written());
+    defer restored.deinit();
+    try equal(67, restored.stock.social[0].source_lot);
 }
 
 test "a goat routes to water around a fence and spends real pasture once hydrated" {

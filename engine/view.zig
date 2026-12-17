@@ -2,6 +2,8 @@
 const std = @import("std");
 const park = @import("park");
 const sim = @import("simulation.zig");
+const challenge = @import("viewer/scenario.zig");
+const mission = @import("viewer/mission.zig");
 const walking = @import("viewer/walk.zig");
 const camp_ui = @import("viewer/survival.zig");
 const owner = @import("owner.zig");
@@ -41,13 +43,15 @@ const Options = struct {
     models: ?[]const u8 = null,
     shot: Shot = .{},
     mute: bool = false,
+    challenges: bool = false,
     save_exit: bool = false,
     quality: ?u8 = null,
 
     fn parse(args: []const [:0]const u8) !Options {
         var opts: Options = .{ .file = undefined };
         var i: usize = 1;
-        const title_test = args.len > 1 and std.mem.eql(u8, args[1], "--title-test");
+        opts.challenges = args.len > 1 and std.mem.eql(u8, args[1], "--challenge-test");
+        const title_test = opts.challenges or (args.len > 1 and std.mem.eql(u8, args[1], "--title-test"));
         if (args.len == 1 or title_test or std.mem.eql(u8, args[1], "--title")) {
             opts.file = "";
             opts.save_exit = true;
@@ -122,6 +126,9 @@ const Scene = struct {
     ui: hud.Ui = .{},
     lobby: title.State = .{},
     returning: bool = false,
+    return_page: ?challenge.Page = null,
+    records_active: bool = false,
+    last_survey: ?u64 = null,
     // Only the same immediate choice while the warning is on screen
     // confirms leaving unsaved. Resuming play or loading disarms it.
     failed_exit: ?bool = null,
@@ -165,6 +172,112 @@ const Scene = struct {
         self.ui.scroll = 0;
         self.lobby.page = .home;
         if (self.profile) |dir| self.lobby.refresh(.{ .dir = dir, .alloc = self.mesh.allocator, .io = self.io }) catch |err| files.report(self, err);
+    }
+
+    pub fn syncChallenge(self: *Scene) void {
+        const st = &self.world.scenario;
+        self.ui.mode = self.world.progress.mode;
+        self.ui.challenge = .{ .id = st.id, .editing = st.status == .editing, .practice = st.practice };
+        self.ui.mission_best = if (st.practice) 0 else self.ui.awards.record(st.id);
+        self.last_survey = null;
+    }
+
+    fn updateAwards(self: *Scene) void {
+        if (!self.records_active or self.profile == null or self.world.catalog == null) return;
+        const w = self.world;
+        const tick = w.time.tick / 15;
+        if (self.last_survey == tick and w.scenario.status != .won and w.owner.mode != .fly) return;
+        self.last_survey = tick;
+        const profile = &self.ui.awards;
+        const prior = profile.*;
+        const seconds = std.Io.Timestamp.now(self.io, .real).toSeconds();
+        const day: u32 = @intCast(@max(1, @divFloor(seconds, 86400)));
+        profile.survey(w, day);
+        if (std.meta.eql(prior, profile.*)) return;
+        profile.save(self.mesh.allocator, self.io, self.profile.?) catch {
+            self.records_active = false;
+            self.ui.message("Could not save achievements. Check profile storage.");
+            return;
+        };
+        const level_id = w.scenario.id;
+        if (profile.record(level_id) != prior.record(level_id)) {
+            self.ui.mission_best = profile.record(level_id);
+            self.ui.challenge.new_best = true;
+        }
+        var b: [154]u8 = undefined;
+        for (@import("achievements.zig").catalog) |entry| {
+            if (prior.earned(entry.id) == 0 and profile.earned(entry.id) != 0) {
+                const text = std.fmt.bufPrint(&b, "Achievement   •   {s}", .{entry.title}) catch entry.title;
+                self.ui.message(text);
+                break;
+            }
+        }
+    }
+
+    fn levelList(self: *Scene, page: challenge.Page) void {
+        var u = &self.ui.challenge;
+        u.page = page;
+        u.offset = 0;
+        if (self.ui.at_title) {
+            self.lobby.page = .challenge;
+            if (page == .developer) if (self.profile) |dir| {
+                for (@import("scenario.zig").list, 0..) |def, i| u.available[i] = @import("viewer/designs.zig").available(dir, self.io, def.id);
+            };
+        } else self.ui.show_awards = true;
+    }
+
+    fn challengeAction(self: *Scene, a: challenge.Action) !bool {
+        const ui = &self.ui;
+        switch (a) {
+            .browse => |page| self.levelList(page),
+            .back => if (ui.at_title) {
+                try self.backToMenu();
+            } else {
+                ui.show_awards = false;
+            },
+            .next, .previous => ui.challenge.shift(a == .next),
+            .launch => |req| self.lobby.pending = .{ .challenge = req },
+            .begin => {
+                try self.world.submit(.{ .scenario = .begin });
+                ui.remaining = 0;
+                self.walk = .{};
+                self.just_loaded = true;
+                self.overlay = true;
+            },
+            .summary => {
+                ui.challenge.detail = true;
+                self.overlay = true;
+            },
+            .keep_playing => {
+                ui.challenge.detail = false;
+                ui.challenge.dismissed = self.world.scenario.status == .won or self.world.scenario.status == .lost;
+                self.just_loaded = true;
+            },
+            .choose, .retry => {
+                const st = &self.world.scenario;
+                if (a == .retry) self.lobby.pending = .{ .challenge = .{ .id = st.id, .custom = st.practice } } else self.return_page = if (st.practice) .developer else if (st.mission()) .missions else .exercises;
+                self.returning = true;
+                return false;
+            },
+        }
+        return true;
+    }
+
+    fn missionKey(self: *Scene, code: u32) !bool {
+        const w = self.world;
+        switch (code) {
+            sdl.SDLK_ESCAPE => return self.activate(.menu),
+            sdl.SDLK_F1 => self.overlay = !self.overlay,
+            sdl.SDLK_F3 => return self.activate(.stats),
+            sdl.SDLK_V => if (w.scenario.playingAnimal()) {
+                try w.submit(.{ .scenario = .view });
+            } else {
+                _ = self.issueOwner(.view);
+            },
+            sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE, sdl.SDLK_CAPSLOCK => if (!w.scenario.playingAnimal()) return self.ownerKey(code),
+            else => mission.key(w, code) catch |err| self.ui.message(@errorName(err)),
+        }
+        return true;
     }
 
     fn titleAction(self: *Scene, action: hud.TitleAction) !void {
@@ -264,10 +377,12 @@ const Scene = struct {
         self.ui = .{
             .settings = self.ui.settings,
             .browser = identity,
+            .awards = self.ui.awards,
             .seed = if (self.world.catalog != null) self.world.input.seed else null,
             .map = self.ui.map,
         };
         self.active = true;
+        self.syncChallenge();
         self.overlay = true;
         self.lobby.page = .home;
         if (skipped) self.ui.message("Skipped a damaged save. Loaded an earlier park.");
@@ -291,7 +406,7 @@ const Scene = struct {
         self.active = false;
         park.world.shutdown();
         if (self.models) |lib| lib.resetPark();
-        self.ui = .{ .settings = self.ui.settings, .at_title = true };
+        self.ui = .{ .settings = self.ui.settings, .at_title = true, .awards = self.ui.awards };
         self.editor = .{};
         self.tools = null;
         self.finances = null;
@@ -308,6 +423,8 @@ const Scene = struct {
         self.lobby.exhibit.cycle(true);
         try title.stage(self.renderer, &self.mesh);
         try self.backToMenu();
+        if (self.return_page) |page| self.levelList(page);
+        self.return_page = null;
     }
 
     fn load(self: *Scene) !void {
@@ -429,6 +546,8 @@ const Scene = struct {
 
     fn draw(self: *Scene, actors: bool) !void {
         self.observe();
+        self.updateAwards();
+        if (self.ui.challenge.modal(self.world)) self.overlay = true;
         if (self.graph_version != self.world.input.graph_version) try self.load();
         self.mesh.clear();
         self.orbit.track(self.world);
@@ -444,6 +563,7 @@ const Scene = struct {
         }
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
         self.walk.orient(self.world, &self.orbit);
+        if (self.world.scenario.playingAnimal()) mission.camera(&self.orbit, self.world);
         const indoors = @import("rooms.zig").current(self.world);
         var camera = self.orbit.camera(aspect);
         const settings = &self.ui.settings;
@@ -482,6 +602,7 @@ const Scene = struct {
             if (indoors) |frame| try walking.interior(&self.mesh, self.models, self.world, frame) else try residents.addWithModels(&self.mesh, self.world, self.models);
             if (self.models) |models| self.audio.poses(models);
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
+            if (self.world.scenario.mission()) try mission.world(&self.mesh, self.world, self.models);
             if (indoors == null and self.world.catalog != null) try @import("viewer/animal.zig").world(&self.mesh, self.world);
             if (indoors == null and self.world.isReserve() and !self.world.scenario.mission()) try camp_ui.world(&self.mesh, &self.ui, self.world);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
@@ -658,6 +779,7 @@ const Scene = struct {
             return true;
         }
         if (code != sdl.SDLK_J) return false;
+        self.ui.scroll = 0;
         self.roster = staff.Panel.init(&self.orbit, w.ops.actors.items);
         self.overlay = true;
         return true;
@@ -798,7 +920,7 @@ const Scene = struct {
                         } else if (eq(u8, e.detail, "journal")) {
                             self.ui.panel = .journal;
                             w.submit(.{ .story = .read }) catch {};
-                        } else if (eq(u8, e.detail, "computer")) self.ui.panel = .report else if (eq(u8, e.detail, "awards")) self.ui.panel = .goals else if (eq(u8, e.detail, "rest")) self.ui.message("Rested and ready to go.") else if (eq(u8, e.detail, "bladder")) self.ui.message("Feeling comfortable again.") else if (eq(u8, e.detail, "welcome")) self.ui.message("Welcome! Enjoy your visit.");
+                        } else if (eq(u8, e.detail, "computer")) self.ui.panel = .report else if (eq(u8, e.detail, "awards")) self.levelList(.achievements) else if (eq(u8, e.detail, "rest")) self.ui.message("Rested and ready to go.") else if (eq(u8, e.detail, "bladder")) self.ui.message("Feeling comfortable again.") else if (eq(u8, e.detail, "welcome")) self.ui.message("Welcome! Enjoy your visit.");
                     }
                 }
             },
@@ -892,7 +1014,7 @@ const Scene = struct {
     }
 
     fn freePointer(self: *Scene) bool {
-        return self.ui.at_title or !self.active or !self.world.owner.active() or self.world.story.talk != null or self.world.owner.dead or self.ui.panel != .none or self.world.survival.life.asleep or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
+        return self.ui.at_title or !self.active or self.ui.show_awards or self.ui.challenge.modal(self.world) or (!self.world.owner.active() and !self.world.scenario.playingAnimal()) or self.world.story.talk != null or self.world.owner.dead or self.ui.panel != .none or self.world.survival.life.asleep or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
     }
 
     fn pressedWalk(self: *Scene, button: u8, mod: u32) bool {
@@ -1017,6 +1139,7 @@ const Scene = struct {
                 files.act(self, action) catch |err| files.report(self, err);
                 if (ui.at_title and action == .back) try self.backToMenu();
             },
+            .challenge => |action| return self.challengeAction(action),
             .title => |action| try self.titleAction(action),
             .island => |action| {
                 const picker = &self.lobby.picker;
@@ -1252,6 +1375,14 @@ const Scene = struct {
                 }
                 self.editor.feedback = .ready;
             },
+            .staff => |request| if (self.roster) |*panel| panel.click(ui, w, request) catch |err| ui.message(@errorName(err)),
+            .park_control => |request| {
+                const next = @import("viewer/report.zig").click(ui, w, request) catch |err| {
+                    ui.message(@import("viewer/development.zig").reason(err));
+                    return true;
+                };
+                if (next) |item| return self.activate(item);
+            },
             .editor => |request| return self.editDesign(request),
             .guests => |item| if (self.inspector) |*panel| @import("viewer/guests.zig").click(ui, w, panel, item),
             .animal_action => |request| {
@@ -1319,7 +1450,10 @@ const Scene = struct {
                     if (h == null or h.?.generation != self.orbit.generation) self.orbit.follow = null;
                 }
             },
-            .exit => return self.activate(.to_title),
+            .exit => {
+                self.return_page = .developer;
+                return self.activate(.to_title);
+            },
             .save, .save_play => {
                 const dir = self.profile orelse {
                     self.ui.message("A profile is required to save an island.");
@@ -1335,6 +1469,8 @@ const Scene = struct {
                         return true;
                     };
                     self.overviewMode();
+                    self.ui.menu = null;
+                    self.syncChallenge();
                 }
                 self.ui.message("Island saved in Developer Tools.");
             },
@@ -1407,6 +1543,15 @@ const Scene = struct {
             ui.rebinding = null;
             return true;
         }
+        if (ui.show_awards or (ui.at_title and self.lobby.page == .challenge)) {
+            switch (physical) {
+                sdl.SDLK_ESCAPE => return self.challengeAction(.back),
+                sdl.SDLK_LEFT, sdl.SDLK_UP, sdl.SDLK_PAGEUP => ui.challenge.shift(false),
+                sdl.SDLK_RIGHT, sdl.SDLK_DOWN, sdl.SDLK_PAGEDOWN => ui.challenge.shift(true),
+                else => {},
+            }
+            return true;
+        }
         if (ui.at_title) {
             if (physical == sdl.SDLK_ESCAPE) {
                 if (ui.browser.armed != null) ui.browser.armed = null else try self.backToMenu();
@@ -1424,6 +1569,7 @@ const Scene = struct {
                         }
                     }
                 },
+                .challenge => {},
                 .home => if (physical == sdl.SDLK_LEFT or physical == sdl.SDLK_RIGHT) self.lobby.exhibit.cycle(physical == sdl.SDLK_RIGHT),
                 .credits => if (physical == sdl.SDLK_UP or physical == sdl.SDLK_DOWN) self.lobby.notices.scroll(if (physical == sdl.SDLK_UP) -1 else 1),
             };
@@ -1448,6 +1594,19 @@ const Scene = struct {
         }
         if (self.world.story.talk != null and ui.menu == null) return self.ownerKey(physical);
         const code = ui.settings.canonical(physical);
+        const st = &self.world.scenario;
+        if (ui.menu == null and ui.challenge.modal(self.world)) {
+            if (physical == sdl.SDLK_RETURN or physical == sdl.SDLK_KP_ENTER) return self.challengeAction(if (st.status == .ready) .begin else if (st.mission()) .retry else .keep_playing);
+            if (physical == sdl.SDLK_ESCAPE) {
+                if (ui.challenge.detail) return self.challengeAction(.keep_playing);
+                return self.activate(.menu);
+            }
+            return true;
+        }
+        if ((st.mission() or st.status == .editing) and (code == sdl.SDLK_F5 or code == sdl.SDLK_F9)) {
+            ui.message(if (st.status == .editing) "Save the island from Developer tools." else "Mission runs restart from the beginning.");
+            return true;
+        }
         if (code == sdl.SDLK_F9) {
             files.quickLoad(self) catch |err| files.report(self, err);
             return true;
@@ -1467,6 +1626,7 @@ const Scene = struct {
             if (physical == sdl.SDLK_ESCAPE) self.dismiss();
             return true;
         }
+        if (st.mission() and st.status == .running) return self.missionKey(code);
         if (self.world.owner.active()) return self.ownerKey(code);
         if (code == sdl.SDLK_TAB and self.world.catalog != null) return self.activate(.walk);
         if (code == sdl.SDLK_ESCAPE and ui.relocating != null) {
@@ -1601,6 +1761,19 @@ const Scene = struct {
                 return;
             }
             var best: f64 = @max(1.4, self.orbit.distance * 0.013);
+            var chosen: ?@import("entities.zig").Handle = null;
+            for ([_]@import("entities.zig").Kind{ .vehicle, .staff }) |k| {
+                for (0..reg.slots(k)) |i| {
+                    const h = reg.handle(k, i) orelse continue;
+                    const e = reg.read(h) orelse continue;
+                    if (!e.visible or e.vehicle != null) continue;
+                    const dist = std.math.hypot(e.x - pos[0], e.z - pos[2]) * if (k == .vehicle) @as(f64, 0.6) else 1;
+                    if (dist < best) {
+                        best = dist;
+                        chosen = h;
+                    }
+                }
+            }
             for (w.visits.parties.items) |party| {
                 for (party.members[0..party.size]) |member| {
                     const e = reg.get(member.handle) orelse continue;
@@ -1616,6 +1789,10 @@ const Scene = struct {
                     }
                 }
             }
+            if (self.inspector == null) if (chosen) |h| {
+                self.ui.scroll = 0;
+                self.roster = staff.Panel.inspect(&self.orbit, w, h) catch return;
+            };
         }
     }
 
@@ -1737,7 +1914,9 @@ const Scene = struct {
                         continue;
                     }
                     const by: i32 = if (y > 0) -1 else 1;
-                    if (ui.browser.mode != .closed) {
+                    if (ui.show_awards or (ui.at_title and self.lobby.page == .challenge)) {
+                        ui.challenge.shift(y < 0);
+                    } else if (ui.browser.mode != .closed) {
                         files.act(self, if (y > 0) .previous else .next) catch |err| files.report(self, err);
                     } else if (ui.menu == .controls or (ui.menu == null and (ui.panel == .journal or ui.panel == .notices or ui.panel == .dinosaurs or ui.max_scroll != null) and self.underMouse() != null)) {
                         ui.rebinding = null;
@@ -1766,7 +1945,9 @@ const Scene = struct {
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
                     if (!self.freePointer()) {
-                        if (!self.world.scenario.mission() and ev.button.button == sdl.SDL_BUTTON_LEFT) self.campCommand(camp_ui.primary(ui, self.world));
+                        if (ev.button.button == sdl.SDL_BUTTON_LEFT) {
+                            if (self.world.scenario.mission()) _ = try self.missionKey(sdl.SDLK_G) else self.campCommand(camp_ui.primary(ui, self.world));
+                        }
                         continue;
                     }
                     self.point(window, ev.button.x, ev.button.y);
@@ -1801,7 +1982,11 @@ const Scene = struct {
                 },
                 sdl.SDL_EVENT_MOUSE_MOTION => {
                     if (!self.freePointer()) {
-                        self.walk.look(&self.world.owner, ev.motion.xrel, ev.motion.yrel);
+                        if (self.world.scenario.playingAnimal()) {
+                            const view = &self.world.scenario.input;
+                            view.yaw = @mod(view.yaw - ev.motion.xrel * 0.0031, 2 * std.math.pi);
+                            view.pitch = std.math.clamp(view.pitch - ev.motion.yrel * 0.0027, -1.47, 1.47);
+                        } else self.walk.look(&self.world.owner, ev.motion.xrel, ev.motion.yrel);
                         continue;
                     }
                     self.point(window, ev.motion.x, ev.motion.y);
@@ -1835,9 +2020,23 @@ const Scene = struct {
         if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
+        if (ui.show_awards or ui.challenge.modal(self.world)) return true;
+        if (self.world.scenario.playingAnimal()) {
+            const free = self.freePointer();
+            const view = self.world.scenario.input;
+            try self.world.submit(.{ .scenario = .{ .input = .{
+                .forward = if (free) 0 else -dz,
+                .side = if (free) 0 else dx,
+                .yaw = view.yaw,
+                .pitch = view.pitch,
+                .ticks = 8,
+                .running = !self.held(sdl.SDLK_LCTRL) and !self.held(sdl.SDLK_RCTRL),
+            } } });
+            return true;
+        }
         if (self.world.owner.active()) {
             const p = &self.world.owner;
-            if (p.dead) return true;
+            if (p.dead or self.world.story.talk != null) return true;
             const ctrl = self.held(sdl.SDLK_LCTRL) or self.held(sdl.SDLK_RCTRL);
             const shift = self.held(sdl.SDLK_LSHIFT) or self.held(sdl.SDLK_RSHIFT);
             const free = self.freePointer();
@@ -1957,7 +2156,7 @@ const Scene = struct {
             if (self.just_loaded) {
                 previous = sdl.SDL_GetTicksNS();
                 self.just_loaded = false;
-            } else if (self.ui.menu == null) {
+            } else if (self.ui.menu == null and !self.ui.show_awards and !self.ui.challenge.modal(self.world) and self.world.scenario.status != .editing) {
                 const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
                 const before = self.world.time.tick;
                 if (self.world.owner.until_morning > before and !self.world.time.paused) {
@@ -2298,6 +2497,91 @@ const Scene = struct {
         }
     }
 
+    // Headless rendering exercises actual hit targets, loads each authored
+    // island once and verifies that a playtest cannot replace Continue.
+    fn challengeTest(self: *Scene, init: std.process.Init, opts: Options) !void {
+        const shot = opts.shot;
+        const l = &self.lobby;
+        const original = if (l.latest) |save| save.id else 0;
+        const saved = self.ui.awards;
+        for (@import("scenario.zig").list, 0..) |def, i| {
+            const id = def.id;
+            const is_mission = id.mission();
+            try l.draw(self, 0);
+            try self.pressButton(.{ .challenge = .{ .browse = if (is_mission) .missions else .exercises } });
+            const index = if (is_mission) i - 6 else i;
+            for (0..index / 2) |_| {
+                try l.draw(self, 0);
+                try self.pressButton(.{ .challenge = .next });
+            }
+            try l.draw(self, 0);
+            if (index == 0) try self.screen(shot, if (is_mission) "missions" else "exercises");
+            try self.pressButton(.{ .challenge = .{ .launch = .{ .id = id } } });
+            try self.enter(init, opts);
+            if (self.world.scenario.id != id or self.world.scenario.status != .ready) return error.WrongScenario;
+            try self.draw(true);
+            if (index == 0) try self.screen(shot, if (is_mission) "brief-mission" else "brief-exercise");
+            try self.pressButton(.{ .challenge = .begin });
+            if (self.world.scenario.status != .running) return error.BeginFailed;
+            if (is_mission) {
+                files.save(self, .quick, null, "") catch |err| if (err != error.ScenarioSaveDisabled) return err;
+                if (self.world.scenario.playingAnimal()) {
+                    try self.world.submit(.{ .scenario = .{ .input = .{ .forward = 1, .ticks = 6, .yaw = self.world.scenario.input.yaw } } });
+                    _ = try self.keyboard(sdl.SDLK_V);
+                    if (!self.world.scenario.first) return error.CouldNotUseAnimal;
+                    try self.draw(true);
+                    _ = try self.keyboard(sdl.SDLK_V);
+                }
+            }
+            for (0..8) |_| try self.world.step();
+            if (self.world.scenario.elapsed != 8) return error.ClockFailed;
+            try self.draw(true);
+            try self.screen(shot, @tagName(id));
+            if (id == .rex) {
+                @import("scenario.zig").finish(self.world, .animal_died);
+                try self.draw(true);
+                try self.screen(shot, "failed");
+                try self.pressButton(.{ .challenge = .retry });
+                try self.leave();
+                try self.enter(init, opts);
+                if (self.world.scenario.id != id or self.world.scenario.status != .ready or self.world.time.tick != 0) return error.BadRetry;
+            }
+            if (is_mission) try files.save(self, .exit, null, "");
+            try self.leave();
+            if ((if (l.latest) |save| save.id else 0) != original) return error.MissionWrotePark;
+        }
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .browse = .achievements } });
+        try l.draw(self, 0);
+        try self.screen(shot, "achievements");
+        try self.pressButton(.{ .challenge = .{ .browse = .developer } });
+        try l.draw(self, 0);
+        try self.screen(shot, "developer");
+        try self.pressButton(.{ .challenge = .{ .launch = .{ .id = .summit, .edit = true } } });
+        try self.enter(init, opts);
+        try self.draw(true);
+        try self.screen(shot, "editor");
+        try self.pressButton(.{ .editor = .save_play });
+        if (!self.world.scenario.practice or self.world.scenario.status != .ready) return error.DevSaveFailed;
+        try self.draw(true);
+        try self.pressButton(.{ .challenge = .begin });
+        try self.world.step();
+        @import("scenario.zig").finish(self.world, .none);
+        try self.draw(true);
+        try self.screen(shot, "practice");
+        try self.leave();
+        const fresh = try @import("achievements.zig").State.load(init.gpa, init.io, self.profile.?);
+        if (!std.meta.eql(fresh, saved)) return error.AwardFromPractice;
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .browse = .developer } });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .challenge = .{ .launch = .{ .id = .summit, .custom = true } } });
+        try self.enter(init, opts);
+        if (!self.world.scenario.practice or self.world.scenario.status != .ready) return error.DevLoadFailed;
+        try self.leave();
+        std.debug.print("PASS six exercises, five missions, playable animal views, retry, edited summit and record boundaries\n", .{});
+    }
+
     fn titleTest(self: *Scene, init: std.process.Init, opts: Options) !void {
         const shot = opts.shot;
         const l = &self.lobby;
@@ -2508,6 +2792,8 @@ const Scene = struct {
         if (self.world.owner.mode != .foot or @abs(self.world.owner.z - 12.5 * unit) > 0.01) return error.ExitFailed;
         _ = try self.keyboard(sdl.SDLK_TAB);
         std.debug.print("PASS walk into HQ, meet secretary, return to the same path\n", .{});
+        const medals = try @import("achievements.zig").State.load(init.gpa, init.io, self.profile.?);
+        if (medals.earned(.hq) == 0 or medals.earned(.open) == 0 or medals.earned(.exhibit) == 0 or medals.earned(.edmontosaurus) == 0 or !std.meta.eql(medals, self.ui.awards)) return error.MissingAwards;
         std.debug.print("PASS title seed=12345 tick={d} guests={d} animals={d} staff={d} cash={d} before=continue=load {x}\n", .{ @as(u64, 1100), summary.guests, summary.animals, workers, saved_cash, &before });
         try self.leave();
         try l.draw(self, 0);
@@ -2558,6 +2844,7 @@ const Scene = struct {
         try self.pressButton(.{ .title = .resume_park });
         try self.enter(init, opts);
         if (!std.mem.eql(u8, &wild, &try self.world.digest(init.gpa))) return error.ReserveRestore;
+        if (!std.meta.eql(medals, self.ui.awards)) return error.ReserveAwards;
         std.debug.print("PASS reserve {d} dinosaurs and {d} livestock, before=continue {x}\n", .{ census.dinosaurs, census.stock, &wild });
     }
 
@@ -2567,7 +2854,7 @@ const Scene = struct {
             self.ui.mouse = .{ hit.rect.x + hit.rect.w / 2, hit.rect.y + hit.rect.h / 2 };
             self.ui.pressed = action;
             defer self.ui.pressed = null;
-            if (!try self.click(sdl.SDL_BUTTON_LEFT) and action != .to_title) return error.UnexpectedQuit;
+            if (!try self.click(sdl.SDL_BUTTON_LEFT) and action != .to_title and !self.returning) return error.UnexpectedQuit;
             return;
         }
         std.debug.print("Missing control {s}\n", .{@tagName(action)});
@@ -2577,7 +2864,7 @@ const Scene = struct {
     // Route each click through the actual frame's hit list and input handler.
     fn uiTest(self: *Scene, alloc: Allocator, shot: Shot) !void {
         if (self.world.catalog == null) return error.IslandRequired;
-        const before = try self.world.digest(alloc);
+        var before = try self.world.digest(alloc);
         shot.apply(&self.orbit);
         var folder: [60]u8 = undefined;
         const unique = try std.fmt.bufPrint(&folder, ".park-test-{x}", .{std.Io.Timestamp.now(self.io, .real).toNanoseconds()});
@@ -2590,21 +2877,44 @@ const Scene = struct {
             self.profile = null;
         }
         self.ui.browser.park = 1;
+        // Inspect a real service with a price and an animal before opening
+        // the management screens. Reading a row leaves the world alone.
+        for (self.world.buildings.rows.items) |e| {
+            const def = e.definition(self.world.catalog.?.data());
+            if (def.items.len == 0) continue;
+            self.ui.inspected = e.id;
+            self.ui.panel = .inspection;
+            try self.draw(true);
+            try self.screen(shot, "service");
+            self.overviewMode();
+            break;
+        }
+        for (self.world.population.?.herd.kernel.d_live, 0..) |live, i| {
+            if (live == 0 or self.world.population.?.herd.kernel.dinoRow(i).has(park.spatial.DEAD | park.spatial.CARRIED)) continue;
+            const orbit = self.orbit;
+            _ = try self.activate(.{ .animal = i });
+            try self.draw(true);
+            try self.screen(shot, "animal");
+            self.overviewMode();
+            self.orbit = orbit;
+            break;
+        }
         const Step = struct { action: hud.Action, name: []const u8 = "" };
         const steps = [_]Step{
-            .{ .action = .block, .name = "park" },                            .{ .action = .report, .name = "report" },                 .{ .action = .close },                                      .{ .action = .jump },                                     .{ .action = .{ .category = .operations }, .name = "build" },
-            .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } }, .{ .action = .dinosaurs, .name = "herd" },                .{ .action = .hatch, .name = "hatch" },                     .{ .action = .{ .category = .terrain }, .name = "land" }, .{ .action = .close },
-            .{ .action = .advice, .name = "advice" },                         .{ .action = .{ .topic = 1 } },                           .{ .action = .close },                                      .{ .action = .journal },                                  .{ .action = .close },
-            .{ .action = .feedback, .name = "feedback" },                     .{ .action = .{ .key = 'g' }, .name = "visitors" },       .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" },          .{ .action = .close },
-            .{ .action = .{ .key = 'f' }, .name = "finance" },                .{ .action = .{ .account = .ledger }, .name = "ledger" }, .{ .action = .{ .account = .history }, .name = "history" }, .{ .action = .close },                                    .{ .action = .menu, .name = "pause" },
-            .{ .action = .{ .page = .controls }, .name = "keys" },            .{ .action = .{ .rebind = 0 } },                          .{ .action = .reset },                                      .{ .action = .{ .page = .settings } },                    .{ .action = .{ .page = .graphics }, .name = "graphics" },
-            .{ .action = .{ .quality = 0 } },                                 .{ .action = .stats },                                    .{ .action = .{ .render_scale = 3 } },                      .{ .action = .{ .msaa = 1 } },                            .{ .action = .glow },
-            .{ .action = .{ .model_detail = 1 } },                            .{ .action = .{ .shadow = 2 } },                          .{ .action = .{ .clutter = 2 } },                           .{ .action = .{ .surface = 0 } },                         .{ .action = .{ .view_range = 1 } },
-            .{ .action = .{ .night = 2 }, .name = "custom" },                 .{ .action = .{ .quality = 3 } },                         .{ .action = .{ .quality = 1 } },                           .{ .action = .{ .page = .settings } },                    .{ .action = .{ .scale = 1.15 }, .name = "settings" },
-            .{ .action = .{ .page = .game } },                                .{ .action = .{ .file = .save_as }, .name = "save" },     .{ .action = .{ .file = .create } },                        .{ .action = .quicksave },                                .{ .action = .{ .file = .open }, .name = "load" },
-            .{ .action = .{ .file = .{ .export_save = 1 } } },                .{ .action = .{ .file = .back } },                        .{ .action = .close },
+            .{ .action = .block, .name = "park" },                            .{ .action = .report, .name = "report" },                   .{ .action = .close },                           .{ .action = .jump },                                      .{ .action = .{ .category = .operations }, .name = "build" },
+            .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } }, .{ .action = .dinosaurs, .name = "herd" },                  .{ .action = .hatch, .name = "hatch" },          .{ .action = .{ .category = .terrain }, .name = "land" },  .{ .action = .close },
+            .{ .action = .advice, .name = "advice" },                         .{ .action = .close },                                      .{ .action = .journal },                         .{ .action = .close },                                     .{ .action = .feedback, .name = "feedback" },
+            .{ .action = .{ .key = 'g' }, .name = "visitors" },               .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" }, .{ .action = .close },                                     .{ .action = .{ .key = 'f' }, .name = "finance" },
+            .{ .action = .{ .account = .ledger }, .name = "ledger" },         .{ .action = .{ .account = .history }, .name = "history" }, .{ .action = .close },                           .{ .action = .menu, .name = "pause" },                     .{ .action = .{ .page = .controls }, .name = "keys" },
+            .{ .action = .{ .rebind = 0 } },                                  .{ .action = .reset },                                      .{ .action = .{ .page = .settings } },           .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },
+            .{ .action = .stats },                                            .{ .action = .{ .render_scale = 3 } },                      .{ .action = .{ .msaa = 1 } },                   .{ .action = .glow },                                      .{ .action = .{ .model_detail = 1 } },
+            .{ .action = .{ .shadow = 2 } },                                  .{ .action = .{ .clutter = 2 } },                           .{ .action = .{ .surface = 0 } },                .{ .action = .{ .view_range = 1 } },                       .{ .action = .{ .night = 2 }, .name = "custom" },
+            .{ .action = .{ .quality = 3 } },                                 .{ .action = .{ .quality = 1 } },                           .{ .action = .{ .page = .settings } },           .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },
+            .{ .action = .{ .file = .save_as }, .name = "save" },             .{ .action = .{ .file = .create } },                        .{ .action = .quicksave },                       .{ .action = .{ .file = .open }, .name = "load" },         .{ .action = .{ .file = .{ .export_save = 1 } } },
+            .{ .action = .{ .file = .back } },                                .{ .action = .close },
         };
         for (steps) |step| {
+            if (step.action == .menu) before = try self.world.digest(alloc);
             if (step.action != .block) try self.pressButton(step.action);
             if (step.action == .file and step.action.file == .save_as) {
                 files.typeName(&self.ui.browser, "Fern Bayé");
@@ -2630,6 +2940,15 @@ const Scene = struct {
             try self.draw(true);
             if (step.name.len == 0) continue;
             try self.screen(shot, step.name);
+            if (step.action == .key and step.action.key == 'g' and self.world.visits.count() != 0) {
+                const p = self.world.visits.parties.items[0];
+                try self.pressButton(.{ .guests = .{ .select = .{ .party = p.id, .person = p.leader() } } });
+                try self.draw(true);
+                try self.screen(shot, "guest");
+                try self.pressButton(.{ .guests = .thoughts });
+                try self.draw(true);
+                try self.screen(shot, "rating");
+            }
         }
         const after = try self.world.digest(alloc);
         if (!std.mem.eql(u8, &before, &after)) return error.DrawingChangedSimulation;
@@ -2741,6 +3060,15 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
         }
         identity.park = store.newId();
     } else if (should_resume) return error.ProfileUnavailable;
+    if (request == .challenge) {
+        const level = request.challenge;
+        if (level.custom) return @import("viewer/designs.zig").open(init.gpa, profile orelse return error.ProfileUnavailable, init.io, level.id, level.edit);
+        var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
+        defer catalog.deinit();
+        const land = try @import("scenario.zig").start(init.gpa, &catalog, level.id, level.edit);
+        errdefer init.gpa.free(land.bytes);
+        return .{ .source = land.bytes, .world = try sim.Simulation.init(try format.Capture.parse(land.bytes), init.gpa) };
+    }
     if (request == .fresh) {
         const plan = request.fresh;
         var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
@@ -2828,6 +3156,15 @@ fn run(init: std.process.Init) !void {
     if (opts.mode == .interactive and !opts.mute) scene.audio.init(init.gpa, init.io, init.environ_map.get("PARK_AUDIO") orelse "assets");
     defer scene.audio.deinit();
     if (opts.quality) |quality| scene.ui.settings.preset(quality);
+    if (profile) |dir| {
+        scene.records_active = true;
+        scene.ui.awards = @import("achievements.zig").State.load(init.gpa, init.io, dir) catch |err| blk: {
+            scene.records_active = false;
+            std.log.warn("Profile records are unreadable ({s}). Preserving the original file.", .{@errorName(err)});
+            scene.ui.message("Achievement file unavailable. Records are read only.");
+            break :blk .{};
+        };
+    }
     if (opts.file.len == 0) {
         scene.ui.at_title = true;
         if (window) |w| _ = try scene.fitWindow(w);
@@ -2843,6 +3180,7 @@ fn run(init: std.process.Init) !void {
     scene.models = models;
     if (scene.ui.at_title) {
         try scene.backToMenu();
+        if (opts.challenges) return scene.challengeTest(init, opts);
         if (opts.mode == .title_test) return scene.titleTest(init, opts);
         const turns = scene.randomSeed() % @import("viewer/models.zig").Exhibit.count;
         for (0..turns) |_| scene.lobby.exhibit.cycle(true);
@@ -2905,7 +3243,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--title | --title-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --shot requires --output NEW.png [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

@@ -1,0 +1,200 @@
+//! Achievements and mission times belong to a player profile. A saved
+//! island can supply evidence, but never replaces or clears these records.
+const std = @import("std");
+const park = @import("park");
+const Sim = @import("simulation.zig").Simulation;
+const scenario = @import("scenario.zig");
+const Text = []const u8;
+const eq = std.mem.eql;
+const path = "achievements.json";
+const HZ = @import("clock.zig").HZ;
+pub const Id = enum { hq, exhibit, open, edmontosaurus, deinonychus, thescelosaurus, deinosuchus, stegosaurus, allosaurus, ankylosaurus, triceratops, quetzalcoatlus, brachiosaurus, spinosaurus, tyrannosaurus, all_species, guests100, guests300, guests600, profit10, profit50, profit200, rating4, rating45, day30, day100, goals, exercise, pilot, moby };
+pub const Medal = struct { id: Id, title: Text, text: Text };
+pub const catalog = [_]Medal{
+    .{ .id = .hq, .title = "Breaking Ground", .text = "Build the Park Headquarters." },
+    .{ .id = .exhibit, .title = "First Exhibit", .text = "Have a living dinosaur in a fenced exhibit." },
+    .{ .id = .open, .title = "Open for Business", .text = "Open the park to guests." },
+    .{ .id = .edmontosaurus, .title = "Edmontosaurus", .text = "Hatch an Edmontosaurus." },
+    .{ .id = .deinonychus, .title = "Deinonychus", .text = "Hatch a Deinonychus." },
+    .{ .id = .thescelosaurus, .title = "Thescelosaurus", .text = "Hatch a Thescelosaurus." },
+    .{ .id = .deinosuchus, .title = "Deinosuchus", .text = "Hatch a Deinosuchus." },
+    .{ .id = .stegosaurus, .title = "Stegosaurus", .text = "Hatch a Stegosaurus." },
+    .{ .id = .allosaurus, .title = "Allosaurus", .text = "Hatch an Allosaurus." },
+    .{ .id = .ankylosaurus, .title = "Ankylosaurus", .text = "Hatch an Ankylosaurus." },
+    .{ .id = .triceratops, .title = "Triceratops", .text = "Hatch a Triceratops." },
+    .{ .id = .quetzalcoatlus, .title = "Quetzalcoatlus", .text = "Hatch a Quetzalcoatlus." },
+    .{ .id = .brachiosaurus, .title = "Brachiosaurus", .text = "Hatch a Brachiosaurus." },
+    .{ .id = .spinosaurus, .title = "Spinosaurus", .text = "Hatch a Spinosaurus." },
+    .{ .id = .tyrannosaurus, .title = "Tyrannosaurus", .text = "Hatch a Tyrannosaurus." },
+    .{ .id = .all_species, .title = "The Full Roster", .text = "Have every species alive in the park at the same time." },
+    .{ .id = .guests100, .title = "A Good Crowd", .text = "Have 100 guests in the park at once." },
+    .{ .id = .guests300, .title = "Standing Room Only", .text = "Have 300 guests in the park at once." },
+    .{ .id = .guests600, .title = "The Whole Mainland", .text = "Have 600 guests in the park at once." },
+    .{ .id = .profit10, .title = "In the Black", .text = "Make an operating profit of $10,000 in one day." },
+    .{ .id = .profit50, .title = "Money Machine", .text = "Make an operating profit of $50,000 in one day." },
+    .{ .id = .profit200, .title = "The Investors Are Smiling", .text = "Make an operating profit of $200,000 in one day." },
+    .{ .id = .rating4, .title = "Four Stars", .text = "Reach a park rating of 4.0 from at least 50 guests." },
+    .{ .id = .rating45, .title = "World Class", .text = "Reach a park rating of 4.5 from at least 50 guests." },
+    .{ .id = .day30, .title = "A Month on the Island", .text = "Keep a park running to day 30." },
+    .{ .id = .day100, .title = "Here to Stay", .text = "Keep a park running to day 100." },
+    .{ .id = .goals, .title = "Everything on the List", .text = "Complete every objective in the Goals window." },
+    .{ .id = .exercise, .title = "Passed with Honors", .text = "Win an exercise." },
+    .{ .id = .pilot, .title = "Taking the Controls", .text = "Fly the helicopter yourself." },
+    .{ .id = .moby, .title = "The White Whale", .text = "Finish the aerial pursuit of Moby." },
+};
+
+pub const State = struct {
+    // UTC days since epoch. Zero means this entry has yet to be earned.
+    days: [catalog.len]u32 = @splat(0),
+    best: [scenario.list.len]u64 = @splat(0),
+
+    pub fn earned(self: *const State, id: Id) u32 {
+        return self.days[@backingInt(id)];
+    }
+    pub fn count(self: *const State) usize {
+        var n: usize = 0;
+        for (self.days) |d| n += @intFromBool(d != 0);
+        return n;
+    }
+    pub fn record(self: *const State, key: scenario.Id) u64 {
+        return if (!key.mission()) 0 else self.best[@backingInt(key) - 1];
+    }
+    fn mark(self: *State, id: Id, day: u32) void {
+        const slot = &self.days[@backingInt(id)];
+        if (slot.* == 0) slot.* = day;
+    }
+    pub fn finish(self: *State, st: *const scenario.State, day: u32) void {
+        if (st.status != .won or st.practice or st.id == .none) return;
+        if (st.mission()) {
+            const slot = &self.best[@backingInt(st.id) - 1];
+            if (st.elapsed != 0 and (slot.* == 0 or st.elapsed < slot.*)) slot.* = st.elapsed;
+        } else self.mark(.exercise, day);
+    }
+    pub fn survey(self: *State, s: *const Sim, day: u32) void {
+        if (s.catalog == null or s.economy == null) return;
+        if (s.scenario.id != .none) return self.finish(&s.scenario, day);
+        if (s.progress.mode != .park) return;
+        const data = s.catalog.?.data();
+        const book = &s.economy.?;
+        if (s.buildings.count(data, .hq, s.time.tick) != 0) self.mark(.hq, day);
+        if (s.buildings.open) {
+            self.mark(.open, day);
+            if (book.day >= 30) self.mark(.day30, day);
+            if (book.day >= 100) self.mark(.day100, day);
+        }
+        if (s.owner.mode == .fly) self.mark(.pilot, day);
+        if (s.story.moby.mode == .dying) self.mark(.moby, day);
+        const goals = std.enums.values(@import("progress.zig").Goal);
+        if (@popCount(s.progress.completed) == goals.len) self.mark(.goals, day);
+        const n = s.visits.count();
+        if (n >= 100) self.mark(.guests100, day);
+        if (n >= 300) self.mark(.guests300, day);
+        if (n >= 600) self.mark(.guests600, day);
+        if (book.day > 1) {
+            const profit = book.lastProfit();
+            if (profit >= 10000) self.mark(.profit10, day);
+            if (profit >= 50000) self.mark(.profit50, day);
+            if (profit >= 200000) self.mark(.profit200, day);
+        }
+        if (s.visits.stats.recent_count >= 50) {
+            const stars = 5 * (s.visits.rating() orelse 0);
+            if (stars >= 4) self.mark(.rating4, day);
+            if (stars >= 4.5) self.mark(.rating45, day);
+        }
+        const herd = &s.population.?.herd;
+        var alive: [256]bool = @splat(false);
+        var distinct: usize = 0;
+        for (herd.kernel.d_live, 0..) |live, i| {
+            if (live == 0 or herd.kernel.dinoRow(i).has(park.spatial.DEAD | park.spatial.GONE)) continue;
+            if (self.earned(.exhibit) == 0 and @import("construction.zig").exhibited(s, i)) self.mark(.exhibit, day);
+            const ix = herd.plans[i].wild.species;
+            if (ix >= data.species.len or alive[ix]) continue;
+            alive[ix] = true;
+            distinct += 1;
+            // Regular parks acquire animals through the nursery and nests.
+            // Reserve founders, authored parks and free releases are excluded above.
+            if (std.meta.stringToEnum(Id, data.species[ix].id)) |id| if (@backingInt(id) >= @backingInt(Id.edmontosaurus) and @backingInt(id) <= @backingInt(Id.tyrannosaurus)) {
+                self.mark(id, day);
+            };
+        }
+        if (distinct > 0 and distinct == data.species.len) self.mark(.all_species, day);
+    }
+
+    // Keys, rather than enum ordinals, are written so that changing the
+    // catalog order cannot turn one earned medal into another.
+    const Item = struct { key: Text, value: u64 };
+    const File = struct { awards: []const Item, times: []const Item };
+    pub fn load(a: std.mem.Allocator, io: std.Io, dir: std.Io.Dir) !State {
+        const bytes = dir.readFileAlloc(io, path, a, .limited(65536)) catch |err| switch (err) {
+            error.FileNotFound => return .{},
+            else => return err,
+        };
+        defer a.free(bytes);
+        const doc = try std.json.parseFromSlice(File, a, bytes, .{});
+        defer doc.deinit();
+        var book: State = .{};
+        for (doc.value.awards) |r| {
+            const id = std.meta.stringToEnum(Id, r.key) orelse return error.UnknownAward;
+            if (book.earned(id) != 0 or r.value == 0 or r.value > 2932896) return error.InvalidAward;
+            book.mark(id, @intCast(r.value));
+        }
+        for (doc.value.times) |r| {
+            const id = std.meta.stringToEnum(scenario.Id, r.key) orelse return error.UnknownMission;
+            if (!id.mission() or book.record(id) != 0 or r.value == 0 or r.value > HZ * 86400 * 365) return error.InvalidBestTime;
+            book.best[@backingInt(id) - 1] = r.value;
+        }
+        return book;
+    }
+    pub fn save(self: *const State, a: std.mem.Allocator, io: std.Io, dir: std.Io.Dir) !void {
+        var earned_rows: [catalog.len]Item = undefined;
+        var times: [scenario.list.len]Item = undefined;
+        var n: usize = 0;
+        var t: usize = 0;
+        for (catalog) |r| {
+            const d = self.earned(r.id);
+            if (d == 0) continue;
+            earned_rows[n] = .{ .key = @tagName(r.id), .value = d };
+            n += 1;
+        }
+        for (scenario.list) |def| {
+            const ticks = self.record(def.id);
+            if (ticks == 0) continue;
+            times[t] = .{ .key = @tagName(def.id), .value = ticks };
+            t += 1;
+        }
+        const bytes = try std.json.Stringify.valueAlloc(a, File{ .awards = earned_rows[0..n], .times = times[0..t] }, .{ .whitespace = .indent_2 });
+        defer a.free(bytes);
+        var file = try dir.createFileAtomic(io, path, .{ .replace = true });
+        defer file.deinit(io);
+        try file.file.writeStreamingAll(io, bytes);
+        try file.file.sync(io);
+        try file.replace(io);
+    }
+};
+
+test "one exercise award and fastest official mission survive a new player session" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var state = try State.load(t.allocator, t.io, tmp.dir);
+    var st = scenario.State{ .id = .transit, .status = .won, .elapsed = 877, .practice = true };
+    state.finish(&st, 20900);
+    try t.expectEqual(0, state.count());
+    st.practice = false;
+    state.finish(&st, 20901);
+    state.finish(&st, 20902);
+    st.id = .summit;
+    state.finish(&st, 20903);
+    st.elapsed = 980;
+    state.finish(&st, 20904);
+    st.elapsed = 562;
+    state.finish(&st, 20905);
+    st.practice = true;
+    st.elapsed = 192;
+    state.finish(&st, 20905);
+    try state.save(t.allocator, t.io, tmp.dir);
+    const again = try State.load(t.allocator, t.io, tmp.dir);
+    try t.expectEqual(1, again.count());
+    try t.expectEqual(20901, again.earned(.exercise));
+    try t.expectEqual(562, again.record(.summit));
+}

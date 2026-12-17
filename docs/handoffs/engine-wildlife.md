@@ -43,6 +43,24 @@ Focused `wildlife` filters exercise a checkpoint between laying and hatching, st
 
 The flight check followed a hungry adult from departure, through a saved midair checkpoint, to a catch on dry ground. A brood and a stock litter survived reload. On a real generated island fence pressure lowered durability before breaking the panel. The repair graph revision changed only at the breach. The shared 130-animal opening passed the release and CLI census checks.
 
+## Animal management and rendering
+
+The Dinosaurs window links to nests even when no parents remain. Selecting a dinosaur opens the animal inspector. The upper right panel follows the shipping animal layout, with four status bars in a single row on short screens. It supports renaming, the current order or care required, parent links, clutch timing, exhibit feedback and the cause of a breeding delay. Sales expire after four seconds without a second click. Selecting a rendered clutch on the map opens that nest in the list. All actions use the same handles, prices and ledger entries as the simulation. Every feeder release records its building ID, including through checkpoint restore. Offspring and wild stock have no feeder.
+
+The models use the existing renderer and skin palette. In a glide the airborne Quetzalcoatlus uses the original 10 m flight model. Each wing rotates at a shoulder, mixing the rotated wing with the body according to the second texture coordinates. The stroke increases at liftoff and landing and eases into a glide. Vultures circle and descend during the final ten seconds of the wait at an undisturbed carcass. Moby uses the Tyrannosaurus skeleton with his own pose history, 10.2 m head height, walking speed and pale tint.
+
+Visual checks used a private viewer build with HUD output enabled for screenshots. The reference and captures are under `~/.cache/dinopark-agents/shots/four/standard/` and `~/.cache/dinopark-agents/shots/item-92/`. The park was played to tick 41,200 and the reserve to tick 50,000. The reserve had 220 dinosaurs, 50 livestock, eight nests and 23 eggs. Flight, carrion and the giant were staged temporarily in memory for the close views. The focused feeder check restored the source of a second release after reusing a stock slot. The wing check covers the shoulder pivot, span and upstroke and downstroke heights.
+
+### Original art conversion
+
+`engine/data/wildlife.dpz` contains the neutral meshes and textures. Only the converted pack is needed for the viewer. It is loaded on first use through the same code as the interior pack. The SHA-256 of the checked file is `d4db1c0010b7928bdb8b5d7128d5e03b47c8521dc1ef01f8fc7d818257d4a3b4`.
+
+To repeat the one-time conversion, make a fresh staging directory with a `wildlife/` subdirectory and use the existing art conversion helpers in `tools/engine-experiment/` from an imported copy of the source game.
+
+1. For each of `pterosaur_flight` and `vulture`, read surface 0 of `assets/environment/NAME.res`. Use `model_catalog.gd`'s `_png` on the surface material's `albedo_tex` image to write `wildlife/NAME.png`.
+2. Use `model_glb.gd`'s `add_surface` with the original mesh arrays including UV2, metallic factor 0, roughness 0.9, double-sided faces and URI `NAME.png`. Save to `wildlife/NAME.glb`.
+3. From the staging directory, run `park pack "$PWD/wildlife.dp" "$PWD" wildlife/*`. The four original entries produced 741,871 bytes. Compress those bytes with zlib level 9. Prefix the stream with the uncompressed byte length as a four-byte little-endian unsigned integer. Store the result as `engine/data/wildlife.dpz`.
+
 ## Limits
 
-The physical rows include airborne positions, feeding sites and family links. The animation and scenery work to show airborne poses, nests, scavenger birds and individual bare branches belongs to rendering. The simulation keeps those resources independently. Reserve history, island-scale balance and the stocking panel continue in item 83.
+The simulation keeps plant reserves and crop pressure separately from tree rendering. Individual bare branches are still a rendering task. See [the reserve handoff](engine-reserve.md) for population history and long-run balance.

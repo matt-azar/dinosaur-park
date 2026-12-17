@@ -18,11 +18,12 @@ const ink = 0x0c2929;
 pub const Request = union(enum) {
     path: Text,
     slot: slots.Info,
+    challenge: @import("scenario.zig").Launch,
     fresh: struct { seed: u64, size: u32, staffed: bool = false, stock: @import("../island.zig").Stock = .normal, mode: @import("../island.zig").Mode = .park },
 };
 
 pub const State = struct {
-    page: enum { home, islands, credits } = .home,
+    page: enum { home, islands, credits, challenge } = .home,
     pending: ?Request = null,
     latest: ?slots.Info = null,
     picker: islands.Picker = .{},
@@ -68,7 +69,7 @@ pub const State = struct {
         const ui = &scene.ui;
         const c = canvas(scene);
         self.time += dt;
-        const home = ui.menu == null and self.page == .home;
+        const home = ui.menu == null and (self.page == .home or self.page == .challenge);
         if (home and scene.down == 0) {
             self.exhibit.yaw += self.exhibit.spin * dt;
             self.exhibit.spin *= @exp(-5 * dt);
@@ -83,6 +84,11 @@ pub const State = struct {
             try @import("menu.zig").draw(c);
         } else switch (self.page) {
             .home => try self.front(c, cam != null),
+            .challenge => {
+                try self.front(c, cam != null);
+                ui.used = 0;
+                try @import("scenario.zig").browse(c);
+            },
             .islands => try self.picker.draw(c),
             .credits => try self.notices.draw(c),
         }
@@ -95,36 +101,42 @@ pub const State = struct {
     }
 
     fn front(self: *State, c: hud.Canvas, live: bool) !void {
-        const width = @min(338, c.width * 0.333);
-        const x = @round(c.width * 0.064);
-        const top = @round((c.height - 524) / 2);
-        const size = width / @max(font.measure("Dinosaur", 1, .serif), 1);
-        try c.title(x - 2, top + 4, "Dinosaur", size, bone);
-        try c.title(x - 2, top + size * 1.24 + 4, "Park", size, gold);
-        const accent = x + font.measure("Park", size, .serif) + 20;
-        try c.rect(accent, top + size * 1.94, x + width - accent, 2, gold);
-
-        const count: f32 = @as(f32, @floatFromInt(@intFromBool(self.latest != null))) + @as(f32, @floatFromInt(@intFromBool(self.showcase != null)));
-        var y = top + 162 + (2 - count) * 25;
+        const width = @min(346, c.width * 0.325);
+        const x = @round(c.width * 0.061);
+        const height = @min(610, c.height - 24);
+        const top = @round((c.height - height) / 2);
+        const size = @min(61, width / @max(font.measure("DINOSAUR", 1, .sans), 1));
+        try c.text(x - 2, top + 3, "DINOSAUR", size, gold);
+        try c.text(x - 2, top + size * 1.16 + 3, "PARK", size, gold);
+        try c.rect(x, top + size * 2.48, width * 0.57, 2, 0x946733);
+        const stride = @min(47, (height - size * 2.65 - 76) / 8);
+        var y = top + size * 2.65 + 9;
         if (self.latest) |save| {
-            var buf: [192]u8 = undefined;
-            const label = try std.fmt.bufPrint(&buf, "{s}  •  {d} animals  •  {d} guests", .{ save.name(), save.animals, save.guests });
-            try row(c, x, y, width, "Continue", label, .{ .title = .resume_park }, true);
-            y += 63;
+            var buf: [196]u8 = undefined;
+            try row(c, x, y, width, stride - 5, "Continue", try std.fmt.bufPrint(&buf, "{d} animals   •   {d} guests", .{ save.animals, save.guests }), .{ .title = .resume_park });
+            y += stride;
         }
-        try row(c, x, y, width, "New park", "Choose an island and seed", .{ .title = .new }, self.latest == null);
-        y += 63;
-        try row(c, x, y, width, "Staffed park", "Sandbox with staff, buses and guests", .{ .title = .starter }, false);
-        y += 63;
+        try row(c, x, y, width, stride - 5, "New park", "Choose an island", .{ .title = .new });
+        y += stride;
         if (self.showcase != null) {
-            try row(c, x, y, width, "Showcase park", "Explore the reference park", .{ .title = .showcase }, false);
-            y += 63;
+            try row(c, x, y, width, stride - 5, "Showcase park", "Explore the park", .{ .title = .showcase });
+            y += stride;
         }
-        try row(c, x, y, width, "Load park", "Browse saves or import a park", .{ .file = .open }, false);
-        y += 76;
-        try link(c, x, y, width * 0.34, "Settings", .{ .title = .settings });
-        try link(c, x + width * 0.36, y, width * 0.34, "Credits", .{ .title = .credits });
-        try link(c, x + width * 0.72, y, width * 0.28, "Quit", .quit);
+        try row(c, x, y, width, stride - 5, "Staffed park", "Sandbox", .{ .title = .starter });
+        y += stride;
+        try row(c, x, y, width, stride - 5, "Load park", "", .{ .file = .open });
+        y += stride;
+        try row(c, x, y, width, stride - 5, "Exercises", "", .{ .challenge = .{ .browse = .exercises } });
+        y += stride;
+        try row(c, x, y, width, stride - 5, "Missions", "", .{ .challenge = .{ .browse = .missions } });
+        y += stride;
+        try row(c, x, y, width * 0.41 - 3, stride - 5, "Settings", "", .{ .title = .settings });
+        try row(c, x + width * 0.41 + 3, y, width * 0.59 - 3, stride - 5, "Developer tools", "", .{ .challenge = .{ .browse = .developer } });
+        y += stride;
+        try link(c, x, y + 1, width * 0.44, "Achievements", .{ .challenge = .{ .browse = .achievements } });
+        try link(c, x + width * 0.46, y + 1, width * 0.28, "Credits", .{ .title = .credits });
+        try link(c, x + width * 0.76, y + 1, width * 0.24, "Quit", .quit);
+        if (self.page == .challenge) return;
 
         const center = c.width * 0.69;
         if (live) {
@@ -143,20 +155,11 @@ pub const State = struct {
     }
 };
 
-fn row(c: hud.Canvas, x: f32, y: f32, w: f32, name: Text, desc: Text, a: hud.Action, primary: bool) !void {
-    const hot = c.area(x, y, w, 56, a);
-    const active = hot or primary;
-    const fg: u32 = if (active) ink else bone;
-    try c.box(x, y, w, 56, 7, if (hot) bone else if (primary) gold else 0x28504b);
-    if (!active) try c.box(x + 1, y + 1, w - 2, 54, 6, 0x133735);
-    try c.text(x + 16, y + 9, name, 16, fg);
-    var end = desc.len;
-    while (end > 0 and font.measure(desc[0..end], 11, .sans) > w - 50) {
-        end -= 1;
-        while (end > 0 and (desc[end] & 0xc0) == 0x80) end -= 1;
-    }
-    try c.text(x + 16, y + 34, desc[0..end], 11, if (active) 0x3b4539 else mint);
-    try c.tri(.{ x + w - 24, y + 23 }, .{ x + w - 17, y + 28 }, .{ x + w - 24, y + 33 }, if (active) ink else gold);
+fn row(c: hud.Canvas, x: f32, y: f32, w: f32, h: f32, name: Text, desc: Text, a: hud.Action) !void {
+    const hot = c.area(x, y, w, h, a);
+    try c.box(x, y, w, h, 5, if (hot) 0x42765a else 0x25553d);
+    try c.text(x + 10, y + (h - 16) / 2, name, 16, if (hot) gold else bone);
+    if (desc.len != 0) try c.text(x + w - 10 - font.measure(desc, 11, .sans), y + (h - 11) / 2, desc, 11, 0xd1ddc6);
 }
 
 fn link(c: hud.Canvas, x: f32, y: f32, w: f32, s: Text, a: hud.Action) !void {

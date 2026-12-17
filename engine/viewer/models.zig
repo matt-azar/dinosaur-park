@@ -73,6 +73,7 @@ pub const Library = struct {
     arena: std.heap.ArenaAllocator,
     store: resources.Store,
     interiors: ?resources.Store = null,
+    wildlife: ?resources.Store = null,
     batch: draw.Batch,
     index: places.Index = .{},
     cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
@@ -124,6 +125,7 @@ pub const Library = struct {
         self.textures.deinit(a);
         self.arena.deinit();
         if (self.interiors) |*store| store.deinit();
+        if (self.wildlife) |*store| store.deinit();
         self.store.deinit();
         a.destroy(self);
     }
@@ -132,24 +134,28 @@ pub const Library = struct {
         return places.Index.parse(self.arena.allocator(), try self.store.get("buildings/index.json", .data));
     }
 
-    // The neutral interior pack is paged in on first entry. Its paths are
-    // relative to art/, so the usual model and texture caches are shared.
-    fn files(self: *Library, path: Text) !*const resources.Store {
-        if (!std.mem.startsWith(u8, path, "art/")) return &self.store;
-        if (self.interiors == null) {
-            const packed_rooms = @embedFile("../data/rooms.dpz");
-            const size = std.mem.readInt(u32, packed_rooms[0..4], .little);
-            var stream = std.Io.Reader.fixed(packed_rooms[4..]);
+    // Neutral asset packs are inflated and verified on first use. Their
+    // relative paths participate in the ordinary model and texture caches.
+    fn embedded(self: *Library, slot: *?resources.Store, bytes: Text) !*const resources.Store {
+        if (slot.* == null) {
+            const size = std.mem.readInt(u32, bytes[0..4], .little);
+            var stream = std.Io.Reader.fixed(bytes[4..]);
             var window: [std.compress.flate.max_window_len]u8 = undefined;
             var deflate = std.compress.flate.Decompress.init(&stream, .zlib, &window);
-            const bytes = try self.a.alloc(u8, size);
-            deflate.reader.readSliceAll(bytes) catch {
-                self.a.free(bytes);
-                return error.CorruptRoomPack;
+            const plain = try self.a.alloc(u8, size);
+            deflate.reader.readSliceAll(plain) catch {
+                self.a.free(plain);
+                return error.CorruptModelPack;
             };
-            self.interiors = try resources.Store.initOwned(self.a, bytes);
+            slot.* = try resources.Store.initOwned(self.a, plain);
         }
-        return &self.interiors.?;
+        return &slot.*.?;
+    }
+
+    fn files(self: *Library, path: Text) !*const resources.Store {
+        if (std.mem.startsWith(u8, path, "art/")) return self.embedded(&self.interiors, @embedFile("../data/rooms.dpz"));
+        if (std.mem.startsWith(u8, path, "wildlife/")) return self.embedded(&self.wildlife, @embedFile("../data/wildlife.dpz"));
+        return &self.store;
     }
 
     fn image(self: *Library, name: Text) !*draw.Texture {
@@ -186,6 +192,7 @@ pub const Library = struct {
         var upload = std.heap.ArenaAllocator.init(self.a);
         defer upload.deinit();
         var model = try glb.parseForUpload(arena, upload.allocator(), blob);
+        if (std.mem.startsWith(u8, key, "wildlife/")) try @import("wild_wings.zig").fit(upload.allocator(), &model);
         const is_person = std.mem.startsWith(u8, key, "people/");
         const rig = if (std.mem.startsWith(u8, key, dinosaur_dir)) blk: {
             const r = try arena.create(dino.Rig);
@@ -512,6 +519,19 @@ pub const Library = struct {
         }, skin);
         a.last = self.seconds;
         try self.batch.pose(asset.group, .{ .world = transform, .tint = .{ 2.3, 2.5, 3, 1 } }, skin, sphere, false);
+        return true;
+    }
+
+    pub fn flight(self: *Library, bird: @import("wild_wings.zig").Flight) !bool {
+        const key: Text = if (bird.kind == .vulture) "wildlife/vulture" else "wildlife/pterosaur_flight";
+        const transform = bird.transform();
+        const radius: f32 = if (bird.kind == .vulture) 1.6 else 6.2;
+        const sphere = bounds.Sphere{ .center = bird.position, .radius = radius * bird.scale };
+        if (bird.kind == .quetzalcoatlus) self.residents[2] += 1;
+        if (!self.view.sees(sphere)) return true;
+        const asset = (try self.get(key)) orelse return false;
+        const palette = bird.joints();
+        try self.batch.pose(asset.group, .{ .world = transform }, &palette, sphere, false);
         return true;
     }
 

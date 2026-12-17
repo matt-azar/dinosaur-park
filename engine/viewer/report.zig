@@ -41,50 +41,235 @@ pub fn clock(c: hud.Canvas, w: *Simulation, x: f32, y: f32, width: f32) !void {
     }), 12, if (sky.warning != null or sky.kind == .severe) rust else ink);
 }
 
-fn row(c: hud.Canvas, x: f32, y: f32, title: Text, value: Text, good: bool) !void {
-    try c.text(x, y, title, 13, ink);
-    try c.box(x + 172, y - 4, 116, 24, 5, if (good) 0xd2debd else 0xf2cf9f);
-    try c.centered(x + 172, y + 1, 116, value, 12, if (good) teal else rust);
-}
-
-pub fn draw(c: hud.Canvas, w: *Simulation) !void {
-    const book = if (w.economy) |*b| b else return;
-    const date = Calendar.read(w);
-    const s = advice.Survey.read(w, w.catalog.?.data());
-    const x = @floor((c.width - 698) * 0.5) + 23;
-    const y = @max(86, @floor((c.height - 374) * 0.5));
-    var buf: [120]u8 = undefined;
-    try c.plate(x - 23, y, 698, 374);
-    try c.title(x, y + 20, "Park report", 22, teal);
-    try c.centered(x + 177, y + 26, 392, try print(&buf, "Day {d}    {d:0>2}:{d:0>2}    {s} season {d}/12    {s}{s}", .{
-        book.day,                                        date.minutes / 60,                             date.minutes % 60, date.sky.season(), date.sky.day,
-        (date.sky.warning orelse date.sky.kind).label(), if (date.sky.warning != null) " soon" else "",
-    }), 13, ink);
-    try c.button(x + 582, y + 15, 70, 33, "Close", .close, false);
-    try c.rect(x, y + 61, 652, 1, sand);
-    try c.title(x, y + 78, if (w.buildings.open) "Open to guests" else "Opening checklist", 17, teal);
-    try row(c, x, y + 117, "Headquarters", if (s.hq_ready) "Ready" else if (s.hq) "Building" else "Needed", s.hq_ready);
-    try row(c, x, y + 150, "On exhibit", if (s.exhibited > 0) try print(&buf, "{d}", .{s.exhibited}) else if (s.egg != null) "Incubating" else "Needed", s.exhibited > 0);
-    try row(c, x, y + 183, "Entrance", if (s.gate_ready) "Ready" else if (s.gate) "Building" else "Needed", s.gate_ready);
-    try c.rect(x + 323, y + 76, 1, 137, sand);
-    const right = x + 360;
-    try c.title(right, y + 78, "Attendance", 17, teal);
-    try row(c, right, y + 117, "Now / peak today", try print(&buf, "{d} / {d}", .{ w.visits.count(), @max(w.visits.count(), book.peak) }), true);
-    try row(c, right, y + 150, "Admissions", try print(&buf, "{d}", .{w.visits.stats.admissions}), true);
-    const rating = w.visits.rating();
-    try row(c, right, y + 183, if (w.visits.count() == 0) "Recent rating" else "Guest rating", if (rating) |v| try print(&buf, "{d:.2} / 5", .{v * 5}) else "No ratings", true);
-    try c.rect(x, y + 222, 652, 1, sand);
-    const care = s.hq_ready and !s.gate and s.exhibited == 0;
-    const next = if (care) try advice.paula(w, s, 0, &buf) else try advice.dave(w, s, 0, &buf);
-    try c.picture(x, y + 234, 56, if (care) "paula" else "dave");
-    try c.paragraph(x + 71, y + 242, 390, next.message, 3);
-    try c.button(x + 484, y + 242, 168, 38, next.label, next.action, true);
-    try c.button(x, y + 313, 150, 38, "Finances", .{ .key = 'f' }, false);
-    try c.button(x + 166, y + 313, 150, 38, "Guests", .{ .key = 'g' }, false);
-    try c.button(x + 332, y + 313, 150, 38, "Advice", .advice, false);
-    try c.button(x + 498, y + 313, 154, 38, if (w.buildings.open) "Close park" else "Open park", .gate, false);
-}
-
 pub fn feedback(c: hud.Canvas, w: *Simulation) !void {
     try @import("guests_feedback.zig").draw(c.besideDock(), w);
+}
+
+pub const Choice = @import("finance.zig").Choice;
+pub const Ui = struct {
+    books: ?u32 = null,
+};
+pub const Action = union(enum) {
+    price: struct { choice: Choice, raise: bool },
+    repair: u32,
+    contract: u32,
+    feeder: struct { id: u32, on: bool },
+    books: u32,
+};
+
+fn change(ui: *hud.Ui, w: *Simulation, a: Action) !void {
+    switch (a) {
+        .price => |p| {
+            var buf: [129]u8 = undefined;
+            const set = try p.choice.change(w.catalog.?.data(), &w.economy.?.prices, p.raise, &buf);
+            try w.submit(.{ .price = set });
+        },
+        .repair => |id| {
+            try w.submit(.{ .dispatch = .{ .task = .repair, .lot = id } });
+            ui.message("A repair request is on the workshop list.");
+        },
+        .contract => |id| {
+            try w.submit(.{ .contract = id });
+            ui.message("The contractor has finished the repairs.");
+        },
+        .feeder => |feeder| {
+            try w.submit(.{ .feeder = .{ .id = feeder.id, .on = feeder.on } });
+        },
+        .books => |id| {
+            const state = &ui.park_control;
+            state.books = if (state.books == id) null else id;
+        },
+    }
+}
+
+pub fn click(ui: *hud.Ui, w: *Simulation, a: Action) !?hud.Action {
+    change(ui, w, a) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        error.InsufficientFunds => ui.message("There isn't enough cash for an outside repair."),
+        error.PriceLimit, error.InvalidPrice, error.NoChange => ui.message("That price is already at its limit."),
+        error.BuildingInUse => ui.message("Wait until the last guest leaves to request service."),
+        error.NoSuchBuilding => ui.message("That building was removed."),
+        error.BuildingNotReady => ui.message("Wait for construction to finish."),
+        error.AlreadyDispatched, error.NoBrokenBuildings => ui.message("Repairs are already under way or complete."),
+        error.InaccessibleBuilding => ui.message("Give the crew access with a path or road beside the building."),
+        error.DispatchLimit => ui.message("The workshop list is full. Try again after a repair."),
+        else => ui.message(@errorName(err)),
+    };
+    return null;
+}
+
+const Body = @import("counsel.zig").Body;
+const Canvas = hud.Canvas;
+const font = @import("font.zig");
+const jade = 0x287064;
+const dim = 0x63584a;
+const ochre = 0xa06417;
+const Point = @Vector(2, f32);
+const Sales = @import("report_prices.zig");
+const labels = @import("guests_labels.zig");
+const review = @import("guests_feedback.zig");
+
+fn f(n: anytype) f32 {
+    return @floatFromInt(n);
+}
+
+fn gate(b: *Body, w: *Simulation, guide: advice.Survey) !void {
+    const open = w.buildings.open;
+    const closed = @import("../story.zig").shut(w);
+    const ready = !closed and guide.hq_ready and guide.gate_ready and guide.exhibited != 0;
+    if (b.visible(b.y, 30)) {
+        const c = b.c.?;
+        try c.text(b.x, b.y + 8, if (open) "The park is open" else "The park is closed", 10, if (open) teal else rust);
+        const left = @min(194, b.w - 114);
+        if (open or ready) try c.button(b.x + left, b.y, 110, 30, if (open) "Close the park" else "Open the park", .gate, false) else {
+            try c.box(b.x + left, b.y, 110, 30, 4, sand);
+            try c.centered(b.x + left, b.y + 8, 110, "Open the park", 10, dim);
+        }
+    }
+    b.y += 34;
+    if (!open and !ready) {
+        const msg: Text = if (closed) "The investigation must end before we can reopen." else if (!guide.hq_ready)
+            (if (guide.hq) "Headquarters is still under construction." else "Build Headquarters first.")
+        else if (guide.exhibited == 0)
+            (if (guide.egg != null) "Release the hatchling in an enclosed exhibit to attract visitors." else "Put a dinosaur on exhibit before opening.")
+        else if (!guide.gate_ready and guide.gate) "The entrance is still under construction." else "Place an entrance beside a guest path.";
+        try b.paragraph(0, b.w, msg, 10, 21, dim);
+        if (!closed) {
+            var buf: [192]u8 = undefined;
+            const tip = if (guide.hq_ready and guide.exhibited == 0) try advice.paula(w, guide, 0, &buf) else try advice.dave(w, guide, 0, &buf);
+            if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, @min(190, b.w), 30, tip.label, tip.action, true);
+            b.y += 34;
+        }
+    }
+    b.y += 24;
+}
+
+fn segment(c: Canvas, from: Point, to: Point, color: u32) !void {
+    const d = to - from;
+    const n = 1.2 / @sqrt(@reduce(.Add, d * d));
+    const normal = Point{ -d[1] * n, d[0] * n };
+    try c.quad(from + normal, to + normal, to - normal, from - normal, color);
+}
+fn history(c: Canvas, x: f32, y: f32, width: f32, w: *const Simulation) !void {
+    const days = w.economy.?.history.rows();
+    const visitors = 0x226f62;
+    const stars = 0xaa6f1d;
+    try c.rect(x + 6, y + 3, 10, 10, visitors);
+    try c.text(x + 21, y, "Most guests at once", 9, ink);
+    try c.rect(x + 148, y + 3, 10, 10, stars);
+    try c.text(x + 163, y, "Rating", 9, ink);
+    try c.box(x, y + 16, width, 104, 4, 0xe6d9bc);
+    if (days.len == 0) {
+        try c.centered(x + 3, y + 63, width - 6, "The first day's figures will appear when it ends.", 10, ink);
+        return;
+    }
+    var buf: [138]u8 = undefined;
+    var ceiling: u32 = 20;
+    for (days) |*row| ceiling = @max(ceiling, row.peak);
+    const left = x + 46;
+    const top = y + 22;
+    const span = width - 76;
+    const bottom = top + 64;
+    const mouse = c.ui.mouse;
+    const mx = mouse[0] - c.inset;
+    const selected: usize = if (mouse[1] >= y and mouse[1] <= y + 120 and mx >= x and mx < x + width)
+        @intFromFloat(@round(std.math.clamp((mx - left) / span, 0, 1) * f(days.len - 1)))
+    else
+        days.len - 1;
+    for (0..3) |i| {
+        const py = top + 32 * f(i);
+        try c.rect(left - 4, py, span + 8, 1, 0xc7b694);
+        try c.centered(x, py - 4, 40, try print(&buf, "{d}", .{ceiling * (2 - i) / 2}), 8, visitors);
+        try c.centered(left + span + 5, py - 4, 24, ([_]Text{ "5", "2.5", "0" })[i], 8, stars);
+    }
+    var last_peak: ?Point = null;
+    var last_rating: ?Point = null;
+    for (days, 0..) |*row, i| {
+        const pos = left + span * (if (days.len == 1) @as(f32, 0.5) else f(i) / f(days.len - 1));
+        if (i == selected) try c.rect(pos - 1, top, 2, 64, 0xb5a384);
+        if (i > 0 and row.fee != days[i - 1].fee) try c.rect(pos - 1, bottom, 3, 6, ochre);
+        const peak = Point{ pos, bottom - 64 * f(row.peak) / f(ceiling) };
+        if (last_peak) |prev| try segment(c, prev, peak, visitors);
+        last_peak = peak;
+        if (i == selected or days.len <= 15) try c.box(pos - 3, peak[1] - 3, 6, 6, 3, visitors);
+        if (w.visits.books.rating(row.day)) |rating| {
+            const next = Point{ pos, bottom - 64 * @as(f32, @floatCast(rating)) };
+            if (last_rating) |prev| try segment(c, prev, next, stars);
+            last_rating = next;
+            if (i == selected or days.len <= 15) try c.box(pos - 3, next[1] - 3, 6, 6, 3, stars);
+        } else last_rating = null;
+    }
+    const d = &days[selected];
+    var rating_buf: [24]u8 = undefined;
+    const opinion: Text = if (w.visits.books.rating(d.day)) |r| try print(&rating_buf, "{d:.1} stars", .{r * 5}) else "No ratings";
+    try c.centered(x, y + 99, width, try print(&buf, "Day {d}   •   {d} guests   •   {s}   •   Ticket ${d}", .{ d.day, d.peak, opinion, d.fee }), 10, ink);
+}
+
+fn tastes(b: *Body, w: *const Simulation) !void {
+    const Taste = @import("../visitor_arrivals.zig").Taste;
+    const count = w.visits.count();
+    if (count == 0) return;
+    var mix = std.enums.EnumArray(Taste, u32).initFill(0);
+    for (w.visits.parties.items) |*party| {
+        for (party.members[0..party.size]) |*person| mix.getPtr(person.taste).* += 1;
+    }
+    b.y += 12;
+    try b.text("What guests come for", teal);
+    for (std.enums.values(Taste)) |kind| {
+        var buf: [24]u8 = undefined;
+        const share = @as(f64, @floatFromInt(mix.get(kind))) / @as(f64, @floatFromInt(count));
+        try review.bar(b, labels.many(kind), @min(130, b.w * 0.43), share, try print(&buf, "{d:.0}%", .{share * 100}), jade);
+    }
+    try b.text("Age, children in the party and marketing influence who comes. Guest Feedback shows how each group rates the park.", dim);
+}
+
+fn sheet(b: *Body, w: *Simulation, guide: advice.Survey) !void {
+    const data = w.catalog.?.data();
+    var buf: [320]u8 = undefined;
+    try gate(b, w, guide);
+    try Sales.tickets(b, w);
+    try b.paragraph(0, b.w, try print(&buf, "Guests think about ${d:.0} is fair for an average visit. A higher ticket brings fewer guests. The rating drops only if the price is well above what a guest got out of the visit. Discounts bring more families and seniors.", .{data.settings.fee_anchor}), 10, 25, dim);
+    b.y += 26;
+    try b.text("Guests and rating, day by day", teal);
+    if (b.visible(b.y, 121)) try history(b.c.?, b.x, b.y, b.w, w);
+    b.y += 127;
+    try b.text("The left scale shows guests, the right shows stars. A tick marks a ticket price change. Point to a day to see its figures.", dim);
+    try tastes(b, w);
+    b.y += 16;
+    try b.text("Prices apply to every building of that type, including ones you build later.", dim);
+    var counts: [512]u16 = @splat(0);
+    for (w.buildings.rows.items) |e| counts[e.kind] += 1;
+    for (data.buildings, 0..) |*def, i| {
+        if (def.price == 0 and def.items.len == 0 and def.meal_price == 0) continue;
+        try Sales.prices(b, w, @intCast(i), counts[i], null);
+    }
+    b.y += 14;
+    const demand = @import("../visitor_people.zig").report(w);
+    const ledger = &w.economy.?;
+    const guests = w.visits.count();
+    try b.text("Attendance", teal);
+    try b.text(try print(&buf, "Here now {d}    •    Peak today {d}    •    All admissions {d}", .{ guests, @max(guests, ledger.peak), w.visits.stats.admissions }), ink);
+    try b.text(try print(&buf, "{d} dinosaurs on exhibit across {d} species. Estimated demand is {d} guests at once, with about {d:.1} new guests per minute.", .{ demand.displayed, demand.species, demand.cap, demand.rate * 60 }), dim);
+    try b.text(try print(&buf, "Ticket price {d:.0}%    •    Reviews {d:.0}%    •    Marketing {d:.0}%    •    Weather {d:.0}%", .{ demand.price_factor * 100, demand.review_factor * 100, demand.market_factor * 100, demand.storm_factor * 100 }), dim);
+    if (b.visible(b.y, 30)) {
+        const width = (b.w - 12) / 3;
+        const c = b.c.?;
+        try c.button(b.x, b.y, width, 30, "Guests", .{ .key = 'g' }, false);
+        try c.button(b.x + width + 6, b.y, width, 30, "Feedback", .feedback, false);
+        try c.button(b.x + 2 * width + 12, b.y, width, 30, "Finances", .{ .key = 'f' }, false);
+    }
+    b.y += 34;
+}
+
+pub fn draw(full: Canvas, w: *Simulation) !void {
+    if (w.economy == null or w.catalog == null) return;
+    const c = full.besideDock();
+    const width = @min(576, @max(326, c.width - c.inset - 32));
+    const guide = advice.Survey.read(w, w.catalog.?.data());
+    var measure = Body{ .w = width - 32 };
+    try sheet(&measure, w, guide);
+    const height = @min(490, @max(172, c.height - 132), measure.y + 54);
+    try @import("guests.zig").frame(c, 16, 64, width, height, "Park & Tickets");
+    var body = try Body.scroll(c, 24, 108, width - 16, height - 52, measure.y);
+    try sheet(&body, w, guide);
 }

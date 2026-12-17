@@ -49,7 +49,7 @@ fn star(c: Canvas, x: f32, y: f32, rgb: u32) !void {
         try c.tri(.{ x, y }, .{ x + r * @sin(a), y - r * @cos(a) }, .{ x + q * @sin(b), y - q * @cos(b) }, rgb);
     }
 }
-fn bar(b: *Body, msg: Text, split: f32, value: f64, caption: Text, rgb: u32) !void {
+pub fn bar(b: *Body, msg: Text, split: f32, value: f64, caption: Text, rgb: u32) !void {
     const y = b.y;
     try b.paragraph(0, split - 7, msg, 10, 20, ink);
     const mid = y + (b.y - y) / 2;

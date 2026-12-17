@@ -172,14 +172,11 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
     if (sale.amount > 0) try ledger.check(line);
     if (p.goal.service == .tour and sale.amount > 0) try s.ops.tickets.ensureUnusedCapacity(s.allocator, 1);
     const counter = try v.venue(s.allocator, e.id);
+    try v.books.record(s.allocator, counter, &sale);
     for (p.people(), 0..) |*m, j| {
         if (sale.browsed & bit(j) != 0) m.bought_souvenir = true;
         if ((sale.refused | sale.overpriced) & bit(j) != 0) m.mood.refuse(p.goal.service);
         m.spent += sale.spent[j];
-        if (sale.items[j] != null) counter.sold += 1;
-        for (sale.extras[j]) |item| if (item != null) {
-            counter.sold += 1;
-        };
     }
     v.stats.refusals += @popCount(sale.refused);
     counter.refused += @popCount(sale.refused);

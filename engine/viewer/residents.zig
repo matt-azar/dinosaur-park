@@ -749,13 +749,28 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     try giant(mesh, frame, &sim.story.moby, models);
     const herd = &population.herd;
     const animals = herd.kernel;
+    const wings = @import("wild_wings.zig");
+    var birds: usize = 80;
     for (animals.d_live, 0..) |live, i| {
         if (live == 0) continue;
+        if (sim.scenario.subject != null) if (population.registry.handle(.dinosaur, i)) |h| {
+            if (@import("mission.zig").hidden(sim, h)) continue;
+        };
         const d = animals.dinoRow(i);
-        const nose = herd.plans[i].growth.body[3];
+        if (d.has(sp.GONE | sp.CARRIED)) continue;
+        const plan = &herd.plans[i];
+        const nose = plan.growth.body[3];
+        const p = frame.animal(mesh, d, dinosaurPosition(d, nose, alpha), 1);
+        if (plan.wild.airborne) {
+            try wings.airborne(herd, i, p.base, p.yaw, alpha).draw(mesh, models);
+            continue;
+        }
+        if (d.has(sp.DEAD) and plan.wild.vulture > 20) {
+            const size = @import("dino_rig.zig").sizeOf(d, plan.growth);
+            const perch = geo.local(@splat(0), p.yaw, .{ -f(d.girth * (0.8 / 0.55)), f(0.8 * (size + d.girth)), 0 });
+            try wings.scavengers(mesh, models, &birds, p.base, plan.wild.vulture, d.number, perch, f(d.girth * 0.35), frame.seconds);
+        }
         if (models != null) {
-            if (d.has(sp.GONE | sp.CARRIED)) continue;
-            const p = frame.animal(mesh, d, dinosaurPosition(d, nose, alpha), 1);
             if (try models.?.dinosaur(sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw)) continue;
         }
         try dinosaur(mesh, frame, d, nose, false);
@@ -763,8 +778,13 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     for (animals.s_live, 0..) |live, i| {
         if (live == 0) continue;
         const row = animals.stockRow(i);
+        if (sim.scenario.stock != 0 and @import("mission.zig").hiddenStock(sim, @intFromFloat(row.number))) continue;
+        if (row.has(park.animals.SF.SF_GONE)) continue;
+        if (row.has(park.animals.SF.SF_DEAD) and herd.stock.social[i].vulture > 20) {
+            const at = frame.place(row.x, row.y, row.z, row.px, row.py, row.pz);
+            try wings.scavengers(mesh, models, &birds, at, herd.stock.social[i].vulture, row.number, .{ 0, 0.35, 0 }, 0.9, frame.seconds);
+        }
         if (models != null) {
-            if (row.has(park.animals.SF.SF_GONE)) continue;
             if (try models.?.livestock(sim, i, row, alpha)) continue;
         }
         try livestock(mesh, frame, row, animals.tune.Stock_YOUNG_SIZE);

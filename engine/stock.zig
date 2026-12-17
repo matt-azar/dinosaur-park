@@ -27,6 +27,9 @@ pub const Social = struct {
     vulture: f64 = 0,
     carrier: i32 = -1,
     defender: i32 = -1,
+    /// Permanent building ID of the feeder that released this animal.
+    /// Wild founders and offspring have no feeder of origin.
+    source_lot: u32 = 0,
     pub fn check(self: Social) !void {
         if (self.vulture < 0 or self.vulture > 1e12 or !self.manual.valid() or !(self.breed_days >= 0 and self.breed_days <= 3.001 and self.rest >= 0 and self.rest < 1e6 and
             self.tussle_cool >= 0 and self.tussle_cool < 1e6 and self.wallow_cool >= 0 and self.wallow_cool < 1e6 and
@@ -49,6 +52,7 @@ pub const Kind = extern struct {
 };
 
 pub const Feeder = struct {
+    lot: u32 = 0, // derived from the building table
     cell: i32 = -1, // no release cell when walled in
     low: u32 = 0,
     high: u32 = 0,

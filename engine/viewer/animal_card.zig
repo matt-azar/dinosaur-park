@@ -58,9 +58,17 @@ fn header(c: Canvas, s: *const Sim, h: Handle, number: u32, x: f32, y: f32) !voi
     try c.button(x + 243, y + 31, 75, 22, if (a.detailed) "Overview" else "Details", .{ .animal_action = .details }, a.detailed);
 }
 
-fn meters(c: Canvas, x: f32, y: f32, d: *const an.Dino, w: *const ecology.Bio) !void {
+fn meters(c: Canvas, x: f32, y: f32, d: *const an.Dino, w: *const ecology.Bio, compact: bool) !void {
     var buf: [32]u8 = undefined;
     for ([_]Text{ "Health", "Fed", "Watered", "Comfort" }, [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, w.comfort }, 0..) |label, value, i| {
+        if (compact) {
+            const px = x + 81 * f(i);
+            const v = std.math.clamp(value, 0, 1);
+            const short = if (i == 2) "Water" else label;
+            try c.centered(px, y, 75, try print(&buf, "{s} {d:.0}%", .{ short, v * 100 }), 9.5, ink);
+            try dev.progress(c, px, y + 14, 75, 5, v, if (v < 0.25) red else dev.jade);
+            continue;
+        }
         const left = x + f(i % 2) * 168;
         const yy = y + f(i / 2) * 28;
         const v = std.math.clamp(value, 0, 1);
@@ -74,7 +82,7 @@ fn sick(d: *const an.Dino) bool {
     return @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0;
 }
 
-fn status(c: Canvas, s: *const Sim, h: Handle, x: f32, y: f32) !void {
+fn status(c: Canvas, s: *const Sim, h: Handle, x: f32, y: f32, compact: bool) !void {
     const b = &s.population.?.herd;
     const d = b.kernel.dinoRow(h.index);
     const p = &b.plans[h.index];
@@ -99,7 +107,7 @@ fn status(c: Canvas, s: *const Sim, h: Handle, x: f32, y: f32) !void {
     } else if (d.growth < 1) {
         try c.centered(x + 129, y + 47, 189, try print(&buf, "Juvenile    {d:.0}% grown", .{d.growth * 100}), 11, dim);
     }
-    try meters(c, x, y + 70, d, w);
+    try meters(c, x, y + 70, d, w, compact);
 }
 
 fn breedingNote(buf: []u8, d: *const an.Dino, w: *const ecology.Bio) !Text {
@@ -140,12 +148,13 @@ fn group(buf: []u8, s: *const Sim, h: Handle) !Text {
     return print(buf, "{s} of {d}", .{ word, w.group_size });
 }
 
-fn overview(c: Canvas, s: *const Sim, h: Handle, nest: ?ecology.Nest, x: f32, y: f32) !void {
+fn overview(c: Canvas, s: *const Sim, h: Handle, nest: ?ecology.Nest, x: f32, top: f32, compact: bool) !void {
     const b = &s.population.?.herd;
     const w = &b.plans[h.index].wild;
     const d = b.kernel.dinoRow(h.index);
     var buf: [160]u8 = undefined;
-    try status(c, s, h, x, y);
+    try status(c, s, h, x, top, compact);
+    const y = if (compact) top - 32 else top;
     if (s.isReserve()) {
         try line(c, x, y + 128, inner, try group(&buf, s, h), dim);
     } else if (s.visits.exhibits.animal(h.index)) |card| {
@@ -273,11 +282,13 @@ fn orders(c: Canvas, s: *const Sim, h: Handle, nest: ?ecology.Nest, x: f32, y: f
 }
 
 pub fn draw(c: Canvas, s: *const Sim, h: Handle, number: u32) !void {
-    const height: f32 = if (s.isReserve()) 287 else 320;
     const size = if (c.ui.large_map) @min(520, c.height - 180) else if (c.width < 1060) @as(f32, 146) else 208;
+    const short = c.ui.settings.minimap and c.height - size - 76 < 389 and !c.ui.animal.detailed;
+    const height: f32 = @as(f32, if (s.isReserve()) 287 else 320) - @as(f32, if (short) 32 else 0);
     const beside = c.ui.settings.minimap and c.height - size - 76 < 64 + height + 5;
     const right = c.width - c.inset - width - 10 - (if (beside) size + 22 else 0);
-    const left = if (beside and right + c.inset < c.width / 2 + 95) 16 else right;
+    const dock: f32 = if (c.ui.settings.labels) 167 else 66;
+    const left = if (beside and right + c.inset < c.width / 2 + 95) dock - c.inset else right;
     const x = left + 10;
     const y: f32 = 73;
     const nest = for (s.population.?.herd.ecology.nests.items) |n| {
@@ -288,7 +299,7 @@ pub fn draw(c: Canvas, s: *const Sim, h: Handle, number: u32) !void {
     if (c.ui.animal.detailed) {
         try details(c, s, h, x, y + 59);
     } else {
-        try overview(c, s, h, nest, x, y + 59);
+        try overview(c, s, h, nest, x, y + 59, short);
     }
-    try orders(c, s, h, nest, x, y + 240);
+    try orders(c, s, h, nest, x, if (short) y + 208 else y + 240);
 }
