@@ -44,8 +44,13 @@ const Patrol = struct {
     next: i32,
 };
 
+const Rangers = struct { billed: u64 = 0, settled: u64 = 0 };
+
 pub const State = struct {
     totals: Totals = .{},
+    // Payment happens when the animal falls asleep, even if damage to a
+    // road later interrupts the return trip. Count the two independently.
+    rangers: Rangers = .{},
     outings: u64 = 0,
     outing_sales: u64 = 0,
     grounds: @import("staff_grounds.zig").Cache = .{},
@@ -65,7 +70,7 @@ pub const State = struct {
     }
 
     pub fn changed(self: *const State) bool {
-        return self.outings != 0 or self.results.items.len != 0 or !std.meta.eql(self.totals, Totals{});
+        return self.rangers.billed != 0 or self.outings != 0 or self.results.items.len != 0 or !std.meta.eql(self.totals, Totals{});
     }
 
     pub fn write(self: *const State, w: *std.Io.Writer) !void {
@@ -78,6 +83,10 @@ pub const State = struct {
             try w.writeAll("OFF1");
             try codec.put(w, self.outings);
             try codec.put(w, self.outing_sales);
+        }
+        if (self.rangers.billed != 0) {
+            try w.writeAll("VET1");
+            try codec.put(w, self.rangers);
         }
     }
 
@@ -103,6 +112,11 @@ pub const State = struct {
             self.outings = try codec.take(u64, r);
             self.outing_sales = try codec.take(u64, r);
             if (self.outings == 0) return error.InvalidWorkTotals;
+        }
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "VET1")) {
+            r.toss(4);
+            self.rangers = try codec.take(Rangers, r);
+            if (self.rangers.billed == 0 or self.rangers.settled > self.rangers.billed) return error.InvalidWorkTotals;
         }
         if (!self.changed() or kept > self.totals.prevented) return error.InvalidWorkTotals;
     }

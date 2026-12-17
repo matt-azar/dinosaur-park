@@ -13,7 +13,7 @@ const Simulation = @import("simulation.zig").Simulation;
 const HZ = @import("clock.zig").HZ;
 
 pub fn animal(task: records.Task) bool {
-    return task == .care or task == .spay or task == .rescue;
+    return task == .care or task == .spay or task == .rescue or task == .settle;
 }
 
 pub fn ready(s: *const Simulation, h: Handle) bool {
@@ -109,6 +109,7 @@ pub fn targetCell(s: *Simulation, work: records.Assignment) ?i32 {
     if (work.task == .collect) return wildlife.catchCell(s, work.lot, work.cell);
     const h = work.subject orelse return null;
     if (!ready(s, h)) return null;
+    if (work.task == .settle and s.population.?.herd.kernel.dinoRow(h.index).state == park.animals.DS.DS_SLEEP) return null;
     if (work.task == .spay and !wildlife.canSpay(s, h)) return null;
     if (work.task == .rescue and !wildlife.escaped(s, h)) return null;
     const at = walk.cell(&park.world.get().map, s.population.?.registry.get(h).?);
@@ -116,13 +117,22 @@ pub fn targetCell(s: *Simulation, work: records.Assignment) ?i32 {
 }
 
 // Stay with the sleeping animal until a safe return is possible.
-pub fn settle(s: *Simulation, a: *Actor) bool {
+pub fn settle(s: *Simulation, a: *Actor) !bool {
     const d = &a.duty;
     const h = d.job.subject.?;
+    if (!ready(s, h)) return false;
     const b = &s.population.?.herd;
     const animal_row = b.kernel.dinoRow(h.index);
-    if (animal_row.state != park.animals.DS.DS_SLEEP or b.plans[h.index].timer < 20) {
+    if (animal_row.state == park.animals.DS.DS_SLEEP) {
+        if (d.job.task == .settle) return false;
+        // Jobs.TOP_UP while guarding a broken enclosure is free.
+        if (b.plans[h.index].timer < 20) b.plans[h.index].timer = 60;
+    } else {
+        const amount = s.catalog.?.data().settings.tranq_cost;
+        try s.economy.?.lifetime.check(.{ .category = .staff_work, .amount = amount });
         if (!wildlife.sedate(s, h)) return false;
+        try @import("dispatch.zig").charge(s, amount, false);
+        s.ops.services.rangers.billed += 1;
         s.events.emit(.{ .kind = .rescued, .tick = s.time.tick, .subject = h, .value = d.job.order, .detail = "asleep" });
     }
     d.until = s.time.tick + HZ;

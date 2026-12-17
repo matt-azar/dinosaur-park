@@ -130,9 +130,9 @@ fn account(s: *Simulation) !void {
     const work = @as(u128, stats.repaired - billed.fixes) * 100 + @as(u128, stats.care - billed.treatments) * 75 +
         @as(u128, billed.fixes) * rates.fix_cost + @as(u128, billed.treatments) * rates.treat_cost +
         (@as(u128, billed.patches) + s.ops.mended) * rates.repair_cost + @as(u128, s.ops.contracted) * rates.contractor_cost +
-        s.ops.services.totals.transfers_cost + s.ops.services.totals.spay_cost;
+        s.ops.services.totals.transfers_cost + s.ops.services.totals.spay_cost + @as(u128, s.ops.services.rangers.billed) * rates.tranq_cost;
     const totals = s.ops.services.totals;
-    const done = @as(u128, totals.collected) + totals.sterilized + totals.rescued + stats.treated + s.ops.mended + stats.inspections + stats.repaired + stats.care + stats.resolved;
+    const done = @as(u128, totals.collected) + totals.sterilized + totals.rescued + s.ops.services.rangers.settled + stats.treated + s.ops.mended + stats.inspections + stats.repaired + stats.care + stats.resolved;
     if (totals.recovered > totals.rescued or @as(u128, totals.walked) + totals.flown + totals.onsite > stats.treated or
         @as(u128, totals.evacuated) + totals.lost > stats.cases -| stats.treated or
         stats.treated > stats.cases or stats.resolved > stats.incidents or stats.late > stats.changes or

@@ -27,7 +27,7 @@ pub fn team(task: records.Task) ?Role {
         .medical => .medic,
         .security => .security,
         .repair, .inspect, .mend => .maintenance,
-        .care, .spay, .rescue, .collect => .ranger,
+        .care, .spay, .rescue, .settle, .collect => .ranger,
         else => null,
     };
 }
@@ -200,6 +200,7 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
                 },
                 .collect => s.ops.services.totals.collected += 1,
                 .rescue => s.ops.services.totals.rescued += 1,
+                .settle => s.ops.services.rangers.settled += 1,
                 .spay => {
                     wildlife.sterilize(s, o.work.subject.?);
                     s.ops.services.totals.spay_cost += amount;
@@ -309,7 +310,7 @@ fn interrupted(s: *Simulation, a: *Actor) !void {
 fn retrieve(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
     const h = d.job.subject.?;
-    if (!ranger.settle(s, a)) return conclude(s, d.job.order, false);
+    if (!try ranger.settle(s, a)) return conclude(s, d.job.order, false);
     if (s.population.?.herd.plans[h.index].home < 0) return conclude(s, d.job.order, true);
     const home = wildlife.homeCell(s, h) orelse return;
     const e = s.population.?.registry.get(d.person).?;
@@ -373,7 +374,7 @@ fn arrive(s: *Simulation, a: *Actor) !void {
         .repair => 6,
         .care, .mend => 4,
         .spay => 10,
-        .rescue, .collect => 1,
+        .rescue, .settle, .collect => 1,
         .security => 8,
         .inspect => 5,
         else => unreachable,
@@ -412,6 +413,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
             if (d.job.task == .shield) return returnHome(s, a);
             if (d.job.task == .medical) return transportPatient(s, a);
             if (d.job.task == .rescue) return retrieve(s, a);
+            if (d.job.task == .settle) return conclude(s, d.job.order, try ranger.settle(s, a));
             try conclude(s, d.job.order, true);
         },
         .outbound, .returning, .delivering => {

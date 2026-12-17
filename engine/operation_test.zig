@@ -389,6 +389,19 @@ test "rangers wait for a gate, cure before sterilizing, and resume the procedure
     try t.expectEqual(fee, s.ops.services.totals.spay_cost);
     try t.expectEqual(total, s.ops.stats.work_cost);
     try t.expect(s.population.?.herd.plans[h.index].wild.sterile);
+    const expected = total + s.catalog.?.data().settings.tranq_cost;
+    try s.submit(.{ .dispatch = .{ .task = .settle, .subject = h } });
+    const end = s.time.tick + 2400;
+    while (s.time.tick < end and s.ops.services.rangers.settled == 0) try s.step();
+    try t.expectEqual(1, s.ops.services.rangers.settled);
+    try t.expectEqual(0, s.ops.services.totals.recovered);
+    try t.expectEqual(park.animals.DS.DS_SLEEP, s.population.?.herd.kernel.dinoRow(h.index).state);
+    try t.expectEqual(expected, s.ops.stats.work_cost);
+    try t.expectError(error.AlreadyAsleep, s.submit(.{ .dispatch = .{ .task = .settle, .subject = h } }));
+    const sleeping = try s.checkpoint(t.allocator);
+    defer t.allocator.free(sleeping);
+    try resumePark(s, sleeping);
+    try t.expectEqual(1, s.ops.services.rangers.billed);
     try ops.validate(s);
 }
 

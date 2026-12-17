@@ -34,6 +34,7 @@ pub const Task = enum {
     rescue,
     collect,
     shield,
+    settle,
 };
 pub const Phase = enum {
     idle,

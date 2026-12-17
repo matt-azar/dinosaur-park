@@ -273,7 +273,7 @@ pub fn tick(s: *Simulation, a: *Actor) !Result {
             d.phase = .working;
             o.helped = true;
             d.until = s.time.tick + load * HZ;
-            if (o.work.task == .rescue and !ranger.settle(s, a)) return .interrupted;
+            if (o.work.task == .rescue and !try ranger.settle(s, a)) return .interrupted;
         }
         return .moving;
     }
@@ -283,7 +283,7 @@ pub fn tick(s: *Simulation, a: *Actor) !Result {
             try carryPatient(s, a, o, e);
         } else {
             const h = d.job.subject.?;
-            if (!ranger.settle(s, a)) return .interrupted;
+            if (!try ranger.settle(s, a)) return .interrupted;
             if (s.population.?.herd.plans[h.index].home < 0) return .success;
             const dest = wildlife.homeCell(s, h) orelse return .moving;
             if (!wildlife.load(s, h)) return .interrupted;

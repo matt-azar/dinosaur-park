@@ -115,7 +115,7 @@ pub fn requestAs(s: *Simulation, req: Dispatch, cause: medical.Cause) !u32 {
                 site.access(&park.world.get().map, b, e.site);
             if (tile < 0) return error.InaccessibleBuilding;
         },
-        .medical, .care, .spay, .rescue => {
+        .medical, .care, .spay, .rescue, .settle => {
             if (req.lot != 0) return error.InvalidDispatch;
             const subject = req.subject orelse return error.InvalidDispatch;
             const entity = s.population.?.registry.get(subject) orelse return error.StaleHandle;
@@ -136,6 +136,12 @@ pub fn requestAs(s: *Simulation, req: Dispatch, cause: medical.Cause) !u32 {
                 if (!ranger.ready(s, subject)) return error.InvalidDispatch;
                 if (ranger.reserved(s, subject)) return error.AlreadyDispatched;
                 const wildlife = @import("wildlife.zig");
+                if (req.task == .settle) {
+                    if (s.population.?.herd.kernel.dinoRow(subject.index).state == park.animals.DS.DS_SLEEP) return error.AlreadyAsleep;
+                    for (office.actors.items) |crew| {
+                        if (crew.duty.post.role == .ranger) break;
+                    } else return error.NoRangers;
+                }
                 if (req.task == .spay and !wildlife.canSpay(s, subject)) return error.InvalidDispatch;
                 if (req.task == .rescue and !wildlife.escaped(s, subject)) return error.InvalidDispatch;
             }

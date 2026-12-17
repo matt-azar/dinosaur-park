@@ -48,6 +48,12 @@ TICKS after  tick=18561 guests=39 dinosaurs=9 staff=22 vehicles=9 sha256=838f838
 
 The runs used the evolving shared development branch. New bay positions, reversals and approach times change clearance, transit and handovers. Visitor and wildlife work also landed during the pass. The final park completed 77 handovers, 283 boardings, five safari rides and all five requested jobs.
 
+## Ranger orders from the animal card
+
+A manual `.dispatch` with `.task = .settle` and a dinosaur handle sends an employed ranger through the same vehicle and gate checks. The ranger settles an awake animal in place for 90 game seconds. It can then be moved from a helipad. Automatic rescues still return escapees to a repaired home.
+
+The initial intervention now charges the catalog's $100 Staff work price on both manual and automatic assignments. Guarding a sleeping animal until the gap is repaired costs nothing extra. The optional VET1 record counts paid interventions separately from completed manual jobs, so an interrupted return still balances. The focused ranger and helicopter tests covered treatment, sterilization, a subsequent manual order, repeat refusal, rescue, billing and reload.
+
 ## Left
 
 Item 80 supplies owner controls. Use `s.ops.find(h)` with a generation-checked vehicle handle. Pause work, relief and dispatch for a player-controlled driver. A parked truck or jeep points into its bay. `vehicle_garage.forPost` supplies the spot, heading, apron and wall exception for that garage alone. Outside it use the vehicle body against ordinary walls and closed gates. `s.gates.waiting` is part of routed motion, and `vehicle_dock.dock` takes over near the final approach. Leave a vehicle on a real drivable tile and replan from that position when the employee resumes.
