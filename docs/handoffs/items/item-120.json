@@ -1,0 +1,21 @@
+{
+  "title": "Dinosaur routines, reserve ecology and gameplay parity",
+  "goal": "Restore 0.3.1 animal habits, check ecology, then exercise and park rules before save recovery",
+  "accept": "Multi-night behavior, representative reserve runs, scored and normal play, deterministic restarts",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/gameplay-parity.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-2",
+  "paths": [
+    "src/game/dinosaurs/",
+    "src/game/wildlife/",
+    "src/game/missions/",
+    "src/game/progression/",
+    "src/ui/management/accounts.zig",
+    "docs/engine-changes.md",
+    "docs/engine-parity.md"
+  ],
+  "risk": "simulation"
+}
