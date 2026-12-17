@@ -346,7 +346,8 @@ pub const Scene = struct {
             },
             .starter => l.pending = if (l.starter) |path| .{ .path = path } else .{ .fresh = .{ .seed = 12345, .size = 128, .staffed = true, .mode = .sandbox } },
             .showcase => if (l.showcase) |path| {
-                l.pending = .{ .path = path };
+                const alternate = sdl.SDL_GetModState() & sdl.SDL_KMOD_SHIFT != 0;
+                l.pending = .{ .path = if (alternate) l.starter orelse path else path };
             },
             .resume_park => l.pending = .{ .path = "--continue" },
             .settings => self.ui.menu = .graphics,

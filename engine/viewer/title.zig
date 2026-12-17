@@ -156,8 +156,11 @@ pub const State = struct {
         const web = @import("../web/edition.zig").browser;
         const expanded = self.page == .islands;
         const x = 110;
-        const width: f32 = if (expanded) islands.width else if (self.showcase != null) 431 else if (self.latest != null) 377 else 320;
-        const count: f32 = @floatFromInt(@as(usize, if (web) 6 else 7) + @intFromBool(self.latest != null) + @intFromBool(self.showcase != null));
+        // Minimal browser builds can generate the staffed island without
+        // bundling either of the example saves.
+        const example = web or self.showcase != null or self.starter != null;
+        const width: f32 = if (expanded) islands.width else if (example) 431 else if (self.latest != null) 377 else 320;
+        const count: f32 = @floatFromInt(@as(usize, if (web) 6 else 7) + @intFromBool(self.latest != null) + @intFromBool(example));
         const rows = count * 46 + @as(f32, if (expanded) islands.height else 0);
         const gaps = count - 1 + @as(f32, if (expanded) 1 else 0);
         var y = @round((c.height + 262 - rows - gaps * 8) / 2);
@@ -187,10 +190,12 @@ pub const State = struct {
         y += stride;
         const picker_y = y;
         if (expanded) y += islands.height + gap;
-        if (self.showcase != null) {
-            try row(c, x, y, width, "Showcase park", .{ .title = .showcase });
-            try about(c, x + width - 14, y + 9, "A good place to start if you're trying the");
-            try about(c, x + width - 14, y + 28, "game for the first time.");
+        if (example) {
+            const both = self.showcase != null and self.starter != null;
+            const alt = both and c.ui.mouse[0] >= x and c.ui.mouse[0] < x + width and c.ui.mouse[1] >= y and c.ui.mouse[1] < y + 46;
+            try row(c, x, y, width, if (self.showcase != null) "Showcase park" else "Staffed park", .{ .title = if (self.showcase != null) .showcase else .starter });
+            try about(c, x + width - 14, y + 9, if (alt) "Click for the full showcase." else "A good place to start if you're trying the");
+            try about(c, x + width - 14, y + 28, if (alt) "Shift-click for the smaller staffed park." else "game for the first time.");
             y += stride;
         }
         try row(c, x, y, width, "Load park", .{ .file = .open });

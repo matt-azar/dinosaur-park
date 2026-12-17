@@ -94,11 +94,14 @@ try {
   sessionId = (await send('Target.attachToTarget', { ...tab, flatten: true })).sessionId
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false })
   await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/' })
-  await visit(fs.existsSync(path.join(root, 'showcase.save')) ? 304 : 255, '.dps')
+  // The shipping front page is centered in 1300 × 900 design units.
+  // The example is the second row. Continue adds a row above New park.
+  const titleRow = (index, count) => Math.round(0.8 * ((900 + 262 - count * 46 - (count - 1) * 8) / 2 + index * 54 + 23))
+  await visit(titleRow(1, 7), '.dps')
   await send('Page.reload')
   await wait(400)
-  await visit(203, '.dps.bak')
-  console.log('PASS browser rendered Staffed park, saved, continued after reload and backed up its first save.')
+  await visit(titleRow(0, 8), '.dps.bak')
+  console.log('PASS browser rendered the example park, saved, continued after reload and backed up its first save.')
 } finally {
   if (chrome.pid && chrome.exitCode === null) {
     chrome.kill('SIGTERM')
