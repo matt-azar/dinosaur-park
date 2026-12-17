@@ -88,7 +88,7 @@ fn estimate(s: *Sim, k: Key, selection: *const Selection) !Estimate {
             },
             .build => {
                 const b = &data.buildings[k.lot];
-                _ = try construction.planBuild(s, .{ .type = b.id, .x = k.site.x, .z = k.site.z, .rotation = k.site.rotation, .door = k.door, .food_theme = k.food_theme }, false);
+                _ = try construction.planBuild(s, builds.request(b, k.site, k.id, k.door, k.food_theme), false);
                 if (!@import("../vehicle_garage.zig").siteClear(&park.world.get().map, b, k.site)) return error.GarageBlocked;
             },
             .move => try construction.planMove(s, .{ .id = k.id, .x = k.site.x, .z = k.site.z, .rotation = k.site.rotation }, false),
@@ -121,6 +121,8 @@ pub fn reason(err: anyerror) Text {
         error.GarageBlocked => "Leave a clear driveway or rotate the garage.",
         error.HatchSiteOccupied => "Occupied. Choose a clear spot or wait for it to move.",
         error.InvalidEntranceFront => "Face the entrance toward open ground.",
+        error.DomeTooFar => "The tunnel must be shorter than 30 tiles.",
+        error.InvalidDomePair => "Choose the entrance first, then a viewing dome.",
         error.BuildingNeedsPath => "Rotate the front toward a path or add one.",
         error.BuildingNeedsRoad => "Face a road or build a connecting road first.",
         error.BuildingSiteBlocked => "Choose open land away from paths and other buildings.",

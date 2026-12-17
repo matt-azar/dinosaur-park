@@ -13,6 +13,7 @@ const money = @import("../economy.zig");
 const HZ = @import("../clock.zig").HZ;
 const fees = @import("report_prices.zig");
 const details = @import("inspection_detail.zig");
+const tunnel = @import("../dome.zig");
 const ink = 0x2b231d;
 const teal = 0x1e4a48;
 const rust = 0xa8432f;
@@ -171,8 +172,8 @@ fn removal(b: *Body, s: *const Sim, e: Entry) !void {
         return;
     }
     if (e.eggs[0] != null) return b.text("Wait for the eggs to hatch before moving or removing the hatchery.", dim);
-    if (s.owner.lot == e.id or (e.pair != 0 and s.owner.lot == e.pair)) return b.text("Leave the building before moving or removing it.", dim);
-    if (e.flight != null or s.ops.held(e.id) or s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return b.text("This building is in use. Wait until it is free to move or remove it.", dim);
+    if (tunnel.ownerInside(s, e)) return b.text("Leave the building before moving or removing it.", dim);
+    if (e.flight != null or s.ops.held(e.id) or tunnel.guestsInside(s, e)) return b.text("This building is in use. Wait until it is free to move or remove it.", dim);
     const entrance = def.kind == .entrance;
     const required = def.kind == .hq and s.buildings.count(data, .entrance, std.math.maxInt(u64)) != 0;
     const cost = if (reserve) 0 else money.moveCost(data, e.kind);

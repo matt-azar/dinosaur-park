@@ -8,6 +8,7 @@ const site = @import("building_site.zig");
 const hatch = @import("hatch.zig");
 const feed = @import("building_feed.zig");
 const venue = @import("venue_design.zig");
+const tunnel = @import("dome.zig");
 const Simulation = @import("simulation.zig").Simulation;
 const Draft = @import("edit.zig").Draft;
 const Table = records.Table;
@@ -19,7 +20,8 @@ pub const Build = struct {
     x: u16,
     z: u16,
     rotation: u8 = 0,
-    door: ?Site = null, // the other end of a viewing dome tunnel
+    door: ?Site = null, // new entrance for a new viewing dome
+    dome: u32 = 0, // existing dome served by a new entrance
     food_theme: venue.Style = .juniper,
 };
 pub const Move = struct { id: u32, x: u16, z: u16, rotation: u8 = 0 };
@@ -96,7 +98,7 @@ pub fn planBuild(s: *Simulation, req: Build, submit: bool) !u32 {
     const b = &data.buildings[index];
     if (req.food_theme != .juniper and !venue.themed(b.id)) return error.InvalidFoodTheme;
     try available(s, index);
-    if (b.kind == .dome_entrance or (b.kind == .dome) != (req.door != null)) return error.InvalidDomePair;
+    if ((b.kind == .dome_entrance) != (req.dome != 0) or (b.kind == .dome) != (req.door != null)) return error.InvalidDomePair;
     var next = try s.buildings.copy(s.allocator);
     defer next.deinit(s.allocator);
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
@@ -110,11 +112,15 @@ pub fn planBuild(s: *Simulation, req: Build, submit: bool) !u32 {
         const kind = try records.typeIndex(data, "dome_entrance");
         if (data.buildings[kind].kind != .dome_entrance) return error.InvalidDomePair;
         const doorway = try next.add(s.allocator, data, kind, req.door.?, s.time.tick);
-        try site.place(&draft.grid, &data.buildings[kind], req.door.?);
+        try tunnel.link(data, &next.rows.items[next.index(doorway).?], next.get(id).?);
         next.rows.items[next.index(id).?].pair = doorway;
-        next.rows.items[next.index(doorway).?].pair = id;
+        try site.place(&draft.grid, &data.buildings[kind], req.door.?);
+    } else if (b.kind == .dome_entrance) {
+        const deck = s.buildings.get(req.dome) orelse return error.InvalidDomePair;
+        try tunnel.link(data, &next.rows.items[next.index(id).?], deck);
     }
     try foundation(&draft, b, loc);
+    if (b.kind == .dome or b.kind == .dome_entrance) tunnel.reconnect(&next, data);
     if (submit) try commit(s, &draft, &next);
     return id;
 }
@@ -132,9 +138,10 @@ pub fn planMove(s: *Simulation, req: Move, submit: bool) !void {
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
     if (std.meta.eql(e.site, loc)) return error.NoChange;
     if (e.eggs[0] != null) return error.HatcheryBusy;
-    if (s.owner.lot == e.id or (e.pair != 0 and s.owner.lot == e.pair)) return error.BuildingInUse;
+    if (tunnel.ownerInside(s, e)) return error.BuildingInUse;
     if (s.ops.held(e.id)) return error.BuildingInUse;
-    if (e.flight != null or s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
+    if (e.flight != null or tunnel.guestsInside(s, e)) return error.BuildingInUse;
+    try tunnel.move(&s.buildings, data, e, loc);
     if (b.kind == .dome and !e.contains(data, loc.x, loc.z)) {
         const map = &park.world.get().map;
         if (!map.isExhibit(map.regionAt(loc.x, loc.z))) return error.ExhibitRequired;
@@ -154,6 +161,7 @@ pub fn planMove(s: *Simulation, req: Move, submit: bool) !void {
     var next = try s.buildings.copy(s.allocator);
     defer next.deinit(s.allocator);
     next.rows.items[i].site = loc;
+    if (b.kind == .dome or b.kind == .dome_entrance) tunnel.reconnect(&next, data);
     try commit(s, &draft, &next);
 }
 
@@ -180,25 +188,21 @@ fn erase(s: *Simulation, id: u32, emergency: bool, submit: bool) !void {
     // BuildTool only allows the entrance to be relocated, even when closed.
     if (b.kind == .entrance) return error.MoveEntranceInstead;
     if (e.eggs[0] != null) return error.HatcheryBusy;
-    if (s.owner.lot == e.id or (e.pair != 0 and s.owner.lot == e.pair)) return error.BuildingInUse;
+    if (tunnel.ownerInside(s, e)) return error.BuildingInUse;
     if (s.ops.held(e.id)) return error.BuildingInUse;
-    if (e.flight != null or s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return error.BuildingInUse;
+    if (e.flight != null or tunnel.guestsInside(s, e)) return error.BuildingInUse;
     var draft = try Draft.init(s);
     defer draft.deinit();
     var next = try s.buildings.copy(s.allocator);
     defer next.deinit(s.allocator);
     site.erase(&draft.grid, b, e.site);
     _ = next.rows.orderedRemove(i);
-    if (e.pair != 0) {
-        const pair = next.rows.orderedRemove(next.index(e.pair) orelse return error.InvalidDomePair);
-        site.erase(&draft.grid, pair.definition(data), pair.site);
-    }
+    if (b.kind == .dome or b.kind == .dome_entrance) tunnel.reconnect(&next, data);
     if (b.kind == .hq and (!emergency or next.open) and next.count(data, .entrance, records.never) != 0) return error.HeadquartersRequired;
     if (!submit) return;
     try commit(s, &draft, &next);
     if (e.ready <= s.time.tick) @import("staff_roster.zig").closed(s, e.id, b.kind);
     s.visits.eraseLot(e.id);
-    if (e.pair != 0) s.visits.eraseLot(e.pair);
 }
 
 pub fn setOpen(s: *Simulation, yes: bool) !void {

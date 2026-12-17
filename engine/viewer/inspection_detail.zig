@@ -265,13 +265,30 @@ pub fn show(b: *Body, s: *Sim, e: Entry, v: *const Venue, bill: *const payroll.B
             try button(b, "Park & Tickets", .report);
         },
         .bus_stop, .bus_depot => try buses(b, s, e),
-        .dome, .dome_entrance => {
+        .dome_entrance => {
             if (s.buildings.get(e.pair)) |other| {
-                const name = other.definition(data).name;
-                try line(b, try print(&buf, "Tunnel to {s}    •    Lot {d}", .{ name, other.id }), if (other.ready <= s.time.tick) teal else dim);
-                if (other.ready > s.time.tick) try line(b, "The linked building is under construction.", dim);
-                try line(b, "Demolishing either end removes both buildings.", dim);
-            } else try line(b, "There is no tunnel connection.", rust);
+                try line(b, try print(&buf, "Tunnel to {s}    •    Lot {d}", .{ other.definition(data).name, other.id }), if (other.ready <= s.time.tick) teal else dim);
+                if (other.ready > s.time.tick) try line(b, "The linked dome is under construction.", dim);
+            } else try line(b, "No viewing dome within 30 tiles. Build one nearby to reconnect this entrance.", rust);
+        },
+        .dome => {
+            var count: u32 = 0;
+            for (s.buildings.rows.items) |hut| {
+                if (hut.pair != e.id) continue;
+                count += 1;
+                const ready = hut.ready <= s.time.tick;
+                const open = ready and @import("../construction.zig").door(hut, data, s.time.tick) >= 0;
+                const status: Text = if (!ready) "Under construction" else if (open) "Open" else "Needs a path";
+                try line(b, try print(&buf, "Tunnel from entrance {d}    •    {s}", .{ hut.id, status }), if (open) teal else dim);
+            }
+            if (count == 0) try line(b, "No tunnel entrance. Guests cannot reach this dome.", rust);
+            try line(b, "Choose an entrance beside a path, then right-click this dome within 30 tiles.", dim);
+            const tools = @import("build_tools.zig").Tools.init(data);
+            for (tools.choices[0..tools.count], 0..) |idx, i| if (idx == e.kind) {
+                const entrance = data.buildingById("dome_entrance") orelse break;
+                try button(b, try print(&buf, "Add entrance    ${d}", .{entrance.cost}), .{ .advice_action = i });
+                break;
+            };
         },
         .resort, .lodge => try housing(b, s, e, bill),
         .landscaping => try grounds(b, s, e),

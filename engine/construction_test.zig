@@ -112,7 +112,7 @@ test "failed moves preserve lots, feeder approaches, garden paths and gate reach
     try t.expectEqual(14, s.buildings.next_id);
 }
 
-test "linked dome construction and demolition are atomic" {
+test "viewing domes share entrances, keep separate refunds and recover orphaned tunnels" {
     var f = try Fixture.init();
     defer f.deinit();
     const s = &f.s;
@@ -125,10 +125,24 @@ test "linked dome construction and demolition are atomic" {
     try t.expectEqual(13, s.buildings.get(14).?.pair);
     try t.expect(park.world.get().map.isBuilt(51, 36));
     try t.expect(park.world.get().map.isBuilt(51, 26));
+    const cash = s.economy.?.cash;
+    try t.expectError(error.InvalidDomePair, s.submit(.{ .build = .{ .type = "dome_entrance", .x = 52, .z = 26, .dome = 14 } }));
+    try s.submit(.{ .build = .{ .type = "dome_entrance", .x = 52, .z = 26, .dome = 13 } });
+    try t.expectEqual(cash - 2500, s.economy.?.cash);
+    try t.expectEqual(13, s.buildings.get(15).?.pair);
+    try t.expectError(error.DomeTooFar, s.submit(.{ .relocate = .{ .id = 15, .x = 114, .z = 26 } }));
     try s.submit(.{ .demolish = 14 });
-    try t.expectEqual(12, s.buildings.rows.items.len);
-    try t.expect(!park.world.get().map.isBuilt(51, 36));
+    try t.expectEqual(cash - 1250, s.economy.?.cash);
+    try t.expectEqual(15, s.buildings.get(13).?.pair);
+    try t.expect(park.world.get().map.isBuilt(51, 36));
     try t.expect(!park.world.get().map.isBuilt(51, 26));
+    try s.submit(.{ .demolish = 13 });
+    try t.expectEqual(cash + 6250, s.economy.?.cash);
+    try t.expectEqual(0, s.buildings.get(15).?.pair);
+    try t.expect(park.world.get().map.isBuilt(52, 26));
+    try s.submit(.{ .build = .{ .type = "viewing_dome", .x = 51, .z = 36, .door = .{ .x = 51, .z = 26 } } });
+    try t.expectEqual(16, s.buildings.get(15).?.pair);
+    try t.expectEqual(17, s.buildings.get(16).?.pair);
 }
 
 test "a breached exhibit cannot receive a hatchling from an old egg" {

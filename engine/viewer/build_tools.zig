@@ -25,6 +25,7 @@ pub const Preview = struct {
     cost: u64 = 0,
     door: ?Site = null,
     door_size: [2]u16 = .{ 0, 0 },
+    existing: ?Site = null, // a dome selected for an additional entrance
     due: ?u64 = null,
     open: bool,
     kitchen_kind: ?u16 = null,
@@ -54,6 +55,7 @@ pub const Preview = struct {
         const color: u32 = if (rejected or p.mode == .demolish or p.site.x + p.size[0] > map.n or
             p.site.z + p.size[1] > map.n) 0xb14632 else 0xfff0d0;
         if (p.door) |site| try outline(mesh, map, site, p.door_size, 0x439f97, .front);
+        if (p.existing) |deck| try outline(mesh, map, deck, p.door_size, if (rejected) 0xb14632 else 0x439f97, .none);
         try outline(mesh, map, p.site, p.size, color, if (p.mode == .hatch) .egg else .front);
     }
 };
@@ -97,6 +99,10 @@ pub fn outline(mesh: *geo.Mesh, map: *const Map, site: Site, size: [2]u16, color
     for ([_]f32{ -0.35, 0.35 }) |offset| {
         try mesh.tube(geo.local(mid, yaw, .{ cell * offset, 0, 0 }), geo.local(mid, yaw, .{ 0, 0, cell * 0.48 }), r * 1.5, r * 1.5, 6, gold);
     }
+}
+
+pub fn request(b: *const catalog.Building, site: Site, dome: u32, door: ?Site, food_theme: venue.Style) @import("../construction.zig").Build {
+    return .{ .type = if (dome != 0) "dome_entrance" else b.id, .x = site.x, .z = site.z, .rotation = site.rotation, .dome = dome, .door = door, .food_theme = food_theme };
 }
 
 fn selectable(b: *const catalog.Building) bool {
@@ -199,6 +205,24 @@ pub const Tools = struct {
         }
         const choice = if (self.selected) |e| e.definition(data) else &data.buildings[self.choices[self.index]];
         const door = if (self.selected == null and choice.kind == .dome) data.buildingById("dome_entrance") else null;
+        // The second click can point anywhere on a standing dome. Put
+        // the new lot and charge at the entrance, leaving the deck intact.
+        if (door != null and self.door != null) {
+            if (table.at(data, x, z)) |id| {
+                const deck = table.get(id).?;
+                if (deck.definition(data).kind == .dome) return .{
+                    .mode = .build,
+                    .id = id,
+                    .name = door.?.name,
+                    .site = self.door.?,
+                    .size = dimensions(door.?, self.door.?.rotation),
+                    .existing = deck.site,
+                    .door_size = deck.size(data),
+                    .cost = door.?.cost,
+                    .open = table.open,
+                };
+            }
+        }
         const placing = if (door != null and self.door == null) door.? else choice;
         const size = dimensions(placing, self.turn);
         const site = if (self.mode == .demolish) self.selected.?.site else sites.held(placing, x, z, self.turn);
@@ -213,7 +237,10 @@ pub const Tools = struct {
             .cost = switch (self.mode) {
                 .move => economy.moveCost(data, self.selected.?.kind),
                 .demolish => economy.refund(data, table, self.selected.?.id),
-                else => economy.buildCost(data, table, self.choices[self.index]),
+                else => if (placing != choice and table.count(data, .dome, records.never) != 0)
+                    placing.cost
+                else
+                    economy.buildCost(data, table, self.choices[self.index]),
             },
             .door = self.door,
             .door_size = if (self.door) |held| dimensions(door.?, held.rotation) else .{ 0, 0 },
@@ -246,7 +273,7 @@ pub const Tools = struct {
             },
             .build => {
                 const b = &data.buildings[self.choices[self.index]];
-                try world.submit(.{ .build = .{ .type = b.id, .x = site.x, .z = site.z, .rotation = site.rotation, .door = self.door, .food_theme = p.food_theme } });
+                try world.submit(.{ .build = request(b, site, p.id, p.door, p.food_theme) });
                 self.door = null;
                 const id = world.buildings.at(data, site.x, site.z).?;
                 self.due = world.buildings.get(id).?.ready;

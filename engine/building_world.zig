@@ -6,7 +6,6 @@ const records = @import("building_records.zig");
 const site = @import("building_site.zig");
 const visual = @import("building_visual.zig");
 const Table = records.Table;
-const Entry = records.Entry;
 const Data = @import("catalog.zig").Data;
 const Grid = @import("world_grid.zig").Grid;
 const Row = @import("viewer/scenery.zig").Row;
@@ -17,24 +16,6 @@ pub fn isLot(row: Row) bool {
         .conifer, .cycad, .broadleaf, .giant, .rock => false,
         else => true,
     };
-}
-
-fn checkPair(table: *const Table, data: *const Data, e: Entry) !void {
-    const kind = e.definition(data).kind;
-    if (kind != .dome and kind != .dome_entrance) {
-        if (e.pair != 0) return error.InvalidDomePair;
-        return;
-    }
-    const other = table.get(e.pair) orelse return error.InvalidDomePair;
-    const match = other.definition(data).kind;
-    if (other.pair != e.id or
-        (if (kind == .dome) match != .dome_entrance else match != .dome)) return error.InvalidDomePair;
-    const w, const d = e.size(data);
-    const ow, const od = other.size(data);
-    // Twice the center separation. The tunnel must be shorter than 30 tiles.
-    const dx = (@as(i32, e.site.x) - other.site.x) * 2 + w - ow;
-    const dz = (@as(i32, e.site.z) - other.site.z) * 2 + d - od;
-    if (dx * dx + dz * dz >= 60 * 60) return error.DomeTooFar;
 }
 
 /// Reserve both gates while their frames are up. Guests only enter once
@@ -84,7 +65,7 @@ pub fn project(grid: *Grid, table: *const Table, data: *const Data, tick: u64) !
     grid.h.entrance = g[0];
     grid.h.entrance2 = g[1];
     for (table.rows.items, rows) |e, *row| {
-        try checkPair(table, data, e);
+        try @import("dome.zig").validate(table, data, e);
         const b = e.definition(data);
         const w, const d = e.size(data);
         const x: usize = e.site.x;

@@ -178,6 +178,10 @@ fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: 
                     else => @as(Text, "Refund"),
                 }, preview.?.cost });
                 detail = try print(&hint, "{d} × {d} cells", .{ preview.?.size[0], preview.?.size[1] });
+                if (preview.?.mode == .door and world.buildings.count(d, .dome, records.never) != 0) {
+                    price = try print(&row, "Entrance ${d}   •   With dome ${d}", .{ preview.?.cost, economy.buildCost(d, &world.buildings, t.choices[i]) });
+                    detail = "Choose a new site or an existing dome.";
+                }
             } else {
                 const cost = economy.buildCost(d, &world.buildings, t.choices[i]);
                 var upkeep: u64 = b.upkeep;
@@ -220,7 +224,16 @@ fn blocked(world: anytype, choice: Choice, tools: ?*const Tools, buf: []u8) ?Tex
         if (state.required(data, id)) |tech| return print(buf, "Develop {s} in Engineering first.", .{data.tech[tech].name}) catch "Engineering required";
     }
     if (choice.kind == .building) {
-        @import("../construction.zig").available(world, tools.?.choices[kind]) catch |err| return @import("development.zig").reason(err);
+        const build = @import("../construction.zig");
+        const index = tools.?.choices[kind];
+        build.available(world, index) catch |err| {
+            if (err == error.InsufficientFunds and data.buildings[index].kind == .dome and world.buildings.count(data, .dome, records.never) != 0) {
+                const door = records.typeIndex(data, "dome_entrance") catch return @import("development.zig").reason(err);
+                build.available(world, door) catch |why| return @import("development.zig").reason(why);
+                return null;
+            }
+            return @import("development.zig").reason(err);
+        };
     }
     return null;
 }
@@ -256,7 +269,7 @@ fn message(info: anytype, buf: []u8) !Text {
         .hatch => "Right-click clear ground in an exhibit.",
         .move => "Right-click the new site to move here.",
         .demolish => "Confirm removal of the marked building.",
-        .build => if (p.door != null) "Now place the viewing dome." else if (p.kitchen_kind != null) "Right-click to build. Wheel changes style. Ctrl + wheel zooms." else "Right-click to build. The arrow marks the front.",
+        .build => if (p.existing != null) "Right-click this dome to add the entrance." else if (p.door != null) "Place the dome or click one within 30 tiles." else if (p.kitchen_kind != null) "Right-click to build. Wheel changes style. Ctrl + wheel zooms." else "Right-click to build. The arrow marks the front.",
     };
     if (sel.plants) |*p| return print(buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" });
     if (sel.round) |st| return if (st.mode == .level) try print(buf, "Hold to flatten to {d:.2} m. Wheel changes size.", .{st.target}) else "Hold right button to paint. Wheel changes size.";
@@ -506,7 +519,7 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
         try c.button(left + 245, row, 69, 32, "Landing", .landing, false);
     } else try controls(c, left, row, sel);
     const text: Text = if (info.building) |p| switch (p.mode) {
-        .build => "Build",
+        .build => if (p.existing != null) "Connect" else "Build",
         .door => "Set entrance",
         .hatch => if (p.cost == 0) "Release" else "Incubate",
         .move => "Move here",

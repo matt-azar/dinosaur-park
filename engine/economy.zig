@@ -144,9 +144,8 @@ pub fn moveCost(data: *const Data, kind: u16) u64 {
 
 pub fn refund(data: *const Data, table: *const Table, id: u32) u64 {
     const e = table.get(id) orelse return 0;
-    var credit: u64 = e.definition(data).cost / 2;
-    if (table.get(e.pair)) |other| credit += other.definition(data).cost / 2;
-    return credit;
+    // A viewing dome and each of its entrances are separate lots.
+    return e.definition(data).cost / 2;
 }
 
 pub fn sale(s: *const Simulation, h: @import("entities.zig").Handle) !u64 {
