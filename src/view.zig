@@ -576,6 +576,7 @@ pub const Scene = struct {
             else
                 try landmarks.add(&land, self.world.scenery.rows);
         }
+        try terrain.openSea(&land, @floatCast(@as(f64, @floatFromInt(n)) * m.cellSize()), @floatCast(m.water_level));
         // Draw the sky after land (far depth) but before transparent models.
         for ([_][2]f32{ .{ -1, -1 }, .{ 3, -1 }, .{ -1, 3 } }) |xy| {
             try land.vertices.append(land.allocator, .{

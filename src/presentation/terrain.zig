@@ -459,6 +459,55 @@ pub fn add(mesh: *Mesh, m: *const Map) !Counts {
     return addWithFences(mesh, m, true);
 }
 
+// The sky supplies the distant sea, but cannot paint over the bed
+// already in the depth buffer. At an oblique angle the submerged rim
+// projects past the final water tile. Bridge to open water with four
+// opaque surfaces at sea level, drawn before the sky to avoid overdraw.
+pub fn openSea(mesh: *Mesh, extent: f32, level: f32) !void {
+    const pad = 2 * extent;
+    const corners = [4][2]f32{ .{ 0, 0 }, .{ 0, 1 }, .{ 1, 1 }, .{ 1, 0 } };
+    var inside: [4]Vec = undefined;
+    var outside: [4]Vec = undefined;
+    for (corners, 0..) |c, i| {
+        inside[i] = .{ c[0] * extent, level, c[1] * extent };
+        outside[i] = .{ c[0] * (extent + 2 * pad) - pad, level, c[1] * (extent + 2 * pad) - pad };
+    }
+    for (0..4) |i| {
+        const j = (i + 1) % 4;
+        const points = [_]Vec{ inside[i], outside[i], outside[j], inside[i], outside[j], inside[j] };
+        const strip = try mesh.vertices.addManyAsArray(mesh.allocator, 6);
+        for (strip, points) |*v, at| v.* = .{ .pos = at, .normal = .{ 0, 1, 0 }, .color = .{ 4, 0, 0, -3 } };
+    }
+}
+
+test "open sea covers all four rim gaps without drawing over the park" {
+    const t = std.testing;
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    try openSea(&mesh, 384, 1.25);
+    try t.expectEqual(24, mesh.vertices.items.len);
+    for (0..4) |side| {
+        const strip = mesh.vertices.items[6 * side ..][0..6];
+        const axis: usize = if (side % 2 == 0) 0 else 2;
+        const high = side == 1 or side == 2;
+        const edge: f32 = if (high) 384 else 0;
+        try t.expectEqual(edge, strip[0].pos[axis]);
+        try t.expectEqual(edge, strip[5].pos[axis]);
+        for (strip) |v| {
+            try t.expect(if (high) v.pos[axis] >= edge else v.pos[axis] <= edge);
+            try t.expectEqual(1.25, v.pos[1]);
+            try t.expectEqual(-3, v.color[3]);
+            try t.expectEqual(4, v.color[0]);
+        }
+        for ([_]usize{ 0, 3 }) |i| {
+            const a = strip[i].pos;
+            const ab = geo.sub(strip[i + 1].pos, a);
+            const ac = geo.sub(strip[i + 2].pos, a);
+            try t.expect(geo.cross(ab, ac)[1] > 0);
+        }
+    }
+}
+
 /// The model pass can supply the fence geometry. Keep reporting the same map
 /// counts in either case, including gates formed by road or track crossings.
 pub fn addWithFences(mesh: *Mesh, m: *const Map, draw_fences: bool) !Counts {
