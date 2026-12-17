@@ -16,7 +16,8 @@
     "src/web/gpu.zig",
     "src/web/renderer.mjs",
     "src/game/missions/scenarios/list.zig",
-    "src/game/economy/marketing.zig"
+    "src/game/economy/marketing.zig",
+    "src/ui/hud/overlay_shapes.zig"
   ],
   "risk": "saves"
 }
