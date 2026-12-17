@@ -43,7 +43,8 @@
     "src/ui/management/menu_frame.zig",
     "src/ui/management/menu.zig",
     "src/ui/management/browser.zig",
-    "src/ui/management/title.zig"
+    "src/ui/management/title.zig",
+    "src/ui/management/preferences.zig"
   ],
   "risk": "graphics"
 }
