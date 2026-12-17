@@ -266,7 +266,7 @@ pub fn strike(s: *Simulation, rng: *park.rng.Rng, damage: f32) !void {
     unreachable;
 }
 
-fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
+pub fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
     var in = std.Io.Reader.fixed(s.input.map);
     const h = try in.takeStruct(@import("world.zig").Header, .little);
     const plane: usize = if (edge.axis == .x) 0 else h.n * (h.n + 1);

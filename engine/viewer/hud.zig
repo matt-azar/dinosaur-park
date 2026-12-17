@@ -52,7 +52,7 @@ const Text = []const u8;
 const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, controls };
-pub const Panel = enum { none, journal, notices, advice, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
+pub const Panel = enum { none, journal, notices, advice, marketing, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
@@ -95,6 +95,8 @@ pub const Action = union(enum) {
     variant: i8,
     report,
     advice,
+    marketing,
+    counsel: @import("counsel.zig").Action,
     journal,
     gate,
     move,
@@ -146,6 +148,7 @@ pub const Ui = struct {
     mouse: Point = .{ -1, -1 },
     pressed: ?Action = null,
     panel: Panel = .none,
+    counsel: @import("counsel.zig").Ui = .{},
     dev: @import("development.zig").State = .{},
     max_scroll: ?usize = null,
     topic: u8 = 0,
@@ -944,7 +947,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         } else if (info.roster) |r| {
             try staffCards(c, r, info.paused);
         } else {
-            try park_hud.dock(c, info);
+            try park_hud.dock(c, info, world);
             if (world) |w| {
                 try park_hud.navigation(c, w, orbit, info.editing != null);
                 if (info.editing) |sel| {
@@ -961,7 +964,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                     .paleo => try @import("paleo.zig").draw(c.besideDock(), w),
                     .engineering => try @import("development.zig").jobs(c.besideDock(), w, .project),
                     .goals => try @import("development.zig").goals(c.besideDock(), w),
-                    .journal, .notices, .advice => try @import("advice.zig").draw(c.besideDock(), w),
+                    .advice, .marketing => try @import("counsel.zig").draw(c.besideDock(), w),
+                    .journal, .notices => try @import("advice.zig").draw(c.besideDock(), w),
                 }
             }
             if (info.following) |id| if (ui.panel == .none) try animalCard(c.besideDock(), info, id, world, orbit);

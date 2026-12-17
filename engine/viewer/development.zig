@@ -106,6 +106,7 @@ pub fn activate(scene: anytype, action: Action) !void {
         .tab => |tab| {
             ui.panel = .paleo;
             state.tab = tab;
+            if (tab == .advice and s.advisers.unseen(.paula) > 0) try s.submit(.{ .adviser = .{ .seen = .paula } });
             ui.scroll = 0;
         },
         .select => |i| {

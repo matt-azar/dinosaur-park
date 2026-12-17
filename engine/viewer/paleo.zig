@@ -36,14 +36,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
 }
 
 fn paula(c: Canvas, s: *const Sim) !void {
-    const old = @import("advice.zig");
-    const survey = old.Survey.read(s, s.catalog.?.data());
-    var buf: [200]u8 = undefined;
-    const tip = try old.paula(s, survey, 0, &buf);
-    try c.picture(32, 158, 55, "paula");
-    try c.title(105, 163, "Paula", 18, teal);
-    try c.paragraph(105, 191, 431, tip.message, 5);
-    try c.button(105, 278, 172, 33, tip.label, tip.action, true);
+    try @import("counsel.zig").paula(c, s, 27, 143, 554, 354);
 }
 
 fn ring(c: Canvas, x: f32, y: f32, p: f64) !void {

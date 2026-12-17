@@ -2,6 +2,8 @@
 const std = @import("std");
 const park = @import("park");
 const sim = @import("simulation.zig");
+const counsel = @import("viewer/counsel.zig");
+const typing = @import("viewer/typing.zig");
 const palette = @import("viewer/palette.zig");
 const Selection = @import("viewer/edit.zig").Selection;
 const Editor = @import("viewer/edit.zig").Editor;
@@ -714,7 +716,9 @@ const Scene = struct {
         const ui = &self.ui;
         const w = self.world;
         const settings = &ui.settings;
+        if (a != .counsel and a != .scroll and a != .block) ui.counsel.typing = false;
         switch (a) {
+            .counsel => |action| self.counselAction(action) catch |err| ui.message(@import("viewer/development.zig").reason(err)),
             .file => |action| {
                 files.act(self, action) catch |err| files.report(self, err);
                 if (ui.at_title and action == .back) try self.backToMenu();
@@ -850,9 +854,10 @@ const Scene = struct {
             .brush_size => |by| self.editor.adjust(by),
             .variant => |by| self.editor.variant(by),
             .dev => |action| @import("viewer/development.zig").activate(self, action) catch |err| ui.message(@import("viewer/development.zig").reason(err)),
-            .report, .advice, .paleo, .engineering, .goals, .journal, .notices, .feedback, .dinosaurs => {
+            .report, .advice, .marketing, .paleo, .engineering, .goals, .journal, .notices, .feedback, .dinosaurs => {
                 const panel: hud.Panel = switch (a) {
                     .advice => .advice,
+                    .marketing => .marketing,
                     .paleo => .paleo,
                     .engineering => .engineering,
                     .goals => .goals,
@@ -868,6 +873,7 @@ const Scene = struct {
                 ui.scroll = 0;
                 ui.dev.sale = null;
                 if (toggle) ui.panel = panel;
+                if (toggle and a == .advice and w.advisers.unseen(.dave) > 0) try w.submit(.{ .adviser = .{ .seen = .dave } });
                 if (a == .journal or a == .notices) ui.unread = 0;
             },
             .animals => {
@@ -944,6 +950,45 @@ const Scene = struct {
         return true;
     }
 
+    fn asking(self: *const Scene) bool {
+        const ui = &self.ui;
+        return !ui.at_title and ui.menu == null and ui.panel == .advice and ui.counsel.typing;
+    }
+
+    fn counselAction(self: *Scene, act: counsel.Action) anyerror!void {
+        const ui = &self.ui;
+        const field = &ui.counsel;
+        const w = self.world;
+        switch (try counsel.click(field, w, act)) {
+            .none => {},
+            .focus => field.typing = true,
+            .ask => {
+                try counsel.ask(field, w, field.buffer[0..field.used], self.orbit.target[0], self.orbit.target[2]);
+                ui.scroll = 0;
+            },
+            .go => |pos| {
+                self.overviewMode();
+                self.orbit.target = .{ @floatCast(pos[0]), @floatCast(@import("park").world.get().map.groundY(pos[0], pos[1]) + 1.4), @floatCast(pos[1]) };
+                self.orbit.distance = 34;
+            },
+            .panel => |panel| {
+                const dest: hud.Action = switch (panel) {
+                    .manager => .advice,
+                    .marketing => .marketing,
+                    .paleo => .paleo,
+                    .finance => .{ .key = 'f' },
+                    .feedback => .feedback,
+                    .dinosaurs => .dinosaurs,
+                    .research => .engineering,
+                    .staff => .{ .key = 'j' },
+                };
+                self.overviewMode();
+                _ = try self.activate(dest);
+            },
+            .build => |index| _ = try self.activate(.{ .dev = .{ .show = @intCast(index) } }),
+        }
+    }
+
     fn keyboard(self: *Scene, physical: u32) !bool {
         const ui = &self.ui;
         if (self.anchor != null) {
@@ -985,6 +1030,22 @@ const Scene = struct {
                 .home => if (physical == sdl.SDLK_LEFT or physical == sdl.SDLK_RIGHT) self.lobby.exhibit.cycle(physical == sdl.SDLK_RIGHT),
                 .credits => if (physical == sdl.SDLK_UP or physical == sdl.SDLK_DOWN) self.lobby.notices.scroll(if (physical == sdl.SDLK_UP) -1 else 1),
             };
+            return true;
+        }
+        if (self.asking()) {
+            const field = &ui.counsel;
+            switch (physical) {
+                sdl.SDLK_ESCAPE => field.typing = false,
+                sdl.SDLK_BACKSPACE => typing.backspace(field),
+                sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => return self.activate(.{ .counsel = .question }),
+                sdl.SDLK_V => if (sdl.SDL_GetModState() & sdl.SDL_KMOD_CTRL != 0) {
+                    if (sdl.SDL_GetClipboardText()) |text| {
+                        defer sdl.SDL_free(text);
+                        typing.insert(field, std.mem.span(text));
+                    }
+                },
+                else => {},
+            }
             return true;
         }
         if (physical == sdl.SDLK_F9) {
@@ -1147,17 +1208,17 @@ const Scene = struct {
     fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
-        if (ui.browser.mode == .save or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
+        if (self.asking() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
             if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);
         } else if (sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StopTextInput(window);
         var ev: sdl.SDL_Event = undefined;
         while (self.lobby.pending == null and sdl.SDL_PollEvent(&ev)) {
             switch (ev.type) {
                 sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
-                sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or ((ui.browser.mode == .save or ui.at_title) and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
+                sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or ((self.asking() or ui.browser.mode == .save or ui.at_title) and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
                 sdl.SDL_EVENT_TEXT_INPUT => if (ev.text.text != null) {
                     const text = std.mem.span(ev.text.text);
-                    if (ui.at_title and self.lobby.page == .islands) self.lobby.picker.typeSeed(text) else files.typeName(&ui.browser, text);
+                    if (self.asking()) typing.insert(&ui.counsel, text) else if (ui.at_title and self.lobby.page == .islands) self.lobby.picker.typeSeed(text) else files.typeName(&ui.browser, text);
                 },
                 sdl.SDL_EVENT_DROP_FILE => if (ev.drop.data != null) {
                     files.importSave(self, std.mem.span(ev.drop.data)) catch |err| files.report(self, err);
@@ -1255,7 +1316,7 @@ const Scene = struct {
                 else => {},
             }
         }
-        if (self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
+        if (self.asking() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
         self.move(dx * seconds * 0.68, dz * seconds * 0.68);
@@ -1751,12 +1812,21 @@ const Scene = struct {
             .{ .engineering, "engineering" },
             .{ .goals, "goals" },
             .{ .dinosaurs, "dinosaurs" },
+            .{ .marketing, "marketing" },
+            .{ .advice, "manager" },
         };
         for (preview) |step| {
             try self.pressButton(step[0]);
             try self.draw(true);
             try self.screen(shot, step[1]);
         }
+        try self.pressButton(.{ .counsel = .field });
+        if (!self.asking()) return error.QuestionField;
+        typing.insert(&self.ui.counsel, "How do I hatch a dinosaur?");
+        _ = try self.keyboard(sdl.SDLK_RETURN);
+        if (self.world.advisers.replies[0] == null) return error.AdviceFailed;
+        try self.draw(true);
+        try self.screen(shot, "answer");
         try self.pressButton(.close);
         try self.draw(true);
         const summary = self.session.summary();

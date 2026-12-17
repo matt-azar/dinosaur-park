@@ -78,7 +78,7 @@ const windows = [_]Window{
     .{ "ui_research", "Paleontology", .paleo },
     .{ "ui_engineering", "Engineering", .engineering },
     .{ "ui_finances", "Finances", .{ .key = 'f' } },
-    .{ "ui_marketing", "Marketing", null },
+    .{ "ui_marketing", "Marketing", .marketing },
     .{ "ui_staff", "Staff", .{ .key = 'j' } },
     .{ "ui_feedback", "Feedback", .feedback },
     .{ "ui_goals", "Goals", .goals },
@@ -87,7 +87,7 @@ const windows = [_]Window{
     .{ "ui_awards", "Achievements", null },
 };
 
-pub fn dock(c: Canvas, info: hud.Info) !void {
+pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
     const ui = c.ui;
     const labels = ui.settings.labels;
     const w: f32 = if (labels) 134 else 32;
@@ -109,6 +109,7 @@ pub fn dock(c: Canvas, info: hud.Info) !void {
             .journal => ui.panel == .journal,
             .notices => ui.panel == .notices,
             .advice => ui.panel == .advice,
+            .marketing => ui.panel == .marketing,
             .paleo => ui.panel == .paleo,
             .engineering => ui.panel == .engineering,
             .goals => ui.panel == .goals,
@@ -119,9 +120,15 @@ pub fn dock(c: Canvas, info: hud.Info) !void {
         const hot = try icon(c, 18, top, w, stride - 2, item[0], if (labels) item[1] else "", item[2], active);
         var buf: [96]u8 = undefined;
         if (hot and (item[2] == null or !labels)) try tip(c, w + 34, top, if (item[2] == null) try print(&buf, "{s} is pending in Zig", .{item[1]}) else item[1]);
-        if (item[2] != null and item[2].? == .notices and ui.unread > 0) {
+        const count: usize = if (item[2]) |action| switch (action) {
+            .notices => ui.unread,
+            .advice => if (world) |s| s.advisers.unseen(.dave) else 0,
+            .paleo => if (world) |s| s.advisers.unseen(.paula) else 0,
+            else => 0,
+        } else 0;
+        if (count > 0) {
             try c.box(w + 7, top - 3, 18, 18, 9, rust);
-            try c.centered(w + 7, top + 1, 18, try print(&buf, "{d}", .{ui.unread}), 10, paper);
+            try c.centered(w + 7, top + 1, 18, try print(&buf, "{d}", .{count}), 10, paper);
         }
     }
     if (info.editing == null and ui.panel == .none and info.following == null) {
