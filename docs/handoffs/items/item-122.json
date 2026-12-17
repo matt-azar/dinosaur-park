@@ -21,7 +21,6 @@
     "src/ui/hud/",
     "src/game/vehicles/",
     "src/game/player/",
-    "src/game/survival/survival_truck.zig",
     "src/game/staff/operation_test.zig",
     "docs/engine-changes.md",
     "src/core/assets/",
@@ -29,7 +28,12 @@
     "src/web/renderer.mjs",
     "tools/standalone/web/shaders.py",
     "src/world/park_gates.zig",
-    "src/game/simulation/simulation.zig"
+    "src/game/simulation/simulation.zig",
+    "src/game/survival/",
+    "src/game/wildlife/",
+    "src/ui/palette.zig",
+    "src/ui/management/estimate.zig",
+    "src/world/edit_transport.zig"
   ],
   "risk": "graphics"
 }
