@@ -15,6 +15,8 @@ const ink = 0x2b231d;
 const dim = 0x534b40;
 const teal = 0x1e4a48;
 const jade = 0x347568;
+const adviser_green = 0x27685d;
+const office_blue = 0x114cb5;
 const violet = 0x6c5082;
 const ochre = 0xb58031;
 const red = 0x993f2c;
@@ -282,7 +284,7 @@ fn answer(b: *Body, e: *const advice.Exchange, color: u32) !void {
     const speaker: Text = if (e.role == .dave) "Dave: " else "Paula: ";
     const left = font.measure(speaker, 10, .sans);
     var rest = e.answer.text();
-    try b.label(0, b.y, speaker, 10, violet);
+    if (b.c) |c| try b.label(0, b.y, speaker, 10, if (c.window != null) office_blue else adviser_green);
     try b.label(left, b.y, line(&rest, b.w - left, 10), 10, color);
     b.y += 22;
     try b.paragraph(0, b.w, rest, 10, 22, color);
