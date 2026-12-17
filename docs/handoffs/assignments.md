@@ -127,6 +127,12 @@ Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the olde
 
 **Current development** uses DP-Zig on `dev`. [DP-Godot v2026.12.17+g0ac406c5](../versions.md) is the preserved reference. Descriptions of earlier work below retain the paths, tests and versions used at the time. Apply the current [rules](../../CLAUDE.md) and [test guide](../testing-flags.md) to new work.
 
+### item-114 · move the DP-Zig package to the repository root
+State: claimed 2026-12-17 · Codex@dellpc
+Suits: Codex
+
+Matt requested the root layout, build updates and operating rules. See [root layout](root-layout.md).
+
 ### item-113 · retire the previous game host from dev
 State: done 2026-12-17 (last work commit f9d5bc4e) · Codex@dellpc
 Suits: Codex
