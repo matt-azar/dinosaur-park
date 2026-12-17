@@ -247,6 +247,8 @@ Choose a construction category along the bottom. Start a new island with **Opera
 
 The left strip expands with the double arrow. Open **Dinosaurs** to follow a resident or hatch an egg. **Park** shows opening requirements and controls admissions. **Finances** shows the current bills, daily accounts and 60 days of history. Cash after bills excludes future sales. **Manager** accepts questions and recommends actions, including paid fence repairs. **Paleontology** puts Paula beside the dig and study controls. **Marketing** offers campaigns, launches and a mascot. The journal stores clues. Notifications list recent park events.
 
+Click **Rating** to open Guest Feedback. The number and the dot at the right show the current score out of five. The line includes up to 13 previous daily averages. Days without a score leave a gap. A score below 2 is red, 2 to under 3.5 is amber and 3.5 or higher is green.
+
 Click the compass to face north. Click two points with the ruler for distance, bearing and height change. Right click to put it away. Enlarge the map from its top edge. The calendar runs from 06:00 to 22:00 each day. Each 24-day year begins with 12 wet days followed by 12 dry days. Storms affect admissions, shelter, animal illness and fence damage.
 
 **Menu** pauses play. Settings include scale, units, minimap, labels, automatic saving, sound levels, music and speech. Controls groups bindings by activity. You can assign different keys to actions that share a default, cancel with Escape or reset a binding. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder.
@@ -268,6 +270,8 @@ Use **E** for the controls or a job, **F** to board or get out when stopped. In 
 ### Reserve and survival
 
 Choose **Reserve** on the island screen. Start with wild groups, an empty island or a full population. **F4** opens the census, release controls and ecosystem history. Go on foot to survive through the night. The reserve day includes a further four minutes of darkness. Use **F** to gather, drink from fresh water, cook or refill the canteen. **X** eats, **T** drinks, **H** bandages, **L** lights the torch, **B** rests and **J** turns the page in the field notes.
+
+In missions and survival, the short bar under the ammunition count shows progress as you reload, work the bolt or chamber a dart. Open **Controls** for the key list. Nearby objects show an interaction when you can use them.
 
 **1** selects the rifle and **2** the axe. Hold the right button to aim, hold **Ctrl** to steady, click left to fire and press **R** to reload. **E** or **I** opens the pack. Craft a spear with two wood and one fiber. With the pack closed, **3** equips it. Throw with right-click and retrieve with **F**. For a building project, use **3–8** inside the pack and right-click to place it. At the cabin, right-click a supply stack or transfer everything that fits. See [survival](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-survival.md) and [the reserve](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-reserve.md).
 

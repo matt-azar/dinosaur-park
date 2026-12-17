@@ -1037,7 +1037,7 @@ test "the twelve captured profiles produce finite limbs, outward hide normals an
         d.head_front = nose;
         const before = d;
         mesh.clear();
-        try dinosaur(frame.animal(&mesh, &d, dinosaurPosition(&d, nose, frame.alpha), 1), frame, &d, nose, false);
+        try dinosaur(frame.animal(&mesh, &d, dinosaurPosition(&d, nose, frame.alpha), 1), frame, &d, nose, false, 0);
         try t.expectEqualDeep(before, d);
         var forward: f32 = 0;
         for (mesh.vertices.items) |v| {
@@ -1050,6 +1050,19 @@ test "the twelve captured profiles produce finite limbs, outward hide normals an
         // The top edge between two central sections faces the sky.
         try t.expect(mesh.vertices.items[(8 + 5 * 16) * 3].normal[1] > 0.5);
         try t.expect(mesh.vertices.items.len < 3600);
+
+        if (form == .crocodilian or form == .spinosaur) {
+            var tail: [2]Vec = undefined;
+            for (&tail, [_]f64{ 3.5, 4.2 }) |*tip, time| {
+                mesh.clear();
+                const at = Frame{ .alpha = 0.5, .seconds = time };
+                try dinosaur(at.animal(&mesh, &d, .{ 0, -1.5, 0 }, 1), at, &d, nose, false, 1.5);
+                tip.* = mesh.vertices.items[0].pos;
+                for (mesh.vertices.items) |v| for (v.pos) |coord| try t.expect(std.math.isFinite(coord));
+            }
+            try t.expect(@abs(tail[1][2] - tail[0][2]) > 0.1);
+            try t.expectEqualDeep(before, d);
+        }
     }
 }
 
