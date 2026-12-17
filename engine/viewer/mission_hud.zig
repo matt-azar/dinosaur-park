@@ -88,7 +88,7 @@ fn compass(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !v
         const u = mid + wide * off / span;
         if (k % 3 == 0) try c.centered(u - 14, 18, 28, names[k / 3], if (k % 6 == 0) 13 else 11, if (k == 0) gold else warm) else try c.rect(u, 31, 1, 5, sage);
     }
-    var buf: [92]u8 = undefined;
+    var buf: [160]u8 = undefined;
     const degrees: u32 = @intFromFloat(@round(head * 180 / pi));
     try c.box(x + wide + 4, 10, 42, 28, 3, dark);
     try c.centered(x + wide + 4, 18, 42, try print(&buf, "{d:0>3}", .{degrees % 360}), 12, warm);

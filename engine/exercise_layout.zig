@@ -147,7 +147,8 @@ pub fn install(s: *Simulation, steps: []const Step) !void {
         const built = s.buildings;
         s.buildings = .{};
         defer s.buildings = built;
-        try draft.publishWith(s, &built);
+        // An empty layout is a useful blank canvas in the island editor.
+        draft.publishWith(s, &built) catch |err| if (err != error.NoChange) return err;
     }
     for (steps) |act| if (act == .group) {
         const g = act.group;

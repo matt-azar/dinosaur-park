@@ -478,3 +478,18 @@ test "developer missions use the selected herd, subject, supplies and cells" {
         try scene.validate(&s);
     }
 }
+
+test "developer blank exercise starts paused with room for a new entrance" {
+    defer park.world.shutdown();
+    var c = try Catalog.defaults(t.allocator);
+    defer c.deinit();
+    const def = scene.custom.Spec.init(.turnaround);
+    const island = try scene.startLayout(t.allocator, &c, .turnaround, true, 2, def, &.{});
+    defer t.allocator.free(island.bytes);
+    var s = try Simulation.init(try Capture.parse(island.bytes), t.allocator);
+    defer s.deinit();
+    try t.expectEqual(.editing, s.scenario.status);
+    try t.expectEqual(0, s.visits.count());
+    try t.expect(!s.buildings.open);
+    try t.expectEqual(0, s.buildings.rows.items.len);
+}

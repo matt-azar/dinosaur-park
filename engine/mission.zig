@@ -390,7 +390,7 @@ pub fn timeText(buf: []u8, ticks: u64) []const u8 {
 pub fn line(s: *const Simulation, buf: []u8) []const u8 {
     const st = &s.scenario;
     var tmp: [40]u8 = undefined;
-    if (st.status == .lost) return st.reason.label();
+    if (st.status == .lost) return st.result(buf);
     switch (st.id) {
         .cull => return std.fmt.bufPrint(buf, "{d} left", .{hunters(s).count}) catch "",
         .pig => return std.fmt.bufPrint(buf, "{s} left", .{timeText(&tmp, st.survivalTicks(s) -| st.elapsed)}) catch "",
