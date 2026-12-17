@@ -9,6 +9,7 @@ const HZ = @import("clock.zig").HZ;
 const wildlife = @import("wildlife.zig");
 const arrival = @import("visitor_arrivals.zig");
 const Text = []const u8;
+const criteria = @import("scenarios/criteria.zig");
 
 pub fn rules(a: std.mem.Allocator, catalog: *const Catalog, def: *const scenario.Definition) !Catalog {
     // The opening balance is part of the scenario's own catalog. It is
@@ -31,26 +32,60 @@ fn unlock(rows: anytype, flags: []bool, id: Text) !void {
     return error.UnknownResearch;
 }
 
+fn decode(s: *Simulation, id: Text, amount: f64, sponsor: bool) !void {
+    const data = s.catalog.?.data();
+    const research = &s.research.?.r;
+    const i = try @import("hatch.zig").speciesIndex(data, id);
+    research.species[i].genome = amount;
+    if (amount < data.settings.hatch_genome) return;
+    for (data.paleo, 0..) |study, index| {
+        if (!std.mem.eql(u8, study.species orelse continue, id)) continue;
+        research.studied[index] = true;
+        if (sponsor) research.sponsored = @intCast(index);
+    }
+}
+
+fn price(s: *Simulation, key: Text, amount: f64) !void {
+    const e = &s.economy.?;
+    e.prices.apply(s.catalog.?.data(), .{ .key = key, .value = amount }, e.day) catch |err| {
+        if (err != error.NoChange) return err;
+    };
+}
+
 fn funding(s: *Simulation, edit: bool) !void {
     const def = s.scenario.definition();
     const data = s.catalog.?.data();
     const r = &s.research.?.r;
+    var arena = std.heap.ArenaAllocator.init(s.allocator);
+    defer arena.deinit();
+    const settings = if (s.scenario.opening()) |opening| (try opening.read(arena.allocator())).object else null;
+
+    r.sponsored = null;
     @memset(r.unlocked, edit);
     @memset(r.studied, edit);
     for (r.species, 0..) |*sp, i| sp.genome = if (i == 0 or edit) 1 else 0;
-    for (def.unlock) |id| try unlock(data.tech, r.unlocked, id);
-    if (def.genome) |species| {
-        const i = try @import("hatch.zig").speciesIndex(data, species);
-        r.species[i].genome = 1;
-        for (data.paleo, 0..) |p, j| if (std.mem.eql(u8, p.species orelse continue, species)) {
-            r.studied[j] = true;
-            r.sponsored = @intCast(j);
-        };
-    }
-    const e = &s.economy.?;
-    if (e.prices.fee != def.fee) try e.prices.apply(data, .{ .key = "entrance", .value = @floatFromInt(def.fee) }, e.day);
-    for (def.prices) |price| try e.prices.apply(data, .{ .key = price.key, .value = @floatFromInt(price.value) }, e.day);
-    if (edit) e.record(.{ .category = .grants, .amount = @intCast(10_000_000 - def.money) }, &s.events, 0, 0);
+    if (if (settings) |v| v.get("unlock") else null) |tech| {
+        for (tech.array.items) |key| {
+            if (std.mem.eql(u8, key.string, "all")) {
+                @memset(r.unlocked, true);
+                @memset(r.studied, true);
+            } else try unlock(data.tech, r.unlocked, key.string);
+        }
+    } else for (def.unlock) |id| try unlock(data.tech, r.unlocked, id);
+
+    if (if (settings) |v| v.get("genome") else null) |genomes| {
+        if (!edit) {
+            var rows = genomes.object.iterator();
+            while (rows.next()) |row| try decode(s, row.key_ptr.*, try criteria.number(row.value_ptr.*), false);
+        }
+    } else if (def.genome) |id| try decode(s, id, 1, true);
+
+    try price(s, "entrance", @floatFromInt(def.fee));
+    if (if (settings) |v| v.get("prices") else null) |prices| {
+        var rows = prices.object.iterator();
+        while (rows.next()) |row| try price(s, row.key_ptr.*, try criteria.number(row.value_ptr.*));
+    } else for (def.prices) |item| try price(s, item.key, @floatFromInt(item.value));
+    if (edit and def.money < 10_000_000) s.economy.?.record(.{ .category = .grants, .amount = @intCast(10_000_000 - def.money) }, &s.events, 0, 0);
 }
 
 pub fn setup(s: *Simulation) !void {
@@ -103,22 +138,33 @@ pub const Progress = struct {
     loose: u32 = 0,
     carried: u32 = 0,
     gaps: usize = 0,
-    escaped_rex: bool = false,
     security: Security = .absent,
+    by_kind: [kinds]Security = @splat(.absent),
+    escaped: [kinds]bool = @splat(false),
 
-    pub fn met(p: Progress, s: *const Simulation) bool {
-        const st = &s.scenario;
-        const def = st.definition();
-        if (p.reviews < def.reviews or p.stars < @as(f64, @floatFromInt(def.stars))) return false;
-        return switch (st.id) {
-            .turnaround => p.day > 1 and p.profit >= def.profit,
-            .breakout => p.loose == 0 and p.carried == 0 and p.gaps == 0,
-            .transit => st.riders >= def.riders,
-            .storm_season => p.day > def.days and p.loose == 0 and p.carried == 0,
-            .five_star => true,
-            .apex => p.security == .secure,
-            else => false,
+    const kinds = std.enums.values(criteria.Species).len;
+
+    pub fn meets(p: *const Progress, st: *const scenario.State, c: criteria.Condition) bool {
+        return switch (c.kind) {
+            .profit => p.day > 1 and p.profit >= c.amount,
+            .money => p.cash >= c.amount,
+            .rating => p.reviews >= c.amount and p.stars >= c.stars,
+            .contained => p.loose == 0 and p.carried == 0,
+            .fences_whole => p.gaps == 0,
+            .bus_riders => st.riders >= c.amount,
+            .day => p.day >= c.amount,
+            .secure => p.by_kind[@backingInt(c.species)] == .secure,
+            .species_loose => p.escaped[@backingInt(c.species)],
+            .debt => p.cash < -@as(i64, c.amount),
+            .deaths => p.deaths >= c.amount,
+            .loose_time => st.loose > @as(u64, @intCast(c.amount)) * HZ,
         };
+    }
+
+    pub fn met(p: *const Progress, s: *const Simulation) bool {
+        const win = s.scenario.criteria(false);
+        for (win.items()) |c| if (!p.meets(&s.scenario, c)) return false;
+        return win.count > 0;
     }
 };
 
@@ -127,7 +173,7 @@ pub const Progress = struct {
 // in that interval, without advancing jobs or modifying the cache from a HUD.
 fn gaps(s: *const Simulation) usize {
     const stored = &s.ops.fences;
-    if (s.scenario.id != .breakout or stored.graph == s.input.graph_version) return stored.gaps.items.len;
+    if (stored.graph == s.input.graph_version) return stored.gaps.items.len;
     const fence = @import("operation_fence.zig");
     const map = fence.Planes.read(s.input.map);
     var count: usize = 0;
@@ -159,34 +205,41 @@ pub fn progress(s: *const Simulation) Progress {
         if (loose) report.loose += 1;
         if (carried) report.carried += 1;
         const plan = &p.herd.plans[i];
-        if (!std.mem.eql(u8, species[plan.wild.species].id, "tyrannosaurus")) continue;
-        if (loose) report.escaped_rex = true;
-        if (report.security == .secure) continue;
-        report.security = .loose;
+        const kind = @backingInt(criteria.Species.of(species[plan.wild.species].id));
+        if (loose) report.escaped[kind] = true;
+        if (report.by_kind[kind] == .secure) continue;
+        report.by_kind[kind] = .loose;
         if (loose or carried) continue;
         const c = m.cellOf(d.x, d.z);
         const region = if (m.isWater(c.x, c.z) and plan.home >= 0) m.region[@intCast(plan.home)] else m.regionOf(c.x, c.z);
         if (!m.isExhibit(region)) continue;
         const info = m.regionInfo(region) orelse continue;
-        report.security = if (info.weak) .weak else if (info.shore.len == 0) .dry else .secure;
+        report.by_kind[kind] = if (info.weak) .weak else if (info.shore.len == 0) .dry else .secure;
     }
+    report.security = report.by_kind[@backingInt(criteria.Species.tyrannosaurus)];
     return report;
 }
 
 pub fn evaluate(s: *Simulation) !void {
     const st = &s.scenario;
     const def = st.definition();
-    if (st.id == .breakout) try s.ops.fences.refresh(s);
+    try s.ops.fences.refresh(s);
     const p = progress(s);
     st.loose = if (p.loose != 0) st.loose + HZ else 0;
     const met = p.met(s);
     st.hold = if (met) st.hold + HZ else 0;
     // The day just closed counts before a deadline is declared missed.
     if (met and st.hold >= @as(u64, def.hold) * HZ) return scenario.finish(s, .none);
-    if (st.id == .apex and p.escaped_rex) return scenario.finish(s, .escape);
-    if (def.deaths != 0 and p.deaths >= def.deaths) return scenario.finish(s, .deaths);
-    if (def.loose != 0 and st.loose > @as(u64, def.loose) * HZ) return scenario.finish(s, .loose);
-    if (def.debt != 0 and p.cash < -def.debt) return scenario.finish(s, .debt);
+    const loss = st.criteria(true);
+    for (loss.items()) |c| if (p.meets(st, c)) {
+        return scenario.finish(s, switch (c.kind) {
+            .species_loose => .escape,
+            .deaths => .deaths,
+            .loose_time => .loose,
+            .debt => .debt,
+            else => unreachable,
+        });
+    };
     if (p.day > def.days) return scenario.finish(s, .time);
 }
 

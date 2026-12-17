@@ -15,6 +15,7 @@ const HZ = clock.HZ;
 const exercise = @import("exercise.zig");
 const missions = @import("mission.zig");
 const editor = @import("mission_editor.zig");
+const Conditions = @import("scenarios/criteria.zig").Conditions;
 const Text = []const u8;
 
 pub const Id = @import("scenarios/list.zig").Id;
@@ -115,6 +116,23 @@ pub const State = struct {
         return self.id.definition().*;
     }
 
+    pub fn opening(self: *const State) ?*const @import("scenarios/settings.zig").Opening {
+        const spec = if (self.spec) |*v| v else return null;
+        return if (spec.extra.opening) |*v| v else null;
+    }
+
+    pub fn criteria(self: *const State, loss: bool) Conditions {
+        if (self.spec) |*spec| {
+            if (if (loss) spec.extra.lose else spec.extra.win) |rows| return rows;
+        }
+        return Conditions.defaults(self.definition(), loss);
+    }
+
+    pub fn riderGoal(self: *const State) u8 {
+        if (self.id == .none or self.mission()) return 0;
+        return self.definition().riders;
+    }
+
     pub fn rules(self: *const State) custom.Rules {
         return if (self.spec) |*spec| spec.rules else custom.Rules.init(self.id);
     }
@@ -145,7 +163,7 @@ pub const State = struct {
     // Count a unique visitor lifetime, not a boarding.
     // Saving this set prevents a reload before a transfer scoring it twice.
     pub fn rider(self: *State, h: entities.Handle) void {
-        if (self.id != .transit or self.status != .running or self.riders >= self.rules().riders or h.kind != .guest) return;
+        if (self.status != .running or self.riders >= self.riderGoal() or h.kind != .guest) return;
         const key = @as(u64, h.generation) << 32 | h.index;
         for (self.seen[0..self.riders]) |previous| if (previous == key) return;
         self.seen[self.riders] = key;
@@ -163,7 +181,7 @@ pub const State = struct {
             state.remaining > 120 * HZ or state.radius < 0 or state.radius > 90 or !state.input.valid() or
             (state.status == .lost) != (state.reason != .none)) return error.InvalidScenario;
         try state.validateSpec();
-        if (state.riders > state.rules().riders) return error.InvalidScenario;
+        if (state.riders > state.riderGoal()) return error.InvalidScenario;
         for (state.seen, 0..) |key, i| {
             if (i >= state.riders) {
                 if (key != 0) return error.InvalidScenario;
@@ -183,10 +201,10 @@ pub fn validate(s: *Simulation) !void {
     const required: island.Mode = if (st.mission()) .mission else .exercise;
     if (s.catalog == null or s.population == null or s.progress.mode != required or st.elapsed > s.time.tick) return error.InvalidScenario;
     const map = &park.world.get().map;
-    if (map.n != st.id.definition().size or st.spawn < 0 or st.spawn >= map.n * map.n) return error.InvalidScenario;
+    if (map.n != st.definition().size or st.spawn < 0 or st.spawn >= map.n * map.n) return error.InvalidScenario;
     if ((st.id == .summit or st.id == .stray) and (st.goal < 0 or st.goal >= map.n * map.n)) return error.InvalidScenarioCell;
     if (st.id != .summit and st.id != .stray and st.goal != -1) return error.InvalidScenarioCell;
-    if (st.id != .transit and st.riders != 0) return error.InvalidScenario;
+    if (st.riders > st.riderGoal()) return error.InvalidScenario;
     if ((st.status == .ready or st.status == .editing) and (st.elapsed != 0 or s.time.tick != 0)) return error.InvalidScenario;
     if (st.status == .editing and !st.practice) return error.InvalidScenario;
     if (st.mission() and st.elapsed != s.time.tick) return error.InvalidScenario;
@@ -226,9 +244,10 @@ pub fn validate(s: *Simulation) !void {
 pub fn forecast(s: *const Simulation, tick: u64, alpha: f64) weather.State {
     const ticks = @import("economy.zig").dayTicks(s.catalog.?.data());
     var state = weather.at(s.input.seed, tick, alpha, ticks);
-    if (s.scenario.id != .storm_season or s.scenario.status == .editing) return state;
-    for (s.scenario.id.definition().storms) |storm| {
-        const start_tick = (storm.day - 1) * ticks + (ticks * storm.pct + 99) / 100;
+    if (s.scenario.id == .none or s.scenario.mission() or s.scenario.status == .editing) return state;
+    for (s.scenario.definition().storms) |storm| {
+        const offset = if (storm.fraction) |f| @as(u64, @intFromFloat(@ceil(f * @as(f64, @floatFromInt(ticks))))) else (ticks * storm.pct + 99) / 100;
+        const start_tick = (storm.day - 1) * ticks + offset;
         const stop = start_tick + @as(u64, storm.seconds) * HZ;
         if (tick + 25 * HZ < start_tick or tick > stop + 18 * HZ) continue;
         if (s.scenario.status != .running and start_tick > s.scenario.elapsed) continue;

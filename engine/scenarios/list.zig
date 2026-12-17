@@ -33,13 +33,14 @@ pub const Step = union(enum) {
     entrance,
     flat: Rectangle,
     path: Rectangle,
+    road: Rectangle,
     fence: Rectangle,
     pond: struct { x: i16, z: u16, radius: f32 },
     gap: struct { x: i16, z: u16, end: u16 },
     lot: struct { kind: Text, x: i16, z: u16, near_path: bool = true },
-    group: struct { species: Text, x: i16, z: u16, n: u8, hunger: ?f64 = null },
+    group: struct { species: Text, x: i16, z: u16, n: u8, growth: f64 = 1, hunger: ?f64 = null },
 };
-pub const Storm = struct { day: u8, pct: u8, intensity: f32, seconds: u16 };
+pub const Storm = struct { day: u8, pct: u8, intensity: f32, seconds: u16, fraction: ?f64 = null };
 pub const Price = struct { key: Text, value: u32 };
 pub const Herd = struct { species: Text, count: u8 };
 pub const Definition = struct {
@@ -53,7 +54,7 @@ pub const Definition = struct {
     money: i64 = 0,
     fee: u32 = 0,
     days: u8 = 0,
-    guests: u8 = 0,
+    guests: u16 = 0,
     hold: u16 = 0,
     unlock: []const Text = &.{},
     prices: []const Price = &.{},

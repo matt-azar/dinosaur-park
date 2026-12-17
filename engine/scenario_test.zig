@@ -340,3 +340,55 @@ test "scenario failure is reported once and a finished exercise remains playable
     };
     try t.expectEqual(1, results);
 }
+
+test "custom exercise keeps its roster, opening prices, sponsor and compound goal through reload" {
+    const settings = @import("scenarios/settings.zig");
+    const criteria = @import("scenarios/criteria.zig");
+    var a = std.heap.ArenaAllocator.init(t.allocator);
+    defer a.deinit();
+    const json = struct {
+        fn parse(alloc: std.mem.Allocator, bytes: []const u8) !std.json.Value {
+            return std.json.parseFromSliceLeaky(std.json.Value, alloc, bytes, .{});
+        }
+    }.parse;
+    const alloc = a.allocator();
+    var spec = scene.custom.Spec.init(.turnaround);
+    spec.extra.seed = 7;
+    spec.extra.guests = 22;
+    spec.extra.opening = try settings.Opening.parse(try json(alloc,
+        \\{"prices":{"food_stand":24},"genome":{"spinosaurus":0.75,"triceratops":0.8},"unlock":["engineering"]}
+    ));
+    spec.extra.win = try criteria.Conditions.parse(try json(alloc,
+        \\[["contained"],["fences_whole"],["money",8000],["bus_riders",1]]
+    ), false);
+    spec.extra.lose = try criteria.Conditions.parse(try json(alloc,
+        \\[["debt",1000],["species_loose","stegosaurus"]]
+    ), true);
+    spec.extra.hold = 2;
+    spec.extra.storms = try settings.Storms.parse(try json(alloc, "[[1,0.25,0.94,65]]"));
+    var book = try Catalog.defaults(t.allocator);
+    defer book.deinit();
+    const island = try scene.startVariant(t.allocator, &book, .turnaround, false, 1, spec);
+    var game = Fixture{ .bytes = island.bytes, .s = try Simulation.init(try Capture.parse(island.bytes), t.allocator) };
+    defer game.deinit();
+    const s = &game.s;
+    try t.expect(s.scenario.practice and s.visits.count() >= 22);
+    try t.expectEqual(7, s.input.seed);
+    const data = s.catalog.?.data();
+    const stand = try @import("building_records.zig").typeIndex(data, "food_stand");
+    try t.expectEqual(24, s.economy.?.prices.price(data, @intCast(stand)));
+    try s.research.?.canHatch(data, try @import("hatch.zig").speciesIndex(data, "spinosaurus"));
+    try s.research.?.canHatch(data, try @import("hatch.zig").speciesIndex(data, "triceratops"));
+    try t.expectError(error.InsufficientGenome, s.research.?.canHatch(data, try @import("hatch.zig").speciesIndex(data, "tyrannosaurus")));
+    try s.submit(.{ .scenario = .begin });
+    try t.expect(scene.forecast(s, 1800 - HZ, 0).warning != null);
+    s.scenario.rider(.{ .kind = .guest, .index = 0, .generation = 1 });
+    for (0..HZ) |_| try s.step();
+    try t.expectEqual(.running, s.scenario.status);
+    try game.restart();
+    try t.expectEqual(1, s.scenario.riders);
+    for (0..HZ) |_| try s.step();
+    try t.expectEqual(.won, s.scenario.status);
+    try t.expectError(error.InvalidConditionList, criteria.Conditions.parse(try json(alloc, "[[\"deaths\",1]]"), false));
+    try t.expectError(error.InvalidStorm, settings.Storms.parse(try json(alloc, "[[1,1.5,0.9,10]]")));
+}

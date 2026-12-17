@@ -173,6 +173,7 @@ pub const Spec = struct {
     brief: [640]u8 = @splat(0),
     lesson: [100]u8 = @splat(0),
     rules: Rules,
+    extra: @import("settings.zig").Extras = .{},
 
     pub fn init(id: Id) Spec {
         const def = id.definition();
@@ -196,6 +197,7 @@ pub const Spec = struct {
     pub fn validate(self: *const Spec, id: Id) !void {
         if (id == .none) return error.UnknownScenario;
         try self.rules.validate(id);
+        try self.extra.validate(id);
         inline for (std.enums.values(Field)) |f| {
             const value = self.text(f);
             if ((f == .title or f == .goal) and std.mem.trim(u8, value, " ").len == 0) return error.ScenarioTextRequired;
@@ -209,6 +211,7 @@ pub const Spec = struct {
         var result = id.definition().*;
         inline for (std.enums.values(Field)) |f| @field(result, @tagName(f)) = self.text(f);
         self.rules.apply(&result);
+        self.extra.apply(&result);
         return result;
     }
 };

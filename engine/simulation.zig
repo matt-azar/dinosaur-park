@@ -144,8 +144,12 @@ pub const Simulation = struct {
         };
         errdefer instance.commands.deinit(alloc);
         instance.progress = progress;
+        // Scenario grants and mission equipment limits must be known
+        // before validating the research records and inventory.
+        instance.scenario = try @import("scenario.zig").State.restore(input.scenario);
         if (input.research.len != 0) {
-            instance.research = try @import("research.zig").State.init(alloc, instance.catalog.?.data(), input.seed, input.research);
+            const opening = if (progress.mode == .exercise) instance.scenario.opening() else null;
+            instance.research = try @import("research.zig").State.initWithGrants(alloc, instance.catalog.?.data(), input.seed, input.research, opening);
         }
         errdefer if (instance.research) |*state| state.deinit();
         if (input.operations.len != 0) {
@@ -158,9 +162,6 @@ pub const Simulation = struct {
         if (input.advisers.len > 0) instance.advisers = try @import("advisers.zig").State.restore(input.advisers, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
         instance.owner = try @import("owner.zig").State.restore(input.owner, &instance);
         if (input.story.len > 0) instance.story = try @import("story.zig").State.restore(input.story, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
-        // Mission equipment limits are part of the save. Read the rules
-        // before checking the inventory and validate targets after wildlife.
-        instance.scenario = try @import("scenario.zig").State.restore(input.scenario);
         instance.survival = try @import("survival.zig").State.restore(input.survival);
         errdefer instance.survival.deinit();
         try @import("survival.zig").validate(&instance);
