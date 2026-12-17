@@ -1,0 +1,285 @@
+//! Short-lived messages from Advisor._finish and Hud._on_action_message.
+//! A card is a snapshot of a review. Commands look up its ID again at click
+//! time, so a stale quote can never spend money.
+const std = @import("std");
+const clay = @import("../clay.zig");
+const hud = @import("hud.zig");
+const advice = @import("../../game/advisers/advisers.zig");
+const Sim = @import("../../game/simulation/simulation.zig").Simulation;
+const Text = []const u8;
+const Rect = clay.Rect;
+const Card = advice.Card;
+const teal = 0x1e4a48;
+const ink = 0x30291e;
+const red = 0x96361e;
+const gap = 6;
+
+fn headline(issue: advice.Issue) Text {
+    return switch (issue) {
+        .welcome => "Welcome to the park",
+        .headquarters => "Build park headquarters",
+        .gate => "Build a park entrance",
+        .hatchery => "Build a hatchery",
+        .dinosaur => "Release your hatchlings",
+        .viewing => "Give guests a better view",
+        .open => "Ready to open the park",
+        .empty => "Attract more visitors",
+        .losing => "The park is losing money",
+        .fee => "Review admission",
+        .price => "Adjust prices",
+        .needs => "What guests need",
+        .crowd => "Ease the crowds",
+        .repairs => "Repairs needed",
+        .staffing => "A position is open",
+        .safety => "Keep guests safe",
+        .cleaners => "Help the cleaning crew",
+        .grounds => "Care for the grounds",
+        .staff_housing => "House staff in the park",
+        .demand => "Meet visitor demand",
+        .exhibit => "Improve an exhibit",
+        .hidden => "Open up the view",
+        .launch => "Announce a new arrival",
+        .illness => "An animal needs care",
+        .hunger => "A hungry dinosaur",
+        .thirst => "A dinosaur needs water",
+        .escape => "A dinosaur is loose",
+        .comfort => "Check animal comfort",
+        .cover => "Adjust tree cover",
+        .group => "Check the herd size",
+        .feeder => "Review the feeders",
+        .study => "Start a study",
+        .lab => "A lab for fossils",
+        .expedition => "Send a dig team",
+        .project => "Develop a new project",
+        .hatch => "Incubate an egg",
+        .genome => "Work on a genome",
+        .nests => "Check the nests",
+        .breeding => "Encourage breeding",
+        .fence => "Check the enclosure",
+        .contracts => "Call in contractors",
+        .preservation => "Protect the collection",
+        .close => "Close the park for safety",
+        .fence_repair => "Repair the fence",
+        .campaign => "Advertise the park",
+        .mascot => "Choose a mascot",
+    };
+}
+
+fn subject(item: *const Card, buf: []u8) Text {
+    const label = headline(item.issue);
+    if (item.issue == .hidden) return std.fmt.bufPrint(buf, "Better views of dinosaur #{d}", .{item.key}) catch label;
+    if (item.action == .plant) return std.fmt.bufPrint(buf, "Tree cover in exhibit {d}", .{item.action.plant}) catch label;
+    return switch (item.target.kind) {
+        .animal, .building, .staff, .guest => std.fmt.bufPrint(buf, "{s}  #{d}", .{ label, item.target.id }) catch label,
+        else => label,
+    };
+}
+
+fn automated(s: *const Sim, item: *const Card) bool {
+    if (item.issue != .repairs) return false;
+    const lot = s.buildings.get(item.target.id) orelse return true;
+    return @import("../../game/staff/dispatch.zig").maintenanceCovered(s, lot);
+}
+
+const Message = struct {
+    card: Card,
+    life: f32 = 30,
+};
+const Stamp = struct { id: u64 = 0, until: u64 = 0 };
+
+pub const Inbox = struct {
+    messages: [3]Message = undefined,
+    count: usize = 0,
+    hovered: u64 = 0,
+    prior: u64 = 0,
+    posted: [64]Stamp = @splat(.{}),
+    reviewed: ?u64 = null,
+    changes: u64 = 0,
+
+    fn remove(self: *Inbox, i: usize) void {
+        if (self.hovered == self.messages[i].card.id()) self.hovered = 0;
+        self.count -= 1;
+        std.mem.copyForwards(Message, self.messages[i..self.count], self.messages[i + 1 .. self.count + 1]);
+    }
+    pub fn close(self: *Inbox, id: u64) void {
+        for (self.messages[0..self.count], 0..) |*note, i| if (note.card.id() == id) return self.remove(i);
+    }
+    pub fn advance(self: *Inbox, seconds: f32) void {
+        var i: usize = 0;
+        while (i < self.count) {
+            const note = &self.messages[i];
+            if (note.card.id() != self.hovered) note.life -= seconds;
+            if (note.life <= 0) self.remove(i) else i += 1;
+        }
+        self.prior = self.hovered;
+        self.hovered = 0;
+    }
+
+    fn post(self: *Inbox, card: Card, now: u64, repeat: u64) bool {
+        var oldest: usize = 0;
+        for (&self.posted, 0..) |*stamp, i| {
+            if (stamp.id == card.id() and now < stamp.until) return false;
+            if (stamp.until < self.posted[oldest].until) oldest = i;
+        }
+        self.posted[oldest] = .{ .id = card.id(), .until = now + repeat };
+        self.close(card.id());
+        if (self.count == self.messages.len) {
+            var least: usize = 0;
+            for (&self.messages, 0..) |*m, i| if (m.card.priority < self.messages[least].card.priority) {
+                least = i;
+            };
+            if (card.priority < self.messages[least].card.priority) return false;
+            self.remove(least);
+        }
+        self.messages[self.count] = .{ .card = card };
+        self.count += 1;
+        return true;
+    }
+
+    fn refresh(self: *Inbox, s: *const Sim) void {
+        const state = &s.advisers;
+        const changes = @as(u64, state.accepted) + state.dismissed;
+        if (self.reviewed == state.reviewed and self.changes == changes) return;
+        if (self.reviewed != null and self.reviewed.? > state.reviewed) self.* = .{};
+        self.reviewed = state.reviewed;
+        self.changes = changes;
+        if (state.reviewed == 0 or s.catalog == null) return;
+        const half_day = @import("../../game/economy/economy.zig").dayTicks(s.catalog.?.data()) / 2;
+        for (std.enums.values(advice.Role)) |role| {
+            const review = advice.list(s, role);
+            var i: usize = 0;
+            while (i < self.count) {
+                const note = &self.messages[i];
+                if (note.card.role == role) {
+                    for (review.items()) |*item| {
+                        if (item.id() == note.card.id() and !automated(s, item)) {
+                            note.card = item.*;
+                            break;
+                        }
+                    } else {
+                        self.remove(i);
+                        continue;
+                    }
+                }
+                i += 1;
+            }
+            var sent: usize = 0;
+            for (review.items()) |*item| {
+                if (item.priority == 0 or (sent >= 2 and item.priority < 3) or automated(s, item)) continue;
+                // Keep the full list in the manager. Present one example
+                // per topic unless each incident needs immediate attention.
+                if (item.priority < 3) {
+                    for (self.messages[0..self.count]) |*m| {
+                        if (m.card.issue == item.issue) break;
+                    } else {
+                        if (self.post(item.*, s.time.tick, half_day)) sent += 1;
+                    }
+                } else if (self.post(item.*, s.time.tick, half_day)) sent += 1;
+            }
+        }
+    }
+};
+
+fn contains(c: hud.Canvas, box: Rect) bool {
+    return box.contains(c.ui.mouse[0], c.ui.mouse[1]);
+}
+
+fn paint(c: hud.Canvas, item: *const Card, box: Rect, open: bool) !void {
+    try c.plate(box.x, box.y, box.w, box.h);
+    const dave = item.role == .dave;
+    const tone: u32 = if (item.priority >= 3) red else teal;
+    var head: [2]Rect = undefined;
+    clay.row(.{ .x = box.x + 8, .y = box.y + 7, .w = box.w - 16, .h = 38 }, 9, &.{ 38, 0 }, &head);
+    try c.picture(head[0].x, head[0].y, 38, if (dave) "dave" else "paula");
+    const text = head[1];
+    _ = c.area(box.x, box.y, box.w, 52, if (dave) .advice else .paleo);
+    const who: Text = if (dave) "Dave  •  Park manager" else "Paula  •  Head paleontologist";
+    var heading: [72]u8 = undefined;
+    const title = subject(item, &heading);
+    const size = @min(13, (text.w - 2) / @max(1, c.bodyWidth(title, 1)));
+    try c.text(text.x, text.y + (if (open) @as(f32, 19) else (38 - size) * 0.5), title, size, tone);
+    if (!open) return;
+    try c.text(text.x, text.y + 1, who, 10, 0x5d5548);
+    var b = @import("../management/counsel.zig").Body{ .c = c, .x = box.x + 13, .y = box.y + 54, .w = box.w - 26, .hi = box.y + box.h };
+    try b.paragraph(0, b.w, item.line.text(), 12, 18, ink);
+    var buttons: [3]Rect = undefined;
+    const act = item.action != .none;
+    const show = item.target.kind != .none;
+    const n: usize = 1 + @as(usize, @intFromBool(act)) + @intFromBool(show);
+    const widths = [_]f32{ 0, 78, 73 };
+    clay.row(.{ .x = b.x, .y = box.y + box.h - 42, .w = b.w, .h = 31 }, 5, if (n == 2) &.{ 0, 73 } else widths[0..n], buttons[0..n]);
+    for (buttons[0..n], 0..) |r, i| {
+        if (act and i == 0) {
+            var buf: [80]u8 = undefined;
+            const label = if (item.cost > 0 and item.action != .build) try std.fmt.bufPrint(&buf, "{s}  ${d}", .{ item.action.label(), item.cost }) else item.action.label();
+            try c.button(r.x, r.y, r.w, r.h, label, .{ .counsel = .{ .accept = item.id() } }, true);
+        } else if (i + 1 == n) {
+            try c.button(r.x, r.y, r.w, r.h, "Dismiss", .{ .counsel = .{ .dismiss = item.id() } }, false);
+        } else try c.button(r.x, r.y, r.w, r.h, "Show me", .{ .counsel = .{ .show = item.target } }, false);
+    }
+}
+
+pub fn draw(c: hud.Canvas, s: *const Sim) !void {
+    const box = &c.ui.counsel.inbox;
+    box.refresh(s);
+    if (box.count == 0) return;
+    var bottom = c.height - 12;
+    var roof: f32 = 62;
+    var max_width: f32 = 372;
+    var dock: f32 = 0;
+    for (c.ui.hits[0..c.ui.used]) |hit| {
+        if (hit.action != .block) continue;
+        const r = hit.rect;
+        if (r.x <= 16 and r.y > 55 and r.w <= 178) {
+            roof = @max(roof, r.y + r.h + gap);
+            dock = @max(dock, r.x + r.w + gap);
+        } else if (r.y + r.h > bottom - 80 and r.x <= 390 and r.w > 200) {
+            if (r.x < 235) bottom = @min(bottom, r.y - gap) else max_width = @min(max_width, r.x - 20);
+        }
+    }
+    // Keep the card under the pointer while it grows upward. On short
+    // displays the expanded sheet extends to the right of the dock.
+    var i = box.count;
+    while (i > 0) {
+        i -= 1;
+        const item = &box.messages[i].card;
+        var heading: [72]u8 = undefined;
+        const width = @min(max_width, @ceil(c.bodyWidth(subject(item, &heading), 13)) + 78);
+        const closed = Rect{ .x = 12, .y = bottom - 52, .w = width, .h = 52 };
+        if (closed.y < roof) break;
+        const full_w: f32 = 372;
+        var b = @import("../management/counsel.zig").Body{ .w = full_w - 26 };
+        try b.paragraph(0, b.w, item.line.text(), 12, 18, ink);
+        const height = 104 + b.y;
+        const foot = if (max_width >= full_w) bottom else @min(bottom, c.height - 65);
+        const r = Rect{ .x = if (foot - height < roof) @max(12, dock) else 12, .y = foot - height, .w = full_w, .h = height };
+        const was_open = box.prior == item.id() or box.hovered == item.id();
+        const bridge = Rect{ .x = closed.x, .y = @min(closed.y, foot - 12), .w = @max(closed.w, r.x + 12 - closed.x), .h = bottom - @min(closed.y, foot - 12) };
+        if (contains(c, closed) or (was_open and (contains(c, r) or contains(c, bridge)))) {
+            box.hovered = item.id();
+            if (!contains(c, r)) try paint(c, item, closed, false);
+            try paint(c, item, r, true);
+            return;
+        }
+        try paint(c, item, closed, false);
+        bottom = closed.y - gap;
+    }
+}
+
+test "adviser inbox keeps urgent headlines, pauses on hover and limits repeat messages" {
+    const t = std.testing;
+    var q = Inbox{};
+    const urgent = Card{ .role = .dave, .issue = .escape, .priority = 3 };
+    try t.expect(q.post(urgent, 1, 500));
+    try t.expect(!q.post(urgent, 2, 500));
+    for (0..3) |i| try t.expect(q.post(.{ .role = .paula, .issue = .study, .priority = 1, .key = @intCast(i) }, 2, 500));
+    try t.expectEqual(3, q.count);
+    try t.expectEqual(urgent.id(), q.messages[0].card.id());
+    q.hovered = urgent.id();
+    q.advance(31);
+    try t.expectEqual(1, q.count);
+    q.advance(31);
+    try t.expectEqual(0, q.count);
+    try t.expect(!q.post(urgent, 499, 500));
+    try t.expect(q.post(urgent, 501, 500));
+}

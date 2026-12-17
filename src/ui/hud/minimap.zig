@@ -10,9 +10,8 @@ const font = @import("../font.zig");
 const paper = 0xf3e7cb;
 const ink = 0x2b231d;
 
-// Match Minimap._paint_rows including its northwest light and its palette.
-// The native map invalidates this on edits. Stream one texel per cell with
-// the static meshes, then pan or enlarge using only four texture coordinates.
+// Match Minimap._paint_rows including its northwest light and palette.
+// Paint both textures only on a landscape change. Zoom the cached atlas.
 fn blend(a: u32, b: u32, amount: f64, shade: f64) u32 {
     var result: u32 = 0;
     inline for ([_]u5{ 16, 8, 0 }) |shift| {
@@ -24,7 +23,7 @@ fn blend(a: u32, b: u32, amount: f64, shade: f64) u32 {
     return result;
 }
 
-fn color(m: *const MapType, x: i64, z: i64) u32 {
+fn color(m: *const MapType, x: i64, z: i64, fences: bool) u32 {
     const i = m.index(x, z);
     const flags = m.flags[i];
     if (flags & cells.BUILT != 0) return paper;
@@ -34,7 +33,7 @@ fn color(m: *const MapType, x: i64, z: i64) u32 {
     if (flags & cells.TRACK != 0) return 0x5b3f2b;
     const h = m.cellHeight(x, z) - m.water_level;
     if (flags & cells.WATER != 0) return blend(0x5f9e8f, 0x1e4a48, -h / 4, 1);
-    if (m.fence_h[i] != 0 or m.fence_v[i + @as(usize, @intCast(z))] != 0) return ink;
+    if (fences and (m.fence_h[i] != 0 or m.fence_v[i + @as(usize, @intCast(z))] != 0)) return ink;
     const shade = std.math.clamp(1 + (m.cornerHeight(x + 1, z + 1) - m.cornerHeight(x, z)) * 0.22, 0.6, 1.4);
     if (h < 0.5) return blend(0xd8c49a, 0, 0, @min(1.15, shade));
     if (m.tree[i] != 0) return blend(0x3e5d3a, 0, 0, shade);
@@ -44,9 +43,144 @@ fn color(m: *const MapType, x: i64, z: i64) u32 {
 pub fn paint(m: *const MapType, pixels: []u8) void {
     const n: usize = @intCast(m.n);
     for (0..n) |z| for (0..n) |x| {
-        const rgb = color(m, @intCast(x), @intCast(z));
+        const rgb = color(m, @intCast(x), @intCast(z), true);
         const j = (n * n - 1 - z * n - x) * 4;
-        pixels[j..][0..4].* = .{ @truncate(rgb >> 16), @truncate(rgb >> 8), @truncate(rgb), 255 };
+        pixels[j..][0..4].* = rgba(rgb);
+    };
+}
+
+// Keep the native one-pixel-per-cell image for lake reflections. The
+// atlas has room to ink roof edges, tree crowns and fence lines at the
+// enlarged map's resolution, without changing the actual park grid.
+pub fn textureSide(n: u32) u32 {
+    std.debug.assert(n > 0 and n <= font.max_cells);
+    return n * @min(font.max_cells / n, if (n <= 128) @as(u32, 4) else 3);
+}
+
+pub const Texture = struct {
+    storage: []u8,
+    shore: []u8,
+    detail: []u8,
+    side: u32,
+
+    pub fn prepare(a: std.mem.Allocator, m: *const MapType) !Texture {
+        const n: u32 = @intCast(m.n);
+        const side = textureSide(n);
+        const storage = try a.alloc(u8, 4 * (n * n + if (side != n) side * side else 0));
+        const shore = storage[0 .. n * n * 4];
+        paint(m, shore);
+        const detail = if (side == n) shore else storage[shore.len..];
+        if (side != n) paintDetail(m, shore, detail);
+        return .{ .storage = storage, .shore = shore, .detail = detail, .side = side };
+    }
+};
+
+fn rgba(rgb: u32) [4]u8 {
+    return .{ @truncate(rgb >> 16), @truncate(rgb >> 8), @truncate(rgb), 255 };
+}
+
+// Resolve the strand at atlas resolution from the actual height field.
+// Both axes run backwards on the chart. Permanent paths and facilities
+// keep their square footprints all the way to the water.
+const Bank = struct {
+    nw: f64,
+    ne: f64,
+    sw: f64,
+    se: f64,
+
+    fn near(m: *const MapType, x: i64, z: i64) ?Bank {
+        const nw = m.cornerHeight(x + 1, z + 1) - m.water_level;
+        const ne = m.cornerHeight(x, z + 1) - m.water_level;
+        const sw = m.cornerHeight(x + 1, z) - m.water_level;
+        const se = m.cornerHeight(x, z) - m.water_level;
+        if (@min(nw, ne, sw, se) >= 0.6 or @max(nw, ne, sw, se) < -0.5) return null;
+        return .{ .nw = nw, .ne = ne, .sw = sw, .se = se };
+    }
+
+    fn pigment(self: Bank, u: usize, v: usize, scale: usize) u32 {
+        const step = 1 / @as(f64, @floatFromInt(scale));
+        const x = (@as(f64, @floatFromInt(u)) + 0.5) * step;
+        const z = (@as(f64, @floatFromInt(v)) + 0.5) * step;
+        const h = std.math.lerp(std.math.lerp(self.nw, self.ne, x), std.math.lerp(self.sw, self.se, x), z);
+        if (h < 0) return blend(0x5f9e8f, 0x1e4a48, -h / 4, 1);
+        const shade = std.math.clamp(1 + (self.nw - self.se) * 0.22, 0.6, 1.15);
+        return blend(0xd8c49a, 0x6d8f45, (h - 0.3) / 0.3, shade);
+    }
+};
+
+fn paintDetail(m: *const MapType, source: []const u8, pixels: []u8) void {
+    const n: usize = @intCast(m.n);
+    const side: usize = textureSide(@intCast(n));
+    const scale = side / n;
+    std.debug.assert(source.len == n * n * 4 and pixels.len == side * side * 4);
+    for (0..n) |row| for (0..n) |col| {
+        const src = (row * n + col) * 4;
+        const rgb = (@as(u32, source[src]) << 16) | (@as(u32, source[src + 1]) << 8) | source[src + 2];
+        const x: i64 = @intCast(n - 1 - col);
+        const z: i64 = @intCast(n - 1 - row);
+        const i = m.index(x, z);
+        const flags = m.flags[i];
+        const built = flags & cells.BUILT != 0;
+        const natural = !built and m.bridge[i] == 0 and flags & (cells.ROAD | cells.TRACK | cells.PATH) == 0;
+        const crown = natural and m.tree[i] != 0 and flags & cells.WATER == 0;
+        const bank = if (natural and !crown) Bank.near(m, x, z) else null;
+        const east = built and !m.isBuilt(x - 1, z);
+        const south = built and !m.isBuilt(x, z - 1);
+        const dx = edgeColor(m, x, z, x - 1, z);
+        const dz = edgeColor(m, x, z, x, z - 1);
+        const wx = edgeColor(m, x, z, x + 1, z);
+        const wz = edgeColor(m, x, z, x, z + 1);
+        const fill = if (rgb == ink) color(m, x, z, false) else rgb;
+        for (0..scale) |v| {
+            var offset = ((row * scale + v) * side + col * scale) * 4;
+            for (0..scale) |u| {
+                const r = u + 1 == scale;
+                const b = v + 1 == scale;
+                var pixel = if (bank) |shore| shore.pigment(u, v, scale) else fill;
+                if ((east and r) or (south and b)) pixel = 0xb0893f;
+                if (crown) {
+                    if (b or r) pixel = 0x2f5036;
+                    if (scale > 2 and (b or v == 0) and (r or u == 0)) pixel = 0x628047;
+                    if (u == 1 and v == 0) pixel = 0x517544;
+                }
+                if (u == 0 and wx != 0) pixel = wx;
+                if (v == 0 and wz != 0) pixel = wz;
+                if (r and dx != 0) pixel = dx;
+                if (b and dz != 0) pixel = dz;
+                pixels[offset..][0..4].* = rgba(pixel);
+                offset += 4;
+            }
+        }
+    };
+}
+
+fn edgeColor(m: *const MapType, x: i64, z: i64, x2: i64, z2: i64) u32 {
+    if (m.fenceBetween(x, z, x2, z2) == 0) return 0;
+    return if (m.gateBetween(x, z, x2, z2)) 0xf9d95a else ink;
+}
+
+// The atlas sampler clamps at the edge of the atlas, not at the last map
+// pixel. Clamp the edge strips separately instead of shrinking every crop
+// by a texel, which used to shift a path away from its overlay at high zoom.
+fn cropAxis(start: f32, span: f32, texture: f32, guard: f32) [4]f32 {
+    return .{ 0, std.math.clamp(guard - start, 0, span), std.math.clamp(texture - guard - start, 0, span), span };
+}
+
+pub fn backdrop(c: anytype, x: f32, y: f32, side: f32, n: u32, origin: Point, span: f32) !void {
+    const texture: f32 = @floatFromInt(textureSide(n));
+    const view = origin * @as(Point, @splat(texture));
+    const width = span * texture;
+    const guard = std.math.clamp(width / side, 0.5, 2);
+    const us = cropAxis(view[0], width, texture, guard);
+    const vs = cropAxis(view[1], width, texture, guard);
+    const scale = side / width;
+    for (0..3) |j| for (0..3) |i| {
+        const w = us[i + 1] - us[i];
+        const h = vs[j + 1] - vs[j];
+        if (w <= 0 or h <= 0) continue;
+        const u = std.math.clamp(view[0] + us[i], guard, texture - guard);
+        const v = std.math.clamp(view[1] + vs[j], guard, texture - guard);
+        try font.quad(c.mesh, c.width, c.height, .{ x + c.inset + us[i] * scale, y + vs[j] * scale, w * scale, h * scale }, .{ u, font.map_y + v, if (i == 1) w else 0, if (j == 1) h else 0 }, 0xffffff);
     };
 }
 
@@ -81,17 +215,19 @@ pub const Map = struct {
 
     fn picture(self: *const Map, c: anytype, x: f32, y: f32, side: f32, orbit: Orbit, world: anytype, comptime park_mode: bool) !void {
         if (self.cells == 0) return;
-        const n: f32 = @floatFromInt(self.cells);
-        const margin = @max(0.5, self.span * n / side * 0.5);
-        const extent = self.span * n - 2 * margin;
-        try font.quad(c.mesh, c.width, c.height, .{ x + c.inset, y, side, side }, .{ self.origin[0] * n + margin, font.map_y + self.origin[1] * n + margin, extent, extent }, 0xffffff);
+        try backdrop(c, x, y, side, self.cells, self.origin, self.span);
+        try c.rect(x - 1, y - 1, side + 2, 1, 0xc68a2e);
+        try c.rect(x - 1, y + side, side + 2, 1, 0xc68a2e);
+        try c.rect(x - 1, y, 1, side, 0xc68a2e);
+        try c.rect(x + side, y, 1, side, 0xc68a2e);
         const sheet = if (park_mode) @import("overlay_shapes.zig").Sheet.init(c, x, y, side, orbit.extent) else {};
         if (park_mode) try c.ui.map.layers.draw(world, sheet);
         const scale = side / self.span;
         const base = (@as(Point, @splat(1)) - self.origin) * @as(Point, @splat(scale));
         const unit = scale / orbit.extent;
-        const size = 64;
-        const step = side / size;
+        const size = 192;
+        const step = @max(2, side / size);
+        const radius: f32 = if (side >= 320) 3 else 2;
         if (world.population) |*pop| {
             const reg = &pop.registry;
             var marked = std.StaticBitSet(size * size).empty;
@@ -103,12 +239,14 @@ pub const Map = struct {
                 if (animal.has(sp.DEAD | sp.GONE)) continue;
                 const u = base[0] - @as(f32, @floatCast(d.x)) * unit;
                 const v = base[1] - @as(f32, @floatCast(d.z)) * unit;
-                if (u < 2 or u > side - 2 or v < 2 or v > side - 2) continue;
+                if (u < radius or u > side - radius or v < radius or v > side - radius) continue;
                 const k = @as(usize, @intFromFloat(v / step)) * size + @as(usize, @intFromFloat(u / step));
                 if (marked.isSet(k)) continue;
                 marked.set(k);
-                try c.rect(x + u - 2, y + v - 2, 4, 4, ink);
-                try c.rect(x + u - 1, y + v - 1, 2, 2, if (animal.has(sp.CARNIVORE)) 0xef604b else 0xf9d95a);
+                const left = x + u - radius;
+                const top = y + v - radius;
+                try c.rect(left, top, 2 * radius, 2 * radius, ink);
+                try c.rect(left + 1, top + 1, 2 * radius - 2, 2 * radius - 2, if (animal.has(sp.CARNIVORE)) 0xef604b else 0xf9d95a);
             }
         }
         if (park_mode) return sheet.camera(orbit);
@@ -187,4 +325,39 @@ test "wheel keeps the map point fixed for a jump and zooming out restores the is
     map.zoom(0.25, 0.75, -5);
     try std.testing.expectEqual(@as(f32, 1), map.span);
     try std.testing.expectEqual(Point{ 0, 0 }, map.origin);
+}
+
+test "map keeps shoreline cells intact and resolves a gate on the correct edge" {
+    const park = @import("park");
+    const t = std.testing;
+    for (1..font.max_cells + 1) |n| {
+        const side = textureSide(@intCast(n));
+        try t.expect(side >= n and side <= font.max_cells and side % n == 0);
+    }
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    const n = 32;
+    var h = park.storage.host.PackedFloat32Array.init();
+    defer h.deinit();
+    h.resize((n + 1) * (n + 1));
+    @memset(h.itemsMut(), 2);
+    try t.expect(m.setHeights(&h, n, 2));
+    const blank: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    try t.expect(m.setCells(n, &blank, &blank, &blank, &blank, &blank, &blank, &blank, &blank, &blank, &deck));
+    try t.expect(m.setEdge(1, 8 * (n + 1) + 12, cells.FENCE_BASIC));
+    try t.expect(m.setEdge(1, 9 * (n + 1) + 12, cells.FENCE_BASIC));
+    m.setGates(&.{12 | (8 << 12) | (1 << 24)});
+    const image = try Texture.prepare(t.allocator, m);
+    defer t.allocator.free(image.storage);
+    const x = n - 1 - 12;
+    const y = n - 1 - 8;
+    const native = (y * n + x) * 4;
+    try t.expectEqual(rgba(ink), image.shore[native..][0..4].*);
+    // In the enlarged image both adjacent cells contribute to a fine line.
+    const edge = ((y * 4 + 1) * image.side + x * 4 + 3) * 4;
+    try t.expectEqual(rgba(0xf9d95a), image.detail[edge..][0..4].*);
+    try t.expectEqual(rgba(0xf9d95a), image.detail[edge + 4 ..][0..4].*);
+    try t.expectEqual(rgba(ink), image.detail[edge - 16 * image.side ..][0..4].*);
+    try t.expectEqual(rgba(color(m, 12, 8, false)), image.detail[edge - 4 ..][0..4].*);
 }

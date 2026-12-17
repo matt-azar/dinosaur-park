@@ -63,3 +63,36 @@ test "Clay sizes a growing center and anchors the aim point" {
     try t.expectEqual(120, slots[1].h);
     try t.expectEqual(184, slots[2].y);
 }
+
+/// Pack measured tiles into the available width. Only resolve visible rows.
+/// Leaves the final row centered, including when its last tile is wider.
+pub fn wrap(parent: Rect, gap: u16, height: f32, widths: []const f32, first: usize, visible: usize, boxes: []Rect) usize {
+    std.debug.assert(widths.len == boxes.len);
+    @memset(boxes, .{ .w = 0, .h = 0 });
+    var start: usize = 0;
+    var rows: usize = 0;
+    const spacing: f32 = @floatFromInt(gap);
+    while (start < widths.len) : (rows += 1) {
+        var end = start + 1;
+        var used = widths[start];
+        while (end < widths.len and end - start < 256 and used + spacing + widths[end] <= parent.w) : (end += 1) {
+            used += spacing + widths[end];
+        }
+        if (rows >= first and rows - first < visible) {
+            const y = parent.y + @as(f32, @floatFromInt(rows - first)) * (height + spacing);
+            const strip = Rect{ .x = parent.x, .y = y, .w = parent.w, .h = height };
+            flow(strip, false, .center, .center, gap, widths[start..end], -1, boxes[start..end]);
+        }
+        start = end;
+    }
+    return rows;
+}
+
+test "wrapped tile groups center partial rows and hide offscreen actions" {
+    var boxes: [4]Rect = undefined;
+    const n = wrap(.{ .x = 10, .y = 20, .w = 204, .h = 128 }, 4, 62, &.{ 100, 100, 115, 123 }, 1, 2, &boxes);
+    try std.testing.expectEqual(3, n);
+    try std.testing.expectEqual(0, boxes[1].w);
+    try std.testing.expectEqual(54.5, boxes[2].x);
+    try std.testing.expectEqual(86, boxes[3].y);
+}

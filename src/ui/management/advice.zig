@@ -1,6 +1,7 @@
 //! Two advisers share the current park's records. Suggestions prepare the
 //! ordinary tools. Only the player's placement commits a construction cost.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const park = @import("park");
 const hud = @import("../hud/hud.zig");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
@@ -611,18 +612,22 @@ pub fn draw(c: anytype, world: anytype) !void {
     const news = c.ui.panel == .journal or c.ui.panel == .notices;
     if (news) return journal(c, world);
     try c.plate(16, 90, 354, 384);
-    try c.title(34, 109, switch (c.ui.panel) {
+    var top: [2]clay.Rect = undefined;
+    clay.row(.{ .x = 34, .y = 103, .w = 318, .h = 30 }, 6, &.{ 0, 68 }, &top);
+    try c.title(top[0].x, top[0].y + 5, switch (c.ui.panel) {
         .journal => "Park journal",
         .notices => "Notifications",
         .paleo => "Paleontology",
         else => "Manager",
     }, 19, teal);
-    try c.button(288, 103, 65, 29, "Close", .close, false);
+    try c.control(top[1], "Close", .close, false);
     try c.rect(34, 140, 317, 1, sand);
     const topic = c.ui.topic;
+    var tabs: [3]clay.Rect = undefined;
+    clay.row(.{ .x = 34, .y = 150, .w = 318, .h = 28 }, 5, &.{ 0, -114, 0 }, &tabs);
     for ([_]Text{ "Next steps", "Money & care", "Visitors" }, 0..) |name, i| {
         const index: u8 = @intCast(i);
-        try c.button(34 + @as(f32, @floatFromInt(i)) * 107, 150, 102, 26, name, .{ .topic = index }, topic == index);
+        try c.control(tabs[i], name, .{ .topic = index }, topic == index);
     }
     const survey = if (world.catalog) |*cat| Survey.read(world, cat.data()) else Survey{};
     var buf: [200]u8 = undefined;

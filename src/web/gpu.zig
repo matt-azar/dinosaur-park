@@ -140,10 +140,11 @@ pub const Renderer = struct {
         const font = @import("../ui/font.zig");
         if (m.n <= 0 or m.n > font.max_cells) return error.InvalidMapSize;
         const n: u32 = @intCast(m.n);
-        const pixels = try alloc.alloc(u8, n * n * 4);
-        defer alloc.free(pixels);
-        @import("../ui/hud/minimap.zig").paint(m, pixels);
-        minimap(font.map_y, n, pixels.ptr);
+        const chart = @import("../ui/hud/minimap.zig");
+        const image_data = try chart.Texture.prepare(alloc, m);
+        defer alloc.free(image_data.storage);
+        minimap(font.map_y, image_data.side, image_data.detail.ptr);
+        const pixels = image_data.shore;
         @import("../presentation/terrain.zig").shoreHeights(m, pixels);
         shoreMap(n, pixels.ptr);
         self.pasture.invalidate();

@@ -560,9 +560,14 @@ pub fn maintenanceStaffed(s: *const Simulation) bool {
     return false;
 }
 
+pub fn maintenanceCovered(s: *const Simulation, lot: @import("../buildings/building_records.zig").Entry) bool {
+    const b = lot.definition(s.catalog.?.data());
+    return maintenanceStaffed(s) and @import("../buildings/building_site.zig").workAccess(&park.world.get().map, b, lot.site) >= 0;
+}
+
 pub fn breakdown(s: *Simulation, lot: @import("../buildings/building_records.zig").Entry) void {
     const b = lot.definition(s.catalog.?.data());
-    const covered = maintenanceStaffed(s) and @import("../buildings/building_site.zig").workAccess(&park.world.get().map, b, lot.site) >= 0;
+    const covered = maintenanceCovered(s, lot);
     s.events.emit(.{ .kind = .breakdown, .tick = s.time.tick, .value = lot.id, .detail = b.id, .history_only = covered });
 }
 

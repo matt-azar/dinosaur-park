@@ -41,16 +41,19 @@ pub const Sheet = struct {
     unit: f32,
 
     pub fn init(c: Canvas, x: f32, y: f32, side: f32, extent: f32) Sheet {
-        const m = &c.ui.map;
-        const scale = side / m.span;
+        return viewport(c, x, y, side, extent, c.ui.map.origin, c.ui.map.span);
+    }
+
+    pub fn viewport(c: Canvas, x: f32, y: f32, side: f32, extent: f32, origin: Point, span: f32) Sheet {
+        const scale = side / span;
         const lo = Point{ x, y };
         return .{
             .c = c,
             .lo = lo,
             .hi = lo + both(side),
             .width = side,
-            .base = lo + (both(1) - m.origin) * both(scale),
-            .px = scale / f(m.cells),
+            .base = lo + (both(1) - origin) * both(scale),
+            .px = scale / f(c.ui.map.cells),
             .unit = scale / extent,
         };
     }
@@ -130,11 +133,52 @@ pub const Sheet = struct {
         if (width > 0) for (points, 0..) |pt, i| try self.stroke(pt, points[(i + 1) % points.len], width, rgb, stroke_alpha);
     }
 
+    pub fn insetPoint(self: Sheet, at_pt: Point, r: f32) Point {
+        return @max(self.lo + both(r), @min(self.hi - both(r), at_pt));
+    }
+
+    // Mission pennants and collar areas use the last known location.
+    // Only the precise marker is pinned to the edge of a zoomed map.
+    pub fn flag(self: Sheet, target: Point, rgb: u32) !void {
+        const p = @max(self.lo + Point{ 4, 19 }, @min(self.hi - Point{ 15, 3 }, target));
+        const a: f32 = if (self.visible(target, 0)) 1 else 0.6;
+        try self.stroke(p + Point{ 0, 2 }, p - Point{ 0, 17 }, 4, ink, a * 0.8);
+        try self.polygon(&.{ p - Point{ 0, 18 }, p + Point{ 14, -12.5 }, p - Point{ 0, 7 } }, ink, a * 0.8);
+        try self.stroke(p, p - Point{ 0, 16 }, 2, white, a);
+        try self.polygon(&.{ p + Point{ 1, -16.5 }, p + Point{ 12, -12.5 }, p + Point{ 1, -8.5 } }, rgb, a);
+        try self.circle(p, 2.5, a, 0, white, 0);
+    }
+
+    pub fn goal(self: Sheet, target: Point, radius: f32, rgb: u32) !void {
+        if (radius > 0) {
+            try self.circle(target, radius, 0.14, 0, rgb, 0);
+            try self.circle(target, radius, 0, 3, ink, 0.75);
+            try self.circle(target, radius, 0, 1.5, rgb, 1);
+        } else {
+            const p = self.insetPoint(target, 8);
+            try self.circle(p, 6, 0, 3.5, ink, 0.75);
+            try self.circle(p, 6, 0, 2, rgb, 1);
+        }
+    }
+
     pub fn camera(self: Sheet, orbit: Orbit) !void {
         const at_eye = self.at(orbit.target[0], orbit.target[2]);
+        if (!self.visible(at_eye, 0)) {
+            // Keep a bearing when zooming into a distant part of the map.
+            const p = self.insetPoint(at_eye, 10);
+            const delta = at_eye - p;
+            const out = delta / both(@sqrt(@reduce(.Add, delta * delta)));
+            const side = Point{ -out[1], out[0] };
+            for ([_]f32{ 9, 6 }, [_]u32{ ink, white }) |r, rgb| {
+                const wing = side * both(0.7 * r);
+                const back = p - out * both(0.5 * r);
+                try self.polygon(&.{ p + out * both(r), back + wing, back - wing }, rgb, 1);
+            }
+            return;
+        }
         const direction = Point{ @sin(orbit.yaw), @cos(orbit.yaw) };
         const perp = Point{ -direction[1], direction[0] };
-        const reach = std.math.clamp(orbit.distance * self.unit * 0.9, 8, self.width * 0.5);
+        const reach = std.math.clamp(orbit.distance * self.unit * 0.9, 12, self.width * 0.5);
         const center = at_eye + direction * both(reach);
         const side = perp * both(reach * 0.6);
         const a = center - side;
@@ -159,5 +203,27 @@ test "map circles keep their segment thresholds and winding" {
             try std.testing.expectApproxEqAbs(@cos(angle), dir[0], 0.000001);
             try std.testing.expectApproxEqAbs(@sin(angle), dir[1], 0.000001);
         }
+    }
+}
+
+test "map clips search areas without revealing an offscreen collar position" {
+    const t = std.testing;
+    var ui = @import("hud.zig").Ui{};
+    ui.map.cells = 192;
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = Canvas{ .width = 800, .height = 600, .ui = &ui, .mesh = &mesh };
+    const sheet = Sheet.viewport(c, 350, 350, 200, 384, .{ 0.5, 0.5 }, 0.1);
+    const target = sheet.at(320, 340);
+    try sheet.goal(target, 24, white);
+    try t.expectEqual(0, mesh.vertices.items.len);
+    try sheet.goal(target, 0, white);
+    try t.expect(mesh.vertices.items.len > 0);
+    try sheet.flag(target, white);
+    try sheet.goal(.{ 350, 350 }, 60, white);
+    for (mesh.vertices.items) |v| {
+        const x = (1 + v.pos[0]) * c.width / 2;
+        const y = (1 - v.pos[1]) * c.height / 2;
+        try t.expect(x >= 349.99 and y >= 349.99 and x <= 550.01 and y <= 550.01);
     }
 }

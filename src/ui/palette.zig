@@ -1,5 +1,6 @@
 //! Follow Hud._make_categories. One flyout can mix terrain and buildings.
 const std = @import("std");
+const clay = @import("clay.zig");
 const print = std.fmt.bufPrint;
 const font = @import("font.zig");
 const edit = @import("../presentation/edit.zig");
@@ -409,19 +410,23 @@ pub const List = struct {
 
 fn tabs(c: anytype, active: Group, can_build: bool) !void {
     const names = [_]Text{ "Inspect", "Terrain", "Paths", "Roads", "Amenities", "Attractions", "Operations", "Staff", "Bulldoze" };
-    const widths = [_]f32{ 66, 65, 55, 55, 85, 91, 91, 50, 75 };
-    const scale = @min(1, (c.width - 364) / 666);
-    const w = 666 * scale;
-    const x = @floor((c.width - w) * 0.5);
-    const y = c.height - 57;
-    try c.plate(x, y, w, 47);
-    var left = x + 9 * scale;
-    for (names, widths, 0..) |name, width, i| {
+    const bar = clay.anchor(c.bounds().inset(10, 10), @min(786, c.width - 364), 49, .center, .end);
+    try c.plate(bar.x, bar.y, bar.w, bar.h);
+    var cells: [names.len]clay.Rect = undefined;
+    var widths: [names.len]f32 = undefined;
+    const room = bar.w - 16 - 4 * (names.len - 1);
+    var sum: f32 = 0;
+    for (names, &widths) |name, *w| {
+        w.* = @ceil(c.bodyWidth(name, 12)) + 24;
+        sum += w.*;
+    }
+    for (&widths) |*w| w.* *= room / sum;
+    clay.row(bar.inset(8, 7), 4, &widths, &cells);
+    for (names, cells, 0..) |name, slot, i| {
         const category: Group = @fromBackingInt(@intCast(i));
         if (!can_build and (category == .amenities or category == .operations or category == .staff)) {
-            try c.centered(left, y + 18, width * scale, name, 11, 0x978c77);
-        } else try c.button(left, y + 8, width * scale, 31, name, .{ .category = category }, active == category);
-        left += (width + 3) * scale;
+            try c.centered(slot.x, slot.y + 12, slot.w, name, 11, 0x897960);
+        } else try c.control(slot, name, .{ .category = category }, active == category);
     }
 }
 
@@ -436,42 +441,39 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     const catalog = if (tools) |t| t else if (choices) |*t| t else null;
     var list = List{};
     if (!holding and !(tools != null and tools.?.release_only)) list.collect(data, catalog, group);
-    var top = c.height - 62;
+    var top = c.height - 65;
     if (list.len != 0) {
-        const room = @max(364, c.width - 520);
+        const margin = if (c.ui.settings.minimap) @max(260, @import("hud/overlay.zig").bounds(c, true).side + 52) else 260;
+        const room = @max(364, c.width - 2 * margin);
         const max_rows: usize = @max(1, @as(usize, @intFromFloat(@max(0, c.height / 2 - 125) / (tile_h + 6))));
         var widths: [brushes.len + 513]f32 = undefined;
-        var rows: [brushes.len + 513]usize = undefined;
+        var boxes: [brushes.len + 513]clay.Rect = undefined;
         var used: f32 = 0;
-        var row: usize = 0;
-        var widest: f32 = 0;
         for (list.items[0..list.len], 0..) |entry, i| {
             var id: [72]u8 = undefined;
             const it = try entry.itemFor(data, catalog, &id);
             const w = @min(room, @max(92, @ceil(c.bodyWidth(it.name, 9.25)) + 18));
-            if (used != 0 and used + w > room) {
-                row += 1;
-                used = 0;
-            }
             widths[i] = w;
-            rows[i] = row;
             used += w + 6;
-            widest = @max(widest, used - 6);
         }
-        const visible = @min(row + 1, max_rows);
-        const width = (if (row == 0) widest else room) + 16 + @as(f32, if (row >= visible) 16 else 0);
+        const sizes = widths[0..list.len];
+        const cells = boxes[0..list.len];
+        const count = clay.wrap(.{ .w = room, .h = 0 }, 6, tile_h, sizes, 0, 0, cells);
+        const visible = @min(count, max_rows);
+        const content = @min(used - 6, room);
+        const width = content + 16 + @as(f32, if (count > visible) 16 else 0);
         const height = 10 + @as(f32, @floatFromInt(visible)) * (tile_h + 6);
-        const x = @floor((c.width - width) / 2);
-        top -= height;
-        try c.plate(x, top, width, height);
-        const first = if (row >= visible) try c.scrollbar(x + width - 20, top + 8, height - 16, visible, row + 1) else 0;
-        var left = x + 8;
+        const sheet = clay.anchor(.{ .w = c.width, .h = top }, width, height, .center, .end);
+        top = sheet.y;
+        try c.plate(sheet.x, top, width, height);
+        const first = if (count > visible) try c.scrollbar(sheet.x + width - 20, top + 8, height - 16, visible, count) else 0;
+        _ = clay.wrap(.{ .x = sheet.x + 8, .y = top + 8, .w = content, .h = height - 16 }, 6, tile_h, sizes, first, visible, cells);
         var hover: ?usize = null;
         var middle: f32 = 0;
         for (list.items[0..list.len], 0..) |entry, i| {
-            if (rows[i] < first or rows[i] >= first + visible) continue;
-            if (i > 0 and rows[i] != rows[i - 1]) left = x + 8;
-            const y = top + 8 + @as(f32, @floatFromInt(rows[i] - first)) * (tile_h + 6);
+            if (cells[i].w == 0) continue;
+            const left = cells[i].x;
+            const y = cells[i].y;
             var id: [72]u8 = undefined;
             const it = try entry.itemFor(data, catalog, &id);
             const cost = if (data) |d| switch (entry.kind) {
@@ -484,7 +486,6 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
                 hover = i;
                 middle = left + widths[i] / 2;
             }
-            left += widths[i] + 6;
         }
         if (hover) |i| {
             const entry = list.items[i];

@@ -1,6 +1,7 @@
 //! Park controls follow scripts/ui/hud.gd. Icon paths come from IconButton.
 const std = @import("std");
 const hud = @import("hud.zig");
+const flow = @import("../clay.zig");
 const font = @import("../font.zig");
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const Orbit = @import("../../presentation/rendering/camera.zig").Orbit;
@@ -23,7 +24,10 @@ fn icon(c: Canvas, x: f32, y: f32, w: f32, h: f32, id: Text, label: Text, action
     const fg: u32 = if (action == null) 0x887e69 else if (on or hot) paper else ink;
     // Keep the management dock as one list. Only a selected or hovered
     // row needs a filled background. Standalone tool buttons keep an edge.
-    const list = label.len != 0;
+    const list = switch (action orelse hud.Action.block) {
+        .menu, .speed, .north, .ruler, .minimap, .walk => false,
+        else => true,
+    };
     if (on or hot) {
         try c.box(x, y, w, h, 5, if (on) teal else 0x35694e);
     } else if (action != null and !list) {
@@ -334,32 +338,42 @@ test "park rating shows live stars and actual daily changes in one Feedback targ
 pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     var buf: [100]u8 = undefined;
     var money: [28]u8 = undefined;
-    const x = c.width - 166;
+    const top = c.bounds().inset(10, 10);
+    const right = flow.anchor(top, 164, 48, .end, .start);
+    const x = right.x;
     const closed = if (world) |s| info.can_build and !s.isReserve() and !s.buildings.open and s.catalog != null and
         (s.buildings.count(s.catalog.?.data(), .entrance, s.time.tick) > 0 or @import("../../game/missions/story.zig").shut(s)) else false;
     const extra: f32 = if (closed) 58 else 0;
     const trend: f32 = if (world != null and world.?.visits.rating() != null) rating_extra else 0;
-    try c.plate(10, 10, if (world != null and world.?.isReserve()) 343 else if (info.can_build) 510 + extra + trend else 337, 48);
+    const reserve = world != null and world.?.isReserve();
+    const balance = hud.dollars(&money, info.cash orelse 0);
+    const funds = @max(100, @ceil(c.bodyWidth(balance, 12)) + 22);
+    const available = right.x - 24 - @as(f32, if (c.ui.settings.stats and c.ui.fps != 0) 80 else 0);
+    const left = flow.anchor(top, if (reserve) 356 else if (info.can_build) @min(available, 456 + funds + extra + trend) else 337, 48, .start, .start);
+    try c.plate(left.x, left.y, left.w, left.h);
     _ = try icon(c, 18, 18, 34, 32, "ui_menu", "", .menu, false);
-    if (world != null and world.?.isReserve()) {
+    if (reserve) {
         const s = world.?;
         const n = @import("../../game/wildlife/stock_birth.zig").census(&s.population.?.herd);
-        try @import("../management/report.zig").clock(c, s, 56, 21, 196);
-        try c.button(256, 18, 89, 32, try print(&buf, "Dinosaurs {d}", .{n.dinosaurs}), .census, c.ui.panel == .reserve);
+        var fields: [3]flow.Rect = undefined;
+        flow.row(left.inset(8, 8), 6, &.{ 34, 0, 98 }, &fields);
+        try @import("../management/report.zig").clock(c, s, fields[1].x, 21, fields[1].w);
+        try c.control(fields[2], try print(&buf, "Dinosaurs {d}", .{n.dinosaurs}), .census, c.ui.panel == .reserve);
     } else if (info.can_build) {
-        const cash = info.cash orelse 0;
-        try c.button(56, 18, 91, 32, hud.dollars(&money, cash), .{ .key = 'f' }, false);
-        if (world) |w| {
-            try @import("../management/report.zig").clock(c, w, 149, 21, 197);
-            try ratingButton(c, w, 432 + extra);
-        }
+        var fields: [5]flow.Rect = undefined;
+        const compact = left.w < 456 + funds + extra + trend;
         const guests = try print(&buf, "Guests {d}{s}", .{ info.guests, if (closed) @as(Text, "  (closed)") else "" });
-        try c.button(348, 18, 80 + extra, 32, guests, .report, false);
+        const field_width = @min(funds, @max(88, left.w - 408 - extra - trend));
+        flow.row(left.inset(8, 8), if (compact) 3 else 6, &.{ 34, field_width, 0, if (compact) 80 + extra else 93 + extra, 80 + trend }, &fields);
+        try c.control(fields[1], balance, .{ .key = 'f' }, false);
+        if (world) |w| {
+            try @import("../management/report.zig").clock(c, w, fields[2].x, 21, fields[2].w);
+            try ratingButton(c, w, fields[4].x);
+        }
+        try c.control(fields[3], guests, .report, false);
         if (world) |s| if (c.ui.panel == .none and info.roster == null and info.visitors == null and info.finances == null and info.editing == null) {
             const mouse = c.ui.mouse;
-            if (mouse[1] >= 18 and mouse[1] < 50) {
-                if (mouse[0] >= 348 and mouse[0] < 428 + extra) try @import("../management/report_attendance.zig").tip(c, s) else if (mouse[0] >= 149 and mouse[0] < 348) try @import("../management/report.zig").seasonTip(c, s);
-            }
+            if (fields[3].contains(mouse[0], mouse[1])) try @import("../management/report_attendance.zig").tip(c, s) else if (fields[2].contains(mouse[0], mouse[1])) try @import("../management/report.zig").seasonTip(c, s);
         };
     } else {
         try c.centered(54, 28, 101, "Field study", 12, ink);
@@ -368,16 +382,18 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     }
     if (c.ui.settings.stats and c.ui.fps != 0) {
         const fps = try print(&buf, "{d} FPS", .{c.ui.fps});
-        const left = x - 13 - c.bodyWidth(fps, 14);
+        const fps_left = x - 13 - c.bodyWidth(fps, 14);
         for ([_]Point{ .{ -1, -1 }, .{ 1, -1 }, .{ -1, 1 }, .{ 1, 1 }, .{ 0, 1.5 } }) |d|
-            try c.text(left + d[0], 27 + d[1], fps, 14, 0x131817);
-        try c.text(left, 27, fps, 14, paper);
+            try c.text(fps_left + d[0], 27 + d[1], fps, 14, 0x131817);
+        try c.text(fps_left, 27, fps, 14, paper);
     }
-    try c.plate(x, 10, 156, 48);
+    try c.plate(x, right.y, right.w, right.h);
+    var times: [4]flow.Rect = undefined;
+    flow.row(right.inset(8, 8), 4, &.{ 0, 0, 0, 0 }, &times);
     for ([_]u8{ 0, 1, 2, 4 }, [_]Text{ "ui_pause", "ui_play", "ui_fast", "ui_faster" }, 0..) |speed, id, i| {
-        const xx = x + 8 + f(i) * 36;
+        const xx = times[i].x;
         const active = if (speed == 0) info.paused else !info.paused and info.speed == speed;
-        if (try icon(c, xx, 18, 33, 32, id, "", .{ .speed = speed }, active)) {
+        if (try icon(c, xx, times[i].y, times[i].w, times[i].h, id, "", .{ .speed = speed }, active)) {
             try tip(c, xx, 63, if (speed == 0) if (info.paused) "Resume" else "Pause" else try print(&buf, "{d}x speed", .{speed}));
         }
     }
@@ -438,11 +454,14 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
         _ = try icon(c, 18, 76, w, 32, "ui_journal", if (labels) "Journal" else "", .journal, ui.panel == .journal);
         return;
     }
-    try c.plate(10, y, w + 16, h);
-    _ = c.area(18, y + 6, w, stride, .labels);
+    const rail = flow.Rect{ .x = 10, .y = y, .w = w + 16, .h = h };
+    var cells: [windows.len + 1]flow.Rect = undefined;
+    flow.column(rail.inset(8, 6), 2, &@as([windows.len + 1]f32, @splat(0)), &cells);
+    try c.plate(rail.x, rail.y, rail.w, rail.h);
+    _ = c.area(cells[0].x, cells[0].y, w, cells[0].h, .labels);
     try font.symbol(c.mesh, c.width, c.height, 18 + (w - 18) / 2, y + 6 + (stride - 18) / 2, 18, if (labels) "ui_collapse" else "ui_expand", ink);
     for (windows, 1..) |item, i| {
-        const top = y + 6 + f(i) * stride;
+        const top = cells[i].y;
         if (i == 1 or i == 6 or i == 10) try c.box(22, top - 1, w - 8, 1, 0, 0xcab88f);
         const active = switch (item[2]) {
             .report => ui.panel == .report,
@@ -458,7 +477,7 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
             .key => |k| if (k == 'f') info.finances != null else k == 'j' and info.roster != null,
             else => false,
         };
-        const hot = try icon(c, 18, top, w, stride - 2, item[0], if (labels) item[1] else "", item[2], active);
+        const hot = try icon(c, cells[i].x, top, cells[i].w, cells[i].h, item[0], if (labels) item[1] else "", item[2], active);
         if (hot and !labels and !active and ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null) try tip(c, w + 34, top, item[1]);
         const count: usize = switch (item[2]) {
             .key => |k| @intFromBool(k == 'f' and (info.cash orelse 0) < 0),
@@ -471,46 +490,63 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
         };
         try badge(c, w, top, count);
     }
-    if (world != null and !ui.welcome and info.editing == null and ui.panel == .none and info.following == null and info.finances == null and info.visitors == null and info.roster == null) {
-        var yy = c.height - 67;
-        for ([_]Text{ "dave", "paula" }, [_]Text{ "Dave here", "Paula here" }, 0..) |id, name, i| {
-            if (world.?.advisers.unseen(if (i == 0) .dave else .paula) == 0) continue;
-            if (yy < y + h + 6) break;
-            try c.plate(10, yy, 130, 55);
-            const hot = c.area(10, yy, 130, 55, if (i == 0) .advice else .paleo);
-            try c.picture(18, yy + 7, 41, id);
-            try c.centered(58, yy + 22, 77, name, 11, if (hot) rust else teal);
-            yy -= 59;
-        }
-    }
+}
+
+fn northNeedle(yaw: f32) Point {
+    // World north is +Z. Project onto camera right and screen down.
+    return .{ -@sin(yaw), @cos(yaw) };
 }
 
 pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void {
-    const x = c.width - 166;
-    const y = c.height - 56;
-    try c.plate(x, y, 156, 46);
-    if (try icon(c, x + 8, y + 8, 33, 30, "", "", .north, false)) try tip(c, x, y - 32, "Face north");
-    const center: Point = .{ x + 24, y + 23 };
-    try c.rule(center[0] - 11, center[1] - 11, 22, 22, 11, ink);
-    const arrow: Point = .{ @sin(orbit.yaw), @cos(orbit.yaw) };
-    const side = Point{ -arrow[1], arrow[0] } * @as(Point, @splat(3));
-    const tip_vec = arrow * @as(Point, @splat(11));
-    try c.tri(center + tip_vec, center + side, center - side, rust);
-    try c.tri(center - tip_vec, center + side, center - side, ink);
-    _ = try icon(c, x + 44, y + 8, 33, 30, "ui_ruler", "", .ruler, c.ui.measuring);
-    _ = try icon(c, x + 80, y + 8, 33, 30, "ui_map", "", .minimap, c.ui.settings.minimap);
-    if (try icon(c, x + 116, y + 8, 33, 30, "ui_walk", "", .walk, c.ui.placing_owner)) try tip(c, x, y - 32, "Walk the park");
+    const layout = @import("../clay.zig");
+    const strip = layout.anchor(.{ .w = c.width - 10, .h = c.height - 10 }, 156, 46, .end, .end);
+    var items: [4]layout.Rect = undefined;
+    layout.row(strip.inset(7, 8), 3, &.{ 0, 0, 0, 0 }, &items);
+    try c.plate(strip.x, strip.y, strip.w, strip.h);
+    var help: ?Text = null;
+    var buf: [128]u8 = undefined;
+    const settings = &c.ui.settings;
+    for (items, 0..) |r, i| {
+        const id, const action, const active = switch (i) {
+            0 => .{ @as(Text, ""), @as(hud.Action, .north), false },
+            1 => .{ "ui_ruler", .ruler, c.ui.measuring },
+            2 => .{ "ui_map", .minimap, settings.minimap },
+            else => .{ "ui_walk", .walk, c.ui.placing_owner },
+        };
+        if (try icon(c, r.x, r.y, r.w, r.h, id, "", action, active)) help = switch (i) {
+            0 => "Face north",
+            1 => try print(&buf, "Measure distance and height   {s}", .{settings.label(.tool_measure)}),
+            2 => try print(&buf, "Toggle map   {s}", .{settings.label(.map)}),
+            else => try print(&buf, "{s}   {s}", .{ if (w.owner.active()) @as(Text, "Return to overview") else "Walk the park", settings.label(.walk_mode) }),
+        };
+    }
+    const center: Point = .{ items[0].x + items[0].w / 2, items[0].y + items[0].h / 2 };
+    try c.box(center[0] - 12, center[1] - 12, 24, 24, 12, teal);
+    try c.box(center[0] - 10.5, center[1] - 10.5, 21, 21, 10.5, paper);
+    const arrow = northNeedle(orbit.yaw);
+    const side = Point{ -arrow[1], arrow[0] } * @as(Point, @splat(3.4));
+    try c.tri(center + arrow * @as(Point, @splat(10)), center + side, center - side, rust);
+    try c.tri(center - arrow * @as(Point, @splat(7)), center + side, center - side, ink);
+    try c.box(center[0] - 1.25, center[1] - 1.25, 2.5, 2.5, 1.25, paper);
     if (!w.isReserve() or !w.owner.active()) try map(c, w, orbit, editing);
+    if (help) |text| try tip(c, strip.x - c.bodyWidth(text, 11) - 32, strip.y - 33, text);
 }
 
 pub fn map(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void {
     if (!c.ui.settings.minimap) return;
     const layer = @import("overlay.zig");
+    c.ui.map.layers.walking = w.owner.active();
     const box = layer.bounds(c, editing);
-
-    const width = box.side + 16;
-    try c.plate(box.left, box.top, width, width + box.footer);
+    const frame = box.frame(c);
+    try c.plate(frame.x, frame.y, frame.w, frame.h);
     try c.ui.map.parkView(c, box.left + 8, box.top + 8, box.side, orbit, w);
     _ = c.area(box.left + 8, box.top + 8, box.side, box.side, .jump);
-    try layer.controls(c, box, editing, w.catalog != null and !w.isReserve());
+    try layer.controls(c, box, w.catalog != null and !w.isReserve());
+}
+
+test "compass north faces left when the camera faces east" {
+    const north = northNeedle(std.math.pi);
+    try std.testing.expectApproxEqAbs(@as(f32, -1), north[1], 0.0001);
+    try std.testing.expectApproxEqAbs(@as(f32, -1), northNeedle(std.math.pi / 2.0)[0], 0.0001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1), northNeedle(-std.math.pi / 2.0)[0], 0.0001);
 }

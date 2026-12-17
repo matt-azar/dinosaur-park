@@ -1,6 +1,7 @@
 //! Reserve shelves share terrain brushes and map picking with the park.
 //! Animals are grown founders. There is no shop or ticket economy here.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const hud = @import("../hud/hud.zig");
 const dev = @import("development.zig");
 const palette = @import("../palette.zig");
@@ -54,7 +55,6 @@ const Entry = struct {
     action: hud.Action,
     key: ?@import("../bindings.zig").Id = null,
     width: f32 = 0,
-    row: usize = 0,
 
     fn icon(self: Entry, data: *const Data, buf: []u8) !Text {
         if (self.picture.len > 0) return self.picture;
@@ -143,13 +143,12 @@ fn items(rows: []Entry, shelf: Tool, data: *const Data) []Entry {
 }
 
 fn toolbar(c: Canvas, active: Tool) !void {
-    const y = c.height - 56;
-    const x = @floor(c.width / 2) - 204;
-    try c.plate(x, y, 409, 46);
-    var left = x + 8;
-    for ([_]Text{ "Inspect", "Terrain", "Herbivores", "Carnivores", "Bulldoze" }, [_]f32{ 65, 63, 88, 87, 74 }, std.enums.values(Tool)) |label, w, item| {
-        try c.button(left, y + 8, w, 30, label, .{ .wild_tool = item }, item == active);
-        left += w + 4;
+    const bar = clay.anchor(c.bounds().inset(10, 10), 464, 46, .center, .end);
+    try c.plate(bar.x, bar.y, bar.w, bar.h);
+    var slots: [5]clay.Rect = undefined;
+    clay.row(bar.inset(8, 8), 5, &.{ 0, 0, -100, -100, 0 }, &slots);
+    for ([_]Text{ "Inspect", "Terrain", "Herbivores", "Carnivores", "Bulldoze" }, slots, std.enums.values(Tool)) |label, slot, item| {
+        try c.control(slot, label, .{ .wild_tool = item }, item == active);
     }
 }
 
@@ -209,32 +208,31 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
 
     const room = @max(364, c.width - 528);
     var caption: [160]u8 = undefined;
-    var row: usize = 0;
+    var boxes: [storage.len]clay.Rect = undefined;
+    var widths: [storage.len]f32 = undefined;
     var used: f32 = 0;
-    for (entries) |*entry| {
+    for (entries, 0..) |*entry, i| {
         entry.width = @min(room, @max(92, @ceil(c.bodyWidth(try entry.caption(c, &caption), 9.25)) + 18));
-        if (used > 0 and used + entry.width > room) {
-            row += 1;
-            used = 0;
-        }
-        entry.row = row;
+        widths[i] = entry.width;
         used += entry.width + 6;
     }
+    const rows = clay.wrap(.{ .w = room, .h = 0 }, 6, tile_height, widths[0..entries.len], 0, 0, boxes[0..entries.len]);
     const limit: usize = @intFromFloat(@max(2, @floor((c.height / 2 - 60) / (tile_height + 6))));
-    const visible = @min(limit, row + 1);
-    const w = (if (row == 0) used - 6 else room) + 16 + @as(f32, if (row >= visible) 16 else 0);
+    const visible = @min(limit, rows);
+    const w = (if (rows == 1) used - 6 else room) + 16 + @as(f32, if (rows > visible) 16 else 0);
     const h = 10 + f(visible) * (tile_height + 6);
-    const x = @floor((c.width - w) / 2);
-    const y = c.height - 62 - h;
+    const tray = clay.anchor(.{ .w = c.width, .h = c.height - 62 }, w, h, .center, .end);
+    const x = tray.x;
+    const y = tray.y;
     try c.plate(x, y, w, h);
-    const first = if (row >= visible) try c.scrollbar(x + w - 20, y + 8, h - 16, visible, row + 1) else 0;
-    var left = x + 8;
+    const first = if (rows > visible) try c.scrollbar(x + w - 20, y + 8, h - 16, visible, rows) else 0;
+    _ = clay.wrap(.{ .x = x + 8, .y = y + 8, .w = if (rows == 1) used - 6 else room, .h = h - 16 }, 6, tile_height, widths[0..entries.len], first, visible, boxes[0..entries.len]);
     var hover: ?Entry = null;
     var center: f32 = 0;
     for (entries, 0..) |entry, i| {
-        if (entry.row < first or entry.row >= first + visible) continue;
-        if (i > 0 and entry.row != entries[i - 1].row) left = x + 8;
-        const top = y + 8 + f(entry.row - first) * (tile_height + 6);
+        if (boxes[i].w == 0) continue;
+        const left = boxes[i].x;
+        const top = boxes[i].y;
         const hot = c.area(left, top, entry.width, tile_height, entry.action);
         const active = entry.selected(st, selection);
         try c.box(left, top, entry.width, tile_height, 3, dev.teal);
@@ -246,7 +244,6 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
             hover = entry;
             center = left + entry.width / 2;
         }
-        left += entry.width + 6;
     }
     var buf: [230]u8 = undefined;
     const note: Text = if (st.selected) |item|

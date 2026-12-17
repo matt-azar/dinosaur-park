@@ -1,5 +1,6 @@
 //! Species, Studies, Dig sites and Paula's advice share one working window.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const park = @import("park");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const research = @import("../../game/research/research.zig");
@@ -23,11 +24,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     const ui = c.ui;
     try dev.frame(c, "Paleontology", width, 448);
     const tab = ui.dev.tab;
-    var x: f32 = 27;
-    for ([_]Text{ "Species", "Studies", "Dig sites", "Advice" }, [_]f32{ 70, 68, 76, 66 }, std.enums.values(dev.Tab)) |name, w, t| {
-        try c.button(x, 106, w, 29, name, .{ .dev = .{ .tab = t } }, t == tab);
-        x += w + 5;
-    }
+    try tabs(c, "Advice");
     switch (tab) {
         .species => try species(c, s),
         .studies => try dev.jobs(c, s, .study),
@@ -241,10 +238,14 @@ fn window(c: Canvas, s: *const Sim) !void {
     }
     var buf: [24]u8 = undefined;
     const title: Text = if (tips.len == 0) "Advice" else try print(&buf, "Advice ({d})", .{tips.len});
-    var x: f32 = 24;
-    for ([_]Text{ "Species", "Studies", "Dig sites", title }, [_]f32{ 67, 66, 71, if (tips.len == 0) 60 else 83 }, std.enums.values(dev.Tab)) |name, w, t| {
-        try c.button(x, 106, w, 30, name, .{ .dev = .{ .tab = t } }, tab == t);
-        x += w + 4;
+    try tabs(c, title);
+}
+
+fn tabs(c: Canvas, title: Text) !void {
+    var cells: [4]clay.Rect = undefined;
+    clay.row(.{ .x = 26, .y = 106, .w = width - 38, .h = 30 }, 5, &.{ 0, 0, 0, 0 }, &cells);
+    for ([_]Text{ "Species", "Studies", "Dig sites", title }, cells, std.enums.values(dev.Tab)) |name, cell, tab| {
+        try c.control(cell, name, .{ .dev = .{ .tab = tab } }, c.ui.dev.tab == tab);
     }
 }
 

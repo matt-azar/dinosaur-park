@@ -168,15 +168,8 @@ pub const Action = union(enum) {
     topic: u8,
 };
 
-pub const Rect = struct {
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    pub fn contains(r: Rect, x: f32, y: f32) bool {
-        return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h;
-    }
-};
+const clay = @import("../clay.zig");
+pub const Rect = clay.Rect;
 
 pub const Hit = struct { action: Action, rect: Rect };
 pub const Ui = struct {
@@ -306,10 +299,16 @@ pub const Canvas = struct {
     inset: f32 = 0,
     window: ?*workstation.Layer = null,
 
+    pub fn bounds(c: Canvas) Rect {
+        return .{ .w = c.width - c.inset, .h = c.height };
+    }
+
     pub fn besideDock(c: Canvas) Canvas {
         if (c.window != null) return c;
         var panel = c;
-        panel.inset = if (c.ui.settings.labels) 152 else 50;
+        var panes: [2]Rect = undefined;
+        clay.row(c.bounds(), 0, &.{ if (c.ui.settings.labels) 152 else 50, 0 }, &panes);
+        panel.inset = panes[1].x;
         return panel;
     }
 
@@ -423,9 +422,10 @@ pub const Canvas = struct {
             return office.frame(c, x, y, w, h);
         }
         _ = c.area(x, y, w, h, .block);
-        try c.shade(x + 2, y + 2, w - 4, h - 4, 6, paper, 0.92);
-        try c.rule(x, y, w, h, 8, ochre);
-        try c.rule(x + 1, y + 1, w - 2, h - 2, 7, sand);
+        try c.shade(x + 1, y + 3, w, h, 9, 0x132f29, 0.22);
+        try c.shade(x, y, w, h, 8, 0xf8efd9, 0.975);
+        try c.rule(x, y, w, h, 8, 0xb89051);
+        try c.rule(x + 1, y + 1, w - 2, h - 2, 7, 0xfff9e9);
     }
 
     pub fn label(c: Canvas, x: f32, y: f32, s: []const u8, rgb: u32) !void {
@@ -454,19 +454,30 @@ pub const Canvas = struct {
         try font.picture(c.mesh, c.width, c.height, x + c.inset, y, side, id);
     }
     pub fn centered(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32) !void {
+        if (s.len == 0 or w <= 4) return;
         const pixels = c.bodyWidth(s, size);
-        const scale = @min(1, (w - 6) / @max(1, pixels));
-        try c.text(x + (w - pixels * scale) / 2, y + size * (1 - scale) / 2, s, size * scale, rgb);
+        const scale = @min(1, (w - 4) / @max(1, pixels));
+        const label_box = clay.anchor(.{ .x = x, .y = y, .w = w, .h = size }, pixels * scale, size * scale, .center, .center);
+        try c.text(label_box.x, label_box.y, s, label_box.h, rgb);
     }
+
+    pub fn control(c: Canvas, rect_: Rect, s: Text, action: Action, on: bool) !void {
+        try c.button(rect_.x, rect_.y, rect_.w, rect_.h, s, action, on);
+    }
+
     pub fn button(c: Canvas, x: f32, y: f32, w: f32, h: f32, s: Text, action: Action, on: bool) !void {
         const hot = c.area(x, y, w, h, action);
         const down = hot and c.ui.pressed != null and std.meta.eql(c.ui.pressed.?, action);
         if (c.window != null) return office.button(c, x, y, w, h, s, on, hot, down);
         const solid = on or down;
-        try c.box(x, y, w, h, 3, teal);
-        if (!solid) try c.box(x + 1, y + 1, w - 2, h - 2, 2, if (hot) 0xe6d6b2 else paper);
-        const size: f32 = if (h >= 30) 11 else 10;
-        try c.centered(x, y + (h - size) / 2, w, s, size, if (solid) paper else teal);
+        const edge: u32 = if (down) 0x123d38 else if (on) 0x194741 else if (hot) 0x347568 else 0xbda477;
+        try c.box(x, y, w, h, 5, edge);
+        try c.box(x + 1, y + 1, w - 2, h - 2, 4, if (down) 0x133831 else if (on) 0x225850 else if (hot) 0xe0ecda else 0xfff9e9);
+        if (s.len == 0) return;
+        const pad = @min(7, w * 0.085);
+        const size = @min(if (h >= 31) @as(f32, 12) else 10.75, (w - 2 * pad) / @max(1, c.bodyWidth(s, 1)));
+        const content = clay.anchor(.{ .x = x, .y = y, .w = w, .h = h }, c.bodyWidth(s, size), size, .center, .center);
+        try c.text(content.x, content.y, s, size, if (solid) 0xfff9e9 else 0x173e38);
     }
 
     pub fn paragraph(c: Canvas, x: f32, y: f32, w: f32, s: Text, max_lines: usize) !void {
@@ -1083,6 +1094,12 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     }
     if (use_feed and ui.feedVisible(world.?))
         try park_hud.messages(c, world.?);
+    if (world) |w| {
+        if (!w.isReserve() and !ui.at_title and !ui.welcome and !ui.show_awards and ui.menu == null and ui.panel == .none and
+            info.following == null and info.finances == null and info.visitors == null and info.roster == null and w.story.talk == null and
+            !ui.challenge.modal(w) and (info.can_build or w.owner.active()))
+            try @import("adviser_cards.zig").draw(c, w);
+    }
     if (ui.welcome) if (world) |w| try @import("../management/welcome.zig").draw(c, w);
     if (ui.remaining > 0 and ui.attendant != null and ui.panel == .none and ui.menu == null) {
         const message_width = 654;

@@ -2597,6 +2597,7 @@ pub const Scene = struct {
         const ui = &self.ui;
         ui.remaining -= seconds;
         ui.news.advance(seconds);
+        ui.counsel.inbox.advance(seconds);
         if (ui.menu == null and !ui.welcome) {
             ui.intro = @max(0, ui.intro - seconds);
             ui.walk_tips = @max(0, ui.walk_tips - seconds);

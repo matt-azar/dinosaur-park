@@ -2,6 +2,7 @@
 //! Only a simulation command can accept an order. Row IDs refer to the
 //! catalog embedded in the active park, never to translated labels.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const park = @import("park");
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const research = @import("../../game/research/research.zig");
@@ -178,27 +179,26 @@ pub fn activate(scene: anytype, action: Action) !void {
 }
 
 pub fn frame(c: Canvas, name: Text, width: f32, height: f32) !void {
-    try c.plate(16, 64, width, height);
-    if (c.window == null) {
-        try c.title(24, 79, name, 15, teal);
-        try c.button(width - 26, 72, 34, 30, "", .close, false);
-        const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
-        return @import("../font.zig").symbol(c.mesh, c.width, c.height, c.inset + width - 18, 78, 18, "ui_close", if (hot) teal else ink);
-    }
-    try c.title(27, 77, name, 20, teal);
-    try c.button(width - 33, 72, 38, 29, "", .close, false);
-    try @import("../font.zig").symbol(c.mesh, c.width, c.height, c.inset + width - 23, 77, 18, "ui_close", if (c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1])) bone else teal);
+    const panel = clay.Rect{ .x = 16, .y = 64, .w = width, .h = height };
+    try c.plate(panel.x, panel.y, panel.w, panel.h);
+    const office = c.window != null;
+    var head: [2]clay.Rect = undefined;
+    clay.row(.{ .x = 26, .y = 72, .w = width - 20, .h = 30 }, 8, &.{ 0, 34 }, &head);
+    const size: f32 = if (office) 20 else 16;
+    try c.title(head[0].x, head[0].y + (head[0].h - size) / 2, name, size, teal);
+    try c.control(head[1], "", .close, false);
+    const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+    const mark = clay.anchor(head[1], 18, 18, .center, .center);
+    try @import("../font.zig").symbol(c.mesh, c.width, c.height, c.inset + mark.x, mark.y, mark.w, "ui_close", if (hot) bone else teal);
 }
 
 pub fn stat(c: Canvas, x: f32, y: f32, w: f32, title: Text, value: Text) !void {
-    if (c.window == null) {
-        try c.shade(x, y, w, 42, 4, ink, 0.05);
-        try c.text(x + 6, y + 6, title, 8, teal);
-        return c.text(x + 6, y + 23, value, 10, ink);
-    }
-    try c.box(x, y, w, 39, 4, tan);
-    try c.text(x + 6, y + 6, title, 10, teal);
-    try c.text(x + 6, y + 20, value, 13, ink);
+    const box = clay.Rect{ .x = x, .y = y, .w = w, .h = if (c.window == null) 42 else 39 };
+    if (c.window == null) try c.shade(x, y, w, box.h, 4, ink, 0.05) else try c.box(x, y, w, box.h, 4, tan);
+    var lines: [2]clay.Rect = undefined;
+    clay.column(box.inset(6, 5), 3, &.{ 12, 0 }, &lines);
+    try line(c, lines[0].x, lines[0].y, lines[0].w, title, 10, teal);
+    try line(c, lines[1].x, lines[1].y, lines[1].w, value, 12, ink);
 }
 
 pub fn progress(c: Canvas, x: f32, y: f32, w: f32, h: f32, p: f64, col: u32) !void {
@@ -358,7 +358,10 @@ pub const Sheet = struct {
         try frame(c, title, width, top - 64 + visible + 8);
         const page: usize = @intFromFloat(@ceil(visible / 26));
         const extra: usize = @intFromFloat(@ceil((content - visible) / 26));
-        const offset = try c.scrollbar(width - 4, 108, top + visible - 108, page, page + extra);
+        var fields: [2]clay.Rect = undefined;
+        clay.row(.{ .x = 24, .y = 108, .w = width - 16, .h = top + visible - 108 }, 4, &.{ 0, 12 }, &fields);
+        const track = fields[1];
+        const offset = try c.scrollbar(track.x, track.y, track.h, page, page + extra);
         return .{ .top = top, .bottom = top + visible, .y = top - @min(content - visible, f(offset) * 26), .w = width - 16 - @as(f32, if (extra == 0) 0 else 12) };
     }
 

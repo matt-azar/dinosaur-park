@@ -2,7 +2,7 @@
 //! assigned path, including a relief worker's ride on a shuttle.
 const std = @import("std");
 const park = @import("park");
-const font = @import("../font.zig");
+const minimap = @import("../hud/minimap.zig");
 const hud = @import("../hud/hud.zig");
 const ro = @import("roster.zig");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
@@ -59,7 +59,7 @@ pub fn draw(c: hud.Canvas, x: f32, y: f32, s: *const Sim, a: *const rec.Actor, w
     const base = Point{ x, y };
     const scale = @as(Point, @splat(size / span));
     try c.box(x - 2, y - 2, size + 4, size + 4, 3, ro.teal);
-    try font.quad(c.mesh, c.width, c.height, .{ x + c.inset, y, size, size }, .{ origin[0] + 0.5, origin[1] + font.map_y + 0.5, span - 1, span - 1 }, 0xffffff);
+    try minimap.backdrop(c, x, y, size, @intCast(m.n), origin / @as(Point, @splat(f(m.n))), span / f(m.n));
     const from = base + (point - origin) * scale;
     var last = from;
     i = 0;

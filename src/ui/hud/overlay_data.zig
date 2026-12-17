@@ -185,6 +185,7 @@ fn visibility(s: *const Sim, index: u32) f32 {
 pub const Views = struct {
     paths: std.ArrayList(Path) = .empty,
     cursor: usize = 0,
+    surveyed: bool = false,
     revision: ?u64 = null,
     allocator: ?std.mem.Allocator = null,
 
@@ -207,6 +208,7 @@ pub const Views = struct {
                 try self.paths.append(a, .{ .cell = @intCast(i) });
             };
             self.cursor = 0;
+            self.surveyed = false;
             self.revision = s.input.graph_version;
         }
         const paths = self.paths.items;
@@ -215,6 +217,7 @@ pub const Views = struct {
             const best = visibility(s, it.cell);
             it.score = if (it.score < 0 or best < 0) best else (it.score + best) * 0.5;
         }
+        if (end == paths.len) self.surveyed = true;
         self.cursor = if (end == paths.len) 0 else end;
         const n: u32 = @intCast(m.n);
         var drawn: usize = 0;

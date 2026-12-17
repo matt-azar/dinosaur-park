@@ -406,10 +406,11 @@ const Desktop = struct {
         const font = @import("../../ui/font.zig");
         if (m.n <= 0 or m.n > font.max_cells) return error.InvalidMapSize;
         const n: u32 = @intCast(m.n);
-        const pixels = try std.heap.page_allocator.alloc(u8, n * n * 4);
-        defer std.heap.page_allocator.free(pixels);
-        @import("../../ui/hud/minimap.zig").paint(m, pixels);
-        try uploadPixels(self.device, self.hud.texture.?, n, n, 0, font.map_y, pixels, true);
+        const chart = @import("../../ui/hud/minimap.zig");
+        const image_data = try chart.Texture.prepare(std.heap.page_allocator, m);
+        defer std.heap.page_allocator.free(image_data.storage);
+        try uploadPixels(self.device, self.hud.texture.?, image_data.side, image_data.side, 0, font.map_y, image_data.detail, true);
+        const pixels = image_data.shore;
         @import("../terrain.zig").shoreHeights(m, pixels);
         const shore = sdl.SDL_CreateGPUTexture(self.device, &.{
             .format = color_format,

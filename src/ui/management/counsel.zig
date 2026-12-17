@@ -2,6 +2,7 @@
 //! Camera/UI effects stay local. Advice, orders and money pass through
 //! the ordinary command stream and can be replayed without the renderer.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const advice = @import("../../game/advisers/advisers.zig");
 const market = @import("../../game/economy/marketing.zig");
@@ -23,6 +24,7 @@ const red = 0x993f2c;
 const sand = 0xd8c49a;
 
 pub const Ui = struct {
+    inbox: @import("../hud/adviser_cards.zig").Inbox = .{},
     typing: bool = false,
     buffer: [256]u8 = @splat(0),
     used: usize = 0,
@@ -69,6 +71,16 @@ pub fn reason(err: anyerror) Text {
 pub fn click(ui: *Ui, s: *Sim, action: Action) !Effect {
     const data = s.catalog.?.data();
     switch (action) {
+        .accept, .dismiss => |id| ui.inbox.close(id),
+        .show => |target| for (ui.inbox.messages[0..ui.inbox.count]) |*note| {
+            if (std.meta.eql(note.card.target, target)) {
+                ui.inbox.close(note.card.id());
+                break;
+            }
+        },
+        else => {},
+    }
+    switch (action) {
         .field => return .focus,
         .question => return if (ui.used == 0) .focus else .ask,
         .review => try s.submit(.{ .adviser = .review }),
@@ -112,7 +124,7 @@ fn line(rest: *Text, w: f32, size: f32) Text {
         var end = n + 1;
         while (end < bytes.len and bytes[end] & 0xc0 == 0x80) end += 1;
         if (end == bytes.len or bytes[end] == '\n' or bytes[end] == ' ' or stop == 0) {
-            if (font.measure(bytes[0..end], size, .sans) > w) {
+            if (@max(font.measure(bytes[0..end], size, .sans), font.measure(bytes[0..end], size, .body)) > w) {
                 if (stop > 0) n = stop else if (n == 0) {
                     n = end;
                 }
@@ -168,19 +180,14 @@ pub const Body = struct {
         c.ui.max_scroll = steps;
         c.ui.scroll = @min(steps, c.ui.scroll);
         const off = @min(f(c.ui.scroll) * 26, extra);
-        if (steps != 0 and c.window == null) {
+        var columns: [2]clay.Rect = undefined;
+        clay.row(.{ .x = x, .y = y, .w = w, .h = h }, 4, &.{ 0, 12 }, &columns);
+        if (steps != 0) {
             const rows: usize = @intFromFloat(@ceil(h / 26));
-            _ = try c.scrollbar(x + w - 12, y, h, rows, rows + steps);
-        } else if (steps != 0) {
-            const thumb = @max(22, h * h / full);
-            const offset = (h - thumb) * off / extra;
-            try c.box(x + w - 12, y, 12, h, 5, sand);
-            try c.box(x + w - 12, y + offset, 12, thumb, 5, teal);
-            try c.box(x + w - 11, y + offset + 1, 10, thumb - 2, 4, jade);
-            if (offset > 0) _ = c.area(x + w - 12, y, 12, offset, .{ .scroll = -4 });
-            if (h - offset > thumb) _ = c.area(x + w - 12, y + offset + thumb, 12, h - offset - thumb, .{ .scroll = 4 });
+            const track = columns[1];
+            _ = try c.scrollbar(track.x, track.y, track.h, rows, rows + steps);
         }
-        return .{ .c = c, .x = x, .y = y - off, .lo = y, .hi = y + h, .w = w - if (steps == 0) @as(f32, 0) else 16 };
+        return .{ .c = c, .x = x, .y = y - off, .lo = y, .hi = y + h, .w = if (steps == 0) w else columns[0].w };
     }
 };
 
@@ -343,24 +350,26 @@ pub fn paula(c: Canvas, s: *const Sim, x: f32, y: f32, w: f32, h: f32) !void {
 
 fn input(c: Canvas, w: f32) !void {
     const ui = &c.ui.counsel;
-    const width = w - 45;
+    var parts: [2]clay.Rect = undefined;
+    clay.row(.{ .x = 24, .y = 106, .w = w, .h = 30 }, 6, &.{ 0, 60 }, &parts);
+    const width = parts[0].w;
     try c.box(24, 106, width, 30, 5, if (ui.typing) ochre else teal);
     try c.box(25, 107, width - 2, 28, 4, 0xf7ecd3);
     _ = c.area(24, 106, width, 30, .{ .counsel = .field });
     if (ui.used == 0 and !ui.typing) {
         const hint = "Ask Dave about the park... (Dave is an AI chatbot and can make mistakes)";
-        const size = @min(10, (width - 14) * 14 / font.measure(hint, 14, .sans));
+        const size = @min(10, (width - 14) * 14 / c.bodyWidth(hint, 14));
         try c.text(30, 116, hint, size, dim);
     } else {
         var shown = ui.buffer[0..ui.used];
-        while (shown.len > 0 and font.measure(shown, 10, .sans) > width - 18) {
+        while (shown.len > 0 and c.bodyWidth(shown, 11) > width - 18) {
             shown = shown[1..];
             while (shown.len > 0 and shown[0] & 0xc0 == 0x80) shown = shown[1..];
         }
-        try c.text(30, 116, shown, 10, ink);
-        if (ui.typing) try c.rect(31 + font.measure(shown, 10, .sans), 112, 1, 17, teal);
+        try c.text(30, 115, shown, 11, ink);
+        if (ui.typing) try c.rect(31 + c.bodyWidth(shown, 11), 112, 1, 17, teal);
     }
-    try c.button(24 + width + 4, 106, 41, 30, "Ask", .{ .counsel = .question }, true);
+    try c.control(parts[1], "Ask", .{ .counsel = .question }, true);
 }
 
 pub fn draw(c: Canvas, s: *const Sim) !void {
@@ -372,11 +381,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     var measure = Body{ .w = w - 32 };
     if (marketing) try promotion(&measure, s) else try history(&measure, s, &survey);
     const h = @min(490, @max(172, c.height - 130), measure.y + y - 64 + 8);
-    try c.plate(16, 64, w, h);
-    try c.title(24, 79, if (marketing) "Marketing" else "Park Manager", 15, teal);
-    try c.button(16 + w - 42, 72, 34, 30, "", .close, false);
-    const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
-    try font.symbol(c.mesh, c.width, c.height, c.inset + w - 18, 78, 18, "ui_close", if (hot) paper else teal);
+    try @import("development.zig").frame(c, if (marketing) "Marketing" else "Park Manager", w, h);
     if (!marketing) try input(c, w - 16);
     var b = try Body.scroll(c, 24, y, w - 16, h + 64 - y - 8, measure.y);
     if (marketing) try promotion(&b, s) else try history(&b, s, &survey);

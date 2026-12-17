@@ -37,7 +37,7 @@ pub const Mode = enum {
         return switch (self) {
             .terrain => "",
             .guests => "Guests per 32 m square",
-            .needs => "Last day    •    Squares serve needs",
+            .needs => "Last day • Squares offer help",
             .viewing => "Views from nearby paths",
             .takings => "Income today and yesterday",
             .staff => "Service area by building",
@@ -50,7 +50,7 @@ pub const Mode = enum {
             .guests => &.{ .{ 0xf9d95a, "A few" }, .{ 0xef604b, "Crowded" } },
             .needs => &.{ .{ 0xffa34c, "Food" }, .{ 0x68baff, "Drink" }, .{ 0xd08aff, "Restroom" }, .{ shapes.white, "Seat" } },
             .viewing => &.{ .{ 0x54ef82, "Clear" }, .{ 0xef604b, "Blocked" } },
-            .takings => &.{ .{ 0x54ef82, "Larger earns more" }, .{ 0xef604b, "No sales" } },
+            .takings => &.{ .{ 0x54ef82, "Higher sales" }, .{ 0xef604b, "No sales" } },
             .staff => &.{ .{ shapes.white, "Clinic" }, .{ 0x54ef82, "Landscaping" }, .{ 0x68baff, "Security" } },
         };
     }
@@ -60,6 +60,7 @@ const Legend = struct { u32, Text };
 pub const Action = union(enum) { choose: Mode, toggle, fit };
 
 pub const State = struct {
+    walking: bool = false,
     mode: Mode = .terrain,
     menu: bool = false,
     following: bool = false,
@@ -153,6 +154,11 @@ pub fn links(b: *@import("../management/counsel.zig").Body, modes: []const Mode)
     b.y += 36;
 }
 
+const clay = @import("../clay.zig");
+const Rect = clay.Rect;
+const head_height = 37;
+const gap = 4;
+
 pub const Layout = struct {
     left: f32,
     top: f32,
@@ -161,15 +167,27 @@ pub const Layout = struct {
 
     pub fn over(self: Layout, c: Canvas) bool {
         const mouse = c.ui.mouse;
-        return mouse[0] >= self.left and mouse[0] < c.width - 10 and mouse[1] >= self.top - 38 and mouse[1] < c.height - 56;
+        return mouse[0] >= self.left - 6 and mouse[0] < c.width - 4 and mouse[1] >= self.top - head_height - 6 and mouse[1] < c.height - 56;
+    }
+
+    pub fn hasHeader(self: Layout, c: Canvas) bool {
+        return self.over(c) or c.ui.map.layers.menu or c.ui.map.layers.mode != .terrain;
+    }
+
+    pub fn frame(self: Layout, c: Canvas) Rect {
+        // Grow upward on hover. The map image and its jump target stay put.
+        const extra: f32 = if (self.hasHeader(c)) head_height else 0;
+        return .{ .x = self.left, .y = self.top - extra, .w = self.side + 16, .h = self.side + 16 + self.footer + extra };
     }
 };
 
 pub fn bounds(c: Canvas, editing: bool) Layout {
     const mode = c.ui.map.layers.mode;
     const lines = mode.legend().len;
-    const footer: f32 = if (lines == 0) 0 else if (lines > 2) 59 else 41;
+    const footer: f32 = if (lines == 0) 0 else if (lines > 2) 66 else 45;
     var available = c.height - 180 - footer;
+    // Reserve the player meters, two tools and a gutter beside the map.
+    if (c.ui.map.layers.walking) available = @min(available, c.width - 452);
     // A tall inspector can stay to the left of an enlarged map. The
     // shorter lot and fence cards instead sit above the map.
     if (c.ui.map.layers.following) {
@@ -180,9 +198,11 @@ pub fn bounds(c: Canvas, editing: bool) Layout {
     if (c.ui.panel == .report or c.ui.panel == .feedback or c.ui.panel == .advice) {
         available = @min(available, c.width - 26 - c.besideDock().inset - 600);
     }
-    available = @max(146, available);
-    const side: f32 = @min(available, if (c.ui.large_map and !editing) @as(f32, 520) else if (editing or (c.width < 1060 and mode == .terrain)) @as(f32, 146) else 208);
-    return .{ .left = c.width - side - 26, .top = c.height - 76 - side - footer, .side = side, .footer = footer };
+    // Leave room for four construction choices and their scroll track.
+    if (editing) available = @min(available, (c.width - 364) / 2 - 52);
+    const side: f32 = @floor(@min(@max(146, available), if (c.ui.large_map) @as(f32, 520) else 208));
+    const panel = clay.anchor(.{ .w = c.width - 10, .h = c.height - 60 }, side + 16, side + 16 + footer, .end, .end);
+    return .{ .left = panel.x, .top = panel.y, .side = side, .footer = footer };
 }
 
 pub fn inspectorHeight(c: Canvas) f32 {
@@ -192,8 +212,6 @@ pub fn inspectorHeight(c: Canvas) f32 {
 }
 
 fn legend(c: Canvas, box: Layout, mode: Mode) !void {
-    const x = box.left + 8;
-    const top = box.top + box.side + 13;
     const layer = &c.ui.map.layers;
     const title: Text = if (layer.drawn != 0) mode.caption() else switch (mode) {
         .terrain => "",
@@ -201,46 +219,111 @@ fn legend(c: Canvas, box: Layout, mode: Mode) !void {
         .needs => "No unmet needs in the last day",
         .takings => "No priced venues yet",
         .staff => "No staff posts on this map",
-        .viewing => if (layer.views.cursor != 0) "Checking views along paths" else "No paths near an animal (28 m)",
+        .viewing => if (!layer.views.surveyed) "Checking views along paths" else "No paths near an animal",
     };
-    try c.centered(x, top, box.side, title, 10, teal);
-    const w = box.side * 0.5;
-    for (mode.legend(), 0..) |item, i| {
-        const left = x + w * f(i % 2);
-        const y = top + 16 + f(i / 2) * 18;
-        try c.box(left + 3, y + 1, 11, 11, 2, ink);
-        try c.rect(left + 4, y + 2, 9, 9, item[0]);
-        try c.centered(left + 15, y + 2, w - 16, item[1], 10, ink);
+    const rows = (mode.legend().len + 1) / 2;
+    var slots: [3]Rect = undefined;
+    clay.column(.{ .x = box.left + 8, .y = box.top + box.side + 15, .w = box.side, .h = box.footer - 7 }, 2, (&[_]f32{ 0, 0, 0 })[0 .. 1 + rows], slots[0 .. 1 + rows]);
+    const heading = slots[0];
+    try c.centered(heading.x, heading.y + 1, heading.w, title, 11, teal);
+    for (0..rows) |row| {
+        var keys: [2]Rect = undefined;
+        clay.row(slots[1 + row], 4, &.{ 0, 0 }, &keys);
+        for (keys, 0..) |key, col| {
+            const i = row * 2 + col;
+            if (i >= mode.legend().len) break;
+            const item = mode.legend()[i];
+            const y = key.y + (key.h - 11) / 2;
+            const x = key.x + 3;
+            if (mode == .takings or mode == .staff) {
+                try c.box(x, y, 11, 11, 5.5, ink);
+                try c.box(x + 1, y + 1, 9, 9, 4.5, item[0]);
+                if (mode == .takings and i == 1) try c.box(x + 3, y + 3, 5, 5, 2.5, 0xf3e7cb);
+            } else {
+                try c.rect(x, y, 11, 11, ink);
+                try c.rect(x + 1, y + 1, 9, 9, item[0]);
+            }
+            const size = @min(10.5, (key.w - 21) / c.bodyWidth(item[1], 1));
+            try c.text(x + 16, y + (11 - size) / 2, item[1], size, ink);
+        }
     }
 }
 
-pub fn controls(c: Canvas, box: Layout, editing: bool, can_manage: bool) !void {
+fn button(c: Canvas, slot: Rect, label: Text, action: hud.Action, selected: bool) !void {
+    try c.button(slot.x, slot.y, slot.w, slot.h, label, action, selected);
+}
+
+pub fn controls(c: Canvas, box: Layout, can_manage: bool) !void {
     const a = &c.ui.map.layers;
     if (box.footer > 0) try legend(c, box, a.mode);
-    if (editing or !(box.over(c) or a.menu or a.mode != .terrain)) return;
-    const x = box.left + 8;
-    const y = box.top - 31;
-    const w = @min(85, box.side * 0.37);
-    try c.plate(box.left, box.top - 37, box.side + 16, 43);
+    if (!box.hasHeader(c)) return;
+    var head: [2]Rect = undefined;
+    clay.row(.{ .x = box.left + 8, .y = box.top + 8 - head_height, .w = box.side, .h = 30 }, gap, &.{ 0, @min(85, box.side * 0.37) }, &head);
     if (!can_manage) {
-        try c.button(x, y, box.side - w - 4, 30, "Home", .home, false);
+        try button(c, head[0], "Home", .home, false);
     } else {
-        const selector = box.side - w - 4;
-        try c.button(x, y, selector, 30, a.mode.label(), .{ .map_control = .toggle }, a.menu);
-        const arrow = Point{ x + selector - 10, y + 15 };
-        if (selector >= 114) try c.tri(arrow - Point{ 4, 2 }, arrow + Point{ 4, -2 }, arrow + Point{ 0, 3 }, if (a.menu) shapes.white else ink);
-    }
-    try c.button(x + box.side - w, y, w, 30, if (c.ui.large_map) "Smaller" else "Larger", .map_size, false);
-    if (a.menu and can_manage) {
-        const menu_w = @min(box.side, 183);
-        const menu_h = 8 * 28 + 8;
-        const start = @min(y + 31, c.height - 65 - menu_h);
-        _ = c.area(x - 4, start, menu_w + 8, menu_h, .block);
-        try c.plate(x - 4, start, menu_w + 8, menu_h);
-        for (std.enums.values(Mode), 0..) |mode, i| {
-            try c.button(x, start + 4 + 28 * f(i), menu_w, 27, mode.label(), .{ .map_control = .{ .choose = mode } }, a.mode == mode);
+        const selector = head[0];
+        try button(c, selector, a.mode.label(), .{ .map_control = .toggle }, a.menu);
+        const arrow = Point{ selector.x + selector.w - 10, selector.y + selector.h / 2 };
+        if (selector.w >= c.bodyWidth(a.mode.label(), 11) + 31) {
+            const dy: f32 = if (a.menu) -1 else 1;
+            try c.tri(arrow - Point{ 4, 2 * dy }, arrow + Point{ 4, -2 * dy }, arrow + Point{ 0, 3 * dy }, if (a.menu) shapes.white else teal);
         }
-        try c.button(x, start + 172, menu_w, 27, "Fit park", .{ .map_control = .fit }, false);
-        try c.button(x, start + 200, menu_w, 27, "Home", .home, false);
+    }
+    try button(c, head[1], if (c.ui.large_map) "Smaller" else "Larger", .map_size, false);
+    if (a.menu and can_manage) {
+        // Keep the selector itself accessible to close the menu. On a
+        // small inspector map open above it when the rows won't fit below.
+        const choices = std.enums.values(Mode);
+        const menu_h = (choices.len + 1) * 28 + choices.len * 2 + 8;
+        const below = box.top + 4;
+        const menu: Rect = .{ .x = box.left + 4, .y = if (below + f(menu_h) <= c.height - 56) below else head[0].y - f(menu_h) - gap, .w = @min(box.side + 8, 216), .h = f(menu_h) };
+        try c.plate(menu.x, menu.y, menu.w, menu.h);
+        try c.box(menu.x + 2, menu.y + 2, menu.w - 4, menu.h - 4, 5, 0xf3e7cb);
+        var slots: [choices.len + 1]Rect = undefined;
+        clay.column(menu.inset(4, 4), 2, &@as([slots.len]f32, @splat(0)), &slots);
+        for (choices, 0..) |mode, i| try button(c, slots[i], mode.label(), .{ .map_control = .{ .choose = mode } }, a.mode == mode);
+        var actions: [2]Rect = undefined;
+        clay.row(slots[choices.len], gap, &.{ 0, 0 }, &actions);
+        try button(c, actions[0], "Fit park", .{ .map_control = .fit }, false);
+        try button(c, actions[1], "Home", .home, false);
+    }
+}
+
+test "map hover preserves jump coordinates and Clay keeps layer controls on screen" {
+    const t = std.testing;
+    var ui = hud.Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for ([_]Point{ .{ 900, 580 }, .{ 1280, 840 } }) |size| {
+        const c = Canvas{ .width = size[0], .height = size[1], .ui = &ui, .mesh = &mesh };
+        for ([_]bool{ false, true }) |large| {
+            ui.large_map = large;
+            for ([_]hud.Panel{ .none, .inspection, .report }) |panel| {
+                ui.panel = panel;
+                for (std.enums.values(Mode)) |mode| {
+                    ui.map.layers.mode = mode;
+                    ui.map.layers.menu = false;
+                    ui.mouse = .{ 0, 0 };
+                    const box = bounds(c, false);
+                    try t.expectEqual(mode != .terrain, box.hasHeader(c));
+                    ui.mouse = .{ box.left + 22, box.top + 28 };
+                    try t.expect(box.hasHeader(c));
+                    try t.expectEqual(box, bounds(c, false));
+                    ui.map.layers.menu = true;
+                    mesh.clear();
+                    ui.used = 0;
+                    try controls(c, box, true);
+                    try t.expectEqual(std.enums.values(Mode).len + 5, ui.used);
+                    try t.expect(ui.hits[0].action == .map_control);
+                    try t.expect(ui.hits[1].action == .map_size);
+                    try t.expect(ui.hits[2].action == .block);
+                    for (ui.hits[0..ui.used]) |hit| {
+                        const r = hit.rect;
+                        try t.expect(r.x >= 0 and r.y >= 0 and r.x + r.w <= c.width and r.y + r.h <= c.height - 56);
+                    }
+                }
+            }
+        }
     }
 }
