@@ -26,6 +26,8 @@ Use the [camera survey and gait comparison](handoffs/graphics-pass.md) to review
 
 On the dinosaur rigs, knees lead and elbows trail in the animal’s own frame. Check both sides through an entire stride and at rest, including across a slope. Goats and pigs have a different visible hinge below the belly. Their wrists fold forward and their hocks fold back.
 
+Watch the weight move over each supporting foot. The head leads a turn, the shoulders follow and the tail catches up last. At rest the chest can rise without dragging the toes. In a fall the legs buckle, the ribs take the weight and the cheek settles on the ground. A carcass stays still when the camera moves away and returns.
+
 ### Palette
 
 Colors are sRGB. Large surfaces (ground, walls, roofs, foliage, hides, clothes) stay at or under 0.6 saturation and between 0.12 and 0.92 value in HSV. Small accents may reach 0.8 saturation. Nothing in the world is pure white, pure black or a pure primary.
