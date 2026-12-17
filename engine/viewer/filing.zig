@@ -109,7 +109,9 @@ pub fn quickLoad(scene: anytype) !void {
             store.alloc.free(bytes);
             b.first = i / browser.page_size * browser.page_size;
             b.armed = .{ .load = i };
-            scene.ui.message(if (backup) "Press F9 again to recover the previous quick save." else "Press F9 again to load the quick save.");
+            var prompt: [96]u8 = undefined;
+            const op = if (backup) @as([]const u8, "recover the previous") else "load the";
+            scene.ui.message(try std.fmt.bufPrint(&prompt, "Press {s} again to {s} quick save.", .{ scene.ui.settings.label(.quick_load), op }));
             return;
         }
     }

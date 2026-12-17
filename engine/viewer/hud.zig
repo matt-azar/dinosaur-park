@@ -45,6 +45,7 @@ const margin = 16;
 const bar_height = 64;
 
 const prefs = @import("preferences.zig");
+const bindings = @import("bindings.zig");
 const minimap = @import("minimap.zig");
 const Simulation = @import("../simulation.zig").Simulation;
 const Orbit = @import("camera.zig").Orbit;
@@ -158,7 +159,9 @@ pub const Action = union(enum) {
     page: Page,
     sandbox_copy,
     grant: u32,
-    rebind: usize,
+    control_group: bindings.Section,
+    rebind: bindings.Id,
+    reset_key: bindings.Id,
     scroll: i32,
     advice_action: usize,
     topic: u8,
@@ -211,7 +214,8 @@ pub const Ui = struct {
     max_scroll: ?usize = null,
     topic: u8 = 0,
     menu: ?Page = null,
-    rebinding: ?usize = null,
+    control_group: bindings.Section = .park_view,
+    rebinding: ?bindings.Id = null,
     scroll: usize = 0,
     inspected: ?u32 = null,
     inspected_fence: ?u32 = null,
@@ -256,7 +260,7 @@ pub const Ui = struct {
         return null;
     }
     pub fn scrollBy(self: *Ui, delta: i32) void {
-        const rows = if (self.menu == .controls) prefs.actions.len else if (self.panel == .dinosaurs) self.animal_count else 0;
+        const rows = if (self.menu == .controls) bindings.ids.len else if (self.panel == .dinosaurs) self.animal_count else 0;
         const visible: usize = if (self.menu == .controls) 8 else 7;
         self.scroll = @intCast(std.math.clamp(@as(i64, @intCast(self.scroll)) + delta, 0, @as(i64, @intCast(self.max_scroll orelse (rows -| visible)))));
     }

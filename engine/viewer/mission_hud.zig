@@ -191,13 +191,13 @@ fn prompts(c: Canvas, s: *const Simulation) !void {
     var b: [200]u8 = undefined;
     if (st.playingAnimal()) {
         const primary = if (width < 300)
-            try print(&b, "{s} {s}   {s} Eat   {s}/{s} Drink", .{ k.label('g'), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label('x'), k.label('f'), k.label('t') })
+            try print(&b, "{s} {s}   {s} Eat   {s}/{s} Drink", .{ k.label(.bite), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label(.eat), k.label(.use), k.label(.sip) })
         else
-            try print(&b, "Click or {s}  {s}    Hold {s}  Eat    {s}/{s}  Drink", .{ k.label('g'), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label('x'), k.label('f'), k.label('t') });
+            try print(&b, "Click or {s}  {s}    Hold {s}  Eat    {s}/{s}  Drink", .{ k.label(.bite), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label(.eat), k.label(.use), k.label(.sip) });
         try c.box(x, y, width, 56, 4, dark);
         try c.centered(x + 4, y + 9, width - 8, primary, 12, if (interactive) signal else warm);
         var walk: [40]u8 = undefined;
-        const controls = try print(&b, "{s}{s}{s}{s}   Move   {s}   {s}   View", .{ k.label('w'), k.label('a'), k.label('s'), k.label('d'), if (width < 270) @as(Text, "") else try print(&walk, "{s}  {s}", .{ k.label(@import("gpu.zig").sdl.SDLK_LCTRL), if (st.input.running) @as(Text, "Walk") else "Run" }), k.label('v') });
+        const controls = try print(&b, "{s}{s}{s}{s}   Move   {s}   {s}   View", .{ k.label(.forward), k.label(.left), k.label(.back), k.label(.right), if (width < 270) @as(Text, "") else try print(&walk, "{s}  {s}", .{ k.label(.run), if (st.input.running) @as(Text, "Walk") else "Run" }), k.label(.view) });
         try c.centered(x + 4, y + 32, width - 8, controls, 11, sage);
     } else {
         try ui.tools(c, s);

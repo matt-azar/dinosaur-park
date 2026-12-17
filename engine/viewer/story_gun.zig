@@ -105,8 +105,8 @@ pub fn pilot(c: Canvas, s: *const Sim) !void {
     const g = &s.story.gun;
     if (g.armed) try marker(c, s);
     var buf: [196]u8 = undefined;
-    const key = c.ui.settings.label('g');
-    const view = c.ui.settings.label('v');
+    const key = c.ui.settings.label(.gun);
+    const view = c.ui.settings.label(.view);
     const words: Text = if (!g.armed)
         try print(&buf, "{s}  Arm helicopter gun    •    {d} livestock taken today", .{ key, g.shot_today })
     else if (!gunner.ready(s))

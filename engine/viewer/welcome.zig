@@ -37,7 +37,7 @@ pub fn draw(c: Canvas, w: *const Simulation) !void {
     var buf: [400]u8 = undefined;
     const greeting = try std.fmt.bufPrint(&buf, "Morning, boss. I'm Dave. The investors have paid for Park Headquarters and the first Park Entrance. You've got {s} in the bank for the rest.", .{hud.dollars(&money, w.economy.?.cash, 220)});
     try c.paragraph(text, y + 74, 504, greeting, 4);
-    const key = c.ui.settings.label('n');
+    const key = c.ui.settings.label(.advice);
     const opening = try std.fmt.bufPrint(&buf, "Start with Park Headquarters under Operations. The gates stay shut until we have an office and at least one dinosaur in an exhibit. Then we can build the entrance. Open Manager ({s}) to ask me a question or see my next suggestion.", .{key});
     try c.paragraph(text, y + 154, 504, opening, 4);
 

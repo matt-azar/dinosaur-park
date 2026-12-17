@@ -417,7 +417,7 @@ pub fn encounter(c: Canvas, s: *const Sim) !void {
         .rage => if (s.owner.mode != .fly)
             "Fly a helicopter from a Helipad. Aim at the white rex."
         else if (!gun.armed)
-            try print(&buf, "{s}  Arm the helicopter gun. Keep Moby within {s}.", .{ c.ui.settings.label('g'), prefs.length(&units, @import("../moby_aim.zig").reach, c.ui.settings.dist_unit) })
+            try print(&buf, "{s}  Arm the helicopter gun. Keep Moby within {s}.", .{ c.ui.settings.label(.gun), prefs.length(&units, @import("../moby_aim.zig").reach, c.ui.settings.dist_unit) })
         else if (gun.cue == .slowing and gun.cue_until > s.time.tick)
             "Moby is slowing. Keep firing."
         else if (dist > @import("../moby_aim.zig").reach)

@@ -157,7 +157,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     try c.plate(x, y, width, height);
     try c.text(left, y + 20, if (locker) "Cabin locker" else "Inventory", 14, dev.ink);
     if (lot != null and !side_by_side) try c.button(x + 279, y + 11, 132, 29, if (locker) "Inventory" else "Cabin locker", .{ .survival = .locker }, locker);
-    try c.button(left, end - 30, width - 38, 30, try print(&buf, "Close   {s}", .{keys.label('e')}), .{ .survival = .close }, false);
+    try c.button(left, end - 30, width - 38, 30, try print(&buf, "Close   {s}", .{keys.label(.inventory)}), .{ .survival = .close }, false);
     if (locker) return store(c, s, left, y + 61, end - 36, lot.?);
     if (side_by_side) {
         const other = x - width - 12;
@@ -177,13 +177,13 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     const gear = &s.survival.gear;
     for ([_]Slot{ .rifle, .timber, .spear }, 0..) |slot, i| {
         const tool: panel.Tool = @fromBackingInt(@intCast(i));
-        const shortcut = [_]Text{ keys.label('1'), keys.label('2'), "" };
+        const shortcut = [_]Text{ keys.label(.slot_1), keys.label(.slot_2), "" };
         const craft = tool == .spear and gear.spear != .carried;
         const action: panel.Action = if (craft) .{ .command = .make_spear } else .{ .equip = tool };
         const quantity: Text = if (craft) "2 + 1" else if (tool == .rifle) try print(&buf, "{d}/{d}", .{ gear.loaded, gear.spare }) else "";
         if (try tile(c, left + 66 * f(i), yy, 62, row_h, slot, if (craft) "Make" else shortcut[i], quantity, action, controls.held == tool)) {
             hint = switch (tool) {
-                .rifle => try print(&hintbuf, "Rifle    {d} loaded    •    {d} spare    •    {s} to reload", .{ gear.loaded, gear.spare, keys.label('r') }),
+                .rifle => try print(&hintbuf, "Rifle    {d} loaded    •    {d} spare    •    {s} to reload", .{ gear.loaded, gear.spare, keys.label(.reload) }),
                 .spear => if (craft) "Make a spear from 2 wood and 1 fiber." else "Thrust with a click or throw with right-click.",
                 .timber => "Gather timber or dismantle a camp structure.",
                 .darts, .build => unreachable,
@@ -192,7 +192,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     }
     try c.text(left + 310, yy + 4, "Wheel", 10, dev.teal);
     try c.text(left + 310, yy + 21, "Switch", 10, dim);
-    if (!short) try c.text(left + 310, yy + 38, try print(&buf, "{s}  Last", .{keys.label('q')}), 10, dim);
+    if (!short) try c.text(left + 310, yy + 38, try print(&buf, "{s}  Last", .{keys.label(.swap)}), 10, dim);
     try c.text(left + 211, yy + 4, try print(&buf, "Wood    {d} / 40", .{bag.wood}), 10, dim);
     try c.text(left + 211, yy + 21, try print(&buf, "Meat     {d} / 10", .{bag.meat()}), 10, dim);
     if (!short) try c.text(left + 211, yy + 38, try print(&buf, "Fiber     {d} / 20", .{bag.fiber}), 10, dim);
@@ -211,10 +211,10 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
         const xx = left + 66 * f(i % columns);
         const y0 = yy + (row_h + 5) * f(i / columns);
         const shortcut: Text = switch (slot) {
-            .cooked => keys.label('x'),
-            .raw => if (bag.cooked == 0) keys.label('x') else "",
-            .bandage => keys.label('h'),
-            .water => keys.label('t'),
+            .cooked => keys.label(.eat),
+            .raw => if (bag.cooked == 0) keys.label(.eat) else "",
+            .bandage => keys.label(.bandage),
+            .water => keys.label(.sip),
             else => "",
         };
         const act: ?panel.Action = switch (slot) {
@@ -263,7 +263,8 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
         const slot: Slot = switch (kind) {
             inline else => |k| @field(Slot, @tagName(k)),
         };
-        const shortcut = keys.label('3' + @as(u32, @intCast(i)));
+        const projects = [_]@import("bindings.zig").Id{ .pack_fence, .pack_gate, .pack_fire, .pack_cabin, .pack_lookout, .pack_snare };
+        const shortcut = keys.label(projects[i]);
         const label = if (kind.fiber() == 0) try print(&buf, "{d}", .{kind.wood()}) else try print(&buf, "{d}+{d}", .{ kind.wood(), kind.fiber() });
         const xx = left + 66 * f(i);
         if (try tile(c, xx, yy, 62, row_h, slot, shortcut, label, .{ .select = kind }, controls.held == .build and controls.build == kind)) {
@@ -279,8 +280,8 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
         try c.button(left + 155, yy, 113, 30, try print(&buf, "Darts    {d}", .{s.scenario.attempts}), .{ .survival = .{ .equip = .darts } }, controls.held == .darts);
     } else if (s.scenario.mission()) {
         try c.button(left + 155, yy, 113, 30, "Reload", .{ .survival = .{ .command = .reload } }, false);
-    } else try c.button(left + 155, yy, 113, 30, try print(&buf, "Sleep   {s}", .{keys.label('b')}), .{ .survival = .{ .command = .rest } }, false);
-    try c.button(left + 274, yy, 118, 30, try print(&buf, "Torch {s}   {s}", .{ if (l.torch) @as(Text, "off") else "on", keys.label('l') }), .{ .survival = .{ .command = .light } }, l.torch);
+    } else try c.button(left + 155, yy, 113, 30, try print(&buf, "Sleep   {s}", .{keys.label(.sleep)}), .{ .survival = .{ .command = .rest } }, false);
+    try c.button(left + 274, yy, 118, 30, try print(&buf, "Torch {s}   {s}", .{ if (l.torch) @as(Text, "off") else "on", keys.label(.torch) }), .{ .survival = .{ .command = .light } }, l.torch);
     yy += 47;
     const r = &s.survival.records;
     if (yy + 35 <= end - 34) {

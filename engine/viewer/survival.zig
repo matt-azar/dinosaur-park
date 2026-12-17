@@ -349,7 +349,7 @@ fn feedback(c: Canvas, s: *const Sim) !void {
     const g = &s.survival.gear;
     if (!q.aiming or q.fx.raised <= 0.85 or g.reload > 0) return;
     var buf: [64]u8 = undefined;
-    const label: Text = if (g.gasp > 0) "Catching your breath" else if (play.gear.holding(g)) "Holding your breath" else try print(&buf, "Hold {s} to steady", .{c.ui.settings.label(sdl.SDLK_LCTRL)});
+    const label: Text = if (g.gasp > 0) "Catching your breath" else if (play.gear.holding(g)) "Holding your breath" else try print(&buf, "Hold {s} to steady", .{c.ui.settings.label(.breath)});
     const yy = @min(c.height - 208, y + c.height * 0.22);
     try c.box(x - 81, yy, 162, 28, 5, dark);
     try c.centered(x - 79, yy + 3, 158, label, 10, warm);
@@ -392,7 +392,7 @@ fn warningRow(c: Canvas, edge: *f32, text: Text, rgb: u32) !void {
 // a sprain to bind, or need shelter before the night turns cold.
 fn conditions(c: Canvas, s: *const Sim, top: f32) !void {
     const l = &s.survival.life;
-    const bandage_key = c.ui.settings.label('h');
+    const bandage_key = c.ui.settings.label(.bandage);
     var buf: [90]u8 = undefined;
     var edge = top;
     if (l.torch) try warningRow(c, &edge, "Torch on", gold);
@@ -463,7 +463,7 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
         var getout: [48]u8 = undefined;
         const action: Text = if (speed < 2.16) keys.useHint(&getout, "F   Get out") else "Stop to get out";
         try ribbon(c, c.height - 64, try print(&buf, "Old station truck    •    {d:.0} km/h", .{speed}), gold);
-        return ribbon(c, c.height - 40, try print(&buf, "{s} {s}   Drive     {s} {s}   Turn     {s}", .{ keys.label('w'), keys.label('s'), keys.label('a'), keys.label('d'), action }), warm);
+        return ribbon(c, c.height - 40, try print(&buf, "{s} {s}   Drive     {s} {s}   Turn     {s}", .{ keys.label(.forward), keys.label(.back), keys.label(.left), keys.label(.right), action }), warm);
     }
     const platform = play.gear.lookout(s);
     if (s.owner.mode == .foot or platform) {
@@ -478,8 +478,8 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
             try c.box(x, top, 78, 54, 4, if (active or hot) gold else 0x75887c);
             const pad: f32 = if (active or hot) 2 else 1;
             try c.box(x + pad, top + pad, 78 - 2 * pad, 54 - 2 * pad, 3, dark);
-            const number: u8 = @intCast(@backingInt(tool) + 1);
-            try c.text(x + 5, top + 4, keys.label('0' + number), 8.75, gold);
+            const slots = [_]@import("bindings.zig").Id{ .slot_1, .slot_2, .slot_3, .slot_4 };
+            try c.text(x + 5, top + 4, keys.label(slots[@backingInt(tool)]), 8.75, gold);
             try c.centered(x, top + 16, 78, title, 10.5, warm);
             const caption: Text = switch (tool) {
                 .rifle => if (g.reload > 0) "Reloading" else if (g.cycle > 0) "Cycling" else try print(&buf, "{d} / {d}", .{ g.loaded, g.spare }),
@@ -492,10 +492,10 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
         }
     }
     const low = if (s.owner.mode == .foot or platform) top - 25 else c.height - 39;
-    try ribbon(c, low, try print(&buf, "{s}  Drink {d}/4    Wood {d}/40    {s}  Bandage {d}    {s}  Inventory    {s}  Use", .{ keys.label('t'), l.water, bag.wood, keys.label('h'), bag.bandage, keys.label('e'), keys.label('f') }), sage);
+    try ribbon(c, low, try print(&buf, "{s}  Drink {d}/4    Wood {d}/40    {s}  Bandage {d}    {s}  Inventory    {s}  Use", .{ keys.label(.sip), l.water, bag.wood, keys.label(.bandage), bag.bandage, keys.label(.inventory), keys.label(.use) }), sage);
     if (s.scenario.mission()) {
-        try ribbon(c, low - 22, try print(&buf, "{s}  Eat    {s}  View    {s}  Torch    {s}  Last tool", .{ keys.label('x'), keys.label('v'), keys.label('l'), keys.label('q') }), warm);
-    } else try ribbon(c, low - 22, try print(&buf, "{s}  Eat {d} cooked, {d} raw    Fiber {d}/20    {s}  Rest    {s}  Torch", .{ keys.label('x'), bag.cooked, bag.raw, bag.fiber, keys.label('b'), keys.label('l') }), warm);
+        try ribbon(c, low - 22, try print(&buf, "{s}  Eat    {s}  View    {s}  Torch    {s}  Last tool", .{ keys.label(.eat), keys.label(.view), keys.label(.torch), keys.label(.swap) }), warm);
+    } else try ribbon(c, low - 22, try print(&buf, "{s}  Eat {d} cooked, {d} raw    Fiber {d}/20    {s}  Rest    {s}  Torch", .{ keys.label(.eat), bag.cooked, bag.raw, bag.fiber, keys.label(.sleep), keys.label(.torch) }), warm);
     if (l.hunter != 0 and s.owner.exposed()) {
         const b = &s.population.?.herd;
         for (b.kernel.d_live, 0..) |v, i| {
@@ -509,9 +509,9 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
         }
     }
     if (platform) {
-        try ribbon(c, low - 48, try print(&buf, "{s}  Rifle     Right mouse  Aim     {s}  Descend     {s}  Leave", .{ keys.label('1'), keys.label('s'), keys.label('f') }), warm);
+        try ribbon(c, low - 48, try print(&buf, "{s}  Rifle     Right mouse  Aim     {s}  Descend     {s}  Leave", .{ keys.label(.slot_1), keys.label(.back), keys.label(.use) }), warm);
     } else if (s.owner.mode == .deck) {
-        try ribbon(c, low - 48, try print(&buf, "{s}  Climb    {s}  Descend    {s}  Leave", .{ keys.label('w'), keys.label('s'), keys.label('f') }), warm);
+        try ribbon(c, low - 48, try print(&buf, "{s}  Climb    {s}  Descend    {s}  Leave", .{ keys.label(.forward), keys.label(.back), keys.label(.use) }), warm);
     } else if (s.owner.exposed()) {
         const hand: Text = switch (control.held) {
             .rifle => blk: {
@@ -522,7 +522,7 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
                 if (gear.reload > 0) break :blk "Reloading";
                 if (gear.cycle > 0) break :blk "Working the bolt";
                 if (gear.loaded == 0 and gear.spare == 0) break :blk if (s.scenario.mission()) "Out of rounds. Make a spear in the inventory." else "Out of rounds. Search the outposts.";
-                break :blk if (control.aiming) "Click to fire" else try print(&buf, "Hold right mouse to aim    {s}  Reload", .{keys.label('r')});
+                break :blk if (control.aiming) "Click to fire" else try print(&buf, "Hold right mouse to aim    {s}  Reload", .{keys.label(.reload)});
             },
             .darts => switch (s.scenario.phase) {
                 .find => if (s.scenario.attempts == 0) "No darts left" else if (s.survival.gear.dart_cycle > 0) "Loading a dart" else "Aim with right mouse    Click to dart Jessica",
@@ -543,7 +543,7 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
             },
         };
         var object_buf: [128]u8 = undefined;
-        const hint = if (priority(s)) keys.useHint(&object_buf, forage.target(s).prompt()) else if (contact.target(s)) |obj| obj.promptKeys(&object_buf, keys.label('f'), keys.label('e')) else keys.useHint(&object_buf, hand);
+        const hint = if (priority(s)) keys.useHint(&object_buf, forage.target(s).prompt()) else if (contact.target(s)) |obj| obj.promptKeys(&object_buf, keys.label(.use), keys.label(.drive)) else keys.useHint(&object_buf, hand);
         if (hint.len != 0) {
             const width = @min(c.width - 520, @import("font.zig").measure(hint, 11, .sans) + 25);
             const x = (c.width - width) / 2;
@@ -633,10 +633,10 @@ pub fn draw(c: Canvas, s: *Sim) !void {
         try c.centered(box, y + 56, 392, try print(&buf, "Survived {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(s.survival.records.last_life)) / 450, s.survival.records.deaths }), 11, dev.ink);
         const g = &s.survival.gear;
         try c.centered(box, y + 74, 392, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}", .{ g.current.total(), @max(g.current.total(), g.best), g.current.hits, g.current.shots }), 10, dev.teal);
-        if (s.progress.mode != .mission) try c.button(box + 56, y + 93, 280, 35, try print(&buf, "{s}   {s}", .{ if (camp.homePosition(s) != null) @as(Text, "Wake at your cabin") else "Return to the map", c.ui.settings.label('f') }), .{ .survival = .{ .command = .respawn } }, true);
+        if (s.progress.mode != .mission) try c.button(box + 56, y + 93, 280, 35, try print(&buf, "{s}   {s}", .{ if (camp.homePosition(s) != null) @as(Text, "Wake at your cabin") else "Return to the map", c.ui.settings.label(.use) }), .{ .survival = .{ .command = .respawn } }, true);
     } else if (l.asleep) {
         var buf: [96]u8 = undefined;
-        try ribbon(c, c.height - 56, try print(&buf, "Asleep    •    {s} to wake", .{c.ui.settings.label('b')}), warm);
+        try ribbon(c, c.height - 56, try print(&buf, "Asleep    •    {s} to wake", .{c.ui.settings.label(.sleep)}), warm);
     } else if (c.ui.panel == .inventory) {
         try inventory.draw(c, s);
     } else {

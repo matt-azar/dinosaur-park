@@ -19,7 +19,7 @@ const beacon = 0xbff1be;
 const gold = 0xffd067;
 
 fn key(c: Canvas) Text {
-    return @import("preferences.zig").keyName(c.ui.settings.physical(@import("sdl").SDLK_J));
+    return c.ui.settings.label(.notes);
 }
 
 fn relay(s: *const Sim) Point {

@@ -6,6 +6,7 @@ const challenge = @import("viewer/scenario.zig");
 const mission = @import("viewer/mission.zig");
 const workstation = @import("viewer/workstation.zig");
 const walking = @import("viewer/walk.zig");
+const bindings = @import("viewer/bindings.zig");
 const camp_ui = @import("viewer/survival.zig");
 const owner = @import("owner.zig");
 const counsel = @import("viewer/counsel.zig");
@@ -1143,7 +1144,6 @@ pub const Scene = struct {
     }
 
     fn ownerKey(self: *Scene, code: u32) !bool {
-        if ((code == sdl.SDLK_LCTRL or code == sdl.SDLK_RCTRL) and self.ui.survival.aiming) return true;
         const ui = &self.ui;
         if (ui.at_desk and walking.moveKey(code)) {
             self.leaveDesk();
@@ -1200,7 +1200,7 @@ pub const Scene = struct {
     }
 
     fn freePointer(self: *Scene) bool {
-        return self.ui.at_title or !self.active or self.ui.modal(self.world) or (!self.world.owner.active() and !self.world.scenario.playingAnimal()) or self.world.story.talk != null or self.world.owner.dead or self.managementOpen() or self.world.survival.life.asleep or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
+        return self.ui.at_title or !self.active or self.ui.modal(self.world) or (!self.world.owner.active() and !self.world.scenario.playingAnimal()) or self.world.story.talk != null or self.world.owner.dead or self.managementOpen() or self.world.survival.life.asleep or self.ui.menu != null or self.held(.free_mouse);
     }
 
     fn pressedWalk(self: *Scene, button: u8, mod: u32) bool {
@@ -1468,9 +1468,19 @@ pub const Scene = struct {
                     }
                 }
             },
-            .rebind => |i| ui.rebinding = i,
+            .control_group => |group| {
+                ui.control_group = group;
+                ui.scroll = 0;
+                ui.rebinding = null;
+            },
+            .rebind => |id| ui.rebinding = if (ui.rebinding == id) null else id,
+            .reset_key => |id| {
+                settings.shortcuts.reset(id);
+                ui.rebinding = null;
+                self.persist();
+            },
             .reset => {
-                settings.reset();
+                settings.shortcuts = .{};
                 ui.rebinding = null;
                 self.persist();
             },
@@ -1831,6 +1841,17 @@ pub const Scene = struct {
         }
     }
 
+    fn bound(self: *const Scene, physical: u32) u32 {
+        const w = self.world;
+        const context: bindings.Context = if (w.scenario.playingAnimal()) .reserve else switch (w.owner.mode) {
+            .map => .park_view,
+            .drive => .driving,
+            .fly => .flying,
+            else => if (w.isReserve()) .reserve else .walking,
+        };
+        return self.ui.settings.shortcuts.codeFor(context, physical, self.ui.panel == .inventory);
+    }
+
     pub fn keyboard(self: *Scene, physical: u32) !bool {
         const ui = &self.ui;
         if (self.anchor != null) {
@@ -1841,9 +1862,9 @@ pub const Scene = struct {
             }
             return true;
         }
-        if (ui.rebinding) |index| {
+        if (ui.rebinding) |id| {
             if (physical != sdl.SDLK_ESCAPE) {
-                ui.settings.bind(index, physical) catch {
+                ui.settings.shortcuts.bind(id, physical) catch {
                     ui.message("Choose a different key.");
                     return true;
                 };
@@ -1854,10 +1875,10 @@ pub const Scene = struct {
         }
         if (ui.at_desk and ui.desktop.start) {
             if (physical == sdl.SDLK_ESCAPE) return self.activate(.{ .desktop = .start });
-            if (!walking.moveKey(ui.settings.canonical(physical)) and physical != sdl.SDLK_TAB) return true;
+            if (!walking.moveKey(self.bound(physical)) and !ui.settings.shortcuts.hit(.walk_mode, physical)) return true;
         }
         if (ui.show_awards or (ui.at_title and self.lobby.page == .challenge)) {
-            if (ui.at_desk and walking.moveKey(ui.settings.canonical(physical))) {
+            if (ui.at_desk and walking.moveKey(self.bound(physical))) {
                 self.leaveDesk();
                 return true;
             }
@@ -1910,7 +1931,7 @@ pub const Scene = struct {
             }
             return true;
         }
-        const code = ui.settings.canonical(physical);
+        const code = self.bound(physical);
         // Dialogue numbers are literal, but the interaction key can be rebound.
         if (self.world.story.talk != null and ui.menu == null) {
             if (physical >= '1' and physical <= '9') {
@@ -1918,7 +1939,7 @@ pub const Scene = struct {
                 const i = physical - '1';
                 if (i == choices.len) return self.activate(.{ .story = .leave });
                 if (i < choices.len) return self.activate(.{ .story = .{ .reply = choices.rows[i] } });
-            } else if (code == sdl.SDLK_ESCAPE or code == sdl.SDLK_F) return self.activate(.{ .story = .leave });
+            } else if (code == sdl.SDLK_ESCAPE or ui.settings.shortcuts.hit(.use, physical)) return self.activate(.{ .story = .leave });
             return true;
         }
         const st = &self.world.scenario;
@@ -1935,6 +1956,23 @@ pub const Scene = struct {
                 return self.activate(.menu);
             }
             return true;
+        }
+        // A desk game's physical shortcuts take precedence over any remap
+        // (including walking and quick save) assigned to the same key.
+        if (ui.menu == null and !ui.desktop.start) {
+            if (ui.panel == .pinball) {
+                if (@import("viewer/pinball_table.zig").key(physical, &ui.pinball)) |request| {
+                    ui.pinball.act(request);
+                    return true;
+                }
+                if (physical == sdl.SDLK_ESCAPE) return self.activate(.{ .pin = .minimize });
+            }
+            if (ui.panel == .solitaire) {
+                if (physical == sdl.SDLK_ESCAPE and ui.cards.dialog == .none and ui.cards.selected == null and ui.cards.dragging == null)
+                    return self.activate(.close);
+                if (@import("viewer/card_table.zig").key(physical, ui.cards.dialog != .none)) |a|
+                    return self.activate(.{ .cards = a });
+            }
         }
         if ((st.mission() or st.status == .editing) and (code == sdl.SDLK_F5 or code == sdl.SDLK_F9)) {
             ui.message(if (st.status == .editing) "Save the island from Developer tools." else "Mission runs restart from the beginning.");
@@ -1959,24 +1997,9 @@ pub const Scene = struct {
             if (physical == sdl.SDLK_ESCAPE) self.dismiss();
             return true;
         }
-        // The desk app has its own shortcuts, including F2 and Enter
-        // which aren't necessarily bound to a park action. Keep the
-        // player's controls for walking away and returning to the map.
-        if (ui.panel == .pinball and ui.menu == null and !ui.desktop.start) {
-            if (@import("viewer/pinball_table.zig").key(physical, &ui.pinball)) |request| {
-                ui.pinball.act(request);
-                return true;
-            }
-            if (physical == sdl.SDLK_ESCAPE) return self.activate(.{ .pin = .minimize });
-            if (code != sdl.SDLK_TAB and !walking.moveKey(code)) return true;
-        }
-        if (ui.panel == .solitaire and !walking.moveKey(code) and code != sdl.SDLK_TAB) {
-            if (physical == sdl.SDLK_ESCAPE and ui.cards.dialog == .none and ui.cards.selected == null and ui.cards.dragging == null)
-                return self.activate(.close);
-            if (@import("viewer/card_table.zig").key(physical, ui.cards.dialog != .none)) |a|
-                return self.activate(.{ .cards = a });
-            return true;
-        }
+        if ((ui.panel == .pinball or ui.panel == .solitaire) and code != sdl.SDLK_TAB and !walking.moveKey(code)) return true;
+        // Ctrl toggles running except while the same key steadies the rifle.
+        if (code == sdl.SDLK_LCTRL and physical != sdl.SDLK_CAPSLOCK and ui.survival.aiming and ui.settings.shortcuts.hit(.breath, physical)) return true;
         if (st.mission() and st.status == .running) return self.missionKey(code);
         if (self.world.owner.active()) return self.ownerKey(code);
         if (self.world.catalog != null) {
@@ -2010,6 +2033,8 @@ pub const Scene = struct {
             sdl.SDLK_F6, sdl.SDLK_F7, sdl.SDLK_F8, sdl.SDLK_N => return true,
             else => {},
         };
+        const placing = self.tools != null or (self.editor.active and @import("viewer/edit.zig").brushes[self.editor.index].tool == .rock);
+        if (placing and self.finances == null and self.inspector == null and self.roster == null and ui.settings.shortcuts.hit(.rotate, physical)) return self.activate(.rotate);
         // Native menu clicks use semantic actions. Physical bindings follow
         // the park's context (R selects roads, or rotates the held building).
         switch (code) {
@@ -2033,7 +2058,6 @@ pub const Scene = struct {
             sdl.SDLK_I => return self.activate(.inspect),
             sdl.SDLK_B => return self.activate(.ruler),
             sdl.SDLK_Y => return self.activate(.animals),
-            sdl.SDLK_R => if (self.tools != null or (self.editor.active and @import("viewer/edit.zig").brushes[self.editor.index].tool == .rock)) return self.activate(.rotate),
             sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_PAGEUP, sdl.SDLK_PAGEDOWN => return true,
             else => {},
         }
@@ -2056,8 +2080,12 @@ pub const Scene = struct {
         return self.key(code);
     }
 
-    fn held(self: *Scene, keycode: u32) bool {
-        const sc = sdl.SDL_GetScancodeFromKey(self.ui.settings.physical(keycode), null);
+    fn held(self: *const Scene, id: bindings.Id) bool {
+        return self.ui.settings.shortcuts.held(id, keyDown);
+    }
+
+    fn keyDown(keycode: u32) bool {
+        const sc = sdl.SDL_GetScancodeFromKey(keycode, null);
         if (sc == sdl.SDL_SCANCODE_UNKNOWN) return false;
         return sdl.SDL_GetKeyboardState(null)[@intCast(sc)];
     }
@@ -2484,8 +2512,8 @@ pub const Scene = struct {
         }
         if (!ui.at_title and !self.just_loaded and !ui.show_awards) self.holdBrush(seconds);
         if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
-        const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
-        const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
+        const dx = signed(self.held(.right), self.held(.left));
+        const dz = signed(self.held(.back), self.held(.forward));
         if (ui.show_awards or ui.panel == .solitaire or ui.panel == .pinball or ui.modal(self.world)) return true;
         if (self.world.scenario.playingAnimal()) {
             const free = self.freePointer();
@@ -2498,24 +2526,23 @@ pub const Scene = struct {
                 .ticks = 8,
                 .running = self.walk.run,
             } } });
-            if (!free and dx == 0 and dz == 0 and self.held(sdl.SDLK_X))
+            if (!free and dx == 0 and dz == 0 and self.held(.eat))
                 try self.animal_keys.holdEat(self.world, &self.ui);
             return true;
         }
         if (self.world.owner.active()) {
             const p = &self.world.owner;
             if (p.dead or self.world.story.talk != null) return true;
-            const ctrl = self.held(sdl.SDLK_LCTRL) or self.held(sdl.SDLK_RCTRL);
-            const shift = self.held(sdl.SDLK_LSHIFT) or self.held(sdl.SDLK_RSHIFT);
+            const shift = self.held(.crouch_hold);
             const free = self.freePointer();
             if (self.world.isReserve() and (p.mode == .foot or @import("survival_gear.zig").lookout(self.world)) and !p.swimming and !self.world.survival.life.asleep) {
-                const steady = !free and ctrl and ui.survival.aiming;
+                const steady = !free and ui.survival.aiming and self.held(.breath);
                 if (steady != self.world.survival.gear.steady) self.campCommand(.{ .steady = steady });
             }
             var movement = owner.Input{
                 .forward = if (free) 0 else -dz,
                 .side = if (free) 0 else dx,
-                .lift = if (free) 0 else signed(self.held(sdl.SDLK_SPACE), (ctrl and !@import("builtin").cpu.arch.isWasm()) or self.held(sdl.SDLK_C)),
+                .lift = if (free or p.mode != .fly) 0 else signed(self.held(.climb), self.held(.descend)),
                 .yaw = p.yaw,
                 .pitch = p.pitch,
                 .running = self.walk.run,
@@ -2529,9 +2556,9 @@ pub const Scene = struct {
             return true;
         }
         self.move(dx * seconds * 0.68, dz * seconds * 0.68);
-        const tilt = signed(self.held(sdl.SDLK_Z) or self.held(sdl.SDLK_PAGEUP), self.held(sdl.SDLK_C) or self.held(sdl.SDLK_PAGEDOWN));
-        self.orbit.turn(signed(self.held(sdl.SDLK_E), self.held(sdl.SDLK_Q)) * seconds * 1.45, tilt * seconds * 1.15);
-        if (self.roster == null) self.orbit.zoom(signed(self.held(sdl.SDLK_EQUALS) or self.held(sdl.SDLK_KP_PLUS), self.held(sdl.SDLK_MINUS) or self.held(sdl.SDLK_KP_MINUS)) * seconds * 1.85);
+        const tilt = signed(self.held(.tilt_down), self.held(.tilt_up));
+        self.orbit.turn(signed(self.held(.turn_right), self.held(.turn_left)) * seconds * 1.45, tilt * seconds * 1.15);
+        if (self.roster == null) self.orbit.zoom(signed(self.held(.zoom_in), self.held(.zoom_out)) * seconds * 1.85);
         if (self.cursor != null) self.cursor = self.terrainPoint();
         return true;
     }
@@ -3490,7 +3517,7 @@ pub const Scene = struct {
             .{ .action = .close },                                            .{ .action = .advice, .name = "advice" },              .{ .action = .close },                                    .{ .action = .journal },                                                      .{ .action = .close },
             .{ .action = .feedback, .name = "feedback" },                     .{ .action = .report },                                .{ .action = .{ .key = 'g' }, .name = "visitors" },       .{ .action = .close },                                                        .{ .action = .{ .key = 'j' }, .name = "staff" },
             .{ .action = .{ .key = 'j' } },                                   .{ .action = .{ .key = 'f' }, .name = "finance" },     .{ .action = .{ .account = .ledger }, .name = "ledger" }, .{ .action = .{ .account = .history }, .name = "history" },                   .{ .action = .close },
-            .{ .action = .menu, .name = "pause" },                            .{ .action = .{ .page = .controls }, .name = "keys" }, .{ .action = .{ .rebind = 0 } },                          .{ .action = .reset },                                                        .{ .action = .{ .page = .settings } },
+            .{ .action = .menu, .name = "pause" },                            .{ .action = .{ .page = .controls }, .name = "keys" }, .{ .action = .{ .rebind = .pause } },                     .{ .action = .reset },                                                        .{ .action = .{ .page = .settings } },
             .{ .action = .{ .page = .graphics }, .name = "graphics" },        .{ .action = .{ .quality = 0 } },                      .{ .action = .stats },                                    .{ .action = .{ .render_scale = 3 } },                                        .{ .action = .{ .msaa = 1 } },
             .{ .action = .glow },                                             .{ .action = .{ .model_detail = 1 } },                 .{ .action = .{ .shadow = 2 } },                          .{ .action = .{ .clutter = 2 } },                                             .{ .action = .{ .surface = 0 } },
             .{ .action = .{ .view_range = 1 } },                              .{ .action = .{ .night = 2 }, .name = "custom" },      .{ .action = .{ .quality = 3 } },                         .{ .action = .{ .quality = 1 } },                                             .{ .action = .{ .page = .settings } },
@@ -3521,7 +3548,7 @@ pub const Scene = struct {
             }
             if (step.action == .rebind) {
                 _ = try self.keyboard(sdl.SDLK_Z);
-                if (self.ui.settings.canonical(sdl.SDLK_Z) != sdl.SDLK_SPACE) return error.RemapFailed;
+                if (!self.ui.settings.shortcuts.hit(.pause, sdl.SDLK_Z)) return error.RemapFailed;
             }
             try self.draw(true);
             if (step.name.len == 0) continue;

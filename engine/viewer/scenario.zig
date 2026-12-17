@@ -206,12 +206,12 @@ fn briefing(buf: []u8, def: *const levels.Definition, keys: *const Preferences, 
                 1 => "one second",
                 else => try print(&time, "{d} seconds", .{pickup}),
             };
-            return print(buf, list.stray_brief, .{ keys.label('4'), wait });
+            return print(buf, list.stray_brief, .{ keys.label(.slot_4), wait });
         }
         // Preserve an author's prose. The shipping placeholder names the
         // current key even after editing the surrounding description.
         const key = "(key 4)";
-        if (std.mem.find(u8, def.brief, key)) |at| return print(buf, "{s}(key {s}){s}", .{ def.brief[0..at], keys.label('4'), def.brief[at + key.len ..] });
+        if (std.mem.find(u8, def.brief, key)) |at| return print(buf, "{s}(key {s}){s}", .{ def.brief[0..at], keys.label(.slot_4), def.brief[at + key.len ..] });
     }
     if (original and (def.id == .cull or def.id == .pig)) {
         const detail: Text = if (def.id == .cull) list.cull_brief else list.pig_brief;
@@ -400,7 +400,7 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
             var tmp: [48]u8 = undefined;
             try c.text(x + 386, y + 20, try print(&buf, "Best time    {s}", .{if (best == 0) "none yet" else levels.timeText(&tmp, best)}), 13, green);
         } else if (st.id == .stray and std.mem.find(u8, brief, "(key ") == null) {
-            try c.text(x + 386, y + 20, try print(&buf, "Darts    {s}", .{c.ui.settings.label('4')}), 13, green);
+            try c.text(x + 386, y + 20, try print(&buf, "Darts    {s}", .{c.ui.settings.label(.slot_4)}), 13, green);
         }
         const deadline = st.rules().deadline;
         try c.text(x + 22, y + 270 + extra, if (deadline != 0) try print(&buf, "Finish within {d} seconds. Practice leaves records unchanged.", .{deadline}) else if (st.practice) "Practice leaves records unchanged." else if (st.mission()) "Missions use a timer and restart from the beginning." else "You can save the exercise and finish it later.", 12, green);
@@ -427,7 +427,7 @@ test "mission briefings follow active keys, pickup time and island population" {
     var body: [680]u8 = undefined;
     const stray = levels.Id.stray.definition();
     try t.expectEqualStrings(stray.brief, try briefing(&body, stray, &keys, 120, false, null));
-    try keys.bind(std.mem.indexOfScalar(u32, &keys.keys, '4').?, 'k');
+    try keys.shortcuts.bind(.slot_4, 'k');
     const text = try briefing(&body, stray, &keys, 35, true, null);
     try t.expect(std.mem.find(u8, text, "(key K)") != null and std.mem.find(u8, text, "35 seconds") != null);
     var custom = stray.*;

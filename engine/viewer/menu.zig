@@ -2,6 +2,7 @@
 //! Every page uses the HUD's own button hit regions and logical pixel scale.
 const std = @import("std");
 const prefs = @import("preferences.zig");
+const bindings = @import("bindings.zig");
 const web = @import("../web/edition.zig").browser;
 
 const teal = 0x1e4a48;
@@ -78,7 +79,7 @@ fn game(c: anytype, x: f32, y: f32) !void {
         try c.text(x + 112, y + 200, title, @min(15, 15 * 450 / @max(1, width_px)), teal);
     }
     var keybuf: [60]u8 = undefined;
-    const quick = try std.fmt.bufPrint(&keybuf, "{s} / {s}", .{ prefs.keyName(c.ui.settings.physical((1 << 30) + 62)), prefs.keyName(c.ui.settings.physical((1 << 30) + 66)) });
+    const quick = try std.fmt.bufPrint(&keybuf, "{s} / {s}", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
     const rows = [_][2][]const u8{
         .{ "Left click", "Select an object" },
         .{ "Left drag", "Pan across the park" },
@@ -167,28 +168,53 @@ fn settings(c: anytype, x: f32, y: f32) !void {
 }
 
 fn controls(c: anytype, x: f32, y: f32) !void {
-    const actions = prefs.actions;
-    const first = @min(c.ui.scroll, actions.len -| page_size);
-    const end = @min(first + page_size, actions.len);
-    if (c.ui.rebinding != null) {
-        try c.text(x, y + 133, "Press a key to assign it, or Esc to cancel.", 12, umber);
-    } else {
-        try c.text(x, y + 133, "Choose a key to change it. Keys in use will swap.", 12, teal);
+    const group = c.ui.control_group;
+    const labels = [_][]const u8{ "Park view", "Walking", "Driving", "Helicopter", "Reserve", "Missions" };
+    for (std.enums.values(bindings.Section), labels, 0..) |section, label, i| {
+        try c.button(x + 95 * @as(f32, @floatFromInt(i)), y + 120, 89, 29, label, .{ .control_group = section }, group == section);
     }
-    for (actions[first..end], first..) |action, index| {
-        const top = y + 161 + 35 * @as(f32, @floatFromInt(index - first));
-        const pending = c.ui.rebinding == index;
-        const key = prefs.keyName(c.ui.settings.physical(action.key));
-        if (index != first) try c.rect(x, top - 3, 370, 1, sand);
-        try c.text(x + 4, top + 8, action.title, 13, if (pending) umber else ink);
-        try c.button(x + 392, top, 172, 29, if (pending) "Press a key" else key, .{ .rebind = index }, pending);
+    const shortcuts = &c.ui.settings.shortcuts;
+    var rows: [bindings.ids.len]bindings.Id = undefined;
+    var count: usize = 0;
+    for (bindings.ids) |id| if (group.shows(id)) {
+        rows[count] = id;
+        count += 1;
+    };
+    c.ui.max_scroll = count -| page_size;
+    const first = @min(c.ui.scroll, c.ui.max_scroll.?);
+    const end = @min(first + page_size, count);
+    const status = if (c.ui.rebinding != null) "Press a key to assign it. Esc cancels." else switch (group) {
+        .park_view => "Left click inspects. Right click builds. Middle drag turns. Esc goes back.",
+        .walking => "Move the mouse to look around. Pick a reply with 1 to 9.",
+        .driving => "Drive up to the job. Use the mouse to look around.",
+        .helicopter => "Move the mouse to look around. Hold left click to fire when armed.",
+        .reserve => "Right click to aim or build. Left click to use a tool. Wheel to switch tools.",
+        .missions => "Use the reserve keys on foot. Walk mode stays on in a mission.",
+    };
+    try c.text(x, y + 157, status, 11, if (c.ui.rebinding != null) umber else teal);
+    for (rows[first..end], first..) |id, index| {
+        const top = y + 178 + 34 * @as(f32, @floatFromInt(index - first));
+        const waiting = c.ui.rebinding == id;
+        const changed = shortcuts.changed(id);
+        const clash = shortcuts.clash(id);
+        const title = bindings.catalog.get(id).title;
+        if (index != first) try c.rect(x, top - 3, 300, 1, sand);
+        try c.text(x + 4, top + @as(f32, if (clash == null) 8 else 0), title, 13, if (waiting) umber else if (changed) teal else ink);
+        if (clash) |other| {
+            var buf: [80]u8 = undefined;
+            const message = try std.fmt.bufPrint(&buf, "Also assigned to {s}", .{bindings.catalog.get(other).title});
+            try c.text(x + 4, top + 16, message, 10, 0xa8432f);
+        }
+        var key: [56]u8 = undefined;
+        try c.button(x + 312, top, 172, 29, if (waiting) "Press a key" else shortcuts.names(id, &key), .{ .rebind = id }, waiting);
+        if (changed) try c.button(x + 490, top, 74, 29, "Reset", .{ .reset_key = id }, false);
     }
     var buffer: [48]u8 = undefined;
-    const range = try std.fmt.bufPrint(&buffer, "{d} - {d} of {d}", .{ first + 1, end, actions.len });
+    const range = try std.fmt.bufPrint(&buffer, "{d} - {d} of {d}", .{ first + 1, end, count });
     if (first != 0) try c.button(x, y + 456, 102, 36, "Previous", .{ .scroll = -page_size }, false);
     try c.centered(x + 106, y + 468, 142, range, 12, ink);
-    if (end < actions.len) try c.button(x + 252, y + 456, 102, 36, "Next", .{ .scroll = page_size }, false);
-    try c.button(x + 392, y + 456, 172, 36, "Reset keys", .reset, false);
+    if (end < count) try c.button(x + 252, y + 456, 102, 36, "Next", .{ .scroll = page_size }, false);
+    try c.button(x + 392, y + 456, 172, 36, "Reset all keys", .reset, false);
 }
 
 fn sound(c: anytype, x: f32, y: f32) !void {

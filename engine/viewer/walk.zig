@@ -250,7 +250,7 @@ pub fn hint(c: hud.Canvas) !void {
     const x = (c.width - width) * 0.5;
     try c.plate(x, c.height - 107, width, 39);
     var buf: [140]u8 = undefined;
-    const text = if (c.ui.walk_valid) try std.fmt.bufPrint(&buf, "Click to start here    •    {s} for the nearest path    •    Esc to cancel", .{key(c, '\t')}) else try std.fmt.bufPrint(&buf, "Choose open ground or press {s} to start near a path", .{key(c, '\t')});
+    const text = if (c.ui.walk_valid) try std.fmt.bufPrint(&buf, "Click to start here    •    {s} for the nearest path    •    Esc to cancel", .{key(c, .walk_mode)}) else try std.fmt.bufPrint(&buf, "Choose open ground or press {s} to start near a path", .{key(c, .walk_mode)});
     try c.centered(x, c.height - 95, width, text, 13, if (c.ui.walk_valid) ink else red);
 }
 
@@ -286,7 +286,7 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     const outdoor = w.isReserve() and !w.scenario.mission() and (p.mode == .foot or p.mode == .deck);
     if (!outdoor and c.ui.panel == .none and w.story.talk == null and !w.survival.life.asleep) {
         var hint_buf: [140]u8 = undefined;
-        const text: ?[]const u8 = if (p.until_morning != 0) try std.fmt.bufPrint(&hint_buf, "Sleeping until morning    •    {s} to wake", .{key(c, 'f')}) else if (p.mode == .deck) try std.fmt.bufPrint(&hint_buf, "{s} to climb    •    {s} to descend    •    {s} to leave", .{ key(c, 'w'), key(c, 's'), key(c, 'f') }) else if (p.mode == .balloon) "Balloon ride    •    Returning after the circuit" else if (interaction.target(w)) |action| action.promptKeys(&hint_buf, key(c, 'f'), key(c, 'e')) else null;
+        const text: ?[]const u8 = if (p.until_morning != 0) try std.fmt.bufPrint(&hint_buf, "Sleeping until morning    •    {s} to wake", .{key(c, .use)}) else if (p.mode == .deck) try std.fmt.bufPrint(&hint_buf, "{s} to climb    •    {s} to descend    •    {s} to leave", .{ key(c, .forward), key(c, .back), key(c, .use) }) else if (p.mode == .balloon) "Balloon ride    •    Returning after the circuit" else if (interaction.target(w)) |action| action.promptKeys(&hint_buf, key(c, .use), key(c, .drive)) else null;
         if (text) |label| {
             const y = c.height - if (w.isReserve()) @as(f32, 188) else 139;
             try c.plate(c.width * 0.5 - 221, y, 442, 38);
@@ -297,7 +297,7 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     if (w.isReserve() and !w.scenario.mission()) return @import("survival.zig").draw(c, w);
     try needs(c, p);
     var help_buf: [240]u8 = undefined;
-    const help = try std.fmt.bufPrint(&help_buf, "{s}{s}{s}{s} move   •   {s} view   •   {s} interact   •   {s} map   •   {s} park view   •   Hold {s} for pointer", .{ key(c, 'w'), key(c, 'a'), key(c, 's'), key(c, 'd'), key(c, 'v'), key(c, 'f'), key(c, 'm'), key(c, '\t'), key(c, @import("gpu.zig").sdl.SDLK_LALT) });
+    const help = try std.fmt.bufPrint(&help_buf, "{s}{s}{s}{s} move   •   {s} view   •   {s} interact   •   {s} map   •   {s} park view   •   Hold {s} for pointer", .{ key(c, .forward), key(c, .left), key(c, .back), key(c, .right), key(c, .view), key(c, .use), key(c, .map), key(c, .walk_mode), key(c, .free_mouse) });
     const width: f32 = @min(c.width - 24, @max(468, @import("font.zig").measure(help, 12, .sans) + 20));
     const x = (c.width - width) * 0.5;
     try c.box(x, c.height - 48, width, 38, 9, ink);
@@ -340,7 +340,7 @@ fn needs(c: hud.Canvas, p: *const owner.State) !void {
     }
 }
 
-fn key(c: hud.Canvas, code: u32) []const u8 {
+fn key(c: hud.Canvas, code: @import("bindings.zig").Id) []const u8 {
     return c.ui.settings.label(code);
 }
 
@@ -373,12 +373,12 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     else if (pilot and w.time.tick - p.entered < motor.spool) "Starting the rotor …" else if (job.len != 0) job else if (pilot) if (motor.canLand(w, e)) "Ready to lift off" else "Land on open ground or a pad to step out" else if (stopped) "Stopped    •    The crew will take over when you leave." else "Come to a stop to get out.";
     var remap: [320]u8 = undefined;
     const prompt = if (note.len >= 3 and (note[0] == 'H' or note[0] == 'E') and note[1] == ' ' and note[2] == ' ')
-        try print(&remap, "{s}  {s}", .{ key(c, std.ascii.toLower(note[0])), note[3..] })
+        try print(&remap, "{s}  {s}", .{ key(c, if (note[0] == 'H') .hand_call else .drive), note[3..] })
     else
         note;
     try c.centered(x + 8, y + 33, width - 16, prompt, 13, ink);
     try c.box(x + 6, y + 56, width - 12, 29, 6, ink);
-    const help = if (passenger) try print(&line, "{s} view    •    Mouse to look around    •    {s}", .{ key(c, 'v'), if (pilot) "Back to the controls after the call" else try print(&details, "{s} get out at a stop", .{key(c, 'f')}) }) else try print(&line, "{s}{s} {s}{s} steer    •    {s}    •    {s} view    •    {s} get out", .{ key(c, 'w'), key(c, 's'), key(c, 'a'), key(c, 'd'), if (pilot) try print(&details, "{s} rise    •    {s} descend", .{ key(c, ' '), key(c, 'c') }) else try print(&details, "{s} brake or reverse", .{key(c, 's')}), key(c, 'v'), key(c, 'f') });
+    const help = if (passenger) try print(&line, "{s} view    •    Mouse to look around    •    {s}", .{ key(c, .view), if (pilot) "Back to the controls after the call" else try print(&details, "{s} get out at a stop", .{key(c, .use)}) }) else try print(&line, "{s}{s} {s}{s} steer    •    {s}    •    {s} view    •    {s} get out", .{ key(c, .forward), key(c, .back), key(c, .left), key(c, .right), if (pilot) try print(&details, "{s} rise    •    {s} descend", .{ key(c, .climb), key(c, .descend) }) else try print(&details, "{s} brake or reverse", .{key(c, .back)}), key(c, .view), key(c, .use) });
     try c.centered(x + 10, y + 64, width - 20, help, 12, paper);
 }
 
