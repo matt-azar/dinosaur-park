@@ -74,6 +74,28 @@ The first local embed used a parent on 127.0.0.1 and a separate localhost frame 
 
 In a separate Chromium profile, save a staffed park normally and record the SHA-256 of its IndexedDB slot. Constrain that test origin to one byte of quota and reload. The first two quick retries still had usable browser storage. With 41 seconds after reload, the next F5 produced an actual quota failure and a visible full-storage warning. The original slot retained its SHA-256, the attempted overwrite created no backup, and the tab requested a leave prompt. Load park → Export downloaded the newer park, which verified at tick 3,350 on desktop. Check the warning and database contents because a requested quota alone cannot establish that a write failed.
 
+### Packaged browser at 20d6307b
+
+The inspected ZIP contains 75 files, 212,499,458 bytes unpacked, 168,235,120 bytes compressed. The largest file, `models.dpk`, is 170,649,742 bytes. The WebAssembly program is 32,042,511 bytes. The package check accepted the site and Chromium's normal save, reload, Continue and backup test passed.
+
+The 192-cell showcase rendered at 1280 × 720 in Chromium with the same park and camera as Linux. WebAssembly linear memory measured 446,824,448 bytes at the title, 556,859,392 in the park and 556,924,928 after resizing to a 1440 × 810 canvas. Those measurements exclude browser and GPU allocations. All three WebGL samples reported zero errors. The exported park verified on desktop at tick 90,251 with 215 guests and 30 dinosaurs.
+
+The local cross-origin iframe saved, reloaded its parent, continued, saved again and downloaded a park with a working backup in the original profile. Desktop verification reached tick 3,342. With the frame's storage blocked, the visible warning, leave prompt request and export worked. The downloaded park verified at 3,326.
+
+The final office transfer used one seat at Park HQ and three local profiles. The park advanced through Linux, Windows under Wine, Chromium and Linux again at ticks 41,393 → 41,509 → 41,542 → 41,671. The owner returned to the same position and facing on all four visits. Orbit Rex best scores were 1,030, 2,850, 5,120 and 1,030. The receiving player's own score survived the transfer.
+
+#### Browser output
+
+Actual playback went to a private PipeWire sink on Linux. The monitor recorded two channels at 48 kHz. Firefox 162.0.1 and WebKitGTK 2.54.3 ran the Staffed park test at 1280 × 720 using software WebGL. Each displayed the park, continued after reload and created the quick save backup. The numeric samples count distinct colors in a 192 × 96 rectangle.
+
+| Browser | First sample | Second sample | Captured audio frames | Peak dBFS |
+| --- | --- | --- | ---: | ---: |
+| Chromium 159 | 1,098 at title | 9,519 in showcase | 704,512 | −17.68 |
+| Firefox | 6,211 | 6,187 | 1,392,640 | −17.60 |
+| WebKitGTK | 6,010 | 6,041 | 1,097,728 | −18.14 |
+
+WebKitGTK first reported unavailable sound in the test without GStreamer's `autoaudiosink`. With the output, PulseAudio, deinterleave, Ogg and Vorbis plugins and a working sink it produced sound without the warning. All browser profiles and the audio devices were private to the checks.
+
 ## Left
 
-Repeat the package, memory, sound and transfer checks on the final release snapshot. The Firefox and WebKitGTK checks covered local graphics, input and persistence, with audio muted. Safari on Apple hardware, the hosted embed and other devices remain unverified. No build was uploaded.
+Item 84 covers the hosted embed, Safari on real Apple hardware and additional devices. Check actual speaker playback and repeat the saving and transfer steps there. No site was uploaded.
