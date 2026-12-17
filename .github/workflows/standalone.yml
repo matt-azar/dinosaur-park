@@ -1,0 +1,62 @@
+# Manual qualification only. No uploads, schedules or changes to shipping CI.
+name: standalone
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Check ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    container: debian:trixie-slim
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [headless, viewer]
+    steps:
+      - name: Prepare the build host
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends ca-certificates curl git python3
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install the pinned x86-64 Linux compiler
+        run: |
+          wheel=ziglang-0.17.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl
+          url=https://files.pythonhosted.org/packages/59/e3/2a34676370a11c36b7cd04ffb2439c1089c0530cf4b01408c77cf7f8d9c3
+          curl -fsSL --retry 2 "$url/$wheel" -o "$RUNNER_TEMP/zig.whl"
+          sha=ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54
+          echo "$sha  $RUNNER_TEMP/zig.whl" | sha256sum -c -
+          python3 -m zipfile -e "$RUNNER_TEMP/zig.whl" "$RUNNER_TEMP/compiler"
+          chmod +x "$RUNNER_TEMP/compiler/ziglang/zig"
+          echo "$RUNNER_TEMP/compiler/ziglang" >> "$GITHUB_PATH"
+      - name: Install the CPU renderer dependencies
+        if: matrix.target == 'viewer'
+        run: |
+          apt-get install -y --no-install-recommends python3-venv librsvg2-bin libsdl3-0 mesa-vulkan-drivers
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install --no-deps uv==0.13.12
+          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
+      - name: Rebuild and exercise the isolated game
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/independent"
+          out="$RUNNER_TEMP/qualification"
+          engine/standalone.sh source "$src"
+          cd "$src"
+          if [[ $TARGET == viewer ]]; then
+              engine/standalone.sh viewer "$out" --tests --software
+          else
+              engine/standalone.sh headless "$out"
+              test ! -e "$out/source/engine/viewer/atlas.zig"
+          fi
+          engine/standalone.sh verify "$out"
+          cat "$out/build.json"
