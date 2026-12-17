@@ -9,6 +9,7 @@ if [[ ${1:-} == --help ]]; then
     echo 'Use --shot with --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG] [--light-time DAY_FRACTION] [--ticks N] [--size WxH] [--frames N].'
     echo 'Use --shot-list PARK --views VIEWS.json --output DIRECTORY with the same camera and timing defaults. This uses the desktop GPU offscreen.'
     echo 'VIEWS.json is an array of up to 128 views, e.g. [{"name":"gate","camera":[193,4.4,53,27,-0.84,0.52],"quality":"high","fov":55,"light_time":0.5,"hud":true}]. Only name is required.'
+    echo 'Add advance_ticks (1..15) to advance from the previous view and retain animation history. Omit it to reset poses at the current tick.'
     echo 'Use --benchmark with [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv].'
     echo 'Use --check for offscreen software rendering. See docs/game-guide.md for controls.'
     exit 0

@@ -81,6 +81,8 @@ pub const Shot = struct {
 pub const View = struct {
     shot: Shot,
     quality: u8,
+    /// Advance the simulation, carrying pose history from the prior frame.
+    advance_ticks: u8,
 };
 
 /// Resolve every view against the command line, never the previous view.
@@ -93,6 +95,7 @@ pub fn parseList(arena: std.mem.Allocator, json: Text, defaults: Shot, quality: 
         light_time: ?f32 = null,
         hud: ?bool = null,
         quality: ?Text = null,
+        advance_ticks: u8 = 0,
     };
     const directory = defaults.output orelse return error.InvalidArguments;
     const entries = try std.json.parseFromSliceLeaky([]const Entry, arena, json, .{});
@@ -107,6 +110,7 @@ pub fn parseList(arena: std.mem.Allocator, json: Text, defaults: Shot, quality: 
         // Reject collisions on case-insensitive filesystems before drawing.
         if ((try names.getOrPut(arena, try std.ascii.allocLowerString(arena, entry.name))).found_existing)
             return error.InvalidArguments;
+        if (entry.advance_ticks > 15) return error.InvalidArguments;
         var shot = defaults;
         if (entry.camera) |camera| {
             try checkCamera(camera);
@@ -123,7 +127,11 @@ pub fn parseList(arena: std.mem.Allocator, json: Text, defaults: Shot, quality: 
         if (entry.hud) |hud| shot.hud = hud;
         const file = try std.fmt.allocPrint(arena, "{s}.png", .{entry.name});
         shot.output = try std.fs.path.join(arena, &.{ directory, file });
-        view.* = .{ .shot = shot, .quality = if (entry.quality) |q| try qualityIndex(q) else quality };
+        view.* = .{
+            .shot = shot,
+            .quality = if (entry.quality) |q| try qualityIndex(q) else quality,
+            .advance_ticks = entry.advance_ticks,
+        };
     }
     return views;
 }
@@ -135,12 +143,14 @@ test "shot list resets lens, light and quality between cameras" {
     const defaults = Shot{ .output = "shots", .fov = 60, .hud = true };
     const views = try parseList(arena.allocator(),
         \\[{"name":"dusk-1","camera":[1,2,3,4,-1,0.4],"fov":35,"light_time":0.91,"quality":"ultra","hud":false},
-        \\ {"name":"park_2"}]
+        \\ {"name":"park_2","advance_ticks":1}]
     , defaults, 2);
     try t.expectEqual(3, views[0].quality);
     try t.expectEqual(35, views[0].shot.fov.?);
     try t.expect(!views[0].shot.hud);
     try t.expectEqual(2, views[1].quality);
+    try t.expectEqual(0, views[0].advance_ticks);
+    try t.expectEqual(1, views[1].advance_ticks);
     try t.expectEqual(defaults.fov, views[1].shot.fov);
     try t.expect(views[1].shot.hud and views[1].shot.light_time == null and views[1].shot.camera == null);
     try t.expectEqualStrings("park_2.png", std.fs.path.basename(views[1].shot.output.?));
@@ -161,6 +171,8 @@ test "shot list rejects unsafe names, duplicates, degenerate cameras and invalid
         \\[{"name":"x","fov":0}]
         ,
         \\[{"name":"x","light_time":1.1}]
+        ,
+        \\[{"name":"x","advance_ticks":16}]
         ,
         \\[{"name":"x","quality":"very-high"}]
         ,

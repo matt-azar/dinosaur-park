@@ -4163,7 +4163,11 @@ fn run(init: std.process.Init) !void {
                     const begin = if (index == 0) start else sdl.SDL_GetTicksNS();
                     scene.orbit = home;
                     scene.ui.settings.preset(view.quality);
-                    lib.resetView();
+                    if (view.advance_ticks == 0) {
+                        lib.resetView();
+                    } else {
+                        for (0..view.advance_ticks) |_| try scene.world.step();
+                    }
                     std.debug.print("CAPTURE {d}/{d} quality={s}\n", .{ index + 1, views.len, @import("ui/management/preferences.zig").presets[view.quality] });
                     try scene.photograph(init.gpa, init.io, view.shot, begin, true);
                 }
@@ -4186,7 +4190,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n  --shot-list requires --views VIEWS.json --output DIRECTORY. Each view has a name and optional camera, fov, light_time, quality and hud.\n", .{});
+            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n  --shot-list requires --views VIEWS.json --output DIRECTORY. Each view has a name and optional camera, fov, light_time, quality, hud and advance_ticks (0..15).\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

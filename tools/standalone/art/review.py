@@ -34,6 +34,13 @@ def views():
             for key, _, pos, fov, preset in SCENES]
 
 
+def gait_frames():
+    # Track the near ceratopsian for a complete stride before it turns.
+    return [dict(name=f"walk-{i:03}", camera=[142.35 - .091*i, 5.56, 127.18 + .088*i, 10.4, .49, .17],
+                 fov=42, quality="ultra", light_time=.3, advance_ticks=int(i != 0))
+            for i in range(22)]
+
+
 def dimensions(path):
     with path.open("rb") as image:
         header = image.read(24)
@@ -42,17 +49,18 @@ def dimensions(path):
     return struct.unpack(">II", header[16:24])
 
 
-def compare(before, after, output, labels):
+def compare(before, after, output, labels, gait):
     from urllib.parse import quote
 
     pairs = []
-    for view, scene in zip(views(), SCENES, strict=True):
+    for index, view in enumerate(gait_frames() if gait else views()):
+        scene = f"Triceratops · {index / 15:.2f} s" if gait else SCENES[index][1]
         filename = view["name"] + ".png"
         paths = [folder / filename for folder in (before, after)]
         if dimensions(paths[0]) != dimensions(paths[1]):
             raise ValueError(f"Different image sizes for {filename}")
         urls = [quote(Path(os.path.relpath(p, output.parent)).as_posix()) for p in paths]
-        pairs.append(dict(scene=scene[1], quality=view["quality"].title(), old=urls[0], new=urls[1]))
+        pairs.append(dict(scene=scene, quality=view["quality"].title(), old=urls[0], new=urls[1]))
 
     page = """<!doctype html>
 <html lang="en"><meta charset="utf-8">
@@ -72,7 +80,7 @@ input{width:100%;margin:1.25em 0 0;accent-color:#daaa5b;cursor:ew-resize}
 small{opacity:.85}figure{touch-action:pan-y;cursor:ew-resize}img{pointer-events:none}
 </style>
 <main><header><h1>Dinosaur Park · Living Paleoart</h1>
-<button id="prev" aria-label="Previous view">←</button>
+<button id="play" hidden>Play</button><button id="prev" aria-label="Previous view">←</button>
 <select id="choice" aria-label="Camera"></select><button id="next" aria-label="Next view">→</button>
 </header><figure><img id="new" alt="Revised render"><img id="old" alt="Original render"></figure>
 <input type="range" aria-label="Comparison position" value="42">
@@ -97,12 +105,37 @@ function move(e){
   slider.value=(e.clientX-box.left)/box.width*100;
   slider.oninput();
 }
+if (GAIT_SEQUENCE) {
+  const play=q('#play');
+  play.hidden=false;
+  play.disabled=true;
+  // Cache both sides before playback. Stepping works during preload.
+  const frames=pairs.flatMap(p=>[p.old,p.new]).map(url=>{
+    const im=new Image();
+    im.src=url;
+    return im;
+  });
+  Promise.all(frames.map(im=>im.decode())).then(()=>play.disabled=false)
+    .catch(()=>play.textContent='Missing frame');
+  let clock=null;
+  play.onclick=()=>{
+    if (clock===null) {
+      clock=setInterval(()=>show(choice.selectedIndex+1),1000/15);
+      play.textContent='Pause';
+    } else {
+      clearInterval(clock);
+      clock=null;
+      play.textContent='Play';
+    }
+  };
+}
 figure.onpointerdown=e=>{figure.setPointerCapture(e.pointerId);move(e)};
 figure.onpointermove=e=>{if(figure.hasPointerCapture(e.pointerId))move(e)};
 show(0);
 </script></html>"""
     with output.open("x", encoding="utf-8") as file:
         file.write(page.replace("PAIRS_DATA", json.dumps(pairs))
+                   .replace("GAIT_SEQUENCE", json.dumps(gait))
                    .replace("BEFORE_LABEL", html.escape(labels[0]))
                    .replace("AFTER_LABEL", html.escape(labels[1])))
 
@@ -111,13 +144,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new JSON camera list or HTML comparison")
     parser.add_argument("--compare", type=Path, nargs=2, metavar=("BEFORE", "AFTER"))
+    parser.add_argument("--gait", action="store_true", help="capture or play a 15 Hz Triceratops stride")
     parser.add_argument("--labels", nargs=2, default=["Before", "After"])
     args = parser.parse_args()
     if args.compare:
-        compare(*args.compare, args.output, args.labels)
+        compare(*args.compare, args.output, args.labels, args.gait)
     else:
         with args.output.open("x", encoding="utf-8") as file:
-            json.dump(views(), file, indent=2)
+            json.dump(gait_frames() if args.gait else views(), file, indent=2)
             file.write("\n")
 
 
