@@ -153,6 +153,9 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             else => return error.ParkRequired,
         },
         .story => |q| if (q != .read) return error.ParkRequired,
+        // scenario.restrict already protects the mission animal and
+        // rejects general removal while the time trial is running.
+        .remove => if (s.scenario.status != .editing) return error.ParkRequired,
         .bulldoze, .grass, .sculpt, .demolish, .relocate, .read_notices, .feeder, .scenario, .owner, .survival, .wildlife, .marker => {},
         else => return error.ParkRequired,
     };

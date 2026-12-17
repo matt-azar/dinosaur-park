@@ -40,7 +40,7 @@ pub const catalog = [_]Medal{
     .{ .id = .goals, .title = "Everything on the List", .text = "Complete every objective in the Goals window." },
     .{ .id = .exercise, .title = "Passed with Honors", .text = "Win an exercise." },
     .{ .id = .pilot, .title = "Taking the Controls", .text = "Fly the helicopter yourself." },
-    .{ .id = .moby, .title = "The White Whale", .text = "Finish the aerial pursuit of Moby." },
+    .{ .id = .moby, .title = "The White Whale", .text = "Bring Moby down with the helicopter's gun." },
 };
 
 pub const State = struct {
@@ -83,7 +83,9 @@ pub const State = struct {
             if (book.day >= 100) self.mark(.day100, day);
         }
         if (s.owner.mode == .fly) self.mark(.pilot, day);
-        if (s.story.moby.mode == .dying) self.mark(.moby, day);
+        // The third morning ends in a final charge, never the ordinary
+        // death animation. Its story flag also outlives the encounter.
+        if (s.story.flags.beaten or s.story.moby.mode == .dying) self.mark(.moby, day);
         const goals = std.enums.values(@import("progress.zig").Goal);
         if (@popCount(s.progress.completed) == goals.len) self.mark(.goals, day);
         const n = s.visits.count();
@@ -197,4 +199,38 @@ test "one exercise award and fastest official mission survive a new player sessi
     try t.expectEqual(1, again.count());
     try t.expectEqual(20901, again.earned(.exercise));
     try t.expectEqual(562, again.record(.summit));
+}
+
+test "the secret covers both endings but excludes a wounded visitor, sandbox and authored islands" {
+    const t = std.testing;
+    var data = try @import("catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const input = try @import("island.zig").createMode(t.allocator, &data, 12345, 128, .park);
+    defer t.allocator.free(input.bytes);
+    var s = try Sim.init(try @import("format.zig").Capture.parse(input.bytes), t.allocator);
+    defer s.deinit();
+    var profile = State{};
+    s.story.moby = .{ .mode = .leaving, .health = 4000, .day = 2 };
+    profile.survey(&s, 20900);
+    try t.expectEqual(0, profile.count());
+    s.story.moby = .{ .mode = .dying, .health = 0 };
+    s.progress.mode = .sandbox;
+    profile.survey(&s, 20901);
+    try t.expectEqual(0, profile.count());
+    s.progress.mode = .park;
+    profile.survey(&s, 20902);
+    try t.expectEqual(20902, profile.earned(.moby));
+    profile = .{};
+    s.story.moby = .{ .mode = .final, .health = 0, .day = 3 };
+    s.story.flags.beaten = true;
+    s.scenario = .{ .id = .apex, .status = .running };
+    profile.survey(&s, 20903);
+    try t.expectEqual(0, profile.count());
+    s.scenario = .{};
+    profile.survey(&s, 20904);
+    s.story.moby.mode = .away;
+    profile.survey(&s, 20905);
+    try t.expectEqual(20904, profile.earned(.moby));
+    try t.expectEqual(1, profile.count());
 }

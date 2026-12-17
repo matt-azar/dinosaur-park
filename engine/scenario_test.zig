@@ -88,6 +88,10 @@ test "scenario editor preserves the controlled animals and runs only on Begin" {
         if (id.mission()) {
             if (s.scenario.subject) |h| try t.expectError(error.MissionAnimalRequired, s.submit(.{ .remove = h }));
             if (id == .pig) try t.expectError(error.MissionAnimalRequired, s.submit(.{ .scenario = .{ .remove_stock = s.scenario.stock } }));
+            if (id == .cull) {
+                try s.submit(.{ .remove = mission.hunters(s).nearest.? });
+                try t.expectEqual(11, mission.hunters(s).count);
+            }
             try s.submit(.{ .scenario = .clear });
             const n = @import("stock_birth.zig").census(&s.population.?.herd);
             try t.expectEqual(@as(usize, if (id == .summit or id == .cull) 0 else 1), n.dinosaurs + n.stock);
@@ -119,6 +123,7 @@ test "scenario mission objectives freeze the time trial and reject park actions"
             },
             .cull => {
                 try t.expectEqual(12, mission.hunters(s).count);
+                try t.expectError(error.MissionRestricted, s.submit(.{ .remove = mission.hunters(s).nearest.? }));
                 try game.restart();
                 try t.expectEqual(55, s.survival.gear.spare);
                 try t.expectError(error.PlayableAnimalRequired, s.submit(.{ .scenario = .interact }));
