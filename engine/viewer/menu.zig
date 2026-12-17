@@ -51,6 +51,8 @@ fn game(c: anytype, x: f32, y: f32) !void {
         try c.text(x, y + 201, "Saving to", 14, umber);
         try c.text(x + 112, y + 200, title, @min(15, 15 * 450 / @max(1, width_px)), teal);
     }
+    var keybuf: [60]u8 = undefined;
+    const quick = try std.fmt.bufPrint(&keybuf, "{s} / {s}", .{ prefs.keyName(c.ui.settings.physical((1 << 30) + 62)), prefs.keyName(c.ui.settings.physical((1 << 30) + 66)) });
     const rows = [_][2][]const u8{
         .{ "Left click", "Select an object" },
         .{ "Left drag", "Pan across the park" },
@@ -58,7 +60,7 @@ fn game(c: anytype, x: f32, y: f32) !void {
         .{ "Scroll wheel", "Zoom in or out" },
         .{ "Right click", "Apply the selected tool" },
         .{ "Esc", "Go back or open this menu" },
-        .{ "F5 / F9", "Quick save / quick load" },
+        .{ quick, "Quick save / quick load" },
     };
     for (rows, 0..) |row, i| {
         const top = y + 239 + @as(f32, @floatFromInt(i)) * 28;

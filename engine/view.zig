@@ -1048,7 +1048,8 @@ const Scene = struct {
             }
             return true;
         }
-        if (physical == sdl.SDLK_F9) {
+        const code = ui.settings.canonical(physical);
+        if (code == sdl.SDLK_F9) {
             files.quickLoad(self) catch |err| files.report(self, err);
             return true;
         }
@@ -1062,12 +1063,11 @@ const Scene = struct {
             }
             return true;
         }
-        if (physical == sdl.SDLK_F5) return self.activate(.quicksave);
+        if (code == sdl.SDLK_F5) return self.activate(.quicksave);
         if (ui.menu != null) {
             if (physical == sdl.SDLK_ESCAPE) self.dismiss();
             return true;
         }
-        const code = ui.settings.canonical(physical);
         if (code == sdl.SDLK_ESCAPE and self.finances == null and self.inspector == null and self.roster == null and self.tools == null) {
             if (ui.measuring) {
                 ui.measuring = false;
@@ -1076,6 +1076,53 @@ const Scene = struct {
             if (self.editor.active or ui.panel != .none or self.orbit.follow != null) self.dismiss() else return self.activate(.menu);
             return true;
         }
+        // Native menu clicks use semantic actions. Physical bindings follow
+        // the park's context (R selects roads, or rotates the held building).
+        switch (code) {
+            sdl.SDLK_F1 => return self.key(sdl.SDLK_H),
+            sdl.SDLK_F3 => return self.activate(.stats),
+            sdl.SDLK_F4 => return self.activate(.dinosaurs),
+            sdl.SDLK_F6 => return self.key(sdl.SDLK_F),
+            sdl.SDLK_F7 => return self.key(sdl.SDLK_J),
+            sdl.SDLK_F8 => return self.key(sdl.SDLK_G),
+            sdl.SDLK_3 => return self.key(sdl.SDLK_4),
+            else => {},
+        }
+        if (self.finances != null or self.inspector != null or self.roster != null) return self.key(code);
+        if (self.world.catalog == null) return self.key(code);
+        switch (code) {
+            sdl.SDLK_M => {
+                if (!ui.settings.minimap) ui.settings.minimap = true;
+                return self.activate(.map_size);
+            },
+            sdl.SDLK_V => {
+                self.orbit.pitch = 1.52;
+                return true;
+            },
+            sdl.SDLK_N => return self.activate(.advice),
+            sdl.SDLK_I => return self.activate(.inspect),
+            sdl.SDLK_B => return self.activate(.ruler),
+            sdl.SDLK_Y => return self.activate(.animals),
+            sdl.SDLK_R => if (self.tools != null) return self.activate(.rotate),
+            sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_PAGEUP, sdl.SDLK_PAGEDOWN => return true,
+            else => {},
+        }
+        const choice: ?palette.Choice = switch (code) {
+            sdl.SDLK_P => palette.findTool(.path),
+            sdl.SDLK_R => palette.findTool(.road),
+            sdl.SDLK_F => palette.findTool(.fence),
+            sdl.SDLK_H => palette.findTool(.high_fence),
+            sdl.SDLK_K => palette.findTool(.track),
+            sdl.SDLK_T => palette.findTool(.tree),
+            sdl.SDLK_G => palette.findTool(.rock),
+            sdl.SDLK_U => palette.findTool(.raise),
+            sdl.SDLK_J => palette.findTool(.lower),
+            sdl.SDLK_L => palette.findTool(.level),
+            sdl.SDLK_O => palette.extraChoice(.pond),
+            sdl.SDLK_X, sdl.SDLK_DELETE => palette.extraChoice(.bulldoze),
+            else => null,
+        };
+        if (choice) |tool| return self.activate(.{ .select = tool });
         return self.key(code);
     }
 
@@ -1320,8 +1367,9 @@ const Scene = struct {
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
         self.move(dx * seconds * 0.68, dz * seconds * 0.68);
-        self.orbit.turn(signed(self.held(sdl.SDLK_E), self.held(sdl.SDLK_Q)) * seconds * 1.45, 0);
-        if (self.roster == null) self.orbit.zoom(signed(self.held(sdl.SDLK_EQUALS), self.held(sdl.SDLK_MINUS)) * seconds * 1.85);
+        const tilt = signed(self.held(sdl.SDLK_Z) or self.held(sdl.SDLK_PAGEUP), self.held(sdl.SDLK_C) or self.held(sdl.SDLK_PAGEDOWN));
+        self.orbit.turn(signed(self.held(sdl.SDLK_E), self.held(sdl.SDLK_Q)) * seconds * 1.45, tilt * seconds * 1.15);
+        if (self.roster == null) self.orbit.zoom(signed(self.held(sdl.SDLK_EQUALS) or self.held(sdl.SDLK_KP_PLUS), self.held(sdl.SDLK_MINUS) or self.held(sdl.SDLK_KP_MINUS)) * seconds * 1.85);
         if (self.cursor != null) self.cursor = self.terrainPoint();
         return true;
     }

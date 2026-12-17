@@ -12,36 +12,56 @@ const Action = struct { title: []const u8, key: u32 };
 // A key's meaning can depend on the open window. Keep those commands on
 // the same binding and give each alternate key its own editable slot.
 pub const actions = [_]Action{
-    .{ .title = "Pause or resume", .key = ' ' },
+    .{ .title = "Pause or jump", .key = ' ' },
     .{ .title = "Normal speed", .key = '1' },
-    .{ .title = "Double speed", .key = '2' },
-    .{ .title = "Quadruple speed", .key = '4' },
-    .{ .title = "Step one tick", .key = '.' },
-    .{ .title = "Finances", .key = 'f' },
-    .{ .title = "Guests", .key = 'g' },
-    .{ .title = "Staff", .key = 'j' },
-    .{ .title = "Next person", .key = 'n' },
-    .{ .title = "Next tool or animal", .key = '\t' },
-    .{ .title = "Previous selection", .key = 8 },
-    .{ .title = "Landscape", .key = 'b' },
-    .{ .title = "Construction", .key = 'c' },
-    .{ .title = "Apply tool", .key = '\r' },
-    .{ .title = "Rotate", .key = 'r' },
-    .{ .title = "Hatch a dinosaur", .key = 'i' },
-    .{ .title = "Move a building", .key = 'v' },
-    .{ .title = "Demolish", .key = 'x' },
-    .{ .title = "Open or close park", .key = 'o' },
-    .{ .title = "Landing or borrow", .key = 'l' },
-    .{ .title = "Repay loan", .key = 'p' },
-    .{ .title = "Map overview", .key = 'm' },
-    .{ .title = "Reset camera", .key = scan + 74 },
-    .{ .title = "Hide or show HUD", .key = 'h' },
-    .{ .title = "Pan forward", .key = 'w' },
-    .{ .title = "Pan back", .key = 's' },
-    .{ .title = "Pan left", .key = 'a' },
-    .{ .title = "Pan right", .key = 'd' },
+    .{ .title = "Fast", .key = '2' },
+    .{ .title = "Fastest", .key = '3' },
+    .{ .title = "Walk mode", .key = '\t' },
+    .{ .title = "Dave’s advice", .key = 'n' },
+    .{ .title = "Map", .key = 'm' },
+    .{ .title = "Quick save", .key = quick_save },
+    .{ .title = "Quick load", .key = quick_load },
+    .{ .title = "Show frame rate", .key = scan + 60 },
+    .{ .title = "Hide or show interface", .key = scan + 58 },
+    .{ .title = "Forward", .key = 'w' },
+    .{ .title = "Back", .key = 's' },
+    .{ .title = "Left", .key = 'a' },
+    .{ .title = "Right", .key = 'd' },
     .{ .title = "Turn left", .key = 'q' },
-    .{ .title = "Turn right", .key = 'e' },
+    .{ .title = "Turn right or drive", .key = 'e' },
+    .{ .title = "Tilt down or lie down", .key = 'z' },
+    .{ .title = "Tilt up or crouch", .key = 'c' },
+    .{ .title = "Top down or change view", .key = 'v' },
+    .{ .title = "Reset camera", .key = scan + 74 },
+    .{ .title = "Inspect or open pack", .key = 'i' },
+    .{ .title = "Path", .key = 'p' },
+    .{ .title = "Road or rotate placement", .key = 'r' },
+    .{ .title = "Fence or interact", .key = 'f' },
+    .{ .title = "High fence", .key = 'h' },
+    .{ .title = "Tour track", .key = 'k' },
+    .{ .title = "Trees", .key = 't' },
+    .{ .title = "Rocks", .key = 'g' },
+    .{ .title = "Raise ground", .key = 'u' },
+    .{ .title = "Lower ground", .key = 'j' },
+    .{ .title = "Level ground", .key = 'l' },
+    .{ .title = "Dig a pond", .key = 'o' },
+    .{ .title = "Bulldoze", .key = 'x' },
+    .{ .title = "Bulldoze (alt)", .key = 127 },
+    .{ .title = "Measure", .key = 'b' },
+    .{ .title = "Run on foot", .key = scan + 224 },
+    .{ .title = "Toggle running", .key = scan + 57 },
+    .{ .title = "Crouch while held", .key = scan + 225 },
+    .{ .title = "Free pointer", .key = scan + 226 },
+    .{ .title = "Tilt down (alt)", .key = scan + 75 },
+    .{ .title = "Tilt up (alt)", .key = scan + 78 },
+    .{ .title = "Apply tool", .key = '\r' },
+    .{ .title = "Previous selection", .key = 8 },
+    .{ .title = "Step one tick", .key = '.' },
+    .{ .title = "Next animal", .key = 'y' },
+    .{ .title = "Dinosaurs", .key = scan + 61 },
+    .{ .title = "Finances", .key = scan + 63 },
+    .{ .title = "Staff", .key = scan + 64 },
+    .{ .title = "Guests", .key = scan + 65 },
     .{ .title = "Zoom in or increase", .key = '=' },
     .{ .title = "Zoom out or decrease", .key = '-' },
     .{ .title = "Pan forward (alt)", .key = scan + 82 },
@@ -98,12 +118,12 @@ fn defaults() [actions.len]u32 {
 }
 
 fn checkKey(key: u32) !void {
-    if (key == escape or key == quick_save or key == quick_load) return error.ReservedKey;
+    if (key == escape) return error.ReservedKey;
     if (keyName(key).len == 0) return error.UnsupportedKey;
 }
 
 const filename = "preferences.json";
-const max_bytes = 4096;
+const max_bytes = 8192;
 // Store only changes, addressed by the stable default key. Adding an action
 // or reordering the menu must never shift a player's saved bindings.
 const Binding = struct { action: u32, key: u32 };
@@ -150,7 +170,7 @@ pub const Preferences = struct {
     keys: [actions.len]u32 = defaults(),
 
     pub fn canonical(self: *const Preferences, key: u32) u32 {
-        if (key == escape or key == quick_save or key == quick_load) return key;
+        if (key == escape) return key;
         for (self.keys, actions) |k, action| if (key == k) return action.key;
         return 0;
     }
@@ -241,16 +261,6 @@ pub const Preferences = struct {
             seen[i] = true;
             result.keys[i] = b.key;
         }
-        // Early profiles allowed F9. Reclaim it for quick load, swapping
-        // the displaced binding onto its own default without losing others.
-        if (std.mem.indexOfScalar(u32, &result.keys, quick_load)) |i| {
-            var replacement = actions[i].key;
-            for (0..actions.len) |_| {
-                const owner = std.mem.indexOfScalar(u32, &result.keys, replacement) orelse break;
-                replacement = actions[owner].key;
-            }
-            result.keys[i] = replacement;
-        }
         try result.validate();
         // Profiles saved before individual controls stored only quality.
         if (!result.custom) result.preset(result.quality);
@@ -306,12 +316,14 @@ test "key conflicts swap, freed keys stay inactive, reset leaves other preferenc
     try p.bind(indexOf('w').?, 's');
     try t.expectEqual('w', p.canonical('s'));
     try t.expectEqual('s', p.canonical('w'));
-    try p.bind(indexOf('s').?, 'k');
+    try p.bind(indexOf('s').?, ';');
     try t.expectEqual(0, p.canonical('w'));
-    try t.expectEqualStrings("K", keyName(p.physical('s')));
+    try t.expectEqualStrings(";", keyName(p.physical('s')));
     try t.expectError(error.ReservedKey, p.bind(0, escape));
-    try t.expectError(error.ReservedKey, p.bind(0, quick_save));
-    try t.expectError(error.ReservedKey, p.bind(0, quick_load));
+    try p.bind(0, quick_save);
+    try t.expectEqual(quick_save, p.canonical(32));
+    try p.bind(0, quick_load);
+    try t.expectEqual(32, p.canonical(quick_load));
     try t.expectError(error.UnsupportedKey, p.bind(0, 0));
     p.reset();
     try t.expectEqual('s', p.physical('s'));
