@@ -85,7 +85,7 @@ pub const Survey = struct {
                 if (live == 0) continue;
                 const d = k.dinoRow(i);
                 if (d.has(park.spatial.DEAD)) continue;
-                s.exhibited += @intFromBool(@import("../exhibits.zig").onDisplay(world, i));
+                s.exhibited += @intFromBool(@import("../construction.zig").exhibited(world, i));
                 s.hungry += @intFromBool(d.hunger >= 0.8);
                 s.thirsty += @intFromBool(d.thirst >= 0.8);
                 s.sick += @intFromBool(d.health < 0.6);

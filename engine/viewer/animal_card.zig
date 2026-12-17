@@ -157,9 +157,9 @@ fn overview(c: Canvas, s: *const Sim, h: Handle, nest: ?ecology.Nest, x: f32, to
     const y = if (compact) top - 32 else top;
     if (s.isReserve()) {
         try line(c, x, y + 128, inner, try group(&buf, s, h), dim);
-    } else if (s.visits.exhibits.animal(h.index)) |card| {
+    } else if (@import("../exhibits.zig").previewAnimal(s, h.index)) |card| {
         const delta = @round((card.draw() - 1) * 100);
-        const label = if (!card.on_display) @as(Text, "In a holding pen") else if (delta == 0) try print(&buf, "Exhibit {d:.1} / 10", .{card.mark}) else try print(&buf, "Exhibit {d:.1} / 10, draws {s}{d:.0}% guests", .{ card.mark, if (delta > 0) @as(Text, "+") else "", delta });
+        const label = if (!card.on_display) @as(Text, "Out of sight for now") else if (delta == 0) try print(&buf, "Exhibit {d:.1} / 10", .{card.mark}) else try print(&buf, "Exhibit {d:.1} / 10, draws {s}{d:.0}% guests", .{ card.mark, if (delta > 0) @as(Text, "+") else "", delta });
         try line(c, x, y + 128, inner, label, if (!card.on_display) dim else if (card.mark < 6) red else ink);
     } else {
         try line(c, x, y + 128, inner, try group(&buf, s, h), dim);
@@ -228,7 +228,7 @@ fn details(c: Canvas, s: *const Sim, h: Handle, x: f32, y: f32) !void {
     }
     try line(c, x, y + 117, inner, try advice(s, h, &buf), if (w.comfort < 0.6) red else dim);
     if (!s.isReserve()) {
-        if (s.visits.exhibits.animal(h.index)) |card| {
+        if (@import("../exhibits.zig").previewAnimal(s, h.index)) |card| {
             try c.paragraph(x, y + 137, inner, card.cause(), 2);
             return;
         }

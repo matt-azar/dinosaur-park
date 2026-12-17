@@ -94,6 +94,13 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
     defer s.deinit();
     try @import("command.zig").load(&s, @embedFile("examples/operations.json"));
     while (s.time.tick < 1100) try s.step();
+    // Keep mixed-party speech deterministic even as the park's arrival
+    // rate changes. Select two adults and two children from the real roll.
+    const seq = s.visits.stats.sequence + 1;
+    const group = @import("visitor_arrivals.zig").rollSelected(s.catalog.?.data(), &s.economy.?.prices, seq, 1, .{});
+    try @import("visitor_people.zig").admit(&s, &group, seq);
+    s.visits.stats.sequence = seq;
+    try s.population.?.sync(&s.visitors);
     const saved = try s.digest(t.allocator);
     const h = s.population.?.registry.handle(.dinosaur, 0).?;
     const p = scene.point(s.population.?.registry.get(h).?);
@@ -129,12 +136,52 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
     host.frame(.{}, &s, orbit);
     try t.expectEqual(1, host.ctx.?.advice_count);
     const staff = s.ops.actors.items[0].duty.person;
-    const line = host.talk(&s, staff, 0).?;
-    try t.expect(line.len > 0);
-    if (s.visits.parties.items.len != 0) {
-        const person = s.visits.parties.items[0].leader();
-        try t.expect(host.talk(&s, person, 1).?.len > 0);
+    try t.expect(host.reply(&s, staff, "worker_fresh").?.len > 0);
+    const index = &host.ctx.?.index.?;
+    for (s.ops.actors.items) |*a| {
+        if (a.duty.post.role != .cleaner) continue;
+        const worker = a.duty.person;
+        const first = index.reply(&s, worker, 0, "worker_fresh").?;
+        try t.expectEqualStrings("staff_thanks", first.then.?.base());
+        const hello = host.reply(&s, worker, "worker_fresh").?;
+        try t.expect(std.mem.endsWith(u8, hello, first.then.?.text));
+        const follow = index.reply(&s, worker, 1, "worker").?;
+        try t.expectEqualStrings("staff_still", follow.first.base());
+        try t.expectEqualStrings(follow.first.text, host.reply(&s, worker, "worker").?);
+        break;
+    } else return error.MissingCleaner;
+    var mixed = false;
+    for (s.visits.parties.items) |*party| {
+        for (party.people()) |person| {
+            const first = index.reply(&s, person.handle, 0, "guest_first").?;
+            try t.expectEqualStrings("meet_owner", first.first.base());
+            try t.expectEqualStrings(first.first.voice, first.then.?.voice);
+            try t.expectEqual(first.first.pitch, first.then.?.pitch);
+            const child = std.mem.eql(u8, first.first.voice, "boy") or std.mem.eql(u8, first.first.voice, "girl");
+            try t.expectEqual(person.age == .child, child);
+            if (party.size < 2 or !child or mixed) continue;
+            mixed = true;
+            var buf: [128]u8 = undefined;
+            try t.expectEqualStrings(first.subtitle(&buf), host.reply(&s, person.handle, "guest_first").?);
+            const reply = index.reply(&s, person.handle, 1, "guest").?;
+            try t.expect(reply.then == null);
+            try t.expectEqualStrings(reply.first.text, host.reply(&s, person.handle, "guest").?);
+        }
     }
+    if (!mixed) return error.MissingMixedParty;
+    host.event(.{ .kind = .theft, .tick = s.time.tick });
+    try t.expectEqual(.msg_alert, host.ctx.?.queue.ui.?);
+    host.frame(.{}, &s, orbit);
+    host.event(.{ .kind = .animal_sick, .tick = s.time.tick });
+    try t.expect(host.ctx.?.queue.ui == null);
+    const research = s.catalog.?.data().paleo;
+    for (research, 0..) |row, i| {
+        if (!std.mem.startsWith(u8, row.id, "survey_")) continue;
+        const card = @import("advisers.zig").Card{ .role = .paula, .issue = .study, .action = .{ .study = @intCast(i) } };
+        try t.expectEqualStrings("paula_survey", index.card(&s, &card).?.base());
+        host.card(&s, &card);
+        break;
+    } else return error.MissingSurvey;
     for (std.enums.values(sound.Bus)) |bus| {
         host.preview(bus);
         host.frame(.{}, &s, orbit);

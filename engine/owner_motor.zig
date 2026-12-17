@@ -26,6 +26,7 @@ const Car = struct {
         return switch (role) {
             .bus => .{ .wheelbase = 5, .top = 16.5, .accel = 3.2, .brake = 7, .lock = 0.85 },
             .tour => .{ .wheelbase = 3.3, .top = 13.5, .accel = 2.6, .lock = 0.9, .rough = 1 },
+            .old_truck => .{ .top = 11, .wheelbase = 2.75 },
             .maintenance => .{ .wheelbase = 3, .accel = 4, .brake = 8.5 },
             .medic, .security => .{ .wheelbase = 1.9, .top = 18, .accel = 6, .brake = 14, .rough = 0.65 },
             else => .{},
@@ -61,6 +62,7 @@ fn clear(s: *Sim, e: *const Entity, x: f64, z: f64, angle: f64) bool {
     const m = &park.world.get().map;
     const c = m.cellOf(x, z);
     if (!m.inBounds(c.x, c.z) or (m.isWater(c.x, c.z) and !m.isBridge(c.x, c.z) and !m.isRoad(c.x, c.z))) return false;
+    if (e.role == .old_truck) return @import("survival_truck.zig").drive(s, e, x, z, angle);
     const home = s.buildings.get(s.owner.lot);
     const footprint = motion.body(e.role);
     var flags: u64 = if (e.role == .bus) park.map.BODY_ALL else park.map.BODY_GATES;

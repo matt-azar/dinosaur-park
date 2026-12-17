@@ -67,8 +67,8 @@ fn animal(b: *Body, s: *const Sim, row: pricing.Contribution) !void {
         "Newly hatched"
     else if (d.growth < 1)
         "Juvenile"
-    else if (s.visits.exhibits.card(row.region)) |card|
-        try print(&why, "Exhibit {d:.1} / 10", .{card.mark})
+    else if (row.mark) |mark|
+        try print(&why, "Exhibit {d:.1} / 10", .{mark})
     else
         "On show";
     const name_w = @min(b.w * 0.47, 232);

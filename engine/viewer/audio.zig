@@ -8,12 +8,15 @@ const scene = @import("../sound/scene.zig");
 const mix = @import("../sound/mixer.zig");
 const sdl = @import("audio_device.zig");
 const events = @import("../events.zig");
+const tips = @import("../advisers.zig");
+const notices = @import("../park_log.zig");
 const Simulation = @import("../simulation.zig").Simulation;
 const Handle = @import("../entities.zig").Handle;
 const Text = []const u8;
 const Allocator = std.mem.Allocator;
 
 const Recent = struct { base: Text, day: u64 };
+const Conversation = struct { generation: u32, number: u32, turn: u32 = 0 };
 const Context = struct {
     decoder: files.Decoder,
     index: ?speech.Index = null,
@@ -32,6 +35,12 @@ const Context = struct {
     index_last: usize = 0,
     next_advice: f64 = 0,
     next_remark: f32 = 3,
+    turns: std.AutoHashMapUnmanaged(u64, Conversation) = .empty,
+    subtitle: [128]u8 = undefined,
+    next_message: [4]f64 = @splat(0),
+    hello: [2]bool = @splat(false),
+    reviewed: ?u64 = null,
+    important: [2][7]u64 = @splat(@splat(0)),
     missing: usize = 0,
 
     fn create(a: Allocator, io: std.Io, root: Text) !*Context {
@@ -51,6 +60,7 @@ const Context = struct {
         if (self.active) self.device.close();
         const a = self.decoder.allocator;
         if (self.index) |*index| index.deinit();
+        self.turns.deinit(a);
         for (self.speech_buffers) |clip| clip.free(a);
         self.bank.deinit(a);
         self.decoder.deinit();
@@ -69,11 +79,61 @@ const Context = struct {
         self.index_last = (self.index_last + 1) % self.last.len;
     }
 
+    fn turn(self: *Context, h: Handle, number: u32) u32 {
+        const id = @as(u64, @backingInt(h.kind)) << 32 | h.index;
+        const slot = self.turns.getOrPut(self.decoder.allocator, id) catch return 0;
+        const row = slot.value_ptr;
+        if (!slot.found_existing or row.generation != h.generation or row.number != number)
+            row.* = .{ .generation = h.generation, .number = number };
+        defer row.turn +|= 1;
+        return row.turn;
+    }
+
+    fn speakCard(self: *Context, s: *const Simulation, card: *const tips.Card) void {
+        const index = if (self.index) |*i| i else return;
+        const line = index.card(s, card) orelse return;
+        self.schedule(line, s.economy.?.day);
+    }
+
+    // Suppress a burst from a loaded history. When the advisers review the
+    // park, voice only a newly raised issue, once per adviser per review.
+    fn headlines(self: *Context, s: *const Simulation) void {
+        const index = if (self.index) |*i| i else return;
+        const book = if (s.economy) |*b| b else return;
+        const notes = &s.advisers;
+        for ([_]Text{ "dave", "paula" }, [_]Text{ "dave_hello", "paula_hello" }, &self.hello) |voice, greeting, *hired| {
+            if (!hired.*) continue;
+            hired.* = false;
+            if (index.exact(voice, greeting)) |line| self.schedule(line, book.day);
+        }
+        if (self.reviewed == notes.reviewed) return;
+        defer {
+            self.reviewed = notes.reviewed;
+            self.important = notes.important;
+        }
+        if (self.reviewed == null or !self.settings.manager_voice or self.settings.mute or s.story.talk != null or s.scenario.mission()) return;
+        for (std.enums.values(tips.Role), self.important, notes.important, notes.viewed) |role, prior, now, seen| {
+            if (self.advice_count == self.advice_queue.len) break;
+            const id = for (now) |candidate| {
+                if (candidate != 0 and std.mem.findScalar(u64, &prior, candidate) == null and std.mem.findScalar(u64, &seen, candidate) == null) break candidate;
+            } else continue;
+            const list = tips.list(s, role);
+            for (list.items()) |*item| if (item.id() == id) {
+                self.speakCard(s, item);
+                break;
+            };
+        }
+    }
+
     fn play(self: *Context, slot: mix.Speech, phrase: speech.Phrase, pos: ?mix.Vec, speaker: ?Handle) bool {
+        return self.playReply(slot, .{ .first = phrase }, pos, speaker);
+    }
+
+    fn playReply(self: *Context, slot: mix.Speech, reply: speech.Reply, pos: ?mix.Vec, speaker: ?Handle) bool {
         if (!self.active or self.settings.gain(.speech) == 0) return false;
         // Decode before taking the lock. Exchanging a slot takes constant
         // time and frees the retired sample only after the callback lets go.
-        const clip = phrase.read(&self.decoder) catch {
+        const clip = reply.read(&self.decoder) catch {
             self.missing += 1;
             return false;
         };
@@ -83,7 +143,7 @@ const Context = struct {
             clip.free(self.decoder.allocator);
             return false;
         }
-        self.device.mixer.say(slot, clip, pos, phrase.pitch);
+        self.device.mixer.say(slot, clip, pos, reply.first.pitch);
         self.device.unlock();
         self.speech_buffers[i] = clip;
         self.speakers[i] = speaker;
@@ -140,9 +200,19 @@ const Context = struct {
         const dt: f32 = if (self.previous == 0) 0 else @min(1, @as(f32, @floatFromInt(now -| self.previous)) / std.time.ns_per_s);
         self.previous = now;
         self.settings = settings;
+        if (self.observer.park_id != null and (sim == null or self.observer.park_id != sim.?.input.seed or self.observer.tick > sim.?.time.tick)) {
+            self.turns.clearRetainingCapacity();
+            self.last = @splat(null);
+            self.reviewed = null;
+            self.next_message = @splat(0);
+            self.next_remark = 3;
+            self.next_advice = 0;
+            self.advice_count = 0;
+        }
         const f = self.observer.observe(&self.queue, settings, sim, orbit, dt);
+        if (sim) |s| self.headlines(s);
         if (sim == null or !settings.manager_voice or settings.mute) self.advice_count = 0;
-        if (sim == null) self.last = @splat(null);
+        if (sim == null) self.hello = @splat(false);
         if (!self.device.lock()) return;
         const mixer = &self.device.mixer;
         mixer.apply(&self.bank, f, &self.queue);
@@ -197,14 +267,27 @@ pub const Audio = struct {
     pub fn event(self: Audio, e: events.Event) void {
         const ctx = self.ctx orelse return;
         ctx.observer.event(e);
-        switch (e.kind) {
-            .rejected => self.ui(.deny),
-            .objective => self.ui(.objective),
-            .emergency, .fence_broken => self.ui(.alert),
-            .storm_warning, .breakdown, .overdrawn, .expired, .hatch_failed => self.ui(.warn),
-            .genome_ready, .genome_complete, .study_completed, .project_completed, .hatchling_ready => self.ui(.good),
-            else => {},
+        if (e.kind == .hired) {
+            if (std.mem.eql(u8, e.detail, "manager")) ctx.hello[0] = true;
+            if (std.mem.eql(u8, e.detail, "paleontologist")) ctx.hello[1] = true;
         }
+        if (e.kind == .objective or e.kind == .scenario_won) return self.ui(.objective);
+        if (e.kind == .building_started) return;
+        const style = notices.style(e.kind, e.detail) orelse return;
+        if (style.minor) return;
+        const at = &ctx.next_message[@backingInt(style.level)];
+        if (ctx.observer.now < at.*) return;
+        at.* = ctx.observer.now + switch (style.level) {
+            .alert => @as(f64, 3),
+            .info => 2,
+            .good, .warning => 1,
+        };
+        self.ui(switch (style.level) {
+            .alert => .alert,
+            .warning => if (e.kind == .rejected) .deny else .warn,
+            .good => .good,
+            .info => .info,
+        });
     }
 
     pub fn ui(self: Audio, cue: sound.Ui) void {
@@ -225,6 +308,11 @@ pub const Audio = struct {
         };
     }
 
+    pub fn card(self: Audio, s: *const Simulation, chosen: *const tips.Card) void {
+        const ctx = self.ctx orelse return;
+        ctx.speakCard(s, chosen);
+    }
+
     pub fn advice(self: Audio, key: Text, day: u64) void {
         const ctx = self.ctx orelse return;
         const index = if (ctx.index) |*i| i else return;
@@ -239,21 +327,22 @@ pub const Audio = struct {
         _ = ctx.play(.conversation, index.exact(voice, id) orelse return, where, null);
     }
 
-    /// Text is borrowed until deinit. No sound driver or clip is required
-    /// for the subtitle to be returned from an available speech index.
-    pub fn talk(self: Audio, s: *Simulation, h: Handle, turn: u32) ?Text {
+    /// The words are available even when the device is muted or absent.
+    /// Copy the returned subtitle before requesting the next reply.
+    pub fn reply(self: Audio, s: *Simulation, h: Handle, detail: Text) ?Text {
         const ctx = self.ctx orelse return null;
         const index = if (ctx.index) |*i| i else return null;
-        const line = index.talk(s, h, turn, false) orelse return null;
-        _ = ctx.play(.conversation, line, Context.speakerPosition(s, h), h);
-        return line.text;
+        const e = (if (s.population) |*pop| pop.registry.get(h) else null) orelse return null;
+        const line = index.reply(s, h, ctx.turn(h, e.number), detail) orelse return null;
+        _ = ctx.playReply(.conversation, line, Context.speakerPosition(s, h), h);
+        return line.subtitle(&ctx.subtitle);
     }
 
     pub fn hush(self: Audio) void {
         const ctx = self.ctx orelse return;
-        ctx.advice_count = 0;
         if (!ctx.active or !ctx.device.lock()) return;
-        ctx.device.mixer.voices = @splat(.{});
+        ctx.device.mixer.voices[@backingInt(mix.Speech.conversation)] = .{};
+        ctx.speakers[@backingInt(mix.Speech.conversation)] = null;
         ctx.device.unlock();
     }
 };

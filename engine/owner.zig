@@ -166,6 +166,9 @@ pub const State = struct {
         if (p.mode == .drive or p.mode == .ride or p.mode == .fly) {
             const h = p.vehicle orelse return error.InvalidOwnerVehicle;
             if (h.kind != .vehicle or !s.population.?.registry.contains(h)) return error.InvalidOwnerVehicle;
+            // The owner section loads before the outpost record. Its truck
+            // and matching garage are checked together by survival.validate.
+            if (s.isReserve() and p.mode == .drive and s.population.?.registry.read(h).?.role == .old_truck) return p;
             const duty = (s.ops.find(h) orelse return error.InvalidOwnerVehicle).duty;
             if (duty.post.lot != p.lot) return error.InvalidOwnerVehicle;
             if (duty.post.role == .helicopter) {
@@ -268,6 +271,9 @@ pub fn canStep(s: *const Simulation, from_x: f64, from_z: f64, under_deck: bool,
     if (!m.inBounds(a.x, a.z)) return false;
     const b = m.cellOf(x, z);
     if (!m.inBounds(b.x, b.z)) return false;
+    if (s.survival.outpost.truck != null and (m.isBuilt(a.x, a.z) or m.isBuilt(b.x, b.z))) {
+        if (@import("survival_truck.zig").canStep(s, from_x, from_z, x, z)) |ok| return ok;
+    }
     if (a.x == b.x and a.z == b.z) return true;
     if (m.isBuilt(b.x, b.z) and !m.isVisitorCell(b.x, b.z)) return false;
     if (m.isGiant(b.x, b.z)) return false;

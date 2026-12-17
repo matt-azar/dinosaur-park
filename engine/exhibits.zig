@@ -318,6 +318,8 @@ pub const State = struct {
         var total: [3]f64 = @splat(0);
         for (targets) |t| {
             c.welfare += s.population.?.herd.plans[t.slot].wild.comfort;
+            // A paused release may reuse a sold animal's slot.
+            if (t.slot >= self.rows.items.len or s.population.?.herd.kernel.dinoRow(t.slot).number != number(self.rows.items[t.slot].number)) continue;
             for (&total, self.rows.items[t.slot].watch.total) |*dst, src| dst.* += src;
         }
         c.welfare = @min(1, c.welfare / number(c.residents));
@@ -334,31 +336,41 @@ pub const State = struct {
         return c;
     }
 
-    fn refresh(self: *State, s: *Simulation) !void {
+    /// Build a separate set of cards using the last published marks as
+    /// the smoothing baseline. A read between ticks can see a new release,
+    /// demolition or fence split before the next sample is published.
+    fn project(self: *const State, s: *const Simulation, work: *std.ArrayList(Target), out: *std.ArrayList(Card), preview: bool) !void {
         const a = s.allocator;
         const map = &park.world.get().map;
         const data = s.catalog.?.data();
         const herd = &s.population.?.herd;
         map.settle();
-        self.targets.clearRetainingCapacity();
-        try self.targets.ensureTotalCapacity(a, herd.slots);
-        for (self.rows.items, 0..) |row, i| {
-            if (row.region < 0) continue;
+        work.clearRetainingCapacity();
+        try work.ensureTotalCapacity(a, herd.slots);
+        for (0..herd.slots) |i| {
+            if (herd.kernel.d_live[i] == 0) continue;
             const d = herd.kernel.dinoRow(i);
+            if (d.has(sp.DEAD) or d.number > std.math.maxInt(u32)) continue;
+            const region = if (preview) regionOf(herd, i) else self.rows.items[i].region;
+            if (region < 0) continue;
             const cell = map.cellOf(d.x, d.z);
             const head = viewing.headPoint(data, herd, i) orelse continue;
-            self.targets.appendAssumeCapacity(.{ .slot = @intCast(i), .region = row.region, .point = head, .ground = d.y, .x = cell.x, .z = cell.z });
+            work.appendAssumeCapacity(.{ .slot = @intCast(i), .region = region, .point = head, .ground = d.y, .x = cell.x, .z = cell.z });
         }
-        const targets = self.targets.items;
+        const targets = work.items;
         std.mem.sortUnstable(Target, targets, {}, Target.earlier);
-        self.staged.clearRetainingCapacity();
+        out.clearRetainingCapacity();
         var start: usize = 0;
         while (start < targets.len) {
             var end = start + 1;
             while (end < targets.len and targets[start].region == targets[end].region) end += 1;
-            try self.staged.append(a, self.measure(s, targets[start..end]));
+            try out.append(a, self.measure(s, targets[start..end]));
             start = end;
         }
+    }
+
+    fn refresh(self: *State, s: *Simulation) !void {
+        try self.project(s, &self.targets, &self.staged, false);
         std.mem.swap(std.ArrayList(Card), &self.staged, &self.cards);
         self.measured_at = s.time.tick;
         self.revision = s.input.graph_version;
@@ -462,3 +474,56 @@ pub const State = struct {
         }
     }
 };
+
+/// A forecast or inspector can run while paused. Borrow valid published
+/// cards and otherwise measure once into a private view. Only State.update
+/// may publish scores, decay observations or change the list of shows.
+pub const Preview = struct {
+    saved: *const State,
+    local: ?State = null,
+    allocator: Allocator,
+
+    fn stale(s: *const Simulation, old: *const State) bool {
+        if (s.isReserve() or s.population == null) return false;
+        const herd = &s.population.?.herd;
+        if (herd.slots == 0 and old.rows.items.len == 0) return false;
+        if (old.revision != s.input.graph_version or old.rows.items.len != herd.slots or s.time.tick -| old.measured_at >= 4 * Fps) return true;
+        for (old.rows.items, 0..) |row, i| {
+            const d = herd.kernel.dinoRow(i);
+            if (herd.kernel.d_live[i] == 0 or d.has(sp.DEAD) or d.number > std.math.maxInt(u32)) {
+                if (row.region >= 0) return true;
+            } else if (d.number != number(row.number) or regionOf(herd, i) != row.region) return true;
+        }
+        return false;
+    }
+
+    pub fn read(s: *const Simulation) Preview {
+        const saved = &s.visits.exhibits;
+        var result = Preview{ .saved = saved, .allocator = s.allocator };
+        if (!stale(s, saved)) return result;
+        var local = State{};
+        saved.project(s, &local.targets, &local.cards, true) catch {
+            local.deinit(s.allocator);
+            return result;
+        };
+        result.local = local;
+        return result;
+    }
+
+    pub fn table(self: *const Preview) *const State {
+        return if (self.local) |*local| local else self.saved;
+    }
+
+    pub fn deinit(self: *Preview) void {
+        if (self.local) |*local| local.deinit(self.allocator);
+    }
+};
+
+pub fn previewAnimal(s: *const Simulation, slot: usize) ?Card {
+    const herd = &s.population.?.herd;
+    if (slot >= herd.slots or herd.kernel.d_live[slot] == 0 or herd.kernel.dinoRow(slot).has(sp.DEAD)) return null;
+    var preview = Preview.read(s);
+    defer preview.deinit();
+    const c = preview.table().card(regionOf(herd, slot)) orelse return null;
+    return c.*;
+}

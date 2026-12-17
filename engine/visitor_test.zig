@@ -416,6 +416,13 @@ test "a holding pen keeps welfare but supplies no demand, mascot, sighting or sh
         if (lot.definition(data).kind == .viewing) lot.broken = true;
     }
     cards.revision +%= 1;
+    // The hover forecast can see a paused edit. It must not replace the
+    // published score or the guest sightings that the next tick will use.
+    const last = cards.measured_at;
+    try t.expectEqual(0, people.report(s).displayed);
+    try t.expect(!@import("exhibits.zig").previewAnimal(s, 0).?.on_display);
+    try t.expectEqual(last, cards.measured_at);
+    try t.expect(cards.animal(0).?.on_display);
     try cards.update(s);
     const c = cards.animal(0).?;
     try t.expect(!c.on_display and c.welfare > 0 and c.draw() == 0);

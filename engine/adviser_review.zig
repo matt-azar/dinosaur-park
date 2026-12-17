@@ -16,6 +16,7 @@ const Text = []const u8;
 const Target = advice.Target;
 const Action = advice.Recommendation;
 const trees = @import("adviser_exhibits.zig");
+const exhibits = @import("exhibits.zig");
 
 pub fn building(s: *const Simulation, key: Text) ?buildings.Entry {
     const data = s.catalog.?.data();
@@ -37,9 +38,9 @@ fn suggest(s: *const Simulation, l: *List, issue: advice.Issue, key: Text, prior
     l.add(issue, kind, priority, .{}, .{ .build = kind }, @intCast(@min(cost, std.math.maxInt(u32))), "{s} A {s} costs ${d}.", .{ reason, b.name, cost });
 }
 
-fn setup(s: *const Simulation, l: *List) void {
+fn setup(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     if (building(s, "park_hq") == null) return suggest(s, l, .headquarters, "park_hq", 3, "Start with a headquarters for the staff.");
-    if (building(s, "hatchery") == null) return suggest(s, l, .hatchery, "hatchery", 3, "A hatchery lets the park raise its first dinosaur.");
+    if (table.cards.items.len == 0 and building(s, "hatchery") == null) return suggest(s, l, .hatchery, "hatchery", 3, "A hatchery lets the park raise its first dinosaur.");
     const data = s.catalog.?.data();
     var slots: usize = 0;
     var occupied: usize = 0;
@@ -52,13 +53,10 @@ fn setup(s: *const Simulation, l: *List) void {
             slots += 1;
         };
     }
-    const d = @import("visitor_people.zig").report(s);
-    if (d.displayed == 0) {
+    const d = @import("visitor_people.zig").withCards(s, table, null);
+    if (table.cards.items.len == 0) {
         if (occupied != 0) {
             l.add(.dinosaur, 0, 3, .{}, .{ .panel = .dinosaurs }, 0, "Check the hatchery. Release its hatchlings inside a fenced exhibit served by a guest path.", .{});
-        } else if (s.visits.exhibits.cards.items.len > 0) {
-            const c = s.visits.exhibits.cards.items[0];
-            l.add(.viewing, @intCast(c.region), 3, .{}, .{ .panel = .dinosaurs }, 0, "Your dinosaurs are in holding pens. Run paths past the fence so guests can see in.", .{});
         } else if (slots > 0 and data.species.len > 0) {
             const first = &data.species[0];
             const action: Action = if (s.economy.?.cash >= first.cost) .{ .incubate = 0 } else .{ .panel = .finance };
@@ -69,15 +67,19 @@ fn setup(s: *const Simulation, l: *List) void {
     if (building(s, "entrance") == null) return suggest(s, l, .gate, "entrance", 3, "Connect a guest path to your exhibits.");
     const ledger = &s.economy.?;
     if (!s.buildings.open and s.buildings.count(data, .hq, s.time.tick) > 0 and s.buildings.count(data, .entrance, s.time.tick) > 0) {
-        l.add(.open, 0, 2, .{}, .open, 0, "The gate is closed. With {d} animals on display, admission is ${d} per adult.", .{ d.displayed, ledger.prices.fee });
+        if (d.displayed == 0) {
+            l.add(.open, 0, 2, .{}, .open, 0, "The gate can open. Guests cannot see our animals right now. Run a path along the fence so the animals draw visitors.", .{});
+        } else l.add(.open, 0, 2, .{}, .open, 0, "The gate is closed. With {d} animals on display, admission is ${d} per adult.", .{ d.displayed, ledger.prices.fee });
     }
 }
 
-fn demand(s: *const Simulation, l: *List) void {
+fn demand(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     const data = s.catalog.?.data();
     const book = &s.economy.?;
     const totals = &s.visits.stats;
-    const draw = @import("visitor_people.zig").report(s);
+    const draw = @import("visitor_people.zig").withCards(s, table, null);
+    if (draw.displayed == 0 and table.cards.items.len != 0)
+        l.add(.viewing, @intCast(table.cards.items[0].region), 2, .{}, .{ .panel = .dinosaurs }, 0, "Visitors have no view of our animals at the moment. A path along another side of the fence can keep them in sight.", .{});
     const history = book.history.rows();
     if (history.len != 0) {
         const last = &history[history.len - 1];
@@ -120,7 +122,7 @@ fn demand(s: *const Simulation, l: *List) void {
     }
 }
 
-fn animals(s: *const Simulation, l: *List) void {
+fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     const pop = &s.population.?;
     const herd = &pop.herd;
     const data = s.catalog.?.data();
@@ -154,10 +156,10 @@ fn animals(s: *const Simulation, l: *List) void {
     }
     if (s.isReserve()) return;
     if (l.role == .paula) {
-        for (s.visits.exhibits.cards.items) |*card| trees.coverAdvice(s, l, card.region);
+        for (table.cards.items) |*card| trees.coverAdvice(s, l, card.region);
         return;
     }
-    for (s.visits.exhibits.cards.items) |*card| {
+    for (table.cards.items) |*card| {
         if (!card.on_display) continue;
         var who = Target{};
         var lowest: f64 = 0.55;
@@ -211,11 +213,13 @@ fn science(s: *const Simulation, l: *List) void {
 }
 
 pub fn survey(s: *const Simulation, l: *List) void {
+    var preview = exhibits.Preview.read(s);
+    defer preview.deinit();
     if (l.role == .dave) {
-        if (!s.isReserve() and !s.buildings.open) setup(s, l);
-        if (!s.isReserve() and s.buildings.open) demand(s, l);
+        if (!s.isReserve() and !s.buildings.open) setup(s, l, preview.table());
+        if (!s.isReserve() and s.buildings.open) demand(s, l, preview.table());
     } else if (!s.isReserve()) science(s, l);
-    animals(s, l);
+    animals(s, l, preview.table());
 }
 
 pub fn execute(s: *Simulation, item: *const advice.Card, id: u64) anyerror!void {

@@ -374,6 +374,7 @@ pub const Contribution = struct {
     region: i32,
     share: f64,
     points: f64,
+    mark: ?f64 = null,
 };
 pub const Highlights = struct {
     entrances: u8 = 0,

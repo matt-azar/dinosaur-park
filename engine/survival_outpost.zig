@@ -14,6 +14,7 @@ pub fn note(index: u32) Note {
 const HZ = @import("clock.zig").HZ;
 const Event = @import("events.zig").Event;
 const Entry = @import("building_records.zig").Entry;
+const pool = @import("survival_truck.zig");
 const Handle = @import("entities.zig").Handle;
 const Point = park.map.Point;
 const Text = []const u8;
@@ -119,9 +120,10 @@ pub fn validate(s: *const Sim) !void {
     if (s.catalog) |*c| for (s.buildings.rows.items) |entry| {
         if (entry.definition(c.data()).kind == .ruin) ruins += 1;
     };
-    if (ruins != st.count) return error.InvalidOutpost;
+    if (ruins != st.count or st.count > limit) return error.InvalidOutpost;
+    try pool.validate(s);
     if (st.count == 0) return;
-    if ((s.progress.mode != .reserve and !s.isSurvival()) or st.count > limit or st.written > note_count or
+    if ((s.progress.mode != .reserve and !s.isSurvival()) or st.written > note_count or
         st.sites[0].kind != .relay or st.pad >= m.n * m.n or st.last > s.time.tick or st.best > st.last or
         (st.rescues == 0 and (st.best != 0 or st.last != 0))) return error.InvalidOutpost;
     const max_time: u16 = switch (st.flight) {
@@ -140,7 +142,7 @@ pub fn validate(s: *const Sim) !void {
         const lot = s.buildings.get(site.lot) orelse return error.InvalidOutpostLot;
         const def = lot.definition(s.catalog.?.data());
         if (site.lot <= last or (site.kind == .relay) != (i == 0) or !std.mem.eql(u8, site.kind.id(), def.id) or
-            (site.searched and !site.kind.searchable()) or (site.opened and site.crate == null)) return error.InvalidOutpostLot;
+            (site.kind == .garage and i + 1 != st.count) or (site.searched and !site.kind.searchable()) or (site.opened and site.crate == null)) return error.InvalidOutpostLot;
         if (site.crate) |cell| {
             if (cell >= m.n * m.n or cell != @import("building_site.zig").front(@intCast(m.n), def, lot.site)) return error.InvalidOutpostCrate;
         }
@@ -155,10 +157,13 @@ pub fn validate(s: *const Sim) !void {
         }
         last = site.lot;
     }
+    if (!available[relay_note] or (st.truck != null) != available[garage_note] or
+        (st.tools & pool.Spot.bench.bit() != 0 and st.seen(garage_note) == null)) return error.InvalidOutpostNote;
     if (std.mem.findScalar(bool, &assigned, false) != null) return error.InvalidOutpostPart;
     for (st.read[0..st.written], 0..) |index, k| if (index >= note_count or !available[index] or st.seen(index) != k) return error.InvalidOutpostNote;
     if (st.card) |c| {
-        if (st.seen(c.index) == null or c.left == 0 or c.left > 40 * HZ or !m.inBounds(m.cellOf(c.x, c.z).x, m.cellOf(c.x, c.z).z)) return error.InvalidOutpostNote;
+        const edge = real(m.n) * m.cellSize();
+        if (st.seen(c.index) == null or c.left == 0 or c.left > 40 * HZ or c.x < 0 or c.z < 0 or c.x >= edge or c.z >= edge) return error.InvalidOutpostNote;
     }
 }
 
@@ -182,7 +187,7 @@ fn gap(s: *const Sim, lot: Entry) f64 {
     return std.math.hypot(@max(0, @abs(c.x - s.owner.x) - real(w) * half), @max(0, @abs(c.z - s.owner.z) - real(d) * half));
 }
 
-fn show(s: *Sim, index: u8) void {
+pub fn show(s: *Sim, index: u8) void {
     const st = &s.survival.outpost;
     st.card = .{ .index = index, .x = s.owner.x, .z = s.owner.z };
     if (st.seen(index) == null) {
@@ -206,7 +211,8 @@ pub fn nextNote(s: *Sim, event: *Event) !void {
 }
 
 pub const Interaction = struct {
-    act: enum { search, crate, radio, call, board },
+    act: enum { search, crate, radio, call, board, spot, fix, inspect, drive },
+    spot: pool.Spot = .bench,
     kind: Kind = .relay,
     index: u8 = 0,
 
@@ -223,6 +229,14 @@ pub const Interaction = struct {
             .radio => "F   Read the card by the radio",
             .call => "F   Call for evacuation",
             .board => "F   Board the rescue helicopter",
+            .spot => switch (t.spot) {
+                .bench => "F   Check the workbench",
+                .boxes => "F   Open the boxes by the back wall",
+                .crate => "F   Search the crate by the door",
+            },
+            .inspect => "F   Inspect the old truck",
+            .fix => "F   Fit the three truck parts",
+            .drive => "F   Drive the old truck",
         };
     }
 };
@@ -235,6 +249,7 @@ pub fn target(s: *const Sim) ?Interaction {
     const st = &s.survival.outpost;
     if (st.count == 0 or !s.owner.exposed()) return null;
     if (st.flight == .landed and distance(s, st.pad) < 7) return .{ .act = .board };
+    if (pool.target(s)) |action| return action;
     for (st.list(), 0..) |site, i| {
         const lot = s.buildings.get(site.lot) orelse continue;
         if (site.crate) |cell| {
@@ -255,6 +270,7 @@ pub fn use(s: *Sim, t: Interaction, event: *Event) !void {
     const site = &st.sites[t.index];
     event.detail = @tagName(t.act);
     switch (t.act) {
+        .spot, .fix, .inspect, .drive => try pool.use(s, t, event),
         .crate => {
             // Dry supplies survive the years in the old station's boxes.
             // Half goes to hand wraps, the rest to cordage, up to pack capacity.
@@ -302,6 +318,7 @@ pub fn use(s: *Sim, t: Interaction, event: *Event) !void {
                 row.searched = false;
                 row.opened = false;
             }
+            pool.reset(s);
             s.survival.records.longest = @max(elapsed, s.survival.records.longest);
             s.survival.records.last_life = elapsed;
             life.* = .{ .home = life.home, .rolls = life.rolls };
@@ -365,11 +382,17 @@ pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
     });
     for (st.list()) |site| {
         const lot = s.buildings.get(site.lot).?;
-        const front: u32 = @intCast(@import("building_site.zig").front(n, lot.definition(s.catalog.?.data()), lot.site));
+        var door = lot.site;
+        if (site.kind == .garage) door.rotation = (door.rotation + 1) % 4;
+        const front: u32 = @intCast(@import("building_site.zig").front(n, lot.definition(s.catalog.?.data()), door));
         try out.print("RUIN id={d} type={s} door={d},{d} searched={} crate={s} part={s}\n", .{
             site.lot,                                                                 @tagName(site.kind),                                                     front % n, front / n, site.searched,
             if (site.crate == null) "none" else if (site.opened) "empty" else "full", if (site.searched and site.part != null) @tagName(site.part.?) else "-",
         });
+    }
+    if (st.truck) |h| {
+        const e = s.population.?.registry.read(h).?;
+        try out.print("TRUCK parts={d}/3 fixed={} x={d:.2} z={d:.2} heading={d:.4}\n", .{ @popCount(st.tools), st.fixed, e.x, e.z, st.heading });
     }
     for (st.read[0..st.written]) |index| try out.print("NOTE id={d} title={s}\n", .{ index, note(index).title });
 }

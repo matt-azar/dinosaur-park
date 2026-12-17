@@ -6,6 +6,7 @@ const park = @import("park");
 const g = park.guests;
 const arrival = @import("visitor_arrivals.zig");
 const records = @import("visitor_records.zig");
+const exhibits = @import("exhibits.zig");
 const Party = records.Party;
 const feedback = @import("visitor_feedback.zig");
 const mood = @import("visitor_mood.zig");
@@ -19,6 +20,12 @@ pub fn report(s: *const Simulation) arrival.Demand {
 }
 
 pub fn forecast(s: *const Simulation, highlights: ?*arrival.Highlights) arrival.Demand {
+    var preview = exhibits.Preview.read(s);
+    defer preview.deinit();
+    return withCards(s, preview.table(), highlights);
+}
+
+pub fn withCards(s: *const Simulation, cards: *const exhibits.State, highlights: ?*arrival.Highlights) arrival.Demand {
     var gates: u8 = 0;
     if (s.buildings.open) {
         for (park.world.get().map.gate) |gate| {
@@ -28,7 +35,12 @@ pub fn forecast(s: *const Simulation, highlights: ?*arrival.Highlights) arrival.
     const data = s.catalog.?.data();
     var d: arrival.Demand = .{};
     if (highlights) |sample| sample.* = .{ .entrances = gates };
-    arrival.countWithDetails(data, &s.population.?.herd, &s.visits.exhibits, &d, highlights);
+    arrival.countWithDetails(data, &s.population.?.herd, cards, &d, highlights);
+    if (highlights) |sample| {
+        for (sample.top[0..@min(sample.total, sample.top.len)]) |*entry| {
+            if (cards.card(entry.region)) |c| entry.mark = c.mark;
+        }
+    }
     d = arrival.scale(data, &s.economy.?.prices, gates, s.visits.rating(), @import("marketing.zig").drawFactor(s), d);
     d.storm_factor = (s.forecast orelse @import("visitor_weather.zig").forecast(s)).arrivalFactor();
     d.rate *= d.storm_factor;
@@ -95,7 +107,7 @@ pub fn admit(s: *Simulation, group: *const arrival.Party, sequence: u32) !void {
 /// on the following tick, after the kernel has indexed their entire group.
 pub fn arrivals(s: *Simulation) !void {
     if (!s.buildings.open or s.time.tick % HZ != 0) return;
-    const draw = report(s);
+    const draw = withCards(s, &s.visits.exhibits, null);
     if (draw.cap == 0) return;
     const stats = &s.visits.stats;
     stats.credit = @min(10000, stats.credit + draw.rate);

@@ -126,12 +126,17 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
         .guest => {
             for (s.visits.parties.items) |*party| {
                 if (party.idAt(t.h.?) == null) continue;
-                for (party.people()) |person| @import("visitor_people.zig").incident(s, person.handle, .met_owner);
+                if (!s.visits.feedback.note(t.h.?.index).saw(.met_owner)) event.detail = "guest_first";
+                for (party.people()) |person| {
+                    const e = s.population.?.registry.get(person.handle) orelse continue;
+                    if (e.visible) @import("visitor_people.zig").incident(s, person.handle, .met_owner);
+                }
                 break;
             }
             p.spoken +|= 1;
         },
         .worker => {
+            if (!p.boosted(t.h.?, s.time.tick)) event.detail = "worker_fresh";
             p.encourage(t.h.?, s.time.tick);
             p.spoken +|= 1;
         },
@@ -154,8 +159,11 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
         },
         .ride => try @import("owner_ride.zig").enter(s, t.h.?, true, event),
         .drive, .fly => {
+            const h = t.h.?;
+            if (s.ops.find(h) == null) return error.NoCrew;
+            event.detail = if (p.boosted(h, s.time.tick)) "crew_talk" else "crew_fresh";
+            p.encourage(h, s.time.tick);
             p.spoken +|= 1;
-            event.detail = "crew_talk";
         },
     }
 }

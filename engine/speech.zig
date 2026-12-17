@@ -44,6 +44,32 @@ pub const Phrase = struct {
     }
 };
 
+// Join a greeting and a reply before handing them to the callback. This
+// keeps one speaker, one position and one pitch through both sentences.
+pub const Reply = struct {
+    first: Phrase,
+    then: ?Phrase = null,
+
+    pub fn subtitle(self: Reply, buf: []u8) Text {
+        const more = self.then orelse return self.first.text;
+        return std.fmt.bufPrint(buf, "{s} {s}", .{ self.first.text, more.text }) catch self.first.text;
+    }
+
+    pub fn read(self: Reply, decoder: *const files.Decoder) !files.Clip {
+        const more = self.then orelse return self.first.read(decoder);
+        const lead = self.first.read(decoder) catch return more.read(decoder);
+        const tail = more.read(decoder) catch return lead;
+        defer tail.free(decoder.allocator);
+        if (lead.rate != tail.rate or lead.channels != tail.channels) return lead;
+        defer lead.free(decoder.allocator);
+        return .{
+            .channels = lead.channels,
+            .rate = lead.rate,
+            .samples = try std.mem.concat(decoder.allocator, f32, &.{ lead.samples, tail.samples }),
+        };
+    }
+};
+
 pub const Index = struct {
     parsed: std.json.Parsed(Script),
 
@@ -117,6 +143,42 @@ pub const Index = struct {
         return null;
     }
 
+    pub fn card(self: *const Index, s: *const Simulation, c: *const @import("advisers.zig").Card) ?Phrase {
+        const book = if (s.economy) |*e| e else return null;
+        const day = book.day;
+        if (c.role == .dave) {
+            if (c.issue == .fee and c.action == .price) return self.advice(if (c.action.price.value < book.prices.fee) "fee:high" else "fee:low", day);
+            if (c.issue == .hatch and !s.buildings.open) return self.advice("start:egg", day);
+            return self.advice(@tagName(c.issue), day);
+        }
+        var buf: [160]u8 = undefined;
+        if (c.action == .study) {
+            const rows = s.catalog.?.data().paleo;
+            if (c.action.study >= rows.len) return null;
+            return self.advice(std.fmt.bufPrint(&buf, "paula:study:{s}", .{rows[c.action.study].id}) catch return null, day);
+        }
+        return self.advice(std.fmt.bufPrint(&buf, "paula:{s}", .{@tagName(c.issue)}) catch return null, day);
+    }
+
+    pub fn reply(self: *const Index, s: *Simulation, h: entities.Handle, turn: u32, detail: Text) ?Reply {
+        const line = self.talk(s, h, turn, false) orelse return null;
+        const e = s.population.?.registry.get(h) orelse return null;
+        const single = Reply{ .first = line };
+        if (h.kind == .guest) {
+            if (!eq(detail, "guest_first")) return single;
+            var intro = self.pick(line.voice, "meet_owner", e.number) orelse return single;
+            intro.pitch = line.pitch;
+            return .{ .first = intro, .then = line };
+        }
+        // Shipping walkers describe their actual task. The cleaner and
+        // vehicle crews also promise to hurry after a fresh encouragement.
+        if (e.role != .cleaner and h.kind != .vehicle) return single;
+        const n = @as(u64, turn) + e.number % 5;
+        if (eq(detail, "worker_fresh") or eq(detail, "crew_fresh"))
+            return .{ .first = line, .then = self.pick(line.voice, "staff_thanks", n) };
+        return .{ .first = self.pick(line.voice, "staff_still", n) orelse line };
+    }
+
     pub fn talk(self: *const Index, s: *Simulation, h: entities.Handle, turn: u32, remark: bool) ?Phrase {
         const pop = if (s.population) |*p| p else return null;
         const e = pop.registry.get(h) orelse return null;
@@ -129,8 +191,7 @@ pub const Index = struct {
                 else => if (e.number % 2 == 0) "m2" else "f1",
             };
             const hello = staff(s, h, e.role);
-            const choice: Text = if (e.role == .manager or e.role == .paleontologist or turn % 3 == 0) hello else if (turn % 3 == 1) "staff_thanks" else "staff_still";
-            return self.pick(voice, choice, @as(u64, turn) + e.number % 5);
+            return self.pick(voice, hello, @as(u64, turn) + e.number % 5);
         }
         // A registry number stays with the person through save/reload.
         const who: u64 = e.number;
@@ -149,10 +210,26 @@ pub const Index = struct {
             const memory = s.visits.feedback.note(h.index);
             const urgent: ?Text = if (memory.fear > 0.5) "scared" else if (row[g.HUNGER] > 0.75) "hungry" else if (row[g.THIRST] > 0.75) "thirsty" else if (row[g.BLADDER] > 0.8) "restroom" else if (row[g.ENERGY] < 0.2) "tired" else null;
             var options = Topics{};
+            var sighting: [128]u8 = undefined;
+            var thought = thoughtFor(member.mood.primary());
+            if (thought != null and eq(thought.?, "dinos")) {
+                const types = s.catalog.?.data().species;
+                var count: usize = 0;
+                var seen: [256]usize = undefined;
+                for (types[0..@min(types.len, seen.len)], 0..) |_, i| {
+                    if (!party.hasSeen(@intCast(i))) continue;
+                    seen[count] = i;
+                    count += 1;
+                }
+                if (count > 0) {
+                    const id = types[seen[n % count]].id;
+                    const key = std.fmt.bufPrint(&sighting, "saw_{s}", .{id}) catch "";
+                    if (self.exact(voice, key) != null) thought = key;
+                }
+            }
             if (urgent) |id| {
                 options.add(id);
             } else {
-                const thought = thoughtFor(member.mood.primary());
                 if (thought) |id| options.add(id);
                 if (party.phase == .leaving) options.add("leaving") else if (age < 60 and thought == null) options.add("arrived");
                 if (s.forecast) |weather| if (weather.rain > 0.5) {
@@ -164,13 +241,19 @@ pub const Index = struct {
                 if (member.age != .child) for (party.members[0..party.size]) |other| {
                     if (other.age == .child) options.add("family");
                 };
-                var seen: usize = 0;
-                for (party.seen) |bits| seen += @popCount(bits);
-                if (seen > 0 and party.phase != .leaving and seen < pop.registry.count(.dinosaur)) options.add("want_more");
+                if (party.observed() > 0 and !party.exiting() and unseenSpecies(s, party)) options.add("want_more");
                 const day = @import("economy.zig").dayTicks(s.catalog.?.data());
                 if (party.lodging != 0) options.add("staying") else if (s.time.tick % day > day * 86 / 100 and party.phase != .leaving) options.add("evening");
                 options.add(if (party.tourist) "tourist" else "local");
                 options.add(if (member.mood.excitement > 0.6) "incredible" else if (member.rating < 0.4) "let_down" else "greet");
+                const reasons = @import("visitor_people.zig").opinion(s, party, member).parts.reasons;
+                const mood = @import("visitor_mood.zig");
+                for (std.enums.values(mood.Thought)) |key| {
+                    if (reasons & mood.flag(key) != 0) {
+                        const topic = thoughtFor(@tagName(key)) orelse continue;
+                        if (self.exact(voice, topic) != null) options.add(topic);
+                    }
+                }
                 if (memory.saw_garden) options.add("garden");
                 if (memory.saw(.saw_guard)) options.add("saw_guard");
                 if (memory.saw(.treated)) options.add("treated");
@@ -185,7 +268,7 @@ pub const Index = struct {
             }
             const i = n % options.count;
             var id = options.rows[i];
-            if (remark and oneOf(id, "greet arrived tourist local")) id = thoughtFor(member.mood.primary()) orelse return null;
+            if (remark and oneOf(id, "greet arrived tourist local")) id = thought orelse return null;
             var phrase = self.pick(voice, id, who + i + n / options.count) orelse self.pick(voice, "greet", who) orelse return null;
             const wobble = @as(f32, @floatFromInt((who / 17) % 7)) - 3;
             phrase.pitch = @as(f32, if (member.age == .senior) 0.96 else 1) + wobble * 0.012;
@@ -194,6 +277,20 @@ pub const Index = struct {
         return null;
     }
 };
+
+// One herd of ten is still one species. A request for more sightings
+// needs a living species the party has yet to see.
+fn unseenSpecies(s: *const Simulation, party: *const @import("visitor_records.zig").Party) bool {
+    const herd = &s.population.?.herd;
+    for (herd.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const species = herd.plans[i].wild.species;
+        if (species >= 256 or party.hasSeen(species)) continue;
+        const d = herd.kernel.dinoRow(i);
+        if (!d.has(park.spatial.DEAD | park.spatial.GONE)) return true;
+    }
+    return false;
+}
 
 fn oneOf(key: Text, keys: Text) bool {
     var it = std.mem.tokenizeScalar(u8, keys, ' ');
@@ -213,7 +310,7 @@ fn thoughtFor(key: Text) ?Text {
     if (oneOf(key, "saw_wild dinosaurs saw_giant saw_newborn")) return "dinos";
     if (oneOf(key, "unsafe robbed kill_upset")) return "scared";
     if (oneOf(key, "long_grass wild_pests")) return "overgrown";
-    if (oneOf(key, "scenery played")) return "enjoyed";
+    if (oneOf(key, "scenery played")) return "incredible";
     if (eq(key, "too_dear")) return "expensive";
     if (eq(key, "sent_home")) return "leaving";
     if (eq(key, "saw_kill")) return "saw_hunt";

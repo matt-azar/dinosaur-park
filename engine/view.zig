@@ -536,8 +536,13 @@ const Scene = struct {
         if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
         while (stream.pop()) |event| {
             self.audio.event(event);
-            if (event.kind == .owner and event.subject != null and (event.subject.?.kind != .vehicle or std.mem.eql(u8, event.detail, "crew_talk"))) {
-                if (self.audio.talk(self.world, event.subject.?, self.world.owner.spoken)) |line| self.ui.message(line) else self.ui.message(if (event.subject.?.kind == .staff) "Encouraged • working 30% faster for two minutes" else "The party is happy to have met you.");
+            if (event.kind == .owner and event.subject != null and (event.subject.?.kind != .vehicle or std.mem.eql(u8, event.detail, "crew_talk") or std.mem.eql(u8, event.detail, "crew_fresh"))) {
+                if (self.audio.reply(self.world, event.subject.?, event.detail)) |line| {
+                    self.ui.message(line);
+                    self.ui.remaining = 6;
+                } else if (event.subject.?.kind == .guest) {
+                    self.ui.message("The party is happy to have met you.");
+                } else self.ui.message("Encouraged • working 30% faster for two minutes");
             }
             if (event.kind == .rejected) {
                 std.debug.print("Command {d} at tick {d} failed with {s}\n", .{ event.id, event.tick, event.detail });
@@ -1060,9 +1065,7 @@ const Scene = struct {
         const list = @import("advisers.zig").list(self.world, role);
         if (list.items().len == 0) return;
         const card = list.items()[0];
-        var buf: [120]u8 = undefined;
-        const id = if (role == .dave) @tagName(card.issue) else std.fmt.bufPrint(&buf, "paula:{s}", .{@tagName(card.issue)}) catch return;
-        self.audio.advice(id, self.world.economy.?.day);
+        self.audio.card(self.world, &card);
     }
 
     pub fn activate(self: *Scene, a: hud.Action) anyerror!bool {

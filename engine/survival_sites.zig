@@ -182,6 +182,57 @@ const Layout = struct {
         }
     }
 
+    /// The old motor pool faces an open stretch of country. Prefer a
+    /// sparse stand of trees and keep its exit clear for the first drive.
+    fn motorPool(self: *Layout) !void {
+        const Bay = @import("survival_truck.zig").Bay;
+        const g = &self.draft.grid;
+        const m = &park.world.get().map;
+        var best: ?Site = null;
+        var fewest: usize = std.math.maxInt(usize);
+        var found: u32 = 0;
+        trial: for (0..20_000) |attempt| {
+            if (found == 200) break;
+            const origin = self.randomSite();
+            const far = @sqrt(real(distance(origin, self.landing)));
+            const size = real(self.n);
+            if (far < size * 0.18 or far > size * 0.6 or self.crowded(origin, if (attempt < 10_000) 14 else 9)) continue;
+            if (!self.fits(origin, 4, 4, 2.5)) continue;
+            const bay = Bay.init(origin);
+            var lo = std.math.inf(f64);
+            var hi = -std.math.inf(f64);
+            for ([_]f64{ 5, 7, 9, 11 }) |d| for ([_]f64{ -3, -1, 1, 3 }) |side| {
+                const pos = bay.world(d, side);
+                const cell = m.cellOf(pos.x, pos.z);
+                if (m.regionAt(cell.x, cell.z) != self.home) continue :trial;
+                const index = m.index(cell.x, cell.z);
+                if (g.water[index] | g.built[index] != 0) continue :trial;
+                lo = @min(lo, g.height(index));
+                hi = @max(hi, g.height(index));
+                if (hi - lo >= 2.5) continue :trial;
+            };
+            found += 1;
+            var score: usize = 0;
+            for (0..21) |j| for (0..21) |i| {
+                const x = @as(i64, origin.x) + @as(i64, @intCast(3 * i)) - 28;
+                const z = @as(i64, origin.z) + @as(i64, @intCast(3 * j)) - 28;
+                if (!m.inBounds(x, z) or m.isWater(x, z) or m.treeAt(x, z) != 0) score += 1;
+            };
+            if (score < fewest) {
+                best = origin;
+                fewest = score;
+            }
+        }
+        const origin = best orelse return;
+        if (!try self.put(.garage, origin, false)) return;
+        const bay = Bay.init(origin);
+        for ([_]f64{ 5, 7, 9, 11, 13 }) |d| for ([_]f64{ -3, -1, 1, 3 }) |side| {
+            const q = bay.world(d, side);
+            const cell = m.cellOf(q.x, q.z);
+            if (m.inBounds(cell.x, cell.z)) try self.clear(narrow(cell.x), narrow(cell.z), 1, 1);
+        };
+    }
+
     fn assign(self: *Layout) bool {
         var order: [station.limit]u8 = undefined;
         var count: usize = 0;
@@ -233,8 +284,10 @@ pub fn place(s: *Sim) !void {
     }
     if (!try layout.relay()) return;
     try layout.scatter();
+    try layout.motorPool();
     // Do not publish a partial quest on a map too small to play it.
     if (!layout.assign()) return;
     try @import("construction.zig").commit(s, &draft, &rows);
     s.survival.outpost = layout.station;
+    try @import("survival_truck.zig").install(s);
 }

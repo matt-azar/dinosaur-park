@@ -365,7 +365,14 @@ pub const Office = struct {
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
         var self = Office{};
         errdefer self.deinit(a);
-        const total = registry.count(.staff) + registry.count(.vehicle);
+        // The outpost truck is a private vehicle. It has no hired driver
+        // and its sole registry slot is checked by survival.validate.
+        var total = registry.count(.staff) + registry.count(.vehicle);
+        if (total == 1 and registry.count(.vehicle) == 1) {
+            if (registry.handle(.vehicle, 0)) |h| if (registry.read(h).?.role == .old_truck) {
+                total = 0;
+            };
+        }
         if (bytes.len == 0) {
             if (total != 0) return error.MissingOperations;
             return self;

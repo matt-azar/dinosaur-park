@@ -94,6 +94,7 @@ fn hurt(s: *Sim, amount: f64, cause: survival.Cause) bool {
         const l = &st.life;
         const r = &st.records;
         l.torch = false;
+        if (p.vehicle != null) @import("survival_truck.zig").stop(s);
         l.hunter = 0;
         r.deaths +|= 1;
         r.last_life = l.elapsed;

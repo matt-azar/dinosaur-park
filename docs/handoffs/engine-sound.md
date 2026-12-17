@@ -19,7 +19,7 @@ The optional packer exported 3,715 recordings, including all 3,662 speech clips,
 
 SDL3 requests interleaved stereo in its existing audio thread. The callback mixes at 44.1 kHz in blocks of at most 512 frames. It never loads files, does simulation work or waits for a video frame. The host decodes a spoken line before exchanging it with the active slot. The listener has independent random state. The simulation and command line need no audio device.
 
-The viewer's interactive host initializes `Audio` with the assets directory and supplies `frame(settings, world, orbit)`, using a null world during the menu or loading screen. Forward each observed event once, call `poses(models)` after drawing residents, and use `ui`, `preview`, `advice`, `say`, `talk` and `hush` for user interaction. Skip initialization in headless, screenshot and command-line muted modes. No game state or saves refer to an audio device.
+The viewer's interactive host initializes `Audio` with the assets directory and supplies `frame(settings, world, orbit)`, using a null world during the menu or loading screen. Forward each observed event once, call `poses(models)` after drawing residents, and use `ui`, `preview`, `card`, `say`, `reply` and `hush` for user interaction. Skip initialization in headless, screenshot and command-line muted modes. No game state or saves refer to an audio device.
 
 The regular source tree plays through a dynamically loaded system libsndfile when available. To ship to a machine without a decoder, run `python engine/sound/prepare.py assets OUTPUT_DIRECTORY` on a build machine with libsndfile. Use this separate directory as the viewer's audio root. The optional `--without-speech` keeps the subtitle index and skips voice recordings. No codec install is needed for a PCM bundle.
 
@@ -34,6 +34,14 @@ zig test -lc -lSDL3 -fno-llvm -OReleaseSafe --dep park \
 
 Set `PARK_AUDIO` to the prepared directory to run the same check on PCM.
 
+## Follow-up against the shipping game
+
+The interactive host now forwards the actual adviser card, including the survey or embryology study. Hiring an adviser plays the introduction. Reviews announce new important issues and suppress the messages already on file when loading a park. The two advisers still take turns. Warning, alert, informational and favorable chimes use the severity of the park's own notices and the original one-, three-, two- and one-second cooldowns respectively.
+
+Guest replies use the person addressed, even when a party member shares a plan with the leader. Each speaker has a separate turn counter keyed by handle, generation and person number. First introductions include the recorded owner greeting before the current thought. Party members in view remember the meeting. A second conversation with a cleaner or vehicle crew while the owner bonus is active gets the shorter response. Paired lines share a voice, position and pitch. The subtitle includes the same two sentences. The listener uses the owner's current eye height and walk phase. A parked helicopter is silent, and reserve ambience follows the daytime and night clock used for lighting.
+
+The focused run passed all 23 entries on both source Vorbis and the prepared PCM directory. It includes a group of two adults and two children, a first and repeat exchange, a cleaner's reply, a survey card, a cooldown shared by two different alerts and the same park digest before and after listening. The latest dummy callback started in 12 ms on Vorbis and 20 ms on PCM, with local machine load affecting both.
+
 ## Left
 
-The shared viewer host owns interactive wiring and packaging. The checks use dummy output and do not verify speakers or subjective dialogue balance. Existing speech pronunciation review stays with the speech assets.
+The checks use dummy output and do not verify speakers or subjective dialogue balance. Existing speech pronunciation review stays with the speech assets. Conversation turn counters live in the viewer, while first meetings and the active staff bonus belong to the saved park.

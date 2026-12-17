@@ -69,11 +69,19 @@ const Walk = struct {
     running: bool,
     walking: bool,
     wet: bool,
+    step: bool,
 
     fn of(s: *const Simulation) ?Walk {
         const o = &s.owner;
         if (!o.active()) return null;
-        return .{ .feet = point(o), .yaw = @floatCast(o.yaw), .running = o.running, .walking = o.mode == .foot and o.speed > 0.1, .wet = o.swimming };
+        return .{
+            .feet = point(o),
+            .yaw = @floatCast(o.yaw),
+            .running = o.running,
+            .walking = o.exposed() and o.speed > 0.1 and o.until_morning == 0,
+            .wet = o.swimming,
+            .step = o.stride >= std.math.pi,
+        };
     }
 };
 
@@ -90,7 +98,7 @@ const Sample = struct {
     fn at(s: *Simulation, orbit: anytype) Sample {
         if (Walk.of(s)) |walk| {
             var eye = walk.feet;
-            eye[1] += 1.65;
+            eye[1] += @floatCast(s.owner.eye());
             return .{ .listener = .{ .pos = eye, .right = .{ -@cos(walk.yaw), 0, @sin(walk.yaw) } }, .eye = eye, .walk = walk };
         }
         const tilt = @cos(orbit.pitch);
@@ -114,10 +122,13 @@ const Terrain = struct {
         const e = sample.eye;
         const p = sample.listener.pos;
         const alt: f32 = @floatCast(std.math.clamp((e[1] - map.groundY(e[0], e[2]) - 10) / 160, 0, 1));
-        const storm = if (s.forecast) |w| w.rain else 0;
-        const cloud = if (s.forecast) |w| w.cloud else 0;
+        const reserve = @import("../reserve.zig");
+        const weather = if (s.isReserve()) reserve.season(s) else s.forecast orelse @import("../scenario.zig").forecast(s, s.time.tick, 0);
+        const storm = weather.rain;
+        const cloud = weather.cloud;
         const ticks = @import("../economy.zig").dayTicks(data);
-        const t = @as(f32, @floatFromInt(s.time.tick % ticks)) / @as(f32, @floatFromInt(ticks));
+        const sun = if (s.isReserve()) reserve.daytimeTick(s.time.tick, ticks) else s.time.tick;
+        const t = @as(f32, @floatFromInt(sun % ticks)) / @as(f32, @floatFromInt(ticks));
         const dusk = 1 - smooth(0.04, 0.20, t) + smooth(0.80, 0.96, t);
         const c = map.cellOf(p[0], p[2]);
         var trees: f32 = 0;
@@ -188,7 +199,7 @@ pub const Observer = struct {
     near: bool = false,
     contact: [8]Handle = undefined,
     n_contact: usize = 0,
-    foot: ?Vec = null,
+    foot: ?bool = null,
     on_foot: bool = false,
     animals: [8192]Resident = @splat(.{}),
     motors: [8192]Motor = @splat(.{}),
@@ -255,10 +266,17 @@ pub const Observer = struct {
             const v = reg.get(h).?;
             if (!v.visible) continue;
             const rotor = v.role == .helicopter;
+            const cart = v.role == .medic or v.role == .security;
             const motor = &self.motors[i];
             if (motor.generation != h.generation) motor.* = .{ .generation = h.generation, .parked = s.time.tick };
             const speed: f32 = @floatCast(@sqrt(v.vx * v.vx + v.vz * v.vz));
-            if (speed > 0.15 or (rotor and v.y > park.world.get().map.groundY(v.x, v.z) + 3)) motor.parked = s.time.tick;
+            const manual = s.owner.vehicle != null and s.owner.vehicle.?.eql(h) and (s.owner.mode == .fly or s.owner.mode == .drive);
+            if (rotor and !manual) {
+                const actor = s.ops.find(h) orelse continue;
+                if (actor.duty.phase == .idle) continue;
+            }
+            if (cart and speed <= 0.15) continue;
+            if (speed > 0.15 or rotor) motor.parked = s.time.tick;
             if (s.time.tick -| motor.parked > 4 * HZ) continue;
             motor.speed += (speed - motor.speed) * @min(1, dt * 4);
             const k = @min(1.2, motor.speed / 11);
@@ -273,8 +291,8 @@ pub const Observer = struct {
                     else => .engine_jeep,
                 },
                 .pos = pos,
-                .volume = if (rotor) 1 else sound.db(-7 + 7 * @min(1, k * 1.5)),
-                .pitch = if (rotor) 1 else pitch * (0.75 + k * 0.75),
+                .volume = if (rotor) 1 else if (cart) sound.db(-3) else sound.db(-7 + 7 * @min(1, k * 1.5)),
+                .pitch = if (rotor) 1 else if (cart) 1.15 else pitch * (0.75 + k * 0.75),
             });
         }
     }
@@ -371,25 +389,25 @@ pub const Observer = struct {
             self.foot = null;
             return;
         }
-        if (self.foot) |last| {
-            const d = mix.squared(last, w.feet);
-            if (d < @as(f32, if (w.running) 1.44 else 0.64)) return;
-            const map = &park.world.get().map;
-            const c = map.cellOf(w.feet[0], w.feet[2]);
-            if (d < 16 and map.water_level - w.feet[1] <= 0.3) q.add(.{
-                .pos = w.feet,
-                .cue = if (map.isPath(c.x, c.z) or map.isRoad(c.x, c.z)) .step_path else .step_grass,
-                .db = if (w.running) 2 else 0,
-                .pitch = self.varying(0.9, 1.1),
-            });
-        }
-        self.foot = w.feet;
+        // Use the owner's actual half-strides, including the current
+        // stance, instead of measuring distance a second time on screen.
+        defer self.foot = w.step;
+        if (self.foot == null or self.foot.? == w.step) return;
+        const map = &park.world.get().map;
+        if (map.water_level - w.feet[1] > 0.3) return;
+        const c = map.cellOf(w.feet[0], w.feet[2]);
+        q.add(.{
+            .pos = w.feet,
+            .cue = if (map.isPath(c.x, c.z) or map.isRoad(c.x, c.z)) .step_path else .step_grass,
+            .db = if (w.running) 2 else 0,
+            .pitch = self.varying(0.9, 1.1),
+        });
     }
 
     pub fn observe(self: *Observer, q: *mix.Queue, settings: sound.Settings, sim: ?*Simulation, orbit: anytype, dt: f32) mix.Frame {
         self.now += dt;
         var f = mix.Frame{ .settings = settings };
-        if (q.ui == .ui_click) q.clicks = self.varying(0.96, 1.04);
+        if (q.ui == .ui_click) q.clicks = self.varying(0.97, 1.03);
         const s = sim orelse {
             self.park_id = null;
             self.on_foot = false;
@@ -408,11 +426,16 @@ pub const Observer = struct {
         }
         self.tick = s.time.tick;
         const sample = Sample.at(s, orbit);
-        self.on_foot = sample.walk != null;
+        self.on_foot = s.owner.exposed() and s.owner.until_morning == 0 and s.story.talk == null;
         f.listener = sample.listener;
         f.menu = false;
         self.money(s, q);
-        if (settings.mute) return f;
+        if (settings.mute) {
+            self.thunder = 0;
+            self.n_contact = 0;
+            self.foot = null;
+            return f;
+        }
         if (self.now >= self.scan) {
             self.terrain = Terrain.scan(s, sample);
             self.scan = self.now + 0.4;

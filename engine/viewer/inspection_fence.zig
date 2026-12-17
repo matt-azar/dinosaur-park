@@ -135,6 +135,7 @@ const Herd = struct {
     names: [2]?u16 = @splat(null),
     mixed: bool = false,
     strong: bool = false,
+    scorecard: ?exhibits.Card = null,
 
     fn census(s: *const Sim, r: i32) Herd {
         var out: Herd = .{};
@@ -202,9 +203,7 @@ fn report(b: *Body, s: *const Sim, pic: *const fences.Snapshot, area: fences.Exh
     }
     try note(b, try print(&buf, "{d} animal{s}    •    {d} tiles", .{ residents.count, if (residents.count == 1) @as(Text, "") else "s", area.tiles }), ink);
     try total(b, area.survey);
-    if (residents.count != 0 and s.visits.exhibits.revision == s.input.graph_version) {
-        if (s.visits.exhibits.card(area.id)) |value| try card(b, value);
-    }
+    if (residents.scorecard) |*value| try card(b, value);
     if (residents.strong and area.survey.ordinary() != 0) try note(b, "Animals in this exhibit can break ordinary fence. Upgrade it to high-security.", rust);
     try options(b, s, pic, area.survey, area.id);
 }
@@ -236,9 +235,12 @@ pub fn draw(c: hud.Canvas, s: *Sim) !void {
     };
     const pic = &c.ui.park_control.fence;
     try pic.refresh(s, id);
+    var preview = exhibits.Preview.read(s);
+    defer preview.deinit();
     var animals: [2]Herd = @splat(.{});
     for (pic.exhibits, 0..) |maybe, i| if (maybe) |area| {
         animals[i] = Herd.census(s, area.id);
+        if (preview.table().card(area.id)) |v| animals[i].scorecard = v.*;
     };
     const width = @min(360, c.width - 32);
     const x = c.width - width - 10;
