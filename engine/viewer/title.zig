@@ -81,7 +81,7 @@ pub const State = struct {
             null;
         if (ui.menu != null) {
             _ = c.area(0, 0, c.width, c.height, .block);
-            try @import("menu.zig").draw(c);
+            try @import("menu.zig").draw(c, null);
         } else switch (self.page) {
             .home => try self.front(c, cam != null),
             .challenge => {

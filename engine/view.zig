@@ -1105,9 +1105,24 @@ const Scene = struct {
             }),
             .story => |r| {
                 w.submit(.{ .story = r }) catch |err| {
-                    ui.message(if (err == error.OutOfReach) "Move closer before speaking." else @errorName(err));
+                    ui.message(switch (err) {
+                        error.OutOfReach => if (r == .confront) "Fly closer to Moby to begin pursuit." else "Move closer before speaking.",
+                        error.NoDryGround => "Moby needs dry ground to enter the island.",
+                        error.GiantAlreadyHere => "Moby is already here.",
+                        else => @errorName(err),
+                    });
                     return true;
                 };
+                if (r == .summon) {
+                    ui.remaining = 0;
+                    self.dismiss();
+                    if (!w.owner.active()) {
+                        self.overviewMode();
+                        const m = &w.story.moby;
+                        self.orbit.target = .{ @floatCast(m.x), @floatCast(park.world.get().map.groundY(m.x, m.z) + 3), @floatCast(m.z) };
+                        self.orbit.distance = 45;
+                    }
+                }
                 ui.scroll = 0;
                 if (r == .leave) self.audio.hush() else if (@import("story.zig").current(w)) |line| self.audio.say(line.voice, line.clip, null);
             },
@@ -1196,6 +1211,22 @@ const Scene = struct {
                 ui.menu = .game;
                 ui.scroll = 0;
                 self.overlay = true;
+            },
+            .sandbox_copy => {
+                files.sandboxCopy(self) catch |err| {
+                    files.report(self, err);
+                    return true;
+                };
+                ui.message("Sandbox copy saved. Your original park is still in Load.");
+                ui.menu = .sandbox;
+                ui.used = 0;
+            },
+            .grant => |amount| {
+                w.submit(.{ .grant = amount }) catch |err| {
+                    ui.message(@errorName(err));
+                    return true;
+                };
+                ui.message("Grant received. Check the ledger in Finances.");
             },
             .page => |page| {
                 ui.menu = page;
@@ -2835,6 +2866,47 @@ const Scene = struct {
         const medals = try @import("achievements.zig").State.load(init.gpa, init.io, self.profile.?);
         if (medals.earned(.hq) == 0 or medals.earned(.open) == 0 or medals.earned(.exhibit) == 0 or medals.earned(.edmontosaurus) == 0 or !std.meta.eql(medals, self.ui.awards)) return error.MissingAwards;
         std.debug.print("PASS title seed=12345 tick={d} guests={d} animals={d} staff={d} cash={d} before=continue=load {x}\n", .{ @as(u64, 1100), summary.guests, summary.animals, workers, saved_cash, &before });
+
+        const prior_park = self.ui.browser.park;
+        const original = try self.world.digest(init.gpa);
+        const opening = self.world.economy.?.cash;
+        try self.draw(true);
+        try self.pressButton(.menu);
+        try self.draw(true);
+        try self.pressButton(.{ .page = .sandbox });
+        try self.draw(true);
+        try self.screen(shot, "sandbox-copy");
+        try self.pressButton(.sandbox_copy);
+        try self.draw(true);
+        if (self.ui.browser.park == prior_park or self.world.research != null or self.world.progress.mode != .sandbox) return error.SandboxCopyFailed;
+        try self.pressButton(.{ .grant = 10000 });
+        try self.draw(true);
+        try self.screen(shot, "sandbox-grants");
+        if (self.world.economy.?.cash != opening + 10000) return error.WrongGrant;
+        try self.pressButton(.{ .story = .summon });
+        for (0..16) |_| try self.world.step();
+        if (self.world.story.moby.age != 16 or self.world.story.moby.mode != .rage) return error.SandboxSummonFailed;
+        try self.draw(true);
+        try self.screen(shot, "moby");
+        const copy = try self.world.digest(init.gpa);
+        try files.save(self, .exit, null, "");
+        try self.leave();
+        try l.draw(self, 0);
+        try self.pressButton(.{ .title = .resume_park });
+        try self.enter(init, opts);
+        if (!std.mem.eql(u8, &copy, &try self.world.digest(init.gpa)) or self.world.progress.mode != .sandbox) return error.SandboxLost;
+        try self.leave();
+        try l.draw(self, 0);
+        try self.pressButton(.{ .file = .open });
+        try l.draw(self, 0);
+        for (self.ui.browser.rows, 0..) |*row, i| {
+            if (row.park != prior_park or !std.mem.eql(u8, row.name(), "Park before sandbox")) continue;
+            try self.pressButton(.{ .file = .{ .load = i } });
+            break;
+        } else return error.MissingOriginal;
+        try self.enter(init, opts);
+        if (!std.mem.eql(u8, &original, &try self.world.digest(init.gpa)) or self.world.research == null or self.world.progress.mode != .park or !std.meta.eql(medals, self.ui.awards)) return error.SandboxChangedOriginal;
+        std.debug.print("PASS sandbox copy, grant and encounter isolated from original park and medals\n", .{});
         try self.leave();
         try l.draw(self, 0);
         try self.pressButton(.{ .title = .new });

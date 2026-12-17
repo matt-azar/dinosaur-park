@@ -105,7 +105,7 @@ pub fn summon(s: *Sim, day: u8) bool {
         1 => .dawn_one,
         2 => .dawn_two,
         else => .dawn_three,
-    }, day) else if (!s.story.flags.visit) {
+    }, day) else if (story.active(s) and !s.story.flags.visit) {
         s.story.flags.visit = true;
         story.journal(s, .giant, 0);
     }
@@ -120,7 +120,7 @@ fn withOwner(s: *const Sim) bool {
 }
 pub fn confront(s: *Sim) !void {
     const m = &s.story.moby;
-    if (!story.active(s) or m.mode != .rage) return error.NoGiant;
+    if ((!story.active(s) and s.progress.mode != .sandbox) or m.mode != .rage) return error.NoGiant;
     if (!withOwner(s)) return error.OutOfReach;
     if (m.pursuit) return error.NoChange;
     m.pursuit = true;

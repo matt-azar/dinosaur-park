@@ -64,6 +64,10 @@ vec3 daylightSky(vec3 ray, vec3 horizon) {
 
 void main() {
 #ifndef RECEIVE_SHADOWS
+    if (start == -4.0) {
+        pixel = vec4(paint * to_eye.x, to_eye.x);
+        return;
+    }
     if (start == -2.0) {
         pixel = texture(hudAtlas, to_eye.xy) * vec4(paint, 1.0);
         return;

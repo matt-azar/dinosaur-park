@@ -219,3 +219,47 @@ fn chosen(_: ?*anyopaque, paths: [*c]const [*c]const u8, _: c_int) callconv(.c) 
     ev.user.data1 = if (paths == null) null else sdl.SDL_strdup(paths[0]);
     if (!sdl.SDL_PushEvent(&ev)) sdl.SDL_free(ev.user.data1);
 }
+
+/// Create two named checkpoints. No normal save is overwritten and a full
+/// disk during the second write leaves the player in the original park.
+pub fn sandboxCopy(scene: anytype) !void {
+    const w = scene.world;
+    if (w.progress.mode != .park or w.scenario.id != .none or w.research == null) return error.NormalParkRequired;
+    const store = try getStore(scene);
+    const b = &scene.ui.browser;
+    const summary = scene.session.summary();
+    const original = try w.checkpoint(store.alloc);
+    defer store.alloc.free(original);
+    const normal = try store.put(b.park, b.current, .manual, null, "Park before sandbox", summary, original);
+
+    // Sandbox saves have no locked research section. Clear the borrowed
+    // section too, otherwise a second checkpoint inherits the original.
+    var studies = w.research.?;
+    const input = w.input.research;
+    const progress = w.progress;
+    const story = w.story;
+    const advisers = w.advisers;
+    w.input.research = &.{};
+    w.research = null;
+    w.progress = .{ .mode = .sandbox };
+    w.story = .{ .memory = story.memory };
+    w.advisers = .{};
+    errdefer {
+        w.research = studies;
+        w.input.research = input;
+        w.progress = progress;
+        w.story = story;
+        w.advisers = advisers;
+        b.select(&normal);
+    }
+    const bytes = try w.checkpoint(store.alloc);
+    defer store.alloc.free(bytes);
+    const row = try store.put(store.newId(), 0, .manual, null, "Sandbox copy", summary, bytes);
+    studies.deinit();
+    b.park = row.park;
+    b.select(&row);
+    scene.ui.panel = .none;
+    scene.ui.scroll = 0;
+    scene.ui.notice_ui = .{};
+    scene.audio.hush();
+}

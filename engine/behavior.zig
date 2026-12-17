@@ -160,6 +160,15 @@ pub fn state(d: *const animal.Dino) State {
     return @fromBackingInt(@intFromFloat(d.state));
 }
 
+/// Both AI and player turns respect the animal's head and tail near a fence.
+pub fn orient(g: Ground, d: *animal.Dino, heading: f64) void {
+    var shapes: [3]Shape = undefined;
+    const body = Animals.bodyOf(d, &shapes);
+    var fences: park.map.Fences = .{};
+    Animals.fencesNear(g, d, body, 0, &fences);
+    _ = Animals.bodyTo(g, d, body, &fences, d.x, d.z, heading);
+}
+
 pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
     hunting.forget(d);
     // A challenge or defense can interrupt a neighbor after it already
@@ -462,11 +471,7 @@ pub const Routine = struct {
 
     pub fn facePoint(self: *Routine, x: f64, z: f64) void {
         const d = self.d;
-        var shapes: [3]Shape = undefined;
-        const body = Animals.bodyOf(d, &shapes);
-        var fences: park.map.Fences = .{};
-        Animals.fencesNear(self.g, d, body, 0, &fences);
-        _ = Animals.bodyTo(self.g, d, body, &fences, d.x, d.z, std.math.atan2(x - d.x, z - d.z));
+        orient(self.g, d, std.math.atan2(x - d.x, z - d.z));
     }
 
     fn drinkingEdge(self: *Routine) i64 {

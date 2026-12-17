@@ -68,7 +68,7 @@ const Batch = @import("dinos.zig").DinoBatch;
 const Target = @import("hunting.zig").Target;
 
 /// Carcass.nearest. Pigs eat goat and dinosaur carrion, never other pigs.
-/// They leave the latter's larger meals alone while dinosaurs are nearby.
+/// They leave a dinosaur carcass alone while living dinosaurs are nearby.
 pub fn carrion(b: *Batch, a: *const an.Stock, player: bool) ?Target {
     const k = b.kernel;
     const g = an.Ground.now();

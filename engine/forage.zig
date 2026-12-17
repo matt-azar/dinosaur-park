@@ -12,18 +12,31 @@ const supplies = @import("camp_supplies.zig");
 const Text = []const u8;
 
 pub const Water = enum { dry, sea, fresh };
-pub fn water(x: f64, z: f64) Water {
+const Spot = struct { kind: Water, heading: ?f64 = null };
+fn waterSpot(x: f64, z: f64) Spot {
     const m = &park.world.get().map;
     const c = m.cellOf(x, z);
-    var result: Water = .dry;
+    var result = Spot{ .kind = .dry };
     for (0..3) |j| for (0..3) |i| {
         const cx = c.x + @as(i64, @intCast(i)) - 1;
         const cz = c.z + @as(i64, @intCast(j)) - 1;
         if (!m.inBounds(cx, cz) or !m.isWater(cx, cz) or m.isBridge(cx, cz)) continue;
-        if (!m.isSea(cx, cz)) return .fresh;
-        result = .sea;
+        if (!m.isSea(cx, cz)) {
+            if (cx == c.x and cz == c.z) return .{ .kind = .fresh };
+            const center = m.cellCenter(cx, cz);
+            return .{ .kind = .fresh, .heading = std.math.atan2(center.x - x, center.z - z) };
+        }
+        result.kind = .sea;
     };
     return result;
+}
+
+pub fn water(x: f64, z: f64) Water {
+    return waterSpot(x, z).kind;
+}
+
+pub fn waterHeading(x: f64, z: f64) ?f64 {
+    return waterSpot(x, z).heading;
 }
 
 /// Shared by harvesting, hand picking and player-controlled pigs.

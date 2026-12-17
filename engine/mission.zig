@@ -95,6 +95,13 @@ fn move(s: *Simulation, i: scenario.Input) !void {
     const z = (@cos(i.yaw) * i.forward + @sin(i.yaw) * i.side) / length;
     if (st.id == .pig) try wildlife.steerStock(s, st.stock, x, z, i.running) else try wildlife.steer(s, st.subject.?, x, z, i.running);
     st.input = i;
+    if (st.id == .rex) {
+        const action = &s.population.?.herd.plans[st.subject.?.index].wild.manual;
+        if (action.action == .strike) {
+            action.dx = @sin(i.yaw);
+            action.dz = @cos(i.yaw);
+        }
+    }
 }
 
 // Keep primary-click actions tied to the player's view. The compass leads
@@ -155,9 +162,7 @@ pub fn control(s: *Simulation, action: scenario.Action) !void {
             if (st.id == .pig) {
                 if (!try wildlife.strikeStock(s, st.stock, x, z)) return error.AnimalBusy;
             } else {
-                const d = subject(s, st.subject.?) orelse return error.MissingMissionAnimal;
                 if (!try wildlife.strike(s, st.subject.?, x, z)) return error.AnimalBusy;
-                if (distance(d, &st.runner) <= 4.5 and facing(s, st.runner.x, st.runner.z)) st.runner.caught = true;
             }
         },
         else => return error.InvalidMissionAction,
@@ -228,6 +233,7 @@ pub fn step(s: *Simulation) !void {
                 if (st.elapsed >= @import("economy.zig").dayTicks(s.catalog.?.data())) return finish(s, .none);
             } else {
                 const d = subject(s, st.subject.?) orelse return finish(s, .animal_died);
+                st.runner.caught = s.population.?.herd.ecology.traveler.caught;
                 if (st.runner.caught) return finish(s, .none);
                 evade(s, d);
             }

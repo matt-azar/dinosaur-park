@@ -24,6 +24,7 @@ pub const Request = union(enum) {
     read,
     decide: Decision,
     confront,
+    summon,
 
     pub fn validate(r: Request) !void {
         switch (r) {
@@ -346,6 +347,11 @@ pub fn apply(s: *Sim, r: Request, id: u64) anyerror!Text {
         },
         .decide => |decision| try plot.decide(s, decision),
         .confront => try giant.confront(s),
+        .summon => {
+            if (s.progress.mode != .sandbox) return error.SandboxRequired;
+            if (st.moby.active()) return error.GiantAlreadyHere;
+            if (!giant.summon(s, 0)) return error.NoDryGround;
+        },
     }
     return @tagName(r);
 }
@@ -356,6 +362,7 @@ pub fn advance(s: *Sim) !void {
         s.story.talk = null;
     };
     if (s.time.tick % HZ == 0 or s.time.tick == 1) s.story.memory.settle(s);
+    if (s.progress.mode == .sandbox and s.story.moby.active()) return giant.advance(s);
     if (!active(s)) return;
     try plot.advance(s);
     try giant.advance(s);

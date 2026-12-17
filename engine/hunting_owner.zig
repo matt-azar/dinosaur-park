@@ -37,6 +37,10 @@ pub const Traveler = struct {
     z: f64 = 0,
     swimming: bool = false,
     stock: ?usize = null,
+    // In The Tables Turn the hidden player steers the rex. The nearby
+    // runner is evaluated only when this row's jaws actually close.
+    runner_for: ?usize = null,
+    caught: bool = false,
     fire: bool = false,
     seen: f64 = 1,
     breeze: Wind = .{ .x = 0, .z = 0, .strength = 0 },
@@ -74,6 +78,11 @@ pub fn prepare(s: *Sim) void {
     t.* = .{};
     const p = &s.owner;
     const m = &park.world.get().map;
+    if (s.scenario.id == .rex) {
+        const h = s.scenario.subject orelse return;
+        t.* = .{ .runner_for = h.index, .x = s.scenario.runner.x, .z = s.scenario.runner.z };
+        return;
+    }
     // On land, normal livestock selection applies. In water only the
     // played stock can leave the land graph and be pursued by swimmers.
     if (s.scenario.id == .pig) {

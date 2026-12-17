@@ -73,6 +73,30 @@ pub const Gene = struct {
         return self.build >= 0.5 and self.build <= 1.5 and self.pace >= 0.5 and self.pace <= 1.5 and self.life_factor >= 0.8 and self.life_factor <= 1.2;
     }
 };
+/// Shared by AnimalControl and the skeleton. Impact is 34 percent into
+/// each model's own cycle, including the slow Tyrannosaurus bite.
+pub const Bite = struct {
+    pub const raptor = 0.59;
+    pub const theropod = 0.84;
+    pub const tyrannosaur = 1.12;
+    pub const spinosaur = 0.92;
+    pub const crocodilian = 1.03;
+    pub const pterosaur = 0.69;
+    pub const pig = 0.8;
+
+    pub fn period(kind: SpeciesId) f64 {
+        return switch (kind) {
+            .deinonychus => raptor,
+            .allosaurus => theropod,
+            .tyrannosaurus => tyrannosaur,
+            .spinosaurus => spinosaur,
+            .deinosuchus => crocodilian,
+            .quetzalcoatlus => pterosaur,
+            else => 0.8,
+        };
+    }
+};
+
 pub const Manual = struct {
     action: enum(u8) { none, eat, drink, strike } = .none,
     remaining: f64 = 0,

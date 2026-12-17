@@ -6,6 +6,7 @@ const pose = park.pose;
 const shared = park.pose_apply;
 const Dino = park.animals.Dino;
 const Behavior = @import("../behavior.zig").State;
+const Bite = @import("../ecology.zig").Bite;
 const bounds = @import("bounds.zig");
 const data = @import("model_data.zig");
 const geo = @import("mesh.zig");
@@ -28,17 +29,17 @@ const Profile = struct {
 
 const profiles = [_]Profile{
     .{ .name = "hadrosaur", .feet = .broad, .graze = 0.6, .gait = .{ 0.88, 0.012, 0.014 } },
-    .{ .name = "raptor", .feet = .splayed_toes, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ 0.59, 0.15, 0.18, 0.22 } },
+    .{ .name = "raptor", .feet = .splayed_toes, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ Bite.raptor, 0.15, 0.18, 0.22 } },
     .{ .name = "thescelosaur", .graze = 0.65, .gait = .{ 0.98, 0.005, 0.016 } },
-    .{ .name = "crocodilian", .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ 1.03, 0.12, 0.28, 0.035 } },
+    .{ .name = "crocodilian", .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ Bite.crocodilian, 0.12, 0.28, 0.035 } },
     .{ .name = "stegosaur", .graze = 0.25, .gait = .{ 0.78, 0.018, 0.016 } },
-    .{ .name = "theropod", .graze = 0.75, .gait = .{ 0.99, 0.010, 0.018 }, .hunt = .{ 0.84, 0.16, 0.15, 0.19 } },
+    .{ .name = "theropod", .graze = 0.75, .gait = .{ 0.99, 0.010, 0.018 }, .hunt = .{ Bite.theropod, 0.16, 0.15, 0.19 } },
     .{ .name = "ankylosaur", .graze = 0.2, .gait = .{ 0.86, 0.022, 0.018 } },
     .{ .name = "ceratopsian", .graze = 0.3, .gait = .{ 0.90, 0.016, 0.013 } },
-    .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ 0.69, 0.09, 0.07, 0.26 } },
+    .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ Bite.pterosaur, 0.09, 0.07, 0.26 } },
     .{ .name = "sauropod", .graze = 0.25, .gait = .{ 0.87, 0.014, 0.012 } },
-    .{ .name = "spinosaur", .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ 0.92, 0.31, 0.15, 0.14 }, .grip = -0.18 },
-    .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ 1.12, 0.44, 0.12, 0.17 }, .grip = -0.18 },
+    .{ .name = "spinosaur", .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.31, 0.15, 0.14 }, .grip = -0.18 },
+    .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ Bite.tyrannosaur, 0.44, 0.12, 0.17 }, .grip = -0.18 },
 };
 
 pub fn sizeOf(d: *const Dino, growth: @import("../dinos.zig").Growth) f64 {
@@ -93,6 +94,9 @@ pub const Input = struct {
             .watch => .watch,
             .investigate => .investigate,
             .hunt => blk: {
+                // A played animal commits to the whole motion even when
+                // it misses and has no AI target.
+                if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_CONTROLLED != 0) break :blk .bite;
                 if (d.has(park.spatial.STALKING)) break :blk .stalk;
                 // Routine.hunt clears the route for each bite. Finish closing
                 // the jaws even if the target escapes on the following tick.
@@ -725,6 +729,10 @@ test "dinosaur rigs take signed speed and hunting stages from the live row" {
     try t.expectEqual(Action.bite, input.activity(&state, 1));
     state.hunt_s = 0.5;
     try t.expectEqual(Action.rush, input.activity(&state, 1));
+    d.dflags = park.animals.DF.DF_CONTROLLED;
+    d.target = -1;
+    try t.expectEqual(Action.bite, input.activity(&state, Bite.tyrannosaur));
+    d.dflags = 0;
     d.state = @backingInt(Behavior.to_food);
     try t.expectEqual(Action.kill, input.activity(&state, 1));
     d.state = @backingInt(Behavior.eat);

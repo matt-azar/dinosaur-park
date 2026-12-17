@@ -94,6 +94,13 @@ void main() {
         float lum = dot(paint, vec3(0.3,0.5,0.2));
         paint = mix(paint, lum*vec3(1.45,1.12,0.58), 0.65*climate.z);
     }
+    if (hud && normal.z == -1.0) {
+        // Translucent map marks use normal.x for coverage.
+        to_eye = normal;
+        start = -4.0;
+        haze = vec4(0.0);
+        return;
+    }
     if (hud && normal.z == 1.0) {
         // HUD rectangles and glyphs share one ordered stream. For an
         // atlas quad the normal field carries its UV coordinates.

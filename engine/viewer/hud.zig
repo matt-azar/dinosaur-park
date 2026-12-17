@@ -50,7 +50,7 @@ const brushes = @import("edit.zig").brushes;
 const Text = []const u8;
 const print = std.fmt.bufPrint;
 
-pub const Page = enum { game, graphics, settings, sound, controls };
+pub const Page = enum { game, graphics, settings, sound, controls, sandbox };
 pub const Level = enum { master, effects, ambience, ui, music, speech };
 pub const Panel = enum { none, inventory, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
@@ -142,6 +142,8 @@ pub const Action = union(enum) {
     notices,
     scale: f32,
     page: Page,
+    sandbox_copy,
+    grant: u32,
     rebind: usize,
     scroll: i32,
     advice_action: usize,
@@ -848,7 +850,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try @import("scenario.zig").browse(c);
     } else if (ui.menu != null) {
         _ = c.area(0, 0, c.width, c.height, .block);
-        try @import("menu.zig").draw(c);
+        try @import("menu.zig").draw(c, world);
     } else if (world != null and ui.challenge.modal(world.?)) {
         try @import("scenario.zig").dialog(c, world.?);
     } else if (world != null and world.?.scenario.mission() and world.?.scenario.status == .running) {
@@ -883,7 +885,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                 }
                 if (w.isReserve()) try @import("range.zig").draw(c, info, w, tools) else try @import("palette.zig").draw(c, info, w, tools);
                 if (ui.placing_owner) try @import("walk.zig").hint(c);
-                if (ui.measuring) try @import("ruler.zig").draw(c,orbit);
+                if (ui.measuring) try @import("ruler.zig").draw(c, orbit);
                 try panels(c, w);
             }
             if (info.following) |id| if (ui.panel == .none) {
@@ -903,7 +905,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         } else try @import("story.zig").encounter(c, w);
     };
     if (ui.remaining > 0) {
-        const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else @as(f32, 85);
+        const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
         const x = if (ui.panel != .none and c.width > 1050) c.width - 417 else (c.width - 400) * 0.5;
         try c.box(x, y, 400, 34, 8, teal);
         try c.centered(x, y + 10, 400, ui.notice[0..ui.notice_len], 13, paper);

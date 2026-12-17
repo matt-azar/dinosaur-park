@@ -72,3 +72,11 @@ To repeat the one-time conversion, make a fresh staging directory with a `wildli
 ## Limits
 
 The simulation keeps plant reserves and crop pressure separately from tree rendering. Individual bare branches are still a rendering task. See [the reserve handoff](engine-reserve.md) for population history and long-run balance.
+
+## Played animals
+
+Both mission animals carry input through the fixed-step simulation. The pig uses the owner's barrier checks one axis at a time, takes up to two meters per second in water and returns to land without being removed by the herd. It can graze, scavenge goat or dinosaur remains, forage seasonal fruit and drink from fresh water. Feeding and drinking require standing still. Held movement now keeps steering the Tyrannosaurus beyond its first waypoint.
+
+Ordinary land hunts include played livestock, even when a mission has only one pig. The rare-herd rule still protects the last breeding animals elsewhere. This is an intentional exception to the population threshold so that the 32 carnivores in A Day in the Reeds can pursue their intended prey. In water the pig replaces the hidden owner in the swimming pursuit. A focused check started with the actual mission herd on seed 8 and moved only the pig to a lake, saved during a swim, reloaded, and observed the Deinosuchus close to under eight meters and end the mission. As the generated terrain differs, this used cell 40,32 in place of the shipping test's 83,84.
+
+The animal controls and skeleton share the six hunting cycles. The Tables Turn waits for jaw contact at 34 percent of a 1.12-second cycle. It checks the runner's current position, approach and clear ground at that point. The mission test saved after five ticks, resumed and caught the runner on tick six. A second trial turned away mid-bite and confirmed the miss consumed a full cycle.

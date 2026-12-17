@@ -6,6 +6,8 @@ const Sim = @import("simulation.zig").Simulation;
 const Batch = @import("dinos.zig").DinoBatch;
 const Handle = @import("entities.zig").Handle;
 const Manual = @import("ecology.zig").Manual;
+const Bite = @import("ecology.zig").Bite;
+const orient = @import("behavior.zig").orient;
 const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
 const plants = @import("wild_plants.zig");
@@ -235,10 +237,7 @@ pub fn moveStock(s: *Sim, dt: f64) void {
 }
 
 fn fresh(x: f64, z: f64) bool {
-    const g = an.Ground.now();
-    const cx = g.cellOf(x);
-    const cz = g.cellOf(z);
-    return (g.m.isWater(cx, cz) and !g.m.isSea(cx, cz)) or g.byWater(cx, cz, true);
+    return forage.water(x, z) == .fresh;
 }
 fn beginDrink(a: *Manual, x: f64, z: f64) bool {
     if (!fresh(x, z) or a.action != .none or a.dx != 0 or a.dz != 0) return false;
@@ -249,6 +248,7 @@ pub fn drink(s: *Sim, h: Handle) !bool {
     const b = try take(s, h);
     const d = b.kernel.dinoRow(h.index);
     if (!beginDrink(&b.plans[h.index].wild.manual, d.x, d.z)) return false;
+    if (forage.waterHeading(d.x, d.z)) |yaw| orient(an.Ground.now(), d, yaw);
     d.state = 5;
     return true;
 }
@@ -257,6 +257,7 @@ pub fn drinkStock(s: *Sim, n: u32) !bool {
     const b = &s.population.?.herd;
     const a = b.kernel.stockRow(i);
     if (!beginDrink(&b.stock.social[i].manual, a.x, a.z)) return false;
+    if (forage.waterHeading(a.x, a.z)) |yaw| a.heading = yaw;
     a.state = ST.ST_DRINK;
     return true;
 }
@@ -276,6 +277,7 @@ pub fn feed(s: *Sim, h: Handle) !bool {
         const food = hunting.nearest(b, d, p, r) orelse return false;
         if (food.living() or !food.canTouch(d, p)) return false;
         food.choose(d, p);
+        if (food.distance(d) > 0.1) orient(g, d, std.math.atan2(food.x - d.x, food.z - d.z));
     } else {
         const cx = g.cellOf(d.x);
         const cz = g.cellOf(d.z);
@@ -322,10 +324,10 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
     return true;
 }
 
-fn strikeStart(a: *Manual, dx: f64, dz: f64, heading: f64) bool {
+fn strikeStart(a: *Manual, dx: f64, dz: f64, heading: f64, period: f64) bool {
     if (a.action == .strike) return false;
     const length = an.hyp(dx, dz);
-    a.* = .{ .action = .strike, .remaining = 0.8, .dx = if (length > 1e-7) dx / length else @sin(heading), .dz = if (length > 1e-7) dz / length else @cos(heading) };
+    a.* = .{ .action = .strike, .remaining = period, .dx = if (length > 1e-7) dx / length else @sin(heading), .dz = if (length > 1e-7) dz / length else @cos(heading) };
     return true;
 }
 pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
@@ -333,7 +335,7 @@ pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
     const b = try take(s, h);
     const d = b.kernel.dinoRow(h.index);
     const p = &b.plans[h.index];
-    if (!d.has(sp.CARNIVORE) or !strikeStart(&p.wild.manual, dx, dz, d.heading)) return false;
+    if (!d.has(sp.CARNIVORE) or !strikeStart(&p.wild.manual, dx, dz, d.heading, Bite.period(p.wild.kind))) return false;
     p.route.clear();
     d.state = DS.DS_HUNT;
     return true;
@@ -343,7 +345,7 @@ pub fn strikeStock(s: *Sim, n: u32, dx: f64, dz: f64) !bool {
     const i = try takeStock(s, n);
     const b = &s.population.?.herd;
     const a = b.kernel.stockRow(i);
-    if (a.kind != sp.PIG or !strikeStart(&b.stock.social[i].manual, dx, dz, a.heading)) return false;
+    if (a.kind != sp.PIG or !strikeStart(&b.stock.social[i].manual, dx, dz, a.heading, Bite.pig)) return false;
     b.kernel.giveUp(i, a);
     a.state = ST.ST_DEFEND;
     return true;
@@ -353,6 +355,20 @@ fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64) v
     const g = an.Ground.now();
     const k = b.kernel;
     const reach: f64 = if (stock) 1.5 else 3.4 * b.plans[row].growth.scale * b.plans[row].growth.build * (0.4 + 0.6 * k.dinoRow(row).growth);
+    const period = if (stock) Bite.pig else Bite.period(b.plans[row].wild.kind);
+    // MissionOwner is independent of the wildlife registry. The player
+    // may turn, miss, or lose reach while the jaws are still opening.
+    const runner = &b.ecology.traveler;
+    if (!stock and runner.runner_for == row) {
+        const dx = runner.x - x;
+        const dz = runner.z - z;
+        const gap = an.hyp(dx, dz);
+        if (gap < reach + 1.2 and dx * manual.dx + dz * manual.dz >= gap * 0.5 and g.clear(x, z, runner.x, runner.z)) {
+            runner.caught = true;
+            if (gap > 0.1) orient(g, k.dinoRow(row), std.math.atan2(dx, dz));
+            return;
+        }
+    }
     var near = k.index.near(x, z, reach + 7);
     var best = std.math.inf(f64);
     var victim: ?sp.Entry = null;
@@ -363,28 +379,38 @@ fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64) v
         const dx = entry.x - x;
         const dz = entry.z - z;
         const dist = an.hyp(dx, dz);
-        const radius: f64 = if (dinosaur) k.dinoRow(entry.row()).girth else 1.2;
-        if (dist >= best or dist > reach + radius or dx * manual.dx + dz * manual.dz < dist * 0.5 or !g.clear(x, z, entry.x, entry.z)) continue;
+        const prey = if (dinosaur) k.dinoRow(entry.row()) else null;
+        const priority = !stock and !dinosaur;
+        const previous = if (victim) |v| v.kind() != sp.DINO else false;
+        if (previous and !priority) continue;
+        const radius: f64 = if (prey) |other| blk: {
+            if (stock) break :blk other.girth;
+            const plan = &b.plans[entry.row()];
+            const bulk = b.ecology.species[plan.wild.species].bulk * (0.4 + 0.6 * other.growth);
+            break :blk 1.2 + 1.5 * bulk;
+        } else 1.2;
+        if ((priority == previous and dist >= best) or dist > reach + radius or dx * manual.dx + dz * manual.dz < dist * 0.5 or !g.clear(x, z, entry.x, entry.z)) continue;
         best = dist;
         victim = entry;
     }
     const hit = victim orelse return;
     const i = hit.row();
+    if (!stock and best > 0.1) orient(g, k.dinoRow(row), std.math.atan2(hit.x - x, hit.z - z));
     if (stock) {
-        _ = damage.hurt(b, i, 6 * 0.8, null);
+        _ = damage.hurt(b, i, 6 * period, null);
     } else if (hit.kind() == sp.DINO) {
-        _ = damage.bite(b, row, i, 0.8 * 0.6);
+        _ = damage.bite(b, row, i, period * 0.6);
     } else {
         const target = hunting.Target{ .row = i, .x = hit.x, .z = hit.z, .cell = 0, .kind = .alive, .fleeing = false };
-        if (target.bite(b, k.dinoRow(row), &b.plans[row], 0.8 * 0.6)) {
+        if (target.bite(b, k.dinoRow(row), &b.plans[row], period * 0.6)) {
             b.ecology.kills += 1;
             b.plans[row].wild.kills +|= 1;
         }
     }
 }
 
-fn atImpact(before: f64, after: f64) bool {
-    const when = 0.8 * (1 - impact);
+fn atImpact(before: f64, after: f64, period: f64) bool {
+    const when = period * (1 - impact);
     return before > when and after <= when;
 }
 
@@ -407,7 +433,12 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
                 } else a.remaining = 0;
             } else if (!try plants.eat(b, d, p, dt)) a.remaining = 0;
         },
-        .strike => if (atImpact(before, a.remaining)) contact(b, i, false, a.*, d.x, d.z),
+        .strike => {
+            const yaw = std.math.atan2(a.dx, a.dz);
+            const diff = @mod(yaw - d.heading + std.math.pi, 2 * std.math.pi) - std.math.pi;
+            orient(g, d, d.heading + std.math.clamp(diff, -1.6 * dt, 1.6 * dt));
+            if (atImpact(before, a.remaining, Bite.period(p.wild.kind))) contact(b, i, false, a.*, d.x, d.z);
+        },
     }
     if (a.action != .none and a.remaining <= 1e-8) {
         a.* = .{};
@@ -446,7 +477,10 @@ fn stockTick(b: *Batch, i: usize, dt: f64) void {
                 if (stock_food.carrion(b, a, true)) |meal| stock_food.takeMeat(b, a, meal, dt) else manual.remaining = 0;
             } else if (a.state == ST.ST_GRAZE and k.eat(a, dt / k.tune.Game_DAY_LENGTH) >= 2) manual.remaining = 0;
         },
-        .strike => if (atImpact(before, manual.remaining)) contact(b, i, true, manual.*, a.x, a.z),
+        .strike => {
+            a.heading = std.math.atan2(manual.dx, manual.dz);
+            if (atImpact(before, manual.remaining, Bite.pig)) contact(b, i, true, manual.*, a.x, a.z);
+        },
     }
     if (manual.action != .none and manual.remaining <= 1e-8) {
         manual.* = .{};

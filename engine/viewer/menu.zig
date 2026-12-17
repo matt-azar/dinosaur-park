@@ -13,7 +13,9 @@ const inset = 28;
 const inner = width - 2 * inset;
 pub const page_size = 8;
 
-pub fn draw(c: anytype) !void {
+const Sim = @import("../simulation.zig").Simulation;
+
+pub fn draw(c: anytype, world: ?*const Sim) !void {
     const at_title = c.ui.at_title;
     var page = c.ui.menu orelse return;
     if (at_title and page == .game) page = .graphics;
@@ -25,14 +27,20 @@ pub fn draw(c: anytype) !void {
     try c.title(x + 64, y + 25, if (at_title) "Settings" else "Park paused", 23, teal);
     try c.button(x + inner - 126, y + 20, 126, 38, if (at_title) "Back" else "Resume", .close, true);
 
-    const tab: f32 = if (at_title) 135 else 106;
-    if (!at_title) try c.button(x, y + 74, tab, 36, "Game", .{ .page = .game }, page == .game);
-    for ([_]@import("hud.zig").Page{ .graphics, .settings, .sound, .controls }, [_][]const u8{ "Graphics", "Interface", "Sound", "Controls" }, 0..) |tag, label, i| {
-        const pos = x + inner - tab - @as(f32, @floatFromInt(3 - i)) * (tab + 8);
-        try c.button(pos, y + 74, tab, 36, label, .{ .page = tag }, page == tag);
+    const allow = if (world) |s| s.catalog != null and (s.progress.mode == .park or s.progress.mode == .sandbox) and s.scenario.id == .none else false;
+    if (page == .sandbox and !allow) page = if (at_title) .graphics else .game;
+    const tabs = [_]@import("hud.zig").Page{ .game, .graphics, .settings, .sound, .controls, .sandbox };
+    const labels = [_][]const u8{ "Game", "Graphics", "Interface", "Sound", "Controls", "Sandbox" };
+    const first: usize = @intFromBool(at_title);
+    const last: usize = if (allow) tabs.len else tabs.len - 1;
+    const step = (inner + 6) / @as(f32, @floatFromInt(last - first));
+    for (tabs[first..last], labels[first..last], 0..) |tag, label, i| {
+        const pos = x + @as(f32, @floatFromInt(i)) * step;
+        try c.button(pos, y + 74, step - 6, 36, label, .{ .page = tag }, page == tag);
     }
     switch (page) {
         .game => try game(c, x, y),
+        .sandbox => try sandbox(c, world.?, x, y),
         .graphics => try graphics(c, x, y),
         .settings => try settings(c, x, y),
         .controls => try controls(c, x, y),
@@ -210,4 +218,36 @@ fn sound(c: anytype, x: f32, y: f32) !void {
         try c.centered(x + 500, top + 9, 64, try std.fmt.bufPrint(&buf, "{d}%", .{value}), 13, teal);
     }
     try c.centered(x, y + 475, inner, "Move closer to hear individual animals, vehicles and conversations.", 12, teal);
+}
+
+fn sandbox(c: anytype, w: *const Sim, x: f32, y: f32) !void {
+    const print = std.fmt.bufPrint;
+    var buf: [96]u8 = undefined;
+    if (w.progress.mode == .park) {
+        try c.title(x, y + 148, "Try this park in Sandbox", 20, teal);
+        try c.text(x, y + 192, "Keep your current park and open a separate copy of the island.", 14, ink);
+        try c.text(x, y + 220, "The copy keeps your guests, buildings, animals and accounts.", 14, ink);
+        try c.text(x, y + 248, "All development and species are available, with grants and Moby.", 14, ink);
+        try c.rect(x, y + 293, inner, 1, sand);
+        try c.text(x, y + 320, "Continue research, the story and achievements in the original park.", 14, umber);
+        try c.text(x, y + 347, "Choose Load to return to it at any time.", 14, umber);
+        try c.button(x, y + 399, 270, 42, "Save and open sandbox copy", .sandbox_copy, true);
+        return;
+    }
+    try c.title(x, y + 143, "Grants", 19, teal);
+    try c.text(x + 152, y + 147, try print(&buf, "Cash   \u{24}{d}", .{w.economy.?.cash}), 15, ink);
+    try c.text(x, y + 180, "Grants have their own line in Finances and don’t count as profit.", 14, ink);
+    for ([_]u32{ 10000, 100000, 1000000 }, [_][]const u8{ "+$10,000", "+$100,000", "+$1,000,000" }, 0..) |amount, label, i| {
+        try c.button(x + 192 * @as(f32, @floatFromInt(i)), y + 212, 180, 39, label, .{ .grant = amount }, false);
+    }
+    try c.rect(x, y + 276, inner, 1, sand);
+    try c.title(x, y + 298, "Park development", 18, teal);
+    try c.text(x, y + 332, "Every project and dinosaur species is unlocked in Sandbox.", 14, ink);
+    try c.text(x, y + 361, "This park is excluded from achievements and the story.", 14, umber);
+    if (w.story.moby.active()) {
+        try c.text(x, y + 418, "Moby is already on the island.", 15, teal);
+    } else {
+        try c.button(x, y + 405, 180, 40, "Release Moby", .{ .story = .summon }, false);
+        try c.text(x + 195, y + 417, "The white rex can damage exhibits.", 13, umber);
+    }
 }

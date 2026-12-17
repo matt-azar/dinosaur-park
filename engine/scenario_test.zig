@@ -130,6 +130,11 @@ test "scenario mission objectives freeze the time trial and reject park actions"
                 s.scenario.runner.z = hero.z;
                 try s.submit(.{ .scenario = .{ .input = .{ .yaw = std.math.pi / 2.0, .ticks = 0 } } });
                 try s.submit(.{ .scenario = .catch_owner });
+                // Full-size Tyrannosaurus closes its jaws on tick six.
+                for (0..5) |_| try s.step();
+                try t.expectEqual(.running, s.scenario.status);
+                try t.expect(!s.scenario.runner.caught);
+                try game.restart();
             },
             .pig => {
                 try s.submit(.{ .scenario = .view });
@@ -147,6 +152,25 @@ test "scenario mission objectives freeze the time trial and reject park actions"
         try s.step();
         try t.expectEqual(stop, s.time.tick);
     }
+}
+
+test "scenario rex turning away during a bite leaves the runner free" {
+    var game = try Fixture.init(.rex, false);
+    defer game.deinit();
+    const s = &game.s;
+    try s.submit(.{ .scenario = .begin });
+    const player = scene.body(s).?;
+    s.scenario.runner.x = player.x + 2;
+    s.scenario.runner.z = player.z;
+    try s.submit(.{ .scenario = .{ .input = .{ .yaw = std.math.pi / 2.0, .ticks = 0 } } });
+    try s.submit(.{ .scenario = .catch_owner });
+    for (0..3) |_| try s.step();
+    try s.submit(.{ .scenario = .{ .input = .{ .yaw = -std.math.pi / 2.0, .ticks = 0 } } });
+    for (0..15) |_| try s.step();
+    try t.expectEqual(.running, s.scenario.status);
+    try t.expect(!s.scenario.runner.caught);
+    const row = s.scenario.subject.?.index;
+    try t.expectEqual(.none, s.population.?.herd.plans[row].wild.manual.action);
 }
 
 test "scenario exercises use the actual fences, forecasts, balance sheet and visitor lifetimes" {
