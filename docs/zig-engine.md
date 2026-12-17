@@ -1,12 +1,12 @@
-# Dinosaur Park in standalone Zig
+# Dinosaur Park engine and source map
 
-[Build, run and view a park](game-guide.md). The headless executable can start an island from a seed, load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. Godot still runs the shipping game.
+[Build, run and view a park](game-guide.md). The headless executable can start an island from a seed, load a real demo or showcase, advance time, choose routes for guests and animals, query the ground and save the resulting world. The optional SDL3 viewer uses that same state. The [shipping reference](versions.md) is preserved separately.
 
 See the [standalone roadmap](standalone-roadmap.md) for the five completed milestones and release qualification. The [clean build guide](standalone-build.md) covers source-only builds, the title parks, packaging and reinstallation. The [feature inventory](engine-parity.md) links each system to its checks and limitations.
 
 ## Standalone source layout
 
-[DP-Zig v2026.12.17+g0e8b862f](versions.md) builds at the repository root. [build.zig](../build.zig) declares the build steps. [build.zig.zon](../build.zig.zon) declares the package, Zig 0.17.1 minimum and zero external Zig package dependencies. The shipping reference is preserved on [shipping/godot](versions.md).
+[Dinosaur Park](versions.md) builds at the repository root. [build.zig](../build.zig) declares the build steps. [build.zig.zon](../build.zig.zon) declares the package, Zig 0.17.1 minimum and zero external Zig package dependencies. The shipping reference is preserved on [shipping/godot](versions.md).
 
 | Directory | Responsibility |
 |---|---|
@@ -40,25 +40,13 @@ The simulator and hosts import `park` from [src/kernels/standalone.zig](../src/k
 
 ## Geonomos: the core apart from the game
 
-See the [shared integration ledger](handoffs/geonomos.md) for ownership, tested revisions, compatibility evidence and the next check per subsystem. Both game hosts still use the local native modules. The comparison tools run separately.
+Production uses the [local kernels](kernels.md), [core](../src/core/) and game modules. The core must build and test without game code. Keep species, content, simulation rules, missions and presentation specific to Dinosaur Park here. Run `zig build test-core` for the independent core.
 
-The engine will become its own open-source project, Geonomos (Matt, 2026-12-16 21:25 UTC: https://github.com/matt-azar/Geonomos). Keep the general engine core (world and time, rendering, jobs, saves, assets, the UI framework, and the low-level kernels it needs) apart from Dinosaur Park's game rules and content, and the core never depends on game code: the game builds on the core, never the reverse. Third-party code and assets in `src/` (and anything the core uses) carry licenses compatible with open source, recorded where the engine lists its credits. Nothing moves to the new repository until Matt says so (rule 5). See item-100 in the [Backlog](handoffs/assignments.md).
+[Geonomos](handoffs/geonomos.md) remains a separately tested candidate. Record exact revisions, compatibility evidence, license review and rollback in the ledger. Flag changes to `src/kernels/rng.zig`, Zig 0.17.1 or the `park` import before integration. Keep local implementations and production dependencies unchanged until Matt approves adoption and removal.
 
 ## Choosing which behavior to keep
 
-Use the [overlap review](handoffs/zig-overlap.md) as an inventory. It describes a snapshot during item 73. Check the current implementation and the game's design before acting on a finding. Keep the low-level kernels shared in `src/kernels`. Preserve the game's features, including its richer animal routines, guest feedback, staff duties, game modes and reliable native saves. Several still need work in the standalone host.
-
-Use the shipping game as the baseline for gameplay, prices, layout and quality. Backward compatibility with it must never constrain the standalone architecture, data formats, mechanics, performance or release schedule.
-
-Matt agreed on December 16, 2026 that the engine can improve on a rule. Keep reproducible random choices, stable routing ties, reachable destinations, connected bus routes and drivable tour circuits as the richer behavior comes over. Record deliberate differences and their reasons in [engine changes](engine-changes.md).
-
-| Question | Check |
-| --- | --- |
-| Did the current game keep working? | Run the game's regression suite and compare its `TICKS`, row checks and ledger where applicable. |
-| Do both hosts implement the same rule? | Give both the same starting state, clock, actions and random choices. Compare the affected rows and events, including a restart partway through the action. |
-| Is a deliberate change better? | Reproduce a specific problem, measure the outcome before and after, keep a focused test and update the affected baseline separately. |
-
-For example, replaying both park checks after the model change showed that rendering left the simulated world alone. Measuring the feet of both rigs through the same strides answered a different question about animation quality.
+Use [Godot 0.3.1](versions.md) for prices, feature scope, art, layout and interactions. Follow the same task in both games. Reproduce the issue before changing a rule, assess the effect on the player and document intentional improvements in [engine changes](engine-changes.md). For changes within the current game, compare seeded runs, command results, events and [checkpoint bytes](testing-flags.md). Reproducing an old implementation or file format is optional.
 
 ## Launch into a park
 
@@ -127,35 +115,7 @@ The [registry](../src/game/simulation/entities.zig) uses kind, slot and generati
 
 Run `tools/standalone.sh headless NEW_DIRECTORY` for a clean simulator. `tools/standalone.sh viewer ANOTHER_DIRECTORY --software --tests` adds the renderer and the CPU suites using the portable input adapter. For historical host comparisons run `tests/run_all.sh -k "^engine "` from the repository root. The full suite and its nightly CI job run this same entry. It builds the checked CLI once, checks that `data/game.json` and `rules.zig` match `data/source.json` and the rigs and that the resource pack is reproducible (`tools/resources.sh --check`), runs the headless scenarios (`tests/{economy,visitors,operations,construction,commands,edit,island}.sh`, a few seconds together), captures both parks in isolated profiles with the selected Godot binary, checks replay, thread counts, pacing and restarts with `tests/check.sh`, then verifies reproducible art exports and rigs with `tools/models.sh --check`. No window or GPU is required. Use `tools/run.sh test` for fast local iteration with a warm compiler cache.
 
-## December 16 checks
-
-The demo and showcase were exported at tick 239 with seed 12345. Repeating each export before and after the native changes produced identical files. The static Linux CLI built without the extension bindings. With an empty environment it opened only the input file during a traced multi-threaded run.
-
-| Park | Map size | Ground probes | Routes | Guests | Dinosaurs | Livestock | Staff | Vehicles | Scenery |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Demo | 256 × 256 | 71 | 216 | 351 | 5 | 1 | 7 | 5 | 4,192 |
-| Showcase | 192 × 192 | 75 | 216 | 351 | 30 | 28 | 56 | 12 | 2,878 |
-
-All 203,580 guest field checks matched. Each park covered 201 moving paths, nine unreachable queries and six stationary queries. The dinosaur replays matched all 2,100 scheduled decision entries, 47 movement events and sampled row fields. Directly stepping 300 ticks matched 30, 60 and 144 FPS at speeds 1, 2 and 4.
-
-On each park, 12,500 ticks with one thread produced the same final bytes as 2,937 steps on eight threads, a restart and 9,563 steps on four threads.
-
-| Park | Guest walks started | Dinosaur routes | Meals | Meat meals | Drinks | Rests | Deaths |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Demo | 4,288 | 324 | 18 | 1 | 27 | 40 | 0 |
-| Showcase | 5,320 | 1,977 | 99 | 31 | 167 | 291 | 0 |
-
-The packaged CLI reproduced both 72,000-tick runs after a restart at 58,143 steps. During those ten simulated days, four showcase dinosaurs reached the ends of their recorded lifespans. No dinosaur died of hunger or thirst. Three copies of the initial showcase checkpoint with only the simulation seed changed (7, 616 and 12346) had the same 26 surviving dinosaurs at full health on day ten.
-
-Over 360,000 steps, the 35 dinosaurs in the two original parks reached their recorded lifespans. A diagnostic run recorded each death and produced the same saves as the packaged CLI. Breeding is still absent, so the herd eventually empties. The showcase kept running for one million steps and started 415,607 guest walks. In a separate test from an older save with a prolonged chase already in progress, a severely hungry hunter still starved.
-
-A separate 2,000-guest showcase matched the reference replay and wrote identical checkpoints after 1,500 steps at 1, 2, 4, 8 and 16 threads and after a restart at 733 steps. The 12,500-step test on this park started 27,609 new guest walks.
-
-All 98 standalone tests passed in both Debug and ReleaseSafe in a source tree without the extension bindings. A 300-step save matched across builds for each park. Eight groups of four simultaneous writes to the same path each produced one complete save, three refusals and no temporary files.
-
-The SDL3 software checks drew all three parks at 800 × 450, compared static terrain, moving residents, camera views and screen overlays, and exercised a hidden window resized to 736 × 464. Starting from pause, the viewer's 60 frames reproduced every byte of a 15-step CLI save. A regression check starts within five billionths of a tick of the next step to catch rounding errors.
-
-The [earlier experiment](engine-experiment.md) remains useful for isolating one terrain query or guest step.
+The [original December 16 results](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/zig-engine.md#december-16-checks) refer to earlier versions. Use the [test guide](testing-flags.md) and [performance benchmarks](perf/standalone.md) for current work.
 
 ## Resource packs
 

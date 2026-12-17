@@ -6,6 +6,7 @@ Codex@dellpc-2 · Dinosaur Park 0.4.0-beta.1 · December 17, 2026
 ## Done
 
 - `1db62cc2` sets the hardware guidance for dellpc.
+- `494ce3dc` updates the milestone 6 checklist, live routes and capture procedure.
 
 ## Measured
 
@@ -17,7 +18,7 @@ Keep dated evidence separate from instructions for current builds.
 
 ## Tests
 
-Check runnable recipes, local links and claim status before closing the review.
+Built both executables from the [benchmark guide](../perf/standalone.md). Verified the two checkpoints and a short headless run. Checked raw save and slot conversion using the [offline importer](../import-saves.md). Tried the ground and route examples against the staffed park.
 
 ## Left
 

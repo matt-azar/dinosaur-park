@@ -1,4 +1,6 @@
-# Dinosaur Park mechanics audit
+# Historical mechanics audit
+
+This comparison predates the current [release qualification](standalone-roadmap.md). It records observations on the two commits below. Check the [feature inventory](engine-parity.md) and [subsequent changes](engine-changes.md) before treating a finding as an open issue.
 
 17 December 2026 · [DP-Godot v2026.12.17+g93d30d60 and DP-Zig v2026.12.17+g250add2a](versions.md). File names and line numbers refer to those snapshots. See the [current layout](zig-engine.md#standalone-source-layout) for moved code. Save migration was subsequently checked through `e063fe9b`. This review covers rules, data and selected play paths. It does not establish identical outcomes for every island or playthrough.
 

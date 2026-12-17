@@ -189,10 +189,12 @@ The launcher keeps build output in `$PARK_BUILD_DIR` or `${XDG_CACHE_HOME:-$HOME
 
 ## Query the ground or find a path
 
+Use `starter.save` from [Run a park](#run-a-park). These routes cross six cells for a dinosaur and thirteen by bus.
+
 ```bash
-tools/run.sh ground demo.park 111.3 112.7
-tools/run.sh route demo.park dinosaur 376 381
-tools/run.sh route demo.park bus 376 381 12
+tools/run.sh ground starter.save 111.3 112.7
+tools/run.sh route starter.save dinosaur 2717 3357
+tools/run.sh route starter.save bus 1361 2897 12
 ```
 
 Ground coordinates are meters. Route endpoints are cell IDs in row order (`z * n + x`). Dinosaurs use weight 1. Vehicle and bus off-road weights range from 1 to 1,000. An empty path means no route.
@@ -294,7 +296,7 @@ Use **Load → Export** to make a portable `.save` copy under the profile's `exp
 
 ### Use the game's models
 
-The [model builder](handoffs/engine-art.md) combines original dinosaur rigs and neutral scene art directly. Use the same pack with any number of parks. In a normal checkout, start with the following commands after creating `showcase.save`.
+The [model builder](../assets/standalone/README.md) combines original dinosaur rigs and neutral scene art directly. Use the same pack with any number of parks. In a normal checkout, start with the following commands after creating `showcase.save`.
 
 ```bash
 tools/models.sh models.dp
@@ -321,7 +323,7 @@ Each of three views warms for two seconds, then pans through 0.6 radians for fiv
 ### Take a picture at a fixed tick
 
 ```bash
-tools/view.sh --shot showcase.park --models models.dp --output horns.png \
+./play --shot showcase.save --models models.dp --output horns.png \
   --camera 107.5,2.55,123.31,10,-0.52,0.22 --size 1440x810 --ticks 0 --frames 5
 ```
 
@@ -335,7 +337,7 @@ Use trusted captures. SHA-256 detects accidental damage and does not authenticat
 
 ## Regression checks
 
-Run `tests/run_all.sh -q` from a Git checkout for the standalone suite. The [test guide](testing-flags.md) shows how to verify a restart on a freshly seeded island. For archived capture pairs the extended checks are
+Run `tests/run_all.sh -q` from a Git checkout for the standalone suite. The [test guide](testing-flags.md) shows how to verify a restart on a freshly seeded island. For archived capture pairs set `out` to the directory containing `demo.park` and `showcase.park` and run
 
 ```bash
 tests/check.sh "$out/demo.park" "$out/showcase.park"

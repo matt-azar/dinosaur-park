@@ -16,6 +16,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 The first launch prepares the viewer SDK, compiles the game with Zig 0.17.1 and builds the local art pack and two starter parks. Allow time for downloads and compilation. See the [play guide](docs/game-guide.md#start-at-the-title) for controls, graphics, saving and missions.
 
+For an older JSON park, use the [offline save converter](docs/import-saves.md) on a copy.
+
 ## Run a park without a window
 
 ```sh
@@ -31,6 +33,6 @@ Run `zig build` from the repository root for the simulator at `zig-out/bin/park`
 
 - [Code map and documentation](docs/orientation.md) · [Simulation kernels](docs/kernels.md) · [Tests](docs/testing-flags.md) · [Graphics and performance](docs/perf/standalone.md)
 - [Clean builds](docs/standalone-build.md) · [Desktop](docs/standalone-desktop.md) · [Browser](docs/standalone-web.md)
-- [Versions and shipping reference](docs/versions.md) · [Game design](docs/principles.md) · [Art direction](docs/art-direction.md) · [Development log](DEVLOG.md)
+- [Versions and shipping reference](docs/versions.md) · [Game design](docs/principles.md) · [Art direction](docs/art-direction.md) · [Development log](DEVLOG.md) · [Earlier docs](docs/history.md)
 
 Use `tools/standalone.sh version` to name a build. The [shipping game](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) is preserved separately. All sources for the current game, including the local kernels, are here on `dev`.

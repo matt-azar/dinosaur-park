@@ -37,7 +37,7 @@ Both islands use seed 12345 and a side length of 192 cells. Keep the same saves 
 - **Park.** An authored sandbox layout supplies two entrances, a service plaza, 25 planted enclosures and 174 adult dinosaurs from all 12 species. Normal construction finishes the buildings and opens the park. The standard admission logic brings in whole paying parties at the default prices. The writer stops at the first tick with at least 1,000 guests. No one is inserted into a guest slot, kept from leaving or given an artificial route.
 - **Reserve.** The standard full stocking option starts with 1,104 dinosaurs and 396 livestock. The census counts living animals, excluding eggs and carcasses. The same 1,500 were alive after 960 ticks in the first headless trial. It recorded 84,303 animal decisions and 14,676 routes.
 
-On December 17 the park reached exactly 1,000 guests at tick 4,185. The 408 parties paid $248,625 in admissions, made 444 purchases, received 705 services and viewed exhibits 1,916 times. Both fixtures reproduced byte for byte and passed a save and reload check. Ticket sales and service volumes help distinguish a live park from a crowd posing for the camera.
+In the original December 17 run the park reached exactly 1,000 guests at tick 4,185. The 408 parties paid $248,625 in admissions, made 444 purchases, received 705 services and viewed exhibits 1,916 times. Both fixtures reproduced byte for byte and passed a save and reload check. A repeat on Dinosaur Park 0.4.0-beta.1 at `1db62cc2` reached the same population and ticket revenue with 430 purchases, 702 services and 1,972 views. Ticket sales and service volumes help distinguish a live park from a crowd posing for the camera.
 
 ## Run an installed Linux build
 
