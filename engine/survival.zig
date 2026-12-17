@@ -108,6 +108,9 @@ pub const State = struct {
     sites: std.ArrayList(stock.Site) = .empty,
     lockers: std.ArrayList(stock.Locker) = .empty,
     work: std.ArrayList(stock.Work) = .empty,
+    // Host observation of the last successful blow. A finished target
+    // has already left the map before the host drains its event.
+    impact: ?stock.Work = null,
 
     pub fn deinit(st: *State) void {
         st.sites.deinit(alloc);

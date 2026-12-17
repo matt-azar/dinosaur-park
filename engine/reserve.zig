@@ -35,8 +35,7 @@ pub fn clockMinutes(s: *const Simulation) u16 {
     return @intCast(minutes);
 }
 pub fn season(s: *const Simulation) @import("weather.zig").State {
-    const daylight = @import("economy.zig").dayTicks(s.catalog.?.data());
-    return @import("weather.zig").at(s.input.seed, daytimeTick(s.time.tick, daylight), 0, daylight);
+    return @import("weather.zig").reserveAt(s, s.time.tick);
 }
 pub fn advance(s: *Simulation) !void {
     const cycle = dayTicks(s);

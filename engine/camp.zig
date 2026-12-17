@@ -65,6 +65,7 @@ pub fn transfer(s: *Sim, into: bool, x: supplies.Transfer, event: *Event) !void 
     const n = if (into) bag.move(store, false, x) else store.move(bag, true, x);
     if (n == 0) return error.NothingToTransfer;
     event.value = n;
+    if (x.item == .wood) s.survival.impact = null;
     event.detail = @tagName(x.item);
     if (store.empty()) _ = list.orderedRemove(pos);
 }
@@ -364,6 +365,7 @@ pub fn harvest(s: *Sim, event: *Event) !void {
     mark.steps += 1;
     if (mark.steps < workSteps(mark)) {
         if (index < st.work.items.len) st.work.items[index] = mark else try st.work.append(alloc, mark);
+        st.impact = mark;
         event.detail = "working";
         event.value = workSteps(mark) - mark.steps;
         return;
@@ -397,6 +399,7 @@ pub fn harvest(s: *Sim, event: *Event) !void {
     const gained = @min(st.life.pack.room(.wood), wood);
     st.life.pack.wood += gained;
     st.records.timber +|= gained;
+    st.impact = mark;
     event.detail = "wood";
     event.value = gained;
 }

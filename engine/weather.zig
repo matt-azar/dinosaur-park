@@ -84,11 +84,32 @@ const Rain = struct {
 };
 
 pub fn at(seed: u64, tick: u64, alpha: f64, day_ticks: u64) State {
+    return calendar(seed, tick, alpha, day_ticks, day_ticks);
+}
+
+// Events.sim_tick continues to run at night, while Game.day_time and
+// Season.rate hold at dusk. Rain, lightning and clearing all use elapsed
+// seconds. Only the seasonal curve should stay fixed until dawn.
+pub fn reserveAt(s: *const @import("simulation.zig").Simulation, tick: u64) State {
+    const day = @import("reserve.zig").dayTicks(s);
+    const light = @import("economy.zig").dayTicks(s.catalog.?.data());
+    return calendar(s.input.seed, tick, 0, day, light);
+}
+
+fn seasonal(seconds: f64, day: f64, light: f64) f64 {
+    if (day == light) return swing(seconds / day);
+    const whole = @floor(seconds / day);
+    const elapsed = @min(seconds - whole * day, light - @import("clock.zig").TICK);
+    return swing(whole + elapsed / light);
+}
+
+fn calendar(seed: u64, tick: u64, alpha: f64, day_ticks: u64, light_ticks: u64) State {
+    const light = @as(f64, @floatFromInt(light_ticks)) / HZ;
     const year_ticks = day_ticks * days;
     const day = @as(f64, @floatFromInt(day_ticks)) / HZ;
     const now = (@as(f64, @floatFromInt(tick % year_ticks)) + alpha) / HZ;
     const date = tick % year_ticks / day_ticks;
-    const season = swing(now / day);
+    const season = seasonal(now, day, light);
     var state = State{
         .wet = date < half,
         .day = @intCast(date % half + 1),
@@ -109,7 +130,7 @@ pub fn at(seed: u64, tick: u64, alpha: f64, day_ticks: u64) State {
             // between storms also holds across independent forecasts.
             const allowed = start >= (rules.first_storm_day - 1) * day and rain_day < days - 1 and
                 rain_day - last_rain_day > rules.storm_gap_days;
-            if (allowed and rng.float() < rules.storm_chance * (1 + rules.swing * swing(start / day))) {
+            if (allowed and rng.float() < rules.storm_chance * (1 + rules.swing * seasonal(start, day, light))) {
                 const rain = Rain.roll(&rng, end, day);
                 if (rain.stop + 18 <= days * day) {
                     last_rain_day = rain_day;
@@ -138,7 +159,7 @@ pub fn at(seed: u64, tick: u64, alpha: f64, day_ticks: u64) State {
         }
         const clear = end;
         end += rng.range(160, 400);
-        cloudy = rng.float() < rules.cloudy_chance + rules.cloudy_swing * swing(clear / day);
+        cloudy = rng.float() < rules.cloudy_chance + rules.cloudy_swing * seasonal(clear, day, light);
     }
     state.cloud = @floatCast(@min(@max(0, 1 - (now - last_cloud) / 10), (days * day - now) / 10));
     return state;
@@ -189,8 +210,9 @@ pub fn advance(s: *@import("simulation.zig").Simulation) !void {
     const now = s.time.tick;
     const seed = s.input.seed;
     const forecast = @import("scenario.zig").forecast;
-    const previous = s.forecast orelse forecast(s, now - 1, 0);
-    const state = forecast(s, now, 0);
+    const reserve = s.isReserve();
+    const previous = s.forecast orelse if (reserve) reserveAt(s, now - 1) else forecast(s, now - 1, 0);
+    const state = if (reserve) reserveAt(s, now) else forecast(s, now, 0);
     s.forecast = state;
     if (previous.wet != state.wet)
         s.events.emit(.{ .tick = now, .kind = .season, .detail = state.season() });
@@ -212,5 +234,68 @@ pub fn advance(s: *@import("simulation.zig").Simulation) !void {
         const scale: f64 = if (state.severe) 1.3 else 0.8;
         const damage: f32 = @floatCast(rng.range(120, 260) * scale);
         try @import("edit.zig").strike(s, &rng, damage);
+    }
+}
+
+test "reserve rain crosses sunset and the same lightning returns from a night checkpoint" {
+    const t = std.testing;
+    const sim = @import("simulation.zig");
+    const Capture = @import("format.zig").Capture;
+    const reserve = @import("reserve.zig");
+    const books = @import("economy.zig");
+    defer park.world.shutdown();
+    var data = try @import("catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    const island = try @import("island.zig").createMode(t.allocator, &data, 63, 128, .reserve);
+    defer t.allocator.free(island.bytes);
+    var s = try sim.Simulation.init(try Capture.parse(island.bytes), t.allocator);
+    var initialized = true;
+    defer if (initialized) s.deinit();
+    const light = books.dayTicks(s.catalog.?.data());
+    // The seventh evening on this island has a storm still passing at dusk.
+    const dusk = 6 * reserve.dayTicks(&s) + light;
+    s.time.tick = dusk - 1;
+    park.world.get().tick = s.time.tick;
+    s.economy = books.Economy.init(s.catalog.?.data(), s.time.tick);
+    const before = reserve.season(&s);
+    try t.expect(before.stormy());
+    try s.step();
+    try t.expectEqual(before.rain_start, s.forecast.?.rain_start);
+    try t.expectEqual(before.rate, s.forecast.?.rate);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    var strikes: [16]u64 = @splat(0);
+    var digest: [32]u8 = undefined;
+    for (0..2) |pass| {
+        s.events.clear();
+        var bolts: [16]u64 = @splat(0);
+        var count: usize = 0;
+        while (s.time.tick < dusk + 60 * HZ) {
+            try s.step();
+            try t.expectEqual(reserve.season(&s), s.forecast.?);
+            while (s.events.pop()) |e| {
+                if (e.kind != .lightning) continue;
+                try t.expect(s.forecast.?.stormy() and count < bolts.len);
+                bolts[count] = e.tick;
+                count += 1;
+            }
+        }
+        try t.expect(count > 0);
+        try t.expectEqual(0, s.forecast.?.rain);
+        try t.expectEqual(before.rate, s.forecast.?.rate);
+        if (pass == 1) {
+            try t.expectEqual(strikes, bolts);
+            try t.expectEqual(digest, try s.digest(t.allocator));
+            break;
+        }
+        strikes = bolts;
+        digest = try s.digest(t.allocator);
+        s.deinit();
+        initialized = false;
+        park.world.reset();
+        const capture = try Capture.parse(saved);
+        try sim.loadMap(capture, t.allocator);
+        s = try sim.Simulation.init(capture, t.allocator);
+        initialized = true;
     }
 }
