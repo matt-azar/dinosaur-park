@@ -28,6 +28,11 @@ pub fn fallen(d: *an.Dino, p: *dinos.Plan) void {
     const size = 0.4 + 0.6 * d.growth;
     p.meat_kg = 0.5 * p.mass_kg * size * size * size;
     p.dead_s = 0;
+    p.wild.airborne = false;
+    p.wild.foray = -1;
+    p.wild.air = .{};
+    p.wild.water.bank = -1;
+    p.wild.water.target = -1;
     forget(d);
 }
 
@@ -104,7 +109,7 @@ pub const Target = struct {
 
     /// Carcass.take: debit only the kilograms actually swallowed. The
     /// other eater at the same kill can take at most the remainder.
-    pub fn eat(self: Target, batch: *Batch, d: *an.Dino, p: *const dinos.Plan, dt: f64) bool {
+    pub fn eat(self: Target, batch: *Batch, d: *an.Dino, p: *dinos.Plan, dt: f64) bool {
         const carcass = self.kind == .dinosaur;
         const meat = if (carcass) &batch.plans[self.row].meat_kg else &batch.stock.extra[self.row].meat_kg;
         const stomach = p.food_kg * (0.25 + 0.75 * d.growth) * @max(0.01, d.meal);
@@ -114,6 +119,10 @@ pub const Target = struct {
             (if (carcass) meal_time * 5.0 / 8.0 else meal_time);
         const kg = @min(meat.*, stomach * @min(dt / seconds, d.hunger));
         meat.* -= kg;
+        if (batch.ecology.species.len > 0) {
+            const def = &batch.ecology.species[p.wild.species];
+            if (def.aquatic or def.fisher) p.wild.water.balance = @max(-p.food_kg * (0.25 + 0.75 * d.growth), p.wild.water.balance - kg);
+        }
         d.hunger = @max(0, d.hunger - kg / stomach);
         return meat.* <= gone or d.hunger <= 0.02;
     }

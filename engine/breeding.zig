@@ -160,7 +160,9 @@ fn survey(s: *Simulation) !Island {
             const factor = 0.4 + 0.6 * d.growth;
             if (d.has(sp.CARNIVORE)) counts.need += plan.food_kg * (0.25 + 0.75 * d.growth) else if (!w.kind.profile().safe or d.growth < 0.8) counts.meat += plan.mass_kg * factor * factor * factor;
         } else {
-            const pen = try penFor(b, regionOf(b, i));
+            const region = regionOf(b, i);
+            const pen = try penFor(b, region);
+            if (def.aquatic and pen.pool == 0) pen.pool = (try @import("fishery.zig").pool(b, region)).cells.items.len;
             pen.count += 1;
             pen.predators += @intFromBool(d.has(sp.CARNIVORE));
             pen.space += def.space;

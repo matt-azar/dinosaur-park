@@ -15,6 +15,9 @@ Status: open
 * Animal control shares the physical animal rows and ordinary movement. Controls include taking and releasing control, steering, drinking from fresh water, feeding and species-specific contact actions. Stock use their permanent numbers, dinosaurs use handles.
 * Roving wild livestock can supply exhibits through ranger dispatch. A rescued dinosaur travels with its carrier and the home exhibit must be repaired before it can return.
 
+* Dinosaurs use calls, herds, family bonds, pack hunts, threats, fleeing, nest raids, territorial fights and group defense. Goats and pigs follow their bands and mothers. Escaped animals trigger press, emergency dispatch and visitor injuries through the same park systems as other incidents.
+* Spinosaurus and Deinosuchus follow map surveys to connected swimming pools. Shallow wades use head heights measured from the shipped GLBs. Deinosuchus can ambush prey on the bank. Aquatic species share fishing patches with bank-fishing Quetzalcoatlus. Each 8×8 patch holds 10 kg per water cell with a protected 4% breeding stock and logistic recovery. The simulation reports catches in grams.
+
 ## Measured
 
 The focused wildlife office check confirmed the $300 Edmontosaurus charge and checked a UTF-8 name, a rejected control character, ranger eligibility and reserve restrictions on a generated island.
@@ -31,8 +34,8 @@ A 128-cell island supported the shipping start of 94 dinosaurs and 36 goats and 
 
 Focused `zig test -fno-llvm` filters for `hatch.test`, `dino_test.test` and `wildlife office` passed. The first two used a clean copy of the checkout while adjacent modules were changing.
 
-Focused `wildlife` filters exercise a checkpoint between laying and hatching, stock breeding across a checkpoint, and switching control in and out of a dinosaur and pig. Stock persistence and hunting checks also passed.
+Focused `wildlife` filters exercise a checkpoint between laying and hatching, stock breeding across a checkpoint, and switching control in and out of a dinosaur and pig. Stock persistence and hunting checks also passed. A hungry Spinosaurus entered water, ate fish and saved its progress. The same check drew down and regrew a patch.
 
 ## Left
 
-Complete herd behavior, wildlife interactions, aquatic and flying routines and measure a live reserve across a day.
+Complete flight, then repeat the live reserve census across a full day and night.

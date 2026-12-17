@@ -1,0 +1,467 @@
+//! WaterHabitat. The walker takes the animal to dry ground at the edge.
+//! The same swept body and saved waypoint list then serve in the water.
+const std = @import("std");
+const park = @import("park");
+const Behavior = @import("behavior.zig");
+const Routine = Behavior.Routine;
+const state = Behavior.state;
+const pause = Behavior.pause;
+const fish = @import("fishery.zig");
+const hunting = @import("hunting.zig");
+const an = park.animals;
+const DS = an.DS;
+const Batch = @import("dinos.zig").DinoBatch;
+const Plan = @import("dinos.zig").Plan;
+const Water = @import("ecology.zig").Water;
+
+fn size(p: *const Plan, d: *const an.Dino) f64 {
+    return p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
+}
+// Rest heights of the head joint in the twelve shipped models. The depth
+// limit follows the animal's own growth and size variation.
+pub fn head(p: *const Plan, d: *const an.Dino) f64 {
+    const height: f64 = switch (p.wild.kind) {
+        .edmontosaurus => 2.7215035,
+        .deinonychus => 2.7399199,
+        .thescelosaurus => 1.8566835,
+        .deinosuchus => 1.5707508,
+        .stegosaurus => 1.8966897,
+        .allosaurus => 2.5439744,
+        .ankylosaurus => 1.5624765,
+        .triceratops => 2.2470644,
+        .quetzalcoatlus => 4.4419403,
+        .brachiosaurus => 9.5153465,
+        .spinosaurus => 3.5548766,
+        .tyrannosaurus => 4.315084,
+        .other => 2,
+    };
+    return size(p, d) * height;
+}
+fn distance(self: *Routine, cell: i32) f64 {
+    const pt = self.center(cell);
+    return an.hyp(self.d.x - pt.x, self.d.z - pt.z) / self.g.cell();
+}
+fn wants(self: *Routine) bool {
+    return self.plan.wild.water.poor <= 0 and (self.d.hunger > 0.75 or (self.d.hunger > 0.5 and self.plan.wild.water.balance <= 0));
+}
+pub fn meal(self: *Routine) !bool {
+    const b = self.turn.batch;
+    if (b.ecology.species.len == 0 or !wants(self)) return false;
+    const def = &b.ecology.species[self.plan.wild.species];
+    if (def.aquatic) return swim(self);
+    if (!def.fisher or self.d.growth < 0.3) return false;
+    const m = self.g.m;
+    const info = m.regionInfo(self.region) orelse return false;
+    const shore = if (b.kernel.env.reserve) info.fresh else info.shore;
+    const reach: f64 = if (def.flies and self.d.growth >= 0.5) 320 else 90;
+    var best: f64 = 0.15;
+    var landing: i32 = -1;
+    var food: i32 = -1;
+    for (0..@min(48, shore.len)) |j| {
+        const c = shore[if (shore.len <= 48) j else @as(usize, @intCast(self.rng.below(shore.len)))];
+        const far = distance(self, c);
+        if (far > reach or self.refuses(c)) continue;
+        const x = @rem(c, m.n);
+        const z = @divTrunc(c, m.n);
+        for (fish.dirs) |dir| {
+            const nx = x + dir[0];
+            const nz = z + dir[1];
+            if (!fish.open(m, x, z, nx, nz) or (b.kernel.env.reserve and m.isSea(nx, nz))) continue;
+            const at: i32 = @intCast(m.index(nx, nz));
+            const score = fish.density(b, at) - far / (reach * 3);
+            if (score <= best) continue;
+            landing = c;
+            food = at;
+            best = score;
+        }
+    }
+    if (landing < 0 or !try self.routeTo(landing, .to_food)) return false;
+    self.plan.wild.food = .fish;
+    self.plan.wild.food_cell = food;
+    self.plan.wild.water.misses = 0;
+    return true;
+}
+
+pub fn idle(self: *Routine) !bool {
+    const b = self.turn.batch;
+    if (b.ecology.species.len == 0 or self.plan.wild.water.cooldown > 0) return false;
+    const def = &b.ecology.species[self.plan.wild.species];
+    if (def.aquatic) {
+        if (self.rng.float() >= @as(f64, if (def.ambush) 0.9 else 0.65)) return false;
+        return swim(self);
+    }
+    if (b.kernel.env.reserve or self.d.growth <= 0.3) return false;
+    const time = @mod(b.kernel.pasture.clock / b.kernel.tune.Game_DAY_LENGTH, 1);
+    var chance: f64 = def.wade;
+    if (time > 0.36 and time < 0.62) chance *= 1.6;
+    if (self.d.thirst > 0.3) chance *= 1.5;
+    return self.rng.float() < chance and try wade(self);
+}
+
+fn swim(self: *Routine) !bool {
+    const b = self.turn.batch;
+    const water = &self.plan.wild.water;
+    if (water.cooldown > 0) return false;
+    const pool = try fish.pool(b, self.region);
+    const cells = pool.cells.items;
+    if (cells.len == 0) return wade(self);
+    var target = cells[@intCast(self.rng.below(cells.len))];
+    if (wants(self)) {
+        target = fish.best(b, cells, self.d.x, self.d.z, &self.rng).?;
+    } else if (b.kernel.env.reserve) {
+        for (0..10) |_| {
+            const other = cells[@intCast(self.rng.below(cells.len))];
+            if (distance(self, other) < distance(self, target)) target = other;
+        }
+    }
+    const bank = pool.bank(target) orelse return false;
+    if (!try self.routeTo(bank, .to_swim)) return false;
+    water.wading = false;
+    water.version = b.ecology.survey.revision orelse 0;
+    water.bank = bank;
+    water.target = target;
+    return true;
+}
+
+// Shallow water reachable within nine steps. The queue is small enough to
+// stay on the stack. Its predecessor chain also serves as the return trip.
+const Wade = struct {
+    cells: [260]i32 = undefined,
+    previous: [260]usize = undefined,
+    steps: [260]u8 = undefined,
+    len: usize = 0,
+    fn flood(a: *Wade, m: *park.map.Map, first: i32, limit: f64) void {
+        a.cells[0] = first;
+        a.previous[0] = 0;
+        a.steps[0] = 0;
+        a.len = 1;
+        var i: usize = 0;
+        while (i < a.len) : (i += 1) {
+            if (a.steps[i] >= 9) continue;
+            const x = @rem(a.cells[i], m.n);
+            const z = @divTrunc(a.cells[i], m.n);
+            for (fish.dirs) |dir| {
+                const nx = x + dir[0];
+                const nz = z + dir[1];
+                if (!fish.open(m, x, z, nx, nz) or m.water_level - m.cellHeight(nx, nz) > limit) continue;
+                const cell: i32 = @intCast(m.index(nx, nz));
+                if (std.mem.findScalar(i32, a.cells[0..a.len], cell) != null) continue;
+                a.cells[a.len] = cell;
+                a.previous[a.len] = i;
+                a.steps[a.len] = a.steps[i] + 1;
+                a.len += 1;
+                if (a.len == a.cells.len) return;
+            }
+        }
+    }
+};
+
+fn wade(self: *Routine) !bool {
+    const m = self.g.m;
+    const b = self.turn.batch;
+    if (b.kernel.env.reserve or !m.isExhibit(self.region)) return false;
+    const info = m.regionInfo(self.region) orelse return false;
+    const depth = 0.8 * head(self.plan, self.d);
+    var bank: i32 = -1;
+    var first: i32 = -1;
+    var score: f64 = 900;
+    for (info.shore) |c| {
+        const far = distance(self, c);
+        const cost = far * far * self.rng.range(0.6, 1.4);
+        if (cost >= score or self.refuses(c)) continue;
+        const x = @rem(c, m.n);
+        const z = @divTrunc(c, m.n);
+        for (fish.dirs) |dir| {
+            const nx = x + dir[0];
+            const nz = z + dir[1];
+            if (!fish.open(m, x, z, nx, nz) or m.water_level - m.cellHeight(nx, nz) > depth) continue;
+            first = @intCast(m.index(nx, nz));
+            bank = c;
+            score = cost;
+            break;
+        }
+    }
+    if (first < 0) return false;
+    var patch: Wade = .{};
+    patch.flood(m, first, depth);
+    var company: usize = 0;
+    const pos = self.center(bank);
+    for (b.kernel.d_live, 0..) |present, i| {
+        if (present == 0 or i == self.id or b.plans[i].wild.water.bank < 0) continue;
+        const other = self.center(b.plans[i].wild.water.bank);
+        if (an.hyp(other.x - pos.x, other.z - pos.z) < 12 * self.g.cell()) company += 1;
+    }
+    if (company > 0 and patch.len < 10 * (company + 1)) return false;
+    var target = first;
+    var far: f64 = 0;
+    for (0..4) |_| {
+        const c = patch.cells[@intCast(self.rng.below(patch.len))];
+        const p = self.center(c);
+        const dist = an.hyp(pos.x - p.x, pos.z - p.z);
+        if (dist > far) {
+            target = c;
+            far = dist;
+        }
+    }
+    if (!try self.routeTo(bank, .to_swim)) return false;
+    const water = &self.plan.wild.water;
+    water.wading = true;
+    water.version = b.ecology.survey.revision orelse 0;
+    water.bank = bank;
+    water.first = first;
+    water.target = target;
+    return true;
+}
+
+fn push(self: *Routine, cell: i32) !void {
+    const pt = self.center(cell);
+    const pts = &self.plan.route.pts;
+    pts.push(.{ .x = @floatCast(pt.x), .z = @floatCast(pt.z) });
+}
+fn path(self: *Routine, back: bool) !bool {
+    const p = self.plan;
+    const w = &p.wild.water;
+    const r = &p.route;
+    r.clear();
+    const g = self.g;
+    const here = g.m.cellOf(self.d.x, self.d.z);
+    const target = if (back) @as(i32, @intCast(g.m.index(here.x, here.z))) else w.target;
+    if (w.wading) {
+        if (w.first < 0) return false;
+        var patch: Wade = .{};
+        patch.flood(g.m, w.first, 0.8 * head(p, self.d));
+        var i = std.mem.findScalar(i32, patch.cells[0..patch.len], target) orelse return false;
+        r.pts.reserve(patch.len + 1);
+        if (r.pts.items.len < patch.len + 1) return error.OutOfMemory;
+        while (true) {
+            try push(self, patch.cells[i]);
+            if (i == 0) break;
+            i = patch.previous[i];
+        }
+    } else {
+        const region = g.regionAt(@rem(w.bank, g.n()), @divTrunc(w.bank, g.n()));
+        const pool = try fish.pool(self.turn.batch, region);
+        if (pool.bank(target) != w.bank) return false;
+        var cursor = target;
+        while (cursor != w.bank) {
+            const old = r.pts.len;
+            try push(self, cursor);
+            if (r.pts.len == old) return error.OutOfMemory;
+            cursor = pool.parent.get(cursor) orelse return false;
+        }
+    }
+    if (back) {
+        const old = r.pts.len;
+        try push(self, w.bank);
+        if (r.pts.len == old) return error.OutOfMemory;
+    } else std.mem.reverse(an.P2, r.pts.slice());
+    return !r.empty();
+}
+
+fn stop(self: *Routine) void {
+    const p = self.plan;
+    p.wild.water.cooldown = if (p.wild.water.wading) 45 else 16;
+    self.d.speed = 0;
+    pause(p, self.d, .idle, 0);
+}
+fn leave(self: *Routine) !void {
+    self.d.state = DS.DS_RETURN_BANK;
+    self.plan.timer = 0;
+    if (!try path(self, true)) stop(self);
+}
+fn clock(self: *Routine, dt: f64, cell: i32, swimmer: bool) !bool {
+    const b = self.turn.batch;
+    const p = self.plan;
+    const d = self.d;
+    const w = &p.wild.water;
+    p.timer -= dt;
+    if (p.timer > 0) return true;
+    p.timer = 2.2;
+    d.thirst = @max(0, d.thirst - @as(f64, if (swimmer) 0.4 else 0.15));
+    const daily = p.food_kg * (0.25 + 0.75 * d.growth);
+    const got = try fish.take(b, cell, daily * 0.3, &self.rng);
+    if (got > 0) {
+        d.hunger = @max(0, d.hunger - got / (daily * d.meal));
+        w.balance = @min(daily, w.balance + got);
+        w.misses = 0;
+        w.catch_tick = park.world.get().tick;
+        w.catch_kg = got;
+        self.turn.stats.meals += 1;
+    } else {
+        w.misses += 1;
+        if (w.misses >= 4) {
+            w.misses = 0;
+            w.poor = 90;
+            return false;
+        }
+    }
+    return d.hunger > 0.25 and (w.balance < daily * 0.5 or d.hunger > 0.75);
+}
+
+pub fn moving(d: *const an.Dino) bool {
+    return switch (state(d)) {
+        .swim, .wade, .return_bank, .fish, .ambush => true,
+        else => false,
+    };
+}
+
+// One short stride through an open edge. The body can veto the turn even
+// where the map admits an animal's center, for instance a long tail at a bend.
+fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrived, progress, blocked } {
+    const d = self.d;
+    const g = self.g;
+    const p = self.plan;
+    const m = g.m;
+    const dx = x - d.x;
+    const dz = z - d.z;
+    const dist = an.hyp(dx, dz);
+    if (dist < 0.001) return .arrived;
+    const step = @min(dist, @min(dt * speed, 0.45 * g.cell()));
+    const tx = d.x + dx * step / dist;
+    const tz = d.z + dz * step / dist;
+    const from = m.cellOf(d.x, d.z);
+    const to = m.cellOf(tx, tz);
+    const bank = p.wild.water.bank;
+    if (!m.inBounds(to.x, to.z) or m.isBridge(to.x, to.z) or m.fenced(from.x, from.z, to.x, to.z)) return .blocked;
+    if (!m.isWater(to.x, to.z) and m.regionOf(to.x, to.z) != m.regionAt(@rem(bank, m.n), @divTrunc(bank, m.n))) return .blocked;
+    var shapes: [3]park.map.Shape = undefined;
+    const body = an.Animals.bodyOf(d, &shapes);
+    var fences: park.map.Fences = .{};
+    an.Animals.fencesNear(g, d, body, step, &fences);
+    const made = an.Animals.bodyTo(g, d, body, &fences, tx, tz, std.math.atan2(dx, dz));
+    d.speed = step * made / @max(dt, 0.0001);
+    const def = &self.turn.batch.ecology.species[p.wild.species];
+    const under = if (p.wild.water.wading) 0.8 * head(p, d) else def.float * size(p, d);
+    d.y = @max(g.roadY(d.x, d.z), m.water_level - under);
+    if (made < 1) return .blocked;
+    return if (step >= dist) .arrived else .progress;
+}
+
+fn lunge(self: *Routine, dt: f64) void {
+    const p = self.plan;
+    const d = self.d;
+    const b = self.turn.batch;
+    const w = &p.wild.water;
+    const g = self.g;
+    const region = g.regionAt(@rem(w.bank, g.n()), @divTrunc(w.bank, g.n()));
+    p.timer += dt;
+    if (p.timer <= 3.5) if (hunting.current(b, d, region)) |prey| {
+        if (prey.living()) {
+            prey.rush(d, p);
+            if (prey.canTouch(d, p)) {
+                const killed = if (prey.kind == .quarry) @import("dino_damage.zig").bite(b, self.id, prey.row, 2.5) else prey.bite(b, d, p, 2.5);
+                if (killed and prey.kind != .quarry) {
+                    self.turn.stats.kills += 1;
+                    p.wild.kills +|= 1;
+                }
+                if (g.regionOf(d.x, d.z) == region) {
+                    d.state = if (killed) @backingInt(Behavior.State.to_food) else DS.DS_HUNT;
+                    p.timer = 0;
+                    w.bank = -1;
+                    w.target = -1;
+                    return;
+                }
+            } else if (stride(self, prey.x, prey.z, 1.6 * d.run, dt) != .blocked) return;
+        }
+    };
+    w.rest = 25;
+    hunting.forget(d);
+    if (g.regionOf(d.x, d.z) == region) return stop(self);
+    d.state = DS.DS_SWIM;
+    p.timer = 2;
+}
+
+pub fn live(self: *Routine, dt: f64) !bool {
+    const b = self.turn.batch;
+    if (b.ecology.species.len == 0) return false;
+    const p = self.plan;
+    const d = self.d;
+    const w = &p.wild.water;
+    w.poor = @max(0, w.poor - dt);
+    w.rest = @max(0, w.rest - dt);
+    w.cooldown = @max(0, w.cooldown - dt);
+    const m = self.g.m;
+    const here = m.cellOf(d.x, d.z);
+    if (p.wild.food == .fish and (state(d) == .to_food or state(d) == .fish)) {
+        if (!p.route.empty()) return true;
+        const at = p.wild.food_cell;
+        const nx = @rem(at, m.n);
+        const nz = @divTrunc(at, m.n);
+        if (at < 0 or @abs(here.x - nx) + @abs(here.z - nz) != 1 or !fish.open(m, here.x, here.z, nx, nz)) {
+            pause(p, d, .idle, 0);
+            return true;
+        }
+        if (state(d) != .fish) {
+            self.facePoint(self.center(at).x, self.center(at).z);
+            d.state = @backingInt(Behavior.State.fish);
+            d.speed = 0;
+            p.timer = 2.2;
+        }
+        if (!try clock(self, dt, at, false)) pause(p, d, .idle, 0);
+        return true;
+    }
+    if (w.bank < 0 or (!moving(d) and state(d) != .to_swim)) return false;
+    if (w.version != b.ecology.survey.revision or !m.inBounds(here.x, here.z)) {
+        stop(self);
+        return true;
+    }
+    if (state(d) == .ambush) {
+        lunge(self, dt);
+        return true;
+    }
+    if (state(d) == .to_swim) {
+        if (!p.route.empty()) return true;
+        if (distance(self, w.bank) > 1 or !try path(self, false)) {
+            stop(self);
+            return true;
+        }
+        d.state = if (w.wading) @backingInt(Behavior.State.wade) else DS.DS_SWIM;
+        p.timer = 0;
+    }
+    if (!p.route.empty()) {
+        const pt = p.route.get(0);
+        switch (stride(self, pt.x, pt.z, if (w.wading) d.walk * 0.75 else 2.4, dt)) {
+            .arrived => p.route.pop(1),
+            .progress => {},
+            .blocked => stop(self),
+        }
+        return true;
+    }
+    d.speed = 0;
+    if (state(d) == .return_bank or !m.isWater(here.x, here.z)) {
+        stop(self);
+        return true;
+    }
+    if (state(d) == .fish) {
+        if (!try clock(self, dt, @intCast(m.index(here.x, here.z)), true)) try leave(self);
+        return true;
+    }
+    const lurks = !w.wading and b.ecology.species[p.wild.species].ambush and d.growth > 0.3;
+    if (lurks and d.hunger > 0.3 and w.rest <= 0) {
+        p.think -= dt;
+        if (p.think <= 0) {
+            p.think = 0.5;
+            const region = m.regionAt(@rem(w.bank, m.n), @divTrunc(w.bank, m.n));
+            if (hunting.nearest(b, d, p, region)) |prey| {
+                if (prey.living() and prey.distance(d) < 18) {
+                    prey.choose(d, p);
+                    d.state = DS.DS_AMBUSH;
+                    p.timer = 0;
+                    self.turn.stats.hunts += 1;
+                    return true;
+                }
+            }
+        }
+    }
+    if (!w.wading and wants(self)) {
+        d.state = @backingInt(Behavior.State.fish);
+        p.timer = 2.2;
+        w.misses = 0;
+    } else {
+        if (p.timer <= 0) p.timer = if (w.wading) self.rng.range(5, 12) else if (lurks) self.rng.range(30, 70) else self.rng.range(8, 18);
+        d.thirst = @max(0, d.thirst - dt / @as(f64, if (w.wading) 5 else 6));
+        p.timer -= dt;
+        if (p.timer <= 0) try leave(self);
+    }
+    return true;
+}

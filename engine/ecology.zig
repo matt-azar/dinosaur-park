@@ -6,6 +6,7 @@ const park = @import("park");
 const rules = @import("data/rules.zig");
 const Species = @import("catalog.zig").Species;
 const allocator = park.storage.host.allocator;
+const fishery = @import("fishery.zig");
 const Writer = std.Io.Writer;
 const Reader = std.Io.Reader;
 
@@ -100,6 +101,43 @@ pub const Block = enum(u8) {
     asleep,
     male,
 };
+pub const Water = struct {
+    version: u64 = 0,
+    wading: bool = false,
+    first: i32 = -1,
+    cooldown: f64 = 0,
+    bank: i32 = -1,
+    target: i32 = -1,
+    poor: f64 = 0,
+    balance: f64 = 0,
+    misses: u8 = 0,
+    catch_tick: u64 = 0,
+    catch_kg: f64 = 0,
+    rest: f64 = 0,
+    fn valid(a: Water, limit: usize) bool {
+        return a.first >= -1 and a.first < limit and a.cooldown >= 0 and a.cooldown <= 45 and a.bank >= -1 and a.bank < limit and a.target >= -1 and a.target < limit and
+            a.poor >= 0 and a.poor <= 90 and @abs(a.balance) <= 1e6 and a.misses <= 4 and a.catch_kg >= 0 and a.catch_kg <= 640 and a.rest >= 0 and a.rest <= 120;
+    }
+};
+pub const Flight = struct {
+    x: f64 = 0,
+    y: f64 = 0,
+    z: f64 = 0,
+    top: f64 = 0,
+    elapsed: f64 = 0,
+    span: f64 = 0,
+    goal: i32 = -1,
+    carry: u32 = 0,
+    away: f64 = 0,
+    check: f64 = 0,
+    rest: f64 = 0,
+    unfed: f64 = 0,
+    fn valid(a: Flight, limit: usize, airborne: bool) bool {
+        return @abs(a.x) <= 8192 and @abs(a.y) <= 8192 and @abs(a.z) <= 8192 and @abs(a.top) <= 1e6 and
+            a.elapsed >= 0 and a.elapsed <= a.span and a.span <= 1e5 and a.goal >= -1 and a.goal < limit and
+            (!airborne or (a.goal >= 0 and a.span > 0)) and a.away >= 0 and a.away <= 125 and a.check >= 0 and a.check <= 8 and a.rest >= 0 and a.rest <= 90 and a.unfed >= 0 and a.unfed <= 120;
+    }
+};
 pub const Bio = struct {
     species: u8 = 0,
     kind: SpeciesId = .other,
@@ -129,6 +167,8 @@ pub const Bio = struct {
     sterile: bool = false,
     spay_wanted: bool = false,
     from_nest: bool = false,
+    water: Water = .{},
+    air: Flight = .{},
     airborne: bool = false,
     foray: i32 = -1,
     kills: u32 = 0,
@@ -147,7 +187,7 @@ pub const Bio = struct {
         return .{ .build = build, .pace = self.pace, .life_factor = self.life_factor };
     }
     fn check(self: *const Bio, limit: usize) !void {
-        if (!self.manual.valid() or self.name_len > self.name.len or !validName(self.label()) or
+        if (!self.water.valid(limit) or !self.air.valid(limit, self.airborne) or !self.manual.valid() or self.name_len > self.name.len or !validName(self.label()) or
             !self.gene(1).valid() or self.genome < 0 or self.genome > 1 or self.comfort < 0 or self.comfort > 1 or
             self.pursuit < -1 or self.pursuit >= limit or self.feeder_coverage < 0 or self.feeder_coverage > 1 or self.food_cell < -1 or self.food_cell >= limit or
             (self.food != .none and self.food_cell < 0) or self.group_size == 0 or self.ease < 0 or self.ease > 1 or @abs(self.center_x) > 8192 or @abs(self.center_z) > 8192 or
@@ -212,6 +252,9 @@ pub const State = struct {
     next_band: u32 = 1,
     plants: std.ArrayList(Plant) = .empty,
     lost_trees: u32 = 0,
+    fish: std.ArrayList(fishery.Patch) = .empty,
+    caught: f64 = 0,
+    survey: fishery.Survey = .{},
     // Scratch for the second-by-second census. Never checkpointed. The
     // result of the survey on each animal is all it needs until the next one.
     bands: std.AutoHashMapUnmanaged(u64, Band) = .empty,
@@ -230,6 +273,8 @@ pub const State = struct {
     pub fn deinit(self: *State) void {
         self.nests.deinit(allocator);
         self.plants.deinit(allocator);
+        self.fish.deinit(allocator);
+        self.survey.deinit();
         self.bands.deinit(allocator);
         self.pens.deinit(allocator);
         self.next.deinit(allocator);
@@ -271,6 +316,9 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     try encode(out, wild.lost_trees);
     try encode(out, @as(u32, @intCast(wild.plants.items.len)));
     for (wild.plants.items) |plant| try encode(out, plant);
+    try encode(out, wild.caught);
+    try encode(out, @as(u32, @intCast(wild.fish.items.len)));
+    for (wild.fish.items) |patch| try encode(out, patch);
     try encode(out, wild.next_band);
     try encode(out, wild.next_nest);
     try encode(out, @as(u16, @intCast(wild.nests.items.len)));
@@ -305,6 +353,20 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
         if (!plant.valid(k.pasture.clock, limit) or plant.cell <= previous) return error.InvalidPlant;
         wild.plants.appendAssumeCapacity(plant);
         previous = plant.cell;
+    }
+    try decode(in, &wild.caught);
+    if (wild.caught < 0 or wild.caught > 1e15) return error.InvalidFish;
+    const patches = try in.takeInt(u32, .little);
+    const side: usize = @intCast(@divTrunc(park.world.get().map.n + 7, 8));
+    if (patches > side * side or patches > in.bufferedLen() / 20) return error.InvalidFish;
+    try wild.fish.ensureTotalCapacity(allocator, patches);
+    previous = -1;
+    for (0..patches) |_| {
+        var patch: fishery.Patch = undefined;
+        try decode(in, &patch);
+        if (!patch.valid(k.pasture.clock) or patch.cell <= previous) return error.InvalidFish;
+        wild.fish.appendAssumeCapacity(patch);
+        previous = patch.cell;
     }
     try decode(in, &wild.next_band);
     if (wild.next_band == 0) return error.InvalidAnimalRecord;

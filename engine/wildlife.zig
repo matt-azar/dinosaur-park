@@ -55,6 +55,7 @@ pub fn prepare(s: *Simulation) void {
     b.kernel.env.reserve = ecosystem(s);
     b.kernel.env.dark = dark(s);
     b.ecology.species = s.catalog.?.data().species;
+    b.ecology.survey.update(s.input.graph_version, b.kernel.env.reserve);
     b.ecology.storm = if (s.forecast) |f| f.stormy() else false;
     b.ecology.severe = if (s.forecast) |f| f.severe and f.stormy() else false;
 }
@@ -66,7 +67,7 @@ pub fn validate(s: *const Simulation) !void {
     for (b.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;
         const w = &b.plans[i].wild;
-        if (w.species >= species.len or w.birth_tick > s.time.tick or w.killed_tick > s.time.tick or
+        if (w.species >= species.len or w.birth_tick > s.time.tick or w.killed_tick > s.time.tick or w.water.catch_tick > s.time.tick or
             (w.kind != .other and eco.SpeciesId.of(species[w.species].id) != w.kind)) return error.InvalidAnimalRecord;
     }
     for (b.ecology.nests.items) |nest| {
@@ -136,6 +137,11 @@ fn halt(s: *Simulation, h: Handle) void {
     hunting.forget(d);
     plan.route.clear();
     plan.feeder = -1;
+    plan.wild.water.target = -1;
+    plan.wild.water.bank = -1;
+    plan.wild.airborne = false;
+    plan.wild.air = .{};
+    plan.wild.foray = -1;
     plan.wild.food = .none;
     plan.wild.food_cell = -1;
     plan.goal = -1;
@@ -443,6 +449,7 @@ pub fn advance(s: *Simulation) !void {
             if (d.has(sp.DEAD | sp.CARRIED)) continue;
             const w = &p.herd.plans[i].wild;
             const h = p.registry.handle(.dinosaur, i).?;
+            if (w.water.catch_tick == s.time.tick and w.water.catch_tick != 0) s.events.emit(.{ .tick = s.time.tick, .kind = .fish_caught, .subject = h, .value = @intFromFloat(@round(w.water.catch_kg * 1000)), .detail = "grams" });
             if (w.called == s.time.tick and w.called != 0) s.events.emit(.{ .tick = s.time.tick, .kind = .animal_call, .subject = h });
             if (w.challenged == s.time.tick and w.challenged != 0) s.events.emit(.{ .tick = s.time.tick, .kind = .challenge, .subject = h });
             if (ecosystem(s)) continue;
@@ -466,6 +473,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     const k = b.kernel;
     const census = @import("stock_birth.zig").census(b);
     try out.print("wildlife dinosaurs {d} livestock {d} eggs {d} nests {d} cap {d} dark {}\n", .{ census.dinosaurs, census.stock, census.eggs, b.ecology.nests.items.len, @import("data/rules.zig").ceiling, dark(s) });
+    if (b.ecology.fish.items.len != 0) try out.print("fish fished_patches {d} caught_kg {d:.2}\n", .{ b.ecology.fish.items.len, b.ecology.caught });
     for (k.d_live, 0..) |live, i| {
         if (live == 0) continue;
         const d = k.dinoRow(i);
@@ -684,4 +692,46 @@ test "wildlife hunters spare a rare species until starving and a kill records th
     try t.expect(plan.wild.killed_tick != 0 and plan.wild.kill_x == prey.x and plan.wild.kill_z == prey.z);
     try t.expectEqual(1, s.dinosaur_stats.deaths);
     try t.expectEqual(1, s.dinosaur_stats.kills);
+}
+
+test "wildlife swimmers use connected water and share a recovering fish stock" {
+    const bytes = try testIsland();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try testOpen(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    const b = &s.population.?.herd;
+    const fish = @import("fishery.zig");
+    const pool = try fish.pool(b, m.regionLargest());
+    try t.expect(pool.cells.items.len > 0);
+    const cell = pool.cells.items[0];
+    const bank = pool.bank(cell).?;
+    var rng = park.rng.at(10, 20, 30, 40);
+    const cap = fish.capacity(fish.patchOf(cell));
+    try t.expect(cap >= 10);
+    try t.expectApproxEqAbs(0.96 * cap, try fish.take(b, cell, cap, &rng), 1e-6);
+    try t.expectApproxEqAbs(0.04, fish.density(b, cell), 1e-6);
+    b.kernel.pasture.clock += b.kernel.tune.Game_DAY_LENGTH;
+    try t.expect(fish.density(b, cell) > 0.04);
+    var chosen: ?Handle = null;
+    for (m.regionInfo(m.regionLargest()).?.cells) |c| {
+        if (@abs(@rem(c, m.n) - @rem(bank, m.n)) + @abs(@divTrunc(c, m.n) - @divTrunc(bank, m.n)) > 6) continue;
+        chosen = hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "spinosaurus", .x = @intCast(@rem(c, m.n)), .z = @intCast(@divTrunc(c, m.n)) }, true) catch continue;
+        break;
+    }
+    const h = chosen orelse return error.NoLand;
+    b.kernel.dinoRow(h.index).hunger = 0.85;
+    const p = &b.plans[h.index];
+    var swam = false;
+    for (0..1800) |_| {
+        try s.step();
+        if (b.kernel.dinoRow(h.index).state == DS.DS_SWIM) swam = true;
+        if (p.wild.water.catch_tick != 0) break;
+    }
+    try t.expect(swam);
+    try t.expect(p.wild.water.catch_tick > 0 and p.wild.water.balance > 0);
+    const save = try s.checkpoint(t.allocator);
+    defer t.allocator.free(save);
+    try validate(&s);
 }

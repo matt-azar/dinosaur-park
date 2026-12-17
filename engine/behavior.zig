@@ -6,6 +6,7 @@ const rules = @import("data/rules.zig");
 const park = @import("park");
 const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
+const water = @import("wild_water.zig");
 const social = @import("herd.zig");
 const plants = @import("wild_plants.zig");
 const animal = park.animals;
@@ -39,6 +40,11 @@ pub const State = enum(u8) {
     watch = DS.DS_WATCH,
     patrol = 16,
     investigate = 17,
+    to_swim = 18,
+    swim = DS.DS_SWIM,
+    fish = 20,
+    wade = 22,
+    ambush = DS.DS_AMBUSH,
     return_bank = DS.DS_RETURN_BANK,
     bask = DS.DS_BASK,
     _,
@@ -115,6 +121,10 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
             .rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), tick, 0x64696e6f),
         };
         try routine.live(due[i + 1]);
+        if (routine.plan.wild.airborne or water.moving(d)) {
+            d.lease = 0;
+            continue;
+        }
         const go: u32 = switch (state(d)) {
             .hunt => if (d.has(sp.STALKING)) animal.GO.GO_STALK else animal.GO.GO_RUN,
             .flee, .defend, .fight, .play => animal.GO.GO_RUN,
@@ -152,6 +162,8 @@ pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
     // handed this tick's route to the walker. Retire that lease together
     // with its waypoints so movement cannot pop a now-empty list.
     d.lease = 0;
+    p.wild.water.bank = -1;
+    p.wild.water.target = -1;
     p.wild.food = .none;
     p.wild.food_cell = -1;
     d.state = @floatFromInt(@backingInt(next));
@@ -213,6 +225,7 @@ pub const Routine = struct {
             if (p.timer <= 0) pause(p, d, .idle, 0);
             return;
         }
+        if (try water.live(self, dt)) return;
         if (state(d) != .fight and state(d) != .spar and state(d) != .defend and
             (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
         p.wild.ease = @max(0, p.wild.ease - dt / 120);
@@ -228,6 +241,7 @@ pub const Routine = struct {
         }
         if (try social.live(self, dt, thinking)) return;
         if (thinking) try self.decide();
+        if (self.plan.wild.airborne or state(d) == .to_swim or self.plan.wild.food == .fish) return;
         try self.act(dt, thinking);
     }
 
@@ -258,13 +272,13 @@ pub const Routine = struct {
         const hunt_from: f64 = if (d.has(sp.CARNIVORE) and self.turn.batch.kernel.env.reserve and self.turn.batch.ecology.species.len != 0) 0.15 else 0.5;
         if (d.hunger > hunt_from) {
             if (d.has(sp.CARNIVORE)) {
-                if (try self.goHunt() or try social.raid(self)) return;
+                if (try water.meal(self) or try self.goHunt() or try social.raid(self)) return;
             } else if (try self.goPlants()) return;
         }
         if (dry and !first and try self.goDrink()) return;
         if (state(d) != .idle) return;
         if (self.plan.fatigue > 0.84) return self.rest();
-        if (try social.leisure(self)) return;
+        if (try water.idle(self) or try social.leisure(self)) return;
         if (self.rng.float() < 0.2) return pause(self.plan, d, .watch, self.rng.range(4, 9));
 
         const reach: i32 = if (d.has(sp.CARNIVORE)) 12 else 7;

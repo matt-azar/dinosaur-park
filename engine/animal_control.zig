@@ -58,6 +58,8 @@ fn take(s: *Sim, h: Handle) !*Batch {
         hunting.forget(d);
         const p = &b.plans[h.index];
         p.route.clear();
+        p.wild.water.bank = -1;
+        p.wild.water.target = -1;
         p.wild.manual = .{};
         p.wild.food = .none;
         p.wild.food_cell = -1;
