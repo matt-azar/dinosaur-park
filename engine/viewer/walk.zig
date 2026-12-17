@@ -344,6 +344,18 @@ fn key(c: hud.Canvas, code: @import("bindings.zig").Id) []const u8 {
     return c.ui.settings.label(code);
 }
 
+fn busRequests(buf: []u8, r: manual.Requests, unit: prefs.Distance) ![]const u8 {
+    var out = std.Io.Writer.fixed(buf);
+    var distance: [32]u8 = undefined;
+    try out.print("{d} aboard", .{r.aboard});
+    if (r.staff != 0) try out.print(" ({d} staff)", .{r.staff});
+    if (r.stop != 0) {
+        try out.print(" • {d} for #{d}, {s} {s}", .{ r.people, r.stop, prefs.steppedDistance(&distance, r.meters, unit, 10), r.direction });
+        if (r.people < r.aboard) try out.print(" • {d} elsewhere", .{r.aboard - r.people});
+    }
+    return out.buffered();
+}
+
 fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     if (c.ui.panel != .none) return;
     const p = &w.owner;
@@ -353,17 +365,20 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     const pilot = e.role == .helicopter;
     const passenger = p.mode == .ride;
     const stopped = manual.stopped(w);
-    const width = @min(590, c.width - 20);
+    const shuttle = e.role == .bus and !passenger;
+    const width = @min(if (shuttle) @as(f32, 670) else 590, c.width - 20);
     const x = (c.width - width) * 0.5;
     const y = c.height - 101;
     const print = std.fmt.bufPrint;
     var line: [280]u8 = undefined;
     var altitude: [32]u8 = undefined;
     var speed: [32]u8 = undefined;
-    var details: [90]u8 = undefined;
+    var details: [128]u8 = undefined;
     const m = &park.world.get().map;
     const where = if (pilot)
         try print(&details, "{s} above ground", .{prefs.length(&altitude, @max(0, e.y - @max(m.water_level, m.groundY(e.x, e.z))), c.ui.settings.height_unit)})
+    else if (shuttle)
+        try busRequests(&details, manual.requests(w, h), c.ui.settings.dist_unit)
     else if (ride.canRide(e.role)) try print(&details, "Crew seat   •   {d} passenger{s}", .{ a.duty.seats, if (a.duty.seats == 1) @as([]const u8, "") else "s" }) else if (a.duty.job.order != 0) try print(&details, "Job #{d}", .{a.duty.job.order}) else "On duty";
     try c.plate(x, y, width, 91);
     try c.centered(x + 7, y + 10, width - 14, try print(&line, "{s}   •   {s}/s   •   {s}", .{ ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit), where }), 14, ink);

@@ -102,6 +102,50 @@ pub fn stopped(s: *const Sim) bool {
     return @abs(s.owner.velocity) < 0.6;
 }
 
+fn compass(dx: f64, dz: f64) []const u8 {
+    const bearing = std.math.atan2(-dx, dz);
+    const sector: usize = @intFromFloat(@mod(@round(bearing * 4 / std.math.pi), 8));
+    const names = [_][]const u8{ "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+    return names[sector];
+}
+
+pub const Requests = struct {
+    aboard: u16 = 0,
+    staff: u16 = 0,
+    stop: u32 = 0,
+    people: u16 = 0,
+    meters: f64 = 0,
+    direction: []const u8 = "",
+};
+
+/// Like OwnerJobs._bound, group passengers by the next requested
+/// platform. A transfer is more useful to the driver than the final stop.
+pub fn requests(s: *const Sim, h: Handle) Requests {
+    var result = Requests{};
+    const e = s.population.?.registry.read(h) orelse return result;
+    for (s.ops.rides.items) |ride| {
+        if (ride.phase != .aboard or !ride.carrier.?.eql(h)) continue;
+        const count = bus.groupSize(s, ride);
+        result.aboard += count;
+        if (ride.commuter != null) result.staff += count;
+        if (ride.alight == result.stop) {
+            result.people += count;
+            continue;
+        }
+        const target = s.network.stop(ride.alight) orelse continue;
+        const p = walk.center(&park.world.get().map, target.road);
+        const dx = p.x - e.x;
+        const dz = p.z - e.z;
+        const distance = std.math.hypot(dx, dz);
+        if (result.stop != 0 and distance >= result.meters) continue;
+        result.stop = target.id;
+        result.people = count;
+        result.meters = distance;
+        result.direction = compass(dx, dz);
+    }
+    return result;
+}
+
 pub fn prompt(s: *const Sim, h: Handle, buf: []u8) []const u8 {
     if (!active(s, h)) return "";
     const a = s.ops.find(h) orelse return "";
@@ -110,10 +154,8 @@ pub fn prompt(s: *const Sim, h: Handle, buf: []u8) []const u8 {
         if (dispatch.waitingCall(s)) |o| {
             const subject = s.population.?.registry.read(o.work.subject.?) orelse return "";
             const e = s.population.?.registry.read(h).?;
-            const bearing = std.math.atan2(e.x - subject.x, subject.z - e.z);
-            const sector: usize = @intFromFloat(@mod(@round(bearing * 4 / std.math.pi), 8));
-            const names = [_][]const u8{ "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-            return std.fmt.bufPrint(buf, "H  Ask the pilot to collect {s} #{d} ({s})", .{ if (o.work.task == .medical) "guest" else "animal", subject.number, names[sector] }) catch "H  Pass the call to the pilot";
+            const direction = compass(subject.x - e.x, subject.z - e.z);
+            return std.fmt.bufPrint(buf, "H  Ask the pilot to collect {s} #{d} ({s})", .{ if (o.work.task == .medical) "guest" else "animal", subject.number, direction }) catch "H  Pass the call to the pilot";
         }
     }
     return job.label(buf);

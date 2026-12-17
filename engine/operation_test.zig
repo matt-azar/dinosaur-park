@@ -1187,6 +1187,12 @@ test "manual bus set-down walks guests and staff out beside a path and through h
     try t.expectEqual(.aboard, s.ops.inTransit(party).?.phase);
     try t.expectEqual(.aboard, commute(s, staff).?.phase);
     const paid = s.ops.stats.boardings;
+    const requests = manual.requests(s, h);
+    try t.expectEqual(33, requests.stop);
+    try t.expectEqual(3, requests.aboard);
+    try t.expectEqual(3, requests.people);
+    try t.expectEqual(1, requests.staff);
+    try t.expectEqualStrings("N", requests.direction);
     const loaded = try s.checkpoint(t.allocator);
     defer t.allocator.free(loaded);
 
@@ -1219,6 +1225,9 @@ test "manual bus set-down walks guests and staff out beside a path and through h
     try t.expectEqual(.alighting, commute(s, staff).?.phase);
     try t.expectEqual(.alighting, s.ops.inTransit(party).?.phase);
     try t.expect(bus.exiting.contains(guest) and bus.cabin.contains(staff));
+    var prompt: [128]u8 = undefined;
+    try t.expectEqualStrings("Doors open   3 getting off, 0 getting on", manual.prompt(s, h, &prompt));
+    try t.expectEqual(0, manual.requests(s, h).aboard);
     try t.expectEqual(missed, s.ops.stats.missed);
     try t.expectError(error.NoWorkHere, s.submit(.{ .owner = .drive }));
     const opening = try s.checkpoint(t.allocator);
@@ -1253,6 +1262,13 @@ test "manual bus set-down walks guests and staff out beside a path and through h
     try t.expect(!returned.occupied());
     try t.expectEqual(curb, @import("visitor_people.zig").cell(s, s.visits.party(party).?));
     try t.expectEqual(curb, walk.cell(m, s.population.?.registry.read(staff).?));
+    try t.expectEqual(.walking, s.visits.party(party).?.phase);
+    try t.expectEqual(s.network.stop(33).?.walk, s.visits.party(party).?.goal.cell);
+    for (0..60) |_| try s.step();
+    try t.expect(@import("visitor_people.zig").cell(s, s.visits.party(party).?) != curb);
+    try t.expect(walk.cell(m, s.population.?.registry.read(staff).?) != curb);
+    try t.expect(s.ops.inTransit(party) == null and commute(s, staff) == null);
+    try t.expectEqual(paid, s.ops.stats.boardings);
     try ops.validate(s);
 
     // Cutting the route doesn't cancel this walk. Removing the chosen
@@ -1324,7 +1340,9 @@ test "owner shuttle books the opposite party during a live exit and restarts ear
     try t.expectEqual(.boarding, s.ops.inTransit(back).?.phase);
     try t.expect(s.ops.find(h).?.exiting.contains(first_person));
     var prompt: [128]u8 = undefined;
-    try t.expectEqualStrings("Passengers getting off", @import("vehicle_manual.zig").prompt(s, h, &prompt));
+    const notice = @import("vehicle_manual.zig").prompt(s, h, &prompt);
+    try t.expect(std.mem.startsWith(u8, notice, "Doors open   2 getting off, "));
+    try t.expect(std.mem.endsWith(u8, notice, " getting on"));
     try t.expect(!s.ops.find(h).?.cabin.contains(first_person));
     try t.expect(s.ops.find(h).?.cabin.contains(second_person));
     try t.expectEqual(s.visits.party(back).?.size, d.seats);

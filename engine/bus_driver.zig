@@ -273,16 +273,27 @@ pub fn exchange(s: *const Simulation, a: *const Actor) ?Exchange {
         nearest = stop;
     }
     var request = Exchange{ .stop = nearest orelse return null };
+    var staying: u32 = 0;
     for (s.ops.rides.items) |ride| {
-        if (ride.phase == .walking) continue;
-        if (ride.phase == .waiting) {
-            if (ride.line == line.id and ride.board == request.stop.id) request.on += service.groupSize(s, ride);
-        } else if (ride.carrier.?.eql(d.person)) {
-            const leg_to = s.network.transfer(request.stop.id, ride.final);
-            if (ride.phase == .alighting or leg_to == null or leg_to.?.line != line.id or service.stranded(s, ride)) request.off += service.groupSize(s, ride);
-        }
+        if (ride.carrier == null or !ride.carrier.?.eql(d.person)) continue;
+        const leg_to = s.network.transfer(request.stop.id, ride.final);
+        const n = service.groupSize(s, ride);
+        if (ride.phase == .alighting or leg_to == null or leg_to.?.line != line.id or service.stranded(s, ride))
+            request.off += n
+        else
+            staying += n;
     }
-    if (d.seats >= 22 and request.off == 0) request.on = 0;
+    // A party that cannot fit must not hold the doors open or hide the
+    // manual set-down action. Commuters fill seats left after families.
+    var staff: u32 = 0;
+    for (s.ops.rides.items) |ride| {
+        if (ride.phase != .waiting or ride.line != line.id or ride.board != request.stop.id) continue;
+        const n = service.groupSize(s, ride);
+        if (ride.commuter != null) {
+            staff += 1;
+        } else if (staying + request.on + n <= doors.capacity) request.on += n;
+    }
+    request.on += @min(staff, doors.capacity -| (staying + request.on));
     return request;
 }
 fn doorClock(s: *const Simulation, d: *records.Duty, holding: bool) void {

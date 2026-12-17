@@ -22,7 +22,9 @@ const Job = struct {
     name: []const u8 = "",
     cost: u32 = 0,
     number: u32 = 0,
-    stop: u32 = 0,
+    off: u32 = 0,
+    on: u32 = 0,
+    crossing: bool = false,
     cell: i32 = -1,
     pub fn label(job: Job, buf: []u8) []const u8 {
         var out = std.Io.Writer.fixed(buf);
@@ -30,7 +32,11 @@ const Job = struct {
         out.writeAll(job.text) catch return job.text;
         if (job.name.len != 0) out.print(" {s}", .{job.name}) catch return job.text;
         if (job.number != 0) out.print(" #{d}", .{job.number}) catch return job.text;
-        if (job.stop != 0) out.print("   Next requested stop #{d}", .{job.stop}) catch return job.text;
+        if (job.crossing) {
+            out.print("   {d} getting off, {d} getting on", .{ job.off, job.on }) catch return job.text;
+        } else if (job.off + job.on != 0) {
+            out.print("   {d} off, {d} waiting", .{ job.off, job.on }) catch return job.text;
+        }
         if (job.cost != 0) out.print("  (${d})", .{job.cost}) catch return job.text;
         return out.buffered();
     }
@@ -109,26 +115,40 @@ pub fn pick(s: *const Sim, a: *const Actor) Job {
             return .{};
         },
         .bus => {
-            if (@import("bus_doors.zig").holding(s, d))
-                return .{ .text = if (a.exiting.generation != 0) "Passengers getting off" else "Passengers boarding" };
-            const stop = @import("bus_driver.zig").exchange(s, a);
-            if (stop) |call| if (call.off + call.on != 0)
-                return .{ .text = if (stopped) "Doors opening" else "Stop for passengers" };
-            if (d.seats == 0) return .{};
-            const near = if (stop) |call| call.stop.walk else @import("bus_doors.zig").nearby(e);
-            var destination: u32 = 0;
-            var best = std.math.inf(f64);
-            for (s.ops.rides.items) |trip| {
-                if (trip.carrier == null or !trip.carrier.?.eql(d.person)) continue;
-                const target = s.network.stop(trip.alight) orelse continue;
-                const p = walk.center(m, target.road);
-                const dist = gap(e, p.x, p.z);
-                if (dist >= best) continue;
-                best = dist;
-                destination = target.id;
+            const doors = @import("bus_doors.zig");
+            if (doors.holding(s, d)) {
+                var job = Job{ .text = "Doors open", .crossing = true };
+                // Members already waiting outside for their party have
+                // finished walking. Commuters move in the registry.
+                for ([_]*const @import("bus_cabin.zig").Cabin{ &a.exiting, &a.cabin }) |cabin| {
+                    for (cabin.crossing, 0..) |item, seat| {
+                        const step = item orelse continue;
+                        if (step.at(seat, s.time.tick, 1).done) continue;
+                        if (step.exiting) job.off += 1 else job.on += 1;
+                    }
+                }
+                for (s.ops.rides.items) |leg| {
+                    if (leg.commuter == null or leg.carrier == null or !leg.carrier.?.eql(d.person)) continue;
+                    if (leg.phase == .boarding) job.on += 1;
+                    if (leg.phase == .alighting) job.off += 1;
+                }
+                return job;
             }
-            if (near >= 0 and stopped) return .{ .text = "Let everyone off here", .action = .disembark, .cell = near, .stop = destination };
-            return .{ .text = "Stop beside a path to let everyone off", .stop = destination };
+            if (d.job.cell >= 0 or doors.openness(s, d) > 0.05) return .{ .text = "Doors closing" };
+            if (@import("bus_driver.zig").exchange(s, a)) |call| {
+                if (call.off + call.on != 0) return .{
+                    .text = if (stopped) "Doors opening" else "Stop for passengers",
+                    .off = call.off,
+                    .on = call.on,
+                };
+                if (d.seats == 0) return .{ .text = "No passengers aboard or waiting here" };
+                if (!stopped) return .{ .text = "Nobody for this stop" };
+                return .{ .text = "Let everyone off here   •   Nobody for this stop", .action = .disembark, .cell = call.stop.walk };
+            }
+            if (d.seats == 0) return .{};
+            const near = doors.nearby(e);
+            if (near >= 0 and stopped) return .{ .text = "Let everyone off here", .action = .disembark, .cell = near };
+            return .{ .text = "Stop beside a path to let everyone off" };
         },
         .tour => {
             const station = s.ops.station(d.post.lot) orelse return .{ .text = "A continuous safari track is needed" };
