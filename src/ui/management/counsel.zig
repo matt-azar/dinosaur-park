@@ -15,6 +15,7 @@ const ink = 0x2b231d;
 const dim = 0x534b40;
 const teal = 0x1e4a48;
 const jade = 0x347568;
+const violet = 0x6c5082;
 const ochre = 0xb58031;
 const red = 0x993f2c;
 const sand = 0xd8c49a;
@@ -259,7 +260,7 @@ fn tips(b: *Body, survey: *const advice.List) !void {
     if (survey.len == 0) return b.text(if (survey.role == .dave) "Nothing needs your attention at the moment." else "Nothing to suggest at the moment.", teal);
     for (survey.items()) |*item| {
         const priority = ([_]Text{ "Suggestion", "Worth doing", "Important", "Urgent" })[item.priority];
-        const color = ([_]u32{ dim, 0x6c5082, 0x986419, red })[item.priority];
+        const color = ([_]u32{ dim, violet, 0x986419, red })[item.priority];
         const here = b.y;
         b.y += 6;
         try b.label(10, b.y, priority, 10, color);
@@ -277,6 +278,16 @@ fn tips(b: *Body, survey: *const advice.List) !void {
     }
 }
 
+fn answer(b: *Body, e: *const advice.Exchange, color: u32) !void {
+    const speaker: Text = if (e.role == .dave) "Dave: " else "Paula: ";
+    const left = font.measure(speaker, 10, .sans);
+    var rest = e.answer.text();
+    try b.label(0, b.y, speaker, 10, violet);
+    try b.label(left, b.y, line(&rest, b.w - left, 10), 10, color);
+    b.y += 22;
+    try b.paragraph(0, b.w, rest, 10, 22, color);
+}
+
 fn history(b: *Body, s: *const Sim, survey: *const advice.List) !void {
     try b.picture(b.y, 72, "dave");
     const start = b.y;
@@ -291,9 +302,7 @@ fn history(b: *Body, s: *const Sim, survey: *const advice.List) !void {
     for (&s.advisers.replies, 0..) |*maybe, i| {
         const e = if (maybe.*) |*reply| reply else break;
         try b.paragraph(0, b.w, e.question.text(), 10, 22, teal);
-        const name: Text = if (e.role == .dave) "Dave" else "Paula";
-        var buf: [1610]u8 = undefined;
-        try b.paragraph(0, b.w, try print(&buf, "{s}   {s}", .{ name, e.answer.text() }), 10, 22, if (i == 0) ink else dim);
+        try answer(b, e, if (i == 0) ink else dim);
         if (i == 0) {
             var related: ?*const advice.Card = null;
             var extra: advice.List = undefined;
