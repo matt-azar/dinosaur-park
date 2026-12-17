@@ -9,22 +9,19 @@
   "mode": "manual",
   "owner": "Codex@dellpc-parity",
   "paths": [
-    "src/game/",
-    "src/kernels/animals.zig",
-    "src/kernels/body_route.zig",
-    "src/kernels/map.zig",
-    "src/kernels/route.zig",
-    "src/kernels/check.zig",
     "src/presentation/",
     "src/view.zig",
-    "src/ui/",
-    "src/saves/",
     "src/web/",
     "src/web.zig",
     "src/tests/",
     "tests/",
     "docs/engine-changes.md",
-    "docs/game-guide.md"
+    "docs/game-guide.md",
+    "src/ui/management/",
+    "src/game/dinosaurs/behavior.zig",
+    "src/game/dinosaurs/behavior_test.zig",
+    "src/game/wildlife/wild_water.zig",
+    "src/game/openings/showcase.zig"
   ],
   "risk": "simulation"
 }
