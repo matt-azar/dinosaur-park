@@ -163,27 +163,65 @@ pub const Body = struct {
     }
 };
 
-fn actions(b: *Body, target: advice.Target, panel: ?advice.Panel, item: ?*const advice.Card, dismiss: bool) !void {
-    var x: f32 = 10;
-    if (item) |card| {
-        const label = card.action.label();
-        if (label.len > 0) {
-            const width = font.measure(label, 11, .sans) + 20;
-            try b.button(x, b.y, width, label, .{ .accept = card.id() }, true);
-            x += width + 5;
-        }
-    } else if (panel) |p| {
-        const label = (advice.Recommendation{ .panel = p }).label();
-        const width = font.measure(label, 11, .sans) + 20;
-        try b.button(x, b.y, width, label, .{ .panel = p }, true);
-        x += width + 5;
+const Mode = @import("overlay.zig").Mode;
+const Intent = @import("../questions.zig").Intent;
+
+// Dave's replies can have several destinations, e.g. the restaurant,
+// its accounts and the takings map. They remain local UI choices.
+fn layer(intent: Intent, item: ?*const advice.Card) ?Mode {
+    switch (intent) {
+        .guests, .buses, .crowding, .litter => return .guests,
+        .needs, .how_needs, .complaints => return .needs,
+        .how_excite => return .viewing,
+        .money, .income, .how_money, .prices => return .takings,
+        .staff, .how_staff, .safety, .security, .scenery, .how_medical => return .staff,
+        else => {},
     }
-    if (target.kind != .none) {
-        try b.button(x, b.y, 82, "Show me", .{ .show = target }, false);
-        x += 87;
+    return switch ((item orelse return null).issue) {
+        .needs => .needs,
+        .crowd, .cleaners => .guests,
+        .price, .losing => .takings,
+        .viewing, .hidden, .exhibit => .viewing,
+        .safety, .staffing, .grounds => .staff,
+        else => null,
+    };
+}
+
+const Row = struct {
+    b: *Body,
+    x: f32 = 10,
+    end: f32,
+
+    fn choice(r: *Row, label: Text, action: hud.Action, primary: bool) !void {
+        if (label.len == 0) return;
+        const b = r.b;
+        const width = @min(r.end - 10, font.measure(label, 11, .sans) + 22);
+        if (r.x + width > r.end) {
+            b.y += 36;
+            r.x = 10;
+        }
+        if (b.visible(b.y, 30)) try b.c.?.button(b.x + r.x, b.y, width, 30, label, action, primary);
+        r.x += width + 5;
+    }
+};
+
+fn actions(b: *Body, intent: Intent, target: advice.Target, panel: ?advice.Panel, item: ?*const advice.Card, dismiss: bool) !void {
+    var r = Row{ .b = b, .end = b.w - if (dismiss) @as(f32, 91) else 10 };
+    if (item) |card| {
+        try r.choice(card.action.label(), .{ .counsel = .{ .accept = card.id() } }, true);
+    } else if (panel) |p| {
+        try r.choice((advice.Recommendation{ .panel = p }).label(), .{ .counsel = .{ .panel = p } }, true);
+    }
+    if (target.kind != .none) try r.choice("Show me", .{ .counsel = .{ .show = target } }, false);
+    if (intent == .fee or intent == .prices or intent == .gates or (item != null and (item.?.issue == .fee or item.?.issue == .price or item.?.issue == .open))) {
+        try r.choice("Park & Tickets", .report, false);
+    }
+    if (layer(intent, item)) |mode| {
+        var buf: [28]u8 = undefined;
+        try r.choice(try print(&buf, "{s} map", .{mode.label()}), .{ .map_control = .{ .choose = mode } }, false);
     }
     if (dismiss) try b.button(b.w - 86, b.y, 76, "Dismiss", .{ .dismiss = item.?.id() }, false);
-    if (dismiss or x > 10) b.y += 36;
+    if (dismiss or r.x > 10) b.y += 36;
 }
 
 fn tips(b: *Body, survey: *const advice.List) !void {
@@ -197,7 +235,7 @@ fn tips(b: *Body, survey: *const advice.List) !void {
         b.y += 22;
         try b.paragraph(10, b.w - 20, item.line.text(), 10, 22, ink);
         b.y += 5;
-        try actions(b, item.target, null, item, true);
+        try actions(b, .other, item.target, null, item, true);
         if (b.c) |c| {
             const top = @max(b.lo, here);
             const bottom = @min(b.hi, b.y);
@@ -238,7 +276,7 @@ fn history(b: *Body, s: *const Sim, survey: *const advice.List) !void {
                     break;
                 };
             }
-            try actions(b, e.target, e.panel, related, false);
+            try actions(b, e.intent, e.target, e.panel, related, false);
         }
         b.y += 16;
     }

@@ -242,6 +242,7 @@ fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attend
     b.y += 127;
     try b.text("The left scale shows guests, the right shows stars. A tick marks a ticket price change. Point to a day to see its figures.", dim);
     try tastes(b, w);
+    try @import("overlay.zig").links(b, &.{ .guests, .needs, .viewing, .takings, .staff });
     b.y += 16;
     try b.text("Prices apply to every building of that type, including ones you build later.", dim);
     var counts: [512]u16 = @splat(0);

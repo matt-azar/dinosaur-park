@@ -133,17 +133,32 @@ fn reasons(b: *Body, summary: *const report.Summary) !void {
     }
 }
 
+fn office(b: *Body, s: *const Sim, on_duty: bool) !void {
+    const data = s.catalog.?.data();
+    b.y += 8;
+    if (on_duty) return b.text("Guest Services is preparing its first report.", dim);
+    if (s.buildings.count(data, .guest_services, s.time.tick) == 0) {
+        if (s.buildings.count(data, .guest_services, std.math.maxInt(u64)) > 0)
+            return b.text("The Guest Services Office is still under construction.", dim);
+        try b.text("Guest Services staff survey guests and explain their ratings here.", warn);
+        const kind = @import("../building_records.zig").typeIndex(data, "guest_office") catch return;
+        const id = std.math.cast(u8, kind) orelse return;
+        var buf: [56]u8 = undefined;
+        if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, @min(255, b.w), 30, try print(&buf, "Guest Services Office    ${d}", .{data.buildings[id].cost}), .{ .dev = .{ .show = id } }, false);
+    } else {
+        try b.text("No one is surveying guests right now. Check the Guest Services staffing and shifts.", warn);
+        if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, 150, 30, "Staff and shifts", .{ .key = 'j' }, false);
+    }
+    b.y += 36;
+}
+
 fn analysis(b: *Body, s: *const Sim, summary: *const report.Summary, rating: f64) !void {
     try hist(b, summary, rating);
     const surveys = @import("../services.zig").surveyors(s);
     const data = s.catalog.?.data();
     const latest = s.visits.feedback.report;
-    if (surveys == 0 or latest == null) {
-        b.y += 8;
-        const office = s.buildings.count(data, .guest_services, s.time.tick) > 0;
-        try b.text(if (!office) "Build a Guest Services Office from the Staff menu. Its staff survey guests and explain their ratings here." else if (surveys == 0) "Employ someone at the Guest Services Office to find out why guests rate the park as they do." else "Guest Services is preparing its first report.", warn);
-        return;
-    }
+    try @import("overlay.zig").links(b, &.{ .needs, .guests, .viewing });
+    if (surveys == 0 or latest == null) return office(b, s, surveys != 0);
     const rep = &latest.?;
     const stats = &rep.summary;
     if (stats.count == 0) {
@@ -178,6 +193,10 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     const rating = reviews.rating() orelse {
         try frame(c, 16, 64, width, 110, "Guest Feedback");
         try c.text(24, 111, "No guests have left yet. Their opinions will appear here.", 10, dim);
+        if (s.visits.count() > 0) {
+            try c.button(24, 136, 106, 30, "Guest list", .{ .key = 'g' }, false);
+            try c.button(136, 136, 148, 30, "Unmet needs map", .{ .map_control = .{ .choose = .needs } }, false);
+        }
         return;
     };
     const summary = reviews.summary();

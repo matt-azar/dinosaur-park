@@ -138,6 +138,21 @@ pub fn click(ui: *hud.Ui, s: *const Sim, a: Action) void {
     }
 }
 
+pub fn links(b: *@import("counsel.zig").Body, modes: []const Mode) !void {
+    b.y += 8;
+    try b.text("Show on map", teal);
+    const cols = @min(modes.len, @as(usize, if (b.w < 380) 3 else if (b.w < 485) 4 else 5));
+    const step = (b.w + 5) / f(cols);
+    for (modes, 0..) |mode, i| {
+        if (i != 0 and i % cols == 0) b.y += 35;
+        if (b.visible(b.y, 30)) {
+            const c = b.c.?;
+            try c.button(b.x + f(i % cols) * step, b.y, step - 5, 30, mode.label(), .{ .map_control = .{ .choose = mode } }, c.ui.settings.minimap and c.ui.map.layers.mode == mode);
+        }
+    }
+    b.y += 36;
+}
+
 pub const Layout = struct {
     left: f32,
     top: f32,
