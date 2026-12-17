@@ -1,16 +1,20 @@
 # Browser edition · item 105
 
-Status: local Chromium checks passed
+Status: done
 
 Codex@dellpc working under the shared standalone engine claim.
 
 ## Done
 
-The [build and transfer guide](../standalone-web.md) covers the packaged site, limits, checks and operator controls. `56390efa` builds a playable browser edition with the shared viewer, simulation and game data. `7d381fd5` adds an optional check in an isolated Chromium profile. The build targets wasm32-wasi with the existing Zig toolchain and the same native module entrypoint. Browser-specific host code lives in `engine/web.zig`, `engine/web/` and `tools/standalone/web/`. The simulation, native code, random numbers and dependency selection stay shared.
+The [build and transfer guide](../standalone-web.md) covers the packaged site, edition limits, checks and controls.
 
-WebGL uses the authored mesh pack, original shaders adapted to ES 3, animation matrices, material maps, sun shadows, lights, pasture data, UI atlas and minimap. Web Audio schedules the regular mixer after user interaction. The page reads the game's sound clips, speech index, staff scripts and adviser model locally. Browser saves go through the desktop slot code and a site-local IndexedDB transaction, with revision checks across tabs. Import and export use portable native checkpoints.
+- `5301351` and `66dda0e2` made the shared viewer and simulator work on wasm32 with graphics, audio and input adapters.
+- `69f6fea0` applies the existing web edition limits. `56390efa` builds the site and ZIP with the shared game data.
+- `7d381fd5` checks a trusted package in a temporary Chromium profile. `5326a60f` protects saves across tabs and imports, and documents transfer.
+- `f19a9886` handles simultaneous mouse buttons, keyboard variants and long editor text. `39c53afa` restores [independent actions](engine-bindings.md). `f6206a5f` shares portable input declarations with viewer checks.
+- `051de0a8` limits waiting for a stalled system decoder. The game displays an audio warning and continues when the browser cannot decode an Ogg clip.
 
-## Measured on December 17
+## Measured
 
 - The initial 128-cell WebAssembly probe ran the real construction script through tick 1100 and saved. Desktop resumed through 1120 with 14 buildings.
 - A first site with a packaged starter and no showcase had 74 files, 208,739,638 bytes extracted, 170,649,742 bytes in its largest file and a 167,116,136-byte ZIP. The shared standalone notices appear as `credits.txt` and `LICENSES.txt`.
@@ -19,7 +23,7 @@ WebGL uses the authored mesh pack, original shaders adapted to ES 3, animation m
 - In a separate temporary profile the actual Import button opened Chromium’s file chooser. A 256-cell checkpoint was refused without creating a slot. A valid import named starter.save did not replace the bundled starter. Simulating another tab’s write stopped the stale profile from creating or overwriting a persistent slot and showed the export warning.
 - New park offered both supported sizes and identified the two desktop-only sizes. A Medium reserve with Stock the island started 94 dinosaurs and 36 livestock. A browser export resumed on desktop with all 130 animals. Summit Run opened its briefing and Enter began first-person play. Observed WebAssembly linear memory reached 493,682,688 bytes in a Staffed park, 545,062,912 in the reserve and 550,436,864 in Summit Run. These sizes exclude browser heap, textures and driver memory.
 
-## Complete package
+### Complete package
 
 Built the code at `f19a9886` in an isolated source snapshot containing only `engine/`, `native/src/`, `tools/standalone/` and `assets/`. The build used the default native pack writer, the Zig 128-cell starter and 192-cell Day 13 showcase, and included Orbit Rex Pinball. Both the site and ZIP passed inspection. The ZIP SHA-256 file verified independently.
 
@@ -30,12 +34,31 @@ Built the code at `f19a9886` in an isolated source snapshot containing only `eng
 | WebAssembly | 30,732,361 |
 | ZIP | 168,183,195 |
 
+## Choices made
+
+The build targets wasm32-wasi with the existing Zig toolchain and the same native module entrypoint. Browser-specific code lives in `engine/web.zig`, `engine/web/` and `tools/standalone/web/`. The simulation, native code, random numbers and dependency selection stay shared.
+
+WebGL uses the authored mesh pack, original shaders adapted to ES 3, animation matrices, material maps, sun shadows, lights, pasture data, UI atlas and minimap. Web Audio schedules the regular mixer after user interaction. The page reads the game's sound clips, speech index, staff scripts and adviser model locally. Browser saves go through the desktop slot code and a site-local IndexedDB transaction, with revision checks across tabs. Import and export use portable native checkpoints.
+
+## Tests
+
 Chromium with ANGLE Vulkan passed `engine/web.sh check DinosaurPark-web.zip --play` on this archive. This exercised the packaged starter, rendered pixels, F5, page reload, Continue and a second F5 with backup. Separate checks in the extracted site used the same build.
 
 - In Summit Run, holding right mouse and Ctrl displayed “Holding your breath”. One left click reduced the counter from 5/10 to 4/10. Chromium dispatches that second mouse button as a pointer movement. Before the input fix the counter stayed at 5/10. Holding Alt released the pointer, releasing Alt captured it again and Escape opened the menu. A separate input check covered keypad and modifier bindings and a 640-byte accented briefing.
 - The showcase opened at 14:30 on Day 13 with $960,940 and 215 guests. The browser quick-saved and downloaded the park. The desktop CLI advanced it 45 ticks to 90,278 with 218 guests, 30 dinosaurs, 65 staff, 13 vehicles and 11 livestock. WebAssembly linear memory reached 553,189,376 bytes.
 - A 128-cell desktop checkpoint made by walking to the HQ computer imported into a fresh browser profile. Pressing F opened the desktop. Clicking Pinball opened Orbit Rex. Space launched, arrows moved the flippers and nudged the table, P paused and two Escapes resumed and minimized it. IndexedDB stored the high score of 10,400 in `orbit-rex.txt` and kept the achievements backup. Web Audio peaked at 0.199. No WebGL errors appeared on any captured frame.
 
-## Remaining checks
+### Cross-browser checks
 
-Repeat the package, memory and transfer checks on the final release snapshot. The hosted embed, Firefox, Safari and other devices have not been exercised. These local checks used temporary profiles. No build was uploaded.
+Temporary Linux profiles on December 17 used the same packaged assets with the subsequent contextual control update. Each run opened Staffed park, sampled 192 × 96 pixels, pressed F5, reloaded the page, used Continue, and pressed F5 again. Both profiles kept the same slot and created its backup in IndexedDB. All four frames returned WebGL error code 0.
+
+| Browser | First visit, distinct colors | After Continue | Conditions |
+| --- | ---: | ---: | --- |
+| Firefox 162.0.1 | 6,595 | 6,667 | Xvfb and llvmpipe. This virtual display required a private profile allowing software WebGL 2. |
+| WebKitGTK 2.54.3 | 6,477 | 6,468 | Xvfb with software graphics. Temporary GStreamer 1.28.9 base and good plugins supplied Ogg, Vorbis and audio elements. |
+
+The Firefox profile first refused WebGL 2 on the virtual display, and the game explained the graphics requirement. WebKitGTK with no Ogg decoder reported the missing sound support. A partial GStreamer setup with Ogg but no deinterleaver left `decodeAudioData` pending even after 23 seconds. In the same setup with the new per-clip timeout, the warning appeared after 10 seconds and the game reached the title at 12.69 seconds. Staffed park rendered 6,468 sampled colors and saved successfully. A separate JavaScript check covered normal PCM generation and a delayed decode completing after its partner failed.
+
+## Left
+
+Repeat the package, memory, sound and transfer checks on the final release snapshot. The Firefox and WebKitGTK checks covered local graphics, input and persistence, with audio muted. Safari on Apple hardware, the hosted embed and other devices remain unverified. No build was uploaded.
