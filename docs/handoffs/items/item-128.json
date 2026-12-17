@@ -38,7 +38,9 @@
     "docs/standalone-web.md",
     "docs/standalone-desktop.md",
     "docs/zig-engine.md",
-    "docs/handoffs/geonomos.md"
+    "docs/handoffs/geonomos.md",
+    "src/presentation/rendering/gpu.zig",
+    "src/web/gpu.zig"
   ],
   "risk": "architecture"
 }
