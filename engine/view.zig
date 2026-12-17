@@ -126,7 +126,7 @@ const Options = struct {
     }
 };
 
-const Scene = struct {
+pub const Scene = struct {
     world: *sim.Simulation,
     session: *Session,
     window: ?*sdl.SDL_Window,
@@ -327,7 +327,7 @@ const Scene = struct {
         }
     }
 
-    fn fitWindow(self: *Scene, window: *sdl.SDL_Window) !bool {
+    pub fn fitWindow(self: *Scene, window: *sdl.SDL_Window) !bool {
         var w: c_int = 0;
         var h: c_int = 0;
         if (!sdl.SDL_GetWindowSizeInPixels(window, &w, &h)) return error.NoWindowSize;
@@ -446,7 +446,7 @@ const Scene = struct {
         self.return_page = null;
     }
 
-    fn load(self: *Scene) !void {
+    pub fn load(self: *Scene) !void {
         const m = &park.world.get().map;
         var land = Mesh.init(self.mesh.allocator);
         defer land.deinit();
@@ -1784,7 +1784,7 @@ const Scene = struct {
         }
     }
 
-    fn keyboard(self: *Scene, physical: u32) !bool {
+    pub fn keyboard(self: *Scene, physical: u32) !bool {
         const ui = &self.ui;
         if (self.anchor != null) {
             if (physical == sdl.SDLK_ESCAPE) {
@@ -2258,7 +2258,7 @@ const Scene = struct {
         return true;
     }
 
-    fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
+    pub fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
         camp_ui.frame(ui, self.world, seconds);
@@ -2558,6 +2558,37 @@ const Scene = struct {
         }
     }
 
+    /// Shared by the desktop loop and the browser frame callback. Reset
+    /// the host clock after a load to skip time spent rebuilding the scene.
+    pub fn advance(self: *Scene, dt: f32, elapsed: u64, mode: Mode, frames: usize) !bool {
+        if (self.ui.at_desk) self.ui.desktop.approach = @min(1, self.ui.desktop.approach + dt * 3.6);
+        self.room_elapsed = 0;
+        if (self.ui.menu != .game or self.just_loaded or self.ui.remaining <= 0 or
+            !std.mem.eql(u8, self.ui.notice[0..self.ui.notice_len], exit_warning)) self.failed_exit = null;
+        if (self.just_loaded) {
+            self.just_loaded = false;
+            return true;
+        } else if (self.ui.menu == null and !self.ui.show_awards and self.ui.panel != .solitaire and !self.ui.modal(self.world) and self.world.scenario.status != .editing) {
+            const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
+            const before = self.world.time.tick;
+            // Visitor and employee gestures run in real seconds at any
+            // game speed. Screenshots and paused menus remain still.
+            if (!self.world.time.paused) self.room_elapsed = if (mode == .window_test) 1.0 / 30.0 else dt;
+            if (self.world.owner.until_morning > before and !self.world.time.paused) {
+                // Hotel sleep borrows 4x speed. Keep the selected speed
+                // for waking, and never step past dawn while asleep.
+                const speed = self.world.time.speed;
+                defer self.world.time.speed = speed;
+                self.world.time.speed = 4;
+                const due = try self.world.time.frame(elapsed);
+                for (0..@min(due, self.world.owner.until_morning - before)) |_| try self.world.step();
+                if (self.world.owner.until_morning == 0) self.ui.message("Slept well. Good morning!");
+            } else try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
+            if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) files.save(self, .auto, null, "") catch |err| files.report(self, err);
+        }
+        return false;
+    }
+
     fn play(self: *Scene, window: *sdl.SDL_Window, mode: Mode) !void {
         var previous = sdl.SDL_GetTicksNS();
         var frames: usize = 0;
@@ -2569,31 +2600,7 @@ const Scene = struct {
             previous = now;
             const dt = @min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9);
             if (!try self.events(window, dt)) break;
-            if (self.ui.at_desk) self.ui.desktop.approach = @min(1, self.ui.desktop.approach + dt * 3.6);
-            self.room_elapsed = 0;
-            if (self.ui.menu != .game or self.just_loaded or self.ui.remaining <= 0 or
-                !std.mem.eql(u8, self.ui.notice[0..self.ui.notice_len], exit_warning)) self.failed_exit = null;
-            if (self.just_loaded) {
-                previous = sdl.SDL_GetTicksNS();
-                self.just_loaded = false;
-            } else if (self.ui.menu == null and !self.ui.show_awards and self.ui.panel != .solitaire and !self.ui.modal(self.world) and self.world.scenario.status != .editing) {
-                const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
-                const before = self.world.time.tick;
-                // Visitor and employee gestures run in real seconds at any
-                // game speed. Screenshots and paused menus remain still.
-                if (!self.world.time.paused) self.room_elapsed = if (mode == .window_test) 1.0 / 30.0 else dt;
-                if (self.world.owner.until_morning > before and !self.world.time.paused) {
-                    // Hotel sleep borrows 4x speed. Keep the selected speed
-                    // for waking, and never step past dawn while asleep.
-                    const speed = self.world.time.speed;
-                    defer self.world.time.speed = speed;
-                    self.world.time.speed = 4;
-                    const due = try self.world.time.frame(elapsed);
-                    for (0..@min(due, self.world.owner.until_morning - before)) |_| try self.world.step();
-                    if (self.world.owner.until_morning == 0) self.ui.message("Slept well. Good morning!");
-                } else try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
-                if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) files.save(self, .auto, null, "") catch |err| files.report(self, err);
-            }
+            if (try self.advance(dt, elapsed, mode, frames)) previous = sdl.SDL_GetTicksNS();
             if (!try self.fitWindow(window)) continue;
             if (now - sample_start >= std.time.ns_per_s / 2) {
                 self.ui.fps = @intCast(@as(u64, sample_frames) * std.time.ns_per_s / (now - sample_start));
