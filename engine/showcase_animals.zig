@@ -7,7 +7,7 @@ const hatch = @import("hatch.zig");
 const Handle = @import("entities.zig").Handle;
 const Text = []const u8;
 
-const Animal = struct {
+pub const Animal = struct {
     species: Text,
     male: bool,
     x: f64,
@@ -16,7 +16,12 @@ const Animal = struct {
     home: [2]u16,
     age: f64,
     hatched: bool,
-    life: f64,
+    life: f64 = 0,
+    life_factor: ?f64 = null,
+    health: f64 = 1,
+    sterile: bool = false,
+    sick: bool = false,
+    growth: f64 = 1,
     build: f64,
     pace: f64,
     hunger: f64,
@@ -63,7 +68,7 @@ fn release(s: *Simulation, src: Animal, genome: f64) !Handle {
     return error.NoShowcaseHome;
 }
 
-fn restore(s: *Simulation, src: Animal, genome: f64, name: Text, morning: u64) !void {
+pub fn restore(s: *Simulation, src: Animal, genome: f64, name: Text, morning: u64) !void {
     const h = try release(s, src, genome);
     const herd = &s.population.?.herd;
     const d = herd.kernel.dinoRow(h.index);
@@ -85,9 +90,9 @@ fn restore(s: *Simulation, src: Animal, genome: f64, name: Text, morning: u64) !
     const data = s.catalog.?.data();
     const day: f64 = @floatFromInt(@import("economy.zig").dayTicks(data));
     const age: u64 = @intFromFloat(@round(src.age * day));
-    if (age < morning or age - morning > s.time.tick) return error.BadShowcaseAge;
+    if (age < morning or (src.life_factor == null and age - morning > s.time.tick)) return error.BadShowcaseAge;
     d.age = @as(f64, @floatFromInt(age - morning)) / day;
-    plan.wild.birth_tick = if (src.hatched) @max(1, s.time.tick - (age - morning)) else 0;
+    plan.wild.birth_tick = if (src.hatched) @max(1, s.time.tick -| (age - morning)) else 0;
     d.life = src.life;
     // Offspring inherit their parents' unscaled lifespan factors. Undo
     // the sampled genome adjustment used by hatch.born.
@@ -97,11 +102,19 @@ fn restore(s: *Simulation, src: Animal, genome: f64, name: Text, morning: u64) !
     for (rules.profiles) |pr| {
         if (!std.mem.eql(u8, pr.model, kind.model)) continue;
         const range = pr.life[1] - pr.life[0];
+        if (src.life_factor) |life| {
+            plan.wild.life_factor = life;
+            d.life = (pr.life[0] + range * std.math.clamp((life - 0.85) / 0.3, 0, 1)) * factor;
+            break;
+        }
         if (range > 0) plan.wild.life_factor = 0.85 + 0.3 * std.math.clamp((src.life / factor - pr.life[0]) / range, 0, 1);
         break;
     }
-    d.growth = 1;
-    d.shown = 1;
+    d.growth = src.growth;
+    d.shown = src.growth;
+    d.health = src.health;
+    plan.wild.sterile = src.sterile;
+    if (src.sick) d.dflags = @floatFromInt(@as(u32, @intFromFloat(d.dflags)) | park.animals.DF.DF_SICK);
     d.hunger = src.hunger;
     d.thirst = src.thirst;
     if (src.male != d.has(park.spatial.MALE)) d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) ^ park.spatial.MALE);

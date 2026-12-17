@@ -89,7 +89,7 @@ pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, 
     return createAt(alloc, catalog, seed, size, mode, 0);
 }
 
-fn createAt(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, tick: u64) !Island {
+pub fn createAt(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, tick: u64) !Island {
     const settings = &catalog.data().settings;
     if (!settings.supportsSize(size)) return error.UnsupportedIslandSize;
     const world = park.world.get();

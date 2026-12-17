@@ -17,7 +17,7 @@ const Structure = struct {
     rocks: []const struct { x: u16, z: u16, shape: u8, size: u8 },
     stops: []const [2]u16,
 };
-const Lot = struct { kind: Text, x: u16, z: u16, turn: u8 };
+pub const Lot = struct { kind: Text, x: u16, z: u16, turn: u8, broken: bool = false, wear: u8 = 0 };
 
 fn index(x: usize, z: usize) !usize {
     if (x >= n or z >= n) return error.BadShowcaseCell;
@@ -111,15 +111,16 @@ fn structures(draft: *Draft, src: Structure) !void {
 const Foundations = struct {
     const Group = struct { parent: usize, sum: f64 = 0, count: usize = 0 };
     const Corner = struct { owner: ?usize = null, shared: bool = false };
+    stride: usize,
     groups: []Group,
     corners: []Corner,
 
-    fn init(a: std.mem.Allocator, count: usize) !Foundations {
+    fn init(a: std.mem.Allocator, count: usize, stride: usize) !Foundations {
         const groups = try a.alloc(Group, count);
         for (groups, 0..) |*g, i| g.* = .{ .parent = i };
-        const corners = try a.alloc(Corner, (n + 1) * (n + 1));
+        const corners = try a.alloc(Corner, stride * stride);
         @memset(corners, .{});
-        return .{ .groups = groups, .corners = corners };
+        return .{ .stride = stride, .groups = groups, .corners = corners };
     }
 
     fn group(self: Foundations, owner: usize) *Group {
@@ -129,7 +130,7 @@ const Foundations = struct {
     }
 
     fn claim(self: Foundations, lot: usize, x: usize, z: usize) void {
-        const c = &self.corners[z * (n + 1) + x];
+        const c = &self.corners[z * self.stride + x];
         if (c.owner) |previous| {
             self.group(previous).parent = lot;
             c.shared = true;
@@ -154,27 +155,39 @@ const Foundations = struct {
     }
 };
 
-fn buildings(s: *Simulation, draft: *Draft, rows: []const Lot) !void {
+pub fn buildings(s: *Simulation, draft: *Draft, rows: []const Lot, open: bool) !void {
+    const size: usize = draft.grid.h.n;
     const data = s.catalog.?.data();
-    var lots = records.Table{ .open = true };
+    var lots = records.Table{ .open = open };
     defer lots.deinit(s.allocator);
-    const foundations = try Foundations.init(draft.grid.arena.allocator(), rows.len);
+    const foundations = try Foundations.init(draft.grid.arena.allocator(), rows.len, size + 1);
     for (rows, 0..) |src, lot| {
         errdefer std.log.err("Showcase {s} at {d},{d}", .{ src.kind, src.x, src.z });
+        if (src.turn > 3 or src.x >= size or src.z >= size) return error.InvalidBuildingSite;
         const kind = try records.typeIndex(data, src.kind);
         const b = &data.buildings[kind];
         const loc = records.Site{ .x = src.x, .z = src.z, .rotation = src.turn };
-        _ = try lots.add(s.allocator, data, kind, loc, 0);
+        if (b.kind == .ruin and s.isReserve()) {
+            if (lot >= records.limit) return error.BuildingLimit;
+            try lots.rows.append(s.allocator, .{ .id = lots.next_id, .kind = kind, .site = loc, .started = 0, .ready = 0 });
+            lots.next_id += 1;
+        } else _ = try lots.add(s.allocator, data, kind, loc, 0);
         const w, const d = site.dimensions(b, src.turn);
-        if (src.x + w > n or src.z + d > n) return error.InvalidBuildingSite;
+        if (lots.rows.items[lot].canBreak(data)) {
+            lots.rows.items[lot].broken = src.broken;
+            lots.rows.items[lot].wear = src.wear;
+        }
+        if (src.x + w > size or src.z + d > size) return error.InvalidBuildingSite;
         for (0..d + 1) |dz| for (0..w + 1) |dx| {
             foundations.claim(lot, src.x + dx, src.z + dz);
         };
         for (0..d) |dz| for (0..w) |dx| {
-            const i = try index(src.x + dx, src.z + dz);
+            const i = (src.z + dz) * size + src.x + dx;
+            if (draft.grid.built[i] != 0) return error.OverlappingLots;
             draft.grid.built[i] = site.builtCode(b, src.turn, dx, dz);
         };
     }
+    if (lots.count(data, .entrance, s.time.tick) == 0) lots.open = false;
     try foundations.settle(draft.grid.heights);
     draft.grid.updateWater();
     @import("dome.zig").reconnect(&lots, data);
@@ -190,5 +203,5 @@ pub fn publish(s: *Simulation) !void {
     const lots = try std.json.parseFromSliceLeaky([]const Lot, a, @embedFile("examples/showcase/buildings.json"), .{});
     try terrain(&draft);
     try structures(&draft, assets);
-    try buildings(s, &draft, lots);
+    try buildings(s, &draft, lots, true);
 }
