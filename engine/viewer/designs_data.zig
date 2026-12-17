@@ -159,11 +159,19 @@ fn parse(a: Allocator, d: *Draft, id: Id, sec: Section, node: Json) !void {
 // Only a complete section replaces the previous draft. A user may correct
 // invalid JSON in place or cancel without partially applying any fields.
 pub fn accept(d: *Draft, id: Id, sec: Section, raw: Text) !void {
+    var diag = std.json.Diagnostics{};
+    return check(d, id, sec, raw, &diag);
+}
+
+pub fn check(d: *Draft, id: Id, sec: Section, raw: Text, diag: *std.json.Diagnostics) !void {
     if (raw.len > raw_limit) return error.ScenarioTextTooLong;
     var arena = std.heap.ArenaAllocator.init(memory);
     defer arena.deinit();
     const a = arena.allocator();
-    const v = try std.json.parseFromSliceLeaky(Json, a, raw, .{});
+    var scanner = std.json.Scanner.initCompleteInput(a, raw);
+    defer scanner.deinit();
+    scanner.enableDiagnostics(diag);
+    const v = try std.json.parseFromTokenSourceLeaky(Json, a, &scanner, .{});
     var copy = d.*;
     try parse(a, &copy, id, sec, v);
     if (sec == .layout or sec == .opening) try validate(a, &copy, id);

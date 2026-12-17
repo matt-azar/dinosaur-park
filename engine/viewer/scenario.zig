@@ -92,7 +92,7 @@ pub const Ui = struct {
         };
     }
     pub fn shift(self: *Ui, forward: bool) void {
-        if (self.form.key != null) return;
+        if (self.form.key != null) return self.form.wheel(forward);
         const step: usize = switch (self.page) {
             .exercises, .missions => 2,
             .achievements => 7,
@@ -156,7 +156,7 @@ pub fn browse(c: Canvas) !void {
                 try design_ui.fit(c, x + 17, top, inner - 300, entry.spec.text(.title), 14, ink, .sans);
                 try design_ui.fit(c, x + 17, top + 20, inner - 300, tag, 10, if (saved) amber else green, .sans);
                 try c.button(x + width - 299, top + 1, 82, 31, "Details", .{ .challenge = .{ .design = .{ .select = key } } }, false);
-                if (!edition.playable(key.id.definition().size)) {
+                if (!edition.playable(entry.spec.size)) {
                     try c.centered(x + width - 210, top + 10, 195, edition.label, 12, ink);
                     continue;
                 }

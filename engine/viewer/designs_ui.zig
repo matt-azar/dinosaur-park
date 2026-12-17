@@ -5,6 +5,9 @@ const Canvas = @import("hud.zig").Canvas;
 const font = @import("font.zig");
 const designs = @import("designs.zig");
 const edit = @import("designs_form.zig");
+const sections = @import("designs_data.zig");
+const text_lines = @import("designs_text.zig");
+const files = @import("designs_files.zig");
 const custom = @import("../scenarios/custom.zig");
 const Text = []const u8;
 const print = std.fmt.bufPrint;
@@ -87,6 +90,7 @@ fn input(c: Canvas, x: f32, y: f32, width: f32, height: f32, action: edit.Action
     const focused = if (form.focus) |target| switch (target) {
         .field => |f| action == .field and action.field == f,
         .number => |r| action == .number and action.number == r,
+        .json => false,
     } else false;
     const hot = c.area(x, y, width, height, .{ .challenge = .{ .design = action } });
     try c.box(x, y, width, height, 4, if (focused) teal else if (hot) amber else edge);
@@ -158,7 +162,8 @@ pub fn draw(c: Canvas, x: f32, y: f32, w: f32) !void {
     const form = &c.ui.challenge.form;
     const key = form.key.?;
     var buf: [180]u8 = undefined;
-    try fit(c, x, y + 15, w, try print(&buf, "Edit  {s}", .{key.id.definition().title}), 21, teal, .serif);
+    try fit(c, x, y + 15, w - 132, try print(&buf, "Edit  {s}", .{key.id.definition().title}), 21, teal, .serif);
+    if (form.ask == null and (!files.web or !form.broken)) try button(c, x + w - 121, y + 10, 121, 29, if (files.web) "Copy design" else "Open folder", .files, false);
     if (form.ask) |question| {
         const warning: Text = if (question == .discard) "Discard your unsaved changes?" else if (key.variant == 0) "Restore the original challenge?" else "Delete this practice?";
         try fit(c, x, y + 140, w, warning, 23, teal, .serif);
@@ -169,17 +174,19 @@ pub fn draw(c: Canvas, x: f32, y: f32, w: f32) !void {
         return;
     }
     if (!form.broken) {
-        const span = (w + 5) / 3;
+        const span = (w + 5) / 4;
         try button(c, x, y + 49, span - 5, 31, "Briefing", .{ .tab = .briefing }, form.tab == .briefing);
         try button(c, x + span, y + 49, span - 5, 31, "Rules", .{ .tab = .rules }, form.tab == .rules);
-        try button(c, x + span * 2, y + 49, span - 5, 31, "Notes", .{ .tab = .notes }, form.tab == .notes);
+        try button(c, x + span * 2, y + 49, span - 5, 31, "Data", .{ .tab = .data }, form.tab == .data);
+        try button(c, x + span * 3, y + 49, span - 5, 31, "Notes", .{ .tab = .notes }, form.tab == .notes);
         switch (form.tab) {
             .briefing => try briefing(c, x, y, w),
             .rules => try rules(c, x, y, w),
             .notes => try notes(c, x, y, w),
+            .data => try structured(c, x, y, w),
         }
     } else try wrap(c, x, y + 112, w, "The design could not be read. Check the file in your profile or remove this edit to start over.", 4, 18, 13, ink);
-    const msg = if (form.notice.len > 0) form.notice else if (form.typing()) "Type to replace. Arrows move the cursor. Enter accepts. Esc cancels." else if (form.changed) "There are unsaved changes." else "Save, then choose Play edit or Edit island.";
+    const msg = if (form.notice.len > 0) form.notice else if (form.tab == .data) "Enter adds a line. Ctrl+A selects all. Ctrl+V pastes. Esc cancels this edit." else if (form.typing()) "Type to replace. Arrows move the cursor. Enter accepts. Esc cancels." else if (form.changed) "There are unsaved changes." else "Save, then choose Play edit or Edit island.";
     try fit(c, x, y + 481, w, msg, 11, if (form.notice.len > 0) error_color else teal, .sans);
     const span = (w + 6) / 4;
     try button(c, x, y + 502, span - 6, 32, "Back", .back, false);
@@ -187,5 +194,101 @@ pub fn draw(c: Canvas, x: f32, y: f32, w: f32) !void {
     if (!form.broken) {
         try button(c, x + span * 2, y + 502, span - 6, 32, "Save as new", .copy, false);
         try button(c, x + span * 3, y + 502, span - 6, 32, "Save", .save, true);
+    }
+}
+
+// Show long lines at a fixed readable size. Scroll just the current line
+// when the caret would run past the right edge, keeping whole code points.
+fn codeLine(c: Canvas, x: f32, y: f32, width: f32, bytes: Text, from: usize, end: usize) !void {
+    const form = &c.ui.challenge.form;
+    const current = form.cursor >= from and form.cursor <= end;
+    const text_x = x + 42;
+    const available = width - 56;
+    var first = from;
+    if (current and !form.replace) {
+        first = @max(first, form.cursor -| 192);
+        while (first < form.cursor and bytes[first] & 0xc0 == 0x80) first += 1;
+        while (first < form.cursor and font.measure(bytes[first..form.cursor], 12, .sans) > available - 3) first = text_lines.advance(bytes, first);
+    }
+    var last = first;
+    var click = first;
+    const mx = c.ui.mouse[0] - (text_x + c.inset);
+    var drawn: f32 = 0;
+    while (last < end) {
+        const next = text_lines.advance(bytes, last);
+        const wide = font.measure(bytes[first..next], 12, .sans);
+        if (wide > available) break;
+        if (mx >= (drawn + wide) * 0.5) click = next;
+        drawn = wide;
+        last = next;
+    }
+    const hot = c.area(x + 1, y, width - 2, 16, .{ .challenge = .{ .design = .{ .caret = @intCast(click) } } });
+    if (form.replace or current or hot) try c.rect(x + 35, y, width - 37, 16, if (form.replace) 0xc3dece else if (current) 0xdfeadb else 0xf6eed6);
+    if (first > from) try c.text(x + 35, y + 2, "‹", 11, amber);
+    if (last < end) try c.text(x + width - 12, y + 2, "›", 11, amber);
+    const key = std.mem.findScalar(u8, bytes[first..last], ':');
+    if (key) |stop| {
+        const label = bytes[first .. first + stop + 1];
+        try c.text(text_x, y + 2, label, 12, teal);
+        try c.text(text_x + font.measure(label, 12, .sans), y + 2, bytes[first + stop + 1 .. last], 12, ink);
+    } else try c.text(text_x, y + 2, bytes[first..last], 12, ink);
+    if (current and form.typing() and !form.replace) try c.rect(text_x + font.measure(bytes[first..form.cursor], 12, .sans), y + 1, 1.4, 14, teal);
+}
+
+fn structured(c: Canvas, x: f32, y: f32, w: f32) !void {
+    const form = &c.ui.challenge.form;
+    const id = form.key.?.id;
+    const sec = form.section;
+    const choices = sections.Section.listFor(id);
+    const span = (w + 4) / n(choices.len);
+    for (choices, 0..) |tag, i| {
+        const left = x + n(i) * span;
+        try button(c, left, y + 91, span - 4, 28, tag.title(), .{ .section = tag }, sec == tag);
+        if (tag.changed(&form.draft)) try c.box(left + span - 14, y + 95, 6, 6, 3, 0xd29325);
+    }
+    try fit(c, x + 2, y + 129, w - 4, sec.hint(id), 12, teal, .sans);
+    const bytes = form.buffer[0..form.used];
+    const top = text_lines.first(bytes, form.cursor);
+    const count = text_lines.row(bytes, bytes.len) + 1;
+    const h = text_lines.page_lines * 16 + 12;
+    try c.box(x, y + 151, w, h, 5, if (form.typing()) teal else edge);
+    try c.box(x + 1, y + 152, w - 2, h - 2, 4, 0xfffae8);
+    try c.rect(x + 2, y + 154, 33, h - 6, 0xede2c6);
+    var i: usize = 0;
+    var offset: usize = 0;
+    var buf: [100]u8 = undefined;
+    while (i < top) : (i += 1) offset = text_lines.end(bytes, offset) + 1;
+    while (i < @min(count, top + text_lines.page_lines)) : (i += 1) {
+        const base = y + 157 + 16 * n(i - top);
+        const last = text_lines.end(bytes, offset);
+        try c.centered(x + 1, base + 3, 33, try print(&buf, "{d}", .{i + 1}), 10, amber);
+        try codeLine(c, x, base, w, bytes, offset, last);
+        offset = last + 1;
+    }
+    if (count > text_lines.page_lines) {
+        const track: f32 = h - 8;
+        const height = @max(12, track * n(text_lines.page_lines) / n(count));
+        try c.rect(x + w - 5, y + 155 + (track - height) * n(top) / n(count - text_lines.page_lines), 3, height, teal);
+    }
+    const row = text_lines.row(bytes, form.cursor) + 1;
+    try fit(c, x + 2, y + 404, w - 255, try print(&buf, "Line {d} of {d}{s}", .{ row, count, if (form.dirty) @as(Text, " • edited") else "" }), 11, ink, .sans);
+    try button(c, x + w - 245, y + 395, 74, 28, "Reset", .reset, false);
+    try button(c, x + w - 165, y + 395, 82, 28, "Copy text", .copy_text, false);
+    try button(c, x + w - 77, y + 395, 77, 28, "Apply", .apply, true);
+    if (form.island) {
+        const kept = form.draft.use_island;
+        try button(c, x, y + 437, 150, 28, if (kept) "Use saved island" else "Build from data", .use_island, kept);
+        try wrap(c, x + 160, y + 436, w - 164, if (kept) "Using the saved terrain. Switch to rebuild from the seed and layout." else "Using the seed and layout. The saved island stays on disk until you save another.", 2, 15, 11, teal);
+    } else {
+        const help: Text = switch (sec) {
+            .layout => "Steps include kit, flat, entrance, path, road, fence, gap, pond, b and dino. Use Edit island to place things on the map.",
+            .objectives => "Win with money, profit, rating, bus_riders, day, secure, contained or fences_whole. Lose on deaths, debt, loose_time or species_loose.",
+            .opening => "Use IDs such as food_stand, sanitation or triceratops. Put an empty list in unlock to start without research.",
+            .mission => "Use [x, z] for a cell or [] for automatic placement. Use Edit island to set the positions on the map.",
+            .herd => "A new roster replaces the starting herd. Save as new to leave the original practice untouched.",
+            .storms => "Use [] for no storms. Add up to 16 storms. The first day is 1 and midday falls at 0.5.",
+            .island => "Save as new to try another seed. Author a custom layout in Data or choose Edit island to work directly on the terrain.",
+        };
+        try wrap(c, x + 2, y + 436, w - 4, help, 2, 15, 11, teal);
     }
 }
