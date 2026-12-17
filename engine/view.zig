@@ -4,6 +4,7 @@ const park = @import("park");
 const sim = @import("simulation.zig");
 const challenge = @import("viewer/scenario.zig");
 const mission = @import("viewer/mission.zig");
+const workstation = @import("viewer/workstation.zig");
 const walking = @import("viewer/walk.zig");
 const camp_ui = @import("viewer/survival.zig");
 const owner = @import("owner.zig");
@@ -605,6 +606,11 @@ const Scene = struct {
         camp_ui.sight(&self.ui, self.world, &self.orbit);
         if (self.world.scenario.playingAnimal()) mission.camera(&self.orbit, self.world);
         const indoors = @import("rooms.zig").current(self.world);
+        if (self.ui.at_desk and indoors != null) {
+            workstation.focus(&self.orbit, self.world, aspect);
+            const t = 1 - self.ui.desktop.approach;
+            self.orbit.target[0] += 0.38 * t * t;
+        }
         var camera = self.orbit.camera(aspect);
         const settings = &self.ui.settings;
         const quality = settings.quality;
@@ -956,7 +962,13 @@ const Scene = struct {
     }
 
     fn office(self: *Scene) void {
+        if (self.ui.panel == .solitaire) self.ui.cards.hide();
         self.overviewMode();
+        if (!self.ui.at_desk) self.ui.desktop = .{};
+        self.ui.show_awards = false;
+        self.ui.desktop.start = false;
+        self.ui.counsel.typing = false;
+        self.ui.used = 0;
         self.ui.at_desk = true;
         self.ui.panel = .office;
         self.ui.scroll = 0;
@@ -964,8 +976,10 @@ const Scene = struct {
     }
 
     fn leaveDesk(self: *Scene) void {
+        if (self.ui.panel == .solitaire) self.ui.cards.hide();
         self.ui.at_desk = false;
         self.ui.show_awards = false;
+        self.ui.counsel.typing = false;
         self.ui.used = 0;
         self.overviewMode();
     }
@@ -1102,6 +1116,13 @@ const Scene = struct {
             self.leaveDesk();
             return true;
         }
+        if (ui.panel == .solitaire) {
+            const keys = @import("viewer/card_table.zig");
+            if (code == sdl.SDLK_TAB) return self.activate(.walk);
+            if (code == sdl.SDLK_ESCAPE and ui.cards.dialog == .none and ui.cards.selected == null and ui.cards.dragging == null) return self.activate(.close);
+            if (keys.key(code, ui.cards.dialog != .none)) |a| return self.activate(.{ .cards = a });
+            return true;
+        }
         if (code == sdl.SDLK_M and !self.world.scenario.mission()) return self.activate(.minimap);
         if (!self.world.isReserve()) {
             if (code >= sdl.SDLK_1 and code <= sdl.SDLK_3)
@@ -1190,11 +1211,20 @@ const Scene = struct {
             },
             else => {},
         };
-        // The desk links to the same management windows as the park
-        // dock. Explicit map actions leave through the door.
+        // Explicit map actions leave through the door.
+        // A report's own toggle (e.g. J on the roster) closes just that
+        // window, the same as its X button. The chair stays occupied.
         defer if (ui.at_desk and !self.managementOpen()) {
-            ui.at_desk = false;
+            self.office();
         };
+        if (ui.at_desk and a != .block) {
+            // A second click before the next frame cannot reach a
+            // shortcut through the new window or the closed Start menu.
+            ui.used = 0;
+            ui.pressed = null;
+            if (ui.desktop.start and a != .desktop and a != .close and a != .walk and a != .cards)
+                self.office();
+        }
         if (!ui.at_title and self.active and w.owner.active()) switch (a) {
             .take_vehicle, .animal, .animals, .select, .advice_action, .build, .hatch, .terrain, .home => if (!self.issueOwner(.map)) return true,
             else => {},
@@ -1225,6 +1255,23 @@ const Scene = struct {
             },
             .walk_view => _ = self.issueOwner(.view),
             .office => if (ui.at_desk) self.office(),
+            .solitaire => if (ui.at_desk) {
+                self.office();
+                ui.panel = .solitaire;
+                if (ui.cards.seed == null) ui.cards.start(sdl.SDL_GetTicksNS());
+                ui.cards.minimized = false;
+            },
+            .cards => |request| if (ui.at_desk and ui.panel == .solitaire) {
+                if (request == .minimize) self.office() else ui.cards.act(request, sdl.SDL_GetTicksNS());
+            },
+            .desktop => |action| if (ui.at_desk) switch (action) {
+                .start => ui.desktop.start = !ui.desktop.start,
+                .overview => {
+                    ui.desktop.start = false;
+                    ui.desktop.minimized = !ui.desktop.minimized;
+                },
+                .stand => self.leaveDesk(),
+            },
             .survival => |r| self.campCommand(camp_ui.click(ui, w, r) catch |err| {
                 ui.message(camp_ui.problem(err));
                 return true;
@@ -1370,7 +1417,17 @@ const Scene = struct {
             },
             .quit => return false,
             .quicksave => files.save(self, .quick, null, "") catch |err| files.report(self, err),
-            .close => self.dismiss(),
+            .close => {
+                if (!ui.at_desk or ui.menu != null) {
+                    self.dismiss();
+                } else if (ui.panel == .office and !ui.show_awards) {
+                    self.leaveDesk();
+                } else {
+                    const closed_game = ui.panel == .solitaire;
+                    self.office();
+                    if (closed_game) ui.cards.minimized = false;
+                }
+            },
             .rebind => |i| ui.rebinding = i,
             .reset => {
                 settings.reset();
@@ -1577,7 +1634,10 @@ const Scene = struct {
                 }
                 self.editor.feedback = .ready;
             },
-            .map_control => |request| @import("viewer/overlay.zig").click(ui, w, request),
+            .map_control => |request| {
+                if (ui.at_desk and request == .choose and !self.issueOwner(.map)) return true;
+                @import("viewer/overlay.zig").click(ui, w, request);
+            },
             .fence_control => |request| if (try @import("viewer/inspection.zig").fenceClick(ui, w, request)) |next| return self.activate(next),
             .notice_action => |request| if (@import("viewer/advice.zig").click(ui, w, request)) |next| return self.activate(next),
             .take_vehicle => |h| {
@@ -1751,6 +1811,10 @@ const Scene = struct {
             }
             ui.rebinding = null;
             return true;
+        }
+        if (ui.at_desk and ui.desktop.start) {
+            if (physical == sdl.SDLK_ESCAPE) return self.activate(.{ .desktop = .start });
+            if (!walking.moveKey(ui.settings.canonical(physical)) and physical != sdl.SDLK_TAB) return true;
         }
         if (ui.show_awards or (ui.at_title and self.lobby.page == .challenge)) {
             if (ui.at_desk and walking.moveKey(ui.settings.canonical(physical))) {
@@ -2101,6 +2165,12 @@ const Scene = struct {
         const ui = &self.ui;
         if (self.underMouse()) |hit| {
             if (ui.pressed == null or !std.meta.eql(ui.pressed.?, hit.action)) return true;
+            if (button == sdl.SDL_BUTTON_RIGHT and hit.action == .cards and hit.action.cards == .pick) {
+                const from = hit.action.cards.pick;
+                if (ui.cards.board.card(from)) |card| ui.cards.drop(from, .{ .home = card.suit() });
+                ui.used = 0;
+                return true;
+            }
             if (button == sdl.SDL_BUTTON_RIGHT and hit.action == .survival) {
                 self.campCommand(camp_ui.rightClick(ui, self.world, hit.action.survival));
                 return true;
@@ -2270,7 +2340,12 @@ const Scene = struct {
                         (self.down == sdl.SDL_BUTTON_LEFT and sdl.SDL_GetModState() & (sdl.SDL_KMOD_CTRL | sdl.SDL_KMOD_ALT) != 0) or
                         (self.down == sdl.SDL_BUTTON_RIGHT and !self.editor.active);
                     self.drag = 0;
-                    ui.pressed = if (self.underMouse()) |hit| hit.action else null;
+                    const hovered = self.underMouse();
+                    ui.pressed = if (hovered) |hit| hit.action else null;
+                    if (hovered) |hit| if (hit.action == .cards and hit.action.cards == .pick) {
+                        const r = hit.rect;
+                        ui.cards.grab = .{ (ui.mouse[0] - r.x) / r.w, (ui.mouse[1] - r.y) / r.h };
+                    };
                     self.anchor = null;
                     if (self.pressedWalk(self.down, sdl.SDL_GetModState())) continue;
                     if (self.down == sdl.SDL_BUTTON_RIGHT) self.beginStroke();
@@ -2286,6 +2361,13 @@ const Scene = struct {
                         }
                         self.anchor = null;
                     }
+                    if (ui.cards.dragging) |from| {
+                        const hit = self.underMouse();
+                        const target = if (hit != null and hit.?.action == .cards and ev.button.button == sdl.SDL_BUTTON_LEFT) hit.?.action.cards.target() else null;
+                        ui.cards.drop(from, target);
+                        ui.used = 0;
+                        continue;
+                    }
                     if (self.down == sdl.SDL_BUTTON_RIGHT and self.anchor != null and self.anchor.?.paintable() and self.stamped) continue;
                     if (self.down == ev.button.button and (self.drag < 5 or self.anchor != null) and !try self.click(self.down)) return false;
                 },
@@ -2300,6 +2382,14 @@ const Scene = struct {
                     }
                     self.point(window, ev.motion.x, ev.motion.y);
                     if (self.down != 0) self.drag += @abs(ev.motion.xrel) + @abs(ev.motion.yrel);
+                    if (self.drag >= 5 and self.down == sdl.SDL_BUTTON_LEFT and ui.panel == .solitaire and !ui.desktop.start and ui.cards.dialog == .none) {
+                        if (ui.pressed) |a| if (a == .cards and a.cards == .pick) {
+                            if (ui.cards.board.card(a.cards.pick) == null) continue;
+                            ui.cards.dragging = a.cards.pick;
+                            ui.cards.selected = null;
+                            ui.cards.suggest = null;
+                        };
+                    }
                     if (ui.menu != null or self.finances != null or ui.pressed != null) continue;
                     if (ui.at_title) {
                         if (self.lobby.page == .home and self.down == sdl.SDL_BUTTON_LEFT) self.lobby.turn(ev.motion.xrel);
@@ -2320,6 +2410,7 @@ const Scene = struct {
                     self.cursor = if (self.editor.active and self.underMouse() == null and self.down == 0) self.terrainPoint() else null;
                 },
                 sdl.SDL_EVENT_WINDOW_FOCUS_LOST => {
+                    ui.cards.dragging = null;
                     self.anchor = null;
                     ui.pressed = null;
                     self.down = 0;
@@ -2335,7 +2426,7 @@ const Scene = struct {
         if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
-        if (ui.show_awards or ui.modal(self.world)) return true;
+        if (ui.show_awards or ui.panel == .solitaire or ui.modal(self.world)) return true;
         if (self.world.scenario.playingAnimal()) {
             const free = self.freePointer();
             const view = self.world.scenario.input;
@@ -2475,13 +2566,14 @@ const Scene = struct {
             previous = now;
             const dt = @min(0.1, @as(f32, @floatFromInt(elapsed)) * 1e-9);
             if (!try self.events(window, dt)) break;
+            if (self.ui.at_desk) self.ui.desktop.approach = @min(1, self.ui.desktop.approach + dt * 3.6);
             self.room_elapsed = 0;
             if (self.ui.menu != .game or self.just_loaded or self.ui.remaining <= 0 or
                 !std.mem.eql(u8, self.ui.notice[0..self.ui.notice_len], exit_warning)) self.failed_exit = null;
             if (self.just_loaded) {
                 previous = sdl.SDL_GetTicksNS();
                 self.just_loaded = false;
-            } else if (self.ui.menu == null and !self.ui.show_awards and !self.ui.modal(self.world) and self.world.scenario.status != .editing) {
+            } else if (self.ui.menu == null and !self.ui.show_awards and self.ui.panel != .solitaire and !self.ui.modal(self.world) and self.world.scenario.status != .editing) {
                 const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
                 const before = self.world.time.tick;
                 // Visitor and employee gestures run in real seconds at any

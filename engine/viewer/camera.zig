@@ -121,7 +121,7 @@ pub const Orbit = struct {
     }
 };
 
-fn projected(cam: Camera, p: Vec) Vec {
+pub fn projected(cam: Camera, p: Vec) Vec {
     var xyzw: [4]f32 = undefined;
     for (&xyzw, 0..) |*v, i| v.* = cam.mvp[i] * p[0] + cam.mvp[i + 4] * p[1] + cam.mvp[i + 8] * p[2] + cam.mvp[i + 12];
     return .{ xyzw[0] / xyzw[3], xyzw[1] / xyzw[3], xyzw[2] / xyzw[3] };

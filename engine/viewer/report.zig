@@ -13,11 +13,11 @@ const rust = 0xa8432f;
 const paper = 0xf3e7cb;
 const Text = []const u8;
 
-const Calendar = struct {
+pub const Calendar = struct {
     sky: weather.State,
     minutes: u64,
 
-    fn read(w: *Simulation) Calendar {
+    pub fn read(w: *Simulation) Calendar {
         if (w.isReserve()) {
             const reserve = @import("../reserve.zig");
             return .{ .sky = reserve.season(w), .minutes = reserve.clockMinutes(w) };

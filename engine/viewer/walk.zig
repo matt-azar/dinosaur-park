@@ -209,7 +209,9 @@ pub fn figure(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, at: Vec,
 
 pub fn interior(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, f: rooms.Frame) !void {
     const origin = point(f.origin);
-    if (models) |lib| if (try lib.room(w, f.layout, origin)) return;
+    const furnished = if (models) |lib| try lib.room(w, f.layout, origin) else false;
+    if (std.mem.eql(u8, f.layout.key, "hq")) try @import("workstation.zig").hardware(mesh, w, furnished);
+    if (furnished) return;
     // Diagnostic rendering without the full art pack. Walls, props and
     // staff come from exactly the same layout as in normal play.
     const a: f32 = @floatCast(f.layout.width);
@@ -268,14 +270,6 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     try c.plate(c.width - 174, 10, 164, 48);
     try c.button(c.width - 166, 18, 76, 32, if (p.first) "First" else "Third", .walk_view, p.first);
     try c.button(c.width - 86, 18, 68, 32, "Park view", .walk, false);
-    if (c.ui.at_desk) {
-        if (c.ui.panel != .office) {
-            const x = @max(362, c.width * 0.5 - 96);
-            try c.plate(x, 10, 192, 48);
-            try c.button(x + 8, 18, 176, 32, "Back to the computer", .office, true);
-        }
-        return;
-    }
     if (p.vehicle) |h| {
         if (w.survival.outpost.truck) |truck| if (h.eql(truck)) return @import("survival.zig").draw(c, w);
         return vehiclePanel(c, w);

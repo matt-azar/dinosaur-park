@@ -1,5 +1,7 @@
 //! Museum plates for the standalone viewer. Append after all world geometry.
 //! The vertex shader treats alpha -1 as unlit clip space at the near plane.
+const workstation = @import("workstation.zig");
+const office = @import("office.zig");
 const park_hud = @import("park_hud.zig");
 const std = @import("std");
 const geo = @import("mesh.zig");
@@ -53,7 +55,7 @@ const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, sound, controls, sandbox };
 pub const Level = enum { master, effects, ambience, ui, music, speech };
-pub const Panel = enum { none, office, inventory, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
+pub const Panel = enum { none, office, solitaire, inventory, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
@@ -90,6 +92,9 @@ pub const Action = union(enum) {
     walk,
     walk_view,
     office,
+    desktop: office.Action,
+    solitaire,
+    cards: @import("solitaire.zig").Action,
     survival: @import("survival.zig").Action,
     story: @import("../story.zig").Request,
     challenge: @import("scenario.zig").Action,
@@ -181,6 +186,8 @@ pub const Ui = struct {
     pressed: ?Action = null,
     panel: Panel = .none,
     at_desk: bool = false,
+    desktop: office.State = .{},
+    cards: @import("solitaire.zig").Game = .{},
     survival: @import("survival.zig").Ui = .{},
     park_control: @import("report.zig").Ui = .{},
     challenge: @import("scenario.zig").Ui = .{},
@@ -262,11 +269,13 @@ pub const Canvas = struct {
     width: f32,
     height: f32,
     inset: f32 = 0,
+    window: ?*workstation.Layer = null,
 
     pub fn besideDock(c: Canvas) Canvas {
-        var window = c;
-        window.inset = if (c.ui.settings.labels) 152 else 50;
-        return window;
+        if (c.window != null) return c;
+        var panel = c;
+        panel.inset = if (c.ui.settings.labels) 152 else 50;
+        return panel;
     }
 
     pub fn tri(c: Canvas, a: Point, b: Point, d: Point, rgb: u32) !void {
@@ -307,6 +316,11 @@ pub const Canvas = struct {
     }
 
     pub fn plate(c: Canvas, x: f32, y: f32, w: f32, h: f32) !void {
+        if (c.window) |layer| {
+            layer.window(c, x + c.inset, y, w, h);
+            _ = c.area(x, y, w, h, .block);
+            return office.frame(c, x, y, w, h);
+        }
         _ = c.area(x, y, w, h, .block);
         try c.box(x + 1, y + 3, w, h, 12, 0x473d32);
         try c.box(x, y, w, h, 12, ochre);
@@ -331,6 +345,7 @@ pub const Canvas = struct {
         try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, .sans);
     }
     pub fn title(c: Canvas, x: f32, y: f32, s: Text, size: f32, rgb: u32) !void {
+        if (c.window != null) return c.text(x, y, s, size, rgb);
         try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, .serif);
     }
     pub fn picture(c: Canvas, x: f32, y: f32, side: f32, id: Text) !void {
@@ -344,6 +359,7 @@ pub const Canvas = struct {
     pub fn button(c: Canvas, x: f32, y: f32, w: f32, h: f32, s: Text, action: Action, on: bool) !void {
         const hot = c.area(x, y, w, h, action);
         const down = hot and c.ui.pressed != null and std.meta.eql(c.ui.pressed.?, action);
+        if (c.window != null) return office.button(c, x, y, w, h, s, on, hot, down);
         const fg: u32 = if (on or hot) paper else teal;
         try c.box(x, y, w, h, 6, if (hot) ochre else teal);
         try c.box(x + 1, y + 1, w - 2, h - 2, 5, if (down) ink else if (hot) jade else if (on) teal else paper);
@@ -865,6 +881,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     if (width < 160 or height < 90) return;
     ui.scale = @min(ui.settings.scale, f(width) / 900, f(height) / 580);
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
+    if (ui.at_desk and ui.menu == null and world != null and world.?.owner.mode == .room and !ui.modal(world.?) and world.?.story.talk == null)
+        return workstation.draw(c, world.?, info, orbit);
     if (ui.show_awards) {
         try @import("scenario.zig").browse(c);
     } else if (ui.menu != null) {
@@ -879,13 +897,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         if (!w.isReserve() and ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null and w.story.talk == null)
             try park_hud.map(c, w, orbit, false);
         try @import("walk.zig").panel(c, w);
-        if (info.finances) |r| {
-            try @import("accounts.zig").draw(c, r, w);
-        } else if (info.visitors) |v| {
-            try @import("guests.zig").draw(c, w, v);
-        } else if (info.roster) |r| {
-            try staff.draw(c, r, w);
-        } else try panels(c, w);
+        try management(c, w, info);
     } else {
         try park_hud.status(c, info, world);
         if (world) |w| if (info.finances == null and info.roster == null and info.visitors == null) try @import("scenario.zig").objective(c, w);
@@ -966,10 +978,20 @@ test "overlapping panels own pointer events, preserving press identity" {
     try std.testing.expect(ui.hit(90, 10) == null);
 }
 
+pub fn management(c: Canvas, w: *Simulation, info: Info) !void {
+    if (c.ui.show_awards) return @import("scenario.zig").browse(c);
+    if (info.finances) |r| {
+        try @import("accounts.zig").draw(c, r, w);
+    } else if (info.visitors) |v| {
+        try @import("guests.zig").draw(c, w, v);
+    } else if (info.roster) |r| {
+        try staff.draw(c, r, w);
+    } else try panels(c, w);
+}
+
 fn panels(c: Canvas, w: *Simulation) !void {
     switch (c.ui.panel) {
-        .none, .inventory => {},
-        .office => try @import("office.zig").draw(c, w),
+        .none, .inventory, .office, .solitaire => {},
         .reserve => try @import("reserve.zig").draw(c.besideDock(), w),
         .dinosaurs => try @import("hatchery.zig").draw(c.besideDock(), w),
         .feedback => try @import("report.zig").feedback(c, w),
