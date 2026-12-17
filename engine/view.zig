@@ -145,6 +145,7 @@ const Scene = struct {
     profile: ?std.Io.Dir = null,
     audio: @import("viewer/audio.zig").Audio = .{},
     walk: walking.Controls = .{},
+    animal_keys: mission.Controls = .{},
     down: u8 = 0,
     drag: f32 = 0,
     anchor: ?Selection = null,
@@ -249,6 +250,7 @@ const Scene = struct {
                 try self.world.submit(.{ .scenario = .begin });
                 ui.remaining = 0;
                 self.walk = .{};
+                self.animal_keys = .{};
                 self.just_loaded = true;
                 self.overlay = true;
             },
@@ -289,7 +291,7 @@ const Scene = struct {
                 self.walk.run = !self.walk.run;
             },
             sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE => if (!w.scenario.playingAnimal()) return self.ownerKey(code),
-            else => mission.key(w, code) catch |err| self.ui.message(@errorName(err)),
+            else => if (!self.freePointer()) try self.animal_keys.key(w, &self.ui, code),
         }
         return true;
     }
@@ -2237,6 +2239,8 @@ const Scene = struct {
                 .ticks = 8,
                 .running = self.walk.run,
             } } });
+            if (!free and dx == 0 and dz == 0 and self.held(sdl.SDLK_X))
+                try self.animal_keys.holdEat(self.world, &self.ui);
             return true;
         }
         if (self.world.owner.active()) {

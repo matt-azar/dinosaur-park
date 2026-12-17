@@ -13,19 +13,56 @@ const Library = @import("models.zig").Library;
 const pi = std.math.pi;
 const gold = 0xf4c764;
 pub const draw = @import("mission_hud.zig").draw;
-pub fn key(s: *Simulation, code: u32) !void {
-    const st = &s.scenario;
-    if (!st.mission() or st.status != .running) return;
-    if (st.playingAnimal()) {
+const Ui = @import("hud.zig").Ui;
+const animal = @import("animal_play.zig");
+
+// The first key press is immediate. Only Eat repeats, and only between
+// mouthfuls. A failed attempt waits out AnimalControl's 1.6 s message.
+pub const Controls = struct {
+    retry_at: u64 = 0,
+
+    pub fn key(self: *Controls, s: *Simulation, ui: *Ui, code: u32) !void {
+        if (!s.scenario.playingAnimal() or s.scenario.status != .running or s.time.paused) return;
         const action: scenario.Action = switch (code) {
             sdl.SDLK_G => .interact,
             sdl.SDLK_X => .feed,
-            sdl.SDLK_F => .drink,
+            sdl.SDLK_F, sdl.SDLK_T => .drink,
             else => return,
         };
-        return s.submit(.{ .scenario = action });
+        s.submit(.{ .scenario = action }) catch |err| switch (err) {
+            error.AnimalBusy => return,
+            error.NoFoodOrWater => {
+                self.retry_at = s.time.tick + 8 * @import("../clock.zig").HZ / 5;
+                ui.message(reason(s, action));
+                ui.remaining = 1.6;
+                return;
+            },
+            else => return err,
+        };
+        self.retry_at = 0;
     }
-}
+
+    pub fn holdEat(self: *Controls, s: *Simulation, ui: *Ui) !void {
+        if (s.time.tick < self.retry_at) return;
+        const v = animal.current(s) orelse return;
+        if (v.input.action == .none and v.input.dx == 0 and v.input.dz == 0)
+            try self.key(s, ui, sdl.SDLK_X);
+    }
+
+    fn reason(s: *const Simulation, action: scenario.Action) []const u8 {
+        const v = animal.current(s) orelse return "Animal unavailable";
+        const d = scenario.body(s) orelse return "Animal unavailable";
+        if (v.input.action != .none) return v.status();
+        if (v.input.dx != 0 or v.input.dz != 0) return "Stand still to eat or drink";
+        if (action == .drink) return if (@import("../forage.zig").water(d.x, d.z) == .sea)
+            "Seawater. Find a lake or pond."
+        else
+            "Move closer to fresh water";
+        if (d.hunger < 0.001) return "Full";
+        if (!v.pig) return "Move closer to a carcass";
+        return if (v.water) "Go ashore to eat" else "Bare ground. Find fresh grass.";
+    }
+};
 
 pub fn hidden(s: *const Simulation, h: Handle) bool {
     const st = &s.scenario;
@@ -48,7 +85,7 @@ pub fn camera(orbit: *Orbit, s: *Simulation) void {
     const base = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, s.time.alpha());
     const yaw = as32(st.input.yaw + pi);
     const pitch = as32(-st.input.pitch);
-    const actor = @import("animal_play.zig").current(s) orelse return;
+    const actor = animal.current(s) orelse return;
     const m = &park.world.get().map;
     var eye = actor.eye(base, st.input.yaw, st.first, s.time.alpha());
     eye[1] = @max(eye[1], as32(m.water_level) + 0.23);

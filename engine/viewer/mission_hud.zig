@@ -190,7 +190,10 @@ fn prompts(c: Canvas, s: *const Simulation) !void {
     const k = &c.ui.settings;
     var b: [200]u8 = undefined;
     if (st.playingAnimal()) {
-        const primary = try print(&b, "{s}{s}   {s}    {s}   Eat    {s}   Drink", .{ if (width < 270) @as(Text, "") else "Click or ", k.label('g'), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label('x'), k.label('f') });
+        const primary = if (width < 300)
+            try print(&b, "{s} {s}   {s} Eat   {s}/{s} Drink", .{ k.label('g'), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label('x'), k.label('f'), k.label('t') })
+        else
+            try print(&b, "Click or {s}  {s}    Hold {s}  Eat    {s}/{s}  Drink", .{ k.label('g'), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label('x'), k.label('f'), k.label('t') });
         try c.box(x, y, width, 56, 4, dark);
         try c.centered(x + 4, y + 9, width - 8, primary, 12, if (interactive) signal else warm);
         var walk: [40]u8 = undefined;
