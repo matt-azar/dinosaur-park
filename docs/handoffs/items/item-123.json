@@ -1,0 +1,29 @@
+{
+  "title": "Recover Dinosaur Park workflows in three paired batches",
+  "goal": "Run paired player-facing checks through all 12 recovery routes, address regressions and preserve evidence on fixes and outstanding differences.",
+  "accept": "Probe both engines, implement and test confirmed fixes across the three batches, compare builds, review the integrated changes and record limits per workflow.",
+  "rank": 10,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/paired-recovery.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-parity",
+  "paths": [
+    "src/game/",
+    "src/saves/",
+    "src/world/",
+    "src/ui/",
+    "src/presentation/",
+    "src/view.zig",
+    "src/web/",
+    "src/web.zig",
+    "src/tests/",
+    "src/viewer/shaders/",
+    "tools/standalone/",
+    "tests/",
+    "docs/engine-changes.md",
+    "docs/parity-recovery.md",
+    "docs/engine-parity.md"
+  ],
+  "risk": "simulation"
+}
