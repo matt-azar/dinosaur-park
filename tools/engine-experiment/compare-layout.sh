@@ -75,6 +75,8 @@ if (driver.parents[2] / "game/src/main.zig").is_file():
     code = code.replace('f"-Mroot={root}/src/check_gate.zig",',
                         '"--dep", "content", f"-Mroot={root}/src/check_gate.zig", f"-Mcontent={root}/data/root.zig",')
     assert "engine/main.zig" not in code
+    stress = driver.with_name("stress_park.py")
+    stress.write_text(stress.read_text().replace("engine/data/", "data/").replace("engine/examples/", "data/examples/"))
 driver.write_text(code)
 PY
 python3 -B "$work/geo/tools/standalone.py" "$work/game"
