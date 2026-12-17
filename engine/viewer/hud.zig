@@ -212,6 +212,10 @@ pub const Ui = struct {
     range: @import("range.zig").State = .{},
     dev: @import("development.zig").State = .{},
     max_scroll: ?usize = null,
+    scroll_area: ?Rect = null,
+    scroll_travel: f32 = 0,
+    scroll_drag: ?struct { mouse_y: f32, start: usize, travel: f32, limit: usize } = null,
+
     topic: u8 = 0,
     menu: ?Page = null,
     control_group: bindings.Section = .park_view,
@@ -238,6 +242,12 @@ pub const Ui = struct {
     observation: [176]u8 = undefined,
     observation_len: usize = 0,
     remaining: f32 = 0,
+
+    pub fn dragScroll(self: *Ui) void {
+        const drag = self.scroll_drag orelse return;
+        const delta = (self.mouse[1] - drag.mouse_y) / drag.travel;
+        self.scroll = @intFromFloat(@round(std.math.clamp(f(drag.start) + delta * f(drag.limit), 0, f(drag.limit))));
+    }
 
     pub fn modal(self: *const Ui, world: *const Simulation) bool {
         return self.welcome or self.challenge.modal(world);
@@ -322,6 +332,68 @@ pub const Canvas = struct {
         if (h > r * 2) try c.rect(x, y + r, w, h - 2 * r, rgb);
     }
 
+    /// The same premultiplied overlay path as the map. Give the sheet
+    /// its own fill so the park remains visible through the paper.
+    pub fn shade(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, alpha: f32) !void {
+        const first = c.mesh.vertices.items.len;
+        if (r > 0) try c.box(x, y, w, h, r, rgb) else try c.rect(x, y, w, h, rgb);
+        for (c.mesh.vertices.items[first..]) |*v| v.normal = .{ alpha, 0, -1 };
+    }
+
+    fn rule(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32) !void {
+        try c.rect(x + r, y, w - 2 * r, 1, rgb);
+        try c.rect(x + r, y + h - 1, w - 2 * r, 1, rgb);
+        try c.rect(x, y + r, 1, h - 2 * r, rgb);
+        try c.rect(x + w - 1, y + r, 1, h - 2 * r, rgb);
+        for ([_]f32{ -1, 1 }) |sx| for ([_]f32{ -1, 1 }) |sy| {
+            const cx = if (sx < 0) x + r else x + w - r;
+            const cy = if (sy < 0) y + r else y + h - r;
+            var outer = Point{ cx + sx * r, cy };
+            var inner = Point{ cx + sx * (r - 1), cy };
+            inline for (1..7) |i| {
+                const theta = std.math.pi * @as(f32, i) / 12;
+                const dx = sx * @cos(theta);
+                const dy = sy * @sin(theta);
+                const next = Point{ cx + dx * r, cy + dy * r };
+                const inset = Point{ cx + dx * (r - 1), cy + dy * (r - 1) };
+                try c.quad(outer, next, inset, inner, rgb);
+                outer = next;
+                inner = inset;
+            }
+        };
+    }
+
+    pub fn scrollbar(c: Canvas, x: f32, y: f32, h: f32, visible: usize, content_len: usize) !usize {
+        const ui = c.ui;
+        const limit = content_len -| visible;
+        ui.max_scroll = limit;
+        ui.scroll = @min(limit, ui.scroll);
+        if (limit == 0 or h <= 22) return ui.scroll;
+        // Only this window owns the wheel. The map, dock and toolbar
+        // remain independently usable alongside a long report.
+        var i = ui.used;
+        while (i > 0) {
+            i -= 1;
+            const hit = ui.hits[i];
+            if (hit.action == .block and hit.rect.contains(x + c.inset, y)) {
+                ui.scroll_area = hit.rect;
+                break;
+            }
+        }
+        const thumb = @max(22, h * f(visible) / f(content_len));
+        const travel = h - thumb;
+        const off = travel * f(ui.scroll) / f(limit);
+        const step: i32 = @intCast(@max(1, visible -| 1));
+        try c.box(x, y, 12, h, 3, sand);
+        if (off > 0) _ = c.area(x, y, 12, off, .{ .scroll = -step });
+        if (off < travel) _ = c.area(x, y + off + thumb, 12, travel - off, .{ .scroll = step });
+        const hot = c.area(x, y + off, 12, thumb, .{ .scroll = 0 });
+        try c.box(x, y + off, 12, thumb, 3, teal);
+        if (!hot and ui.scroll_drag == null) try c.box(x + 1, y + off + 1, 10, thumb - 2, 2, jade);
+        ui.scroll_travel = travel;
+        return ui.scroll;
+    }
+
     pub fn plate(c: Canvas, x: f32, y: f32, w: f32, h: f32) !void {
         if (c.window) |layer| {
             layer.window(c, x + c.inset, y, w, h);
@@ -329,11 +401,9 @@ pub const Canvas = struct {
             return office.frame(c, x, y, w, h);
         }
         _ = c.area(x, y, w, h, .block);
-        try c.box(x + 1, y + 3, w, h, 12, 0x473d32);
-        try c.box(x, y, w, h, 12, ochre);
-        try c.box(x + 2, y + 2, w - 4, h - 4, 10, paper);
-        try c.box(x + 4, y + 4, w - 8, h - 8, 8, sand);
-        try c.box(x + 5, y + 5, w - 10, h - 10, 7, paper);
+        try c.shade(x + 2, y + 2, w - 4, h - 4, 6, paper, 0.92);
+        try c.rule(x, y, w, h, 8, ochre);
+        try c.rule(x + 1, y + 1, w - 2, h - 2, 7, sand);
     }
 
     pub fn label(c: Canvas, x: f32, y: f32, s: []const u8, rgb: u32) !void {
@@ -348,18 +418,21 @@ pub const Canvas = struct {
         return r.contains(u.mouse[0], u.mouse[1]);
     }
 
+    pub fn bodyWidth(c: Canvas, s: Text, size: f32) f32 {
+        return font.measure(s, size, if (c.window != null or c.ui.at_desk) .sans else .body);
+    }
     pub fn text(c: Canvas, x: f32, y: f32, s: Text, size: f32, rgb: u32) !void {
-        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, .sans);
+        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, if (c.window != null or c.ui.at_desk) .sans else .body);
     }
     pub fn title(c: Canvas, x: f32, y: f32, s: Text, size: f32, rgb: u32) !void {
         if (c.window != null) return c.text(x, y, s, size, rgb);
-        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, .serif);
+        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, if (c.ui.at_desk) .serif else .heading);
     }
     pub fn picture(c: Canvas, x: f32, y: f32, side: f32, id: Text) !void {
         try font.picture(c.mesh, c.width, c.height, x + c.inset, y, side, id);
     }
     pub fn centered(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32) !void {
-        const pixels = font.measure(s, size, .sans);
+        const pixels = c.bodyWidth(s, size);
         const scale = @min(1, (w - 6) / @max(1, pixels));
         try c.text(x + (w - pixels * scale) / 2, y + size * (1 - scale) / 2, s, size * scale, rgb);
     }
@@ -367,10 +440,10 @@ pub const Canvas = struct {
         const hot = c.area(x, y, w, h, action);
         const down = hot and c.ui.pressed != null and std.meta.eql(c.ui.pressed.?, action);
         if (c.window != null) return office.button(c, x, y, w, h, s, on, hot, down);
-        const fg: u32 = if (on or hot) paper else teal;
-        try c.box(x, y, w, h, 6, if (hot) ochre else teal);
-        try c.box(x + 1, y + 1, w - 2, h - 2, 5, if (down) ink else if (hot) jade else if (on) teal else paper);
-        try c.centered(x, y + (h - 12) / 2, w, s, 12, fg);
+        const solid = on or down;
+        try c.box(x, y, w, h, 3, teal);
+        if (!solid) try c.box(x + 1, y + 1, w - 2, h - 2, 2, if (hot) 0xe6d6b2 else paper);
+        try c.centered(x, y + (h - 10) / 2, w, s, 10, if (solid) paper else teal);
     }
 
     pub fn paragraph(c: Canvas, x: f32, y: f32, w: f32, s: Text, max_lines: usize) !void {
@@ -885,6 +958,8 @@ fn animalCard(c: Canvas, info: Info, id: u32, world: ?*Simulation, orbit: Orbit)
 pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, world: ?*Simulation, orbit: Orbit, tools: ?*const Tools) !void {
     ui.used = 0;
     ui.max_scroll = null;
+    ui.scroll_area = null;
+    ui.scroll_travel = 0;
     if (width < 160 or height < 90) return;
     ui.scale = @min(ui.settings.scale, f(width) / 900, f(height) / 580);
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
@@ -964,7 +1039,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         if (ui.observation_len != 0) try c.text(x + 15, 126, ui.observation[0..ui.observation_len], 11, teal);
     } else if (ui.remaining > 0 and ui.attendant == null) {
         const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
-        const x = if (ui.panel != .none and c.width > 1050) c.width - 417 else (c.width - 400) * 0.5;
+        // Keep the minimap and the reports' scroll tracks clear.
+        const x = (c.width - 400) * 0.5;
         try c.box(x, y, 400, 34, 8, teal);
         try c.centered(x, y + 10, 400, ui.notice[0..ui.notice_len], 13, paper);
     }

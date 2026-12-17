@@ -36,6 +36,9 @@ BUTTONS = ASSETS / "standalone/icons"
 FONTS = (
     ("sourcesans3/SourceSans3.ttf", [600]),
     ("fraunces/Fraunces-Italic.ttf", [20, 600, 0, 1]),
+    # Hud.make_theme. Retain the first two faces for the office desktop.
+    ("sourcesans3/SourceSans3.ttf", [500]),
+    ("fraunces/Fraunces-Italic.ttf", [22, 600, 0, 1]),
 )
 EXTRA = "‘’“”–—…•−€"
 ASCII = "".join(chr(i) for i in range(32, 127))
@@ -155,7 +158,7 @@ def atlas():
         f"pub const side = {SIDE};",
         f"pub const gap = {GAP};",
         f"pub const row = {row};",
-        f"pub const caps = [_]f32{{ {caps[0]}, {caps[1]} }};",
+        "pub const caps = [_]f32{ " + ", ".join(map(str, caps)) + " };",
         "pub const extra = [_]u21{ " + ", ".join(repr(c) for c in EXTRA) + " };",
         "pub const icons = [_][]const u8{",
     ]

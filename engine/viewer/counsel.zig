@@ -165,7 +165,10 @@ pub const Body = struct {
         c.ui.max_scroll = steps;
         c.ui.scroll = @min(steps, c.ui.scroll);
         const off = @min(f(c.ui.scroll) * 26, extra);
-        if (steps != 0) {
+        if (steps != 0 and c.window == null) {
+            const rows: usize = @intFromFloat(@ceil(h / 26));
+            _ = try c.scrollbar(x + w - 12, y, h, rows, rows + steps);
+        } else if (steps != 0) {
             const thumb = @max(22, h * h / full);
             const offset = (h - thumb) * off / extra;
             try c.box(x + w - 12, y, 12, h, 5, sand);

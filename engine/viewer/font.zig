@@ -5,7 +5,7 @@ const geo = @import("mesh.zig");
 const atlas = @import("atlas.zig");
 const pairs = @embedFile("atlas.kern");
 const count = 95 + 96 + atlas.extra.len;
-pub const Face = enum { sans, serif };
+pub const Face = enum { sans, serif, body, heading };
 
 fn index(c: u21) usize {
     if (c >= 32 and c <= 126) return c - 32;
