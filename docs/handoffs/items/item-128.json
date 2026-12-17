@@ -22,7 +22,8 @@
     "src/ui/hud/adviser_cards.zig",
     "src/ui/management/counsel.zig",
     "src/game/advisers/adviser_review.zig",
-    "src/game/advisers/advisers.zig"
+    "src/ui/hud/hud.zig",
+    "src/view.zig"
   ],
   "risk": "simulation"
 }
