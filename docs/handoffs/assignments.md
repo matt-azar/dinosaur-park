@@ -316,6 +316,11 @@ State: claimed 2026-12-17 · Codex@dellpc
 
 Matt asked to add pinball to the early-2000s office computer. Add an original table with familiar flippers, bumpers, missions, scoring and keyboard play alongside Solitaire, inside the monitor. Keep the desktop plain and use the existing park controls and profile.
 
+### item-109 · restore context-specific control binding
+State: claimed 2026-12-17 · Codex@dellpc
+
+The shared global key swap cannot reproduce the controls offered by the shipping game. Preserve separate actions with shared defaults, working held keys and hints, conflict handling, reset and persistent settings. Check keyboard and pointer input for owner, transport, missions and animal play on both desktop and browser.
+
 ### item-96 · engine: import existing player parks
 State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
