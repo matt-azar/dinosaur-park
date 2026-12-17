@@ -5,6 +5,7 @@ const Simulation = @import("simulation.zig").Simulation;
 const records = @import("operation_records.zig");
 const map = @import("bus_map.zig");
 const service = @import("bus_service.zig");
+const doors = @import("bus_doors.zig");
 const travel = @import("vehicle_travel.zig");
 const passenger = @import("vehicle_passenger.zig");
 const walk = @import("staff_walk.zig");
@@ -19,6 +20,7 @@ fn leg(s: *Simulation, a: *Actor, id: u32) !bool {
     const path = try s.network.route(s.allocator, start, to);
     defer s.allocator.free(path);
     if (path.len == 0) return false;
+    try service.close(s, d);
     a.stop();
     try a.path.set(s.allocator, path[1..]);
     d.next_stop = id;
@@ -125,6 +127,10 @@ pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
         // take the seats or the driver heads out for another lap.
         if (d.seats != 0) try service.unload(s, d, s.network.stop(d.stop), false);
         if (!relief) service.embark(s, d, line.id);
+        if (doors.holding(s, d)) {
+            d.until = @max(d.until, s.time.tick + doors.swing);
+            return;
+        }
         if (d.until > s.time.tick) return;
         const next = if (relief and d.seats == 0) 0 else line.next(d.stop) orelse return cancel(s, a);
         // On a two-stop shuttle the inbound and outbound lanes share a
@@ -154,9 +160,14 @@ pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
             d.next_stop = 0;
             d.trips +|= 1;
             s.ops.stats.stops += 1;
+            // Do not snap to world north at a stop. The seats, doors and
+            // the people walking to them use the same arrival heading.
+            const motor = d.motor;
             a.stop();
+            d.motor.yaw = motor.yaw;
+            d.motor.oriented = motor.oriented;
             d.phase = .calling;
-            d.until = s.time.tick + 4 * HZ;
+            d.until = s.time.tick + doors.dwell;
             walk.halt(e);
             s.events.emit(.{ .kind = .bus_arrival, .tick = s.time.tick, .subject = d.person, .value = d.stop });
             try service.unload(s, d, reached, false);
@@ -194,7 +205,7 @@ pub fn exchange(s: *const Simulation, a: *const Actor) ?Exchange {
             if (ride.line == line.id and ride.board == request.stop.id) request.on += service.groupSize(s, ride);
         } else if (ride.carrier.?.eql(d.person)) {
             const leg_to = s.network.transfer(request.stop.id, ride.final);
-            if (leg_to == null or leg_to.?.line != line.id) request.off += service.groupSize(s, ride);
+            if (leg_to == null or leg_to.?.line != line.id or service.stranded(s, ride)) request.off += service.groupSize(s, ride);
         }
     }
     if (d.seats >= 22 and request.off == 0) request.on = 0;

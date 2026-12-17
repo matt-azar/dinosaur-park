@@ -288,11 +288,12 @@ fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
     const b = sel.brush;
     const a = sel.action();
     const rotate = b.edge or b.bridge();
-    const width: f32 = if (rotate) 120 else 148;
+    const step_height = sel.round == null and (b.tool == .raise or b.tool == .lower);
+    const width: f32 = if (step_height) 118 else if (rotate) 120 else 148;
     if (rotate) try c.button(x + 258, y, 64, 32, if (sel.vertical) "Axis Z" else "Axis X", .rotate, false);
     var buf: [48]u8 = undefined;
     if (b.grading()) {
-        try c.button(x + width + 9, y, 107, 32, if (sel.round == null) "Rectangle" else "Round", .brush_shape, sel.round != null);
+        try c.button(x + width + 8, y, 90, 32, if (sel.round == null) "Rectangle" else "Round", .brush_shape, sel.round != null);
         if (sel.round) |st| {
             try stepper(c, x, y, width, try print(&buf, "Radius {d:.2}", .{st.radius()}), false);
             return;
@@ -301,7 +302,7 @@ fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
     const size: ?Text = switch (b.sizing()) {
         .fixed => null,
         .width => try print(&buf, "Width {d}", .{sel.settings.width}),
-        .area => try print(&buf, "{d} × {d} cells", .{ sel.settings.area, sel.settings.area }),
+        .area => if (step_height) try print(&buf, "{d} × {d}", .{ sel.settings.area, sel.settings.area }) else try print(&buf, "{d} × {d} cells", .{ sel.settings.area, sel.settings.area }),
         .length => try print(&buf, "Run {d}", .{a.length}),
         .span => try print(&buf, "Span {d}", .{if (sel.vertical) a.depth else a.width}),
         .rock => try print(&buf, "Size {d} / 8", .{a.size + 1}),
@@ -315,7 +316,9 @@ fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
         else => null,
     };
     if (secondary) |label| {
-        if (!b.grading()) try stepper(c, x + width + 9, y, width, label, true);
+        if (step_height) {
+            try stepper(c, x + width + 106, y, 102, label, true);
+        } else try stepper(c, x + width + 9, y, width, label, true);
     }
 }
 

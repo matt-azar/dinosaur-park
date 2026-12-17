@@ -79,11 +79,25 @@ fn relief(a: *const rec.Actor) Text {
     return if (a.duty.change.?.coming) "Relief on the way" else "Going home";
 }
 
+fn commutePhase(s: *const Sim, h: rec.Handle) ?Text {
+    for (s.ops.rides.items) |ride| {
+        if (ride.commuter == null or !ride.commuter.?.eql(h)) continue;
+        return switch (ride.phase) {
+            .walking => "To the stop",
+            .waiting => "Waiting for a bus",
+            .boarding => "Boarding",
+            .aboard => "On the shuttle",
+            .alighting => "Getting off",
+        };
+    }
+    return null;
+}
+
 fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     const d = &a.duty;
     const h = r.commuter orelse d.person;
     const driving = h.kind == .vehicle;
-    const e = s.population.?.registry.read(h) orelse return;
+    if (s.population.?.registry.read(h) == null) return;
     const y = ro.row(b, 112) orelse return;
     const c = b.c.?;
     var text: [224]u8 = undefined;
@@ -95,7 +109,7 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     const name = if (r.commuter != null) relief(a) else role(d.post.role);
     try ro.cell(b.*, x, y + 9, w - 100, try print(&text, "{s}    •    {s} #{d}", .{ name, site(s, d.post.lot), d.post.lot }), 13, ro.teal);
     if (r.page == .vehicles or r.filled > 1) try ro.button(b.*, b.w - 91, y + 5, 84, "Next", .next, false);
-    const phase = if (r.commuter != null) (if (e.vehicle != null) "On the shuttle" else if (a.outing.until > s.time.tick) "Inside" else "Walking") else activity(s, a);
+    const phase = if (r.commuter != null) (commutePhase(s, h) orelse if (a.outing.until > s.time.tick) "Inside" else "Walking") else activity(s, a);
     const tone: u32 = if (d.base < 0 or d.blocked_since > 0) ro.bad else ro.ink;
     const live = if (d.job.order != 0 and r.commuter == null)
         try print(&text, "{s}    •    Order #{d}    {s}", .{ phase, d.job.order, task(d.job.task) })
@@ -143,7 +157,7 @@ fn rosterRow(b: *Body, s: *const Sim, a: *const rec.Actor, r: staff.Report, n: u
     const highlighted = if (r.commuter orelse r.selected) |p| p.eql(h) else false;
     const second = !h.eql(d.person);
     const label = if (second) relief(a) else role(d.post.role);
-    const status = if (second) (if (d.change.?.coming) "Coming in" else "Off duty") else activity(s, a);
+    const status = if (second) (commutePhase(s, h) orelse if (d.change.?.coming) "Coming in" else "Off duty") else activity(s, a);
     const c = b.c.?;
     const hover = c.area(b.x, y, b.w - 82, 35, .{ .staff = .{ .inspect = h } });
     if (hover or highlighted) try c.rect(b.x, y, b.w, 35, 0xdcd3b4) else try ro.band(b, y, 35, n);

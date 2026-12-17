@@ -127,7 +127,11 @@ pub const Cabin = struct {
         for (groups[0..count]) |*g| c.assign(role, g);
         if (role == .bus) for (s.ops.rides.items) |r| {
             const h = r.commuter orelse continue;
-            if (r.carrier == null or !r.carrier.?.eql(d.person) or c.contains(h)) continue;
+            // A reservation spans the walk to and from the door. Only
+            // seat the commuter once the walker is inside this vehicle.
+            const rider = reg.read(h) orelse continue;
+            const vehicle = rider.vehicle orelse continue;
+            if (!vehicle.eql(d.person) or c.contains(h)) continue;
             var g = Group{ .salt = h.index *% 131 };
             g.add(h);
             c.assign(role, &g);

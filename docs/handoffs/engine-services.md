@@ -84,6 +84,14 @@ The focused `owner passenger` checks include cancelled and saved waits, demoliti
 
 The guard and cart now include loose, awake high-security herbivores and the active story giant in their rounds. The shipping reference is `Staff.threat_for`. Guest fright has a narrower animal check. Foot patrols choose distinct visible guests, recheck every second and stay within four metres. The cart checks every three seconds and can help a guard at the same scene. Both drop the assignment when the threat ends. The two focused guard checks exercise an ordinary herbivore, a loose and then sleeping brachiosaur, the giant, moving and hidden guests and a separate scene resolved by a foot officer.
 
+## Staff and bus doors
+
+Following `Vehicle._call_at`, guests get the first choice of places. A party too large for the remaining seats stays together for the next bus, while smaller parties can still use those places. Staff board next. On an automatic bus a commuter walks around the vehicle to its front door at 2.2 m/s, waits for the 0.6 second opening, rides out of sight and steps down at the open door. People getting off start a quarter-second apart. The driver holds the door for people crossing and preserves the curb heading. `bus_doors.openness(s, duty)` supplies the live opening fraction to the renderer. The roster and transport page distinguish a walk to the stop, waiting, the doorway and a seat. Bus crew handover stays on hold through all of them.
+
+Staff keep a place reserved between the curb and the interior. The saved trip records this as `.boarding` or `.alighting` and the registry holds the person's actual position. Validation reconciles reservations with both the carrier and the seated manifest. The movement limit is 45 seconds. An overlong staff ride ends at the next stop after 300 seconds. Owner control completes any pending crossing immediately before moving the vehicle.
+
+The occupied shuttle test resumes a worker halfway to the door with a paying party already aboard, tests an immediate owner takeover, then checks a second resume on the way off against the uninterrupted digest. Additional checks cover lost stops, staff priority, an interrupted vehicle, transfers after staffing changes, the ride timeout and the owner as a passenger.
+
 ## Left
 
-The combined viewer owns manual movement, controls and seating. Future appearance work can refine visual boarding and relief animations using the actual occupant links and trip records.
+The combined viewer owns manual movement, controls and seating. Guest groups still board as a unit. A future appearance pass can add individual guest aisle walks, seating transitions and relief gestures.

@@ -44,7 +44,7 @@ fn arrival(b: *Body, s: *const Sim, route: *const Line, id: u32, i: usize) !void
     for (s.ops.rides.items) |ride| {
         if (ride.line != route.id) continue;
         if (ride.phase == .waiting and ride.board == id) waiting += bus.groupSize(s, ride);
-        if (ride.phase == .aboard and ride.alight == id) leaving += bus.groupSize(s, ride);
+        if ((ride.phase == .aboard or ride.phase == .alighting) and ride.alight == id) leaving += bus.groupSize(s, ride);
     }
     try ro.cell(b.*, 131, y + 9, 100, try print(&buf, "{d} waiting", .{waiting}), 11.5, ro.dim);
     try ro.cell(b.*, 235, y + 9, 119, try print(&buf, "{d} getting off", .{leaving}), 11.5, ro.dim);
@@ -66,16 +66,18 @@ pub fn draw(b: *Body, s: *const Sim) !void {
     var walking: u32 = 0;
     var waiting: u32 = 0;
     var aboard: u32 = 0;
+    var doorway: u32 = 0;
     for (s.ops.rides.items) |ride| {
         const n = bus.groupSize(s, ride);
         switch (ride.phase) {
             .walking => walking += n,
+            .boarding, .alighting => doorway += n,
             .waiting => waiting += n,
             .aboard => aboard += n,
         }
     }
     try ro.heading(b, "SHUTTLE BUSES");
-    try ro.note(b, try print(&buf, "{d} people walking to a stop, {d} waiting and {d} aboard. Each shuttle carries 16 seated passengers and 6 standing.", .{ walking, waiting, aboard }));
+    try ro.note(b, try print(&buf, "{d} walking to a stop, {d} waiting, {d} at the doors and {d} aboard. Each bus has 16 seats and 6 standing places.", .{ walking, waiting, doorway, aboard }));
     for (s.network.lines) |*route| {
         if (ro.row(b, 32)) |y| {
             try b.c.?.box(b.x, y, b.w, 30, 5, ro.teal);

@@ -1034,3 +1034,80 @@ test "security escorts track distinct guests near a loose brachiosaur or the gia
     try dispatch.tick(s, cart);
     try t.expect(one.duty.job.task != .shield and cart.duty.job.task != .shield);
 }
+
+fn commute(s: *sim.Simulation, h: @import("entities.zig").Handle) ?@import("operation_records.zig").Trip {
+    for (s.ops.rides.items) |trip| {
+        if (trip.commuter != null and trip.commuter.?.eql(h)) return trip;
+    }
+    return null;
+}
+
+test "a commuter crosses a shuttle doorway through a save with guests and can hand the bus to the owner" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const walk = @import("staff_walk.zig");
+    const doors = @import("bus_doors.zig");
+    const roster = @import("staff_roster.zig");
+    const h = try firstCouple(s);
+    const p = &s.visits.parties.items[0];
+    s.visits.graph.search(@import("visitor_people.zig").cell(s, p), .guest);
+    const goal = s.network.stop(33).?.walk;
+    try t.expect(try @import("bus_service.zig").takeGuest(s, p, .{ .cell = goal }, false));
+    while (s.time.tick < 2200 and s.ops.rides.items[0].phase == .walking) try s.step();
+    const group = s.ops.rides.items[0];
+    try t.expectEqual(.waiting, group.phase);
+    const at = s.network.stop(group.board).?.walk;
+    const d = &s.ops.at(18, 0).?.duty;
+    const reg = &s.population.?.registry;
+    const staff = try reg.create(.staff, .{ .role = .commuter, .number = roster.number(d.post, d.shift ^ 1) });
+    walk.place(reg.get(staff).?, walk.center(&park.world.get().map, at));
+    d.change = .{ .person = staff, .target = goal, .coming = true, .started = s.time.tick, .next_attempt = s.time.tick + 1 };
+    s.ops.stats.commuters += 1;
+    try s.ops.rides.append(s.allocator, .{ .commuter = staff, .board = group.board, .alight = group.alight, .final = group.final, .line = group.line, .phase = .waiting, .from = s.time.tick, .version = s.input.graph_version });
+    const stop = s.time.tick + 120 * @import("clock.zig").HZ;
+    while (s.time.tick < stop and commute(s, staff).?.phase != .boarding) try s.step();
+    const leg = commute(s, staff).?;
+    try t.expectEqual(.boarding, leg.phase);
+    const bus = leg.carrier.?;
+    const driver = &s.ops.find(bus).?.duty;
+    const occupied = driver.seats;
+    try t.expect(occupied >= 3);
+    try t.expect(reg.get(h).?.vehicle.?.eql(bus));
+    try t.expect(reg.get(staff).?.visible and reg.get(staff).?.vehicle == null);
+    const x = reg.get(staff).?.x;
+    const z = reg.get(staff).?.z;
+    try t.expectEqual(0, doors.openness(s, driver));
+    for (0..5) |_| try s.step();
+    try t.expect(doors.openness(s, driver) > 0 and doors.openness(s, driver) < 1);
+    try t.expect(std.math.hypot(reg.get(staff).?.x - x, reg.get(staff).?.z - z) > 0.4);
+    try ops.validate(s);
+    const crossing = try s.checkpoint(t.allocator);
+    defer t.allocator.free(crossing);
+    try resumePark(s, crossing);
+    try s.submit(.{ .owner = .{ .take = bus } });
+    try t.expectEqual(.aboard, commute(s, staff).?.phase);
+    try t.expectEqual(occupied, s.ops.find(bus).?.duty.seats);
+    try ops.validate(s);
+    try resumePark(s, crossing);
+    while (s.time.tick < stop + 1200 and commute(s, staff).?.phase == .boarding) try s.step();
+    try t.expectEqual(.aboard, commute(s, staff).?.phase);
+    const body = s.population.?.registry.get(staff).?;
+    try t.expect(body.vehicle.?.eql(bus) and !body.visible);
+    while (s.time.tick < stop + 1600 and commute(s, staff).?.phase == .aboard) try s.step();
+    try t.expectEqual(.alighting, commute(s, staff).?.phase);
+    for (0..doors.swing + 2) |_| try s.step();
+    const leaving = s.population.?.registry.get(staff).?;
+    try t.expect(leaving.visible and leaving.vehicle == null);
+    try ops.validate(s);
+    const exiting = try s.checkpoint(t.allocator);
+    defer t.allocator.free(exiting);
+    const end = s.time.tick + 12 * @import("clock.zig").HZ;
+    while (s.time.tick < end) try s.step();
+    try t.expect(commute(s, staff) == null);
+    const digest = try s.digest(t.allocator);
+    try resumePark(s, exiting);
+    while (s.time.tick < end) try s.step();
+    try t.expectEqualDeep(digest, try s.digest(t.allocator));
+    try ops.validate(s);
+}

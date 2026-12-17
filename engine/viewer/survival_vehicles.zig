@@ -60,7 +60,7 @@ fn rescue(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64) !void {
     const yaw = f(heading + turn);
     const base = geo.Vec{ f(x), f(y), f(z) };
     const e = Entity{ .role = .helicopter, .x = x, .y = y, .z = z };
-    if (models != null and try models.?.vehicleAt(&e, base, yaw, spin)) return;
+    if (models != null and try models.?.vehicleAt(&e, base, yaw, .{ .spin = spin })) return;
     // Model-free builds have the same boarding point and a moving rotor.
     try mesh.ellipsoid(geo.local(base, yaw, .{ 0, 1.3, 0 }), .{ 2.1, 2.3, 4.5 }, yaw, 12, 6, 0xa34537);
     try mesh.ellipsoid(geo.local(base, yaw, .{ 0, 1.65, 0.9 }), .{ 2, 1.4, 2.9 }, yaw, 12, 6, 0x476c76);

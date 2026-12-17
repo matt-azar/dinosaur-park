@@ -863,7 +863,10 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             const p = Pose{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) };
             if (models) |lib| {
                 const turning = e.role == .helicopter and (actor.flight.stage != .docked or @import("../vehicle_manual.zig").active(sim, d.person));
-                if (try lib.vehicleAt(e, p.base, p.yaw, if (turning) frame.seconds else 0)) {
+                if (try lib.vehicleAt(e, p.base, p.yaw, .{
+                    .spin = if (turning) frame.seconds else 0,
+                    .doors = if (e.role == .bus) @import("../bus_doors.zig").openness(sim, d) else 0,
+                })) {
                     try @import("occupants.zig").draw(lib, sim, e, d, p.base, p.yaw);
                     continue;
                 }

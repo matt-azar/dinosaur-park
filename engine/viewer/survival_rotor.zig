@@ -5,18 +5,6 @@ const data = @import("model_data.zig");
 const Mat = data.Mat4;
 const turn = 2.0 * std.math.pi;
 
-pub fn fit(a: std.mem.Allocator, model: *data.Model) !void {
-    if (model.surfaces.len != 3) return;
-    const vertices = try a.dupe(data.Vertex, model.vertices);
-    for (model.surfaces, 0..) |surface, i| {
-        for (model.indices[surface.first..][0..surface.count]) |index| {
-            vertices[index].joints = .{ @intCast(i), 0, 0, 0 };
-            vertices[index].weights = .{ 1, 0, 0, 0 };
-        }
-    }
-    model.vertices = vertices;
-}
-
 pub fn joints(seconds: f64) [3]Mat {
     var result: [3]Mat = @splat(data.identity);
     const main: f32 = @floatCast(@mod(seconds * 38, turn));

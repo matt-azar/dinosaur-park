@@ -60,4 +60,18 @@ pub const Model = struct {
     max: Vec,
     bones: []const Bone = &.{},
     clips: []const Clip = &.{},
+
+    /// The vehicle packs use disjoint vertex ranges for each moving part.
+    /// An older static mesh can still be displayed without the extra joints.
+    pub fn bindRigid(self: *Model, allocator: @import("std").mem.Allocator, surfaces: []const u16) !void {
+        if (self.surfaces.len != surfaces.len) return;
+        const vertices = try allocator.dupe(Vertex, self.vertices);
+        for (self.surfaces, surfaces) |surface, joint| {
+            for (self.indices[surface.first..][0..surface.count]) |index| {
+                vertices[index].joints = .{ joint, 0, 0, 0 };
+                vertices[index].weights = .{ 1, 0, 0, 0 };
+            }
+        }
+        self.vertices = vertices;
+    }
 };

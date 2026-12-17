@@ -198,7 +198,8 @@ pub const Library = struct {
         defer upload.deinit();
         var model = try glb.parseForUpload(arena, upload.allocator(), blob);
         if (std.mem.startsWith(u8, key, "wildlife/")) try @import("wild_wings.zig").fit(upload.allocator(), &model);
-        if (std.mem.eql(u8, key, "environment/helicopter")) try @import("survival_rotor.zig").fit(upload.allocator(), &model);
+        if (std.mem.eql(u8, key, "environment/helicopter")) try model.bindRigid(upload.allocator(), &.{ 0, 1, 2 });
+        if (std.mem.eql(u8, key, "environment/bus")) try model.bindRigid(upload.allocator(), &.{ 0, 0, 0, 1, 1, 2, 2 });
         const is_person = std.mem.startsWith(u8, key, "people/");
         const rig = if (std.mem.startsWith(u8, key, dinosaur_dir)) blk: {
             const r = try arena.create(dino.Rig);
@@ -630,10 +631,10 @@ pub const Library = struct {
     }
 
     pub fn vehicle(self: *Library, e: *const Entities.Entity, base: Vec, yaw: f32) !bool {
-        return self.vehicleAt(e, base, yaw, 0);
+        return self.vehicleAt(e, base, yaw, .{});
     }
 
-    pub fn vehicleAt(self: *Library, e: *const Entities.Entity, base: Vec, yaw: f32, spin_seconds: f64) !bool {
+    pub fn vehicleAt(self: *Library, e: *const Entities.Entity, base: Vec, yaw: f32, motion: struct { spin: f64 = 0, doors: f64 = 0 }) !bool {
         const key = places.vehicleKey(e.role) orelse return false;
         const asset = (try self.get(key)) orelse return false;
         self.residents[4] += 1;
@@ -641,9 +642,13 @@ pub const Library = struct {
         const transform = bounds.world(p.position, p.yaw, p.scale);
         const sphere = bounds.Sphere.transformed(asset.extent, transform);
         if (!self.view.sees(sphere)) return true;
-        if (e.role == .helicopter and spin_seconds > 0) {
-            const palette = @import("survival_rotor.zig").joints(spin_seconds);
-            try self.batch.pose(asset.group, .{ .world = transform }, &palette, sphere, false);
+        const palette: ?[3]data.Mat4 = switch (e.role) {
+            .helicopter => if (motion.spin > 0) @import("survival_rotor.zig").joints(motion.spin) else null,
+            .bus => if (motion.doors > 0) @import("shuttle_doors.zig").joints(motion.doors) else null,
+            else => null,
+        };
+        if (palette) |*skin| {
+            try self.batch.pose(asset.group, .{ .world = transform }, skin, sphere, false);
         } else try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
         return true;
     }

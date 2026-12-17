@@ -14,7 +14,10 @@ const visits = @import("visitor_records.zig");
 const g = park.guests;
 const HZ = @import("clock.zig").HZ;
 const patience = 120 * HZ;
-const room = 22; // seats and standing places
+const doors = @import("bus_doors.zig");
+const manual = @import("vehicle_manual.zig");
+const room = doors.capacity;
+const ride_patience = 300 * HZ;
 
 fn make(s: *const Simulation, route: map.Trip) Trip {
     return .{ .line = route.line, .board = route.board, .alight = route.alight, .final = route.final, .from = s.time.tick, .version = s.input.graph_version };
@@ -177,6 +180,10 @@ pub fn tick(s: *Simulation) !void {
             // A live driver reconciles occupied seats at the next safe
             // stop. A retired vehicle cannot make another call.
             if (s.population.?.registry.contains(h)) {
+                if (ride.phase == .boarding) {
+                    const d = &(s.ops.find(h) orelse return error.InvalidBoarding).duty;
+                    if (doors.approach(s, d, ride)) seat(s, ride, h);
+                }
                 i += 1;
                 continue;
             }
@@ -208,33 +215,48 @@ fn follow(s: *Simulation, ride: Trip, h: records.Handle) void {
 
 pub fn followBus(s: *Simulation, h: records.Handle) void {
     for (s.ops.rides.items) |ride| {
-        if (ride.carrier) |carrier| if (carrier.eql(h)) follow(s, ride, h);
+        if (ride.phase == .aboard and ride.carrier.?.eql(h)) follow(s, ride, h);
     }
+}
+
+fn seat(s: *Simulation, ride: *Trip, h: records.Handle) void {
+    const n = groupSize(s, ride.*);
+    ride.phase = .aboard;
+    ride.from = s.time.tick;
+    if (ride.commuter == null) {
+        const p = s.visits.party(ride.party).?;
+        for (p.members[0..p.size]) |passenger| s.scenario.rider(passenger.handle);
+        @import("visitor_service.zig").waited(s, p);
+        people.mode(s, p, g.S_RIDE, 0, true);
+    } else s.ops.stats.bus_staff += 1;
+    s.ops.stats.boardings += n;
+    follow(s, ride.*, h);
+    s.events.emit(.{ .kind = .boarded, .tick = s.time.tick, .subject = h, .value = n, .detail = if (ride.commuter == null) "passengers" else "commuter" });
 }
 
 pub fn embark(s: *Simulation, d: *records.Duty, line: u32) void {
     if (d.phase != .calling or d.stop == 0) return;
     while (d.seats < room) {
+        // Board guests first. Keep each family together, but don't make a
+        // smaller family miss the bus because the preceding one can't fit.
         var earliest: ?*Trip = null;
         for (s.ops.rides.items) |*ride| {
             if (ride.phase != .waiting or ride.board != d.stop or ride.line != line) continue;
-            if (earliest == null or ride.from < earliest.?.from) earliest = ride;
+            const n = groupSize(s, ride.*);
+            if (n == 0 or n + d.seats > room) continue;
+            if (earliest) |prior| {
+                if (ride.commuter != null and prior.commuter == null) continue;
+                if ((ride.commuter == null) == (prior.commuter == null) and ride.from >= prior.from) continue;
+            }
+            earliest = ride;
         }
         const ride = earliest orelse return;
-        const n = groupSize(s, ride.*);
-        if (n == 0 or n + d.seats > room) break;
-        ride.phase = .aboard;
+        d.seats += groupSize(s, ride.*);
         ride.carrier = d.person;
-        d.seats += n;
-        if (ride.commuter == null) {
-            const p = s.visits.party(ride.party).?;
-            for (p.members[0..p.size]) |passenger| s.scenario.rider(passenger.handle);
-            @import("visitor_service.zig").waited(s, p);
-            people.mode(s, p, g.S_RIDE, 0, true);
-        } else s.ops.stats.bus_staff += 1;
-        s.ops.stats.boardings += n;
-        follow(s, ride.*, d.person);
-        s.events.emit(.{ .kind = .boarded, .tick = s.time.tick, .subject = d.person, .value = n, .detail = if (ride.commuter == null) "passengers" else "commuter" });
+        if (ride.commuter != null and !manual.active(s, d.person)) {
+            ride.phase = .boarding;
+            ride.from = s.time.tick;
+        } else seat(s, ride, d.person);
     }
 }
 
@@ -260,9 +282,31 @@ fn alight(s: *Simulation, ride: Trip, at: i32, interrupted: bool) void {
 }
 
 pub fn unload(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bool) !void {
+    return exchange(s, d, stop, interrupted, manual.active(s, d.person));
+}
+
+/// A driver taking over or a forced diversion can start immediately.
+/// Resolve anyone still at the door before the bus changes heading.
+pub fn close(s: *Simulation, d: *records.Duty) !void {
+    if (d.phase != .calling or !doors.holding(s, d)) return;
+    try @import("staff_roster.zig").ensureRoutes(s);
+    try s.visits.graph.ensure(s.allocator, &park.world.get().map, s.input.graph_version);
+    for (s.ops.rides.items) |*ride| {
+        if (ride.phase == .boarding and ride.carrier.?.eql(d.person)) seat(s, ride, d.person);
+    }
+    const stop = s.network.stop(d.stop);
+    try exchange(s, d, stop, stop == null, true);
+}
+
+pub fn stranded(s: *const Simulation, ride: Trip) bool {
+    return ride.commuter != null and ride.phase == .aboard and s.time.tick - ride.from >= ride_patience;
+}
+
+fn exchange(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bool, immediate: bool) !void {
     if (d.seats == 0) return;
     const line = s.network.line(d.post.lot);
     var i: usize = 0;
+    var leaving: u64 = 0;
     while (i < s.ops.rides.items.len) {
         const ride = &s.ops.rides.items[i];
         if (ride.carrier == null or !ride.carrier.?.eql(d.person)) {
@@ -271,11 +315,29 @@ pub fn unload(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bo
         }
         // Re-evaluate from the actual stop. A vanished boarding stop is
         // immaterial now. A moved transfer may keep us on this very bus.
-        const next = if (interrupted) null else s.network.transfer(d.stop, ride.final);
+        if (ride.phase == .boarding and !interrupted) {
+            i += 1;
+            continue;
+        }
+        var next = if (interrupted or stranded(s, ride.*)) null else s.network.transfer(d.stop, ride.final);
         if (next) |route| {
-            ride.alight = route.alight;
-            ride.line = route.line;
             if (line != null and line.?.id == route.line) {
+                if (ride.phase != .alighting) {
+                    ride.alight = route.alight;
+                    ride.line = route.line;
+                    i += 1;
+                    continue;
+                }
+                next = null; // Already leaving due to the ride time limit.
+            }
+        }
+        if (ride.commuter != null and !immediate and !interrupted and stop != null) {
+            if (ride.phase != .alighting) {
+                ride.phase = .alighting;
+                ride.from = s.time.tick + doors.exitDelay(leaving);
+            }
+            leaving += 1;
+            if (!doors.leave(s, d, ride, stop.?.walk)) {
                 i += 1;
                 continue;
             }
@@ -286,6 +348,8 @@ pub fn unload(s: *Simulation, d: *records.Duty, stop: ?map.Stop, interrupted: bo
         d.seats -= n;
         if (next) |route| {
             ride.board = route.board;
+            ride.alight = route.alight;
+            ride.line = route.line;
             ride.carrier = null;
             ride.transfers +|= 1;
             s.ops.stats.transfers += n;
@@ -366,7 +430,20 @@ const Fixture = struct {
         e.visible = true;
         a.duty.phase = .calling;
         a.duty.stop = at;
+        a.duty.until = s.time.tick + doors.dwell;
         return a;
+    }
+
+    fn throughDoor(f: *Fixture, a: *Actor) !void {
+        const s = &f.s;
+        const since = s.time.tick;
+        while (doors.holding(s, &a.duty) and s.time.tick < since + doors.limit) {
+            s.time.tick += 1;
+            try tick(s);
+            try driver.tick(s, a, false);
+        }
+        try t.expect(!doors.holding(s, &a.duty));
+        try t.expect(s.time.tick - since < doors.limit);
     }
 };
 
@@ -379,6 +456,13 @@ test "lost stop during a leg interrupts only its riders and skips the missing ca
     const bus = f.call(1, 2);
     try driver.tick(s, bus, false);
     try t.expectEqual(2, bus.duty.seats);
+    try t.expectEqual(.calling, bus.duty.phase);
+    try t.expectEqual(.boarding, s.ops.rides.items[0].phase);
+    try f.throughDoor(bus);
+    while (s.time.tick < bus.duty.until) {
+        s.time.tick += 1;
+        try driver.tick(s, bus, false);
+    }
     try t.expectEqual(3, bus.duty.next_stop);
 
     _ = s.buildings.rows.orderedRemove(s.buildings.index(3).?);
@@ -395,6 +479,8 @@ test "lost stop during a leg interrupts only its riders and skips the missing ca
         try driver.tick(s, a, false);
     }
     try t.expectEqual(4, a.duty.stop);
+    try t.expectEqual(.alighting, s.ops.rides.items[0].phase);
+    try f.throughDoor(a);
     try t.expectEqual(1, a.duty.seats);
     try t.expectEqual(1, s.ops.rides.items.len);
     try t.expectEqual(1, s.ops.stats.missed);
@@ -410,7 +496,9 @@ test "changing depot staffing updates queues and live transfers without a map ed
     const s = &f.s;
     _ = try f.commuter(2, 6, 0);
     const waiting = try f.commuter(5, 6, 1);
-    embark(s, &f.call(1, 2).duty, 1);
+    const first = f.call(1, 2);
+    embark(s, &first.duty, 1);
+    try f.throughDoor(first);
     const version = s.input.graph_version;
     const joined = s.ops.rides.items[1].from;
     s.time.tick += 10;
@@ -424,6 +512,7 @@ test "changing depot staffing updates queues and live transfers without a map ed
     try t.expect(hub != 6);
     const a = f.call(1, hub);
     try unload(s, &a.duty, s.network.stop(hub), false);
+    try f.throughDoor(a);
     try t.expectEqual(0, a.duty.seats);
     try t.expectEqual(7, s.ops.rides.items[0].line);
     try t.expectEqual(hub, s.ops.rides.items[0].board);
@@ -463,7 +552,16 @@ test "losing the carrier in a roster rebuild restores every guest and keeps the 
     try s.ops.rides.append(s.allocator, trip);
     const a = f.call(1, 2);
     const h = a.duty.person;
+    // A commuter arrived earlier, but these two paying visitors get
+    // the final pair of seats first. Restore the other seats for the
+    // carrier loss check below.
+    _ = try f.commuter(2, 6, 0);
+    s.ops.rides.items[1].from -= 1;
+    a.duty.seats = 20;
     embark(s, &a.duty, 1);
+    try t.expectEqual(.waiting, s.ops.rides.items[1].phase);
+    try t.expectEqual(22, a.duty.seats);
+    a.duty.seats -= 20;
     try t.expectEqual(p.size, a.duty.seats);
     try t.expect(travel.aboard(s, p, h));
 
@@ -484,4 +582,23 @@ test "losing the carrier in a roster rebuild restores every guest and keeps the 
         const e = s.population.?.registry.get(person.handle).?;
         try t.expect(e.visible and e.vehicle == null);
     }
+}
+
+test "a stranded commuter gets off at the next open doors even with the line intact" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const h = try f.commuter(2, 6, 0);
+    const a = f.call(1, 2);
+    embark(s, &a.duty, 1);
+    try f.throughDoor(a);
+    s.time.tick += ride_patience;
+    _ = f.call(1, 3);
+    try unload(s, &a.duty, s.network.stop(3), false);
+    try t.expectEqual(.alighting, s.ops.rides.items[0].phase);
+    try f.throughDoor(a);
+    try t.expect(s.population.?.registry.get(h).?.visible);
+    try t.expectEqual(0, a.duty.seats);
+    try t.expectEqual(0, s.ops.rides.items.len);
+    try t.expectEqual(1, s.ops.stats.missed);
 }

@@ -36,6 +36,7 @@ pub fn take(s: *Sim, h: Handle) !void {
     const a = s.ops.find(h).?;
     const d = &a.duty;
     const e = s.population.?.registry.get(h).?;
+    if (d.post.role == .bus) try bus.close(s, d);
     const yaw = d.motor.yaw;
     a.stop();
     d.motor.yaw = yaw;

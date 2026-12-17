@@ -130,7 +130,7 @@ pub const Actor = struct {
     }
 };
 
-pub const Connection = enum { walking, waiting, aboard };
+pub const Connection = enum { walking, waiting, aboard, boarding, alighting };
 pub const Trip = struct {
     party: u32 = 0, // staff trips use commuter instead
     commuter: ?Handle = null,
@@ -140,7 +140,7 @@ pub const Trip = struct {
     final: u32,
     phase: Connection = .walking,
     carrier: ?Handle = null,
-    from: u64,
+    from: u64, // Start tick for each leg, or the first step out for an alighting commuter.
     version: u64,
     leaving: bool = false,
     transfers: u16 = 0,
@@ -444,7 +444,11 @@ pub const Office = struct {
         for (0..riders) |_| {
             const trip = try codec.take(Trip, &r);
             if ((trip.party == 0) != (trip.commuter != null) or trip.board == 0 or trip.alight == 0 or trip.final == 0 or
-                trip.version > version or trip.from > tick or (trip.phase == .aboard) != (trip.carrier != null)) return error.InvalidBoarding;
+                trip.version > version) return error.InvalidBoarding;
+            const at_door = trip.phase == .boarding or trip.phase == .alighting;
+            const latest = tick +| if (trip.phase == .alighting) @as(u64, @import("bus_doors.zig").last_exit) else 0;
+            if (trip.from > latest or (at_door and trip.commuter == null) or
+                (at_door or trip.phase == .aboard) != (trip.carrier != null)) return error.InvalidBoarding;
             const key: u64 = if (trip.commuter) |h| identity(h) else (@as(u64, 1) << 63) | trip.party;
             if ((try seen.getOrPut(a, key)).found_existing) return error.InvalidBoarding;
             if (trip.commuter) |h| {

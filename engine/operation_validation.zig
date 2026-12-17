@@ -207,8 +207,25 @@ pub fn validate(s: *Simulation) !void {
             ride.alight >= s.buildings.next_id or ride.final >= s.buildings.next_id) return error.InvalidBoarding;
         if (ride.commuter) |h| {
             const e = reg.get(h) orelse return error.InvalidBoarding;
+            const at_door = ride.phase == .boarding or ride.phase == .alighting;
+            if (at_door) {
+                const carrier = ride.carrier orelse return error.InvalidBoarding;
+                const d = &(s.ops.find(carrier) orelse return error.InvalidBoarding).duty;
+                if (d.post.role != .bus or d.phase != .calling or (ride.phase == .boarding and d.stop != ride.board)) return error.InvalidBoarding;
+                if (e.vehicle == null) {
+                    // A reserved place counts towards capacity while its
+                    // owner walks on the curb. There is no seated copy.
+                    if (!e.visible or @import("bus_service.zig").runner(s, h) == null) return error.InvalidBoarding;
+                    seats[carrier.index] += 1;
+                    continue;
+                }
+                if (ride.phase != .alighting) return error.InvalidBoarding;
+            }
             if (!std.meta.eql(ride.carrier, e.vehicle) or (ride.carrier != null and e.visible)) return error.InvalidBoarding;
-            if (ride.carrier != null) commuters -= 1;
+            if (ride.carrier != null) {
+                if (commuters == 0) return error.InvalidBoarding;
+                commuters -= 1;
+            }
         } else {
             const p = s.visits.party(ride.party) orelse return error.InvalidBoarding;
             if (p.phase != .transit or p.goal.cell < 0) return error.InvalidBoarding;
