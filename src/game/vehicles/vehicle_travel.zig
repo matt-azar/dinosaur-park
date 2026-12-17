@@ -72,12 +72,47 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
         @import("vehicle_route.zig").detour(s, a)) return .waiting;
     if (status == .blocked or s.time.tick - d.blocked_since >= 12 * clock.HZ) {
         s.ops.stats.blocked += 1;
-        // A traffic timeout triggers the crew's own retry. Only a failed
-        // route check calls for the player to change the park.
-        s.events.emit(.{ .kind = .trip_blocked, .tick = s.time.tick, .subject = d.person, .value = d.post.lot, .detail = @tagName(d.post.role), .history_only = status != .blocked });
+        s.events.emit(.{ .kind = .trip_blocked, .tick = s.time.tick, .subject = d.person, .value = d.post.lot, .detail = @tagName(d.post.role), .history_only = !needsRouteAlert(d, status) });
         return .blocked;
     }
     return status;
+}
+
+fn needsRouteAlert(d: *const records.Duty, status: motor.Outcome) bool {
+    if (status != .blocked) return false; // Traffic timeouts retry automatically.
+    // dispatch.interrupted finishes a medical call on foot and parks
+    // empty crews that couldn't get back to the station on their own.
+    if (d.post.role == .medic and d.job.task == .medical and d.job.order != 0 and d.phase != .delivering) return false;
+    if (d.phase != .returning or d.job.order != 0 or d.seats != 0) return true;
+    return switch (d.post.role) {
+        .ranger, .maintenance, .security, .medic => false,
+        else => true,
+    };
+}
+
+test "route alerts distinguish failed work from on-foot treatment and empty returns" {
+    var d = records.Duty{
+        .post = .{ .lot = 1, .slot = 0, .role = .medic, .job = null },
+        .person = .{ .kind = .vehicle, .index = 0, .generation = 1 },
+        .phase = .outbound,
+        .job = .{ .task = .medical, .order = 12 },
+        .next_shift = 0,
+    };
+    const expect = std.testing.expect;
+    try expect(!needsRouteAlert(&d, .blocked));
+    d.post.role = .ranger;
+    d.job.task = .care;
+    try expect(needsRouteAlert(&d, .blocked));
+    try expect(!needsRouteAlert(&d, .waiting));
+    d.phase = .returning;
+    try expect(needsRouteAlert(&d, .blocked));
+    d.job = .{};
+    try expect(!needsRouteAlert(&d, .blocked));
+    d.seats = 1;
+    try expect(needsRouteAlert(&d, .blocked));
+    d.seats = 0;
+    d.post.role = .bus;
+    try expect(needsRouteAlert(&d, .blocked));
 }
 
 pub fn place(s: *Simulation, p: *Party, point: park.map.Point, vehicle: ?records.Handle) void {
