@@ -10,4 +10,3 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-17 · Codex@dellpc · item-114 root layout · engine/, assets/standalone/README.md, src/, data/, tests/, build.zig, build.zig.zon, tools/, docs/, .github/, .gitignore, README.md, AGENTS.md, CLAUDE.md, play, DEVLOG.md · docs/handoffs/root-layout.md

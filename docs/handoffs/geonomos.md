@@ -27,6 +27,14 @@ Keep this ledger on [Dinosaur Park dev](https://github.com/matt-azar/dinosaur-pa
 
 ## Measured
 
+### DP-Zig v2026.12.17+g50d13b87 × Geonomos v2026.12.17+g7fd71a98
+
+December 17, 2026 · Codex@dellpc · Linux x86-64 · Zig 0.17.1 · ReleaseSafe
+
+- The [repository-root layout](../zig-engine.md#repository-layout) maps `park` to `src/kernels/standalone.zig` and `content` to `data/root.zig`. The CLI entry point is `src/main.zig`. The move preserved the bytes of `src/kernels/rng.zig` and the public park import. No production dependency changed.
+- Ran `tools/engine-experiment/compare-layout.sh "$geo" 50d13b87b4bed0b45d2318e3c79fb0cc94d0091f` against `7fd71a989d9c5758fee665644a66f7946366cf73`. Only the disposable driver and stress script received path adaptations.
+- Passed gate, pack, pacing, restart, opening, 1,025-animal herd and full-year comparisons. The 8,341-event log and checkpoint hashes match the prior layout. The pack listing now uses `data/game.json` and `data/examples/park.json`.
+
 ### DP-Zig v2026.12.17+g4b3f52c5 × Geonomos v2026.12.17+g7fd71a98
 
 December 17, 2026 · Codex@dellpc · Linux x86-64 · Zig 0.17.1 · ReleaseSafe
