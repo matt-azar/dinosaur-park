@@ -1,0 +1,18 @@
+{
+  "title": "Check dinosaur body layout and save headers and precompute HUD icon rectangles",
+  "goal": "Use Zig comptime for the three approved changes without altering save bytes, simulation or artwork. Coordinate the affected source paths with item-124 before claiming each.",
+  "accept": "Verify body offsets and field types, both slot versions and all atlas icons. Check the integrated result against the active Showcase changes.",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-125.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-comptime",
+  "paths": [
+    "docs/zig-engine.md",
+    "src/ui/font.zig",
+    "src/game/dinosaurs/dinos.zig",
+    "src/saves/slots.zig"
+  ],
+  "risk": "saves"
+}
