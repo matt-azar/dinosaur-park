@@ -10,7 +10,7 @@ Matt chose [Living Paleoart](../art-direction.md) on December 14, 2026. The styl
 
 ### fal spend
 
-Matt added $50 for the art identity on December 14. **Estimated total through item-35 is $24.74 of $50.** Log each new charge here. The coordinator tells Matt when the running total passes $25. The per-item limit is $25 and the project limit is $50 without further approval. Mesh estimates use $0.375 each because the estimator gave no quote for this endpoint.
+Matt added $50 for the art identity on December 14. **Estimated total through item-35 is $24.74 of $50.** Log each new charge here. The agent recording the charge tells Matt when the running total passes $25. The per-item limit is $25 and the project limit is $50 without further approval. Mesh estimates use $0.375 each because the estimator gave no quote for this endpoint.
 
 | Local date in 2026 | Work | Charge | Running estimate |
 |---|---|---:|---:|

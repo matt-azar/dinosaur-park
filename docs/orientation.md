@@ -19,5 +19,6 @@ Run `tools/setup.sh` on Linux, put `~/.local/bin` on PATH and run `./play`. The 
 - [Clean source build](standalone-build.md), [desktop packaging](standalone-desktop.md) and [web packaging](standalone-web.md)
 - [Graphics hardware](concepts/performance.md), [benchmark procedure](perf/standalone.md), [fixed cameras](perf/standalone-visual.md) and [worker rules](perf/threads.md)
 - [Development roadmap](standalone-roadmap.md) and [Geonomos ledger](handoffs/geonomos.md)
-- [Shared rules](../AGENTS.md), [design principles](principles.md), [assignments and watcher](handoffs/assignments.md), [claims](handoffs/ACTIVE.md) and [handoffs](handoffs/README.md)
-- Check agent status with `tools/agents/status.sh`. Use `tools/agents/handoffs.sh` to find current work. Every commit and play report should identify its author or build as described in the shared rules.
+- [Shared rules](../AGENTS.md), [design principles](principles.md), [assignments and optional watcher](handoffs/assignments.md), [claims](handoffs/ACTIVE.md) and [handoffs](handoffs/README.md)
+- Use `tools/agents/status.sh --once` for the shared backlog and watcher runs. Manual sessions can be active even when the watcher reports no run. Check signed commits, [claims](handoffs/ACTIVE.md) and `tools/agents/handoffs.sh` together before investigating an interruption.
+- Run `tools/agents/status.sh --check-claims` on the staged index. Put backticks around every claimed path. For changes to coordination tools run `python3 -B -m unittest discover -s tools/agents` to exercise isolated repositories and fake launches.

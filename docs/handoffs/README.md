@@ -25,7 +25,7 @@ Keep current work here. Use the [archive index](../history.md) for completed ite
 
 A handoff is a working note, not a record: once its work is finished and checked, what lasts belongs in the docs.
 
-1. When a handoff says `done`, it is reviewed: by the coordinator, or by whoever Matt asks.
+1. The parent reviews completed work. Another agent can review a specific risk or follow up when Matt asks.
 2. The reviewer moves what lasts into the `docs/` note of its area (the [documentation index](../orientation.md)): rules and decisions (who decided, when), figures and how to measure them again, test commands, choices still waiting on Matt. What only mattered while the work went on (the order of steps, who did which part, interim figures) is left out.
 3. In the same push the reviewer deletes the handoff and corrects anything that pointed at it (`grep -rn "<topic>.md" docs AGENTS.md`). Git keeps the file.
 4. Open handoffs stay until they are done.

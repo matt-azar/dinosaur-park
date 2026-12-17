@@ -1,6 +1,6 @@
 # Working on Dinosaur Park
 
-This is the shared rulebook for every agent. Before starting, read the [design principles](docs/principles.md), [backlog and dispatch rules](docs/handoffs/assignments.md) and [live claims](docs/handoffs/ACTIVE.md). Follow [orientation](docs/orientation.md) to the relevant area guide. Keep area-specific details there and use the [history index](docs/history.md) for earlier decisions.
+This is the shared rulebook for every agent. Before starting, read the [design principles](docs/principles.md), [assignment procedures](docs/handoffs/assignments.md) and [live claims](docs/handoffs/ACTIVE.md). Follow [orientation](docs/orientation.md) to the relevant area guide. Keep area-specific details there and use the [history index](docs/history.md) for earlier decisions.
 
 ## Rules
 
@@ -25,8 +25,10 @@ This is the shared rulebook for every agent. Before starting, read the [design p
 
 ## Working beside other agents
 
+Matt can assign an outcome directly to a parent agent. That agent owns the result through integration, checks, regular pushes and handoff. Delegate independent work at your discretion under [rule 12](docs/handoffs/assignments.md#rules-for-every-task). Include delegated files in the parent’s claim. Coordinate directly through the shared records when another parent is active. No standing oversight agent is assumed.
+
 1. Use your own clone on `dev`. Fetch and rebase before starting and before pushing. Keep ordinary work off other branches. Leave Matt's checkout, personal saves in `assets/parks/`, and real player profiles alone. Observe the [limits on spending, GPU use and outside actions](docs/handoffs/assignments.md#rules-for-every-task). Publishing and releases require explicit direction.
-2. Follow the ranked backlog and watcher dispatch in [assignments](docs/handoffs/assignments.md). A direct assignment from Matt takes priority. Check [ACTIVE](docs/handoffs/ACTIVE.md) and push a claim with your name, item, paths and handoff before editing. Extend it as needed. A one-commit fix in an unclaimed file is exempt. Coordinate overlapping changes using rule 13. Run `tools/agents/status.sh --check-claims` on staged claim changes.
+2. Follow [assignments](docs/handoffs/assignments.md) for direct work, backlog selection and optional watcher dispatch. A direct assignment from Matt takes priority. Check [ACTIVE](docs/handoffs/ACTIVE.md) and push a claim with your name, item, individually backticked paths and handoff before editing. Extend it as needed. A one-commit fix in an unclaimed file is exempt. Coordinate overlapping changes using rule 13. Run `tools/agents/status.sh --check-claims` on staged claim changes.
 3. Commit and push working stages regularly. Preserve everyone else's edits. End each commit message with `Agent: <kind>@<machine>`, for example `Agent: Codex@dellpc`. Claude threads retain their attribution lines.
 4. **Handoff file.** For work beyond one commit keep `docs/handoffs/<topic>.md` current. Below its title write `Status: open` or `Status: done`. Include Done with commits, Measured, Choices made, Workarounds if any, Tests with commands, and Left. Finish by updating the item and releasing your claim in the same push. A reviewer can fold lasting findings into area documentation after completion. Simulation, save, tick and kernel contracts merit follow-up review.
 

@@ -1,6 +1,6 @@
 # Assignments: the backlog every agent works from
 
-Read [AGENTS.md](../../AGENTS.md) first. This is the shared ranked backlog for local and cloud agents. Matt’s coordinator maintains the procedures. Direct assignments from Matt take priority. Otherwise take the first eligible open item and reserve it in [ACTIVE.md](ACTIVE.md). See [history](../history.md) for completed assignments.
+Read [AGENTS.md](../../AGENTS.md) first. This backlog coordinates manual sessions and optional unattended runs. Matt assigns outcomes directly. The parent agent is responsible for completion and follow-up. No standing reviewer manages the queue.
 
 ## Your name
 
@@ -8,15 +8,17 @@ Every running agent signs with a name of its own: its kind, `@`, and where it ru
 
 ## How work reaches you
 
-- **The Backlog is ranked**, top first. Each item is a `### <id> · <title>` heading with these lines under it:
+**Direct assignments take priority.** Use an existing item or add one for a multi-commit assignment. Keep working toward the assigned outcome while independent work remains. When Matt asks you to choose work, take the highest-ranked eligible item. A parent can delegate independent parts and still owns the shared claim. Subagents need no separate backlog entries.
+
+- **The backlog is ranked**, top first. Each `### <id> · <title>` heading has the following fields.
   - `State:` `open` (anyone may take it), `waiting <on what>` (not yet: another item's work it needs), `claimed <date> · <name>`, `done <date> (last work commit abc1234)`, or `blocked <why>` (needs Matt).
-  - `Needs:` (optional) what the machine must have: `gpu` (a real GPU, for benchmarks, pictures and on-screen runs), `fal` (`FAL_KEY` set), `dellpc` or `mjapc` (that machine). No line: anywhere, the cloud included. An item needs `mjapc` only on Matt's word.
+  - `Needs:` is optional. Recognized machine requirements are `gpu` (a real GPU, for benchmarks, pictures and on-screen runs), `fal` (`FAL_KEY` set), `dellpc` or `mjapc` (that machine). No line: anywhere, the cloud included. An item needs `mjapc` only on Matt's word.
   - `Suits:` (optional) who does it well: `Codex` (art, animation, graphics, the model tools) or `Grok Build` (the simulation, saves, performance, Zig, bugs). A hint, not an assignment: prefer items that suit you, and take any you can do.
-- **Taking an item.** Pull `dev` and take the first item that is `open`, whose needs your machine has, and whose waits have cleared. If it waits on another item's work that is not done yet, take the next. A claim on a file it needs is no reason to wait (rule 13). Claim it in one `Claim: <id>` commit, with your `ACTIVE.md` line and the item's `State: claimed <date> · <name>`, rebased and pushed before any other change. If the rebase conflicts on that `State:` line, someone took the item first: drop your commit, pull, and take another. One item per claim. A run may do several, one after another.
-- **Ending an item.** In the push that ends it, the handoff says `Status: done`, your line is out of `ACTIVE.md`, and the item says `State: done <date> (last work commit ...)`. Set to `open` any `waiting` item whose wait you have just cleared. If you cannot finish an item, push what passes, write where you stopped in its handoff, set `State: open (carry on from <handoff>)` and take your claim out. The coordinator removes done items when it folds their handoffs.
+- **Taking an item.** Fetch and rebase onto `origin/dev`. Check [ACTIVE.md](ACTIVE.md) and the applicable handoff. Push one `Claim: <id>` commit with your dated line and the item's `State: claimed <date> · <name>`. Use the [documented path format](ACTIVE.md) and check staged claims before pushing. On a race, preserve the other agent's work and confirm the owner on dev before continuing. Rule 13 covers overlapping changes.
+- **Ending an item.** In the push that ends it, the handoff says `Status: done`, your line is out of `ACTIVE.md`, and the item says `State: done <date> (last work commit ...)`. Set to `open` any `waiting` item whose wait you have just cleared. If you cannot finish an item, push what passes, write where you stopped in its handoff, set `State: open (carry on from <handoff>)` and take your claim out. Fold completed work into the [area guides](README.md#folding-one-in) once reviewed.
 - **Never end with the item `claimed`.** If you stop short, push what passes and set the item `open` (released: the handoff says where you stopped and what is left), `waiting <on what>` or `blocked <why, and who must act>`, and take your line out of `ACTIVE.md`. A `State:` line carries an agent's name only while `claimed` or `done`. A handoff says `Status: done` once its item is done or the rest has moved to an item it names.
-- **Stale claims.** Two hours without a signed commit is a warning. Check whether the owner is still running. A stopped run with an unfinished claim may need its one recovery attempt. Only release after confirming no live run and no recovery pending. Preserve unfinished edits first (on Matt's machines save them in `~/.cache/dinopark-agents/<id>-wip/`, then stash). Reopen the item pointing to its handoff and remove the line in the same push. If a host is offline, leave its claim alone until checked.
-- **Shared test failures.** Check the run's `verification.json` and the latest `ACTIVE.md` first. For a shared baseline, one investigator claims `failure <baseline>/<test>` in the area field (copy the runner's label, one line per test). List the files and handoff, check the staged claims with `tools/agents/status.sh --check-claims`, recheck after rebasing and push before investigating. Others share their observations with that handoff. Record the result and remove the line when finished. Compare the complete inputs and selected tests when citing another run. Changed code or a moving source tree needs fresh verification.
+- **Stale claims.** Two hours without a signed commit is a reason to investigate. A manual session may be active even if the watcher sees no run. Check the latest signed commits, handoff, owner and actual session. A stopped watcher run may have a recovery pending. Preserve unfinished work and confirm the owner has stopped before releasing any claim. Leave claims on unreachable hosts alone. Reopen an abandoned item with its handoff and remove the claim together.
+- **Shared test failures.** Check the failing command, its output, the tested revision and [active claims](ACTIVE.md). For a shared baseline one investigator claims `failure <baseline>/<test>`, using the first 16 lowercase hex digits of the baseline commit and a test name containing letters, digits, underscores or hyphens. Include backticked paths and handoff. Check staged claims and push before investigating. Record the command, inputs and result, then release the line. The current suite reports to the terminal. Save the relevant output for follow-up.
 - **Adding items.** Anyone may add items, ranked where they belong. Add whatever you find that is bigger than a one-commit fix. When no open item fits you, add the next work in your areas, drawn from:
   - Matt's asks quoted in the docs and handoffs that nobody has done
   - the open handoffs' **Left** lists
@@ -24,8 +26,8 @@ Every running agent signs with a name of its own: its kind, `@`, and where it ru
   - the audit list in `docs/art-direction.md`
   - the [release qualification checklist](../standalone-roadmap.md) and [performance runs](../perf/standalone.md)
 
-  Make an item 3 to 5 independent pieces with one goal where you can, run in parallel through subagents (rule 12; Matt, 17:59 UTC: "I want to see more work being done in parallel"). Write what the next agent needs: the goal and who asked, the files, the tests, the handoff file. Put the text in the same push that adds the item, never an `open` item without its text. Then take it yourself if you like.
-- **Watcher dispatch.** On Matt's machines the watcher checks for an idle agent, a clean clone and eligible open work. Before launching a model, it pushes a provisional claim on `dev` with a unique dispatch token. Only the winning push launches. A watched agent must pull, verify its exact token and owner in both lists, replace the provisional line with its files and handoff, then push before editing. Stop if ownership changed. Manual starts still follow “Taking an item.” See [orientation](../orientation.md#builds-and-coordination) for recovery and diagnostics. The watcher allows at most three starts per agent and item, including one recovery of an unfinished claim. A fast failure pauses the agent until explicit retry.
+  Describe the goal, relevant files, checks and handoff. Keep related work together. Split independent parts when it saves time or improves review quality (rule 12).
+- **Optional watcher dispatch.** The [repository watcher](../../tools/agents/watch.sh) checks for an idle agent, a clean clone and eligible work. It prefers matching `Suits` entries, then unassigned entries, then other eligible items. It pushes a provisional token before launching. For a watched run, verify the item and owner in both records and the exact token in [ACTIVE.md](ACTIVE.md). Replace the marker with your full claim and push before editing. Stop if ownership changed. These steps apply only to watcher launches.
 
 ## Unattended runs
 
@@ -34,13 +36,13 @@ A run the watcher started has nobody watching it and nobody to answer a question
 - Never ask a question or wait for an answer. Decide, and write each call under **Choices made**.
 - What waits for Matt (rule 5) goes under **Left**. Finish the rest.
 - Work only in your own clone. Never touch Matt's checkout (`~/Projects/dinosaur-park`), another agent's clone, or anything outside the repository except the caches the setup and these rules use.
-- Push each working stage. A run is stopped after 3 hours (`DINOPARK_AGENTS_MAX_RUN`), and what is not pushed by then is lost. End with your item `done`, `blocked`, `waiting` or released `open`, pushed ("Never end with the item `claimed`" above). A run that ends with its item still `claimed` leaves a stale claim.
+- Push each working stage. The watcher defaults to a three-hour limit (`DINOPARK_AGENTS_MAX_RUN`), at most three starts per agent and item, and one recovery of an unfinished claim. Quick failures pause the agent. Check the installed script and previous run state before resuming unattended dispatch. These limits apply to watcher runs.
 
 ## Rules for every task
 
 1. **Set up and read.** In your own clone on `dev`, pull with rebase. Run `tools/setup.sh` on a new machine or when setup requirements change. Read [AGENTS.md](../../AGENTS.md), the [code map](../orientation.md) and the relevant area guide.
 2. **Claim, and grow the claim as you go.** Before your first change, push the `Claim: <id>` commit ("Taking an item" above). Your `ACTIVE.md` line has the date, your name, the area, the files and the handoff. Any file the work needs is yours to use if no other live line claims it: add it to your line, pushed, before you edit it. A one-commit fix in a file nobody claims needs no line. Files in another live line: rule 13 (a small, separate change is fine; never settle for a narrower fix because a file is claimed). If a rebase conflicts in `ACTIVE.md`, keep every line.
-3. **Out of bounds.** Matt's saves (`assets/parks/`). The rules in `AGENTS.md` and this file are the coordinator's. You may correct a fact in `AGENTS.md` (the layout, a stale line, the `docs/` index). In this file you may change the Backlog: `State:` lines, items you add, and an item's text when you take it and find it wrong (say so in the commit).
+3. **Protected files.** Leave Matt’s saves in `assets/parks/` alone. Keep policy changes in [AGENTS.md](../../AGENTS.md) and these procedures aligned with Matt’s directions. Correct stale facts, maintain your claims and update items as their scope or state changes.
 4. **Fix what you find.** A small, clear bug outside your item, in a file nobody claims: fix it in a commit of its own (tests as rule 7) and name it in your handoff. Something larger, or a change of behavior, becomes a Backlog item or goes under **Left**.
 5. **What waits for Matt, and only this.**
    - Irreversible or outside actions, including publishing, uploads, deleting project files, messages or posts. Normal commits and pushes to `dev` are authorized.
@@ -56,29 +58,21 @@ A run the watcher started has nobody watching it and nobody to answer a question
     - Keep tests deterministic. Fix, replace or remove obsolete tests when needed and record why. Preserve coverage of the behavior under test.
 8. **Sign each commit.** The last line of every commit message is `Agent: <your name>` ("Your name" above).
 9. **Handoff.** Follow [the shared handoff format](../../AGENTS.md#working-beside-other-agents). Include your name and the build label. For changes to the simulation, saves, tick or kernels compare seeded results and explain differences. Leave the handoff for review.
-10. **Finish.** As "Ending an item" says, then take the next item or stop. In a session Matt started by hand, tell him in one line.
-11. **Review comes after, never before.** The coordinator reads your handoffs and diffs afterward and writes anything that needs changing into a new item. Never wait for a review.
-12. **Delegate to subagents at will** (Matt, 2026-12-15 16:39 UTC: "I want codex and grok to be able to work on more things at once. Empower them to delegate subagents at will.").
-    - Codex's CLI and Grok Build both start subagents on request. Codex has them on by default (`[agents]` in its config) and they inherit your sandbox and approvals. Grok Build runs parallel subagents, optionally each in its own git worktree.
-    - Use them for anything that splits: reading and searching, measuring, test runs, independent pieces of an item.
-    - A subagent edits only files in its parent's claim, and no two subagents edit the same file at once.
-    - Subagents share the parent’s locks and limits. Use separate output and temporary directories for simultaneous runs.
-    - Share `suite.lock` and `gpu.lock` on dellpc as described below. Independent focused checks can run in parallel within the machine’s limits.
-    - Keep working while they run: your own piece, a review of a finished one, the handoff. Do not sit in a blocking wait on a subagent. grok-30's main session waited idle for 45 minutes in its first hour.
-    - Stop a subagent before you take over its work, and carry the work on in one tree. grok-30 edited its vehicle subagent's work by hand while that subagent was still running, and the work ended up split across two trees.
-    - Push what a subagent finishes as soon as it passes its tests, then go on. Do not hold finished pieces for a batch push.
-    - Cloud containers have their own resources. Limit concurrent builds to available CPU and memory.
-    - In a cloud container subagents split the work by code, tests and docs only. Nothing there uses the GPU.
-    - Subagents never push. The parent reviews their work, runs the tests, commits it (one commit a piece, signed with the parent's name) and pushes, and names each piece in its handoff. The 3 h run limit is the parent's.
+10. **Finish.** Close the claim and update the handoff. Continue with remaining work in Matt’s assignment. Report what changed, any limitations and any decision he needs to make.
+11. **Review.** The parent checks the integrated result and records remaining work. Use a focused second review where useful, especially for simulation, save, tick or kernel changes. No standing reviewer is required.
+12. **Delegation.** The parent decides when subagents help. Split independent changes, investigations, measurements or reviews. Keep working on other parts while they run.
+    - Assign distinct write areas within the parent’s claim. Stop a subagent before taking over its edits. Integrate in one tree.
+    - Share the parent’s machine, budget, approval limits and any watcher deadline. Use separate temporary and output directories. Respect the suite and GPU locks below. Keep concurrent builds within available memory and CPU limits.
+    - The parent reviews the combined diff, runs relevant checks, commits, signs and pushes each working stage. Subagents report to the parent and never push independently.
 
 13. **The right fix, not the fix that fits your claim** (Matt, 2026-12-16 02:10 UTC: he does not want agents "funneled into less optimal solutions that stay within their scope"). On 2026-12-15 claims were treated as walls: a fence fix patched the walker because `map.zig` looked claimed (its claim had been released), the swimming pig's chase was special-cased, the smallest Zig hotspot was ported because the big ones were in claimed files, and a second way to make an animal sick was written.
     - The item's goal is its scope. The files an item names are a starting guess, not a limit, and a brief's word that a file is claimed may be out of date: check `ACTIVE.md` yourself. Take any free file the right fix needs (rule 2).
     - A claim protects its holder's changes, not the whole file. You may make a small change in a claimed file, in a part the holder is not changing (another function, a constant, a call, a doc bullet), in a commit of its own, named in your handoff. Rebase right before pushing. If it conflicts with the holder's work, back yours out and wait on their item.
     - When the right fix needs a large change in what another claim is changing, or a change to how the game looks or plays that Matt has not asked for (rule 5), do not ship the narrow version as done. Push what is sound, write the right fix as a Backlog item (or name the item that will do it), and set yours `waiting on <item>` for that work. Wait on an item's work, never on a file.
-    - A second-best fix you keep (for time, risk, or a test you could not satisfy) goes under a **Workarounds** heading in your handoff: what you did, the better fix, and what stopped you. The coordinator turns each into an item.
+    - A second-best fix you keep (for time, risk, or a test you could not satisfy) goes under a **Workarounds** heading in your handoff: what you did, the better fix, and what stopped you. Record follow-up under **Left** or in a named backlog item.
     - `done` means the item's done-when holds (its tests and figures). Otherwise the item stays `open` with what is left, or `waiting` or `blocked` as above.
     - Take each file out of your line in the push that finishes with it, not only at the end.
-    - The coordinator writes items as goals with starting files, not file fences, steps in when an item has waited on another's claim for over 2 hours (frees the files or merges the work), and reads every Workarounds heading.
+    - If overlapping work stalls, check both handoffs, coordinate the shared change and continue unrelated work. Do not take over another active session’s files.
 
 ## Local and cloud
 
@@ -107,7 +101,7 @@ Where you run decides what you may do.
 
 ## Areas and strengths
 
-Hints for `Suits:` and for the items you add, not assignments. The coordinator reads every handoff, folds it, and may re-rank the Backlog or rewrite an item.
+Use these as hints when choosing work. Direct assignments and actual capabilities take priority.
 
 - **Codex** (Matt, 2026-12-14 21:51 UTC: it has shown it knows its way around this codebase, so it gets significant operational freedom to accomplish his intent): art, animation and graphics, the interface's look, and the tools for models, rigging and animation. First in line for anything about how the game looks.
   - Use [Living Paleoart](../art-direction.md) across the game. On the dellpc gaming laptop aim for 60 fps at High and measure Ultra in the same scenes, especially on foot. The mjapc target is 30 fps at Low. See [performance](../perf/standalone.md).
