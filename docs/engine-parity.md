@@ -2,6 +2,8 @@
 
 [Dinosaur Park 0.4.0-beta.1](versions.md) · Compared with Godot 0.3.1 on `shipping/godot`. [Milestone 6](standalone-roadmap.md) covers release qualification.
 
+Use the [recovery plan](parity-recovery.md) to compare a complete player workflow across both games. Each workflow needs its own evidence even when every component below says Done.
+
 ## Order and acceptance
 
 **Done** means the named capability runs in the current game. **Partial** indicates outstanding implementation, visual quality or platform checks. The first column points to the current code or guide. Earlier test reports are pinned to the [December 17 archive](history.md). The [shipping design notes](https://github.com/matt-azar/dinosaur-park/tree/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/concepts) preserve the earlier feature descriptions.

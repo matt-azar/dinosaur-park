@@ -8,6 +8,9 @@ Reproduced the blocked maintenance windshield, vanishing trees, cash formatting 
 - 13eeb57c covers interior and exterior poses, steering, wheels, sight lines and tree occlusion.
 - cf892578 restores save names in the list, suggestions and export dialog.
 
+- 2fc30c77 restores eye-level foliage, grass, painted land, bank colors, water, minimap dragging, terrain clearance, notices and High defaults for recognized gaming GPUs.
+- f407fa00 corrects the cover, spread, stopped clock, camera and station truck cases found during integration. The [recovery plan](../parity-recovery.md) maps follow-up comparisons to the two engines.
+
 ## Measured
 Six 16-second offline scenes at default volumes. The strongest persistent 25–400 Hz tone fell 11.4 dB on the showcase street and 9.4 dB overhead. The nearby animal scene stayed within 0.5 dB RMS. Starter landing motors went from six to zero.
 
@@ -27,4 +30,4 @@ Disposable scene fixture for repeatable views at ten seats with a fixed street, 
 - The compositor resized the window to a tile. The isolated X11 resize test reached the requested 736×464 and passed.
 
 ## Left
-Integrate and verify driving, vehicle interiors, vegetation, land and water. Compare High and Ultra, run the combined checks and independent review.
+Finish the packaged High and Ultra runs and record independent review.
