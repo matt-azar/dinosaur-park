@@ -13,7 +13,9 @@
     "src/presentation/rendering/land_paint.zig",
     "src/game/staff/operation_records.zig",
     "src/ui/bindings.zig",
-    "src/ui/font.zig"
+    "src/ui/font.zig",
+    "src/ui/management/menu.zig",
+    "src/ui/management/title.zig"
   ],
   "risk": "saves",
   "next": "Verify staff, controls, font and integration with item-128.",
