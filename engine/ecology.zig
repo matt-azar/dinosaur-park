@@ -302,10 +302,12 @@ pub const State = struct {
     deaths: u64 = 0,
     kills: u64 = 0,
     traveler: @import("hunting_owner.zig").Traveler = .{},
+    tracks: ?*@import("animal_tracks.zig").State = null,
     storm: bool = false,
     severe: bool = false,
 
     pub fn deinit(self: *State) void {
+        if (self.tracks) |tracks| tracks.deinit();
         self.nests.deinit(allocator);
         self.plants.deinit(allocator);
         self.fish.deinit(allocator);

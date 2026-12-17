@@ -222,6 +222,7 @@ pub fn interior(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, f: roo
 pub fn draw(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, orbit: Orbit) !void {
     const p = &w.owner;
     if (p.mode != .room and w.catalog != null and w.progress.mode == .park) try clues(mesh, models, w);
+    try @import("animal_tracks.zig").draw(mesh, w);
     if (p.active() and !p.first and orbit.distance >= 0.64) {
         var base = point(p.position(w.time.alpha()));
         if (p.vehicle) |h| if (w.population.?.registry.read(h)) |e| {
@@ -271,6 +272,7 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
             try c.centered(c.width * 0.5 - 221, y + 12, 442, label, 14, ink);
         }
     }
+    try @import("animal_tracks.zig").hint(c, w, c.height - if (outdoor) @as(f32, 202) else 166);
     if (w.isReserve() and !w.scenario.mission()) return @import("survival.zig").draw(c, w);
     try needs(c, p);
     var help_buf: [240]u8 = undefined;

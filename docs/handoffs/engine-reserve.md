@@ -15,3 +15,22 @@ A 256-cell island created at seed 1002 ran for 226,800 ticks. Saves made on days
 Both tabs were captured in the shipping game and the standalone viewer at 932 by 1005. The comparison sheet is in `~/.cache/dinopark-agents/shots/item-83/contact.png`. The viewer capture used a private build with the HUD shown in screenshot mode. Its upper clock predates the reserve clock hook. The focused wildlife checks passed with the game and ledger code included.
 
 No change to native RNG, Zig, module imports or production dependencies.
+
+## Full seasonal cycle
+
+A second single-thread run with the revised route scheduler and tree cycle used `park new 1002 256 --mode reserve --stock normal` and advanced 259,200 ticks. Each of the six checkpoints passed a save and reload check. The figures below use the living census in `park reserve`. The general run counts include carcasses.
+
+| Completed day | Herbivores | Carnivores | Livestock | Eggs | Free places |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 72 | 19 | 33 | 0 | 1,376 |
+| 6 | 165 | 47 | 79 | 29 | 1,180 |
+| 12 | 265 | 87 | 87 | 39 | 1,022 |
+| 18 | 432 | 97 | 49 | 87 | 835 |
+| 21 | 620 | 117 | 34 | 66 | 663 |
+| 24 | 895 | 152 | 27 | 139 | 287 |
+
+All fourteen species survived. The ledger recorded 1,366 births, 422 deaths and 12 trees lost. Deaths included 225 from age, 134 from predation, 60 from starvation and three from thirst.
+
+The last three days had 1,388 meat meals and no new hunts. One tick after reloading day 24 there were 84 dinosaur carcasses holding 92,752 kg of meat. Of 152 carnivores, 125 had a carcass among their immediate choices and none was hungry enough to pursue live prey. The shipping rule in `scripts/entities/dinosaur.gd` gives carcasses first priority.
+
+One year on one island does not establish long-term balance. Thescelosaurus reached 600 living animals and 113 of the 139 eggs. Two Ankylosaurus and four pigs remained. A useful follow-up would compare breeding and replacement rates across seeds before changing the shipping rules. The local checkpoints, history and one-tick food-choice measurements are under `~/.cache/dinopark/agent-user/codex/tmp/item92/annual20261217/`.

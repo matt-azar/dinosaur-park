@@ -192,6 +192,7 @@ fn prompts(c: Canvas, s: *const Simulation, mark: ?play.Mark) !void {
         try print(&b, "{s}   Eat    {s}   Drink    {s}   Bandage    {s}   Light    {s}   View", .{ k.label('x'), k.label('t'), k.label('h'), k.label('l'), k.label('v') });
     try c.centered(x + 4, y + 32, width - 8, controls, 11, sage);
     if (!st.playingAnimal()) {
+        try @import("animal_tracks.zig").hint(c, s, y - 59);
         const hint = k.useHint(&b, @import("../forage.zig").target(s).prompt());
         if (hint.len > 0) {
             try c.box(x, y - 31, width, 27, 4, dark);

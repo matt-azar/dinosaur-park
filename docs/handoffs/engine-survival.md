@@ -55,3 +55,12 @@ Focused checks covered tree depletion and material credits, shared gate edges, c
 Weapon controls remain outside this pass. Rendering, lighting and audio quality remain part of the broader viewer work. No change to native RNG, Zig, module imports or dependencies.
 
 An isolated viewer run exercised the walking toggles, crouch, standing before a jump, pack-only building shortcuts, mouse buttons, fractional wheel input and tool swapping. See `keyshort.png` at 930 by 600 and `keyproject.png` at 1280 by 720 in `~/.cache/dinopark-agents/shots/item-92/`.
+## Camp safety and tracks
+
+A camp gate can go on a bare edge or replace a fence for three wood. The pack and placement view explain shortages and blocked sites. The command refuses a second gate, leaving the pack unchanged.
+
+At night a Deinonychus pack that notices the owner will circle a nearby lit fire. Each animal joins from its side and checks neighboring destinations for a route to the 13 m ring. The warning changes as the fire runs out. Ordinary hunters stay off the owner under fire protection. Very hungry animals can still approach. In the park, a guard within 12 m protects the owner, as in `Guard.SHIELD`.
+
+Tracks appear on dry ground in parks, reserves and human missions. The nearest print within 1.8 m identifies its species, freshness and heading. In a reserve, injuries during natural animal combat can also leave a visual trail. Tracks have no effect on damage or future animal decisions. They fade over 360 simulated seconds and disappear on reload, matching the temporary marks in `scripts/world/tracks.gd`. The engine samples nearby animals every five fixed ticks and retains at most 900 marks. Two triangles per mark carry the shape, opacity and local coordinates for `viewer/shaders/tracks.glsl`.
+
+The focused camp check verifies the fence conversion and duplicate gate refusal. The night check covers a circling raptor, a legible track, pursuit when the fire expires and cleanup of old tracks. `~/.cache/dinopark-agents/shots/item-92/trackring3.png` shows two of the five raptors circling a camp in a test reserve at tick 7,294.

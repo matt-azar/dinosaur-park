@@ -120,7 +120,14 @@ void main() {
         haze = vec4(0.0);
         return;
     }
-    if (color.a == -3.0) {
+    if (color.a == -10.0) {
+        // A track uses two triangles and the normal to carry its local
+        // coordinates and footprint shape. Red holds the current opacity.
+        material = vec3(-10.0, camera.details.x, color.r);
+        cover = normal;
+        surfaceNormal = vec3(0,1,0);
+        paint = normal.z > 1.5 ? vec3(0.42,0.02,0.02) : vec3(0.08,0.06,0.04);
+    } else if (color.a == -3.0) {
         material.x = -3.0;
     } else if (!hud && dot(normal, normal) > 0.0) {
         vec3 n = normalize(normal);

@@ -41,7 +41,7 @@ pub const Traveler = struct {
     // runner is evaluated only when this row's jaws actually close.
     runner_for: ?usize = null,
     caught: bool = false,
-    fire: bool = false,
+    fire: ?struct { cell: i32, x: f64, z: f64 } = null,
     seen: f64 = 1,
     breeze: Wind = .{ .x = 0, .z = 0, .strength = 0 },
     rally: u32 = 0,
@@ -95,6 +95,7 @@ pub fn prepare(s: *Sim) void {
         return;
     }
     if (!p.exposed() or p.spared_until > s.time.tick) return;
+    if (!s.isReserve() and @import("operations.zig").guardNear(s, p.x, p.z, 12)) return;
     const at = m.cellOf(p.x, p.z);
     if (!m.inBounds(at.x, at.z)) return;
     t.* = .{
@@ -109,7 +110,12 @@ pub fn prepare(s: *Sim) void {
     if (!s.isReserve()) return;
     const l = &s.survival.life;
     t.breeze = wind(s);
-    t.fire = @import("camp.zig").nearFire(s, 9) != null;
+    const camp = @import("camp.zig");
+    if (camp.nearFire(s, 9)) |i| {
+        const cell = s.survival.sites.items[i].cell;
+        const q = camp.point(cell);
+        t.fire = .{ .cell = cell, .x = q.x, .z = q.z };
+    }
     t.seen = switch (p.stance) {
         .stand => 1,
         .crouch => 0.55,
@@ -151,8 +157,9 @@ fn inReach(d: *const an.Dino, p: *const Plan, t: *const Traveler) bool {
 fn interested(d: *const an.Dino, p: *const Plan, t: *const Traveler, dark: bool) bool {
     if (!t.active or !d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne or
         d.growth < 0.4 or d.hunt_rest > 0 or ai.state(d) == .sleep or d.thirst >= 0.85 or
-        @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0 or (t.fire and d.hunger < 0.9)) return false;
+        @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
     const pack = dark and p.wild.kind == .deinonychus;
+    if (t.fire != null and d.hunger < 0.9 and !pack) return false;
     if (pack and t.rally != 0 and p.wild.band == t.rally and an.hyp(d.x - t.lead_x, d.z - t.lead_z) < 60) return true;
     var reach: f64 = if (pack or d.hunger > 0.3) 45 else 22;
     if (ai.state(d) == .doze) reach *= 0.5;
@@ -177,13 +184,67 @@ fn bank(self: *ai.Routine, t: *const Traveler) ?i32 {
     return best;
 }
 
+pub fn circling(s: *const Sim, i: usize) bool {
+    const b = &s.population.?.herd;
+    const fire = b.ecology.traveler.fire orelse return false;
+    const w = &b.plans[i].wild;
+    return b.kernel.env.dark and w.kind == .deinonychus and w.pursuit == fire.cell and b.kernel.dinoRow(i).hunger < 0.9;
+}
+
+/// Dinosaur._circle. Follow a 13 m ring around the fire. Animals join
+/// from their current bearing so their first route stays on their side
+/// of the fire. Their numbers select the direction after a reload too.
+fn circle(self: *ai.Routine, t: *Traveler, dt: f64, previous: i32) !bool {
+    const fire = t.fire.?;
+    const d = self.d;
+    const p = self.plan;
+    const m = self.g.m;
+    const started = previous != fire.cell;
+    if (started) {
+        if (previous < 0) self.turn.stats.hunts += 1;
+        p.wild.called = park.world.get().tick;
+        ai.pause(p, d, .watch, 0);
+    }
+    p.wild.pursuit = fire.cell;
+    t.closer(d);
+    p.think -= dt;
+    if (!started and p.think > 0 and (ai.state(d) == .hunt or ai.state(d) == .watch)) return true;
+    const number: u32 = @intFromFloat(d.number);
+    const sign: f64 = if (number % 2 == 0) 1 else -1;
+    const bearing = std.math.atan2(d.x - fire.x, d.z - fire.z);
+    const here = m.cellOf(d.x, d.z);
+    p.think = 1.2;
+    // Look at neighboring sectors if the nearest ring cell is blocked,
+    // trying the forward side first. Never aim across the fire.
+    for ([_]f64{ 0, 0.32, -0.32, 0.64, -0.64, 0.96 }) |offset| {
+        if (self.turn.searches == 0) {
+            p.think = 0;
+            break;
+        }
+        const a = bearing + sign * (0.18 * p.think + offset);
+        const wanted = m.cellOf(fire.x + 13 * @sin(a), fire.z + 13 * @cos(a));
+        const at = m.nearestWalkable(wanted.x, wanted.z, 1);
+        if (!m.inBounds(at.x, at.z) or m.regionOf(at.x, at.z) != self.region) continue;
+        if (at.x == here.x and at.z == here.z) continue;
+        const goal: i32 = @intCast(m.index(at.x, at.z));
+        if (try self.routeTo(goal, .hunt)) {
+            hunting.forget(d);
+            return true;
+        }
+    }
+    ai.pause(p, d, .watch, 0);
+    self.facePoint(fire.x, fire.z);
+    return true;
+}
+
 pub fn live(self: *ai.Routine, dt: f64) !bool {
     const b = self.turn.batch;
     const t = &b.ecology.traveler;
     const d = self.d;
     const p = self.plan;
     const w = &p.wild;
-    const prior = b.kernel.env.reserve and w.pursuit >= 0;
+    const previous = w.pursuit;
+    const prior = b.kernel.env.reserve and previous >= 0;
     if (prior) w.pursuit = -1;
     if (!t.active or w.airborne or d.has(sp.DEAD | sp.CARRIED)) return false;
     const dark = b.kernel.env.dark;
@@ -193,9 +254,16 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
             return @import("herd.zig").fleeFrom(self, t.x, t.z);
         return false;
     }
-    if (!interested(d, p, t, dark)) return false;
+    if (!interested(d, p, t, dark)) {
+        if (prior and ai.state(d) == .hunt and d.target < 0 and d.skip < 0) ai.pause(p, d, .idle, 0);
+        return false;
+    }
     const swim = w.kind == .deinosuchus or w.kind == .spinosaurus;
     if (!t.swimming and self.region != t.region and self.region >= 0) return false;
+    if (t.fire != null and d.hunger < 0.9) {
+        if (self.region < 0 or t.swimming) return false;
+        return circle(self, t, dt, previous);
+    }
     const near = inReach(d, p, t);
     if (swim and (t.swimming or self.region < 0)) {
         if (try water.pursue(self, t.cell, t.x, t.z, near, dt)) {
@@ -255,7 +323,7 @@ pub fn contact(s: *Sim) void {
         if (live_row == 0) continue;
         const d = b.kernel.dinoRow(i);
         const p = &b.plans[i];
-        if ((!d.has(sp.CARNIVORE)) or t.gap(d) > 12 or !inReach(d, p, t) or !interested(d, p, t, b.kernel.env.dark)) continue;
+        if ((t.fire != null and d.hunger < 0.9) or !d.has(sp.CARNIVORE) or t.gap(d) > 12 or !inReach(d, p, t) or !interested(d, p, t, b.kernel.env.dark)) continue;
         if (t.stock) |row| {
             const prey = b.kernel.stockRow(row);
             if (prey.has(an.SF.SF_DEAD | an.SF.SF_GONE)) return;

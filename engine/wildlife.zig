@@ -497,6 +497,7 @@ pub fn advance(s: *Simulation) !void {
         }
     }
     try @import("survival.zig").advance(s);
+    try @import("animal_tracks.zig").advance(s);
     if (s.isReserve()) try @import("reserve.zig").advance(s);
 }
 
@@ -1231,4 +1232,45 @@ test "wildlife tree falls, allows use of its cell and regrows after a saved graz
     grass.clock += 8 * day;
     plants.tend(&s);
     try t.expectEqual(0, b.ecology.plants.items.len);
+}
+
+test "survival night pack circles a lit camp and leaves tracks that expire" {
+    const tracks = @import("animal_tracks.zig");
+    const start = try testIsland();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try testOpen(start);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    const where = m.cellCenter(64, 7);
+    try s.submit(.{ .owner = .{ .place = .{ .x = where.x, .z = where.z } } });
+    s.survival.life.pack.wood = 3;
+    try s.submit(.{ .survival = .{ .build = .fire } });
+    const h = try hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "deinonychus", .x = 64, .z = 9 }, true);
+    const b = &s.population.?.herd;
+    const d = b.kernel.dinoRow(h.index);
+    d.hunger = 0.1;
+    d.thirst = 0.1;
+    s.time.tick = economy.dayTicks(s.catalog.?.data());
+    for (0..90) |_| try s.step();
+    try t.expect(@import("hunting_owner.zig").circling(&s, h.index));
+    try t.expectEqual(1, s.owner.health);
+    const st = b.ecology.tracks.?;
+    try t.expect(st.len > 0);
+    const mark = st.at(0).*;
+    const before = s.owner;
+    s.owner.x = mark.x;
+    s.owner.z = mark.z;
+    var buf: [96]u8 = undefined;
+    const text = tracks.read(&s, &buf).?;
+    try t.expect(std.mem.startsWith(u8, text, "Deinonychus tracks, fresh, heading "));
+    s.owner = before;
+    s.survival.sites.items[0].remaining = 0;
+    for (0..30) |_| try s.step();
+    try t.expect(!@import("hunting_owner.zig").circling(&s, h.index));
+    try t.expectEqual(@as(i32, @intCast(m.index(64, 7))), b.plans[h.index].wild.pursuit);
+    s.owner.mode = .map;
+    s.time.tick += tracks.lifetime + 5;
+    try tracks.advance(&s);
+    try t.expectEqual(0, st.len);
 }

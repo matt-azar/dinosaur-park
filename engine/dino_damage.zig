@@ -23,7 +23,10 @@ pub fn hurt(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     const d = b.kernel.dinoRow(i);
     if (d.has(sp.DEAD | sp.CARRIED)) return false;
     d.health = @max(0, d.health - damage / health(b, i));
-    if (d.health > 0) return false;
+    if (d.health > 0) {
+        if (damage > 0 and by != null) @import("animal_tracks.zig").wound(b, i);
+        return false;
+    }
     const p = &b.plans[i];
     d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.DEAD);
     d.dflags = 0;

@@ -4,6 +4,7 @@ layout(location = 7) flat in vec4 solar;
 layout(location = 8) flat in float warmth;
 layout(location = 9) flat in vec4 climate;
 #include "sky.glsl"
+#include "tracks.glsl"
 #ifdef RECEIVE_SHADOWS
 #define LAMP_SLOT 1
 #define SHADOW_TEXTURE 0
@@ -108,7 +109,10 @@ void main() {
     // Do this per fragment so even large faces recede smoothly.
     vec3 surface = paint;
     float opacity = 1.0;
-    if (material.x == -7.0) {
+    if (material.x == -10.0) {
+        opacity = printOpacity(cover) * material.z;
+        if (opacity < 0.01) discard;
+    } else if (material.x == -7.0) {
         // The pool of light falls off into the same velvet as the backdrop.
         float r = length(worldXZ);
         float fade = 1.0 - smoothstep(3.0,13.0,r);
