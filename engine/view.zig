@@ -381,9 +381,9 @@ pub const Scene = struct {
         const staged = self.ui.at_title;
         if (staged) try title.loading(self, 0.16, if (request == .fresh) "Surveying land and water" else "Reading park records");
         var identity = Browser{};
-        var skipped = false;
+        var result: LoadResult = .current;
         errdefer park.world.shutdown();
-        self.session.* = try startSession(init, request, self.profile, &identity, &skipped);
+        self.session.* = try startSession(init, request, self.profile, &identity, &result);
         errdefer self.session.deinit();
         try park.jobs.start(init.io, opts.threads);
         if (request == .fresh and request.fresh.staffed) {
@@ -407,7 +407,11 @@ pub const Scene = struct {
         self.syncChallenge();
         self.overlay = true;
         self.lobby.page = .home;
-        if (skipped) self.ui.message("Skipped a damaged save. Loaded an earlier park.");
+        switch (result) {
+            .current => {},
+            .earlier => self.ui.message("Skipped an unreadable save. Loaded an earlier park."),
+            .backup => self.ui.message("Opened a backup as a separate park."),
+        }
         if (request == .fresh and !request.fresh.staffed) {
             self.editor.landing(m, &self.orbit);
             self.orbit.distance = 54;
@@ -3568,36 +3572,35 @@ fn distinct(pixels: []const u8) usize {
     return colors.count();
 }
 
-fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io.Dir, identity: *@import("viewer/browser.zig").Browser, skipped: *bool) !Session {
+const LoadResult = enum { current, earlier, backup };
+
+fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io.Dir, identity: *Browser, result: *LoadResult) !Session {
     const should_resume = request == .slot or (request == .path and std.mem.eql(u8, request.path, "--continue"));
     if (profile) |dir| {
         const store = slots.Store{ .io = init.io, .alloc = init.gpa, .dir = dir };
         if (should_resume) {
-            const rows = try store.list();
+            var unsupported = false;
+            const rows = try store.browse(.both, &unsupported);
             defer init.gpa.free(rows);
             for (rows) |row| {
-                if (request == .slot and row.id != request.slot.id) continue;
+                if (request == .slot and (row.id != request.slot.id or row.backup != request.slot.backup)) continue;
                 const bytes = store.read(if (request == .slot) request.slot else row) catch |err| {
                     if (request == .slot) return err;
-                    skipped.* = true;
+                    result.* = .earlier;
                     continue;
                 };
                 const candidate = Session.init(init.gpa, bytes) catch |err| {
                     init.gpa.free(bytes);
                     park.world.shutdown();
                     if (request == .slot) return err;
-                    skipped.* = true;
+                    result.* = .earlier;
                     continue;
                 };
-                identity.park = row.park;
-                for (rows) |parent| {
-                    if (!parent.damaged and parent.kind == .manual and parent.id == row.current and parent.park == row.park) {
-                        identity.select(&parent);
-                        break;
-                    }
-                }
+                identity.resumePark(store, row, rows);
+                if (row.backup) result.* = .backup;
                 return candidate;
             }
+            if (unsupported) return error.UnsupportedSlotVersion;
             return if (request == .slot) error.StaleSlot else error.NoUsableSaves;
         }
         identity.park = store.newId();

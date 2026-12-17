@@ -58,6 +58,7 @@ pub const Session = struct {
         defer restoreWorld(store.alloc, held);
         var candidate = try Session.init(store.alloc, bytes);
         defer candidate.world.deinit();
+        if (candidate.world.scenario.mission() or candidate.world.scenario.status == .editing) return error.ScenarioSaveDisabled;
         return store.put(store.newId(), 0, .manual, null, std.fs.path.stem(path), candidate.summary(), bytes);
     }
 

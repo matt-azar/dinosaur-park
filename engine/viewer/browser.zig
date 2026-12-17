@@ -15,6 +15,7 @@ pub const Action = union(enum) {
     delete: usize,
     export_save: usize,
     import_save,
+    backups,
     next,
     previous,
 };
@@ -23,6 +24,8 @@ pub const Browser = struct {
     mode: enum { closed, save, open } = .closed,
     rows: []const slots.Info = &.{},
     first: usize = 0,
+    backups: bool = false,
+    unsupported: bool = false,
     current: slots.Id = 0,
     title: [slots.name_limit]u8 = undefined,
     title_len: usize = 0,
@@ -36,6 +39,20 @@ pub const Browser = struct {
         self.current = if (row) |r| r.id else 0;
         self.title_len = if (row) |r| r.name().len else 0;
         if (row) |r| @memcpy(self.title[0..self.title_len], r.name());
+    }
+
+    // A recovery is a branch. Subsequent F5, automatic and exit saves
+    // must not replace later progress in the original park.
+    pub fn resumePark(self: *Browser, store: slots.Store, row: slots.Info, rows: []const slots.Info) void {
+        self.select(null);
+        self.park = if (row.backup) store.newId() else row.park;
+        if (row.backup or row.current == 0) return;
+        for (rows) |*parent| {
+            if (!parent.backup and !parent.damaged and parent.kind == .manual and parent.id == row.current and parent.park == row.park) {
+                self.select(parent);
+                break;
+            }
+        }
     }
 
     fn pending(self: *const Browser, action: Action) bool {
@@ -80,7 +97,7 @@ fn input(c: anytype, x: f32, y: f32, text: []const u8) !void {
 }
 
 fn entry(c: anytype, b: *const Browser, row: *const slots.Info, i: usize, x: f32, y: f32) !void {
-    const current = row.id != 0 and row.id == b.current;
+    const current = !row.backup and row.id != 0 and row.id == b.current;
     const tag: []const u8 = switch (row.kind) {
         .manual => "Manual",
         .quick => "Quick",
@@ -128,12 +145,14 @@ pub fn draw(c: anytype) !void {
     const y = @round((c.height - 510) / 2);
     try c.plate(x - 26, y, inner + 52, 510);
     try c.picture(x, y + 10, 52, "park_hq");
-    try c.title(x + 64, y + 23, if (save) "Save as" else "Load park", 22, teal);
+    try c.title(x + 64, y + 23, if (save) "Save as" else if (b.backups) "Previous versions" else "Load park", 22, teal);
     try c.button(x + 614, y + 18, 122, 36, "Back", .{ .file = .back }, false);
     if (save) {
         try input(c, x, y + 72, b.buffer[0..b.len]);
     } else {
-        try c.text(x, y + 84, "Drop a .save file here to import a park.", 13, ink);
+        const tip = if (b.unsupported) "Incompatible saves are hidden and kept intact." else if (b.backups) "Load a backup as a new park." else "Drop a .save file here to import a park.";
+        try c.text(x, y + 84, tip, 13, if (b.unsupported) madder else ink);
+        try c.button(x + 398, y + 72, 156, 38, if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
         try c.button(x + 566, y + 72, 170, 38, "Import a save", .{ .file = .import_save }, false);
     }
     const first = @min(b.first, b.rows.len);
@@ -143,17 +162,17 @@ pub fn draw(c: anytype) !void {
     }
     if (b.rows.len == 0) {
         try c.picture(x + inner / 2 - 54, y + 166, 108, "entrance");
-        try c.centered(x, y + 297, inner, "No saved parks yet", 16, teal);
-        try c.centered(x, y + 334, inner, if (save) "Enter a name above to make your first save." else "Save this park or import a previous visit.", 12, ink);
+        try c.centered(x, y + 297, inner, if (b.backups) "No previous versions yet" else "No saved parks yet", 16, teal);
+        try c.centered(x, y + 334, inner, if (save) "Enter a name above to make your first save." else if (b.backups) "Replacing a save keeps one previous version." else "Save this park or import a previous visit.", 12, ink);
         return;
     }
     try c.rect(x, y + 416, inner, 1, sand);
     const help: []const u8 = if (b.armed) |a| switch (a) {
-        .delete => "Delete this save permanently?",
-        .load => "Load this park and lose unsaved changes?",
+        .delete => |i| if (b.backups) "Delete this backup permanently?" else if (b.rows[i].damaged) "Delete this damaged save?" else "Delete this save and its backup permanently?",
+        .load => if (b.backups) "Open this backup and lose unsaved changes?" else "Load this park and lose unsaved changes?",
         .overwrite => "Replace this save with the current park?",
         else => "Drop a .save file in the window.",
-    } else if (save) "Only manual saves for this park can be replaced." else "Exports go to the exports folder in your profile.";
+    } else if (save) "Only manual saves for this park can be replaced." else if (b.backups) "Opening a backup keeps your current saves intact." else "Exports go to the exports folder in your profile.";
     try c.text(x, y + 451, help, 11, if (b.armed != null) madder else ink);
     if (first > 0) try c.button(x + 436, y + 438, 92, 36, "Previous", .{ .file = .previous }, false);
     var range: [80]u8 = undefined;

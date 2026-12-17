@@ -42,14 +42,14 @@ pub const State = struct {
 
     pub fn refresh(self: *State, store: slots.Store) !void {
         self.latest = null;
-        const rows = try store.list();
+        const rows = try store.browse(.both, null);
         defer store.alloc.free(rows);
         for (rows) |entry| if (!entry.damaged) {
             self.latest = entry;
             // Recovery points have generic labels. Prefer their manual park name.
             if (entry.current != 0 and entry.kind != .manual) {
                 for (rows) |parent| {
-                    if (parent.id != entry.current or parent.park != entry.park or parent.damaged) continue;
+                    if (parent.backup or parent.id != entry.current or parent.park != entry.park or parent.damaged) continue;
                     self.latest.?.label = parent.label;
                     self.latest.?.used = parent.used;
                     break;

@@ -19,10 +19,11 @@ pub fn close(scene: anytype) void {
     scene.ui.used = 0;
 }
 
-fn refresh(scene: anytype) !void {
+fn refresh(scene: anytype, backups: bool) !void {
     const store = try getStore(scene);
     const b = &scene.ui.browser;
-    const rows = try store.list();
+    const rows = try store.browse(if (backups) .backups else .current, &b.unsupported);
+    b.backups = backups;
     store.alloc.free(b.rows);
     b.rows = rows;
     b.first = @min(b.first, ((rows.len -| 1) / browser.page_size) * browser.page_size);
@@ -33,7 +34,7 @@ fn refresh(scene: anytype) !void {
 fn manual(b: *const browser.Browser, rows: []const slots.Info) ?*const slots.Info {
     if (b.current == 0) return null;
     for (rows) |*row| {
-        if (!row.damaged and row.kind == .manual and row.park == b.park and row.id == b.current) return row;
+        if (!row.backup and !row.damaged and row.kind == .manual and row.park == b.park and row.id == b.current) return row;
     }
     return null;
 }
@@ -62,11 +63,10 @@ fn load(scene: anytype, row: slots.Info) !void {
         scene.lobby.pending = .{ .slot = row };
         return;
     }
-    try scene.session.load(try getStore(scene), row);
+    const store = try getStore(scene);
+    try scene.session.load(store, row);
     const b = &scene.ui.browser;
-    b.park = row.park;
-    b.current = row.current;
-    b.select(manual(b, b.rows));
+    b.resumePark(store, row, b.rows);
     close(scene);
     // Nothing owned by the old simulation (including text in journal events)
     // may be used after switching parks. Keep device preferences and GPU art.
@@ -85,7 +85,7 @@ fn load(scene: anytype, row: slots.Info) !void {
     const map = &@import("park").world.get().map;
     scene.orbit = Orbit.home(scene.world, @floatCast(map.cellSize() * @as(f64, @floatFromInt(map.n))));
     scene.just_loaded = true;
-    scene.ui.message("Park loaded");
+    scene.ui.message(if (row.backup) "Opened a backup as a separate park." else "Park loaded");
 }
 
 pub fn quickLoad(scene: anytype) !void {
@@ -97,15 +97,24 @@ pub fn quickLoad(scene: anytype) !void {
         }
     }
     try act(scene, .open);
-    for (b.rows, 0..) |row, i| {
-        if (row.kind == .quick and row.park == b.park and !row.damaged) {
+    const store = try getStore(scene);
+    for ([_]bool{ false, true }) |backup| {
+        if (backup) try refresh(scene, true);
+        for (b.rows, 0..) |row, i| {
+            if (row.kind != .quick or row.park != b.park or row.damaged) continue;
+            const bytes = store.read(row) catch |err| switch (err) {
+                error.CorruptPark, error.DamagedSlot, error.UnknownParkVersion => continue,
+                else => return err,
+            };
+            store.alloc.free(bytes);
             b.first = i / browser.page_size * browser.page_size;
             b.armed = .{ .load = i };
-            scene.ui.message("Press F9 again to load the quick save.");
+            scene.ui.message(if (backup) "Press F9 again to recover the previous quick save." else "Press F9 again to load the quick save.");
             return;
         }
     }
-    scene.ui.message("No quick save for this park yet.");
+    try refresh(scene, false);
+    scene.ui.message("No usable quick save for this park.");
 }
 
 pub fn act(scene: anytype, action: Action) !void {
@@ -119,10 +128,15 @@ pub fn act(scene: anytype, action: Action) !void {
             b.first += browser.page_size;
         },
         .previous => b.first -|= browser.page_size,
+        .backups => {
+            if (b.mode != .open) return;
+            try refresh(scene, !b.backups);
+            b.first = 0;
+        },
         .save_as, .open, .save => {
             if (action == .save and b.current == 0)
                 return save(scene, .manual, null, "My park");
-            try refresh(scene);
+            try refresh(scene, false);
             if (action == .save) {
                 if (manual(b, b.rows)) |row| return save(scene, .manual, row.*, row.name());
                 b.select(null);
@@ -151,8 +165,8 @@ pub fn act(scene: anytype, action: Action) !void {
                 .load => try load(scene, row),
                 .delete => {
                     try store.delete(row);
-                    if (b.current == row.id) b.select(null);
-                    try refresh(scene);
+                    if (!row.backup and b.current == row.id) b.select(null);
+                    try refresh(scene, b.backups);
                     scene.ui.message("Save deleted");
                 },
                 .overwrite => try save(scene, .manual, row, row.name()),
@@ -170,7 +184,7 @@ pub fn act(scene: anytype, action: Action) !void {
 pub fn importSave(scene: anytype, path: []const u8) !void {
     if (scene.ui.browser.mode != .open) return;
     _ = try Session.importSave(try getStore(scene), path);
-    try refresh(scene);
+    try refresh(scene, false);
     scene.ui.browser.first = 0;
     scene.ui.message("Park imported. Choose Load to visit.");
 }
@@ -182,9 +196,12 @@ pub fn report(scene: anytype, err: anyerror) void {
         error.ProfileUnavailable => "Profile unavailable. Check folder permissions.",
         error.NoSpaceLeft => "The drive is full. Save failed.",
         error.AccessDenied => "Cannot access this file.",
-        error.NotASave, error.UnknownParkVersion => "Choose a Zig park .save file.",
+        error.NotASave => "Choose a Zig park .save file.",
+        error.UnknownParkVersion, error.UnsupportedSlotVersion => "Unsupported save version. File left unchanged.",
+        error.NoUsableSaves => "No readable saves. Check Load and Backups.",
+        error.ScenarioSaveDisabled => "Missions and the editor cannot save progress.",
         error.StaleSlot => "Save changed. Reopen the list.",
-        error.CorruptPark, error.DamagedSlot => "Damaged save. Your park is unchanged.",
+        error.CorruptPark, error.DamagedSlot => "Damaged save. Try Load, then Backups.",
         error.FileNotFound => "File missing. Reopen the list.",
         else => "Could not use this save. Check the file.",
     });
