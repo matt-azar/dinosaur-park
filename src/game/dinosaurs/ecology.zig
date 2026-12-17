@@ -327,6 +327,7 @@ pub const State = struct {
     kills: u64 = 0,
     traveler: @import("hunting_owner.zig").Traveler = .{},
     tracks: ?*@import("animal_tracks.zig").State = null,
+    day_fraction: f64 = 0,
     storm: bool = false,
     severe: bool = false,
 
@@ -359,6 +360,7 @@ pub const State = struct {
 const tag = "ECO1";
 const feeder_tag = "ECO2";
 const familiar_tag = "ECO3";
+const places_tag = "ECO4";
 const social_fields = std.meta.fieldNames(@import("../wildlife/stock.zig").Social);
 pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     const wild = &batch.ecology;
@@ -366,10 +368,13 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     const sources = for (k.s_live, 0..) |live, id| {
         if (live != 0 and batch.stock.social[id].source_lot != 0) break true;
     } else false;
-    const companions = for (k.d_live, 0..) |live, id| {
+    const places = for (k.d_live, 0..) |live, id| {
+        if (live != 0 and batch.plans[id].hasPlaces()) break true;
+    } else false;
+    const companions = places or for (k.d_live, 0..) |live, id| {
         if (live != 0 and batch.plans[id].familiar != 0) break true;
     } else false;
-    try out.writeAll(if (companions) familiar_tag else if (sources) feeder_tag else tag);
+    try out.writeAll(if (places) places_tag else if (companions) familiar_tag else if (sources) feeder_tag else tag);
     const limit = park.world.get().map.flags.len;
     for (k.d_live, 0..) |live, id| {
         if (live == 0) continue;
@@ -379,6 +384,11 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
         if (companions) {
             try encode(out, batch.plans[id].familiar);
             try encode(out, batch.plans[id].reply_at);
+        }
+        if (places) {
+            try batch.plans[id].checkPlaces(limit);
+            try encode(out, batch.plans[id].bed);
+            try encode(out, batch.plans[id].patrol_post);
         }
     }
     try encode(out, batch.stock.next_band);
@@ -404,7 +414,8 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
 }
 pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
     const fmt = try in.take(tag.len);
-    const companions = std.mem.eql(u8, fmt, familiar_tag);
+    const places = std.mem.eql(u8, fmt, places_tag);
+    const companions = places or std.mem.eql(u8, fmt, familiar_tag);
     const sources = companions or std.mem.eql(u8, fmt, feeder_tag);
     if (!sources and !std.mem.eql(u8, fmt, tag)) return error.InvalidDinoLength;
     const k = batch.kernel;
@@ -416,6 +427,11 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
         if (companions) {
             try decode(in, &batch.plans[id].familiar);
             try decode(in, &batch.plans[id].reply_at);
+        }
+        if (places) {
+            try decode(in, &batch.plans[id].bed);
+            try decode(in, &batch.plans[id].patrol_post);
+            try batch.plans[id].checkPlaces(limit);
         }
         try row.check(limit);
     }

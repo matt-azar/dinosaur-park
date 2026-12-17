@@ -8,6 +8,7 @@ const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const water = @import("../wildlife/wild_water.zig");
+const habits = @import("habits.zig");
 const social = @import("herd.zig");
 const plants = @import("../wildlife/wild_plants.zig");
 const animal = park.animals;
@@ -308,13 +309,14 @@ pub const Routine = struct {
         if (dry and !first and try self.goDrink()) return;
         if (try @import("../wildlife/wild_fence.zig").testFence(self)) return;
         if (state(d) != .idle) return;
-        if (self.plan.fatigue > 0.84) return self.rest();
+        if (habits.timeToRest(self)) return habits.seekBed(self);
         if (try water.idle(self) or try social.leisure(self)) return;
         const trait = self.plan.wild.temperament(d.number);
         const curious = trait == .curious;
         const lookout: f64 = if (trait == .watchful) 0.52 else 0.2;
         if (self.rng.float() < lookout) return pause(self.plan, d, .watch, self.rng.range(4, 9));
 
+        if (d.has(sp.CARNIVORE) and try habits.returnToPost(self)) return;
         const reach: i32 = if (curious or d.has(sp.CARNIVORE)) 12 else 7;
         const side: u64 = @intCast(2 * reach + 1);
         const here = self.g.m.cellOf(d.x, d.z);
@@ -323,7 +325,10 @@ pub const Routine = struct {
             const cz = here.z + @as(i32, @intCast(self.rng.below(side))) - reach;
             if ((cx == here.x and cz == here.z) or self.g.m.regionOf(cx, cz) != self.region) continue;
             const goal: i32 = @intCast(self.g.m.index(cx, cz));
-            if (try self.routeTo(goal, if (curious or d.has(sp.CARNIVORE)) .patrol else .wander)) return;
+            if (try self.routeTo(goal, if (curious or d.has(sp.CARNIVORE)) .patrol else .wander)) {
+                if (d.has(sp.CARNIVORE) and self.plan.patrol_post < 0) self.plan.patrol_post = goal;
+                return;
+            }
         }
         pause(self.plan, d, .watch, 4);
     }
@@ -604,7 +609,8 @@ pub const Routine = struct {
             const feeder = self.turn.batch.feeders[@intCast(p.feeder)];
             if (p.goal != feeder.access or !self.open(feeder)) return pause(p, d, .idle, 0);
         }
-        if (action == .to_food or action == .to_water or action == .patrol) {
+        if ((action == .to_rest or action == .patrol) and !habits.reachable(self, p.goal)) return pause(p, d, .idle, 0);
+        if (action == .to_food or action == .to_water or action == .patrol or action == .to_rest) {
             p.timer = if (d.speed >= 0.05) 0 else p.timer + dt;
             if (p.timer > 8) {
                 refuse(p, d);
@@ -720,5 +726,6 @@ pub const Routine = struct {
 test {
     _ = @import("behavior_test.zig");
     _ = social;
+    _ = habits;
     _ = @import("hunting.zig");
 }

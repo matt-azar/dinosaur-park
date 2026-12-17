@@ -54,6 +54,9 @@ pub fn prepare(s: *Simulation) void {
     const b = &s.population.?.herd;
     b.kernel.env.reserve = ecosystem(s);
     b.kernel.env.dark = dark(s);
+    const day = economy.dayTicks(s.catalog.?.data());
+    const cycle = if (b.kernel.env.reserve) day + 240 * clock.HZ else day;
+    b.ecology.day_fraction = @as(f64, @floatFromInt(@min(s.time.tick % cycle, day))) / @as(f64, @floatFromInt(day));
     b.ecology.species = s.catalog.?.data().species;
     b.ecology.survey.update(s.input.graph_version, b.kernel.env.reserve);
     b.ecology.storm = if (s.forecast) |f| f.stormy() else false;

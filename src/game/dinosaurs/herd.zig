@@ -294,10 +294,6 @@ pub fn leisure(self: *Routine) !bool {
     const d = self.d;
     const w = &self.plan.wild;
     const profile = w.kind.profile();
-    if (b.kernel.env.dark and !profile.night and d.thirst < 0.7 and d.hunger < 0.7) {
-        self.rest();
-        return true;
-    }
     if (challenge(self)) return true;
     if (w.group_size < 2) return false;
     const center = an.hyp(w.center_x - d.x, w.center_z - d.z);

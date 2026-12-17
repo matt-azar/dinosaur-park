@@ -64,6 +64,9 @@ pub const Plan = struct {
     wild: ecology_data.Bio = .{},
     familiar: u32 = 0, // Permanent hatch number of the last animal to answer a greeting.
     reply_at: u64 = 0,
+    bed: i32 = -1,
+    patrol_post: i32 = -1,
+
     impact: impact_data.State = .{},
     route: an.Route = .{},
     goal: i32 = -1,
@@ -83,6 +86,14 @@ pub const Plan = struct {
     refuse_z: [8]f32 = @splat(0),
     growth: Growth = .{},
 
+    pub fn hasPlaces(p: *const Plan) bool {
+        return p.bed != -1 or p.patrol_post != -1;
+    }
+
+    pub fn checkPlaces(p: *const Plan, limit: usize) !void {
+        if (p.bed < -1 or p.bed >= limit or p.patrol_post < -1 or p.patrol_post >= limit) return error.InvalidDinoPlan;
+    }
+
     fn checkFood(p: *const Plan) !void {
         if (!(p.food_kg >= 1e-6 and p.food_kg <= 1e6 and p.mass_kg > 0 and p.mass_kg <= 1e6 and
             p.attack >= 0 and p.attack <= 1e6 and p.meat_kg >= 0 and p.meat_kg <= 1e6 and
@@ -91,6 +102,7 @@ pub const Plan = struct {
 
     pub fn check(p: *const Plan, feeders: []const Feeder) !void {
         try p.checkFood();
+        try p.checkPlaces(park.world.get().map.flags.len);
         const n = park.world.get().map.n;
         if (p.goal < -1 or p.goal >= n * n or p.home < -1 or p.home >= n * n or
             p.feeder < -1 or p.feeder >= feeders.len or
@@ -532,7 +544,7 @@ pub const DinoBatch = struct {
         try self.checkTargets(true);
         var wild: u32 = if (self.ecology.next_nest != 1 or self.ecology.next_band != 1 or self.stock.next_band != 1 or self.ecology.plants.items.len > 0 or self.ecology.lost_trees > 0 or self.ecology.fish.items.len > 0 or self.ecology.records.active()) has_ecology else 0;
         for (k.d_live, 0..) |live, id| {
-            if (live != 0 and (self.plans[id].familiar != 0 or !std.meta.eql(self.plans[id].wild, ecology_data.Bio{}))) {
+            if (live != 0 and (self.plans[id].hasPlaces() or self.plans[id].familiar != 0 or !std.meta.eql(self.plans[id].wild, ecology_data.Bio{}))) {
                 wild = has_ecology;
                 break;
             }
