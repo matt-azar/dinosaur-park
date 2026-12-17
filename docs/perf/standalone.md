@@ -103,3 +103,38 @@ The reserve overview fell short of the Medium goal. Its slowest frame took 34.72
 | Reserve | 1 | 22.09 | 723.86 | 1.38 | 3.46 | 4.52 |
 
 One and four workers produced identical end digests per island at ticks 5,145 and 960. These are single samples of the same 720 ticks after a 240-tick warm-up. All sustained the target tick rate. The independent Low run on mjapc remains outstanding.
+
+## Medium with distant animal detail
+
+[The distant skin change](https://github.com/matt-azar/dinosaur-park/commit/b5ef5e56) lowers detail for animals whose projected rest-pose diameter falls below 10% of the screen height at Medium. It restores full detail above 11% to avoid repeated switching. Both the main and the shadow pass use the same animated skin. Where an edge splits into two sets of texture coordinates, both sides now move together when the mesh is reduced.
+
+These measurements used the same December 17 machine, saves, commands and camera paths. To isolate the effect, the second executable used the original d90462da benchmark source with only the changes to `engine/viewer/bounds.zig` and `engine/viewer/models.zig`. All 8,624 measured frame intervals were checked against the four reports.
+
+| Scene | Frames | FPS | 1% low FPS | Mean ms | p50 ms | p95 ms | p99 ms | Worst ms | Over 33 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Park overview | 1,713 | 142.6 | 74.27 | 7.01 | 6.30 | 12.24 | 13.06 | 14.06 | 0 |
+| Park walk | 2,973 | 247.7 | 90.75 | 4.04 | 3.16 | 8.99 | 10.44 | 13.57 | 0 |
+| Reserve overview | 1,003 | 83.4 | 52.09 | 11.98 | 11.04 | 16.70 | 18.56 | 21.82 | 0 |
+| Reserve walk | 2,935 | 244.5 | 75.75 | 4.09 | 3.30 | 8.63 | 9.90 | 31.88 | 0 |
+
+| Scene | First frame s | Peak RSS MiB | Ticks/s | Advance ms | Draw and submit ms | Mean model triangles | Mean model calls |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Park overview | 6.33 | 887 | 59.95 | 0.74 | 6.25 | 2,101,513 | 118 |
+| Park walk | 6.35 | 894 | 59.98 | 0.40 | 3.62 | 1,106,196 | 79 |
+| Reserve overview | 6.62 | 850 | 59.88 | 1.12 | 10.83 | 6,779,408 | 84 |
+| Reserve walk | 6.25 | 796 | 59.99 | 0.43 | 3.64 | 905,740 | 43 |
+
+All four views averaged over 60 fps at 4× with 720 measured ticks each and no dropped ticks. The reserve retained all 1,500 animals. Park attendance again grew from 1,000 to 1,281. In the reserve overview, mean model triangles fell 66% and mean draw and submission time fell 53%. The slowest 1% of frames still averaged below 60 fps. The reserve walk had two frames longer than 31 ms, with over 28 ms of each spent advancing the world.
+
+The two executables produced byte-identical PNGs at the near camera. The overhead image at tick 540 changed by a mean absolute 0.15 levels per channel on a 0–255 scale. To compare those frames, run both builds with fresh output names.
+
+```sh
+timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
+    engine/view.sh --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
+    --threads 4 --size 932x1005 --frames 2 --camera 295,3.5,287,11,1.1,0.65 \
+    --output "$work/near.png"
+timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
+    engine/view.sh --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
+    --threads 4 --size 932x1005 --frames 2 --camera 218,23.277067,193,150,0.7,0.95 \
+    --ticks 540 --output "$work/overview.png"
+```
