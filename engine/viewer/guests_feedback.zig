@@ -118,7 +118,7 @@ fn hist(b: *Body, summary: *const report.Summary, rating: f64) !void {
         for (0..5) |i| {
             const count = summary.stars[4 - i];
             var num: [12]u8 = undefined;
-            try bar(b, try print(&buf, "{d} star{s}", .{ 5 - i, if (i == 4) @as(Text, "") else "s" }), 70, ratio(count, max), try print(&num, "{d}", .{count}), needColor(ratio(4 - i, 4)));
+            try bar(b, try print(&buf, "{d} star{s}", .{ 5 - i, if (i == 4) @as(Text, "") else "s" }), 70, ratio(count, max), try print(&num, "{d}", .{count}), @import("readout.zig").needColor(@floatCast(ratio(4 - i, 4))));
         }
         return;
     }
@@ -273,18 +273,4 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     const top: f32 = if (c.window == null) 106 else 108;
     var b = try Body.scroll(c, 24, top, width - 16, height + 56 - top, size.y);
     try analysis(&b, s, &summary, rating);
-}
-
-pub fn needColor(v: f64) u32 {
-    if (v < 0.25) return 0xa8432f;
-    const a: u32 = if (v < 0.6) 0x704b30 else 0x1e4a48;
-    const b: u32 = if (v < 0.6) 0xc68a2e else 0x3f7f6d;
-    const t = if (v < 0.6) (v - 0.25) / 0.35 else (@min(1, v) - 0.6) / 0.4;
-    var colorCode: u32 = 0;
-    inline for (.{ 0, 8, 16 }) |shift| {
-        const x: f64 = @floatFromInt((a >> shift) & 255);
-        const y: f64 = @floatFromInt((b >> shift) & 255);
-        colorCode |= @as(u32, @intFromFloat(@round(x + t * (y - x)))) << shift;
-    }
-    return colorCode;
 }

@@ -66,6 +66,7 @@ const review = @import("guests_feedback.zig");
 const mood = @import("../visitor_mood.zig");
 const people = @import("../visitor_people.zig");
 const dev = @import("development.zig");
+const inspection = @import("inspection.zig");
 const HZ = @import("../clock.zig").HZ;
 const Selection = struct {
     party: *const records.Party,
@@ -249,10 +250,13 @@ pub fn draw(c: Canvas, s: *Sim, r: visits.Report) !void {
 fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
     const thoughts = c.ui.guests.page == .thoughts;
     const w = @min(336, c.width - 20);
-    const x = c.width - w - 10;
+    const overlay = @import("overlay.zig");
+    const map = overlay.bounds(c, false);
+    const beside = c.ui.settings.minimap and map.top < 64 + 168 + 44;
+    const x = (if (beside) map.left else c.width) - w - 10 - c.inset;
     var measure = Body{ .c = c, .w = w - 16 };
     try inspectorBody(&measure, s, o, thoughts);
-    const maxH = @min(490, @max(190, c.height - 130));
+    const maxH = @min(490, if (beside) c.height - 134 else overlay.inspectorHeight(c));
     if (measure.y + 50 > maxH) {
         measure.y = 0;
         measure.w -= 16;
@@ -261,12 +265,9 @@ fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
     const h = @min(maxH, measure.y + 50);
     var buf: [112]u8 = undefined;
     const name = try labels.name(s, o.party, o.person).full(&buf);
-    try c.plate(x, 64, w, h);
+    try inspection.inspectorFrame(c, x, w, h, name);
     const back = c.area(x + 8, 72, w - 56, 30, .{ .guests = if (thoughts) .guest else .list });
-    try c.title(x + 8, 80, name, 13, teal);
     if (back) dev.hint(c, if (thoughts) "Return to this guest." else "Return to the guest list.");
-    try c.button(x + w - 42, 72, 34, 30, "", .close, false);
-    try @import("font.zig").symbol(c.mesh, c.width, c.height, x + w - 34, 78, 18, "ui_close", ink);
     var b = try Body.scroll(c, x + 8, 106, w - 16, h - 50, measure.y);
     try inspectorBody(&b, s, o, thoughts);
 }
@@ -290,16 +291,19 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         try dev.info(c, b.x + b.w - 12, b.y + 1, labels.aim(m.taste));
     }
     b.y += 26;
-    if (b.visible(b.y, 42)) {
+    if (b.visible(b.y, 44)) {
         const step = (b.w + 4) / 4;
         const stars = o.opinion.rating * 5;
         const active = c.area(b.x, b.y, step - 4, 42, .{ .guests = .thoughts });
         if (active) dev.hint(c, "See how this guest rated the park.");
-        try dev.stat(c, b.x, b.y, step - 4, "STARS", try print(&buf, "{d:.1}", .{stars}));
+        try inspection.chip(b, 0, 4, "Stars", try print(&buf, "{d:.1}", .{stars}), review.color(o.opinion.rating));
         if (active) try c.shade(b.x, b.y, step - 4, 42, 4, teal, 0.09);
-        try dev.stat(c, b.x + step, b.y, step - 4, "CASH", try print(&buf, "${d}", .{p.purse}));
-        try dev.stat(c, b.x + step * 2, b.y, step - 4, "SPENT", try print(&buf, "${d}", .{@as(i64, m.ticket) + m.spent}));
-        try dev.stat(c, b.x + step * 3, b.y, step - 4, "LEAVES IN", try duration(s, p, &buf));
+        try inspection.chip(b, 1, 4, "Cash", try print(&buf, "${d}", .{p.purse}), ink);
+        if (c.area(b.x + step, b.y, step - 4, 42, .block)) dev.hint(c, try print(&buf, "${d} left of ${d} brought.", .{ p.purse, p.budget }));
+        try inspection.chip(b, 2, 4, "Spent", try print(&buf, "${d}", .{@as(i64, m.ticket) + m.spent}), ink);
+        if (c.area(b.x + step * 2, b.y, step - 4, 42, .block)) dev.hint(c, try print(&buf, "${d} at the gate and ${d} in the park.", .{ m.ticket, m.spent }));
+        try inspection.chip(b, 3, 4, "Leaves in", try duration(s, p, &buf), ink);
+        if (c.area(b.x + step * 3, b.y, step - 4, 42, .block)) dev.hint(c, if (p.lodging != 0) "Booked at the resort." else "When this guest plans to head home.");
     }
     b.y += 46;
     if (b.visible(b.y, 26)) {
@@ -318,10 +322,7 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         const x = b.x + f(i % 2) * (col + 4);
         const value = std.math.clamp(v, 0, 1);
         const amount = try print(&buf, "{d:.0}%", .{@round(value * 100)});
-        try c.text(x + 6, y + 4, tag, 9, ink);
-        try c.text(x + col - 6 - c.bodyWidth(amount, 9), y + 4, amount, 9, ink);
-        try c.rect(x, y + 20, col, 5, 0xd3c5a3);
-        if (value > 0) try c.rect(x, y + 20, col * @as(f32, @floatCast(value)), 5, review.needColor(value));
+        try inspection.meter(c, x, y, col, tag, amount, value);
     }
     b.y += 87;
     if (p.size > 1) {

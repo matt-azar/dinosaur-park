@@ -38,8 +38,8 @@ pub const Sale = union(enum) { animal: Handle, nest: u32 };
 pub const Action = union(enum) {
     follow: Handle,
     rename: Handle,
+    name_field,
     confirm_name,
-    details,
     open_nests: u32,
     roster,
     locate: u32,
@@ -52,13 +52,15 @@ pub const Action = union(enum) {
 pub const Ui = struct {
     subject: ?Handle = null,
     typing: bool = false,
+    all_selected: bool = false,
     buffer: [96]u8 = undefined,
     used: usize = 0,
-    detailed: bool = false,
     sale: ?Sale = null,
     until: u64 = 0,
     list: bool = false,
     selected: u32 = 0,
+
+    pub const character_limit = 24;
 
     pub fn confirming(self: *const Ui, who: Sale) bool {
         return self.sale != null and std.meta.eql(self.sale.?, who) and sdl.SDL_GetTicksNS() < self.until;
@@ -92,7 +94,7 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !Effect {
     const b = &s.population.?.herd;
     const e = &b.ecology;
     if (action != .sell) a.sale = null;
-    if (action != .confirm_name) a.typing = false;
+    if (action != .confirm_name and action != .name_field) a.typing = false;
     switch (action) {
         .follow => |h| {
             _ = try living(s, h);
@@ -104,9 +106,11 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !Effect {
             const name = b.plans[h.index].wild.label();
             @memcpy(a.buffer[0..name.len], name);
             a.used = name.len;
+            a.all_selected = name.len != 0;
             a.typing = true;
             a.subject = h;
         },
+        .name_field => a.all_selected = false,
         .confirm_name => {
             if (!a.typing) return .none;
             const h = a.subject orelse return error.StaleHandle;
@@ -119,7 +123,6 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !Effect {
             a.typing = false;
             return .{ .command = .{ .wildlife = .{ .rename = .{ .subject = h, .name = name } } } };
         },
-        .details => a.detailed = !a.detailed,
         .open_nests => |id| {
             ui.scroll = if (id != 0) e.index(id) orelse return error.MissingNest else 0;
             a.selected = id;
@@ -197,7 +200,10 @@ pub fn draw(c: Canvas, info: hud.Info, s: *const Sim, orbit: Orbit) !void {
     const number: u32 = @intFromFloat(d.number);
     if (info.following != number) return;
     const a = &c.ui.animal;
-    if (a.subject == null or !a.subject.?.eql(h)) a.* = .{ .subject = h };
+    if (a.subject == null or !a.subject.?.eql(h)) {
+        a.* = .{ .subject = h };
+        c.ui.scroll = 0;
+    }
     try @import("animal_card.zig").draw(c, s, h, number);
 }
 

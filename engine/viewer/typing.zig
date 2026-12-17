@@ -7,8 +7,16 @@ pub fn insert(field: anytype, text: []const u8) void {
     var pos: usize = 0;
     while (pos < text.len) {
         const n = std.unicode.utf8ByteSequenceLength(text[pos]) catch return;
-        if (field.used + n > field.buffer.len) break;
         if (text[pos] >= 32 and text[pos] != 127) {
+            if (@hasField(@TypeOf(field.*), "all_selected") and field.all_selected) {
+                field.used = 0;
+                field.all_selected = false;
+            }
+            if (field.used + n > field.buffer.len) break;
+            if (@hasDecl(@TypeOf(field.*), "character_limit")) {
+                const count = std.unicode.utf8CountCodepoints(field.buffer[0..field.used]) catch return;
+                if (count >= @TypeOf(field.*).character_limit) break;
+            }
             @memcpy(field.buffer[field.used..][0..n], text[pos..][0..n]);
             field.used += n;
         }
@@ -17,6 +25,10 @@ pub fn insert(field: anytype, text: []const u8) void {
 }
 
 pub fn backspace(field: anytype) void {
+    if (@hasField(@TypeOf(field.*), "all_selected") and field.all_selected) {
+        field.used = 0;
+        field.all_selected = false;
+    }
     if (field.used == 0) return;
     field.used -= 1;
     while (field.used > 0 and field.buffer[field.used] & 0xc0 == 0x80) field.used -= 1;

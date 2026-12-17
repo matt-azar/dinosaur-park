@@ -323,20 +323,6 @@ fn prompt(c: hud.Canvas, y: f32, label: []const u8) !void {
     try c.centered(x + 6, y + 11, width - 12, label, 11, ink);
 }
 
-fn needColor(v: f32) u32 {
-    if (v < 0.25) return red;
-    const a: u32 = if (v < 0.6) 0x6b5139 else 0x1e4a48;
-    const b: u32 = if (v < 0.6) 0xc68a2e else 0x3f7f6d;
-    const amount = if (v < 0.6) (v - 0.25) / 0.35 else (v - 0.6) / 0.4;
-    var color: u32 = 0;
-    inline for ([_]u5{ 0, 8, 16 }) |shift| {
-        const from: f32 = @floatFromInt((a >> shift) & 255);
-        const to: f32 = @floatFromInt((b >> shift) & 255);
-        color |= @as(u32, @intFromFloat(@round(std.math.lerp(from, to, amount)))) << shift;
-    }
-    return color;
-}
-
 /// The shipping HUD keeps the labels and 54 by 8 meters on one line. Full
 /// is good for all five and health only takes up space after an injury.
 fn needs(c: hud.Canvas, p: *const owner.State) !void {
@@ -377,7 +363,7 @@ fn needs(c: hud.Canvas, p: *const owner.State) !void {
         const track = left + c.bodyWidth(name, 9.5) + 5;
         try c.text(left, y + 12, name, 9.5, 0x554b3f);
         try c.box(track, y + 13, bar, 8, 3, 0xd3c4a2);
-        if (v > 0) try c.box(track, y + 13, bar * v, 8, @min(3, bar * v / 2), needColor(v));
+        if (v > 0) try c.box(track, y + 13, bar * v, 8, @min(3, bar * v / 2), @import("readout.zig").needColor(v));
         const mouse = c.ui.mouse;
         if (mouse[0] >= left and mouse[0] < track + bar and mouse[1] >= y + 7 and mouse[1] < y + 27) {
             var tip: [32]u8 = undefined;
