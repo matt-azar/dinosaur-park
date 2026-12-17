@@ -27,7 +27,8 @@
     "src/core/assets/",
     "tools/standalone/art/",
     "src/web/renderer.mjs",
-    "tools/standalone/web/shaders.py"
+    "tools/standalone/web/shaders.py",
+    "src/world/park_gates.zig"
   ],
   "risk": "graphics"
 }
