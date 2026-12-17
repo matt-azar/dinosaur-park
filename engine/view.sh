@@ -25,23 +25,24 @@ fi
 # while still tracking the Zig source, generated bindings and embedded shaders.
 (cd "$here" && zig build viewer -Doptimize=ReleaseSafe -Dviewer-sdk="$sdk" \
     --cache-dir "$out/cache" --prefix "$out")
-# An explicit pack (or "none") always wins. Reuse cached art without a
-# Godot install. Only a source checkout's first launch needs conversion.
+# Use the same notices and art as a packaged game. An explicit pack or
+# --models none is still useful when working on the renderer in isolation.
+if [[ -z ${PARK_CREDITS:-} ]]; then
+    python3 -B "$here/../tools/standalone/notices.py" "$out/notices"
+    export PARK_CREDITS="$out/notices/credits.txt"
+fi
 explicit=false
 for arg in "$@"; do
     if [[ $arg == --models ]]; then explicit=true; fi
 done
 if ! $explicit && [[ -z ${PARK_MODELS:-} ]]; then
-    if [[ ! -f $out/models.dp ]] && command -v "${GODOT:-godot}" >/dev/null; then
-        if ! "$here/models.sh" "$out/models.dp" >&2 && [[ ! -f $out/models.dp ]]; then
-            echo 'Model conversion failed. Using stand-ins.' >&2
-        fi
+    if [[ ! -f $out/models.dp ]]; then
+        "$here/models.sh" "$out/models.dp" >&2 || {
+            # A second launcher may have published the same pack first.
+            [[ -f $out/models.dp ]] || exit 1
+        }
     fi
-    if [[ -f $out/models.dp ]]; then
-        export PARK_MODELS="$out/models.dp"
-    elif ! command -v "${GODOT:-godot}" >/dev/null; then
-        echo 'No model pack found. Using stand-ins. Pass --models PACK to load park art.' >&2
-    fi
+    export PARK_MODELS="$out/models.dp"
 fi
 if $software; then
     # shellcheck source=/dev/null
@@ -49,7 +50,6 @@ if $software; then
 else
     export LD_LIBRARY_PATH="$sdk/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
-export PARK_CREDITS="${PARK_CREDITS:-$here/../assets/licenses/credits.txt}"
 export PARK_AUDIO="${PARK_AUDIO:-$here/../assets}"
 export PARK_STAFF="${PARK_STAFF:-$here/../assets/staff}"
 export PARK_ADVICE="${PARK_ADVICE:-$here/../assets/dave}"
