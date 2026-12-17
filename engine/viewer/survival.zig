@@ -73,6 +73,7 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !?play.Action {
         .equip => |tool| {
             if (tool == .spear and s.survival.gear.spear != .carried) return error.NeedSpear;
             choose(ui, tool);
+            return chamber(ui, s);
         },
         .select => |kind| {
             ui.survival.build = kind;
@@ -84,6 +85,15 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !?play.Action {
         },
     }
     return null;
+}
+
+/// Selecting the other ammunition starts the same chamber cycle for
+/// number keys, wheel, inventory, clicks and the last-tool shortcut.
+pub fn chamber(ui: *const hud.Ui, s: *const Sim) ?play.Action {
+    const tool = ui.survival.held;
+    if (s.scenario.id != .stray or (tool != .rifle and tool != .darts)) return null;
+    const dart = tool == .darts;
+    return if (dart == s.survival.gear.dart_mode) null else .{ .chamber = dart };
 }
 
 pub fn problem(err: anyerror) Text {
@@ -144,8 +154,8 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
         sdl.SDLK_J => s.survival.outpost.count > 0 and ui.panel == .none,
         sdl.SDLK_E, sdl.SDLK_I => s.owner.mode == .foot or s.owner.mode == .deck or s.owner.mode == .room,
         sdl.SDLK_X, sdl.SDLK_T, sdl.SDLK_B, sdl.SDLK_H, sdl.SDLK_L => true,
-        sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2 => s.owner.exposed(),
-        sdl.SDLK_R => ui.survival.held == .rifle and s.owner.mode == .foot,
+        sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2 => s.owner.exposed() or play.gear.lookout(s),
+        sdl.SDLK_R => ui.survival.held == .rifle and (s.owner.mode == .foot or play.gear.lookout(s)),
         sdl.SDLK_3 => s.owner.exposed() and (ui.panel == .inventory or s.survival.gear.spear == .carried),
         sdl.SDLK_4 => s.owner.exposed() and (ui.panel == .inventory or s.scenario.id == .stray),
         sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
@@ -180,7 +190,7 @@ pub fn key(ui: *hud.Ui, s: *const Sim, code: u32) !?play.Action {
 }
 
 fn inHand(ui: *const hud.Ui, s: *const Sim) bool {
-    return s.isReserve() and !s.scenario.playingAnimal() and !s.scenario.locked() and ui.panel == .none and s.owner.exposed() and !s.survival.life.asleep;
+    return s.isReserve() and !s.scenario.playingAnimal() and !s.scenario.locked() and ui.panel == .none and (s.owner.exposed() or play.gear.lookout(s)) and !s.survival.life.asleep;
 }
 
 const Belt = struct {
@@ -218,7 +228,7 @@ pub fn wheel(ui: *hud.Ui, s: *const Sim, y: f32) bool {
 }
 
 pub fn use(ui: *hud.Ui, s: *const Sim, right: bool) ?play.Action {
-    if (!inHand(ui, s) or s.owner.mode != .foot or s.owner.swimming) return null;
+    if (!inHand(ui, s) or (s.owner.mode != .foot and !play.gear.lookout(s)) or s.owner.swimming) return null;
     const q = &ui.survival;
     if (right and (q.held == .rifle or q.held == .darts)) {
         q.aiming = true;
@@ -242,8 +252,10 @@ pub fn ready(ui: *hud.Ui, s: *const Sim) bool {
     if (s.scenario.id != .stray) {
         if (q.held == .darts) q.held = .rifle;
         if (q.previous == .darts) q.previous = .timber;
+    } else if (q.held == .rifle or q.held == .darts) {
+        q.held = if (s.survival.gear.dart_mode) .darts else .rifle;
     }
-    if (!inHand(ui, s) or (q.held != .rifle and q.held != .darts) or s.owner.swimming or s.owner.mode != .foot) q.aiming = false;
+    if (!inHand(ui, s) or (q.held != .rifle and q.held != .darts) or s.owner.swimming or (s.owner.mode != .foot and !play.gear.lookout(s))) q.aiming = false;
     return q.aiming;
 }
 
@@ -316,6 +328,40 @@ pub fn world(mesh: *geo.Mesh, models: ?*@import("models.zig").Library, ui: *cons
     try @import("camp_gear.zig").draw(mesh, models, ui, s, orbit);
 }
 
+fn warningRow(c: Canvas, edge: *f32, text: Text, rgb: u32) !void {
+    const w = @min(240, 20 + @import("font.zig").measure(text, 11, .sans));
+    edge.* -= 26;
+    try c.box(12, edge.*, w, 22, 4, dark);
+    try c.centered(14, edge.* + 5, w - 4, text, 11, rgb);
+}
+
+// Show each active condition independently. A bleeding owner may also have
+// a sprain to bind, or need shelter before the night turns cold.
+fn conditions(c: Canvas, s: *const Sim, top: f32) !void {
+    const l = &s.survival.life;
+    const bandage_key = c.ui.settings.label('h');
+    var buf: [90]u8 = undefined;
+    var edge = top;
+    if (l.torch) try warningRow(c, &edge, "Torch on", gold);
+    if (s.owner.energy < 0.15) try warningRow(c, &edge, "Weary", sage);
+    if (l.cold >= 1.0) {
+        try warningRow(c, &edge, "Chilled through. Find a fire.", 0x99d9ff);
+    } else if (l.cold > 0.35) {
+        try warningRow(c, &edge, "Cold and wet", 0xb3e0ff);
+    } else if (l.wet > 0.3) try warningRow(c, &edge, "Wet", 0xbfd9f2);
+    if (l.sick > 0) try warningRow(c, &edge, "Sick", 0xbfe673);
+    if (l.sprain > 0) try warningRow(c, &edge, if (l.bound) "Sprained leg, bound" else try print(&buf, "Sprained leg. Press {s} to bind it.", .{bandage_key}), 0xffbf73);
+    if (l.bleed > 0) try warningRow(c, &edge, try print(&buf, "Bleeding. Press {s} to bandage.", .{bandage_key}), 0xff7366);
+}
+
+fn reachColor(meters: f64) u32 {
+    const risk = std.math.clamp((meters - 10) / 40, 0, 1);
+    const red: u32 = @intFromFloat(@round(255 * (0.55 + 0.45 * risk)));
+    const green: u32 = @intFromFloat(@round(255 * (0.9 - 0.4 * risk)));
+    const blue: u32 = @intFromFloat(@round(255 * (0.5 - 0.15 * risk)));
+    return (red << 16) | (green << 8) | blue;
+}
+
 pub fn status(c: Canvas, s: *const Sim) !void {
     const p = &s.owner;
     const l = &s.survival.life;
@@ -324,10 +370,15 @@ pub fn status(c: Canvas, s: *const Sim) !void {
     const values = [_]f64{ p.health, 1 - p.hunger, 1 - p.thirst, p.energy };
     const y = c.height - 130;
     try c.box(12, y, 240, 118, 4, dark);
-    const motion: Text = if (p.dead) "Fallen" else if (l.asleep) "Asleep" else if (p.mode == .drive) "Driving" else if (p.mode == .room) "Indoors" else if (p.mode == .deck) "Lookout" else if (p.swimming) "Swimming" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.running) "Running" else "Walking";
-    try c.text(22, y + 10, motion, 10, gold);
-    const condition: Text = if (l.bleed > 0) "Bleeding" else if (l.cold >= 1) "Chilled through" else if (l.sprain > 0) (if (l.bound) "Leg bound" else "Sprain") else if (l.sick > 0) "Sick" else if (l.cold > 0.3) "Wet and cold" else if (l.wet > 0.3) "Wet" else if (p.energy < 0.15) "Weary" else if (l.torch) "Torch on" else "";
-    if (condition.len != 0) try c.centered(108, y + 10, 134, condition, 10, if (l.bleed > 0 or l.cold >= 1) orange else sage);
+    const motion: Text = if (p.dead) "Fallen" else if (l.asleep) "Asleep" else if (p.mode == .drive) "Driving" else if (p.mode == .room) "Indoors" else if (p.mode == .deck) "Lookout" else if (p.swimming) "Swimming" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.speed < 0.05) "Standing" else if (p.running) "Running" else "Walking";
+    if (p.exposed() and !l.asleep) {
+        const reach = @import("../hunting_owner.zig").seenFrom(s);
+        var distance: [30]u8 = undefined;
+        const label = @import("preferences.zig").steppedDistance(&distance, reach, c.ui.settings.dist_unit, 1);
+        var line: [80]u8 = undefined;
+        try c.text(22, y + 10, try print(&line, "{s}, visible from {s}", .{ motion, label }), 11, reachColor(reach));
+    } else try c.text(22, y + 10, motion, 11, gold);
+    if (!p.dead) try conditions(c, s, y);
     var buf: [28]u8 = undefined;
     for (labels, values, colors, 0..) |label, value, color, i| {
         const yy = y + 34 + f(i) * 21;
@@ -361,7 +412,8 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
         try ribbon(c, c.height - 64, try print(&buf, "Old station truck    •    {d:.0} km/h", .{speed}), gold);
         return ribbon(c, c.height - 40, try print(&buf, "{s} {s}   Drive     {s} {s}   Turn     {s}", .{ keys.label('w'), keys.label('s'), keys.label('a'), keys.label('d'), action }), warm);
     }
-    if (s.owner.mode == .foot) {
+    const platform = play.gear.lookout(s);
+    if (s.owner.mode == .foot or platform) {
         const g = &s.survival.gear;
         const list = belt(s);
         const titles = [_]Text{ "Rifle", "Axe", "Spear", "Darts" };
@@ -386,7 +438,7 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
             try c.centered(x, top + 35, 78, caption, 9.25, if (tool == .rifle and g.loaded == 0) orange else sage);
         }
     }
-    const low = if (s.owner.mode == .foot) top - 25 else c.height - 39;
+    const low = if (s.owner.mode == .foot or platform) top - 25 else c.height - 39;
     try ribbon(c, low, try print(&buf, "{s}  Drink {d}/4    Wood {d}/40    {s}  Bandage {d}    {s}  Inventory    {s}  Use", .{ keys.label('t'), l.water, bag.wood, keys.label('h'), bag.bandage, keys.label('e'), keys.label('f') }), sage);
     if (s.scenario.mission()) {
         try ribbon(c, low - 22, try print(&buf, "{s}  Eat    {s}  View    {s}  Torch    {s}  Last tool", .{ keys.label('x'), keys.label('v'), keys.label('l'), keys.label('q') }), warm);
@@ -401,7 +453,9 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
             break;
         }
     }
-    if (s.owner.mode == .deck) {
+    if (platform) {
+        try ribbon(c, low - 48, try print(&buf, "{s}  Rifle     Right mouse  Aim     {s}  Descend     {s}  Leave", .{ keys.label('1'), keys.label('s'), keys.label('f') }), warm);
+    } else if (s.owner.mode == .deck) {
         try ribbon(c, low - 48, try print(&buf, "{s}  Climb    {s}  Descend    {s}  Leave", .{ keys.label('w'), keys.label('s'), keys.label('f') }), warm);
     } else if (s.owner.exposed()) {
         const hand: Text = switch (control.held) {

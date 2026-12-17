@@ -137,6 +137,7 @@ test "scenario mission objectives freeze the time trial and reject park actions"
                     const d = s.population.?.herd.kernel.dinoRow(h.index);
                     placeForShot(s, d);
                     try s.submit(.{ .survival = .{ .fire = true } });
+                    @import("survival_gear.zig").advance(s);
                 }
                 try t.expectEqual(12, s.survival.gear.current.quarry);
             },
@@ -272,6 +273,9 @@ test "scenario collar rescue lasts six seconds to settle and two minutes with th
     const s = &game.s;
     try s.submit(.{ .scenario = .begin });
     try t.expect(scene.marker(s).?.approximate);
+    try s.submit(.{ .survival = .{ .chamber = true } });
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = true } }));
+    for (0..38) |_| @import("survival_gear.zig").advance(s);
     s.owner.pitch = 1.5;
     try s.submit(.{ .survival = .{ .dart = true } });
     try t.expectEqual(3, s.scenario.attempts);
@@ -288,9 +292,13 @@ test "scenario collar rescue lasts six seconds to settle and two minutes with th
     placeForShot(s, d);
     try s.submit(.{ .survival = .{ .dart = true } });
     try t.expectEqual(2, s.scenario.attempts);
-    try t.expectEqual(.settling, s.scenario.phase);
+    try t.expectEqual(.find, s.scenario.phase);
+    try t.expect(s.survival.gear.air[1] != null);
     try game.restart();
     try t.expectEqual(38, s.survival.gear.dart_cycle);
+    @import("survival_gear.zig").advance(s);
+    try t.expectEqual(.settling, s.scenario.phase);
+    try t.expect(s.survival.gear.air[1] == null);
     try owner.place(s, 125, 187, 0);
     for (0..6 * HZ) |_| try s.step();
     try t.expectEqual(.waiting, s.scenario.phase);

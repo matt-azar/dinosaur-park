@@ -71,6 +71,26 @@ pub const Traveler = struct {
     }
 };
 
+// Player.stealth. The HUD and the animals share the same open-ground
+// estimate. Cover and scent are resolved separately by Traveler.notices.
+fn visibility(s: *const Sim) f64 {
+    if (!s.isReserve()) return 1;
+    const p = &s.owner;
+    var factor: f64 = switch (p.stance) {
+        .stand => 1,
+        .crouch => 0.55,
+        .prone => 0.3,
+    };
+    const running = p.running and p.stance == .stand;
+    factor *= @as(f64, if (p.speed < 0.05) 0.85 else if (running) 1.4 else 1.1);
+    if (s.population.?.herd.kernel.env.dark) factor *= @as(f64, if (s.survival.life.torch) 1.3 else 0.65);
+    return factor;
+}
+
+pub fn seenFrom(s: *const Sim) f64 {
+    return 45 * visibility(s);
+}
+
 pub fn prepare(s: *Sim) void {
     if (s.population == null or s.catalog == null) return;
     const b = &s.population.?.herd;
@@ -116,13 +136,7 @@ pub fn prepare(s: *Sim) void {
         const q = camp.point(cell);
         t.fire = .{ .cell = cell, .x = q.x, .z = q.z };
     }
-    t.seen = switch (p.stance) {
-        .stand => 1,
-        .crouch => 0.55,
-        .prone => 0.3,
-    };
-    t.seen *= @as(f64, if (p.speed < 0.05) 0.85 else if (p.running) 1.4 else 1.1);
-    if (b.kernel.env.dark) t.seen *= @as(f64, if (l.torch) 1.3 else 0.65);
+    t.seen = visibility(s);
     if (l.hunter != 0 and b.kernel.env.dark) {
         for (b.kernel.d_live, 0..) |active, i| {
             if (active == 0) continue;

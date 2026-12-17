@@ -1345,7 +1345,9 @@ test "reserve equipment keeps one spear, a partial reload and a landed pickup th
     try @import("owner.zig").place(&s, where.x, where.z, std.math.atan2(a.x - where.x, a.z - where.z));
     s.owner.pitch = std.math.atan2(a.y + 0.5 - s.owner.y - s.owner.eye(), park.animals.hyp(a.x - s.owner.x, a.z - s.owner.z));
     try s.submit(.{ .survival = .{ .fire = true } });
-    try t.expect(g.current.shots == 2 and g.current.hits == 1 and g.current.stock == 1);
+    try t.expect(g.current.shots == 2 and g.current.hits == 0);
+    try s.step();
+    try t.expect(g.current.hits == 1 and g.current.stock == 1);
     try t.expect(b.stock.extra[0].meat_kg > 0);
     try g.validate(&s);
 }

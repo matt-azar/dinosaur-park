@@ -40,6 +40,7 @@ pub const Action = union(enum) {
     throw_spear,
     fire: bool,
     dart: bool,
+    chamber: bool,
     steady: bool,
     reload,
 
@@ -226,7 +227,7 @@ pub fn apply(s: *Sim, action: Action, id: u64, out: *events.Event) !void {
             if (target.strike(s, target.Line.from(&s.owner, 0, 0), 2.4, .axe, out) == null) try camp.harvest(s, out);
             s.survival.gear.axe = gear.axe_ticks;
         },
-        .make_spear, .thrust, .throw_spear, .fire, .dart, .steady, .reload => try gear.use(s, action, out),
+        .make_spear, .thrust, .throw_spear, .fire, .dart, .chamber, .steady, .reload => try gear.use(s, action, out),
         .build => |kind| try camp.build(s, kind, out),
         .stash, .take => |transfer| try camp.transfer(s, action == .stash, transfer, out),
         .respawn => try health.revive(s, out),

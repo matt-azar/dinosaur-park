@@ -305,11 +305,21 @@ test "sound: camp, gear, weather and story follow accepted events and surviving 
     for (0..33) |_| try s.step();
     _ = try l.hear(&s, 2.2, &.{.bolt_close});
 
+    // A delayed result is a separate strike at the listener's ear.
+    s.events.emit(.{ .kind = .survival_action, .tick = s.time.tick, .detail = "game_head" });
+    _ = try l.hear(&s, 0, &.{.hit_kill});
+    _ = try l.hear(&s, 0, &.{});
     s.scenario.id = .stray;
+    try s.submit(.{ .survival = .{ .chamber = true } });
+    _ = try l.hear(&s, 0, &.{});
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = false } }));
+    for (0..38) |_| @import("survival_gear.zig").advance(&s);
+    _ = try l.hear(&s, 2.5, &.{.rifle_bolt});
     try s.submit(.{ .survival = .{ .dart = false } });
     const dart = try l.hear(&s, 0, &.{.rifle});
     try t.expectEqual(-16, dart.shots[0].db);
-    _ = try l.hear(&s, 0.3, &.{});
+    s.events.emit(.{ .kind = .survival_action, .tick = s.time.tick, .detail = "darted" });
+    _ = try l.hear(&s, 0.3, &.{.hit_flesh});
     _ = try l.hear(&s, 0.1, &.{.rifle_bolt});
     _ = try l.hear(&s, 0.4, &.{});
     p.speed = 1;

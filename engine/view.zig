@@ -2105,7 +2105,7 @@ const Scene = struct {
                     const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
                     if (self.anchor != null or y == 0) continue;
                     if (!self.freePointer()) {
-                        if (!camp_ui.wheel(ui, self.world, y)) self.walk.zoom(y);
+                        if (camp_ui.wheel(ui, self.world, y)) self.campCommand(camp_ui.chamber(ui, self.world)) else self.walk.zoom(y);
                         continue;
                     }
                     const by: i32 = if (y > 0) -1 else 1;
@@ -2243,11 +2243,11 @@ const Scene = struct {
             const ctrl = self.held(sdl.SDLK_LCTRL) or self.held(sdl.SDLK_RCTRL);
             const shift = self.held(sdl.SDLK_LSHIFT) or self.held(sdl.SDLK_RSHIFT);
             const free = self.freePointer();
-            if (self.world.isReserve() and p.mode == .foot and !p.swimming and !self.world.survival.life.asleep) {
+            if (self.world.isReserve() and (p.mode == .foot or @import("survival_gear.zig").lookout(self.world)) and !p.swimming and !self.world.survival.life.asleep) {
                 const steady = !free and ctrl and ui.survival.aiming;
                 if (steady != self.world.survival.gear.steady) self.campCommand(.{ .steady = steady });
             }
-            try owner.steer(self.world, .{
+            var movement = owner.Input{
                 .forward = if (free) 0 else -dz,
                 .side = if (free) 0 else dx,
                 .lift = if (free) 0 else signed(self.held(sdl.SDLK_SPACE), ctrl or self.held(sdl.SDLK_C)),
@@ -2257,7 +2257,9 @@ const Scene = struct {
                 .stance = self.walk.posture(p, shift and !free),
                 .ticks = 8,
                 .jump = self.walk.jumping,
-            });
+            };
+            if (!free and !p.swimming and self.world.isReserve() and ui.survival.aiming) movement.aim();
+            try owner.steer(self.world, movement);
             self.walk.jumping = false;
             return true;
         }

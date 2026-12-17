@@ -27,16 +27,18 @@ const Pending = struct {
     blow: enum { none, progress, finished } = .none,
     stake: bool = false,
     built: bool = false,
-    result: enum { none, miss, hit, down } = .none,
+    rifle: bool = false,
+    dart: bool = false,
+    chamber: bool = false,
+    impact: enum { none, hit, down } = .none,
     reload: bool = false,
-    dart: enum { none, miss, hit } = .none,
 };
 
 const Phase = struct {
     cycle: u8,
     reload: u8,
     count: u8,
-    shots: u32,
+    dart_cycle: u8,
 
     fn read(s: *const Sim) Phase {
         const g = &s.survival.gear;
@@ -44,7 +46,7 @@ const Phase = struct {
             .cycle = g.cycle,
             .reload = g.reload,
             .count = @min(gear.full - g.loaded, g.spare),
-            .shots = g.current.shots,
+            .dart_cycle = g.dart_cycle,
         };
     }
 };
@@ -71,11 +73,11 @@ pub const Tracker = struct {
                 if (eq(d, "fence") or eq(d, "gate")) p.stake = true;
                 if (eq(d, "cabin") or eq(d, "tower")) p.built = true;
                 if (eq(d, "reload")) p.reload = true;
-                if (eq(d, "miss")) p.result = .miss;
-                if (eq(d, "game_hit")) p.result = .hit;
-                if (eq(d, "game_down")) p.result = .down;
-                if (eq(d, "dart")) p.dart = .miss;
-                if (eq(d, "darted")) p.dart = .hit;
+                if (eq(d, "rifle")) p.rifle = true;
+                if (eq(d, "dart")) p.dart = true;
+                if (eq(d, "chamber")) p.chamber = true;
+                if (eq(d, "game_hit") or eq(d, "darted")) p.impact = .hit;
+                if (eq(d, "game_down") or eq(d, "game_head")) p.impact = .down;
             },
             .survival_death, .survival_respawn => self.* = .{},
             else => {},
@@ -120,29 +122,23 @@ pub const Tracker = struct {
             const ground = park.world.get().map.groundY(r.x, r.z);
             break :blk .{ @floatCast(r.x), @floatCast(ground + 1.05), @floatCast(r.z) };
         } else raised(point(&s.owner), @floatCast(s.owner.eye()));
-        // The Stray uses the quieter dart cue and its own delayed sound.
-        if (p.dart != .none) {
-            q.add(.{ .cue = .rifle, .pos = eye, .db = -16, .pitch = listener.varying(1.7, 1.8) });
-            if (p.dart == .hit) q.add(.{ .cue = .hit_flesh, .pos = eye, .pitch = listener.varying(0.96, 1.04) });
-            self.dart_at = listener.now + 0.35;
-        }
+        // A launch and a distant impact reach us in different frames.
+        // A spear shares the impact sound and never plays a rifle shot.
+        if (p.rifle) q.add(.{ .cue = .rifle, .pos = eye, .pitch = listener.varying(0.96, 1.04) });
+        if (p.dart) q.add(.{ .cue = .rifle, .pos = eye, .db = -16, .pitch = listener.varying(1.7, 1.8) });
+        if (p.impact != .none) q.add(.{
+            .cue = if (p.impact == .hit) .hit_flesh else .hit_kill,
+            .pos = eye,
+            .pitch = listener.varying(0.96, 1.04),
+        });
+        if (p.chamber and current.dart_cycle == 0) self.dart_at = 0;
+        if (p.dart or (p.chamber and current.dart_cycle > old.dart_cycle)) self.dart_at = listener.now + 0.35;
         if (self.dart_at != 0 and listener.now >= self.dart_at) {
             q.add(.{ .cue = .rifle_bolt, .pos = eye, .db = -4 });
             self.dart_at = 0;
         }
 
-        // The spear can report the same outcomes. The shot counter
-        // distinguishes them, including a spear landing during a cycle.
-        const fired = p.result != .none and (current.shots > old.shots or (self.previous == null and current.cycle > 0));
-        if (fired) {
-            q.add(.{ .cue = .rifle, .pos = eye, .pitch = listener.varying(0.96, 1.04) });
-            if (p.result == .hit or p.result == .down) q.add(.{
-                .cue = if (p.result == .hit) .hit_flesh else .hit_kill,
-                .pos = eye,
-                .pitch = listener.varying(0.96, 1.04),
-            });
-        }
-        const before = if (fired or current.cycle > old.cycle) gear.cycle_ticks else old.cycle;
+        const before = if (p.rifle or current.cycle > old.cycle) gear.cycle_ticks else old.cycle;
         if (crossed(before, current.cycle, gear.cycle_ticks, 0.3)) q.add(.{ .cue = .bolt_open, .pos = eye, .pitch = listener.varying(0.97, 1.03) });
         if (crossed(before, current.cycle, gear.cycle_ticks, 1.15 - 0.16)) q.add(.{ .cue = .bolt_close, .pos = eye, .pitch = listener.varying(0.97, 1.03) });
 

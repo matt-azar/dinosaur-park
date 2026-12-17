@@ -33,6 +33,7 @@ pub const Reason = enum {
     owner_died,
     animal_died,
     stray_died,
+    stray_shot,
     pub fn label(reason: Reason) Text {
         return switch (reason) {
             .none => "",
@@ -44,6 +45,7 @@ pub const Reason = enum {
             .owner_died => "You died.",
             .animal_died => "Your animal died.",
             .stray_died => "Jessica died.",
+            .stray_shot => "You shot Jessica.",
         };
     }
 };
@@ -286,7 +288,7 @@ pub fn restrict(s: *const Simulation, action: @import("command.zig").Action) !vo
     };
     if (action == .survival and !st.playingAnimal()) switch (action.survival) {
         .use, .sip, .eat, .eat_raw, .bandage, .make_bandage, .light, .make_spear, .harvest, .build, .stash, .take, .fire, .steady, .reload, .thrust, .throw_spear => return,
-        .dart => if (st.id == .stray) return,
+        .dart, .chamber => if (st.id == .stray) return,
         else => {},
     };
     return error.MissionRestricted;
@@ -376,7 +378,12 @@ pub fn finish(s: *Simulation, reason: Reason) void {
     if (st.status != .running) return;
     st.status = if (reason == .none) .won else .lost;
     st.reason = reason;
-    if (st.mission()) s.time.pause();
+    if (st.mission()) {
+        // Projectile hits can end a run before this tick reaches step().
+        // Include the impact tick in the result and frozen checkpoint.
+        st.elapsed = @max(st.elapsed, s.time.tick);
+        s.time.pause();
+    }
     s.events.emit(.{ .kind = if (reason == .none) .scenario_won else .scenario_lost, .tick = s.time.tick, .value = @intCast(st.elapsed), .detail = @tagName(st.id) });
 }
 

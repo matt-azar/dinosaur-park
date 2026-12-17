@@ -5,6 +5,7 @@ const park = @import("park");
 const Sim = @import("simulation.zig").Simulation;
 const Event = @import("events.zig").Event;
 const wild = @import("wild_target.zig");
+const projectile = @import("wild_shot.zig");
 const wildlife = @import("wildlife.zig");
 const Handle = @import("entities.zig").Handle;
 const Owner = @import("owner.zig").State;
@@ -38,7 +39,12 @@ pub const State = struct {
     steady: bool = false,
     lungs: u8 = 225,
     gasp: u8 = 0,
+    dart_mode: bool = false,
     dart_cycle: u8 = 0,
+    // A bolt cycle exceeds each flight. A switch to rounds can finish
+    // just before a long dart lands, so retain a slot for each.
+    air: [2]?projectile.Shot = @splat(null),
+    impact: projectile.Impact = .{},
     darts: [4]Dart = @splat(.{}),
     loaded: u8 = full,
     spare: u8 = 10,
@@ -55,7 +61,13 @@ pub const State = struct {
 
     pub fn validate(g: *const State, s: *const Sim) !void {
         if (g.lungs > 225 or g.gasp > 23) return error.InvalidBreath;
-        if (g.dart_cycle > 38 or (g.dart_cycle != 0 and s.scenario.id != .stray)) return error.InvalidGear;
+        if (g.dart_cycle > 38 or (g.dart_cycle > 0 and !g.dart_mode) or (g.dart_mode and g.cycle != 0)) return error.InvalidGear;
+        if (s.scenario.id != .stray and (g.dart_mode or g.air[1] != null)) return error.InvalidGear;
+        for (g.air, 0..) |shot, n| {
+            if (shot) |v| if (!v.valid(n == 1)) return error.InvalidShot;
+        }
+        const fx = g.impact;
+        if (fx.tick > s.time.tick or @abs(fx.x) > 8192 or @abs(fx.z) > 8192 or @abs(fx.y) > 1800) return error.InvalidImpact;
         for (g.darts) |dart| {
             if (dart.target) |h| {
                 if (s.scenario.id != .stray or h.kind != .dinosaur or dart.wait > 90 or dart.dose <= 0 or dart.dose > 1) return error.InvalidDart;
@@ -76,6 +88,8 @@ pub const State = struct {
         g.previous = g.current;
         g.best = @max(g.best, g.current.total());
         g.current = .{};
+        g.air = @splat(null);
+        g.impact = .{};
         g.axe = 0;
         g.steady = false;
         g.lungs = 225;
@@ -91,7 +105,7 @@ pub const State = struct {
         g.shaft = .{};
     }
     fn startReload(g: *State) !void {
-        if (g.cycle != 0 or g.reload != 0) return error.GearBusy;
+        if (g.dart_mode or g.cycle != 0 or g.reload != 0) return error.GearBusy;
         if (g.loaded == full) return error.AlreadyLoaded;
         if (g.spare == 0) return error.NoSpareRounds;
         g.reload = refill_ticks;
@@ -110,8 +124,20 @@ pub const State = struct {
     }
 };
 
+/// Only the platform at the top of a reserve lookout, never the stairs.
+pub fn lookout(s: *const Sim) bool {
+    const p = &s.owner;
+    if (p.mode != .deck or p.dead) return false;
+    const way = @import("decks.zig").route(s, p.lot) orelse return false;
+    return way.kind == .lookout and p.deck_dist >= way.total;
+}
+
 pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
-    if (s.scenario.playingAnimal() or s.owner.mode != .foot or s.owner.swimming) return error.FindDryGround;
+    const can_use = s.owner.mode == .foot or (lookout(s) and switch (action) {
+        .fire, .reload, .chamber, .steady, .dart => true,
+        else => false,
+    });
+    if (s.scenario.playingAnimal() or !can_use or s.owner.swimming) return error.FindDryGround;
     const st = &s.survival;
     const g = &st.gear;
     switch (action) {
@@ -123,6 +149,15 @@ pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
             bag.wood -= 2;
             bag.fiber -= 1;
             g.collect();
+        },
+        .chamber => |dart| {
+            if (s.scenario.id != .stray) return error.NoDarts;
+            if (dart == g.dart_mode) return;
+            g.dart_mode = dart;
+            if (g.reload == 0) {
+                g.dart_cycle = if (dart) 38 else 0;
+                g.cycle = if (dart) 0 else cycle_ticks;
+            }
         },
         .reload => try g.startReload(),
         .steady => |pressed| g.steady = pressed,
@@ -145,7 +180,12 @@ pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
 pub fn advance(s: *Sim) void {
     const g = &s.survival.gear;
     if (s.scenario.id == .stray) advanceDarts(s);
-    if (s.owner.mode != .foot or s.owner.dead or s.owner.swimming or s.survival.life.asleep) g.steady = false;
+    for (&g.air, 0..) |*flight, n| {
+        if (flight.*) |*shot| if (shot.step(s, n == 1)) {
+            flight.* = null;
+        };
+    }
+    if ((s.owner.mode != .foot and !lookout(s)) or s.owner.dead or s.owner.swimming or s.survival.life.asleep) g.steady = false;
     // At 15 Hz a full hold takes five seconds and recovery takes three.
     g.gasp -|= 1;
     if (holding(g)) {
@@ -162,7 +202,7 @@ pub fn advance(s: *Sim) void {
             g.spare -= n;
             g.loaded += n;
         }
-    } else if (g.loaded == 0 and g.cycle == 0 and g.spare > 0) g.reload = refill_ticks;
+    } else if (!g.dart_mode and g.loaded == 0 and g.cycle == 0 and g.spare > 0) g.reload = refill_ticks;
     if (g.spear == .flying) {
         var e: Event = .{ .kind = .survival_action, .tick = s.time.tick, .detail = "spear_down" };
         if (g.shaft.step(s, dt, &e)) {
@@ -198,7 +238,7 @@ pub fn sway(s: *const Sim) Offset {
 }
 
 fn sight(s: *Sim, p: *const Owner, aimed: bool) wild.Line {
-    const spread: f64 = if (aimed) 0.0012 else if (p.speed > 0.1) 0.125 else 0.05;
+    const spread = @as(f64, if (aimed) 0.0012 else 0.05) * @as(f64, if (p.speed > 0.1) 2.5 else 1);
     const life = &s.survival.life;
     const angle = 2 * std.math.pi * life.random(s.time.tick);
     const offset = spread * @sqrt(life.random(s.time.tick));
@@ -208,7 +248,7 @@ fn sight(s: *Sim, p: *const Owner, aimed: bool) wild.Line {
 
 fn fire(s: *Sim, p: *const Owner, aimed: bool, e: *Event) !void {
     const g = &s.survival.gear;
-    if (g.cycle != 0 or g.reload != 0 or g.jab != 0) return error.GearBusy;
+    if (g.dart_mode or g.air[0] != null or g.cycle != 0 or g.reload != 0 or g.jab != 0) return error.GearBusy;
     if (g.loaded == 0) return error.NoSpareRounds;
     g.loaded -= 1;
     g.cycle = cycle_ticks;
@@ -216,11 +256,8 @@ fn fire(s: *Sim, p: *const Owner, aimed: bool, e: *Event) !void {
     const line = sight(s, p, aimed);
     const herd = @import("herd.zig");
     herd.gunfire(s, .{ p.x, p.y, p.z }, 98, 140);
-    e.detail = "miss";
-    if (wild.strike(s, line, 700, .rifle, e)) |distance| {
-        g.current.hits +|= 1;
-        herd.gunfire(s, line.at(distance), 25, 25);
-    }
+    e.detail = "rifle";
+    g.air[0] = projectile.Shot.launch(line, false);
 }
 
 /// The Tables Turn gives the crouching owner the same kit, view cone,
@@ -236,14 +273,27 @@ fn sendDart(s: *Sim, aimed: bool, e: *Event) !void {
     const g = &s.survival.gear;
     const st = &s.scenario;
     if (st.id != .stray or st.status != .running or st.attempts == 0) return error.NoDarts;
-    if (g.dart_cycle > 0 or g.reload != 0 or g.cycle != 0) return error.GearBusy;
+    if (!g.dart_mode or g.air[1] != null or g.dart_cycle > 0 or g.reload != 0 or g.cycle != 0) return error.GearBusy;
     st.attempts -= 1;
     g.dart_cycle = 38;
     e.value = st.attempts;
     e.detail = "dart";
-    const h = wild.dartTarget(s, sight(s, &s.owner, aimed)) orelse return;
+    g.current.shots +|= 1;
+    g.air[1] = projectile.Shot.launch(sight(s, &s.owner, aimed), true);
+}
+
+pub fn dartHit(s: *Sim, h: Handle, from: [3]f64, e: *Event) void {
+    const st = &s.scenario;
+    const g = &s.survival.gear;
     e.subject = h;
     e.detail = "darted";
+    if (@import("wild_impact.zig").dart(s, h, from, 240)) {
+        if (h.eql(st.subject.?) and st.phase == .find) {
+            st.phase = .waiting;
+            st.remaining = st.rules().pickup * @import("clock.zig").HZ;
+        }
+        return;
+    }
     const dose = 1000 / @max(1, @import("dino_damage.zig").bodyMass(&s.population.?.herd, h.index));
     // The four available darts can affect at most four different animals.
     // A miss or a dart into another animal still uses a charge.
@@ -270,7 +320,7 @@ fn advanceDarts(s: *Sim) void {
         v.wait -= 1;
         if (v.wait != 0) continue;
         const h = v.target.?;
-        if (wildlife.ground(s, h) and wildlife.sedate(s, h)) s.population.?.herd.plans[h.index].timer = 240;
+        _ = wildlife.sedateFor(s, h, 240);
         v.* = .{};
     }
 }

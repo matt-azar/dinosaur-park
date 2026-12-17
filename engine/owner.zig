@@ -15,6 +15,8 @@ const needs = @import("owner_needs.zig");
 const rides = @import("owner_ride.zig");
 const terrain = @import("owner_terrain.zig");
 const pi = std.math.pi;
+const walk_speed = 1.6;
+const crouch_speed = 1.1;
 pub const Mode = enum { map, foot, room, deck, ride, drive, fly, balloon, sitting };
 pub const Stance = enum { stand, crouch, prone };
 pub const Input = struct {
@@ -27,6 +29,18 @@ pub const Input = struct {
     stance: Stance = .stand,
     jump: bool = false,
     ticks: u16 = 1,
+
+    // Aiming caps standing movement at the crouching pace without lowering
+    // the player's eyes. Keep the cap in both axes of the recorded input.
+    pub fn aim(i: *Input) void {
+        i.running = false;
+        if (i.stance != .stand) return;
+        const mag = std.math.hypot(i.forward, i.side);
+        const limit = crouch_speed / walk_speed;
+        if (mag <= limit) return;
+        i.forward *= limit / mag;
+        i.side *= limit / mag;
+    }
 
     pub fn valid(i: Input) bool {
         return @abs(i.forward) <= 1 and @abs(i.side) <= 1 and @abs(i.lift) <= 1 and @abs(i.yaw) <= 100000 and @abs(i.pitch) <= 1.571 and i.ticks <= 900;
@@ -403,8 +417,8 @@ pub fn advance(s: *Simulation) !void {
     const side = if (i.ticks > 0) i.side else 0;
     p.input.ticks -|= 1;
     const speed: f64 = if (p.swimming) (if (p.running) @as(f64, 2) else 1.3) else switch (p.stance) {
-        .stand => if (p.running) @as(f64, terrain.run_speed) else 1.6,
-        .crouch => 1.1,
+        .stand => if (p.running) @as(f64, terrain.run_speed) else walk_speed,
+        .crouch => crouch_speed,
         .prone => 0.45,
     };
     const delta = dt * speed * @import("survival.zig").pace(s) / @max(1, std.math.hypot(f, side));

@@ -53,9 +53,9 @@ fn floor(pt: Vec) f64 {
     return if (m.isWater(c.x, c.z)) @max(h, m.water_level) else h;
 }
 
-const Tool = enum { rifle, jab, thrown, axe };
-const Zone = enum { stock, body, chest, head, tail, limb };
-const Pick = struct {
+pub const Tool = enum { rifle, jab, thrown, axe };
+pub const Zone = enum { stock, body, chest, neck, head, tail, limb };
+pub const Pick = struct {
     distance: f64,
     row: usize = 0,
     zone: ?Zone = null,
@@ -122,15 +122,19 @@ fn nearest(s: *const Sim, line: Line, max: f64) Pick {
     return pick;
 }
 
-pub fn dartTarget(s: *const Sim, line: Line) ?@import("entities.zig").Handle {
-    const p = nearest(s, line, line.ground(160));
-    if (p.zone == null or p.zone == .stock) return null;
-    return s.population.?.registry.handle(.dinosaur, p.row);
+pub fn trace(s: *const Sim, line: Line, reach: f64) Pick {
+    return nearest(s, line, line.ground(reach));
 }
 
 pub fn strike(s: *Sim, line: Line, reach: f64, tool: Tool, e: *Event) ?f64 {
     const p = nearest(s, line, if (tool == .thrown) reach else line.ground(reach));
-    const zone = p.zone orelse return null;
+    if (p.zone == null) return null;
+    apply(s, p, tool, .{ s.owner.x, s.owner.y, s.owner.z }, e);
+    return p.distance;
+}
+
+pub fn apply(s: *Sim, p: Pick, tool: Tool, from: [3]f64, e: *Event) void {
+    const zone = p.zone orelse return;
     const i = p.row;
     const b = &s.population.?.herd;
     const record = &s.survival.gear.current;
@@ -149,19 +153,30 @@ pub fn strike(s: *Sim, line: Line, reach: f64, tool: Tool, e: *Event) ?f64 {
             .stock => unreachable,
             .body => 0.4,
             .chest => 1,
+            .neck => 0.5,
             .head => 2.2,
             .tail => 0.15,
             .limb => 0.25,
         };
-        const health = if (tool == .rifle and zone == .head) 1 else strength * factor / std.math.pow(f64, @max(1, damage.bodyMass(b, i) / 100), 0.4);
+        // Rifle.one_shot uses the adult species weight for the cutoff.
+        // A heavily built Deinonychus qualifies even above that weight.
+        const kg = damage.bodyMass(b, i);
+        const raptor = s.catalog.?.data().speciesById("deinonychus").?;
+        const small = b.plans[i].wild.kind == .deinonychus or kg <= raptor.mass;
+        const fatal = tool == .rifle and (zone == .head or (small and factor >= 0.4));
+        const share = if (fatal) 2 else strength * factor / std.math.pow(f64, @max(1, kg / 100), 0.4);
         e.subject = s.population.?.registry.handle(.dinosaur, i);
-        if (damage.wound(b, i, health)) {
+        if (damage.wound(b, i, share)) {
             record.quarry +|= 1;
-            e.detail = "game_down";
-        } else e.detail = "game_hit";
+            e.detail = if (tool == .rifle and zone == .head) "game_head" else "game_down";
+            if (tool == .rifle and s.scenario.id == .stray and s.scenario.subject.?.eql(e.subject.?))
+                @import("scenario.zig").finish(s, .stray_shot);
+        } else {
+            e.detail = "game_hit";
+            if (tool == .rifle) @import("wild_impact.zig").hit(s, i, share, from, zone == .limb);
+        }
     }
     e.value = record.total();
-    return p.distance;
 }
 
 pub const Flight = struct {
