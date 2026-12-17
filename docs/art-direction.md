@@ -4,7 +4,7 @@ Living Paleoart applies to Dinosaur Park. Use the [current model pipeline](../as
 
 ## The goal (Matt, 2026-12-14)
 
-Graphics as good as possible while the game stays playable on the targets (`CLAUDE.md`, "Rules": 60 fps on High on the `dellpc` gaming laptop, Ultra measured separately, 30 fps on Low on `mjapc`), and one cohesive artistic identity across buildings, animals, people, terrain, foliage, sky, light and the interface. The early-2000s console look was only an early, loose reference and is no longer the target.
+Graphics as good as possible while the game stays playable on the targets in the [shared rules](../AGENTS.md#rules) (60 fps on High on the `dellpc` gaming laptop, Ultra measured separately, 30 fps on Low on `mjapc`), and one cohesive artistic identity across buildings, animals, people, terrain, foliage, sky, light and the interface. The early-2000s console look was only an early, loose reference and is no longer the target.
 
 **Matt picked B, Living Paleoart (2026-12-14, on the options card).** True anatomy and real places, painted surfaces and painted light, like a natural-history museum mural come to life. Every new piece of art follows the style guide below. The options page (pictures, palettes, interface mock-ups, ratings) is in the project files at `art-direction/index.html`, with its pictures in `art-direction/img/`, and published for Matt at https://claude.ai/artifact/SFaCmTGdpfdgrV2gpqKNQH. The concept paint-overs `art-direction/img/*-B.jpg` are the reference pictures for the look: they show where it leads, not what the engine must copy pixel for pixel.
 
@@ -154,7 +154,7 @@ The look must hold on Low on `mjapc`. Textures, the palette, the grade and the l
 - Paper borders, vignettes or canvas texture laid over the 3D view: the plates are the interface only.
 - Lettering on models, signposts in front of buildings.
 - Rust, grime or overgrowth on the working park.
-- Anything taken from the famous film or another game (`CLAUDE.md` Rules).
+- Anything taken from the famous film or another game ([project rules](../AGENTS.md#rules)).
 
 ### Checking new art
 
