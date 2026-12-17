@@ -940,7 +940,7 @@ fn panels(c: Canvas, w: *Simulation) !void {
         .engineering => try @import("development.zig").jobs(c.besideDock(), w, .project),
         .goals => if (w.progress.mode == .park) try @import("story.zig").goals(c.besideDock(), w) else try @import("development.zig").goals(c.besideDock(), w),
         .advice, .marketing => try @import("counsel.zig").draw(c.besideDock(), w),
-        .journal => if (w.progress.mode == .park) try @import("story.zig").journal(c.besideDock(), w) else try @import("advice.zig").draw(c.besideDock(), w),
+        .journal => if (w.progress.mode == .park or w.isReserve()) try @import("story.zig").journal(c.besideDock(), w) else try @import("advice.zig").draw(c.besideDock(), w),
         .notices => try @import("advice.zig").draw(c.besideDock(), w),
     }
 }

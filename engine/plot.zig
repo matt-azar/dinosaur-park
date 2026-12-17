@@ -58,9 +58,11 @@ pub const Page = enum {
     evening,
     hq,
     last,
+    outpost,
 
     pub fn title(self: Page) Text {
         return switch (self) {
+            .outpost => "Outpost note",
             .employee => "The staff",
             .damaged => "A gap in the line",
             .dawn_one => "The Chase — First Day",
@@ -110,6 +112,7 @@ pub const Page = enum {
 
     pub fn text(self: Page) Text {
         return switch (self) {
+            .outpost => "",
             .employee => "One of the staff told me a story.",
             .damaged => "Part of the line has fallen. The mechanics will mend it. Moby is still keeping the peace.",
             .dawn_one => "First light. Rupert heard him before anybody saw him. The birds rose and he came out under them, white, walking straight at the park. I am going up in the helicopter.",

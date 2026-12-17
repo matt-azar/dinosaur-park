@@ -15,6 +15,10 @@ const Simulation = @import("simulation.zig").Simulation;
 const HZ = @import("clock.zig").HZ;
 
 pub fn report(s: *const Simulation) arrival.Demand {
+    return forecast(s, null);
+}
+
+pub fn forecast(s: *const Simulation, highlights: ?*arrival.Highlights) arrival.Demand {
     var gates: u8 = 0;
     if (s.buildings.open) {
         for (park.world.get().map.gate) |gate| {
@@ -23,7 +27,8 @@ pub fn report(s: *const Simulation) arrival.Demand {
     }
     const data = s.catalog.?.data();
     var d: arrival.Demand = .{};
-    arrival.countExhibits(data, &s.population.?.herd, &s.visits.exhibits, &d);
+    if (highlights) |sample| sample.* = .{ .entrances = gates };
+    arrival.countWithDetails(data, &s.population.?.herd, &s.visits.exhibits, &d, highlights);
     d = arrival.scale(data, &s.economy.?.prices, gates, s.visits.rating(), @import("marketing.zig").drawFactor(s), d);
     d.storm_factor = (s.forecast orelse @import("visitor_weather.zig").forecast(s)).arrivalFactor();
     d.rate *= d.storm_factor;

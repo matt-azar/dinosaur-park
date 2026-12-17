@@ -356,16 +356,52 @@ const Animal = struct {
         return if (an == bn) a.id < b.id else an < bn;
     }
 
-    fn byGroup(_: void, a: Animal, b: Animal) bool {
+    fn byGroup(herd: *const dinos.DinoBatch, a: Animal, b: Animal) bool {
         if (a.species != b.species) return a.species < b.species;
         if (a.region != b.region) return a.region < b.region;
-        return a.value > b.value;
+        return if (a.value == b.value) older(herd, a, b) else a.value > b.value;
     }
 };
 
 const extra_draw = rules.extra_draw;
 
+/// The guest forecast can request the strongest contributions from
+/// the actual demand calculation, including zeroes for off-show animals.
+/// The simulation itself never sorts or stores a separate leaderboard.
+pub const Contribution = struct {
+    slot: u16,
+    species: u16,
+    region: i32,
+    share: f64,
+    points: f64,
+};
+pub const Highlights = struct {
+    entrances: u8 = 0,
+    base: f64 = 0,
+    variety: f64 = 1,
+    total: usize = 0,
+    top: [12]Contribution = undefined,
+
+    pub fn items(self: *const Highlights) []const Contribution {
+        return self.top[0..@min(self.total, self.top.len)];
+    }
+
+    fn record(self: *Highlights, a: Animal, share: f64) void {
+        const points = a.value * share;
+        var i = @min(self.total, self.top.len);
+        self.total += 1;
+        while (i != 0 and self.top[i - 1].points < points) : (i -= 1) {
+            if (i < self.top.len) self.top[i] = self.top[i - 1];
+        }
+        if (i < self.top.len) self.top[i] = .{ .slot = a.id, .species = a.species, .region = a.region, .share = share, .points = points };
+    }
+};
+
 pub fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, cards: ?*const @import("exhibits.zig").State, result: *Demand) void {
+    countWithDetails(data, herd, cards, result, null);
+}
+
+pub fn countWithDetails(data: *const Data, herd: *const dinos.DinoBatch, cards: ?*const @import("exhibits.zig").State, result: *Demand, details: ?*Highlights) void {
     if (herd.slots == 0) return;
     const map = &park.world.get().map;
     map.settle();
@@ -394,14 +430,14 @@ pub fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, cards: ?*c
             entry.value *= wowWithBuzz(&data.species[a.species], herd.kernel.dinoRow(a.id), buzz[a.species]);
             rows[result.displayed] = entry;
             result.displayed += 1;
-        }
+        } else if (details) |info| info.record(a, 0);
         buzz[a.species] *= extra_draw;
     }
 
     // Count the strongest animals first up to the species' preferred group
     // in each region. Each additional animal earns 70% of the prior share.
     const show = rows[0..result.displayed];
-    std.mem.sortUnstable(Animal, show, {}, Animal.byGroup);
+    std.mem.sortUnstable(Animal, show, herd, Animal.byGroup);
     var base: f64 = 0;
     var first: usize = 0;
     var share: f64 = 1;
@@ -414,8 +450,14 @@ pub fn countExhibits(data: *const Data, herd: *const dinos.DinoBatch, cards: ?*c
         }
         if (i - first >= data.species[a.species].social[1]) share *= extra_draw;
         base += a.value * share;
+        if (details) |info| info.record(a, share);
     }
-    result.attraction = base * (1 + rules.variety_bonus * @as(f64, @floatFromInt(result.species -| 1)));
+    const variety = 1 + rules.variety_bonus * @as(f64, @floatFromInt(result.species -| 1));
+    result.attraction = base * variety;
+    if (details) |info| {
+        info.base = base;
+        info.variety = variety;
+    }
 }
 
 /// Base draw before marketing and weather. Prices and reviews change the rate only.

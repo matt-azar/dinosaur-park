@@ -106,10 +106,12 @@ pub const Entry = struct {
     number: u32 = 0,
 
     pub fn title(e: Entry) Text {
+        if (e.kind == .outpost) return @import("survival_outpost.zig").note(e.number).title;
         if (e.kind == .employee) if (dialog.get(e.person)) |c| return c.name;
         return e.kind.title();
     }
     pub fn text(e: Entry) Text {
+        if (e.kind == .outpost) return @import("survival_outpost.zig").note(e.number).text;
         if (e.kind == .employee) if (dialog.get(e.person)) |c| return c.journal;
         return e.kind.text();
     }
@@ -202,6 +204,7 @@ pub const State = struct {
             if ((maybe != null) != (i < st.written)) return error.InvalidJournal;
             if (maybe) |entry| {
                 if (entry.tick < previous or entry.tick > now or entry.person >= dialog.max_cast) return error.InvalidJournal;
+                if (entry.kind == .outpost and entry.number >= @import("survival_outpost.zig").note_count) return error.InvalidJournal;
                 previous = entry.tick;
             }
         }
@@ -321,6 +324,10 @@ fn say(s: *Sim, t: dialog.Talk) Text {
 pub fn apply(s: *Sim, r: Request, id: u64) anyerror!Text {
     _ = id;
     try r.validate();
+    if (s.isReserve() and r == .read) {
+        s.story.unread = 0;
+        return "read";
+    }
     if (s.catalog == null or s.economy == null) return error.GeneratedParkRequired;
     const st = &s.story;
     switch (r) {

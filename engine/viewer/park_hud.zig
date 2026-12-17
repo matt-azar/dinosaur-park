@@ -58,7 +58,15 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
             const rating = w.visits.rating();
             try c.button(432, 18, 80, 32, if (rating) |v| try print(&buf, "Rating {d:.1}", .{5 * v}) else "Rating -", .feedback, false);
         }
-        try c.button(348, 18, 80, 32, try print(&buf, "Guests {d}", .{info.guests}), .{ .key = 'g' }, false);
+        const closed = world != null and !world.?.buildings.open;
+        const guests = if (closed) try print(&buf, "Guests {d} (closed)", .{info.guests}) else try print(&buf, "Guests {d}", .{info.guests});
+        try c.button(348, 18, 80, 32, guests, .report, false);
+        if (world) |s| if (c.ui.panel == .none and info.roster == null and info.visitors == null and info.finances == null and info.editing == null) {
+            const mouse = c.ui.mouse;
+            if (mouse[1] >= 18 and mouse[1] < 50) {
+                if (mouse[0] >= 348 and mouse[0] < 428) try @import("report_attendance.zig").tip(c, s) else if (mouse[0] >= 149 and mouse[0] < 348) try @import("report.zig").seasonTip(c, s);
+            }
+        };
     } else {
         try c.centered(54, 28, 101, "Field study", 12, ink);
         try c.button(158, 18, 91, 32, try print(&buf, "Animals {d}", .{info.dinos}), .animals, false);

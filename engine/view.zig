@@ -1379,8 +1379,9 @@ const Scene = struct {
                 if (toggle) ui.panel = panel;
                 if (toggle and a == .advice) self.speakCard(.dave);
                 if (toggle and a == .advice and w.advisers.unseen(.dave) > 0) try w.submit(.{ .adviser = .{ .seen = .dave } });
-                if (a == .journal and toggle and w.progress.mode == .park) try w.submit(.{ .story = .read });
-                if (toggle and (a == .notices or (a == .journal and w.progress.mode != .park)) and w.events.log.unread != 0) {
+                const has_journal = w.progress.mode == .park or w.isReserve();
+                if (a == .journal and toggle and has_journal and w.story.unread != 0) try w.submit(.{ .story = .read });
+                if (toggle and (a == .notices or (a == .journal and !has_journal)) and w.events.log.unread != 0) {
                     w.submit(.read_notices) catch |err| ui.message(@errorName(err));
                     ui.unread = w.events.log.unread;
                 }
@@ -3018,17 +3019,17 @@ const Scene = struct {
         }
         const Step = struct { action: hud.Action, name: []const u8 = "" };
         const steps = [_]Step{
-            .{ .action = .block, .name = "park" },                            .{ .action = .report, .name = "report" },                   .{ .action = .close },                           .{ .action = .jump },                                      .{ .action = .{ .category = .operations }, .name = "build" },
-            .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } }, .{ .action = .dinosaurs, .name = "herd" },                  .{ .action = .hatch, .name = "hatch" },          .{ .action = .{ .category = .terrain }, .name = "land" },  .{ .action = .close },
-            .{ .action = .advice, .name = "advice" },                         .{ .action = .close },                                      .{ .action = .journal },                         .{ .action = .close },                                     .{ .action = .feedback, .name = "feedback" },
-            .{ .action = .{ .key = 'g' }, .name = "visitors" },               .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" }, .{ .action = .{ .key = 'j' } },                            .{ .action = .{ .key = 'f' }, .name = "finance" },
-            .{ .action = .{ .account = .ledger }, .name = "ledger" },         .{ .action = .{ .account = .history }, .name = "history" }, .{ .action = .close },                           .{ .action = .menu, .name = "pause" },                     .{ .action = .{ .page = .controls }, .name = "keys" },
-            .{ .action = .{ .rebind = 0 } },                                  .{ .action = .reset },                                      .{ .action = .{ .page = .settings } },           .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },
-            .{ .action = .stats },                                            .{ .action = .{ .render_scale = 3 } },                      .{ .action = .{ .msaa = 1 } },                   .{ .action = .glow },                                      .{ .action = .{ .model_detail = 1 } },
-            .{ .action = .{ .shadow = 2 } },                                  .{ .action = .{ .clutter = 2 } },                           .{ .action = .{ .surface = 0 } },                .{ .action = .{ .view_range = 1 } },                       .{ .action = .{ .night = 2 }, .name = "custom" },
-            .{ .action = .{ .quality = 3 } },                                 .{ .action = .{ .quality = 1 } },                           .{ .action = .{ .page = .settings } },           .{ .action = .{ .scale = 1.15 }, .name = "settings" },     .{ .action = .{ .page = .game } },
-            .{ .action = .{ .file = .save_as }, .name = "save" },             .{ .action = .{ .file = .create } },                        .{ .action = .quicksave },                       .{ .action = .{ .file = .open }, .name = "load" },         .{ .action = .{ .file = .{ .export_save = 1 } } },
-            .{ .action = .{ .file = .back } },                                .{ .action = .close },
+            .{ .action = .block, .name = "park" },                            .{ .action = .report, .name = "report" },                 .{ .action = .close },                                      .{ .action = .jump },                                     .{ .action = .{ .category = .operations }, .name = "build" },
+            .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } }, .{ .action = .dinosaurs, .name = "herd" },                .{ .action = .hatch, .name = "hatch" },                     .{ .action = .{ .category = .terrain }, .name = "land" }, .{ .action = .close },
+            .{ .action = .advice, .name = "advice" },                         .{ .action = .close },                                    .{ .action = .journal },                                    .{ .action = .close },                                    .{ .action = .feedback, .name = "feedback" },
+            .{ .action = .report },                                           .{ .action = .{ .key = 'g' }, .name = "visitors" },       .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" },          .{ .action = .{ .key = 'j' } },
+            .{ .action = .{ .key = 'f' }, .name = "finance" },                .{ .action = .{ .account = .ledger }, .name = "ledger" }, .{ .action = .{ .account = .history }, .name = "history" }, .{ .action = .close },                                    .{ .action = .menu, .name = "pause" },
+            .{ .action = .{ .page = .controls }, .name = "keys" },            .{ .action = .{ .rebind = 0 } },                          .{ .action = .reset },                                      .{ .action = .{ .page = .settings } },                    .{ .action = .{ .page = .graphics }, .name = "graphics" },
+            .{ .action = .{ .quality = 0 } },                                 .{ .action = .stats },                                    .{ .action = .{ .render_scale = 3 } },                      .{ .action = .{ .msaa = 1 } },                            .{ .action = .glow },
+            .{ .action = .{ .model_detail = 1 } },                            .{ .action = .{ .shadow = 2 } },                          .{ .action = .{ .clutter = 2 } },                           .{ .action = .{ .surface = 0 } },                         .{ .action = .{ .view_range = 1 } },
+            .{ .action = .{ .night = 2 }, .name = "custom" },                 .{ .action = .{ .quality = 3 } },                         .{ .action = .{ .quality = 1 } },                           .{ .action = .{ .page = .settings } },                    .{ .action = .{ .scale = 1.15 }, .name = "settings" },
+            .{ .action = .{ .page = .game } },                                .{ .action = .{ .file = .save_as }, .name = "save" },     .{ .action = .{ .file = .create } },                        .{ .action = .quicksave },                                .{ .action = .{ .file = .open }, .name = "load" },
+            .{ .action = .{ .file = .{ .export_save = 1 } } },                .{ .action = .{ .file = .back } },                        .{ .action = .close },
         };
         for (steps) |step| {
             if (step.action == .menu) before = try self.world.digest(alloc);

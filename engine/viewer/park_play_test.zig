@@ -217,5 +217,6 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try s.draw(true);
     if (!eq(u8, &before, &try s.world.digest(init.gpa))) return error.ResumeMismatch;
     try s.screen(shot, "resumed");
+    if (opts.save) |path| try s.world.saveTo(init.gpa,init.io,path);
     print("PASS player-built park, tick {d}, {d} guests, cash {d}, dig dispatched, identical Continue\n", .{ s.world.time.tick, s.world.visits.count(), s.world.economy.?.cash });
 }

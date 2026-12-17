@@ -107,6 +107,7 @@ const dim = 0x63584a;
 const ochre = 0xa06417;
 const Point = @Vector(2, f32);
 const Sales = @import("report_prices.zig");
+const attendance = @import("report_attendance.zig");
 const labels = @import("guests_labels.zig");
 const review = @import("guests_feedback.zig");
 
@@ -122,12 +123,17 @@ fn gate(b: *Body, w: *Simulation, guide: advice.Survey) !void {
         const c = b.c.?;
         try c.text(b.x, b.y + 8, if (open) "The park is open" else "The park is closed", 10, if (open) teal else rust);
         const left = @min(194, b.w - 114);
+        if (b.w >= 416) try c.button(b.x + b.w - 105, b.y, 105, 30, "Guest list", .{ .key = 'g' }, false);
         if (open or ready) try c.button(b.x + left, b.y, 110, 30, if (open) "Close the park" else "Open the park", .gate, false) else {
             try c.box(b.x + left, b.y, 110, 30, 4, sand);
             try c.centered(b.x + left, b.y + 8, 110, "Open the park", 10, dim);
         }
     }
     b.y += 34;
+    if (b.w < 416) {
+        if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, 105, 30, "Guest list", .{ .key = 'g' }, false);
+        b.y += 34;
+    }
     if (!open and !ready) {
         const msg: Text = if (closed) "The investigation must end before we can reopen." else if (!guide.hq_ready)
             (if (guide.hq) "Headquarters is still under construction." else "Build Headquarters first.")
@@ -224,7 +230,7 @@ fn tastes(b: *Body, w: *const Simulation) !void {
     try b.text("Age, children in the party and marketing influence who comes. Guest Feedback shows how each group rates the park.", dim);
 }
 
-fn sheet(b: *Body, w: *Simulation, guide: advice.Survey) !void {
+fn sheet(b: *Body, w: *Simulation, guide: advice.Survey, forecast: *const attendance.Forecast) !void {
     const data = w.catalog.?.data();
     var buf: [320]u8 = undefined;
     try gate(b, w, guide);
@@ -245,21 +251,7 @@ fn sheet(b: *Body, w: *Simulation, guide: advice.Survey) !void {
         try Sales.prices(b, w, @intCast(i), counts[i], null);
     }
     b.y += 14;
-    const demand = @import("../visitor_people.zig").report(w);
-    const ledger = &w.economy.?;
-    const guests = w.visits.count();
-    try b.text("Attendance", teal);
-    try b.text(try print(&buf, "Here now {d}    •    Peak today {d}    •    All admissions {d}", .{ guests, @max(guests, ledger.peak), w.visits.stats.admissions }), ink);
-    try b.text(try print(&buf, "{d} dinosaurs on exhibit across {d} species. Estimated demand is {d} guests at once, with about {d:.1} new guests per minute.", .{ demand.displayed, demand.species, demand.cap, demand.rate * 60 }), dim);
-    try b.text(try print(&buf, "Ticket price {d:.0}%    •    Reviews {d:.0}%    •    Marketing {d:.0}%    •    Weather {d:.0}%", .{ demand.price_factor * 100, demand.review_factor * 100, demand.market_factor * 100, demand.storm_factor * 100 }), dim);
-    if (b.visible(b.y, 30)) {
-        const width = (b.w - 12) / 3;
-        const c = b.c.?;
-        try c.button(b.x, b.y, width, 30, "Guests", .{ .key = 'g' }, false);
-        try c.button(b.x + width + 6, b.y, width, 30, "Feedback", .feedback, false);
-        try c.button(b.x + 2 * width + 12, b.y, width, 30, "Finances", .{ .key = 'f' }, false);
-    }
-    b.y += 34;
+    try attendance.show(b, w, forecast);
 }
 
 pub fn draw(full: Canvas, w: *Simulation) !void {
@@ -268,9 +260,20 @@ pub fn draw(full: Canvas, w: *Simulation) !void {
     const width = @min(576, @max(326, c.width - c.inset - 32));
     const guide = advice.Survey.read(w, w.catalog.?.data());
     var measure = Body{ .w = width - 32 };
-    try sheet(&measure, w, guide);
+    const forecast = attendance.Forecast.read(w);
+    try sheet(&measure, w, guide, &forecast);
     const height = @min(490, @max(172, c.height - 132), measure.y + 54);
     try @import("guests.zig").frame(c, 16, 64, width, height, "Park & Tickets");
     var body = try Body.scroll(c, 24, 108, width - 16, height - 52, measure.y);
-    try sheet(&body, w, guide);
+    try sheet(&body, w, guide, &forecast);
+}
+
+pub fn seasonTip(c: Canvas, w: *Simulation) !void {
+    const sky = Calendar.read(w).sky;
+    const half: u32 = @intFromFloat(@import("../data/rules.zig").days / 2);
+    var buf: [155]u8 = undefined;
+    try c.box(161, 64, 406, 79, 7, teal);
+    try c.text(173, 76, try print(&buf, "{s} season    •    Day {d} of {d}", .{ if (sky.wet) @as(Text, "Wet") else "Dry", sky.day, half }), 12, paper);
+    try c.text(173, 98, try print(&buf, "Grass is growing at {d:.0}% of its normal rate.", .{sky.rate * 100}), 10, paper);
+    try c.text(173, 119, if (sky.wet) "Storms are more frequent." else "Grass turns brown. Storms are rare and never severe.", 10, paper);
 }

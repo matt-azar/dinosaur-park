@@ -150,6 +150,7 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             .tree, .giant_tree, .rock, .clear, .raise, .lower, .level, .smooth => {},
             else => return error.ParkRequired,
         },
+        .story => |q| if (q != .read) return error.ParkRequired,
         .bulldoze, .grass, .demolish, .relocate, .read_notices, .feeder, .scenario, .owner, .survival, .wildlife, .marker => {},
         else => return error.ParkRequired,
     };
