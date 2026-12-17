@@ -206,6 +206,29 @@ pub fn validate(s: *const Sim) !void {
     try camp.validate(s);
 }
 
+pub fn deathText(s: *const Sim, buf: []u8) []const u8 {
+    return switch (s.survival.records.last_cause) {
+        .wildlife => blk: {
+            const b = &s.population.?.herd;
+            const number = s.survival.life.hunter;
+            for (b.kernel.d_live, 0..) |live, i| {
+                if (live == 0 or number == 0 or b.kernel.dinoRow(i).number != @as(f64, @floatFromInt(number))) continue;
+                const animal = &b.plans[i].wild;
+                if (animal.name_len != 0) return std.fmt.bufPrint(buf, "{s} killed you.", .{animal.label()}) catch "A carnivore killed you.";
+                const name = s.catalog.?.data().species[animal.species].name;
+                return std.fmt.bufPrint(buf, "{s} #{d} killed you.", .{ name, number }) catch "A carnivore killed you.";
+            }
+            break :blk "A carnivore killed you.";
+        },
+        .blood_loss => "You died of blood loss.",
+        .thirst => "You died of thirst.",
+        .hunger => "You died of hunger.",
+        .sickness => "You died of sickness.",
+        .cold => "You died of exposure.",
+        .none => "You died.",
+    };
+}
+
 pub fn canRun(s: *const Sim) bool {
     if (!s.isReserve()) return true;
     const life = &s.survival.life;

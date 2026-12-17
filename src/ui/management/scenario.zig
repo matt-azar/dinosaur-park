@@ -496,7 +496,7 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
         var total: [32]u8 = undefined;
         var fastest: [32]u8 = undefined;
         const best = c.ui.awards.record(st.id);
-        try design_ui.fit(c, x + 22, y + 158, width - 44, if (won) "Goal reached" else st.result(&buf), 16, if (won) green else 0xa23721, .sans);
+        try design_ui.fit(c, x + 22, y + 158, width - 44, if (won) "Goal reached" else if (st.mission()) levels.line(w, &buf) else st.result(&buf), 16, if (won) green else 0xa23721, .sans);
         try c.text(x + 22, y + 204, try print(&buf, "Time    {s}", .{levels.timeText(&total, st.elapsed)}), 15, ink);
         if (st.mission() and !st.practice and best != 0) try c.text(x + 290, y + 204, try print(&buf, "{s}    {s}", .{ if (c.ui.challenge.new_best) @as(Text, "New best") else "Best", levels.timeText(&fastest, best) }), 15, green);
         try c.button(x + 22, y + 306, 157, 38, "Retry", .{ .challenge = .retry }, true);

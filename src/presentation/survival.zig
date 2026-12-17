@@ -142,7 +142,7 @@ pub fn problem(err: anyerror) Text {
         error.MoreFiberRequired => "Gather more fiber from trees.",
         error.SpearAlreadyMade => "You already have a spear.",
         error.NeedSpear => "Recover your spear or make one in the inventory.",
-        error.NoDarts => "You have used all four darts.",
+        error.NoDarts => "No darts left. Switch to rifle rounds.",
         error.NoSpareRounds => "Search the supply crates at abandoned buildings.",
         error.GearBusy => "Wait for the current action to finish.",
         error.AlreadyLoaded => "Your rifle is already full.",
@@ -277,7 +277,10 @@ pub fn use(ui: *hud.Ui, s: *const Sim, right: bool) ?play.Action {
         return null;
     }
     return switch (q.held) {
-        .rifle => .{ .fire = q.fx.trigger(q.aiming) },
+        .rifle => if (s.survival.gear.loaded == 0 and s.survival.gear.spare > 0 and s.survival.gear.reload == 0)
+            .reload
+        else
+            .{ .fire = q.fx.trigger(q.aiming) },
         .darts => .{ .dart = q.fx.trigger(q.aiming) },
         .timber => if (right or s.survival.gear.axe > 0) null else .harvest,
         .spear => if (right) .throw_spear else .thrust,
@@ -324,13 +327,18 @@ pub fn notify(ui: *hud.Ui, s: *const Sim, e: @import("../game/simulation/events.
     const down = head or eq(u8, e.detail, "game_down");
     const darted = eq(u8, e.detail, "darted");
     var note: [160]u8 = undefined;
+    if (eq(u8, e.detail, "stray_asleep"))
+        return ui.message(print(&note, "{s} is asleep. Keep watch until the rangers arrive.", .{s.scenario.strayName()}) catch return);
+    if (eq(u8, e.detail, "stray_awake"))
+        return ui.message(print(&note, "{s} woke up. Use another dart.", .{s.scenario.strayName()}) catch return);
     if (e.subject) |h| {
-        if ((!down and !darted) or h.kind != .dinosaur or !s.population.?.registry.contains(h)) return;
+        const hit = eq(u8, e.detail, "game_hit");
+        if ((!down and !darted and !hit) or h.kind != .dinosaur or !s.population.?.registry.contains(h)) return;
         const animal = &s.population.?.herd.plans[h.index].wild;
         const data = s.catalog.?.data();
         if (animal.species >= data.species.len) return;
         const name = if (animal.name_len != 0) animal.label() else data.species[animal.species].name;
-        ui.message(print(&note, "{s} {s}{s}.", .{ if (darted) @as(Text, "Darted") else "Killed", name, if (head) @as(Text, " with a head shot") else "" }) catch return);
+        ui.message(print(&note, "{s} {s}{s}.", .{ if (darted) @as(Text, "Darted") else if (hit) "Hit" else "Killed", name, if (head) @as(Text, " with a head shot") else "" }) catch return);
     } else if (down or eq(u8, e.detail, "shot_ground")) {
         const stock: Text = switch (e.value) {
             park.spatial.GOAT => "goat",
@@ -491,7 +499,7 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
                 .rifle => try rounds(&buf, g),
                 .timber => "Swing",
                 .spear => "Thrust",
-                .darts => if (g.dart_cycle > 0) "Loading" else try print(&buf, "{d} left", .{s.scenario.attempts}),
+                .darts => if (active and s.scenario.attempts > 0 and (g.dart_cycle > 0 or g.reload > 0)) "Loading" else try print(&buf, "{d} left", .{s.scenario.attempts}),
                 .build => unreachable,
             };
             const scarce = (tool == .rifle and g.loaded <= 1) or (tool == .darts and s.scenario.attempts <= 1);
@@ -587,17 +595,10 @@ pub fn draw(c: Canvas, s: *Sim) !void {
         const y = c.height * 0.5 - 74;
         try c.plate(box, y, 392, 148);
         var buf: [130]u8 = undefined;
-        const cause: Text = switch (s.survival.records.last_cause) {
-            .wildlife => "Taken by a carnivore",
-            .blood_loss => "Lost too much blood",
-            .thirst => "Died of thirst",
-            .hunger => "Died of hunger",
-            .sickness => "Died of sickness",
-            .cold => "Died of exposure",
-            .none => "Your journey ended",
-        };
+        const cause = play.deathText(s, &buf);
         try c.centered(box, y + 22, 392, cause, 16, dev.teal);
-        try c.centered(box, y + 56, 392, try print(&buf, "Survived {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(s.survival.records.last_life)) / 450, s.survival.records.deaths }), 11, dev.ink);
+        var duration: [64]u8 = undefined;
+        try c.centered(box, y + 56, 392, try print(&buf, "Survived {s}    •    {d} {s}", .{ try span(&duration, s.survival.records.last_life), s.survival.records.deaths, if (s.survival.records.deaths == 1) @as(Text, "death") else "deaths" }), 11, dev.ink);
         const g = &s.survival.gear;
         try c.centered(box, y + 74, 392, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}", .{ g.current.total(), @max(g.current.total(), g.best), g.current.hits, g.current.shots }), 10, dev.teal);
         if (s.progress.mode != .mission) try c.button(box + 56, y + 93, 280, 35, try print(&buf, "{s}   {s}", .{ if (camp.homePosition(s) != null) @as(Text, "Wake at your cabin") else "Return to the map", c.ui.settings.label(.use) }), .{ .survival = .{ .command = .respawn } }, true);
@@ -631,6 +632,7 @@ pub fn reticle(c: Canvas, s: *const Sim) !void {
 }
 
 fn rounds(buf: []u8, g: *const play.gear.State) !Text {
+    if (g.dart_mode) return print(buf, "{d} / {d}", .{ g.loaded, play.gear.full });
     if (g.reload > 0) return "Reloading";
     if (g.cycle > 0) return "Bolt";
     return print(buf, "{d} of {d}", .{ g.loaded, g.spare });
@@ -644,4 +646,26 @@ test "rifle slot shows the magazine and the actual reserve" {
     try std.testing.expectEqualStrings("3 of 0", try rounds(&buf, &g));
     g.cycle = 1;
     try std.testing.expectEqualStrings("Bolt", try rounds(&buf, &g));
+    g.cycle = 0;
+    g.dart_mode = true;
+    try std.testing.expectEqualStrings("3 / 5", try rounds(&buf, &g));
+}
+
+// Survival.span counts full hours, including the night.
+fn span(buf: []u8, ticks: u64) !Text {
+    const total = ticks / (30 * @import("../integration/clock.zig").HZ);
+    if (total == 0) return "under an hour";
+    const days = total / 24;
+    const hours = total % 24;
+    const unit: Text = if (hours == 1) "hour" else "hours";
+    if (days == 0) return print(buf, "{d} {s}", .{ hours, unit });
+    return print(buf, "{d} {s} {d} {s}", .{ days, if (days == 1) @as(Text, "day") else "days", hours, unit });
+}
+
+test "survival elapsed time matches full daylight and night hours" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("under an hour", try span(&buf, 449));
+    try std.testing.expectEqualStrings("1 hour", try span(&buf, 450));
+    try std.testing.expectEqualStrings("1 day 6 hours", try span(&buf, 30 * 450));
+    try std.testing.expectEqualStrings("2 days 1 hour", try span(&buf, 49 * 450));
 }

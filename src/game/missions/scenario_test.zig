@@ -335,6 +335,11 @@ test "scenario collar rescue lasts six seconds to settle and two minutes with th
     try t.expectEqual(.waiting, s.scenario.phase);
     try t.expectEqual(0, scene.marker(s).?.radius);
     try t.expectEqual(120 * HZ, s.scenario.remaining);
+    var notices: usize = 0;
+    while (s.events.pop()) |event| {
+        if (event.kind == .survival_action and std.mem.eql(u8, event.detail, "stray_asleep")) notices += 1;
+    }
+    try t.expectEqual(1, notices);
     try game.restart();
     for (0..120 * HZ) |_| try s.step();
     try t.expectEqual(.won, s.scenario.status);
@@ -514,4 +519,67 @@ test "developer blank exercise starts paused with room for a new entrance" {
     try t.expectEqual(0, s.visits.count());
     try t.expect(!s.buildings.open);
     try t.expectEqual(0, s.buildings.rows.items.len);
+}
+
+test "rifle reload starts during the bolt cycle, survives a checkpoint and charges one round" {
+    const gear = @import("../survival/survival_gear.zig");
+    var game = try Fixture.init(.stray, false);
+    defer game.deinit();
+    const s = &game.s;
+    try s.submit(.{ .scenario = .begin });
+    s.owner.pitch = 1.5;
+    const g = &s.survival.gear;
+    const reserve = g.spare;
+    try s.submit(.{ .survival = .{ .fire = .eye } });
+    try t.expectEqual(gear.cycle_ticks, g.cycle);
+    try s.submit(.{ .survival = .reload });
+    try t.expectEqual(gear.refill_ticks, g.reload);
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .reload }));
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .fire = .eye } }));
+    try game.restart();
+    for (1..gear.refill_ticks) |_| gear.advance(s);
+    try t.expectEqual(4, g.loaded);
+    try t.expectEqual(reserve, g.spare);
+    gear.advance(s);
+    try t.expectEqual(5, g.loaded);
+    try t.expectEqual(reserve - 1, g.spare);
+    try t.expectEqual(1, g.current.shots);
+    try t.expectEqual(0, g.reload);
+}
+
+test "mission replay returns to briefing with fresh ammunition after a named attacker kills the owner" {
+    {
+        var game = try Fixture.init(.cull, false);
+        defer game.deinit();
+        const s = &game.s;
+        try s.submit(.{ .scenario = .begin });
+        const hunter = mission.hunters(s).nearest.?;
+        const b = &s.population.?.herd;
+        const name = try t.allocator.dupe(u8, s.catalog.?.data().species[b.plans[hunter.index].wild.species].name);
+        defer t.allocator.free(name);
+        s.survival.gear.loaded = 2;
+        @import("../survival/survival_health.zig").bite(s, hunter.index, 1);
+        try s.step();
+        try t.expectEqual(.lost, s.scenario.status);
+        var buf: [196]u8 = undefined;
+        const result = scene.line(s, &buf);
+        try t.expect(std.mem.startsWith(u8, result, name));
+        try t.expect(std.mem.endsWith(u8, result, " killed you."));
+        try t.expectError(error.ScenarioPaused, s.submit(.{ .survival = .respawn }));
+        try game.restart();
+        try t.expectEqual(.lost, s.scenario.status);
+        try t.expect(std.mem.startsWith(u8, scene.line(s, &buf), name));
+    }
+    var retry = try Fixture.init(.cull, false);
+    defer retry.deinit();
+    const s = &retry.s;
+    try t.expectEqual(.ready, s.scenario.status);
+    try t.expectEqual(0, s.time.tick);
+    try t.expectEqual(0, s.scenario.elapsed);
+    try s.submit(.{ .scenario = .begin });
+    try t.expectEqual(.running, s.scenario.status);
+    try t.expectEqual(5, s.survival.gear.loaded);
+    try t.expectEqual(55, s.survival.gear.spare);
+    try t.expectEqual(12, mission.hunters(s).count);
+    try t.expect(!s.owner.dead and s.owner.health == 1);
 }

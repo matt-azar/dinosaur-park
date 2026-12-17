@@ -105,9 +105,12 @@ pub const State = struct {
         g.shaft = .{};
     }
     fn startReload(g: *State) !void {
-        if (g.dart_mode or g.cycle != 0 or g.reload != 0) return error.GearBusy;
+        if (g.dart_mode or g.reload != 0) return error.GearBusy;
         if (g.loaded == full) return error.AlreadyLoaded;
         if (g.spare == 0) return error.NoSpareRounds;
+        // A manual reload can begin immediately after firing. Its own
+        // bolt animation supersedes the ordinary single-round cycle.
+        g.cycle = 0;
         g.reload = refill_ticks;
     }
     pub fn crate(g: *State, s: *const Sim, index: usize) !u8 {

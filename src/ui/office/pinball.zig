@@ -112,12 +112,20 @@ const Ball = struct {
 pub const Flipper = struct {
     angle: f32 = resting,
     speed: f32 = 0,
+    rising: bool = false,
     pub fn tip(self: Flipper, idx: usize) Vec {
         return pivot[idx] + splat(flipper_length) * Vec{ if (idx == 0) @cos(self.angle) else -@cos(self.angle), @sin(self.angle) };
     }
-    fn move(self: *Flipper, held: bool) void {
+    fn move(self: *Flipper, held: bool, tilted: bool) void {
+        // A tap can arrive entirely between two frames. Power the coil
+        // until the end of its stroke, then let the spring take over.
+        // Keep lane rotation on the input edge, separate from this motion.
         const old = self.angle;
-        self.angle = if (held) @max(raised, old - dt * 20) else @min(resting, old + dt * 10);
+        const powered = !tilted and (held or self.rising);
+        // Eight steps up and sixteen down. Even at the tip the bat and
+        // fastest ball close by less than their combined radii per step.
+        self.angle = if (powered) @max(raised, old - dt * 30) else @min(resting, old + dt * 15);
+        self.rising = powered and self.angle > raised;
         self.speed = (self.angle - old) / dt;
     }
 };
@@ -421,7 +429,7 @@ pub const Game = struct {
                 // Flippers rotate the lit upper lanes to line up a shot.
                 if (i == 0) self.rolled = (self.rolled >> 1) | ((self.rolled & 1) << 2) else self.rolled = ((self.rolled << 1) & 7) | (self.rolled >> 2);
             }
-            bat.move(flip[i] and !self.tilted);
+            bat.move(flip[i], self.tilted);
         }
         switch (self.phase) {
             .ready => {
@@ -554,4 +562,43 @@ test "one early save per ball and a tilted table cannot score" {
         }
     }
     try t.expectEqual(Phase.over, g.phase);
+}
+
+test "flipper taps between frames complete one stroke at any render rate" {
+    const t = std.testing;
+    for ([_]Action{ .left, .right }, 0..) |action, i| {
+        for ([_]usize{ 1, 2, 4, 8 }) |steps| {
+            var g = Game{ .rolled = 1 };
+            // Key down and up were polled together. Only the edge remains.
+            g.act(action);
+            for (0..steps) |_| g.advance(8 * dt / @as(f32, @floatFromInt(steps)), .{});
+            try t.expectEqual(raised, g.bats[i].angle);
+            try t.expectEqual(resting, g.bats[1 - i].angle);
+            try t.expectEqual(@as(u8, if (i == 0) 4 else 2), g.rolled);
+            g.advance(17 * dt, .{});
+            try t.expectEqual(resting, g.bats[i].angle);
+        }
+    }
+}
+
+test "a brief flipper press can return the ball, hold a catch and reverse the return spring" {
+    const t = std.testing;
+    var g = Game{ .phase = .live };
+    g.balls[0] = .{ .live = true, .p = .{ 143, 450 }, .v = .{ 0, 134 } };
+    g.act(.left);
+    g.advance(4 * dt, .{});
+    try t.expect(g.bats[0].angle < 0);
+    try t.expect(g.balls[0].v[1] < -400);
+    g.advance(8 * dt, .{ .left = true, .right = true });
+    for (g.bats) |bat| try t.expectEqual(raised, bat.angle);
+    g.advance(5 * dt, .{ .right = true });
+    const released = g.bats[0].angle;
+    try t.expect(released > raised);
+    try t.expectEqual(raised, g.bats[1].angle);
+    g.act(.left);
+    g.advance(dt, .{});
+    try t.expect(g.bats[0].angle < released);
+    g.tilted = true;
+    g.advance(17 * dt, .{ .left = true, .right = true });
+    for (g.bats) |bat| try t.expectEqual(resting, bat.angle);
 }

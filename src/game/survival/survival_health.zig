@@ -139,7 +139,11 @@ pub fn bite(s: *Sim, i: usize, fraction: f64) void {
     const pop = &s.population.?;
     const def = &s.catalog.?.data().species[pop.herd.plans[i].wild.species];
     s.events.emit(.{ .kind = .survival_hurt, .subject = pop.registry.handle(.dinosaur, i), .tick = s.time.tick, .value = @intFromFloat(@round(share * 10000)), .detail = def.id });
-    _ = hurt(s, share, .wildlife);
+    if (hurt(s, share, .wildlife) and s.isReserve()) {
+        // The last bite can come from a different hunter than the one
+        // shown on the approach. Keep the animal's stable number.
+        l.hunter = @intFromFloat(pop.herd.kernel.dinoRow(i).number);
+    }
 }
 
 pub fn revive(s: *Sim, event: *Event) !void {

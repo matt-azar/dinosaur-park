@@ -138,9 +138,13 @@ pub const Tracker = struct {
             self.dart_at = 0;
         }
 
-        const before = if (p.rifle or current.cycle > old.cycle) gear.cycle_ticks else old.cycle;
-        if (crossed(before, current.cycle, gear.cycle_ticks, 0.3)) q.add(.{ .cue = .bolt_open, .pos = eye, .pitch = listener.varying(0.97, 1.03) });
-        if (crossed(before, current.cycle, gear.cycle_ticks, 1.15 - 0.16)) q.add(.{ .cue = .bolt_close, .pos = eye, .pitch = listener.varying(0.97, 1.03) });
+        // A reload or a change to darts cancels the previous cycle.
+        // Its zeroed timer didn't actually cross both bolt cues.
+        if (current.reload == 0 and current.dart_cycle == 0) {
+            const before = if (p.rifle or current.cycle > old.cycle) gear.cycle_ticks else old.cycle;
+            if (crossed(before, current.cycle, gear.cycle_ticks, 0.3)) q.add(.{ .cue = .bolt_open, .pos = eye, .pitch = listener.varying(0.97, 1.03) });
+            if (crossed(before, current.cycle, gear.cycle_ticks, 1.15 - 0.16)) q.add(.{ .cue = .bolt_close, .pos = eye, .pitch = listener.varying(0.97, 1.03) });
+        }
 
         const started = p.reload or current.reload > old.reload;
         const from = if (started) gear.refill_ticks else old.reload;
