@@ -29,11 +29,24 @@ pub const Ui = struct {
     buffer: [256]u8 = @splat(0),
     used: usize = 0,
 };
+// The persistent ID identifies the topic across reviews. Prices, affected
+// targets and proposed actions can change while a card is on screen.
+pub const Offer = struct {
+    id: u64,
+    cost: u32,
+    action: advice.Recommendation,
+    target: advice.Target,
+
+    pub fn from(card: *const advice.Card) Offer {
+        return .{ .id = card.id(), .cost = card.cost, .action = card.action, .target = card.target };
+    }
+};
+
 pub const Action = union(enum) {
     field,
     question,
     review,
-    accept: u64,
+    accept: Offer,
     dismiss: u64,
     show: advice.Target,
     panel: advice.Panel,
@@ -71,7 +84,8 @@ pub fn reason(err: anyerror) Text {
 pub fn click(ui: *Ui, s: *Sim, action: Action) !Effect {
     const data = s.catalog.?.data();
     switch (action) {
-        .accept, .dismiss => |id| ui.inbox.close(id),
+        .accept => |offer| ui.inbox.close(offer.id),
+        .dismiss => |id| ui.inbox.close(id),
         .show => |target| for (ui.inbox.messages[0..ui.inbox.count]) |*note| {
             if (std.meta.eql(note.card.target, target)) {
                 ui.inbox.close(note.card.id());
@@ -85,8 +99,11 @@ pub fn click(ui: *Ui, s: *Sim, action: Action) !Effect {
         .question => return if (ui.used == 0) .focus else .ask,
         .review => try s.submit(.{ .adviser = .review }),
         .dismiss => |key| try s.submit(.{ .adviser = .{ .dismiss = key } }),
-        .accept => |key| {
+        .accept => |offer| {
+            try s.flush();
+            const key = offer.id;
             const item = advice.find(s, key) orelse return error.AdviceExpired;
+            if (!std.meta.eql(Offer.from(&item), offer)) return error.QuoteChanged;
             switch (item.action) {
                 .panel => |p| return .{ .panel = p },
                 .build => |idx| return .{ .build = idx },
@@ -241,7 +258,7 @@ fn actions(b: *Body, intent: Intent, target: advice.Target, panel: ?advice.Panel
             .repair, .upgrade, .fence_repair, .campaign, .mascot, .launch => try print(&buf, "{s}    ${d}{s}", .{ card.action.label(), card.cost, if (card.action == .campaign) @as(Text, "/day") else "" }),
             else => card.action.label(),
         };
-        try r.choice(label, .{ .counsel = .{ .accept = card.id() } }, true);
+        try r.choice(label, .{ .counsel = .{ .accept = Offer.from(card) } }, true);
         if (card.issue == .campaign or card.issue == .launch or card.issue == .mascot)
             try r.choice("Marketing", .marketing, false);
         if (card.issue == .fence_repair or card.issue == .contracts)

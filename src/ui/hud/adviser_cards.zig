@@ -239,7 +239,7 @@ fn paint(c: hud.Canvas, item: *const Card, box: Rect, open: bool) !void {
         if (act and i == 0) {
             var buf: [80]u8 = undefined;
             const label = if (item.cost > 0 and item.action != .build) try std.fmt.bufPrint(&buf, "{s}  ${d}", .{ item.action.label(), item.cost }) else item.action.label();
-            try c.button(r.x, r.y, r.w, r.h, label, .{ .counsel = .{ .accept = item.id() } }, true);
+            try c.button(r.x, r.y, r.w, r.h, label, .{ .counsel = .{ .accept = @import("../management/counsel.zig").Offer.from(item) } }, true);
         } else if (i + 1 == n) {
             try c.button(r.x, r.y, r.w, r.h, "Dismiss", .{ .counsel = .{ .dismiss = item.id() } }, false);
         } else try c.button(r.x, r.y, r.w, r.h, "Show me", .{ .counsel = .{ .show = item.target } }, false);

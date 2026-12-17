@@ -264,7 +264,7 @@ fn headline(c: Canvas, y: f32, w: f32, tips: *const advice.List) !void {
         const label = first.action.label();
         const bw = @max(68, c.bodyWidth(label, 10) + 18);
         right -= bw;
-        try c.button(right, y + 5, bw, 30, label, .{ .counsel = .{ .accept = first.id() } }, false);
+        try c.button(right, y + 5, bw, 30, label, .{ .counsel = .{ .accept = @import("counsel.zig").Offer.from(first) } }, false);
         right -= 6;
     }
     const hot = c.area(72, y, right - 72, 40, .{ .dev = .{ .tab = .advice } });

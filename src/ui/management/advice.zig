@@ -833,6 +833,40 @@ test "covered medical incidents and automatic work stay in history, untreated ca
     try t.expect(ui.news.lines[6].level == .alert and ui.news.lines[6].life > 0);
 }
 
+test "a changed adviser quote cannot charge the park" {
+    const t = std.testing;
+    const counsel = @import("counsel.zig");
+    const advice = @import("../../game/advisers/advisers.zig");
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("../../world/island.zig").create(t.allocator, &catalog, 12345, 128)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    try @import("../../game/simulation/command.zig").load(&s, @import("content").file("examples/operations.json"));
+    while (s.time.tick < 1100) try s.step();
+    try s.flush();
+    const lot = &s.buildings.rows.items[s.buildings.index(6).?];
+    lot.broken = true;
+    const cards = advice.list(&s, .dave);
+    const original = for (cards.items()) |*item| {
+        if (item.issue == .repairs and item.target.id == lot.id) break counsel.Offer.from(item);
+    } else return error.NoOffer;
+    var ui = counsel.Ui{};
+    const balance = s.economy.?.cash;
+    var stale = original;
+    stale.cost -= 1;
+    try t.expectError(error.QuoteChanged, counsel.click(&ui, &s, .{ .accept = stale }));
+    stale = original;
+    stale.action = .close;
+    try t.expectError(error.QuoteChanged, counsel.click(&ui, &s, .{ .accept = stale }));
+    try t.expectEqual(balance, s.economy.?.cash);
+    try t.expect(lot.broken);
+    _ = try counsel.click(&ui, &s, .{ .accept = original });
+    try t.expectEqual(balance - original.cost, s.economy.?.cash);
+}
+
 test "rangers enter a wooded exhibit and handle illness without a page or a second call from Dave" {
     const t = std.testing;
     const wildlife = @import("../../game/wildlife/wildlife.zig");
@@ -854,6 +888,20 @@ test "rangers enter a wooded exhibit and handle illness without a page or a seco
     for (30..48) |z| trees[z * 128 + 74] = park.map.TREE_GIANT;
     try t.expect(m.setTrees(trees));
     const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    const route = @import("../../game/vehicles/vehicle_route.zig");
+    const driver = for (s.ops.actors.items) |*crew| {
+        if (crew.duty.post.role == .ranger) break crew.duty.person;
+    } else return error.MissingRanger;
+    const patient = walk.cell(m, s.population.?.registry.get(h).?);
+    try t.expect(route.careAccess(&s, s.ops.find(driver).?, patient));
+    try s.submit(.{ .edit = &.{.{ .tool = .ungate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
+    try t.expect(!route.careAccess(&s, s.ops.find(driver).?, patient));
+    // A paused Manager redraw must reuse the failure. A second search
+    // would move the first answer into slot two.
+    for (0..60) |_| try t.expect(!route.careAccess(&s, s.ops.find(driver).?, patient));
+    try t.expect(s.ops.find(driver).?.care_routes[2] == null);
+    try s.submit(.{ .edit = &.{.{ .tool = .gate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
+    try t.expect(route.careAccess(&s, s.ops.find(driver).?, patient));
     const log = &s.events.log;
     log.clear();
     var ui = hud.Ui{};

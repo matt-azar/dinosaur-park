@@ -350,14 +350,30 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
     return false;
 }
 
+pub const Access = struct {
+    graph: u64,
+    revision: i64,
+    to: i32,
+    x: f64,
+    z: f64,
+    allowed: bool,
+};
+
 /// Only needed for a long-unclaimed treatment order. Connectivity does
 /// not guarantee enough clearance to turn the jeep through a gateway.
 /// Use a private route so checking an alert cannot change a driver's trip.
-pub fn careAccess(s: *const Simulation, actor: *const Actor, to: i32) bool {
+pub fn careAccess(s: *const Simulation, actor: *Actor, to: i32) bool {
     const d = &actor.duty;
     var start = (s.population.?.registry.read(d.person) orelse return false).*;
     if (@import("vehicle_garage.zig").forPost(s, d.post)) |bay| {
         if (bay.parked(&start)) walk.place(&start, bay.apron);
+    }
+    const m = &park.world.get().map;
+    for (&actor.care_routes) |*entry| {
+        if (entry.*) |r| {
+            if (r.graph == s.input.graph_version and r.revision == m.rev and r.to == to and
+                r.x == start.x and r.z == start.z) return r.allowed;
+        }
     }
     var scratch = walk.Path{};
     defer scratch.deinit(s.allocator);
@@ -369,7 +385,11 @@ pub fn careAccess(s: *const Simulation, actor: *const Actor, to: i32) bool {
         fresh.refresh(s) catch return true;
         break :blk fresh.gaps.items;
     };
-    return solveAround(s.allocator, &park.world.get().map, &start, to, false, &scratch, max_expansions, gaps, null, pen) catch true;
+    const allowed = solveAround(s.allocator, m, &start, to, false, &scratch, max_expansions, gaps, null, pen) catch return true;
+    const routes = &actor.care_routes;
+    std.mem.copyBackwards(?Access, routes[1..], routes[0 .. routes.len - 1]);
+    routes[0] = .{ .graph = s.input.graph_version, .revision = m.rev, .to = to, .x = start.x, .z = start.z, .allowed = allowed };
+    return allowed;
 }
 
 pub fn plan(s: *Simulation, a: *Actor, to: i32) !bool {

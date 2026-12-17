@@ -1098,7 +1098,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     if (world) |w| {
         if (!w.isReserve() and !ui.at_title and !ui.welcome and !ui.show_awards and ui.menu == null and ui.panel == .none and
             info.following == null and info.finances == null and info.visitors == null and info.roster == null and w.story.talk == null and
-            !ui.challenge.modal(w) and (info.can_build or w.owner.active()))
+            !ui.challenge.modal(w) and info.can_build and !w.owner.active())
             try @import("adviser_cards.zig").draw(c, w);
     }
     if (ui.welcome) if (world) |w| try @import("../management/welcome.zig").draw(c, w);

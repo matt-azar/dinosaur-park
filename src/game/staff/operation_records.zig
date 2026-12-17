@@ -120,6 +120,9 @@ pub const Actor = struct {
     outing: @import("staff_outings.zig").Outing = .{},
     path: Path = .{},
     commute: Path = .{},
+    // Derived only. A stalled order can be examined by the Manager on
+    // every frame, including while paused. Never serialize route probes.
+    care_routes: [4]?@import("../vehicles/vehicle_route.zig").Access = @splat(null),
 
     pub fn occupied(self: *const Actor) bool {
         return self.duty.occupied() or self.exiting.generation != 0;

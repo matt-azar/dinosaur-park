@@ -119,10 +119,12 @@ const Column = struct {
         while (start + 1 < news.lines.len) : (start += 1) {
             var probe = col.*;
             for (news.lines[start..]) |*line| {
+                if (line.life <= 0) continue;
                 if (!try probe.layout(line.bytes[0..line.len], null, false)) break;
             } else break;
         }
         for (news.lines[start..]) |*line| {
+            if (line.life <= 0) continue;
             _ = try col.layout(line.bytes[0..line.len], switch (line.level) {
                 .info => ink,
                 .good => 0x205644,
@@ -549,4 +551,20 @@ test "compass north faces left when the camera faces east" {
     try std.testing.expectApproxEqAbs(@as(f32, -1), north[1], 0.0001);
     try std.testing.expectApproxEqAbs(@as(f32, -1), northNeedle(std.math.pi / 2.0)[0], 0.0001);
     try std.testing.expectApproxEqAbs(@as(f32, 1), northNeedle(-std.math.pi / 2.0)[0], 0.0001);
+}
+
+test "retracting a covered illness in the middle of the feed removes its link too" {
+    const t = std.testing;
+    var ui = hud.Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
+    ui.news.post("Fence damaged", .warning);
+    ui.news.post("Sick animal", .alert);
+    ui.news.post("Broken gate", .alert);
+    ui.news.lines[5].life = 0;
+    var col = Column{ .c = c, .obstacles = &.{} };
+    try col.feed(&ui.news);
+    try t.expectEqual(2, ui.used);
+    try t.expectEqual(120, col.y);
 }

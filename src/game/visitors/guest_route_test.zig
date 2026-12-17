@@ -365,3 +365,36 @@ test "visitors clear a player-driven work vehicle from rest in either direction,
         try t.expectEqual(g.S_QUEUE, k.getF(0, g.STATE));
     };
 }
+test "a leader and followers on different job chunks step aside and rejoin identically" {
+    if (comptime @import("builtin").single_threaded) return error.SkipZigTest;
+    defer park.world.shutdown();
+    var a = try setup(1024);
+    defer a.deinit();
+    var b = try setup(1024);
+    defer b.deinit();
+    const m = &park.world.get().map;
+    for (1..6) |x| _ = m.setCell(@intCast(2 * n + x), map.PATH, 0, 0, 0, false);
+    for ([_]*GuestBatch{ &a, &b }, [_]usize{ 1, 4 }) |batch, threads| {
+        try park.jobs.start(std.testing.io, threads);
+        defer park.jobs.halt();
+        const k = &batch.kernel;
+        for (0..1024) |i| {
+            const id: i64 = @intCast(i);
+            k.setF(id, g.STATE, g.S_WALK);
+            k.setF(id, g.ROUTE_VER, batch.version);
+            if (i / 256 == 0) continue;
+            k.setF(id, g.LEADER, @floatFromInt(255 - i % 256));
+            k.setF(id, g.SLOTX, -0.5);
+        }
+        batch.traffic = .fromSlice(&.{ 0, 5, 0, 0, 1.1 });
+        for (0..45) |tick| {
+            if (tick < 9) k.traffic.makeWay(0, 5, 1, 0, 1.1, 2.45, 0);
+            batch.step(dt);
+            if (tick == 6) {
+                try t.expect(g.int(k.getF(255, g.FLAGS)) & g.ASIDE != 0);
+                try t.expect(g.int(k.getF(256, g.FLAGS)) & g.ASIDE != 0);
+            }
+        }
+    }
+    try t.expectEqualSlices(u8, std.mem.sliceAsBytes(a.kernel.d), std.mem.sliceAsBytes(b.kernel.d));
+}
