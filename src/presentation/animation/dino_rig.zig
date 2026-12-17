@@ -436,7 +436,9 @@ pub const Rig = struct {
             state.clock.time = state.rng.float() * 10 - settle;
             state.clock.phase = state.rng.float() * tau;
             state.glance_s = state.rng.float() * 3;
-            if (action == .dead) state.fall = if (in.plan) |plan| @min(1, plan.dead_s * 1.2) else 1;
+            // Only play a fall when we saw the live animal. Decay age
+            // slows in a crowded reserve and cannot time the animation.
+            if (action == .dead) state.fall = 1;
         }
         state.heading = in.heading;
         var scratch: [data.max_bones]Joint = undefined;

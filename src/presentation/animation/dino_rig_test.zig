@@ -378,6 +378,8 @@ fn collapse(rig: *const Rig, model: *const data.Model, sp: Species, palette: []d
         var row = park.animals.defaultDino();
         row.walk = sp.walk_speed;
         row.flags = park.spatial.DEAD;
+        const plan: @import("../../game/dinosaurs/dinos.zig").Plan = .{ .dead_s = 0.5 };
+        input.plan = &plan;
         input.dino = &row;
         input.dt = 0;
         state = .{};

@@ -962,13 +962,14 @@ pub const Library = struct {
         // Convert Godot's row-major Transform3D to a column-major mat4.
         var transform: Mat = .{ o[0], o[4], o[8], 0, o[1], o[5], o[9], 0, o[2], o[6], o[10], 0, o[3], o[7], o[11], 1 };
         const distance2 = self.view.distance2(sphere.center);
-        if (scale > 0 and distance2 < 60 * 60) {
+        if (scale > 0 and (dead or distance2 < 60 * 60)) {
             const m = &park.world.get().map;
             const x, const y, const z = sphere.center;
             // A captured animal can be in flight or swimming.
             if (@abs(m.roadY(x, z) - y) < 0.12) {
                 const r = scale * 0.36;
-                const fade = std.math.clamp((60 * 60 - distance2) / (60 * 60 - 40 * 40), 0, 1);
+                // A settled carcass must stay put as the camera retreats.
+                const fade: f32 = if (dead) 1 else std.math.clamp((60 * 60 - distance2) / (60 * 60 - 40 * 40), 0, 1);
                 const adjust = 0.5 * fade / r;
                 const dx = (m.roadY(x + r, z) - m.roadY(x - r, z)) * adjust;
                 const dz = (m.roadY(x, z + r) - m.roadY(x, z - r)) * adjust;
