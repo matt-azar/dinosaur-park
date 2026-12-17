@@ -56,60 +56,68 @@ fn picture(c: Canvas, i: usize, x: f32, y: f32, w: f32, h: f32) !void {
     try font.quad(c.mesh, c.width, c.height, .{ x, y, w, h }, .{ font.office_x + 128 * f(i) + r[0], font.cards_y + r[1], r[2], r[3] }, 0xffffff);
 }
 
-fn pip(c: Canvas, card: rules.Card, x: f32, y: f32, size: f32, up: bool) !void {
-    const dy = if (up) size else -size;
-    try picture(c, card.suit(), x - size / 2, y - dy / 2, size, dy);
+// The number cards use one upright orientation for every pip.
+// Negative sizes turn the far index and the second court portrait.
+fn pip(c: Canvas, card: rules.Card, x: f32, y: f32, h: f32) !void {
+    const ratio = [_]f32{ 0.83, 0.86, 1, 0.85 };
+    const w = ratio[card.suit()] * h;
+    try picture(c, card.suit(), x - w / 2, y - h / 2, w, h);
 }
 
 fn symbols(c: Canvas, card: rules.Card, mid: f32, y: f32) !void {
     const n = card.rank();
-    if (n >= 11) return picture(c, n - 6, mid - 25, y + 18, 50, 76);
-    if (n == 1) return pip(c, card, mid, y + 56, 39, true);
-    if (n <= 3) {
-        try pip(c, card, mid, y + 32, 19, true);
-        if (n == 3) try pip(c, card, mid, y + 56, 19, true);
-        try pip(c, card, mid, y + 80, 19, false);
+    if (n >= 11) {
+        // The two portraits meet in the middle of the print. Give each
+        // end its own small emblem in the white corner of the frame.
+        try picture(c, n - 6, mid - 25, y + 17, 50, 78);
+        try pip(c, card, mid - 18.5, y + 26, 9);
+        try pip(c, card, mid + 18.5, y + 86, -9);
         return;
     }
-    const side: f32 = if (n >= 9) 13 else 16;
-    for ([_]f32{ mid - 18, mid + 18 }) |x| {
-        try pip(c, card, x, y + 29, side, true);
-        try pip(c, card, x, y + 83, side, false);
-        if (n >= 9) {
-            try pip(c, card, x, y + 47, side, true);
-            try pip(c, card, x, y + 65, side, false);
-        } else if (n >= 6) try pip(c, card, x, y + 56, side, true);
+    if (n == 1) return pip(c, card, mid, y + 56, if (card.suit() == 0) 40 else 18);
+
+    // The outside rows are in register across the entire deck.
+    const cy = y + 56;
+    const radius = 30;
+    const side = 16.5;
+    if (n <= 3) {
+        try pip(c, card, mid, cy - radius, side);
+        if (n == 3) try pip(c, card, mid, cy, side);
+        try pip(c, card, mid, cy + radius, side);
+        return;
     }
-    if (n == 5 or n == 9) try pip(c, card, mid, y + 56, side, true);
-    if (n == 7 or n == 8 or n == 10) try pip(c, card, mid, y + 41, side, true);
-    if (n == 8 or n == 10) try pip(c, card, mid, y + 71, side, false);
+    for ([_]f32{ mid - 16.5, mid + 16.5 }) |x| {
+        try pip(c, card, x, cy - radius, side);
+        try pip(c, card, x, cy + radius, side);
+        if (n >= 9) {
+            try pip(c, card, x, cy - 10, side);
+            try pip(c, card, x, cy + 10, side);
+        } else if (n >= 6) try pip(c, card, x, cy, side);
+    }
+    if (n == 5 or n == 9) try pip(c, card, mid, cy, side);
+    if (n == 7 or n == 8) try pip(c, card, mid, cy - 15, side);
+    if (n == 8) try pip(c, card, mid, cy + 15, side);
+    if (n == 10) {
+        try pip(c, card, mid, cy - 20, side);
+        try pip(c, card, mid, cy + 20, side);
+    }
+}
+
+fn corner(c: Canvas, card: rules.Card, x: f32, y: f32, dir: f32) !void {
+    const tint: u32 = if (card.red()) 0xde0b1c else 0x0c0e14;
+    const rank = f(card.rank() - 1);
+    try font.quad(c.mesh, c.width, c.height, .{ x + 2 * dir, y + 4 * dir, 16 * dir, 16 * dir }, .{ font.office_x + 64 * rank, font.ranks_y, 64, 64 }, tint);
+    if (card.rank() == 1 or card.rank() >= 11)
+        try pip(c, card, x + 10 * dir, y + 24 * dir, 9 * dir);
 }
 
 fn face(c: Canvas, card: rules.Card, x: f32, y: f32, mark: ?u32) !void {
-    try c.box(x + 1, y + 2, width, height, 6, edge);
-    if (mark) |tint| try c.box(x - 3, y - 3, width + 6, height + 6, 8, tint);
-    try c.box(x, y, width, height, 6, 0x303944);
-    try c.box(x + 1, y + 1, width - 2, height - 2, 5, paper);
-    const ranks = [_]Text{ "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K" };
-    const name = ranks[card.rank() - 1];
-    const color: u32 = if (card.red()) 0xbe1831 else ink;
-    const size: f32 = 15;
-    // Number cards carry exactly their rank in central pips. Only
-    // aces and court cards also identify the suit in the two corners.
-    for ([_]bool{ false, true }) |rotate| {
-        const start = c.mesh.vertices.items.len;
-        try c.text(x + 5, y + 4, name, size, color);
-        if (card.rank() == 1 or card.rank() > 10)
-            try pip(c, card, x + font.measure(name, size, .sans) + 15, y + 11, 14, true);
-        if (rotate) {
-            const cx = (2 * x + width) / c.width - 1;
-            const cy = 1 - (2 * y + height) / c.height;
-            for (c.mesh.vertices.items[start..]) |*v| {
-                v.pos[0] = 2 * cx - v.pos[0];
-                v.pos[1] = 2 * cy - v.pos[1];
-            }
-        }
-    }
+    try c.box(x + 1, y + 2, width, height, 5, edge);
+    if (mark) |tint| try c.box(x - 3, y - 3, width + 6, height + 6, 7, tint);
+    try c.box(x, y, width, height, 5, 0x121317);
+    try c.box(x + 1, y + 1, width - 2, height - 2, 4, 0xffffff);
+    try corner(c, card, x, y, 1);
+    try corner(c, card, x + width, y + height, -1);
     try symbols(c, card, x + width / 2, y);
 }
 
