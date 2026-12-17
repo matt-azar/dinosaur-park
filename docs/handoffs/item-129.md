@@ -3,9 +3,10 @@ Status: open
 
 ## Done
 
-- Claimed the two rendering files in `363e7d76`. Item-128 released the staff codec, bindings and font in `dd68285b`. The two management files wait for the Clay edits.
+- Claimed the two rendering files in `363e7d76`. Item-128 released the staff codec, bindings and font in `dd68285b`.
 - `2fdeb032` precomputed common ring and latitude directions and the fixed height and brush inputs for landscape paint.
-- Claimed staff records, controls and font in `1532e05b`. Shared the six optional OPS1 fields, checked font metrics and default bindings at compile time and generated the ordered controls lists.
+- Claimed staff records, controls and font in `1532e05b`. In `1b15607f`, shared the six optional OPS1 fields, checked font metrics and default bindings at compile time and generated the ordered controls lists.
+- Item-128 landed the Clay menus in `c8594992` and released the two files in `85b4031a`. Claimed them in `1d425341`. Kept the column layout, switched the controls list to the generated rows and resolved the two fixed lines of title lettering at compile time.
 
 ## Measured
 
@@ -29,7 +30,9 @@ Use the [isolated profile](../testing-flags.md) on dellpc with Dinosaur Park 0.4
 - `zig test src/presentation/rendering/land_paint.zig` passed texture wrapping and channel checks.
 - The focused native target passed 13 checks. Compared the original six staff writes against the new ones in a disposable codec test using three actors and all 64 combinations of optional details. The new reader recovered every field. The committed test pins the full fixture checksum from the old writer.
 - Used `park starter --save begin.save` from `1532e05b`, then `park run begin.save 900 --threads 1 --save after.save` with each ReleaseSafe build in separate output paths. Compared two 450-tick runs using `--threads 4`, resuming the halfway checkpoint. Both `cmp` and `park verify` passed.
+- In disposable builds, rejected a duplicate key, a missing page entry and a reserved key on both native and WebAssembly. Rejected incomplete kerning, face and title data, a missing K in PARK and a malformed staff tag.
+- On the NVIDIA GeForce GTX 1660 Ti, used `./play --shot-list` under the GPU lock with the Recovery models and the starter at tick 4,220. The 1440 × 810 Linux Debug captures matched byte for byte at High and Ultra between `227b2d31` and `1b15607f`.
 
 ## Left
 
-Connect the lists and title lettering to the new Clay menus once item-128 releases those two files. Complete integrated checks and independent review.
+Complete integrated checks and independent review.

@@ -229,14 +229,9 @@ fn controls(c: Canvas, body: frame.Body) !void {
     };
     try c.text(x, y + 81, note, 10, teal);
     const shortcuts = &c.ui.settings.shortcuts;
-    var rows: [bindings.ids.len]bindings.Id = undefined;
-    var count: usize = 0;
-    for (bindings.ids) |id| if (group.shows(id)) {
-        rows[count] = id;
-        count += 1;
-    };
-    const first = try body.scroll(c, count, page_size);
-    const end = @min(first + page_size, count);
+    const rows = group.actions();
+    const first = try body.scroll(c, rows.len, page_size);
+    const end = @min(first + page_size, rows.len);
     var boxes: [page_size]Rect = undefined;
     const heights: [page_size]f32 = @splat(30);
     clay.column(.{ .x = x, .y = y + 103, .w = body.w - 20, .h = 347 }, 5, &heights, &boxes);

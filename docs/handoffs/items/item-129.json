@@ -18,9 +18,9 @@
     "src/ui/management/title.zig"
   ],
   "risk": "saves",
-  "next": "Verify staff, controls, font and integration with item-128.",
+  "next": "Verify the integrated Clay menus on desktop and web and complete independent review.",
   "checkpoint": {
-    "revision": "2fdeb032a3e6fcf592468775deb171cbba384f7e",
-    "checks": "Matched all 479,952 vertices and 262,144 paint bytes. Mesh and texture tests passed."
+    "revision": "1b15607f67b3dbe68b034759b0880354fa0ce6b8",
+    "checks": "Matched all 64 OPS1 combinations and saves after one-worker and resumed four-worker runs. Passed focused tests, compile failure probes and both park comparisons."
   }
 }

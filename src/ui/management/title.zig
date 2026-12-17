@@ -217,12 +217,19 @@ test "title choices fit the smallest design with an expanded island picker" {
     }
 }
 
-fn wordmark(c: hud.Canvas, x: f32, y: f32, line: Text) !void {
+fn wordmark(c: hud.Canvas, x: f32, y: f32, comptime line: Text) !void {
     const atlas = @import("../../viewer/atlas.zig");
     const scale = 60 / @as(f32, atlas.title_cap);
+    const indices = comptime blk: {
+        var result: [line.len]usize = undefined;
+        for (line, &result) |letter, *i| {
+            i.* = std.mem.indexOfScalar(u8, atlas.title_letters, letter) orelse
+                @compileError("Missing title glyph " ++ &[1]u8{letter});
+        }
+        break :blk result;
+    };
     var pen = x;
-    for (line) |letter| {
-        const i = std.mem.indexOfScalar(u8, atlas.title_letters, letter) orelse unreachable;
+    for (indices) |i| {
         const g = atlas.title_glyphs[i];
         const tex = [4]f32{ g[0] - 2, g[1] - 2, g[2] + 4, g[3] + 4 };
         const left = pen + (g[4] - 2) * scale;
