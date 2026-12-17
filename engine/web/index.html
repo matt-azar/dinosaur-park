@@ -14,7 +14,8 @@
   h1 { color:#efbd68; font-size:clamp(32px,6vw,68px); letter-spacing:.025em; margin:0 0 20px }
   progress { width:min(350px,82vw); margin:auto; accent-color:#efbd68 }
   p { max-width:38rem; margin:16px auto 0 }
-  #notice { position:fixed; left:50%; bottom:8px; transform:translateX(-50%); background:#74321f; color:white; padding:8px 14px; border:1px solid #efbd68; line-height:1.3; border-radius:5px; width:max-content; max-width:85vw; text-align:center; cursor:pointer; font:inherit }
+  #notice { position:fixed; left:50%; bottom:clamp(54px,10vh,104px); transform:translateX(-50%); background:#74321f; color:white; padding:8px 32px 8px 14px; border:1px solid #efbd68; line-height:1.3; border-radius:5px; width:max-content; max-width:85vw; text-align:center; cursor:pointer; font:inherit }
+  #notice::after { content:"×"; position:absolute; top:50%; right:10px; transform:translateY(-50%); font-size:20px; color:#ffdeb0 }
 </style>
 <canvas tabindex="0" aria-label="Dinosaur Park" aria-busy="true"></canvas>
 <main aria-live="polite">
@@ -23,6 +24,6 @@
   <p>Preparing the island…</p>
 </main>
 <input type="file" accept=".save" hidden>
-<button id="notice" aria-live="assertive" hidden></button>
+<button id="notice" title="Dismiss message" aria-live="assertive" hidden></button>
 <script type="module" src="game.mjs"></script>
 </html>

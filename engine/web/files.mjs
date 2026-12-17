@@ -20,6 +20,7 @@ const request = req => new Promise((resolve, reject) => {
 export class Profile {
   constructor(failure) {
     this.pending = 0
+    this.temporary = false
     this.failure = failure
     this.failed = false
   }
@@ -41,10 +42,17 @@ export class Profile {
   }
   commit(changes) {
     if (!changes.size) return
-    if (!this.db || this.failed) {
-      this.failure('Your changes are temporary.')
-      return
+    // A completed write in the in-memory filesystem may still be lost if
+    // IndexedDB rejects it. Guard the tab for parks and custom designs,
+    // without prompting just because a setting or a score couldn't stick.
+    const park = [...changes].some(([name, data]) => data && name.endsWith('.dps'))
+    const design = [...changes].some(([name, data]) => data && name.startsWith('profile/designs/'))
+    const failed = reason => {
+      this.failed = true
+      this.temporary ||= park || design
+      this.failure(reason, park, design)
     }
+    if (!this.db || this.failed) return failed('')
     // Compare within the same write transaction. Two tabs cannot replace
     // each other's snapshots, even when advisory browser locks are absent.
     const before = this.revision++
@@ -55,8 +63,9 @@ export class Profile {
       tx.oncomplete = () => { this.pending-- }
       tx.onabort = () => {
         this.pending--
-        if (!this.failed) this.failure(tx.error?.message || 'Another tab changed your saves.')
-        this.failed = true
+        const reason = tx.error?.name === 'QuotaExceededError' ? 'Browser storage is full.'
+          : tx.error ? 'The browser could not finish saving.' : 'Another tab changed your saves.'
+        failed(this.failed ? '' : reason)
       }
       const read = store.get('revision')
       read.onsuccess = () => {
@@ -67,9 +76,8 @@ export class Profile {
         }
         store.put(before + 1, 'revision')
       }
-    } catch (error) {
-      this.failed = true
-      this.failure(error.message)
+    } catch {
+      failed('The browser could not finish saving.')
     }
   }
 }

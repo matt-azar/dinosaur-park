@@ -91,6 +91,11 @@ export fn inputBuffer() usize {
 export fn input(kind: u32, code: u32, mods: u16, x: f32, y: f32, dx: f32, dy: f32, repeat: bool, len: usize) void {
     if (len <= text.len) sdl.event(kind, code, mods, x, y, dx, dy, repeat, text[0..len]);
 }
+// The browser commits the virtual filesystem after the frame. Replace
+// the local success toast if its backing transaction cannot be saved.
+export fn temporarySave() void {
+    scene.ui.message("Saved in this tab only. Export to keep this park.");
+}
 export fn typing() bool {
     return sdl.window.typing;
 }

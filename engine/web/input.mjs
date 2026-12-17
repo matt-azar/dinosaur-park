@@ -157,7 +157,9 @@ export function controls(canvas, files, warn) {
           event(0, 27)
         }
       })
-      canvas.focus()
+      // Embedded players get keyboard focus on the first click. Do not
+      // ask a cross-origin host to yield focus while it is still loading.
+      if (window === window.top) canvas.focus()
     },
   }
 }

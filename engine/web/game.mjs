@@ -10,8 +10,13 @@ const status = document.querySelector('p')
 const notice = document.querySelector('#notice')
 const files = new Files()
 const input = controls(canvas, files, warn)
-const profile = new Profile(reason => {
-  warn('Local saves unavailable. Export your park before closing. ' + reason)
+let current
+const profile = new Profile((reason, park, design) => {
+  if (park) current?.temporarySave()
+  const advice = design && !park
+    ? 'Copy design preserves the rules. Island edits are temporary.'
+    : 'Use Load park → Export before closing.'
+  warn([reason, 'Changes only last in this tab.', advice].filter(Boolean).join(' '))
 })
 let stopped = false, sound, fault = ''
 notice.onclick = () => { notice.hidden = true; canvas.focus() }
@@ -63,9 +68,12 @@ async function run() {
   setSize()
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fatal(new Error('The graphics context was lost.')) })
   window.addEventListener('beforeunload', e => {
-    if (profile.pending) { e.preventDefault(); e.returnValue = '' }
+    if (profile.pending || profile.temporary) { e.preventDefault(); e.returnValue = '' }
   })
-  const profileReady = profile.load(files).catch(error => { profile.failed = true; profile.failure(error.message) })
+  const profileReady = profile.load(files).catch(() => {
+    profile.failed = true
+    profile.failure('Local saves are unavailable.')
+  })
   const gameReady = get('park.wasm').then(bytes => WebAssembly.compile(bytes))
   const artReady = get('models.dpk').then(bytes => files.add('models.dpk', bytes))
   const content = await json('assets.json')
@@ -87,6 +95,7 @@ async function run() {
   if (!game.boot(canvas.width, canvas.height, files.nodes.has('starter.save'), files.nodes.has('showcase.save'))) throw new Error(fault)
   for (const key of files.nodes.keys()) if (key.startsWith('assets/sounds/')) files.nodes.delete(key)
   sound = speakers(game, warn)
+  current = game
   input.connect(game, sound)
   loading.hidden = true
   canvas.setAttribute('aria-busy', 'false')
