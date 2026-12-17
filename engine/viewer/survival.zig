@@ -27,6 +27,10 @@ pub const Tool = enum { rifle, timber, spear, darts, build };
 pub const Ui = struct {
     held: Tool = .rifle,
     aiming: bool = false,
+    mark_end: u64 = 0,
+    mark_color: u32 = 0,
+    danger_end: u64 = 0,
+    danger_yaw: f64 = 0,
     previous: Tool = .timber,
     build: play.Build = .fence,
     locker: bool = false,
@@ -243,6 +247,51 @@ pub fn ready(ui: *hud.Ui, s: *const Sim) bool {
     return q.aiming;
 }
 
+pub fn notify(ui: *hud.Ui, s: *const Sim, e: @import("../events.zig").Event) void {
+    if (!s.isReserve() or s.scenario.playingAnimal()) return;
+    const q = &ui.survival;
+    if (e.kind == .survival_hurt) {
+        const h = e.subject orelse return;
+        if (h.kind != .dinosaur or !s.population.?.registry.contains(h)) return;
+        const d = s.population.?.herd.kernel.dinoRow(h.index);
+        q.danger_yaw = std.math.atan2(d.x - s.owner.x, d.z - s.owner.z);
+        q.danger_end = e.tick + 20;
+    } else if (e.kind == .survival_action) {
+        q.mark_color = if (std.mem.eql(u8, e.detail, "game_hit")) warm else if (std.mem.eql(u8, e.detail, "game_down")) orange else if (std.mem.eql(u8, e.detail, "darted")) 0x90ef9d else return;
+        q.mark_end = e.tick + 7;
+    }
+}
+
+fn feedback(c: Canvas, s: *const Sim) !void {
+    const q = &c.ui.survival;
+    const x = c.width * 0.5;
+    const y = c.height * 0.5;
+    if (q.mark_end > s.time.tick) {
+        for ([_]f32{ -1, 1 }) |dx| for ([_]f32{ -1, 1 }) |dy| {
+            for (0..7) |i| {
+                const z = f(i) + 6;
+                try c.rect(x + dx * z - 1, y + dy * z - 1, 2, 2, q.mark_color);
+            }
+        };
+    }
+    if (q.danger_end > s.time.tick) {
+        const yaw: f32 = @floatCast(s.owner.yaw - q.danger_yaw);
+        for (0..19) |i| {
+            const a = yaw + (f(i) - 9) * 0.043;
+            try c.box(x + @sin(a) * 59 - 2, y - @cos(a) * 59 - 2, 4, 4, 2, 0xf06449);
+        }
+    }
+    if (!q.aiming) return;
+    const g = &s.survival.gear;
+    var buf: [64]u8 = undefined;
+    const label: Text = if (g.gasp > 0) "Catching your breath" else if (play.gear.holding(g)) "Holding your breath" else try print(&buf, "Hold {s} to steady", .{c.ui.settings.label(sdl.SDLK_LCTRL)});
+    const yy = @min(c.height - 208, y + c.height * 0.22);
+    try c.box(x - 81, yy, 162, 28, 5, dark);
+    try c.centered(x - 79, yy + 3, 158, label, 10, warm);
+    try c.rect(x - 60, yy + 19, 120, 4, 0x101910);
+    if (g.lungs > 0) try c.rect(x - 60, yy + 19, 120 * f(g.lungs) / 225, 4, if (g.gasp > 0) orange else sage);
+}
+
 pub fn applied(ui: *hud.Ui, s: *const Sim, action: play.Action) void {
     switch (action) {
         .make_spear => choose(ui, .spear),
@@ -298,6 +347,7 @@ fn ribbon(c: Canvas, y: f32, text: Text, color: u32) !void {
 }
 
 pub fn tools(c: Canvas, s: *const Sim) !void {
+    try feedback(c, s);
     const control = &c.ui.survival;
     const l = &s.survival.life;
     const bag = &l.pack;

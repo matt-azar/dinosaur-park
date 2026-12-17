@@ -2,6 +2,8 @@
 //! panel as the shipping game. Render live goals from the actual rules.
 const std = @import("std");
 const levels = @import("../scenario.zig");
+const list = @import("../scenarios/list.zig");
+const Preferences = @import("preferences.zig").Preferences;
 const records = @import("../achievements.zig");
 const designs = @import("designs.zig");
 const edits = @import("designs_form.zig");
@@ -135,7 +137,7 @@ pub fn browse(c: Canvas) !void {
                 if (!row.saved or row.broken or row.key.id.mission() != (u.page == .missions)) continue;
                 if (slot >= u.offset) {
                     const def = row.spec.definition(row.key.id);
-                    try card(c, &def, row.key.variant, x + 14, y + 88 + 204 * f(slot - u.offset), inner);
+                    try card(c, &def, row, x + 14, y + 88 + 204 * f(slot - u.offset), inner);
                 }
                 slot += 1;
             }
@@ -187,14 +189,46 @@ fn preview(c: Canvas, x: f32, y: f32, width: f32, text: Text) !void {
     }
 }
 
-fn card(c: Canvas, def: *const levels.Definition, variant: ?u32, x: f32, y: f32, width: f32) !void {
+// The title has no world to count. Avoid claiming the original herd still
+// exists on a saved island and show the real census when the island opens.
+fn briefing(buf: []u8, def: *const levels.Definition, keys: *const Preferences, pickup: u32, edited_island: bool, census: ?u32) !Text {
+    const original = std.mem.eql(u8, def.brief, def.id.definition().brief);
+    if (def.id == .stray) {
+        if (original) {
+            var time: [24]u8 = undefined;
+            const wait: Text = switch (pickup) {
+                120 => "two minutes",
+                1 => "one second",
+                else => try print(&time, "{d} seconds", .{pickup}),
+            };
+            return print(buf, list.stray_brief, .{ keys.label('4'), wait });
+        }
+        // Preserve an author's prose. The shipping placeholder names the
+        // current key even after editing the surrounding description.
+        const key = "(key 4)";
+        if (std.mem.find(u8, def.brief, key)) |at| return print(buf, "{s}(key {s}){s}", .{ def.brief[0..at], keys.label('4'), def.brief[at + key.len ..] });
+    }
+    if (original and (def.id == .cull or def.id == .pig)) {
+        const detail: Text = if (def.id == .cull) list.cull_brief else list.pig_brief;
+        const count = census orelse return if (edited_island) detail else def.brief;
+        if (count == 1) return print(buf, "One carnivore roams this island. {s}", .{detail});
+        return print(buf, "{d} carnivores roam this island. {s}", .{ count, detail });
+    }
+    return def.brief;
+}
+
+fn card(c: Canvas, def: *const levels.Definition, practice: ?*const designs.Entry, x: f32, y: f32, width: f32) !void {
+    const variant = if (practice) |entry| entry.key.variant else null;
     try c.box(x, y, width, 196, 6, rule);
     try c.box(x + 1, y + 1, width - 2, 194, 5, 0xf8edcf);
     try design_ui.fit(c, x + 10, y + 9, if (width > 543) width - 294 else width - 20, def.title, 17, dark, .serif);
     const nickname = def.lesson;
     if (width > 543) try c.centered(x + width - 273, y + 14, 267, nickname, 11, ink);
     try design_ui.wrap(c, x + 11, y + 36, width - 22, def.goal, 2, 21, 12, ink);
-    try preview(c, x + 11, y + 80, width - 22, def.brief);
+    var body: [680]u8 = undefined;
+    const pickup = if (practice) |entry| entry.spec.rules.pickup else levels.custom.Rules.init(def.id).pickup;
+    const edited = if (practice) |entry| entry.island else false;
+    try preview(c, x + 11, y + 80, width - 22, try briefing(&body, def, &c.ui.settings, pickup, edited, null));
     var buf: [160]u8 = undefined;
     var tmp: [48]u8 = undefined;
     const ticks = c.ui.awards.record(def.id);
@@ -255,9 +289,19 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
         try c.button(x + 188, y + 306, 166, 38, "Try another", .{ .challenge = .choose }, false);
         try c.button(x + 364, y + 306, 206, 38, if (st.mission()) "Return to title" else "Keep managing", if (st.mission()) .to_title else .{ .challenge = .keep_playing }, false);
     } else {
-        try design_ui.wrap(c, x + 22, y + 145, width - 44, def.brief, 7, 17, 12, ink);
+        var body: [680]u8 = undefined;
+        const count = if (st.id == .cull or st.id == .pig) @import("../mission.zig").hunters(w).count else null;
+        const brief = try briefing(&body, &def, &c.ui.settings, st.rules().pickup, st.practice, count);
+        try design_ui.wrap(c, x + 22, y + 145, width - 44, brief, 7, 17, 12, ink);
+        if (st.mission() and !st.practice) {
+            const best = c.ui.awards.record(st.id);
+            var tmp: [48]u8 = undefined;
+            try c.text(x + 386, y + 20, try print(&buf, "Best time    {s}", .{if (best == 0) "none yet" else levels.timeText(&tmp, best)}), 13, green);
+        } else if (st.id == .stray and std.mem.find(u8, brief, "(key ") == null) {
+            try c.text(x + 386, y + 20, try print(&buf, "Darts    {s}", .{c.ui.settings.label('4')}), 13, green);
+        }
         const deadline = st.rules().deadline;
-        try c.text(x + 22, y + 270, if (deadline != 0) try print(&buf, "Finish within {d} seconds. Practice leaves records unchanged.", .{deadline}) else if (st.mission()) "Missions use a timer and restart from the beginning." else if (st.practice) "This is a practice run." else "You can save the exercise and finish it later.", 12, green);
+        try c.text(x + 22, y + 270, if (deadline != 0) try print(&buf, "Finish within {d} seconds. Practice leaves records unchanged.", .{deadline}) else if (st.practice) "Practice leaves records unchanged." else if (st.mission()) "Missions use a timer and restart from the beginning." else "You can save the exercise and finish it later.", 12, green);
         try c.button(x + 22, y + 306, 200, 38, if (ready) "Begin" else "Resume", .{ .challenge = if (ready) .begin else .keep_playing }, true);
         try c.button(x + 232, y + 306, 158, 38, "Try another", .{ .challenge = .choose }, false);
         try c.button(x + 400, y + 306, 170, 38, "Return to title", .to_title, false);
@@ -273,4 +317,22 @@ pub fn objective(c: Canvas, w: *const Sim) !void {
     try c.plate(x, y, width, 39);
     try c.centered(x + 8, y + 13, width - 109, levels.line(w, &buf), 13, ink);
     try c.button(x + width - 97, y + 5, 91, 29, "Objective", .{ .challenge = .summary }, false);
+}
+
+test "mission briefings follow active keys, pickup time and island population" {
+    const t = std.testing;
+    var keys = Preferences{};
+    var body: [680]u8 = undefined;
+    const stray = levels.Id.stray.definition();
+    try t.expectEqualStrings(stray.brief, try briefing(&body, stray, &keys, 120, false, null));
+    try keys.bind(std.mem.indexOfScalar(u32, &keys.keys, '4').?, 'k');
+    const text = try briefing(&body, stray, &keys, 35, true, null);
+    try t.expect(std.mem.find(u8, text, "(key K)") != null and std.mem.find(u8, text, "35 seconds") != null);
+    var custom = stray.*;
+    custom.brief = "Pick up Jessica (key 4).";
+    try t.expectEqualStrings("Pick up Jessica (key K).", try briefing(&body, &custom, &keys, 1, true, null));
+    const patrol = levels.Id.cull.definition();
+    try t.expectEqualStrings(list.cull_brief, try briefing(&body, patrol, &keys, 0, true, null));
+    try t.expect(std.mem.startsWith(u8, try briefing(&body, patrol, &keys, 0, true, 7), "7 carnivores roam"));
+    try t.expect(std.mem.startsWith(u8, try briefing(&body, levels.Id.pig.definition(), &keys, 0, true, 1), "One carnivore roams"));
 }

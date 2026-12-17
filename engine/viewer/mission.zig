@@ -96,6 +96,13 @@ pub fn world(mesh: *geo.Mesh, s: *const Simulation, models: ?*Library) !void {
         const a = @import("../animal_control.zig").stockAt(s, st.stock) orelse return;
         return @import("wild_splash.zig").swimmer(mesh, s, a);
     }
+    // Jessica's release point uses the same flag as Summit in the editor.
+    // Remove it on Begin so finding her still depends on the collar.
+    if (st.id == .stray and st.status == .editing) {
+        const m = &park.world.get().map;
+        const at = m.cellCenter(@rem(st.goal, m.n), @divTrunc(st.goal, m.n));
+        return pole(mesh, .{ as32(at.x), as32(m.groundY(at.x, at.z)), as32(at.z) }, 0);
+    }
     if (st.id != .rex and st.id != .summit) return;
     const target = scenario.marker(s) orelse return;
     const at = geo.Vec{ as32(target.x), as32(target.y), as32(target.z) };

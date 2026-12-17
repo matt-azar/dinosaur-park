@@ -35,6 +35,9 @@ const Dart = struct {
     wait: u8 = 0,
 };
 pub const State = struct {
+    steady: bool = false,
+    lungs: u8 = 225,
+    gasp: u8 = 0,
     dart_cycle: u8 = 0,
     darts: [4]Dart = @splat(.{}),
     loaded: u8 = full,
@@ -51,6 +54,7 @@ pub const State = struct {
     best: u32 = 0,
 
     pub fn validate(g: *const State, s: *const Sim) !void {
+        if (g.lungs > 225 or g.gasp > 23) return error.InvalidBreath;
         if (g.dart_cycle > 38 or (g.dart_cycle != 0 and s.scenario.id != .stray)) return error.InvalidGear;
         for (g.darts) |dart| {
             if (dart.target) |h| {
@@ -73,6 +77,9 @@ pub const State = struct {
         g.best = @max(g.best, g.current.total());
         g.current = .{};
         g.axe = 0;
+        g.steady = false;
+        g.lungs = 225;
+        g.gasp = 0;
         g.jab = 0;
         if (rescued) g.* = .{ .previous = g.previous, .best = g.best };
     }
@@ -118,6 +125,7 @@ pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
             g.collect();
         },
         .reload => try g.startReload(),
+        .steady => |pressed| g.steady = pressed,
         .fire => |aimed| try fire(s, &s.owner, aimed, e),
         .dart => |aimed| try sendDart(s, aimed, e),
         .thrust, .throw_spear => {
@@ -137,6 +145,13 @@ pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
 pub fn advance(s: *Sim) void {
     const g = &s.survival.gear;
     if (s.scenario.id == .stray) advanceDarts(s);
+    if (s.owner.mode != .foot or s.owner.dead or s.owner.swimming or s.survival.life.asleep) g.steady = false;
+    // At 15 Hz a full hold takes five seconds and recovery takes three.
+    g.gasp -|= 1;
+    if (holding(g)) {
+        g.lungs -|= 3;
+        if (g.lungs == 0) g.gasp = 23;
+    } else g.lungs = @min(225, g.lungs + 5);
     g.axe -|= 1;
     g.jab -|= 1;
     g.cycle -|= 1;
@@ -157,12 +172,38 @@ pub fn advance(s: *Sim) void {
     }
 }
 
+pub fn holding(g: *const State) bool {
+    return g.steady and g.gasp == 0 and g.lungs > 0;
+}
+
+pub const Offset = struct { yaw: f64 = 0, pitch: f64 = 0 };
+
+// This offset is shared by the camera and game hit test. Keep the look
+// input unmodified so the view cannot drift when the button is released.
+pub fn sway(s: *const Sim) Offset {
+    const g = &s.survival.gear;
+    const p = &s.owner;
+    const t = @as(f64, @floatFromInt(s.time.tick)) * dt;
+    var amp: f64 = switch (p.stance) {
+        .stand => 0.0035,
+        .crouch => 0.002,
+        .prone => 0.0007,
+    };
+    if (p.speed > 0.1) amp *= 3;
+    if (holding(g)) amp *= 0.12 else if (g.gasp > 0) amp *= 2.5;
+    return .{
+        .yaw = (@sin(t * 0.9) * 0.6 + @sin(t * 2.3) * 0.25) * amp,
+        .pitch = (@sin(t * 1.3 + 0.7) * 0.8 + @sin(t * 3.1) * 0.2) * amp,
+    };
+}
+
 fn sight(s: *Sim, p: *const Owner, aimed: bool) wild.Line {
     const spread: f64 = if (aimed) 0.0012 else if (p.speed > 0.1) 0.125 else 0.05;
     const life = &s.survival.life;
     const angle = 2 * std.math.pi * life.random(s.time.tick);
     const offset = spread * @sqrt(life.random(s.time.tick));
-    return wild.Line.from(p, @cos(angle) * offset, @sin(angle) * offset);
+    const motion = if (aimed) sway(s) else Offset{};
+    return wild.Line.from(p, motion.yaw + @cos(angle) * offset, motion.pitch + @sin(angle) * offset);
 }
 
 fn fire(s: *Sim, p: *const Owner, aimed: bool, e: *Event) !void {

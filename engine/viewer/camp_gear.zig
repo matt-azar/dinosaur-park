@@ -70,9 +70,9 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("hud.zig").Ui, s:
         try rod(mesh, models, if (g.spear == .flying) add(here, mul(v, @floatCast((alpha - 1) / 15))) else here, dir);
     }
     if (p.mode != .foot or p.dead or p.swimming or s.survival.life.asleep) return;
-    const yaw: f32 = @floatCast(p.yaw);
     const first = orbit.distance < 0.64;
-    const pitch: f32 = if (first) @floatCast(p.pitch) else 0;
+    const yaw: f32 = if (first) orbit.yaw - std.math.pi else @floatCast(p.yaw);
+    const pitch: f32 = if (first) -orbit.pitch else 0;
     const left: Vec = .{ @cos(yaw), 0, -@sin(yaw) };
     const dir: Vec = .{ @sin(yaw) * @cos(pitch), @sin(pitch), @cos(yaw) * @cos(pitch) };
     const top = cross(dir, left);

@@ -147,7 +147,7 @@ pub const Rules = struct {
             .five_star => return fmt(buf, "Earn {d} stars from at least {d} reviews by the end of day {d}.", .{ r.stars, r.reviews, r.days }),
             .pig => if (r.survive != 0) return fmt(buf, "Survive {d} seconds as a feral pig.", .{r.survive}),
             .summit => return fmt(buf, "Reach the mountaintop within {d} m of the flag without dying.", .{r.radius}),
-            .stray => return fmt(buf, "Find and settle the stray. Keep her alive for {d} seconds until the rangers arrive.", .{r.pickup}),
+            .stray => return fmt(buf, "Follow Jessica's collar, dart her and keep her alive until the rangers arrive in {d} {s}.", .{ r.pickup, if (r.pickup == 1) @as(Text, "second") else "seconds" }),
             .none => return error.UnknownScenario,
             else => {},
         }

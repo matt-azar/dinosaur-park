@@ -554,6 +554,7 @@ const Scene = struct {
         if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
         while (stream.pop()) |event| {
             self.audio.event(event);
+            camp_ui.notify(&self.ui, self.world, event);
             if (event.kind == .owner and event.subject != null and (event.subject.?.kind != .vehicle or std.mem.eql(u8, event.detail, "crew_talk") or std.mem.eql(u8, event.detail, "crew_fresh"))) {
                 if (self.audio.reply(self.world, event.subject.?, event.detail)) |line| {
                     self.ui.message(line);
@@ -1033,6 +1034,7 @@ const Scene = struct {
     }
 
     fn ownerKey(self: *Scene, code: u32) !bool {
+        if ((code == sdl.SDLK_LCTRL or code == sdl.SDLK_RCTRL) and self.ui.survival.aiming) return true;
         if (code == sdl.SDLK_F and self.ui.panel == .none and self.world.owner.mode == .room and !self.world.survival.life.asleep and self.world.story.talk == null) {
             _ = self.issueOwner(.use);
             return true;
@@ -2231,6 +2233,10 @@ const Scene = struct {
             const ctrl = self.held(sdl.SDLK_LCTRL) or self.held(sdl.SDLK_RCTRL);
             const shift = self.held(sdl.SDLK_LSHIFT) or self.held(sdl.SDLK_RSHIFT);
             const free = self.freePointer();
+            if (self.world.isReserve() and p.mode == .foot and !p.swimming and !self.world.survival.life.asleep) {
+                const steady = !free and ctrl and ui.survival.aiming;
+                if (steady != self.world.survival.gear.steady) self.campCommand(.{ .steady = steady });
+            }
             try owner.steer(self.world, .{
                 .forward = if (free) 0 else -dz,
                 .side = if (free) 0 else dx,

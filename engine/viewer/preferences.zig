@@ -5,12 +5,38 @@ const std = @import("std");
 
 pub const Distance = enum { meters, yards, feet };
 pub const Height = enum { meters, feet };
-pub fn length(buf: []u8, meters: f64, unit: anytype) []const u8 {
+fn distance(meters: f64, unit: anytype) struct { value: f64, label: []const u8 } {
     const feet = unit == .feet;
     const yards = if (comptime @TypeOf(unit) == Distance) unit == .yards else false;
     const factor: f64 = if (feet) 1.0 / 0.3048 else if (yards) 1.0 / 0.9144 else 1;
     const label: []const u8 = if (feet) "ft" else if (yards) "yd" else "m";
-    return std.fmt.bufPrint(buf, "{d:.1} {s}", .{ meters * factor, label }) catch "";
+    return .{ .value = meters * factor, .label = label };
+}
+
+pub fn length(buf: []u8, meters: f64, unit: anytype) []const u8 {
+    const d = distance(meters, unit);
+    return std.fmt.bufPrint(buf, "{d:.1} {s}", .{ d.value, d.label }) catch "";
+}
+
+/// Units.dist rounds to the selected display unit. This matters for the
+/// collar signal, which deliberately gives only a rough distance.
+pub fn steppedDistance(buf: []u8, meters: f64, unit: Distance, step: u16) []const u8 {
+    const d = distance(meters, unit);
+    const size: f64 = @floatFromInt(@max(step, 1));
+    const n: u64 = @intFromFloat(@round(@abs(d.value) / size) * size);
+    const sign: []const u8 = if (d.value < 0 and n != 0) "-" else "";
+    if (n >= 1000) return std.fmt.bufPrint(buf, "{s}{d},{d:0>3} {s}", .{ sign, n / 1000, n % 1000, d.label }) catch "";
+    return std.fmt.bufPrint(buf, "{s}{d} {s}", .{ sign, n, d.label }) catch "";
+}
+
+test "collar distance rounds after converting to the selected units" {
+    const t = std.testing;
+    var buf: [32]u8 = undefined;
+    try t.expectEqualStrings("150 m", steppedDistance(&buf, 173, .meters, 50));
+    try t.expectEqualStrings("200 yd", steppedDistance(&buf, 173, .yards, 50));
+    try t.expectEqualStrings("550 ft", steppedDistance(&buf, 173, .feet, 50));
+    try t.expectEqualStrings("190 ft", steppedDistance(&buf, 58, .feet, 5));
+    try t.expectEqualStrings("1,050 ft", steppedDistance(&buf, 320, .feet, 1));
 }
 const scan = 1 << 30;
 const escape = 27;
@@ -49,7 +75,7 @@ pub const actions = [_]Action{
     .{ .title = "High fence or call pilot", .key = 'h' },
     .{ .title = "Tour track", .key = 'k' },
     .{ .title = "Trees", .key = 't' },
-    .{ .title = "Rocks", .key = 'g' },
+    .{ .title = "Rocks / helicopter gun", .key = 'g' },
     .{ .title = "Raise ground", .key = 'u' },
     .{ .title = "Lower ground", .key = 'j' },
     .{ .title = "Level ground", .key = 'l' },
@@ -57,7 +83,7 @@ pub const actions = [_]Action{
     .{ .title = "Bulldoze", .key = 'x' },
     .{ .title = "Bulldoze (alt)", .key = 127 },
     .{ .title = "Measure", .key = 'b' },
-    .{ .title = "Toggle running", .key = scan + 224 },
+    .{ .title = "Run / hold breath", .key = scan + 224 },
     .{ .title = "Toggle running (alt)", .key = scan + 57 },
     .{ .title = "Toggle running (alt)", .key = scan + 228 },
     .{ .title = "Crouch while held", .key = scan + 225 },
@@ -69,7 +95,7 @@ pub const actions = [_]Action{
     .{ .title = "Previous selection", .key = 8 },
     .{ .title = "Step one tick", .key = '.' },
     .{ .title = "Next animal", .key = 'y' },
-    .{ .title = "Pack gate", .key = '4' },
+    .{ .title = "Darts / pack gate", .key = '4' },
     .{ .title = "Pack fire", .key = '5' },
     .{ .title = "Pack cabin", .key = '6' },
     .{ .title = "Pack lookout", .key = '7' },

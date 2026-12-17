@@ -106,7 +106,10 @@ pub const Controls = struct {
         const pitch: f32 = @floatCast(-p.pitch);
         orbit.* = .{ .extent = orbit.extent, .distance = 0, .target = eye, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
         if (ctrl.aim) {
-            orbit.vertical_fov = 54.8;
+            const offset = @import("../survival_gear.zig").sway(s);
+            orbit.yaw += @floatCast(offset.yaw);
+            orbit.pitch -= @floatCast(offset.pitch);
+            orbit.vertical_fov = 70.0 / 1.35;
             return;
         }
         if (p.first) return;

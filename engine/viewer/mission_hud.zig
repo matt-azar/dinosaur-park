@@ -8,6 +8,7 @@ const play = @import("../mission.zig");
 const Simulation = @import("../simulation.zig").Simulation;
 const pi = std.math.pi;
 const Text = []const u8;
+const prefs = @import("preferences.zig");
 const print = std.fmt.bufPrint;
 const dark = 0x202c26;
 const warm = 0xffffec;
@@ -32,7 +33,20 @@ fn f32of(v: f64) f32 {
 fn heading(s: *const Simulation) f64 {
     return if (s.scenario.playingAnimal()) s.scenario.input.yaw else s.owner.yaw;
 }
-fn clock(c: Canvas, s: *const Simulation) !void {
+fn caption(buf: []u8, unit: prefs.Distance, st: *const scenario.State, d: play.Body, mark: play.Mark, where: enum { clock, compass }) !Text {
+    // The CLI marker's meters are already rounded. Use the actual positions
+    // here so switching to feet or yards does not round the signal twice.
+    const flat = std.math.hypot(mark.x - d.x, mark.z - d.z);
+    const meters = if (where == .clock and st.id == .rex) std.math.hypot(flat, mark.y - d.y) else flat;
+    const collar = st.id == .stray and st.phase != .waiting;
+    const step: u16 = if (mark.approximate) 50 else if (collar) 5 else 1;
+    var tmp: [36]u8 = undefined;
+    const far = prefs.steppedDistance(&tmp, meters, unit, step);
+    if (where == .clock and st.id == .summit) return print(buf, "{s} to the flag", .{far});
+    return print(buf, "{s} {s}{s}", .{ mark.label, if (mark.approximate) @as(Text, "about ") else "", far });
+}
+
+fn clock(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void {
     var buf: [128]u8 = undefined;
     const st = &s.scenario;
     const w: f32 = if (c.width < 800) 184 else 212;
@@ -43,7 +57,12 @@ fn clock(c: Canvas, s: *const Simulation) !void {
     const deadline = st.rules().deadline;
     try c.box(10, 60, w, if (best > 0 or deadline != 0) 69 else 50, 4, dark);
     try c.centered(10, 64, w, scenario.timeText(&buf, st.elapsed), 23, warm);
-    try c.centered(10, 92, w, scenario.line(s, &buf), 12, sage);
+    const show_distance = st.id == .summit or st.id == .rex or (st.id == .stray and st.phase == .find);
+    const line = if (show_distance and target != null)
+        try caption(&buf, c.ui.settings.dist_unit, st, d, target.?, .clock)
+    else
+        scenario.line(s, &buf);
+    try c.centered(10, 92, w, line, 12, sage);
     if (deadline != 0) {
         var b: [40]u8 = undefined;
         const remaining = @as(u64, deadline) * @import("../clock.zig").HZ -| st.elapsed;
@@ -74,7 +93,7 @@ fn compass(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !v
     try c.box(x + wide + 4, 10, 42, 28, 3, dark);
     try c.centered(x + wide + 4, 18, 42, try print(&buf, "{d:0>3}", .{degrees % 360}), 12, warm);
     const mark = target orelse return;
-    if (mark.meters < 3) return;
+    if (std.math.hypot(mark.x - d.x, mark.z - d.z) < 3) return;
     const a = f32of(std.math.atan2(d.x - mark.x, mark.z - d.z));
     const off = @mod(a - head + pi, 2 * pi) - pi;
     const side = @abs(off) > span / 2;
@@ -87,7 +106,7 @@ fn compass(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !v
         try c.tri(.{ u, 39 }, .{ u - 6, 48 }, .{ u + 6, 48 }, rgb);
         const left = std.math.clamp(u - 68, x, x + wide - 136);
         try c.box(left, 50, 136, 20, 3, dark);
-        try c.centered(left, 54, 136, try print(&buf, "{s}  {s}{d:.0} m", .{ mark.label, if (mark.approximate) "about " else "", mark.meters }), 11, rgb);
+        try c.centered(left, 54, 136, try caption(&buf, c.ui.settings.dist_unit, &s.scenario, d, mark, .compass), 11, rgb);
     }
 }
 
@@ -191,7 +210,7 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     if (!s.scenario.mission() or s.scenario.status != .running) return;
     const d = scenario.body(s) orelse return;
     const mark = scenario.marker(s);
-    try clock(c, s);
+    try clock(c, s, d, mark);
     try compass(c, s, d, mark);
     if (s.scenario.playingAnimal()) try animal(c, s, d) else try @import("survival.zig").status(c, s);
     try map(c, s, d, mark);

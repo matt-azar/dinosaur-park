@@ -2,6 +2,7 @@
 //! in exercise plans are relative to the landing column and the south edge.
 //! Values and wording are from Exercises.LIST, Exercises.KITS and Missions.LIST.
 const Text = []const u8;
+const format = @import("std").fmt.comptimePrint;
 pub const Id = enum {
     none,
     turnaround,
@@ -71,6 +72,12 @@ pub const Definition = struct {
     herd: []const Herd = &.{},
     stock: bool = false,
 };
+// Keep the editor's defaults readable. The viewer fills in bindings, wait
+// times and the actual herd once an edited island is available.
+pub const stray_brief = "Jessica, a hand-reared Quetzalcoatlus from your park, has strayed onto the reserve island. Her collar gives a bearing and a rough distance. You have four tranquilizer darts (key {s}), your rifle, an axe, and a full canteen. Once she is down, the rangers need {s} to reach her. Carnivores will go for an animal that is asleep.";
+pub const cull_brief = "The clock shows how many carnivores remain. The compass and map mark the nearest one. Your rifle starts with five rounds loaded and 55 in reserve.";
+pub const pig_brief = "You can swim, but so can Spinosaurus and Deinosuchus.";
+
 pub const all = [_]Definition{
     .{
         .id = .turnaround,
@@ -310,7 +317,7 @@ pub const all = [_]Definition{
         .id = .stray,
         .title = "Bring Home the Stray",
         .goal = "Find the stray by its collar, dart it and keep her alive until the rangers come.",
-        .brief = "Jessica, a hand-reared Quetzalcoatlus from your park, has strayed onto the reserve island. Her collar gives a bearing and a rough distance. You have four tranquilizer darts, your rifle, an axe, and a full canteen. Once she is down, the rangers need two minutes to reach her. Carnivores will go for an animal that is asleep.",
+        .brief = format(stray_brief, .{ "4", "two minutes" }),
         .seed = 24,
         .size = 192,
         .stock = true,
@@ -319,7 +326,7 @@ pub const all = [_]Definition{
         .id = .cull,
         .title = "Last Patrol",
         .goal = "Clear the island of carnivores and stay alive.",
-        .brief = "Twelve carnivores roam this island. The clock shows how many remain. The compass and map mark the nearest one. Your rifle starts with five rounds loaded and 55 in reserve.",
+        .brief = "Twelve carnivores roam this island. " ++ cull_brief,
         .seed = 8,
         .size = 128,
         .herd = &.{ .{ .species = "deinosuchus", .count = 2 }, .{ .species = "spinosaurus", .count = 1 }, .{ .species = "quetzalcoatlus", .count = 2 }, .{ .species = "deinonychus", .count = 4 }, .{ .species = "allosaurus", .count = 2 }, .{ .species = "tyrannosaurus", .count = 1 } },
@@ -338,7 +345,7 @@ pub const all = [_]Definition{
         .id = .pig,
         .title = "A Day in the Reeds",
         .goal = "Survive one full day as a feral pig.",
-        .brief = "Thirty-two carnivores share your island. You can swim, but so can Spinosaurus and Deinosuchus.",
+        .brief = "Thirty-two carnivores share your island. " ++ pig_brief,
         .seed = 8,
         .size = 128,
         .spawn = .{ 62, 24 },

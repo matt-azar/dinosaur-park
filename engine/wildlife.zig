@@ -1313,6 +1313,7 @@ test "reserve equipment keeps one spear, a partial reload and a landed pickup th
         try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .fire = false } }));
         for (0..18) |_| try s.step();
         try s.submit(.{ .survival = .reload });
+        try s.submit(.{ .survival = .{ .steady = true } });
         s.owner.pitch = -0.5;
         try s.submit(.{ .survival = .throw_spear });
         try t.expectError(error.SpearAlreadyMade, s.submit(.{ .survival = .make_spear }));
@@ -1326,6 +1327,8 @@ test "reserve equipment keeps one spear, a partial reload and a landed pickup th
     defer s.deinit();
     const g = &s.survival.gear;
     try t.expect(g.spear == .flying and g.loaded == 4 and g.reload == 44);
+    try t.expect(g.steady and g.lungs == 222);
+    try s.submit(.{ .survival = .{ .steady = false } });
     for (0..44) |_| try s.step();
     try t.expect(g.spear == .down and g.loaded == 5 and g.spare == 9);
     try @import("owner.zig").place(&s, g.shaft.x, g.shaft.z, 0);

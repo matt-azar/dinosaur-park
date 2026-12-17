@@ -43,7 +43,7 @@ pub fn click(ui: *hud.Ui, s: *Simulation, orbit: Orbit, a: Action) !Effect {
             try s.submit(.{ .scenario = if (a == .spawn) .{ .spawn = cell } else .{ .goal = cell } });
             var b: [96]u8 = undefined;
             const n = park.world.get().map.n;
-            ui.message(try print(&b, "{s} set to cell {d}, {d}.", .{ if (a == .spawn) "Start" else "Goal", @abs(@rem(cell, n)), @abs(@divTrunc(cell, n)) }));
+            ui.message(try print(&b, "{s} set to cell {d}, {d}. Save the island to keep this change.", .{ if (a == .spawn) "Start" else "Goal", @abs(@rem(cell, n)), @abs(@divTrunc(cell, n)) }));
         },
         .stock => {
             try s.submit(.{ .scenario = .stock });
@@ -103,9 +103,12 @@ pub fn draw(c: hud.Canvas, s: *const Simulation, orbit: Orbit) !void {
     try c.button(x + 613 * k, y + 44, 160 * k, 30, "Clear animals", .{ .editor = .clear }, false);
     const cell = point(s, orbit);
     const m = &park.world.get().map;
-    const text = if (cell) |i| try print(&b, "View center   {d}, {d}       Start   {d}, {d}       {s}", .{
-        @abs(@rem(i, m.n)),                                                                                   @abs(@divTrunc(i, m.n)), @abs(@rem(st.spawn, m.n)), @abs(@divTrunc(st.spawn, m.n)),
-        if (has_goal) "Center the view to move the start or goal." else "Center the view to move the start.",
+    var goal_buffer: [42]u8 = undefined;
+    const goal = if (has_goal) try print(&goal_buffer, "       {s}   {d}, {d}", .{
+        if (st.id == .stray) @as([]const u8, "Jessica") else "Flag", @abs(@rem(st.goal, m.n)), @abs(@divTrunc(st.goal, m.n)),
+    }) else "";
+    const text = if (cell) |i| try print(&b, "View center   {d}, {d}       Start   {d}, {d}{s}       Center the view to choose a new spot.", .{
+        @abs(@rem(i, m.n)), @abs(@divTrunc(i, m.n)), @abs(@rem(st.spawn, m.n)), @abs(@divTrunc(st.spawn, m.n)), goal,
     }) else "Center the view on dry ground.";
     try c.centered(x + 6, y + 83, w - 12, text, 11, dev.ink);
 }
