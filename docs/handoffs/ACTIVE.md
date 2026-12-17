@@ -10,4 +10,4 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-17 · Codex@dellpc · item-112 standalone park playthrough and fixes · engine/, docs/engine-changes.md, tools/standalone/art/hud.py, assets/standalone/owner/ · docs/handoffs/engine-playthrough.md
+- 2026-12-17 · Codex@dellpc · item-112 standalone park playthrough and fixes · engine/, docs/engine-changes.md, tools/standalone/art/hud.py, assets/standalone/owner/, tools/standalone/web/play.mjs, docs/engine-parity.md · docs/handoffs/engine-playthrough.md
