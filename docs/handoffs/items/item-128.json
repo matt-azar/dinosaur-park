@@ -98,5 +98,10 @@
     "src/presentation/animal_tracks.zig",
     "src/tests/view_test.zig"
   ],
-  "risk": "architecture"
+  "risk": "architecture",
+  "next": "Finish final review, repeat package and Showcase checks and deliver local preview.",
+  "checkpoint": {
+    "revision": "b76714f499e8306e8bf53b2b42d71b362a8d33c6",
+    "checks": "Engine suite, 662 unit tests, 23 terrain checks, 52 interface steps, Showcase restart, Linux and browser checks at successive milestones. See handoff for hashes."
+  }
 }
