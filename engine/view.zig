@@ -968,8 +968,28 @@ pub const Scene = struct {
         return self.ui.panel != .none or self.finances != null or self.inspector != null or self.roster != null or self.ui.show_awards;
     }
 
-    fn office(self: *Scene) void {
+    fn pinballRecord(self: *Scene, opening: bool) void {
+        const g = &self.ui.pinball;
+        if (!opening and g.high <= g.saved) return;
+        const dir = self.profile orelse {
+            g.save_failed = true;
+            return;
+        };
+        @import("viewer/pinball_scores.zig").sync(g, self.io, dir) catch {
+            g.save_failed = true;
+        };
+    }
+
+    fn hideGame(self: *Scene) void {
         if (self.ui.panel == .solitaire) self.ui.cards.hide();
+        if (self.ui.panel == .pinball) {
+            self.ui.pinball.hide();
+            self.pinballRecord(false);
+        }
+    }
+
+    fn office(self: *Scene) void {
+        self.hideGame();
         self.overviewMode();
         if (!self.ui.at_desk) self.ui.desktop = .{};
         self.ui.show_awards = false;
@@ -983,7 +1003,7 @@ pub const Scene = struct {
     }
 
     fn leaveDesk(self: *Scene) void {
-        if (self.ui.panel == .solitaire) self.ui.cards.hide();
+        self.hideGame();
         self.ui.at_desk = false;
         self.ui.show_awards = false;
         self.ui.counsel.typing = false;
@@ -1231,7 +1251,8 @@ pub const Scene = struct {
         };
         switch (a) {
             .close, .to_title => self.audio.ui(.close),
-            .report, .advice, .marketing, .paleo, .engineering, .goals, .journal, .notices, .feedback, .dinosaurs, .menu, .page => self.audio.ui(.open),
+            .report, .advice, .marketing, .paleo, .engineering, .goals, .journal, .notices, .feedback, .dinosaurs, .menu, .page, .pinball => self.audio.ui(.open),
+            .pin => {},
             .select, .category => self.audio.ui(.select),
             .block, .scroll, .volume => {},
             else => self.audio.ui(.click),
@@ -1255,6 +1276,15 @@ pub const Scene = struct {
             },
             .walk_view => _ = self.issueOwner(.view),
             .office => if (ui.at_desk) self.office(),
+            .pinball => if (ui.at_desk) {
+                self.office();
+                self.pinballRecord(true);
+                ui.panel = .pinball;
+                ui.pinball.minimized = false;
+            },
+            .pin => |request| if (ui.at_desk and ui.panel == .pinball) {
+                if (request == .minimize) self.office() else ui.pinball.act(request);
+            },
             .solitaire => if (ui.at_desk) {
                 self.office();
                 ui.panel = .solitaire;
@@ -1423,9 +1453,13 @@ pub const Scene = struct {
                 } else if (ui.panel == .office and !ui.show_awards) {
                     self.leaveDesk();
                 } else {
-                    const closed_game = ui.panel == .solitaire;
+                    const closed_game = ui.panel;
                     self.office();
-                    if (closed_game) ui.cards.minimized = false;
+                    if (closed_game == .solitaire) ui.cards.minimized = false;
+                    if (closed_game == .pinball) {
+                        ui.pinball.restart();
+                        ui.pinball.minimized = false;
+                    }
                 }
             },
             .rebind => |i| ui.rebinding = i,
@@ -1922,6 +1956,14 @@ pub const Scene = struct {
         // The desk app has its own shortcuts, including F2 and Enter
         // which aren't necessarily bound to a park action. Keep the
         // player's controls for walking away and returning to the map.
+        if (ui.panel == .pinball and ui.menu == null and !ui.desktop.start) {
+            if (@import("viewer/pinball_table.zig").key(physical, &ui.pinball)) |request| {
+                ui.pinball.act(request);
+                return true;
+            }
+            if (physical == sdl.SDLK_ESCAPE) return self.activate(.{ .pin = .minimize });
+            if (code != sdl.SDLK_TAB and !walking.moveKey(code)) return true;
+        }
         if (ui.panel == .solitaire and !walking.moveKey(code) and code != sdl.SDLK_TAB) {
             if (physical == sdl.SDLK_ESCAPE and ui.cards.dialog == .none and ui.cards.selected == null and ui.cards.dragging == null)
                 return self.activate(.close);
@@ -2420,6 +2462,8 @@ pub const Scene = struct {
                     self.cursor = if (self.editor.active and self.underMouse() == null and self.down == 0) self.terrainPoint() else null;
                 },
                 sdl.SDL_EVENT_WINDOW_FOCUS_LOST => {
+                    ui.survival.aiming = false;
+                    if (ui.panel == .pinball) ui.pinball.suspendPlay();
                     ui.cards.dragging = null;
                     self.anchor = null;
                     ui.pressed = null;
@@ -2436,7 +2480,7 @@ pub const Scene = struct {
         if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;
         const dx = signed(self.held(sdl.SDLK_D) or self.held(sdl.SDLK_RIGHT), self.held(sdl.SDLK_A) or self.held(sdl.SDLK_LEFT));
         const dz = signed(self.held(sdl.SDLK_S) or self.held(sdl.SDLK_DOWN), self.held(sdl.SDLK_W) or self.held(sdl.SDLK_UP));
-        if (ui.show_awards or ui.panel == .solitaire or ui.modal(self.world)) return true;
+        if (ui.show_awards or ui.panel == .solitaire or ui.panel == .pinball or ui.modal(self.world)) return true;
         if (self.world.scenario.playingAnimal()) {
             const free = self.freePointer();
             const view = self.world.scenario.input;
@@ -2496,6 +2540,25 @@ pub const Scene = struct {
         if (self.just_loaded) {
             self.just_loaded = false;
             return true;
+        } else if (self.ui.panel == .pinball and self.ui.at_desk) {
+            const g = &self.ui.pinball;
+            if (self.ui.menu == null and !self.ui.desktop.start and !self.ui.show_awards) {
+                const phase = g.phase;
+                g.advance(dt, @import("viewer/pinball_table.zig").held(&self.ui));
+                if (g.sound) |fx| self.audio.ui(switch (fx) {
+                    .fire => .open,
+                    .flipper => .click,
+                    .ping => .coins_in,
+                    .kick => .select,
+                    .lane => .info,
+                    .mission => .objective,
+                    .lost => .close,
+                    .tilt => .deny,
+                    .finish => .good,
+                });
+                g.sound = null;
+                if (phase != g.phase) self.pinballRecord(false);
+            }
         } else if (self.ui.menu == null and !self.ui.show_awards and self.ui.panel != .solitaire and !self.ui.modal(self.world) and self.world.scenario.status != .editing) {
             const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
             const before = self.world.time.tick;
@@ -3674,6 +3737,7 @@ fn run(init: std.process.Init) !void {
         if (opts.mute) scene.audio.initText(init.gpa, init.io, audio_root) else scene.audio.init(init.gpa, init.io, audio_root);
     }
     defer scene.audio.deinit();
+    defer scene.pinballRecord(false);
     if (opts.quality) |quality| scene.ui.settings.preset(quality);
     if (profile) |dir| {
         scene.records_active = true;

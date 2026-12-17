@@ -10,6 +10,7 @@ const Simulation = @import("../simulation.zig").Simulation;
 const medals = @import("../achievements.zig");
 const Text = []const u8;
 const print = std.fmt.bufPrint;
+const pinball = @import("pinball_table.zig");
 const white = 0xffffff;
 const blue = 0x174aaf;
 const ink = 0x142747;
@@ -37,6 +38,7 @@ pub const windows = [_]struct { Text, hud.Action }{
     .{ "Achievements", .{ .challenge = .{ .browse = .achievements } } },
     .{ "Notifications", .notices },
     .{ "Solitaire", .solitaire },
+    .{ "Pinball", .pinball },
 };
 
 fn f(i: anytype) f32 {
@@ -109,13 +111,21 @@ fn label(c: Canvas, mid: f32, y: f32, s: Text, hot: bool) !void {
     try caption(c, x, y, s, size);
 }
 
+fn appIcon(c: Canvas, i: usize, x: f32, y: f32, size: f32) !void {
+    switch (windows[i][1]) {
+        .pinball => try pinball.icon(c, x, y, size),
+        .solitaire => try icon(c, 15, x, y, size),
+        else => try icon(c, i, x, y, size),
+    }
+}
+
 fn shortcuts(c: Canvas) !void {
     for (windows, 0..) |entry, i| {
         const x = 64 + 116 * f(i / 5);
         const y = 18 + 116 * f(i % 5);
         const hot = c.area(x - 55, y - 6, 110, 103, entry[1]);
         const shift: f32 = if (hot and c.ui.pressed != null) 2 else 0;
-        try icon(c, if (entry[1] == .solitaire) 15 else i, x - 30 + shift, y + shift, 60);
+        try appIcon(c, i, x - 30 + shift, y + shift, 60);
         // The small folded shortcut arrow belongs to the shell.
         const a = x - 29 + shift;
         const b = y + 43 + shift;
@@ -175,9 +185,9 @@ fn overview(c: Canvas, s: *Simulation) !void {
 
 fn startMenu(c: Canvas) !void {
     const x = 3;
-    const y = 52;
+    const y = 20;
     const w = 273;
-    const h = 548;
+    const h = 580;
     _ = c.area(0, 0, 800, 600, .{ .desktop = .start });
     _ = c.area(x, y, w, h, .block);
     try c.box(x + 4, y + 3, w, h, 7, 0x1c3256);
@@ -186,18 +196,28 @@ fn startMenu(c: Canvas) !void {
     try caption(c, x + 59, y + 17, "Park Office", 19);
     try c.rect(x, y + 50, w, h - 50, 0x064fc6);
     try c.rect(x + 3, y + 53, w - 6, 3, 0xf69c3d);
-    try c.rect(x + 3, y + 56, w - 6, 448, white);
+    try c.rect(x + 3, y + 56, w - 6, 480, white);
     for (windows, 0..) |entry, i| {
         const top = y + 56 + 32 * f(i);
         const hot = c.area(x + 4, top, w - 8, 32, entry[1]);
         if (hot) try c.rect(x + 4, top, w - 8, 32, 0x236bcd);
-        try icon(c, if (entry[1] == .solitaire) 15 else i, x + 11, top, 32);
+        try appIcon(c, i, x + 11, top, 32);
         try c.text(x + 52, top + 9, entry[0], 14, if (hot) white else ink);
     }
-    try shade(c, x + 2, y + 504, w - 4, 44, 0x4399f6, 0x0751bc);
-    if (c.area(x + 4, y + 505, w - 8, 41, .walk)) try c.rect(x + 4, y + 505, w - 8, 41, 0x154598);
-    try icon(c, 0, x + 11, y + 508, 33);
-    try caption(c, x + 52, y + 519, "Return to park view", 13);
+    try shade(c, x + 2, y + 536, w - 4, 44, 0x4399f6, 0x0751bc);
+    if (c.area(x + 4, y + 537, w - 8, 41, .walk)) try c.rect(x + 4, y + 537, w - 8, 41, 0x154598);
+    try icon(c, 0, x + 11, y + 540, 33);
+    try caption(c, x + 52, y + 551, "Return to park view", 13);
+}
+
+fn gameTab(c: Canvas, x: f32, w: f32, table: bool) !void {
+    const active = if (table) c.ui.panel == .pinball else c.ui.panel == .solitaire;
+    const action: hud.Action = if (table) (if (active) .{ .pin = .minimize } else .pinball) else if (active) .{ .cards = .minimize } else .solitaire;
+    const hover = c.area(x, 604, w, 33, action);
+    try c.box(x, 604, w, 33, 4, if (active) 0x0b3388 else 0x8ebcfc);
+    try shade(c, x + 2, 606, w - 4, 29, if (active) 0x0d3e9d else if (hover) 0x6cacff else 0x4d96f9, if (active) 0x215ab7 else 0x1e60c7);
+    if (table) try pinball.icon(c, x + 6, 607, 26) else try icon(c, 15, x + 6, 607, 26);
+    try caption(c, x + 37, 614, if (table) "Pinball" else "Solitaire", 13);
 }
 
 fn taskbar(c: Canvas, s: *Simulation, home: bool) !void {
@@ -228,14 +248,12 @@ fn taskbar(c: Canvas, s: *Simulation, home: bool) !void {
     const now = @import("report.zig").Calendar.read(s);
     const weather = now.sky.warning orelse now.sky.kind;
     const status = try print(&buf, "{s} season   •   {s}{s}", .{ if (now.sky.wet) @as(Text, "Wet") else "Dry", weather.label(), if (now.sky.warning == null) @as(Text, "") else " soon" });
-    if (c.ui.panel == .solitaire or c.ui.cards.minimized) {
-        const active = c.ui.panel == .solitaire;
-        const hover = c.area(316, 604, 176, 33, if (active) .{ .cards = .minimize } else .solitaire);
-        try c.box(316, 604, 176, 33, 4, if (active) 0x0b3388 else 0x8ebcfc);
-        try shade(c, 318, 606, 172, 29, if (active) 0x0d3e9d else if (hover) 0x6cacff else 0x4d96f9, if (active) 0x215ab7 else 0x1e60c7);
-        try icon(c, 15, 324, 607, 26);
-        try caption(c, 355, 614, "Solitaire", 13);
-    } else try c.centered(318, 614, 226, status, 12, white);
+    const cards = c.ui.panel == .solitaire or c.ui.cards.minimized;
+    const table = c.ui.panel == .pinball or c.ui.pinball.minimized;
+    const w: f32 = if (cards and table) 111 else 176;
+    if (cards) try gameTab(c, 316, w, false);
+    if (table) try gameTab(c, if (cards) 431 else 316, w, true);
+    if (!table and !cards) try c.centered(318, 614, 226, status, 12, white);
     if (c.area(550, 601, 139, 39, if (home) .close else .{ .desktop = .stand }))
         try c.box(550, 604, 139, 33, 4, 0x0a3a99);
     try icon(c, 14, 560, 604, 32);
@@ -260,6 +278,8 @@ pub fn draw(c: Canvas, s: *Simulation, info: hud.Info) !void {
         if (!ui.desktop.minimized) try overview(c, s);
     } else if (ui.panel == .solitaire) {
         try @import("card_table.zig").draw(c);
+    } else if (ui.panel == .pinball) {
+        try pinball.draw(c);
     } else {
         var layer = Layer.begin(c);
         const app = Canvas{ .ui = ui, .mesh = c.mesh, .width = 900, .height = 640, .window = &layer };
@@ -267,7 +287,7 @@ pub fn draw(c: Canvas, s: *Simulation, info: hud.Info) !void {
         layer.end(app, c);
     }
 
-    if (ui.panel != .solitaire and ui.remaining > 0 and ui.attendant == null and !ui.desktop.start) {
+    if (ui.panel != .solitaire and ui.panel != .pinball and ui.remaining > 0 and ui.attendant == null and !ui.desktop.start) {
         try c.box(285, 557, 505, 37, 5, 0x3c3c39);
         try c.box(286, 558, 503, 35, 4, 0xffffdd);
         try c.centered(292, 569, 489, ui.notice[0..ui.notice_len], 13, ink);

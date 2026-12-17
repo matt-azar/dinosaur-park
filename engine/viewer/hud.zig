@@ -55,7 +55,7 @@ const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, sound, controls, sandbox };
 pub const Level = enum { master, effects, ambience, ui, music, speech };
-pub const Panel = enum { none, office, solitaire, inventory, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
+pub const Panel = enum { none, office, solitaire, pinball, inventory, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
@@ -94,6 +94,8 @@ pub const Action = union(enum) {
     office,
     desktop: office.Action,
     solitaire,
+    pinball,
+    pin: @import("pinball.zig").Action,
     cards: @import("solitaire.zig").Action,
     survival: @import("survival.zig").Action,
     story: @import("../story.zig").Request,
@@ -188,6 +190,7 @@ pub const Ui = struct {
     at_desk: bool = false,
     desktop: office.State = .{},
     cards: @import("solitaire.zig").Game = .{},
+    pinball: @import("pinball.zig").Game = .{},
     survival: @import("survival.zig").Ui = .{},
     park_control: @import("report.zig").Ui = .{},
     challenge: @import("scenario.zig").Ui = .{},
@@ -991,7 +994,7 @@ pub fn management(c: Canvas, w: *Simulation, info: Info) !void {
 
 fn panels(c: Canvas, w: *Simulation) !void {
     switch (c.ui.panel) {
-        .none, .inventory, .office, .solitaire => {},
+        .none, .inventory, .office, .solitaire, .pinball => {},
         .reserve => try @import("reserve.zig").draw(c.besideDock(), w),
         .dinosaurs => try @import("hatchery.zig").draw(c.besideDock(), w),
         .feedback => try @import("report.zig").feedback(c, w),

@@ -399,6 +399,7 @@ pub fn main(init: std.process.Init) u8 {
 }
 
 test {
+    _ = @import("viewer/pinball_scores.zig");
     _ = commands;
     _ = edit;
     _ = island;
