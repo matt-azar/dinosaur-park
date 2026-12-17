@@ -162,3 +162,34 @@ pub fn evaluate(s: *Simulation) !void {
     if (def.debt != 0 and p.cash < -def.debt) return scenario.finish(s, .debt);
     if (p.day > def.days) return scenario.finish(s, .time);
 }
+
+pub fn line(s: *const Simulation, buf: []u8) []const u8 {
+    const st = &s.scenario;
+    const def = st.id.definition();
+    switch (st.status) {
+        .editing => return std.fmt.bufPrint(buf, "Editing {s}", .{def.title}) catch def.title,
+        .won => return std.fmt.bufPrint(buf, "{s} complete", .{def.title}) catch def.title,
+        .lost => return std.fmt.bufPrint(buf, "{s} failed. {s}", .{ def.title, st.reason.label() }) catch def.title,
+        else => {},
+    }
+    const p = progress(s);
+    var tmp: [128]u8 = undefined;
+    const brief: []const u8 = if (def.hold > 0 and p.met(s))
+        std.fmt.bufPrint(&tmp, "Hold for {d} s", .{def.hold -| st.hold / HZ}) catch unreachable
+    else switch (st.id) {
+        .turnaround => if (p.day == 1) "Earn $5,000 in one day" else std.fmt.bufPrint(&tmp, "Last day {s}${d} of ${d}", .{ if (p.profit < 0) "-" else "", @abs(p.profit), @abs(def.profit) }) catch unreachable,
+        .breakout => std.fmt.bufPrint(&tmp, "{d} loose, {d} in transit, {d} gaps", .{ p.loose, p.carried, p.gaps }) catch unreachable,
+        .transit => std.fmt.bufPrint(&tmp, "{d} of {d} guests by bus", .{ st.riders, def.riders }) catch unreachable,
+        .storm_season => std.fmt.bufPrint(&tmp, "{d:.1} of {d} stars, {d}/{d} reviews, {d} outside", .{ p.stars, def.stars, p.reviews, def.reviews, p.loose + p.carried }) catch unreachable,
+        .five_star => std.fmt.bufPrint(&tmp, "{d:.1} of {d} stars, {d}/{d} reviews", .{ p.stars, def.stars, p.reviews, def.reviews }) catch unreachable,
+        .apex => switch (p.security) {
+            .absent => "Hatch a Tyrannosaurus",
+            .loose => "Get the tyrant behind a fence",
+            .weak => "Upgrade to high-security fence",
+            .dry => "Add water to the exhibit",
+            .secure => "Keep the tyrant secure",
+        },
+        else => return "",
+    };
+    return std.fmt.bufPrint(buf, "{s}   {s}   (day {d} of {d})", .{ def.title, brief, @min(p.day, def.days), def.days }) catch def.goal;
+}

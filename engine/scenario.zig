@@ -51,6 +51,7 @@ pub const Action = union(enum) {
     spawn: i32,
     goal: i32,
     input: Input,
+    view,
     interact,
     feed,
     drink,
@@ -73,6 +74,7 @@ pub const State = struct {
     reason: Reason = .none,
     elapsed: u64 = 0,
     practice: bool = false,
+    first: bool = false,
     spawn: i32 = -1,
     goal: i32 = -1,
     hold: u64 = 0,
@@ -181,7 +183,7 @@ pub fn forecast(s: *const Simulation, tick: u64, alpha: f64) weather.State {
         } else {
             const after = (@as(f64, @floatFromInt(tick - stop)) + alpha) / HZ;
             state.rain = @floatCast(@max(0, storm.intensity - after / 8));
-            state.cloud = @floatCast(@min(1, (18 - after) / 10));
+            state.cloud = @floatCast(std.math.clamp((18 - after) / 10, 0, 1));
             state.kind = .cloudy;
             state.severe = state.rain > 0.5 and severe;
         }
@@ -197,6 +199,10 @@ pub fn restrict(s: *const Simulation, action: @import("command.zig").Action) !vo
     if (!st.mission() or st.status == .editing) return;
     if (action == .owner and !st.playingAnimal()) switch (action.owner) {
         .move, .view, .use => return,
+        else => {},
+    };
+    if (action == .survival and !st.playingAnimal()) switch (action.survival) {
+        .use, .sip, .eat, .eat_raw, .bandage, .make_bandage, .light => return,
         else => {},
     };
     return error.MissionRestricted;
@@ -246,7 +252,10 @@ pub fn apply(s: *Simulation, action: Action, id: u64, event: *events.Event) !voi
             if (cell >= m.n * m.n) return error.InvalidScenarioCell;
             const x, const z = .{ @rem(cell, m.n), @divTrunc(cell, m.n) };
             if (!m.isWalkable(x, z) or m.isWater(x, z) or m.treeAt(x, z) != 0) return error.FindOpenGround;
-            if (action == .spawn) st.spawn = cell else st.goal = cell;
+            if (action == .spawn) {
+                try missions.respawn(s, cell);
+                st.spawn = cell;
+            } else st.goal = cell;
         },
         else => {
             if (!st.mission() or st.status != .running) return error.MissionRequired;
@@ -270,4 +279,12 @@ pub fn step(s: *Simulation) !void {
     if (st.id == .none or st.status != .running) return;
     st.elapsed += 1;
     if (st.mission()) try missions.step(s) else if (st.elapsed % HZ == 0) try exercise.evaluate(s);
+}
+
+pub const marker = missions.marker;
+pub const body = missions.body;
+pub const timeText = missions.timeText;
+pub fn line(s: *const Simulation, buf: []u8) []const u8 {
+    if (s.scenario.id == .none) return "";
+    return if (s.scenario.mission()) missions.line(s, buf) else exercise.line(s, buf);
 }

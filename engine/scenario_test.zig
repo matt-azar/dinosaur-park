@@ -12,7 +12,7 @@ test "scenario starts, briefings and restrictions" {
     defer c.deinit();
     for (scene.list) |def| {
         defer park.world.shutdown();
-        std.debug.print("{s} ", .{@tagName(def.id)});
+
         const island = try scene.start(t.allocator, &c, def.id, false);
         defer t.allocator.free(island.bytes);
         var s = try Simulation.init(try Capture.parse(island.bytes), t.allocator);
@@ -25,5 +25,8 @@ test "scenario starts, briefings and restrictions" {
         try s.step();
         try t.expectEqual(1, s.scenario.elapsed);
         try t.expectEqual(.running, s.scenario.status);
+        var line: [180]u8 = undefined;
+        try t.expect(scene.line(&s, &line).len > 0);
+        try t.expectEqual(def.id.mission() and def.id != .pig, scene.marker(&s) != null);
     }
 }

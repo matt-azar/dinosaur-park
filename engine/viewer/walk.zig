@@ -114,7 +114,7 @@ pub fn marker(ui: *hud.Ui, mesh: *geo.Mesh, models: ?*Library, w: *const Simulat
     }
 }
 
-fn figure(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, at: Vec, yaw: f32, p: *const owner.State) !void {
+pub fn figure(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, at: Vec, yaw: f32, p: *const owner.State) !void {
     if (models) |lib| if (try lib.owner(at, yaw, p, w.isReserve())) return;
     const hip = geo.local(at, yaw, .{ 0, 0.91, 0 });
     const neck = geo.local(at, yaw, .{ 0, 1.48, 0 });
