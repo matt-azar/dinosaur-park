@@ -233,6 +233,19 @@ fn makeName(info: *Info, raw: Text, rows: []const Info) !void {
     unreachable; // More distinct labels were tried than there are files.
 }
 
+/// Match exactly the name a new save would request before suffix numbering.
+/// Leaving the field blank always requests a new, automatically named slot.
+pub fn namedSlot(rows: []const Info, raw: Text) ?usize {
+    if (std.mem.trim(u8, raw, " ").len == 0) return null;
+    var requested = Info{ .id = 0 };
+    makeName(&requested, raw, &.{}) catch return null;
+    for (rows, 0..) |*row, i| {
+        if (row.kind == .manual and !row.backup and !row.damaged and
+            std.ascii.eqlIgnoreCase(row.name(), requested.name())) return i;
+    }
+    return null;
+}
+
 /// Sort a temporary copy once when opening Save As. Keep the visible list
 /// in date order and repeat name selection under the writer lock on save.
 pub fn suggest(alloc: std.mem.Allocator, rows: []const Info, base: Text) !Info {
@@ -407,6 +420,12 @@ pub const Store = struct {
         return self.write(park, current, kind, overwrite, null, .{ .typed = name }, summary, data);
     }
 
+    /// Only Save As can explicitly transfer a named slot to another park.
+    /// One-click Save and background writers still require the original owner.
+    pub fn overwriteManual(self: Store, park: Id, target: Info, summary: Summary, data: Text) !Info {
+        return self.write(park, 0, .manual, target, null, .confirmed, summary, data);
+    }
+
     pub fn putImported(self: Store, path: Text, summary: Summary, data: Text) !Info {
         return self.write(self.newId(), 0, .manual, null, null, .{ .import_path = path }, summary, data);
     }
@@ -417,7 +436,7 @@ pub const Store = struct {
         return self.write(park, current, kind, null, known, .{ .typed = "" }, summary, data);
     }
 
-    const Title = union(enum) { typed: Text, import_path: Text };
+    const Title = union(enum) { typed: Text, import_path: Text, confirmed };
 
     fn write(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, expected: ?*const Generations, title: Title, summary: Summary, data: Text) !Info {
         if (park == 0) return error.InvalidPark;
@@ -432,7 +451,7 @@ pub const Store = struct {
         var manual: Id = 0;
         var parent: Text = "";
         if (overwrite) |old| {
-            if (old.park != park) return error.WrongPark;
+            if (old.park != park and title != .confirmed) return error.WrongPark;
             if (old.backup or old.kind != .manual or kind != .manual) return error.ProtectedSlot;
             if (old.damaged) return error.DamagedSlot;
             if (!std.meta.eql(try self.head(old.id), old)) return error.StaleSlot;
@@ -492,7 +511,8 @@ pub const Store = struct {
             .digest = data[data.len - 32 ..][0..32].*,
         };
         var imported: [name_limit]u8 = undefined;
-        const name = switch (title) {
+        const name: Text = switch (title) {
+            .confirmed => "",
             .typed => |text| text,
             .import_path => |path| @import("portable.zig").importTitle(path, rows, info.digest, &imported),
         };
@@ -521,13 +541,20 @@ pub const Store = struct {
         return info;
     }
 
+    // A confirmed overwrite keeps the slot ID and label. Its previous
+    // generation still belongs to the displaced park, never the new one.
+    fn checkBackup(primary: Info, backup: Info) !void {
+        if (backup.damaged or backup.park == primary.park) return;
+        if (primary.kind == .manual and backup.kind == .manual and primary.id == backup.id and
+            std.mem.eql(u8, primary.name(), backup.name())) return;
+        return error.WrongPark;
+    }
+
     // The new primary is already complete and synced. A failed copy or
     // interruption on either side of this rename leaves a readable primary.
     // Keep separate bytes so damage in place cannot spread to the other copy.
     fn retain(self: Store, old: Info, bytes: Text) !void {
-        if (try self.prior(old.id)) |other| {
-            if (!other.damaged and other.park != old.park) return error.WrongPark;
-        }
+        if (try self.prior(old.id)) |other| try checkBackup(old, other);
         const path = backupName(old.id);
         var copy = try self.dir.createFileAtomic(self.io, &path, .{ .replace = true });
         defer copy.deinit(self.io);
@@ -553,7 +580,7 @@ pub const Store = struct {
         // A confirmed deletion of a healthy slot must not resurrect it on Continue.
         if (!info.damaged) {
             if (try self.prior(info.id)) |other| {
-                if (!other.damaged and other.park != info.park) return error.WrongPark;
+                try checkBackup(info, other);
                 if (self.read(info)) |data| {
                     self.alloc.free(data);
                     try self.dir.deleteFile(self.io, &backupName(info.id));
@@ -873,4 +900,44 @@ test "slot day and balance survive listing, recovery and changes by older writer
     const auto = try store.put(park, row.id, .auto, null, "", summary, &fixture(3));
     try t.expectEqualStrings("Autosave: Fern Bay", auto.name());
     try t.expectEqual(summary.details, (try store.head(auto.id)).details());
+}
+
+test "a confirmed manual overwrite transfers the slot, keeps the label and backs up the displaced park" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    const stats = Summary{ .cells = 128, .guests = 3, .animals = 8 };
+    const original = try store.put(store.newId(), 0, .manual, null, "Río Verde", stats, &fixture(1));
+    const other = try store.put(store.newId(), 0, .manual, null, "Highland", stats, &fixture(2));
+    const quick = try store.put(original.park, original.id, .quick, null, "", stats, &fixture(3));
+    try t.expectError(error.ProtectedSlot, store.overwriteManual(other.park, quick, stats, &fixture(4)));
+    try t.expectError(error.WrongPark, store.put(other.park, other.id, .manual, original, "", stats, &fixture(4)));
+
+    const next = try store.overwriteManual(other.park, original, stats, &fixture(4));
+    try t.expectEqual(original.id, next.id);
+    try t.expectEqual(next.id, next.current);
+    try t.expectEqual(other.park, next.park);
+    try t.expectEqualStrings("Río Verde", next.name());
+    try t.expectEqualDeep(other, try store.head(other.id));
+    try t.expectEqualDeep(quick, try store.head(quick.id));
+    try t.expectError(error.StaleSlot, store.overwriteManual(original.park, original, stats, &fixture(5)));
+    const previous = (try store.prior(next.id)).?;
+    try t.expectEqual(original.park, previous.park);
+    const old_bytes = try store.read(previous);
+    defer t.allocator.free(old_bytes);
+    try t.expectEqualSlices(u8, &fixture(1), old_bytes);
+    try t.expectError(error.ProtectedSlot, store.overwriteManual(other.park, previous, stats, &fixture(5)));
+
+    // An older session in the displaced park cannot silently reclaim it.
+    const stale = try store.saveVisit(original.park, original.id, &Generations.from(original), .manual, stats, &fixture(5));
+    try t.expect(stale.id != next.id and stale.park != other.park);
+    try t.expectEqualDeep(next, try store.head(next.id));
+    const saved = try store.saveVisit(next.park, next.id, &Generations.from(next), .manual, stats, &fixture(6));
+    try t.expectEqual(next.id, saved.id);
+    try t.expectEqual(4, (try store.prior(saved.id)).?.tick);
+
+    const final = try store.overwriteManual(original.park, saved, stats, &fixture(7));
+    try store.delete(final);
+    try t.expectEqual(null, try store.prior(final.id));
 }

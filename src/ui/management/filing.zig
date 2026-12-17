@@ -54,8 +54,10 @@ pub fn save(scene: anytype, kind: slots.Kind, replace: ?slots.Info, name: []cons
     }
     const bytes = try scene.world.checkpoint(store.alloc);
     defer store.alloc.free(bytes);
-    const row = if (replace != null or name.len != 0)
-        try store.put(b.park, b.current, kind, replace, name, scene.session.summary(), bytes)
+    const row = if (replace) |target|
+        try store.overwriteManual(b.park, target, scene.session.summary(), bytes)
+    else if (name.len != 0)
+        try store.put(b.park, b.current, kind, null, name, scene.session.summary(), bytes)
     else
         try store.saveVisit(b.park, b.current, &b.known, kind, scene.session.summary(), bytes);
     const separate = row.park != b.park;
@@ -161,13 +163,35 @@ pub fn act(scene: anytype, action: Action) !void {
             scene.ui.menu = .game;
             scene.overlay = true;
         },
+        .cancel_overwrite => {},
+        .overwrite, .confirm_overwrite, .new_copy => |i| {
+            if (i >= b.rows.len) return error.UnknownSlot;
+            const row = b.rows[i];
+            if (!b.canOverwrite(&row)) return error.ProtectedSlot;
+            if (action == .overwrite) {
+                b.armed = action;
+                return;
+            }
+            if (armed == null or armed.? != .overwrite or armed.?.overwrite != i) return;
+            if (action == .new_copy) {
+                if (b.typedSlot() == i) try save(scene, .manual, null, b.buffer[0..b.len]);
+            } else try save(scene, .manual, row, "");
+        },
         .create => {
+            // Enter and New Save reveal the matching slot, never silently
+            // replace it or create a numbered duplicate on a second press.
+            if (b.typedSlot()) |i| {
+                if (!b.canOverwrite(&b.rows[i])) return error.ProtectedSlot;
+                b.first = @min(i, b.rows.len -| browser.page_size);
+                b.armed = .{ .overwrite = i };
+                return;
+            }
             const name = std.mem.trim(u8, b.buffer[0..b.len], " ");
             // Pass the base rather than the numbered preview. The store
             // checks for conflicts again under the cross-process lock.
             try save(scene, .manual, null, if (name.len == 0) b.parentName(b.rows) else name);
         },
-        .delete, .load, .overwrite, .export_save => |i| {
+        .delete, .load, .export_save => |i| {
             if (i >= b.rows.len) return error.UnknownSlot;
             const row = b.rows[i];
             if (action != .export_save and !(scene.ui.at_title and action == .load) and (armed == null or !std.meta.eql(action, armed.?))) {
@@ -183,7 +207,6 @@ pub fn act(scene: anytype, action: Action) !void {
                     try refresh(scene, b.backups);
                     scene.ui.message("Save deleted");
                 },
-                .overwrite => try save(scene, .manual, row, row.name()),
                 .export_save => {
                     var path: [80]u8 = undefined;
                     var note: [128]u8 = undefined;
@@ -221,6 +244,7 @@ pub fn report(scene: anytype, err: anyerror) void {
         error.ScenarioSaveDisabled => "Missions and the editor cannot save progress.",
         error.DesktopIsland => "Large and Huge parks need the desktop version.",
         error.StaleSlot => "Save changed. Reopen the list.",
+        error.ProtectedSlot => "Choose a different save name.",
         error.CorruptPark, error.DamagedSlot => "Damaged save. Try Load, then Backups.",
         error.FileNotFound => "File missing. Reopen the list.",
         else => "Could not use this save. Check the file.",
@@ -323,4 +347,91 @@ test "Save As suggests the active manual park and edits whole UTF-8 characters" 
     backspace(&b);
     typeName(&b, "!");
     try t.expectEqualStrings(&(lead ++ "!".*), b.buffer[0..b.len]);
+}
+
+fn fileButton(ui: *const @import("../hud/hud.zig").Ui, action: Action) !@import("../hud/hud.zig").Rect {
+    for (ui.hits[0..ui.used]) |hit| {
+        if (hit.action == .file and std.meta.eql(hit.action.file, action)) return hit.rect;
+    }
+    return error.MissingButton;
+}
+
+test "Save As asks before overwrite, keeps the selected name and opens the old park from Backups" {
+    const t = std.testing;
+    const hud = @import("../hud/hud.zig");
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    defer @import("park").world.shutdown();
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    const initial = try @import("../../world/island.zig").create(t.allocator, &catalog, 12345, 128);
+    var session = Session{
+        .source = initial.bytes,
+        .world = try @import("../../game/simulation/simulation.zig").Simulation.init(try @import("../../saves/format.zig").Capture.parse(initial.bytes), t.allocator),
+    };
+    defer session.deinit();
+    var scene = @import("../../view.zig").Scene{
+        .world = &session.world,
+        .session = &session,
+        .window = null,
+        .io = t.io,
+        .profile = tmp.dir,
+        .orbit = Orbit.home(&session.world, 256),
+        .renderer = undefined,
+        .width = 900,
+        .height = 580,
+        .mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator),
+    };
+    defer scene.mesh.deinit();
+    defer close(&scene);
+    const store = try getStore(&scene);
+    const b = &scene.ui.browser;
+    b.park = store.newId();
+    const old = try store.put(store.newId(), 0, .manual, null, "Fern Bay", session.summary(), initial.bytes);
+    try session.world.step();
+    try act(&scene, .save_as);
+    const canvas = hud.Canvas{ .ui = &scene.ui, .mesh = &scene.mesh, .width = 900, .height = 580 };
+    try browser.draw(canvas);
+    const button = try fileButton(&scene.ui, .{ .overwrite = 0 });
+    try act(&scene, .{ .overwrite = 0 });
+    scene.mesh.clear();
+    try browser.draw(canvas);
+    const confirm = try fileButton(&scene.ui, .{ .confirm_overwrite = 0 });
+    try t.expect(confirm.x >= button.x + button.w);
+    _ = try fileButton(&scene.ui, .cancel_overwrite);
+    try act(&scene, .cancel_overwrite);
+    try act(&scene, .{ .confirm_overwrite = 0 });
+    try t.expectEqual(0, b.current);
+    const saved = try store.read(old);
+    defer t.allocator.free(saved);
+    try t.expectEqualSlices(u8, initial.bytes, saved);
+
+    typeName(b, " fern  BAY ");
+    try act(&scene, .create);
+    try act(&scene, .create);
+    try t.expectEqual(0, b.current);
+    try t.expectEqual(0, b.armed.?.overwrite);
+    try act(&scene, .{ .confirm_overwrite = 0 });
+    try t.expectEqual(old.id, b.current);
+    try t.expectEqualStrings("Fern Bay", b.title[0..b.title_len]);
+    try act(&scene, .open);
+    try t.expectEqual(1, b.rows.len);
+    try t.expectEqual(b.park, b.rows[0].park);
+    try t.expectEqual(1, b.rows[0].tick);
+    try t.expect(b.known.matches(b.rows[0]));
+    try act(&scene, .backups);
+    try t.expectEqual(1, b.rows.len);
+    try t.expectEqual(old.park, b.rows[0].park);
+    try t.expectError(error.ProtectedSlot, act(&scene, .{ .overwrite = 0 }));
+    try act(&scene, .{ .load = 0 });
+    try act(&scene, .{ .load = 0 });
+    try t.expectEqual(0, session.world.time.tick);
+    try t.expect(b.park != old.park and b.current == 0);
+
+    try act(&scene, .save_as);
+    typeName(b, "Fern Bay");
+    try act(&scene, .create);
+    try act(&scene, .{ .new_copy = 0 });
+    try t.expect(b.current != old.id);
+    try t.expectEqualStrings("Fern Bay 2", b.title[0..b.title_len]);
 }

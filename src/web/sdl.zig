@@ -208,7 +208,7 @@ pub fn SDL_PollEvent(ev: *SDL_Event) bool {
     return true;
 }
 pub fn SDL_ShowOpenFileDialog(_: anytype, _: ?*anyopaque, _: ?*SDL_Window, _: [*]const SDL_DialogFileFilter, _: c_int, _: ?[*:0]const u8, _: bool) void {
-    chooseFile();
+    if (!@import("builtin").is_test) chooseFile();
 }
 pub fn SDL_GetClipboardText() [*c]u8 {
     return &clipboard;

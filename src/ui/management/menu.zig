@@ -133,7 +133,7 @@ fn game(o: *Options) !void {
         try c.text(x, o.y + 10, status, @min(10, 555 / c.bodyWidth(status, 1)), ink);
         try c.button(x + 571, o.y, 49, 30, "Save", .{ .file = .save }, false);
         o.y += 38;
-        try c.button(x, o.y, 308, 30, "Save as...", .{ .file = .save_as }, false);
+        try c.button(x, o.y, 308, 30, "Save as or overwrite...", .{ .file = .save_as }, false);
         try c.button(x + 312, o.y, 308, 30, "Open...", .{ .file = .open }, false);
         o.y += 38;
         try o.toggle("Autosave at the end of each day", .autosave, ui.settings.autosave);

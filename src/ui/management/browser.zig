@@ -13,6 +13,9 @@ pub const Action = union(enum) {
     create,
     load: usize,
     overwrite: usize,
+    confirm_overwrite: usize,
+    cancel_overwrite,
+    new_copy: usize,
     delete: usize,
     export_save: usize,
     import_save,
@@ -77,6 +80,15 @@ pub const Browser = struct {
                 break;
             }
         }
+    }
+
+    pub fn canOverwrite(self: *const Browser, row: *const slots.Info) bool {
+        return self.mode == .save and self.park != 0 and !self.backups and row.kind == .manual and
+            !row.backup and !row.damaged and edition.playable(row.cells);
+    }
+
+    pub fn typedSlot(self: *const Browser) ?usize {
+        return slots.namedSlot(self.rows, self.buffer[0..self.len]);
     }
 
     fn pending(self: *const Browser, action: Action) bool {
@@ -193,8 +205,20 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     const current = !row.backup and row.id != 0 and row.id == b.current;
     try c.plate(x, y, w, 56);
     var right = x + w - 8;
-    // Both Save As and Load offer the original export and delete actions.
-    // Only the open park's manual saves can additionally be overwritten.
+    // Move confirmation away from the original button so an ordinary
+    // double click on Overwrite cannot replace a park.
+    if (b.canOverwrite(row) and b.pending(.{ .overwrite = i })) {
+        try c.button(right - 124, y + 13, 124, 30, "Confirm overwrite", .{ .file = .{ .confirm_overwrite = i } }, true);
+        try c.button(right - 221, y + 13, 91, 30, "Cancel", .{ .file = .cancel_overwrite }, false);
+        const duplicate = b.typedSlot() == i;
+        if (duplicate) try c.button(right - 311, y + 13, 84, 30, "New copy", .{ .file = .{ .new_copy = i } }, false);
+        const available = w - @as(f32, if (duplicate) 337 else 247);
+        const warning: []const u8 = if (row.park == b.park) "Replace this save?" else "Replace a different park?";
+        try c.title(x + 8, y + 6, row.name(), @min(11, available / @max(1, font.measure(row.name(), 1, .heading))), madder);
+        try c.text(x + 8, y + 23, warning, 9, madder);
+        try c.text(x + 8, y + 38, "The old save will be in Backups.", 9, frame.dim);
+        return;
+    }
     const remove = Action{ .delete = i };
     const remove_w: f32 = if (b.pending(remove)) 155 else 61;
     right -= remove_w;
@@ -203,11 +227,9 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
         right -= 66;
         try c.button(right, y + 13, 60, 30, "Export", .{ .file = .{ .export_save = i } }, false);
         if (b.mode == .save) {
-            if (row.park == b.park and b.park != 0 and row.kind == .manual) {
-                const a = Action{ .overwrite = i };
-                const bw: f32 = if (b.pending(a)) 186 else 88;
-                right -= bw + 6;
-                try c.button(right, y + 13, bw, 30, if (b.pending(a)) "Click again to overwrite" else "Overwrite", .{ .file = a }, b.pending(a));
+            if (b.canOverwrite(row)) {
+                right -= 94;
+                try c.button(right, y + 13, 88, 30, "Overwrite", .{ .file = .{ .overwrite = i } }, false);
             }
         } else if (edition.playable(row.cells)) {
             const open = Action{ .load = i };
@@ -267,7 +289,7 @@ pub fn draw(c: hud.Canvas) !void {
         const top = @round((c.height - h) / 2);
         x = @round((c.width - w) / 2);
         try c.plate(x - 8, top, w + 16, h);
-        const label = if (save) "Save park" else if (b.backups) "Previous versions" else "Open park";
+        const label = if (save) "New save or overwrite" else if (b.backups) "Previous versions" else "Open park";
         try c.title(x + (w - font.measure(label, 15, .heading)) / 2, top + 15, label, 15, teal);
         y = top + 46;
         if (save) {
@@ -284,6 +306,7 @@ pub fn draw(c: hud.Canvas) !void {
     // save. A wheel or drag otherwise owns the first visible row.
     if (b.synced != b.first) c.ui.scroll = b.first;
     const first = try c.scrollbar(x + w - 12, y, list_h, page_size, b.rows.len);
+    if (first != b.first and b.armed != null and b.armed.? == .overwrite) b.armed = null;
     b.first = first;
     b.synced = first;
     const end = @min(first + page_size, b.rows.len);
