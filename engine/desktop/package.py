@@ -135,14 +135,26 @@ def build(args):
     print(target)
 
 
+def checker(output):
+    """Pack the same checks for a release machine without a source checkout."""
+    with zipfile.ZipFile(output, "x") as kit:
+        for module in ("check", "macos", "windows", "icons", "sdk"):
+            name = "__main__.py" if module == "check" else module + ".py"
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            kit.writestr(entry, Path(__file__).with_name(module + ".py").read_bytes(),
+                         compress_type=zipfile.ZIP_DEFLATED)
+    print(f"{sdk.digest(output)}  {output.name}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="target", required=True)
     verify = commands.add_parser("check", help="Verify an archive and optionally launch it")
-    verify.add_argument("archive", type=Path)
-    play = verify.add_mutually_exclusive_group()
-    play.add_argument("--play", action="store_true", help="Run the trusted build on its native OS")
-    play.add_argument("--wine", action="store_true", help="Run a trusted Windows build on Linux")
+    check.options(verify)
+    kit = commands.add_parser("checker", help="Make a portable Python checker for a release machine")
+    kit.add_argument("output", type=Path)
     release = argparse.ArgumentParser(add_help=False)
     for flag in ("models", "notices", "starter", "showcase", "output"):
         release.add_argument("--" + flag, type=Path, required=True)
@@ -152,7 +164,9 @@ def main():
     commands.add_parser("macos", parents=[release], help="Build the universal macOS Metal app")
     args = parser.parse_args()
     if args.target == "check":
-        check.verify(args.archive.resolve(), args.play, args.wine)
+        check.run(args)
+    elif args.target == "checker":
+        checker(args.output)
     else:
         build(args)
 

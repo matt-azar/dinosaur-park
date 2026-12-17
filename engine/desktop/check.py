@@ -1,4 +1,5 @@
 """Fail incomplete desktop packages and exercise a trusted installed copy."""
+import argparse
 import hashlib
 import json
 import os
@@ -6,6 +7,7 @@ from pathlib import Path, PurePosixPath
 import platform
 import shutil
 import stat
+import sys
 import subprocess
 import tempfile
 import unicodedata
@@ -19,9 +21,15 @@ import windows
 def save(path):
     if not 64 <= path.stat().st_size <= 128 << 20:
         raise ValueError(f"Invalid save size: {path}")
-    raw = path.read_bytes()
-    if raw[:8] != b"DPSAVE03" or hashlib.sha256(raw[:-32]).digest() != raw[-32:]:
-        raise ValueError(f"A current, intact standalone save is required: {path}")
+    check_park(path.read_bytes(), path)
+
+
+def check_park(raw, name):
+    # Native islands use 02. The same format with a command queue uses
+    # 03. The operating showcase starts without queued commands.
+    if not (64 <= len(raw) <= 128 << 20 and raw[:8] in (b"DPSAVE02", b"DPSAVE03")
+            and raw[32:36] == b"MAP1" and hashlib.sha256(raw[:-32]).digest() == raw[-32:]):
+        raise ValueError(f"A current, intact standalone save is required: {name}")
 
 
 def names_checked(data, links=None):
@@ -58,7 +66,7 @@ def names_checked(data, links=None):
             raise ValueError(f"Archive directory overlaps a file: {name}")
 
 
-def inspect(archive, play=False, wine=False):
+def inspect(archive, play=False, wine=False, transfer=None):
     """Check the closed ZIP itself, including case and mode bits."""
     with zipfile.ZipFile(archive, "r") as data:
         files = data.infolist()
@@ -111,6 +119,8 @@ def inspect(archive, play=False, wine=False):
         for exe in executables:
             if not data.getinfo(exe).external_attr >> 16 & 0o111:
                 raise ValueError(f"Missing execute permission: {exe}")
+        for name in ("starter.save", "showcase.save"):
+            check_park(data.read(base + name), name)
         if b"Sam Lantinga" not in data.read("LICENSES.txt"):
             raise ValueError("Missing SDL license")
         index = json.loads(data.read(base + "assets/speech/index.json"))
@@ -125,10 +135,10 @@ def inspect(archive, play=False, wine=False):
         print(f"PASS {archive.name} | {len(cues)} cues, {len(clips)} voices, "
               f"{size:,} bytes installed, {archive.stat().st_size:,} bytes packed")
         if play or wine:
-            launch(data, is_windows, is_mac, wine)
+            return launch(data, is_windows, is_mac, wine, transfer)
 
 
-def launch(data, is_windows, is_mac, wine):
+def launch(data, is_windows, is_mac, wine, transfer):
     """Run from a separate working directory with a disposable profile."""
     if wine and not is_windows:
         raise ValueError("--wine requires a Windows package")
@@ -170,16 +180,22 @@ def launch(data, is_windows, is_mac, wine):
                        WINEDLLOVERRIDES="winemenubuilder.exe=d;mscoree=d;mshtml=d")
         try:
             resources = install / macos.RESOURCES if is_mac else install
-            exercise(launcher, resources, root, env, wine)
+            initial = resources / "starter.save"
+            if transfer is not None:
+                initial = root / "Transferred park.save"
+                shutil.copyfile(transfer, initial)
+                save(initial)
+            return exercise(launcher, resources, root, env, wine, initial)
         finally:
             if wine and (root / "windows").is_dir():
                 subprocess.run(["wineserver", "-w"], env=env, timeout=30, check=True)
 
 
-def exercise(launcher, install, root, env, wine):
+def exercise(launcher, install, root, env, wine, initial):
+    observations = []
     resumed = root / "Park after play.save"
     for args, proof in [
-        (["--window-test", install / "starter.save", "--save", resumed], "PASS window"),
+        (["--window-test", initial, "--save", resumed], "PASS window"),
         (["--check", resumed], "PASS offscreen"),
         (["--check", install / "showcase.save"], "PASS offscreen"),
         (["--title-test"], "PASS title"),
@@ -194,11 +210,59 @@ def exercise(launcher, install, root, env, wine):
             raise ValueError(f"{args[0]} failed with status {result.returncode}")
         if args[0] == "--check" and " failed=0 " not in lines:
             raise ValueError("No complete model library in rendering check")
+        # Keep the record portable. Local paths, profile names and device
+        # identifiers are unnecessary for matching two runs.
+        observations.extend(line for line in lines.splitlines()
+                            if line.startswith(("WINDOW ", "PASS ", "MODELS ")))
     save(resumed)
+    return digest(initial), resumed.read_bytes(), observations
 
 
-def verify(archive, play, wine):
+def verify(archive, play, wine, report=None, transfer=None):
+    if (report or transfer) and not (play or wine):
+        raise ValueError("--report and --transfer require --play or --wine")
+    if report is not None and report.exists():
+        raise ValueError(f"Choose a new report directory: {report}")
+    if transfer is not None:
+        save(transfer)
     text = archive.with_suffix(".zip.sha256").read_text(encoding="ascii")
-    if text.strip() != f"{digest(archive)}  {archive.name}":
+    sha = digest(archive)
+    if text.strip() != f"{sha}  {archive.name}":
         raise ValueError("Archive does not match its SHA-256 file")
-    inspect(archive, play, wine)
+    result = inspect(archive, play, wine, transfer)
+    if report is not None:
+        start, resumed, observations = result
+        record = {
+            "system": platform.system(), "machine": platform.machine(),
+            "runtime": "wine" if wine else "native",
+            "package": archive.name, "package_sha256": sha,
+            "start": "transfer" if transfer else "starter",
+            "input_sha256": start, "output_sha256": hashlib.sha256(resumed).hexdigest(),
+            "checks": observations,
+        }
+        report.mkdir(parents=True)
+        (report / "resumed.save").write_bytes(resumed)
+        (report / "report.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        print(f"Saved report and transferable checkpoint in {report}")
+
+
+def options(parser):
+    parser.add_argument("archive", type=Path)
+    play = parser.add_mutually_exclusive_group()
+    play.add_argument("--play", action="store_true", help="Run the trusted build on its native OS")
+    play.add_argument("--wine", action="store_true", help="Run a trusted Windows build on Linux")
+    parser.add_argument("--report", type=Path, help="Write results and resumed.save to a fresh directory")
+    parser.add_argument("--transfer", type=Path, help="Play a transferred .save in place of the bundled starter")
+
+
+def run(args):
+    verify(args.archive.resolve(), args.play, args.wine, args.report, args.transfer)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    options(parser)
+    try:
+        run(parser.parse_args())
+    except (OSError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
+        sys.exit(f"desktop: {exc}")
