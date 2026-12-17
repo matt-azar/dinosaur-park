@@ -148,17 +148,26 @@ pub fn store(dir: Dir, io: Io, w: *Sim) !void {
     const key = Key{ .id = st.id, .variant = st.variant };
     const folder = try dir.createDirPathOpen(io, "designs", .{});
     defer folder.close(io);
-    if (key.variant != 0 and !try key.exists(folder, io, .json)) return error.WrongDesign;
+    const file = try key.exists(folder, io, .json);
+    if (key.variant != 0 and !file) return error.WrongDesign;
+    var draft = if (file) try Document.read(folder, io, key) else Draft.init(key.id);
+    const update = st.mission() or !draft.use_island;
+    draft.use_island = true;
+    // Mirror the map markers in the readable design. Clearing either cell
+    // in Data later asks the mission to choose it on the same terrain.
+    if (st.mission()) {
+        const n: i32 = @intCast(st.definition().size);
+        var cfg = st.options();
+        cfg.start_cell = .{ @intCast(@rem(st.spawn, n)), @intCast(@divTrunc(st.spawn, n)) };
+        if (st.goal >= 0) cfg.goal_cell = .{ @intCast(@rem(st.goal, n)), @intCast(@divTrunc(st.goal, n)) };
+        draft.spec.extra.options = cfg;
+        try draft.spec.validate(key.id);
+        st.spec = draft.spec;
+    }
     const bytes = try w.checkpoint(w.allocator);
     defer w.allocator.free(bytes);
     try atomic(folder, io, key, .island, bytes, true);
-    if (try key.exists(folder, io, .json)) {
-        var draft = try Document.read(folder, io, key);
-        if (!draft.use_island) {
-            draft.use_island = true;
-            try draft.write(folder, io, key, true);
-        }
-    }
+    if (update) try draft.write(folder, io, key, true);
 }
 
 pub fn draftFor(dir: Dir, io: Io, key: Key) !Draft {
@@ -343,7 +352,9 @@ pub fn openVariant(a: std.mem.Allocator, dir: Dir, io: Io, id: levels.Id, edit: 
     // Rules and text always come from the selected version's latest brief.
     if (s.scenario.definition().size != draft.spec.definition(id).size) return error.IslandSizeConflict;
     s.scenario.variant = variant;
-    s.scenario.spec = draft.spec;
+    if (id.mission()) {
+        try @import("../mission_editor.zig").revise(s, draft.spec);
+    } else s.scenario.spec = draft.spec;
     s.scenario.practice = true;
     if (!edit) try s.submit(.{ .scenario = .playtest });
     return session;
@@ -543,4 +554,50 @@ test "developer plans play a custom exercise with road, young residents, rules a
     try s.submit(.{ .scenario = .begin });
     for (0..@import("../clock.zig").HZ) |_| try s.step();
     try t.expectEqual(.won, s.scenario.status);
+}
+
+test "developer mission copies apply new animals and a typed start to the saved terrain" {
+    const t = std.testing;
+    const park = @import("park");
+    const io = t.io;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var d = Draft.init(.rex);
+    try data.accept(&d, .rex, .herd,
+        \\{"thescelosaurus":2}
+    );
+    const key = try copy(tmp.dir, io, .{ .id = .rex }, &d);
+    {
+        defer park.world.shutdown();
+        var editor = try openVariant(t.allocator, tmp.dir, io, key.id, true, key.variant);
+        defer editor.deinit();
+        try store(tmp.dir, io, &editor.world);
+    }
+    d = try draftFor(tmp.dir, io, key);
+    try t.expectEqual([2]u16{ 64, 32 }, d.spec.extra.options.?.start_cell.?);
+    try data.accept(&d, .rex, .mission,
+        \\{"animal":"allosaurus","start_cell":[62,24]}
+    );
+    try data.accept(&d, .rex, .herd,
+        \\{"triceratops":4}
+    );
+    const next = try copy(tmp.dir, io, key, &d);
+    {
+        defer park.world.shutdown();
+        var game = try openVariant(t.allocator, tmp.dir, io, key.id, false, next.variant);
+        defer game.deinit();
+        const s = &game.world;
+        try t.expectEqual(5, @import("../stock_birth.zig").census(&s.population.?.herd).dinosaurs);
+        try t.expectEqual(62 + 24 * 128, s.scenario.spawn);
+        try s.submit(.{ .scenario = .begin });
+        try s.step();
+        try levels.validate(s);
+    }
+    defer park.world.shutdown();
+    var original = try openVariant(t.allocator, tmp.dir, io, key.id, false, key.variant);
+    defer original.deinit();
+    const s = &original.world;
+    try t.expectEqual(3, @import("../stock_birth.zig").census(&s.population.?.herd).dinosaurs);
+    try t.expectEqual(64 + 32 * 128, s.scenario.spawn);
+    try levels.validate(s);
 }

@@ -130,7 +130,7 @@ pub fn rightClick(ui: *const hud.Ui, s: *const Sim, a: Action) ?play.Action {
 /// number keys, wheel, inventory, clicks and the last-tool shortcut.
 pub fn chamber(ui: *const hud.Ui, s: *const Sim) ?play.Action {
     const tool = ui.survival.held;
-    if (s.scenario.id != .stray or (tool != .rifle and tool != .darts)) return null;
+    if (s.scenario.darts() == 0 or (tool != .rifle and tool != .darts)) return null;
     const dart = tool == .darts;
     return if (dart == s.survival.gear.dart_mode) null else .{ .chamber = dart };
 }
@@ -196,7 +196,7 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
         sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2 => s.owner.exposed() or play.gear.lookout(s),
         sdl.SDLK_R => ui.survival.held == .rifle and (s.owner.mode == .foot or play.gear.lookout(s)),
         sdl.SDLK_3 => s.owner.exposed() and (ui.panel == .inventory or s.survival.gear.spear == .carried),
-        sdl.SDLK_4 => s.owner.exposed() and (ui.panel == .inventory or s.scenario.id == .stray),
+        sdl.SDLK_4 => s.owner.exposed() and (ui.panel == .inventory or s.scenario.darts() != 0),
         sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
         sdl.SDLK_F => ui.panel == .none and s.owner.mode == .foot and (priority(s) or contact.target(s) == null) and play.actionAt(s) != null,
         else => false,
@@ -239,7 +239,7 @@ const Belt = struct {
 fn belt(s: *const Sim) Belt {
     var list = Belt{};
     if (s.survival.gear.spear == .carried) list.len += 1;
-    if (s.scenario.id == .stray) {
+    if (s.scenario.darts() != 0) {
         list.items[list.len] = .darts;
         list.len += 1;
     }
@@ -290,7 +290,7 @@ pub fn ready(ui: *hud.Ui, s: *const Sim) bool {
         if (q.held == .spear) q.held = if (q.previous == .spear) .timber else q.previous;
         if (q.previous == .spear) q.previous = if (q.held == .timber) .rifle else .timber;
     }
-    if (s.scenario.id != .stray) {
+    if (s.scenario.darts() == 0) {
         if (q.held == .darts) q.held = .rifle;
         if (q.previous == .darts) q.previous = .timber;
     } else if (q.held == .rifle or q.held == .darts) {
@@ -525,9 +525,9 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
                 break :blk if (control.aiming) "Click to fire" else try print(&buf, "Hold right mouse to aim    {s}  Reload", .{keys.label(.reload)});
             },
             .darts => switch (s.scenario.phase) {
-                .find => if (s.scenario.attempts == 0) "No darts left" else if (s.survival.gear.dart_cycle > 0) "Loading a dart" else "Aim with right mouse    Click to dart Jessica",
-                .settling => "Jessica is settling",
-                .waiting => "Protect Jessica until the rangers arrive",
+                .find => if (s.scenario.attempts == 0) "No darts left" else if (s.survival.gear.dart_cycle > 0) "Loading a dart" else try print(&buf, "Aim with right mouse    Click to dart {s}", .{s.scenario.strayName()}),
+                .settling => try print(&buf, "{s} is settling", .{s.scenario.strayName()}),
+                .waiting => try print(&buf, "Protect {s} until the rangers arrive", .{s.scenario.strayName()}),
             },
             .spear => "Click to thrust    Right-click to throw",
             .timber => if (camp.workLeft(s)) |n| try print(&buf, "Click to gather timber    {d} more", .{n}) else "Face a tree, fence or camp building",

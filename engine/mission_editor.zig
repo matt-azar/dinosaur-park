@@ -57,3 +57,63 @@ pub fn prepare(s: *Simulation) !void {
     try layout.herd(s, m.regionInfo(region) orelse return error.FindOpenGround);
     try s.population.?.sync(&s.visitors);
 }
+
+// Overlay a revised definition on a copy of the saved island. Briefing,
+// equipment and marker edits preserve hand-placed animals. A new roster
+// replaces the old one only in this working world until Save island.
+pub fn revise(s: *Simulation, next: @import("scenarios/custom.zig").Spec) !void {
+    const std = @import("std");
+    const st = &s.scenario;
+    const old = st.options();
+    const prior = st.herd();
+    st.spec = next;
+    const cfg = st.options();
+    const changed = old.stock != cfg.stock or !std.meta.eql(prior, st.herd());
+    const replace = old.stray != cfg.stray or old.animal != cfg.animal or old.livestock != cfg.livestock;
+    if (changed) try clear(s);
+    if (!std.meta.eql(old.start_cell, cfg.start_cell)) {
+        st.spawn = if (cfg.start_cell) |c| try layout.openCell(c) else @intCast(@import("island.zig").landingCell(st.definition().size));
+        if (!replace) try @import("mission.zig").respawn(s, st.spawn);
+    }
+    if (replace) {
+        if (st.subject) |h| {
+            st.subject = null;
+            _ = try s.population.?.remove(&s.visitors, h);
+        }
+        if (st.stock != 0) {
+            const n = st.stock;
+            st.stock = 0;
+            try removeStock(s, n);
+        }
+        try layout.place(s, false);
+    } else if (!std.meta.eql(old.goal_cell, cfg.goal_cell) or old.summit_least != cfg.summit_least or
+        old.stray_from != cfg.stray_from or old.stray_to != cfg.stray_to)
+    {
+        st.goal = try layout.goal(s);
+        if (st.id == .stray) try @import("mission.zig").moveSubject(s, st.goal);
+    }
+    if (st.id == .stray) {
+        const bio = &s.population.?.herd.plans[st.subject.?.index].wild;
+        bio.name = cfg.name;
+        bio.name_len = @intCast(cfg.label().len);
+        st.attempts = cfg.darts;
+    }
+    if (changed) {
+        if (cfg.stock) {
+            try stock(s);
+        } else {
+            const m = &park.world.get().map;
+            const region = m.regionOf(@rem(st.spawn, m.n), @divTrunc(st.spawn, m.n));
+            try layout.herd(s, m.regionInfo(region) orelse return error.FindOpenGround);
+        }
+    }
+    if (old.hunger != cfg.hunger) {
+        const k = s.population.?.herd.kernel;
+        for (k.d_live, 0..) |live, i| {
+            if (live == 0 or (st.subject != null and st.subject.?.index == i)) continue;
+            const row = k.dinoRow(i);
+            row.hunger = @max(row.hunger, cfg.hunger);
+        }
+    }
+    try s.population.?.sync(&s.visitors);
+}

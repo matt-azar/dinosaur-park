@@ -51,6 +51,7 @@ pub fn hunters(s: *const Simulation) Census {
 pub fn setup(s: *Simulation) !void {
     wildlife.prepare(s);
     try @import("mission_layout.zig").install(s);
+    if (s.scenario.id == .cull and s.scenario.status == .editing) return;
     try prepare(s);
 }
 

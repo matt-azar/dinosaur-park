@@ -276,7 +276,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     try c.centered(left, yy, 391, hint, 10, dim);
     yy += 23;
     try c.button(left, yy, 149, 30, "Make bandage", .{ .survival = .{ .command = .make_bandage } }, false);
-    if (s.scenario.id == .stray) {
+    if (s.scenario.darts() != 0) {
         try c.button(left + 155, yy, 113, 30, try print(&buf, "Darts    {d}", .{s.scenario.attempts}), .{ .survival = .{ .equip = .darts } }, controls.held == .darts);
     } else if (s.scenario.mission()) {
         try c.button(left + 155, yy, 113, 30, "Reload", .{ .survival = .{ .command = .reload } }, false);

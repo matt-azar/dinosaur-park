@@ -89,7 +89,7 @@ pub fn draw(c: hud.Canvas, s: *const Simulation, orbit: Orbit) !void {
     var at = x + 205 * k;
     if (mission) {
         try c.button(at, y + 7, 104 * k, 30, "Start here", .{ .editor = .spawn }, false);
-        if (has_goal) try c.button(at + 110 * k, y + 7, 116 * k, 30, if (st.id == .stray) "Jessica here" else "Goal here", .{ .editor = .goal }, false);
+        if (has_goal) try c.button(at + 110 * k, y + 7, 116 * k, 30, if (st.id == .stray) "Stray here" else "Goal here", .{ .editor = .goal }, false);
         at += 234 * k;
     }
     try c.button(at, y + 7, 99 * k, 30, "Save island", .{ .editor = .save }, false);
@@ -105,7 +105,7 @@ pub fn draw(c: hud.Canvas, s: *const Simulation, orbit: Orbit) !void {
     const m = &park.world.get().map;
     var goal_buffer: [42]u8 = undefined;
     const goal = if (has_goal) try print(&goal_buffer, "       {s}   {d}, {d}", .{
-        if (st.id == .stray) @as([]const u8, "Jessica") else "Flag", @abs(@rem(st.goal, m.n)), @abs(@divTrunc(st.goal, m.n)),
+        if (st.id == .stray) @as([]const u8, "Stray") else "Flag", @abs(@rem(st.goal, m.n)), @abs(@divTrunc(st.goal, m.n)),
     }) else "";
     const text = if (cell) |i| try print(&b, "View center   {d}, {d}       Start   {d}, {d}{s}       Center the view to choose a new spot.", .{
         @abs(@rem(i, m.n)), @abs(@divTrunc(i, m.n)), @abs(@rem(st.spawn, m.n)), @abs(@divTrunc(st.spawn, m.n)), goal,
