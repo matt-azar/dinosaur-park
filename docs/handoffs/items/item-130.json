@@ -1,0 +1,20 @@
+{
+  "title": "Compile five shared lookups and map layers, then audit the engine",
+  "goal": "Precompute visitor tickets, input candidates and animal calls. Share MAP1 layer definitions and check the achievement catalog. Audit the rest of the engine for comptime opportunities.",
+  "accept": "Verify unchanged inputs, calls, arrivals, awards and map bytes. Compare seeded runs and restarts, run integrated checks and record a prioritized engine audit.",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-130.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-comptime",
+  "paths": [
+    "src/ui/bindings.zig",
+    "src/presentation/audio/scene.zig",
+    "src/world/world.zig",
+    "src/world/world_grid.zig",
+    "src/game/progression/achievements.zig",
+    "docs/comptime-audit.md"
+  ],
+  "risk": "saves"
+}
