@@ -457,7 +457,9 @@ pub fn tools(c: Canvas, s: *const Sim) !void {
         for (b.kernel.d_live, 0..) |v, i| {
             if (v == 0 or b.kernel.dinoRow(i).number != @as(f64, @floatFromInt(l.hunter))) continue;
             const circling = @import("../hunting_owner.zig").circling(s, i);
-            const warning = if (circling) "Raptors circle the fire. Keep it burning." else try print(&buf, "{s} is hunting you!", .{s.catalog.?.data().species[b.plans[i].wild.species].name});
+            const animal = &b.plans[i].wild;
+            const name = if (animal.name_len != 0) animal.label() else s.catalog.?.data().species[animal.species].name;
+            const warning = if (circling) "Raptors circle the fire. Keep it burning." else try print(&buf, "{s} is hunting you!", .{name});
             try ribbon(c, low - 84, warning, orange);
             break;
         }
