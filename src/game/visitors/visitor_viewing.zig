@@ -276,7 +276,13 @@ fn ceiling(p: *const Party, n: *const Memory) f64 {
 }
 
 fn reward(p: *const Party, person: *Person, n: *const Memory, gain: f64) void {
-    person.mood.excitement = @max(person.mood.excitement, @min(ceiling(p, n), person.mood.excitement + gain));
+    // Visitor.AGE_TRAITS scales both steady viewing and show highlights.
+    const thrill: f64 = switch (person.age) {
+        .child => 1.25,
+        .adult => 1,
+        .senior => 0.9,
+    };
+    person.mood.excitement = @max(person.mood.excitement, @min(ceiling(p, n), person.mood.excitement + gain * thrill));
 }
 
 fn moment(p: *const Party, person: *Person, n: *Memory, serial: u32, kind: exhibits.Show, tick: u64) void {
@@ -585,4 +591,20 @@ test "species memory spans all four words and raises the excitement ceiling" {
     }
     try t.expect(!mark(&seen, 256));
     try t.expectApproxEqAbs(1.2, excite(0, seen, sight, 120), 1e-8);
+}
+
+test "show excitement reflects age, taste and the ninety second memory of each animal" {
+    var p = Party{ .id = 1, .kind = .family, .size = 3, .tourist = false, .joined = 0, .through = 100 * HZ, .entrance = 0, .purse = 100, .budget = 100 };
+    for (p.people(), [_]arrivals.Age{ .child, .adult, .senior }, [_]f64{ 1.25, 1, 0.9 }) |*m, age, factor| {
+        m.age = age;
+        m.taste = .family;
+        var note = Memory{};
+        const first = 0.08 * 1.6 * factor;
+        moment(&p, m, &note, 1, .newborn, 1);
+        try t.expectApproxEqAbs(first, m.mood.excitement, 1e-12);
+        moment(&p, m, &note, 1, .newborn, 90 * HZ);
+        try t.expectApproxEqAbs(first, m.mood.excitement, 1e-12);
+        moment(&p, m, &note, 1, .newborn, 90 * HZ + 1);
+        try t.expectApproxEqAbs(first * 1.35, m.mood.excitement, 1e-12);
+    }
 }

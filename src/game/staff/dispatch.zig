@@ -103,14 +103,28 @@ fn send(s: *Simulation, o: *Order) !void {
     const role = team(o.work.task) orelse return;
     const tile = target(s, o) orelse return;
     const m = &park.world.get().map;
-    const at = walk.center(m, tile);
+    const at = switch (o.work.task) {
+        .medical => blk: {
+            const e = s.population.?.registry.get(o.work.subject.?).?;
+            break :blk park.map.Point{ .x = e.x, .y = e.y, .z = e.z };
+        },
+        .security => air.pad(s, o.work.lot),
+        else => walk.center(m, tile),
+    };
     var nearest: ?*Actor = null;
-    var best: f64 = if (o.work.task == .medical) 180 else if (o.work.task == .security) 240 else std.math.inf(f64);
+    var best = std.math.inf(f64);
     for (s.ops.actors.items) |*a| {
         const d = &a.duty;
         if (manual.active(s, d.person)) continue;
         if (d.post.role != role or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
         if (role == .ranger and (!ranger.reachable(d.base, tile) or (o.work.task == .collect and !ranger.reachable(d.base, o.work.cell)))) continue;
+        // Coverage belongs to the home building. Rank eligible crews from
+        // their current positions, including their race against a helicopter.
+        if (role == .security and !security.covers(s.buildings.get(d.post.lot).?, s.buildings.get(o.work.lot).?, 120)) continue;
+        if (role == .medic) {
+            const clinic = s.buildings.get(d.post.lot) orelse continue;
+            if (clinic.broken or clinic.ready > s.time.tick or medical.distanceSquared(s, clinic, at.x, at.z) > 180 * 180) continue;
+        }
         const e = s.population.?.registry.get(d.person).?;
         if (!garage.canLeave(s, a)) continue;
         const distance = separation(e.x, e.z, at.x, at.z);

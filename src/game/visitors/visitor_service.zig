@@ -104,6 +104,7 @@ fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
             .taste = m.taste,
             .hunger = r[g.HUNGER],
             .thirst = r[g.THIRST],
+            .bladder = r[g.BLADDER],
             .happiness = m.rating,
             .excitement = m.mood.excitement,
             .bought_souvenir = m.bought_souvenir,

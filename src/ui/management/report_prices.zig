@@ -108,7 +108,9 @@ pub fn prices(b: *Body, w: *const Sim, kind: u16, count: usize, lot: ?u32) !void
         }
         for (def.items, 0..) |*item, i| {
             const id: u16 = @intCast(i);
-            try row(b, w, .{ .field = .item, .kind = kind, .item = id }, item.name, item.price, count > 0, if (lot) |target| w.visits.books.sold(target, id, true) else null);
+            var label: [144]u8 = undefined;
+            const title = try @import("finance.zig").itemName(&label, w.catalog.?.data(), w.visits.market.mascot, item.*);
+            try row(b, w, .{ .field = .item, .kind = kind, .item = id }, title, item.price, count > 0, if (lot) |target| w.visits.books.sold(target, id, true) else null);
         }
     } else if (def.price != 0) {
         const heading: Text = if (lot == null) name else if (def.kind == .resort) "Price per night" else "Price";

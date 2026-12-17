@@ -477,3 +477,34 @@ test "one death supplies four safety reviews and a single ticket" {
     try t.expectEqual(guest.ticket, recent.visitor_spend + recent.local_spend);
     try f.check();
 }
+
+test "unfunded campaign warns once at dawn and fades without a second charge" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const market = @import("../economy/marketing.zig");
+    const day = @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
+    _ = try market.apply(s, .{ .campaign = .{ .audience = .families, .days = 3 } }, 0);
+    const paid = s.economy.?.lifetime.get(.marketing);
+    s.time.tick = day;
+    s.economy.?.day = 2;
+    s.economy.?.cash = 1499;
+    s.events.log.clear();
+    try market.advance(s);
+    try t.expect(!s.visits.market.running(.families, day));
+    try t.expectEqual(1, s.visits.market.strength(.families, day, day));
+    try t.expectEqual(0, s.visits.market.strength(.families, 4 * day, day));
+    try t.expectEqual(paid, s.economy.?.lifetime.get(.marketing));
+    try t.expectEqual(1499, s.economy.?.cash);
+    const log = &s.events.log;
+    var warnings: usize = 0;
+    for (1..log.count() + 1) |serial| {
+        const entry = log.find(serial).?;
+        if (entry.kind != .campaign_ended) continue;
+        try t.expectEqual(.warning, entry.display().level);
+        try t.expectEqual(1500, entry.value);
+        try t.expectEqualStrings("families", entry.detail());
+        warnings += 1;
+    }
+    try t.expectEqual(1, warnings);
+}

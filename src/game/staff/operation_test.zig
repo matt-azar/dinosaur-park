@@ -1607,3 +1607,42 @@ test "adviser rounds visit the report, answer on foot and return to the desk thr
     try t.expectEqual(0, s.ops.find(dave).?.duty.blocked_since);
     try ops.validate(s);
 }
+
+test "medical dispatch uses clinic coverage even when the buggy is beside the patient" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const h = try firstCouple(s);
+    try s.submit(.{ .dispatch = .{ .task = .medical, .subject = h } });
+
+    // Vary only the post coordinates, keeping the original drive and route.
+    const clinic = &s.buildings.rows.items[s.buildings.index(19).?];
+    const initial = clinic.site;
+    clinic.site = .{ .x = 120, .z = 120 };
+    s.time.tick += 1;
+    try @import("dispatch.zig").update(s);
+    try t.expect(s.ops.orders.items[0].worker == null);
+    clinic.site = initial;
+    try @import("dispatch.zig").update(s);
+    try t.expect(s.ops.orders.items[0].worker.?.eql(s.ops.at(19, 0).?.duty.person));
+}
+
+test "security dispatch reaches 120 cells from the post even when the cart is closer" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    while (s.time.tick < 1200) try s.step();
+    try s.submit(.{ .dispatch = .{ .task = .security, .lot = 12 } });
+
+    // Keep the vehicle and the actual route fixed across the boundary.
+    const restaurant = &s.buildings.rows.items[s.buildings.index(12).?];
+    const post = &s.buildings.rows.items[s.buildings.index(26).?];
+    restaurant.site = .{ .x = 1, .z = 1 };
+    post.site = .{ .x = 122, .z = 1 };
+    s.time.tick += 1;
+    try @import("dispatch.zig").update(s);
+    try t.expect(s.ops.orders.items[0].worker == null);
+    post.site.x -= 1;
+    try @import("dispatch.zig").update(s);
+    try t.expect(s.ops.orders.items[0].worker.?.eql(s.ops.at(26, 2).?.duty.person));
+}

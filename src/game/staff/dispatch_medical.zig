@@ -239,20 +239,25 @@ pub fn critical(s: *const Simulation, o: *const Order) bool {
     return s.ops.cases.get(o.id).?.visit.cause.critical();
 }
 
-fn walkIn(s: *Simulation, p: *Party, case: *Case) !bool {
+pub fn distanceSquared(s: *const Simulation, lot: @import("../buildings/building_records.zig").Entry, x: f64, z: f64) f64 {
+    const size = lot.size(s.catalog.?.data());
+    const cell = park.world.get().map.cellSize();
+    const dx = @as(f64, @floatFromInt(2 * lot.site.x + size[0])) * 0.5 * cell - x;
+    const dz = @as(f64, @floatFromInt(2 * lot.site.z + size[1])) * 0.5 * cell - z;
+    return dx * dx + dz * dz;
+}
+
+fn walkIn(s: *Simulation, p: *Party, case: *Case, subject: Handle) !bool {
     const m = &park.world.get().map;
     const at = people.cell(s, p);
     if (at < 0) return false;
-    const here = walk.center(m, at);
+    const here = s.population.?.registry.get(subject) orelse return false;
     const graph = &s.visits.graph;
     const data = s.catalog.?.data();
     for (s.buildings.rows.items) |lot| {
         const b = lot.definition(data);
         if (b.kind != .clinic or lot.broken or lot.ready > s.time.tick) continue;
-        const size = lot.size(data);
-        const dx = (@as(f64, @floatFromInt(2 * lot.site.x + size[0])) * 0.5 * m.cellSize()) - here.x;
-        const dz = (@as(f64, @floatFromInt(2 * lot.site.z + size[1])) * 0.5 * m.cellSize()) - here.z;
-        if (dx * dx + dz * dz >= 36 * 36) continue;
+        if (distanceSquared(s, lot, here.x, here.z) >= 36 * 36) continue;
         const door = @import("../buildings/building_site.zig").access(m, b, lot.site);
         if (door < 0) continue;
         graph.search(at, .guest);
@@ -282,7 +287,7 @@ pub fn walking(s: *Simulation, o: *Order) !?bool {
     }
     if (visit.clinic == 0) {
         if (s.time.tick != o.opened + 1 and s.time.tick % HZ != 0) return null;
-        if (!try walkIn(s, p, case)) return null;
+        if (!try walkIn(s, p, case, o.work.subject.?)) return null;
     }
     const m = &park.world.get().map;
     const e = s.population.?.registry.get(p.leader()).?;

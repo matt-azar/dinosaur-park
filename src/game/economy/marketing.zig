@@ -339,7 +339,7 @@ pub fn headline(s: *Simulation, event: Headline, item: ?Item) void {
     s.events.emit(.{ .tick = s.time.tick, .kind = .headline, .detail = @tagName(event), .value = event.delta() });
 }
 
-fn morning(s: *Simulation, days: u64) !void {
+fn morning(s: *Simulation, days: u64, unpaid: *[audiences.len]u32) !void {
     const m = &s.visits.market;
     const now = s.time.tick;
     m.mascot_rep = 0;
@@ -353,6 +353,7 @@ fn morning(s: *Simulation, days: u64) !void {
         const line = economy.Line{ .category = .marketing, .amount = a.cost };
         if (s.economy.?.cash < a.cost) {
             maybe.*.?.end = now;
+            unpaid[@backingInt(a.id)] = a.cost;
             continue;
         }
         try s.economy.?.check(line);
@@ -408,16 +409,17 @@ pub fn advance(s: *Simulation) !void {
     const days = economy.dayTicks(s.catalog.?.data());
     const market = &s.visits.market;
     @import("../visitors/visitor_viewing.zig").witness(s);
+    var unpaid: [audiences.len]u32 = @splat(0);
     if (now % days == 0) {
         try @import("../visitors/visitor_books.zig").close(s);
-        try morning(s, days);
+        try morning(s, days, &unpaid);
     }
     if (now % HZ == 0 and (market.known or s.buildings.open or s.population.?.herd.slots > 0 or s.buildings.rows.items.len > 0)) watch(s);
     const dt = 1 / @as(f64, @floatFromInt(days));
     market.reputation += (market.target - market.reputation) * (1 - @exp(-0.2 * dt));
     for (market.campaigns, audiences) |maybe, a| if (maybe) |c| {
         market.reputation = @min(100, market.reputation + 3 * dt * c.strength(now, days));
-        if (c.end == now) s.events.emit(.{ .tick = now, .kind = .campaign_ended, .detail = @tagName(a.id) });
+        if (c.end == now) s.events.emit(.{ .tick = now, .kind = .campaign_ended, .detail = @tagName(a.id), .value = unpaid[@backingInt(a.id)] });
     };
 }
 

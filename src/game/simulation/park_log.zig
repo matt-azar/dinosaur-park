@@ -55,6 +55,7 @@ pub const Entry = struct {
         return e.text[0..e.size];
     }
     pub fn display(e: *const Entry) Style {
+        if (e.kind == .campaign_ended and e.value > 0) return .{ .level = .warning };
         return style(e.kind, e.detail()).?;
     }
     fn copy(event: Event) Entry {

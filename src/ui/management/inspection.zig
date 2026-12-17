@@ -243,7 +243,11 @@ fn prices(b: *Body, s: *Sim, e: Entry, v: *const books.Venue, expanded: bool) !v
     const all = v.all();
     try b.paragraph(0, b.w, "A white mark shows daily cost. Green means profit, red means loss. Gold marks the last price change.", 9, 18, dim);
     try b.text(try print(&buf, "All time    {d} customers    •    {d} refused    •    ${d} taken", .{ all.customers, all.refused, all.income }), ink);
-    for (e.definition(data).items, 0..) |item, i| try b.paragraph(0, b.w, try print(&buf, "{s}    {d} sold", .{ item.name, s.visits.books.sold(e.id, @intCast(i), false) }), 10, 20, ink);
+    for (e.definition(data).items, 0..) |item, i| {
+        var label: [144]u8 = undefined;
+        const title = try @import("finance.zig").itemName(&label, data, s.visits.market.mascot, item);
+        try b.paragraph(0, b.w, try print(&buf, "{s}    {d} sold", .{ title, s.visits.books.sold(e.id, @intCast(i), false) }), 10, 20, ink);
+    }
     if (s.economy.?.prices.changed(data, e.kind)) |day| try b.text(try print(&buf, "Last price change on day {d}", .{day}), dim);
     try b.paragraph(0, b.w, "Most guests turn away above about 130% of fair price. Tourists and happy guests often spend more.", 9, 18, dim);
 }

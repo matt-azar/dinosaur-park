@@ -27,6 +27,13 @@ const View = struct {
     pair: Action = .cash_profit,
 };
 
+// The mascot changes the display name, never the item's price or sales key.
+pub fn itemName(buf: []u8, data: *const Data, mascot: ?u16, item: @import("content").building.Item) !Text {
+    const index = mascot orelse return item.name;
+    if (!std.mem.eql(u8, item.id, "plush")) return item.name;
+    return std.fmt.bufPrint(buf, "Plush {s}", .{data.species[index].name});
+}
+
 pub const Quote = struct {
     name: Text,
     price: u32,
@@ -201,7 +208,17 @@ test "finance panel visits all paid services, ticket shares, inventory and meal 
         const before = panel.selected.quote(data, &book);
         var buf: [129]u8 = undefined;
         const change = try panel.selected.change(data, &book, true, &buf);
-        if (std.mem.eql(u8, change.key, "souvenir_shop/plush")) saw_plush = true;
+        if (panel.selected.field == .item) {
+            const item = data.buildings[panel.selected.kind].items[panel.selected.item];
+            var name: [144]u8 = undefined;
+            try t.expectEqualStrings(item.name, try itemName(&name, data, null, item));
+            const label = try itemName(&name, data, 0, item);
+            if (std.mem.eql(u8, change.key, "souvenir_shop/plush")) {
+                saw_plush = true;
+                try t.expect(std.mem.startsWith(u8, label, "Plush "));
+                try t.expectEqualStrings(data.species[0].name, label[6..]);
+            } else try t.expectEqualStrings(item.name, label);
+        }
         if (std.mem.eql(u8, change.key, "resort/meal")) saw_meal = true;
         try book.apply(data, change, 1);
         const higher = panel.selected.quote(data, &book);

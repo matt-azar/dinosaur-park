@@ -184,17 +184,59 @@ fn observation(b: *Body, s: *const Sim, o: Selection) !void {
         try b.paragraph(0, b.w, out.buffered(), 10, 21, dim);
     }
 }
-fn activeCase(b: *Body, s: *const Sim, o: Selection) !void {
+const Cause = @import("../../game/staff/dispatch_medical.zig").Cause;
+const Response = enum { waiting, walking, road, air, reached };
+
+fn caseSummary(buf: []u8, name: Text, cause: Cause, status: Response, ticks: u64) !Text {
+    const event: Text = switch (cause) {
+        .dispatch => "needs medical transport",
+        .faint => "fainted in the heat",
+        .fall => "took a bad fall",
+        .allergy => "had a severe allergic reaction",
+        .asthma => "had an asthma attack",
+        .heart => "collapsed with chest pains",
+        .panic => "collapsed in panic after a dinosaur scare",
+        .fright_fall => "fell running from a dinosaur",
+        .mauled => "was badly hurt by a dinosaur",
+    };
+    const severity: Text = if (cause.critical()) " (critical)" else "";
+    const help: Text = switch (status) {
+        .reached => return print(buf, "{s} {s}{s}. Help has arrived.", .{ name, event, severity }),
+        .walking => "The party is walking to the clinic.",
+        .road => "A paramedic is on the way.",
+        .air => "The air ambulance is on the way.",
+        .waiting => "No crew is on the way. Check nearby clinics and helipads.",
+    };
+    const seconds = ticks / HZ + @as(u64, @intFromBool(ticks % HZ != 0));
+    return print(buf, "{s} {s}{s}. {d} s to get help. {s}", .{ name, event, severity, seconds, help });
+}
+
+fn activeCase(b: *Body, s: *Sim, o: Selection) !void {
     for (s.ops.orders.items) |order| {
         if (order.work.task != .medical) continue;
         const handle = order.work.subject orelse continue;
         if (!handle.eql(o.person.handle)) continue;
-        var buf: [122]u8 = undefined;
-        const title: Text = if (order.worker != null) "Medical help is on the way." else "Waiting for a first aider.";
-        try b.paragraph(0, b.w, try print(&buf, "{s} {d} seconds left.", .{ title, (order.deadline -| s.time.tick) / HZ }), 10, 21, alert);
+        const case = s.ops.cases.get(order.id) orelse continue;
+        const worker = if (order.worker) |h| s.ops.find(h) else null;
+        const status: Response = if (order.helped) .reached else if (case.visit.clinic != 0) .walking else if (worker) |a|
+            (if (a.duty.post.role == .helicopter) .air else .road)
+        else
+            .waiting;
+        var buf: [256]u8 = undefined;
+        const summary = try caseSummary(&buf, labels.name(s, o.party, o.person).first, case.visit.cause, status, order.deadline -| s.time.tick);
+        try b.paragraph(0, b.w, summary, 10, 21, if (order.helped) jade else alert);
         break;
     }
 }
+
+test "patient inspection counts up partial seconds and stops at arrival" {
+    const t = std.testing;
+    var buf: [256]u8 = undefined;
+    try t.expectEqualStrings("Sam collapsed with chest pains (critical). 1 s to get help. The air ambulance is on the way.", try caseSummary(&buf, "Sam", .heart, .air, 1));
+    try t.expectEqualStrings("Lee took a bad fall. 2 s to get help. The party is walking to the clinic.", try caseSummary(&buf, "Lee", .fall, .walking, 2 * HZ));
+    try t.expectEqualStrings("Sam collapsed with chest pains (critical). Help has arrived.", try caseSummary(&buf, "Sam", .heart, .reached, 0));
+}
+
 fn body(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     const p = o.party;
     const m = o.person;

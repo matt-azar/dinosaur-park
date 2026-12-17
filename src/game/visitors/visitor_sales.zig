@@ -16,6 +16,7 @@ pub const Buyer = struct {
     taste: @import("visitor_arrivals.zig").Taste = .nature,
     hunger: f64 = 0,
     thirst: f64 = 0,
+    bladder: f64 = 0,
     happiness: f64 = 0.6,
     excitement: f64 = 0.7,
     bought_souvenir: bool = false,
@@ -39,6 +40,8 @@ pub const Buyer = struct {
         return switch (service) {
             .hunger => self.hunger > 0.3,
             .thirst => self.thirst > 0.3,
+            .bladder => self.bladder > 0.3,
+            .first_aid => false,
             .meal => self.hunger > 0.3 or self.thirst > 0.3,
             .souvenir => !self.bought_souvenir and self.excitement > 0.3,
             else => true,
@@ -230,9 +233,8 @@ pub fn quote(data: *const Data, prices: *const Prices, kind: u16, service: Servi
         room(&s, leader, buyers.len, tourist or leader.wealthy, price, fair, purse, seed);
         return s;
     }
-    if (price == 0) return .{ .category = s.category, .served = mask(buyers.len), .reason = .accepted };
     // The leader decides what the party will pay. Tours and attractions
-    // need seats for everyone. Food and drinks go to the interested diners.
+    // need seats for everyone. Followers still opt in at free counters.
     if (dollars(price) > leader.limit(fair, service, tourist)) {
         s.reject(0, .too_expensive);
         return s;
@@ -267,8 +269,12 @@ test "only interested diners share the purse, extra services have their own pric
     try t.expectEqual([5]u32{ 60, 0, 60, 0, 0 }, lunch.spent);
     try t.expectEqual(.food, lunch.category);
     const toilet = quote(d, &p, restaurant, .bladder, &diners, false, 0, 0);
-    try t.expectEqual(0b1111, toilet.served);
+    try t.expectEqual(0b0001, toilet.served);
     try t.expectEqual(0, toilet.amount);
+    const group = [_]Buyer{ .{}, .{ .bladder = 0.3 }, .{ .bladder = 0.31 } };
+    try t.expectEqual(0b101, quote(d, &p, restaurant, .bladder, &group, false, 0, 0).served);
+    const clinic = try typeIndex(d, "first_aid");
+    try t.expectEqual(0b001, quote(d, &p, clinic, .first_aid, &group, false, 0, 0).served);
     try t.expectEqual(.unsupported, quote(d, &p, restaurant, .souvenir, &diners, false, 400, 0).reason);
     try p.apply(d, .{ .key = "resort/meal", .value = 30 }, 2);
     const meal = quote(d, &p, resort, .meal, &diners, false, 100, 0);
@@ -300,7 +306,8 @@ test "distinguish high prices from low cash, urgency and tourist wealth" {
     try t.expectEqual(.insufficient_cash, poor.reason);
     try t.expectEqual(0, poor.refused);
     try p.apply(d, .{ .key = "drinks_stand", .value = 0 }, 2);
-    try t.expectEqual(3, quote(d, &p, drinks, .thirst, &.{ .{}, .{} }, false, 0, 0).served);
+    // A free drink still has to appeal to each follower.
+    try t.expectEqual(0b101, quote(d, &p, drinks, .thirst, &.{ .{}, .{ .thirst = 0.3 }, .{ .thirst = 0.31 } }, false, 0, 0).served);
 }
 
 test "whole parties must fit the museum, safari and balloon fare" {
