@@ -96,7 +96,8 @@
     "src/ui/management/welcome.zig",
     "src/presentation/livestock.zig",
     "src/presentation/animal_tracks.zig",
-    "src/tests/view_test.zig"
+    "src/tests/view_test.zig",
+    "src/game/staff/operation_records.zig"
   ],
   "risk": "architecture",
   "next": "Finish final review, repeat package and Showcase checks and deliver local preview.",
