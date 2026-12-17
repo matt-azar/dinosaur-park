@@ -429,7 +429,7 @@ pub const Library = struct {
 
     pub fn owner(self: *Library, base: Vec, yaw: f32, p: *const @import("../owner.zig").State, reserve: bool) !bool {
         const asset = (if (reserve) try self.get("people/17") else null) orelse try self.get("people/0") orelse return false;
-        const seated = p.mode == .ride or p.mode == .drive or p.mode == .fly;
+        const seated = p.vehicle != null or p.mode == .sitting;
         const low = p.stance == .crouch;
         const aim: f32 = if (p.swimming) 1.25 else if (p.stance == .prone) 1.48 else 0;
         var transform = bounds.world(base, yaw, .{ 1, 1, 1 });
@@ -446,6 +446,7 @@ pub const Library = struct {
             transform[13] += if (p.swimming) @as(f32, 0.8) else 0.16;
         }
         if (low) transform[13] -= 0.62 - 1.4 * stride;
+        if (p.mode == .sitting) transform[13] -= 0.49;
         const sphere = bounds.Sphere{ .center = base, .radius = 3 };
         if (self.view.sees(sphere)) try self.batch.place(asset.group, .{
             .world = transform,

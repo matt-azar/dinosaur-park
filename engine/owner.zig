@@ -11,9 +11,10 @@ const events = @import("events.zig");
 const Handle = @import("entities.zig").Handle;
 const Point = decks.Point;
 const dt = clock.TICK;
+const needs = @import("owner_needs.zig");
 const rides = @import("owner_ride.zig");
 const pi = std.math.pi;
-pub const Mode = enum { map, foot, room, deck, ride, drive, fly, balloon };
+pub const Mode = enum { map, foot, room, deck, ride, drive, fly, balloon, sitting };
 pub const Stance = enum { stand, crouch, prone };
 pub const Input = struct {
     forward: f64 = 0,
@@ -60,7 +61,7 @@ pub const State = struct {
     under_deck: bool = false,
     swimming: bool = false,
     health: f64 = 1,
-    bladder: f64 = 0,
+    bladder: f64 = 0.1,
     until_morning: u64 = 0,
     buffs: [32]Boost = @splat(.{}),
 
@@ -120,10 +121,10 @@ pub const State = struct {
         return p.mode != .map;
     }
     pub fn exposed(p: *const State) bool {
-        return p.mode == .foot and !p.dead;
+        return (p.mode == .foot or p.mode == .sitting) and !p.dead;
     }
     pub fn eye(p: *const State) f64 {
-        if (p.vehicle != null) return 1.27;
+        if (p.vehicle != null or p.mode == .sitting) return 1.27;
         return if (p.swimming) 1.42 else switch (p.stance) {
             .stand => 1.65,
             .crouch => 1.05,
@@ -153,6 +154,7 @@ pub const State = struct {
         const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
         if (reader.bufferedLen() != 0 or !p.input.valid() or @abs(p.yaw) > 100000 or @abs(p.pitch) > 1.571 or p.entered > s.time.tick or p.hurt > s.time.tick) return error.InvalidOwner;
         if (p.until_morning != 0 and (p.mode != .room or p.until_morning <= s.time.tick or p.until_morning - s.time.tick > 144000)) return error.InvalidOwner;
+        if (p.mode == .sitting and (s.isReserve() or p.lot != 0 or (!p.dead and s.time.tick - p.entered > needs.sit_ticks))) return error.InvalidOwner;
         if (p.mode == .foot and p.lot != 0 and !@import("vehicle_passenger.zig").validStop(s, &p)) return error.InvalidOwnerLot;
         if (p.mode == .room) {
             const room = @import("rooms.zig").Frame.init(s, s.buildings.get(p.lot) orelse return error.InvalidOwnerLot) orelse return error.InvalidOwnerLot;
@@ -219,6 +221,7 @@ pub fn place(s: *Simulation, x: f64, z: f64, yaw: f64) !void {
     const pos = startSpot(x, z, false) orelse return error.FindOpenGround;
     const p = &s.owner;
     p.mode = .foot;
+    if (s.isReserve()) p.bladder = 0;
     p.lot = 0;
     p.vehicle = null;
     p.velocity = 0;
@@ -382,7 +385,7 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
         .map => {
             if (p.dead) return error.RespawnFirst;
             if (p.vehicle != null) try rides.leave(s);
-            if (p.mode != .foot and p.mode != .deck) return error.ExitFirst;
+            if (p.mode != .foot and p.mode != .deck and p.mode != .sitting) return error.ExitFirst;
             p.mode = .map;
             p.stop();
             p.lot = 0;
@@ -400,7 +403,10 @@ pub fn steer(s: *Simulation, i: Input) !void {
     if (!i.valid()) return error.InvalidOwnerMotion;
     const p = &s.owner;
     if (!p.active() or p.dead) return error.WalkModeRequired;
-    if (p.mode == .foot and ((i.ticks != 0 and (i.forward != 0 or i.side != 0)) or i.jump)) p.lot = 0;
+    if ((i.ticks != 0 and (i.forward != 0 or i.side != 0)) or i.jump) {
+        if (p.mode == .sitting) p.mode = .foot;
+        if (p.mode == .foot) p.lot = 0;
+    }
     p.input = i;
     p.yaw = @mod(i.yaw, 2 * pi);
     p.pitch = i.pitch;
@@ -417,6 +423,12 @@ pub fn advance(s: *Simulation) !void {
         return;
     }
     p.sync();
+    if (!s.isReserve()) needs.tick(p);
+    if (p.mode == .sitting) {
+        p.stop();
+        if (p.energy >= 1 or s.time.tick - p.entered >= needs.sit_ticks) p.mode = .foot;
+        return;
+    }
     if (p.until_morning > 0) {
         if (s.time.tick >= p.until_morning) p.until_morning = 0;
         p.stop();
@@ -425,12 +437,6 @@ pub fn advance(s: *Simulation) !void {
     if (s.story.talk != null) {
         p.stop();
         return;
-    }
-    if (!s.isReserve()) {
-        p.hunger = @min(1, p.hunger + dt / 960);
-        p.thirst = @min(1, p.thirst + dt / 480);
-        p.energy = @max(0, p.energy - dt / 1050);
-        p.bladder = @min(1, p.bladder + dt / 600);
     }
     if (p.vehicle != null) {
         rides.advance(s);
@@ -465,4 +471,5 @@ pub fn advance(s: *Simulation) !void {
 pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     const p = &s.owner;
     try out.print("OWNER mode={s} first={} stance={s} x={d:.3} y={d:.3} z={d:.3} yaw={d:.3} speed={d:.2} swimming={} walked={d:.2} swum={d:.2} lot={d} health={d:.3}\n", .{ @tagName(p.mode), p.first, @tagName(p.stance), p.x, p.y, p.z, p.yaw, p.speed, p.swimming, p.walked, p.swum, p.lot, p.health });
+    if (!s.isReserve() and p.active()) try out.print("NEEDS food={d:.4} drink={d:.4} restroom={d:.4} energy={d:.4}\n", .{ 1 - p.hunger, 1 - p.thirst, 1 - p.bladder, p.energy });
 }

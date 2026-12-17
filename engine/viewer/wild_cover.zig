@@ -87,7 +87,8 @@ pub const Pasture = struct {
             errdefer sdl.SDL_ReleaseGPUTexture(device, tex);
             const stage = sdl.SDL_CreateGPUTransferBuffer(device, &.{
                 .usage = sdl.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-                .size = self.side * self.side,
+                // SDL's upload minimum also applies to the title's 1×1 fallback.
+                .size = @max(4, self.side * self.side),
             }) orelse return buffer.failure("Allocating pasture upload failed");
             self.release(device);
             self.texture = tex;

@@ -7,11 +7,12 @@ const Entry = @import("building_records.zig").Entry;
 const Point = @import("decks.zig").Point;
 const data = @import("data/rooms.zig");
 const owner = @import("owner.zig");
+const needs = @import("owner_needs.zig");
 const Text = []const u8;
 const eq = std.mem.eql;
 pub const Layout = data.Layout;
 pub const Use = enum { leave, speak, cot, locker, computer, advice, journal, awards, rest, sleep, bladder };
-pub const Target = struct { use: Use, label: Text };
+pub const Target = struct { use: Use, label: Text, post: ?usize = null };
 
 pub const Frame = struct {
     origin: Point,
@@ -61,7 +62,7 @@ pub const Frame = struct {
             const d = std.math.hypot(dx, dz);
             if (d >= distance or (d >= 1 and dx * @sin(p.yaw) + dz * @cos(p.yaw) < d * 0.2)) continue;
             distance = d;
-            best = .{ .use = .speak, .label = if (i == 0) @import("story.zig").speaker(s, p.lot) orelse post.title else post.title };
+            best = .{ .use = .speak, .post = i, .label = if (i == 0) @import("story.zig").speaker(s, p.lot) orelse post.title else post.title };
         }
         for (f.layout.uses) |u| {
             const d = std.math.hypot(u.x - a, u.z - b);
@@ -118,15 +119,19 @@ pub fn use(s: *Sim, id: u64, event: *@import("events.zig").Event) !void {
     switch (nearby.use) {
         .leave => owner.leaveLot(s),
         .speak => {
-            if (@import("story.zig").speaker(s, p.lot) != null) {
+            const main = nearby.post == 0;
+            if (main and @import("story.zig").speaker(s, p.lot) != null) {
                 event.detail = try @import("story.zig").apply(s, .{ .talk = p.lot }, id);
                 event.kind = .story;
             } else event.detail = "welcome";
+            const host = eq(u8, nearby.label, "Restaurant host");
+            needs.serve(s, p.lot, main, host);
+            if (host) event.detail = "meal";
             p.talks += 1;
         },
         .cot => try @import("survival.zig").apply(s, .rest, id, event),
         .rest => {
-            p.energy = 1;
+            needs.refresh(p, .rest);
             p.stop();
         },
         .sleep => {
@@ -134,7 +139,7 @@ pub fn use(s: *Sim, id: u64, event: *@import("events.zig").Event) !void {
             p.stop();
             p.until_morning = (s.time.tick / @import("economy.zig").dayTicks(s.catalog.?.data()) + 1) * @import("economy.zig").dayTicks(s.catalog.?.data());
         },
-        .bladder => p.bladder = 0,
+        .bladder => needs.refresh(p, .bladder),
         .locker, .computer, .advice, .journal, .awards => p.stop(),
     }
 }

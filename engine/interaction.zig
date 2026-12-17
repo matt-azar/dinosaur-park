@@ -5,6 +5,7 @@ const park = @import("park");
 const Sim = @import("simulation.zig").Simulation;
 const owner = @import("owner.zig");
 const rooms = @import("rooms.zig");
+const needs = @import("owner_needs.zig");
 const story = @import("story.zig");
 const decks = @import("decks.zig");
 const rides = @import("attractions.zig");
@@ -12,7 +13,7 @@ const Handle = @import("entities.zig").Handle;
 const events = @import("events.zig");
 const HZ = @import("clock.zig").HZ;
 const Text = []const u8;
-pub const Kind = enum { room, deck, back, balloon, enter, worker, guest, tooth, stranger, counter, stop, waiting, station, ride, drive, fly };
+pub const Kind = enum { room, deck, back, balloon, enter, worker, guest, tooth, stranger, counter, sit, stand_up, shelter, closed, stop, waiting, station, ride, drive, fly };
 pub const Target = struct {
     kind: Kind,
     lot: u32 = 0,
@@ -33,6 +34,10 @@ pub const Target = struct {
             .guest => "Greet the guest",
             .worker => "Encourage ",
             .counter, .stranger => "Speak to ",
+            .sit => "Rest at ",
+            .stand_up => "Stand up",
+            .shelter => "Take shelter",
+            .closed => "Closed for repairs at ",
             .tooth => "Examine the tooth",
             .back => "Return to the path",
             .stop => "Wait for a bus",
@@ -62,6 +67,7 @@ pub fn target(s: *const Sim) ?Target {
         const t = frame.target(s) orelse return null;
         return .{ .kind = .room, .label = t.label, .action = t.use, .lot = p.lot };
     }
+    if (p.mode == .sitting) return .{ .kind = .stand_up };
     if (p.mode == .deck) return .{ .kind = .back };
     if (p.mode != .foot) return null;
     if (p.lot != 0) return .{ .kind = .waiting, .lot = p.lot };
@@ -72,7 +78,7 @@ pub fn target(s: *const Sim) ?Target {
     const data = s.catalog.?.data();
     var t = Target{ .kind = .enter };
     for (s.buildings.rows.items) |e| {
-        if (e.ready > s.time.tick or e.broken) continue;
+        if (e.ready > s.time.tick) continue;
         const b = e.definition(data);
         const width, const depth = e.size(data);
         const x0 = cell * @as(f64, @floatFromInt(e.site.x));
@@ -80,6 +86,13 @@ pub fn target(s: *const Sim) ?Target {
         const x1 = x0 + cell * @as(f64, @floatFromInt(width));
         const z1 = z0 + cell * @as(f64, @floatFromInt(depth));
         if (p.x < x0 - 5 or p.z < z0 - 5 or p.x > x1 + 5 or p.z > z1 + 5) continue;
+        if (e.broken) {
+            if (!s.isReserve() and b.serves != null) {
+                const d = distance(p, std.math.clamp(p.x, x0, x1), std.math.clamp(p.z, z0, z1));
+                if (d < t.distance) t = .{ .kind = .closed, .lot = e.id, .label = b.name, .distance = d };
+            }
+            continue;
+        }
         if (decks.route(s, e.id)) |path| {
             const at = path.points[0];
             const d = std.math.hypot(at[0] - p.x, at[2] - p.z);
@@ -92,8 +105,21 @@ pub fn target(s: *const Sim) ?Target {
             t = .{ .kind = if (b.kind == .bus_stop) .stop else .station, .lot = e.id, .distance = d };
             continue;
         }
-        const kind: Kind = if (b.balloon != null) .balloon else if (@import("data/rooms.zig").find(b.id) != null) .enter else if (story.speaker(s, e.id) != null or std.mem.eql(u8, b.id, "drinks_stand")) .counter else continue;
-        t = .{ .kind = kind, .lot = e.id, .label = if (kind == .counter) story.speaker(s, e.id) orelse b.name else b.name, .distance = d };
+        const kind: Kind = if (b.balloon != null)
+            .balloon
+        else if (needs.counter(b.id))
+            .counter
+        else if (@import("data/rooms.zig").find(b.id) != null)
+            .enter
+        else if (b.serves == .rest and !p.swimming and !s.isReserve() and p.jump == 0)
+            .sit
+        else if (b.kind == .shelter)
+            .shelter
+        else if (story.speaker(s, e.id) != null)
+            .counter
+        else
+            continue;
+        t = .{ .kind = kind, .lot = e.id, .label = if (kind == .counter) story.speaker(s, e.id) orelse b.name else if (kind == .shelter) "" else b.name, .distance = d };
     }
     const reg = &s.population.?.registry;
     for ([_]@import("entities.zig").Kind{ .staff, .guest }) |k| {
@@ -154,9 +180,23 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
             p.encourage(t.h.?, s.time.tick);
             p.spoken +|= 1;
         },
+        .sit => {
+            p.mode = .sitting;
+            p.entered = s.time.tick;
+            p.stance = .stand;
+            p.stop();
+        },
+        .stand_up => p.mode = .foot,
+        .closed, .shelter => {},
         .tooth, .stranger, .counter => {
-            event.kind = .story;
-            event.detail = try story.apply(s, if (t.kind == .tooth) .tooth else .{ .talk = t.lot }, id);
+            if (t.kind == .counter and story.speaker(s, t.lot) == null) {
+                const b = s.buildings.get(t.lot).?.definition(s.catalog.?.data());
+                event.detail = if (b.serves == .thirst) "drink" else "food";
+            } else {
+                event.kind = .story;
+                event.detail = try story.apply(s, if (t.kind == .tooth) .tooth else .{ .talk = t.lot }, id);
+            }
+            if (t.kind == .counter) needs.serve(s, t.lot, true, false);
             if (t.kind != .tooth) p.talks += 1;
         },
         .balloon => {

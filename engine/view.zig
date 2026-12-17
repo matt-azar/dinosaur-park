@@ -957,7 +957,7 @@ const Scene = struct {
                         } else if (eq(u8, e.detail, "journal")) {
                             self.ui.panel = .journal;
                             w.submit(.{ .story = .read }) catch {};
-                        } else if (eq(u8, e.detail, "computer")) self.ui.panel = .report else if (eq(u8, e.detail, "awards")) self.levelList(.achievements) else if (eq(u8, e.detail, "rest")) self.ui.message("Rested and ready to go.") else if (eq(u8, e.detail, "bladder")) self.ui.message("Feeling comfortable again.") else if (eq(u8, e.detail, "welcome")) self.ui.message("Welcome! Enjoy your visit.");
+                        } else if (eq(u8, e.detail, "computer")) self.ui.panel = .report else if (eq(u8, e.detail, "awards")) self.levelList(.achievements) else if (eq(u8, e.detail, "rest")) self.ui.message("A comfortable seat. That's better.") else if (eq(u8, e.detail, "closed")) self.ui.message("Closed for repairs.") else if (eq(u8, e.detail, "shelter")) self.ui.message("Dry in here, at least.") else if (eq(u8, e.detail, "meal")) self.ui.message("That hit the spot.") else if (eq(u8, e.detail, "drink")) self.ui.message("Nice and cold.") else if (eq(u8, e.detail, "food")) self.ui.message("Fresh off the grill.") else if (eq(u8, e.detail, "bladder")) self.ui.message("Feeling comfortable again.") else if (eq(u8, e.detail, "welcome")) self.ui.message("Welcome! Enjoy your visit.");
                     }
                 }
             },

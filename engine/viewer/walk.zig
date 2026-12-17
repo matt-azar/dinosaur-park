@@ -235,26 +235,54 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
         var hint_buf: [140]u8 = undefined;
         const text: ?[]const u8 = if (p.until_morning != 0) try std.fmt.bufPrint(&hint_buf, "Sleeping until morning    •    {s} to wake", .{key(c, 'f')}) else if (p.mode == .deck) try std.fmt.bufPrint(&hint_buf, "{s} to climb    •    {s} to descend    •    {s} to leave", .{ key(c, 'w'), key(c, 's'), key(c, 'f') }) else if (p.mode == .balloon) "Balloon ride    •    Returning after the circuit" else if (interaction.target(w)) |action| action.promptKeys(&hint_buf, key(c, 'f'), key(c, 'e')) else null;
         if (text) |label| {
-            const y = c.height - if (w.isReserve()) @as(f32, 188) else 98;
+            const y = c.height - if (w.isReserve()) @as(f32, 188) else 139;
             try c.plate(c.width * 0.5 - 221, y, 442, 38);
             try c.centered(c.width * 0.5 - 221, y + 12, 442, label, 14, ink);
         }
     }
     if (w.isReserve() and !w.scenario.mission()) return @import("survival.zig").draw(c, w);
-    var b: [124]u8 = undefined;
-    const movement: []const u8 = if (p.mode == .room) "Inside" else if (p.mode == .balloon) "In flight" else if (p.swimming) "Swimming" else if (p.mode == .deck) "Viewing deck" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.running) "Running" else "Walking";
-    try c.plate(10, c.height - 66, 196, 56);
-    try c.centered(19, c.height - 54, 178, try std.fmt.bufPrint(&b, "{s}   •   {d:.0}% health", .{ movement, 100 * p.health }), 13, ink);
-    try c.box(21, c.height - 31, 174, 9, 4, 0xc3b58f);
-    if (p.health > 0) try c.box(21, c.height - 31, 174 * @as(f32, @floatCast(p.health)), 9, 4, if (p.health < 0.33) red else ink);
+    try needs(c, p);
     var help_buf: [240]u8 = undefined;
     const help = try std.fmt.bufPrint(&help_buf, "{s}{s}{s}{s} move   •   {s} view   •   {s} interact   •   {s} map   •   Hold {s} for pointer", .{ key(c, 'w'), key(c, 'a'), key(c, 's'), key(c, 'd'), key(c, 'v'), key(c, 'f'), key(c, '\t'), key(c, @import("gpu.zig").sdl.SDLK_LALT) });
-    const width: f32 = @min(c.width - 440, @max(468, @import("font.zig").measure(help, 12, .sans) + 20));
+    const width: f32 = @min(c.width - 24, @max(468, @import("font.zig").measure(help, 12, .sans) + 20));
     const x = (c.width - width) * 0.5;
     try c.box(x, c.height - 48, width, 38, 9, ink);
     try c.centered(x, c.height - 36, width, help, 12, paper);
     if (p.first) {
         try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, paper);
+    }
+}
+
+/// The shipping walk meters all fill in the same direction. Show
+/// health only after an injury so the everyday needs stay in view.
+fn needs(c: hud.Canvas, p: *const owner.State) !void {
+    const label: []const u8 = switch (p.mode) {
+        .sitting => "Resting",
+        .room => if (p.until_morning > 0) "Sleeping" else "Inside",
+        .balloon => "In flight",
+        .deck => "Viewing deck",
+        else => if (p.swimming) "Swimming" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.running) "Running" else "Walking",
+    };
+    const values = [_]f64{ p.health, 1 - p.hunger, 1 - p.thirst, 1 - p.bladder, p.energy };
+    const labels = [_][]const u8{ "Health", "Food", "Drink", "Restroom", "Energy" };
+    const first: usize = @intFromBool(p.health >= 0.995);
+    const n: f32 = @floatFromInt(values.len - first);
+    const step = @min(117, @floor((c.width - 146) / n));
+    const width = 112 + n * step;
+    const x = @floor((c.width - width) / 2);
+    const y = c.height - 95;
+    try c.plate(x, y, width, 42);
+    try c.centered(x + 5, y + 14, 95, label, 14, ink);
+    for (values[first..], labels[first..], 0..) |amount, name, i| {
+        const v: f32 = @floatCast(amount);
+        const left = x + 102 + step * @as(f32, @floatFromInt(i));
+        const col: u32 = if (v < 0.25) red else if (v < 0.6) 0xbc7727 else ink;
+        const w = step - 10;
+        var buf: [24]u8 = undefined;
+        const text = try std.fmt.bufPrint(&buf, "{s}  {d:.0}%", .{ name, 100 * v });
+        try c.centered(left, y + 6, w, text, 12, col);
+        try c.box(left, y + 24, w, 8, 4, 0xc3b58f);
+        if (v > 0) try c.box(left, y + 24, w * v, 8, @min(4, w * v / 2), col);
     }
 }
 
