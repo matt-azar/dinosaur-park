@@ -122,6 +122,19 @@ pub const Progress = struct {
     }
 };
 
+// A player can fix the breach and open Objective before the dispatch
+// cycle runs again, particularly while paused. Read the edited fence planes
+// in that interval, without advancing jobs or modifying the cache from a HUD.
+fn gaps(s: *const Simulation) usize {
+    const stored = &s.ops.fences;
+    if (s.scenario.id != .breakout or stored.graph == s.input.graph_version) return stored.gaps.items.len;
+    const fence = @import("operation_fence.zig");
+    const map = fence.Planes.read(s.input.map);
+    var count: usize = 0;
+    for (0..2 * map.len) |i| count += @intFromBool(map.health(i) == fence.destroyed);
+    return count;
+}
+
 pub fn progress(s: *const Simulation) Progress {
     const e = &s.economy.?;
     var report = Progress{
@@ -131,7 +144,7 @@ pub fn progress(s: *const Simulation) Progress {
         .stars = 5 * (s.visits.rating() orelse 0),
         .reviews = s.visits.stats.recent_count,
         .deaths = s.ops.services.totals.lost,
-        .gaps = s.ops.fences.gaps.items.len,
+        .gaps = gaps(s),
     };
     const p = &s.population.?;
     const m = &park.world.get().map;

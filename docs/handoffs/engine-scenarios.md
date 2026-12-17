@@ -21,6 +21,23 @@ Each of the eleven challenges opens at tick zero and blocks the clock before Beg
 
 A separate Summit Run traversal used a disposable script to select 109 dry waypoints and steer from the authored starting point with normal owner commands. The full herd and survival simulation remained active. An initial direct run without using the kit ended after 68.93 meters when predators caught the owner. The successful run used the 15 starting rounds and covered 295.83 meters in 1,077 ticks (71.8 game seconds). At the finish the owner was 3.80 meters from the flag and had reached 58.43 meters of elevation. The route slowed below 5.49 m/s for 611 ticks, down to 1.65 m/s on the steepest climb. The uninterrupted run and another restored at tick 480 ended with matching digests on `6f604ad`. Repeating both with the projectile flight changes in `9004433` gave the same finish time and a new matching digest, `1dea058fd23907a87710706599863bc6679a393e3ace7e0b9c6f83252be1c3c1`. A human completion time remains unmeasured.
 
+## Official exercise playthroughs
+
+After the bank-turn fix in `f18294b`, six disposable scripts each started a fresh official challenge, selected Begin and submitted ordinary park commands with the viewer's price steps, loan sizes and terrain tools. All six reached `scenario_won` with `practice=false`. The final runs had no rejected commands or deaths. Each winning save passed `park verify`. The scripts used the headless game and advanced every tick, so the figures measure simulation time. The scripts did not edit conditions, set end states, add grants or submit scores.
+
+| Exercise | Winning tick | Player actions and result |
+| --- | ---: | --- |
+| Red Ink | 7,200 | Sold the restaurant, idle labs, hatcheries, stations and workshop. Lowered the ticket to $360, food to $27, drinks to $15 and the three overpriced souvenirs to $65, $60 and $120. Added a feeder, restrooms, stands, a picnic area and two platforms. All eight animals survived. First-day income of $10,289 less $4,480 operating expenses gave $5,809 profit. The $40,000 demolition refunds and $10,500 construction bill affected cash only. |
+| Fence Down | 315 | Closed the eight missing sections at tick 15 and held the enclosure for 20 seconds. In a second run, waiting until tick 150 let two animals get out. A gate at tick 170 let the jeeps bring both back and the exercise finished at tick 1,740. |
+| The Long Walk | 5,070 | Laid one service road, linked the two guest areas to it with two short paths and built a depot and two stops. The 40 distinct riders accounted for 58 boardings. |
+| Storm Season | 14,400 | Borrowed two $10,000 installments, upgraded both perimeters and added a workshop, two shelters, a drinks stand, a cleaning hut and a feeder. Four storms hit, the mechanics mended 29 sections and day three opened with 52 reviews averaging 4.99 stars and the herd contained. |
+| Critics' Week | 11,145 | Cut the ticket to $250 and added Guest Services, two drinks stands, a restroom, a picnic area, two platforms and a statue. The first 30 reviews averaged five stars. |
+| Apex Exhibit | 1,350 | Built a separate 16 × 20 cell high-security pen. Used six pond strokes, placed a livestock feeder, paid $34,000 to incubate and released the hatchling on tick 460. The goal held for 60 one-second evaluations. |
+
+The early Red Ink runs exposed two animals unable to leave a pond near a fence. The first stayed at the bank until dying of thirst on tick 4,103. Correcting the turn and exit behavior kept the same layouts, starting roster and economy. The delayed Fence Down run also showed why a whole fence alone can leave the jeeps guarding sleeping animals outside. Objective now calls out the gate when the breach is closed but a dinosaur remains loose.
+
+A temporary 900 × 580 HUD check read the rendered text of each exercise briefing and Objective panel. It checked day, cash, guest deaths and loss limits against the official definitions. The paused Fence Down display changed from eight gaps to zero immediately after a fence command, before any new dispatch cycle. The running timer then reported five of the required 20 seconds. The same check exercised the gate hint, two successful ranger returns and the final win.
+
 ## Choices made
 
 Each exercise records its starting capital in its own catalog. The books balance without a startup receipt. Prebuilt lots are ready at tick zero. Initial parties arrive together without adding ticket sales to the new day's books. Apex Exhibit sponsors only the Tyrannosaurus embryo study, keeping the other genomes at their normal starting values.
@@ -30,6 +47,8 @@ In The Long Walk the original northern cross path went from −10 to +10 through
 Last Patrol starts with 12 carnivores and a rifle holding five rounds with 55 spare. The tracker points to the nearest surviving carnivore. In The Tables Turn the hunter hides beside trees, shoots when the animal is in sight and runs when approached. The stray’s distant collar fix updates every six seconds. Settling takes six seconds, then the rangers take two minutes by default. The player’s pig and tyrannosaur use the living reserve rows for movement, food, water, health and nearby encounters.
 
 ## Viewer
+
+The exercise briefing lists the conditions that can end a run. Objective adds the current numbers, including progress toward any required hold and the time an animal has been loose. The cash floor refers to the bank balance. An outstanding loan does not count toward this limit.
 
 The title and opening briefing use the player’s current dart key. Edited islands count the live carnivores for Last Patrol and A Day in the Reeds. Timed pickup instructions follow the practice rules. The compass and clock convert distances to meters, yards or feet before rounding. A distant collar signal reports to the nearest 50 of the chosen unit, a close one to the nearest five.
 
@@ -68,3 +87,18 @@ The title's `--challenge-test` entered every level at 1280 × 720 and checked re
 ## Scope
 
 The standalone editor uses the eleven existing challenge types, typed rules and live map tools. It does not interpret legacy scripts or import legacy parks. The title offers local edits and practice copies. A new type of victory condition still belongs in the shared scenario controller.
+
+## Playing both animal missions from the briefing
+
+Temporary drivers started both unedited seed 8 islands and used ordinary movement, feeding and interaction commands. Each run advanced one simulation tick at a time at 15 ticks per game second. No grants, teleports or clock changes were used.
+
+- **A Day in the Reeds.** The pig grazed once and ran and swam about 51 meters northeast to open water near (152, 5). It survived an attack, recovered, reloaded at tick 3,600 and won at 7,200. Staying at the start led to death at tick 539.
+- **The Tables Turn.** The tyrannosaur approached via (159, 133) or (112, 85), steered around obstacles, anticipated the moving ring and bit once when the crosshair confirmed reach. The hunter fired all 15 rounds and landed nine or seven hits respectively. Reloading during the first shot and again at tick 1,800 preserved both wins at ticks 3,855 and 4,311. A direct charge lost at tick 170.
+## Completing the armed missions
+
+These were controller-driven playthroughs on the regular layouts using the restored equipment and the posed skins in `6f9542f`. The controllers could see the live geometry and aim precisely. Their times show that the objectives are attainable with the actual supplies, movement, animals and timers. They are not estimates of player difficulty.
+
+- In **Bring Home the Stray**, Jessica’s first collar fix was about 200 m away. The owner covered 219.4 m, drank once and fired at tick 450. The dart hit at 456. Jessica was down at 545 and the rescue finished at 2,345. All 95 animals were active. The first run had three darts left. A second spent three darts on misses before the fourth landed. A third reloaded the rifle from four loaded and ten spare to five and nine. The same commands replayed from a fresh briefing. A ReleaseSafe run saved at tick 453 while the fourth dart was in flight. The result after switching from one worker to four matched the uninterrupted run byte for byte. This is a simulator checkpoint. The viewer still disables mission saving.
+- In **Last Patrol**, the twelve carnivores started free and the AI ran throughout. The controller followed the nearest marker, moved 343.34 m including swimming, used the steady control, fired 14 times and scored 12 hits. Two automatic reloads left one loaded and 45 spare. The mission finished at tick 1,688 with 49% health.
+
+The short checks in `scenario_test.zig` isolate the timers, collisions and save boundary. They position the camera and isolate the waiting period. Those fixtures are separate from the playthroughs above.

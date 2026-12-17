@@ -261,14 +261,97 @@ fn medals(c: Canvas, x: f32, y: f32, width: f32) !void {
         }
     }
 }
+// Keep loan principal separate from negative cash. The exercise checks
+// the latter against the limit, so borrowing for repairs is still allowed.
+fn lossConditions(buf: []u8, def: levels.Definition) !Text {
+    var cash: [28]u8 = undefined;
+    var loss: [52]u8 = undefined;
+    var fatalities: [30]u8 = undefined;
+    var escape: [62]u8 = undefined;
+    var items: [4]Text = undefined;
+    var n: usize = 0;
+    if (def.id == .apex) {
+        items[n] = "the Tyrannosaurus escapes";
+        n += 1;
+    }
+    if (def.deaths != 0) {
+        items[n] = if (def.deaths == 1) "a guest dies" else try print(&fatalities, "{d} guests die", .{def.deaths});
+        n += 1;
+    }
+    if (def.loose != 0) {
+        items[n] = try print(&escape, "a dinosaur stays loose for over {d} s", .{def.loose});
+        n += 1;
+    }
+    if (def.debt != 0) {
+        items[n] = try print(&loss, "cash falls below {s}", .{hud.dollars(&cash, -def.debt, 300)});
+        n += 1;
+    }
+    if (n == 0) return "";
+    var out = std.Io.Writer.fixed(buf);
+    try out.writeAll("You lose if ");
+    for (items[0..n], 0..) |item, i| {
+        if (i > 0) try out.writeAll(if (i + 1 != n) ", " else if (n > 2) ", or " else " or ");
+        try out.writeAll(item);
+    }
+    try out.writeByte('.');
+    return out.buffered();
+}
+
+fn exerciseProgress(c: Canvas, w: *const Sim, x: f32, y: f32, width: f32) !void {
+    const st = &w.scenario;
+    const def = st.definition();
+    const p = @import("../exercise.zig").progress(w);
+    const hz = @import("../clock.zig").HZ;
+    var buf: [240]u8 = undefined;
+    var cash: [28]u8 = undefined;
+    var target: [28]u8 = undefined;
+    const progress: Text = switch (st.id) {
+        .turnaround => if (p.day == 1)
+            try print(&buf, "Today's operating profit so far    {s}    •    Target at close    {s}", .{
+                hud.dollars(&cash, w.economy.?.today.profit(), 300), hud.dollars(&target, def.profit, 300),
+            })
+        else
+            try print(&buf, "Yesterday's operating profit    {s}    •    Target    {s}", .{
+                hud.dollars(&cash, p.profit, 300), hud.dollars(&target, def.profit, 300),
+            }),
+        .breakout => try print(&buf, "Loose    {d}     In transit    {d}     Fence gaps    {d}", .{ p.loose, p.carried, p.gaps }),
+        .transit => try print(&buf, "Distinct guests who rode the bus    {d} of {d}", .{ st.riders, def.riders }),
+        .storm_season, .five_star => if (p.reviews == 0)
+            try print(&buf, "No reviews yet    •    Need {d} stars from at least {d} guests", .{ def.stars, def.reviews })
+        else
+            try print(&buf, "Rating   {d:.2}    Target   {d} stars      Reviews   {d}    Minimum   {d}", .{ p.stars, def.stars, p.reviews, def.reviews }),
+        .apex => switch (p.security) {
+            .absent => "No Tyrannosaurus on show yet",
+            .loose => "The Tyrannosaurus is outside its exhibit",
+            .weak => "The exhibit still has ordinary fence sections",
+            .dry => "The exhibit needs drinking water",
+            .secure => "Tyrannosaurus secure with drinking water",
+        },
+        else => unreachable,
+    };
+    try design_ui.fit(c, x, y, width, progress, 14, if (p.met(w)) green else dark, .sans);
+
+    var row = std.Io.Writer.fixed(&buf);
+    if (st.id == .storm_season) try row.print("Outside    {d}     ", .{p.loose + p.carried});
+    if (def.hold != 0) try row.print("Held    {d} of {d} s     ", .{ st.hold / hz, def.hold });
+    if (def.loose != 0) try row.print("Time loose    {d} s     ", .{st.loose / hz});
+    if (def.deaths != 0) try row.print("Guest deaths    {d}", .{p.deaths});
+    if (st.id == .breakout and p.gaps == 0 and p.loose != 0)
+        try row.writeAll("     Ranger jeeps need a gate to return escapees.");
+    if (row.end > 0) try design_ui.fit(c, x, y + 22, width, row.buffered(), 12, ink, .sans);
+}
+
 pub fn dialog(c: Canvas, w: *const Sim) !void {
     const st = &w.scenario;
     const def = st.definition();
     const width = 592;
     const x = (c.width - width) * 0.5;
-    const y = (c.height - 366) * 0.5;
+    const exercise = !st.mission() and (st.status == .ready or st.status == .running);
+    const stats: f32 = if (exercise and st.status == .running) 48 else 0;
+    const extra: f32 = if (exercise) stats + 40 else 0;
+    const y = (c.height - 366 - extra) * 0.5;
     _ = c.area(0, 0, c.width, c.height, .block);
-    try c.plate(x, y, width, 366);
+    try c.plate(x, y, width, 366 + extra);
     const won = st.status == .won;
     const ready = st.status == .ready;
     const done = won or st.status == .lost;
@@ -292,7 +375,16 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
         var body: [680]u8 = undefined;
         const count = if (st.id == .cull or st.id == .pig) @import("../mission.zig").hunters(w).count else null;
         const brief = try briefing(&body, &def, &c.ui.settings, st.rules().pickup, st.practice, count);
-        try design_ui.wrap(c, x + 22, y + 145, width - 44, brief, 7, 17, 12, ink);
+        if (exercise) {
+            var money: [28]u8 = undefined;
+            const e = &w.economy.?;
+            const date = try print(&buf, "Day {d} of {d}     Cash   {s}", .{ e.day, def.days, hud.dollars(&money, e.cash, 220) });
+            try design_ui.fit(c, x + 310, y + 20, width - 332, date, 13, green, .sans);
+            if (!ready) try exerciseProgress(c, w, x + 22, y + 145, width - 44);
+            const risks = try lossConditions(&buf, def);
+            if (risks.len != 0) try design_ui.wrap(c, x + 22, y + 267 + stats, width - 44, risks, 2, 17, 12, 0xa23721);
+        }
+        try design_ui.wrap(c, x + 22, y + 145 + stats, width - 44, brief, 7, 17, 12, ink);
         if (st.mission() and !st.practice) {
             const best = c.ui.awards.record(st.id);
             var tmp: [48]u8 = undefined;
@@ -301,10 +393,10 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
             try c.text(x + 386, y + 20, try print(&buf, "Darts    {s}", .{c.ui.settings.label('4')}), 13, green);
         }
         const deadline = st.rules().deadline;
-        try c.text(x + 22, y + 270, if (deadline != 0) try print(&buf, "Finish within {d} seconds. Practice leaves records unchanged.", .{deadline}) else if (st.practice) "Practice leaves records unchanged." else if (st.mission()) "Missions use a timer and restart from the beginning." else "You can save the exercise and finish it later.", 12, green);
-        try c.button(x + 22, y + 306, 200, 38, if (ready) "Begin" else "Resume", .{ .challenge = if (ready) .begin else .keep_playing }, true);
-        try c.button(x + 232, y + 306, 158, 38, "Try another", .{ .challenge = .choose }, false);
-        try c.button(x + 400, y + 306, 170, 38, "Return to title", .to_title, false);
+        try c.text(x + 22, y + 270 + extra, if (deadline != 0) try print(&buf, "Finish within {d} seconds. Practice leaves records unchanged.", .{deadline}) else if (st.practice) "Practice leaves records unchanged." else if (st.mission()) "Missions use a timer and restart from the beginning." else "You can save the exercise and finish it later.", 12, green);
+        try c.button(x + 22, y + 306 + extra, 200, 38, if (ready) "Begin" else "Resume", .{ .challenge = if (ready) .begin else .keep_playing }, true);
+        try c.button(x + 232, y + 306 + extra, 158, 38, "Try another", .{ .challenge = .choose }, false);
+        try c.button(x + 400, y + 306 + extra, 170, 38, "Return to title", .to_title, false);
     }
 }
 pub fn objective(c: Canvas, w: *const Sim) !void {
