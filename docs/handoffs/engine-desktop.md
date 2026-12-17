@@ -41,6 +41,16 @@ The three windows rendered six test frames, changed speed and resized. All three
 
 The [reinstall procedure](../standalone-build.md#before-changing-a-release) used the earlier packaged Linux ZIP `ab557c7bfdf1` and the default candidate. The old program saved at tick 1,135. Continue on a copy of its profile using the new installation reached 1,167. The original installation resumed its original profile to 1,172 and the newer installation resumed its own to 1,203. F5 and Last visit worked on all four legs. Each profile retained all its hashes while the other ran. The two current Last visit payloads and their two backups matched the four independent exports byte for byte.
 
+### Desktop packages from the same source
+
+| Target | ZIP bytes | Installed bytes | SHA-256 prefix | Local evidence |
+| --- | ---: | ---: | --- | --- |
+| Linux x86-64 | 625,710,807 | 742,607,729 | `63cc7a4cfe72` | Native NVIDIA Vulkan and software Vulkan |
+| Windows x86-64 | 627,033,185 | 746,272,243 | `7f1b3a8942a5` | Wine 11.23 on Linux |
+| Universal macOS | 655,148,158 | 782,484,478 | `794a4370cd8f` | Archive, shaders, executable slices and resource seals |
+
+All three use the default PCM representation with 53 effects and music cues and 3,662 voices. The [portable checker](../standalone-desktop.md#check-the-same-park-on-another-computer) followed the starter across Linux → Windows under Wine → Linux at ticks 3,326, 3,337 and 3,348. Each export hash matched the next input. The SHA-256 sequence was `cb116807ca6e` → `48a8dfe49b20` → `95572387a5fb` → `0b5057f2b03b`. Each of the three checks also exercised resize, a separate showcase, walking, HQ, title, sandbox, reserve and recovery from a damaged Last visit. No installation used a personal profile. The simulator verified all three output files.
+
 ## Choices made
 
 Use Vulkan on Linux and Windows, Metal on macOS. SPIRV-Cross retains explicit binding numbers. Metal uses one buffer namespace, so the model vertex shader's two storage slots follow the two uniforms. The builder checks for missing, duplicate and unexpected Metal bindings. Keep all 3,715 voices, effects and music recordings in PCM WAV format for playback without a codec install.
@@ -58,4 +68,4 @@ Use Vulkan on Linux and Windows, Metal on macOS. SPIRV-Cross retains explicit bi
 
 ## Left
 
-Rerun the packages with the final showcase and staffed starter after the current viewer work. For native acceptance, run `check --play` on Windows x64 with Vulkan, an Intel Mac on macOS 11 or newer, and an Apple Silicon Mac on macOS 13 or newer. Both Macs require Metal. Verify Finder launch and audio on those hosts. The cross-build checked the Metal shader bindings, signed code and resources. Only a Mac can check runtime Metal compilation and Apple's signature policy. No upload or change to player data.
+Item 84 owns native acceptance for each release revision. On a clean system, run `check --play` on Windows x64 with Vulkan, an Intel Mac on macOS 11 or newer, and an Apple Silicon Mac on macOS 13 or newer. Both Macs require Metal. Verify Finder launch and audio on those hosts. The cross-build checked the Metal shader bindings, signed code and resources. Only a Mac can check runtime Metal compilation and Apple's signature policy. No upload or change to player data.
