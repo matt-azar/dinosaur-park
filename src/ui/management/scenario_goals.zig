@@ -1,6 +1,7 @@
 //! A private exercise may mix any of the shipping checks. Present the
 //! actual measured values, even if the author retained a template brief.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const hud = @import("../hud/hud.zig");
 const exercise = @import("../../game/missions/exercise.zig");
 const details = @import("designs_ui.zig");
@@ -58,15 +59,20 @@ pub fn draw(c: hud.Canvas, w: *const Sim, x: f32, y: f32, width: f32) !void {
     const heading = if (hold == 0) "Meet every goal" else try print(&buf, "Hold all goals together    {d} of {d} s", .{ st.hold / hz, hold });
     try c.text(x, y + 10, heading, 13, teal);
     if (pages > 1) {
-        try c.centered(x + width - 196, y + 11, 52, try print(&buf, "{d} / {d}", .{ index + 1, pages }), 11, ink);
-        if (index > 0) try c.button(x + width - 143, y + 5, 75, 24, "Previous", .{ .challenge = .{ .conditions = index - 1 } }, false);
-        if (index + 1 < pages) try c.button(x + width - 62, y + 5, 62, 24, "Next", .{ .challenge = .{ .conditions = index + 1 } }, false);
+        var nav: [4]clay.Rect = undefined;
+        clay.row(.{ .x = x, .y = y + 5, .w = width, .h = 24 }, 6, &.{ 0, 52, 75, 62 }, &nav);
+        try c.centered(nav[1].x, y + 11, nav[1].w, try print(&buf, "{d} / {d}", .{ index + 1, pages }), 11, ink);
+        if (index > 0) try c.control(nav[2], "Previous", .{ .challenge = .{ .conditions = index - 1 } }, false);
+        if (index + 1 < pages) try c.control(nav[3], "Next", .{ .challenge = .{ .conditions = index + 1 } }, false);
     }
+    var rows: [per_page]clay.Rect = undefined;
+    const heights: [per_page]f32 = @splat(18);
+    clay.column(.{ .x = x, .y = y + 35, .w = width, .h = 18 * per_page }, 0, &heights, &rows);
     for (start..@min(start + per_page, count)) |i| {
         const fail = i >= win.count;
         const goal = if (fail) loss.items()[i - win.count] else win.items()[i];
         const met = p.meets(st, goal);
-        const top = y + 35 + 18 * @as(f32, @floatFromInt(i - start));
+        const top = rows[i - start].y;
         const color: u32 = if (fail) danger else if (met) green else ink;
         try c.text(x, top, if (fail) "Lose if" else if (met) "Met" else "Goal", 11, color);
         try details.fit(c, x + 59, top, width - 59, try line(w, &p, goal, &buf), 12, color, .sans);

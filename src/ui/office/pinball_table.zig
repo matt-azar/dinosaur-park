@@ -7,6 +7,8 @@ const hud = @import("../hud/hud.zig");
 const font = @import("../font.zig");
 const office = @import("office.zig");
 const Canvas = hud.Canvas;
+const clay = @import("../clay.zig");
+const Rect = clay.Rect;
 const Game = rules.Game;
 const Action = rules.Action;
 const Vec = rules.Vec;
@@ -225,13 +227,13 @@ fn message(g: *const Game) Text {
         else => if (g.count() > 1) "MULTIBALL" else if (g.lit != 7) "Light the three bumpers" else if (!g.bankDone()) "Clear one target bank" else "Light all three REX lanes",
     };
 }
-fn keycap(c: Canvas, x: f32, w: f32, name: Text, action: Action, active: bool) !void {
-    const hot = c.area(x, 538, w, 38, .{ .pin = action });
+fn keycap(c: Canvas, r: Rect, name: Text, action: Action, active: bool) !void {
+    const hot = c.area(r.x, r.y, r.w, r.h, .{ .pin = action });
     const offset: f32 = if (active) 2 else 0;
-    try c.box(x, 538, w, 38, 5, 0x020615);
-    try c.box(x + 1, 539 + offset, w - 2, 35 - offset, 4, if (active or hot) lamp else 0x6c829f);
-    try c.box(x + 3, 541 + offset, w - 6, 30, 3, if (active) 0x9f3b1a else if (hot) 0x446493 else 0x263c60);
-    try c.centered(x + 1, 550 + offset, w - 2, name, 13, paper);
+    try c.box(r.x, r.y, r.w, r.h, 5, 0x020615);
+    try c.box(r.x + 1, r.y + 1 + offset, r.w - 2, r.h - 3 - offset, 4, if (active or hot) lamp else 0x6c829f);
+    try c.box(r.x + 3, r.y + 3 + offset, r.w - 6, r.h - 8, 3, if (active) 0x9f3b1a else if (hot) 0x446493 else 0x263c60);
+    try c.centered(r.x + 1, r.y + 11 + offset, r.w - 2, name, 14, paper);
 }
 fn meter(c: Canvas, g: *const Game) !void {
     const x = console_x;
@@ -267,33 +269,20 @@ fn meter(c: Canvas, g: *const Game) !void {
         for (0..3) |j| try led(c, .{ x + 205 + f(j) * 36, y + 7 }, 6.3, colors[i], bits[i] & rules.bit(j) != 0);
     }
     try c.centered(x, 504, 306, if (g.phase == .over) "Space to play again" else "Z and / flip    •    X nudges", 14, 0xc4d5ee);
-    try keycap(c, x, 89, "Left", .left, g.prior.left);
-    try keycap(c, x + 94, 118, if (g.phase == .over) "Play again" else "Launch", .launch, g.prior.launch);
-    try keycap(c, x + 217, 89, "Right", .right, g.prior.right);
-}
-fn menu(c: Canvas, x: f32, w: f32, name: Text, action: Action) !void {
-    const hot = c.area(x, 39, w, 26, .{ .pin = action });
-    if (hot) try c.rect(x, 39, w, 26, 0x145ec7);
-    try c.centered(x, 46, w, name, 12, if (hot) paper else ink);
+    var keys: [3]Rect = undefined;
+    clay.row(.{ .x = x, .y = 538, .w = 306, .h = 38 }, 5, &.{ 0, 118, 0 }, &keys);
+    try keycap(c, keys[0], "Left", .left, g.prior.left);
+    try keycap(c, keys[1], if (g.phase == .over) "Play again" else "Launch", .launch, g.prior.launch);
+    try keycap(c, keys[2], "Right", .right, g.prior.right);
 }
 fn chrome(c: Canvas, g: *const Game) !void {
-    try c.box(10, 5, 780, 590, 7, 0x06389b);
-    try office.bar(c, 10, 5, 780, 33);
-    try icon(c, 16, 7, 30);
-    try office.caption(c, 51, 14, "Orbit Rex Pinball", 16);
-    const mini = c.area(725, 7, 30, 30, .{ .pin = .minimize });
-    try c.box(727, 9, 26, 25, 4, paper);
-    try c.box(729, 11, 22, 21, 3, if (mini) 0x559af2 else 0x2061db);
-    try c.rect(732, 26, 12, 3, paper);
-    const close = c.area(755, 7, 32, 30, .close);
-    try c.box(757, 9, 26, 25, 4, paper);
-    try c.box(759, 11, 22, 21, 3, if (close) 0xff683e else 0xd74124);
-    try font.symbol(c.mesh, c.width, c.height, 761, 12, 18, "ui_close", paper);
-    try c.rect(14, 38, 772, 28, 0xeeeade);
-    try menu(c, 16, 137, "New Game   F2", .restart);
-    try menu(c, 154, 110, if (g.paused) "Resume   P" else "Pause   P", .pause);
-    try menu(c, 266, 132, "How to Play   F1", .help);
-    try c.text(674, 46, "Park paused", 12, 0x35475c);
+    const toolbar = Rect{ .x = 14, .y = 38, .w = c.width - 28, .h = 28 };
+    try office.gameBar(c, "Orbit Rex Pinball", toolbar, .{ .pin = .minimize });
+    var menu: [3]Rect = undefined;
+    clay.row(toolbar.inset(2, 1), 2, &.{ 137, 110, 146 }, &menu);
+    try office.gameMenu(c, menu[0], "New Game   F2", .{ .pin = .restart });
+    try office.gameMenu(c, menu[1], if (g.paused) "Resume   P" else "Pause   P", .{ .pin = .pause });
+    try office.gameMenu(c, menu[2], "How to Play   F1", .{ .pin = .help });
     try c.rect(14, 66, 772, 525, deep);
     for (0..2) |i| for (0..2) |j| {
         try art(c, .{ 16 + 384 * f(i), 68 + 260 * f(j), 384, 260 }, .{ 556, 420, 416, 288 }, paper);
@@ -305,12 +294,7 @@ fn chrome(c: Canvas, g: *const Game) !void {
     }
 }
 fn prompt(c: Canvas, g: *const Game) !void {
-    _ = c.area(14, 38, 772, 554, .block);
-    const h: f32 = if (g.help) 336 else 154;
-    const y = 313 - h / 2;
-    try office.frame(c, 152, y, 496, h);
-    try icon(c, 167, y + 6, 29);
-    try c.text(209, y + 13, if (g.help) "How to play Orbit Rex" else if (g.confirm) "Start a new game?" else "Game paused", 16, ink);
+    const bounds = Rect{ .x = 14, .y = 38, .w = c.width - 28, .h = 554 };
     if (g.help) {
         const tips = [_]Text{
             "Hold Space to pull the spring and release to launch.",
@@ -322,15 +306,10 @@ fn prompt(c: Canvas, g: *const Game) !void {
             "The flashing lane awards a skill shot on launch.",
             "Each ball gets one early save. P pauses the game.",
         };
-        for (tips, 0..) |text, i| try c.centered(162, y + 55 + f(i) * 28, 476, text, 13, ink);
-    } else try c.centered(160, y + 59, 480, if (g.confirm) "This ends your current round." else "Press P to return to the table.", 15, ink);
-    if (g.confirm) {
-        const hot = c.area(281, y + h - 49, 114, 33, .{ .pin = .restart });
-        try office.button(c, 281, y + h - 49, 114, 33, "New game", true, hot, false);
+        return office.gameDialog(c, bounds, "How to play Orbit Rex", &tips, null, "OK", .{ .pin = .cancel }, false);
     }
-    const x: f32 = if (g.confirm) 405 else 343;
-    const hot = c.area(x, y + h - 49, 114, 33, .{ .pin = .cancel });
-    try office.button(c, x, y + h - 49, 114, 33, if (g.confirm) "Cancel" else if (g.help) "OK" else "Resume", !g.confirm, hot, false);
+    if (g.confirm) return office.gameDialog(c, bounds, "Start a new game?", &.{"This ends your current round."}, .{ "New game", .{ .pin = .restart } }, "Cancel", .{ .pin = .cancel }, false);
+    try office.gameDialog(c, bounds, "Game paused", &.{"Press P to return to the table."}, null, "Resume", .{ .pin = .cancel }, false);
 }
 pub fn draw(c: Canvas) !void {
     const g = &c.ui.pinball;

@@ -1,5 +1,6 @@
 //! Lobby and loading plate. The title owns no park and never advances a tick.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const slots = @import("../../saves/slots.zig");
 const models = @import("../../presentation/models.zig");
 const islands = @import("islands.zig");
@@ -146,52 +147,75 @@ pub const State = struct {
 
         const web = @import("../../web/edition.zig").browser;
         const expanded = self.page == .islands;
-        const x = 110;
         // Minimal browser builds can generate the staffed island without
         // bundling either of the example saves.
         const example = web or self.showcase != null or self.starter != null;
-        const width: f32 = if (expanded) islands.width else if (example) 431 else if (self.latest != null) 377 else 320;
-        const count: f32 = @floatFromInt(@as(usize, if (web) 6 else 7) + @intFromBool(self.latest != null) + @intFromBool(example));
-        const rows = count * 46 + @as(f32, if (expanded) islands.height else 0);
-        const gaps = count - 1 + @as(f32, if (expanded) 1 else 0);
-        var y = @round((c.height + 262 - rows - gaps * 8) / 2);
-        // With both Continue and Showcase, the open picker pushes Quit below
-        // a 900-high viewport in the original. Tighten only the gaps to fit.
-        const gap = @min(8, (c.height - 6 - y - rows) / gaps);
-        const stride = 46 + gap;
-        try wordmark(c, x, @max(2, y - 232), "DINOSAUR");
+        const stack = frontLayout(c.width, c.height, self.latest != null, example, expanded, web);
+        const x = stack[0].x;
+        const width = stack[0].w;
+        const y = stack[0].y;
+        try wordmark(c, x, y - 232, "DINOSAUR");
         try wordmark(c, x, y - 139, "PARK");
         try c.shade(x, y - 44, 250, 2, 0, gold, 0.45);
 
+        var at: usize = 0;
         if (self.latest) |save| {
-            try row(c, x, y, width, "Continue", .{ .title = .resume_park });
+            const box = stack[at];
+            try row(c, x, box.y, width, "Continue", .{ .title = .resume_park });
             var buf: [slots.name_limit + 32]u8 = undefined;
-            try about(c, x + width - 14, y + 9, try save.displayName(&buf));
-            try about(c, x + width - 14, y + 28, try @import("browser.zig").population(&buf, &save));
-            y += stride;
+            try about(c, x + width - 14, box.y + 9, try save.displayName(&buf));
+            try about(c, x + width - 14, box.y + 28, try @import("browser.zig").population(&buf, &save));
+            at += 1;
         }
-        try row(c, x, y, width, "New park", .{ .title = .new });
-        y += stride;
-        const picker_y = y;
-        if (expanded) y += islands.height + gap;
+        try row(c, x, stack[at].y, width, "New park", .{ .title = .new });
+        at += 1;
+        const picker = stack[at];
+        if (expanded) at += 1;
         if (example) {
+            const box = stack[at];
             const both = self.showcase != null and self.starter != null;
-            const alt = both and c.ui.mouse[0] >= x and c.ui.mouse[0] < x + width and c.ui.mouse[1] >= y and c.ui.mouse[1] < y + 46;
-            try row(c, x, y, width, if (self.showcase != null) "Showcase park" else "Staffed park", .{ .title = if (self.showcase != null) .showcase else .starter });
-            try about(c, x + width - 14, y + 9, if (alt) "Click for the full showcase." else "Explore a working park");
-            try about(c, x + width - 14, y + 28, if (alt) "Shift-click for a smaller park." else "with guests and dinosaurs.");
-            y += stride;
+            const alt = both and box.contains(c.ui.mouse[0], c.ui.mouse[1]);
+            try row(c, x, box.y, width, if (self.showcase != null) "Showcase park" else "Staffed park", .{ .title = if (self.showcase != null) .showcase else .starter });
+            try about(c, x + width - 14, box.y + 9, if (alt) "Click for the full showcase." else "Explore a working park");
+            try about(c, x + width - 14, box.y + 28, if (alt) "Shift-click for a smaller park." else "with guests and dinosaurs.");
+            at += 1;
         }
-        try row(c, x, y, width, "Load park", .{ .file = .open });
-        try row(c, x, y + stride, width, "Exercises", .{ .challenge = .{ .browse = .exercises } });
-        try row(c, x, y + stride * 2, width, "Missions", .{ .challenge = .{ .browse = .missions } });
-        try row(c, x, y + stride * 3, width, "Settings", .{ .title = .settings });
-        try row(c, x, y + stride * 4, width, "Credits", .{ .title = .credits });
-        if (!web) try row(c, x, y + stride * 5, width, "Quit", .quit);
+        try row(c, x, stack[at].y, width, "Load park", .{ .file = .open });
+        try row(c, x, stack[at + 1].y, width, "Exercises", .{ .challenge = .{ .browse = .exercises } });
+        try row(c, x, stack[at + 2].y, width, "Missions", .{ .challenge = .{ .browse = .missions } });
+        try row(c, x, stack[at + 3].y, width, "Settings", .{ .title = .settings });
+        try row(c, x, stack[at + 4].y, width, "Credits", .{ .title = .credits });
+        if (!web) try row(c, x, stack[at + 5].y, width, "Quit", .quit);
         // Drop-downs and tooltips can overlap later rows.
-        if (expanded) try self.picker.draw(c, x, picker_y, self.time);
+        if (expanded) try self.picker.draw(c, picker.x, picker.y, self.time);
     }
 };
+
+// Leave the animal stage and the wordmark clear. All title choices
+// share a width, even before a save exists or with the picker open.
+fn frontLayout(w: f32, h: f32, latest: bool, example: bool, expanded: bool, web: bool) [10]clay.Rect {
+    const count = @as(usize, if (web) 6 else 7) + @as(usize, @intFromBool(latest)) + @as(usize, @intFromBool(example)) + @as(usize, @intFromBool(expanded));
+    var heights: [10]f32 = @splat(46);
+    if (expanded) heights[if (latest) 2 else 1] = islands.height;
+    var occupied: f32 = 0;
+    for (heights[0..count]) |height| occupied += height;
+    const parent: clay.Rect = .{ .x = @round(@min(160, w * 0.085)), .y = 236, .w = islands.width, .h = h - 248 };
+    const gap: u16 = @intFromFloat(std.math.clamp(@floor((parent.h - occupied) / @as(f32, @floatFromInt(count - 1))), 0, 8));
+    var boxes: [10]clay.Rect = undefined;
+    clay.flow(parent, true, .start, .center, gap, heights[0..count], -1, boxes[0..count]);
+    return boxes;
+}
+
+test "title choices fit the smallest design with an expanded island picker" {
+    for ([_]bool{ true, false }) |web| {
+        const stack = frontLayout(1300, 900, true, true, true, web);
+        try std.testing.expect(stack[0].y >= 232);
+        try std.testing.expectEqual(islands.height, stack[2].h);
+        const last = stack[if (web) 8 else 9];
+        try std.testing.expect(last.y + last.h <= 894);
+        for (1..9) |i| try std.testing.expect(stack[i].y > stack[i - 1].y + stack[i - 1].h);
+    }
+}
 
 fn wordmark(c: hud.Canvas, x: f32, y: f32, line: Text) !void {
     const atlas = @import("../../viewer/atlas.zig");
@@ -269,14 +293,15 @@ fn submit(scene: anytype, cam: ?gpu.Camera) !void {
 
 pub fn loading(scene: anytype, progress: f32, message: Text) !void {
     const c = canvas(scene);
-    const x = c.width / 2;
     const art = @import("../../viewer/atlas.zig").boot;
     const ratio = @min(c.width / art[2], c.height / art[3]);
     const w = art[2] * ratio;
     const h = art[3] * ratio;
-    const top = (c.height - h) / 2;
+    const plate = clay.anchor(.{ .w = c.width, .h = c.height }, w, h, .center, .center);
+    const x = plate.x + w * 0.5;
+    const top = plate.y;
     try c.box(0, 0, c.width, c.height, 0, 0x090d0b);
-    try font.quad(c.mesh, c.width, c.height, .{ x - w / 2, top, w, h }, art, 0xffffff);
+    try font.quad(c.mesh, c.width, c.height, .{ plate.x, top, w, h }, art, 0xffffff);
     const y = top + h * 0.87;
     const bar = @min(420, w * 0.54);
     try c.box(x - bar / 2, y, bar, 5, 2, 0x34625a);

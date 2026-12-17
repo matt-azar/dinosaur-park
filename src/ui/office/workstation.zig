@@ -6,6 +6,7 @@ const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const geo = @import("../../presentation/rendering/mesh.zig");
 const camera = @import("../../presentation/rendering/camera.zig");
 const hud = @import("../hud/hud.zig");
+const clay = @import("../clay.zig");
 
 const width = 0.260;
 const distance = 0.44;
@@ -64,8 +65,10 @@ pub const Layer = struct {
     // anchored to the right edge or offset by a park toolbar.
     pub fn window(l: *Layer, c: hud.Canvas, x: f32, y: f32, w: f32, h: f32) void {
         if (l.scale != 0) return;
-        const scale = @min(1.22, 776 / w, 576 / h);
-        l.place(c.ui, 400 - (x + w / 2) * scale, 300 - (y + h / 2) * scale, scale);
+        const bounds = (clay.Rect{ .w = 800, .h = 600 }).inset(12, 12);
+        const scale = @min(1.22, bounds.w / w, bounds.h / h);
+        const frame = clay.anchor(bounds, w * scale, h * scale, .center, .center);
+        l.place(c.ui, frame.x - x * scale, frame.y - y * scale, scale);
     }
 
     pub fn end(l: Layer, c: hud.Canvas, parent: hud.Canvas) void {

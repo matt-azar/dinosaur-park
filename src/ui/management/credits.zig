@@ -1,6 +1,7 @@
 //! Display the shipped notices verbatim. The reader keeps the original
 //! section for copying and wraps slices of that same text once on load.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const font = @import("../font.zig");
 const Allocator = std.mem.Allocator;
 const Text = []const u8;
@@ -127,33 +128,38 @@ pub const Credits = struct {
         const chapters = self.sections.items;
         const s = chapters[self.selected];
         const open = c.ui.menu_nav.popup == .licenses;
+        var parts: [2]clay.Rect = undefined;
+        clay.column(body.rect(), 10, &.{ 30, 0 }, &parts);
+        var header: [3]clay.Rect = undefined;
+        clay.row(parts[0], 8, &.{ 104, 0, 120 }, &header);
+        const picker = header[1];
         try c.title(x, y + 6, "Licenses", 15, teal);
-        try frame.selectBox(c, x + 105, y, 402, s.title, .{ .menu_action = .{ .open = .licenses } }, open);
-        try c.button(x + 513, y, 107, 30, "Copy section", .{ .credit = .copy }, false);
+        try frame.selectBox(c, picker.x, picker.y, picker.w, s.title, .{ .menu_action = .{ .open = .licenses } }, open);
+        try c.button(header[2].x, y, header[2].w, 30, "Copy section", .{ .credit = .copy }, false);
 
         const count = s.end - s.begin;
         if (!open) {
             if (self.picking or self.synced != self.first) c.ui.scroll = self.first;
-            self.first = try c.scrollbar(x + 608, y + 40, 410, visible, count);
+            self.first = try c.scrollbar(x + body.w - 12, parts[1].y, parts[1].h, visible, count);
             self.synced = self.first;
         }
         const end = @min(self.first + visible, count);
         for (self.lines.items[s.begin + self.first .. s.begin + end], 0..) |line, i| {
-            try c.text(x, y + 45 + 21 * @as(f32, @floatFromInt(i)), line, cap, ink);
+            try c.text(x, y + 45 + 21 * @as(f32, @floatFromInt(i)), line, @min(11.5, cap * (body.w - 24) / text_width), ink);
         }
         if (open) {
             if (!self.picking) c.ui.scroll = self.selected;
             _ = c.area(0, 0, c.width, c.height, .{ .menu_action = .cancel });
             const h = 30 * @as(f32, @floatFromInt(@min(chapters.len, section_count)));
-            try c.box(x + 105, y + 30, 402, h + 2, 4, teal);
-            try c.box(x + 106, y + 31, 400, h, 3, frame.paper);
-            _ = c.area(x + 106, y + 31, 400, h, .block);
-            const first = try c.scrollbar(x + 494, y + 31, h, section_count, chapters.len);
+            try c.box(picker.x, y + 30, picker.w, h + 2, 4, teal);
+            try c.box(picker.x + 1, y + 31, picker.w - 2, h, 3, frame.paper);
+            _ = c.area(picker.x + 1, y + 31, picker.w - 2, h, .block);
+            const first = try c.scrollbar(picker.x + picker.w - 13, y + 31, h, section_count, chapters.len);
             for (chapters[first..@min(chapters.len, first + section_count)], first..) |section, i| {
                 const top = y + 31 + 30 * @as(f32, @floatFromInt(i - first));
-                const hot = c.area(x + 106, top, 388, 30, .{ .credit = .{ .section = i } });
-                if (hot or i == self.selected) try c.rect(x + 106, top, 388, 30, if (hot) teal else frame.sand);
-                try c.text(x + 114, top + 10, section.title, @min(10, 369 / @max(1, c.bodyWidth(section.title, 1))), if (hot) frame.paper else ink);
+                const hot = c.area(picker.x + 1, top, picker.w - 14, 30, .{ .credit = .{ .section = i } });
+                if (hot or i == self.selected) try c.rect(picker.x + 1, top, picker.w - 14, 30, if (hot) teal else frame.sand);
+                try c.text(picker.x + 9, top + 9, section.title, @min(11.5, (picker.w - 30) / @max(1, c.bodyWidth(section.title, 1))), if (hot) frame.paper else ink);
             }
         }
         self.picking = open;

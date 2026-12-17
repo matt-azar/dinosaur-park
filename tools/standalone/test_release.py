@@ -8,7 +8,7 @@ import release
 class SourceSelectionTest(unittest.TestCase):
     def test_build_inputs_reach_both_export_filters(self):
         # git archive only sends declared paths to the file filter.
-        for name in ("play", "tools/view.sh", "tests/launcher.sh", "assets/boot.png", "tools/standalone/art/menu.c",
+        for name in ("play", "tools/view.sh", "tests/launcher.sh", "assets/boot.png",
                      "tools/standalone/art/hud.py", "src/viewer/pinball.svg",
                      "src/ui/clay/layout.c", "src/ui/clay/clay.h", "src/ui/clay/LICENSE",
                      "assets/standalone/icons/atlas.json", "assets/fonts/sourcesans3/SourceSans3.ttf"):

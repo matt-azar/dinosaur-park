@@ -3,6 +3,8 @@
 const std = @import("std");
 const hud = @import("../hud/hud.zig");
 const Canvas = hud.Canvas;
+const clay = @import("../clay.zig");
+const Rect = clay.Rect;
 const font = @import("../font.zig");
 const office = @import("office.zig");
 const rules = @import("solitaire.zig");
@@ -41,10 +43,6 @@ pub fn key(code: u32, popup: bool) ?Action {
 
 fn f(i: anytype) f32 {
     return @floatFromInt(i);
-}
-
-fn colX(i: usize) f32 {
-    return 41 + 106 * f(i);
 }
 
 fn picture(c: Canvas, i: usize, x: f32, y: f32, w: f32, h: f32) !void {
@@ -143,9 +141,9 @@ fn highlight(g: *const rules.Game, from: Selection, to: ?Place) ?u32 {
     return null;
 }
 
-fn deck(c: Canvas, g: *const rules.Game) !void {
+fn deck(c: Canvas, g: *const rules.Game, slots: [7]Rect) !void {
     const b = &g.board;
-    const x = colX(0);
+    const x = slots[0].x;
     if (b.len > 0) _ = c.area(x - 3, top - 4, width + 9, height + 8, .{ .cards = .draw });
     if (b.drawn == b.len) {
         try slot(c, x, top, null);
@@ -161,7 +159,7 @@ fn deck(c: Canvas, g: *const rules.Game) !void {
     const hidden = g.dragging != null and g.dragging.? == .waste;
     const n = b.drawn - @as(u8, @intFromBool(hidden));
     if (n > 0) {
-        const left = colX(1);
+        const left = slots[1].x;
         const begin = n -| 3;
         for (begin..n) |i| {
             const pos = left + f(i - begin) * 23;
@@ -172,7 +170,7 @@ fn deck(c: Canvas, g: *const rules.Game) !void {
     }
 
     for (b.homes, 0..) |count, i| {
-        const left = colX(i + 3);
+        const left = slots[i + 3].x;
         const from = Selection{ .home = @intCast(i) };
         const moving = g.dragging != null and eq(g.dragging.?, from);
         const visible = count - @as(u8, @intFromBool(moving));
@@ -188,9 +186,9 @@ fn deck(c: Canvas, g: *const rules.Game) !void {
     }
 }
 
-fn columns(c: Canvas, g: *const rules.Game) !void {
+fn columns(c: Canvas, g: *const rules.Game, slots: [7]Rect) !void {
     for (&g.board.columns, 0..) |*col, i| {
-        const x = colX(i);
+        const x = slots[i].x;
         const pile = Place{ .column = @intCast(i) };
         _ = c.area(x - 10, first - 9, width + 20, 346, .{ .cards = .{ .column = @intCast(i) } });
         const steps = f((col.len - col.hidden) -| 1);
@@ -224,39 +222,18 @@ fn floating(c: Canvas, g: *const rules.Game, from: Selection) !void {
     }
 }
 
-fn control(c: Canvas, x: f32, w: f32, name: Text, a: Action, enabled: bool) !void {
-    if (!enabled) return c.centered(x, 53, w, name, 13, 0x797a76);
-    const hot = c.area(x, 43, w, 32, .{ .cards = a });
-    if (hot) try c.rect(x, 43, w, 32, 0x145ec7);
-    try c.centered(x, 53, w, name, 13, if (hot) paper else ink);
-}
-
 fn chrome(c: Canvas, g: *const rules.Game) !void {
-    try c.box(10, 7, 780, 587, 7, 0x06389b);
-    try c.rect(12, 38, 776, 554, 0x1867d5);
-    try office.bar(c, 10, 7, 780, 35);
-    try office.icon(c, 15, 17, 9, 30);
-    try office.caption(c, 54, 17, "Solitaire", 16);
-    const mini = c.area(725, 9, 30, 31, .{ .cards = .minimize });
-    try c.box(727, 12, 26, 25, 4, paper);
-    try c.box(729, 14, 22, 21, 3, if (mini) 0x559af2 else 0x2061db);
-    try c.rect(732, 29, 12, 3, paper);
-    const close = c.area(755, 9, 32, 31, .close);
-    try c.box(757, 12, 26, 25, 4, paper);
-    try c.box(759, 14, 22, 21, 3, if (close) 0xff683e else 0xd74124);
-    try font.symbol(c.mesh, c.width, c.height, 761, 15, 18, "ui_close", paper);
-
-    try c.rect(14, 42, 772, 548, 0xeeeade);
-    try control(c, 17, 90, "New Deal", .deal, true);
-    try control(c, 107, 84, "Restart", .restart, g.board.moves > 0);
-    try c.rect(193, 47, 1, 24, 0xbebdb7);
-    try control(c, 196, 68, "Undo", .undo, g.available != 0);
-    try control(c, 264, 61, "Hint", .hint, g.board.completed() != 52);
-    try control(c, 325, 109, "How to Play", .help, true);
-    if (g.board.canFinish()) try control(c, 434, 88, "Finish", .finish, true);
-    try c.rect(662, 52, 4, 13, 0x465c76);
-    try c.rect(669, 52, 4, 13, 0x465c76);
-    try c.text(681, 53, "Park paused", 12, 0x35475c);
+    const toolbar = Rect{ .x = 14, .y = 42, .w = c.width - 28, .h = 34 };
+    try office.gameBar(c, "Solitaire", toolbar, .{ .cards = .minimize });
+    var menu: [6]Rect = undefined;
+    clay.row(toolbar.inset(3, 1), 2, &.{ 94, 88, 70, 62, 114, 88 }, &menu);
+    try office.gameMenu(c, menu[0], "New Deal", .{ .cards = .deal });
+    try office.gameMenu(c, menu[1], "Restart", if (g.board.moves > 0) .{ .cards = .restart } else null);
+    try office.gameMenu(c, menu[2], "Undo", if (g.available != 0) .{ .cards = .undo } else null);
+    try office.gameMenu(c, menu[3], "Hint", if (g.board.completed() != 52) .{ .cards = .hint } else null);
+    try office.gameMenu(c, menu[4], "How to Play", .{ .cards = .help });
+    if (g.board.canFinish()) try office.gameMenu(c, menu[5], "Finish", .{ .cards = .finish });
+    try c.rect(14, 562, c.width - 28, 28, 0xeeeade);
     try c.rect(14, 76, 772, 486, edge);
     try c.rect(15, 78, 770, 483, green);
 
@@ -268,9 +245,11 @@ fn chrome(c: Canvas, g: *const rules.Game) !void {
         @as(Text, "Choose Finish to send the remaining cards up.")
     else
         @as(Text, "Drag or click to move. Right-click to send a card up.");
-    try c.centered(15, 570, 458, status, 12, ink);
-    try c.rect(476, 564, 1, 23, 0xbebdb7);
-    try c.centered(480, 570, 302, try print(&count_buf, "Deck {d}      Moves {d}      Home {d} / 52", .{ b.len - b.drawn, b.moves, b.completed() }), 12, ink);
+    var footer: [2]Rect = undefined;
+    clay.row(.{ .x = 18, .y = 564, .w = c.width - 36, .h = 23 }, 8, &.{ 0, 302 }, &footer);
+    try c.centered(footer[0].x, footer[0].y + 5, footer[0].w, status, 13, ink);
+    try c.rect(footer[1].x - 4, footer[1].y, 1, footer[1].h, 0xbebdb7);
+    try c.centered(footer[1].x, footer[1].y + 5, footer[1].w, try print(&count_buf, "Deck {d}      Moves {d}      Home {d} / 52", .{ b.len - b.drawn, b.moves, b.completed() }), 13, ink);
 }
 
 fn dialog(c: Canvas, g: *const rules.Game) !void {
@@ -282,15 +261,6 @@ fn dialog(c: Canvas, g: *const rules.Game) !void {
         .restart => "Restart this deal?",
         .deal => "Start a new deal?",
     };
-    const h: f32 = if (help) 344 else 177;
-    const y = 300 - h / 2;
-    _ = c.area(0, 0, 800, 600, .block);
-    try c.box(143, y + 4, 520, h, 7, edge);
-    try c.box(140, y, 520, h, 7, 0x0b56c4);
-    try office.bar(c, 140, y, 520, 39);
-    try office.icon(c, if (g.dialog == .won) 11 else 15, 147, y + 3, 33);
-    try office.caption(c, 188, y + 11, title, 16);
-    try c.rect(143, y + 39, 514, h - 42, 0xefece1);
     if (help) {
         const lines = [_]Text{
             "Build the four suits from ace to king in the top row.",
@@ -301,8 +271,7 @@ fn dialog(c: Canvas, g: *const rules.Game) !void {
             "Right-click a card to send it to the top row.",
             "Space draws. U undoes. H hints. F2 deals again.",
         };
-        for (lines, 0..) |line, i| try c.text(160, y + 62 + f(i) * 31, line, 13, ink);
-        try c.button(340, y + h - 52, 120, 35, "OK", .{ .cards = .dismiss }, false);
+        try office.gameDialog(c, office.workArea(c), title, &lines, null, "OK", .{ .cards = .dismiss }, false);
     } else {
         var buf: [80]u8 = undefined;
         const message: Text = if (g.dialog == .won)
@@ -311,17 +280,17 @@ fn dialog(c: Canvas, g: *const rules.Game) !void {
             "Go back to the first move with the same cards?"
         else
             "Leave this hand and shuffle the deck?";
-        try c.centered(150, y + 70, 500, message, 16, ink);
-        try c.button(249, y + h - 60, 144, 36, if (g.dialog == .restart) "Restart" else "New Deal", .{ .cards = .confirm }, true);
-        try c.button(407, y + h - 60, 144, 36, if (g.dialog == .won) "View table" else "Cancel", .{ .cards = .dismiss }, false);
+        try office.gameDialog(c, office.workArea(c), title, &.{message}, .{ if (g.dialog == .restart) "Restart" else "New Deal", .{ .cards = .confirm } }, if (g.dialog == .won) "View table" else "Cancel", .{ .cards = .dismiss }, g.dialog == .won);
     }
 }
 
 pub fn draw(c: Canvas) !void {
     const game = &c.ui.cards;
     try chrome(c, game);
-    try deck(c, game);
-    try columns(c, game);
+    var slots: [7]Rect = undefined;
+    clay.flow(office.workArea(c), false, .center, .start, 24, &@as([slots.len]f32, @splat(width)), height, &slots);
+    try deck(c, game, slots);
+    try columns(c, game, slots);
     if (game.dragging) |from| try floating(c, game, from);
     if (game.dialog != .none) try dialog(c, game);
 }

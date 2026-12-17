@@ -1,6 +1,7 @@
 //! Challenges use the same left-hand title menu and parchment detail
 //! panel as the shipping game. Render live goals from the actual rules.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const levels = @import("../../game/missions/scenario.zig");
 const edition = @import("../../web/edition.zig");
 const list = @import("../../game/missions/scenarios/list.zig");
@@ -117,8 +118,10 @@ pub fn browse(c: Canvas) !void {
     const u = &c.ui.challenge;
     if (c.ui.at_desk and c.ui.menu == null) return officeAwards(c);
     if (u.page == .developer and u.form.key != null) {
-        const x = @round(@min(c.width - 662, c.width * 0.65 - 328));
-        const y = @round((c.height - 546) / 2);
+        const left = @min(c.width * 0.3, c.width - 668);
+        const editor = clay.anchor(.{ .x = left, .w = c.width - left, .h = c.height }, 656, 546, .center, .center);
+        const x = editor.x;
+        const y = editor.y;
         _ = c.area(0, 0, c.width, c.height, .block);
         try c.plate(x, y, 656, 546);
         return design_ui.draw(c, x + 14, y, 628);
@@ -166,23 +169,28 @@ fn developer(c: Canvas, b: frame.Body) !void {
     const first = try b.scroll(c, u.library.count, 8);
     try c.text(b.x, b.y + 5, "Edit the briefing and rules or change the island itself.", 10, frame.ink);
     try c.text(b.x, b.y + 30, if (u.library.truncated) "The design list is full." else "Saved practices leave official records unchanged.", 10, frame.dim);
+    var items: [8]clay.Rect = undefined;
+    const heights: [items.len]f32 = @splat(42);
+    clay.column(.{ .x = b.x, .y = b.y + 55, .w = b.w - 20, .h = frame.height - 55 }, 7, &heights, &items);
     for (u.library.rows[first..@min(u.library.count, first + 8)], 0..) |*entry, i| {
         var buf: [180]u8 = undefined;
-        const y = b.y + 55 + f(i) * 49;
+        const y = items[i].y;
+        var parts: [4]clay.Rect = undefined;
+        clay.row(items[i], 6, &.{ 0, 80, 90, 100 }, &parts);
         const key = entry.key;
         const saved = entry.saved;
-        try c.rect(b.x, y - 4, 603, 1, rule);
+        try c.rect(b.x, y - 4, items[i].w, 1, rule);
         const tag: Text = if (entry.broken) "Unreadable file" else if (key.variant != 0) try print(&buf, "Copy {d}   •   {s}", .{ key.variant, key.id.definition().title }) else if (entry.island) "Saved island" else if (saved) "Edited rules" else if (key.id.mission()) "Mission" else "Exercise";
-        try design_ui.fit(c, b.x + 3, y + 3, 324, entry.spec.text(.title), 12, frame.teal, .heading);
-        try design_ui.fit(c, b.x + 3, y + 24, 324, tag, 10, if (saved) amber else frame.dim, .body);
-        try c.button(b.x + 339, y + 4, 76, 30, "Details", .{ .challenge = .{ .design = .{ .select = key } } }, false);
+        try design_ui.fit(c, b.x + 3, y + 3, parts[0].w - 6, entry.spec.text(.title), 12, frame.teal, .heading);
+        try design_ui.fit(c, b.x + 3, y + 24, parts[0].w - 6, tag, 10, if (saved) amber else frame.dim, .body);
+        try c.button(parts[1].x, y + 4, parts[1].w, 30, "Details", .{ .challenge = .{ .design = .{ .select = key } } }, false);
         if (!edition.playable(entry.spec.size)) {
-            try c.centered(b.x + 420, y + 14, 185, edition.label, 10, frame.dim);
+            try c.centered(parts[2].x, y + 14, parts[2].w + 6 + parts[3].w, edition.label, 10, frame.dim);
             continue;
         }
         if (entry.broken) continue;
-        try c.button(b.x + 420, y + 4, 83, 30, if (saved) "Play edit" else "Play", .{ .challenge = .{ .launch = .{ .id = key.id, .custom = saved, .variant = key.variant } } }, false);
-        try c.button(b.x + 508, y + 4, 95, 30, if (entry.island) "Edit again" else "Edit island", .{ .challenge = .{ .launch = .{ .id = key.id, .edit = true, .custom = saved, .variant = key.variant } } }, false);
+        try c.button(parts[2].x, y + 4, parts[2].w, 30, if (saved) "Play edit" else "Play", .{ .challenge = .{ .launch = .{ .id = key.id, .custom = saved, .variant = key.variant } } }, false);
+        try c.button(parts[3].x, y + 4, parts[3].w, 30, if (entry.island) "Edit again" else "Edit island", .{ .challenge = .{ .launch = .{ .id = key.id, .edit = true, .custom = saved, .variant = key.variant } } }, false);
     }
 }
 
@@ -190,8 +198,11 @@ fn achievements(c: Canvas, b: frame.Body) !void {
     const first = try b.scroll(c, records.catalog.len, 8);
     var buf: [80]u8 = undefined;
     try c.text(b.x, b.y + 5, try print(&buf, "{d} of {d} earned.", .{ c.ui.awards.count(), records.catalog.len }), 10, frame.dim);
+    var items: [8]clay.Rect = undefined;
+    const heights: [items.len]f32 = @splat(0);
+    clay.column(.{ .x = b.x, .y = b.y + 30, .w = b.w - 20, .h = frame.height - 30 }, 4, &heights, &items);
     for (records.catalog[first..@min(records.catalog.len, first + 8)], 0..) |item, i| {
-        const top = b.y + 30 + f(i) * 52;
+        const top = items[i].y;
         const days = c.ui.awards.earned(item.id);
         const hidden = days == 0 and item.id == .moby;
         try c.box(b.x + 2, top + 10, 22, 22, 11, if (days > 0) 0x8c661f else 0x8c917f);
@@ -199,16 +210,16 @@ fn achievements(c: Canvas, b: frame.Body) !void {
         if (days > 0) try c.box(b.x + 8, top + 16, 10, 10, 5, 0xffe699);
         if (hidden) try c.centered(b.x, top + 15, 26, "?", 10, frame.dim);
         const name = if (hidden) "Secret achievement" else item.title;
-        try c.text(b.x + 36, top + 5, name, 10, if (days > 0) amber else frame.ink);
+        try c.text(b.x + 36, top + 5, name, 11.5, if (days > 0) amber else frame.ink);
         if (days > 0) {
             const epoch = std.time.epoch.EpochSeconds{ .secs = @as(u64, days) * 86400 };
             const year = epoch.getEpochDay().calculateYearDay();
             const month = year.calculateMonthDay();
             const date = try print(&buf, "{d}-{d:0>2}-{d:0>2}", .{ year.year, month.month.numeric(), month.day_index + 1 });
-            try c.text(b.x + 49 + c.bodyWidth(name, 10), top + 5, date, 10, frame.dim);
+            try c.text(b.x + items[i].w - c.bodyWidth(date, 10), top + 5, date, 10, frame.dim);
         }
         const text = if (hidden) "Discover this achievement in the park." else item.text;
-        try c.text(b.x + 36, top + 27, text, @min(9, 567 / c.bodyWidth(text, 1)), frame.dim);
+        try c.text(b.x + 36, top + 27, text, @min(10.5, (items[i].w - 36) / c.bodyWidth(text, 1)), frame.dim);
     }
 }
 
@@ -300,17 +311,17 @@ fn paragraph(c: Canvas, b: frame.Body, y: f32, text: Text, rgb: u32, draw: bool)
         var words = std.mem.tokenizeScalar(u8, rest, ' ');
         while (words.next()) |word| {
             const after = @intFromPtr(word.ptr) - @intFromPtr(rest.ptr) + word.len;
-            if (c.bodyWidth(rest[0..after], 9.65) > 592) break;
+            if (c.bodyWidth(rest[0..after], 10.75) > b.w - 44) break;
             end = after;
         }
         if (end == 0) {
             while (end < rest.len) {
                 const next = @min(rest.len, end + (std.unicode.utf8ByteSequenceLength(rest[end]) catch 1));
-                if (end != 0 and c.bodyWidth(rest[0..next], 9.65) > 592) break;
+                if (end != 0 and c.bodyWidth(rest[0..next], 10.75) > b.w - 44) break;
                 end = next;
             }
         }
-        if (draw and b.inside(top - 1, 15)) try c.text(b.x + 8, top, rest[0..end], 9.65, rgb);
+        if (draw and b.inside(top - 1, 15)) try c.text(b.x + 12, top, rest[0..end], 10.75, rgb);
         top += 25;
         rest = std.mem.trimStart(u8, rest[end..], " ");
     }
@@ -329,6 +340,7 @@ fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practic
     const brief_h = try paragraph(c, b, y + 40 + goal_h, brief, frame.dim, false);
     const h = 75 + goal_h + brief_h;
     const bottom = y + h;
+    const width = b.w - 20;
     if (!draw or y >= b.y + frame.height or bottom <= b.y) return h + 8;
     const start = @max(y, b.y);
     const end = @min(bottom, b.y + frame.height);
@@ -337,17 +349,17 @@ fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practic
     if (end - start >= 16) {
         const before: f32 = if (start == y) 0 else 8;
         const after: f32 = if (end == bottom) 0 else 8;
-        try c.box(b.x, start - before, 608, end - start + before + after, 8, frame.ochre);
-        try c.box(b.x + 1, start - before + 1, 606, end - start + before + after - 2, 7, frame.paper);
-        if (before > 0) try c.rect(b.x, start - before, 608, before, frame.paper);
-        if (after > 0) try c.rect(b.x, end, 608, after, frame.paper);
+        try c.box(b.x, start - before, width, end - start + before + after, 8, frame.ochre);
+        try c.box(b.x + 1, start - before + 1, width - 2, end - start + before + after - 2, 7, frame.paper);
+        if (before > 0) try c.rect(b.x, start - before, width, before, frame.paper);
+        if (after > 0) try c.rect(b.x, end, width, after, frame.paper);
     }
     if (b.inside(y + 10, 19)) {
         const lesson: Text = if (def.id.mission()) "" else def.lesson;
         const lw = @min(280, c.bodyWidth(lesson, 10));
-        if (lw > 0) try c.text(b.x + 600 - lw, y + 14, lesson, lw / c.bodyWidth(lesson, 1), frame.dim);
-        const cap = @min(13, (578 - lw) / @max(1, font.measure(def.title, 1, .heading)));
-        try c.title(b.x + 8, y + 12, def.title, cap, frame.teal);
+        if (lw > 0) try c.text(b.x + width - 12 - lw, y + 14, lesson, lw / c.bodyWidth(lesson, 1), frame.dim);
+        const cap = @min(14, (width - 34 - lw) / @max(1, font.measure(def.title, 1, .heading)));
+        try c.title(b.x + 12, y + 12, def.title, cap, frame.teal);
     }
     _ = try paragraph(c, b, y + 40, goal, frame.ink, true);
     _ = try paragraph(c, b, y + 40 + goal_h, brief, frame.dim, true);
@@ -357,9 +369,11 @@ fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practic
         const ticks = c.ui.awards.record(def.id);
         const size: Text = if (def.size <= 128) "Small" else if (def.size <= 192) "Medium" else if (def.size <= 256) "Large" else "Huge";
         const data = if (variant != null) try print(&buf, "{s} island   Practice", .{size}) else if (def.id.mission()) try print(&buf, "{s} island   Best time: {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island, {s} to start", .{ size, hud.dollars(tmp[0..28], def.money) });
-        const bw: f32 = if (!edition.playable(def.size)) 153 else if (variant != null) 73 else 49;
-        const bx = b.x + 600 - bw;
-        try c.text(bx - 10 - c.bodyWidth(data, 10), bottom - 28, data, 10, frame.dim);
+        var bar: [2]clay.Rect = undefined;
+        const bw: f32 = if (!edition.playable(def.size)) 166 else 102;
+        clay.row(.{ .x = b.x + 12, .y = bottom - 38, .w = width - 24, .h = 30 }, 10, &.{ 0, bw }, &bar);
+        const bx = bar[1].x;
+        try c.text(bar[0].x, bar[0].y + 10, data, 10.5, frame.dim);
         if (edition.playable(def.size)) {
             try c.button(bx, bottom - 38, bw, 30, if (variant != null) "Practice" else "Start", .{ .challenge = .{ .launch = .{ .id = def.id, .custom = variant != null, .variant = variant orelse 0 } } }, false);
         } else try c.centered(bx, bottom - 28, bw, edition.label, 10, frame.dim);
@@ -474,13 +488,16 @@ fn exerciseProgress(c: Canvas, w: *const Sim, x: f32, y: f32, width: f32) !void 
 pub fn dialog(c: Canvas, w: *const Sim) !void {
     const st = &w.scenario;
     const def = st.definition();
-    const width = 592;
-    const x = (c.width - width) * 0.5;
+    const width = std.math.clamp(@round(c.width * 0.55), 592, 696);
     const exercise = !st.mission() and (st.status == .ready or st.status == .running);
     const stats: f32 = if (exercise and st.status == .running) 48 else 0;
     const custom = exercise and st.customGoals();
     const extra: f32 = if (custom) 152 else if (exercise) stats + 40 else 0;
-    const y = (c.height - 366 - extra) * 0.5;
+    const panel = clay.anchor(.{ .w = c.width, .h = c.height }, width, 366 + extra, .center, .center);
+    const x = panel.x;
+    const y = panel.y;
+    var buttons: [3]clay.Rect = undefined;
+    clay.row(.{ .x = x + 22, .y = y + 306 + extra, .w = width - 44, .h = 38 }, 10, &.{ 0, 0, 0 }, &buttons);
     _ = c.area(0, 0, c.width, c.height, .block);
     try c.plate(x, y, width, 366 + extra);
     const won = st.status == .won;
@@ -499,9 +516,9 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
         try design_ui.fit(c, x + 22, y + 158, width - 44, if (won) "Goal reached" else if (st.mission()) levels.line(w, &buf) else st.result(&buf), 16, if (won) green else 0xa23721, .sans);
         try c.text(x + 22, y + 204, try print(&buf, "Time    {s}", .{levels.timeText(&total, st.elapsed)}), 15, ink);
         if (st.mission() and !st.practice and best != 0) try c.text(x + 290, y + 204, try print(&buf, "{s}    {s}", .{ if (c.ui.challenge.new_best) @as(Text, "New best") else "Best", levels.timeText(&fastest, best) }), 15, green);
-        try c.button(x + 22, y + 306, 157, 38, "Retry", .{ .challenge = .retry }, true);
-        try c.button(x + 188, y + 306, 166, 38, "Try another", .{ .challenge = .choose }, false);
-        try c.button(x + 364, y + 306, 206, 38, if (st.mission()) "Return to title" else "Keep managing", if (st.mission()) .to_title else .{ .challenge = .keep_playing }, false);
+        try c.control(buttons[0], "Retry", .{ .challenge = .retry }, true);
+        try c.control(buttons[1], "Try another", .{ .challenge = .choose }, false);
+        try c.control(buttons[2], if (st.mission()) "Return to title" else "Keep managing", if (st.mission()) .to_title else .{ .challenge = .keep_playing }, false);
     } else {
         var body: [680]u8 = undefined;
         const count = if (st.id == .cull or st.id == .pig) @import("../../game/missions/mission.zig").hunters(w).count else null;
@@ -529,17 +546,18 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
         }
         const deadline = st.rules().deadline;
         try c.text(x + 22, y + 270 + extra, if (deadline != 0) try print(&buf, "Finish within {d} seconds. Practice leaves records unchanged.", .{deadline}) else if (st.practice) "Practice leaves records unchanged." else if (st.mission()) "Missions use a timer and restart from the beginning." else "You can save the exercise and finish it later.", 12, green);
-        try c.button(x + 22, y + 306 + extra, 200, 38, if (ready) "Begin" else "Resume", .{ .challenge = if (ready) .begin else .keep_playing }, true);
-        try c.button(x + 232, y + 306 + extra, 158, 38, "Try another", .{ .challenge = .choose }, false);
-        try c.button(x + 400, y + 306 + extra, 170, 38, "Return to title", .to_title, false);
+        try c.control(buttons[0], if (ready) "Begin" else "Resume", .{ .challenge = if (ready) .begin else .keep_playing }, true);
+        try c.control(buttons[1], "Try another", .{ .challenge = .choose }, false);
+        try c.control(buttons[2], "Return to title", .to_title, false);
     }
 }
 pub fn objective(c: Canvas, w: *const Sim) !void {
     const st = &w.scenario;
     if (st.id == .none or st.mission() or st.status == .editing or c.ui.panel != .none) return;
     const width = @min(c.width - 215, 624);
-    const x = (c.width - width) * 0.5;
-    const y: f32 = 69;
+    const plate = clay.anchor(.{ .w = c.width, .y = 69, .h = 39 }, width, 39, .center, .start);
+    const x = plate.x;
+    const y = plate.y;
     var buf: [192]u8 = undefined;
     try c.plate(x, y, width, 39);
     try c.centered(x + 8, y + 13, width - 109, levels.line(w, &buf), 13, ink);

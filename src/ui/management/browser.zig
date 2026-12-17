@@ -1,6 +1,7 @@
 //! The open park owns the save list. Rows and hit targets use absolute
 //! indices so a second page never acts on the first page's saves.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const slots = @import("../../saves/slots.zig");
 const font = @import("../font.zig");
 const edition = @import("../../web/edition.zig");
@@ -183,22 +184,27 @@ test "park dates use local midnight and recover the previous year's label" {
     try check("Date unavailable", try dates.timestamp(&buf, std.math.maxInt(i64)));
 }
 
-fn input(c: hud.Canvas, x: f32, y: f32, text: []const u8, suggestion: []const u8) !void {
-    try c.box(x, y, 474, 30, 4, teal);
-    try c.box(x + 1, y + 1, 472, 28, 3, 0xfff7e6);
+fn input(c: hud.Canvas, r: clay.Rect, text: []const u8, suggestion: []const u8) !void {
+    var boxes: [2]clay.Rect = undefined;
+    clay.row(r, 8, &.{ 0, 112 }, &boxes);
+    const x = boxes[0].x;
+    const y = boxes[0].y;
+    const w = boxes[0].w;
+    try c.box(x, y, w, 30, 4, teal);
+    try c.box(x + 1, y + 1, w - 2, 28, 3, 0xfff7e6);
     var shown = text;
-    while (c.bodyWidth(shown, 10) > 451) {
+    while (c.bodyWidth(shown, 11) > w - 23) {
         shown = shown[1..];
         while (shown.len != 0 and shown[0] & 0xc0 == 0x80) shown = shown[1..];
     }
     if (shown.len == 0) {
         var buf: [slots.name_limit + 32]u8 = undefined;
         const hint = try std.fmt.bufPrint(&buf, "Name for a new save ({s})", .{suggestion});
-        try c.text(x + 12, y + 10, hint, @min(10, 451 / c.bodyWidth(hint, 1)), frame.dim);
+        try c.text(x + 12, y + 10, hint, @min(11, (w - 23) / c.bodyWidth(hint, 1)), frame.dim);
     }
-    try c.text(x + 8, y + 10, shown, 10, frame.ink);
-    try c.rect(x + 9 + c.bodyWidth(shown, 10), y + 7, 1, 16, teal);
-    try c.button(x + 480, y, 100, 30, "New Save", .{ .file = .create }, false);
+    try c.text(x + 8, y + 9, shown, 11, frame.ink);
+    try c.rect(x + 9 + c.bodyWidth(shown, 11), y + 7, 1, 16, teal);
+    try c.button(boxes[1].x, y, boxes[1].w, 30, "New Save", .{ .file = .create }, false);
 }
 
 fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: f32, y: f32, w: f32) !void {
@@ -243,7 +249,7 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     var buf: [slots.name_limit + 192]u8 = undefined;
     var display: [slots.name_limit + 32]u8 = undefined;
     const name = try std.fmt.bufPrint(&buf, "{s}{s}", .{ try row.displayName(&display), if (current and !c.ui.at_title) @as([]const u8, "  (this park)") else "" });
-    const cap = @min(11, room / @max(1, font.measure(name, 1, .heading)));
+    const cap = @min(12, room / @max(1, font.measure(name, 1, .heading)));
     try c.title(x + 8, y + 6, name, cap, teal);
     if (row.damaged) {
         try c.text(x + 8, y + 33, "Damaged save", 9, madder);
@@ -256,61 +262,66 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
         // the park in the summary when more than one slot has that title.
         const park_name = if (row.kind == .quick) manualName(b.rows, row.park, row.current) orelse "" else "";
         const summary = try population(&counts, row);
-        try c.text(x + 8, y + 23, summary, @min(9, room / c.bodyWidth(summary, 1)), frame.ink);
+        try c.text(x + 8, y + 23, summary, @min(10, room / c.bodyWidth(summary, 1)), frame.ink);
         const when = try std.fmt.bufPrint(&buf, "{s}  -  {d} cells{s}{s}", .{
             try b.dates.timestamp(&stamp, row.saved_at), row.cells, if (park_name.len > 0) @as([]const u8, "  -  ") else "", park_name,
         });
-        try c.text(x + 8, y + 38, when, @min(9, room / c.bodyWidth(when, 1)), frame.dim);
+        try c.text(x + 8, y + 38, when, @min(9.5, room / c.bodyWidth(when, 1)), frame.dim);
     }
 }
 
 pub fn draw(c: hud.Canvas) !void {
     const b = &c.ui.browser;
     const save = b.mode == .save;
-    var x: f32 = undefined;
-    var y: f32 = undefined;
-    const w: f32 = if (c.ui.at_title) 620 else 580;
-    const list_h: f32 = if (c.ui.at_title) 375 else 420;
+    var list: clay.Rect = undefined;
     var buf: [150]u8 = undefined;
     if (c.ui.at_title) {
         const body = try frame.begin(c, .load, false, .{ .file = .back });
-        x = body.x;
-        y = body.y + 30;
-        const message = if (b.backups) "Previous versions open as new parks." else if (b.unsupported) "Incompatible saves are hidden and kept intact." else try std.fmt.bufPrint(&buf, "Saved parks, the newest first  (in the park, {s} quick-saves and {s} quick-loads)", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
-        try c.text(x, body.y + 5, message, 9.7, frame.dim);
-        try c.button(x, body.y + 415, 156, 30, "Import a save file...", .{ .file = .import_save }, false);
-        try c.button(x + 162, body.y + 415, 110, 30, if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
-        try c.text(x + 282, body.y + 425, "Or drop a .save file here.", 10, frame.dim);
+        var bands: [3]clay.Rect = undefined;
+        clay.column(body.rect(), 10, &.{ 25, 0, 30 }, &bands);
+        list = bands[1];
+        const message = if (b.backups) "Previous versions open as new parks." else if (b.unsupported) "Incompatible saves are hidden and kept intact." else try std.fmt.bufPrint(&buf, "Saved parks, the newest first  ({s} quick-saves and {s} quick-loads)", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
+        try c.text(body.x, body.y + 5, message, @min(11, body.w / c.bodyWidth(message, 1)), frame.dim);
+        var footer: [3]clay.Rect = undefined;
+        clay.row(bands[2], 10, &.{ 178, 125, 0 }, &footer);
+        try c.control(footer[0], "Import a save file…", .{ .file = .import_save }, false);
+        try c.control(footer[1], if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
+        try c.text(footer[2].x, footer[2].y + 9, "Or drop a .save file here.", 11, frame.dim);
     } else {
         c.ui.used = 0;
         _ = c.area(0, 0, c.width, c.height, .block);
         try c.shade(0, 0, c.width, c.height, 0, 0, 0.55);
-        const h: f32 = if (save) 552 else 514;
-        const top = @round((c.height - h) / 2);
-        x = @round((c.width - w) / 2);
-        try c.plate(x - 8, top, w + 16, h);
+        const w = std.math.clamp(@round(c.width * 0.61), 644, 774);
+        const panel = clay.anchor(.{ .w = c.width, .h = c.height }, w, if (save) 558 else 518, .center, .center);
+        try c.plate(panel.x, panel.y, panel.w, panel.h);
+        var bands: [4]clay.Rect = undefined;
+        const heights = [_]f32{ 30, 30, 0, 30 };
+        const start: usize = if (save) 0 else 1;
+        clay.column(panel.inset(16, 16), 10, heights[start..], bands[start..]);
         const label = if (save) "New save or overwrite" else if (b.backups) "Previous versions" else "Open park";
-        try c.title(x + (w - font.measure(label, 15, .heading)) / 2, top + 15, label, 15, teal);
-        y = top + 46;
-        if (save) {
-            try input(c, x, y, b.buffer[0..b.len], b.suggestion.name());
-            y += 38;
-        }
-        const bottom = top + h - 38;
-        const back_w: f32 = if (save) 418 else 302;
-        try c.button(x, bottom, back_w, 30, "Back", .{ .file = .back }, false);
-        if (!save) try c.button(x + 308, bottom, 110, 30, if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
-        try c.button(x + 424, bottom, 156, 30, "Import a save file...", .{ .file = .import_save }, false);
+        try c.title(bands[start].x, bands[start].y + 6, label, 16, teal);
+        list = bands[2];
+        if (save) try input(c, bands[1], b.buffer[0..b.len], b.suggestion.name());
+        var footer: [3]clay.Rect = undefined;
+        const widths = [_]f32{ 0, 125, 178 };
+        const back: usize = @intFromBool(save);
+        clay.row(bands[3], 8, if (save) &.{ 0, 178 } else &widths, footer[back..]);
+        try c.control(footer[back], "Back", .{ .file = .back }, false);
+        if (!save) try c.control(footer[1], if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
+        try c.control(footer[2], "Import a save file…", .{ .file = .import_save }, false);
     }
     // Imports and changing the backup filter can reposition the selected
     // save. A wheel or drag otherwise owns the first visible row.
     if (b.synced != b.first) c.ui.scroll = b.first;
-    const first = try c.scrollbar(x + w - 12, y, list_h, page_size, b.rows.len);
+    const first = try c.scrollbar(list.x + list.w - 12, list.y, list.h, page_size, b.rows.len);
     if (first != b.first and b.armed != null and b.armed.? == .overwrite) b.armed = null;
     b.first = first;
     b.synced = first;
     const end = @min(first + page_size, b.rows.len);
-    const row_w = w - @as(f32, if (b.rows.len > page_size) 12 else 0);
-    for (b.rows[first..end], first..) |*row, i| try entry(c, b, row, i, x, y + @as(f32, @floatFromInt(i - first)) * 62, row_w);
-    if (b.rows.len == 0) try c.text(x, y + 5, if (b.backups) "No previous versions yet." else "No saved parks yet.", 10, frame.dim);
+    if (b.rows.len > page_size) list.w -= 18;
+    var boxes: [page_size]clay.Rect = undefined;
+    const heights: [page_size]f32 = @splat(56);
+    clay.column(list, 8, &heights, &boxes);
+    for (b.rows[first..end], boxes[0 .. end - first], first..) |*row, box, i| try entry(c, b, row, i, box.x, box.y, box.w);
+    if (b.rows.len == 0) try c.text(list.x, list.y + 5, if (b.backups) "No previous versions yet." else "No saved parks yet.", 11, frame.dim);
 }

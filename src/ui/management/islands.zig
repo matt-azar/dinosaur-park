@@ -1,6 +1,7 @@
 //! Seed selection for a new park. Survey the same corner heights as
 //! island.create without loading a world or scattering the trees.
 const std = @import("std");
+const clay = @import("../clay.zig");
 const terrain = @import("../../world/generation/terrain.zig");
 const edition = @import("../../web/edition.zig");
 const Catalog = @import("../../integration/catalog.zig").Catalog;
@@ -277,27 +278,33 @@ pub const Picker = struct {
         if (std.mem.findScalar(u16, &p.sizes, std.math.cast(u16, self.size) orelse 0) == null) self.size = edition.selected(p.sizes[2]);
 
         try c.plate(x, y, width, height);
-        const left = x + 8;
-        const top = y + 8;
+        var columns: [2]clay.Rect = undefined;
+        const panel: clay.Rect = .{ .x = x, .y = y, .w = width, .h = height };
+        clay.row(panel.inset(8, 8), 10, &.{ 0, side }, &columns);
+        var rows: [6]clay.Rect = undefined;
+        clay.column(columns[0], 6, &.{ 30, 30, 30, 30, 30, 0 }, &rows);
+        const left = columns[0].x;
+        const top = columns[0].y;
         var buf: [80]u8 = undefined;
         _ = try selectBox(c, left, top, try p.sizeName(&buf, p.index(self.size)), .sizes, self.menu == .sizes);
-        const over_mode = try selectBox(c, left, top + 36, modeName(self.mode), .modes, self.menu == .modes);
+        const over_mode = try selectBox(c, left, rows[1].y, modeName(self.mode), .modes, self.menu == .modes);
 
-        try c.text(left, top + 82, "Seed", 10, ink);
+        try c.text(left, rows[2].y + 10, "Seed", 10, ink);
         const field = left + 38;
-        const hot = c.area(field, top + 72, 177, 30, .{ .island = .edit });
-        try fieldBox(c, field, top + 72, 177, if (hot or self.editing) 0xc68a2e else teal, if (self.selected) teal else 0xf8edd3);
+        const hot = c.area(field, rows[2].y, 177, 30, .{ .island = .edit });
+        try fieldBox(c, field, rows[2].y, 177, if (hot or self.editing) 0xc68a2e else teal, if (self.selected) teal else 0xf8edd3);
         const number = try print(&buf, "{d}", .{self.seed});
         const cap = @min(10, 158 / c.bodyWidth(number, 1));
-        try c.text(field + 7, top + 87 - cap / 2, number, cap, if (self.selected) paper else ink);
-        if (self.editing and !self.selected) try c.rect(field + 9 + c.bodyWidth(number, cap), top + 79, 1.5, 16, teal);
-        try button(c, left, top + 108, 74, "Previous", .previous);
-        try button(c, left + 80, top + 108, 57, "Next", .next);
-        try button(c, left + 143, top + 108, 72, "Random", .random);
-        try button(c, left, top + 144, 215, "Start", .start);
-        if (self.overflow) try c.centered(left, top + 182, 215, "Maximum seed is 18446744073709551615.", 10, 0xa8432f);
-
-        const map = left + 225;
+        try c.text(field + 7, rows[2].y + 15 - cap / 2, number, cap, if (self.selected) paper else ink);
+        if (self.editing and !self.selected) try c.rect(field + 9 + c.bodyWidth(number, cap), rows[2].y + 7, 1.5, 16, teal);
+        var actions: [3]clay.Rect = undefined;
+        clay.row(rows[3], 6, &.{ 0, 57, 0 }, &actions);
+        try button(c, actions[0].x, actions[0].y, actions[0].w, "Previous", .previous);
+        try button(c, actions[1].x, actions[1].y, actions[1].w, "Next", .next);
+        try button(c, actions[2].x, actions[2].y, actions[2].w, "Random", .random);
+        try button(c, left, rows[4].y, rows[4].w, "Start", .start);
+        if (self.overflow) try c.centered(left, rows[5].y + 2, rows[5].w, "Maximum seed is 18446744073709551615.", 10, 0xa8432f);
+        const map = columns[1].x;
         const over_map = c.area(map, top, side, side, .{ .island = .preview });
         const target: @TypeOf(self.hint) = if (self.menu != .none) .none else if (over_map) .preview else if (over_mode) .mode else if (hot and !self.editing) .seed else .none;
         if (target != self.hint) {

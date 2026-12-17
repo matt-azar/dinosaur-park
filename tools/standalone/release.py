@@ -30,7 +30,7 @@ ASSETS = {
     "standalone": {"glb", "png", "svg", "md", "json"},
 }
 CODE = ("src", "data", "tests", "tools/standalone", "tools/desktop")
-EXTRA = ("play", "build.zig", "build.zig.zon", "assets/boot.png", "tools/standalone/art/menu.c",
+EXTRA = ("play", "build.zig", "build.zig.zon", "assets/boot.png",
          "src/ui/clay/layout.c", "src/ui/clay/LICENSE",
          "tools/sound/park_vorbis.c", "tools/sound/prepare.py",
          "tools/standalone.sh", "tools/models.sh", "tools/run.sh", "tools/view.sh", "tools/import_park.py",
