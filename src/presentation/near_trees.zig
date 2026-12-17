@@ -88,27 +88,81 @@ const Builder = struct {
         }
     }
 
-    fn leaf(b: *Builder, p: Vec, normal: Vec, uv: UV, extent: f32, tilt: f32) !void {
+    // A tapered, bent limb. Use one frame through the bend so the bark
+    // ridges continue around it. Ends die inside a leaf cluster or soil.
+    fn limb(b: *Builder, points: [3]Vec, width: f32, uv: UV) !void {
+        const axis = geo.unit(geo.sub(points[2], points[0]));
+        const left = geo.unit(geo.cross(axis, .{ 0, 1, 0 }));
+        const up = geo.cross(left, axis);
+        const sides = 6;
+        for (points, [_]f32{ 1, 0.60, 0.06 }, 0..) |p, scale, row| {
+            const first: u32 = @intCast(b.v.items.len);
+            for (0..sides) |j| {
+                const angle = f(j) * (std.math.tau / @as(f32, sides));
+                const n = geo.add(geo.mul(left, @cos(angle)), geo.mul(up, @sin(angle)));
+                const tone = 0.85 + 0.22 * n[1] + 0.08 * @sin(2 * angle);
+                try b.v.append(b.a, .{
+                    .position = geo.add(p, geo.mul(n, width * scale)),
+                    .normal = n,
+                    .uv = uv,
+                    .color = .{ tone * 1.13, tone, tone * 0.89, 1 },
+                });
+                if (row == 0) continue;
+                const i = first + @as(u32, @intCast(j));
+                const k = first + @as(u32, @intCast((j + 1) % sides));
+                try b.idx.appendSlice(b.a, &.{ i - sides, i, k, k, k - sides, i - sides });
+            }
+        }
+    }
+
+    fn roots(b: *Builder, t: Trunk, uv: UV) !void {
+        for (0..6) |j| {
+            const angle = (f(j) + b.random() * 0.5) * (std.math.tau / 6.0);
+            const dir = Vec{ @cos(angle), 0, @sin(angle) };
+            const radius = t.radius;
+            try b.limb(.{
+                geo.add(geo.mul(dir, radius * 0.66), .{ 0, radius * 1.71, 0 }),
+                geo.add(geo.mul(dir, radius * 1.51), .{ 0, radius * 0.33, 0 }),
+                geo.add(geo.mul(dir, radius * (2.4 + b.random())), .{ 0, -0.16, 0 }),
+            }, radius * (0.30 + 0.19 * b.random()), uv);
+        }
+    }
+
+    fn bough(b: *Builder, t: Trunk, top: f32, at: Vec, uv: UV) !void {
+        const y = @min(top * (0.71 + b.random() * 0.27), at[1] * 0.83);
+        const start = Vec{ 0, y, 0 };
+        const shift = geo.mul(.{ at[2], y - at[1], -at[0] }, 0.15);
+        const bend = geo.add(geo.mul(geo.add(start, at), 0.5), shift);
+        const width = @min(t.radius * 0.43, @sqrt(geo.dot(at, at) - at[1] * at[1]) * 0.096);
+        try b.limb(.{ start, bend, at }, width, uv);
+    }
+
+    fn leaf(b: *Builder, p: Vec, normal: Vec, uv: UV, extent: f32, tilt: f32, narrow: bool) !void {
         const sn = @sin(tilt);
         const cs = @cos(tilt);
-        const ray = geo.unit(geo.add(normal, .{ cs, 0.78 - 1.38 * b.random(), sn }));
+        const ray = geo.unit(geo.add(normal, .{ cs, 0.61 - 1.25 * b.random(), sn }));
         const across = geo.unit(geo.cross(ray, .{ 0, 1, 0 }));
-        const side = geo.mul(across, extent * (0.21 + 0.23 * b.random()));
-        const mid = geo.add(p, geo.mul(ray, extent * 0.44));
-        const n = geo.unit(geo.add(normal, .{ cs * 0.25, 0.45, sn * 0.25 }));
-        const end = geo.add(p, geo.mul(ray, extent));
-        const tone = 0.92 + b.random() * 0.29;
+        const span: f32 = if (narrow) 0.13 else 0.26;
+        const side = geo.mul(across, extent * span * (0.68 + 0.56 * b.random()));
+        const mid = geo.add(p, geo.mul(ray, extent * 0.51));
+        const n = geo.unit(geo.add(normal, .{ cs * 0.25, 0.51, sn * 0.25 }));
+        const rib = geo.add(mid, geo.mul(n, extent * 0.12));
+        const end = geo.add(geo.add(p, geo.mul(ray, extent)), .{ 0, -0.13 * extent, 0 });
+        const tone = 1.02 + b.random() * 0.35;
         const i: u32 = @intCast(b.v.items.len);
-        for ([_]Vec{ p, geo.add(mid, side), end, geo.sub(mid, side) }, [_]f32{ 0.67, 1, 1.27, 0.87 }) |position, shade| {
+        // Let one edge catch more light than the other. The midrib
+        // arches up, tips fall away and the base stays in deep shade.
+        const positions = [_]Vec{ p, geo.add(mid, side), end, geo.sub(mid, side), rib };
+        for (positions, [_]f32{ 0.58, 1.11, 1.32, 0.78, 1.18 }, [_]f32{ 0, 0.5, 0, -0.5, 0 }) |position, shade, roll| {
             const k = tone * shade;
             try b.v.append(b.a, .{
                 .position = position,
-                .normal = n,
+                .normal = geo.unit(geo.add(n, geo.mul(across, roll))),
                 .uv = uv,
-                .color = .{ k * 1.04, k, 0.88 * k, 1 },
+                .color = .{ k * (0.80 + 0.23 * shade), k, 0.85 * k, 1 },
             });
         }
-        try b.idx.appendSlice(b.a, &.{ i, i + 1, i + 2, i, i + 2, i + 3 });
+        try b.idx.appendSlice(b.a, &.{ i, i + 1, i + 4, i + 1, i + 2, i + 4, i + 2, i + 3, i + 4, i + 3, i, i + 4 });
     }
 };
 
@@ -125,9 +179,16 @@ pub const Bake = struct {
         try b.v.appendSlice(b.a, m.vertices);
         try b.idx.appendSlice(b.a, m.indices);
         const height = m.max[1] - m.min[1];
-        if (bole(self.name)) |t| if (bark(image)) |uv| try b.trunk(t, height, uv);
+        const trunk = bole(self.name);
+        const wood = if (trunk != null) bark(image) else null;
+        if (wood) |uv| {
+            try b.trunk(trunk.?, height, uv);
+            try b.roots(trunk.?, uv);
+        }
+        const narrow = std.mem.indexOf(u8, self.name, "conifer") != null or std.mem.indexOf(u8, self.name, "cycad") != null;
+        var sectors: [12]bool = @splat(false);
         const giant = height > 12;
-        const length = std.math.clamp(height * 0.032, 0.092, 0.308);
+        const length = std.math.clamp(height * 0.045, 0.105, 0.45);
         const pairs: usize = if (giant) 1570 else 1010;
         for (0..pairs * 10) |_| {
             if (b.idx.items.len >= m.indices.len + pairs * 18 + 1024) break;
@@ -152,11 +213,25 @@ pub const Bake = struct {
             // sprays away from the centre and favour the open crown.
             const radial = geo.unit(.{ at[0], (at[1] - height * 0.55) * 0.67, at[2] });
             n = geo.unit(geo.add(radial, geo.mul(n, if (geo.dot(n, radial) < 0) -0.54 else 0.54)));
+            // Connect the scaffold to actual painted foliage, one bough
+            // in each occupied sector. Spare hanging and apical shoots.
+            if (wood) |stem| {
+                const t = trunk.?;
+                const radial2 = at[0] * at[0] + at[2] * at[2];
+                if (radial2 > 5 * t.radius * t.radius and at[1] > height * 0.32 and at[1] < height * 0.90) {
+                    const angle = std.math.atan2(at[0], at[2]) + std.math.pi;
+                    const sector = @min(sectors.len - 1, @as(usize, @intFromFloat(angle * (f(sectors.len) / std.math.tau))));
+                    if (!sectors[sector]) {
+                        sectors[sector] = true;
+                        try b.bough(t, height * t.top, at, stem);
+                    }
+                }
+            }
             const angle = b.random() * std.math.tau;
             const size = length * (0.53 + 0.83 * b.random());
-            try b.leaf(at, n, uv, size, angle);
-            try b.leaf(at, n, uv, size * 0.78, angle + 1.14);
-            try b.leaf(at, n, uv, size * 0.91, angle - 1.02);
+            try b.leaf(at, n, uv, size, angle, narrow);
+            try b.leaf(at, n, uv, size * 0.78, angle + 1.14, narrow);
+            try b.leaf(at, n, uv, size * 0.91, angle - 1.02, narrow);
         }
         if (b.idx.items.len == m.indices.len) return;
         const s = try b.a.dupe(data.Surface, m.surfaces);
@@ -186,4 +261,24 @@ test "close geometry stays attached to paint and leaves transparent cells empty"
     try std.testing.expect(near.indices.len > 3 and near.indices.len < 20000);
     try std.testing.expectEqual(v.position, near.vertices[1].position);
     for (near.indices) |i| try std.testing.expect(i < near.vertices.len);
+}
+
+test "tree limbs taper into the crown and leaf folds keep finite normals" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var b = Builder{ .a = arena.allocator() };
+    const t = bole("environment/broadleaf_a").?;
+    const tip = Vec{ 2, 3, -1 };
+    const bark_uv = UV{ 0.375, 0.31 };
+    try b.bough(t, 2.3, tip, bark_uv);
+    const end = geo.sub(b.v.items[12].position, tip);
+    try std.testing.expect(geo.dot(end, end) < 0.0001);
+    try std.testing.expect(b.v.items[0].position[1] < tip[1]);
+    try b.roots(t, bark_uv);
+    const root = b.v.items.len;
+    try b.leaf(tip, .{ 0, 1, 0 }, .{ 0.5, 0.1 }, 0.24, 0.0, false);
+    try std.testing.expectEqual(tip, b.v.items[root].position);
+    try std.testing.expect(b.v.items[root + 4].position[1] > b.v.items[root + 1].position[1]);
+    for (b.v.items) |v| try std.testing.expectApproxEqAbs(@as(f32, 1), geo.dot(v.normal, v.normal), 0.0001);
+    for (b.idx.items) |i| try std.testing.expect(i < b.v.items.len);
 }

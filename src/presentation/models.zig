@@ -52,6 +52,44 @@ test "herd painting follows animal number independently of the camera" {
     try t.expect(hideTint("raptor", 1)[0] < plain[0] and hideTint("raptor", 2)[0] > plain[0]);
 }
 
+// A patch of trees shares a broad temperature shift, with individual
+// variation from the trunk position. Keep roots, height and authored
+// yaw fixed across placement rebuilds and all three levels of detail.
+fn treeInstance(row: scenery.Row, p: places.Placement, tree: bounds.Foliage) draw.Instance {
+    const key = std.hash.int(@as(u32, @bitCast(row.x))) ^ @as(u32, @bitCast(row.z));
+    const seed = std.hash.int(key);
+    const span = @as(f32, @floatFromInt(seed & 255)) / 127.5 - 1;
+    const tone = @as(f32, @floatFromInt((seed >> 8) & 255)) / 127.5 - 1;
+    const lean = @as(f32, @floatFromInt(seed >> 16)) * (std.math.tau / 65536.0);
+    const warmth = 0.075 * @sin(0.13 * row.x + 0.16 * row.z) + 0.065 * @cos(0.23 * row.x - 0.11 * row.z);
+    const value = 1 + tone * 0.087;
+    var scale = p.scale;
+    scale[0] *= 1 + span * 0.109;
+    scale[2] *= 1 - span * 0.085;
+    return .{
+        .world = bounds.world(p.position, p.yaw, scale),
+        .kind = .tree,
+        .tint = .{ value + warmth, value + warmth * 0.32, value - warmth * 0.86, 1 },
+        // A fresh placement is live until the pasture reports damage.
+        .look = .{ 0, 0, 1 / tree.height, 0 },
+        .gait = .{ @sin(lean), @cos(lean), tree.stagger - 1, if (row.kind == .giant) 0.24 else 1 },
+    };
+}
+
+test "canopy variations keep roots and heights fixed and start alive before pasture sampling" {
+    const t = std.testing;
+    const p = places.Placement{ .position = .{ 12, 3, 24 }, .yaw = 0.6 };
+    var row = scenery.Row{ .x = 12, .y = 3, .z = 24, .height = 9, .width = 6, .depth = 5, .yaw = p.yaw, .rgb = 0, .kind = .conifer, .variant = 0 };
+    const first = treeInstance(row, p, bounds.Foliage.from(row).?);
+    try t.expectEqual(first, treeInstance(row, p, bounds.Foliage.from(row).?));
+    try t.expectEqual(@as(f32, 0), first.look[1]);
+    try t.expectEqual(p.position, bounds.point(first.world, @splat(0)));
+    try t.expectEqual(@as(f32, 12), bounds.point(first.world, .{ 0, 9, 0 })[1]);
+    row.x += 2;
+    const next = treeInstance(row, p, bounds.Foliage.from(row).?);
+    try t.expect(first.tint[0] != next.tint[0] and first.gait[0] != next.gait[0] and first.world[0] != next.world[0]);
+}
+
 const Asset = struct {
     extent: data.Bounds,
     group: *draw.Group,
@@ -435,7 +473,7 @@ pub const Library = struct {
         } else null;
         const skin = if (is_person) try self.image(try std.fmt.bufPrint(&buf, "{s}_mask.png", .{key}), null) else null;
         const far = if (std.mem.startsWith(u8, key, "environment/"))
-            try @import("distant_trees.zig").reduce(upload.allocator(), model)
+            try @import("distant_trees.zig").prepare(upload.allocator(), &model)
         else
             null;
         var bake = TreeBake{ .arena = upload.allocator(), .name = key, .source = model };
@@ -520,12 +558,11 @@ pub const Library = struct {
         const asset = (try self.get(key)) orelse return false;
         const p = places.place(row, asset.extent);
         const foliage = bounds.Foliage.from(row);
-        try self.permanent(asset, .{
-            .world = bounds.world(p.position, p.yaw, p.scale),
-            .kind = if (foliage != null) .tree else .rigid,
-            .look = .{ 0, 1, if (foliage) |tree| 1 / tree.height else 0, 0 },
-            .gait = if (foliage) |tree| .{ @sin(row.yaw * 13), @cos(row.yaw * 29), tree.stagger - 1, if (row.kind == .giant) 0.24 else 1 } else @splat(0),
-        }, foliage);
+        const instance: draw.Instance = if (foliage) |tree|
+            treeInstance(row, p, tree)
+        else
+            .{ .world = bounds.world(p.position, p.yaw, p.scale) };
+        try self.permanent(asset, instance, foliage);
         if (live and (std.mem.eql(u8, key, "buildings/helipad") or std.mem.eql(u8, key, "buildings/balloon_field"))) return true;
         if (places.docked(row, key)) |dock| {
             if (try self.get(dock.name)) |craft| {
@@ -569,7 +606,10 @@ pub const Library = struct {
     pub fn resetView(self: *Library) void {
         self.roomTime(false, 0);
         self.owner_motion = .{};
-        for (self.fixed.items) |*obj| obj.distant = false;
+        for (self.fixed.items) |*obj| {
+            obj.distant = false;
+            obj.close = false;
+        }
         self.titan = .{ .generation = 0, .last = 0 };
         self.clearHerd();
         if (self.crowd.count() != 0) self.crowd.clearRetainingCapacity();

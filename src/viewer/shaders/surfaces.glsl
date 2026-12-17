@@ -46,6 +46,21 @@ vec3 surfacePaint(vec3 pigment, vec3 dye, int layer, vec2 p, vec2 footprint, boo
     return c;
 }
 
+// A tapered mark, dark on one side of its fold, gold on the other.
+// Jitter and turn each stroke within its cell. Offset the next row
+// before applying the tilt to avoid straight borders across a bough.
+vec2 leaflet(vec2 p) {
+    p.x += floor(p.y)*0.47;
+    vec2 cell = floor(p);
+    float t = leafHash(cell);
+    vec2 v = fract(p) - 0.5;
+    v.y += (t-0.5)*0.36;
+    v.y += (t-0.5)*v.x*0.91 - 0.09*(1.0-4.0*v.x*v.x);
+    float rim = 1.0 - abs(v.x)*1.97 - abs(v.y)*2.85;
+    float fold = 0.33*smoothstep(-0.06,0.07,v.y)+0.45*t+0.22*(v.x+0.5);
+    return vec2(smoothstep(0.0,0.18,rim),fold);
+}
+
 // The atlas describes large masses. Keep the small accents on resting
 // branches, in the same frame as the browsing mask and independent of
 // distance meshes. Smooth them away before reaching the overhead view.
@@ -59,26 +74,39 @@ vec3 treePaint(vec3 base, vec3 branch, float d2, bool green) {
         float clump = cloudNoise(p*vec2(1.8,3.5));
         p += vec2(clump * 0.22, clump * 0.12);
         float spray = cloudNoise(vec2(p.x+0.48*p.y,p.y-0.32*p.x)*vec2(4.7,10.5));
-        float shade = smoothstep(0.33,0.72,0.54*clump+0.46*spray);
-        vec3 leaves = mix(vec3(0.67,0.82,0.98),vec3(1.23,1.16,0.89),shade);
-        float closeUp = 1.0-smoothstep(100.0,440.0,d2);
+        // Open the darkest interstices between sprays. Evaluate in
+        // rest space, so the gaps stay attached when the crown moves.
+        float density = 0.46*clump+0.54*spray;
+        float closeUp = 1.0-smoothstep(186.0,870.0,d2);
+        float shade = smoothstep(0.35,0.68,density);
+        vec3 leaves = mix(vec3(0.71,0.83,1.01),vec3(1.20,1.13,0.88),shade);
         if (closeUp > 0.0) {
-            vec2 flank = vec2(p.x-0.52*p.y,p.y+0.35*p.x);
-            float fleck = cloudNoise(flank*vec2(8.9,18.5)+spray);
-            float lip = smoothstep(0.53,0.73,fleck) * smoothstep(0.27,0.68,spray);
-            leaves *= 0.85 + 0.30*fleck;
-            leaves += closeUp*lip*vec3(0.39,0.24,0.06);
+            // The layers run in different directions through the volume.
+            // A third axis prevents stretching into ribbons on edge.
+            vec2 q = vec2(branch.z - branch.x*0.86,branch.y+branch.x*0.27);
+            float curl = cloudNoise(q*vec2(3.4,2.3));
+            p += vec2(0.07*spray,0.10*curl-0.09*clump);
+            q += vec2(0.23*curl-0.12*clump,0.18*clump+0.06*spray);
+            vec2 a = leaflet(vec2(p.x+0.45*p.y,p.y-0.43*p.x)*vec2(6.9,10.2));
+            vec2 b = leaflet(vec2(q.x-0.57*q.y,q.y+0.54*q.x)*vec2(7.0,10.8));
+            float coverage = max(a.x,b.x);
+            float light = mix(a.y,b.y,b.x);
+            // Leave a few sunlit leaflets silhouetted across open gaps.
+            density += (coverage-0.55)*0.31*closeUp;
+            if (density < 0.455*near) discard;
+            vec3 stroke = mix(vec3(0.56,0.72,0.83),vec3(1.64,1.44,1.06),light);
+            leaves *= mix(vec3(1),mix(vec3(0.70,0.78,0.94),stroke,coverage),closeUp);
         }
         return base * mix(vec3(1),leaves,near);
     }
     // Vertical bark furrows break up the low trunks. Spare pale flowers.
     near *= 1.0-smoothstep(0.5,0.78,base.g);
-    vec2 grain = 7.5*branch.xz+branch.y*vec2(0.54,0.32);
+    vec2 grain = 12.0*branch.xz+branch.y*vec2(0.54,0.32);
     float wash = cloudNoise(grain*0.32);
     float ridge = cloudNoise(grain+wash*1.6);
     float furrow = smoothstep(0.27,0.47,ridge);
     float grainTip = cloudNoise(grain*2.8+wash+ridge);
-    base *= 1.0 + near * (0.35*(grainTip-0.5) - 0.18*(1.0-furrow));
+    base *= 1.0 + near * (0.56*(grainTip-0.5) - 0.27*(1.0-furrow));
     return base*(1.0 + near*(vec3(0.11,0.025,-0.06)+0.19*(wash-0.5)+0.27*(furrow-0.7)));
 }
 
