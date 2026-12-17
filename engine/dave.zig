@@ -102,31 +102,18 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
     if (e.topic(.species) != null) {
         if (a.any("sick ill thirsty hungry injured loose unhappy sleeping")) e.intent = .dino_health else if (a.any("breed breeding nest nests laying")) e.intent = .breeding else if (a.any("dig digs fossils site sites")) e.intent = .digs else if (a.any("hatch incubate genome dna egg eggs afford unlock")) e.intent = .genome else if (a.any("compare share together eat diet food feeds feed lifespan group pen fencing") or (a.any("long live") and a.has("how"))) e.intent = .species_info else if (e.intent == .other) e.intent = .dinos;
     }
-    const ledger = &s.economy.?;
+    if (e.topic(.building) != null and e.topic(.species) == null) {
+        if (a.any("afford costs cost price upkeep buy") and !a.any("ticket charge worth unlock")) e.intent = .building_info else if (a.any("unlock research")) e.intent = .unlock else if (a.any("nearest where have closest find built")) e.intent = .buildings else if (a.any("patrol theft guarded guarded")) e.intent = .security else if (a.any("interior inside enter")) e.intent = .interiors else if (e.intent == .other) e.intent = .building_info;
+    }
+    if (a.any("campaign campaigns mascot billboards billboard publicity marketing headlines launch announcement")) e.intent = .marketing;
+    if (a.any("guests visitors") and a.any("see hidden viewing") and a.any("animals dinosaurs dinos")) e.intent = .how_excite;
     switch (e.intent) {
         .hello, .who => e.add("Hello, I'm Dave, your park manager. Ask about guests, money, animals or a building. Paula handles the science.", .{}),
         .thanks => e.add("You're welcome. I'll keep an eye on the park.", .{}),
         .urgent => brief(s, &e),
         .dinos, .species_info, .dino_health, .loose, .how_care, .breeding => animals.answer(s, &a, &e),
-        .money, .costs, .income => {
-            e.panel = .finance;
-            const rows = ledger.history.rows();
-            const yesterday = a.any("yesterday last");
-            if (yesterday and rows.len == 0) e.add("The first day has not closed. We have ${d} in cash.", .{ledger.cash}) else {
-                const totals = if (yesterday) &rows[rows.len - 1].totals else if (a.any("lifetime ever total")) &ledger.lifetime else &ledger.today;
-                e.add("{s} income was ${d} and operating profit was ${d}. Cash changed by ${d}. We have ${d} now and owe ${d}.", .{ if (yesterday) @as(Text, "Yesterday's") else if (totals == &ledger.today) @as(Text, "Today's") else "Total", totals.income(), totals.profit(), totals.net(), ledger.cash, ledger.debt });
-            }
-        },
-        .guests, .fee => {
-            const d = @import("visitor_people.zig").report(s);
-            e.panel = .feedback;
-            e.add("The gate is {s}. We have {d} guests, room for about {d} and {d} animals on display. Adult admission is ${d}.", .{ if (s.buildings.open) @as(Text, "open") else "closed", s.visits.count(), d.cap, d.displayed, ledger.prices.fee });
-        },
-        .staff, .lodges => {
-            const bill = economy.projected(s);
-            e.panel = .staff;
-            e.add("We employ {d} people at ${d} a day. {d} live on the island and {d} commute for ${d} a day.", .{ bill.employees, bill.salaries, bill.lodged, bill.commuters, bill.transport });
-        },
+        .money, .costs, .income, .how_money, .fee, .prices, .buildings, .building_info, .broken, .security, .interiors, .fences, .gates, .how_fences, .buses, .staff, .how_staff, .lodges => @import("dave_park.zig").answer(s, q, &a, &e),
+        .guests, .rating, .complaints, .praise, .needs, .how_needs, .how_rating, .how_excite, .scenery, .safety, .how_medical, .litter, .crowding, .marketing => @import("dave_guests.zig").answer(s, &a, &e),
         .genome, .research, .digs, .how_newdinos, .unlock => @import("paula.zig").answer(s, &a, &e),
         else => e.add("Try asking what we earned yesterday, how many guests are here or what needs attention first.", .{}),
     }

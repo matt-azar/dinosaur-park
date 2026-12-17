@@ -258,6 +258,7 @@ pub const State = struct {
     fish: std.ArrayList(fishery.Patch) = .empty,
     caught: f64 = 0,
     survey: fishery.Survey = .{},
+    records: @import("reserve_records.zig").Ledger = .{},
     // Scratch for the second-by-second census. Never checkpointed. The
     // result of the survey on each animal is all it needs until the next one.
     bands: std.AutoHashMapUnmanaged(u64, Band) = .empty,
@@ -278,6 +279,7 @@ pub const State = struct {
         self.plants.deinit(allocator);
         self.fish.deinit(allocator);
         self.survey.deinit();
+        self.records.deinit();
         self.bands.deinit(allocator);
         self.pens.deinit(allocator);
         self.next.deinit(allocator);
@@ -322,6 +324,7 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     try encode(out, wild.caught);
     try encode(out, @as(u32, @intCast(wild.fish.items.len)));
     for (wild.fish.items) |patch| try encode(out, patch);
+    try wild.records.write(out);
     try encode(out, wild.next_band);
     try encode(out, wild.next_nest);
     try encode(out, @as(u16, @intCast(wild.nests.items.len)));
@@ -371,6 +374,7 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
         wild.fish.appendAssumeCapacity(patch);
         previous = patch.cell;
     }
+    try wild.records.read(in);
     try decode(in, &wild.next_band);
     if (wild.next_band == 0) return error.InvalidAnimalRecord;
     try decode(in, &wild.next_nest);
@@ -388,7 +392,7 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
     }
     if (wild.eggCount() > rules.ceiling) return error.InvalidNest;
 }
-fn encode(out: *Writer, value: anytype) !void {
+pub fn encode(out: *Writer, value: anytype) !void {
     const T = @TypeOf(value);
     switch (@typeInfo(T)) {
         .@"struct" => inline for (comptime std.meta.fieldNames(T)) |field| try encode(out, @field(value, field)),
@@ -400,7 +404,7 @@ fn encode(out: *Writer, value: anytype) !void {
         else => @compileError("unsupported animal record"),
     }
 }
-fn decode(in: *Reader, dst: anytype) !void {
+pub fn decode(in: *Reader, dst: anytype) !void {
     const T = @TypeOf(dst.*);
     switch (@typeInfo(T)) {
         .@"struct" => inline for (comptime std.meta.fieldNames(T)) |field| try decode(in, &@field(dst.*, field)),

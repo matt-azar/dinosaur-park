@@ -354,6 +354,7 @@ fn incubate(s: *Simulation, days: f64) !void {
             }
         }
         const id = data.species[n.species].id;
+        @import("reserve_records.zig").birth(b, born);
         if (born > 0) s.events.emit(.{ .kind = .nest_hatched, .tick = s.time.tick, .subject = last, .value = born, .detail = id });
         if (born == n.count) continue;
         if (!s.isReserve() and m.inBounds(home.x, home.z)) {

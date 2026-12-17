@@ -96,6 +96,7 @@ pub fn tend(s: *Sim) void {
             if (fresh.strain >= 1) {
                 row = .{ .cell = row.cell, .last = fresh.last, .leaves = 0, .fruit = 0, .strain = 1, .dead = true };
                 b.ecology.lost_trees +|= 1;
+                if (b.kernel.env.reserve) b.ecology.records.today.trees +|= 1;
             } else if (fresh.leaves >= 1 and fresh.fruit >= 1 and fresh.strain == 0) continue;
         }
         rows.items[used] = row;

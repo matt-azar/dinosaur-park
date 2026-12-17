@@ -400,6 +400,7 @@ pub fn needs(b: *Batch, dt: f64) void {
         if (a.hunger >= 1) a.health -= days / t.Stock_STARVE_DAYS;
         if (a.thirst >= 1) a.health -= days / t.Stock_PARCH_DAYS;
         if (a.health <= 0) {
+            @import("reserve_records.zig").death(b, if (a.thirst >= 1) .thirst else .starved);
             hunting.perish(b, i, a, true);
             continue;
         }

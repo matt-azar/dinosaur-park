@@ -64,6 +64,7 @@ pub fn validate(s: *const Simulation) !void {
     if (s.catalog == null or s.population == null) return;
     const b = &s.population.?.herd;
     const species = s.catalog.?.data().species;
+    if (b.ecology.records.active()) try b.ecology.records.validate(species, @import("reserve.zig").day(s) - 1);
     for (b.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;
         const w = &b.plans[i].wild;
@@ -473,6 +474,7 @@ pub fn advance(s: *Simulation) !void {
             if (now or w.pursuit >= 0) try @import("wild_incidents.zig").loose(s, i);
         }
     }
+    if (s.isReserve()) try @import("reserve.zig").advance(s);
 }
 
 pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {

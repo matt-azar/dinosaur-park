@@ -102,6 +102,8 @@ pub const Target = struct {
         const species = batch.stock.kinds[@intFromFloat(a.kind)];
         a.health -= p.attack * (0.4 + 0.6 * d.growth) * dt / (species.hp * (0.4 + 0.6 * a.growth));
         if (a.health > 0) return false;
+        const records = @import("reserve_records.zig");
+        records.prey(batch, p.wild.species, if (a.kind == sp.GOAT) records.goat else records.pig);
         perish(batch, self.row, a, false);
         batch.kernel.scareNear(a.x, a.y, a.z, 30, 6);
         return true;
@@ -317,12 +319,15 @@ pub const Herd = struct {
         const a = k.stockRow(id);
         if (flags & RF.RF_OFF_MAP != 0) {
             // Retire it on the next index rebuild. No meat off the map.
+            @import("reserve_records.zig").death(self.batch, .other);
             perish(self.batch, id, a, false);
             self.batch.stock.extra[id].meat_kg = 0;
             return;
         }
-        if (flags & (RF.RF_OLD | RF.RF_DIED) != 0)
+        if (flags & (RF.RF_OLD | RF.RF_DIED) != 0) {
+            @import("reserve_records.zig").death(self.batch, if (flags & RF.RF_OLD != 0) .old_age else if (flags & RF.RF_DIED_THIRST != 0) .thirst else .starved);
             return perish(self.batch, id, a, flags & RF.RF_DIED != 0 and flags & RF.RF_DIED_THIRST == 0);
+        }
         if (a.has(SF.SF_CONTROLLED)) return;
         const sim = self.batch.ecology.species.len != 0;
         if (sim) {

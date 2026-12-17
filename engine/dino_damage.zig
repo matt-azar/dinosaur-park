@@ -36,12 +36,13 @@ pub fn hurt(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     b.ecology.deaths += 1;
     if (by) |predator| {
         const w = &b.plans[predator].wild;
+        @import("reserve_records.zig").prey(b, w.species, p.wild.species);
         w.killed_tick = park.world.get().tick;
         w.kill_x = d.x;
         w.kill_z = d.z;
         w.kills +|= 1;
         b.ecology.kills += 1;
-    }
+    } else @import("reserve_records.zig").death(b, .killed);
     b.kernel.scareNear(d.x, d.y, d.z, 30, 6);
     return true;
 }

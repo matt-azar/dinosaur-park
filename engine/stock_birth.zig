@@ -178,6 +178,7 @@ fn litter(s: *Sim, row: usize, room: usize) !usize {
         stock.counter = n;
         stock.social[i].born = true;
     }
+    @import("reserve_records.zig").birth(&s.population.?.herd, count);
     s.events.emit(.{ .tick = s.time.tick, .kind = .stock_born, .value = @intCast(count), .detail = kindName(&mother) });
     return count;
 }

@@ -91,6 +91,7 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
     while (i < needs.len) : (i += 2) {
         if (needs[i + 1] != DE.DE_END) continue;
         const id: usize = @intCast(needs[i]);
+        @import("reserve_records.zig").natural(batch, kernel.dinoRow(id));
         hunting.fallen(kernel.dinoRow(id), &batch.plans[id]);
         turn.stats.deaths += 1;
     }
