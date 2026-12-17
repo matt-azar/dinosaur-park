@@ -28,18 +28,41 @@ function pcm(source) {
   return file
 }
 
+// An incomplete system codec stack can leave decodeAudioData pending
+// forever. Bound only the decoder work, independent of download speed.
+async function clip(context, bytes) {
+  let timer
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Error('The browser’s Ogg decoder timed out.')), 10000)
+  })
+  try {
+    return await Promise.race([context.decodeAudioData(bytes.buffer), deadline])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function decode(files, get, cues) {
-  const decode = new OfflineAudioContext(2, 1, rate)
+  const context = new OfflineAudioContext(2, 1, rate)
   const names = [...cues]
+  let active = true
   async function run() {
     while (names.length) {
       const name = names.pop()
       const bytes = await get('sounds/' + name + '.ogg')
-      const buffer = await decode.decodeAudioData(bytes.buffer)
+      if (!active) return
+      const buffer = await clip(context, bytes)
+      if (!active) return
       files.add('assets/sounds/' + name + '.wav', pcm(buffer))
     }
   }
-  await Promise.all([run(), run()])
+  try {
+    await Promise.all([run(), run()])
+  } finally {
+    // A failed worker can release the mixer while its sibling still has
+    // a fetch or decode in flight. Do not repopulate discarded PCM files.
+    active = false
+  }
 }
 
 export function speakers(engine, warn) {
