@@ -641,7 +641,8 @@ pub const Library = struct {
         if (!entry.found_existing or a.generation != h.generation or self.seconds - a.last > 1) {
             a.* = .{ .generation = h.generation, .last = self.seconds };
         }
-        a.distant = self.view.distant(if (a.distant) diameter * 0.9 else diameter);
+        // The color and shadow passes share the same mesh and animated pose.
+        a.distant = self.view.distant(diameter, a.distant);
         // Use the fixed-step clock where a changing pose affects a shot.
         // Only this frame's interpolation lives on the rendering side.
         const shared = sim.survival.poses.start(@intFromFloat(d.number));

@@ -53,9 +53,12 @@ pub const View = struct {
         return s.radius * self.focal / @max(0.01, depth);
     }
 
-    pub fn distant(self: *const View, diameter: f32) bool {
-        const limit: f32 = if (self.quality < 1) 0.075 else if (self.quality < 2) 0.025 else if (self.quality < 3) 0.012 else 0;
-        return diameter < limit;
+    /// A distant skin has 48 cells across its longest axis. At Medium a
+    /// cell covers about two pixels in a 1,000-pixel-tall view. Switch
+    /// back a little later on approach so turning does not flicker.
+    pub fn distant(self: *const View, diameter: f32, was_far: bool) bool {
+        const limit: f32 = if (self.quality < 1) 0.14 else if (self.quality < 2) 0.10 else if (self.quality < 3) 0.05 else 0;
+        return diameter < (if (was_far) 1.10 * limit else limit);
     }
 
     pub fn from(cam: Camera) View {
@@ -212,6 +215,57 @@ pub fn reducedIndices(arena: std.mem.Allocator, mesh: *const data.Model) ![]cons
         if (!cluster.found_existing) cluster.value_ptr.* = @intCast(i);
         map[i] = cluster.value_ptr.*;
     }
+    try alignSeams(arena, mesh.vertices, map);
+    return collapsed(arena, mesh, map);
+}
+
+fn alignSeams(arena: std.mem.Allocator, vertices: []const data.Vertex, map: []u32) !void {
+    // A vertex duplicated for two UV islands can otherwise collapse to
+    // different positions on either side of the seam. Keep a circular
+    // list of all vertices sharing an exact position, including junctions.
+    const next = try arena.alloc(u32, map.len);
+    var at: std.AutoHashMapUnmanaged([3]u32, u32) = .empty;
+    try at.ensureTotalCapacity(arena, @intCast(map.len));
+    for (vertices, 0..) |v, i| {
+        // Normalize signed zero before hashing float coordinates as bits.
+        const pos = at.getOrPutAssumeCapacity(@bitCast(geo.add(v.position, @splat(0))));
+        if (!pos.found_existing) {
+            pos.value_ptr.* = @intCast(i);
+            next[i] = @intCast(i);
+        } else {
+            const first = pos.value_ptr.*;
+            next[i] = next[first];
+            next[first] = @intCast(i);
+        }
+    }
+    // Reduce both sides together only when their respective clusters
+    // match. Each side keeps its own original UVs, normals and skin.
+    const preferred = try arena.dupe(u32, map);
+    var seams: std.AutoHashMapUnmanaged([2]u32, [2]u32) = .empty;
+    try seams.ensureTotalCapacity(arena, @intCast(map.len - at.count()));
+    for (next, 0..) |j, i| {
+        if (i == j) continue;
+        if (next[j] != i) {
+            map[i] = @intCast(i); // Three or more charts meet here.
+            continue;
+        }
+        if (i > j or map[i] == map[j]) continue;
+        const l = if (map[i] < map[j]) i else j;
+        const r = if (map[i] < map[j]) j else i;
+        const pair = seams.getOrPutAssumeCapacity(.{ map[l], map[r] });
+        if (!pair.found_existing) pair.value_ptr.* = .{ @intCast(l), @intCast(r) };
+        preferred[map[l]] = pair.value_ptr.*[0];
+        preferred[map[r]] = pair.value_ptr.*[1];
+        map[l] = pair.value_ptr.*[0];
+        map[r] = pair.value_ptr.*[1];
+    }
+    // Allow interior vertices to converge on the preserved edge.
+    for (next, 0..) |j, i| if (i == j) {
+        map[i] = preferred[map[i]];
+    };
+}
+
+fn collapsed(arena: std.mem.Allocator, mesh: *const data.Model, map: []const u32) ![]const u32 {
     const indices = try arena.alloc(u32, mesh.indices.len);
     var used: usize = 0;
     var triangles = std.mem.window(u32, mesh.indices, 3, 3);
@@ -238,6 +292,38 @@ test "distant skin drops collapsed triangles while retaining joint and UV bounda
     verts[4].uv[0] = 0.5;
     const mesh = data.Model{ .vertices = &verts, .indices = &.{ 0, 1, 2, 1, 2, 3, 0, 2, 4 }, .min = @splat(0), .max = @splat(1), .surfaces = &.{} };
     try t.expectEqualSlices(u32, &.{ 0, 2, 3, 0, 2, 4 }, try reducedIndices(arena.allocator(), &mesh));
+}
+
+test "distant skin keeps both sides of a texture seam at the same position" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    // The first two vertices lie inside different islands. The next two
+    // pairs share an edge with reversed index order. The final pair
+    // touches a third UV patch, so its two sides have to stay separate.
+    const base = data.Vertex{ .position = @splat(0), .normal = .{ 0, 1, 0 } };
+    var verts: [8]data.Vertex = @splat(base);
+    for (&verts, [_]f32{ 0, 1, 2, 2, 3, 3, 4, 4 }) |*v, x| v.position[0] = x * 0.001;
+    verts[3].position[1] = -0.0;
+    var map = [_]u32{ 0, 1, 0, 1, 1, 0, 0, 7 };
+    try alignSeams(arena.allocator(), &verts, &map);
+    try std.testing.expectEqualSlices(u32, &.{ 2, 3, 3, 2, 6, 7 }, map[2..]);
+}
+
+test "distant skin uses projected size and leaves close animals fully detailed" {
+    const orbit = @import("camera.zig").Orbit{ .target = @splat(0), .extent = 600, .distance = 80, .yaw = 0, .pitch = 0 };
+    var view = View.from(orbit.camera(1));
+    view.quality = 1;
+    const size = view.coverage(.{ .center = @splat(0), .radius = 3 });
+    try std.testing.expect(view.distant(size, false));
+    try std.testing.expect(!view.distant(0.105, false));
+    try std.testing.expect(view.distant(0.105, true));
+    try std.testing.expect(!view.distant(0.12, true));
+    view.quality = 0;
+    try std.testing.expect(!view.distant(0.2, true));
+    view.quality = 2;
+    try std.testing.expect(!view.distant(size, false));
+    view.quality = 3;
+    try std.testing.expect(!view.distant(0.001, true));
 }
 
 test "distant foliage holds its detail through small camera reversals" {
