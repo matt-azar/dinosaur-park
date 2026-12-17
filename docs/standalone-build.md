@@ -41,6 +41,7 @@ Use a fresh destination outside the source directory for each build. The `source
 | `verify` | Re-hash the source inputs, generated files and products recorded in `build.json`. Run this on a completed build directory. Checksums detect changes relative to the recorded build, so keep a trusted copy of the manifest. |
 
 - Use `--jobs 1` when memory is limited. The default is two build jobs.
+- `--compact-audio` on a desktop target or `all` builds an optional [Vorbis candidate](standalone-desktop.md#compact-audio-trial) for each desktop platform. `verify` checks the selected format against the packaged build note. The default continues to export PCM. The web build is unchanged.
 - `--tests` adds the simulator, shared kernel and CPU interface suites. It requires the HUD build tools even with `headless`. The normal source command is `engine/run.sh test`.
 - `--play` also starts trusted matching local builds. A Windows cross-build on Linux still requires a Windows acceptance run. See [desktop validation](standalone-desktop.md) and [browser checks](standalone-web.md) for the individual commands. Use the shared GPU lock on dellpc and a separate test profile. Run timed benchmarks on their own.
 - Network access is required for missing compiler, SDK and helper downloads. The source export contains the game content. The isolated builds use local output folders for compiler caches, profiles, notices and intermediate assets.

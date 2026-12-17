@@ -49,9 +49,15 @@ The macOS host build path instead uses `hdiutil` and `codesign` with the local d
 
 Use an extractor that preserves symlinks, such as Archive Utility on macOS. Open `Dinosaur Park.app`. The build has an ad hoc signature and has not been notarized. Downloaded copies may face Gatekeeper restrictions. For native validation run `engine/desktop.sh check PATH_TO_ZIP --play` on each architecture. This adds Apple's `codesign --verify --strict --deep` and a real Metal run to the static universal binary, code page and resource seal checks.
 
+## Compact audio trial
+
+To try the smaller desktop download, use `engine/standalone.sh linux NEW_DIRECTORY --compact-audio` or add `--compact-audio` to the manual `engine/desktop.sh` package command. Substitute `windows` or `macos` for that channel. This option builds pinned libogg 1.3.6 and libvorbis 1.3.7 sources, includes their notices and packages the original recordings. The viewer decodes music and effects when it opens the bank and reads individual voices on demand. The build requires the two source downloads on a cold cache. The player needs no additional decoder.
+
+Compare each build in a separate directory. `BUILD.txt` identifies the candidate by its **Audio Ogg Vorbis** line. The default keeps the existing PCM export. See the [audio checks](handoffs/engine-compact-audio.md) for size and playback measurements.
+
 ## Verify a local package
 
-`check` validates the closed archive against its SHA-256 sidecar. It rejects unsafe paths, duplicate names, unexpected symlinks, missing content, bad CRCs and packages at or above 1 GB installed or packed. Only the three relative SDL framework links are accepted. The checker creates those fixed links after it has written every regular file. The build also checks the full model library, save digests, credits and shader compilation. The archive includes the training data, staff dialogue, speech index, PCM recordings and platform notices.
+`check` validates the closed archive against its SHA-256 sidecar. It rejects unsafe paths, duplicate names, unexpected symlinks, missing content, bad CRCs and packages at or above 1 GB installed or packed. Only the three relative SDL framework links are accepted. The checker creates those fixed links after it has written every regular file. The build also checks the full model library, save digests, credits and shader compilation. The archive includes the training data, staff dialogue, speech index, recordings and platform notices.
 
 On a machine with graphics support, add `--play` **only for a trusted local build**. This unpacks into a temporary path with spaces and a non-ASCII character. It opens the starter, exercises the window and resize, writes and reopens a save, renders the showcase, then drives the title and profile checks. It uses a temporary `PARK_PROFILE` and starts outside the installation. A matching checksum alone cannot authenticate a downloaded binary.
 

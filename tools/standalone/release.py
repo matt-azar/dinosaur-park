@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 ZIG = "0.17.1"
@@ -136,10 +137,16 @@ def verify_build(out):
         expected.add("models.dp")
     if target in ("viewer", "all"):
         expected.add("build/bin/park-view")
+    desktop = set()
+    codec = info.get("desktop_audio", "pcm")
+    if codec not in ("pcm", "vorbis"):
+        raise ValueError("Unknown desktop recording format")
     for channel in CHANNELS:
         if target in (channel, "all"):
             archive = f"packages/{channel}/DinosaurPark-{channel}.zip"
             expected.update((archive, archive + ".sha256"))
+            if channel != "web":
+                desktop.add(archive)
     if info["artifacts"].keys() != expected:
         raise ValueError("Missing or unexpected build outputs")
     for name, record in info["artifacts"].items():
@@ -147,6 +154,11 @@ def verify_build(out):
         if (path.is_symlink() or path.stat().st_size != record["size"]
                 or digest(path) != record["sha256"]):
             raise ValueError(f"Changed build output {name}")
+        if name in desktop:
+            with zipfile.ZipFile(path) as package:
+                compact = b"\nAudio Ogg Vorbis (" in package.read("BUILD.txt")
+                if compact != (codec == "vorbis"):
+                    raise ValueError(f"Unexpected audio selection in {name}")
     print(f"Verified {info['inputs']:,} inputs, {len(generated)} generated files and "
           f"{len(expected)} outputs from {info['commit']}")
 
@@ -227,7 +239,8 @@ def build(args, src, report):
         channel = out / "packages" / platform
         driver = "engine/web.sh" if web else "engine/desktop.sh"
         run(driver, "build" if web else platform, "--models", models, "--notices", out / "notices",
-            "--starter", saves[0], "--showcase", saves[1], "--jobs", str(args.jobs), "--output", channel)
+            "--starter", saves[0], "--showcase", saves[1], "--jobs", str(args.jobs), "--output", channel,
+            *(["--compact-audio"] if args.compact_audio and not web else []))
         archive = channel / f"DinosaurPark-{platform}.zip"
         # A cross-build can check structure and hashes here. Native play
         # belongs on the matching system. Wine is a separate opt-in trial.
@@ -241,6 +254,8 @@ def build(args, src, report):
     write_json(out / "build.json", {
         "commit": report["commit"], "zig": version, "target": args.target, "inputs": len(report["files"]),
         "manifest": digest(src / "SOURCE.json"), "generated": generated,
+        **({"desktop_audio": "vorbis" if args.compact_audio else "pcm"}
+           if args.target in ("all", "linux", "windows", "macos") else {}),
         "artifacts": {str(p.relative_to(out)): {"size": p.stat().st_size, "sha256": digest(p)}
                       for p in outputs},
     })
@@ -255,7 +270,11 @@ def main():
     parser.add_argument("--software", action="store_true", help="Use the private CPU Vulkan SDK for viewer checks")
     parser.add_argument("--tests", action="store_true", help="Also build and run the native unit suites")
     parser.add_argument("--play", action="store_true", help="Also launch local viewer and matching packages")
+    parser.add_argument("--compact-audio", action="store_true",
+                        help="Opt into the original Ogg recordings in desktop packages")
     args = parser.parse_args()
+    if args.compact_audio and args.target not in ("all", "linux", "windows", "macos"):
+        parser.error("--compact-audio requires at least one desktop package")
     if args.target == "verify":
         if args.tests or args.software or args.play:
             parser.error("Verification only reads a completed build")
@@ -290,5 +309,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError, tarfile.TarError) as error:
+    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError, tarfile.TarError, zipfile.BadZipFile) as error:
         sys.exit(f"Standalone build stopped: {error}")
