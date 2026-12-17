@@ -10,7 +10,10 @@
   "owner": "Codex@dellpc-comptime",
   "paths": [
     "src/presentation/rendering/mesh.zig",
-    "src/presentation/rendering/land_paint.zig"
+    "src/presentation/rendering/land_paint.zig",
+    "src/game/staff/operation_records.zig",
+    "src/ui/bindings.zig",
+    "src/ui/font.zig"
   ],
   "risk": "saves"
 }
