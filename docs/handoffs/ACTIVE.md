@@ -11,3 +11,4 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
 - 2026-12-17 · Codex@dellpc · item-77 final rendering review and measurements · engine/viewer/{gpu,geometry,scene*,mesh*,shaders*,camera*,model*,water*,ground*,detail*,benchmark*}, engine/view.zig, engine/{benchmark*,render*,graphics*}, docs/perf/standalone* · docs/handoffs/engine-rendering.md
+- 2026-12-17 · Codex@dellpc · item-103 profile, backup and save recovery · engine/{save*,slot*,profile*,progress*,achievements*,scenario*,recovery*,session*,main.zig,format.zig,examples,viewer/{menu*,save*,slot*,profile*,session*,play*,title*,record*,preferences*,scenario*,hud*,files*,setup_profile*}}, docs/{standalone-roadmap.md,engine-parity.md,engine-changes.md}, engine/README.md · docs/handoffs/engine-recovery.md

@@ -286,6 +286,11 @@ State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
 
 Port achievement predicates, unlock notices and profile storage from scripts to the menu. Check first unlock, duplicate suppression and isolation of scenarios and sandbox saves. Record in engine-achievements.md. See [the feature inventory](../engine-parity.md).
 
+### item-103 · standalone saves across modes and recovery
+State: claimed 2026-12-17 · Codex@dellpc
+
+Matt requested the remaining standalone milestones on December 17. For milestone 5, take the native slots through interrupted writes, corrupted saves, unsupported versions, switching profiles and real restarts across supported modes. Verify in-flight work and mission restrictions. Keep shipping files separate. Record reproducible tests and results in engine-recovery.md.
+
 ### item-96 · engine: import existing player parks
 State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
