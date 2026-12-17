@@ -286,7 +286,6 @@ def main():
         for path in unused_clips(keep):
             print("removing", path.relative_to(OUT))
             path.unlink()
-            path.with_suffix(".ogg.import").unlink(missing_ok=True)
         # The audio may already be gone, and there may be no new takes.
         obsolete = manifest.keys() - keep
         if obsolete:

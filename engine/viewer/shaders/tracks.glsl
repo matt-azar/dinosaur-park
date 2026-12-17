@@ -1,4 +1,4 @@
-// Print profiles follow scripts/world/tracks.gd. Three toes, padded feet
+// Print profiles follow the reference tracks. Three toes, padded feet
 // and a short-lived trail use the same two-triangle ground patch.
 float printOval(vec2 p, vec2 center, vec2 radii) {
     return length((p-center)/radii) - 1.0;

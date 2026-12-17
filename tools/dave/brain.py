@@ -1,6 +1,5 @@
-"""How Dave reads a question, in Python: the reference for
-`scripts/dave_brain.gd`, which must do exactly the same (build.py stores what
-this gives for the test questions and `--asktest` compares in the game).
+"""Python reference for engine/src/game/advisers/questions.zig.
+Keep the lookup and scoring rules in sync with the runtime.
 
     words      lower case, split on anything but letters and digits
     spelling   for unknown words of 4-24 letters, prefer transposed names

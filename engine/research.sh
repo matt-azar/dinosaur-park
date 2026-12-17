@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Seed 12345 matches the Ashfall run in the shipping Research.gd.
+# Seed 12345 matches the Ashfall run in the reference game.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 exe=${PARK_EXE:-$here/run.sh}

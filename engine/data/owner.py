@@ -30,7 +30,7 @@ def convert(name):
         raise ValueError("Unexpected owner skeleton")
     doc["scenes"][0]["nodes"] = doc["nodes"].pop()["children"]
 
-    # Use the material inputs from owner_body.gd. The embedded base colours
+    # Use the material inputs from the reference character. The embedded base colours
     # predate the corrections in the shipping game's external textures.
     doc["images"] = []
     for i, ext in enumerate(("jpg", "png", "jpg")):

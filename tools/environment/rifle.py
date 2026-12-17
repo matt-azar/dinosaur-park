@@ -4,12 +4,10 @@ along +Z with the muzzle forward, the scope up and the origin at the butt on
 the line of the bore.
 
     python tools/environment/rifle.py STAGE [flip] [upend] [name=rifle_iron]   (STAGE/NAME.glb from generate.py)
-    godot --headless --import
-    godot --headless --script tools/environment/pack.gd -- STAGE/rifle.json
 
 `flip` turns it end for end if the muzzle came out behind, `upend` turns it
 over if the scope came out underneath. It prints where the bore and the scope
-lie, which `Rifle.BORE` and `Rifle.SCOPE` in scripts/entities/rifle.gd use.
+lie for aiming.
 """
 import io
 import json

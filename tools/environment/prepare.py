@@ -278,7 +278,7 @@ def build(stage, name):
     doc["lod"] = lod[:, ::-1].ravel().tolist()
     # Buildings merged into one mesh by the game keep their distant indices.
     doc["batch"] = height == 0
-    # Godot uses an object-space geometric error and the camera's pixel threshold.
+    # Use an object-space geometric error and the camera's pixel threshold.
     doc["error"] = max(width, height, depth) * (0.055 if prop else 0.025)
     refine(name, doc)
     source.with_suffix(".json").write_text(json.dumps(doc, separators=(",", ":")))

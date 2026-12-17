@@ -18,8 +18,9 @@ assets/dave/words.bin:
     the words in rank order joined by "\n" (uint32 byte length first),
     count * dim int8 (vector = byte * scale).
 """
+import json
 import os
-import re
+from pathlib import Path
 import struct
 import sys
 
@@ -34,10 +35,19 @@ from text import words as split_words  # noqa: E402
 def game_words() -> list[str]:
     """Every word in a quoted name or description in the game's data."""
     out: list[str] = []
-    src = open(os.path.join(ROOT, "scripts", "game.gd"), encoding="utf-8").read()
-    src += open(os.path.join(ROOT, "scripts", "staff.gd"), encoding="utf-8").read()
-    for s in re.findall(r'"((?:[^"\\]|\\.)*)"', src):
-        out += split_words(s)
+    def collect(value):
+        if isinstance(value, str):
+            out.extend(split_words(value))
+        elif isinstance(value, list):
+            for item in value:
+                collect(item)
+        elif isinstance(value, dict):
+            for item in value.values():
+                collect(item)
+
+    root = Path(ROOT)
+    for path in [root / "engine/data/game.json", *sorted((root / "assets/staff").glob("*.json"))]:
+        collect(json.loads(path.read_text(encoding="utf-8")))
     return out
 
 

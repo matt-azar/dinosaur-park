@@ -10,8 +10,8 @@ directory again (same mesh and textures, new skeleton, weights and clips):
 
     python tools/rigging/rig.py --rerig assets/models [names...]
 
-Afterward import the project and run tools/rigging/check.tscn, which measures
-that left and right legs do the same thing half a cycle apart.
+Afterward rebuild the model packs with python3 engine/data/models.py rebuild
+and check animation contacts with engine/models.sh --check.
 """
 
 import argparse
@@ -630,7 +630,7 @@ def write_model(model, path, output, rigged=False):
     assert indices.max() < 65536
     nodes.append(dict(name="Hide", mesh=0, skin=0))
     animations = []
-    # Limb clips run on the simulation clock. The Godot controller layers gaze,
+    # Limb clips run on the simulation clock. The controller layers gaze,
     # feeding, calls, breathing, banking, rest and death on the remaining bones.
     times = np.linspace(0, 1, KEYS)
     time_accessor = accessor(times, "<f4", 5126, "SCALAR", True)

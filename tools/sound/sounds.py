@@ -2,7 +2,7 @@
 
 SPECS maps the file name (assets/sounds/<name>.ogg) to its recipe and
 loudness target. Loudness targets are RMS in dBFS; the game's mix lives in
-scripts/audio.gd (SOUNDS), so keep targets by family: UI about -20, calls
+the runtime mixer, so keep targets by family: UI about -20, calls
 and roars about -16, loops about -22.
 """
 

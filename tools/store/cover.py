@@ -1,5 +1,5 @@
 """Letters the itch.io cover (2026-12-14): the game's title over a picture from
-`--shots` (scripts/store_shots.gd), saved at itch.io's 630 x 500 and at twice
+the supplied screenshots, saved at itch.io's 630 x 500 and at twice
 that for sharp screens.
 
     python3 tools/store/cover.py SHOT.png OUT_STEM [top|bottom]

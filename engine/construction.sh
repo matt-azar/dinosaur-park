@@ -33,7 +33,7 @@ cmp "$tmp/full" "$tmp/split"
 "$exe" buildings "$tmp/park" >"$tmp/inspector"
 grep -F 'count=12 open=true next_id=13 gates=1600,-1 feeder_sides=4' "$tmp/inspector"
 grep -F 'type=restroom' "$tmp/inspector" | grep -F 'connected=true'
-# Research.gd gives a hatchery two slots. A paid hatchling can wait
+# A hatchery has two slots. A paid hatchling can wait
 # through a save, a blocked release and another incubation for free.
 cat >"$tmp/nursery.json" <<'JSON'
 [

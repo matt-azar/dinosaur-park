@@ -167,7 +167,7 @@ class GenerationTest(unittest.TestCase):
     def test_wrapper_stops_on_missing_url_and_failed_redo(self):
         # No URL on disk, so even the real child cannot submit a request.
         self.image.write_bytes(IMAGE.read_bytes())
-        for steps in (['--only', 'mesh'], ['--only', 'mesh,fit,pack', '--redo', 'mesh'],
+        for steps in (['--only', 'mesh'], ['--only', 'mesh,fit', '--redo', 'mesh'],
                       ['--only', 'ref']):
             redo = '--redo' in steps
             if redo:
@@ -179,7 +179,6 @@ class GenerationTest(unittest.TestCase):
             self.assertIn('goat.url', result.stderr)
             self.assertNotIn('Done.', result.stdout)
             self.assertNotIn('livestock.py', result.stdout)
-            self.assertNotIn('pack.gd', result.stdout)
             if redo:
                 self.assertEqual(self.mesh.read_bytes(), MODEL.read_bytes())
             elif 'mesh' in steps:

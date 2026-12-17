@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One command for a fal model, from the subject to the game (2026-12-12).
+"""Prepare a candidate fal model for review. See assets/standalone/README.md to integrate it.
 
     python3 tools/environment/model.py NAME [NAME...] [options]
 
@@ -11,9 +11,6 @@ step whose recorded inputs and outputs still match, so the same command picks up
     fit     the fitter for its kind (prepare.py, livestock.py, vulture.py, rifle.py,
             camp_props.py, office_props.py; dinosaurs: tools/rigging/fit.py)
     clean   clean.py on a building's picture (not for DETAIL models, which go through rebake.py)
-    import  godot --headless --import
-    pack    pack.gd STAGE/NAME.json, which writes assets/environment/NAME.res
-    atlas   once for all trees: the distant tree atlas again (export_trees.gd, forest.py)
     save    the source GLB and the reference to the project files
             (/mnt/project-files/art-sources/, art-refs/; office furniture in office/)
 
@@ -23,7 +20,7 @@ mesh; run the same command again to go on. Options:
     --stage DIR     where the sources are made (default /mnt/project-files/fal-stage/
                     in a cloud thread, else ~/.cache/dinopark/fal-stage)
     --yes           do not stop after the reference
-    --only STEPS    only these steps, e.g. --only fit,clean,import,pack
+    --only STEPS    only these steps, e.g. --only fit,clean
     --redo STEPS    run these even if their output is there (a new reference costs again)
     --turns N       prepare.py / livestock.py: quarter turns to bring the front to +Z
     --flip          rifle.py / vulture.py: the model came out back to front
@@ -40,7 +37,7 @@ when redoing clean, so the cleaner always starts from an unpainted original.
 Before the first run, the subject must be in prompts.json (and for prepare.py a
 size in its SPECS, for the other fitters in theirs); the command says which is missing.
 fal is reached as generate.py says (the cloud network adds the key, or FAL_KEY).
-meshoptimizer comes from tools/setup.sh --meshopt; Python packages through uv.
+Install libmeshoptimizer for simplification. Python packages are available through uv.
 Humans (the owner) and the dinosaurs' rigging have more steps than this; for them it
 stops after the fit and prints what comes next.
 """
@@ -60,7 +57,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import generate  # noqa: E402  (the wording and the sets of names; nothing runs on import)
 
-STEPS = ["ref", "mesh", "fit", "clean", "import", "pack", "atlas", "save"]
+STEPS = ["ref", "mesh", "fit", "clean", "save"]
 PROJECT = Path("/mnt/project-files/")
 DEPS = ["numpy", "scipy", "pillow"]
 # Buildings that clean.py would spoil, beyond prepare.py's DETAIL (README): it takes a painting for stains.
@@ -278,8 +275,7 @@ def build(run, name, stage, rig=None):
 
     selected = set(a.only or STEPS)
     clean = k == "building" and name not in detail_names() and name not in NO_CLEAN and not a.no_clean
-    needs_fit = "fit" in selected or (k not in ("human", "dino") and
-                ("pack" in selected or (clean and "clean" in selected)))
+    needs_fit = "fit" in selected or (clean and "clean" in selected)
     if needs_fit and k != "human":
         if generate.pending(stage, "ref", name) and not new_ref:
             sys.exit(f"model.py: {name}: resume --only ref first")
@@ -337,18 +333,14 @@ def build(run, name, stage, rig=None):
             bind = run.py + ["tools/rigging/rig.py", fitted.parent, "assets/models", key]
             print(f"- Check the landmarks for {key} in rig.py, then run from the project root:\n"
                   f"  {shlex.join(map(str, bind))}\n"
-                  "  godot --headless --path . --import\n"
-                  "  godot --headless --path . tools/rigging/check.tscn (docs/models.md).")
+                  "  python3 engine/data/models.py rebuild\n"
+                  "  engine/models.sh --check")
     elif k != "human":
         if clean and "clean" in selected and run.want("clean", current and record.get("cleaned")):
             run.sh(run.py + [HERE / "clean.py", name, "--force"], "clean.py")
             if not a.dry_run:
                 record.update(cleaned=True, texture=generate.digest(texture))
                 generate.write_json(receipt, record)
-        if run.want("import", False):
-            run.sh(["godot", "--headless", "--path", ROOT, "--import"], "the import")
-        if run.want("pack", False):
-            run.sh(["godot", "--headless", "--path", ROOT, "--script", "tools/environment/pack.gd", "--", fitted], "pack.gd")
 
     if run.want("save", False):
         save(run, name, k, glb, ref)
@@ -425,16 +417,7 @@ def main():
                 return 0
         except (OSError, ValueError) as error:
             sys.exit(f"model.py: {n}: {error}")
-    # The baker reads every installed tree. Export only once, after the
-    # entire batch packs successfully, even if the last model isn't a tree.
-    if generate.TREES.intersection(a.names) and run.want("atlas", False):
-        trees = a.stage / "trees"
-        if not a.dry_run:
-            trees.mkdir(parents=True, exist_ok=True)
-        run.sh(["godot", "--headless", "--path", ROOT, "--script", "tools/landscape/export_trees.gd", "--", trees], "export_trees.gd")
-        run.sh(run.py + [ROOT / "tools/landscape/forest.py", trees], "forest.py")
-        run.sh(["godot", "--headless", "--path", ROOT, "--import"], "the import")
-    print("\nDone. Look at it in the game (README: the --buildings, --goats, --zoo... pictures) before committing.")
+    print("\nDone. Review staged art before integrating it. See assets/standalone/README.md.")
     return 0
 
 

@@ -1,7 +1,6 @@
 """What the player may ask Dave, the park manager, and how they may say it.
 
-`INTENTS` maps each kind of question (an intent; `scripts/dave.gd` has one
-`_a_<intent>` answer function for each) to patterns: "(a|b|)" picks one of
+`INTENTS` maps each kind of question (an intent) to patterns: "(a|b|)" picks one of
 the alternatives (an empty one leaves it out), "{species}", "{building}",
 "{staff}", "{tech}", "{study}" and "{site}" stand for any of that kind's names in
 `ALIASES`. build.py expands them into the training questions.
@@ -11,8 +10,8 @@ cases to `NEW_TESTS`. Use these two sets for development only. Keep `FRESH`
 and the independent questions in holdout.py separate from tuning.
 
 A new kind of question: an entry here (a dozen patterns, said in as many
-different ways as you can think of), four or more NEW_TESTS, an `_a_<intent>`
-function in `scripts/dave.gd`, then run build.py.
+different ways as you can think of), four or more NEW_TESTS, an answer
+in `engine/src/game/advisers/`, then run build.py.
 """
 import random
 import re

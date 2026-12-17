@@ -4,8 +4,6 @@ picture, and in UV2.x how far out along a wing each vertex is, which
 
     python tools/environment/vulture.py STAGE    (STAGE/vulture.glb from generate.py)
     python tools/environment/vulture.py STAGE pterosaur   (STAGE/quetzalcoatlus_flight.glb)
-    godot --headless --import
-    godot --headless --script tools/environment/pack.gd -- STAGE/vulture.json
 
 The bird glides with its wings out flat. It is turned so the wings lie along
 X and the head points to +Z, and centered on its body.
