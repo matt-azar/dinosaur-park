@@ -448,7 +448,7 @@ pub const Scene = struct {
         const starting = request == .fresh and !request.fresh.staffed;
         // Keep a new park and a save made before the first hatch at the
         // landing. Leave room below it for the construction palette.
-        if (!self.world.isReserve() and (starting or (self.world.catalog != null and self.world.progress.mode == .park and self.world.population.?.registry.count(.dinosaur) == 0))) {
+        if (starting or (self.world.catalog != null and self.world.progress.mode == .park and self.world.population.?.registry.count(.dinosaur) == 0)) {
             self.editor.landing(m, &self.orbit);
             self.orbit.target[2] = @floatCast(m.cellSize() * @as(f64, @floatFromInt(@min(16, m.n - 1))));
             self.orbit.distance = 70;
@@ -456,7 +456,6 @@ pub const Scene = struct {
             self.editor.aim(m, &self.orbit);
         }
         if (starting) {
-            if (self.world.isReserve()) self.orbit.overview();
             self.ui.welcome = true;
             self.ui.intro = 8;
         }
@@ -1438,7 +1437,8 @@ pub const Scene = struct {
             },
             .livestock => |action| @import("viewer/livestock.zig").click(ui, w, action, &self.orbit),
             .reserve => |action| {
-                const result = @import("viewer/reserve.zig").click(&ui.reserve, w, action) catch |err| {
+                const selected: @import("viewer/reserve.zig").Action = if (action == .stock and sdl.SDL_GetModState() & sdl.SDL_KMOD_SHIFT != 0) .full else action;
+                const result = @import("viewer/reserve.zig").click(&ui.reserve, w, selected) catch |err| {
                     ui.message(@errorName(err));
                     return true;
                 };
@@ -1466,7 +1466,7 @@ pub const Scene = struct {
                 if (!clear) {
                     if (tool == .terrain) return self.activate(.{ .select = palette.findTool(.raise) });
                     if (tool == .clear) return self.activate(.{ .select = palette.extraChoice(.bulldoze) });
-                    ui.range.shelf = tool;
+                    ui.range.selectShelf(w, tool);
                 }
             },
             .counsel => |action| self.counselAction(action) catch |err| ui.message(counsel.reason(err)),
@@ -1852,8 +1852,8 @@ pub const Scene = struct {
                 self.overviewMode();
                 self.orbit.follow = i;
                 self.orbit.generation = handle.generation;
-                self.orbit.pitch = 0.38;
-                self.orbit.distance = 20;
+                self.orbit.tracking = true;
+                self.orbit.distance = @min(self.orbit.distance, 60);
                 self.orbit.track(w);
             },
             .move, .remove => {
@@ -2280,9 +2280,8 @@ pub const Scene = struct {
             }
         }
         if (self.orbit.follow != null) {
-            self.orbit.pitch = 0.38;
-            self.orbit.distance = 20;
-            self.orbit.track(w);
+            self.orbit.tracking = false;
+            self.ui.scroll = 0;
             return;
         }
         if (w.catalog) |*catalog| {
@@ -2573,6 +2572,17 @@ pub const Scene = struct {
                         (self.down == sdl.SDL_BUTTON_RIGHT and !self.editor.active);
                     self.drag = 0;
                     const hovered = self.underMouse();
+                    if (self.naming()) {
+                        const keep = if (hovered) |hit| hit.action == .scroll or (hit.action == .animal_action and hit.action.animal_action == .name_field) else false;
+                        if (!keep) {
+                            _ = try self.activate(.{ .animal_action = .confirm_name });
+                            if (self.naming()) {
+                                self.down = 0;
+                                ui.pressed = null;
+                                continue;
+                            }
+                        }
+                    }
                     ui.pressed = if (hovered) |hit| hit.action else null;
                     ui.scroll_drag = null;
                     if (self.down == sdl.SDL_BUTTON_LEFT and ui.scroll_travel > 0) {
@@ -3480,7 +3490,7 @@ pub const Scene = struct {
         std.debug.print("PASS walk pick, steps, first-person, return to map\n", .{});
         // Exercise the real door, dialogue, an interrupted conversation and
         // the way back outside. The placement is on the path south of HQ.
-        const outside = 12.18 * unit;
+        const outside = 12.5 * unit;
         if (!self.issueOwner(.{ .place = .{ .x = 55.5 * unit, .z = outside, .yaw = std.math.pi } })) return error.NoDoor;
         _ = try self.keyboard(sdl.SDLK_F);
         if (self.world.owner.mode != .room) {
@@ -3732,7 +3742,7 @@ pub const Scene = struct {
         const steps = [_]Step{
             .{ .action = .block, .name = "park" },                            .{ .action = .report, .name = "report" },                   .{ .action = .close },                                    .{ .action = .jump },                                      .{ .action = .{ .category = .operations }, .name = "build" },
             .{ .action = .{ .select = .{ .kind = .building, .index = 1 } } }, .{ .action = .dinosaurs, .name = "herd" },                  .{ .action = .{ .category = .terrain }, .name = "land" }, .{ .action = .{ .category = .inspect } },                  .{ .action = .advice, .name = "advice" },
-            .{ .action = .close },                                            .{ .action = .journal },                                    .{ .action = .close },                                    .{ .action = .feedback, .name = "feedback" },              .{ .action = .report },
+            .{ .action = .close },                                            .{ .action = .journal },                                    .{ .action = .close },                                    .{ .action = .feedback, .name = "feedback" },              .{ .action = .close },
             .{ .action = .{ .key = 'g' }, .name = "visitors" },               .{ .action = .close },                                      .{ .action = .{ .key = 'j' }, .name = "staff" },          .{ .action = .{ .key = 'j' } },                            .{ .action = .{ .key = 'f' }, .name = "finance" },
             .{ .action = .{ .account = .ledger }, .name = "ledger" },         .{ .action = .{ .account = .history }, .name = "history" }, .{ .action = .close },                                    .{ .action = .menu, .name = "pause" },                     .{ .action = .{ .page = .controls }, .name = "keys" },
             .{ .action = .{ .rebind = .pause } },                             .{ .action = .reset },                                      .{ .action = .{ .page = .settings } },                    .{ .action = .{ .page = .graphics }, .name = "graphics" }, .{ .action = .{ .quality = 0 } },
@@ -3746,6 +3756,9 @@ pub const Scene = struct {
             if (step.action == .menu) before = try self.world.digest(alloc);
             if (step.action == .quicksave) {
                 _ = try self.keyboard(sdl.SDLK_F5);
+            } else if (step.action == .key and step.action.key == 'g') {
+                _ = try self.keyboard(sdl.SDLK_F8);
+                if (self.inspector == null) return error.VisitorsNotOpened;
             } else if (step.action != .block) {
                 if (@import("viewer/menu.zig").choiceFor(step.action)) |choice| {
                     try self.pressButton(.{ .menu_action = .{ .open = choice } });

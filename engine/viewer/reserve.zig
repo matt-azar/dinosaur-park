@@ -32,8 +32,25 @@ pub const Creature = union(enum) {
             .pig => 257,
         };
     }
-    fn sameStock(self: Creature, a: *const park.animals.Stock) bool {
-        return !a.has(park.animals.SF.SF_DEAD | park.animals.SF.SF_GONE) and a.kind == @as(f64, if (self == .goat) park.spatial.GOAT else park.spatial.PIG);
+    fn numberAt(self: Creature, s: *const Simulation, i: usize) ?u32 {
+        const b = &s.population.?.herd;
+        if (self == .dinosaur) {
+            const d = b.kernel.dinoRow(i);
+            if (d.has(park.spatial.DEAD | park.spatial.GONE) or b.plans[i].wild.species != self.dinosaur) return null;
+            return @intFromFloat(d.number);
+        }
+        const a = b.kernel.stockRow(i);
+        if (a.has(park.animals.SF.SF_DEAD | park.animals.SF.SF_GONE) or a.kind != @as(f64, if (self == .goat) park.spatial.GOAT else park.spatial.PIG)) return null;
+        return @intFromFloat(a.number);
+    }
+    pub fn count(self: Creature, s: *const Simulation) usize {
+        const k = s.population.?.herd.kernel;
+        const list = if (self == .dinosaur) k.d_live else k.s_live;
+        var total: usize = 0;
+        for (list, 0..) |live, i| {
+            if (live != 0 and self.numberAt(s, i) != null) total += 1;
+        }
+        return total;
     }
 };
 
@@ -42,7 +59,7 @@ pub const Ui = struct {
     tab: Tab = .animals,
     shown: [262]bool = [_]bool{ true, true } ++ @as([260]bool, @splat(false)),
     cursor: [258]u32 = @splat(0),
-    offset: usize = 0,
+    reset_scroll: bool = false,
 };
 pub const Action = union(enum) {
     tab: Tab,
@@ -51,8 +68,7 @@ pub const Action = union(enum) {
     follow: u32,
     place: Creature,
     stock,
-    back,
-    more,
+    full,
 };
 pub const Effect = union(enum) { none, follow: usize, stock: u32, place: Creature, command: wildlife.Action };
 
@@ -62,14 +78,13 @@ pub fn click(ui: *Ui, s: *const Simulation, action: Action) !Effect {
     switch (action) {
         .tab => |tab| {
             ui.tab = tab;
-            ui.offset = 0;
+            ui.reset_scroll = true;
         },
         .toggle => |idx| {
             if (idx >= ui.shown.len) return error.UnknownSpecies;
             ui.shown[idx] = !ui.shown[idx];
         },
-        .back => ui.offset -|= 1,
-        .more => ui.offset +|= 1,
+        .full => return .{ .command = .{ .stock_island = @import("../data/rules.zig").ceiling } },
         .stock => return .{ .command = .{ .stock_island = 0 } },
         .place => |creature| {
             if (creature == .dinosaur and creature.dinosaur >= s.catalog.?.data().species.len) return error.UnknownSpecies;
@@ -90,15 +105,7 @@ pub fn click(ui: *Ui, s: *const Simulation, action: Action) !Effect {
             var lowest: u32 = std.math.maxInt(u32);
             for (list, 0..) |live, i| {
                 if (live == 0) continue;
-                const n: u32 = if (kind == .dinosaur) blk: {
-                    const d = b.kernel.dinoRow(i);
-                    if (d.has(park.spatial.DEAD | park.spatial.GONE) or b.plans[i].wild.species != kind.dinosaur) continue;
-                    break :blk @intFromFloat(d.number);
-                } else blk: {
-                    const a = b.kernel.stockRow(i);
-                    if (!kind.sameStock(a)) continue;
-                    break :blk @intFromFloat(a.number);
-                };
+                const n = kind.numberAt(s, i) orelse continue;
                 const rank = n -% (cursor.* +% 1);
                 if (selected == null or rank < lowest) {
                     selected = i;
@@ -118,200 +125,183 @@ pub fn click(ui: *Ui, s: *const Simulation, action: Action) !Effect {
 }
 
 const reserve = @import("../reserve.zig");
-const font = @import("font.zig");
+const Body = @import("counsel.zig").Body;
 const Canvas = hud.Canvas;
 const f = dev.f;
 const print = std.fmt.bufPrint;
-const dim = 0x574f42;
+const dim = dev.dim;
 const green = 0x275f46;
-const animals_width = 576;
-const chart_width = 736;
 const last_pair = reserve.kinds + 2;
 
-fn fit(c: Canvas, x: f32, y: f32, width: f32, text: Text, size: f32, color: u32) !void {
-    const pixels = font.measure(text, size, .sans);
-    const adjusted = @min(size, width * size / @max(pixels, 1));
-    try c.text(x, y + (size - adjusted) * 0.5, text, adjusted, color);
-}
 fn right(c: Canvas, x: f32, y: f32, text: Text, color: u32) !void {
-    try c.text(x - font.measure(text, 10.5, .sans), y, text, 10.5, color);
+    try c.text(x - c.bodyWidth(text, 10), y, text, 10, color);
 }
 fn link(c: Canvas, x: f32, y: f32, width: f32, text: Text, action: ?Action) !void {
     const hot = if (action) |act| c.area(x, y, width, 30, .{ .reserve = act }) else false;
-    if (hot) try c.box(x, y, width, 30, 5, dev.teal);
-    const color: u32 = if (hot) dev.paper else if (action != null) dev.teal else dim;
-    try fit(c, x + 8, y + 7, width - 13, text, 10.5, color);
+    if (hot) {
+        try c.box(x, y, width, 30, 3, 0xe6d6b2);
+        dev.hint(c, if (action.? == .next) "Click to follow one. Click again for the next." else "Click to follow it.");
+    }
+    try dev.line(c, x + 8, y + 10, width - 16, text, 10, if (action != null) dev.teal else dim);
 }
 
-pub fn draw(c: hud.Canvas, s: *const Simulation) !void {
+pub fn draw(c: Canvas, s: *const Simulation) !void {
     if (!s.isReserve() or s.population == null or s.catalog == null) return;
+    if (c.ui.reserve.reset_scroll) {
+        c.ui.scroll = 0;
+        c.ui.reserve.reset_scroll = false;
+    }
     const animal = c.ui.reserve.tab == .animals;
-    const width = @min(@as(f32, if (animal) animals_width else chart_width), @max(396, c.width - c.inset - 26));
-    const height = @min(@as(f32, if (animal) 490 else 578), @max(302, c.height - 125));
-    try dev.frame(c, "Nature Reserve", width, height);
-    try c.button(26, 106, 69, 30, "Animals", .{ .reserve = .{ .tab = .animals } }, animal);
-    try c.button(99, 106, 85, 30, "Ecosystem", .{ .reserve = .{ .tab = .ecosystem } }, !animal);
-    if (animal) try animals(c, s, width, height) else try chart(c, s, width, height);
+    const width = @min(@as(f32, if (animal) 576 else 736), @max(350, c.width - c.inset - 26));
+    const max_height = if (animal) 440 else std.math.clamp(c.height - 340, 440, 560);
+    const height = @min(max_height, @max(120, c.height - 180));
+    try dev.frame(c, "Nature Reserve", width, height + 50);
+
+    // Measure once with the same wrap width as the visible sheet. The title
+    // stays put while the tabs, census and history scroll as a single body.
+    const summary = if (animal) reserve.census(s) else undefined;
+    const notes = if (animal) reserve.notables(s) else undefined;
+    var body = Body{ .c = c, .w = width - 32 };
+    for (0..2) |pass| {
+        if (pass == 1) body = try Body.scroll(c, 24, 106, width - 16, height, body.y);
+        if (body.visible(body.y, 30)) {
+            try c.button(body.x, body.y, 69, 30, "Animals", .{ .reserve = .{ .tab = .animals } }, animal);
+            try c.button(body.x + 73, body.y, 85, 30, "Ecosystem", .{ .reserve = .{ .tab = .ecosystem } }, !animal);
+        }
+        body.y += 34;
+        if (animal) try animals(&body, s, &summary, notes) else try chart(&body, s);
+    }
 }
 
-fn animals(c: Canvas, s: *const Simulation, w: f32, h: f32) !void {
+fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, notes: reserve.Notables) !void {
+    const c = body.c.?;
     const data = s.catalog.?.data();
     const b = &s.population.?.herd;
     const ledger = &b.ecology.records;
     const today = &ledger.today;
-    const summary = reserve.census(s);
     const room = summary.room();
-    const end = w - 12;
-    var buf: [300]u8 = undefined;
-    if (room > 0) try c.button(end - 120, 106, 120, 30, "Stock the island", .{ .reserve = .stock }, false) else try right(c, end, 114, "Island full", dev.red);
-    try fit(c, 26, 144, end - 26, try print(&buf, "{d} herbivores, {d} carnivores, {d} goats and pigs", .{ summary.herbivores, summary.carnivores, summary.livestock }), 10.5, dev.teal);
-    try fit(c, 26, 170, end - 26, try print(&buf, "Today  {d} born, {d} died.  {d} eggs in {d} nests.", .{ today.born, today.died(), summary.eggs, b.ecology.nests.items.len }), 10.5, dim);
-    var y: f32 = 196;
-    {
-        const season = reserve.season(s);
-        try fit(c, 26, y, end - 26, try print(&buf, "{s} season, day {d} of 12. Grass and leaves regrow at {d:.0}% of the usual rate.", .{ season.season(), season.day, @round(season.rate * 100) }), 10.5, if (season.wet) green else dev.red);
-        y += 26;
+    var buf: [352]u8 = undefined;
+    try dev.bodyText(body, try print(&buf, "{d} herbivores, {d} carnivores, {d} goats and pigs", .{ summary.herbivores, summary.carnivores, summary.livestock }), 10, 25, dev.teal);
+    var out = std.Io.Writer.fixed(&buf);
+    try out.print("Today: {d} born, {d} died", .{ today.born, today.died() });
+    var first = true;
+    for (std.enums.values(reserve.Cause), today.causes) |cause, n| {
+        if (n == 0) continue;
+        const label: Text = switch (cause) {
+            .old_age => "old age",
+            .thirst => "thirst",
+            .starved => "starved",
+            .killed => "killed",
+            .other => "other causes",
+        };
+        try out.writeAll(if (first) " (" else ", ");
+        first = false;
+        try out.print("{d} {s}", .{ n, label });
     }
-    if (!summary.fresh) {
-        try fit(c, 26, y, end - 26, "No fresh water. Dig a pond so the animals can drink.", 10.5, dev.red);
-        y += 24;
-    }
-    if (room == 0) {
-        try fit(c, 26, y, end - 26, "At capacity. Births and releases resume when the population falls.", 10.5, dev.red);
-        y += 24;
-    }
-    const columns = [_]f32{ w * 0.385, w * 0.515, w * 0.61, w * 0.715 };
-    const heading_y = y;
+    if (!first) try out.writeByte(')');
+    try out.print(". {d} eggs in {d} nests.", .{ summary.eggs, b.ecology.nests.items.len });
+    try dev.bodyText(body, out.buffered(), 10, 25, dim);
+    const season = reserve.season(s);
+    try dev.bodyText(body, try print(&buf, "{s} season, day {d} of 12. Grass and leaves regrow at {d:.0}% of the usual rate.", .{ season.season(), season.day, @round(season.rate * 100) }), 10, 25, if (season.wet) green else dev.red);
+    if (room == 0) try dev.bodyText(body, try print(&buf, "The island is full: {d} dinosaurs, eggs, goats and pigs. No more eggs are laid or young born until numbers fall.", .{@import("../data/rules.zig").ceiling}), 10, 25, dev.red);
+    if (!summary.fresh) try dev.bodyText(body, "No fresh water on the island. Animals cannot drink from the sea. Dig a pond.", 10, 25, dev.red);
 
-    y += 24;
-    const notes = reserve.notables(s);
-    const web = ledger.week();
-    var honors: usize = 0;
-    var predators: usize = 0;
-    var causes: usize = 0;
-    for (notes) |note| honors += @intFromBool(note != null);
-    for (data.species, 0..) |_, i| predators += @intFromBool(web.kills[i] > 0);
-    for (today.causes) |n| causes += @intFromBool(n > 0);
+    const headings = [_]Text{ "Males", "Females", "Eggs", "Herds" };
+    var columns: [headings.len]f32 = undefined;
+    var left: f32 = body.x + @min(144, body.w - 222);
+    if (body.visible(body.y, 25)) try c.text(body.x, body.y + 6, "Species", 10, dim);
+    for (headings, &columns) |head, *x| {
+        x.* = left + c.bodyWidth(head, 10);
+        if (body.visible(body.y, 25)) try c.text(left, body.y + 6, head, 10, dim);
+        left = x.* + 16;
+    }
+    body.y += 25;
     const entries = data.species.len + 2;
-    const total = entries + (if (causes > 0) 1 + causes else 0) + (if (predators > 0) 2 + predators else 0) + (if (honors > 0) 1 + honors else 0);
-    const visible: usize = @intFromFloat(@max(1, @floor((h + 59 - y) / 34)));
-    c.ui.max_scroll = total -| visible;
-    c.ui.scroll = @min(c.ui.scroll, c.ui.max_scroll.?);
-    const start = c.ui.scroll;
-    const stop = @min(total, start + visible);
-    if (start < entries) {
-        try c.text(26, heading_y, "Species", 10.5, dim);
-        for (columns, [_]Text{ "Males", "Females", "Eggs", "Herds" }) |x, heading| try right(c, x, heading_y, heading, dim);
-    } else try c.text(26, heading_y, if (start < entries + causes + @intFromBool(causes > 0)) "Deaths today" else if (start <= entries + causes + @intFromBool(causes > 0) + predators + 1) "Food web over the past week" else "Notable animals", 10.5, dim);
-    for (start..stop) |row| {
-        const yy = y + f(row - start) * 34;
-        if (row < entries) {
-            const i = reserve.index(data.species.len, row);
-            const creature: Creature = if (i == reserve.pig) .pig else if (i == reserve.goat) .goat else .{ .dinosaur = @intCast(i) };
-            const counts = summary.animals[i];
-            try link(c, 26, yy, columns[0] - 66, reserve.name(s, i), if (counts.living() > 0) .{ .next = creature } else null);
-            const numbers = [_]u16{ counts.males, counts.females, counts.eggs, counts.herds };
-            for (columns, numbers, 0..) |x, n, col| {
-                const dash = (counts.living() + counts.eggs == 0) or (col == 2 and i >= reserve.goat);
-                try right(c, x, yy + 7, if (dash) "-" else try print(&buf, "{d}", .{n}), if (dash) dim else dev.ink);
-            }
-            if (room > 0) try c.button(end - 83, yy + 1, 82, 27, "Release", .{ .reserve = .{ .place = creature } }, false);
-        } else {
-            var line = row - entries;
-            if (causes > 0) {
-                if (line == 0) {
-                    try c.text(26, yy + 7, "Deaths today", 10.5, dev.teal);
-                    continue;
-                }
-                if (line <= causes) {
-                    for (std.enums.values(reserve.Cause), today.causes) |cause, n| {
-                        if (n == 0) continue;
-                        line -= 1;
-                        if (line != 0) continue;
-                        const text: Text = switch (cause) {
-                            .old_age => "Old age",
-                            .thirst => "Dehydration",
-                            .starved => "Starvation",
-                            .killed => "Killed",
-                            .other => "Other causes",
-                        };
-                        try c.text(34, yy + 7, text, 10.5, dev.ink);
-                        try right(c, columns[1], yy + 7, try print(&buf, "{d}", .{n}), dev.ink);
-                        break;
-                    }
-                    continue;
-                }
-                line -= 1 + causes;
-            }
-            if (predators > 0) {
-                if (line == 0) {
-                    try c.text(26, yy + 7, "Food web over the past week", 10.5, dev.teal);
-                    continue;
-                }
-                if (line <= predators) {
-                    for (data.species, 0..) |def, i| {
-                        if (web.kills[i] == 0) continue;
-                        line -= 1;
-                        if (line != 0) continue;
-                        try fit(c, 34, yy + 7, columns[0] - 42, def.name, 10.5, dev.ink);
-                        try c.text(columns[0], yy + 7, try print(&buf, "{d} {s}", .{ web.kills[i], if (web.kills[i] == 1) @as(Text, "kill") else "kills" }), 10.5, dim);
-                        break;
-                    }
-                    continue;
-                }
-                if (line == predators + 1) {
-                    var list: [768]u8 = undefined;
-                    var writer = std.Io.Writer.fixed(&list);
-                    writer.writeAll("Taken") catch unreachable;
-                    for (0..entries) |n| {
-                        const i = reserve.index(data.species.len, n);
-                        if (web.lost[i] != 0) writer.print("   {d} {s}", .{ web.lost[i], reserve.name(s, i) }) catch break;
-                    }
-                    try fit(c, 26, yy + 7, end - 26, writer.buffered(), 10.5, dim);
-                    continue;
-                }
-                line -= 2 + predators;
-            }
-            if (line == 0) {
-                try c.text(26, yy + 7, "Notable animals", 10.5, dev.teal);
-                continue;
-            }
-            for (notes) |note| if (note) |who| {
-                line -= 1;
-                if (line != 0) continue;
-                const title: Text = switch (who.honor) {
-                    .oldest => "Oldest",
-                    .heaviest => "Heaviest",
-                    .hunter => "Deadliest carnivore",
-                    .family => "Largest family",
-                };
-                const a = &b.plans[who.slot].wild;
-                var label: [300]u8 = undefined;
-                const text = if (a.label().len > 0) a.label() else try print(&label, "{s} #{d}", .{ reserve.name(s, a.species), who.number });
-                try fit(c, 26, yy + 7, columns[0] - 30, title, 10.5, dim);
-                try link(c, columns[0], yy, columns[3] - columns[0], text, .{ .follow = who.number });
-                const unit: Text = switch (who.honor) {
-                    .oldest => "days old",
-                    .heaviest => "kg",
-                    .hunter => "kills",
-                    .family => "descendants",
-                };
-                try fit(c, columns[3] + 6, yy + 7, end - columns[3] - 6, try print(&buf, "{d:.0} {s}", .{ who.value, unit }), 10.5, dev.ink);
-                break;
-            };
+    for (0..entries) |row| {
+        defer body.y += 34;
+        if (!body.visible(body.y, 30)) continue;
+        const i = reserve.index(data.species.len, row);
+        const creature: Creature = if (i == reserve.pig) .pig else if (i == reserve.goat) .goat else .{ .dinosaur = @intCast(i) };
+        const counts = summary.animals[i];
+        try link(c, body.x, body.y, @min(128, body.w - 238), reserve.name(s, i), if (counts.living() > 0) .{ .next = creature } else null);
+        const numbers = [_]u16{ counts.males, counts.females, counts.eggs, counts.herds };
+        for (columns, numbers, 0..) |x, n, col| {
+            const dash = (counts.living() + counts.eggs == 0) or (col == 2 and i >= reserve.goat);
+            try right(c, x, body.y + 10, if (dash) "-" else try print(&buf, "{d}", .{n}), dev.ink);
         }
     }
-    if (total > visible) {
-        const rail = h - 54;
-        const thumb = @max(20, rail * f(visible) / f(total));
-        const top = (rail - thumb) * f(start) / f(total - visible);
-        const x = w - 2;
-        try c.box(x, 108, 10, rail, 4, dev.tan);
-        try c.box(x, 108 + top, 10, thumb, 4, dev.jade);
-        if (top > 0) _ = c.area(x, 108, 11, top, .{ .scroll = -@as(i32, @intCast(visible)) });
-        const below = rail - thumb - top;
-        if (below > 0) _ = c.area(x, 108 + top + thumb, 11, below, .{ .scroll = @intCast(visible) });
+    const web = ledger.week();
+    for (&web.kills) |kills| if (kills > 0) {
+        body.y += 25;
+        try dev.bodyText(body, try print(&buf, "Kills in the last {d} days", .{@min(8, ledger.history.items.len + 1)}), 10, 25, dev.teal);
+        try foodWeb(body, s, "By", &web.kills);
+        try foodWeb(body, s, "Taken", &web.lost);
+        break;
+    };
+    first = true;
+    for (notes) |note| if (note) |who| {
+        if (first) {
+            first = false;
+            body.y += 25;
+            try dev.bodyText(body, "Notable animals", 10, 25, dev.teal);
+        }
+        defer body.y += 34;
+        if (!body.visible(body.y, 30)) continue;
+        const title: Text = switch (who.honor) {
+            .oldest => "Oldest",
+            .heaviest => "Heaviest",
+            .hunter => "Deadliest carnivore",
+            .family => "Largest family",
+        };
+        const a = &b.plans[who.slot].wild;
+        const text = if (a.label().len > 0) a.label() else try print(&buf, "{s} #{d}", .{ reserve.name(s, a.species), who.number });
+        const label_w = @min(145, body.w * 0.31);
+        const value_w = @min(164, body.w * 0.32);
+        try dev.line(c, body.x, body.y + 10, label_w - 6, title, 10, dev.ink);
+        try link(c, body.x + label_w, body.y, body.w - label_w - value_w, text, .{ .follow = who.number });
+        const unit: Text = switch (who.honor) {
+            .oldest => "days old",
+            .heaviest => "kg",
+            .hunter => if (who.value == 1) "kill" else "kills",
+            .family => if (who.value == 1) "living descendant" else "living descendants",
+        };
+        try dev.line(c, body.x + body.w - value_w, body.y + 10, value_w, try print(&buf, "{d:.0} {s}", .{ who.value, unit }), 10, dev.ink);
+    };
+    body.y += 25;
+    if (body.visible(body.y, 30)) {
+        if (room > 0) {
+            try c.button(body.x, body.y, 116, 30, "Stock the island", .{ .reserve = .stock }, false);
+            if (c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1])) dev.hint(c, "Release herds across the island. Shift-click to fill all 1,500 places.");
+        } else try dev.disabled(c, body.x, body.y, 116, "Stock the island", "The island is full.");
     }
+    body.y += 30;
+}
+
+fn foodWeb(body: *Body, s: *const Simulation, title: Text, counts: *const [reserve.kinds]u16) !void {
+    const species = s.catalog.?.data().species.len;
+    var order: [reserve.kinds]usize = undefined;
+    var len: usize = 0;
+    for (0..species + 2) |row| {
+        const key = reserve.index(species, row);
+        if (counts[key] == 0) continue;
+        var pos = len;
+        while (pos > 0 and counts[order[pos - 1]] < counts[key]) : (pos -= 1) order[pos] = order[pos - 1];
+        order[pos] = key;
+        len += 1;
+    }
+    var buf: [2048]u8 = undefined;
+    var out = std.Io.Writer.fixed(&buf);
+    try out.print("{s}: ", .{title});
+    for (order[0..len], 0..) |key, i| {
+        const name = reserve.name(s, key);
+        if (out.buffered().len + name.len + 10 > buf.len) {
+            try dev.bodyText(body, out.buffered(), 10, 25, dim);
+            out = std.Io.Writer.fixed(&buf);
+        }
+        if (i > 0 and out.buffered().len != 0) try out.writeAll(", ");
+        try out.print("{s} {d}", .{ name, counts[key] });
+    }
+    try dev.bodyText(body, out.buffered(), 10, 25, dim);
 }
 
 const colors = [_]u32{ 0x8c572d, 0x592e80, 0x337e38, 0x803043, 0x2f6880, 0x74782b, 0x6a337e, 0x367a61, 0x804330, 0x4b4980, 0x477b30, 0x802a5f, 0x467372, 0x7a5b3c };
@@ -347,63 +337,44 @@ fn segment(c: Canvas, x1: f32, y1: f32, x2: f32, y2: f32, weight: f32, rgb: u32)
     const ny = dx / len * weight * 0.5;
     try c.quad(.{ x1 + nx, y1 + ny }, .{ x1 - nx, y1 - ny }, .{ x2 - nx, y2 - ny }, .{ x2 + nx, y2 + ny }, rgb);
 }
-fn chart(c: Canvas, s: *const Simulation, w: f32, h: f32) !void {
+fn chart(body: *Body, s: *const Simulation) !void {
+    const c = body.c.?;
     const data = s.catalog.?.data();
     const history = s.population.?.herd.ecology.records.history.items;
     const ui = &c.ui.reserve;
     const count = data.species.len + 6;
-    const width = w - 20;
-    const per_page: usize = @intFromFloat(@max(2, @floor((h - 262) / 34)));
-    var x: f32 = 26;
-    var rows: usize = 1;
+    try dev.bodyText(body, "Show:", 10, 25, dim);
+    var x: f32 = body.x;
     var nline: usize = 0;
     var enabled: [262]usize = undefined;
     for (0..count) |n| {
         const i = seriesKey(n, data.species.len);
         const item = series(s, i);
-        const ww = @min(width, font.measure(item, 10.25, .sans) + 20);
-        if (x > 26 and x + ww > 26 + width) {
-            x = 26;
-            rows += 1;
+        const ww = @min(body.w, @ceil(c.bodyWidth(item, 10)) + 18);
+        if (x > body.x and x + ww > body.x + body.w) {
+            x = body.x;
+            body.y += 34;
+        }
+        if (body.visible(body.y, 30)) {
+            try c.button(x, body.y, ww, 30, item, .{ .reserve = .{ .toggle = @intCast(i) } }, ui.shown[i]);
+            try c.rect(x + 3, body.y + 4, 4, 22, colorOf(i));
         }
         x += ww + 6;
         if (!ui.shown[i]) continue;
         enabled[nline] = i;
         nline += 1;
     }
-    const limit = rows -| per_page;
-    ui.offset = @min(ui.offset, limit);
-    if (limit > 0) {
-        if (ui.offset > 0) try c.button(w - 170, 106, 80, 29, "Previous", .{ .reserve = .back }, false);
-        if (ui.offset < limit) try c.button(w - 85, 106, 80, 29, "More", .{ .reserve = .more }, false);
-    }
-    try c.text(26, 144, "Show", 10.5, dim);
-    x = 26;
-    var group: usize = 0;
-    for (0..count) |n| {
-        const i = seriesKey(n, data.species.len);
-        const item = series(s, i);
-        const ww = @min(width, font.measure(item, 10.25, .sans) + 20);
-        if (x > 26 and x + ww > 26 + width) {
-            x = 26;
-            group += 1;
-        }
-        if (group >= ui.offset and group < ui.offset + per_page) {
-            const y = 166 + f(group - ui.offset) * 34;
-            try c.button(x, y, ww, 30, "", .{ .reserve = .{ .toggle = @intCast(i) } }, ui.shown[i]);
-            const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
-            try c.centered(x + 6, y + 8, ww - 8, item, 10.25, if (ui.shown[i] or hot) dev.paper else dev.teal);
-            try c.rect(x + 3, y + 4, 4, 22, colorOf(i));
-        }
-        x += ww + 6;
-    }
-    const top = 166 + f(@min(rows, per_page)) * 34 + 18;
-    const bottom = h + 16;
-    const height = bottom - top;
-    try c.box(26, top, width, height, 4, dev.tan);
+    body.y += 34;
+    const top = body.y;
+    const bottom = top + 340;
+    body.y = bottom + 26;
+    if (bottom <= body.lo or top >= body.hi) return;
+    const visible_bottom = @min(body.hi, bottom);
+    const visible_top = @max(body.lo, top);
+    try c.box(body.x, visible_top, body.w, visible_bottom - visible_top, 4, dev.tan);
     if (history.len == 0 or nline == 0) {
-        try c.text(36, top + height / 2 - 6, if (history.len == 0) "The first figures appear at the end of day one." else "Pick a line above to show it on the chart.", 10.5, dev.ink);
-        if (history.len == 0) try c.text(26, bottom + 19, "The chart fills in as the days end.", 10.5, dim);
+        if (body.visible(top + 164, 18)) try dev.line(c, body.x + 10, top + 164, body.w - 20, if (history.len == 0) "The first figures appear at the end of day one." else "Pick a line above to show it on the chart.", 10, dev.ink);
+        if (history.len == 0 and body.visible(bottom + 8, 16)) try c.text(body.x, bottom + 8, "The chart fills in as the days end.", 10, dim);
         return;
     }
     const chosen = enabled[0..nline];
@@ -416,23 +387,24 @@ fn chart(c: Canvas, s: *const Simulation, w: f32, h: f32) !void {
     if (highest <= stride * 2 and stride > 1) stride = @divTrunc(stride, 2);
     const step = @max(stride, ((highest + stride * 4 - 1) / (stride * 4)) * stride);
     const scale = step * 4;
-    const left: f32 = 70;
-    const end = w - 10;
-    const graph_h = height - 44;
+    const left = body.x + 46;
+    const end = body.x + body.w - 30;
+    const graph_h = bottom - top - 44;
     const y0 = top + 17;
     const gap = (end - left) / f(@max(1, history.len - 1));
     var buf: [128]u8 = undefined;
     for (0..5) |j| {
         const y = y0 + graph_h * (1.0 - f(j) / 4);
-        try right(c, left - 7, y - 7, try print(&buf, "{d}", .{j * step}), dim);
-        try c.rect(left, y, end - left, 1, dev.sand);
+        if (body.visible(y - 5, 14)) try right(c, left - 7, y - 5, try print(&buf, "{d}", .{j * step}), dim);
+        if (body.visible(y, 1)) try c.rect(left, y, end - left, 1, dev.sand);
     }
-    const label_count = @min(7, history.len);
-    for (0..label_count) |j| {
-        const k = j * (history.len - 1) / @max(1, label_count - 1);
-        const text = try print(&buf, "Day {d}", .{history[k].day});
-        const x0 = std.math.clamp(left + gap * f(k) - 29, 26, end - 48);
-        try c.centered(x0, bottom - 20, 60, text, 12, dim);
+    if (body.visible(bottom - 18, 14)) {
+        const label_count = @min(@max(2, @as(usize, @intFromFloat((end - left) / 70))), history.len);
+        for (0..label_count) |j| {
+            const k = j * (history.len - 1) / @max(1, label_count - 1);
+            const text = try print(&buf, "Day {d}", .{history[k].day});
+            try c.centered(left + gap * f(k) - 30, bottom - 18, 60, text, 10, dim);
+        }
     }
     for (chosen) |i| {
         const color = colorOf(i);
@@ -440,29 +412,36 @@ fn chart(c: Canvas, s: *const Simulation, w: f32, h: f32) !void {
         for (history, 0..) |*row, n| {
             const y = y0 + graph_h * (1.0 - f(row.count(i)) / f(scale));
             const px = left + gap * f(n);
-            if (n != 0) try segment(c, px - gap, prev_y, px, y, 2.1, color);
-            if (history.len < 30 or n == history.len - 1) try c.box(px - 2.5, y - 2.5, 5, 5, 2.5, color);
+            if (n != 0 and @min(prev_y, y) < visible_bottom and @max(prev_y, y) > visible_top) {
+                const a = std.math.clamp(prev_y, visible_top, visible_bottom);
+                const b = std.math.clamp(y, visible_top, visible_bottom);
+                const slope = if (y == prev_y) 0 else gap / (y - prev_y);
+                try segment(c, px - gap + (a - prev_y) * slope, a, px + (b - y) * slope, b, 2.1, color);
+            }
+            if ((history.len < 30 or n == history.len - 1) and body.visible(y - 2.5, 5)) try c.box(px - 2.5, y - 2.5, 5, 5, 2.5, color);
             prev_y = y;
         }
     }
-    // Point to a finished day to read its exact numbers on the same scale.
     const mx = c.ui.mouse[0] - c.inset;
     const my = c.ui.mouse[1];
-    const hover = mx >= left and mx <= end and my >= y0 and my <= y0 + graph_h;
+    const y_min = @max(visible_top, y0);
+    const y_max = @min(visible_bottom, y0 + graph_h);
+    const hover = mx >= left and mx <= end and my >= y_min and my <= y_max;
     const pos = if (hover) @min(history.len - 1, @as(usize, @intFromFloat(@round((mx - left) / gap)))) else history.len - 1;
     const sample = &history[pos];
-    if (hover) try c.rect(left + gap * f(pos), y0, 1, graph_h, dim);
-    const baseline = bottom + 16;
-    try c.text(26, baseline, try print(&buf, "Day {d}", .{sample.day}), 10.5, dim);
-    var tx: f32 = 100;
+    if (hover) try c.rect(left + gap * f(pos), y_min, 1, y_max - y_min, dim);
+    const baseline = bottom + 8;
+    if (!body.visible(baseline, 16)) return;
+    try c.text(body.x, baseline, try print(&buf, "Day {d}", .{sample.day}), 10, dim);
+    var tx: f32 = body.x + 76;
     for (chosen, 0..) |i, n| {
         const text = try print(&buf, "{s} {d}", .{ series(s, i), sample.count(i) });
-        const len = font.measure(text, 10.5, .sans);
-        if (tx + len > end - 30) {
-            try c.text(tx, baseline, try print(&buf, "+{d}", .{chosen.len - n}), 10.5, dim);
+        const len = c.bodyWidth(text, 10);
+        if (tx + len > end) {
+            try c.text(tx, baseline, try print(&buf, "+{d}", .{chosen.len - n}), 10, dim);
             break;
         }
-        try c.text(tx, baseline, text, 10.5, colorOf(i));
+        try c.text(tx, baseline, text, 10, colorOf(i));
         tx += len + 16;
     }
 }

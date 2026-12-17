@@ -52,9 +52,8 @@ pub fn messages(c: Canvas, w: *const Simulation) !void {
     const ui = c.ui;
     const left: f32 = if (ui.settings.labels and !w.owner.active()) 168 else 66;
     var y: f32 = 98;
-    const welcome = ui.intro > 0 and w.progress.mode == .park;
-    if (welcome) {
-        try overprint(c, left, &y, "Welcome! The park is not open yet. Dave, your park manager, will take you through it.", 0xa4e3ba);
+    if (ui.intro > 0 and (w.progress.mode == .park or w.isReserve())) {
+        try overprint(c, left, &y, if (w.isReserve()) "Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs." else "Welcome! The park is not open yet. Dave, your park manager, will take you through it.", 0xa4e3ba);
         try overprint(c, left, &y, "Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key.", paper);
     }
     if (ui.walk_tips > 0 and w.owner.mode == .foot) {
@@ -72,27 +71,30 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     var buf: [100]u8 = undefined;
     var money: [28]u8 = undefined;
     const x = c.width - 166;
-    try c.plate(10, 10, if (world != null and world.?.isReserve()) 422 else if (info.can_build) 510 else 337, 48);
+    const closed = if (world) |s| info.can_build and !s.isReserve() and !s.buildings.open and s.catalog != null and
+        (s.buildings.count(s.catalog.?.data(), .entrance, s.time.tick) > 0 or @import("../story.zig").shut(s)) else false;
+    const extra: f32 = if (closed) 58 else 0;
+    try c.plate(10, 10, if (world != null and world.?.isReserve()) 343 else if (info.can_build) 510 + extra else 337, 48);
     _ = try icon(c, 18, 18, 34, 32, "ui_menu", "", .menu, false);
     if (world != null and world.?.isReserve()) {
         const s = world.?;
         const n = @import("../stock_birth.zig").census(&s.population.?.herd);
-        try @import("report.zig").clock(c, s, 56, 21, 215);
-        try c.button(274, 18, 150, 32, try print(&buf, "Dinosaurs {d}", .{n.dinosaurs}), .census, c.ui.panel == .reserve);
+        try @import("report.zig").clock(c, s, 56, 21, 196);
+        try c.button(256, 18, 89, 32, try print(&buf, "Dinosaurs {d}", .{n.dinosaurs}), .census, c.ui.panel == .reserve);
     } else if (info.can_build) {
         const cash = info.cash orelse 0;
         try c.button(56, 18, 91, 32, hud.dollars(&money, cash, 87), .{ .key = 'f' }, false);
         if (world) |w| {
             try @import("report.zig").clock(c, w, 149, 21, 197);
             const rating = w.visits.rating();
-            try c.button(432, 18, 80, 32, if (rating) |v| try print(&buf, "Rating {d:.1}", .{5 * v}) else "Rating -", .feedback, false);
+            try c.button(432 + extra, 18, 80, 32, if (rating) |v| try print(&buf, "Rating {d:.1}", .{5 * v}) else "Rating -", .feedback, false);
         }
-        const guests = try print(&buf, "Guests {d}", .{info.guests});
-        try c.button(348, 18, 80, 32, guests, .report, false);
+        const guests = try print(&buf, "Guests {d}{s}", .{ info.guests, if (closed) @as(Text, "  (closed)") else "" });
+        try c.button(348, 18, 80 + extra, 32, guests, .report, false);
         if (world) |s| if (c.ui.panel == .none and info.roster == null and info.visitors == null and info.finances == null and info.editing == null) {
             const mouse = c.ui.mouse;
             if (mouse[1] >= 18 and mouse[1] < 50) {
-                if (mouse[0] >= 348 and mouse[0] < 428) try @import("report_attendance.zig").tip(c, s) else if (mouse[0] >= 149 and mouse[0] < 348) try @import("report.zig").seasonTip(c, s);
+                if (mouse[0] >= 348 and mouse[0] < 428 + extra) try @import("report_attendance.zig").tip(c, s) else if (mouse[0] >= 149 and mouse[0] < 348) try @import("report.zig").seasonTip(c, s);
             }
         };
     } else {
@@ -143,11 +145,19 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
     const h = stride * 14 + 12;
     const y = @max(64, @floor((c.height - h) * 0.33));
     if (world != null and world.?.isReserve()) {
-        try c.plate(10, 64, w + 16, 148);
-        _ = try icon(c, 18, 72, w, 30, if (labels) "ui_collapse" else "ui_expand", "", .labels, false);
-        for ([_]Window{ .{ "ui_dinos", "Reserve", .census }, .{ "ui_journal", "Journal", .journal }, .{ "ui_notices", "Notifications", .notices } }, 0..) |item, i| {
-            const top = 106 + f(i) * 34;
-            if (try icon(c, 18, top, w, 30, item[0], if (labels) item[1] else "", item[2], false)) try tip(c, w + 34, top, item[1]);
+        const start = @max(64, @floor((c.height - 148) * 0.36));
+        try c.plate(10, start, w + 16, 148);
+        _ = c.area(18, start + 6, w, 34, .labels);
+        try font.symbol(c.mesh, c.width, c.height, 18 + (w - 18) / 2, start + 14, 18, if (labels) "ui_collapse" else "ui_expand", ink);
+        for ([_]Window{ .{ "ui_reserve", "Reserve", .census }, .{ "ui_journal", "Journal", .journal }, .{ "ui_notices", "Notifications", .notices } }, 0..) |item, i| {
+            const top = start + 41 + f(i) * 34;
+            const active = switch (item[2]) {
+                .census => ui.panel == .reserve,
+                .journal => ui.panel == .journal,
+                .notices => ui.panel == .notices,
+                else => false,
+            };
+            if (try icon(c, 18, top, w, 30, item[0], if (labels) item[1] else "", item[2], active)) try tip(c, w + 34, top, item[1]);
             if (item[2] == .journal) try badge(c, w, top, world.?.story.unread);
         }
         return;
@@ -209,6 +219,7 @@ pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void 
     try c.plate(x, y, 156, 46);
     if (try icon(c, x + 8, y + 8, 33, 30, "", "", .north, false)) try tip(c, x, y - 32, "Face north");
     const center: Point = .{ x + 24, y + 23 };
+    try c.rule(center[0] - 11, center[1] - 11, 22, 22, 11, ink);
     const arrow: Point = .{ @sin(orbit.yaw), @cos(orbit.yaw) };
     const side = Point{ -arrow[1], arrow[0] } * @as(Point, @splat(3));
     const tip_vec = arrow * @as(Point, @splat(11));
@@ -223,7 +234,6 @@ pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void 
 pub fn map(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void {
     if (!c.ui.settings.minimap) return;
     const layer = @import("overlay.zig");
-    c.ui.map.layers.following = orbit.follow != null or c.ui.range.tracking != null;
     const box = layer.bounds(c, editing);
 
     const width = box.side + 16;

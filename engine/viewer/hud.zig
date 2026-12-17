@@ -344,7 +344,7 @@ pub const Canvas = struct {
         for (c.mesh.vertices.items[first..]) |*v| v.normal = .{ alpha, 0, -1 };
     }
 
-    fn rule(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32) !void {
+    pub fn rule(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32) !void {
         try c.rect(x + r, y, w - 2 * r, 1, rgb);
         try c.rect(x + r, y + h - 1, w - 2 * r, 1, rgb);
         try c.rect(x, y + r, 1, h - 2 * r, rgb);
@@ -694,7 +694,9 @@ test "plates append unlit clip-space triangles and leave the world untouched" {
                 try t.expectEqual(@as(f32, -1), v.color[3]);
                 try t.expectEqual(@as(f32, 0), v.pos[2]);
                 try t.expect(@abs(v.pos[0]) <= 1 and @abs(v.pos[1]) <= 1);
-                try t.expect(v.normal[2] == 0 or v.normal[2] == 1);
+                if (v.normal[2] == -1) {
+                    try t.expect(v.normal[0] >= 0 and v.normal[0] <= 1);
+                } else try t.expect(v.normal[2] == 0 or v.normal[2] == 1);
             }
         }
     }
@@ -967,6 +969,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     if (width < 160 or height < 90) return;
     ui.scale = @min(ui.settings.scale, f(width) / 900, f(height) / 580);
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
+    ui.map.layers.following = orbit.follow != null or ui.range.tracking != null or
+        (info.visitors != null and info.visitors.?.guest != null and ui.guests.page != .list);
     if (ui.at_desk and ui.menu == null and world != null and world.?.owner.mode == .room and !ui.modal(world.?) and world.?.story.talk == null)
         return workstation.draw(c, world.?, info, orbit);
     if ((ui.show_awards or ui.menu != null) and world != null and !world.?.owner.active() and !world.?.scenario.mission()) {
@@ -1046,7 +1050,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     };
     const clear = ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null and info.following == null and !ui.show_awards and ui.menu == null;
     if (clear) if (world) |w| {
-        if (!w.isReserve() and w.story.talk == null and !w.scenario.mission()) {
+        if (w.story.talk == null and !w.scenario.mission() and (!w.isReserve() or !w.owner.active())) {
             try park_hud.messages(c, w);
         }
     };
@@ -1058,7 +1062,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try c.title(x + 15, 78, ui.attendant.?, 15, teal);
         try c.text(x + 15, 103, ui.notice[0..ui.notice_len], 12, ink);
         if (ui.observation_len != 0) try c.text(x + 15, 126, ui.observation[0..ui.observation_len], 11, teal);
-    } else if (ui.remaining > 0 and ui.attendant == null and (!clear or world == null or world.?.isReserve() or world.?.scenario.mission())) {
+    } else if (ui.remaining > 0 and ui.attendant == null and (!clear or world == null or (world.?.isReserve() and world.?.owner.active()) or world.?.scenario.mission())) {
         const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
         // Keep the minimap and the reports' scroll tracks clear.
         const x = (c.width - 400) * 0.5;

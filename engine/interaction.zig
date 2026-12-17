@@ -129,6 +129,13 @@ pub fn target(s: *const Sim) ?Target {
             .order = if (needs.counter(b.id)) (if (b.serves == .thirst) "a drink" else "food") else null,
         };
     }
+    // When facing into a doorway at arm's length, a passer-by on the
+    // path behind us must not intercept the use key. Turn toward the
+    // person to speak instead. Counters and vehicle stops stay separate.
+    if (t.kind == .enter and t.distance <= 1.05) {
+        const front = m.cellOf(p.x + 1.3 * @sin(p.yaw), p.z + 1.3 * @cos(p.yaw));
+        if (m.inBounds(front.x, front.z) and s.buildings.at(data, @intCast(front.x), @intCast(front.z)) == t.lot) return t;
+    }
     const reg = &s.population.?.registry;
     for ([_]@import("entities.zig").Kind{ .staff, .guest }) |k| {
         for (0..reg.slots(k)) |i| {

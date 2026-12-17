@@ -13,6 +13,8 @@ pub const Orbit = struct {
     pitch: f32 = 0.72,
     follow: ?usize = null,
     generation: u32 = 0,
+    // Selection keeps the inspector open. Only Follow moves the camera.
+    tracking: bool = false,
     vertical_fov: f32 = 48,
 
     pub fn home(sim: anytype, extent: f32) Orbit {
@@ -53,6 +55,7 @@ pub const Orbit = struct {
             if (!e.visible or e.vehicle != null) continue;
             self.follow = i;
             self.generation = handle.generation;
+            self.tracking = true;
             self.pitch = 0.45;
             const body = p.herd.kernel.dinoRow(i);
             self.distance = std.math.clamp(@as(f32, @floatCast(body.trunk_front + body.trunk_back)) * 3 + 9, 12, 34);
@@ -74,6 +77,7 @@ pub const Orbit = struct {
             self.follow = null;
             return;
         }
+        if (!self.tracking) return;
         const d = p.herd.kernel.dinoRow(i);
         self.target = @import("residents.zig").dinosaurPosition(d, p.herd.plans[i].growth.body[3], sim.time.alpha());
         // Girth is 55 percent of hip height. Aim below the spine on both
@@ -185,9 +189,14 @@ test "following tracks through fractional ticks and drops a hidden, carried or r
     cam.nextAnimal(&sim);
     try t.expectEqual(@as(?usize, 1), cam.follow);
     try t.expectEqual(Vec{ 10.5, 2.5, 12.25 }, cam.target);
+    cam.tracking = false;
     sim.time.phase = 750_000_000;
     cam.track(&sim);
+    try t.expectEqual(Vec{ 10.5, 2.5, 12.25 }, cam.target);
+    cam.tracking = true;
+    cam.track(&sim);
     try t.expectEqual(Vec{ 11.5, 2, 12.75 }, cam.target);
+    cam.tracking = false;
     reg.get(dinosaur).?.vehicle = truck;
     cam.track(&sim);
     try t.expect(cam.follow == null);

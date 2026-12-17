@@ -17,6 +17,17 @@ pub const State = struct {
     tracking: ?u32 = null,
     following: bool = false,
 
+    pub fn selectShelf(self: *State, s: *const Sim, tool: Tool) void {
+        self.shelf = tool;
+        self.selected = null;
+        if (tool != .herbivores and tool != .carnivores) return;
+        for (s.catalog.?.data().species, 0..) |sp, i| {
+            if ((sp.diet == .herbivore) != (tool == .herbivores)) continue;
+            self.selected = .{ .dinosaur = @intCast(i) };
+            break;
+        }
+    }
+
     pub fn update(self: *State, s: *const Sim, orbit: anytype) void {
         if (self.tracking) |number| {
             const target = livestock.position(s, number) orelse {
@@ -29,64 +40,230 @@ pub const State = struct {
     }
 };
 
-fn cell(c: hud.Canvas, left: f32, y: f32, label: Text, action: hud.Action, active: bool) !void {
-    try c.button(left, y, 115, 30, label, action, active);
+const Data = @import("../catalog.zig").Data;
+const Canvas = hud.Canvas;
+const f = dev.f;
+const tile_height = 86;
+
+// The reserve uses the same museum illustrations and flyout geometry as
+// construction, with no price line and no development locks.
+const Entry = struct {
+    name: Text,
+    picture: Text,
+    tip: Text,
+    action: hud.Action,
+    key: ?@import("bindings.zig").Id = null,
+    width: f32 = 0,
+    row: usize = 0,
+
+    fn icon(self: Entry, data: *const Data, buf: []u8) !Text {
+        if (self.picture.len > 0) return self.picture;
+        return print(buf, "dino_{s}", .{data.species[self.action.reserve.place.dinosaur].id});
+    }
+
+    fn caption(self: Entry, c: Canvas, buf: []u8) !Text {
+        const key = self.key orelse return self.name;
+        return print(buf, "{s} ({s})", .{ self.name, c.ui.settings.label(key) });
+    }
+
+    fn hint(self: Entry, s: *const Sim, buf: []u8) !Text {
+        if (self.tip.len > 0) return self.tip;
+        const item = self.action.reserve.place;
+        if (item != .dinosaur) {
+            const spatial = @import("park").spatial;
+            const kind = s.population.?.herd.stock.kinds[if (item == .goat) spatial.GOAT else spatial.PIG];
+            return print(buf, "Right-click on dry ground to release a grown {s}. They are released male and female in turn. They graze, drink, form herds and breed, and carnivores hunt them. Lives about {d:.0} days.", .{ if (item == .goat) @as(Text, "goat") else "pig", @floor((kind.life_min + kind.life_max) / 2) });
+        }
+        const sp = s.catalog.?.data().species[item.dinosaur];
+        const herd = @import("../ecology.zig").SpeciesId.of(sp.id).profile().herd;
+        const group: Text = if (sp.diet == .herbivore) "herd" else if (herd > 2) "pack" else "pair";
+        for (@import("../data/rules.zig").profiles) |profile| {
+            if (!std.mem.eql(u8, sp.model, profile.model)) continue;
+            return print(buf, "Right-click on dry ground to release a grown {s}. They are released male and female in turn. Lives in a {s} of up to {d}, about {d:.0} days.", .{ sp.name, group, herd, @floor((profile.life[0] + profile.life[1]) / 2) });
+        }
+        return "Right-click on dry ground to release an adult. Males and females alternate.";
+    }
+
+    fn selected(self: Entry, st: *const State, choice: ?palette.Choice) bool {
+        return switch (self.action) {
+            .select => |pick| choice != null and std.meta.eql(choice.?, pick),
+            .reserve => |pick| st.selected != null and std.meta.eql(st.selected.?, pick.place),
+            else => false,
+        };
+    }
+};
+
+fn land(name: Text, icon: Text, hint: Text, pick: palette.Choice, key: ?@import("bindings.zig").Id) Entry {
+    return .{ .name = name, .picture = icon, .tip = hint, .key = key, .action = .{ .select = pick } };
 }
 
-pub fn draw(c: hud.Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
-    const st = &c.ui.range;
-    const y = c.height - 57;
-    const x = @floor(c.width / 2) - 269;
-    const selection = palette.current(info.editing, tools);
-    const active = st.shelf;
-    const data = s.catalog.?.data();
-    try c.plate(x, y, 538, 47);
-    for ([_]Text{ "Inspect", "Terrain", "Herbivores", "Carnivores", "Bulldoze" }, std.enums.values(Tool), 0..) |label, item, i| {
-        try c.button(x + 8 + 105 * dev.f(i), y + 8, 101, 31, label, .{ .wild_tool = item }, item == active);
+fn items(rows: []Entry, shelf: Tool, data: *const Data) []Entry {
+    if (shelf == .clear) {
+        rows[0] = land("Bulldoze", "g_bulldoze", "Remove trees, rocks and feeders.", palette.extraChoice(.bulldoze), .tool_bulldoze);
+        return rows[0..1];
     }
-    var buf: [160]u8 = undefined;
-    if (active == .inspect) return;
-    const left = x - 33;
-    const top = y - 132;
-    try c.plate(left, top, 605, 125);
-    const start = left + 9;
-    var note: Text = "Right-click on dry ground to release an adult.";
-    if (active == .terrain or active == .clear) {
-        const choices = [_]palette.Choice{ palette.findTool(.raise), palette.findTool(.lower), palette.findTool(.level), palette.extraChoice(.pond), palette.extraChoice(.grass), palette.findTool(.tree), palette.findTool(.giant_tree), palette.findTool(.rock), palette.findTool(.smooth), palette.extraChoice(.bulldoze) };
-        for (choices, [_]Text{ "Raise", "Lower", "Flatten", "Pond", "New grass", "Trees", "Giant tree", "Rock", "Smooth", "Bulldoze" }, 0..) |choice, label, i| try cell(c, start + 118 * dev.f(i % 5), top + 8 + 34 * dev.f(i / 5), label, .{ .select = choice }, selection != null and std.meta.eql(selection.?, choice));
-        if (info.editing) |sel| {
-            const hint: Text = if (sel.feedback == .rejected) sel.feedback.rejected else "Right-drag across the ground.";
-            note = if (sel.removal != null and sel.feedback != .rejected)
-                try sel.removal.?.hint(s, &buf)
-            else
-                try print(&buf, "{s}   •   {d} cells   •   {s}", .{ sel.brush.title, sel.settings.area, hint });
-            try c.button(start + 510, top + 79, 33, 30, "-", .{ .brush_size = -1 }, false);
-            try c.button(start + 549, top + 79, 33, 30, "+", .{ .brush_size = 1 }, false);
+    if (shelf == .terrain) {
+        const terrain = [_]Entry{
+            land("Raise", "g_raise", "Hold the right button to raise the ground.", palette.findTool(.raise), .tool_raise),
+            land("Lower", "g_lower", "Hold the right button to lower the ground. Dig below sea level to make a lake.", palette.findTool(.lower), .tool_lower),
+            land("Flatten", "g_flatten", "Hold the right button to level the ground to where you first clicked.", palette.findTool(.level), .tool_flatten),
+            land("Dig Pond", "g_pond", "Hold the right button to dig below the water line. Animals need water within reach.", palette.extraChoice(.pond), .tool_pond),
+            land("Grass", "g_grass", "Lay fresh turf where animals have grazed or trampled the grass. The mouse wheel sets the size.", palette.extraChoice(.grass), null),
+            land("Trees", "tree", "Cover for the animals and food for browsers. The mouse wheel sets how many are planted at once.", palette.findTool(.tree), .tool_tree),
+            land("Giant Trees", "tree_giant", "Towering conifers whose leaves only a grown Brachiosaurus can reach.", palette.findTool(.giant_tree), null),
+            land("Rocks", "rock", "Place rocks on land or in water. The mouse wheel sets the size.", palette.findTool(.rock), .tool_rock),
+            land("Smooth", "g_flatten", "Soften sharp slopes.", palette.findTool(.smooth), null),
+        };
+        @memcpy(rows[0..terrain.len], &terrain);
+        return rows[0..terrain.len];
+    }
+    const herbivores = shelf == .herbivores;
+    var n: usize = 0;
+    for (data.species, 0..) |sp, i| {
+        if ((sp.diet == .herbivore) != herbivores) continue;
+        rows[n] = .{ .name = sp.name, .picture = "", .tip = "", .action = .{ .reserve = .{ .place = .{ .dinosaur = @intCast(i) } } } };
+        n += 1;
+    }
+    if (herbivores) {
+        for ([_]reserve.Creature{ .goat, .pig }, [_]Text{ "Goat", "Pig" }, [_]Text{ "stock_goat", "stock_pig" }) |item, name, picture| {
+            rows[n] = .{ .name = name, .picture = picture, .tip = "", .action = .{ .reserve = .{ .place = item } } };
+            n += 1;
         }
     } else {
-        const herb = active == .herbivores;
-        var i: usize = 0;
-        for (data.species, 0..) |sp, index| {
-            if ((sp.diet == .herbivore) != herb or i >= 10) continue;
-            const item = reserve.Creature{ .dinosaur = @intCast(index) };
-            try cell(c, start + 118 * dev.f(i % 5), top + 8 + 34 * dev.f(i / 5), sp.name, .{ .reserve = .{ .place = item } }, st.selected != null and std.meta.eql(item, st.selected.?));
-            i += 1;
+        const list = Tools.init(data);
+        for (list.choices[0..list.count], 0..) |idx, k| {
+            const b = data.buildings[idx];
+            if (!std.mem.eql(u8, b.id, "carnivore_feeder")) continue;
+            rows[n] = land(b.name, b.id, "Switched on, it lets out a live goat or pig four times a day. They form herds, graze, drink and breed, and carnivores hunt them. Switch it off when there are enough.", .{ .kind = .building, .index = k }, null);
+            n += 1;
+            break;
         }
-        if (herb) {
-            for ([_]reserve.Creature{ .goat, .pig }) |item| {
-                if (i >= 10) break;
-                try cell(c, start + 118 * dev.f(i % 5), top + 8 + 34 * dev.f(i / 5), item.name(s), .{ .reserve = .{ .place = item } }, st.selected != null and std.meta.eql(item, st.selected.?));
-                i += 1;
-            }
-        } else if (i < 10) {
-            const list = Tools.init(data);
-            for (list.choices[0..list.count], 0..) |idx, k| {
-                if (!std.mem.eql(u8, data.buildings[idx].id, "carnivore_feeder")) continue;
-                try cell(c, start + 118 * dev.f(i % 5), top + 8 + 34 * dev.f(i / 5), "Livestock feeder", .{ .select = .{ .kind = .building, .index = k } }, tools != null);
-            }
-        }
-        if (st.selected) |a| note = try print(&buf, "{s}    •    Right-click dry ground to release. Esc to finish.", .{a.name(s)});
-        if (tools != null) note = if (info.editing != null and info.editing.?.feedback == .rejected) info.editing.?.feedback.rejected else "Right-click to place the feeder.";
     }
-    try c.centered(start, top + 88, if (active == .terrain or active == .clear) 500 else 586, note, 13, dev.teal);
+    return rows[0..n];
+}
+
+fn toolbar(c: Canvas, active: Tool) !void {
+    const y = c.height - 56;
+    const x = @floor(c.width / 2) - 204;
+    try c.plate(x, y, 409, 46);
+    var left = x + 8;
+    for ([_]Text{ "Inspect", "Terrain", "Herbivores", "Carnivores", "Bulldoze" }, [_]f32{ 65, 63, 88, 87, 74 }, std.enums.values(Tool)) |label, w, item| {
+        try c.button(left, y + 8, w, 30, label, .{ .wild_tool = item }, item == active);
+        left += w + 4;
+    }
+}
+
+fn card(c: Canvas, s: *const Sim, entry: Entry, center: f32, above: f32) !void {
+    const data = s.catalog.?.data();
+    var buf: [384]u8 = undefined;
+    const free = entry.action == .reserve or entry.action.select.kind == .building;
+    const hint = try entry.hint(s, &buf);
+    var rest = hint;
+    const lead: f32 = if (free) 69 else 43;
+    var h = lead + 6;
+    while (rest.len > 0) {
+        _ = dev.wrap(c, &rest, 300, 9.25);
+        h += 19;
+    }
+    h = @max(128, h);
+    const x = std.math.clamp(center - 220, 8, c.width - 448);
+    const y = @max(8, above - h - 8);
+    const used = c.ui.used;
+    try c.plate(x, y, 440, h);
+    // The hover card is transparent to pointer events.
+    c.ui.used = used;
+    var id: [136]u8 = undefined;
+    try c.picture(x + 8, y + (h - 112) / 2, 112, try entry.icon(data, &id));
+    const cap = @min(12, 300 / @max(1, @import("font.zig").measure(entry.name, 1, .heading)));
+    try c.title(x + 132, y + 13, entry.name, cap, dev.teal);
+    if (free) {
+        try dev.chip(c, x + 132, y + 36, 44, "Free", dev.teal);
+        if (entry.action == .select) {
+            const b = data.buildingById(entry.picture).?;
+            const dist = @import("preferences.zig").steppedDistance;
+            var d1: [48]u8 = undefined;
+            var d2: [48]u8 = undefined;
+            const cell = data.settings.cell;
+            const unit = c.ui.settings.dist_unit;
+            const size = try print(&id, "{s} x {s}", .{ dist(&d1, cell * f(b.size[0]), unit, 1), dist(&d2, cell * f(b.size[1]), unit, 1) });
+            try dev.chip(c, x + 182, y + 36, c.bodyWidth(size, 9) + 16, size, dev.ink);
+        }
+    }
+    var top = y + lead;
+    rest = hint;
+    while (rest.len > 0) : (top += 19) {
+        const line = dev.wrap(c, &rest, 300, 9.25);
+        try dev.line(c, x + 132, top, 300, line, 9.25, dev.ink);
+    }
+}
+
+pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
+    const st = &c.ui.range;
+    try toolbar(c, st.shelf);
+    if (st.shelf == .inspect) return;
+    const data = s.catalog.?.data();
+    const selection = palette.current(info.editing, tools);
+    var storage: [258]Entry = undefined;
+    const entries = items(&storage, st.shelf, data);
+    if (entries.len == 0) return;
+
+    const room = @max(364, c.width - 528);
+    var caption: [160]u8 = undefined;
+    var row: usize = 0;
+    var used: f32 = 0;
+    for (entries) |*entry| {
+        entry.width = @min(room, @max(92, @ceil(c.bodyWidth(try entry.caption(c, &caption), 9.25)) + 18));
+        if (used > 0 and used + entry.width > room) {
+            row += 1;
+            used = 0;
+        }
+        entry.row = row;
+        used += entry.width + 6;
+    }
+    const limit: usize = @intFromFloat(@max(2, @floor((c.height / 2 - 60) / (tile_height + 6))));
+    const visible = @min(limit, row + 1);
+    const w = (if (row == 0) used - 6 else room) + 16 + @as(f32, if (row >= visible) 16 else 0);
+    const h = 10 + f(visible) * (tile_height + 6);
+    const x = @floor((c.width - w) / 2);
+    const y = c.height - 62 - h;
+    try c.plate(x, y, w, h);
+    const first = if (row >= visible) try c.scrollbar(x + w - 20, y + 8, h - 16, visible, row + 1) else 0;
+    var left = x + 8;
+    var hover: ?Entry = null;
+    var center: f32 = 0;
+    for (entries, 0..) |entry, i| {
+        if (entry.row < first or entry.row >= first + visible) continue;
+        if (i > 0 and entry.row != entries[i - 1].row) left = x + 8;
+        const top = y + 8 + f(entry.row - first) * (tile_height + 6);
+        const hot = c.area(left, top, entry.width, tile_height, entry.action);
+        const active = entry.selected(st, selection);
+        try c.box(left, top, entry.width, tile_height, 3, dev.teal);
+        if (!active) try c.box(left + 1, top + 1, entry.width - 2, tile_height - 2, 2, if (hot) 0xe6d6b2 else dev.bone);
+        var id: [136]u8 = undefined;
+        try c.picture(left + (entry.width - 60) / 2, top + 4, 60, try entry.icon(data, &id));
+        try c.centered(left, top + 70, entry.width, try entry.caption(c, &caption), 9.25, if (active) dev.bone else dev.teal);
+        if (hot) {
+            hover = entry;
+            center = left + entry.width / 2;
+        }
+        left += entry.width + 6;
+    }
+    var buf: [230]u8 = undefined;
+    const note: Text = if (st.selected) |item|
+        try print(&buf, "Release {s}: right-click on dry ground. {d} on the island.", .{ switch (item) {
+            .goat => "a goat",
+            .pig => "a pig",
+            .dinosaur => item.name(s),
+        }, item.count(s) })
+    else if (info.editing) |sel|
+        if (sel.feedback == .rejected) sel.feedback.rejected else if (sel.removal) |v| try v.hint(s, &buf) else if (tools != null) "Right-click to place the feeder." else try print(&buf, "{s}   •   {d} cells   •   Right-drag to apply. The mouse wheel sets the size.", .{ sel.brush.title, sel.settings.area })
+    else
+        "";
+    const above = if (note.len > 0) y - 42 else y;
+    if (note.len > 0) {
+        const nw = @min(c.width - 32, @ceil(c.bodyWidth(note, 9.25)) + 16);
+        try c.plate((c.width - nw) / 2, above, nw, 36);
+        try c.centered((c.width - nw) / 2, above + 13, nw, note, 9.25, dev.ink);
+    }
+    if (hover) |entry| try card(c, s, entry, center, above);
 }

@@ -379,7 +379,7 @@ fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .hatched => try print(buf, "{s} has hatched. It is now on the island.", .{label}),
         .hatch_failed => try print(buf, "Hatching failed. {s}.", .{label}),
         .hatchling_ready => try print(buf, "{s} is ready to leave the hatchery. Choose a release site in Dinosaurs.", .{label}),
-        .hatchling_released, .wildlife_released => try print(buf, "{s} was released.", .{label}),
+        .hatchling_released, .wildlife_released => if (same(raw, "island")) try print(buf, "{d} animals released across the island.", .{n}) else try print(buf, "{s} was released.", .{label}),
         .nest_laid => try print(buf, "{s} has laid a clutch. Eggs in the nest  {d}.", .{ label, n }),
         .nest_hatched => try print(buf, "A {s} nest has hatched. Young born  {d}.", .{ label, n }),
         .nest_moved => try print(buf, "A {s} nest has been moved.", .{label}),
