@@ -50,19 +50,10 @@ pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, 
     if (input.catalog.len != 0) {
         if (input.catalog.len > @import("../integration/catalog.zig").max_bytes) return error.InvalidCatalogSize;
         try putBytes(w, "CAT1", input.catalog);
-        if (input.buildings.len != 0) try putBytes(w, "BLD1", input.buildings);
-        if (input.finance.len != 0) try putBytes(w, "FIN1", input.finance);
-        if (input.visits.len != 0) try putBytes(w, "VIS1", input.visits);
-        if (input.operations.len != 0) try putBytes(w, "OPS1", input.operations);
-        if (input.research.len != 0) try putBytes(w, "RSR1", input.research);
-        if (input.progress.len != 0) try putBytes(w, "PRG1", input.progress);
-        if (input.gates.len != 0) try putBytes(w, "GAT1", input.gates);
-        if (input.park_log.len != 0) try putBytes(w, "LOG1", input.park_log);
-        if (input.scenario.len != 0) try putBytes(w, "SCN1", input.scenario);
-        if (input.survival.len != 0) try putBytes(w, "SVL1", input.survival);
-        if (input.story.len != 0) try putBytes(w, "STY1", input.story);
-        if (input.owner.len != 0) try putBytes(w, "OWN1", input.owner);
-        if (input.advisers.len != 0) try putBytes(w, "ADV1", input.advisers);
+        inline for (format.optional_fields) |field| {
+            const bytes = @field(input, field);
+            if (bytes.len != 0) try putBytes(w, @field(format.optional_tags, field), bytes);
+        }
     }
     if (buffer.written().len > format.max_bytes - Sha256.digest_length) return error.InvalidSectionSize;
 

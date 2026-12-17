@@ -79,6 +79,15 @@ pub const stray_brief = "Jessica, a hand-reared Quetzalcoatlus from your park, h
 pub const cull_brief = "The clock shows how many carnivores remain. The compass and map mark the nearest one. Your rifle starts with five rounds loaded and 55 in reserve.";
 pub const pig_brief = "You can swim, but so can Spinosaurus and Deinosuchus.";
 
+// Id.definition indexes this list directly, skipping the .none sentinel.
+comptime {
+    if (@backingInt(Id.none) != 0 or all.len + 1 != @typeInfo(Id).@"enum".field_names.len)
+        @compileError("Every scenario except .none needs one definition");
+    for (all, 1..) |def, i| {
+        if (@backingInt(def.id) != i) @compileError("Wrong scenario index for " ++ @tagName(def.id));
+    }
+}
+
 pub const all = [_]Definition{
     .{
         .id = .turnaround,

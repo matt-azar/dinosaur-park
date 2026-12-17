@@ -56,6 +56,37 @@ test "save resumes a paused clock at a fractional tick and retains only live row
     try t.expectEqual(20_000_000, resumed.phase);
 }
 
+test "optional sections retain their original tags and order after the catalog" {
+    var input = start;
+    input.catalog = "catalog";
+    input.commands = "commands";
+    inline for (format.optional_fields) |field| @field(input, field) = field;
+    const bytes = try checkpoint(input, input.time);
+    defer t.allocator.free(bytes);
+
+    // Recorded with the separate writer, so changing both loops cannot hide a format change.
+    const digest = bytes[bytes.len - 32 ..][0..32].*;
+    try t.expectEqualStrings("6498711b7f9917ea38d65f93d69ad2d7f7d61f839a184177c256fbcd093178fb", &std.fmt.bytesToHex(digest, .lower));
+    const loaded = try format.Capture.parse(bytes);
+    try t.expectEqualStrings("trees", loaded.scenery);
+    inline for (format.optional_fields) |field| try t.expectEqualStrings(field, @field(loaded, field));
+}
+
+test "a checkpoint can skip sections before and after the second SCN1" {
+    var input = start;
+    input.catalog = "catalog";
+    input.scenario = "mission";
+    input.advisers = "tips";
+    const bytes = try checkpoint(input, input.time);
+    defer t.allocator.free(bytes);
+    const loaded = try format.Capture.parse(bytes);
+    try t.expectEqualStrings("trees", loaded.scenery);
+    try t.expectEqualStrings("", loaded.park_log);
+    try t.expectEqualStrings("mission", loaded.scenario);
+    try t.expectEqualStrings("", loaded.survival);
+    try t.expectEqualStrings("tips", loaded.advisers);
+}
+
 fn sign(bytes: []u8) void {
     const n = bytes.len - 32;
     std.crypto.hash.sha2.Sha256.hash(bytes[0..n], bytes[n..][0..32], .{});

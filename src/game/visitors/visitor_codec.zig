@@ -3,6 +3,18 @@
 //! Reject invalid tags and floating-point values before producing a typed row.
 const std = @import("std");
 
+fn fitsTagByte(comptime T: type) bool {
+    const info = @typeInfo(T).@"enum";
+    if (info.mode == .nonexhaustive)
+        return std.math.minInt(info.tag_type) >= 0 and std.math.maxInt(info.tag_type) <= 255;
+    for (info.field_values) |tag| if (tag < 0 or tag > 255) return false;
+    return true;
+}
+
+fn checkTag(comptime T: type) void {
+    if (!fitsTagByte(T)) @compileError("Controller tags must fit in one byte: " ++ @typeName(T));
+}
+
 pub fn put(w: *std.Io.Writer, value: anytype) !void {
     const T = @TypeOf(value);
     switch (@typeInfo(T)) {
@@ -13,7 +25,7 @@ pub fn put(w: *std.Io.Writer, value: anytype) !void {
             try w.writeInt(@Int(.unsigned, info.bits), @bitCast(value), .little);
         },
         .@"enum" => {
-            comptime std.debug.assert(std.enums.values(T).len <= 256);
+            comptime checkTag(T);
             try w.writeByte(@intCast(@backingInt(value)));
         },
         .optional => {
@@ -39,7 +51,10 @@ pub fn take(comptime T: type, r: *std.Io.Reader) !T {
             if (!std.math.isFinite(v)) return error.InvalidControllerNumber;
             break :blk v;
         },
-        .@"enum" => std.enums.fromInt(T, try r.takeByte()) orelse error.InvalidControllerTag,
+        .@"enum" => blk: {
+            comptime checkTag(T);
+            break :blk std.enums.fromInt(T, try r.takeByte()) orelse error.InvalidControllerTag;
+        },
         .optional => |info| if (try take(bool, r)) try take(info.child, r) else null,
         .array => |info| blk: {
             var result: T = undefined;
@@ -53,6 +68,25 @@ pub fn take(comptime T: type, r: *std.Io.Reader) !T {
         },
         else => @compileError("No binary controller schema for " ++ @typeName(T)),
     };
+}
+
+test "one-byte tags depend on the range of values, including unnamed tags" {
+    const t = std.testing;
+    const Sparse = enum(u16) { first = 0, last = 255 };
+    try t.expect(comptime !fitsTagByte(enum(u16) { first = 0, last = 256 }));
+    try t.expect(comptime !fitsTagByte(enum(i8) { invalid = -1, valid = 0 }));
+    try t.expect(comptime !fitsTagByte(enum(u16) { first, _ }));
+    try t.expect(comptime fitsTagByte(enum(u8) { first, _ }));
+
+    var buf: [1]u8 = undefined;
+    var out = std.Io.Writer.fixed(&buf);
+    try put(&out, Sparse.last);
+    try t.expectEqual(255, buf[0]);
+    var r = std.Io.Reader.fixed(&buf);
+    try t.expectEqual(Sparse.last, try take(Sparse, &r));
+    buf[0] = 1;
+    r = std.Io.Reader.fixed(&buf);
+    try t.expectError(error.InvalidControllerTag, take(Sparse, &r));
 }
 
 test "controller schema refuses every truncation, invalid option, enum and nonfinite number" {

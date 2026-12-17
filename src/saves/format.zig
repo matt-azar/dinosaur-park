@@ -12,6 +12,24 @@ pub const island_magic = "DPSAVE02";
 pub const session_magic = "DPSAVE03";
 pub const Kind = enum { legacy, capture, save };
 
+// Wire order after CAT1. The earlier, mandatory SCN1 holds scenery.
+pub const optional_tags = .{
+    .buildings = "BLD1",
+    .finance = "FIN1",
+    .visits = "VIS1",
+    .operations = "OPS1",
+    .research = "RSR1",
+    .progress = "PRG1",
+    .gates = "GAT1",
+    .park_log = "LOG1",
+    .scenario = "SCN1",
+    .survival = "SVL1",
+    .story = "STY1",
+    .owner = "OWN1",
+    .advisers = "ADV1",
+};
+pub const optional_fields = std.meta.fieldNames(@TypeOf(optional_tags));
+
 pub const Capture = struct {
     kind: Kind,
     seed: u64,
@@ -93,19 +111,9 @@ pub const Capture = struct {
         if (island or (session and in.bufferedLen() != 0)) {
             result.catalog = try section(&in, "CAT1");
             if (result.catalog.len > @import("../integration/catalog.zig").max_bytes) return error.InvalidCatalogSize;
-            result.buildings = try optional(&in, "BLD1");
-            result.finance = try optional(&in, "FIN1");
-            result.visits = try optional(&in, "VIS1");
-            result.operations = try optional(&in, "OPS1");
-            result.research = try optional(&in, "RSR1");
-            result.progress = try optional(&in, "PRG1");
-            result.gates = try optional(&in, "GAT1");
-            result.park_log = try optional(&in, "LOG1");
-            result.scenario = try optional(&in, "SCN1");
-            result.survival = try optional(&in, "SVL1");
-            result.story = try optional(&in, "STY1");
-            result.owner = try optional(&in, "OWN1");
-            result.advisers = try optional(&in, "ADV1");
+            inline for (optional_fields) |field| {
+                @field(result, field) = try optional(&in, @field(optional_tags, field));
+            }
         }
         if (in.bufferedLen() != 0) return error.TrailingParkData;
         return result;

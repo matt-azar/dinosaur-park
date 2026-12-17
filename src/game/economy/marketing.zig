@@ -21,6 +21,13 @@ pub const audiences = [_]AudienceInfo{
     .{ .id = .seniors, .name = "Seniors", .cost = 1000, .draw = 0.12 },
     .{ .id = .wealthy, .name = "The wealthy", .cost = 2500, .draw = 0.12 },
 };
+comptime {
+    if (audiences.len != std.enums.values(Audience).len) @compileError("Every audience needs one campaign offer");
+    for (audiences, 0..) |offer, i| {
+        if (@backingInt(offer.id) != i) @compileError("Wrong campaign index for " ++ @tagName(offer.id));
+    }
+}
+
 pub const durations = [_]u8{ 3, 7, 14 };
 pub const launch_cost = 6000;
 pub const launch_lead = 3;
