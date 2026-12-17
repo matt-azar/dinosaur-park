@@ -39,7 +39,7 @@ fn terrain(i: usize) Brush {
         .bridge_road => .{ .name = "Road bridge", .icon = "g_road", .hint = "Span water between dry banks, 4 wide." },
         .bridge_track => .{ .name = "Tour bridge", .icon = "g_track", .hint = "Span water between dry banks, 2 wide." },
         .remove_bridge => .{ .name = "Lift bridge", .icon = "g_pond", .hint = "Pick one deck tile to lift the span.", .remove = true },
-        .bollard => .{ .name = "Employees Only", .icon = "bollard", .hint = "Restrict a path to staff." },
+        .bollard => .{ .name = "Employees Only", .icon = "bollard", .hint = "Drag across a path to add or remove bollards." },
         .remove_bollard => .{ .name = "Lift bollard", .icon = "bollard", .hint = "Let guests use this path again.", .remove = true },
         .tree => .{ .name = "Tree", .icon = "tree", .hint = "Plant a tree on open ground." },
         .giant_tree => .{ .name = "Giant tree", .icon = "tree_giant", .hint = "Leave room for the canopy." },
@@ -52,9 +52,9 @@ fn terrain(i: usize) Brush {
         .fence => .{ .name = "Fence", .icon = "fence", .hint = "Enclose an exhibit edge by edge." },
         .high_fence => .{ .name = "High fence", .icon = "fence_high", .hint = "Use a taller barrier for security." },
         .remove_fence => .{ .name = "Lift fence", .icon = "fence", .hint = "Open the marked edge.", .remove = true },
-        .gate => .{ .name = "Gate", .icon = "gate", .hint = "Turn two matching fence sections into a gate." },
-        .open_gate => .{ .name = "Open gate", .icon = "gate", .hint = "Let animals through the gate." },
-        .close_gate => .{ .name = "Close gate", .icon = "gate", .hint = "Restore the animal barrier." },
+        .gate => .{ .name = "Gate", .icon = "gate", .hint = "Click a fence to add a gate, or a gate to lift it." },
+        .open_gate => .{ .name = "Open gate", .icon = "gate", .hint = "Open the gate for people and vehicles." },
+        .close_gate => .{ .name = "Close gate", .icon = "gate", .hint = "Close the gate. Animals stay inside either way." },
         .ungate => .{ .name = "Lift gate", .icon = "gate", .hint = "Return a manual gate to fence.", .remove = true },
     };
 }
@@ -290,6 +290,8 @@ fn message(info: anytype, buf: []u8) !Text {
     }
     switch (sel.brush.tool) {
         .rock => return "Right-drag to place rocks. Wheel changes size.",
+        .gate => return if (sel.lifting()) "Right-click to lift the gate and keep the fence." else "Right-click a fence to add a two-panel gate.",
+        .bollard => return if (sel.lifting()) "Right-drag to lift bollards." else "Right-drag to restrict paths to staff.",
         .path, .road, .track => return "Right-drag to build. Routes run east–west first.",
         else => {},
     }
@@ -309,7 +311,7 @@ fn stepper(c: anytype, x: f32, y: f32, w: f32, label: Text, variant: bool) !void
 fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
     const b = sel.brush;
     const a = sel.action();
-    const rotate = b.edge or b.bridge();
+    const rotate = (b.edge and b.tool != .gate) or b.bridge();
     const step_height = sel.round == null and (b.tool == .raise or b.tool == .lower);
     const width: f32 = if (step_height) 118 else if (rotate) 120 else 148;
     if (rotate) try c.button(x + 258, y, 64, 32, if (sel.vertical) "Axis Z" else "Axis X", .rotate, false);

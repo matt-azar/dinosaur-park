@@ -36,7 +36,7 @@ const Brush = struct {
 
     pub fn sizing(b: Brush) enum { fixed, area, width, length, span, rock, grove } {
         return switch (b.tool) {
-            .path, .remove_path, .bollard, .remove_bollard => .width,
+            .path, .remove_path, .remove_bollard => .width,
             .tree, .giant_tree => .grove,
             .clear, .raise, .lower, .smooth, .level => .area,
             .fence, .high_fence, .remove_fence, .open_gate, .close_gate, .ungate => .length,
@@ -121,9 +121,28 @@ pub const Selection = struct {
     plants: ?tree_brush.Plan = null,
     contact: geo.Vec = .{ 0, 0, 0 },
     removal: ?@import("bulldozer.zig").Target = null,
+    direct: ?Action = null,
+
+    /// Choose once for the press. A bollard drag keeps adding or lifting
+    /// even if it crosses already clear or already blocked paths.
+    pub fn point(self: *Selection, s: *const @import("../simulation.zig").Simulation, first: ?*const Selection) void {
+        switch (self.brush.tool) {
+            .gate => self.direct = @import("gate_picker.zig").pick(s, self.contact),
+            .bollard => {
+                const lift = if (first) |start| start.lifting() else park.world.get().map.hasBollard(self.x, self.z);
+                self.direct = .{ .tool = if (lift) .remove_bollard else .bollard, .x = self.x, .z = self.z };
+            },
+            else => {},
+        }
+    }
+
+    pub fn lifting(self: Selection) bool {
+        const op = self.direct orelse return false;
+        return op.tool == .remove_bollard or op.tool == .ungate;
+    }
 
     pub fn paintable(self: Selection) bool {
-        return self.round != null or self.brush.planting() or self.brush.tool == .rock;
+        return self.round != null or self.brush.planting() or self.brush.tool == .rock or self.brush.tool == .bollard;
     }
 
     // The closest parallel edge may be the outside of the last cell.
@@ -133,6 +152,7 @@ pub const Selection = struct {
     }
 
     pub fn action(self: Selection) Action {
+        if (self.direct) |a| return a;
         if (self.drag) |a| return a;
         const b = self.brush;
         const s = self.settings;
@@ -187,7 +207,7 @@ pub const Selection = struct {
 
     pub fn draggable(self: Selection) bool {
         return switch (self.brush.tool) {
-            .giant_tree, .rock, .tree, .gate, .remove_bridge => false,
+            .giant_tree, .rock, .tree, .bollard, .gate, .remove_bridge => false,
             else => true,
         };
     }

@@ -489,6 +489,7 @@ const Scene = struct {
     fn brushSelection(self: *Scene) Selection {
         const m = &park.world.get().map;
         var current = self.editor.selection(m, self.targets());
+        if (self.tools == null) current.point(self.world, if (self.anchor) |*first| first else null);
         if (self.tools == null and current.brush.planting()) {
             current.plants = @import("viewer/tree_brush.zig").plan(m, self.world.scenery.rows, current.action(), current.settings.paint, current.settings.stroke);
             return current;
@@ -751,7 +752,7 @@ const Scene = struct {
         }
         self.editor.aim(m, &self.orbit);
         self.editor.feedback = .applied;
-        self.audio.ui(if (sel.brush.extra == .bulldoze or (self.tools != null and self.tools.?.mode == .demolish)) .bulldoze else .build);
+        self.audio.ui(if (sel.lifting() or sel.brush.extra == .bulldoze or (self.tools != null and self.tools.?.mode == .demolish)) .bulldoze else .build);
     }
 
     /// The finance sheet temporarily covers the cursor. Keep its selection
@@ -1948,6 +1949,7 @@ const Scene = struct {
         if (!sel.draggable() and !sel.paintable()) return;
         self.cursor = pos;
         self.anchor = sel;
+        self.anchor.?.point(self.world, null);
         self.stamp_delay = 0;
         self.stamped = false;
     }
@@ -1966,11 +1968,12 @@ const Scene = struct {
             return;
         }
         self.stamp_delay = 0.08;
-        if (pick.brush.tool == .rock) {
+        if (pick.brush.tool == .rock or pick.brush.tool == .bollard) {
             if (self.stamped and pick.x == start.x and pick.z == start.z) return;
             self.anchor = pick;
         }
         self.stamped = true;
+        if (pick.brush.tool == .bollard and park.world.get().map.hasBollard(pick.x, pick.z) != pick.lifting()) return;
         // A filled patch remains empty for the rest of this drag.
         if (pick.plants) |*trees| if (trees.count == 0) return;
         // Keep a held flatten over level ground silent and free.
