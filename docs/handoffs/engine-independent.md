@@ -1,5 +1,5 @@
 # Independent builds and playable showcase · item 107
-Status: open
+Status: done
 
 ## Done
 
@@ -22,6 +22,8 @@ The detached compact build at `e97dbb60` verified all 4,717 inputs, 12 generated
 The detached build completed on December 17. It used `engine/standalone.sh all OUT --software --tests` followed by `engine/standalone.sh verify OUT`. The second command confirmed 4,717 inputs, 12 generated files and 17 outputs. The separate source archive was streamed back against every digest in `SOURCE.json`. Its entry script retained execute permissions. The model pack contains 170,649,742 bytes, SHA-256 `2becc46b23fbce35fa124f44088fdfc5b3096ab86c129e314ec32c8f646ac273`.
 
 This build contains [three PCM desktop packages](engine-desktop.md#desktop-packages-from-the-same-source) and a [browser site](engine-browser.md). All use the same two islands, 299-entry model library, Zig 0.17.1 and local native module. The optional Vorbis archives were a separate trial. The downloadable channels and Geonomos dependency selection are unchanged. Local copies of the source, receipts, packages and hardware fixtures are under `Zig Preview/Release checks/Candidate - 20d6307b` on dellpc.
+
+The final local folder passed its 3,905-file checksum check. The Linux and web installations matched the archive entry lists and bytes. All four archives included the same two parks and model pack. Launching the delivered Orbit Rex shortcut through the desktop entry opened HQ, played the table and wrote a score and Last visit to the isolated preview profile.
 
 ## Choices made
 

@@ -1,5 +1,5 @@
 # Item 106 · Standalone desktop distribution
-Status: open
+Status: done
 
 Codex@dellpc · December 17, 2026
 

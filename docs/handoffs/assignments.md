@@ -191,7 +191,7 @@ State: done 2026-12-16 (last work commit bef05d9) · Codex@dellpc
 Build a slot service around engine/save.zig. Cover the saves row of the inventory, atomic replacement, duplicate names, corrupt inputs and restart. Prove a generated park and continued visitor itinerary survive. Record in engine-slots.md. See [the feature inventory](../engine-parity.md).
 
 ### item-77 · engine: rendering and lighting
-State: claimed 2026-12-17 · Codex@dellpc
+State: waiting on Matt's Low run or authorization for mjapc (see [packaged measurements](engine-rendering.md#installed-performance))
 Suits: Codex
 Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 
@@ -297,17 +297,17 @@ State: done 2026-12-17 (last work commit 14bfb6ce) · Codex@dellpc
 Matt requested the remaining standalone milestones on December 17. Replace the active Godot export in the standalone model and room pipeline. Use editable neutral sources and source art, maintain provenance and fidelity, regenerate packs in an empty cache including a person, fence, furnished room, wildlife and buildings, check model integrity and compare with the shipping reference. Record in engine-art.md.
 
 ### item-105 · standalone browser build
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit 5421edaf) · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. Prove a playable browser island using the real Zig game, then qualify the browser edition described in the roadmap with input, graphics, sound, text, local persistence and transfer. Exercise the built files in a browser and measure limits. No uploads. Use engine-browser.md.
 
 ### item-106 · independent desktop packages
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit f4067577) · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. Build standalone Linux, Windows and macOS packages with release shaders, library and profile paths, notices and content. Test locally and record target-specific evidence and missing tests in engine-desktop.md. No publication.
 
 ### item-107 · build and check an independent game
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit 7e2420ae) · Codex@dellpc
 
 Matt requested the remaining standalone milestones on December 17. Replace GDScript as the source of the standalone catalog, generate a native playable showcase with the Zig simulation, and provide a clean build including assets, notices and checks. Prove independence from a fresh checkout. Keep shipping inputs and Geonomos boundaries intact. Record in engine-independent.md.
 
