@@ -1089,6 +1089,7 @@ const Scene = struct {
             .block, .scroll, .volume => {},
             else => self.audio.ui(.click),
         }
+        if (a != .map_control and a != .block) ui.map.layers.menu = false;
         if (a != .animal_action and a != .scroll and a != .block) ui.animal.typing = false;
         if (a != .counsel and a != .scroll and a != .block) ui.counsel.typing = false;
         switch (a) {

@@ -154,8 +154,23 @@ pub const Form = struct {
     }
 
     fn back(self: *Form) void {
-        self.focus = null;
-        if (self.changed) self.ask = .discard else self.* = .{};
+        if (self.changed or (self.focus != null and !self.replace)) self.ask = .discard else self.* = .{};
+    }
+
+    fn paste(self: *Form, text: Text) void {
+        var buf: [640]u8 = undefined;
+        var n: usize = 0;
+        for (text) |ch| {
+            const value = if (std.ascii.isWhitespace(ch)) @as(u8, ' ') else ch;
+            if (value == ' ' and (n == 0 or buf[n - 1] == ' ')) continue;
+            if (n == buf.len) {
+                self.notice = "The clipboard text is too long for this field.";
+                return;
+            }
+            buf[n] = value;
+            n += 1;
+        }
+        self.insert(std.mem.trimEnd(u8, buf[0..n], " "));
     }
 
     pub fn keypress(self: *Form, physical: u32) bool {
@@ -167,6 +182,21 @@ pub const Form = struct {
             return true;
         }
         if (!self.typing()) return true;
+        if (physical == sdl.SDLK_A or physical == sdl.SDLK_V) {
+            if (sdl.SDL_GetModState() & (sdl.SDL_KMOD_CTRL | sdl.SDL_KMOD_GUI) != 0) {
+                if (physical == sdl.SDLK_A) {
+                    self.replace = true;
+                    self.cursor = self.used;
+                } else {
+                    const clipboard = sdl.SDL_GetClipboardText();
+                    if (clipboard != null) {
+                        defer sdl.SDL_free(clipboard);
+                        self.paste(std.mem.span(clipboard));
+                    }
+                }
+                return true;
+            }
+        }
         switch (physical) {
             sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER, sdl.SDLK_TAB => {
                 const prior = self.focus.?;
@@ -237,7 +267,6 @@ pub const Form = struct {
             return null;
         }
         if (a == .back) {
-            if (self.focus != null and !self.replace) self.changed = true;
             self.back();
             return null;
         }
@@ -284,7 +313,11 @@ test "design form accepts an active field, updates the goal and confirms deletio
     var form = Form{};
     _ = try form.action(&index, tmp.dir, t.io, .{ .select = .{ .id = .transit } });
     _ = try form.action(&index, tmp.dir, t.io, .{ .field = .title });
-    form.insert("Park café");
+    form.paste(" Park\r\ncafé ");
+    _ = try form.action(&index, tmp.dir, t.io, .back);
+    try t.expectEqual(.discard, form.ask.?);
+    _ = try form.action(&index, tmp.dir, t.io, .cancel);
+    try t.expect(form.typing());
     _ = form.keypress(8);
     form.insert("é route");
     _ = try form.action(&index, tmp.dir, t.io, .{ .number = .riders });

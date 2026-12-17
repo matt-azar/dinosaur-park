@@ -154,7 +154,7 @@ pub fn browse(c: Canvas) !void {
                 try design_ui.fit(c, x + 17, top + 20, inner - 300, tag, 10, if (saved) amber else green, .sans);
                 try c.button(x + width - 299, top + 1, 82, 31, "Details", .{ .challenge = .{ .design = .{ .select = key } } }, false);
                 if (entry.broken) continue;
-                if (saved) try c.button(x + width - 210, top + 1, 91, 31, "Play edit", .{ .challenge = .{ .launch = .{ .id = key.id, .custom = true, .variant = key.variant } } }, false);
+                try c.button(x + width - 210, top + 1, 91, 31, if (saved) "Play edit" else "Play", .{ .challenge = .{ .launch = .{ .id = key.id, .custom = saved, .variant = key.variant } } }, false);
                 try c.button(x + width - 111, top + 1, 96, 31, if (entry.island) "Edit again" else "Edit island", .{ .challenge = .{ .launch = .{ .id = key.id, .edit = true, .custom = saved, .variant = key.variant } } }, saved);
             }
         },
