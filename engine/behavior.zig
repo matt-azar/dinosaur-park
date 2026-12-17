@@ -699,10 +699,8 @@ pub const Routine = struct {
         const open_water = m.isWater(next.x, next.z) and !m.isBridge(next.x, next.z);
         const landing = m.regionOf(next.x, next.z) == home and !m.isBridge(next.x, next.z);
         if ((open_water or landing) and m.mayStep(here.x, here.z, next.x, next.z)) {
-            const body = Animals.bodyOf(d, &shapes);
-            var fences: park.map.Fences = .{};
-            Animals.fencesNear(g, d, body, stride, &fences);
-            const progress = Animals.bodyTo(g, d, body, &fences, x, z, std.math.atan2(dx, dz));
+            const progress = water.sweep(self, x, z, stride, dt);
+            d.speed = progress * amount * animal.hyp(dx, dz) / @max(dt, 0.0001);
             d.y = if (g.regionOf(d.x, d.z) == home) g.roadY(d.x, d.z) else m.water_level;
             if (progress > 0) return;
         }

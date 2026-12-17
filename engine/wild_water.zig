@@ -305,6 +305,21 @@ pub fn moving(d: *const an.Dino) bool {
     };
 }
 
+/// WaterHabitat uses Dinosaur.turn_toward before body_move. A wall may
+/// stop the neck from swinging farther without blocking a step away from
+/// it. Combining a full pivot and the stride made every exit fail there.
+pub fn sweep(self: *Routine, x: f64, z: f64, step: f64, dt: f64) f64 {
+    const d = self.d;
+    const g = self.g;
+    var shapes: [3]park.map.Shape = undefined;
+    const body = an.Animals.bodyOf(d, &shapes);
+    var fences: park.map.Fences = .{};
+    an.Animals.fencesNear(g, d, body, step, &fences);
+    const turn = park.map.wrapPi(std.math.atan2(x - d.x, z - d.z) - d.heading);
+    _ = an.Animals.bodyTo(g, d, body, &fences, d.x, d.z, d.heading + std.math.clamp(turn, -1.6 * dt, 1.6 * dt));
+    return an.Animals.bodyTo(g, d, body, &fences, x, z, d.heading);
+}
+
 // One short stride through an open edge. The body can veto the turn even
 // where the map admits an animal's center, for instance a long tail at a bend.
 fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrived, progress, blocked } {
@@ -324,11 +339,7 @@ fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrived, p
     const bank = p.wild.water.bank;
     if (!m.inBounds(to.x, to.z) or m.isBridge(to.x, to.z) or m.fenced(from.x, from.z, to.x, to.z)) return .blocked;
     if (!m.isWater(to.x, to.z) and m.regionOf(to.x, to.z) != m.regionAt(@rem(bank, m.n), @divTrunc(bank, m.n))) return .blocked;
-    var shapes: [3]park.map.Shape = undefined;
-    const body = an.Animals.bodyOf(d, &shapes);
-    var fences: park.map.Fences = .{};
-    an.Animals.fencesNear(g, d, body, step, &fences);
-    const made = an.Animals.bodyTo(g, d, body, &fences, tx, tz, std.math.atan2(dx, dz));
+    const made = sweep(self, tx, tz, step, dt);
     d.speed = step * made / @max(dt, 0.0001);
     const def = &self.turn.batch.ecology.species[p.wild.species];
     const under = if (p.wild.water.wading) 0.8 * head(p, d) else def.float * size(p, d);

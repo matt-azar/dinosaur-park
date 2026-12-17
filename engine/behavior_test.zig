@@ -283,3 +283,31 @@ test "a sustained route backlog cannot deny the last arrivals water" {
     }
     try expect(std.mem.allEqual(bool, &served, true));
 }
+
+test "a long animal can back out of a fenced pond when it cannot pivot" {
+    defer park.world.shutdown();
+    const m = try exhibit();
+    for (0..12) |z| {
+        if (z < 8) try expect(m.setCell(@intCast(z * side + 13), map.WATER, 0, 0, 0, false));
+        for (13..15) |x| try expect(m.setEdge(1, @intCast(z * (side + 1) + x), map.FENCE_HIGH));
+    }
+    var batch = try Batch.empty(&.{});
+    defer batch.deinit();
+    var row = at(13, 8);
+    row.state = park.animals.DS.DS_RETURN_BANK;
+    row.heading = std.math.pi;
+    row.trunk_front = 1.6;
+    row.trunk_back = 1.6;
+    row.trunk_half = 0.35;
+    row.head_front = 2.2;
+    row.head_half = 0.1;
+    row.tail_back = 2.2;
+    row.tail_half = 0.1;
+    row.neck_at = 1.3;
+    row.tail_at = 1.3;
+    const id = try batch.add(row, .{ .home = pond + side });
+    const d = batch.kernel.dinoRow(id);
+    _ = try run(&batch, 12);
+    try expect(d.z >= 18 and d.x > 26 and d.x < 28);
+    try equal(m.regionOf(13, 9), park.animals.Ground.now().regionOf(d.x, d.z));
+}

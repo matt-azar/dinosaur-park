@@ -96,3 +96,19 @@ Both mission animals carry input through the fixed-step simulation. The pig uses
 Ordinary land hunts include played livestock, even when a mission has only one pig. The rare-herd rule still protects the last breeding animals elsewhere. This is an intentional exception to the population threshold so that the 32 carnivores in A Day in the Reeds can pursue their intended prey. In water the pig replaces the hidden owner in the swimming pursuit. A focused check started with the actual mission herd on seed 8 and moved only the pig to a lake, saved during a swim, reloaded, and observed the Deinosuchus close to under eight meters and end the mission. As the generated terrain differs, this used cell 40,32 in place of the shipping test's 83,84.
 
 The animal controls and skeleton share the six hunting cycles. The Tables Turn waits for jaw contact at 34 percent of a 1.12-second cycle. It checks the runner's current position, approach and clear ground at that point. The mission test saved after five ticks, resumed and caught the runner on tick six. A second trial turned away mid-bite and confirmed the miss consumed a full cycle.
+
+## Injuries and interrupted flight
+
+A hit sends the animal and nearby members of its species away from the source. A grown carnivore can turn toward an exposed owner. The existing animal movement code applies the stagger and limp and heals the leg over time. The live model uses the remaining flinch and hit direction for the same pose on screen and on a headless inspection. A sleeping animal can receive a longer sleep without a second wait.
+
+A Quetzalcoatlus in flight retains its momentum. It dives with weak wingbeats while awake and tumbles with wings still after losing consciousness. The optional DIN1 impact records keep the velocity, elapsed descent, alarm and remaining flinch through a checkpoint. Descent runs at the simulation rate even when ordinary carcass work runs once per second. In Stray, the rescue countdown waits for touchdown.
+
+The two focused `impact` checks in `wild_impact.zig` cover herd flight, charging the owner, limb recovery, a dart in flight, a checkpoint during the drop, waking after landing and a fatal fall. The collar rescue check covers the six-second onset and two minutes for pickup.
+
+## Returning to shore
+
+A long Edmontosaurus in Red Ink got within 0.02 m of its last wading waypoint. Its next turn swung the tail into a fence and every subsequent attempt to leave the pond failed. The animal died of thirst at tick 4,103. The same fault affected a Triceratops in the exhibit.
+
+As in `Dinosaur.turn_toward` and `WaterHabitat.step`, the body turns at up to 1.6 radians per second, then attempts a separate step from the heading it reached. Both sweeps respect the fence. This leaves space for a backwards step when the animal cannot turn all the way around.
+
+The narrow pond in `behavior_test.zig` failed before the change. It now returns the animal to its own bank in 12 ticks. Replaying the same Red Ink plan through tick 7,200 ended in a win with all eight animals alive. A second check using the management controls' actual price increments also finished with all eight alive.
