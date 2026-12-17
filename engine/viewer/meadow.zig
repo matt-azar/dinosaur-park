@@ -38,7 +38,7 @@ fn bloom(out: []Vertex, center: Vec, yaw: f32, rgb: u32) void {
 fn clump(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, reed: bool, flower: ?u32, dry: bool) void {
     const blades: usize = if (reed) 6 else 5;
     const yaw: f32 = @floatCast(rng.float() * tau);
-    const height: f32 = @floatCast(if (reed) rng.range(0.52, 0.90) else rng.range(0.25, 0.47));
+    const height: f32 = @floatCast(if (reed) rng.range(0.52, 0.90) else rng.range(0.19, 0.38));
     const size: f32 = @min(1, @as(f32, @floatCast(m.cellSize())) * 0.69);
     const low: u32 = if (reed) 0x315f4c else if (dry) 0x685f35 else 0x3e5d3a;
     const high: u32 = if (reed) 0x8ba966 else if (dry) 0xc9a559 else 0x93ac58;
@@ -52,17 +52,27 @@ fn clump(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, reed: bool, fl
         const lean: f32 = if (i == 0) 0.036 else @floatCast(if (reed) rng.range(0.08, 0.21) else rng.range(0.14, 0.29));
         const lift: f32 = if (stem) 1.12 else if (i == 0) 1.0 else @floatCast(rng.range(0.56, 0.94));
         const radius: f32 = if (i == 0) 0 else @floatCast(rng.range(0.045, 0.105));
-        const width: f32 = if (stem) 0.021 else if (reed) 0.039 else @floatCast(rng.range(0.048, 0.089));
+        const width: f32 = if (stem) 0.012 else if (reed) 0.027 else @floatCast(rng.range(0.019, 0.036));
         const x = pos[0] + dx * radius * size;
         const z = pos[2] + dz * radius * size;
         const tip = geo.add(pos, .{ dx * lean * size, height * lift, dz * lean * size });
         const hue: u32 = if (i == 0 or i == 3) high else if (reed) 0x60905c else if (dry) 0xa99a5b else 0x6d8f45;
-        out[3 * i ..][0..3].* = .{
-            root(m, x - dz * width, z + dx * width, low),
-            root(m, x + dz * width, z - dx * width, low),
-            vertex(tip, hue, true),
-        };
-        if (stem) bloom(out[blades * 3 ..], tip, yaw, flower.?);
+        const a = root(m, x - dz * width, z + dx * width, low);
+        const b = root(m, x + dz * width, z - dx * width, if (dry) 0x776637 else 0x4b6a37);
+        const end = vertex(tip, hue, true);
+        const base = out[3 * i ..][0..3];
+        if (i == 1 or i == 2) {
+            // Two curving blades break up the straight silhouettes in
+            // walk mode. Keep the lower half rooted as the tips blow.
+            const reach = (lean - radius) * 0.27 * size;
+            const waist = Vec{ x + dx * reach, pos[1] + height * lift * 0.60, z + dz * reach };
+            const edge = Vec{ -dz * width * 0.7, 0, dx * width * 0.7 };
+            const left = vertex(geo.add(waist, edge), if (dry) 0x94793e else 0x4c783d, false);
+            const right = vertex(geo.sub(waist, edge), if (dry) 0xbfa661 else 0x77964e, false);
+            base.* = .{ a, b, left };
+            out[blades * 3 + (i - 1) * 6 ..][0..6].* = .{ left, b, right, left, right, end };
+        } else base.* = .{ a, b, end };
+        if (stem) bloom(out[blades * 3 + 12 ..], tip, yaw, flower.?);
     }
 }
 
@@ -97,7 +107,7 @@ pub fn build(mesh: *geo.Mesh, m: *const cells.Map, seed: u64) !void {
         const density = patch.range(0.46, 0.96);
         const limit = mesh.vertices.items.len + budget;
         for (0..64) |j| {
-            if (limit - mesh.vertices.items.len < 15) break;
+            if (limit - mesh.vertices.items.len < 27) break;
             const k = (start + j * step) % 64;
             const x = bx * 8 + k % 8;
             const z = bz * 8 + k / 8;
@@ -116,7 +126,7 @@ pub fn build(mesh: *geo.Mesh, m: *const cells.Map, seed: u64) !void {
             if (rng.float() > density and !reed) continue;
             const dry = rng.float() < std.math.clamp((shore - 4.0) * 0.049, 0.05, 0.8);
             const flower: ?u32 = if (!reed and !dry and rng.float() < 0.12) color else null;
-            const need: usize = if (reed) 18 else if (flower != null) 27 else 15;
+            const need: usize = if (reed) 30 else if (flower != null) 39 else 27;
             if (need > limit - mesh.vertices.items.len) continue;
             const out = try mesh.vertices.addManyAsSlice(mesh.allocator, need);
             clump(out, m, &rng, .{ wx, @floatCast(ground), wz }, reed, flower, dry);

@@ -12,12 +12,17 @@ float leafFan(vec2 q, float aa) {
     vec2 tile = floor(q);
     float seed = hashPoint(tile);
     vec3 r = fract(seed * vec3(17.13, 47.41, 9.19));
-    vec2 local = fract(q) - vec2(0.5, 0.22) - (r.xy - 0.5) * vec2(0.24, 0.28);
-    float t = local.y * (1.75 + 0.9*r.z);
+    // Tilt each patch independently so a low camera sees scattered
+    // brushwork. Keep each fan inside its own cell, even after rotation.
+    vec2 local = fract(q) - 0.5 - (r.xy - 0.5) * 0.11;
+    vec2 axis = normalize(vec2(r.z-0.5, fract(seed*81.3)-0.498));
+    local = mat2(axis, vec2(-axis.y,axis.x)) * local;
+    local.y += 0.16;
+    float t = local.y * (1.91 + 0.8*r.z);
     float x = local.x - (r.x - 0.5)*0.21*t*t;
     vec3 u = t * vec3(1.36 + 0.24*r.z, 1.0, 1.18 + 0.31*r.y);
     vec3 center = vec3(-0.21, 0.025, 0.19) * u * (1.13 - 0.28*u);
-    vec3 width = vec3(0.053,0.069,0.049) * (1.0 - u*u);
+    vec3 width = vec3(0.036,0.049,0.034) * (1.0 - u*u);
     vec3 d = min(width - abs(x-center), u*0.38);
     float edge = max(d.x, max(d.y, d.z));
     float mask = smoothstep(-aa, aa, edge);
@@ -171,7 +176,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
         float blades = leafFan(clump,pixel*2.0+0.011);
         if (quality >= 2.0)
             blades += 0.64*leafFan(mat2(1.41,-0.76,0.76,1.41)*clump+4.37,pixel*3.2+0.012);
-        fieldTint += vec3(0.41,0.28,0.055) * blades * detail * (1.0-0.55*w.x);
+        fieldTint += vec3(0.29,0.23,0.064) * blades * detail * (1.0-0.55*w.x);
     }
     vec3 tint = mix(fieldTint,vec3(0.072,0.062,0.049)*wash,sand);
     if (stone > 0.0) {

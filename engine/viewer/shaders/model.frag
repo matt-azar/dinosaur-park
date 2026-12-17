@@ -120,5 +120,5 @@ void main() {
     // This preserves the painted skin and fabric detail in direct sunlight.
     vec3 high = max(vec3(0.0), rgb - 0.75);
     rgb = min(rgb,vec3(0.75)) + 0.25 * (1.0 - exp(-4.0*high));
-    pixel = vec4(applyHaze(rgb, toEye, haze, fogStart), alpha);
+    pixel = vec4(applyHaze(rgb, toEye, haze, fogStart, field.z), alpha);
 }

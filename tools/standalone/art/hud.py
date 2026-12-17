@@ -137,6 +137,31 @@ def glyphs(canvas):
     return bottom + 2 * GAP, caps, metrics, bytes(kern)
 
 
+def title_letters(canvas, x, y):
+    # The lobby enlarges capitals to twice the regular HUD's source size.
+    # Use the spare strip at the end of the last icon row for crisp lettering.
+    file, axes = FONTS[2]
+    font = ImageFont.truetype(ASSETS / "fonts" / file, 144, layout_engine=ImageFont.Layout.RAQM)
+    font.set_variation_by_axes(axes)
+    letters = "DINOSAURPK"
+    result = [
+        f'pub const title_letters = "{letters}";',
+        f'pub const title_cap = {-font.getbbox("H", anchor="ls")[1]};',
+        "pub const title_glyphs = [_][7]f32{",
+    ]
+    for letter in letters:
+        mask, (left, top) = font.getmask2(letter, mode="L", anchor="ls")
+        w, h = mask.size
+        if x + w + GAP > WIDTH or h > SIDE:
+            raise ValueError("Title letters no longer fit the HUD texture")
+        alpha = Image.frombytes("L", (w, h), bytes(mask))
+        canvas.paste(Image.merge("RGBA", (alpha,) * 4), (x, y))
+        metrics = (x, y, w, h, left, top, int(font.getlength(letter) * 64))
+        result.append("    .{ " + ", ".join(map(str, metrics)) + " },")
+        x += w + GAP * 2
+    return result + ["};"]
+
+
 def atlas():
     if not features.check("raqm"):
         raise ValueError("The font atlas needs Pillow with libraqm. Use the pinned Linux wheel.")
@@ -148,7 +173,9 @@ def atlas():
     for i, (name, image) in enumerate(icons()):
         names.append(name)
         canvas.paste(image, (GAP + i % columns * pitch, row + i // columns * pitch))
-    height = (row + (len(names) - 1) // columns * pitch + SIDE + GAP + 3) & ~3
+    last, column = divmod(len(names) - 1, columns)
+    letters = title_letters(canvas, GAP + (column + 1) * pitch, row + last * pitch)
+    height = (row + last * pitch + SIDE + GAP + 3) & ~3
     if height > canvas.height:
         raise ValueError("Icons no longer fit the HUD texture")
     lines = [
@@ -160,6 +187,7 @@ def atlas():
         f"pub const row = {row};",
         "pub const caps = [_]f32{ " + ", ".join(map(str, caps)) + " };",
         "pub const extra = [_]u21{ " + ", ".join(repr(c) for c in EXTRA) + " };",
+        *letters,
         "pub const icons = [_][]const u8{",
     ]
     lines.extend(f'    "{name}",' for name in names)

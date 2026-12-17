@@ -205,12 +205,20 @@ pub const State = struct {
 };
 
 fn wordmark(c: hud.Canvas, x: f32, y: f32, line: Text) !void {
+    const atlas = @import("atlas.zig");
+    const scale = 60 / @as(f32, atlas.title_cap);
     var pen = x;
-    for (0..line.len) |i| {
-        const letter = line[i..][0..1];
-        try c.text(pen + 3, y + 4, letter, 60, 0x050705);
-        try c.text(pen, y, letter, 60, gold);
-        pen += c.bodyWidth(letter, 60) + 12;
+    for (line) |letter| {
+        const i = std.mem.indexOfScalar(u8, atlas.title_letters, letter) orelse unreachable;
+        const g = atlas.title_glyphs[i];
+        const tex = [4]f32{ g[0] - 2, g[1] - 2, g[2] + 4, g[3] + 4 };
+        const left = pen + (g[4] - 2) * scale;
+        const top = y + 60 + (g[5] - 2) * scale;
+        const w = tex[2] * scale;
+        const h = tex[3] * scale;
+        try font.quad(c.mesh, c.width, c.height, .{ left + 3, top + 4, w, h }, tex, 0x050705);
+        try font.quad(c.mesh, c.width, c.height, .{ left, top, w, h }, tex, gold);
+        pen += g[6] * (scale / 64) + 12;
     }
 }
 
