@@ -48,6 +48,21 @@ pub fn ask(ui: *Ui, s: *Sim, text: Text, x: f64, z: f64) !void {
     ui.typing = true;
 }
 
+pub fn reason(err: anyerror) Text {
+    return switch (err) {
+        error.AdviceExpired, error.QuoteChanged => "The park changed. Check Dave's latest recommendation.",
+        error.OccupiedByResident => "Someone is crossing the gap. Try again when it is clear.",
+        error.InvalidEntranceFront => "Keep the entrance path clear before repairing the fence.",
+        error.AlreadyDispatched => "A crew has already taken this job.",
+        error.NoRangers => "Staff a Ranger Station first.",
+        error.ParkClosed => "Open the park before starting a campaign or launch.",
+        error.ClosedForInvestigation => "Check the story objectives before reopening.",
+        error.CampaignRunning => "That campaign is already running.",
+        error.LaunchPending => "Wait for the scheduled launch first.",
+        else => @import("development.zig").reason(err),
+    };
+}
+
 pub fn click(ui: *Ui, s: *Sim, action: Action) !Effect {
     const data = s.catalog.?.data();
     switch (action) {
@@ -208,12 +223,21 @@ const Row = struct {
 fn actions(b: *Body, intent: Intent, target: advice.Target, panel: ?advice.Panel, item: ?*const advice.Card, dismiss: bool) !void {
     var r = Row{ .b = b, .end = b.w - if (dismiss) @as(f32, 91) else 10 };
     if (item) |card| {
-        try r.choice(card.action.label(), .{ .counsel = .{ .accept = card.id() } }, true);
+        var buf: [80]u8 = undefined;
+        const label = switch (card.action) {
+            .repair, .upgrade, .fence_repair, .campaign, .mascot, .launch => try print(&buf, "{s}    ${d}{s}", .{ card.action.label(), card.cost, if (card.action == .campaign) @as(Text, "/day") else "" }),
+            else => card.action.label(),
+        };
+        try r.choice(label, .{ .counsel = .{ .accept = card.id() } }, true);
+        if (card.issue == .campaign or card.issue == .launch or card.issue == .mascot)
+            try r.choice("Marketing", .marketing, false);
+        if (card.issue == .fence_repair or card.issue == .contracts)
+            try r.choice("Staff", .{ .key = 'j' }, false);
     } else if (panel) |p| {
         try r.choice((advice.Recommendation{ .panel = p }).label(), .{ .counsel = .{ .panel = p } }, true);
     }
     if (target.kind != .none) try r.choice("Show me", .{ .counsel = .{ .show = target } }, false);
-    if (intent == .fee or intent == .prices or intent == .gates or (item != null and (item.?.issue == .fee or item.?.issue == .price or item.?.issue == .open))) {
+    if (intent == .fee or intent == .prices or intent == .gates or (item != null and (item.?.issue == .fee or item.?.issue == .price or item.?.issue == .open or item.?.issue == .close))) {
         try r.choice("Park & Tickets", .report, false);
     }
     if (layer(intent, item)) |mode| {

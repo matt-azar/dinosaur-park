@@ -299,7 +299,8 @@ fn nearest(s: *const Sim, q: advice.Ask, e: *Exchange, i: ?u16) void {
         if (down == 0) return e.add("No repairs are needed here.", .{});
         e.add("A mechanic can help, or a contractor costs ${d}. ", .{data.settings.contractor_cost});
         const cards = advice.list(s, .dave);
-        for (cards.items()) |*card| if (card.issue == .repairs and card.target.id == e.target.id) {
+        for (cards.items()) |*card| if ((card.issue == .repairs and card.target.id == e.target.id) or card.issue == .contracts) {
+            if (card.issue == .contracts) e.add("{s} ", .{card.line.text()});
             e.advice = card.id();
             break;
         };
@@ -347,7 +348,14 @@ fn fences(s: *const Sim, e: *Exchange) void {
         e.add("Gates are two sections wide. We have {d} manual gate records and {d} open sections. A gate allows staff and vehicles through without opening the whole enclosure to animals. Keep roads clear on both sides.", .{ h.hand, h.opened });
     } else {
         e.add("{d} basic and {d} high-security fence sections. {d} damaged, {d} gaps. Close the loop around a pen. Basic sections cost ${d}. Strong fences hold {d} against {d} for basic ones.", .{ basic, strong, damage, gaps, data.settings.cost_fence, strengths[1], strengths[0] });
-        if (gaps + damage > 0) e.add(" Maintenance crews can mend these sections when they can reach them.", .{});
+        const list = advice.list(s, .dave);
+        for (list.items()) |*card| if (card.issue == .fence_repair or (card.issue == .fence and damage + gaps == 0)) {
+            e.advice = card.id();
+            e.target = card.target;
+            e.add(" {s}", .{card.line.text()});
+            return;
+        };
+        if (gaps + damage > 0) e.add(" A mechanic can mend reachable sections. You can also drag the matching fence over damaged or missing sections.", .{});
     }
 }
 

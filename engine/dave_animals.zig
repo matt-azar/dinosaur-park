@@ -116,7 +116,7 @@ fn recommendation(s: *const Sim, e: *Exchange) void {
     const items = advice.list(s, .dave);
     for (items.items()) |*item| {
         if (item.target.kind != .animal or item.target.id != e.target.id) continue;
-        if (item.issue != .escape and item.issue != .illness and item.issue != .thirst and item.issue != .hunger) continue;
+        if (item.issue != .escape and item.issue != .close and item.issue != .fence and item.issue != .illness and item.issue != .thirst and item.issue != .hunger) continue;
         e.advice = item.id();
         e.add(" {s}", .{item.line.text()});
         return;

@@ -283,14 +283,31 @@ fn order(_: void, lhs: u32, rhs: u32) bool {
     return if (x.x == y.x) x.z < y.z else x.x < y.x;
 }
 
+/// Dave and the inspector must agree on the parts of a divider that
+/// belong to an exhibit, including continuations across a pond.
+pub fn exhibitOffer(s: *const Sim, region: i32) !?Quote {
+    var arena = std.heap.ArenaAllocator.init(s.allocator);
+    defer arena.deinit();
+    const p = Planes.read(s.input.map);
+    const set = try perimeter(arena.allocator(), p, region);
+    const total = set.survey(p);
+    if (total.ordinary() == 0) return null;
+    return .{ .edge = set.ids.items[0], .region = region, .stamp = s.input.graph_version, .cost = total.price(s) };
+}
+
 pub fn upgrade(s: *Sim, q: Quote) !void {
     // Finish commands already on this tick before checking the quote.
     try s.flush();
-    if (s.input.graph_version != q.stamp) return error.QuoteChanged;
-    _ = section(s, q.edge) orelse return error.NoFence;
     var arena = std.heap.ArenaAllocator.init(s.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    try s.submit(.{ .edit = try upgradePlan(s, q, arena.allocator()) });
+}
+
+/// The caller owns the scratch arena and submits one transaction. An
+/// adviser is already executing a command, so must never flush the queue.
+pub fn upgradePlan(s: *const Sim, q: Quote, a: Allocator) ![]const edit.Action {
+    if (s.input.graph_version != q.stamp) return error.QuoteChanged;
+    _ = section(s, q.edge) orelse return error.NoFence;
     const e = Edge.decode(q.edge);
     const p = Planes.read(s.input.map);
     var set: Set = .{};
@@ -328,5 +345,5 @@ pub fn upgrade(s: *Sim, q: Quote) !void {
         if (actions.items.len == edit.max_actions) return error.InvalidEditCount;
         try actions.append(a, .{ .tool = .high_fence, .axis = part.axis, .x = @intCast(part.x), .z = @intCast(part.z) });
     }
-    try s.submit(.{ .edit = actions.items });
+    return actions.items;
 }

@@ -195,6 +195,10 @@ pub const Issue = enum {
     fence,
     contracts,
     preservation,
+    close,
+    fence_repair,
+    campaign,
+    mascot,
 };
 
 pub const Recommendation = union(enum) {
@@ -212,6 +216,12 @@ pub const Recommendation = union(enum) {
     dispatch: @import("operations.zig").Dispatch,
     clear: i32,
     plant: i32,
+    close,
+    fence_repair,
+    upgrade: @import("visitor_fence.zig").Quote,
+    campaign: @import("marketing.zig").Audience,
+    launch: u16,
+    mascot: u16,
 
     pub fn label(self: Recommendation) Text {
         return switch (self) {
@@ -233,8 +243,14 @@ pub const Recommendation = union(enum) {
             .expedition => "Send team",
             .project => "Develop",
             .incubate => "Incubate",
-            .repair => "Repair",
-            .dispatch => "Send help",
+            .repair => |id| if (id == 0) "Call contractors" else "Repair",
+            .close => "Close the park",
+            .fence_repair => "Repair fences",
+            .upgrade => "Upgrade fence",
+            .campaign => "Run for 7 days",
+            .launch => "Announce",
+            .mascot => "Choose mascot",
+            .dispatch => |job| if (job.task == .rescue) "Send a ranger" else "Send help",
             .clear => "Clear trees",
             .plant => "Plant trees",
         };
@@ -243,9 +259,10 @@ pub const Recommendation = union(enum) {
         return switch (self) {
             .price => |p| if (p.kind == null) 1.5 else 1,
             .staff => 0.5,
-            .study, .project, .repair, .dispatch => 0.25,
+            .study, .project, .repair, .fence_repair, .upgrade => 0.25,
+            .campaign, .launch, .mascot => 1,
             .expedition => 0.01,
-            .open => 0.02,
+            .open, .close => 0.02,
             else => 0.1,
         };
     }
@@ -470,6 +487,7 @@ pub fn inspect(s: *const Simulation, out: *Writer) !void {
 test {
     _ = questions;
     _ = @import("dave.zig");
+    _ = @import("adviser_safety.zig");
 }
 
 test "Dave reads every reference prompt without changing the world and rechecks orders" {

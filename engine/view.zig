@@ -1232,7 +1232,7 @@ const Scene = struct {
                     ui.range.shelf = tool;
                 }
             },
-            .counsel => |action| self.counselAction(action) catch |err| ui.message(@import("viewer/development.zig").reason(err)),
+            .counsel => |action| self.counselAction(action) catch |err| ui.message(counsel.reason(err)),
             .file => |action| {
                 files.act(self, action) catch |err| files.report(self, err);
                 if (ui.at_title and action == .back) try self.backToMenu();
@@ -1627,7 +1627,7 @@ const Scene = struct {
         const field = &ui.counsel;
         const w = self.world;
         switch (try counsel.click(field, w, act)) {
-            .none => {},
+            .none => if (act == .accept) ui.message("Recommendation applied."),
             .focus => field.typing = true,
             .ask => {
                 try counsel.ask(field, w, field.buffer[0..field.used], self.orbit.target[0], self.orbit.target[2]);

@@ -17,6 +17,7 @@ const Target = advice.Target;
 const Action = advice.Recommendation;
 const trees = @import("adviser_exhibits.zig");
 const exhibits = @import("exhibits.zig");
+const safety = @import("adviser_safety.zig");
 
 pub fn building(s: *const Simulation, key: Text) ?buildings.Entry {
     const data = s.catalog.?.data();
@@ -38,7 +39,7 @@ fn suggest(s: *const Simulation, l: *List, issue: advice.Issue, key: Text, prior
     l.add(issue, kind, priority, .{}, .{ .build = kind }, @intCast(@min(cost, std.math.maxInt(u32))), "{s} A {s} costs ${d}.", .{ reason, b.name, cost });
 }
 
-fn setup(s: *const Simulation, l: *List, table: *const exhibits.State) void {
+fn setup(s: *const Simulation, l: *List, table: *const exhibits.State, safe: bool) void {
     if (building(s, "park_hq") == null) return suggest(s, l, .headquarters, "park_hq", 3, "Start with a headquarters for the staff.");
     if (table.cards.items.len == 0 and building(s, "hatchery") == null) return suggest(s, l, .hatchery, "hatchery", 3, "A hatchery lets the park raise its first dinosaur.");
     const data = s.catalog.?.data();
@@ -66,7 +67,7 @@ fn setup(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     }
     if (building(s, "entrance") == null) return suggest(s, l, .gate, "entrance", 3, "Connect a guest path to your exhibits.");
     const ledger = &s.economy.?;
-    if (!s.buildings.open and s.buildings.count(data, .hq, s.time.tick) > 0 and s.buildings.count(data, .entrance, s.time.tick) > 0) {
+    if (safe and !@import("story.zig").shut(s) and !s.buildings.open and s.buildings.count(data, .hq, s.time.tick) > 0 and s.buildings.count(data, .entrance, s.time.tick) > 0) {
         if (d.displayed == 0) {
             l.add(.open, 0, 2, .{}, .open, 0, "The gate can open. Guests cannot see our animals right now. Run a path along the fence so the animals draw visitors.", .{});
         } else l.add(.open, 0, 2, .{}, .open, 0, "The gate is closed. With {d} animals on display, admission is ${d} per adult.", .{ d.displayed, ledger.prices.fee });
@@ -92,13 +93,8 @@ fn demand(s: *const Simulation, l: *List, table: *const exhibits.State) void {
         const price = @max(anchor, book.prices.fee * 9 / 10);
         l.add(.fee, price, 2, .{}, .{ .price = .{ .value = price } }, 0, "The ${d} ticket holds back demand. Try ${d} while there is space at the gate.", .{ book.prices.fee, price });
     }
-    if (draw.displayed > 0 and totals.admissions >= 10 and s.buildings.open and s.visits.count() < draw.cap and book.cash >= 4500 and s.visits.market.cost(s.time.tick) == 0)
+    if (!@import("adviser_market.zig").survey(s, l) and draw.displayed > 0 and totals.admissions >= 10 and s.visits.count() < draw.cap and book.cash >= 4500 and s.visits.market.cost(s.time.tick) == 0)
         l.add(.demand, 0, 0, .{}, .{ .panel = .marketing }, 0, "We have {d} guests with room for about {d}. Consider a campaign once the exhibits are ready.", .{ s.visits.count(), draw.cap });
-    for (s.buildings.rows.items) |e| {
-        if (!e.broken or s.ops.repairing(e.id)) continue;
-        const b = e.definition(data);
-        l.add(.repairs, e.id, 2, .{ .kind = .building, .id = e.id }, .{ .repair = e.id }, 0, "The {s} is broken. Guests cannot use it until the repair is complete.", .{b.name});
-    }
     const bill = economy.projected(s);
     for (std.enums.values(payroll.Role)) |role| {
         if (role.permanent()) continue;
@@ -128,6 +124,10 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     const herd = &pop.herd;
     const data = s.catalog.?.data();
     const vet = building(s, "ranger_station");
+    const ranger = @import("dispatch_ranger.zig");
+    const staffed = for (s.ops.actors.items) |crew| {
+        if (crew.duty.post.role == .ranger) break true;
+    } else false;
     for (herd.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;
         const d = herd.kernel.dinoRow(i);
@@ -143,7 +143,12 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
             continue;
         }
         if (@import("wildlife.zig").escaped(s, animal)) {
-            l.add(.escape, serial, 3, target, .{ .panel = .dinosaurs }, 0, "{s} #{d} is loose. Keep guests away, secure the enclosure and recall the animal.", .{ species.name, serial });
+            if (ranger.reserved(s, animal)) continue;
+            if (staffed and ranger.ready(s, animal) and d.state != park.animals.DS.DS_SLEEP) {
+                l.add(.escape, serial, 3, target, .{ .dispatch = .{ .task = .rescue, .subject = animal } }, data.settings.tranq_cost, "{s} #{d} is loose. Send a ranger to tranquilize it for ${d} and take it home. Secure the enclosure first.", .{ species.name, serial, data.settings.tranq_cost });
+            } else if (vet == null) {
+                suggest(s, l, .escape, "ranger_station", 3, "A dinosaur is loose. The ranger team can bring it home.");
+            } else l.add(.escape, serial, 3, target, .{ .panel = .staff }, 0, "{s} #{d} is loose. Secure the enclosure and check ranger access.", .{ species.name, serial });
             continue;
         }
         const sick = @as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0;
@@ -216,10 +221,10 @@ fn science(s: *const Simulation, l: *List) void {
 pub fn survey(s: *const Simulation, l: *List) void {
     var preview = exhibits.Preview.read(s);
     defer preview.deinit();
-    if (l.role == .dave) {
-        if (!s.isReserve() and !s.buildings.open) setup(s, l, preview.table());
-        if (!s.isReserve() and s.buildings.open) demand(s, l, preview.table());
-    } else if (!s.isReserve()) science(s, l);
+    if (l.role == .dave and !s.isReserve()) {
+        const safe = safety.survey(s, l);
+        if (s.buildings.open) demand(s, l, preview.table()) else setup(s, l, preview.table(), safe);
+    } else if (l.role == .paula and !s.isReserve()) science(s, l);
     animals(s, l, preview.table());
 }
 
@@ -230,10 +235,17 @@ pub fn execute(s: *Simulation, item: *const advice.Card, id: u64) anyerror!void 
             if (data.buildings[kind].items.len != 0) return @import("adviser_business.zig").resetShop(s, kind, id);
         }
     }
+    var arena = std.heap.ArenaAllocator.init(s.allocator);
+    defer arena.deinit();
     var planting: trees.Plan = undefined;
     const action: command.Action = switch (item.action) {
         .none, .panel, .build => return error.NoDirectAction,
-        .open => .{ .open = true },
+        .open, .close => .{ .open = item.action == .open },
+        .fence_repair => .{ .edit = try safety.repairPlan(s, item, arena.allocator()) },
+        .upgrade => |q| .{ .edit = try @import("visitor_fence.zig").upgradePlan(s, q, arena.allocator()) },
+        .campaign => |audience| .{ .marketing = .{ .campaign = .{ .audience = audience, .days = 7 } } },
+        .launch => |i| .{ .marketing = .{ .launch = .{ .kind = .species, .key = data.species[i].id } } },
+        .mascot => |i| .{ .marketing = .{ .mascot = data.species[i].id } },
         .staff => |hire| .{ .staff = hire },
         .price => |offer| .{ .price = .{ .key = if (offer.kind) |kind| data.buildings[kind].id else "entrance", .value = @floatFromInt(offer.value) } },
         .study => |i| .{ .study = data.paleo[i].id },

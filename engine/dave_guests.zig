@@ -15,6 +15,19 @@ const Analysis = @import("questions.zig").Analysis;
 const Exchange = advice.Exchange;
 const Text = []const u8;
 
+// Only offer a seven-day order from a reply about that same audience
+// and duration. A request for three days still opens the ordinary controls.
+fn linkPromotion(s: *const Sim, e: *Exchange, issue: advice.Issue, audience: ?market.Audience) void {
+    const cards = advice.list(s, .dave);
+    for (cards.items()) |*item| {
+        if (item.issue != issue) continue;
+        if (audience) |a| if (item.action.campaign != a) continue;
+        e.advice = item.id();
+        e.add(" {s}", .{item.line.text()});
+        return;
+    }
+}
+
 fn marketing(s: *const Sim, a: *const Analysis, e: *Exchange) void {
     const data = s.catalog.?.data();
     const m = &s.visits.market;
@@ -25,6 +38,7 @@ fn marketing(s: *const Sim, a: *const Analysis, e: *Exchange) void {
         if (m.mascot) |i| e.add("{s} is our mascot. Its pull is {d:.0}% of the most watched species. ", .{ data.species[i].name, m.mascotPull() * 100 });
         if (promotion.mostPopular(s)) |i| e.add("{s} gets the most attention. ", .{data.species[i].name});
         e.add("Choose a species on display for ${d}. A Souvenir Shop sells the merchandise.", .{market.mascot_cost});
+        linkPromotion(s, e, .mascot, null);
         return;
     }
     if (a.any("billboard billboards sign signs")) {
@@ -35,6 +49,7 @@ fn marketing(s: *const Sim, a: *const Analysis, e: *Exchange) void {
     }
     if (a.any("launch launches announce announcement")) {
         if (m.launch) |l| e.add("{s} has a launch on day {d}. {s}", .{ l.item.name(data), l.day, if (l.item.ready(s)) @as(Text, "It's ready.") else "It still needs to be on display by that morning." }) else e.add("Announce a new attraction or species {d} days ahead for ${d}. Have it ready by launch morning for 50% more visitors and favorable press. A missed launch costs 10 reputation points.", .{ market.launch_lead, market.launch_cost });
+        linkPromotion(s, e, .launch, null);
         return;
     }
     if (a.any("headlines news papers reputation press publicity")) {
@@ -49,19 +64,22 @@ fn marketing(s: *const Sim, a: *const Analysis, e: *Exchange) void {
             n += 1;
         }
         if (n == 0) e.add("Nothing has reached the papers yet.", .{});
+        if (m.reputation < 35) linkPromotion(s, e, .campaign, null);
         return;
     }
     const audiences = [_]Text{ "family families children kids", "thrill thrills thrillseekers thrillseeking", "nature natural lovers", "learner learners students educational", "seniors senior elderly", "wealthy rich luxury" };
     for (market.audiences, audiences) |row, aliases| {
         if (!a.any(aliases)) continue;
-        const duration = a.firstNumber() orelse 3;
+        const duration = a.firstNumber() orelse 7;
         if (duration != 3 and duration != 7 and duration != 14) return e.add("Campaigns last 3, 7 or 14 days. {s} costs ${d} a day.", .{ row.name, row.cost });
         e.add("{s} costs ${d} a day, ${d} over {d} days. We pay at the start and each morning while active. A partial day can add a payment. ", .{ row.name, row.cost, duration * row.cost, duration });
         if (m.running(row.id, tick)) e.add("The current run has {d} days left at {d:.0}% strength.", .{ m.daysLeft(row.id, tick, day), 100 * m.strength(row.id, tick, day) }) else if (!s.buildings.open) e.add("Open the park first.", .{}) else e.add("It can bring up to {d:.0}% more visitors after half a day.", .{100 * row.draw});
+        if (duration == 7) linkPromotion(s, e, .campaign, row.id);
         return;
     }
     e.add("We spend ${d} a day on campaigns. Reputation is {d:.0}/100. Marketing multiplies attendance by {d:.2}. ", .{ m.cost(tick), m.reputation, market.drawFactor(s) });
     if (a.any("campaigns campaign advertising ads advertise")) for (market.audiences) |row| e.add("{s} ${d} per day. ", .{ row.name, row.cost });
+    if ((a.firstNumber() orelse 7) == 7) linkPromotion(s, e, .campaign, null);
 }
 
 fn reviews(s: *const Sim, e: *Exchange) void {
@@ -145,7 +163,7 @@ fn safety(s: *const Sim, e: *Exchange) void {
         const bill = economy.projected(s);
         e.add("We have {d} guards, {d} rangers and {d} First Aid clinics. {d} incidents recorded, {d} resolved, {d} expired. {d} recent reviews mention safety.", .{ bill.filled.get(.security), bill.filled.get(.ranger), s.buildings.count(data, .clinic, s.time.tick), stats.incidents, stats.resolved, stats.expired, s.visits.feedback.summary().said(.unsafe) });
         const cards = advice.list(s, .dave);
-        for (cards.items()) |*item| if (item.issue == .escape or item.issue == .illness or item.issue == .safety) {
+        for (cards.items()) |*item| if (item.issue == .close or item.issue == .escape or item.issue == .illness or item.issue == .safety) {
             e.target = item.target;
             e.advice = item.id();
             e.add(" {s}", .{item.line.text()});

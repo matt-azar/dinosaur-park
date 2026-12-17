@@ -58,7 +58,7 @@ pub const Edge = struct {
         return contains(g.hand, e.id()) or e.automatic(g);
     }
 
-    fn check(e: Edge, g: *const Grid, manual: bool) !void {
+    fn check(e: Edge, g: anytype, manual: bool) !void {
         const sides = e.cells(g.h.n);
         var deck: u8 = 0;
         for (sides) |side| {
@@ -85,6 +85,56 @@ pub const Edge = struct {
         const b = sides[1] orelse return;
         if (g.built[a] != 0 and g.built[b] != 0) return error.FenceThroughBuilding;
         if (g.path[a] != 0 and g.path[b] != 0) return error.FenceAcrossPath;
+    }
+};
+
+/// A quote for a collapsed edge uses the same constraints as rebuilding
+/// it with the brush. Borrow the already validated MAP1 planes so opening
+/// the Manager does not allocate an editable copy of the entire island.
+pub const Site = struct {
+    const Header = @import("world.zig").Header;
+    h: Header,
+    water: []const u8,
+    path: []const u8,
+    road: []const u8,
+    track: []const u8,
+    bridge: []const u8,
+    built: []const u8,
+    manual: []const u8,
+
+    pub fn read(bytes: []const u8) Site {
+        var r = std.Io.Reader.fixed(bytes);
+        const h = r.takeStruct(Header, .little) catch unreachable;
+        const n = h.n * h.n;
+        const layers = bytes[@sizeOf(Header) + 4 * (h.n + 1) * (h.n + 1) ..];
+        const gates = bytes[h.fenceOffset() + 10 * h.n * (h.n + 1) ..];
+        return .{
+            .h = h,
+            .water = layers[0..n],
+            .path = layers[n..][0..n],
+            .road = layers[2 * n ..][0..n],
+            .track = layers[3 * n ..][0..n],
+            .bridge = layers[5 * n ..][0..n],
+            .built = layers[8 * n ..][0..n],
+            .manual = gates[0 .. 8 * h.hand],
+        };
+    }
+
+    fn hand(self: *const Site, id: i64) bool {
+        var lo: usize = 0;
+        var hi: usize = self.h.hand;
+        while (lo < hi) {
+            const at = lo + (hi - lo) / 2;
+            const key = std.mem.readInt(i64, self.manual[8 * at ..][0..8], .little);
+            if (key == id) return true;
+            if (key < id) lo = at + 1 else hi = at;
+        }
+        return false;
+    }
+
+    pub fn repairable(self: *const Site, edge: Edge) bool {
+        edge.check(self, self.hand(edge.id())) catch return false;
+        return true;
     }
 };
 

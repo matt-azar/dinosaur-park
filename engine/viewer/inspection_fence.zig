@@ -94,7 +94,15 @@ fn status(b: *Body, s: *const Sim, id: u32, part: fences.Section) !void {
         try note(b, try print(&buf, "{s}    •    Parts ${d}", .{ if (o.worker != null) @as(Text, "Mechanic assigned") else "On the repair list", cost }), teal);
     }
     if (!staffed) {
-        try note(b, "Staff a Maintenance Workshop to repair fences.", dim);
+        try note(b, "Staff a Maintenance Workshop for automatic repairs or drag the matching fence over this section.", dim);
+        if (s.buildings.count(s.catalog.?.data(), .maintenance, s.time.tick) == 0) {
+            const tips = @import("../advisers.zig").list(s, .dave);
+            for (tips.items()) |*item| if (item.issue == .fence_repair) {
+                try note(b, "Dave can arrange immediate repairs across the park.", teal);
+                try button(b, try print(&buf, "Review all fence repairs    ${d}", .{item.cost}), .advice, true);
+                break;
+            };
+        }
         try button(b, "View staff", .{ .key = 'j' }, true);
     } else if (order == null) {
         try button(b, try print(&buf, "Request a mechanic    ${d}", .{cost}), .{ .fence_control = .{ .mend = id } }, true);
