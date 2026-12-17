@@ -125,6 +125,7 @@ const Options = struct {
             } else return error.InvalidArguments;
         }
         if (i != args.len or (opts.mode == .shot and opts.shot.output == null)) return error.InvalidArguments;
+        if (opts.mode != .shot and (opts.shot.fov != null or opts.shot.light_time != null)) return error.InvalidArguments;
         return opts;
     }
 };
@@ -163,6 +164,7 @@ pub const Scene = struct {
     models: ?*Library = null,
     room_elapsed: f32 = 0,
     overlay: bool = true,
+    capture: ?Shot = null,
     editor: Editor = .{},
     tools: ?Tools = null,
     finances: ?finance.Panel = null,
@@ -618,6 +620,7 @@ pub const Scene = struct {
             const t = 1 - self.ui.desktop.approach;
             self.orbit.target[0] += 0.38 * t * t;
         }
+        if (self.capture) |shot| shot.apply(&self.orbit);
         var camera = self.orbit.camera(aspect);
         const settings = &self.ui.settings;
         const quality = settings.quality;
@@ -625,9 +628,12 @@ pub const Scene = struct {
         const sim_time = self.world.time;
         const seconds = (@as(f64, @floatFromInt(sim_time.tick % (4096 * 15))) + sim_time.alpha()) / 15;
         camera.details = .{ @floatCast(seconds), @floatFromInt(quality), @floatCast(park.world.get().map.cellSize()), 0 };
-        // Reference captures have no park clock or trading day. Preserve the
-        // original daylight for those and use the ledger day on built islands.
-        if (self.world.catalog) |*cat| {
+        // A comparison can pose clear outdoor light without moving any
+        // visitors or changing the weather in the saved simulation.
+        const fixed_sun = if (self.capture) |shot| shot.light_time else null;
+        if (fixed_sun) |phase| {
+            @import("viewer/sun.zig").illuminate(&camera, phase);
+        } else if (self.world.catalog) |*cat| {
             const day = @import("economy.zig").dayTicks(cat.data());
             const reserve = @import("reserve.zig");
             const wild = self.world.isReserve();
@@ -2884,7 +2890,8 @@ pub const Scene = struct {
     /// Read the actual color target. Hold the camera and time still to
     /// distinguish the residents' pixels from changes to the HUD or viewpoint.
     fn photograph(self: *Scene, a: Allocator, io: std.Io, shot: Shot, start_ns: u64) !void {
-        shot.apply(&self.orbit);
+        self.capture = shot;
+        defer self.capture = null;
         self.overlay = shot.hud;
         const before = try self.world.digest(a);
         const pixels = try a.alloc(u8, @as(usize, self.width) * self.height * 4);
@@ -2915,8 +2922,10 @@ pub const Scene = struct {
         const load_ms = @as(f64, @floatFromInt(loaded - start_ns)) / 1e6;
         const draw_ms = @as(f64, @floatFromInt(end - begin)) / 1e6 / @as(f64, @floatFromInt(shot.frames));
         const p = self.orbit;
-        std.debug.print("SHOT tick={d} size={d}x{d} camera={d:.3},{d:.3},{d:.3},{d:.3},{d:.3},{d:.3} first_ms={d:.1} frame_ms={d:.1} frames={d} path={s}\n", .{
-            self.world.time.tick, self.width, self.height, p.target[0], p.target[1], p.target[2], p.distance, p.yaw, p.pitch, load_ms, draw_ms, shot.frames, shot.output.?,
+        var sun_buf: [32]u8 = undefined;
+        const sun = if (shot.light_time) |v| try std.fmt.bufPrint(&sun_buf, "{d:.5}", .{v}) else "scene";
+        std.debug.print("SHOT tick={d} size={d}x{d} camera={d:.3},{d:.3},{d:.3},{d:.3},{d:.3},{d:.3} fov_deg={d:.3} light_time={s} first_ms={d:.1} frame_ms={d:.1} frames={d} path={s}\n", .{
+            self.world.time.tick, self.width, self.height, p.target[0], p.target[1], p.target[2], p.distance, p.yaw, p.pitch, p.vertical_fov, sun, load_ms, draw_ms, shot.frames, shot.output.?,
         });
     }
 
@@ -3826,7 +3835,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--ticks N] [--size WxH] [--frames N]\n", .{});
+            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };
