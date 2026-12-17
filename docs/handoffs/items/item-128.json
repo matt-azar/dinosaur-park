@@ -94,7 +94,8 @@
     "src/ui/management/scenario.zig",
     "src/ui/management/scenario_goals.zig",
     "src/ui/management/welcome.zig",
-    "src/presentation/livestock.zig"
+    "src/presentation/livestock.zig",
+    "src/presentation/animal_tracks.zig"
   ],
   "risk": "architecture"
 }

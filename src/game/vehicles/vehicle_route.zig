@@ -284,7 +284,10 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
         if (expanded >= budget) return false;
         expanded += 1;
         entry.closed = true;
-        if (expanded == max_expansions / 4 and expanded < budget) {
+        // Leave the first half to the body-aware search. On tight
+        // clinic approaches its legal turns can hug a building closer
+        // than the coarse clearance guide permits.
+        if (expanded == max_expansions / 2 and expanded < budget) {
             guide = try Guide.build(a, m, from, to);
             if (guide.storage.len != 0) {
                 // Reorder in place. A push can only sift toward an earlier
