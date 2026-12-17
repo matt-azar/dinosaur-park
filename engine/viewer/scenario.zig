@@ -34,6 +34,7 @@ pub const Action = union(enum) {
     choose,
     keep_playing,
     summary,
+    conditions: u8,
 };
 pub const Ui = struct {
     page: Page = .exercises,
@@ -45,6 +46,7 @@ pub const Ui = struct {
     practice: bool = false,
     dismissed: bool = false,
     detail: bool = false,
+    conditions: u8 = 0,
     new_best: bool = false,
 
     pub fn refresh(self: *Ui, profile: ?std.Io.Dir, io: std.Io) void {
@@ -222,6 +224,32 @@ fn briefing(buf: []u8, def: *const levels.Definition, keys: *const Preferences, 
     return def.brief;
 }
 
+const MissionOptions = @import("../scenarios/expedition.zig").Options;
+
+fn practiceBrief(buf: []u8, def: *const levels.Definition, keys: *const Preferences, pickup: u32, edited: bool, count: ?u32, cfg: ?MissionOptions) !Text {
+    // Respect the author's words, including their key placeholder.
+    if (!std.mem.eql(u8, def.brief, def.id.definition().brief)) return briefing(buf, def, keys, pickup, edited, count);
+    if (cfg) |*v| switch (def.id) {
+        .stray => if (v.stray != .quetzalcoatlus or !std.mem.eql(u8, v.label(), "Jessica") or v.darts != 4 or pickup == 0) {
+            var kit: [100]u8 = undefined;
+            const supplies: Text = if (v.darts == 0) "No darts are supplied." else try print(&kit, "You have {d} tranquilizer {s} (key {s}).", .{ v.darts, if (v.darts == 1) @as(Text, "dart") else "darts", keys.label(.slot_4) });
+            return print(buf, "{s}, a collared {s}, has wandered onto the reserve. Follow the bearing and distance. {s} Once the animal is asleep, keep it safe for {d} seconds until the rangers arrive.", .{ v.label(), @tagName(v.stray), supplies, pickup });
+        },
+        .cull => if (v.spare_rounds != 55) {
+            var n: [70]u8 = undefined;
+            const heading: Text = if (count) |total| try print(&n, "Carnivores left on the island    {d}", .{total}) else "Find the carnivores.";
+            return print(buf, "{s}    The compass and map mark the nearest one. Your rifle starts with five rounds loaded and {d} in reserve.", .{ heading, v.spare_rounds });
+        },
+        .rex => if (v.animal != .tyrannosaurus) return print(buf, "You are playing as {s}. The owner has a rifle and knows where to hide. Look for his ring on the map.", .{@tagName(v.animal)}),
+        .pig => if (v.livestock == .goat) {
+            if (count) |total| return print(buf, "You're a feral goat on an island with {d} carnivores. Keep moving and use the trees for cover.", .{total});
+            return "You're a feral goat on the reserve. Stay clear of the predators and keep moving.";
+        },
+        else => {},
+    };
+    return briefing(buf, def, keys, pickup, edited, count);
+}
+
 fn card(c: Canvas, def: *const levels.Definition, practice: ?*const designs.Entry, x: f32, y: f32, width: f32) !void {
     const variant = if (practice) |entry| entry.key.variant else null;
     try c.box(x, y, width, 196, 6, rule);
@@ -232,8 +260,8 @@ fn card(c: Canvas, def: *const levels.Definition, practice: ?*const designs.Entr
     try design_ui.wrap(c, x + 11, y + 36, width - 22, def.goal, 2, 21, 12, ink);
     var body: [680]u8 = undefined;
     const pickup = if (practice) |entry| entry.spec.rules.pickup else levels.custom.Rules.init(def.id).pickup;
-    const edited = if (practice) |entry| entry.island else false;
-    try preview(c, x + 11, y + 80, width - 22, try briefing(&body, def, &c.ui.settings, pickup, edited, null));
+    const edited = if (practice) |entry| entry.island or entry.spec.custom_herd else false;
+    try preview(c, x + 11, y + 80, width - 22, try practiceBrief(&body, def, &c.ui.settings, pickup, edited, null, if (practice) |v| v.spec.options else null));
     var buf: [160]u8 = undefined;
     var tmp: [48]u8 = undefined;
     const ticks = c.ui.awards.record(def.id);
@@ -358,7 +386,8 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
     const x = (c.width - width) * 0.5;
     const exercise = !st.mission() and (st.status == .ready or st.status == .running);
     const stats: f32 = if (exercise and st.status == .running) 48 else 0;
-    const extra: f32 = if (exercise) stats + 40 else 0;
+    const custom = exercise and st.customGoals();
+    const extra: f32 = if (custom) 152 else if (exercise) stats + 40 else 0;
     const y = (c.height - 366 - extra) * 0.5;
     _ = c.area(0, 0, c.width, c.height, .block);
     try c.plate(x, y, width, 366 + extra);
@@ -375,7 +404,7 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
         var total: [32]u8 = undefined;
         var fastest: [32]u8 = undefined;
         const best = c.ui.awards.record(st.id);
-        try c.text(x + 22, y + 158, if (won) "Goal reached" else st.reason.label(), 16, if (won) green else 0xa23721);
+        try design_ui.fit(c, x + 22, y + 158, width - 44, if (won) "Goal reached" else st.result(&buf), 16, if (won) green else 0xa23721, .sans);
         try c.text(x + 22, y + 204, try print(&buf, "Time    {s}", .{levels.timeText(&total, st.elapsed)}), 15, ink);
         if (st.mission() and !st.practice and best != 0) try c.text(x + 290, y + 204, try print(&buf, "{s}    {s}", .{ if (c.ui.challenge.new_best) @as(Text, "New best") else "Best", levels.timeText(&fastest, best) }), 15, green);
         try c.button(x + 22, y + 306, 157, 38, "Retry", .{ .challenge = .retry }, true);
@@ -384,22 +413,26 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
     } else {
         var body: [680]u8 = undefined;
         const count = if (st.id == .cull or st.id == .pig) @import("../mission.zig").hunters(w).count else null;
-        const brief = try briefing(&body, &def, &c.ui.settings, st.rules().pickup, st.practice, count);
+        const brief = try practiceBrief(&body, &def, &c.ui.settings, st.rules().pickup, st.practice, count, if (st.spec) |*v| v.extra.options else null);
         if (exercise) {
             var money: [28]u8 = undefined;
             const e = &w.economy.?;
             const date = try print(&buf, "Day {d} of {d}     Cash   {s}", .{ e.day, def.days, hud.dollars(&money, e.cash, 220) });
             try design_ui.fit(c, x + 310, y + 20, width - 332, date, 13, green, .sans);
-            if (!ready) try exerciseProgress(c, w, x + 22, y + 145, width - 44);
-            const risks = try lossConditions(&buf, def);
-            if (risks.len != 0) try design_ui.wrap(c, x + 22, y + 267 + stats, width - 44, risks, 2, 17, 12, 0xa23721);
+            if (custom) {
+                try @import("scenario_goals.zig").draw(c, w, x + 22, y + 267, width - 44);
+            } else {
+                if (!ready) try exerciseProgress(c, w, x + 22, y + 145, width - 44);
+                const risks = try lossConditions(&buf, def);
+                if (risks.len != 0) try design_ui.wrap(c, x + 22, y + 267 + stats, width - 44, risks, 2, 17, 12, 0xa23721);
+            }
         }
-        try design_ui.wrap(c, x + 22, y + 145 + stats, width - 44, brief, 7, 17, 12, ink);
+        try design_ui.wrap(c, x + 22, y + 145 + (if (custom) 0 else stats), width - 44, brief, 7, 17, 12, ink);
         if (st.mission() and !st.practice) {
             const best = c.ui.awards.record(st.id);
             var tmp: [48]u8 = undefined;
             try c.text(x + 386, y + 20, try print(&buf, "Best time    {s}", .{if (best == 0) "none yet" else levels.timeText(&tmp, best)}), 13, green);
-        } else if (st.id == .stray and std.mem.find(u8, brief, "(key ") == null) {
+        } else if (st.darts() != 0 and std.mem.find(u8, brief, "(key ") == null) {
             try c.text(x + 386, y + 20, try print(&buf, "Darts    {s}", .{c.ui.settings.label(.slot_4)}), 13, green);
         }
         const deadline = st.rules().deadline;
@@ -437,4 +470,26 @@ test "mission briefings follow active keys, pickup time and island population" {
     try t.expectEqualStrings(list.cull_brief, try briefing(&body, patrol, &keys, 0, true, null));
     try t.expect(std.mem.startsWith(u8, try briefing(&body, patrol, &keys, 0, true, 7), "7 carnivores roam"));
     try t.expect(std.mem.startsWith(u8, try briefing(&body, levels.Id.pig.definition(), &keys, 0, true, 1), "One carnivore roams"));
+}
+
+test "practice descriptions use the supplied animal, inventory and authored wording" {
+    const t = std.testing;
+    var buf: [680]u8 = undefined;
+    var keys = Preferences{};
+    const id = levels.Id.stray;
+    const def = id.definition();
+    var cfg = MissionOptions.init(def.*);
+    cfg.stray = .triceratops;
+    cfg.darts = 7;
+    try levels.custom.assign(&cfg.name, "Poppy");
+    try keys.shortcuts.bind(.slot_4, 'k');
+    const story = try practiceBrief(&buf, def, &keys, 35, true, null, cfg);
+    try t.expect(std.mem.find(u8, story, "Poppy") != null);
+    try t.expect(std.mem.find(u8, story, "triceratops") != null);
+    try t.expect(std.mem.find(u8, story, "7 tranquilizer darts (key K)") != null);
+    cfg.darts = 0;
+    try t.expect(std.mem.find(u8, try practiceBrief(&buf, def, &keys, 12, true, null, cfg), "No darts") != null);
+    var custom = def.*;
+    custom.brief = "Wait for a signal first.";
+    try t.expectEqualStrings(custom.brief, try practiceBrief(&buf, &custom, &keys, 12, true, null, cfg));
 }

@@ -228,9 +228,11 @@ const Summary = struct {
     lesson: @FieldType(custom.Spec, "lesson"),
     rules: custom.Rules,
     size: u32,
+    options: ?@import("../scenarios/expedition.zig").Options,
+    custom_herd: bool,
 
     fn of(id: levels.Id, source: *const custom.Spec) Summary {
-        return .{ .title = source.title, .goal = source.goal, .brief = source.brief, .lesson = source.lesson, .rules = source.rules, .size = source.definition(id).size };
+        return .{ .title = source.title, .goal = source.goal, .brief = source.brief, .lesson = source.lesson, .rules = source.rules, .size = source.definition(id).size, .options = source.extra.options, .custom_herd = source.extra.herd != null };
     }
     fn init(id: levels.Id) Summary {
         return of(id, &custom.Spec.init(id));

@@ -137,7 +137,7 @@ pub const Form = struct {
 
     fn generate(self: *Form) !void {
         var buf: [200]u8 = undefined;
-        try custom.assign(&self.draft.spec.goal, try self.draft.spec.rules.goal(self.key.?.id, &buf));
+        try custom.assign(&self.draft.spec.goal, try self.draft.spec.summary(self.key.?.id, &buf));
         self.changed = true;
     }
 
@@ -145,9 +145,8 @@ pub const Form = struct {
         const spec = &self.draft.spec;
         const id = self.key.?.id;
         if (spec.rules.get(r) == amount) return;
-        const goal = spec.text(.goal);
-        var buf: [200]u8 = undefined;
-        const auto = std.mem.eql(u8, goal, id.definition().goal) or std.mem.eql(u8, goal, try spec.rules.goal(id, &buf));
+        const auto = spec.autoGoal(id);
+        if (spec.overridden(r)) return error.RuleFromData;
         try spec.rules.set(id, r, amount);
         if (auto) switch (r) {
             .money, .fee, .debt, .loose, .deaths, .deadline => {},
@@ -171,6 +170,7 @@ pub const Form = struct {
             .number => |r| try self.change(r, std.fmt.parseInt(u32, src, 10) catch return error.InvalidScenarioRule),
             .json => if (self.dirty) {
                 var diag = std.json.Diagnostics{};
+                const auto = self.draft.spec.autoGoal(self.key.?.id);
                 const before = self.draft.spec.definition(self.key.?.id);
                 data.check(&self.draft, self.key.?.id, self.section, src, &diag) catch |err| {
                     self.error_line = diag.getLine();
@@ -178,6 +178,7 @@ pub const Form = struct {
                 };
                 const after = self.draft.spec.definition(self.key.?.id);
                 if (self.island and (before.size != after.size or before.seed != after.seed or before.guests != after.guests or self.section == .layout)) self.draft.use_island = false;
+                if (auto and (self.section == .objectives or self.section == .mission)) try self.generate();
                 self.dirty = false;
                 self.changed = true;
             },
@@ -210,7 +211,7 @@ pub const Form = struct {
         if (self.changed or self.dirty or (self.focus != null and self.focus.? != .json and !self.replace)) self.ask = .discard else self.* = .{};
     }
 
-    fn paste(self: *Form, text: Text) void {
+    pub fn paste(self: *Form, text: Text) void {
         if (self.focus != null and self.focus.? == .json) {
             var normalized: [data.raw_limit]u8 = undefined;
             var used: usize = 0;
@@ -335,6 +336,7 @@ pub const Form = struct {
     pub fn report(self: *Form, err: anyerror) void {
         self.notice = switch (err) {
             error.InvalidScenarioRule => "Enter a value in the range shown.",
+            error.RuleFromData => "Use Data and select Goals to change this condition.",
             error.ImpossibleDeadline => "Allow more than the ranger wait plus six seconds.",
             error.ScenarioTextRequired => "Give this practice a title and an objective.",
             error.ProfileUnavailable => "A local player profile is needed to edit challenges.",
@@ -418,7 +420,10 @@ pub const Form = struct {
                 return null;
             },
             .reset => {
+                const auto = self.draft.spec.autoGoal(key.id);
                 self.section.reset(&self.draft);
+                if (auto and (self.section == .objectives or self.section == .mission)) try self.generate();
+                if (self.island and (self.section == .island or self.section == .layout)) self.draft.use_island = false;
                 self.changed = true;
                 try self.show(self.section);
                 return null;

@@ -254,6 +254,7 @@ pub const Scene = struct {
             },
             .next, .previous => ui.challenge.shift(a == .next),
             .design => |act| try ui.challenge.design(self.profile, self.io, act),
+            .conditions => |page| ui.challenge.conditions = page,
             .launch => |req| self.lobby.pending = .{ .challenge = req },
             .begin => {
                 try self.world.submit(.{ .scenario = .begin });

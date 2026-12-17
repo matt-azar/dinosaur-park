@@ -124,6 +124,10 @@ fn rules(c: Canvas, x: f32, y: f32, w: f32) !void {
         const top = y + 101 + n(i) * 38;
         const range = r.range();
         try fit(c, x, top + 9, w - 280, r.label(), 12, ink, .sans);
+        if (form.draft.spec.overridden(r)) {
+            try button(c, x + w - 167, top, 167, 30, "Edit in Data", .{ .section = .objectives }, false);
+            continue;
+        }
         try c.centered(x + w - 282, top + 11, 110, try print(&buf, "{d} – {d}", .{ range.min, range.max }), 10, amber);
         try button(c, x + w - 167, top, 31, 30, "-", .{ .bump = .{ .rule = r, .up = false } }, false);
         try input(c, x + w - 132, top, 97, 30, .{ .number = r }, try print(&buf, "{d}", .{form.draft.spec.rules.get(r)}), 1);
@@ -133,7 +137,7 @@ fn rules(c: Canvas, x: f32, y: f32, w: f32) !void {
     try c.rect(x, top, w, 1, edge);
     const note: Text = if (id == .pig) "Set zero for the original challenge of surviving a full day." else if (id.mission()) "A time limit of zero lets you finish at your own pace." else "Set a debt, death or escape limit to zero to switch it off.";
     try fit(c, x, top + 13, w, note, 12, teal, .sans);
-    try wrap(c, x, top + 41, w, try form.draft.spec.rules.goal(id, &buf), 2, 16, 12, ink);
+    try wrap(c, x, top + 41, w, try form.draft.spec.summary(id, &buf), 2, 16, 12, ink);
     if (id.mission()) {
         const hint: Text = switch (id) {
             .summit => "Use Edit island to move the start or the summit flag.",
@@ -154,7 +158,7 @@ fn notes(c: Canvas, x: f32, y: f32, w: f32) !void {
     try input(c, x, y + 157, w, 141, .{ .field = .notes }, custom.read(&form.draft.notes), 8);
     try c.text(x, y + 325, "Local profile files", 14, teal);
     try c.text(x, y + 352, try print(&buf, "designs/{s}", .{try form.key.?.name(.json, &path)}), 12, ink);
-    try c.text(x, y + 375, if (form.island) try print(&buf, "designs/{s}", .{try form.key.?.name(.island, &path)}) else "Uses the original island.", 12, ink);
+    try c.text(x, y + 375, if (form.island) try print(&buf, "designs/{s}", .{try form.key.?.name(.island, &path)}) else "Builds from this design's island settings.", 12, ink);
     try wrap(c, x, y + 417, w, "Save as new copies the brief, conditions and any saved island. The original design stays in the list.", 3, 17, 12, teal);
 }
 

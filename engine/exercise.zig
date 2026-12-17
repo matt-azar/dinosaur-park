@@ -161,6 +161,32 @@ pub const Progress = struct {
         };
     }
 
+    pub fn summary(p: *const Progress, st: *const scenario.State, buf: []u8) []const u8 {
+        const win = st.criteria(false);
+        var count: usize = 0;
+        var first: ?criteria.Condition = null;
+        for (win.items()) |goal| {
+            if (p.meets(st, goal)) count += 1 else if (first == null) {
+                first = goal;
+            }
+        }
+        const c = first orelse return "All goals met";
+        const print = std.fmt.bufPrint;
+        var where: [80]u8 = undefined;
+        const hint: []const u8 = switch (c.kind) {
+            .money => print(&where, "Cash ${d} of ${d}", .{ p.cash, c.amount }) catch "",
+            .profit => print(&where, "Earn ${d} in one day", .{c.amount}) catch "",
+            .day => print(&where, "Reach day {d}", .{c.amount}) catch "",
+            .contained => print(&where, "{d} outside", .{p.loose + p.carried}) catch "",
+            .fences_whole => print(&where, "{d} fence gaps", .{p.gaps}) catch "",
+            .secure => print(&where, "Secure {s} with water", .{@tagName(c.species)}) catch "",
+            .bus_riders => print(&where, "{d} of {d} by bus", .{ st.riders, c.amount }) catch "",
+            .rating => print(&where, "{d:.1} stars from {d} guests", .{ c.stars, c.amount }) catch "",
+            else => unreachable,
+        };
+        return print(buf, "{d}/{d} goals    {s}", .{ count, win.count, hint }) catch "View goals";
+    }
+
     pub fn met(p: *const Progress, s: *const Simulation) bool {
         const win = s.scenario.criteria(false);
         for (win.items()) |c| if (!p.meets(&s.scenario, c)) return false;
@@ -249,14 +275,17 @@ pub fn line(s: *const Simulation, buf: []u8) []const u8 {
     switch (st.status) {
         .editing => return std.fmt.bufPrint(buf, "Editing {s}", .{def.title}) catch def.title,
         .won => return std.fmt.bufPrint(buf, "{s} complete", .{def.title}) catch def.title,
-        .lost => return std.fmt.bufPrint(buf, "{s} failed. {s}", .{ def.title, st.reason.label() }) catch def.title,
+        .lost => {
+            var reason: [128]u8 = undefined;
+            return std.fmt.bufPrint(buf, "{s} failed. {s}", .{ def.title, st.result(&reason) }) catch def.title;
+        },
         else => {},
     }
     const p = progress(s);
     var tmp: [128]u8 = undefined;
     const brief: []const u8 = if (def.hold > 0 and p.met(s))
         std.fmt.bufPrint(&tmp, "Hold for {d} s", .{def.hold -| st.hold / HZ}) catch unreachable
-    else switch (st.id) {
+    else if (st.customGoals()) p.summary(st, &tmp) else switch (st.id) {
         .turnaround => if (p.day == 1) std.fmt.bufPrint(&tmp, "Earn ${d} in one day", .{def.profit}) catch unreachable else std.fmt.bufPrint(&tmp, "Last day {s}${d} of ${d}", .{ if (p.profit < 0) "-" else "", @abs(p.profit), @abs(def.profit) }) catch unreachable,
         .breakout => std.fmt.bufPrint(&tmp, "{d} loose, {d} in transit, {d} gaps", .{ p.loose, p.carried, p.gaps }) catch unreachable,
         .transit => std.fmt.bufPrint(&tmp, "{d} of {d} guests by bus", .{ st.riders, def.riders }) catch unreachable,

@@ -49,7 +49,7 @@ pub const Section = enum {
         return switch (self) {
             .island => if (id.mission()) "Island width in cells and terrain seed. Use 128, 192, 256 or 384." else "Island width (128, 192, 256 or 384), seed and initial guests.",
             .opening => "Prices in dollars, research IDs or \"all\", genomes from 0 to 1.",
-            .layout => "X from the centre, Z from the landing. Each step is an array.",
+            .layout => "X is relative to the center column. Z is the row number from 0.",
             .objectives => "Meet every win condition for the hold time. Any loss ends play.",
             .storms => "Each storm uses [day, fraction of day, intensity 0 to 1, seconds].",
             .mission => switch (id) {

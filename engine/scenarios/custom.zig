@@ -194,6 +194,38 @@ pub const Spec = struct {
         };
     }
 
+    pub fn overridden(self: *const Spec, key: Rule) bool {
+        return switch (key) {
+            .profit, .riders, .stars, .reviews => self.extra.win != null,
+            .deaths, .debt, .loose => self.extra.lose != null,
+            .hold => self.extra.hold != null,
+            else => false,
+        };
+    }
+
+    pub fn summary(self: *const Spec, id: Id, buf: []u8) !Text {
+        var r = self.rules;
+        if (self.extra.hold) |seconds| r.hold = seconds;
+        if (self.extra.win != null or (r.hold != 0 and id != .breakout and id != .apex)) {
+            if (r.hold != 0) return fmt(buf, "Meet every objective for {d} seconds by the end of day {d}.", .{ r.hold, r.days });
+            return fmt(buf, "Meet every objective by the end of day {d}.", .{r.days});
+        }
+        if (self.extra.options) |*cfg| {
+            if (id == .pig and cfg.livestock == .goat) {
+                if (r.survive == 0) return "Survive one full day as a feral goat.";
+                return fmt(buf, "Survive {d} seconds as a feral goat.", .{r.survive});
+            }
+            if (id == .stray) return fmt(buf, "Track {s} by the collar and keep the stray safe until the rangers arrive.", .{cfg.label()});
+        }
+        return r.goal(id, buf);
+    }
+
+    pub fn autoGoal(self: *const Spec, id: Id) bool {
+        var buf: [200]u8 = undefined;
+        return std.mem.eql(u8, self.text(.goal), id.definition().goal) or
+            std.mem.eql(u8, self.text(.goal), self.summary(id, &buf) catch return false);
+    }
+
     pub fn validate(self: *const Spec, id: Id) !void {
         if (id == .none) return error.UnknownScenario;
         try self.rules.validate(id);

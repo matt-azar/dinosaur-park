@@ -132,6 +132,20 @@ pub const State = struct {
         return Conditions.defaults(self.definition(), loss);
     }
 
+    pub fn customGoals(self: *const State) bool {
+        const spec = if (self.spec) |*v| v else return false;
+        return spec.extra.win != null or spec.extra.lose != null or spec.extra.hold != null;
+    }
+
+    pub fn result(self: *const State, buf: []u8) Text {
+        return switch (self.reason) {
+            .stray_died => std.fmt.bufPrint(buf, "{s} died.", .{self.strayName()}) catch "The stray died.",
+            .stray_shot => std.fmt.bufPrint(buf, "You shot {s}.", .{self.strayName()}) catch "You shot the stray.",
+            .escape => if (self.customGoals()) "A dinosaur that had to stay contained escaped." else self.reason.label(),
+            else => self.reason.label(),
+        };
+    }
+
     pub fn riderGoal(self: *const State) u8 {
         if (self.id == .none or self.mission()) return 0;
         return self.definition().riders;
