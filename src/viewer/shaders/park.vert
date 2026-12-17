@@ -48,7 +48,16 @@ void main() {
     material = vec3(-1.0, camera.details.x, camera.graphics.z);
     cover = vec3(0);
     land = vec4(0);
-    if (color.a >= 2.0) {
+    if (color.a <= -16.0) {
+        // terrain.curveTag stores the route separately from its meadow.
+        // Unpack corner weights before interpolation, keep the route flat.
+        material.x = -color.a;
+        uint data = uint(color.r);
+        cover = vec3(data & 31u, (data >> 5u) & 63u, (data >> 11u) & 63u) / vec3(31.0,63.0,63.0);
+        land = vec4(color.b, float(data >> 17u)/127.0, 0.0, camera.details.z);
+        if (pasture.scale.x > 0.0)
+            worn = textureLod(pastureTex, worldXZ * pasture.scale.x, 0.0).r;
+    } else if (color.a >= 2.0) {
         uint data = uint(color.a) - 2u;
         uint type = data & 7u;
         data >>= 3u;

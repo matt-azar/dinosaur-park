@@ -283,17 +283,28 @@ fn alignSeams(arena: std.mem.Allocator, vertices: []const data.Vertex, map: []u3
 
 fn collapsed(arena: std.mem.Allocator, mesh: *const data.Model, map: []const u32) ![]const u32 {
     const indices = try arena.alloc(u32, mesh.indices.len);
-    var used: usize = 0;
-    var triangles = std.mem.window(u32, mesh.indices, 3, 3);
-    while (triangles.next()) |tri| {
+    // Clustering can also fold two faces onto the same three vertices.
+    // Both passes draw two-sided and accept equal depth, so keep the
+    // last copy, including its winding. Never merge across a UV split.
+    var seen: std.AutoHashMapUnmanaged([3]u32, void) = .empty;
+    try seen.ensureTotalCapacity(arena, @intCast(mesh.indices.len / 3));
+    var cursor = indices.len;
+    var source = indices.len;
+    while (source >= 3) {
+        source -= 3;
+        const tri = mesh.indices[source..][0..3];
         const a = map[tri[0]];
         const b = map[tri[1]];
         const c = map[tri[2]];
         if (a == b or a == c or b == c) continue;
-        indices[used..][0..3].* = .{ a, b, c };
-        used += 3;
+        const lo = @min(a, b, c);
+        const hi = @max(a, b, c);
+        const mid = a ^ b ^ c ^ lo ^ hi;
+        if (seen.getOrPutAssumeCapacity(.{ lo, mid, hi }).found_existing) continue;
+        cursor -= 3;
+        indices[cursor..][0..3].* = .{ a, b, c };
     }
-    return indices[0..used];
+    return indices[cursor..];
 }
 
 test "distant skin drops collapsed triangles while retaining joint and UV boundaries" {
@@ -306,7 +317,7 @@ test "distant skin drops collapsed triangles while retaining joint and UV bounda
     verts[2].position[0] = 1;
     verts[3].joints[0] = 1;
     verts[4].uv[0] = 0.5;
-    const mesh = data.Model{ .vertices = &verts, .indices = &.{ 0, 1, 2, 1, 2, 3, 0, 2, 4 }, .min = @splat(0), .max = @splat(1), .surfaces = &.{} };
+    const mesh = data.Model{ .vertices = &verts, .indices = &.{ 0, 1, 2, 3, 2, 0, 2, 3, 1, 1, 2, 3, 0, 2, 4 }, .min = @splat(0), .max = @splat(1), .surfaces = &.{} };
     try t.expectEqualSlices(u32, &.{ 0, 2, 3, 0, 2, 4 }, try reducedIndices(arena.allocator(), &mesh));
 }
 

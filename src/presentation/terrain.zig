@@ -41,14 +41,52 @@ const Chunk = struct {
     }
 };
 
+// Most terrain fits in the existing positive material tags. Curves need
+// both the original unpaved corner and the way code. Reserve negative tags
+// below the overlays for a flat per-cell description, exact in 23 bits:
+// surface (3), joins and markings (8), bend or diagonal line (12).
+fn curveTag(chunk: *const Chunk, i: usize, surface: u8, m: *const Map, x: i64, z: i64) u32 {
+    const way: u32 = @intFromFloat(chunk.codes[i].y);
+    const other = (way >> 4) & 15;
+    var bend = way >> 12;
+    if ((surface == ground.SURFACE_TRACK or surface == ground.SURFACE_NONE) and (other == 3 or other == 12)) {
+        // A signed line in meters replaces the tree weight on both the
+        // gravel and the bare corners of a stair. Store in whole cells.
+        bend = @intFromFloat(1024 + @round(chunk.weights[i].x / m.cellSize()));
+    } else if (bend == 0) {
+        // The kernel asks for bare bends at road verges only. Also fill
+        // the inner notch where two arms of a tour track meet.
+        if (way != 0 or (surface != ground.SURFACE_NONE and surface != ground.SURFACE_TREES) or
+            !(m.isTrack(x - 1, z) or m.isTrack(x + 1, z)) or
+            !(m.isTrack(x, z - 1) or m.isTrack(x, z + 1))) return 0;
+        bend = @intCast(ground.bendCode(m, x, z));
+        const start: u32 = if (bend >= 601) 601 else 401;
+        if (bend < start or (bend - start) % 16 != 0) return 0;
+    }
+    return 16 + surface + ((way & 255) << 3) + (bend << 11);
+}
+
+fn coverCode(chunk: *const Chunk, i: usize) u32 {
+    const cover = chunk.weights[i];
+    const trees: u32 = @intFromFloat(@round(cover.x * 31));
+    return trees | (weight(cover.y) << 5) | (weight(chunk.codes[i].x) << 11);
+}
+
 // Preserve the mesher's independent tint and dryness. Corner noise moves
 // red and blue together. Subtract before interpolating, including on paving
 // where the mesher reduces the tint and dryness to quarter strength.
-fn paint(chunk: *const Chunk, i: usize, surface: u8, shore: f32) [4]f32 {
+fn paint(chunk: *const Chunk, i: usize, surface: u8, shore: f32, curve: u32) [4]f32 {
     const t = chunk.colors[i];
     const dry = std.math.clamp((t.r - t.b) / 0.16, 0, 1);
     const brightness = 1 + (t.g - 0.05 * dry - 0.5);
     const way: u32 = @intFromFloat(chunk.codes[i].y);
+    if (curve != 0) {
+        const other = (way >> 4) & 15;
+        const ribbon = surface != ground.SURFACE_ROAD and (other == 3 or other == 12);
+        const cover = if (ribbon) 0 else coverCode(chunk, i);
+        const aridity: u32 = @intFromFloat(@round(dry * 127));
+        return .{ @floatFromInt(cover | (aridity << 17)), brightness, shore, -@as(f32, @floatFromInt(curve)) };
+    }
     var c = switch (surface) {
         ground.SURFACE_ROAD, ground.SURFACE_CROSSING => geo.color(0x817c72),
         ground.SURFACE_PATH => geo.color(0xd3c4a2),
@@ -58,9 +96,7 @@ fn paint(chunk: *const Chunk, i: usize, surface: u8, shore: f32) [4]f32 {
             // height so the wet edge follows the same triangles as the lake.
             // Alpha fits in 24 bits: surface 3, trees 5, sand and rock 6
             // each, road verge 4. Tree cover never exceeds 0.88.
-            const cover = chunk.weights[i];
-            const trees: u32 = @intFromFloat(@round(cover.x * 31));
-            const code = trees | (weight(cover.y) << 5) | (weight(chunk.codes[i].x) << 11) | ((way & 15) << 17);
+            const code = coverCode(chunk, i) | ((way & 15) << 17);
             return .{ dry, brightness, shore, @floatFromInt(2 + @as(u32, surface) + 8 * code) };
         },
     };
@@ -73,7 +109,7 @@ fn weight(value: f32) u32 {
     return @intFromFloat(@round(std.math.clamp(value, 0, 1) * 63));
 }
 
-fn cell(mesh: *Mesh, lakes: *Mesh, chunk: *const Chunk, first: usize, surface: u8, level: f32, counts: *Counts) !void {
+fn cell(mesh: *Mesh, lakes: *Mesh, chunk: *const Chunk, first: usize, surface: u8, level: f32, curve: u32, counts: *Counts) !void {
     counts.cells += 1;
     if (surface == ground.SURFACE_HOLE) return;
     const land = try mesh.vertices.addManyAsArray(mesh.allocator, 6);
@@ -82,7 +118,7 @@ fn cell(mesh: *Mesh, lakes: *Mesh, chunk: *const Chunk, first: usize, surface: u
         const p = chunk.positions[k];
         const n = chunk.normals[k];
         wet = wet or p.y < level;
-        v.* = .{ .pos = .{ p.x, p.y, p.z }, .normal = .{ n.x, n.y, n.z }, .color = paint(chunk, k, surface, p.y - level) };
+        v.* = .{ .pos = .{ p.x, p.y, p.z }, .normal = .{ n.x, n.y, n.z }, .color = paint(chunk, k, surface, p.y - level, curve) };
     }
     if (wet) {
         counts.water += 1;
@@ -435,7 +471,7 @@ pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !C
             const width = @min(n - x0, ground.CHUNK);
             const depth = @min(n - z0, ground.CHUNK);
             const out = chunk.slice(@intCast(width * depth * 6));
-            if (!ground.build(m, &chunk.scratch, n, m.cellSize(), x0, z0, width, depth, tint, m.water_level, ground.USE_SURFACE, out))
+            if (!ground.build(m, &chunk.scratch, n, m.cellSize(), x0, z0, width, depth, tint, m.water_level, ground.USE_SURFACE | ground.USE_BENDS, out))
                 return error.TerrainBuild;
             for (0..@intCast(width * depth)) |at| {
                 const w: usize = @intCast(width);
@@ -443,7 +479,8 @@ pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !C
                 const z = z0 + @as(i64, @intCast(at / w));
                 const i = m.index(x, z);
                 const surface = ground.surface(m, x, z);
-                try cell(mesh, lakes, chunk, at * 6, surface, @floatCast(m.water_level), &counts);
+                const curve = curveTag(chunk, at * 6, surface, m, x, z);
+                try cell(mesh, lakes, chunk, at * 6, surface, @floatCast(m.water_level), curve, &counts);
                 if (m.flags[i] & cells.PATH != 0) counts.paths += 1;
                 if (m.flags[i] & cells.ROAD != 0) counts.roads += 1;
                 if (m.flags[i] & cells.TRACK != 0) counts.tracks += 1;
@@ -469,7 +506,7 @@ test "terrain separates corner tint, dryness, shoreline and all four verge bits"
         chunk.colors[0] = .{ .r = 0.525 + noise, .g = 0.525 + noise, .b = 0.445 + noise, .a = 1 };
         chunk.weights[0] = .{ .x = 0.88, .y = 1 };
         chunk.codes[0] = .{ .x = 1, .y = 6 * 256 + 15 };
-        const v = paint(chunk, 0, ground.SURFACE_TREES, -0.75);
+        const v = paint(chunk, 0, ground.SURFACE_TREES, -0.75, 0);
         try t.expectApproxEqAbs(@as(f32, 0.5), v[0], 0.00001);
         try t.expectApproxEqAbs(1 + noise, v[1], 0.00001);
         try t.expectEqual(@as(f32, -0.75), v[2]);
@@ -611,6 +648,74 @@ test "bridge casters follow a sloping deck and clear on demolition" {
             try t.expect(m.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
             try cache.rebuild(t.allocator, m);
             try t.expectEqual(0, cache.shapes.items.len);
+        }
+    }
+}
+
+test "route tags retain cross-chunk curves, inner notches and both diagonal track lines" {
+    const t = std.testing;
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    const n = 64;
+    var heights = gd.PackedFloat32Array.init();
+    defer heights.deinit();
+    heights.resize((n + 1) * (n + 1));
+    @memset(heights.itemsMut(), 1);
+    try t.expect(m.setHeights(&heights, n, 2));
+    const empty: [n * n]u8 = @splat(0);
+    var road = empty;
+    var track = empty;
+    var mid = empty;
+    for (30..35) |z| {
+        for (30..35) |x| road[z * n + x] = 1;
+    }
+    road[30 * n + 30] = 0;
+    road[5 * n + 6] = 1;
+    road[6 * n + 5] = 1;
+    road[6 * n + 6] = 1;
+    for (20..23) |z| {
+        for (46..49) |x| track[z * n + x] = 1;
+    }
+    track[20 * n + 46] = 0;
+    var tree = empty;
+    tree[20 * n + 46] = 1; // the forest floor in the notch
+    for (0..6) |i| {
+        for ([_]usize{ (38 + i) * n + 4 + i, (50 - i) * n + 39 + i }) |anchor| {
+            mid[anchor] = 1;
+            for ([_]usize{ 0, 1, n, n + 1 }) |d| track[anchor + d] = 1;
+        }
+    }
+    const deck: [n * n]f32 = @splat(0);
+    try t.expect(m.setCells(n, &empty, &empty, &road, &track, &mid, &empty, &tree, &empty, &empty, &deck));
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    _ = try addWithFences(&mesh, m, false);
+    try t.expectEqual(n * n * 6, mesh.vertices.items.len);
+    // A curve spans four independent chunks. Every corner must deliver
+    // identical flat data, including on bare ground beside the pavement.
+    const Sample = struct { x: usize, z: usize, surface: u8, bend: u32, axis: u32 = 0 };
+    for ([_]Sample{
+        .{ .x = 30, .z = 30, .surface = 0, .bend = 1 },
+        .{ .x = 30, .z = 33, .surface = 5, .bend = 4 },
+        .{ .x = 33, .z = 30, .surface = 5, .bend = 19 },
+        .{ .x = 33, .z = 33, .surface = 5, .bend = 22 },
+        .{ .x = 35, .z = 33, .surface = 0, .bend = 34 },
+        .{ .x = 5, .z = 5, .surface = 0, .bend = 201 },
+        .{ .x = 6, .z = 5, .surface = 5, .bend = 207 },
+        .{ .x = 46, .z = 20, .surface = 3, .bend = 401 },
+        .{ .x = 48, .z = 22, .surface = 2, .bend = 411 },
+        .{ .x = 8, .z = 42, .surface = 2, .bend = 1024 - 34, .axis = 3 },
+        .{ .x = 8, .z = 44, .surface = 0, .bend = 1024 - 34, .axis = 3 },
+        .{ .x = 41, .z = 48, .surface = 2, .bend = 1024 + 91, .axis = 12 },
+    }) |s| {
+        const block = s.z / 32 * 2 + s.x / 32;
+        const first = (block * 32 * 32 + s.z % 32 * 32 + s.x % 32) * 6;
+        for (mesh.vertices.items[first..][0..6]) |v| {
+            try t.expect(v.color[3] <= -16);
+            const route = @as(u32, @intFromFloat(-v.color[3])) - 16;
+            try t.expectEqual(s.surface, route & 7);
+            try t.expectEqual(s.bend, route >> 11);
+            if (s.axis != 0) try t.expectEqual(s.axis, (route >> 7) & 15);
         }
     }
 }

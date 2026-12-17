@@ -39,7 +39,10 @@ vec2 openEdges(vec2 f, int joined) {
     return min(d.xz,d.yw);
 }
 
-vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float wash) {
+// Curve coordinates are signed distance inside the route, distance
+// from the center line, progress through a quarter turn and curb radius.
+// Negative center or angle leaves the corresponding straight markings.
+vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float wash, vec4 curve) {
     float cell = max(1.0, cover.y);
     vec2 q = p/cell;
     vec2 f = fract(q);
@@ -47,10 +50,12 @@ vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float was
     int joined = code & 15;
     int other = (code >> 4) & 15;
     vec2 edges = openEdges(f, kind == 6 ? joined | other : joined);
-    float edge = min(edges.x,edges.y);
+    float edge = min(curve.x,min(edges.x,edges.y));
     float aa = pixel/cell;
     float rim = groundStroke(edge,kind == 1 ? 0.08 : 0.12,aa);
     float lengthwise = edges.x < edges.y ? p.y : p.x;
+    if (curve.z >= 0.0 && curve.x < 0.25)
+        lengthwise = curve.z * 1.57079633 * curve.w * cell;
     float blockEnd = groundStroke(0.5-abs(fract(lengthwise*2.0)-0.5),0.021,2.0*pixel);
     float closeUp = 1.0 - smoothstep(0.065, 0.26, pixel);
     if (kind == 1) {
@@ -96,7 +101,12 @@ vec3 pavedGround(vec3 base, vec2 p, int kind, vec3 cover, float pixel, float was
     // A one-cell turn follows a quarter-circle about the joined
     // corner. Leave tees, crossings and multi-lane markings alone.
     bool turn = other == 0 && (joined == 5 || joined == 6 || joined == 9 || joined == 10);
-    if (turn) {
+    if (curve.y >= 0.0) {
+        center = curve.y;
+        across = 0.5 + center;
+        along = fract(curve.z*4.0);
+        marked = true;
+    } else if (turn) {
         vec2 delta = vec2((joined & 1) != 0 ? f.x : 1.0-f.x,(joined & 4) != 0 ? f.y : 1.0-f.y);
         center = abs(length(delta)-0.5);
         across = 0.5+center;
@@ -183,8 +193,78 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
         }
     }
     float wash = 0.53*broad + 0.53*stroke + 0.19*bristle;
-    if (kind == 1 || kind == 2 || kind == 5 || kind == 6)
-        return pavedGround(base,p,kind,cover,pixel,wash) * (1.0-0.15*climate.y);
+    float damp = 1.0-0.15*climate.y;
+
+    // Curved routes use the same road paint and turf as straight cells.
+    // Keep both on the edge so a distant shoulder is filtered in pixels.
+    float verge = land.z;
+    float shoulder = 1.0;
+    float coverage = 0.0;
+    int pavingKind = kind;
+    vec3 pigment = base;
+    vec3 marks = cover;
+    vec4 curve = vec4(1,-1,-1,1);
+    if (kind == 1 || kind == 2 || kind == 5 || kind == 6) {
+        coverage = 1.0;
+    } else if (kind >= 16) {
+        int route = kind - 16;
+        kind = route & 7;
+        int way = (route >> 3) & 255;
+        int bend = route >> 11;
+        int other = way >> 4;
+        bool diagonal = (kind == 0 || kind == 2) && (other == 3 || other == 12);
+        bool track = diagonal || bend >= 401;
+        bool fillet = !diagonal && bend >= (track ? 601 : 201);
+        bool paved = kind == 5 || kind == 2;
+        vec2 q = p/land.w;
+        if (diagonal) {
+            float sep = other == 3 ? q.x-q.y : q.x+q.y;
+            curve.y = abs(sep-float(bend-1024))*0.70710678;
+            curve.x = 1.05-curve.y;
+        } else {
+            // ground.bendCode groups every cell of a turn about the
+            // same corner, even on opposite sides of a mesh chunk.
+            int span = track ? 4 : 6;
+            int b = bend - (track ? 401 : 1) - (fillet ? 200 : 0);
+            int quadrant = b/(span*span);
+            ivec2 offset = ivec2((b/span)%span,b%span);
+            vec2 f = fract(q);
+            vec2 local = vec2(offset) + mix(f,1.0-f,notEqual(ivec2(quadrant)&ivec2(1,2),ivec2(0)));
+            float r = length(local);
+            float mid = track ? 2.0 : 3.0;
+            curve.x = fillet ? r-1.0 : mid-1.0-abs(r-mid);
+            if (!fillet || track) curve.y = abs(r-mid);
+            if (!track && r > 0.0) {
+                curve.z = atan(local.y,local.x)*0.63661977;
+                curve.w = r > mid ? 5.0 : 1.0;
+            }
+            int towardX = (quadrant & 1) != 0 ? 2 : 1;
+            int towardZ = (quadrant & 2) != 0 ? 8 : 4;
+            if (fillet && paved && !track)
+                way |= offset.x > 0 ? towardX : towardZ;
+            if (!paved && !track) {
+                verge = 0.0;
+                if (offset.x == 5) verge = float(way & 15 & ~towardX);
+                if (offset.y == 5) verge = float(way & 15 & ~towardZ);
+            }
+        }
+        if (!track) shoulder = max(0.0,-curve.x);
+        float aa = pixel/land.w;
+        if (paved || land.x > 0.05)
+            coverage = smoothstep(-aa,aa,curve.x);
+        // Whole bends, diagonal ribbons and the filled notch retain
+        // full meadow tint. Match the gentler tint on straight paving.
+        float brightness = fillet && paved ? base.g : mix(1.0,base.g,0.25);
+        pigment = (track ? vec3(162,135,102) : vec3(129,124,114)) * (brightness/255.0);
+        marks = vec3(float(fillet && paved && !track ? way : 255),land.w,0);
+        pavingKind = track ? 2 : 5;
+        if (paved) kind = 0;
+    }
+    vec3 paving = vec3(0.0);
+    if (coverage > 0.0) {
+        paving = pavedGround(pigment,p,pavingKind,marks,pixel,wash,curve) * damp;
+        if (coverage >= 1.0) return paving;
+    }
     // Blend pigments here, after interpolation. The old vertex blend
     // smeared a sandy bank all the way to the dry corner of its triangle.
     float brightness = base.g;
@@ -247,11 +327,11 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
         vec3 mineral = mix(vec3(98,93,110),vec3(163,154,136),tone)/255.0;
         base = mix(base,mineral,stone);
     }
-    if (land.z > 0.5) {
+    if (verge > 0.5 || shoulder < 1.0) {
         // Ground.vergeCode lists the sides touching a road. Feather the
         // gravel into the field and keep a narrow seal against the curb.
-        vec2 edges = openEdges(fract(p/land.w),~int(land.z+0.5));
-        float edge = min(edges.x,edges.y);
+        vec2 edges = openEdges(fract(p/land.w),~int(verge+0.5));
+        float edge = min(shoulder,min(edges.x,edges.y));
         float band = 1.0-smoothstep(0.02,0.31+wash*0.11,edge);
         vec3 gravel = mix(earth,vec3(140,133,119)/255.0,0.74);
         float seal = groundStroke(edge,0.037,pixel/land.w+0.019);
@@ -259,5 +339,6 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     }
     // Dark wet sand and a cooler submerged bed beneath translucent water.
     float depth = clamp(-land.x*0.35,0.0,1.0);
-    return base*brightness*(1.0-0.16*wet)*mix(vec3(1.0),vec3(0.67,0.87,0.89),depth);
+    vec3 turf = base*brightness*(1.0-0.16*wet)*mix(vec3(1.0),vec3(0.67,0.87,0.89),depth);
+    return mix(turf,paving,coverage);
 }

@@ -23,6 +23,9 @@ SCENES = [
     ("overview", "Exhibits", [201, 7.46342, 121, 120, 3.3, 0.85], 50, "high"),
     ("pond", "Shoreline", [234, 2.5, 260, 54, 1.28, 0.64], 50, "high"),
     ("wide", "Island", [187, 3, 156, 268, -0.16, 1.22], 50, "ultra"),
+    ("road", "Boulevard bend", [281, 9.6, 295, 22, 0, 1.27], 42, "ultra"),
+    ("track", "Tour track", [107, 3.2, 59, 13, 0, 1.25], 42, "ultra"),
+    ("crossing", "Crosswalk", [80, 2, 118, 21, 0, 1.28], 42, "ultra"),
     ("eyes", "Main Street on foot", STREET, 70, "medium"),
     ("eyes", "Main Street on foot", STREET, 70, "low"),
 ]
