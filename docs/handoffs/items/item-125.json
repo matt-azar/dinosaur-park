@@ -14,5 +14,15 @@
     "src/game/dinosaurs/dinos.zig",
     "src/saves/slots.zig"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "next": "Complete the integrated replay, Linux HUD and web build checks.",
+  "checkpoint": {
+    "revision": "d635a751f3441484a0bb937df0ed9b60bf98cc7c",
+    "checks": "655 Zig tests passed. All 24 slot headers match the old codec. Mutation checks rejected two invalid body layouts and a widened slot field."
+  },
+  "review": {
+    "by": "Codex@dellpc-comptime/slot_review",
+    "summary": "Independent read-only review reproduced both header checksums and found no issues in the codec comparison, corruption handling, atomic publication, backup and overwrite safeguards, nine body dimensions or 101 icons.",
+    "revision": "d635a751f3441484a0bb937df0ed9b60bf98cc7c"
+  }
 }
