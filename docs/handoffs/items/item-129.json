@@ -1,0 +1,16 @@
+{
+  "title": "Precompute mesh and paint inputs, control pages, font checks and staff records",
+  "goal": "Use Zig comptime for five approved improvements with equivalent geometry, artwork, controls and save bytes. Coordinate the staff and UI files with item-128 before extending scope.",
+  "accept": "Match mesh vertices, terrain texture, six controls pages, wordmark and 64 staff combinations. Verify invalid defaults and atlas data, integrated tests, restart and browser builds.",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-129.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-comptime",
+  "paths": [
+    "src/presentation/rendering/mesh.zig",
+    "src/presentation/rendering/land_paint.zig"
+  ],
+  "risk": "saves"
+}
