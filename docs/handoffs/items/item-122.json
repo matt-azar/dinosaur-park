@@ -1,0 +1,31 @@
+{
+  "title": "Restore the sound, vehicles, landscape, water and HUD after the engine change",
+  "goal": "Fix the reported issues and related regressions against Godot 0.3.1. Check all vehicle views and controls, audio, terrain, water, trees and HUD.",
+  "accept": "Measure audio and driving, verify vehicle views, compare matched landscape views on High and Ultra, and run integration tests.",
+  "rank": 10,
+  "state": "claimed",
+  "needs": [
+    "gpu"
+  ],
+  "handoff": "docs/handoffs/park-restoration.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-parity",
+  "paths": [
+    "src/presentation/",
+    "src/viewer/shaders/",
+    "src/view.zig",
+    "src/web/audio.zig",
+    "src/web/audio.mjs",
+    "src/web/gpu.zig",
+    "src/tests/",
+    "src/ui/hud/",
+    "src/game/vehicles/",
+    "src/game/player/",
+    "src/game/survival/survival_truck.zig",
+    "src/game/staff/operation_test.zig",
+    "docs/engine-changes.md",
+    "src/core/assets/",
+    "tools/standalone/art/"
+  ],
+  "risk": "graphics"
+}
