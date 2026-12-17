@@ -17,7 +17,7 @@ const max_feeders = 32768; // DIN1
 
 /// ParkMap.access_cells(b, "dino") visits footprint cells in row order,
 /// and tests east, west, south and north in that order for each cell.
-const Sides = struct {
+pub const Sides = struct {
     x: i64,
     z: i64,
     min_x: i64,
@@ -25,12 +25,12 @@ const Sides = struct {
     max_z: i64,
     direction: usize = 0,
 
-    fn start(b: *const catalog.Building, place: anytype) Sides {
+    pub fn start(b: *const catalog.Building, place: anytype) Sides {
         const width, const depth = site.dimensions(b, place.rotation);
         return .{ .x = place.x, .z = place.z, .min_x = place.x, .max_x = @as(i64, place.x) + width, .max_z = @as(i64, place.z) + depth };
     }
 
-    fn next(self: *Sides, map: *const Map) ?Side {
+    pub fn next(self: *Sides, map: *const Map) ?Side {
         const dirs = [_][2]i64{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } };
         while (self.z < self.max_z) {
             const x = self.x;

@@ -790,6 +790,16 @@ const Scene = struct {
 
     fn ownerKey(self: *Scene, code: u32) !bool {
         const p = &self.world.owner;
+        if (self.world.story.talk != null) {
+            if (code == sdl.SDLK_ESCAPE or code == sdl.SDLK_F) return self.activate(.{ .story = .leave });
+            if (code >= '1' and code <= '9') {
+                const choices = @import("story.zig").choices(self.world);
+                const i = code - '1';
+                if (i == choices.len) return self.activate(.{ .story = .leave });
+                if (i < choices.len) return self.activate(.{ .story = .{ .reply = choices.rows[i] } });
+            }
+            return true;
+        }
         switch (code) {
             sdl.SDLK_ESCAPE => return self.activate(.menu),
             sdl.SDLK_F1 => self.overlay = !self.overlay,
@@ -815,7 +825,7 @@ const Scene = struct {
     }
 
     fn freePointer(self: *Scene) bool {
-        return self.ui.at_title or !self.active or !self.world.owner.active() or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
+        return self.ui.at_title or !self.active or !self.world.owner.active() or self.world.story.talk != null or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
     }
 
     fn pressedWalk(self: *Scene, button: u8, mod: u32) bool {
@@ -877,6 +887,21 @@ const Scene = struct {
                 }
             },
             .walk_view => _ = self.issueOwner(.view),
+            .story => |r| {
+                w.submit(.{ .story = r }) catch |err| {
+                    ui.message(if (err == error.OutOfReach) "Move closer before speaking." else @errorName(err));
+                    return true;
+                };
+                ui.scroll = 0;
+                if (r == .leave) self.audio.hush() else if (@import("story.zig").current(w)) |line| self.audio.say(line.voice, line.clip, null);
+            },
+            .story_ui => |r| {
+                if (try @import("viewer/story.zig").click(ui, w, r)) |at| {
+                    self.overviewMode();
+                    self.orbit.target = .{ @floatCast(at[0]), @floatCast(park.world.get().map.groundY(at[0], at[1]) + 1.4), @floatCast(at[1]) };
+                    self.orbit.distance = 38;
+                }
+            },
             .census => {
                 if (!w.isReserve()) return true;
                 const open = ui.panel != .reserve;
@@ -1103,7 +1128,8 @@ const Scene = struct {
                 if (toggle) ui.panel = panel;
                 if (toggle and a == .advice) self.speakCard(.dave);
                 if (toggle and a == .advice and w.advisers.unseen(.dave) > 0) try w.submit(.{ .adviser = .{ .seen = .dave } });
-                if (a == .journal or a == .notices) ui.unread = 0;
+                if (a == .journal and toggle and w.progress.mode == .park) try w.submit(.{ .story = .read });
+                if (a == .notices or (a == .journal and w.progress.mode != .park)) ui.unread = 0;
             },
             .animals => {
                 if (self.editor.active or self.inspector != null or self.roster != null or self.finances != null) self.overviewMode();
@@ -1281,6 +1307,7 @@ const Scene = struct {
             }
             return true;
         }
+        if (self.world.story.talk != null and ui.menu == null) return self.ownerKey(physical);
         const code = ui.settings.canonical(physical);
         if (code == sdl.SDLK_F9) {
             files.quickLoad(self) catch |err| files.report(self, err);

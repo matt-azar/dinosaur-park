@@ -136,6 +136,7 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
         var buf: [96]u8 = undefined;
         if (hot and (item[2] == null or !labels)) try tip(c, w + 34, top, if (item[2] == null) try print(&buf, "{s} is pending in Zig", .{item[1]}) else item[1]);
         const count: usize = if (item[2]) |action| switch (action) {
+            .journal => if (world) |s| s.story.unread else 0,
             .notices => ui.unread,
             .advice => if (world) |s| s.advisers.unseen(.dave) else 0,
             .paleo => if (world) |s| s.advisers.unseen(.paula) else 0,

@@ -377,3 +377,168 @@ pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
     }
     for (st.journal[0..st.written]) |item| try out.print("ENTRY tick={d} title={s} text={s}\n", .{ item.?.tick, item.?.title(), item.?.text() });
 }
+
+/// A staff member's greeting includes a current observation about the
+/// building. Compute it from park books and live assignments so a reopened
+/// conversation never repeats stale figures from a previous shift.
+pub fn fact(s: *const Sim, buf: []u8) !Text {
+    const talk = s.story.talk orelse return "";
+    const role = (dialog.get(talk.person) orelse return "").role;
+    const lot = s.buildings.get(talk.lot) orelse return "";
+    const data = s.catalog.?.data();
+    const prices = &s.economy.?.prices;
+    const print = std.fmt.bufPrint;
+    const bill = @import("economy.zig").projected;
+    if (eq(u8, role, "hall")) return if (s.buildings.open) try print(buf, "{d} guests in the park just now, at ${d} a ticket.", .{ s.visits.count(), prices.fee }) else "We open when you say so.";
+    if (eq(u8, role, "lobby")) {
+        const rooms = lot.definition(data).rooms;
+        var used: usize = 0;
+        for (s.visits.parties.items) |*p| if (p.lodging == lot.id) {
+            used += p.rooms();
+        };
+        if (s.buildings.index(lot.id)) |idx| if (idx < s.ops.reserved_rooms.len) {
+            used += s.ops.reserved_rooms[idx];
+        };
+        return print(buf, "{d} of {d} rooms are free tonight, at ${d} a night.", .{ @as(usize, rooms) -| used, rooms, prices.price(data, lot.kind) });
+    }
+    for ([_]Text{ "shop", "food", "restaurant", "drinks", "museum" }) |service| if (eq(u8, role, service)) {
+        for (s.visits.venues.items) |v| if (v.id == lot.id and v.uses > 0) return print(buf, "{d} served so far, ${d} taken.", .{ v.uses, v.income });
+        return "Nobody has been in yet.";
+    };
+    if (eq(u8, role, "clinic")) return print(buf, "{d} treated so far, and {d} on our hands right now.", .{ s.ops.stats.treated, s.ops.cases.rows.items.len });
+    if (eq(u8, role, "lab")) {
+        var total: u64 = 0;
+        if (s.research) |*r| for (r.r.species) |sp| {
+            total += sp.fossils;
+        };
+        return if (total > 0) try print(buf, "We have {d} fossils waiting on the bench.", .{total}) else "The bench is clear. Send out a dig team and we'll have work.";
+    }
+    if (eq(u8, role, "hatchery")) {
+        var waiting: u64 = 0;
+        for (s.buildings.waiting) |n| waiting +|= n;
+        var eggs: usize = 0;
+        for (lot.eggs) |egg| if (egg != null) {
+            eggs += 1;
+        };
+        return print(buf, "{d} eggs here, {d} hatchlings ready for release in the park.", .{ eggs, waiting });
+    }
+    if (eq(u8, role, "rd")) {
+        var projects: u8 = 0;
+        if (s.research) |*r| for (r.r.projects) |p| {
+            projects += @intFromBool(p != null);
+        };
+        return if (projects > 0) try print(buf, "We have {d} engineering projects under way.", .{projects}) else "Nothing on the boards. Pick a project in Engineering.";
+    }
+    if (eq(u8, role, "ranger") or eq(u8, role, "guard")) {
+        var loose: u32 = 0;
+        var sick: u32 = 0;
+        var animals: u32 = 0;
+        const herd = &s.population.?.herd;
+        for (herd.kernel.d_live, 0..) |live, i| {
+            if (live == 0) continue;
+            const d = herd.kernel.dinoRow(i);
+            if (d.has(park.spatial.DEAD)) continue;
+            animals += 1;
+            loose += @intFromBool(herd.plans[i].wild.loose);
+            sick += @intFromBool(@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_SICK != 0);
+        }
+        if (eq(u8, role, "guard")) return print(buf, "{d} guards on the paths. {d} animals loose.", .{ bill(s).filled.get(.security), loose });
+        return print(buf, "{d} animals in the park, {d} loose and {d} sick.", .{ animals, loose, sick });
+    }
+    if (eq(u8, role, "store")) return print(buf, "{d} cleaners on the paths. {s}", .{ @import("services.zig").cleaners(s), if (@import("visitor_people.zig").litterPressure(s) > 0) @as(Text, "We can't keep up with this many guests.") else "We're keeping up." });
+    if (eq(u8, role, "workshop")) {
+        var broken: usize = 0;
+        for (s.buildings.rows.items) |e| broken += @intFromBool(e.broken);
+        return print(buf, "{d} buildings out of order. {d} repairs waiting on the fence.", .{ broken, s.ops.fences.gaps.items.len });
+    }
+    if (eq(u8, role, "shed")) return print(buf, "We have tended the grounds {d} times.", .{s.ops.services.totals.mowed});
+    if (eq(u8, role, "office")) return if (s.visits.rating()) |stars| try print(buf, "The guests give the park {d:.1} stars.", .{stars * 5}) else "No guests have rated the park yet.";
+    if (eq(u8, role, "lodge")) {
+        const wage = bill(s);
+        return print(buf, "{d} staff in lodges, {d} at the hotel.", .{ wage.lodged, wage.hotel });
+    }
+    if (eq(u8, role, "hq")) return print(buf, "Dave has {d} things on his list for you.", .{@import("advisers.zig").list(s, .dave).len});
+    if (eq(u8, role, "depot")) return "A bus needs at least two stops to run between.";
+    return "";
+}
+
+test "story cast, locked replies, quest clues, travel and interview resume" {
+    const t = std.testing;
+    var dir = std.Io.Dir.cwd().openDir(t.io, "assets/staff", .{}) catch std.Io.Dir.cwd().openDir(t.io, "../assets/staff", .{}) catch return error.SkipZigTest;
+    defer dir.close(t.io);
+    try load(t.allocator, t.io, dir);
+    defer unload();
+    try t.expect(dialog.cast().len >= 60);
+    var catalog = try @import("catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("island.zig").createMode(t.allocator, &catalog, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    const data = s.catalog.?.data();
+    for ([_]Text{ "resort", "drinks_stand", "fossil_lab", "ranger_station", "ranger_station" }, 0..) |id, i| {
+        for (data.buildings, 0..) |b, kind| {
+            if (!eq(u8, b.id, id)) continue;
+            _ = try s.buildings.add(t.allocator, data, @intCast(kind), .{ .x = @intCast(32 + i * 10), .z = 64 }, 0);
+            break;
+        } else return error.UnknownBuilding;
+    }
+    s.time.tick = 3000;
+    s.story.memory.settle(&s);
+    const interview = struct {
+        fn start(game: *Sim, id: Text) !void {
+            const lot = game.story.memory.job(id) orelse return error.Unassigned;
+            game.owner.mode = .room;
+            game.owner.lot = lot;
+            _ = try apply(game, .{ .talk = lot }, 1);
+            var buf: [512]u8 = undefined;
+            _ = try fact(game, &buf);
+            try t.expectEqualStrings(id, current(game).?.id);
+        }
+        fn ask(game: *Sim, key: Text) !void {
+            const n = dialog.get(game.story.talk.?.person).?.node(key) orelse return error.MissingTopic;
+            _ = try apply(game, .{ .reply = n }, 1);
+            try t.expectEqualStrings(key, current(game).?.key);
+        }
+    };
+    try interview.start(&s, "rupert");
+    try t.expectError(error.InvalidReply, interview.ask(&s, "m2"));
+    try interview.ask(&s, "a");
+    try interview.ask(&s, "a1");
+    try t.expect(s.story.quests.has(.noises));
+    const found = tooth(&s) orelse return error.MissingTooth;
+    _ = try apply(&s, .leave, 2);
+    try t.expectError(error.OutOfReach, apply(&s, .tooth, 3));
+    s.owner.mode = .foot;
+    s.owner.lot = 0;
+    s.owner.x = found[0];
+    s.owner.z = found[1];
+    _ = try apply(&s, .tooth, 4);
+    try t.expect(tooth(&s) == null);
+    try interview.start(&s, "ansel");
+    try interview.ask(&s, "m1");
+    try t.expect(s.story.quests.done(.read));
+    try interview.start(&s, "silas");
+    try t.expect(s.story.quests.has(.starbuck));
+    try interview.start(&s, "starbuck");
+    try interview.ask(&s, "m4");
+    try t.expect(s.story.flags.warned);
+    var saved = std.Io.Writer.Allocating.init(t.allocator);
+    defer saved.deinit();
+    try s.story.write(&saved.writer);
+    const replay = try State.restore(saved.written(), data, s.time.tick);
+    try t.expectEqualDeep(s.story, replay);
+    try t.expectError(error.EndOfStream, State.restore(saved.written()[0 .. saved.written().len - 1], data, s.time.tick));
+    s.story.stage = 2;
+    try interview.start(&s, "rupert");
+    try interview.ask(&s, "m2");
+    try interview.start(&s, "starbuck");
+    try interview.ask(&s, "m5");
+    try t.expect(s.story.quests.has(.choice));
+    _ = try apply(&s, .{ .decide = .peace }, 6);
+    try t.expect(s.story.quests.has(.line));
+    _ = try apply(&s, .{ .decide = .chase }, 7);
+    try t.expect(s.story.quests.has(.chase));
+    try t.expectError(error.NotDeciding, apply(&s, .{ .decide = .peace }, 8));
+}

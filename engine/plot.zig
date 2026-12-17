@@ -10,9 +10,15 @@ const HZ = @import("clock.zig").HZ;
 const eq = std.mem.eql;
 const write = story.journal;
 const Text = []const u8;
+const line_watch = @import("plot_line.zig");
+const night = @import("plot_incident.zig");
 
 pub const Page = enum {
     employee,
+    damaged,
+    dawn_one,
+    dawn_two,
+    dawn_three,
     log_intro,
     tracks,
     water,
@@ -56,6 +62,10 @@ pub const Page = enum {
     pub fn title(self: Page) Text {
         return switch (self) {
             .employee => "The staff",
+            .damaged => "A gap in the line",
+            .dawn_one => "The Chase — First Day",
+            .dawn_two => "The Chase — Second Day",
+            .dawn_three => "The Chase — Third Day",
             .log_intro => "Rupert's log",
             .tracks => "Tracks",
             .water => "The water",
@@ -101,6 +111,10 @@ pub const Page = enum {
     pub fn text(self: Page) Text {
         return switch (self) {
             .employee => "One of the staff told me a story.",
+            .damaged => "Part of the line has fallen. The mechanics will mend it. Moby is still keeping the peace.",
+            .dawn_one => "First light. Rupert heard him before anybody saw him. The birds rose and he came out under them, white, walking straight at the park. I am going up in the helicopter.",
+            .dawn_two => "He came back the way he left, with yesterday's wounds still open, and he was moving faster. Silas says a wounded animal that comes back like that will not stop.",
+            .dawn_three => "He did not go for the animals or the fences this morning. He came straight for the headquarters.",
             .log_intro => "Rupert keeps a log of the noises the park makes at night. Last storm season, at ten past three, something a long way north called out after the thunder, four times. He says it was none of ours. He locked the front door.",
             .tracks => "Silas has found tracks in the wilds that he could not name. Too big, and the stride too long for anything we keep. He left them out of his report.",
             .water => "Jericho saw the water bulge over something large off the rocks. I took it for a fish story when he told me. I am less sure tonight.",
@@ -120,7 +134,7 @@ pub const Page = enum {
             .turn => "I have turned back. The helicopter went north at first light with Starbuck flying. I am putting up the line, a fence from shore to shore and a feeder beyond it. Moby is wounded and may not accept it. The boy has not been found.",
             .off => "I have called off the search. There is one helicopter, and tomorrow it hunts.",
             .line => "I will build the line. A fence from shore to shore at the edge of what we have built, and a Livestock Feeder beyond it for him. Then we stay on our side. It will take a lot of fence.",
-            .resumed => "I have brought the helicopter back. The line is not finished and I am not going to finish it. Starbuck is loading the gun. The boy has not been found, and the search is over.",
+            .resumed => "I have brought the helicopter back. The line is not finished and I am not going to finish it. The boy has not been found, and the search is over.",
             .chase => "I have decided to hunt him. Silas says it will not be over in a day. Starbuck says I should not do it at all. We start at first light.",
             .rachel => "A boy of nine ran from the gate when Moby came, through a gap in the fence and into the wilds. His mother is Rachel. There is one helicopter, and it hunts or it searches. Starbuck says Moby will hold off while his wounds close, and that I will not get another chance to turn back.",
             .search => "The fence runs from shore to shore, and the feeder stands on his side. Two goats were gone from it this morning, so he is using it. Starbuck flies a search north of the line every morning. The boy has not been found.",
@@ -139,7 +153,7 @@ pub const Page = enum {
             .missing => "A boy ran from the gate and through a gap in the fence. His mother Rachel asked me to send the helicopter to find him. We are out of time.",
             .evening => "He has gone back into the trees for the night. Silas says he will come back at first light.",
             .hq => "He turned and went through the headquarters in a single rush. When the dust cleared it was all over.",
-            .last => "He turned and went for the headquarters. We held our ground. The Chase is over.",
+            .last => "Three days and Moby is still alive. At the end he walked back into the wilds. I did not follow.",
         };
     }
 };
@@ -151,11 +165,11 @@ fn shore(s: *const Sim) bool {
     const row = s.buildings.get(s.story.memory.job("rupert") orelse return false) orelse return false;
     const size = row.size(s.catalog.?.data());
     const m = &park.world.get().map;
-    var z: i64 = @as(i64,row.site.z)-10;
-    while (z < row.site.z+size[1]+10) : (z += 1) {
-        var x: i64 = @as(i64,row.site.x)-10;
-        while (x < row.site.x+size[0]+10) : (x += 1) {
-            if (m.inBounds(x,z) and m.isSea(x,z)) return true;
+    var z: i64 = @as(i64, row.site.z) - 10;
+    while (z < row.site.z + size[1] + 10) : (z += 1) {
+        var x: i64 = @as(i64, row.site.x) - 10;
+        while (x < row.site.x + size[0] + 10) : (x += 1) {
+            if (m.inBounds(x, z) and m.isSea(x, z)) return true;
         }
     }
     return false;
@@ -279,7 +293,6 @@ pub fn decide(s: *Sim, decision: story.Decision) !void {
         st.stage = 3;
         st.flags.turned = turn;
         st.quests.add(.line);
-        if (turn) st.quests.erase(.chase);
         write(s, if (turn) .turn else .line, 0);
         return;
     }
@@ -288,8 +301,9 @@ pub fn decide(s: *Sim, decision: story.Decision) !void {
     st.quests.erase(.line);
     st.quests.add(.chase);
     write(s, if (turn) .off else if (st.flags.turned) .resumed else .chase, 0);
+    st.flags.turned = false;
 }
-fn reopen(s: *Sim) void {
+pub fn reopen(s: *Sim) void {
     if (!s.story.flags.shut) return;
     s.story.flags.shut = false;
     build.setOpen(s, true) catch return;
@@ -306,7 +320,9 @@ pub fn left(s: *Sim) !void {
     switch (st.chase_day) {
         1 => {
             write(s, .evening, 0);
+            if (st.flags.rachel) return;
             st.flags.rachel = true;
+            if (st.flags.final) st.flags.gave_up = true;
             if (!st.flags.final) {
                 st.stage = 7;
                 st.quests.add(.rachel);
@@ -318,7 +334,12 @@ pub fn left(s: *Sim) !void {
         3 => {
             st.stage = 5;
             st.quests.finish(.chase);
-            write(s, if (st.flags.escaped) .escape else if (st.moby.wrecked_hq) .hq else .last, 0);
+            if (st.flags.beaten) {
+                for (st.quests.items()) |q| st.quests.finished[@backingInt(q)] = true;
+                if (st.moby.wrecked_hq) write(s, .hq, 0);
+            }
+            write(s, if (st.flags.escaped) .last else .escape, 0);
+            if (st.flags.gave_up) write(s, .epilogue, 0);
             reopen(s);
         },
         else => {},
@@ -327,7 +348,6 @@ pub fn left(s: *Sim) !void {
 pub fn advance(s: *Sim) !void {
     const st = &s.story;
     const tick = s.time.tick;
-    if (st.written == 0) write(s, .first, 0);
     if (tick % HZ != 0) return;
     if (st.quests.has(.sea) and !st.flags.sea_done and shore(s)) {
         st.flags.sea_done = true;
@@ -336,14 +356,33 @@ pub fn advance(s: *Sim) !void {
     }
     if (st.quests.has(.noises) and !st.flags.tooth and st.fang < 0) st.fang = chooseFang(s);
     try close(s);
+    if (tick % (2 * HZ) == 0) try line_watch.observe(s);
     if (tick == 0 or tick % @import("economy.zig").dayTicks(s.catalog.?.data()) != 0) return;
+    if (st.written == 0) write(s, .first, 0);
+    const built = @as(u32, @intCast(s.buildings.rows.items.len)) + night.countFences();
+    st.grew = built > st.built;
+    st.built = built;
+    if (st.stage >= 2 and !st.flags.gone and st.memory.heardLine("elijah", "z")) {
+        st.flags.gone = true;
+        write(s, .gone, 0);
+    }
     if (st.stage == 5 and !st.flags.epilogue) {
         st.flags.epilogue = true;
-        write(s, .epilogue, 0);
+        write(s, .quiet, 0);
     }
     if (st.moby.active()) return;
+    if (st.stage == 6 and st.flags.breach) {
+        st.flags.breach = false;
+        st.flags.final = true;
+        st.flags.gave_up = st.flags.rachel;
+        st.stage = 4;
+        st.chase_day = 0;
+        st.quests.erase(.chase);
+        st.quests.add(.chase);
+        write(s, .reversal, 0);
+    }
     if (st.stage == 4 and st.chase_day < 3) {
         st.chase_day += 1;
         giant.summon(s, st.chase_day);
-    }
+    } else if (st.stage == 0) giant.schedule(s) else try night.roll(s);
 }

@@ -1,0 +1,376 @@
+//! The objectives window has separate park and story tabs. Only the
+//! story decisions cross the simulation boundary. Camera jumps, tabs
+//! and confirmation live in the local viewer.
+const std = @import("std");
+const park = @import("park");
+const hud = @import("hud.zig");
+const font = @import("font.zig");
+const dev = @import("development.zig");
+const Body = @import("counsel.zig").Body;
+const Canvas = hud.Canvas;
+const Sim = @import("../simulation.zig").Simulation;
+const plot = @import("../plot.zig");
+const tale = @import("../story.zig");
+const cast = @import("../conversation.zig");
+const Text = []const u8;
+const print = std.fmt.bufPrint;
+const HZ = @import("../clock.zig").HZ;
+const paper = 0xf3e7cb;
+const ink = 0x2b231d;
+const dim = 0x635948;
+const teal = 0x1e4a48;
+const jade = 0x347568;
+const ochre = 0xb58031;
+const alert = 0x993f2c;
+const sand = 0xd8c49a;
+const faint = 0xe8d9b9;
+
+pub const Ui = struct {
+    tab: enum { park, story } = .park,
+    until: u64 = 0,
+};
+pub const Action = union(enum) {
+    tab: bool,
+    arm,
+    confirm,
+    mark: [2]f64,
+};
+pub fn click(ui: *hud.Ui, s: *Sim, a: Action) !?[2]f64 {
+    const state = &ui.story_ui;
+    switch (a) {
+        .tab => |on| {
+            state.tab = if (on) .story else .park;
+            state.until = 0;
+            ui.scroll = 0;
+        },
+        .arm => state.until = s.time.tick + 4 * HZ,
+        .confirm => {
+            if (state.until <= s.time.tick) return null;
+            state.until = 0;
+            try s.submit(.{ .story = .{ .decide = .chase } });
+        },
+        .mark => |p| return p,
+    }
+    return null;
+}
+
+fn f(n: anytype) f32 {
+    return @floatFromInt(n);
+}
+fn width(c: Canvas) f32 {
+    return @min(576, @max(360, c.width - c.inset - 32));
+}
+fn frame(c: Canvas, w: f32, h: f32, name: Text) !void {
+    try c.plate(16, 64, w, h);
+    try c.title(24, 79, name, 15, teal);
+    try c.button(w - 26, 72, 34, 30, "", .close, false);
+    const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+    try font.symbol(c.mesh, c.width, c.height, c.inset + w - 18, 78, 18, "ui_close", if (hot) paper else teal);
+}
+
+fn entries(b: *Body, s: *const Sim) !void {
+    const st = &s.story;
+    if (st.written == 0) {
+        try b.text(if (s.isReserve()) "Nothing found yet. Your notes from the old outpost will appear here." else "Talk to the people working in your buildings to start your journal.", dim);
+        return;
+    }
+    const day = @import("../economy.zig").dayTicks(s.catalog.?.data());
+    var i: usize = st.written;
+    while (i > 0) {
+        i -= 1;
+        const e = st.journal[i].?;
+        const minutes = 6 * 60 + e.tick % day * (16 * 60) / day;
+        var buf: [256]u8 = undefined;
+        const heading = try print(&buf, "Day {d}, {d:0>2}:{d:0>2}.  {s}", .{ 1 + e.tick / day, minutes / 60, minutes % 60, e.title() });
+        try b.paragraph(0, b.w, heading, 10, 22, teal);
+        try b.paragraph(0, b.w, e.text(), 11, 22, ink);
+        b.y += 10;
+    }
+}
+pub fn journal(c: Canvas, s: *const Sim) !void {
+    const w = width(c);
+    var measure = Body{ .w = w - 32 };
+    try entries(&measure, s);
+    const h = @min(490, @max(140, c.height - 130), measure.y + 54);
+    try frame(c, w, h, "Journal");
+    var b = try Body.scroll(c, 24, 108, w - 16, h - 52, measure.y);
+    try entries(&b, s);
+}
+
+const prefs = @import("preferences.zig");
+const pg = @import("../progress.zig");
+
+fn progressRow(b: *Body, m: pg.Measure) !void {
+    if (m.target <= 1) return;
+    if (b.visible(b.y, 18)) {
+        const c = b.c.?;
+        var buf: [120]u8 = undefined;
+        const caption = if (m.raters_missing > 0) try print(&buf, "{d} more reviews", .{m.raters_missing}) else if (std.mem.eql(u8, m.unit, "stars")) try print(&buf, "{d:.1} of {d:.1} stars", .{ m.value, m.target }) else if (std.mem.eql(u8, m.unit, "profit")) try print(&buf, "${d:.0} of ${d:.0}", .{ m.value, m.target }) else try print(&buf, "{d:.0} of {d:.0} {s}", .{ m.value, m.target, m.unit });
+        const length = @min(160, b.w * 0.32);
+        try dev.progress(c, b.x + 38, b.y + 5, length, 8, m.value / m.target, ochre);
+        try b.label(48 + length, b.y, caption, 9, dim);
+    }
+    b.y += 18;
+}
+fn objectiveRows(b: *Body, s: *const Sim, report: pg.Report) !void {
+    const data = s.catalog.?.data();
+    const current = s.progress.next(data);
+    for (data.objectives, 0..) |o, i| {
+        const goal = std.meta.stringToEnum(pg.Goal, o.id) orelse continue;
+        const now = current == i;
+        const done = s.progress.done(goal);
+        const tColor: u32 = if (done) jade else if (now) 0x6b4932 else ink;
+        var row = Body{ .w = b.w };
+        const words = b.w - if (o.reward == 0) @as(f32, 44) else 132;
+        try row.paragraph(38, words, o.text, 10, 24, tColor);
+        const m = report.measure(s, goal);
+        if (now) try progressRow(&row, m);
+        const height = row.y + 5;
+        const y = b.y;
+        if (b.visible(y, height)) {
+            const c = b.c.?;
+            if (i % 2 == 0) try c.box(b.x, y, b.w, height - 1, 3, faint);
+            if (now) try c.rect(b.x + 3, y + 1, 3, height - 3, tColor);
+            const mid = y + height / 2;
+            try c.box(b.x + 14, mid - 7, 15, 15, 7.5, tColor);
+            try c.box(b.x + 15.5, mid - 5.5, 12, 12, 6, if (i % 2 == 0) faint else paper);
+            if (now) try c.box(b.x + 18, mid - 3, 7, 7, 3.5, tColor);
+            if (done) {
+                try c.quad(.{ b.x + 17, mid }, .{ b.x + 18, mid - 1 }, .{ b.x + 22, mid + 2 }, .{ b.x + 21, mid + 4 }, jade);
+                try c.quad(.{ b.x + 21, mid + 4 }, .{ b.x + 20, mid + 2 }, .{ b.x + 25, mid - 4 }, .{ b.x + 27, mid - 3 }, jade);
+            }
+            if (o.reward != 0) {
+                var money: [28]u8 = undefined;
+                try c.box(b.x + b.w - 90, mid - 12, 84, 24, 9, 0xa89b76);
+                try c.box(b.x + b.w - 89, mid - 11, 82, 22, 8, if (done) 0xb3c8a8 else 0xdad4b9);
+                try c.text(b.x + b.w - 83, mid - 5, hud.dollars(&money, o.reward, 82), 9, teal);
+            }
+        }
+        b.y += 3;
+        try b.paragraph(38, words, o.text, 10, 24, tColor);
+        if (now) try progressRow(b, m);
+        b.y = y + height;
+    }
+}
+fn direction(dx: f64, dz: f64) Text {
+    const names = [_]Text{ "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" };
+    const index: i32 = @intFromFloat(@round(std.math.atan2(dx, dz) * (4.0 / std.math.pi)));
+    return names[@intCast(@mod(index, 8))];
+}
+fn toothHint(s: *const Sim, unit: prefs.Distance, buf: []u8) !Text {
+    const to = tale.tooth(s) orelse return "Search the empty country on foot.";
+    const map = &park.world.get().map;
+    const centre = map.cellCenter(@divTrunc(map.n, 2), @divTrunc(map.n, 2));
+    const from = tale.pos(map.gate[0]) orelse [2]f64{ centre.x, centre.z };
+    const dx = to[0] - from[0];
+    const dz = to[1] - from[1];
+    const metres = 50 * @max(1, @round(std.math.hypot(dx, dz) / 50));
+    var d: [32]u8 = undefined;
+    return print(buf, "Search on foot about {s} {s} of {s}.", .{ prefs.length(&d, metres, unit), direction(dx, dz), if (map.gate[0] < 0) @as(Text, "the middle of the island") else "the gate" });
+}
+fn questText(s: *const Sim, q: tale.Quest, unit: prefs.Distance, buf: []u8) !Text {
+    const st = &s.story;
+    const mem = &st.memory;
+    const done = st.quests.done(q);
+    var d: [32]u8 = undefined;
+    return switch (q) {
+        .sea => if (done) "Rupert can hear the sea. His hotel earns 10% more." else try print(buf, "{s} a Resort Hotel within {s} of the sea.", .{ if (mem.job("rupert") == null) @as(Text, "Build") else "Move", prefs.length(&d, park.world.get().map.cellSize() * 10, unit) }),
+        .noises => if (done) "You found a giant tooth in the wilds." else try toothHint(s, unit, buf),
+        .read => if (done) "Ansel read the tooth." else "Show the tooth to Ansel at a Fossil Lab.",
+        .seen => if (done) "Silas and Horatio have told you what they saw." else try print(buf, "Hear all that Silas at a Ranger Station and Horatio at a Drinks Stand have to tell ({d} of 2).", .{@as(u8, @intFromBool(mem.heardLine("silas", "z"))) + @intFromBool(mem.heardLine("horatio", "z"))}),
+        .starbuck => if (done) "Starbuck named him Moby. Building farther out provokes him." else if (mem.job("starbuck") == null) "Build another Ranger Station for Starbuck." else "Ask Starbuck what is out there.",
+        .nights => if (done) "Rupert has kept a record." else try print(buf, "Keep the park running and see what the nights bring ({d} of 3).", .{st.incidents}),
+        .log => if (done) "Rupert has every night in his log." else "Ask Rupert at a Resort Hotel about these nights.",
+        .counsel => if (done) "Starbuck offered peace or The Chase." else if (mem.job("starbuck") == null) "Build another Ranger Station for Starbuck." else "Take the log to Starbuck at his Ranger Station.",
+        .choice => if (!done) "Make peace or choose The Chase below." else if (st.quests.has(.line)) "You chose the line." else "You chose The Chase.",
+        .line => if (st.flags.breach) "Restore the fence, remove new buildings and switch the feeder back on before dawn." else if (st.flags.line_down) "Have the mechanics repair the storm or animal damage. The peace still holds." else if (done) "Keep your side of the line. Build nothing past it." else "Fence off at least a quarter of the island's land. Leave the wild side empty except for a working Livestock Feeder.",
+        .rachel => if (!done) "Her boy is lost. Use the helicopter for the search or continue The Chase." else if (st.flags.gave_up) "You called off the search." else "Starbuck flies the search. Keep the line.",
+        .chase => if (done) if (st.flags.escaped) "Moby disappeared into the wilds." else "The Chase is over." else if (st.stage == 7) "Moby is keeping to the wilds." else if (st.moby.active()) "Fly close to Moby and keep pace with him." else "He comes at dawn. Have a helicopter ready on a Helipad.",
+    };
+}
+fn at(s: *const Sim, lot: u32) ?[2]f64 {
+    const e = s.buildings.get(lot) orelse return null;
+    const span = e.size(s.catalog.?.data());
+    const p = park.world.get().map.cellCenter(e.site.x + span[0] / 2, e.site.z + span[1] / 2);
+    return .{ p.x, p.z };
+}
+fn show(b: *Body, x: *f32, t: Text, p: ?[2]f64) !void {
+    const pos = p orelse return;
+    const w = @min(148, b.w / 2 - 5);
+    if (b.visible(b.y, 30)) try b.c.?.button(b.x + x.*, b.y, w, 30, t, .{ .story_ui = .{ .mark = pos } }, false);
+    x.* += w + 5;
+}
+fn marks(b: *Body, s: *const Sim, q: tale.Quest) !void {
+    const st = &s.story;
+    var x: f32 = 0;
+    switch (q) {
+        .sea, .log, .starbuck, .counsel, .read => {
+            const employee: Text = switch (q) {
+                .sea, .log => "rupert",
+                .read => "ansel",
+                else => "starbuck",
+            };
+            if (st.memory.job(employee)) |id| try show(b, &x, "Show me", at(s, id));
+        },
+        .seen => {
+            for ([_]Text{ "silas", "horatio" }, [_]Text{ "Show me Silas", "Show me Horatio" }) |employee, caption| {
+                if (st.memory.heardLine(employee, "z")) continue;
+                if (st.memory.job(employee)) |id| try show(b, &x, caption, at(s, id));
+            }
+        },
+        .line => if (st.flags.breach) try show(b, &x, "Show me", tale.pos(st.wild)),
+        .chase => if (st.stage == 4) {
+            if (st.moby.active()) try show(b, &x, "Show me Moby", .{ st.moby.x, st.moby.z }) else for (s.buildings.rows.items) |e| {
+                if (std.mem.eql(u8, e.definition(s.catalog.?.data()).id, "helipad")) {
+                    try show(b, &x, "Show me", at(s, e.id));
+                    break;
+                }
+            }
+        },
+        else => {},
+    }
+    if (x > 0) b.y += 35;
+}
+fn questRows(b: *Body, c: Canvas, s: *const Sim) !void {
+    const st = &s.story;
+    if (st.quests.len == 0) {
+        try b.text("No story goals yet. Walk into a building to talk with the people who work there.", dim);
+        return;
+    }
+    for (st.quests.items()) |q| {
+        const done = st.quests.done(q);
+        var tmp: [256]u8 = undefined;
+        var buf: [512]u8 = undefined;
+        const message = try questText(s, q, c.ui.settings.dist_unit, &tmp);
+        const text = try print(&buf, "[{s}]  {s}.  {s}", .{ if (done) @as(Text, "done") else "now", q.title(), message });
+        try b.paragraph(0, b.w, text, 10, 23, if (done) jade else 0x694327);
+        if (!done) try marks(b, s, q);
+        b.y += 7;
+    }
+    if (st.stage == 3 or st.stage == 7) {
+        const turn = st.stage == 7;
+        const armed = c.ui.story_ui.until > s.time.tick;
+        if (b.visible(b.y, 30)) {
+            var x: f32 = 0;
+            if (turn or !st.quests.has(.line)) {
+                x = b.w / 2 + 2;
+                try c.button(b.x, b.y, x - 4, 30, if (turn) "Turn back and search" else "Make peace", .{ .story = .{ .decide = .peace } }, false);
+            }
+            try c.button(b.x + x, b.y, b.w - x, 30, if (armed) "Click again to be sure" else if (st.flags.rachel) "Go on with The Chase" else "Hunt Moby", .{ .story_ui = if (armed) .confirm else .arm }, armed);
+        }
+        b.y += 34;
+        if (armed) try b.text(if (st.flags.rachel) "Continuing The Chase calls off the search for Rachel's son." else "Moby will return at dawn. You will need a helicopter.", alert);
+    }
+}
+pub fn goals(c: Canvas, s: *const Sim) !void {
+    if (s.progress.mode != .park) return dev.goals(c, s);
+    const w = width(c);
+    const story_tab = c.ui.story_ui.tab == .story;
+    const report = pg.Report.collect(s);
+    var measure = Body{ .w = w - 32 };
+    if (story_tab) try questRows(&measure, c, s) else try objectiveRows(&measure, s, report);
+    const h = @min(490, @max(182, c.height - 130), measure.y + 86);
+    try frame(c, w, h, "Objectives");
+    var open: usize = 0;
+    for (s.story.quests.items()) |q| if (!s.story.quests.done(q)) {
+        open += 1;
+    };
+    var buf: [32]u8 = undefined;
+    const tab: Text = if (open == 0) "Story" else try print(&buf, "Story ({d})", .{open});
+    try c.button(24, 106, 116, 30, "Park objectives", .{ .story_ui = .{ .tab = false } }, !story_tab);
+    try c.button(144, 106, if (open == 0) 52 else 80, 30, tab, .{ .story_ui = .{ .tab = true } }, story_tab);
+    var b = try Body.scroll(c, 24, 140, w - 16, h - 84, measure.y);
+    if (story_tab) try questRows(&b, c, s) else try objectiveRows(&b, s, report);
+}
+
+fn replyRows(b: *Body, s: *const Sim, line: cast.Line) !void {
+    const talk = s.story.talk.?;
+    const person = cast.get(talk.person).?;
+    var quote: [2050]u8 = undefined;
+    try b.paragraph(0, b.w, try print(&quote, "\"{s}\"", .{line.text}), 11, 22, ink);
+    if (line.kind == .hello or line.kind == .again or line.kind == .told or line.kind == .greet) {
+        var buf: [512]u8 = undefined;
+        try b.paragraph(0, b.w, try tale.fact(s, &buf), 10, 20, dim);
+    }
+    b.y += 6;
+    const choices = tale.choices(s);
+    for (0..choices.len + 1) |index| {
+        const bye = index == choices.len;
+        const node = if (bye) 0 else choices.rows[index];
+        const before = !bye and s.story.memory.knows(talk.person, node);
+        const action = if (bye) hud.Action{ .story = .leave } else hud.Action{ .story = .{ .reply = node } };
+        var buf: [432]u8 = undefined;
+        const msg = try print(&buf, "{d}.  {s}", .{ index + 1, if (bye) @as(Text, "Goodbye") else person.rows[node].ask });
+        var row = Body{ .w = b.w };
+        try row.paragraph(8, b.w - 16, msg, 11, 21, ink);
+        const height = row.y + 8;
+        const on = b.visible(b.y, height) and b.c.?.area(b.x, b.y, b.w, height, action);
+        if (on) try b.c.?.box(b.x, b.y, b.w, height, 5, teal);
+        b.y += 4;
+        try b.paragraph(8, b.w - 16, msg, 11, 21, if (on) paper else if (bye or before) dim else ink);
+        b.y += 5;
+    }
+}
+pub fn dialog(c: Canvas, s: *const Sim) !void {
+    const line = tale.current(s) orelse return;
+    const talk = s.story.talk.?;
+    const w = @min(596, @max(280, c.width - 24));
+    var measure = Body{ .w = w - 48 };
+    try replyRows(&measure, s, line);
+    const h = @min(@max(190, c.height - 144), measure.y + 56);
+    const x = (c.width - w) / 2;
+    const y = c.height - h - 74;
+    const count = s.story.memory.progress(talk.person);
+    var buf: [64]u8 = undefined;
+    const progress: Text = if (count[0] == count[1]) "Story told" else try print(&buf, "Story {d} of {d}", .{ count[0], count[1] });
+    try c.plate(x, y, w, h);
+    try c.title(x + 16, y + 15, tale.speaker(s, talk.lot) orelse line.name, 14, teal);
+    try c.text(x + w - 16 - font.measure(progress, 10, .sans), y + 17, progress, 10, dim);
+    var body = try Body.scroll(c, x + 16, y + 42, w - 32, h - 52, measure.y);
+    try replyRows(&body, s, line);
+}
+
+pub fn encounter(c: Canvas, s: *const Sim) !void {
+    const st = &s.story;
+    const m = &st.moby;
+    if (!m.active() or st.talk != null) return;
+    const dx = m.x - s.owner.x;
+    const dz = m.z - s.owner.z;
+    const dist = std.math.hypot(dx, dz);
+    const ready = m.mode == .rage and s.owner.mode == .fly and !s.owner.dead and dist < 50;
+    var buf: [160]u8 = undefined;
+    var units: [32]u8 = undefined;
+    var header: [160]u8 = undefined;
+    const caption = try print(&header, "{s}    {s} {s}", .{ if (m.day == 0) @as(Text, "The white rex") else switch (m.day) {
+        1 => @as(Text, "The Chase  1 of 3"),
+        2 => "The Chase  2 of 3",
+        else => "The Chase  3 of 3",
+    }, prefs.length(&units, dist, c.ui.settings.dist_unit), direction(dx, dz) });
+    const prompt: Text = switch (m.mode) {
+        .rage => if (m.pursuit) "Keep pace with Moby until he turns away." else if (s.owner.mode != .fly) "Take a helicopter from a Helipad to follow him." else if (!ready) try print(&buf, "Approach within {s} to start pursuit.", .{prefs.length(&units, 50, c.ui.settings.dist_unit)}) else "Ready to follow Moby.",
+        .leaving => if (m.day == 1) "He is leaving. Open Goals to decide what to do." else if (m.day == 2) "He will return for the last time at dawn." else "He is heading back into the wilds.",
+        .final => "Moby has turned toward Park Headquarters.",
+        .dying => "The Chase is over.",
+        else => return,
+    };
+    const width_px = @min(490, c.width - 24);
+    const x = (c.width - width_px) / 2;
+    const y: f32 = 65;
+    const start = ready and !m.pursuit;
+    const room = width_px - (if (start) @as(f32, 158) else 28);
+    try c.plate(x, y, width_px, 80);
+    try c.text(x + 14, y + 12, caption, 11, teal);
+    try c.text(x + 14, y + 33, prompt, @min(10, 10 * room / @max(1, font.measure(prompt, 10, .sans))), ink);
+    const floor: f64 = switch (m.day) {
+        1 => 8000,
+        2 => 4000,
+        else => 0,
+    };
+    const stage_health: f64 = switch (m.day) {
+        2 => 8000,
+        3 => 4000,
+        else => 12000,
+    };
+    try dev.progress(c, x + 14, y + 57, room, 8, 1 - (m.health - floor) / (stage_health - floor), jade);
+    if (start) try c.button(x + width_px - 136, y + 33, 122, 32, "Pursue", .{ .story = .confront }, true);
+}

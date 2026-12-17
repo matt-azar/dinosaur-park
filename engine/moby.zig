@@ -19,6 +19,7 @@ pub const Moby = struct {
     health: f64 = max_health,
     visits: u32 = 0,
     age: u32 = 0,
+    due: u64 = 0,
     day: u8 = 0,
     pursuit: bool = false,
     wrecked_hq: bool = false,
@@ -31,6 +32,13 @@ pub const Moby = struct {
         if (m.health < 0 or m.health > max_health or m.day > 3 or m.age > 1000 * HZ or (m.active() and m.visits == 0)) return error.InvalidGiant;
     }
 };
+pub fn schedule(s: *Sim) void {
+    const grid = &park.world.get().map;
+    const data = s.catalog.?.data();
+    if (grid.gate[0] < 0 or !data.has(.park, "giant")) return;
+    var rng = park.world.get().random(0, 0x6d6f6279);
+    if (rng.float() < 0.001) s.story.moby.due = s.time.tick + @as(u64, @intFromFloat(@as(f64, @floatFromInt(@import("economy.zig").dayTicks(data))) * rng.range(0.08, 0.5)));
+}
 pub fn summon(s: *Sim, day: u8) void {
     const m = &s.story.moby;
     const grid = &park.world.get().map;
@@ -39,7 +47,14 @@ pub fn summon(s: *Sim, day: u8) void {
     const z = size - 3;
     m.* = .{ .x = x, .z = z, .home_x = x, .home_z = z, .mode = .rage, .visits = m.visits + 1, .day = day, .health = if (day > 1) m.health else max_health };
     marketing.headline(s, .giant, null);
-    story.journal(s, .giant, day);
+    if (day != 0) story.journal(s, switch (day) {
+        1 => .dawn_one,
+        2 => .dawn_two,
+        else => .dawn_three,
+    }, day) else if (!s.story.flags.visit) {
+        s.story.flags.visit = true;
+        story.journal(s, .giant, 0);
+    }
 }
 fn dist2(x: f64, z: f64) f64 {
     return x * x + z * z;
@@ -63,6 +78,10 @@ fn depart(s: *Sim) !void {
 }
 pub fn advance(s: *Sim) !void {
     const m = &s.story.moby;
+    if (m.due > 0 and s.time.tick >= m.due) {
+        m.due = 0;
+        if (!m.active() and s.story.stage == 0 and park.world.get().map.gate[0] >= 0) summon(s, 0);
+    }
     if (!m.active()) return;
     m.age += 1;
     if (m.age > 900 * HZ) return depart(s);

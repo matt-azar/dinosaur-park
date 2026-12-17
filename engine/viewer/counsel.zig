@@ -107,7 +107,7 @@ fn line(rest: *Text, w: f32, size: f32) Text {
     return bytes[0..n];
 }
 
-const Body = struct {
+pub const Body = struct {
     c: ?Canvas = null,
     x: f32 = 24,
     y: f32 = 0,
@@ -115,13 +115,13 @@ const Body = struct {
     lo: f32 = 0,
     hi: f32 = 0,
 
-    fn visible(b: Body, y: f32, h: f32) bool {
+    pub fn visible(b: Body, y: f32, h: f32) bool {
         return b.c != null and y >= b.lo and y + h <= b.hi;
     }
-    fn label(b: Body, x: f32, y: f32, t: Text, size: f32, color: u32) !void {
+    pub fn label(b: Body, x: f32, y: f32, t: Text, size: f32, color: u32) !void {
         if (b.visible(y, size + 3)) try b.c.?.text(b.x + x, y + 3, t, size, color);
     }
-    fn paragraph(b: *Body, left: f32, width: f32, t: Text, size: f32, space: f32, color: u32) !void {
+    pub fn paragraph(b: *Body, left: f32, width: f32, t: Text, size: f32, space: f32, color: u32) !void {
         var rest = t;
         while (rest.len > 0) {
             const chunk = line(&rest, width, size);
@@ -129,7 +129,7 @@ const Body = struct {
             b.y += space;
         }
     }
-    fn text(b: *Body, t: Text, color: u32) !void {
+    pub fn text(b: *Body, t: Text, color: u32) !void {
         try b.paragraph(0, b.w, t, 10, 26, color);
     }
     fn button(b: Body, left: f32, y: f32, width: f32, t: Text, a: Action, on: bool) !void {
@@ -144,7 +144,7 @@ const Body = struct {
     fn picture(b: Body, y: f32, side: f32, name: Text) !void {
         if (b.visible(y, side)) try b.c.?.picture(b.x, y, side, name);
     }
-    fn scroll(c: Canvas, x: f32, y: f32, w: f32, h: f32, full: f32) !Body {
+    pub fn scroll(c: Canvas, x: f32, y: f32, w: f32, h: f32, full: f32) !Body {
         const extra = @max(0, full - h);
         const steps: usize = @intFromFloat(@ceil(extra / 26));
         c.ui.max_scroll = steps;

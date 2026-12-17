@@ -88,6 +88,8 @@ pub const Action = union(enum) {
     home,
     walk,
     walk_view,
+    story: @import("../story.zig").Request,
+    story_ui: @import("story.zig").Action,
     map_size,
     north,
     ruler,
@@ -158,6 +160,7 @@ pub const Ui = struct {
     mouse: Point = .{ -1, -1 },
     pressed: ?Action = null,
     panel: Panel = .none,
+    story_ui: @import("story.zig").Ui = .{},
     counsel: @import("counsel.zig").Ui = .{},
     reserve: @import("reserve.zig").Ui = .{},
     range: @import("range.zig").State = .{},
@@ -981,14 +984,21 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                     .inspection => try inspection(c.besideDock(), w),
                     .paleo => try @import("paleo.zig").draw(c.besideDock(), w),
                     .engineering => try @import("development.zig").jobs(c.besideDock(), w, .project),
-                    .goals => try @import("development.zig").goals(c.besideDock(), w),
+                    .goals => if (w.progress.mode == .park) try @import("story.zig").goals(c.besideDock(), w) else try @import("development.zig").goals(c.besideDock(), w),
                     .advice, .marketing => try @import("counsel.zig").draw(c.besideDock(), w),
-                    .journal, .notices => try @import("advice.zig").draw(c.besideDock(), w),
+                    .journal => if (w.progress.mode == .park) try @import("story.zig").journal(c.besideDock(), w) else try @import("advice.zig").draw(c.besideDock(), w),
+                    .notices => try @import("advice.zig").draw(c.besideDock(), w),
                 }
             }
             if (info.following) |id| if (ui.panel == .none) try animalCard(c.besideDock(), info, id, world, orbit);
         }
     }
+    if (ui.menu == null) if (world) |w| {
+        if (w.story.talk != null) {
+            _ = c.area(0, 0, c.width, c.height, .block);
+            try @import("story.zig").dialog(c, w);
+        } else try @import("story.zig").encounter(c, w);
+    };
     if (ui.remaining > 0) {
         const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else @as(f32, 85);
         const x = if (ui.panel != .none and c.width > 1050) c.width - 417 else (c.width - 400) * 0.5;
