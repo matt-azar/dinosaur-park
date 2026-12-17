@@ -299,6 +299,18 @@ fn checkpoint(tick: usize) bool {
     return tick == 1 or tick % 15 == 0;
 }
 
+pub const route_budget = 16;
+
+/// Every turn's due list is in row order. Starting at row zero can keep
+/// later generations from ever walking to water on a busy island. Spread
+/// first choice around the list by a golden-ratio increment, even as the
+/// due count changes. The tick alone fixes the order across save/reload.
+pub fn firstDue(tick: u64, count: usize) usize {
+    if (count <= route_budget) return 0;
+    const phase = @as(u32, @truncate(tick)) *% 0x9e3779b9;
+    return @intCast((@as(u64, phase) * count) >> 32);
+}
+
 /// One batch owns the animal tables in the running world. Release it
 /// before loading another batch or shutting down the park. The map, seed
 /// and tick belong to that park and are shared with the other systems.
@@ -310,6 +322,7 @@ pub const DinoBatch = struct {
     plans: []Plan = &.{},
     feeders: []Feeder,
     search: Search = .{},
+    stock_path: std.ArrayList(i64) = .empty,
 
     pub fn empty(feeders: []const Feeder) !DinoBatch {
         const k = &park.world.get().animals;
@@ -321,6 +334,7 @@ pub const DinoBatch = struct {
 
     pub fn deinit(self: *DinoBatch) void {
         self.search.deinit();
+        self.stock_path.deinit(allocator);
         self.stock.deinit();
         self.ecology.deinit();
         for (self.plans) |*p| p.route.pts.deinit();

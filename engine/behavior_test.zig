@@ -257,3 +257,29 @@ test "a simultaneous release spreads searches over several ticks and every walke
     _ = try run(&batch, 16);
     for (0..32) |id| try expect(batch.plans[id].feeder >= 0);
 }
+
+test "a sustained route backlog cannot deny the last arrivals water" {
+    defer park.world.shutdown();
+    _ = try exhibit();
+    var batch = try Batch.empty(&entrances);
+    defer batch.deinit();
+    var served: [48]bool = @splat(false);
+    for (0..served.len) |i| {
+        var row = at(@intCast(2 + i % 12), @intCast(2 + i / 12));
+        row.number = @floatFromInt(i + 1);
+        row.thirst = 0.9;
+        _ = try batch.add(row, .{});
+    }
+    // All 48 request fresh routes each tick, including those that already
+    // had a turn. With a fixed starting row the last 32 never get one.
+    for (0..8) |_| {
+        for (0..served.len) |i| {
+            const p = &batch.plans[i];
+            ai.pause(p, batch.kernel.dinoRow(i), .idle, 0);
+            p.think = 0;
+        }
+        try equal(dinos.route_budget, (try run(&batch, 1)).routes);
+        for (&served, 0..) |*done, id| done.* = done.* or ai.state(batch.kernel.dinoRow(id)) == .to_water;
+    }
+    try expect(std.mem.allEqual(bool, &served, true));
+}

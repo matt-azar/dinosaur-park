@@ -282,7 +282,7 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
 const routines = @import("stock_routine.zig");
 pub const Herd = struct {
     batch: *Batch,
-    searches: usize = 16,
+    searches: usize = dinos.route_budget,
 
     // headFor and the stride each request a plan when a straight line
     // closes. Take the same cell route as the dinosaurs, then let stock
@@ -296,9 +296,10 @@ pub const Herd = struct {
         const to = g.m.index(g.cellOf(a.goal_x), g.cellOf(a.goal_z));
         const path = try self.batch.search.find(g.m, .dinosaur, @intCast(from), @intCast(to), 1);
         if (@as(f64, @floatFromInt(path.len)) > k.tune.Stock_ROUTE_MOST) return k.giveUp(id, a);
-        const alloc = park.storage.host.allocator;
-        const ids = try alloc.alloc(i64, path.len);
-        defer alloc.free(ids);
+        // Reuse the widened indices. The stock walker copies its waypoints
+        // immediately and never retains a view of this scratch list.
+        try self.batch.stock_path.resize(park.storage.host.allocator, path.len);
+        const ids = self.batch.stock_path.items;
         for (ids, path) |*dst, src| dst.* = src;
         _ = k.setRoute(id, a, ids);
     }
@@ -412,10 +413,17 @@ pub fn move(batch: *Batch, tick: u64, dt: f64) !void {
     if (k.stock.used == 0) return;
     var herd: Herd = .{ .batch = batch };
     const records = k.recs.slice();
-    for (0..records.len / an.REC_W) |i| try herd.choose(records[i * an.REC_W ..][0..an.REC_W], tick);
+    const count = records.len / an.REC_W;
+    const start = dinos.firstDue(tick, count);
+    for (0..count) |index| {
+        const i = if (start + index < count) start + index else start + index - count;
+        try herd.choose(records[i * an.REC_W ..][0..an.REC_W], tick);
+    }
     k.stockMove(dt);
     const plans = k.plans.slice();
-    for (0..plans.len / 2) |i| {
+    const offset = dinos.firstDue(tick, plans.len / 2);
+    for (0..plans.len / 2) |index| {
+        const i = if (offset + index < plans.len / 2) offset + index else offset + index - plans.len / 2;
         if (plans[2 * i + 1] != 1) continue;
         const id: usize = @intCast(plans[2 * i]);
         try herd.plan(id, k.stockRow(id));

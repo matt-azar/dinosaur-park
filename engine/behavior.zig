@@ -75,7 +75,7 @@ const Turn = struct {
     stats: Stats = .{},
     // Spread a simultaneous release over several ticks. The animals whose
     // searches wait keep walking and look again on their next decision.
-    searches: usize = 16,
+    searches: usize = dinos.route_budget,
 };
 
 /// Needs, decisions, then movement for the entire herd, as in Dinosaur.Herd.
@@ -96,8 +96,10 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
         turn.stats.deaths += 1;
     }
     const due = kernel.d_due.slice();
-    i = 0;
-    while (i < due.len) : (i += 2) {
+    const start = dinos.firstDue(tick, due.len / 2) * 2;
+    for (0..due.len / 2) |index| {
+        i = start + 2 * index;
+        if (i >= due.len) i -= due.len;
         const id: usize = @intFromFloat(due[i]);
         const d = kernel.dinoRow(id);
         if (d.has(sp.DEAD)) {

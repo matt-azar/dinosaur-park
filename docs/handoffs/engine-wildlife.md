@@ -29,6 +29,10 @@ A 128-cell island supported the shipping start of 94 dinosaurs and 36 goats and 
 
 A 256-cell reserve at seed 1002 started with 1,104 dinosaurs and 396 livestock. In 10,800 ticks through dusk and night it saw 170 hunts, 69 kills and 865.26 kg of fish caught across 23 patches. At dawn 1,094 dinosaurs and 336 livestock remained. No living dinosaur had hunger or thirst at 0.99 or higher at that point. The 4,081,595-byte checkpoint loaded, wrote back byte for byte and resumed. This was a targeted headless simulation with flight, before the final scavenging pass. See the reserve handoff for later measurements.
 
+On a crowded island, a fixed scan order could leave the most recent arrivals with no route to a drink or meal for several minutes. Each tick now starts at a different point in the due list, in an order derived solely from the tick. The 16 route searches per group remain capped, and livestock reuse their route conversion buffer. A focused test repeatedly gave 48 thirsty animals 16 searches and verified that every animal received a route.
+
+A second 256-cell reserve at seed 1002 reached day 21 with 957 dinosaurs, 39 livestock and 220 eggs. Replaying the next 10,800 ticks from that checkpoint originally lost 30 animals to hunger, 71 to thirst and 55 to old age. The revised order eliminated both hunger and thirst losses in that run, with the same 55 age deaths. The one-thread trials took 31.2 and 31.5 seconds respectively. This addresses access to food and water. It does not establish long-term species balance.
+
 ## Choices made
 
 * The wildlife extension is omitted for rows with no wildlife state. The game owns its own data version and retains no script or scene dependency.
