@@ -95,10 +95,12 @@ def export_source(src):
     return report
 
 
-def verify_source(src):
+def verify_source(src, generated=()):
     report = json.loads((src / "SOURCE.json").read_bytes())
+    if report["zig"] != ZIG:
+        raise ValueError(f"Source export requires Zig {report['zig']}")
     actual = {p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file()}
-    actual.discard("SOURCE.json")
+    actual.difference_update(("SOURCE.json", *generated))
     if actual != report["files"].keys():
         changed = sorted(actual ^ report["files"].keys())
         raise ValueError(f"Use a fresh source export. Unexpected or missing entries: {changed[:5]}")
@@ -107,6 +109,45 @@ def verify_source(src):
         if not source_file(name) or path.is_symlink() or sha != digest(path):
             raise ValueError(f"Modified or disallowed input {name}")
     return report
+
+
+def verify_build(out):
+    """Recheck a completed local build without running any of its programs."""
+    info = json.loads((out / "build.json").read_bytes())
+    src = out / "source"
+    if digest(src / "SOURCE.json") != info["manifest"]:
+        raise ValueError("The source manifest has changed")
+    generated = info["generated"]
+    if set(generated) not in (set(GENERATED), set(GENERATED[:8])) or (
+            info["target"] != "headless" and set(generated) != set(GENERATED)):
+        raise ValueError("Incomplete generated source set")
+    report = verify_source(src, generated)
+    if (report["commit"] != info["commit"] or report["zig"] != info["zig"]
+            or len(report["files"]) != info["inputs"]):
+        raise ValueError("Build and source identities differ")
+    for name, sha in generated.items():
+        if (src / name).is_symlink() or digest(src / name) != sha:
+            raise ValueError(f"Changed generated file {name}")
+    expected = {"build/bin/park", "starter.save", "showcase.save", "opening/park.save",
+                "resume.save", "notices/credits.txt", "notices/LICENSES.txt"}
+    target = info["target"]
+    if target != "headless":
+        expected.add("models.dp")
+    if target in ("viewer", "all"):
+        expected.add("build/bin/park-view")
+    for channel in CHANNELS:
+        if target in (channel, "all"):
+            archive = f"packages/{channel}/DinosaurPark-{channel}.zip"
+            expected.update((archive, archive + ".sha256"))
+    if info["artifacts"].keys() != expected:
+        raise ValueError("Missing or unexpected build outputs")
+    for name, record in info["artifacts"].items():
+        path = out / name
+        if (path.is_symlink() or path.stat().st_size != record["size"]
+                or digest(path) != record["sha256"]):
+            raise ValueError(f"Changed build output {name}")
+    print(f"Verified {info['inputs']:,} inputs, {len(generated)} generated files and "
+          f"{len(expected)} outputs from {info['commit']}")
 
 
 def build(args, src, report):
@@ -207,13 +248,17 @@ def build(args, src, report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=("source", "headless", "viewer", *CHANNELS, "all"))
-    parser.add_argument("output", type=Path, help="New directory outside the checkout")
+    parser.add_argument("target", choices=("source", "headless", "viewer", *CHANNELS, "all", "verify"))
+    parser.add_argument("output", type=Path, help="New directory outside the checkout, or an existing build for verify")
     parser.add_argument("--jobs", type=int, choices=(1, 2), default=2)
     parser.add_argument("--software", action="store_true", help="Use the private CPU Vulkan SDK for viewer checks")
     parser.add_argument("--tests", action="store_true", help="Also build and run the native unit suites")
     parser.add_argument("--play", action="store_true", help="Also launch local viewer and matching packages")
     args = parser.parse_args()
+    if args.target == "verify":
+        if args.tests or args.software or args.play:
+            parser.error("Verification only reads a completed build")
+        return verify_build(args.output.resolve())
     if args.software and args.target not in ("viewer", "all"):
         parser.error("--software is for viewer checks")
     if args.target == "source" and (args.tests or args.play) or args.target == "headless" and args.play:
@@ -244,5 +289,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ValueError, OSError, subprocess.CalledProcessError, tarfile.TarError) as error:
+    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError, tarfile.TarError) as error:
         sys.exit(f"Standalone build stopped: {error}")
