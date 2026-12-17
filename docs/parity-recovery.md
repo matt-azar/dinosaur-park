@@ -41,6 +41,21 @@ python3 -B tools/standalone/parity.py --report "$run/checks" --route save-return
 python3 -B tools/standalone/parity.py --report "$run/checks"
 ```
 
+## First checks against the shipping build
+
+Six original headless checks passed during the pilot. Repeat each with a fresh data directory using `godot --headless --path "$GODOT_PROJECT" --` followed by the flags below. The right column is the next paired observation. A PASS line from either suite alone leaves that observation open.
+
+| 0.3.1 arguments | What to reproduce on the standalone build |
+|---|---|
+| `--demo --slottest` | The shipping log showed “My park”, “Slot Test: Alpha!”, “Slot Test: Alpha! 2” and “My park 2”. Check the same sequence in the player menu, including after an overwrite. The [slot tests](../src/saves/slots.zig) cover the first unused number. |
+| `--demo --asweb --cells=128 --slottest` | Export in the browser, reopen on desktop and verify a large island is refused in the browser with the reason visible. |
+| `--cells=128 --savedroptest` | Check that edible remains, read advice, the previous escape report and the owner’s first step survive a reload. |
+| `--demo --brushtest` | With the same cursor position check normal wheel, Ctrl+wheel, path width, rock size and returning to zoom. |
+| `--demo --treetest` | Recheck planting, cost, slope rejection, brush edge and all three giant silhouettes at close range. |
+| `--reserve --speed=4 --rifletest` | Follow a noisy shot through herd response, injury and foraging. Then compare thirst, fresh and salt water, death and return to the park. |
+
+Run `zig build test` for the portable suite, which now includes the [eleven scenario tests](../src/game/missions/scenario_test.zig). On a Linux viewer checkout run [tools/standalone/art/sound.sh](../tools/standalone/art/sound.sh) to exercise the SDL dummy device and the real cues. Check `--title-test`, `--play-test` and `--challenge-test` on the extracted Linux build. These cover play paths that can succeed even with the wrong sounds or camera. Keep those observations separate.
+
 ## What to compare
 
 | Workflow | First observations |

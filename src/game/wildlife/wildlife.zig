@@ -1432,8 +1432,8 @@ test "reserve equipment keeps one spear, a partial reload and a landed pickup th
         l.pack.fiber = 1;
         try s.submit(.{ .survival = .make_spear });
         try t.expect(l.pack.wood == 0 and l.pack.fiber == 0);
-        try s.submit(.{ .survival = .{ .fire = false } });
-        try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .fire = false } }));
+        try s.submit(.{ .survival = .{ .fire = .eye } });
+        try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .fire = .eye } }));
         for (0..18) |_| try s.step();
         try s.submit(.{ .survival = .reload });
         try s.submit(.{ .survival = .{ .steady = true } });
@@ -1463,7 +1463,7 @@ test "reserve equipment keeps one spear, a partial reload and a landed pickup th
     const where = park.world.get().map.cellCenter(64, 8);
     try @import("../player/owner.zig").place(&s, where.x, where.z, std.math.atan2(a.x - where.x, a.z - where.z));
     s.owner.pitch = std.math.atan2(a.y + 0.5 - s.owner.y - s.owner.eye(), park.animals.hyp(a.x - s.owner.x, a.z - s.owner.z));
-    try s.submit(.{ .survival = .{ .fire = true } });
+    try s.submit(.{ .survival = .{ .fire = .sights } });
     try t.expect(g.current.shots == 2 and g.current.hits == 0);
     try s.step();
     try t.expect(g.current.hits == 1 and g.current.stock == 1);

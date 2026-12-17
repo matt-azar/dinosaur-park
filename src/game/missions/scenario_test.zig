@@ -135,7 +135,7 @@ test "scenario mission objectives freeze the time trial and reject park actions"
                         @import("../survival/survival_gear.zig").advance(s);
                     };
                     try placeForShot(s, h.index);
-                    try s.submit(.{ .survival = .{ .fire = true } });
+                    try s.submit(.{ .survival = .{ .fire = .sights } });
                     @import("../survival/survival_gear.zig").advance(s);
                 }
                 try t.expectEqual(12, s.survival.gear.current.quarry);
@@ -168,6 +168,28 @@ test "scenario mission objectives freeze the time trial and reject park actions"
         try s.step();
         try t.expectEqual(stop, s.time.tick);
     }
+}
+
+test "scenario rex opponent fires at the chosen elevation without a chase camera" {
+    var game = try Fixture.init(.rex, false);
+    defer game.deinit();
+    const s = &game.s;
+    try s.submit(.{ .scenario = .begin });
+    const runner = s.scenario.runner;
+    const who: owner.State = .{
+        .mode = .foot,
+        .stance = .crouch,
+        .x = runner.x,
+        .y = park.world.get().map.groundY(runner.x, runner.z),
+        .z = runner.z,
+        .pitch = 0.07,
+    };
+    const gear = @import("../survival/survival_gear.zig");
+    try t.expect(gear.evade(s, &who));
+    const shot = s.survival.gear.air[0].?;
+    const angle = std.math.asin(shot.velocity[1] / 820);
+    // Include the small compensation for gravity at the zeroing distance.
+    try t.expectApproxEqAbs(who.pitch, angle, gear.spreadAngle(&who, false) + 0.001);
 }
 
 test "scenario rex turning away during a bite leaves the runner free" {
@@ -284,13 +306,13 @@ test "scenario collar rescue lasts six seconds to settle and two minutes with th
     try s.submit(.{ .scenario = .begin });
     try t.expect(scene.marker(s).?.approximate);
     try s.submit(.{ .survival = .{ .chamber = true } });
-    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = true } }));
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = .sights } }));
     for (0..38) |_| @import("../survival/survival_gear.zig").advance(s);
     s.owner.pitch = 1.5;
-    try s.submit(.{ .survival = .{ .dart = true } });
+    try s.submit(.{ .survival = .{ .dart = .sights } });
     try t.expectEqual(3, s.scenario.attempts);
     try t.expectEqual(.find, s.scenario.phase);
-    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = true } }));
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = .sights } }));
     try t.expectEqual(3, s.scenario.attempts);
     for (0..38) |_| @import("../survival/survival_gear.zig").advance(s);
     // Clear incidental predators so the timer test does not depend on
@@ -299,7 +321,7 @@ test "scenario collar rescue lasts six seconds to settle and two minutes with th
         try t.expect(try s.population.?.remove(&s.visitors, h));
     }
     try placeForShot(s, s.scenario.subject.?.index);
-    try s.submit(.{ .survival = .{ .dart = true } });
+    try s.submit(.{ .survival = .{ .dart = .sights } });
     try t.expectEqual(2, s.scenario.attempts);
     try t.expectEqual(.find, s.scenario.phase);
     try t.expect(s.survival.gear.air[1] != null);

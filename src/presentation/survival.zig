@@ -277,8 +277,8 @@ pub fn use(ui: *hud.Ui, s: *const Sim, right: bool) ?play.Action {
         return null;
     }
     return switch (q.held) {
-        .rifle => .{ .fire = q.aiming and q.fx.raised > 0.85 },
-        .darts => .{ .dart = q.aiming and q.fx.raised > 0.85 },
+        .rifle => .{ .fire = q.fx.trigger(q.aiming) },
+        .darts => .{ .dart = q.fx.trigger(q.aiming) },
         .timber => if (right or s.survival.gear.axe > 0) null else .harvest,
         .spear => if (right) .throw_spear else .thrust,
         .build => if (right) .{ .build = q.build } else null,
@@ -617,13 +617,13 @@ pub fn draw(c: Canvas, s: *Sim) !void {
 /// sights replace it at the same point the firing model switches aim.
 pub fn reticle(c: Canvas, s: *const Sim) !void {
     const q = &c.ui.survival;
-    if (q.fx.raised <= 0.85 and s.survival.outpost.card == null) {
+    if (q.fx.trigger(q.aiming) != .sights and s.survival.outpost.card == null) {
         const armed = (q.held == .rifle or q.held == .darts) and (s.owner.mode == .foot or play.gear.lookout(s)) and !s.owner.swimming;
         if (armed) {
             // Project the unaimed angular spread from survival_gear.sight.
             const bloom = 1 + 0.6 * f(s.survival.gear.cycle) / play.gear.cycle_ticks;
             const spread = @as(f32, @floatCast(play.gear.spreadAngle(&s.owner, false))) * bloom;
-            const half_fov: f32 = if (s.owner.first) 35 else 29;
+            const half_fov = q.fx.view_fov * 0.5;
             const gap = @max(6, @tan(spread) / @tan(half_fov * std.math.pi / 180) * c.height * 0.5);
             try @import("walk.zig").crosshair(c, gap);
         } else if (s.owner.first) try @import("walk.zig").crosshair(c, 0);

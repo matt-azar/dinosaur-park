@@ -293,10 +293,10 @@ test "sound: camp, gear, weather and story follow accepted events and surviving 
     _ = try l.hear(&s, 0, &.{});
     try t.expect(l.loop(.fire_loop));
     s.survival.sites.items[0].remaining = 0;
-    try s.submit(.{ .survival = .{ .fire = true } });
+    try s.submit(.{ .survival = .{ .fire = .sights } });
     _ = try l.hear(&s, 0, &.{.rifle});
     try t.expect(!l.loop(.fire_loop));
-    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .fire = true } }));
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .fire = .sights } }));
     _ = try l.hear(&s, 0.1, &.{});
     for (0..7) |_| try s.step();
     _ = try l.hear(&s, 0.4, &.{.bolt_open});
@@ -317,10 +317,10 @@ test "sound: camp, gear, weather and story follow accepted events and surviving 
     s.scenario.id = .stray;
     try s.submit(.{ .survival = .{ .chamber = true } });
     _ = try l.hear(&s, 0, &.{});
-    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = false } }));
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = .eye } }));
     for (0..38) |_| @import("../game/survival/survival_gear.zig").advance(&s);
     _ = try l.hear(&s, 2.5, &.{.rifle_bolt});
-    try s.submit(.{ .survival = .{ .dart = false } });
+    try s.submit(.{ .survival = .{ .dart = .eye } });
     const dart = try l.hear(&s, 0, &.{.rifle});
     try t.expectEqual(-16, dart.shots[0].db);
     s.events.emit(.{ .kind = .survival_action, .tick = s.time.tick, .detail = "darted" });

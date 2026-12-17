@@ -13,6 +13,8 @@ const same = std.mem.eql;
 
 pub const State = struct {
     raised: f32 = 0,
+    chasing: bool = false,
+    view_fov: f32 = 70,
     recoil: f32 = 0,
     flash: f32 = 0,
     danger: f32 = 0,
@@ -36,10 +38,18 @@ pub const State = struct {
         fx.mounted.step(dt);
     }
 
-    pub fn sight(fx: *const State, orbit: *Orbit) void {
-        if (orbit.distance >= 0.64) return;
+    pub fn trigger(fx: *const State, aiming: bool) @import("../game/survival/survival_gear.zig").Aim {
+        if (fx.chasing) return .chase;
+        return if (aiming and fx.raised > 0.85) .sights else .eye;
+    }
+
+    pub fn sight(fx: *State, orbit: *Orbit) void {
+        fx.chasing = orbit.distance >= 0.64;
+        fx.view_fov = orbit.vertical_fov;
+        if (fx.chasing) return;
         // walk.orient supplies the actual aim direction, including sway.
         orbit.vertical_fov = 70 + (70.0 / 1.35 - 70) * fx.raised * fx.raised;
+        fx.view_fov = orbit.vertical_fov;
         orbit.pitch = @max(-1.57, orbit.pitch - fx.recoil);
     }
 
@@ -116,3 +126,20 @@ pub const State = struct {
         }
     }
 };
+
+test "trigger follows the camera while raising sights and when a wall retracts the boom" {
+    var fx: State = .{};
+    var orbit: Orbit = .{ .target = @splat(0), .extent = 100, .distance = 4, .vertical_fov = 58 };
+    fx.sight(&orbit);
+    try std.testing.expectEqual(.chase, fx.trigger(false));
+    orbit.distance = 0;
+    fx.sight(&orbit);
+    try std.testing.expectEqual(.eye, fx.trigger(false));
+    fx.step(0.1, true);
+    fx.sight(&orbit);
+    try std.testing.expectEqual(.eye, fx.trigger(true));
+    try std.testing.expect(fx.view_fov < 70);
+    fx.step(0.1, true);
+    try std.testing.expectEqual(.sights, fx.trigger(true));
+    try std.testing.expectEqual(.eye, fx.trigger(false));
+}

@@ -216,6 +216,10 @@ pub fn holding(g: *const State) bool {
     return g.steady and g.gasp == 0 and g.lungs > 0;
 }
 
+/// The boom can collapse against a wall, or move to the eye before
+/// the sights finish rising. Carry the actual view with the trigger.
+pub const Aim = enum { chase, eye, sights };
+
 pub const Offset = struct { yaw: f64 = 0, pitch: f64 = 0 };
 
 // This offset is shared by the camera and game hit test. Keep the look
@@ -256,23 +260,27 @@ fn hipPitch(p: *const Owner) f64 {
     return pitchAt(p, focus.surface(400, 0.25, 0.25));
 }
 
-fn sight(s: *Sim, p: *const Owner, aimed: bool) wild.Line {
-    const spread = spreadAngle(p, aimed);
+fn sight(s: *Sim, p: *const Owner, aim: Aim) wild.Line {
+    const spread = spreadAngle(p, aim == .sights);
     const life = &s.survival.life;
     const angle = 2 * std.math.pi * life.random(s.time.tick);
     const offset = spread * @sqrt(life.random(s.time.tick));
-    const motion = if (aimed) sway(s) else Offset{ .pitch = hipPitch(p) - p.pitch };
+    const motion: Offset = switch (aim) {
+        .sights => sway(s),
+        .eye => .{},
+        .chase => .{ .pitch = hipPitch(p) - p.pitch },
+    };
     return wild.Line.from(p, motion.yaw + @cos(angle) * offset, motion.pitch + @sin(angle) * offset);
 }
 
-fn fire(s: *Sim, p: *const Owner, aimed: bool, e: *Event) !void {
+fn fire(s: *Sim, p: *const Owner, aim: Aim, e: *Event) !void {
     const g = &s.survival.gear;
     if (g.dart_mode or g.air[0] != null or g.cycle != 0 or g.reload != 0 or g.jab != 0) return error.GearBusy;
     if (g.loaded == 0) return error.NoSpareRounds;
     g.loaded -= 1;
     g.cycle = cycle_ticks;
     g.current.shots +|= 1;
-    const line = sight(s, p, aimed);
+    const line = sight(s, p, aim);
     const herd = @import("../dinosaurs/herd.zig");
     herd.gunfire(s, .{ p.x, p.y, p.z }, 98, 140);
     e.detail = "rifle";
@@ -283,12 +291,13 @@ fn fire(s: *Sim, p: *const Owner, aimed: bool, e: *Event) !void {
 /// ammunition and collision test as a human player.
 pub fn evade(s: *Sim, p: *const Owner) bool {
     var e: Event = .{ .tick = s.time.tick, .kind = .survival_action };
-    fire(s, p, false, &e) catch return false;
+    // The runner already faces the animal. He has no chase camera.
+    fire(s, p, .eye, &e) catch return false;
     s.events.emit(e);
     return true;
 }
 
-fn sendDart(s: *Sim, aimed: bool, e: *Event) !void {
+fn sendDart(s: *Sim, aim: Aim, e: *Event) !void {
     const g = &s.survival.gear;
     const st = &s.scenario;
     if (st.id != .stray or st.status != .running or st.attempts == 0) return error.NoDarts;
@@ -298,7 +307,7 @@ fn sendDart(s: *Sim, aimed: bool, e: *Event) !void {
     e.value = st.attempts;
     e.detail = "dart";
     g.current.shots +|= 1;
-    g.air[1] = projectile.Shot.launch(sight(s, &s.owner, aimed), true);
+    g.air[1] = projectile.Shot.launch(sight(s, &s.owner, aim), true);
 }
 
 pub fn dartHit(s: *Sim, h: Handle, from: [3]f64, e: *Event) void {
