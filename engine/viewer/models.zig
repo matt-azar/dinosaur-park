@@ -282,7 +282,11 @@ pub const Library = struct {
 
     pub fn previewLot(self: *Library, row: scenery.Row) !void {
         const key = places.key(&self.index, row) orelse return;
-        _ = try self.furnishing(key, bounds.world(.{ row.x, row.y, row.z }, row.yaw, @splat(1)));
+        const asset = try self.get(key) orelse return;
+        const p = places.place(row, asset.extent);
+        const transform = bounds.world(p.position, p.yaw, p.scale);
+        const sphere = bounds.Sphere.transformed(asset.extent, transform);
+        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
     }
 
     fn landmark(self: *Library, row: scenery.Row, live: bool) !bool {

@@ -659,9 +659,13 @@ const Scene = struct {
                 if (sel.feedback == .ready or sel.drag != null) shown.feedback = .{ .rejected = @errorName(why) };
             };
             if (info.building) |preview| {
-                if (self.models) |models| try preview.kitchen(models, self.world, shown.feedback == .rejected);
+                if (self.models) |models| try preview.showModel(models, self.world, shown.feedback == .rejected);
                 try preview.draw(&self.mesh, map, shown.feedback == .rejected);
-            } else try shown.draw(&self.mesh, map);
+            } else {
+                if (shown.brush.tool == .rock)
+                    try @import("viewer/landscape.zig").previewRock(&self.mesh, self.models, self.world, &shown);
+                try shown.draw(&self.mesh, map);
+            }
         }
         if (self.ui.measuring and self.overlay) {
             self.ui.hover_point = self.terrainPoint();
@@ -1796,7 +1800,7 @@ const Scene = struct {
             sdl.SDLK_I => return self.activate(.inspect),
             sdl.SDLK_B => return self.activate(.ruler),
             sdl.SDLK_Y => return self.activate(.animals),
-            sdl.SDLK_R => if (self.tools != null) return self.activate(.rotate),
+            sdl.SDLK_R => if (self.tools != null or (self.editor.active and @import("viewer/edit.zig").brushes[self.editor.index].tool == .rock)) return self.activate(.rotate),
             sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_PAGEUP, sdl.SDLK_PAGEDOWN => return true,
             else => {},
         }
@@ -1939,7 +1943,7 @@ const Scene = struct {
         if (ui.at_title or ui.menu != null or ui.pressed != null or self.finances != null or self.tools != null or !self.editor.active) return;
         const pos = self.terrainPoint() orelse return;
         const sel = self.editor.selection(&park.world.get().map, pos);
-        if (!sel.draggable() and !sel.brush.planting()) return;
+        if (!sel.draggable() and !sel.paintable()) return;
         self.cursor = pos;
         self.anchor = sel;
         self.stamp_delay = 0;
@@ -1960,6 +1964,10 @@ const Scene = struct {
             return;
         }
         self.stamp_delay = 0.08;
+        if (pick.brush.tool == .rock) {
+            if (self.stamped and pick.x == start.x and pick.z == start.z) return;
+            self.anchor = pick;
+        }
         self.stamped = true;
         // A filled patch remains empty for the rest of this drag.
         if (pick.plants) |*trees| if (trees.count == 0) return;
@@ -2110,7 +2118,10 @@ const Scene = struct {
                                 continue;
                             }
                         }
-                        if (self.editor.active and self.tools != null and self.tools.?.themed(self.world.catalog.?.data()) and sdl.SDL_GetModState() & (sdl.SDL_KMOD_SHIFT | sdl.SDL_KMOD_CTRL) == 0) {
+                        const build_wheel = self.editor.active and self.tools != null and sdl.SDL_GetModState() & (sdl.SDL_KMOD_SHIFT | sdl.SDL_KMOD_CTRL) == 0;
+                        if (build_wheel and self.tools.?.sizeGarden(self.world.catalog.?.data(), y > 0)) {
+                            self.editor.feedback = .ready;
+                        } else if (build_wheel and self.tools.?.themed(self.world.catalog.?.data())) {
                             _ = try self.activate(.{ .venue_style = ui.food_theme.cycle(y > 0) });
                         } else if (self.underMouse() != null and self.editor.active) {
                             _ = try self.activate(if (y > 0) .previous else .next);

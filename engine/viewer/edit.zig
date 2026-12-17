@@ -8,6 +8,7 @@ const Action = @import("../edit.zig").Action;
 const Route = @import("../edit.zig").Line;
 const sculpt = @import("../edit_sculpt.zig");
 const Map = park.map.Map;
+const Rock = @import("../edit_scenery.zig").Rock;
 const tree_brush = @import("tree_brush.zig");
 
 pub const Extra = enum { regular, pond, grass, bulldoze };
@@ -93,8 +94,8 @@ const Settings = struct {
     leaves: u8 = 2,
     span: u8 = 1,
     lanes: u8 = 1,
-    size: u8 = 0,
-    shape: u8 = 0,
+    size: u8 = 3,
+    shape: u8 = Rock.mixed,
     quarters: u8 = 4,
     strength: u8 = 4,
 };
@@ -122,7 +123,7 @@ pub const Selection = struct {
     removal: ?@import("bulldozer.zig").Target = null,
 
     pub fn paintable(self: Selection) bool {
-        return self.round != null or self.brush.planting();
+        return self.round != null or self.brush.planting() or self.brush.tool == .rock;
     }
 
     // The closest parallel edge may be the outside of the last cell.
@@ -174,7 +175,7 @@ pub const Selection = struct {
         switch (b.tool) {
             .rock => {
                 a.size = s.size;
-                a.shape = s.shape;
+                a.shape = Rock.shapeAt(s.shape, a.x, a.z);
             },
             .raise, .lower => a.amount = @as(f64, @floatFromInt(s.quarters)) / 4,
             .smooth => a.amount = @as(f64, @floatFromInt(s.strength)) / 4,
@@ -386,7 +387,7 @@ pub const Editor = struct {
                 else => adjustStep(&s.length, by, 1, 64),
             },
             .span => adjustStep(&s.span, by, 1, max_span),
-            .rock => adjustStep(&s.size, by, 0, 7),
+            .rock => adjustStep(&s.size, by, 0, Rock.sizes - 1),
             .fixed => return,
         }
         self.feedback = .ready;
@@ -395,7 +396,7 @@ pub const Editor = struct {
     pub fn variant(self: *Editor, by: i8) void {
         const s = &self.settings;
         switch (brushes[self.index].tool) {
-            .rock => s.shape = @intCast(@mod(@as(i16, s.shape) + by, 5)),
+            .rock => s.shape = @intCast(@mod(@as(i16, s.shape) + by, @as(i16, Rock.mixed + 1))),
             .bridge_foot => adjustStep(&s.lanes, by, 1, 4),
             .raise, .lower => adjustStep(&s.quarters, by, 1, 16),
             .smooth => adjustStep(&s.strength, by, 1, 4),

@@ -16,6 +16,10 @@ const Map = park.map.Map;
 
 pub const Mode = enum { build, door, hatch, move, demolish };
 
+fn fountain(id: []const u8) bool {
+    return std.mem.eql(u8, id, "garden") or std.mem.eql(u8, id, "grand_garden");
+}
+
 pub const Preview = struct {
     mode: Mode,
     name: []const u8,
@@ -28,13 +32,14 @@ pub const Preview = struct {
     existing: ?Site = null, // a dome selected for an additional entrance
     due: ?u64 = null,
     open: bool,
-    kitchen_kind: ?u16 = null,
+    model_kind: ?u16 = null,
+    garden: bool = false,
     food_theme: venue.Style = .juniper,
 
     /// Show the selected design on the proposed foundation without adding
     /// a permanent draw instance or changing the park under the cursor.
-    pub fn kitchen(p: Preview, models: anytype, world: anytype, rejected: bool) !void {
-        const kind = p.kitchen_kind orelse return;
+    pub fn showModel(p: Preview, models: anytype, world: anytype, rejected: bool) !void {
+        const kind = p.model_kind orelse return;
         if (rejected or p.mode == .demolish) return;
         const m = &park.world.get().map;
         const x = p.site.x;
@@ -169,6 +174,21 @@ pub const Tools = struct {
         i.* = (i.* + if (backwards) n - 1 else 1) % n;
     }
 
+    /// Only the fountain gardens form a wheel pair. Stop at the smallest
+    /// and largest sizes without changing the zoom or a held building.
+    pub fn sizeGarden(self: *Tools, data: *const Data, larger: bool) bool {
+        if (self.mode != .build or self.index >= self.count) return false;
+        if (!fountain(data.buildings[self.choices[self.index]].id)) return false;
+        const want: []const u8 = if (larger) "grand_garden" else "garden";
+        for (self.choices[0..self.count], 0..) |kind, n| {
+            if (std.mem.eql(u8, data.buildings[kind].id, want)) {
+                self.index = n;
+                break;
+            }
+        }
+        return true;
+    }
+
     pub fn themed(self: *const Tools, data: *const Data) bool {
         return self.mode == .build and self.index < self.count and venue.themed(data.buildings[self.choices[self.index]].id);
     }
@@ -232,7 +252,8 @@ pub const Tools = struct {
             .size = size,
             .id = if (self.selected) |e| e.id else 0,
             .name = placing.name,
-            .kitchen_kind = if (!venue.themed(placing.id)) null else if (self.selected) |held| held.kind else self.choices[self.index],
+            .garden = fountain(placing.id),
+            .model_kind = if (!venue.themed(placing.id) and !fountain(placing.id)) null else if (self.selected) |held| held.kind else self.choices[self.index],
             .food_theme = if (self.selected) |held| held.food_theme else if (venue.themed(placing.id)) self.food_theme else .juniper,
             .cost = switch (self.mode) {
                 .move => economy.moveCost(data, self.selected.?.kind),
@@ -462,4 +483,26 @@ test "construction preview charges for a second entrance and includes the dome d
     try t.expectEqual(data.settings.second_entrance_cost, tools.preview(data, 66, 10, &table).cost);
     tools.index = std.mem.findScalar(u16, tools.choices[0..tools.count], try records.typeIndex(data, "viewing_dome")).?;
     try t.expectEqual(17500, tools.preview(data, 44, 10, &table).cost);
+}
+
+test "garden wheel selects only the two fountains and refreshes their footprints and prices" {
+    const t = std.testing;
+    var cat = try catalog.Catalog.defaults(t.allocator);
+    defer cat.deinit();
+    const data = cat.data();
+    var tools = Tools.init(data);
+    try t.expect(!tools.sizeGarden(data, true));
+    for (tools.choices[0..tools.count], 0..) |kind, i| {
+        if (std.mem.eql(u8, data.buildings[kind].id, "garden")) tools.index = i;
+    }
+    for ([_]bool{ false, true, true, false }) |large| {
+        try t.expect(tools.sizeGarden(data, large));
+        const p = tools.preview(data, 66, 10, &.{});
+        try t.expect(p.garden and p.model_kind != null);
+        const side: u16 = if (large) 9 else 2;
+        try t.expectEqual([2]u16{ side, side }, p.size);
+        try t.expectEqual(if (large) @as(u64, 9000) else 1200, p.cost);
+    }
+    tools.mode = .move;
+    try t.expect(!tools.sizeGarden(data, true));
 }

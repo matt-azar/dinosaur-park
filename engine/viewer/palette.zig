@@ -4,6 +4,7 @@ const print = std.fmt.bufPrint;
 const font = @import("font.zig");
 const edit = @import("edit.zig");
 const brushes = edit.brushes;
+const Rock = @import("../edit_scenery.zig").Rock;
 const Tools = @import("build_tools.zig").Tools;
 const Data = @import("../catalog.zig").Data;
 const economy = @import("../economy.zig");
@@ -42,7 +43,7 @@ fn terrain(i: usize) Brush {
         .remove_bollard => .{ .name = "Lift bollard", .icon = "bollard", .hint = "Let guests use this path again.", .remove = true },
         .tree => .{ .name = "Tree", .icon = "tree", .hint = "Plant a tree on open ground." },
         .giant_tree => .{ .name = "Giant tree", .icon = "tree_giant", .hint = "Leave room for the canopy." },
-        .rock => .{ .name = "Rock", .icon = "rock", .hint = "Place a rock on open ground." },
+        .rock => .{ .name = "Rock", .icon = "rock", .hint = "Place rocks on open ground or in water." },
         .clear => .{ .name = "Clear", .icon = "g_bulldoze", .hint = "Clear trees and rocks.", .remove = true },
         .raise => .{ .name = "Raise", .icon = "g_raise", .hint = "Lift the ground under the marker." },
         .lower => .{ .name = "Lower", .icon = "g_lower", .hint = "Dig down to reach water." },
@@ -126,7 +127,7 @@ fn landCost(data: *const Data, i: usize, sel: edit.Selection) u64 {
         .giant_tree => s.cost_giant_tree,
         .fence => s.cost_fence,
         .high_fence => 3 * @as(u64, s.cost_fence),
-        .rock => 20 * (@as(u64, sel.settings.size) + 1),
+        .rock => Rock.cost(sel.settings.size),
         .raise, .lower, .level => if (sel.settings.rectangular) s.cost_terrain else @import("../edit_sculpt.zig").cost(s.cost_terrain, sel.settings.radius),
         .smooth => s.cost_terrain,
         else => 0,
@@ -271,7 +272,7 @@ fn message(info: anytype, buf: []u8) !Text {
         .hatch => "Right-click clear ground in an exhibit.",
         .move => "Right-click the new site to move here.",
         .demolish => "Confirm removal of the marked building.",
-        .build => if (p.existing != null) "Right-click this dome to add the entrance." else if (p.door != null) "Place the dome or click one within 30 tiles." else if (p.kitchen_kind != null) "Right-click to build. Wheel changes style. Ctrl + wheel zooms." else "Right-click to build. The arrow marks the front.",
+        .build => if (p.existing != null) "Right-click this dome to add the entrance." else if (p.door != null) "Place the dome or click one within 30 tiles." else if (p.garden) "Right-click to build. Wheel changes garden size." else if (p.model_kind != null) "Right-click to build. Wheel changes style. Ctrl + wheel zooms." else "Right-click to build. The arrow marks the front.",
     };
     if (sel.plants) |*p| return print(buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" });
     if (sel.round) |st| return if (st.mode == .level) try print(buf, "Hold to flatten to {d:.2} m. Wheel changes size.", .{st.target}) else "Hold right button to paint. Wheel changes size.";
@@ -288,6 +289,7 @@ fn message(info: anytype, buf: []u8) !Text {
         return print(buf, "Release to apply   •   {d} × {d} cells", .{ a.width, a.depth });
     }
     switch (sel.brush.tool) {
+        .rock => return "Right-drag to place rocks. Wheel changes size.",
         .path, .road, .track => return "Right-drag to build. Routes run east–west first.",
         else => {},
     }
@@ -319,6 +321,7 @@ fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
             return;
         }
     }
+    var distance: [24]u8 = undefined;
     const size: ?Text = switch (b.sizing()) {
         .fixed => null,
         .grove => if (sel.settings.paint == 0) "One tree" else try print(&buf, "Radius {d}", .{sel.settings.paint}),
@@ -326,11 +329,11 @@ fn controls(c: anytype, x: f32, y: f32, sel: edit.Selection) !void {
         .area => if (step_height) try print(&buf, "{d} × {d}", .{ sel.settings.area, sel.settings.area }) else try print(&buf, "{d} × {d} cells", .{ sel.settings.area, sel.settings.area }),
         .length => try print(&buf, "Run {d}", .{a.length}),
         .span => try print(&buf, "Span {d}", .{if (sel.vertical) a.depth else a.width}),
-        .rock => try print(&buf, "Size {d} / 8", .{a.size + 1}),
+        .rock => try print(&buf, "{d}/{d}   {s}", .{ a.size + 1, Rock.sizes, @import("preferences.zig").length(&distance, Rock.width(a.size), c.ui.settings.dist_unit) }),
     };
     if (size) |label| try stepper(c, x, y, width, label, false);
     const secondary: ?Text = switch (b.tool) {
-        .rock => ([_]Text{ "Boulder", "Slab", "Spire", "Outcrop", "Crag" })[a.shape],
+        .rock => if (sel.settings.shape == Rock.mixed) "Mixed shapes" else Rock.names[a.shape],
         .raise, .lower => try print(&buf, "{d} m", .{a.amount}),
         .smooth => try print(&buf, "{d}%", .{sel.settings.strength * 25}),
         .bridge_foot => try print(&buf, "Width {d}", .{sel.settings.lanes}),

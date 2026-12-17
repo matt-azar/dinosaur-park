@@ -235,3 +235,42 @@ test "storm fence damage survives a save, repairs bill staff and a breach reopen
     try t.expectEqual(0, park.world.get().map.fenceBetween(63, 8, 63, 9));
     try t.expectEqual(cash - 30, s.economy.?.cash);
 }
+
+test "flooded trees drown, rocks follow the bed and new submerged boulders cost the listed price" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+
+    const e = &s.economy.?;
+    const m = &park.world.get().map;
+    const level = edit.Action{ .tool = .level, .x = 60, .z = 8, .width = 10, .depth = 5, .amount = 2 };
+    try edit.apply(&s, &.{level});
+    const rows = s.scenery.rows.len;
+    const big = edit.Action{ .tool = .rock, .x = 66, .z = 10, .shape = 4, .size = 7 };
+    try edit.apply(&s, &.{ .{ .tool = .tree, .x = 62, .z = 10 }, big });
+    try t.expectEqual(rows + 2, s.scenery.rows.len);
+    const old = s.scenery.rows[rows + 1];
+    var lake = level;
+    lake.amount = -1;
+    try edit.apply(&s, &.{lake});
+    try t.expectEqual(0, m.tree[m.index(62, 10)]);
+    try t.expect(m.flags[m.index(66, 10)] & park.map.WATER != 0);
+    try t.expectEqual(rows + 1, s.scenery.rows.len);
+    const wet = s.scenery.rows[rows];
+    try t.expect(wet.kind == .rock and wet.variant == 4);
+    try t.expectApproxEqAbs(old.y - 3, wet.y, 0.001);
+
+    const cash = e.cash;
+    const revision = s.input.graph_version;
+    try t.expectError(error.SceneryBlocked, edit.apply(&s, &.{big}));
+    try t.expectEqual(revision, s.input.graph_version);
+    const small = edit.Action{ .tool = .rock, .x = 62, .z = 10 };
+    try t.expectEqual(20, (try edit.quote(&s, small, null)).construction);
+    try edit.apply(&s, &.{small});
+    try t.expectEqual(cash - 20, e.cash);
+    try s.submit(.{ .bulldoze = .{ .x = 62, .z = 10, .width = 5 } });
+    try t.expectEqual(rows, s.scenery.rows.len);
+    try t.expectEqual(cash - 20, e.cash);
+}
