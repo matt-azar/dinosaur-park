@@ -10,7 +10,6 @@
   "owner": "Codex@dellpc-parity",
   "paths": [
     "src/game/vehicles/",
-    "src/game/visitors/",
     "src/kernels/guests.zig",
     "src/kernels/guest_kernel.zig",
     "src/game/wildlife/",
@@ -100,9 +99,14 @@
     "src/game/staff/operation_records.zig"
   ],
   "risk": "architecture",
-  "next": "Finish final review, repeat package and Showcase checks and deliver local preview.",
+  "next": "Verify the complete 1cdd1661 packages, traffic trace, engine suite and restart. The visitors directory is clear for the comptime work.",
   "checkpoint": {
-    "revision": "b76714f499e8306e8bf53b2b42d71b362a8d33c6",
-    "checks": "Engine suite, 662 unit tests, 23 terrain checks, 52 interface steps, Showcase restart, Linux and browser checks at successive milestones. See handoff for hashes."
+    "revision": "1cdd1661c511c78bf73f0fa0799e19956a65b37c",
+    "checks": "Suite and 4,000 tick restart passed at 85b67cb1. All 34 focused checks passed after distinguishing interrupted medical calls and empty returns from failed assignments."
+  },
+  "review": {
+    "by": "Codex@dellpc-traffic-review",
+    "summary": "Approved after fixing adviser quote validation, illness retraction and repeated route queries. Confirmed interrupted treatment and empty return recover in dispatch, with counters and history preserved and failed active work still alertable.",
+    "revision": "1cdd1661c511c78bf73f0fa0799e19956a65b37c"
   }
 }
