@@ -1,0 +1,57 @@
+# Dinosaur Park in the browser
+
+Use a keyboard and mouse in a WebGL 2 browser. Click in the game to start sound. The title, park controls, first-person play and pause menu are shared with the desktop game. In flight use **C** to descend. The browser can close a tab on Ctrl+W. Press Alt to use the pointer while walking or flying.
+
+Small (128 cells) and Medium (192) islands are available. Large and Huge islands and the 256-cell exercise **The Long Walk** are marked **Desktop version only**. The other five exercises and all five missions are available. The web edition includes music and effects and shows conversations as text. Recorded voices are in the desktop edition. These choices follow the [shipping web edition](web-build.md).
+
+## Build locally
+
+Use the project's pinned Zig and Python 3.11 or later. The source checkout contains the generated game data, HUD and embedded models. If those have been removed, the build invokes the corresponding data and art generators, including the HUD generator that uses uv, Pillow and rsvg-convert. The browser game itself needs no installed runtime.
+
+From the repository root, choose a new output directory.
+
+```sh
+engine/web.sh build --output /tmp/dinosaur-park-web
+engine/web.sh check /tmp/dinosaur-park-web
+python3 -m http.server 8000 --bind 127.0.0.1 --directory /tmp/dinosaur-park-web/site
+```
+
+Open [the local game](http://127.0.0.1:8000/). A static HTTP server is sufficient. Serve module scripts as JavaScript. All resources load relative to the page. The game uses a single WebAssembly instance with no worker pool or cross-origin isolation requirement.
+
+The output directory contains the preview in `site/`, `DinosaurPark-web.zip` with `index.html` at its root, and a SHA-256 file. No command uploads a build. The package check enforces the project's web limits of 1,000 files, 500 MB extracted in total and 200 MB per file. It warns above 190 MB per file.
+
+For release builds, pass the same starter and showcase checkpoints, model pack and notices used by the desktop release. Both bundled saves must fit the browser size limits. Without a starter file the title builds Staffed park using the engine's operations script. Without a showcase file that entry is omitted. Omitting the model pack builds it locally. A prebuilt native pack writer can be supplied through `PARK_EXE`. Omitting notices regenerates the shared credits and license text.
+
+```sh
+engine/web.sh build --output "$NEW_DIRECTORY" \
+  --starter "$GAMES/starter.save" --showcase "$GAMES/showcase.save" \
+  --models "$MODELS" --notices "$NOTICES_DIRECTORY" --jobs 2
+```
+
+## Save and transfer a park
+
+Saves and settings live in this browser profile's IndexedDB for the current origin. Keep the same address and port. A different browser, private session or embedded host can have separate storage. Take a copy before clearing site data.
+
+- **F5** quick saves. **F9** asks for confirmation to load the quick save. Replacing a save keeps one previous version under **Load park → Backups**.
+- **Save as** makes a named slot. **Return to title** saves the last visit in ordinary park play. Save before closing a tab.
+- **Load park → Export** downloads a standalone `.save`. On desktop, use **Load park → Import a save** to bring it in. To send a park to the browser, export it on desktop, then import the file or drop it into the browser's Load park panel.
+- Import validates the native checkpoint before creating a new local slot. Browser slots keep the same backup and integrity checks as desktop. The database and its `.dps` slot headers stay local.
+- The game warns when storage is blocked, full or changed by another tab. Export your park before reloading if you see that warning.
+
+## Verify a trusted build
+
+The opt-in browser check needs Chromium and a recent Node.js. Set `CHROMIUM` to override the executable path. The check runs a local server with a temporary profile, opens Staffed park, samples rendered pixels, quick saves, reloads the page, uses Continue and checks that another save creates the expected backup.
+
+```sh
+engine/web.sh check /tmp/dinosaur-park-web --play
+```
+
+The default uses software WebGL. On a Linux host with suitable Vulkan drivers, set `PARK_WEB_VULKAN=1` to exercise ANGLE's Vulkan path. Follow the shared-machine GPU lock convention when running a graphics check there. Only run `--play` on trusted local output.
+
+For release acceptance, also open the showcase, create a Medium reserve and stock it, enter a first-person mission, listen after the first gesture, and transfer a quick save in both directions. Check both the top-level page and the intended embed before publishing. A local Chromium run cannot establish storage permission, audio support or pointer capture on other browsers or the final hosting site.
+
+## Implementation
+
+`engine/web.zig` drives the viewer from requestAnimationFrame. It uses the same simulation, catalog, staffing, conversations, adviser model, input handlers, saves, mesh generation and mixer. The adapter in `engine/web/` maps browser events to the viewer's input interface, uses the shared render layouts with WebGL 2, schedules stereo from the game mixer on Web Audio, and exposes a private in-memory WASI directory for assets and a separate directory for the local profile. The JavaScript file layer commits changes from a frame together and checks a revision before writing to protect another open tab.
+
+The shader pack is built from `engine/viewer/shaders/`. WebGL 2 reads the same placement and skinning data through integer textures. `tools/standalone/web/shaders.py` also handles the difference in clip depth and render-target orientation. Keep changes to uniforms, vertex layouts, camera fields and placement storage in sync with both backends.

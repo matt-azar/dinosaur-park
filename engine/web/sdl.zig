@@ -140,7 +140,7 @@ var clipboard: [4096:0]u8 = @splat(0);
 
 extern "browser" fn clock() f64;
 extern "browser" fn capture(value: bool) void;
-extern "browser" fn copy(text: [*]const u8, len: usize) void;
+extern "browser" fn copy(text: [*]const u8, len: usize) bool;
 extern "browser" fn chooseFile() void;
 pub fn SDL_GetTicksNS() u64 {
     return @intFromFloat(clock() * 1e6);
@@ -207,8 +207,7 @@ pub fn SDL_SetClipboardText(value: [*:0]const u8) bool {
     const n = @min(s.len, clipboard.len);
     @memcpy(clipboard[0..n], s[0..n]);
     clipboard[n] = 0;
-    copy(value, s.len);
-    return true;
+    return copy(value, s.len);
 }
 pub fn SDL_free(_: anytype) void {}
 pub fn event(kind: u32, code: u32, mods: u16, x: f32, y: f32, dx: f32, dy: f32, repeat: bool, str: []const u8) void {

@@ -21,7 +21,7 @@ function mods(e) {
   return (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 64 : 0) | (e.altKey ? 256 : 0) | (e.metaKey ? 1024 : 0)
 }
 export function controls(canvas, files, warn) {
-  let engine, speakers, locked = false, inactive = false
+  let engine, speakers, locked = false, inactive = false, freeLook = false, lastEscape = -Infinity
   const encoder = new TextEncoder(), keys = new Map()
   const select = document.querySelector('input[type=file]')
   function event(type, code = 0, flags = 0, x = 0, y = 0, dx = 0, dy = 0, repeat = false, text = '') {
@@ -38,21 +38,27 @@ export function controls(canvas, files, warn) {
     if (!down) keys.delete(e.code)
     e.preventDefault()
     if (down) speakers.resume()
+    if (down && code === 27) lastEscape = performance.now()
     event(down ? 1 : 0, code, mods(e), 0, 0, 0, 0, e.repeat)
     if (down && engine.typing() && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1)
       event(7, 0, mods(e), 0, 0, 0, 0, false, e.key)
   }
+  function unlocked() {
+    if (locked && !freeLook) warn('Mouse capture is unavailable. Move inside the game to look around.')
+    freeLook = true
+  }
   function lock() {
-    if (locked && document.pointerLockElement !== canvas)
-      canvas.requestPointerLock?.()?.catch(() => {})
+    if (!locked || document.pointerLockElement === canvas) return
+    if (!canvas.requestPointerLock) return unlocked()
+    try { canvas.requestPointerLock()?.catch(unlocked) } catch { unlocked() }
   }
   function pointer(e, type) {
     e.preventDefault()
     if (type === 3) {
       canvas.focus()
       speakers.resume()
-      if (locked && document.pointerLockElement !== canvas) { lock(); return }
-      if (!locked) canvas.setPointerCapture(e.pointerId)
+      if (locked && !freeLook && document.pointerLockElement !== canvas) { lock(); return }
+      if (!locked || freeLook) canvas.setPointerCapture(e.pointerId)
     }
     const box = canvas.getBoundingClientRect()
     const sx = canvas.width / box.width, sy = canvas.height / box.height
@@ -68,7 +74,10 @@ export function controls(canvas, files, warn) {
     try {
       if (!file.name.toLowerCase().endsWith('.save')) throw new Error('Choose an exported .save park.')
       if (file.size > 128 * 1024 * 1024) throw new Error('This save exceeds the browser import limit.')
-      const path = file.name.replace(/[\\/]/g, '_').slice(-126)
+      // Never shadow packaged starter/showcase files. Leave enough room for
+      // a complete UTF-8 path inside the event queue's 256-byte text slot.
+      const label = file.name.slice(0, -5).replace(/[\\/]/g, '_')
+      const path = 'imports/' + [...label].slice(0, 60).join('') + '.save'
       files.add(path, new Uint8Array(await file.arrayBuffer()))
       event(8, 0, 0, 0, 0, 0, 0, false, path)
     } catch (e) { warn(e.message) }
@@ -82,7 +91,11 @@ export function controls(canvas, files, warn) {
         else if (document.pointerLockElement === canvas) document.exitPointerLock()
       },
       chooseFile() { select.value = ''; select.click() },
-      copy(p, n) { navigator.clipboard?.writeText(files.string(p, n)).catch(() => warn('Clipboard access is blocked.')) },
+      copy(p, n) {
+        if (!navigator.clipboard?.writeText) return false
+        navigator.clipboard.writeText(files.string(p, n)).catch(() => warn('Clipboard access is blocked.'))
+        return true
+      },
     },
     disable() { inactive = true; if (document.pointerLockElement === canvas) document.exitPointerLock() },
     connect(game, sound) {
@@ -110,8 +123,17 @@ export function controls(canvas, files, warn) {
       canvas.addEventListener('drop', e => { e.preventDefault(); importFile(e.dataTransfer.files[0]) })
       window.addEventListener('blur', blur)
       document.addEventListener('visibilitychange', blur)
+      document.addEventListener('pointerlockerror', unlocked)
       document.addEventListener('pointerlockchange', () => {
-        if (locked && document.pointerLockElement !== canvas) blur()
+        if (document.pointerLockElement === canvas) { freeLook = false; return }
+        if (!locked) return
+        blur()
+        // Browsers consume Escape when releasing the pointer. The game
+        // should still pause unless its own handler already saw that key.
+        if (!document.hidden && performance.now() - lastEscape > 250) {
+          event(1, 27)
+          event(0, 27)
+        }
       })
       canvas.focus()
     },

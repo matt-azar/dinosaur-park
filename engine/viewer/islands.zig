@@ -217,7 +217,7 @@ pub const Picker = struct {
         const alloc = c.mesh.allocator;
         if (self.profile == null) self.profile = try Profile.load(alloc);
         const p = self.profile.?;
-        if (std.mem.findScalar(u16, &p.sizes, std.math.cast(u16, self.size) orelse 0) == null) self.size = p.sizes[2];
+        if (std.mem.findScalar(u16, &p.sizes, std.math.cast(u16, self.size) orelse 0) == null) self.size = edition.selected(p.sizes[2]);
         const x = @round((c.width - 812) / 2);
         const y = @round((c.height - 528) / 2);
         const left = x + 446;

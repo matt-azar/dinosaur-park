@@ -94,8 +94,10 @@ async function run() {
     if (stopped) return
     try {
       if (setSize()) game.resize(canvas.width, canvas.height)
-      if (!document.hidden && !game.frame(now)) throw new Error(fault)
-      files.flush(profile, download)
+      if (!document.hidden) {
+        if (!game.frame(now)) throw new Error(fault)
+        files.flush(profile, download)
+      }
       requestAnimationFrame(draw)
     } catch (error) { fatal(error) }
   }

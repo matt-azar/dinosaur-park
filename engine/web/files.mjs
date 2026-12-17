@@ -33,11 +33,18 @@ export class Profile {
     this.revision = 0
     keys.forEach((key, index) => {
       if (key === 'revision') this.revision = values[index]
-      else if (writable(key) && !transient(key)) fs.add(key, values[index])
+      else if (typeof key === 'string' && writable(key) && !transient(key)) {
+        if (!(values[index] instanceof Uint8Array)) throw Error('Unreadable profile entry.')
+        fs.add(key, values[index])
+      }
     })
   }
   commit(changes) {
-    if (!this.db || this.failed || !changes.size) return
+    if (!changes.size) return
+    if (!this.db || this.failed) {
+      this.failure('Your changes are temporary.')
+      return
+    }
     // Compare within the same write transaction. Two tabs cannot replace
     // each other's snapshots, even when advisory browser locks are absent.
     const before = this.revision++
@@ -71,6 +78,7 @@ export class Files {
   nodes = new Map()
   fds = new Map()
   dirty = new Set()
+  importsPending = new Set()
   next = 5
   ino = 0
   constructor() {
@@ -82,6 +90,7 @@ export class Files {
   add(name, data) {
     if (name && !this.nodes.has(parent(name))) this.add(parent(name), null)
     const node = { name, data, type: data === null ? DIR : FILE, id: ++this.ino, time: timestamp() }
+    if (name.startsWith('imports/')) this.importsPending.add(name)
     this.nodes.set(name, node)
     return node
   }
@@ -90,6 +99,9 @@ export class Files {
     this.dirty.add(node.name)
   }
   flush(profile, download) {
+    // Drops outside the Load panel may never be opened by the game.
+    for (const key of this.importsPending) this.nodes.delete(key)
+    this.importsPending.clear()
     if (!this.dirty.size) return
     const changes = new Map()
     for (const name of this.dirty) {
