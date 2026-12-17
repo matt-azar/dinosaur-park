@@ -7,6 +7,7 @@ const scenario = @import("scenario.zig");
 const Text = []const u8;
 const eq = std.mem.eql;
 const path = "achievements.json";
+const mirror = path ++ ".bak";
 const HZ = @import("clock.zig").HZ;
 pub const Id = enum { hq, exhibit, open, edmontosaurus, deinonychus, thescelosaurus, deinosuchus, stegosaurus, allosaurus, ankylosaurus, triceratops, quetzalcoatlus, brachiosaurus, spinosaurus, tyrannosaurus, all_species, guests100, guests300, guests600, profit10, profit50, profit200, rating4, rating45, day30, day100, goals, exercise, pilot, moby };
 pub const Medal = struct { id: Id, title: Text, text: Text };
@@ -127,8 +128,41 @@ pub const State = struct {
     const Item = struct { key: Text, value: u64 };
     const File = struct { awards: []const Item, times: []const Item };
     pub fn load(a: std.mem.Allocator, io: std.Io, dir: std.Io.Dir) !State {
-        const bytes = dir.readFileAlloc(io, path, a, .limited(65536)) catch |err| switch (err) {
-            error.FileNotFound => return .{},
+        var result: ?State = null;
+        var damaged = false;
+        for ([_]Text{ path, mirror }) |name| {
+            const saved = read(a, io, dir, name) catch |err| switch (err) {
+                // A cut-off JSON document is recoverable. Preserve unknown
+                // keys and formats, even if the other file is still readable.
+                error.SyntaxError, error.UnexpectedEndOfInput => {
+                    damaged = true;
+                    continue;
+                },
+                else => return err,
+            };
+            if (saved) |value| {
+                if (result) |*book| book.merge(&value) else result = value;
+            }
+        }
+        if (result) |book| return book;
+        if (damaged) return error.DamagedProfile;
+        return .{};
+    }
+
+    fn merge(self: *State, saved: *const State) void {
+        // Neither an earlier save nor another window can undo an unlock or
+        // put back a slower time. Zero means no record yet in both arrays.
+        for (&self.days, saved.days) |*d, other| if (other != 0 and (d.* == 0 or other < d.*)) {
+            d.* = other;
+        };
+        for (&self.best, saved.best) |*t, other| if (other != 0 and (t.* == 0 or other < t.*)) {
+            t.* = other;
+        };
+    }
+
+    fn read(a: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, name: Text) !?State {
+        const bytes = dir.readFileAlloc(io, name, a, .limited(65536)) catch |err| switch (err) {
+            error.FileNotFound => return null,
             else => return err,
         };
         defer a.free(bytes);
@@ -147,7 +181,11 @@ pub const State = struct {
         }
         return book;
     }
-    pub fn save(self: *const State, a: std.mem.Allocator, io: std.Io, dir: std.Io.Dir) !void {
+    pub fn save(self: *State, a: std.mem.Allocator, io: std.Io, dir: std.Io.Dir) !void {
+        const writer = try dir.createFile(io, ".achievements.lock", .{ .truncate = false, .lock = .exclusive, .resolve_beneath = true });
+        defer writer.close(io);
+        const saved = try load(a, io, dir);
+        self.merge(&saved);
         var earned_rows: [catalog.len]Item = undefined;
         var times: [scenario.list.len]Item = undefined;
         var n: usize = 0;
@@ -166,11 +204,13 @@ pub const State = struct {
         }
         const bytes = try std.json.Stringify.valueAlloc(a, File{ .awards = earned_rows[0..n], .times = times[0..t] }, .{ .whitespace = .indent_2 });
         defer a.free(bytes);
-        var file = try dir.createFileAtomic(io, path, .{ .replace = true });
-        defer file.deinit(io);
-        try file.file.writeStreamingAll(io, bytes);
-        try file.file.sync(io);
-        try file.replace(io);
+        for ([_]Text{ path, mirror }) |name| {
+            var file = try dir.createFileAtomic(io, name, .{ .replace = true });
+            defer file.deinit(io);
+            try file.file.writeStreamingAll(io, bytes);
+            try file.file.sync(io);
+            try file.replace(io);
+        }
     }
 };
 
@@ -199,6 +239,33 @@ test "one exercise award and fastest official mission survive a new player sessi
     try t.expectEqual(1, again.count());
     try t.expectEqual(20901, again.earned(.exercise));
     try t.expectEqual(562, again.record(.summit));
+}
+
+test "two open profiles retain first awards and fastest times after an interrupted write" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var first: State = .{};
+    var second: State = .{};
+    first.mark(.open, 20100);
+    second.mark(.open, 20103);
+    second.mark(.hq, 20101);
+    first.finish(&.{ .id = .summit, .status = .won, .elapsed = 310 }, 20101);
+    second.finish(&.{ .id = .summit, .status = .won, .elapsed = 500 }, 20103);
+    try first.save(t.allocator, t.io, tmp.dir);
+    try second.save(t.allocator, t.io, tmp.dir);
+    try t.expectEqual(20100, second.earned(.open));
+    try t.expectEqual(310, second.record(.summit));
+    try tmp.dir.writeFile(t.io, .{ .sub_path = path, .data = "{\"awards\":[" });
+    const recovered = try State.load(t.allocator, t.io, tmp.dir);
+    try t.expectEqualDeep(second, recovered);
+    try tmp.dir.writeFile(t.io, .{ .sub_path = path, .data = "{\"awards\":[{\"key\":\"new_medal\",\"value\":1}],\"times\":[]}" });
+    try t.expectError(error.UnknownAward, first.save(t.allocator, t.io, tmp.dir));
+    try t.expectError(error.UnknownAward, State.load(t.allocator, t.io, tmp.dir));
+    try tmp.dir.deleteFile(t.io, path);
+    try t.expectEqualDeep(second, try State.load(t.allocator, t.io, tmp.dir));
+    try tmp.dir.writeFile(t.io, .{ .sub_path = mirror, .data = "{" });
+    try t.expectError(error.DamagedProfile, State.load(t.allocator, t.io, tmp.dir));
 }
 
 test "the secret covers both endings but excludes a wounded visitor, sandbox and authored islands" {
