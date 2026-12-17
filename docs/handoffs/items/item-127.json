@@ -3,31 +3,18 @@
   "goal": "Precompute map geometry and make the four data contracts explicit without changing save bytes or visuals. Coordinate overlay_shapes.zig with item-126 and claim it separately when released.",
   "accept": "Compare overlay vertices and checkpoint bytes, reject bad enum tags, WebGL layouts and table positions at compile time, and check native tests and the browser build.",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-127.md",
-  "mode": "manual",
-  "owner": "Codex@dellpc-comptime",
-  "paths": [
-    "src/saves/save.zig",
-    "src/saves/format.zig",
-    "src/saves/save_test.zig",
-    "src/game/visitors/visitor_codec.zig",
-    "src/web/gpu.zig",
-    "src/web/renderer.mjs",
-    "src/game/missions/scenarios/list.zig",
-    "src/game/economy/marketing.zig",
-    "src/ui/hud/overlay_shapes.zig"
-  ],
   "risk": "saves",
-  "next": "Complete the isolated Linux map capture comparison and close the assignment",
   "checkpoint": {
     "revision": "30135f170bce120d4a442dea18a8270bf787d6ec",
-    "checks": "Matched 16,384 checkpoint encodings, three 900-tick runs and 1,473,630 vertices. All nine negative checks failed as intended. Zig tests, WASM validation and Chromium WebGL checks passed."
+    "checks": "All 666 tests passed. Matched 16,384 checkpoint encodings, six invalid inputs, restart bytes, 1,473,630 vertices and six desktop captures. Nine deliberate errors rejected. WASM validated, Chromium WebGL attributes matched and independent review passed."
   },
   "review": {
     "by": "Codex@dellpc-comptime/slot_review",
     "summary": "No actionable findings. Reproduced the original checksum, verified the encoder comparison and three replay hashes, and inspected the nine negative cases, geometry and WebGL evidence. Followed up with a nonempty HUD upload in Chromium.",
     "revision": "30135f170bce120d4a442dea18a8270bf787d6ec"
-  }
+  },
+  "completed_by": "Codex@dellpc-comptime"
 }

@@ -1,5 +1,5 @@
 # Compile-time map geometry and data checks
-Status: open
+Status: done
 
 ## Done
 
@@ -29,10 +29,14 @@ Use the [isolated profile](../testing-flags.md). Local evidence is in `~/.cache/
 - `zig test src/game/visitors/visitor_codec.zig` passed both cases.
 - The portable unit target passed 49 focused checks covering scenarios, saves and controller tags. The disposable comparison under `compare` used the original encoder with the same capture type and populated each present field with its name.
 - Create one starter with `park starter --save start.save`. From the project root, run `park run start.save 900 --threads 1 --save one.save` with each ReleaseSafe build in separate output paths. Compare with two 450-tick runs using `--threads 4` and resuming the first checkpoint. Both `cmp` and `park verify` passed.
-- `zig build test -j2 --summary all` passed all nine steps, including 631 game tests and seven kernel tests with two cached targets.
+- `zig build test -j2 --summary all` passed all nine steps. Repeated with a fresh `--cache-dir` and all 666 tests passed.
+- Both readers returned the same errors for six malformed section sequences with valid checksums in `compare/src/broken_sections.zig`. Cases included duplicate, reordered and unknown sections, zero and oversized lengths, and a truncated length.
 - Checked both directions of the controller codec with tag 256, inserted and reordered scenarios and audiences, swapped UV sets, changed the signedness of joints and swapped terrain position and normal. Each of the nine disposable variants failed at its intended compile-time check.
 - Compiled the full game with the [browser build flags](../../tools/standalone/web/package.py). Node validated the WebAssembly module. Chromium WebGL 2 with SwiftShader loaded the generated shaders and both renderer versions, then reported matching types, strides, offsets, integer joints and buffer sizes across the terrain, HUD and model vertex arrays. Repeated with a nonempty HUD triangle after review.
+- Compared two isolated Linux Debug viewers built from `30135f17`, substituting the original circle code in one. The temporary capture hook selected each layer with the existing map control. Used `./play --shot-list` under the GPU lock with the Recovery model pack and the starter at tick 4,220. On the NVIDIA GeForce GTX 1660 Ti at 1440 × 810, all six High and Ultra PNG pairs matched byte for byte. Takings had 10 markers and staff reach had three. Loading the park clears unmet needs.
+
+- In a separate viewer check, seeded 16 transient marks after loading and confirmed the food, drink, restroom and seat colors. The diagnostic hooks stayed in disposable copies.
 
 ## Left
 
-Inspect and compare the desktop map layers.
+No outstanding changes. The desktop checks covered Linux. Browser checks covered WebAssembly and the renderer in Chromium. No whole-game frame rate claim.
