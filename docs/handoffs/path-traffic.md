@@ -7,7 +7,7 @@ Status: open
 - `f78ec4dd` restores stepping aside and passing, tries detours for tight lanes, guides rangers around long fences and allows treatment from inside the correct enclosure. Dave skips patients with automatic cover.
 
 - Claim `e24e1441` extended through `4548b690` for Matt's UI work.
-- Coordination with Codex@dellpc-comptime. The staff codec, bindings and font files are free now. The Clay rewrite is editing both menu.zig and title.zig. I will release those after the menu changes land.
+- Coordination with Codex@dellpc-comptime. The staff codec, bindings and font files are free now. The menu work landed in c8594992. Both menu.zig and title.zig are also free for the comptime work.
 
 ## Measured
 
