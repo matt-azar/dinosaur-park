@@ -56,6 +56,10 @@ const Resident = struct {
     step_after: f64 = 0,
     step_pos: ?Vec = null,
     alternate: bool = false,
+    step: ?i64 = null,
+    phase: ?i64 = null,
+    last_pose: f64 = -1,
+    roar: f64 = -1,
 };
 
 const Motor = struct { generation: u32 = 0, parked: u64 = 0, speed: f32 = 0 };
@@ -210,6 +214,24 @@ pub const Observer = struct {
         }
     }
 
+    /// Sample rig phase on the rendering side and play an accepted roar
+    /// once. The renderer is allowed to cull unseen herd members.
+    pub fn poses(self: *Observer, models: anytype) void {
+        var rows = models.herd.iterator();
+        while (rows.next()) |entry| {
+            const actor = entry.value_ptr;
+            const i = entry.key_ptr.*;
+            if (i >= self.animals.len or actor.last != models.seconds) continue;
+            const st = &self.animals[i];
+            if (st.generation != actor.generation) continue;
+            const c = &actor.state.clock;
+            st.phase = @intFromFloat(@floor(c.phase / std.math.pi));
+            st.last_pose = self.now;
+            if (st.roar >= self.now) c.roar = 1.8;
+            st.roar = -1;
+        }
+    }
+
     fn money(self: *Observer, s: *const Simulation, q: *mix.Queue) void {
         const e = if (s.economy) |*v| v else return;
         defer self.cash = e.cash;
@@ -293,11 +315,14 @@ pub const Observer = struct {
             const heavy = def.bulk * size;
             if (steps and walkers < 3 and heavy >= 0.8 and distance < 50 * 50) {
                 walkers += 1;
+                const phase = if (self.now - st.last_pose <= 0.2) st.phase else null;
+                defer st.step = phase;
                 if (d.speed < 0.3 or st.step_pos == null) {
                     st.step_pos = p;
-                } else if (self.now >= st.step_after and mix.squared(p, st.step_pos.?) >= @max(0.32, size * size * 1.2)) {
+                } else if (self.now >= st.step_after and (if (phase != null) st.step != null and st.step != phase else mix.squared(p, st.step_pos.?) >= @max(0.32, size * size * 1.2))) {
+                    const odd = if (phase) |step| @mod(step, 2) != 0 else st.alternate;
                     q.add(.{
-                        .cue = if (st.alternate) .step_heavy2 else .step_heavy,
+                        .cue = if (odd) .step_heavy2 else .step_heavy,
                         .pos = p,
                         .pitch = self.varying(0.85, 1.05) / @sqrt(@max(0.6, heavy)),
                         .db = std.math.clamp(6.020599913 * @log2(heavy / 1.5), -10, 4),
@@ -326,8 +351,10 @@ pub const Observer = struct {
             const growth: f32 = @floatCast(std.math.clamp(d.growth, 0, 1));
             var pitch = (1.7 - 0.7 * growth) * self.varying(0.92, 1.08) * info.pitch;
             if (alarm and !d.has(sp.CARNIVORE)) pitch *= 1.15;
+            const cue = if (rage or alarm) info.alarm orelse info.idle else info.idle;
             q.add(.{
-                .cue = if (rage or alarm) info.alarm orelse info.idle else info.idle,
+                .cue = cue,
+                .roar = if (!contact and std.mem.startsWith(u8, @tagName(cue), "roar_")) h.index else null,
                 .pitch = pitch,
                 .pos = .{ p[0], p[1] + 3 * size, p[2] },
                 .db = -8 + 8 * growth + @as(f32, if (rage) 3 else 0),

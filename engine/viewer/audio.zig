@@ -146,6 +146,9 @@ const Context = struct {
         if (!self.device.lock()) return;
         const mixer = &self.device.mixer;
         mixer.apply(&self.bank, f, &self.queue);
+        for (mixer.roars) |roar| if (roar) |i| {
+            self.observer.animals[i].roar = self.observer.now + 0.15;
+        };
         self.follow(sim);
         const manager = mixer.speaking(.adviser);
         const chatting = mixer.speaking(.conversation) or mixer.speaking(.remark);
@@ -185,6 +188,10 @@ pub const Audio = struct {
 
     pub fn frame(self: Audio, settings: sound.Settings, sim: ?*Simulation, orbit: anytype) void {
         if (self.ctx) |ctx| ctx.advance(settings, sim, orbit);
+    }
+
+    pub fn poses(self: Audio, models: anytype) void {
+        if (self.ctx) |ctx| if (ctx.active) ctx.observer.poses(models);
     }
 
     pub fn event(self: Audio, e: events.Event) void {

@@ -81,6 +81,7 @@ pub const Frame = struct {
 
 pub const Shot = struct {
     cue: Cue,
+    roar: ?u32 = null,
     pos: Vec,
     db: f32 = 0,
     pitch: f32 = 1,
@@ -189,6 +190,7 @@ pub const Mixer = struct {
     stolen: u64 = 0,
     culled: u64 = 0,
     played: u64 = 0,
+    roars: [14]?u32 = @splat(null),
 
     fn ui(self: *Mixer, bank: *const Bank, c: Cue, pitch: f32, preview: bool) void {
         var value = Slot.start(bank, c, pitch);
@@ -207,14 +209,15 @@ pub const Mixer = struct {
             return;
         }
         const score = @as(f32, @floatFromInt(spec.priority)) * 10 + q.db * 0.3 - distance * 10;
-        var slot = &self.spatial[0];
-        for (&self.spatial) |*v| {
+        var target: usize = 0;
+        for (&self.spatial, 0..) |*v, i| {
             if (!v.playing()) {
-                slot = v;
+                target = i;
                 break;
             }
-            if (v.score < slot.score) slot = v;
+            if (v.score < self.spatial[target].score) target = i;
         }
+        const slot = &self.spatial[target];
         if (slot.playing()) {
             if (slot.score > score) {
                 self.culled += 1;
@@ -222,6 +225,7 @@ pub const Mixer = struct {
             }
             self.stolen += 1;
         }
+        if (self.frame.settings.gain(.effects) > 0) self.roars[target] = q.roar;
         slot.* = Slot.start(bank, c, q.pitch);
         slot.gain = slot.gain.scaled(sound.db(q.db));
         slot.pos = q.pos;
@@ -277,6 +281,7 @@ pub const Mixer = struct {
             self.voices = @splat(.{});
             self.spatial = @splat(.{});
         }
+        self.roars = @splat(null);
         self.frame = frame;
         self.loops(bank);
         if (!frame.settings.manager_voice) self.voices[@backingInt(Speech.adviser)] = .{};

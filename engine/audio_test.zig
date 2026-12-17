@@ -5,16 +5,24 @@ const t = std.testing;
 const sound = @import("sound.zig");
 const mix = @import("sound/mixer.zig");
 const files = @import("sound/library.zig");
-const Device = @import("viewer/audio_device.zig").Device;
+const sdl = @import("viewer/audio_device.zig");
+const Device = sdl.Device;
+extern fn getenv(key: [*:0]const u8) ?[*:0]const u8;
+
+fn assets() []const u8 {
+    return if (getenv("PARK_AUDIO")) |root| std.mem.span(root) else "../assets";
+}
 
 extern fn SDL_SetHintWithPriority(name: [*:0]const u8, value: [*:0]const u8, priority: c_int) bool;
 test "sound: ship the full cue table, mix a stereo menu and open the dummy callback" {
     try t.expect(SDL_SetHintWithPriority("SDL_AUDIO_DRIVER", "dummy", 2));
-    var reader = try files.Decoder.init(t.allocator, t.io, "../assets");
+    var reader = try files.Decoder.init(t.allocator, t.io, assets());
     defer reader.deinit();
     var bank = files.Bank{};
     defer bank.deinit(t.allocator);
+    const start = sdl.SDL_GetTicksNS();
     try t.expectEqual(bank.cues.len, bank.load(&reader));
+    const prepared = sdl.SDL_GetTicksNS();
     try t.expectEqual(2, bank.get(.music_menu).channels);
     try t.expectEqual(44100, bank.get(.music_menu).rate);
     var dev: Device = undefined;
@@ -23,11 +31,17 @@ test "sound: ship the full cue table, mix a stereo menu and open the dummy callb
     try t.expect(dev.lock());
     dev.mixer.apply(&bank, .{}, &.{});
     dev.unlock();
-    try std.Io.sleep(t.io, .fromMilliseconds(65), .awake);
-    try t.expect(dev.lock());
-    defer dev.unlock();
-    try t.expect(dev.frames > 0);
-    try t.expectEqual(.music_menu, dev.mixer.music.cue.?);
+    for (0..500) |_| {
+        try std.Io.sleep(t.io, .fromMilliseconds(1), .awake);
+        try t.expect(dev.lock());
+        const playing = dev.frames > 0 and dev.mixer.music.cue == .music_menu;
+        dev.unlock();
+        if (!playing) continue;
+        const first = sdl.SDL_GetTicksNS();
+        std.debug.print("bank {d} ms, dummy output ready in {d} ms\n", .{ (prepared - start) / std.time.ns_per_ms, (first - prepared) / std.time.ns_per_ms });
+        return;
+    }
+    return error.DeviceTimeout;
 }
 
 test "sound: priorities, reach, stereo, phase continuity and independent speech" {
@@ -41,11 +55,12 @@ test "sound: priorities, reach, stereo, phase continuity and independent speech"
     queue.request(.build);
     var frame = mix.Frame{ .menu = false };
     for (0..14) |_| queue.add(.{ .cue = .step_heavy, .pos = .{ 2, 0, 0 } });
-    queue.add(.{ .cue = .roar_tyrannosaurus, .pos = .{ 2, 0, 0 } });
+    queue.add(.{ .cue = .roar_tyrannosaurus, .pos = .{ 2, 0, 0 }, .roar = 7 });
     queue.add(.{ .cue = .call_raptor, .pos = .{ 1000, 0, 0 } });
     for (1..9) |i| frame.engines.add(frame.listener, .{ .key = i, .pos = .{ @floatFromInt(i), 0, 0 }, .cue = .engine_jeep });
     mixer.apply(&bank, frame, &queue);
     try t.expectEqual(1, mixer.stolen);
+    try t.expectEqual(7, mixer.roars[0].?);
     try t.expectEqual(1, mixer.culled);
     try t.expectEqual(.msg_alert, mixer.clicks[0].cue.?);
     try t.expectEqual(1, mixer.next_ui);
@@ -100,7 +115,7 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
     host.frame(.{}, null, orbit);
     try t.expect(!host.enabled());
     try t.expect(SDL_SetHintWithPriority("SDL_AUDIO_DRIVER", "dummy", 2));
-    host.init(t.allocator, t.io, "../assets");
+    host.init(t.allocator, t.io, assets());
     try t.expect(host.enabled());
     try t.expectEqual(0, host.missing());
     host.frame(.{}, null, orbit);
@@ -124,6 +139,14 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
         host.preview(bus);
         host.frame(.{}, &s, orbit);
     }
+    const Actor = struct { generation: u32, last: f64 = 0, state: struct { clock: struct { phase: f64 = 4, roar: f64 = 0 } = .{} } = .{} };
+    var models: struct { herd: std.AutoHashMapUnmanaged(u32, Actor) = .empty, seconds: f64 = 0 } = .{};
+    defer models.herd.deinit(t.allocator);
+    try models.herd.put(t.allocator, 0, .{ .generation = h.generation });
+    host.ctx.?.observer.animals[0].roar = host.ctx.?.observer.now + 0.15;
+    host.poses(&models);
+    try t.expectEqual(1.8, models.herd.get(0).?.state.clock.roar);
+    try t.expectEqual(1, host.ctx.?.observer.animals[0].phase.?);
     host.hush();
     try t.expectEqual(0, host.missing());
     try t.expectEqual(saved, try s.digest(t.allocator));
