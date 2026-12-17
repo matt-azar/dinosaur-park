@@ -93,7 +93,7 @@ Continue content independence, native save recovery and platform experiments in 
 
 **Pass when** standalone players can save, quit, resume and recover their progress reliably. A fresh start for players coming from the shipping game is acceptable.
 
-**Optional legacy import · item 96.** Consider a separate one-way converter only if it is useful and inexpensive. It can write a new slot from a copy and report any limitations. Skip it if it would influence engine design, add ongoing maintenance or delay delivery.
+**Optional legacy import · item 96.** The [offline converter](handoffs/engine-import.md) writes verified standalone copies. It is separate from the game and release requirements. See the [mechanics audit](engine-mechanics.md) for gameplay differences.
 
 ## 6 · Qualify a release candidate
 

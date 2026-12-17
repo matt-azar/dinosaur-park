@@ -337,7 +337,7 @@ State: done 2026-12-17 (last work commit 250add2a) · Codex@dellpc
 Matt, 2026-12-17. Play the packaged Zig game from a fresh profile, fix problems experienced as a player and replay the affected steps. Use the shipping game as the baseline. Leave the frozen candidate alone.
 
 ### item-96 · engine: import existing player parks
-State: claimed 2026-12-17 · Codex@dellpc
+State: done 2026-12-17 (last work commit e063fe9b) · Codex@dellpc
 
 Implement a bounded reader for the supported versions in scripts/save_system.gd. Use copies of old saves and the showcase. Check migration, refused inputs, progress and reloading the new save without Godot. Record in engine-import.md. See [the feature inventory](../engine-parity.md).
 
