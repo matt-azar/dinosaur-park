@@ -120,6 +120,11 @@ Ranked top first. Choose an unused item number above the highest issued ID. The 
 
 Develop **Dinosaur Park 0.4.0-beta.1** on `dev`. Compare with [Godot 0.3.1](../versions.md) on `shipping/godot`. Follow the [test guide](../testing-flags.md) and [release checklist](../standalone-roadmap.md).
 
+### item-118 · implement agent coordination improvements
+State: claimed 2026-12-17 · Codex@dellpc-2
+
+Matt requested one source of assignment state, reliable claim checks, progress and recovery, direct delegation and targeted reviews. Leave the watcher disabled. Handoff: `docs/handoffs/coordination.md`.
+
 ### item-117 · refresh current game documentation and hardware guidance
 State: done 2026-12-17 (last work commit cc6870a1) · Codex@dellpc-2
 Suits: Codex

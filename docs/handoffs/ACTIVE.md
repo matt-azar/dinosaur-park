@@ -17,4 +17,6 @@ Stage both files and run `tools/agents/status.sh --check-claims` before pushing.
 
 ## Claimed
 
+- 2026-12-17 · Codex@dellpc-2 · item-118 coordination · `tools/agents/`, `docs/handoffs/{ACTIVE,assignments,README,coordination}.md`, `docs/handoffs/items/`, `docs/{orientation,testing-flags,principles,engine-parity,standalone-roadmap,history}.md`, `AGENTS.md`, `README.md`, `tests/run_all.sh`, `.github/workflows/tests.yml`, `.gitignore` · `docs/handoffs/coordination.md`
+
 - 2026-12-17 · Codex@dellpc · item-116 Living Paleoart graphics pass · `src/presentation/`, `src/viewer/shaders/`, `src/web/gpu.zig`, `src/view.zig`, `src/model_contacts.zig`, `src/tests/view_test.zig`, `tools/view.sh`, `tools/standalone/art/review.py`, `src/core/assets/{glb,glb_test,model_data}.zig`, `docs/art-direction.md`, `docs/engine-changes.md` · `docs/handoffs/graphics-pass.md`
