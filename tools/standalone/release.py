@@ -47,7 +47,8 @@ def source_file(name):
         return path.parent.as_posix() == "native/src" and suffix == "zig" and path.stem in NATIVE
     if name.startswith("assets/"):
         return any(name.startswith(f"assets/{key}/") and suffix in exts for key, exts in ASSETS.items())
-    return name.startswith(("engine/", "tools/standalone/")) and suffix in SOURCE_EXT or name == "tools/desktop/pick_gpu.sh"
+    return name.startswith(("engine/", "tools/standalone/")) and suffix in SOURCE_EXT or name in (
+        "tools/desktop/pick_gpu.sh", "engine/sound/park_vorbis.c")
 
 
 def digest(path):

@@ -28,6 +28,7 @@ const hud = @import("viewer/hud.zig");
 const Mesh = @import("viewer/mesh.zig").Mesh;
 const Orbit = @import("viewer/camera.zig").Orbit;
 const sdl = gpu.sdl;
+pub const compact_audio = @hasDecl(sdl, "park_compact_audio");
 const Allocator = std.mem.Allocator;
 const Shot = @import("viewer/shot.zig").Shot;
 const slots = @import("slots.zig");
