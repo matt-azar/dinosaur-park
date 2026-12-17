@@ -60,11 +60,17 @@ def summary(stage):
     print(stage,'admitted',v['admissions'],'spent',v['spent'],'income',money['income'],'advertising',-n(money,'marketing'),'feedback',reasons.most_common(3))
 for stage in ('open','campaign','organic'): summary(stage)
 run=events('events')
-def first(kind,detail=None):
-    return next(e['tick'] for e in run if e['kind']==kind and (detail is None or e['detail']==detail))
+def first(kind,detail=None,after=-1):
+    return next(e['tick'] for e in run if e['tick']>after and e['kind']==kind and (detail is None or e['detail']==detail))
 assert first('park_closed')<first('park_opened')
 assert not any(e['kind']=='admitted' and 57000<=e['tick']<60000 for e in run)
-assert first('season','Dry')<first('storm_started')<first('fence_damaged')<first('work_done','mend')<first('season','Wet')
+# Animals can also challenge a fence. Trace the lightning strike itself
+# instead of treating the year's first damage as a weather event.
+storm=first('storm_started')
+strikes={e['tick'] for e in run if e['kind']=='lightning'}
+damage=next(e['tick'] for e in run if e['kind']=='fence_damaged' and e['tick'] in strikes and e['tick']>storm)
+repair=first('work_done','mend',damage)
+assert first('season','Dry')<storm<damage<148000<repair<first('season','Wet')
 assert any(e['kind']=='admitted' and e['tick']>first('storm_passed') for e in run)
 f=row('year.finance','FINANCE')
 life=row('year.finance','LIFETIME')
@@ -82,7 +88,7 @@ assert all(q['phase']!='stranded' and n(q,'through')>172800-7200 for q in rows('
 herd=[line for line in (p/'year.wildlife').read_text().splitlines() if line.startswith('dinosaur ')]
 assert len(herd)>=2 and all(" sick false escaped false " in line for line in herd)
 print('Year ends with',v['species'],'species,',v['guests'],'guests,',visits['admissions'],'admissions.',work['care'],'treatments and',work['repaired'],'repairs.')
-print('Damage at',first('fence_damaged'),'mended at',first('work_done','mend'),'after a reload at 148000.')
+print('Storm damage at',damage,'mended at',repair,'after a reload at 148000.')
 print('Operating profit',life['profit'],'cash',f['cash'],'debt',f['debt'],'interest',life['interest'])
 print('PASS 24 days, both seasons, a closed park, a restored road, a storm repair and identical events and saves')
 PY
