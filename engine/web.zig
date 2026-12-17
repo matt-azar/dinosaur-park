@@ -17,7 +17,7 @@ var renderer: gpu.Renderer = .{};
 var last: f64 = 0;
 var sample: f64 = 0;
 var frames: u32 = 0;
-var text: [sdl.text_capacity]u8 = undefined;
+var text: [@import("viewer/designs_data.zig").raw_limit]u8 = undefined;
 extern "browser" fn problem(ptr: [*]const u8, len: usize) void;
 fn fail(err: anyerror) bool {
     const name = @errorName(err);
@@ -79,8 +79,11 @@ export fn resize(width: u32, height: u32) void {
     sdl.window.width = @intCast(width);
     sdl.window.height = @intCast(height);
 }
+export fn multiline() bool {
+    return scene.ui.at_title and scene.lobby.page == .challenge and scene.ui.challenge.typing() and scene.ui.challenge.form.tab == .data;
+}
 export fn inputCapacity() usize {
-    return text.len;
+    return @min(if (multiline()) @as(usize, text.len) else sdl.text_capacity, sdl.availableText());
 }
 export fn inputBuffer() usize {
     return @intFromPtr(&text);

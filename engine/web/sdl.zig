@@ -133,9 +133,17 @@ var keyboard: [512]bool = @splat(false);
 var modifiers: u16 = 0;
 var buttons: u32 = 0;
 var queue: [256]SDL_Event = undefined;
-// The longest editable text is a complete scenario briefing.
+// Ordinary fields fit a briefing. Share the same memory across queued events
+// so pasting a layout can borrow 32 KiB without reserving 32 KiB per slot.
 pub const text_capacity = 640;
-var texts: [queue.len][text_capacity:0]u8 = undefined;
+var texts: [queue.len * (text_capacity + 1)]u8 = undefined;
+var text_used: usize = 0;
+
+pub fn availableText() usize {
+    if (last -% first >= queue.len) return 0;
+    return (texts.len - (if (first == last) @as(usize, 0) else text_used)) -| 1;
+}
+
 var first: usize = 0;
 var last: usize = 0;
 var clipboard: [4096:0]u8 = @splat(0);
@@ -210,6 +218,7 @@ pub fn SDL_SetClipboardText(value: [*:0]const u8) bool {
     const n = @min(s.len, clipboard.len);
     @memcpy(clipboard[0..n], s[0..n]);
     clipboard[n] = 0;
+    if (@import("builtin").is_test) return n == s.len;
     return copy(value, s.len);
 }
 pub fn SDL_free(_: anytype) void {}
@@ -246,11 +255,16 @@ pub fn event(kind: u32, code: u32, mods: u16, x: f32, y: f32, dx: f32, dy: f32, 
         SDL_EVENT_MOUSE_BUTTON_UP, SDL_EVENT_MOUSE_BUTTON_DOWN => v.button = .{ .x = x, .y = y, .button = @intCast(code) },
         SDL_EVENT_MOUSE_WHEEL => v.wheel.y = y,
         SDL_EVENT_TEXT_INPUT, SDL_EVENT_DROP_FILE => {
-            const slot = &texts[index];
-            if (str.len > slot.len) return;
+            // Browsers enqueue synchronously between frames. Pointers remain
+            // valid through the poll that consumes the last event in a batch.
+            if (first == last) text_used = 0;
+            if (str.len >= texts.len - text_used) return;
+            const slot = texts[text_used..][0 .. str.len + 1];
             @memcpy(slot[0..str.len], str);
             slot[str.len] = 0;
-            if (kind == SDL_EVENT_TEXT_INPUT) v.text.text = slot else v.drop.data = slot;
+            text_used += slot.len;
+            const payload = slot[0..str.len :0].ptr;
+            if (kind == SDL_EVENT_TEXT_INPUT) v.text.text = payload else v.drop.data = payload;
         },
         SDL_EVENT_WINDOW_FOCUS_LOST => {},
         else => return,
@@ -258,6 +272,35 @@ pub fn event(kind: u32, code: u32, mods: u16, x: f32, y: f32, dx: f32, dy: f32, 
     queue[index] = v;
     last +%= 1;
 }
+test "queued layout pastes and dropped saves retain independent UTF-8 payloads" {
+    defer {
+        first = 0;
+        last = 0;
+        text_used = 0;
+    }
+    const before = availableText();
+    const spaces: [32765]u8 = @splat(' ');
+    const layout = "[\n" ++ spaces ++ "]";
+    var v: SDL_Event = undefined;
+    for (0..2) |_| {
+        for (0..5) |_| event(SDL_EVENT_TEXT_INPUT, 0, 0, 0, 0, 0, 0, false, layout);
+        try std.testing.expect(availableText() < layout.len);
+        event(SDL_EVENT_TEXT_INPUT, 0, 0, 0, 0, 0, 0, false, layout);
+        event(SDL_EVENT_DROP_FILE, 0, 0, 0, 0, 0, 0, false, "Île.save");
+        for (0..5) |_| {
+            try std.testing.expect(SDL_PollEvent(&v));
+            try std.testing.expectEqualStrings(layout, std.mem.span(v.text.text));
+        }
+        event(SDL_EVENT_TEXT_INPUT, 0, 0, 0, 0, 0, 0, false, "ß");
+        try std.testing.expect(SDL_PollEvent(&v));
+        try std.testing.expectEqualStrings("Île.save", std.mem.span(v.drop.data));
+        try std.testing.expect(SDL_PollEvent(&v));
+        try std.testing.expectEqualStrings("ß", std.mem.span(v.text.text));
+        try std.testing.expect(!SDL_PollEvent(&v));
+        try std.testing.expectEqual(before, availableText());
+    }
+}
+
 extern "browser" fn releaseMesh(value: *SDL_GPUBuffer) void;
 pub fn SDL_ReleaseGPUBuffer(_: *SDL_GPUDevice, value: *SDL_GPUBuffer) void {
     releaseMesh(value);

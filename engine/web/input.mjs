@@ -118,7 +118,13 @@ export function controls(canvas, files, warn) {
       canvas.addEventListener('paste', e => {
         if (!engine.typing()) return
         e.preventDefault()
-        event(7, 0, 0, 0, 0, 0, 0, false, e.clipboardData.getData('text').replace(/[\r\n\t]+/g, ' '))
+        const pasted = e.clipboardData?.getData('text')
+        if (!pasted) return
+        if (pasted.includes('\0')) return warn('The clipboard contains a null character.')
+        const text = engine.multiline()
+          ? pasted.replace(/\r\n?/g, '\n').replaceAll('\t', ' ')
+          : pasted.replace(/[\r\n\t]+/g, ' ')
+        event(7, 0, 0, 0, 0, 0, 0, false, text)
       })
       canvas.addEventListener('pointermove', e => {
         // With one button held, further presses and releases arrive as
