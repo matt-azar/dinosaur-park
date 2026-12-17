@@ -1,5 +1,5 @@
 # Compile-time rendering, controls, fonts and staff records
-Status: open
+Status: done
 
 ## Done
 
@@ -7,7 +7,7 @@ Status: open
 - `2fdeb032` precomputed common ring and latitude directions and the fixed height and brush inputs for landscape paint.
 - Claimed staff records, controls and font in `1532e05b`. In `1b15607f`, shared the six optional OPS1 fields, checked font metrics and default bindings at compile time and generated the ordered controls lists.
 - Item-128 landed the Clay menus in `c8594992` and released the two files in `85b4031a`. Claimed them in `1d425341`. In `670e30fc`, kept the column layout, switched the controls list to the generated rows and resolved the two fixed lines of title lettering at compile time.
-- Independent review found that an accidental browser Ctrl default for descent could pass general key validation. Check every default with the interactive binding rules at compile time too.
+- Independent review found that an accidental browser Ctrl default for descent could pass general key validation. In `f439bfbc`, checked every default with the interactive binding rules at compile time too. The reviewer verified the fix and approved this revision.
 
 ## Measured
 
@@ -35,7 +35,8 @@ Use the [isolated profile](../testing-flags.md) on dellpc with Dinosaur Park 0.4
 - On the NVIDIA GeForce GTX 1660 Ti, used `./play --shot-list` under the GPU lock with the Recovery models and the starter at tick 4,220. The 1440 × 810 Linux Debug captures matched byte for byte at High and Ultra between `227b2d31` and `1b15607f`.
 - Repeated the comparison at High with `./play --title-test` on `670e30fc` with and without the two menu changes against `f4d7f1d3`. A temporary capture hook used the settings buttons to select each controls page. The opening, title and all six controls pages produced identical PNGs. The hook stayed in the disposable copies.
 - `zig test src/ui/bindings.zig` passed. With a forced Ctrl default for descent, the native compile still succeeded and the WebAssembly compile failed with ReservedKey. The shipped defaults compiled for both.
+- `zig build test -j2 --summary all` with a fresh `--cache-dir` passed all 686 tests at both `670e30fc` and `f439bfbc`. Used the [browser compiler flags](../../tools/standalone/web/package.py) and validated the emitted modules with Node's `WebAssembly.validate`. Adding only the browser binding guard left the module byte-identical.
 
 ## Left
 
-Complete integrated checks and independent review.
+No outstanding work. The visual comparisons covered Linux desktop. WebAssembly checks covered compilation and module validation. No browser playthrough or whole-game frame rate measurement.

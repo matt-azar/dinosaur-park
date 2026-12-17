@@ -3,24 +3,18 @@
   "goal": "Use Zig comptime for five approved improvements with equivalent geometry, artwork, controls and save bytes. Coordinate the staff and UI files with item-128 before extending scope.",
   "accept": "Match mesh vertices, terrain texture, six controls pages, wordmark and 64 staff combinations. Verify invalid defaults and atlas data, integrated tests, restart and browser builds.",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-129.md",
-  "mode": "manual",
-  "owner": "Codex@dellpc-comptime",
-  "paths": [
-    "src/presentation/rendering/mesh.zig",
-    "src/presentation/rendering/land_paint.zig",
-    "src/game/staff/operation_records.zig",
-    "src/ui/bindings.zig",
-    "src/ui/font.zig",
-    "src/ui/management/menu.zig",
-    "src/ui/management/title.zig"
-  ],
   "risk": "saves",
-  "next": "Check the stronger binding guard and finish review.",
   "checkpoint": {
-    "revision": "670e30fcc7822788ac79a392246234d2db972380",
-    "checks": "Matched all eight UI image pairs and validated the full WebAssembly module. Initial review cleared saves and flagged the browser Ctrl rule."
-  }
+    "revision": "f439bfbcc311e1dba5eaa50e2d7a7fdd97e888f0",
+    "checks": "686 tests passed with a fresh cache. Verified native and WebAssembly binding checks, validated WebAssembly output, matched 479952 vertices, 262144 paint bytes, 10 image pairs, 64 OPS1 subsets and all three saves."
+  },
+  "review": {
+    "by": "Codex@dellpc-comptime/slot_review",
+    "summary": "Verified OPS1 tag order, validation, all 64 optional-field subsets and replay hashes. Checked mesh fallback, paint, UI and font comparisons. Rechecked the browser Ctrl guard and all eight menu PNGs. Approved with no remaining findings.",
+    "revision": "f439bfbcc311e1dba5eaa50e2d7a7fdd97e888f0"
+  },
+  "completed_by": "Codex@dellpc-comptime"
 }
