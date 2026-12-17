@@ -23,8 +23,20 @@ else
 fi
 # A full build step lets Zig reuse the linked executable between pictures,
 # while still tracking the Zig source, generated bindings and embedded shaders.
-(cd "$here" && zig build viewer -Doptimize=ReleaseSafe -Dviewer-sdk="$sdk" \
+steps=(viewer)
+case ${1:-} in
+    ''|--title|--title-test|--play-test|--challenge-test)
+        if [[ -z ${PARK_STARTER:-} || -z ${PARK_SHOWCASE:-} ]]; then steps+=(install); fi ;;
+esac
+(cd "$here" && zig build "${steps[@]}" -Doptimize=ReleaseSafe -Dviewer-sdk="$sdk" \
     --cache-dir "$out/cache" --prefix "$out")
+# Match the two parks shipped with the packages. Do this only on launch
+# through the title. A screenshot of a particular save needs neither recipe.
+if (( ${#steps[@]} > 1 )); then
+    # shellcheck source=standalone-starts.sh
+    source "$here/standalone-starts.sh"
+    prepare_starts "$out/bin/park" "$out/starts"
+fi
 # Use the same notices and art as a packaged game. An explicit pack or
 # --models none is still useful when working on the renderer in isolation.
 if [[ -z ${PARK_CREDITS:-} ]]; then
