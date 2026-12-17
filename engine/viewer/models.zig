@@ -7,6 +7,8 @@ const Entities = @import("../entities.zig");
 const Simulation = @import("../simulation.zig").Simulation;
 const bounds = @import("bounds.zig");
 const dino = @import("dino_rig.zig");
+const player = @import("owner_rig.zig");
+const Owner = @import("../owner.zig").State;
 const people = @import("people.zig");
 const places = @import("places.zig");
 const scenery = @import("scenery.zig");
@@ -29,6 +31,7 @@ const Asset = struct {
     group: *draw.Group,
     distant_tree: ?*draw.Group = null,
     rig: ?*const dino.Rig = null,
+    owner_rig: ?*const player.Rig = null,
     person: people.Rig = .{},
 };
 
@@ -93,6 +96,9 @@ pub const Library = struct {
     stock: std.AutoHashMapUnmanaged(usize, Stock) = .empty,
     view: bounds.View = undefined,
     seconds: f64 = 0,
+    owner_motion: player.State = .{},
+    owner_palette: [data.max_bones]Mat = undefined,
+    owner_frame: ?struct { asset: *Asset, transform: Mat, equipment: player.Equipment } = null,
     room_staff: @import("room_staff.zig").State = .{},
     room_guests: @import("room_guests.zig").State = .{},
     room_dt: f32 = 0,
@@ -218,12 +224,17 @@ pub const Library = struct {
             try r.fitSkin(upload.allocator(), &model);
             break :blk r;
         } else null;
+        const owner_rig = if (std.mem.startsWith(u8, key, "assets/people/owner")) blk: {
+            const r = try arena.create(player.Rig);
+            r.* = try player.Rig.init(&model);
+            break :blk r;
+        } else null;
         const skin = if (is_person) try self.image(try std.fmt.bufPrint(&buf, "{s}_mask.png", .{key})) else null;
         const maps = try self.a.alloc(draw.Material, model.surfaces.len);
         defer self.a.free(maps);
         for (maps, model.surfaces) |*mat, s| {
-            if ((rig != null or is_person) and s.albedo == null) return error.MissingAlbedo;
-            if (rig != null and (s.normal == null or s.orm == null)) return error.MissingDetail;
+            if ((rig != null or owner_rig != null or is_person) and s.albedo == null) return error.MissingAlbedo;
+            if ((rig != null or owner_rig != null) and (s.normal == null or s.orm == null)) return error.MissingDetail;
             mat.* = .{
                 .albedo = try self.sibling(key, s.albedo),
                 .normal = try self.sibling(key, s.normal),
@@ -236,6 +247,7 @@ pub const Library = struct {
             .group = try self.batch.model(&model, maps),
             .extent = .{ .min = model.min, .max = model.max },
             .rig = rig,
+            .owner_rig = owner_rig,
             .person = if (is_person) people.Rig.init(&model) else .{},
         };
         if (std.mem.startsWith(u8, key, "environment/")) {
@@ -382,6 +394,7 @@ pub const Library = struct {
         self.batch.light = @import("sun.zig").Light.directed(cam.eye, focus, distance, direction, cam.graphics[0]);
         if (cam.sunlight[3] == 0) self.batch.light.bias = 0;
         self.seconds = seconds;
+        self.owner_frame = null;
         self.view = bounds.View.from(cam);
         self.residents = @splat(0);
         self.batch.reset(@floatCast(seconds));
@@ -464,33 +477,33 @@ pub const Library = struct {
         }
     }
 
-    pub fn owner(self: *Library, base: Vec, yaw: f32, p: *const @import("../owner.zig").State, reserve: bool) !bool {
-        const asset = (if (reserve) try self.get("people/17") else null) orelse try self.get("people/0") orelse return false;
-        const seated = p.vehicle != null or p.mode == .sitting;
-        const low = p.stance == .crouch;
-        const aim: f32 = if (p.swimming) 1.25 else if (p.stance == .prone) 1.48 else 0;
-        var transform = bounds.world(base, yaw, .{ 1, 1, 1 });
-        const stride: f32 = if (seated) 0 else @floatCast(@min(p.speed * 0.19, if (low) @as(f64, 0.08) else 0.62));
-        if (aim != 0) {
-            const c = @cos(aim);
-            const t = @sin(aim);
-            for (0..3) |i| {
-                const z = transform[i + 8];
-                transform[4 + i] = (if (i == 1) c else 0) + t * z;
-                transform[8 + i] = (if (i == 1) -t else 0) + c * z;
-                transform[12 + i] -= 0.82 * t * z;
-            }
-            transform[13] += if (p.swimming) @as(f32, 0.8) else 0.16;
-        }
-        if (low) transform[13] -= 0.62 - 1.4 * stride;
-        if (p.mode == .sitting) transform[13] -= 0.49;
+    // The reserve draws equipment before the player. Sample once and hand
+    // exactly the same pose to the tool attachments and the shadow pass.
+    pub fn prepareOwner(self: *Library, base: Vec, yaw: f32, p: *const Owner, reserve: bool, task: player.Action) !?player.Equipment {
+        if (self.owner_frame) |frame| return frame.equipment;
+        const asset = try self.get(if (reserve) "assets/people/owner" else "assets/people/owner_park") orelse return null;
+        const rig = asset.owner_rig orelse return null;
+        const terrain = if (p.mode == .foot and !p.swimming and !p.under_deck) &park.world.get().map else null;
+        var preview = player.State{};
+        const state = if (p.active()) &self.owner_motion else &preview;
+        const skin = self.owner_palette[0..rig.bones.len];
+        const gear = rig.sample(state, p, base, yaw, self.seconds, task, terrain, skin);
+        self.owner_frame = .{
+            .asset = asset,
+            .transform = bounds.world(base, state.heading, @splat(1)),
+            .equipment = gear,
+        };
+        return gear;
+    }
+
+    pub fn owner(self: *Library, base: Vec, yaw: f32, p: *const Owner, reserve: bool) !bool {
+        defer self.owner_frame = null;
         const sphere = bounds.Sphere{ .center = base, .radius = 3 };
-        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{
-            .world = transform,
-            .kind = .person,
-            .gait = .{ @floatCast(p.stride), stride, asset.person.mid_z, asset.person.arm_x },
-            .look = .{ 5 | (1 << 4), if (low or seated) 2 | (3 << 3) | (8 << 6) else 2 | (3 << 3), 0, 0 },
-        }, sphere, false);
+        if (!self.view.sees(sphere)) return true;
+        _ = try self.prepareOwner(base, yaw, p, reserve, .{}) orelse return false;
+        const frame = self.owner_frame.?;
+        const skin = self.owner_palette[0..frame.asset.owner_rig.?.bones.len];
+        try self.batch.pose(frame.asset.group, .{ .world = frame.transform }, skin, sphere, false);
         return true;
     }
 
@@ -810,7 +823,7 @@ pub const Exhibit = struct {
 
     pub const count = species.len;
     index: usize = 0,
-    yaw: f32 = -1.26,
+    yaw: f32 = -1.05,
     spin: f32 = 0,
     state: dino.State = .{},
     last: ?f32 = null,
@@ -835,23 +848,21 @@ pub const Exhibit = struct {
         const scale = 11 / size[2];
         const height = scale * size[1];
         const focus: Vec = .{ 0, height * 0.5, 0 };
+        // Use the title scene's rotating, off-centre eye. Keep the distance
+        // fixed through a turn so the model doesn't change size as it spins.
+        const reach = @max(1.15 * height, 0.7 * size[2] * scale);
+        const yaw = 0.12 * @sin(seconds * 0.16);
+        const right: Vec = .{ @cos(yaw), 0, -@sin(yaw) };
+        const offset = reach * 0.55 * std.math.clamp(aspect / 1.78, 0.4, 1.2);
         const orbit = @import("camera.zig").Orbit{
-            .target = focus,
-            .distance = 23,
+            .target = geo.sub(focus, geo.mul(right, offset)),
+            .distance = reach * 2.1 * @max(1, 1.6 / @max(0.5, aspect)),
             .extent = 40,
-            .yaw = 0,
-            .pitch = 0.13,
+            .yaw = yaw,
+            .pitch = 0.07,
+            .vertical_fov = 38,
         };
         var cam = orbit.camera(aspect);
-        // Fit the profile once, including some clearance for nearer heads.
-        // Keeping the focal length fixed through a turn avoids zoom pumping.
-        const span = @max(20.7 / aspect, height / 0.55);
-        const zoom = 2 * orbit.distance / (span * cam.mvp[0] * aspect);
-        for (0..4) |i| {
-            const col = i * 4;
-            cam.mvp[col] = cam.mvp[col] * zoom + 0.38 * cam.mvp[col + 3];
-            cam.mvp[col + 1] = cam.mvp[col + 1] * zoom + 0.02 * cam.mvp[col + 3];
-        }
         cam.sky = .{ 0.06, 0.14, 0.13 };
         cam.fog_start = cam.fog_end; // The studio stage has no outdoor haze.
         cam.details = .{ seconds, 3, 2, 0.22 };

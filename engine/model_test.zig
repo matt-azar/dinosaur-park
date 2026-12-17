@@ -142,3 +142,69 @@ fn checkFixtures(store: *const resources.Store, lots: []const @import("data/buil
         _ = try store.get(try std.fmt.bufPrint(&buf, "art/room_restaurant_{s}.glb", .{@tagName(style)}), .model);
     }
 }
+
+test "both owner outfits have articulated walking, crouching, crawling, sitting and swimming poses" {
+    const a = t.allocator;
+    const path = t.environ.getAlloc(a, "PARK_TEST_MODELS") catch |err| switch (err) {
+        error.EnvironmentVariableMissing => return error.SkipZigTest,
+        else => return err,
+    };
+    defer a.free(path);
+    var store = try resources.Store.open(a, t.io, path);
+    defer store.deinit();
+
+    const owner = @import("viewer/owner_rig.zig");
+    const data = @import("viewer/model_data.zig");
+    const geo = @import("viewer/mesh.zig");
+    for ([_]Text{ "assets/people/owner_park.glb", "assets/people/owner.glb" }) |model_name| {
+        var storage = std.heap.ArenaAllocator.init(a);
+        defer storage.deinit();
+        const model = try @import("viewer/glb.zig").parse(storage.allocator(), try store.get(model_name, .model));
+        const rig = try owner.Rig.init(&model);
+        const surface = model.surfaces[0];
+        try t.expect(surface.albedo != null and surface.orm != null and surface.normal != null);
+        var palette: [data.max_bones]data.Mat4 = undefined;
+        const skin = palette[0..model.bones.len];
+        for ([_]@import("owner.zig").State{
+            .{ .mode = .foot },
+            .{ .mode = .foot, .speed = 1.6 },
+            .{ .mode = .foot, .speed = 3.01 },
+            .{ .mode = .foot, .speed = 4.42 },
+            .{ .mode = .foot, .stance = .crouch },
+            .{ .mode = .foot, .stance = .prone },
+            .{ .mode = .foot, .stance = .prone, .speed = 0.45 },
+            .{ .mode = .sitting },
+            .{ .mode = .foot, .swimming = true },
+            .{ .mode = .foot, .swimming = true, .speed = 1.3 },
+        }) |p| {
+            var state = owner.State{};
+            const start = rig.sample(&state, &p, @splat(0), 0, 0, .{}, null, skin);
+            const step = rig.sample(&state, &p, @splat(0), 0, 0.13, .{}, null, skin);
+            if (p.speed > 0) try t.expect(state.stride > 0 and !std.meta.eql(start.back, step.back));
+
+            // Exercise the same four-weight skinning as the vertex shader.
+            var floor: f32 = 10;
+            var height: f32 = -10;
+            for (model.vertices) |vertex| {
+                var pos: data.Vec = @splat(0);
+                for (vertex.joints, vertex.weights) |i, weight| {
+                    if (weight == 0) continue;
+                    pos = geo.add(pos, geo.mul(@import("viewer/bounds.zig").point(skin[i], vertex.position), weight));
+                }
+                for (pos) |v| try t.expect(@abs(v) < 3);
+                floor = @min(floor, pos[1]);
+                height = @max(height, pos[1]);
+            }
+            if (p.swimming) {
+                try t.expect(floor < 1.12 and height > 1.12);
+            } else {
+                try t.expect(floor > -0.04 and floor < 0.10);
+                switch (p.stance) {
+                    .stand => try t.expect(height > 1.45 and height < 1.90),
+                    .crouch => try t.expect(height > 0.90 and height < 1.20),
+                    .prone => try t.expect(height > 0.40 and height < 0.70),
+                }
+            }
+        }
+    }
+}

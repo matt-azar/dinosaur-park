@@ -50,13 +50,15 @@ for arg in "$@"; do
     if [[ $arg == --models ]]; then explicit=true; fi
 done
 if ! $explicit && [[ -z ${PARK_MODELS:-} ]]; then
-    if [[ ! -f $out/models.dp ]]; then
-        "$here/models.sh" "$out/models.dp" >&2 || {
+    # Caches predating the rigged owner have no player meshes.
+    pack="$out/models-owner.dp"
+    if [[ ! -f $pack ]]; then
+        "$here/models.sh" "$pack" >&2 || {
             # A second launcher may have published the same pack first.
-            [[ -f $out/models.dp ]] || exit 1
+            [[ -f $pack ]] || exit 1
         }
     fi
-    export PARK_MODELS="$out/models.dp"
+    export PARK_MODELS="$pack"
 fi
 if $software; then
     # shellcheck source=/dev/null

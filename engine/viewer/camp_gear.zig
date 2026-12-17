@@ -75,9 +75,18 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("hud.zig").Ui, s:
     };
     const sight = q.held == .rifle or q.held == .darts;
     const hands = sight and (p.stance == .prone or q.fx.raised > 0.02);
+    const equipment = if (!first and models != null) try models.?.prepareOwner(base, yaw, p, true, .{
+        .aim = if (hands) (if (p.stance == .prone) 1 else q.fx.raised) else 0,
+        .recoil = if (hands) q.fx.recoil * 5 else 0,
+        .chop = if (g.axe != 0) 0.72 * (1 - fraction(g.axe, kit.axe_ticks, alpha)) else null,
+    }) else null;
     if (!first and !hands) {
-        const along = geo.unit(geo.local(.{ 0, 0, 0 }, yaw, .{ 0.4, 0.9, -0.04 }));
-        try model.draw(mesh, models, geo.local(base, yaw, .{ -0.2, 0.78 + low, -0.20 }), along, mul(dir, -1), .{}, false);
+        if (equipment) |body| {
+            try model.draw(mesh, models, body.back.at, body.back.forward, body.back.top, .{}, false);
+        } else {
+            const along = geo.unit(geo.local(.{ 0, 0, 0 }, yaw, .{ 0.4, 0.9, -0.04 }));
+            try model.draw(mesh, models, geo.local(base, yaw, .{ -0.2, 0.78 + low, -0.20 }), along, mul(dir, -1), .{}, false);
+        }
     }
     switch (q.held) {
         .rifle, .darts => {
@@ -89,6 +98,8 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("hud.zig").Ui, s:
                 const angle = 0.04 * (1 - k) + 4 * q.fx.recoil;
                 const at = add(add(add(orbit.target, mul(left, -0.16 * (1 - k))), mul(top, -0.2 + 0.166 * k)), mul(dir, -0.05 + 0.01 * k));
                 try model.draw(mesh, models, at, add(mul(dir, @cos(angle)), mul(top, @sin(angle))), top, work, flash);
+            } else if (equipment) |body| {
+                try model.draw(mesh, models, body.held.at, body.held.forward, body.held.top, work, flash);
             } else if (p.stance == .prone) {
                 try model.draw(mesh, models, geo.local(base, yaw, .{ 0.15, 0.18, 0.6 }), dir, top, work, flash);
             } else {
@@ -100,10 +111,17 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("hud.zig").Ui, s:
         .spear => {
             if (g.spear != .carried) return;
             const jab = @sin(fraction(g.jab, kit.swing_ticks, alpha) * std.math.pi);
+            if (equipment) |body| {
+                return rod(mesh, models, add(body.fist, mul(body.facing, jab * 0.8)), body.facing);
+            }
             const at = if (first) add(add(add(orbit.target, mul(left, -0.32)), mul(top, -0.36)), mul(dir, 0.5 + jab * 0.7)) else geo.local(base, yaw, .{ -0.32, 1.05 + low, 0.25 + jab * 0.8 });
             try rod(mesh, models, at, if (first) geo.unit(add(add(dir, mul(left, 0.12)), mul(top, 0.12))) else dir);
         },
         .timber => {
+            if (equipment) |body| {
+                const axe = body.axe;
+                if (try models.?.furnishing("camp/axe", frame(cross(axe.top, axe.forward), axe.top, axe.forward, axe.at))) return;
+            }
             const swing = @sin(fraction(g.axe, kit.axe_ticks, alpha) * std.math.pi);
             const angle: f32 = if (first) 0.45 + swing * 1.05 else 2.7 - swing * 2.5;
             const along = add(mul(top, @cos(angle)), mul(dir, @sin(angle)));
