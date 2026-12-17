@@ -321,6 +321,11 @@ State: claimed 2026-12-17 · Codex@dellpc
 
 The shared global key swap cannot reproduce the controls offered by the shipping game. Preserve separate actions with shared defaults, working held keys and hints, conflict handling, reset and persistent settings. Check keyboard and pointer input for owner, transport, missions and animal play on both desktop and browser.
 
+### item-110 · engine: complete the exercise editor
+State: claimed 2026-12-17 · Codex@dellpc
+
+Check the shipping developer tools against Zig, restore missing fields and runtime support for user exercises, validate designs, and confirm editing, saving and reopening through the native editor. Keep official scenarios intact.
+
 ### item-96 · engine: import existing player parks
 State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
