@@ -1,0 +1,192 @@
+//! Prompt and action share a target lookup. Handles are resolved on use,
+//! even when a person or building moved since the last painted frame.
+const std = @import("std");
+const park = @import("park");
+const Sim = @import("simulation.zig").Simulation;
+const owner = @import("owner.zig");
+const rooms = @import("rooms.zig");
+const story = @import("story.zig");
+const decks = @import("decks.zig");
+const rides = @import("attractions.zig");
+const Handle = @import("entities.zig").Handle;
+const events = @import("events.zig");
+const HZ = @import("clock.zig").HZ;
+const Text = []const u8;
+pub const Kind = enum { room, deck, back, balloon, enter, worker, guest, tooth, stranger, counter, ride, drive, fly };
+pub const Target = struct {
+    kind: Kind,
+    lot: u32 = 0,
+    h: ?Handle = null,
+    label: Text = "",
+    action: ?rooms.Use = null,
+    distance: f64 = 3.01,
+
+    pub fn prompt(t: Target, buf: []u8) Text {
+        const verb: Text = switch (t.kind) {
+            .room => if (t.action == .speak) "Talk to " else "",
+            .enter => "Enter ",
+            .deck => "Climb onto ",
+            .balloon => "Board ",
+            .guest => "Greet the guest",
+            .worker => "Encourage ",
+            .counter, .stranger => "Speak to ",
+            .tooth => "Examine the tooth",
+            .back => "Return to the path",
+            .ride => "Ride in ",
+            .drive, .fly => "Drive ",
+        };
+        return std.fmt.bufPrint(buf, "{s}   {s}{s}", .{ if (t.kind == .drive or t.kind == .fly) @as(Text, "E") else "F", verb, t.label }) catch t.label;
+    }
+};
+
+fn distance(p: *const owner.State, x: f64, z: f64) f64 {
+    const a = x - p.x;
+    const b = z - p.z;
+    const d = std.math.hypot(a, b);
+    return if (d < 1.05 or a * @sin(p.yaw) + b * @cos(p.yaw) > 0.15 * d) d else 999;
+}
+
+pub fn target(s: *const Sim) ?Target {
+    const p = &s.owner;
+    if (!p.active() or p.dead or p.until_morning != 0 or s.catalog == null) return null;
+    if (rooms.current(s)) |frame| {
+        const t = frame.target(s) orelse return null;
+        return .{ .kind = .room, .label = t.label, .action = t.use, .lot = p.lot };
+    }
+    if (p.mode == .deck) return .{ .kind = .back };
+    if (p.mode != .foot) return null;
+    if (story.nearTooth(s)) return .{ .kind = .tooth };
+    if (story.nearStranger(s)) return .{ .kind = .stranger, .label = story.speaker(s, 0) orelse "The stranger" };
+    const m = &park.world.get().map;
+    const cell = m.cellSize();
+    const data = s.catalog.?.data();
+    var t = Target{ .kind = .enter };
+    for (s.buildings.rows.items) |e| {
+        if (e.ready > s.time.tick or e.broken) continue;
+        const b = e.definition(data);
+        const width, const depth = e.size(data);
+        const x0 = cell * @as(f64, @floatFromInt(e.site.x));
+        const z0 = cell * @as(f64, @floatFromInt(e.site.z));
+        const x1 = x0 + cell * @as(f64, @floatFromInt(width));
+        const z1 = z0 + cell * @as(f64, @floatFromInt(depth));
+        if (p.x < x0 - 5 or p.z < z0 - 5 or p.x > x1 + 5 or p.z > z1 + 5) continue;
+        if (decks.route(s, e.id)) |path| {
+            const at = path.points[0];
+            const d = std.math.hypot(at[0] - p.x, at[2] - p.z);
+            if (d < t.distance) t = .{ .kind = .deck, .lot = e.id, .label = b.name, .distance = d };
+            continue;
+        }
+        const d = distance(p, std.math.clamp(p.x, x0, x1), std.math.clamp(p.z, z0, z1));
+        if (d >= t.distance) continue;
+        const kind: Kind = if (b.balloon != null) .balloon else if (@import("data/rooms.zig").find(b.id) != null) .enter else if (story.speaker(s, e.id) != null or std.mem.eql(u8, b.id, "drinks_stand")) .counter else continue;
+        t = .{ .kind = kind, .lot = e.id, .label = if (kind == .counter) story.speaker(s, e.id) orelse b.name else b.name, .distance = d };
+    }
+    const reg = &s.population.?.registry;
+    for ([_]@import("entities.zig").Kind{ .staff, .guest }) |k| {
+        for (0..reg.slots(k)) |i| {
+            const h = reg.handle(k, i) orelse continue;
+            const e = reg.read(h).?;
+            if (!e.visible or e.vehicle != null or @abs(e.y - p.y) > 3 or @abs(e.x - p.x) > 3 or @abs(e.z - p.z) > 3) continue;
+            const d = distance(p, e.x, e.z);
+            if (d >= t.distance) continue;
+            const a = m.cellOf(p.x, p.z);
+            const b = m.cellOf(e.x, e.z);
+            if (!m.inBounds(b.x, b.z) or m.fenceBetween(a.x, a.z, b.x, b.z) != 0) continue;
+            t = .{ .kind = if (k == .staff) .worker else .guest, .h = h, .label = if (k == .staff) @tagName(e.role) else "", .distance = d };
+        }
+    }
+    return if (t.lot != 0 or t.h != null) t else null;
+}
+
+pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
+    const p = &s.owner;
+    if (p.mode == .room) return rooms.use(s, id, event);
+    if (p.mode == .balloon) return error.WaitUntilLanding;
+    const t = target(s) orelse return error.MoveCloser;
+    event.detail = @tagName(t.kind);
+    event.value = t.lot;
+    event.subject = t.h;
+    switch (t.kind) {
+        .enter => try rooms.enter(s, t.lot),
+        .deck => try owner.enterDeck(s, t.lot),
+        .back => owner.leaveLot(s),
+        .room => unreachable,
+        .guest => {
+            for (s.visits.parties.items) |*party| {
+                if (party.idAt(t.h.?) == null) continue;
+                for (party.people()) |person| @import("visitor_people.zig").incident(s, person.handle, .met_owner);
+                break;
+            }
+            p.spoken +|= 1;
+        },
+        .worker => {
+            p.encourage(t.h.?, s.time.tick);
+            p.spoken +|= 1;
+        },
+        .tooth, .stranger, .counter => {
+            event.kind = .story;
+            event.detail = try story.apply(s, if (t.kind == .tooth) .tooth else .{ .talk = t.lot }, id);
+            if (t.kind != .tooth) p.talks += 1;
+        },
+        .balloon => {
+            if (!rides.canBoard(s, t.lot)) return error.WaitUntilLanding;
+            _ = rides.board(s, t.lot);
+            p.entrance_x = p.x;
+            p.entrance_z = p.z;
+            p.mode = .balloon;
+            p.lot = t.lot;
+            p.entered = s.time.tick;
+            p.stop();
+            float(s);
+            p.sync();
+        },
+        .ride, .drive, .fly => return error.NoVehicle,
+    }
+}
+
+pub fn float(s: *Sim) void {
+    const p = &s.owner;
+    const e = s.buildings.get(p.lot) orelse return owner.leaveLot(s);
+    if (e.flight == null or s.time.tick >= e.flight.?.end) return owner.leaveLot(s);
+    const at = rides.balloonPosition(s, p.lot) orelse return owner.leaveLot(s);
+    p.x = at[0];
+    p.y = at[1] + 0.16;
+    p.z = at[2];
+}
+
+/// The nearest working clinic takes the owner, or HQ if there is no
+/// clinic. The recovery bill belongs to the same operating statement.
+pub fn recover(s: *Sim) void {
+    const p = &s.owner;
+    const data = s.catalog.?.data();
+    const m = &park.world.get().map;
+    var closest: f64 = std.math.inf(f64);
+    var where: ?decks.Point = null;
+    for (s.buildings.rows.items) |e| {
+        if (e.ready > s.time.tick or e.broken) continue;
+        const offset: f64 = switch (e.definition(data).kind) {
+            .clinic => 0,
+            .hq => 8192,
+            .entrance => 16384,
+            else => continue,
+        };
+        const at = decks.Frame.init(s, e).origin;
+        const d = std.math.hypot(p.x - at[0], p.z - at[2]) + offset;
+        if (d >= closest) continue;
+        const door = @import("construction.zig").door(e, data, s.time.tick);
+        const spot = if (door >= 0) blk: {
+            const a = m.cellCenter(@mod(door, m.n), @divTrunc(door, m.n));
+            break :blk decks.Point{ a.x, a.y, a.z };
+        } else owner.startSpot(at[0], at[2], true) orelse continue;
+        where = spot;
+        closest = d;
+    }
+    p.dead = false;
+    p.health = 1;
+    p.spared_until = s.time.tick + 45 * HZ;
+    if (where) |spot| owner.place(s, spot[0], spot[2], p.yaw) catch {
+        p.mode = .map;
+    } else p.mode = .map;
+    s.economy.?.record(.{ .category = .compensation, .amount = 2500 }, &s.events, s.time.tick, 0);
+    s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = "recovered", .value = 2500 });
+}

@@ -55,6 +55,10 @@ pub const State = struct {
     under_deck: bool = false,
     swimming: bool = false,
     health: f64 = 1,
+    bladder: f64 = 0,
+    until_morning: u64 = 0,
+    buffs: [32]Boost = @splat(.{}),
+
     hunger: f64 = 0.1,
     thirst: f64 = 0.1,
     energy: f64 = 1,
@@ -90,6 +94,22 @@ pub const State = struct {
     spared_until: u64 = 0,
     maulings: u32 = 0,
     talks: u32 = 0,
+    const Boost = struct { person: ?Handle = null, expires: u64 = 0 };
+    pub fn encourage(p: *State, h: Handle, now: u64) void {
+        var chosen: usize = 0;
+        for (&p.buffs, 0..) |*slot, i| {
+            if (slot.person != null and slot.person.?.eql(h)) {
+                chosen = i;
+                break;
+            }
+            if (slot.expires < p.buffs[chosen].expires) chosen = i;
+        }
+        p.buffs[chosen] = .{ .person = h, .expires = now + 120 * clock.HZ };
+    }
+    pub fn boosted(p: *const State, h: Handle, now: u64) bool {
+        for (&p.buffs) |*slot| if (slot.expires > now and slot.person != null and slot.person.?.eql(h)) return true;
+        return false;
+    }
     pub fn active(p: *const State) bool {
         return p.mode != .map;
     }
@@ -125,7 +145,12 @@ pub const State = struct {
         const m = &park.world.get().map;
         const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
         if (reader.bufferedLen() != 0 or !p.input.valid() or @abs(p.yaw) > 100000 or @abs(p.pitch) > 1.571 or p.entered > s.time.tick or p.hurt > s.time.tick) return error.InvalidOwner;
-        for ([_]f64{ p.health, p.energy, p.hunger, p.thirst }) |v| if (v < 0 or v > 1) return error.InvalidOwnerVitals;
+        if (p.until_morning != 0 and (p.mode != .room or p.until_morning <= s.time.tick or p.until_morning - s.time.tick > 144000)) return error.InvalidOwner;
+        if (p.mode == .room) {
+            const room = @import("rooms.zig").Frame.init(s, s.buildings.get(p.lot) orelse return error.InvalidOwnerLot) orelse return error.InvalidOwnerLot;
+            if (!room.contains(p.x, p.z, 0.10) or p.y != room.origin[1]) return error.InvalidOwnerPosition;
+        }
+        for ([_]f64{ p.bladder, p.health, p.energy, p.hunger, p.thirst }) |v| if (v < 0 or v > 1) return error.InvalidOwnerVitals;
         for ([_]f64{ p.x, p.z, p.px, p.pz, p.entrance_x, p.entrance_z }) |v| if (v < 0 or v > edge) return error.InvalidOwnerPosition;
         if (@abs(p.y) > 1024 or @abs(p.py) > 1024 or p.jump < 0 or p.jump > 1 or @abs(p.falling) > 40 or @abs(p.speed) > 150 or @abs(p.velocity) > 150 or @abs(p.steering) > 10 or @abs(p.driver_yaw) > 100000 or p.deck_dist < 0 or p.deck_dist > 8192) return error.InvalidOwnerPosition;
         if ((p.mode == .room or p.mode == .deck or p.mode == .balloon) and s.buildings.get(p.lot) == null) return error.InvalidOwnerLot;
@@ -308,7 +333,6 @@ fn deck(s: *Simulation, forward: f64, dx: f64, dz: f64) void {
 }
 
 pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
-    _ = id;
     try act.validate();
     const p = &s.owner;
     if (s.catalog == null) return error.GeneratedParkRequired;
@@ -329,13 +353,7 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
             p.lot = 0;
         },
         .move => |input| try steer(s, input),
-        .use, .drive => {
-            if (p.mode == .deck) return leaveLot(s);
-            for (s.buildings.rows.items) |e| if (decks.route(s, e.id)) |way| {
-                if (std.math.hypot(p.x - way.points[0][0], p.z - way.points[0][2]) <= 4) return enterDeck(s, e.id);
-            };
-            return error.MoveCloser;
-        },
+        .use, .drive => try @import("interaction.zig").apply(s, id, event),
     }
 }
 
@@ -353,8 +371,27 @@ pub fn steer(s: *Simulation, i: Input) !void {
 
 pub fn advance(s: *Simulation) !void {
     const p = &s.owner;
-    if (!p.active() or p.dead) return;
+    if (!p.active()) return;
+    if (p.dead) {
+        if (!s.isReserve()) @import("interaction.zig").recover(s);
+        return;
+    }
     p.sync();
+    if (p.until_morning > 0) {
+        if (s.time.tick >= p.until_morning) p.until_morning = 0;
+        p.stop();
+        return;
+    }
+    if (s.story.talk != null) {
+        p.stop();
+        return;
+    }
+    if (!s.isReserve()) {
+        p.hunger = @min(1, p.hunger + dt / 960);
+        p.thirst = @min(1, p.thirst + dt / 480);
+        p.energy = @max(0, p.energy - dt / 1050);
+        p.bladder = @min(1, p.bladder + dt / 600);
+    }
     p.stood += 1;
     const i = p.input;
     const f = if (i.ticks > 0) i.forward else 0;
@@ -370,6 +407,11 @@ pub fn advance(s: *Simulation) !void {
     const dz = (@cos(p.yaw) * f + @sin(p.yaw) * side) * delta;
     switch (p.mode) {
         .foot => foot(s, dx, dz),
+        .room => {
+            @import("rooms.zig").move(s, dx, dz);
+            stride(p, std.math.hypot(p.x - p.px, p.z - p.pz));
+        },
+        .balloon => @import("interaction.zig").float(s),
         .deck => deck(s, f * delta, dx, dz),
         else => {},
     }
