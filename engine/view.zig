@@ -514,7 +514,11 @@ const Scene = struct {
                 @import("edit_line.zig").fromDrag(action)
             else
                 null;
-            if (command) |line| {
+            if (sel.brush.extra == .bulldoze) {
+                self.world.submit(.{ .bulldoze = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
+            } else if (sel.brush.extra == .grass) {
+                self.world.submit(.{ .grass = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
+            } else if (command) |line| {
                 self.world.submit(.{ .line = line }) catch |err| return self.refuse(err);
             } else self.world.submit(.{ .edit = &.{action} }) catch |err| return self.refuse(err);
         }

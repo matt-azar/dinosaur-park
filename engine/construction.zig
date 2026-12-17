@@ -39,7 +39,7 @@ pub fn exhibited(s: *const Simulation, id: usize) bool {
     return map.isExhibit(region);
 }
 
-fn canOpen(s: *Simulation, data: *const Data) !void {
+fn canOpen(s: *const Simulation, data: *const Data) !void {
     if (s.buildings.count(data, .hq, s.time.tick) == 0) return error.HeadquartersRequired;
     const k = s.population.?.herd.kernel;
     for (k.d_live, 0..) |live, id| {
@@ -54,17 +54,35 @@ fn commit(s: *Simulation, draft: *Draft, next: *Table) !void {
     s.buildings.reschedule(s.time.tick);
 }
 
-pub fn build(s: *Simulation, req: Build) !u32 {
+fn foundation(draft: *Draft, b: *const catalog.Building, loc: Site) !void {
+    try site.place(&draft.grid, b, loc);
+    const land = @import("vehicle_garage.zig").yard(&park.world.get().map, b, loc) orelse return;
+    if (land.x1 <= land.x0 or land.z1 <= land.z0) return;
+    // Only clear the apron in the draft. Cancelling a placement, loading or
+    // rebuilding a route must never remove trees planted later by a player.
+    try draft.paint(.{ .tool = .clear, .x = @intCast(land.x0), .z = @intCast(land.z0), .width = @intCast(land.x1 - land.x0), .depth = @intCast(land.z1 - land.z0) });
+}
+
+pub fn available(s: *const Simulation, index: u16) !void {
     const data = try definitions(s);
-    const index = try records.typeIndex(data, req.type);
     const b = &data.buildings[index];
     if (s.research) |*state| try state.checkUnlock(data, b.id);
-    if (b.kind == .dome_entrance or (b.kind == .dome) != (req.door != null)) return error.InvalidDomePair;
     if (b.kind == .entrance) {
         const count = s.buildings.count(data, .entrance, records.never);
         if (count >= 2) return error.EntranceLimit;
         if (count == 0) try canOpen(s, data);
     }
+    if (b.unique) for (s.buildings.rows.items) |e| {
+        if (e.kind == index) return error.DuplicateBuilding;
+    };
+    try s.economy.?.check(.{ .category = .construction, .amount = @import("economy.zig").buildCost(data, &s.buildings, index) });
+}
+pub fn build(s: *Simulation, req: Build) !u32 {
+    const data = try definitions(s);
+    const index = try records.typeIndex(data, req.type);
+    const b = &data.buildings[index];
+    try available(s, index);
+    if (b.kind == .dome_entrance or (b.kind == .dome) != (req.door != null)) return error.InvalidDomePair;
     var next = try s.buildings.copy(s.allocator);
     defer next.deinit(s.allocator);
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
@@ -81,7 +99,7 @@ pub fn build(s: *Simulation, req: Build) !u32 {
         next.rows.items[next.index(id).?].pair = doorway;
         next.rows.items[next.index(doorway).?].pair = id;
     }
-    try site.place(&draft.grid, b, loc);
+    try foundation(&draft, b, loc);
     try commit(s, &draft, &next);
     return id;
 }
@@ -110,7 +128,7 @@ pub fn relocate(s: *Simulation, req: Move) !void {
         moved.site = loc;
         if (moved.contains(data, @intCast(old % n), @intCast(old / n))) draft.grid.path[old] = 0;
     }
-    try site.place(&draft.grid, b, loc);
+    try foundation(&draft, b, loc);
     var next = try s.buildings.copy(s.allocator);
     defer next.deinit(s.allocator);
     next.rows.items[i].site = loc;

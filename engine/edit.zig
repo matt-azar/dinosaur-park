@@ -210,7 +210,9 @@ fn protectResidents(s: *Simulation, old: *const Map, next: *const Map) !void {
     const p = &s.population.?;
     for (std.enums.values(Kind)) |kind| {
         for (0..p.registry.slots(kind)) |i| {
-            const e = p.registry.get(p.registry.handle(kind, i) orelse continue).?;
+            const h = p.registry.handle(kind, i) orelse continue;
+            const e = p.registry.get(h).?;
+            if (kind == .vehicle and @import("vehicle_garage.zig").parkedAtPost(s, h, e)) continue;
             if (e.visible) try protect(old, next, e.x, e.z);
         }
     }

@@ -7,7 +7,9 @@ const Orbit = @import("camera.zig").Orbit;
 const Action = @import("../edit.zig").Action;
 const Map = park.map.Map;
 
+pub const Extra = enum { regular, pond, grass, bulldoze };
 const Brush = struct {
+    extra: Extra = .regular,
     tool: @FieldType(Action, "tool"),
     title: []const u8,
     edge: bool = false,
@@ -60,6 +62,9 @@ pub const brushes = [_]Brush{
     .{ .tool = .fence, .title = "FENCE", .edge = true },
     .{ .tool = .high_fence, .title = "HIGH FENCE", .edge = true },
     .{ .tool = .remove_fence, .title = "LIFT FENCE", .edge = true },
+    .{ .tool = .level, .extra = .pond, .title = "DIG POND" },
+    .{ .tool = .clear, .extra = .grass, .title = "NEW GRASS" },
+    .{ .tool = .clear, .extra = .bulldoze, .title = "BULLDOZE" },
 };
 
 pub const Feedback = union(enum) { ready, applied, rejected: []const u8 };
@@ -157,7 +162,7 @@ pub const Selection = struct {
     /// The press fixes the brush and grade. Roads sweep the full square
     /// along the dominant axis. Fence and bridge endpoints are inclusive.
     pub fn withDrag(self: Selection, anchor: Selection) Selection {
-        if (!self.draggable() or self.brush.tool != anchor.brush.tool) return self;
+        if (!self.draggable() or self.brush.tool != anchor.brush.tool or self.brush.extra != anchor.brush.extra) return self;
         const dx = @max(self.x, anchor.x) - @min(self.x, anchor.x);
         const dz = @max(self.z, anchor.z) - @min(self.z, anchor.z);
         if (dx == 0 and dz == 0) return anchor;
@@ -329,7 +334,7 @@ pub const Editor = struct {
             .extent = @intCast(map.n),
             .right = target[0] > (@as(f64, @floatFromInt(x)) + 0.5) * map.cellSize(),
             .bottom = target[2] > (@as(f64, @floatFromInt(z)) + 0.5) * map.cellSize(),
-            .level = if (brushes[self.index].tool == .level) map.cellHeight(x, z) else 0,
+            .level = if (brushes[self.index].extra == .pond) map.water_level - 1.6 else if (brushes[self.index].tool == .level) map.cellHeight(x, z) else 0,
             .brush = brushes[self.index],
             .vertical = self.vertical,
             .feedback = self.feedback,

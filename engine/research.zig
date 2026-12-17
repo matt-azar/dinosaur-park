@@ -187,11 +187,15 @@ pub const State = struct {
         try self.r.eligible(data, i);
     }
 
-    pub fn checkUnlock(self: *const State, data: *const Data, key: Id) !void {
-        for (data.tech, self.r.unlocked) |tech, done| {
+    pub fn required(self: *const State, data: *const Data, key: Id) ?usize {
+        for (data.tech, self.r.unlocked, 0..) |tech, done, i| {
             if (done) continue;
-            for (tech.unlocks) |id| if (std.mem.eql(u8, key, id)) return error.DevelopmentRequired;
+            for (tech.unlocks) |id| if (std.mem.eql(u8, key, id)) return i;
         }
+        return null;
+    }
+    pub fn checkUnlock(self: *const State, data: *const Data, key: Id) !void {
+        if (self.required(data, key) != null) return error.DevelopmentRequired;
     }
 };
 

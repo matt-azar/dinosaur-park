@@ -21,6 +21,12 @@ const madder = 0xa8432f;
 const Brush = struct { name: Text, icon: Text, hint: Text, remove: bool = false };
 
 fn terrain(i: usize) Brush {
+    switch (brushes[i].extra) {
+        .pond => return .{ .name = "Dig pond", .icon = "g_pond", .hint = "Drag to dig below water level." },
+        .grass => return .{ .name = "New grass", .icon = "g_grass", .hint = "Lay fresh turf on grazed patches." },
+        .bulldoze => return .{ .name = "Bulldoze", .icon = "g_bulldoze", .hint = "Clear ground. Inspect a building to remove it.", .remove = true },
+        else => {},
+    }
     return switch (brushes[i].tool) {
         .path => .{ .name = "Path", .icon = "g_path", .hint = "Connect entrances and attractions." },
         .remove_path => .{ .name = "Lift path", .icon = "g_path", .hint = "Remove a piece of path.", .remove = true },
@@ -106,6 +112,7 @@ fn tile(c: anytype, x: f32, y: f32, i: Choice, it: Item, cost: u64, active: bool
 
 fn landCost(data: *const Data, i: usize, sel: edit.Selection) u64 {
     const s = data.settings;
+    if (brushes[i].extra == .grass) return s.cost_grass;
     return switch (brushes[i].tool) {
         .path => s.cost_path,
         .road => s.cost_road,
@@ -129,6 +136,7 @@ fn landRate(data: ?*const Data, i: usize, sel: edit.Selection, buf: []u8) !Text 
     const d = data orelse return "Unpriced landscape edit";
     const rate = landCost(d, i, sel);
     const b = brushes[i];
+    if (b.extra == .grass) return print(buf, "${d} per worn patch", .{rate});
     switch (b.tool) {
         .gate => return "$400   •   High fence $1200",
         .high_fence => return print(buf, "${d} new   •   ${d} to upgrade", .{ rate, 2 * @as(u64, d.settings.cost_fence) }),
@@ -184,13 +192,35 @@ fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: 
         price = try landRate(data, i, info.editing.?, &row);
         detail = terrain(i).hint;
     }
+    var why: [180]u8 = undefined;
+    const choice = Choice{ .kind = if (tools) |t| if (t.mode == .hatch) .egg else .building else .land, .index = i };
+    const problem = if (tools != null and tools.?.selected != null) null else blocked(world, choice, tools, &why);
+    if (problem) |text| detail = text;
     try c.box(x, y, 292, 94, 7, if (hover) ochre else sand);
     try c.box(x + 1, y + 1, 290, 92, 6, 0xfff2d6);
     var short: [136]u8 = undefined;
     try c.title(x + 13, y + 11, fit(&short, name, 264, 16, .serif), 16, teal);
     try c.rect(x + 13, y + 36, 265, 1, sand);
     try c.centered(x + 8, y + 45, 276, price, 13, ink);
-    try c.centered(x + 8, y + 69, 276, detail, 11, teal);
+    try c.centered(x + 8, y + 69, 276, detail, 11, if (problem != null) madder else teal);
+}
+
+fn blocked(world: anytype, choice: Choice, tools: ?*const Tools, buf: []u8) ?Text {
+    const data = if (world.catalog) |*cat| cat.data() else return null;
+    const kind = choice.index;
+    if (choice.kind == .egg) {
+        if (world.buildings.waiting[kind] > 0) return null;
+        _ = @import("../construction.zig").incubator(world, data.species[kind].id) catch |err| return @import("development.zig").reason(err);
+        return null;
+    }
+    const id = if (choice.kind == .land) (if (brushes[kind].tool == .bridge_track) @as(Text, "track") else @tagName(brushes[kind].tool)) else data.buildings[tools.?.choices[kind]].id;
+    if (world.research) |*state| {
+        if (state.required(data, id)) |tech| return print(buf, "Develop {s} in Engineering first.", .{data.tech[tech].name}) catch "Engineering required";
+    }
+    if (choice.kind == .building) {
+        @import("../construction.zig").available(world, tools.?.choices[kind]) catch |err| return @import("development.zig").reason(err);
+    }
+    return null;
 }
 
 fn message(info: anytype, buf: []u8) !Text {
@@ -278,7 +308,7 @@ pub const Choice = struct {
     pub fn group(self: Choice, data: ?*const Data, tools: ?*const Tools) Group {
         return switch (self.kind) {
             .egg => .hatch,
-            .land => switch (brushes[self.index].tool) {
+            .land => if (brushes[self.index].extra == .grass) .terrain else switch (brushes[self.index].tool) {
                 .path, .bridge_foot, .bollard, .fence, .high_fence, .gate, .open_gate, .close_gate => .paths,
                 .road, .bridge_road => .roads,
                 .track, .bridge_track => .attractions,
@@ -299,10 +329,18 @@ pub const Choice = struct {
 pub fn current(sel: ?edit.Selection, tools: ?*const Tools) ?Choice {
     const selection = sel orelse return null;
     if (tools) |t| return if (t.mode == .hatch) .{ .kind = .egg, .index = t.species } else .{ .kind = .building, .index = t.index };
-    for (brushes, 0..) |b, i| if (b.tool == selection.brush.tool) return .{ .kind = .land, .index = i };
+    for (brushes, 0..) |b, i| if (b.tool == selection.brush.tool and b.extra == selection.brush.extra) return .{ .kind = .land, .index = i };
     unreachable;
 }
 
+pub fn extraChoice(extra: edit.Extra) Choice {
+    for (brushes, 0..) |b, i| if (b.extra == extra) return .{ .kind = .land, .index = i };
+    unreachable;
+}
+pub fn findTool(tool: @TypeOf(brushes[0].tool)) Choice {
+    for (brushes, 0..) |b, i| if (b.tool == tool and b.extra == .regular) return .{ .kind = .land, .index = i };
+    unreachable;
+}
 pub const List = struct {
     items: [brushes.len + 512]Choice = undefined,
     len: usize = 0,
@@ -337,9 +375,14 @@ pub const List = struct {
     }
 
     fn land(self: *List, order: []const @TypeOf(brushes[0].tool), group: Group) void {
+        if (group == .bulldoze) self.append(extraChoice(.bulldoze));
         for (order) |tool| {
             for (brushes, 0..) |b, i| {
-                if (b.tool != tool) continue;
+                if (b.extra != .regular or b.tool != tool) continue;
+                if (group == .terrain and tool == .tree) {
+                    self.append(extraChoice(.pond));
+                    self.append(extraChoice(.grass));
+                }
                 const choice = Choice{ .kind = .land, .index = i };
                 if (choice.group(null, null) == group) self.append(choice);
                 break;
@@ -404,6 +447,11 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
             .egg => if (world.buildings.waiting[entry.index] > 0) 0 else d.species[entry.index].cost,
         } else 0;
         if (try tile(c, left, y + 10, entry, it, cost, first + i == selected)) hovered = entry;
+        var why: [180]u8 = undefined;
+        if (blocked(world, entry, catalog, &why) != null) {
+            try c.box(left + 4, y + 14, 16, 16, 8, madder);
+            try c.centered(left + 4, y + 16, 16, "!", 12, paper);
+        }
     }
     if (hovered) |entry| try card(c, x + (width - 292) / 2, y - 101, world, if (entry.kind == .land) null else catalog, info, entry.index, true);
     if (hovered == null and info.building != null and (info.building.?.mode == .demolish or info.building.?.mode == .move or info.building.?.mode == .door))
@@ -434,6 +482,12 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     if (hovered == null) {
         var buf: [128]u8 = undefined;
         try c.box(x + (width - 422) / 2, y - 34, 422, 31, 6, if (sel.feedback == .rejected) madder else teal);
-        try c.centered(x + (width - 412) / 2, y - 25, 412, try message(info, &buf), 12, paper);
+        const reason = if (tools != null and tools.?.selected != null) null else blocked(world, choice, tools, &buf);
+        var hint: Text = reason orelse try message(info, &buf);
+        if (reason == null and info.building != null and info.building.?.mode == .build) {
+            if (!@import("../vehicle_garage.zig").siteClear(&@import("park").world.get().map, &data.?.buildings[tools.?.choices[choice.index]], info.building.?.site)) hint = "Garage exit blocked. Rotate or leave a clear driveway.";
+        }
+        if (reason == null and choice.kind == .egg and world.buildings.waiting[choice.index] > 0 and sel.feedback != .rejected) hint = "Release in an exhibit. This hatchling is already paid for.";
+        try c.centered(x + (width - 412) / 2, y - 25, 412, hint, 12, paper);
     }
 }
