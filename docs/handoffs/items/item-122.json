@@ -33,7 +33,10 @@
     "src/game/wildlife/",
     "src/ui/palette.zig",
     "src/ui/management/estimate.zig",
-    "src/world/edit_transport.zig"
+    "src/world/edit_transport.zig",
+    "src/ui/management/advice.zig",
+    "tools/view.sh",
+    "src/world/generation/forest.zig"
   ],
   "risk": "graphics"
 }
