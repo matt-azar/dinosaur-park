@@ -1,0 +1,191 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1024" height="128" viewBox="0 0 1024 128"
+     stroke-linecap="round" stroke-linejoin="round">
+  <!-- Park Office playing cards. Four pips, a card back, and three court prints.
+       Each court figure is drawn from one end, then turned about the middle. -->
+  <defs>
+    <pattern id="weave" patternUnits="userSpaceOnUse" width="12" height="12" x="4" y="4">
+      <rect width="12" height="12" fill="#174096"/>
+      <path d="M0 6 6 0 12 6 6 12Z" fill="#215bb1" stroke="#73aeda" stroke-width=".95"/>
+      <path d="M6 2 7 5 10 6 7 7 6 10 5 7 2 6 5 5Z" fill="#9bd1e5"/>
+      <circle r="1.6" fill="#103475"/>
+      <circle cx="12" cy="12" r="1.6" fill="#103475"/>
+    </pattern>
+    <path id="lozenge" d="M0-4 3 0 0 4-3 0Z"/>
+    <g id="leafSprig" stroke="#fff3cf" fill="none" stroke-width="1.4">
+      <path d="M0 0Q-10-9-3-21M-6-11Q-3-16 2-16Q2-11-6-11ZM-6-10Q-11-15-13-13Q-12-8-6-7ZM-5-6Q-1-10 2-8Q1-4-3-4ZM-3-19Q-4-24 0-26Q2-20-3-19Z"/>
+    </g>
+    <g id="shell" stroke="#153b8b" stroke-width="1.4">
+      <path d="M14 11C5 20-9 17-14 8C-22-6-10-18 2-17C16-16 22-2 13 8L19 13 11 17Z" fill="#fff3cf"/>
+      <path d="M14 11C20 0 13-13 2-13C-8-14-16-5-11 5C-8 13 5 14 9 6C12-2 6-9-1-7C-8-5-7 4-2 5C3 6 6 1 2-2L0-1" fill="none" stroke-width="2.3"/>
+      <path d="M13 10 18 13M13 7 17 6M15 3 18 3M14-1 17-3M13-5 15-8M10-9 11-12M7-11 7-15M2-13 2-16M-2-12-4-16M-6-11-9-14M-10-7-13-10M-12-3-15-5M-12 1-16 1M-10 5-14 7M-7 9-10 12M-3 11-5 15M1 12V16M5 10 7 15M8 8 11 13" fill="none"/>
+    </g>
+    <g id="backEnd">
+      <path d="M28 28 47 10H81L100 28 95 56 64 65 33 56Z" fill="#123985" stroke="#a7dae5" stroke-width="1.4"/>
+      <path d="M34 35 64 10 94 35 64 63Z" fill="url(#weave)" stroke="#fff2cd" stroke-width="1.5"/>
+      <use xlink:href="#leafSprig" transform="translate(43 57) rotate(-10)"/>
+      <use xlink:href="#leafSprig" transform="translate(85 57) scale(-1 1) rotate(-10)"/>
+      <circle cx="64" cy="36" r="21.5" fill="#174694" stroke="#fff2cd" stroke-width="1.8"/>
+      <circle cx="64" cy="36" r="19" stroke="#77bce3" stroke-width="1.2" fill="none"/>
+      <use xlink:href="#shell" transform="translate(64 36) rotate(-12) scale(.94)"/>
+      <path d="M29 14 36 14 29 21ZM99 14H92L99 21Z" fill="#fff3cf"/>
+      <path d="M34 29 32 19 43 19M94 29 96 19 85 19" fill="none" stroke="#b5ddeb" stroke-width="1.5"/>
+      <use xlink:href="#lozenge" x="40" y="20" fill="#fff2cd"/>
+      <use xlink:href="#lozenge" x="88" y="20" fill="#fff2cd"/>
+      <path d="M26 60 42 60 48 55 55 61 64 59 73 61 80 55 86 60 102 60" fill="none" stroke="#fff2cd" stroke-width="1.5"/>
+    </g>
+    <g id="rose" stroke="#162039" stroke-width="1.4">
+      <path d="M0-6C1-12 8-9 6-5C12-7 12 1 7 1C12 5 5 11 3 6C1 13-5 10-4 6C-9 10-12 3-7 0C-14-1-10-7-6-5C-7-11-2-12 0-6Z" fill="#cc2335"/>
+      <circle r="4" fill="#f5c134"/>
+      <circle r="1.4" fill="#fff3cf"/>
+    </g>
+    <g id="eye">
+      <path d="M-5-3Q0-6 5-2M-5 1Q-1-2 4 1" fill="none" stroke="#162039" stroke-width="1.6"/>
+      <circle cx="1" cy="1" r="1.7" stroke="none" fill="#162039"/>
+    </g>
+    <g id="crown" stroke="#162039" stroke-width="1.9">
+      <path d="M-21 0-24-14-12-7-10-17 0-9 10-17 12-7 24-14 21 0Z" fill="#fac83c"/>
+      <path d="M-20-2H20V4H-20Z" fill="#f4af24"/>
+      <path d="M-17 0H-12M12 0H17" fill="none" stroke="#fff5c8" stroke-width="2.3"/>
+      <use xlink:href="#lozenge" transform="scale(1.15)" fill="#c72737"/>
+      <circle cx="-9" r="1.8" fill="#1545a0"/>
+      <circle cx="9" r="1.8" fill="#1545a0"/>
+    </g>
+    <g id="jackHalf" stroke="#162039" stroke-width="1.9">
+      <!-- Scarlet shoulders, blue and gold sash -->
+      <path d="M28 64V52Q32 40 49 38L64 39Q92 41 100 56V64Z" fill="#ca2333"/>
+      <path d="M28 64V52L42 41 54 56 73 64ZM76 43Q94 44 100 54V64H88Z" fill="#1b4a98"/>
+      <path d="M41 42 73 60 68 64H56L36 46Z" fill="#ffca39"/>
+      <path d="M41 46 66 61M31 52V62M35 50V61" fill="none" stroke-width="1.35"/>
+      <path d="M36 37Q41 31 48 37L56 43 65 44 77 37Q83 33 87 39Q80 55 62 55Q45 53 36 37Z" fill="#fff6dd"/>
+      <path d="M44 42 48 39M49 48 52 44M56 51 58 47M64 52V48M71 51 69 46M78 47 75 42" fill="none"/>
+      <!-- Hair, profile and locks -->
+      <path d="M42 25Q35 40 47 42L70 44Q81 47 85 39Q78 38 82 30Q88 19 78 14L53 13Z" fill="#51311f"/>
+      <path d="M47 18Q42 23 45 27L39 34 45 35 46 40Q50 49 57 46L69 39 69 26 62 18Z" fill="#ffddb1"/>
+      <path d="M53 35Q50 37 46 37L49 40" fill="#de2635" stroke="#76292c" stroke-width="1.1"/>
+      <use xlink:href="#eye" transform="translate(51 26) scale(-1 1)"/>
+      <path d="M66 35Q70 32 69 30Q66 27 64 32L60 30 59 22 46 21 53 15 73 15 77 25Q74 33 78 38Q73 43 67 39Z" fill="#f3ac2f"/>
+      <path d="M66 37Q71 31 68 28M58 19Q63 21 62 27M66 19Q72 21 71 26M73 25Q71 35 76 38M42 27 45 25" stroke-width="1.45" fill="none"/>
+      <path d="M38 19Q33 15 39 10C51 5 71 3 78 15L79 22Q55 15 38 19Z" fill="#ce2836"/>
+      <path d="M38 19Q44 12 58 11M50 18Q54 12 68 10" fill="none" stroke="#ff9d53" stroke-width="1.7"/>
+      <path d="M40 19Q63 13 80 18L79 25Q60 19 40 24Z" fill="#f6bb27"/>
+      <path d="M44 21 69 19" stroke="#fff3c6" stroke-width="1.65"/>
+      <path d="M74 19Q81 6 101 6L94 10 99 12 88 13 87 16Z" fill="#f9f5d2"/>
+      <path d="M76 19 90 10" stroke-width="1.2"/>
+      <circle cx="74" cy="21" r="4" fill="#184b9e"/>
+      <!-- Halberd -->
+      <path d="M87 64 90 26 94 26 92 64Z" fill="#fac033"/>
+      <path d="M91 16 100 25 96 28 100 37Q92 41 83 34Q90 29 87 25Z" fill="#fcf7da"/>
+      <path d="M91 19 90 28M87 34Q90 36 96 35" stroke-width="1.2" fill="none"/>
+      <path d="M84 56Q86 50 91 51L96 54V61L89 64H82Z" fill="#ffdbad"/>
+      <path d="M90 54 95 56M90 57 95 59M90 61 94 61" fill="none" stroke-width="1.3"/>
+      <use xlink:href="#lozenge" x="62" y="55" fill="#ed2133"/>
+      <path d="M39 63 43 57 48 63Z" fill="#ffefba"/>
+    </g>
+    <g id="queenHalf" stroke="#162039" stroke-width="1.9">
+      <!-- Brocade and ermine -->
+      <path d="M28 64V54Q32 42 61 40Q91 42 100 54V64Z" fill="#16449b"/>
+      <path d="M57 45Q67 59 74 45L86 64H50Z" fill="#ca2333"/>
+      <path d="M80 46 97 51 88 63 72 64Z" fill="#f9c635"/>
+      <path d="M85 49 75 62 M90 50 81 62 M95 52 88 62" fill="none" stroke-width="1.4"/>
+      <path d="M43 39Q36 45 55 60L61 53 66 58 72 53 76 56 88 40Z" fill="#fff3db"/>
+      <!-- Gold hair and head dress -->
+      <path d="M48 24 40 42 55 51 65 47 83 48 91 39 83 23Z" fill="#e6253d"/>
+      <path d="M54 20Q39 24 44 33Q38 40 45 44Q44 52 56 52L63 43 61 34 83 43Q93 36 81 25L70 17Z" fill="#f9c52f"/>
+      <path d="M52 25Q42 30 51 33Q40 41 52 44M56 30Q46 38 56 39Q49 43 53 48M85 38Q90 35 82 31" fill="none" stroke-width="1.5"/>
+      <path d="M56 22Q56 30 61 30Q60 44 69 48Q78 47 80 40L81 36 85 35 81 30 79 22Z" fill="#ffe2c2"/>
+      <path d="M60 28Q64 27 65 23Q74 30 81 27L79 20 60 20Z" fill="#472534"/>
+      <use xlink:href="#eye" transform="translate(73 31) scale(.92 .95)"/>
+      <path d="M62 32Q58 30 57 33Q56 37 62 38" fill="#ffdfb5"/>
+      <path d="M72 39Q75 37 79 39Q75 43 72 39Z" fill="#ce2033" stroke="#a71028" stroke-width="1.2"/>
+      <circle cx="58" cy="40" r="2.8" fill="#fffefa"/>
+      <use xlink:href="#crown" transform="translate(64 20) scale(.88 .8)"/>
+      <path d="M65 20 59 12 64 6 69 12Z" fill="#ca2333"/>
+      <circle cx="64" cy="12" r="2" fill="#fff4ca" stroke="none"/>
+      <!-- Rose held in front of the left shoulder -->
+      <path d="M37 37 42 61" fill="none" stroke-width="2.6"/>
+      <path d="M40 50Q32 49 29 41Q38 38 40 50Z" fill="#3b7f54"/>
+      <use xlink:href="#rose" transform="translate(37 29) scale(.91)"/>
+      <path d="M34 63 33 56Q38 52 43 53Q49 53 47 57L45 62 45 64" fill="#ffe0b4"/>
+      <path d="M36 57 42 56M36 60 42 59" stroke-width="1.35"/>
+      <path d="M56 48 61 50 66 52 71 51 76 49" fill="none" stroke="#fff5df" stroke-width="4.3" stroke-dasharray="1 4.7"/>
+      <circle cx="66" cy="56" r="4" fill="#efb628"/>
+      <circle cx="66" cy="56" r="2" fill="#ca2333" stroke="none"/>
+    </g>
+    <g id="kingHalf" stroke="#162039" stroke-width="1.9">
+      <path d="M28 64V50Q38 42 63 39Q84 39 100 51V64Z" fill="#c82438"/>
+      <path d="M32 49 44 43 52 51 45 64H28Z" fill="#184691"/>
+      <path d="M66 64 83 42 96 48 84 64Z" fill="#fac335"/>
+      <path d="M74 61 87 46M82 61 92 48" stroke-width="1.45" fill="none"/>
+      <!-- King with a divided white beard -->
+      <path d="M48 18Q37 20 41 32Q35 40 44 45Q47 52 59 47L79 46Q91 43 85 36Q91 26 77 16Z" fill="#fff3d4"/>
+      <path d="M47 25Q41 30 47 35Q39 38 48 42M81 26Q86 33 80 35Q86 38 79 44" fill="none" stroke-width="1.5"/>
+      <path d="M45 21 49 39 60 47 76 43 80 23Z" fill="#ffce97"/>
+      <path d="M47 32Q47 43 61 39Q74 42 79 32L81 42Q78 53 69 58L64 54 60 60Q45 52 45 44Z" fill="#fff5d7"/>
+      <path d="M49 46 55 52M58 45 59 55M64 48 65 52M74 44 70 52M77 45 75 49" fill="none" stroke-width="1.35"/>
+      <use xlink:href="#eye" transform="translate(55 29) scale(.95)"/>
+      <use xlink:href="#eye" transform="translate(71 29) scale(-.95 .95)"/>
+      <path d="M63 28 60 35H66M59 41Q63 46 67 41" fill="none" stroke-width="1.6"/>
+      <path d="M63 37Q57 34 52 39L48 37Q51 47 63 40Q76 47 79 37L75 39Q70 33 63 37Z" fill="#fff6dd" stroke-width="1.65"/>
+      <path d="M42 16Q53 5 64 12Q76 6 84 16V22H42Z" fill="#cd2034"/>
+      <use xlink:href="#crown" transform="translate(63 20) scale(.96 .83)"/>
+      <circle cx="63" cy="11" r="4" fill="#ffcf46"/>
+      <!-- Sword with a lapis hilt -->
+      <path d="M29 17 34 6 39 17 38 44H29Z" fill="#fff9ec"/>
+      <path d="M34 10 37 18V41H34Z" fill="#adc9d6" stroke="none"/>
+      <path d="M34 12V41" stroke-width="1.2"/>
+      <path d="M31 47 36 47 37 64H31Z" fill="#16479b"/>
+      <path d="M27 43 42 40V47L27 49Z" fill="#f2b323"/>
+      <circle cx="34" cy="45" r="2.6" fill="#ca2333"/>
+      <path d="M28 54Q32 50 39 53L43 60 37 64 28 60Z" fill="#ffdbad"/>
+      <path d="M31 54 36 57M31 57 36 60" stroke-width="1.4"/>
+      <use xlink:href="#lozenge" x="94" y="56" fill="#ffdf4b"/>
+      <circle cx="50" cy="57" r="2.6" fill="#ffde42"/>
+    </g>
+  </defs>
+  <!-- Classic corner and center pips -->
+  <g id="spade" fill="#162039">
+    <path d="M64 7C49 28 7 46 7 74C7 99 39 110 60 86C59 100 54 112 41 121H87C74 112 69 100 68 86C89 110 121 99 121 74C121 46 79 28 64 7Z"/>
+  </g>
+  <g id="heart" fill="#ca2333" transform="translate(128 0)">
+    <path d="M64 121C54 100 7 79 7 42C7 2 50-6 64 31C78-6 121 2 121 42C121 79 74 100 64 121Z"/>
+  </g>
+  <g id="club" fill="#162039" transform="translate(256 0)">
+    <circle cx="64" cy="34" r="27"/>
+    <circle cx="34" cy="75" r="27"/>
+    <circle cx="94" cy="75" r="27"/>
+    <path d="M50 50H78L76 86 68 84Q69 108 87 121H41Q59 108 60 84L52 86Z"/>
+  </g>
+  <g id="diamond" fill="#ca2333" transform="translate(384 0)">
+    <path d="M64 7Q88 39 121 64Q88 89 64 121Q40 89 7 64Q40 39 64 7Z"/>
+  </g>
+
+  <g id="cardBack" transform="translate(512 0)">
+    <rect x="19" y="3" width="90" height="122" rx="6" fill="#fff6dd"/>
+    <rect x="20" y="4" width="88" height="120" rx="5" stroke="#b9a681" stroke-width="1.2" fill="none"/>
+    <rect x="23" y="7" width="82" height="114" rx="3" stroke="#143575" stroke-width="1.7" fill="url(#weave)"/>
+    <use xlink:href="#backEnd"/>
+    <use xlink:href="#backEnd" transform="rotate(180 64 64)"/>
+    <path d="M34 64 43 61H53L64 56 75 61H85L94 64 85 67H75L64 72 53 67H43Z" fill="#103474" stroke="#fff2cd" stroke-width="1.5"/>
+    <use xlink:href="#lozenge" transform="translate(64 64) scale(1.9 1.4)" fill="#fff3cf"/>
+    <rect x="25.5" y="9.5" width="77" height="109" rx="1" stroke="#fff2cd" stroke-width="1.25" fill="none"/>
+  </g>
+
+  <g id="jack" transform="translate(640 0)">
+    <use xlink:href="#jackHalf"/>
+    <use xlink:href="#jackHalf" transform="rotate(180 64 64)"/>
+    <path d="M28 64H100" stroke="#162039" stroke-width="2"/>
+  </g>
+
+  <g id="queen" transform="translate(768 0)">
+    <use xlink:href="#queenHalf"/>
+    <use xlink:href="#queenHalf" transform="rotate(180 64 64)"/>
+    <path d="M28 64H100" stroke="#162039" stroke-width="2"/>
+  </g>
+
+  <g id="king" transform="translate(896 0)">
+    <use xlink:href="#kingHalf"/>
+    <use xlink:href="#kingHalf" transform="rotate(180 64 64)"/>
+    <path d="M28 64H100" stroke="#162039" stroke-width="2"/>
+  </g>
+</svg>

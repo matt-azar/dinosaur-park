@@ -192,11 +192,16 @@ fn uploadAtlas(device: *Device) !Binding {
         .max_lod = 2,
     }) orelse return failure("HUD sampler allocation failed");
     errdefer sdl.SDL_ReleaseGPUSampler(device, sampler);
-    try uploadPixels(device, image, pixels.width, pixels.height, 0, pixels.pixels);
+    try uploadPixels(device, image, pixels.width, pixels.height, 0, 0, pixels.pixels);
+    const font = @import("font.zig");
+    var office = try @import("png.zig").decode(a, @embedFile("office.rgba"));
+    defer office.deinit(a);
+    if (office.width != 1024 or office.height != font.office_h) return error.InvalidAtlas;
+    try uploadPixels(device, image, office.width, office.height, font.office_x, font.office_y, office.pixels);
     return .{ .texture = image, .sampler = sampler };
 }
 
-fn uploadPixels(device: *Device, image: *Texture, width: u32, height: u32, y: u32, bytes: []const u8) !void {
+fn uploadPixels(device: *Device, image: *Texture, width: u32, height: u32, x: u32, y: u32, bytes: []const u8) !void {
     const transfer = sdl.SDL_CreateGPUTransferBuffer(device, &.{
         .usage = sdl.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
         .size = @intCast(bytes.len),
@@ -208,7 +213,7 @@ fn uploadPixels(device: *Device, image: *Texture, width: u32, height: u32, y: u3
         _ = sdl.SDL_CancelGPUCommandBuffer(cmd);
         return failure("HUD texture copy pass failed");
     };
-    sdl.SDL_UploadToGPUTexture(copy, &.{ .transfer_buffer = transfer }, &.{ .texture = image, .y = y, .w = width, .h = height, .d = 1 }, false);
+    sdl.SDL_UploadToGPUTexture(copy, &.{ .transfer_buffer = transfer }, &.{ .texture = image, .x = x, .y = y, .w = width, .h = height, .d = 1 }, false);
     sdl.SDL_EndGPUCopyPass(copy);
     sdl.SDL_GenerateMipmapsForGPUTexture(cmd, image);
     try submit(cmd);
@@ -358,7 +363,7 @@ pub const Renderer = struct {
         const pixels = try std.heap.page_allocator.alloc(u8, n * n * 4);
         defer std.heap.page_allocator.free(pixels);
         @import("minimap.zig").paint(m, pixels);
-        try uploadPixels(self.device, self.hud.texture.?, n, n, font.map_y, pixels);
+        try uploadPixels(self.device, self.hud.texture.?, n, n, 0, font.map_y, pixels);
         self.pasture.invalidate();
     }
 

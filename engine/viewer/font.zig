@@ -57,10 +57,18 @@ pub fn measure(text: []const u8, size: f32, face: Face) f32 {
     return run.pen * run.scale;
 }
 
-// Reserve space below the baked icon rows for one live park map.
+// Put the desktop artwork beside the live map below the museum icons.
 pub const map_y = atlas.height + 8;
 pub const max_cells = 1024;
 pub const texture_height = map_y + max_cells;
+pub const office_x = max_cells;
+pub const office_y = map_y + 8;
+pub const cards_y = office_y + 64 + 8;
+pub const office_h = cards_y + 128 - office_y;
+
+comptime {
+    if (office_x + 1024 > atlas.width or office_y + office_h > texture_height) @compileError("Office art no longer fits beside the map");
+}
 pub fn quad(mesh: *geo.Mesh, w: f32, h: f32, screen: [4]f32, tex: [4]f32, rgb: u32) !void {
     var rgba = geo.color(rgb);
     rgba[3] = -1;
