@@ -20,6 +20,8 @@ import windows
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools"
 VIEWER = ROOT / "src/viewer"
+sys.path.insert(0, str(TOOLS / "standalone"))
+from build_version import package_version
 
 
 def compile_game(target, include, work, binary, jobs, *libraries, audio=()):
@@ -125,17 +127,18 @@ def build(args):
         if args.compact_audio:
             compiler = partial(compile_game, audio=vorbis.prepare(work, resources / "LICENSES.txt"))
             audio_info = f"Audio Ogg Vorbis ({vorbis.OGG}, {vorbis.VORBIS})\n"
+        version = package_version((ROOT / "build.zig.zon").read_text())
         date = datetime.fromtimestamp(int(os.environ.get("SOURCE_DATE_EPOCH",
                                       datetime.now(timezone.utc).timestamp())), timezone.utc)
         if args.target == "macos":
-            launcher = macos.build(args, work, install, date, compiler)
+            launcher = macos.build(args, work, install, version, compiler)
         elif args.target == "windows":
-            launcher = windows.build(args, work, install, date, compiler)
+            launcher = windows.build(args, work, install, version, compiler)
         else:
             linux(args, work, install, compiler)
             launcher = "DinosaurPark.sh"
         (install / "BUILD.txt").write_text(
-            f"Dinosaur Park\n{args.target} {date:%Y-%m-%d}\nZig {sdk.ZIG}\nSDL {sdk.SDL}\n"
+            f"Dinosaur Park\nVersion {version}\n{args.target} {date:%Y-%m-%d}\nZig {sdk.ZIG}\nSDL {sdk.SDL}\n"
             f"{audio_info}Keep these files together. Start {launcher}.\n", encoding="utf-8")
         candidate = work / name
         archive(install, candidate)

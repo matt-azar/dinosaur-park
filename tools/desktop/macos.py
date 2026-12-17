@@ -79,7 +79,7 @@ def sign(work, install):
     # Check each CodeDirectory and its resource seals in the finished ZIP.
 
 
-def build(args, work, install, date, compile_game):
+def build(args, work, install, version, compile_game):
     fw = framework(work)
     include = work / "include"
     include.mkdir()
@@ -102,13 +102,14 @@ def build(args, work, install, date, compile_game):
     for name, destination in SYMLINKS.items():
         (install / name).symlink_to(destination)
     (install / RESOURCES / "DinosaurPark.icns").write_bytes(icons.icns())
-    version = f"{date.year}.{date.month}.{date.day}"
+    base, _, beta = version.partition("-beta.")
     (install / CONTENTS / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleDevelopmentRegion": "en", "CFBundleDisplayName": "Dinosaur Park",
         "CFBundleName": "Dinosaur Park", "CFBundleIdentifier": BUNDLE_ID,
         "CFBundleExecutable": "DinosaurPark", "CFBundleIconFile": "DinosaurPark.icns",
         "CFBundleInfoDictionaryVersion": "6.0", "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": version, "CFBundleVersion": version,
+        "CFBundleShortVersionString": base, "CFBundleVersion": base + ("b" + beta if beta else ""),
+        "DinosaurParkVersion": version,
         "LSApplicationCategoryType": "public.app-category.simulation-games",
         "LSMinimumSystemVersion": "11.0",
         "LSMinimumSystemVersionByArchitecture": {"x86_64": "11.0", "arm64": "13.0"},

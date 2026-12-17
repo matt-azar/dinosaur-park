@@ -9,10 +9,10 @@ import icons
 import sdk
 
 
-def resources(work, date):
+def resources(work, version):
     (work / "park.ico").write_bytes(icons.ico())
-    numbers = f"{date.year},{date.month},{date.day},0"
-    version = numbers.replace(",", ".")
+    base, _, beta = version.partition("-beta.")
+    numbers = base.replace(".", ",") + "," + (beta or "65535")
     (work / "park.rc").write_text(f"""1 ICON "park.ico"
 1 VERSIONINFO
 FILEVERSION {numbers}
@@ -90,7 +90,7 @@ def check_pe(raw, game):
         raise ValueError(f"Unexpected Windows dependencies: {needed}")
 
 
-def build(args, work, install, date, compile_game):
+def build(args, work, install, version, compile_game):
     archive = sdk.fetch(sdk.RELEASE + f"SDL3-devel-{sdk.SDL}-mingw.tar.gz",
                         "ae41d22d9ce52214e9d691415caaa1205d9e3eedd0a903a87b0202dba73975c0")
     sdk.untar(archive, work)
@@ -99,7 +99,7 @@ def build(args, work, install, date, compile_game):
     shutil.copyfile(prefix / "bin/SDL3.dll", dll)
     exe = install / "DinosaurPark.exe"
     compile_game("x86_64-windows-gnu", prefix / "include", work / "windows", exe,
-                 args.jobs, prefix / "lib/libSDL3.dll.a", resources(work, date),
+                 args.jobs, prefix / "lib/libSDL3.dll.a", resources(work, version),
                  "--subsystem", "windows")
     env = subprocess.check_output(["zig", "env"], text=True)
     match = re.search(r'\.lib_dir\s*=\s*"([^"]+)"', env)

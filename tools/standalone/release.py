@@ -11,7 +11,7 @@ import sys
 import tarfile
 import zipfile
 
-from build_version import label
+from build_version import source_label
 
 ROOT = Path(__file__).resolve().parents[2]
 ZIG = "0.17.1"
@@ -89,7 +89,7 @@ def export_source(src):
             raise ValueError("git archive could not read the declared sources")
     if "src/kernels/standalone.zig" not in files:
         raise ValueError("Missing park module root")
-    report = {"commit": commit, "timestamp": int(timestamp), "version": label(commit, timestamp), "zig": ZIG, "files": files}
+    report = {"commit": commit, "timestamp": int(timestamp), "version": source_label(src, commit, timestamp), "zig": ZIG, "files": files}
     write_json(src / "SOURCE.json", report)
     print(f"Exported {len(files):,} source files. Generated packs are rebuilt from source.")
     return report
@@ -97,7 +97,7 @@ def export_source(src):
 
 def verify_source(src, generated=()):
     report = json.loads((src / "SOURCE.json").read_bytes())
-    expected = label(report["commit"], report["timestamp"])
+    expected = source_label(src, report["commit"], report["timestamp"])
     if report.get("version", expected) != expected:
         raise ValueError("Source version does not match the committed revision")
     if report["zig"] != ZIG:
@@ -125,7 +125,7 @@ def verify_build(out):
             info["target"] != "headless" and set(generated) != set(GENERATED)):
         raise ValueError("Incomplete generated source set")
     report = verify_source(src, generated)
-    expected = label(report["commit"], report["timestamp"])
+    expected = source_label(src, report["commit"], report["timestamp"])
     if info.get("version", expected) != expected:
         raise ValueError("Build version does not match the source")
     if (report["commit"] != info["commit"] or report["zig"] != info["zig"]
@@ -256,7 +256,7 @@ def build(args, src, report):
     if len(generated) != (len(GENERATED) if args.target != "headless" or args.tests else 8):
         raise ValueError("Incomplete generated source set")
     write_json(out / "build.json", {
-        "version": label(report["commit"], report["timestamp"]),
+        "version": source_label(src, report["commit"], report["timestamp"]),
         "commit": report["commit"], "zig": version, "target": args.target, "inputs": len(report["files"]),
         "manifest": digest(src / "SOURCE.json"), "generated": generated,
         **({"desktop_audio": "vorbis" if args.compact_audio else "pcm"}
@@ -264,7 +264,7 @@ def build(args, src, report):
         "artifacts": {str(p.relative_to(out)): {"size": p.stat().st_size, "sha256": digest(p)}
                       for p in outputs},
     })
-    print(f"Completed {args.target} from {label(report['commit'], report['timestamp'])}. See {out / 'build.json'}")
+    print(f"Completed {args.target} from {source_label(src, report['commit'], report['timestamp'])}. See {out / 'build.json'}")
 
 
 def main():

@@ -14,6 +14,9 @@ import zipfile
 import shaders
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'tools/standalone'))
+from build_version import package_version
+
 WEB = ROOT / 'src/web'
 NOTICES = ROOT / 'tools/standalone/notices.py'
 ARCHIVE = 'DinosaurPark-web.zip'
@@ -97,7 +100,7 @@ def content(args, site):
     for src in sorted((ROOT / 'assets/sounds').glob('*.ogg')):
         sounds.append(src.stem)
         shutil.copyfile(src, site / 'sounds' / src.name)
-    (site / 'assets.json').write_text(json.dumps(dict(files=files, sounds=sounds)) + '\n')
+    (site / 'assets.json').write_text(json.dumps(dict(files=files, sounds=sounds, version=package_version((ROOT / 'build.zig.zon').read_text()))) + '\n')
 
 
 def limits(entries):
