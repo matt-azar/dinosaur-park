@@ -37,14 +37,20 @@ pub fn center(data: *const Data, e: records.Entry) Point {
 }
 
 pub fn crowds(s: *const Sim, sheet: Sheet) !usize {
-    const grid = &s.visits.outings;
-    if (grid.side == 0) return 0;
+    // The simulation samples before arrivals. A paused game or a fresh
+    // reload may not yet have a sampled grid. Count live rows here too.
+    if (s.visits.parties.items.len == 0) return 0;
+    const side = venues.blocksPerSide();
+    const max_side = 1024 / venues.block_side;
+    var counts: [max_side * max_side]u16 = undefined;
+    const grid = counts[0 .. side * side];
+    venues.countBlocks(s, side, grid);
     var drawn: usize = 0;
     const width = sheet.px * venues.block_side;
-    for (grid.crowd.items, 0..) |n, i| {
+    for (grid, 0..) |n, i| {
         if (n == 0) continue;
         const t = @min(1, f(n) / 30);
-        const p = sheet.base - Point{ f(i % grid.side + 1), f(i / grid.side + 1) } * both(width);
+        const p = sheet.base - Point{ f(i % side + 1), f(i / side + 1) } * both(width);
         try sheet.square(p, width, blend(yellow, red, t), 0.3 + 0.45 * t);
         drawn += 1;
     }

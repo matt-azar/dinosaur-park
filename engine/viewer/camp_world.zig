@@ -49,7 +49,7 @@ fn campfire(mesh: *Mesh, at: Vec, seconds: f32, remaining: f64) !void {
         const top = geo.local(at, a, .{ 0, 0.17, 0.35 });
         try mesh.tube(low, top, 0.047, 0.056, 6, if (ashes) 0x332925 else 0x65351f);
     }
-    if (!ashes) try flame(mesh, at, seconds, @min(1, @as(f32, @floatCast(remaining)) / 60));
+    if (!ashes) try flame(mesh, at, seconds, std.math.clamp(@as(f32, @floatCast(remaining)) / 60, 0.35, 1));
 }
 fn pack(mesh: *Mesh, at: Vec, full: bool) !void {
     const color: u32 = if (full) 0xa7653d else 0x655739;
@@ -124,15 +124,5 @@ pub fn draw(mesh: *Mesh, ui: *const hud.Ui, s: *const Sim) !void {
     if (st.drop) |d| try pack(mesh, floor(d.x, d.z), true);
     if (!p.exposed()) return;
     try fruit(mesh, s);
-    if (st.life.torch and !st.life.asleep) {
-        const yaw: f32 = @floatCast(p.yaw);
-        const base = geo.between(.{ p.px, p.py, p.pz }, .{ p.x, p.y, p.z }, s.time.alpha());
-        const eye: f32 = @floatCast(p.eye());
-        const pivot = geo.local(base, yaw, .{ -0.29, 0.60 * eye, 0.19 });
-        const tip = geo.local(base, yaw, .{ -0.36, 0.84 * eye, 0.44 });
-        try mesh.tube(pivot, tip, 0.027, 0.043, 8, 0x774124);
-        try mesh.tube(tip, geo.add(tip, .{ 0, 0.095, 0 }), 0.07, 0.086, 8, 0x352a21);
-        try flame(mesh, tip, seconds, 0.27);
-    }
     if (!st.life.asleep and ui.panel == .none and ui.survival.held == .build) try preview(mesh, ui, s);
 }

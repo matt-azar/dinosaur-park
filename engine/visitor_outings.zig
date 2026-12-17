@@ -48,6 +48,28 @@ const Garden = struct {
     care: ?f64,
 };
 
+pub fn blocksPerSide() usize {
+    return (@as(usize, @intCast(park.world.get().map.n)) + block_side - 1) / block_side;
+}
+
+/// GuestKernel.blocks without allocating a PackedInt32Array every tick.
+/// Members of one party can be in different 32 m squares.
+pub fn countBlocks(s: *const Simulation, side: usize, counts: []u16) void {
+    const k = &s.visitors.kernel;
+    const inv = 1 / (park.world.get().map.cellSize() * block_side);
+    const end: f64 = @floatFromInt(side - 1);
+    @memset(counts, 0);
+    for (k.live, 0..) |live, i| {
+        if (live == 0) continue;
+        const row = k.d[i * g.ROW ..][0..g.ROW];
+        const flags = g.int(row[g.FLAGS]);
+        if (flags & (g.HIDDEN | g.DEAD | g.IN_PARK) != g.IN_PARK) continue;
+        const x: usize = @intFromFloat(std.math.clamp(row[g.SX] * inv, 0, end));
+        const z: usize = @intFromFloat(std.math.clamp(row[g.SZ] * inv, 0, end));
+        counts[z * side + x] += 1;
+    }
+}
+
 pub const State = struct {
     side: usize = 0,
     crowd: std.ArrayList(u16) = .empty,
@@ -77,21 +99,16 @@ pub const State = struct {
     }
 
     pub fn prepare(self: *State, s: *Simulation) !void {
-        const map = &park.world.get().map;
         const a = s.allocator;
-        self.side = (@as(usize, @intCast(map.n)) + block_side - 1) / block_side;
+        self.side = blocksPerSide();
         try self.crowd.resize(a, self.side * self.side);
-        @memset(self.crowd.items, 0);
+        countBlocks(s, self.side, self.crowd.items);
         self.alarms.clearRetainingCapacity();
         for (s.visits.parties.items) |*p| {
             const n = s.visits.feedback.note(p.leader().index);
             if (n.alarm) |alarm| {
                 if (s.time.tick - alarm.tick <= 5 * HZ and alarm.hops < 2) try self.alarms.append(a, alarm);
             }
-            const row = p.members[0].row(&s.visitors);
-            if (g.int(row[g.FLAGS]) & g.HIDDEN != 0) continue;
-            const cell = people.cell(s, p);
-            if (cell >= 0) self.crowd.items[self.block(cell)] += p.size;
         }
         const data = s.catalog.?.data();
         self.gardens.clearRetainingCapacity();

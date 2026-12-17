@@ -27,8 +27,10 @@ layout(location = 7) flat out vec4 solar;
 layout(location = 8) flat out float warmth;
 
 layout(location = 9) flat out vec4 climate;
+layout(location = 10) out vec3 surfaceNormal;
 
 void main() {
+    surfaceNormal = normal;
     climate = camera.weather;
     solar = camera.sunlight;
     warmth = camera.details.w;
@@ -73,6 +75,7 @@ void main() {
         return;
     }
     bool hud = color.a == -1.0;
+    if (hud) material.x = -9.0;
     vec3 world = position;
     if (color.a == -4.0 || color.a == -5.0) {
         float limit = 24.0 + 24.0*camera.graphics.y;

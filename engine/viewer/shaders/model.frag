@@ -4,6 +4,8 @@
 #define SHADOW_TEXTURE 3
 #define SHADOW_UNIFORM 1
 #include "sun.glsl"
+#define LAMP_SLOT 2
+#include "lamps.glsl"
 layout(location = 9) flat in vec4 solar;
 layout(location = 10) flat in float warmth;
 layout(location = 11) flat in vec4 climate;
@@ -76,7 +78,7 @@ void main() {
     if (kind == 3u) key += vec3(0.16,0.19,0.05) * max(-dot(n,sun),0.0);
     float roughness = max(0.2, orm.g);
     float spec = pow(max(dot(n,normalize(v+sun)),0.0), mix(160.0, 8.0, roughness * roughness));
-    vec3 light = bounce * occlusion + lit * key;
+    vec3 light = (bounce + localLight(toEye,n)) * occlusion + lit * key;
     vec3 rgb = base * sqrt(light) + vec3(1.0,0.94,0.77) * lit * spec * (0.015 + 0.18*(1.0-roughness) + orm.b * 0.12);
     if (material.glazing > 0.0) {
         float fresnel = pow(1.0 - abs(dot(n,v)), 4.0);

@@ -5,7 +5,19 @@ pub const Vertex = extern struct {
     color: [4]f32, // sRGB. Alpha tags HUD (-1), sky (-2), water (-3), rain (-8) and packed terrain (>=2).
 };
 
-/// Matches six vec4s after a column-major mat4 in the vertex shader.
+/// Fragment shader block. Slots hold eye-relative position and inverse
+/// radius, then RGB intensity and distance falloff.
+pub const Lights = extern struct {
+    pub const limit = 8;
+    sources: [limit][4]f32 = @splat(@splat(0)),
+    colors: [limit][4]f32 = @splat(@splat(0)),
+    axis: [4]f32 = @splat(0),
+    count: u32 = 0,
+    spot: u32 = 0,
+    padding: [2]u32 = @splat(0),
+};
+
+/// The vertex prefix matches six vec4s after a column-major mat4.
 /// SDL clip space has +Y up and depth 0..1.
 pub const Camera = extern struct {
     mvp: [16]f32,
@@ -21,4 +33,5 @@ pub const Camera = extern struct {
     graphics: [4]f32 = @splat(1),
     // Cloud cover, rain intensity, grass dryness and sunlight lost to cloud.
     weather: [4]f32 = @splat(0),
+    lights: Lights = .{},
 };

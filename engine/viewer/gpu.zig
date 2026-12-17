@@ -13,7 +13,7 @@ const color_format: Format = sdl.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 const depth_usage = sdl.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
 
 comptime {
-    std.debug.assert(@sizeOf(Camera) == 160 and @offsetOf(Camera, "sky") == 80);
+    std.debug.assert(@offsetOf(Camera, "lights") == 160 and @sizeOf(@import("types.zig").Lights) == 288 and @offsetOf(Camera, "sky") == 80);
 }
 
 const buffer = @import("gpu_buffer.zig");
@@ -35,7 +35,7 @@ fn makePipeline(device: *Device, color: Format, depth: ?Format, shadows: bool, s
         .code = fragment.ptr,
         .code_size = fragment.len,
         .num_samplers = 1,
-        .num_uniform_buffers = @intFromBool(shadows),
+        .num_uniform_buffers = if (shadows) 2 else 1,
         .entrypoint = "main",
         .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
         .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
@@ -457,7 +457,8 @@ pub const Renderer = struct {
         }) orelse return failure("Render pass failed");
         sdl.SDL_BindGPUGraphicsPipeline(pass, if (self.models == null) self.pipeline else self.ground.?);
         if (self.models) |batch| batch.receive(cmd, pass, 0, 0) else sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
-        sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
+        sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
+        sdl.SDL_PushGPUFragmentUniformData(cmd, @intFromBool(self.models != null), &camera.lights, @sizeOf(@import("types.zig").Lights));
         self.park.drawRange(pass, 0, self.cover_start);
         if (camera.graphics[1] > 0) {
             var view = bounds.View.from(camera);
@@ -481,12 +482,14 @@ pub const Renderer = struct {
             if (self.park.count > self.water_start) {
                 sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground.?);
                 batch.receive(cmd, pass, 0, 0);
-                sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
+                sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
+                sdl.SDL_PushGPUFragmentUniformData(cmd, 1, &camera.lights, @sizeOf(@import("types.zig").Lights));
                 self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
             }
             sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
             sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
-            sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
+            sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
+            sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
         } else self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
         if (frame.color) |image| {
             self.moving.drawRange(pass, 0, hud_start);
@@ -500,7 +503,8 @@ pub const Renderer = struct {
             if (hud_start != self.moving.count) {
                 sdl.SDL_BindGPUGraphicsPipeline(final, self.overlay.?);
                 sdl.SDL_BindGPUFragmentSamplers(final, 0, &self.hud, 1);
-                sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
+                sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
+                sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
                 self.moving.drawRange(final, hud_start, self.moving.count - hud_start);
             }
             sdl.SDL_EndGPURenderPass(final);

@@ -64,7 +64,7 @@ fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: 
         .format = sdl.SDL_GPU_SHADERFORMAT_SPIRV,
         .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
         .num_samplers = if (depth_only) 1 else 4,
-        .num_uniform_buffers = if (depth_only) 1 else 2,
+        .num_uniform_buffers = if (depth_only) 1 else 3,
     }) orelse return failure("Model fragment shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, fs);
 
@@ -455,9 +455,12 @@ pub const Batch = struct {
             .glass => self.glass,
             .shadow => self.caster,
         });
-        if (!shadow) self.receive(cmd, pass, 3, 1);
+        if (!shadow) {
+            self.receive(cmd, pass, 3, 1);
+            sdl.SDL_PushGPUFragmentUniformData(cmd, 2, &camera.lights, @sizeOf(@import("types.zig").Lights));
+        }
         sdl.SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, storage.len);
-        sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @sizeOf(Camera));
+        sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
         for (self.groups.items) |g| for (&g.ranges, 0..) |*range, lod| {
             const extra: u32 = if (shadow and lod == 0) @intCast(g.offscreen.items.len) else 0;
             const count: u32 = if (shadow) range.casters + extra else @intCast(range.placements.items.len);

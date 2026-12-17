@@ -604,6 +604,7 @@ const Scene = struct {
             camera.fog_start = 34;
             camera.fog_end = 44;
         }
+        @import("viewer/lamps.zig").collect(&camera, self.world, indoors);
         const range = [_]f32{ 0.70, 1, 1.24, 1.55 };
         camera.fog_end = camera.fog_start + (camera.fog_end - camera.fog_start) * range[settings.view_range];
         if (self.models) |models| {

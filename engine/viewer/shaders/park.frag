@@ -5,12 +5,16 @@ layout(location = 8) flat in float warmth;
 layout(location = 9) flat in vec4 climate;
 #include "sky.glsl"
 #ifdef RECEIVE_SHADOWS
+#define LAMP_SLOT 1
 #define SHADOW_TEXTURE 0
 #define SHADOW_UNIFORM 0
 #include "sun.glsl"
 #else
+#define LAMP_SLOT 0
 layout(set = 2, binding = 0) uniform sampler2D hudAtlas;
 #endif
+#include "lamps.glsl"
+layout(location = 10) in vec3 surfaceNormal;
 
 layout(location = 0) in vec3 paint;
 layout(location = 1) in vec3 to_eye;
@@ -124,5 +128,13 @@ void main() {
     float lit = mix(1.0,daylight(to_eye, solar.y),solar.w);
     surface *= mix(vec3(0.57,0.69,0.81), vec3(1.0), lit);
 #endif
+    if (lamps.count>0 && material.x>-7.0) {
+        vec3 n = dot(surfaceNormal,surfaceNormal)>0.001 ? normalize(surfaceNormal) : vec3(0,1,0);
+        vec3 glow = localLight(to_eye,n);
+        // Terrain comes pre-lit from the vertex stage. Mix in the local
+        // irradiance before fog, with extra headroom for low night light.
+        float gain = mix(2.8,0.84,solar.w);
+        surface *= sqrt(1.0+gain*glow);
+    }
     pixel = vec4(applyHaze(surface, to_eye, haze, start)*opacity, opacity);
 }
