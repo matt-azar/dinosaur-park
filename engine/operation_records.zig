@@ -114,11 +114,16 @@ pub const Actor = struct {
     duty: Duty,
     flight: @import("dispatch_air.zig").Flight = .{},
     cabin: @import("bus_cabin.zig").Cabin = .{},
+    exiting: @import("bus_cabin.zig").Cabin = .{},
     garage: @import("vehicle_dock.zig").Drive = .{},
     passenger: @import("stock_passenger.zig").Passenger = .{},
     outing: @import("staff_outings.zig").Outing = .{},
     path: Path = .{},
     commute: Path = .{},
+
+    pub fn occupied(self: *const Actor) bool {
+        return self.duty.occupied() or self.exiting.generation != 0;
+    }
 
     pub fn deinit(self: *Actor, a: Allocator) void {
         self.path.deinit(a);
@@ -269,7 +274,7 @@ pub const Office = struct {
             if (case.visit.clinic == lot and case.visit.treated_at != 0) return true;
         for (self.actors.items) |*worker| {
             const d = &worker.duty;
-            if (d.post.lot == lot and (d.occupied() or worker.garage.stage != .none)) return true;
+            if (d.post.lot == lot and (worker.occupied() or worker.garage.stage != .none)) return true;
         }
         for (self.orders.items) |work| if (work.work.task != .mend and work.work.task != .collect and work.work.lot == lot) return true;
         return false;
@@ -364,6 +369,7 @@ pub const Office = struct {
         try self.writeDetail(w, "LIVE", "passenger");
         try self.writeDetail(w, "BAYS", "garage");
         try self.writeDetail(w, "SEAT", "cabin");
+        try self.writeDetail(w, "EXIT", "exiting");
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
@@ -502,6 +508,7 @@ pub const Office = struct {
         try self.readDetail(&r, "LIVE", "passenger");
         try self.readDetail(&r, "BAYS", "garage");
         try self.readDetail(&r, "SEAT", "cabin");
+        try self.readDetail(&r, "EXIT", "exiting");
         if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
         return self;
     }

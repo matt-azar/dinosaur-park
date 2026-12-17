@@ -6,7 +6,8 @@ const catalog = @import("../catalog.zig");
 const economy = @import("../economy.zig");
 const records = @import("../building_records.zig");
 const venue = @import("../venue_design.zig");
-const dimensions = @import("../building_site.zig").dimensions;
+const sites = @import("../building_site.zig");
+const dimensions = sites.dimensions;
 const geo = @import("mesh.zig");
 const Data = catalog.Data;
 const Site = records.Site;
@@ -180,6 +181,17 @@ pub const Tools = struct {
         self.mode = if (remove) .demolish else .move;
     }
 
+    pub fn aim(self: *Tools, world: anytype, x: u16, z: u16) Preview {
+        const data = world.catalog.?.data();
+        if (self.mode == .build or self.mode == .move) {
+            const choice = if (self.selected) |e| e.definition(data) else &data.buildings[self.choices[self.index]];
+            const placing = if (self.mode == .build and choice.kind == .dome and self.door == null) data.buildingById("dome_entrance").? else choice;
+            const prior = if (self.selected) |e| e.site else null;
+            self.turn = sites.fitTurn(&park.world.get().map, placing, x, z, self.turn, prior);
+        }
+        return self.preview(data, x, z, &world.buildings);
+    }
+
     pub fn preview(self: *const Tools, data: *const Data, x: u16, z: u16, table: *const Table) Preview {
         if (self.mode == .hatch) {
             const species = data.species[self.species];
@@ -189,11 +201,7 @@ pub const Tools = struct {
         const door = if (self.selected == null and choice.kind == .dome) data.buildingById("dome_entrance") else null;
         const placing = if (door != null and self.door == null) door.? else choice;
         const size = dimensions(placing, self.turn);
-        const site = if (self.mode == .demolish) self.selected.?.site else Site{
-            .x = x -| size[0] / 2,
-            .z = z -| size[1] / 2,
-            .rotation = self.turn,
-        };
+        const site = if (self.mode == .demolish) self.selected.?.site else sites.held(placing, x, z, self.turn);
         return .{
             .mode = if (placing != choice) .door else self.mode,
             .site = site,
@@ -218,7 +226,7 @@ pub const Tools = struct {
     /// moved or removed the building while the player was looking around.
     pub fn apply(self: *Tools, world: anytype, x: u16, z: u16) !bool {
         const data = world.catalog.?.data();
-        const p = self.preview(data, x, z, &world.buildings);
+        const p = self.aim(world, x, z);
         const site = p.site;
         if (self.selected) |held| {
             try world.flush();
@@ -306,7 +314,7 @@ test "a move selects the building by its interior and demolition holds the origi
     try t.expectEqual(.move, move.mode);
     try t.expectEqual(1750, move.cost);
     try t.expectEqual([2]u16{ 2, 3 }, move.size);
-    try t.expectEqual(Site{ .x = 30, .z = 39, .rotation = 1 }, move.site);
+    try t.expectEqual(Site{ .x = 31, .z = 39, .rotation = 1 }, move.site);
     try tools.pick(&table, data, 10, 15, true);
     const demolish = tools.preview(data, 63, 64, &table);
     try t.expectEqual(.demolish, demolish.mode);
@@ -403,7 +411,7 @@ test "construction cursor submits the selected site once and refuses a stale dem
     try t.expectError(error.BuildingNeedsPath, tools.apply(&world, 64, 15));
     try t.expectEqual(null, tools.door);
     try t.expectEqual(before_door, world.commands.next_id);
-    try world.submit(.{ .edit = &.{.{ .tool = .path, .x = 64, .z = 16 }} });
+    try world.submit(.{ .edit = &.{.{ .tool = .path, .x = 64, .z = 17 }} });
     const before_hold = world.commands.next_id;
     try t.expect(!try tools.apply(&world, 64, 15));
     try t.expect(tools.door != null);

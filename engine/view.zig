@@ -536,7 +536,7 @@ const Scene = struct {
         if (self.editor.active) {
             const sel = self.brushSelection();
             info.editing = sel;
-            if (self.tools) |*tools| info.building = tools.preview(w.catalog.?.data(), sel.x, sel.z, &w.buildings);
+            if (self.tools) |*tools| info.building = tools.aim(w, sel.x, sel.z);
             if (w.economy != null and w.catalog != null and !w.isReserve()) info.estimate = self.ui.quote.query(w, sel, if (self.tools) |*t| t else null, info.building);
         }
         return info;
@@ -2100,7 +2100,7 @@ const Scene = struct {
                                 continue;
                             }
                         }
-                        if (self.editor.active and self.tools != null and self.tools.?.themed(self.world.catalog.?.data()) and sdl.SDL_GetModState() & sdl.SDL_KMOD_CTRL == 0) {
+                        if (self.editor.active and self.tools != null and self.tools.?.themed(self.world.catalog.?.data()) and sdl.SDL_GetModState() & (sdl.SDL_KMOD_SHIFT | sdl.SDL_KMOD_CTRL) == 0) {
                             _ = try self.activate(.{ .venue_style = ui.food_theme.cycle(y > 0) });
                         } else if (self.underMouse() != null and self.editor.active) {
                             _ = try self.activate(if (y > 0) .previous else .next);
@@ -3393,7 +3393,10 @@ fn run(init: std.process.Init) !void {
             break :blk .{};
         };
     } else if (opts.mode == .interactive) scene.ui.message("Profile unavailable. Saving disabled.");
-    if (opts.mode == .interactive and !opts.mute) scene.audio.init(init.gpa, init.io, init.environ_map.get("PARK_AUDIO") orelse "assets");
+    if (opts.mode == .interactive) {
+        const audio_root = init.environ_map.get("PARK_AUDIO") orelse "assets";
+        if (opts.mute) scene.audio.initText(init.gpa, init.io, audio_root) else scene.audio.init(init.gpa, init.io, audio_root);
+    }
     defer scene.audio.deinit();
     if (opts.quality) |quality| scene.ui.settings.preset(quality);
     if (profile) |dir| {

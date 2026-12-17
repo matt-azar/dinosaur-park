@@ -32,13 +32,19 @@ pub fn draw(lib: anytype, s: *const Sim, e: *const entities.Entity, a: *const Ac
     const crew = @import("../vehicle_manual.zig").active(s, d.person);
     const driver = Handle{ .kind = .staff, .index = 0x110000 + d.person.index, .generation = d.person.generation };
     try person(lib, driver, people.worker(e.role, e.number), base, yaw, ride.driver(e.role, crew));
-    if (d.seats == 0 or !ride.canRide(e.role)) return;
+    if (!ride.canRide(e.role)) return;
+    if (a.exiting.generation != 0) try drawCabin(lib, s, e, &a.exiting, base, yaw);
+    if (d.seats == 0 or (a.exiting.generation != 0 and a.cabin.generation == 0)) return;
     const cabin: *const Cabin = if (a.cabin.generation != 0) &a.cabin else fallback: {
         const entry = try lib.cabins.getOrPut(lib.a, d.person.index);
         if (!entry.found_existing) entry.value_ptr.* = .{};
         entry.value_ptr.update(s, d, e.role);
         break :fallback entry.value_ptr;
     };
+    try drawCabin(lib, s, e, cabin, base, yaw);
+}
+
+fn drawCabin(lib: anytype, s: *const Sim, e: *const entities.Entity, cabin: *const Cabin, base: Vec, yaw: f32) !void {
     for (cabin.places, 0..) |item, i| {
         const h = item orelse continue;
         const place = ride.passenger(e.role, i) orelse continue;

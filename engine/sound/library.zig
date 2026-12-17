@@ -90,8 +90,14 @@ pub const Decoder = struct {
     root: Text,
     snd: ?Sndfile,
 
+    pub fn textOnly(a: Allocator, io: std.Io, root: Text) !Decoder {
+        return .{ .allocator = a, .io = io, .root = try a.dupe(u8, root), .snd = null };
+    }
+
     pub fn init(a: Allocator, io: std.Io, root: Text) !Decoder {
-        return .{ .allocator = a, .io = io, .root = try a.dupe(u8, root), .snd = Sndfile.init() };
+        var reader = try textOnly(a, io, root);
+        reader.snd = Sndfile.init();
+        return reader;
     }
 
     pub fn deinit(self: *Decoder) void {

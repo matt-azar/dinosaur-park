@@ -57,6 +57,15 @@ pub const Walk = struct {
         };
     }
 
+    /// Vehicle._walk_off releases the aisle once the last person has
+    /// reached the street, before the party reforms on the pavement.
+    pub fn clearAt(w: Walk, seat: usize) u64 {
+        const place = stand(seat);
+        const distance = @abs(place[0] - aisle) + @abs(door[2] - place[2]) + 2.2;
+        const ticks: u64 = @intFromFloat(@ceil(distance * clock.HZ / pace));
+        return w.start +| ticks;
+    }
+
     pub fn at(w: Walk, seat: usize, now: u64, alpha: f64) Pose {
         const seconds = (@as(f64, @floatFromInt(now -| w.start)) + alpha - 1) * clock.TICK;
         var remaining = @max(0, seconds * pace);

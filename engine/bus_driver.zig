@@ -125,7 +125,7 @@ pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
     if (d.phase == .calling) {
         // Reconcile changes that arrived while parked, before new riders
         // take the seats or the driver heads out for another lap.
-        if (d.seats != 0) try service.unload(s, d, s.network.stop(d.stop), false);
+        if (a.occupied()) try service.unload(s, d, s.network.stop(d.stop), false);
         if (!relief) service.embark(s, d, line.id);
         if (doors.holding(s, d)) {
             d.until = @max(d.until, s.time.tick + doors.swing);
@@ -205,7 +205,7 @@ pub fn exchange(s: *const Simulation, a: *const Actor) ?Exchange {
             if (ride.line == line.id and ride.board == request.stop.id) request.on += service.groupSize(s, ride);
         } else if (ride.carrier.?.eql(d.person)) {
             const leg_to = s.network.transfer(request.stop.id, ride.final);
-            if (leg_to == null or leg_to.?.line != line.id or service.stranded(s, ride)) request.off += service.groupSize(s, ride);
+            if (ride.phase == .alighting or leg_to == null or leg_to.?.line != line.id or service.stranded(s, ride)) request.off += service.groupSize(s, ride);
         }
     }
     if (d.seats >= 22 and request.off == 0) request.on = 0;
@@ -213,15 +213,30 @@ pub fn exchange(s: *const Simulation, a: *const Actor) ?Exchange {
 }
 pub fn manual(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
-    const here = if (@import("vehicle_manual.zig").stopped(s)) exchange(s, a) else null;
+    const holding = doors.holding(s, d);
+    const still = @abs(s.owner.velocity) <= (if (holding) @as(f64, 0.5) else 0.3);
+    const here = if (still) exchange(s, a) else null;
+    if (holding and (here == null or here.?.stop.id != d.stop)) {
+        // Set down the departing party at the platform. People already
+        // booked on this bus stay with it, even on a fast departure.
+        try service.close(s, d);
+        d.until = 0;
+    }
     if (here == null) {
         d.until = 0;
         return;
     }
     const call = here.?;
+    if (d.until != 0 and d.phase == .calling and s.time.tick >= d.until) {
+        // The manual clock counts from the opening instant. Keep the
+        // full closing interval available while the steps are in use.
+        if (holding) {
+            d.until = @max(d.until, s.time.tick -| (doors.manual_dwell - doors.swing));
+        } else if (s.time.tick - d.until >= doors.manual_dwell) d.until = 0;
+    }
     if (call.on + call.off == 0) return;
     if (d.until == 0) {
-        d.until = s.time.tick + HZ / 2;
+        d.until = s.time.tick + (HZ + 1) / 2;
         return;
     }
     if (s.time.tick < d.until) return;
@@ -239,6 +254,7 @@ pub fn manual(s: *Simulation, a: *Actor) !void {
 
 pub fn rejoin(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
+    try service.close(s, d);
     const line = s.network.line(d.post.lot) orelse return cancel(s, a);
     if (line.stops.len == 0) return cancel(s, a);
     const to = if (d.next_stop != 0 and line.index(d.next_stop) != null) d.next_stop else line.next(d.stop) orelse line.stops[0];

@@ -127,6 +127,13 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
     try t.expectEqual(0, host.missing());
     host.frame(.{}, null, orbit);
     host.frame(.{}, &s, orbit);
+    var captions = @import("viewer/audio.zig").Audio{};
+    defer captions.deinit();
+    captions.initText(t.allocator, t.io, assets());
+    captions.frame(.{}, &s, orbit);
+    try t.expect(!captions.enabled());
+    try t.expect(captions.ctx.?.decoder.snd == null);
+    for (captions.ctx.?.bank.cues) |clip| try t.expectEqual(0, clip.samples.len);
     host.event(.{ .kind = .objective, .tick = s.time.tick });
     host.advice("escape", 1);
     host.advice("loose", 2);
@@ -166,6 +173,11 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
             const reply = index.reply(&s, person.handle, 1, "guest").?;
             try t.expect(reply.then == null);
             try t.expectEqualStrings(reply.first.text, host.reply(&s, person.handle, "guest").?);
+            try t.expectEqualStrings(first.subtitle(&buf), captions.reply(&s, person.handle, "guest_first").?);
+            try t.expectEqualStrings(reply.first.text, captions.reply(&s, person.handle, "guest").?);
+            captions.frame(.{}, null, orbit);
+            captions.frame(.{}, &s, orbit);
+            try t.expectEqualStrings(first.subtitle(&buf), captions.reply(&s, person.handle, "guest_first").?);
         }
     }
     if (!mixed) return error.MissingMixedParty;

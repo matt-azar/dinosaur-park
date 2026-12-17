@@ -43,11 +43,12 @@ const Context = struct {
     important: [2][7]u64 = @splat(@splat(0)),
     missing: usize = 0,
 
-    fn create(a: Allocator, io: std.Io, root: Text) !*Context {
+    fn create(a: Allocator, io: std.Io, root: Text, play_sound: bool) !*Context {
         const self = try a.create(Context);
         errdefer a.destroy(self);
-        self.* = .{ .decoder = try files.Decoder.init(a, io, root) };
+        self.* = .{ .decoder = if (play_sound) try files.Decoder.init(a, io, root) else try files.Decoder.textOnly(a, io, root) };
         self.index = speech.Index.init(&self.decoder) catch null;
+        if (!play_sound) return self;
         const count = self.bank.load(&self.decoder);
         self.missing = self.bank.cues.len - count;
         if (count == 0 and self.index == null) return self;
@@ -195,11 +196,6 @@ const Context = struct {
     }
 
     fn advance(self: *Context, settings: sound.Settings, sim: ?*Simulation, orbit: anytype) void {
-        if (!self.active) return;
-        const now = sdl.SDL_GetTicksNS();
-        const dt: f32 = if (self.previous == 0) 0 else @min(1, @as(f32, @floatFromInt(now -| self.previous)) / std.time.ns_per_s);
-        self.previous = now;
-        self.settings = settings;
         if (self.observer.park_id != null and (sim == null or self.observer.park_id != sim.?.input.seed or self.observer.tick > sim.?.time.tick)) {
             self.turns.clearRetainingCapacity();
             self.last = @splat(null);
@@ -209,6 +205,16 @@ const Context = struct {
             self.next_advice = 0;
             self.advice_count = 0;
         }
+        if (!self.active) {
+            // Text still has per-person turns when no stream exists.
+            self.observer.park_id = if (sim) |s| s.input.seed else null;
+            self.observer.tick = if (sim) |s| s.time.tick else 0;
+            return;
+        }
+        self.settings = settings;
+        const now = sdl.SDL_GetTicksNS();
+        const dt: f32 = if (self.previous == 0) 0 else @min(1, @as(f32, @floatFromInt(now -| self.previous)) / std.time.ns_per_s);
+        self.previous = now;
         const f = self.observer.observe(&self.queue, settings, sim, orbit, dt);
         if (sim) |s| self.headlines(s);
         if (sim == null or !settings.manager_voice or settings.mute) self.advice_count = 0;
@@ -240,7 +246,14 @@ pub const Audio = struct {
 
     pub fn init(self: *Audio, a: Allocator, io: std.Io, root: Text) void {
         if (self.ctx != null) return;
-        self.ctx = Context.create(a, io, root) catch return;
+        self.ctx = Context.create(a, io, root, true) catch return;
+    }
+
+    /// --mute keeps the dialogue catalog without loading a codec, a sound
+    /// clip, the music bank or opening a device.
+    pub fn initText(self: *Audio, a: Allocator, io: std.Io, root: Text) void {
+        if (self.ctx != null) return;
+        self.ctx = Context.create(a, io, root, false) catch return;
     }
 
     pub fn deinit(self: *Audio) void {
@@ -266,6 +279,7 @@ pub const Audio = struct {
 
     pub fn event(self: Audio, e: events.Event) void {
         const ctx = self.ctx orelse return;
+        if (!ctx.active) return;
         ctx.observer.event(e);
         if (e.kind == .hired) {
             if (std.mem.eql(u8, e.detail, "manager")) ctx.hello[0] = true;

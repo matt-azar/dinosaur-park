@@ -148,7 +148,12 @@ pub const Cabin = struct {
 
     // An older checkpoint can have passengers but no manifest yet.
     pub fn prepare(c: *Cabin, s: *const Sim, d: *const Duty) void {
-        if (c.generation == 0) c.update(s, d, .bus);
+        if (c.generation != 0) return;
+        // Riders on the way out still refer to this vehicle. If they
+        // emptied the cabin there are no older assignments to rebuild.
+        if (s.ops.find(d.person).?.exiting.generation != 0) {
+            c.generation = d.person.generation;
+        } else c.update(s, d, .bus);
     }
 
     pub fn employee(c: *Cabin, s: *const Sim, d: *const Duty, h: Handle) void {
@@ -159,7 +164,7 @@ pub const Cabin = struct {
         c.assign(.bus, &group);
     }
 
-    pub fn board(c: *Cabin, s: *Sim, d: *const Duty, p: *Party, manual: bool) void {
+    pub fn board(c: *Cabin, s: *Sim, d: *const Duty, p: *Party) void {
         c.prepare(s, d);
         const reg = &s.population.?.registry;
         var group = Group{ .salt = reg.read(p.leader()).?.number };
@@ -167,7 +172,6 @@ pub const Cabin = struct {
             for (p.people()) |member| if (member.age == age) group.add(member.handle);
         }
         c.assign(.bus, &group);
-        if (manual) return;
         const frame = doors.Frame.init(s, d);
         for (p.people()) |member| {
             const row = member.row(&s.visitors);
@@ -176,17 +180,43 @@ pub const Cabin = struct {
         }
     }
 
-    pub fn leave(c: *Cabin, s: *const Sim, d: *const Duty, p: *Party, leaving: usize) void {
-        c.prepare(s, d);
-        for (p.people(), 0..) |member, n| {
-            c.crossing[c.locate(member.handle).?] = stairs.Walk.leave(n, n + leaving);
-        }
+    pub fn countRiders(c: *const Cabin) u16 {
+        if (c.generation == 0) return 0;
+        var n: u16 = 0;
+        for (c.places) |slot| n += @intFromBool(slot != null);
+        return n;
     }
 
-    pub fn schedule(c: *Cabin, now: u64, exiting: bool) void {
+    /// Keep the place that each traveller is walking from separately
+    /// so the very same seat is free to book for the next leg.
+    pub fn leave(c: *Cabin, s: *const Sim, d: *const Duty, outbound: *Cabin, p: *Party, leaving: usize) bool {
+        c.prepare(s, d);
+        for (p.people()) |member| {
+            if (outbound.places[c.locate(member.handle).?] != null) return false;
+        }
+        outbound.generation = d.person.generation;
+        for (p.people(), 0..) |member, n| {
+            const i = c.locate(member.handle).?;
+            outbound.places[i] = member.handle;
+            outbound.crossing[i] = stairs.Walk.leave(n, n + leaving);
+            c.release(member.handle);
+        }
+        return true;
+    }
+
+    pub fn clearAt(c: *const Cabin, now: u64) u64 {
+        var earliest = now + doors.swing;
+        if (c.generation != 0) for (c.crossing, 0..) |entry, i| {
+            if (entry) |w| earliest = @max(earliest, w.clearAt(i));
+        };
+        return earliest;
+    }
+
+    pub fn schedule(c: *Cabin, now: u64, after: ?*const Cabin) void {
         var order: [doors.capacity]usize = undefined;
         var n: usize = 0;
-        var earliest = now + doors.swing;
+        const exiting = after == null;
+        var earliest = if (after) |departing| departing.clearAt(now) else now + doors.swing;
         for (c.crossing, 0..) |entry, i| {
             const w = entry orelse continue;
             if (w.exiting != exiting) continue;
@@ -200,7 +230,7 @@ pub const Cabin = struct {
             n += 1;
         }
         for (order[0..n], 0..) |seat, i| {
-            c.crossing[seat].?.start = @min(now + doors.last_exit, earliest + doors.exitDelay(i) - doors.swing);
+            c.crossing[seat].?.start = @min(now + doors.limit, earliest + doors.exitDelay(i) - doors.swing);
         }
     }
 
@@ -226,12 +256,13 @@ pub const Cabin = struct {
         c.generation = 0;
     }
 
-    pub fn validate(c: *const Cabin, s: *const Sim, d: *const Duty) !void {
+    pub fn validate(c: *const Cabin, s: *const Sim, d: *const Duty, exiting: bool) !void {
         const reg = &s.population.?.registry;
         var count: usize = 0;
         for (c.places, c.crossing, 0..) |slot, w, i| {
             if (slot) |h| {
                 if (h.kind != .staff and h.kind != .guest) return error.InvalidBoarding;
+                if (exiting and (w == null or s.ops.find(d.person).?.cabin.contains(h))) return error.InvalidBoarding;
                 if (c.locate(h).? != i) return error.InvalidBoarding;
                 const e = reg.read(h) orelse return error.InvalidBoarding;
                 if (e.vehicle == null or !e.vehicle.?.eql(d.person) or e.visible) return error.InvalidBoarding;
@@ -239,12 +270,12 @@ pub const Cabin = struct {
             }
             if (w) |walk| {
                 if (slot == null or slot.?.kind != .guest or d.phase != .calling or
-                    walk.start == 0 or walk.start > s.time.tick +| doors.last_exit or
+                    walk.exiting != exiting or walk.start == 0 or walk.start > s.time.tick +| doors.limit or
                     @abs(walk.x) > 8192 or @abs(walk.z) > 8192) return error.InvalidBoarding;
             }
         }
         if (count == 0 and c.generation == 0) return;
-        if (count == 0 or count > d.seats or d.post.role != .bus or c.generation != d.person.generation) return error.InvalidBoarding;
+        if (count == 0 or (!exiting and count > d.seats) or d.post.role != .bus or c.generation != d.person.generation) return error.InvalidBoarding;
     }
 
     pub fn checkParty(c: *const Cabin, p: *Party, ride_leg: Trip) !void {
@@ -255,7 +286,7 @@ pub const Cabin = struct {
             if (moving != (c.crossing[i] != null)) return error.InvalidBoarding;
             if (c.crossing[i]) |w| {
                 if (w.exiting != (ride_leg.phase == .alighting) or w.start < ride_leg.from or
-                    w.start > ride_leg.from +| doors.last_exit) return error.InvalidBoarding;
+                    w.start > ride_leg.from +| doors.limit) return error.InvalidBoarding;
             }
         }
     }

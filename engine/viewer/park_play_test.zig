@@ -94,7 +94,7 @@ fn place(s: anytype, id: []const u8, x: u16, z: u16, turn: u2) !void {
             try press(s, .rotate);
         }
         const size = @import("../building_site.zig").dimensions(&data.buildings[index], turn);
-        try stroke(s, .{ x + size[0] / 2, z + size[1] / 2 }, null);
+        try stroke(s, .{ x + (size[0] - 1) / 2, z + (size[1] - 1) / 2 }, null);
         if (s.world.buildings.at(data, x, z) == null) return error.MissedSite;
         return;
     }

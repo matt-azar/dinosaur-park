@@ -82,7 +82,7 @@ fn needsPath(b: *const Building) bool {
     };
 }
 
-const Way = enum { path, road, track, ground };
+const Way = enum { path, road, track, ground, path_site };
 
 fn fenced(source: anytype, i: usize, side: u8, n: usize) bool {
     // i lies outside the footprint. A barrier on its near edge blocks the door.
@@ -107,6 +107,7 @@ fn usable(source: anytype, i: usize, comptime way: Way) bool {
     const z: i64 = @intCast(i / n);
     return switch (way) {
         .path => source.isVisitorCell(x, z),
+        .path_site => source.isStaffCell(x, z),
         .road => source.isRoad(x, z) and source.isDrivable(x, z),
         .track => source.isTrack(x, z) and source.isDrivable(x, z),
         .ground => source.isWalkable(x, z),
@@ -204,26 +205,66 @@ fn mark(g: *Grid, b: *const Building, r: Rect, present: bool) void {
     }
 }
 
-pub fn place(grid: *Grid, b: *const Building, site: Site) !void {
-    const n: usize = grid.h.n;
-    const r = Rect.init(n, b, site) orelse return error.InvalidBuildingSite;
+/// Probe just the cells under the cursor on the live map, or compute
+/// the exact foundation mean in a construction draft. Ignore the old
+/// footprint only while dragging that building to another site.
+fn floor(source: anytype, r: Rect, moving: ?Rect) !f64 {
+    const draft = @TypeOf(source) == *const Grid;
+    const n: usize = if (draft) source.h.n else @intCast(source.n);
     var lo = std.math.inf(f64);
     var hi = -std.math.inf(f64);
     var sum: f64 = 0;
     for (r.z..r.z + r.d) |z| {
         for (r.x..r.x + r.w) |x| {
             const i = z * n + x;
-            if (grid.built[i] | grid.path[i] | grid.road[i] | grid.track[i] | grid.bridge[i] | grid.water[i] != 0)
-                return error.BuildingSiteBlocked;
-            if ((x > r.x and grid.hp_v[i + z] > 0) or (z > r.z and grid.hp_h[i] > 0))
-                return error.FenceThroughBuilding;
-            const h = grid.height(i);
+            if (draft) {
+                if (source.built[i] | source.path[i] | source.road[i] | source.track[i] | source.bridge[i] | source.water[i] != 0)
+                    return error.BuildingSiteBlocked;
+            } else {
+                const old = if (moving) |o| x >= o.x and x < o.x + o.w and z >= o.z and z < o.z + o.d else false;
+                if (!old and (source.flags[i] & (park.map.BUILT | park.map.PATH | park.map.ROAD | park.map.TRACK | park.map.WATER) != 0 or source.bridge[i] != 0))
+                    return error.BuildingSiteBlocked;
+            }
+            if ((x > r.x and fenced(source, i, 1, n)) or (z > r.z and fenced(source, i, 0, n))) return error.FenceThroughBuilding;
+            const h = if (draft) source.height(i) else source.cellHeight(@intCast(x), @intCast(z));
             lo = @min(lo, h);
             hi = @max(hi, h);
             sum += h;
         }
     }
     if (hi - lo >= 2.5) return error.BuildingSiteTooSteep;
+    return sum / @as(f64, @floatFromInt(r.w * r.d));
+}
+
+/// BuildTool.held_origin puts the cursor on the first of the middle
+/// two cells when a side has even length.
+pub fn held(b: *const Building, x: u16, z: u16, turn: u8) Site {
+    const w, const d = dimensions(b, turn);
+    return .{ .x = x -| (w - 1) / 2, .z = z -| (d - 1) / 2, .rotation = turn };
+}
+
+/// From the player's chosen turn, look clockwise for a legal front.
+/// Keep the chosen turn for open sites, symmetric buildings and bad sites.
+pub fn fitTurn(m: *const Map, b: *const Building, x: u16, z: u16, turn: u8, old: ?Site) u8 {
+    const road = b.kind == .bus_stop or b.kind == .bus_depot;
+    if (!road and (!needsPath(b) or b.any_side)) return turn;
+    const n: usize = @intCast(m.n);
+    const moving = if (old) |v| Rect.init(n, b, v) else null;
+    for (0..4) |delta| {
+        const next = (turn + @as(u8, @intCast(delta))) % 4;
+        const r = Rect.init(n, b, held(b, x, z, next)) orelse continue;
+        if (road and find(m, r, .road, true) < 0) continue;
+        if (needsPath(b) and find(m, r, .path_site, !road) < 0) continue;
+        _ = floor(m, r, moving) catch continue;
+        return next;
+    }
+    return turn;
+}
+
+pub fn place(grid: *Grid, b: *const Building, site: Site) !void {
+    const n: usize = grid.h.n;
+    const r = Rect.init(n, b, site) orelse return error.InvalidBuildingSite;
+    const mean = try floor(@as(*const Grid, grid), r, null);
     const gate = try checkAccess(grid, b, r);
     const was_path = if (gate) |i| grid.path[i] else 0;
     errdefer if (gate) |i| {
@@ -242,7 +283,6 @@ pub fn place(grid: *Grid, b: *const Building, site: Site) !void {
             for (r.x..r.x + r.w) |x| try fence.checkCell(grid, x, z);
         }
     }
-    const mean = sum / @as(f64, @floatFromInt(r.w * r.d));
     try terrain.apply(grid, .level, r.x, r.z, r.w, r.d, mean);
     mark(grid, b, r, true);
     if (gate) |i| grid.tree[i] = 0;

@@ -112,6 +112,8 @@ pub fn pick(s: *const Sim, a: *const Actor) Job {
             return .{};
         },
         .bus => {
+            if (@import("bus_doors.zig").holding(s, d))
+                return .{ .text = if (a.exiting.generation != 0) "Passengers getting off" else "Passengers boarding" };
             const stop = @import("bus_driver.zig").exchange(s, a);
             if (stop) |call| if (call.off + call.on != 0)
                 return .{ .text = if (stopped) "Doors opening" else "Stop for passengers" };

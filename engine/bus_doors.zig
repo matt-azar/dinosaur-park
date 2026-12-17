@@ -12,6 +12,7 @@ const manual = @import("vehicle_manual.zig");
 const HZ = clock.HZ;
 pub const dwell = 4 * HZ;
 pub const swing = (6 * HZ + 9) / 10;
+pub const manual_dwell = swing + HZ;
 pub const limit = 45 * HZ;
 pub const capacity = 22;
 pub const last_exit = exitDelay(capacity - 1);
@@ -21,7 +22,7 @@ pub fn exitDelay(index: u64) u64 {
 }
 
 pub fn holding(s: *const Sim, d: *const rec.Duty) bool {
-    if (d.seats == 0) return false;
+    if (d.phase != .calling) return false;
     for (s.ops.rides.items) |ride| {
         if (ride.phase == .boarding or ride.phase == .alighting) {
             if (ride.carrier.?.eql(d.person)) return true;
@@ -36,7 +37,7 @@ pub fn openness(s: *const Sim, d: *const rec.Duty) f64 {
     const owner = manual.active(s, d.person);
     if (owner and !manual.stopped(s)) return 0;
     const opening = if (owner) d.until else d.until -| dwell;
-    const remaining = if (owner) swing else d.until -| now;
+    const remaining = if (owner) (d.until +| manual_dwell) -| now else d.until -| now;
     return @as(f64, @floatFromInt(@min(swing, remaining, now -| opening))) / @as(f64, @floatFromInt(swing));
 }
 

@@ -9,7 +9,8 @@ const visits = @import("visitor_records.zig");
 
 fn post(s: *Simulation, worker_actor: *const records.Actor) !void {
     const d = &worker_actor.duty;
-    try worker_actor.cabin.validate(s, d);
+    try worker_actor.cabin.validate(s, d, false);
+    try worker_actor.exiting.validate(s, d, true);
     if (!worker_actor.passenger.valid(s, worker_actor)) return error.InvalidDispatch;
     const worker = s.population.?.registry.get(d.person) orelse return error.MissingEmployee;
     if (worker.vehicle != null or worker.number != @import("staff_roster.zig").number(d.post, d.shift)) return error.InvalidRoster;
@@ -239,7 +240,8 @@ pub fn validate(s: *Simulation) !void {
             if (ride.carrier) |h| {
                 const a = s.ops.find(h) orelse return error.InvalidBoarding;
                 if (ride.phase == .boarding and a.duty.stop != ride.board) return error.InvalidBoarding;
-                try a.cabin.checkParty(p, ride);
+                const manifest = if (ride.phase == .alighting) &a.exiting else &a.cabin;
+                try manifest.checkParty(p, ride);
             }
             trips -= 1;
         }
@@ -247,6 +249,6 @@ pub fn validate(s: *Simulation) !void {
     if (commuters != 0 or trips != 0) return error.InvalidBoarding;
     for (s.ops.actors.items) |*a| {
         const d = &a.duty;
-        if (d.person.kind == .vehicle and seats[d.person.index] != d.seats) return error.InvalidBoarding;
+        if (d.person.kind == .vehicle and seats[d.person.index] != d.seats + a.exiting.countRiders()) return error.InvalidBoarding;
     }
 }

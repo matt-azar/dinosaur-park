@@ -1121,7 +1121,7 @@ test "a commuter crosses a shuttle doorway through a save with guests and can ha
     const exit_at = commute(s, staff).?.from;
     try t.expect(exit_at >= s.time.tick + doors.swing);
     while (s.time.tick < exit_at + 2) try s.step();
-    const out = &s.ops.find(bus).?.cabin;
+    const out = &s.ops.find(bus).?.exiting;
     try t.expect(out.places[seat].?.eql(h) and out.crossing[seat].?.exiting);
     try t.expect(!out.contains(staff));
     const leaving = s.population.?.registry.get(staff).?;
@@ -1136,5 +1136,87 @@ test "a commuter crosses a shuttle doorway through a save with guests and can ha
     try resumePark(s, exiting);
     while (s.time.tick < end) try s.step();
     try t.expectEqualDeep(digest, try s.digest(t.allocator));
+    try ops.validate(s);
+}
+
+fn waitingGroup(s: *sim.Simulation, i: usize, from: u32, to: u32) !u32 {
+    const p = &s.visits.parties.items[i];
+    const route = s.network.transfer(from, to).?;
+    const platform = s.network.stop(from).?.walk;
+    @import("vehicle_travel.zig").place(s, p, @import("staff_walk.zig").center(&park.world.get().map, platform), null);
+    p.goal = .{ .cell = s.network.stop(to).?.walk };
+    p.phase = .transit;
+    p.queued = s.time.tick;
+    p.due = s.time.tick + 120 * @import("clock.zig").HZ;
+    @import("visitor_people.zig").mode(s, p, park.guests.S_WAIT_BUS, 120, false);
+    try s.ops.rides.append(s.allocator, .{ .party = p.id, .board = from, .alight = route.alight, .final = to, .line = route.line, .phase = .waiting, .from = s.time.tick, .version = s.input.graph_version });
+    return p.id;
+}
+
+test "owner shuttle books the opposite party during a live exit and restarts early through a save" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const first_person = try firstCouple(s);
+    try s.submit(.{ .staff = .{ .role = .bus_depot, .count = 1 } });
+    const h = s.ops.at(31, 0).?.duty.person;
+    const start = try waitingGroup(s, 0, 32, 33);
+    const back = try waitingGroup(s, 1, 33, 32);
+    const second_person = s.visits.party(back).?.leader();
+    const walk = @import("staff_walk.zig");
+    const bus = s.population.?.registry.get(h).?;
+    walk.place(bus, walk.center(&park.world.get().map, s.network.stop(32).?.road));
+    const a = s.ops.find(h).?;
+    a.duty.motor.yaw = 0;
+    a.duty.motor.oriented = true;
+    try s.submit(.{ .owner = .{ .take = h } });
+    for (0..16) |_| try s.step();
+    try t.expectEqual(.boarding, s.ops.inTransit(start).?.phase);
+    try t.expect(a.cabin.contains(first_person));
+    // The two stops share a straight stretch of road. Accelerate away
+    // before the party is seated, brake and stop at the far platform.
+    try s.submit(.{ .owner = .{ .move = .{ .forward = 1, .ticks = 132 } } });
+    for (0..132) |_| try s.step();
+    try t.expectEqual(.aboard, s.ops.inTransit(start).?.phase);
+    try t.expectEqual(2, s.ops.stats.boardings);
+    try s.submit(.{ .owner = .{ .move = .{ .forward = -1, .ticks = 35 } } });
+    for (0..48) |_| try s.step();
+    const d = &s.ops.find(h).?.duty;
+    try t.expectEqual(33, d.stop);
+    try t.expectEqual(.alighting, s.ops.inTransit(start).?.phase);
+    try t.expectEqual(.boarding, s.ops.inTransit(back).?.phase);
+    try t.expect(s.ops.find(h).?.exiting.contains(first_person));
+    var prompt: [128]u8 = undefined;
+    try t.expectEqualStrings("Passengers getting off", @import("vehicle_manual.zig").prompt(s, h, &prompt));
+    try t.expect(!s.ops.find(h).?.cabin.contains(first_person));
+    try t.expect(s.ops.find(h).?.cabin.contains(second_person));
+    try t.expectEqual(s.visits.party(back).?.size, d.seats);
+    const clear = s.ops.find(h).?.exiting.clearAt(0);
+    for (s.ops.find(h).?.cabin.crossing) |entry| if (entry) |w| {
+        try t.expect(w.start >= clear);
+    };
+    try ops.validate(s);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    const paid = s.ops.stats.boardings;
+    const end = s.time.tick + 280;
+    while (s.time.tick < end) try s.step();
+    try t.expect(s.ops.inTransit(start) == null);
+    try t.expectEqual(.aboard, s.ops.inTransit(back).?.phase);
+    try t.expectEqual(0, @import("bus_doors.zig").openness(s, &s.ops.find(h).?.duty));
+    const digest = try s.digest(t.allocator);
+    try resumePark(s, saved);
+    while (s.time.tick < end) try s.step();
+    try t.expectEqualDeep(digest, try s.digest(t.allocator));
+    // Taking off in the middle of the exchange must release the first
+    // party at this stop and preserve the second with no extra boarding.
+    try resumePark(s, saved);
+    try s.submit(.{ .owner = .{ .move = .{ .forward = -1, .ticks = 12 } } });
+    for (0..12) |_| try s.step();
+    try t.expect(s.ops.inTransit(start) == null);
+    try t.expectEqual(.aboard, s.ops.inTransit(back).?.phase);
+    try t.expect(s.population.?.registry.read(first_person).?.vehicle == null);
+    try t.expect(s.population.?.registry.read(second_person).?.vehicle.?.eql(h));
+    try t.expectEqual(paid, s.ops.stats.boardings);
     try ops.validate(s);
 }
