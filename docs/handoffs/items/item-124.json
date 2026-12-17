@@ -24,9 +24,14 @@
     "src/game/openings/showcase.zig"
   ],
   "risk": "simulation",
-  "next": "Complete the ReleaseSafe suite and verify the Linux and web packages",
+  "next": "Verify the installed Linux package and finish the headless scenario run.",
   "checkpoint": {
-    "revision": "8a45ef6b1e6377d2414ccd97c7c75ebfc440cf90",
-    "checks": "618 Debug tests, four Linux viewer checks, matched saves and events on both Showcase saves and two reserves, verified lobby and restaurant sequences"
+    "revision": "eac98a891f7c5f42aed4811054478cec64ce4bde",
+    "checks": "621 tests passed in Debug and ReleaseSafe, all three Showcase saves traced for 7200 ticks, four exact save and event comparisons, 57 Linux viewer interactions, web save and backup verified in IndexedDB."
+  },
+  "review": {
+    "by": "Codex@dellpc-parity-review",
+    "summary": "Integrated pass. No actionable issues across gameplay, saves and graphics. Checked the separate manual confirmation and preserved backup ownership, real camera captures, indoor stride evidence, bounded swimmer search with sole-exit fallback and four byte-for-byte restart comparisons including 2111 reserve helper chunks.",
+    "revision": "eac98a891f7c5f42aed4811054478cec64ce4bde"
   }
 }
