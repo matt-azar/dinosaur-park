@@ -228,6 +228,7 @@ pub fn embark(s: *Simulation, d: *records.Duty, line: u32) void {
         d.seats += n;
         if (ride.commuter == null) {
             const p = s.visits.party(ride.party).?;
+            for (p.members[0..p.size]) |passenger| s.scenario.rider(passenger.handle);
             @import("visitor_service.zig").waited(s, p);
             people.mode(s, p, g.S_RIDE, 0, true);
         } else s.ops.stats.bus_staff += 1;

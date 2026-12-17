@@ -1,0 +1,273 @@
+//! One short challenge shares the ordinary world's clock, economy, wildlife,
+//! controls and persistence. A mission is checkpointed for creation and
+//! editing only. A player may continue a completed exercise as a normal park.
+const std = @import("std");
+const park = @import("park");
+const Simulation = @import("simulation.zig").Simulation;
+const Catalog = @import("catalog.zig").Catalog;
+const entities = @import("entities.zig");
+const events = @import("events.zig");
+const codec = @import("visitor_codec.zig");
+const island = @import("island.zig");
+const weather = @import("weather.zig");
+const clock = @import("clock.zig");
+const HZ = clock.HZ;
+const exercise = @import("exercise.zig");
+const missions = @import("mission.zig");
+const Text = []const u8;
+
+pub const Id = @import("scenarios/list.zig").Id;
+pub const Definition = @import("scenarios/list.zig").Definition;
+pub const list = @import("scenarios/list.zig").all;
+pub const Input = @import("owner.zig").Input;
+pub const Status = enum { ready, running, won, lost, editing };
+pub const Reason = enum {
+    none,
+    time,
+    debt,
+    deaths,
+    escape,
+    loose,
+    owner_died,
+    animal_died,
+    stray_died,
+    pub fn label(reason: Reason) Text {
+        return switch (reason) {
+            .none => "",
+            .time => "Time ran out.",
+            .debt => "The park went too far into debt.",
+            .deaths => "Too many guests were killed.",
+            .escape => "The Tyrannosaurus escaped.",
+            .loose => "A dinosaur stayed loose for over 150 seconds.",
+            .owner_died => "You died.",
+            .animal_died => "Your animal died.",
+            .stray_died => "Jessica died.",
+        };
+    }
+};
+pub const Action = union(enum) {
+    begin,
+    playtest,
+    spawn: i32,
+    goal: i32,
+    input: Input,
+    interact,
+    feed,
+    drink,
+    rescue,
+    relocate,
+    catch_owner,
+
+    pub fn validate(action: Action) !void {
+        switch (action) {
+            .goal, .spawn => |cell| if (cell < 0) return error.InvalidScenarioCell,
+            .input => |i| if (!i.valid()) return error.InvalidOwnerMotion,
+            else => {},
+        }
+    }
+};
+
+pub const State = struct {
+    id: Id = .none,
+    status: Status = .running,
+    reason: Reason = .none,
+    elapsed: u64 = 0,
+    practice: bool = false,
+    spawn: i32 = -1,
+    goal: i32 = -1,
+    hold: u64 = 0,
+    loose: u64 = 0,
+    riders: u8 = 0,
+    seen: [40]u64 = @splat(0),
+    subject: ?entities.Handle = null,
+    stock: u32 = 0,
+    input: Input = .{ .ticks = 0 },
+    phase: enum { find, settling, waiting } = .find,
+    remaining: u32 = 0,
+    attempts: u8 = 4,
+    fix_x: f64 = 0,
+    fix_z: f64 = 0,
+    radius: f64 = 0,
+    next: u64 = 0,
+    runner: Runner = .{},
+
+    pub const Runner = struct {
+        x: f64 = 0,
+        z: f64 = 0,
+        yaw: f64 = 0,
+        speed: f64 = 0,
+        pressure: f64 = 0,
+        caught: bool = false,
+    };
+
+    pub fn mission(self: *const State) bool {
+        return self.id.mission();
+    }
+    pub fn playingAnimal(self: *const State) bool {
+        return (self.id == .rex or self.id == .pig) and self.status != .editing;
+    }
+    pub fn locked(self: *const State) bool {
+        return self.id != .none and self.status == .ready or (self.mission() and self.status != .running and self.status != .editing);
+    }
+
+    // Count a unique visitor lifetime, not a boarding. Forty is the goal.
+    // Saving this set prevents a reload before a transfer scoring it twice.
+    pub fn rider(self: *State, h: entities.Handle) void {
+        if (self.id != .transit or self.status != .running or self.riders >= self.seen.len or h.kind != .guest) return;
+        const key = @as(u64, h.generation) << 32 | h.index;
+        for (self.seen[0..self.riders]) |previous| if (previous == key) return;
+        self.seen[self.riders] = key;
+        self.riders += 1;
+    }
+    pub fn write(self: *const State, w: *std.Io.Writer) !void {
+        if (self.id != .none) try codec.put(w, self.*);
+    }
+    pub fn restore(bytes: []const u8) !State {
+        if (bytes.len == 0) return .{};
+        var reader = std.Io.Reader.fixed(bytes);
+        const state = try codec.take(State, &reader);
+        if (reader.bufferedLen() != 0 or state.id == .none or state.riders > state.seen.len or
+            state.hold > state.elapsed or state.loose > state.elapsed or state.attempts > 4 or
+            state.remaining > 120 * HZ or state.radius < 0 or state.radius > 90 or !state.input.valid() or
+            (state.status == .lost) != (state.reason != .none)) return error.InvalidScenario;
+        for (state.seen, 0..) |key, i| {
+            if (i >= state.riders) {
+                if (key != 0) return error.InvalidScenario;
+                continue;
+            }
+            if (key >> 32 == 0 or @as(u32, @truncate(key)) >= 32768) return error.InvalidScenario;
+            for (state.seen[0..i]) |prior| if (key == prior) return error.InvalidScenario;
+        }
+        return state;
+    }
+};
+
+pub fn validate(s: *const Simulation) !void {
+    const st = &s.scenario;
+    if (st.id == .none) return;
+    const required: island.Mode = if (st.mission()) .mission else .exercise;
+    if (s.catalog == null or s.population == null or s.progress.mode != required or st.elapsed > s.time.tick) return error.InvalidScenario;
+    const map = &park.world.get().map;
+    if (map.n != st.id.definition().size or st.spawn < 0 or st.spawn >= map.n * map.n) return error.InvalidScenario;
+    if (st.id == .summit and (st.goal < 0 or st.goal >= map.n * map.n)) return error.InvalidScenarioCell;
+    if (st.id != .transit and st.riders != 0) return error.InvalidScenario;
+    if (st.subject) |h| if (h.kind != .dinosaur or h.generation == 0 or h.index >= 8192) return error.InvalidScenario;
+    if (st.id == .pig and st.stock == 0) return error.InvalidScenario;
+    if ((st.id == .stray or st.id == .rex) and st.subject == null) return error.InvalidScenario;
+}
+
+pub fn forecast(s: *const Simulation, tick: u64, alpha: f64) weather.State {
+    const ticks = @import("economy.zig").dayTicks(s.catalog.?.data());
+    var state = weather.at(s.input.seed, tick, alpha, ticks);
+    if (s.scenario.id != .storm_season or s.scenario.status == .editing) return state;
+    for (s.scenario.id.definition().storms) |storm| {
+        const start_tick = (storm.day - 1) * ticks + (ticks * storm.pct + 99) / 100;
+        const stop = start_tick + @as(u64, storm.seconds) * HZ;
+        if (tick + 25 * HZ < start_tick or tick > stop + 18 * HZ) continue;
+        if (s.scenario.status != .running and start_tick > s.scenario.elapsed) continue;
+        const severe = storm.intensity >= 0.9;
+        const kind: weather.Kind = if (severe) .severe else .storm;
+        state.warning = null;
+        if (tick < start_tick) {
+            state.kind = .cloudy;
+            state.warning = kind;
+            state.cloud = @floatCast(@min(1, (@as(f64, @floatFromInt(tick + 25 * HZ - start_tick)) + alpha) / (10 * HZ)));
+        } else if (tick < stop) {
+            state.rain_start = start_tick;
+            state.kind = kind;
+            state.severe = severe;
+            state.cloud = 1;
+            state.rain = @floatCast(@min(storm.intensity, (@as(f64, @floatFromInt(tick - start_tick)) + alpha) / (8 * HZ)));
+        } else {
+            const after = (@as(f64, @floatFromInt(tick - stop)) + alpha) / HZ;
+            state.rain = @floatCast(@max(0, storm.intensity - after / 8));
+            state.cloud = @floatCast(@min(1, (18 - after) / 10));
+            state.kind = .cloudy;
+            state.severe = state.rain > 0.5 and severe;
+        }
+        break;
+    }
+    return state;
+}
+
+pub fn restrict(s: *const Simulation, action: @import("command.zig").Action) !void {
+    const st = &s.scenario;
+    if (st.id == .none or action == .scenario or action == .marker) return;
+    if (st.locked()) return error.ScenarioPaused;
+    if (!st.mission() or st.status == .editing) return;
+    if (action == .owner and !st.playingAnimal()) switch (action.owner) {
+        .move, .view, .use => return,
+        else => {},
+    };
+    return error.MissionRestricted;
+}
+
+pub fn start(a: std.mem.Allocator, catalog: *const Catalog, id: Id, edit: bool) !island.Island {
+    if (id == .none) return error.UnknownScenario;
+    const def = id.definition();
+    var rules = if (id.mission()) null else try exercise.rules(a, catalog, def);
+    defer if (rules) |*r| r.deinit();
+    var result = try island.createMode(a, if (rules) |*r| r else catalog, def.seed, def.size, if (id.mission()) .mission else .exercise);
+    const source = result.bytes;
+    defer a.free(source);
+    var s = try Simulation.init(try @import("format.zig").Capture.parse(result.bytes), a);
+    defer s.deinit();
+    s.scenario = .{ .id = id, .status = if (edit) .editing else .ready, .spawn = @intCast(result.landing), .practice = edit };
+    if (id.mission()) try missions.setup(&s) else try exercise.setup(&s);
+    s.time.pause();
+    s.events = .{};
+    try validate(&s);
+    const bytes = try s.checkpoint(a);
+    result.bytes = bytes;
+    return result;
+}
+
+pub fn apply(s: *Simulation, action: Action, id: u64, event: *events.Event) !void {
+    try action.validate();
+    const st = &s.scenario;
+    if (st.id == .none) return error.NoScenario;
+    switch (action) {
+        .begin => {
+            if (st.status != .ready) return error.ScenarioAlreadyStarted;
+            if (st.mission()) try missions.enter(s);
+            st.status = .running;
+            s.time.unpause();
+        },
+        .playtest => {
+            if (st.status != .editing) return error.ScenarioEditorRequired;
+            if (st.mission()) try missions.prepare(s) else try exercise.prepare(s);
+            st.status = .ready;
+            s.time.pause();
+        },
+        .spawn, .goal => |cell| {
+            if (!st.mission() or st.status != .editing) return error.ScenarioEditorRequired;
+            if (action == .goal and st.id != .summit) return error.FlagMissionRequired;
+            const m = &park.world.get().map;
+            if (cell >= m.n * m.n) return error.InvalidScenarioCell;
+            const x, const z = .{ @rem(cell, m.n), @divTrunc(cell, m.n) };
+            if (!m.isWalkable(x, z) or m.isWater(x, z) or m.treeAt(x, z) != 0) return error.FindOpenGround;
+            if (action == .spawn) st.spawn = cell else st.goal = cell;
+        },
+        else => {
+            if (!st.mission() or st.status != .running) return error.MissionRequired;
+            try missions.control(s, action);
+        },
+    }
+    event.* = .{ .kind = .scenario_changed, .tick = s.time.tick, .id = id, .detail = @tagName(action) };
+}
+
+pub fn finish(s: *Simulation, reason: Reason) void {
+    const st = &s.scenario;
+    if (st.status != .running) return;
+    st.status = if (reason == .none) .won else .lost;
+    st.reason = reason;
+    if (st.mission()) s.time.pause();
+    s.events.emit(.{ .kind = if (reason == .none) .scenario_won else .scenario_lost, .tick = s.time.tick, .value = @intCast(st.elapsed), .detail = @tagName(st.id) });
+}
+
+pub fn step(s: *Simulation) !void {
+    const st = &s.scenario;
+    if (st.id == .none or st.status != .running) return;
+    st.elapsed += 1;
+    if (st.mission()) try missions.step(s) else if (st.elapsed % HZ == 0) try exercise.evaluate(s);
+}

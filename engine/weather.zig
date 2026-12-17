@@ -188,9 +188,9 @@ fn bolt(seed: u64, now: u64, state: State) bool {
 pub fn advance(s: *@import("simulation.zig").Simulation) !void {
     const now = s.time.tick;
     const seed = s.input.seed;
-    const day_ticks = @import("economy.zig").dayTicks(s.catalog.?.data());
-    const previous = s.forecast orelse at(seed, now - 1, 0, day_ticks);
-    const state = at(seed, now, 0, day_ticks);
+    const forecast = @import("scenario.zig").forecast;
+    const previous = s.forecast orelse forecast(s, now - 1, 0);
+    const state = forecast(s, now, 0);
     s.forecast = state;
     if (previous.wet != state.wet)
         s.events.emit(.{ .tick = now, .kind = .season, .detail = state.season() });

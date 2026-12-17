@@ -456,7 +456,7 @@ const Scene = struct {
             const t = sim_time.tick % (if (wild) reserve.dayTicks(self.world) else day);
             const phase = (@as(f64, @floatFromInt(t)) + sim_time.alpha()) / @as(f64, @floatFromInt(day));
             if (t >= day) @import("viewer/sun.zig").night(&camera, @floatCast((phase - 1) * 2)) else @import("viewer/sun.zig").illuminate(&camera, @floatCast(phase));
-            const state = if (wild) reserve.season(self.world) else @import("weather.zig").at(self.world.input.seed, sim_time.tick, sim_time.alpha(), day);
+            const state = if (wild) reserve.season(self.world) else @import("scenario.zig").forecast(self.world, sim_time.tick, sim_time.alpha());
             @import("viewer/sun.zig").weather(&camera, state);
         }
         const range = [_]f32{ 0.70, 1, 1.24, 1.55 };

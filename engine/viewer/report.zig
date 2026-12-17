@@ -24,7 +24,7 @@ const Calendar = struct {
         }
         const day = @import("../economy.zig").dayTicks(w.catalog.?.data());
         return .{
-            .sky = weather.at(w.input.seed, w.time.tick, w.time.alpha(), day),
+            .sky = @import("../scenario.zig").forecast(w, w.time.tick, w.time.alpha()),
             .minutes = 360 + 960 * (w.time.tick % day) / day,
         };
     }

@@ -32,6 +32,7 @@ pub const Action = union(enum) {
     owner: @import("owner.zig").Action,
     story: @import("story.zig").Request,
     survival: @import("survival.zig").Action,
+    scenario: @import("scenario.zig").Action,
     marketing: @import("marketing.zig").Request,
     release_hatchling: @import("hatch.zig").Request,
     sell_hatchling: BySpecies,
@@ -63,6 +64,7 @@ pub const Action = union(enum) {
             .owner => |req| try req.validate(),
             .story => |req| try req.validate(),
             .survival => |req| try req.validate(),
+            .scenario => |req| try req.validate(),
             .marketing => |req| try req.validate(),
             .price => |change| try change.validate(),
             .grant => |amount| switch (amount) {
@@ -126,6 +128,7 @@ fn quote(s: *const Simulation, action: Action) !?economy.Line {
 
 pub fn apply(s: *Simulation, record: Queue.Record) !void {
     const action = record.action;
+    try @import("scenario.zig").restrict(s, action);
     if (action == .grant and s.progress.mode != .sandbox) return error.SandboxRequired;
     if (s.isSurvival()) {
         const lot = switch (action) {
@@ -144,7 +147,7 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             .tree, .giant_tree, .rock, .clear, .raise, .lower, .level, .smooth => {},
             else => return error.ParkRequired,
         },
-        .bulldoze, .grass, .demolish, .relocate, .owner, .survival, .wildlife, .marker => {},
+        .bulldoze, .grass, .demolish, .relocate, .scenario, .owner, .survival, .wildlife, .marker => {},
         else => return error.ParkRequired,
     };
     const payment = if (s.isReserve()) null else try quote(s, action);
@@ -231,6 +234,9 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
         },
         .survival => |req| {
             try @import("survival.zig").apply(s, req, record.id, &event);
+        },
+        .scenario => |req| {
+            try @import("scenario.zig").apply(s, req, record.id, &event);
         },
         .marketing => |req| {
             event.kind = .marketing;

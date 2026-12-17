@@ -80,6 +80,7 @@ pub const Simulation = struct {
     owner: @import("owner.zig").State = .{},
     story: @import("story.zig").State = .{},
     survival: @import("survival.zig").State = .{},
+    scenario: @import("scenario.zig").State = .{},
     gates: @import("park_gates.zig").State = .{},
     research: ?@import("research.zig").State = null,
     progress: @import("progress.zig").State = .{},
@@ -161,6 +162,11 @@ pub const Simulation = struct {
         try @import("survival.zig").validate(&instance);
         @import("wildlife.zig").prepare(&instance);
         try @import("wildlife.zig").validate(&instance);
+        instance.scenario = try @import("scenario.zig").State.restore(input.scenario);
+        try @import("scenario.zig").validate(&instance);
+        if (instance.research) |*state| {
+            if (state.r.sponsored != null and instance.scenario.id != .apex) return error.InvalidSponsoredStudy;
+        }
         try instance.gates.restore(alloc, input.gates);
         return instance;
     }
@@ -234,6 +240,7 @@ pub const Simulation = struct {
 
     pub fn step(self: *Simulation) !void {
         try self.flush();
+        if (self.scenario.locked()) return;
         if (self.time.tick == std.math.maxInt(i64)) return error.TickOverflow;
         if (self.catalog != null) try operations.synchronize(self);
         const tick = try self.time.step();
@@ -275,6 +282,7 @@ pub const Simulation = struct {
             if (self.catalog != null) {
                 try @import("marketing.zig").advance(self);
                 try @import("progress.zig").advance(self);
+                try @import("scenario.zig").step(self);
                 if (!self.isReserve()) try @import("advisers.zig").advance(self);
             }
             command.activity(self, routes, stats);
@@ -286,6 +294,7 @@ pub const Simulation = struct {
     }
 
     pub fn frame(self: *Simulation, ns: u64) !void {
+        if (self.scenario.locked()) return;
         const due = try self.time.frame(ns);
         for (0..due) |_| try self.step();
     }
@@ -332,6 +341,10 @@ pub const Simulation = struct {
         defer survival_out.deinit();
         try self.survival.write(&survival_out.writer);
         input.survival = survival_out.written();
+        var scenario_out = std.Io.Writer.Allocating.init(alloc);
+        defer scenario_out.deinit();
+        try self.scenario.write(&scenario_out.writer);
+        input.scenario = scenario_out.written();
         var gates = std.Io.Writer.Allocating.init(alloc);
         defer gates.deinit();
         try self.gates.write(&gates.writer);
@@ -400,6 +413,7 @@ pub const Simulation = struct {
         hash.update(snapshot.owner);
         hash.update(snapshot.story);
         hash.update(snapshot.survival);
+        hash.update(snapshot.scenario);
         hash.update(snapshot.gates);
         hash.final(&output);
         return output;

@@ -59,6 +59,9 @@ const Record = struct {
     completed: u64 = 0,
     species: []Species,
     studied: []bool,
+    // Apex Exhibit supplies this one completed embryo study with its genome.
+    // The supplied study does not unlock its prerequisites or other species.
+    sponsored: ?u16 = null,
     unlocked: []bool,
     digs: []?Job,
     study: ?Job = null,
@@ -81,7 +84,7 @@ const Record = struct {
     }
 
     fn studyNeeds(r: *const Record, data: *const Data, i: usize) !void {
-        try prerequisites(data.paleo, r.studied, i);
+        if (r.sponsored == null or r.sponsored.? != i) try prerequisites(data.paleo, r.studied, i);
         if (data.paleo[i].species) |id| {
             if (r.species[try index(data.species, id)].genome < data.settings.hatch_genome)
                 return error.InsufficientGenome;
@@ -106,6 +109,9 @@ const Record = struct {
             !(r.lab_progress >= 0 and r.lab_progress < 1) or r.species[0].genome != 1)
             return error.InvalidResearch;
         for (r.species) |sp| if (!(sp.genome >= 0 and sp.genome <= 1)) return error.InvalidGenome;
+        if (r.sponsored) |i| {
+            if (i >= r.studied.len or !r.studied[i] or !std.mem.eql(u8, data.paleo[i].id, "embryo_tyrannosaurus") or !std.mem.eql(u8, data.paleo[i].species orelse "", "tyrannosaurus")) return error.InvalidSponsoredStudy;
+        }
         for (r.studied, 0..) |done, i| if (done) try r.studyNeeds(data, i);
         for (r.unlocked, 0..) |done, i| if (done) try prerequisites(data.tech, r.unlocked, i);
         const capacity = r.teams(data);

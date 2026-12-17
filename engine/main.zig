@@ -25,6 +25,8 @@ const usage =
     \\park owner FILE
     \\park story FILE
     \\park survival FILE
+    \\park challenge ID [--edit] --save NEW_FILE
+    \\park scenario FILE
     \\park wildlife FILE
     \\park research FILE
     \\park goals FILE
@@ -48,7 +50,7 @@ const usage =
     \\Options after arguments: --threads N, --stats
     \\
 ;
-const Command = enum { commands, events, edit, buildings, finance, research, advice, reserve, owner, story, survival, wildlife, goals, visitors, operations, prices, cell, verify, ground, route, run, pace, inspect, remove };
+const Command = enum { commands, events, edit, buildings, finance, research, advice, reserve, owner, story, survival, scenario, wildlife, goals, visitors, operations, prices, cell, verify, ground, route, run, pace, inspect, remove };
 const Args = []const [:0]const u8;
 const Options = struct {
     args: Args,
@@ -71,7 +73,7 @@ fn options(cmd: Command, args: Args) !Options {
     var pos: usize = 0;
     while (pos < args.len and !std.mem.startsWith(u8, args[pos], "--")) pos += 1;
     const valid = switch (cmd) {
-        .verify, .buildings, .finance, .research, .advice, .reserve, .owner, .story, .survival, .wildlife, .goals, .visitors, .operations, .prices => pos == 0,
+        .verify, .buildings, .finance, .research, .advice, .reserve, .owner, .story, .survival, .scenario, .wildlife, .goals, .visitors, .operations, .prices => pos == 0,
         .ground, .cell, .commands => pos == 2,
         .route => pos == 3 or pos == 4,
         .run, .edit, .events => pos == 1,
@@ -246,6 +248,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len == 2 and std.mem.eql(u8, args[1], "--help")) return out.writeAll(usage);
     if (args.len < 3) return error.InvalidArguments;
+    if (std.mem.eql(u8, args[1], "challenge")) return @import("scenario_cli.zig").create(init, args, out);
     if (std.mem.eql(u8, args[1], "new")) return newPark(init, args, out);
     if (std.mem.eql(u8, args[1], "catalog")) return showCatalog(init, args, out);
     if (std.mem.eql(u8, args[1], "pack")) return packAssets(init, args, out);
@@ -297,7 +300,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
             for (path) |id| try out.print(" {d}", .{id});
             try out.writeByte('\n');
         },
-        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events, .buildings, .finance, .research, .advice, .reserve, .owner, .story, .survival, .wildlife, .goals, .visitors, .operations, .prices => {
+        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events, .buildings, .finance, .research, .advice, .reserve, .owner, .story, .survival, .scenario, .wildlife, .goals, .visitors, .operations, .prices => {
             if (cmd == .verify and input.kind != .save) {
                 try verify(input, out, init.gpa);
             } else {
@@ -310,6 +313,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
                     .owner => return @import("owner.zig").inspect(&s, out),
                     .story => return @import("story.zig").inspect(&s, out),
                     .survival => return @import("survival.zig").inspect(&s, out),
+                    .scenario => return @import("scenario_cli.zig").inspect(&s, out),
                     .wildlife => return @import("wildlife.zig").inspect(&s, out),
                     .research => return @import("research.zig").inspect(&s, out),
                     .finance => return @import("economy.zig").inspect(&s, out),

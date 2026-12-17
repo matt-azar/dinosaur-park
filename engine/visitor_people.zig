@@ -30,7 +30,7 @@ pub fn report(s: *const Simulation) arrival.Demand {
     return d;
 }
 
-fn admit(s: *Simulation, group: *const arrival.Party, sequence: u32) !void {
+pub fn admit(s: *Simulation, group: *const arrival.Party, sequence: u32) !void {
     const now = s.time.tick;
     const w = park.world.get();
     var rng = w.random(sequence, 0x76697369745f696e);
