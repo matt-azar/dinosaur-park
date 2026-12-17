@@ -270,7 +270,7 @@ State: claimed 2026-12-16 · Codex@dellpc
 Connect rooms, staff dialog, the journal and titan events to the owner. Check story triggers, a conversation, The Chase and restore without replaying completed beats. Record in engine-story.md. See [the feature inventory](../engine-parity.md).
 
 ### item-81 · engine: survival
-State: waiting on item-80, item-83
+State: claimed 2026-12-16 · Codex@dellpc
 Suits: Codex
 
 Goal: survival as `docs/concepts/survival.md` describes, in the engine: the owner as prey, the rifle and stealth, hunger and thirst, injuries, living off the land (axe, fires, huts, the cabin, snares, fruit, meat), inventory slots, the survival HUD, nights and cold.

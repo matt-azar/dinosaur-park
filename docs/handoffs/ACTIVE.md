@@ -21,3 +21,4 @@ Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 - 2026-12-16 · Codex@dellpc · item-77 motion, light, passengers, weather and effects · engine/viewer/{shaders,*.zig}, engine/view.zig · docs/handoffs/engine-rendering.md
 - 2026-12-16 · Codex@dellpc · item-83 reserve and ecology · engine/{reserve*,habitat*,viewer/reserve*}.zig · docs/handoffs/engine-reserve.md
 - 2026-12-16 · Codex@dellpc · item-94 employee conversations and story · engine/{story*,plot*,moby*,conversation*,viewer/story*}.zig · docs/handoffs/engine-story.md
+- 2026-12-16 · Codex@dellpc · item-81 survival and camp · engine/{survival*,camp*,forag*,viewer/survival*,viewer/camp*}.zig · docs/handoffs/engine-survival.md
