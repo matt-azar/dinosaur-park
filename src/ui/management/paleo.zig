@@ -221,7 +221,6 @@ fn sites(c: Canvas, s: *const Sim) !void {
 }
 
 const advice = @import("../../game/advisers/advisers.zig");
-const rules = @import("content").rules;
 const good = 0x1d5946;
 const dim = dev.dim;
 const warn = 0x986419;
@@ -390,7 +389,7 @@ fn strip(c: Canvas, s: *const Sim, tips: *const advice.List) !void {
         if (sheet.take(26)) |y| {
             const study = data.paleo[job.index];
             try dev.line(c, 24, y + 5, 212, study.name, 10, teal);
-            try taskBar(c, 244, y + 5, sheet.w - 220, job.left / data.settings.day_length, study.days, studyRate(s));
+            try taskBar(c, 244, y + 5, sheet.w - 220, job.left / data.settings.day_length, study.days, research.studyRate(research.labs(s)));
         }
     }
     var j: usize = 0;
@@ -460,12 +459,6 @@ fn taskBar(c: Canvas, x: f32, y: f32, w: f32, days: f64, full: f64, rate: f64) !
     try c.centered(x + w - 63, y, 63, if (rate == 0) "waiting" else try dev.duration(&buf, days / rate), 9, dim);
 }
 
-fn studyRate(s: *const Sim) f64 {
-    const labs = research.labs(s);
-    if (labs == 0) return 0;
-    return 1 + @as(f64, @floatFromInt(@min(labs, rules.study_labs_max) - 1)) * rules.study_lab_gain;
-}
-
 fn slotLine(c: Canvas, s: *const Sim, y: f32, w: f32) !void {
     try dev.info(c, 24 + w - 12, y + 1, "More Fossil Labs make studies and surveys faster, up to five.");
     const labs = research.labs(s);
@@ -474,7 +467,7 @@ fn slotLine(c: Canvas, s: *const Sim, y: f32, w: f32) !void {
         if (dev.nameOf(s.catalog.?.data().buildings, "fossil_lab")) |id| _ = c.area(24, y, 460, 21, .{ .dev = .{ .show = id } });
         return c.text(24, y + 5, "Studies and surveys need a Fossil Lab.", 9, warn);
     }
-    try c.text(24, y + 5, try print(&buf, "One study or survey at a time. {d} lab{s}: {d:.0}% speed.", .{ labs, if (labs == 1) @as(Text, "") else "s", 100 * studyRate(s) }), 9, dim);
+    try c.text(24, y + 5, try print(&buf, "One study or survey at a time. {d} lab{s}: {d:.0}% speed.", .{ labs, if (labs == 1) @as(Text, "") else "s", 100 * research.studyRate(labs) }), 9, dim);
 }
 
 fn blocker(s: *const Sim, i: usize, buf: []u8) !Text {
@@ -508,7 +501,7 @@ fn studyFoot(c: Canvas, s: *const Sim, i: usize, x: f32, y: f32, w: f32) !void {
     const r = &s.research.?.r;
     if (studying(s, i)) {
         try c.text(x, y + 10, "Under way", 9, teal);
-        return taskBar(c, x + 70, y + 10, w - 70, r.study.?.left / data.settings.day_length, p.days, studyRate(s));
+        return taskBar(c, x + 70, y + 10, w - 70, r.study.?.left / data.settings.day_length, p.days, research.studyRate(research.labs(s)));
     }
     var buf: [160]u8 = undefined;
     var time: [32]u8 = undefined;
@@ -517,7 +510,7 @@ fn studyFoot(c: Canvas, s: *const Sim, i: usize, x: f32, y: f32, w: f32) !void {
     const col: u32 = if (p.site != null) 0x347568 else if (p.teams != null) 0x705486 else teal;
     const chipW = c.bodyWidth(kind, 9) + 14;
     try dev.chip(c, x, y + 3, chipW, kind, if (reason.len > 0) dim else col);
-    const duration = try dev.duration(&time, p.days / @max(1, studyRate(s)));
+    const duration = try dev.duration(&time, p.days / @max(1, research.studyRate(research.labs(s))));
     try c.text(x + chipW + 6, y + 11, duration, 9, dim);
     if (reason.len > 0) {
         const used = chipW + c.bodyWidth(duration, 9) + 14;

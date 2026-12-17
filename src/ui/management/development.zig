@@ -258,7 +258,8 @@ pub fn jobs(c: Canvas, s: *const Simulation, comptime kind: research.Action) !vo
     var buf: [256]u8 = undefined;
     const labs = research.labs(s);
     const workshop = research.workshop(s);
-    const summary = if (kind == .project) (if (workshop) "Two teams   •   Park HQ and R&D Workshop" else "One team   •   Add an R&D Workshop for a second.") else if (labs == 0) "A Fossil Lab is required for studies." else try print(&buf, "One study at a time   •   {d} {s}   •   {d}% speed", .{ labs, if (labs == 1) @as(Text, "lab") else "labs", 100 + @as(usize, @intFromFloat(@round(100 * @import("content").rules.study_lab_gain * f(@min(labs, @import("content").rules.study_labs_max) - 1)))) });
+    const rate = if (kind == .project) 1 else @max(1, research.studyRate(labs));
+    const summary = if (kind == .project) (if (workshop) "Two teams   •   Park HQ and R&D Workshop" else "One team   •   Add an R&D Workshop for a second.") else if (labs == 0) "A Fossil Lab is required for studies." else try print(&buf, "One study at a time   •   {d} {s}   •   {d}% speed", .{ labs, if (labs == 1) @as(Text, "lab") else "labs", @as(usize, @intFromFloat(@round(100 * rate))) });
     try c.text(28, top + 5, summary, 13, ink);
     if (kind == .project and !workshop) try tipFor(c, data, "rd_workshop", 439, top - 2, 138, "R&D Workshop");
     if (kind == .study and labs == 0) try tipFor(c, data, "fossil_lab", 439, top - 2, 138, "Build Fossil Lab");
@@ -271,7 +272,7 @@ pub fn jobs(c: Canvas, s: *const Simulation, comptime kind: research.Action) !vo
         try c.box(27, y, 554, gap - 4, 5, if (i % 2 == 0) tan else paper);
         try c.rect(27, y + 5, 3, gap - 14, if (done[i]) jade else teal);
         try c.text(37, y + 8, row.name, 14, teal);
-        const hours = row.days * 16;
+        const hours = row.days * 16 / rate;
         try c.text(352, y + 10, try print(&buf, "{d:.1} h", .{hours}), 12, ink);
         var pending: ?f64 = null;
         var paused = false;
@@ -291,7 +292,7 @@ pub fn jobs(c: Canvas, s: *const Simulation, comptime kind: research.Action) !vo
             try c.centered(430, y + 9, 141, "Completed", 13, teal);
         } else if (pending) |remaining| {
             try progress(c, 425, y + 21, 143, 6, 1 - remaining / (data.settings.day_length * row.days), teal);
-            try c.centered(425, y + 4, 143, if (paused) "Paused" else try print(&buf, "{d:.0} s remaining", .{@ceil(remaining)}), 11, teal);
+            try c.centered(425, y + 4, 143, if (paused) "Paused" else try print(&buf, "{d:.0} s remaining", .{@ceil(remaining / rate)}), 11, teal);
         } else why = try order(c, s, kind, i, row.id, if (kind == .project) "Develop" else "Study", row.cost, 425, y + 3, 144);
         var text: Text = row.desc;
         var color: u32 = ink;
@@ -403,7 +404,13 @@ pub fn wrap(c: Canvas, rest: *Text, w: f32, size: f32) Text {
 fn projectDescription(buf: []u8, data: *const Data, project: anytype) !Text {
     var out = std.Io.Writer.fixed(buf);
     try out.print("{s}: {s} Unlocks ", .{ project.name, project.desc });
-    for (project.unlocks, 0..) |id, i| {
+    try unlockNames(&out, data, project.unlocks);
+    try out.writeByte('.');
+    return out.buffered();
+}
+
+pub fn unlockNames(out: *std.Io.Writer, data: *const Data, keys: []const Text) !void {
+    for (keys, 0..) |id, i| {
         if (i > 0) try out.writeAll(", ");
         for (data.buildings) |building| {
             if (eq(u8, building.id, id)) {
@@ -415,8 +422,6 @@ fn projectDescription(buf: []u8, data: *const Data, project: anytype) !Text {
             try out.writeAll(label);
         }
     }
-    try out.writeByte('.');
-    return out.buffered();
 }
 
 fn engineering(c: Canvas, s: *const Simulation) !void {

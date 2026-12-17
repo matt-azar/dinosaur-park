@@ -128,9 +128,14 @@ const Record = struct {
 
     fn eligible(r: *const Record, data: *const Data, i: usize) !void {
         if (r.species[i].genome < data.settings.hatch_genome) return error.InsufficientGenome;
+        if (r.needsEmbryology(data, i)) return error.EmbryologyRequired;
+    }
+
+    fn needsEmbryology(r: *const Record, data: *const Data, i: usize) bool {
         for (data.paleo, r.studied) |p, done| {
-            if (!done and std.mem.eql(u8, p.species orelse continue, data.species[i].id)) return error.EmbryologyRequired;
+            if (!done and std.mem.eql(u8, p.species orelse continue, data.species[i].id)) return true;
         }
+        return false;
     }
 
     fn validateJob(job: Job, data: *const Data, rows: anytype) !void {
@@ -249,6 +254,16 @@ pub fn labs(s: *const Simulation) usize {
     return s.buildings.count(s.catalog.?.data(), .lab, s.time.tick);
 }
 
+pub fn studyRate(count: usize) f64 {
+    if (count == 0) return 0;
+    const extra: f64 = @floatFromInt(@min(count, rules.study_labs_max) - 1);
+    return 1 + rules.study_lab_gain * extra;
+}
+
+test "studies pause without a lab and gain speed through the fifth lab" {
+    for ([_]f64{ 0, 1, 1.25, 1.5, 1.75, 2, 2 }, 0..) |speed, n| try std.testing.expectEqual(speed, studyRate(n));
+}
+
 pub fn workshop(s: *const Simulation) bool {
     return s.buildings.count(s.catalog.?.data(), .rd, s.time.tick) != 0;
 }
@@ -360,11 +375,15 @@ fn dig(s: *Simulation, r: *Record, data: *const Data, site: usize) !void {
     r.stream = pcg.s;
     r.completed += 1;
     s.events.emit(.{ .tick = s.time.tick, .kind = .dig_returned, .value = count, .detail = row.id });
+    var kept = false;
     for (r.species, 0..) |*sp, i| {
         if (found[i] == 0) continue;
+        kept = true;
         sp.fossils += found[i];
         s.events.emit(.{ .tick = s.time.tick, .kind = .fossils_found, .value = found[i], .detail = data.species[i].id });
     }
+    if (sold != 0) s.events.emit(.{ .tick = s.time.tick, .kind = .fossils_sold, .value = @intCast(sold), .detail = row.id });
+    if (kept and labs(s) == 0) s.events.emit(.{ .tick = s.time.tick, .kind = .fossil_lab_needed });
 }
 
 // Research.advance resolves simultaneous returns from last to first.
@@ -413,11 +432,11 @@ pub fn advance(s: *Simulation) !void {
         return;
     }
     if (r.study) |*job| {
-        const extra: f64 = @floatFromInt(@min(n, rules.study_labs_max) - 1);
-        job.left -= dt * (1 + rules.study_lab_gain * extra);
+        job.left -= dt * studyRate(n);
         if (job.left <= 0) {
             r.studied[job.index] = true;
-            s.events.emit(.{ .tick = s.time.tick, .kind = .study_completed, .detail = data.paleo[job.index].id });
+            const study = data.paleo[job.index];
+            s.events.emit(.{ .tick = s.time.tick, .kind = .study_completed, .detail = study.id, .value = if (study.teams != null) @intCast(r.teams(data)) else 0 });
             r.study = null;
         }
     }
@@ -436,9 +455,11 @@ pub fn advance(s: *Simulation) !void {
         // Preserve Research._process_fossil's rounding allowance.
         sp.genome = @min(1.0, before + 1.0 / @as(f64, @floatFromInt(row.fossils)) + 0.0001);
         s.events.emit(.{ .tick = s.time.tick, .kind = .fossil_decoded, .detail = row.id, .value = @intFromFloat(sp.genome * 100) });
-        if (before < data.settings.hatch_genome and sp.genome >= data.settings.hatch_genome)
-            s.events.emit(.{ .tick = s.time.tick, .kind = .genome_ready, .detail = row.id });
-        if (sp.genome >= 1) s.events.emit(.{ .tick = s.time.tick, .kind = .genome_complete, .detail = row.id });
+        if (before < data.settings.hatch_genome and sp.genome >= data.settings.hatch_genome) {
+            // Remember which step was unlocked at the time of the notice.
+            const study = r.needsEmbryology(data, i);
+            s.events.emit(.{ .tick = s.time.tick, .kind = .genome_ready, .detail = row.id, .value = @intFromBool(study) });
+        } else if (sp.genome >= 1) s.events.emit(.{ .tick = s.time.tick, .kind = .genome_complete, .detail = row.id });
     }
     r.lab_progress = 0;
     sp.fossils -= 1;

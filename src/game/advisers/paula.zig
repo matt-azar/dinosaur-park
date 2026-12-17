@@ -81,7 +81,7 @@ fn firstSteps(s: *const Sim, e: *Exchange) void {
     const n = research.labs(s);
     e.add("{d} of {d} species have at least {d:.0}% DNA. There are {d} fossils waiting and {d} working labs. ", .{ complete, data.species.len, data.settings.hatch_genome * 100, queued, n });
     if (state.study) |job| {
-        const speed = 1 + @as(f64, @floatFromInt(@min(n, rules.study_labs_max) -| 1)) * rules.study_lab_gain;
+        const speed = research.studyRate(n);
         if (n == 0) e.add("{s} is paused. Build a Fossil Lab to finish it.", .{data.paleo[job.index].name}) else e.add("{s} has about {d:.0} game seconds left.", .{ data.paleo[job.index].name, job.left / speed });
     } else if (n == 0) e.add("A Fossil Lab decodes fossils and runs a study at the same time. ", .{}) else e.add("The study slot is free. Each extra lab through the fifth adds 25% speed. ", .{});
     for (state.projects) |maybe| if (maybe) |job| {
@@ -111,7 +111,8 @@ fn study(s: *const Sim, e: *Exchange, id: Text) bool {
     const r = &s.research.?.r;
     for (data.paleo, 0..) |p, i| {
         if (!eq(u8, id, p.id)) continue;
-        e.add("{s} costs ${d} and takes {d:.2} days with one lab. {s}", .{ p.name, p.cost, p.days, p.desc });
+        const rate = research.studyRate(research.labs(s));
+        e.add("{s} costs ${d} and takes about {d:.0} park hours{s}. {s}", .{ p.name, p.cost, 16 * p.days / @max(1, rate), if (rate == 0) @as(Text, " with one lab") else "", p.desc });
         if (r.studied[i]) {
             e.add(" That study is complete.", .{});
             return true;

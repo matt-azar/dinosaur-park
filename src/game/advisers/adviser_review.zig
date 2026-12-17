@@ -186,36 +186,152 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     }
 }
 
+const Site = @import("content").research.Site;
+const speciesIndex = @import("../dinosaurs/hatch.zig").speciesIndex;
+const reserve = 10_000;
+
+fn expectedPerWeight(site: Site) f64 {
+    var total: u32 = 0;
+    for (site.species) |sp| total += sp.weight;
+    const sum = @as(u32, site.finds[0]) + site.finds[1];
+    return 0.5 * @as(f64, @floatFromInt(sum)) / @as(f64, @floatFromInt(total));
+}
+
+// Paula counts fossils on the bench and the expected haul of teams already
+// away. This can change the best site as soon as the first team leaves.
+fn fossilValues(s: *const Simulation) [256]f64 {
+    const data = s.catalog.?.data();
+    const r = &s.research.?.r;
+    var values: [256]f64 = @splat(0);
+    for (r.digs) |maybe| {
+        const job = maybe orelse continue;
+        const site = data.dig_sites[job.index];
+        const per = expectedPerWeight(site);
+        for (site.species) |sp| {
+            const i = speciesIndex(data, sp.id) catch continue;
+            values[i] += per * @as(f64, @floatFromInt(sp.weight));
+        }
+    }
+    for (r.species, data.species, 0..) |g, sp, i| {
+        const coming = values[i] + @as(f64, @floatFromInt(g.fossils));
+        const genome = g.genome + coming / @as(f64, @floatFromInt(sp.fossils));
+        if (genome >= data.settings.hatch_genome) {
+            values[i] = if (genome < 1 and s.economy.?.cash >= 200_000) 0.15 * sp.wow else 0;
+            continue;
+        }
+        var ready = true;
+        for (data.paleo) |study| {
+            if (!std.mem.eql(u8, study.species orelse continue, sp.id)) continue;
+            for (study.needs) |need| for (data.paleo, r.studied) |prereq, done| {
+                if (!done and std.mem.eql(u8, need, prereq.id)) ready = false;
+            };
+        }
+        values[i] = if (ready) 2 * sp.wow else sp.wow;
+    }
+    return values;
+}
+
+const Haul = struct { value: f64 = 0, species: usize = 0 };
+fn haul(data: *const Data, site: Site, values: *const [256]f64) Haul {
+    var result = Haul{};
+    var best: f64 = 0;
+    for (site.species) |sp| {
+        const i = speciesIndex(data, sp.id) catch continue;
+        const v = values[i] * @as(f64, @floatFromInt(sp.weight));
+        result.value += v;
+        if (v > best) {
+            best = v;
+            result.species = i;
+        }
+    }
+    result.value *= expectedPerWeight(site);
+    return result;
+}
+
+fn nextStudy(s: *const Simulation, l: *List, values: *const [256]f64, labs: usize) void {
+    if (s.research.?.r.study != null) return;
+    const data = s.catalog.?.data();
+    const cash = s.economy.?.cash;
+    var best: ?usize = null;
+    var high: f64 = 0;
+    var affordable = false;
+    for (data.paleo, 0..) |row, i| {
+        _ = research.quote(s, .study, row.id) catch |err| switch (err) {
+            error.InsufficientFunds => {},
+            else => continue,
+        };
+        const can_pay = cash >= @as(i64, row.cost) + reserve;
+        if (affordable and !can_pay) continue;
+        var score: f64 = 2.6;
+        if (row.species) |key| {
+            score = 4 + (data.speciesById(key) orelse continue).wow;
+        } else if (row.site) |key| {
+            for (data.dig_sites) |site| {
+                if (std.mem.eql(u8, site.id, key)) score = 2 + 0.5 * haul(data, site, values).value;
+            }
+            for (data.paleo) |other| for (other.needs) |need| {
+                if (std.mem.eql(u8, row.id, need)) score += 0.5;
+            };
+        }
+        if (can_pay != affordable or score > high) {
+            affordable = can_pay;
+            high = score;
+            best = i;
+        }
+    }
+    const i = best orelse return;
+    const row = data.paleo[i];
+    const hours = row.days * 16 / research.studyRate(labs);
+    if (affordable) {
+        l.add(.study, @intCast(i), if (row.species != null) 2 else 1, .{}, .{ .study = @intCast(i) }, row.cost, "Study {s} for ${d}. It takes about {d:.0} park hours. {s}", .{ row.name, row.cost, hours, row.desc });
+    } else {
+        l.add(.study, @as(u32, @intCast(i)) + 256, 0, .{}, .none, 0, "Save up for {s}. The study costs ${d} and takes about {d:.0} park hours. We have ${d} and should keep $10,000 in reserve.", .{ row.name, row.cost, hours, cash });
+    }
+}
+
 fn science(s: *const Simulation, l: *List) void {
     const state = if (s.research) |*r| r else return;
     const data = s.catalog.?.data();
     const cash = s.economy.?.cash;
-    if (research.labs(s) == 0 and building(s, "fossil_lab") == null) {
-        suggest(s, l, .lab, "fossil_lab", 2, "A lab can sequence fossils and run a study.");
+    const labs = research.labs(s);
+    if (labs == 0) {
+        if (building(s, "fossil_lab") == null) suggest(s, l, .lab, "fossil_lab", 2, "A lab can sequence fossils and run a study.");
+        return;
     }
-    if (cash <= 10000) return;
-    for (data.paleo, 0..) |row, i| {
-        const order = research.quote(s, .study, row.id) catch continue;
-        if (cash < order.cost + 10000) continue;
-        l.add(.study, @intCast(i), if (row.species != null) 2 else 1, .{}, .{ .study = @intCast(i) }, row.cost, "Study {s} for ${d}. {s}", .{ row.name, row.cost, row.desc });
-        if (row.species != null) break;
-    }
+    const values = fossilValues(s);
+    nextStudy(s, l, &values, labs);
+    var best: ?usize = null;
+    var high = Haul{};
     for (data.dig_sites, 0..) |row, i| {
-        const order = research.quote(s, .expedition, row.id) catch continue;
-        if (cash < order.cost + 10000) continue;
-        var need: ?Text = null;
-        for (row.species) |find| {
-            const j = @import("../dinosaurs/hatch.zig").speciesIndex(data, find.id) catch continue;
-            if (state.r.species[j].genome < data.settings.hatch_genome) {
-                need = data.species[j].name;
-                break;
-            }
-        }
-        if (need) |name| {
-            l.add(.expedition, @intCast(i), 1, .{}, .{ .expedition = @intCast(i) }, row.cost, "An expedition to {s} could help recover {s} DNA. The trip costs ${d}.", .{ row.name, name, row.cost });
-            break;
+        if (!state.r.siteOpen(data, row.id)) continue;
+        const target = haul(data, row, &values);
+        if (target.value > high.value) {
+            best = i;
+            high = target;
         }
     }
+    if (labs < @import("content").rules.study_labs_max or state.r.nextFossil(data) != null) {
+        const kind = buildings.typeIndex(data, "fossil_lab") catch return;
+        const cost = economy.buildCost(data, &s.buildings, kind);
+        var waiting: u64 = 0;
+        for (state.r.species) |sp| waiting += sp.fossils;
+        const faster = labs < @import("content").rules.study_labs_max and std.mem.findScalar(bool, state.r.studied, false) != null;
+        if ((faster or waiting >= 4 * labs) and cash >= @as(i64, @intCast(2 * cost)) + reserve) {
+            var buf: [148]u8 = undefined;
+            const reason = if (faster)
+                std.fmt.bufPrint(&buf, "{d} fossils are waiting. Another lab would speed up studies by {d:.0}%.", .{ waiting, 100 * (research.studyRate(labs + 1) / research.studyRate(labs) - 1) }) catch unreachable
+            else
+                std.fmt.bufPrint(&buf, "{d} fossils are waiting. Another lab would help clear the backlog.", .{waiting}) catch unreachable;
+            suggest(s, l, .lab, "fossil_lab", 1, reason);
+        }
+    }
+    const i = best orelse return;
+    const row = data.dig_sites[i];
+    if (high.value < 0.4 or cash < @as(i64, row.cost) + reserve) return;
+    const order = research.quote(s, .expedition, row.id) catch return;
+    const teams = state.r.teams(data);
+    const sp = data.species[high.species];
+    l.add(.expedition, @intCast(i), 1, .{}, .{ .expedition = @intCast(i) }, row.cost, "{d} of {d} teams are free. Send one to {s} for {s} fossils. The trip costs ${d} and takes about {d:.0} park hours.", .{ teams - order.slot, teams, row.name, sp.name, row.cost, row.days * 16 });
 }
 
 pub fn survey(s: *const Simulation, l: *List) void {

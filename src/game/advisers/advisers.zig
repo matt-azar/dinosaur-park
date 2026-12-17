@@ -229,7 +229,8 @@ pub const Recommendation = union(enum) {
             .panel => |p| switch (p) {
                 .manager => "Ask Dave",
                 .marketing => "Marketing",
-                .paleo, .research => "Paleontology",
+                .paleo => "Paleontology",
+                .research => "Engineering",
                 .finance => "Accounts",
                 .feedback => "Feedback",
                 .dinosaurs => "Dinosaurs",
@@ -517,10 +518,33 @@ test "Dave reads every reference prompt without changing the world and rechecks 
     try s.submit(.{ .adviser = .{ .ask = .{ .text = "Can we afford two more viewing towers and a hatchery?" } } });
     const last = &s.advisers.replies[0].?;
     try t.expectEqual(2, last.topic(.building).?.qty);
-    const balance = s.economy.?.cash;
     const repeated = try ask(&s, .{ .text = "Can we afford them?" });
     try t.expectEqualStrings(last.answer.text(), repeated.answer.text());
+    const empty = list(&s, .paula);
+    for (empty.items()) |*c| try t.expect(c.issue != .expedition);
+    try @import("../simulation/command.zig").load(&s, @import("content").file("examples/research.json"));
+    while (s.time.tick < 59) try s.step();
+    const balance = s.economy.?.cash;
+    s.economy.?.cash = 100;
+    const saving = list(&s, .paula);
+    for (saving.items()) |*c| {
+        try t.expect(c.issue != .expedition);
+        if (c.issue == .study) try t.expect(c.action == .none);
+    }
+    s.economy.?.cash = balance;
+    const data = s.catalog.?.data();
+    const state = &s.research.?.r;
+    for (state.species, data.species) |*sp, row| sp.fossils = row.fossils;
+    const stocked = list(&s, .paula);
+    for (stocked.items()) |*c| try t.expect(c.issue != .expedition);
+    for (state.species) |*sp| sp.fossils = 0;
     const cards = list(&s, .paula);
+    var studies: usize = 0;
+    for (cards.items()) |*c| if (c.issue == .study) {
+        studies += 1;
+        try t.expect(c.action == .study);
+    };
+    try t.expectEqual(1, studies);
     for (cards.items()) |*c| {
         if (c.issue != .expedition) continue;
         try s.submit(.{ .adviser = .{ .accept = c.id() } });

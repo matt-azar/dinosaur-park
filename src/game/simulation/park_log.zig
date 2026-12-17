@@ -31,8 +31,8 @@ fn storyStyle(detail: Text) ?Style {
 pub fn style(kind: Kind, detail: Text) ?Style {
     return switch (kind) {
         .overdrawn, .death, .fence_broken, .animal_sick, .theft, .emergency, .survival_death, .scenario_lost, .expired => .{ .level = .alert },
-        .urgent, .rejected, .hatch_failed, .trip_blocked, .fence_damaged, .breakdown, .storm_warning, .storm_started, .lightning, .park_closed, .tour_refunded, .survival_hurt, .animal_fled => .{ .level = .warning },
-        .completed, .dig_returned, .fossils_found, .genome_ready, .genome_complete, .study_completed, .project_completed, .hatched, .hatchling_ready, .hatchling_released, .park_opened, .objective, .scenario_won, .nest_hatched, .wildlife_released, .survival_respawn => .{ .level = .good },
+        .fossil_lab_needed, .urgent, .rejected, .hatch_failed, .trip_blocked, .fence_damaged, .breakdown, .storm_warning, .storm_started, .lightning, .park_closed, .tour_refunded, .survival_hurt, .animal_fled => .{ .level = .warning },
+        .fossils_sold, .completed, .dig_returned, .fossils_found, .genome_ready, .genome_complete, .study_completed, .project_completed, .hatched, .hatchling_ready, .hatchling_released, .park_opened, .objective, .scenario_won, .nest_hatched, .wildlife_released, .survival_respawn => .{ .level = .good },
         .work_done => if (same(detail, "repair") or same(detail, "mend") or same(detail, "medical") or same(detail, "rescue") or same(detail, "care") or same(detail, "security") or same(detail, "spay") or same(detail, "settle") or same(detail, "collect")) .{ .level = .good, .minor = true } else null,
         .rescued, .sterilized, .theft_prevented, .storm_passed, .contracted => .{ .level = .good, .minor = true },
         .dispatched, .escorted, .fossil_decoded, .requested, .feeder_changed, .nest_moved, .wildlife_moved, .spay_requested, .nest_laid => .{ .minor = true },

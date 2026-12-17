@@ -211,9 +211,25 @@ fn destination(s: *const Sim, id: u64) ?Destination {
     return switch (entry.kind) {
         .borrowed, .repaid, .overdrawn, .granted, .sold => go("Finances", .{ .key = 'f' }),
         .park_opened, .park_closed, .day => go("Park & Tickets", .report),
-        .fossil_decoded, .fossils_found, .dig_started, .dig_returned, .study_started, .study_completed, .genome_complete => go("Paleontology", .paleo),
+        .fossil_lab_needed => blk: {
+            if (@import("../../game/research/research.zig").labs(s) != 0) break :blk go("Paleontology", .paleo);
+            const build = suggest(s.catalog.?.data(), "fossil_lab", "");
+            break :blk go(build.label, build.action);
+        },
+        .genome_ready => blk: {
+            const data = s.catalog.?.data();
+            const index = @import("../../game/dinosaurs/hatch.zig").speciesIndex(data, entry.detail()) catch return null;
+            if (s.research) |*r| r.canHatch(data, index) catch break :blk go("Paleontology", .paleo);
+            break :blk go("Dinosaurs", .dinosaurs);
+        },
+        .study_completed => blk: {
+            for (s.catalog.?.data().paleo) |row| if (same(row.id, entry.detail()) and row.species != null) break :blk go("Dinosaurs", .dinosaurs);
+            break :blk go("Paleontology", .paleo);
+        },
+        .fossil_decoded, .fossils_found, .dig_started, .dig_returned, .study_started, .genome_complete => go("Paleontology", .paleo),
+        .fossils_sold => go("Finances", .{ .key = 'f' }),
         .project_started, .project_completed => go("Engineering", .engineering),
-        .nest_moved, .nest_hatched, .nest_laid, .hatched, .hatch_failed, .incubating, .hatchling_ready, .hatchling_released, .genome_ready, .animal_fled, .animal_sick, .spay_requested, .sterilized, .wildlife_moved, .wildlife_released => go("Dinosaurs", .dinosaurs),
+        .nest_moved, .nest_hatched, .nest_laid, .hatched, .hatch_failed, .incubating, .hatchling_ready, .hatchling_released, .animal_fled, .animal_sick, .spay_requested, .sterilized, .wildlife_moved, .wildlife_released => go("Dinosaurs", .dinosaurs),
         .objective => go("Goals", .goals),
         .journal, .removed => if (s.progress.mode == .park) go("Journal", .journal) else null,
         .campaign_ended, .headline, .marketing => go("Marketing", .marketing),
@@ -259,7 +275,7 @@ fn entryName(entry: *const Entry, data: ?*const Data, buf: []u8) Text {
     if (data) |d| switch (entry.kind) {
         .building_started, .completed, .theft, .theft_prevented, .breakdown => if (d.buildingById(detail)) |b| return b.name,
         .animal_fled, .animal_sick, .survival_hurt, .incubating, .hatchling_ready, .hatchling_released, .hatched, .fossil_decoded, .fossils_found, .genome_ready, .genome_complete, .nest_laid, .nest_moved, .nest_hatched, .wildlife_released => if (d.speciesById(detail)) |sp| return sp.name,
-        .dig_started, .dig_returned => for (d.dig_sites) |row| {
+        .dig_started, .dig_returned, .fossils_sold => for (d.dig_sites) |row| {
             if (same(row.id, detail)) return row.name;
         },
         .study_started, .study_completed => for (d.paleo) |row| {
@@ -364,6 +380,30 @@ fn deathNotice(entry: *const Entry, buf: []u8) !Text {
     return print(buf, "{d} dinosaurs have died.", .{entry.value});
 }
 
+fn studyNotice(buf: []u8, data: ?*const Data, entry: *const Entry, name: Text) !Text {
+    if (data) |d| for (d.paleo) |row| {
+        if (!same(row.id, entry.detail())) continue;
+        if (row.species) |id| if (d.speciesById(id)) |sp| return print(buf, "{s} complete. You can now hatch {s} eggs.", .{ name, sp.name });
+        if (row.site) |id| for (d.dig_sites) |site| {
+            if (same(site.id, id)) return print(buf, "{s} complete. Dig teams can now go to {s}.", .{ name, site.name });
+        };
+        if (row.teams != null and entry.value > 0) return print(buf, "{s} complete. You now have {d} dig teams.", .{ name, entry.value });
+    };
+    return print(buf, "Study complete. {s}.", .{name});
+}
+
+fn projectNotice(buf: []u8, data: ?*const Data, id: Text, name: Text) !Text {
+    if (data) |d| for (d.tech) |row| {
+        if (!same(row.id, id) or row.unlocks.len == 0) continue;
+        var out = std.Io.Writer.fixed(buf);
+        try out.print("{s} complete. You can now build ", .{name});
+        @import("development.zig").unlockNames(&out, d, row.unlocks) catch break;
+        out.writeByte('.') catch break;
+        return out.buffered();
+    };
+    return print(buf, "{s} complete. Check Engineering for new building options.", .{name});
+}
+
 pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
     const n = entry.value;
     const raw = entry.detail();
@@ -424,14 +464,19 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .objective => try print(buf, "Goal reached. {s}   •   Reward ${d}", .{ label, n }),
         .dig_started => try print(buf, "An expedition has set out. Destination    {s}.", .{label}),
         .dig_returned => try print(buf, "The expedition returned from {s}. Fossils found    {d}.", .{ label, n }),
+        .fossil_lab_needed => "Build a Fossil Lab to extract DNA from your fossils.",
+        .fossils_sold => try print(buf, "Duplicate fossils from {s} sold for ${d}.", .{ label, n }),
         .fossils_found => try print(buf, "Fossils found for {s}. Samples    {d}.", .{ label, n }),
         .fossil_decoded => try print(buf, "{s} genome reached {d}%.", .{ label, n }),
-        .genome_ready => try print(buf, "{s} can now be hatched. Choose it in Dinosaurs.", .{label}),
+        .genome_ready => if (n != 0)
+            try print(buf, "The {s} genome is ready for embryology. Start the study in Paleontology.", .{label})
+        else
+            try print(buf, "{s} can now be hatched. Choose it in Dinosaurs.", .{label}),
         .genome_complete => try print(buf, "The {s} genome is complete.", .{label}),
         .study_started => try print(buf, "Study started. {s}.", .{label}),
-        .study_completed => try print(buf, "Study complete. {s}.", .{label}),
+        .study_completed => try studyNotice(buf, data, entry, label),
         .project_started => try print(buf, "Engineering started on {s}.", .{label}),
-        .project_completed => try print(buf, "Engineering finished. {s} is available.", .{label}),
+        .project_completed => try projectNotice(buf, data, raw, label),
         .scenario_won => try print(buf, "{s} completed.", .{label}),
         .scenario_lost => try print(buf, "{s} ended before the objective was met.", .{label}),
         .survival_hurt => try print(buf, "A {s} injured you. Health lost    {d:.1}%.", .{ label, @as(f64, @floatFromInt(n)) / 100 }),
@@ -633,4 +678,40 @@ pub fn notify(ui: *hud.Ui, s: *const Sim) void {
         var short: [128]u8 = undefined;
         ui.message(print(&short, "{s}...", .{text[0..n]}) catch return);
     }
+}
+
+test "genome milestone points to embryology until the species can hatch" {
+    const t = std.testing;
+    const research = @import("../../game/research/research.zig");
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("../../world/island.zig").createMode(t.allocator, &catalog, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    try @import("../../game/simulation/command.zig").load(&s, @import("content").file("examples/research.json"));
+    while (s.time.tick < 61) try s.step();
+    try t.expectEqual(1, research.labs(&s));
+    const data = s.catalog.?.data();
+    const species = try @import("../../game/dinosaurs/hatch.zig").speciesIndex(data, "deinonychus");
+    const record = &s.research.?.r;
+    const sp = &record.species[species];
+    sp.genome = data.settings.hatch_genome - 0.01;
+    sp.fossils = 1;
+    record.lab_progress = 0.9999999;
+    try research.advance(&s);
+    try t.expectError(error.EmbryologyRequired, s.research.?.canHatch(data, species));
+    const log = &s.events.log;
+    const id = log.total;
+    const notice = log.find(id).?;
+    try t.expectEqual(.genome_ready, notice.kind);
+    try t.expectEqualStrings("Paleontology", destination(&s, id).?.label);
+    var buf: [1024]u8 = undefined;
+    try t.expect(std.mem.find(u8, try entryText(notice, data, &buf), "embryology") != null);
+    for (data.paleo, record.studied) |study, *done| {
+        if (same(study.species orelse continue, "deinonychus")) done.* = true;
+    }
+    try s.research.?.canHatch(data, species);
+    try t.expectEqualStrings("Dinosaurs", destination(&s, id).?.label);
 }

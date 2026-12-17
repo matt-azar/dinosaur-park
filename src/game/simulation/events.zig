@@ -125,6 +125,8 @@ pub const Kind = enum {
     challenge,
     takeoff,
     landed,
+    fossil_lab_needed,
+    fossils_sold,
 };
 
 pub const Event = struct {
