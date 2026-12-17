@@ -164,10 +164,24 @@ pub const State = struct {
     pub fn restore(bytes: []const u8, s: *const Simulation) !State {
         if (bytes.len == 0) return .{};
         var reader = std.Io.Reader.fixed(bytes);
-        const p = try codec.take(State, &reader);
+        var p = try codec.take(State, &reader);
         const m = &park.world.get().map;
         const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
         if (reader.bufferedLen() != 0 or !p.input.valid() or @abs(p.yaw) > 100000 or @abs(p.pitch) > 1.571 or p.entered > s.time.tick or p.hurt > s.time.tick) return error.InvalidOwner;
+        // Briefly, the Zig preview could save inside a food stand or
+        // leave a sleeping owner in the hotel lobby. Both now belong
+        // outside at the original entrance. Keep the wake-up tick.
+        if (p.mode == .room) {
+            const lot = s.buildings.get(p.lot) orelse return error.InvalidOwnerLot;
+            const def = lot.definition((s.catalog orelse return error.InvalidOwnerLot).data());
+            const counter = std.mem.eql(u8, def.id, "food_stand") and p.until_morning == 0;
+            if (counter or (def.kind == .resort and p.until_morning != 0)) {
+                if (p.y != -90 or p.dead or p.vehicle != null or p.entrance_x < 0 or p.entrance_z < 0 or
+                    p.entrance_x >= edge or p.entrance_z >= edge) return error.InvalidOwnerPosition;
+                const pos = startSpot(p.entrance_x, p.entrance_z, false) orelse return error.InvalidOwnerPosition;
+                standAt(&p, pos, p.yaw, s.time.tick);
+            }
+        }
         if (p.until_morning != 0) {
             const data = if (s.catalog) |*catalog| catalog.data() else return error.InvalidOwner;
             const day = @import("economy.zig").dayTicks(data);
@@ -239,14 +253,18 @@ pub fn place(s: *Simulation, x: f64, z: f64, yaw: f64) !void {
     if (s.catalog == null or !(@abs(x) <= 8192 and @abs(z) <= 8192 and @abs(yaw) <= 100000)) return error.InvalidOwnerPosition;
     const pos = startSpot(x, z, false) orelse return error.FindOpenGround;
     const p = &s.owner;
-    p.mode = .foot;
     if (s.isReserve()) p.bladder = 0;
+    p.until_morning = 0;
+    standAt(p, pos, yaw, s.time.tick);
+}
+
+fn standAt(p: *State, pos: Point, yaw: f64, tick: u64) void {
+    p.mode = .foot;
     p.lot = 0;
     p.vehicle = null;
     p.velocity = 0;
     p.climb = 0;
     p.steering = 0;
-    p.until_morning = 0;
     p.x = pos[0];
     p.y = pos[1];
     p.z = pos[2];
@@ -258,7 +276,7 @@ pub fn place(s: *Simulation, x: f64, z: f64, yaw: f64) !void {
     p.falling = 0;
     p.stride = 0;
     p.stance = .stand;
-    p.entered = s.time.tick;
+    p.entered = tick;
     p.stop();
     p.sync();
 }
@@ -374,7 +392,7 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
         .move => |input| try steer(s, input),
         .take => |h| try rides.enter(s, h, false, event),
         .board => |h| try rides.enter(s, h, true, event),
-        .drive => try @import("interaction.zig").alternate(s, id, event),
+        .drive => try rides.use(s, true, event),
         .pilot => try rides.pilot(s, event),
         .use => if (p.vehicle != null) try rides.use(s, false, event) else try @import("interaction.zig").apply(s, id, event),
     }

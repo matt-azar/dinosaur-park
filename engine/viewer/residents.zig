@@ -652,8 +652,32 @@ fn rides(mesh: *Mesh, sim: *const @import("../simulation.zig").Simulation, model
     const air = @import("../attractions.zig");
     const decks = @import("../decks.zig");
     const data = sim.catalog.?.data();
-    for (sim.buildings.rows.items) |e| {
-        if (e.definition(data).balloon == null) continue;
+    for (sim.buildings.rows.items, 0..) |e, index| {
+        const def = e.definition(data);
+        if (sim.time.tick >= e.ready and @import("../owner_needs.zig").counter(def.id)) {
+            // Building._show_server places the employee in the open kiosk,
+            // facing its rotated window. This is a permanent post, not a
+            // second employee on the payroll or a guest inside a room.
+            const drinks = def.serves == .thirst;
+            const spot = decks.Frame.init(sim, e).world(if (drinks) .{ 0, -0.26, 0.25 } else .{ 0, 0.18, -0.1 });
+            const base: Vec = .{ f(spot[0]), f(spot[1]), f(spot[2]) };
+            const yaw: f32 = @as(f32, @floatFromInt(e.site.rotation)) * (pi * 0.5);
+            const style = @import("room_staff.zig").vendor(sim, e.id, drinks);
+            // Bound pose slots by the building table even after many moves.
+            const handle = @import("../entities.zig").Handle{ .kind = .staff, .index = 0x110000 + @as(u32, @intCast(index)), .generation = e.id };
+            if (models != null and try models.?.person(handle, style, base, yaw, 0)) continue;
+            const za: u16 = @intFromFloat(style.look[0]);
+            const wa: u16 = @intFromFloat(style.look[1]);
+            try person(.{ .mesh = mesh, .base = base, .yaw = yaw, .scale = style.scale[1] }, .{
+                .shirt = shirts[za & 15],
+                .pants = trousers[(za >> 4) & 7],
+                .skin = skins[wa & 7],
+                .hair = hair[(wa >> 3) & 7],
+                .build = style.scale[0],
+            }, 0, 0, reduced);
+            continue;
+        }
+        if (def.balloon == null) continue;
         const pos = air.balloonPosition(sim, e.id) orelse continue;
         const base = Vec{ f(pos[0]), f(pos[1]), f(pos[2]) };
         const p = Pose{ .mesh = mesh, .base = base, .yaw = 0 };

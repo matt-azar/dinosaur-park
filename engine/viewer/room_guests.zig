@@ -31,8 +31,6 @@ fn own(number: u32, salt: u64) f32 {
 fn duration(service: Service, number: u32) f32 {
     const span: [2]f32 = switch (service) {
         .meal => .{ 50, 85 },
-        .hunger => .{ 9, 15 },
-        .thirst => .{ 7, 11 },
         .rest => .{ 30, 50 },
         .shelter => .{ 8, 12 },
         .museum => .{ 25, 40 },

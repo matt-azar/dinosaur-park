@@ -1,5 +1,5 @@
-//! Interior._occupy creates the staff only for the current room. Their
-//! identity belongs to the post, while turning and gaze belong to this visit.
+//! Servers at open counters and indoor posts use the cast for their lot.
+//! Inside buildings, turning and gaze belong to the current visit.
 const std = @import("std");
 const people = @import("people.zig");
 const geo = @import("mesh.zig");
@@ -18,6 +18,7 @@ const clothes = std.StaticStringMap(Clothes).initComptime(.{
     .{ "lab", Clothes{ .shirt = 4, .trousers = 0 } },
     .{ "hatchery", Clothes{ .shirt = 4, .trousers = 0 } },
     .{ "food", Clothes{ .shirt = 7 } },
+    .{ "drinks", Clothes{ .shirt = 11 } },
     .{ "restaurant", Clothes{ .shirt = 7, .pose = .behind } },
     .{ "lobby", Clothes{ .shirt = 7, .pose = .behind } },
     .{ "shop", Clothes{ .shirt = 7 } },
@@ -29,7 +30,14 @@ const clothes = std.StaticStringMap(Clothes).initComptime(.{
     .{ "ranger", Clothes{ .pose = .behind } },
 });
 
-fn appearance(layout: *const rooms.Layout, lot: u32, slot: u32, actor: ?*const dialogue.Character) people.Style {
+const Uniform = struct { key: []const u8, person: u8 = 0, shirt: u8 = 0 };
+
+pub fn vendor(sim: *const Sim, lot: u32, drinks: bool) people.Style {
+    const actor = if (sim.story.memory.at(lot)) |id| dialogue.get(id) else null;
+    return appearance(.{ .key = if (drinks) "drinks" else "food" }, lot, 0, actor);
+}
+
+fn appearance(layout: Uniform, lot: u32, slot: u32, actor: ?*const dialogue.Character) people.Style {
     // Use the same permanent ID as the counter's voice. Moving a building
     // preserves the face, and drawing never advances the simulation RNG.
     const bits = std.hash.int((@as(u64, lot) << 32) | slot);
@@ -99,7 +107,7 @@ pub const State = struct {
             const slot: u32 = @intCast(i);
             const h = Handle{ .kind = .staff, .index = 0x100000 + slot, .generation = owner.lot };
             const base = geo.add(origin, .{ @floatCast(post.x), 0, @floatCast(post.z) });
-            var style = appearance(layout, owner.lot, slot, if (i == 0) actor else null);
+            var style = appearance(.{ .key = layout.key, .person = layout.person, .shirt = layout.shirt }, owner.lot, slot, if (i == 0) actor else null);
             const facing = &self.staff[i];
             facing.turn(&style, post.yaw, owner.x - base[0], owner.z - base[2], @max(0, real_dt));
             _ = try lib.person(h, style, base, @floatCast(facing.yaw), 0);

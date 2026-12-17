@@ -1,5 +1,5 @@
 //! Source-space room layouts, in meters. Collision and interaction data
-//! describe the same 21 room layouts and furniture in the viewer.
+//! describe the same 20 room layouts and furniture in the viewer.
 //! A building's stable type selects its layout, independent of the lot ID.
 const std = @import("std");
 const Text = []const u8;
@@ -54,7 +54,6 @@ pub fn find(id: Text) ?*const Layout {
     if (std.mem.eql(u8, id, "entrance")) return &hall;
     if (std.mem.eql(u8, id, "entrance_small")) return &hall;
     if (std.mem.eql(u8, id, "first_aid")) return &clinic;
-    if (std.mem.eql(u8, id, "food_stand")) return &food;
     if (std.mem.eql(u8, id, "fossil_lab")) return &lab;
     if (std.mem.eql(u8, id, "fossil_museum")) return &museum;
     if (std.mem.eql(u8, id, "guest_office")) return &office;
@@ -168,33 +167,6 @@ const depot: Layout = .{
     },
     .uses = &.{},
     .width = 8,
-};
-
-const food: Layout = .{
-    .key = "food",
-    .shirt = 7,
-    .person = 0,
-    .blocks = &.{
-        .{ -2.37, -1.095, 2.37, -0.005 },
-        .{ -2.12, -3.095, 2.12, -1.905 },
-    },
-    .depth = 5.8,
-    .fixtures = &.{},
-    .height = 2.9,
-    .lights = &.{
-        .{ -0.608, 2.45, 0.899, 0.85 },
-    },
-    .places = &.{
-        .{ .service = .hunger, .at = .{ -1.35, 0, 0.31 }, .yaw = 3.14159, .pose = .stand, .approach = .{ -1.35, 0, 0.31 } },
-        .{ .service = .hunger, .at = .{ -0.45, 0, 0.31 }, .yaw = 3.14159, .pose = .stand, .approach = .{ -0.45, 0, 0.31 } },
-        .{ .service = .hunger, .at = .{ 0.45, 0, 0.31 }, .yaw = 3.14159, .pose = .stand, .approach = .{ 0.45, 0, 0.31 } },
-        .{ .service = .hunger, .at = .{ 1.35, 0, 0.31 }, .yaw = 3.14159, .pose = .stand, .approach = .{ 1.35, 0, 0.31 } },
-    },
-    .posts = &.{
-        .{ .title = "Cook", .x = 0, .yaw = 0, .z = -1.4 },
-    },
-    .uses = &.{},
-    .width = 6.4,
 };
 
 const guard: Layout = .{
