@@ -6,6 +6,7 @@ const codec = @import("visitor_codec.zig");
 const dialog = @import("conversation.zig");
 const plot = @import("plot.zig");
 const giant = @import("moby.zig");
+const gunner = @import("moby_gun.zig");
 const Sim = @import("simulation.zig").Simulation;
 const Data = @import("catalog.zig").Data;
 const Text = []const u8;
@@ -23,12 +24,14 @@ pub const Request = union(enum) {
     tooth,
     read,
     decide: Decision,
-    confront,
+    gun,
+    trigger: u16,
     summon,
 
     pub fn validate(r: Request) !void {
         switch (r) {
             .reply => |n| if (n >= dialog.max_lines) return error.InvalidReply,
+            .trigger => |n| if (n > 900) return error.InvalidTrigger,
             else => {},
         }
     }
@@ -160,9 +163,10 @@ pub const State = struct {
     grew: bool = true,
     chase_day: u8 = 0,
     moby: giant.Moby = .{},
+    gun: gunner.Gun = .{},
 
     pub fn modified(st: *const State) bool {
-        return st.memory.active() or st.talk != null or st.stage != 0 or st.quests.len != 0 or st.written != 0 or st.built != 0 or st.moby.visits != 0 or st.moby.due != 0;
+        return st.memory.active() or st.talk != null or st.stage != 0 or st.quests.len != 0 or st.written != 0 or st.built != 0 or st.moby.visits != 0 or st.moby.due != 0 or st.gun.changed();
     }
     pub fn recorded(st: *const State, page: plot.Page) bool {
         for (st.journal[0..st.written]) |entry| if (entry.?.kind == page) return true;
@@ -185,7 +189,7 @@ pub const State = struct {
             .breach => if (detail.len != 0) return print(buf, "{s} I have until dawn to put things right.", .{detail}),
             .quiet => return print(buf, "{s} {s}", .{ entry.text(), if (entry.number != 0) @as(Text, "I found it in what is left of my office.") else "It is on my desk at headquarters." }),
             .reversal => if (entry.number != 0) return print(buf, "{s} He has brought the helicopter back from the search. I did not ask him to.", .{entry.text()}),
-            .evening => if (entry.number != 0) return "He turned and walked back into the trees. He is wounded. The park has damage to repair. I expect him back tomorrow.",
+            .evening => if (entry.number != 0) return "He took fire from the helicopter for a while and turned back into the trees. He is wounded. The park has damage to repair. I expect him back tomorrow.",
             .second => if (entry.number != 0) return "He left on his own feet again. He is bleeding and he limps. A lot of fence is down.",
             .escape => if (entry.number != 0) return print(buf, "{s} I am building the headquarters again, somewhere else.", .{entry.text()}),
             else => {},
@@ -210,9 +214,12 @@ pub const State = struct {
     }
     pub fn write(st: *const State, w: *std.Io.Writer) !void {
         if (!st.modified()) return;
-        try w.writeAll("STY1");
+        const armed = st.gun.changed();
+        try w.writeAll(if (armed) "STY2" else "STY1");
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime !eq(u8, field, "details")) try codec.put(w, @field(st, field));
+            if (comptime eq(u8, field, "gun")) {
+                if (armed) try codec.put(w, st.gun);
+            } else if (comptime !eq(u8, field, "details")) try codec.put(w, @field(st, field));
         }
         // A page index, a byte count and exactly the text once per note.
         for (st.details[0..st.written], 0..) |*detail, i| {
@@ -225,10 +232,14 @@ pub const State = struct {
     pub fn restore(bytes: Text, data: *const Data, now: u64) !State {
         if (bytes.len == 0) return .{};
         var input = std.Io.Reader.fixed(bytes);
-        if (!eq(u8, try input.take(4), "STY1")) return error.InvalidStory;
+        const tag = try input.take(4);
+        const armed = eq(u8, tag, "STY2");
+        if (!armed and !eq(u8, tag, "STY1")) return error.InvalidStory;
         var st = State{};
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime !eq(u8, field, "details")) @field(st, field) = try codec.take(@TypeOf(@field(st, field)), &input);
+            if (comptime eq(u8, field, "gun")) {
+                if (armed) st.gun = try codec.take(gunner.Gun, &input);
+            } else if (comptime !eq(u8, field, "details")) @field(st, field) = try codec.take(@TypeOf(@field(st, field)), &input);
         }
         if (!st.modified() or st.stage > 7 or st.chase_day > 3 or st.quests.len > quest_count or st.written > st.journal.len or st.unread > st.written) return error.InvalidStory;
         const m = &park.world.get().map;
@@ -266,6 +277,7 @@ pub const State = struct {
             st.details[i].set(value);
         }
         try st.moby.validate();
+        try st.gun.validate(now);
         return st;
     }
 };
@@ -415,7 +427,8 @@ pub fn apply(s: *Sim, r: Request, id: u64) anyerror!Text {
             plot.pickup(s);
         },
         .decide => |decision| try plot.decide(s, decision),
-        .confront => try giant.confront(s),
+        .gun => try gunner.toggle(s),
+        .trigger => |ticks| try gunner.trigger(s, ticks),
         .summon => {
             if (s.progress.mode != .sandbox) return error.SandboxRequired;
             if (st.moby.active()) return error.GiantAlreadyHere;
@@ -431,6 +444,7 @@ pub fn advance(s: *Sim) !void {
         s.story.talk = null;
     };
     if (s.time.tick % HZ == 0 or s.time.tick == 1) s.story.memory.settle(s);
+    try gunner.advance(s);
     if (s.progress.mode == .sandbox and s.story.moby.active()) return giant.advance(s);
     if (!active(s)) return;
     try plot.advance(s);
@@ -441,9 +455,13 @@ pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
     const st = &s.story;
     try out.print("STORY stage={d} incidents={d} day={d} quests={d} journal={d} unread={d} tooth={d} wild={d} breach={} moby={s} health={d:.1}\n", .{ st.stage, st.incidents, st.chase_day, st.quests.len, st.written, st.unread, st.fang, st.wild, st.flags.breach, @tagName(st.moby.mode), st.moby.health });
     try out.print("PLOT warned={} logged={} turned={} gave_up={} shut={} beaten={} escaped={}\n", .{ st.flags.warned, st.flags.logged, st.flags.turned, st.flags.gave_up, shut(s), st.flags.beaten, st.flags.escaped });
+    if (st.gun.changed()) {
+        const g = &st.gun;
+        try out.print("HELICOPTER armed={} firing={} hits={d} last={s} stock={d} today={d} rebate={d} staff_lost={d}\n", .{ g.armed, g.firing, g.hits, @tagName(g.last), g.stock_kills, g.shot_today, g.rebate, g.staff_deaths });
+    }
     if (st.moby.visits != 0) {
         const m = &st.moby;
-        try out.print("MOBY visits={d} day={d} x={d:.1} z={d:.1} goal={s} pursuing={} progress={d:.3} fences={d} freed={d} trees={d} buildings={d} guests={d} dinosaurs={d} hq={}\n", .{ m.visits, m.day, m.x, m.z, @tagName(m.goal.kind), m.pursuit, m.progress(), m.fences, m.freed, m.trees, m.buildings, m.guests, m.dinosaurs, m.wrecked_hq });
+        try out.print("MOBY visits={d} day={d} x={d:.1} z={d:.1} goal={s} remaining={d} progress={d:.3} fences={d} freed={d} trees={d} buildings={d} guests={d} dinosaurs={d} hq={}\n", .{ m.visits, m.day, m.x, m.z, @tagName(m.goal.kind), m.timeLeft(), m.progress(), m.fences, m.freed, m.trees, m.buildings, m.guests, m.dinosaurs, m.wrecked_hq });
     }
     if (st.stage == 3 or st.stage == 7 or st.stage == 6) {
         const line = @import("plot_line.zig").status(s);
@@ -644,7 +662,7 @@ test "story cast, locked replies, quest clues, travel and interview resume" {
     try t.expectError(error.NotDeciding, apply(&s, .{ .decide = .peace }, 8));
 }
 
-test "story pursuit persists through the three dawns and Rachel's choice" {
+test "story helicopter fire persists through the three dawns and Rachel's choice" {
     const t = std.testing;
     var catalog = try @import("catalog.zig").Catalog.defaults(t.allocator);
     defer catalog.deinit();
@@ -658,6 +676,7 @@ test "story pursuit persists through the three dawns and Rachel's choice" {
     _ = try apply(&s, .{ .decide = .chase }, 1);
     const day = @import("economy.zig").dayTicks(data);
     var now: u64 = 0;
+    const heli = try s.population.?.registry.create(.vehicle, .{ .role = .helicopter });
     for (1..4) |i| {
         now = day * i;
         s.time.tick = now;
@@ -668,19 +687,27 @@ test "story pursuit persists through the three dawns and Rachel's choice" {
         try t.expectEqual(i, m.day);
         try t.expectEqual(@as(f64, @floatFromInt((4 - i) * 4000)), m.health);
         s.owner.mode = .map;
-        try t.expectError(error.OutOfReach, apply(&s, .confront, 2));
+        try t.expectError(error.FlyHelicopter, apply(&s, .gun, 2));
         s.owner.mode = .fly;
-        s.owner.x = m.x;
-        s.owner.z = m.z;
-        _ = try apply(&s, .confront, 3);
+        s.owner.first = true;
+        s.owner.vehicle = heli;
+        s.owner.entered = now;
+        _ = try apply(&s, .gun, 3);
+        _ = try apply(&s, .{ .trigger = 900 }, 4);
         while (m.active() and now < day * i + day - 1) {
             now += 1;
             s.time.tick = now;
             park.world.get().tick = now;
-            s.owner.x = m.x;
-            s.owner.z = m.z;
+            const craft = s.population.?.registry.get(heli).?;
+            craft.x = m.x;
+            craft.z = m.z - 22;
+            craft.y = park.world.get().map.groundY(m.x, m.z) + 5.8;
+            // Aim away first. Holding the trigger and following the rex
+            // at close range alone must never wound him.
+            s.owner.yaw = if (m.age < 70) std.math.pi else 0;
             try advance(&s);
-            if (m.age == 37) {
+            if (m.age == 60) try t.expectEqual(m.started, m.health);
+            if (m.age == 130) {
                 var saved = std.Io.Writer.Allocating.init(t.allocator);
                 defer saved.deinit();
                 try s.story.write(&saved.writer);
@@ -690,6 +717,7 @@ test "story pursuit persists through the three dawns and Rachel's choice" {
             }
         }
         try t.expect(!m.active());
+        _ = try apply(&s, .gun, 5);
         try t.expectEqual(@as(f64, @floatFromInt((3 - i) * 4000)), m.health);
         if (i == 1) {
             try t.expectEqual(7, s.story.stage);

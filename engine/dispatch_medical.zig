@@ -138,7 +138,7 @@ pub fn interruptTrip(s: *Simulation, p: *const Party) void {
     }
 }
 
-fn lost(s: *Simulation, p: *Party, subject: Handle) !void {
+fn lost(s: *Simulation, p: *Party, subject: Handle, cause: []const u8) !void {
     // Game.visitor_killed. The family retains its purse and a surviving
     // follower becomes the new leader. Never reuse a saved slot as proof
     // that the guest is still the same person.
@@ -151,14 +151,18 @@ fn lost(s: *Simulation, p: *Party, subject: Handle) !void {
     if (!try s.population.?.remove(&s.visitors, subject)) return error.MissingGuest;
     people.detached(s, subject);
     s.ops.services.totals.lost += 1;
-    s.events.emit(.{ .kind = .death, .tick = s.time.tick, .subject = subject, .detail = "mauled" });
+    s.events.emit(.{ .kind = .death, .tick = s.time.tick, .subject = subject, .detail = cause });
 }
 
 pub fn fatality(s: *Simulation, subject: Handle) !bool {
+    return fatalityAs(s, subject, "mauled");
+}
+
+pub fn fatalityAs(s: *Simulation, subject: Handle, comptime cause: []const u8) !bool {
     if (subject.kind != .guest or !s.population.?.registry.contains(subject)) return false;
     for (s.visits.parties.items) |*p| {
         if (p.idAt(subject) == null or !reachable(s, p)) continue;
-        try lost(s, p, subject);
+        try lost(s, p, subject, cause);
         s.ops.stats.cases += 1;
         return true;
     }
@@ -325,7 +329,7 @@ pub fn release(s: *Simulation, o: *Order, success: bool) !void {
         } else member.mood.refuse(.first_aid);
     }
     if (death) {
-        try lost(s, p, subject);
+        try lost(s, p, subject, "mauled");
     } else {
         if (!success or airborne or (case.visit.cause.critical() and !case.visit.on_foot)) p.through = @max(p.joined + 1, s.time.tick);
         @import("visitor_service.zig").idle(s, p, HZ);

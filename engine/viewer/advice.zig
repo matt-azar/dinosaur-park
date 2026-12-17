@@ -218,7 +218,8 @@ fn destination(s: *const Sim, id: u64) ?Destination {
         .journal, .removed => if (s.progress.mode == .park) go("Journal", .journal) else null,
         .campaign_ended, .headline, .marketing => go("Marketing", .marketing),
         .theft, .theft_prevented, .staff_changed, .rescued, .emergency, .requested, .urgent, .expired, .dispatched, .work_done, .contracted, .trip_blocked, .tour_refunded, .breakdown => go("Staff", .{ .key = 'j' }),
-        .death => if (entry.subject != null and entry.subject.?.kind == .guest) go("Guest Feedback", .feedback) else go("Dinosaurs", .dinosaurs),
+        .story => if (same(entry.detail(), "kitchen_rebate")) go("Finances", .{ .key = 'f' }) else if (s.progress.mode == .park) go("Journal", .journal) else null,
+        .death => if (entry.subject != null and entry.subject.?.kind == .staff) go("Staff", .{ .key = 'j' }) else if (entry.subject != null and entry.subject.?.kind == .guest) go("Guest Feedback", .feedback) else go("Dinosaurs", .dinosaurs),
         .escorted => go("Guest Feedback", .feedback),
         .storm_started, .storm_warning, .lightning, .season, .storm_passed => go("Park & Tickets", .report),
         else => null,
@@ -334,6 +335,35 @@ fn headline(id: Text) Text {
     };
 }
 
+fn storyNotice(raw: Text, n: i64, buf: []u8) !Text {
+    if (same(raw, "kitchen_rebate")) {
+        if (n == 0) return "No open restaurant could take today’s livestock.";
+        return print(buf, "Meat delivered by helicopter saved the restaurants ${d} on upkeep.", .{n});
+    }
+    if (same(raw, "incoming")) {
+        if (n == 0) return "Moby, the white rex, has appeared on the island.";
+        return print(buf, "The Chase, day {d}. Take the helicopter up and use the gun against Moby.", .{n});
+    }
+    if (same(raw, "harmed")) return "Moby has turned back. He will return at dawn.";
+    if (same(raw, "retreat")) return "Moby is returning to the wilds.";
+    if (same(raw, "beaten")) return "Moby is still on his feet and heading for the headquarters.";
+    if (same(raw, "wrecked")) return "Moby destroyed Park HQ. Rebuild it before reopening.";
+    if (same(raw, "down")) return "Moby is down. The old stories say he never stays dead.";
+    if (same(raw, "gone")) return "Moby has gone back into the wilds.";
+    if (same(raw, "escaped")) return "Moby survived all three mornings. The Chase is over.";
+    return "Moby is slowing. Keep the gun on him.";
+}
+
+fn deathNotice(entry: *const Entry, buf: []u8) !Text {
+    if (entry.subject) |h| switch (h.kind) {
+        .staff => return "A staff member died in the helicopter shooting. Compensation was paid. Hire a replacement in Staff.",
+        .guest => return if (same(entry.detail(), "helicopter")) "A guest died in the helicopter shooting. Compensation was paid." else "A guest has died. Inspect safety and medical coverage.",
+        else => {},
+    };
+    if (entry.value == 1) return "A dinosaur has died.";
+    return print(buf, "{d} dinosaurs have died.", .{entry.value});
+}
+
 fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
     const n = entry.value;
     const raw = entry.detail();
@@ -379,7 +409,8 @@ fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .emergency => try print(buf, "{s} Medical help requested under call {d}.", .{ emergency(raw), n }),
         .rescued => if (same(raw, "asleep")) "A ranger has calmed the animal." else if (same(raw, "air")) "A helicopter reached the patient." else "A guest received medical attention.",
         .escorted => try print(buf, "A group needed an escort to the gate. Guests  {d}. Check that paths lead all the way back.", .{n}),
-        .death => if (entry.subject != null and entry.subject.?.kind == .guest) "A guest has died. Inspect safety and medical coverage." else if (n == 1) "A dinosaur has died." else try print(buf, "{d} dinosaurs have died.", .{n}),
+        .story => try storyNotice(raw, n, buf),
+        .death => try deathNotice(entry, buf),
         .trip_blocked => try print(buf, "A staff route is blocked. Check the paths and roads at lot {d}.", .{n}),
         .tour_refunded => try print(buf, "An interrupted tour was refunded. Guests received ${d}.", .{n}),
         .storm_warning => try print(buf, "Storm warning. {s} weather is approaching. Check shelters and fences.", .{label}),

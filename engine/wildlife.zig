@@ -155,11 +155,15 @@ fn halt(s: *Simulation, h: Handle) void {
 }
 
 pub fn sedate(s: *Simulation, h: Handle) bool {
+    return sedateFor(s, h, 90);
+}
+
+pub fn sedateFor(s: *Simulation, h: Handle, sleep: f64) bool {
     const d = living(s, h) orelse return false;
     const plan = &s.population.?.herd.plans[h.index];
-    if (plan.wild.airborne) return false;
+    if (plan.wild.airborne and !ground(s, h)) return false;
     halt(s, h);
-    plan.timer = if (d.state == DS.DS_SLEEP) @max(90, plan.timer) else 90;
+    plan.timer = if (d.state == DS.DS_SLEEP) @max(sleep, plan.timer) else sleep;
     plan.wild.foray = -1;
     d.state = DS.DS_SLEEP;
     return true;

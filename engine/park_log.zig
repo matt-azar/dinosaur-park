@@ -18,6 +18,14 @@ fn same(a: Text, b: Text) bool {
     return std.mem.eql(u8, a, b);
 }
 
+fn storyStyle(detail: Text) ?Style {
+    if (same(detail, "kitchen_rebate")) return .{ .minor = true };
+    if (same(detail, "incoming") or same(detail, "wrecked") or same(detail, "beaten")) return .{ .level = .alert };
+    if (same(detail, "escaped") or same(detail, "slowing") or same(detail, "retreat") or same(detail, "harmed")) return .{ .level = .warning };
+    if (same(detail, "gone") or same(detail, "down")) return .{ .level = .good };
+    return null;
+}
+
 /// Keep staff resolutions in the list without turning a routine patrol,
 /// handover, meal or guest step into an alert.
 pub fn style(kind: Kind, detail: Text) ?Style {
@@ -29,6 +37,7 @@ pub fn style(kind: Kind, detail: Text) ?Style {
         .rescued, .sterilized, .theft_prevented, .storm_passed, .contracted => .{ .level = .good, .minor = true },
         .dispatched, .escorted, .fossil_decoded, .requested, .feeder_changed, .nest_moved, .wildlife_moved, .spay_requested, .nest_laid => .{ .minor = true },
         .building_started, .demolished, .relocated, .incubating, .dig_started, .study_started, .project_started, .repaid, .borrowed, .granted, .sold, .staff_changed, .day, .season, .journal, .campaign_ended, .marketing, .headline => .{},
+        .story => storyStyle(detail),
         .removed => if (same(detail, "gone_in_the_night")) .{ .level = .alert } else null,
         else => null,
     };

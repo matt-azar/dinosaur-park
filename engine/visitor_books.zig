@@ -193,10 +193,42 @@ pub fn upkeep(s: *const Sim, e: records.Entry) u32 {
     return b.upkeep;
 }
 
+pub const Kitchen = struct {
+    rebate: u64 = 0,
+    share: u64 = 0,
+};
+
+/// Each goat or pig taken from the helicopter supplies $100 of meat,
+/// capped at today's restaurant upkeep. Round cumulative shares so that
+/// the individual books always add up to the exact treasury saving.
+pub fn kitchen(s: *const Sim, lot: u32) Kitchen {
+    const taken = s.story.gun.shot_today;
+    if (taken == 0) return .{};
+    const data = s.catalog.?.data();
+    var total: u64 = 0;
+    var before: u64 = 0;
+    var amount: u64 = 0;
+    for (s.buildings.rows.items) |e| {
+        if (e.ready > s.time.tick or !std.mem.eql(u8, e.definition(data).id, "restaurant")) continue;
+        const cost = upkeep(s, e);
+        if (e.id == lot) {
+            before = total;
+            amount = cost;
+        }
+        total += cost;
+    }
+    if (total == 0) return .{};
+    const rebate = @min(total, @as(u64, taken) * 100);
+    const half = total / 2;
+    const prior = (@as(u128, rebate) * before + half) / total;
+    const after = (@as(u128, rebate) * (before + amount) + half) / total;
+    return .{ .rebate = rebate, .share = @intCast(after - prior) };
+}
+
 pub fn dailyCost(s: *const Sim, e: records.Entry, bill: *const payroll.Bill) u64 {
     const data = s.catalog.?.data();
     const b = e.definition(data);
-    const base: u64 = upkeep(s, e);
+    const base: u64 = upkeep(s, e) - if (std.mem.eql(u8, b.id, "restaurant")) kitchen(s, e.id).share else 0;
     const role = payroll.Role.fromKind(b.kind) orelse return base + b.salaries;
     const count = @max(1, s.buildings.count(data, b.kind, s.time.tick));
     const wages = @as(u64, bill.filled.get(role)) * role.wage(data);
@@ -218,4 +250,8 @@ pub fn close(s: *Sim) !void {
         venue.close(dailyCost(s, lot, &bill));
     }
     for (v.books.items.items) |*item| item.start = item.units;
+    const gun = &s.story.gun;
+    gun.rebate = kitchen(s, 0).rebate;
+    if (gun.shot_today > 0) s.events.emit(.{ .kind = .story, .tick = s.time.tick, .detail = "kitchen_rebate", .value = @intCast(gun.rebate) });
+    gun.shot_today = 0;
 }

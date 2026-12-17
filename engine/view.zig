@@ -648,6 +648,7 @@ const Scene = struct {
             if (indoors == null and self.world.catalog != null) try @import("viewer/animal.zig").world(&self.mesh, self.world);
             if (indoors == null and self.world.isReserve() and !self.world.scenario.playingAnimal()) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
+            if (self.world.owner.mode == .fly) try @import("viewer/story_gun.zig").world(&self.mesh, self.world, self.orbit);
         }
         if (self.overlay and actors) {
             if (info.visitors) |report| {
@@ -1031,7 +1032,6 @@ const Scene = struct {
             return;
         };
         camp_ui.applied(&self.ui, self.world, action);
-        if (action == .build) self.audio.ui(.build);
     }
 
     fn ownerKey(self: *Scene, code: u32) !bool {
@@ -1070,6 +1070,7 @@ const Scene = struct {
             sdl.SDLK_V => return self.activate(.walk_view),
             sdl.SDLK_F => _ = self.issueOwner(.use),
             sdl.SDLK_E => _ = self.issueOwner(.drive),
+            sdl.SDLK_G => if (p.mode == .fly) return self.activate(.{ .story = .gun }),
             sdl.SDLK_H => if (p.mode == .fly) {
                 _ = self.issueOwner(.pilot);
             },
@@ -1153,13 +1154,15 @@ const Scene = struct {
             .story => |r| {
                 w.submit(.{ .story = r }) catch |err| {
                     ui.message(switch (err) {
-                        error.OutOfReach => if (r == .confront) "Fly closer to Moby to begin pursuit." else "Move closer before speaking.",
+                        error.OutOfReach => "Move closer before speaking.",
+                        error.FlyHelicopter => "Take the controls of a helicopter first.",
                         error.NoDryGround => "Moby needs dry ground to enter the island.",
                         error.GiantAlreadyHere => "Moby is already here.",
                         else => @errorName(err),
                     });
                     return true;
                 };
+                if (r == .gun) ui.message(if (!w.story.gun.armed) "Gun safe." else if (w.story.moby.active()) "Gun live. Keep the reticle on Moby." else "Gun live. Keep clear of guests and staff.");
                 if (r == .summon) {
                     ui.remaining = 0;
                     self.dismiss();
@@ -2211,6 +2214,10 @@ const Scene = struct {
                 },
                 else => {},
             }
+        }
+        if (self.world.story.gun.armed) {
+            const held_fire = !self.freePointer() and !self.just_loaded and sdl.SDL_GetWindowRelativeMouseMode(window) and sdl.SDL_GetMouseState(null, null) & sdl.SDL_BUTTON_LMASK != 0;
+            @import("moby_gun.zig").controls(self.world, held_fire, self.orbit.distance);
         }
         if (!ui.at_title and !self.just_loaded and !ui.show_awards) self.holdBrush(seconds);
         if (self.asking() or self.naming() or self.anchor != null or ui.at_title or self.finances != null or ui.menu != null or self.just_loaded) return true;

@@ -46,6 +46,16 @@ Staff replies now follow the current job. The two advisers have separate lines f
 
 The 23 checks passed again with both audio roots. They now check the eight adviser responses, muted text and the priority of an incoming conversation or headline over unsolicited speech.
 
+## Equipment and weather
+
+All 53 cue names in `scripts/audio.gd` now have a sound table entry, a source recording and a clip in the PCM export. The newly connected eleven include the two variants of the owner's rifle, cycling and reload sounds, both impact cues, the helicopter gun, the axe, the tree falling and the campfire loop. The existing packer already exports every recording in the sounds directory.
+
+The kit listens to successful simulation actions. The owner's normal shot and The Stray's quieter dart use different pitch and volume, with a delayed `rifle_bolt` after a dart. The normal cycle and reload use `bolt_open`, `round_in` and `bolt_close` when the saved clocks cross the original sound markers, including partial refills. In The Tables Turn these sounds come from the crouching owner. A second click while the equipment is busy produces no second shot. Camp work retains the struck cell for the host even if the player immediately turns. The fire burns in the same six positional loop slots as engines. The helicopter can have both rotor and gun loops. The story's hit and roar counters supply new effects once, and Moby's feet follow the visible rig when available.
+
+`2da7046` repaired a mismatch between weather in the reserve and its nighttime presentation. The season holds at dusk while actual weather advances through the 240-second night, following `Game.sim_tick` and `Events.sim_tick`. The ecology, sky and sound now use the same weather. The park calendar remains unchanged. Wading suppresses footsteps according to the terrain under the player even when the body moves up. A bridge crossing remains dry. Thunder follows the original distance delay, level and pitch variation.
+
+All 24 checks passed on both source Vorbis and the PCM export. The focused equipment check used an empty reserve to harvest a real tree, turn before hearing it fall, build a fire, shoot, reject an immediate second attempt and complete a partial reload with a fresh listener. It then exercised the dart command and wading, and supplied the helicopter and story counters directly to isolate audio from the chase logic. The three weather checks passed. Seed 63 at 128 cells had a storm over the seventh sunset. Resuming from a dusk checkpoint reproduced the three strikes in the next minute and the final digest. Rain stopped that night while seasonal growth stayed fixed until dawn.
+
 ## Left
 
 The checks use dummy output and do not verify speakers or subjective dialogue balance. Existing speech pronunciation review stays with the speech assets. Conversation turn counters live in the viewer, while first meetings and the active staff bonus belong to the saved park.

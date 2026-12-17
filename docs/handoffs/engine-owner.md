@@ -13,7 +13,7 @@ Status: open
 
 ## Choices made
 - No extra actor for an occupied vehicle. Its existing driver and post keep their work. Crew and owner swap seats. The simulation keeps the most recent motion input for a bounded number of ticks, so an old key cannot stay down forever.
-- The Chase uses aerial pursuit. Wildlife care, capture and transport are park service actions. See [the story](engine-story.md) and [staff and transport](engine-services.md).
+- Use G to arm or disarm the helicopter gun. Aim with the mouse and hold the primary button to fire. During The Chase, only hits on Moby reduce his health. The game also accounts for impacts on ordinary park animals, livestock and people. Wildlife care, capture and transport are park service actions. See [the story](engine-story.md) and [staff and transport](engine-services.md).
 
 ## Tests
 - The viewer title round trip enters the headquarters, holds a conversation and returns to the path. The interface check opens the staffed park and inspects a guest and its services. Use `park-view --shot FILE --hud --output SCREEN.png` to see a checkpoint with the live HUD.

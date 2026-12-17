@@ -11,7 +11,7 @@ pub fn bodyMass(b: *const Batch, i: usize) f64 {
     return b.plans[i].mass_kg * size * size * size;
 }
 
-fn health(b: *const Batch, i: usize) f64 {
+pub fn health(b: *const Batch, i: usize) f64 {
     const p = &b.plans[i];
     const build = p.growth.build;
     if (p.wild.species >= b.ecology.species.len) return 100;
@@ -27,8 +27,19 @@ pub fn wound(b: *Batch, i: usize, fraction: f64) bool {
 }
 
 pub fn hurt(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
+    if (b.kernel.dinoRow(i).has(sp.CARRIED)) return false;
+    return injure(b, i, damage, by);
+}
+
+/// Vehicle impacts can also reach a carried animal. The carrier handles
+/// detachment before a fatal hit so its order stays consistent.
+pub fn mounted(b: *Batch, i: usize, damage: f64) bool {
+    return injure(b, i, damage, null);
+}
+
+fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     const d = b.kernel.dinoRow(i);
-    if (d.has(sp.DEAD | sp.CARRIED)) return false;
+    if (d.has(sp.DEAD)) return false;
     d.health = @max(0, d.health - damage / health(b, i));
     if (d.health > 0) {
         if (damage > 0 and by != null) @import("animal_tracks.zig").wound(b, i);

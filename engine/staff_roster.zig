@@ -196,6 +196,55 @@ fn dismiss(s: *Simulation, actor: *records.Actor) void {
     actor.deinit(s.allocator);
 }
 
+/// Staff.lost. Retire the actual handle, including its shift and any
+/// outstanding job. The ordinary staffing reconciliation then moves the
+/// vacancy to the last funded slot, which may be a different building
+/// or a security cart. No surviving seat or job gets the old handle.
+pub fn loss(s: *Simulation, person: entities.Handle) !bool {
+    const office = &s.ops;
+    for (office.actors.items, 0..) |*actor, i| {
+        const d = &actor.duty;
+        if (!d.person.eql(person)) continue;
+        switch (d.post.role) {
+            .cleaner, .gardener, .surveyor, .guard => {},
+            else => return false,
+        }
+        const job = d.post.job orelse return false;
+        const post = d.post;
+        var vacancies = office.vacancies;
+        vacancies.getPtr(job).* += 1;
+        const wanted = try required(s, vacancies);
+        defer s.allocator.free(wanted);
+        try @import("dispatch.zig").charge(s, s.catalog.?.data().settings.death_compensation, true);
+        office.vacancies = vacancies;
+        office.built_for = null;
+        dismiss(s, actor);
+
+        // A vacancy can trim a later post. Transfer that worker instead
+        // of dismissing a second person and inventing a new hire. Keep
+        // their trip, assignment and relief worker on the same handles.
+        // A security cart cannot become a pedestrian this way.
+        var trim = i;
+        if (active(wanted, post.key())) {
+            for (office.actors.items, 0..) |*other, j| {
+                if (j == i or other.duty.post.role != post.role or active(wanted, other.duty.key())) continue;
+                actor.* = other.*;
+                d.post = post;
+                const reg = &s.population.?.registry;
+                reg.get(d.person).?.number = number(post, d.shift);
+                if (d.change) |relief| reg.get(relief.person).?.number = number(post, d.shift ^ 1);
+                trim = j;
+                break;
+            }
+        }
+        _ = office.actors.orderedRemove(trim);
+        try reconcile(s, wanted);
+        s.events.emit(.{ .kind = .death, .tick = s.time.tick, .subject = person, .detail = "helicopter" });
+        return true;
+    }
+    return false;
+}
+
 fn transport(s: *Simulation, wanted: []const posts.Post) !void {
     const a = s.allocator;
     const m = &park.world.get().map;
@@ -261,6 +310,12 @@ pub fn synchronize(s: *Simulation) !void {
     if (office.built_for == s.input.graph_version and office.guest_rooms == s.visits.rooms()) return;
     const wanted = try required(s, office.vacancies);
     defer a.free(wanted);
+    try reconcile(s, wanted);
+}
+
+fn reconcile(s: *Simulation, wanted: []const posts.Post) !void {
+    const a = s.allocator;
+    const office = &s.ops;
     if (office.built_for != s.input.graph_version) try transport(s, wanted);
     try reserve(s, wanted);
     var next: std.ArrayList(records.Actor) = .empty;

@@ -183,7 +183,13 @@ pub const Draft = struct {
         return self.install(s, buildings, false);
     }
 
-    fn install(self: *Draft, s: *Simulation, buildings: *const Table, storm_breach: bool) !void {
+    /// Natural damage can only knock down obstacles. An animal already
+    /// walking by a tree or fence must not block its removal.
+    pub fn breach(self: *Draft, s: *Simulation) !void {
+        return self.install(s, &s.buildings, true);
+    }
+
+    fn install(self: *Draft, s: *Simulation, buildings: *const Table, breach_only: bool) !void {
         const a = s.allocator;
         const old = &park.world.get().map;
         const g = &self.grid;
@@ -197,8 +203,7 @@ pub const Draft = struct {
         errdefer next.deinit();
         const section = try g.bake(a, &next);
         errdefer a.free(section);
-        // A storm can only remove a barrier, never put one through a resident.
-        if (!storm_breach) try protectResidents(s, old, &next);
+        if (!breach_only) try protectResidents(s, old, &next);
         if (data) |d| try lots.checkDoors(&next, buildings, d);
         const herd = &s.population.?.herd;
         var feeders = if (data) |d| try feed.Update.prepare(&next, herd, d, s.buildings.rows.items, buildings.rows.items, s.time.tick) else null;
@@ -304,7 +309,7 @@ pub fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
         var draft = try Draft.init(s);
         defer draft.deinit();
         edge.hp(&draft.grid).* = @import("operation_fence.zig").destroyed;
-        try draft.install(s, &s.buildings, true);
+        try draft.breach(s);
     }
     s.ops.fences.graph = null;
     s.events.emit(.{

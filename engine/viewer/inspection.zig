@@ -58,6 +58,10 @@ fn stats(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue, bill: *const 
         try chip(b, 1, 2, "Staff employed", try print(&buf, "{d} of {d}", .{ bill.filled.get(role), bill.capacity.get(role) }), ink);
     } else try chip(b, 0, 1, "Upkeep a day", hud.dollars(&cash, @intCast(daily), b.w - 12), ink);
     b.y += 50;
+    if (std.mem.eql(u8, def.id, "restaurant")) {
+        const credit = books.kitchen(s, e.id).share;
+        if (credit > 0) try b.paragraph(0, b.w, try print(&buf, "Today’s kitchen rebate saves this restaurant ${d} on upkeep.", .{credit}), 11, 20, teal);
+    }
 }
 
 fn repair(b: *Body, s: *const Sim, e: Entry, bill: *const payroll.Bill) !void {

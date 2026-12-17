@@ -199,6 +199,10 @@ pub const Observer = struct {
     near: bool = false,
     contact: [8]Handle = undefined,
     n_contact: usize = 0,
+    equipment: @import("equipment.zig").Tracker = .{},
+    giant: Resident = .{},
+    roars: ?u32 = null,
+    thuds: ?u32 = null,
     foot: ?bool = null,
     on_foot: bool = false,
     animals: [8192]Resident = @splat(.{}),
@@ -209,6 +213,7 @@ pub const Observer = struct {
     }
 
     pub fn event(self: *Observer, e: events.Event) void {
+        self.equipment.event(e);
         switch (e.kind) {
             .lightning => {
                 const delay = self.varying(0.2, 3.5);
@@ -228,6 +233,14 @@ pub const Observer = struct {
     /// Sample rig phase on the rendering side and play an accepted roar
     /// once. The renderer is allowed to cull unseen herd members.
     pub fn poses(self: *Observer, models: anytype) void {
+        const titan = &models.titan;
+        if (titan.generation != 0 and titan.generation == self.giant.generation and titan.last == models.seconds) {
+            const c = &titan.state.clock;
+            self.giant.phase = @intFromFloat(@floor(c.phase / std.math.pi));
+            self.giant.last_pose = self.now;
+            if (self.giant.roar >= self.now) c.roar = 1.8;
+            self.giant.roar = -1;
+        }
         var rows = models.herd.iterator();
         while (rows.next()) |entry| {
             const actor = entry.value_ptr;
@@ -281,10 +294,19 @@ pub const Observer = struct {
             motor.speed += (speed - motor.speed) * @min(1, dt * 4);
             const k = @min(1.2, motor.speed / 11);
             const pitch: f32 = if (v.role == .bus) 0.85 else 1;
+            const key = @as(u64, h.generation) << 32 | h.index;
+            if (rotor and manual and s.story.gun.firing and !s.time.paused) {
+                const heading = s.owner.driver_yaw;
+                f.engines.add(f.listener, .{
+                    .key = key,
+                    .cue = .minigun,
+                    .pos = .{ @floatCast(v.x + @sin(heading) * 1.75), @floatCast(v.y + 0.66), @floatCast(v.z + @cos(heading) * 1.75) },
+                });
+            }
             var pos = point(v);
             pos[1] += 1;
             f.engines.add(f.listener, .{
-                .key = @as(u64, h.generation) << 32 | h.index,
+                .key = key,
                 .cue = switch (v.role) {
                     .helicopter => .rotor,
                     .bus, .maintenance => .engine_truck,
@@ -295,6 +317,55 @@ pub const Observer = struct {
                 .pitch = if (rotor) 1 else if (cart) 1.15 else pitch * (0.75 + k * 0.75),
             });
         }
+    }
+
+    // Helicopter._thud and Titan.draw_frame. These counters survive a
+    // save. Start from the first sample and play only subsequent changes.
+    fn story(self: *Observer, s: *const Simulation, f: *const mix.Frame, q: *mix.Queue) void {
+        const gun = &s.story.gun;
+        defer self.thuds = gun.thuds;
+        defer self.roars = gun.roars;
+        if (self.thuds != null and gun.thuds > self.thuds.?) {
+            q.add(.{ .cue = if (gun.heavy) .hit_kill else .hit_flesh, .pos = f.listener.pos, .db = if (gun.heavy) 0 else -2 });
+        }
+        const m = &s.story.moby;
+        if (!m.active()) return;
+        const st = &self.giant;
+        if (st.generation != m.visits) st.* = .{ .generation = m.visits };
+        const dying = m.mode == .dying;
+        const y = park.world.get().map.heightAt(m.x, m.z);
+        if (self.roars != null and gun.roars > self.roars.?) {
+            const height: f64 = if (dying) 5.1 else 8.16;
+            q.add(.{
+                .cue = .roar_tyrannosaurus,
+                .pos = .{ @floatCast(m.x), @floatCast(y + height), @floatCast(m.z) },
+                .db = 6,
+                .pitch = if (dying) 0.6 else 0.8,
+            });
+            if (!dying) st.roar = self.now + 0.15;
+        }
+        if (dying or s.time.paused) return;
+        const p = Vec{ @floatCast(m.x), @floatCast(y), @floatCast(m.z) };
+        const phase = if (self.now - st.last_pose <= 0.2) st.phase else null;
+        defer st.step = phase;
+        if (st.step_pos == null or m.speed < 0.3 or mix.squared(p, f.listener.pos) > 50 * 50) {
+            st.step_pos = p;
+            return;
+        }
+        // The fallback rig has no clock. Use the same scale and distance
+        // threshold as a regular animal while the model is out of view.
+        const scale = 10.2 / 4.315084;
+        if (if (phase != null) st.step == null or st.step == phase else mix.squared(p, st.step_pos.?) < scale * scale * 1.2) return;
+        const odd = if (phase) |step| @mod(step, 2) != 0 else st.alternate;
+        const side: f64 = if (odd) -0.35 * scale else 0.35 * scale;
+        q.add(.{
+            .cue = if (odd) .step_heavy2 else .step_heavy,
+            .pos = .{ @floatCast(m.x + @cos(m.yaw) * side), p[1], @floatCast(m.z - @sin(m.yaw) * side) },
+            .db = 6,
+            .pitch = 0.75,
+        });
+        st.step_pos = p;
+        st.alternate = !st.alternate;
     }
 
     fn dinosaurs(self: *Observer, s: *Simulation, f: *const mix.Frame, q: *mix.Queue) void {
@@ -394,8 +465,11 @@ pub const Observer = struct {
         defer self.foot = w.step;
         if (self.foot == null or self.foot.? == w.step) return;
         const map = &park.world.get().map;
-        if (map.water_level - w.feet[1] > 0.3) return;
         const c = map.cellOf(w.feet[0], w.feet[2]);
+        // Player.water_depth measures the bed even during a leap. A
+        // bridge across the same water is still a dry walking surface.
+        if (map.isWater(c.x, c.z) and !map.isBridge(c.x, c.z) and
+            map.water_level - map.heightAt(w.feet[0], w.feet[2]) > 0.3) return;
         q.add(.{
             .pos = w.feet,
             .cue = if (map.isPath(c.x, c.z) or map.isRoad(c.x, c.z)) .step_path else .step_grass,
@@ -413,14 +487,19 @@ pub const Observer = struct {
             self.on_foot = false;
             self.n_contact = 0;
             self.thunder = 0;
+            self.equipment = .{};
             return f;
         };
         if (self.park_id != s.input.seed or self.tick > s.time.tick) {
+            if (self.park_id != null) self.equipment = .{};
             self.park_id = s.input.seed;
             self.scan = 0;
             self.voices = 0;
             self.cash = null;
             self.foot = null;
+            self.giant = .{};
+            self.thuds = null;
+            self.roars = null;
             @memset(&self.animals, .{});
             @memset(&self.motors, .{});
         }
@@ -433,6 +512,10 @@ pub const Observer = struct {
         if (settings.mute) {
             self.thunder = 0;
             self.n_contact = 0;
+            self.equipment = .{};
+            self.giant = .{};
+            self.thuds = null;
+            self.roars = null;
             self.foot = null;
             return f;
         }
@@ -443,10 +526,17 @@ pub const Observer = struct {
         f.ambient = self.terrain.gains;
         f.fountain = self.terrain.fountain;
         self.engines(s, &f, dt);
+        self.equipment.observe(s, &f, q, self);
+        self.story(s, &f, q);
         self.dinosaurs(s, &f, q);
         self.feet(sample.walk, q);
         if (self.thunder != 0 and self.now >= self.thunder) {
-            q.add(.{ .cue = if (self.near) .thunder_near else .thunder_far, .pos = f.listener.pos });
+            q.add(.{
+                .cue = if (self.near) .thunder_near else .thunder_far,
+                .pos = f.listener.pos,
+                .db = self.varying(-3, 0),
+                .pitch = self.varying(0.85, 1.05),
+            });
             self.thunder = 0;
         }
         return f;

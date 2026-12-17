@@ -245,7 +245,8 @@ pub const Mixer = struct {
             if (c == .amb_fountain) slot.pos = self.frame.fountain;
         }
         const list = &self.frame.engines;
-        // Retain the phase of an engine as its distance ranking changes.
+        // Keep each loop's phase when its distance ranking changes.
+        // The same helicopter can have two emitters on its handle.
         var retained: [6]bool = @splat(false);
         for (&self.engines) |*slot| {
             slot.want = 0;
@@ -270,7 +271,9 @@ pub const Mixer = struct {
                 slot.pos = e.pos;
                 slot.amp = 0;
                 slot.want = e.volume;
-                slot.fade = 0.22;
+                // Bursts start and stop with the trigger, much faster
+                // than a vehicle spools up. Keep a short anti-click ramp.
+                slot.fade = if (e.cue == .minigun) 0.01 else 0.22;
                 break;
             }
         }

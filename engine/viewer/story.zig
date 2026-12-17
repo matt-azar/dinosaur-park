@@ -203,7 +203,7 @@ fn questText(s: *const Sim, q: tale.Quest, unit: prefs.Distance, buf: []u8) !Tex
         .choice => if (!done) "Make peace or choose The Chase below." else if (st.quests.has(.line)) "You chose the line." else "You chose The Chase.",
         .line => try lineGoal(s, buf),
         .rachel => if (!done) "Her boy is lost. Use the helicopter for the search or continue The Chase." else if (st.flags.gave_up) "You called off the search." else if (st.stage == 6) "Starbuck flies the search each day. Keep the line." else "The helicopter is searching. Finish the line before Moby returns.",
-        .chase => if (done) if (st.stage == 6) "You turned back after the first day." else if (st.flags.escaped) "Moby walked away unbeaten." else if (st.moby.wrecked_hq) "Moby tore down the headquarters and ran for the wilds." else "The Chase is over." else if (st.stage == 7 or (st.stage == 3 and st.flags.turned)) "Moby is keeping to the wilds, wounded." else if (st.moby.active()) try print(buf, "Day {d}. Fly close to Moby and keep pace with him.", .{st.chase_day}) else "He comes at dawn. Have a helicopter ready on a Helipad.",
+        .chase => if (done) if (st.stage == 6) "You turned back after the first day." else if (st.flags.escaped) "Moby walked away unbeaten." else if (st.moby.wrecked_hq) "Moby tore down the headquarters and ran for the wilds." else "The Chase is over." else if (st.stage == 7 or (st.stage == 3 and st.flags.turned)) "Moby is keeping to the wilds, wounded." else if (st.moby.active()) try print(buf, "Day {d}. Shoot Moby from the helicopter. Hold left to fire.", .{st.chase_day}) else "He comes at dawn. Have a helicopter ready on a Helipad.",
     };
 }
 fn at(s: *const Sim, lot: u32) ?[2]f64 {
@@ -273,7 +273,7 @@ fn flightAdvice(b: *Body, s: *const Sim) !void {
     else if (project) |i|
         try print(&buf, "The Chase needs a helicopter. Develop {s} in Engineering, then build a Helipad for {s}.", .{ data.tech[i].name, price })
     else
-        try print(&buf, "Build a Helipad for {s} before The Chase. You will need its helicopter to follow Moby.", .{price});
+        try print(&buf, "Build a Helipad for {s} before The Chase. Arm the helicopter gun and aim at Moby.", .{price});
     try b.paragraph(0, b.w, message, 10, 22, alert);
     if (project != null and !exists) {
         if (b.visible(b.y, 30)) try b.c.?.button(b.x, b.y, 146, 30, "Engineering", .engineering, false);
@@ -395,34 +395,69 @@ pub fn dialog(c: Canvas, s: *const Sim) !void {
 pub fn encounter(c: Canvas, s: *const Sim) !void {
     const st = &s.story;
     const m = &st.moby;
-    if (!m.active() or st.talk != null) return;
+    if (st.talk != null or c.ui.panel != .none) return;
+    try @import("story_gun.zig").pilot(c, s);
+    if (!m.active()) return;
+    const gun = &st.gun;
     const dx = m.x - s.owner.x;
     const dz = m.z - s.owner.z;
     const dist = std.math.hypot(dx, dz);
-    const ready = m.mode == .rage and s.owner.mode == .fly and !s.owner.dead and dist < 50;
-    var buf: [160]u8 = undefined;
+    const name: Text = if (m.mode == .dying) "Moby is down" else switch (m.day) {
+        1 => "The Chase  ·  First Day",
+        2 => "The Chase  ·  Second Day",
+        3 => "The Chase  ·  Third Day",
+        else => "Moby",
+    };
+    var title: [148]u8 = undefined;
     var units: [32]u8 = undefined;
-    var header: [160]u8 = undefined;
-    const caption = try print(&header, "{s}    {s} {s}", .{ if (m.day == 0) @as(Text, "The white rex") else switch (m.day) {
-        1 => @as(Text, "The Chase  1 of 3"),
-        2 => "The Chase  2 of 3",
-        else => "The Chase  3 of 3",
-    }, prefs.length(&units, dist, c.ui.settings.dist_unit), direction(dx, dz) });
-    const prompt: Text = switch (m.mode) {
-        .rage => if (m.pursuit) "Keep pace with Moby until he turns away." else if (s.owner.mode != .fly) "Take a helicopter from a Helipad to follow him." else if (!ready) try print(&buf, "Approach within {s} to start pursuit.", .{prefs.length(&units, 50, c.ui.settings.dist_unit)}) else "Ready to follow Moby.",
-        .leaving => if (m.day == 1 and !st.flags.final and !st.flags.rachel) "Once he has left, open Objectives to decide what to do." else if (m.day == 1) "He will return at dawn." else if (m.day == 2) "He will return for the last time at dawn." else "He is heading back into the wilds.",
-        .final => "Moby has turned toward Park Headquarters.",
-        .dying => "The Chase is over.",
+    const nearest = if (s.owner.active()) try print(&title, "{s}    •    {s} {s}", .{ name, prefs.length(&units, dist, c.ui.settings.dist_unit), direction(dx, dz) }) else name;
+    const secs = (m.timeLeft() + HZ - 1) / HZ;
+    var buf: [192]u8 = undefined;
+    const detail: Text = switch (m.mode) {
+        .rage => if (s.owner.mode != .fly)
+            "Fly a helicopter from a Helipad. Aim at the white rex."
+        else if (!gun.armed)
+            try print(&buf, "{s}  Arm the helicopter gun. Keep Moby within {s}.", .{ c.ui.settings.label('g'), prefs.length(&units, @import("../moby_aim.zig").reach, c.ui.settings.dist_unit) })
+        else if (gun.cue == .slowing and gun.cue_until > s.time.tick)
+            "Moby is slowing. Keep firing."
+        else if (dist > @import("../moby_aim.zig").reach)
+            "Out of range. Fly closer to Moby."
+        else if (m.day == 3)
+            "Keep firing until Moby turns on the headquarters."
+        else if (m.day != 0)
+            "Fire until the bar reaches the white line. He returns at dawn."
+        else
+            "Keep the reticle on the white rex.",
+        .leaving => if (m.day == 3 and s.story.flags.beaten)
+            if (m.wrecked_hq) "Headquarters lost. Rebuild to reopen the park." else "He is running for the wilds."
+        else if (m.day == 1 and !st.flags.final and !st.flags.rachel)
+            "He is leaving. Open Objectives after he goes."
+        else if (m.day == 1 or m.day == 2) "Moby is heading back. He returns at dawn." else "Moby is leaving. You can still reach him before he goes.",
+        .final => "He is still on his feet and making for the headquarters!",
+        .dying => "Moby has fallen. The park is safe for now.",
         else => return,
     };
-    const width_px = @min(490, c.width - 24);
-    const x = (c.width - width_px) / 2;
-    const y: f32 = 65;
-    const start = ready and !m.pursuit;
-    const room = width_px - (if (start) @as(f32, 158) else 28);
-    try c.plate(x, y, width_px, 80);
-    try c.text(x + 14, y + 12, caption, 11, teal);
-    try c.text(x + 14, y + 33, prompt, @min(10, 10 * room / @max(1, font.measure(prompt, 10, .sans))), ink);
-    try dev.progress(c, x + 14, y + 57, room, 8, m.progress(), jade);
-    if (start) try c.button(x + width_px - 136, y + 33, 122, 32, "Pursue", .{ .story = .confront }, true);
+    const wide = @min(c.width - 24, 436);
+    const x = (c.width - wide) / 2;
+    const y: f32 = 62;
+    const left = x + 8;
+    const w = wide - 16;
+    try c.box(x, y, wide, 79, 8, 0x221e19);
+    const room = w - if (m.mode == .rage) @as(f32, 90) else 6;
+    try c.text(left + 3, y + 9, nearest, @min(13, 13 * room / @max(1, font.measure(nearest, 13, .sans))), paper);
+    var time: [32]u8 = undefined;
+    if (m.mode == .rage) {
+        const clock = try print(&time, "{d}:{d:0>2} left", .{ secs / 60, secs % 60 });
+        try c.text(left + w - font.measure(clock, 12, .sans) - 3, y + 10, clock, 12, 0xffde90);
+    }
+    try c.rect(left, y + 29, w, 16, 0x42120f);
+    const fraction: f32 = @floatCast(m.health / @import("../moby.zig").max_health);
+    const lit = gun.last == .giant and gun.marked > s.time.tick;
+    if (lit and fraction < 1) try c.rect(left, y + 29, @min(w, w * fraction + 4), 16, 0xeacc8f);
+    if (fraction > 0) {
+        try c.rect(left, y + 29, w * fraction, 16, if (lit) 0xf75b38 else 0xc22d1b);
+        try c.rect(left, y + 29, w * fraction, 5, if (lit) 0xff9568 else 0xde5642);
+    }
+    if (m.floor() > 0) try c.rect(left + w * @as(f32, @floatCast(m.floor() / @import("../moby.zig").max_health)) - 1, y + 27, 2, 20, paper);
+    try c.centered(left, y + 55, w, detail, @min(12, 12 * w / @max(1, font.measure(detail, 12, .sans))), paper);
 }

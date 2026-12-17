@@ -196,7 +196,7 @@ pub fn move(m: *Moby) void {
     const off = @mod(want - m.yaw + std.math.pi, 2 * std.math.pi) - std.math.pi;
     m.yaw += std.math.clamp(off, -1.1 * dt, 1.1 * dt);
     const speed: f64 = if (m.mode == .leaving and m.health > 0) 8.25 else 11;
-    const top = speed * std.math.clamp(1.2 - @abs(off), 0.25, 1) * (if (m.health <= 6000) @as(f64, 0.8) else 1);
+    const top = speed * std.math.clamp(1.2 - @abs(off), 0.25, 1) * (if (m.limping) @as(f64, 0.8) else 1);
     m.speed += std.math.clamp(top - m.speed, -9 * dt, 9 * dt);
     m.x = std.math.clamp(m.x + @sin(m.yaw) * m.speed * dt, 4, edge);
     m.z = std.math.clamp(m.z + @cos(m.yaw) * m.speed * dt, 4, edge);

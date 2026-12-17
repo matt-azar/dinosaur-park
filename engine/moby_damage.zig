@@ -55,7 +55,7 @@ fn landscape(s: *Sim, opening: bool) !void {
         }
     }
     if (draft) |*d| {
-        try d.publish(s);
+        try d.breach(s);
         m.trees += trees;
         m.fences += @intCast(n);
         if (n != 0) {

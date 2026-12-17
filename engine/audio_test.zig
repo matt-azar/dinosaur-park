@@ -223,7 +223,7 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
         host.frame(.{}, &s, orbit);
     }
     const Actor = struct { generation: u32, last: f64 = 0, state: struct { clock: struct { phase: f64 = 4, roar: f64 = 0 } = .{} } = .{} };
-    var models: struct { herd: std.AutoHashMapUnmanaged(u32, Actor) = .empty, seconds: f64 = 0 } = .{};
+    var models: struct { herd: std.AutoHashMapUnmanaged(u32, Actor) = .empty, seconds: f64 = 0, titan: Actor = .{ .generation = 0 } } = .{};
     defer models.herd.deinit(t.allocator);
     try models.herd.put(t.allocator, 0, .{ .generation = h.generation });
     host.ctx.?.observer.animals[0].roar = host.ctx.?.observer.now + 0.15;
@@ -233,4 +233,109 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
     host.hush();
     try t.expectEqual(0, host.missing());
     try t.expectEqual(saved, try s.digest(t.allocator));
+}
+
+const Listening = struct {
+    observer: @import("sound/scene.zig").Observer = .{},
+    frame: mix.Frame = .{},
+    const Sim = @import("simulation.zig").Simulation;
+    fn hear(l: *Listening, s: *Sim, dt: f32, cues: []const sound.Cue) !mix.Queue {
+        const orbit = .{ .target = @as(mix.Vec, @splat(0)), .distance = @as(f32, 4), .yaw = @as(f32, 0), .pitch = @as(f32, 0.2) };
+        while (s.events.pop()) |e| l.observer.event(e);
+        var q: mix.Queue = .{};
+        l.frame = l.observer.observe(&q, .{}, s, orbit, dt);
+        try t.expectEqual(cues.len, q.n);
+        for (cues, q.shots[0..q.n]) |want, got| try t.expectEqual(want, got.cue);
+        return q;
+    }
+    fn loop(l: *const Listening, cue: sound.Cue) bool {
+        const set = &l.frame.engines;
+        for (set.rows[0..set.count]) |e| if (e.cue == cue) return true;
+        return false;
+    }
+};
+
+test "sound: camp, gear, weather and story follow accepted events and surviving clocks" {
+    const park = @import("park");
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    var data = try @import("catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    const island = try @import("island.zig").createMode(t.allocator, &data, 12345, 128, .reserve);
+    defer t.allocator.free(island.bytes);
+    var s = try Listening.Sim.init(try @import("format.zig").Capture.parse(island.bytes), t.allocator);
+    defer s.deinit();
+    const p = &s.owner;
+    const cell = for (m.tree, 0..) |kind, i| {
+        if (kind != 1) continue;
+        const pos = @import("camp.zig").point(@intCast(i));
+        @import("owner.zig").place(&s, pos.x, pos.z - 2, 0) catch continue;
+        if (p.x != pos.x or p.z != pos.z - 2) continue;
+        if (@import("forage.zig").tree(p.x, p.z, p.yaw) == @as(i32, @intCast(i))) break i;
+    } else return error.NoTree;
+    var l = Listening{};
+    _ = try l.hear(&s, 0, &.{});
+    for (0..3) |_| {
+        try s.submit(.{ .survival = .harvest });
+        _ = try l.hear(&s, 0.5, &.{.axe_chop});
+    }
+    try s.submit(.{ .survival = .harvest });
+    p.yaw = 3; // Turn before processing the event. The tree is already gone.
+    const chop = try l.hear(&s, 0.5, &.{ .axe_chop, .tree_fall });
+    try t.expectEqual(@import("sound/scene.zig").point(@import("camp.zig").point(@intCast(cell))), chop.shots[1].pos);
+    p.yaw = 0;
+    try s.submit(.{ .survival = .{ .build = .fire } });
+    _ = try l.hear(&s, 0, &.{});
+    try t.expect(l.loop(.fire_loop));
+    s.survival.sites.items[0].remaining = 0;
+    try s.submit(.{ .survival = .{ .fire = true } });
+    _ = try l.hear(&s, 0, &.{.rifle});
+    try t.expect(!l.loop(.fire_loop));
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .fire = true } }));
+    _ = try l.hear(&s, 0.1, &.{});
+    for (0..7) |_| try s.step();
+    _ = try l.hear(&s, 0.4, &.{.bolt_open});
+    for (0..11) |_| try s.step();
+    _ = try l.hear(&s, 0.7, &.{.bolt_close});
+    try s.submit(.{ .survival = .reload });
+    for (0..12) |_| try s.step();
+    _ = try l.hear(&s, 0.8, &.{ .bolt_open, .round_in });
+    l.observer.equipment = .{}; // A fresh listener mid-reload has no stale cues.
+    _ = try l.hear(&s, 0, &.{});
+    for (0..33) |_| try s.step();
+    _ = try l.hear(&s, 2.2, &.{.bolt_close});
+
+    s.scenario.id = .stray;
+    try s.submit(.{ .survival = .{ .dart = false } });
+    const dart = try l.hear(&s, 0, &.{.rifle});
+    try t.expectEqual(-16, dart.shots[0].db);
+    _ = try l.hear(&s, 0.3, &.{});
+    _ = try l.hear(&s, 0.1, &.{.rifle_bolt});
+    _ = try l.hear(&s, 0.4, &.{});
+    p.speed = 1;
+    _ = try l.hear(&s, 0.2, &.{});
+    p.stride = 3.5;
+    _ = try l.hear(&s, 0.2, &.{.step_grass});
+    p.x = 1;
+    p.z = 1;
+    p.stride = 0;
+    try t.expect(m.isWater(0, 0));
+    _ = try l.hear(&s, 0.2, &.{});
+
+    s.scenario = .{};
+    s.progress.mode = .sandbox;
+    p.mode = .fly;
+    p.vehicle = try s.population.?.registry.create(.vehicle, .{ .role = .helicopter, .x = p.x, .y = p.y, .z = p.z });
+    s.story.gun = .{ .pilot = p.vehicle, .armed = true, .firing = true, .thuds = 1 };
+    s.story.moby = .{ .mode = .rage, .x = 12, .z = 12, .visits = 1 };
+    s.story.gun.roars = 1;
+    const voice = try l.hear(&s, 0.1, &.{ .hit_flesh, .roar_tyrannosaurus });
+    try t.expectEqual(0.8, voice.shots[1].pitch);
+    try t.expect(l.loop(.rotor) and l.loop(.minigun));
+    _ = try l.hear(&s, 0.1, &.{});
+    s.story.gun.firing = false;
+    s.story.gun.heavy = true;
+    s.story.gun.thuds += 1;
+    _ = try l.hear(&s, 0.1, &.{.hit_kill});
+    try t.expect(l.loop(.rotor) and !l.loop(.minigun));
 }
