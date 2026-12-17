@@ -23,4 +23,4 @@ Keep bulk data in owned buffers. Respect their lifetimes, size hot-path storage 
 
 ## Check a change
 
-Run `tools/run.sh test` from the project root. Use a fixed seed and compare save bytes across restarts and worker counts for behavior-preserving changes. See [tests](testing-flags.md). Flag changes to the RNG, compiler version or module imports before editing and update the [ledger](handoffs/geonomos.md). The relocation left the RNG byte-identical to DP-Godot v2026.12.17+g0ac406c5. Zig remains 0.17.1.
+Run `tools/run.sh test` from the project root. Use a fixed seed and compare save bytes across restarts and worker counts for behavior-preserving changes. See [tests](testing-flags.md). Flag changes to the RNG, compiler version or module imports before editing and update the [ledger](handoffs/geonomos.md). The relocation left the RNG byte-identical to DP-Godot v0.3.1+g0ac406c5. Zig remains 0.17.1.

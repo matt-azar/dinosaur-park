@@ -12,7 +12,7 @@ This is the shared rulebook for every agent. Read the [principles](docs/principl
 
 ## Package layout
 
-- Work from the repository root. [build.zig](build.zig) owns build steps and [build.zig.zon](build.zig.zon) owns package metadata. Use `tools/standalone.sh version` for the actual game revision. The package manifest version is a placeholder.
+- Work from the repository root. [build.zig](build.zig) owns build steps and [build.zig.zon](build.zig.zon) owns package metadata. Use `tools/standalone.sh version` for the actual game revision. Read the Zig release number from `build.zig.zon`. Keep `0.4.0-beta.1` until stable release approval for `0.4.0`. Use Godot `0.3.1` on `shipping/godot` for comparisons. The Devlog 3 release on `master` is `0.3.0`.
 - Put application code in `src/`, authored content and generated catalog outputs in `data/`, assets in `assets/`, and operational scripts in `tools/`. Put end-to-end scenarios and fixtures in `tests/`. Keep focused Zig checks beside their owners. The [source map](docs/zig-engine.md#repository-layout) explains the entry points and internal viewer checks.
 - Use `@import("content")` for shared data types and embedded game files. Keep the content module independent of simulation, presentation and platform code. Preserve the isolated `src/core/` tests and the `park` interface. Keep direct compiler commands, packaging, source exports and candidate comparisons in sync with the build graph.
 

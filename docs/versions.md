@@ -1,10 +1,22 @@
 # Dinosaur Park versions
 
-Use **edition + UTC commit date + short commit ID** for a specific build. For example, “The 4.9-star park reopens on DP-Zig v2026.12.17+gd853c033.” A branch name alone moves as development continues.
+Use the release number for everyday discussion. For a reproducible report include the edition and Git revision, for example `DP-Zig v0.4.0-beta.1+g25672e6b`.
+
+| Version | Edition | Reference |
+| --- | --- | --- |
+| **0.3.0** | Godot | [Devlog 3](../DEVLOG.md#devlog-3-survival-missions-breeding-and-a-faster-game) release on `master` at [4ab3e652](https://github.com/matt-azar/dinosaur-park/commit/4ab3e652af237a9680d58ef91f4418654146b49c) |
+| **0.3.1** | Godot | Current shipping reference on [shipping/godot](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) at [0ac406c5](https://github.com/matt-azar/dinosaur-park/commit/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1) |
+| **0.4.0-beta.1** | Zig | Current development version on [dev](https://github.com/matt-azar/dinosaur-park/tree/dev) |
+| **0.4.0** | Zig | Planned first stable Zig release |
+
+Compare new work with **0.3.1**. The Godot versions are attached to the commits shown above even if the branches later move. The Zig version comes from [build.zig.zon](../build.zig.zon). Keep the beta suffix until stable release approval. Changing the version does not publish a build or create a tag.
+
+## Historical source snapshots
+
+Earlier reports use UTC commit dates and short commit IDs. Keep these labels for historical results and independent Geonomos comparisons.
 
 | Reference | Version | Where to find it |
 |---|---|---|
-| Preserved shipping game | **DP-Godot v2026.12.17+g0ac406c5** | [shipping/godot](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) at [0ac406c5](https://github.com/matt-azar/dinosaur-park/commit/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1) |
 | Last standalone layout before the move | DP-Zig v2026.12.17+g0ac406c5 | Same snapshot, standalone build |
 | First organized standalone source tree | **DP-Zig v2026.12.17+gd853c033** | [d853c033](https://github.com/matt-azar/dinosaur-park/commit/d853c0332fab15e27267a1f6f6929d6be8c0495b) on [dev](https://github.com/matt-azar/dinosaur-park/tree/dev) |
 | First dev snapshot without the old host | DP-Zig v2026.12.17+gaf78a923 | [af78a923](https://github.com/matt-azar/dinosaur-park/commit/af78a923) |
@@ -12,15 +24,14 @@ Use **edition + UTC commit date + short commit ID** for a specific build. For ex
 | First root-level package | **DP-Zig v2026.12.17+g0e8b862f** | [0e8b862f](https://github.com/matt-azar/dinosaur-park/commit/0e8b862f) |
 | External engine under comparison | Geonomos v2026.12.17+g7fd71a98 | [7fd71a98](https://github.com/matt-azar/Geonomos/commit/7fd71a989d9c5758fee665644a66f7946366cf73) in its own repository |
 
-These labels identify source snapshots. The `0.0.0` in `build.zig.zon` is package metadata. Use the edition and commit label to identify a game build. A release announcement, Git tag and package publication are separate actions. The shipping branch preserves the full pre-move tree, including the parallel standalone work. Keep ordinary work on dev.
-
 ## Find the version
 
 Run these commands at the root of a current development checkout.
 
 ```sh
 tools/standalone.sh version
-tools/standalone.sh version --edition DP-Godot 0ac406c5
+tools/standalone.sh version master
+tools/standalone.sh version shipping/godot
 tools/standalone.sh version --edition Geonomos --repo /path/to/Geonomos
 ```
 

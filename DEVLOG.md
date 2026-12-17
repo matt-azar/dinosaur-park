@@ -4,7 +4,9 @@ Newest entry first. Each entry is also posted on itch.io with its build.
 
 ## Devlog 3: Survival, missions, breeding and a faster game
 
-*13 December 2026*
+*13 December 2026* · Godot **0.3.0** on `master`
+
+The later shipping snapshot is [Godot 0.3.1](docs/versions.md).
 
 This entry covers the work of 11 to 13 December.
 
