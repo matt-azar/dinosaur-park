@@ -23,7 +23,7 @@ const gold = 0xf4c764;
 const sage = 0xbdd7cc;
 const orange = 0xf49069;
 
-pub const Tool = enum { rifle, timber, spear, build };
+pub const Tool = enum { rifle, timber, spear, darts, build };
 pub const Ui = struct {
     held: Tool = .rifle,
     aiming: bool = false,
@@ -88,6 +88,7 @@ pub fn problem(err: anyerror) Text {
         error.MoreFiberRequired => "Gather more fiber from trees.",
         error.SpearAlreadyMade => "You already have a spear.",
         error.NeedSpear => "Recover your spear or make one in the inventory.",
+        error.NoDarts => "You have used all four darts.",
         error.NoSpareRounds => "Search the supply crates at abandoned buildings.",
         error.GearBusy => "Wait for the current action to finish.",
         error.AlreadyLoaded => "Your rifle is already full.",
@@ -133,7 +134,8 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
         sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2 => s.owner.exposed(),
         sdl.SDLK_R => ui.survival.held == .rifle and s.owner.mode == .foot,
         sdl.SDLK_3 => s.owner.exposed() and (ui.panel == .inventory or s.survival.gear.spear == .carried),
-        sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
+        sdl.SDLK_4 => s.owner.exposed() and (ui.panel == .inventory or s.scenario.id == .stray),
+        sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
         sdl.SDLK_F => ui.panel == .none and contact.target(s) == null and play.actionAt(s) != null,
         else => false,
     };
@@ -157,14 +159,29 @@ pub fn key(ui: *hud.Ui, s: *const Sim, code: u32) !?play.Action {
         sdl.SDLK_2 => click(ui, s, .{ .equip = .timber }),
         sdl.SDLK_R => .reload,
         sdl.SDLK_3 => if (ui.panel == .inventory) click(ui, s, .{ .select = .fence }) else click(ui, s, .{ .equip = .spear }),
-        sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => click(ui, s, .{ .select = @fromBackingInt(@intCast(code - sdl.SDLK_3)) }),
+        sdl.SDLK_4 => if (ui.panel == .inventory) click(ui, s, .{ .select = .gate }) else click(ui, s, .{ .equip = .darts }),
+        sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => click(ui, s, .{ .select = @fromBackingInt(@intCast(code - sdl.SDLK_3)) }),
         sdl.SDLK_F => play.actionAt(s),
         else => null,
     };
 }
 
 fn inHand(ui: *const hud.Ui, s: *const Sim) bool {
-    return s.isReserve() and !s.scenario.mission() and ui.panel == .none and s.owner.exposed() and !s.survival.life.asleep;
+    return s.isReserve() and !s.scenario.playingAnimal() and !s.scenario.locked() and ui.panel == .none and s.owner.exposed() and !s.survival.life.asleep;
+}
+
+const Belt = struct {
+    items: [4]Tool = .{ .rifle, .timber, .spear, .darts },
+    len: usize = 2,
+};
+fn belt(s: *const Sim) Belt {
+    var list = Belt{};
+    if (s.survival.gear.spear == .carried) list.len += 1;
+    if (s.scenario.id == .stray) {
+        list.items[list.len] = .darts;
+        list.len += 1;
+    }
+    return list;
 }
 
 /// The pack is the only place to pick a project. Scrolling down from a
@@ -176,12 +193,13 @@ pub fn wheel(ui: *hud.Ui, s: *const Sim, y: f32) bool {
     const total = q.scroll + std.math.clamp(y, -16, 16);
     const steps = @trunc(total);
     var n = @abs(steps);
-    while (n >= 1) : (n -= 1) choose(ui, switch (q.held) {
-        .rifle => if (steps > 0 and s.survival.gear.spear == .carried) .spear else .timber,
-        .timber => if (steps < 0 and s.survival.gear.spear == .carried) .spear else .rifle,
-        .spear => if (steps > 0) .timber else .rifle,
-        .build => if (steps < 0) .rifle else if (s.survival.gear.spear == .carried) .spear else .timber,
-    });
+    const list = belt(s);
+    while (n >= 1) : (n -= 1) {
+        const items = list.items[0..list.len];
+        const pos = std.mem.indexOfScalar(Tool, items, q.held);
+        const index = if (steps < 0) ((pos orelse (items.len - 1)) + 1) % items.len else ((pos orelse 0) + items.len - 1) % items.len;
+        choose(ui, items[index]);
+    }
     q.scroll = total - steps;
     return true;
 }
@@ -189,12 +207,13 @@ pub fn wheel(ui: *hud.Ui, s: *const Sim, y: f32) bool {
 pub fn use(ui: *hud.Ui, s: *const Sim, right: bool) ?play.Action {
     if (!inHand(ui, s) or s.owner.mode != .foot or s.owner.swimming) return null;
     const q = &ui.survival;
-    if (right and q.held == .rifle) {
+    if (right and (q.held == .rifle or q.held == .darts)) {
         q.aiming = true;
         return null;
     }
     return switch (q.held) {
         .rifle => .{ .fire = q.aiming },
+        .darts => .{ .dart = q.aiming },
         .timber => if (right) null else .harvest,
         .spear => if (right) .throw_spear else .thrust,
         .build => if (right) .{ .build = q.build } else null,
@@ -207,7 +226,11 @@ pub fn ready(ui: *hud.Ui, s: *const Sim) bool {
         if (q.held == .spear) q.held = if (q.previous == .spear) .timber else q.previous;
         if (q.previous == .spear) q.previous = if (q.held == .timber) .rifle else .timber;
     }
-    if (!inHand(ui, s) or q.held != .rifle or s.owner.swimming or s.owner.mode != .foot) q.aiming = false;
+    if (s.scenario.id != .stray) {
+        if (q.held == .darts) q.held = .rifle;
+        if (q.previous == .darts) q.previous = .timber;
+    }
+    if (!inHand(ui, s) or (q.held != .rifle and q.held != .darts) or s.owner.swimming or s.owner.mode != .foot) q.aiming = false;
     return q.aiming;
 }
 
@@ -264,7 +287,7 @@ fn ribbon(c: Canvas, y: f32, text: Text, color: u32) !void {
     try c.centered(x, y + 4, width, text, 9.75, color);
 }
 
-fn tools(c: Canvas, s: *const Sim) !void {
+pub fn tools(c: Canvas, s: *const Sim) !void {
     const control = &c.ui.survival;
     const l = &s.survival.life;
     const bag = &l.pack;
@@ -280,23 +303,24 @@ fn tools(c: Canvas, s: *const Sim) !void {
     }
     if (s.owner.mode == .foot) {
         const g = &s.survival.gear;
-        const titles = [_]Text{ "Rifle", "Axe", "Spear" };
-        const count: usize = if (g.spear == .carried) 3 else 2;
-        for (titles[0..count], 0..) |title, i| {
-            const x = c.width * 0.5 - 42 * f(count) + 3 + 84 * f(i);
-            const tool: Tool = @fromBackingInt(@intCast(i));
+        const list = belt(s);
+        const titles = [_]Text{ "Rifle", "Axe", "Spear", "Darts" };
+        for (list.items[0..list.len], 0..) |tool, i| {
+            const title = titles[@backingInt(tool)];
+            const x = c.width * 0.5 - 42 * f(list.len) + 3 + 84 * f(i);
             const active = control.held == tool;
             const hot = c.area(x, top, 78, 54, .{ .survival = .{ .equip = tool } });
             try c.box(x, top, 78, 54, 4, if (active or hot) gold else 0x75887c);
             const pad: f32 = if (active or hot) 2 else 1;
             try c.box(x + pad, top + pad, 78 - 2 * pad, 54 - 2 * pad, 3, dark);
-            const number: u8 = @intCast(i + 1);
+            const number: u8 = @intCast(@backingInt(tool) + 1);
             try c.text(x + 5, top + 4, keys.label('0' + number), 8.75, gold);
             try c.centered(x, top + 16, 78, title, 10.5, warm);
             const caption: Text = switch (tool) {
                 .rifle => if (g.reload > 0) "Reloading" else if (g.cycle > 0) "Cycling" else try print(&buf, "{d} / {d}", .{ g.loaded, g.spare }),
                 .timber => "Gather",
                 .spear => "Throw",
+                .darts => if (g.dart_cycle > 0) "Reloading" else try print(&buf, "{d} left", .{s.scenario.attempts}),
                 .build => unreachable,
             };
             try c.centered(x, top + 35, 78, caption, 9.25, if (tool == .rifle and g.loaded == 0) orange else sage);
@@ -304,7 +328,9 @@ fn tools(c: Canvas, s: *const Sim) !void {
     }
     const low = if (s.owner.mode == .foot) top - 25 else c.height - 39;
     try ribbon(c, low, try print(&buf, "{s}  Drink {d}/4    Wood {d}/40    {s}  Bandage {d}    {s}  Inventory    {s}  Use", .{ keys.label('t'), l.water, bag.wood, keys.label('h'), bag.bandage, keys.label('e'), keys.label('f') }), sage);
-    try ribbon(c, low - 22, try print(&buf, "{s}  Eat {d} cooked, {d} raw    Fiber {d}/20    {s}  Rest    {s}  Torch", .{ keys.label('x'), bag.cooked, bag.raw, bag.fiber, keys.label('b'), keys.label('l') }), warm);
+    if (s.scenario.mission()) {
+        try ribbon(c, low - 22, try print(&buf, "{s}  Eat    {s}  View    {s}  Torch    {s}  Last tool", .{ keys.label('x'), keys.label('v'), keys.label('l'), keys.label('q') }), warm);
+    } else try ribbon(c, low - 22, try print(&buf, "{s}  Eat {d} cooked, {d} raw    Fiber {d}/20    {s}  Rest    {s}  Torch", .{ keys.label('x'), bag.cooked, bag.raw, bag.fiber, keys.label('b'), keys.label('l') }), warm);
     if (l.hunter != 0 and s.owner.exposed()) {
         const b = &s.population.?.herd;
         for (b.kernel.d_live, 0..) |v, i| {
@@ -323,8 +349,13 @@ fn tools(c: Canvas, s: *const Sim) !void {
                 const prompt = forage.target(s).prompt();
                 if (prompt.len != 0) break :blk prompt;
                 if (s.owner.swimming) break :blk "";
-                if (s.survival.gear.loaded == 0 and s.survival.gear.spare == 0) break :blk "Out of rounds. Search the outposts.";
+                if (s.survival.gear.loaded == 0 and s.survival.gear.spare == 0) break :blk if (s.scenario.mission()) "Out of rounds. Make a spear in the inventory." else "Out of rounds. Search the outposts.";
                 break :blk if (control.aiming) "Click to fire" else try print(&buf, "Hold right mouse to aim    {s}  Reload", .{keys.label('r')});
+            },
+            .darts => switch (s.scenario.phase) {
+                .find => if (s.scenario.attempts == 0) "No darts left" else "Aim with right mouse    Click to dart Jessica",
+                .settling => "Jessica is settling",
+                .waiting => "Protect Jessica until the rangers arrive",
             },
             .spear => "Click to thrust    Right-click to throw",
             .timber => if (camp.workLeft(s)) |n| try print(&buf, "Click to gather timber    {d} more", .{n}) else "Face a tree, fence or camp building",
@@ -340,10 +371,7 @@ fn tools(c: Canvas, s: *const Sim) !void {
             },
         };
         var object_buf: [128]u8 = undefined;
-        const hint = if (contact.target(s)) |obj| formatted: {
-            const primary_action = obj.promptKeys(&object_buf, keys.label('f'), keys.label('e'));
-            break :formatted primary_action;
-        } else if (forage.target(s) == .spear) keys.useHint(&object_buf, forage.target(s).prompt()) else keys.useHint(&object_buf, hand);
+        const hint = if (contact.target(s)) |obj| obj.promptKeys(&object_buf, keys.label('f'), keys.label('e')) else if (forage.target(s) == .spear) keys.useHint(&object_buf, forage.target(s).prompt()) else keys.useHint(&object_buf, hand);
         if (hint.len != 0) {
             const width = @min(c.width - 520, @import("font.zig").measure(hint, 11, .sans) + 25);
             const x = (c.width - width) / 2;

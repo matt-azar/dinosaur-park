@@ -81,6 +81,7 @@ pub fn enter(s: *Simulation) !void {
         const animal = body(s) orelse return error.MissingMissionAnimal;
         return move(s, .{ .ticks = 0, .yaw = if (st.id == .rex) std.math.atan2(st.runner.x - animal.x, st.runner.z - animal.z) else animal.heading });
     }
+    if (st.id == .cull) s.survival.gear.spare = 55;
     const start = center(st.spawn);
     const aim = if (st.goal >= 0) center(st.goal) else start;
     try @import("owner.zig").place(s, start.x, start.z, std.math.atan2(aim.x - start.x, aim.z - start.z));
@@ -114,28 +115,6 @@ pub fn facing(s: *const Simulation, x: f64, z: f64) bool {
     const r = std.math.hypot(dx, dz);
     return r < 1.5 or dx * @sin(yaw) + dz * @cos(yaw) >= r * 0.75;
 }
-fn rescue(s: *Simulation) !void {
-    const st = &s.scenario;
-    if (st.id != .stray or st.phase != .find or st.attempts == 0) return error.StrayUnavailable;
-    const d = subject(s, st.subject.?) orelse return error.MissingMissionAnimal;
-    if (distance(d, &s.owner) > 60) return error.MoveCloser;
-    if (!facing(s, d.x, d.z)) return error.FaceTheAnimal;
-    st.attempts -= 1;
-    st.phase = .settling;
-    st.remaining = 6 * HZ;
-}
-
-fn relocate(s: *Simulation) !void {
-    const st = &s.scenario;
-    if (st.playingAnimal()) return error.OwnerRequired;
-    const nearby = hunters(s);
-    const h = nearby.nearest orelse return error.NoCarnivores;
-    if (nearby.meters > 45) return error.MoveCloser;
-    const target = subject(s, h) orelse return error.NoCarnivores;
-    if (!facing(s, target.x, target.z)) return error.FaceTheAnimal;
-    if (!try s.population.?.remove(&s.visitors, h)) return error.NoCarnivores;
-}
-
 pub fn control(s: *Simulation, action: scenario.Action) !void {
     const st = &s.scenario;
     switch (action) {
@@ -144,8 +123,6 @@ pub fn control(s: *Simulation, action: scenario.Action) !void {
             st.first = !st.first;
         },
         .input => |i| try move(s, i),
-        .rescue => try rescue(s),
-        .relocate => try relocate(s),
         .feed, .drink => {
             if (!st.playingAnimal()) return error.PlayableAnimalRequired;
             const ok = if (st.id == .pig) (if (action == .feed) try wildlife.feedStock(s, st.stock) else try wildlife.drinkStock(s, st.stock)) else (if (action == .feed) try wildlife.feed(s, st.subject.?) else try wildlife.drink(s, st.subject.?));
@@ -153,10 +130,7 @@ pub fn control(s: *Simulation, action: scenario.Action) !void {
         },
         .interact, .catch_owner => {
             if (action == .catch_owner and st.id != .rex) return error.PlayableAnimalRequired;
-            if (!st.playingAnimal()) {
-                if (st.id == .stray and st.phase == .find) return rescue(s);
-                return relocate(s);
-            }
+            if (!st.playingAnimal()) return error.PlayableAnimalRequired;
             const x = @sin(st.input.yaw);
             const z = @cos(st.input.yaw);
             if (st.id == .pig) {
@@ -247,7 +221,7 @@ pub fn step(s: *Simulation) !void {
 }
 
 // MissionOwner alternates between watching from cover and running.
-// Pressure on the controlled animal uses the same health pool as wildlife.
+// A miss or an intervening animal now counts against the owner's ammunition.
 fn evade(s: *Simulation, d: *const park.animals.Dino) void {
     const r = &s.scenario.runner;
     const m = &park.world.get().map;
@@ -260,11 +234,17 @@ fn evade(s: *Simulation, d: *const park.animals.Dino) void {
         if (gap < 40 and r.pressure == 0) {
             const clear = m.sight(.{ .x = @floatCast(r.x), .y = @floatCast(m.groundY(r.x, r.z) + 1), .z = @floatCast(r.z) }, .{ .x = @floatCast(d.x), .y = @floatCast(d.y + 2), .z = @floatCast(d.z) });
             if (clear > 0.1) {
-                r.pressure = 2.5;
-                const b = &s.population.?.herd;
-                const i = s.scenario.subject.?.index;
-                const species = b.ecology.species[b.plans[i].wild.species];
-                if (@import("dino_damage.zig").hurt(b, i, species.health * 0.12, null)) finish(s, .animal_died);
+                const who: @import("owner.zig").State = .{
+                    .mode = .foot,
+                    .stance = .crouch,
+                    .x = r.x,
+                    .z = r.z,
+                    .y = m.groundY(r.x, r.z),
+                    .yaw = r.yaw,
+                    .pitch = std.math.atan2(d.y + 1.8 * d.girth - m.groundY(r.x, r.z) - 1.05, gap),
+                };
+                if (@import("survival_gear.zig").evade(s, &who)) r.pressure = 2.5;
+                if (d.has(sp.DEAD)) finish(s, .animal_died);
             }
         }
         return;

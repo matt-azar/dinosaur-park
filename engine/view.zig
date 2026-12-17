@@ -273,6 +273,8 @@ const Scene = struct {
 
     fn missionKey(self: *Scene, code: u32) !bool {
         const w = self.world;
+        if (!w.scenario.playingAnimal() and (self.ui.panel == .inventory or
+            (code != sdl.SDLK_B and (code == sdl.SDLK_F or camp_ui.handles(&self.ui, w, code))))) return self.ownerKey(code);
         switch (code) {
             sdl.SDLK_ESCAPE => return self.activate(.menu),
             sdl.SDLK_F1 => self.overlay = !self.overlay,
@@ -642,7 +644,7 @@ const Scene = struct {
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
             if (self.world.scenario.mission()) try mission.world(&self.mesh, self.world, self.models);
             if (indoors == null and self.world.catalog != null) try @import("viewer/animal.zig").world(&self.mesh, self.world);
-            if (indoors == null and self.world.isReserve() and !self.world.scenario.mission()) try camp_ui.world(&self.mesh, &self.ui, self.world);
+            if (indoors == null and self.world.isReserve() and !self.world.scenario.playingAnimal()) try camp_ui.world(&self.mesh, &self.ui, self.world);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
         }
         if (self.overlay and actors) {
@@ -1031,7 +1033,7 @@ const Scene = struct {
             _ = self.issueOwner(.use);
             return true;
         }
-        if (!self.world.scenario.mission() and camp_ui.handles(&self.ui, self.world, code)) {
+        if (!self.world.scenario.playingAnimal() and camp_ui.handles(&self.ui, self.world, code)) {
             self.campCommand(camp_ui.key(&self.ui, self.world, code) catch |err| {
                 self.ui.message(camp_ui.problem(err));
                 return true;
@@ -2124,7 +2126,7 @@ const Scene = struct {
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
                     if (!self.freePointer()) {
-                        if (self.world.scenario.mission()) {
+                        if (self.world.scenario.playingAnimal()) {
                             if (ev.button.button == sdl.SDL_BUTTON_LEFT) _ = try self.missionKey(sdl.SDLK_G);
                         } else if (ev.button.button == sdl.SDL_BUTTON_LEFT or ev.button.button == sdl.SDL_BUTTON_RIGHT) {
                             self.campCommand(camp_ui.use(ui, self.world, ev.button.button == sdl.SDL_BUTTON_RIGHT));
@@ -2709,6 +2711,19 @@ const Scene = struct {
                     if (!self.world.scenario.first) return error.CouldNotUseAnimal;
                     try self.draw(true);
                     _ = try self.keyboard(sdl.SDLK_V);
+                } else {
+                    _ = try self.keyboard(sdl.SDLK_2);
+                    if (self.ui.survival.held != .timber) return error.MissingMissionAxe;
+                    _ = try self.keyboard(sdl.SDLK_1);
+                    if (self.ui.survival.held != .rifle) return error.MissingMissionRifle;
+                    if (id == .stray) {
+                        _ = try self.keyboard(sdl.SDLK_4);
+                        if (self.ui.survival.held != .darts or self.world.scenario.attempts != 4) return error.MissingMissionDarts;
+                        _ = try self.keyboard(sdl.SDLK_E);
+                        try self.draw(true);
+                        try self.screen(shot, "kit");
+                        _ = try self.keyboard(sdl.SDLK_E);
+                    }
                 }
             }
             for (0..8) |_| try self.world.step();

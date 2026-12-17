@@ -39,6 +39,7 @@ pub const Action = union(enum) {
     thrust,
     throw_spear,
     fire: bool,
+    dart: bool,
     reload,
 
     pub fn validate(action: Action) !void {
@@ -219,7 +220,7 @@ pub fn apply(s: *Sim, action: Action, id: u64, out: *events.Event) !void {
             try camp.harvest(s, out);
             s.survival.gear.axe = gear.swing_ticks;
         },
-        .make_spear, .thrust, .throw_spear, .fire, .reload => try gear.use(s, action, out),
+        .make_spear, .thrust, .throw_spear, .fire, .dart, .reload => try gear.use(s, action, out),
         .build => |kind| try camp.build(s, kind, out),
         .stash, .take => |transfer| try camp.transfer(s, action == .stash, transfer, out),
         .respawn => try health.revive(s, out),

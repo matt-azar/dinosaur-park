@@ -118,11 +118,20 @@ test "scenario mission objectives freeze the time trial and reject park actions"
             },
             .cull => {
                 try t.expectEqual(12, mission.hunters(s).count);
-                while (scene.marker(s)) |mark| {
-                    s.owner.x = mark.x;
-                    s.owner.z = mark.z;
-                    try s.submit(.{ .scenario = .relocate });
+                try t.expectEqual(55, s.survival.gear.spare);
+                try t.expectError(error.PlayableAnimalRequired, s.submit(.{ .scenario = .interact }));
+                // Position each target in view and use only game ammunition.
+                // Feed cooldown and reload ticks without running the wildlife AI.
+                while (mission.hunters(s).nearest) |h| {
+                    const g = &s.survival.gear;
+                    for (0..64) |_| if (g.cycle > 0 or g.loaded == 0) {
+                        @import("survival_gear.zig").advance(s);
+                    };
+                    const d = s.population.?.herd.kernel.dinoRow(h.index);
+                    placeForShot(s, d);
+                    try s.submit(.{ .survival = .{ .fire = true } });
                 }
+                try t.expectEqual(12, s.survival.gear.current.quarry);
             },
             .rex => {
                 const hero = scene.body(s).?;
@@ -237,24 +246,43 @@ test "scenario exercises use the actual fences, forecasts, balance sheet and vis
     }
 }
 
+fn placeForShot(s: *Simulation, d: *const park.animals.Dino) void {
+    const front = @max(d.trunk_front, d.girth);
+    const head = (front + d.head_front) * 0.5;
+    const y = d.y + 2.12 * d.girth;
+    const p = &s.owner;
+    p.x = d.x + @sin(d.heading) * (head + 2);
+    p.z = d.z + @cos(d.heading) * (head + 2);
+    const m = &park.world.get().map;
+    p.y = @max(m.groundY(p.x, p.z), d.y, m.water_level);
+    p.yaw = d.heading + std.math.pi;
+    p.pitch = std.math.atan2(y - p.y - p.eye(), 2.0);
+}
+
 test "scenario collar rescue lasts six seconds to settle and two minutes with the rangers" {
     var game = try Fixture.init(.stray, false);
     defer game.deinit();
     const s = &game.s;
     try s.submit(.{ .scenario = .begin });
     try t.expect(scene.marker(s).?.approximate);
-    try t.expectError(error.MoveCloser, s.submit(.{ .scenario = .rescue }));
+    s.owner.pitch = 1.5;
+    try s.submit(.{ .survival = .{ .dart = true } });
+    try t.expectEqual(3, s.scenario.attempts);
+    try t.expectEqual(.find, s.scenario.phase);
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = true } }));
+    try t.expectEqual(3, s.scenario.attempts);
+    for (0..38) |_| @import("survival_gear.zig").advance(s);
     // Clear incidental predators so the timer test does not depend on
     // which hunter notices the stationary owner first.
     while (mission.hunters(s).nearest) |h| {
-        const d = s.population.?.herd.kernel.dinoRow(h.index);
-        s.owner.x = d.x;
-        s.owner.z = d.z;
-        try s.submit(.{ .scenario = .relocate });
+        try t.expect(try s.population.?.remove(&s.visitors, h));
     }
-    const mark = scene.marker(s).?;
-    try owner.place(s, 125, 187, std.math.atan2(mark.x - 125, mark.z - 187));
-    try s.submit(.{ .scenario = .rescue });
+    const d = s.population.?.herd.kernel.dinoRow(s.scenario.subject.?.index);
+    placeForShot(s, d);
+    try s.submit(.{ .survival = .{ .dart = true } });
+    try t.expectEqual(2, s.scenario.attempts);
+    try t.expectEqual(.settling, s.scenario.phase);
+    try owner.place(s, 125, 187, 0);
     for (0..6 * HZ) |_| try s.step();
     try t.expectEqual(.waiting, s.scenario.phase);
     try t.expectEqual(0, scene.marker(s).?.radius);

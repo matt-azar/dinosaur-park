@@ -163,7 +163,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
                 .rifle => try print(&hintbuf, "Rifle    {d} loaded    •    {d} spare    •    {s} to reload", .{ gear.loaded, gear.spare, keys.label('r') }),
                 .spear => if (craft) "Make a spear from 2 wood and 1 fiber." else "Thrust with a click or throw with right-click.",
                 .timber => "Gather timber or dismantle a camp structure.",
-                .build => unreachable,
+                .darts, .build => unreachable,
             };
         }
     }
@@ -267,7 +267,11 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     try c.centered(left, yy, 391, hint, 10, dim);
     yy += 23;
     try c.button(left, yy, 149, 30, "Make bandage", .{ .survival = .{ .command = .make_bandage } }, false);
-    try c.button(left + 155, yy, 113, 30, try print(&buf, "Sleep   {s}", .{keys.label('b')}), .{ .survival = .{ .command = .rest } }, false);
+    if (s.scenario.id == .stray) {
+        try c.button(left + 155, yy, 113, 30, try print(&buf, "Darts    {d}", .{s.scenario.attempts}), .{ .survival = .{ .equip = .darts } }, controls.held == .darts);
+    } else if (s.scenario.mission()) {
+        try c.button(left + 155, yy, 113, 30, "Reload", .{ .survival = .{ .command = .reload } }, false);
+    } else try c.button(left + 155, yy, 113, 30, try print(&buf, "Sleep   {s}", .{keys.label('b')}), .{ .survival = .{ .command = .rest } }, false);
     try c.button(left + 274, yy, 118, 30, try print(&buf, "Torch {s}   {s}", .{ if (l.torch) @as(Text, "off") else "on", keys.label('l') }), .{ .survival = .{ .command = .light } }, l.torch);
     yy += 47;
     const r = &s.survival.records;

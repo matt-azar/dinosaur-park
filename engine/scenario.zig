@@ -60,8 +60,6 @@ pub const Action = union(enum) {
     interact,
     feed,
     drink,
-    rescue,
-    relocate,
     catch_owner,
 
     pub fn validate(action: Action) !void {
@@ -287,7 +285,8 @@ pub fn restrict(s: *const Simulation, action: @import("command.zig").Action) !vo
         else => {},
     };
     if (action == .survival and !st.playingAnimal()) switch (action.survival) {
-        .use, .sip, .eat, .eat_raw, .bandage, .make_bandage, .light => return,
+        .use, .sip, .eat, .eat_raw, .bandage, .make_bandage, .light, .make_spear, .harvest, .build, .stash, .take, .fire, .reload, .thrust, .throw_spear => return,
+        .dart => if (st.id == .stray) return,
         else => {},
     };
     return error.MissionRestricted;

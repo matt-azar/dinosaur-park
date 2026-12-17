@@ -25,17 +25,6 @@ pub fn key(s: *Simulation, code: u32) !void {
         };
         return s.submit(.{ .scenario = action });
     }
-    switch (code) {
-        sdl.SDLK_G => return s.submit(.{ .scenario = .interact }),
-        sdl.SDLK_R => return s.submit(.{ .scenario = .relocate }),
-        sdl.SDLK_4 => if (st.id == .stray) return s.submit(.{ .scenario = .rescue }),
-        sdl.SDLK_F => return s.submit(.{ .survival = .use }),
-        sdl.SDLK_X => return s.submit(.{ .survival = .eat }),
-        sdl.SDLK_T => return s.submit(.{ .survival = .sip }),
-        sdl.SDLK_H => return s.submit(.{ .survival = .bandage }),
-        sdl.SDLK_L => return s.submit(.{ .survival = .light }),
-        else => {},
-    }
 }
 
 pub fn hidden(s: *const Simulation, h: Handle) bool {

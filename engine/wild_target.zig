@@ -28,7 +28,7 @@ pub const Line = struct {
             .dir = .{ @sin(yaw) * @cos(pitch), @sin(pitch), @cos(yaw) * @cos(pitch) },
         };
     }
-    fn at(l: Line, t: f64) Vec {
+    pub fn at(l: Line, t: f64) Vec {
         return l.origin + times(l.dir, t);
     }
     fn ground(l: Line, reach: f64) f64 {
@@ -120,6 +120,12 @@ fn nearest(s: *const Sim, line: Line, max: f64) Pick {
         pick.shape(line, i, .stock, .{ a.x, a.y + 0.55 * k, a.z }, times(.{ 0.67, 0.55, 0.67 }, k));
     }
     return pick;
+}
+
+pub fn dartTarget(s: *const Sim, line: Line) ?@import("entities.zig").Handle {
+    const p = nearest(s, line, line.ground(160));
+    if (p.zone == null or p.zone == .stock) return null;
+    return s.population.?.registry.handle(.dinosaur, p.row);
 }
 
 pub fn strike(s: *Sim, line: Line, reach: f64, tool: Tool, e: *Event) ?f64 {

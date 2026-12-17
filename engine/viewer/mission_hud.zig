@@ -160,44 +160,26 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
     }
 }
 
-fn prompts(c: Canvas, s: *const Simulation, mark: ?play.Mark) !void {
+fn prompts(c: Canvas, s: *const Simulation) !void {
     const st = &s.scenario;
+    const ui = @import("survival.zig");
     const width = @min(c.width - 460, 410);
     if (width < 135) return;
     const x = @max(264, (c.width - width) / 2);
     const y = c.height - 68;
-    const interactive = if (st.id == .rex) @import("../animal_control.zig").canCatch(s) else if (mark) |t| play.facing(s, t.x, t.z) and switch (st.id) {
-        .stray => st.phase == .find and t.meters <= 60,
-        .cull => t.meters <= 45,
-        else => false,
-    } else false;
+    const interactive = st.id == .rex and @import("../animal_control.zig").canCatch(s);
     const k = &c.ui.settings;
     var b: [200]u8 = undefined;
-    const primary: Text = switch (st.id) {
-        .pig, .rex => try print(&b, "{s}{s}   {s}    {s}   Eat    {s}   Drink", .{ if (width < 270) @as(Text, "") else "Click or ", k.label('g'), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label('x'), k.label('f') }),
-        .stray => switch (st.phase) {
-            .find => try print(&b, "{s}   Rescue ({d} left)      {s}   Relocate predator", .{ k.label('4'), st.attempts, k.label('r') }),
-            .settling => "Stay near Jessica",
-            .waiting => try print(&b, "Protect Jessica     {s}   Relocate predator", .{k.label('r')}),
-        },
-        .cull => try print(&b, "{s}   Relocate the nearest carnivore", .{k.label('g')}),
-        else => try print(&b, "{s}   Relocate a nearby predator", .{k.label('r')}),
-    };
-    try c.box(x, y, width, 56, 4, dark);
-    try c.centered(x + 4, y + 9, width - 8, primary, 12, if (interactive) signal else warm);
-    var walk: [40]u8 = undefined;
-    const controls: Text = if (st.playingAnimal())
-        try print(&b, "{s}{s}{s}{s}   Move   {s}   {s}   View", .{ k.label('w'), k.label('a'), k.label('s'), k.label('d'), if (width < 270) @as(Text, "") else try print(&walk, "{s}  {s}", .{ k.label(@import("gpu.zig").sdl.SDLK_LCTRL), if (st.input.running) @as(Text, "Walk") else "Run" }), k.label('v') })
-    else
-        try print(&b, "{s}   Eat    {s}   Drink    {s}   Bandage    {s}   Light    {s}   View", .{ k.label('x'), k.label('t'), k.label('h'), k.label('l'), k.label('v') });
-    try c.centered(x + 4, y + 32, width - 8, controls, 11, sage);
-    if (!st.playingAnimal()) {
-        try @import("animal_tracks.zig").hint(c, s, y - 59);
-        const hint = k.useHint(&b, @import("../forage.zig").target(s).prompt());
-        if (hint.len > 0) {
-            try c.box(x, y - 31, width, 27, 4, dark);
-            try c.centered(x, y - 24, width, hint, 11, gold);
-        }
+    if (st.playingAnimal()) {
+        const primary = try print(&b, "{s}{s}   {s}    {s}   Eat    {s}   Drink", .{ if (width < 270) @as(Text, "") else "Click or ", k.label('g'), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label('x'), k.label('f') });
+        try c.box(x, y, width, 56, 4, dark);
+        try c.centered(x + 4, y + 9, width - 8, primary, 12, if (interactive) signal else warm);
+        var walk: [40]u8 = undefined;
+        const controls = try print(&b, "{s}{s}{s}{s}   Move   {s}   {s}   View", .{ k.label('w'), k.label('a'), k.label('s'), k.label('d'), if (width < 270) @as(Text, "") else try print(&walk, "{s}  {s}", .{ k.label(@import("gpu.zig").sdl.SDLK_LCTRL), if (st.input.running) @as(Text, "Walk") else "Run" }), k.label('v') });
+        try c.centered(x + 4, y + 32, width - 8, controls, 11, sage);
+    } else {
+        try ui.tools(c, s);
+        try @import("animal_tracks.zig").hint(c, s, c.height - 202);
     }
     const cx = c.width / 2;
     const cy = c.height / 2;
@@ -213,5 +195,6 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     try compass(c, s, d, mark);
     if (s.scenario.playingAnimal()) try animal(c, s, d) else try @import("survival.zig").status(c, s);
     try map(c, s, d, mark);
-    try prompts(c, s, mark);
+    if (c.ui.panel == .inventory and !s.scenario.playingAnimal()) return @import("camp_inventory.zig").draw(c, s);
+    try prompts(c, s);
 }
