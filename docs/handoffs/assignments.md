@@ -127,6 +127,12 @@ Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the olde
 
 **Current development** uses DP-Zig on `dev`. [DP-Godot v0.3.1+g0ac406c5](../versions.md) is the preserved reference. Descriptions of earlier work below retain the paths, tests and versions used at the time. Apply the current [rules](../../CLAUDE.md) and [test guide](../testing-flags.md) to new work.
 
+### item-117 · refresh current game documentation and hardware guidance
+State: claimed 2026-12-17 · Codex@dellpc-2
+Suits: Codex
+
+Matt requested a repository-wide documentation cleanup. Coordinate hardware guidance with item 116. See [documentation review](documentation.md).
+
 ### item-116 · Living Paleoart graphics pass after the engine switch
 State: claimed 2026-12-17 · Codex@dellpc
 Needs: gpu
