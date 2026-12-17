@@ -36,12 +36,14 @@ def normalize(src):
                open=not game.get("closed", False), money=game["money"], fee=fee, prices=prices,
                child=game.get("child_ticket", .5), senior=game.get("senior_ticket", .75),
                goals=src["events"].get("completed", []), completed=research.get("completed", 0),
+               before_studies="studied" not in research, before_tech="unlocked" not in research,
                studied=research.get("studied", []), unlocked=research.get("unlocked", []),
                lab_progress=research.get("lab_progress", 0), lots=[], sites=[], pad=0,
                stock=[], dinos=[], hand=[])
     fossils = research.get("fossils", {})
-    out["species"] = [dict(id=k, genome=g, fossils=fossils.get(k, 0))
-                      for k, g in research["genome"].items()]
+    genomes = {"edmontosaurus": 1, **research.get("genome", {})}
+    out["species"] = [dict(id=k, genome=genomes.get(k, 0), fossils=fossils.get(k, 0))
+                      for k in sorted(genomes.keys() | fossils.keys())]
     market = src.get("marketing", {})
     def job(row, key="id"):
         return dict(id=row[key], left=row["left"])
@@ -92,27 +94,53 @@ def normalize(src):
             part = site[7].replace(" ", "_") or None
             crate = site[5]*n + site[4] if site[4] >= 0 else None
             out["sites"].append(dict(lot=lot, kind=kind[5:], part=part, crate=crate))
-    for d in src["dinosaurs"]:
-        if d.get("dead"):
-            continue
+    out["garage_read"] = "garage_1" in ruins.get("read", [])
+    out["reviews"] = [dict(rating=r["h"], taste=r["t"], thoughts=r.get("thoughts", []),
+                           parts={k.lower(): v for k, v in r.get("parts", {}).items()})
+                      for r in game.get("feedback", [])[-100:] if isinstance(r, dict) and "t" in r]
+    # Zig assigns consecutive resident numbers. Remap parents after removing carcasses.
+    live = [d for d in src["dinosaurs"] if not d.get("dead")]
+    numbers = {d["number"]: i for i, d in enumerate(live, 1)}
+    require(len(numbers) == len(live), "duplicate dinosaur number")
+    def family(row):
+        return dict(mother=numbers.get(row.get("mother"), 0), sire=numbers.get(row.get("sire"), 0),
+                    band=max(0, row.get("band", 0)))
+    out["nests"] = []
+    for nest in src.get("wildlife", {}).get("nests", []):
+        genes = nest["genes"]
+        require(all(0 <= nest[k] < n*2 for k in ("x", "z")), "invalid nest")
+        out["nests"].append(dict(species=nest["species"], count=nest["eggs"], days=nest["left"],
+                                 cell=int(nest["z"]/2)*n + int(nest["x"]/2), **family(nest),
+                                 genes=[dict(build=genes[i], pace=genes[i+1], life_factor=genes[i+2])
+                                        for i in (0, 3)]))
+    for d in live:
         require(all(0 <= d[k] < n*2 for k in ("x", "z")), "invalid dinosaur position")
         animal = {k: d[k] for k in ("species", "x", "z", "male", "heading", "age", "hatched", "build",
                                    "pace", "hunger", "thirst", "health", "sterile", "sick", "growth") if k in d}
+        for key, default in dict(heading=0, age=0, hunger=.2, thirst=.2, male=False, build=1, pace=1,
+                                 hatched=d.get("growth", 1) < 1).items():
+            animal.setdefault(key, default)
+        animal.update(family(d), fatigue=d.get("routine", {}).get("fatigue", 0))
         animal["life_factor"] = d.get("life_factor", 1)
         animal["home"] = d.get("home", [-1, -1])
         if not all(0 <= c < n for c in animal["home"]):
             animal["home"] = [int(d[k]/2) for k in ("x", "z")]
         require(all(abs(f) < 1e6 for f in animal.values() if isinstance(f, (float, int))), "invalid animal")
-        require(0 <= d["age"] and .5 <= d.get("genome", 1) <= 1, "invalid age or genome")
+        require(0 <= animal["age"] and .5 <= d.get("genome", 1) <= 1, "invalid age or genome")
         out["dinos"].append(dict(name=d.get("name", ""), genome=d.get("genome", 1), animal=animal))
     for kind, x, z, *_ in src.get("livestock", {}).get("animals", []):
         require(kind in ("pig", "goat") and 0 <= x < n*2 and 0 <= z < n*2, "invalid livestock")
         out["stock"].append(dict(pig=kind == "pig", x=int(x/2), z=int(z/2)))
+    require(len(live) + len(out["stock"]) + sum(r["count"] for r in out["nests"]) <= 1500, "animal limit")
     return out
 
 
 def convert(source, destination, helper, slot=None):
-    require(destination.is_dir() if slot else not destination.exists(), "destination already exists")
+    if slot:
+        require(destination.is_dir(), "provide an existing profile directory")
+    else:
+        require(not destination.exists(), "destination already exists")
+    require(source.is_file(), "expected a regular source file")
     with source.open("rb") as f:
         raw = f.read(LIMIT + 1)
     require(len(raw) <= LIMIT, "file exceeds 64 MiB")
@@ -129,7 +157,7 @@ def convert(source, destination, helper, slot=None):
             destination.hardlink_to(save)
     print(f"Imported v{src['version']} day {src['game']['day']}  ${data['money']:,}  "
           f"{len(data['lots'])} buildings  {len(data['dinos'])} dinosaurs  {len(data['stock'])} livestock")
-    print("New guest, staff and financial history. Animal routines, nests and survival equipment reset.")
+    print("New guest, staff and financial history. Animal routines and survival equipment reset.")
 
 
 if __name__ == "__main__":
