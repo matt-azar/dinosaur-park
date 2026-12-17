@@ -27,9 +27,14 @@
     "docs/engine-changes.md"
   ],
   "risk": "graphics",
-  "next": "Measure both packaged populated fixtures and record independent graphics review.",
+  "next": "Verify the updated desktop and web packages, compare both grades of the full reserve, and complete the graphics handoff.",
   "checkpoint": {
-    "revision": "a41ed3307174818e7d0443fea871a97c1ab80a40",
-    "checks": "509 Zig checks passed. Reviewed 14 matched views, consecutive gait frames and four dense-reserve views. High reserve overview geometry fell from 18.25 to 8.24 million triangles."
+    "revision": "29deff62a5bbddee84353e6a44322d3ae3879ed5",
+    "checks": "All 12 rigs kept their bend through the live stride and the entire collapse. Nine focused model checks passed after the camera reentry fix. The live cohort recorded 142 planted contacts over 10 cm out of 34,112."
+  },
+  "review": {
+    "by": "Codex@dellpc-final-review",
+    "summary": "Reviewed the integrated artwork, motion and Godot reference. The risk of replaying a death after camera reentry and the change in livestock bank tilt are both fixed at 29deff62. No blocking regression found. The largest live foot gap on a steep bank was 23.69 cm.",
+    "revision": "29deff62a5bbddee84353e6a44322d3ae3879ed5"
   }
 }
