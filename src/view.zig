@@ -172,6 +172,41 @@ test "window and benchmark share a requested size without changing offscreen def
     try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--title", "--size", "1280,720" }));
 }
 
+test "terrain and construction keep the current camera when switching from inspection or another tool" {
+    const t = std.testing;
+    var world: sim.Simulation = undefined;
+    world.catalog = try @import("integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer world.catalog.?.deinit();
+    var scene = Scene{
+        .world = &world,
+        .session = undefined,
+        .window = null,
+        .io = t.io,
+        .mesh = Mesh.init(t.allocator),
+        .renderer = undefined,
+        .width = 1280,
+        .height = 720,
+        .orbit = .{ .target = .{ 81, 0, 16 }, .distance = 70, .extent = 512 },
+    };
+    for ([_]f32{ 9, 55, 320 }) |distance| {
+        scene.inspector = visits.Inspector.init(&scene.orbit);
+        const here = Orbit{ .target = .{ 112.75, 6.1, 215 }, .distance = distance, .extent = 512, .pitch = 0.38, .yaw = 2.7, .wheel_remaining = 0.04 };
+        scene.orbit = here;
+        scene.orbit.follow = 3;
+        scene.orbit.tracking = true;
+        scene.orbit.frame_subject = true;
+        for ([_]bool{ false, true, false }) |build| {
+            scene.selectEditor(build);
+            try t.expect(scene.inspector == null and scene.editor.active);
+            try t.expectEqual(build, scene.tools != null);
+            try t.expectEqualDeep(here, scene.orbit);
+        }
+        scene.toggleEditor(false);
+        try t.expect(!scene.editor.active);
+        try t.expectEqualDeep(here, scene.orbit);
+    }
+}
+
 pub const Scene = struct {
     world: *sim.Simulation,
     session: *Session,
@@ -801,10 +836,22 @@ pub const Scene = struct {
                 self.tools.?.food_theme = self.ui.food_theme;
             }
             self.overlay = true;
-            self.orbit.distance = std.math.clamp(self.orbit.distance, 48, 68);
-            self.orbit.pitch = @max(1.12, self.orbit.pitch);
-            self.editor.aim(&park.world.get().map, &self.orbit);
+            self.ui.range.tracking = null;
+            self.ui.range.following = false;
+            self.orbit.follow = null;
+            self.orbit.tracking = false;
+            self.orbit.frame_subject = false;
+            self.editor.feedback = .ready;
         }
+    }
+
+    // A palette click should leave the park exactly where the player was
+    // looking, even when closing an inspector with a saved return view.
+    fn selectEditor(self: *Scene, construction: bool) void {
+        const here = self.orbit;
+        self.overviewMode();
+        self.orbit = here;
+        self.toggleEditor(construction);
     }
 
     fn refuse(self: *Scene, err: anyerror) void {
@@ -823,6 +870,7 @@ pub const Scene = struct {
     fn applyBrush(self: *Scene) void {
         const m = &park.world.get().map;
         const sel = self.brushSelection();
+        const floor = self.orbit.focusFloor(m);
         if (self.tools == null and sel.alreadyPaved(m)) return self.refuse(error.AlreadyPaved);
         if (self.tools) |*tools| {
             const data = self.world.catalog.?.data();
@@ -879,7 +927,8 @@ pub const Scene = struct {
                 self.world.submit(.{ .line = line }) catch |err| return self.refuse(err);
             } else self.world.submit(.{ .edit = &.{action} }) catch |err| return self.refuse(err);
         }
-        self.editor.aim(m, &self.orbit);
+        // Only edits that actually change the ground under the focus move it.
+        self.orbit.target[1] += self.orbit.focusFloor(m) - floor;
         self.editor.feedback = .applied;
         if (self.tools == null) self.audio.ui(if (sel.lifting() or sel.brush.extra == .bulldoze) .bulldoze else .build);
     }
@@ -1052,11 +1101,9 @@ pub const Scene = struct {
         if (self.inspector != null or self.roster != null or (dx == 0 and dz == 0)) return;
         self.cursor = null;
         self.ui.range.tracking = null;
-        self.orbit.pan(dx, dz);
-        if (self.editor.active) return self.editor.aim(&park.world.get().map, &self.orbit);
-        const target = &self.orbit.target;
-        const m = &park.world.get().map;
-        target[1] = @floatCast(@max(m.water_level, m.groundY(target[0], target[2])) + 1.4);
+        self.ui.range.following = false;
+        self.orbit.panTerrain(&park.world.get().map, dx, dz);
+        if (self.editor.active) self.editor.feedback = .ready;
     }
 
     fn persist(self: *Scene) void {
@@ -1790,8 +1837,7 @@ pub const Scene = struct {
                 if (self.orbit.follow == null) ui.message("No visible animals to follow.");
             },
             .terrain, .build, .hatch, .advice_action => {
-                self.overviewMode();
-                self.toggleEditor(a != .terrain);
+                self.selectEditor(a != .terrain);
                 if (self.tools) |*tools| {
                     if (a == .hatch and tools.mode != .hatch) tools.toggleHatch();
                     if (a == .advice_action and a.advice_action < tools.count) tools.index = a.advice_action;
@@ -1824,10 +1870,7 @@ pub const Scene = struct {
                 const idx = choice.index;
                 const construct = choice.kind != .land;
                 if (construct and w.catalog == null) return true;
-                if (!self.editor.active or construct != (self.tools != null)) {
-                    self.overviewMode();
-                    self.toggleEditor(construct);
-                }
+                if (!self.editor.active or construct != (self.tools != null)) self.selectEditor(construct);
                 if (self.tools) |*tools| {
                     const hatch = choice.kind == .egg;
                     if (idx >= if (hatch) w.catalog.?.data().species.len else tools.count) return true;
@@ -2445,6 +2488,7 @@ pub const Scene = struct {
         const ui = &self.ui;
         self.leaveInspection();
         ui.range.tracking = null;
+        ui.range.following = false;
         self.orbit.follow = null;
         const spot = ui.map.at(std.math.clamp((ui.mouse[0] - r.x) / r.w, 0, 1), std.math.clamp((ui.mouse[1] - r.y) / r.h, 0, 1));
         const target = &self.orbit.target;
@@ -2957,6 +3001,9 @@ pub const Scene = struct {
         if (map.flags[at] & park.map.PATH != 0) return error.LandingAlreadyPaved;
         const version = self.world.input.graph_version;
         const time = self.world.time;
+        // Simulate the focus height after a minimap jump. Neither choosing
+        // the path tool nor paving flat ground should move the camera.
+        self.orbit.target[1] += 1.4;
         const orbit = self.orbit;
 
         self.overlay = false;
@@ -2974,7 +3021,7 @@ pub const Scene = struct {
         if (self.editor.feedback != .applied or map.flags[at] & park.map.PATH == 0 or
             self.world.input.graph_version != version + 1 or !std.meta.eql(self.world.time, time)) return error.EditFailed;
         _ = try self.key(sdl.SDLK_B);
-        self.orbit = orbit;
+        if (!std.meta.eql(orbit, self.orbit)) return error.ToolMovedCamera;
         try self.draw(false);
         try self.renderer.readback(after);
         const pixels = changed(before, after);
@@ -3800,7 +3847,14 @@ pub const Scene = struct {
             self.ui.mouse = .{ hit.rect.x + hit.rect.w / 2, hit.rect.y + hit.rect.h / 2 };
             self.ui.pressed = action;
             defer self.ui.pressed = null;
+            const palette_click = action == .select or (action == .category and action.category != .inspect);
+            const view = if (palette_click and !self.world.owner.active()) self.orbit.camera(1).mvp else null;
             if (!try self.click(sdl.SDL_BUTTON_LEFT) and action != .to_title and !self.returning) return error.UnexpectedQuit;
+            if (view) |before| {
+                if (!std.meta.eql(before, self.orbit.camera(1).mvp)) return error.ToolMovedCamera;
+                if (action == .select and action.select.kind == .land and
+                    (!self.editor.active or self.tools != null or self.editor.index != action.select.index)) return error.TerrainToolNotSelected;
+            }
             return;
         }
         std.debug.print("Missing control {s}\n", .{@tagName(action)});

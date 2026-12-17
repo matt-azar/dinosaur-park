@@ -91,6 +91,20 @@ pub const Orbit = struct {
         self.target[1] += @floatCast(std.math.clamp(d.girth * (0.75 / 0.55), 0.45, 3.0));
     }
 
+    pub fn focusFloor(self: Orbit, m: anytype) f32 {
+        return @floatCast(@max(m.water_level, m.groundY(self.target[0], self.target[2])));
+    }
+
+    // Keep the existing lift across a drag, whether a tool is open or not.
+    // A high aerial subject or a buried overview target must not pull the
+    // map out of reach. Use the same upper lift as animal tracking.
+    pub fn panTerrain(self: *Orbit, m: anytype, dx: f32, dz: f32) void {
+        if (dx == 0 and dz == 0) return;
+        const lift = std.math.clamp(self.target[1] - self.focusFloor(m), 0, 3);
+        self.pan(dx, dz);
+        self.target[1] = self.focusFloor(m) + lift;
+    }
+
     pub fn pan(self: *Orbit, dx: f32, dz: f32) void {
         if (dx == 0 and dz == 0) return;
         self.follow = null;
@@ -327,6 +341,27 @@ test "raising an orbit above a hill preserves its focus and footprint" {
     try std.testing.expect(orbit.pitch > 1.5);
     orbit.topDown();
     try std.testing.expectApproxEqAbs(std.math.degreesToRadians(@as(f32, 48)), orbit.pitch, 0.001);
+}
+
+test "terrain pans retain the current lift across flat land, slopes and water" {
+    const Shore = struct {
+        water_level: f64 = 1,
+        pub fn groundY(_: @This(), x: f64, _: f64) f64 {
+            return @min(5, x - 25);
+        }
+    };
+    for ([_]f32{ 0, 0.95, 1.4 }) |lift| {
+        var orbit = Orbit{ .extent = 256, .target = .{ 40, 5 + lift, 40 }, .yaw = 0, .distance = 10 };
+        const start = orbit;
+        orbit.panTerrain(Shore{}, -1, 0);
+        try std.testing.expectEqual(start.target[1], orbit.target[1]);
+        orbit.panTerrain(Shore{}, -0.2, 0);
+        try std.testing.expectApproxEqAbs(3 + lift, orbit.target[1], 0.0001);
+        orbit.panTerrain(Shore{}, -1, 0);
+        try std.testing.expectApproxEqAbs(1 + lift, orbit.target[1], 0.0001);
+        try std.testing.expectEqual(start.pitch, orbit.pitch);
+        try std.testing.expectEqual(start.distance, orbit.distance);
+    }
 }
 
 test "map dragging keeps a point under the cursor at oblique angles and different UI scales" {
