@@ -81,6 +81,7 @@ layout(location = 10) flat out float warmth;
 layout(location = 11) flat out vec4 climate;
 
 layout(location = 12) flat out float eyeHeight;
+layout(location = 13) out vec4 field;
 
 void main() {
     eyeHeight = camera.eye_start.y;
@@ -110,6 +111,7 @@ void main() {
     }
     paint.rgb *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w + climate.w);
     vec4 world = item.world * vec4(p, 1.0);
+    field = vec4(world.xz,camera.details.x,camera.graphics.z);
     if (kind == 3u) mask = vec3(world.x, world.y - item.world[3].y, world.z);
     gl_Position = camera.mvp * world;
     worldNormal = normalize(transpose(inverse(mat3(item.world))) * n);

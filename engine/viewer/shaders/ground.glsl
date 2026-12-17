@@ -1,5 +1,5 @@
-// Ground pigments in SDR space. Leave the sunlight in the vertex paint
-// and let the shared terrain pass shade the result under trees and buildings.
+// Ground pigments in SDR space. The shared terrain pass shades the result
+// under trees and buildings before applying haze and the display grade.
 // A stroke narrower than a screen pixel loses coverage as well as contrast.
 float groundStroke(float d, float radius, float aa) {
     return (1.0 - smoothstep(max(0.0, radius-aa), radius+aa, d)) * min(1.0, radius/aa);
@@ -133,17 +133,24 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     // Meters across a half pixel. Use the longer axis at grazing angles
     // so fine details vanish before the surface breaks into dots.
     float pixel = max(0.001, 0.5*max(length(dFdx(p)),length(dFdy(p))));
+    // Broad patches of meadow break up the bare field. Change the
+    // direction of the smaller dabs between patches to avoid diagonal rows.
     vec2 field = mat2(0.8,0.6,-0.6,0.8)*p;
-    float meadow = cloudNoise(field*vec2(0.14,0.22));
-    float broad = smoothstep(0.27,0.71,meadow)-0.5;
-    float nearPaint = 1.0-smoothstep(0.08,0.38,pixel);
+    vec2 drift = vec2(cloudNoise(p*0.17),cloudNoise(p.yx*0.11+9.0))-0.5;
+    float meadow = cloudNoise(field*vec2(0.139,0.177)+drift*0.49);
+    float broad = smoothstep(0.24,0.76,meadow)-0.5;
+    float nearPaint = 1.0-smoothstep(0.05,0.24,pixel);
     float stroke = 0.0;
+    float grain = 0.0;
     if (nearPaint > 0.0) {
-        // Break the edge of one broad wash with shorter, angled strokes.
-        float pigment = cloudNoise(field*vec2(1.22,3.95)+meadow*2.1);
-        stroke = (smoothstep(0.36,0.63,pigment)-0.5)*nearPaint;
+        vec2 brush = p+drift*1.43;
+        float light = cloudNoise(brush*vec2(1.63,2.25));
+        float dark = cloudNoise(mat2(2.9,-1.8,1.2,3.1)*brush);
+        stroke = (smoothstep(0.22,0.78,0.54*light+0.46*dark)-0.5)*nearPaint;
+        if (quality >= 1.0)
+            grain = (cloudNoise(brush*vec2(8.1,10.5))-0.5)*(1.0-smoothstep(0.021,0.086,pixel));
     }
-    float wash = broad + stroke;
+    float wash = 0.53*broad + 0.53*stroke + 0.19*grain;
     if (kind == 1 || kind == 2 || kind == 5 || kind == 6)
         return pavedGround(base,p,kind,cover,pixel,wash) * (1.0-0.15*climate.y);
     if (kind == 4) return base * (1.0+0.12*wash);
@@ -155,12 +162,12 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     float sand = smoothstep(0.15,0.85,w.y+0.24*wash);
     base *= 1.0 + (sand-w.y)*(1.0-w.z)*vec3(0.36,0.19,0.32);
     base *= 1.0 + (stone-w.z)*vec3(0.14,0.04,0.24);
-    vec3 fieldTint = vec3(0.18,0.12,0.045)*broad + vec3(0.11,0.081,0.043)*stroke;
+    vec3 fieldTint = vec3(0.15,0.104,0.035)*broad + vec3(0.10,0.091,0.062)*stroke + 0.09*grain;
     fieldTint *= 1.0-0.38*w.x;
-    float detail = (1.0-smoothstep(0.010,0.050,pixel)) *
-                   (1.0-smoothstep(28.0,66.0,distanceM));
+    float detail = (1.0-smoothstep(0.017,0.075,pixel)) *
+                   (1.0-smoothstep(34.0,82.0,distanceM));
     if (quality >= 1.0 && detail > 0.0 && max(stone,sand) < 1.0) {
-        vec2 clump = field * vec2(1.64,1.91) + vec2(meadow, broad)*1.7;
+        vec2 clump = (p + drift)*vec2(2.08,2.28) + vec2(meadow, broad)*1.7;
         float blades = leafFan(clump,pixel*2.0+0.011);
         if (quality >= 2.0)
             blades += 0.64*leafFan(mat2(1.41,-0.76,0.76,1.41)*clump+4.37,pixel*3.2+0.012);
@@ -179,6 +186,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
     float grass = 1.0 - max(stone, sand);
     float luminance = dot(base, vec3(0.3,0.5,0.2));
     vec3 straw = luminance * vec3(1.45,1.12,0.58);
+    base *= mix(vec3(1.0),vec3(0.91,0.95,0.94),grass);
     base = mix(base, straw, climate.z * grass * (0.55+0.4*broad));
     // GrazeMarks. Thin grass first, then break through to trampled
     // soil. Keep the same lighting, strokes, coastline and exposed rock.

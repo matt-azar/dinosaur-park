@@ -12,6 +12,7 @@ layout(location = 10) flat in float warmth;
 layout(location = 11) flat in vec4 climate;
 #include "sky.glsl"
 
+layout(location = 13) in vec4 field;
 layout(location = 0) in vec3 toEye;
 layout(location = 1) in vec3 worldNormal;
 layout(location = 2) in vec2 uv;
@@ -84,22 +85,32 @@ void main() {
     }
     vec3 sun = solar.xyz;
     float facing = max(dot(n, sun), 0.0);
-    float lit = solar.w * daylight(toEye, max(0.0, dot(normalize(worldNormal),sun)));
-    float occlusion = mix(0.48, 1.0, orm.r);
+    float exposure = daylight(toEye, max(0.0, dot(normalize(worldNormal),sun)));
+    float lit = solar.w * exposure;
+    float occlusion = mix(0.35, 1.0, orm.r);
+    bool exterior = eyeHeight > -60.0 && fogStart < haze.w;
     vec3 bounce = mix(vec3(0.35,0.32,0.40), vec3(0.52,0.65,0.82), 0.5 + 0.5*n.y);
-    // Hemi fill from the side facing away from the sun keeps shaded
-    // faces and walls legible. Interiors keep their local lamp model.
-    if (eyeHeight > -60.0 && fogStart < haze.w) {
-        vec2 away = -sun.xz / max(length(sun.xz), 0.01);
-        bounce += vec3(0.34,0.26,0.18) * max(dot(n.xz,away), 0.0) * solar.w;
+    vec3 key = vec3(0.91,0.75,0.48) * facing * lit;
+    float passing = 1.0;
+    if (exterior) {
+        bounce = hemisphere(n);
+        key = sunlight()*facing*exposure;
+        passing = cloudShade(field.xy,field.z,field.w);
+        if (kind == 3u) {
+            // Backlit crowns catch warm light between leaf cards.
+            key += vec3(0.42,0.45,0.16)*max(-dot(n,sun),0.0)*lit;
+            bounce += skyFill()*0.15;
+        }
     }
-    bounce *= mix(vec3(0.45,0.59,0.76),vec3(1),solar.w);
-    vec3 key = mix(vec3(0.91,0.75,0.48),vec3(1.1,0.58,0.25),warmth) * facing;
-    if (kind == 3u) key += vec3(0.16,0.19,0.05) * max(-dot(n,sun),0.0);
     float roughness = max(0.2, orm.g);
     float spec = pow(max(dot(n,normalize(v+sun)),0.0), mix(160.0, 8.0, roughness * roughness));
-    vec3 light = (bounce + localLight(toEye,n)) * occlusion + lit * key;
+    vec3 light = (bounce*occlusion + key)*passing + localLight(toEye,n)*occlusion;
     vec3 rgb = base * sqrt(light) + vec3(1.0,0.94,0.77) * lit * spec * (0.015 + 0.18*(1.0-roughness) + orm.b * 0.12);
+    if (exterior) {
+        rgb = shadeColor(rgb,exposure);
+        float rim = pow(1.0-clamp(dot(n,v),0.0,1.0),3.0);
+        rgb += skyFill()*rim*(0.5+0.5*n.y)*roughness*(kind == 3u ? 0.14 : 0.20);
+    }
     if (material.glazing > 0.0) {
         float fresnel = pow(1.0 - abs(dot(n,v)), 4.0);
         rgb = mix(rgb,haze.rgb,0.27 + 0.50*fresnel);

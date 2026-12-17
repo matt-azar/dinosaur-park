@@ -30,25 +30,6 @@ layout(location = 0) out vec4 pixel;
 // Daylight colors from docs/art-direction.md, in the viewer's SDR space.
 // Evaluate only where the far plane is visible. The projected plane keeps
 // cloud formations fixed in the world as the camera turns.
-float hashPoint(vec2 p) {
-    vec3 q = fract(p.xyx * vec3(0.1031,0.1030,0.0973));
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-}
-
-float cloudNoise(vec2 p) {
-    vec2 i = floor(p), t = fract(p);
-    t *= t * (3.0 - 2.0 * t);
-    return mix(mix(hashPoint(i), hashPoint(i+vec2(1,0)), t.x),
-               mix(hashPoint(i+vec2(0,1)), hashPoint(i+vec2(1,1)), t.x), t.y);
-}
-
-float cloudBank(vec2 p) {
-    mat2 turn = mat2(1.6,1.2,-1.2,1.6);
-    return 0.55*cloudNoise(p) + 0.27*cloudNoise(turn*p)
-         + 0.13*cloudNoise(turn*turn*p) + 0.05*cloudNoise(turn*turn*turn*p);
-}
-
 #include "ground.glsl"
 #include "water.glsl"
 
@@ -129,9 +110,28 @@ void main() {
         surface = paintedGround(paint,worldXZ,material.x,cover,length(to_eye),material.z);
     }
 #ifdef RECEIVE_SHADOWS
-    float lit = mix(1.0,daylight(to_eye, solar.y),solar.w);
-    surface *= mix(vec3(0.345,0.39,0.54), vec3(1.0), lit);
+    float exposure = daylight(to_eye, solar.y);
+#else
+    float exposure = 1.0;
 #endif
+    if (material.x == -7.0) {
+        surface *= mix(vec3(0.345,0.39,0.54), vec3(1.0), exposure);
+    } else if (eyeHeight > -60.0 && material.x != -10.0) {
+        // Only the sun disappears in a cast shadow. Skylight and
+        // illumination from nearby slopes still reach the surface.
+        vec3 n = dot(surfaceNormal,surfaceNormal)>0.001 ? normalize(surfaceNormal) : vec3(0,1,0);
+        float passing = cloudShade(worldXZ, material.y, material.z);
+        if (material.x == -3.0) {
+            surface *= passing * mix(vec3(0.54,0.58,0.78),vec3(1.0),mix(1.0,exposure,solar.w));
+        } else if (dot(surfaceNormal,surfaceNormal)>0.001) {
+            vec3 ambient = hemisphere(n);
+            if (material.x == 0.0 || material.x == 3.0)
+                ambient += skyFill() * (0.42 * cover.z);
+            vec3 beam = sunlight() * max(dot(n,solar.xyz),0.0) * exposure;
+            surface *= sqrt((ambient + beam) * passing);
+            surface = shadeColor(surface, exposure);
+        }
+    }
     if (lamps.count>0 && material.x>-7.0) {
         vec3 n = dot(surfaceNormal,surfaceNormal)>0.001 ? normalize(surfaceNormal) : vec3(0,1,0);
         vec3 glow = localLight(to_eye,n);

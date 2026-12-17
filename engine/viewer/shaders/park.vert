@@ -133,13 +133,15 @@ void main() {
     } else if (color.a == -3.0) {
         material.x = -3.0;
     } else if (!hud && dot(normal, normal) > 0.0) {
-        vec3 n = normalize(normal);
-        vec3 sun = solar.xyz;
-        vec3 bounce = mix(vec3(0.43, 0.42, 0.50), vec3(0.58, 0.70, 0.84), 0.5 + 0.5 * n.y);
-        vec3 light = bounce * mix(vec3(0.45,0.59,0.76),vec3(1),solar.w)
-                   + mix(vec3(0.80,0.63,0.35),vec3(1.04,0.54,0.21),warmth) * solar.w * max(dot(n, sun), 0.0);
-        // Vertex colors and the default SDR target both use sRGB values.
-        paint *= sqrt(light);
+        if (eyeHeight <= -60.0) {
+            vec3 n = normalize(normal);
+            vec3 sun = solar.xyz;
+            vec3 bounce = mix(vec3(0.43, 0.42, 0.50), vec3(0.58, 0.70, 0.84), 0.5 + 0.5 * n.y);
+            vec3 light = bounce * mix(vec3(0.45,0.59,0.76),vec3(1),solar.w)
+                       + mix(vec3(0.80,0.63,0.35),vec3(1.04,0.54,0.21),warmth) * solar.w * max(dot(n, sun), 0.0);
+            // Vertex colors and the default SDR target both use sRGB values.
+            paint *= sqrt(light);
+        }
         paint *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w + climate.w);
     }
     to_eye = camera.eye_start.xyz - world;
