@@ -10,6 +10,8 @@ Development roadmap · Updated December 17, 2026 · Starting point [98cbf0f](htt
 
 ## Where we are
 
+The shipping reference is [DP-Godot v2026.12.17+g0ac406c5](versions.md). DP-Zig development continues on dev. The standalone [source layout](zig-engine.md#standalone-source-layout) began at DP-Zig v2026.12.17+gd853c033.
+
 | Milestone | Demonstration | What the result establishes |
 |---|---|---|
 | 1 · Normal economy | [Open a park](../engine/park.sh) on seed 12345 with the normal budget, locks and prices. | Paying guests, active service, ten expeditions, Edmontosaurus, Deinonychus and a partial-genome Thescelosaurus. A one-worker run matches a four-worker restart during research. |

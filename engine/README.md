@@ -1,6 +1,6 @@
 # Dinosaur Park in standalone Zig
 
-A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. The shipping game and its save files stay in Godot. See [what runs in Zig](../docs/zig-engine.md) and the [clean build and packaging guide](../docs/standalone-build.md).
+A headless park simulator and an optional SDL3 GPU viewer share one world, one 15 Hz clock and one save format. Both build with Zig 0.17.1. Run `engine/standalone.sh version` to identify the [DP-Zig revision](../docs/versions.md). Use the [offline importer](../docs/handoffs/engine-import.md) to convert copies of DP-Godot saves. See [what runs in Zig](../docs/zig-engine.md) and the [clean build and packaging guide](../docs/standalone-build.md).
 
 ## Start an island without Godot
 

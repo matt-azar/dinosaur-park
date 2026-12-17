@@ -6,7 +6,7 @@ Codex@dellpc · December 17, 2026 · `39c53afa`
 
 ## Done
 
-[Settings → Controls](../../engine/viewer/menu.zig) follows the six pages in [the shipping menu](../../scripts/ui/menu.gd). The [action catalogue](../../engine/viewer/bindings.zig) includes all 66 IDs from [Keys](../../scripts/keys.gd), plus 14 standalone shortcuts for reports, construction, single stepping, animal selection and pack projects. Actions repeated on different pages share one assignment. For example, changing Forward applies while walking and while driving. Changing Climb leaves Jump and Pause alone.
+[Settings → Controls](../../engine/src/ui/management/menu.zig) follows the six pages in [the shipping menu](../../scripts/ui/menu.gd). The [action catalogue](../../engine/src/ui/bindings.zig) includes all 66 IDs from [Keys](../../scripts/keys.gd), plus 14 standalone shortcuts for reports, construction, single stepping, animal selection and pack projects. Actions repeated on different pages share one assignment. For example, changing Forward applies while walking and while driving. Changing Climb leaves Jump and Pause alone.
 
 ## Measured
 
@@ -16,7 +16,7 @@ The catalogue covers 80 assignments. At 1280×720 and 640×480 each of the six p
 
 Select an action's key and press its replacement. Esc cancels. Rebinding replaces the entire default list, including alternate keys. The Controls page flags a shared key only when the actions apply in the same context. It names a conflicting action and leaves both assignments intact. Reset restores one row. Reset all keys leaves other settings alone.
 
-[Preferences](../../engine/viewer/preferences.zig) saves changed actions by name in version 2 of `preferences.json`. The previous Zig format stored global substitutions. The loader expands each substitution into separate actions, which can then be changed independently. Ctrl, Alt and Shift each accept either side. In a browser, Ctrl is unavailable for descent because Ctrl+W closes a tab. Use C or another assigned key.
+[Preferences](../../engine/src/ui/management/preferences.zig) saves changed actions by name in version 2 of `preferences.json`. The previous Zig format stored global substitutions. The loader expands each substitution into separate actions, which can then be changed independently. Ctrl, Alt and Shift each accept either side. In a browser, Ctrl is unavailable for descent because Ctrl+W closes a tab. Use C or another assigned key.
 
 [The shared input loop](../../engine/view.zig) resolves key presses for the active mode, polls held actions separately and keeps mouse buttons, conversation numbers and Esc independent. The office games keep their own physical keys. The HUD, quick-load confirmation and Stray briefing use the active assignments. No simulation, park save or replay changes.
 

@@ -2,6 +2,10 @@
 
 For a normal local game run `engine/view.sh` from a checkout. For independent builds use [`engine/standalone.sh`](../engine/standalone.sh). It builds the committed revision of the game in a new directory. It never uploads a package, changes an existing output directory or opens a player's profile.
 
+## Identifying a build
+
+Run `engine/standalone.sh version` in a checkout or a source export. Starting with the [versioned layout](versions.md), SOURCE.json and build.json include the DP-Zig label, with the full source commit and Zig compiler version recorded separately. Compare exact revisions when reproducing a result.
+
 ## Quick start
 
 Start in the repository root on x86-64 Linux with Bash, Git, Python 3.12 or newer and Zig **0.17.1** on PATH. The headless build uses the Python standard library. There is no graphics SDK or font generation in this step.

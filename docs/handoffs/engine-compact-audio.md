@@ -37,7 +37,7 @@ At `e97dbb60`, `engine/standalone.sh all OUT --software --compact-audio` ran fro
 
 [The desktop recipe](../../engine/desktop/vorbis.py) checks the [published Xiph SHA-256 values](https://www.xiph.org/downloads/) for libogg 1.3.6 and libvorbis 1.3.7. It reuses the desktop download cache for offline builds. Zig compiles the reference C sources for the selected target. The package carries both BSD notices and the additional [preserved LPC notice](https://github.com/xiph/vorbis/blob/v1.3.7/lib/lpc.c) in `LICENSES.txt`.
 
-[Zig](../../engine/sound/vorbis.zig) owns the bytes read from disk and the final interleaved float samples. [The decoder](../../engine/sound/park_vorbis.c) uses [memory callbacks](https://xiph.org/vorbis/doc/vorbisfile/ov_open_callbacks.html), so Windows uses the game's normal path handling. No C file handle crosses runtimes. Each input is limited to 4 MiB. The largest current file is 1,269,231 bytes. The usual rate, channel and frame bounds apply to decoded samples.
+[Zig](../../engine/src/presentation/audio/vorbis.zig) owns the bytes read from disk and the final interleaved float samples. [The decoder](../../engine/sound/park_vorbis.c) uses [memory callbacks](https://xiph.org/vorbis/doc/vorbisfile/ov_open_callbacks.html), so Windows uses the game's normal path handling. No C file handle crosses runtimes. Each input is limited to 4 MiB. The largest current file is 1,269,231 bytes. The usual rate, channel and frame bounds apply to decoded samples.
 
 ## Tests
 

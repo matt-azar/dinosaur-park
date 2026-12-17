@@ -1,6 +1,6 @@
 # Dinosaur Park mechanics audit
 
-17 December 2026 · Godot on dev at `93d30d60` and standalone Zig at `250add2a`. Save migration was subsequently checked through `e063fe9b`. This review covers rules, data and selected play paths. It does not establish identical outcomes for every island or playthrough.
+17 December 2026 · [DP-Godot v2026.12.17+g93d30d60 and DP-Zig v2026.12.17+g250add2a](versions.md). File names and line numbers refer to those snapshots. See the [current layout](zig-engine.md#standalone-source-layout) for moved code. Save migration was subsequently checked through `e063fe9b`. This review covers rules, data and selected play paths. It does not establish identical outcomes for every island or playthrough.
 
 ## What changes play most
 

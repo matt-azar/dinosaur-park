@@ -1,6 +1,6 @@
 # Dinosaur Park
 
-An original dinosaur park management game in full 3D, made with Godot 4 and GDScript. Shape an island, send dig teams for fossils, hatch the animals in your own hatchery, fence them in, and run the park the guests walk through: paths, roads and buses, shops, exhibits, staff and the ticket price.
+An original dinosaur park management game in full 3D. Shape an island, send dig teams for fossils, hatch the animals in your own hatchery, fence them in, and run the park the guests walk through: paths, roads and buses, shops, exhibits, staff and the ticket price.
 
 ![A park with its exhibits, guests on the path and the management windows](docs/park.jpg)
 
@@ -8,7 +8,15 @@ An original dinosaur park management game in full 3D, made with Godot 4 and GDSc
 
 We wrote the species profiles, designed the dig sites and buildings, and composed the music. The game is built for a mid-range PC, and its Low preset keeps it playable on a laptop with integrated graphics.
 
-## Running
+## Running the standalone game on dev
+
+Run `engine/view.sh` for the game or `engine/run.sh --help` for the simulator. The [standalone guide](engine/README.md) covers prerequisites, controls and [where the code lives](docs/zig-engine.md#standalone-source-layout).
+
+Run `engine/standalone.sh version` to identify a committed **DP-Zig** build. The [version guide](docs/versions.md) distinguishes game builds, Geonomos candidates and save formats.
+
+## Running the shipping game
+
+[DP-Godot v2026.12.17+g0ac406c5](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) preserves the shipping game. Its launch instructions follow.
 
 Use Godot 4.7. The game needs its native library (Zig, in `native/`): on a new machine run `tools/setup.sh` once, which installs Godot, the pinned Zig and the library and imports the project. Then the quickest way is the launcher in the project directory, which rebuilds the library and imports new or changed assets when needed and then starts the game:
 

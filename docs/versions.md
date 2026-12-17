@@ -1,0 +1,34 @@
+# Dinosaur Park versions
+
+Use **edition + UTC commit date + short commit ID** for a specific build. For example, “The 4.9-star park reopens on DP-Zig v2026.12.17+gd853c033.” A branch name alone moves as development continues.
+
+| Reference | Version | Where to find it |
+|---|---|---|
+| Preserved shipping game | **DP-Godot v2026.12.17+g0ac406c5** | [shipping/godot](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) at [0ac406c5](https://github.com/matt-azar/dinosaur-park/commit/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1) |
+| Last standalone layout before the move | DP-Zig v2026.12.17+g0ac406c5 | Same snapshot, standalone build |
+| First organized standalone source tree | **DP-Zig v2026.12.17+gd853c033** | [d853c033](https://github.com/matt-azar/dinosaur-park/commit/d853c0332fab15e27267a1f6f6929d6be8c0495b) on [dev](https://github.com/matt-azar/dinosaur-park/tree/dev) |
+| External engine under comparison | Geonomos v2026.12.17+g7fd71a98 | [7fd71a98](https://github.com/matt-azar/Geonomos/commit/7fd71a989d9c5758fee665644a66f7946366cf73) in its own repository |
+
+These labels identify source snapshots. A release announcement, Git tag and package publication are separate actions. The shipping branch preserves the full pre-move tree, including the parallel standalone work. Keep ordinary work on dev.
+
+## Find the version
+
+Run these commands at the root of a current development checkout.
+
+```sh
+engine/standalone.sh version
+engine/standalone.sh version --edition DP-Godot 0ac406c5
+engine/standalone.sh version --edition Geonomos --repo /path/to/Geonomos
+```
+
+The first command names the committed HEAD. Mention any uncommitted changes separately. In an exported source tree the command reads SOURCE.json without requiring Git. Standalone exports and build reports carry a version field and the full commit. Use the full commit for comparisons, dependency pins and rollback. For a local archive also record platform, build settings and artifact checksum.
+
+## Keep the numbers separate
+
+- **Game build** identifies which code was used. DP-Godot and DP-Zig can share a commit.
+- **Compiler** is Zig 0.17.1 for the work above.
+- **Save format** identifies how to decode a file, for example Godot JSON v8 or a DPSAVE02 checkpoint. The converter does not turn a game build number into a save format.
+- **Milestone** identifies project progress. Milestone 6 covers release qualification.
+- **Geonomos candidate** identifies a separate comparison. See the [integration ledger](handoffs/geonomos.md) for the provider in production.
+
+New play reports, audits and handoffs should identify the build tested. When comparing editions give both labels and say which is the baseline. Historical handoffs retain the revisions and measurements they originally recorded.

@@ -2,12 +2,12 @@
 
 ## Live populations
 
-The [fixture writer](../../engine/benchmark_fixture.zig) creates two ordinary, reloadable checkpoints. Run from the project root. Choose a new destination for each save.
+The [fixture writer](../../engine/src/tests/benchmark_fixture.zig) creates two ordinary, reloadable checkpoints. Run from the project root. Choose a new destination for each save.
 
 ```sh
 work=$(mktemp -d)
 zig build-exe -O ReleaseSafe --cache-dir "$work/cache" --dep park \
-    -Mroot=engine/benchmark_fixture.zig -Mpark=native/src/standalone.zig \
+    -Mroot=engine/src/tests/benchmark_fixture.zig -Mpark=native/src/standalone.zig \
     -femit-bin="$work/create"
 "$work/create" park "$work/park.save"
 "$work/create" reserve "$work/reserve.save"
@@ -40,7 +40,7 @@ Use a clean profile and the full model pack. Keep a common shader cache and wind
 
 ```sh
 zig build-exe -O ReleaseSafe --cache-dir "$work/cache" --dep park \
-    -Mroot=engine/benchmark.zig -Mpark=native/src/standalone.zig \
+    -Mroot=engine/src/tests/benchmark.zig -Mpark=native/src/standalone.zig \
     -femit-bin="$work/park-ticks"
 engine/models.sh "$work/models.dp"
 for island in park reserve; do
@@ -118,7 +118,7 @@ One and four workers produced identical end digests per island at ticks 5,145 an
 
 [The distant skin change](https://github.com/matt-azar/dinosaur-park/commit/b5ef5e56) lowers detail for animals whose projected rest-pose diameter falls below 10% of the screen height at Medium. It restores full detail above 11% to avoid repeated switching. Both the main and the shadow pass use the same animated skin. Where an edge splits into two sets of texture coordinates, both sides now move together when the mesh is reduced.
 
-These measurements used the same December 17 machine, saves, commands and camera paths. To isolate the effect, the second executable used the original d90462da benchmark source with only the changes to `engine/viewer/bounds.zig` and `engine/viewer/models.zig`. All 8,624 measured frame intervals were checked against the four reports.
+These measurements used the same December 17 machine, saves, commands and camera paths. To isolate the effect, the second executable used the original d90462da benchmark source with only the changes to `engine/src/presentation/rendering/bounds.zig` and `engine/src/presentation/models.zig`. All 8,624 measured frame intervals were checked against the four reports.
 
 | Scene | Frames | FPS | 1% low FPS | Mean ms | p50 ms | p95 ms | p99 ms | Worst ms | Over 33 ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

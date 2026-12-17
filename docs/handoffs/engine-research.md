@@ -5,7 +5,7 @@ Status: done
 
 2026-12-16 · Codex@dellpc · dc2fb25
 
-The [simulation](../../engine/research.zig) advances paid expeditions, fossil decoding, surplus sales, surveys, Field Camp, embryology, development and the workshop's second project. Research gates construction tools, buildings and incubation. Both release paths use genome-dependent lifespans. Saved research and finances survive a change of worker count. See [the command example](../../engine/examples/research.json) and [the controls](../../engine/README.md#research-and-release-a-dinosaur).
+The [simulation](../../engine/src/game/research/research.zig) advances paid expeditions, fossil decoding, surplus sales, surveys, Field Camp, embryology, development and the workshop's second project. Research gates construction tools, buildings and incubation. Both release paths use genome-dependent lifespans. Saved research and finances survive a change of worker count. See [the command example](../../engine/examples/research.json) and [the controls](../../engine/README.md#research-and-release-a-dinosaur).
 
 ## Measured
 
@@ -27,7 +27,7 @@ The [normal opening](../../engine/park.sh) and [play guide](../../engine/README.
 
 A one-worker run and a four-worker restart at 1,100 and 16,700 produced identical events and final bytes. In a separate branch the lab and workshop were demolished at 1,100. The early egg order was refused for insufficient genome. Kestrel survey and the second project stayed paused until the facilities were rebuilt.
 
-The [viewer check](../../engine/viewer/park_play_test.zig) builds its own island through the title, visits the locked egg, opens the genome, orders digs, pays for embryology and releases the second species at 60.06%. See [the management handoff](engine-management.md) for controls, the restart and the full year.
+The [viewer check](../../engine/src/tests/park_play_test.zig) builds its own island through the title, visits the locked egg, opens the genome, orders digs, pays for embryology and releases the second species at 60.06%. See [the management handoff](engine-management.md) for controls, the restart and the full year.
 
 ## Left
 
