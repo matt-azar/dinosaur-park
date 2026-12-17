@@ -31,12 +31,16 @@ fn storyStyle(detail: Text) ?Style {
 pub fn style(kind: Kind, detail: Text) ?Style {
     return switch (kind) {
         .overdrawn, .death, .fence_broken, .animal_sick, .theft, .emergency, .survival_death, .scenario_lost, .expired => .{ .level = .alert },
-        .fossil_lab_needed, .urgent, .rejected, .hatch_failed, .trip_blocked, .fence_damaged, .breakdown, .storm_warning, .storm_started, .lightning, .park_closed, .tour_refunded, .survival_hurt, .animal_fled => .{ .level = .warning },
+        // A medical call has its own detailed notice. Automatic ranger
+        // requests and press coverage repeat incidents already reported.
+        .urgent => .{ .level = .warning, .minor = !same(detail, "security") },
+        .headline => .{ .minor = same(detail, "death") or same(detail, "mauled") or same(detail, "loose") or same(detail, "loose_carnivore") or same(detail, "giant") },
+        .fossil_lab_needed, .rejected, .hatch_failed, .trip_blocked, .fence_damaged, .breakdown, .storm_warning, .storm_started, .lightning, .park_closed, .tour_refunded, .survival_hurt, .animal_fled => .{ .level = .warning },
         .fossils_sold, .completed, .dig_returned, .fossils_found, .genome_ready, .genome_complete, .study_completed, .project_completed, .hatched, .hatchling_ready, .hatchling_released, .park_opened, .objective, .scenario_won, .nest_hatched, .wildlife_released, .survival_respawn => .{ .level = .good },
         .work_done => if (same(detail, "repair") or same(detail, "mend") or same(detail, "medical") or same(detail, "rescue") or same(detail, "care") or same(detail, "security") or same(detail, "spay") or same(detail, "settle") or same(detail, "collect")) .{ .level = .good, .minor = true } else null,
         .rescued, .sterilized, .theft_prevented, .storm_passed, .contracted => .{ .level = .good, .minor = true },
         .dispatched, .escorted, .fossil_decoded, .requested, .feeder_changed, .nest_moved, .wildlife_moved, .spay_requested, .nest_laid => .{ .minor = true },
-        .building_started, .demolished, .relocated, .incubating, .dig_started, .study_started, .project_started, .repaid, .borrowed, .granted, .sold, .staff_changed, .day, .season, .journal, .campaign_ended, .marketing, .headline => .{},
+        .building_started, .demolished, .relocated, .incubating, .dig_started, .study_started, .project_started, .repaid, .borrowed, .granted, .sold, .staff_changed, .day, .season, .journal, .campaign_ended, .marketing => .{},
         .story => storyStyle(detail),
         .removed => if (same(detail, "gone_in_the_night")) .{ .level = .alert } else null,
         else => null,
@@ -50,16 +54,25 @@ pub const Entry = struct {
     value: i64 = 0,
     size: u8 = 0,
     text: [96]u8 = @splat(0),
+    history_only: bool = false,
+
+    // LOG1 permits at most 96 detail bytes. Use the spare high bit to
+    // preserve whether a crew was available when the incident happened.
+    // Existing records are unchanged. Pre-flag readers reject marked
+    // lengths as InvalidParkLog before reading any detail bytes.
+    const handled_bit: u8 = 0x80;
 
     pub fn detail(e: *const Entry) Text {
         return e.text[0..e.size];
     }
     pub fn display(e: *const Entry) Style {
         if (e.kind == .campaign_ended and e.value > 0) return .{ .level = .warning };
-        return style(e.kind, e.detail()).?;
+        var appearance = style(e.kind, e.detail()).?;
+        if (e.history_only or e.kind == .rejected or e.kind == .building_started) appearance.minor = true;
+        return appearance;
     }
     fn copy(event: Event) Entry {
-        var result = Entry{ .tick = event.tick, .kind = event.kind, .subject = event.subject, .value = event.value };
+        var result = Entry{ .tick = event.tick, .kind = event.kind, .subject = event.subject, .value = event.value, .history_only = event.history_only };
         var n = @min(result.text.len, event.detail.len);
         while (n > 0 and !std.unicode.utf8ValidateSlice(event.detail[0..n])) n -= 1;
         result.size = @intCast(n);
@@ -71,7 +84,7 @@ pub const Entry = struct {
         try codec.put(w, e.kind);
         try codec.put(w, e.subject);
         try codec.put(w, e.value);
-        try codec.put(w, e.size);
+        try codec.put(w, if (e.history_only) e.size | handled_bit else e.size);
         try w.writeAll(e.detail());
     }
     fn take(r: *std.Io.Reader, earliest: u64, now: u64) !Entry {
@@ -82,6 +95,8 @@ pub const Entry = struct {
             .value = try codec.take(i64, r),
             .size = try r.takeByte(),
         };
+        e.history_only = e.size & handled_bit != 0;
+        e.size &= ~handled_bit;
         if (e.tick < earliest or e.tick > now or e.size > e.text.len) return error.InvalidParkLog;
         if (e.subject) |h| if (h.generation == 0) return error.InvalidParkLog;
         @memcpy(e.text[0..e.size], try r.take(e.size));
@@ -117,15 +132,13 @@ pub const Log = struct {
     }
 
     pub fn record(self: *Log, event: Event) void {
-        const appearance = style(event.kind, event.detail) orelse return;
-        if (event.kind == .urgent and same(event.detail, "medical")) {
-            if (self.find(self.total)) |last| if (last.kind == .emergency and last.value == event.value and last.tick == event.tick) return;
-        }
+        _ = style(event.kind, event.detail) orelse return;
+        if (event.kind == .urgent and same(event.detail, "medical")) return;
         const slot = &self.rows[@intCast(self.total % capacity)];
         if (self.total - self.read_at >= capacity and !slot.display().minor) self.unread -= 1;
         slot.* = Entry.copy(event);
         self.total += 1;
-        if (!appearance.minor) self.unread += 1;
+        if (!slot.display().minor) self.unread += 1;
     }
     pub fn write(self: *const Log, w: *std.Io.Writer) !void {
         if (self.total == 0) return;
@@ -185,4 +198,46 @@ test "the notice ring owns its content, tracks unread through wrap and survives 
     try t.expectError(error.InvalidParkLog, Log.restore(out.written(), 401));
     for (0..capacity) |i| restored.record(.{ .kind = .work_done, .tick = 403 + i, .detail = "repair" });
     try t.expectEqual(0, restored.unread);
+}
+
+test "notice ring keeps handled incidents quiet across checkpoints, reads and wrap" {
+    const t = std.testing;
+    var log = Log{};
+    const detail: [96]u8 = @splat('x');
+    log.record(.{ .kind = .breakdown, .tick = 0, .detail = &detail, .value = 17 });
+    var out = std.Io.Writer.Allocating.init(t.allocator);
+    defer out.deinit();
+    try log.write(&out.writer);
+    const size_index = out.written().len - detail.len - 1;
+    try t.expectEqual(96, out.written()[size_index]);
+    const legacy = try Log.restore(out.written(), 0);
+    try t.expectEqual(1, legacy.unread);
+    try t.expect(!legacy.find(1).?.history_only);
+
+    for (1..capacity) |tick| log.record(.{ .kind = .breakdown, .history_only = true, .tick = tick, .detail = &detail, .value = 17 });
+    try t.expectEqual(1, log.unread);
+    log.record(.{ .kind = .emergency, .history_only = true, .tick = capacity, .detail = "fall" });
+    try t.expectEqual(0, log.unread);
+    log.record(.{ .kind = .building_started, .tick = capacity });
+    log.record(.{ .kind = .rejected, .tick = capacity });
+    try t.expectEqual(0, log.unread);
+    log.record(.{ .kind = .fence_broken, .tick = capacity });
+    try t.expectEqual(1, log.unread);
+    out.clearRetainingCapacity();
+    try log.write(&out.writer);
+    try t.expect(out.written()[size_index] > detail.len);
+    var after = try Log.restore(out.written(), capacity);
+    try t.expectEqual(1, after.unread);
+    try t.expectEqualDeep(log.find(5).?.*, after.find(5).?.*);
+    var copy = std.Io.Writer.Allocating.init(t.allocator);
+    defer copy.deinit();
+    try after.write(&copy.writer);
+    try t.expectEqualSlices(u8, out.written(), copy.written());
+    for (0..capacity) |i| after.record(.{ .kind = .lightning, .tick = capacity + i, .history_only = true });
+    try t.expectEqual(0, after.unread);
+    after.read();
+    for (0..capacity + 1) |i| after.record(.{ .kind = .storm_warning, .tick = 2 * capacity + i, .history_only = true });
+    try t.expectEqual(0, after.unread);
+    out.written()[size_index] = 0xff;
+    try t.expectError(error.InvalidParkLog, Log.restore(out.written(), capacity));
 }

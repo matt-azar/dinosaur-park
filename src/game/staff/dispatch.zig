@@ -535,11 +535,26 @@ fn aid(s: *Simulation, o: *Order) void {
 }
 
 fn issue(s: *Simulation, req: operations.Dispatch) !void {
-    const id = operations.request(s, req) catch |err| switch (err) {
+    _ = operations.request(s, req) catch |err| switch (err) {
         error.InvalidDispatch, error.PatientUnavailable, error.AlreadyDispatched, error.BuildingInUse, error.DispatchLimit, error.InaccessibleBuilding => return,
         else => return err,
     };
-    s.events.emit(.{ .kind = .urgent, .tick = s.time.tick, .subject = req.subject, .value = id, .detail = @tagName(req.task) });
+}
+
+// An occupied mechanic will take the next repair in turn. A depot with
+// no driver or no usable departure point cannot handle the incident.
+pub fn maintenanceStaffed(s: *const Simulation) bool {
+    for (s.ops.actors.items) |*a| {
+        const d = &a.duty;
+        if (d.post.role == .maintenance and d.base >= 0 and !manual.active(s, d.person)) return true;
+    }
+    return false;
+}
+
+pub fn breakdown(s: *Simulation, lot: @import("../buildings/building_records.zig").Entry) void {
+    const b = lot.definition(s.catalog.?.data());
+    const covered = maintenanceStaffed(s) and @import("../buildings/building_site.zig").workAccess(&park.world.get().map, b, lot.site) >= 0;
+    s.events.emit(.{ .kind = .breakdown, .tick = s.time.tick, .value = lot.id, .detail = b.id, .history_only = covered });
 }
 
 // Building.can_break and Events._roll_breakdowns. Roll by permanent
@@ -551,7 +566,7 @@ fn breakdowns(s: *Simulation) !void {
         var draw = park.world.get().random(e.id, 0x627265616b);
         if (draw.float() >= e.breakdownRate() * 10 / data.settings.day_length) continue;
         e.broken = true;
-        s.events.emit(.{ .kind = .breakdown, .tick = s.time.tick, .value = e.id, .detail = e.definition(data).id });
+        breakdown(s, e.*);
     }
 }
 
@@ -656,12 +671,27 @@ pub fn lostTargets(s: *Simulation) !void {
     }
 }
 
+// Wait for the first dispatch pass. A walk-in, foot patrol or assigned
+// vehicle needs a history entry, but no demand for the owner's attention.
+fn reportResponse(s: *Simulation, id: u32) void {
+    const o = s.ops.request(id) orelse return;
+    const assigned = o.helped or o.worker != null;
+    if (o.work.task == .medical) {
+        const case = s.ops.cases.get(id) orelse return;
+        s.events.emit(.{ .kind = .emergency, .tick = s.time.tick, .subject = o.work.subject, .value = id, .detail = @tagName(case.visit.cause), .history_only = assigned or case.visit.clinic != 0 });
+    } else if (o.work.task == .security) {
+        s.events.emit(.{ .kind = .urgent, .tick = s.time.tick, .value = id, .detail = "security", .history_only = assigned or security.responder(s, o.work.lot) != null });
+    }
+}
+
 pub fn update(s: *Simulation) !void {
     const now = s.time.tick;
     if (now % HZ == 0) try monitor(s);
     var i: usize = 0;
     while (i < s.ops.orders.items.len) {
         const o = &s.ops.orders.items[i];
+        const report = if (o.urgent() and now == o.opened + 1) o.id else null;
+        defer if (report) |id| reportResponse(s, id);
         if (o.work.task == .medical) {
             if (!o.helped) aid(s, o);
             if (now < o.deadline or o.helped) {

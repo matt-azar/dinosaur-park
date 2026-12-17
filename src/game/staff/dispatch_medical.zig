@@ -186,7 +186,6 @@ pub fn open(s: *Simulation, id: u32, h: Handle, cause: Cause) !void {
     }
     try s.ops.cases.rows.append(s.allocator, case);
     people.incident(s, h, if (cause == .mauled) .mauled else .ill);
-    s.events.emit(.{ .kind = .emergency, .tick = s.time.tick, .subject = h, .value = id, .detail = @tagName(cause) });
 }
 
 pub fn emergency(s: *Simulation, h: Handle, cause: Cause) !bool {

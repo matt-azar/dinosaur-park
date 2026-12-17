@@ -340,6 +340,7 @@ pub fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
     s.events.emit(.{
         .tick = s.time.tick,
         .kind = if (hp > damage) .fence_damaged else .fence_broken,
+        .history_only = hp > damage and @import("../game/staff/dispatch.zig").maintenanceStaffed(s),
         .value = edge.id(),
         .detail = @tagName(edge.axis),
     });

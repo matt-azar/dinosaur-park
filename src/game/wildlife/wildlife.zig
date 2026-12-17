@@ -456,6 +456,21 @@ pub fn apply(s: *Simulation, req: Action, command: u64, event: *events.Event) !v
     }
 }
 
+// Match the dispatcher's drive-zone check. A busy jeep can take the
+// animal next, while an isolated station cannot treat it through a fence.
+fn rangerCoverage(s: *const Simulation, d: *const an.Dino) bool {
+    const map = &park.world.get().map;
+    const c = map.cellOf(d.x, d.z);
+    if (!map.inBounds(c.x, c.z) or d.has(sp.CARRIED)) return false;
+    const tile: i32 = @intCast(map.index(c.x, c.z));
+    for (s.ops.actors.items) |*a| {
+        const duty = &a.duty;
+        if (duty.post.role != .ranger or duty.base < 0 or @import("../vehicles/vehicle_manual.zig").active(s, duty.person)) continue;
+        if (@import("../staff/dispatch_ranger.zig").reachable(duty.base, tile)) return true;
+    }
+    return false;
+}
+
 fn illness(s: *Simulation) void {
     if (ecosystem(s) or s.time.tick % (clock.HZ * 10) != 0) return;
     const p = &s.population.?;
@@ -472,7 +487,7 @@ fn illness(s: *Simulation) void {
         var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x7369636b);
         if (rng.float() >= rate * (2 - w.genome) * (1.6 - w.comfort)) continue;
         d.dflags = @floatFromInt(bits | an.DF.DF_SICK);
-        s.events.emit(.{ .kind = .animal_sick, .tick = s.time.tick, .subject = p.registry.handle(.dinosaur, i), .detail = b.ecology.species[w.species].id });
+        s.events.emit(.{ .kind = .animal_sick, .history_only = !w.airborne and rangerCoverage(s, d), .tick = s.time.tick, .subject = p.registry.handle(.dinosaur, i), .detail = b.ecology.species[w.species].id });
     }
 }
 

@@ -290,7 +290,7 @@ pub const Audio = struct {
             if (std.mem.eql(u8, e.detail, "paleontologist")) ctx.hello[1] = true;
         }
         if (e.kind == .objective or e.kind == .scenario_won) return self.ui(.objective);
-        if (e.kind == .building_started) return;
+        if (e.history_only or e.kind == .building_started) return;
         const style = notices.style(e.kind, e.detail) orelse return;
         if (style.minor) return;
         const at = &ctx.next_message[@backingInt(style.level)];

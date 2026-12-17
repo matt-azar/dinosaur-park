@@ -137,6 +137,8 @@ pub const Event = struct {
     value: i64 = 0,
     /// Static text or an ID owned by the current catalog.
     detail: []const u8 = "",
+    /// Live presentation policy. The simulation trace retains every event.
+    history_only: bool = false,
 };
 
 pub const capacity = 256;
@@ -179,7 +181,8 @@ pub const Stream = struct {
             self.dropped = 0;
         }
         while (self.len != 0) {
-            try std.json.Stringify.value(self.rows[self.head], .{}, out);
+            const e = self.rows[self.head];
+            try std.json.Stringify.value(.{ .tick = e.tick, .kind = e.kind, .id = e.id, .subject = e.subject, .value = e.value, .detail = e.detail }, .{}, out);
             try out.writeByte('\n');
             _ = self.pop();
         }

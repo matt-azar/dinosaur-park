@@ -331,7 +331,12 @@ pub fn activity(s: *Simulation, walks: u64, stats: @import("../dinosaurs/behavio
         .{ .meal, .meat_meal, .hunt, .kill, .release, .drink, .rest, .blocked, .death },
     ) |field, kind| {
         const count = @field(stats, field);
-        if (count != 0) s.events.emit(.{ .tick = tick, .kind = kind, .value = @intCast(count) });
+        if (count != 0) s.events.emit(.{
+            .tick = tick,
+            .kind = kind,
+            .value = @intCast(count),
+            .history_only = kind == .death and s.isReserve(),
+        });
     }
     const length = if (s.catalog) |*catalog| catalog.data().settings.day_length else 480.0;
     const day_ticks: u64 = @intFromFloat(length * @import("../../integration/clock.zig").HZ);

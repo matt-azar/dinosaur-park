@@ -218,7 +218,7 @@ pub fn advance(s: *@import("../game/simulation/simulation.zig").Simulation) !voi
         s.events.emit(.{ .tick = now, .kind = .season, .detail = state.season() });
     if (state.warning) |kind| {
         if (previous.warning != kind)
-            s.events.emit(.{ .tick = now, .kind = .storm_warning, .detail = @tagName(kind) });
+            s.events.emit(.{ .tick = now, .kind = .storm_warning, .detail = @tagName(kind), .history_only = reserve });
     }
     if (previous.kind != state.kind) {
         if (state.kind == .storm or state.kind == .severe)
@@ -227,7 +227,7 @@ pub fn advance(s: *@import("../game/simulation/simulation.zig").Simulation) !voi
             s.events.emit(.{ .tick = now, .kind = .storm_passed, .detail = @tagName(previous.kind) });
     }
     if (!bolt(seed, now, state)) return;
-    s.events.emit(.{ .tick = now, .kind = .lightning, .detail = @tagName(state.kind) });
+    s.events.emit(.{ .tick = now, .kind = .lightning, .detail = @tagName(state.kind), .history_only = true });
     var rng = park.rng.at(seed, state.rain_start, now, 0x66656e6365);
     const chance: f64 = if (state.severe) 0.5 else 0.25;
     if (rng.float() <= chance) {

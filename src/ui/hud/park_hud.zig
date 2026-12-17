@@ -20,15 +20,23 @@ fn f(i: anytype) f32 {
 
 fn icon(c: Canvas, x: f32, y: f32, w: f32, h: f32, id: Text, label: Text, action: ?hud.Action, on: bool) !bool {
     const hot = c.area(x, y, w, h, action orelse .block);
-    const fg: u32 = if (action == null) 0xa69d85 else if (on or hot) paper else ink;
-    if (action != null) {
-        try c.box(x, y, w, h, 4, teal);
-        try c.box(x + 1, y + 1, w - 2, h - 2, 3, if (hot) 0x327569 else if (on) teal else paper);
+    const fg: u32 = if (action == null) 0x887e69 else if (on or hot) paper else ink;
+    // Keep the management dock as one list. Only a selected or hovered
+    // row needs a filled background. Standalone tool buttons keep an edge.
+    const list = label.len != 0;
+    if (on or hot) {
+        try c.box(x, y, w, h, 5, if (on) teal else 0x35694e);
+    } else if (action != null and !list) {
+        try c.box(x, y, w, h, 4, 0xb79c65);
+        try c.box(x + 1, y + 1, w - 2, h - 2, 3, 0xfff5df);
     }
-    const side = @min(18, h - 3);
+    const side = @min(19, h - 5);
     const left = if (label.len == 0) (w - side) / 2 else 6;
-    if (id.len != 0) try font.symbol(c.mesh, c.width, c.height, x + left, y + (h - side) / 2, side, id, fg);
-    if (label.len != 0) try c.text(x + 31, y + (h - 11) / 2, label, 11, fg);
+    if (id.len != 0) try font.symbol(c.mesh, c.width, c.height, x + left, y + (h - side) / 2, side, id, if (!on and !hot and list) teal else fg);
+    if (label.len != 0) {
+        const size = @min(11.5, (w - 40) / c.bodyWidth(label, 1));
+        try c.text(x + 32, y + (h - size) / 2, label, size, fg);
+    }
     return hot;
 }
 
@@ -74,71 +82,80 @@ pub const Feed = struct {
 
 const Column = struct {
     c: Canvas,
-    left: f32,
-    right: f32,
-    y: f32 = 98,
-    bottom: f32,
+    y: f32 = 70,
+    obstacles: []const hud.Hit,
+
+    // Only inset rows that actually touch the dock or an open panel. The
+    // plate hitboxes already account for UI scale, labels and reserve mode.
+    fn row(col: *Column) ?hud.Rect {
+        while (col.y + 16 <= col.c.height - 125) : (col.y += 22) {
+            var left: f32 = 8;
+            var right = col.c.width - 8;
+            for (col.obstacles) |hit| {
+                if (hit.action != .block) continue;
+                const r = hit.rect;
+                if (r.y >= col.y + 20 or r.y + r.h <= col.y - 6) continue;
+                if (r.x < 195) {
+                    left = @max(left, r.x + r.w + 8);
+                } else {
+                    right = @min(right, r.x - 8);
+                }
+            }
+            if (right - left >= 120) return .{ .x = left, .y = col.y, .w = @min(700, right - left), .h = 22 };
+        }
+        return null;
+    }
+
     fn feed(col: *Column, news: *const Feed) !void {
-        const w = @min(700, col.right - col.left - 10);
-        if (w < 120) return;
-        // Budget actual wrapped lines from newest to oldest, then draw in
-        // chronological order. A narrow gap between panels can fit very few.
-        var start = news.lines.len;
-        var room = col.bottom - col.y;
-        while (start > 0 and room >= 16) {
-            const line = &news.lines[start - 1];
-            if (line.life <= 0) break;
-            var rest = line.bytes[0..line.len];
-            while (rest.len != 0 and room >= 16) : (room -= 22)
-                _ = @import("../management/development.zig").wrap(col.c, &rest, w, 10.25);
-            if (rest.len != 0 and start < news.lines.len) break;
-            room -= 3;
-            start -= 1;
+        // Width can change within a message. Measure in reading order and
+        // drop the oldest report until the newest reports fit together.
+        var start: usize = 0;
+        while (start < news.lines.len and news.lines[start].life <= 0) start += 1;
+        while (start + 1 < news.lines.len) : (start += 1) {
+            var probe = col.*;
+            for (news.lines[start..]) |*line| {
+                if (!try probe.layout(line.bytes[0..line.len], null, false)) break;
+            } else break;
         }
         for (news.lines[start..]) |*line| {
-            try col.write(line.bytes[0..line.len], switch (line.level) {
+            _ = try col.layout(line.bytes[0..line.len], switch (line.level) {
                 .info => ink,
                 .good => 0x205644,
                 .warning => 0x6b5139,
                 .alert => 0x913523,
-            });
+            }, line.level != .info);
         }
     }
 
     fn write(col: *Column, text: Text, outline: u32) !void {
+        _ = try col.layout(text, outline, false);
+    }
+
+    fn layout(col: *Column, text: Text, outline: ?u32, link: bool) !bool {
         const c = col.c;
-        const w = @min(700, col.right - col.left - 10);
-        if (w < 120) return;
         var rest = text;
-        while (rest.len > 0 and col.y + 16 <= col.bottom) {
-            const line = @import("../management/development.zig").wrap(c, &rest, w, 10.25);
-            const size = @min(10.25, 10.25 * w / @max(1, c.bodyWidth(line, 10.25)));
+        while (rest.len > 0) {
+            const r = col.row() orelse return false;
+            const line = @import("../management/development.zig").wrap(c, &rest, r.w, 10.25);
+            col.y += r.h;
+            const color = outline orelse continue;
+            const size = @min(10.25, 10.25 * r.w / @max(1, c.bodyWidth(line, 10.25)));
             for ([_]Point{ .{ -1.25, -1 }, .{ 1.25, -1 }, .{ -1.25, 1 }, .{ 1.25, 1 }, .{ -1.6, 0 }, .{ 1.6, 0 }, .{ 0, -1.6 }, .{ 0, 1.6 } }) |d|
-                try c.text(col.left + d[0], col.y + d[1], line, size, outline);
-            try c.text(col.left, col.y, line, size, paper);
-            col.y += 22;
+                try c.text(r.x + d[0], r.y + d[1], line, size, color);
+            try c.text(r.x, r.y, line, size, paper);
+            // Clickable text only. Instructions and action feedback must
+            // never intercept a click on the park.
+            if (link and c.ui.used < c.ui.hits.len)
+                _ = c.area(r.x, r.y - 3, @min(r.w, c.bodyWidth(line, size)) + 2, 20, .notices);
         }
         col.y += 3;
+        return true;
     }
 };
 
-// Hud._fit_messages reserves the space between the open window and
-// the inspector. These labels have no hit boxes and never own the wheel.
 pub fn messages(c: Canvas, w: *const Simulation) !void {
     const ui = c.ui;
-    var col = Column{ .c = c, .left = if (w.isReserve()) 14 else if (ui.settings.labels and !w.owner.active()) 168 else 66, .right = c.width, .bottom = c.height - 125 };
-    for (ui.hits[0..ui.used]) |hit| {
-        if (hit.action != .block) continue;
-        const r = hit.rect;
-        if (r.y < 60 or r.h < 45) continue;
-        if (r.y < 150 and r.x < 195 and r.w > 190) {
-            col.left = @max(col.left, r.x + r.w + 8);
-        } else if (r.y < 150 and r.x > 195) {
-            col.right = @min(col.right, r.x);
-        } else if (r.y >= 150 and r.x + r.w > col.left) {
-            col.bottom = @min(col.bottom, r.y - 6);
-        }
-    }
+    var col = Column{ .c = c, .obstacles = ui.hits[0..ui.used] };
     if (ui.intro > 0 and (w.progress.mode == .park or w.isReserve())) {
         try col.write(if (w.isReserve()) "Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs." else "Welcome! The park is not open yet. Dave, your park manager, will take you through it.", 0x145134);
         try col.write("Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key.", ink);
@@ -161,6 +178,47 @@ pub fn messages(c: Canvas, w: *const Simulation) !void {
         try font.symbol(c.mesh, c.width, c.height, x + 9, 21, 24, "ui_awards", 0xa06417);
         try c.centered(x + 38, 27, width - 46, label, 12, teal);
     };
+}
+
+test "alert layout follows the left edge and avoids park and reserve docks" {
+    const t = std.testing;
+    var world = Simulation{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const info = hud.Info{ .guests = 0, .dinos = 0, .tick = 0, .paused = true, .speed = 1, .following = null, .can_build = true };
+    var ui = hud.Ui{};
+    ui.news.post("Thescelosaurus is ill. Check ranger staffing and access to the animal.", .alert);
+    for (0..6) |i| {
+        var buf: [40]u8 = undefined;
+        ui.news.post(try print(&buf, "Fence broken at enclosure {d}.", .{i}), .warning);
+    }
+    for ([_]bool{ false, true }) |reserve| {
+        world.progress.mode = if (reserve) .reserve else .park;
+        for ([_]bool{ false, true }) |labels| {
+            ui.settings.labels = labels;
+            for ([_]Point{ .{ 1568.0 / 0.85, 1024.0 / 0.85 }, .{ 1024, 900 }, .{ 740, 550 } }) |view| {
+                ui.used = 0;
+                mesh.clear();
+                const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = view[0], .height = view[1] };
+                try dock(c, info, if (reserve) &world else null);
+                const plate = ui.hits[0].rect;
+                const start = ui.used;
+                try messages(c, &world);
+                try t.expect(ui.used >= start + 7);
+                var bottom: f32 = 0;
+                for (ui.hits[start..ui.used]) |hit| {
+                    const r = hit.rect;
+                    try t.expect(r.y >= bottom and r.x + r.w <= c.width);
+                    try t.expect(ui.hit(r.x + 1, r.y + 5).?.action == .notices);
+                    if (r.y + r.h + 3 <= plate.y or r.y >= plate.y + plate.h + 3) {
+                        try t.expectEqual(8, r.x);
+                    } else try t.expect(r.x >= plate.x + plate.w);
+                    bottom = r.y + r.h;
+                }
+                try t.expect(ui.hit(plate.x + 10, plate.y + 11).?.action == .labels);
+            }
+        }
+    }
 }
 
 pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
@@ -243,8 +301,8 @@ fn badge(c: Canvas, w: f32, top: f32, count: usize) !void {
 pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
     const ui = c.ui;
     const labels = ui.settings.labels;
-    const w: f32 = if (labels) 134 else 32;
-    const stride = @min(34, @floor((c.height - 208) / 14));
+    const w: f32 = if (labels) 142 else 34;
+    const stride = @min(38, @floor((c.height - 208) / 14));
     const h = stride * 14 + 12;
     const y = @max(64, @floor((c.height - h) * 0.33));
     if (world != null and world.?.isReserve()) {
@@ -275,6 +333,7 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
     try font.symbol(c.mesh, c.width, c.height, 18 + (w - 18) / 2, y + 6 + (stride - 18) / 2, 18, if (labels) "ui_collapse" else "ui_expand", ink);
     for (windows, 1..) |item, i| {
         const top = y + 6 + f(i) * stride;
+        if (i == 1 or i == 6 or i == 10) try c.box(22, top - 1, w - 8, 1, 0, 0xcab88f);
         const active = switch (item[2]) {
             .report => ui.panel == .report,
             .journal => ui.panel == .journal,

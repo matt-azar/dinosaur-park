@@ -427,7 +427,10 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .sterilized => try print(buf, "A dinosaur has been sterilized. The procedure cost ${d}.", .{n}),
         .wildlife_moved => "An animal was relocated.",
         .animal_fled => try print(buf, "{s} has escaped. Check the enclosure and make sure rangers can reach the animal.", .{label}),
-        .animal_sick => try print(buf, "{s} is ill. Rangers need a clear route to treat it.", .{label}),
+        .animal_sick => if (entry.history_only)
+            try print(buf, "{s} is ill. The rangers will treat it.", .{label})
+        else
+            try print(buf, "{s} is ill. Check ranger staffing and access to the animal.", .{label}),
         .rejected => try print(buf, "Action declined. {s}.", .{label}),
         .park_opened => "The park is open. Guests can now enter.",
         .park_closed => if (raw.len != 0) try print(buf, "The park is closed. {s}.", .{label}) else "The park is closed. Day guests are heading home.",
@@ -438,7 +441,10 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .repaid => try print(buf, "Repaid ${d}.", .{n}),
         .granted => try print(buf, "Received a grant of ${d}.", .{n}),
         .overdrawn => try print(buf, "Overdrawn by ${d}. Review expenses and loan options in Finances.", .{@abs(n)}),
-        .urgent => try print(buf, "Urgent call    •    {s}. Request {d}.", .{ task(raw), n }),
+        .urgent => if (same(raw, "security"))
+            (if (entry.history_only) "Security is responding to a disturbance." else "A guest is making a scene. Check security staffing and access.")
+        else
+            try print(buf, "Staff call    •    {s}. Request {d}.", .{ task(raw), n }),
         .requested => try print(buf, "Help requested    •    {s}. Request {d}.", .{ task(raw), n }),
         .dispatched => try print(buf, "Staff assigned    •    {s}. Request {d}.", .{ task(raw), n }),
         .work_done => try print(buf, "Staff finished the job    •    {s}. Request {d}.", .{ task(raw), n }),
@@ -446,7 +452,7 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .staff_changed => try print(buf, "{s} staffing changed. Employees  {d}.", .{ label, n }),
         .theft => try print(buf, "Theft reported at {s}. Check guard coverage near lot {d}.", .{ label, n }),
         .theft_prevented => try print(buf, "A guard prevented a theft at {s}. Lot {d}.", .{ label, n }),
-        .emergency => try print(buf, "{s} Medical help requested under call {d}.", .{ emergency(raw), n }),
+        .emergency => try print(buf, "{s} {s}", .{ emergency(raw), if (entry.history_only) @as(Text, "Help is on the way.") else "Check clinic access and available medical crews." }),
         .rescued => if (same(raw, "asleep")) "A ranger has calmed the animal." else if (same(raw, "air")) "A helicopter reached the patient." else "A guest received medical attention.",
         .escorted => try print(buf, "A group needed an escort to the gate. Guests  {d}. Check that paths lead all the way back.", .{n}),
         .story => try storyNotice(raw, n, buf),
@@ -456,10 +462,13 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .storm_warning => try print(buf, "Storm warning. {s} weather is approaching. Check shelters and fences.", .{label}),
         .storm_started => try print(buf, "The storm has arrived. Conditions are now {s}.", .{raw}),
         .storm_passed => "The storm has passed.",
-        .lightning => "Lightning struck the island. Inspect fences and buildings for damage.",
-        .fence_damaged => "A fence was damaged. A mechanic can patch the section.",
+        .lightning => "Lightning struck the island.",
+        .fence_damaged => if (entry.history_only) "A mechanic will patch a damaged fence." else "A fence was damaged. Repair the section or hire a mechanic.",
         .fence_broken => "A fence has broken. Check for escaped animals and give the repair crew access.",
-        .breakdown => try print(buf, "{s} has broken down. Have a mechanic repair lot {d} or call a contractor.", .{ label, n }),
+        .breakdown => if (entry.history_only)
+            try print(buf, "{s} has broken down. A mechanic will repair lot {d}.", .{ label, n })
+        else
+            try print(buf, "{s} has broken down. Check mechanic access to lot {d} or call a contractor.", .{ label, n }),
         .contracted => if (n == 1) "A contractor repaired a building." else try print(buf, "A contractor repaired {d} buildings.", .{n}),
         .objective => try print(buf, "Goal reached. {s}   •   Reward ${d}", .{ label, n }),
         .dig_started => try print(buf, "An expedition has set out. Destination    {s}.", .{label}),
@@ -567,7 +576,8 @@ fn stream(b: *Body, s: *const Sim, expanded: ?u64) !void {
         const serial = log.total - i;
         const entry = log.find(serial).?;
         const text = try entryText(entry, data, &message_buf);
-        try notification(b, s, when(s, entry.tick), serial, index, entry.display(), text, &day, expanded);
+        const appearance = entry.display();
+        try notification(b, s, when(s, entry.tick), serial, index, appearance, text, &day, expanded);
         index += 1;
     }
     if (data != null and !s.isReserve() and s.scenario.id == .none and index < notices.capacity) {
@@ -576,7 +586,7 @@ fn stream(b: *Body, s: *const Sim, expanded: ?u64) !void {
         if (index < notices.capacity) try notification(b, s, when(s, 0), intro_park, index, .{ .level = .good }, "Welcome! Fence an enclosure, then hatch your first dinosaurs in the Dinosaurs window.", &day, expanded);
     } else if (index == 0) return b.text("Nothing has been reported yet.", dim);
     b.y += 6;
-    try b.paragraph(0, b.w, "Newest first. Dimmed messages were handled by staff. Click a row to read it in full.", 9, 19, dim);
+    try b.paragraph(0, b.w, "Newest first. Dimmed messages need no action. Click a row to read it in full.", 9, 19, dim);
 }
 fn journal(c: Canvas, s: *Sim) !void {
     const width = @min(576, @max(326, c.width - c.inset - 32));
@@ -617,6 +627,22 @@ pub fn draw(c: anytype, world: anytype) !void {
     try c.rect(34, 325, 317, 1, sand);
 }
 
+fn present(s: *const Sim, entry: *const Entry) bool {
+    if (entry.display().minor) return false;
+    if (entry.kind == .death and entry.subject == null and s.isReserve()) return false;
+    // A modal dialog can hide the feed long enough for crews to arrive.
+    // Keep the history, but do not ask the player to rescue a resolved case.
+    if (entry.kind == .emergency or entry.kind == .urgent) {
+        const id = std.math.cast(u32, entry.value) orelse return false;
+        const call = s.ops.request(id) orelse return false;
+        if (call.worker != null or call.helped) return false;
+        if (call.work.task == .medical) {
+            if (s.ops.cases.get(id)) |case| if (case.visit.clinic != 0) return false;
+        } else if (call.work.task == .security and @import("../../game/staff/staff_security.zig").responder(s, call.work.lot) != null) return false;
+    }
+    return true;
+}
+
 fn post(ui: *hud.Ui, s: *const Sim, entry: *const Entry) void {
     var buf: [1024]u8 = undefined;
     const data = if (s.catalog) |*cat| cat.data() else null;
@@ -643,7 +669,7 @@ pub fn notify(ui: *hud.Ui, s: *const Sim) void {
         }
         // A pending flash can outlive the return from the office to the park.
         if (state.pending) |prior| {
-            if (prior > log.read_at) if (log.find(prior)) |entry| post(ui, s, entry);
+            if (prior > log.read_at) if (log.find(prior)) |entry| if (present(s, entry)) post(ui, s, entry);
             state.pending = null;
         }
     }
@@ -653,7 +679,7 @@ pub fn notify(ui: *hud.Ui, s: *const Sim) void {
         i += 1;
         const entry = log.find(i).?;
         const appearance = entry.display();
-        if (appearance.minor or entry.kind == .rejected or entry.kind == .building_started) continue;
+        if (!present(s, entry)) continue;
         if (feed) {
             post(ui, s, entry);
             continue;
@@ -668,6 +694,7 @@ pub fn notify(ui: *hud.Ui, s: *const Sim) void {
     state.pending = null;
     if (serial <= log.read_at) return;
     const entry = log.find(serial) orelse return;
+    if (!present(s, entry)) return;
     var buf: [1024]u8 = undefined;
     const data = if (s.catalog) |*cat| cat.data() else null;
     const full = entryText(entry, data, &buf) catch return;
@@ -714,4 +741,75 @@ test "genome milestone points to embryology until the species can hatch" {
     }
     try s.research.?.canHatch(data, species);
     try t.expectEqualStrings("Dinosaurs", destination(&s, id).?.label);
+}
+
+test "covered medical incidents and automatic work stay in history, untreated cases reach the feed" {
+    const t = std.testing;
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("../../world/island.zig").create(t.allocator, &catalog, 12345, 128)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    try @import("../../game/simulation/command.zig").load(&s, @import("content").file("examples/operations.json"));
+    while (s.time.tick < 1200) try s.step();
+    s.visits.stats.credit = 100;
+    try @import("../../game/visitors/visitor_people.zig").arrivals(&s);
+    var ui = hud.Ui{};
+    const log = &s.events.log;
+    log.clear();
+    notify(&ui, &s);
+    const parties = s.visits.parties.items;
+    const ops = @import("../../game/staff/operations.zig");
+    try t.expect(try ops.emergency(&s, parties[0].leader(), .heart));
+    notify(&ui, &s);
+    try t.expectEqual(0, ui.news.lines[6].life);
+    try s.step();
+    notify(&ui, &s);
+    try t.expect(s.ops.orders.items[0].worker != null);
+    try t.expectEqual(0, ui.news.lines[6].life);
+    try t.expect(log.count() > 0);
+    try t.expectEqual(0, log.unread);
+    try t.expect(try ops.emergency(&s, s.visits.parties.items[1].leader(), .heart));
+    try s.step();
+    notify(&ui, &s);
+    try t.expect(s.ops.orders.items[1].worker == null);
+    try t.expectEqual(1, log.unread);
+    try t.expect(ui.news.lines[5].life == 0 and ui.news.lines[6].level == .alert);
+    ui.news.advance(11);
+    s.events.emit(.{ .tick = s.time.tick, .kind = .urgent, .detail = "care" });
+    s.events.emit(.{ .tick = s.time.tick, .kind = .headline, .detail = "loose", .value = -2 });
+    notify(&ui, &s);
+    try t.expectEqual(0, ui.news.lines[6].life);
+    s.events.emit(.{ .tick = s.time.tick, .kind = .fence_broken, .detail = "x" });
+    notify(&ui, &s);
+    try t.expect(ui.news.lines[6].level == .alert and ui.news.lines[6].life > 0);
+    ui.news.advance(11);
+
+    const dispatch = @import("../../game/staff/dispatch.zig");
+    const venue = s.buildings.get(12).?;
+    dispatch.breakdown(&s, venue);
+    notify(&ui, &s);
+    try t.expect(log.find(log.total).?.history_only);
+    try t.expectEqual(0, ui.news.lines[6].life);
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } });
+    dispatch.breakdown(&s, venue);
+    notify(&ui, &s);
+    try t.expect(!log.find(log.total).?.history_only);
+    try t.expect(ui.news.lines[6].level == .warning and ui.news.lines[6].life > 0);
+
+    ui.news.advance(11);
+    log.read();
+    s.progress.mode = .reserve;
+    const activity = @import("../../game/simulation/command.zig").activity;
+    activity(&s, 0, .{ .deaths = 1 });
+    try t.expectEqual(0, log.unread);
+    notify(&ui, &s);
+    try t.expectEqual(0, ui.news.lines[6].life);
+    s.progress.mode = .park;
+    activity(&s, 0, .{ .deaths = 1 });
+    try t.expectEqual(1, log.unread);
+    notify(&ui, &s);
+    try t.expect(ui.news.lines[6].level == .alert and ui.news.lines[6].life > 0);
 }

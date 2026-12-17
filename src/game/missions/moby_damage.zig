@@ -80,7 +80,7 @@ fn buildings(s: *Sim) void {
         if (m.buildings >= 5 or e.ready > s.time.tick or e.broken or !e.canBreak(data) or s.ops.repairing(e.id)) continue;
         e.broken = true;
         m.buildings += 1;
-        s.events.emit(.{ .kind = .breakdown, .tick = s.time.tick, .value = e.id, .detail = e.definition(data).id });
+        @import("../staff/dispatch.zig").breakdown(s, e.*);
     }
 }
 fn dinosaurs(s: *Sim) void {
