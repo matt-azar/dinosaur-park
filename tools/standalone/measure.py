@@ -4,6 +4,7 @@ import argparse
 import csv
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -65,6 +66,50 @@ def summarize(stem, island, route, quality):
                 **load, **stats, **fields("MEMORY "), **fields(f"MEAN {route} "))
 
 
+def trace_events(frames):
+    """Convert benchmark rows to Chrome trace events on one CPU timeline."""
+    end = 0
+    yield dict(ph="M", pid=1, tid=1, name="thread_name", args={"name": "Benchmark main thread"})
+    yield dict(ph="i", pid=1, tid=1, name="Benchmark frame", ts=0)
+    for n, row in enumerate(frames, 1):
+        interval = int(row["interval_ns"])
+        advance = int(row["advance_ns"])
+        draw = int(row["draw_submit_ns"])
+        # checkWindow and camera or walking input precede scene.advance.
+        leading = interval - advance - draw
+        if interval <= 0 or min(leading, advance, draw) < 0:
+            raise ValueError(f"Invalid benchmark timings in frame {n}")
+        # Accumulate in integer ns. Adjacent B/E events use the same timestamp
+        # even for very short stages after several seconds of playback.
+        for name, duration in (("Input and camera", leading), ("Advance", advance),
+                               ("Draw and submit", draw)):
+            if duration:
+                yield dict(ph="B", pid=1, tid=1, name=name, ts=end / 1000)
+                end += duration
+                yield dict(ph="E", pid=1, tid=1, ts=end / 1000)
+        counters = {key: int(row[key]) for key in ("tick", "model_calls", "model_triangles", "model_visible")}
+        yield dict(ph="C", pid=1, tid=1, name="Scene", ts=end / 1000, args=counters)
+        yield dict(ph="i", pid=1, tid=1, name="Benchmark frame", ts=end / 1000)
+    if not end:
+        raise ValueError("No benchmark frames to export")
+
+
+def export_tracy(csv_path, importer):
+    """Convert an existing benchmark CSV to a sibling .tracy file without running the game."""
+    csv_path = Path(csv_path)
+    output = csv_path.with_suffix(".tracy")
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        chrome = Path(tmp) / csv_path.with_suffix(".json").name
+        trace = Path(tmp) / output.name
+        with csv_path.open(newline="") as src, chrome.open("w") as dst:
+            json.dump(list(trace_events(csv.DictReader(src))), dst, separators=(",", ":"))
+        subprocess.run([importer, chrome, trace], check=True, timeout=120)
+        if not trace.stat().st_size:
+            raise ValueError(f"Empty Tracy capture for {csv_path}")
+        trace.replace(output)
+    return output
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("game", type=Path, help="Directory containing DinosaurPark.sh")
@@ -72,7 +117,14 @@ def main():
     cli.add_argument("output", type=Path, help="New directory for logs, frames and summary.csv")
     cli.add_argument("--quality", required=True, choices=["low", "medium", "high", "ultra"])
     cli.add_argument("--size", help="Optional window size (default 1280x720). Check actual pixels in the results.")
+    cli.add_argument("--tracy", type=Path, metavar="TRACY_IMPORT_CHROME",
+                     help="Optional path to tracy-import-chrome. Export a .tracy CPU timeline "
+                          "with frame markers and model counts beside each route CSV.")
     args = cli.parse_args()
+    if args.tracy:
+        args.tracy = args.tracy.resolve()
+        if not args.tracy.is_file() or not os.access(args.tracy, os.X_OK):
+            cli.error(f"Tracy importer is not executable: {args.tracy}")
     launcher = args.game.resolve() / "DinosaurPark.sh"
     binary = digest(launcher.with_name("DinosaurPark.x86_64"))
     inputs = {i: (args.scenes / (i + ".save")).resolve(strict=True) for i in ("park", "reserve")}
@@ -107,6 +159,9 @@ def main():
                 print(f"{row['size']}  {row['fps']} fps  1% low {row['low1']}  "
                       f"over 33 ms {row['over33ms']}  dropped ticks {row['dropped_ticks']}")
     print(dest / "summary.csv")
+    if args.tracy:
+        for path in sorted(dest.glob("*-*.csv")):
+            print(export_tracy(path, args.tracy))
 
 
 if __name__ == "__main__":

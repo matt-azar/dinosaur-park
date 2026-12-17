@@ -4,6 +4,7 @@
 set -euo pipefail
 if [[ $# == 0 || $# -gt 2 || $1 == --help || ( $1 == --footing && $# != 2 ) || ( $# == 2 && $1 != --check && $1 != --footing ) ]]; then
     echo "Usage: $0 NEW_MODEL_PACK | --check [DEMO.park] | --footing PARK" >&2
+    echo "Optional PARK_MESHOPT_SRC points to the pinned meshoptimizer src directory. See tools/standalone/art/meshopt.py." >&2
     exit 1
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -26,6 +27,8 @@ if [[ $viewer != /* && ( $viewer == */* || -x $viewer ) ]]; then viewer="$PWD/$v
 if [[ -n ${PARK_CREDITS:-} && $PARK_CREDITS != /* ]]; then
     export PARK_CREDITS="$PWD/$PARK_CREDITS"
 fi
+meshopt=${PARK_MESHOPT_SRC:-}
+if [[ -n $meshopt && $meshopt != /* ]]; then meshopt="$PWD/$meshopt"; fi
 demo=${2:-}
 if [[ -n $demo && $demo != /* ]]; then demo="$PWD/$demo"; fi
 dest=$1
@@ -39,7 +42,11 @@ if [[ -z ${PARK_EXE:-} && ( ! -f data/targets.dpt || ! -f data/roof_heights.zig 
 fi
 build_models() {
     local stage=$1
-    python3 -B data/models.py stage "$stage"
+    if [[ -n $meshopt ]]; then
+        python3 -B "$here/standalone/art/meshopt.py" --source "$meshopt" --stage "$stage" >&2
+    else
+        python3 -B data/models.py stage "$stage"
+    fi
     (
         cd "$stage"
         "$exe" pack "$2" "$stage" assets/licenses/* assets/people/* assets/models/* buildings/* environment/* people/*
