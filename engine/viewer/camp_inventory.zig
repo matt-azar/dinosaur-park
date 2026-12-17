@@ -14,12 +14,13 @@ const print = std.fmt.bufPrint;
 const dark = 0x313b33;
 const gold = 0xffce62;
 const dim = 0x685541;
-const Slot = enum { hands, timber, wood, fiber, raw, cooked, bandage, water, fence, gate, fire, cabin, tower, snare, empty };
+const Slot = enum { rifle, timber, spear, wood, fiber, raw, cooked, bandage, water, fence, gate, fire, cabin, tower, snare, empty };
 
 fn icon(c: Canvas, x: f32, y: f32, slot: Slot) !void {
     switch (slot) {
-        .hands => try c.picture(x - 17, y - 17, 34, "g_select"),
-        .timber => try c.picture(x - 17, y - 17, 34, "tree"),
+        .rifle => try c.centered(x - 24, y - 4, 48, "Rifle", 10, dev.paper),
+        .timber => try c.centered(x - 24, y - 4, 48, "Axe", 10, dev.paper),
+        .spear => try c.centered(x - 24, y - 4, 48, "Spear", 10, dev.paper),
         .cabin => try c.picture(x - 19, y - 19, 38, "landscaping_shed"),
         .tower => try c.picture(x - 19, y - 19, 38, "viewing_tower"),
         .gate, .fence => try c.picture(x - 19, y - 19, 38, @tagName(slot)),
@@ -147,21 +148,28 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     var hintbuf: [128]u8 = undefined;
     var hint: Text = "Pick a tool or use a supply.";
     try c.text(left, yy, "In your hands", 10.5, dev.teal);
+    const taken = s.survival.gear.current;
+    try c.text(left + 160, yy, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}", .{ taken.total(), @max(taken.total(), s.survival.gear.best), taken.hits, taken.shots }), 9.5, dim);
     yy += 19;
-    for ([_]Slot{ .hands, .timber }, 0..) |slot, i| {
+    const gear = &s.survival.gear;
+    for ([_]Slot{ .rifle, .timber, .spear }, 0..) |slot, i| {
         const tool: panel.Tool = @fromBackingInt(@intCast(i));
-        const shortcut = [_]Text{ keys.label('1'), keys.label('2') };
-        if (try tile(c, left + 66 * f(i), yy, 62, row_h, slot, shortcut[i], "", .{ .equip = tool }, controls.held == tool)) {
+        const shortcut = [_]Text{ keys.label('1'), keys.label('2'), "" };
+        const craft = tool == .spear and gear.spear != .carried;
+        const action: panel.Action = if (craft) .{ .command = .make_spear } else .{ .equip = tool };
+        const quantity: Text = if (craft) "2 + 1" else if (tool == .rifle) try print(&buf, "{d}/{d}", .{ gear.loaded, gear.spare }) else "";
+        if (try tile(c, left + 66 * f(i), yy, 62, row_h, slot, if (craft) "Make" else shortcut[i], quantity, action, controls.held == tool)) {
             hint = switch (tool) {
-                .hands => "Use the nearest food, fire or fresh water.",
+                .rifle => try print(&hintbuf, "Rifle    {d} loaded    •    {d} spare    •    {s} to reload", .{ gear.loaded, gear.spare, keys.label('r') }),
+                .spear => if (craft) "Make a spear from 2 wood and 1 fiber." else "Thrust with a click or throw with right-click.",
                 .timber => "Gather timber or dismantle a camp structure.",
                 .build => unreachable,
             };
         }
     }
-    try c.text(left + 138, yy + 4, "Wheel", 10, dev.teal);
-    try c.text(left + 138, yy + 21, "Switch", 10, dim);
-    if (!short) try c.text(left + 138, yy + 38, try print(&buf, "{s}  Last", .{keys.label('q')}), 10, dim);
+    try c.text(left + 310, yy + 4, "Wheel", 10, dev.teal);
+    try c.text(left + 310, yy + 21, "Switch", 10, dim);
+    if (!short) try c.text(left + 310, yy + 38, try print(&buf, "{s}  Last", .{keys.label('q')}), 10, dim);
     try c.text(left + 211, yy + 4, try print(&buf, "Wood    {d} / 40", .{bag.wood}), 10, dim);
     try c.text(left + 211, yy + 21, try print(&buf, "Meat     {d} / 10", .{bag.meat()}), 10, dim);
     if (!short) try c.text(left + 211, yy + 38, try print(&buf, "Fiber     {d} / 20", .{bag.fiber}), 10, dim);

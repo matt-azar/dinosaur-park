@@ -22,9 +22,9 @@ const Action = struct { title: []const u8, key: u32 };
 // the same binding and give each alternate key its own editable slot.
 pub const actions = [_]Action{
     .{ .title = "Pause or jump", .key = ' ' },
-    .{ .title = "Normal speed or hands", .key = '1' },
-    .{ .title = "Fast or gather", .key = '2' },
-    .{ .title = "Fastest or pack fence", .key = '3' },
+    .{ .title = "Normal speed or rifle", .key = '1' },
+    .{ .title = "Fast or axe", .key = '2' },
+    .{ .title = "Fastest, spear or fence", .key = '3' },
     .{ .title = "Walk mode", .key = '\t' },
     .{ .title = "Dave’s advice", .key = 'n' },
     .{ .title = "Map", .key = 'm' },
@@ -44,7 +44,7 @@ pub const actions = [_]Action{
     .{ .title = "Reset camera", .key = scan + 74 },
     .{ .title = "Inspect or open pack", .key = 'i' },
     .{ .title = "Path", .key = 'p' },
-    .{ .title = "Road or rotate placement", .key = 'r' },
+    .{ .title = "Road, rotate or reload", .key = 'r' },
     .{ .title = "Fence or interact", .key = 'f' },
     .{ .title = "High fence or call pilot", .key = 'h' },
     .{ .title = "Tour track", .key = 'k' },

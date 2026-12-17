@@ -595,6 +595,8 @@ const Scene = struct {
             }
         }
         const aspect = @as(f32, @floatFromInt(self.width)) / @as(f32, @floatFromInt(self.height));
+        if (self.freePointer()) self.ui.survival.aiming = false;
+        self.walk.aim = camp_ui.ready(&self.ui, self.world);
         self.walk.orient(self.world, &self.orbit);
         if (self.world.scenario.playingAnimal()) mission.camera(&self.orbit, self.world);
         const indoors = @import("rooms.zig").current(self.world);
@@ -1020,8 +1022,7 @@ const Scene = struct {
             self.ui.message(camp_ui.problem(err));
             return;
         };
-        if (action == .use) @import("viewer/survival_outpost.zig").feedback(&self.ui, self.world);
-        if (action == .respawn or action == .wake) self.ui.panel = .none;
+        camp_ui.applied(&self.ui, self.world, action);
         if (action == .build) self.audio.ui(.build);
     }
 
@@ -2142,6 +2143,7 @@ const Scene = struct {
                     if (self.down == sdl.SDL_BUTTON_RIGHT) self.beginStroke();
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_UP => {
+                    if (ev.button.button == sdl.SDL_BUTTON_RIGHT) ui.survival.aiming = false;
                     self.point(window, ev.button.x, ev.button.y);
                     defer {
                         ui.pressed = null;

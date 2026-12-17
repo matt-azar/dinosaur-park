@@ -25,6 +25,7 @@ pub const Controls = struct {
     width: f32 = 4.6,
     jumping: bool = false,
     run: bool = true,
+    aim: bool = false,
     stance: owner.Stance = .stand,
     free: bool = false,
     shift_crouch: bool = false,
@@ -59,9 +60,10 @@ pub const Controls = struct {
         }
     }
 
-    pub fn look(_: *Controls, p: *owner.State, dx: f32, dy: f32) void {
-        p.yaw = @mod(p.yaw - dx * 0.0031, 2 * pi);
-        p.pitch = std.math.clamp(p.pitch - dy * 0.0027, -1.47, 1.47);
+    pub fn look(ctrl: *Controls, p: *owner.State, dx: f32, dy: f32) void {
+        const factor: f32 = if (ctrl.aim) 1.0 / 1.35 else 1;
+        p.yaw = @mod(p.yaw - dx * factor * 0.0031, 2 * pi);
+        p.pitch = std.math.clamp(p.pitch - dy * factor * 0.0027, -1.47, 1.47);
     }
 
     pub fn zoom(ctrl: *Controls, y: f32) void {
@@ -103,6 +105,10 @@ pub const Controls = struct {
         const yaw: f32 = @floatCast(p.yaw + pi);
         const pitch: f32 = @floatCast(-p.pitch);
         orbit.* = .{ .extent = orbit.extent, .distance = 0, .target = eye, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
+        if (ctrl.aim) {
+            orbit.vertical_fov = 54.8;
+            return;
+        }
         if (p.first) return;
         eye[1] -= if (p.swimming) @as(f32, 0.12) else 0.22;
         var boom = ctrl.width;

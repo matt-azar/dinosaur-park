@@ -23,9 +23,10 @@ const gold = 0xf4c764;
 const sage = 0xbdd7cc;
 const orange = 0xf49069;
 
-pub const Tool = enum { hands, timber, build };
+pub const Tool = enum { rifle, timber, spear, build };
 pub const Ui = struct {
-    held: Tool = .hands,
+    held: Tool = .rifle,
+    aiming: bool = false,
     previous: Tool = .timber,
     build: play.Build = .fence,
     locker: bool = false,
@@ -43,6 +44,7 @@ pub const Action = union(enum) {
 fn choose(ui: *hud.Ui, tool: Tool) void {
     const q = &ui.survival;
     q.scroll = 0;
+    q.aiming = false;
     if (q.held != tool) {
         q.previous = q.held;
         q.held = tool;
@@ -64,7 +66,10 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !?play.Action {
             ui.survival.locker = !ui.survival.locker;
         },
         .close => ui.panel = .none,
-        .equip => |tool| choose(ui, tool),
+        .equip => |tool| {
+            if (tool == .spear and s.survival.gear.spear != .carried) return error.NeedSpear;
+            choose(ui, tool);
+        },
         .select => |kind| {
             ui.survival.build = kind;
             choose(ui, .build);
@@ -81,6 +86,11 @@ pub fn problem(err: anyerror) Text {
     return switch (err) {
         error.MoreWoodRequired => "Gather more wood from a tree.",
         error.MoreFiberRequired => "Gather more fiber from trees.",
+        error.SpearAlreadyMade => "You already have a spear.",
+        error.NeedSpear => "Recover your spear or make one in the inventory.",
+        error.NoSpareRounds => "Search the supply crates at abandoned buildings.",
+        error.GearBusy => "Wait for the current action to finish.",
+        error.AlreadyLoaded => "Your rifle is already full.",
         error.NeedTwoFiber => "You need two fiber to make a bandage.",
         error.FenceAlreadyHere => "A fence is here already. You can fit a gate.",
         error.GateAlreadyExists => "There is already a gate here.",
@@ -121,7 +131,9 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
         sdl.SDLK_E, sdl.SDLK_I => s.owner.mode == .foot or s.owner.mode == .deck or s.owner.mode == .room,
         sdl.SDLK_X, sdl.SDLK_T, sdl.SDLK_B, sdl.SDLK_H, sdl.SDLK_L => true,
         sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2 => s.owner.exposed(),
-        sdl.SDLK_3, sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
+        sdl.SDLK_R => ui.survival.held == .rifle and s.owner.mode == .foot,
+        sdl.SDLK_3 => s.owner.exposed() and (ui.panel == .inventory or s.survival.gear.spear == .carried),
+        sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
         sdl.SDLK_F => ui.panel == .none and contact.target(s) == null and play.actionAt(s) != null,
         else => false,
     };
@@ -141,9 +153,11 @@ pub fn key(ui: *hud.Ui, s: *const Sim, code: u32) !?play.Action {
         sdl.SDLK_L => .light,
         sdl.SDLK_B => click(ui, s, .{ .command = .rest }),
         sdl.SDLK_Q => click(ui, s, .{ .equip = ui.survival.previous }),
-        sdl.SDLK_1 => click(ui, s, .{ .equip = .hands }),
+        sdl.SDLK_1 => click(ui, s, .{ .equip = .rifle }),
         sdl.SDLK_2 => click(ui, s, .{ .equip = .timber }),
-        sdl.SDLK_3, sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => click(ui, s, .{ .select = @fromBackingInt(@intCast(code - sdl.SDLK_3)) }),
+        sdl.SDLK_R => .reload,
+        sdl.SDLK_3 => if (ui.panel == .inventory) click(ui, s, .{ .select = .fence }) else click(ui, s, .{ .equip = .spear }),
+        sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => click(ui, s, .{ .select = @fromBackingInt(@intCast(code - sdl.SDLK_3)) }),
         sdl.SDLK_F => play.actionAt(s),
         else => null,
     };
@@ -163,22 +177,56 @@ pub fn wheel(ui: *hud.Ui, s: *const Sim, y: f32) bool {
     const steps = @trunc(total);
     var n = @abs(steps);
     while (n >= 1) : (n -= 1) choose(ui, switch (q.held) {
-        .hands => .timber,
-        .timber => .hands,
-        .build => if (steps > 0) .timber else .hands,
+        .rifle => if (steps > 0 and s.survival.gear.spear == .carried) .spear else .timber,
+        .timber => if (steps < 0 and s.survival.gear.spear == .carried) .spear else .rifle,
+        .spear => if (steps > 0) .timber else .rifle,
+        .build => if (steps < 0) .rifle else if (s.survival.gear.spear == .carried) .spear else .timber,
     });
     q.scroll = total - steps;
     return true;
 }
 
-pub fn use(ui: *const hud.Ui, s: *const Sim, right: bool) ?play.Action {
-    if (!inHand(ui, s)) return null;
-    if (right) return if (ui.survival.held == .build) .{ .build = ui.survival.build } else null;
-    return switch (ui.survival.held) {
-        .hands => play.actionAt(s),
-        .timber => .harvest,
-        .build => null,
+pub fn use(ui: *hud.Ui, s: *const Sim, right: bool) ?play.Action {
+    if (!inHand(ui, s) or s.owner.mode != .foot or s.owner.swimming) return null;
+    const q = &ui.survival;
+    if (right and q.held == .rifle) {
+        q.aiming = true;
+        return null;
+    }
+    return switch (q.held) {
+        .rifle => .{ .fire = q.aiming },
+        .timber => if (right) null else .harvest,
+        .spear => if (right) .throw_spear else .thrust,
+        .build => if (right) .{ .build = q.build } else null,
     };
+}
+
+pub fn ready(ui: *hud.Ui, s: *const Sim) bool {
+    const q = &ui.survival;
+    if (s.survival.gear.spear != .carried) {
+        if (q.held == .spear) q.held = if (q.previous == .spear) .timber else q.previous;
+        if (q.previous == .spear) q.previous = if (q.held == .timber) .rifle else .timber;
+    }
+    if (!inHand(ui, s) or q.held != .rifle or s.owner.swimming or s.owner.mode != .foot) q.aiming = false;
+    return q.aiming;
+}
+
+pub fn applied(ui: *hud.Ui, s: *const Sim, action: play.Action) void {
+    switch (action) {
+        .make_spear => choose(ui, .spear),
+        .use => {
+            const stream = &s.events;
+            if (stream.len == 0) return;
+            const event = stream.rows[(stream.head + stream.len - 1) % stream.rows.len];
+            if (std.mem.eql(u8, event.detail, "spear")) {
+                choose(ui, .spear);
+                ui.message("Spear recovered.");
+            } else station.feedback(ui, s);
+        },
+        .throw_spear => _ = ready(ui, s),
+        .respawn, .wake => ui.panel = .none,
+        else => {},
+    }
 }
 
 pub fn world(mesh: *geo.Mesh, ui: *const hud.Ui, s: *const Sim) !void {
@@ -231,9 +279,11 @@ fn tools(c: Canvas, s: *const Sim) !void {
         return ribbon(c, c.height - 40, try print(&buf, "{s} {s}   Drive     {s} {s}   Turn     {s}", .{ keys.label('w'), keys.label('s'), keys.label('a'), keys.label('d'), action }), warm);
     }
     if (s.owner.mode == .foot) {
-        const titles = [_]Text{ "Hands", "Gather" };
-        for (titles, 0..) |title, i| {
-            const x = c.width * 0.5 - 81 + 84 * f(i);
+        const g = &s.survival.gear;
+        const titles = [_]Text{ "Rifle", "Axe", "Spear" };
+        const count: usize = if (g.spear == .carried) 3 else 2;
+        for (titles[0..count], 0..) |title, i| {
+            const x = c.width * 0.5 - 42 * f(count) + 3 + 84 * f(i);
             const tool: Tool = @fromBackingInt(@intCast(i));
             const active = control.held == tool;
             const hot = c.area(x, top, 78, 54, .{ .survival = .{ .equip = tool } });
@@ -243,7 +293,13 @@ fn tools(c: Canvas, s: *const Sim) !void {
             const number: u8 = @intCast(i + 1);
             try c.text(x + 5, top + 4, keys.label('0' + number), 8.75, gold);
             try c.centered(x, top + 16, 78, title, 10.5, warm);
-            try c.centered(x, top + 35, 78, if (tool == .hands) "Use" else "Wood", 9.25, sage);
+            const caption: Text = switch (tool) {
+                .rifle => if (g.reload > 0) "Reloading" else if (g.cycle > 0) "Cycling" else try print(&buf, "{d} / {d}", .{ g.loaded, g.spare }),
+                .timber => "Gather",
+                .spear => "Throw",
+                .build => unreachable,
+            };
+            try c.centered(x, top + 35, 78, caption, 9.25, if (tool == .rifle and g.loaded == 0) orange else sage);
         }
     }
     const low = if (s.owner.mode == .foot) top - 25 else c.height - 39;
@@ -263,7 +319,14 @@ fn tools(c: Canvas, s: *const Sim) !void {
         try ribbon(c, low - 48, try print(&buf, "{s}  Climb    {s}  Descend    {s}  Leave", .{ keys.label('w'), keys.label('s'), keys.label('f') }), warm);
     } else if (s.owner.exposed()) {
         const hand: Text = switch (control.held) {
-            .hands => forage.target(s).prompt(),
+            .rifle => blk: {
+                const prompt = forage.target(s).prompt();
+                if (prompt.len != 0) break :blk prompt;
+                if (s.owner.swimming) break :blk "";
+                if (s.survival.gear.loaded == 0 and s.survival.gear.spare == 0) break :blk "Out of rounds. Search the outposts.";
+                break :blk if (control.aiming) "Click to fire" else try print(&buf, "Hold right mouse to aim    {s}  Reload", .{keys.label('r')});
+            },
+            .spear => "Click to thrust    Right-click to throw",
             .timber => if (camp.workLeft(s)) |n| try print(&buf, "Click to gather timber    {d} more", .{n}) else "Face a tree, fence or camp building",
             .build => blk: {
                 const name = control.build.name();
@@ -277,15 +340,10 @@ fn tools(c: Canvas, s: *const Sim) !void {
             },
         };
         var object_buf: [128]u8 = undefined;
-        var joined: [320]u8 = undefined;
         const hint = if (contact.target(s)) |obj| formatted: {
             const primary_action = obj.promptKeys(&object_buf, keys.label('f'), keys.label('e'));
-            if (hand.len == 0) break :formatted primary_action;
-            break :formatted if (control.held == .hands and std.mem.startsWith(u8, hand, "F   "))
-                try print(&joined, "{s}    •    Click   {s}", .{ primary_action, hand[4..] })
-            else
-                try print(&joined, "{s}    •    {s}", .{ primary_action, hand });
-        } else keys.useHint(&object_buf, hand);
+            break :formatted primary_action;
+        } else if (forage.target(s) == .spear) keys.useHint(&object_buf, forage.target(s).prompt()) else keys.useHint(&object_buf, hand);
         if (hint.len != 0) {
             const width = @min(c.width - 520, @import("font.zig").measure(hint, 11, .sans) + 25);
             const x = (c.width - width) / 2;
@@ -373,6 +431,8 @@ pub fn draw(c: Canvas, s: *Sim) !void {
         };
         try c.centered(box, y + 22, 392, cause, 16, dev.teal);
         try c.centered(box, y + 56, 392, try print(&buf, "Survived {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(s.survival.records.last_life)) / 450, s.survival.records.deaths }), 11, dev.ink);
+        const g = &s.survival.gear;
+        try c.centered(box, y + 74, 392, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}", .{ g.current.total(), @max(g.current.total(), g.best), g.current.hits, g.current.shots }), 10, dev.teal);
         if (s.progress.mode != .mission) try c.button(box + 56, y + 93, 280, 35, try print(&buf, "{s}   {s}", .{ if (camp.homePosition(s) != null) @as(Text, "Wake at your cabin") else "Return to the map", c.ui.settings.label('f') }), .{ .survival = .{ .command = .respawn } }, true);
     } else if (l.asleep) {
         var buf: [96]u8 = undefined;
@@ -382,6 +442,6 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     } else {
         try tools(c, s);
         try station.draw(c, s);
-        if (s.owner.first and s.survival.outpost.card == null) try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, warm);
+        if ((s.owner.first or c.ui.survival.aiming) and s.survival.outpost.card == null) try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, warm);
     }
 }
