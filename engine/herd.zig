@@ -274,6 +274,11 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
             return true;
         },
         .greet, .play, .follow => {
+            const now = park.world.get().tick;
+            if (state(d) == .greet and p.reply_at != 0 and now >= p.reply_at) {
+                p.wild.called = now;
+                p.reply_at = 0;
+            }
             p.timer -= dt;
             if (p.timer <= 0 or d.hunger >= 0.75 or d.thirst >= 0.75 or (state(d) != .greet and p.route.empty())) pause(p, d, .idle, 0);
             return true;
@@ -290,8 +295,7 @@ pub fn leisure(self: *Routine) !bool {
     const w = &self.plan.wild;
     const profile = w.kind.profile();
     if (b.kernel.env.dark and !profile.night and d.thirst < 0.7 and d.hunger < 0.7) {
-        pause(self.plan, d, .doze, self.rng.range(14, 24));
-        self.turn.stats.rests += 1;
+        self.rest();
         return true;
     }
     if (challenge(self)) return true;
@@ -321,13 +325,81 @@ pub fn leisure(self: *Routine) !bool {
         w.ease = @min(1, w.ease + 0.2);
         return true;
     }
-    if (center < 14 and self.rng.float() < 0.045) {
-        pause(self.plan, d, .greet, self.rng.range(2, 5));
-        w.ease = @min(1, w.ease + 0.15);
-        w.called = park.world.get().tick;
+    const species = b.ecology.species[w.species];
+    const chance: f64 = if (species.social[0] > 1) 0.58 else if (d.has(sp.CARNIVORE)) 0.09 else 0.28;
+    const bonus: f64 = if (w.temperament(d.number) == .sociable) 0.24 else 0;
+    if (d.growth >= 0.6 and self.rng.float() >= chance + bonus) return false;
+    return companion(self);
+}
+
+const hz = @import("clock.zig").HZ;
+
+fn ready(p: *const @import("dinos.zig").Plan, d: *const an.Dino, now: u64) bool {
+    if (p.reply_at != 0 or p.wild.airborne or d.hunger > 0.5 or d.thirst > 0.5) return false;
+    if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
+    if (p.wild.called == 0) return true;
+    // Derive the cooldown from this call, so rechecking it doesn't roll
+    // a new wait and resuming a park doesn't reset the social clock.
+    var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), p.wild.called, 0x6772656574);
+    const delay = if (p.wild.temperament(d.number) == .sociable) 18 + rng.below(13) else 30 + rng.below(19);
+    return now -| p.wild.called >= delay * hz;
+}
+
+// Follow the shipping DinoRoutine's companion scoring within a single region.
+// Search the local index. Don't drag an animal out of a meal or a hunt.
+fn companion(self: *Routine) !bool {
+    const b = self.turn.batch;
+    const d = self.d;
+    const w = &self.plan.wild;
+    const now = park.world.get().tick;
+    if (!ready(self.plan, d, now)) return false;
+    var near = b.kernel.index.near(d.x, d.z, 40);
+    var best: ?usize = null;
+    var closest = std.math.inf(f64);
+    while (near.next()) |entry| {
+        if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+        const i = entry.row();
+        if (i == self.id or b.plans[i].wild.species != w.species) continue;
+        if (b.kernel.env.reserve and w.band != b.plans[i].wild.band) continue;
+        const other = b.kernel.dinoRow(i);
+        if (other.number <= 0 or other.number > std.math.maxInt(u32) or !ready(&b.plans[i], other, now)) continue;
+        switch (state(other)) {
+            .idle, .wander, .patrol, .watch, .investigate => {},
+            else => continue,
+        }
+        var score = distance(d, other);
+        if (score > 40 or self.g.regionOf(other.x, other.z) != self.region) continue;
+        if (d.growth < 0.6 and other.growth >= 0.8) score -= 30;
+        const number: u32 = @intFromFloat(other.number);
+        if (number == self.plan.familiar) score -= 6;
+        if (number == w.mother) score -= 40;
+        if (best == null or score < closest or (score == closest and i < best.?)) {
+            best = i;
+            closest = score;
+        }
+    }
+    const slot = best orelse return false;
+    const other = b.kernel.dinoRow(slot);
+    const gap = distance(d, other);
+    const space = 2.0 + d.girth + other.girth;
+    if (gap > space + 3) {
+        const portion = space / gap;
+        if (!try to(self, std.math.lerp(other.x, d.x, portion), std.math.lerp(other.z, d.z, portion), .follow)) return false;
+        self.plan.timer = 10;
         return true;
     }
-    return false;
+    if (gap < 0.8 * space or !self.g.clear(d.x, d.z, other.x, other.z)) return false;
+    if (d.number <= 0 or d.number > std.math.maxInt(u32)) return false;
+    var reply = Routine.init(self.turn, slot, self.region, now);
+    for ([_]*Routine{ self, &reply }, [_]*const an.Dino{ other, d }) |actor, partner| {
+        pause(actor.plan, actor.d, .greet, 4);
+        actor.facePoint(partner.x, partner.z);
+        actor.plan.familiar = @intFromFloat(partner.number);
+        actor.plan.wild.ease = @min(1, actor.plan.wild.ease + 0.15);
+    }
+    w.called = now;
+    reply.plan.reply_at = now + 26; // 1.7 s at 15 Hz
+    return true;
 }
 
 pub fn raid(self: *Routine) !bool {
@@ -449,4 +521,44 @@ pub fn gunfire(s: *@import("simulation.zig").Simulation, at: [3]f64, stock: f64,
             } else pause(routine.plan, d, .watch, 0.8);
         }
     }
+}
+
+test "a pair answers across a checkpoint and remembers permanent hatch numbers" {
+    const t = std.testing;
+    const Batch = @import("dinos.zig").DinoBatch;
+    const exhibit = @import("behavior_test.zig");
+    defer park.world.shutdown();
+    _ = try exhibit.exhibit();
+    const world = park.world.get();
+    world.tick = 90;
+    var bytes = std.Io.Writer.Allocating.init(t.allocator);
+    defer bytes.deinit();
+    const bio = @import("ecology.zig").Bio{ .kind = .edmontosaurus };
+    const first = bio.temperament(13);
+    {
+        var b = try Batch.empty(&.{});
+        defer b.deinit();
+        var a = exhibit.at(4, 5);
+        a.girth = 1;
+        var other = exhibit.at(6, 5);
+        other.girth = 1;
+        other.number = 106;
+        const i = try b.add(a, .{ .wild = bio });
+        const j = try b.add(other, .{ .wild = bio });
+        b.begin(world.tick, @import("clock.zig").TICK);
+        var turn = ai.Turn{ .batch = &b };
+        var actor = Routine.init(&turn, i, b.kernel.dino_region.items[i], world.tick);
+        try t.expect(try companion(&actor));
+        try t.expectEqual(106, actor.plan.familiar);
+        try t.expectEqual(13, b.plans[j].familiar);
+        try t.expectEqual(116, b.plans[j].reply_at);
+        try t.expectEqual(ai.State.greet, state(b.kernel.dinoRow(j)));
+        try b.writeState(&bytes.writer);
+    }
+    var after = try Batch.restore(bytes.written());
+    defer after.deinit();
+    try t.expectEqual(first, after.plans[0].wild.temperament(13));
+    try t.expectEqual(106, after.plans[0].familiar);
+    try t.expectEqual(13, after.plans[1].familiar);
+    try t.expectEqual(116, after.plans[1].reply_at);
 }

@@ -163,6 +163,22 @@ pub const Flight = struct {
             (!airborne or (a.goal >= 0 and a.span > 0)) and a.away >= 0 and a.away <= 125 and a.check >= 0 and a.check <= 8 and a.rest >= 0 and a.rest <= 90;
     }
 };
+pub const Temperament = enum(u2) {
+    sociable,
+    watchful,
+    curious,
+    easygoing,
+
+    pub fn label(t: Temperament) []const u8 {
+        return switch (t) {
+            .sociable => "Sociable",
+            .watchful => "Watchful",
+            .curious => "Curious",
+            .easygoing => "Easygoing",
+        };
+    }
+};
+
 pub const Bio = struct {
     species: u8 = 0,
     kind: SpeciesId = .other,
@@ -206,6 +222,14 @@ pub const Bio = struct {
     killed_tick: u64 = 0,
     kill_x: f64 = 0,
     kill_z: f64 = 0,
+
+    // Like DinoRoutine, tie the trait to species and hatch number. It
+    // survives renaming and slot reuse, and consumes no decision draws.
+    pub fn temperament(self: *const Bio, number: f64) Temperament {
+        const kind: u64 = if (self.kind == .other) 256 + @as(u64, self.species) else @backingInt(self.kind);
+        var stream = park.rng.at(0x7472616974, @intFromFloat(number), kind, 1);
+        return @fromBackingInt(@intCast(stream.below(4)));
+    }
 
     pub fn label(self: *const Bio) []const u8 {
         return self.name[0..self.name_len];
@@ -334,6 +358,7 @@ pub const State = struct {
 // Only writes when live state requires this extension.
 const tag = "ECO1";
 const feeder_tag = "ECO2";
+const familiar_tag = "ECO3";
 const social_fields = std.meta.fieldNames(@import("stock.zig").Social);
 pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     const wild = &batch.ecology;
@@ -341,13 +366,20 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     const sources = for (k.s_live, 0..) |live, id| {
         if (live != 0 and batch.stock.social[id].source_lot != 0) break true;
     } else false;
-    try out.writeAll(if (sources) feeder_tag else tag);
+    const companions = for (k.d_live, 0..) |live, id| {
+        if (live != 0 and batch.plans[id].familiar != 0) break true;
+    } else false;
+    try out.writeAll(if (companions) familiar_tag else if (sources) feeder_tag else tag);
     const limit = park.world.get().map.flags.len;
     for (k.d_live, 0..) |live, id| {
         if (live == 0) continue;
         const row = &batch.plans[id].wild;
         try row.check(limit);
         try encode(out, row.*);
+        if (companions) {
+            try encode(out, batch.plans[id].familiar);
+            try encode(out, batch.plans[id].reply_at);
+        }
     }
     try encode(out, batch.stock.next_band);
     for (k.s_live, 0..) |live, id| {
@@ -355,7 +387,7 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
         const data = batch.stock.social[id];
         try data.check();
         inline for (social_fields) |field| {
-            if (sources or !std.mem.eql(u8, field, "source_lot")) try encode(out, @field(data, field));
+            if (companions or sources or !std.mem.eql(u8, field, "source_lot")) try encode(out, @field(data, field));
         }
     }
     try encode(out, wild.lost_trees);
@@ -372,7 +404,8 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
 }
 pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
     const fmt = try in.take(tag.len);
-    const sources = std.mem.eql(u8, fmt, feeder_tag);
+    const companions = std.mem.eql(u8, fmt, familiar_tag);
+    const sources = companions or std.mem.eql(u8, fmt, feeder_tag);
     if (!sources and !std.mem.eql(u8, fmt, tag)) return error.InvalidDinoLength;
     const k = batch.kernel;
     const limit = park.world.get().map.flags.len;
@@ -380,6 +413,10 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
         if (live == 0) continue;
         const row = &batch.plans[id].wild;
         try decode(in, row);
+        if (companions) {
+            try decode(in, &batch.plans[id].familiar);
+            try decode(in, &batch.plans[id].reply_at);
+        }
         try row.check(limit);
     }
     const wild = &batch.ecology;

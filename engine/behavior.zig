@@ -171,6 +171,7 @@ pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
     // handed this tick's route to the walker. Retire that lease together
     // with its waypoints so movement cannot pop a now-empty list.
     d.lease = 0;
+    p.reply_at = 0;
     p.wild.edge = -1;
     p.wild.water.bank = -1;
     p.wild.water.target = -1;
@@ -228,6 +229,7 @@ pub const Routine = struct {
     fn live(self: *Routine, dt: f64) !void {
         const d = self.d;
         const p = self.plan;
+        if (state(d) != .greet) p.reply_at = 0;
         for (&p.refused, 0..) |*goal, i| {
             if (goal.* < 0) continue;
             p.refuse_s[i] = @max(0, p.refuse_s[i] - dt);
@@ -308,9 +310,12 @@ pub const Routine = struct {
         if (state(d) != .idle) return;
         if (self.plan.fatigue > 0.84) return self.rest();
         if (try water.idle(self) or try social.leisure(self)) return;
-        if (self.rng.float() < 0.2) return pause(self.plan, d, .watch, self.rng.range(4, 9));
+        const trait = self.plan.wild.temperament(d.number);
+        const curious = trait == .curious;
+        const lookout: f64 = if (trait == .watchful) 0.52 else 0.2;
+        if (self.rng.float() < lookout) return pause(self.plan, d, .watch, self.rng.range(4, 9));
 
-        const reach: i32 = if (d.has(sp.CARNIVORE)) 12 else 7;
+        const reach: i32 = if (curious or d.has(sp.CARNIVORE)) 12 else 7;
         const side: u64 = @intCast(2 * reach + 1);
         const here = self.g.m.cellOf(d.x, d.z);
         for (0..10) |_| {
@@ -318,7 +323,7 @@ pub const Routine = struct {
             const cz = here.z + @as(i32, @intCast(self.rng.below(side))) - reach;
             if ((cx == here.x and cz == here.z) or self.g.m.regionOf(cx, cz) != self.region) continue;
             const goal: i32 = @intCast(self.g.m.index(cx, cz));
-            if (try self.routeTo(goal, if (d.has(sp.CARNIVORE)) .patrol else .wander)) return;
+            if (try self.routeTo(goal, if (curious or d.has(sp.CARNIVORE)) .patrol else .wander)) return;
         }
         pause(self.plan, d, .watch, 4);
     }
@@ -364,8 +369,11 @@ pub const Routine = struct {
         return self.g.m.cellCenter(@rem(cell, self.g.n()), @divTrunc(cell, self.g.n()));
     }
 
-    fn rest(self: *Routine) void {
-        pause(self.plan, self.d, .doze, self.rng.range(14, 24));
+    pub fn rest(self: *Routine) void {
+        const night = self.turn.batch.kernel.env.dark and !self.plan.wild.kind.profile().night;
+        const seconds = if (night) self.rng.range(40, 70) else self.rng.range(14, 24);
+        const easygoing = self.plan.wild.temperament(self.d.number) == .easygoing;
+        pause(self.plan, self.d, .doze, if (easygoing) seconds * 1.5 else seconds);
         self.turn.stats.rests += 1;
     }
 
@@ -711,5 +719,6 @@ pub const Routine = struct {
 
 test {
     _ = @import("behavior_test.zig");
+    _ = social;
     _ = @import("hunting.zig");
 }
