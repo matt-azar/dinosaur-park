@@ -36,7 +36,12 @@
     "src/world/edit_transport.zig",
     "src/ui/management/advice.zig",
     "tools/view.sh",
-    "src/world/generation/forest.zig"
+    "src/world/generation/forest.zig",
+    "src/saves/slots.zig",
+    "src/saves/slot_test.zig",
+    "src/ui/management/filing.zig",
+    "src/ui/management/menu_frame.zig",
+    "src/ui/management/menu.zig"
   ],
   "risk": "graphics"
 }
