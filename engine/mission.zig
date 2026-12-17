@@ -176,16 +176,16 @@ fn stray(s: *Simulation) void {
         .settling => {
             st.remaining -|= 1;
             if (st.remaining != 0) return;
-            if (!wildlife.ground(s, h) or !wildlife.sedate(s, h)) {
+            if (!wildlife.sedateFor(s, h, 240)) {
                 st.phase = .find;
                 return;
             }
-            s.population.?.herd.plans[h.index].timer = 240;
             st.phase = .waiting;
             st.remaining = st.rules().pickup * HZ;
             fix(s, d);
         },
         .waiting => {
+            if (s.population.?.herd.plans[h.index].wild.airborne) return;
             if (d.state != DS.DS_SLEEP) {
                 st.remaining = 0;
                 st.phase = .find;

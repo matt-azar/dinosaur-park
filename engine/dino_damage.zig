@@ -49,11 +49,10 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.DEAD);
     d.dflags = 0;
     d.state = 10;
-    d.speed = 0;
     d.lease = 0;
     p.route.clear();
-    p.wild.airborne = false;
     hunting.fallen(d, p);
+    d.speed = 0;
     b.ecology.deaths += 1;
     if (by) |predator| {
         const w = &b.plans[predator].wild;

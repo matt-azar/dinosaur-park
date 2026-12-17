@@ -28,9 +28,10 @@ pub fn fallen(d: *an.Dino, p: *dinos.Plan) void {
     const size = 0.4 + 0.6 * d.growth;
     p.meat_kg = 0.5 * p.mass_kg * size * size * size;
     p.dead_s = 0;
-    p.wild.airborne = false;
+    @import("wild_flight.zig").comeDown(d, p, true);
+    p.impact.charge = 0;
     p.wild.foray = -1;
-    p.wild.air = .{};
+    if (!p.wild.airborne) p.wild.air = .{};
     p.wild.water.bank = -1;
     p.wild.water.target = -1;
     forget(d);

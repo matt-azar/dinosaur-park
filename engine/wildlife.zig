@@ -142,8 +142,11 @@ fn halt(s: *Simulation, h: Handle) void {
     plan.feeder = -1;
     plan.wild.water.target = -1;
     plan.wild.water.bank = -1;
-    plan.wild.airborne = false;
-    plan.wild.air = .{};
+    if (plan.impact.fall == .none) {
+        plan.wild.airborne = false;
+        plan.wild.air = .{};
+    }
+    plan.impact.charge = 0;
     plan.wild.foray = -1;
     plan.wild.food = .none;
     plan.wild.food_cell = -1;
@@ -161,7 +164,7 @@ pub fn sedate(s: *Simulation, h: Handle) bool {
 pub fn sedateFor(s: *Simulation, h: Handle, sleep: f64) bool {
     const d = living(s, h) orelse return false;
     const plan = &s.population.?.herd.plans[h.index];
-    if (plan.wild.airborne and !ground(s, h)) return false;
+    @import("wild_flight.zig").comeDown(d, plan, true);
     halt(s, h);
     plan.timer = if (d.state == DS.DS_SLEEP) @max(sleep, plan.timer) else sleep;
     plan.wild.foray = -1;
@@ -248,7 +251,7 @@ fn place(s: *Simulation, h: Handle, spot: Landing) void {
 
 pub fn load(s: *Simulation, h: Handle) bool {
     const d = living(s, h) orelse return false;
-    if (d.state != DS.DS_SLEEP) return false;
+    if (d.state != DS.DS_SLEEP or s.population.?.herd.plans[h.index].wild.airborne) return false;
     halt(s, h);
     d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.CARRIED);
     return true;

@@ -102,6 +102,10 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
         if (i >= due.len) i -= due.len;
         const id: usize = @intFromFloat(due[i]);
         const d = kernel.dinoRow(id);
+        if (@import("wild_impact.zig").advance(batch, id, due[i + 1])) {
+            d.lease = 0;
+            continue;
+        }
         if (d.has(sp.DEAD)) {
             @import("animal_carrion.zig").dinosaur(batch, id, due[i + 1]);
             d.lease = 0;

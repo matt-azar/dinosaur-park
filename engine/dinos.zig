@@ -19,6 +19,8 @@ const max_points = 4 * 1024 * 1024;
 const max_feeders = 32768;
 const dead = 10; // Dinosaur.State.DEAD
 const has_ecology = 16;
+const has_impact = 32;
+const impact_data = @import("wild_impact.zig");
 const has_livestock = 8; // New DIN1 captures also carry food and livestock.
 pub const defaultRow = an.defaultDino;
 
@@ -60,6 +62,7 @@ pub const Growth = extern struct {
 
 pub const Plan = struct {
     wild: ecology_data.Bio = .{},
+    impact: impact_data.State = .{},
     route: an.Route = .{},
     goal: i32 = -1,
     feeder: i32 = -1,
@@ -173,7 +176,7 @@ const Header = extern struct {
     fn check(h: Header, steps: u32) !void {
         if (!std.mem.eql(u8, &h.magic, "DPDINOS1") or h.width != an.DINO_W or h.tuning != an.TUNE_N or
             h.slots > max_slots or h.rows > h.slots or h.points > max_points or h.feeders > max_feeders or
-            h.steps != steps or h.env > 31 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
+            h.steps != steps or h.env > 63 or h.dt != tick_s or !bounded(h.player_x, 8192) or !bounded(h.player_z, 8192))
             return error.InvalidDinoHeader;
     }
 
@@ -482,6 +485,7 @@ pub const DinoBatch = struct {
             try batch.stock.readState(in);
         }
         if (h.env & has_ecology != 0) try ecology_data.read(&batch, in);
+        if (h.env & has_impact != 0) try impact_data.read(&batch, in);
         if (steps == 0 and in.bufferedLen() != 0) return error.InvalidDinoLength;
         // Early captures stored a hunter's target row but omitted the
         // livestock table. Preserve those fields for the oracle only.
@@ -539,13 +543,14 @@ pub const DinoBatch = struct {
                 }
             }
         }
+        const impacts = impact_data.count(self);
         const h: Header = .{
             .slots = @intCast(self.slots),
             .rows = @intCast(k.dinos.used),
             .points = @intCast(points),
             .feeders = @intCast(self.feeders.len),
             .env = @as(u32, @intFromBool(k.env.dark)) | @as(u32, @intFromBool(k.env.reserve)) << 1 |
-                @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock | wild,
+                @as(u32, @intFromBool(k.env.player_on)) << 2 | has_livestock | wild | (if (impacts > 0) @as(u32, has_impact) else 0),
             .player_x = k.env.player_x,
             .player_z = k.env.player_z,
         };
@@ -575,6 +580,7 @@ pub const DinoBatch = struct {
         }
         try self.stock.writeState(out);
         if (wild != 0) try ecology_data.write(self, out);
+        if (impacts > 0) try impact_data.write(self, out, impacts);
     }
 
     /// Herd tick through the point where the script normally chooses actions.

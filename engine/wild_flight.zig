@@ -92,7 +92,11 @@ fn begin(self: *Routine, goal: i32, why: Stray) void {
 }
 
 pub fn route(self: *Routine, goal: i32) void {
-    if (!flies(self) or self.plan.wild.foray >= 0) return;
+    if (!flies(self) or self.plan.wild.foray >= 0 or self.plan.wild.airborne) return;
+    switch (state(self.d)) {
+        .hunt, .flee, .fight, .defend => return,
+        else => {},
+    }
     const b = self.turn.batch;
     const to = self.center(goal);
     if (an.hyp(to.x - self.d.x, to.z - self.d.z) < @as(f64, if (b.kernel.env.reserve) 36 else 50)) return;
@@ -117,8 +121,12 @@ fn carry(self: *Routine, land: bool) void {
     const p = self.plan;
     const a = &p.wild.air;
     const b = self.turn.batch;
-    if (a.carry == 0 or d.target < 0) return;
-    const slot: usize = @intFromFloat(d.target);
+    if (a.carry == 0) return;
+    // A fall interrupts the feeding target. Keep carrying the same kill
+    // until touchdown even after the hunter forgets its destination.
+    const slot: usize = if (d.target >= 0 and p.impact.fall == .none) @intFromFloat(d.target) else for (b.kernel.s_live, 0..) |live, i| {
+        if (live != 0 and b.stock.social[i].carrier == self.id and aloft(b, i)) break i;
+    } else return;
     const meat = b.kernel.stockAt(@intCast(slot)) orelse return;
     if (!aloft(b, slot)) return;
     const scale = p.growth.build * (0.4 + 0.6 * d.growth);
@@ -310,4 +318,95 @@ pub fn outside(self: *Routine) !bool {
     }
     retrieve(self, null);
     return true;
+}
+
+/// Interrupt a flight without snapping to its intended landing cell. A dive
+/// can become a limp drop when the dose takes effect partway down.
+pub fn comeDown(d: *an.Dino, p: *@import("dinos.zig").Plan, limp: bool) void {
+    const w = &p.wild;
+    const a = &p.impact;
+    if (!w.airborne or a.fall == .drop or (a.fall == .dive and !limp)) return;
+    if (a.fall == .none) {
+        const f = &w.air;
+        f.stray = .none;
+        // Differentiate the take-off and approach curves from fly(). Keep
+        // its horizontal momentum and cap any upward drift on a limp fall.
+        const m = &park.world.get().map;
+        const to = m.cellCenter(@rem(f.goal, m.n), @divTrunc(f.goal, m.n));
+        const y = m.roadY(to.x, to.z);
+        const t = f.elapsed / f.span;
+        const start = f.elapsed / 4.8;
+        const end = (f.span - f.elapsed) / 4.8;
+        const low = f.y + (y - f.y) * smooth(t);
+        const rise = (slope(start) * smooth(end) - slope(end) * smooth(start)) / 4.8;
+        const vy = (y - f.y) * slope(t) / f.span * (1 - smooth(start) * smooth(end)) + (f.top - low) * rise;
+        const speed = if (d.speed > 0) d.speed else 13;
+        a.velocity = .{ speed * @sin(d.heading), std.math.clamp(vy, -40, 40), speed * @cos(d.heading) };
+    }
+    if (limp) a.velocity[1] = @min(a.velocity[1], 1.5);
+    a.fall = if (limp) .drop else .dive;
+    a.elapsed = 0;
+    d.lease = 0;
+}
+
+fn slope(t: f64) f64 {
+    return if (t > 0 and t < 1) 6 * t * (1 - t) else 0;
+}
+
+pub fn falling(b: *Batch, i: usize, dt: f64) void {
+    const p = &b.plans[i];
+    const d = b.kernel.dinoRow(i);
+    const a = &p.impact;
+    const limp = a.fall == .drop;
+    const v = &a.velocity;
+    if (limp) {
+        v[1] = @max(-40, v[1] - 9.8 * dt);
+    } else {
+        const shift = 9.8 * 1.5 * dt;
+        v[1] += std.math.clamp(-11 - v[1], -shift, shift);
+    }
+    const drag = @exp(-@as(f64, if (limp) 0.35 else 0.9) * dt);
+    v[0] *= drag;
+    v[2] *= drag;
+    a.elapsed += dt;
+    const g = an.Ground.now();
+    const m = g.m;
+    const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize() - 0.001;
+    d.x = std.math.clamp(d.x + v[0] * dt, 0, edge);
+    d.z = std.math.clamp(d.z + v[2] * dt, 0, edge);
+    d.y += v[1] * dt;
+    const cell = m.cellOf(d.x, d.z);
+    const floor = m.roadY(d.x, d.z);
+    const contact = if (m.isWater(cell.x, cell.z)) @max(floor, m.water_level) else floor;
+    const landed = d.y <= contact + 0.05;
+    if (landed) {
+        const near = m.nearestWalkable(cell.x, cell.z, 4);
+        if (m.inBounds(near.x, near.z)) {
+            const pt = m.cellCenter(near.x, near.z);
+            if (an.hyp(d.x - pt.x, d.z - pt.z) > 1.5) {
+                d.x = pt.x;
+                d.z = pt.z;
+            }
+        }
+        d.y = m.roadY(d.x, d.z);
+        d.speed = 0;
+    }
+    var turn = behavior.Turn{ .batch = b };
+    var routine = Routine.init(&turn, i, g.regionOf(d.x, d.z), park.world.get().tick);
+    carry(&routine, landed);
+    if (!landed) return;
+    const danger = a.danger;
+    const dropped = a.fall == .drop;
+    a.fall = .none;
+    a.elapsed = 0;
+    a.velocity = @splat(0);
+    a.danger = @splat(0);
+    p.wild.airborne = false;
+    p.wild.air = .{};
+    const home = p.wild.foray;
+    if (home >= 0 and routine.region == m.regionAt(@rem(home, m.n), @divTrunc(home, m.n))) p.wild.foray = -1;
+    p.think = 0;
+    if (!dropped and state(d) == .flee and (danger[0] != 0 or danger[1] != 0)) {
+        if (!(@import("herd.zig").fleeFrom(&routine, danger[0], danger[1]) catch false)) pause(p, d, .idle, 0);
+    }
 }
