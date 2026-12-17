@@ -402,15 +402,42 @@ test "terrain follows a dinosaur through grading, pond excavation and filling wh
     try t.expectEqual(23, d.z);
     try p.validate(&s.visitors);
 
+    const m = &park.world.get().map;
+    const worker = try p.registry.create(.staff, .{ .role = .cleaner, .x = d.x, .y = d.y, .z = d.z });
+    const guest = try p.admit(&s.visitors, .{ .x = d.x, .y = d.y, .z = d.z });
+    var goat = park.animals.defaultStock();
+    goat.life = 28;
+    goat.x = d.x;
+    goat.y = d.y;
+    goat.z = d.z;
+    goat.px = goat.x;
+    goat.py = goat.y;
+    goat.pz = goat.z;
+    const stock = try p.herd.stock.add(goat, .{});
+    const a = p.herd.kernel.stockRow(stock);
+    const g = park.guests;
+    const row = s.visitors.kernel.d[guest.index * g.ROW ..][0..g.ROW];
+
+    try edit.apply(&s, &.{.{ .tool = .raise, .x = 64, .z = 11, .amount = 0.4 }});
+    try t.expect(d.y > 2);
+    try s.submit(.{ .sculpt = .{ .mode = .lower, .x = 64.5, .z = 11.5 } });
+    try t.expect(d.y > 2 and d.y < 2.4);
+    for ([_]f64{ p.registry.get(worker).?.y, p.registry.get(guest).?.y, row[g.SY], row[g.PY], a.y, a.py }) |y|
+        try t.expectEqual(d.y, y);
+
+    // Keep the people and livestock dry while submerging the open bank.
+    for (0..8) |_| try s.submit(.{ .sculpt = .{ .mode = .pond, .x = 64.5, .z = 11.5, .size = 5 } });
+    try t.expect(!m.isWater(64, 11));
+    try t.expect(m.isWater(66, 11));
+    try t.expect(d.y >= m.water_level);
+    for ([_]f64{ p.registry.get(worker).?.y, p.registry.get(guest).?.y, row[g.SY], row[g.PY], a.y, a.py }) |y|
+        try t.expectEqual(d.y, y);
+    try p.validate(&s.visitors);
+
+    // A completely protected stroke is free and cannot publish a map.
     const cash = s.economy.?.cash;
     const version = s.input.graph_version;
-    const raise: edit.Action = .{ .tool = .raise, .x = 64, .z = 11, .amount = 0.4 };
-    const worker = try p.registry.create(.staff, .{ .role = .cleaner, .x = d.x, .z = d.z });
-    try t.expectError(error.OccupiedByResident, edit.apply(&s, &.{raise}));
-    p.registry.get(worker).?.x += 10;
-    _ = try p.admit(&s.visitors, .{ .x = d.x, .y = d.y, .z = d.z });
-    try t.expectError(error.OccupiedByResident, s.submit(.{ .sculpt = .{ .mode = .lower, .x = 64.5, .z = 11.5 } }));
+    try t.expectError(error.NoChange, s.submit(.{ .sculpt = .{ .mode = .pond, .x = 64.5, .z = 11.5, .size = 0 } }));
     try t.expectEqual(cash, s.economy.?.cash);
     try t.expectEqual(version, s.input.graph_version);
-    try t.expectEqual(2, d.y);
 }

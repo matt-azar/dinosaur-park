@@ -33,8 +33,8 @@ pub const Stroke = struct {
     pub fn apply(st: Stroke, s: *Sim, submit: bool) !u64 {
         var draft = try edit.Draft.init(s);
         defer draft.deinit();
-        const moved = try st.paint(&draft.grid);
-        draft.grading = true;
+        try draft.grading(s);
+        const moved = try st.paint(&draft.grid, draft.guards.?);
         const amount = if (!moved or s.isReserve() or s.economy == null) 0 else cost(s.catalog.?.data().settings.cost_terrain, st.size);
         if (submit) {
             if (amount != 0) try s.economy.?.check(.{ .category = .construction, .amount = amount });
@@ -43,7 +43,7 @@ pub const Stroke = struct {
         return amount;
     }
 
-    fn paint(st: Stroke, g: *Grid) !bool {
+    fn paint(st: Stroke, g: *Grid, guards: []const ground.Guard) !bool {
         try st.validate();
         const edge: f64 = @floatFromInt(g.h.n);
         if (st.x > edge or st.z > edge) return error.InvalidEditBounds;
@@ -65,7 +65,7 @@ pub const Stroke = struct {
             height.* = g.heights[i];
             const old: f64 = height.*;
             const distance = std.math.hypot(@as(f64, @floatFromInt(vx)) - st.x, @as(f64, @floatFromInt(vz)) - st.z);
-            if (distance > r or ground.locked(g, vx, vz)) continue;
+            if (distance > r) continue;
             const t = 1 - distance / r;
             const weight = t * t * (3 - 2 * t);
             const value = switch (st.mode) {
@@ -74,9 +74,8 @@ pub const Stroke = struct {
                 .level => std.math.lerp(old, st.target, 0.5 * (0.35 + weight)),
                 .pond => std.math.lerp(old, sea - 1.6, 0.35 * (0.35 + weight)),
             };
-            const next: f32 = @floatCast(std.math.clamp(value, sea - 6, sea + 72));
+            const next = ground.constrain(g, guards, vx, vz, @floatCast(std.math.clamp(value, sea - 6, sea + 72)));
             if (@abs(old - next) <= @max(0.00001, 0.00001 * @abs(old))) continue;
-            if ((vx == 0 or vz == 0 or vx == g.h.n or vz == g.h.n) and old < sea and next >= sea) return error.IslandBorder;
             moved = moved or @abs(next - old) > 0.003;
             changed = true;
             height.* = next;
@@ -94,14 +93,15 @@ test "round grading respects occupied corners, soft edges, pond banks and per-st
     @memset(g.heights, 1);
     g.updateWater();
     g.built[4 * 16 + 4] = 1;
+    const guards: [16 * 16]ground.Guard = @splat(.open);
     const st = Stroke{ .mode = .raise, .x = 6, .z = 6 };
-    try t.expect(try st.paint(&g));
+    try t.expect(try st.paint(&g, &guards));
     try t.expectEqual(1, g.heights[5 * 17 + 5]);
     try t.expectApproxEqAbs(1.35, g.heights[6 * 17 + 6], 0.0001);
     try t.expectEqual(1, g.heights[8 * 17 + 8]);
     try t.expectApproxEqAbs(1.0364, g.heights[8 * 17 + 6], 0.0001);
     const pond = Stroke{ .mode = .pond, .x = 9, .z = 8 };
-    for (0..4) |_| _ = try pond.paint(&g);
+    for (0..4) |_| _ = try pond.paint(&g, &guards);
     try t.expect(g.water[8 * 16 + 9] != 0);
     try t.expectEqual(2, cost(10, 0));
     try t.expectEqual(10, cost(10, 2));

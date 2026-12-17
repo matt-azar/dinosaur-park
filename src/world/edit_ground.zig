@@ -9,6 +9,10 @@ pub const Tool = enum { raise, lower, level, smooth };
 /// height. Smooth blends one simultaneous pass at a strength in (0, 1].
 /// A failed edit changes neither the heights nor the water grid.
 pub fn apply(grid: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: usize, amount: f64) !void {
+    return grade(grid, tool, x, z, width, depth, amount, null);
+}
+
+pub fn grade(grid: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: usize, amount: f64, guards: ?[]const Guard) !void {
     const n: usize = grid.h.n;
     if (x >= n or z >= n or width == 0 or depth == 0 or width > n - x or depth > n - z)
         return error.InvalidEditBounds;
@@ -46,7 +50,12 @@ pub fn apply(grid: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: u
             if (!(next >= sea - 6 and next <= sea + 72)) return error.TerrainOutOfRange;
             const value: f32 = @floatCast(next);
             if (!std.math.isFinite(value)) return error.TerrainOutOfRange;
-            brush[(vz - z) * (width + 1) + vx - x] = value;
+            const target = &brush[(vz - z) * (width + 1) + vx - x];
+            if (guards) |mask| {
+                target.* = constrain(grid, mask, vx, vz, value);
+                continue;
+            }
+            target.* = value;
             if (value == grid.heights[i]) continue;
             if ((vx == 0 or vz == 0 or vx == n or vz == n) and old < sea and value >= sea)
                 return error.IslandBorder;
@@ -68,11 +77,47 @@ pub fn locked(grid: *const Grid, vx: usize, vz: usize) bool {
     return false;
 }
 
+pub const Guard = enum { open, dry, fixed };
+
+fn infrastructure(g: *const Grid, i: usize) bool {
+    const n = g.h.n;
+    const west = i + i / n;
+    return g.path[i] != 0 or g.road[i] != 0 or g.track[i] != 0 or g.mid[i] != 0 or
+        g.bollard[i] != 0 or g.h.entrance == i or g.h.entrance2 == i or
+        g.hp_h[i] > 0 or g.hp_h[i + n] > 0 or g.hp_v[west] > 0 or g.hp_v[west + 1] > 0;
+}
+
+/// Player strokes skip protected corners individually. Check all four owners
+/// against the original terrain so scan order cannot change the result.
+/// A dry cell can contain a submerged triangle even when its average is dry.
+pub fn constrain(g: *const Grid, guards: []const Guard, vx: usize, vz: usize, value: f32) f32 {
+    const n: usize = g.h.n;
+    const stride = n + 1;
+    const old = g.heights[vz * stride + vx];
+    if (value == old or locked(g, vx, vz)) return old;
+    const sea = g.h.level;
+    if ((vx == 0 or vz == 0 or vx == n or vz == n) and old < sea and value >= sea) return old;
+    for (vz -| 1..@min(vz + 1, n)) |cz| {
+        for (vx -| 1..@min(vx + 1, n)) |cx| {
+            const i = cz * n + cx;
+            const guard = guards[i];
+            if (guard == .fixed) return old;
+            if (g.water[i] != 0) {
+                if (guard == .dry) return old;
+                if (value > old and (cx == 0 or cz == 0 or cx + 1 == n or cz + 1 == n)) return old;
+            }
+            if (value >= old or (guard == .open and !infrastructure(g, i))) continue;
+            const a = cz * stride + cx;
+            if (value < sea or @min(g.heights[a], g.heights[a + 1], g.heights[a + stride], g.heights[a + stride + 1]) < sea) return old;
+        }
+    }
+    return value;
+}
+
 /// Both tools update the same water mask and protect the same infrastructure.
 pub fn install(grid: *Grid, brush: []f32, x: usize, z: usize, width: usize, depth: usize) !void {
     const n: usize = grid.h.n;
     const sea = grid.h.level;
-    const stride = n + 1;
     // Temporarily install the new corners to use Grid.height's exact water
     // test. Keep the old corners in brush until every flooded cell is safe.
     swapBrush(grid, brush, x, z, width, depth);
@@ -88,11 +133,7 @@ pub fn install(grid: *Grid, brush: []f32, x: usize, z: usize, width: usize, dept
                 if (cx == 0 or cz == 0 or cx + 1 == n or cz + 1 == n) return error.IslandBorder;
                 continue;
             }
-            const west = cz * stride + cx;
-            if (grid.path[i] != 0 or grid.road[i] != 0 or grid.track[i] != 0 or grid.mid[i] != 0 or
-                grid.bollard[i] != 0 or grid.h.entrance == i or grid.h.entrance2 == i or
-                grid.hp_h[i] > 0 or grid.hp_h[i + n] > 0 or grid.hp_v[west] > 0 or grid.hp_v[west + 1] > 0)
-                return error.WouldFloodInfrastructure;
+            if (infrastructure(grid, i)) return error.WouldFloodInfrastructure;
         }
     }
     for (z -| 1..rows) |cz| {
@@ -261,4 +302,24 @@ fn sculpt(allocator: std.mem.Allocator) !void {
 
 test "successive brushes match a full water mask rebuild and release scratch allocations" {
     try t.checkAllAllocationFailures(t.allocator, sculpt, .{});
+}
+
+test "one player stroke grades open ground around foundations, a bridge, a parked vehicle and a dry path" {
+    var g = try flat(1, 0);
+    defer g.deinit();
+    var guards: [size * size]Guard = @splat(.open);
+    g.built[2 * size + 2] = 1;
+    g.bridge[2 * size + 5] = 1;
+    guards[5 * size + 2] = .fixed;
+    g.path[5 * size + 5] = 1;
+    try grade(&g, .level, 1, 1, 6, 6, -1, &guards);
+    for ([_]usize{ 2, 5 }) |z| for ([_]usize{ 2, 5 }) |x| {
+        try t.expectEqual(1, g.height(z * size + x));
+        try t.expectEqual(0, g.water[z * size + x]);
+    };
+    try t.expectEqual(-1, g.heights[4 * (size + 1) + 4]);
+    try t.expectEqual(1, g.water[4 * size + 4]);
+    const after = try g.arena.allocator().dupe(u8, g.water);
+    g.updateWater();
+    try t.expectEqualSlices(u8, after, g.water);
 }

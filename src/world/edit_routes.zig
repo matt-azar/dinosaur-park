@@ -24,10 +24,36 @@ fn surface(old: *const Map, next: *const Map, x: f64, y: f64, z: f64) f64 {
     return @max(bed, if (was_wet) @min(y, next.water_level) else next.water_level);
 }
 
+fn walkingSurface(old: *const Map, next: *const Map, x: f64, y: f64, z: f64) f64 {
+    const bed = next.groundY(x, z);
+    return if (bed == old.groundY(x, z)) y else bed;
+}
+
 /// Commit both interpolation samples and the saved position together,
 /// including while paused. A carried animal follows its vehicle instead.
-pub fn reground(population: *Population, old: *const Map, next: *const Map) void {
+pub fn reground(population: *Population, visitors: *GuestBatch, old: *const Map, next: *const Map) void {
+    const reg = &population.registry;
+    inline for (.{ .staff, .guest }) |kind| {
+        for (0..reg.slots(kind)) |i| {
+            const h = reg.handle(kind, i) orelse continue;
+            const e = reg.get(h).?;
+            if (!e.visible or e.vehicle != null) continue;
+            if (kind == .guest) {
+                const r = visitors.kernel.d[i * g.ROW ..][0..g.ROW];
+                if (g.int(r[g.FLAGS]) & (g.HIDDEN | g.BUS_WALK) != 0) continue;
+                r[g.PY] = walkingSurface(old, next, r[g.PX], r[g.PY], r[g.PZ]);
+                r[g.SY] = walkingSurface(old, next, r[g.SX], r[g.SY], r[g.SZ]);
+                e.y = r[g.SY];
+            } else e.y = walkingSurface(old, next, e.x, e.y, e.z);
+        }
+    }
     const k = population.herd.kernel;
+    for (k.s_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const a = k.stockRow(i);
+        a.py = surface(old, next, a.px, a.py, a.pz);
+        a.y = surface(old, next, a.x, a.y, a.z);
+    }
     for (k.d_live, 0..) |live, i| {
         if (live == 0) continue;
         const d = k.dinoRow(i);

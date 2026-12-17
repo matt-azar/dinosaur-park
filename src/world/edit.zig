@@ -92,12 +92,13 @@ fn batch(s: *Simulation, actions: []const Action, submit: bool) !Invoice {
     if (actions.len == 0 or actions.len > max_actions) return error.InvalidEditCount;
     var draft = try Draft.init(s);
     defer draft.deinit();
-    draft.grading = true;
     for (actions) |action| {
         switch (action.tool) {
             .raise, .lower, .smooth, .level => {},
-            else => draft.grading = false,
+            else => break,
         }
+    } else try draft.grading(s);
+    for (actions) |action| {
         if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), if (action.tool == .bridge_track) "track" else @tagName(action.tool));
         try draft.paint(action);
     }
@@ -161,9 +162,49 @@ pub const Draft = struct {
     changed: []decor.Change,
     version: u64,
     natural: bool = false,
-    // Only pure height brushes can move beneath dinosaurs. Construction,
-    // including a mixed command batch, still protects occupied cells.
-    grading: bool = false,
+    // Only pure terrain strokes use per-corner protection. Mixed commands
+    // and construction retain the all-or-nothing occupancy check.
+    guards: ?[]const terrain.Guard = null,
+
+    pub fn grading(self: *Draft, s: *Simulation) !void {
+        const guards = try self.grid.arena.allocator().alloc(terrain.Guard, self.grid.water.len);
+        @memset(guards, .open);
+        const mask = ResidentMask{ .map = &park.world.get().map, .guards = guards };
+        try visitResidents(s, false, mask, ResidentMask.dry);
+        const reg = &s.population.?.registry;
+        for (0..reg.slots(.vehicle)) |i| {
+            const h = reg.handle(.vehicle, i) orelse continue;
+            const e = reg.get(h).?;
+            if (e.visible and !@import("../game/vehicles/vehicle_garage.zig").parkedAtPost(s, h, e))
+                mask.mark(e.x, e.z, .fixed);
+        }
+        // Walk-through gardens include paved cells within their foundation.
+        // Those have no built flag, but must stay level with the rest.
+        if (s.catalog) |*catalog| {
+            const data = catalog.data();
+            for (s.buildings.rows.items) |e| {
+                if (!e.definition(data).walks) continue;
+                const w, const d = e.size(data);
+                for (e.site.z..e.site.z + d) |z| {
+                    const i = z * self.grid.h.n + e.site.x;
+                    @memset(guards[i..][0..w], .fixed);
+                }
+            }
+        }
+        self.guards = guards;
+    }
+
+    const ResidentMask = struct {
+        map: *const Map,
+        guards: []terrain.Guard,
+        fn mark(mask: ResidentMask, x: f64, z: f64, kind: terrain.Guard) void {
+            const c = mask.map.cellOf(x, z);
+            if (mask.map.inBounds(c.x, c.z)) mask.guards[mask.map.index(c.x, c.z)] = kind;
+        }
+        fn dry(mask: ResidentMask, x: f64, z: f64) error{}!void {
+            mask.mark(x, z, .dry);
+        }
+    };
 
     pub fn init(s: *Simulation) !Draft {
         if (s.population == null) return error.CaptureRequired;
@@ -184,7 +225,7 @@ pub const Draft = struct {
         const g = &self.grid;
         if (a.width == 0 or a.depth == 0 or a.length == 0 or !std.math.isFinite(a.amount)) return error.InvalidEditBounds;
         switch (a.tool) {
-            inline .raise, .lower, .level, .smooth => |tool| try terrain.apply(g, @field(terrain.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.amount),
+            inline .raise, .lower, .level, .smooth => |tool| try terrain.grade(g, @field(terrain.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.amount, self.guards),
             inline .tree, .giant_tree, .rock, .clear => |tool| try decor.apply(g, self.changed, @field(decor.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth, a.shape, a.size),
             inline .fence, .high_fence, .gate, .open_gate, .close_gate, .ungate, .remove_fence => |tool| try fence.apply(g, @field(fence.Tool, @tagName(tool)), a.axis, a.x, a.z, a.length),
             inline else => |tool| try transport.apply(g, @field(transport.Tool, @tagName(tool)), a.x, a.z, a.width, a.depth),
@@ -221,7 +262,7 @@ pub const Draft = struct {
         errdefer next.deinit();
         const section = try g.bake(a, &next);
         errdefer a.free(section);
-        if (!breach_only) try visitResidents(s, !self.grading, MapChange{ .old = old, .next = &next }, protect);
+        if (!breach_only and self.guards == null) try visitResidents(s, true, MapChange{ .old = old, .next = &next }, protect);
         if (data) |d| try lots.checkDoors(&next, buildings, d);
         const herd = &s.population.?.herd;
         var feeders = if (data) |d| try feed.Update.prepare(&next, herd, d, s.buildings.rows.items, buildings.rows.items, s.time.tick) else null;
@@ -240,7 +281,7 @@ pub const Draft = struct {
         inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
             @field(next, name) = @field(old, name) + 1;
         @import("../game/wildlife/wild_trees.zig").edited(s, self.changed, self.natural);
-        if (self.grading) routes.reground(&s.population.?, old, &next);
+        if (self.guards != null) routes.reground(&s.population.?, &s.visitors, old, &next);
         old.deinit();
         old.* = next;
         s.gates.reapply(old);
