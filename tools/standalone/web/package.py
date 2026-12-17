@@ -161,6 +161,16 @@ def check(path):
             raise ValueError(f'Corrupt archive member {bad}')
 
 
+def play(path):
+    if path.is_dir():
+        site = path if (path / 'index.html').exists() else path / 'site'
+        run('node', 'tools/standalone/web/play.mjs', site.resolve())
+    else:
+        with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(path) as archive:
+            archive.extractall(temp)
+            run('node', 'tools/standalone/web/play.mjs', Path(temp).resolve())
+
+
 def build(args):
     out = args.output.resolve()
     if out.exists():
@@ -202,11 +212,14 @@ def main():
     package.add_argument('--jobs', choices=(1, 2), type=int, default=2)
     verify = commands.add_parser('check', help='Inspect the extracted site or the ZIP archive')
     verify.add_argument('path', type=Path)
+    verify.add_argument('--play', action='store_true', help='Exercise a trusted package in an isolated Chromium profile')
     args = cli.parse_args()
     if args.command == 'build':
         build(args)
     else:
         check(args.path)
+        if args.play:
+            play(args.path)
 
 
 if __name__ == '__main__':
