@@ -191,7 +191,7 @@ State: done 2026-12-16 (last work commit bef05d9) · Codex@dellpc
 Build a slot service around engine/save.zig. Cover the saves row of the inventory, atomic replacement, duplicate names, corrupt inputs and restart. Prove a generated park and continued visitor itinerary survive. Record in engine-slots.md. See [the feature inventory](../engine-parity.md).
 
 ### item-77 · engine: rendering and lighting
-State: claimed 2026-12-16 · Codex@dellpc
+State: open (carry on from [handoff](engine-rendering.md))
 Suits: Codex
 Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
 
@@ -209,7 +209,7 @@ Needs: gpu
 Continue the standalone replacement (Matt, item 77) independently of weather and owner interiors. In engine/viewer/ and engine/view.zig add render scale, antialiasing and glow controls, check large-island culling and tune distant scenery. Keep settings round-trip checks small, compare a fixed street camera and a large island from above on dellpc, and record timings and choices in engine-graphics.md. See [the rendering handoff](engine-rendering.md).
 
 ### item-88 · engine: island tools and park management
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit 73aff48) · Codex@dellpc
 
 Finish the map, buildings, decks and park rows in engine/edit*, construction, finance, weather and their panels. Exercise one complete paid opening, an edit that invalidates routes, and a seasonal rollover. Record in engine-management.md. See [the feature inventory](../engine-parity.md).
 
@@ -222,67 +222,67 @@ Goal: the engine can later move to its own open-source repository, Geonomos (Mat
 Done when the core builds and tests alone, a check in `run_all.sh` fails if core code imports game code, the license list covers every third-party piece with none incompatible, and `docs/zig-engine.md` shows the boundary. Choices of where the line falls go under Choices made.
 
 ### item-89 · engine: demand, exhibits and marketing
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit 1f57804) · Codex@dellpc
 
 Complete the guests, exhibits and marketing rows in engine/visitor*, economy and feedback. Measure a paid starter park with and without a campaign and verify the reported guest reasons and ledger. Record in engine-demand.md. See [the feature inventory](../engine-parity.md).
 
 ### item-90 · engine: paleontology and engineering
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
 
 Implement the research row using the catalog, hatchery, commands and lab panels. Prove a dig through to hatching and simultaneous development survive reload. Record in engine-research.md. See [the feature inventory](../engine-parity.md).
 
 ### item-91 · engine: complete staff and transport
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit c2a526d) · Codex@dellpc
 
 Finish the staff and movement rows in engine/staff*, vehicle*, dispatch and services. Exercise a mixed shift, blocked road, emergency and repair with a restart. Record in engine-services.md. See [the feature inventory](../engine-parity.md).
 
 ### item-92 · engine: shared animal behavior
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
 
 Complete the dinosaur and livestock rows in engine/behavior, hunting and stock with shared native kernels. Check land, air and water routines, a long hunt, a nest and restart. Record in engine-wildlife.md. See [the feature inventory](../engine-parity.md).
 
 ### item-79 · engine: sound
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit f27f5a9) · Codex@dellpc
 Suits: Codex
 
 Goal: everything `docs/sound.md` covers plays in the engine: synthesized sounds, ambience, music, speech clips with their voice limits, positional sound and culling, and the sound settings.
 
 ### item-80 · engine: walk mode and the owner
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit 73aff48) · Codex@dellpc
 Suits: Codex
 
 Goal: the owner in the engine as `docs/concepts/owner.md` describes: walk mode in first and third person, talking to people, swimming, viewing decks and stairs, driving, the helicopter (flying and its gun), the measure tool, and the animated owner model.
 
 ### item-93 · engine: Dave and Paula
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit df5fdd5) · Codex@dellpc
 
 Port the classifier, live queries and adviser actions from scripts/dave*, manager and paleontologist. Use the documented question set and check one dismissal and one accepted recommendation survive reload. Record in engine-advice.md. See [the feature inventory](../engine-parity.md).
 
 ### item-83 · engine: the nature reserve
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
 Suits: Codex
 
 Goal: the nature reserve of `docs/concepts/reserve.md` runs in the engine: herds and packs, grazing and browse, hunting, rivals, breeding and nests, traits, records, fish and flight, scavengers, at the reserve's scale (1,500 animals).
 
 ### item-94 · engine: employees, story and Moby
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
 
 Connect rooms, staff dialog, the journal and titan events to the owner. Check story triggers, a conversation, The Chase and restore without replaying completed beats. Record in engine-story.md. See [the feature inventory](../engine-parity.md).
 
 ### item-81 · engine: survival
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
 Suits: Codex
 
 Goal: survival as `docs/concepts/survival.md` describes, in the engine: the owner as prey, the rifle and stealth, hunger and thirst, injuries, living off the land (axe, fires, huts, the cabin, snares, fruit, meat), inventory slots, the survival HUD, nights and cold.
 
 ### item-82 · engine: missions and exercises
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit 0cafdb8) · Codex@dellpc
 Suits: Codex
 
 Goal: every mission and exercise in `docs/concepts/game-modes.md` plays in the engine, the animal missions (playing as the rex and the pig) included.
 
 ### item-95 · engine: achievements and records
-State: claimed 2026-12-16 · Codex@dellpc
+State: done 2026-12-17 (last work commit d2a75cf) · Codex@dellpc
 
 Port achievement predicates, unlock notices and profile storage from scripts to the menu. Check first unlock, duplicate suppression and isolation of scenarios and sandbox saves. Record in engine-achievements.md. See [the feature inventory](../engine-parity.md).
 
@@ -292,7 +292,7 @@ State: waiting on a separate decision to pursue optional legacy conversion (no r
 Implement a bounded reader for the supported versions in scripts/save_system.gd. Use copies of old saves and the showcase. Check migration, refused inputs, progress and reloading the new save without Godot. Record in engine-import.md. See [the feature inventory](../engine-parity.md).
 
 ### item-97 · engine: performance qualification
-State: waiting on item-77, item-79, item-95, item-99
+State: waiting on item-77
 Needs: gpu
 
 Repeat item 85 with the finished presets and first-person path. Include 1,000 guests and 1,500 animals at 4×, load time, memory, slow frames and matched camera images. Meet the performance row. Matt runs or authorizes mjapc. Record in engine-performance.md. See [the feature inventory](../engine-parity.md).

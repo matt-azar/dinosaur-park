@@ -10,17 +10,3 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
-- 2026-12-16 · Codex@dellpc · item-88 normal park, game loop, paid opening and infrastructure · engine/{view*,entities*,island*,session*,examples,*.sh,README.md,main,simulation,format,save,command*,events,edit*,construction*,building*,economy*,finance,prices,research,island,weather,world_grid,progress*,park_*,decks*,attractions*,data,viewer}.zig, engine/{viewer,examples,data}, docs/{engine-parity,engine-changes,zig-engine,standalone-roadmap}.md · docs/handoffs/engine-management.md
-- 2026-12-16 · Codex@dellpc · item-89 paying guests, exhibits and campaigns · engine/{visitor*,marketing*,demand*,guest*,exhibit*}.zig · docs/handoffs/engine-demand.md
-- 2026-12-16 · Codex@dellpc · item-90 research and paid park progression · engine/{research*,examples/research.json,viewer/paleo*,viewer/development*} · docs/handoffs/engine-research.md
-- 2026-12-16 · Codex@dellpc · item-91 services and transport · engine/{staff*,vehicle*,operation*,bus*,dispatch*,tour*,services*}.zig · docs/handoffs/engine-services.md
-- 2026-12-16 · Codex@dellpc · item-92 wildlife and stock · engine/{behavior*,hunting*,stock*,wild*,herd*,dino*,population*,hatch*,ecology*,nest*,animal*,fish*,breeding*}.zig · docs/handoffs/engine-wildlife.md
-- 2026-12-16 · Codex@dellpc · item-93 live advice and manager questions · engine/{adviser*,advisor*,questions*,dave*,paula*,viewer/advice*,viewer/counsel*}.zig · docs/handoffs/engine-advice.md
-- 2026-12-16 · Codex@dellpc · item-79 sound and music · engine/{audio*,music*,sound*,speech*,viewer/audio*,viewer/music*,viewer/sound*}.zig, engine/viewer/sdl.h, engine/sound · docs/handoffs/engine-sound.md
-- 2026-12-16 · Codex@dellpc · item-80 owner, movement and rooms · engine/{owner*,room*,walk*,player*,interaction*,viewer/owner*,viewer/room*,viewer/walk*}.zig · docs/handoffs/engine-owner.md
-- 2026-12-16 · Codex@dellpc · item-77 motion, light, passengers, weather and effects · engine/viewer/{shaders,*.zig}, engine/view.zig · docs/handoffs/engine-rendering.md
-- 2026-12-16 · Codex@dellpc · item-83 reserve and ecology · engine/{reserve*,habitat*,viewer/reserve*}.zig · docs/handoffs/engine-reserve.md
-- 2026-12-16 · Codex@dellpc · item-94 employee conversations and story · engine/{story*,plot*,moby*,conversation*,viewer/story*}.zig · docs/handoffs/engine-story.md
-- 2026-12-16 · Codex@dellpc · item-81 survival and camp · engine/{survival*,camp*,forag*,viewer/survival*,viewer/camp*}.zig · docs/handoffs/engine-survival.md
-- 2026-12-16 · Codex@dellpc · item-82 missions, exercises and scenario editor · engine/{scenario*,mission*,exercise*,editor*,viewer/scenario*,viewer/exercise*,viewer/mission*}.zig, engine/scenarios/ · docs/handoffs/engine-scenarios.md
-- 2026-12-16 · Codex@dellpc · item-95 achievements and best times · engine/{award*,achievement*,profile*,record*,viewer/award*}.zig · docs/handoffs/engine-achievements.md
