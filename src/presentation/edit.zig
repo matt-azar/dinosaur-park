@@ -127,6 +127,9 @@ pub const Selection = struct {
     /// even if it crosses already clear or already blocked paths.
     pub fn point(self: *Selection, s: *const @import("../game/simulation/simulation.zig").Simulation, first: ?*const Selection) void {
         switch (self.brush.tool) {
+            // The original line tool also handles a click. A wide path
+            // beside the shore can still add its clear, unpaved cells.
+            .path, .road, .track => self.route = @import("../world/edit_line.zig").fromDrag(self.action()),
             .gate => self.direct = @import("../ui/management/gate_picker.zig").pick(s, self.contact),
             .bollard => {
                 const lift = if (first) |start| start.lifting() else park.world.get().map.hasBollard(self.x, self.z);
@@ -780,4 +783,15 @@ test "every landscape action is reachable and drags use the press, width and map
         if (b.edge) try t.expect(vertical.axis == .z and vertical.length == (if (b.tool == .gate) @as(u16, 2) else 13));
     }
     try t.expectEqual(@TypeOf(seen).len, seen.count());
+}
+
+test "construction feedback keeps placement advice after a rejected click" {
+    const t = std.testing;
+    const hints = @import("../ui/management/estimate.zig");
+    try t.expectEqualStrings("Leave open ground on both sides of the gate.", hints.reason(error.BlockedGate, false));
+    try t.expectEqualStrings(hints.reason(error.GiantTooClose, false), hints.rejected("GiantTooClose", false));
+    try t.expectEqualStrings("Not enough cash. Check Finances.", hints.rejected("InsufficientFunds", false));
+    try t.expectEqualStrings("A park with an entrance needs its headquarters.", hints.rejected("HeadquartersRequired", true));
+    try t.expectEqualStrings("Dry sections only. Develop bridges in Engineering.", hints.routeWarning(error.DevelopmentRequired));
+    try t.expectEqualStrings("Drag to dry ground on the far side for a bridge.", hints.routeWarning(error.BridgeBankRequired));
 }

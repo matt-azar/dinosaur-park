@@ -1,5 +1,5 @@
 //! Refresh navigation between ticks after swapping in a settled map of
-//! the same size. Never move a resident or advance a timer during an edit.
+//! the same size. Keep horizontal positions and timers unchanged.
 const std = @import("std");
 const park = @import("park");
 const g = park.guests;
@@ -9,6 +9,35 @@ const State = @import("../game/dinosaurs/behavior.zig").State;
 const GuestBatch = @import("../game/visitors/guests.zig").GuestBatch;
 const Population = @import("../game/simulation/population.zig").Population;
 const Plan = @import("../game/dinosaurs/dinos.zig").Plan;
+
+const Map = park.map.Map;
+
+fn surface(old: *const Map, next: *const Map, x: f64, y: f64, z: f64) f64 {
+    const c = next.cellOf(x, z);
+    const wet = next.isWater(c.x, c.z) and !next.isBridge(c.x, c.z);
+    const was_wet = old.isWater(c.x, c.z) and !old.isBridge(c.x, c.z);
+    const bed = next.roadY(x, z);
+    if (wet == was_wet and bed == old.roadY(x, z)) return y;
+    if (!wet) return bed;
+    // A new pond starts a swim at the surface. Existing swimmers keep
+    // their depth until a rising bed reaches them.
+    return @max(bed, if (was_wet) @min(y, next.water_level) else next.water_level);
+}
+
+/// Commit both interpolation samples and the saved position together,
+/// including while paused. A carried animal follows its vehicle instead.
+pub fn reground(population: *Population, old: *const Map, next: *const Map) void {
+    const k = population.herd.kernel;
+    for (k.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const d = k.dinoRow(i);
+        if (d.has(sp.CARRIED)) continue;
+        d.py = surface(old, next, d.px, d.py, d.pz);
+        d.y = surface(old, next, d.x, d.y, d.z);
+        const h = population.registry.handle(.dinosaur, i).?;
+        population.registry.get(h).?.y = d.y;
+    }
+}
 
 /// The host has already validated the new version and all resident cells.
 pub fn refresh(population: *Population, visitors: *GuestBatch, new_version: u64) void {

@@ -80,7 +80,7 @@ pub fn purchase(s: *Simulation, actions: []const Action) !Invoice {
 /// The brush preview follows the same bank, patch and connected-bridge
 /// rules as a purchase. Only the final click publishes and checks funds.
 pub fn quote(s: *Simulation, action: Action, route: ?Line) !Invoice {
-    if (route) |req| return stroke(s, req, false);
+    if (route) |req| return (try quoteLine(s, req)).invoice;
     return quoteBatch(s, &.{action});
 }
 
@@ -92,31 +92,46 @@ fn batch(s: *Simulation, actions: []const Action, submit: bool) !Invoice {
     if (actions.len == 0 or actions.len > max_actions) return error.InvalidEditCount;
     var draft = try Draft.init(s);
     defer draft.deinit();
+    draft.grading = true;
     for (actions) |action| {
+        switch (action.tool) {
+            .raise, .lower, .smooth, .level => {},
+            else => draft.grading = false,
+        }
         if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), if (action.tool == .bridge_track) "track" else @tagName(action.tool));
         try draft.paint(action);
     }
     return finish(s, &draft, 0, submit);
 }
 
-pub fn line(s: *Simulation, req: Line) !Invoice {
-    return stroke(s, req, true);
+pub const LineQuote = struct {
+    invoice: Invoice,
+    warning: ?anyerror,
+};
+
+pub fn quoteLine(s: *Simulation, req: Line) !LineQuote {
+    return stroke(s, req, false);
 }
 
-fn stroke(s: *Simulation, req: Line, submit: bool) !Invoice {
+pub fn line(s: *Simulation, req: Line) !Invoice {
+    return (try stroke(s, req, true)).invoice;
+}
+
+fn stroke(s: *Simulation, req: Line, submit: bool) !LineQuote {
     var draft = try Draft.init(s);
     defer draft.deinit();
-    if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), @tagName(req.tool));
-    const road_banks = try req.lay(&draft.grid);
+    var bridges = true;
     if (s.research) |*state| {
-        for (draft.grid.bridge, park.world.get().map.bridge) |new, old| {
-            if (new != old and (new & 3) == park.map.BRIDGE_FOOT) {
-                try state.checkUnlock(s.catalog.?.data(), "bridge_foot");
-                break;
-            }
-        }
+        const data = s.catalog.?.data();
+        try state.checkUnlock(data, @tagName(req.tool));
+        bridges = state.required(data, if (req.tool == .path) "bridge_foot" else "bridge_road") == null;
     }
-    return finish(s, &draft, road_banks, submit);
+    const plan = try req.plan(&draft.grid, bridges);
+    if (!plan.changed) return plan.warning orelse error.NoChange;
+    return .{
+        .invoice = try finish(s, &draft, plan.banks, submit),
+        .warning = plan.warning,
+    };
 }
 
 fn finish(s: *Simulation, draft: *Draft, road_banks: u64, submit: bool) !Invoice {
@@ -146,6 +161,9 @@ pub const Draft = struct {
     changed: []decor.Change,
     version: u64,
     natural: bool = false,
+    // Only pure height brushes can move beneath dinosaurs. Construction,
+    // including a mixed command batch, still protects occupied cells.
+    grading: bool = false,
 
     pub fn init(s: *Simulation) !Draft {
         if (s.population == null) return error.CaptureRequired;
@@ -203,7 +221,7 @@ pub const Draft = struct {
         errdefer next.deinit();
         const section = try g.bake(a, &next);
         errdefer a.free(section);
-        if (!breach_only) try visitResidents(s, MapChange{ .old = old, .next = &next }, protect);
+        if (!breach_only) try visitResidents(s, !self.grading, MapChange{ .old = old, .next = &next }, protect);
         if (data) |d| try lots.checkDoors(&next, buildings, d);
         const herd = &s.population.?.herd;
         var feeders = if (data) |d| try feed.Update.prepare(&next, herd, d, s.buildings.rows.items, buildings.rows.items, s.time.tick) else null;
@@ -222,6 +240,7 @@ pub const Draft = struct {
         inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
             @field(next, name) = @field(old, name) + 1;
         @import("../game/wildlife/wild_trees.zig").edited(s, self.changed, self.natural);
+        if (self.grading) routes.reground(&s.population.?, old, &next);
         old.deinit();
         old.* = next;
         s.gates.reapply(old);
@@ -238,9 +257,10 @@ pub const Draft = struct {
 };
 
 /// A brush must omit the same people, vehicles and animals protected at commit.
-pub fn visitResidents(s: *Simulation, context: anytype, comptime visit: anytype) !void {
+pub fn visitResidents(s: *Simulation, include_dinosaurs: bool, context: anytype, comptime visit: anytype) !void {
     const p = &s.population.?;
     for (std.enums.values(Kind)) |kind| {
+        if (kind == .dinosaur and !include_dinosaurs) continue;
         for (0..p.registry.slots(kind)) |i| {
             const h = p.registry.handle(kind, i) orelse continue;
             const e = p.registry.get(h).?;

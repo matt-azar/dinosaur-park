@@ -74,7 +74,7 @@ pub fn plan(m: *const Map, s: *Simulation, a: edit.Action, radius: u8, stroke: u
     // displace a viable one. A click still validates the entire draft.
     var footprint = Footprint{ .map = m, .x0 = x0, .z0 = z0 };
     for (s.scenery.rows) |row| if (row.kind == .rock) footprint.block(row.x, row.z) catch unreachable;
-    edit.visitResidents(s, &footprint, Footprint.block) catch unreachable;
+    edit.visitResidents(s, true, &footprint, Footprint.block) catch unreachable;
     var p = Plan{};
     var dz = -r;
     while (dz <= r) : (dz += 1) {

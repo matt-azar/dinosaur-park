@@ -274,3 +274,143 @@ test "flooded trees drown, rocks follow the bed and new submerged boulders cost 
     try t.expectEqual(rows, s.scenery.rows.len);
     try t.expectEqual(cash - 20, e.cash);
 }
+
+fn expectPrice(s: *sim.Simulation, route: edit.Line, price: u64) !void {
+    const before = s.economy.?.cash;
+    const version = s.input.graph_version;
+    const quote = try edit.quote(s, .{ .tool = .path, .x = route.x, .z = route.z }, route);
+    try t.expectEqual(price, quote.construction);
+    try t.expectEqual(before, s.economy.?.cash);
+    try t.expectEqual(version, s.input.graph_version);
+    try s.submit(.{ .line = route });
+    try t.expectEqual(@as(i64, @intCast(price)), before - s.economy.?.cash);
+    try t.expectEqual(version + 1, s.input.graph_version);
+}
+
+fn buildCrossing() ![]u8 {
+    var data = try Catalog.defaults(t.allocator);
+    defer data.deinit();
+    const bytes = (try island.createMode(t.allocator, &data, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try sim.Simulation.init(try Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    // A three-cell water gap on otherwise dry ground, as in line_plan.
+    try edit.apply(&s, &.{
+        .{ .tool = .level, .x = 42, .z = 31, .width = 24, .depth = 26, .amount = 1 },
+        .{ .tool = .level, .x = 56, .z = 32, .width = 1, .depth = 7, .amount = -4 },
+    });
+    const m = &park.world.get().map;
+    const bridge: edit.Line = .{ .tool = .path, .x = 52, .z = 35, .to_x = 60, .to_z = 35 };
+    try t.expectEqual(error.DevelopmentRequired, (try edit.quoteLine(&s, bridge)).warning.?);
+    try expectPrice(&s, bridge, 90);
+    for (52..61) |x| try t.expectEqual(x < 55 or x > 57, m.isPath(@intCast(x), 35));
+    const balance = s.economy.?.cash;
+    const version = s.input.graph_version;
+    try t.expectError(error.DevelopmentRequired, s.submit(.{ .line = bridge }));
+    try t.expectEqual(balance, s.economy.?.cash);
+    try t.expectEqual(version, s.input.graph_version);
+
+    const studies = &s.research.?;
+    studies.r.unlocked[studies.required(s.catalog.?.data(), "bridge_foot").?] = true;
+    try t.expect((try edit.quoteLine(&s, bridge)).warning == null);
+    try expectPrice(&s, bridge, 360);
+    for (55..58) |x| try t.expectEqual(park.map.BRIDGE_FOOT, m.bridge[35 * 128 + x]);
+
+    var corner: edit.Line = .{ .tool = .path, .x = 50, .z = 44, .to_x = 55, .to_z = 47, .width = 3 };
+    try expectPrice(&s, corner, 495);
+    const after = s.economy.?.cash;
+    try t.expectError(error.NoChange, s.submit(.{ .line = corner }));
+    try t.expectEqual(after, s.economy.?.cash);
+    corner.to_z = 50;
+    try expectPrice(&s, corner, 135);
+    const short: edit.Line = .{ .tool = .path, .x = 50, .z = 38, .to_x = 56, .to_z = 38 };
+    try t.expectEqual(error.BridgeBankRequired, (try edit.quoteLine(&s, short)).warning.?);
+    try expectPrice(&s, short, 75);
+    var cursor = @import("../presentation/edit.zig").Editor{};
+    cursor.settings.width = 3;
+    var click = cursor.selection(m, .{ @floatCast(54.5 * m.cellSize()), 0, @floatCast(37.5 * m.cellSize()) });
+    click.point(&s, null);
+    try expectPrice(&s, click.route.?, 60);
+    try expectPrice(&s, .{ .tool = .road, .x = 45, .z = 53, .to_x = 51, .to_z = 53 }, 1000);
+    return s.checkpoint(t.allocator);
+}
+
+test "path quote follows the shipping dry approach, delayed bridge and widened corner prices" {
+    const saved = try buildCrossing();
+    defer t.allocator.free(saved);
+    defer park.world.shutdown();
+    var resumed = try load(saved);
+    defer resumed.deinit();
+    const m = &park.world.get().map;
+    for (55..58) |x| try t.expectEqual(park.map.BRIDGE_FOOT, m.bridge[35 * 128 + x]);
+    try t.expect(m.isPath(54, 37) and !m.isPath(55, 37));
+    const copy = try resumed.checkpoint(t.allocator);
+    defer t.allocator.free(copy);
+    try t.expectEqualSlices(u8, saved, copy);
+}
+
+fn excavatePond() ![]u8 {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    try edit.apply(&s, &.{.{ .tool = .level, .x = 57, .z = 6, .width = 15, .depth = 10, .amount = 1 }});
+    const p = &s.population.?;
+    var animal = @import("../game/dinosaurs/behavior_test.zig").at(64, 11);
+    animal.px = animal.x;
+    animal.pz = animal.z;
+    animal.y = m.roadY(animal.x, animal.z);
+    animal.py = animal.y;
+    const h = try p.hatch(animal, .{});
+    const d = p.herd.kernel.dinoRow(h.index);
+    const raise: edit.Action = .{ .tool = .raise, .x = 64, .z = 11, .amount = 0.4 };
+    const path: edit.Action = .{ .tool = .path, .x = 64, .z = 11 };
+    try edit.apply(&s, &.{raise});
+    try t.expect(d.y > animal.y);
+    try t.expectEqual(m.roadY(d.x, d.z), d.y);
+    try t.expectEqual(d.y, d.py);
+    try t.expectEqual(d.y, p.registry.get(h).?.y);
+    try t.expectError(error.OccupiedByResident, edit.apply(&s, &.{ raise, path }));
+    try t.expectEqual(m.roadY(d.x, d.z), d.y);
+
+    for (0..4) |_| try s.submit(.{ .sculpt = .{ .mode = .pond, .x = 64.5, .z = 11.5 } });
+    try t.expect(m.isWater(64, 11));
+    try t.expectEqual(m.water_level, d.y);
+    try t.expectEqual(d.y, d.py);
+    try t.expect(p.herd.plans[h.index].home >= 0);
+    try p.validate(&s.visitors);
+    return s.checkpoint(t.allocator);
+}
+
+test "terrain follows a dinosaur through grading, pond excavation and filling while protecting other residents" {
+    const saved = try excavatePond();
+    defer t.allocator.free(saved);
+    defer park.world.shutdown();
+    var s = try load(saved);
+    defer s.deinit();
+    const p = &s.population.?;
+    const d = p.herd.kernel.dinoRow(0);
+    try t.expectEqual(park.world.get().map.water_level, d.y);
+    try t.expectEqual(d.y, d.py);
+    try edit.apply(&s, &.{.{ .tool = .level, .x = 61, .z = 8, .width = 7, .depth = 7, .amount = 2 }});
+    try t.expectEqual(2, d.y);
+    try t.expectEqual(d.y, d.py);
+    try t.expectEqual(129, d.x);
+    try t.expectEqual(23, d.z);
+    try p.validate(&s.visitors);
+
+    const cash = s.economy.?.cash;
+    const version = s.input.graph_version;
+    const raise: edit.Action = .{ .tool = .raise, .x = 64, .z = 11, .amount = 0.4 };
+    const worker = try p.registry.create(.staff, .{ .role = .cleaner, .x = d.x, .z = d.z });
+    try t.expectError(error.OccupiedByResident, edit.apply(&s, &.{raise}));
+    p.registry.get(worker).?.x += 10;
+    _ = try p.admit(&s.visitors, .{ .x = d.x, .y = d.y, .z = d.z });
+    try t.expectError(error.OccupiedByResident, s.submit(.{ .sculpt = .{ .mode = .lower, .x = 64.5, .z = 11.5 } }));
+    try t.expectEqual(cash, s.economy.?.cash);
+    try t.expectEqual(version, s.input.graph_version);
+    try t.expectEqual(2, d.y);
+}

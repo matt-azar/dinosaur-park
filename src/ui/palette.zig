@@ -238,17 +238,7 @@ fn message(info: anytype, buf: []u8) !Text {
         .rejected => |reason| {
             if (sel.brush.extra == .bulldoze and std.mem.eql(u8, reason, "NoChange"))
                 return "Nothing cleared. Dragging leaves buildings intact.";
-            var n: usize = 0;
-            for (reason) |ch| {
-                if (n + 2 > buf.len) break;
-                if (n > 0 and std.ascii.isUpper(ch)) {
-                    buf[n] = ' ';
-                    n += 1;
-                }
-                buf[n] = if (n == 0) ch else std.ascii.toLower(ch);
-                n += 1;
-            }
-            return buf[0..n];
+            return @import("management/estimate.zig").rejected(reason, sel.removal != null or (info.building != null and info.building.?.mode == .demolish));
         },
         .applied => {
             if (info.building) |p| {
@@ -269,7 +259,8 @@ fn message(info: anytype, buf: []u8) !Text {
     };
     if (sel.plants) |*p| return print(buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" });
     if (sel.round) |st| return if (st.mode == .level) try print(buf, "Hold to flatten to {d:.2} m. Wheel changes size.", .{st.target}) else if (st.mode == .pond) "Hold right to dig until you see water. Wheel changes size." else "Hold right to paint. Wheel changes size.";
-    if (sel.route) |r| {
+    if (sel.drag != null and sel.route != null) {
+        const r = sel.route.?;
         const length = @max(r.x, r.to_x) - @min(r.x, r.to_x) + @max(r.z, r.to_z) - @min(r.z, r.to_z) + 1;
         return print(buf, "{s}   •   {d} long, {d} wide", .{ if (r.x != r.to_x and r.z != r.to_z) @as(Text, "Corner") else "Straight", length, r.width });
     }
@@ -508,8 +499,10 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     const removing = sel.removal != null or (info.building != null and info.building.?.mode == .demolish);
     const issue = if (problem) |err| @errorName(err) else if (sel.feedback == .rejected) sel.feedback.rejected else null;
     const notice = if (issue) |reason| sel.transportHint(reason) else null;
-    var hint: Text = why orelse notice orelse if (problem) |err| @import("management/estimate.zig").reason(err, removing) else try message(info, &buf);
-    const warn = why != null or (issue != null and notice == null);
+    const partial = if (preview) |q| q.warning else null;
+    const estimate = @import("management/estimate.zig");
+    var hint: Text = why orelse notice orelse if (problem) |err| estimate.reason(err, removing) else if (partial) |gap| estimate.routeWarning(gap) else try message(info, &buf);
+    const warn = why != null or partial != null or (issue != null and notice == null);
     if (!warn and notice == null) {
         if (sel.removal) |target| hint = try target.hint(world, &buf);
         if (choice.kind == .egg and world.buildings.waiting[choice.index] > 0) hint = "Right-click in a fenced exhibit to release this hatchling.";

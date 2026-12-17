@@ -9,6 +9,19 @@ const fence = @import("edit_fence.zig");
 const Gap = enum { dry, water, traffic };
 const Step = struct { i: usize, skip: bool = false };
 
+pub const Plan = struct {
+    banks: u64 = 0,
+    changed: bool = false,
+    warning: ?anyerror = null,
+
+    fn pave(plan: *Plan, g: *Grid, x: usize, z: usize, way: road.Tool, mid: bool) !void {
+        if (road.pave(g, z * g.h.n + x, way, mid)) {
+            try fence.checkCell(g, x, z);
+            plan.changed = true;
+        }
+    }
+};
+
 pub const Line = struct {
     tool: enum { path, road, track },
     x: u16,
@@ -35,6 +48,12 @@ pub const Line = struct {
     /// Returns the number of new road bank cells included in the bridge
     /// price. Paths and tracks charge their dry approaches at ordinary rates.
     pub fn lay(self: Line, g: *Grid) !u64 {
+        return (try self.plan(g, true)).banks;
+    }
+
+    // A bridge is a separate part of the purchase. Before Engineering,
+    // keep the paths on land and use surface crossings over roads.
+    pub fn plan(self: Line, g: *Grid, bridges: bool) !Plan {
         const n: usize = g.h.n;
         if (@max(self.x, self.to_x, self.z, self.to_z) >= n or self.lanes() == 0 or
             self.lanes() > road.foot_width_max) return error.InvalidEditBounds;
@@ -44,7 +63,7 @@ pub const Line = struct {
         for (0..dx + 1) |k| line[k] = .{ .i = self.z * n + (if (self.to_x >= self.x) self.x + k else self.x - k) };
         for (1..dz + 1) |k| line[dx + k] = .{ .i = (if (self.to_z >= self.z) self.z + k else self.z - k) * n + self.to_x };
 
-        var banks: u64 = 0;
+        var result: Plan = .{};
         var at: usize = 0;
         while (at < line.len) {
             const first = at;
@@ -54,16 +73,26 @@ pub const Line = struct {
             while (at < line.len and self.gap(g, line[at].i) == kind) at += 1;
             if (first != 0 and at < line.len) {
                 if (self.crossing(g, line[first - 1].i, line[at].i, kind)) |span| {
-                    if (self.tool == .road) {
-                        for (0..span.lanes) |lane| {
-                            const i = span.first + lane * span.across;
-                            if (g.road[i - span.step] == 0) banks += 1;
-                            if (g.road[i + span.length * span.step] == 0) banks += 1;
+                    if (!bridges) {
+                        if (kind == .water) result.warning = error.DevelopmentRequired;
+                    } else {
+                        if (self.tool == .road) {
+                            for (0..span.lanes) |lane| {
+                                const i = span.first + lane * span.across;
+                                if (g.road[i - span.step] == 0) result.banks += 1;
+                                if (g.road[i + span.length * span.step] == 0) result.banks += 1;
+                            }
                         }
+                        try span.build(g);
+                        result.changed = true;
                     }
-                    try span.build(g);
+                } else if (kind == .water) {
+                    result.warning = if (line[first - 1].i % n != line[at].i % n and line[first - 1].i / n != line[at].i / n)
+                        error.BridgeCorner
+                    else
+                        error.InvalidBridgeSpan;
                 }
-            }
+            } else if (kind == .water) result.warning = error.BridgeBankRequired;
             // An impossible road overpass falls back to a level crossing.
             // Leave unbridgeable water alone and still lay the dry portions.
             if (kind == .water) for (line[first..at]) |*cell| {
@@ -75,12 +104,12 @@ pub const Line = struct {
             const x = cell.i % n;
             const z = cell.i / n;
             switch (self.tool) {
-                .path => try pathPiece(g, x, z, self.width),
-                .road => try roadPiece(g, x, z),
-                .track => try trackPiece(g, x, z),
+                .path => try pathPiece(&result, g, x, z, self.width),
+                .road => try roadPiece(&result, g, x, z),
+                .track => try trackPiece(&result, g, x, z),
             }
         }
-        return banks;
+        return result;
     }
 
     fn crossing(self: Line, g: *const Grid, a: usize, b: usize, kind: Gap) ?road.Span {
@@ -151,19 +180,19 @@ pub const Line = struct {
     }
 };
 
-fn pathPiece(g: *Grid, x: usize, z: usize, width: usize) !void {
+fn pathPiece(result: *Plan, g: *Grid, x: usize, z: usize, width: usize) !void {
     const n = g.h.n;
     const lo = (width - 1) / 2;
     for (z -| lo..@min(n, z + width - lo)) |cz| {
         for (x -| lo..@min(n, x + width - lo)) |cx| {
             const i = cz * n + cx;
             if (g.road[i] != 0 and g.road[z * n + x] == 0) continue;
-            if (road.canPave(g, i, .path) and road.pave(g, i, .path, false)) try fence.checkCell(g, cx, cz);
+            if (road.canPave(g, i, .path)) try result.pave(g, cx, cz, .path, false);
         }
     }
 }
 
-fn roadPiece(g: *Grid, x: usize, z: usize) !void {
+fn roadPiece(result: *Plan, g: *Grid, x: usize, z: usize) !void {
     const n = g.h.n;
     if (x < 1 or z < 1 or x + 2 >= n or z + 2 >= n) return;
     for (z - 1..z + 3) |cz| {
@@ -174,26 +203,26 @@ fn roadPiece(g: *Grid, x: usize, z: usize) !void {
     }
     for (z - 1..z + 3) |cz| {
         for (x - 1..x + 3) |cx| {
-            if (road.pave(g, cz * n + cx, .road, false)) try fence.checkCell(g, cx, cz);
+            try result.pave(g, cx, cz, .road, false);
         }
     }
 }
 
 // ParkMap.track_cells. A fence may clip the shoulder but never creates an
 // extra midline on the far side. Keep the real center through every turn.
-fn trackPiece(g: *Grid, x: usize, z: usize) !void {
+fn trackPiece(result: *Plan, g: *Grid, x: usize, z: usize) !void {
     const n = g.h.n;
     const i = z * n + x;
     if (!road.canPave(g, i, .track)) return;
-    if (road.pave(g, i, .track, true)) try fence.checkCell(g, x, z);
+    try result.pave(g, x, z, .track, true);
     const v = z * (n + 1) + x;
     const east = x + 1 < n and g.hp_v[v + 1] <= 0 and (g.track[i + 1] != 0 or road.canPave(g, i + 1, .track));
     const south = z + 1 < n and g.hp_h[i + n] <= 0 and (g.track[i + n] != 0 or road.canPave(g, i + n, .track));
-    if (east and road.pave(g, i + 1, .track, false)) try fence.checkCell(g, x + 1, z);
-    if (south and road.pave(g, i + n, .track, false)) try fence.checkCell(g, x, z + 1);
+    if (east) try result.pave(g, x + 1, z, .track, false);
+    if (south) try result.pave(g, x, z + 1, .track, false);
     if (east and south and g.hp_h[i + n + 1] <= 0 and g.hp_v[v + n + 2] <= 0 and
-        road.canPave(g, i + n + 1, .track) and road.pave(g, i + n + 1, .track, false))
-        try fence.checkCell(g, x + 1, z + 1);
+        road.canPave(g, i + n + 1, .track))
+        try result.pave(g, x + 1, z + 1, .track, false);
 }
 
 // The existing viewer supplies an exact swept rectangle. Restore its two
@@ -262,7 +291,15 @@ test "line stairs when clear, level crossing at a building, and no corner over w
     }
     g.water[3 * 24 + 16] = 1;
     const turn = Line{ .tool = .path, .x = 13, .z = 3, .to_x = 16, .to_z = 6 };
-    _ = try turn.lay(&g);
+    try t.expectEqual(error.BridgeCorner, (try turn.plan(&g, true)).warning.?);
+    path.x = 20;
+    path.to_x = 20;
+    const crossing = try path.plan(&g, false);
+    try t.expect(crossing.changed and crossing.warning == null);
+    for (9..13) |z| {
+        try t.expectEqual(0, g.bridge[z * 24 + 20]);
+        try t.expectEqual(1, g.path[z * 24 + 20] & g.road[z * 24 + 20]);
+    }
     try t.expectEqual(0, g.path[3 * 24 + 16]);
     try t.expectEqual(1, g.path[3 * 24 + 15] & g.path[4 * 24 + 16]);
 }

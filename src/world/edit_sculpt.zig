@@ -34,6 +34,7 @@ pub const Stroke = struct {
         var draft = try edit.Draft.init(s);
         defer draft.deinit();
         const moved = try st.paint(&draft.grid);
+        draft.grading = true;
         const amount = if (!moved or s.isReserve() or s.economy == null) 0 else cost(s.catalog.?.data().settings.cost_terrain, st.size);
         if (submit) {
             if (amount != 0) try s.economy.?.check(.{ .category = .construction, .amount = amount });

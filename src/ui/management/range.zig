@@ -256,7 +256,20 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
             .dinosaur => item.name(s),
         }, item.count(s) })
     else if (info.editing) |sel|
-        if (sel.feedback == .rejected) sel.feedback.rejected else if (sel.removal) |v| try v.hint(s, &buf) else if (tools != null) "Right-click to place the feeder." else try print(&buf, "{s}   •   {d} cells   •   Right-drag to apply. The mouse wheel sets the size.", .{ sel.brush.title, sel.settings.area })
+        if (sel.feedback == .rejected)
+            @import("estimate.zig").rejected(sel.feedback.rejected, sel.removal != null)
+        else if (sel.removal) |v|
+            try v.hint(s, &buf)
+        else if (tools != null)
+            "Right-click to place the feeder."
+        else if (sel.plants) |p|
+            try print(&buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" })
+        else if (sel.round) |stencil|
+            try print(&buf, "{s}   •   Radius {d:.1} tiles. Hold to apply. Wheel changes size.", .{ sel.brush.title, stencil.radius() })
+        else if (sel.brush.tool == .rock)
+            "Right-click to place a rock. Wheel changes size."
+        else
+            try print(&buf, "{s}   •   {d} cells   •   Right-drag to apply. The mouse wheel sets the size.", .{ sel.brush.title, sel.settings.area })
     else
         "";
     const above = if (note.len > 0) y - 42 else y;

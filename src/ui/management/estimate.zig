@@ -38,6 +38,7 @@ pub const Estimate = struct {
     repairs: u64 = 0,
     refund: bool = false,
     reason: ?anyerror = null,
+    warning: ?anyerror = null,
 
     pub fn caption(self: Estimate, buffer: []u8) !Text {
         if (self.refund) return print(buffer, "Refund ${d}", .{self.cost});
@@ -136,48 +137,86 @@ fn estimate(s: *Sim, k: Key, selection: *const Selection) !Estimate {
         else => {},
     }
     if (selection.alreadyPaved(&park.world.get().map)) return error.AlreadyPaved;
-    const invoice = try edit.quote(s, a, k.route);
+    if (k.route) |route| {
+        const result = try edit.quoteLine(s, route);
+        return .{ .cost = result.invoice.construction + result.invoice.repairs, .repairs = result.invoice.repairs, .warning = result.warning };
+    }
+    const invoice = try edit.quote(s, a, null);
     return .{ .cost = invoice.construction + invoice.repairs, .repairs = invoice.repairs };
 }
 
+// Preview errors are typed, but transaction results arrive as event names.
+// Route both through the same wording, including reserve construction.
+const messages = std.StaticStringMap(Text).initComptime(.{
+    .{ "NoTreeSites", "No planting sites. Move to clear land or try a new stroke." },
+    .{ "GarageBlocked", "Leave a clear driveway or rotate the garage." },
+    .{ "HatchSiteOccupied", "Occupied. Choose a clear spot or wait for it to move." },
+    .{ "AnimalLimit", "The island has reached its animal limit." },
+    .{ "InvalidEntranceFront", "Face the entrance toward open ground." },
+    .{ "DomeTooFar", "The tunnel must be shorter than 30 tiles." },
+    .{ "InvalidDomePair", "Choose the entrance first, then a viewing dome." },
+    .{ "BuildingNeedsPath", "Rotate the front toward a path or add one." },
+    .{ "BuildingNeedsRoad", "Face a road or build a connecting road first." },
+    .{ "BuildingSiteBlocked", "Choose open land away from paths and other buildings." },
+    .{ "FenceThroughBuilding", "Move the site clear of the fence." },
+    .{ "BuildingSiteTooSteep", "Flatten the slope first." },
+    .{ "InvalidBuildingSite", "Keep the whole site on the island." },
+    .{ "InvalidEditBounds", "Keep the whole site on the island." },
+    .{ "BuildingInUse", "Wait for the occupants or vehicle to leave." },
+    .{ "MoveEntranceInstead", "Move the entrance to keep the park connected." },
+    .{ "TerrainLocked", "Move clear of buildings and crossings." },
+    .{ "WouldFloodInfrastructure", "Choose ground farther from roads or paths." },
+    .{ "AlreadyPaved", "Already built here. Drag to extend the route." },
+    .{ "MissingTransport", "Nothing to change on this route." },
+    .{ "InvalidTransportCell", "Leave open ground for the whole route." },
+    .{ "InvalidBridgeSpan", "Span water with a clear landing on both banks." },
+    .{ "FenceAcrossPath", "Keep the fence clear of paths and roads." },
+    .{ "IslandBorder", "Stay inside the edge of the island." },
+    .{ "InvalidFenceBounds", "Stay inside the edge of the island." },
+    .{ "FenceOnBridge", "Move the fence off the crossing." },
+    .{ "MixedFenceKinds", "Use the same fence for the whole gate." },
+    .{ "InvalidGateWidth", "Choose a straight run of fence for this gate." },
+    .{ "GateAlreadyExists", "There is already a gate on this section." },
+    .{ "NoGate", "Choose a gate that can be operated by hand." },
+    .{ "NoManualGate", "Choose a gate that can be operated by hand." },
+    .{ "NoFence", "Aim at a fence section." },
+    .{ "OccupiedByResident", "Wait for the animal or person to move." },
+    .{ "NoChange", "Nothing to change here." },
+    .{ "BlockedGate", "Leave open ground on both sides of the gate." },
+    .{ "GateUnchanged", "The gate is already in that position." },
+    .{ "GiantTooClose", "Leave two clear tiles between giant trees." },
+    .{ "TreeSlope", "Choose flatter ground for trees." },
+    .{ "SceneryBlocked", "Choose an open spot away from buildings and paths." },
+    .{ "InvalidRock", "Choose a different rock size or shape." },
+    .{ "InvalidRoadWidth", "Leave room for a four-tile road." },
+    .{ "InvalidTrackWidth", "Leave room for a two-tile track." },
+    .{ "TerrainOutOfRange", "The ground has reached its height limit." },
+    .{ "BridgeBankRequired", "Drag to dry ground on the far side for a bridge." },
+    .{ "BridgeCorner", "Turn on dry ground. Bridges must run straight." },
+    .{ "NoSuchBuilding", "This building is no longer here." },
+    .{ "HiddenBuilding", "Choose the main building first." },
+    .{ "StaleEdit", "The site has changed. Select it again." },
+    .{ "EntranceRequired", "Finish the entrance before opening the park." },
+    .{ "ClosedForInvestigation", "The park must stay closed during the investigation." },
+});
+
 pub fn reason(err: anyerror, removing: bool) Text {
-    if (removing) switch (err) {
-        error.HeadquartersRequired => return "A park with an entrance needs its headquarters.",
-        error.HatcheryBusy => return "Wait for the eggs to hatch before removing this building.",
-        else => {},
-    };
-    return switch (err) {
-        error.NoTreeSites => "No planting sites. Move to clear land or try a new stroke.",
-        error.GarageBlocked => "Leave a clear driveway or rotate the garage.",
-        error.HatchSiteOccupied => "Occupied. Choose a clear spot or wait for it to move.",
-        error.AnimalLimit => "The island has reached its animal limit.",
-        error.InvalidEntranceFront => "Face the entrance toward open ground.",
-        error.DomeTooFar => "The tunnel must be shorter than 30 tiles.",
-        error.InvalidDomePair => "Choose the entrance first, then a viewing dome.",
-        error.BuildingNeedsPath => "Rotate the front toward a path or add one.",
-        error.BuildingNeedsRoad => "Face a road or build a connecting road first.",
-        error.BuildingSiteBlocked => "Choose open land away from paths and other buildings.",
-        error.FenceThroughBuilding => "Move the site clear of the fence.",
-        error.BuildingSiteTooSteep => "Flatten the slope first.",
-        error.InvalidBuildingSite, error.InvalidEditBounds => "Keep the whole site on the island.",
-        error.BuildingInUse => "Wait for the occupants or vehicle to leave.",
-        error.MoveEntranceInstead => "Move the entrance to keep the park connected.",
-        error.TerrainLocked => "Move clear of buildings and crossings.",
-        error.WouldFloodInfrastructure => "Choose ground farther from roads or paths.",
-        error.AlreadyPaved => "Already built here. Drag to extend the route.",
-        error.MissingTransport => "Nothing to change on this route.",
-        error.InvalidTransportCell => "Leave open ground for the whole route.",
-        error.InvalidBridgeSpan => "Span water with a clear landing on both banks.",
-        error.FenceAcrossPath => "Keep the fence clear of paths and roads.",
-        error.IslandBorder, error.InvalidFenceBounds => "Stay inside the edge of the island.",
-        error.FenceOnBridge => "Move the fence off the crossing.",
-        error.MixedFenceKinds => "Use the same fence for the whole gate.",
-        error.InvalidGateWidth => "Choose a straight run of fence for this gate.",
-        error.GateAlreadyExists => "There is already a gate on this section.",
-        error.NoGate, error.NoManualGate => "Choose a gate that can be operated by hand.",
-        error.NoFence => "Aim at a fence section.",
-        error.OccupiedByResident => "Wait for the animal or person to move.",
-        error.NoChange => "Nothing to change here.",
-        else => @import("development.zig").reason(err),
-    };
+    return rejected(@errorName(err), removing);
+}
+
+pub fn rejected(name: Text, removing: bool) Text {
+    if (removing) {
+        if (std.mem.eql(u8, name, "HeadquartersRequired")) return "A park with an entrance needs its headquarters.";
+        if (std.mem.eql(u8, name, "HatcheryBusy")) return "Wait for the eggs to hatch before removing this building.";
+    }
+    if (messages.get(name)) |hint| return hint;
+    inline for (.{ error.DuplicateBuilding, error.HeadquartersRequired, error.ExhibitDinosaurRequired, error.EntranceLimit, error.InsufficientFunds, error.HatchSiteBlocked, error.HatcheryRequired, error.HatcheryBusy, error.NoHatchlingReady, error.DevelopmentRequired, error.ExhibitRequired, error.EmbryologyRequired, error.InsufficientGenome }) |err| {
+        if (std.mem.eql(u8, name, @errorName(err))) return @import("development.zig").reason(err);
+    }
+    return "Unable to build here. Choose another site or tool.";
+}
+
+pub fn routeWarning(err: anyerror) Text {
+    if (err == error.DevelopmentRequired) return "Dry sections only. Develop bridges in Engineering.";
+    return reason(err, false);
 }
