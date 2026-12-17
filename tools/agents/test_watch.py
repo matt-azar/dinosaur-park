@@ -1,6 +1,10 @@
 """Run the real watcher against a local bare dev remote and harmless fake agents."""
 from concurrent.futures import ThreadPoolExecutor
 import fcntl
+import json
+import shutil
+from records import encode
+from test_work import task, WORK
 from pathlib import Path
 import subprocess
 import tempfile
@@ -43,24 +47,39 @@ class WatchChecks(unittest.TestCase):
         self.git("-C", repo, "config", "user.name", "Test")
         self.git("-C", repo, "config", "user.email", "test@example.org")
 
-    def dev(self, path):
-        return self.git("--git-dir=" + str(self.remote), "show", "dev:docs/handoffs/" + path)
+    def dev(self, item="item-2"):
+        return json.loads(self.git("--git-dir=" + str(self.remote), "show",
+                                   f"dev:docs/handoffs/items/{item}.json"))
 
     def file(self, suffix):
         return self.state / ("codex-2." + suffix)
 
-    def publish(self, state="open", owner="", extra=""):
-        if (self.docs / "assignments.md").exists():
+    def publish(self, state="open", owner="", second=False, **settings):
+        directory = self.docs / "items"
+        if directory.exists():
             self.git("pull", "--ff-only", "origin", "dev")
-        claim = ""
+        directory.mkdir(exist_ok=True)
+        def save(item, record):
+            (directory / f"{item}.json").write_bytes(encode(record))
+        save("item-1", task(state="waiting", next="approval", handoff="docs/handoffs/one.md"))
         if owner:
-            claim = f"- 2026-12-15 · {owner} · item-2 two · `a` · `b`"
-            state = f"claimed 2026-12-15 · {owner}"
-        (self.docs / "ACTIVE.md").write_text("## Claimed\n" + claim + "\n")
-        (self.docs / "assignments.md").write_text(
-            f"## Backlog\n### item-1 · one\nState: waiting\n### item-2 · two\nState: {state}\n{extra}")
+            state = "claimed"
+            settings.update(mode="manual", owner=owner, paths=["a"])
+        save("item-2", task(title="two", state=state, **settings))
+        if second:
+            save("pool-1", task(rank=2, title="second choice", handoff="docs/handoffs/second.md",
+                                suits="Codex"))
         self.git("add", "docs")
         self.git("commit", "-qm", state)
+        self.git("push", "-q", "origin", "dev")
+
+    def adopt(self):
+        self.git("pull", "--ff-only", "origin", "dev")
+        token = self.file("dispatch").read_text().split()[1]
+        subprocess.run([WORK, "--repo", self.repo, "claim", "item-2", "--owner", self.name,
+                        "--token", token, "--path", "src/ui/"], env=self.fixture_env,
+                       check=True, capture_output=True)
+        self.git("commit", "-qm", "Adopt")
         self.git("push", "-q", "origin", "dev")
 
     def watch(self, *args, env=None, watcher=WATCH):
@@ -125,13 +144,13 @@ exit 1
     def test_only_one_host_launches_for_one_item(self):
         self.publish()
         self.assertEqual(self.race(), ["item-2"])
-        self.assertEqual(self.dev("ACTIVE.md").count("item-2 dispatch "), 1)
-        self.assertEqual(self.dev("assignments.md").count("State: claimed "), 1)
+        self.assertEqual(self.dev()["state"], "reserved")
+        self.assertIn("token", self.dev()["run"])
 
     def test_losing_host_rechecks_and_takes_next_open_item(self):
-        self.publish(extra="### pool-1 · second choice\nState: open\n")
+        self.publish(second=True)
         self.assertEqual(self.race(), ["item-2", "pool-1"])
-        claims = self.dev("ACTIVE.md")
+        claims = {self.dev()["owner"], self.dev("pool-1")["owner"]}
         self.assertIn("Codex@dellpc-2", claims)
         self.assertIn("Codex@mjapc-2", claims)
 
@@ -143,20 +162,20 @@ exit 1
         self.assertIn("could not reserve", self.watch())
         self.assertFalse(self.file("started").exists())
         self.assertFalse(self.file("current").exists())
-        self.assertIn("State: open", self.dev("assignments.md"))
+        self.assertEqual(self.dev()["state"], "open")
         self.assertIn("\terror\t", (self.state / "dispatch.tsv").read_text())
 
     def test_failed_start_returns_original_state_before_pause_and_retry(self):
-        self.publish("open (verification only)")
+        self.publish(next="verification only")
+        original = self.dev()
         before = self.git("rev-parse", "HEAD")
         self.assertIn("started on item", self.watch(env=dict(self.env, CODEX_BIN="/bin/false")))
         prompt = self.finished(self.state, code=1)
         marker = "item-2 dispatch " + self.file("dispatch").read_text().split()[1]
-        self.assertIn(marker, self.dev("ACTIVE.md"))
+        self.assertIn(self.dev()["run"]["token"], marker)
         self.assertIn(marker, prompt)
         self.assertIn("paused", self.watch())
-        self.assertEqual(self.dev("assignments.md"), (self.docs / "assignments.md").read_text())
-        self.assertEqual(self.dev("ACTIVE.md"), (self.docs / "ACTIVE.md").read_text())
+        self.assertEqual(self.dev(), original)
         self.assertEqual(self.git("rev-parse", "HEAD"), before)
         self.assertEqual(self.git("status", "--porcelain"), "")
         events = (self.state / "dispatch.tsv").read_text().splitlines()
@@ -173,21 +192,21 @@ exit 1
         with self.file("pid.lock").open() as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             self.assertIn("waiting for launcher", self.watch())
-            self.assertIn("item-2 dispatch", self.dev("ACTIVE.md"))
+            self.assertEqual(self.dev()["state"], "reserved")
         (self.repo / "unfinished").write_text("work")
         self.assertIn("unfinished work", self.watch())
-        self.assertIn("item-2 dispatch", self.dev("ACTIVE.md"))
+        self.assertEqual(self.dev()["state"], "reserved")
         (self.repo / "unfinished").unlink()
         self.file("paused").write_text("item-2\n")
         self.assertIn("returned untouched", self.watch())
-        self.assertIn("State: open", self.dev("assignments.md"))
+        self.assertEqual(self.dev()["state"], "open")
 
     def test_adoption_protects_real_claim_from_cleanup(self):
         self.publish()
         self.launch()
-        self.publish(owner=self.name)
+        self.adopt()
         self.assertIn("without closing item-2", self.launch())
-        self.assertIn("item-2 two", self.dev("ACTIVE.md"))
+        self.assertEqual(self.dev()["state"], "claimed")
         self.assertFalse(self.file("dispatch").exists())
         self.assertIn("\tadopted\t", (self.state / "dispatch.tsv").read_text())
 
@@ -195,13 +214,13 @@ exit 1
         self.publish()
         self.launch()
         self.git("pull", "--ff-only", "origin", "dev")
-        path = self.docs / "ACTIVE.md"
+        path = self.docs / "items/item-2.json"
         token = self.file("dispatch").read_text().split()[1]
         path.write_text(path.read_text().replace(token, "newtoken"))
         self.git("commit", "-qam", "Another launcher")
         self.git("push", "-q", "origin", "dev")
         self.assertIn("another dispatch", self.watch())
-        self.assertIn("newtoken", self.dev("ACTIVE.md"))
+        self.assertEqual(self.dev()["run"]["token"], "newtoken")
         self.assertEqual(self.file("started").read_text().split(), ["item-2"])
 
     def test_late_herdr_launch_cannot_restart_expired_run(self):
@@ -212,11 +231,11 @@ exit 1
         log.unlink()
         self.file("current").write_text(f"item-2 {log} {int(time.time()) - 130}\n")
         self.assertIn("paused", self.watch())
-        self.assertIn("State: open", self.dev("assignments.md"))
+        self.assertEqual(self.dev()["state"], "open")
         subprocess.run(["bash", script], env=self.env, check=True, timeout=10)
         self.assertEqual(log.read_text(), "[watch] launcher did not start, exit 125\n")
 
-    def test_single_script_install_and_dry_check(self):
+    def test_bundle_install_and_dry_check(self):
         self.publish()
         home = self.repo.parent
         (home / "systemctl").symlink_to("/bin/false")
@@ -226,6 +245,8 @@ exit 1
         copy = home / "watch.sh"
         copy.write_bytes(WATCH.read_bytes())
         copy.chmod(0o700)
+        for helper in ("records.py", "work.py", "dispatch.py"):
+            shutil.copy(WATCH.with_name(helper), home / helper)
         index = home / "other.index"
         index.write_text("operator index")
         env = dict(self.env, CODEX_BIN=str(fake), GIT_DIR=str(home / "unrelated"),
@@ -233,7 +254,7 @@ exit 1
         self.assertIn("would take: item-2", self.watch("--install", watcher=copy, env=env))
         installed = home / ".local/share/dinopark-agents/watch.sh"
         self.assertEqual(installed.read_bytes(), WATCH.read_bytes())
-        self.assertIn("State: open", self.dev("assignments.md"))
+        self.assertEqual(self.dev()["state"], "open")
         self.assertIn("started on item item-2", self.watch(watcher=installed, env=env))
         self.finished(self.state)
         self.assertEqual(index.read_text(), "operator index")
@@ -242,7 +263,7 @@ exit 1
         self.publish()
         self.ended()
         self.launch()
-        self.publish("waiting on item-1")
+        self.publish("waiting", after="item-1", next="approval")
         self.assertNotIn("started on item", self.watch())
         self.publish()
         self.launch()
@@ -250,17 +271,20 @@ exit 1
         self.assertEqual(self.file("started").read_text().split(), ["item-2"] * 3)
 
     def test_recover_actual_claim_once_even_with_unfinished_edits(self):
-        self.publish(owner=self.name)
-        self.ended("item-1")
+        self.publish()
+        self.launch()
+        self.adopt()
         (self.repo / "unfinished").write_text("work")
         self.assertIn("without closing item-2", self.launch())
         self.assertIn("WARNING: item-2 still claimed", self.watch())
         self.assertNotIn("started on item", self.watch())
         self.assertEqual((self.repo / "unfinished").read_text(), "work")
-        self.assertEqual(self.file("started").read_text().split(), ["item-1", "item-2"])
+        self.assertEqual(self.file("started").read_text().split(), ["item-2", "item-2"])
 
     def test_quick_failure_pauses_before_recovery(self):
-        self.publish(owner=self.name)
+        self.publish()
+        self.launch()
+        self.adopt()
         self.ended(code=1)
         self.assertIn("paused", self.watch())
         self.assertTrue(self.file("paused").exists())
@@ -268,19 +292,62 @@ exit 1
         self.assertIn("without closing item-2", self.launch())
 
     def test_third_start_limits_recovery(self):
-        self.publish(owner=self.name)
+        self.publish()
+        self.launch()
+        self.adopt()
         self.ended()
         self.file("started").write_text("item-2\n" * 3)
         self.assertIn("WARNING: item-2 still claimed", self.watch())
         self.assertFalse(self.file("current").exists())
 
     def test_release_clears_recovery(self):
-        self.publish(owner=self.name)
+        self.publish()
+        self.launch()
+        self.adopt()
         self.ended()
         self.launch()
-        self.publish("open (carry on from handoff)")
+        self.publish(next="carry on from handoff")
         self.assertNotIn("without closing", self.launch())
         self.assertFalse(self.file("resume").exists())
+
+    def test_mismatched_ended_item_never_resumes(self):
+        self.publish()
+        self.launch()
+        self.adopt()
+        self.ended("item-1")
+        self.assertNotIn("started on item", self.watch())
+        self.assertFalse(self.file("resume").exists())
+
+    def test_recovery_cannot_follow_a_different_clone(self):
+        self.publish()
+        self.launch()
+        self.adopt()
+        other = self.repo.parent / "another"
+        self.git("clone", "-q", str(self.remote), str(other))
+        self.assertNotIn("started on item", self.watch(env=dict(self.env, CODEX_2_CLONE=str(other))))
+        self.assertEqual(self.dev()["state"], "claimed")
+
+    def test_old_run_does_not_own_a_new_manual_claim(self):
+        self.publish(owner=self.name)
+        self.ended()
+        self.assertNotIn("started on item", self.watch())
+        self.assertFalse(self.file("resume").exists())
+
+    def test_unknown_capability_stops_dispatch(self):
+        self.publish(needs=["macos"])
+        self.assertIn("cannot validate", self.watch())
+        self.assertEqual(self.dev()["state"], "open")
+
+    def test_rank_beats_suits_and_needs_are_required(self):
+        self.publish(second=True)
+        self.launch()
+        self.assertEqual(self.dev()["state"], "reserved")
+
+    def test_skip_item_requiring_unavailable_gpu(self):
+        self.publish(second=True, needs=["gpu"])
+        self.assertIn("started on item pool-1", self.watch())
+        self.finished(self.state)
+        self.assertEqual(self.dev()["state"], "open")
 
     def test_no_recovery_for_manual_or_other_claim(self):
         self.publish(owner=self.name)

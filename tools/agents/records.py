@@ -48,11 +48,17 @@ def unique_fields(pairs):
 def read(repo, rev=""):
     """Pin every blob before reading. Never combine HEAD, index and working files."""
     args = ("ls-tree", "-rz", rev) if rev else ("ls-files", "--stage", "-z")
-    entries = git(repo, *args, "--", ROOT).decode().split("\0")
+    entries = git(repo, *args, "--", ROOT, "docs/handoffs/ACTIVE.md",
+                  "docs/handoffs/assignments.md").decode().split("\0")
     blobs = {}
     for entry in filter(None, entries):
         header, path = entry.split("\t", 1)
         mode, second, third = header.split()
+        if not path.startswith(ROOT + "/"):
+            page = git(repo, "show", f"{rev}:{path}").decode()
+            require(not re.search(r"^(?:### (?:item|pool)-\d+ |State: |## Claimed$|- \d{4}-\d\d-\d\d · )", page, re.M),
+                    f"{path} contains legacy assignment data. Use tools/agents/work.py instead")
+            continue
         item = PurePosixPath(path).stem
         require(mode == "100644" and (rev or third == "0") and path == filename(item),
                 f"invalid or unmerged assignment {path}")

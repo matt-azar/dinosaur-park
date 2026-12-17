@@ -1,0 +1,11 @@
+{
+  "title": "engine: desktop and web builds",
+  "goal": "Qualify Linux, Windows, macOS and browser packages on their target systems.",
+  "accept": "Verify launch, controls, sound, save transfer, recovery and channel limits on one revision. Upload and publication require Matt’s approval.",
+  "rank": 70,
+  "state": "waiting",
+  "handoff": "docs/handoffs/engine-release.md",
+  "suits": "Codex",
+  "after": "item-97",
+  "next": "Await item-97, then qualify the same release candidate."
+}

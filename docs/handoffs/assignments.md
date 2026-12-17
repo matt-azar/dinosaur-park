@@ -1,78 +1,110 @@
-# Assignments: the backlog every agent works from
+# Assignment procedures
 
-Read [AGENTS.md](../../AGENTS.md) first. This backlog coordinates manual sessions and optional unattended runs. Matt assigns outcomes directly. The parent agent is responsible for completion and follow-up. No standing reviewer manages the queue.
+Read the [shared rules](../../AGENTS.md) first. The parent agent owns a result, including delegated work, integration, verification and delivery. Matt’s direct assignment takes priority. Without a specific assignment choose the highest-ranked eligible work within the request. Add a second parent when it can deliver a separate result. There is no fixed parent count or permanent oversight role.
 
 ## Your name
 
-Every running agent signs with a name of its own: its kind, `@`, and where it runs. `Codex@dellpc`, `Grok Build@dellpc`, `Codex@mjapc`. A second agent of one kind on one machine adds `-2` (`Codex@dellpc-2`) and works in a clone of its own. A cloud worker picks four random hex digits once at the start of its session (`openssl rand -hex 2`) and is, for example, `Codex@cloud-3f9a` for the whole session. The name goes in your `ACTIVE.md` line, in the item's `State:` line, in your handoff and on the last line of every commit (`Agent: Codex@dellpc`). On Matt's machines the watcher's prompt gives you your name.
+Use a separate clone on `dev` and a distinct name for every parent. Use `Kind@host`, for example `Codex@dellpc`, `Grok Build@dellpc` or `Codex@dellpc-2`. For cloud work use a unique suffix such as `Codex@cloud-3f9a`. Keep the same name through the assignment. Subagents work under their parent’s claim.
+
+## Backlog
+
+[One JSON file per assignment](items/) is the shared source of truth. The [work command](../../tools/agents/work.py) generates views directly from the staged index or a named revision. The dashboard fetches `origin/dev` and shows owners, progress, review status, prerequisites and signed commits. It never starts a watcher.
+
+```sh
+git fetch origin dev
+tools/agents/status.sh --once
+tools/agents/work.py list --rev origin/dev
+tools/agents/work.py active --rev origin/dev
+tools/agents/work.py show item-100 --rev origin/dev
+```
+
+Lower ranks come first, then IDs. `suits` is advisory. Machine requirements are `gpu`, `fal`, `dellpc` and `mjapc`. The checker rejects unknown requirements. Check actual capacity and authorization before claiming. Use `list --all` for completed work and [history](../history.md) for earlier assignments.
 
 ## How work reaches you
 
-**Direct assignments take priority.** Use an existing item or add one for a multi-commit assignment. Keep working toward the assigned outcome while independent work remains. When Matt asks you to choose work, take the highest-ranked eligible item. A parent can delegate independent parts and still owns the shared claim. Subagents need no separate backlog entries.
+The following examples show separate operations. Substitute the real item, name, paths, commands and evidence. Mutating commands validate the whole staged board and stage only the selected record. They do not commit, push or start services.
 
-- **The backlog is ranked**, top first. Each `### <id> · <title>` heading has the following fields.
-  - `State:` `open` (anyone may take it), `waiting <on what>` (not yet: another item's work it needs), `claimed <date> · <name>`, `done <date> (last work commit abc1234)`, or `blocked <why>` (needs Matt).
-  - `Needs:` is optional. Recognized machine requirements are `gpu` (a real GPU, for benchmarks, pictures and on-screen runs), `fal` (`FAL_KEY` set), `dellpc` or `mjapc` (that machine). No line: anywhere, the cloud included. An item needs `mjapc` only on Matt's word.
-  - `Suits:` (optional) who does it well: `Codex` (art, animation, graphics, the model tools) or `Grok Build` (the simulation, saves, performance, Zig, bugs). A hint, not an assignment: prefer items that suit you, and take any you can do.
-- **Taking an item.** Fetch and rebase onto `origin/dev`. Check [ACTIVE.md](ACTIVE.md) and the applicable handoff. Push one `Claim: <id>` commit with your dated line and the item's `State: claimed <date> · <name>`. Use the [documented path format](ACTIVE.md) and check staged claims before pushing. On a race, preserve the other agent's work and confirm the owner on dev before continuing. Rule 13 covers overlapping changes.
-- **Ending an item.** In the push that ends it, the handoff says `Status: done`, your line is out of `ACTIVE.md`, and the item says `State: done <date> (last work commit ...)`. Set to `open` any `waiting` item whose wait you have just cleared. If you cannot finish an item, push what passes, write where you stopped in its handoff, set `State: open (carry on from <handoff>)` and take your claim out. Fold completed work into the [area guides](README.md#folding-one-in) once reviewed.
-- **Never end with the item `claimed`.** If you stop short, push what passes and set the item `open` (released: the handoff says where you stopped and what is left), `waiting <on what>` or `blocked <why, and who must act>`, and take your line out of `ACTIVE.md`. A `State:` line carries an agent's name only while `claimed` or `done`. A handoff says `Status: done` once its item is done or the rest has moved to an item it names.
-- **Stale claims.** Two hours without a signed commit is a reason to investigate. A manual session may be active even if the watcher sees no run. Check the latest signed commits, handoff, owner and actual session. A stopped watcher run may have a recovery pending. Preserve unfinished work and confirm the owner has stopped before releasing any claim. Leave claims on unreachable hosts alone. Reopen an abandoned item with its handoff and remove the claim together.
-- **Shared test failures.** Check the failing command, its output, the tested revision and [active claims](ACTIVE.md). For a shared baseline one investigator claims `failure <baseline>/<test>`, using the first 16 lowercase hex digits of the baseline commit and a test name containing letters, digits, underscores or hyphens. Include backticked paths and handoff. Check staged claims and push before investigating. Record the command, inputs and result, then release the line. The current suite reports to the terminal. Save the relevant output for follow-up.
-- **Adding items.** Anyone may add items, ranked where they belong. Add whatever you find that is bigger than a one-commit fix. When no open item fits you, add the next work in your areas, drawn from:
-  - Matt's asks quoted in the docs and handoffs that nobody has done
-  - the open handoffs' **Left** lists
-  - findings from current playthroughs and [feature coverage](../engine-parity.md)
-  - the audit list in `docs/art-direction.md`
-  - the [release qualification checklist](../standalone-roadmap.md) and [performance runs](../perf/standalone.md)
+### Start or extend a claim
 
-  Describe the goal, relevant files, checks and handoff. Keep related work together. Split independent parts when it saves time or improves review quality (rule 12).
-- **Optional watcher dispatch.** The [repository watcher](../../tools/agents/watch.sh) checks for an idle agent, a clean clone and eligible work. It prefers matching `Suits` entries, then unassigned entries, then other eligible items. It pushes a provisional token before launching. For a watched run, verify the item and owner in both records and the exact token in [ACTIVE.md](ACTIVE.md). Replace the marker with your full claim and push before editing. Stop if ownership changed. These steps apply only to watcher launches.
+Fetch and rebase before starting. Use `new` with an owner for a direct assignment, or `claim` on an existing open item. A new item without an owner is queued. The next numeric ID is chosen automatically unless you specify `--id`.
+
+```sh
+agent=Codex@dellpc-2
+tools/agents/work.py new --title "Restore a queued dig" --rank 20 \
+  --goal "Keep a paid expedition across a restart" \
+  --accept "Reopen a park mid-dig and verify one charge and one result" \
+  --owner "$agent" --path src/game/research/ --path tests/research.sh --risk simulation
+```
+
+```sh
+tools/agents/work.py claim item-123 --owner "$agent" --path src/game/research/ --risk simulation
+tools/agents/work.py scope item-123 --owner "$agent" --path tests/research.sh
+tools/agents/status.sh --check-claims
+```
+
+Each `--path` names a literal project-relative file or directory. Directories include their children. Repeat the flag for separate paths. The handoff is included automatically and defaults to `docs/handoffs/<id>.md`. Use `--handoff` at creation for another topic. Release completed paths with `scope --drop PATH`. Keep at least one owned path until closing. Prefer the narrowest scope that covers the result.
+
+Commit the staged record as `Claim: <id> <goal>` with your attribution. Rebase on fresh `origin/dev`, run `tools/agents/status.sh --check-claims` and push normally before editing. Verify the published owner. On a rejected push fetch again. Preserve the winning owner in any same-item race. If two new items chose the same number, recreate only your unpublished item at the next free ID. A rebase can merge separate files that claim overlapping paths, so repeat validation after every rebase.
+
+### Progress and focused review
+
+Record a meaningful checkpoint with the work that follows the verified commit. Include the actual check and outcome. Keep long evidence, images and reproduction instructions in the [handoff](README.md). The dashboard also derives progress from signed Git commits.
+
+```sh
+tools/agents/work.py progress item-123 --owner "$agent" --revision HEAD \
+  --checks "Research scenario passed after restarting at tick 450" --next "Review the charge on cancellation"
+```
+
+For consequential simulation, save, architecture or graphics work set `--risk simulation`, `saves`, `architecture` or `graphics` at creation, claim or scope expansion. Ask an independent reviewer to challenge the specific failure mode at a committed revision. A fresh subagent can review the integrated result. Have the reviewer inspect the diff and evidence, then resolve findings and recheck. Record the actual reviewer and outcome. Routine work needs proportionate checks by the parent.
+
+```sh
+tools/agents/work.py review item-123 --owner "$agent" --by "independent-reviewer" \
+  --revision HEAD --summary "Compared restart and cancellation. No duplicate debit."
+tools/agents/work.py finish item-123 --owner "$agent" --revision HEAD \
+  --checks "Restart and cancellation cases passed"
+```
+
+Use the **same verified commit** for review and completion. You can stage both commands together. If only coordination files have changed since review, pass the original commit explicitly. The command rejects self-review and mismatched revisions on flagged work. Confirm that the claimed implementation is committed. Set the handoff to done, commit the evidence and record, then push. Closing clears the claim. Dependent items become available automatically when their prerequisite reaches done.
+
+### Pause or recover
+
+```sh
+tools/agents/work.py pause item-123 --owner "$agent" --state waiting --after item-100 \
+  --next "Check the exported interface after the boundary review"
+git fetch origin dev
+tools/agents/work.py recover item-123
+```
+
+Use `pause --state open` for work anyone can continue, `waiting` for a prerequisite or `blocked` when someone must intervene. Explain the next action. A wait without `--after` requires `reopen <id> --next "reason"` once cleared. Keep the handoff open and push the pause.
+
+Recovery shows the cached remote record, handoff path, scope, verified checkpoint, unpushed commits, local changes and recent shared work. It never resets, stashes, launches or transfers ownership. A returning parent may resume its own claim after confirming the original session stopped. A replacement first confirms the old session stopped, preserves unfinished work and records a pause for the old owner before claiming as itself. Two hours without a signed commit warrants investigation. A missing watcher PID says nothing about a manual session. Keep unreachable owners’ work intact.
 
 ## Unattended runs
 
-A run the watcher started has nobody watching it and nobody to answer a question.
+The watcher is optional and disabled. Leave it off unless Matt asks to use it. Manual work uses the commands above. `tools/agents/status.sh --once --metrics` reports differences between the checkout and local installed tooling. Check deployment and old state before using unattended dispatch. Running the repository watcher with `--install` alone leaves service startup unchanged. The separate multi-machine setup and start commands can launch agents.
 
-- Never ask a question or wait for an answer. Decide, and write each call under **Choices made**.
-- What waits for Matt (rule 5) goes under **Left**. Finish the rest.
-- Work only in your own clone. Never touch Matt's checkout (`~/Projects/dinosaur-park`), another agent's clone, or anything outside the repository except the caches the setup and these rules use.
-- Push each working stage. The watcher defaults to a three-hour limit (`DINOPARK_AGENTS_MAX_RUN`), at most three starts per agent and item, and one recovery of an unfinished claim. Quick failures pause the agent. Check the installed script and previous run state before resuming unattended dispatch. These limits apply to watcher runs.
+Only a watched launch uses a reservation. After fetching and rebasing, check `show <id>` and adopt the matching record with `claim <id> --owner NAME --token TOKEN --path PATH`. Push adoption before work. The watcher returns only an untouched reservation from the same clone and token. Automatic recovery requires the original watched item, owner, clone and token. It allows one recovery and up to three starts per agent and item. Quick failures pause launches. An unattended run defaults to three hours and cannot wait for an answer. Preserve edits, push working stages and record blocked decisions for Matt.
 
 ## Rules for every task
 
-1. **Set up and read.** In your own clone on `dev`, pull with rebase. Run `tools/setup.sh` on a new machine or when setup requirements change. Read [AGENTS.md](../../AGENTS.md), the [code map](../orientation.md) and the relevant area guide.
-2. **Claim, and grow the claim as you go.** Before your first change, push the `Claim: <id>` commit ("Taking an item" above). Your `ACTIVE.md` line has the date, your name, the area, the files and the handoff. Any file the work needs is yours to use if no other live line claims it: add it to your line, pushed, before you edit it. A one-commit fix in a file nobody claims needs no line. Files in another live line: rule 13 (a small, separate change is fine; never settle for a narrower fix because a file is claimed). If a rebase conflicts in `ACTIVE.md`, keep every line.
-3. **Protected files.** Leave Matt’s saves in `assets/parks/` alone. Keep policy changes in [AGENTS.md](../../AGENTS.md) and these procedures aligned with Matt’s directions. Correct stale facts, maintain your claims and update items as their scope or state changes.
-4. **Fix what you find.** A small, clear bug outside your item, in a file nobody claims: fix it in a commit of its own (tests as rule 7) and name it in your handoff. Something larger, or a change of behavior, becomes a Backlog item or goes under **Left**.
+1. Start in your own clone on `dev`. Read [orientation](../orientation.md) and the relevant guide. Use `tools/setup.sh` on a new machine.
+2. Publish a claim before multi-commit work. A one-commit fix in an unclaimed file is exempt. Coordinate scope expansions before overlapping work.
+3. Leave Matt’s personal parks, settings, checkout and other agents’ clones alone.
+4. For a shared test failure use one record with `--id failure-<16 lowercase commit hex digits>-<test>`. Choose a test name containing letters, digits, underscores or hyphens. Include the exact command and input. The first successful push owns the investigation.
 5. **What waits for Matt, and only this.**
    - Irreversible or outside actions, including publishing, uploads, deleting project files, messages or posts. Normal commits and pushes to `dev` are authorized.
    - fal spend past $25 in one item, or past $50 in all for the art identity. The running total is in `docs/handoffs/living-paleoart.md`.
    - Benchmarks and other runs on `mjapc`, unless he says otherwise.
    - Dropping an existing game feature, switching production to Geonomos or removing shared implementations. Flag RNG, Zig version and module wiring changes before making them.
    - Agents may improve Dinosaur Park after checking the shipping reference. Record deliberate gameplay and presentation changes in [engine changes](../engine-changes.md).
-
-   Everything else: decide, do it, and write the call under **Choices made**.
-6. **One branch, `dev`.** No other branches, no pull requests. Rebase onto the latest `dev` right before each push, and push each working stage, not one big push at the end.
-7. **Tests before each push.** Follow [Testing](../../AGENTS.md#testing). Run focused checks for the change and the [headless suite](../testing-flags.md) when simulation, saves, ticking, kernel contracts or build wiring change. Inspect visible changes in the viewer. Review docs for working links and commands.
-    - Rerun an unrelated failure once on the clean baseline. If it reproduces, follow “Shared test failures” above and continue independent work.
-    - Keep tests deterministic. Fix, replace or remove obsolete tests when needed and record why. Preserve coverage of the behavior under test.
-8. **Sign each commit.** The last line of every commit message is `Agent: <your name>` ("Your name" above).
-9. **Handoff.** Follow [the shared handoff format](../../AGENTS.md#working-beside-other-agents). Include your name and the build label. For changes to the simulation, saves, tick or kernels compare seeded results and explain differences. Leave the handoff for review.
-10. **Finish.** Close the claim and update the handoff. Continue with remaining work in Matt’s assignment. Report what changed, any limitations and any decision he needs to make.
-11. **Review.** The parent checks the integrated result and records remaining work. Use a focused second review where useful, especially for simulation, save, tick or kernel changes. No standing reviewer is required.
-12. **Delegation.** The parent decides when subagents help. Split independent changes, investigations, measurements or reviews. Keep working on other parts while they run.
-    - Assign distinct write areas within the parent’s claim. Stop a subagent before taking over its edits. Integrate in one tree.
-    - Share the parent’s machine, budget, approval limits and any watcher deadline. Use separate temporary and output directories. Respect the suite and GPU locks below. Keep concurrent builds within available memory and CPU limits.
-    - The parent reviews the combined diff, runs relevant checks, commits, signs and pushes each working stage. Subagents report to the parent and never push independently.
-
-13. **The right fix, not the fix that fits your claim** (Matt, 2026-12-16 02:10 UTC: he does not want agents "funneled into less optimal solutions that stay within their scope"). On 2026-12-15 claims were treated as walls: a fence fix patched the walker because `map.zig` looked claimed (its claim had been released), the swimming pig's chase was special-cased, the smallest Zig hotspot was ported because the big ones were in claimed files, and a second way to make an animal sick was written.
-    - The item's goal is its scope. The files an item names are a starting guess, not a limit, and a brief's word that a file is claimed may be out of date: check `ACTIVE.md` yourself. Take any free file the right fix needs (rule 2).
-    - A claim protects its holder's changes, not the whole file. You may make a small change in a claimed file, in a part the holder is not changing (another function, a constant, a call, a doc bullet), in a commit of its own, named in your handoff. Rebase right before pushing. If it conflicts with the holder's work, back yours out and wait on their item.
-    - When the right fix needs a large change in what another claim is changing, or a change to how the game looks or plays that Matt has not asked for (rule 5), do not ship the narrow version as done. Push what is sound, write the right fix as a Backlog item (or name the item that will do it), and set yours `waiting on <item>` for that work. Wait on an item's work, never on a file.
-    - A second-best fix you keep (for time, risk, or a test you could not satisfy) goes under a **Workarounds** heading in your handoff: what you did, the better fix, and what stopped you. Record follow-up under **Left** or in a named backlog item.
-    - `done` means the item's done-when holds (its tests and figures). Otherwise the item stays `open` with what is left, or `waiting` or `blocked` as above.
-    - Take each file out of your line in the push that finishes with it, not only at the end.
-    - If overlapping work stalls, check both handoffs, coordinate the shared change and continue unrelated work. Do not take over another active session’s files.
+6. Work on `dev`. Fetch, rebase, validate and push working stages regularly.
+7. Follow [testing](../../AGENTS.md#testing). Run focused checks first. For an unrelated failure reproduce on the same clean baseline before changing scope.
+8. End each commit with `Agent: <name>`. Preserve other required attribution.
+9. Keep the [handoff](README.md) current across multi-commit work. Record assumptions, measured results and remaining choices.
+10. Close or pause the item before stopping. Continue independent work within the assignment.
+11. Review the integrated result. Use targeted independent review for consequential changes. No standing reviewer is required.
+12. Delegate at the parent’s discretion. Give each subagent a distinct write area within the parent’s claim or a read-only question. Share locks, limits and budget. Use separate temporary outputs. Stop a subagent before taking over its edits. The parent reviews, integrates, signs and pushes each working stage. Subagents never push independently.
+13. Resolve overlaps by responsibility. Small independent edits outside another owner’s changes may land separately with a handoff note. On conflict preserve their edits and coordinate. If a substantial change depends on another outcome, record the dependency and continue other work. Do not change gameplay or duplicate a system solely to avoid a claimed file.
 
 ## Local and cloud
 
@@ -98,81 +130,3 @@ Where you run decides what you may do.
   Keep this environment active for all development runs. Save benchmark output beside the test build.
 - **Tests on dellpc.** Use an on-disk TMPDIR per clone. For a full headless suite run `flock ~/.cache/dinopark-agents/suite.lock tests/run_all.sh -q` in the foreground. Leave the lock free for focused checks.
 - **Cloud.** Choose code, headless checks and documentation. Leave GPU and specific hardware assignments to those machines. Use fal only within the authorized scope and budget. Software frame rates cannot qualify GPU performance.
-
-## Areas and strengths
-
-Use these as hints when choosing work. Direct assignments and actual capabilities take priority.
-
-- **Codex** (Matt, 2026-12-14 21:51 UTC: it has shown it knows its way around this codebase, so it gets significant operational freedom to accomplish his intent): art, animation and graphics, the interface's look, and the tools for models, rigging and animation. First in line for anything about how the game looks.
-  - Use [Living Paleoart](../art-direction.md) across the game. On the dellpc gaming laptop aim for 60 fps at High and measure Ultra in the same scenes, especially on foot. The mjapc target is 30 fps at Low. See [performance](../perf/standalone.md).
-  - Matt, 2026-12-15 01:26 UTC: "I generally want a lot of attention to small details. There's a lot of variation in the quality of certain objects. For example fish and most building interiors look like they were drawn by children." So the bar is even quality: nothing the player can see may sit far below the best of it (the giant trees and the new buildings are his examples of good). After his named asks, the weakest visible things come first (the audit list).
-  - Keep before and after pictures at the same angle and quality in `~/.cache/dinopark-agents/shots/<item id>/`. Use [the benchmark](../testing-flags.md#viewer) for timing.
-  - Develop Dinosaur Park on `dev`. Compare features and quality with the [shipping snapshot](../versions.md). Improvements are welcome under rule 5.
-  - Follow the [Geonomos integration ledger](geonomos.md) for isolated trials. Keep local implementations, production dependencies and publication decisions separate.
-- **Grok Build** has worked on simulation, saves, performance, Zig kernels, bugs, tests and supporting tools.
-  - The intent: the game behaves as its docs say, runs the same on every machine and at every preset, and holds the frame-rate targets in `AGENTS.md`. The 1% low counts as much as the mean.
-  - Compare seeded replay and checkpoint bytes for simulation changes. Keep reproducible before and after figures for performance changes.
-- Any other agent: say your strengths in your first handoff, and take what suits you.
-
-## Backlog
-
-Ranked top first. Choose an unused item number above the highest issued ID. The [earlier assignment register](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/assignments.md#backlog) preserves completed items and their acceptance criteria. Check [current claims](ACTIVE.md) before taking work.
-
-Develop **Dinosaur Park 0.4.0-beta.1** on `dev`. Compare with [Godot 0.3.1](../versions.md) on `shipping/godot`. Follow the [test guide](../testing-flags.md) and [release checklist](../standalone-roadmap.md).
-
-### item-118 · implement agent coordination improvements
-State: claimed 2026-12-17 · Codex@dellpc-2
-
-Matt requested one source of assignment state, reliable claim checks, progress and recovery, direct delegation and targeted reviews. Leave the watcher disabled. Handoff: `docs/handoffs/coordination.md`.
-
-### item-117 · refresh current game documentation and hardware guidance
-State: done 2026-12-17 (last work commit cc6870a1) · Codex@dellpc-2
-Suits: Codex
-
-Reviewed current guides, hardware guidance, shared agent rules and coordination. See [results and recommendations](documentation.md#coordination-review).
-
-### item-116 · Living Paleoart graphics pass after the engine switch
-State: claimed 2026-12-17 · Codex@dellpc
-Needs: gpu
-Suits: Codex
-
-Matt requested a comprehensive review against the shipping game. Improve the ground and water, lighting and shadow, foliage and model presentation. Inspect matched views on foot and in strategy mode. Measure High and Ultra on dellpc and check lower presets. Handoff: `docs/handoffs/graphics-pass.md`.
-
-### item-77 · engine: rendering and lighting
-State: waiting on Matt's Low run or authorization for mjapc (see [packaged measurements](engine-rendering.md#installed-performance))
-Suits: Codex
-Needs: gpu (for the frame-rate checks; the work itself runs in the cloud)
-
-Goal: the engine draws the park at the Living Paleoart standard (`docs/art-direction.md`) at least as well as the Godot game: painted terrain and surfaces, sky and sun, ambient and haze, shadows, water, foliage and grass, people and animals, buildings and their interiors, levels of detail and culling for the whole map, the graphics presets. It holds the targets in `AGENTS.md` (60 fps on `dellpc` at High with a separate Ultra comparison, 30 on Low on `mjapc`; `mjapc` runs are Matt's, rule 5). fal spend follows rule 5.
-
-### item-100 · engine: the core apart from the game (Geonomos)
-State: open (2026-12-17 · organized local source tree, isolated core and candidate trial through 50d13b87. See [remaining boundaries and license review](geonomos.md#left). No production dependency switch.)
-Suits: Codex (may reorder it; a split made early is cheaper than one made late)
-
-Keep [core](../../src/core/) buildable and testable independently of game rules and assets. Maintain the boundary in [the source map](../zig-engine.md). Confirm the test suite enforces the import direction. Review licenses for third-party libraries, fonts, shaders, models and sounds. Keep game-only material out of the portable core. Record remaining choices, tested revisions, rollback and approvals in the [ledger](geonomos.md). No publication, production switch or removal of local implementations without Matt's direction.
-
-### item-97 · engine: performance qualification
-State: waiting on item-77
-Needs: gpu
-
-Follow the [benchmark guide](../perf/standalone.md) with the packaged game on High and Ultra on dellpc, including first person and overview. Include 1,000 guests and 1,500 animals at 4×, load time, memory, slow frames and matched camera images. Meet the performance row. Matt runs or authorizes mjapc. Handoff: `docs/handoffs/engine-performance.md`. See [the feature inventory](../engine-parity.md).
-
-### item-84 · engine: desktop and web builds
-State: waiting on item-97
-Suits: Codex
-
-Qualify the existing [desktop](../standalone-desktop.md) and [browser](../standalone-web.md) packages on their target systems. Check launch, controls, sound, save transfer, recovery and channel limits on the same revision. See [milestone 6](../standalone-roadmap.md). Uploads and publication wait for Matt.
-
-### item-43 · more variety in the ordinary trees
-State: open
-Needs: gpu (shots and frame cost on `dellpc`), fal (within the caps)
-Suits: Codex
-
-Matt requested more variety in ordinary trees. Vary species, height, crown shape, lean and seasonal color. Place trees according to terrain, water, elevation and climate. Keep the style consistent with the existing giants, cypress and willow. Check island generation, the tree brush, close and distant rendering, browsing, overgrazing and survival felling. Start with [scenery edits](../../src/world/edit_scenery.zig), [tree brush](../../src/presentation/tree_brush.zig), [distant trees](../../src/presentation/distant_trees.zig) and [environment art](../../tools/environment/README.md).
-
-Use [matched views](../perf/standalone-visual.md) and [live routes](../perf/standalone.md) on High and Ultra, plus a Low quality check. Run relevant [tests](../testing-flags.md). Check the [art budget](living-paleoart.md#fal-spend) before paid work and record every charge. Handoff: `docs/handoffs/tree-variety.md`.
-
-### item-21 · static scenery and terrain rendering
-State: done 2026-12-17 (superseded by removal of the old host in af78a923)
-
-The [Godot scene-node proposal](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/assignments.md#item-21--static-scenery-and-terrain-drawn-straight-by-the-renderer) was superseded when the old host left dev. [Landscape](../../src/presentation/landscape.zig) and [scenery](../../src/presentation/scenery.zig) now use the current renderer. Check culling, rebuilds, picking, shadows and cleanup on reload as part of items 77 and 116. Keep before-and-after images and frame costs with those results.

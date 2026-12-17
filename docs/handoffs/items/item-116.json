@@ -1,0 +1,30 @@
+{
+  "title": "Living Paleoart graphics pass after the engine switch",
+  "goal": "Compare Living Paleoart against Godot 0.3.1. Improve terrain, water, lighting, shadows, foliage, models and animation.",
+  "accept": "Review matched player and strategy views. Measure High and Ultra on dellpc and check lower presets.",
+  "rank": 30,
+  "state": "claimed",
+  "handoff": "docs/handoffs/graphics-pass.md",
+  "suits": "Codex",
+  "needs": [
+    "gpu"
+  ],
+  "owner": "Codex@dellpc",
+  "mode": "manual",
+  "paths": [
+    "src/presentation/",
+    "src/viewer/shaders/",
+    "src/web/gpu.zig",
+    "src/view.zig",
+    "src/model_contacts.zig",
+    "src/tests/view_test.zig",
+    "tools/view.sh",
+    "tools/standalone/art/review.py",
+    "src/core/assets/glb.zig",
+    "src/core/assets/glb_test.zig",
+    "src/core/assets/model_data.zig",
+    "docs/art-direction.md",
+    "docs/engine-changes.md"
+  ],
+  "risk": "graphics"
+}

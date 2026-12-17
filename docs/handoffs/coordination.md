@@ -5,7 +5,8 @@ Codex@dellpc-2 · Dinosaur Park 0.4.0-beta.1 · December 17, 2026
 
 ## Done
 
-Implemented a validated record format and a command that stages one record at a time. The initial tooling commit prepares for the migration. Continue using the published assignment instructions until the records land.
+- `b8950330` adds the shared record validator, commands, recovery inspection and lifecycle tests.
+- Migrated nine assignments, including both manual claims and the dependency chain. The status pane and optional watcher read the same [records](items/). See [procedures](assignments.md).
 
 ## Measured
 
@@ -17,8 +18,8 @@ Generate views from Git on demand to avoid adding shared files to every commit. 
 
 ## Tests
 
-Ran `python3 -B -m unittest discover -s tools/agents -p test_work.py` in temporary repositories.
+Ran `python3 -B -m unittest discover -s tools/agents` in temporary repositories. Checked ranking, races, ownership, review revisions, scope collisions, status and token recovery. The launches use fake agents.
 
 ## Left
 
-Migrate the assignments, status and dispatch tools together. Verify concurrent attempts and manual recovery, then update the shared rules.
+Check the shared board after the migration, verify the old service remains inactive and exercise final cleanup.

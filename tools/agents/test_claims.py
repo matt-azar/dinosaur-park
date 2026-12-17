@@ -1,6 +1,8 @@
 """Check the status CLI against an isolated dev branch and its index."""
 import os
 from pathlib import Path
+from records import encode, filename
+from test_work import task
 import subprocess
 import tempfile
 import time
@@ -8,18 +10,15 @@ import unittest
 
 
 STATUS = Path(__file__).resolve().with_name("status.sh")
-BACKLOG = """## Backlog
 
-### pool-4 · UI
-State: claimed 2026-12-15 · Codex@mjapc
+def manual(owner="Codex@mjapc", paths=None, **kwargs):
+    return task(state="claimed", mode="manual", owner=owner, handoff="docs/handoffs/ui.md",
+                paths=paths or ["src/ui/hud.zig"], **kwargs)
 
-## In flight under the old format
-"""
-ACTIVE = """## Claimed
 
-- 2026-12-15 · Codex@mjapc · pool-4 UI · `src/ui/hud.zig` · `docs/handoffs/ui.md`
-- 2026-12-15 · Grok Build@dellpc · Other work · `src/ui/{menu,map}.zig` · `docs/handoffs/other.md`
-"""
+def watched(owner="Grok Build@dellpc-2"):
+    run = dict(token="testtoken", clone="a" * 64, base="b" * 40)
+    return task(state="claimed", mode="watcher", owner=owner, paths=["src/view.zig"], run=run)
 
 
 class ClaimChecks(unittest.TestCase):
@@ -31,14 +30,15 @@ class ClaimChecks(unittest.TestCase):
         self.docs.mkdir(parents=True)
         self.git("init", "-q", "-b", "dev")
         self.git("remote", "add", "origin", ".")
-        self.stage()
+        self.stage("pool-4", manual())
 
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.repo, check=True)
 
-    def stage(self, active=ACTIVE, backlog=BACKLOG):
-        (self.docs / "ACTIVE.md").write_text(active)
-        (self.docs / "assignments.md").write_text(backlog)
+    def stage(self, item, record):
+        path = self.repo / filename(item)
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(encode(record))
         self.git("add", "docs")
 
     def commit(self, age=0):
@@ -55,49 +55,38 @@ class ClaimChecks(unittest.TestCase):
             timeout=15,
         )
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
-        return result.stdout
+        return result.stdout + result.stderr
 
-    def test_legacy_claim_and_unstaged_overlap(self):
-        (self.docs / "ACTIVE.md").write_text(ACTIVE.replace("menu", "hud"))
+    def test_working_files_do_not_mask_staged_conflicts(self):
+        self.stage("item-90", task(state="claimed", mode="manual", owner="Agent@other",
+                                  paths=["src/ui/hud.zig"]))
+        (self.repo / filename("item-90")).write_text("unstaged")
+        self.assertIn("src/ui/hud.zig", self.check(1))
+
+    def test_folder_in_either_order(self):
+        for a, b in [("src/ui/", "src/ui/hud.zig"), ("src/ui/hud.zig", "src/ui/")]:
+            self.stage("pool-4", manual(paths=[a]))
+            self.stage("item-90", task(state="claimed", mode="manual", owner="Agent@other", paths=[b]))
+            self.assertIn("src/ui/hud.zig", self.check(1))
+
+    def test_disjoint_and_handoff_collision(self):
+        self.stage("item-90", watched())
         self.check(0)
+        self.stage("item-90", dict(watched(), handoff="docs/handoffs/ui.md"))
+        self.assertIn("docs/handoffs/ui.md", self.check(1))
 
-    def test_staged_overlap(self):
-        for path in ("src/ui/hud.zig", "src/ui/{menu,hud}.zig"):
-            with self.subTest(path=path):
-                self.stage(ACTIVE.replace("src/ui/{menu,map}.zig", path))
-                (self.docs / "ACTIVE.md").write_text(ACTIVE)
-                self.assertIn("src/ui/hud.zig", self.check(1))
+    def test_orphan_and_double_booking(self):
+        self.stage("item-1", task(owner="Agent@host"))
+        self.assertIn("inactive claim", self.check(1))
+        self.stage("item-1", watched(owner="Codex@mjapc"))
+        self.assertIn("already owns", self.check(1))
 
-    def test_owner_or_state_mismatch(self):
-        for state in ("open", "claimed 2026-12-15 · Codex@cloud-abcd"):
-            with self.subTest(state=state):
-                self.stage(backlog=BACKLOG.replace("claimed 2026-12-15 · Codex@mjapc", state))
-                self.assertIn("pool-4", self.check(1))
-
-    def test_folder_covers_child_in_either_order(self):
-        for active in (ACTIVE.replace("src/ui/hud.zig", "src/ui/"),
-                       ACTIVE.replace("src/ui/{menu,map}.zig", "src/ui")):
-            self.stage(active)
-            self.assertIn("src/ui/", self.check(1))
-        self.stage(ACTIVE.replace("src/ui/hud.zig", "src/u/"))
+    def test_failure_id_and_duplicate_rejection(self):
+        self.stage("failure-0123456789abcdef-income", task())
         self.check(0)
-
-    def test_duplicate_or_missing_claim(self):
-        self.stage(ACTIVE.replace("Other work", "pool-4 Other work"))
-        self.assertIn("pool-4 claimed twice", self.check(1))
-        self.stage(ACTIVE.replace("pool-4", "pool-40"))
-        output = self.check(1)
-        self.assertIn("pool-4 claimed", output)
-        self.assertIn("pool-40 is missing", output)
-
-    def test_baseline_failure_cannot_have_two_investigators(self):
-        note = "- 2026-12-16 · Codex@mjapc · failure aabbeeff00112233/buslinetest · baseline · notes\n"
-        self.stage(ACTIVE + note)
-        self.check(0)
-        self.stage(ACTIVE + note + note.replace("mjapc", "dellpc"))
-        self.assertIn("already assigned", self.check(1))
-        self.stage(ACTIVE + note.replace("aabb", ""))
-        self.assertIn("Malformed failure", self.check(1))
+        (self.docs / "items/failure-bad-income.json").write_bytes(encode(task()))
+        self.git("add", "docs")
+        self.assertIn("invalid assignment ID", self.check(1))
 
     def test_metrics_ignore_old_and_moving_inputs(self):
         self.commit()
@@ -113,32 +102,29 @@ class ClaimChecks(unittest.TestCase):
         self.assertIn("3 runs, 1 repeated inputs, 3 failed tests, 12s waiting", output)
         self.assertNotIn("LAST 7 DAYS", self.check(0, "--once"))
 
-    def test_duplicate_backlog_id(self):
-        self.stage(backlog=BACKLOG.replace("## In flight", "### pool-4 · Another task\nState: open\n## In flight"))
-        self.assertIn("pool-4 appears twice", self.check(1))
+    def test_legacy_markdown_claim_cannot_be_silently_ignored(self):
+        (self.docs / "ACTIVE.md").write_text("## Claimed\n- 2026-12-17 · Old@host · item-2 · src/ui/ · ui.md\n")
+        self.git("add", "docs")
+        self.assertIn("legacy assignment", self.check(1))
 
     def test_missing_index_entry(self):
-        self.git("update-index", "--force-remove", "docs/handoffs/ACTIVE.md")
-        self.check(2)
+        self.git("update-index", "--force-remove", filename("pool-4"))
+        self.assertIn("no assignment records", self.check(1))
 
-    def test_pane_warns_from_origin_even_with_clean_index(self):
-        self.stage(ACTIVE.replace("menu", "hud"))
+    def test_pane_checks_origin_even_with_clean_index(self):
+        self.stage("item-90", dict(watched(), paths=["src/ui/"]))
         self.commit()
-        self.stage()
-        self.assertIn("src/ui/hud.zig", self.check(0, "--once"))
+        self.stage("item-90", watched())
+        self.check(0)
+        self.assertIn("src/ui/hud.zig", self.check(1, "--once"))
 
-    def test_unclaimed_state_keeps_an_agent(self):
-        for state in ("open", "waiting on item-5"):
-            self.stage("## Claimed\n", BACKLOG.replace("claimed 2026-12-15", state))
-            self.assertIn("pool-4 names an agent", self.check(1))
-
-    def test_signed_commit_age_and_live_agent_on_another_item(self):
+    def test_manual_run_is_not_a_missing_watcher(self):
         self.commit(age=7201)
         output = self.check(0, "--once")
         self.assertIn("Codex@mjapc has no signed commit", output)
-        self.assertIn("Grok Build@dellpc has no signed commit", output)
-        self.assertIn("pool-4 claimed by Codex@mjapc with no live run", output)
-        self.stage(ACTIVE + "\n")
+        self.assertIn("[manual]", output)
+        self.assertNotIn("no matching watcher", output)
+        self.stage("pool-4", watched(owner="Codex@mjapc"))
         self.commit()
         state = self.repo / "state"
         state.mkdir()
@@ -148,14 +134,13 @@ class ClaimChecks(unittest.TestCase):
                 (state / "codex.pid").write_text(str(process.pid))
                 output = self.check(0, "--once")
                 self.assertNotIn("WARNING  Codex@mjapc", output)
-                self.assertNotIn("no live run", output)
+                self.assertIn("no matching watcher run", output)
                 self.assertIn("codex@mjapc  item-1", output)
             finally:
                 process.terminate()
 
     def test_numbered_remote_run_only_when_reachable(self):
-        self.stage(ACTIVE.replace("Codex@mjapc", "Grok Build@dellpc-2"),
-                   BACKLOG.replace("Codex@mjapc", "Grok Build@dellpc-2"))
+        self.stage("pool-4", watched())
         self.commit()
         ssh = self.repo / "ssh"
         for reply, expected in (("exit 1", False), ("exit 0", True),
@@ -163,20 +148,16 @@ class ClaimChecks(unittest.TestCase):
             ssh.write_text("#!/bin/sh\n" + reply + "\n")
             ssh.chmod(0o700)
             output = self.check(0, "--once", "--host", "dellpc")
-            self.assertEqual("with no live run" in output, expected, output)
+            self.assertEqual("no matching watcher run" in output, expected, output)
 
     def test_open_handoffs_follow_backlog_and_shared_work(self):
         for name, title in (("ui", "UI"), ("finished", "Ready"), ("other", "Item-90"),
                             ("legacy", "Waiting on review")):
             (self.docs / f"{name}.md").write_text(f"# {title}\n\nStatus: open\n")
-        self.stage(backlog=BACKLOG.replace("## In flight", """
-### item-5 · Split
-State: done
-Handoff: `docs/handoffs/ui.md`
-### item-6 · Finished
-State: done
-Handoff file: `docs/handoffs/finished.md`
-## In flight"""))
+        done = task(state="done", completed_by="Agent@host",
+                    checkpoint={"revision": "a" * 40, "checks": "ok"})
+        self.stage("item-5", dict(done, handoff="docs/handoffs/ui.md"))
+        self.stage("item-6", dict(done, handoff="docs/handoffs/finished.md"))
         self.commit()
         (self.docs / "finished.md").write_text("# Finished\nStatus: done\n")
         output = self.check(0, "--once")

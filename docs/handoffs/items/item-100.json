@@ -1,0 +1,11 @@
+{
+  "title": "engine: the core apart from the game (Geonomos)",
+  "goal": "Keep the core buildable and testable without game code. Check import direction and audit third-party libraries, fonts, shaders, models and sounds. Keep game content separate.",
+  "accept": "Document boundaries, test results, rollback and licenses in the ledger. No publication, production switch or local code removal without Matt’s direction.",
+  "rank": 50,
+  "state": "open",
+  "handoff": "docs/handoffs/geonomos.md",
+  "suits": "Codex",
+  "risk": "architecture",
+  "next": "Continue the remaining boundaries and license review after the candidate trial at 50d13b87."
+}

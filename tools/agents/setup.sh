@@ -36,7 +36,7 @@ host_setup() {
 	git -C "$repo" fetch -q origin dev || { fail "could not fetch dev in $repo"; return 1; }
 	local tmp; tmp=$(mktemp -d)
 	mkdir -p "$home"
-	for f in watch.sh status.sh agents.sh; do
+	for f in watch.sh status.sh agents.sh records.py work.py dispatch.py; do
 		git -C "$repo" show "origin/dev:tools/agents/$f" > "$tmp/$f" || { fail "no tools/agents/$f on dev"; rm -rf "${tmp:?}"; return 1; }
 	done
 	install -m 755 "$tmp/status.sh" "$tmp/agents.sh" "$home/"
@@ -61,7 +61,7 @@ host_setup() {
 	# mjapc runs Codex only and any other machine both.
 	local only=""
 	[ "$me" = mjapc ] && ! grep -q '^DINOPARK_AGENTS_ONLY=' "$conf" 2>/dev/null && only=codex
-	if DINOPARK_AGENTS_HOST=$me DINOPARK_AGENTS_ONLY=$only timeout 600 bash "$tmp/watch.sh" --install > "$tmp/out" 2>&1; then
+	if DINOPARK_AGENTS_HOST=$me DINOPARK_AGENTS_ONLY=$only timeout 600 bash "$tmp/watch.sh" --install --start > "$tmp/out" 2>&1; then
 		say "watcher: installed, $(systemctl --user is-active dinopark-agents 2>/dev/null)"
 	else
 		fail "watcher: --install found something wrong:"; grep -E 'NOT|NONE|PAUSED|UNKNOWN|could not' "$tmp/out" | sed 's/^ */    /'

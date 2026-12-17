@@ -3,25 +3,18 @@
 # without Matt passing work on (Matt, 2026-12-14: "I want to automate the
 # coordination process"; 2026-12-15: one backlog for any number of agents).
 #
-# Every few minutes it fetches `dev` in each agent's own clone and reads the
-# Backlog in docs/handoffs/assignments.md there. When an agent is idle (no run
-# going, no line of its name in docs/handoffs/ACTIVE.md, a clean clone) and the
-# Backlog has an item that is `State: open`, whose `Needs:` this machine has and
-# that this agent has started fewer than three times, the watcher pushes a
-# provisional claim to dev BEFORE starting the model. The first push wins
-# across hosts. A private index keeps the clone's checkout and index untouched.
-# The agent replaces the dispatch token with its files and handoff, pushes
-# that claim, then edits. Only the launching watcher can return an untouched
-# reservation automatically, after checking its run has ended. A real claim
-# gets at most one automatic recovery. Both count toward the three starts.
+# Read the ranked assignment records at origin/dev. A private index and a
+# fast-forward push arbitrate reservations across machines. Only the matching
+# clone can adopt or return its token. A watched claim allows one recovery
+# with the same item, token and clone. Manual work never triggers recovery.
 #
 # Agents and names: DINOPARK_AGENTS_ONLY lists this machine's agents, each a
 # kind with an optional number (`codex grok`, `codex codex-2`). Each has a clone
 # of its own and signs as <Kind>@<host>[-<n>]: `Codex@dellpc`, `Grok Build@dellpc`,
 # `Codex@dellpc-2`. The host is DINOPARK_AGENTS_HOST (written into the settings
 # file by --install). What the machine has, for `Needs:`, is DINOPARK_AGENTS_CAN
-# (default: the host's name, `gpu` except on mjapc, whose GPU runs are Matt's
-# call, and `fal` when FAL_KEY is set).
+# (default: the host name, GPU on dellpc, and fal when FAL_KEY is set).
+# mjapc GPU runs still require explicit authorization.
 #
 # Keep a dinopark-agents workspace per host. In a separate pane beside the
 # run tabs, tools/agents/status.sh --host mjapc shows shared claims, recent
@@ -52,10 +45,9 @@
 #
 # tools/agents/setup.sh does all of it on both machines, herdr's part included.
 #
-#   tools/agents/watch.sh --install   copy the watcher, make missing clones, write
-#                                     the settings file and start it as a systemd
-#                                     user service (dinopark-agents), until the PC
-#                                     is turned off: not started at boot; then --check
+#   tools/agents/watch.sh --install   copy the watcher and helpers, make missing
+#                                     clones and write settings. Leaves startup alone.
+#   Add --start only when explicitly asked to run the service.
 #   tools/agents/watch.sh --check     the settings, each agent, its clone and the
 #                                     item it would take now
 #   tools/agents/watch.sh --once      one look, start what can start, then exit
@@ -122,7 +114,7 @@ if [ -n "${DINOPARK_AGENTS_CAN:-}" ]; then
 	CAN=$DINOPARK_AGENTS_CAN
 else
 	CAN=$HOST
-	[ "$HOST" != mjapc ] && CAN="$CAN gpu"
+	[ "$HOST" = dellpc ] && CAN="$CAN gpu"
 	[ -n "${FAL_KEY:-}" ] && CAN="$CAN fal"
 fi
 CODEX_BIN=${CODEX_BIN:-codex}
@@ -136,9 +128,8 @@ GROK_FLAGS=${GROK_FLAGS:---always-approve --background-wait-timeout 7200}
 HERDR=${DINOPARK_AGENTS_HERDR:-auto}
 HERDR_BIN=${HERDR_BIN:-herdr}
 HERDR_WS=dinopark-agents
-ASSIGN=docs/handoffs/assignments.md
+HELPERS=$(dirname "$(readlink -f "$0")")
 mkdir -p "$STATE/logs"
-ACTIVE=docs/handoffs/ACTIVE.md
 UNIT=dinopark-agents.service
 
 # An agent is a kind with an optional number: codex, grok, codex-2.
@@ -147,8 +138,7 @@ num_of() { case $1 in *-*) echo "-${1#*-}" ;; *) echo "" ;; esac; }
 kind_name() { case $1 in codex) echo "Codex" ;; grok) echo "Grok Build" ;; esac; }
 # The name it signs with: Codex@dellpc, Grok Build@dellpc, Codex@dellpc-2.
 name_of() { local k; k=$(kind_name "$(kind_of "$1")"); [ -n "$k" ] && echo "$k@$HOST$(num_of "$1")"; }
-# The name it signed with before 2026-12-15 19:00 UTC, while such runs end.
-old_name_of() { [ "$1" = "$(kind_of "$1")" ] && kind_name "$1"; }
+
 clone_of() {
 	local v; v="$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')_CLONE"
 	echo "${!v:-$HOME/Projects/dinosaur-park-$1}"
@@ -171,38 +161,17 @@ notify() {
 	command -v notify-send >/dev/null 2>&1 && notify-send "Dinosaur Park agents" "$*" >/dev/null 2>&1 || true
 }
 
-# The Backlog's items, read from assignments.md on stdin, one a line in order:
-# id, needs, suits, state, title, separated by tabs ("-" for a missing line).
-backlog() {
-	awk '
-		function out() {
-			if (id != "") printf "%s\t%s\t%s\t%s\t%s\n", id, needs, suits, state, title
-			id = ""
-		}
-		/^## Backlog/ { on = 1; next }
-		!on { next }
-		/^## / { out(); exit }
-		/^### / {
-			out(); id = $2; title = $0; sub(/^### [^ ]+ *(·|-)? */, "", title)
-			needs = "-"; suits = "-"; state = "-"; gn = gs = gt = 0; next
-		}
-		id != "" && /^Needs:/ && !gn { gn = 1; sub(/^Needs:[ \t]*/, ""); if ($0 != "") needs = $0 }
-		id != "" && /^Suits:/ && !gs { gs = 1; sub(/^Suits:[ \t]*/, ""); if ($0 != "") suits = $0 }
-		id != "" && /^State:/ && !gt { gt = 1; sub(/^State:[ \t]*/, ""); if ($0 != "") state = $0 }
-		END { out() }'
-}
+# Validate the entire board before selecting work.
+board() { python3 -B "$HELPERS/dispatch.py" board "$@"; }
+dispatch_commit() { python3 -B "$HELPERS/dispatch.py" commit "$@"; }
 
-# Whether this machine has every need in a `Needs:` line (gpu, fal, dellpc,
-# mjapc; a word it does not know is no bar).
 needs_met() {
 	local need
 	[ "$1" = "-" ] && return 0
-	for need in $(printf '%s' "$1" | tr 'A-Z,;' 'a-z  '); do
-		case $need in
-			gpu|fal|dellpc|mjapc) case " $CAN " in *" $need "*) ;; *) return 1 ;; esac ;;
-		esac
+	local IFS=,
+	for need in $1; do
+		case " $CAN " in *" $need "*) ;; *) return 1 ;; esac
 	done
-	return 0
 }
 
 # Count the existing one-ID-per-line history, including recovery runs.
@@ -212,107 +181,26 @@ at_limit() {
 	(( count >= 3 ))
 }
 
-# The item an agent should take now, from the Backlog text in $2: the first
-# open item it can do below its start limit (and not given to another agent
-# in this look, $TAKEN), those whose Suits names its kind first, then those
-# with no Suits, then the rest. Prints "id<TAB>title", or nothing.
+# Respect the ranked order. Suits is a suggestion for human planning.
 pick() {
-	local agent=$1 text=$2 kind
-	kind=$(kind_name "$(kind_of "$agent")")
-	local first="" second="" third="" id needs suits state title
-	while IFS=$'\t' read -r id needs suits state title; do
-		[ -n "$id" ] || continue
-		case $state in open|open[!a-zA-Z]*) ;; *) continue ;; esac
+	local agent=$1 text=$2 id needs suits state title rest
+	while IFS=$'\t' read -r id needs suits state title rest; do
+		[ "$state" = open ] || continue
 		needs_met "$needs" || continue
 		at_limit "$agent" "$id" && continue
 		case " $TAKEN " in *" $id "*) continue ;; esac
-		if [ "$suits" = "-" ]; then
-			[ -z "$second" ] && second="$id	$title"
-		elif printf '%s' "$suits" | grep -qiF -- "$kind"; then
-			[ -z "$first" ] && first="$id	$title"
-		else
-			[ -z "$third" ] && third="$id	$title"
-		fi
-	done < <(printf '%s\n' "$text" | backlog)
-	if [ -n "$first" ]; then echo "$first"; elif [ -n "$second" ]; then echo "$second"; elif [ -n "$third" ]; then echo "$third"; fi
+		printf '%s\t%s\n' "$id" "$title"
+		return
+	done <<<"$text"
 }
 
-# An item's state on dev, or "not in the Backlog".
 state_of() {
-	local s
-	s=$(printf '%s\n' "$2" | backlog | awk -F'\t' -v id="$1" '$1 == id { print $4; exit }')
-	echo "${s:-not in the Backlog}"
+	awk -F '\t' -v item="$1" '$1 == item {print $4; found=1} END {if (!found) print "missing"}' <<<"$2"
 }
 
 # Unix time, agent name, item, event and detail. Failed pushes aren't starts.
 event() {
 	printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$(name_of "$1")" "$2" "$3" "$4" >> "$STATE/dispatch.tsv"
-}
-
-# Commit exactly the two claim files on top of the snapshot used by pick().
-# A plain fast-forward push arbitrates simultaneous attempts. Never rebase a
-# reservation or release over a human edit. Re-read the backlog on a conflict.
-# Keep this in watch.sh: --install can run from a single copy outside a repo.
-dispatch_commit() {
-	python3 - "$@" "$ASSIGN" "$ACTIVE" <<'PY'
-import datetime
-import os
-import re
-import subprocess
-import sys
-import tempfile
-
-repo, base, name, item, token, opened, action, assignments, active = sys.argv[1:]
-
-def git(*args, data=None):
-    result = subprocess.run(["git", *args], cwd=repo, input=data, stdout=subprocess.PIPE)
-    if result.returncode:
-        sys.exit("Dispatch failed at git " + args[0])
-    return result.stdout.decode("utf-8")
-
-def require(ok):
-    if not ok:
-        sys.exit("Invalid or changed reservation for " + item)
-
-require(re.fullmatch(r"(?:item|pool)-[0-9]+", item) and re.fullmatch(r"[A-Za-z0-9]+", token))
-require(re.fullmatch(r"[\w -]+@[\w.-]+", name) and re.fullmatch(r"open(?:\W.*)?", opened))
-ranked = git("show", base + ":" + assignments).splitlines(keepends=True)
-claims = git("show", base + ":" + active).splitlines(keepends=True)
-starts = [i for i, line in enumerate(ranked) if line.startswith("### " + item + " ")]
-require(len(starts) == 1 and claims.count("## Claimed\n") == 1)
-start = starts[0] + 1
-end = next((i for i in range(start, len(ranked)) if ranked[i].startswith("##")), len(ranked))
-states = [i for i in range(start, end) if ranked[i].startswith("State: ")]
-require(len(states) == 1)
-i = states[0]
-marker = f" · {name} · {item} dispatch {token} · files pending · handoff pending\n"
-if action == "reserve":
-    require(ranked[i].rstrip("\n") == "State: " + opened)
-    require(not any(f" · {item} " in line or f" · {name} · " in line for line in claims))
-    today = datetime.date.today().isoformat()
-    ranked[i] = f"State: claimed {today} · {name}\n"
-    claims.insert(claims.index("## Claimed\n") + 1, "- " + today + marker)
-    title = "Claim: " + item
-else:
-    claim = re.fullmatch(r"State: claimed (\d{4}-\d\d-\d\d) · " + re.escape(name) + r"\n", ranked[i])
-    require(action == "release" and claim)
-    line = "- " + claim[1] + marker
-    require(claims.count(line) == 1)
-    claims.remove(line)
-    ranked[i] = "State: " + opened + "\n"
-    title = "Release unadopted dispatch for " + item
-
-with tempfile.TemporaryDirectory() as temp:
-    os.environ["GIT_INDEX_FILE"] = temp + "/index"
-    git("read-tree", base)
-    for path, lines in ((assignments, ranked), (active, claims)):
-        obj = git("hash-object", "-w", "--stdin", data="".join(lines).encode()).strip()
-        git("update-index", "--cacheinfo", "100644", obj, path)
-    tree = git("write-tree").strip()
-    commit = git("commit-tree", tree, "-p", base, "-m", title, "-m", "Agent: " + name).strip()
-    git("push", "-q", "--no-follow-tags", "origin", commit + ":refs/heads/dev")
-    print(commit)
-PY
 }
 
 # The agent's run that is going, if any: its pid.
@@ -344,12 +232,12 @@ prompt_for() {
 	name=$(name_of "$agent")
 	if [ "${5:-}" = resume ]; then
 		cat <<PROMPT
-You are $name, running unattended in your own clone ($clone) on $HOST. Nobody can answer questions. Read AGENTS.md and follow it. Your last run ended without closing $id ("$title") on dev. Resume that claim only. Check the latest dev, your local work and handoff first. Preserve unfinished edits. If the claim is no longer yours, stop. Otherwise finish the item or release it according to docs/handoffs/assignments.md. Sign everything as $name and end every commit with \`Agent: $name\`. Push each working stage and your final handoff, State and claim removal. Never leave the item claimed. Then stop.
+You are $name, running unattended in $clone on $HOST. Read AGENTS.md. Your last run ended without closing $id ("$title"). Fetch origin/dev. Use tools/agents/work.py recover $id and inspect your local edits. Resume only the claimed watcher record for $id owned by $name with token $6 in this clone. If anything changed, stop. Preserve unfinished work. Push verified stages. Follow the assignment procedures to finish or pause this item, then stop. Sign commits with Agent: $name.
 PROMPT
 		return
 	fi
 	cat <<PROMPT
-You are $name, running unattended in your own clone ($clone) on $HOST. Nobody can answer questions. Read AGENTS.md and follow it. Work only on $id ("$title"). The watcher has already pushed a provisional claim on dev. Pull the latest dev first. Check both State in docs/handoffs/assignments.md and the exact "$id dispatch $5" marker in docs/handoffs/ACTIVE.md belong to $name. Stop immediately if either is missing or changed. Before editing, replace that marker line with your own full claim including files and handoff. Push this as its own Claim commit and verify it succeeded. If another push displaced the marker, stop without touching their work. Follow the backlog rules, push each working stage, and finish or release the item with your handoff, State and claim removal pushed. Sign everything as $name and end every commit with \`Agent: $name\`. Then stop.
+You are $name, running unattended in $clone on $HOST. Read AGENTS.md. Work only on $id ("$title"). The reservation is $id dispatch $5. Fetch and rebase dev, inspect tools/agents/work.py show $id and adopt with tools/agents/work.py claim $id --owner "$name" --token "$5" --path PATH (repeat --path for each scope). Stop if owner or reservation changed. Commit and push before editing. Push verified stages and finish or pause this item according to docs/handoffs/assignments.md. Sign commits with Agent: $name. Then stop.
 PROMPT
 }
 
@@ -415,7 +303,7 @@ start_run() {
 	# tab, when it has one), its exit status at the end.
 	local run="$STATE/logs/$agent-$id-$when.dinopark-agent-run"
 	mkdir -p "$STATE/logs"
-	prompt_for "$agent" "$id" "$title" "$clone" "$5" > "$pf" || return 1
+	prompt_for "$agent" "$id" "$title" "$clone" "$5" "${6:-}" > "$pf" || return 1
 	local cmd
 	case $(kind_of "$agent") in
 		codex) cmd="exec \"\$BIN\" exec $CODEX_FLAGS -C \"\$CLONE\" -o \"\$OUT.last\" \"\$(cat \"\$PROMPT\")\"" ;;
@@ -488,7 +376,7 @@ RUN
 	echo "$id $out $(date +%s)" > "$STATE/$agent.current" || return 1
 	echo "$id" >> "$STATE/$agent.started"
 	if [ "$5" = resume ]; then
-		echo "tried $id" > "$STATE/$agent.resume"
+		echo "tried $id $6" > "$STATE/$agent.resume"
 		event "$agent" "$id" recovery -
 	else
 		event "$agent" "$id" launched "$5"
@@ -558,52 +446,54 @@ look() {
 		say_once "$agent" "waiting for launcher or live run"
 		return
 	fi
-	local rev claims token opened expected="" marker="$STATE/$agent.dispatch"
+	local rev token="" expected="" marker="$STATE/$agent.dispatch"
 	if ! rev=$(fetch_dev "$clone" 2>>"$STATE/watch.log"); then
 		say_once "$agent" "could not fetch dev in $clone"
 		return
 	fi
-	claims=$(git -C "$clone" show "$rev:$ACTIVE" 2>/dev/null) || { say_once "$agent" "no $ACTIVE on dev"; return; }
+	local text id title status mode actual location resume="" previous saved
+	text=$(board "$clone" "$rev" 2>>"$STATE/watch.log") || {
+		say_once "$agent" "cannot validate assignments on dev; see watch.log"
+		return
+	}
+	# At most one live record for this signed owner. Token and clone must
+	# match as well, even when a manual session recycles an agent name.
+	IFS=$'\t' read -r id title status mode actual location < <(
+		awk -F '\t' -v owner="$name" '$6 == owner {print $1 "\t" $5 "\t" $4 "\t" $7 "\t" $8 "\t" $9}' <<<"$text")
 	if [ -f "$marker" ]; then
-		# Only undo our own EXACT temporary line after this agent is idle.
-		# No time-based stealing of a claim, even if the other PC is offline.
-		read -r expected token opened < "$marker" || { say_once "$agent" "cannot read $marker"; return; }
-		if grep -qF -- " · $name · $expected dispatch $token · " <<<"$claims"; then
-			if ! clean_clone "$clone" "$rev"; then
-				say_once "$agent" "WARNING: $expected still reserved but $clone has unfinished work. Review before releasing"
+		read -r expected token _ < "$marker" || { say_once "$agent" "cannot read $marker"; return; }
+		if [ "$expected" = "$id" ] && [ "$mode" = watcher ]; then
+			if [ "$location" != local ] || [ "$actual" != "$token" ]; then
+				say_once "$agent" "WARNING: another dispatch owns $expected. Review before starting"
 				return
 			fi
-			local released
-			if ! released=$(dispatch_commit "$clone" "$rev" "$name" "$expected" "$token" "$opened" release 2>>"$STATE/watch.log"); then
-				event "$agent" "$expected" error "$rev"
-				say_once "$agent" "unable to return reservation for $expected, will recheck dev"
-				return
+			if [ "$status" = reserved ]; then
+				if ! clean_clone "$clone" "$rev"; then
+					say_once "$agent" "WARNING: $expected still reserved but $clone has unfinished work. Review before releasing"
+					return
+				fi
+				local released
+				if ! released=$(dispatch_commit "$clone" "$rev" "$name" "$expected" "$token" release 2>>"$STATE/watch.log"); then
+					event "$agent" "$expected" error "$rev"
+					say_once "$agent" "unable to return reservation for $expected, will recheck dev"
+					return
+				fi
+				rev=$released
+				event "$agent" "$expected" released "$rev"
+				log "$name: returned untouched reservation for $expected to the backlog"
+				text=$(board "$clone" "$rev") || return
+				id=""
+			elif [ -f "$STATE/$agent.current" ]; then
+				event "$agent" "$id" adopted "$rev"
 			fi
-			rev=$released
-			event "$agent" "$expected" released "$rev"
-			log "$name: returned untouched reservation for $expected to the backlog"
-			claims=$(git -C "$clone" show "$rev:$ACTIVE") || return
-		elif grep -qF -- " · $name · $expected dispatch " <<<"$claims"; then
-			say_once "$agent" "WARNING: another dispatch owns $expected. Review before starting"
-			return
-		elif [ -f "$STATE/$agent.current" ]; then
-			event "$agent" "$expected" adopted "$rev"
 		fi
 		rm -f "$marker" || return
 	fi
-	local text
-	text=$(git -C "$clone" show "$rev:$ASSIGN" 2>/dev/null) || { say_once "$agent" "no $ASSIGN on dev"; return; }
-	# The agent may have taken a different item after a race. Match the
-	# exact signed owner on dev, including the number on a second clone.
-	local owned title resume="" previous="" id
-	owned=$(printf '%s\n' "$text" | backlog | awk -F '\t' -v owner="$name" '
-		$4 ~ /^claimed / { split($4, a, " · "); if (a[2] == owner) { print $1 "\t" $5; exit } }')
-	id=${owned%%	*}
-	title=${owned#*	}
 	if [ -f "$STATE/$agent.resume" ]; then
-		read -r resume previous < "$STATE/$agent.resume"
-		if [ "$previous" != "$id" ]; then
-			rm -f "${STATE:?}/${agent:?}.resume"
+		read -r resume previous saved < "$STATE/$agent.resume"
+		if [ "$status" != claimed ] || [ "$mode" != watcher ] || [ "$location" != local ] ||
+				[ "$previous" != "$id" ] || [ "$saved" != "$actual" ]; then
+			rm -f "$STATE/$agent.resume"
 			resume=""
 		fi
 	fi
@@ -613,9 +503,10 @@ look() {
 		read -r ended_id ended_log < "$STATE/$agent.current"
 		ended_at=${ended_log##* }
 		ended_log=${ended_log% *}
-		if [ -n "$id" ] && [ -z "$resume" ] && { [ -z "$expected" ] || [ "$id" = "$expected" ]; }; then
+		if [ "$status" = claimed ] && [ "$mode" = watcher ] && [ "$location" = local ] &&
+				[ -z "$resume" ] && [ "$ended_id" = "$id" ] && [ "$expected" = "$id" ] && [ "$actual" = "$token" ]; then
 			resume=pending
-			echo "$resume $id" > "$STATE/$agent.resume"
+			echo "$resume $id $token" > "$STATE/$agent.resume"
 		fi
 		rm -f "${STATE:?}/${agent:?}.current"
 		last=$(tail -n 1 "$ended_log" 2>/dev/null)
@@ -648,22 +539,15 @@ look() {
 		# Only the same watcher run's unfinished work can resume in a
 		# dirty clone. No cleanup or checkout before the agent sees it.
 		TAKEN="$TAKEN $id"
-		start_run "$agent" "$id" "$title" "$clone" resume
+		start_run "$agent" "$id" "$title" "$clone" resume "$actual"
 		return
 	fi
-	local old
-	claims=$(sed -n '/^## Claimed/,$p' <<<"$claims")
-	old=$(old_name_of "$agent")
-	if printf '%s\n' "$claims" | grep -qF -- "· $name ·" || { [ -n "$old" ] && printf '%s\n' "$claims" | grep -qF -- "· $old ·"; }; then
-		say_once "$agent" "$ACTIVE has a claim of ${name}'s: not starting (it may be running by hand)"
+	if [ -n "$id" ]; then
+		say_once "$agent" "$name already owns $id ($mode); not starting"
 		return
 	fi
 	if ! clean_clone "$clone" "$rev"; then
 		say_once "$agent" "$clone has uncommitted or unpushed changes: not starting"
-		return
-	fi
-	if [ -n "$id" ]; then
-		say_once "$agent" "$id claims $name in the backlog but not in $ACTIVE: review before starting"
 		return
 	fi
 	local item
@@ -678,9 +562,8 @@ look() {
 	local pending reserved latest
 	pending=$(mktemp "$STATE/$agent.XXXXXXXXXXXX") || return
 	token=${pending##*.}
-	opened=$(state_of "$id" "$text")
-	printf '%s %s %s\n' "$id" "$token" "$opened" > "$pending" && mv "$pending" "$marker" || return
-	if ! reserved=$(dispatch_commit "$clone" "$rev" "$name" "$id" "$token" "$opened" reserve 2>>"$STATE/watch.log"); then
+	printf '%s %s\n' "$id" "$token" > "$pending" && mv "$pending" "$marker" || return
+	if ! reserved=$(dispatch_commit "$clone" "$rev" "$name" "$id" "$token" reserve 2>>"$STATE/watch.log"); then
 		if latest=$(fetch_dev "$clone" 2>>"$STATE/watch.log") && [ "$latest" != "$rev" ]; then
 			event "$agent" "$id" race "$latest"
 			log "$name: dev moved before $id could be confirmed"
@@ -751,7 +634,7 @@ check() {
 			fi
 			if fetch_dev "$clone" >/dev/null 2>&1; then
 				local text item
-				text=$(git -C "$clone" show "origin/dev:$ASSIGN" 2>/dev/null)
+				text=$(board "$clone" origin/dev) || { echo "  invalid assignments"; bad=1; continue; }
 				item=$(pick "$agent" "$text")
 				if [ -n "$item" ]; then
 					echo "  would take: ${item%%	*} (${item#*	})"
@@ -793,6 +676,7 @@ set_conf() {
 }
 
 do_install() {
+	local start=${1:-} helper
 	# The repository's address, from wherever one is known: the checkout this
 	# copy of the watcher came from, an agent's clone, Matt's checkout.
 	local self; self=$(readlink -f "$0")
@@ -803,7 +687,10 @@ do_install() {
 	local home=$HOME/.local/share/dinopark-agents
 	mkdir -p "$home" "$STATE" "$(dirname "$CONF")"
 	[ "$self" = "$home/watch.sh" ] || install -m 755 "$self" "$home/watch.sh" || return 1
-	echo "Watcher copied to $home/watch.sh (run --install again after a change to it on dev)"
+	for helper in records.py work.py dispatch.py; do
+		[ "$HELPERS" = "$home" ] || install -m 755 "$HELPERS/$helper" "$home/" || return 1
+	done
+	echo "Watcher and assignment tools copied to $home"
 	if [ ! -f "$CONF" ]; then
 		cat > "$CONF" <<CONFIG
 # Settings of tools/agents/watch.sh (written by --install $(date +%F)).
@@ -842,7 +729,7 @@ CONFIG
 		local clone; clone=$(clone_of "$agent")
 		if [ ! -d "$clone/.git" ]; then
 			echo "Making the clone of $(name_of "$agent"): $clone"
-			{ [ -n "$url" ] && git clone -q -b dev "$url" "$clone" && (cd "$clone" && tools/setup.sh --no-import); } \
+			{ [ -n "$url" ] && git clone -q -b dev "$url" "$clone" && (cd "$clone" && tools/setup.sh); } \
 				|| echo "  could not make it: do it by hand (docs/handoffs/assignments.md, Local and cloud)"
 		fi
 	done
@@ -863,10 +750,12 @@ KillMode=process
 WantedBy=default.target
 UNITFILE
 		systemctl --user daemon-reload
-		# Started now, never at boot (Matt, 2026-12-15): agents must not begin
-		# work because a PC was turned on. `systemctl --user enable` is his call.
-		systemctl --user restart "$UNIT"
-		echo "Service $UNIT started (systemctl --user status $UNIT, journalctl --user -u $UNIT)"
+		if [ "$start" = --start ]; then
+			systemctl --user restart "$UNIT" || return 1
+			echo "Service $UNIT started"
+		else
+			echo "Service files installed. Startup state unchanged."
+		fi
 	else
 		echo "No systemd user session here. Run it in tmux instead:"
 		echo "  tmux new -d -s dinopark-agents $home/watch.sh"
@@ -876,7 +765,7 @@ UNITFILE
 }
 
 case ${1:-} in
-	--install) do_install ;;
+	--install) do_install "${2:-}" ;;
 	--retry)
 		# Let an agent's last item start again at the next look (its id leaves
 		# the started list), and end a pause after a quick failure.
@@ -884,8 +773,11 @@ case ${1:-} in
 		rm -f "${STATE:?}/${agent:?}.paused" "${STATE:?}/${agent:?}.said"
 		last=$(tail -n 1 "$STATE/$agent.started" 2>/dev/null)
 		# Only an explicit retry can grant a second recovery.
-		if [ -n "$last" ] && grep -qxF "tried $last" "$STATE/$agent.resume" 2>/dev/null; then
-			echo "pending $last" > "$STATE/$agent.resume"
+		if [ -n "$last" ] && [ -f "$STATE/$agent.resume" ]; then
+			read -r previous task token < "$STATE/$agent.resume"
+			if [ "$previous" = tried ] && [ "$task" = "$last" ] && [ -n "$token" ]; then
+				echo "pending $last $token" > "$STATE/$agent.resume"
+			fi
 		fi
 		[ -n "$last" ] && sed -i "\$d" "$STATE/$agent.started" && log "$(name_of "$agent"): item $last may start again" ;;
 	--check) check ;;

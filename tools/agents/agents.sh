@@ -51,46 +51,14 @@ each() {
 	done
 }
 
-# What each PC says, and after it the claims on dev that no run above explains:
-# cloud agents, agents Matt started himself (the Codex app, a terminal), and
-# claims left behind by a run that was cut off. $1: what on_host printed.
-claims() {
-	git -C "$repo" fetch -q origin dev 2>/dev/null
-	git -C "$repo" show origin/dev:docs/handoffs/ACTIVE.md 2>/dev/null | SAID=$1 python3 -c '
-import os, re, sys
-NAMES = {"codex": "Codex", "grok": "Grok Build"}
-def signed(agent, host):
-    kind, _, num = agent.partition("-")
-    return NAMES.get(kind, kind) + "@" + host + ("-" + num if num else "")
-watched, running, hosts, host = set(), set(), set(), ""
-for line in os.environ["SAID"].splitlines():
-    if line.startswith("#watched "):
-        _, h, *agents = line.split()
-        hosts.add(h)
-        watched |= {signed(a, h) for a in agents}
-    elif m := re.match(r"(\w+): ", line): host = m[1]
-    elif m := re.match(r"  ((?:codex|grok)[-\d]*): .*\((\S+)\), \d", line): running.add(signed(m[1], host))
-groups = {"cloud": [], "started by hand": [], "claimed, but not running": []}
-on = False
-for line in sys.stdin:
-    on = on or line.startswith("## Claimed")
-    part = line.strip().split(" · ")
-    if not on or not line.startswith("- ") or len(part) < 3 or "@" not in part[1]: continue
-    name, work = part[1], part[2]
-    where = name.split("@")[1]
-    if where.startswith("cloud"): group = "cloud"
-    elif where.split("-")[0] not in hosts or name in running: continue
-    else: group = "claimed, but not running" if name in watched else "started by hand"
-    groups[group].append("  " + name + ": " + work)
-for group, lines in groups.items():
-    if lines: print(group + ":", *lines, sep="\n")'
-}
-
+# Manual claims are independent of watcher PIDs. Use the same records and
+# presentation as the status pane, including when a host is unavailable.
 status() {
-	local said
-	said=$(each status)
-	printf '%s\n' "$said" | grep -v '^#'
-	claims "$said"
+	local machine hosts=()
+	for machine in $ALL; do
+		[ "$machine" = "$self" ] || hosts+=(--host "$machine")
+	done
+	"$(dirname "$(readlink -f "$0")")/status.sh" --once --repo "$repo" "${hosts[@]}"
 }
 
 case "${1:-} ${2:-}" in

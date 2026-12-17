@@ -1,0 +1,13 @@
+{
+  "title": "static scenery and terrain rendering",
+  "goal": "Retire the Godot scene-node proposal when removing the host.",
+  "accept": "Track culling, rebuilds, picking, shadows and reload checks under items 77 and 116.",
+  "rank": 90,
+  "state": "done",
+  "handoff": "docs/handoffs/direct-instances.md",
+  "completed_by": "Codex@dellpc-2",
+  "checkpoint": {
+    "revision": "cc6870a1d02cd00aff4e3f0a844b6d68f2e4e383",
+    "checks": "Verified the node proposal was superseded by af78a923. Rendering checks remain under items 77 and 116."
+  }
+}

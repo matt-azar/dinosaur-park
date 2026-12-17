@@ -1,0 +1,22 @@
+{
+  "title": "implement agent coordination improvements",
+  "goal": "Implement one record per assignment, generated views, conflict detection, reliable progress and recovery, and independent reviews. Leave the watcher disabled.",
+  "accept": "Migrate live work intact, pass isolated coordination tests, check operating rules and confirm service state.",
+  "rank": 10,
+  "state": "claimed",
+  "handoff": "docs/handoffs/coordination.md",
+  "owner": "Codex@dellpc-2",
+  "mode": "manual",
+  "paths": [
+    "tools/agents/",
+    "docs/handoffs/ACTIVE.md",
+    "docs/handoffs/assignments.md",
+    "docs/handoffs/README.md",
+    "docs/orientation.md",
+    "docs/testing-flags.md",
+    "AGENTS.md",
+    "README.md",
+    ".github/workflows/tests.yml"
+  ],
+  "next": "Check documentation and the integration on dev. Keep the service disabled."
+}

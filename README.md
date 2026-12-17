@@ -31,7 +31,7 @@ tools/run.sh inspect "$out/later.save"
 
 Run `zig build` from the repository root for the simulator at `zig-out/bin/park`. Run `zig build test` for Zig checks or `tests/run_all.sh -q` for headless regression scenarios. The [package layout](docs/zig-engine.md#repository-layout) maps source, data, assets, tools and tests.
 
-- [Agent rules](AGENTS.md) · [Code map and documentation](docs/orientation.md) · [Simulation kernels](docs/kernels.md) · [Tests](docs/testing-flags.md) · [Graphics and performance](docs/perf/standalone.md)
+- [Agent rules](AGENTS.md) · [Assignment commands](docs/handoffs/assignments.md) · [Code map and documentation](docs/orientation.md) · [Simulation kernels](docs/kernels.md) · [Tests](docs/testing-flags.md) · [Graphics and performance](docs/perf/standalone.md)
 - [Clean builds](docs/standalone-build.md) · [Desktop](docs/standalone-desktop.md) · [Browser](docs/standalone-web.md)
 - [Versions and shipping reference](docs/versions.md) · [Game design](docs/principles.md) · [Art direction](docs/art-direction.md) · [Development log](DEVLOG.md) · [Earlier docs](docs/history.md)
 

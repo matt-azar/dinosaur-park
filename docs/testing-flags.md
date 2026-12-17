@@ -22,7 +22,8 @@ tools/standalone.sh version
 | Embedded models | `python3 -B data/models.py rebuild --check` |
 | Main model pack | `tools/models.sh --check` |
 | Whole headless suite from a Git checkout | `tests/run_all.sh -q` |
-| Claims | `tools/agents/status.sh --check-claims` |
+| Staged assignments | `tools/agents/status.sh --check-claims` |
+| Coordination changes | `python3 -B -m unittest discover -s tools/agents` uses local temporary repositories and fake agents |
 | Packaging | [Clean source build and verification](standalone-build.md) |
 
 On a shared dellpc run the full suite under `flock "$HOME/.cache/dinopark-agents/suite.lock" tests/run_all.sh -q`. Omit `-q` for detailed results. Use one GPU run at a time under `gpu.lock` and avoid concurrent load when measuring frame rates.

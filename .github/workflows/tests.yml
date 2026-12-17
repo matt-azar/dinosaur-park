@@ -20,6 +20,8 @@ jobs:
         with:
           ref: dev
           persist-credentials: false
+      - name: Check agent coordination in isolated Git repositories
+        run: python3 -B -m unittest discover -s tools/agents
       - name: Install Zig and check the catalog
         run: tools/setup.sh
       - name: Run standalone tests
