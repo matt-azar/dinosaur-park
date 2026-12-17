@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Exercise both development launchers without an SDK, compiler or display.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+work=$(cd "$work" && pwd)
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work"/{bin,game/tools/desktop,game/src/viewer}
+cp play "$work/game/"
+cp tools/view.sh "$work/game/tools/"
+cp tools/desktop/pick_gpu.sh "$work/game/tools/desktop/"
+cd "$work/game"
+ln -s "$PWD/play" "$work/bin/dinopark"
+out="$work/test build"
+
+# Report build and launch arguments one per line to catch quoting errors.
+printf '%s\n' '#!/bin/sh' 'echo "$HOME/sdk"' > src/viewer/setup.sh
+echo 'prepare_starts() { echo "$1"; }' > tools/standalone-starts.sh
+cat > "$work/bin/zig" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$@" > "$HOME/build.args"
+EOF
+chmod +x src/viewer/setup.sh "$work/bin/zig"
+for prefix in "$out" "$out/ReleaseFast"; do
+    mkdir -p "$prefix/bin"
+    printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$0" "$@"' > "$prefix/bin/park-view"
+    chmod +x "$prefix/bin/park-view"
+done
+
+check_launch() {
+    local mode=$1 prefix=$out
+    shift
+    if [[ $mode == ReleaseFast ]]; then prefix+=/ReleaseFast; fi
+    : > "$work/build.args"
+    env -i PATH="$work/bin:$PATH" HOME="$work" DINOPARK_GPU=integrated \
+        PARK_BUILD_DIR="$out" PARK_CREDITS=none PARK_MODELS=none "$@" </dev/null > "$work/actual"
+    grep -Fxq -- "-Doptimize=$mode" "$work/build.args"
+    grep -Fxq -- "$prefix" "$work/build.args"
+    diff -u - "$work/actual"
+}
+
+check_launch ReleaseSafe ./play <<EOF
+$out/bin/park
+$out/bin/park-view
+EOF
+check_launch ReleaseFast dinopark --release-fast <<EOF
+$out/ReleaseFast/bin/park
+$out/ReleaseFast/bin/park-view
+EOF
+check_launch ReleaseFast ./play --benchmark 'My Park.save' --release-fast --quality high <<EOF
+$out/ReleaseFast/bin/park-view
+--benchmark
+My Park.save
+--quality
+high
+EOF
+cd "$work"
+check_launch ReleaseSafe dinopark --title <<EOF
+$out/bin/park
+$out/bin/park-view
+--title
+EOF
+echo 'LAUNCHER PASS'

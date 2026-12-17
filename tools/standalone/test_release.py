@@ -6,17 +6,17 @@ import release
 
 
 class SourceSelectionTest(unittest.TestCase):
-    def test_art_inputs_reach_both_export_filters(self):
+    def test_build_inputs_reach_both_export_filters(self):
         # git archive only sends declared paths to the file filter.
-        for name in ("assets/boot.png", "tools/standalone/art/menu.c",
+        for name in ("play", "tools/view.sh", "tests/launcher.sh", "assets/boot.png", "tools/standalone/art/menu.c",
                      "tools/standalone/art/hud.py", "src/viewer/pinball.svg",
                      "assets/standalone/icons/atlas.json", "assets/fonts/sourcesans3/SourceSans3.ttf"):
             with self.subTest(name=name):
                 self.assertTrue(any(PurePosixPath(name).is_relative_to(p) for p in release.PREFIXES))
                 self.assertTrue(release.source_file(name))
 
-    def test_art_exceptions_are_exact(self):
-        for name in ("assets/other.png", "assets/boot.png.bak", "tools/standalone/art/other.c",
+    def test_export_exceptions_are_exact(self):
+        for name in ("play.bak", "assets/other.png", "assets/boot.png.bak", "tools/standalone/art/other.c",
                      "tools/standalone/art/menu.o", *release.GENERATED):
             with self.subTest(name=name):
                 self.assertFalse(release.source_file(name))
