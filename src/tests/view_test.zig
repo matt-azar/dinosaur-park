@@ -45,6 +45,7 @@ test {
     _ = @import("../presentation/residents.zig");
     // Include interface tests even when a filtered run skips scene rendering.
     _ = @import("../ui/clay.zig");
+    _ = @import("../ui/palette.zig");
     _ = @import("../ui/hud/adviser_cards.zig");
     _ = @import("../ui/hud/hit_marker.zig");
     _ = @import("../ui/hud/mission_hud.zig");

@@ -212,12 +212,12 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
     var widths: [storage.len]f32 = undefined;
     var used: f32 = 0;
     for (entries, 0..) |*entry, i| {
-        entry.width = @min(room, @max(92, @ceil(c.bodyWidth(try entry.caption(c, &caption), 9.25)) + 18));
+        entry.width = if (st.shelf == .terrain) palette.terrainWidth(room, entries.len) else @min(room, @max(92, @ceil(c.bodyWidth(try entry.caption(c, &caption), 9.25)) + 18));
         widths[i] = entry.width;
         used += entry.width + 6;
     }
     const rows = clay.wrap(.{ .w = room, .h = 0 }, 6, tile_height, widths[0..entries.len], 0, 0, boxes[0..entries.len]);
-    const limit: usize = @intFromFloat(@max(2, @floor((c.height / 2 - 60) / (tile_height + 6))));
+    const limit: usize = if (st.shelf == .terrain) 3 else @intFromFloat(@max(2, @floor((c.height / 2 - 60) / (tile_height + 6))));
     const visible = @min(limit, rows);
     const w = (if (rows == 1) used - 6 else room) + 16 + @as(f32, if (rows > visible) 16 else 0);
     const h = 10 + f(visible) * (tile_height + 6);

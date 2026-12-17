@@ -408,6 +408,26 @@ pub const List = struct {
     }
 };
 
+// Prefer equal rows to leaving one brush alone below a full row.
+// The smallest width fits the 60px illustration and two gutters.
+pub fn terrainWidth(room: f32, count: usize) f32 {
+    const capacity: usize = @intFromFloat(@max(1, @floor((room + 6) / 78)));
+    const rows = std.math.divCeil(usize, count, capacity) catch unreachable;
+    const columns = std.math.divCeil(usize, count, rows) catch unreachable;
+    return @min(98, @floor((room + 6) / @as(f32, @floatFromInt(columns))) - 6);
+}
+
+test "Clay terrain brushes use one strip or balanced rows" {
+    for ([_]f32{ 364, 380, 575, 640, 760, 1152 }) |room| {
+        const widths: [8]f32 = @splat(terrainWidth(room, 8));
+        var boxes: [8]clay.Rect = undefined;
+        const n = clay.wrap(.{ .w = room, .h = 230 }, 6, tile_h, &widths, 0, 2, &boxes);
+        try std.testing.expectEqual(@as(usize, if (room >= 618) 1 else 2), n);
+        try std.testing.expectEqual(boxes[6].y, boxes[7].y);
+        for (boxes) |r| try std.testing.expect(r.w >= 72 and r.x >= 0 and r.x + r.w <= room);
+    }
+}
+
 fn tabs(c: anytype, active: Group, can_build: bool) !void {
     const names = [_]Text{ "Inspect", "Terrain", "Paths", "Roads", "Amenities", "Attractions", "Operations", "Staff", "Bulldoze" };
     const bar = clay.anchor(c.bounds().inset(10, 10), @min(786, c.width - 364), 49, .center, .end);
@@ -445,14 +465,14 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     if (list.len != 0) {
         const margin = if (c.ui.settings.minimap) @max(260, @import("hud/overlay.zig").bounds(c, true).side + 52) else 260;
         const room = @max(364, c.width - 2 * margin);
-        const max_rows: usize = @max(1, @as(usize, @intFromFloat(@max(0, c.height / 2 - 125) / (tile_h + 6))));
+        const max_rows: usize = @max(@as(usize, if (group == .terrain) 2 else 1), @as(usize, @intFromFloat(@max(0, c.height / 2 - 125) / (tile_h + 6))));
         var widths: [brushes.len + 513]f32 = undefined;
         var boxes: [brushes.len + 513]clay.Rect = undefined;
         var used: f32 = 0;
         for (list.items[0..list.len], 0..) |entry, i| {
             var id: [72]u8 = undefined;
             const it = try entry.itemFor(data, catalog, &id);
-            const w = @min(room, @max(92, @ceil(c.bodyWidth(it.name, 9.25)) + 18));
+            const w = if (group == .terrain) terrainWidth(room, list.len) else @min(room, @max(92, @ceil(c.bodyWidth(it.name, 10.5)) + 14));
             widths[i] = w;
             used += w + 6;
         }
