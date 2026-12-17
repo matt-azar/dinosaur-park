@@ -411,7 +411,13 @@ comptime {
     @setEvalBranchQuota(300_000);
     const b = Set{};
     b.validate() catch |err| @compileError("Invalid default binding: " ++ @errorName(err));
+    // New defaults must also obey the target's interactive rebinding rules.
+    var probe = b;
     for (ids) |id| {
+        for (catalog.get(id).defaults) |key| {
+            if (key == 0) break;
+            probe.bind(id, key) catch |err| @compileError("Invalid default for " ++ @tagName(id) ++ ": " ++ @errorName(err));
+        }
         if (b.clash(id)) |other| @compileError("Default binding conflict: " ++ @tagName(id) ++ " and " ++ @tagName(other));
         for (std.enums.values(Section)) |group| {
             if (group.shows(id)) break;

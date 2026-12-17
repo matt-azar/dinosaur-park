@@ -6,7 +6,8 @@ Status: open
 - Claimed the two rendering files in `363e7d76`. Item-128 released the staff codec, bindings and font in `dd68285b`.
 - `2fdeb032` precomputed common ring and latitude directions and the fixed height and brush inputs for landscape paint.
 - Claimed staff records, controls and font in `1532e05b`. In `1b15607f`, shared the six optional OPS1 fields, checked font metrics and default bindings at compile time and generated the ordered controls lists.
-- Item-128 landed the Clay menus in `c8594992` and released the two files in `85b4031a`. Claimed them in `1d425341`. Kept the column layout, switched the controls list to the generated rows and resolved the two fixed lines of title lettering at compile time.
+- Item-128 landed the Clay menus in `c8594992` and released the two files in `85b4031a`. Claimed them in `1d425341`. In `670e30fc`, kept the column layout, switched the controls list to the generated rows and resolved the two fixed lines of title lettering at compile time.
+- Independent review found that an accidental browser Ctrl default for descent could pass general key validation. Check every default with the interactive binding rules at compile time too.
 
 ## Measured
 
@@ -32,6 +33,8 @@ Use the [isolated profile](../testing-flags.md) on dellpc with Dinosaur Park 0.4
 - Used `park starter --save begin.save` from `1532e05b`, then `park run begin.save 900 --threads 1 --save after.save` with each ReleaseSafe build in separate output paths. Compared two 450-tick runs using `--threads 4`, resuming the halfway checkpoint. Both `cmp` and `park verify` passed.
 - In disposable builds, rejected a duplicate key, a missing page entry and a reserved key on both native and WebAssembly. Rejected incomplete kerning, face and title data, a missing K in PARK and a malformed staff tag.
 - On the NVIDIA GeForce GTX 1660 Ti, used `./play --shot-list` under the GPU lock with the Recovery models and the starter at tick 4,220. The 1440 × 810 Linux Debug captures matched byte for byte at High and Ultra between `227b2d31` and `1b15607f`.
+- Repeated the comparison at High with `./play --title-test` on `670e30fc` with and without the two menu changes against `f4d7f1d3`. A temporary capture hook used the settings buttons to select each controls page. The opening, title and all six controls pages produced identical PNGs. The hook stayed in the disposable copies.
+- `zig test src/ui/bindings.zig` passed. With a forced Ctrl default for descent, the native compile still succeeded and the WebAssembly compile failed with ReservedKey. The shipped defaults compiled for both.
 
 ## Left
 

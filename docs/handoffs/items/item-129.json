@@ -18,9 +18,9 @@
     "src/ui/management/title.zig"
   ],
   "risk": "saves",
-  "next": "Verify the integrated Clay menus on desktop and web and complete independent review.",
+  "next": "Check the stronger binding guard and finish review.",
   "checkpoint": {
-    "revision": "1b15607f67b3dbe68b034759b0880354fa0ce6b8",
-    "checks": "Matched all 64 OPS1 combinations and saves after one-worker and resumed four-worker runs. Passed focused tests, compile failure probes and both park comparisons."
+    "revision": "670e30fcc7822788ac79a392246234d2db972380",
+    "checks": "Matched all eight UI image pairs and validated the full WebAssembly module. Initial review cleared saves and flagged the browser Ctrl rule."
   }
 }
