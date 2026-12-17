@@ -1,0 +1,20 @@
+{
+  "title": "Save reliability and recovery during active research",
+  "goal": "Protect newer progress on interrupted, conflicting or recovered saves using isolated profiles",
+  "accept": "Reopen after interruption, resume research exactly once, protect newer slots, rehearse rollback on copies",
+  "rank": 21,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/save-reliability.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-2",
+  "paths": [
+    "src/saves/",
+    "src/ui/management/browser.zig",
+    "src/ui/management/filing.zig",
+    "docs/game-guide.md",
+    "docs/testing-flags.md",
+    "docs/engine-changes.md"
+  ],
+  "risk": "saves"
+}
