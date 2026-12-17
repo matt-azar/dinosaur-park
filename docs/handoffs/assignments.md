@@ -127,6 +127,12 @@ Ranked, top first (coordinator, 2026-12-15 19:00 UTC). Ids `item-N` and the olde
 
 **The engine replaces Godot** (Matt, 2026-12-16 17:15 and 17:17 UTC, superseding the 16:39 UTC "one Zig simulation" hold): the standalone Zig engine (`engine/`) will eventually replace Godot completely, and Codex has discretion to make the game better rather than match the current one. The guardrails are in Codex's mandate above and in `docs/engine-changes.md`. The engine's items follow item-73 and item-74 (both continue as Codex writes them); Codex sequences them in item-76. The shipped Godot game keeps working on `dev` until then, and moving it onto engine code is optional, wherever it helps.
 
+### item-113 · retire the previous game host from dev
+State: claimed 2026-12-17 · Codex@dellpc
+Suits: Codex
+
+Matt requested a standalone-only dev tree. Remove the editor project, bindings, resources, obsolete tools and CI. Update launch, operating rules and verification. Preserve local kernels, source art and offline park import. See [retirement](retirement.md).
+
 ### item-74 · real 3D models and skeletal animation in the standalone engine
 State: done 2026-12-16 (last work commit aff56554) · Codex@cloud-6d6f
 
