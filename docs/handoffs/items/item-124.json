@@ -3,35 +3,18 @@
   "goal": "Address four player reports in the playable build using Showcase Park and the 0.3.1 reference.",
   "accept": "Verify shoreline and fence clearance and progress, natural indoor walking, intentional save overwrite and stable terrain selection, including regression tests.",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/showcase-shore.md",
-  "mode": "manual",
-  "owner": "Codex@dellpc-parity",
-  "paths": [
-    "src/presentation/",
-    "src/view.zig",
-    "src/web/",
-    "src/web.zig",
-    "src/tests/",
-    "tests/",
-    "docs/engine-changes.md",
-    "docs/game-guide.md",
-    "src/ui/management/",
-    "src/game/dinosaurs/behavior.zig",
-    "src/game/dinosaurs/behavior_test.zig",
-    "src/game/wildlife/wild_water.zig",
-    "src/game/openings/showcase.zig"
-  ],
   "risk": "simulation",
-  "next": "Verify the installed Linux package and finish the headless scenario run.",
   "checkpoint": {
     "revision": "eac98a891f7c5f42aed4811054478cec64ce4bde",
-    "checks": "621 tests passed in Debug and ReleaseSafe, all three Showcase saves traced for 7200 ticks, four exact save and event comparisons, 57 Linux viewer interactions, web save and backup verified in IndexedDB."
+    "checks": "621 checks each in Debug and ReleaseSafe, ENGINE PASS, verified installed Linux package, web and desktop save and restore, camera pixels identical and three Showcase recoveries"
   },
   "review": {
     "by": "Codex@dellpc-parity-review",
     "summary": "Integrated pass. No actionable issues across gameplay, saves and graphics. Checked the separate manual confirmation and preserved backup ownership, real camera captures, indoor stride evidence, bounded swimmer search with sole-exit fallback and four byte-for-byte restart comparisons including 2111 reserve helper chunks.",
     "revision": "eac98a891f7c5f42aed4811054478cec64ce4bde"
-  }
+  },
+  "completed_by": "Codex@dellpc-parity"
 }

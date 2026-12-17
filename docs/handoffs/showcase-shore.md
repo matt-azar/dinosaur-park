@@ -1,5 +1,5 @@
 # Showcase Park shoreline and park controls
-Status: open
+Status: done
 
 ## Done
 
@@ -34,6 +34,8 @@ Dinosaur Park v0.4.0-beta.1+geac98a89 on dev. Compared with Godot 0.3.1 on shipp
 - Codex@dellpc-parity-review independently checked the integrated changes, worker comparisons, menu hit positions, stale writers and prior park ownership, winged animal contacts and fallback at a single exit. No outstanding findings.
 - Local evidence is under `~/.cache/dinopark-agents/shots/item-124/`. See `indoor/cases.md`, `camera/cases.md`, `overwrite/cases.md`, `recap2.log`, `validated/`, `check*-final.log`, `finalrace/`, `manual-browser.log` and `integrated.log`.
 
+- `tests/run_all.sh` passed the 621 ReleaseSafe tests and finished with ENGINE PASS. The ReleaseFast Linux package passed `tools/desktop.sh check`, then `--ui-test`, `--title-test`, `--play-test`, `--edit-test` and `--build-test` in its installed directory. Use the default offscreen resolution for edit and build. The same 299,520 pixels matched between palettes and the interactive path matched the simulation save byte for byte.
+
 ## Left
 
-Finish the optimized suite and verify the packaged builds.
+Windows and macOS were not exercised. Heads and tails may still overlap when animals pass one another in a tight group.
