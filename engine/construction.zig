@@ -66,6 +66,7 @@ fn foundation(draft: *Draft, b: *const catalog.Building, loc: Site) !void {
 pub fn available(s: *const Simulation, index: u16) !void {
     const data = try definitions(s);
     const b = &data.buildings[index];
+    if ((b.kind == .hut or b.kind == .lookout) and !s.isReserve()) return error.ReserveRequired;
     if (s.research) |*state| try state.checkUnlock(data, b.id);
     if (b.kind == .entrance) {
         const count = s.buildings.count(data, .entrance, records.never);

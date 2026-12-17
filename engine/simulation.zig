@@ -103,6 +103,7 @@ pub const Simulation = struct {
         errdefer if (catalog) |*data| data.deinit();
         var population = if (input.kind == .legacy) null else try Population.init(input, &visitors, alloc);
         errdefer if (population) |*p| p.deinit();
+        const progress = try @import("progress.zig").State.restore(alloc, input.progress, input.research.len != 0);
         var buildings = Buildings{};
         var economy: ?books.Economy = null;
         var ops = Office{};
@@ -117,7 +118,7 @@ pub const Simulation = struct {
                 !settings.supportsSize(@intCast(map.n)) or map.field.cell != settings.cell or map.water_level != settings.water_level)
                 return error.InconsistentCatalog;
             if (input.buildings.len != 0)
-                buildings = try Buildings.restore(alloc, data.data(), input.buildings, input.tick, @intCast(map.n));
+                buildings = try Buildings.restoreMode(alloc, data.data(), input.buildings, input.tick, @intCast(map.n), progress.mode);
             economy = try books.Economy.restore(data.data(), input.tick, input.finance);
             visits = try Visits.restore(alloc, input.visits, &population.?.registry, &visitors, &buildings, &economy.?, data.data(), input.tick, input.graph_version);
             ops = try Office.restore(alloc, input.operations, &population.?.registry, &buildings, input.tick, input.graph_version);
@@ -139,7 +140,7 @@ pub const Simulation = struct {
             .population = population,
         };
         errdefer instance.commands.deinit(alloc);
-        instance.progress = try @import("progress.zig").State.restore(alloc, input.progress, input.research.len != 0);
+        instance.progress = progress;
         if (input.research.len != 0) {
             instance.research = try @import("research.zig").State.init(alloc, instance.catalog.?.data(), input.seed, input.research);
         }

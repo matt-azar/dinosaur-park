@@ -66,6 +66,7 @@ pub const Entry = struct {
 };
 
 pub fn constructionTime(b: *const Building) u64 {
+    if (b.kind == .hut or b.kind == .lookout) return 0;
     // A short assembly phase proportional to floor area, capped at ten seconds.
     const area = @as(u32, b.size[0]) * b.size[1];
     return HZ * @as(u64, if (b.kind == .dome_entrance) 3 else @min(10, 1 + area / 4));
@@ -141,7 +142,7 @@ pub const Table = struct {
     pub fn add(self: *Table, a: Allocator, data: *const Data, kind: u16, site: Site, now: u64) !u32 {
         if (self.next_id == std.math.maxInt(u32) or self.rows.items.len == limit) return error.BuildingLimit;
         const b = &data.buildings[kind];
-        if (b.hidden) return error.HiddenBuilding;
+        if (b.hidden and b.kind != .hut and b.kind != .lookout) return error.HiddenBuilding;
         if (b.unique) for (self.rows.items) |e| {
             if (e.kind == kind) return error.DuplicateBuilding;
         };
@@ -212,6 +213,9 @@ pub const Table = struct {
     }
 
     pub fn restore(a: Allocator, data: *const Data, bytes: []const u8, now: u64, n: usize) !Table {
+        return restoreMode(a, data, bytes, now, n, .park);
+    }
+    pub fn restoreMode(a: Allocator, data: *const Data, bytes: []const u8, now: u64, n: usize, mode: @import("progress.zig").Mode) !Table {
         var in = std.Io.Reader.fixed(bytes);
         var result = Table{ .next_id = try in.takeInt(u32, .little) };
         errdefer result.deinit(a);
@@ -235,8 +239,11 @@ pub const Table = struct {
                 e.site.rotation >= 4 or e.started > now or e.ready > std.math.maxInt(i64)) return error.InvalidBuilding;
             const b = e.definition(data);
             const w, const d = e.size(data);
-            if (b.hidden or (b.unique and seen[e.kind]) or @as(usize, e.site.x) + w > n or
-                @as(usize, e.site.z) + d > n or e.ready != e.started + constructionTime(b)) return error.InvalidBuilding;
+            const scenario = mode == .exercise or mode == .mission;
+            const camp = (mode == .reserve or mode == .survival or mode == .mission) and (b.kind == .hut or b.kind == .lookout);
+            const prebuilt = scenario and e.started == 0 and e.ready == 0;
+            if ((b.hidden and !camp) or (b.unique and seen[e.kind]) or @as(usize, e.site.x) + w > n or
+                @as(usize, e.site.z) + d > n or (!prebuilt and e.ready != e.started + constructionTime(b))) return error.InvalidBuilding;
             seen[e.kind] = true;
             const used = try in.takeByte();
             if (used > e.eggs.len) return error.InvalidEgg;
