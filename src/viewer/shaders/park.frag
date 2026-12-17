@@ -22,7 +22,7 @@ layout(location = 0) in vec3 paint;
 layout(location = 1) in vec3 to_eye;
 layout(location = 2) flat in vec4 haze;
 layout(location = 3) flat in float start;
-layout(location = 4) in vec2 worldXZ;
+centroid layout(location = 4) in vec2 worldXZ;
 layout(location = 5) flat in vec3 material; // surface code, simulation seconds, graphics preset
 layout(location = 6) in vec3 cover;
 layout(location = 0) out vec4 pixel;
@@ -56,7 +56,9 @@ void main() {
             vec3 delta = ray * (cover.x / -ray.y);
             // Match the generator's four-meter ocean rim. Both sides use
             // the same world-space shoals, independent of the map bounds.
-            vec3 sea = lake(worldXZ + delta.xz, 4.0, -delta, haze.rgb, material.y, material.z).rgb;
+            vec2 seaXZ = worldXZ + delta.xz;
+            vec3 sea = lake(seaXZ, 4.0, -delta, haze.rgb, material.y, material.z).rgb;
+            sea *= cloudShade(seaXZ, material.y, material.z);
             pixel = vec4(applyHaze(sea, -delta, haze, cover.y, material.y), 1.0);
             return;
         }

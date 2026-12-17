@@ -21,7 +21,9 @@ layout(location = 1) out vec3 to_eye;
 layout(location = 2) flat out vec4 haze;
 layout(location = 3) flat out float start;
 
-layout(location = 4) out vec2 worldXZ;
+// With MSAA a pixel center may fall outside this triangle. Sample the
+// covered part so fract(worldXZ/cell) cannot wrap to the opposite curb.
+centroid layout(location = 4) out vec2 worldXZ;
 layout(location = 5) flat out vec3 material;
 layout(location = 6) out vec3 cover;
 
@@ -33,6 +35,7 @@ layout(location = 10) out vec3 surfaceNormal;
 layout(location = 11) out float worn;
 
 layout(location = 12) flat out float eyeHeight;
+layout(location = 13) out vec4 land; // height above water, dryness, road neighbors, cell size
 
 void main() {
     eyeHeight = camera.eye_start.y;
@@ -44,6 +47,7 @@ void main() {
     worldXZ = position.xz;
     material = vec3(-1.0, camera.details.x, camera.graphics.z);
     cover = vec3(0);
+    land = vec4(0);
     if (color.a >= 2.0) {
         uint data = uint(color.a) - 2u;
         uint type = data & 7u;
@@ -54,7 +58,10 @@ void main() {
         if (type == 1u || type == 2u || type == 5u || type == 6u) {
             cover = vec3(float(data), camera.details.z, 0.0);
         } else {
-            cover = vec3(data & 63u, (data >> 6u) & 63u, data >> 12u) / 63.0;
+            // terrain.paint packs corner weights and the road verge into
+            // the same space as paved cells' way codes. Keep brightness in paint.g.
+            cover = vec3(data & 31u, (data >> 5u) & 63u, (data >> 11u) & 63u) / vec3(31.0,63.0,63.0);
+            land = vec4(color.b, color.r, float(data >> 17u), camera.details.z);
         }
     }
     if (color.a == -6.0) {

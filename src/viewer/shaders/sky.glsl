@@ -62,7 +62,9 @@ vec3 shadeColor(vec3 c, float visibility) {
     // group toward violet. Retain enough local color to read the paths.
     float cool = (1.0-visibility)*solar.w;
     float value = dot(c,vec3(0.30,0.55,0.15));
-    return mix(c, vec3(0.72,0.69,1.13)*value,0.54*cool);
+    // Keep pigments legible in shade. The skylight is already blue.
+    // A second strong blue shift used to turn sand and pale bark purple.
+    return mix(c, vec3(0.86,0.94,1.09)*value,0.39*cool);
 }
 
 // Grade._map in SDR. Apply this transfer to the scene only, before
@@ -92,25 +94,47 @@ vec3 skyGradient(vec3 ray, vec3 horizon) {
     return mix(sky, 0.72*horizon, smoothstep(0.0,0.25,-ray.y));
 }
 
+// Keep reflections and the sky on the same moving layer, even at the
+// 4096 second clock wrap. Project only upward rays onto this plane.
+vec2 cloudDrift(float seconds) {
+    float phase = seconds * (6.2831853*3.0/4096.0);
+    return vec2(1.8*sin(phase), 1.1-1.1*cos(phase));
+}
+
+vec2 cloudPlane(vec3 ray, float seconds) {
+    return ray.xz * (1.44 / (ray.y + 0.22)) + cloudDrift(seconds);
+}
+
 vec3 daylightSky(vec3 ray, vec3 horizon, float seconds) {
     vec3 sky = skyGradient(ray, horizon);
     float s = max(0.0, dot(ray, solar.xyz));
     vec3 sun = solar.w * (1.0-climate.x) * mix(vec3(1.0,0.941,0.847),vec3(1,0.66,0.34),warmth);
     sky += sun * (0.18*pow(s,6.0) + 0.35*pow(s,60.0) + smoothstep(0.9993,0.9998,s));
     if (ray.y <= 0.0) return sky;
-    // Sample higher in the same moving cloud for a shaded underside.
-    // Both samples share their drift so the crowns stay attached.
-    vec2 p = ray.xz * (1.05 / (ray.y + 0.16));
-    float clock = seconds * (6.2831853/4096.0);
-    vec2 drift = vec2(1.8*sin(3.0*clock), 1.1-1.1*cos(3.0*clock));
-    float edge = max(0.05, 0.64 - 0.50*climate.x - 0.30*climate.y);
-    float coverage = smoothstep(edge-0.08, edge+0.07, cloudBank(p+drift)) * smoothstep(0.0,0.18,ray.y);
-    float base = max(edge, 0.36);
-    float shade = 0.85 * smoothstep(base-0.02,base+0.17,cloudBank(0.88*p+drift));
-    vec3 cloud = mix(vec3(246,234,210), vec3(157,154,179), shade)/255.0;
-    cloud = mix(cloud, mix(vec3(0.84,0.86,0.87),vec3(0.54,0.58,0.66),shade),climate.x);
-    cloud *= mix(vec3(0.52,0.58,0.75),mix(vec3(1),vec3(1.08,0.9,0.75),warmth),solar.w);
-    return mix(sky, cloud + sun * (0.28*pow(s,8.0)*(1.0-shade)), coverage);
+    // Let broad, cool bellies collect below the sunlit scallops. Sample
+    // in the direction of the light so the rim turns with the sun.
+    vec2 p = cloudPlane(ray, seconds);
+    float edge = max(0.05, 0.578 - 0.41*climate.x - 0.30*climate.y);
+    // Break up the large airbrushed silhouettes with smaller tufts
+    // and thin wind-combed strokes. Fade them at the horizon.
+    float tuft = cloudNoise(p*13.0) - 0.5;
+    float brush = cloudNoise(p*vec2(24.0,41.0)) - 0.5;
+    float fringe = (0.085*tuft + 0.038*brush) * smoothstep(0.02,0.25,ray.y);
+    float mass = cloudBank(p) + fringe;
+    float coverage = smoothstep(edge-0.016, edge+0.025, mass) * smoothstep(0.01,0.16,ray.y);
+    if (coverage <= 0.0) return sky;
+    vec2 higher = mix(p,cloudDrift(seconds),0.075) + solar.xz*0.12;
+    float above = cloudBank(higher) + 0.026*tuft;
+    float density = smoothstep(0.39,0.78,0.65*above+0.35*mass);
+    float shade = density * (0.27 + 0.62*smoothstep(-0.045,0.062,above-mass));
+    float day = solar.w+climate.w;
+    vec3 crown = mix(vec3(246,234,210)/255.0,vec3(1.0,0.77,0.54),warmth);
+    vec3 belly = mix(vec3(157,154,179)/255.0,vec3(0.52,0.43,0.58),warmth);
+    vec3 cloud = mix(crown,belly,shade);
+    cloud = mix(cloud, mix(vec3(0.82,0.84,0.87),vec3(0.44,0.45,0.56),density),climate.x);
+    // The weather attenuates the sun but never supplies its own light.
+    cloud *= mix(vec3(0.40,0.46,0.63)*mix(0.33,1.0,warmth), vec3(1), day);
+    return mix(sky, cloud + sun * (0.23*pow(s,8.0)*(1.0-shade)), coverage);
 }
 
 vec3 applyHaze(vec3 surface, vec3 toEye, vec4 haze, float start, float seconds) {
@@ -118,18 +142,21 @@ vec3 applyHaze(vec3 surface, vec3 toEye, vec4 haze, float start, float seconds) 
     float d = length(toEye);
     float fade = smoothstep(start, haze.w, d);
     vec3 ray = -toEye / max(d, 0.001);
-    // The low violet veil in main._update_sky uses the height of the
-    // fragment, so it still reads from an overlook. Rooms have no mist.
+    // Build up cool air along the sightline. The horizontal distance,
+    // not the camera altitude, separates the planes of an island view.
     if (eyeHeight > -60.0) {
-        float below = clamp(18.0 - (eyeHeight - toEye.y), 0.0, 24.0);
-        float low = below * 0.005 * (1.0 + 2.0*climate.y);
+        float height = eyeHeight - toEye.y;
+        float ground = 1.0 - smoothstep(0.0,25.0,height);
+        float span = length(toEye.xz);
+        float low = ground * (0.045 + 0.10*smoothstep(3.0,82.0,span));
+        low *= 1.0+1.35*climate.y;
         vec3 tint = mix(vec3(0.64,0.66,0.78),vec3(0.86,0.70,0.52),warmth*0.25);
         tint = mix(tint, vec3(0.50,0.48,0.58), climate.x);
         tint = mix(vec3(0.07,0.08,0.14), tint, solar.w+climate.w);
         float scatter = 0.22 * solar.w * pow(max(dot(ray,solar.xyz),0.0), 8.0);
         tint = mix(tint, vec3(1.0,0.86,0.62), scatter);
-        float aerial = 1.0-exp(-0.35*d/max(1.0,haze.w));
-        surface = mix(surface,tint,max(0.0,max(low,aerial)-fade));
+        float aerial = 1.0-exp(-0.42*span/max(1.0,haze.w));
+        surface = mix(surface,tint,mix(aerial,1.0,low));
     }
     if (fade > 0.0) {
         vec3 sky = skyGradient(ray, haze.rgb);

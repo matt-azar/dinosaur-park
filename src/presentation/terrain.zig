@@ -41,36 +41,31 @@ const Chunk = struct {
     }
 };
 
-fn mix(a: [4]f32, b: [4]f32, amount: f32) [4]f32 {
-    const t = std.math.clamp(amount, 0, 1);
-    var out: [4]f32 = undefined;
-    for (&out, a, b) |*v, lo, hi| v.* = lo + (hi - lo) * t;
-    return out;
-}
-
-fn paint(chunk: *const Chunk, i: usize, surface: u8) [4]f32 {
+// Preserve the mesher's independent tint and dryness. Corner noise moves
+// red and blue together. Subtract before interpolating, including on paving
+// where the mesher reduces the tint and dryness to quarter strength.
+fn paint(chunk: *const Chunk, i: usize, surface: u8, shore: f32) [4]f32 {
     const t = chunk.colors[i];
-    const cover = chunk.weights[i];
-    var grass = mix(geo.color(0x6d8f45), geo.color(0xa99a5b), (t.r - 0.43) * 3.4);
-    grass = mix(grass, geo.color(0x3e5d3a), cover.x);
-    grass = mix(grass, geo.color(0xd8c49a), cover.y);
-    grass = mix(grass, geo.color(0xa39a88), chunk.codes[i].x);
+    const dry = std.math.clamp((t.r - t.b) / 0.16, 0, 1);
+    const brightness = 1 + (t.g - 0.05 * dry - 0.5);
+    const way: u32 = @intFromFloat(chunk.codes[i].y);
     var c = switch (surface) {
         ground.SURFACE_ROAD, ground.SURFACE_CROSSING => geo.color(0x817c72),
-        ground.SURFACE_PATH => geo.color(0xd8c49a),
+        ground.SURFACE_PATH => geo.color(0xd3c4a2),
         ground.SURFACE_TRACK => geo.color(0xa28766),
-        ground.SURFACE_WORN => geo.color(0x8f6e4e),
-        else => grass,
+        else => {
+            // Natural terrain blends in the fragment shader. Carry signed
+            // height so the wet edge follows the same triangles as the lake.
+            // Alpha fits in 24 bits: surface 3, trees 5, sand and rock 6
+            // each, road verge 4. Tree cover never exceeds 0.88.
+            const cover = chunk.weights[i];
+            const trees: u32 = @intFromFloat(@round(cover.x * 31));
+            const code = trees | (weight(cover.y) << 5) | (weight(chunk.codes[i].x) << 11) | ((way & 15) << 17);
+            return .{ dry, brightness, shore, @floatFromInt(2 + @as(u32, surface) + 8 * code) };
+        },
     };
-    for (0..3) |ch| c[ch] = @min(1, c[ch] * (0.8 + t.g * 0.36));
-    // Reuse the opaque vertex's alpha. Six bits per corner weight leave room
-    // for the surface code in an exactly representable integer. On a paved
-    // cell the same bits carry the shared mesher's joined edges and markings.
-    const code: u32 = switch (surface) {
-        ground.SURFACE_PATH, ground.SURFACE_TRACK, ground.SURFACE_ROAD, ground.SURFACE_CROSSING => @intFromFloat(chunk.codes[i].y),
-        else => weight(cover.x) | (weight(cover.y) << 6) | (weight(chunk.codes[i].x) << 12),
-    };
-    c[3] = @floatFromInt(2 + @as(u32, surface) + 8 * code);
+    for (0..3) |ch| c[ch] *= brightness;
+    c[3] = @floatFromInt(2 + @as(u32, surface) + 8 * way);
     return c;
 }
 
@@ -87,7 +82,7 @@ fn cell(mesh: *Mesh, lakes: *Mesh, chunk: *const Chunk, first: usize, surface: u
         const p = chunk.positions[k];
         const n = chunk.normals[k];
         wet = wet or p.y < level;
-        v.* = .{ .pos = .{ p.x, p.y, p.z }, .normal = .{ n.x, n.y, n.z }, .color = paint(chunk, k, surface) };
+        v.* = .{ .pos = .{ p.x, p.y, p.z }, .normal = .{ n.x, n.y, n.z }, .color = paint(chunk, k, surface, p.y - level) };
     }
     if (wet) {
         counts.water += 1;
@@ -463,6 +458,28 @@ pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !C
     for (m.fence_h, 0..) |kind, i| if (kind != cells.FENCE_NONE) try fence(rails, m, i, false, kind, m.open_h[i] != 0, &counts);
     for (m.fence_v, 0..) |kind, i| if (kind != cells.FENCE_NONE) try fence(rails, m, i, true, kind, m.open_v[i] != 0, &counts);
     return counts;
+}
+
+test "terrain separates corner tint, dryness, shoreline and all four verge bits" {
+    const t = std.testing;
+    const chunk = try t.allocator.create(Chunk);
+    defer t.allocator.destroy(chunk);
+    // Half dry, plus the same noise in all three channels.
+    for ([_]f32{ -0.05, 0.05 }) |noise| {
+        chunk.colors[0] = .{ .r = 0.525 + noise, .g = 0.525 + noise, .b = 0.445 + noise, .a = 1 };
+        chunk.weights[0] = .{ .x = 0.88, .y = 1 };
+        chunk.codes[0] = .{ .x = 1, .y = 6 * 256 + 15 };
+        const v = paint(chunk, 0, ground.SURFACE_TREES, -0.75);
+        try t.expectApproxEqAbs(@as(f32, 0.5), v[0], 0.00001);
+        try t.expectApproxEqAbs(1 + noise, v[1], 0.00001);
+        try t.expectEqual(@as(f32, -0.75), v[2]);
+        const data = @as(u32, @intFromFloat(v[3])) - 2;
+        try t.expectEqual(ground.SURFACE_TREES, data & 7);
+        try t.expectEqual(27, (data >> 3) & 31);
+        try t.expectEqual(63, (data >> 8) & 63);
+        try t.expectEqual(63, (data >> 14) & 63);
+        try t.expectEqual(15, data >> 20);
+    }
 }
 
 test "a partial chunk uses the shared terrain corners and a sloped bridge over water" {

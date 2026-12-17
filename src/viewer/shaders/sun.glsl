@@ -24,20 +24,22 @@ float daylight(vec3 toEye, float facing) {
             texture(shadowMap, vec3(q + vec2(-r.x, r.y), depth)) +
             texture(shadowMap, vec3(q + vec2( r.x,-r.y), depth)) +
             texture(shadowMap, vec3(q + vec2( r.x, r.y), depth)));
-    } else if (side <= 3072.0) {
-        const float w[3] = float[](0.25, 0.5, 0.25);
-        for (int y = 0; y < 3; ++y)
-            for (int x = 0; x < 3; ++x) {
-                vec2 uv = q + (vec2(x,y) - 1.0) * (1.13 / side);
-                lit += w[x] * w[y] * texture(shadowMap, vec3(uv, depth));
-            }
     } else {
-        const float w[4] = float[](0.125, 0.375, 0.375, 0.125);
-        for (int y = 0; y < 4; ++y)
-            for (int x = 0; x < 4; ++x) {
-                vec2 uv = q + (vec2(x,y) - 1.5) * (1.15 / side);
-                lit += w[x] * w[y] * texture(shadowMap, vec3(uv, depth));
-            }
+        // A separable 1:2:3:2:1 tent centered continuously on the
+        // receiver. Pair adjacent texels into hardware bilinear taps.
+        // A fractional shift f gives weights 1-f,2-f,3-f,2+f,1+f,f.
+        vec2 cell = q*side - 0.5;
+        vec2 f = fract(cell);
+        vec2 texel = floor(cell) + 0.5;
+        vec2 w[3] = vec2[](3.0-2.0*f, vec2(5.0), 1.0+2.0*f);
+        vec2 uv[3] = vec2[](
+            (texel - 2.0 + (2.0-f)/w[0])/side,
+            (texel + (2.0+f)/w[1])/side,
+            (texel + 2.0 + f/w[2])/side);
+        for (int y = 0; y < 3; ++y)
+            for (int x = 0; x < 3; ++x)
+                lit += w[x].x*w[y].y*texture(shadowMap, vec3(uv[x].x,uv[y].y,depth));
+        lit *= 1.0/81.0;
     }
     return mix(lit, 1.0, smoothstep(0.86, 1.0, edge));
 }
