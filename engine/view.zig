@@ -262,7 +262,11 @@ const Scene = struct {
         if (request == .fresh and !request.fresh.staffed) {
             self.editor.landing(m, &self.orbit);
             self.orbit.distance = 54;
-            self.ui.message("Start with Park HQ under Operations.");
+            if (self.world.isReserve()) {
+                self.orbit.overview();
+                self.ui.panel = .reserve;
+                self.ui.message("Choose an animal to follow or add wildlife to the reserve.");
+            } else self.ui.message("Start with Park HQ under Operations.");
             self.ui.remaining = 6;
         }
     }
@@ -410,6 +414,7 @@ const Scene = struct {
         if (self.graph_version != self.world.input.graph_version) try self.load();
         self.mesh.clear();
         self.orbit.track(self.world);
+        self.ui.range.update(self.world, &self.orbit);
         const info = self.hudInfo();
         if (info.roster) |report| {
             if (report.worker) |worker| self.roster.?.track(&self.orbit, worker);
@@ -671,6 +676,7 @@ const Scene = struct {
     fn move(self: *Scene, dx: f32, dz: f32) void {
         if (self.inspector != null or self.roster != null or (dx == 0 and dz == 0)) return;
         self.cursor = null;
+        self.ui.range.tracking = null;
         self.orbit.pan(dx, dz);
         if (self.editor.active) return self.editor.aim(&park.world.get().map, &self.orbit);
         const target = &self.orbit.target;
@@ -690,6 +696,7 @@ const Scene = struct {
 
     fn dismiss(self: *Scene) void {
         const ui = &self.ui;
+        if (ui.menu == null) ui.range = .{};
         if (ui.menu != null) {
             ui.rebinding = null;
             ui.menu = null;
@@ -706,6 +713,7 @@ const Scene = struct {
     }
 
     fn overviewMode(self: *Scene) void {
+        self.ui.range = .{};
         self.ui.measuring = false;
         while (self.finances != null or self.inspector != null or self.roster != null or self.editor.active or self.ui.panel != .none) self.dismiss();
         self.orbit.follow = null;
@@ -716,8 +724,60 @@ const Scene = struct {
         const ui = &self.ui;
         const w = self.world;
         const settings = &ui.settings;
+        if (!ui.at_title and self.active and w.isReserve()) switch (a) {
+            .report, .advice, .marketing, .paleo, .engineering, .goals, .feedback, .hatch, .build, .advice_action, .category => return true,
+            .select => |choice| {
+                switch (choice.kind) {
+                    .land => if (choice.group(null, null) != .terrain and choice.group(null, null) != .bulldoze) return true,
+                    .building => {
+                        const t = Tools.init(w.catalog.?.data());
+                        if (choice.index >= t.count or !std.mem.eql(u8, w.catalog.?.data().buildings[t.choices[choice.index]].id, "carnivore_feeder")) return true;
+                    },
+                    .egg => return true,
+                }
+            },
+            else => {},
+        };
         if (a != .counsel and a != .scroll and a != .block) ui.counsel.typing = false;
         switch (a) {
+            .census => {
+                if (!w.isReserve()) return true;
+                const open = ui.panel != .reserve;
+                self.overviewMode();
+                if (open) ui.panel = .reserve;
+                ui.scroll = 0;
+            },
+            .reserve => |action| {
+                const result = @import("viewer/reserve.zig").click(&ui.reserve, w, action) catch |err| {
+                    ui.message(@errorName(err));
+                    return true;
+                };
+                switch (result) {
+                    .none => {},
+                    .command => |cmd| w.submit(.{ .wildlife = cmd }) catch |err| ui.message(if (err == error.AnimalLimit) "The island is full." else @errorName(err)),
+                    .follow => |index| return self.activate(.{ .animal = index }),
+                    .stock => |number| {
+                        self.overviewMode();
+                        ui.range.tracking = number;
+                        self.orbit.pitch = 0.38;
+                        self.orbit.distance = 9;
+                    },
+                    .place => |animal| {
+                        self.overviewMode();
+                        ui.range.selected = animal;
+                        ui.range.shelf = if (animal == .dinosaur and w.catalog.?.data().species[animal.dinosaur].diet == .carnivore) .carnivores else .herbivores;
+                    },
+                }
+            },
+            .wild_tool => |tool| {
+                const clear = ui.range.shelf == tool;
+                self.overviewMode();
+                if (!clear) {
+                    if (tool == .terrain) return self.activate(.{ .select = palette.findTool(.raise) });
+                    if (tool == .clear) return self.activate(.{ .select = palette.extraChoice(.bulldoze) });
+                    ui.range.shelf = tool;
+                }
+            },
             .counsel => |action| self.counselAction(action) catch |err| ui.message(@import("viewer/development.zig").reason(err)),
             .file => |action| {
                 files.act(self, action) catch |err| files.report(self, err);
@@ -733,7 +793,7 @@ const Scene = struct {
                             ui.message("Choose a seed in range.");
                             return true;
                         }
-                        self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size, .mode = picker.mode } };
+                        self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size, .mode = picker.mode, .stock = if (picker.mode == .reserve) picker.stock else .normal } };
                         ui.settings.island_size = picker.size;
                         self.persist();
                     },
@@ -919,6 +979,10 @@ const Scene = struct {
                         tools.species = idx;
                     } else tools.index = idx;
                 } else if (idx < @import("viewer/edit.zig").brushes.len) self.editor.index = idx;
+                if (w.isReserve()) {
+                    ui.range.selected = null;
+                    ui.range.shelf = if (construct) .carnivores else if (choice.group(null, null) == .bulldoze) .clear else .terrain;
+                }
                 self.editor.feedback = .ready;
             },
             .animal => |i| {
@@ -1073,9 +1137,14 @@ const Scene = struct {
                 ui.measuring = false;
                 return true;
             }
-            if (self.editor.active or ui.panel != .none or self.orbit.follow != null) self.dismiss() else return self.activate(.menu);
+            if (self.editor.active or ui.panel != .none or self.orbit.follow != null or ui.range.tracking != null or ui.range.shelf != .inspect) self.dismiss() else return self.activate(.menu);
             return true;
         }
+        if (self.world.isReserve()) switch (code) {
+            sdl.SDLK_F4 => return self.activate(.census),
+            sdl.SDLK_F6, sdl.SDLK_F7, sdl.SDLK_F8, sdl.SDLK_N => return true,
+            else => {},
+        };
         // Native menu clicks use semantic actions. Physical bindings follow
         // the park's context (R selects roads, or rotates the held building).
         switch (code) {
@@ -1222,6 +1291,23 @@ const Scene = struct {
         }
         if (ui.at_title or ui.pressed != null or ui.menu != null or self.finances != null or self.roster != null or self.inspector != null) return true;
         const pos = self.terrainPoint() orelse return true;
+        if (button == sdl.SDL_BUTTON_RIGHT and ui.range.selected != null) {
+            const m = &park.world.get().map;
+            const cell = m.cellOf(pos[0], pos[2]);
+            if (cell.x >= 0 and cell.z >= 0 and cell.x < m.n and cell.z < m.n) {
+                const action = ui.range.selected.?.release(self.world, @intCast(cell.x), @intCast(cell.z));
+                self.world.submit(.{ .wildlife = action }) catch |err| {
+                    ui.message(switch (err) {
+                        error.AnimalLimit => "The island is full.",
+                        error.HatchSiteBlocked => "Choose a clear spot on dry ground.",
+                        else => @errorName(err),
+                    });
+                    return true;
+                };
+                ui.message("Animal released.");
+            }
+            return true;
+        }
         if (ui.measuring) {
             if (button == sdl.SDL_BUTTON_RIGHT) return self.activate(.ruler);
             if (button == sdl.SDL_BUTTON_LEFT) {
@@ -1849,6 +1935,7 @@ const Scene = struct {
             }
         }
         if (self.world.research.?.r.digs[0] == null) return error.DigMissing;
+        self.ui.remaining = 0;
         try self.load();
         self.orbit = Orbit.home(self.world, self.orbit.extent);
         try self.draw(true);
@@ -1898,6 +1985,7 @@ const Scene = struct {
         try self.draw(true);
         try self.screen(shot, "before");
         const before = try self.world.digest(init.gpa);
+        const saved_cash = self.world.economy.?.cash;
         const id = self.ui.browser.current;
         if (id == 0) return error.SaveFailed;
         try self.pressButton(.menu);
@@ -1924,7 +2012,71 @@ const Scene = struct {
         try self.enter(init, opts);
         const chosen = try self.world.digest(init.gpa);
         if (!std.mem.eql(u8, &before, &chosen)) return error.LoadFailed;
-        std.debug.print("PASS title seed=12345 tick={d} guests={d} animals={d} staff={d} cash={d} before=continue=load {x}\n", .{ self.world.time.tick, summary.guests, summary.animals, workers, self.world.economy.?.cash, &before });
+        try self.draw(true);
+        try self.pressButton(.dinosaurs);
+        try self.draw(true);
+        const ix = @import("viewer/development.zig").nameOf(self.world.catalog.?.data().species, "edmontosaurus").?;
+        for (0..2) |_| {
+            try self.pressButton(.{ .dev = .{ .incubate = ix } });
+            try self.draw(true);
+        }
+        for (0..@import("building_records.zig").incubation(self.world.catalog.?.data())) |_| try self.world.step();
+        if (self.world.buildings.waiting[ix] != 2) return error.IncubationFailed;
+        try self.draw(true);
+        const offer = hud.Action{ .dev = .{ .sell = .{ .baby = ix } } };
+        try self.pressButton(offer);
+        try self.draw(true);
+        if (self.world.buildings.waiting[ix] != 2) return error.UnconfirmedSale;
+        try self.pressButton(offer);
+        try self.draw(true);
+        if (self.world.buildings.waiting[ix] != 1) return error.ConfirmedSaleFailed;
+        try self.screen(shot, "waiting");
+        try self.pressButton(.{ .dev = .{ .place = ix } });
+        const unit: f32 = @floatCast(park.world.get().map.cellSize());
+        self.cursor = .{ 59.5 * unit, 0, 40.5 * unit };
+        self.applyBrush();
+        if (self.world.buildings.waiting[ix] != 0 or self.ui.panel != .dinosaurs or self.editor.active) return error.ReleaseFailed;
+        try self.draw(true);
+        try self.screen(shot, "released");
+        std.debug.print("PASS title seed=12345 tick={d} guests={d} animals={d} staff={d} cash={d} before=continue=load {x}\n", .{ @as(u64, 1100), summary.guests, summary.animals, workers, saved_cash, &before });
+        try self.leave();
+        try l.draw(self, 0);
+        try self.pressButton(.{ .title = .new });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .island = .{ .mode = .reserve } });
+        try l.draw(self, 0);
+        try self.pressButton(.{ .island = .edit });
+        l.picker.typeSeed("1002");
+        _ = try self.keyboard(sdl.SDLK_RETURN);
+        try l.draw(self, 0);
+        while (l.picker.worker != null) {
+            sdl.SDL_Delay(5);
+            try l.draw(self, 0);
+        }
+        try self.screen(shot, "wild-island");
+        try self.pressButton(.{ .island = .start });
+        try self.enter(init, opts);
+        const census = @import("stock_birth.zig").census(&self.world.population.?.herd);
+        if (!self.world.isReserve() or census.dinosaurs == 0 or census.stock == 0) return error.EmptyReserve;
+        self.ui.remaining = 0;
+        try self.draw(true);
+        try self.screen(shot, "reserve");
+        try self.pressButton(.close);
+        try self.draw(true);
+        try self.pressButton(.{ .wild_tool = .herbivores });
+        try self.draw(true);
+        try self.pressButton(.{ .reserve = .{ .place = .goat } });
+        try self.draw(true);
+        try self.screen(shot, "wildlife");
+        for (0..30) |_| try self.world.step();
+        const wild = try self.world.digest(init.gpa);
+        try files.save(self, .exit, null, "");
+        try self.leave();
+        try l.draw(self, 0);
+        try self.pressButton(.{ .title = .resume_park });
+        try self.enter(init, opts);
+        if (!std.mem.eql(u8, &wild, &try self.world.digest(init.gpa))) return error.ReserveRestore;
+        std.debug.print("PASS reserve {d} dinosaurs and {d} livestock, before=continue {x}\n", .{ census.dinosaurs, census.stock, &wild });
     }
 
     fn pressButton(self: *Scene, action: hud.Action) !void {
@@ -2111,7 +2263,7 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
         const plan = request.fresh;
         var catalog = try @import("catalog.zig").Catalog.defaults(init.gpa);
         defer catalog.deinit();
-        const land = try @import("island.zig").createMode(init.gpa, &catalog, plan.seed, plan.size, plan.mode);
+        const land = try @import("island.zig").start(init.gpa, &catalog, plan.seed, plan.size, plan.mode, plan.stock);
         errdefer init.gpa.free(land.bytes);
         // create already installed the map. The simulation borrows the remaining sections.
         return .{ .source = land.bytes, .world = try sim.Simulation.init(try format.Capture.parse(land.bytes), init.gpa) };

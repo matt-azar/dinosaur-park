@@ -34,7 +34,7 @@ pub const Brush = struct {
         const grass = s.population.?.herd.kernel.grass();
         if (grass.side == 0) return error.OutOfMemory;
         const patch: usize = @intCast(grass.patch);
-        const cost = s.catalog.?.data().settings.cost_grass;
+        const cost = if (s.isReserve()) 0 else s.catalog.?.data().settings.cost_grass;
         const budget: u64 = @intCast(@max(0, economy.cash));
         var selected: std.ArrayList(usize) = .empty;
         defer selected.deinit(s.allocator);

@@ -122,10 +122,15 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
     const action = record.action;
     if (action == .grant and s.progress.mode != .sandbox) return error.SandboxRequired;
     if (s.isReserve()) switch (action) {
-        .expedition, .study, .project, .marketing, .grant, .price, .staff, .open, .borrow, .repay, .hatch, .incubate, .release_hatchling, .sell, .sell_hatchling, .contract => return error.ParkRequired,
-        else => {},
+        .build => |b| if (!std.mem.eql(u8, b.type, "carnivore_feeder")) return error.ParkRequired,
+        .edit => |batch| for (batch) |a| switch (a.tool) {
+            .tree, .giant_tree, .rock, .clear, .raise, .lower, .level, .smooth => {},
+            else => return error.ParkRequired,
+        },
+        .bulldoze, .grass, .demolish, .relocate, .wildlife, .marker => {},
+        else => return error.ParkRequired,
     };
-    const payment = try quote(s, action);
+    const payment = if (s.isReserve()) null else try quote(s, action);
     var landscape: edit.Invoice = .{};
     var event: events.Event = .{ .tick = s.time.tick, .kind = undefined, .id = record.id };
     switch (action) {

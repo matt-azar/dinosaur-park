@@ -12,7 +12,7 @@ const paper = 0xf3e7cb;
 const sand = 0xd8c49a;
 const madder = 0xa8432f;
 
-pub const Action = union(enum) { back, start, edit, previous, next, random, size: u32, mode: @import("../island.zig").Mode };
+pub const Action = union(enum) { back, start, edit, previous, next, random, size: u32, stock: @import("../island.zig").Stock, mode: @import("../island.zig").Mode };
 
 const Profile = struct {
     sizes: [4]u16,
@@ -126,6 +126,7 @@ fn marker(c: anytype, x: f32, y: f32) !void {
 pub const Picker = struct {
     seed: u64 = 7,
     mode: @import("../island.zig").Mode = .park,
+    stock: @import("../island.zig").Stock = .normal,
     size: u32 = 256,
     editing: bool = false,
     selected: bool = false,
@@ -137,6 +138,7 @@ pub const Picker = struct {
     pub fn reset(self: *Picker, seed: u64, size: u32) void {
         self.seed = seed;
         self.mode = .park;
+        self.stock = .normal;
         self.size = size;
         self.editing = false;
         self.selected = false;
@@ -159,6 +161,7 @@ pub const Picker = struct {
             .next => self.seed +|= 1,
             .size => |size| self.size = size,
             .mode => |mode| self.mode = mode,
+            .stock => |v| self.stock = v,
             .edit, .back, .start => {},
         }
     }
@@ -260,11 +263,14 @@ pub const Picker = struct {
         if (self.overflow) {
             try c.text(left, y + 398, "Maximum seed is 18446744073709551615.", 11, madder);
         } else {
-            try c.button(left, y + 389, 163, 31, "Park", .{ .island = .{ .mode = .park } }, self.mode == .park);
-            try c.button(left + 173, y + 389, 163, 31, "Sandbox", .{ .island = .{ .mode = .sandbox } }, self.mode == .sandbox);
-            try c.text(left, y + 432, if (self.mode == .park) "Earn money, research species and develop your park." else "All species and buildings available. Grants enabled.", 12, ink);
+            for ([_][]const u8{ "Park", "Sandbox", "Reserve" }, [_]@import("../island.zig").Mode{ .park, .sandbox, .reserve }, 0..) |label, mode, i|
+                try c.button(left + 114 * f(i), y + 389, 108, 31, label, .{ .island = .{ .mode = mode } }, self.mode == mode);
+            if (self.mode == .reserve) {
+                for ([_][]const u8{ "Wild groups", "Empty", "1,500 animals" }, std.enums.values(@import("../island.zig").Stock), 0..) |label, stock, i|
+                    try c.button(left + 114 * f(i), y + 426, 108, 29, label, .{ .island = .{ .stock = stock } }, self.stock == stock);
+            } else try c.centered(left, y + 432, 336, if (self.mode == .park) "Earn money, research species and develop your park." else "All species and buildings available. Grants enabled.", 12, ink);
         }
-        try c.button(left, y + 463, 336, 41, "Start park", .{ .island = .start }, true);
+        try c.button(left, y + 463, 336, 41, if (self.mode == .reserve) "Start reserve" else "Start park", .{ .island = .start }, true);
     }
 };
 

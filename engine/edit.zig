@@ -102,6 +102,10 @@ pub fn line(s: *Simulation, req: Line) !Invoice {
 
 fn finish(s: *Simulation, draft: *Draft, road_banks: u64) !Invoice {
     var cost: Invoice = .{};
+    if (s.isReserve()) {
+        try draft.publish(s);
+        return .{};
+    }
     if (s.economy) |*e| {
         var original = try Grid.restore(s.allocator, s.input.map);
         defer original.deinit();

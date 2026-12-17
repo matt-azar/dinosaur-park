@@ -263,7 +263,7 @@ pub const Simulation = struct {
             if (self.catalog != null) {
                 try @import("marketing.zig").advance(self);
                 try @import("progress.zig").advance(self);
-                try @import("advisers.zig").advance(self);
+                if (!self.isReserve()) try @import("advisers.zig").advance(self);
             }
             command.activity(self, routes, stats);
         } else {

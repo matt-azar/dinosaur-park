@@ -52,7 +52,7 @@ const Text = []const u8;
 const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, controls };
-pub const Panel = enum { none, journal, notices, advice, marketing, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
+pub const Panel = enum { none, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
@@ -96,6 +96,9 @@ pub const Action = union(enum) {
     report,
     advice,
     marketing,
+    census,
+    reserve: @import("reserve.zig").Action,
+    wild_tool: @import("range.zig").Tool,
     counsel: @import("counsel.zig").Action,
     journal,
     gate,
@@ -149,6 +152,8 @@ pub const Ui = struct {
     pressed: ?Action = null,
     panel: Panel = .none,
     counsel: @import("counsel.zig").Ui = .{},
+    reserve: @import("reserve.zig").Ui = .{},
+    range: @import("range.zig").State = .{},
     dev: @import("development.zig").State = .{},
     max_scroll: ?usize = null,
     topic: u8 = 0,
@@ -215,7 +220,7 @@ pub const Canvas = struct {
     height: f32,
     inset: f32 = 0,
 
-    fn besideDock(c: Canvas) Canvas {
+    pub fn besideDock(c: Canvas) Canvas {
         var window = c;
         window.inset = if (c.ui.settings.labels) 152 else 50;
         return window;
@@ -953,10 +958,11 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                 if (info.editing) |sel| {
                     if (!ui.has_cursor) _ = try reticle(c, sel.feedback);
                 }
-                try @import("palette.zig").draw(c, info, w, tools);
+                if (w.isReserve()) try @import("range.zig").draw(c, info, w, tools) else try @import("palette.zig").draw(c, info, w, tools);
                 if (ui.measuring) try park_hud.measure(c);
                 switch (ui.panel) {
                     .none => {},
+                    .reserve => try @import("reserve.zig").draw(c.besideDock(), w),
                     .dinosaurs => try @import("hatchery.zig").draw(c.besideDock(), w),
                     .feedback => try @import("report.zig").feedback(c, w),
                     .report => try @import("report.zig").draw(c, w),

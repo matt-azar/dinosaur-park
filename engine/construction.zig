@@ -75,7 +75,7 @@ pub fn available(s: *const Simulation, index: u16) !void {
     if (b.unique) for (s.buildings.rows.items) |e| {
         if (e.kind == index) return error.DuplicateBuilding;
     };
-    try s.economy.?.check(.{ .category = .construction, .amount = @import("economy.zig").buildCost(data, &s.buildings, index) });
+    if (!s.isReserve()) try s.economy.?.check(.{ .category = .construction, .amount = @import("economy.zig").buildCost(data, &s.buildings, index) });
 }
 pub fn build(s: *Simulation, req: Build) !u32 {
     const data = try definitions(s);

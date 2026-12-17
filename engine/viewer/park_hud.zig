@@ -44,7 +44,13 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     const x = c.width - 166;
     try c.plate(10, 10, if (info.can_build) 510 else 337, 48);
     _ = try icon(c, 18, 18, 34, 32, "ui_menu", "", .menu, false);
-    if (info.can_build) {
+    if (world != null and world.?.isReserve()) {
+        const s = world.?;
+        const n = @import("../stock_birth.zig").census(&s.population.?.herd);
+        try c.button(56, 18, 151, 32, try print(&buf, "{d} animals", .{n.dinosaurs + n.stock}), .census, c.ui.panel == .reserve);
+        try @import("report.zig").clock(c, s, 213, 21, 215);
+        try c.centered(430, 26, 81, try print(&buf, "{d} eggs", .{n.eggs}), 12, teal);
+    } else if (info.can_build) {
         const cash = info.cash orelse 0;
         try c.button(56, 18, 91, 32, hud.dollars(&money, cash, 87), .{ .key = 'f' }, false);
         if (world) |w| {
@@ -94,6 +100,15 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
     const stride = @min(34, @floor((c.height - 208) / 14));
     const h = stride * 14 + 12;
     const y = @max(64, @floor((c.height - h) * 0.33));
+    if (world != null and world.?.isReserve()) {
+        try c.plate(10, 64, w + 16, 148);
+        _ = try icon(c, 18, 72, w, 30, if (labels) "ui_collapse" else "ui_expand", "", .labels, false);
+        for ([_]Window{ .{ "ui_dinos", "Reserve", .census }, .{ "ui_journal", "Journal", .journal }, .{ "ui_notices", "Notifications", .notices } }, 0..) |item, i| {
+            const top = 106 + f(i) * 34;
+            if (try icon(c, 18, top, w, 30, item[0], if (labels) item[1] else "", item[2], false)) try tip(c, w + 34, top, item[1]);
+        }
+        return;
+    }
     if (!info.can_build) {
         try c.plate(10, 68, w + 16, 48);
         _ = try icon(c, 18, 76, w, 32, "ui_journal", if (labels) "Journal" else "", .journal, ui.panel == .journal);
