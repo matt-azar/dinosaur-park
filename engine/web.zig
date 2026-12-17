@@ -17,7 +17,7 @@ var renderer: gpu.Renderer = .{};
 var last: f64 = 0;
 var sample: f64 = 0;
 var frames: u32 = 0;
-var text: [256]u8 = undefined;
+var text: [sdl.text_capacity]u8 = undefined;
 extern "browser" fn problem(ptr: [*]const u8, len: usize) void;
 fn fail(err: anyerror) bool {
     const name = @errorName(err);
@@ -78,6 +78,9 @@ fn initialize(width: u32, height: u32, starter: bool, showcase: bool) !void {
 export fn resize(width: u32, height: u32) void {
     sdl.window.width = @intCast(width);
     sdl.window.height = @intCast(height);
+}
+export fn inputCapacity() usize {
+    return text.len;
 }
 export fn inputBuffer() usize {
     return @intFromPtr(&text);

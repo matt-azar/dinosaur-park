@@ -4,11 +4,14 @@ const scan = 0x40000000
 const special = {
   Backspace: 8, Tab: 9, Enter: 13, Escape: 27, Delete: 127, Space: 32,
   ArrowRight: scan + 79, ArrowLeft: scan + 80, ArrowDown: scan + 81, ArrowUp: scan + 82,
-  Home: scan + 74, End: scan + 77, PageUp: scan + 75, PageDown: scan + 78,
-  NumpadEnter: scan + 88, NumpadAdd: scan + 87, NumpadSubtract: scan + 86,
+  Pause: scan + 72, Insert: scan + 73, Home: scan + 74, End: scan + 77, PageUp: scan + 75, PageDown: scan + 78,
+  NumpadDivide: scan + 84, NumpadMultiply: scan + 85, NumpadSubtract: scan + 86,
+  NumpadAdd: scan + 87, NumpadEnter: scan + 88, Numpad0: scan + 98, NumpadDecimal: scan + 99,
   ControlLeft: scan + 224, ControlRight: scan + 228, ShiftLeft: scan + 225,
   ShiftRight: scan + 229, AltLeft: scan + 226, AltRight: scan + 230, CapsLock: scan + 57,
+  MetaLeft: scan + 227, MetaRight: scan + 231,
 }
+for (let i = 1; i <= 9; i++) special['Numpad' + i] = scan + 88 + i
 for (let i = 1; i <= 12; i++) special['F' + i] = scan + 57 + i
 function keyCode(e) {
   if (special[e.code]) return special[e.code]
@@ -26,22 +29,30 @@ export function controls(canvas, files, warn) {
   const select = document.querySelector('input[type=file]')
   function event(type, code = 0, flags = 0, x = 0, y = 0, dx = 0, dy = 0, repeat = false, text = '') {
     if (!engine || inactive) return
-    const buf = new Uint8Array(engine.memory.buffer, engine.inputBuffer(), 256)
-    const length = text ? encoder.encodeInto(text, buf).written : 0
+    let length = 0
+    if (text) {
+      const buf = new Uint8Array(engine.memory.buffer, engine.inputBuffer(), engine.inputCapacity())
+      const { read, written } = encoder.encodeInto(text, buf)
+      if (read !== text.length) return warn('The text is too long to paste. Shorten it and try again.')
+      length = written
+    }
     engine.input(type, code, flags, x, y, dx, dy, repeat, length)
   }
   function key(e, down) {
     const code = keys.get(e.code) || keyCode(e)
-    if (!code || e.isComposing) return
-    if (down && (e.ctrlKey || e.metaKey) && code === 118) return // browser paste event
-    if (down && !e.repeat) keys.set(e.code, code)
+    if (e.isComposing) return
+    const typing = down && engine.typing()
+    const character = typing && [...e.key].length === 1 &&
+      (!(e.ctrlKey || e.metaKey || e.altKey) || e.getModifierState('AltGraph'))
+    if (!code && !character) return
+    if (typing && (e.ctrlKey || e.metaKey) && code === 118) return // browser paste event
+    if (code && down && !e.repeat) keys.set(e.code, code)
     if (!down) keys.delete(e.code)
     e.preventDefault()
     if (down) speakers.resume()
     if (down && code === 27) lastEscape = performance.now()
-    event(down ? 1 : 0, code, mods(e), 0, 0, 0, 0, e.repeat)
-    if (down && engine.typing() && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1)
-      event(7, 0, mods(e), 0, 0, 0, 0, false, e.key)
+    if (code) event(down ? 1 : 0, code, mods(e), 0, 0, 0, 0, e.repeat)
+    if (character) event(7, 0, mods(e), 0, 0, 0, 0, false, e.key)
   }
   function unlocked() {
     if (locked && !freeLook) warn('Mouse capture is unavailable. Move inside the game to look around.')
@@ -74,8 +85,8 @@ export function controls(canvas, files, warn) {
     try {
       if (!file.name.toLowerCase().endsWith('.save')) throw new Error('Choose an exported .save park.')
       if (file.size > 128 * 1024 * 1024) throw new Error('This save exceeds the browser import limit.')
-      // Never shadow packaged starter/showcase files. Leave enough room for
-      // a complete UTF-8 path inside the event queue's 256-byte text slot.
+      // Never shadow packaged starter/showcase files. Keep the full UTF-8
+      // path under 256 bytes for the launcher's path buffer.
       const label = file.name.slice(0, -5).replace(/[\\/]/g, '_')
       const path = 'imports/' + [...label].slice(0, 60).join('') + '.save'
       files.add(path, new Uint8Array(await file.arrayBuffer()))
@@ -107,9 +118,14 @@ export function controls(canvas, files, warn) {
       canvas.addEventListener('paste', e => {
         if (!engine.typing()) return
         e.preventDefault()
-        event(7, 0, 0, 0, 0, 0, 0, false, e.clipboardData.getData('text'))
+        event(7, 0, 0, 0, 0, 0, 0, false, e.clipboardData.getData('text').replace(/[\r\n\t]+/g, ' '))
       })
-      canvas.addEventListener('pointermove', e => pointer(e, 2))
+      canvas.addEventListener('pointermove', e => {
+        // With one button held, further presses and releases arrive as
+        // pointermove. In particular left click must still work while aiming.
+        if (e.button < 0) pointer(e, 2)
+        else pointer(e, e.buttons & [1, 4, 2, 8, 16][e.button] ? 3 : 4)
+      })
       canvas.addEventListener('pointerdown', e => pointer(e, 3))
       canvas.addEventListener('pointerup', e => pointer(e, 4))
       canvas.addEventListener('pointercancel', blur)

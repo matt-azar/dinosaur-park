@@ -123,7 +123,9 @@ export function renderer(canvas, files, shaders) {
   function configure(scale, msaa, glow) {
     const w = Math.max(1, Math.round(gl.drawingBufferWidth * scale))
     const h = Math.max(1, Math.round(gl.drawingBufferHeight * scale))
-    const count = msaa === 0 ? 0 : samples.find(n => n <= 2 * msaa) || samples.at(-1) || 0
+    // Match the desktop fallback. Use a lower supported count or FXAA
+    // instead of forcing a 4x render target when the player chose 2x.
+    const count = samples.find(n => n <= 2 * msaa) || 0
     composite = scale !== 1 || !!msaa || !!glow
     if (!composite) return
     options[0] = glow

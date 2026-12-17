@@ -133,7 +133,9 @@ var keyboard: [512]bool = @splat(false);
 var modifiers: u16 = 0;
 var buttons: u32 = 0;
 var queue: [256]SDL_Event = undefined;
-var texts: [queue.len][256:0]u8 = undefined;
+// The longest editable text is a complete scenario briefing.
+pub const text_capacity = 640;
+var texts: [queue.len][text_capacity:0]u8 = undefined;
 var first: usize = 0;
 var last: usize = 0;
 var clipboard: [4096:0]u8 = @splat(0);
