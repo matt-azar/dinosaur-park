@@ -278,7 +278,7 @@ pub const Store = struct {
     // Serialize name selection and replacement across viewers of one
     // profile. Readers always see one complete generation of each file.
     fn lock(self: Store) !Io.File {
-        return self.dir.createFile(self.io, ".slots.lock", .{ .truncate = false, .lock = .exclusive, .resolve_beneath = true });
+        return @import("desktop_lock.zig").acquire(self.dir, self.io, ".slots.lock");
     }
 
     pub fn put(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, name: Text, summary: Summary, data: Text) !Info {

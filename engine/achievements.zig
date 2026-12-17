@@ -182,7 +182,7 @@ pub const State = struct {
         return book;
     }
     pub fn save(self: *State, a: std.mem.Allocator, io: std.Io, dir: std.Io.Dir) !void {
-        const writer = try dir.createFile(io, ".achievements.lock", .{ .truncate = false, .lock = .exclusive, .resolve_beneath = true });
+        const writer = try @import("desktop_lock.zig").acquire(dir, io, ".achievements.lock");
         defer writer.close(io);
         const saved = try load(a, io, dir);
         self.merge(&saved);
