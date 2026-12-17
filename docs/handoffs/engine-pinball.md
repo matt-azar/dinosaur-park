@@ -1,5 +1,5 @@
 # Office pinball · item 108
-Status: open
+Status: done
 
 ## Done
 
@@ -21,6 +21,19 @@ Orbit Rex is a new space-themed table. No Windows game code or artwork is includ
 
 Three table tests cover frame-rate independence, pause, contact with a moving bat, multiball, early saves, tilt and game over. A profile test covers an older open window attempting to overwrite a higher score. Desktop and WebAssembly both compile through the regular viewer path. The real Chromium and Linux visits opened the table from the desk. A 42-second, 1440 × 1080 capture of the Linux game includes the plunger, flippers, scoring and multiball. It used X11 input and the game’s stereo mixer. `39c53afa` also keeps park remapping from intercepting the table's shortcuts.
 
+### Office save transfer on December 17
+
+A Linux package ran inside a fresh home with a read-only installation, no checkout, no networking and no personal profile. It opened the desk, fired the ball, displayed Help, minimized, resumed, wrote a best of 1,020 and saved the park. The Windows package under Wine continued that park and wrote a best of 5,230. Chromium then imported the Windows save through **Load park**, reached 5,120 on the CRT and exported a new quick save. The original Linux profile opened the export at the same desk and correctly retained its own 1,020 record. High scores are private preferences. Each exported park passed the CLI integrity and round-trip checks.
+
+| Leg | Park tick | File SHA-256 prefix |
+| --- | ---: | --- |
+| Linux | 41,397 | `ba4456f529e4abd2` |
+| Windows under Wine | 41,516 | `b1a207898c150ae3` |
+| Chromium | 41,548 | `b1517d8d425dd9c7` |
+| Linux again | 41,677 | `da9bf5fea224f2bd` |
+
+To repeat, press F at the HQ desk, choose **Pinball**, launch with Space and flip using the arrows. Use F1 for Help. Escape returns to the game and Escape again minimizes it. Restore it in the taskbar. Stand up and save the park before transferring it.
+
 ## Left
 
-Confirm the live table in the final packages with the rest of the HQ controls.
+Native Windows, Intel Mac, Apple Silicon and hosted web checks are included in the general platform work.

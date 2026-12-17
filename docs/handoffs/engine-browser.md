@@ -59,6 +59,10 @@ Temporary Linux profiles on December 17 used the same packaged assets with the s
 
 The Firefox profile first refused WebGL 2 on the virtual display, and the game explained the graphics requirement. WebKitGTK with no Ogg decoder reported the missing sound support. A partial GStreamer setup with Ogg but no deinterleaver left `decodeAudioData` pending even after 23 seconds. In the same setup with the new per-clip timeout, the warning appeared after 10 seconds and the game reached the title at 12.69 seconds. Staffed park rendered 6,468 sampled colors and saved successfully. A separate JavaScript check covered normal PCM generation and a delayed decode completing after its partner failed.
 
+### Office on three platforms
+
+The [office transfer](engine-pinball.md#office-save-transfer-on-december-17) exercised real Linux, Windows under Wine and Chromium sessions. The browser imported a saved visit to the desk, played Orbit Rex, kept its own high score in IndexedDB and exported a usable park to Linux.
+
 ### Exercise editor
 
 `ca47607c` lets the Data editor paste a complete 32 KiB section without increasing each slot in the input queue. On a packaged site in Chromium the Red Ink layout began at 713 bytes. The check copied it, pasted a reformatted 1,200-byte value with tabs and CRLF, then compared all 151 lines after whitespace normalization. Trying a 32,769-byte paste preserved the draft. A multiline title became “Étude 3” on one line. After Apply, Copy design and Save as new, a full refresh showed the practice. Its 2,831-byte JSON matched the edited design apart from the new variant number. The SDL queue test covers several simultaneous full sections, a dropped file, UTF-8 and buffer reuse.
