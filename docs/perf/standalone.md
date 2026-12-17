@@ -24,6 +24,16 @@ Both islands use seed 12345 and a side length of 192 cells. Keep the same saves 
 
 On December 17 the park reached exactly 1,000 guests at tick 4,185. The 408 parties paid $248,625 in admissions, made 444 purchases, received 705 services and viewed exhibits 1,916 times. Both fixtures reproduced byte for byte and passed a save and reload check. Ticket sales and service volumes help distinguish a live park from a crowd posing for the camera.
 
+## Run an installed Linux build
+
+Copy [measure.py](../../tools/standalone/measure.py), `park.save` and `reserve.save` to the test system. Extract the trusted Linux archive and run the following with Python 3.11 or newer. The game reads the artwork from that installation. The first path contains `DinosaurPark.sh`, the second the two test saves. Choose a new results directory.
+
+```sh
+python3 measure.py "/path/to/extracted game" "/path/to/test saves" results --quality medium
+```
+
+The script uses a temporary profile and takes the shared GPU lock for each of the four windows. Let them run in the foreground. It requests 1280 × 720 pixels. Add `--size 932x1005` to reproduce the original window dimensions where the compositor permits it. The log includes the actual dimensions and presentation mode. The script checks population, models, elapsed simulation time and frame statistics against the raw files. Keep `summary.csv`, the four logs and frame CSVs together. The summary includes the executable and checkpoint hashes. A successful run records measurements even if the hardware misses a performance target.
+
 ## Reproduce a run
 
 Use a clean profile and the full model pack. Keep a common shader cache and window size. Run on an idle machine. The following commands use the `work` directory above. A release build can substitute its `park-view` executable for `engine/view.sh`.
