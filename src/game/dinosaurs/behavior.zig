@@ -297,11 +297,11 @@ pub const Routine = struct {
             },
             else => {},
         }
-        const dry = d.thirst > 0.55;
+        const dry = d.thirst > @as(f64, if (habits.nightRest(self)) 0.8 else 0.55);
         const first = dry and (d.thirst >= d.hunger or d.thirst > 0.8);
         if (first and try self.goDrink()) return;
-        const hunt_from: f64 = if (d.has(sp.CARNIVORE) and self.turn.batch.kernel.env.reserve and self.turn.batch.ecology.species.len != 0) 0.15 else 0.5;
-        if (d.hunger > hunt_from) {
+        const hungry = habits.wantsFood(self);
+        if (hungry) {
             if (d.has(sp.CARNIVORE)) {
                 if (try water.meal(self) or try self.goHunt() or flight.venture(self) or try social.raid(self)) return;
             } else if (try self.goPlants()) return;
@@ -309,7 +309,7 @@ pub const Routine = struct {
         if (dry and !first and try self.goDrink()) return;
         if (try @import("../wildlife/wild_fence.zig").testFence(self)) return;
         if (state(d) != .idle) return;
-        if (d.has(sp.CARNIVORE) and try @import("hunting_select.zig").prowl(self)) return;
+        if (hungry and d.has(sp.CARNIVORE) and try @import("hunting_select.zig").prowl(self)) return;
         if (habits.timeToRest(self)) return habits.seekBed(self);
         if (try water.idle(self) or try social.leisure(self)) return;
         const trait = self.plan.wild.temperament(d.number);
@@ -376,7 +376,7 @@ pub const Routine = struct {
     }
 
     pub fn rest(self: *Routine) void {
-        const night = self.turn.batch.kernel.env.dark and !self.plan.wild.kind.profile().night;
+        const night = habits.nightRest(self);
         const seconds = if (night) self.rng.range(40, 70) else self.rng.range(14, 24);
         const easygoing = self.plan.wild.temperament(self.d.number) == .easygoing;
         pause(self.plan, self.d, .doze, if (easygoing) seconds * 1.5 else seconds);
@@ -505,6 +505,9 @@ pub const Routine = struct {
 
     fn goHunt(self: *Routine) !bool {
         const prey = hunting.nearest(self.turn.batch, self.d, self.plan, self.region) orelse return false;
+        // A peckish raptor follows a distant Thescelosaurus before it
+        // settles for livestock. A carcass or a local dinosaur still wins.
+        if (prey.kind == .alive and self.d.hunger <= 0.5 and try @import("hunting_select.zig").prowl(self)) return true;
         if (!try self.routeTo(prey.cell, if (prey.living()) .hunt else .to_food)) return false;
         prey.choose(self.d, self.plan);
         if (prey.living()) self.turn.stats.hunts += 1;

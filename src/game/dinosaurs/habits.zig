@@ -5,19 +5,40 @@ const Routine = @import("behavior.zig").Routine;
 const sp = park.spatial;
 const Cell = park.map.Cell;
 
+fn localTime(r: *Routine) f64 {
+    const d = r.d;
+    // Derive the offset from the hatch number so a restart or rename can't
+    // synchronize the entire herd. Keep it out of the movement stream.
+    var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), 0, 0x646179);
+    return r.turn.batch.ecology.day_fraction + rng.range(-0.045, 0.045);
+}
+
+pub fn nightRest(r: *Routine) bool {
+    const b = r.turn.batch;
+    return b.kernel.env.reserve and b.kernel.env.dark and !r.plan.wild.kind.profile().night;
+}
+
+pub fn wantsFood(r: *Routine) bool {
+    const b = r.turn.batch;
+    if (nightRest(r)) return r.d.hunger > 0.75;
+    if (b.ecology.species.len == 0) return r.d.hunger > 0.5;
+    if (r.d.has(sp.CARNIVORE)) return r.d.hunger > @as(f64, if (b.kernel.env.reserve) 0.15 else 0.5);
+    if (r.d.hunger > 0.5) return true;
+    if (r.d.hunger <= 0.32) return false;
+    const t = localTime(r);
+    return t < 0.29 or (t > 0.66 and t < 0.89);
+}
+
 pub fn timeToRest(r: *Routine) bool {
     const b = r.turn.batch;
     const d = r.d;
     if (r.plan.fatigue > 0.84) return true;
     if (b.ecology.species.len == 0) return false;
     const nocturnal = b.kernel.env.reserve and r.plan.wild.kind.profile().night;
-    if (b.kernel.env.dark and !nocturnal and d.thirst < 0.7 and d.hunger < 0.7) return true;
+    if (nightRest(r)) return true;
     if (r.plan.fatigue <= 0.24) return false;
     if (b.ecology.storm) return true;
-    // Derive the offset from the hatch number so a restart or rename can't
-    // synchronize the entire herd. Keep it out of the movement stream.
-    var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), 0, 0x646179);
-    const t = b.ecology.day_fraction + rng.range(-0.045, 0.045);
+    const t = localTime(r);
     if (nocturnal) return t > 0.30 and t < 0.75;
     return (t > 0.36 and t < 0.62) or (t > 0.89 and !d.has(sp.CARNIVORE));
 }
@@ -52,7 +73,7 @@ pub fn returnToPost(r: *Routine) !bool {
 fn nearbyBeds(r: *Routine, here: Cell, beds: *[12]Cell) []const Cell {
     const b = r.turn.batch;
     const w = &r.plan.wild;
-    if (b.ecology.species.len == 0 or b.ecology.species[w.species].social[0] <= 1) return &.{};
+    if (b.ecology.species.len == 0 or (!b.kernel.env.reserve and b.ecology.species[w.species].social[0] <= 1)) return &.{};
     var count: usize = 0;
     var nearby = b.kernel.index.near(r.d.x, r.d.z, 24 * r.g.cell());
     // Only sampled on choosing a new site. Bound dense releases too.
@@ -144,7 +165,7 @@ test "a herd returns to nearby distinct beds, a hunter revisits its post and nei
     defer catalog.deinit();
     const species = catalog.data().species;
     const social = for (species, 0..) |def, i| {
-        if (def.social[0] > 1 and !def.aquatic) break i;
+        if (def.social[0] == 1 and !def.aquatic) break i;
     } else unreachable;
     var saved = std.Io.Writer.Allocating.init(t.allocator);
     defer saved.deinit();
@@ -170,6 +191,17 @@ test "a herd returns to nearby distinct beds, a hunter revisits its post and nei
         var turn = ai.Turn{ .batch = &b };
         var animal = Routine.init(&turn, i, b.kernel.dino_region.items[i], 1);
         try t.expect(timeToRest(&animal));
+        animal.d.hunger = 0.72;
+        try t.expect(!wantsFood(&animal));
+        animal.d.hunger = 0.76;
+        try t.expect(wantsFood(&animal));
+        b.kernel.env.dark = false;
+        animal.d.hunger = 0.4;
+        b.ecology.day_fraction = 0.1;
+        try t.expect(wantsFood(&animal));
+        b.ecology.day_fraction = 0.5;
+        try t.expect(!wantsFood(&animal));
+        b.kernel.env.dark = true;
         try seekBed(&animal);
         remembered = animal.plan.bed;
         try t.expect(remembered >= 0 and remembered != first and distanceSquared(cell(&animal, remembered), cell(&animal, first)) <= 16);

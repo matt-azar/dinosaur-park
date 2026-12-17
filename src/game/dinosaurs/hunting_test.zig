@@ -334,7 +334,11 @@ test "reserve hunters seek natural quarry, pass up scarce pigs, and still scaven
     defer park.world.shutdown();
     var data = try @import("../../integration/catalog.zig").Catalog.defaults(testing.allocator);
     defer data.deinit();
-    var b = try paddock();
+    const width = 64;
+    _ = try fixture.habitat(width);
+    var b = try Batch.empty(&.{});
+    b.kernel.kinds[sp.GOAT] = .{ .walk = 1, .run = 3.5, .mature = 3, .alarm = 14 };
+    b.kernel.kinds[sp.PIG] = b.kernel.kinds[sp.GOAT];
     defer b.deinit();
     const k = b.kernel;
     k.env.reserve = true;
@@ -348,7 +352,7 @@ test "reserve hunters seek natural quarry, pass up scarce pigs, and still scaven
     };
     b.plans[id].food_kg = 15;
     for (0..10) |i| {
-        var d = fixture.at(11, @intCast(i + 2));
+        var d = fixture.at(52, @intCast(i + 2));
         d.number = @floatFromInt(i + 2);
         _ = try b.add(d, .{ .wild = .{ .species = quarry, .kind = .thescelosaurus } });
     }
@@ -358,14 +362,20 @@ test "reserve hunters seek natural quarry, pass up scarce pigs, and still scaven
         stock.number = @floatFromInt(100 + i);
         _ = try b.stock.add(stock, .{});
     }
-    b.begin(1, @import("../../integration/clock.zig").TICK);
+    k.dinoRow(id).hunger = 0.35;
+    // Ten eligible Thescelosaurus 100 m away, a goat just 4 m away.
+    // Exercise the actual meal decision before testing the fallback cases.
+    _ = try run(&b, 8);
+    try equal(ai.State.patrol, ai.state(k.dinoRow(id)));
+    try equal(4 * width + 52, b.plans[id].goal);
+    try equal(-1, k.dinoRow(id).target);
+    for (1..11) |i| k.dinoRow(i).x = fixture.at(11, 4).x;
+    b.begin(2, @import("../../integration/clock.zig").TICK);
     select.count(&b);
     var turn = ai.Turn{ .batch = &b };
     var r = ai.Routine.init(&turn, id, k.dino_region.items[id], 1);
     r.d.hunger = 0.35;
-    try expect(try select.prowl(&r));
-    try equal(ai.State.patrol, ai.state(r.d));
-    try equal(4 * side + 11, r.plan.goal);
+
     try equal(.quarry, select.pick(&b, r.d, r.plan, r.region).?.kind);
     // With no eligible dinosaur in reach a common goat can still be taken.
     b.ecology.totals[quarry] = 9;

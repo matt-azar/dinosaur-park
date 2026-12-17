@@ -167,7 +167,13 @@ pub fn prowl(actor: *@import("behavior.zig").Routine) !bool {
             best = target.cell;
         }
     }
-    if (!try actor.routeTo(best orelse return false, .patrol)) return false;
+    const goal = best orelse return false;
+    if (@import("behavior.zig").state(d) == .patrol and !p.route.empty()) {
+        const endpoint = actor.center(p.goal);
+        const toward = actor.center(goal);
+        if (an.hyp(toward.x - endpoint.x, toward.z - endpoint.z) < 30) return true;
+    }
+    if (!try actor.routeTo(goal, .patrol)) return false;
     if (d.hunger > 0.8) p.patrol_post = -1;
     return true;
 }

@@ -21,18 +21,23 @@ const entrances = [_]dinos.Feeder{
 };
 
 pub fn exhibit() !*map.Map {
+    const m = try habitat(side);
+    try expect(m.setCell(inside, map.BUILT, 0, 0, 0, false));
+    try expect(m.setCell(pond, map.WATER, 0, 0, 0, false));
+    return m;
+}
+
+pub fn habitat(comptime width: usize) !*map.Map {
     const world = park.world.get();
     world.seed = 876;
     const m = &world.map;
     var heights = park.storage.host.PackedFloat32Array.init();
     defer heights.deinit();
-    heights.resize((side + 1) * (side + 1));
-    try expect(m.setHeights(&heights, side, 2));
-    const empty: [side * side]u8 = @splat(0);
-    const deck: [side * side]f32 = @splat(0);
-    try expect(m.setCells(side, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
-    try expect(m.setCell(inside, map.BUILT, 0, 0, 0, false));
-    try expect(m.setCell(pond, map.WATER, 0, 0, 0, false));
+    heights.resize((width + 1) * (width + 1));
+    try expect(m.setHeights(&heights, width, 2));
+    const empty: [width * width]u8 = @splat(0);
+    const deck: [width * width]f32 = @splat(0);
+    try expect(m.setCells(width, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
     return m;
 }
 
