@@ -10,3 +10,5 @@ Who is working on what, so two agents never edit the same files at once. Every a
 Line format: `- YYYY-MM-DD · name · item and area · files · handoff`
 
 ## Claimed
+
+- 2026-12-17 · Codex@dellpc · item-116 Living Paleoart graphics pass · src/presentation/, src/viewer/shaders/, src/web/renderer.mjs, src/view.zig, data/models.py, docs/art-direction.md, docs/engine-changes.md, CLAUDE.md · docs/handoffs/graphics-pass.md
