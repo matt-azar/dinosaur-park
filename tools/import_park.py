@@ -32,7 +32,7 @@ def normalize(src):
     if v <= 7:
         fee = (3 * fee + 1) // 2
     prices = [dict(key=k, value=p * (2 if v <= 3 else 1)) for k, p in game.get("prices", {}).items()]
-    out = dict(n=n, seed=game["seed"] % (1 << 64), tick=tick, reserve=game.get("reserve", False),
+    out = dict(n=n, seed=game.get("seed", -1) % (1 << 64), tick=tick, reserve=game.get("reserve", False),
                open=not game.get("closed", False), money=game["money"], fee=fee, prices=prices,
                child=game.get("child_ticket", .5), senior=game.get("senior_ticket", .75),
                goals=src["events"].get("completed", []), completed=research.get("completed", 0),

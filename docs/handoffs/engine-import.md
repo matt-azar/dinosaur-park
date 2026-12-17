@@ -10,7 +10,11 @@ Status: done
 
 The bundled v10 showcase retained 161 buildings and 30 dinosaurs. A v8 park retained 43 buildings including two successful expansions, 31 dinosaurs, 36 livestock, a four-egg nest, 100 reviews, seven objectives, eight completed digs, five studies and 12 technologies. A v8 reserve retained 94 dinosaurs, 35 livestock and 16 ruins. A v9 autosave retained 109 buildings and its closed gate. The four files advanced 900 ticks each, saved again and reopened. Real park data stays outside the repo.
 
+The historical [v2 park](../../tests/fixtures/v2_park.json) loaded with 23 buildings and five dinosaurs and passed 900 additional ticks and checkpoint verification. The bundled v10 showcase produced the same bytes before and after the v2 repair.
+
 ## Choices made
+
+For saves predating seed storage, use the shipping default of -1 represented as unsigned bits. A 96-cell save gains that size in its embedded catalog only. For parks predating studies, restore missing prerequisite studies and their minimum required genomes. New island sizes and the production progression rules stay unchanged.
 
 This is an offline utility. The engine, runtime dependency graph and normal save format stay independent. Build from the repository root with Zig 0.17.1 and run with Python 3.9 or later. Use a fresh directory for the sample commands.
 
@@ -39,4 +43,4 @@ The installed Linux player passed offscreen checks on all four imports. In a dis
 
 ## Left
 
-The archived v2 fixture in `tests/fixtures/v2_park.json` lacks a seed and uses an unsupported 96-cell island. The converter currently rejects it. Other early saves, damaged or highly modified parks, and other desktop platforms remain unverified. No automatic conversion on startup. The separate converter remains optional for distribution.
+Other early saves, damaged or highly modified parks, and other desktop platforms remain unverified. No automatic conversion on startup. The separate converter remains optional for distribution.

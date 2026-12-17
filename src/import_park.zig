@@ -268,6 +268,25 @@ fn progress(s: *Simulation, in: Input) !void {
             r.species[index].genome = @max(r.species[index].genome, data.settings.hatch_genome);
         }
         for (data.paleo, 0..) |study, i| r.studied[i] = if (study.species) |id| r.species[try find(data.species, id)].genome >= data.settings.hatch_genome else true;
+        // A pre-study park can own a species whose prerequisite chain
+        // was introduced later. Restore only the missing prerequisites.
+        var changed = true;
+        while (changed) {
+            changed = false;
+            for (data.paleo, 0..) |study, i| {
+                if (!r.studied[i]) continue;
+                for (study.needs) |id| {
+                    const j = try find(data.paleo, id);
+                    if (r.studied[j]) continue;
+                    if (data.paleo[j].species) |name| {
+                        const sp = &r.species[try find(data.species, name)];
+                        sp.genome = @max(sp.genome, data.settings.hatch_genome);
+                    }
+                    r.studied[j] = true;
+                    changed = true;
+                }
+            }
+        }
     }
 }
 fn populate(s: *Simulation, in: Input) !void {
@@ -330,6 +349,11 @@ pub fn main(init: std.process.Init) !void {
     // Keep the original small footprint. A park carries its own catalog,
     // so only this imported save needs to permit a retired building.
     const doc = try std.json.parseFromSliceLeaky(std.json.Value, a, cat.source, .{});
+    // Older parks used 96 cells. Only extend the catalog embedded in this save.
+    if (in.n == 96) {
+        const sizes = &doc.object.get("settings").?.object.getPtr("map_sizes").?.array;
+        if (sizes.items[0].integer > 96) try sizes.insert(0, .{ .integer = 96 });
+    }
     for (doc.object.get("buildings").?.array.items) |*b| {
         const id = b.object.get("id").?.string;
         if (!std.mem.endsWith(u8, id, "_small")) continue;
