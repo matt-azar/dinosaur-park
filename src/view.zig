@@ -3187,6 +3187,10 @@ pub const Scene = struct {
         self.capture = shot;
         defer self.capture = null;
         self.overlay = shot.hud;
+        // The cost and brush preview read the orbit before draw applies
+        // its final camera override. Start both captures at the requested
+        // location, including the first frame after switching views.
+        shot.apply(&self.orbit);
         const before = try self.world.digest(a);
         const pixels = try a.alloc(u8, @as(usize, self.width) * self.height * 4);
         defer a.free(pixels);

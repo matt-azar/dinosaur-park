@@ -5,8 +5,26 @@ Use **Godot 0.3.1 as the playable specification**. The job is to recover what a 
 ## What runs today
 
 - The [inventory](../tests/fixtures/parity.json) assigns each of the 66 `scripts/**/*_test.gd` files in the reference to one of 12 player workflows. Each entry gives actions, observations, source paths in both games and the test names. The [comparison tool](../tools/standalone/parity.py) checks those assignments, writes blank records, summarizes filled ones and exports seven paired views. It does **not** run both games or grade the pictures.
-- The [first field check](handoffs/park-restoration.md) includes a real 0.3.1 showcase comparison, selected earlier and later standalone views, audio measurements, vehicle fixtures and packaged play checks. These establish specific findings. All twelve full comparisons start unverified.
+- The [first field check](handoffs/park-restoration.md) includes a real 0.3.1 showcase comparison, selected earlier and later standalone views, audio measurements, vehicle fixtures and packaged play checks. The [three-batch follow-up](handoffs/paired-recovery.md) adds paired observations and corrections. The twelve journeys still have open observations.
 - There are 249 GDScript files under `scripts/` at the reference. Test file counts omit checks inside `scripts/main.gd`, actions in `tools/test/run_all.sh`, scenes, resources, hardware behavior and interactions Godot never tested. A test can check an entire day yet miss a single wrong click. Keep finding cases outside this list.
+
+## Results of the three-batch pass
+
+The [paired recovery handoff](handoffs/paired-recovery.md) covers work against 0.3.1. The handoff includes the reference version, checks, known differences and cases that need another paired run. Use the case records to distinguish a matched observation from an entire journey. A count of passing tests measures only the assertions they exercise.
+
+| Batch | Reproduced and addressed | Follow-up |
+| --- | --- | --- |
+| Save and build | Slot cards, duplicate names and backup actions, pricing overlapping paths, route feedback and grading occupied dry ground | Repeat the import on a different device and compare partial grading against every foundation type. |
+| Control and feedback | Orbit and drag, passenger stops, suspension and chase views, reload and mission feedback, pinball taps, fence stalls, limb motion, park alerts and tree detail | Watch long drives and animal turns at normal speed. Compare rider views, cues and wind in several weather conditions. |
+| Park and platforms | Visitor choices, staff coverage, research gates, lab notices, repeated route searches and source-only art generation | Pair a full family visit and a complete dispatch. Repeat installed play on other platforms and compare equivalent GPU captures. |
+
+### Optional development tools
+
+- Regenerate the fixed menu coordinates with [Clay](https://github.com/nicbarker/clay/tree/e6cc36941ab2af5d81107617039d6f527a1c660b) following [menu.c](../tools/standalone/art/menu.c). The generated Zig table keeps navigation steady on both clients. Compare the result with [tab_layout.zig](../src/ui/management/tab_layout.zig).
+- Set `PARK_MESHOPT_SRC` to the `src` directory in [meshoptimizer](https://github.com/zeux/meshoptimizer/tree/67a14bf4845963b35b67f857234ab3baf62260d9) when running `tools/models.sh` or `tools/view.sh`. The [packer](../tools/standalone/art/meshopt.py) checks three source hashes and uses a host C++ compiler. It reorders eligible opaque triangles in staged copies. The authored files, alpha surfaces and rigs stay unchanged.
+- Add `--tracy /path/to/tracy-import-chrome` to [measure.py](../tools/standalone/measure.py) to convert completed frame CSVs into [Tracy](https://github.com/wolfpld/tracy/tree/2388205c734a67141f124e3c68e8f0eb5793432e) captures. Interpret these as elapsed CPU intervals with scene counters. GPU execution and individual worker stacks are outside the capture.
+
+These are optional host tools. Their code stays outside the game packages. Clay carries the zlib license, meshoptimizer the MIT license and Tracy the BSD 3-Clause license. Keep the upstream notices with any local tool copies.
 
 ## First three batches
 
