@@ -22,23 +22,7 @@ pub fn dot(x: Vec, y: Vec) f64 {
 fn direction(yaw: f64, pitch: f64) Vec {
     return .{ @sin(yaw) * @cos(pitch), @sin(pitch), @cos(yaw) * @cos(pitch) };
 }
-pub const Ray = struct {
-    origin: Vec,
-    dir: Vec,
-
-    pub fn at(r: Ray, d: f64) Vec {
-        return r.origin + scale(r.dir, d);
-    }
-    pub fn surface(r: Ray) f64 {
-        const map = &park.world.get().map;
-        var d: f64 = 2;
-        while (d <= reach) : (d += 1.5) {
-            const p = r.at(d);
-            if (p[1] <= @max(map.water_level, map.heightAt(p[0], p[2]))) return d;
-        }
-        return reach;
-    }
-};
+pub const Ray = @import("wild_target.zig").Line;
 pub const Sight = struct {
     eye: Ray,
     muzzle: Ray,
@@ -57,7 +41,7 @@ pub fn sight(s: *const Sim, e: *const Entity, boom: f64) Sight {
         .{ .origin = cockpit, .dir = direction(p.yaw, p.pitch) }
     else
         .{ .origin = chase, .dir = direction(p.yaw, elevation + 0.2) };
-    const delta = eye.at(eye.surface()) - muzzle;
+    const delta = eye.at(eye.surface(reach, 1.5, 2)) - muzzle;
     const d = @sqrt(dot(delta, delta));
     return .{ .eye = eye, .muzzle = .{ .origin = muzzle, .dir = if (d < 0.0001) eye.dir else scale(delta, 1 / d) }, .nose = nose };
 }
@@ -97,7 +81,7 @@ pub fn giant(m: *const @import("moby.zig").Moby, r: Ray, limit: f64) ?f64 {
 }
 
 pub fn trace(s: *Sim, r: Ray) Hit {
-    var result = Hit{ .distance = r.surface() };
+    var result = Hit{ .distance = r.surface(reach, 1.5, 2) };
     const b = &s.population.?.herd;
     for (b.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;
@@ -130,10 +114,9 @@ pub fn trace(s: *Sim, r: Ray) Hit {
     }
     // Up to one metre of slack on a slope for stock or the giant. A
     // nearer foreground actor always cuts off the test first.
-    const stock = b.kernel.stockPick(r.origin, r.dir, result.distance + @as(f64, @floatFromInt(@intFromBool(result.kind == .ground))), spread, true);
-    if (stock >= 0) {
-        const a = b.kernel.stockRow(@intCast(stock));
-        result = .{ .kind = .stock, .row = @intCast(stock), .distance = @max(0, dot(Vec{ a.x, a.y, a.z } - r.origin, r.dir)) };
+    const slack: f64 = @floatFromInt(@intFromBool(result.kind == .ground));
+    if (r.livestock(s, result.distance + slack, spread)) |stock| {
+        result = .{ .kind = .stock, .row = stock.row, .distance = stock.distance };
     }
     const limit = result.distance + @as(f64, @floatFromInt(@intFromBool(result.kind == .ground)));
     if (giant(&s.story.moby, r, limit)) |t| result = .{ .kind = .giant, .distance = t };

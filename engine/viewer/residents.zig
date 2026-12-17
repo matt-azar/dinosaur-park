@@ -806,7 +806,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             try wings.scavengers(mesh, models, &birds, p.base, plan.wild.vulture, d.number, perch, f(d.girth * 0.35), frame.seconds);
         }
         if (models != null) {
-            if (try models.?.dinosaur(mesh, sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw)) continue;
+            if (try models.?.dinosaur(mesh, sim, i, @tagName(Form.of(nose, d.has(sp.CARNIVORE))), p.base, p.yaw, alpha)) continue;
         }
         try dinosaur(p, frame, d, nose, false);
         if (sim.catalog != null) try @import("wild_splash.zig").animal(mesh, sim, i, p.base, p.yaw, null, frame.seconds);

@@ -595,7 +595,7 @@ pub const Library = struct {
         return true;
     }
 
-    pub fn dinosaur(self: *Library, mesh: *geo.Mesh, sim: *const Simulation, i: usize, form: Text, base: Vec, yaw: f32) !bool {
+    pub fn dinosaur(self: *Library, mesh: *geo.Mesh, sim: *const Simulation, i: usize, form: Text, base: Vec, yaw: f32, alpha: f64) !bool {
         var name: [64]u8 = undefined;
         const key = try std.fmt.bufPrint(&name, dinosaur_dir ++ "{s}", .{form});
         const asset = (try self.get(key)) orelse return false;
@@ -622,21 +622,13 @@ pub const Library = struct {
             a.* = .{ .generation = h.generation, .last = self.seconds };
         }
         a.distant = self.view.distant(if (a.distant) diameter * 0.9 else diameter);
-        const m = &park.world.get().map;
-        const water = &population.herd.plans[i].wild.water;
-        const input = dino.Input{
-            .dt = @max(0, self.seconds - a.last),
-            .position = base,
-            .heading = yaw,
-            .size = size,
-            .scale = growth.scale,
-            .dino = d,
-            .plan = &population.herd.plans[i],
-            .tick = sim.time.tick,
-            .map = m,
-            .afloat = water.bank >= 0 and !water.wading and base[1] < m.water_level,
-            .near = self.view.distance2(base) < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1),
-        };
+        // Use the fixed-step clock where a changing pose affects a shot.
+        // Only this frame's interpolation lives on the rendering side.
+        const shared = sim.survival.poses.start(@intFromFloat(d.number));
+        if (shared) |initial| a.state = initial;
+        const elapsed = if (shared != null) alpha * @import("../clock.zig").TICK else @max(0, self.seconds - a.last);
+        const near = shared != null or (self.view.distance2(base) < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1));
+        const input = @import("../wild_pose.zig").inputs(sim, i, base, yaw, elapsed, near);
         var palette: [data.max_bones]Mat = undefined;
         const skin = palette[0..rig.bones.len];
         rig.sample(&a.state, input, skin);

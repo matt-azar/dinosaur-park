@@ -1,10 +1,8 @@
-//! Reserve equipment only affects wildlife. Use the same scaled body
-//! dimensions as fences and the same injury, carcass and record paths
-//! as natural encounters. Never depend on a viewer or model being loaded.
+//! Shared terrain and stock selection for the helicopter gun, hand
+//! equipment and darts. Single shots use the animal's posed skin.
 const std = @import("std");
 const park = @import("park");
 const sp = park.spatial;
-const SF = park.animals.SF;
 const Sim = @import("simulation.zig").Simulation;
 const Event = @import("events.zig").Event;
 const damage = @import("dino_damage.zig");
@@ -31,19 +29,29 @@ pub const Line = struct {
     pub fn at(l: Line, t: f64) Vec {
         return l.origin + times(l.dir, t);
     }
-    fn ground(l: Line, reach: f64) f64 {
+    pub fn surface(l: Line, reach: f64, step: f64, start: f64) f64 {
         const m = &park.world.get().map;
-        var pos: f64 = 0;
-        while (pos < reach) {
-            const last = pos;
-            pos = @min(reach, pos + 0.3);
-            const pt = l.at(pos);
-            const c = m.cellOf(pt[0], pt[2]);
-            if (!m.inBounds(c.x, c.z)) return last;
-            const y = floor(pt);
-            if (pt[1] <= y or (m.isBuilt(c.x, c.z) and pt[1] < y + 3.5)) return last;
+        var t = start;
+        while (t < reach) : (t += step) {
+            const pt = l.at(t);
+            const cell = m.cellOf(pt[0], pt[2]);
+            if (!m.inBounds(cell.x, cell.z)) return t;
+            if (pt[1] <= @max(m.water_level, m.heightAt(pt[0], pt[2]))) return t;
         }
         return reach;
+    }
+    fn ground(l: Line, reach: f64) f64 {
+        return l.surface(reach, 0.3, 0);
+    }
+    pub fn livestock(l: Line, s: *Sim, reach: f64, slack: f64) ?Pick {
+        const b = &s.population.?.herd;
+        const id = b.kernel.stockPick(l.origin, l.dir, reach, slack, true);
+        if (id < 0) return null;
+        const i: usize = @intCast(id);
+        if (@import("wild_flight.zig").aloft(b, i)) return null;
+        const a = b.kernel.stockRow(i);
+        const t = dot(Vec{ a.x, a.y, a.z } - l.origin, l.dir);
+        return .{ .row = i, .zone = .stock, .distance = std.math.clamp(t, 0, reach) };
     }
 };
 fn floor(pt: Vec) f64 {
@@ -59,24 +67,9 @@ pub const Pick = struct {
     distance: f64,
     row: usize = 0,
     zone: ?Zone = null,
-
-    fn shape(p: *Pick, l: Line, i: usize, zone: Zone, center: Vec, radii: Vec) void {
-        const a = (l.origin - center) / radii;
-        const v = l.dir / radii;
-        const vv = dot(v, v);
-        const middle = -dot(a, v) / vv;
-        const gap = a + times(v, middle);
-        const h = 1 - dot(gap, gap);
-        if (h < 0) return;
-        const radius = @sqrt(h / vv);
-        if (middle + radius < 0) return;
-        const t = @max(0, middle - radius);
-        if (t >= p.distance) return;
-        p.* = .{ .row = i, .zone = zone, .distance = t };
-    }
 };
 
-fn nearest(s: *const Sim, line: Line, max: f64) Pick {
+fn nearest(s: *Sim, line: Line, max: f64, spread: f64) Pick {
     const b = &s.population.?.herd;
     var pick: Pick = .{ .distance = max };
     for (b.kernel.d_live, 0..) |v, i| {
@@ -90,44 +83,24 @@ fn nearest(s: *const Sim, line: Line, max: f64) Pick {
         const mid = std.math.clamp(dot(line.dir, relative), 0, pick.distance);
         const offset = relative - times(line.dir, mid);
         if (dot(offset, offset) > 4 * reach * reach) continue;
-        const side = Vec{ @cos(d.heading), 0, -@sin(d.heading) };
-        const along = Vec{ @sin(d.heading), 0, @cos(d.heading) };
-        const local: Line = .{
-            .origin = .{ -dot(relative, side), -relative[1], -dot(relative, along) },
-            .dir = .{ dot(line.dir, side), line.dir[1], dot(line.dir, along) },
+        if (d.walk <= 0) continue;
+        // The coarse test rejects only distant rows. Resolve contact with
+        // the actual posed mesh, so the space under a neck or wing is air.
+        const model = @import("wild_pose.zig").sample(s, i) catch |err| {
+            std.log.warn("Cannot sample dinosaur {d} for contact ({s})", .{ i, @errorName(err) });
+            continue;
         };
-        const y = size * 1.8;
-        const width = @max(0.1, d.trunk_half);
-        const front = @max(size, d.trunk_front);
-        const back = @max(size, d.trunk_back);
-        pick.shape(local, i, .body, .{ 0, y, (front - back) * 0.3 }, .{ width, size, (front + back) * 0.47 });
-        pick.shape(local, i, .chest, .{ 0, y, front * 0.72 }, .{ width, size * 0.9, front * 0.42 });
-        pick.shape(local, i, .limb, .{ 0, y * 0.45, 0 }, .{ width * 0.82, y * 0.6, back * 0.66 });
-        if (d.head_front > front) {
-            const r = std.math.clamp(d.head_half, size * 0.32, size);
-            pick.shape(local, i, .head, .{ 0, y + size * 0.32, (front + d.head_front) * 0.5 }, .{ r, r, (d.head_front - front) * 0.65 });
-        }
-        if (d.tail_back > back) {
-            const r = std.math.clamp(d.tail_half, size * 0.25, size * 0.65);
-            pick.shape(local, i, .tail, .{ 0, y * 0.9, -(back + d.tail_back) * 0.5 }, .{ r, r, (d.tail_back - back) * 0.55 });
-        }
+        model.mesh.cast(model.world, line, i, &pick);
     }
-    for (b.kernel.s_live, 0..) |v, i| {
-        if (v == 0) continue;
-        const a = b.kernel.stockRow(i);
-        if (a.has(SF.SF_DEAD | SF.SF_GONE) or @import("wild_flight.zig").aloft(b, i)) continue;
-        const k = 0.5 + 0.5 * a.growth;
-        pick.shape(line, i, .stock, .{ a.x, a.y + 0.55 * k, a.z }, times(.{ 0.67, 0.55, 0.67 }, k));
-    }
-    return pick;
+    return line.livestock(s, pick.distance, spread) orelse pick;
 }
 
-pub fn trace(s: *const Sim, line: Line, reach: f64) Pick {
-    return nearest(s, line, line.ground(reach));
+pub fn trace(s: *Sim, line: Line, reach: f64) Pick {
+    return nearest(s, line, line.ground(reach), 0.05);
 }
 
 pub fn strike(s: *Sim, line: Line, reach: f64, tool: Tool, e: *Event) ?f64 {
-    const p = nearest(s, line, if (tool == .thrown) reach else line.ground(reach));
+    const p = nearest(s, line, reach, 0.12);
     if (p.zone == null) return null;
     apply(s, p, tool, .{ s.owner.x, s.owner.y, s.owner.z }, e);
     return p.distance;
@@ -174,7 +147,7 @@ pub fn apply(s: *Sim, p: Pick, tool: Tool, from: [3]f64, e: *Event) void {
                 @import("scenario.zig").finish(s, .stray_shot);
         } else {
             e.detail = "game_hit";
-            if (tool == .rifle) @import("wild_impact.zig").hit(s, i, share, from, zone == .limb);
+            @import("wild_impact.zig").hit(s, i, share, from, tool == .rifle and zone == .limb);
         }
     }
     if (zone != .stock) e.value = record.total();

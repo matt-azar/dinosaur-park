@@ -104,6 +104,7 @@ pub const Records = struct {
 pub const State = struct {
     life: Life = .{},
     gear: @import("survival_gear.zig").State = .{},
+    poses: @import("wild_pose.zig").Cache = .{},
     records: Records = .{},
     outpost: outpost.State = .{},
     drop: ?stock.Drop = null,
@@ -115,13 +116,14 @@ pub const State = struct {
     impact: ?stock.Work = null,
 
     pub fn deinit(st: *State) void {
+        st.poses.deinit();
         st.sites.deinit(alloc);
         st.lockers.deinit(alloc);
         st.work.deinit(alloc);
         st.* = .{};
     }
     pub fn empty(st: *const State) bool {
-        return std.meta.eql(st.gear, gear.State{}) and st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
+        return st.poses.active.items.len == 0 and std.meta.eql(st.gear, gear.State{}) and st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
             std.meta.eql(st.life, Life{}) and std.meta.eql(st.records, Records{});
     }
     pub fn write(st: *const State, out: *std.Io.Writer) !void {
@@ -142,6 +144,7 @@ pub const State = struct {
             try out.writeAll("GEAR");
             try codec.put(out, st.gear);
         }
+        try st.poses.write(out);
     }
     pub fn restore(bytes: []const u8) !State {
         if (bytes.len == 0) return .{};
@@ -172,6 +175,7 @@ pub const State = struct {
             in.toss(4);
             st.gear = try codec.take(gear.State, &in);
         }
+        try st.poses.restore(&in);
         if (in.bufferedLen() != 0) return error.InvalidCampLength;
         return st;
     }
@@ -240,6 +244,7 @@ pub fn prepare(s: *Sim) void {
 }
 pub fn advance(s: *Sim) !void {
     if (s.isReserve()) {
+        try @import("wild_pose.zig").advance(s);
         gear.advance(s);
         camp.tick(s);
         outpost.tick(s);
