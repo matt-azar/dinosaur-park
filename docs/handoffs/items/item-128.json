@@ -93,7 +93,8 @@
     "src/ui/management/roster_work.zig",
     "src/ui/management/scenario.zig",
     "src/ui/management/scenario_goals.zig",
-    "src/ui/management/welcome.zig"
+    "src/ui/management/welcome.zig",
+    "src/presentation/livestock.zig"
   ],
   "risk": "architecture"
 }
