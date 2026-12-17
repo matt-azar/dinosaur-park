@@ -3,25 +3,18 @@
   "goal": "Protect newer progress on interrupted, conflicting or recovered saves using isolated profiles",
   "accept": "Reopen after interruption, resume research exactly once, protect newer slots, rehearse rollback on copies",
   "rank": 21,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/save-reliability.md",
-  "mode": "manual",
-  "owner": "Codex@dellpc-2",
-  "paths": [
-    "src/saves/",
-    "src/ui/management/browser.zig",
-    "src/ui/management/filing.zig",
-    "docs/game-guide.md",
-    "docs/testing-flags.md",
-    "docs/engine-changes.md",
-    "docs/zig-engine.md",
-    "docs/handoffs/gameplay-parity.md"
-  ],
   "risk": "saves",
-  "next": "Recheck concurrent automatic saves, viewer recovery and browser persistence.",
   "checkpoint": {
-    "revision": "521456d99103369815a0b60d0cb8724660ee79dd",
-    "checks": "519 main tests passed. Old slot reader skipped upgraded progress, read the previous checkpoint and wrote separately. Reviewed the backup list in the Linux viewer."
-  }
+    "revision": "1c49dc456edd4351bdb82bab33b0dccec5e9eb52",
+    "checks": "520 main tests passed. Two concurrent Linux writers preserved both visits. Desktop recovered a damaged Last visit. Chromium continued and backed up the showcase. Downgrade retained the new slot."
+  },
+  "review": {
+    "by": "save_review",
+    "summary": "Rechecked automatic saves without a manual parent and tied timestamps after fixes. A changed slot branches under the writer lock. No new blockers.",
+    "revision": "1c49dc456edd4351bdb82bab33b0dccec5e9eb52"
+  },
+  "completed_by": "Codex@dellpc-2"
 }
