@@ -11,6 +11,7 @@ const Point = [3]f64;
 const Batch = @import("dinos.zig").DinoBatch;
 const codec = @import("ecology.zig");
 const flight = @import("wild_flight.zig");
+const herd = @import("herd.zig");
 
 /// Keep DIN1 unchanged for untouched herds. These few seconds of animation,
 /// intent and momentum matter when a checkpoint interrupts an encounter.
@@ -141,6 +142,7 @@ fn charge(s: *Sim, i: usize, from: Point) bool {
     if (b.plans[i].wild.airborne or d.growth < 0.4 or !d.has(sp.CARNIVORE) or ai.state(d) == .fight or
         an.hyp(d.x - from[0], d.z - from[2]) >= 100 or !p.exposed() or p.spared_until > s.time.tick) return false;
     if (!s.isReserve() and @import("operations.zig").guardNear(s, p.x, p.z, 12)) return false;
+    if (herd.fireGuards(b, i, s.isReserve() and @import("camp.zig").nearFire(s, 9) != null)) return false;
     const g = an.Ground.now();
     const r = g.regionOf(d.x, d.z);
     if (r < 0 or g.regionOf(p.x, p.z) != r) return false;
@@ -165,9 +167,10 @@ fn canFlee(d: *const an.Dino) bool {
     };
 }
 
-fn bolt(turn: *ai.Turn, i: usize, region: i32, tick: u64, from: Point) bool {
+fn bolt(turn: *ai.Turn, i: usize, region: i32, tick: u64, from: Point, nearby: bool) bool {
     var routine = ai.Routine.init(turn, i, region, tick);
-    if (!(@import("herd.zig").fleeFrom(&routine, from[0], from[2]) catch false)) return false;
+    const ran = if (nearby) herd.warned(&routine, from[0], from[2]) else herd.fleeFrom(&routine, from[0], from[2]);
+    if (!(ran catch false)) return false;
     @import("hunting.zig").forget(routine.d);
     routine.d.lease = 0;
     return true;
@@ -186,7 +189,7 @@ fn scatter(s: *Sim, i: usize, from: Point, reach: f64) void {
         ai.pause(p, d, .flee, 0);
         p.impact.danger = .{ from[0], from[2] };
         flight.comeDown(d, p, false);
-    } else if (r < 0 or !bolt(&turn, i, r, s.time.tick, from)) return;
+    } else if (r < 0 or !bolt(&turn, i, r, s.time.tick, from, false)) return;
     if (r < 0) return;
     for (k.d_live, 0..) |live, j| {
         if (turn.searches == 0) break;
@@ -194,7 +197,7 @@ fn scatter(s: *Sim, i: usize, from: Point, reach: f64) void {
         const peer = k.dinoRow(j);
         if (!canFlee(peer) or b.plans[j].wild.airborne or g.regionOf(peer.x, peer.z) != r or
             an.hyp(d.x - peer.x, d.z - peer.z) >= reach) continue;
-        _ = bolt(&turn, j, r, s.time.tick, from);
+        _ = bolt(&turn, j, r, s.time.tick, from, true);
     }
 }
 
@@ -327,4 +330,34 @@ test "impact flight resumes a limp descent before its sleep, death or escape" {
             .flee => try t.expectEqual(.flee, ai.state(d)),
         }
     }
+}
+
+test "impact alarm respects a grown guard and a campfire" {
+    const start = try fixture();
+    defer t.allocator.free(start);
+    defer park.world.shutdown();
+    var s = try game(start);
+    defer s.deinit();
+    const pop = &s.population.?;
+    const b = &pop.herd;
+    const data = s.catalog.?.data();
+    const p = park.world.get().map.cellCenter(64, 7);
+    try s.submit(.{ .owner = .{ .place = .{ .x = p.x, .z = p.z } } });
+    s.survival.life.pack.wood = 3;
+    try s.submit(.{ .survival = .{ .build = .fire } });
+    const from = Point{ p.x, p.y, p.z };
+    const rex = try hatch.founder(pop, data, .{ .species = "tyrannosaurus", .x = 64, .z = 9 }, true);
+    hit(&s, rex.index, 0.1, from, false);
+    try t.expectEqual(.flee, ai.state(b.kernel.dinoRow(rex.index)));
+    try t.expectEqual(0, b.plans[rex.index].impact.charge);
+    const bolter = try hatch.founder(pop, data, .{ .species = "triceratops", .x = 64, .z = 10 }, true);
+    const guard = try hatch.founder(pop, data, .{ .species = "triceratops", .x = 64, .z = 8 }, false);
+    const young = try hatch.founder(pop, data, .{ .species = "triceratops", .x = 64, .z = 7 }, false);
+    const calf = b.kernel.dinoRow(young.index);
+    calf.growth = 0.5;
+    try t.expect(!dart(&s, bolter, from, 240));
+    try t.expectEqual(.flee, ai.state(b.kernel.dinoRow(bolter.index)));
+    try t.expectEqual(.idle, ai.state(b.kernel.dinoRow(guard.index)));
+    try t.expectEqual(.watch, ai.state(calf));
+    try t.expectEqual(2, b.plans[young.index].timer);
 }

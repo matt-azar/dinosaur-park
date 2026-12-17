@@ -172,9 +172,9 @@ fn interested(d: *const an.Dino, p: *const Plan, t: *const Traveler, dark: bool)
     if (!t.active or !d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne or
         d.growth < 0.4 or d.hunt_rest > 0 or ai.state(d) == .sleep or d.thirst >= 0.85 or
         @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
-    if (p.impact.charge > 0 and ai.state(d) == .hunt and d.skip < 0 and d.target < 0 and t.gap(d) < 100) return true;
     const pack = dark and p.wild.kind == .deinonychus;
     if (t.fire != null and d.hunger < 0.9 and !pack) return false;
+    if (p.impact.charge > 0 and ai.state(d) == .hunt and d.skip < 0 and d.target < 0 and t.gap(d) < 100) return true;
     // A hungry hunter can follow the report briefly beyond sight. Once
     // it reaches ordinary range the same contact and shelter rules apply.
     if (ai.state(d) == .hunt and d.skip < 0 and d.target < 0 and

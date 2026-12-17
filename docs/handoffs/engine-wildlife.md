@@ -99,11 +99,11 @@ The animal controls and skeleton share the six hunting cycles. The Tables Turn w
 
 ## Injuries and interrupted flight
 
-A hit sends the animal and nearby members of its species away from the source. A grown carnivore can turn toward an exposed owner. The existing animal movement code applies the stagger and limp and heals the leg over time. The live model uses the remaining flinch and hit direction for the same pose on screen and on a headless inspection. A sleeping animal can receive a longer sleep without a second wait.
+A hit can send the animal and nearby members of its species away from the source. When a herd member raises the alarm, grown defenders stand their ground and the young seek shelter behind them. A grown carnivore can turn toward an exposed owner. A burning campfire still protects the owner from an ordinary hunter. Starving hunters may close in and night packs can approach the perimeter. The existing animal movement code applies the stagger and limp and heals the leg over time. The live model uses the remaining flinch and hit direction for the same pose on screen and on a headless inspection. A sleeping animal can receive a longer sleep without a second wait.
 
 A Quetzalcoatlus in flight retains its momentum. It dives with weak wingbeats while awake and tumbles with wings still after losing consciousness. The optional DIN1 impact records keep the velocity, elapsed descent, alarm and remaining flinch through a checkpoint. Descent runs at the simulation rate even when ordinary carcass work runs once per second. In Stray, the rescue countdown waits for touchdown.
 
-The two focused `impact` checks in `wild_impact.zig` cover herd flight, charging the owner, limb recovery, a dart in flight, a checkpoint during the drop, waking after landing and a fatal fall. The collar rescue check covers the six-second onset and two minutes for pickup.
+The focused `impact` checks in `wild_impact.zig` cover herd flight, guards, fire, charging the owner, limb recovery, a dart in flight, a checkpoint during the drop, waking after landing and a fatal fall. The collar rescue check covers the six-second onset and two minutes for pickup.
 
 ## Returning to shore
 

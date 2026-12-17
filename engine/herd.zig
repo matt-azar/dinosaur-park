@@ -68,6 +68,53 @@ pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
     return false;
 }
 
+/// Only a second-hand alarm is screened by a guard. A direct hit or
+/// nearby noise still startles the animal that experienced it.
+pub fn warned(self: *Routine, x: f64, z: f64) !bool {
+    const d = self.d;
+    if (d.armed != 0 and d.growth > 0.7) return false;
+    if (d.armed != 0 and try shelter(self, x, z)) return true;
+    return fleeFrom(self, x, z);
+}
+
+fn shelter(self: *Routine, x: f64, z: f64) !bool {
+    const d = self.d;
+    const b = self.turn.batch;
+    var guard: ?*const an.Dino = null;
+    var near: f64 = 30;
+    for (b.kernel.d_live, 0..) |present, i| {
+        if (present == 0 or i == self.id or b.plans[i].wild.species != self.plan.wild.species) continue;
+        const candidate = b.kernel.dinoRow(i);
+        if (candidate.armed == 0 or candidate.growth <= 0.7 or candidate.has(sp.DEAD | sp.CARRIED | sp.GONE) or
+            state(candidate) == .sleep or b.plans[i].wild.airborne) continue;
+        const gap = distance(d, candidate);
+        if (gap >= near or self.g.regionOf(candidate.x, candidate.z) != self.region) continue;
+        guard = candidate;
+        near = gap;
+    }
+    const adult = guard orelse return false;
+    if (near < 5 + adult.girth) {
+        pause(self.plan, d, .watch, 2);
+        self.facePoint(x, z);
+        return true;
+    }
+    const heading = std.math.atan2(adult.x - x, adult.z - z);
+    for ([_]f64{ 3, 1.5, 0 }) |space| {
+        const gap = adult.girth + space;
+        if (try to(self, adult.x + gap * @sin(heading), adult.z + gap * @cos(heading), .flee)) {
+            self.plan.timer = 6;
+            return true;
+        }
+    }
+    return false;
+}
+
+/// A burning fire protects an exposed owner until a hunter is starving.
+/// Members of a night pack can approach the perimeter.
+pub fn fireGuards(b: *const @import("dinos.zig").DinoBatch, i: usize, lit: bool) bool {
+    return lit and b.kernel.dinoRow(i).hunger < 0.9 and !(b.kernel.env.dark and b.plans[i].wild.kind == .deinonychus);
+}
+
 fn alert(self: *Routine) !bool {
     const d = self.d;
     const b = self.turn.batch;
@@ -349,6 +396,7 @@ pub fn gunfire(s: *@import("simulation.zig").Simulation, at: [3]f64, stock: f64,
     const possible = p.exposed() and p.spared_until <= s.time.tick and land.m.inBounds(cell.x, cell.z) and
         (s.isReserve() or !@import("operations.zig").guardNear(s, p.x, p.z, 12));
     const region = if (possible) land.regionOf(p.x, p.z) else -1;
+    const lit = possible and s.isReserve() and @import("camp.zig").nearFire(s, 9) != null;
     var turn = ai.Turn{ .batch = b };
     var sources: [@import("dinos.zig").route_budget]usize = undefined;
     var count: usize = 0;
@@ -369,7 +417,7 @@ pub fn gunfire(s: *@import("simulation.zig").Simulation, at: [3]f64, stock: f64,
             if (r < 0) continue;
             var routine = ai.Routine.init(&turn, i, r, s.time.tick);
             if (d.has(sp.CARNIVORE)) {
-                if (pass == 1 or dist >= 70 or d.hunger <= 0.3 or d.growth < 0.4 or r != region) continue;
+                if (pass == 1 or dist >= 70 or d.hunger <= 0.3 or d.growth < 0.4 or r != region or fireGuards(b, i, lit)) continue;
                 const goal: i32 = @intCast(land.m.index(cell.x, cell.z));
                 if (routine.routeTo(goal, .hunt) catch false) {
                     @import("hunting.zig").forget(d);
@@ -387,6 +435,8 @@ pub fn gunfire(s: *@import("simulation.zig").Simulation, at: [3]f64, stock: f64,
                     if (b.plans[index].wild.species == routine.plan.wild.species and
                         an.hyp(other.x - d.x, other.z - d.z) < 12 and land.regionOf(other.x, other.z) == r) break;
                 } else continue;
+                if (warned(&routine, at[0], at[2]) catch false) d.lease = 0;
+                continue;
             }
             // Respect the regular path budget. An animal without a
             // usable route stops and looks before its next decision.
