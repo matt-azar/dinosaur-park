@@ -265,7 +265,7 @@ Suits: Codex
 Goal: the nature reserve of `docs/concepts/reserve.md` runs in the engine: herds and packs, grazing and browse, hunting, rivals, breeding and nests, traits, records, fish and flight, scavengers, at the reserve's scale (1,500 animals).
 
 ### item-94 · engine: employees, story and Moby
-State: waiting on item-80, item-92
+State: claimed 2026-12-16 · Codex@dellpc
 
 Connect rooms, staff dialog, the journal and titan events to the owner. Check story triggers, a conversation, The Chase and restore without replaying completed beats. Record in engine-story.md. See [the feature inventory](../engine-parity.md).
 
