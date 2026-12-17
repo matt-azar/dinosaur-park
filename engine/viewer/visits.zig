@@ -42,22 +42,6 @@ pub const Guest = struct {
     thought: Text,
     visible: bool,
     position: geo.Vec,
-
-    /// Draw a small amber ring at the selected guest's feet. Riders and
-    /// people inside venues keep the camera but have no marker outside.
-    pub fn mark(guest: Guest, mesh: *geo.Mesh) !void {
-        if (!guest.visible) return;
-        const center = geo.add(guest.position, .{ 0, 0.085, 0 });
-        const pieces = 16;
-        const angle = std.math.tau / @as(f32, pieces);
-        var last = geo.add(center, .{ 0.54, 0, 0 });
-        for (1..pieces + 1) |i| {
-            const yaw = angle * @as(f32, @floatFromInt(i));
-            const next = geo.local(center, yaw, .{ 0.54, 0, 0 });
-            try mesh.tube(last, next, 0.036, 0.036, 4, if (i % 4 == 0) 0xfff0d0 else 0xffb936);
-            last = next;
-        }
-    }
 };
 
 fn destination(world: anytype, party: *const Party) Text {

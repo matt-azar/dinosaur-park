@@ -709,11 +709,6 @@ pub const Scene = struct {
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
             if (self.world.owner.mode == .fly) try @import("viewer/story_gun.zig").world(&self.mesh, self.world, self.orbit);
         }
-        if (self.overlay and actors) {
-            if (info.visitors) |report| {
-                if (report.guest) |guest| if (self.ui.guests.page != .list) try guest.mark(&self.mesh);
-            }
-        }
         if (info.editing) |sel| {
             const map = &park.world.get().map;
             var shown = sel;
@@ -3763,6 +3758,21 @@ pub const Scene = struct {
                 if (@import("viewer/menu.zig").choiceFor(step.action)) |choice| {
                     try self.pressButton(.{ .menu_action = .{ .open = choice } });
                     try self.draw(true);
+                }
+                // On a small display the Operations shelf can fit just one
+                // row. Scroll its real flyout to the requested tool first.
+                if (step.action == .select) {
+                    while (self.ui.scroll < (self.ui.max_scroll orelse 0)) {
+                        for (self.ui.hits[0..self.ui.used]) |hit| {
+                            if (std.meta.eql(step.action, hit.action)) break;
+                        } else {
+                            if (self.ui.scroll_area == null) return error.NoShelfScroll;
+                            self.ui.scrollBy(1);
+                            try self.draw(true);
+                            continue;
+                        }
+                        break;
+                    }
                 }
                 try self.pressButton(step.action);
             }

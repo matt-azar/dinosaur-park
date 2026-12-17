@@ -973,6 +973,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         (info.visitors != null and info.visitors.?.guest != null and ui.guests.page != .list);
     if (ui.at_desk and ui.menu == null and world != null and world.?.owner.mode == .room and !ui.modal(world.?) and world.?.story.talk == null)
         return workstation.draw(c, world.?, info, orbit);
+    if (world) |w| if (!w.owner.active() and !w.scenario.mission() and ui.menu == null and !ui.show_awards)
+        try @import("ruler.zig").selection(c, orbit, w, info);
     if ((ui.show_awards or ui.menu != null) and world != null and !world.?.owner.active() and !world.?.scenario.mission()) {
         try park_hud.status(c, info, world);
         try park_hud.dock(c, info, world);

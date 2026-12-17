@@ -35,6 +35,61 @@ fn round(center: Vec, r: f32, i: usize, n: usize) Vec {
     return geo.add(center, .{ -r * @sin(a), 0.3, r * @cos(a) });
 }
 
+// Match Main._update_ring. Project the 24 gold segments onto the HUD so
+// a selected animal stays identifiable in tall grass and behind a rail.
+fn selected(c: Canvas, orbit: Orbit, at: Vec, radius: f32) !void {
+    const cam = orbit.camera(c.width / c.height);
+    const center = geo.add(at, .{ 0, -0.1, 0 });
+    var prev: ?[2]Point = null;
+    for (0..25) |i| {
+        const p = screen(c, cam, round(center, radius, i, 24)) orelse return;
+        const q = screen(c, cam, round(center, radius * 0.88, i, 24)) orelse return;
+        if (prev) |last| try c.quad(last[0], p, q, last[1], 0xffe64d);
+        prev = .{ p, q };
+    }
+}
+
+pub fn selection(c: Canvas, orbit: Orbit, w: *@import("../simulation.zig").Simulation, info: @import("hud.zig").Info) !void {
+    if (info.editing != null or w.catalog == null) return;
+    const m = &park.world.get().map;
+    const cell: f32 = @floatCast(m.cellSize());
+    const data = w.catalog.?.data();
+    const ui = c.ui;
+    if (ui.panel == .inspection) {
+        var x: f32 = undefined;
+        var z: f32 = undefined;
+        var radius: f32 = 1.6;
+        if (ui.inspected) |id| {
+            const lot = w.buildings.get(id) orelse return;
+            const dims = lot.size(data);
+            x = cell * (@as(f32, @floatFromInt(lot.site.x)) + 0.5 * @as(f32, @floatFromInt(dims[0])));
+            z = cell * (@as(f32, @floatFromInt(lot.site.z)) + 0.5 * @as(f32, @floatFromInt(dims[1])));
+            radius = cell * 0.75 * @as(f32, @floatFromInt(@max(dims[0], dims[1])));
+        } else if (ui.inspected_fence) |id| {
+            const edge = @import("../edit_fence.zig").Edge.decode(id);
+            x = cell * (@as(f32, @floatFromInt(edge.x)) + if (edge.axis == .x) @as(f32, 0.5) else 0);
+            z = cell * (@as(f32, @floatFromInt(edge.z)) + if (edge.axis == .z) @as(f32, 0.5) else 0);
+        } else return;
+        return selected(c, orbit, .{ x, @floatCast(m.groundY(x, z)), z }, radius);
+    }
+    if (ui.panel != .none) return;
+    if (info.visitors) |report| {
+        if (report.guest) |guest| if (guest.visible and ui.guests.page != .list) return selected(c, orbit, guest.position, 1);
+    } else if (orbit.follow) |i| {
+        const herd = &w.population.?.herd;
+        const d = herd.kernel.dinoRow(i);
+        const g = herd.plans[i].growth;
+        const sp = herd.plans[i].wild.species;
+        const bulk = if (sp < data.species.len) @max(1, data.species[sp].bulk) else 1;
+        const radius = @max(1.5, 3.2 * g.scale * (0.4 + 0.6 * d.growth) * g.build * bulk);
+        const pos = @import("residents.zig").dinosaurPosition(d, g.body[3], w.time.alpha());
+        try selected(c, orbit, pos, @floatCast(radius));
+    } else if (ui.range.tracking) |n| {
+        const pos = @import("livestock.zig").position(w, n) orelse return;
+        try selected(c, orbit, pos, 1);
+    }
+}
+
 fn ring(c: Canvas, cam: Camera, v: Vec) !void {
     const delta = geo.sub(v, cam.eye);
     const r = std.math.clamp(@sqrt(geo.dot(delta, delta)) * 0.085, 1.5, 60);
