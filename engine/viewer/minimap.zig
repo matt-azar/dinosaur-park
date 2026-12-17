@@ -80,7 +80,7 @@ pub const Map = struct {
             const reg = &pop.registry;
             var marked = std.StaticBitSet(size * size).empty;
             for (0..reg.slots(.dinosaur)) |i| {
-                const d = reg.get(reg.handle(.dinosaur, i) orelse continue).?;
+                const d = reg.read(reg.handle(.dinosaur, i) orelse continue).?;
                 if (!d.visible or d.vehicle != null) continue;
                 const u = base[0] - @as(f32, @floatCast(d.x)) * unit;
                 const v = base[1] - @as(f32, @floatCast(d.z)) * unit;

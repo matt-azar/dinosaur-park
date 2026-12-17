@@ -183,6 +183,11 @@ pub const Registry = struct {
         return &self.pools[@backingInt(h.kind)].rows.items[h.index].entity;
     }
 
+    pub fn read(self: *const Registry, h: Handle) ?*const Entity {
+        if (!self.contains(h)) return null;
+        return &self.pools[@backingInt(h.kind)].rows.items[h.index].entity;
+    }
+
     pub fn create(self: *Registry, kind: Kind, entity: Entity) !Handle {
         const p = &self.pools[@backingInt(kind)];
         return self.createAt(kind, if (p.first == none) p.rows.items.len else p.first, entity);

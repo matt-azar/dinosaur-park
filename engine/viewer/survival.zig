@@ -1,0 +1,299 @@
+//! The player's inventory opens beside the world. Slot changes are local
+//! UI state. All actions that change the island go through the command log.
+const std = @import("std");
+const sdl = @import("sdl");
+const park = @import("park");
+const hud = @import("hud.zig");
+const geo = @import("mesh.zig");
+const Sim = @import("../simulation.zig").Simulation;
+const play = @import("../survival.zig");
+const camp = @import("../camp.zig");
+const forage = @import("../forage.zig");
+const inventory = @import("camp_inventory.zig");
+const dev = @import("development.zig");
+const Canvas = hud.Canvas;
+const Text = []const u8;
+const print = std.fmt.bufPrint;
+const f = dev.f;
+const dark = 0x202c26;
+const warm = 0xffffec;
+const gold = 0xf4c764;
+const sage = 0xbdd7cc;
+const orange = 0xf49069;
+
+pub const Tool = enum { hands, timber, build };
+pub const Ui = struct {
+    held: Tool = .hands,
+    previous: Tool = .timber,
+    build: play.Build = .fence,
+    locker: bool = false,
+};
+pub const Action = union(enum) {
+    inventory,
+    locker,
+    close,
+    equip: Tool,
+    select: play.Build,
+    command: play.Action,
+};
+
+fn choose(ui: *hud.Ui, tool: Tool) void {
+    const q = &ui.survival;
+    if (q.held != tool) {
+        q.previous = q.held;
+        q.held = tool;
+    }
+    ui.panel = .none;
+}
+
+pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !?play.Action {
+    if (!s.isReserve() or !s.owner.active()) return null;
+    switch (action) {
+        .inventory => {
+            ui.survival.locker = false;
+            ui.panel = if (ui.panel == .inventory) .none else .inventory;
+            ui.scroll = 0;
+        },
+        .locker => {
+            if (camp.locker(s) == null) return error.EnterCabin;
+            ui.panel = .inventory;
+            ui.survival.locker = !ui.survival.locker;
+        },
+        .close => ui.panel = .none,
+        .equip => |tool| choose(ui, tool),
+        .select => |kind| {
+            ui.survival.build = kind;
+            choose(ui, .build);
+        },
+        .command => |command| {
+            if (command == .rest or command == .wake or command == .respawn) ui.panel = .none;
+            return command;
+        },
+    }
+    return null;
+}
+
+pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
+    if (!s.isReserve() or !s.owner.active()) return false;
+    if (s.owner.dead) return code == sdl.SDLK_F or code == sdl.SDLK_RETURN;
+    if (s.survival.life.asleep) return code == sdl.SDLK_B or code == sdl.SDLK_F;
+    return switch (code) {
+        sdl.SDLK_ESCAPE => ui.panel == .inventory,
+        sdl.SDLK_E, sdl.SDLK_I => s.owner.mode == .foot or s.owner.mode == .deck or s.owner.mode == .room,
+        sdl.SDLK_X, sdl.SDLK_T, sdl.SDLK_B, sdl.SDLK_H, sdl.SDLK_L => true,
+        sdl.SDLK_Q, sdl.SDLK_1, sdl.SDLK_2, sdl.SDLK_3, sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => s.owner.exposed(),
+        sdl.SDLK_F => play.actionAt(s) != null,
+        else => false,
+    };
+}
+
+pub fn key(ui: *hud.Ui, s: *const Sim, code: u32) !?play.Action {
+    if (!handles(ui, s, code)) return null;
+    if (s.owner.dead) return if (s.progress.mode == .mission) null else .respawn;
+    return switch (code) {
+        sdl.SDLK_ESCAPE => click(ui, s, .close),
+        sdl.SDLK_E, sdl.SDLK_I => click(ui, s, .inventory),
+        sdl.SDLK_T => .sip,
+        sdl.SDLK_H => .bandage,
+        sdl.SDLK_X => .eat,
+        sdl.SDLK_L => .light,
+        sdl.SDLK_B => click(ui, s, .{ .command = if (s.survival.life.asleep) .wake else .rest }),
+        sdl.SDLK_Q => click(ui, s, .{ .equip = ui.survival.previous }),
+        sdl.SDLK_1 => click(ui, s, .{ .equip = .hands }),
+        sdl.SDLK_2 => click(ui, s, .{ .equip = .timber }),
+        sdl.SDLK_3, sdl.SDLK_4, sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => click(ui, s, .{ .select = @fromBackingInt(@intCast(code - sdl.SDLK_3)) }),
+        sdl.SDLK_F => play.actionAt(s),
+        else => null,
+    };
+}
+
+pub fn primary(ui: *const hud.Ui, s: *const Sim) ?play.Action {
+    if (!s.isReserve() or ui.panel != .none or !s.owner.exposed() or s.survival.life.asleep) return null;
+    return switch (ui.survival.held) {
+        .hands => play.actionAt(s),
+        .timber => .harvest,
+        .build => .{ .build = ui.survival.build },
+    };
+}
+
+pub fn world(mesh: *geo.Mesh, ui: *const hud.Ui, s: *const Sim) !void {
+    if (!s.isReserve() or s.population == null) return;
+    try @import("camp_world.zig").draw(mesh, ui, s);
+}
+
+fn status(c: Canvas, s: *const Sim) !void {
+    const p = &s.owner;
+    const l = &s.survival.life;
+    const labels = [_]Text{ "Health", "Food", "Water", "Rest" };
+    const colors = [_]u32{ 0xe45644, 0xf09e42, 0x53c7e8, 0xbb9ae8 };
+    const values = [_]f64{ p.health, 1 - p.hunger, 1 - p.thirst, p.energy };
+    const y = c.height - 130;
+    try c.box(12, y, 240, 118, 4, dark);
+    const motion: Text = if (p.dead) "Fallen" else if (l.asleep) "Asleep" else if (p.mode == .room) "Indoors" else if (p.mode == .deck) "Lookout" else if (p.swimming) "Swimming" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.running) "Running" else "Walking";
+    try c.text(22, y + 10, motion, 10, gold);
+    const condition: Text = if (l.bleed > 0) "Bleeding" else if (l.cold >= 1) "Chilled through" else if (l.sprain > 0) (if (l.bound) "Leg bound" else "Sprain") else if (l.sick > 0) "Sick" else if (l.cold > 0.3) "Wet and cold" else if (l.wet > 0.3) "Wet" else if (p.energy < 0.15) "Weary" else if (l.torch) "Torch on" else "";
+    if (condition.len != 0) try c.centered(108, y + 10, 134, condition, 10, if (l.bleed > 0 or l.cold >= 1) orange else sage);
+    var buf: [28]u8 = undefined;
+    for (labels, values, colors, 0..) |label, value, color, i| {
+        const yy = y + 34 + f(i) * 21;
+        const v: f32 = @floatCast(std.math.clamp(value, 0, 1));
+        try c.text(22, yy, label, 9.5, warm);
+        try c.rect(76, yy + 1, 130, 10, 0x101910);
+        if (v > 0) try c.rect(76, yy + 1, 130 * v, 10, color);
+        try c.centered(210, yy, 32, try print(&buf, "{d:.0}", .{v * 100}), 9.5, if (v < 0.16) orange else sage);
+    }
+}
+
+fn ribbon(c: Canvas, y: f32, text: Text, color: u32) !void {
+    const width = @min(c.width - 520, 18 + @import("font.zig").measure(text, 9.75, .sans));
+    const x = (c.width - width) / 2;
+    try c.box(x, y, width, 21, 3, dark);
+    try c.centered(x, y + 4, width, text, 9.75, color);
+}
+
+fn tools(c: Canvas, s: *const Sim) !void {
+    const control = &c.ui.survival;
+    const l = &s.survival.life;
+    const bag = &l.pack;
+    var buf: [184]u8 = undefined;
+    const top = c.height - 66;
+    if (s.owner.mode == .foot) {
+        const chosen = control.build;
+        const titles = [_]Text{ "Hands", "Gather", chosen.name() };
+        for (titles, 0..) |title, i| {
+            const x = c.width * 0.5 - 123 + 84 * f(i);
+            const tool: Tool = @fromBackingInt(@intCast(i));
+            const active = control.held == tool;
+            const hot = c.area(x, top, 78, 54, .{ .survival = .{ .equip = tool } });
+            try c.box(x, top, 78, 54, 4, if (active or hot) gold else 0x75887c);
+            const pad: f32 = if (active or hot) 2 else 1;
+            try c.box(x + pad, top + pad, 78 - 2 * pad, 54 - 2 * pad, 3, dark);
+            const number: u8 = if (tool == .build) 3 + @as(u8, @intCast(@backingInt(chosen))) else @intCast(i + 1);
+            try c.text(x + 5, top + 4, try print(&buf, "{d}", .{number}), 8.75, gold);
+            try c.centered(x, top + 16, 78, title, 10.5, warm);
+            const hint: Text = switch (tool) {
+                .hands => "Use",
+                .timber => "Wood",
+                .build => if (chosen.fiber() > 0) try print(&buf, "{d}w {d}f", .{ chosen.wood(), chosen.fiber() }) else try print(&buf, "{d} wood", .{chosen.wood()}),
+            };
+            try c.centered(x, top + 35, 78, hint, 9.25, if (tool == .build and !bag.canBuild(chosen)) orange else sage);
+        }
+    }
+    const low = if (s.owner.mode == .foot) top - 25 else c.height - 39;
+    try ribbon(c, low, try print(&buf, "T  Drink {d}/4    Wood {d}/40    H  Bandage {d}    E  Inventory    F  Use", .{ l.water, bag.wood, bag.bandage }), sage);
+    try ribbon(c, low - 22, try print(&buf, "X  Eat {d} cooked, {d} raw    Fiber {d}/20    B  Rest    L  Torch", .{ bag.cooked, bag.raw, bag.fiber }), warm);
+    if (l.hunter != 0 and s.owner.exposed()) {
+        const b = &s.population.?.herd;
+        for (b.kernel.d_live, 0..) |v, i| {
+            if (v == 0 or b.kernel.dinoRow(i).number != @as(f64, @floatFromInt(l.hunter))) continue;
+            try ribbon(c, low - 84, try print(&buf, "{s} is hunting you!", .{s.catalog.?.data().species[b.plans[i].wild.species].name}), orange);
+            break;
+        }
+    }
+    if (s.owner.mode == .deck) {
+        try ribbon(c, low - 48, "W  Climb    S  Descend    F  Leave", warm);
+    } else if (s.owner.exposed()) {
+        const hint: Text = switch (control.held) {
+            .hands => forage.target(s).prompt(),
+            .timber => if (camp.workLeft(s)) |n| try print(&buf, "Click to gather timber    {d} more", .{n}) else "Face a tree, fence or camp building",
+            .build => blk: {
+                const site = camp.preview(s, control.build) orelse break :blk "Find dry ground";
+                camp.check(s, control.build, site) catch |err| switch (err) {
+                    error.MoreWoodRequired => break :blk try print(&buf, "Needs {d} wood", .{control.build.wood()}),
+                    error.MoreFiberRequired => break :blk try print(&buf, "Needs {d} fiber", .{control.build.fiber()}),
+                    else => break :blk "Choose a clear spot",
+                };
+                break :blk try print(&buf, "Click to build    {s}", .{control.build.name()});
+            },
+        };
+        if (hint.len != 0) {
+            const width = @min(c.width - 520, @import("font.zig").measure(hint, 11, .sans) + 25);
+            const x = (c.width - width) / 2;
+            try c.box(x, low - 61, width, 31, 7, dev.bone);
+            try c.centered(x, low - 52, width, hint, 11, dev.ink);
+        }
+    }
+}
+
+fn map(c: Canvas, s: *Sim) !void {
+    if (c.ui.map.cells == 0) return;
+    const m = &park.world.get().map;
+    const side: f32 = if (c.height < 660) 160 else 208;
+    const x = c.width - side - 18;
+    const y = c.height - side - 18;
+    const p = &s.owner;
+    const orbit = @import("camera.zig").Orbit{
+        .distance = 0,
+        .extent = @floatCast(@as(f64, @floatFromInt(m.n)) * m.cellSize()),
+        .target = .{ @floatCast(p.x), @floatCast(p.y), @floatCast(p.z) },
+        .yaw = @floatCast(p.yaw + std.math.pi),
+    };
+    try c.plate(x - 7, y - 7, side + 14, side + 14);
+    try c.ui.map.draw(c, x, y, side, orbit, s);
+}
+
+fn direction(c: Canvas, s: *const Sim) !void {
+    const width = @min(c.width - 552, 420);
+    const x = std.math.clamp(c.width * 0.5 - width / 2, 364, c.width - 182 - width);
+    const center = x + width / 2;
+    const yaw: f32 = @floatCast(-s.owner.yaw);
+    const pi = std.math.pi;
+    const span: f32 = pi * 2 / 3.0;
+    const bearing = @mod(yaw, 2 * pi);
+    try c.box(x, 10, width, 29, 4, dark);
+    try c.rect(center - 1, 9, 2, 7, gold);
+    for ([_]Text{ "N", "NE", "E", "SE", "S", "SW", "W", "NW" }, 0..) |label, i| {
+        const offset = @mod(f(i) * pi / 4 - bearing + pi, 2 * pi) - pi;
+        if (@abs(offset) <= span * 0.48) try c.centered(center + offset * width / span - 14, 19, 28, label, 9.5, if (i % 2 == 0) gold else warm);
+    }
+    var buf: [88]u8 = undefined;
+    const w = @import("../hunting_owner.zig").wind(s);
+    const angle: f32 = @floatCast(std.math.atan2(-w.x, w.z));
+    const rel = angle - yaw;
+    const x0 = center - 49;
+    const y0: f32 = 53;
+    const dx = @sin(rel);
+    const dy = -@cos(rel);
+    try c.box(x0 - 11, 41, 120, 24, 6, dark);
+    try c.tri(.{ x0 + dx * 8, y0 + dy * 8 }, .{ x0 - dx * 5 - dy * 4, y0 - dy * 5 + dx * 4 }, .{ x0 - dx * 5 + dy * 4, y0 - dy * 5 - dx * 4 }, gold);
+    try c.text(x0 + 12, y0 - 5, try print(&buf, "Scent    {d:.0}", .{bearing * (180.0 / pi)}), 9.5, warm);
+    const p = &s.owner;
+    if (s.survival.drop) |pack| {
+        try c.centered(x, 70, width, try print(&buf, "Pack {d:.0} m", .{park.animals.hyp(pack.x - p.x, pack.z - p.z)}), 10, gold);
+    } else if (camp.homePosition(s)) |q| {
+        try c.centered(x, 70, width, try print(&buf, "Cabin {d:.0} m", .{park.animals.hyp(q.x - p.x, q.z - p.z)}), 10, gold);
+    }
+}
+
+pub fn draw(c: Canvas, s: *Sim) !void {
+    if (!s.isReserve() or !s.owner.active()) return;
+    const l = &s.survival.life;
+    try status(c, s);
+    try direction(c, s);
+    if (c.ui.panel != .inventory) try map(c, s);
+    if (s.owner.dead) {
+        const box = (c.width - 392) / 2;
+        const y = c.height * 0.5 - 74;
+        try c.plate(box, y, 392, 148);
+        var buf: [130]u8 = undefined;
+        const cause: Text = switch (s.survival.records.last_cause) {
+            .wildlife => "Taken by a carnivore",
+            .blood_loss => "Lost too much blood",
+            .thirst => "Died of thirst",
+            .hunger => "Died of hunger",
+            .sickness => "Died of sickness",
+            .cold => "Died of exposure",
+            .none => "Your journey ended",
+        };
+        try c.centered(box, y + 22, 392, cause, 16, dev.teal);
+        try c.centered(box, y + 56, 392, try print(&buf, "Survived {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(s.survival.records.last_life)) / 450, s.survival.records.deaths }), 11, dev.ink);
+        if (s.progress.mode != .mission) try c.button(box + 56, y + 93, 280, 35, if (camp.homePosition(s) != null) "Wake at your cabin   F" else "Return to the map   F", .{ .survival = .{ .command = .respawn } }, true);
+    } else if (l.asleep) {
+        try ribbon(c, c.height - 56, "Asleep    •    B to wake", warm);
+    } else if (c.ui.panel == .inventory) {
+        try inventory.draw(c, s);
+    } else {
+        try tools(c, s);
+        if (s.owner.first) try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, warm);
+    }
+}

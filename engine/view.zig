@@ -3,6 +3,7 @@ const std = @import("std");
 const park = @import("park");
 const sim = @import("simulation.zig");
 const walking = @import("viewer/walk.zig");
+const camp_ui = @import("viewer/survival.zig");
 const owner = @import("owner.zig");
 const counsel = @import("viewer/counsel.zig");
 const typing = @import("viewer/typing.zig");
@@ -469,6 +470,7 @@ const Scene = struct {
             try residents.addWithModels(&self.mesh, self.world, self.models);
             if (self.models) |models| self.audio.poses(models);
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
+            if (self.world.isReserve() and !self.world.scenario.mission()) try camp_ui.world(&self.mesh, &self.ui, self.world);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
         }
         if (self.overlay and actors) {
@@ -788,7 +790,25 @@ const Scene = struct {
         _ = self.issueOwner(.{ .place = .{ .x = pick[0], .z = pick[2], .yaw = walking.facing(self.orbit) } });
     }
 
+    fn campCommand(self: *Scene, cmd: ?@import("survival.zig").Action) void {
+        const action = cmd orelse return;
+        self.world.submit(.{ .survival = action }) catch |err| {
+            self.ui.message(@errorName(err));
+            return;
+        };
+        if (action == .respawn or action == .wake) self.ui.panel = .none;
+        if (action == .build) self.audio.ui(.build);
+    }
+
     fn ownerKey(self: *Scene, code: u32) !bool {
+        if (!self.world.scenario.mission() and camp_ui.handles(&self.ui, self.world, code)) {
+            self.campCommand(camp_ui.key(&self.ui, self.world, code) catch |err| {
+                self.ui.message(@errorName(err));
+                return true;
+            });
+            return true;
+        }
+        if (self.ui.panel == .inventory) return true;
         const p = &self.world.owner;
         if (self.world.story.talk != null) {
             if (code == sdl.SDLK_ESCAPE or code == sdl.SDLK_F) return self.activate(.{ .story = .leave });
@@ -825,7 +845,7 @@ const Scene = struct {
     }
 
     fn freePointer(self: *Scene) bool {
-        return self.ui.at_title or !self.active or !self.world.owner.active() or self.world.story.talk != null or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
+        return self.ui.at_title or !self.active or !self.world.owner.active() or self.world.story.talk != null or self.world.owner.dead or self.ui.panel == .inventory or self.world.survival.life.asleep or self.ui.menu != null or self.held(sdl.SDLK_LALT) or self.held(sdl.SDLK_RALT);
     }
 
     fn pressedWalk(self: *Scene, button: u8, mod: u32) bool {
@@ -887,6 +907,10 @@ const Scene = struct {
                 }
             },
             .walk_view => _ = self.issueOwner(.view),
+            .survival => |r| self.campCommand(camp_ui.click(ui, w, r) catch |err| {
+                ui.message(@errorName(err));
+                return true;
+            }),
             .story => |r| {
                 w.submit(.{ .story = r }) catch |err| {
                     ui.message(if (err == error.OutOfReach) "Move closer before speaking." else @errorName(err));
@@ -1603,7 +1627,10 @@ const Scene = struct {
                     }
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
-                    if (!self.freePointer()) continue;
+                    if (!self.freePointer()) {
+                        if (!self.world.scenario.mission() and ev.button.button == sdl.SDL_BUTTON_LEFT) self.campCommand(camp_ui.primary(ui, self.world));
+                        continue;
+                    }
                     self.point(window, ev.button.x, ev.button.y);
                     self.down = ev.button.button;
                     self.rotating = self.down == sdl.SDL_BUTTON_MIDDLE or
@@ -2339,6 +2366,18 @@ const Scene = struct {
         try self.pressButton(.{ .reserve = .{ .place = .goat } });
         try self.draw(true);
         try self.screen(shot, "wildlife");
+        self.overviewMode();
+        _ = try self.keyboard(sdl.SDLK_TAB);
+        _ = try self.keyboard(sdl.SDLK_TAB);
+        if (!self.world.owner.active()) return error.ReserveWalkFailed;
+        try self.draw(true);
+        try self.screen(shot, "camp");
+        _ = try self.keyboard(sdl.SDLK_E);
+        if (self.ui.panel != .inventory) return error.CannotOpenPack;
+        try self.draw(true);
+        try self.screen(shot, "pack");
+        _ = try self.keyboard(sdl.SDLK_ESCAPE);
+        if (self.ui.panel != .none) return error.CannotClosePack;
         for (0..30) |_| try self.world.step();
         const wild = try self.world.digest(init.gpa);
         try files.save(self, .exit, null, "");

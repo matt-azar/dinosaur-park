@@ -53,7 +53,7 @@ const print = std.fmt.bufPrint;
 
 pub const Page = enum { game, graphics, settings, sound, controls };
 pub const Level = enum { master, effects, ambience, ui, music, speech };
-pub const Panel = enum { none, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
+pub const Panel = enum { none, inventory, journal, notices, advice, marketing, reserve, paleo, engineering, goals, inspection, report, dinosaurs, feedback };
 pub const TitleAction = enum { new, starter, showcase, resume_park, settings, credits, next, previous };
 pub const Action = union(enum) {
     title: TitleAction,
@@ -88,6 +88,7 @@ pub const Action = union(enum) {
     home,
     walk,
     walk_view,
+    survival: @import("survival.zig").Action,
     story: @import("../story.zig").Request,
     story_ui: @import("story.zig").Action,
     map_size,
@@ -160,6 +161,8 @@ pub const Ui = struct {
     mouse: Point = .{ -1, -1 },
     pressed: ?Action = null,
     panel: Panel = .none,
+    survival: @import("survival.zig").Ui = .{},
+    mission_best: u64 = 0,
     story_ui: @import("story.zig").Ui = .{},
     counsel: @import("counsel.zig").Ui = .{},
     reserve: @import("reserve.zig").Ui = .{},
@@ -976,7 +979,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
                 if (ui.placing_owner) try @import("walk.zig").hint(c);
                 if (ui.measuring) try park_hud.measure(c);
                 switch (ui.panel) {
-                    .none => {},
+                    .none, .inventory => {},
                     .reserve => try @import("reserve.zig").draw(c.besideDock(), w),
                     .dinosaurs => try @import("hatchery.zig").draw(c.besideDock(), w),
                     .feedback => try @import("report.zig").feedback(c, w),

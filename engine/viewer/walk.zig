@@ -148,6 +148,7 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     try c.plate(c.width - 174, 10, 164, 48);
     try c.button(c.width - 166, 18, 76, 32, if (p.first) "First" else "Third", .walk_view, p.first);
     try c.button(c.width - 86, 18, 68, 32, "Map", .walk, false);
+    if (w.isReserve() and !w.scenario.mission()) return @import("survival.zig").draw(c, w);
     var b: [124]u8 = undefined;
     const movement: []const u8 = if (p.swimming) "Swimming" else if (p.mode == .deck) "Viewing deck" else if (p.stance == .prone) "Prone" else if (p.stance == .crouch) "Crouching" else if (p.running) "Running" else "Walking";
     try c.plate(10, c.height - 66, 196, 56);

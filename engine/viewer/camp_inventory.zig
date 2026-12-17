@@ -1,0 +1,239 @@
+//! The pack window stays on the right like the shipping inventory.
+//! The same slots expose their counts, actions and keyboard shortcuts.
+const std = @import("std");
+const Sim = @import("../simulation.zig").Simulation;
+const play = @import("../survival.zig");
+const camp = @import("../camp.zig");
+const hud = @import("hud.zig");
+const panel = @import("survival.zig");
+const dev = @import("development.zig");
+const Canvas = hud.Canvas;
+const Text = []const u8;
+const f = dev.f;
+const print = std.fmt.bufPrint;
+const dark = 0x313b33;
+const gold = 0xffce62;
+const dim = 0x685541;
+const Slot = enum { hands, timber, build, wood, fiber, raw, cooked, bandage, water, fence, gate, fire, cabin, tower, snare, empty };
+
+fn icon(c: Canvas, x: f32, y: f32, slot: Slot) !void {
+    switch (slot) {
+        .hands => try c.picture(x - 17, y - 17, 34, "g_select"),
+        .timber => try c.picture(x - 17, y - 17, 34, "tree"),
+        .build => try c.picture(x - 17, y - 17, 34, "maintenance"),
+        .cabin => try c.picture(x - 19, y - 19, 38, "landscaping_shed"),
+        .tower => try c.picture(x - 19, y - 19, 38, "viewing_tower"),
+        .gate, .fence => try c.picture(x - 19, y - 19, 38, @tagName(slot)),
+        .wood => {
+            for (0..3) |i| {
+                const dy = y + f(i) * 7 - 10;
+                const dx = x - 14 + @as(f32, if (i == 1) 5 else 0);
+                try c.box(dx, dy, 25, 8, 2, 0x976334);
+                try c.box(dx + 20, dy, 8, 8, 4, 0xe5ba76);
+                try c.box(dx + 22, dy + 2, 4, 4, 2, 0x955a2c);
+            }
+        },
+        .fiber => {
+            for (0..6) |i| {
+                const a = x - 9 + f(i) * 3;
+                try c.quad(.{ a, y - 12 }, .{ a + 2, y - 13 }, .{ 2 * x - a + 3, y + 12 }, .{ 2 * x - a, y + 13 }, if (i % 2 == 0) 0xefe0a7 else 0xaeb553);
+            }
+            try c.box(x - 9, y - 2, 18, 5, 2, 0x976334);
+        },
+        .raw, .cooked => {
+            try c.quad(.{ x + 1, y - 1 }, .{ x + 13, y - 14 }, .{ x + 16, y - 11 }, .{ x + 5, y + 2 }, dev.bone);
+            try c.box(x + 10, y - 16, 8, 8, 4, dev.bone);
+            try c.box(x - 14, y - 9, 25, 22, 10, if (slot == .raw) 0xdb5042 else 0xaa6b39);
+            for (0..3) |i| {
+                const xx = x - 11 + 6 * f(i);
+                try c.quad(.{ xx, y + 3 }, .{ xx + 5, y - 4 }, .{ xx + 7, y - 4 }, .{ xx + 2, y + 3 }, if (slot == .raw) 0xff9c84 else 0x683916);
+            }
+        },
+        .bandage => {
+            try c.box(x - 16, y - 7, 32, 14, 5, 0xeed9bb);
+            try c.box(x - 7, y - 7, 14, 14, 2, dev.paper);
+            try c.rect(x - 2, y - 5, 4, 10, 0xc34837);
+            try c.rect(x - 5, y - 2, 10, 4, 0xc34837);
+        },
+        .water => {
+            try c.box(x - 5, y - 14, 10, 7, 2, 0x6b966b);
+            try c.box(x - 12, y - 8, 24, 23, 8, 0x638a68);
+            try c.box(x - 14, y - 3, 28, 10, 4, 0x99bcac);
+            try c.tri(.{ x, y - 6 }, .{ x - 5, y + 2 }, .{ x + 5, y + 2 }, 0x419dc9);
+            try c.box(x - 5, y, 10, 7, 3, 0x419dc9);
+        },
+        .fire => {
+            try c.box(x - 13, y + 9, 26, 5, 2, 0xaf7136);
+            try c.tri(.{ x - 11, y + 9 }, .{ x + 1, y - 16 }, .{ x + 10, y + 9 }, 0xea613a);
+            try c.tri(.{ x - 6, y + 9 }, .{ x - 1, y - 8 }, .{ x + 5, y + 9 }, 0xffce45);
+        },
+        .snare => {
+            try c.box(x - 13, y - 12, 26, 25, 10, 0xc6a36b);
+            try c.box(x - 10, y - 9, 20, 19, 8, dark);
+            try c.rect(x + 6, y + 7, 10, 3, 0xc6a36b);
+        },
+        .empty => {},
+    }
+}
+
+fn tile(c: Canvas, x: f32, y: f32, w: f32, h: f32, slot: Slot, badge: Text, value: Text, action: ?panel.Action, active: bool) !bool {
+    const hot = c.area(x, y, w, h, if (action) |a| .{ .survival = a } else .block);
+    const show = hot or active;
+    const pad: f32 = if (show) 2 else 1;
+    try c.box(x, y, w, h, 6, if (show) gold else 0xa49e83);
+    try c.box(x + pad, y + pad, w - 2 * pad, h - 2 * pad, 5, if (hot and action != null) dev.teal else dark);
+    try icon(c, x + w / 2, y + h / 2 - 2, slot);
+    if (badge.len > 0) try c.text(x + 4, y + 5, badge, 8.75, gold);
+    if (value.len > 0) {
+        const len = @import("font.zig").measure(value, 9, .sans);
+        try c.text(x + w - len - 3, y + h - 12, value, 9, dev.paper);
+    }
+    return hot;
+}
+
+fn name(kind: play.Item) Text {
+    return switch (kind) {
+        .wood => "Wood",
+        .fiber => "Fiber",
+        .bandage => "Bandages",
+        .raw => "Raw meat",
+        .cooked => "Cooked meat",
+    };
+}
+
+fn store(c: Canvas, s: *const Sim, x: f32, y: f32, lot: u32) !void {
+    const bag = &s.survival.life.pack;
+    const cabin = camp.contents(s, lot);
+    var buf: [112]u8 = undefined;
+    try c.text(x, y, "Item", 10, dim);
+    try c.text(x + 110, y, "Pack", 10, dim);
+    try c.text(x + 166, y, "Locker", 10, dim);
+    for (std.enums.values(play.Item), 0..) |kind, i| {
+        const yy = y + 28 + 59 * f(i);
+        const own = bag.count(kind);
+        const stored = cabin.count(kind);
+        try c.text(x, yy + 7, name(kind), 10.5, dev.ink);
+        try c.centered(x + 102, yy + 7, 44, try print(&buf, "{d}", .{own}), 10.5, dev.ink);
+        try c.centered(x + 165, yy + 7, 45, try print(&buf, "{d}", .{stored}), 10.5, dev.ink);
+        if (own > 0) try c.button(x + 225, yy, 78, 29, "Store", .{ .survival = .{ .command = .{ .stash = .{ .item = kind } } } }, false);
+        if (stored > 0 and bag.room(kind) > 0) try c.button(x + 311, yy, 78, 29, "Take", .{ .survival = .{ .command = .{ .take = .{ .item = kind } } } }, false);
+        if (stored > 0 and (kind == .raw or kind == .cooked)) try c.text(x, yy + 29, try print(&buf, "Keeps for {d:.1} hours in the locker", .{cabin.left(kind) / 30}), 9.5, dim);
+    }
+    try c.text(x, y + 335, "Meat ages in the locker and in your pack.", 10, dev.teal);
+}
+
+pub fn draw(c: Canvas, s: *const Sim) !void {
+    const short = c.height < 760;
+    const height: f32 = @min(c.height - 78, 810);
+    const width: f32 = 430;
+    const x = c.width - width - 24;
+    const y = @max(66, (c.height - height) / 2);
+    const left = x + 19;
+    const end = y + height - 20;
+    const controls = &c.ui.survival;
+    const l = &s.survival.life;
+    const bag = &l.pack;
+    const lot = camp.locker(s);
+    const locker = lot != null and controls.locker;
+    var buf: [128]u8 = undefined;
+    try c.plate(x, y, width, height);
+    try c.text(left, y + 20, if (locker) "Cabin locker" else "Inventory", 14, dev.ink);
+    if (lot != null) try c.button(x + 279, y + 11, 132, 29, if (locker) "Inventory" else "Cabin locker", .{ .survival = .locker }, locker);
+    try c.button(left, end - 30, width - 38, 30, "Close   E", .{ .survival = .close }, false);
+    if (locker) return store(c, s, left, y + 61, lot.?);
+    const row_h: f32 = if (short) 46 else 60;
+    const gap: f32 = if (short) 6 else 10;
+    var yy = y + 48;
+    var hintbuf: [128]u8 = undefined;
+    var hint: Text = "Pick a tool or use a supply.";
+    try c.text(left, yy, "In your hands", 10.5, dev.teal);
+    yy += 19;
+    for ([_]Slot{ .hands, .timber, .build }, 0..) |slot, i| {
+        const tool: panel.Tool = @fromBackingInt(@intCast(i));
+        const shortcut = [_]Text{ "1", "2", "3" };
+        if (try tile(c, left + 66 * f(i), yy, 62, row_h, slot, shortcut[i], "", .{ .equip = tool }, controls.held == tool)) {
+            hint = switch (tool) {
+                .hands => "Use the nearest food, fire or fresh water.",
+                .timber => "Gather timber or dismantle a camp structure.",
+                .build => "Place the selected structure in front of you.",
+            };
+        }
+    }
+    try c.text(left + 211, yy + 4, try print(&buf, "Wood    {d} / 40", .{bag.wood}), 10, dim);
+    try c.text(left + 211, yy + 21, try print(&buf, "Meat     {d} / 10", .{bag.meat()}), 10, dim);
+    if (!short) try c.text(left + 211, yy + 38, try print(&buf, "Fiber     {d} / 20", .{bag.fiber}), 10, dim);
+    yy += row_h + gap;
+    try c.text(left, yy, "Pack", 10.5, dev.teal);
+    yy += 19;
+    const slots = [_]Slot{ .wood, .wood, .wood, .wood, .fiber, .empty, .cooked, .raw, .water, .bandage, .empty, .empty };
+    for (slots, 0..) |item, i| {
+        const count: u16 = switch (item) {
+            .wood => @min(10, bag.wood -| @as(u16, @intCast(10 * i))),
+            .fiber => bag.fiber,
+            .raw => bag.raw,
+            .cooked => bag.cooked,
+            .water => l.water,
+            .bandage => bag.bandage,
+            else => 0,
+        };
+        const slot = if (count > 0 or item == .water) item else .empty;
+        const xx = left + 66 * f(i % 6);
+        const y0 = yy + (row_h + 5) * f(i / 6);
+        const shortcut: Text = switch (slot) {
+            .cooked, .raw => "X",
+            .bandage => "H",
+            .water => "T",
+            else => "",
+        };
+        const cmd: ?play.Action = switch (slot) {
+            .cooked => .eat,
+            .raw => .eat_raw,
+            .water => .sip,
+            .bandage => .bandage,
+            else => null,
+        };
+        const value: Text = if (slot == .water) try print(&buf, "{d}/4", .{count}) else if (count != 0) try print(&buf, "{d}", .{count}) else "";
+        if (try tile(c, xx, y0, 62, row_h, slot, shortcut, value, if (cmd) |a| .{ .command = a } else null, false)) {
+            hint = switch (slot) {
+                .cooked, .raw => blk: {
+                    const kind: play.Item = if (slot == .raw) .raw else .cooked;
+                    break :blk try print(&hintbuf, "{s}. Keeps for {d:.1} hours.{s}", .{ name(kind), bag.left(kind) / 30, if (slot == .raw) @as(Text, " May cause sickness.") else "" });
+                },
+                .fiber => "Two fiber make a bandage.",
+                .wood => "Use wood to build or keep a campfire burning.",
+                .bandage => "Stop bleeding or bind a sprain.",
+                .water => "Drink from your canteen. Refill at a pond.",
+                else => hint,
+            };
+        }
+    }
+    yy += row_h * 2 + 5 + gap;
+    try c.text(left, yy, "Build", 10.5, dev.teal);
+    yy += 19;
+    for (std.enums.values(play.Build), 0..) |kind, i| {
+        const slot: Slot = switch (kind) {
+            inline else => |k| @field(Slot, @tagName(k)),
+        };
+        var code_buf: [3]u8 = undefined;
+        const shortcut = try print(&code_buf, "{d}", .{i + 3});
+        const label = if (kind.fiber() == 0) try print(&buf, "{d}", .{kind.wood()}) else try print(&buf, "{d}+{d}", .{ kind.wood(), kind.fiber() });
+        const xx = left + 66 * f(i);
+        if (try tile(c, xx, yy, 62, row_h, slot, shortcut, label, .{ .select = kind }, controls.held == .build and controls.build == kind)) {
+            hint = try print(&hintbuf, "{s}    {d} wood{s}", .{ kind.name(), kind.wood(), if (kind.fiber() == 0) @as(Text, "") else " and 3 fiber" });
+        }
+        try c.centered(xx, yy + row_h + 4, 62, kind.name(), 8.75, if (bag.canBuild(kind)) dev.teal else dim);
+    }
+    yy += row_h + 22;
+    try c.centered(left, yy, 391, hint, 10, dim);
+    yy += 23;
+    try c.button(left, yy, 149, 30, "Make bandage", .{ .survival = .{ .command = .make_bandage } }, false);
+    try c.button(left + 155, yy, 113, 30, "Sleep   B", .{ .survival = .{ .command = .rest } }, false);
+    try c.button(left + 274, yy, 118, 30, if (l.torch) "Torch off   L" else "Torch on   L", .{ .survival = .{ .command = .light } }, l.torch);
+    yy += 47;
+    const r = &s.survival.records;
+    if (yy + 50 <= end - 34) {
+        try c.text(left, yy, "Survival record", 11, dev.teal);
+        try c.text(left, yy + 23, try print(&buf, "This life {d:.1} hours    •    Best {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(l.elapsed)) / 450, @as(f64, @floatFromInt(@max(l.elapsed, r.longest))) / 450, r.deaths }), 10, dev.ink);
+        if (yy + 79 <= end - 34) try c.text(left, yy + 45, try print(&buf, "{d} meals cooked    •    {d} handfuls picked    •    {d} fires built", .{ r.cooked, r.foraged, r.fires }), 10, dim);
+    }
+}
