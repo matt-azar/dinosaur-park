@@ -26,5 +26,10 @@
     "docs/art-direction.md",
     "docs/engine-changes.md"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Measure both packaged populated fixtures and record independent graphics review.",
+  "checkpoint": {
+    "revision": "a41ed3307174818e7d0443fea871a97c1ab80a40",
+    "checks": "509 Zig checks passed. Reviewed 14 matched views, consecutive gait frames and four dense-reserve views. High reserve overview geometry fell from 18.25 to 8.24 million triangles."
+  }
 }
