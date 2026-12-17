@@ -23,6 +23,21 @@ pub fn dayTicks(s: *const Simulation) u64 {
 pub fn day(s: *const Simulation) u64 {
     return 1 + s.time.tick / dayTicks(s);
 }
+pub fn daytimeTick(tick: u64, sunlight: u64) u64 {
+    const cycle = sunlight + 240 * @import("clock.zig").HZ;
+    return (tick / cycle) * sunlight + @min(tick % cycle, sunlight - 1);
+}
+pub fn clockMinutes(s: *const Simulation) u16 {
+    const daylight = @import("economy.zig").dayTicks(s.catalog.?.data());
+    const dark = 240 * @import("clock.zig").HZ;
+    const t = s.time.tick % (daylight + dark);
+    const minutes = if (t < daylight) 360 + t * 960 / daylight else (1320 + (t - daylight) * 480 / dark) % 1440;
+    return @intCast(minutes);
+}
+pub fn season(s: *const Simulation) @import("weather.zig").State {
+    const daylight = @import("economy.zig").dayTicks(s.catalog.?.data());
+    return @import("weather.zig").at(s.input.seed, daytimeTick(s.time.tick, daylight), 0, daylight);
+}
 pub fn advance(s: *Simulation) !void {
     const cycle = dayTicks(s);
     if (s.time.tick == 0 or s.time.tick % cycle != 0) return;
@@ -255,7 +270,8 @@ fn journal(s: *const Simulation, out: *Writer) !void {
     const b = &s.population.?.herd;
     const ledger = &b.ecology.records;
     const defs = s.catalog.?.data().species;
-    if (s.forecast) |f| try out.print("season {s} growth {d:.3} fish_caught_kg {d:.3}\n", .{ f.season(), f.rate, b.ecology.caught });
+    const f = season(s);
+    try out.print("season {s} growth {d:.3} fish_caught_kg {d:.3}\n", .{ f.season(), f.rate, b.ecology.caught });
     try out.print("today day {d}", .{day(s)});
     try printFlow(s, out, &ledger.today);
     for (ledger.history.items) |*row| {

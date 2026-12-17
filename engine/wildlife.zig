@@ -264,6 +264,24 @@ pub fn unload(s: *Simulation, h: Handle, cell: i32) bool {
     const d = available(s, h) orelse return false;
     const m = &park.world.get().map;
     if (!d.has(sp.CARRIED) or cell < 0 or cell >= m.n * m.n) return false;
+    return settle(s, h, d, cell);
+}
+
+/// A story rescue can bring a flier to the nearest dry clearing.
+/// The normal carrier still completes a trip before it can be recalled.
+pub fn ground(s: *Simulation, h: Handle) bool {
+    const d = living(s, h) orelse return false;
+    const wild = &s.population.?.herd.plans[h.index].wild;
+    if (!wild.airborne) return true;
+    if (wild.air.carry != 0) return false;
+    const m = &park.world.get().map;
+    const at = m.cellOf(d.x, d.z);
+    if (!m.inBounds(at.x, at.z)) return false;
+    return settle(s, h, d, @intCast(m.index(at.x, at.z)));
+}
+
+fn settle(s: *Simulation, h: Handle, d: *an.Dino, cell: i32) bool {
+    const m = &park.world.get().map;
     const x = @rem(cell, m.n);
     const z = @divTrunc(cell, m.n);
     if (landing(d, x, z)) |spot| {

@@ -18,6 +18,10 @@ const Calendar = struct {
     minutes: u64,
 
     fn read(w: *Simulation) Calendar {
+        if (w.isReserve()) {
+            const reserve = @import("../reserve.zig");
+            return .{ .sky = reserve.season(w), .minutes = reserve.clockMinutes(w) };
+        }
         const day = @import("../economy.zig").dayTicks(w.catalog.?.data());
         return .{
             .sky = weather.at(w.input.seed, w.time.tick, w.time.alpha(), day),
@@ -31,9 +35,9 @@ pub fn clock(c: hud.Canvas, w: *Simulation, x: f32, y: f32, width: f32) !void {
     const sky = now.sky;
     var buf: [120]u8 = undefined;
     try c.centered(x, y + 6, width, try print(&buf, "Day {d}, {s} season  {d:0>2}:{d:0>2}  {s}{s}", .{
-        w.economy.?.day,                       if (sky.wet) @as(Text, "wet") else "dry",
-        now.minutes / 60,                      now.minutes % 60,
-        (sky.warning orelse sky.kind).label(), if (sky.warning != null) " soon" else "",
+        if (w.isReserve()) @import("../reserve.zig").day(w) else w.economy.?.day, if (sky.wet) @as(Text, "wet") else "dry",
+        now.minutes / 60,                                                         now.minutes % 60,
+        (sky.warning orelse sky.kind).label(),                                    if (sky.warning != null) " soon" else "",
     }), 12, if (sky.warning != null or sky.kind == .severe) rust else ink);
 }
 

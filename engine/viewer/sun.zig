@@ -37,6 +37,16 @@ pub fn illuminate(camera: *@import("types.zig").Camera, phase: f32) void {
     }
 }
 
+/// Reserves continue for eight hours between dusk and dawn. Fade the
+/// colors through blue twilight while keeping the daylight shadows off.
+pub fn night(camera: *@import("types.zig").Camera, phase: f32) void {
+    illuminate(camera, if (phase < 0.5) 1 else 0);
+    const deep = ramp(0, 0.21, @min(phase, 1 - phase));
+    const midnight = Vec{ 0.067, 0.118, 0.224 };
+    for (&camera.sky, midnight) |*v, blue| v.* = std.math.lerp(v.*, blue, deep);
+    camera.details[3] = 1 - deep;
+}
+
 /// Apply after illuminate. Keep twilight brightness tied to time of day
 /// even when a storm blocks the direct sun at noon.
 pub fn weather(camera: *@import("types.zig").Camera, state: @import("../weather.zig").State) void {

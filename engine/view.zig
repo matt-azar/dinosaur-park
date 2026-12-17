@@ -436,9 +436,12 @@ const Scene = struct {
         // original daylight for those and use the ledger day on built islands.
         if (self.world.catalog) |*cat| {
             const day = @import("economy.zig").dayTicks(cat.data());
-            const phase = (@as(f64, @floatFromInt(sim_time.tick % day)) + sim_time.alpha()) / @as(f64, @floatFromInt(day));
-            @import("viewer/sun.zig").illuminate(&camera, @floatCast(phase));
-            const state = @import("weather.zig").at(self.world.input.seed, sim_time.tick, sim_time.alpha(), day);
+            const reserve = @import("reserve.zig");
+            const wild = self.world.isReserve();
+            const t = sim_time.tick % (if (wild) reserve.dayTicks(self.world) else day);
+            const phase = (@as(f64, @floatFromInt(t)) + sim_time.alpha()) / @as(f64, @floatFromInt(day));
+            if (t >= day) @import("viewer/sun.zig").night(&camera, @floatCast((phase - 1) * 2)) else @import("viewer/sun.zig").illuminate(&camera, @floatCast(phase));
+            const state = if (wild) reserve.season(self.world) else @import("weather.zig").at(self.world.input.seed, sim_time.tick, sim_time.alpha(), day);
             @import("viewer/sun.zig").weather(&camera, state);
         }
         const range = [_]f32{ 0.70, 1, 1.24, 1.55 };
@@ -1555,7 +1558,7 @@ const Scene = struct {
                 previous = sdl.SDL_GetTicksNS();
                 self.just_loaded = false;
             } else if (self.ui.menu == null) {
-                const day = if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
+                const day = if (self.world.isReserve()) @import("reserve.zig").dayTicks(self.world) else if (self.world.catalog) |*cat| @import("economy.zig").dayTicks(cat.data()) else 7200;
                 const before = self.world.time.tick;
                 try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
                 if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) files.save(self, .auto, null, "") catch |err| files.report(self, err);
