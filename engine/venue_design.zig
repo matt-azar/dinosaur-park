@@ -51,11 +51,9 @@ pub const Style = enum(u8) {
     // pick one of the six meshes from buildings/index.json in models.dp.
     pub fn height(self: Style, id: []const u8) f32 {
         std.debug.assert(themed(id));
-        const restaurant = std.mem.eql(u8, id, "restaurant");
+        const roofs = @import("data/roof_heights.zig");
         return switch (self) {
-            .juniper => if (restaurant) 4.4 else 3.6,
-            .tidewater => if (restaurant) 3.971352 else 3.435862,
-            .orchard => if (restaurant) 3.875159 else 3.337117,
+            inline else => |style| @field(roofs, @tagName(style)).get(id).?,
         };
     }
 };

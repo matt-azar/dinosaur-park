@@ -90,7 +90,6 @@ def pack(source, target, park):
         out.write(zlib.compress(raw, level=9))
 
 
-
 def source(path):
     """A declared regular file in the source tree. Reject links, even in parents."""
     path = Path(os.path.normpath(path))
@@ -114,7 +113,7 @@ def glb(blob, parse_float=float):
     size, kind = struct.unpack_from("<I4s", blob, 20 + length)
     data = memoryview(blob)[28 + length:]
     if (kind != b"BIN\0" or len(data) != size or size % 4 or length % 4
-            or meta["asset"]["version"] != "2.0" or not meta["meshes"]
+            or meta["asset"]["version"] != "2.0" or len(meta["meshes"]) != 1
             or not size - 3 <= meta["buffers"][0]["byteLength"] <= size):
         raise ValueError("Malformed GLB mesh")
     return meta, data
@@ -206,6 +205,7 @@ def rebuild(output, check):
     import targets
     products = {f"{name}.dpz": compress(files) for name, files in embedded()}
     products["targets.dpt"] = targets.build()
+    products["roof_heights.zig"] = roof_table()
     if not check:
         output.mkdir(parents=True, exist_ok=True)
     for name, data in products.items():
@@ -236,7 +236,11 @@ def roof(blob):
         if pos["type"] != "VEC3" or pos["componentType"] != 5126 or view.get("byteStride", 12) != 12:
             raise ValueError("Expected packed building positions")
         start = view.get("byteOffset", 0) + pos.get("byteOffset", 0)
-        xyz = binary[start:start + pos["count"] * 12]
+        end = start + pos["count"] * 12
+        if (start < 0 or end <= start or end > len(binary)
+                or end > view.get("byteOffset", 0) + view["byteLength"]):
+            raise ValueError("Invalid building position bounds")
+        xyz = binary[start:end]
         ymax = max(y for x, y, z in struct.iter_unpack("<fff", xyz))
         declared = pos["max"][1]
         if struct.pack("<f", ymax) != struct.pack("<f", declared):
@@ -253,26 +257,33 @@ def variants(catalog, manifest):
     for lot in lots.values():
         yield lot, None
     for theme, ids in manifest["themes"].items():
+        if theme == "juniper" or not re.fullmatch("[a-z][a-z0-9_]{0,63}", theme):
+            raise ValueError(f"Invalid additional style {theme!r}")
         for name in ids:
-            yield lots[name], identifier(theme)
+            yield lots[name], theme
 
 
-def building_index(files, catalog, manifest):
+def building_rows(catalog, manifest, files=None):
     # SCN1 and viewer/landmarks.zig identify a lot by its ID hash byte
     # and its local bounds. Registration order cannot break a size tie.
     known = {}
-    rows = []
     cell = catalog["settings"]["cell"]
     for lot, theme in variants(catalog, manifest):
         name = identifier(lot["id"])
         key = name if not theme else f"{name}_{theme}"
-        add_model(files, "buildings", ART / "buildings" / (key + ".glb"))
-        height = roof(files[f"buildings/{key}.glb"])
+        model = ART / "buildings" / (key + ".glb")
+        if files is None:
+            height = roof(source(model))
+        else:
+            add_model(files, "buildings", model)
+            height = roof(files[f"buildings/{key}.glb"])
         variant = 5
         for byte in name.encode("ascii"):
             variant = (variant * 33 + byte) & 255
         width, depth = (n * cell for n in lot["size"])
         size = width, depth, float(height)
+        if not all(0 < dimension <= 256 for dimension in size):
+            raise ValueError(f"Invalid building dimensions for {key}")
         for other, bounds in known.setdefault(variant, []):
             if all(abs(x - y) <= 0.002 for x, y in zip(size, bounds)):
                 raise ValueError(f"Ambiguous building dimensions for {key} and {other}")
@@ -280,6 +291,33 @@ def building_index(files, catalog, manifest):
         row = dict(id=name, variant=variant, width=width, depth=depth, height=height)
         if theme:
             row["theme"] = theme
+        yield row
+
+
+def roof_table():
+    """The same local heights for scenery when the simulation has no art pack."""
+    manifest = json.loads(source(ART / "models.json"))
+    catalog = json.loads((HERE / "game.json").read_bytes())
+    heights = {}
+    for row in building_rows(catalog, manifest):
+        group = row.get("theme", "juniper")
+        heights.setdefault(group, []).append((row["id"], row["height"]))
+    lines = [
+        "//! Generated from the building meshes by python3 engine/data/models.py rebuild.",
+        'const Heights = @import("std").StaticStringMap(f32);',
+    ]
+    for theme, values in heights.items():
+        lines.append("")
+        lines.append("pub const " + theme + " = Heights.initComptime([_]struct { []const u8, f32 }{")
+        for name, height in values:
+            lines.append(f'    .{{ "{name}", {height} }},')
+        lines.append("});")
+    return ("\n".join(lines) + "\n").encode()
+
+
+def building_index(files, catalog, manifest):
+    rows = []
+    for row in building_rows(catalog, manifest, files):
         # Emit the exact decimal token from the GLB for round-trip comparisons.
         fields = [f'\t\t"{k}": {v if isinstance(v, Decimal) else json.dumps(v)}'
                   for k, v in sorted(row.items())]
@@ -334,7 +372,7 @@ def main():
             cmd.add_argument("--park", default="park")
     cmd = commands.add_parser("stage", help="stage the editable GLBs and maps for park pack")
     cmd.add_argument("directory", type=Path)
-    cmd = commands.add_parser("rebuild", help="regenerate all embedded art and hit meshes")
+    cmd = commands.add_parser("rebuild", help="regenerate embedded art, hit meshes and roof heights")
     cmd.add_argument("--output", type=Path, default=HERE)
     cmd.add_argument("--check", action="store_true")
     args = parser.parse_args()
@@ -351,5 +389,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, KeyError, ValueError, struct.error, subprocess.CalledProcessError) as exc:
+    except (OSError, IndexError, KeyError, ValueError, struct.error, subprocess.CalledProcessError) as exc:
         raise SystemExit(f"Art build failed: {exc}") from exc

@@ -6,68 +6,31 @@ const scenery = @import("viewer/scenery.zig");
 const landmarks = @import("viewer/landmarks.zig");
 const design = @import("venue_design.zig");
 
-const Shape = struct { kind: scenery.Kind, height: f32 };
+const roofs = @import("data/roof_heights.zig").juniper;
 
-// Roof heights in meters from the demo and showcase SCN1 captures. For
-// buildings outside both parks, use the environment mesh AABB's upper Y.
-// An ID lookup also works with a reordered or extended catalog.
-const shapes = std.StaticStringMap(Shape).initComptime([_]struct { []const u8, Shape }{
-    .{ "entrance", .{ .kind = .gate, .height = 6.513721 } },
-    .{ "entrance_small", .{ .kind = .gate, .height = 4.8 } },
-    .{ "food_stand", .{ .kind = .building, .height = 3.6 } },
-    .{ "restroom", .{ .kind = .building, .height = 3.1 } },
-    .{ "first_aid", .{ .kind = .building, .height = 3.05884 } },
-    .{ "helipad", .{ .kind = .pad, .height = 3.2904859 } },
-    .{ "souvenir_shop", .{ .kind = .building, .height = 4.3 } },
-    .{ "drinks_stand", .{ .kind = .building, .height = 3.32 } },
-    .{ "restaurant", .{ .kind = .building, .height = 4.4 } },
-    .{ "picnic_area", .{ .kind = .pad, .height = 2.416093 } },
-    .{ "garden", .{ .kind = .garden, .height = 1.020003 } },
-    .{ "grand_garden", .{ .kind = .garden, .height = 2.9000182 } },
-    .{ "flower_garden", .{ .kind = .garden, .height = 1.158981 } },
-    .{ "topiary", .{ .kind = .garden, .height = 2.902623 } },
-    .{ "statue", .{ .kind = .building, .height = 3.135698 } },
-    .{ "fossil_display", .{ .kind = .building, .height = 3.56375 } },
-    .{ "egg_sculpture", .{ .kind = .building, .height = 0.875648 } },
-    .{ "gazebo", .{ .kind = .platform, .height = 3.806683 } },
-    .{ "dig_pit", .{ .kind = .pad, .height = 3.551109 } },
-    .{ "playground", .{ .kind = .pad, .height = 4.372019 } },
-    .{ "fossil_museum", .{ .kind = .building, .height = 5.073124 } },
-    .{ "resort", .{ .kind = .building, .height = 11.730824 } },
-    .{ "viewing_platform", .{ .kind = .platform, .height = 4.5 } },
-    .{ "viewing_tower", .{ .kind = .tower, .height = 12.5 } },
-    .{ "viewing_dome", .{ .kind = .dome, .height = 3.427383 } },
-    .{ "dome_entrance", .{ .kind = .building, .height = 2.532962 } },
-    .{ "shelter", .{ .kind = .building, .height = 4.15 } },
-    .{ "tour_station", .{ .kind = .building, .height = 3.6 } },
-    .{ "balloon_field", .{ .kind = .pad, .height = 4.0864186 } },
-    .{ "herbivore_feeder", .{ .kind = .pad, .height = 1.35 } },
-    .{ "carnivore_feeder", .{ .kind = .pad, .height = 2 } },
-    .{ "fossil_lab", .{ .kind = .building, .height = 3.7 } },
-    .{ "hatchery", .{ .kind = .building, .height = 3.2050002 } },
-    .{ "rd_workshop", .{ .kind = .building, .height = 3.910964 } },
-    .{ "ranger_station", .{ .kind = .building, .height = 9.699234 } },
-    .{ "ranger_station_small", .{ .kind = .building, .height = 6.6 } },
-    .{ "cleaning_hut", .{ .kind = .building, .height = 3.298246 } },
-    .{ "bus_depot", .{ .kind = .building, .height = 4.044449 } },
-    .{ "bus_stop", .{ .kind = .platform, .height = 2.660614 } },
-    .{ "maintenance", .{ .kind = .building, .height = 6.346188 } },
-    .{ "maintenance_small", .{ .kind = .building, .height = 2.932988 } },
-    .{ "landscaping_shed", .{ .kind = .building, .height = 2.922342 } },
-    .{ "guest_office", .{ .kind = .building, .height = 3.415725 } },
-    .{ "security_post", .{ .kind = .building, .height = 5.067402 } },
-    .{ "camp_cabin", .{ .kind = .building, .height = 3.66651 } },
-    .{ "ruin_lab", .{ .kind = .building, .height = 4.295288 } },
-    .{ "ruin_bunkhouse", .{ .kind = .building, .height = 4.44737 } },
-    .{ "ruin_relay", .{ .kind = .building, .height = 9.321953 } },
-    .{ "ruin_tank", .{ .kind = .tower, .height = 8.5571 } },
-    .{ "ruin_truck", .{ .kind = .building, .height = 2.075625 } },
-    .{ "ruin_shed", .{ .kind = .building, .height = 2.55977 } },
-    .{ "ruin_garage", .{ .kind = .building, .height = 4.095017 } },
-    .{ "camp_tower", .{ .kind = .tower, .height = 12.5 } },
-    .{ "billboard", .{ .kind = .building, .height = 3.674504 } },
-    .{ "staff_lodge", .{ .kind = .building, .height = 9.845318 } },
-    .{ "park_hq", .{ .kind = .building, .height = 6.75 } },
+// The fallback renderer needs the shape family as well as the measured roof.
+// Keep construction frames and landmarks independent of model availability.
+const kinds = std.StaticStringMap(scenery.Kind).initComptime([_]struct { []const u8, scenery.Kind }{
+    .{ "entrance", .gate },
+    .{ "entrance_small", .gate },
+    .{ "helipad", .pad },
+    .{ "picnic_area", .pad },
+    .{ "garden", .garden },
+    .{ "grand_garden", .garden },
+    .{ "flower_garden", .garden },
+    .{ "topiary", .garden },
+    .{ "gazebo", .platform },
+    .{ "dig_pit", .pad },
+    .{ "playground", .pad },
+    .{ "viewing_platform", .platform },
+    .{ "viewing_tower", .tower },
+    .{ "viewing_dome", .dome },
+    .{ "balloon_field", .pad },
+    .{ "herbivore_feeder", .pad },
+    .{ "carnivore_feeder", .pad },
+    .{ "bus_stop", .platform },
+    .{ "ruin_tank", .tower },
+    .{ "camp_tower", .tower },
 });
 
 // Palette.CREAM_PLASTER.lerp(accent, 0.45), packed as 0xRRGGBB.
@@ -86,7 +49,6 @@ pub fn row(b: *const Building, x: u16, z: u16, rotation: u8, cell: f64, y: f64, 
 pub fn styled(b: *const Building, x: u16, z: u16, rotation: u8, cell: f64, y: f64, complete: bool, style: design.Style) scenery.Row {
     std.debug.assert(rotation < 4);
     const special = complete and style != .juniper and design.themed(b.id);
-    const shape = shapes.get(b.id) orelse Shape{ .kind = .building, .height = 3.6 };
     const width = @as(f64, @floatFromInt(b.size[0])) * cell;
     const depth = @as(f64, @floatFromInt(b.size[1])) * cell;
     const turned = rotation % 2 != 0;
@@ -96,9 +58,9 @@ pub fn styled(b: *const Building, x: u16, z: u16, rotation: u8, cell: f64, y: f6
         .y = @floatCast(y),
         .width = @floatCast(width),
         .depth = @floatCast(depth),
-        .height = if (special) style.height(b.id) else if (complete) shape.height else 2.5,
+        .height = if (special) style.height(b.id) else if (complete) roofs.get(b.id) orelse 3.6 else 2.5,
         .yaw = @floatCast(@as(f64, @floatFromInt(rotation)) * (std.math.pi / 2.0)),
-        .kind = if (complete) shape.kind else .pad,
+        .kind = if (complete) kinds.get(b.id) orelse .building else .pad,
         .variant = if (complete) landmarks.variantId(b.id) else landmarks.construction,
         .rgb = if (special) style.accent() else plaster(b.color),
     };
@@ -133,7 +95,7 @@ test "all catalog lots and construction frames survive SCN1 and produce bounded 
     defer mesh.deinit();
     const data = catalog.data();
     for (data.buildings) |*b| {
-        try t.expect(shapes.has(b.id));
+        try t.expect(roofs.has(b.id));
         const site = row(b, 9, 11, 1, data.settings.cell, 2, false);
         const venue = row(b, 9, 11, 1, data.settings.cell, 2, true);
         try t.expectEqual(site.x, venue.x);

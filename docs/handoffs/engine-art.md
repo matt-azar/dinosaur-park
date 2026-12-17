@@ -6,13 +6,17 @@ Status: open
 
 - `1179dcf` · Codex@dellpc, item 104, December 17. Added editable GLBs and PNGs for furnished rooms, camp, supply crates and wildlife. `python3 engine/data/models.py rebuild` regenerates the four embedded collections and the simulation's hit geometry before compiling either program. The command uses Python's standard library and needs no previous pack.
 
-- The main pack now builds from the editable source tree with `engine/models.sh` and the existing Zig pack writer. It reads the catalog to choose the dinosaur and building meshes, derives the building index and carries the game notices at the original logical path. The viewer's loader checks every main and embedded model, room fixture, building style, texture and dinosaur rig.
+- `e3a808e` · Codex@dellpc, item 104. The main pack now builds from the editable source tree with `engine/models.sh` and the existing Zig pack writer. It reads the catalog to choose the dinosaur and building meshes, derives the building index and carries the game notices at the original logical path. The viewer's loader checks every main and embedded model, room fixture, building style, texture and dinosaur rig.
+
+- Building heights for all 56 catalog types and four alternative kitchens come directly from the source mesh bounds. The same command regenerates `engine/data/roof_heights.zig`, so headless play and the viewer use matching dimensions. Landmark shapes and construction sites still have their existing gameplay meanings.
 
 ## Measured
 
 A directory containing just the two Python files, `engine/data/game.json`, the twelve existing dinosaur GLBs and the new art inputs rebuilt all five files in 2.14 seconds on dellpc. Every byte matched the tracked files. The checks include 81 files in the embedded collections and 13 collision meshes. The source library for this step contains 49 GLBs and 30 PNGs. A single supply crate and three shared textures serve several uses.
 
 Two main builds in a second, clean staging tree took 1.68 and 1.71 seconds with a prebuilt host writer. With the default notices, both matched the original 170,622,448-byte pack byte for byte. SHA-256 was `df0acdde843460a7335442d7f43c3428202d60ee2a8394d497ff812d3cc44fe4`. All 299 entries matched, including 134 GLBs, 161 images, the generated index and three notices. The new editable art uses 171 unique GLBs and 138 unique images across all groups and reuses the twelve dinosaur models and twelve original clothing masks directly.
+
+All 60 generated heights match the previous 32-bit values exactly. All 56 landmark classifications match as well. Regenerating the height table, four collections and hit meshes in the clean input tree preserved every pack byte.
 
 ## Choices made
 
@@ -34,4 +38,4 @@ A clean input tree omitted the project, scripts, caches and all earlier packs. I
 
 ## Left
 
-- Replace duplicated roof height constants after confirming their exact values and call sites. Capture the same camera through the rebuilt and reference packs during release integration.
+- Capture the same camera through the rebuilt and reference packs during release integration.

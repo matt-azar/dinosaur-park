@@ -34,7 +34,7 @@ work=$(mktemp -d)
 work=$(cd "$work" && pwd)
 trap 'rm -rf -- "$work"' EXIT
 cd "$root"
-if [[ -z ${PARK_EXE:-} && ! -f engine/data/targets.dpt ]]; then
+if [[ -z ${PARK_EXE:-} && ( ! -f engine/data/targets.dpt || ! -f engine/data/roof_heights.zig ) ]]; then
     python3 -B engine/data/models.py rebuild
 fi
 build_models() {
