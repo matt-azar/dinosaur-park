@@ -3,6 +3,7 @@ test {
     _ = @import("../view.zig");
     _ = @import("../world/weather.zig");
     _ = @import("../saves/slot_test.zig");
+    _ = @import("../ui/management/filing.zig");
     _ = @import("../ui/management/islands.zig");
     _ = @import("../ui/management/credits.zig");
     _ = @import("../presentation/rendering/mesh.zig");

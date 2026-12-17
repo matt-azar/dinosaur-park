@@ -3,6 +3,7 @@
 const std = @import("std");
 const slots = @import("../../saves/slots.zig");
 const font = @import("../font.zig");
+const edition = @import("../../web/edition.zig");
 
 pub const Action = union(enum) {
     save,
@@ -27,6 +28,7 @@ pub const Browser = struct {
     synced: ?usize = null,
     backups: bool = false,
     unsupported: bool = false,
+    dates: Dates = .{},
     current: slots.Id = 0,
     known: slots.Generations = .{},
     title: [slots.name_limit]u8 = undefined,
@@ -89,10 +91,16 @@ const teal = frame.teal;
 const madder = 0xa8432f;
 
 pub fn population(buffer: []u8, row: *const slots.Info) ![]const u8 {
-    return std.fmt.bufPrint(buffer, "{d} {s}, {d} {s}", .{
-        row.animals, if (row.animals == 1) "dinosaur" else "dinosaurs",
-        row.guests,  if (row.guests == 1) "guest" else "guests",
-    });
+    const animals: []const u8 = if (row.animals == 1) "dinosaur" else "dinosaurs";
+    const guests: []const u8 = if (row.guests == 1) "guest" else "guests";
+    if (row.details()) |info| {
+        if (info.reserve) return std.fmt.bufPrint(buffer, "Nature reserve, day {d}, {d} {s}", .{ info.day, row.animals, animals });
+        var cash: [28]u8 = undefined;
+        return std.fmt.bufPrint(buffer, "Day {d}, {s}, {d} {s}, {d} {s}", .{
+            info.day, hud.cashBadge(&cash, info.cash), row.animals, animals, row.guests, guests,
+        });
+    }
+    return std.fmt.bufPrint(buffer, "{d} {s}, {d} {s}", .{ row.animals, animals, row.guests, guests });
 }
 
 fn manualName(rows: []const slots.Info, park: slots.Id, current: slots.Id) ?[]const u8 {
@@ -103,16 +111,64 @@ fn manualName(rows: []const slots.Info, park: slots.Id, current: slots.Id) ?[]co
     return null;
 }
 
-fn timestamp(buffer: []u8, seconds: i64) ![]const u8 {
-    // Keep corrupt dates out of the calendar's year loop.
-    if (seconds <= 0 or seconds > 253402300799) return "Date unavailable";
-    const epoch = std.time.epoch.EpochSeconds{ .secs = @intCast(seconds) };
-    const year = epoch.getEpochDay().calculateYearDay();
-    const month = year.calculateMonthDay();
-    const time = epoch.getDaySeconds();
-    return std.fmt.bufPrint(buffer, "{d}-{d:0>2}-{d:0>2}   {d:0>2}:{d:0>2} UTC", .{
-        year.year, month.month.numeric(), month.day_index + 1, time.getHoursIntoDay(), time.getMinutesIntoHour(),
-    });
+// SaveSystem.when used the current local offset for every row. Read the
+// host clock once on opening the browser, never inside the draw loop.
+const Dates = struct {
+    now: i64 = 0,
+    bias: i32 = 0,
+    const Local = extern struct {
+        year: c_int,
+        month: c_int,
+        day: c_int,
+        hour: c_int,
+        minute: c_int,
+        second: c_int,
+        nanosecond: c_int,
+        weekday: c_int,
+        utc_offset: c_int,
+    };
+    extern fn SDL_TimeToDateTime(time: i64, date: *Local, local: bool) bool;
+    extern "browser" fn utcOffset() i32;
+
+    pub fn init(io: std.Io) Dates {
+        const now = std.Io.Timestamp.now(io, .real);
+        var result = Dates{ .now = now.toSeconds() };
+        if (edition.browser) {
+            result.bias = utcOffset();
+        } else if (!@import("builtin").is_test) {
+            var local: Local = undefined;
+            if (SDL_TimeToDateTime(@intCast(now.toNanoseconds()), &local, true)) result.bias = local.utc_offset;
+        }
+        return result;
+    }
+
+    fn timestamp(self: Dates, buffer: []u8, seconds: i64) ![]const u8 {
+        const today = self.now + self.bias;
+        const then = seconds +| self.bias;
+        if (seconds <= 0 or then < 0 or then > 253402300799 or today < 0) return "Date unavailable";
+        const epoch = std.time.epoch.EpochSeconds{ .secs = @intCast(then) };
+        const clock = epoch.getDaySeconds();
+        if (@divFloor(then, 86400) == @divFloor(today, 86400))
+            return std.fmt.bufPrint(buffer, "Today {d:0>2}:{d:0>2}", .{ clock.getHoursIntoDay(), clock.getMinutesIntoHour() });
+        const current = std.time.epoch.EpochSeconds{ .secs = @intCast(today) };
+        const year = epoch.getEpochDay().calculateYearDay();
+        const month = year.calculateMonthDay();
+        const names = [_][]const u8{ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+        const label = names[month.month.numeric() - 1];
+        if (year.year != current.getEpochDay().calculateYearDay().year)
+            return std.fmt.bufPrint(buffer, "{d} {s} {d}", .{ month.day_index + 1, label, year.year });
+        return std.fmt.bufPrint(buffer, "{d} {s} {d:0>2}:{d:0>2}", .{ month.day_index + 1, label, clock.getHoursIntoDay(), clock.getMinutesIntoHour() });
+    }
+};
+
+test "park dates use local midnight and recover the previous year's label" {
+    const check = std.testing.expectEqualStrings;
+    var buf: [48]u8 = undefined;
+    const dates = Dates{ .now = 1735797600, .bias = -5 * 3600 }; // Jan 2, 2025 01:00
+    try check("Today 00:00", try dates.timestamp(&buf, dates.now - 3600));
+    try check("1 Jan 23:59", try dates.timestamp(&buf, dates.now - 3601));
+    try check("31 Dec 2024", try dates.timestamp(&buf, dates.now - 90001));
+    try check("Date unavailable", try dates.timestamp(&buf, std.math.maxInt(i64)));
 }
 
 fn input(c: hud.Canvas, x: f32, y: f32, text: []const u8, suggestion: []const u8) !void {
@@ -137,24 +193,23 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     const current = !row.backup and row.id != 0 and row.id == b.current;
     try c.plate(x, y, w, 56);
     var right = x + w - 8;
-    if (b.mode == .save) {
-        if (!row.damaged and row.park == b.park and b.park != 0 and row.kind == .manual) {
-            const a = Action{ .overwrite = i };
-            const bw: f32 = if (b.pending(a)) 186 else 88;
-            right -= bw;
-            try c.button(right, y + 13, bw, 30, if (b.pending(a)) "Click again to overwrite" else "Overwrite", .{ .file = a }, b.pending(a));
-        } else {
-            right -= 71;
-            try c.text(right, y + 23, "Protected", 10, frame.dim);
-        }
-    } else {
-        const remove = Action{ .delete = i };
-        const bw: f32 = if (b.pending(remove)) 155 else 61;
-        right -= bw;
-        try c.button(right, y + 13, bw, 30, if (b.pending(remove)) "Click again to delete" else "Delete", .{ .file = remove }, b.pending(remove));
-        if (!row.damaged) {
-            right -= 66;
-            try c.button(right, y + 13, 60, 30, "Export", .{ .file = .{ .export_save = i } }, false);
+    // Both Save As and Load offer the original export and delete actions.
+    // Only the open park's manual saves can additionally be overwritten.
+    const remove = Action{ .delete = i };
+    const remove_w: f32 = if (b.pending(remove)) 155 else 61;
+    right -= remove_w;
+    try c.button(right, y + 13, remove_w, 30, if (b.pending(remove)) "Click again to delete" else "Delete", .{ .file = remove }, b.pending(remove));
+    if (!row.damaged) {
+        right -= 66;
+        try c.button(right, y + 13, 60, 30, "Export", .{ .file = .{ .export_save = i } }, false);
+        if (b.mode == .save) {
+            if (row.park == b.park and b.park != 0 and row.kind == .manual) {
+                const a = Action{ .overwrite = i };
+                const bw: f32 = if (b.pending(a)) 186 else 88;
+                right -= bw + 6;
+                try c.button(right, y + 13, bw, 30, if (b.pending(a)) "Click again to overwrite" else "Overwrite", .{ .file = a }, b.pending(a));
+            }
+        } else if (edition.playable(row.cells)) {
             const open = Action{ .load = i };
             const lw: f32 = if (b.pending(open)) 190 else 50;
             right -= lw + 6;
@@ -163,23 +218,27 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     }
 
     const room = right - x - 16;
-    var buf: [slots.name_limit + 128]u8 = undefined;
+    var buf: [slots.name_limit + 192]u8 = undefined;
     var display: [slots.name_limit + 32]u8 = undefined;
     const name = try std.fmt.bufPrint(&buf, "{s}{s}", .{ try row.displayName(&display), if (current and !c.ui.at_title) @as([]const u8, "  (this park)") else "" });
     const cap = @min(11, room / @max(1, font.measure(name, 1, .heading)));
-    try c.title(x + 8, y + 11, name, cap, teal);
+    try c.title(x + 8, y + 6, name, cap, teal);
     if (row.damaged) {
         try c.text(x + 8, y + 33, "Damaged save", 9, madder);
+    } else if (!edition.playable(row.cells)) {
+        try c.text(x + 8, y + 33, "Large and Huge parks need the desktop version.", 9, madder);
     } else {
         var stamp: [48]u8 = undefined;
-        var counts: [48]u8 = undefined;
+        var counts: [128]u8 = undefined;
         // Quick saves are per park here. Keep the short title and show
         // the park in the summary when more than one slot has that title.
         const park_name = if (row.kind == .quick) manualName(b.rows, row.park, row.current) orelse "" else "";
-        const summary = try std.fmt.bufPrint(&buf, "{s}{s}{s}, {d} cells  -  {s}", .{
-            park_name, if (park_name.len > 0) @as([]const u8, "  -  ") else "", try population(&counts, row), row.cells, try timestamp(&stamp, row.saved_at),
+        const summary = try population(&counts, row);
+        try c.text(x + 8, y + 23, summary, @min(9, room / c.bodyWidth(summary, 1)), frame.ink);
+        const when = try std.fmt.bufPrint(&buf, "{s}  -  {d} cells{s}{s}", .{
+            try b.dates.timestamp(&stamp, row.saved_at), row.cells, if (park_name.len > 0) @as([]const u8, "  -  ") else "", park_name,
         });
-        try c.text(x + 8, y + 33, summary, @min(9, room / c.bodyWidth(summary, 1)), frame.dim);
+        try c.text(x + 8, y + 38, when, @min(9, room / c.bodyWidth(when, 1)), frame.dim);
     }
 }
 

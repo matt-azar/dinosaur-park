@@ -36,6 +36,7 @@ fn refresh(scene: anytype, backups: bool) !void {
         rows = try store.alloc.realloc(rows, kept);
         b.suggestion = try slots.suggest(store.alloc, rows, b.parentName(rows));
     }
+    b.dates = .init(store.io);
     b.backups = backups;
     store.alloc.free(b.rows);
     b.rows = rows;
@@ -115,7 +116,7 @@ pub fn quickLoad(scene: anytype) !void {
     for ([_]bool{ false, true }) |backup| {
         if (backup) try refresh(scene, true);
         for (b.rows, 0..) |row, i| {
-            if (row.kind != .quick or row.park != b.park or row.damaged) continue;
+            if (row.kind != .quick or row.park != b.park or row.damaged or !@import("../../web/edition.zig").playable(row.cells)) continue;
             const bytes = store.read(row) catch |err| switch (err) {
                 error.CorruptPark, error.DamagedSlot, error.UnknownParkVersion => continue,
                 else => return err,
@@ -214,7 +215,7 @@ pub fn report(scene: anytype, err: anyerror) void {
         error.ProfileUnavailable => "Profile unavailable. Check folder permissions.",
         error.NoSpaceLeft => "The drive is full. Save failed.",
         error.AccessDenied => "Cannot access this file.",
-        error.NotASave => "Choose a Zig park .save file.",
+        error.NotASave => "Choose a Dinosaur Park .save file.",
         error.UnknownParkVersion, error.UnsupportedSlotVersion => "Unsupported save version. File left unchanged.",
         error.NoUsableSaves => "No readable saves. Check Load and Backups.",
         error.ScenarioSaveDisabled => "Missions and the editor cannot save progress.",

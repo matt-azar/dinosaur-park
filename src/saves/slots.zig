@@ -10,7 +10,8 @@ const Text = []const u8;
 pub const Id = u128;
 pub const Versions = enum { current, backups, both };
 pub const Kind = enum(u8) { manual, quick, auto, exit };
-pub const Summary = struct { cells: u32, guests: u32, animals: u32 };
+pub const Details = struct { day: u64, cash: i64, reserve: bool };
+pub const Summary = struct { cells: u32, guests: u32, animals: u32, details: ?Details = null };
 // Unchanged slot header capacity in bytes. New titles use the original
 // 40-character convention, leaving any generated number outside that limit.
 pub const name_limit = 96;
@@ -46,6 +47,38 @@ pub const Info = struct {
 
     pub fn name(self: *const Info) Text {
         return if (self.used == 0) "Damaged save" else self.label[0..self.used];
+    }
+
+    // The label is length-prefixed. Its unused tail fits an optional
+    // dashboard summary for ordinary names, inside the same checksummed header.
+    // Readers that predate this summary can still open and overwrite slots.
+    // A digest prefix prevents an old writer copying a stale summary to
+    // the next generation along with the title.
+    const details_start = name_limit - 29;
+    const details_tag = "\x00DS1";
+
+    fn setDetails(self: *Info, summary: ?Details) void {
+        @memset(self.label[self.used..], 0);
+        const d = summary orelse return;
+        if (self.used > details_start) return;
+        const area = self.label[details_start..];
+        @memcpy(area[0..4], details_tag);
+        @memcpy(area[4..12], self.digest[0..8]);
+        std.mem.writeInt(u64, area[12..20], d.day, .little);
+        std.mem.writeInt(i64, area[20..28], d.cash, .little);
+        area[28] = @intFromBool(d.reserve);
+    }
+
+    pub fn details(self: *const Info) ?Details {
+        if (self.damaged or self.used > details_start) return null;
+        const area = self.label[details_start..];
+        if (!std.mem.eql(u8, area[0..4], details_tag) or
+            !std.mem.eql(u8, area[4..12], self.digest[0..8]) or area[28] > 1) return null;
+        return .{
+            .day = std.mem.readInt(u64, area[12..20], .little),
+            .cash = std.mem.readInt(i64, area[20..28], .little),
+            .reserve = area[28] != 0,
+        };
     }
 
     /// Older Zig slots used a bullet and sometimes a numeric suffix for
@@ -371,16 +404,22 @@ pub const Store = struct {
     }
 
     pub fn put(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, name: Text, summary: Summary, data: Text) !Info {
-        return self.write(park, current, kind, overwrite, null, name, summary, data);
+        return self.write(park, current, kind, overwrite, null, .{ .typed = name }, summary, data);
+    }
+
+    pub fn putImported(self: Store, path: Text, summary: Summary, data: Text) !Info {
+        return self.write(self.newId(), 0, .manual, null, null, .{ .import_path = path }, summary, data);
     }
 
     /// Compare the selected manual and the destination under the same
     /// writer lock as the two renames, even for parks with no manual save.
     pub fn saveVisit(self: Store, park: Id, current: Id, known: *const Generations, kind: Kind, summary: Summary, data: Text) !Info {
-        return self.write(park, current, kind, null, known, "", summary, data);
+        return self.write(park, current, kind, null, known, .{ .typed = "" }, summary, data);
     }
 
-    fn write(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, expected: ?*const Generations, name: Text, summary: Summary, data: Text) !Info {
+    const Title = union(enum) { typed: Text, import_path: Text };
+
+    fn write(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, expected: ?*const Generations, title: Title, summary: Summary, data: Text) !Info {
         if (park == 0) return error.InvalidPark;
         const input = try validate(data);
         const writer = try self.lock();
@@ -452,6 +491,11 @@ pub const Store = struct {
             .length = @intCast(data.len),
             .digest = data[data.len - 32 ..][0..32].*,
         };
+        var imported: [name_limit]u8 = undefined;
+        const name = switch (title) {
+            .typed => |text| text,
+            .import_path => |path| @import("portable.zig").importTitle(path, rows, info.digest, &imported),
+        };
         if (kind != .manual) {
             try automaticName(&info, parent);
         } else if (replace != null and (expected != null or name.len == 0 or std.mem.eql(u8, replace.?.name(), name))) {
@@ -462,6 +506,7 @@ pub const Store = struct {
         } else {
             try makeName(&info, if (separate) "Recovered visit" else name, rows);
         }
+        info.setDetails(summary.details);
         const header = try encode(info);
         const path = filename(id);
         var file = try self.dir.createFileAtomic(self.io, &path, .{ .replace = replace != null });
@@ -799,4 +844,33 @@ test "legacy recovery labels are displayed without changing the stored record" {
     try t.expectEqualStrings(label, old.name());
     old.kind = .quick;
     try t.expectEqualStrings("Quick save", try old.displayName(&text));
+}
+
+test "slot day and balance survive listing, recovery and changes by older writers" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    const park = store.newId();
+    var summary = Summary{ .cells = 128, .guests = 4, .animals = 3, .details = .{ .day = 3, .cash = -5432, .reserve = false } };
+    const row = try store.put(park, 0, .manual, null, "Fern Bay", summary, &fixture(0));
+    try t.expectEqual(summary.details, (try store.head(row.id)).details());
+    var legacy = row;
+    legacy.digest[0] +%= 1;
+    try t.expectEqual(null, legacy.details());
+    const eight = "海海海海海海海海";
+    const wide = eight ++ eight ++ eight ++ eight;
+    const long = try store.put(park, 0, .manual, null, wide, summary, &fixture(1));
+    try t.expectEqualStrings(wide, long.name());
+    try t.expectEqual(null, long.details());
+    const first = summary.details;
+    summary.details = .{ .day = 10, .cash = 1222333, .reserve = false };
+    const updated = try store.put(park, row.id, .manual, row, "", summary, &fixture(2));
+    try t.expectEqualStrings("Fern Bay", updated.name());
+    try t.expectEqual(summary.details, (try store.head(row.id)).details());
+    try t.expectEqual(first, (try store.prior(row.id)).?.details());
+    summary.details.?.reserve = true;
+    const auto = try store.put(park, row.id, .auto, null, "", summary, &fixture(3));
+    try t.expectEqualStrings("Autosave: Fern Bay", auto.name());
+    try t.expectEqual(summary.details, (try store.head(auto.id)).details());
 }

@@ -46,7 +46,7 @@ pub const State = struct {
         self.latest = null;
         const rows = try store.browse(.both, null);
         defer store.alloc.free(rows);
-        for (rows) |entry| if (!entry.damaged) {
+        for (rows) |entry| if (!entry.damaged and @import("../../web/edition.zig").playable(entry.cells)) {
             self.latest = entry;
             break;
         };

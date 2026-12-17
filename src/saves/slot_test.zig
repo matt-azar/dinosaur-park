@@ -223,6 +223,8 @@ test "player save exports use unique portable park names and import without chan
     defer t.allocator.free(path);
     const imported = try Session.importSave(store, path);
     try t.expectEqualStrings("Fern Bay 2", imported.name());
+    try t.expectEqual(@as(u64, 1), imported.details().?.day);
+    try t.expectEqual(data.data().settings.start_money, imported.details().?.cash);
     try t.expect(imported.id != row.id and imported.park != row.park);
     const restored = try store.read(imported);
     defer t.allocator.free(restored);
@@ -231,6 +233,51 @@ test "player save exports use unique portable park names and import without chan
     const auto = try store.put(row.park, row.id, .auto, null, "", summary, island.bytes);
     try t.expectEqualStrings("quick.dinopark.save", try Session.exportSave(store, quick, &buf));
     try t.expectEqualStrings("autosave.dinopark.save", try Session.exportSave(store, auto, &buf));
+    // Slugs drop case, punctuation and non-ASCII characters. The untouched
+    // checkpoint and a unique local source identify the actual display title.
+    const named = try store.put(store.newId(), 0, .manual, null, "Isla del Río!", summary, island.bytes);
+    const file = try Session.exportSave(store, named, &buf);
+    try t.expectEqualStrings("isla-del-r-o.dinopark.save", file);
+    const source = try tmp.dir.realPathFileAlloc(t.io, "exports/isla-del-r-o.dinopark.save", t.allocator);
+    defer t.allocator.free(source);
+    const copy = try Session.importSave(store, source);
+    try t.expectEqualStrings("Isla del Río! 2", copy.name());
+    const automatic = try tmp.dir.realPathFileAlloc(t.io, "exports/autosave.dinopark.save", t.allocator);
+    defer t.allocator.free(automatic);
+    try t.expectEqualStrings("Fern Bay 3", (try Session.importSave(store, automatic)).name());
+    // Two sources with identical data and identical slugs are ambiguous.
+    // Respect the filename, never guess which player's title was intended.
+    _ = try store.put(store.newId(), 0, .manual, null, "isla del r-o?", summary, island.bytes);
+    try t.expectEqualStrings("Isla Del R O", (try Session.importSave(store, source)).name());
     const unsafe = try store.put(row.park, row.id, .manual, null, "../Quick", summary, island.bytes);
     try t.expectEqualStrings("quick-2.dinopark.save", try Session.exportSave(store, unsafe, &buf));
+}
+
+test "slot cards match the shipping duplicate names and park and reserve summaries" {
+    const browser = @import("../ui/management/browser.zig");
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    defer park.world.shutdown();
+    const store = slots.Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    var data = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    const island = try @import("../world/island.zig").create(t.allocator, &data, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    var stats = slots.Summary{ .cells = 128, .guests = 1, .animals = 3, .details = .{ .day = 1, .cash = 120000, .reserve = false } };
+    const first = try store.put(store.newId(), 0, .manual, null, "", stats, island.bytes);
+    const a = try store.put(first.park, first.id, .manual, null, "Slot Test: Alpha!", stats, island.bytes);
+    const b = try store.put(first.park, a.id, .manual, null, "Slot Test: Alpha!", stats, island.bytes);
+    const updated = try store.put(first.park, b.id, .manual, a, "", stats, island.bytes);
+    stats.details.?.reserve = true;
+    stats.guests = 0;
+    const other = try store.put(store.newId(), 0, .manual, null, "", stats, island.bytes);
+    try t.expectEqualStrings("My park", first.name());
+    try t.expectEqualStrings("Slot Test: Alpha!", a.name());
+    try t.expectEqualStrings("Slot Test: Alpha! 2", b.name());
+    try t.expectEqualStrings("Slot Test: Alpha!", updated.name());
+    try t.expectEqualStrings("My park 2", other.name());
+    try t.expect(other.park != first.park);
+    var buf: [128]u8 = undefined;
+    try t.expectEqualStrings("Day 1, $120,000, 3 dinosaurs, 1 guest", try browser.population(&buf, &first));
+    try t.expectEqualStrings("Nature reserve, day 1, 3 dinosaurs", try browser.population(&buf, &other));
 }

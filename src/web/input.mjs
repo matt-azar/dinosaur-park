@@ -101,6 +101,7 @@ export function controls(canvas, files, warn) {
         if (locked) lock()
         else if (document.pointerLockElement === canvas) document.exitPointerLock()
       },
+      utcOffset() { return -60 * new Date().getTimezoneOffset() },
       chooseFile() { select.value = ''; select.click() },
       copy(p, n) {
         if (!navigator.clipboard?.writeText) return false
