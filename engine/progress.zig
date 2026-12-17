@@ -23,7 +23,7 @@ pub const State = struct {
         defer parsed.deinit();
         const result = parsed.value;
         if (result.completed > mask or (result.mode != .park and result.completed != 0) or
-            (result.mode == .park) != research) return error.InvalidProgress;
+            (result.mode == .park or result.mode == .exercise) != research) return error.InvalidProgress;
         return result;
     }
 

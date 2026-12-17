@@ -88,7 +88,7 @@ pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, 
 
     var research = std.Io.Writer.Allocating.init(alloc);
     defer research.deinit();
-    if (mode == .park) {
+    if (mode == .park or mode == .exercise) {
         var state = try @import("research.zig").State.init(alloc, catalog.data(), seed, &.{});
         defer state.deinit();
         try state.write(&research.writer);
