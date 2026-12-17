@@ -20,6 +20,7 @@ pub const Figure = struct {
 };
 
 const walk = 1.2;
+const turn_distance = 0.30;
 const max_places = 64;
 const max_figures = 256; // Includes departing guests and private visits.
 
@@ -157,7 +158,19 @@ const Body = struct {
     dist: f32 = 0,
     stay: f32,
 
+    // Spend part of a step turning into a marked spot or backing into a
+    // chair. Keep that place occupied until the guest is back in the aisle.
+    fn approach(b: *const Body, layout: *const Layout) f32 {
+        const slot = b.slot orelse return 0;
+        return switch (layout.places[slot].pose) {
+            .sit => walk * 0.65,
+            .stand => walk * 0.38,
+            .private, .sleep => 0,
+        };
+    }
+
     fn advance(b: *Body, length: f32, dt: f32) bool {
+        if (dt <= 0) return true;
         switch (b.stage) {
             .entering => {
                 b.dist = @min(length, b.dist + walk * dt);
@@ -167,7 +180,6 @@ const Body = struct {
                 b.stay -= dt;
                 if (b.stay <= 0 and !b.here) {
                     b.stage = .leaving;
-                    b.slot = null;
                 }
             },
             .leaving => {
@@ -178,39 +190,58 @@ const Body = struct {
         return true;
     }
 
-    fn draw(b: *const Body, grid: *const Grid, layout: *const Layout) ?Figure {
-        if (b.stage == .staying) {
-            const place = layout.places[b.slot orelse return null];
-            var f = Figure{ .style = b.style, .at = place.at, .yaw = place.yaw };
-            const height = b.style.scale[1];
-            switch (place.pose) {
-                .private => return null,
-                .stand => {},
-                .sit => {
-                    f.style.look[1] += 8 * 64;
-                    // people.vert lowers the hips by 0.38 before scaling.
-                    f.at[1] += 0.46 - (0.89 - 0.38) * height;
-                },
-                .sleep => {
-                    f.sleeping = true;
-                    f.at[1] += 0.75;
-                    f.at[2] += 0.74 * height;
-                },
-            }
-            return f;
+    fn atPlace(b: *const Body, layout: *const Layout) ?Figure {
+        const place = layout.places[b.slot orelse return null];
+        var f = Figure{ .style = b.style, .at = place.at, .yaw = place.yaw };
+        const height = b.style.scale[1];
+        switch (place.pose) {
+            .private => return null,
+            .stand => {},
+            .sit => {
+                f.style.look[1] += 8 * 64;
+                // people.vert lowers the hips by 0.38 before scaling.
+                f.at[1] += 0.46 - (0.89 - 0.38) * height;
+            },
+            .sleep => {
+                f.sleeping = true;
+                f.at[1] += 0.75;
+                f.at[2] += 0.74 * height;
+            },
         }
-        const a = grid.sample(b.stop, @max(0, b.dist - 0.12));
-        const c = grid.sample(b.stop, b.dist + 0.12);
+        return f;
+    }
+
+    fn draw(b: *const Body, grid: *const Grid, layout: *const Layout) ?Figure {
+        if (b.stage == .staying) return b.atPlace(layout);
+        const length = grid.tiles[b.stop].dist;
+        const dist = @min(length, b.dist);
+        const a = grid.sample(b.stop, @max(0, dist - turn_distance));
+        const c = grid.sample(b.stop, dist + turn_distance);
         const returning = b.stage == .leaving;
         const dx = if (returning) a[0] - c[0] else c[0] - a[0];
         const dz = if (returning) a[2] - c[2] else c[2] - a[2];
-        const covered = if (returning) 2 * grid.tiles[b.stop].dist - b.dist else b.dist;
-        return .{
+        const covered = if (returning) 2 * length - dist else dist;
+        // The shader expects a hip angle in radians. Keep short children
+        // walking too, with more footfalls per meter instead of a run.
+        const stride = @min(steps.walk_swing, b.style.swing(walk));
+        var figure = Figure{
             .style = b.style,
-            .at = grid.sample(b.stop, b.dist),
+            .at = grid.sample(b.stop, dist),
             .yaw = std.math.atan2(dx, dz),
-            .gait = .{ @floatCast(covered * steps.cadence(0.75, b.style.scale[1])), 0.75 },
+            .gait = .{ @floatCast(b.style.phase + covered * steps.cadence(stride, b.style.scale[1])), @floatCast(stride) },
         };
+        if (b.dist > length) {
+            const stop = b.atPlace(layout).?;
+            const t = @min(1, (b.dist - length) / b.approach(layout));
+            const blend = t * t * (3 - 2 * t);
+            for (&figure.at, stop.at) |*v, dest| v.* = std.math.lerp(v.*, dest, blend);
+            const turn = @mod(stop.yaw - figure.yaw + std.math.pi, std.math.tau) - std.math.pi;
+            figure.yaw += turn * blend;
+            // Below 0.2 radians the crowd shader eases into the seat pose.
+            figure.style = stop.style;
+            figure.gait[1] *= 1 - blend;
+        }
+        return figure;
     }
 };
 
@@ -298,6 +329,8 @@ pub const State = struct {
         // else waits outside if there is no matching place available.
         const stop = if (slot) |i| self.grid.stops[i] else if (service == .room and layout.lift != null) self.grid.lift else overflow orelse return;
         var style = people.guest(s, guest.index);
+        // Retain personal carriage and arm swing, leave skipping outdoors.
+        style.look[0] = @mod(style.look[0], 1024);
         style.look[1] = @mod(style.look[1], 64);
         style.look[2] = 0;
         style.look[3] = 0;
@@ -311,6 +344,7 @@ pub const State = struct {
             .dist = if (seated) self.grid.tiles[stop].dist else 0,
             .stay = duration(service, e.number) * if (seated) own(e.number, 2) else 1,
         };
+        if (seated) self.bodies[self.len].dist += self.bodies[self.len].approach(layout);
         self.len += 1;
     }
 
@@ -319,10 +353,12 @@ pub const State = struct {
         var n: usize = 0;
         while (i < self.len) {
             const b = &self.bodies[i];
-            if (!b.advance(self.grid.tiles[b.stop].dist, dt)) {
+            const length = self.grid.tiles[b.stop].dist;
+            if (!b.advance(length + b.approach(layout), dt)) {
                 self.remove(i);
                 continue;
             }
+            if (b.stage == .leaving and b.dist <= length) b.slot = null;
             if (b.draw(&self.grid, layout)) |f| {
                 self.figures[n] = f;
                 n += 1;
@@ -332,3 +368,82 @@ pub const State = struct {
         return self.figures[0..n];
     }
 };
+
+test "indoor guests walk both ways at room speed with a distance matched stride" {
+    const t = std.testing;
+    const lobby = @import("content").rooms.find("resort").?;
+    var grid: Grid = undefined;
+    try t.expect(grid.build(lobby));
+    const length = grid.tiles[grid.lift].dist;
+    for ([_]f32{ 1, 0.72, 0.97, 0.5 }, [_]f64{ 1, 1.1, 0.86, 1.1 }) |height, stride_k| {
+        var walker = Body{
+            .guest = .{ .kind = .guest, .index = 0, .generation = 1 },
+            .style = .{ .type_id = 0, .scale = @splat(height), .look = @splat(0), .stride_k = stride_k },
+            .service = .room,
+            .slot = null,
+            .stop = grid.lift,
+            .stay = 0,
+            .here = false,
+        };
+        for ([_]bool{ false, true }) |returning| {
+            const start: f32 = if (returning) length else 0;
+            const sign: f32 = if (returning) -1 else 1;
+            for (0..120) |_| try t.expect(walker.advance(length, 1.0 / 60.0));
+            const before = walker.draw(&grid, lobby).?;
+            try t.expect(walker.advance(length, 0));
+            try t.expectEqualDeep(before, walker.draw(&grid, lobby).?);
+            for (0..30) |_| try t.expect(walker.advance(length, 1.0 / 30.0));
+            const after = walker.draw(&grid, lobby).?;
+            const stride = after.gait[1];
+            const cycles = (after.gait[0] - before.gait[0]) / std.math.tau;
+            try t.expect(stride <= steps.walk_swing and stride > 0.20);
+            if (height == 1) try t.expect(cycles * 120 > 105 and cycles * 120 < 120);
+            try t.expectApproxEqAbs(@as(f32, walk), @as(f32, @floatCast(4 * cycles * steps.leg * height * @sin(stride))), 0.001);
+            try t.expectApproxEqAbs(start + sign * 3 * walk, walker.dist, 0.001);
+            if (!returning) {
+                for (0..1000) |_| {
+                    if (walker.stage == .staying) break;
+                    try t.expect(walker.advance(length, 1.0 / 60.0));
+                } else return error.NoLift;
+                try t.expect(walker.draw(&grid, lobby) == null);
+                try t.expect(walker.advance(length, 0.01));
+            }
+        }
+    }
+}
+
+test "indoor guests settle into lobby seats, pause and stand before releasing their seat" {
+    const t = std.testing;
+    const lobby = @import("content").rooms.find("resort").?;
+    var state = State{};
+    try t.expect(state.grid.build(lobby));
+    const stop = state.grid.stops[0];
+    const length = state.grid.tiles[stop].dist;
+    state.len = 1;
+    const walker = &state.bodies[0];
+    walker.* = .{
+        .guest = .{ .kind = .guest, .index = 0, .generation = 1 },
+        .style = .{ .type_id = 0, .look = @splat(0) },
+        .service = .rest,
+        .slot = 0,
+        .stop = stop,
+        .dist = length,
+        .stay = 0,
+        .here = false,
+    };
+    const approach = state.animate(lobby, 0)[0];
+    const midway = state.animate(lobby, 0.325)[0];
+    const seated = state.animate(lobby, 0.326)[0];
+    for (approach.at, midway.at, seated.at) |a, m, s| try t.expectApproxEqAbs((a + s) / 2, m, 0.001);
+    try t.expectApproxEqAbs(approach.gait[1] / 2, midway.gait[1], 0.001);
+    try t.expectEqual(@as(f32, 8 * 64), seated.style.look[1]);
+    try t.expectEqual([2]f32{ 0, 0 }, seated.gait);
+    try t.expectEqualDeep(seated, state.animate(lobby, 0)[0]);
+    try t.expect(walker.stage == .staying);
+    _ = state.animate(lobby, 0.01);
+    const rising = state.animate(lobby, 0.325)[0];
+    try t.expect(walker.stage == .leaving and walker.slot != null);
+    for (rising.at, midway.at) |a, b| try t.expectApproxEqAbs(a, b, 0.001);
+    _ = state.animate(lobby, 0.326);
+    try t.expect(walker.slot == null);
+}

@@ -46,7 +46,7 @@ pub const Style = struct {
     stride_k: f64 = 1,
     phase: f64 = 0,
 
-    fn swing(self: Style, speed: f64) f64 {
+    pub fn swing(self: Style, speed: f64) f64 {
         const pace = speed / self.scale[1];
         return if (pace < 0.1) 0 else steps.swing(pace) * self.stride_k;
     }
@@ -222,4 +222,8 @@ test "viewer steps match the guest kernel through a shuffle, walk, run, stop and
         _ = motion.gait(.{}, style, 0, 8, time + 0.1);
         try t.expectEqual(phase, motion.phase);
     }
+}
+
+test {
+    _ = @import("room_guests.zig");
 }
