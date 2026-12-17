@@ -23,7 +23,12 @@
     "tests/",
     "docs/engine-changes.md",
     "docs/parity-recovery.md",
-    "docs/engine-parity.md"
+    "docs/engine-parity.md",
+    "src/kernels/animals.zig",
+    "src/kernels/body_route.zig",
+    "src/kernels/map.zig",
+    "src/kernels/route.zig",
+    "src/kernels/check.zig"
   ],
   "risk": "simulation"
 }

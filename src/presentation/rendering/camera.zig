@@ -17,6 +17,10 @@ pub const Orbit = struct {
     tracking: bool = false,
     frame_subject: bool = false,
     vertical_fov: f32 = 48,
+    wheel_remaining: f32 = 0,
+
+    const overhead = std.math.degreesToRadians(@as(f32, 89.5));
+    const normal = std.math.degreesToRadians(@as(f32, 48));
 
     pub fn home(sim: anytype, extent: f32) Orbit {
         var lo: Vec = .{ extent, extent, extent };
@@ -95,8 +99,46 @@ pub const Orbit = struct {
     }
     pub fn turn(self: *Orbit, x: f32, y: f32) void {
         self.yaw = @mod(self.yaw + x, 2 * pi);
-        self.pitch = std.math.clamp(self.pitch + y, 0.14, 1.52);
+        self.pitch = std.math.clamp(self.pitch + y, std.math.degreesToRadians(@as(f32, 8)), overhead);
     }
+    // A wheel click is a ratio, independent of frame time. Ease the
+    // remaining log ratio so consecutive clicks still reach the same zoom.
+    pub fn wheel(self: *Orbit, clicks: f32) void {
+        self.wheel_remaining += clicks * (if (clicks > 0) -@log(@as(f32, 0.88)) else @log(@as(f32, 1.12)));
+    }
+
+    pub fn advanceZoom(self: *Orbit, seconds: f32, keys: f32) void {
+        if (keys != 0) self.wheel_remaining = 0;
+        const rest = self.wheel_remaining;
+        const step = if (@abs(rest) < 0.00025) rest else rest * (1 - @exp(-seconds * 10));
+        self.wheel_remaining -= step;
+        if (keys != 0 or step != 0) self.zoom(keys * seconds * 1.85 + step);
+    }
+
+    pub fn resetView(self: *Orbit) void {
+        self.pitch = normal;
+        self.yaw = pi;
+        self.distance = 70;
+        self.wheel_remaining = 0;
+    }
+
+    // Work in fractions of the current distance, in the camera's horizontal
+    // axes. Intersect the pointer ray with the plane through the focus.
+    fn dragPoint(self: Orbit, screen: [2]f32, size: [2]f32) ?[2]f32 {
+        const tangent = @tan(self.vertical_fov * pi / 360);
+        const y = (size[1] - 2 * screen[1]) * tangent / size[1];
+        const down = @sin(self.pitch) - y * @cos(self.pitch);
+        if (down <= 0.02) return null;
+        const x = (2 * screen[0] - size[0]) * tangent / size[1];
+        return .{ x * @sin(self.pitch) / down, -y / down };
+    }
+
+    pub fn dragBy(self: Orbit, from: [2]f32, to: [2]f32, size: [2]f32) ?[2]f32 {
+        const a = self.dragPoint(from, size) orelse return null;
+        const b = self.dragPoint(to, size) orelse return null;
+        return .{ a[0] - b[0], a[1] - b[1] };
+    }
+
     pub fn zoom(self: *Orbit, delta: f32) void {
         self.distance = std.math.clamp(self.distance * @exp(-delta), 3.5, @max(20, self.extent * 2.0));
     }
@@ -133,7 +175,7 @@ pub const Orbit = struct {
     }
 
     pub fn topDown(self: *Orbit) void {
-        self.pitch = if (self.pitch > std.math.degreesToRadians(@as(f32, 80))) std.math.degreesToRadians(@as(f32, 48)) else 1.52;
+        self.pitch = if (self.pitch > std.math.degreesToRadians(@as(f32, 80))) std.math.degreesToRadians(@as(f32, 48)) else overhead;
     }
 
     /// Raise the map eye vertically over a ridge, keeping the same focus
@@ -285,4 +327,36 @@ test "raising an orbit above a hill preserves its focus and footprint" {
     try std.testing.expect(orbit.pitch > 1.5);
     orbit.topDown();
     try std.testing.expectApproxEqAbs(std.math.degreesToRadians(@as(f32, 48)), orbit.pitch, 0.001);
+}
+
+test "map dragging keeps a point under the cursor at oblique angles and different UI scales" {
+    const size = [2]f32{ 1152, 720 };
+    const from = [2]f32{ 512, 453 };
+    const to = [2]f32{ 740, 331 };
+    for ([_]f32{ 0.32, 0.82, 1.56 }) |pitch| {
+        var orbit = Orbit{ .extent = 512, .target = .{ 260, 1, 260 }, .yaw = 2.3, .pitch = pitch, .distance = 54 };
+        const pick = orbit.dragPoint(from, size).?;
+        const spot = geo.local(orbit.target, orbit.yaw, .{ pick[0] * orbit.distance, 0, pick[1] * orbit.distance });
+        const shift = orbit.dragBy(.{ 256, 226.5 }, .{ 370, 165.5 }, .{ 576, 360 }).?;
+        orbit.pan(shift[0], shift[1]);
+        const xy = projected(orbit.camera(size[0] / size[1]), spot);
+        try std.testing.expectApproxEqAbs(to[0], size[0] * (xy[0] + 1) / 2, 0.01);
+        try std.testing.expectApproxEqAbs(to[1], size[1] * (1 - xy[1]) / 2, 0.01);
+        if (pitch < 0.4) try std.testing.expect(orbit.dragBy(.{ 10, 0 }, to, size) == null);
+    }
+}
+
+test "wheel zoom eases to the shipping ratio and Home keeps the inspected location" {
+    for ([_]u32{ 30, 60, 144 }) |hz| {
+        var orbit = Orbit{ .extent = 512, .target = .{ 99, 2, 71 }, .distance = 100, .follow = 4 };
+        orbit.wheel(2);
+        for (0..hz) |_| orbit.advanceZoom(1.0 / @as(f32, @floatFromInt(hz)), 0);
+        try std.testing.expectApproxEqAbs(@as(f32, 77.44), orbit.distance, 0.01);
+        orbit.wheel(-1);
+        orbit.resetView();
+        orbit.advanceZoom(0.05, 0);
+        try std.testing.expectEqual(@as(f32, 70), orbit.distance);
+        try std.testing.expectEqual(@as(?usize, 4), orbit.follow);
+        try std.testing.expectEqual(@as(f32, 99), orbit.target[0]);
+    }
 }

@@ -1017,6 +1017,11 @@ fn animalCard(c: Canvas, info: Info, id: u32, world: ?*Simulation, orbit: Orbit)
     try c.button(32, 278, 274, 38, "Follow next animal", .animals, true);
 }
 
+// The dimmed scenery behind the menu must use the same shelf as live play.
+fn constructionBar(c: Canvas, info: Info, w: *Simulation, tools: ?*const Tools) !void {
+    if (w.isReserve()) try @import("../management/range.zig").draw(c, info, w, tools) else try @import("../palette.zig").draw(c, info, w, tools);
+}
+
 pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, world: ?*Simulation, orbit: Orbit, tools: ?*const Tools) !void {
     ui.used = 0;
     ui.max_scroll = null;
@@ -1036,7 +1041,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try park_hud.status(c, info, world);
         try park_hud.dock(c, info, world);
         try park_hud.navigation(c, world.?, orbit, info.editing != null);
-        try @import("../palette.zig").draw(c, info, world.?, tools);
+        try constructionBar(c, info, world.?, tools);
         ui.used = 0;
         ui.max_scroll = null;
         ui.scroll_area = null;
@@ -1068,7 +1073,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             if (info.editing) |sel| {
                 if (!ui.has_cursor) _ = try reticle(c, sel.feedback);
             }
-            if (w.isReserve()) try @import("../management/range.zig").draw(c, info, w, tools) else try @import("../palette.zig").draw(c, info, w, tools);
+            try constructionBar(c, info, w, tools);
         }
         if (info.finances) |r| {
             try @import("../management/accounts.zig").draw(c, r, world);

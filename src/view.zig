@@ -198,6 +198,7 @@ pub const Scene = struct {
     down: u8 = 0,
     map_drag: ?hud.Rect = null,
     drag: f32 = 0,
+    drag_start: [2]f32 = .{ 0, 0 },
     anchor: ?Selection = null,
     stamp_delay: f32 = 0,
     stamped: bool = false,
@@ -1030,7 +1031,7 @@ pub const Scene = struct {
             sdl.SDLK_L => if (self.editor.active) self.editor.landing(&park.world.get().map, &self.orbit),
             sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => if (self.editor.active) self.applyBrush(),
             sdl.SDLK_HOME, sdl.SDLK_M => {
-                if (code == sdl.SDLK_HOME) self.orbit = Orbit.home(w, self.orbit.extent) else self.orbit.overview();
+                if (code == sdl.SDLK_HOME) self.orbit.resetView() else self.orbit.overview();
                 if (self.editor.active) self.editor.aim(&park.world.get().map, &self.orbit);
             },
             sdl.SDLK_H => self.overlay = !self.overlay,
@@ -2616,7 +2617,7 @@ pub const Scene = struct {
                                 self.editor.adjust(if (y > 0) 1 else -1);
                             } else if (!self.editor.active and mods & sdl.SDL_KMOD_SHIFT != 0) {
                                 self.orbit.turn(0, std.math.degreesToRadians(@as(f32, 4)) * y);
-                            } else self.orbit.zoom(y * 0.12);
+                            } else self.orbit.wheel(y);
                         }
                     }
                 },
@@ -2635,6 +2636,7 @@ pub const Scene = struct {
                         (self.down == sdl.SDL_BUTTON_LEFT and sdl.SDL_GetModState() & (sdl.SDL_KMOD_CTRL | sdl.SDL_KMOD_ALT) != 0) or
                         (self.down == sdl.SDL_BUTTON_RIGHT and !self.editor.active);
                     self.drag = 0;
+                    self.drag_start = ui.mouse;
                     const hovered = self.underMouse();
                     if (self.naming()) {
                         const keep = if (hovered) |hit| hit.action == .scroll or (hit.action == .animal_action and hit.action.animal_action == .name_field) else false;
@@ -2745,8 +2747,9 @@ pub const Scene = struct {
                     if (self.drag >= 5 and self.down != 0 and self.rotating) {
                         self.orbit.turn(-ev.motion.xrel * 0.006, ev.motion.yrel * 0.005);
                     } else if (self.drag >= 5 and self.down == sdl.SDL_BUTTON_LEFT) {
-                        const scale = 1.0 / @as(f32, @floatFromInt(self.height));
-                        self.move(-ev.motion.xrel * scale, -ev.motion.yrel * scale);
+                        const size = [2]f32{ @as(f32, @floatFromInt(self.width)) / ui.scale, @as(f32, @floatFromInt(self.height)) / ui.scale };
+                        if (self.orbit.dragBy(self.drag_start, ui.mouse, size)) |delta| self.move(delta[0], delta[1]);
+                        self.drag_start = ui.mouse;
                     }
                     self.cursor = if (self.editor.active and self.underMouse() == null and self.down == 0) self.terrainPoint() else null;
                 },
@@ -2811,10 +2814,11 @@ pub const Scene = struct {
             self.walk.jumping = false;
             return true;
         }
-        self.move(dx * seconds * 0.68, dz * seconds * 0.68);
+        const stride = seconds * (0.9 + 20 / @max(self.orbit.distance, 1));
+        self.move(dx * stride, dz * stride);
         const tilt = signed(self.held(.tilt_down), self.held(.tilt_up));
-        self.orbit.turn(signed(self.held(.turn_right), self.held(.turn_left)) * seconds * 1.45, tilt * seconds * 1.15);
-        if (self.roster == null) self.orbit.zoom(signed(self.held(.zoom_in), self.held(.zoom_out)) * seconds * 1.85);
+        self.orbit.turn(signed(self.held(.turn_left), self.held(.turn_right)) * seconds * 1.6, tilt * seconds * 1.2);
+        if (self.roster == null) self.orbit.advanceZoom(seconds, signed(self.held(.zoom_in), self.held(.zoom_out)));
         if (self.cursor != null) self.cursor = self.terrainPoint();
         return true;
     }
@@ -3692,6 +3696,11 @@ pub const Scene = struct {
         try self.pressButton(.{ .reserve = .{ .place = .goat } });
         try self.draw(true);
         try self.screen(shot, "wildlife");
+        try self.pressButton(.menu);
+        try self.draw(true);
+        try self.screen(shot, "reserve-menu");
+        if (self.ui.range.shelf != .herbivores) return error.LostReserveShelf;
+        _ = try self.keyboard(sdl.SDLK_ESCAPE);
         self.overviewMode();
         _ = try self.keyboard(sdl.SDLK_TAB);
         _ = try self.keyboard(sdl.SDLK_TAB);
