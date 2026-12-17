@@ -249,7 +249,11 @@ Click the compass to face north. Click two points with the ruler for distance, b
 
 Use **Tab** to place the owner. Hold **Alt** for the pointer. **V** switches between first and third person. **F** uses a door, person, seat or counter. Check **Objectives → Story** for the next clue. **Ctrl** or **Caps Lock** toggles running. **C** crouches, **Z** lies down, **Shift** crouches while held and **Space** gets up or jumps.
 
-Most buildings with a door open with **F**. Food and drinks stands serve from the path. Face the employee and press **F** to order. Restaurants have dining rooms. Try **F** at the desk in the right-hand office of Park HQ to open the computer. You can manage the park from there. Walk back to the door and press **F** to go out. In a hotel you can sleep through to morning.
+Most buildings with a door open with **F**. Food and drinks stands serve from the path. Face the employee and press **F** to order. Restaurants have dining rooms. Walk back to the door and press **F** to go out. In a hotel you can sleep through to morning.
+
+At Park HQ, press **F** at the desk in the right-hand office. The monitor shows the park’s 13 management tools and Solitaire. Click a shortcut or choose a tool from **Start**. Click **Park Monitor** to hide or restore the park figures. Close a report to return to the desktop. Choose **Stand up** or walk away to leave the computer. **Tab** returns to the park map unless the current report uses it to cycle entries.
+
+**Solitaire** uses draw-one Klondike. Click the deck or press **Space** to draw. Drag cards or click a card and its destination. Right-click a card to send it to the top row. **H** hints, **U** undoes and **F1** explains the rules. **F2** opens New Deal. Press **Enter** to confirm or **Escape** to keep the current hand. Park time stops while Solitaire is in front. Switching tools or walking away keeps your hand until you reload the island or leave the session.
 
 Use **E** for the controls or a job, **F** to board or get out when stopped. In a helicopter, **Space** climbs and **Ctrl** or **C** descends. **H** hands a call to the pilot. **G** arms the mounted gun. Point with the mouse and hold the left button to fire. **G** makes the gun safe again. See [the owner](../docs/handoffs/engine-owner.md) and [The Chase](../docs/handoffs/engine-story.md).
 

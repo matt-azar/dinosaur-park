@@ -47,7 +47,7 @@ The ReleaseSafe preview at 123e94f used the same GTX 1660 Ti, four workers, Medi
 | Lakeside | 234.2 | 10.915 | 13.340 |
 | Shops | 286.8 | 10.093 | 11.598 |
 
-The 1280 × 720 populated-park interface run passed 54 steps. In the installed Linux preview, a clean test profile opened the HQ desk with F and showed all 13 windows. Closing wrote a separate exit slot. The food stand and drinks stand keep the customer outside. The restaurant retains its dining room.
+The 1280 × 720 populated-park interface run passed 54 steps. At 62d5589, pressing F at the HQ desk in the installed Linux preview displayed shortcuts for all 13 park tools and Solitaire on the CRT. The test profile opened Solitaire, switched to Finances and returned. The cards matched pixel for pixel. Closing the preview wrote an exit slot to that profile. The food stand and drinks stand keep the customer outside. The restaurant retains its dining room.
 
 ## Left
 

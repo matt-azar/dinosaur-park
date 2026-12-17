@@ -66,7 +66,7 @@ The normal title start pauses for the adviser welcome. Use the bottom row to bui
 
 Run `engine/view.sh --play-test --threads 4 --size 1280x720 --output /tmp/opening` with a fresh prefix. The automated player uses the normal screens and no grants. At tick 4,380, the first paid admission had arrived and cash was $151,459. Continue recovered the identical park with a dig active. The player followed a locked egg to its missing research, completed the work and released Deinonychus at tick 19,951 with $117,095. The check also borrows and repays money, buys a campaign, closes and reopens and verifies the quoted cost of 11 trees and two giant trees.
 
-The separate 54-step interface run starts at `year-run/year.save`. The Linux preview includes a side-by-side comparison of 26 shipping and Zig views at 1280 × 720. The full year above was run through commands. No continuous human playthrough of all 24 days is claimed.
+The separate 54-step interface run starts at `year-run/year.save`. The Linux preview includes a side-by-side comparison of 27 shipping and Zig views at 1280 × 720. The HQ desk pair shows the original computer menu and the [new desktop](engine-owner.md) requested by Matt. The 13 management tools use the same actions and data as their counterparts in the park. Park Monitor keeps the day, operating profit, cash, visitors, rating and achievements together. The [card table](../../engine/viewer/card_table.zig) is a separate application. The full year above was run through commands. No continuous human playthrough of all 24 days is claimed.
 
 ## Left
 
