@@ -71,6 +71,20 @@ Compare `sun-crossings.png` and `bridge-crossings.png` in the item 77 folder. Th
 
 To compare directional shadows use `bridge-street-medium-gold.png` and `span2-street-medium-gold.png`, then `bridge-road.png`, `span2-road.png` and the corresponding `track` pair. The deck, beams and posts share one extra shadow draw when the light reaches them. The renderer uses the sides and underside of each beam to keep the shadow filter from painting a grid across the planks. The 46-cell showcase added 352 instances to the depth pass. The three-crossing fixture added 392. Low skips construction of the shadow data. Both Low PNGs matched the earlier bridge build byte for byte, with identical model and draw counts. A focused rebuild test checks slope and alignment on both axes and an empty shadow cache after demolition.
 
+## Packaged scenes at 20d6307b
+
+Use the Linux build at 1280 × 720 and Medium. Supply `--frames 2 --ticks 0 --fov 46 --light-time 0.30` for the two fixed views below. The vehicle, dining room and night saves are isolated examples in the local standalone preview on dellpc. The [candidate's local visual review](../handoffs/engine-rendering.md) includes the comparison frames.
+
+| Scene | Starting point | Observed |
+| --- | --- | --- |
+| Construction | Sandbox seed 12345, 128 cells, [opening commands](../../engine/examples/open.json). Advance one tick, then 45 more. Camera `113.5,3.2,24.5,18,0.80,0.55`. | Both sites start with barriers, footings and posts. The hatchery is ready at tick 30 and HQ at 45. Both buildings are in place in the tick 46 view. |
+| Shuttle | `shuttle.save`, tick 1,619, camera `161.137,4.02,29.35,4.5,1.78,0.14`. | The side angle shows the driver and seated riders. The live HUD reports three riders and stop 33, 110 m north. Press V for the dashboard. |
+| The Chase | `chase.save`, first morning. Press V to switch views. | The pilot sees the encounter timer and the gun prompt. The exterior view shows the helicopter over the fence. Moby moves during the visit. |
+| Restaurant | `dinner.save` in Tidewater Café. | Occupied tables, hanging lamps, bar stools, service counter and staff are visible from walking height. Counter-only food stands stay outdoors. |
+| Night | `night.save` at the cabin. | The torch, lit fire, cabin, survival tools and route to the entrance remain visible. |
+
+For the shuttle and helicopter, an interactive import in Chromium and the Linux program used the same starting park and both camera modes. The HUD, vehicle placement, dashboard and road markings agree. Near the canopy, a fading tree leaves a fine pattern against the sky from the driver's seat in both programs. The town and restaurant also need final human review at normal playing speed.
+
 ## Remaining qualification
 
 These checks qualify the listed cameras on one Linux GPU. The scene differs from the art plates in the detail of the painted tree crowns, the distant mountain color, some building and fence materials, foreground staging and cloud shapes. Check those again alongside close-up crowds and overlapping riders when reviewing the next packaged build. Retain the bright hall and dark reserve scenes in the [room and owner pass](../handoffs/engine-owner.md).

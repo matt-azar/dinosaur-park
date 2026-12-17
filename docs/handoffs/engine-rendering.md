@@ -55,6 +55,10 @@ The [repeatable art views](../perf/standalone-visual.md) pair the live Day 13 sh
 
 The [performance record](../perf/standalone.md) includes repeatable park and reserve checkpoints with 1,000 guests and 1,500 animals, plus 4× overview and walking routes, headless throughput and frame distributions. On the same Medium reserve overview, b5ef5e56 raised the sample from 39.2 to 83.4 FPS with a 52.1 FPS 1% low. That comparison isolates the distant animal geometry and predates the latest lighting and bridge pass.
 
+### Visible checks in the installed game
+
+The [packaged views](../perf/standalone-visual.md#packaged-scenes-at-20d6307b) cover construction, passengers, helicopter controls, dining and survival after dark. Linux and Chromium used the same starting shuttle and Chase saves. The side camera also shows the driver and seated passengers through separate windows. The comparison plates and per-scene images are local to dellpc under `Zig Preview/Release checks/Candidate - 20d6307b/Receipts/Visuals`. The [desktop checks](engine-desktop.md) cover the monitor and high-density Linux windows.
+
 ## Left
 
 Keep item 77 open for the packaged hardware runs. Repeat the four routes, loading, resident memory and frame spikes on an idle dellpc at Medium and on mjapc at Low once Matt authorizes that host. Compare the visual reference cameras on macOS and in the browser. Review vegetation, distant terrain, close-up vehicle seating, interiors and active construction. See [release qualification](../standalone-roadmap.md#6--qualify-a-release-candidate).
