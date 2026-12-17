@@ -2,6 +2,7 @@
 //! island checkpoint. Browsing or cloning a design never loads a second
 //! world, enters a save slot, or alters the active game's map.
 const std = @import("std");
+const data = @import("designs_data.zig");
 const levels = @import("../scenario.zig");
 const custom = levels.custom;
 const Sim = @import("../simulation.zig").Simulation;
@@ -50,13 +51,18 @@ pub const Key = struct {
 pub const Draft = struct {
     spec: custom.Spec,
     notes: [400]u8 = @splat(0),
+    // Set aside the last saved island without deleting it. Saving a
+    // replacement map makes that the active island again.
+    use_island: bool = true,
+    layout: [16384]u8 = @splat(0),
 
     pub fn init(id: levels.Id) Draft {
         return .{ .spec = custom.Spec.init(id) };
     }
 
-    fn write(self: *const Draft, folder: Dir, io: Io, key: Key, replace: bool) !void {
+    pub fn serialize(self: *const Draft, a: std.mem.Allocator, key: Key) !Text {
         try self.spec.validate(key.id);
+        try data.validate(a, self, key.id);
         const doc = Document{
             .base = key.id,
             .variant = key.variant,
@@ -66,12 +72,19 @@ pub const Draft = struct {
             .lesson = self.spec.text(.lesson),
             .notes = custom.read(&self.notes),
             .rules = self.spec.rules,
+            .use_island = self.use_island,
+            .data = try data.Sections.from(a, self, key.id),
         };
-        var bytes: [8192]u8 = undefined;
-        var writer = Io.Writer.fixed(&bytes);
-        try std.json.Stringify.value(doc, .{ .whitespace = .indent_2 }, &writer);
-        try writer.writeByte('\n');
-        try atomic(folder, io, key, .json, writer.buffered(), replace);
+        const bytes = try std.json.Stringify.valueAlloc(a, doc, .{ .whitespace = .indent_2, .emit_null_optional_fields = false });
+        if (bytes.len > data.file_limit) return error.DesignTooLarge;
+        return bytes;
+    }
+
+    fn write(self: *const Draft, folder: Dir, io: Io, key: Key, replace: bool) !void {
+        var arena = std.heap.ArenaAllocator.init(data.memory);
+        defer arena.deinit();
+        const bytes = try self.serialize(arena.allocator(), key);
+        try atomic(folder, io, key, .json, bytes, replace);
     }
 };
 
@@ -85,18 +98,36 @@ const Document = struct {
     lesson: Text = "",
     notes: Text = "",
     rules: custom.Rules,
+    use_island: bool = true,
+    data: data.Sections = .{},
 
     fn read(folder: Dir, io: Io, key: Key) !Draft {
         var name: Path = undefined;
-        var bytes: [8192]u8 = undefined;
-        const source = try folder.readFile(io, try key.name(.json, &name), &bytes);
-        var scratch: [24576]u8 = undefined;
-        var pool = std.heap.FixedBufferAllocator.init(&scratch);
-        const doc = try std.json.parseFromSliceLeaky(Document, pool.allocator(), source, .{});
+        var arena = std.heap.ArenaAllocator.init(data.memory);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const source = try folder.readFileAlloc(io, try key.name(.json, &name), a, .limited(data.file_limit));
+        // Zig's generic reader also accepts arrays as strings, and strings
+        // as numbers. External design files follow the same strict types
+        // as the form so those coercions never become scenario data.
+        const json = try std.json.parseFromSliceLeaky(std.json.Value, a, source, .{});
+        if (json != .object) return error.WrongDesign;
+        for ([_]Text{ "base", "title", "goal", "brief", "lesson", "notes" }) |field| {
+            if (json.object.get(field)) |v| if (v != .string) return error.ExpectedString;
+        }
+        for ([_]Text{ "version", "variant" }) |field| {
+            if (json.object.get(field)) |v| if (v != .integer) return error.ExpectedInteger;
+        }
+        const rules_node = json.object.get("rules") orelse return error.MissingField;
+        if (rules_node != .object) return error.ExpectedObject;
+        var it = rules_node.object.iterator();
+        while (it.next()) |row| if (row.value_ptr.* != .integer) return error.ExpectedInteger;
+        const doc = try std.json.parseFromValueLeaky(Document, a, json, .{});
         if (doc.version != 1 or doc.base != key.id or doc.variant != key.variant) return error.WrongDesign;
-        var draft = Draft{ .spec = .{ .rules = doc.rules } };
+        var draft = Draft{ .spec = .{ .rules = doc.rules }, .use_island = doc.use_island };
         inline for (std.enums.values(custom.Field)) |f| try custom.assign(draft.spec.bytes(f), @field(doc, @tagName(f)));
         try custom.assign(&draft.notes, doc.notes);
+        try doc.data.read(a, &draft, key.id);
         try draft.spec.validate(key.id);
         return draft;
     }
@@ -121,6 +152,13 @@ pub fn store(dir: Dir, io: Io, w: *Sim) !void {
     const bytes = try w.checkpoint(w.allocator);
     defer w.allocator.free(bytes);
     try atomic(folder, io, key, .island, bytes, true);
+    if (try key.exists(folder, io, .json)) {
+        var draft = try Document.read(folder, io, key);
+        if (!draft.use_island) {
+            draft.use_island = true;
+            try draft.write(folder, io, key, true);
+        }
+    }
 }
 
 pub fn draftFor(dir: Dir, io: Io, key: Key) !Draft {
@@ -172,9 +210,38 @@ pub fn revert(dir: Dir, io: Io, key: Key) !void {
     }
 }
 
+// The chooser keeps only the lines and values it can show. An author
+// can keep dozens of exercises here without copying their data buffers.
+const Summary = struct {
+    title: @FieldType(custom.Spec, "title"),
+    goal: @FieldType(custom.Spec, "goal"),
+    brief: @FieldType(custom.Spec, "brief"),
+    lesson: @FieldType(custom.Spec, "lesson"),
+    rules: custom.Rules,
+    size: u32,
+
+    fn of(id: levels.Id, source: *const custom.Spec) Summary {
+        return .{ .title = source.title, .goal = source.goal, .brief = source.brief, .lesson = source.lesson, .rules = source.rules, .size = source.definition(id).size };
+    }
+    fn init(id: levels.Id) Summary {
+        return of(id, &custom.Spec.init(id));
+    }
+    pub fn text(self: *const Summary, f: custom.Field) Text {
+        return switch (f) {
+            inline else => |tag| custom.read(&@field(self, @tagName(tag))),
+        };
+    }
+    pub fn definition(self: *const Summary, id: levels.Id) levels.Definition {
+        var def = id.definition().*;
+        inline for (std.enums.values(custom.Field)) |tag| @field(def, @tagName(tag)) = self.text(tag);
+        def.size = self.size;
+        return def;
+    }
+};
+
 pub const Entry = struct {
     key: Key,
-    spec: custom.Spec,
+    spec: Summary,
     saved: bool,
     island: bool,
     broken: bool = false,
@@ -183,9 +250,9 @@ pub const Entry = struct {
         const map = key.exists(folder, io, .island) catch false;
         const doc = Document.read(folder, io, key) catch |err| {
             const bad = err != error.FileNotFound or key.variant != 0;
-            return .{ .key = key, .spec = custom.Spec.init(key.id), .saved = map or bad, .island = map, .broken = bad };
+            return .{ .key = key, .spec = Summary.init(key.id), .saved = map or bad, .island = map, .broken = bad };
         };
-        return .{ .key = key, .spec = doc.spec, .saved = true, .island = map };
+        return .{ .key = key, .spec = Summary.of(key.id, &doc.spec), .saved = true, .island = map };
     }
 
     fn less(_: void, a: Entry, b: Entry) bool {
@@ -207,7 +274,7 @@ pub const Index = struct {
     pub fn reset(self: *Index) void {
         self.count = base;
         self.truncated = false;
-        for (levels.list, self.rows[0..base]) |d, *entry| entry.* = .{ .key = .{ .id = d.id }, .spec = custom.Spec.init(d.id), .saved = false, .island = false };
+        for (levels.list, self.rows[0..base]) |d, *entry| entry.* = .{ .key = .{ .id = d.id }, .spec = Summary.init(d.id), .saved = false, .island = false };
     }
 
     pub fn refresh(self: *Index, profile: ?Dir, io: Io) void {
@@ -252,11 +319,14 @@ pub fn openVariant(a: std.mem.Allocator, dir: Dir, io: Io, id: levels.Id, edit: 
     const folder = try dir.openDir(io, "designs", .{});
     defer folder.close(io);
     const draft = try draftFor(dir, io, key);
-    if (!try key.exists(folder, io, .island)) {
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    try data.validate(arena.allocator(), &draft, id);
+    if (!draft.use_island or !try key.exists(folder, io, .island)) {
         if (!try key.exists(folder, io, .json)) return error.FileNotFound;
         var catalog = try @import("../catalog.zig").Catalog.defaults(a);
         defer catalog.deinit();
-        const land = try levels.startVariant(a, &catalog, id, edit, variant, draft.spec);
+        const land = try levels.startLayout(a, &catalog, id, edit, variant, draft.spec, try data.steps(arena.allocator(), &draft, id));
         errdefer a.free(land.bytes);
         return .{ .source = land.bytes, .world = try Sim.init(try @import("../format.zig").Capture.parse(land.bytes), a) };
     }
@@ -271,6 +341,7 @@ pub fn openVariant(a: std.mem.Allocator, dir: Dir, io: Io, id: levels.Id, edit: 
     if (s.scenario.id != key.id or s.scenario.status != .editing) return error.WrongDesign;
     // A copy's island can come from any other variant of this template.
     // Rules and text always come from the selected version's latest brief.
+    if (s.scenario.definition().size != draft.spec.definition(id).size) return error.IslandSizeConflict;
     s.scenario.variant = variant;
     s.scenario.spec = draft.spec;
     s.scenario.practice = true;
@@ -367,4 +438,109 @@ test "a rules-only practice can expire and never changes official time trials" {
     try t.expectError(error.InvalidScenarioRule, save(tmp.dir, t.io, key, &draft));
     const loaded = try draftFor(tmp.dir, t.io, key);
     try t.expectEqual(4, loaded.spec.rules.radius);
+}
+
+test "developer sections round trip typed arrays, large seeds and bad external inputs" {
+    const t = std.testing;
+    var original = Draft.init(.turnaround);
+    var buffer: [data.raw_limit]u8 = undefined;
+    for (levels.list) |d| {
+        var draft = Draft.init(d.id);
+        for (data.Section.listFor(d.id)) |sec| {
+            const resolved = try data.source(&draft, d.id, sec, &buffer);
+            try data.accept(&draft, d.id, sec, resolved);
+        }
+        try draft.spec.validate(d.id);
+    }
+    try data.accept(&original, .turnaround, .island,
+        \\{"seed":18446744073709551615,"guests":0,"cells":128}
+    );
+    try t.expectEqual(std.math.maxInt(u64), original.spec.extra.seed.?);
+    try t.expectError(error.UnsupportedIslandSize, data.accept(&original, .turnaround, .island,
+        \\{"cells":214}
+    ));
+    try t.expectError(error.InvalidSeed, data.accept(&original, .turnaround, .island,
+        \\{"seed":"42"}
+    ));
+    try t.expectError(error.InvalidSeed, data.accept(&original, .turnaround, .island,
+        \\{"seed":18446744073709551616}
+    ));
+    try t.expectError(error.ExpectedNumber, data.accept(&original, .turnaround, .storms,
+        \\[[1,0.3,1e999,30]]
+    ));
+    try t.expectError(error.InvalidConditionList, data.accept(&original, .turnaround, .objectives,
+        \\{"win":[]}
+    ));
+    try t.expectError(error.ExpectedArray, data.accept(&original, .turnaround, .layout,
+        \\["entrance"]
+    ));
+    try t.expectError(error.LayoutOutsideIsland, data.accept(&original, .turnaround, .layout,
+        \\[["pond",0,0,3]]
+    ));
+    try t.expectError(error.ScenarioTextTooLong, data.accept(&original, .turnaround, .opening, &@as([data.raw_limit + 1]u8, @splat(32))));
+    try t.expectEqual(std.math.maxInt(u64), original.spec.extra.seed.?);
+    const io = t.io;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const key = Key{ .id = .turnaround };
+    try save(tmp.dir, io, key, &original);
+    const loaded = try draftFor(tmp.dir, io, key);
+    try t.expectEqual(std.math.maxInt(u64), loaded.spec.extra.seed.?);
+    const folder = try tmp.dir.openDir(io, "designs", .{});
+    defer folder.close(io);
+    try atomic(folder, io, key, .json,
+        \\{"base":"turnaround","variant":0,"rules":{"money":"20000"}}
+    , true);
+    try t.expectError(error.ExpectedInteger, draftFor(tmp.dir, io, key));
+    try atomic(folder, io, key, .json, &@as([data.file_limit + 1]u8, @splat(32)), true);
+    try t.expectError(error.StreamTooLong, draftFor(tmp.dir, io, key));
+}
+
+test "developer plans play a custom exercise with road, young residents, rules and a retained island" {
+    const t = std.testing;
+    const park = @import("park");
+    const io = t.io;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var d = Draft.init(.turnaround);
+    try data.accept(&d, .turnaround, .island,
+        \\{"seed":3,"cells":128,"guests":3}
+    );
+    try data.accept(&d, .turnaround, .opening,
+        \\{"genome":{"triceratops":0.8},"prices":{"food_stand":42},"unlock":["guest_services"]}
+    );
+    try data.accept(&d, .turnaround, .layout,
+        \\[["kit","street"],["fence",-18,18,-2,38],["road",3,15,15,15],
+        \\ ["pond",-11,23,3.5],["dino","triceratops",-9,31,2,0.65,0.35]]
+    );
+    try data.accept(&d, .turnaround, .objectives,
+        \\{"win":[["money",7000],["fences_whole"]],"lose":[["deaths",1]],"hold":1}
+    );
+    try data.accept(&d, .turnaround, .storms,
+        \\[[1,0.34,0.5,45]]
+    );
+    const key = try copy(tmp.dir, io, .{ .id = .turnaround }, &d);
+    const read = try draftFor(tmp.dir, io, key);
+    try t.expectEqualStrings(custom.read(&d.layout), custom.read(&read.layout));
+    {
+        defer park.world.shutdown();
+        var editor = try openVariant(t.allocator, tmp.dir, io, key.id, true, key.variant);
+        defer editor.deinit();
+        const s = &editor.world;
+        try t.expect(s.visits.count() >= 3);
+        const first = s.population.?.herd.kernel.dinoRow(0);
+        try t.expectEqual(0.65, first.growth);
+        try t.expectEqual(0.35, first.hunger);
+        try t.expectEqual(1, s.buildings.rows.items.len);
+        try store(tmp.dir, io, s);
+    }
+    defer park.world.shutdown();
+    var game = try openVariant(t.allocator, tmp.dir, io, key.id, false, key.variant);
+    defer game.deinit();
+    const s = &game.world;
+    try t.expectEqual(1, s.scenario.definition().storms.len);
+    try t.expectEqual(2, s.scenario.criteria(false).count);
+    try s.submit(.{ .scenario = .begin });
+    for (0..@import("../clock.zig").HZ) |_| try s.step();
+    try t.expectEqual(.won, s.scenario.status);
 }

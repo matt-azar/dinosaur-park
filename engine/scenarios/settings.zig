@@ -87,9 +87,9 @@ pub const Opening = struct {
                 if (field != .object) return error.InvalidPrice;
                 var prices = field.object.iterator();
                 while (prices.next()) |row| {
-                    const amount = try check.integer(u32, row.value_ptr.*);
-                    if (amount > 1000000) return error.InvalidPrice;
-                    const set = @import("../prices.zig").Set{ .key = row.key_ptr.*, .value = @floatFromInt(amount) };
+                    const amount = try check.number(row.value_ptr.*);
+                    if (amount < 0 or amount > 1000000) return error.InvalidPrice;
+                    const set = @import("../prices.zig").Set{ .key = row.key_ptr.*, .value = amount };
                     try set.validate();
                 }
             } else return error.UnknownOpeningField;
