@@ -20,9 +20,14 @@
     "src/ui/hud/overlay_shapes.zig"
   ],
   "risk": "saves",
-  "next": "Verify integrated map geometry, WebGL, full tests, restart and independent review",
+  "next": "Complete the isolated Linux map capture comparison and close the assignment",
   "checkpoint": {
-    "revision": "4929c1ff02af76e94105c8cf8e30a64601dd804c",
-    "checks": "49 focused tests passed. Matched all 16,384 optional checkpoint combinations against bd136fe0 and reproduced the original checksum."
+    "revision": "30135f170bce120d4a442dea18a8270bf787d6ec",
+    "checks": "Matched 16,384 checkpoint encodings, three 900-tick runs and 1,473,630 vertices. All nine negative checks failed as intended. Zig tests, WASM validation and Chromium WebGL checks passed."
+  },
+  "review": {
+    "by": "Codex@dellpc-comptime/slot_review",
+    "summary": "No actionable findings. Reproduced the original checksum, verified the encoder comparison and three replay hashes, and inspected the nine negative cases, geometry and WebGL evidence. Followed up with a nonempty HUD upload in Chromium.",
+    "revision": "30135f170bce120d4a442dea18a8270bf787d6ec"
   }
 }
