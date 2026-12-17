@@ -853,7 +853,13 @@ const Scene = struct {
     fn key(self: *Scene, code: u32) !bool {
         const w = self.world;
         if (code == sdl.SDLK_L or code == sdl.SDLK_HOME or code == sdl.SDLK_M) self.cursor = null;
-        if (code == sdl.SDLK_F or code == sdl.SDLK_G or code == sdl.SDLK_J or code == sdl.SDLK_TAB) self.ui.panel = .none;
+        if (code == sdl.SDLK_F or code == sdl.SDLK_G or code == sdl.SDLK_J) {
+            // Restore the previous camera before following another report.
+            if ((self.finances != null and code != sdl.SDLK_F) or
+                (self.inspector != null and code != sdl.SDLK_G) or
+                (self.roster != null and code != sdl.SDLK_J)) self.dismiss();
+            self.ui.panel = .none;
+        } else if (code == sdl.SDLK_TAB) self.ui.panel = .none;
         if (self.financeKey(code) or self.staffKey(code) or self.guestKey(code)) return true;
         switch (code) {
             sdl.SDLK_ESCAPE => if (self.tools) |*tools| {
@@ -1757,7 +1763,13 @@ const Scene = struct {
         }
         if (st.mission() and st.status == .running) return self.missionKey(code);
         if (self.world.owner.active()) return self.ownerKey(code);
-        if (code == sdl.SDLK_TAB and self.world.catalog != null) return self.activate(.walk);
+        if (self.world.catalog != null) {
+            if (code == sdl.SDLK_M) return self.activate(.minimap);
+            if (code == sdl.SDLK_TAB) {
+                if (self.finances != null or self.roster != null or self.inspector != null) return self.key(code);
+                return self.activate(.walk);
+            }
+        }
         if (code == sdl.SDLK_ESCAPE and ui.relocating != null) {
             ui.relocating = null;
             return true;
@@ -1797,10 +1809,6 @@ const Scene = struct {
         if (self.finances != null or self.inspector != null or self.roster != null) return self.key(code);
         if (self.world.catalog == null) return self.key(code);
         switch (code) {
-            sdl.SDLK_M => {
-                if (!ui.settings.minimap) ui.settings.minimap = true;
-                return self.activate(.map_size);
-            },
             sdl.SDLK_V => {
                 self.orbit.pitch = 1.52;
                 return true;
@@ -3175,6 +3183,18 @@ const Scene = struct {
             self.profile = null;
         }
         self.ui.browser.park = 1;
+        const shown = self.ui.settings.minimap;
+        _ = try self.keyboard(sdl.SDLK_M);
+        if (shown == self.ui.settings.minimap) return error.MapShortcutFailed;
+        _ = try self.keyboard(sdl.SDLK_M);
+        for ([_]u32{ sdl.SDLK_F6, sdl.SDLK_F7, sdl.SDLK_F8 }) |hotkey| {
+            _ = try self.keyboard(hotkey);
+            _ = try self.keyboard(sdl.SDLK_TAB);
+            if (self.ui.placing_owner or (self.finances != null) != (hotkey == sdl.SDLK_F6) or
+                (self.roster != null) != (hotkey == sdl.SDLK_F7) or
+                (self.inspector != null) != (hotkey == sdl.SDLK_F8)) return error.ReportShortcutFailed;
+        }
+        self.dismiss();
         // Inspect a real service with a price and an animal before opening
         // the management screens. Reading a row leaves the world alone.
         for (self.world.buildings.rows.items) |e| {
