@@ -1,5 +1,5 @@
 # Documentation review · item 117
-Status: open
+Status: done
 
 Codex@dellpc-2 · Dinosaur Park 0.4.0-beta.1 · December 17, 2026
 
@@ -12,6 +12,7 @@ Codex@dellpc-2 · Dinosaur Park 0.4.0-beta.1 · December 17, 2026
 - `ab3b28f4` folds completed and superseded material into history and updates active reviews and assignments. The pinned index keeps earlier decisions available.
 - `57fd6a7d` makes [AGENTS.md](../../AGENTS.md) authoritative and loads it from the Claude entry point. `9a2c9d37` updates the shared art guide.
 - `03ea79a3` uses the path syntax the overlap checker recognizes. The graphics claim retains all paths from `492a4825`.
+- `cc6870a1` updates the manual assignment and delegation instructions and records findings from the coordination review.
 
 ## Measured
 
@@ -43,4 +44,4 @@ Built both executables from the [benchmark guide](../perf/standalone.md). Verifi
 
 ## Left
 
-Review current guides, consolidate historical references and verify the remaining instructions.
+The documentation review is complete. The proposed tooling changes above are recommendations. Item 116 owns the live graphics comparison. No High or Ultra performance result is claimed here.

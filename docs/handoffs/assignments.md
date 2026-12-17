@@ -121,10 +121,10 @@ Ranked top first. Choose an unused item number above the highest issued ID. The 
 Develop **Dinosaur Park 0.4.0-beta.1** on `dev`. Compare with [Godot 0.3.1](../versions.md) on `shipping/godot`. Follow the [test guide](../testing-flags.md) and [release checklist](../standalone-roadmap.md).
 
 ### item-117 · refresh current game documentation and hardware guidance
-State: claimed 2026-12-17 · Codex@dellpc-2
+State: done 2026-12-17 (last work commit cc6870a1) · Codex@dellpc-2
 Suits: Codex
 
-Matt requested a repository-wide documentation cleanup. Coordinate hardware guidance with item 116. See [documentation review](documentation.md).
+Reviewed current guides, hardware guidance, shared agent rules and coordination. See [results and recommendations](documentation.md#coordination-review).
 
 ### item-116 · Living Paleoart graphics pass after the engine switch
 State: claimed 2026-12-17 · Codex@dellpc
