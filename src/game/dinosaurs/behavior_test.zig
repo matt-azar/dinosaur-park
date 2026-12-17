@@ -317,6 +317,85 @@ test "a long animal can back out of a fenced pond when it cannot pivot" {
     try equal(m.regionOf(13, 9), park.animals.Ground.now().regionOf(d.x, d.z));
 }
 
+test "a swimmer pinned nose first above a long narrow bank finds a side exit and resumes mid-turn" {
+    defer park.world.shutdown();
+    const width = 32;
+    const m = try habitat(width);
+    // The north edge of Showcase Park's pool has only two cells of land
+    // before the fence. There are more dead-end approaches than refusals.
+    for (0..width) |x| try expect(m.setEdge(0, @intCast(4 * width + x), map.FENCE_HIGH));
+    for (6..20) |z| for (6..25) |x| {
+        try expect(m.setCell(@intCast(z * width + x), map.WATER, 0, 0, 0, false));
+    };
+    var checkpoint = std.Io.Writer.Allocating.init(testing.allocator);
+    defer checkpoint.deinit();
+    var expected = std.Io.Writer.Allocating.init(testing.allocator);
+    defer expected.deinit();
+    const start = 10;
+    var ticks: usize = 0;
+    {
+        var batch = try Batch.empty(&.{});
+        defer batch.deinit();
+        var row = at(15, 7);
+        row.z = 14.68;
+        row.state = park.animals.DS.DS_RETURN_BANK;
+        row.heading = std.math.pi;
+        row.trunk_front = 2;
+        row.trunk_back = 2;
+        row.trunk_half = 0.75;
+        row.neck_at = 1.5;
+        row.head_front = 6.46;
+        row.head_half = 0.35;
+        row.tail_at = 1.5;
+        row.tail_back = 6.8;
+        row.tail_half = 0.32;
+        const id = try batch.add(row, .{ .home = 5 * width + 15 });
+        const d = batch.kernel.dinoRow(id);
+        _ = try run(&batch, start);
+        try expect(batch.plans[id].route.left() > 1);
+        try batch.writeState(&checkpoint.writer);
+        while (doing(d, .return_bank) and ticks < 220) : (ticks += 1) {
+            const x = d.x;
+            const z = d.z;
+            _ = try run(&batch, 1);
+            try expect(park.animals.hyp(d.x - x, d.z - z) <= row.walk / 15 + 1e-6);
+            var parts: [3]map.Shape = undefined;
+            try expect(m.bodyFits(d.x, d.z, d.heading, park.animals.Animals.bodyOf(d, &parts), map.BODY_ALL));
+        }
+        try expect(d.x < 12 or d.x >= 50);
+        try equal(m.regionOf(15, 5), park.animals.Ground.now().regionOf(d.x, d.z));
+        try expect(batch.plans[id].route.empty());
+        try batch.writeState(&expected.writer);
+    }
+    park.world.get().tick = start;
+    var resumed = try Batch.restore(checkpoint.written());
+    defer resumed.deinit();
+    _ = try run(&resumed, ticks);
+    var actual = std.Io.Writer.Allocating.init(testing.allocator);
+    defer actual.deinit();
+    try resumed.writeState(&actual.writer);
+    try testing.expectEqualSlices(u8, expected.written(), actual.written());
+}
+
+test "a fenced off swimmer waits and retries when its own bank reopens" {
+    defer park.world.shutdown();
+    const m = try exhibit();
+    for ([_]usize{ pond, pond + side }) |edge| try expect(m.setEdge(0, @intCast(edge), map.FENCE_HIGH));
+    const west = 8 * (side + 1) + 13;
+    for ([_]usize{ west, west + 1 }) |edge| try expect(m.setEdge(1, @intCast(edge), map.FENCE_HIGH));
+    var batch = try Batch.empty(&.{});
+    defer batch.deinit();
+    const row = at(13, 8);
+    const id = try batch.add(row, .{ .home = pond - 1 });
+    const d = batch.kernel.dinoRow(id);
+    _ = try run(&batch, 66);
+    try expect(d.x == row.x and d.z == row.z and d.speed == 0);
+    try expect(batch.plans[id].timer > 0 and batch.plans[id].route.empty());
+    try expect(m.setEdge(1, west, map.FENCE_NONE));
+    _ = try run(&batch, 44);
+    try expect(d.x < 26);
+}
+
 test "a full grown sauropod follows through on turns and avoids dead ends in a tight pen" {
     defer park.world.shutdown();
     const m = try habitat(28);

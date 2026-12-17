@@ -216,8 +216,86 @@ fn wade(self: *Routine) !bool {
 fn push(self: *Routine, cell: i32) !void {
     const pt = self.center(cell);
     const pts = &self.plan.route.pts;
+    const old = pts.len;
     pts.push(.{ .x = @floatCast(pt.x), .z = @floatCast(pt.z) });
+    if (pts.len == old) return error.OutOfMemory;
 }
+
+// A drinking spot faces the water. A swimmer has to fit facing *out*,
+// with space for the tail behind it. Keep a reverse exit for a narrow
+// channel where the animal can back out but cannot turn round.
+fn lands(self: *Routine, cell: i32, heading: f64, body: []const park.map.Shape) bool {
+    if (body.len == 0) return true;
+    const m = self.g.m;
+    const at = self.center(cell);
+    return m.bodyFits(at.x, at.z, heading, body, park.map.BODY_ALL);
+}
+
+// WaterHabitat._find_exit. Search from this side of the fence, not from
+// the first shore in the pool survey. Store only the resulting waypoints
+// in the ordinary saved route, including when a crossing was interrupted.
+pub fn findExit(self: *Routine, home: i32) !bool {
+    const p = self.plan;
+    const d = self.d;
+    const g = self.g;
+    const m = g.m;
+    const here = m.cellOf(d.x, d.z);
+    const fresh = self.turn.batch.kernel.env.reserve and !m.isSea(here.x, here.z);
+    const limit = if (p.wild.water.wading) 0.8 * head(p, d) else std.math.inf(f64);
+    var shapes: [3]park.map.Shape = undefined;
+    const body = Behavior.straightBody(d, &shapes);
+    var current: [3]park.map.Shape = undefined;
+    const pose = an.Animals.bodyOf(d, &current);
+    const alloc = park.storage.host.allocator;
+    var pool: std.array_hash_map.Auto(i32, usize) = .empty;
+    defer pool.deinit(alloc);
+    try pool.put(alloc, @intCast(m.index(here.x, here.z)), 0);
+    const Exit = struct { bank: i32, from: usize };
+    var best: ?Exit = null;
+    var i: usize = 0;
+    search: while (i < pool.count() and i < 20000) : (i += 1) {
+        const cell = pool.keys()[i];
+        const x = @rem(cell, g.n());
+        const z = @divTrunc(cell, g.n());
+        for (fish.dirs) |dir| {
+            const nx = x + dir[0];
+            const nz = z + dir[1];
+            if (!m.inBounds(nx, nz) or m.isBridge(nx, nz) or m.fenced(x, z, nx, nz)) continue;
+            const next: i32 = @intCast(m.index(nx, nz));
+            if (pool.contains(next)) continue;
+            // The closest bank can be on the far side of a bend. Do not
+            // start every alternate route by pushing the nose into a wall.
+            if (i == 0 and pose.len != 0) {
+                const at = self.center(next);
+                if (m.bodySweep(d.x, d.z, d.heading, at.x, at.z, d.heading, pose, park.map.BODY_ALL) < 1) continue;
+            }
+            if (m.isWater(nx, nz)) {
+                if (fresh and m.isSea(nx, nz)) continue;
+                if (p.wild.water.wading and m.water_level - m.cellHeight(nx, nz) > limit and
+                    m.cellHeight(nx, nz) < m.cellHeight(x, z)) continue;
+                try pool.put(alloc, next, i);
+                continue;
+            }
+            if (m.regionAt(nx, nz) != home or self.refuses(next)) continue;
+            const exit = Exit{ .bank = next, .from = i };
+            const heading = std.math.atan2(@as(f64, @floatFromInt(dir[0])), @as(f64, @floatFromInt(dir[1])));
+            if (lands(self, next, heading, body)) {
+                best = exit;
+                break :search;
+            }
+            if (best == null and lands(self, next, d.heading, body)) best = exit;
+        }
+    }
+    const exit = best orelse return false;
+    p.route.clear();
+    try push(self, exit.bank);
+    var cursor = exit.from;
+    while (cursor != 0) : (cursor = pool.values()[cursor]) try push(self, pool.keys()[cursor]);
+    std.mem.reverse(an.P2, p.route.pts.slice());
+    p.goal = exit.bank;
+    return true;
+}
+
 fn path(self: *Routine, back: bool) !bool {
     const p = self.plan;
     const w = &p.wild.water;
@@ -244,16 +322,19 @@ fn path(self: *Routine, back: bool) !bool {
         if (pool.bank(target) != w.bank) return false;
         var cursor = target;
         while (cursor != w.bank) {
-            const old = r.pts.len;
             try push(self, cursor);
-            if (r.pts.len == old) return error.OutOfMemory;
             cursor = pool.parent.get(cursor) orelse return false;
         }
     }
     if (back) {
-        const old = r.pts.len;
+        // Reject a cramped return before following the survey route into
+        // a corner. The next decision looks for another bank from here.
+        if (r.empty()) return false;
+        const from = r.get(r.left() - 1);
+        const at = self.center(w.bank);
+        var shapes: [3]park.map.Shape = undefined;
+        if (!lands(self, w.bank, std.math.atan2(at.x - from.x, at.z - from.z), Behavior.straightBody(self.d, &shapes))) return false;
         try push(self, w.bank);
-        if (r.pts.len == old) return error.OutOfMemory;
     } else std.mem.reverse(an.P2, r.pts.slice());
     return !r.empty();
 }
@@ -322,7 +403,7 @@ pub fn sweep(self: *Routine, x: f64, z: f64, step: f64, dt: f64) f64 {
 
 // One short stride through an open edge. The body can veto the turn even
 // where the map admits an animal's center, for instance a long tail at a bend.
-fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrived, progress, blocked } {
+pub fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrived, progress, blocked } {
     const d = self.d;
     const g = self.g;
     const p = self.plan;
@@ -336,13 +417,19 @@ fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrived, p
     const tz = d.z + dz * step / dist;
     const from = m.cellOf(d.x, d.z);
     const to = m.cellOf(tx, tz);
-    const bank = p.wild.water.bank;
-    if (!m.inBounds(to.x, to.z) or m.isBridge(to.x, to.z) or m.fenced(from.x, from.z, to.x, to.z)) return .blocked;
-    if (!m.isWater(to.x, to.z) and m.regionOf(to.x, to.z) != m.regionAt(@rem(bank, m.n), @divTrunc(bank, m.n))) return .blocked;
+    const bank = if (p.wild.water.bank >= 0) p.wild.water.bank else p.home;
+    if (!m.inBounds(to.x, to.z) or m.isBridge(to.x, to.z)) return .blocked;
+    // fenced() tests shared edges. Within one cell there is no edge to
+    // cross, even when its northern boundary is a wall.
+    if ((from.x != to.x or from.z != to.z) and m.fenced(from.x, from.z, to.x, to.z)) return .blocked;
+    if (!m.isWater(to.x, to.z)) {
+        const region = m.regionOf(to.x, to.z);
+        if (region < 0 or region != m.regionAt(@rem(bank, m.n), @divTrunc(bank, m.n))) return .blocked;
+    }
     const made = sweep(self, tx, tz, step, dt);
     d.speed = step * made / @max(dt, 0.0001);
-    const def = &self.turn.batch.ecology.species[p.wild.species];
-    const under = if (p.wild.water.wading) 0.8 * head(p, d) else def.float * size(p, d);
+    const species = self.turn.batch.ecology.species;
+    const under = if (p.wild.water.wading) 0.8 * head(p, d) else if (species.len > 0) species[p.wild.species].float * size(p, d) else 0;
     d.y = @max(g.roadY(d.x, d.z), m.water_level - under);
     if (made < 1) return .blocked;
     return if (step >= dist) .arrived else .progress;

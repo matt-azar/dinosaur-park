@@ -257,7 +257,7 @@ pub const Routine = struct {
             (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
         p.wild.ease = @max(0, p.wild.ease - dt / 120);
         if (self.region < 0) {
-            self.returnToBank(dt);
+            try self.returnToBank(dt);
             return;
         }
         p.think -= dt;
@@ -721,7 +721,7 @@ pub const Routine = struct {
     // A capture can start mid-swim. Head back to an open bank of the
     // animal's own exhibit. Each short step stays in open water until the
     // landing and sweeps the body through the turn as well as the stride.
-    fn returnToBank(self: *Routine, dt: f64) void {
+    fn returnToBank(self: *Routine, dt: f64) !void {
         const d = self.d;
         const p = self.plan;
         const g = self.g;
@@ -729,46 +729,34 @@ pub const Routine = struct {
         const here = m.cellOf(d.x, d.z);
         d.speed = 0;
         if (state(d) != .return_bank) pause(p, d, .return_bank, 0);
-        p.route.clear();
         if (!m.isWater(here.x, here.z) or p.home < 0) return;
         const home = g.regionAt(@rem(p.home, g.n()), @divTrunc(p.home, g.n()));
         if (home < 0) return;
-        var shapes: [3]Shape = undefined;
-        if (p.goal < 0) {
+        if (p.route.empty()) {
             p.timer = @max(0, p.timer - dt);
-            if (p.timer > 0) return;
-            var refused: [8]i64 = undefined;
-            for (&refused, p.refused) |*to, from| to.* = from;
-            p.goal = @intCast(self.turn.batch.kernel.bank(.{
-                .x = d.x,
-                .z = d.z,
-                .region = home,
-                .body = straightBody(d, &shapes),
-                .refused = &refused,
-            }));
-            if (p.goal < 0) {
+            if (p.timer > 0 or self.turn.searches == 0) return;
+            self.turn.searches -= 1;
+            if (!try water.findExit(self, home)) {
                 p.timer = 2;
                 return;
             }
         }
-        const to = self.center(p.goal);
-        const dx = to.x - d.x;
-        const dz = to.z - d.z;
-        const stride = @min(dt * d.walk, 0.45 * g.cell());
-        const amount = @min(1, stride / @max(0.001, animal.hyp(dx, dz)));
-        const x = d.x + amount * dx;
-        const z = d.z + amount * dz;
-        const next = m.cellOf(x, z);
-        const open_water = m.isWater(next.x, next.z) and !m.isBridge(next.x, next.z);
-        const landing = m.regionOf(next.x, next.z) == home and !m.isBridge(next.x, next.z);
-        if ((open_water or landing) and m.mayStep(here.x, here.z, next.x, next.z)) {
-            const progress = water.sweep(self, x, z, stride, dt);
-            d.speed = progress * amount * animal.hyp(dx, dz) / @max(dt, 0.0001);
-            d.y = if (g.regionOf(d.x, d.z) == home) g.roadY(d.x, d.z) else m.water_level;
-            if (progress > 0) return;
+        const to = p.route.get(0);
+        switch (water.stride(self, to.x, to.z, d.walk, dt)) {
+            .arrived => p.route.pop(1),
+            .progress => {},
+            .blocked => {
+                refuse(p, d);
+                p.route.clear();
+                p.goal = -1;
+            },
         }
-        refuse(p, d);
-        p.goal = -1;
+        if (g.regionOf(d.x, d.z) == home) {
+            // The water stride has already used this tick. Do not coast
+            // a second time when the land walker takes over.
+            d.speed = 0;
+            pause(p, d, .idle, 0);
+        }
     }
 };
 
