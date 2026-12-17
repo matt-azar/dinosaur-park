@@ -242,6 +242,23 @@ pub const Section = enum {
             },
         };
     }
+
+    // The list and its order are fixed. Key choices remain in the player's Set.
+    pub fn actions(self: Section) []const Id {
+        return switch (self) {
+            inline else => |section| comptime blk: {
+                @setEvalBranchQuota(5_000);
+                var rows: [ids.len]Id = undefined;
+                var n: usize = 0;
+                for (ids) |id| if (section.shows(id)) {
+                    rows[n] = id;
+                    n += 1;
+                };
+                const page = rows[0..n].*;
+                break :blk &page;
+            },
+        };
+    }
 };
 
 /// Godot exposes a single Control, Alt or Shift key. Accept either side
@@ -389,15 +406,28 @@ pub const Set = struct {
     }
 };
 
-test "no default conflicts, every action appears on a controls page" {
-    const t = std.testing;
+comptime {
+    // Run the same context-aware checks as the settings page for this target.
+    @setEvalBranchQuota(300_000);
     const b = Set{};
-    try b.validate();
+    b.validate() catch |err| @compileError("Invalid default binding: " ++ @errorName(err));
     for (ids) |id| {
-        try t.expectEqual(null, b.clash(id));
-        var shown = false;
-        for (std.enums.values(Section)) |group| shown = shown or group.shows(id);
-        try t.expect(shown);
+        if (b.clash(id)) |other| @compileError("Default binding conflict: " ++ @tagName(id) ++ " and " ++ @tagName(other));
+        for (std.enums.values(Section)) |group| {
+            if (group.shows(id)) break;
+        } else @compileError("No controls page for " ++ @tagName(id));
+    }
+}
+
+test "controls pages retain catalog order and contextual membership" {
+    for (std.enums.values(Section)) |section| {
+        const page = section.actions();
+        var n: usize = 0;
+        for (ids) |id| if (section.shows(id)) {
+            try std.testing.expectEqual(id, page[n]);
+            n += 1;
+        };
+        try std.testing.expectEqual(n, page.len);
     }
 }
 

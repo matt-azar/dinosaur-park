@@ -15,5 +15,10 @@
     "src/ui/bindings.zig",
     "src/ui/font.zig"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "next": "Verify staff, controls, font and integration with item-128.",
+  "checkpoint": {
+    "revision": "2fdeb032a3e6fcf592468775deb171cbba384f7e",
+    "checks": "Matched all 479,952 vertices and 262,144 paint bytes. Mesh and texture tests passed."
+  }
 }

@@ -4,15 +4,22 @@ Status: open
 ## Done
 
 - Claimed the two rendering files in `363e7d76`. Item-128 released the staff codec, bindings and font in `dd68285b`. The two management files wait for the Clay edits.
-- Precomputed the common ring and latitude directions and the fixed height and brush inputs for landscape paint.
+- `2fdeb032` precomputed common ring and latitude directions and the fixed height and brush inputs for landscape paint.
+- Claimed staff records, controls and font in `1532e05b`. Shared the six optional OPS1 fields, checked font metrics and default bindings at compile time and generated the ordered controls lists.
 
 ## Measured
 
 The three height grids hold 3,118 floats. The 32 × 32 brush grid stores seven floats per cell. The combined input data occupies 41,144 bytes.
 
+ReleaseFast on dellpc matched all 479,952 vertex records and all 262,144 texture bytes. Median CPU times for 256 primitives over 11 alternating trials were 157 to 154 µs for tubes and 221 to 204 µs for ellipsoids. Landscape generation went from 8.18 to 4.74 ms over 13 alternating trials. This measures geometry and startup work only.
+
+The current traffic build and both replays of the changed codec reached tick 4,220 with SHA-256 `13972717b49dee24d19241bc3509d0a0a56d3a4a28e02344f3c90bfae1414cbf`. The comparator uses the traffic changes from `f78ec4dd` in both binaries.
+
 ## Choices made
 
 Keep a shared runtime path for uncommon subdivision counts. Preserve the exact seam and pole positions. Leave the per-pixel brush blending and interpolation in the startup pass.
+
+Compile the fixed page membership separately from rebindable keys. Preserve the original OPS1 order regardless of the order of fields in Actor.
 
 ## Tests
 
@@ -20,7 +27,9 @@ Use the [isolated profile](../testing-flags.md) on dellpc with Dinosaur Park 0.4
 
 - `zig test src/presentation/rendering/mesh.zig` passed all three cases, including the uncached 11 × 7 ellipsoid and 11-sided cone.
 - `zig test src/presentation/rendering/land_paint.zig` passed texture wrapping and channel checks.
+- The focused native target passed 13 checks. Compared the original six staff writes against the new ones in a disposable codec test using three actors and all 64 combinations of optional details. The new reader recovered every field. The committed test pins the full fixture checksum from the old writer.
+- Used `park starter --save begin.save` from `1532e05b`, then `park run begin.save 900 --threads 1 --save after.save` with each ReleaseSafe build in separate output paths. Compared two 450-tick runs using `--threads 4`, resuming the halfway checkpoint. Both `cmp` and `park verify` passed.
 
 ## Left
 
-Complete the controls, font and staff work, compare old and new outputs and verify the integrated builds.
+Connect the lists and title lettering to the new Clay menus once item-128 releases those two files. Complete integrated checks and independent review.

@@ -300,11 +300,23 @@ pub const Office = struct {
 
     // Optional per-actor work survives roster sorting and a reused slot.
     // Keep checkpoints compact by writing only nondefault records.
-    fn writeDetail(self: *const Office, w: *Writer, comptime magic: *const [4]u8, comptime field: []const u8) !void {
-        const T = @TypeOf(@field(@as(Actor, undefined), field));
+    // The OPS1 wire order differs from the field order in Actor.
+    const detail_tags = .{
+        .flight = "AIR1",
+        .outing = "FREE",
+        .passenger = "LIVE",
+        .garage = "BAYS",
+        .cabin = "SEAT",
+        .exiting = "EXIT",
+    };
+    const detail_fields = std.meta.fieldNames(@TypeOf(detail_tags));
+
+    fn writeDetail(self: *const Office, w: *Writer, comptime field: []const u8) !void {
+        const T = @FieldType(Actor, field);
         var n: u32 = 0;
         for (self.actors.items) |*a| n += @intFromBool(!std.meta.eql(@field(a, field), T{}));
         if (n == 0) return;
+        const magic: *const [4]u8 = @field(detail_tags, field);
         try w.writeAll(magic);
         try w.writeInt(u32, n, .little);
         for (self.actors.items, 0..) |*a, i| {
@@ -315,10 +327,11 @@ pub const Office = struct {
         }
     }
 
-    fn readDetail(self: *Office, r: *Reader, comptime magic: *const [4]u8, comptime field: []const u8) !void {
+    fn readDetail(self: *Office, r: *Reader, comptime field: []const u8) !void {
+        const magic: *const [4]u8 = @field(detail_tags, field);
         if (r.bufferedLen() < 4 or !std.mem.eql(u8, try r.peek(4), magic)) return;
         r.toss(4);
-        const T = @TypeOf(@field(@as(Actor, undefined), field));
+        const T = @FieldType(Actor, field);
         const count = try r.takeInt(u32, .little);
         if (count == 0 or count > self.actors.items.len) return error.InvalidRoster;
         var start: usize = 0;
@@ -364,12 +377,7 @@ pub const Office = struct {
         }
         try self.services.write(w);
         try self.cases.write(w);
-        try self.writeDetail(w, "AIR1", "flight");
-        try self.writeDetail(w, "FREE", "outing");
-        try self.writeDetail(w, "LIVE", "passenger");
-        try self.writeDetail(w, "BAYS", "garage");
-        try self.writeDetail(w, "SEAT", "cabin");
-        try self.writeDetail(w, "EXIT", "exiting");
+        inline for (detail_fields) |field| try self.writeDetail(w, field);
     }
 
     pub fn restore(a: Allocator, bytes: []const u8, registry: *entities.Registry, table: *const buildings.Table, tick: u64, version: u64) !Office {
@@ -503,12 +511,7 @@ pub const Office = struct {
             r.toss(4);
             try self.cases.read(a, &r, version);
         }
-        try self.readDetail(&r, "AIR1", "flight");
-        try self.readDetail(&r, "FREE", "outing");
-        try self.readDetail(&r, "LIVE", "passenger");
-        try self.readDetail(&r, "BAYS", "garage");
-        try self.readDetail(&r, "SEAT", "cabin");
-        try self.readDetail(&r, "EXIT", "exiting");
+        inline for (detail_fields) |field| try self.readDetail(&r, field);
         if (r.bufferedLen() != 0) return error.InvalidOperationsLength;
         return self;
     }
@@ -520,6 +523,40 @@ fn identity(person: Handle) u64 {
 
 fn location(m: *const park.map.Map, tile: i32) bool {
     return tile >= -1 and tile < m.n * m.n;
+}
+
+test "OPS1 optional details retain their original bytes across a gap in the roster" {
+    const t = std.testing;
+    // Duty and paths are separate from the optional part of the record.
+    var rows: [3]Actor = @splat(.{ .duty = undefined });
+    for ([_]usize{ 0, 2 }) |i| {
+        rows[i].flight.goal = @intCast(i + 10);
+        rows[i].outing.goal = @intCast(i + 20);
+        rows[i].passenger.number = @intCast(i + 30);
+        rows[i].garage.through = @floatFromInt(i + 40);
+        rows[i].cabin.generation = @intCast(i + 50);
+        rows[i].exiting.generation = @intCast(i + 60);
+    }
+    var office = Office{ .actors = .initBuffer(&rows) };
+    office.actors.items.len = rows.len;
+    var out = Writer.Allocating.init(t.allocator);
+    defer out.deinit();
+    inline for (Office.detail_fields) |field| try office.writeDetail(&out.writer, field);
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(out.written(), &digest, .{});
+    try t.expectEqualStrings("49e8deece38ee4f5dd9a4fb17bf941d54b087e3254516a448587bb2878bc7c05", &std.fmt.bytesToHex(digest, .lower));
+
+    var r = Reader.fixed(out.written());
+    inline for (Office.detail_fields) |field| {
+        const first = @field(rows[0], field);
+        const last = @field(rows[2], field);
+        for (&rows) |*row| @field(row, field) = .{};
+        try office.readDetail(&r, field);
+        try t.expectEqualDeep(first, @field(rows[0], field));
+        try t.expectEqualDeep(@FieldType(Actor, field){}, @field(rows[1], field));
+        try t.expectEqualDeep(last, @field(rows[2], field));
+    }
+    try t.expectEqual(0, r.bufferedLen());
 }
 
 test "an empty office can be loaded, but an unknown post cannot be invented" {

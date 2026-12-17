@@ -4,13 +4,25 @@ const std = @import("std");
 const geo = @import("../presentation/rendering/mesh.zig");
 const atlas = @import("../viewer/atlas.zig");
 const pairs = @embedFile("../viewer/atlas.kern");
-const count = 95 + 96 + atlas.extra.len;
+const ascii_count = 126 - 32 + 1;
+const latin_count = 255 - 160 + 1;
+const count = ascii_count + latin_count + atlas.extra.len;
 pub const Face = enum { sans, serif, body, heading };
+
+comptime {
+    const faces = std.enums.values(Face).len;
+    if (atlas.caps.len != faces or atlas.glyphs.len != faces * count)
+        @compileError("HUD atlas needs one complete glyph table per face");
+    if (pairs.len != faces * ascii_count * ascii_count)
+        @compileError("HUD kerning table must cover every ASCII pair per face");
+    if (atlas.title_letters.len != atlas.title_glyphs.len)
+        @compileError("Title letters and glyphs must match");
+}
 
 fn index(c: u21) usize {
     if (c >= 32 and c <= 126) return c - 32;
-    if (c >= 160 and c <= 255) return 95 + c - 160;
-    for (atlas.extra, 191..) |code, i| if (c == code) return i;
+    if (c >= 160 and c <= 255) return ascii_count + c - 160;
+    for (atlas.extra, ascii_count + latin_count..) |code, i| if (c == code) return i;
     return '?' - 32;
 }
 
@@ -39,8 +51,8 @@ const Run = struct {
         const n = @min(self.text.len, std.unicode.utf8ByteSequenceLength(self.text[0]) catch 1);
         const i = index(std.unicode.utf8Decode(self.text[0..n]) catch '?');
         self.text = self.text[n..];
-        if (i < 95 and self.prev < 95) {
-            const k: i8 = @bitCast(pairs[(self.face * 95 + self.prev) * 95 + i]);
+        if (i < ascii_count and self.prev < ascii_count) {
+            const k: i8 = @bitCast(pairs[(self.face * ascii_count + self.prev) * ascii_count + i]);
             self.pen += @as(f32, @floatFromInt(k)) / 16;
         }
         const offset = self.pen;
