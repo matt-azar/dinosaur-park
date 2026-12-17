@@ -283,9 +283,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
     if (d.job.task == .assist) {
         if (!activeCase(s, d.job)) reset(a, e, now) else if (d.phase == .working) return;
     }
-    const boosted = s.owner.boosted(d.person, now);
     if (d.phase == .working) {
-        if (boosted and d.until > now and now *% 3 % 10 < 3) d.until -= 1;
         if (now >= d.until) try finish(s, a, e);
         return;
     }
@@ -294,7 +292,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
     const speed: f64 = if (d.job.task == .assist or d.job.task == .shield) 3.4 else if (d.post.role == .cleaner) 1.7 else 1.6;
     const x = e.x;
     const z = e.z;
-    const done = a.path.advance(&park.world.get().map, e, if (boosted) speed * 1.3 else speed);
+    const done = a.path.advance(&park.world.get().map, e, if (s.owner.boosted(d.person, now)) speed * @import("staff_effort.zig").bonus else speed);
     d.distance += @sqrt((e.x - x) * (e.x - x) + (e.z - z) * (e.z - z));
     if (done) try arrived(s, a, e);
 }

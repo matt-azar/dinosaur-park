@@ -123,6 +123,7 @@ fn store(c: Canvas, s: *const Sim, x: f32, y: f32, lot: u32) !void {
 }
 
 pub fn draw(c: Canvas, s: *const Sim) !void {
+    const keys = &c.ui.settings;
     const short = c.height < 780;
     const height: f32 = @min(c.height - 90, if (short) @as(f32, 540) else 690);
     const width: f32 = 430;
@@ -139,7 +140,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     try c.plate(x, y, width, height);
     try c.text(left, y + 20, if (locker) "Cabin locker" else "Inventory", 14, dev.ink);
     if (lot != null) try c.button(x + 279, y + 11, 132, 29, if (locker) "Inventory" else "Cabin locker", .{ .survival = .locker }, locker);
-    try c.button(left, end - 30, width - 38, 30, "Close   E", .{ .survival = .close }, false);
+    try c.button(left, end - 30, width - 38, 30, try print(&buf, "Close   {s}", .{keys.label('e')}), .{ .survival = .close }, false);
     if (locker) return store(c, s, left, y + 61, lot.?);
     const row_h: f32 = if (short) 46 else 60;
     const gap: f32 = if (short) 6 else 10;
@@ -150,7 +151,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     yy += 19;
     for ([_]Slot{ .hands, .timber, .build }, 0..) |slot, i| {
         const tool: panel.Tool = @fromBackingInt(@intCast(i));
-        const shortcut = [_]Text{ "1", "2", "3" };
+        const shortcut = [_]Text{ keys.label('1'), keys.label('2'), keys.label('3') };
         if (try tile(c, left + 66 * f(i), yy, 62, row_h, slot, shortcut[i], "", .{ .equip = tool }, controls.held == tool)) {
             hint = switch (tool) {
                 .hands => "Use the nearest food, fire or fresh water.",
@@ -195,9 +196,9 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
         const xx = left + 66 * f(i % columns);
         const y0 = yy + (row_h + 5) * f(i / columns);
         const shortcut: Text = switch (slot) {
-            .cooked, .raw => "X",
-            .bandage => "H",
-            .water => "T",
+            .cooked, .raw => keys.label('x'),
+            .bandage => keys.label('h'),
+            .water => keys.label('t'),
             else => "",
         };
         const cmd: ?play.Action = switch (slot) {
@@ -242,8 +243,7 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
         const slot: Slot = switch (kind) {
             inline else => |k| @field(Slot, @tagName(k)),
         };
-        var code_buf: [3]u8 = undefined;
-        const shortcut = try print(&code_buf, "{d}", .{i + 3});
+        const shortcut = keys.label('3' + @as(u32, @intCast(i)));
         const label = if (kind.fiber() == 0) try print(&buf, "{d}", .{kind.wood()}) else try print(&buf, "{d}+{d}", .{ kind.wood(), kind.fiber() });
         const xx = left + 66 * f(i);
         if (try tile(c, xx, yy, 62, row_h, slot, shortcut, label, .{ .select = kind }, controls.held == .build and controls.build == kind)) {
@@ -255,13 +255,17 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     try c.centered(left, yy, 391, hint, 10, dim);
     yy += 23;
     try c.button(left, yy, 149, 30, "Make bandage", .{ .survival = .{ .command = .make_bandage } }, false);
-    try c.button(left + 155, yy, 113, 30, "Sleep   B", .{ .survival = .{ .command = .rest } }, false);
-    try c.button(left + 274, yy, 118, 30, if (l.torch) "Torch off   L" else "Torch on   L", .{ .survival = .{ .command = .light } }, l.torch);
+    try c.button(left + 155, yy, 113, 30, try print(&buf, "Sleep   {s}", .{keys.label('b')}), .{ .survival = .{ .command = .rest } }, false);
+    try c.button(left + 274, yy, 118, 30, try print(&buf, "Torch {s}   {s}", .{ if (l.torch) @as(Text, "off") else "on", keys.label('l') }), .{ .survival = .{ .command = .light } }, l.torch);
     yy += 47;
     const r = &s.survival.records;
     if (yy + 50 <= end - 34) {
         try c.text(left, yy, "Survival record", 11, dev.teal);
+        const st = &s.survival.outpost;
+        if (st.count != 0 and (st.written > 0 or st.found() > 0)) try c.centered(left + 169, yy, 223, try print(&buf, "Radio parts  {d}/4    •    Notes  {d}", .{ st.found(), st.written }), 10, dim);
         try c.text(left, yy + 23, try print(&buf, "This life {d:.1} hours    •    Best {d:.1} hours    •    {d} deaths", .{ @as(f64, @floatFromInt(l.elapsed)) / 450, @as(f64, @floatFromInt(@max(l.elapsed, r.longest))) / 450, r.deaths }), 10, dev.ink);
-        if (yy + 79 <= end - 34) try c.text(left, yy + 45, try print(&buf, "Meals cooked  {d}    •    Handfuls picked  {d}    •    Fires built  {d}", .{ r.cooked, r.foraged, r.fires }), 10, dim);
+        if (st.rescues > 0 and yy + 62 <= end - 34) {
+            try c.centered(left, yy + 45, 392, try print(&buf, "Rescues  {d}    •    Fastest  {d:.1} h    •    Last  {d:.1} h", .{ st.rescues, @as(f64, @floatFromInt(st.best)) / 450, @as(f64, @floatFromInt(st.last)) / 450 }), 10, dev.teal);
+        } else if (yy + 79 <= end - 34) try c.text(left, yy + 45, try print(&buf, "Meals cooked  {d}    •    Handfuls picked  {d}    •    Fires built  {d}", .{ r.cooked, r.foraged, r.fires }), 10, dim);
     }
 }

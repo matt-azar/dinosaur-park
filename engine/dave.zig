@@ -105,7 +105,21 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
         if (a.any("sick ill thirsty hungry injured loose unhappy sleeping")) e.intent = .dino_health else if (a.any("breed breeding nest nests laying")) e.intent = .breeding else if (a.any("dig digs fossils site sites")) e.intent = .digs else if (a.any("hatch incubate genome dna egg eggs afford unlock")) e.intent = .genome else if (a.any("compare share together eat diet food feeds feed lifespan group pen fencing") or (a.any("long live") and a.has("how"))) e.intent = .species_info else if (e.intent == .other) e.intent = .dinos;
     }
     if (e.topic(.building) != null and e.topic(.species) == null) {
-        if (a.any("afford costs cost price upkeep buy") and !a.any("ticket charge worth unlock")) e.intent = .building_info else if (a.any("unlock research")) e.intent = .unlock else if (a.any("nearest where have closest find built")) e.intent = .buildings else if (a.any("patrol theft guarded protected")) e.intent = .security else if (a.any("interior inside enter")) e.intent = .interiors else if (e.intent == .other) e.intent = .building_info;
+        if (a.any("income receipts revenue takings sales earned profits profit losses losing") or (a.any("make made bring brought earn") and a.any("much money yesterday today"))) {
+            e.intent = .income;
+        } else if (a.any("charge charges charging prices pricing menu overpriced") and !a.any("build buy afford unlock")) {
+            e.intent = .prices;
+        } else if (a.any("afford costs cost price upkeep buy") and !a.any("ticket charge worth unlock")) {
+            e.intent = .building_info;
+        } else if (a.any("unlock research")) {
+            e.intent = .unlock;
+        } else if (a.any("nearest where have closest find built")) {
+            e.intent = .buildings;
+        } else if (a.any("patrol theft guarded protected")) {
+            e.intent = .security;
+        } else if (a.any("interior inside enter")) {
+            e.intent = .interiors;
+        } else if (e.intent == .other) e.intent = .building_info;
     }
     if (a.any("campaign campaigns mascot billboards billboard publicity marketing headlines launch announcement")) e.intent = .marketing;
     if (a.any("guests visitors") and a.any("see hidden viewing") and a.any("animals dinosaurs dinos")) e.intent = .how_excite;

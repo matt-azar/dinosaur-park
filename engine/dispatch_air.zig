@@ -17,7 +17,6 @@ const Actor = records.Actor;
 const Order = records.Order;
 const Point = park.map.Point;
 const Entity = entities.Entity;
-const dt = @import("clock.zig").TICK;
 const HZ = @import("clock.zig").HZ;
 
 const top = 32.0;
@@ -204,6 +203,7 @@ fn fly(s: *Simulation, a: *Actor, e: *Entity) bool {
     const f = &a.flight;
     const d = &a.duty;
     if (s.time.tick < d.until) return false;
+    const dt = @import("staff_effort.zig").tick(s, d.person);
     const dest = target(s, a);
     const dx = dest.x - e.x;
     const dz = dest.z - e.z;

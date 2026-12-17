@@ -171,24 +171,28 @@ fn prompts(c: Canvas, s: *const Simulation, mark: ?play.Mark) !void {
         .cull => t.meters <= 45,
         else => false,
     } else false;
-    var b: [128]u8 = undefined;
+    const k = &c.ui.settings;
+    var b: [200]u8 = undefined;
     const primary: Text = switch (st.id) {
-        .pig => if (width < 270) "G   Defend    X   Eat    F   Drink" else "Click or G   Defend     X   Eat     F   Drink",
-        .rex => if (width < 270) "G   Bite    X   Eat    F   Drink" else "Click or G   Bite     X   Eat     F   Drink",
+        .pig, .rex => try print(&b, "{s}{s}   {s}    {s}   Eat    {s}   Drink", .{ if (width < 270) @as(Text, "") else "Click or ", k.label('g'), if (st.id == .pig) @as(Text, "Defend") else "Bite", k.label('x'), k.label('f') }),
         .stray => switch (st.phase) {
-            .find => try print(&b, "4   Rescue ({d} left)      R   Relocate predator", .{st.attempts}),
+            .find => try print(&b, "{s}   Rescue ({d} left)      {s}   Relocate predator", .{ k.label('4'), st.attempts, k.label('r') }),
             .settling => "Stay near Jessica",
-            .waiting => "Protect Jessica     R   Relocate predator",
+            .waiting => try print(&b, "Protect Jessica     {s}   Relocate predator", .{k.label('r')}),
         },
-        .cull => "G   Relocate the nearest carnivore",
-        else => "R   Relocate a nearby predator",
+        .cull => try print(&b, "{s}   Relocate the nearest carnivore", .{k.label('g')}),
+        else => try print(&b, "{s}   Relocate a nearby predator", .{k.label('r')}),
     };
     try c.box(x, y, width, 56, 4, dark);
     try c.centered(x + 4, y + 9, width - 8, primary, 12, if (interactive) signal else warm);
-    const controls: Text = if (st.playingAnimal()) (if (width < 270) "WASD   Move    V   View" else "WASD   Move     Ctrl   Walk     V   View") else "X   Eat    T   Drink    H   Bandage    L   Light    V   View";
+    var walk: [40]u8 = undefined;
+    const controls: Text = if (st.playingAnimal())
+        try print(&b, "{s}{s}{s}{s}   Move   {s}   {s}   View", .{ k.label('w'), k.label('a'), k.label('s'), k.label('d'), if (width < 270) @as(Text, "") else try print(&walk, "{s}  Walk", .{k.label(@import("gpu.zig").sdl.SDLK_LCTRL)}), k.label('v') })
+    else
+        try print(&b, "{s}   Eat    {s}   Drink    {s}   Bandage    {s}   Light    {s}   View", .{ k.label('x'), k.label('t'), k.label('h'), k.label('l'), k.label('v') });
     try c.centered(x + 4, y + 32, width - 8, controls, 11, sage);
     if (!st.playingAnimal()) {
-        const hint = @import("../forage.zig").target(s).prompt();
+        const hint = k.useHint(&b, @import("../forage.zig").target(s).prompt());
         if (hint.len > 0) {
             try c.box(x, y - 31, width, 27, 4, dark);
             try c.centered(x, y - 24, width, hint, 11, gold);

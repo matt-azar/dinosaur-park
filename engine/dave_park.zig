@@ -67,6 +67,68 @@ fn quote(s: *const Sim, e: *Exchange) void {
     if (e.panel == null) e.panel = .finance;
 }
 
+fn takings(s: *const Sim, a: *const Analysis, e: *Exchange, i: u16) void {
+    const data = s.catalog.?.data();
+    const def = &data.buildings[i];
+    const ledger = &s.economy.?;
+    const history = ledger.history.rows();
+    const last = a.any("yesterday last") or (a.any("profit loss") and !a.any("today now ever"));
+    const ever = a.any("ever lifetime");
+    const day: Text = if (last) "Yesterday" else if (ever) "In total" else "Today";
+    e.panel = .finance;
+    if (last and history.len == 0) return e.add("The first day has not closed yet. Ask again about {s} sales tomorrow.", .{def.name});
+    if (def.kind == .entrance or def.kind == .lodge) {
+        const totals = if (last) &history[history.len - 1].totals else if (ever) &ledger.lifetime else &ledger.today;
+        if (def.kind == .entrance) return e.add("{s}, admission tickets brought in ${d}.", .{ day, totals.get(.tickets) });
+        if (!last and !ever) return e.add("Employee lodges collect rent at closing. At current occupancy we'll receive ${d}.", .{economy.projected(s).rent});
+        return e.add("{s}, staff rent brought in ${d}.", .{ day, totals.get(.staff_rent) });
+    }
+    var sites: usize = 0;
+    var recorded: usize = 0;
+    var receipts: u128 = 0;
+    var buyers: u128 = 0;
+    var refused: u128 = 0;
+    var costs: u128 = 0;
+    for (s.buildings.rows.items) |lot| {
+        if (lot.kind != i) continue;
+        if (sites == 0) e.target = .{ .kind = .building, .id = lot.id };
+        sites += 1;
+        const v = s.visits.receipts(lot.id) orelse continue;
+        const totals = if (last) blk: {
+            const d = v.days[0] orelse continue;
+            costs += d.cost;
+            recorded += 1;
+            break :blk d.total;
+        } else if (ever) v.all() else v.today();
+        receipts += totals.income;
+        buyers += totals.customers;
+        refused += totals.refused;
+    }
+    if (sites == 0) return e.add("There is no {s} in the park yet.", .{def.name});
+    if (def.price == 0 and def.meal_price == 0 and def.items.len == 0) return e.add("The {s} has no separate sales. Daily upkeep is ${d} before wages.", .{ def.name, def.upkeep });
+    if (last and recorded == 0) return e.add("We don't have a completed day's accounts for the {s} yet.", .{def.name});
+    if (buyers == 0) {
+        e.add("{s}, the {s} had no sales.", .{ day, def.name });
+    } else e.add("{s}, {s} sales totaled ${d} from {d} customer{s}.", .{ day, def.name, receipts, buyers, if (buyers == 1) @as(Text, "") else "s" });
+    if (refused != 0) e.add(" {d} guest{s} declined to buy.", .{ refused, if (refused == 1) @as(Text, "") else "s" });
+    if (last) {
+        const net = @as(i128, @intCast(receipts)) - @as(i128, @intCast(costs));
+        if (net == 0) {
+            e.add(" The business broke even after upkeep and wages.", .{});
+        } else e.add(" After ${d} in upkeep and wages, the {d} site{s} with records made a {s} of ${d}.", .{ costs, recorded, if (recorded == 1) @as(Text, "") else "s", if (net < 0) @as(Text, "loss") else "profit", @abs(net) });
+    }
+    const cards = advice.list(s, .dave);
+    for (cards.items()) |*offer| {
+        if (offer.issue != .losing or offer.target.kind != .building) continue;
+        const lot = s.buildings.get(offer.target.id) orelse continue;
+        if (lot.kind != i) continue;
+        e.advice = offer.id();
+        e.target = offer.target;
+        e.add(" {s}", .{offer.line.text()});
+        break;
+    }
+}
+
 fn accounts(s: *const Sim, a: *const Analysis, e: *Exchange) void {
     e.panel = .finance;
     const ledger = &s.economy.?;
@@ -118,7 +180,9 @@ fn prices(s: *const Sim, e: *Exchange, i: u16) void {
     const p = &s.economy.?.prices;
     e.panel = .finance;
     const current = p.price(data, i);
-    if (current > 0 or b.price > 0) e.add("{s} charges ${d}. The usual price is ${d}. ", .{ b.name, current, b.price }) else e.add("{s} has no separate admission charge. ", .{b.name});
+    if (current > 0 or b.price > 0) {
+        e.add("{s} charges ${d}. The usual price is ${d}. ", .{ b.name, current, b.price });
+    } else if (b.items.len == 0) e.add("{s} has no separate admission charge. ", .{b.name});
     if (b.meal_price > 0) e.add("A meal is ${d}. ", .{p.meal(data, i)});
     for (b.items, 0..) |item, j| e.add("{s} ${d}. ", .{ item.name, p.item(data, i, j) });
     var uses: u64 = 0;
@@ -126,10 +190,17 @@ fn prices(s: *const Sim, e: *Exchange, i: u16) void {
     for (s.visits.venues.items) |venue| {
         const lot = s.buildings.get(venue.id) orelse continue;
         if (lot.kind != i) continue;
-        uses += venue.uses;
+        uses += venue.all().customers;
         sales += venue.income;
     }
-    if (uses > 0) e.add("Across our {s} sites we have {d} visits and ${d} of receipts.", .{ b.name, uses, sales });
+    if (uses > 0) e.add("Across our {s} sites we have {d} paying customers and ${d} of receipts.", .{ b.name, uses, sales });
+    const cards = advice.list(s, .dave);
+    for (cards.items()) |*offer| if (offer.issue == .price and offer.key == i) {
+        e.advice = offer.id();
+        e.target = offer.target;
+        e.add(" {s}", .{offer.line.text()});
+        break;
+    };
 }
 
 fn lodges(s: *const Sim, e: *Exchange) void {
@@ -293,6 +364,10 @@ fn describe(s: *const Sim, e: *Exchange, i: u16) void {
 pub fn answer(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void {
     const data = s.catalog.?.data();
     const i = kind(s, e);
+    if (i) |idx| {
+        if (e.intent == .income) return takings(s, a, e, idx);
+        if (e.intent == .prices) return prices(s, e, idx);
+    }
     if (i != null and a.any("afford cost costs costed buy build price prices upkeep much") and !a.any("ticket charge sell charging menu rent worth unlock")) {
         return quote(s, e);
     }

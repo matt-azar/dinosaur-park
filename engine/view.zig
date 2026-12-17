@@ -988,6 +988,7 @@ const Scene = struct {
             self.ui.message(@errorName(err));
             return;
         };
+        if (action == .use) @import("viewer/survival_outpost.zig").feedback(&self.ui, self.world);
         if (action == .respawn or action == .wake) self.ui.panel = .none;
         if (action == .build) self.audio.ui(.build);
     }

@@ -15,7 +15,6 @@ const Entity = entities.Entity;
 const Bay = garage.Bay;
 const Shape = park.map.Shape;
 const Map = park.map.Map;
-const dt = @import("clock.zig").TICK;
 const pi: f64 = std.math.pi;
 
 const Pose = struct {
@@ -240,6 +239,7 @@ pub fn advance(s: *Simulation, a: *Actor) Result {
     const stop = if (backing) -drive.pieces[0].meters else total;
     const top: f64 = if (leaving) 3 else if (backing or drive.alignment != null) 1.4 else 2.4;
     const accel: f64 = if (e.role == .maintenance) 4 else 5;
+    const dt = @import("staff_effort.zig").tick(s, d.person);
     const speed = @min(top, d.motor.speed + dt * accel, @sqrt(@max(0, 2 * accel * (stop - drive.through))) + 0.15);
     const next = @min(stop, drive.through + dt * speed);
     const old = drive.next(drive.through);

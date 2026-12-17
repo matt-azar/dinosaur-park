@@ -34,6 +34,9 @@ pub fn label(role: Role) Text {
 pub fn canRide(role: Role) bool {
     return role == .tour or role == .bus;
 }
+pub fn boardable(e: *const Entity) bool {
+    return canRide(e.role) and e.visible and std.math.hypot(e.vx, e.vz) <= 0.6;
+}
 pub fn name(s: *const Sim) Text {
     const h = s.owner.vehicle orelse return "";
     const e = s.population.?.registry.read(h) orelse return "";
@@ -119,9 +122,7 @@ pub fn enter(s: *Sim, h: Handle, ride: bool, event: *Event) !void {
     if (!private and !manual.canTake(s, h)) return error.VehicleUnavailable;
     const e = s.population.?.registry.get(h) orelse return error.VehicleUnavailable;
     const lot = if (private) pool.garage(s).?.id else (s.ops.find(h) orelse return error.VehicleUnavailable).duty.post.lot;
-    if (ride) {
-        if (!canRide(e.role) or !e.visible or std.math.hypot(e.vx, e.vz) > 0.6) return error.WaitForStop;
-    }
+    if (ride and !boardable(e)) return error.WaitForStop;
     const heading = yaw(s, h, e);
     const speed = e.vx * @sin(heading) + e.vz * @cos(heading);
     if (!ride and !private) try manual.take(s, h);

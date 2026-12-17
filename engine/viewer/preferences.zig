@@ -201,6 +201,17 @@ pub const Preferences = struct {
         return self.keys[indexOf(key) orelse return key];
     }
 
+    pub fn label(self: *const Preferences, code: u32) []const u8 {
+        return keyName(self.physical(code));
+    }
+
+    /// Forage and station targets share the default interact prefix.
+    /// Keep non-interactive messages such as a seawater warning intact.
+    pub fn useHint(self: *const Preferences, buf: []u8, hint: []const u8) []const u8 {
+        if (!std.mem.startsWith(u8, hint, "F   ")) return hint;
+        return std.fmt.bufPrint(buf, "{s}{s}", .{ self.label('f'), hint[1..] }) catch hint;
+    }
+
     pub fn bind(self: *Preferences, index: usize, key: u32) !void {
         if (index >= self.keys.len) return error.UnknownAction;
         try checkKey(key);

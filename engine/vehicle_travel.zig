@@ -25,7 +25,7 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
         walk.halt(e);
         return .waiting;
     }
-    const status = d.motor.advancePath(&park.world.get().map, reg, d.person, a.path.cells.items, d.post.role, clock.TICK, d.phase == .returning);
+    const status = d.motor.advancePath(&park.world.get().map, reg, d.person, a.path.cells.items, d.post.role, @import("staff_effort.zig").tick(s, d.person), d.phase == .returning);
     const dx = e.x - x;
     const dz = e.z - z;
     const distance = @sqrt(dx * dx + dz * dz);

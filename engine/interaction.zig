@@ -22,6 +22,9 @@ pub const Target = struct {
     distance: f64 = 3.01,
 
     pub fn prompt(t: Target, buf: []u8) Text {
+        return t.promptKeys(buf, "F", "E");
+    }
+    pub fn promptKeys(t: Target, buf: []u8, use: Text, drive: Text) Text {
         const verb: Text = switch (t.kind) {
             .room => if (t.action == .speak) "Talk to " else "",
             .enter => "Enter ",
@@ -32,11 +35,13 @@ pub const Target = struct {
             .counter, .stranger => "Speak to ",
             .tooth => "Examine the tooth",
             .back => "Return to the path",
-            .ride => "Ride  /  E  Drive  •  ",
-            .drive => "Drive ",
-            .fly => "Fly ",
+            .ride, .drive, .fly => return std.fmt.bufPrint(buf, "{s}  {s}    •    {s}  {s} {s}", .{
+                use,     if (t.kind == .ride) @as(Text, "Ride along") else "Talk to crew",
+                drive,   if (t.kind == .fly) @as(Text, "Fly") else "Drive",
+                t.label,
+            }) catch t.label,
         };
-        return std.fmt.bufPrint(buf, "{s}   {s}{s}", .{ if (t.kind == .drive or t.kind == .fly) @as(Text, "E") else "F", verb, t.label }) catch t.label;
+        return std.fmt.bufPrint(buf, "{s}   {s}{s}", .{ use, verb, t.label }) catch t.label;
     }
 };
 
@@ -99,7 +104,8 @@ pub fn target(s: *const Sim) ?Target {
     const fleet = @import("owner_ride.zig");
     if (fleet.nearby(s)) |v| {
         if (v.d <= t.distance or (t.kind == .worker and t.h == null)) {
-            return .{ .kind = if (fleet.canRide(v.role)) .ride else if (v.role == .helicopter) .fly else .drive, .h = v.h, .label = fleet.label(v.role), .distance = v.d };
+            const vehicle = reg.read(v.h) orelse return null;
+            return .{ .kind = if (fleet.boardable(vehicle)) .ride else if (v.role == .helicopter) .fly else .drive, .h = v.h, .label = fleet.label(v.role), .distance = v.d };
         }
     }
     return if (t.lot != 0 or t.h != null) t else null;

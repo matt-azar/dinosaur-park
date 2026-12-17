@@ -86,6 +86,7 @@ fn demand(s: *const Simulation, l: *List, table: *const exhibits.State) void {
         const profit = last.totals.profit();
         if (profit < 0) l.add(.losing, 0, if (book.cash < 10000) 3 else 2, .{}, .{ .panel = .finance }, 0, "Yesterday the park lost ${d} on operations. Income was ${d}. Check payroll and upkeep before expanding.", .{ -profit, last.totals.income() });
     }
+    @import("adviser_business.zig").survey(s, l);
     const anchor: u32 = @intFromFloat(data.settings.fee_anchor);
     if (totals.departures >= 10 and book.prices.fee > anchor and draw.price_factor < 0.7 and s.visits.count() * 4 < draw.cap * 3) {
         const price = @max(anchor, book.prices.fee * 9 / 10);
@@ -224,6 +225,11 @@ pub fn survey(s: *const Simulation, l: *List) void {
 
 pub fn execute(s: *Simulation, item: *const advice.Card, id: u64) anyerror!void {
     const data = s.catalog.?.data();
+    if (item.action == .price) {
+        if (item.action.price.kind) |kind| {
+            if (data.buildings[kind].items.len != 0) return @import("adviser_business.zig").resetShop(s, kind, id);
+        }
+    }
     var planting: trees.Plan = undefined;
     const action: command.Action = switch (item.action) {
         .none, .panel, .build => return error.NoDirectAction,

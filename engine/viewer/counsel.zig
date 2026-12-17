@@ -220,6 +220,10 @@ fn actions(b: *Body, intent: Intent, target: advice.Target, panel: ?advice.Panel
         var buf: [28]u8 = undefined;
         try r.choice(try print(&buf, "{s} map", .{mode.label()}), .{ .map_control = .{ .choose = mode } }, false);
     }
+    if (item) |offer| {
+        if (offer.issue == .losing and offer.target.kind == .building)
+            try r.choice("Guests map", .{ .map_control = .{ .choose = .guests } }, false);
+    }
     if (dismiss) try b.button(b.w - 86, b.y, 76, "Dismiss", .{ .dismiss = item.?.id() }, false);
     if (dismiss or r.x > 10) b.y += 36;
 }

@@ -110,6 +110,9 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     else
         phase;
     try ro.cell(b.*, x, y + 36, w, live, 11.5, tone);
+    const bonus = @import("../staff_effort.zig").remaining(s, h);
+    var boost_text: [52]u8 = undefined;
+    const boosted = if (bonus > 0) try print(&boost_text, "    •    +30% for {d}:{d:0>2}", .{ bonus / 60, bonus % 60 }) else "";
     const timing = if (d.post.rotates())
         try print(&text, "{s} shift    •    {s}    •    {s}", .{
             if ((d.shift ^ @as(u8, @intFromBool(r.commuter != null))) == 0) "Early" else "Late",
@@ -117,7 +120,8 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
             if (d.change != null) relief(a) else if (d.next_shift <= s.time.tick) "Relief due" else "On duty",
         })
     else if (d.post.job == null) "Fixed crew salary" else "Permanent adviser";
-    try ro.cell(b.*, x, y + 56, w, timing, 11.5, ro.dim);
+    var info: [288]u8 = undefined;
+    try ro.cell(b.*, x, y + 56, w, try print(&info, "{s}{s}", .{ timing, boosted }), 11.5, ro.dim);
     try ro.button(b.*, x, y + 76, 90, "Follow", .{ .inspect = h }, false);
     if (driving and manual.canTake(s, h)) {
         try c.button(b.x + x + 97, y + 76, 144, 28, if (d.post.role == .helicopter) "Fly it yourself" else "Drive it yourself", .{ .take_vehicle = h }, true);

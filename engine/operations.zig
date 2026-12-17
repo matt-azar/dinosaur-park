@@ -190,6 +190,7 @@ pub fn before(s: *Simulation) !void {
         }
         const shifts = @import("staff_shifts.zig");
         if (actor.duty.post.rotates()) try shifts.tick(s, actor);
+        @import("staff_effort.zig").work(s, &actor.duty);
         if (actor.duty.person.kind == .staff) try @import("staff_duties.zig").tick(s, actor);
         if (actor.duty.post.role == .bus) try @import("bus_driver.zig").tick(s, actor, shifts.reliefDue(s, actor));
         if (actor.duty.post.role == .tour) try @import("vehicle_travel.zig").tour(s, actor);

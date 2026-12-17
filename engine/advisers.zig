@@ -227,7 +227,7 @@ pub const Recommendation = union(enum) {
             },
             .build => "Build",
             .open => "Open park",
-            .price => "Set price",
+            .price => |p| if (p.kind == null) "Set price" else "Set to fair",
             .staff => "Employ",
             .study => "Start study",
             .expedition => "Send team",

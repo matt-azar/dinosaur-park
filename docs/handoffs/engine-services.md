@@ -68,6 +68,10 @@ A paused save with a full route manifest initially showed zero bus lines and no 
 
 Run `zig test -fno-llvm -OReleaseSafe --dep park -Mroot=operation_test.zig -Mpark=../native/src/standalone.zig --test-filter "owner manual"` in `engine`. The focused checks passed for a live repair through takeover, care and full billing, guest transport beyond two sea edges, carrying an animal through reload, a live station queue and releasing the controls as the first command after loading. A separate command run covered a bus carrying three, arrival on the intended side of the route and a pending pilot transfer. The offscreen viewer `--staff-test` passed with 20 actors and 3 aboard. Live roster checks at 900 by 580 and 1280 by 720 covered all pages, scroll limits, dispatch, contractor charges, drive actions and a stable digest through navigation.
 
+## Talking with a crew
+
+On foot, F talks to a worker or a vehicle crew and E takes the controls. A stopped shuttle or safari jeep offers F to ride in the spare seat. The walking prompt uses the bound keys. Encouragement follows `Player.work_boost` and gives the selected crew 30% more work per game second for two minutes. It covers walking, driving, garage manoeuvres, flying and timed work. Driving manually, emergency deadlines, traffic holds and payroll stay on their own clocks. The roster shows the remaining bonus. A second chat renews it. The focused owner check starts a repair, talks twice, saves during work and confirms the repair takes 69 to 70 ticks instead of 90. The expiry remains unchanged through reload.
+
 ## Left
 
 The combined viewer owns manual movement, controls and seating. Future appearance work can refine visual boarding and relief animations using the actual occupant links and trip records.

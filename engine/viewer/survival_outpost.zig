@@ -18,6 +18,10 @@ const warm = 0xfffcee;
 const beacon = 0xbff1be;
 const gold = 0xffd067;
 
+fn key(c: Canvas) Text {
+    return @import("preferences.zig").keyName(c.ui.settings.physical(@import("sdl").SDLK_J));
+}
+
 fn relay(s: *const Sim) Point {
     const lot = s.buildings.get(s.survival.outpost.sites[0].lot).?;
     return station.center(s, lot);
@@ -69,7 +73,7 @@ fn card(c: Canvas, st: *const station.State, view: station.Card) !void {
     try b.paragraph(0, b.w, note.text, font_size, line, ink);
     const h = b.y + 93;
     const x = (c.width - w) / 2;
-    const y = @max(105, (c.height - h) / 2 - 40);
+    const y = @max(125, (c.height - h) / 2 - 40);
     try c.box(x + 4, y + 4, w, h, 2, 0x302c22);
     try c.box(x, y, w, h, 2, 0x9f8f6b);
     try c.rect(x + 1.5, y + 1.5, w - 3, h - 3, paper);
@@ -82,10 +86,11 @@ fn card(c: Canvas, st: *const station.State, view: station.Card) !void {
     try b.paragraph(0, b.w, note.text, font_size, line, ink);
     var buf: [128]u8 = undefined;
     const next: Text = if (index + 1 < st.written) "Next note" else "Put away";
-    try c.text(x + 20, y + h - 25, try print(&buf, "Note {d} of {d} found       J   {s}", .{ index + 1, st.written, next }), 10, faded);
+    try c.text(x + 20, y + h - 25, try print(&buf, "Note {d} of {d} found       {s}   {s}", .{ index + 1, st.written, key(c), next }), 10, faded);
 }
 
 fn status(c: Canvas, text: Text, color: u32) !void {
+    if (c.ui.remaining > 0) return;
     const width = @min(c.width - 32, font.measure(text, 10.75, .sans) + 32);
     const left = (c.width - width) / 2;
     try c.box(left, 85, width, 23, 5, back);
@@ -116,10 +121,49 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
                     try row.writeAll(part.name());
                     first = false;
                 };
-                if (st.written != 0 and st.card == null) try row.writeAll("     J  Notes");
+                if (st.written != 0 and st.card == null) try row.print("     {s}  Notes", .{key(c)});
                 try status(c, row.buffered(), warm);
             }
         },
     }
     if (st.card) |note| try card(c, st, note);
+}
+
+/// UI feedback comes from the completed command so repeated presses, a
+/// failed search or an interrupted flight never award anything on screen.
+pub fn feedback(ui: *@import("hud.zig").Ui, s: *const Sim) void {
+    const stream = &s.events;
+    if (stream.len == 0) return;
+    const e = stream.rows[(stream.head + stream.len - 1) % stream.rows.len];
+    if (e.kind != .survival_action or e.tick != s.time.tick) return;
+    var buf: [128]u8 = undefined;
+    const eq = std.mem.eql;
+    if (eq(u8, e.detail, "rescued")) {
+        const st = &s.survival.outpost;
+        ui.panel = .none;
+        const hours = @as(f64, @floatFromInt(st.last)) / 450;
+        const line: Text = if (st.last == st.best) "Fastest rescue" else "Rescued";
+        ui.message(print(&buf, "{s} after {d:.1} hours. The station is ready for another run.", .{ line, hours }) catch "Rescued.");
+        ui.remaining = 5;
+        return;
+    }
+    for (station.parts) |part| if (eq(u8, e.detail, part.name())) {
+        ui.message(print(&buf, "Found the radio's {s} ({d} of 4).", .{ e.detail, e.value }) catch "Radio part found.");
+        return;
+    };
+    for (truck.spots) |spot| if (eq(u8, e.detail, spot.part())) {
+        ui.message(print(&buf, "Found the truck's {s} ({d} of 3).", .{ e.detail, e.value }) catch "Truck part found.");
+        return;
+    };
+    if (eq(u8, e.detail, "bandages_and_fiber")) {
+        ui.message(print(&buf, "Collected {d} supplies for your pack.", .{e.value}) catch "Supplies collected.");
+    } else if (eq(u8, e.detail, "truck_ready")) {
+        ui.message("The engine turns over. You can drive the truck now.");
+    } else if (eq(u8, e.detail, "search_the_garage")) {
+        ui.message("Search the workbench, the boxes and the crate by the door.");
+    } else if (eq(u8, e.detail, "empty_ruin")) {
+        ui.message("Rust and leaves. Nothing left to recover here.");
+    } else if (eq(u8, e.detail, "coast_station")) {
+        ui.message("Coast station heard your call. Wait by the mast.");
+    }
 }

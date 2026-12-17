@@ -206,7 +206,9 @@ pub fn hint(c: hud.Canvas) !void {
     const width: f32 = 486;
     const x = (c.width - width) * 0.5;
     try c.plate(x, c.height - 107, width, 39);
-    try c.centered(x, c.height - 95, width, if (c.ui.walk_valid) "Click to start here    •    Tab for the nearest path    •    Esc to cancel" else "Choose open ground or press Tab to start near a path", 13, if (c.ui.walk_valid) ink else red);
+    var buf: [140]u8 = undefined;
+    const text = if (c.ui.walk_valid) try std.fmt.bufPrint(&buf, "Click to start here    •    {s} for the nearest path    •    Esc to cancel", .{key(c, '\t')}) else try std.fmt.bufPrint(&buf, "Choose open ground or press {s} to start near a path", .{key(c, '\t')});
+    try c.centered(x, c.height - 95, width, text, 13, if (c.ui.walk_valid) ink else red);
 }
 
 pub fn panel(c: hud.Canvas, w: *Simulation) !void {
@@ -231,7 +233,7 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     const outdoor = w.isReserve() and !w.scenario.mission() and (p.mode == .foot or p.mode == .deck);
     if (!outdoor and c.ui.panel == .none and w.story.talk == null and !w.survival.life.asleep) {
         var hint_buf: [140]u8 = undefined;
-        const text: ?[]const u8 = if (p.until_morning != 0) "Sleeping until morning    •    F to wake" else if (p.mode == .deck) "W to climb    •    S to descend    •    F to leave" else if (p.mode == .balloon) "Balloon ride    •    Returning after the circuit" else if (interaction.target(w)) |action| action.prompt(&hint_buf) else null;
+        const text: ?[]const u8 = if (p.until_morning != 0) try std.fmt.bufPrint(&hint_buf, "Sleeping until morning    •    {s} to wake", .{key(c, 'f')}) else if (p.mode == .deck) try std.fmt.bufPrint(&hint_buf, "{s} to climb    •    {s} to descend    •    {s} to leave", .{ key(c, 'w'), key(c, 's'), key(c, 'f') }) else if (p.mode == .balloon) "Balloon ride    •    Returning after the circuit" else if (interaction.target(w)) |action| action.promptKeys(&hint_buf, key(c, 'f'), key(c, 'e')) else null;
         if (text) |label| {
             const y = c.height - if (w.isReserve()) @as(f32, 188) else 98;
             try c.plate(c.width * 0.5 - 221, y, 442, 38);
@@ -245,17 +247,19 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     try c.centered(19, c.height - 54, 178, try std.fmt.bufPrint(&b, "{s}   •   {d:.0}% health", .{ movement, 100 * p.health }), 13, ink);
     try c.box(21, c.height - 31, 174, 9, 4, 0xc3b58f);
     if (p.health > 0) try c.box(21, c.height - 31, 174 * @as(f32, @floatCast(p.health)), 9, 4, if (p.health < 0.33) red else ink);
-    const width: f32 = 468;
+    var help_buf: [240]u8 = undefined;
+    const help = try std.fmt.bufPrint(&help_buf, "{s}{s}{s}{s} move   •   {s} view   •   {s} interact   •   {s} map   •   Hold {s} for pointer", .{ key(c, 'w'), key(c, 'a'), key(c, 's'), key(c, 'd'), key(c, 'v'), key(c, 'f'), key(c, '\t'), key(c, @import("gpu.zig").sdl.SDLK_LALT) });
+    const width: f32 = @min(c.width - 440, @max(468, @import("font.zig").measure(help, 12, .sans) + 20));
     const x = (c.width - width) * 0.5;
     try c.box(x, c.height - 48, width, 38, 9, ink);
-    try c.centered(x, c.height - 36, width, "WASD move   •   V view   •   F interact   •   Tab map   •   Hold Alt for pointer", 12, paper);
+    try c.centered(x, c.height - 36, width, help, 12, paper);
     if (p.first) {
         try c.box(c.width * 0.5 - 2, c.height * 0.5 - 2, 4, 4, 2, paper);
     }
 }
 
 fn key(c: hud.Canvas, code: u32) []const u8 {
-    return prefs.keyName(c.ui.settings.physical(code));
+    return c.ui.settings.label(code);
 }
 
 fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {

@@ -823,3 +823,46 @@ test "owner manual safari loads the live queue and rejoins the track on a handba
     try t.expectEqual(1, s.ops.stats.tours);
     try ops.validate(s);
 }
+
+test "owner encouragement accelerates a responding crew for two minutes through a save" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const owner = @import("owner.zig");
+    const effort = @import("staff_effort.zig");
+    const clock = @import("clock.zig");
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    while (s.time.tick < 1700 and s.ops.orders.items[0].worker == null) try s.step();
+    const h = s.ops.orders.items[0].worker.?;
+    while (s.time.tick < 2700 and s.ops.find(h).?.duty.phase != .working) try s.step();
+    const duty = &s.ops.find(h).?.duty;
+    try t.expectEqual(.working, duty.phase);
+    const start = s.time.tick;
+    try t.expectEqual(start + 6 * clock.HZ, duty.until);
+    const e = s.population.?.registry.get(h).?;
+    s.owner = .{ .mode = .foot, .x = e.x, .y = e.y, .z = e.z };
+    const target = @import("interaction.zig").target(s).?;
+    try t.expectEqual(.drive, target.kind);
+    var line: [100]u8 = undefined;
+    try t.expectEqualStrings("U  Talk to crew    •    Y  Drive Maintenance truck", target.promptKeys(&line, "U", "Y"));
+    var event = @import("events.zig").Event{ .tick = start, .kind = .owner };
+    try owner.apply(s, .use, 1, &event);
+    try t.expect(event.subject.?.eql(h));
+    try t.expectEqualStrings("crew_fresh", event.detail);
+    try owner.apply(s, .use, 2, &event);
+    try t.expectEqualStrings("crew_talk", event.detail);
+    try t.expectEqual(120, effort.remaining(s, h));
+    try t.expectApproxEqAbs(1.3 * clock.TICK, effort.tick(s, h), 1e-10);
+    try owner.apply(s, .map, 3, &event);
+    for (0..30) |_| try s.step();
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    try t.expectEqual(118, effort.remaining(s, h));
+    while (s.ops.stats.repaired == 0 and s.time.tick < start + 100) try s.step();
+    const elapsed = s.time.tick - start;
+    try t.expect(elapsed >= 69 and elapsed <= 70);
+    try t.expect(s.owner.boosted(h, start + 120 * clock.HZ - 1));
+    try t.expect(!s.owner.boosted(h, start + 120 * clock.HZ));
+    try ops.validate(s);
+}

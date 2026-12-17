@@ -25,3 +25,11 @@ On the 128-cell seed-12345 paying park, run examples/open.json to tick 720. Ask 
 ## Left
 
 Questions use a bounded local classifier. They can still misunderstand a prompt. Survey priorities use the available standalone operations and visitor evidence. The 445-question check exercises answer generation and classification. It does not certify the wording of every reply.
+
+## Receipts and pricing
+
+A question about what a venue earned uses its receipts. Dave can quote today's sales, yesterday's sales and profit after operating costs, and the current sites' lifetime receipts. A question about what a guest pays uses the ticket or menu prices. A separate construction quote still covers buying multiple facilities. Dave can open the relevant map alongside the answer, as well as the building, accounts, staff, Guest Feedback or Park & Tickets.
+
+The manager checks for three consecutive loss days per location. Heavy refusals point to pricing. Low attendance points to the location, and a breakdown calls for a repair. Price suggestions use the shipping complaint and fair-price thresholds. One shop suggestion covers all its changed items. Accepting it validates the full set and applies normal price changes to all stores of that type. The gross gain estimate uses yesterday's customer count for a single-price service. It omits mixed menus and room charges because the daily records do not break those sales down by item.
+
+A focused check using examples/open.json changed food and two souvenir prices, asked both price and takings questions with the shipped model, accepted both corrections and verified every price returned to fair. The expired offer was rejected. A three-day loss fixture picked the correct shop and identified the high refusal rate. The complete reference-question check still passed.

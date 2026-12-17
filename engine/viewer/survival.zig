@@ -159,13 +159,15 @@ fn tools(c: Canvas, s: *const Sim) !void {
     const control = &c.ui.survival;
     const l = &s.survival.life;
     const bag = &l.pack;
-    var buf: [184]u8 = undefined;
+    var buf: [240]u8 = undefined;
+    const keys = &c.ui.settings;
     const top = c.height - 66;
     if (s.owner.mode == .drive) {
         const speed = @abs(s.owner.velocity) * 3.6;
-        const action: Text = if (speed < 2.16) "F   Get out" else "Stop to get out";
+        var getout: [48]u8 = undefined;
+        const action: Text = if (speed < 2.16) keys.useHint(&getout, "F   Get out") else "Stop to get out";
         try ribbon(c, c.height - 64, try print(&buf, "Old station truck    •    {d:.0} km/h", .{speed}), gold);
-        return ribbon(c, c.height - 40, try print(&buf, "W S   Drive     A D   Turn     {s}", .{action}), warm);
+        return ribbon(c, c.height - 40, try print(&buf, "{s} {s}   Drive     {s} {s}   Turn     {s}", .{ keys.label('w'), keys.label('s'), keys.label('a'), keys.label('d'), action }), warm);
     }
     if (s.owner.mode == .foot) {
         const chosen = control.build;
@@ -179,7 +181,7 @@ fn tools(c: Canvas, s: *const Sim) !void {
             const pad: f32 = if (active or hot) 2 else 1;
             try c.box(x + pad, top + pad, 78 - 2 * pad, 54 - 2 * pad, 3, dark);
             const number: u8 = if (tool == .build) 3 + @as(u8, @intCast(@backingInt(chosen))) else @intCast(i + 1);
-            try c.text(x + 5, top + 4, try print(&buf, "{d}", .{number}), 8.75, gold);
+            try c.text(x + 5, top + 4, keys.label('0' + number), 8.75, gold);
             try c.centered(x, top + 16, 78, title, 10.5, warm);
             const hint: Text = switch (tool) {
                 .hands => "Use",
@@ -190,8 +192,8 @@ fn tools(c: Canvas, s: *const Sim) !void {
         }
     }
     const low = if (s.owner.mode == .foot) top - 25 else c.height - 39;
-    try ribbon(c, low, try print(&buf, "T  Drink {d}/4    Wood {d}/40    H  Bandage {d}    E  Inventory    F  Use", .{ l.water, bag.wood, bag.bandage }), sage);
-    try ribbon(c, low - 22, try print(&buf, "X  Eat {d} cooked, {d} raw    Fiber {d}/20    B  Rest    L  Torch", .{ bag.cooked, bag.raw, bag.fiber }), warm);
+    try ribbon(c, low, try print(&buf, "{s}  Drink {d}/4    Wood {d}/40    {s}  Bandage {d}    {s}  Inventory    {s}  Use", .{ keys.label('t'), l.water, bag.wood, keys.label('h'), bag.bandage, keys.label('e'), keys.label('f') }), sage);
+    try ribbon(c, low - 22, try print(&buf, "{s}  Eat {d} cooked, {d} raw    Fiber {d}/20    {s}  Rest    {s}  Torch", .{ keys.label('x'), bag.cooked, bag.raw, bag.fiber, keys.label('b'), keys.label('l') }), warm);
     if (l.hunter != 0 and s.owner.exposed()) {
         const b = &s.population.?.herd;
         for (b.kernel.d_live, 0..) |v, i| {
@@ -201,7 +203,7 @@ fn tools(c: Canvas, s: *const Sim) !void {
         }
     }
     if (s.owner.mode == .deck) {
-        try ribbon(c, low - 48, "W  Climb    S  Descend    F  Leave", warm);
+        try ribbon(c, low - 48, try print(&buf, "{s}  Climb    {s}  Descend    {s}  Leave", .{ keys.label('w'), keys.label('s'), keys.label('f') }), warm);
     } else if (s.owner.exposed()) {
         const hand: Text = switch (control.held) {
             .hands => forage.target(s).prompt(),
@@ -219,13 +221,13 @@ fn tools(c: Canvas, s: *const Sim) !void {
         var object_buf: [128]u8 = undefined;
         var joined: [320]u8 = undefined;
         const hint = if (contact.target(s)) |obj| formatted: {
-            const primary_action = obj.prompt(&object_buf);
+            const primary_action = obj.promptKeys(&object_buf, keys.label('f'), keys.label('e'));
             if (hand.len == 0) break :formatted primary_action;
             break :formatted if (control.held == .hands and std.mem.startsWith(u8, hand, "F   "))
                 try print(&joined, "{s}    •    Click   {s}", .{ primary_action, hand[4..] })
             else
                 try print(&joined, "{s}    •    {s}", .{ primary_action, hand });
-        } else hand;
+        } else keys.useHint(&object_buf, hand);
         if (hint.len != 0) {
             const width = @min(c.width - 520, @import("font.zig").measure(hint, 11, .sans) + 25);
             const x = (c.width - width) / 2;

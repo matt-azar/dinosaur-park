@@ -71,3 +71,19 @@ The inspector shows live occupancy, repair jobs, contractor and relocation price
 The notification log has its own 200-entry ring, matching the shipping count. Saving keeps the compact event fields and owned detail text, independent of rendering or draining the event stream. Staff resolutions appear dimmed. The read command acknowledges the log. Click a row to expand details and jump to the incident, subject or relevant panel. A jump checks the subject generation again and never follows a later occupant of a reused slot.
 
 Focused checks covered a three-item purchase by two guests, a daily rollover, ticket changes, the save round trip and all building types at three window sizes. An open-park run switched a real feeder off and on, paid for a contractor, followed a notification link and reloaded the log and feeder identity. The ring check covers wrap, copies of borrowed event text, duplicate medical calls, unread counts and invalid dates.
+
+## Fence and exhibit inspection
+
+Click a fence edge to see section health, material, damage along the connected run, repair progress and any exhibits on either side. The inspector offers mechanic dispatch, repair and material upgrades using the ordinary work and construction commands. The price of a high-security upgrade covers only ordinary sections. A shared divider is charged once, and a changed boundary invalidates the quote. In a 104-section enclosure split with a 22-section divider, upgrading both pens cost $15,120 for 126 sections at $120 each. Upgrading seven sections with one broken cost $840 and restored full strength.
+
+A holding pen can be temporary. In the player-built park at tick 4,380 the Edmontosaurus was wading 1.6 m below the waterline, 34 m from the closest path. No path within 40 m could see past the bank. Both platforms were outside the 28 m near range. At tick 4,545 the animal reached a visible bank and the pen went on display. The wider check also covers paths between spread-out herd members and includes height differences and bridge decks. A clear view from 32 m permits guest draw but earns no near-path credit.
+
+Inspectors, Dave and the attendance forecast use private measurements when a paused edit, changed animal or expired sample makes the last display card stale. They never publish the new marks or change observation and show records. The gate condition counts enclosed dinosaurs even when temporarily hidden. A focused check removed every viewpoint, verified the paused forecast and animal card, then confirmed the old published mark was unchanged until the next update.
+
+## Reading attendance and the map
+
+The Guests counter opens Park & Tickets. F8 and the Guest list controls open the roster. The forecast explains arrivals, capacity, ticket discounts, current visitors, overnight stays, guest interests, admissions and the strongest twelve individual contributions to demand. A dinosaur's row follows it. The calculation is the same one used at the gate.
+
+Hover the map for terrain, guest density, unmet needs, viewing, takings and staff reach. The guest layer uses each person's position in 32 m squares, including the first paused frame after a load. The needs layer follows the shipping rolling limit of 400 first complaints and discards locations older than a day. Those map marks are local and reset on loading. The viewing layer samples up to 150 paths per frame at the near range. The takings layer uses actual receipts today and yesterday. Staff reach shows clinics, landscaping and security.
+
+Focused checks covered all six layers, zoom clipping, empty layers, adviser links, Guest Services placement, scrolling down to the last attendance row, per-person crowd counts against GuestKernel.blocks with a party across two blocks and one guest hidden, and identical save bytes before and after reading the reports.
