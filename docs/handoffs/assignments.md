@@ -331,6 +331,11 @@ State: done 2026-12-17 (last work commit 87271abe) · Codex@dellpc
 
 The shipping owner command lets riders off beside a path. The Zig command currently drops all riders in one tick. Reuse the existing boarding and alighting paths, including shift commuters, safe interruption, handover and recovery from a save. Use scripts/entities/vehicle.gd and owner_jobs.gd as the behavioral references.
 
+### item-112 · engine playthrough and player-facing fixes
+State: claimed 2026-12-17 · Codex@dellpc
+
+Matt, 2026-12-17. Play the packaged Zig game from a fresh profile, fix problems experienced as a player and replay the affected steps. Use the shipping game as the baseline. Leave the frozen candidate alone.
+
 ### item-96 · engine: import existing player parks
 State: waiting on a separate decision to pursue optional legacy conversion (no release dependency, see [roadmap](../standalone-roadmap.md))
 
