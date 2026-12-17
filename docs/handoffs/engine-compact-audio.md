@@ -1,6 +1,6 @@
 # Optional desktop Vorbis packages · item 106
 
-Status: open
+Status: done
 
 Codex@dellpc · December 17, 2026 · `5e5e6bb0`
 
@@ -29,6 +29,10 @@ The original Ogg files occupy 77,307,087 bytes in each ZIP. The earlier desktop 
 | Windows x86-64 | 247,895,121 | 299,702,798 |
 | macOS universal | 276,084,029 | 336,018,886 |
 
+### Independent build
+
+At `e97dbb60`, `engine/standalone.sh all OUT --software --compact-audio` ran from a separate source tree. The complete run verified 4,717 source inputs, 12 generated files and 17 outputs. The resulting Linux, Windows and universal Mac ZIPs measured 246,581,568, 247,899,443 and 276,089,339 bytes. Each included 53 cues and 3,662 voice lines. The browser ZIP retained its separate set of recordings. The [default candidate](engine-desktop.md) uses PCM.
+
 ## Choices made
 
 [The desktop recipe](../../engine/desktop/vorbis.py) checks the [published Xiph SHA-256 values](https://www.xiph.org/downloads/) for libogg 1.3.6 and libvorbis 1.3.7. It reuses the desktop download cache for offline builds. Zig compiles the reference C sources for the selected target. The package carries both BSD notices and the additional [preserved LPC notice](https://github.com/xiph/vorbis/blob/v1.3.7/lib/lpc.c) in `LICENSES.txt`.
@@ -44,6 +48,7 @@ The original Ogg files occupy 77,307,087 bytes in each ZIP. The earlier desktop 
 - The optional checker reported a damaged Vorbis identification header and a missing license section in two temporary negative checks.
 - Opened the installed Linux package from a different working directory in a private X11 display with CPU Vulkan. Recorded 599,040 stereo frames at 44.1 kHz through the SDL disk output. The title music matched the original PCM after accounting for volume. Clicking Staffed park replaced that track with nonzero game audio. A clean exit wrote a new profile slot.
 - The universal app passed both architecture and ad hoc resource seal checks. Both Mach-O executables import the packaged SDL framework and libSystem only. Two Intel builds in separate temporary directories produced identical executable hashes.
+- Also played the compact Linux office build through SDL's PulseAudio driver. A private PipeWire sink accepted a 44.1 kHz stream. The monitor captured 425,984 stereo frames at 48 kHz, with a peak of −16.44 dBFS and RMS of −35.04 dBFS. Pinball saved 1,030 points. This checks the device output path without routing sound to the laptop speakers.
 
 ## Left
 
