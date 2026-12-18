@@ -3,19 +3,14 @@
   "goal": "Identify frame bottlenecks on Intel UHD",
   "accept": "Measure frame tails, GPU load and component costs on the showcase save",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [
     "mjapc"
   ],
   "handoff": "docs/handoffs/item-139.md",
-  "mode": "manual",
-  "owner": "Codex@mjapc",
-  "paths": [
-    "docs/perf/mjapc-showcase.md"
-  ],
-  "next": "Record differential results and reproduction instructions",
   "checkpoint": {
-    "revision": "425b21e574379d264c5cd04eac63fef2c365b475",
-    "checks": "23 ReleaseFast runs, 67 timed sweeps and 14904 frames verified on Intel UHD. Low opening 22.3 FPS."
-  }
+    "revision": "83b4e9f3b4416f588570a997f4e8308eac69cc9e",
+    "checks": "Verified 14904 frames, report links and command syntax. GPU-bound Low overview measured at 22.3 FPS."
+  },
+  "completed_by": "Codex@mjapc"
 }
