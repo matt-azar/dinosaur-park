@@ -129,18 +129,7 @@ pub const Index = struct {
             const line: Text = if (eq(sub, "hq")) "dave_start_hq" else if (eq(sub, "lab") or eq(sub, "hatchery")) "dave_dinos" else if (oneOf(sub, "cleaning landscaping guest_office bus_depot security_post")) "dave_staff" else "dave_build";
             return self.pick("dave", line, day);
         }
-        for ([_][2]Text{
-            .{ "welcome", "dave_hello" },                                                         .{ "headquarters", "dave_start_hq" },
-            .{ "gate", "dave_start_entrance" },                                                   .{ "hatchery", "dave_start_hatchery" },
-            .{ "viewing", "dave_start_path" },                                                    .{ "loose escape", "dave_loose" },
-            .{ "sick illness", "dave_sick" },                                                     .{ "weakfence fence", "dave_fence" },
-            .{ "repair repairs", "dave_repair" },                                                 .{ "contract contracts", "dave_broken" },
-            .{ "water food comfort hunger thirst group feeder", "dave_care" },                    .{ "exhibit release hatch dig few_dinos dinosaur empty", "dave_dinos" },
-            .{ "debt losing loss", "dave_money" },                                                .{ "price", "dave_price" },
-            .{ "staff staffing staff_housing cleaners grounds", "dave_staff" },                   .{ "research project", "dave_research" },
-            .{ "amenity medical crowding shelter queue cover needs crowd safety", "dave_build" },
-        }) |pair| if (oneOf(id, pair[0])) return self.pick("dave", pair[1], day);
-        return null;
+        return self.pick("dave", dave_lines.get(id) orelse return null, day);
     }
 
     pub fn card(self: *const Index, s: *const Simulation, c: *const @import("advisers.zig").Card) ?Phrase {
@@ -293,9 +282,49 @@ fn unseenSpecies(s: *const Simulation, party: *const @import("../visitors/visito
     return false;
 }
 
-fn oneOf(key: Text, keys: Text) bool {
-    var it = std.mem.tokenizeScalar(u8, keys, ' ');
-    while (it.next()) |option| if (eq(key, option)) return true;
+const dave_groups = [_][2]Text{
+    .{ "welcome", "dave_hello" },
+    .{ "headquarters", "dave_start_hq" },
+    .{ "gate", "dave_start_entrance" },
+    .{ "hatchery", "dave_start_hatchery" },
+    .{ "viewing", "dave_start_path" },
+    .{ "loose escape", "dave_loose" },
+    .{ "sick illness", "dave_sick" },
+    .{ "weakfence fence", "dave_fence" },
+    .{ "repair repairs", "dave_repair" },
+    .{ "contract contracts", "dave_broken" },
+    .{ "water food comfort hunger thirst group feeder", "dave_care" },
+    .{ "exhibit release hatch dig few_dinos dinosaur empty", "dave_dinos" },
+    .{ "debt losing loss", "dave_money" },
+    .{ "price", "dave_price" },
+    .{ "staff staffing staff_housing cleaners grounds", "dave_staff" },
+    .{ "research project", "dave_research" },
+    .{ "amenity medical crowding shelter queue cover needs crowd safety", "dave_build" },
+};
+
+const dave_lines = blk: {
+    @setEvalBranchQuota(20_000);
+    var count: usize = 0;
+    for (dave_groups) |group| count += 1 + std.mem.countScalar(u8, group[0], ' ');
+    var entries: [count]struct { Text, Text } = undefined;
+    var n: usize = 0;
+    for (dave_groups) |group| {
+        var words = std.mem.splitScalar(u8, group[0], ' ');
+        while (words.next()) |word| {
+            if (word.len == 0) @compileError("empty advice alias");
+            for (entries[0..n]) |entry| {
+                if (eq(entry[0], word)) @compileError("duplicate advice alias " ++ word);
+            }
+            entries[n] = .{ word, group[1] };
+            n += 1;
+        }
+    }
+    break :blk std.StaticStringMap(Text).initComptime(entries);
+};
+
+fn oneOf(key: Text, comptime keys: Text) bool {
+    comptime var it = std.mem.tokenizeScalar(u8, keys, ' ');
+    inline while (comptime it.next()) |option| if (eq(key, option)) return true;
     return false;
 }
 
@@ -372,4 +401,20 @@ fn staff(s: *const Simulation, h: entities.Handle, role: entities.Role) Text {
         },
         else => "driver_hello",
     };
+}
+
+test "Dave aliases map to speech lines independently of thought translation" {
+    var count: usize = 0;
+    for (dave_groups) |group| {
+        var words = std.mem.tokenizeScalar(u8, group[0], ' ');
+        while (words.next()) |word| {
+            try std.testing.expectEqualStrings(group[1], dave_lines.get(word).?);
+            count += 1;
+        }
+    }
+    try std.testing.expectEqual(49, count);
+    for ([_]Text{ "", "dave_", "paula:dig", "staffing2", "build:hq", "fee" }) |key| try std.testing.expect(dave_lines.get(key) == null);
+    try std.testing.expect(thoughtFor("welcome") == null and thoughtFor("met_owner") == null);
+    try std.testing.expectEqualStrings("dinos", thoughtFor("saw_newborn").?);
+    try std.testing.expectEqualStrings("unknown", thoughtFor("unknown").?);
 }

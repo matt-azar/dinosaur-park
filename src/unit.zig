@@ -3,4 +3,6 @@
 test {
     _ = @import("main.zig");
     _ = @import("tests/view_test.zig");
+    _ = @import("game/advisers/speech.zig");
+    _ = @import("game/openings/showcase_animals.zig");
 }
