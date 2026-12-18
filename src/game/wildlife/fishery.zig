@@ -208,7 +208,7 @@ pub fn take(b: *Batch, cell: i32, want: f64, rng: *park.rng.Rng) !f64 {
     const have = if (known) balance(b, rows.items[i], cap) else cap;
     if (rng.float() >= @min(1, have / cap * 1.6)) return 0;
     const kg = @min(want, have - cap * seed);
-    if (kg <= 0) return 0;
+    if (kg <= 1e-12 * cap) return 0;
     const changed = Patch{ .cell = patch, .kg = have - kg, .last = b.kernel.pasture.clock };
     if (known) rows.items[i] = changed else try rows.insert(alloc, i, changed);
     b.ecology.caught += kg;

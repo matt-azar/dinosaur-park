@@ -162,7 +162,7 @@ fn activity(buf: []u8, s: *const Sim, h: Handle) !Text {
 
 /// Fishery.near_text counts every patch within reach, even when the
 /// animal isn't currently fishing. Measure only once per inspector.
-fn nearbyFish(buf: []u8, s: *const Sim, h: Handle) !Text {
+pub fn nearbyFish(buf: []u8, s: *const Sim, h: Handle) !Text {
     const fishery = @import("../../game/wildlife/fishery.zig");
     const b = &s.population.?.herd;
     const d = b.kernel.dinoRow(h.index);

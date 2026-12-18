@@ -124,7 +124,7 @@ pub fn headPoint(data: *const catalog.Data, herd: *const dinos.DinoBatch, slot: 
 
 pub fn appearance(herd: *const dinos.DinoBatch, slot: usize) f64 {
     const animal = &herd.plans[slot].wild;
-    var factor = if (animal.foray >= 0) 1.6 else showing(herd.kernel.dinoRow(slot));
+    var factor: f64 = if (exhibits.browsingGiant(herd, slot)) 1.45 else showing(herd.kernel.dinoRow(slot));
     if (animal.comfort < 0.35) factor *= 0.7;
     return factor;
 }

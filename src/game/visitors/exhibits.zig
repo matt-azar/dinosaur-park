@@ -122,19 +122,24 @@ pub fn onDisplay(s: *const Simulation, slot: usize) bool {
     return card.on_display;
 }
 
+pub fn browsingGiant(herd: *const dinos.DinoBatch, slot: usize) bool {
+    const animal = &herd.plans[slot].wild;
+    if (animal.food != .tree or animal.food_cell < 0 or herd.kernel.dinoRow(slot).state != park.animals.DS.DS_EAT) return false;
+    const map = &park.world.get().map;
+    return map.treeAt(@rem(animal.food_cell, map.n), @divTrunc(animal.food_cell, map.n)) == park.map.TREE_GIANT;
+}
+
 pub fn spectacle(herd: *const dinos.DinoBatch, slot: usize) ?Show {
     const d = herd.kernel.dinoRow(slot);
     if (d.has(sp.DEAD | sp.CARRIED | sp.GONE)) return null;
     const plan = &herd.plans[slot];
     const ds = park.animals.DS;
-    if (plan.wild.foray >= 0) return .hunt;
+    if (plan.wild.air.carry != 0) return .hunt;
     switch (@as(u8, @intFromFloat(d.state))) {
         ds.DS_HUNT, ds.DS_AMBUSH => return .hunt,
         ds.DS_EAT => {
             if (d.has(sp.CARNIVORE)) return .hunt;
-            const map = &park.world.get().map;
-            const c = map.cellOf(d.x, d.z);
-            if (plan.wild.kind == .brachiosaurus and map.giantNear(c.x, c.z, 2)) return .giant;
+            if (browsingGiant(herd, slot)) return .giant;
         },
         ds.DS_SWIM, 20 => return .swim,
         ds.DS_SLEEP, ds.DS_DOZE => return null,

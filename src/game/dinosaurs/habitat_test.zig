@@ -239,3 +239,260 @@ test "herd habitat: critical grazers reach water past a patrol and second-hand a
     try expect(try herd.live(&actor, clock.TICK, true));
     try equal(.flee, ai.state(d));
 }
+
+test "herd habitat: a giant browse and carrying a kill are spectacles, passing a tree or setting out empty is not" {
+    const shows = @import("../visitors/exhibits.zig");
+    const viewing = @import("../visitors/visitor_viewing.zig");
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const m = &park.world.get().map;
+    const tall = (try p.founder("brachiosaurus", 53, 53, true)).index;
+    const bird = (try p.founder("quetzalcoatlus", 60, 54, false)).index;
+    const giant = 53 * side + 54;
+    _ = m.setCell(giant, 0, 0, park.map.TREE_GIANT, 0, false);
+    const w = &b.plans[tall].wild;
+    w.comfort = 1;
+    const d = b.kernel.dinoRow(tall);
+    d.state = @backingInt(ai.State.eat);
+    w.food = .grass;
+    try expect(shows.spectacle(b, tall) == null);
+    try equal(1.25, viewing.appearance(b, tall));
+    w.food = .tree;
+    w.food_cell = giant;
+    try equal(.giant, shows.spectacle(b, tall).?);
+    try equal(1.45, viewing.appearance(b, tall));
+    _ = m.setCell(giant, 0, 0, 1, 0, false);
+    try expect(shows.spectacle(b, tall) == null);
+    d.state = @backingInt(ai.State.doze);
+    try equal(0.6, viewing.appearance(b, tall));
+    d.state = @backingInt(ai.State.spar);
+    try equal(1.45, viewing.appearance(b, tall));
+    d.state = @backingInt(ai.State.swim);
+    try equal(.swim, shows.spectacle(b, tall).?);
+    try equal(1.4, viewing.appearance(b, tall));
+    w.comfort = 0.34;
+    try t.expectApproxEqAbs(@as(f64, 0.98), viewing.appearance(b, tall), 1e-12);
+    b.plans[bird].wild.foray = 53 * side + 56;
+    b.plans[bird].wild.comfort = 1;
+    b.kernel.dinoRow(bird).state = @backingInt(ai.State.patrol);
+    try expect(shows.spectacle(b, bird) == null);
+    try equal(1.05, viewing.appearance(b, bird));
+    b.plans[bird].wild.air.carry = 999;
+    try equal(.hunt, shows.spectacle(b, bird).?);
+}
+
+test "herd habitat: depleted fishing patches stop a fisher and refill from the protected stock in the inspector" {
+    const card = @import("../../ui/management/animal_card.zig");
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const m = &park.world.get().map;
+    const bird = try p.founder("quetzalcoatlus", 79, 81, false);
+    Scene.fence(55, 96);
+    p.s.progress.mode = .park;
+    for (80..88) |z| for (80..88) |x| {
+        _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    try p.census();
+    const cell = 81 * side + 80;
+    try equal(640, fish.capacity(fish.patchOf(cell)));
+    var buf: [128]u8 = undefined;
+    try t.expectEqualStrings("Fish nearby, about 640 kg, plentiful.", try card.nearbyFish(&buf, &p.s, bird));
+    var turn = ai.Turn{ .batch = b };
+    var actor = at(&turn, bird.index);
+    actor.d.hunger = 0.8;
+    try expect(try water.meal(&actor));
+    try equal(.fish, actor.plan.wild.food);
+    try equal(1, fish.density(b, cell));
+    const caught = try fish.take(b, cell, 640, &actor.rng);
+    try t.expectApproxEqAbs(@as(f64, 614.4), caught, 0.0001);
+    try t.expectApproxEqAbs(@as(f64, 0.04), fish.density(b, cell + 2), 0.0001);
+    try t.expectEqualStrings("Fish nearby, about 26 kg, fished out.", try card.nearbyFish(&buf, &p.s, bird));
+    actor.plan.route.clear();
+    actor.plan.wild.airborne = false;
+    actor.plan.wild.food_cell = cell;
+    actor.d.state = @backingInt(ai.State.fish);
+    actor.plan.timer = 0;
+    for (0..4) |_| try expect(try water.live(&actor, 2.3));
+    try equal(90, actor.plan.wild.water.poor);
+    try expect(!try water.meal(&actor));
+    try equal(.idle, ai.state(actor.d));
+    b.kernel.pasture.clock += b.kernel.tune.Game_DAY_LENGTH * 10;
+    const recovered = fish.density(b, cell);
+    try expect(recovered > 0.5 and recovered < 0.6);
+    try expect(std.mem.endsWith(u8, try card.nearbyFish(&buf, &p.s, bird), "thinning."));
+}
+
+test "herd habitat: hot midday wading excludes a calf, relieves thirst and sends an adult back to the bank before another visit" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const m = &park.world.get().map;
+    const h = try p.founder("edmontosaurus", 47, 52, false);
+    Scene.fence(26, 82);
+    p.s.progress.mode = .park;
+    for (48..55) |z| for (50..57) |x| {
+        _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    try p.census();
+    var turn = ai.Turn{ .batch = b };
+    var r = at(&turn, h.index);
+    b.kernel.pasture.clock = 0.5 * b.kernel.tune.Game_DAY_LENGTH;
+    r.d.thirst = 0.48;
+    r.d.hunger = 0.1;
+    r.d.growth = 0.3;
+    for (0..80) |_| try expect(!try water.idle(&r));
+    r.d.growth = 1;
+    for (0..80) |_| if (try water.idle(&r)) break;
+    try equal(.to_swim, ai.state(r.d));
+    try expect(r.plan.wild.water.wading);
+    var wet: usize = 0;
+    var returned = false;
+    for (0..900) |_| {
+        _ = try run(b, 1);
+        if (ai.state(r.d) == .wade) wet += 1;
+        if (ai.state(r.d) == .return_bank) returned = true;
+        if (r.plan.wild.water.cooldown > 0) break;
+    }
+    try expect(wet > 5 * clock.HZ and returned);
+    try expect(r.d.thirst < 0.1);
+    const bank = m.cellOf(r.d.x, r.d.z);
+    try expect(!m.isWater(bank.x, bank.z));
+    try expect(r.plan.wild.water.cooldown >= 44 and !try water.idle(&r));
+    r.plan.wild.water.cooldown = 0;
+    for (0..80) |_| if (try water.idle(&r)) break;
+    try equal(.to_swim, ai.state(r.d));
+}
+
+test "herd habitat: diners change feeder sides when a new fence cuts through a meal and stop after removal" {
+    const fixture = @import("behavior_test.zig");
+    const dinos = @import("dinos.zig");
+    const n = fixture.side;
+    const inside = 8 * n + 4;
+    const east = inside + 1;
+    const south = inside + n;
+    const entries = [_]dinos.Feeder{ .{ .access = east, .inside = inside }, .{ .access = south, .inside = inside } };
+    defer park.world.shutdown();
+    const m = try fixture.exhibit();
+    var b = try dinos.DinoBatch.empty(&entries);
+    defer b.deinit();
+    var first = fixture.at(6, 8);
+    var second = fixture.at(4, 11);
+    first.hunger = 0.9;
+    second.hunger = 0.9;
+    second.number = 15;
+    const i = try b.add(first, .{});
+    const j = try b.add(second, .{});
+    const d = b.kernel.dinoRow(i);
+    for (0..120) |_| {
+        _ = try run(&b, 1);
+        if (ai.state(d) == .eat) break;
+    }
+    try equal(.eat, ai.state(d));
+    try equal(east, b.plans[i].goal);
+    try equal(south, b.plans[j].goal);
+    try expect(m.setEdge(1, 8 * (n + 1) + 5, park.map.FENCE_HIGH));
+    const before = d.hunger;
+    _ = try run(&b, 1);
+    try expect(d.hunger >= before);
+    for (0..220) |_| {
+        _ = try run(&b, 1);
+        if (ai.state(d) == .eat) break;
+    }
+    try equal(.eat, ai.state(d));
+    try equal(south, b.plans[i].goal);
+    try expect(b.kernel.dinoRow(j).hunger < 0.9);
+    _ = m.setCell(inside, 0, 0, 0, 0, false);
+    const old = d.hunger;
+    _ = try run(&b, 150);
+    try expect(d.hunger >= old and ai.state(d) != .eat);
+}
+
+test "herd habitat: preserve the last four goats or pigs except for a desperate hunter or controlled prey" {
+    const select = @import("hunting_select.zig");
+    const stock = @import("../wildlife/stock_birth.zig");
+    for ([_]usize{ sp.GOAT, sp.PIG }) |few| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const b = &p.s.population.?.herd;
+        const hunter = try p.founder("deinonychus", 34, 37, false);
+        const many: usize = if (few == sp.GOAT) sp.PIG else sp.GOAT;
+        for (0..4) |i| _ = try stock.grown(b, few, @intCast(36 + i), 37);
+        for (0..10) |i| _ = try stock.grown(b, many, @intCast(94 + i), 38);
+        try p.census();
+        select.count(b);
+        var turn = ai.Turn{ .batch = b };
+        const r = at(&turn, hunter.index);
+        r.d.hunger = 0.6;
+        try expect(select.pick(b, r.d, r.plan, r.region) == null);
+        b.kernel.stockRow(0).put(park.animals.SF.SF_CONTROLLED, true);
+        try equal(0, select.pick(b, r.d, r.plan, r.region).?.row);
+        b.kernel.stockRow(0).put(park.animals.SF.SF_CONTROLLED, false);
+        r.d.hunger = 0.93;
+        try equal(0, select.pick(b, r.d, r.plan, r.region).?.row);
+    }
+}
+
+test "herd habitat: a flyer returns with a pig after a midair save and releases the cargo when the enclosure disappears" {
+    const flight = @import("../wildlife/wild_flight.zig");
+    const stock = @import("../wildlife/stock_birth.zig");
+    const control = @import("animal_control.zig");
+    const fixture = @import("behavior_test.zig");
+    const defs = @import("../wildlife/wildlife.zig");
+    for ([_]bool{ false, true }) |removed| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const b = &p.s.population.?.herd;
+        const bird = try p.founder("quetzalcoatlus", 52, 52, false);
+        Scene.fence(40, 64);
+        p.s.progress.mode = .park;
+        const pig = try stock.grown(b, sp.PIG, 92, 52);
+        try p.census();
+        var turn = ai.Turn{ .batch = b };
+        var r = at(&turn, bird.index);
+        const region = r.region;
+        r.d.hunger = 0.91;
+        try expect(flight.venture(&r));
+        try expect(r.plan.wild.airborne and r.plan.wild.foray >= 0);
+        const own = r.plan.wild.foray;
+        const id = control.stockRow(&p.s, pig).?;
+        var air: f64 = 0;
+        for (0..1800) |_| {
+            _ = try fixture.run(b, 1);
+            if (flight.aloft(b, id)) {
+                air = @max(air, b.kernel.stockRow(id).y);
+                if (air >= 5) break;
+            }
+        }
+        try expect(air >= 5);
+        try equal(pig, r.plan.wild.air.carry);
+        try expect(b.kernel.stockRow(id).has(park.animals.SF.SF_DEAD));
+        var checkpoint = std.Io.Writer.Allocating.init(t.allocator);
+        defer checkpoint.deinit();
+        try b.writeState(&checkpoint.writer);
+        b.deinit();
+        b.* = try @import("dinos.zig").DinoBatch.restore(checkpoint.written());
+        defs.prepare(&p.s);
+        try expect(flight.aloft(b, id));
+        try equal(own, b.plans[bird.index].wild.foray);
+        const m = &park.world.get().map;
+        if (removed) {
+            _ = m.setEdge(0, 40 * side + 53, park.map.FENCE_NONE);
+            m.settle();
+        }
+        for (0..1000) |_| {
+            _ = try run(b, 1);
+            if (!b.plans[bird.index].wild.airborne) break;
+        }
+        const w = &b.plans[bird.index].wild;
+        const prey = b.kernel.stockRow(id);
+        try expect(!flight.aloft(b, id) and w.air.carry == 0 and b.stock.social[id].carrier == -1);
+        try expect(!w.airborne and w.foray < 0);
+        const ground = park.animals.Ground.now();
+        const landing = ground.regionOf(prey.x, prey.z);
+        try equal(!removed, m.isExhibit(landing));
+        if (!removed) try equal(region, landing);
+        try t.expectApproxEqAbs(m.roadY(prey.x, prey.z), prey.y, 0.02);
+    }
+}
