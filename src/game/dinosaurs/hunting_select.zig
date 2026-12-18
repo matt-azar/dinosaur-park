@@ -164,6 +164,39 @@ pub fn prowl(actor: *@import("behavior.zig").Routine) !bool {
     return true;
 }
 
+pub const ambush_reach = 18.0;
+
+/// A lurker strikes the nearest living animal on its own bank. A carcass
+/// or a highly ranked herd farther afield must not hide a passing drinker.
+pub fn ambush(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, home: i32) ?Target {
+    if (home < 0 or p.attack <= 0) return null;
+    const k = b.kernel;
+    const livestock_only = !k.env.reserve and fed(b, home);
+    var pack: ?Pack = null;
+    var best: ?Target = null;
+    var closest: f64 = ambush_reach * ambush_reach;
+    var near = k.index.near(d.x, d.z, ambush_reach);
+    while (near.next()) |entry| {
+        if (entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+        const stock = entry.kind() != sp.DINO;
+        if (!stock and (livestock_only or k.dinoRow(entry.row()) == d)) continue;
+        const target = hunting.lookup(b, entry.row(), stock, home) orelse continue;
+        if (!target.living()) continue;
+        const dy = (if (stock) k.stockRow(entry.row()).y else k.dinoRow(entry.row()).y) - d.y;
+        const dx = target.x - d.x;
+        const dz = target.z - d.z;
+        const gap = dx * dx + dy * dy + dz * dz;
+        if (gap >= closest) continue;
+        if (!stock) {
+            if (pack == null) pack = gather(b, d, p, home);
+            if (!takes(b, d, p, entry.row(), pack.?)) continue;
+        }
+        best = target;
+        closest = gap;
+    }
+    return best;
+}
+
 pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target {
     if (r < 0) return null;
     const k = b.kernel;

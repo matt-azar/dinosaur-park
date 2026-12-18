@@ -8,6 +8,7 @@ const state = Behavior.state;
 const pause = Behavior.pause;
 const fish = @import("fishery.zig");
 const hunting = @import("../dinosaurs/hunting.zig");
+const select = @import("../dinosaurs/hunting_select.zig");
 const an = park.animals;
 const DS = an.DS;
 const Batch = @import("../dinosaurs/dinos.zig").DinoBatch;
@@ -80,6 +81,16 @@ pub fn meal(self: *Routine) !bool {
     self.plan.wild.food_cell = food;
     self.plan.wild.water.misses = 0;
     return true;
+}
+
+/// A Deinosuchus waiting to re-enter its pool can still rest or drink.
+/// Without a pool (or once desperate) it hunts on land like other hunters.
+pub fn lurk(self: *Routine) !?bool {
+    const b = self.turn.batch;
+    if (b.ecology.species.len == 0 or !b.ecology.species[self.plan.wild.species].ambush) return null;
+    if (if (b.kernel.env.reserve) @import("../dinosaurs/herd.zig").critical(b, self.d) else self.d.hunger >= 0.75) return null;
+    if ((try fish.pool(b, self.region)).cells.items.len == 0) return null;
+    return try swim(self);
 }
 
 pub fn idle(self: *Routine) !bool {
@@ -463,6 +474,22 @@ pub fn stride(self: *Routine, x: f64, z: f64, speed: f64, dt: f64) enum { arrive
     return if (step >= dist) .arrived else .progress;
 }
 
+/// Unlike a land bite, a lunge can cross water, including a narrow bank
+/// where the snout fits but the animal cannot bring its whole body ashore.
+pub fn clearStrike(d: *const an.Dino, x: f64, z: f64) bool {
+    const m = &park.world.get().map;
+    const steps: usize = @intFromFloat(@ceil(an.hyp(x - d.x, z - d.z) * 2) + 1);
+    var prev = m.cellOf(d.x, d.z);
+    for (1..steps + 1) |i| {
+        const t = @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(steps));
+        const at = m.cellOf(d.x + (x - d.x) * t, d.z + (z - d.z) * t);
+        if (at.x == prev.x and at.z == prev.z) continue;
+        if (!m.inBounds(at.x, at.z) or m.fenced(prev.x, prev.z, at.x, at.z) or m.isBuilt(at.x, at.z) or m.isGiant(at.x, at.z) or m.isBridge(at.x, at.z)) return false;
+        prev = at;
+    }
+    return true;
+}
+
 fn lunge(self: *Routine, dt: f64) void {
     const p = self.plan;
     const d = self.d;
@@ -474,27 +501,48 @@ fn lunge(self: *Routine, dt: f64) void {
     if (p.timer <= 3.5) if (hunting.current(b, d, region)) |prey| {
         if (prey.living()) {
             prey.rush(d, p);
-            if (prey.canTouch(d, p)) {
-                const killed = if (prey.kind == .quarry) @import("../dinosaurs/dino_damage.zig").bite(b, self.id, prey.row, 2.5) else prey.bite(b, d, p, 2.5);
-                if (killed and prey.kind != .quarry) {
-                    self.turn.stats.kills += 1;
-                    p.wild.kills +|= 1;
-                }
-                if (g.regionOf(d.x, d.z) == region) {
-                    d.state = if (killed) @backingInt(Behavior.State.to_food) else DS.DS_HUNT;
-                    p.timer = 0;
-                    w.bank = -1;
-                    w.target = -1;
-                    return;
-                }
-            } else if (stride(self, prey.x, prey.z, 1.6 * d.run, dt) != .blocked) return;
+            const speed = 1.6 * d.run * (0.6 + 0.4 * d.growth);
+            const moved = stride(self, prey.x, prey.z, speed, dt);
+            const landed = g.regionOf(d.x, d.z) == region;
+            if (!landed and moved == .progress) return;
+            const touch = prey.distance(d) < 3.4 * size(p, d) + 4 + 1.5 * prey.bulk and clearStrike(d, prey.x, prey.z);
+            const killed = if (!touch) false else if (prey.kind == .quarry)
+                @import("../dinosaurs/dino_damage.zig").hurt(b, prey.row, p.attack * (0.4 + 0.6 * d.growth) * 2.5, self.id)
+            else
+                prey.bite(b, d, p, 2.5);
+            if (killed and prey.kind != .quarry) {
+                self.turn.stats.kills += 1;
+                p.wild.kills +|= 1;
+            }
+            if (landed) {
+                d.state = if (killed) @backingInt(Behavior.State.to_food) else DS.DS_HUNT;
+                p.timer = 0;
+                w.cooldown = 16;
+                w.bank = -1;
+                w.target = -1;
+                return;
+            }
         }
     };
-    w.rest = 25;
+    miss(self);
+}
+
+pub fn miss(self: *Routine) void {
+    const p = self.plan;
+    const d = self.d;
+    p.wild.water.rest = 25;
     hunting.forget(d);
-    if (g.regionOf(d.x, d.z) == region) return stop(self);
+    if (self.g.regionOf(d.x, d.z) >= 0) return stop(self);
     d.state = DS.DS_SWIM;
-    p.timer = 2;
+    d.speed = 0;
+    p.timer = self.rng.range(6, 12);
+}
+
+pub fn abandon(self: *Routine) !void {
+    const w = &self.plan.wild.water;
+    w.rest = 60;
+    if (self.region >= 0 or w.bank < 0) return stop(self);
+    try leave(self);
 }
 
 pub fn live(self: *Routine, dt: f64) !bool {
@@ -568,14 +616,12 @@ pub fn live(self: *Routine, dt: f64) !bool {
         if (p.think <= 0) {
             p.think = 0.5;
             const region = m.regionAt(@rem(w.bank, m.n), @divTrunc(w.bank, m.n));
-            if (hunting.nearest(b, d, p, region)) |prey| {
-                if (prey.living() and prey.distance(d) < 18) {
-                    prey.choose(d, p);
-                    d.state = DS.DS_AMBUSH;
-                    p.timer = 0;
-                    self.turn.stats.hunts += 1;
-                    return true;
-                }
+            if (select.ambush(b, d, p, region)) |prey| {
+                prey.choose(d, p);
+                d.state = DS.DS_AMBUSH;
+                p.timer = 0;
+                self.turn.stats.hunts += 1;
+                return true;
             }
         }
     }
@@ -587,6 +633,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
         if (p.timer <= 0) p.timer = if (w.wading) self.rng.range(5, 12) else if (lurks) self.rng.range(30, 70) else self.rng.range(8, 18);
         d.thirst = @max(0, d.thirst - dt / @as(f64, if (w.wading) 5 else 6));
         p.timer -= dt;
+        if (p.timer <= 0 and lurks and d.hunger > 0.3 and d.hunger <= 0.8) p.timer = self.rng.range(20, 40);
         if (p.timer <= 0) try leave(self);
     }
     return true;
@@ -625,7 +672,9 @@ pub fn pursue(self: *Routine, cell: i32, x: f64, z: f64, near: bool, dt: f64) !b
     p.timer = 1.5;
     d.state = DS.DS_SWIM;
     d.speed = 0;
-    if (near) self.facePoint(x, z) else if (stride(self, x, z, @max(2.4, d.run * 0.7), dt) == .blocked) {
+    const sick: f64 = if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0) 0.6 else 1;
+    const pace = d.run * (0.6 + 0.4 * d.growth) * sick * self.turn.batch.kernel.vigorOf(d);
+    if (near) self.facePoint(x, z) else if (stride(self, x, z, pace * 0.75, dt) == .blocked) {
         if (wet) try leave(self) else stop(self);
         return false;
     }

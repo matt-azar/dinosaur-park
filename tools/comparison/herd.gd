@@ -100,6 +100,28 @@
 	assert(stalker._hunt_t == 0.0)
 	print("HERD rush after 45s, partner running=", not backup.stalking, " bite reach=", reach, " contact timer=", stalker._hunt_t)
 	pen._clear()
+	a = pen._spawn("deinosuchus", 14, 20)
+	f = pen._spawn("thescelosaurus", 10, 20)
+	a.hunger = 0.42
+	a.water_habitat.bank = pen._cell(14, 20)
+	a.position = map.cell_center(pond)
+	a.state = Dinosaur.State.SWIM
+	Animals.refresh()
+	assert(a.water_habitat._ambush_prey(a) == null)
+	f.position = map.cell_center(pen._cell(14, 20))
+	Animals.refresh()
+	assert(a.water_habitat._ambush_prey(a) == f)
+	a._target = f
+	a.state = Dinosaur.State.AMBUSH
+	var surge := 0.0
+	for step in 71:
+		surge += 0.05
+		a.water_habitat._step_lunge(a, 0.05)
+		if a.state != Dinosaur.State.AMBUSH:
+			break
+	print("HERD surge at 12 m after passing 20 m prey, seconds=", surge, " cooldown=", a.water_habitat.cooldown, " prey health=", f.health, " landed=", not map.is_water(a.cell()))
+	assert(a.state == Dinosaur.State.HUNT and a.water_habitat.cooldown == 16 and f.health < 1)
+	pen._clear()
 	var feeder := BuildTool.spawn_building("herbivore_feeder", pen._cell(12, 11))
 	map.ensure_regions()
 	a = pen._spawn("edmontosaurus", 8, 11)

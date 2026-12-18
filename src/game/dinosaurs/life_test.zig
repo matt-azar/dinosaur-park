@@ -624,4 +624,5 @@ test "herd life: comfort responds separately to forest, company, predators, secu
 
 test {
     _ = @import("habitat_test.zig");
+    _ = @import("ambush_test.zig");
 }

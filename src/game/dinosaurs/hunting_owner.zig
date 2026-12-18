@@ -7,6 +7,7 @@ const Sim = @import("../simulation/simulation.zig").Simulation;
 const clock = @import("../../integration/clock.zig");
 const ai = @import("behavior.zig");
 const water = @import("../wildlife/wild_water.zig");
+const rules = @import("content").rules;
 const hunting = @import("hunting.zig");
 const Plan = @import("dinos.zig").Plan;
 const an = park.animals;
@@ -49,6 +50,8 @@ pub const Traveler = struct {
     lead_z: f64 = 0,
     nearest: f64 = 1e6,
     hunter: u32 = 0,
+    // One tick only. Contact runs after the herd has finished moving.
+    strikes: std.StaticBitSet(@import("dinos.zig").max_slots) = .empty,
 
     fn gap(t: *const Traveler, d: *const an.Dino) f64 {
         return an.hyp(d.x - t.x, d.z - t.z);
@@ -155,13 +158,14 @@ pub fn prepare(s: *Sim) void {
 
 fn inReach(d: *const an.Dino, p: *const Plan, t: *const Traveler) bool {
     const r = t.gap(d);
-    if (r > 1.1 + 3.4 * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth)) return false;
+    if (r >= 1.2 + 3.4 * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth)) return false;
     const m = &park.world.get().map;
     const steps: usize = @intFromFloat(@ceil(r * 2) + 1);
     var prev = m.cellOf(d.x, d.z);
     for (1..steps + 1) |i| {
         const q = f(i) / f(steps);
         const at = m.cellOf(d.x + (t.x - d.x) * q, d.z + (t.z - d.z) * q);
+        if (at.x == prev.x and at.z == prev.z) continue;
         if (m.fenced(prev.x, prev.z, at.x, at.z) or m.isBuilt(at.x, at.z) or m.isGiant(at.x, at.z)) return false;
         prev = at;
     }
@@ -172,6 +176,7 @@ fn interested(d: *const an.Dino, p: *const Plan, t: *const Traveler, dark: bool)
     if (!t.active or !d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne or
         d.growth < 0.4 or d.hunt_rest > 0 or ai.state(d) == .sleep or d.thirst >= 0.85 or
         @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
+    if (t.swimming and p.wild.water.rest > 0) return false;
     const pack = dark and p.wild.kind == .deinonychus;
     if (t.fire != null and d.hunger < 0.9 and !pack) return false;
     if (p.impact.charge > 0 and ai.state(d) == .hunt and d.skip < 0 and d.target < 0 and t.gap(d) < 100) return true;
@@ -257,6 +262,43 @@ fn circle(self: *ai.Routine, t: *Traveler, dt: f64, previous: i32) !bool {
     return true;
 }
 
+/// A stationary lurker surges onto its own bank. Ordinary swimming
+/// pursuit takes over when the target enters the channel.
+fn ambush(self: *ai.Routine, t: *Traveler, dt: f64) bool {
+    const d = self.d;
+    const p = self.plan;
+    const w = &p.wild.water;
+    if (p.wild.kind != .deinosuchus or w.bank < 0 or w.wading or w.rest > 0 or t.swimming) return false;
+    const m = self.g.m;
+    if (m.regionOf(@rem(w.bank, m.n), @divTrunc(w.bank, m.n)) != t.region) return false;
+    if (ai.state(d) != .ambush) {
+        if (ai.state(d) != .swim or !p.route.empty() or t.gap(d) >= @import("hunting_select.zig").ambush_reach) return false;
+        d.state = an.DS.DS_AMBUSH;
+        hunting.forget(d);
+        p.timer = 0;
+        self.turn.stats.hunts += 1;
+        return true;
+    }
+    p.timer += dt;
+    if (p.timer > 3.5) {
+        water.miss(self);
+        return true;
+    }
+    const move = water.stride(self, t.x, t.z, 1.6 * d.run * (0.6 + 0.4 * d.growth), dt);
+    const landed = self.g.regionOf(d.x, d.z) == t.region;
+    if (!landed and move == .progress) return true;
+    const reach = 4 + 3.4 * p.growth.scale * p.growth.build * (0.4 + 0.6 * d.growth);
+    if (t.gap(d) < reach and water.clearStrike(d, t.x, t.z)) t.strikes.set(self.id);
+    if (landed) {
+        w.cooldown = 16;
+        w.bank = -1;
+        w.target = -1;
+        p.timer = 0;
+        d.state = an.DS.DS_HUNT;
+    } else water.miss(self);
+    return true;
+}
+
 pub fn live(self: *ai.Routine, dt: f64) !bool {
     const b = self.turn.batch;
     const t = &b.ecology.traveler;
@@ -278,6 +320,14 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
         if (prior and ai.state(d) == .hunt and d.target < 0 and d.skip < 0) ai.pause(p, d, .idle, 0);
         return false;
     }
+    if (ai.state(d) == .ambush and (d.target >= 0 or d.skip >= 0)) {
+        // A played pig leaves the land graph mid-lunge. Continue after
+        // that same animal in the channel instead of recording a miss.
+        if (!t.swimming or t.stock == null or d.target != f(t.stock.?)) return false;
+        hunting.forget(d);
+        d.state = an.DS.DS_SWIM;
+        p.timer = 0;
+    }
     const swim = w.kind == .deinosuchus or w.kind == .spinosaurus;
     if (!t.swimming and self.region != t.region and self.region >= 0) return false;
     if (t.fire != null and d.hunger < 0.9) {
@@ -285,8 +335,22 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
         return circle(self, t, dt, previous);
     }
     const near = inReach(d, p, t);
+    if (swim and self.region < 0 and (!prior or ai.state(d) == .ambush) and ambush(self, t, dt)) {
+        if (b.kernel.env.reserve) w.pursuit = t.cell;
+        t.closer(d);
+        return true;
+    }
+    // Keep one chase clock even when each decision chooses a new shore.
+    const tracked = b.kernel.env.reserve and (t.swimming or self.region < 0);
+    const elapsed = if (tracked and prior and !near and (ai.state(d) == .swim or ai.state(d) == .hunt)) p.timer + dt else 0;
+    if (elapsed > rules.chase) {
+        d.hunt_rest = rules.hunt_rest;
+        try water.abandon(self);
+        return true;
+    }
     if (swim and (t.swimming or self.region < 0)) {
         if (try water.pursue(self, t.cell, t.x, t.z, near, dt)) {
+            if (tracked) p.timer = elapsed;
             if (b.kernel.env.reserve) w.pursuit = t.cell;
             t.closer(d);
             return true;
@@ -314,6 +378,7 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
         t.closer(d);
         return true;
     }
+    if (tracked) p.timer = elapsed;
     p.think -= dt;
     if (ai.state(d) == .hunt and d.skip < 0 and d.target < 0 and !p.route.empty() and (p.goal == goal or p.think > 0)) {
         t.closer(d);
@@ -322,6 +387,7 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
     if (p.think > 0 and p.goal == goal) return false;
     p.think = 0.4;
     if (!try self.routeTo(goal, .hunt)) return false;
+    if (tracked) p.timer = elapsed;
     hunting.forget(d);
     if (!prior) self.turn.stats.hunts += 1;
     t.closer(d);
@@ -343,7 +409,11 @@ pub fn contact(s: *Sim) void {
         if (live_row == 0) continue;
         const d = b.kernel.dinoRow(i);
         const p = &b.plans[i];
-        if ((t.fire != null and d.hunger < 0.9) or !d.has(sp.CARNIVORE) or t.gap(d) > 12 or !inReach(d, p, t) or !interested(d, p, t, b.kernel.env.dark)) continue;
+        const strike = t.strikes.isSet(i);
+        if (strike) t.strikes.unset(i);
+        if ((t.fire != null and d.hunger < 0.9) or !d.has(sp.CARNIVORE) or
+            (!strike and (ai.state(d) == .ambush or t.gap(d) > 12 or !inReach(d, p, t))) or
+            !interested(d, p, t, b.kernel.env.dark)) continue;
         if (t.stock) |row| {
             const prey = b.kernel.stockRow(row);
             if (prey.has(an.SF.SF_DEAD | an.SF.SF_GONE)) return;
@@ -357,7 +427,8 @@ pub fn contact(s: *Sim) void {
             }
             continue;
         }
-        @import("../survival/survival_health.zig").bite(s, i, p.attack * (0.4 + 0.6 * d.growth) * clock.TICK / 60);
+        const duration: f64 = if (strike) 2.5 else clock.TICK;
+        @import("../survival/survival_health.zig").bite(s, i, p.attack * (0.4 + 0.6 * d.growth) * duration / 60);
         if (s.owner.dead) {
             d.hunger = @max(0, d.hunger - 0.25);
             d.hunt_rest = 5;

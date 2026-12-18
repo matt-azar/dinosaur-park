@@ -580,7 +580,10 @@ pub const Routine = struct {
 
     fn goHunt(self: *Routine) !bool {
         const choice = hunting.nearest(self.turn.batch, self.d, self.plan, self.region);
-        if ((choice == null or choice.?.living()) and try @import("brood.zig").tend(self)) return true;
+        if (choice == null or choice.?.living()) {
+            if (try @import("brood.zig").tend(self)) return true;
+            if (try water.lurk(self)) |started| return started;
+        }
         const prey = choice orelse return false;
         // A peckish raptor follows a distant Thescelosaurus before it
         // settles for livestock. A carcass or a local dinosaur still wins.
