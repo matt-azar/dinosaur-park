@@ -1051,7 +1051,9 @@ pub const Library = struct {
 
     pub fn worker(self: *Library, h: Entities.Handle, e: *const Entities.Entity, base: Vec, yaw: f32, moving: bool) !bool {
         const style = people.worker(e.role, if (e.number == 0) h.index else e.number);
-        if (!try self.person(h, style, base, yaw, if (moving) @floatCast(std.math.hypot(e.vx, e.vz)) else 0)) return false;
+        if (moving) {
+            if (!try self.person(h, style, base, yaw, @floatCast(std.math.hypot(e.vx, e.vz)))) return false;
+        } else if (!try self.passenger(h, style, base, yaw)) return false;
         try self.contact(base, style.scale[0]);
         return true;
     }

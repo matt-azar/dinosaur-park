@@ -192,13 +192,36 @@ fn exitSpot(e: *const Entity, heading: f64) ?Point {
 }
 
 pub fn leave(s: *Sim) !void {
+    return leaveRide(s, false);
+}
+
+/// Tab returns to the park view at once. Getting out with F still waits
+/// until the vehicle has stopped or landed.
+pub fn leaveForMap(s: *Sim) !void {
+    return leaveRide(s, true);
+}
+
+/// If Tab could not finish a normal exit, still give the aircraft or
+/// truck back so the crew can fly or drive it away.
+pub fn handBackForMap(s: *Sim) void {
+    const p = &s.owner;
+    const h = p.vehicle orelse return;
+    const e = s.population.?.registry.read(h) orelse return;
+    if (e.role == .old_truck) {
+        pool.stop(s);
+    } else if (p.mode != .ride) manual.handBack(s, h) catch {};
+}
+
+fn leaveRide(s: *Sim, force: bool) !void {
     const p = &s.owner;
     const h = p.vehicle orelse return error.NoVehicle;
     const e = s.population.?.registry.read(h) orelse return error.VehicleUnavailable;
-    if (p.mode == .ride and e.role == .helicopter) return error.PilotBusy;
-    if (p.mode == .fly) {
-        if (!motor.canLand(s, e)) return error.LandFirst;
-    } else if (!manual.stopped(s) or std.math.hypot(e.vx, e.vz) > 0.6) return error.StopFirst;
+    if (!force) {
+        if (p.mode == .ride and e.role == .helicopter) return error.PilotBusy;
+        if (p.mode == .fly) {
+            if (!motor.canLand(s, e)) return error.LandFirst;
+        } else if (!manual.stopped(s) or std.math.hypot(e.vx, e.vz) > 0.6) return error.StopFirst;
+    }
     if (p.mode == .ride and e.role == .bus) {
         const a = s.ops.find(h) orelse return error.VehicleUnavailable;
         if (a.duty.phase == .calling) {
@@ -206,11 +229,16 @@ pub fn leave(s: *Sim) !void {
             if (s.network.stop(a.duty.stop)) |stop| return @import("../vehicles/vehicle_passenger.zig").alight(s, h, stop.walk);
         }
     }
-    const out = exitSpot(e, p.driver_yaw) orelse return error.FindOpenGround;
+    const grounded = p.mode != .fly or motor.canLand(s, e);
+    const out = (if (grounded) exitSpot(e, p.driver_yaw) else null) orelse
+        owner.startSpot(e.x, e.z, true) orelse
+        owner.startSpot(p.x, p.z, true) orelse
+        if (force) owner.startSpot(p.entrance_x, p.entrance_z, true) else null;
+    const spot = out orelse return error.FindOpenGround;
     if (e.role == .old_truck) {
         pool.stop(s);
     } else if (p.mode != .ride) try manual.handBack(s, h);
-    try owner.place(s, out[0], out[2], p.yaw);
+    try owner.place(s, spot[0], spot[2], p.yaw);
     p.velocity = 0;
     p.steering = 0;
     p.climb = 0;

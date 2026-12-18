@@ -74,6 +74,14 @@ test "open-operate a partial balloon waits for the second family and passes a sh
     while (s.time.tick < plan.start) try s.step();
     try t.expect(!rides.canBoard(s, lot));
     try f.restart();
+    while (s.time.tick < plan.start + 8) try s.step();
+    const before = rides.balloonPosition(s, lot).?;
+    try s.step();
+    const after = rides.balloonPosition(s, lot).?;
+    const shown = rides.balloonShown(s, lot, 0.5).?;
+    try t.expectApproxEqAbs((before[0] + after[0]) * 0.5, shown[0], 0.0001);
+    try t.expectApproxEqAbs((before[1] + after[1]) * 0.5, shown[1], 0.0001);
+    try t.expectApproxEqAbs((before[2] + after[2]) * 0.5, shown[2], 0.0001);
     var ceiling: f64 = 0;
     var left: f64 = 0;
     var right: f64 = 0;

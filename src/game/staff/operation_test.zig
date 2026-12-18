@@ -2152,7 +2152,7 @@ test "airborne takeover keeps a family and call through manual flight, reload an
     try t.expectEqualDeep(before, s.population.?.registry.read(h).?.*);
     try t.expectEqual(order, a.duty.job.order);
     try t.expectEqual(2, a.duty.seats);
-    try t.expectError(error.LandFirst, s.submit(.{ .owner = .map }));
+    try t.expectError(error.LandFirst, s.submit(.{ .owner = .use }));
     try s.submit(.{ .owner = .{ .move = .{ .lift = 1, .forward = 1, .yaw = s.owner.yaw } } });
     try s.step();
     try t.expect(s.population.?.registry.read(h).?.y > before.y);

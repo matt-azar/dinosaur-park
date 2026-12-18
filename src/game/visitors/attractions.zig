@@ -128,14 +128,31 @@ fn pick(s: *const Simulation, base: Vec) Vec {
     return scale(sum, 1 / count) - base;
 }
 
-pub fn balloonPosition(s: *const Simulation, lot: u32) ?[3]f64 {
+fn balloonAt(s: *const Simulation, lot: u32, now: u64) ?[3]f64 {
     const e = s.buildings.get(lot) orelse return null;
     const config = e.definition(s.catalog.?.data()).balloon orelse return null;
-    if (e.ready > s.time.tick) return null;
+    if (e.ready > now) return null;
     const at = pad(s, e);
     const f = e.flight orelse return at;
-    const offset = position(f, config.altitude, s.time.tick);
+    const offset = position(f, config.altitude, now);
     return .{ at[0] + offset[0], at[1] + offset[1], at[2] + offset[2] };
+}
+
+pub fn balloonPosition(s: *const Simulation, lot: u32) ?[3]f64 {
+    return balloonAt(s, lot, s.time.tick);
+}
+
+/// Drawing sits between the last two ticks, matching the owner camera.
+pub fn balloonShown(s: *const Simulation, lot: u32, alpha: f64) ?[3]f64 {
+    const now = balloonAt(s, lot, s.time.tick) orelse return null;
+    if (s.time.tick == 0 or alpha <= 0) return now;
+    const prev = balloonAt(s, lot, s.time.tick - 1) orelse return now;
+    const t = std.math.clamp(alpha, 0, 1);
+    return .{
+        prev[0] + (now[0] - prev[0]) * t,
+        prev[1] + (now[1] - prev[1]) * t,
+        prev[2] + (now[2] - prev[2]) * t,
+    };
 }
 
 pub fn canBoard(s: *const Simulation, lot: u32) bool {

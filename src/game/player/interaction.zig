@@ -316,6 +316,17 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
     }
 }
 
+/// Step off the basket onto nearby ground. The flight itself continues.
+pub fn alight(s: *Sim) void {
+    const p = &s.owner;
+    const yaw = p.yaw;
+    if (owner.startSpot(p.x, p.z, false) orelse owner.startSpot(p.x, p.z, true)) |spot| {
+        owner.place(s, spot[0], spot[2], yaw) catch owner.leaveLot(s);
+        return;
+    }
+    owner.leaveLot(s);
+}
+
 pub fn float(s: *Sim) void {
     const p = &s.owner;
     const e = s.buildings.get(p.lot) orelse return owner.leaveLot(s);

@@ -770,7 +770,7 @@ fn rides(mesh: *Mesh, sim: anytype, models: anytype, frame: Frame, reduced: bool
             continue;
         }
         if (def.balloon == null) continue;
-        const pos = air.balloonPosition(sim, e.id) orelse continue;
+        const pos = air.balloonShown(sim, e.id, frame.alpha) orelse continue;
         const base = Vec{ f(pos[0]), f(pos[1]), f(pos[2]) };
         const p = Pose{ .mesh = mesh, .base = base, .yaw = 0 };
         if (models == null or !try models.?.balloon(base)) {
@@ -794,7 +794,7 @@ fn rides(mesh: *Mesh, sim: anytype, models: anytype, frame: Frame, reduced: bool
     for (sim.visits.parties.items) |*p| {
         if ((p.phase != .serving and p.phase != .riding) or p.goal.service != .view or p.goal.lot == 0) continue;
         const i = sim.buildings.index(p.goal.lot) orelse continue;
-        const ride = air.balloonPosition(sim, p.goal.lot);
+        const ride = air.balloonShown(sim, p.goal.lot, frame.alpha);
         for (p.members[0..p.size], 0..) |m, member| {
             const seat = occupied[i];
             occupied[i] += 1;
@@ -816,7 +816,13 @@ fn rides(mesh: *Mesh, sim: anytype, models: anytype, frame: Frame, reduced: bool
                 yaw = f(at.yaw);
                 speed = at.speed;
             }
-            if (models != null and try models.?.guestAt(sim, id, base, yaw, f(speed))) continue;
+            if (models != null) {
+                const drawn = if (ride != null)
+                    models.?.passenger(sim.population.?.registry.handle(.guest, id) orelse continue, @import("people.zig").guest(sim, id), base, yaw)
+                else
+                    models.?.guestAt(sim, id, base, yaw, f(speed));
+                if (try drawn) continue;
+            }
             try visitorAt(mesh, frame, row, id, reduced, base, yaw, speed);
         }
     }

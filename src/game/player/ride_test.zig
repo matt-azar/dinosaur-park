@@ -59,7 +59,7 @@ test "drive parity balloon shares the family flight, stays outside the fabric an
     try t.expect(!rides.canBoard(s, 14));
     try t.expect(s.owner.y > pad[1] + 25);
     try t.expectError(error.WaitUntilLanding, s.submit(.{ .owner = .use }));
-    try t.expectError(error.ExitFirst, s.submit(.{ .owner = .map }));
+    try t.expectEqual(.balloon, s.owner.mode);
     const save = try s.checkpoint(t.allocator);
     defer t.allocator.free(save);
     try fixture.resumePark(s, save);
@@ -80,13 +80,15 @@ test "drive parity balloon shares the family flight, stays outside the fabric an
             try close(-pitch, camera.pitch);
         }
     }
+    try s.submit(.{ .owner = .map });
+    try t.expectEqual(.map, s.owner.mode);
+    try t.expect(s.owner.vehicle == null);
+    try t.expect(s.buildings.get(14).?.flight != null);
+    try t.expect(s.owner.y < pad[1] + 4);
     while (s.time.tick < end + 2) try s.step();
-    try t.expectEqual(.foot, s.owner.mode);
-    try close(s.owner.x, from.x);
-    try close(s.owner.z, from.z);
+    try t.expectEqual(.map, s.owner.mode);
     try t.expectEqual(pad, rides.balloonPosition(s, 14).?);
     try t.expect(s.visits.parties.items[0].phase != .riding);
-    try s.submit(.{ .owner = .map });
 }
 
 test "drive parity detached mechanics and security answer by name without abandoning the parked vehicle" {
@@ -575,4 +577,52 @@ test "drive parity the chase camera clears the exhibit beyond the ranger bay all
     m.open_v[i] = 1;
     controls.orient(s, &view);
     try t.expectApproxEqAbs(-p.chasePitch(), @as(f64, view.pitch), 0.001);
+}
+
+test "tab returns to the park view from a moving jeep" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .staff = .{ .role = .bus_depot, .count = 0 } });
+    const h = s.ops.at(29, 0).?.duty.person;
+    const car = s.population.?.registry.get(h).?;
+    put(car, 164, 120);
+    s.ops.find(h).?.duty.motor.yaw = 0;
+    s.ops.find(h).?.duty.motor.oriented = true;
+    try s.submit(.{ .owner = .{ .take = h } });
+    try t.expectEqual(.drive, s.owner.mode);
+    try s.submit(.{ .owner = .{ .move = .{ .forward = 1, .ticks = 45, .yaw = s.owner.yaw } } });
+    for (0..20) |_| try s.step();
+    try t.expect(@abs(s.owner.velocity) > 0.6);
+    try t.expectError(error.StopFirst, s.submit(.{ .owner = .use }));
+    try s.submit(.{ .owner = .map });
+    try t.expectEqual(.map, s.owner.mode);
+    try t.expect(s.owner.vehicle == null);
+}
+
+test "tab from a flying helicopter sets the owner down and the pilot flies it away" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try fixture.helipad(s);
+    const h = s.ops.at(id, 0).?.duty.person;
+    try s.submit(.{ .owner = .{ .take = h } });
+    try t.expectEqual(.fly, s.owner.mode);
+    const pad = s.population.?.registry.read(h).?.*;
+    var waited: u32 = 0;
+    while (waited < 80 and s.owner.rotor_wait != 0) : (waited += 1) try s.step();
+    try s.submit(.{ .owner = .{ .move = .{ .lift = 1, .ticks = 90, .yaw = s.owner.yaw } } });
+    for (0..45) |_| try s.step();
+    const airborne = s.population.?.registry.read(h).?.*;
+    try t.expect(airborne.y > pad.y + 4);
+    try t.expectError(error.LandFirst, s.submit(.{ .owner = .use }));
+    try s.submit(.{ .owner = .map });
+    try t.expectEqual(.map, s.owner.mode);
+    try t.expect(s.owner.vehicle == null);
+    try t.expect(s.owner.y < airborne.y - 2);
+    try t.expect(!manual.active(s, h));
+    const left = s.population.?.registry.read(h).?.*;
+    for (0..45) |_| try s.step();
+    const flown = s.population.?.registry.read(h).?.*;
+    try t.expect(std.math.hypot(flown.x - left.x, flown.z - left.z) > 1 or @abs(flown.y - left.y) > 0.5);
 }

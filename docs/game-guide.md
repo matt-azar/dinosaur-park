@@ -271,7 +271,7 @@ At Park HQ, press **F** at the desk in the right-hand office. The monitor shows 
 
 **Solitaire** uses draw-one Klondike. Click the deck or press **Space** to draw. Drag cards or click a card and its destination. Right-click a card to send it to the top row. **H** hints, **U** undoes and **F1** explains the rules. **F2** opens New Deal. Press **Enter** to confirm or **Escape** to keep the current hand. Park time stops while Solitaire is in front. Switching tools or walking away keeps your hand until you reload the island or leave the session.
 
-Use **E** for the controls or a job and **F** to board or get out when stopped. As a bus passenger, press **Tab** at any time to return to the park view. To continue on foot, press **F** at a stop.
+Use **E** for the controls or a job and **F** to board or get out when stopped. Press **Tab** at any time to return to the park view, including from a balloon, a moving vehicle or the helicopter. To continue on foot, press **F** after the vehicle stops or lands.
 
 In park view, click the body of a flying helicopter and choose **Fly it yourself**. Passengers and animals in the sling stay aboard. **Space** climbs and **Ctrl** or **C** descends. Press **H** to hand the rescue back to the pilot. You regain control when the call ends. Land and stop before stepping out. **G** arms the mounted gun. Point with the mouse and hold the left button to fire. **G** makes the gun safe again. See [the owner](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-owner.md) and [The Chase](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-story.md).
 
