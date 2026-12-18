@@ -106,7 +106,9 @@
     "src/world/world.zig",
     "src/world/world_grid.zig",
     "src/world/world_test.zig",
-    "tests/web_input.mjs"
+    "tests/web_input.mjs",
+    "src/game/survival/survival_sites.zig",
+    "src/game/simulation/saved_flags.zig"
   ],
   "risk": "architecture"
 }
