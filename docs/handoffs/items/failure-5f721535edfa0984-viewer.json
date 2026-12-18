@@ -3,7 +3,12 @@
   "goal": "Coordinate with Codex@dellpc-parity. Clean dev 5f721535edfa0984, Linux Zig 0.17.1. sdk=$(src/viewer/setup.sh) && zig build viewer -Doptimize=ReleaseFast -Dviewer-sdk=\"$sdk\" fails at src/game/survival/control_time.zig:62 (60000000000 to f32) and src/ui/management/camp_gear.zig:92 (?f32 vs ?f64).",
   "accept": "Verify the desktop viewer builds from the integrated parity changes. Keep fixes with item-142 owner while that claim is active.",
   "rank": 9,
-  "state": "open",
+  "state": "done",
   "needs": [],
-  "handoff": "docs/handoffs/failure-5f721535edfa0984-viewer.md"
+  "handoff": "docs/handoffs/failure-5f721535edfa0984-viewer.md",
+  "checkpoint": {
+    "revision": "d6f8f0ebd6eef5d852bbf7e5a2460e69c37daea2",
+    "checks": "Parity owner fixed both elapsed-time types in 1011a36a. Integrated Linux ReleaseFast viewer built with the native backend at d6f8f0eb and passed tests/edit.sh --viewer. See docs/handoffs/item-143.md."
+  },
+  "completed_by": "Codex@mjapc"
 }

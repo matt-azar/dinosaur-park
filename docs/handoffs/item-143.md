@@ -1,5 +1,5 @@
 # Distant scenery and terrain on Intel UHD
-Status: open
+Status: done
 
 ## Done
 Claim 6c42877b on dev. Stage 3 in d0c084a7 added a third index range for distant desktop Low rigid assets and a single-sampler color pass. Kept the original two ranges, glass and all animation paths. Shared the camp-gear compile diagnostics with item-142 in 44d4f1e5. Their fix is in 1011a36a. All changes here stay outside their files, including src/view.zig.
@@ -34,5 +34,7 @@ Ran `tests/edit.sh --viewer` with isolated native-backend executables for both c
 
 The initial integrated suite flagged a landing cursor assertion in src/presentation/edit.zig. Reproduced it on clean b870ad17 and logged failure-b870ad17e50db000-landing. The parity agent fixed it in bec4f989. At 9e4a173e, `zig build test -j1 --summary all` passed all nine steps with 841 tests executed and three test targets cached. The integrated Linux viewer compiled with ReleaseFast and the native backend. The WebAssembly compile check passed. The benchmark used the LLVM ReleaseFast viewer with the same renderer files on the fixed source snapshot.
 
+After the next parity integration at d6f8f0eb, the same suite passed 885 tests with three cached targets. Repeated the Linux build, WebAssembly compile check, 32 focused tests and `tests/edit.sh --viewer`. The two terrain patch sizes and terrain image difference matched the earlier trial. The final desktop semantic check passed at 77a79339. The reviewer independently verified 25,851 frame intervals with zero dropped simulation ticks and checked the three rounding corrections at 77a79339. The renderer files and scenery pack were unchanged since 9e4a173e.
+
 ## Left
-Record the final evidence review. The normal-size opening still misses the 1% low target and the larger opening still misses the 30 FPS average. No changes to resolution, pacing or simulation. No dellpc or macOS runtime was available here.
+The normal-size opening still misses the 1% low target and the larger opening still misses the 30 FPS average. No changes to resolution, pacing or simulation. No dellpc or macOS runtime was available here.

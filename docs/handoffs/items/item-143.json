@@ -3,34 +3,20 @@
   "goal": "Reduce Showcase Park GPU cost at 75% with conservative chunk updates and distant rigid meshes. Coordinate with item-142 by keeping out of src/view.zig, src/world, gameplay and comparison files.",
   "accept": "Check captures, edited terrain, frame times and model and terrain triangle counts on Intel UHD. Preserve all parity edits.",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [
     "mjapc"
   ],
   "handoff": "docs/handoffs/item-143.md",
-  "mode": "manual",
-  "owner": "Codex@mjapc",
-  "paths": [
-    "src/presentation/models.zig",
-    "src/presentation/distant_scenery.zig",
-    "src/presentation/terrain.zig",
-    "src/presentation/rendering/terrain_chunks.zig",
-    "src/presentation/rendering/gpu.zig",
-    "src/presentation/rendering/mesh.zig",
-    "src/presentation/rendering/model_gpu.zig",
-    "src/presentation/rendering/gpu_buffer.zig",
-    "tools/standalone/art/scenery_lods.py",
-    "tools/environment/simplify.py",
-    "data/scenery.dpz",
-    "docs/perf/mjapc-scenery.md",
-    "docs/perf/standalone.md",
-    "src/viewer/shaders/model.frag",
-    "src/viewer/shaders/build.py"
-  ],
   "risk": "graphics",
-  "next": "Record independent review and close the two resolved parity diagnostics.",
   "checkpoint": {
-    "revision": "9e4a173e9d72949062ffefe37789763ef9907458",
-    "checks": "841 integrated tests passed with three cached targets. 30 focused checks, Linux viewer, WASM compile, pack, edit, shaders and 31 stills passed. Verified 25,851 live intervals, 36.3 FPS opening at 941x1030, 19.9 FPS at 1412x1545. Review corrections rechecked."
-  }
+    "revision": "77a7933960f4bce2c32477cbe0fd24c7bbaa620e",
+    "checks": "ReleaseFast Intel UHD results in d6f8f0eb with reviewed rounding in 77a79339. 25,851 frames, no dropped ticks. Opening 32.3 to 36.3 FPS at 941x1030 and 20.1 to 19.9 at 1412x1545. 31 views, 59-list bake, 885 integrated tests at d6f8f0eb with three cached targets, 32 targeted tests, live editor and Linux/WebAssembly compiles passed. Desktop semantic check at 77a79339 passed."
+  },
+  "review": {
+    "by": "Codex@mjapc-scenery-review",
+    "summary": "Found missing tower supports and unused prop lists. Corrected in 9e4a173e. Verified the final pack, restored tower and platform levels, stable water readbacks, seven unchanged higher-preset views and all 25,851 intervals. Rounding corrections checked in 77a79339. No blockers.",
+    "revision": "77a7933960f4bce2c32477cbe0fd24c7bbaa620e"
+  },
+  "completed_by": "Codex@mjapc"
 }
