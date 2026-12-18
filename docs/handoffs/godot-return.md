@@ -1,6 +1,6 @@
 # Dinosaur Park 0.5.0: Godot draws, Zig runs the game
 
-Status: open (waiting on Matt's decisions at the end)
+Status: open (Matt's decisions recorded below; the showcase trial runs on branch `godot-showcase-trial`)
 
 Plan only. No game code has changed. Written by Claude@cloud-bybfyz on December 18, 2026, from a read-only review of Godot 0.3.1 (`shipping/godot`, 0ac406c5) and Dinosaur Park 0.4.0-beta.1 (dev), with the [render comparison](godot-render-comparison.md) folded in.
 
@@ -146,7 +146,19 @@ Costs are rough agent-days. Each milestone ends at a gate. Gates marked Matt nee
 - The interface stays Zig's. It was matched to 0.3.1 key by key, and rebuilding it in Godot controls would be the largest single cost for no gain.
 - The release bar in G6, and the 10% triangle and frame-time margins in G1 and G3.
 
-## Decisions for Matt
+## Matt's decisions (2026-12-18, 20:24 UTC)
+
+Settled in the Claude project's main channel. The list he answered had six items: the seven below without the simulation release bar.
+
+1. **Reading confirmed.** "Combined" means the Zig game drawn by Godot in 0.3.1's look.
+2. **Pause** the Zig renderer and packaging items 77, 84, 97, 119, 148 and 149. Yes.
+3. **No pass bar for the trial.** Matt changed this one: the trial (M1) has no pass-or-fail bar and no automatic fallback to a full 0.3.1 return. Run it, report, and Matt decides the next step. The G1 numbers above are kept only as measurements to report.
+4. **Zoom:** keep 0.4.0's far zoom with fixed draw distances.
+5. **Browser:** keep today's Zig browser build until the desktop version ships.
+6. **The simulation release bar (G6):** not decided yet.
+7. **Geonomos:** no agent time until 0.5.0 ships.
+
+## Decisions for Matt (as first proposed)
 
 1. **Confirm the reading:** 0.5.0 is the Zig game drawn by Godot in 0.3.1's look, not 0.3.1's GDScript game with Zig parts added.
 2. **Pause now** the Zig renderer and packaging items 77, 84, 97, 119, 148 and 149, since Godot replaces that work (recommended).
