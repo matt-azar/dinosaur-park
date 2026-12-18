@@ -263,6 +263,7 @@ pub const Recommendation = union(enum) {
     campaign: @import("../economy/marketing.zig").Audience,
     launch: u16,
     mascot: u16,
+    paths,
 
     pub fn label(self: Recommendation) Text {
         return switch (self) {
@@ -280,6 +281,7 @@ pub const Recommendation = union(enum) {
                 .goals => "Goals",
             },
             .build => "Build",
+            .paths => "Lay paths",
             .open => "Open park",
             .price => |p| if (p.kind == null) "Set price" else "Set to fair",
             .staff => "Employ",

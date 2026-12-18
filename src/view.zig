@@ -2220,6 +2220,7 @@ pub const Scene = struct {
                 self.overviewMode();
                 _ = try self.activate(dest);
             },
+            .paths => _ = try self.activate(.{ .category = .paths }),
             .build => |index| _ = try self.activate(.{ .dev = .{ .show = @intCast(index) } }),
             .release => |index| _ = try self.activate(.{ .dev = .{ .place = @intCast(index) } }),
         }

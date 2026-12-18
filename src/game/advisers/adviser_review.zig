@@ -131,11 +131,13 @@ fn demand(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     }
     if (bill.commuters > 0 or bill.hotel > 0) housing(s, l, &bill);
     @import("adviser_services.zig").survey(s, l, &stats);
+    const offers = @import("adviser_services.zig").comfort(s, l, &stats);
     if (totals.recent_count >= 10) {
         const Report = @import("../visitors/visitor_feedback.zig").Report;
         const hints = (Report{ .tick = s.time.tick, .due = s.time.tick + 1, .staff = 2, .summary = stats }).advice();
         for (hints.rows[0..hints.len]) |hint| {
             if (hint.stars < 0.1) continue;
+            if ((hint.problem == .crowds and offers.crowd) or (hint.problem == .rain and offers.shelter)) continue;
             var detail: [128]u8 = undefined;
             l.add(.needs, @backingInt(hint.problem), if (hint.stars >= 0.4) 2 else 1, .{}, .{ .panel = .feedback }, 0, "Guests lose about {d:.1} stars here. {s}", .{ hint.stars, stats.remedy(hint.problem, &detail) });
         }
@@ -401,7 +403,7 @@ pub fn execute(s: *Simulation, item: *const advice.Card, id: u64) anyerror!void 
     defer arena.deinit();
     var planting: trees.Plan = undefined;
     const action: command.Action = switch (item.action) {
-        .none, .panel, .build, .release => return error.NoDirectAction,
+        .none, .panel, .build, .release, .paths => return error.NoDirectAction,
         .open, .close => .{ .open = item.action == .open },
         .fence_repair => .{ .edit = try safety.repairPlan(s, item, arena.allocator()) },
         .upgrade => |q| .{ .edit = try @import("../visitors/visitor_fence.zig").upgradePlan(s, q, arena.allocator()) },

@@ -379,4 +379,14 @@ test "research-story Show me and panel choices work in the office and Park Manag
         }
         _ = try scene.activate(.close);
     }
+    @import("../game/advisers/adviser_survey_test.zig").reviews(s, .crowded, 10);
+    for (s.visits.feedback.reviews[0..50]) |*entry| entry.parts.crowding = -0.06;
+    const cards = advice.list(s, .dave);
+    const card = for (cards.items()) |*item| {
+        if (item.issue == .crowd) break item;
+    } else return error.MissingCrowd;
+    const cash = s.economy.?.cash;
+    _ = try scene.activate(.{ .counsel = .{ .accept = counsel.Offer.from(card) } });
+    try t.expect(scene.editor.active and scene.tools == null);
+    try t.expectEqual(cash, s.economy.?.cash);
 }

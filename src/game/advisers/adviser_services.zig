@@ -168,3 +168,103 @@ pub fn transit(s: *const Sim, list: *advice.List, stats: *const Summary, bill: *
     }
     list.scored(.needs, key, if (percent >= 0.2) 2 else 1, percent * 10, at, .{ .build = kind }, price, "{d:.0}% of guests waited for a bus that never came.{s} Build a Bus Depot near those stops.", .{ percent * 100, trouble.text() });
 }
+
+const outings = @import("../visitors/visitor_outings.zig");
+const Spot = struct {
+    target: advice.Target,
+    guests: u16,
+};
+
+/// Pick the public path nearest each block's center, then rank blocks by
+/// visible guests plus 0.02 per path cell. Use the overlay's live count so
+/// the answer still matches its map on a paused admission or after loading.
+pub fn busiest(s: *const Sim, uncovered: bool) ?Spot {
+    const map = &park.world.get().map;
+    const side = outings.blocksPerSide();
+    const size = outings.block_side;
+    const Block = struct { paths: u16 = 0, distance: u16 = std.math.maxInt(u16), cell: u32 = 0 };
+    const blocks = s.allocator.alloc(Block, side * side) catch return null;
+    defer s.allocator.free(blocks);
+    @memset(blocks, .{});
+    const counts = s.allocator.alloc(u16, blocks.len) catch return null;
+    defer s.allocator.free(counts);
+    outings.countBlocks(s, side, counts);
+    const width: usize = @intCast(map.n);
+    for (map.flags, 0..) |flags, index| {
+        if (flags & park.map.PATH == 0) continue;
+        const x = index % width;
+        const z = index / width;
+        const block = &blocks[z / size * side + x / size];
+        block.paths += 1;
+        if (map.reach[index] == 0 or !map.isVisitorCell(@intCast(x), @intCast(z))) continue;
+        const dx = @as(i32, @intCast(x % size)) - size / 2;
+        const dz = @as(i32, @intCast(z % size)) - size / 2;
+        const dist: u16 = @intCast(dx * dx + dz * dz);
+        if (dist >= block.distance) continue;
+        block.distance = dist;
+        block.cell = @intCast(index);
+    }
+    var best: u32 = 0;
+    var spot: ?Spot = null;
+    outer: for (blocks, counts) |block, guests| {
+        if (block.distance == std.math.maxInt(u16)) continue;
+        const score = @as(u32, guests) * 50 + block.paths;
+        if (score <= best) continue;
+        const target = advice.Target{ .kind = .cell, .id = block.cell };
+        if (uncovered) {
+            const at = target.position(s) orelse continue;
+            for (s.buildings.rows.items) |lot| {
+                const b = lot.definition(s.catalog.?.data());
+                if (lot.broken or lot.ready > s.time.tick or (b.kind != .shelter and b.kind != .resort and b.serves != .meal)) continue;
+                if (distanceSquared(s, lot, at[0], at[1]) <= 20 * 20) continue :outer;
+            }
+        }
+        best = score;
+        spot = .{ .target = target, .guests = guests };
+    }
+    return spot;
+}
+
+pub const Comfort = struct { crowd: bool = false, shelter: bool = false };
+
+/// Specific remedies replace generic feedback links only when a reachable
+/// target and the corresponding tool are both available.
+pub fn comfort(s: *const Sim, list: *advice.List, stats: *const Summary) Comfort {
+    var offered = Comfort{};
+    if (stats.count < 10) return offered;
+    const data = s.catalog.?.data();
+    const loss = -5 * stats.parts.crowding;
+    if (loss >= 0.1) {
+        if (busiest(s, false)) |here| {
+            list.scored(.crowd, 0, 1, loss * 5, here.target, .paths, 0, "Crowding costs us {d:.1} stars. The busiest paths have {d} visitors in a 32 m square. Widen these paths or spread the attractions out.", .{ loss, here.guests });
+            offered.crowd = true;
+        }
+    }
+    const weather = -5 * stats.parts.weather;
+    if (weather >= 0.1) shelter: {
+        if (s.research) |*r| r.checkUnlock(data, "shelter") catch break :shelter;
+        const kind = lotKind(data, "shelter") catch break :shelter;
+        const here = busiest(s, true) orelse break :shelter;
+        list.scored(.needs, 301, 1, weather * 5, here.target, .{ .build = kind }, data.buildings[kind].cost, "{d:.0}% of guests got soaked, costing {d:.1} stars. There is no shelter, restaurant or resort within 20 m of these paths. Build a Storm Shelter nearby.", .{ 100 * f(stats.said(.storm)) / f(stats.count), weather });
+        offered.shelter = true;
+    }
+    const share = f(stats.said(.queue)) / f(stats.count);
+    if (share >= 0.08) tour: {
+        const kind = lotKind(data, "tour_station") catch break :tour;
+        if (s.research) |*r| r.checkUnlock(data, "tour_station") catch break :tour;
+        var worst: u32 = 0;
+        var line: u32 = 0;
+        for (s.buildings.rows.items) |lot| {
+            if (lot.kind != kind or lot.ready > s.time.tick or lot.broken) continue;
+            var waiting: u32 = 0;
+            for (s.visits.parties.items) |party| {
+                if (party.phase == .queuing and party.goal.lot == lot.id) waiting += party.size;
+            }
+            if (worst != 0 and waiting <= line) continue;
+            worst = lot.id;
+            line = waiting;
+        }
+        if (worst != 0) list.scored(.needs, 302, 1, share * 5, .{ .kind = .building, .id = worst }, .{ .build = kind }, data.buildings[kind].cost, "{d:.0}% of guests waited too long for a tour. Waiting at this station now: {d}. Open a second Safari Tour Station on the track.", .{ 100 * share, line });
+    }
+    return offered;
+}

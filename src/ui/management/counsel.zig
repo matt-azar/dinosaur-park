@@ -56,7 +56,7 @@ pub const Action = union(enum) {
     launch: market.Item,
     mascot: u16,
 };
-pub const Effect = union(enum) { none, focus, ask, go: [2]f64, panel: advice.Panel, build: u16, release: u16 };
+pub const Effect = union(enum) { none, focus, ask, paths, go: [2]f64, panel: advice.Panel, build: u16, release: u16 };
 
 const bindings = @import("../bindings.zig");
 pub fn ask(ui: *Ui, s: *Sim, text: Text, x: f64, z: f64, keys: *const bindings.Set) !void {
@@ -112,6 +112,7 @@ pub fn click(ui: *Ui, s: *Sim, action: Action) !Effect {
             switch (item.action) {
                 .panel => |p| return .{ .panel = p },
                 .build => |idx| return .{ .build = idx },
+                .paths => return .paths,
                 .release => |i| return .{ .release = i },
                 else => try s.submit(.{ .adviser = .{ .accept = key } }),
             }

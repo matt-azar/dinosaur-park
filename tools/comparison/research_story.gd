@@ -339,6 +339,13 @@
 		mgr._amenities(needs,{"no_drink":share,"far_seat":share})
 		check.call("need "+str(share), needs.size()==(0 if share<0.12 else 2))
 		print("PROBE needs ",share," ",needs)
+	for penalty in [0.09,0.10,0.24]:
+		var comfort:Array[Dictionary]=[]
+		mgr._comfort_and_crowds(comfort,{"storm":0.4},{"Crowding":penalty,"Weather":penalty})
+		var crowded:=comfort.filter(func(row):return row["id"]=="crowding")
+		check.call("crowd "+str(penalty),crowded.size()==(0 if penalty<0.1 else 1))
+		print("PROBE comfort ",penalty," ",comfort)
+	print("PROBE crowd ",mgr.ask("Is it too crowded in here?")["text"])
 	Game.visitors.clear()
 	var visitors_by_value: Array[Vector2]=[]
 	for j in 20:

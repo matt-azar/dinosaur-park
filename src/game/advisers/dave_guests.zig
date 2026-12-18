@@ -105,7 +105,7 @@ fn reviews(s: *const Sim, e: *Exchange) void {
 fn linkService(s: *const Sim, e: *Exchange, medical: bool) void {
     const cards = advice.list(s, .dave);
     for (cards.items()) |*item| {
-        if (item.issue != .needs or item.action != .build or item.key == 300) continue;
+        if (item.issue != .needs or item.action != .build or item.key >= 300) continue;
         const def = &s.catalog.?.data().buildings[item.action.build];
         if ((def.kind == .clinic) != medical) continue;
         e.advice = item.id();
@@ -140,7 +140,23 @@ fn needs(s: *const Sim, e: *Exchange) void {
         }
     }
     if (e.intent == .crowding) {
-        e.add("There are {d} guests queuing. The longest current wait is {d} game seconds. {d} reviews mention crowds. Widen the busiest path, open parallel routes or add a second service nearby.", .{ queue, longest, s.visits.feedback.summary().said(.crowded) });
+        const path_count: f64 = @floatFromInt(@max(8, s.visits.reachable.items.len));
+        const density = @as(f64, @floatFromInt(s.visits.count())) / path_count;
+        e.add("We have {d:.1} guests per path tile. They start to mind above 2.5. ", .{density});
+        if (@import("adviser_services.zig").busiest(s, false)) |here| {
+            e.add("The busiest paths have {d} guests in a 32 m square. ", .{here.guests});
+            e.target = here.target;
+        }
+        const stats = s.visits.feedback.summary();
+        const percent = 100 * @as(f64, @floatFromInt(stats.said(.crowded))) / @as(f64, @floatFromInt(@max(1, stats.count)));
+        if (percent >= 3) {
+            e.add("{d:.0}% of recent guests complained of crowds. Widen paths or spread out attractions. ", .{percent});
+        } else if (density <= 2.5) e.add("Crowding is not hurting us. ", .{});
+        e.add("Guests queuing: {d}. Longest current wait: {d} game seconds.", .{ queue, longest });
+        const cards = advice.list(s, .dave);
+        for (cards.items()) |*item| {
+            if (item.issue == .crowd) e.advice = item.id();
+        }
         return;
     }
     e.add("Among {d} guests, {d} are hungry, {d} thirsty, {d} tired and {d} need a restroom. Place stalls, benches and toilets along busy paths so nobody has to walk more than 90 m for service.", .{ s.visits.count(), hungry, thirsty, tired, restroom });

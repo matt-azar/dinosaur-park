@@ -368,6 +368,21 @@ test "research-story Dave reads reviews, live casualties, and the open clinic li
     try contains((try p.ask("What are people moaning about?")).answer.text(), "8 mention the ticket price");
     try contains((try p.ask("How is our reputation?")).answer.text(), "Reputation is");
     try contains((try p.ask("Has anyone been killed?")).answer.text(), "No guest has been killed");
+    var detail: [96]u8 = undefined;
+    try contains((try p.ask("How many guests do we have?")).answer.text(), try std.fmt.bufPrint(&detail, "{d} guests are here now", .{s.visits.count()}));
+    @import("adviser_survey_test.zig").reviews(s, .crowded, 10);
+    for (s.visits.feedback.reviews[0..50]) |*entry| {
+        entry.parts.crowding = -0.04;
+        entry.parts.dinosaurs = 0.45;
+        entry.parts.amenities = 0.2;
+        entry.parts.value = 0.1;
+    }
+    const busy = try p.ask("Is it too crowded in here?");
+    try contains(busy.answer.text(), "20% of recent guests");
+    try contains(busy.answer.text(), "per path tile");
+    try contains(busy.answer.text(), "32 m square");
+    try t.expect(busy.target.kind == .cell and busy.advice != 0);
+    try t.expectEqual(.paths, advice.find(s, busy.advice).?.action);
     const medical = @import("../staff/dispatch_medical.zig");
     const first = s.visits.parties.items[0].members[0].handle;
     const second = s.visits.parties.items[1].members[0].handle;

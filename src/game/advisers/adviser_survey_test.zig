@@ -576,3 +576,58 @@ test "research-story Paula visits an uncomfortable animal, talks on foot, return
     try t.expect(!s.population.?.registry.contains(paula));
     try @import("../staff/operations.zig").validate(s);
 }
+
+test "research-story Dave sends crowds, storms and long queues to the right public path" {
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    const m = &park.world.get().map;
+    const spot = m.cellCenter(57, 28);
+    const g = park.guests;
+    for (s.visits.parties.items) |*party| {
+        for (party.people()) |person| {
+            const row = person.row(&s.visitors);
+            row[g.SX] = spot.x;
+            row[g.SZ] = spot.z;
+            row[g.FLAGS] = @floatFromInt(g.IN_PARK);
+        }
+    }
+    const surveyor = @import("adviser_services.zig");
+    const peak = surveyor.busiest(s, false).?;
+    const pos = peak.target.position(s).?;
+    try t.expectEqual(s.visits.count(), peak.guests);
+    try t.expect(@floor(pos[0] / 32) == 3 and @floor(pos[1] / 32) == 1);
+    try t.expect(m.flags[peak.target.id] & park.map.PATH != 0 and m.reach[peak.target.id] != 0);
+    var l = advice.List{ .role = .dave, .state = &s.advisers, .tick = s.time.tick };
+    var stats = Summary{ .count = 50 };
+    stats.parts.crowding = -0.018;
+    stats.parts.weather = -0.018;
+    const station = try records.typeIndex(data, "tour_station");
+    const first = try s.buildings.add(t.allocator, data, station, .{ .x = 10, .z = 10 }, 0);
+    const next = try s.buildings.add(t.allocator, data, station, .{ .x = 30, .z = 10 }, 0);
+    s.time.tick = @max(s.time.tick, s.buildings.get(next).?.ready);
+    const ahead = &s.visits.parties.items[0];
+    ahead.phase = .queuing;
+    ahead.goal.lot = next;
+    ahead.queued = s.time.tick;
+    stats.thoughts[@backingInt(@as(Thought, .queue))] = 3;
+    _ = surveyor.comfort(s, &l, &stats);
+    try t.expectEqual(0, l.len);
+    stats.parts.crowding = -0.02;
+    stats.parts.weather = -0.02;
+    stats.thoughts[@backingInt(@as(Thought, .queue))] = 4;
+    const offer = surveyor.comfort(s, &l, &stats);
+    try t.expect(offer.crowd and offer.shelter);
+    const crowd = find(&l, .crowd).?;
+    try t.expectEqual(peak.target, crowd.target);
+    try t.expectEqual(.paths, crowd.action);
+    try t.expectEqual(0.5, crowd.score);
+    try t.expectEqual(try records.typeIndex(data, "shelter"), known(&l, 301).?.action.build);
+    try t.expectEqual(peak.target, known(&l, 301).?.target);
+    const waiting = known(&l, 302).?;
+    try t.expect(waiting.target.id == next and waiting.target.id != first and waiting.action.build == station);
+    const shelter = try s.buildings.add(t.allocator, data, try records.typeIndex(data, "shelter"), .{ .x = 57, .z = 25 }, 0);
+    s.time.tick = @max(s.time.tick, s.buildings.get(shelter).?.ready);
+    if (surveyor.busiest(s, true)) |other| try t.expect(other.target.id != peak.target.id);
+}
