@@ -129,7 +129,7 @@ pub fn airborne(b: *const Batch, i: usize, base: Vec, yaw: f32, alpha: f64) Flig
     const fall = &p.impact;
     const lag = (alpha - 1) * @import("../integration/clock.zig").TICK;
     const t = @max(0, a.elapsed + lag);
-    const left = @max(0, a.span - t);
+
     const scale = p.growth.build * (0.4 + 0.6 * d.growth);
     if (fall.fall != .none) {
         const seconds = @max(0, fall.elapsed + lag);
@@ -148,19 +148,53 @@ pub fn airborne(b: *const Batch, i: usize, base: Vec, yaw: f32, alpha: f64) Flig
             .stroke = if (limp) 0 else f(0.45 + 0.35 * @sin(flap * 5)),
         };
     }
+    return takeoff(&park.world.get().map, base, yaw, a.span, t, d.number, scale);
+}
+
+fn takeoff(m: *const park.map.Map, base: Vec, yaw: f32, span: f64, t: f64, number: f64, scale: f64) Flight {
+    const left = @max(0, span - t);
     const lift = 1 - smooth((t - 1.8) / 3) + 1 - smooth((left - 1.8) / 3);
     const effort = @min(1, lift);
-    const beat = @sin(0.9 * t + 1.4 * (wingTime(t) + wingTime(a.span) - wingTime(left)) + @mod(d.number, 7));
-    const ground = 1 - smooth(@min(t, left) / 1.5);
-    const offset = scale * ground * @max(0.85, 0.25 - beat * 2.2);
-    return .{
+    const beat = @sin(0.9 * t + 1.4 * (wingTime(t) + wingTime(span) - wingTime(left)) + @mod(number, 7));
+    // The walking GLB starts at the feet and the gliding GLB at the chest.
+    // Keep the chest at its standing height at either end of the arc. A
+    // downstroke near the ground must shorten without lifting the whole body.
+    const ground = 1 - smooth(@min(t, left) / 1.8);
+    var bird = Flight{
         .kind = .quetzalcoatlus,
-        .position = geo.add(base, .{ 0, f(offset), 0 }),
+        .position = geo.add(base, .{ 0, f(1.814 * scale * ground), 0 }),
         .yaw = yaw,
         .pitch = f(-0.25 * (1 - smooth(left / 3.6)) - 0.12 * (1 - smooth(t / 2.4))),
         .scale = f(scale),
         .stroke = f(beat * (0.18 + 2.02 * effort)),
     };
+    // Bank parallel to the hillside until the full span clears it. Check
+    // each tip in the rolled frame so a bank on either side clips neither
+    // the leading nor trailing edge. No simulation or capture state changes.
+    const y = @max(m.water_level, m.roadY(base[0], base[2]));
+    const near = 1 - smooth(((bird.position[1] - y) / scale - 2) / 4);
+    if (near == 0) return bird;
+    const half = bird.halfSpan() * bird.scale;
+    const l = geo.local(base, yaw, .{ -half, 0, -bird.scale });
+    const r = geo.local(base, yaw, .{ half, 0, -bird.scale });
+    const slope = (@max(m.water_level, m.roadY(r[0], r[2])) - @max(m.water_level, m.roadY(l[0], l[2]))) / (2 * half);
+    bird.roll = f(near * std.math.atan(std.math.clamp(slope, -0.48, 0.48)));
+    const rear = geo.local(base, yaw, .{ 0, 0, -2.8 * bird.scale });
+    const front = geo.local(base, yaw, .{ 0, 0, 2.8 * bird.scale });
+    const grade = (@max(m.water_level, m.roadY(front[0], front[2])) - @max(m.water_level, m.roadY(rear[0], rear[2]))) / (5.6 * scale);
+    bird.pitch -= f(near * std.math.atan(std.math.clamp(grade, -0.48, 0.48)));
+    const body = bird.transform();
+    for ([_]f32{ -1, 1 }) |sign| {
+        const tip = bounds.point(body, .{ sign * bird.halfSpan(), -0.34, -1.05 });
+        const surface = @max(m.water_level, m.roadY(tip[0], tip[2]));
+        // On a pitched approach, lowering the tip also moves it along
+        // the slope. Measure that change in clearance in shoulder space.
+        const down = geo.sub(tip, body[4..7].*);
+        const below = @max(m.water_level, m.roadY(down[0], down[2]));
+        const gain = @max(scale * 0.5, body[5] + below - surface);
+        bird.stroke = @max(bird.stroke, @min(2.2, f((surface - tip[1]) / gain)));
+    }
+    return bird;
 }
 
 /// A second bird, when present, glides down four seconds after the first.
@@ -207,4 +241,51 @@ test "a wing rotates at the shoulder, keeping its full reach and intended vertic
             try std.testing.expectApproxEqAbs(@as(f32, 4.3), @sqrt(geo.dot(reach, reach)), 1e-5);
         }
     }
+}
+
+test "the actual pterosaur skin clears both banks and keeps a steady chest through launch and landing" {
+    const t = std.testing;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(t.io, "assets/standalone/wildlife/pterosaur_flight.glb", a, .limited(16 * 1024 * 1024));
+    var model = try @import("../core/assets/glb.zig").parse(a, bytes);
+    try fit(a, &model);
+    var m: park.map.Map = undefined;
+    m.init();
+    defer m.deinit();
+    m.water_level = -32;
+    var minimum: f64 = 100;
+    for ([_]f32{ 0, -14.4, 14.4 }) |h| {
+        m.field = .{ .n = 1, .cell = 64, .heights = &.{ -h, h, -h, h } };
+        for ([_]f32{ 0, 0.78, -1.57 }) |yaw| {
+            for ([_]f64{ 0.4, 1.1 }) |scale| {
+                for ([_]f64{ 1, 3, 5 }) |number| {
+                    var last: ?Flight = null;
+                    for (0..181) |frame| {
+                        const seconds = @as(f64, @floatFromInt(frame)) / 20;
+                        const altitude = 22 * smooth(seconds / 4.8) * smooth((9 - seconds) / 4.8);
+                        const bird = takeoff(&m, .{ 32, f(altitude), 32 }, yaw, 9, seconds, number, scale);
+                        try t.expect(@abs(bird.stroke) <= 2.201);
+                        if (last) |previous| {
+                            try t.expect(@abs(bird.stroke - previous.stroke) < 0.29);
+                            if (seconds < 1.8) try t.expect(bird.position[1] >= previous.position[1]);
+                            if (seconds > 7.2) try t.expect(bird.position[1] <= previous.position[1]);
+                        }
+                        last = bird;
+                        if (frame % 5 != 0 or altitude > 6 * scale) continue;
+                        const body = bird.transform();
+                        const joints = bird.joints();
+                        for (model.vertices) |v| {
+                            const tip = bounds.point(joints[v.joints[1]], v.position);
+                            const at = bounds.point(body, geo.add(v.position, geo.mul(geo.sub(tip, v.position), v.weights[1])));
+                            minimum = @min(minimum, at[1] - m.roadY(at[0], at[2]));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    std.debug.print("PTEROSAUR wing and body clearance {d:.2} cm\n", .{minimum * 100});
+    try t.expect(minimum >= 0);
 }

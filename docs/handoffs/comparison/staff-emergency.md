@@ -26,7 +26,39 @@ python3 tools/comparison/reference.py "$reference" --probe tools/comparison/staf
 zig test -j3 -lc -lSDL3 src/ui/clay/layout.c --dep content --dep park --dep sdl -Mroot=src/unit.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig -Msdl=src/web/sdl.zig --test-filter 'staff response' --test-filter 'operations staff reductions' --test-filter 'retracting' --test-filter 'notice ring'
 ```
 
-The focused pass completed 54 tests. The additional staff checks include a goat through pickup, mid-drive save, delivery and loss of its destination. They also include a lost employee and a replacement, late medical calls on equivalent parties, exact illness risk factors and a patient waiting through a flight or carry. The coverage test sets the water, carry and foray fields directly and uses a real gate edit. The ordinary, heart and mauling failure tests advance the response clock to force a miss independently of local travel times.
+The expanded focused pass completed 63 tests. The additional staff checks include a goat through pickup, mid-drive save, delivery and loss of its destination. They also include a lost employee and a replacement, late medical calls on equivalent parties, exact illness risk factors and a patient waiting through a flight or carry. The coverage test sets the water, carry and foray fields directly and uses a real gate edit. The ordinary, heart and mauling failure tests advance the response clock to force a miss independently of local travel times.
+
+## Continuous emergency replay
+
+[The operations replay](../../../tools/comparison/staff_emergency.zig) uses the normal 128-cell island, seed 12345, and the scheduled commands in `examples/operations.json`. It controls incident timing so the same staff shifts, road cut, breach and heart emergency can be replayed. These timings refer to the Zig fixture at 15 ticks per second. The original scenarios run on different islands and clocks.
+
+```sh
+scratch=$(mktemp -d)
+mkdir "$scratch/ready" "$scratch/relief"
+python3 tools/comparison/probe.py tools/comparison/staff_emergency.zig "$scratch/incident" -O Debug
+"$scratch/incident" "$scratch/ready"
+"$scratch/incident" "$scratch/relief" handover
+```
+
+At tick 1,100 rehiring the second cleaner added $80 to salaries. Eighteen employees filled twelve lodge beds and three double rooms. The first close booked $5,590 in salaries, $240 in rent and no transport expense. Cleaner 9216 handed over to 9217 at tick 3,652 and took the post back at 7,255. The changes ran 16 and 19 ticks late. The post stayed occupied. The employee prompt named Victor Kealoha. Talking twice emitted `worker_fresh` and `worker`, each with 120 seconds of encouragement remaining. Those are playback cues. Audio quality needs a separate listening check.
+
+Both runs removed a road, verified that the link between stops 32 and 33 disappeared, and restored it. Each broke the same fence panel, sedated the animal in the open enclosure, and gave a member of a party a critical heart complaint. One medical entry appeared in the history without an on-screen warning. The checkpoints preserve each assignment. The figures below are ticks after the fence broke.
+
+| Phase | Ranger at post | Ranger changing shift |
+| --- | ---: | ---: |
+| Medical assignment | 1 | 1 |
+| Ranger assignment | 1 | 408 |
+| Fence assignment | 48 | 3 |
+| Guard reached patient | 220 | Already safe on repair |
+| Two people boarded buggy | 557 | 518 |
+| Treatment completed | 663 | 620 |
+| Fence restored and dinosaur safe | 705 | 431 |
+| Expired jobs | 0 | 0 |
+| Work charged | $230 | $230 |
+
+The relief run closed the gap 23 ticks after assigning a ranger, before contact. The contained animal needed no pickup or rescue credit. Both runs compared the uninterrupted recovery with the same commands after restoring the assigned orders. Final digests agreed in each pair. For visual review use `shift.save`, `reply.save`, `cut.save`, `emergency.save`, `dispatched.save`, `ranger.save` (first run), `medic.save` and `recovered.save`. The probe prints live positions for camera placement.
+
+The separate Showcase replay in [staff.zig](../../../tools/comparison/staff.zig) tracked the ranger through a gate to treatment and back through the gate to the garage. The return took 915 ticks and covered 419.29 m with no visible step over 0.734 m. An idle vehicle used to disappear into the garage while still outside it. The two-bay rotation checks covered eight ranger and eight maintenance handbacks. Opposing maintenance orders passed both constrained crossings, clearing six people by more than one meter. Severing the remaining route produced the single expected interruption.
 
 ## Showcase maintenance route cost
 
