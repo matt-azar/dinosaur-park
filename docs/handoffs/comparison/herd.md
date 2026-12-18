@@ -10,7 +10,7 @@ Part of item-142. Reference is Dinosaur Park 0.3.1 at 0ac406c5. The original log
 
 - Restored parent defense of a nest or young animal, familiar companions, pack hunting and signaling, separate sparring and fighting, reserve bands that move and split while retaining calves, and reasons an animal cannot breed.
 - Rechecked reach at giant trees, foliage and pasture use, fish reserves, wading and forays. A giant tree spectacle now requires a tall browser actually feeding. The visitor score for a flyer carrying prey requires a real kill in transit.
-- Danger, shelter and relief decisions use actual access. A grazer approaching critical thirst can ignore a second-hand alarm or a nearby patrol while still fleeing a direct chase. A ranger can wait through a carry or flight and treat a swimmer from its own exhibit’s bank.
+- Danger, shelter and relief decisions use actual access. A thirsty grazer still flees a nearby patrol and a second-hand alarm, matching 0.3.1. Nerve only shortens the sight radius. A ranger can wait through a carry or flight and treat a swimmer from its own exhibit’s bank.
 
 ## Measured
 
@@ -98,7 +98,9 @@ The original runs and the standalone comparison used a 192-cell island and the s
 | 718 | 33, 95, 62 | 483, 133, 80 | 415, 133, 49 | 419, 105, 2 |
 | 12345 | 75, 81, 0 | 255, 91, 15 | 424, 127, 38 | 328, 107, 8 |
 
-A December 18 cloud rerun kept the same gap. Current Godot 0.3.1 seed 987 day 24 ended at 125, 86, 59. Current Zig HEAD ended at 395, 111, 4. Day 8 herbivore counts still matched near 148. Zig stock stayed high (68 against Godot 13). From day 17 Zig hunting stayed at 0 while carcass meat reached 161,378 kg. Current Godot seed 718 day 24 ended at 33, 95, 62, matching the frozen baseline. Zig seeds 718 and 12345 on this HEAD ended at 342, 101, 3 and 375, 110, 3. The Godot 12345 rerun was still open when this note was written.
+A December 18 cloud rerun kept the same gap. Current Godot 0.3.1 seed 987 day 24 ended at 125, 86, 59. Current Godot seed 718 ended at 33, 95, 62. Current Godot seed 12345 ended at 75, 81, 0. Before the restore, Zig ended at 395, 111, 4, then 342, 101, 3 and 375, 110, 3.
+
+A night trace on seed 987 showed Godot Edmontosaurus 193 flee a patrolling Deinonychus while thirst was above 0.8, reverse away from the bank and die after a late drink. Zig had been letting thirsty grazers ignore that patrol and a second-hand alarm, and it broke a food trip whenever thirst passed 0.85. Those rules now follow 0.3.1. After the restore, Zig day 25 with 24 history entries ended at 81, 79, 20 on seed 987, 191, 76, 19 on seed 718 and 181, 96, 13 on seed 12345. Seed 987 day 17 hunting stayed at 0 while carcass meat reached 122,367 kg. The case stays regressed.
 
 The late population balance remains open. Time budgets on seed 987 showed the drop in hunting after dry-season deaths left large amounts of scavengable meat. On the foraging rerun, day 13 had four dinosaur carcasses with 3,958 kg left. By day 19 there were 41 with 69,876 kg. At day 24 the hunters spent 92,272 of 94,143 animal-seconds at or below 25% hunger. Combined hunt time was 95 seconds and carcass feeding was 3,640 seconds. These long runs preceded the steering and hunt score changes. This separates hunting opportunity from failure to engage nearby prey. A final census alone cannot determine which explanation fits.
 

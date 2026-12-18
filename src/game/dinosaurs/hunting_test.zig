@@ -241,7 +241,7 @@ test "starvation reduces available stock meat, and both kinds of carcass spoil" 
     try equal(0, (try run(&batch, 60)).meals);
 }
 
-test "severe thirst breaks off a chase even when hunger has reached its maximum" {
+test "severe thirst breaks off a chase only when thirst is also above hunger" {
     defer park.world.shutdown();
     var batch = try paddock();
     defer batch.deinit();
@@ -251,6 +251,11 @@ test "severe thirst breaks off a chase even when hunger has reached its maximum"
     const d = batch.kernel.dinoRow(id);
     try expect(d.has(sp.AFTER_STOCK) and d.target == 0);
     d.hunger = 1;
+    d.thirst = 0.9;
+    batch.plans[id].think = 0;
+    _ = try run(&batch, 1);
+    try expect(d.has(sp.AFTER_STOCK) and d.target == 0);
+    d.hunger = 0.8;
     d.thirst = 0.9;
     batch.plans[id].think = 0;
     _ = try run(&batch, 1);

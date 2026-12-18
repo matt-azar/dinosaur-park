@@ -32,6 +32,7 @@
     "src/web.zig",
     "data/rooms.zig",
     "tools/view.sh",
-    "docs/testing-flags.md"
+    "docs/testing-flags.md",
+    "docs/zig-engine.md"
   ]
 }

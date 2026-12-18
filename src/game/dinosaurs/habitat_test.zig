@@ -204,7 +204,7 @@ test "herd habitat: shared reserve ground migrates inside a fence, attends a cal
     }
 }
 
-test "herd habitat: critical grazers reach water past a patrol and second-hand alarm but still evade an active chase" {
+test "herd habitat: thirsty grazers still flee a nearby patrol and a second-hand alarm" {
     const herd = @import("herd.zig");
     const signals = @import("signals.zig");
     var p = try Scene.init(true);
@@ -226,9 +226,15 @@ test "herd habitat: critical grazers reach water past a patrol and second-hand a
     d.thirst = 0.81;
     try expect(try actor.goDrink(-1));
     try equal(.to_water, ai.state(d));
-    try expect(!try herd.live(&actor, clock.TICK, true));
-    try signals.warnHerd(&turn, second.index, enemy.x, enemy.z, 28);
+    try expect(try herd.live(&actor, clock.TICK, true));
+    try equal(.flee, ai.state(d));
+    ai.pause(actor.plan, d, .idle, 0);
+    try expect(try actor.goDrink(-1));
     try equal(.to_water, ai.state(d));
+    try signals.warnHerd(&turn, second.index, enemy.x, enemy.z, 28);
+    try equal(.flee, ai.state(d));
+    ai.pause(actor.plan, d, .idle, 0);
+    try expect(try actor.goDrink(-1));
     enemy.state = park.animals.DS.DS_HUNT;
     enemy.skip = @floatFromInt(first.index);
     try expect(try herd.live(&actor, clock.TICK, true));

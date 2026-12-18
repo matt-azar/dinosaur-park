@@ -153,11 +153,9 @@ fn notice(r: *Routine, hunter: *const an.Dino) f64 {
 
 pub fn critical(b: *const @import("dinos.zig").DinoBatch, d: *const an.Dino) bool {
     const limit = b.kernel.tune.Dinosaur_DESPERATE;
-    // A hatchling can die of thirst before reaching 30% growth. Give
-    // it the same chance to reach water through a quiet patrol as an
-    // adult, while keeping the normal age limit on hunger.
+    // Godot 0.3.1 desperate() requires growth above 0.3 for hunger and thirst.
     if (!b.kernel.env.reserve) return false;
-    return (d.growth > 0.3 and d.hunger > limit) or (!d.has(sp.CARNIVORE) and d.thirst > limit);
+    return d.growth > 0.3 and (d.hunger > limit or (!d.has(sp.CARNIVORE) and d.thirst > limit));
 }
 
 fn alert(self: *Routine) !bool {
@@ -186,10 +184,9 @@ fn alert(self: *Routine) !bool {
         const f = b.kernel.dinoRow(fi);
         const other = &b.plans[fi];
         const raiding = other.wild.food == .eggs and (state(f) == .to_food or state(f) == .eat);
-        // A thirsty animal may have just one accessible drinking bank.
-        // A passing patrol must not repel it until death. A chase or nest
-        // raid remains a real threat even at critical hunger or thirst.
-        const prowl = reserve and !desperate and state(f) == .patrol and f.growth > 0.5;
+        // Godot 0.3.1 still flees a nearby patrol when thirsty. Nerve only
+        // shortens the sight radius. A chase or nest raid stays a threat.
+        const prowl = reserve and state(f) == .patrol and f.growth > 0.5;
         if (!raiding and !prowl and state(f) != .hunt) continue;
         if (f.has(sp.DEAD | sp.CARRIED | sp.GONE) or other.wild.airborne or self.g.regionOf(f.x, f.z) != self.region) continue;
         const gap = distance(d, f);

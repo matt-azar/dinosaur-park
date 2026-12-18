@@ -315,9 +315,9 @@ pub const Routine = struct {
         switch (state(d)) {
             .eat, .drink, .to_water => return,
             .to_food, .hunt => {
-                // Hunger saturates at one. Waiting for thirst to overtake it
-                // would prevent a starving animal from ever stopping for water.
-                if (d.thirst > 0.85) _ = try self.goDrink(-1);
+                // Godot 0.3.1 breaks a food trip or chase only when thirst
+                // is both above 0.85 and above hunger.
+                if (d.thirst > 0.85 and d.thirst > d.hunger) _ = try self.goDrink(-1);
                 return;
             },
             else => {},

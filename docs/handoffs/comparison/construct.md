@@ -33,7 +33,7 @@ Extended the terrain test locally by running `survey(n, seed, 0)` for each seed 
 
 ## Cloud prices and the tour hint
 
-Headless pairs on December 18 matched ordinary and high fence prices, gate prices, road and track tile costs, road-over-path and road-over-track rules, and the 2.5 m foundation refusal. A restroom footprint at 2.611 m returned `BuildingSiteTooSteep`. Placing a tour station away from track now posts `Now lay tour track starting beside the station.` `--build-test` checks that hint. Loop closure, jeep centerline, remap and cancel still need play.
+Headless pairs on December 18 matched ordinary and high fence prices, gate prices, road and track tile costs, road-over-path and road-over-track rules, and the 2.5 m foundation refusal. A restroom footprint at 2.611 m returned `BuildingSiteTooSteep`. Placing a tour station away from track now posts `Now lay tour track starting beside the station.` `--build-test` checks that hint. Later cloud pairs added locks, flatten, relocate, demolish refunds and remaining quote cases. Eight viewer controls still have no Zig observation: build-control, build-hotkeys, build-camera, build-wheel, build-cancel, build-measure, grade-refresh and route-oblique. Loop closure, jeep centerline, remap and cancel still need play.
 
 ## Reproduce the survey
 
