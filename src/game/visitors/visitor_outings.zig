@@ -197,7 +197,6 @@ pub fn notice(s: *Simulation, p: *Party) bool {
     const x = row[g.SX];
     const z = row[g.SZ];
     const entrance = map.cellCenter(@mod(p.entrance, map.n), @divTrunc(p.entrance, map.n));
-    const reach = @sqrt(distance(x, z, entrance.x, entrance.z));
     const look = (s.time.tick + p.id) % (2 * HZ) == 0;
     var scenery: u64 = 0;
     var garden: ?f64 = null;
@@ -230,7 +229,11 @@ pub fn notice(s: *Simulation, p: *Party) bool {
     const ease = 1 - 0.96 * 0.96;
     for (p.people()) |person| {
         const n = s.visits.feedback.note(person.handle.index);
-        n.reach = @max(n.reach, reach);
+        const local = person.row(&s.visitors);
+        if (g.int(local[g.FLAGS]) & g.HIDDEN == 0 and local[g.STATE] != g.S_RIDE) {
+            const squared = distance(local[g.SX], local[g.SZ], entrance.x, entrance.z);
+            if (squared > n.reach * n.reach) n.reach = @sqrt(squared);
+        }
         n.noticeLitter(dirt);
         n.scruff += (grass - n.scruff) * ease;
         if (!look) continue;
@@ -239,8 +242,7 @@ pub fn notice(s: *Simulation, p: *Party) bool {
             n.saw_garden = true;
             n.neglected = care < 0.35;
         };
-        n.pests += ((if (wild >= 7) @as(f64, 1) else 0) - n.pests) * 0.2;
-        if (wild > 0 and wild <= 4 and n.pests < 0.1) n.record(.saw_wild);
+        n.noticeWild(wild);
         if (guarded) n.record(.saw_guard);
     }
     return spread(s, p, x, z, danger);

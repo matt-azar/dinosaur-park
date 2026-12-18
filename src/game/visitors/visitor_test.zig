@@ -679,3 +679,91 @@ test "open-operate moving a counter clears both waiting parties without a sale" 
     for (s.visits.parties.items[0..2]) |*p| try t.expect(p.phase != .queuing or p.goal.cell != old);
     try f.check();
 }
+
+test "open-operate all four tastes keep distinct verdicts and witness reactions through the exit interview" {
+    const mood = @import("visitor_mood.zig");
+    const viewing = @import("visitor_viewing.zig");
+    const arrivals = @import("visitor_arrivals.zig");
+    const tastes = [_]arrivals.Taste{ .thrill, .nature, .family, .learner };
+    const setup = @import("../../tests/open_operate_test.zig");
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const map = &park.world.get().map;
+    const feedback = &s.visits.feedback;
+    for ([_]bool{ false, true }) |met| {
+        try setup.admitFamily(s);
+        const group = &s.visits.parties.items[s.visits.parties.items.len - 1];
+        try moveTo(s, group, @intCast(map.index(64, 28)));
+        for (group.people(), tastes) |*member, taste| {
+            member.taste = taste;
+            member.mood.excitement = 0.25;
+        }
+        const w = &s.population.?.herd.plans[0].wild;
+        w.killed_tick = s.time.tick;
+        const site = map.cellCenter(64, 35);
+        w.kill_x = site.x;
+        w.kill_z = site.z;
+        // Put a real opaque line between the path and the kill, not just a
+        // closed exhibit. A later visitor at the same rail can see it.
+        if (!met) {
+            for (31..34) |z| map.tree[z * 128 + 64] = 1;
+            viewing.witness(s);
+            for (31..34) |z| map.tree[z * 128 + 64] = 0;
+            for (group.people()) |member| try t.expectEqual(0.25, member.mood.excitement);
+        } else {
+            viewing.witness(s);
+            try t.expectApproxEqAbs(0.45, group.members[0].mood.excitement, 1e-6);
+            try t.expectEqual(0, group.members[1].mood.excitement);
+            try t.expectEqual(0, group.members[2].mood.excitement);
+            try t.expect(group.members[3].mood.excitement > 0.25);
+            const herb = try @import("../dinosaurs/hatch.zig").speciesIndex(s.catalog.?.data(), "edmontosaurus");
+            _ = try s.visits.glances.credit(s.allocator, group, @intCast(herb), 6, 2);
+            const nature = feedback.note(group.members[1].handle.index);
+            try t.expect(!nature.satisfied(&s.visits.glances, s.catalog.?.data(), group, &group.members[1]));
+            nature.scenery = 1;
+            feedback.note(group.members[2].handle.index).play = 1;
+            group.members[2].mood.service(.play);
+            group.members[3].mood.service(.museum);
+            for (group.people(), 0..) |*member, index| {
+                const n = feedback.note(member.handle.index);
+                const favorite = s.visits.glances.favorite(group, index);
+                try t.expectEqual(index == 1, favorite != null);
+                try t.expect(n.satisfied(&s.visits.glances, s.catalog.?.data(), group, member));
+            }
+        }
+        try f.check();
+        try people.depart(s, group, false);
+        _ = s.visits.parties.pop();
+        for (tastes, [_]mood.Thought{ .saw_kill, .kill_upset, .kill_upset, .saw_hunt }, 0..) |taste, reason, i| {
+            const review = feedback.previous(3 - i);
+            try t.expectEqual(taste, review.taste);
+            try t.expectEqual(met, review.met);
+            try t.expectEqual(met, review.parts.reasons & mood.flag(reason) != 0);
+        }
+        try f.check();
+    }
+}
+
+test "open-operate sighting a few goats stays pleasant until a persistent nuisance and needs a fresh sighting to return" {
+    const reaction = @import("visitor_mood.zig");
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const group = &s.visits.parties.items[0];
+    const observer = &group.members[0];
+    const note = s.visits.feedback.note(observer.handle.index);
+    const count = [_]usize{ 2, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 2 };
+    const reason = [_]i8{ 1, 1, 1, -1, -1, -1, -1, -1, -1, -1, -1, 0, 1 };
+    for (count, reason, 0..) |wild, want, index| {
+        note.noticeWild(wild);
+        const opinion = people.opinion(s, group, observer);
+        try t.expectEqual(want > 0, note.saw(.saw_wild));
+        try t.expectEqual(want < 0, note.saw(.wild_pests));
+        try t.expectEqual(want > 0, opinion.parts.reasons & reaction.flag(.saw_wild) != 0);
+        try t.expectEqual(want < 0, opinion.parts.reasons & reaction.flag(.wild_pests) != 0);
+        if (index == 3 or index == 7 or index == 11) try f.check();
+    }
+    note.record(.wild_pests);
+    try f.invalid(error.InvalidGuestMemory);
+}

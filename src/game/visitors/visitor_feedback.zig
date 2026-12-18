@@ -10,7 +10,7 @@ const records = @import("visitor_records.zig");
 const Allocator = std.mem.Allocator;
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 
-pub const Incident = enum { rowdy, robbed, mauled, unsafe, ill, death, met_owner, saw_guard, treated, no_help, sick_dino, dead_dino, saw_wild, unhappy_dino, fright_eligible };
+pub const Incident = enum { rowdy, robbed, mauled, unsafe, ill, death, met_owner, saw_guard, treated, no_help, sick_dino, dead_dino, saw_wild, unhappy_dino, fright_eligible, wild_pests };
 
 const incident_mask = flags.mask(Incident, u16);
 
@@ -66,6 +66,19 @@ pub const Memory = struct {
         self.incidents |= @as(u16, 1) << @backingInt(what);
     }
 
+    // Visitor.notice_wild distinguishes a glimpse from repeated crowding.
+    // A negative reaction clears slowly. Only a fresh sighting can replace it.
+    pub fn noticeWild(self: *Memory, nearby: usize) void {
+        self.pests += ((if (nearby >= 7) @as(f64, 1) else 0) - self.pests) * 0.2;
+        if (self.pests > 0.45) {
+            self.record(.wild_pests);
+            self.incidents &= ~(@as(u16, 1) << @backingInt(Incident.saw_wild));
+        } else if (self.pests < 0.1) {
+            self.incidents &= ~(@as(u16, 1) << @backingInt(Incident.wild_pests));
+            if (nearby > 0 and nearby <= 4) self.record(.saw_wild);
+        }
+    }
+
     /// Path dirt affects the score immediately. Guests complain only
     /// after nine one-second samples above 0.6. A clean stretch takes
     /// the complaint away without erasing the earlier exposure.
@@ -105,7 +118,7 @@ pub const Memory = struct {
     }
 
     fn validate(self: *const Memory, tick: u64) !void {
-        if (self.incidents & ~incident_mask != 0 or self.reach < 0 or self.reach > 1e6 or self.complaints & ~mood.thought_mask != 0 or self.play > 3 or self.shows > 15 or
+        if (self.incidents & ~incident_mask != 0 or (self.saw(.wild_pests) and self.saw(.saw_wild)) or self.reach < 0 or self.reach > 1e6 or self.complaints & ~mood.thought_mask != 0 or self.play > 3 or self.shows > 15 or
             self.obscured < 0 or self.clear < 0 or self.fear < 0 or self.fear > 1 or self.dirt < 0 or self.dirt > 1 or self.scruff < 0 or self.scruff > 1 or self.pests < 0 or self.pests > 1)
             return error.InvalidGuestMemory;
         if (self.show) |visit| try visit.validate(tick);
@@ -634,7 +647,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
 
 test "saved Incident ordinals" {
     try flags.expectOrder(Incident, "rowdy robbed mauled unsafe ill death met_owner saw_guard treated" ++
-        " no_help sick_dino dead_dino saw_wild unhappy_dino fright_eligible");
+        " no_help sick_dino dead_dino saw_wild unhappy_dino fright_eligible wild_pests");
 }
 
 test "open-operate clean paths remove a dirty thought after a saved eight second delay and leave show bits intact" {

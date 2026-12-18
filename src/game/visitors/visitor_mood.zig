@@ -293,8 +293,9 @@ pub const Mood = struct {
         previous = r.score;
         if (n.neglected) r.deduct(0.03 * untidy, .neglected_garden);
         r.deduct(0.06 * untidy * @min(n.scruff * 1.25, 1), .long_grass);
-        r.deduct(0.05 * untidy * @min(n.pests * 1.25, 1), .wild_pests);
-        if (n.saw(.saw_wild) and n.pests < 0.1) {
+        const nuisance = 0.05 * untidy * @min(n.pests * 1.25, 1);
+        if (n.saw(.wild_pests)) r.deduct(nuisance, .wild_pests) else r.score -= nuisance;
+        if (n.saw(.saw_wild)) {
             r.score += 0.02 * decor;
             r.reasons |= flag(.saw_wild);
         }

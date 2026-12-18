@@ -184,10 +184,10 @@ fn attraction(s: *Simulation, p: *Party, n: Needs, plan: Plan, i: usize) f64 {
 fn impulse(p: *const Party, n: Needs, service: Service) f64 {
     const m = p.members[0];
     return switch (service) {
-        .hunger => if (n.hunger > 0.15) 0.05 + 0.3 * n.hunger else 0,
-        .thirst => if (n.thirst > 0.15) 0.05 + 0.3 * n.thirst else 0,
-        .meal => if (n.hunger > 0.25) 0.03 + 0.2 * n.hunger else 0,
-        .souvenir => if (!m.bought_souvenir and m.mood.excitement > 0.3) 0.06 + 0.15 * m.mood.excitement else 0,
+        .hunger => if (n.hunger >= 0.15) 0.05 + 0.3 * n.hunger else 0,
+        .thirst => if (n.thirst >= 0.15) 0.05 + 0.3 * n.thirst else 0,
+        .meal => if (n.hunger >= 0.25) 0.03 + 0.2 * n.hunger else 0,
+        .souvenir => if (!m.bought_souvenir and m.mood.excitement >= 0.3) 0.06 + 0.15 * @min(1, m.mood.excitement) else 0,
         else => 0,
     };
 }
