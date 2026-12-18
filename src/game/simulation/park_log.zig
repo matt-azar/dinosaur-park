@@ -61,6 +61,16 @@ pub const Entry = struct {
     // Existing records are unchanged. Pre-flag readers reject marked
     // lengths as InvalidParkLog before reading any detail bytes.
     const handled_bit: u8 = 0x80;
+    const fields = .{ "tick", "kind", "subject", "value" };
+
+    comptime {
+        if (@typeInfo(@FieldType(Entry, "text")).array.len >= handled_bit)
+            @compileError("LOG1 detail length overlaps the history flag");
+    }
+
+    fn sizeAndFlag(e: *const Entry) u8 {
+        return if (e.history_only) e.size | handled_bit else e.size;
+    }
 
     pub fn detail(e: *const Entry) Text {
         return e.text[0..e.size];
@@ -80,23 +90,16 @@ pub const Entry = struct {
         return result;
     }
     fn write(e: *const Entry, w: *std.Io.Writer) !void {
-        try codec.put(w, e.tick);
-        try codec.put(w, e.kind);
-        try codec.put(w, e.subject);
-        try codec.put(w, e.value);
-        try codec.put(w, if (e.history_only) e.size | handled_bit else e.size);
+        inline for (fields) |field| try codec.put(w, @field(e, field));
+        try w.writeByte(e.sizeAndFlag());
         try w.writeAll(e.detail());
     }
     fn take(r: *std.Io.Reader, earliest: u64, now: u64) !Entry {
-        var e = Entry{
-            .tick = try codec.take(u64, r),
-            .kind = try codec.take(Kind, r),
-            .subject = try codec.take(?Handle, r),
-            .value = try codec.take(i64, r),
-            .size = try r.takeByte(),
-        };
-        e.history_only = e.size & handled_bit != 0;
-        e.size &= ~handled_bit;
+        var e = Entry{ .tick = undefined, .kind = undefined };
+        inline for (fields) |field| @field(e, field) = try codec.take(@FieldType(Entry, field), r);
+        const size_and_flag = try r.takeByte();
+        e.history_only = size_and_flag & handled_bit != 0;
+        e.size = size_and_flag & ~handled_bit;
         if (e.tick < earliest or e.tick > now or e.size > e.text.len) return error.InvalidParkLog;
         if (e.subject) |h| if (h.generation == 0) return error.InvalidParkLog;
         @memcpy(e.text[0..e.size], try r.take(e.size));
@@ -240,4 +243,32 @@ test "notice ring keeps handled incidents quiet across checkpoints, reads and wr
     try t.expectEqual(0, after.unread);
     out.written()[size_index] = 0xff;
     try t.expectError(error.InvalidParkLog, Log.restore(out.written(), capacity));
+}
+
+test "LOG1 keeps UTF-8 and rejects unstyled notices and invalid handles" {
+    const t = std.testing;
+    const fixture = "\x01\x00\x00\x00\x00\x00\x00\x00\x01" ++
+        "\x09\x00\x00\x00\x00\x00\x00\x00\x07\x01" ++
+        "\x02\x0b\x00\x00\x00\x03\x00\x00\x00" ++
+        "\x2a\x00\x00\x00\x00\x00\x00\x00\x85café";
+    var log: Log = .{};
+    log.record(.{
+        .kind = .borrowed,
+        .tick = 9,
+        .detail = "café",
+        .value = 42,
+        .history_only = true,
+        .subject = .{ .kind = .staff, .index = 11, .generation = 3 },
+    });
+    var buffer: [fixture.len]u8 = undefined;
+    var out = std.Io.Writer.fixed(&buffer);
+    try log.write(&out);
+    try t.expectEqualSlices(u8, fixture, out.buffered());
+    const restored = try Log.restore(fixture, 9);
+    try t.expectEqualDeep(log.find(1).?.*, restored.find(1).?.*);
+    for ([_]usize{ 17, 24, fixture.len - 1 }) |at| {
+        var bad = fixture.*;
+        bad[at] = 0; // unstylable event, zero generation, split UTF-8 sequence
+        try t.expectError(error.InvalidParkLog, Log.restore(&bad, 9));
+    }
 }
