@@ -70,7 +70,7 @@ const park_states = [_]Text{
     "overview.dinosaurs", "overview.staff",     "overview.paleontology", "walk.third",
     "walk.first",         "walk.crouch",        "swim",                  "drive.ranger",
     "drive.maintenance",  "drive.medic",        "fly.air",               "fly.ground",
-    "room",
+    "room",               "drive.moving",       "ride.tour",
 };
 
 const fields = [_]Text{ "view", "person", "window", "tool", "speed", "map", "ui", "stats", "stance" };
@@ -352,6 +352,43 @@ fn enter(scene: *Scene, world: *World, state: Text) !bool {
         try owner.steer(s, .{ .yaw = s.owner.yaw, .pitch = s.owner.pitch, .ticks = 1 });
         try frames(scene, 2);
         return s.owner.mode == .fly and s.owner.y > park.world.get().map.groundY(s.owner.x, s.owner.z) + 5;
+    }
+    if (eq(u8, state, "drive.moving")) {
+        // As "tab returns to the park view from a moving jeep" in
+        // ride_test.zig: the jeep set down on the road, then driven.
+        const id = world.lot(s, "ranger_station") orelse return false;
+        const h = (s.ops.at(id, 0) orelse return false).duty.person;
+        @import("../game/player/drive_test.zig").put(s.population.?.registry.get(h) orelse return false, 164, 120);
+        const motor = &(s.ops.find(h) orelse return false).duty.motor;
+        motor.yaw = 0;
+        motor.oriented = true;
+        if (!try walkTo(scene, world.spot, false)) return false;
+        s.submit(.{ .owner = .{ .take = h } }) catch return false;
+        try frames(scene, 3);
+        try s.submit(.{ .owner = .{ .move = .{ .forward = 1, .ticks = 45, .yaw = s.owner.yaw } } });
+        for (0..20) |_| try s.step();
+        return s.owner.mode == .drive and @abs(s.owner.velocity) > 0.6;
+    }
+    if (eq(u8, state, "ride.tour")) {
+        // As the safari test in ride_test.zig: in at the station door.
+        // A restored park lists its stations on its first tick.
+        if (!try walkTo(scene, world.spot, false)) return false;
+        if (s.ops.stations.items.len == 0) try s.step();
+        if (s.ops.stations.items.len == 0) return false;
+        const lot = s.ops.stations.items[0].lot;
+        const door = @import("../game/buildings/construction.zig").door(s.buildings.get(lot).?, s.catalog.?.data(), s.time.tick);
+        const from = @import("../game/staff/staff_walk.zig").center(&park.world.get().map, door);
+        const to = @import("../game/staff/dispatch_air.zig").pad(s, lot);
+        try owner.place(s, from.x, from.z, std.math.atan2(to.x - from.x, to.z - from.z));
+        const jeep = (s.ops.at(lot, 0) orelse return false).duty.person;
+        s.submit(.{ .owner = .use }) catch return false;
+        // 0.3.1's case rides a jeep already out on the track.
+        for (0..300) |_| {
+            if ((s.ops.find(jeep) orelse return false).duty.phase == .touring) break;
+            try s.step();
+        }
+        try frames(scene, 3);
+        return s.owner.mode == .ride and s.ops.find(jeep).?.duty.phase == .touring;
     }
     if (eq(u8, state, "room")) {
         const id = world.lot(s, "restaurant") orelse return false;

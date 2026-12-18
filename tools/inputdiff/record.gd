@@ -43,7 +43,7 @@ const STATES := [
 	"overview.dinosaurs", "overview.staff", "overview.paleontology",
 	"walk.third", "walk.first", "walk.crouch", "swim",
 	"drive.ranger", "drive.maintenance", "drive.medic", "fly.air", "fly.ground",
-	"room",
+	"room", "drive.moving", "ride.tour",
 ]
 
 const FIELDS := ["view", "person", "window", "tool", "speed", "map", "ui", "stats", "stance", "spent", "msg"]
@@ -284,6 +284,29 @@ func _enter(st: String) -> bool:
 			pl.take_controls(v)
 			await _frames(3)
 			return pl.busy == "drive"
+		"drive.moving":
+			var v = _vehicle("ranger")
+			if v == null:
+				return false
+			await _walk(v.position + Vector3(3, 0, 0), "third")
+			pl.take_controls(v)
+			await _frames(3)
+			# --drivetest's throttle in place of a held key, then let go.
+			v.test_input = Vector2(1, 0)
+			await _frames(45)
+			v.test_input = Vector2.INF
+			return pl.busy == "drive" and absf(v.drive.speed) > 1.0
+		"ride.tour":
+			# As _board_tour, without waiting for the jeep to come back.
+			var v = _vehicle("tour")
+			if v == null:
+				return false
+			await _walk(v.position + Vector3(3, 0, 0), "third")
+			v.player_aboard = true
+			pl.riding = v
+			pl.busy = "ride"
+			await _frames(3)
+			return pl.busy == "ride"
 		"fly.air", "fly.ground":
 			if Game.medical.helis.is_empty():
 				return false

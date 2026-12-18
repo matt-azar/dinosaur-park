@@ -1,17 +1,8 @@
 # Differences from Godot 0.3.1 still to fix. Columns: state, key, note.
 # Remove a line in the commit that fixes it: the test fails on a line that no
 # longer differs. See tools/inputdiff/README.md.
-drive.maintenance	E	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-drive.medic	E	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-drive.ranger	E	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-fly.air	E	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-fly.air	F	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-fly.air	H	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-fly.ground	E	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-fly.ground	H	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
 overview.dinosaurs	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.dinosaurs	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
-overview.dinosaurs	Escape	Ask Matt (1): Esc closes the open window. 0.3.1 opened the menu over it.
 overview.dinosaurs	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.dinosaurs	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.dinosaurs	H	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
@@ -32,7 +23,6 @@ overview.fence_tool	N	Windows and tools: opening the window drops the build tool
 overview.fence_tool	Y	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
 overview.finances	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.finances	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
-overview.finances	Escape	Ask Matt (1): Esc closes the open window. 0.3.1 opened the menu over it.
 overview.finances	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.finances	F1	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.finances	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
@@ -50,7 +40,6 @@ overview.finances	U	Windows and tools: with a window open the key is swallowed o
 overview.finances	X	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.manager	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.manager	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
-overview.manager	Escape	Ask Matt (1): Esc closes the open window. 0.3.1 opened the menu over it.
 overview.manager	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.manager	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.manager	H	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
@@ -66,23 +55,8 @@ overview.manager	Tab	Windows and tools: with a window open the key is swallowed 
 overview.manager	U	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.manager	X	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.manager	Y	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
-overview.menu	B	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	Delete	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	F	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	G	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	H	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	J	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	K	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	L	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	O	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	P	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	R	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	T	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	U	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
-overview.menu	X	Ask Matt (2): the engine ignores keys behind the Esc menu. 0.3.1 still switched build tools there.
 overview.paleontology	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.paleontology	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
-overview.paleontology	Escape	Ask Matt (1): Esc closes the open window. 0.3.1 opened the menu over it.
 overview.paleontology	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.paleontology	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.paleontology	H	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
@@ -106,7 +80,6 @@ overview.place	N	Windows and tools: opening the window drops the build tool. 0.3
 overview.place	Y	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
 overview.staff	B	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.staff	Delete	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
-overview.staff	Escape	Ask Matt (1): Esc closes the open window. 0.3.1 opened the menu over it.
 overview.staff	F	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.staff	F1	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.staff	G	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
@@ -114,7 +87,6 @@ overview.staff	H	Windows and tools: with a window open the key is swallowed or c
 overview.staff	J	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.staff	K	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.staff	L	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
-overview.staff	Minus	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
 overview.staff	N	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.staff	O	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.staff	P	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
@@ -125,11 +97,4 @@ overview.staff	U	Windows and tools: with a window open the key is swallowed or c
 overview.staff	X	Windows and tools: with a window open the key is swallowed or closes the window. 0.3.1 kept the window open and did what the key does.
 overview.walk_tool	F4	Windows and tools: the new shortcut also drops the build tool or closes the window. 0.3.1 windows and tools stay together.
 overview.walk_tool	N	Windows and tools: opening the window drops the build tool. 0.3.1 kept it.
-room	E	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-room	F	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-swim	E	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-swim	F	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-walk.crouch	E	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-walk.crouch	F	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
-walk.first	F	Ask Matt (3): the engine explains why nothing happened. 0.3.1 stayed silent.
 overview.menu	F5	Quick save still works behind the Esc menu. 0.3.1 ignored F5 and F9 there. The save round trip in src/tests/save_comparison_test.zig presses F5 with the menu open after Save As, so change both together.

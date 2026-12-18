@@ -80,7 +80,7 @@ def record(reference: Path, flags: list[str], state: str, timeout: float) -> lis
                         rows.append(line)
                         if line.split("\t")[2] == "SETUP":
                             print("  " + " ".join(line.split("\t")[1:4]), file=sys.stderr)
-                    elif line.startswith("INPUTDIFF prepared"):
+                    elif line.startswith("INPUTDIFF prepared") or line.startswith("INPUTDIFF-DEBUG"):
                         print(line, file=sys.stderr)
                     elif "SCRIPT ERROR" in line or line.startswith("ERROR:"):
                         errors.append(line)
