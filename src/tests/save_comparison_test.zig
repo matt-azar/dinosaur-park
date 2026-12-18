@@ -170,7 +170,7 @@ pub fn roundTrip(comptime launch: anytype, comptime LoadResult: type, comptime l
         const scene = try open(store, &session, null);
         defer close(scene);
         session.world.economy.?.record(.{ .category = .construction, .amount = 126544 }, &session.world.events, session.world.time.tick, 0);
-        try t.expectEqual(123456,session.world.economy.?.cash);
+        try t.expectEqual(123456, session.world.economy.?.cash);
         scene.ui.settings.autosave = true;
         try midnight(scene);
         try namePark(scene, "Fern Bay");
@@ -200,7 +200,7 @@ pub fn roundTrip(comptime launch: anytype, comptime LoadResult: type, comptime l
         second = b.park;
         try t.expect(first != second);
         session.world.economy.?.record(.{ .category = .construction, .amount = 15433 }, &session.world.events, session.world.time.tick, 0);
-        try t.expectEqual(234567,session.world.economy.?.cash);
+        try t.expectEqual(234567, session.world.economy.?.cash);
         try namePark(scene, "fern bay");
         const collision = b.armed.?.overwrite;
         try t.expectEqual(first, b.rows[collision].park);
@@ -571,7 +571,10 @@ test "save parity three pages, switched load confirmations and title single clic
     const manual = b.current;
     for (0..2 * browser.page_size - 1) |_| _ = try store.put(store.newId(), 0, .manual, null, "List", session.summary(), session.source);
     const newest = try store.put(store.newId(), 0, .manual, null, "Reserve", .{
-        .cells = 128, .guests = 0, .animals = 0, .details = .{ .day = 1, .cash = 0, .reserve = true },
+        .cells = 128,
+        .guests = 0,
+        .animals = 0,
+        .details = .{ .day = 1, .cash = 0, .reserve = true },
     }, reserve);
     try files.act(scene, .open);
     try t.expectEqual(13, b.rows.len);

@@ -12,7 +12,7 @@
 
 ## Camera clearance
 
-The HQ probe faces inward at four distances from the rear wall. In 0.3.1, 0.45 and 1.35 m used the owner's eyes. At 1.70 m the boom extended 1.45 m and at 6 m it extended 4 m. The first native runs failed when the camera returned to the owner's eyes with the 58° chase lens. The new tests check both the position and the restored field of view, the 1.3 m minimum indoor chase distance, the four-metre cap and the return to a full chase outside. The standalone game retains its wider 70° first-person lens. The original used 50°. Live V, Alt press and release, mouse turn and V sequences restored capture on all four saves. The corner and steep bank used the owner’s eyes at zero boom. The room used 1.38 to 1.50 m and the tree 2 to 2.25 m. The mouse turned 0.341 radians horizontally and 0.059 vertically.
+The HQ probe faces inward at four distances from the rear wall. In 0.3.1, 0.45 and 1.35 m used the owner's eyes. At 1.70 m the boom extended 1.45 m and at 6 m it extended 4 m. The first native runs failed when the camera returned to the owner's eyes with the 58° chase lens. The new tests check both the position and the restored field of view, the 1.3 m minimum indoor chase distance, the four-meter cap and the return to a full chase outside. The standalone game retains its wider 70° first-person lens. The original used 50°. Live V, Alt press and release, mouse turn and V sequences restored capture on all four saves. The corner and steep bank used the owner’s eyes at zero boom. The room used 1.38 to 1.50 m and the tree 2 to 2.25 m. The mouse turned 0.341 radians horizontally and 0.059 vertically.
 
 ## Continuous equipment and combat checks
 
