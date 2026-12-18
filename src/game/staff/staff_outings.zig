@@ -118,7 +118,7 @@ pub fn fromLodge(s: *Simulation) !void {
             continue;
         }
         const d = &a.duty;
-        if (d.next_shift <= now + 90 * HZ) return;
+        if (d.next_shift < now + 90 * HZ) return;
         const door = @import("staff_paths.zig").door(s, d.post.home);
         const trip = choose(s, a, door) orelse return;
         var e = Entity{ .role = .commuter, .number = roster.number(d.post, d.shift ^ 1) };

@@ -896,3 +896,31 @@ test "herd routine: a dry lip above a pond permits drinking and basking but a wa
     a.plan.routine.errand = .mud;
     try expect(leisure.arrive(&a));
 }
+
+test "herd routine: dust baths need a clearing for the shoulders, without making woodland impassable" {
+    defer park.world.shutdown();
+    const m = try fixture.exhibit();
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const i = try pen.add(.deinonychus, 9, 8);
+    var turn: ai.Turn = undefined;
+    var a = pen.actor(&turn, i);
+    a.d.heading = 0;
+    a.d.trunk_front = 2.1;
+    a.d.trunk_back = 0.8;
+    a.d.trunk_half = 0.55;
+    for ([_]struct { cell: i32, kind: u8 }{
+        .{ .cell = 8 * side + 9, .kind = park.map.TREE },
+        .{ .cell = 9 * side + 9, .kind = park.map.TREE },
+        .{ .cell = 8 * side + 10, .kind = park.map.TREE_GIANT },
+    }) |sample| {
+        _ = m.setCell(sample.cell, 0, 0, sample.kind, 0, false);
+        for (0..256) |_| try expect(!try leisure.choose(&a));
+        try expect(m.isWalkable(9, 8));
+        _ = m.setCell(sample.cell, 0, 0, 0, 0, false);
+    }
+    _ = m.setCell(8 * side + 12, 0, 0, park.map.TREE_GIANT, 0, false);
+    for (0..256) |_| if (try leisure.choose(&a)) break;
+    try equal(.dust, a.plan.routine.errand);
+    try equal(ai.State.wallow, ai.state(a.d));
+}

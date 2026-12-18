@@ -509,3 +509,68 @@ test "closing a position retires the worker and the incoming rider together" {
     try t.expectEqual(1, s.ops.stats.hired);
     try t.expectEqual(1, s.ops.stats.dismissed);
 }
+
+test "staff response: a shift handover and a lodge trip both reach a stand and return home before relief" {
+    for ([_]bool{ true, false }) |from_bed| {
+        var f = try Fixture.init(.lodge, false);
+        defer f.deinit();
+        const s = &f.s;
+        const data = s.catalog.?.data();
+        const idx = @import("../buildings/building_records.zig").typeIndex;
+        const stand = try s.buildings.add(s.allocator, data, try idx(data, "food_stand"), .{ .x = 61, .z = 26 }, 0);
+        try s.submit(.{ .price = .{ .key = "food_stand", .value = 47 } });
+        const till = s.economy.?.cash;
+        const paid = s.ops.services.outing_sales;
+        const world = park.world.get();
+        const a = s.ops.at(1, 0).?;
+        const d = &a.duty;
+        const origin = if (from_bed) home(s, d) else workplace(s, d);
+        // Hold the draw constant at a stand visit to compare the final
+        // tick of availability with the first tick of the relief cutoff.
+        var now: u64 = 1200;
+        while (now < 500000) : (now += HZ) {
+            world.tick = now;
+            var draw = world.random(d.key(), 0x7374726f6c6c);
+            if (draw.float() >= 0.8) continue;
+            if (from_bed) {
+                var choose = world.random(0, 0x6c6f646765);
+                if (choose.float() * data.settings.day_length >= 0.15) continue;
+            } else {
+                var choose = world.random(d.key(), 0x6c65617665);
+                if (choose.float() >= 0.3) continue;
+            }
+            break;
+        }
+        try t.expect(now < 500000);
+        s.time.tick = now;
+        if (from_bed) {
+            d.next_shift = now + 90 * HZ - 1;
+            try outings.fromLodge(s);
+            try t.expect(d.change == null);
+            d.next_shift += 1;
+            try outings.fromLodge(s);
+        } else {
+            d.next_shift = now;
+            try sendRelief(s, a);
+            const person = s.population.?.registry.get(d.change.?.person).?;
+            walk.place(person, walk.center(&world.map, origin));
+            try tick(s, a);
+            try t.expectEqual(1, s.ops.stats.changes);
+        }
+        try t.expectEqual(stand, a.outing.venue);
+        const employee = d.change.?.person;
+        try t.expectEqual(origin, walk.cell(&world.map, s.population.?.registry.get(employee).?));
+        while (a.outing.until == 0 and s.time.tick < now + 45 * HZ) try f.run(s.time.tick + 1);
+        const arrived_at = s.time.tick;
+        try t.expect(a.outing.until >= arrived_at + 14 * HZ and a.outing.until <= arrived_at + 24 * HZ);
+        try t.expectEqual(walk.cell(&world.map, s.population.?.registry.get(employee).?), paths.door(s, stand));
+        try t.expectEqual(till + 47, s.economy.?.cash);
+        try f.run(a.outing.until);
+        try t.expect(!a.outing.active());
+        try t.expectEqual(home(s, d), d.change.?.target);
+        while (d.change != null and s.time.tick < now + 80 * HZ) try f.run(s.time.tick + 1);
+        try t.expect(d.change == null and s.time.tick < d.next_shift);
+        try t.expect(s.population.?.registry.get(employee) == null);
+        try t.expectEqual(paid + 47, s.ops.services.outing_sales);
+    }
+}

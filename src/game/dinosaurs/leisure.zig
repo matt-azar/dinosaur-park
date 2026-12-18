@@ -67,6 +67,36 @@ fn stop(r: *Routine, errand: Errand, at: i32) void {
     p.routine.focus = at;
 }
 
+// The forest is passable while walking, but folding the body around a
+// trunk or throwing dust inside the trunk looks like a collision. Check
+// the projected torso only when choosing a bath, leaving the route alone.
+fn clearOfTrees(r: *Routine) bool {
+    const d = r.d;
+    const m = r.g.m;
+    const c = m.cellOf(d.x, d.z);
+    if (m.treeAt(c.x, c.z) != 0) return false;
+    const sin = @sin(d.heading);
+    const cos = @cos(d.heading);
+    const side = @max(d.trunk_half, 0.85 * d.girth);
+    const reach = @max(@max(d.trunk_front, d.trunk_back), side);
+    const steps: i64 = @intFromFloat(@min(6, @ceil((reach + 1.8) / m.cellSize())));
+    var dz = -steps;
+    while (dz <= steps) : (dz += 1) {
+        var dx = -steps;
+        while (dx <= steps) : (dx += 1) {
+            const tree = m.treeAt(c.x + dx, c.z + dz);
+            if (tree == 0) continue;
+            const x = (@as(f64, @floatFromInt(c.x + dx)) + 0.5) * m.cellSize() - d.x;
+            const z = (@as(f64, @floatFromInt(c.z + dz)) + 0.5) * m.cellSize() - d.z;
+            const radius: f64 = if (tree == park.map.TREE_GIANT) 1.8 else 0.9;
+            if (@abs(x * cos - z * sin) >= side + radius) continue;
+            const along = x * sin + z * cos;
+            if (along > -d.trunk_back - radius and along < d.trunk_front + radius) return false;
+        }
+    }
+    return true;
+}
+
 // An animal can reach water here without having room to lie down.
 // Check the ground at the feet before folding the forelimbs. Dust baths
 // need dry ground on both sides, while the mud bath can touch the water.
@@ -86,7 +116,7 @@ fn footing(r: *Routine, dust: bool) bool {
         if (!m.inBounds(cell.x, cell.z) or (dust and m.isWater(cell.x, cell.z)) or
             @abs(m.roadY(x, z) - y) > grade * radius) return false;
     }
-    return !dust or !m.isWater(c.x, c.z);
+    return (!dust or !m.isWater(c.x, c.z)) and clearOfTrees(r);
 }
 
 pub fn arrive(r: *Routine) bool {
