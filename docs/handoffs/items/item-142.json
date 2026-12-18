@@ -206,7 +206,8 @@
     "src/presentation/room_staff.zig",
     "src/presentation/people.zig",
     "src/tests/interiors_test.zig",
-    "data/rooms.zig"
+    "data/rooms.zig",
+    "src/ui/management/staff_parity_test.zig"
   ],
   "risk": "graphics",
   "next": "Broaden relief and freshwater tests, keep authored parks pinned, verify storm repairs and complete the remaining comparisons.",
