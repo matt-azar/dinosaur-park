@@ -3,31 +3,20 @@
   "goal": "Reduce Showcase Park GPU time at the existing 75% Low resolution",
   "accept": "Verify Low shaders and canopy LOD with matched captures, live frame times and an independent review",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [
     "mjapc"
   ],
   "handoff": "docs/handoffs/item-141.md",
-  "mode": "manual",
-  "owner": "Codex@mjapc",
-  "paths": [
-    "src/viewer/shaders/",
-    "src/presentation/rendering/gpu.zig",
-    "src/presentation/rendering/model_gpu.zig",
-    "src/presentation/rendering/bounds.zig",
-    "src/presentation/distant_trees.zig",
-    "src/presentation/models.zig",
-    "docs/perf/mjapc-showcase.md"
-  ],
   "risk": "graphics",
-  "next": "Complete repeated timings, integrated tests and independent review.",
   "checkpoint": {
-    "revision": "d3f18cad8f50db1eb26b1f9f5fa5c550df5a9215",
-    "checks": "Desktop ReleaseFast on Intel UHD. Combined Low 31.9 FPS opening at 1x, 32.3 at 4x. About 24.8 and 24.4 ms game GPU time. 30 repeat captures passed, 7 matching higher-preset views. Shader validations and canopy tests passed. Renderer sources unchanged in UI rebase."
+    "revision": "8a70119e1c4e1c0afa31a606b2791c26aef76ab8",
+    "checks": "ReleaseFast Vulkan on mjapc. 941x1030 opening 20.6 to 25.7 to 31.2 FPS, 35.7 to 24.5 estimated GPU ms. At 4x 30.1 FPS with no tick loss. At 1412x1545 13.8 to 19.5 FPS. 31 repeated captures passed, seven higher-preset matches. Separate Medium overview readback failure predates work. Zig tests passed, 772 and then 735 with three cached targets. SPIR-V, Metal binding and WebGL GLSL checks passed."
   },
   "review": {
     "by": "Codex@mjapc-canopy-review",
-    "summary": "Reviewed shaders, switching, matched views and benchmark evidence. Found missing-partner tiles could lose painted transparent edges. Fixed in 72932384 with paired and singleton coverage. Recheck of all 11 species and 22 source files found exact singleton RGBA, unchanged paired alpha and crop bounds. No remaining blockers. Medium overview failure also on base.",
-    "revision": "72932384cd624457ce55852a0fe9893af3aa7f28"
-  }
+    "summary": "Reviewed graphics passes, matched views and frame evidence. Found missing-partner canopy tiles could lose transparent edge colors. Corrected and checked all 11 species at 72932384. No outstanding blockers. Confirmed report at 8a70119e against both framebuffer sizes and raw intervals. Sources identical to 72932384.",
+    "revision": "8a70119e1c4e1c0afa31a606b2791c26aef76ab8"
+  },
+  "completed_by": "Codex@mjapc"
 }
