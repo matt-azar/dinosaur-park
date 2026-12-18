@@ -199,6 +199,7 @@ pub fn before(s: *Simulation) !void {
     }
     try @import("../vehicles/vehicle_passenger.zig").tick(s);
     services.positions(s);
+    @import("overflow.zig").check(s);
 }
 
 pub fn after(s: *Simulation) !void {
@@ -261,6 +262,7 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
 test {
     _ = @import("operation_records.zig");
     _ = @import("operation_test.zig");
+    _ = @import("staff_response_test.zig");
     _ = @import("staff_walk.zig");
     _ = @import("../vehicles/vehicle_motion.zig");
     _ = @import("../vehicles/tour_route.zig");

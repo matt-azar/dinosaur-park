@@ -1507,14 +1507,14 @@ test "security escorts track distinct guests near a loose brachiosaur or the gia
     try t.expect(one.duty.job.task != .shield and cart.duty.job.task != .shield);
 }
 
-fn commute(s: *sim.Simulation, h: @import("../simulation/entities.zig").Handle) ?@import("operation_records.zig").Trip {
+pub fn commute(s: *sim.Simulation, h: @import("../simulation/entities.zig").Handle) ?@import("operation_records.zig").Trip {
     for (s.ops.rides.items) |trip| {
         if (trip.commuter != null and trip.commuter.?.eql(h)) return trip;
     }
     return null;
 }
 
-fn queueRelief(s: *sim.Simulation, group: @import("operation_records.zig").Trip) !@import("../simulation/entities.zig").Handle {
+pub fn queueRelief(s: *sim.Simulation, group: @import("operation_records.zig").Trip) !@import("../simulation/entities.zig").Handle {
     const roster = @import("staff_roster.zig");
     const walk = @import("staff_walk.zig");
     const goal = s.network.stop(group.final).?.walk;

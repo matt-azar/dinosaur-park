@@ -236,7 +236,7 @@ fn destination(s: *const Sim, id: u64) ?Destination {
         .objective => go("Goals", .goals),
         .journal, .removed => if (s.progress.mode == .park) go("Journal", .journal) else null,
         .campaign_ended, .headline, .marketing => go("Marketing", .marketing),
-        .theft, .theft_prevented, .staff_changed, .rescued, .emergency, .requested, .urgent, .expired, .dispatched, .work_done, .contracted, .trip_blocked, .tour_refunded, .breakdown => go("Staff", .{ .key = 'j' }),
+        .litter, .theft, .theft_prevented, .staff_changed, .rescued, .emergency, .requested, .urgent, .expired, .dispatched, .work_done, .contracted, .trip_blocked, .tour_refunded, .breakdown => go("Staff", .{ .key = 'j' }),
         .story => if (same(entry.detail(), "kitchen_rebate")) go("Finances", .{ .key = 'f' }) else if (s.progress.mode == .park) go("Journal", .journal) else null,
         .death => if (entry.subject != null and entry.subject.?.kind == .staff) go("Staff", .{ .key = 'j' }) else if (entry.subject != null and entry.subject.?.kind == .guest) go("Guest Feedback", .feedback) else go("Dinosaurs", .dinosaurs),
         .escorted => go("Guest Feedback", .feedback),
@@ -424,6 +424,12 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
     const label = entryName(entry, data, &label_buf);
     return switch (entry.kind) {
         .day => try print(buf, "Day {d} begins.", .{n}),
+        .litter => if (same(raw, "hire_cleaners"))
+            try print(buf, "Cleaners cannot keep up with {d} guests. Hire more cleaners in Staff.", .{n})
+        else if (same(raw, "more_huts"))
+            try print(buf, "The cleaning crews are at capacity with {d} guests. Build another Cleaning Hut.", .{n})
+        else
+            try print(buf, "Bins are overflowing. Build a Cleaning Hut to serve {d} guests.", .{n}),
         .season => try print(buf, "{s} season has begun.", .{label}),
         .building_started => try print(buf, "Construction started on {s}.", .{label}),
         .completed => try print(buf, "{s} is ready.", .{label}),
@@ -483,7 +489,7 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .storm_passed => "The storm has passed.",
         .lightning => "Lightning struck the island.",
         .fence_damaged => if (entry.history_only) "A mechanic will patch a damaged fence." else "A fence was damaged. Repair the section or hire a mechanic.",
-        .fence_broken => "A fence has broken. Check for escaped animals and give the repair crew access.",
+        .fence_broken => "Fence down. Patch the gap or send a mechanic. Check for escaped animals while the fence is open.",
         .breakdown => if (entry.history_only)
             try print(buf, "{s} has broken down. A mechanic will repair it.", .{label})
         else
@@ -653,6 +659,7 @@ pub fn draw(c: anytype, world: anytype) !void {
 fn present(s: *const Sim, entry: *const Entry) bool {
     if (entry.display().minor) return false;
     if (entry.kind == .death and entry.subject == null and s.isReserve()) return false;
+    if (entry.kind == .litter) return @import("../../game/staff/overflow.zig").relevant(s, entry.detail());
     if (entry.kind == .animal_sick) return @import("../../game/staff/dispatch_ranger.zig").needsAttention(s, entry.subject orelse return false);
     // A modal dialog can hide the feed long enough for crews to arrive.
     // Keep the history, but do not ask the player to rescue a resolved case.

@@ -30,6 +30,7 @@ fn storyStyle(detail: Text) ?Style {
 /// handover, meal or guest step into an alert.
 pub fn style(kind: Kind, detail: Text) ?Style {
     return switch (kind) {
+        .litter => if (same(detail, "build_hut") or same(detail, "hire_cleaners") or same(detail, "more_huts")) .{ .level = .warning } else null,
         .overdrawn, .death, .fence_broken, .animal_sick, .theft, .emergency, .survival_death, .scenario_lost, .expired => .{ .level = .alert },
         // A medical call has its own detailed notice. Automatic ranger
         // requests and press coverage repeat incidents already reported.
@@ -114,12 +115,14 @@ pub const Log = struct {
     total: u64 = 0,
     unread: u8 = 0,
     read_at: u64 = 0,
+    litter_tick: ?u64 = null,
 
     pub fn count(self: *const Log) usize {
         return @intCast(@min(capacity, self.total));
     }
     pub fn clear(self: *Log) void {
         self.total = 0;
+        self.litter_tick = null;
         self.read();
     }
     pub fn read(self: *Log) void {
@@ -137,6 +140,7 @@ pub const Log = struct {
     pub fn record(self: *Log, event: Event) void {
         _ = style(event.kind, event.detail) orelse return;
         if (event.kind == .urgent and same(event.detail, "medical")) return;
+        if (event.kind == .litter) self.litter_tick = event.tick;
         const slot = &self.rows[@intCast(self.total % capacity)];
         if (self.total - self.read_at >= capacity and !slot.display().minor) self.unread -= 1;
         slot.* = Entry.copy(event);
@@ -148,7 +152,18 @@ pub const Log = struct {
         try codec.put(w, self.total);
         try codec.put(w, @as(u8, @intCast(@min(capacity, self.total - self.read_at))));
         const offset = self.total - self.count();
-        for (0..self.count()) |i| try self.find(offset + i + 1).?.write(w);
+        var has_litter = false;
+        for (0..self.count()) |i| {
+            const item = self.find(offset + i + 1).?;
+            has_litter = has_litter or item.kind == .litter;
+            try item.write(w);
+        }
+        // Ordinarily the ring itself remembers today's warning. Only a
+        // very busy park can evict it before the next daily check.
+        if (!has_litter) if (self.litter_tick) |tick| {
+            try w.writeAll("LIT1");
+            try codec.put(w, tick);
+        };
     }
     pub fn restore(bytes: Text, now: u64) !Log {
         if (bytes.len == 0) return .{};
@@ -163,7 +178,14 @@ pub const Log = struct {
             const row = try Entry.take(&r, last, now);
             log.rows[@intCast((offset + i) % capacity)] = row;
             if (offset + i >= log.read_at and !row.display().minor) log.unread += 1;
+            if (row.kind == .litter) log.litter_tick = row.tick;
             last = row.tick;
+        }
+        if (r.bufferedLen() == 12 and offset != 0 and log.litter_tick == null) {
+            if (!same(try r.take(4), "LIT1")) return error.InvalidParkLog;
+            const warning = try codec.take(u64, &r);
+            if (warning > log.find(offset + 1).?.tick) return error.InvalidParkLog;
+            log.litter_tick = warning;
         }
         if (r.bufferedLen() != 0) return error.InvalidParkLog;
         return log;

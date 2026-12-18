@@ -145,7 +145,7 @@ fn distance(x: f64, z: f64, tx: f64, tz: f64) f64 {
     return dx * dx + dz * dz;
 }
 
-fn spread(s: *Simulation, p: *Party, x: f64, z: f64, direct: bool) bool {
+pub fn spread(s: *Simulation, p: *Party, x: f64, z: f64, direct: bool) bool {
     const events = s.visits.outings.alarms.items;
     if (!direct and events.len == 0) return false;
     const guarded = services.guardNear(s, x, z, 18);
@@ -164,6 +164,9 @@ fn spread(s: *Simulation, p: *Party, x: f64, z: f64, direct: bool) bool {
         const n = s.visits.feedback.note(person.handle.index);
         n.fear = @max(n.fear, if (direct and !guarded) @as(f64, 1) else 0.5);
         if (guarded) n.record(.saw_guard);
+        // Record the guard at the moment of the scare. A patrol can move
+        // away before the guest collapses several seconds later.
+        if (direct and !guarded and n.alarm == null) n.record(.fright_eligible);
         n.alarm = .{ .x = x, .z = z, .tick = s.time.tick, .hops = hops };
     }
     return true;

@@ -1,0 +1,344 @@
+//! Staff comparisons use the regular operations island, generated graph,
+//! payroll and casebook. Each guest alarm is seeded at its original tick.
+const std = @import("std");
+const t = std.testing;
+const equal = t.expectEqual;
+const expect = t.expect;
+const park = @import("park");
+const fixture = @import("operation_test.zig");
+const overflow = @import("overflow.zig");
+const outings = @import("../visitors/visitor_outings.zig");
+const incidents = @import("../wildlife/wild_incidents.zig");
+const notices = @import("../simulation/park_log.zig");
+const Sim = @import("../simulation/simulation.zig").Simulation;
+const hz = @import("../../integration/clock.zig").HZ;
+
+fn litter(s: *Sim, count: usize, age: u64) !void {
+    s.visits.litter.clearRetainingCapacity();
+    for (0..s.visits.graph.refs.len) |i| {
+        const cell: i32 = @intCast(i);
+        if (!s.visits.graph.accepts(cell, .guest)) continue;
+        try s.visits.litter.append(s.allocator, .{ .cell = cell, .tick = s.time.tick - age });
+        if (s.visits.litter.items.len == count) return;
+    }
+    return error.NotEnoughPaths;
+}
+
+test "staff response: overflow by path share gives build, hire and expand advice only while the crew cannot cope" {
+    const display = @import("../../ui/management/advice.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    while (s.time.tick < 1200) try s.step();
+    const cutoff = (s.visits.graph.nodes.len - 1) * 12 / 100;
+    const initial = s.visits.stats.admissions;
+    s.visits.stats.admissions = s.visits.stats.departures + 220;
+    try litter(s, cutoff, 10 * hz);
+    try expect(overflow.advice(s) == null);
+    try litter(s, cutoff + 1, 10 * hz - 1);
+    try expect(overflow.advice(s) == null);
+    try litter(s, cutoff + 1, 10 * hz);
+    try t.expectEqualStrings("more_huts", overflow.advice(s).?);
+    const log = &s.events.log;
+    const old = log.total;
+    s.events.emit(.{ .tick = s.time.tick, .kind = .litter, .value = 13 });
+    try equal(old, log.total);
+    overflow.check(s);
+    try equal(old + 1, log.total);
+    var buf: [200]u8 = undefined;
+    const entry = log.find(log.total).?;
+    try expect(std.mem.indexOf(u8, try display.entryText(entry, s.catalog.?.data(), &buf), "another Cleaning Hut") != null);
+    try equal(.warning, entry.display().level);
+    try expect(overflow.relevant(s, "more_huts"));
+    s.visits.stats.admissions = initial;
+    try expect(!overflow.relevant(s, "more_huts"));
+    try s.submit(.{ .staff = .{ .role = .cleaning, .count = 1 } });
+    s.visits.stats.admissions = s.visits.stats.departures + 140;
+    try t.expectEqualStrings("hire_cleaners", overflow.advice(s).?);
+    try expect(!overflow.relevant(s, "more_huts"));
+    var save = std.Io.Writer.Allocating.init(t.allocator);
+    defer save.deinit();
+    try log.write(&save.writer);
+    try expect(std.mem.indexOf(u8, save.written(), "LIT1") == null);
+    log.* = try notices.Log.restore(save.written(), s.time.tick);
+    const before = log.total;
+    s.time.tick += 10 * hz;
+    overflow.check(s);
+    try equal(before, log.total);
+    s.time.tick += @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
+    overflow.check(s);
+    try equal(before + 1, log.total);
+    const hire = log.find(log.total).?;
+    try t.expectEqualStrings("hire_cleaners", hire.detail());
+    try expect(std.mem.indexOf(u8, try display.entryText(hire, s.catalog.?.data(), &buf), "Hire more cleaners") != null);
+    s.visits.stats.admissions = initial;
+    try s.submit(.{ .staff = .{ .role = .cleaning, .count = 0 } });
+    try s.submit(.{ .demolish = 18 });
+    try t.expectEqualStrings("build_hut", overflow.advice(s).?);
+}
+
+test "staff response: an evicted litter warning survives only as a validated tick" {
+    var log = notices.Log{};
+    log.record(.{ .kind = .litter, .detail = "build_hut", .tick = 2 });
+    var buf = std.Io.Writer.Allocating.init(t.allocator);
+    defer buf.deinit();
+    try log.write(&buf.writer);
+    try expect(std.mem.indexOf(u8, buf.written(), "LIT1") == null);
+    const with_notice = try notices.Log.restore(buf.written(), 2);
+    try equal(2, with_notice.litter_tick.?);
+    for (0..notices.capacity) |i| log.record(.{ .kind = .breakdown, .tick = i + 3 });
+    buf.clearRetainingCapacity();
+    try log.write(&buf.writer);
+    const bytes = buf.written();
+    const last = bytes.len - 12;
+    try t.expectEqualStrings("LIT1", bytes[last..][0..4]);
+    const resumed = try notices.Log.restore(bytes, 300);
+    try equal(2, resumed.litter_tick.?);
+    try expect((try notices.Log.restore(bytes[0..last], 300)).litter_tick == null);
+    bytes[last] = 'X';
+    try t.expectError(error.InvalidParkLog, notices.Log.restore(bytes, 300));
+    bytes[last] = 'L';
+    bytes[last + 4] = 8;
+    try t.expectError(error.InvalidParkLog, notices.Log.restore(bytes, 300));
+    try t.expectError(error.InvalidParkLog, notices.Log.restore(bytes[0 .. bytes.len - 1], 300));
+}
+
+test "staff response: a direct fright rolls once at sighting, collapses three to ten seconds later and survives a save" {
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const h = try fixture.firstCouple(s);
+    const seed = park.world.get().seed;
+    var cases: usize = 0;
+    for (0..10000) |i| {
+        const delay = incidents.frightDelay(seed, i, 123) orelse continue;
+        try expect(delay >= 3 * hz and delay <= 10 * hz);
+        cases += 1;
+    }
+    try expect(cases > 430 and cases < 570);
+    const delay = for (0..200) |i| {
+        if (incidents.frightDelay(seed, h.index, s.time.tick - i)) |delay| {
+            if (i >= delay - 1) continue;
+            break delay;
+        }
+    } else return error.NoFright;
+    const tick = for (0..delay) |i| {
+        if (incidents.frightDelay(seed, h.index, s.time.tick - i) == delay) break s.time.tick - i;
+    } else return error.NoFright;
+    const memory = s.visits.feedback.note(h.index);
+    const other = s.visits.parties.items[0].members[1].handle;
+    const companion = s.visits.feedback.note(other.index);
+    const posts = s.ops.services.patrols.items;
+    try expect(posts.len > 0);
+    try expect(outings.spread(s, &s.visits.parties.items[0], posts[0].x, posts[0].z, true));
+    try expect(!memory.saw(.fright_eligible));
+    try expect(memory.saw(.saw_guard));
+    memory.alarm = null;
+    companion.alarm = null;
+    try expect(outings.spread(s, &s.visits.parties.items[0], 0, 0, true));
+    try expect(memory.saw(.fright_eligible));
+    memory.alarm.?.tick = tick;
+    companion.alarm.?.hops = 1;
+    const bytes = try s.checkpoint(t.allocator);
+    defer t.allocator.free(bytes);
+    try fixture.resumePark(s, bytes);
+    const started = s.ops.cases.rows.items.len;
+    try expect(s.visits.feedback.note(h.index).saw(.fright_eligible));
+    while (s.time.tick < tick + delay - 1) {
+        s.time.tick += 1;
+        try incidents.alarm(s);
+    }
+    try equal(started, s.ops.cases.rows.items.len);
+    s.time.tick += 1;
+    const note = s.visits.feedback.note(h.index);
+    note.alarm.?.hops = 1;
+    try incidents.alarm(s);
+    try equal(started, s.ops.cases.rows.items.len);
+    note.alarm.?.hops = 0;
+    try incidents.alarm(s);
+    try equal(started + 1, s.ops.cases.rows.items.len);
+    const case = s.ops.cases.rows.items[started];
+    try equal(.panic, case.visit.cause);
+    const order = s.ops.request(case.visit.id).?;
+    try equal(h, order.work.subject.?);
+    try equal(s.time.tick + 150 * hz, order.deadline);
+    try incidents.alarm(s);
+    try equal(started + 1, s.ops.cases.rows.items.len);
+}
+
+test "staff response: every staffing level owns one wage per post, keeps fixed salaries and closes once" {
+    const payroll = @import("../economy/economy_payroll.zig");
+    const economy = @import("../economy/economy.zig");
+    const buildings = @import("../buildings/building_records.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const data = s.catalog.?.data();
+    var rows: std.ArrayList(buildings.Entry) = .empty;
+    defer rows.deinit(t.allocator);
+    try rows.appendSlice(t.allocator, s.buildings.rows.items);
+    var serial: u32 = 500;
+    for ([_][]const u8{ "fossil_lab", "bus_depot" }) |id| {
+        var entry = rows.items[0];
+        entry.id = serial;
+        entry.kind = try buildings.typeIndex(data, id);
+        entry.ready = 0;
+        try rows.append(t.allocator, entry);
+        serial += 1;
+    }
+    const whole = payroll.estimate(data, rows.items, s.time.tick, 0, 0);
+    try equal(1, whole.capacity.get(.lab));
+    try equal(1, whole.capacity.get(.hq));
+    try expect(whole.capacity.get(.bus_depot) >= 2 and whole.capacity.get(.bus_depot) % 2 == 0);
+    try equal(3, whole.capacity.get(.security));
+    try expect(whole.fixed_salaries > 0);
+    for (std.enums.values(payroll.Role)) |role| {
+        const cap = whole.capacity.get(role);
+        try expect(cap != 0);
+        for (0..cap + 1) |cut| {
+            var vacancies = payroll.Counts.initFill(0);
+            vacancies.set(role, @intCast(cut));
+            const next = payroll.estimateWith(data, rows.items, s.time.tick, 0, 0, vacancies);
+            const removed: u32 = if (role.permanent()) 0 else @intCast(cut);
+            try equal(cap - removed, next.filled.get(role));
+            try equal(whole.employees - removed, next.employees);
+            try equal(whole.fixed_salaries, next.fixed_salaries);
+            try equal(@as(u64, removed) * role.wage(data), whole.salaries - next.salaries);
+        }
+    }
+    const bill = economy.projected(s);
+    const before = s.economy.?.lifetime.get(.salaries);
+    try s.economy.?.close(bill, s.visits.count(), &s.events, s.time.tick);
+    try equal(before + bill.salaries, s.economy.?.lifetime.get(.salaries));
+    try equal(0, s.economy.?.today.get(.salaries));
+}
+
+test "staff response: an aboard relief worker survives a checkpoint with one handoff and no duplicate wage" {
+    const economy = @import("../economy/economy.zig");
+    const people = @import("../visitors/visitor_people.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    _ = try fixture.firstCouple(s);
+    const pair = &s.visits.parties.items[0];
+    s.visits.graph.search(people.cell(s, pair), .guest);
+    const to = s.network.stop(33).?.walk;
+    try expect(try @import("../vehicles/bus_service.zig").takeGuest(s, pair, .{ .cell = to }, false));
+    while (s.time.tick < 2200 and s.ops.rides.items[0].phase == .walking) try s.step();
+    const trip = s.ops.rides.items[0];
+    try equal(.waiting, trip.phase);
+    const relief = try fixture.queueRelief(s, trip);
+    const stop = s.time.tick + 150 * hz;
+    while (s.time.tick < stop and fixture.commute(s, relief).?.phase != .aboard) try s.step();
+    const aboard = fixture.commute(s, relief).?;
+    try equal(.aboard, aboard.phase);
+    const job = &s.ops.at(18, 0).?.duty;
+    const post = job.person;
+    const old_shift = job.shift;
+    const old_number = s.population.?.registry.get(post).?.number;
+    const bill = economy.projected(s);
+    job.next_shift = s.time.tick + 1;
+    const save = try s.checkpoint(t.allocator);
+    defer t.allocator.free(save);
+    const until = s.time.tick + 160 * hz;
+    var hash: [32]u8 = undefined;
+    for (0..2) |run| {
+        if (run == 1) try fixture.resumePark(s, save);
+        try equal(aboard.carrier.?, fixture.commute(s, relief).?.carrier.?);
+        var changes: usize = 0;
+        while (s.time.tick < until) {
+            try s.step();
+            while (s.events.pop()) |event| {
+                if (event.kind == .handover and event.subject != null and event.subject.?.eql(post)) changes += 1;
+            }
+            if (fixture.commute(s, relief)) |ride| if (ride.phase == .aboard) {
+                try equal(0, changes);
+                try equal(old_number, s.population.?.registry.get(post).?.number);
+            };
+        }
+        try equal(1, changes);
+        try expect(!s.population.?.registry.contains(relief));
+        try expect(s.population.?.registry.get(post).?.number != old_number);
+        try equal(old_shift ^ 1, s.ops.find(post).?.duty.shift);
+        try equal(bill.salaries, economy.projected(s).salaries);
+        const digest = try s.digest(t.allocator);
+        if (run == 0) hash = digest else try equal(hash, digest);
+    }
+}
+
+test "staff response: a rescue that reached the patient holds through a whole day and a new maintenance crew" {
+    const ops = @import("operations.zig");
+    const economy = @import("../economy/economy.zig");
+    const wild = @import("../wildlife/wildlife.zig");
+    const edge = @import("../../world/edit_fence.zig").Edge{ .axis = .x, .x = 62, .z = 52 };
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } });
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    // Isolate the day-long order clock from the normal hunger and thirst
+    // drain while sedated. A real patient can die waiting for a mechanic.
+    const patient = s.population.?.herd.kernel.dinoRow(h.index);
+    patient.meal = 4;
+    patient.hunger = 0;
+    patient.thirst = 0;
+    patient.thirst_rate = 0.0005;
+    try expect(wild.sedate(s, h));
+    try @import("../../world/edit.zig").damageFence(s, edge, 3000);
+    const id = try ops.request(s, .{ .task = .rescue, .subject = h });
+    const day = economy.dayTicks(s.catalog.?.data());
+    const deadline = s.ops.request(id).?.deadline;
+    try equal(s.time.tick + day, deadline);
+    while (s.time.tick < 2400 and !s.ops.request(id).?.helped) try s.step();
+    const crew = s.ops.request(id).?.worker.?;
+    const original = s.ops.services.totals.rescued;
+    const stop = deadline + 45;
+    while (s.time.tick < stop) {
+        try s.step();
+        while (s.events.pop()) |ev| {
+            if (ev.kind == .rescued and ev.subject != null and ev.subject.?.eql(h)) return error.DuplicateDart;
+            if (ev.kind == .expired and ev.value == id) return error.UnexpectedExpiry;
+        }
+    }
+    const rescue = s.ops.request(id) orelse return error.RescueExpired;
+    try expect(rescue.worker != null and rescue.worker.?.eql(crew));
+    try expect(rescue.helped and rescue.deadline > stop);
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 1 } });
+    while (s.time.tick < stop + 2600 and s.ops.request(id) != null) try s.step();
+    try expect(s.ops.request(id) == null);
+    try expect(!wild.escaped(s, h));
+    try expect(s.ops.services.totals.rescued > original);
+    try expect(s.ops.mended >= 1);
+    try ops.validate(s);
+}
+
+test "staff response: an unattended patient can die while sedated and a guarded death is never a missed deadline" {
+    const ops = @import("operations.zig");
+    const wild = @import("../wildlife/wildlife.zig");
+    const edge = @import("../../world/edit_fence.zig").Edge{ .axis = .x, .x = 62, .z = 52 };
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } });
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    try expect(wild.sedate(s, h));
+    try @import("../../world/edit.zig").damageFence(s, edge, 3000);
+    const id = try ops.request(s, .{ .task = .rescue, .subject = h });
+    while (s.time.tick < 2400 and !s.ops.request(id).?.helped) try s.step();
+    const patient = s.population.?.herd.kernel.dinoRow(h.index);
+    try expect(s.ops.request(id).?.helped);
+    try equal(park.animals.DS.DS_SLEEP, patient.state);
+    const canceled = s.ops.stats.canceled;
+    const expired = s.ops.stats.expired;
+    patient.hunger = 1;
+    patient.health = 0.0001;
+    for (0..3) |_| try s.step();
+    try expect(patient.has(park.spatial.DEAD));
+    try expect(s.ops.request(id) == null);
+    try equal(expired, s.ops.stats.expired);
+    try equal(canceled + 1, s.ops.stats.canceled);
+    while (s.events.pop()) |event| {
+        if (event.kind == .expired and event.value == id) return error.FatalityReportedAsExpiry;
+    }
+    try ops.validate(s);
+}

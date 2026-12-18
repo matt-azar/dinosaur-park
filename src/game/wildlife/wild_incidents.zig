@@ -8,6 +8,14 @@ const Sim = @import("../simulation/simulation.zig").Simulation;
 const Handle = @import("../simulation/entities.zig").Handle;
 const Hz = @import("../../integration/clock.zig").HZ;
 
+// Seed the roll and its delay at the original sighting. The memory of
+// that event already survives a checkpoint, so no running timer is needed.
+pub fn frightDelay(seed: u64, index: usize, tick: u64) ?u64 {
+    var rng = park.rng.at(seed, index, tick, 0x667269676874);
+    if (rng.float() >= 0.05) return null;
+    return 3 * Hz + rng.below(7 * Hz + 1);
+}
+
 pub fn alarm(s: *Sim) !void {
     if (s.isReserve()) return;
     for (s.visits.parties.items) |*p| {
@@ -15,9 +23,12 @@ pub fn alarm(s: *Sim) !void {
         for (p.people()) |person| {
             const memory = s.visits.feedback.note(person.handle.index);
             const seen = memory.alarm orelse continue;
-            if (s.time.tick - seen.tick != Hz or ops.guardNear(s, seen.x, seen.z, 18)) continue;
-            var rng = park.world.get().random(person.handle.index, 0x667269676874);
-            if (rng.float() >= 0.05) continue;
+            if (seen.hops != 0 or !memory.saw(.fright_eligible)) continue;
+            const elapsed = s.time.tick - seen.tick;
+            if (elapsed < 3 * Hz or elapsed > 10 * Hz) continue;
+            const delay = frightDelay(park.world.get().seed, person.handle.index, seen.tick) orelse continue;
+            if (elapsed != delay) continue;
+            var rng = park.world.get().random(person.handle.index, 0x66616c6c);
             const row = person.row(&s.visitors);
             const fall = row[g.STATE] == g.S_FLEE and rng.float() < 0.5;
             if (try ops.emergency(s, person.handle, if (fall) .fright_fall else .panic)) break;
