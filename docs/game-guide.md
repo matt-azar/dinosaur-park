@@ -150,6 +150,8 @@ tests/operations.sh --viewer
 
 Press **F7** in a generated park. **Tab** and **Backspace** change departments. **N** follows the next worker. **+** fills a vacancy and **–** dismisses one worker. **F7** or **Escape** returns to the previous camera. The operations report lists wages, occupancy, shifts, work orders, seats and distances traveled. Headquarters and laboratory appointments are permanent. Clinics pay their own medics. Busy crews and occupied vehicles finish their work before you can remove their post.
 
+Mechanics, security officers and medics can park by the road and walk the rest of the way to a call. The staff panel shows when they are walking to work, escorting a patient or returning to their vehicle. If a post has only pedestrian access, the employee can set out on foot from there.
+
 Use an absolute tick and one of these actions in a command script. A staff count sets the total for that department across all completed buildings. Get lot numbers with `buildings` and current resident handles with `inspect`.
 
 | Action | Effect |
@@ -257,6 +259,8 @@ Click the compass to face north. Click two points with the ruler for distance, b
 
 Use **Tab** to place the owner. Hold **Alt** for the pointer. **V** switches between first and third person. **F** uses a door, person, seat or counter. Check **Objectives → Story** for the next clue. **Ctrl** or **Caps Lock** toggles running. **C** crouches, **Z** lies down, **Shift** crouches while held and **Space** gets up or jumps.
 
+Use **F** to talk to a worker on duty or encourage a vehicle crew when prompted. The green strip shows the employee’s name, **+30% productivity** and the time left. The boost lasts two minutes of park time. Talking again refreshes the timer. Ordering food or a drink is a separate interaction.
+
 Most buildings with a door open with **F**. Food and drinks stands serve from the path. Face the employee and press **F** to order. Restaurants have dining rooms. Walk back to the door and press **F** to go out. In a hotel you can sleep through to morning.
 
 At Park HQ, press **F** at the desk in the right-hand office. The monitor shows the park’s 13 management tools, Solitaire and Pinball. Click a shortcut or choose a tool from **Start**. Click **Park Monitor** to hide or restore the park figures. Close a report to return to the desktop. Choose **Stand up** or walk away to leave the computer. **Tab** returns to the park map unless the current report uses it to cycle entries.
@@ -265,7 +269,9 @@ At Park HQ, press **F** at the desk in the right-hand office. The monitor shows 
 
 **Solitaire** uses draw-one Klondike. Click the deck or press **Space** to draw. Drag cards or click a card and its destination. Right-click a card to send it to the top row. **H** hints, **U** undoes and **F1** explains the rules. **F2** opens New Deal. Press **Enter** to confirm or **Escape** to keep the current hand. Park time stops while Solitaire is in front. Switching tools or walking away keeps your hand until you reload the island or leave the session.
 
-Use **E** for the controls or a job, **F** to board or get out when stopped. In a helicopter, **Space** climbs and **Ctrl** or **C** descends. **H** hands a call to the pilot. **G** arms the mounted gun. Point with the mouse and hold the left button to fire. **G** makes the gun safe again. See [the owner](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-owner.md) and [The Chase](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-story.md).
+Use **E** for the controls or a job and **F** to board or get out when stopped. As a bus passenger, press **Tab** at any time to return to the park view. To continue on foot, press **F** at a stop.
+
+In park view, click the body of a flying helicopter and choose **Fly it yourself**. Passengers and animals in the sling stay aboard. **Space** climbs and **Ctrl** or **C** descends. Press **H** to hand the rescue back to the pilot. You regain control when the call ends. Land and stop before stepping out. **G** arms the mounted gun. Point with the mouse and hold the left button to fire. **G** makes the gun safe again. See [the owner](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-owner.md) and [The Chase](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-story.md).
 
 ### Reserve and survival
 
