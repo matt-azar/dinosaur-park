@@ -55,7 +55,8 @@
     "src/presentation/wild_pose.zig",
     "src/game/staff/operation_fence.zig",
     "src/game/visitors/visitor_test.zig",
-    "src/game/visitors/visitor_service.zig"
+    "src/game/visitors/visitor_service.zig",
+    "src/ui/management/filing.zig"
   ],
   "risk": "graphics"
 }
