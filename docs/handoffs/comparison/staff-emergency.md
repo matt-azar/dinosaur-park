@@ -28,6 +28,21 @@ zig test -j3 -lc -lSDL3 src/ui/clay/layout.c --dep content --dep park --dep sdl 
 
 The focused pass completed 54 tests. The additional staff checks include a goat through pickup, mid-drive save, delivery and loss of its destination. They also include a lost employee and a replacement, late medical calls on equivalent parties, exact illness risk factors and a patient waiting through a flight or carry. The coverage test sets the water, carry and foray fields directly and uses a real gate edit. The ordinary, heart and mauling failure tests advance the response clock to force a miss independently of local travel times.
 
+## Showcase maintenance route cost
+
+The first slow dispatch searched 2,550 arrival states. It gathered nearby walls 2,549 times and spent roughly 15 ms checking body clearance in an instrumented non-LLVM run. Repeated approaches to the same road cell can reuse nearby walls, access, lane and clearance results within one search. The cache lives only for that solve. Real origin positions remain distinct from the tile center. The uncached geometry oracle covers all four vehicle roles, every heading pair, both fences, gates, shifted origins, corners, both 2 m and 1.75 m cells, and allocation failure.
+
+The comparison used two isolated copies of the same source on dellpc, changing only route code as in 0b54e3e4. Both had the same dispatch.zig before the separate manual helicopter return change. The herd probe loaded one Showcase save with one worker, pinned to CPU 4, and ran 1,452 ticks. Scratch measurements timed each solve and recorded its endpoints, search budget, state count and path hash. Each column is a median in milliseconds for the same four maintenance searches. These are headless CPU measurements.
+
+| Tick | States | ReleaseFast without LLVM, six before | Six after | ReleaseFast LLVM, four before | Four after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 90330 | 2550 | 33.93 | 8.29 | 9.65 | 2.24 |
+| 90681 | 1473 | 18.64 | 6.12 | 4.82 | 1.17 |
+| 91230 | 3114 | 42.58 | 11.43 | 10.99 | 2.52 |
+| 91231 | 1435 | 17.40 | 5.61 | 4.40 | 1.43 |
+
+All twenty runs agreed on each recorded route and final digest `2b9a3dcd1e0817ce…`. The longer 21,600-tick pair without LLVM also agreed on 57 route records and digest `2894a842ea878c84…`. Both observed 568,171 animal land ticks, 10,025 backing ticks, 35,343 turns, zero fence penetrations and zero sustained animal jams. The focused route and staff run passed 85 tests. The paired replay did not measure GPU frames or player-driven vehicles.
+
 ## Remaining comparisons
 
 The per-case record separates the full checks from remaining variations. A simulated callback does not establish the appearance of a live menu, patient label, camera target or sound. Tests of the accounting and worker handles are also separate from the original helicopter reticle and firing input.
