@@ -17,5 +17,10 @@
     "docs/comptime-audit.md",
     "src/game/visitors/visitor_arrivals.zig"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "next": "Verify the integrated MAP1 change, review and audit.",
+  "checkpoint": {
+    "revision": "594e5440be5471decf5c10a95882479fdc9dd7c1",
+    "checks": "41 focused checks, 999 tickets, 65536 visitor draws, 15360 dispatches, call lookup, medal validation and WebAssembly checks passed."
+  }
 }

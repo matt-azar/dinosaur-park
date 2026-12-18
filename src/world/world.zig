@@ -6,6 +6,49 @@ const Map = park.map.Map;
 const Floats = park.storage.host.PackedFloat32Array;
 const Reader = std.Io.Reader;
 
+// MAP1 wire order. Each layer is either finite little-endian f32 values or
+// bytes with an inclusive maximum. Variable-length gate and link lists follow.
+const Layer = struct {
+    shape: enum { corners, cells, blocks, edges },
+    max_byte: ?u8 = null,
+
+    pub fn Element(comptime self: Layer) type {
+        return if (self.max_byte == null) f32 else u8;
+    }
+
+    pub fn count(comptime self: Layer, h: Header) usize {
+        return switch (self.shape) {
+            .corners => (h.n + 1) * (h.n + 1),
+            .cells => h.n * h.n,
+            .blocks => h.blocks() * h.blocks(),
+            .edges => h.n * (h.n + 1),
+        };
+    }
+};
+const flag = Layer{ .shape = .cells, .max_byte = 1 };
+pub const layers = .{
+    .heights = Layer{ .shape = .corners },
+    .water = flag,
+    .path = flag,
+    .road = flag,
+    .track = flag,
+    .mid = flag,
+    .bridge = Layer{ .shape = .cells, .max_byte = 15 },
+    .tree = Layer{ .shape = .cells, .max_byte = park.map.TREE_GIANT },
+    .bollard = flag,
+    .built = Layer{ .shape = .cells, .max_byte = 2 },
+    .deck = Layer{ .shape = .cells },
+    .litter = Layer{ .shape = .cells },
+    .cuts = Layer{ .shape = .blocks },
+    .hp_h = Layer{ .shape = .edges },
+    .hp_v = Layer{ .shape = .edges },
+    .kind_h = Layer{ .shape = .edges, .max_byte = 1 },
+    .kind_v = Layer{ .shape = .edges, .max_byte = 1 },
+};
+pub const layer_names = std.meta.fieldNames(@TypeOf(layers));
+const LayerId = std.meta.FieldEnum(@TypeOf(layers));
+const Encoded = std.enums.EnumFieldStruct(LayerId, []const u8, null);
+
 pub const Header = extern struct {
     n: u32,
     entrance: i32,
@@ -43,15 +86,24 @@ pub const Header = extern struct {
         if (length != h.byteLength()) return error.WrongMapLength;
     }
 
+    fn offset(h: Header, comptime stop: ?LayerId) usize {
+        var bytes: usize = @sizeOf(Header);
+        inline for (layer_names) |name| {
+            if (comptime stop == @field(LayerId, name)) break;
+            const layer = @field(layers, name);
+            bytes += @sizeOf(layer.Element()) * layer.count(h);
+        }
+        return bytes;
+    }
+
     /// First byte of the horizontal and vertical fence health arrays.
     pub fn fenceOffset(h: Header) usize {
-        return @sizeOf(Header) + 4 * (h.n + 1) * (h.n + 1) + 17 * h.n * h.n + 4 * h.blocks() * h.blocks();
+        return h.offset(.hp_h);
     }
 
     /// For validated dimensions and counts.
     pub fn byteLength(h: Header) usize {
-        const edges = h.n * (h.n + 1);
-        return h.fenceOffset() + 10 * edges + 8 * (h.hand + h.opened) + 4 * h.links + @sizeOf(Probe) * h.probes;
+        return h.offset(null) + 8 * (h.hand + h.opened) + 4 * h.links + @sizeOf(Probe) * h.probes;
     }
 };
 
@@ -127,28 +179,21 @@ fn read(m: *Map, bytes: anytype, alloc: std.mem.Allocator, comptime author: bool
     const h = try in.takeStruct(Header, .little);
     try h.check(bytes.len);
     const cells = h.n * h.n;
-    const edges = h.n * (h.n + 1);
-    const heights = try floatGrid(&in, (h.n + 1) * (h.n + 1));
-    const water = try byteGrid(&in, cells, 1);
-    const path = try byteGrid(&in, cells, 1);
-    const road = try byteGrid(&in, cells, 1);
-    const track = try byteGrid(&in, cells, 1);
-    const mid = try byteGrid(&in, cells, 1);
-    const bridge = try byteGrid(&in, cells, 15);
-    for (bridge) |b| switch (b) {
-        0, 1, 2, 3, 5, 6, 7, 9, 13 => {},
-        else => return error.InvalidBridge,
-    };
-    const tree = try byteGrid(&in, cells, park.map.TREE_GIANT);
-    const bollard = try byteGrid(&in, cells, 1);
-    const built = try byteGrid(&in, cells, 2);
-    const deck = try floatGrid(&in, cells);
-    const litter = try floatGrid(&in, cells);
-    const cuts = try floatGrid(&in, h.blocks() * h.blocks());
-    const hp_h = try floatGrid(&in, edges);
-    const hp_v = try floatGrid(&in, edges);
-    const kind_h = try byteGrid(&in, edges, 1);
-    const kind_v = try byteGrid(&in, edges, 1);
+    var raw: Encoded = undefined;
+    inline for (layer_names) |name| {
+        const layer = @field(layers, name);
+        const count = layer.count(h);
+        @field(raw, name) = if (layer.max_byte) |max|
+            try byteGrid(&in, count, max)
+        else
+            try floatGrid(&in, count);
+        if (comptime std.mem.eql(u8, name, "bridge")) {
+            for (raw.bridge) |b| switch (b) {
+                0, 1, 2, 3, 5, 6, 7, 9, 13 => {},
+                else => return error.InvalidBridge,
+            };
+        }
+    }
     const hand = try gates(&in, h.hand, h.n);
     const opened = try gates(&in, h.opened, h.n);
     const links = try in.take(h.links * 4);
@@ -169,19 +214,19 @@ fn read(m: *Map, bytes: anytype, alloc: std.mem.Allocator, comptime author: bool
     var scratch = std.heap.ArenaAllocator.init(alloc);
     defer scratch.deinit();
     const a = scratch.allocator();
-    var corners = try packedGrid(heights);
+    var corners = try packedGrid(raw.heights);
     defer corners.deinit();
     m.water_level = h.level;
     if (!m.setHeights(&corners, h.n, h.cell)) return error.InvalidMapDimensions;
-    if (!m.setCells(h.n, water, path, road, track, mid, bridge, tree, bollard, built, try aligned(f32, a, deck)))
+    if (!m.setCells(h.n, raw.water, raw.path, raw.road, raw.track, raw.mid, raw.bridge, raw.tree, raw.bollard, raw.built, try aligned(f32, a, raw.deck)))
         return error.InvalidMapDimensions;
-    var trash = try packedGrid(litter);
+    var trash = try packedGrid(raw.litter);
     defer trash.deinit();
-    var grass = try packedGrid(cuts);
+    var grass = try packedGrid(raw.cuts);
     defer grass.deinit();
     if (!m.upkeep.setLitter(&trash) or !m.upkeep.setCuts(&grass, h.blocks(), h.block_size, h.grow_days, h.untidy_from, h.untidy_full))
         return error.InvalidMapUpkeep;
-    if (!m.setFences(try aligned(f32, a, hp_h), try aligned(f32, a, hp_v), kind_h, kind_v)) return error.InvalidMapDimensions;
+    if (!m.setFences(try aligned(f32, a, raw.hp_h), try aligned(f32, a, raw.hp_v), raw.kind_h, raw.kind_v)) return error.InvalidMapDimensions;
     m.setGates(try aligned(i64, a, hand));
     for (std.mem.bytesAsSlice(i64, opened)) |bits| {
         const e = std.mem.littleToNative(i64, bits);

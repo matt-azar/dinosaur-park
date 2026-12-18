@@ -8,26 +8,34 @@ const Allocator = std.mem.Allocator;
 pub const Grid = struct {
     arena: std.heap.ArenaAllocator,
     h: world.Header,
-    heights: []f32,
-    water: []u8,
-    path: []u8,
-    road: []u8,
-    track: []u8,
-    mid: []u8,
-    bridge: []u8,
-    tree: []u8,
-    bollard: []u8,
-    built: []u8,
-    deck: []f32,
-    litter: []f32,
-    cuts: []f32,
-    hp_h: []f32,
-    hp_v: []f32,
-    kind_h: []u8,
-    kind_v: []u8,
+    heights: []f32 = &.{},
+    water: []u8 = &.{},
+    path: []u8 = &.{},
+    road: []u8 = &.{},
+    track: []u8 = &.{},
+    mid: []u8 = &.{},
+    bridge: []u8 = &.{},
+    tree: []u8 = &.{},
+    bollard: []u8 = &.{},
+    built: []u8 = &.{},
+    deck: []f32 = &.{},
+    litter: []f32 = &.{},
+    cuts: []f32 = &.{},
+    hp_h: []f32 = &.{},
+    hp_v: []f32 = &.{},
+    kind_h: []u8 = &.{},
+    kind_v: []u8 = &.{},
     hand: []const i64 = &.{},
     opened: []const i64 = &.{},
     links: []const i32 = &.{},
+
+    comptime {
+        for (std.meta.fieldNames(Grid)) |name| {
+            const T = @FieldType(Grid, name);
+            if ((T == []f32 or T == []u8) and !@hasField(@TypeOf(world.layers), name))
+                @compileError("Missing MAP1 layer " ++ name);
+        }
+    }
 
     pub fn init(allocator: Allocator, n: u32, cell: f64, level: f64) !Grid {
         if (n == 0 or n > 1024) return error.InvalidMapDimensions;
@@ -61,13 +69,13 @@ pub const Grid = struct {
         var result = try blank(allocator, h);
         errdefer result.deinit();
         const a = result.arena.allocator();
-        try in.readSliceEndian(f32, result.heights, .little);
-        for ([_][]u8{ result.water, result.path, result.road, result.track, result.mid, result.bridge, result.tree, result.bollard, result.built }) |values|
-            @memcpy(values, try in.take(values.len));
-        for ([_][]f32{ result.deck, result.litter, result.cuts, result.hp_h, result.hp_v }) |values|
-            try in.readSliceEndian(f32, values, .little);
-        @memcpy(result.kind_h, try in.take(result.kind_h.len));
-        @memcpy(result.kind_v, try in.take(result.kind_v.len));
+        inline for (world.layer_names) |name| {
+            const values = @field(result, name);
+            if (@TypeOf(values) == []u8)
+                @memcpy(values, try in.take(values.len))
+            else
+                try in.readSliceEndian(f32, values, .little);
+        }
         result.hand = try in.readSliceEndianAlloc(a, i64, h.hand, .little);
         result.opened = try in.readSliceEndianAlloc(a, i64, h.opened, .little);
         result.links = try in.readSliceEndianAlloc(a, i32, h.links, .little);
@@ -76,40 +84,16 @@ pub const Grid = struct {
     }
 
     fn blank(allocator: Allocator, h: world.Header) !Grid {
-        var arena = std.heap.ArenaAllocator.init(allocator);
-        errdefer arena.deinit();
-        const a = arena.allocator();
-        const cells = h.n * h.n;
-        const edges = h.n * (h.n + 1);
-        var grid: Grid = .{
-            .arena = undefined,
-            .h = h,
-            .heights = try plane(f32, a, (h.n + 1) * (h.n + 1)),
-            .water = try plane(u8, a, cells),
-            .path = try plane(u8, a, cells),
-            .road = try plane(u8, a, cells),
-            .track = try plane(u8, a, cells),
-            .mid = try plane(u8, a, cells),
-            .bridge = try plane(u8, a, cells),
-            .tree = try plane(u8, a, cells),
-            .bollard = try plane(u8, a, cells),
-            .built = try plane(u8, a, cells),
-            .deck = try plane(f32, a, cells),
-            .litter = try plane(f32, a, cells),
-            .cuts = try plane(f32, a, h.blocks() * h.blocks()),
-            .hp_h = try plane(f32, a, edges),
-            .hp_v = try plane(f32, a, edges),
-            .kind_h = try plane(u8, a, edges),
-            .kind_v = try plane(u8, a, edges),
-        };
-        grid.arena = arena;
+        var grid: Grid = .{ .arena = .init(allocator), .h = h };
+        errdefer grid.deinit();
+        const a = grid.arena.allocator();
+        inline for (world.layer_names) |name| {
+            const layer = @field(world.layers, name);
+            const values = try a.alloc(layer.Element(), layer.count(h));
+            @memset(values, 0);
+            @field(grid, name) = values;
+        }
         return grid;
-    }
-
-    fn plane(comptime T: type, a: Allocator, count: usize) ![]T {
-        const data = try a.alloc(T, count);
-        @memset(data, 0);
-        return data;
     }
 
     pub fn deinit(self: *Grid) void {
@@ -143,13 +127,13 @@ pub const Grid = struct {
         errdefer allocator.free(bytes);
         var out = std.Io.Writer.fixed(bytes);
         try out.writeStruct(h, .little);
-        try out.writeSliceEndian(u32, @ptrCast(self.heights), .little);
-        for ([_][]const u8{ self.water, self.path, self.road, self.track, self.mid, self.bridge, self.tree, self.bollard, self.built }) |values|
-            try out.writeAll(values);
-        for ([_][]const f32{ self.deck, self.litter, self.cuts, self.hp_h, self.hp_v }) |values|
-            try out.writeSliceEndian(u32, @ptrCast(values), .little);
-        try out.writeAll(self.kind_h);
-        try out.writeAll(self.kind_v);
+        inline for (world.layer_names) |name| {
+            const values = @field(self, name);
+            if (@TypeOf(values) == []u8)
+                try out.writeAll(values)
+            else
+                try out.writeSliceEndian(u32, @ptrCast(values), .little);
+        }
         try out.writeSliceEndian(i64, self.hand, .little);
         try out.writeSliceEndian(i64, self.opened, .little);
         try out.writeSliceEndian(i32, self.links, .little);
@@ -162,6 +146,39 @@ pub const Grid = struct {
         return bytes;
     }
 };
+
+test "MAP1 layers retain the original wire order and fence offset" {
+    const t = std.testing;
+    var g = try Grid.init(t.allocator, 4, 2, 0);
+    defer g.deinit();
+    @memset(g.heights, 3.5);
+    g.water[0] = 1;
+    g.path[1] = 1;
+    g.road[2] = 1;
+    g.track[3] = 1;
+    g.mid[4] = 1;
+    g.bridge[5] = 9;
+    g.tree[6] = 2;
+    g.bollard[7] = 1;
+    g.built[8] = 2;
+    g.deck[5] = 4;
+    g.litter[9] = 0.25;
+    g.cuts[0] = 0.75;
+    g.hp_h[10] = 100;
+    g.hp_v[11] = 70;
+    g.kind_h[10] = 1;
+    g.kind_v[11] = 1;
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    const bytes = try g.bake(t.allocator, &map);
+    defer t.allocator.free(bytes);
+    // Exclude the generated navigation probes from this fixture.
+    try t.expectEqual(448, g.h.fenceOffset());
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes[72..648], &digest, .{});
+    try t.expectEqualStrings("8be616a43ebe3ad70fe58b18e923035ba36cf50fdbf74debb37e4a3bfa809aa6", &std.fmt.bytesToHex(digest, .lower));
+}
 
 test "author all layers and rebuild navigation from a standalone map section" {
     const t = std.testing;
