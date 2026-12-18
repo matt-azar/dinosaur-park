@@ -118,15 +118,14 @@ fn quarryHunter(b: *const Batch, p: *const dinos.Plan, small: bool) bool {
 // Scent gives a destination, never a lock on distant prey. At the next
 // decision nearby meat, water or danger can interrupt the approach. Sample
 // evenly from the stable slots, rotating the sample as the hunter moves.
-pub fn prowl(actor: *@import("behavior.zig").Routine) !bool {
-    const b = actor.turn.batch;
-    const d = actor.d;
-    const p = actor.plan;
-    if (!b.kernel.env.reserve or b.ecology.species.len == 0 or d.growth <= 0.3 or d.hunger <= 0.25 or p.attack <= 0) return false;
+pub fn scent(b: *Batch, id: usize, region: i32) ?i32 {
+    const d = b.kernel.dinoRow(id);
+    const p = &b.plans[id];
+    if (!b.kernel.env.reserve or b.ecology.species.len == 0 or d.growth <= 0.3 or d.hunger <= 0.25 or p.attack <= 0) return null;
     const small = p.food_kg * (0.25 + 0.75 * d.growth) * d.meal < 60;
     const quarry = quarryHunter(b, p, small) and d.hunt_rest <= 0;
-    if (!quarry and d.hunger <= 0.65) return false;
-    const pack = gather(b, d, p, actor.region);
+    if (!quarry and d.hunger <= 0.65) return null;
+    const pack = gather(b, d, p, region);
     var best: ?i32 = null;
     var nearest: f64 = 2000;
     var preferred = false;
@@ -134,11 +133,11 @@ pub fn prowl(actor: *@import("behavior.zig").Routine) !bool {
         if (stock and (preferred or d.hunger <= 0.65)) break;
         const slots = if (stock) b.stock.slots else b.slots;
         const samples = @min(slots, if (stock) @as(usize, 24) else 64);
-        const offset = dinos.firstDue(park.world.get().tick +% actor.id, slots);
+        const offset = dinos.firstDue(park.world.get().tick +% id, slots);
         for (0..samples) |i| {
             const row = (offset + i * slots / samples) % slots;
-            const target = hunting.lookup(b, row, stock, actor.region) orelse continue;
-            if (!target.living() or actor.refuses(target.cell)) continue;
+            const target = hunting.lookup(b, row, stock, region) orelse continue;
+            if (!target.living() or std.mem.findScalar(i32, &p.refused, target.cell) != null) continue;
             const distance = target.distance(d);
             const natural = !stock and quarry and b.plans[row].wild.kind.profile().quarry and distance < 300;
             if (!natural and (d.hunger <= 0.65 or preferred)) continue;
@@ -153,15 +152,19 @@ pub fn prowl(actor: *@import("behavior.zig").Routine) !bool {
             best = target.cell;
         }
     }
-    const goal = best orelse return false;
+    return best;
+}
+
+pub fn prowl(actor: *@import("behavior.zig").Routine) !bool {
+    const d = actor.d;
+    const p = actor.plan;
+    const goal = scent(actor.turn.batch, actor.id, actor.region) orelse return false;
     if (@import("behavior.zig").state(d) == .patrol and !p.route.empty()) {
         const endpoint = actor.center(p.goal);
         const toward = actor.center(goal);
         if (an.hyp(toward.x - endpoint.x, toward.z - endpoint.z) < 30) return true;
     }
-    if (!try actor.routeTo(goal, .patrol)) return false;
-    if (d.hunger > 0.8) p.patrol_post = -1;
-    return true;
+    return actor.routeTo(goal, .patrol);
 }
 
 pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target {
@@ -169,7 +172,7 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
     const k = b.kernel;
     const reserve = k.env.reserve;
     const desperate = d.hunger >= 0.85;
-    const reach: f64 = if (!reserve) 240 else if (desperate) 175 else 70;
+    const reach: f64 = if (!reserve) 240 else if (d.growth > 0.3 and d.hunger > k.tune.Dinosaur_DESPERATE) 140 else 70;
     const small = p.food_kg * (0.25 + 0.75 * d.growth) * d.meal < 60;
     const player = @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0;
     const active = !player and p.attack > 0 and d.hunt_rest <= 0 and (!reserve or d.growth > 0.3 and d.hunger > 0.25);

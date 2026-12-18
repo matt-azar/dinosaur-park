@@ -1,0 +1,158 @@
+//! Reserve animals range around their band's shared ground. Keep its
+//! cell on every member so a lost leader or a mid-census save cannot
+//! displace the family. Park animals still keep private patrol posts.
+const std = @import("std");
+const park = @import("park");
+const an = park.animals;
+const sp = park.spatial;
+const Batch = @import("dinos.zig").DinoBatch;
+const Band = @import("ecology.zig").Band;
+const Rng = park.rng.Rng;
+const Routine = @import("behavior.zig").Routine;
+const hz = @import("../../integration/clock.zig").HZ;
+
+pub const Range = struct { x: i64, z: i64, reach: i32 };
+
+fn valid(g: an.Ground, cell: i32, region: i32) bool {
+    if (cell < 0 or region < 0) return false;
+    const x = @rem(cell, g.n());
+    const z = @divTrunc(cell, g.n());
+    return g.m.regionOf(x, z) == region and g.m.isWalkable(x, z);
+}
+
+fn offset(rng: *Rng, reach: i32) i32 {
+    return @as(i32, @intCast(rng.below(@intCast(reach * 2 + 1)))) - reach;
+}
+
+fn watered(shore: []const i32, n: i32, x: i32, z: i32) bool {
+    const count = @min(256, shore.len);
+    for (0..count) |j| {
+        const c = shore[j * shore.len / count];
+        const dx = @rem(c, n) - x;
+        const dz = @divTrunc(c, n) - z;
+        if (dx * dx + dz * dz <= 38 * 38) return true;
+    }
+    return false;
+}
+
+// Probe only the local index. Count each neighboring herd once even
+// if a large family has gathered at the same drinking spot.
+fn spacing(b: *Batch, g: an.Ground, lead: usize, x: i32, z: i32, hunter: bool) f64 {
+    const here = g.m.cellCenter(x, z);
+    const w = &b.plans[lead].wild;
+    const reach: f64 = if (hunter) 60 else 20;
+    var neighbors = b.kernel.index.near(here.x, here.z, reach * g.cell());
+    var score: f64 = if (hunter) reach else 0;
+    var seen: [32]u32 = undefined;
+    var count: usize = 0;
+    for (0..128) |_| {
+        const other = neighbors.next() orelse break;
+        if (other.kind() != sp.DINO or other.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
+        const p = &b.plans[other.row()];
+        if (p.wild.band == w.band or p.wild.band == 0) continue;
+        if (if (hunter) p.wild.species != w.species else p.wild.kind.profile().territory != 0) continue;
+        if (std.mem.findScalar(u32, seen[0..count], p.wild.band) != null) continue;
+        seen[count] = p.wild.band;
+        count += 1;
+        const c = g.m.cellOf(other.x, other.z);
+        const dx = x - if (p.patrol_post < 0) c.x else @rem(p.patrol_post, g.n());
+        const dz = z - if (p.patrol_post < 0) c.z else @divTrunc(p.patrol_post, g.n());
+        const gap = dx * dx + dz * dz;
+        if (hunter) {
+            score = @min(score, @sqrt(@as(f64, @floatFromInt(gap))));
+        } else if (gap < 100) score -= 3;
+        if (count == seen.len) break;
+    }
+    return score;
+}
+
+fn choose(b: *Batch, g: an.Ground, band: *const Band, from: i32, hunter: bool, reach: i32, rng: *Rng) i32 {
+    const region = g.m.regionInfo(band.region) orelse return from;
+    var best = from;
+    var best_score = -std.math.inf(f64);
+    const attempts: usize = if (hunter) 14 else 8;
+    for (0..attempts) |_| {
+        const dx = offset(rng, reach);
+        const dz = offset(rng, reach);
+        const x = @rem(from, g.n()) + dx;
+        const z = @divTrunc(from, g.n()) + dz;
+        if (g.m.regionOf(x, z) != band.region or !g.m.isWalkable(x, z)) continue;
+        var score = spacing(b, g, band.lead.?, x, z, hunter);
+        if (hunter) {
+            score -= 0.15 * @sqrt(@as(f64, @floatFromInt(dx * dx + dz * dz)));
+        } else {
+            score += b.kernel.grass().at(g, x, z) * 8 + rng.float() * 2;
+            if (!watered(region.fresh, g.n(), x, z)) score -= 5;
+        }
+        if (score > best_score) {
+            best_score = score;
+            best = @intCast(g.m.index(x, z));
+        }
+    }
+    return best;
+}
+
+// Called only for the first member in the completed, stable census.
+// Stagger the shifts by group rather than storing a second migration
+// countdown. No scratch band table is needed between censuses.
+pub fn refresh(b: *Batch, band: *const Band, tick: u64) void {
+    const g = an.Ground.now();
+    const lead = band.lead.?;
+    const p = &b.plans[lead];
+    const territory = p.wild.kind.profile().territory;
+    var anchor = p.patrol_post;
+    var hunger: f64 = 0;
+    var i = band.first;
+    while (i) |id| : (i = b.ecology.next.items[id]) {
+        if (!valid(g, anchor, band.region)) anchor = b.plans[id].patrol_post;
+        hunger += b.kernel.dinoRow(id).hunger;
+    }
+    hunger /= @floatFromInt(band.size);
+    var rng = park.rng.at(park.world.get().seed, p.wild.band, tick, 0x6c616e64);
+    if (!valid(g, anchor, band.region)) {
+        anchor = if (valid(g, p.home, band.region)) p.home else -1;
+        if (anchor >= 0 and territory != 0) anchor = choose(b, g, band, anchor, true, territory * 3, &rng);
+    } else {
+        var schedule = park.rng.at(park.world.get().seed, p.wild.band, 0, 0x6d6f7665);
+        const period: u64 = if (territory == 0) 90 + schedule.below(61) else 120;
+        const phase = (tick / hz + schedule.below(period)) % period;
+        if (territory != 0) {
+            if (hunger > 0.8 and phase == 0) {
+                if (@import("hunting_select.zig").scent(b, lead, band.region)) |meal| anchor = meal;
+            }
+        } else if (phase == 0 or (phase == period - 59 and hunger > 0.45)) {
+            const bare = b.kernel.grass().at(g, @rem(anchor, g.n()), @divTrunc(anchor, g.n())) < 0.3;
+            if (phase == 0 or bare) anchor = choose(b, g, band, anchor, false, if (bare) 30 else 12, &rng);
+        }
+    }
+    i = band.first;
+    while (i) |id| : (i = b.ecology.next.items[id]) b.plans[id].patrol_post = anchor;
+}
+
+pub fn around(r: *Routine) Range {
+    const b = r.turn.batch;
+    const d = r.d;
+    const w = &r.plan.wild;
+    const profile = w.kind.profile();
+    const here = r.g.m.cellOf(d.x, d.z);
+    const n = r.g.n();
+    if (d.growth < 0.6 and w.mother != 0) {
+        var near = b.kernel.index.near(d.x, d.z, 100);
+        while (near.next()) |f| {
+            if (f.kind() != sp.DINO or f.flags & (sp.DEAD | sp.CARRIED) != 0 or b.kernel.dinoRow(f.row()).number != @as(f64, @floatFromInt(w.mother))) continue;
+            const c = r.g.m.cellOf(f.x, f.z);
+            if (r.g.m.regionOf(c.x, c.z) == r.region) return .{ .x = c.x, .z = c.z, .reach = 3 };
+        }
+    }
+    if (!d.has(sp.MALE) or d.has(sp.CARNIVORE)) {
+        const number: u32 = @intFromFloat(d.number);
+        for (b.ecology.nests.items) |clutch| {
+            if ((if (d.has(sp.MALE)) clutch.sire else clutch.mother) != number or !valid(r.g, @intCast(clutch.cell), r.region)) continue;
+            return .{ .x = @rem(@as(i32, @intCast(clutch.cell)), n), .z = @divTrunc(@as(i32, @intCast(clutch.cell)), n), .reach = 4 };
+        }
+    }
+    const post = r.plan.patrol_post;
+    const reach = if (profile.territory > 0) @divTrunc(profile.territory * 3, 5) else profile.spread;
+    if (!valid(r.g, post, r.region)) return .{ .x = here.x, .z = here.z, .reach = reach };
+    return .{ .x = @rem(post, n), .z = @divTrunc(post, n), .reach = reach };
+}

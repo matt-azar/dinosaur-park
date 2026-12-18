@@ -138,6 +138,11 @@ fn notice(r: *Routine, hunter: *const an.Dino) f64 {
     return @min(1, k);
 }
 
+pub fn critical(b: *const @import("dinos.zig").DinoBatch, d: *const an.Dino) bool {
+    const limit = b.kernel.tune.Dinosaur_DESPERATE;
+    return b.kernel.env.reserve and d.growth > 0.3 and (d.hunger > limit or (!d.has(sp.CARNIVORE) and d.thirst > limit));
+}
+
 fn alert(self: *Routine) !bool {
     const d = self.d;
     const b = self.turn.batch;
@@ -148,7 +153,8 @@ fn alert(self: *Routine) !bool {
     const reserve = b.kernel.env.reserve;
     const reach: f64 = if (reserve) (if (watch) @as(f64, 46) else 36) else if (watch) 25 else 16;
     const dark: f64 = if (reserve and b.kernel.env.dark) b.kernel.tune.Dinosaur_NIGHT_SIGHT else 1;
-    const nerve: f64 = if (reserve and d.growth > 0.3 and (d.hunger > 0.85 or d.thirst > 0.85)) 0.6 else 1;
+    const desperate = critical(b, d);
+    const nerve: f64 = if (desperate) 0.6 else 1;
     const radius = reach * dark * nerve;
     // A parent can see a raider farther than an ordinary prowler. Keep
     // the wide query for grown animals when an actual clutch is present.
@@ -163,7 +169,10 @@ fn alert(self: *Routine) !bool {
         const f = b.kernel.dinoRow(fi);
         const other = &b.plans[fi];
         const raiding = other.wild.food == .eggs and (state(f) == .to_food or state(f) == .eat);
-        const prowl = reserve and state(f) == .patrol and f.growth > 0.5;
+        // A thirsty animal may have just one accessible drinking bank.
+        // A passing patrol must not repel it until death. A chase or nest
+        // raid remains a real threat even at critical hunger or thirst.
+        const prowl = reserve and !desperate and state(f) == .patrol and f.growth > 0.5;
         if (!raiding and !prowl and state(f) != .hunt) continue;
         if (f.has(sp.DEAD | sp.CARRIED | sp.GONE) or other.wild.airborne or self.g.regionOf(f.x, f.z) != self.region) continue;
         const gap = distance(d, f);

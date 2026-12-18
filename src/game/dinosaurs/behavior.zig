@@ -334,15 +334,22 @@ pub const Routine = struct {
         const lookout: f64 = if (trait == .watchful) 0.52 else 0.2;
         if (self.rng.float() < lookout) return pause(self.plan, d, .watch, self.rng.range(4, 9));
 
-        if (d.has(sp.CARNIVORE) and try habits.returnToPost(self)) return;
-        const reach: i32 = if (curious or d.has(sp.CARNIVORE)) 12 else 7;
-        const side: u64 = @intCast(2 * reach + 1);
+        const reserve = self.turn.batch.kernel.env.reserve;
+        if (!reserve and d.has(sp.CARNIVORE) and try habits.returnToPost(self)) return;
         const here = self.g.m.cellOf(d.x, d.z);
+        const territory = @import("territory.zig");
+        const range: territory.Range = if (reserve) territory.around(self) else .{
+            .x = here.x,
+            .z = here.z,
+            .reach = if (curious or d.has(sp.CARNIVORE)) 12 else 7,
+        };
+        const reach = range.reach;
+        const side: u64 = @intCast(2 * reach + 1);
         var candidate: ?i32 = null;
-        const action: State = if (curious or d.has(sp.CARNIVORE)) .patrol else .wander;
+        const action: State = if ((!reserve and curious) or d.has(sp.CARNIVORE)) .patrol else .wander;
         for (0..10) |_| {
-            const cx = here.x + @as(i32, @intCast(self.rng.below(side))) - reach;
-            const cz = here.z + @as(i32, @intCast(self.rng.below(side))) - reach;
+            const cx = range.x + @as(i32, @intCast(self.rng.below(side))) - reach;
+            const cz = range.z + @as(i32, @intCast(self.rng.below(side))) - reach;
             if ((cx == here.x and cz == here.z) or self.g.m.regionOf(cx, cz) != self.region) continue;
             const goal: i32 = @intCast(self.g.m.index(cx, cz));
             if (self.refuses(goal)) continue;
@@ -359,7 +366,7 @@ pub const Routine = struct {
             }
         }
         if (candidate) |goal| if (try self.routeTo(goal, action)) {
-            if (d.has(sp.CARNIVORE) and self.plan.patrol_post < 0) self.plan.patrol_post = goal;
+            if (!reserve and d.has(sp.CARNIVORE) and self.plan.patrol_post < 0) self.plan.patrol_post = goal;
             return;
         };
         pause(self.plan, d, .watch, 4);

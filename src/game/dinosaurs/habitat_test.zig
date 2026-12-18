@@ -150,3 +150,92 @@ test "herd habitat: day species and the two night hunters have different resting
         try expect(habits.timeToRest(&hunter));
     }
 }
+
+test "herd habitat: shared reserve ground migrates inside a fence, attends a calf's mother and returns after a save" {
+    const territory = @import("territory.zig");
+    {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const b = &p.s.population.?.herd;
+        const m = &park.world.get().map;
+        Scene.fence(31, 84);
+        const mom = try p.founder("edmontosaurus", 54, 53, false);
+        const aunt = try p.founder("edmontosaurus", 52, 53, false);
+        const calf = try p.founder("edmontosaurus", 57, 52, true);
+        b.kernel.dinoRow(calf.index).growth = 0.4;
+        b.plans[calf.index].wild.mother = @intFromFloat(b.kernel.dinoRow(mom.index).number);
+        try p.census();
+        const old = b.plans[mom.index].patrol_post;
+        var moved = false;
+        var turn = ai.Turn{ .batch = b };
+        for (0..180) |_| {
+            try p.census();
+            const post = b.plans[mom.index].patrol_post;
+            moved = moved or post != old;
+            try equal(post, b.plans[aunt.index].patrol_post);
+            try equal(post, b.plans[calf.index].patrol_post);
+            try equal(m.regionOf(54, 53), m.regionOf(@rem(post, side), @divTrunc(post, side)));
+        }
+        try expect(moved);
+        var child = at(&turn, calf.index);
+        const ground = territory.around(&child);
+        try equal(3, ground.reach);
+        try equal(54, ground.x);
+        try equal(53, ground.z);
+        const blocked = b.plans[mom.index].patrol_post;
+        _ = m.setCell(blocked, park.map.WATER, 0, 0, 0, false);
+        try p.census();
+        try expect(b.plans[mom.index].patrol_post != blocked);
+        try equal(b.plans[mom.index].patrol_post, b.plans[aunt.index].patrol_post);
+    }
+    {
+        var p = try Scene.init(false);
+        defer p.deinit();
+        const b = &p.s.population.?.herd;
+        const mom = try p.founder("edmontosaurus", 64, 7, false);
+        const dad = try p.founder("edmontosaurus", 64, 9, true);
+        for (0..clock.HZ + 4) |_| try p.s.step();
+        const old = b.plans[mom.index].patrol_post;
+        try expect(old >= 0);
+        try equal(old, b.plans[dad.index].patrol_post);
+        try p.reload();
+        try equal(old, b.plans[mom.index].patrol_post);
+        try equal(old, b.plans[dad.index].patrol_post);
+    }
+}
+
+test "herd habitat: critical grazers reach water past a patrol and second-hand alarm but still evade an active chase" {
+    const herd = @import("herd.zig");
+    const signals = @import("signals.zig");
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    for (25..35) |z| for (9..13) |x| {
+        _ = park.world.get().map.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    const first = try p.founder("edmontosaurus", 17, 30, false);
+    const second = try p.founder("edmontosaurus", 17, 34, false);
+    const foe = try p.founder("allosaurus", 20, 30, true);
+    try p.census();
+    var turn = ai.Turn{ .batch = b };
+    var actor = at(&turn, first.index);
+    const d = actor.d;
+    const enemy = b.kernel.dinoRow(foe.index);
+    enemy.state = @backingInt(ai.State.patrol);
+    d.hunger = 0.3;
+    d.thirst = 0.81;
+    try expect(try actor.goDrink(-1));
+    try equal(.to_water, ai.state(d));
+    try expect(!try herd.live(&actor, clock.TICK, true));
+    try signals.warnHerd(&turn, second.index, enemy.x, enemy.z, 28);
+    try equal(.to_water, ai.state(d));
+    enemy.state = park.animals.DS.DS_HUNT;
+    enemy.skip = @floatFromInt(first.index);
+    try expect(try herd.live(&actor, clock.TICK, true));
+    try equal(.flee, ai.state(d));
+    ai.pause(actor.plan, d, .idle, 0);
+    enemy.state = @backingInt(ai.State.patrol);
+    d.thirst = 0.74;
+    try expect(try herd.live(&actor, clock.TICK, true));
+    try equal(.flee, ai.state(d));
+}

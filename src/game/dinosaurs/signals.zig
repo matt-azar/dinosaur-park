@@ -115,6 +115,9 @@ pub fn warnHerd(turn: *ai.Turn, source: usize, x: f64, z: f64, reach: f64) !void
         const other = k.dinoRow(i);
         if (!autonomous(other) or !canStartle(other) or park.animals.hyp(d.x - other.x, d.z - other.z) >= reach) continue;
         if (k.dino_region.items[i] != k.dino_region.items[source]) continue;
+        // A desperate animal reacts to its own sighting, not a second-
+        // hand warning that keeps interrupting the sole route to water.
+        if (herd.critical(b, other)) continue;
         var r = ai.Routine.init(turn, i, k.dino_region.items[i], park.world.get().tick);
         if (try herd.warned(&r, x, z)) other.lease = 0;
     }

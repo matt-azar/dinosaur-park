@@ -49,7 +49,7 @@ pub const Scene = struct {
         park.world.shutdown();
     }
 
-    fn reload(self: *Scene) !void {
+    pub fn reload(self: *Scene) !void {
         const bytes = try self.s.checkpoint(t.allocator);
         self.s.deinit();
         t.allocator.free(self.bytes);
