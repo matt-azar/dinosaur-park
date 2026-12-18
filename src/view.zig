@@ -1610,6 +1610,7 @@ pub const Scene = struct {
                             ui.message("Choose a seed in range.");
                             return true;
                         }
+                        picker.act(.dismiss, 0);
                         self.lobby.pending = .{ .fresh = .{ .seed = picker.seed, .size = picker.size, .mode = picker.mode } };
                         ui.settings.island_size = picker.size;
                         self.persist();
@@ -2154,7 +2155,9 @@ pub const Scene = struct {
                     const picker = &self.lobby.picker;
                     if (physical == sdl.SDLK_BACKSPACE) picker.backspace();
                     if (physical == sdl.SDLK_RETURN or physical == sdl.SDLK_KP_ENTER) {
-                        if (picker.editing) picker.editing = false else return self.activate(.{ .island = .start });
+                        if (picker.editing) {
+                            if (!picker.overflow) picker.act(.dismiss, 0);
+                        } else return self.activate(.{ .island = .start });
                     }
                     if (physical == sdl.SDLK_V and picker.editing and sdl.SDL_GetModState() & sdl.SDL_KMOD_CTRL != 0) {
                         if (sdl.SDL_GetClipboardText()) |text| {
@@ -3531,6 +3534,17 @@ pub const Scene = struct {
         try l.draw(self, 0);
         try self.pressButton(.{ .island = .{ .size = 128 } });
         try l.draw(self, 0);
+        try self.pressButton(.{ .island = .edit });
+        const prior_seed = l.picker.seed;
+        _ = try self.keyboard(sdl.SDLK_BACKSPACE);
+        _ = try self.keyboard(sdl.SDLK_RETURN);
+        if (l.picker.seed != prior_seed or l.picker.editing or l.picker.selected or l.pending != null) return error.InvalidSeedFocus;
+        try self.pressButton(.{ .island = .edit });
+        l.picker.typeSeed("18446744073709551616");
+        _ = try self.keyboard(sdl.SDLK_RETURN);
+        if (!l.picker.overflow or !l.picker.editing or l.pending != null) return error.InvalidSeedRange;
+        try l.draw(self, 0);
+        try self.screen(shot, "seed-limit");
         try self.pressButton(.{ .island = .edit });
         l.picker.typeSeed("12345");
         _ = try self.keyboard(sdl.SDLK_RETURN);

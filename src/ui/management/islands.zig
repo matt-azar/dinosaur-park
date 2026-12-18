@@ -158,6 +158,10 @@ pub const Picker = struct {
     size: u32 = 256,
     editing: bool = false,
     selected: bool = false,
+    // Backspacing a selected number clears the field without changing the
+    // last committed island. An explicit 0 is a valid seed.
+    empty: bool = false,
+    original_seed: u64 = 7,
     overflow: bool = false,
     profile: ?Profile = null,
     survey: ?*Survey = null,
@@ -171,6 +175,7 @@ pub const Picker = struct {
         self.size = edition.selected(size);
         self.editing = false;
         self.selected = false;
+        self.empty = false;
         self.overflow = false;
     }
 
@@ -188,7 +193,9 @@ pub const Picker = struct {
 
     pub fn act(self: *Picker, action: Action, random: u64) void {
         self.editing = action == .edit;
+        if (self.editing) self.original_seed = self.seed;
         self.selected = self.editing;
+        self.empty = false;
         self.overflow = false;
         self.menu = switch (action) {
             .sizes => if (self.menu == .sizes) .none else .sizes,
@@ -226,9 +233,12 @@ pub const Picker = struct {
 
     pub fn typeSeed(self: *Picker, text: []const u8) void {
         if (!self.editing) return;
-        for (text) |ch| {
-            if (!std.ascii.isDigit(ch)) continue;
-            const before = if (self.selected) 0 else self.seed;
+        // Reject a mixed paste as a whole instead of silently making
+        // another player's "123-45" into island 12345.
+        const digits = std.mem.trim(u8, text, " \t\r\n");
+        for (digits) |ch| if (!std.ascii.isDigit(ch)) return;
+        for (digits) |ch| {
+            const before = if (self.selected or self.empty) 0 else self.seed;
             const digit: u64 = ch - '0';
             if (before > (std.math.maxInt(u64) - digit) / 10) {
                 self.overflow = true;
@@ -236,13 +246,16 @@ pub const Picker = struct {
             }
             self.overflow = false;
             self.selected = false;
+            self.empty = false;
             self.seed = before * 10 + digit;
         }
     }
 
     pub fn backspace(self: *Picker) void {
         if (!self.editing) return;
-        self.seed = if (self.selected) 0 else self.seed / 10;
+        if (self.empty) return;
+        self.empty = self.selected or self.seed < 10;
+        self.seed = if (self.empty) self.original_seed else self.seed / 10;
         self.selected = false;
         self.overflow = false;
     }
@@ -293,8 +306,8 @@ pub const Picker = struct {
         const field = left + 38;
         const hot = c.area(field, rows[2].y, 177, 30, .{ .island = .edit });
         try fieldBox(c, field, rows[2].y, 177, if (hot or self.editing) 0xc68a2e else teal, if (self.selected) teal else 0xf8edd3);
-        const number = try print(&buf, "{d}", .{self.seed});
-        const cap = 10;
+        const number = if (self.empty) "" else try print(&buf, "{d}", .{self.seed});
+        const cap: f32 = @min(10, 10 * 163 / @max(1, c.bodyWidth(number, 10)));
         try c.text(field + 7, rows[2].y + 15 - cap / 2, number, cap, if (self.selected) paper else ink);
         if (self.editing and !self.selected) try c.rect(field + 9 + c.bodyWidth(number, cap), rows[2].y + 7, 1.5, 16, teal);
         var actions: [3]clay.Rect = undefined;
@@ -447,4 +460,95 @@ test "new park edits the whole seed and reuses the matching survey" {
     try t.expectEqual(Mode.park, picker.mode);
     picker.wheel(.sizes, 1);
     try t.expectEqual(192, picker.size);
+}
+
+test "title seed entry distinguishes a cleared field, zero, paste and focus loss" {
+    const t = std.testing;
+    var picker = Picker{};
+    picker.reset(42, 128);
+    picker.act(.edit, 0);
+    picker.backspace();
+    picker.act(.dismiss, 0);
+    try t.expectEqual(42, picker.seed);
+    picker.act(.edit, 0);
+    picker.typeSeed("12abc");
+    picker.act(.dismiss, 0);
+    try t.expectEqual(42, picker.seed);
+    picker.act(.edit, 0);
+    picker.typeSeed(" 000009 ");
+    picker.act(.dismiss, 0);
+    try t.expectEqual(9, picker.seed);
+    picker.act(.edit, 0);
+    picker.typeSeed("0");
+    picker.act(.previous, 0);
+    try t.expectEqual(0, picker.seed);
+    picker.typeSeed("42"); // no keyboard focus
+    try t.expectEqual(0, picker.seed);
+    picker.act(.next, 0);
+    try t.expectEqual(1, picker.seed);
+    picker.act(.edit, 0);
+    picker.typeSeed("999999999");
+    try t.expectEqual(999999999, picker.seed);
+    picker.act(.next, 0);
+    try t.expectEqual(1000000000, picker.seed);
+    picker.act(.edit, 0);
+    picker.typeSeed("1234567890");
+    try t.expectEqual(1234567890, picker.seed);
+    picker.act(.edit, 0);
+    picker.typeSeed("18446744073709551615");
+    picker.act(.next, 0);
+    try t.expectEqual(std.math.maxInt(u64), picker.seed);
+    picker.act(.edit, 0);
+    picker.typeSeed("18446744073709551616");
+    try t.expect(picker.overflow);
+    picker.act(.random, 54321);
+    try t.expectEqual(54321, picker.seed);
+    try t.expect(!picker.editing and !picker.overflow and !picker.selected);
+}
+
+test "title coalesces repeated seed and size edits into the actual island shoreline" {
+    const t = std.testing;
+    const park = @import("park");
+    const island = @import("../../world/island.zig");
+    var game = try Catalog.defaults(t.allocator);
+    defer game.deinit();
+    var picker: Picker = .{ .profile = try Profile.load(t.allocator) };
+    defer picker.deinit(t.allocator);
+    picker.reset(24, 384);
+    _ = try picker.preview(t.allocator);
+    for ([_]u32{ 256, 192, 128 }, 0..) |n, i| {
+        picker.act(.{ .size = n }, 0);
+        picker.act(.random, 142729 + i);
+        if (try picker.preview(t.allocator)) |s| {
+            try t.expectEqual(n, s.size);
+            try t.expectEqual(142729 + i, s.seed);
+        }
+    }
+    // Close and reopen immediately, while the previous worker may still be running.
+    picker.act(.dismiss, 0);
+    const survey = while (true) {
+        if (try picker.preview(t.allocator)) |s| break s;
+        picker.worker.?.join();
+        picker.worker = null;
+    };
+    try t.expectEqual(142731, survey.seed);
+    try t.expectEqual(128, survey.size);
+    defer park.world.shutdown();
+    const made = try island.create(t.allocator, &game, picker.seed, picker.size);
+    defer t.allocator.free(made.bytes);
+    try t.expectEqual(made.land, survey.land);
+    try t.expectApproxEqAbs(made.peak - @as(f32, @floatCast(survey.level)), survey.peak, 0.001);
+    const map = &park.world.get().map;
+    const n: usize = picker.size;
+    for (survey.pixels, 0..) |row, r| {
+        for (row, 0..) |color, col| {
+            const z = n - 1 - (r * 2 + 1) * n / (2 * samples);
+            const x = n - 1 - (col * 2 + 1) * n / (2 * samples);
+            const heights = map.field.heights;
+            const j = z * (n + 1) + x;
+            const h = (heights[j] + heights[j + 1] + heights[j + n + 1] + heights[j + n + 2]) * 0.25 - @as(f32, @floatCast(map.water_level));
+            const slope = @max(@abs(heights[j + 1] - heights[j]), @abs(heights[j + n + 1] - heights[j]));
+            try t.expectEqual(Survey.shade(h, slope, heights[j + n + 2] - heights[j], @floatCast(map.water_level)), color);
+        }
+    }
 }

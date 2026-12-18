@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run extra measurements against an isolated, imported 0.3.1 checkout.
 
-The supplied directory is read-only. Its main scene is replaced only in a
-temporary project. Normal Godot and Zig runners remain independent gates.
+The supplied directory is read-only. The chosen measurement entry point is
+replaced only in a temporary project. Normal Godot and Zig runners remain independent gates.
 """
 import argparse
 import json
@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 REF = json.loads((ROOT / "tests/fixtures/parity.json").read_text())["reference"]
 
 
-def run(reference, probe, method, args, marker, timeout):
-    main = Path("scripts/main.gd")
+def run(reference, probe, method, args, marker, timeout, title=False):
+    main = Path("scripts/ui/title.gd" if title else "scripts/main.gd")
     source = subprocess.check_output(["git", "show", f"{REF}:{main}"], cwd=ROOT)
     if (reference / main).read_bytes() != source:
         raise SystemExit(f"Expected the original {main} at {REF}")
@@ -26,7 +26,9 @@ def run(reference, probe, method, args, marker, timeout):
         raise SystemExit("Import the archived Godot project and build its native library first")
     script = source.decode()
     start = script.index("\n", script.index(f"func {method}() -> void:"))
-    end = script.index("\nfunc ", start + 1)
+    end = script.find("\nfunc ", start + 1)
+    if end < 0:
+        end = len(script)
     code = probe.read_text()
     with tempfile.TemporaryDirectory(prefix="reference-play-") as temp:
         base = Path(temp)
@@ -66,6 +68,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("--probe", type=Path, default=Path(__file__).with_name("brush.gd"))
+    parser.add_argument("--title", action="store_true", help="Probe the title menu instead of a running park")
     parser.add_argument("--method", default="_brush_test")
     parser.add_argument("--marker", default="BRUSH PROBE PASS")
     parser.add_argument("--timeout", type=float, default=120)
@@ -73,7 +76,7 @@ def main():
     if flags and flags[0] != "--":
         parser.error("separate game flags with --")
     run(args.reference.resolve(), args.probe, args.method,
-        flags[1:] or ["--brushtest", "--cells=128"], args.marker, args.timeout)
+        flags[1:] or ["--brushtest", "--cells=128"], args.marker, args.timeout, args.title)
 
 
 if __name__ == "__main__":
