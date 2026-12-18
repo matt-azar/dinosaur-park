@@ -99,9 +99,9 @@
     "src/game/staff/"
   ],
   "risk": "graphics",
-  "next": "Recheck remaining flagged differences, expand the journeys with desktop and web play, then independently review the pinned results.",
+  "next": "Check loading and island controls, remaining priority cases and reserve behavior. Continue all twelve playthroughs, record the case evidence and obtain independent review.",
   "checkpoint": {
-    "revision": "a04c72011fa92257cf21c011835d7fac4ba49a2d",
-    "checks": "130/130 original suite. ReleaseFast viewer 3/3 after 1011a36a. 115 herd, 85 field, 79 integrated checks. Title passed. Fixed the playthrough strip and passed through the second species and workshop."
+    "revision": "c3a52193f12c32d92a6a65aa55c030c0a8cad98a",
+    "checks": "878/878 at bec4f989. Paired brush, name, rescue and research probes. 21,600 and 86,400 tick herd restarts agree. Desktop chooser, export, import and 61 native adviser checks passed."
   }
 }
