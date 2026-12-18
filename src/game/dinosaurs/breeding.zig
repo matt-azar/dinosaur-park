@@ -46,7 +46,7 @@ pub fn bandFor(b: *const Batch, i: usize) ?eco.Band {
     return b.ecology.bands.get(groupOf(b, i));
 }
 
-fn key(group: u32, species: u8) u64 {
+pub fn key(group: u32, species: u8) u64 {
     return (@as(u64, group) << 8) | species;
 }
 
@@ -68,20 +68,24 @@ fn assign(b: *Batch, i: usize) !void {
     const profile = w.kind.profile();
     if (w.band != 0) {
         if (e.bands.getPtr(key(w.band, w.species))) |band| {
-            if (canJoin(band, d, profile)) return;
+            if (band.region == regionOf(b, i)) return;
+            // A new channel or fence divided this group.
             w.band = 0;
+            b.plans[i].bed = -1;
+            b.plans[i].patrol_post = -1;
         } else return;
     }
     var near = b.kernel.index.near(d.x, d.z, 60);
     var nearest: f64 = 60;
     const r = regionOf(b, i);
     while (near.next()) |other| {
+        if (d.beaten > 0) break;
         if (other.kind() != sp.DINO or other.row() == i or other.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
         const oi = other.row();
         const kin = &b.plans[oi].wild;
         if (kin.species != w.species or kin.band == 0 or regionOf(b, oi) != r) continue;
         const band = e.bands.getPtr(key(kin.band, w.species)) orelse continue;
-        if (!canJoin(band, d, profile)) continue;
+        if (band.region != r or !canJoin(band, d, profile)) continue;
         const distance = an.hyp(d.x - other.x, d.z - other.z);
         if (distance < nearest) {
             w.band = kin.band;
@@ -102,7 +106,7 @@ fn include(b: *Batch, i: usize) !void {
     if (k.env.reserve) try assign(b, i);
     const entry = try e.bands.getOrPut(alloc, groupOf(b, i));
     const band = entry.value_ptr;
-    if (!entry.found_existing) band.* = .{};
+    if (!entry.found_existing) band.* = .{ .region = regionOf(b, i) };
     e.next.items[i] = band.first;
     band.first = i;
     band.size += 1;
@@ -179,6 +183,12 @@ fn survey(s: *Simulation) !Island {
             if (!d.has(sp.CARNIVORE)) pen.herbivore_kg += plan.food_kg * (0.25 + 0.75 * d.growth);
         }
     }
+    if (k.env.reserve and try @import("bands.zig").tidy(b)) {
+        e.bands.clearRetainingCapacity();
+        for (k.d_live, 0..) |live, i| {
+            if (live != 0 and !k.dinoRow(i).has(sp.DEAD | sp.CARRIED)) try include(b, i);
+        }
+    }
     if (!k.env.reserve) {
         var previous: i32 = -1;
         for (b.feeders) |f| {
@@ -247,6 +257,18 @@ fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band) ?usize {
     return best;
 }
 
+fn unavailableMate(b: *const Batch, band: *const eco.Band) eco.Block {
+    var result: eco.Block = .unmated;
+    var cursor = band.first;
+    while (cursor) |i| : (cursor = b.ecology.next.items[i]) {
+        const d = b.kernel.dinoRow(i);
+        if (!d.has(sp.MALE) or d.growth < 1 or d.beaten > 0) continue;
+        if (!b.plans[i].wild.sterile) return .mate_far;
+        result = .neutered;
+    }
+    return result;
+}
+
 fn roomFor(pen: *const eco.Pen, def: *const Species) usize {
     const room = pen.cells + if (def.aquatic) pen.pool else 0;
     return (room -| pen.space) / def.space;
@@ -272,7 +294,7 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     if (d.health < 0.5) return .injured;
     if (pen != null and w.comfort < 0.35) return .comfort;
     if (hunter and profile.herd >= 4 and band.eldest != i) return .subordinate;
-    const father = sire(b, d, band) orelse return .unmated;
+    const father = sire(b, d, band) orelse return unavailableMate(b, band);
     if (k.env.reserve and hunter and counts.meat < 300 * @max(counts.need, 1) and
         counts.living[w.species] >= 6 and counts.young[w.species] > 0) return .prey;
     if (counts.free == 0) return .capacity;

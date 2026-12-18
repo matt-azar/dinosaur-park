@@ -12,6 +12,7 @@ const format = @import("src/saves/format.zig");
 const clock = @import("src/integration/clock.zig");
 const sp = park.spatial;
 const out = std.debug.print;
+const ecology = @import("src/game/dinosaurs/ecology.zig");
 
 const Intent = struct {
     number: f64 = -1,
@@ -119,11 +120,11 @@ fn report(s: *Simulation) void {
     const b = &s.population.?.herd;
     const h = b.ecology.records.history.items;
     out("CENSUS tick={d} day={d} history={d} herbivores={d} carnivores={d} stock={d} eggs={d} available={d} wet={} trees_lost={d}", .{
-        s.time.tick, b.ecology.day, h.len, c.herbivores, c.carnivores, c.livestock, c.eggs, c.room(), reserve.season(s).wet, b.ecology.lost_trees,
+        s.time.tick, b.ecology.day, h.len, c.herbivores, c.carnivores, c.livestock, c.eggs, c.room(), (s.forecast orelse reserve.season(s)).wet, b.ecology.lost_trees,
     });
     if (h.len > 0) {
         const flow = &h[h.len - 1].flow;
-        out(" births={d} deaths={d} killed={d} hunger={d} thirst={d}", .{ flow.born, flow.died(), flow.causes[0], flow.causes[1], flow.causes[2] });
+        out(" births={d} deaths={d} killed={d} hunger={d} thirst={d} age={d} other={d}", .{ flow.born, flow.died(), flow.causes[0], flow.causes[1], flow.causes[2], flow.causes[3], flow.causes[4] });
     }
     out("\n", .{});
     for (s.catalog.?.data().species, 0..) |def, i| {
@@ -135,9 +136,33 @@ fn report(s: *Simulation) void {
         out(" {s}={d}/{d}/{d}", .{ if (i == reserve.goat) "goats" else "pigs", a.males, a.females, a.herds });
     }
     out("\n", .{});
+    if (!s.isReserve()) return;
+    var blocks: [std.meta.fieldNames(ecology.Block).len]usize = @splat(0);
+    var prey: f64 = 0;
+    var demand: f64 = 0;
+    for (b.kernel.d_live, 0..) |present, i| {
+        if (present == 0) continue;
+        const d = b.kernel.dinoRow(i);
+        if (d.has(sp.DEAD | sp.CARRIED)) continue;
+        const p = &b.plans[i];
+        if (!d.has(sp.MALE)) blocks[@backingInt(p.wild.breeding)] += 1;
+        if (d.has(sp.CARNIVORE)) {
+            demand += p.food_kg * (0.25 + 0.75 * d.growth);
+        } else if (!p.wild.kind.profile().safe or d.growth < 0.8) prey += @import("src/game/dinosaurs/dino_damage.zig").bodyMass(b, i);
+    }
+    for (b.kernel.s_live, 0..) |present, i| {
+        if (present == 0) continue;
+        const a = b.kernel.stockRow(i);
+        if (!a.has(park.animals.SF.SF_DEAD)) prey += b.stock.kinds[@intFromFloat(a.kind)].meat_kg;
+    }
+    out("BREED prey_days={d:.1}", .{prey / @max(1, demand)});
+    for (blocks, 0..) |n, i| {
+        if (n > 0) out(" {s}={d}", .{ @tagName(@as(ecology.Block, @fromBackingInt(@intCast(i)))), n });
+    }
+    out("\n", .{});
 }
 
-fn capture(s: *Simulation, io: std.Io, directory: []const u8, seen: *[10]bool) !void {
+fn capture(s: *Simulation, io: std.Io, directory: []const u8, seen: *[15]bool) !void {
     const b = &s.population.?.herd;
     for (b.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;
@@ -145,8 +170,8 @@ fn capture(s: *Simulation, io: std.Io, directory: []const u8, seen: *[10]bool) !
         if (d.has(sp.DEAD | sp.CARRIED)) continue;
         const p = &b.plans[i];
         const action = ai.state(d);
-        const names = [_][]const u8{ "mud", "dust", "bask", "crowd", "play", "swim", "turn", "chorus", "spar", "yield" };
-        const key: usize = if (b.kernel.footwork.items[i].active() and !seen[6]) 6 else if (p.routine.chorus_day != 0 and p.wild.called == s.time.tick and !seen[7]) 7 else switch (action) {
+        const names = [_][]const u8{ "mud", "dust", "bask", "crowd", "play", "swim", "turn", "chorus", "spar", "yield", "greet", "fight", "raid", "defend", "fly" };
+        const key: usize = if (b.kernel.footwork.items[i].active() and !seen[6]) 6 else if (p.routine.chorus_day != 0 and p.wild.called == s.time.tick and !seen[7]) 7 else if (p.wild.airborne and d.y > 3 and !seen[14]) 14 else switch (action) {
             .wallow => if (p.routine.errand == .mud) 0 else 1,
             .bask => 2,
             .watch => if (p.routine.errand == .crowd) 3 else continue,
@@ -154,6 +179,10 @@ fn capture(s: *Simulation, io: std.Io, directory: []const u8, seen: *[10]bool) !
             .swim => 5,
             .spar => 8,
             .yield => 9,
+            .greet => 10,
+            .fight => 11,
+            .eat => if (p.wild.food == .eggs) 12 else continue,
+            .defend => 13,
             else => continue,
         };
         if (seen[key]) continue;
@@ -202,7 +231,7 @@ pub fn main(init: std.process.Init) !void {
     const memory = try alloc.alloc(Intent, @import("src/game/dinosaurs/dinos.zig").max_slots);
     defer alloc.free(memory);
     @memset(memory, .{});
-    var seen: [10]bool = @splat(false);
+    var seen: [15]bool = @splat(false);
     for (0..count) |step| {
         try s.step();
         totals.observe(&s, memory, step + 1);

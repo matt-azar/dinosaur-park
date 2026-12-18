@@ -124,6 +124,20 @@ pub fn fireGuards(b: *const @import("dinos.zig").DinoBatch, i: usize, lit: bool)
     return lit and b.kernel.dinoRow(i).hunger < 0.9 and !(b.kernel.env.dark and b.plans[i].wild.kind == .deinonychus);
 }
 
+fn notice(r: *Routine, hunter: *const an.Dino) f64 {
+    if (!hunter.has(sp.STALKING)) return 1;
+    var k = r.turn.batch.kernel.tune.Dinosaur_STALK_SEEN;
+    if (state(r.d) == .watch or r.plan.wild.temperament(r.d.number) == .watchful) {
+        k *= 1.6;
+    } else switch (state(r.d)) {
+        .eat, .drink, .doze, .wallow, .bask, .spar => k *= 0.7,
+        else => {},
+    }
+    const c = r.g.m.cellOf(hunter.x, hunter.z);
+    if (r.g.m.treeFraction(c.x, c.z, 1) > 0.3) k *= 0.75;
+    return @min(1, k);
+}
+
 fn alert(self: *Routine) !bool {
     const d = self.d;
     const b = self.turn.batch;
@@ -162,8 +176,7 @@ fn alert(self: *Routine) !bool {
             }
         }
         if (raiding or (d.has(sp.CARNIVORE) and !(victim == self.id and d.growth < 0.6))) continue;
-        const notice: f64 = if (prowl) 0.6 else if (f.has(sp.STALKING)) b.kernel.tune.Dinosaur_STALK_SEEN else 1;
-        if (gap >= best or gap >= radius * notice) continue;
+        if (gap >= best or gap >= radius * (if (prowl) @as(f64, 0.6) else notice(self, f))) continue;
         nearest = fi;
         best = gap;
         defend = false;
@@ -203,7 +216,8 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
     const guard = state(d) == .defend;
     const eggs = b.plans[i].wild.food == .eggs;
     if (guard) {
-        if ((!eggs and f.state != DS.DS_HUNT) or p.timer <= 0 or d.health < 0.3) return pause(p, d, .watch, 3);
+        if ((!eggs and (f.state != DS.DS_HUNT or f.skip < 0 or f.has(sp.AFTER_STOCK))) or p.timer <= 0 or
+            d.health < 0.3) return pause(p, d, .watch, 3);
     } else {
         if (f.state != d.state or f.skip != @as(f64, @floatFromInt(self.id))) return pause(p, d, .watch, 3);
         if (p.timer <= 0 or (state(d) == .fight and (@min(d.health, f.health) < 0.3 or @abs(d.health - f.health) > 0.22)))

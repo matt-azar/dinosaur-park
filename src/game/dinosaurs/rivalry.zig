@@ -84,13 +84,24 @@ pub fn challenge(b: *Batch, i: usize) void {
     }
 }
 
+// The rig's hip radius is a poor proxy for a long animal's shoulder.
+// Leave room for both planted torsos even when the heads dip together.
+fn contact(d: *const an.Dino, f: *const an.Dino) f64 {
+    const nose = @min(d.head_front, d.trunk_front + 0.75) + @min(f.head_front, f.trunk_front + 0.75);
+    return @max(0.5 * (2 + d.girth + f.girth), d.trunk_front + f.trunk_front, 0.95 * nose);
+}
+
+pub fn space(d: *const an.Dino, f: *const an.Dino) f64 {
+    return @max(2 + d.girth + f.girth, contact(d, f) + 1.5);
+}
+
 // The two animals spend three seconds pushing and a second and a half
 // drawing back. A short step uses the same whole-body sweep as walking.
 pub fn press(r: *ai.Routine, f: *const an.Dino, gap: f64, dt: f64) void {
     const d = r.d;
     const g = r.g;
     const elapsed = @as(f64, @floatFromInt(park.world.get().tick -| r.plan.wild.challenged)) / hz;
-    const want = (2 + d.girth + f.girth) * @as(f64, if (@mod(elapsed, 4.5) > 1.5) 0.5 else 0.95);
+    const want = if (@mod(elapsed, 4.5) > 1.5) contact(d, f) else space(d, f);
     const step = std.math.clamp(gap - want, -1, 1) * 0.5 * d.walk * dt;
     if (gap < 0.1) return;
     const x = d.x + (f.x - d.x) * step / gap;

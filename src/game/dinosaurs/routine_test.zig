@@ -722,3 +722,36 @@ test "herd routine: a familiar partner answers with eye contact after loading, n
     try equal(0, pen.b.plans[friend].reply_at);
     try expect(ai.state(pen.b.kernel.dinoRow(friend)) != .greet);
 }
+
+test "herd routine: large animals leave room for both torsos while sparring" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(51);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const a = try pen.add(.brachiosaurus, 15, 20);
+    const f = try pen.add(.brachiosaurus, 22, 20);
+    var turn: ai.Turn = undefined;
+    var r = pen.actor(&turn, a);
+    const peer = pen.b.kernel.dinoRow(f);
+    const rivalry = @import("rivalry.zig");
+    const def = pen.b.ecology.species[r.plan.wild.species];
+    for (@import("content").rules.profiles) |pr| {
+        if (!std.mem.eql(u8, pr.model, def.model)) continue;
+        for ([_]usize{ a, f }) |i| {
+            const g = &pen.b.plans[i].growth;
+            g.body = pr.body;
+            g.resize(pen.b.kernel.dinoRow(i));
+        }
+    }
+    try expect(r.d.trunk_front > 5);
+    for (0..64) |_| if (rivalry.spar(&r, f)) break;
+    try equal(.spar, ai.state(r.d));
+    var closest: f64 = 100;
+    for (0..120) |_| {
+        _ = try run(&pen.b, 1);
+        const gap = an.hyp(r.d.x - peer.x, r.d.z - peer.z);
+        closest = @min(closest, gap);
+        try expect(gap >= r.d.trunk_front + peer.trunk_front);
+    }
+    try expect(closest < 13 and peer.health == 1 and r.d.health == 1);
+}

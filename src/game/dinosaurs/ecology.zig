@@ -124,6 +124,8 @@ pub const Block = enum(u8) {
     crowded,
     asleep,
     male,
+    neutered,
+    mate_far,
 };
 pub const Water = struct {
     version: u64 = 0,
@@ -287,6 +289,8 @@ pub const Nest = struct {
     genes: [2]Gene,
 };
 pub const Band = struct {
+    region: i32 = -1,
+    changed: bool = false,
     first: ?usize = null,
     lead: ?usize = null,
     eldest: ?usize = null,
@@ -342,6 +346,7 @@ pub const State = struct {
     bands: std.AutoHashMapUnmanaged(u64, Band) = .empty,
     pens: std.AutoHashMapUnmanaged(i32, Pen) = .empty,
     next: std.ArrayList(?usize) = .empty,
+    adults: std.ArrayList(usize) = .empty,
     /// A borrowed view of this park's immutable definitions, refreshed
     /// before each tick. Captured oracle scenes have no catalog.
     species: []const Species = &.{},
@@ -367,6 +372,7 @@ pub const State = struct {
         self.bands.deinit(allocator);
         self.pens.deinit(allocator);
         self.next.deinit(allocator);
+        self.adults.deinit(allocator);
     }
 
     pub fn index(self: *const State, id: u32) ?usize {

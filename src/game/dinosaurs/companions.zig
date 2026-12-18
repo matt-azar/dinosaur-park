@@ -7,6 +7,7 @@ const Routine = ai.Routine;
 const Plan = @import("dinos.zig").Plan;
 const an = park.animals;
 const sp = park.spatial;
+const rivalry = @import("rivalry.zig");
 const hz = @import("../../integration/clock.zig").HZ;
 
 fn available(p: *const Plan, d: *const an.Dino) bool {
@@ -25,8 +26,8 @@ fn ready(p: *const Plan, d: *const an.Dino) bool {
 fn near(r: *Routine, f: *const an.Dino) bool {
     const d = r.d;
     const gap = an.hyp(d.x - f.x, d.z - f.z);
-    const space = 2.0 + d.girth + f.girth;
-    return gap >= space * 0.8 and gap <= space + 3 and r.g.clear(d.x, d.z, f.x, f.z);
+    const space = rivalry.space(d, f);
+    return gap >= @max(space * 0.8, d.trunk_front + f.trunk_front - 0.5) and gap <= space + 3 and r.g.clear(d.x, d.z, f.x, f.z);
 }
 
 fn meet(r: *Routine, i: usize, spar: bool) bool {
@@ -38,7 +39,7 @@ fn meet(r: *Routine, i: usize, spar: bool) bool {
         else => return false,
     }
     if (!ready(r.plan, d) or !ready(&b.plans[i], other)) return false;
-    if (spar and @import("rivalry.zig").spar(r, i)) return true;
+    if (spar and rivalry.spar(r, i)) return true;
     const now = park.world.get().tick;
     var reply = Routine.init(r.turn, i, r.region, now);
     for ([_]*Routine{ r, &reply }, [_]*const an.Dino{ other, d }) |actor, partner| {
@@ -60,7 +61,7 @@ fn follow(r: *Routine, i: usize, seconds: f64) !bool {
     const other = r.turn.batch.kernel.dinoRow(i);
     const g = r.g;
     const angle = if (d.x == other.x and d.z == other.z) d.number * 2.4 else std.math.atan2(d.x - other.x, d.z - other.z);
-    const space = 2.0 + d.girth + other.girth;
+    const space = rivalry.space(d, other);
     const at = g.m.cellOf(other.x, other.z);
     for ([_]f64{ 0, std.math.pi / 3.0, -std.math.pi / 3.0, std.math.pi }) |turn| {
         const x = g.cellOf(other.x + @sin(angle + turn) * space);

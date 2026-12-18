@@ -1,0 +1,84 @@
+# Additional observations in a temporary 0.3.1 main scene, using its
+# BehaviorTest exhibit, unmodified steering, job checks and social routines.
+# reference.py --probe tools/comparison/herd.gd --marker "HERD PROBE PASS" -- --brushtest --demo --speed=0
+	if _frame != 10:
+		return
+	var pen := BehaviorTest.new()
+	Animals.seed_all(1874)
+	assert(pen._make_pen())
+	Game.speed = 1.0
+	var a := pen._spawn("edmontosaurus", 10, 9)
+	var f := pen._spawn("edmontosaurus", 12, 9)
+	var closer := pen._spawn("edmontosaurus", 10, 8)
+	a.routine.familiar = f.number
+	assert(a.routine._companion() == f)
+	assert(a.routine._greet(f))
+	var reply := f.routine._reply_in
+	assert(f.routine._reply_in > 1.6 and f.routine._reply_in < 1.8)
+	pen._run(1.9)
+	assert(f.routine.familiar == a.number and f.routine._reply_in < 0)
+	print("HERD greeting delay=", reply, " familiar=", f.routine.familiar, " cooldown=", f.routine.social_cooldown, " spacing=", a.routine._spacing(f))
+	pen._clear()
+	var mom := pen._spawn("edmontosaurus", 20, 15)
+	closer = pen._spawn("edmontosaurus", 10, 15)
+	var calf := pen._spawn("edmontosaurus", 7, 15, 0.45)
+	calf.mother = mom.number
+	mom.state = Dinosaur.State.EAT
+	assert(calf.routine._companion() == mom and calf.routine._follow(mom))
+	assert(calf._goal_cell != mom.cell())
+	print("HERD calf prefers mother=", calf.routine.partner == mom, " gap=", map.cell_center(calf._goal_cell).distance_to(mom.position), " mother eating=", mom.state == Dinosaur.State.EAT)
+	pen._clear()
+	var pond := pen._cell(20, 20)
+	Game.terrain.apply_brush(Vector2(pond.x, pond.y), 3.5, "flatten", 1.0, -2.8)
+	map.ensure_regions()
+	a = pen._spawn("edmontosaurus", 8, 15)
+	f = pen._spawn("edmontosaurus", 15, 15)
+	a.thirst = 0.35
+	f.thirst = 0.78
+	assert(f._go_drink())
+	for n in 50:
+		a.routine.choose()
+		if a.state == Dinosaur.State.TO_WATER:
+			break
+		a.state = Dinosaur.State.IDLE
+		a._route.clear()
+	var together := a.state == Dinosaur.State.TO_WATER and a._goal_cell != f._goal_cell
+	print("HERD water together=", together, " banks=", a._goal_cell, "/", f._goal_cell, " separation=", a._goal_cell.distance_to(f._goal_cell))
+	assert(together and a._goal_cell.distance_to(f._goal_cell) < 3.0)
+	pen._run(25.0)
+	assert(a.thirst < 0.1 and f.thirst < 0.1)
+	print("HERD water after 25s thirst=", a.thirst, "/", f.thirst)
+	pen._clear()
+	for job in ["treat", "spay"]:
+		a = pen._spawn("triceratops", 0, 9)
+		a.position.x -= 0.2
+		assert(map.fence_edge_near(a.position, 8.0) != ParkMap.NO_EDGE)
+		var jeep := Vehicle.new()
+		jeep.job = {"type":job, "target":a}
+		Game.staff.vehicles.append(jeep)
+		assert(a._stand_for_treatment())
+		var goal := a._goal_cell
+		assert(map.in_bounds(goal) and goal.x > a.cell().x)
+		assert(a._stand_for_treatment() and a._goal_cell == goal)
+		jeep.job.clear()
+		assert(not a._stand_for_treatment() and not a._for_ranger)
+		print("HERD ", job, " step=", goal - a.cell(), " repeated=no released=yes")
+		Game.staff.vehicles.erase(jeep)
+		jeep.free()
+		pen._clear()
+	for kind in ["edmontosaurus", "triceratops", "stegosaurus", "ankylosaurus", "brachiosaurus", "thescelosaurus", "deinonychus", "allosaurus", "tyrannosaurus", "spinosaurus", "deinosuchus", "quetzalcoatlus"]:
+		var first := pen._spawn(kind, 8, 9)
+		var second := pen._spawn(kind, 11, 9)
+		first.male = true
+		second.male = false
+		var park_spar := first.routine._can_spar(second)
+		Game.reserve = true
+		assert(not first.routine._can_spar(second))
+		second.male = true
+		var wild_spar := first.routine._can_spar(second)
+		Game.reserve = false
+		print("HERD ", kind, " spar mixed=", park_spar, " reserve males=", wild_spar, " need=", first.food_per_day(), " stomach=", first.stomach(), " speed=", first.pace)
+		pen._clear()
+	pen.free()
+	print("HERD PROBE PASS")
+	get_tree().quit()

@@ -790,6 +790,7 @@ pub const Routine = struct {
 test {
     _ = @import("behavior_test.zig");
     _ = @import("routine_test.zig");
+    _ = @import("life_test.zig");
     _ = social;
     _ = habits;
     _ = @import("hunting.zig");
