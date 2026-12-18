@@ -60,7 +60,14 @@ fn overBed(s: *const Sim, orbit: *Orbit, clearance: f32) bool {
 // the crossed edge, not the destination cell. The lens may be in clear
 // space well beyond the rails. The extra meter eases into the change
 // before the lens reaches the fence as the truck backs towards it.
-fn clearRails(m: *const park.map.Map, orbit: *Orbit) void {
+fn clearRails(s: *const Sim, orbit: *Orbit) void {
+    const vehicle = s.population.?.registry.read(s.owner.vehicle orelse return) orelse return;
+    const motion = @import("../game/vehicles/vehicle_motion.zig");
+    // Project the vehicle's footprint onto the horizontal camera axis.
+    // Looking over a flank needs less lift than looking over the bumper.
+    const yaw = s.owner.yaw - s.owner.driver_yaw;
+    const rear: f32 = @floatCast(motion.bodyLength(vehicle.role) * 0.5 * @abs(@cos(yaw)) + motion.halfWidth(vehicle.role) * @abs(@sin(yaw)));
+    const m = &park.world.get().map;
     const head = orbit.target;
     const ray = geo.local(.{ 0, 0, 0 }, orbit.yaw, .{ 0, 0, 1 });
     const span = orbit.distance * @cos(orbit.pitch);
@@ -88,8 +95,18 @@ fn clearRails(m: *const park.map.Map, orbit: *Orbit) void {
                 const y = std.math.lerp(@max(a, m.water_level), @max(b, m.water_level), across - @floor(across));
                 // The two sets of posts rise 3.2 and 5.9 m respectively.
                 const height: f32 = if (kind == park.map.FENCE_HIGH) 5.9 else 3.2;
-                const rise = @as(f32, @floatCast(y)) + height + 0.55 - head[1];
-                const angle = @min(1.46, std.math.atan2(rise, @max(reach, 0.01)));
+                const rise = @as(f32, @floatCast(y)) + height + 0.4 - head[1];
+                // Aim above the line from the bottom of the rear tire to
+                // the top rail. The camera rotates about a point 1.9 m
+                // above the axle, so subtract that line's angular offset
+                // at the fixed boom length. Never push the lens across
+                // an edge already closer than the footprint.
+                const slope = std.math.atan2(rise + 1.9, @max(reach - rear, 0));
+                const offset = (rear * @sin(slope) + 1.9 * @cos(slope)) / orbit.distance;
+                const angle = @min(1.46, if (reach <= rear)
+                    std.math.acos(std.math.clamp(reach / orbit.distance, 0, 1))
+                else
+                    slope - std.math.asin(std.math.clamp(offset, -1, 1)));
                 const t = std.math.clamp(span + 1 - reach, 0, 1);
                 orbit.pitch = @max(orbit.pitch, std.math.lerp(pitch, angle, t * t * (3 - 2 * t)));
             }
@@ -136,7 +153,7 @@ pub fn follow(s: *const Sim, orbit: *Orbit, requested: f32, clearance: f32) void
     // would put it below a ridge or inside a roof, raise the lens while
     // retaining its horizontal offset and the same vehicle pivot.
     orbit.distance = @max(orbit.distance, clearance);
-    if (p.mode == .drive and !m.isBuilt(start.x, start.z)) clearRails(m, orbit);
+    if (p.mode == .drive and !m.isBuilt(start.x, start.z)) clearRails(s, orbit);
     const raised = geo.local(.{ 0, 0, 0 }, orbit.yaw, .{ 0, @sin(orbit.pitch), @cos(orbit.pitch) });
     const eye = geo.add(head, geo.mul(raised, orbit.distance));
     const cell = m.cellOf(eye[0], eye[2]);

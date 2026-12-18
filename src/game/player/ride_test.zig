@@ -563,6 +563,10 @@ test "drive parity the chase camera clears the exhibit beyond the ranger bay all
         const height = y - m.heightAt(edge, z);
         errdefer std.debug.print("Ranger departure tick {d}, sightline {d:.3} m above ground at fence\n", .{ step, height });
         try t.expect(height >= 3.35);
+        const bumper = view.target[0] - @import("../vehicles/vehicle_motion.zig").bodyLength(.ranger) * 0.5;
+        const tire = view.target[1] - 1.9;
+        const projected = tire + (eye[1] - tire) * (bumper - edge) / (bumper - eye[0]);
+        try t.expect(projected - m.heightAt(edge, z) >= 3.35);
         crossed += 1;
     }
     try t.expect(crossed >= 9);
