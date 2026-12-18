@@ -7,10 +7,10 @@
   "needs": [],
   "handoff": "docs/handoffs/comparison-pass.md",
   "risk": "graphics",
-  "next": "Continue unseen construct, camera, paleoart and soak cases. Finish Godot 12345 24-day rerun. Keep reserve-ecology open until Zig censuses approach Godot. Skip dellpc, mjapc and GPU captures.",
+  "next": "Keep reserve-ecology open until Zig censuses approach Godot. Continue unseen construct viewer cases, paleoart views and clock-blend. Skip dellpc, mjapc and GPU captures.",
   "checkpoint": {
-    "revision": "3c544335ce506c755fb70aa96f140e2aeb6232af",
-    "checks": "479/647 observed, 413 resolved, 65 partial, 1 regressed. Tour hint restored. tests/run_all.sh -q ENGINE PASS. --build-test tour_hint=1."
+    "revision": "f34d2b5478b719757d1febb52dfc812037824e8f",
+    "checks": "569/647 observed, 416 resolved, 148 partial, 1 regressed, 4 blocked. Restored 0.3.1 thirsty-grazer flee. zig build test 1282/1282. tests/run_all.sh -q ENGINE PASS."
   },
   "mode": "manual",
   "owner": "Grok Build@cloud-e0b7",
