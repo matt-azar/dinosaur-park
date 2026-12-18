@@ -17,5 +17,10 @@
     "docs/parity-inventory.md",
     "docs/handoffs/parity-inventory.md",
     "tools/standalone/parity_report.html"
-  ]
+  ],
+  "next": "Review and cross-link the route counts, replay priorities, findings and remaining evidence.",
+  "checkpoint": {
+    "revision": "56f1883a169d81aafcc88a3f2731d9b7f17225d1",
+    "checks": "647 probes. All 315 reference files accounted for, 130 runner entries inventoried, 115 log hashes verified, six Python checks and two Chromium layouts passed."
+  }
 }

@@ -2,7 +2,7 @@
 
 [Dinosaur Park 0.4.0-beta.1](versions.md) · Compared with Godot 0.3.1 on `shipping/godot`. [Milestone 6](standalone-roadmap.md) covers release qualification.
 
-Use the [recovery plan](parity-recovery.md) to compare a complete player workflow across both games. Each workflow needs its own evidence even when every component below says Done.
+Start with the [source inventory and searchable report](parity-inventory.md) for 647 concrete checks and the [paired recovery procedure](parity-recovery.md) for play evidence. The capability labels below are historical implementation notes. All twelve end-to-end comparisons remain open.
 
 ## Order and acceptance
 

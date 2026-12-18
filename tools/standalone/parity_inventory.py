@@ -92,7 +92,7 @@ def features(old, new, routes):
         tree.read(p for p, _ in links)
         lines = {p: tree.text[p].splitlines() for p in {path for path, _ in links}}
         for p, n in links:
-            if n > len(lines[p]) or not lines[p][n-1].strip():
+            if n > len(lines[p]) or not lines[p][n - 1].strip():
                 raise ValueError(f"Empty or missing line in {p}:{n}")
     return cases
 
@@ -138,7 +138,7 @@ def constant(text, key):
             return by_key(((value(k), value(v)) for k, v in zip(node.keys, node.values)), key)
         if isinstance(node, ast.List):
             return [value(x) for x in node.elts]
-        if isinstance(node, ast.Call) and node.func.id in ("Vector2i", "Vector2", "Color"):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("Vector2i", "Vector2", "Color"):
             return [value(x) for x in node.args]
         if isinstance(node, ast.Name):
             return {"true": True, "false": False}[node.id]
@@ -173,6 +173,8 @@ def reference_data(old):
     for key in re.findall(r"^const (\w+)", game.split("const SPECIES")[0], re.M):
         if key == "MAP_SIZE_NAMES":
             continue
+        if key == "FEE_ANCHOR" and "const FEE_ANCHOR := float(START_FEE)" not in game:
+            raise ValueError("Check the ticket price anchor")
         val = constant(game, "START_FEE" if key == "FEE_ANCHOR" else key)
         yield "settings", key.lower(), val, locate(game, GAME, "const " + key)
     groups = {
@@ -234,6 +236,65 @@ def catalog(old, new):
 
 
 
+# SDL scancodes used in the shipped bindings, normalized to Godot key names.
+SCAN = {57: "CAPSLOCK", 74: "HOME", 75: "PAGEUP", 78: "PAGEDOWN", 79: "RIGHT",
+        80: "LEFT", 81: "DOWN", 82: "UP", 86: "KP_SUBTRACT", 87: "KP_ADD",
+        88: "KP_ENTER", **{57 + n: f"F{n}" for n in range(1, 13)}}
+
+
+def binding_keys(text, browser=False):
+    keys = []
+    raw = text.split(".defaults = .{ ")[1].split(" }")[0]
+    names = {"8": "BACKSPACE", "127": "DELETE", "' '": "SPACE", r"'\t'": "TAB",
+             r"'\r'": "ENTER", "'='": "EQUAL", "'-'": "MINUS"}
+    for key in raw.split(", "):
+        if key == "if (browser) 0 else ctrl":
+            key = "0" if browser else "ctrl"
+        if key.startswith("scan + "):
+            keys.append(SCAN[int(key[7:])])
+        elif key != "0":
+            keys.append(names.get(key, key.strip("'").upper()))
+    return keys
+
+
+def control_detail(a, b):
+    if not b:
+        return a, "Godot only"
+    desk, web = binding_keys(b), binding_keys(b, True)
+    aliases = {"foot": "walk wild", "player": "walk wild drive fly", "all": "park walk wild drive fly"}
+    contexts = []
+    for scope in b.split(".scope = ")[1].split(",")[0].split(" | "):
+        contexts.extend(aliases.get(scope, scope).split())
+    current = b.split('"')[1] + " · " + ", ".join(contexts) + " · " + " or ".join(desk)
+    if desk != web:
+        current += " · Web " + " or ".join(web)
+    if not a:
+        return current, "Zig only"
+    title, scopes, defaults, *mouse = ast.literal_eval(re.sub(
+        r"\b(?:KEY_|MOUSE_BUTTON_)([A-Z0-9_]+)", r'"\1"', a))
+    previous = title + " · " + ", ".join(scopes) + " · " + " or ".join(defaults)
+    if mouse:
+        previous += " · mouse " + mouse[0]
+    same = set(scopes) == set(contexts) and defaults == desk == web
+    return f"Godot  {previous}\nZig  {current}", "same key set" if same else "binding delta"
+
+
+def statement(lines, first):
+    """Include continued check expressions and their player-readable messages."""
+    depth = 0
+    pieces = []
+    for line in lines[first:first + 32]:
+        part = line.strip()
+        if not part or part.startswith("#"):
+            continue
+        pieces.append(part)
+        code = re.sub(r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|#.*''', "", part)
+        depth += code.count("(") - code.count(")")
+        if depth <= 0 and not code.endswith("\\"):
+            break
+    return " ".join(pieces)
+
+
 def controls(old, new):
     gd, zig = "scripts/keys.gd", "src/ui/bindings.zig"
     actions = old.text[gd].split("const ACTIONS := {")[1].split("\n}")[0]
@@ -244,11 +305,11 @@ def controls(old, new):
         raise ValueError("Unparsed binding")
     for action in sorted(legacy.keys() | current.keys()):
         a, b = legacy.get(action), current.get(action)
-        yield row("Controls", action, f"Godot {a or '—'} · Zig {b or '—'}",
+        detail, state = control_detail(a, b)
+        yield row("Controls", action, detail,
                   locate(old.text[gd], gd, f'"{action}": [') if a else "",
                   locate(new.text[zig], zig, f".{action} = .{{ .title") if b else "",
-                  "shared ID" if a and b else "Godot only" if a else "Zig only",
-                  "camera-hud")
+                  state, "camera-hud")
 
 
 def medals(old, new):
@@ -290,27 +351,38 @@ def symbols(old, new, cases, routes):
     expected = {p for p in old.files if p.startswith("scripts/") and p.endswith("_test.gd")}
     if expected != scripts.keys() or len(expected) != sum(len(r["tests"]) for r in routes.values()):
         raise ValueError("Each Godot test script needs exactly one owner")
+    helpers = []
+    for assignment in (FIX / "embedded.txt").read_text().splitlines():
+        stem, key, *methods = assignment.split()
+        if key not in routes:
+            raise ValueError(f"Invalid embedded test route {key}")
+        helpers.extend(((f"scripts/{stem}.gd", name), key) for name in methods)
+    embedded = by_key(helpers, "embedded test method")
     grouped = defaultdict(set)
     for c in cases:
         for path, _ in old.locations(c["godot"]):
             grouped[path].add(c["id"])
     for path in sorted(old.files):
         if path.startswith("scripts/") and path.endswith(".gd"):
-            route = scripts.get(path, "")
+            owner = route = scripts.get(path, "")
             name = ""
-            for i, line in enumerate(old.text[path].splitlines(), 1):
+            lines = old.text[path].splitlines()
+            for i, line in enumerate(lines, 1):
                 fn = re.match(r"^(?:static )?func (\w+)\(", line)
                 if fn:
                     name = fn[1]
-                    test = route or path.endswith("guest_tests.gd") or re.search(r"(^|_)test(_|$)", name)
+                    test = owner or path.endswith("guest_tests.gd") or re.search(r"(^|_)test(_|$)", name)
+                    route = owner
+                    if test and not owner:
+                        route = embedded.pop((path, name))
                     yield row("Godot test methods" if test else "Godot methods", name, path,
                               f"{path}:{i}", route=route)
                 elif not line.lstrip().startswith("#") and re.search(
                     r'^\s*(?:_?check|check\.call|_expect|_fail|_same|assert)\(|\b(?:failures|errors)\.append\(|"FAIL\b', line
                 ):
-                    yield row("Check sites", name or path, line.strip(), f"{path}:{i}", route=route)
-            if route:
-                yield row("Reference files", path, "Assigned test script", path, status="test", route=route)
+                    yield row("Check sites", name or path, statement(lines, i - 1), f"{path}:{i}", route=route)
+            if owner:
+                yield row("Reference files", path, "Assigned test script", path, status="test", route=owner)
                 continue
         elif not (path.startswith(("native/src/", "scenes/", "shaders/")) and
                   not path.endswith(".uid") or path in ("project.godot", "export_presets.cfg", "play")):
@@ -319,6 +391,8 @@ def symbols(old, new, cases, routes):
         yield row("Reference files", path, " ".join(keys) or "No direct feature link",
                   path, status="linked" if keys else "unlinked")
 
+    if embedded:
+        raise ValueError(f"Unknown embedded test methods {sorted(embedded)}")
     for path, text in sorted(new.text.items()):
         if not path.endswith(".zig") or not path.startswith(("src/", "data/")):
             continue
@@ -333,7 +407,6 @@ def symbols(old, new, cases, routes):
     for path in sorted(new.files):
         if path.startswith("tests/") and path.endswith((".sh", ".mjs")):
             yield row("Zig test declarations", path, "Integration or host script", new=path, status="script")
-
 
 
 def speech(old, new):
@@ -438,7 +511,8 @@ def main():
         print("Unlinked:", *missing)
     if opts.drift:
         changed = git("diff", "--name-only", result["zig"], "--", "src", "data", "assets",
-                      "build.zig", "build.zig.zon", "play", "tests/*.sh", "tests/*.mjs").decode()
+                      "build.zig", "build.zig.zon", "play", "tests/*.sh", "tests/*.mjs",
+                      "tools/view.sh", "tools/standalone/web", "tools/standalone/release.py").decode()
         if changed:
             print("Recheck pinned inventory against changed files:\n" + changed)
             return 1

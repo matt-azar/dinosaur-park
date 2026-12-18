@@ -29,6 +29,15 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(Counter(test=66, linked=249), Counter(r["status"] for r in files))
         self.assertTrue(all("verdict" not in r for r in self.rows))
 
+    def test_guide_lists_each_route_and_review_count(self):
+        guide = (inv.ROOT / "docs/parity-inventory.md").read_text()
+        for key in self.index["routes"]:
+            counts = Counter(r["status"] for r in self.group("Features") if r["route"] == key)
+            runs = sum(r["route"] == key for r in self.group("Godot runs"))
+            cells = [key, sum(counts.values()), counts["different"], counts["unlocated"],
+                     counts["deliberate"], counts["mapped"], runs]
+            self.assertIn("| " + " | ".join(map(str, cells)) + " |", guide)
+
     def test_runner_coverage(self):
         jobs = self.group("Godot runs")
         self.assertEqual(130, len(jobs))
@@ -43,11 +52,17 @@ class InventoryTest(unittest.TestCase):
 
     def test_catalog_and_index(self):
         self.assertEqual({"same data": 233}, Counter(r["status"] for r in self.group("Catalog")))
-        self.assertEqual({"shared ID": 66, "Zig only": 14}, Counter(r["status"] for r in self.group("Controls")))
+        self.assertEqual({"same key set": 64, "binding delta": 2, "Zig only": 14}, Counter(r["status"] for r in self.group("Controls")))
         self.assertEqual({"same title": 30}, Counter(r["status"] for r in self.group("Awards")))
         self.assertEqual({"same entry": 1122}, Counter(r["status"] for r in self.group("Speech")))
         clips = [r for r in self.group("Assets") if r["name"].startswith("assets/speech/") and r["name"].endswith(".ogg")]
         self.assertEqual({"same blob": 3662}, Counter(r["status"] for r in clips))
+
+    def test_controls_include_scope_and_browser_differences(self):
+        keys = {r["name"]: r for r in self.group("Controls") if r["status"] == "binding delta"}
+        self.assertEqual(set(keys), {"zoom_in", "descend"})
+        self.assertIn("Web C", keys["descend"]["detail"])
+        self.assertIn("KP_ADD or +", keys["zoom_in"]["detail"])
 
     def test_changed_value_is_not_a_match(self):
         old, new = inv.Tree(self.index["godot"]), inv.Tree(self.index["zig"])
@@ -61,6 +76,10 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(different, {"buildings / entrance", "species / edmontosaurus", "tech / guest_services"})
 
     def test_embedded_checks_are_searchable(self):
+        methods = self.group("Godot test methods")
+        self.assertTrue(all(r["route"] for r in methods))
+        self.assertEqual(24, sum(r["detail"] == "scripts/main.gd" for r in methods))
+        self.assertEqual(41, sum(r["detail"] == "scripts/guest_tests.gd" for r in methods))
         sites = self.group("Check sites")
         self.assertTrue(any(r["name"] == "_slot_test" and "check.call" in r["detail"] for r in sites))
         self.assertTrue(any(r["godot"].startswith("scripts/guest_tests.gd:") for r in sites))

@@ -4,7 +4,9 @@ Use **Godot 0.3.1 as the playable specification**. The job is to recover what a 
 
 ## What runs today
 
-- The [inventory](../tests/fixtures/parity.json) assigns each of the 66 `scripts/**/*_test.gd` files in the reference to one of 12 player workflows. Each entry gives actions, observations, source paths in both games and the test names. The [comparison tool](../tools/standalone/parity.py) checks those assignments, writes blank records, summarizes filled ones and exports seven paired views. It does **not** run both games or grade the pictures.
+The [new inventory](parity-inventory.md) expands the twelve workflows into 647 source-linked checks. It covers the full reference script list, scenes, shaders, native code, menus, assets and runner entries. Use its searchable report to select checks and export a blank evidence sheet. The prior comparisons below remain historical observations.
+
+- The [workflow manifest](../tests/fixtures/parity.json) assigns each of the 66 `scripts/**/*_test.gd` files in the reference to one of 12 player workflows. Each entry gives actions, observations, source paths in both games and the test names. The [comparison tool](../tools/standalone/parity.py) checks those assignments, writes blank records, summarizes filled ones and exports seven paired views. It does **not** run both games or grade the pictures.
 - The [first field check](handoffs/park-restoration.md) includes a real 0.3.1 showcase comparison, selected earlier and later standalone views, audio measurements, vehicle fixtures and packaged play checks. The [three-batch follow-up](handoffs/paired-recovery.md) adds paired observations and corrections. The twelve journeys still have open observations.
 - There are 249 GDScript files under `scripts/` at the reference. Test file counts omit checks inside `scripts/main.gd`, actions in `tools/test/run_all.sh`, scenes, resources, hardware behavior and interactions Godot never tested. A test can check an entire day yet miss a single wrong click. Keep finding cases outside this list.
 
@@ -86,7 +88,7 @@ Run `zig build test` for the portable suite, which now includes the [eleven scen
 | P0 · hunt-survive | Compare the reticle to impacts, iron sights, reload, reserve count, axe reach, obstruction, chopping, injury and kill cues. Include survival and a human mission. |
 | P0 · win-retry | Fail, retry and finish each exercise and mission. Compare objectives, supplies, restrictions, scoring, records and return to the prior park. |
 | P1 · herd | Review each rig through turns, acceleration, feeding, sleep, combat and collapse on a bank. Check weight, knee and elbow direction, sliding, support and stillness. Include juveniles, livestock and airborne or swimming movement. |
-| P1 · camera-hud | Try follow, map drag, top view, zoom, custom keys, narrow windows, stacked notices, exact and abbreviated money, tooltip and keyboard focus. |
+| P1 · camera-hud | Try follow, map drag, top view, zoom, custom keys, narrow windows, stacked notices, whole dollar amounts across the million mark, tooltip and keyboard focus. |
 | P1 · living-paleoart | Inspect silhouettes, painted surfaces, distant tree coverage, transitions, shore depth and reflections at foot, cab and map height. Include water in motion, rain, interiors, sunset and night. Listen for sustained tones and buried cues. |
 | P1 · open-operate | Track starting prices, a family ticket, queues, purchases, ads, loans, closing and daily reconciliation. Separate cash receipts from forecasts. |
 | P1 · staff-emergency | Change shifts, cut a route, breach a fence and summon help. Observe access, dispatch, warnings, calls, costs, casualties and resumption. |

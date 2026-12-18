@@ -69,11 +69,11 @@ const db=/*INVENTORY*/;
 const $=id=>document.getElementById(id)
 const groupNames=[...new Set(db.rows.map(r=>r.group))]
 const guidance={
- Features:"Different means a source discrepancy. Unlocated means no equivalent was found in this review. Mapped means both implementations were located. Deliberate marks an intended change or addition. None of these labels verifies behavior in play.",
+ Features:"Reset shows every case. Different means a source discrepancy. Unlocated means no equivalent was found in this review. Mapped means both implementations were located. Deliberate marks an intended change or addition. None of these labels verifies behavior in play.",
  Journeys:"Each workflow retains its previous observations, outstanding comparisons and evidence requirements. An individual fix cannot close a whole workflow.",
  "Godot runs":"Runner commands include options, expected markers where specified and conditional runs. Historical log hashes come from item-123. A log records one Godot run. It says nothing about the corresponding Zig result.",
  Catalog:"Compare complete normalized rows for game tables and the selected simulation constants. Equal data can be interpreted differently by gameplay code.",
- Controls:"These are action definitions. Compare contexts, default and alternate keys, actual input handling and the prompts displayed after a rebind.",
+ Controls:"Keyboard comparisons use default keys and declared contexts. Check mouse alternatives, input handling and prompts after a rebind in play.",
  Awards:"Compare achievement identifiers and titles. Check the unlock trigger and persistence separately in play.",
  "Reference files":"The linked IDs point to feature probes touching the source file. A source link does not cover every branch. Dedicated test files retain their earlier workflow assignments.",
  "Godot methods":"Source locator for top-level functions outside the recognized tests. Search the method or file name to find behaviors requiring additional probes.",
