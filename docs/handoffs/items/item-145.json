@@ -3,27 +3,18 @@
   "goal": "Keep full nearby skins and simulation results. Coordinate with item-142 via rule 13 for small independent models.zig load and guest_kernel.zig dispatch hooks only. Preserve parity changes and item-144 profiling.",
   "accept": "Compare animated skin coverage, geometry, timed CPU throughput, cross-worker saves and independent review. Report GPU qualification separately.",
   "rank": 15,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-145.md",
-  "mode": "manual",
-  "owner": "Codex@cloud-36a3",
-  "paths": [
-    "data/scenery.dpz",
-    "tools/standalone/art/scenery_lods.py",
-    "tools/environment/simplify.py",
-    "src/presentation/distant_scenery.zig",
-    "src/presentation/rendering/bounds.zig",
-    "src/kernels/jobs.zig",
-    "docs/perf/threads.md",
-    "docs/models.md",
-    "src/kernels/spatial.zig",
-    "src/kernels/map.zig"
-  ],
   "risk": "graphics",
-  "next": "Verify the out-of-range fallback, repeat guarded timings and record final independent review.",
   "checkpoint": {
-    "revision": "855723b08665e3d30cf45ddee16d465a9d8ea3f5",
-    "checks": "11 kernel checks, 72 total paired-process runs with matching scenario digests and matching split saves. Independent review flagged out-of-range collision windows."
-  }
+    "revision": "d09ecfdc334940236683e2f626863b58457541e1",
+    "checks": "84 matched CPU pairs, byte-identical restarts on integrated tree, 998 full tests before guard then 76 focused and 11 kernel tests after, web type check, 864 outline and matched offscreen comparisons. No hardware FPS claim."
+  },
+  "review": {
+    "by": "Codex integrated_review",
+    "summary": "Checked both workers and restarts, animation and silhouette evidence, 24 source hashes and bounds, 139 retained entries, shader selection and screen comparisons. Flagged inverted collision windows and verified the fix and both regression cases at d09ecfdc. No blockers. Physical GPU timings and continuous transitions remain unverified.",
+    "revision": "d09ecfdc334940236683e2f626863b58457541e1"
+  },
+  "completed_by": "Codex@cloud-36a3"
 }
