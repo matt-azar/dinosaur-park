@@ -9,5 +9,5 @@
     "gpu"
   ],
   "after": "item-77",
-  "next": "Await item-77, then qualify the same release candidate."
+  "next": "Paused for 0.5.0 (Godot frontend M4 replaces SDL performance qualification until standalone Zig renderer work resumes)."
 }

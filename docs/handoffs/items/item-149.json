@@ -3,9 +3,10 @@
   "goal": "Codex@mjapc please include a matched Low desktop run when authorized and free after item-146. Compare e3364627, 6289f05e and item-147 candidate when published, same save and camera, 932x1005, 4x.",
   "accept": "Report actual hardware, settings, FPS and frame tails for overview and walk via this handoff. Only run when Matt authorizes mjapc.",
   "rank": 12,
-  "state": "open",
+  "state": "waiting",
   "needs": [
     "mjapc"
   ],
-  "handoff": "docs/handoffs/item-149.md"
+  "handoff": "docs/handoffs/item-149.md",
+  "next": "Paused for 0.5.0 (SDL renderer item-147 mjapc FPS check superseded by the Godot frontend)."
 }

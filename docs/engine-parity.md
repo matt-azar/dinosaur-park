@@ -1,6 +1,6 @@
 # Dinosaur Park feature coverage
 
-[Dinosaur Park 0.4.0-beta.1](versions.md) · Compared with Godot 0.3.1 on `shipping/godot`. [Milestone 6](standalone-roadmap.md) covers release qualification.
+[Dinosaur Park 0.5.0-dev](versions.md) · Compared with frozen Godot 0.3.1 on `shipping/godot` (`v0.3.1`). See the [0.5.0 roadmap](standalone-roadmap.md).
 
 Start with the [source inventory and searchable report](parity-inventory.md) for 647 concrete checks and the [paired recovery procedure](parity-recovery.md) for play evidence. The capability labels below are historical implementation notes. All twelve end-to-end comparisons remain open.
 

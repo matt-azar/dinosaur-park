@@ -1,8 +1,8 @@
 # Dinosaur Park
 
-Build a park, manage staff and visitors, research dinosaurs and explore on foot. **Dinosaur Park 0.4.0-beta.1** is the main game on `dev`, with one simulation shared by the desktop game, browser and command-line tools.
+Build a park, manage staff and visitors, research dinosaurs and explore on foot. **Dinosaur Park 0.5.0-dev** is the main game on `dev`, with one Zig simulation shared by the Godot 0.5.0 frontend, the long-term standalone Zig SDL3 viewer, the browser and command-line tools.
 
-The [version guide](docs/versions.md) distinguishes Godot 0.3.0 (Devlog 3), the shipping Godot 0.3.1 reference and the planned stable Zig 0.4.0 release.
+The [version guide](docs/versions.md) distinguishes Godot 0.3.0 (Devlog 3), the frozen Godot 0.3.1 GDScript reference, the tagged 0.4.0-beta.1 standalone Zig snapshot and the planned 0.5.0 release.
 
 ## Play on Linux
 

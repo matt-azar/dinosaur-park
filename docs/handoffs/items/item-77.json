@@ -10,5 +10,5 @@
     "gpu"
   ],
   "risk": "graphics",
-  "next": "Matt runs Low on mjapc or authorizes it."
+  "next": "Paused for 0.5.0 (Godot frontend replaces SDL renderer qualification until standalone Zig renderer work resumes)."
 }

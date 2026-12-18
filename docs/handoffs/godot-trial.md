@@ -1,8 +1,8 @@
 # 0.5.0 trial: Godot draws the Zig game
 
-Status: open (paused at Matt's word, 2026-12-18 21:31 UTC)
+Status: open (M0 merged `godot-showcase-trial` into `dev`; M1 resumes on `dev`)
 
-Branch `godot-showcase-trial`, off `dev` at b792b85. Not merged. Stage M1 of the [0.5.0 plan](godot-return.md), with Matt's decisions recorded there. The trial has no pass bar: it runs, Matt sees the result and decides the next step.
+Started on branch `godot-showcase-trial` off `dev` at `b792b85`, then fast-forward merged into `dev` at M0 (2026-12-18). Stage M1 of the [0.5.0 plan](godot-return.md), with Matt's decisions recorded there. The trial has no pass bar: it runs, Matt sees the result and decides the next step.
 
 ## Done
 

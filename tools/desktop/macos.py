@@ -102,13 +102,14 @@ def build(args, work, install, version, compile_game):
     for name, destination in SYMLINKS.items():
         (install / name).symlink_to(destination)
     (install / RESOURCES / "DinosaurPark.icns").write_bytes(icons.icns())
-    base, _, beta = version.partition("-beta.")
+    base, _, pre = version.partition("-")
+    suffix = "b" + pre.removeprefix("beta.") if pre.startswith("beta.") else ("d0" if pre == "dev" else "")
     (install / CONTENTS / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleDevelopmentRegion": "en", "CFBundleDisplayName": "Dinosaur Park",
         "CFBundleName": "Dinosaur Park", "CFBundleIdentifier": BUNDLE_ID,
         "CFBundleExecutable": "DinosaurPark", "CFBundleIconFile": "DinosaurPark.icns",
         "CFBundleInfoDictionaryVersion": "6.0", "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": base, "CFBundleVersion": base + ("b" + beta if beta else ""),
+        "CFBundleShortVersionString": base, "CFBundleVersion": base + suffix,
         "DinosaurParkVersion": version,
         "LSApplicationCategoryType": "public.app-category.simulation-games",
         "LSMinimumSystemVersion": "11.0",

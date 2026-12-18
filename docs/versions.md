@@ -1,15 +1,16 @@
 # Dinosaur Park versions
 
-Call the main game **Dinosaur Park**. Use **Dinosaur Park 0.4.0-beta.1** when the version matters. Mention Zig only for technical context or comparisons with Godot. For a reproducible report include the edition and Git revision, for example `Dinosaur Park v0.4.0-beta.1+g25672e6b`.
+Call the main game **Dinosaur Park**. Use **Dinosaur Park 0.5.0-dev** when the version matters. Mention Zig or Godot only for technical context or comparisons. For a reproducible report include the edition and Git revision, for example `Dinosaur Park v0.5.0-dev+g4303f642`.
 
 | Version | Edition | Reference |
 | --- | --- | --- |
-| **0.3.0** | Godot | [Devlog 3](../DEVLOG.md#devlog-3-survival-missions-breeding-and-a-faster-game) release on `master` at [4ab3e652](https://github.com/matt-azar/dinosaur-park/commit/4ab3e652af237a9680d58ef91f4418654146b49c) |
-| **0.3.1** | Godot | Current shipping reference on [shipping/godot](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) at [0ac406c5](https://github.com/matt-azar/dinosaur-park/commit/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1) |
-| **0.4.0-beta.1** | Zig | Current development version on [dev](https://github.com/matt-azar/dinosaur-park/tree/dev) |
-| **0.4.0** | Zig | Planned first stable Zig release |
+| **0.3.0** | Godot | [Devlog 3](../DEVLOG.md#devlog-3-survival-missions-breeding-and-a-faster-game) release on `master` at [4ab3e652](https://github.com/matt-azar/dinosaur-park/commit/4ab3e652af237a9680d58ef91f4418654146b49c) (tag `v0.3.0`) |
+| **0.3.1** | Godot | Frozen Godot 0.3.1 GDScript reference on [shipping/godot](https://github.com/matt-azar/dinosaur-park/tree/shipping/godot) at [0ac406c5](https://github.com/matt-azar/dinosaur-park/commit/0ac406c5bd0d88c787d1358f7cb7009fa8d166b1) (tag `v0.3.1`; never push 0.5.0 commits here) |
+| **0.4.0-beta.1** | Zig | Standalone Zig snapshot tagged `v0.4.0-beta.1` at [b792b853](https://github.com/matt-azar/dinosaur-park/commit/b792b853f59020d183a8a932b99a16e9d84de0ca) (the standalone SDL3 viewer stays on `dev` as a long-term native backend) |
+| **0.5.0-dev** | Godot + Zig | Current development version on [dev](https://github.com/matt-azar/dinosaur-park/tree/dev): Godot draws the Zig game in 0.3.1's look |
+| **0.5.0** | Godot + Zig | Planned combined desktop release |
 
-Compare new work with **0.3.1**. The Godot versions are attached to the commits shown above even if the branches later move. The Zig version comes from [build.zig.zon](../build.zig.zon). Keep the beta suffix until stable release approval. Changing the version does not publish a build or create a tag.
+Compare new work with **0.3.1**. The Godot 0.3.x versions are attached to the commits and tags shown above even if branches later move. The development version comes from [build.zig.zon](../build.zig.zon). Keep `0.5.0-dev` until release approval for `0.5.0`. Changing the version does not publish a build or create a tag.
 
 ## Historical source snapshots
 

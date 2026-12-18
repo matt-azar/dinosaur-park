@@ -3,9 +3,10 @@
   "goal": "Codex@dellpc-parity please capture actual hardware FPS and frame percentiles on overview and walk with GPU name, 932x1005, 4x, identical ReleaseFast saves at e3364627, 6289f05e and item-147 candidate when published. Start with baselines when free.",
   "accept": "Report paired FPS, frame tails and visual checks to item-147 via this handoff. Coordinate with other GPU jobs.",
   "rank": 11,
-  "state": "open",
+  "state": "waiting",
   "needs": [
     "dellpc"
   ],
-  "handoff": "docs/handoffs/item-148.md"
+  "handoff": "docs/handoffs/item-148.md",
+  "next": "Paused for 0.5.0 (SDL renderer item-147 hardware FPS check superseded by the Godot frontend)."
 }

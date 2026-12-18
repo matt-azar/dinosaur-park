@@ -19,7 +19,7 @@ GODOT_RELEASES = {
 
 def package_version(manifest):
     match = re.search(r'^\s*\.version\s*=\s*"([^"]+)"', manifest, re.MULTILINE)
-    if not match or not re.fullmatch(r"\d+\.\d+\.\d+(-beta\.\d+)?", match[1]):
+    if not match or not re.fullmatch(r"\d+\.\d+\.\d+(-(dev|beta\.\d+))?", match[1]):
         raise ValueError("Invalid game version in build.zig.zon")
     return match[1]
 

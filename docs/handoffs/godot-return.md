@@ -1,6 +1,6 @@
 # Dinosaur Park 0.5.0: Godot draws, Zig runs the game
 
-Status: open (Matt's decisions recorded below; the showcase trial runs on branch `godot-showcase-trial`)
+Status: open (M0 complete on `dev`, folded into [standalone-roadmap.md](../standalone-roadmap.md); M1 continues on `dev`, see [godot-trial.md](godot-trial.md))
 
 Plan only. No game code has changed. Written by Claude@cloud-bybfyz on December 18, 2026, from a read-only review of Godot 0.3.1 (`shipping/godot`, 0ac406c5) and Dinosaur Park 0.4.0-beta.1 (dev), with the [render comparison](godot-render-comparison.md) folded in.
 
@@ -152,6 +152,13 @@ Settled in the Claude project's main channel. The list he answered had six items
 6. **The simulation release bar (G6):** not decided yet.
 7. **Geonomos:** no agent time until 0.5.0 ships.
 
+### Additional decisions (2026-12-18, 22:06 UTC)
+
+8. **One-phase on `dev`:** Merge `godot-showcase-trial` into `dev`, execute M0 on `dev`, and run M1–M7 directly on `dev`.
+9. **Keep the standalone Zig viewer on `dev`:** The standalone Zig engine is a long-term project, so do not retire or delete `src/view.zig`, `src/viewer/`, or the SDL GPU backend at M5. Keep it compiling on `dev` as a secondary native frontend while Godot is the primary 0.5.0 desktop frontend.
+10. **Keep `shipping/godot` frozen at `0ac406c5`:** Leave it in place as the frozen 0.3.1 GDScript reference (never push 0.5.0 commits there).
+11. **Tags created and pushed:** `v0.3.0` (`4ab3e652`), `v0.3.1` (`0ac406c5`) and `v0.4.0-beta.1` (`b792b853`).
+
 ## Decisions for Matt (as first proposed)
 
 1. **Confirm the reading:** 0.5.0 is the Zig game drawn by Godot in 0.3.1's look, not 0.3.1's GDScript game with Zig parts added.
@@ -233,6 +240,6 @@ sed -n 1,30p src/web/gpu.zig                                                    
 
 ## Left
 
-1. Matt's decisions above.
-2. M0, then the spike (M1) and gate G1.
-3. Fold this note into `docs/standalone-roadmap.md` once M0 lands, and delete it when 0.5.0 ships.
+1. M0 is complete on `dev` and folded into [standalone-roadmap.md](../standalone-roadmap.md) (tags pushed, `godot-showcase-trial` merged, version set to `0.5.0-dev`, items `77, 84, 97, 100, 119, 148, 149` paused, docs updated).
+2. Finish M1 on `dev` (see [godot-trial.md](godot-trial.md)) and report screenshots and laptop timings to Matt.
+3. Confirm the G6 simulation release bar with Matt, proceed through M2–M7, and delete this handoff when 0.5.0 ships.

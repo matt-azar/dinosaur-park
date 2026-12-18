@@ -11,7 +11,8 @@ import sdk
 
 def resources(work, version):
     (work / "park.ico").write_bytes(icons.ico())
-    base, _, beta = version.partition("-beta.")
+    base, _, pre = version.partition("-")
+    beta = pre.removeprefix("beta.") if pre.startswith("beta.") else ("0" if pre == "dev" else "")
     numbers = base.replace(".", ",") + "," + (beta or "65535")
     (work / "park.rc").write_text(f"""1 ICON "park.ico"
 1 VERSIONINFO
