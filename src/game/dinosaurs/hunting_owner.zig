@@ -381,28 +381,44 @@ test "field parity a 1.5 m/s approach measures the first sight or scent in every
     const p = &s.owner;
     p.x = 129;
     p.z = 129;
-    p.speed = 0;
-    p.running = false;
     // Field.gd uses synthetic rays entirely above or below the terrain so
     // that the trial never depends on a particular hill or stand of trees.
     const approaches = [_][2]f64{ .{ -1, 0 }, .{ 0, 1 }, .{ 0.8, 0.6 }, .{ 1, 0 } };
-    const expected = [2][4][3]u32{
-        .{ .{ 118, 290, 386 }, .{ 118, 290, 386 }, .{ 118, 271, 271 }, .{ 118, 118, 118 } },
-        .{ .{ 386, 437, 466 }, .{ 386, 437, 466 }, .{ 271, 271, 271 }, .{ 118, 118, 118 } },
+    // Three stationary postures, then a sprint in sunlight, darkness
+    // and torchlight. The same animal approaches from the same direction.
+    const expected = [2][4][6]u32{
+        .{
+            .{ 118, 290, 386, 0, 91, 0 },
+            .{ 118, 290, 386, 0, 91, 0 },
+            .{ 118, 271, 271, 0, 91, 0 },
+            .{ 118, 118, 118, 0, 91, 0 },
+        },
+        .{
+            .{ 386, 437, 466, 311, 378, 255 },
+            .{ 386, 437, 466, 311, 378, 255 },
+            .{ 271, 271, 271, 271, 271, 255 },
+            .{ 118, 118, 118, 118, 118, 118 },
+        },
     };
     for ([_]f64{ 300, -300 }, expected) |level, first| {
         p.y = level;
         d.y = level;
         d.z = p.z;
         for (approaches, first) |direction, samples| {
-            for ([_]@TypeOf(p.stance){ .stand, .crouch, .prone }, samples) |stance, tick| {
+            for ([_]@TypeOf(p.stance){ .stand, .crouch, .prone, .stand, .stand, .stand }, samples, 0..) |stance, tick, i| {
                 p.stance = stance;
+                p.running = i >= 3;
+                p.speed = if (p.running) 6 else 0;
+                b.kernel.env.dark = i >= 4;
+                s.survival.life.torch = i == 5;
                 prepare(&s);
                 const traveler = &b.ecology.traveler;
                 traveler.breeze = .{ .x = direction[0], .z = direction[1], .strength = 1 };
                 try check.expect(traveler.active);
                 const observed = for (0..501) |frame| {
-                    d.x = 179 - 0.1 * f(frame);
+                    // Feed the same coordinates as 0.3.1's Vector3, including
+                    // its rounding at the 18.9 m sprint threshold.
+                    d.x = @as(f32, @floatCast(179 - 0.1 * f(frame)));
                     if (traveler.notices(d, plan, 45)) break frame;
                 } else return error.NoContact;
                 errdefer std.debug.print("Level {d} direction {any} stance {s} first tick {d}\n", .{ level, direction, @tagName(stance), observed });

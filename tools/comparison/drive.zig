@@ -1,6 +1,8 @@
 //! Build with tools/comparison/probe.py and pass an empty output directory.
 //! Each checkpoint queues a repeatable scan of the driver's windows.
 //! Optional --grade stages two trucks for a downhill shot after 15 ticks.
+//! --rides boards crew seats and the balloon and backs a jeep out of its bay.
+//! Capture at 0, 2, 4, 6, 8 and 10 ticks for the complete passenger scan.
 const std = @import("std");
 const park = @import("park");
 const sim = @import("src/game/simulation/simulation.zig");
@@ -193,13 +195,116 @@ fn station(a: std.mem.Allocator, io: std.Io, data: anytype, dir: []const u8, gra
     try save(&s, io, dir, "old_truck", grade);
 }
 
+const Seat = enum { bus, tour, balloon, pilot, garage };
+
+fn seatFile(buf: []u8, dir: []const u8, seat: Seat) ![]const u8 {
+    return std.fmt.bufPrint(buf, "{s}/{s}.save", .{ dir, @tagName(seat) });
+}
+
+fn passenger(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, seat: Seat) !void {
+    defer park.world.shutdown();
+    const input = try Capture.parse(bytes);
+    try sim.loadMap(input, a);
+    var s = try Sim.init(input, a);
+    defer s.deinit();
+    const p = &s.owner;
+    const air = @import("src/game/staff/dispatch_air.zig");
+    const directory = @import("src/game/buildings/construction.zig");
+    try s.step(); // Derive transport stops from the restored map.
+    switch (seat) {
+        .bus, .tour, .balloon => {
+            const lot = switch (seat) {
+                .bus => s.network.stop(33).?.id,
+                .tour => s.ops.stations.items[0].lot,
+                .balloon => for (s.buildings.rows.items) |entry| {
+                    if (entry.definition(s.catalog.?.data()).balloon != null) break entry.id;
+                } else return error.NoBalloon,
+                else => unreachable,
+            };
+            const tile = if (seat == .bus) s.network.stop(lot).?.walk else directory.door(s.buildings.get(lot).?, s.catalog.?.data(), s.time.tick);
+            const here = walk.center(&park.world.get().map, tile);
+            const center = air.pad(&s, lot);
+            try owner.place(&s, here.x, here.z, std.math.atan2(center.x - here.x, center.z - here.z));
+            try s.submit(.{ .owner = .use });
+            if (seat == .balloon) {
+                if (p.mode != .balloon) return error.MissedBalloon;
+                for (0..480) |_| try s.step();
+            } else {
+                while (s.time.tick < 3400 and (p.mode != .ride or p.speed < 1)) try s.step();
+                if (p.mode != .ride) return error.MissedRide;
+            }
+        },
+        .pilot => {
+            const craft = for (s.ops.actors.items) |actor| {
+                if (actor.duty.post.role == .helicopter) break actor.duty.person;
+            } else return error.MissingAircraft;
+            try s.submit(.{ .demolish = 19 });
+            s.visits.stats.credit = 100;
+            try @import("src/game/visitors/visitor_people.zig").arrivals(&s);
+            const guest = s.visits.parties.items[0].leader();
+            if (!try @import("src/game/staff/operations.zig").emergency(&s, guest, .heart)) return error.UnavailableGuest;
+            try s.submit(.{ .owner = .{ .take = craft } });
+            try s.submit(.{ .owner = .pilot });
+            while (s.time.tick < 2700 and p.mode == .ride) {
+                const actor = s.ops.find(craft).?;
+                if (actor.duty.seats != 0 and actor.flight.stage == .cruising) break;
+                try s.step();
+            }
+            if (p.mode != .ride or s.ops.find(craft).?.duty.seats == 0) return error.NoHandoff;
+        },
+        .garage => try s.submit(.{ .owner = .{ .take = s.ops.at(29, 0).?.duty.person } }),
+    }
+    p.first = true;
+    p.pitch = if (seat == .balloon) -0.9 else -0.10;
+    const heading = p.yaw;
+    for ([_]f64{ 1.45, -1.45, 0.7, -0.7, 0 }, 0..) |delta, i| {
+        const tick = s.time.tick + i * 2 + 1;
+        if (i == 2) try s.commands.schedule(a, s.time.tick, &.{.{ .tick = tick, .action = .{ .owner = .view } }});
+        const keys = owner.Input{ .forward = if (seat == .garage) -1 else 0, .yaw = heading + delta, .pitch = p.pitch, .ticks = 120 };
+        try s.commands.schedule(a, s.time.tick, &.{.{ .tick = tick, .action = .{ .owner = .{ .move = keys } } }});
+    }
+    var buf: [4096]u8 = undefined;
+    try s.saveTo(a, io, try seatFile(&buf, dir, seat));
+}
+
+fn checkPassenger(a: std.mem.Allocator, io: std.Io, dir: []const u8, seat: Seat) !void {
+    defer park.world.shutdown();
+    var buf: [4096]u8 = undefined;
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(io, try seatFile(&buf, dir, seat), a, .limited(@import("src/saves/format.zig").max_bytes));
+    defer a.free(bytes);
+    const input = try Capture.parse(bytes);
+    try sim.loadMap(input, a);
+    var s = try Sim.init(input, a);
+    defer s.deinit();
+    const p = &s.owner;
+    const mode = p.mode;
+    std.debug.print("RIDE {s} {s} tick={d} speed={d:.2} height={d:.2} yaw={d:.2}", .{ @tagName(seat), @tagName(mode), s.time.tick, p.speed, p.y, p.yaw });
+    for (0..5) |i| {
+        for (0..2) |_| try s.step();
+        if (p.first != (i < 2) or p.mode != mode) return error.MissingPassenger;
+        std.debug.print(" {d:.2}", .{p.yaw});
+    }
+    std.debug.print("\n", .{});
+}
+
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const grade = args.len == 3 and std.mem.eql(u8, args[2], "--grade");
-    if (args.len != 2 and !grade) return error.ExpectedOutputDirectory;
+    const rides = args.len == 3 and std.mem.eql(u8, args[2], "--rides");
+    if (args.len != 2 and !grade and !rides) return error.ExpectedOutputDirectory;
     const a = init.gpa;
     var data = try @import("src/integration/catalog.zig").Catalog.defaults(a);
     defer data.deinit();
+    if (rides) {
+        const snapshot = try start(a, &data);
+        defer a.free(snapshot);
+        for (std.enums.values(Seat)) |seat| {
+            errdefer std.debug.print("Failed passenger {s}\n", .{@tagName(seat)});
+            try passenger(a, init.io, snapshot, args[1], seat);
+            try checkPassenger(a, init.io, args[1], seat);
+        }
+        return;
+    }
     try station(a, init.io, &data, args[1], grade);
     try check(a, init.io, args[1], "old_truck", grade);
     const bytes = try start(a, &data);

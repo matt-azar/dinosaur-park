@@ -196,14 +196,21 @@
 		for breeze: Vector2 in [Vector2.LEFT, Vector2.DOWN, Vector2(0.8,0.6), Vector2.RIGHT]:
 			Wind.fixed = breeze
 			var found := []
-			for posture in [Player.Stance.STAND,Player.Stance.CROUCH,Player.Stance.PRONE]:
-				pl.stance = posture
+			# Three still stances followed by a sprint in daylight, at night,
+			# then at night with the torch lit, as in the HUD sample above.
+			for index in range(6):
+				pl.stance = [Player.Stance.STAND,Player.Stance.CROUCH,Player.Stance.PRONE][index] if index < 3 else Player.Stance.STAND
+				pl.moving = index >= 3
+				pl.torch_on = index == 5
+				Game.night_left = 30.0 if index >= 4 else 0.0
 				for frame in range(501):
 					var observer := Vector3(179.0 - 0.1 * frame,level + 2.5,129)
 					if pl.noticed_by(observer,45.0):
 						found.append(frame)
 						break
 			print("FIELD approach clear=",clear," wind=",breeze," first ticks=",found)
+	pl.moving = false
+	pl.torch_on = false
 	Wind.fixed = saved_wind
 	pl.heading = saved_heading
 	pl.stance = saved_posture
