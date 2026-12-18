@@ -38,6 +38,7 @@ const InputBot = @import("presentation/input_bot.zig").Bot;
 test {
     _ = gestures;
     _ = mission;
+    _ = @import("presentation/seabirds.zig");
     _ = InputBot;
 }
 const slots = @import("saves/slots.zig");
@@ -247,6 +248,7 @@ pub const Scene = struct {
     window: ?*sdl.SDL_Window,
     just_loaded: bool = false,
     storm: @import("presentation/storm_light.zig").Weather = .{},
+    flock_time: f64 = 0,
     console: @import("presentation/dev_console.zig").Console = .{},
     drive_clock: @import("game/player/owner_ride.zig").PausedDrive = .{},
     ui: hud.Ui = .{},
@@ -657,6 +659,7 @@ pub const Scene = struct {
 
     pub fn load(self: *Scene) !void {
         self.storm = .{};
+        self.flock_time = @as(f64, @floatFromInt(self.world.time.tick)) / 15;
         const m = &park.world.get().map;
         var land = Mesh.init(self.mesh.allocator);
         defer land.deinit();
@@ -896,6 +899,10 @@ pub const Scene = struct {
             if (indoors) |frame| try walking.interior(&self.mesh, self.models, self.world, frame) else try residents.addWithModels(&self.mesh, self.world, self.models);
             if (self.models) |models| self.audio.poses(models);
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
+            if (indoors == null and settings.effects) {
+                const clock = if (self.capture != null) @as(f64, @floatFromInt(sim_time.tick)) / 15 else self.flock_time;
+                try @import("presentation/seabirds.zig").draw(&self.mesh, camera, self.world.input.seed, self.orbit.extent, clock);
+            }
             if (self.world.scenario.mission()) try mission.world(&self.mesh, self.world, self.models, camera.environment[2]);
             if (indoors == null and self.world.catalog != null) try @import("presentation/animal.zig").world(&self.mesh, self.world);
             if (indoors == null and self.world.isReserve() and !self.world.scenario.playingAnimal()) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
@@ -2774,7 +2781,7 @@ pub const Scene = struct {
                     continue;
                 }
                 const p = self.world.owner;
-                std.debug.print("focus={} slow_hint={} ", .{ if (self.window) |win| sdl.SDL_GetWindowFlags(win) & sdl.SDL_WINDOW_INPUT_FOCUS != 0 else false, self.ui.performance.advised });
+                std.debug.print("focus={} slow_hint={} sample_ms={d} ", .{ if (self.window) |win| sdl.SDL_GetWindowFlags(win) & sdl.SDL_WINDOW_INPUT_FOCUS != 0 else false, self.ui.performance.advised, self.ui.performance.elapsed / std.time.ns_per_ms });
                 std.debug.print("tick={d} paused={} panel={s} mode={s} first={} capture={} position={d:.2},{d:.2},{d:.2} speed={d:.2} camera={d:.2},{d:.2},{d:.2},{d:.2},{d:.3},{d:.3}\n", .{
                     self.world.time.tick, self.world.time.paused, @tagName(self.ui.panel), @tagName(p.mode),    p.first,
                     !self.freePointer(),  p.x,                    p.y,                     p.z,                 p.speed,
@@ -3141,9 +3148,13 @@ pub const Scene = struct {
     /// the host clock after a load to skip time spent rebuilding the scene.
     pub fn advance(self: *Scene, dt: f32, elapsed: u64, mode: Mode, frames: usize) !bool {
         self.storm.advance(dt);
+        if (self.active and !self.world.time.paused and self.ui.settings.effects) self.flock_time += dt;
         if (mode == .interactive and !self.just_loaded and !self.ui.performance.advised) {
             const focused = if (self.window) |window| sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_INPUT_FOCUS != 0 else false;
-            const playing = !self.world.time.paused and !self.ui.modal(self.world) and self.overlay and
+            // The first picture can spend seconds uploading scenery. Don't
+            // count the loading screen or the three recorded warmup frames
+            // as sustained play. Require a full interval after the handoff.
+            const playing = self.lobby.clock.first_world == 0 and !self.world.time.paused and !self.ui.modal(self.world) and self.overlay and
                 self.world.scenario.status != .editing and self.world.story.talk == null;
             self.ui.watchPerformance(elapsed, focused, playing);
         }
