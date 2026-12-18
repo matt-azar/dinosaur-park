@@ -1294,6 +1294,8 @@ pub const Scene = struct {
 
     fn dismiss(self: *Scene) void {
         const ui = &self.ui;
+        ui.animal.sale = null;
+        ui.dev.sale = null;
         if (ui.menu == null) ui.range = .{};
         if (ui.menu != null) {
             ui.rebinding = null;
@@ -1630,7 +1632,10 @@ pub const Scene = struct {
             else => self.audio.ui(.click),
         }
         if (a != .map_control and a != .block) ui.map.layers.menu = false;
-        if (a != .animal_action and a != .scroll and a != .block) ui.animal.typing = false;
+        if (a != .animal_action and a != .scroll and a != .block) {
+            ui.animal.typing = false;
+            ui.animal.sale = null;
+        }
         if (a != .counsel and a != .scroll and a != .block) ui.counsel.typing = false;
         switch (a) {
             .walk => {
