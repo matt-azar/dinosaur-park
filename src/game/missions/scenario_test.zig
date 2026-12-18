@@ -277,9 +277,8 @@ test "scenario exercises use the actual fences, forecasts, balance sheet and vis
 
 // Set only the test camera from the visible skull. A real shot still
 // has to clear the terrain and intersect the pose using the game controls.
-pub fn placeForShot(s: *Simulation, i: usize) !void {
+pub fn head(s: *Simulation, i: usize) ![3]f64 {
     const actor = try @import("../../presentation/wild_pose.zig").sample(s, i);
-    const d = s.population.?.herd.kernel.dinoRow(i);
     var total: @Vector(3, f64) = @splat(0);
     var count: f64 = 0;
     for (actor.mesh.vertices, actor.mesh.scratch) |v, pt| {
@@ -289,7 +288,12 @@ pub fn placeForShot(s: *Simulation, i: usize) !void {
         count += 1;
     }
     try t.expect(count > 0);
-    const point = total / @as(@Vector(3, f64), @splat(count));
+    return total / @as(@Vector(3, f64), @splat(count));
+}
+
+pub fn placeForShot(s: *Simulation, i: usize) !void {
+    const d = s.population.?.herd.kernel.dinoRow(i);
+    const point = try head(s, i);
     const p = &s.owner;
     p.x = point[0] + @cos(d.heading) * 3;
     p.z = point[2] - @sin(d.heading) * 3;

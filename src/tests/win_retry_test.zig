@@ -580,12 +580,20 @@ pub fn displayTyrant(s: *@import("../game/simulation/simulation.zig").Simulation
         .{ .tool = .high_fence, .x = 94, .z = 18, .axis = .z, .length = 20 },
     } });
     try t.expectEqual(.weak, exercise.progress(s).security);
-    try s.submit(.{ .edit = &.{
-        .{ .tool = .high_fence, .x = 93, .z = 38, .axis = .x },
-        .{ .tool = .high_fence, .x = 78, .z = 29, .axis = .x, .length = 16 },
-    } });
+    // The Edmontosaurus group roams during incubation. Build only on a
+    // clear row between the pond and the hatchling, like the editor does.
+    const divider = for ([_]u16{ 29, 30, 31, 28 }) |z| {
+        s.submit(.{ .edit = &.{
+            .{ .tool = .high_fence, .x = 93, .z = 38, .axis = .x },
+            .{ .tool = .high_fence, .x = 78, .z = z, .axis = .x, .length = 16 },
+        } }) catch |err| switch (err) {
+            error.OccupiedByResident => continue,
+            else => return err,
+        };
+        break z;
+    } else return error.NoDryDivider;
     try t.expectEqual(.dry, exercise.progress(s).security);
-    try s.submit(.{ .edit = &.{.{ .tool = .remove_fence, .x = 78, .z = 29, .axis = .x, .length = 16 }} });
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_fence, .x = 78, .z = divider, .axis = .x, .length = 16 }} });
     try t.expectEqual(.secure, exercise.progress(s).security);
 }
 
@@ -609,250 +617,6 @@ test "win-retry Apex Exhibit loses on an escaped tyrant despite fifty-nine secon
     try t.expectEqual(.lost, s.scenario.status);
 }
 
-// Arrange a cruising Quetzalcoatlus with a valid flight trajectory. Both
-// hits use the actual aim, projectile, six-second onset and limp descent.
-fn cruise(s: *@import("../game/simulation/simulation.zig").Simulation, i: usize) void {
-    const b = &s.population.?.herd;
-    const p = &b.plans[i];
-    const d = b.kernel.dinoRow(i);
-    const m = &park.world.get().map;
-    const cell = m.cellOf(d.x, d.z);
-    const west = cell.x > @divTrunc(m.n, 2);
-    const goal = m.index(cell.x + @as(i64, if (west) -28 else 28), cell.z);
-    p.wild.airborne = true;
-    p.wild.air = .{ .x = d.x, .z = d.z, .y = d.y, .top = d.y + 22, .span = 16, .elapsed = 6, .goal = @intCast(goal) };
-    d.y += 22;
-    d.heading = if (west) -std.math.pi / 2.0 else std.math.pi / 2.0;
-    d.speed = 13;
-    p.route.clear();
-}
-
-test "win-retry a darted Jessica starts the pickup clock in flight, stays asleep after a bite and needs another dose after waking" {
-    const gear = @import("../game/survival/survival_gear.zig");
-    const damage = @import("../game/dinosaurs/dino_damage.zig");
-    const owner = @import("../game/player/owner.zig");
-    var game = try Fixture.init(.stray, false);
-    defer game.deinit();
-    const s = &game.s;
-    try s.submit(.{ .scenario = .begin });
-    const st = &s.scenario;
-    const i = st.subject.?.index;
-    const herd = &s.population.?.herd;
-    const d = herd.kernel.dinoRow(i);
-    const p = &herd.plans[i];
-    const attacker = mission.hunters(s).nearest.?;
-    try s.submit(.{ .survival = .{ .chamber = true } });
-    for (0..38) |_| gear.advance(s);
-    cruise(s, i);
-    try trial.placeForShot(s, i);
-    try s.submit(.{ .survival = .{ .dart = .sights } });
-    gear.advance(s);
-    try t.expectEqual(.settling, st.phase);
-    try t.expectEqual(3, st.attempts);
-    try t.expectEqual(6 * HZ, st.remaining);
-    // Hold the trajectory until onset so the descent starts at a known height.
-    for (0..6 * HZ) |_| {
-        gear.advance(s);
-        try mission.step(s);
-    }
-    try t.expect(p.wild.airborne);
-    try t.expectEqual(.drop, p.impact.fall);
-    try t.expectEqual(.waiting, st.phase);
-    try t.expectEqual(120 * HZ, st.remaining);
-    try owner.place(s, 125, 187, 0);
-    var descent: usize = 0;
-    while (p.wild.airborne and descent < 5 * HZ) : (descent += 1) {
-        try t.expectEqual(120 * HZ - descent, st.remaining);
-        try s.step();
-    }
-    try t.expectEqual(120 * HZ - descent, st.remaining);
-    try t.expect(!p.wild.airborne and descent > HZ);
-    try t.expectEqual(.none, p.impact.fall);
-    try t.expectEqual(park.animals.DS.DS_SLEEP, d.state);
-    const before = d.health;
-    try t.expect(!damage.bite(herd, attacker.index, i, 0.1));
-    try t.expect(d.health < before);
-    try s.step();
-    try t.expectEqual(.waiting, st.phase);
-    try t.expect(st.remaining < 120 * HZ);
-    p.timer = 0.001;
-    for (0..4) |_| if (st.phase == .waiting) try s.step();
-    try t.expectEqual(.find, st.phase);
-    try t.expectEqual(0, st.remaining);
-    var awake: usize = 0;
-    while (s.events.pop()) |e| {
-        if (e.kind == .survival_action and std.mem.eql(u8, e.detail, "stray_awake")) awake += 1;
-    }
-    try t.expectEqual(1, awake);
-    while (mission.hunters(s).nearest) |hunter| try t.expect(try s.population.?.remove(&s.visitors, hunter));
-    try trial.placeForShot(s, i);
-    try s.submit(.{ .survival = .{ .dart = .sights } });
-    gear.advance(s);
-    try t.expectEqual(2, st.attempts);
-    try t.expectEqual(.settling, st.phase);
-    try owner.place(s, 125, 187, 0);
-    for (0..6 * HZ) |_| try s.step();
-    try t.expectEqual(.waiting, st.phase);
-    try t.expectEqual(120 * HZ, st.remaining);
-    for (0..125 * HZ) |_| {
-        if (st.status == .won) break;
-        try s.step();
-    }
-    try t.expectEqual(.won, st.status);
-    try t.expect(d.has(park.spatial.CARRIED));
-    try t.expect(scenario.marker(s) == null);
-}
-
-test "win-retry the hidden owner waits through an empty bolt and can fire a second magazine" {
-    const layout = @import("../game/missions/mission_layout.zig");
-    for ([_]bool{ false, true }) |frames| {
-        var game = try Fixture.init(.rex, false);
-        defer game.deinit();
-        const s = &game.s;
-        try s.submit(.{ .scenario = .begin });
-        const r = &s.scenario.runner;
-        const m = &park.world.get().map;
-        const d = s.population.?.herd.kernel.dinoRow(s.scenario.subject.?.index);
-        const hide = m.cellOf(r.x, r.z);
-        const start = m.cellOf(d.x, d.z);
-        try t.expectEqual(m.regionAt(start.x, start.z), m.regionAt(hide.x, hide.z));
-        try t.expect(layout.site(@intCast(m.index(hide.x, hide.z))));
-        try t.expect(m.treeFraction(hide.x, hide.z, 3) > 0);
-        try t.expect(std.math.hypot(r.x - d.x, r.z - d.z) > 40);
-        try mission.step(s);
-        const g = &s.survival.gear;
-        try t.expectEqual(5, g.loaded);
-        // A fixed 36 m range excludes the 34 m flight response.
-        for (0..64) |n| {
-            const theta = std.math.tau * @as(f64, @floatFromInt(n)) / 64;
-            const x = d.x + @sin(theta) * 36;
-            const z = d.z + @cos(theta) * 36;
-            const c = m.cellOf(x, z);
-            if (!layout.site(@intCast(m.index(c.x, c.z)))) continue;
-            if (m.sight(.{ .x = @floatCast(x), .y = @floatCast(m.groundY(x, z) + 1), .z = @floatCast(z) }, .{ .x = @floatCast(d.x), .y = @floatCast(d.y + 2), .z = @floatCast(d.z) }) <= 0.1) continue;
-            r.x = x;
-            r.z = z;
-            break;
-        } else return error.NoClearShot;
-        var times: [6]u64 = @splat(0);
-        var shots: usize = 0;
-        var reloading = false;
-        while (s.time.tick < 20 * HZ and shots < times.len) {
-            if (frames) try s.playerFrame(66_666_667) else try s.step();
-            if (g.reload > 0) reloading = true;
-            if (g.air[0] == null) continue;
-            try t.expectEqual(2.5, r.pressure);
-            times[shots] = s.time.tick;
-            shots += 1;
-            // Keep the aim and magazine clock, omit damage to a stationary rex.
-            g.air[0] = null;
-        }
-        try t.expect(reloading);
-        try t.expectEqual(times.len, shots);
-        try t.expectEqual(4, g.loaded);
-        try t.expectEqual(5, g.spare);
-        for (1..5) |k| try t.expectEqual(38, times[k] - times[k - 1]);
-        // An attempted shot during the automatic reload starts a new
-        // 2.5-second pause in MissionOwner.evade even if the bolt was empty.
-        try t.expectEqual(76, times[5] - times[4]);
-    }
-}
-
-test "win-retry a swimming pig can be pursued into a lake and can leave the water by steering" {
-    const control = @import("../game/dinosaurs/animal_control.zig");
-    const wild = @import("../game/wildlife/wildlife.zig");
-    for ([_]bool{ false, true }) |leave| {
-        var game = try Fixture.init(.pig, false);
-        defer game.deinit();
-        const s = &game.s;
-        try s.submit(.{ .scenario = .begin });
-        const m = &park.world.get().map;
-        const b = &s.population.?.herd;
-        const a = wild.stockAt(s, s.scenario.stock).?;
-        var chosen: ?usize = null;
-        var best: f64 = 0;
-        // Keep all 32 hunters on their own islands with their normal hunger.
-        // Find a straight channel from a Deinosuchus's home bank.
-        for (b.kernel.d_live, 0..) |live, i| {
-            if (live == 0 or b.plans[i].wild.kind != .deinosuchus) continue;
-            const d = b.kernel.dinoRow(i);
-            const bank = m.cellOf(d.x, d.z);
-            for ([_]i64{ -1, 0, 1 }) |dx| {
-                for ([_]i64{ -1, 0, 1 }) |dz| {
-                    if (dx == 0 and dz == 0) continue;
-                    var k: i64 = 1;
-                    while (k <= 10) : (k += 1) {
-                        const x = bank.x + k * dx;
-                        const z = bank.z + k * dz;
-                        if (!m.inBounds(x, z) or !m.isWater(x, z) or m.sea[m.index(x, z)] != 0) break;
-                        const pos = m.cellCenter(x, z);
-                        const distance = std.math.hypot(d.x - pos.x, d.z - pos.z);
-                        if (distance > 21 or distance <= best) continue;
-                        a.x = pos.x;
-                        a.z = pos.z;
-                        a.y = m.water_level - 0.4;
-                        best = distance;
-                        chosen = i;
-                    }
-                }
-            }
-        }
-        const i = chosen orelse return error.NoSwimChannel;
-        const d = b.kernel.dinoRow(i);
-        const p = &b.plans[i];
-        try t.expect(control.swimming(a));
-        try t.expect(best > 18);
-        if (leave) {
-            // Cross beside a clear bank away from the ambushing hunters.
-            const land = m.regionInfo(m.regionOf(62, 24)).?;
-            const heading: f64 = at: for (land.fresh) |bank| {
-                const x = @mod(bank, m.n);
-                const z = @divTrunc(bank, m.n);
-                const dry = m.cellCenter(x, z);
-                if (m.treeAt(x, z) != 0 or s.footing.rockAt(s, .{ .x = x, .z = z })) continue;
-                for (b.kernel.d_live, 0..) |live, j| {
-                    if (live == 0) continue;
-                    const h = b.kernel.dinoRow(j);
-                    if (std.math.hypot(dry.x - h.x, dry.z - h.z) < 20) continue :at;
-                }
-                for ([_][2]i64{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } }) |delta| {
-                    if (!m.isWater(x + delta[0], z + delta[1])) continue;
-                    const wet = m.cellCenter(x + delta[0], z + delta[1]);
-                    a.x = wet.x;
-                    a.z = wet.z;
-                    break :at std.math.atan2(dry.x - a.x, dry.z - a.z);
-                }
-            } else return error.NoShore;
-            try t.expect(control.swimming(a));
-            try s.submit(.{ .scenario = .{ .input = .{ .yaw = heading, .forward = 1, .running = true, .ticks = 20 } } });
-            try s.step();
-            try t.expect(a.speed > 0 and a.speed <= 2.001);
-            for (0..24) |_| {
-                if (!control.swimming(a)) break;
-                try s.step();
-            }
-            try t.expect(!control.swimming(a));
-        } else {
-            // Just outside the 18 m ambush distance, before a second
-            // crocodilian can reach the swimmer from the opposite bank.
-            const angle = std.math.atan2(d.x - a.x, d.z - a.z);
-            a.x += @sin(angle) * (best - 18.5);
-            a.z += @cos(angle) * (best - 18.5);
-            try t.expect(control.swimming(a));
-            var closest: f64 = 18.5;
-            for (0..125) |_| {
-                try s.step();
-                if (s.scenario.locked()) break;
-                if (p.wild.pursuit < 0 or d.state != park.animals.DS.DS_SWIM) continue;
-                const at = m.cellOf(d.x, d.z);
-                if (!m.isWater(at.x, at.z)) continue;
-                closest = @min(closest, std.math.hypot(d.x - a.x, d.z - a.z));
-                if (closest <= 8) break;
-            }
-            errdefer std.debug.print("swim bank {d} start {d} nearest {d} tick {d} state {d} pursuit {d}\n", .{ i, best, closest, s.time.tick, d.state, p.wild.pursuit });
-            try t.expect(closest <= 8);
-            try t.expect(control.swimming(a));
-        }
-        try t.expectEqual(.running, s.scenario.status);
-    }
+test {
+    _ = @import("../game/missions/mission_play_test.zig");
 }

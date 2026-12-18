@@ -630,3 +630,51 @@ test "herd habitat: a fence closes the selected bank mid-walk, a bridge splits t
     _ = try run(b, 6 * clock.HZ);
     try expect(restored.d.thirst < 0.12);
 }
+
+test "herd habitat: prey scores separate injury, size and scarcity and skip a blocked first approach" {
+    const choose = @import("hunting_select.zig");
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const k = b.kernel;
+    const h = try p.founder("tyrannosaurus", 20, 30, null);
+    const a = try p.founder("edmontosaurus", 25, 30, null);
+    const c = try p.founder("edmontosaurus", 27, 30, null);
+    try p.census();
+    const i = b.plans[a.index].wild.species;
+    b.ecology.totals[i] = 16;
+    const d = k.dinoRow(h.index);
+    const plan = &b.plans[h.index];
+    const near = k.dinoRow(a.index);
+    const far = k.dinoRow(c.index);
+    d.hunger = 0.65;
+    const r = park.animals.Ground.now().regionOf(d.x, d.z);
+    const first = choose.pick(b, d, plan, r).?;
+    try equal(a.index, first.row);
+    plan.refused[0] = first.cell;
+    try equal(c.index, choose.pick(b, d, plan, r).?.row);
+    plan.refused[0] = -1;
+    far.health = 0.59;
+    try equal(c.index, choose.pick(b, d, plan, r).?.row);
+    far.health = 1;
+    far.growth = 0.65;
+    try equal(c.index, choose.pick(b, d, plan, r).?.row);
+    far.growth = 1;
+    near.x = d.x + 46;
+    far.x = d.x + 48;
+    b.ecology.totals[i] = 10;
+    k.buildIndex();
+    try expect(choose.pick(b, d, plan, r) == null);
+    near.health = 0.59;
+    try equal(a.index, choose.pick(b, d, plan, r).?.row);
+    near.x = d.x + 69.5;
+    near.y = d.y + 10;
+    b.ecology.totals[i] = 16;
+    far.x = d.x + 90;
+    k.buildIndex();
+    try expect(choose.pick(b, d, plan, r) == null);
+    near.y = d.y;
+    try equal(a.index, choose.pick(b, d, plan, r).?.row);
+    near.x = d.x + 70;
+    try expect(choose.pick(b, d, plan, r) == null);
+}

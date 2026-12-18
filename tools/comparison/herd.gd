@@ -161,7 +161,50 @@
 		print("HERD ", species, " barren search=", depart.distance_to(destination), " cells, lease=", a._prowl_t, " same region and retained course")
 		pen._clear()
 	Game.livestock.regrow_all()
+	# Hold population and relative positions fixed so the choice depends
+	# on injury, size and scarcity separately from the island's census.
+	var rex := pen._spawn("tyrannosaurus", 1, 6)
+	var nearer := pen._spawn("edmontosaurus", 6, 6)
+	var farther := pen._spawn("edmontosaurus", 8, 6)
+	var wild := Game.wildlife
+	wild._pop_day = Game.day
+	wild._pop = {"edmontosaurus": 16, "livestock": 0}
+	rex.hunger = 0.65
+	rex.health = 1.0
+	nearer.position = rex.position + Vector3(10, 0, 0)
+	farther.position = rex.position + Vector3(14, 0, 0)
+	Animals.refresh()
+	assert(Predation.pick(rex, pen.pen_r) == nearer)
+	farther.health = 0.59
+	assert(Predation.pick(rex, pen.pen_r) == farther)
+	farther.health = 1.0
+	farther.growth = 0.65
+	assert(Predation.pick(rex, pen.pen_r) == farther)
+	farther.growth = 1.0
+	farther.position = rex.position + Vector3(48, 0, 0)
+	nearer.position = rex.position + Vector3(46, 0, 0)
+	wild._pop["edmontosaurus"] = 10
+	Animals.refresh()
+	assert(Predation.pick(rex, pen.pen_r) == null)
+	nearer.health = 0.59
+	assert(Predation.pick(rex, pen.pen_r) == nearer)
+	print("HERD predation chose healthy 10 m, injured or young 14 m, rejected scarce 46 m until injury")
+	pen._clear()
 	Game.reserve = false
+	stalker = pen._spawn("deinonychus", 8, 6)
+	var far_ally := pen._spawn("deinonychus", 14, 6)
+	var near_ally := pen._spawn("deinonychus", 10, 6)
+	far_ally.hunger = 0.6
+	near_ally.hunger = 0.6
+	Animals.refresh()
+	assert(Predation.partner(stalker, pen.pen_r) == near_ally)
+	near_ally.state = Dinosaur.State.FLEE
+	assert(Predation.partner(stalker, pen.pen_r) == far_ally)
+	near_ally.state = Dinosaur.State.IDLE
+	far_ally.state = Dinosaur.State.HUNT
+	assert(Predation.partner(stalker, pen.pen_r) == far_ally)
+	print("HERD hunting partner nearest available or active hunter first")
+	pen._clear()
 	pen.free()
 	print("HERD PROBE PASS")
 	get_tree().quit()

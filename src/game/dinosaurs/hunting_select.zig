@@ -43,20 +43,49 @@ fn gather(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) Pack {
     if (!reserve and b.ecology.species[p.wild.species].social[0] <= 1) return pack;
     const reach: f64 = if (reserve) 60 else 24;
     const g = an.Ground.now();
+    var nearest: ?usize = null;
+    var nearest_sq = std.math.inf(f64);
     var near = b.kernel.index.near(d.x, d.z, reach);
     while (near.next()) |entry| {
         if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED | sp.ASLEEP) != 0) continue;
         const other = b.kernel.dinoRow(entry.row());
-        if (other == d or other.growth < 0.5) continue;
+        if (other == d or (reserve and other.growth < 0.5)) continue;
         const ally = &b.plans[entry.row()];
-        if (ally.wild.species != p.wild.species or ally.wild.airborne or an.hyp(d.x - other.x, d.z - other.z) > reach) continue;
-        if (reserve and (p.wild.band == 0 or ally.wild.band != p.wild.band)) continue;
-        if (!reserve and (other.hunger <= 0.5 or other.thirst > 0.75)) continue;
-        if (g.regionOf(other.x, other.z) != r) continue;
+        if (ally.wild.species != p.wild.species or ally.wild.airborne) continue;
+        const dx = d.x - other.x;
+        const dy = d.y - other.y;
+        const dz = d.z - other.z;
+        const gap_sq = dx * dx + dy * dy + dz * dz;
+        if (gap_sq > reach * reach or g.regionOf(other.x, other.z) != r) continue;
+        if (!reserve) {
+            // A park hunter has one partner. A chase already under way
+            // takes priority, then the closest available animal.
+            if (other.hunger <= 0.5 or other.thirst > 0.75) continue;
+            switch (@import("behavior.zig").state(other)) {
+                .sleep, .rampage, .flee, .drink, .to_water, .eat, .to_food => continue,
+                .hunt => {
+                    nearest = entry.row();
+                    pack.assisting = hunting.current(b, other, r);
+                    break;
+                },
+                else => {},
+            }
+            if (gap_sq < nearest_sq) {
+                nearest = entry.row();
+                nearest_sq = gap_sq;
+            }
+            continue;
+        }
+        if (p.wild.band == 0 or ally.wild.band != p.wild.band) continue;
         pack.limit += 1.1 * hp(b, other, ally);
         pack.bite += ally.attack * (0.4 + 0.6 * other.growth);
         if (other.state == DS.DS_HUNT and pack.assisting == null) pack.assisting = hunting.current(b, other, r);
-        if (!reserve) break;
+    }
+    if (nearest) |row| {
+        const other = b.kernel.dinoRow(row);
+        const ally = &b.plans[row];
+        pack.limit += 1.1 * hp(b, other, ally);
+        pack.bite += ally.attack * (0.4 + 0.6 * other.growth);
     }
     return pack;
 }
@@ -236,6 +265,11 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
             rank = if (t.kind == .dinosaur) 0 else 1;
         } else {
             const easy = reserve and d.hunger <= 0.5;
+            if (reserve) {
+                const y = if (t.kind == .quarry) k.dinoRow(t.row).y else k.stockRow(t.row).y;
+                score = an.hyp(dist, y - d.y);
+                if (score >= reach) continue;
+            }
             if (t.kind == .quarry) {
                 if (!allow_dinos or !takes(b, d, p, t.row, pack)) continue;
                 if (reserve) {
@@ -246,7 +280,8 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
                     if (easy) {
                         if (score >= 30 or (!natural and victim.growth >= 0.7 and victim.health >= 0.6 and victim.state != DS.DS_SLEEP)) continue;
                     } else {
-                        if (victim.growth < 0.7) score *= 0.6 else score *= 1 + @as(f64, b.ecology.species[vw.species].defense) / 25;
+                        if (victim.growth < 0.7) score *= 0.6;
+                        if (victim.growth > 0.7) score *= 1 + @as(f64, b.ecology.species[vw.species].defense) / 25;
                         if (victim.health < 0.6) score *= 0.7;
                         score *= std.math.clamp(16 / @as(f64, @floatFromInt(@max(1, b.ecology.totals[vw.species]))), 1, 3);
                     }
@@ -254,13 +289,17 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
             } else if (reserve) {
                 if (!stockAvailable(b, k.stockRow(t.row), desperate)) continue;
                 if (easy) {
-                    if (dist >= 30) continue;
+                    if (score >= 30) continue;
                     rank = 3;
                 } else score *= @as(f64, if (small) 0.6 else 1.6);
             }
             if (pack.assisting) |ally| {
                 if (ally.kind == t.kind and ally.row == t.row) score = -1;
             }
+            // The sense radius is the initial score to beat as well as a
+            // physical limit. Otherwise an isolated scarce animal anywhere
+            // in the circle always wins despite its rarity penalty.
+            if (reserve and !easy and score >= reach) continue;
         }
         if (rank > priority or (rank == priority and score >= best_score)) continue;
         priority = rank;
@@ -268,4 +307,49 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
         best = t;
     }
     return best;
+}
+
+test "reserve hunters have several helpers, a park hunter chooses one ready partner or joins an active chase" {
+    const Scene = @import("life_test.zig").Scene;
+    const t = std.testing;
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const k = b.kernel;
+    const h = try p.founder("deinonychus", 22, 35, true);
+    const far = try p.founder("deinonychus", 28, 35, true);
+    const near = try p.founder("deinonychus", 24, 35, true);
+    const prey = try p.founder("thescelosaurus", 46, 35, true);
+    try p.census();
+    const a = k.dinoRow(h.index);
+    const f = k.dinoRow(far.index);
+    const n = k.dinoRow(near.index);
+    const r = an.Ground.now().regionOf(a.x, a.z);
+    const p0 = &b.plans[h.index];
+    for ([_]usize{ h.index, far.index, near.index }) |i| {
+        b.plans[i].wild.band = 1;
+        k.dinoRow(i).hunger = 0.6;
+    }
+    const all = gather(b, a, p0, r);
+    try t.expectApproxEqAbs(hp(b, a, p0) * 1.6 + 1.1 * (hp(b, f, &b.plans[far.index]) + hp(b, n, &b.plans[near.index])), all.limit, 1e-6);
+    k.env.reserve = false;
+    n.growth = 0.6;
+    const base = hp(b, a, p0) * 2.4;
+    const closest = base + 1.1 * hp(b, n, &b.plans[near.index]);
+    const farther = base + 1.1 * hp(b, f, &b.plans[far.index]);
+    try t.expectApproxEqAbs(closest, gather(b, a, p0, r).limit, 1e-6);
+    for ([_]@import("behavior.zig").State{ .sleep, .flee, .rampage, .drink, .to_water, .eat, .to_food }) |state| {
+        n.state = @floatFromInt(@backingInt(state));
+        try t.expectApproxEqAbs(farther, gather(b, a, p0, r).limit, 1e-6);
+    }
+    n.state = DS.DS_IDLE;
+    f.state = DS.DS_HUNT;
+    f.skip = @floatFromInt(prey.index);
+    const active = gather(b, a, p0, r);
+    try t.expectApproxEqAbs(farther, active.limit, 1e-6);
+    try t.expectEqual(prey.index, active.assisting.?.row);
+    f.thirst = 0.8;
+    try t.expectApproxEqAbs(closest, gather(b, a, p0, r).limit, 1e-6);
+    n.hunger = 0.5;
+    try t.expectApproxEqAbs(base, gather(b, a, p0, r).limit, 1e-6);
 }

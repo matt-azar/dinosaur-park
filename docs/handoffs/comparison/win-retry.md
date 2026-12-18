@@ -8,7 +8,7 @@ Status: open
 
 - Compared every briefing, starting balance, deadline, goal and penalty with the original. Removed new borrowing from scored exercises, including the desk finance screen. Repayment remains available in older saves.
 - Checked the first and last eligible tick of exercise outcomes. The tests distinguish operational profit from an asset sale, a visitor from another boarding by the same visitor, an unbroken hold from a pair of short ones and unrounded guest reviews from the stars on screen.
-- Restored Jessica's starting row, reported the actual cause of death and checked the starting equipment and six-second position samples through a retry. Restored storm intensity thresholds for edited lessons.
+- Restored Jessica's starting row, reported the actual cause of death and checked the starting equipment and six-second position samples through a retry. Restored storm intensity thresholds for edited lessons. Jessica’s pickup timer now starts as soon as the dart takes effect, including in flight. The hidden owner waits after attempting an empty shot and reloads for a second magazine.
 - Restored the seven-meter summit pole and wind response. Enlarged the space for long goals and mission titles. Kept a single result dialog and one result event.
 - Played through the native control sequence for every challenge. Reopened a normal park after all eleven, checked the profile records, and verified that practice leaves official records alone.
 
@@ -19,6 +19,8 @@ The original `EXERCISETEST` played all six scenarios. The five `MISSIONTEST` run
 The Zig session test saved Return Park and found all six exercises and five missions in the in-park menus. Each briefing held the clock at zero. After a forced loss it selected Retry through the rendered control, checked the new briefing and cleared inputs, played the winning boundary, and returned to the title. Each attempt produced exactly one result event. All five missions rejected regular and quick saves and skipped automatic and exit saves. The only park in the browser reopened with the original simulation digest.
 
 The high-quality 1280×720 challenge run went through the title, all eleven briefings, both animal roles, the dead rex retry, developer edits and a practice copy. The second run confirmed the full Storm Season objective, full Bring Home the Stray title and a single result dialog. Summit Run showed a 279 m range and a red map pennant. Separate close views showed the red flag and white stripe on both faces. A slope test reached the goal at 4 m and stayed outside at 4.01 m.
+
+The 76-test mission run passed the moving Deinosuchus and Quetzalcoatlus shots, a grazing dinosaur crossing the line of fire, rested healing, interrupted feeding, and both shot schedules. The first five shots were 38 ticks apart. The sixth followed after 76 ticks, matching the original trigger wait. A separate last-kill audio trace played the rifle at tick 15, then the hit and the victory message at tick 16 without a park alarm. A 59-second hold in Apex Exhibit still failed on escape.
 
 ## Choices made
 
