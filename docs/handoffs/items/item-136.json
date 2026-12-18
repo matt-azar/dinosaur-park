@@ -3,26 +3,18 @@
   "goal": "Drive to a reachable roadside stop near the building and send the worker on foot, keeping service vehicles off pedestrian paths.",
   "accept": "Exercise building repairs, inspections and other responding crews on foot, including return, obstructions, charges and checkpoint replay.",
   "rank": 10,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-136.md",
-  "mode": "manual",
-  "owner": "Codex@cloud-42dc",
-  "paths": [
-    "src/game/staff/",
-    "src/game/vehicles/",
-    "src/game/buildings/building_site.zig",
-    "src/game/player/interaction.zig",
-    "src/presentation/residents.zig",
-    "src/presentation/occupants.zig",
-    "src/ui/management/roster_people.zig",
-    "tests/operations.sh",
-    "docs/engine-changes.md"
-  ],
   "risk": "saves",
-  "next": "Review dispatch, confirm replay and close",
   "checkpoint": {
-    "revision": "8fbe19832613ca83a6079e67369cf5346e48a281",
-    "checks": "All nine unit steps, 50 focused tests, operations replay and web type check passed"
-  }
+    "revision": "19c599626ee976871b5639ace816728007e5598a",
+    "checks": "All nine unit build steps passed, follow-up focused suites of 39 and 32 passed, native operations replay and web typecheck passed."
+  },
+  "review": {
+    "by": "Codex@cloud-42dc-reviewer",
+    "summary": "Confirmed corruption, changing doors and traffic halts have regression coverage after fixes. No blocking findings. Recheck queued edits during manual handoff separately.",
+    "revision": "19c599626ee976871b5639ace816728007e5598a"
+  },
+  "completed_by": "Codex@cloud-42dc"
 }

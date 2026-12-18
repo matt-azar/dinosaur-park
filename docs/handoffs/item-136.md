@@ -1,10 +1,11 @@
 # Roadside service
 
-Status: open
+Status: done
 
 ## Done
 
 - 8fbe1983 routes building service calls to a curb, walks the employee to work and back, and saves both legs. The staff panel, Walk interactions and in-world poses track the employee.
+- 19c59962 validates saved returns, checks a changed entrance before charging for work and keeps drivers aboard during traffic stops in active lanes.
 - Related Walk changes include names and voice matching in 99889af0, productivity feedback in 31a6935b and switching from a moving bus to the map in 9d3ca5e5.
 
 ## Measured
@@ -30,4 +31,4 @@ The operations fixture moves its clinic to the road to retain coverage of boardi
 
 ## Left
 
-Independent review and final integration checks.
+No outstanding automatic dispatch changes. The final review confirmed all three reported issues were fixed. Check queued edits on manual handback with the aircraft controls.
