@@ -46,6 +46,33 @@
 	Game._update_rating()
 	var saved_gate := map.entrance_cell
 	map.entrance_cell = LANDING
+	map.add_paths([LANDING])
+	for plain in [199.0, 200.0, 201.0, 600.0, 1200.0]:
+		print("OPEN soft ", plain, " ", ParkSim.eased(plain))
+	for severity in [0.4,0.75,0.9]:
+		Game.events.severity = severity
+		Game.events.storm = severity
+		var estimate := ParkSim.forecast()
+		var want := 1.0 if severity < 0.5 else 0.55 if severity < 0.85 else 0.3
+		check.call("weather", estimate["storm_f"] == want)
+		check.call("tips", hud.guests_tooltip().contains("no rating yet") and (want == 1.0 or hud.guests_tooltip().contains("Storm")))
+		print("OPEN weather ",severity," ",estimate["storm_f"]," ticket=",estimate["price_f"]," rating=",estimate["rating_f"]," rate=",estimate["rate"])
+	Game.events.storm = 0.0
+	for kitchens in 3:
+		if kitchens > 0:
+			BuildTool.spawn_building("restaurant", LANDING + Vector2i(8+kitchens*6, 8))
+		Game.livestock.shot_today = 5
+		var rebate := Game.kitchen_rebate()
+		var part := 0
+		if kitchens > 0:
+			part = Game.rebate_share(Game.buildings.back())
+		print("OPEN kitchens ",kitchens," ",rebate," share=",part)
+		check.call("reset",Game.livestock.shot_today == 0)
+		check.call("kitchen", (kitchens == 0 and rebate==0) or (kitchens > 0 and rebate==500 and part*kitchens==rebate))
+	Game.livestock.shot_today=1000
+	var maximum := Game.kitchen_rebate()
+	print("OPEN kitchens max ",maximum)
+	check.call("cap", maximum==2*Game.buildings.back().daily_upkeep() and Game.kitchen_rebate()==0)
 	var sim := ParkSim.new()
 	sim._drawn = {"rate": 15.0, "cap": 5}
 	sim._drawn_t = 30.0

@@ -41,6 +41,29 @@ fn note(b: *Body, text: Text, color: u32) !void {
     b.y += 3;
 }
 
+fn reason(s: *const Sim, row: pricing.Contribution, why: []u8) !Text {
+    const herd = &s.population.?.herd;
+    const d = herd.kernel.dinoRow(row.slot);
+    const wild = &herd.plans[row.slot].wild;
+    const species = &s.catalog.?.data().species[row.species];
+    return if (row.share == 0)
+        @as(Text, if (wild.loose) "Loose" else if (d.has(park.spatial.CARRIED)) "In transit" else "Out of sight")
+    else if (row.share < 0.995)
+        try print(why, "{d:.0}% after group of {d}", .{ 100 * row.share, species.social[1] })
+    else if (park.guests.int(d.dflags) & park.animals.DF.DF_SICK != 0)
+        "Sick"
+    else if (d.state == park.animals.DS.DS_SLEEP)
+        "Asleep"
+    else if (d.age < 2 and d.growth < 1)
+        "Newly hatched"
+    else if (d.growth < 1)
+        "Juvenile"
+    else if (row.mark) |mark|
+        try print(why, "Exhibit {d:.1} / 10", .{mark})
+    else
+        "On show";
+}
+
 fn animal(b: *Body, s: *const Sim, row: pricing.Contribution) !void {
     const pop = &s.population.?;
     const herd = &pop.herd;
@@ -56,22 +79,7 @@ fn animal(b: *Body, s: *const Sim, row: pricing.Contribution) !void {
     const name = if (wild.name_len > 0) wild.label() else try print(&label, "{s} #{d}", .{ species.name, number });
     var why: [160]u8 = undefined;
     var value: [28]u8 = undefined;
-    const detail = if (row.share == 0)
-        @as(Text, if (wild.loose) "Loose" else if (d.has(park.spatial.CARRIED)) "In transit" else "Out of sight")
-    else if (row.share < 0.995)
-        try print(&why, "{d:.0}% after group of {d}", .{ 100 * row.share, species.social[1] })
-    else if (park.guests.int(d.dflags) & park.animals.DF.DF_SICK != 0)
-        "Sick"
-    else if (d.state == park.animals.DS.DS_SLEEP)
-        "Asleep"
-    else if (d.age < 2 and d.growth < 1)
-        "Newly hatched"
-    else if (d.growth < 1)
-        "Juvenile"
-    else if (row.mark) |mark|
-        try print(&why, "Exhibit {d:.1} / 10", .{mark})
-    else
-        "On show";
+    const detail = try reason(s, row, &why);
     var cells: [3]clay.Rect = undefined;
     clay.row(.{ .x = b.x, .y = y, .w = b.w, .h = 30 }, 6, &.{ @min(b.w * 0.47, 232), 58, 0 }, &cells);
     if (pop.registry.handle(.dinosaur, row.slot)) |h| {
@@ -137,14 +145,39 @@ pub fn show(b: *Body, s: *const Sim, forecast: *const Forecast) !void {
 pub fn tip(c: Canvas, s: *const Sim) !void {
     const forecast = Forecast.read(s);
     const d = forecast.demand;
-    const x = @min(@as(f32, 198), c.width - 400);
-    const w: f32 = 375;
+    const w = @min(440, c.width - 20);
+    const x = @min(@as(f32, 198), c.width - w - 10);
     const y: f32 = 64;
+    const full = forecast.rows.items();
+    const room: usize = @intFromFloat(@max(0, c.height - y - 262) / 18);
+    const n = @min(full.len, room);
+    const prices = &s.economy.?.prices;
     var buf: [200]u8 = undefined;
-    try c.box(x, y, w, 142, 7, teal);
-    try c.text(x + 12, y + 12, try print(&buf, "{d} on day tickets    •    {d} staying at a resort", .{ forecast.day, forecast.staying }), 11, paper);
-    try c.text(x + 12, y + 34, if (!s.buildings.open) "Closed to new arrivals." else try print(&buf, "About {d} day guests at once and {d:.0} arrivals per day.", .{ d.cap, forecast.arrivals }), 10, paper);
-    try c.text(x + 12, y + 56, try print(&buf, "{d} on display    •    {d} species    •    Attraction {d:.1}", .{ d.displayed, d.species, d.attraction }), 10, paper);
-    try c.text(x + 12, y + 78, try print(&buf, "Ticket ×{d:.2}    •    Reviews ×{d:.2}    •    Marketing ×{d:.2}", .{ d.price_factor, d.review_factor, d.market_factor }), 10, paper);
-    try c.text(x + 12, y + 107, "Click for ticket prices and the full forecast.", 11, paper);
+    const height: f32 = if (!s.buildings.open) 90 else 167 + 18 * @as(f32, @floatFromInt(n));
+    try c.box(x, y, w, height, 7, teal);
+    const left = x + 12;
+    const inner = w - 24;
+    try c.line(left, y + 12, inner, try print(&buf, "{d} on day tickets    •    {d} staying at a resort", .{ forecast.day, forecast.staying }), 11, paper);
+    if (!s.buildings.open) {
+        try c.line(left, y + 35, inner, if (s.buildings.count(s.catalog.?.data(), .entrance, s.time.tick) == 0) "Build an entrance before opening." else "Closed to new arrivals.", 10, paper);
+        try c.line(left, y + 62, inner, "Click for tickets and the full forecast.", 10, paper);
+        return;
+    }
+    try c.line(left, y + 35, inner, try print(&buf, "About {d} day guests at once and {d:.0} arrivals per day.", .{ d.cap, forecast.arrivals }), 10, paper);
+    try c.line(left, y + 55, inner, try print(&buf, "Tickets   Adult ${d}     Child ${d}     Senior ${d}", .{ prices.fee, prices.ticket(.child), prices.ticket(.senior) }), 10, paper);
+    try c.line(left, y + 75, inner, try print(&buf, "Ticket ×{d:.2}    •    Reviews ×{d:.2}{s}", .{ d.price_factor, d.review_factor, if (s.visits.rating() == null) @as(Text, " (no rating yet)") else "" }), 10, paper);
+    try c.line(left, y + 95, inner, try print(&buf, "Weather ×{d:.2}    •    Marketing ×{d:.2}    •    {d} open {s}", .{ d.storm_factor, d.market_factor, forecast.rows.entrances, if (forecast.rows.entrances == 1) @as(Text, "entrance") else "entrances" }), 10, paper);
+    try c.line(left, y + 115, inner, try print(&buf, "Attraction {d:.1}    •    Wow {d:.1} × variety {d:.2}    •    {d} species", .{ d.attraction, forecast.rows.base, forecast.rows.variety, d.species }), 10, paper);
+    for (full[0..n], 0..) |entry, i| {
+        const herd = &s.population.?.herd;
+        const wild = &herd.plans[entry.slot].wild;
+        const species = &s.catalog.?.data().species[entry.species];
+        const name = if (wild.name_len > 0) wild.label() else species.name;
+        const line = y + 138 + 18 * @as(f32, @floatFromInt(i));
+        var why: [128]u8 = undefined;
+        const right = left + inner * 0.45;
+        try c.line(left, line, right - left - 6, name, 10, paper);
+        try c.line(right, line, inner * 0.55, try print(&buf, "+{d:.1}    {s}", .{ entry.points, try reason(s, entry, &why) }), 9.5, paper);
+    }
+    try c.line(left, y + height - 22, inner, if (forecast.rows.total > n) try print(&buf, "{d} more animals. Click for tickets and the full forecast.", .{forecast.rows.total - n}) else "Click for tickets and the full forecast.", 10, paper);
 }

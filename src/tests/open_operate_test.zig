@@ -463,3 +463,120 @@ test "open-operate odd tickets round per person and 101 reviews use two separate
     }
     try t.expectEqual(49, feed.summary().tastes[@backingInt(arrival.Taste.nature)].total);
 }
+
+const hud = @import("../ui/hud/hud.zig");
+const attendance = @import("../ui/management/report_attendance.zig");
+const Inspector = @import("../presentation/visits.zig").Inspector;
+
+test "open-operate guest filtering, individual origins and following survive party changes" {
+    var p = try operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const at = s.visits.parties.items.len;
+    try admitFamily(s);
+    try admitFamily(s);
+    const party = &s.visits.parties.items[at];
+    const leader = party.leader();
+    const next = party.members[1].handle;
+    const child = &party.members[2];
+    const child_id = child.handle;
+    const labels = @import("../ui/management/guests_labels.zig");
+    const before = labels.name(s, party, child);
+    party.tourist = false;
+    s.visits.feedback.note(next.index).wealthy = true;
+    s.visits.feedback.note(child_id.index).record(.ill);
+    const row = child.row(&s.visitors);
+    row[park.guests.HUNGER] = 1;
+    row[park.guests.THIRST] = 1;
+    row[park.guests.BLADDER] = 1;
+    row[park.guests.ENERGY] = 0;
+    try t.expect(people.opinion(s, party, child).rating < 0.4);
+    var mesh = @import("../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var panel = hud.Ui{};
+    var orbit = @import("../presentation/rendering/camera.zig").Orbit.home(s, 256);
+    var inspector = Inspector.init(&orbit);
+    const canvas = hud.Canvas{ .ui = &panel, .mesh = &mesh, .width = 1100, .height = 720 };
+    ui.click(&panel, s, &inspector, .list);
+    ui.click(&panel, s, &inspector, .{ .filter = .unhappy });
+    try ui.draw(canvas, s, inspector.report(s));
+    const action = for (panel.hits[0..panel.used]) |area| {
+        if (area.action != .guests or area.action.guests != .select or !area.action.guests.select.person.eql(child_id)) continue;
+        const r = area.rect;
+        const selected = panel.hit(r.x + r.w * 0.5, r.y + r.h * 0.5).?;
+        break selected.action.guests;
+    } else return error.NoUnhappyGuest;
+    ui.click(&panel, s, &inspector, action);
+    try t.expectEqual(.guest, panel.guests.page);
+    const report = inspector.report(s);
+    try t.expectEqualStrings("child", report.guest.?.age);
+    try t.expect(!report.guest.?.tourist and report.guest.?.hunger == 1);
+    panel.used = 0;
+    mesh.clear();
+    try ui.draw(canvas, s, report);
+    try t.expect(mesh.vertices.items.len > 100);
+    for (party.people(), 0..) |m, i| {
+        ui.click(&panel, s, &inspector, .{ .select = .{ .party = party.id, .person = m.handle } });
+        const current = inspector.report(s).guest.?;
+        try t.expectEqual(i, current.member);
+        try t.expectEqual(i == 1, current.tourist);
+        try t.expectEqualStrings(before.last, labels.name(s, party, &m).last);
+    }
+    inspector.cycle(s.visits.parties.items, false);
+    try t.expectEqual(s.visits.parties.items[at + 1].id, inspector.party_id);
+    ui.click(&panel, s, &inspector, action);
+    inspector.following = true;
+    try s.submit(.{ .remove = leader });
+    try t.expectEqual(1, inspector.report(s).guest.?.member);
+    try t.expect(inspector.following and inspector.handle.?.eql(child_id));
+    try t.expectEqual(next, party.leader());
+    try t.expectEqualDeep(before, labels.name(s, party, &party.members[1]));
+    try t.expect(s.visits.feedback.note(child_id.index).saw(.ill));
+    try s.submit(.{ .remove = child_id });
+    try admitFamily(s);
+    try t.expectEqual(next, inspector.report(s).guest.?.handle);
+    try t.expect(!inspector.following);
+    ui.click(&panel, s, &inspector, action);
+    try t.expectEqual(next, inspector.handle.?);
+}
+
+test "open-operate the tooltip and Park and Tickets read the same storm, tariff, top animals and gates" {
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    const weather = @import("../world/weather.zig");
+    s.forecast = weather.at(12345, 2040 * HZ, 0, 480 * HZ);
+    const base = attendance.Forecast.read(s);
+    try t.expectEqual(0.55, base.demand.storm_factor);
+    try t.expectEqual(1, base.rows.entrances);
+    try t.expect(base.rows.total > 0 and base.day > 0 and base.staying == 0);
+    try t.expectEqual(null, s.visits.rating());
+    for (base.rows.items(), 0..) |row, i| {
+        if (i > 0) try t.expect(base.rows.items()[i - 1].points >= row.points);
+    }
+    s.forecast.?.severe = true;
+    const storm = attendance.Forecast.read(s);
+    try t.expectEqual(0.3, storm.demand.storm_factor);
+    try t.expectApproxEqAbs(base.arrivals * 0.30 / 0.55, storm.arrivals, 0.0001);
+    try s.economy.?.prices.apply(data, .{ .key = "entrance", .value = 980 }, s.economy.?.day);
+    const costly = attendance.Forecast.read(s);
+    try t.expect(costly.arrivals < storm.arrivals);
+    try t.expectEqualDeep(people.report(s), costly.demand);
+    var mesh = @import("../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var panel = hud.Ui{};
+    for ([_]f32{ 720, 1280 }, [_]f32{ 450, 720 }) |w, h| {
+        const c = hud.Canvas{ .ui = &panel, .mesh = &mesh, .width = w, .height = h };
+        mesh.clear();
+        try attendance.tip(c, s);
+        try t.expect(mesh.vertices.items.len > 500);
+        const tip = mesh.vertices.items.len;
+        try @import("../ui/management/report.zig").draw(c, s);
+        try t.expect(mesh.vertices.items.len > tip);
+    }
+    s.buildings.open = false;
+    const closed = attendance.Forecast.read(s);
+    try t.expectEqual(0, closed.rows.entrances);
+    try t.expectEqual(0, closed.arrivals);
+}

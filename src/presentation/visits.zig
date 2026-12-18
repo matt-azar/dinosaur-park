@@ -94,7 +94,11 @@ pub const Inspector = struct {
         }
         const i = if (lo == parties.len) 0 else lo;
         const p = &parties[i];
-        const member = if (p.id == self.party_id and self.handle != null) p.idAt(self.handle.?) orelse 0 else 0;
+        const current = if (p.id == self.party_id and self.handle != null) p.idAt(self.handle.?) else null;
+        // Moving up the party when its leader leaves preserves selection.
+        // Do not pan to a stranger when a departing guest's slot is reused.
+        if (current == null) self.following = false;
+        const member = current orelse 0;
         self.party_id = p.id;
         self.handle = p.members[member].handle;
         return .{ .index = i, .member = member };
@@ -129,7 +133,7 @@ pub const Inspector = struct {
             .party_index = focus.index,
             .handle = person.handle,
             .group = @tagName(p.kind),
-            .tourist = p.tourist,
+            .tourist = world.visits.feedback.note(i).tourist(p),
             .member = focus.member,
             .size = p.size,
             .age = @tagName(person.age),
