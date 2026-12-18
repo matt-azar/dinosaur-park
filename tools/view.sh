@@ -7,15 +7,21 @@ here=$(cd "$(dirname "$0")" && pwd)
 optimize=ReleaseSafe
 viewer_args=()
 for arg in "$@"; do
-    if [[ $arg == --release-fast ]]; then
-        optimize=ReleaseFast
-    else
-        viewer_args+=("$arg")
+    case $arg in
+        --debug) mode=Debug ;;
+        --release-fast) mode=ReleaseFast ;;
+        *) viewer_args+=("$arg"); continue ;;
+    esac
+    if [[ $optimize != ReleaseSafe && $optimize != "$mode" ]]; then
+        echo 'Choose either --debug or --release-fast.' >&2
+        exit 2
     fi
+    optimize=$mode
 done
 set -- "${viewer_args[@]}"
 if [[ ${1:-} == --help ]]; then
     echo 'Run tools/view.sh with no arguments for the title, or --title-test [--output PREFIX] for a temporary visit.'
+    echo 'Use dinopark --debug or ./play --debug for quicker rebuilds. The game may run slower.'
     echo 'dinopark --release-fast or ./play --release-fast builds with ReleaseFast. The default is ReleaseSafe.'
     echo 'Usage: tools/view.sh [--title | --title-test | --play-test | --challenge-test]'
     echo '       tools/view.sh [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--mute] [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
@@ -31,12 +37,12 @@ fi
 out=${PARK_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/engine}
 mkdir -p "$out/bin"
 out=$(cd "$out" && pwd)
-# Keep fast executables separate so a simultaneous test or default
+# Keep build modes separate so a simultaneous test or default
 # launch cannot replace the viewer or CLI between build and use.
 prefix=$out
-if [[ $optimize == ReleaseFast ]]; then
-    prefix="$out/ReleaseFast"
-    echo 'Dinosaur Park · ReleaseFast' >&2
+if [[ $optimize != ReleaseSafe ]]; then
+    prefix="$out/$optimize"
+    echo "Dinosaur Park · $optimize" >&2
 fi
 software=false
 case ${1:-} in

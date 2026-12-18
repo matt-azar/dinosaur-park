@@ -21,7 +21,7 @@ cat > "$work/bin/zig" <<'EOF'
 printf '%s\n' "$@" > "$HOME/build.args"
 EOF
 chmod +x src/viewer/setup.sh "$work/bin/zig"
-for prefix in "$out" "$out/ReleaseFast"; do
+for prefix in "$out" "$out/ReleaseFast" "$out/Debug"; do
     mkdir -p "$prefix/bin"
     printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$0" "$@"' > "$prefix/bin/park-view"
     chmod +x "$prefix/bin/park-view"
@@ -30,7 +30,7 @@ done
 check_launch() {
     local mode=$1 prefix=$out
     shift
-    if [[ $mode == ReleaseFast ]]; then prefix+=/ReleaseFast; fi
+    if [[ $mode != ReleaseSafe ]]; then prefix+="/$mode"; fi
     : > "$work/build.args"
     env -i PATH="$work/bin:$PATH" HOME="$work" DINOPARK_GPU=integrated \
         PARK_BUILD_DIR="$out" PARK_CREDITS=none PARK_MODELS=none "$@" </dev/null > "$work/actual"
@@ -43,6 +43,17 @@ check_launch ReleaseSafe ./play <<EOF
 $out/bin/park
 $out/bin/park-view
 EOF
+check_launch Debug ./play --debug <<EOF
+$out/Debug/bin/park
+$out/Debug/bin/park-view
+EOF
+check_launch Debug dinopark 'My Park.save' --debug --mute <<EOF
+$out/Debug/bin/park-view
+My Park.save
+--mute
+EOF
+if ./play --debug --release-fast --help 2>"$work/error"; then exit 1; fi
+grep -q -- '--debug or --release-fast' "$work/error"
 check_launch ReleaseFast dinopark --release-fast <<EOF
 $out/ReleaseFast/bin/park
 $out/ReleaseFast/bin/park-view

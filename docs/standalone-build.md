@@ -2,6 +2,12 @@
 
 For a normal local game run `./play` from a checkout. For independent builds use [`tools/standalone.sh`](../tools/standalone.sh). It builds the committed revision of the game in a new directory. It never uploads a package, changes an existing output directory or opens a player's profile.
 
+## Faster development builds
+
+Use `./play --debug` or `dinopark --debug` while editing. This builds the viewer and any required starter generator in Zig Debug mode with runtime checks. To open an existing save and build only the viewer, run `./play --debug "My Park.save"`. Zig caches unchanged builds. The first launch can also spend time preparing shaders and models.
+
+Debug can lower frame rates. Use plain `./play` for ReleaseSafe or `./play --release-fast` for ReleaseFast when measuring performance. Each mode installs separate executables. They share the same saves and settings, so use an [isolated profile](testing-flags.md) for tests.
+
 ## Local package
 
 Run `zig build` and `zig build test` from the repository root. The desktop launcher supplies the SDL3 SDK to the viewer step. The CLI uses [src/main.zig](../src/main.zig), the desktop uses [src/view.zig](../src/view.zig), and the web builder compiles [src/web.zig](../src/web.zig). Each declares the same local `park` and [content](../data/root.zig) modules. Use the source export below for an independent build with regenerated assets.
