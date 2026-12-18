@@ -364,3 +364,37 @@ test "field parity tunnel holds the enclosed eye on both stairs before restoring
     }
     try t.expect(p.mode == .foot);
 }
+
+test "field parity indoors the chase shortens to four metres and gives way to the owner's eyes against a wall" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try sandbox(bytes);
+    defer s.deinit();
+    const hq = try build.build(&s, .{ .type = "park_hq", .x = 54, .z = 9 });
+    s.time.tick += 1000;
+    try build.tick(&s);
+    try rooms.enter(&s, hq);
+    const room = rooms.current(&s).?;
+    const p = &s.owner;
+    p.pitch = 0.22;
+    var controls = @import("../../presentation/walk.zig").Controls{ .width = 10 };
+    var view = @import("../../presentation/rendering/camera.zig").Orbit{ .target = @splat(0), .distance = 25, .extent = 256 };
+    for ([_]f64{ 0.45, 1.35, 1.70, 6 }) |gap| {
+        p.first = true;
+        p.z = room.origin[2] + room.layout.depth / 2 - gap;
+        p.sync();
+        controls.orient(&s, &view);
+        const eyes = view;
+        try s.submit(.{ .owner = .view });
+        controls.orient(&s, &view);
+        try t.expect(!p.first);
+        if (gap < 1.55) {
+            try t.expectEqual(0, view.distance);
+            try t.expectEqual(eyes, view);
+        } else {
+            try t.expectApproxEqAbs(@as(f32, @floatCast(@min(4, gap - 0.25))), view.distance, 0.125);
+        }
+    }
+    try t.expectEqual(10, controls.width);
+}

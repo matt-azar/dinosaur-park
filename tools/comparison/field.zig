@@ -1,6 +1,7 @@
 //! Save repeatable cameras for the reserve rescue on the native viewer.
 //! Build with tools/comparison/probe.py. Pass an existing output directory.
 //! Add --bank to record the same swim in both outfits and side-view shot lists.
+//! Add --camera for a free first-person start and two queued V presses per obstacle.
 const std = @import("std");
 const park = @import("park");
 const sim = @import("src/game/simulation/simulation.zig");
@@ -156,10 +157,74 @@ fn bank(a: std.mem.Allocator, io: std.Io, dir: []const u8, catalog: anytype, res
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&buf, "{s}/{s}.json", .{ dir, name }), .data = json.written() });
 }
 
+fn lens(s: *Sim, io: std.Io, dir: []const u8, name: []const u8) !void {
+    s.owner.first = true;
+    try save(s, io, dir, name);
+    const tick = s.time.tick;
+    try s.commands.schedule(s.allocator, tick, &.{
+        .{ .tick = tick + 1, .action = .{ .owner = .view } },
+        .{ .tick = tick + 5, .action = .{ .owner = .view } },
+    });
+    var buf: [32]u8 = undefined;
+    try save(s, io, dir, try std.fmt.bufPrint(&buf, "{s}-pair", .{name}));
+    for (0..7) |i| {
+        try s.step();
+        if (i == 2 and s.owner.first) return error.MissedChase;
+    }
+    if (!s.owner.first) return error.MissedReturn;
+}
+
+fn eyes(s: *Sim, io: std.Io, dir: []const u8) !void {
+    const m = &park.world.get().map;
+    try owner.place(s, 129, 19, 0);
+    s.survival.life.pack.wood = 30;
+    try s.submit(.{ .survival = .{ .build = .cabin } });
+    const cabin = @import("src/game/survival/camp.zig").homeLot(s);
+    while (s.time.tick < s.buildings.get(cabin).?.ready) try s.step();
+    try s.submit(.{ .edit = &.{.{ .tool = .tree, .x = 65, .z = 9 }} });
+    const tree = for (s.scenery.rows) |row| {
+        const cell = m.cellOf(row.x, row.z);
+        if (cell.x == 65 and cell.z == 9 and row.kind != .rock) break row;
+    } else return error.NoTree;
+
+    try owner.place(s, 129.55, 19.6, std.math.pi);
+    try lens(s, io, dir, "corner");
+    try owner.place(s, tree.x - 3.2, tree.z, 1.5 * std.math.pi);
+    try lens(s, io, dir, "foliage");
+    try owner.place(s, 129, 19, 0);
+    try @import("src/game/buildings/rooms.zig").enter(s, cabin);
+    try lens(s, io, dir, "indoor");
+    owner.leaveLot(s);
+
+    // Find a walkable dry point with rising ground immediately behind the camera.
+    var high: f64 = 0;
+    var spot: ?park.map.Point = null;
+    var z: i64 = 5;
+    while (z < m.n - 5) : (z += 1) {
+        var x: i64 = 5;
+        while (x < m.n - 5) : (x += 1) {
+            if (!m.isWalkable(x, z) or m.isWater(x, z) or m.treeAt(x, z) != 0) continue;
+            if (m.treeAt(x - 1, z) != 0 or m.treeAt(x - 2, z) != 0 or m.isBuilt(x - 1, z) or m.isBuilt(x - 2, z)) continue;
+            const at = m.cellCenter(x, z);
+            const rise = m.groundY(at.x - 3.6, at.z) - at.y;
+            if (rise > high) {
+                high = rise;
+                spot = at;
+            }
+        }
+    }
+    if (high < 1.6) return error.NoSlope;
+    std.debug.print("FIELD SLOPE rises {d:.2} m in 3.6 m\n", .{high});
+    try owner.place(s, spot.?.x, spot.?.z, std.math.pi * 0.5);
+    s.owner.pitch = 0.15;
+    try lens(s, io, dir, "slope");
+}
+
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const river = args.len == 3 and std.mem.eql(u8, args[2], "--bank");
-    if (args.len != 2 and !river) return error.ExpectedOutputDirectory;
+    const cameras = args.len == 3 and std.mem.eql(u8, args[2], "--camera");
+    if (args.len != 2 and !river and !cameras) return error.ExpectedOutputDirectory;
     const alloc = init.gpa;
     var data = try @import("src/integration/catalog.zig").Catalog.defaults(alloc);
     defer data.deinit();
@@ -174,6 +239,7 @@ pub fn main(init: std.process.Init) !void {
     const input = try @import("src/saves/format.zig").Capture.parse(archive.bytes);
     var s = try Sim.init(input, alloc);
     defer s.deinit();
+    if (cameras) return eyes(&s, init.io, args[1]);
     const st = &s.survival.outpost;
     const relay = st.sites[0];
     try approach(&s, relay);

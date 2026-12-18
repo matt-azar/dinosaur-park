@@ -431,3 +431,35 @@ test "field parity a chase view comes in before a trunk and recovers in the clea
     controls.orient(&s, &view);
     try t.expectEqual(controls.width, view.distance);
 }
+
+test "field parity with a wall at the owner's back the borrowed eyes keep the same lens" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    try field.place(&s, 64, 9, 0);
+    s.survival.life.pack.wood = 30;
+    try s.submit(.{ .survival = .{ .build = .cabin } });
+    try owner.place(&s, 129.55, 19.6, std.math.pi);
+    const p = &s.owner;
+    p.first = true;
+    var controls = walk.Controls{};
+    var view = rig();
+    for ([_]f64{ -0.1, 0, 0.3 }) |pitch| {
+        p.pitch = pitch;
+        controls.orient(&s, &view);
+        const eyes = view;
+        try s.submit(.{ .owner = .view });
+        controls.orient(&s, &view);
+        try t.expect(!p.first);
+        try t.expectEqual(0, view.distance);
+        try t.expectEqual(eyes.vertical_fov, view.vertical_fov);
+        try t.expectEqual(eyes, view);
+        try s.submit(.{ .owner = .view });
+    }
+    p.yaw = 0;
+    p.first = false;
+    controls.orient(&s, &view);
+    try t.expectEqual(controls.width, view.distance);
+}

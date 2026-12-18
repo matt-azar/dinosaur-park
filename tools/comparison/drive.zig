@@ -1,6 +1,7 @@
 //! Build with tools/comparison/probe.py and pass an empty output directory.
 //! Each checkpoint queues a repeatable scan of the driver's windows.
 //! Optional --grade stages two trucks for a downhill shot after 15 ticks.
+//! --parked queues the same six glances in chase view at each vehicle's berth.
 //! --play starts outside each normal berth and saves checkpoints without queued inputs.
 //! --rides boards crew seats and the balloon and backs a jeep out of its bay.
 //! Capture at 0, 2, 4, 6, 8 and 10 ticks for the complete passenger scan.
@@ -15,6 +16,7 @@ const truck = @import("src/game/survival/survival_truck.zig");
 const walk = @import("src/game/staff/staff_walk.zig");
 const Role = @import("src/game/simulation/entities.zig").Role;
 const Sim = sim.Simulation;
+const Scan = enum { windows, grade, parked };
 const angles = [_]f64{ 0, 0.72, 1.46, -0.72, -1.46, 0 };
 
 // Pick a dry downhill stretch on the actual island. Leave spring, wheels,
@@ -70,10 +72,10 @@ fn descend(s: *Sim) !void {
     std.debug.print("DRIVE grade={d:.3} ", .{best});
 }
 
-fn save(s: *Sim, io: std.Io, dir: []const u8, name: []const u8, grade: bool) !void {
+fn save(s: *Sim, io: std.Io, dir: []const u8, name: []const u8, scan: Scan) !void {
     const p = &s.owner;
-    p.first = true;
-    if (grade) {
+    p.first = scan != .parked;
+    if (scan == .grade) {
         try descend(s);
     } else {
         const heading = p.driver_yaw;
@@ -91,7 +93,7 @@ fn save(s: *Sim, io: std.Io, dir: []const u8, name: []const u8, grade: bool) !vo
 }
 
 // Replay the camera inputs from the actual serialized checkpoint.
-fn check(a: std.mem.Allocator, io: std.Io, dir: []const u8, name: []const u8, grade: bool) !void {
+fn check(a: std.mem.Allocator, io: std.Io, dir: []const u8, name: []const u8, scan: Scan) !void {
     var buf: [4096]u8 = undefined;
     const path = try std.fmt.bufPrint(&buf, "{s}/{s}.save", .{ dir, name });
     const bytes = try std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(@import("src/saves/format.zig").max_bytes));
@@ -102,9 +104,9 @@ fn check(a: std.mem.Allocator, io: std.Io, dir: []const u8, name: []const u8, gr
     var s = try Sim.init(input, a);
     defer s.deinit();
     const p = &s.owner;
-    if (!p.first or p.vehicle == null) return error.MissingDriver;
+    if (p.first != (scan != .parked) or p.vehicle == null) return error.MissingDriver;
     std.debug.print("DRIVE {s} xyz={d:.2},{d:.2},{d:.2} yaw={d:.3}", .{ name, p.x, p.y, p.z, p.yaw });
-    if (grade) {
+    if (scan == .grade) {
         const y = p.y;
         for (0..15) |_| try s.step();
         std.debug.print(" pitch={d:.3} roll={d:.3} speed={d:.3} drop={d:.3}\n", .{ s.suspension.pitch.angle, s.suspension.roll.angle, p.velocity, y - p.y });
@@ -134,7 +136,7 @@ fn start(a: std.mem.Allocator, data: anytype) ![]u8 {
     return s.checkpoint(a);
 }
 
-fn fleet(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, role: Role, grade: bool) !void {
+fn fleet(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, role: Role, scan: Scan) !void {
     defer park.world.shutdown();
     const input = try Capture.parse(bytes);
     try sim.loadMap(input, a);
@@ -146,24 +148,24 @@ fn fleet(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, r
         if (d.post.role != role) continue;
         const h = d.person;
         const e = s.population.?.registry.get(h).?;
-        if (role != .helicopter) {
+        if (scan != .parked and role != .helicopter) {
             walk.place(e, .{ .x = 164, .y = m.roadY(164, 75), .z = 75 });
             d.motor.yaw = 0;
             d.motor.oriented = true;
         }
         try s.submit(.{ .owner = .{ .take = h } });
-        if (role == .helicopter) {
+        if (scan != .parked and role == .helicopter) {
             try owner.steer(&s, .{ .lift = 1, .ticks = 90, .yaw = s.owner.yaw });
             for (0..90) |_| try s.step();
         }
         if (role == .security) try s.submit(.{ .dispatch = .{ .task = .security, .lot = 12 } });
-        try save(&s, io, dir, @tagName(role), grade);
+        try save(&s, io, dir, @tagName(role), scan);
         return;
     }
     return error.MissingVehicle;
 }
 
-fn station(a: std.mem.Allocator, io: std.Io, data: anytype, dir: []const u8, grade: bool) !void {
+fn station(a: std.mem.Allocator, io: std.Io, data: anytype, dir: []const u8, scan: Scan) !void {
     defer park.world.shutdown();
     const archive = try island.start(a, data, 1002, 128, .reserve, .empty);
     defer a.free(archive.bytes);
@@ -191,9 +193,11 @@ fn station(a: std.mem.Allocator, io: std.Io, data: anytype, dir: []const u8, gra
     if (!st.fixed) return error.MissingTruckParts;
     try s.submit(.{ .survival = .use });
     if (s.owner.mode != .drive) return error.NoTruck;
-    try owner.steer(&s, .{ .forward = 1, .yaw = s.owner.yaw, .ticks = 36 });
-    for (0..36) |_| try s.step();
-    try save(&s, io, dir, "old_truck", grade);
+    if (scan != .parked) {
+        try owner.steer(&s, .{ .forward = 1, .yaw = s.owner.yaw, .ticks = 36 });
+        for (0..36) |_| try s.step();
+    }
+    try save(&s, io, dir, "old_truck", scan);
 }
 
 const Seat = enum { bus, tour, balloon, pilot, garage };
@@ -290,10 +294,16 @@ fn checkPassenger(a: std.mem.Allocator, io: std.Io, dir: []const u8, seat: Seat)
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    const grade = args.len == 3 and std.mem.eql(u8, args[2], "--grade");
     const rides = args.len == 3 and std.mem.eql(u8, args[2], "--rides");
     const play = args.len == 3 and std.mem.eql(u8, args[2], "--play");
-    if (args.len != 2 and !grade and !rides and !play) return error.ExpectedOutputDirectory;
+    const scan: Scan = if (args.len == 2 or play or rides)
+        .windows
+    else if (args.len == 3 and std.mem.eql(u8, args[2], "--parked"))
+        .parked
+    else if (args.len == 3 and std.mem.eql(u8, args[2], "--grade"))
+        .grade
+    else
+        return error.ExpectedOutputDirectory;
     const a = init.gpa;
     var data = try @import("src/integration/catalog.zig").Catalog.defaults(a);
     defer data.deinit();
@@ -314,14 +324,14 @@ pub fn main(init: std.process.Init) !void {
         }
         return;
     }
-    try station(a, init.io, &data, args[1], grade);
-    try check(a, init.io, args[1], "old_truck", grade);
+    try station(a, init.io, &data, args[1], scan);
+    try check(a, init.io, args[1], "old_truck", scan);
     const bytes = try start(a, &data);
     defer a.free(bytes);
     for ([_]Role{ .maintenance, .ranger, .tour, .bus, .medic, .security, .helicopter }) |role| {
-        if (grade and role != .maintenance) continue;
-        try fleet(a, init.io, bytes, args[1], role, grade);
-        try check(a, init.io, args[1], @tagName(role), grade);
+        if (scan == .grade and role != .maintenance) continue;
+        try fleet(a, init.io, bytes, args[1], role, scan);
+        try check(a, init.io, args[1], @tagName(role), scan);
     }
 }
 

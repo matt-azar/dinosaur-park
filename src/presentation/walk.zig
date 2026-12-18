@@ -108,7 +108,6 @@ pub const Controls = struct {
             slope = @floatCast(body.slope(p.yaw - p.driver_yaw));
             look_yaw += body.yaw - p.driver_yaw;
         };
-        const first_eye = eye;
         const yaw: f32 = @floatCast(look_yaw + pi);
         const pitch: f32 = @floatCast(-p.pitch);
         orbit.* = .{ .extent = orbit.extent, .distance = 0, .target = eye, .yaw = yaw, .pitch = pitch + slope, .vertical_fov = 70 };
@@ -131,8 +130,15 @@ pub const Controls = struct {
             }
         }
         if (p.first) return;
+        const eyes = orbit.*;
         eye[1] -= @floatCast(p.chaseDrop());
         var clearance: f32 = 0.64;
+        if (p.mode == .room) {
+            // Interior.camera_reach kept at most four metres behind the
+            // player. A closer view than 1.3 m would put the head in shot.
+            boom = @min(boom, 4);
+            clearance = 1.3;
+        }
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
             // Follow the chassis, independent of seat offset and body lean.
             eye = if (flight_head) |v| point(v) else geo.add(centre, .{ 0, 1.9, 0 });
@@ -162,11 +168,9 @@ pub const Controls = struct {
             return;
         }
         @import("chase.zig").follow(s, orbit, boom, clearance);
-        if (orbit.distance < clearance) {
-            orbit.target = first_eye;
-            orbit.distance = 0;
-            orbit.pitch = pitch + slope;
-        }
+        // Restore the lens as well as the position. Otherwise squeezing
+        // past a corner briefly zooms in while looking through the eyes.
+        if (orbit.distance < clearance) orbit.* = eyes;
     }
 };
 

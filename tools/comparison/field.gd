@@ -49,6 +49,19 @@
 		Needs.serve(guest, "meal", true)
 		Needs.serve(guest, "bladder", true)
 		print("FIELD seated 3s=", rest, " meal and restroom=", [guest.hunger,guest.thirst,guest.bladder,guest.energy])
+		guest.busy = ""
+		guest.enter(office)
+		var room := guest.inside
+		assert(room != null)
+		rig.mode = "third"
+		rig._walk_dist = 10.0
+		rig.yaw = 0.0
+		rig._walk_pitch = 0.0
+		for gap: float in [0.45, 1.35, 1.70, 6.0]:
+			guest.position = room.position + Vector3(0, 0, room.half.y - gap)
+			rig._walk_process()
+			print("FIELD indoor gap=", gap, " eyes=", rig.close_view, " boom=", rig.camera.position.z - guest.position.z, " fov=", rig.camera.fov)
+		guest.leave_building()
 		print("FIELD PROBE PASS")
 		get_tree().quit()
 		return
