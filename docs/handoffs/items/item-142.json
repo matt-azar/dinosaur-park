@@ -46,7 +46,9 @@
     "src/ui/management/camp_gear.zig",
     "src/presentation/gear_model.zig",
     "src/saves/format.zig",
-    "src/ui/management/accounts.zig"
+    "src/ui/management/accounts.zig",
+    "src/ui/palette.zig",
+    "src/ui/management/range.zig"
   ],
   "risk": "graphics"
 }
