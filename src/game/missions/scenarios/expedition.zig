@@ -87,9 +87,16 @@ pub const Options = struct {
     hunger: f64 = 0,
 
     pub fn init(def: list.Definition) Options {
-        const authored = def.id == .summit and def.seed == def.id.definition().seed and def.size == def.id.definition().size;
+        const standard = def.seed == def.id.definition().seed and def.size == def.id.definition().size;
+        const authored = def.id == .summit and standard;
         var result = Options{
-            .start_cell = if (def.id == .summit and !authored) null else def.spawn,
+            // 0.3.1 placed the player at the waterline on the original
+            // search island. Keep generated and edited starts independent.
+            .start_cell = switch (def.id) {
+                .summit => if (authored) def.spawn else null,
+                .stray => if (standard) .{ 96, 10 } else null,
+                else => def.spawn,
+            },
             .goal_cell = if (authored) def.goal_cell else null,
             .island = if (authored) .summit else .generated,
             .stock = def.stock,

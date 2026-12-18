@@ -26,6 +26,7 @@ test {
     if (@hasDecl(@import("sdl"), "SDL_InitSubSystem")) {
         _ = @import("audio_test.zig");
         _ = @import("research_ui_test.zig");
+        _ = @import("win_retry_ui_test.zig");
     }
     _ = @import("../presentation/rendering/land_paint.zig");
     _ = @import("../ui/hud/minimap.zig");
