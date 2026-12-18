@@ -20,17 +20,29 @@ The first complete standalone Showcase pass ran 21,600 ticks from the opening sa
 
 Empty, ordinary and full reserve introductions yielded zero, 130 and 1,500 animals respectively. In reserve seed 987 the one-worker 86,400-tick run matched a reload at dusk on tick 71,280 followed by 15,120 ticks with three workers. Digest prefix `73a62a74144b482b`. A full 24-day run also agreed with the resumed state, digest prefix `b8c9b70b18952f52`.
 
+### Motion and interaction
+
+The later movement comparison put the same Showcase save through 21,600 ticks with one worker and three. Both reached `15402b6c8aa9735c8db5bec2a82aee1c481f86dc0f04eac6878df3056d9fbe32`. There were 559,278 grounded samples, 13,574 reversing ticks and 37,130 turns. No persistent holds or penetrations over 0.1 mm were observed. The separate direct-control trial drove a Brachiosaurus 116.24 m in each direction along a ten-meter lane and verified return to autonomous movement after stopping at a wall.
+
+In the 690-tick family replay, trunk overlap fell from 578 to 545 pair-ticks with the added steering. The longest overlap fell from 140 to 102 ticks. A second 120-tick replay in a crowded reserve fell from 7,912 to 6,776. Some grazing or sleeping animals can still intersect. Steering is a cue during voluntary movement. It never pushes an animal sideways through water or a fence.
+
+Ground checks use the real skinned feet at 60 Hz. On the live plated adult at over 160% grade, the number of planted sole gaps above ten centimeters fell from 319 to 62. Mean error fell from 13.33 to 2.47 cm and seven collinear elbows were eliminated. The two live pterosaurs had 679 misses before the correction and zero among 3,445 samples after. The extreme defensive pivot still slides up to 23 cm, down from 1.50 m. Separately the 12 rigs made 484 controlled contacts, retaining the horizontal root and the neutral poses.
+
+The first mud capture exposed a dry lip. The burst was 42.6 cm under the bank. A new Stegosaurus capture at tick 91,740 had its hips only three centimeters above water. Two splashes showed white droplets and spreading rings as the animal shifted its weight. A Quetzalcoatlus on dry ground shifted under folded wings and raised a small spray of grains. Another capture showed a tyrannosaur obstructed by saplings. At dusk the production Observer and Mixer played eight calls in 705,600 stereo frames. The Quetzalcoatlus at tick 92,617 was 7.2 m away at pitch 0.62. The near cry and more distant calls were audible at peak 0.300795.
+
+The 0.3.1 scene and the standalone hunt tests preferred a healthy animal ten meters away except when the more distant one at 14 m was young or hurt. A scarce target 46 m away became eligible when hurt. The park partner came from the nearest available hunter or a chase already underway. The opening behavior, emergency return and hunting decisions are directly exercised. The visual comparisons use selected subjects rather than every possible species and camera combination.
+
 ### Reserve population after 24 whole days
 
 The original runs and the standalone comparison used a 192-cell island and the same island and simulation seed. A Zig census at day 25 with 24 history entries corresponds to Godot’s day 24. Each tuple gives grazers, carnivores and livestock.
 
-| Seed | Godot 0.3.1 | Zig, first complete pass |
-| ---: | --- | --- |
-| 987 | 125, 86, 59 | 445, 127, 0 |
-| 718 | 33, 95, 62 | 483, 133, 80 |
-| 12345 | 75, 81, 0 | 255, 91, 15 |
+| Seed | Godot 0.3.1 | Zig first pass | Zig after foraging changes |
+| ---: | --- | --- | --- |
+| 987 | 125, 86, 59 | 445, 127, 0 | 392, 134, 2 |
+| 718 | 33, 95, 62 | 483, 133, 80 | 415, 133, 49 |
+| 12345 | 75, 81, 0 | 255, 91, 15 | 424, 127, 38 |
 
-The late population balance remains open. Time budgets on seed 987 showed the drop in hunting after dry-season deaths left large amounts of scavengable meat. At the end of day 13 there were three dinosaur carcasses with 585 kg left. By day 19 there were 51 with 91,235 kg. At day 24 the hunters spent 89,880 of 93,108 animal-seconds at or below 25% hunger. Their combined hunt time that day was 221 seconds. This separates hunting opportunity from failure to engage nearby prey. A final census alone cannot determine which explanation fits.
+The late population balance remains open. Time budgets on seed 987 showed the drop in hunting after dry-season deaths left large amounts of scavengable meat. On the foraging rerun, day 13 had four dinosaur carcasses with 3,958 kg left. By day 19 there were 41 with 69,876 kg. At day 24 the hunters spent 92,272 of 94,143 animal-seconds at or below 25% hunger. Combined hunt time was 95 seconds and carcass feeding was 3,640 seconds. These long runs preceded the steering and hunt score changes. This separates hunting opportunity from failure to engage nearby prey. A final census alone cannot determine which explanation fits.
 
 ## Choices made
 
@@ -57,12 +69,19 @@ do
 done
 "$out/herd" "$out/reserve-987/dusk.save" 15120 3
 "$out/herd" "$out/reserve-987/day14.save" 10800 1 987 - 0
+python3 tools/comparison/probe.py tools/comparison/herd_motion.zig "$out/motion" -O Debug
+"$out/motion" "$out/reserve-987/dusk.save" 120 pairs
+"$out/motion" "$out/reserve-987/dusk.save" 120 rigs
+python3 tools/comparison/probe.py tools/comparison/herd_life.zig "$out/life" -O Debug
+"$out/life" "$out/scenes/mud.save"
+mkdir "$out/poses"
+"$out/life" "$out/scenes/mud.save" "$out/poses" 2 7 19
 ```
 
-Set `reference` to an imported, compiled 0.3.1 tree and `out` to a fresh scratch directory. Reproduce the Godot census inside that tree with `python3 tools/test/reserve_runs.py --days 24 --island 987 --seeds 987 -j 1 --out "$out/original-987" -- --cells=192` and repeat with the other seeds. The final Zig command samples every animal above 90% thirst or hunger once per second. A nonzero last argument follows one hatch number.
+Set `reference` to an imported, compiled 0.3.1 tree and `out` to a fresh scratch directory. Reproduce the Godot census inside that tree with `python3 tools/test/reserve_runs.py --days 24 --island 987 --seeds 987 -j 1 --out "$out/original-987" -- --cells=192` and repeat with the other seeds. The final `herd` command samples every animal above 90% thirst or hunger once per second. A nonzero last argument follows one hatch number. For `motion`, pass a row instead of `rigs` for per-foot output. For `life`, inspect the first listing before choosing rows. The five saves use the same initial condition. Injury and death are staged. Airborne animals skip voluntary dozing.
 
 The probe uses the original two-meter headway and 0.6 m fence margin. It counts ticks with intent across repeated attempts at the same location. Half the attempted ticks must be near a fence. An episode begins at 15 seconds and fails at 60. Per-species counts are males, females and herds.
 
 ## Left
 
-The ledger marks unresolved camera and sound comparisons separately from direct simulation checks. In particular, verify underwater and bank contact from the player camera, wrist and foot orientation on slopes, the nest and care labels and live audio onset. Reserve population balance still needs a matched-seed rerun after any foraging correction.
+The ledger marks unresolved camera and sound comparisons separately from direct simulation checks. In particular, verify underwater and bank contact from the player camera, wrist and foot orientation on slopes, the nest and care labels and the synchronization between jaw motion and a call. Reserve population balance still needs a matched-seed rerun after any foraging correction.

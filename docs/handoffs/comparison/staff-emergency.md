@@ -60,6 +60,12 @@ The relief run closed the gap 23 ticks after assigning a ranger, before contact.
 
 The separate Showcase replay in [staff.zig](../../../tools/comparison/staff.zig) tracked the ranger through a gate to treatment and back through the gate to the garage. The return took 915 ticks and covered 419.29 m with no visible step over 0.734 m. An idle vehicle used to disappear into the garage while still outside it. The two-bay rotation checks covered eight ranger and eight maintenance handbacks. Opposing maintenance orders passed both constrained crossings, clearing six people by more than one meter. Severing the remaining route produced the single expected interruption.
 
+### Service interruption and housing
+
+The blocked entrance replay redirected the mechanic from one frontage tile to the other. Closing all exterior access kept the order pending for 90 ticks without billing or working through a wall. A save, reload and reopened door led to one completed repair and a single $100 charge.
+
+A separate two-close housing test gave 45 admitted parties a resort room each. A full lodge and the three double rooms housed 18 employees. Removing the lodge changed daily rent from $240 to zero and the next transport charge from zero to $1,800. Releasing six guest rooms let all twelve commuters move into the hotel at the next close.
+
 ## Showcase maintenance route cost
 
 The first slow dispatch searched 2,550 arrival states. It gathered nearby walls 2,549 times and spent roughly 15 ms checking body clearance in an instrumented non-LLVM run. Repeated approaches to the same road cell can reuse nearby walls, access, lane and clearance results within one search. The cache lives only for that solve. Real origin positions remain distinct from the tile center. The uncached geometry oracle covers all four vehicle roles, every heading pair, both fences, gates, shifted origins, corners, both 2 m and 1.75 m cells, and allocation failure.

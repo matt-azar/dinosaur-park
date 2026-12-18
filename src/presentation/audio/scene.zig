@@ -658,3 +658,51 @@ test "sound: empty landing, daytime, parking and pausing a moving truck" {
     s.time.tick += 2 * HZ;
     try t.expectEqual(0, o.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
 }
+
+test "sound: three nearby engines start on motion, idle for two seconds and clear on park switch" {
+    const t = std.testing;
+    var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const island = try @import("../../world/island.zig").create(t.allocator, &data, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    var s = try Simulation.init(try @import("../../saves/format.zig").Capture.parse(island.bytes), t.allocator);
+    defer s.deinit();
+    const observer = try t.allocator.create(Observer);
+    defer t.allocator.destroy(observer);
+    observer.* = .{};
+    const orbit = .{ .target = Vec{ 130, 1, 60 }, .distance = @as(f32, 5), .yaw = @as(f32, 0), .pitch = @as(f32, 0.2) };
+    var queue: mix.Queue = .{};
+    const here = observer.observe(&queue, .{}, &s, orbit, 0).listener.pos;
+    const reg = &s.population.?.registry;
+    var trucks: [3]Handle = undefined;
+    for (&trucks, [_]f64{ 1, 9, 69.9 }) |*h, dx| {
+        h.* = try reg.create(.vehicle, .{ .role = .maintenance, .x = here[0] + dx, .y = here[1] - 1, .z = here[2] });
+    }
+    s.time.tick += 1;
+    try t.expectEqual(0, observer.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
+    for (trucks) |h| reg.get(h).?.vx = -4;
+    s.time.tick += 1;
+    const reverse = observer.observe(&queue, .{}, &s, orbit, 0.05);
+    try t.expectEqual(3, reverse.engines.count);
+    for (reverse.engines.rows[0..3]) |motor| {
+        try t.expectEqual(Cue.engine_truck, motor.cue);
+        try t.expect(motor.pitch > 0.75);
+    }
+    reg.get(trucks[2]).?.x = @as(f64, here[0]) + 70.1;
+    s.time.tick += 1;
+    try t.expectEqual(2, observer.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
+    reg.get(trucks[2]).?.x -= 0.2;
+    for (trucks) |h| reg.get(h).?.vx = 0;
+    s.time.tick += 2 * HZ - 1;
+    try t.expectEqual(3, observer.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
+    s.time.tick += 1;
+    try t.expectEqual(0, observer.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
+
+    for (trucks) |h| reg.get(h).?.vx = 4;
+    s.time.tick += 1;
+    try t.expectEqual(3, observer.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
+    observer.leavePark();
+    for (trucks) |h| reg.get(h).?.vx = 0;
+    try t.expectEqual(0, observer.observe(&queue, .{}, &s, orbit, 0.05).engines.count);
+}
