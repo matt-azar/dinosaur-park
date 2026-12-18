@@ -19,5 +19,10 @@
     "tests/operations.sh",
     "docs/engine-changes.md"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "next": "Review dispatch, confirm replay and close",
+  "checkpoint": {
+    "revision": "8fbe19832613ca83a6079e67369cf5346e48a281",
+    "checks": "All nine unit steps, 50 focused tests, operations replay and web type check passed"
+  }
 }
