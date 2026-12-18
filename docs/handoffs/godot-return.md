@@ -74,6 +74,7 @@ Costs are rough agent-days. Each milestone ends at a gate. Gates marked Matt nee
 | M4 | Presets and speed | Presets mapped to 0.3.1's values (shadow distance, splits and atlas, render distance, level-of-detail pixels, clutter, detail, render scale), far zoom with fixed ranges, shader warm-up under the loading screen | **G4 (Matt, mjapc needs his go)**: 0.3.1's benchmark route on mjapc Low averages at least 30 fps with a 1% low of at least 25. dellpc High gives at least 60 fps in first person. No stall over 100 ms entering walk mode | 3 to 5 |
 | M5 | Platforms | Linux, Windows (cross-built, Wine plus a real machine if Matt has one), macOS (built, tested only on a Mac), the browser per Matt's choice. Retire the SDL viewer and its GLSL once Linux and Windows pass | **G5**: install, launch, play, save, load and quit on each platform. Saves move between platforms | 5 to 7 |
 | M6 | Simulation parity (in parallel from M0) | item-142 continues: the 647 comparison cases, the reserve ecology, the year's books | **G6**: 0 regressed, blocked or unexamined cases, and every partial case fixed or accepted by Matt in `docs/engine-changes.md`. Day-24 reserve census on seeds 987, 718 and 12345 inside 0.3.1's spread, with hunting never stopping while hunters and prey live. A year's books on the standard opening within 10% of 0.3.1. The Critics Week rating gap fixed or accepted | 5 to 10 |
+| MU | Interface in 0.3.1's look (in parallel, can start now) | Build the [interface comparison](#interface-comparison), then fix what it finds, window by window | **GU (Matt)**: no unexplained difference in any recorded view, and he approves the contact sheets of the main windows | 6.5 to 8 for the tool, then about 1 to 2 weeks of fixes (counted after the first run) |
 | M7 | Release 0.5.0 | Every suite, Matt's playtest on both laptops, packages, a devlog entry | **G7 (Matt)**: his approval. Uploads only at his word | 3 to 5 |
 
 **Critical path:** M0, M1, M2, M3, M4, M5, M7, about 29 to 42 agent-days. M6 runs beside it. With two or three agents on M3 and one on M6, that is roughly 3 to 5 weeks of agent time. Matt's gates G1, G3, G4 and G7 set the real pace.
@@ -83,6 +84,7 @@ Costs are rough agent-days. Each milestone ends at a gate. Gates marked Matt nee
 - **Key comparison (item-150).** It joins the gates at M2: run through the Godot host, it must match the headless Zig result case for case. From then on it runs nightly. A new difference fails unless `tests/fixtures/inputdiff/accepted.tsv` lists it with Matt's approval. This guards the one place the frontend could change behavior: input reaching the game.
 - **Simulation comparisons (item-142 and the journeys).** The frontend cannot change the simulation, and G2b proves it with checkpoint hashes. So these comparisons gate only the release (G6), not the frontend milestones, and run headless as they do now.
 - **Picture and count comparisons.** The matched views come from `tests/fixtures/parity.json` and the render comparison's camera list. The counts come from 0.3.1's `--rendercount` and the host's tally by kind. They gate G1 and G3.
+- **Interface comparison (MU).** Every element of every recorded window and HUD state against 0.3.1, numerically. See [Interface comparison](#interface-comparison). It gates GU and then runs in `zig build test` so nothing drifts back.
 - **Speed.** G1 and G4 use 0.3.1's benchmark route on both laptops. mjapc runs need Matt's go.
 
 ## What is kept and what is dropped
@@ -161,12 +163,51 @@ Matt, 2026-12-18 22:54 UTC: "The 0.3.1 UI was better." He did not say yet whethe
 
 **Recommendation:** ask Matt what is better about 0.3.1's interface first. If it is how it looks and how its windows are laid out, option 2 gets there with one interface on all three frontends. Option 1 is the faithful copy, but with the Zig viewer kept it means two interfaces for as long as both live.
 
+**Matt's answer (23:01 UTC):** "The 0.4.0 UI was meant to replicate 0.3.1 but it did a poor job. It looks very similar but many aspects are slightly wrong and agents so far have been ineffective at identifying them, so I've had to individually identify and document everything manually so far. If we could come up with a more effective and systematic way of making the zig UI look more like 0.3.1 then that would be ideal." So option 2, with the comparison below doing the finding instead of Matt.
+
+### Interface comparison
+
+The same pattern as the key comparison (`tools/inputdiff/`, item-150): record 0.3.1, record the Zig game in the same states, diff, and every difference is a bug unless listed. The difference is what is recorded: every visible element's geometry and style, not what a key did.
+
+**Why agents missed things.** Agents compared pictures by eye and read code side by side. A 3 px padding, a font one size off or a slightly different tan does not stand out in a picture, and the code does not line up (0.3.1 is Godot Controls with a theme, the Zig interface is hand-placed boxes). Numbers do line up. One example of the kind of trap the diff catches: Zig font sizes are capital heights (`src/ui/font.zig:1`), 0.3.1's are em sizes (`theme.default_font_size = 15`, `hud.gd:885`). Source Sans 3's capitals are 0.66 em, so 0.3.1's default text is a 9.9 px capital, while item-140 set standard button labels to an 11 px capital (16.7 px em). Whether that is a real 11% difference depends on the logical pixel scale, which the recording settles. Not yet checked.
+
+**1. Record 0.3.1** (`tools/uidiff/record.gd`, run in a scratch copy of 0.3.1). Reuse the key comparison's runner (`tools/inputdiff/godot.py`, given the recorder to load) and its state entry code (move the `STATES` entry functions out of `record.gd` into a shared file both recorders load), not copies. For each view: reset, enter the state, open the window and tab, pause the clock, put the pointer off the interface (or on the named control for hover views), wait 3 frames, then walk the Control tree and write one JSON line per visible Control (`is_visible_in_tree`, on screen, alpha above 0):
+- node path, class, global rectangle in logical pixels, clip rectangle (inside a ScrollContainer) and draw order;
+- text (Label, Button, RichTextLabel parsed text, LineEdit), font file, font size, font color with parent `modulate` multiplied in, outline, alignment, wrapping, clipping or ellipsis;
+- the resolved style box (`get_theme_stylebox`): fill color, border widths and color, corner radii, content margins, shadow size, offset and color; a texture style's file;
+- TextureRect and icons: texture name, size, stretch, modulate; container separations; ProgressBar values.
+
+It also saves a picture of the interface alone: the 3D world hidden and a flat gray clear color, so only the interface differs.
+
+**2. Record the Zig game** (`src/ui/record.zig`). A `?*Recorder` on `Ui`, null except in the test. The `Canvas` calls append one record each, before tessellation: `plate` (a window or panel), `box`, `shade`, `rule` (a border), `rect`, every text run through `font.draw` (text, face, capital height converted to em with the face's ratio, color, position, measured width), `picture` (icon id and size) and `area` (a clickable rectangle and its action, the counterpart of a Button). About 10 hooks in `src/ui/hud/hud.zig` and `src/ui/font.zig`, plus the office frame. The views are driven by the key comparison's headless harness (`src/integration/input_diff_test.zig`) with the same state names. Positions are logical pixels, so 0.4.0's high pixel density window does not matter. The interface picture is the HUD mesh rasterized over the same gray (a small numpy script over the triangles and the baked glyph atlas). Once the Godot host draws the interface (M2), it makes these pictures itself and the records stay the same, because they are taken before drawing. So the comparison works today on 0.4.0 and carries over to 0.5.0 unchanged.
+
+**3. Same data, same size.** Both load the same park: the showcase as 0.3.1 saves it, converted for the Zig game with the offline importer (`docs/import-saves.md`), both paused on the first frame. 1600 × 900 at interface scale 100% first, then 1280 × 720 for wrapping (`_fit_flyout`) once the first size is clean. Values that still differ (the clock, frame rate) are masked per view.
+
+**4. Match and diff** (`src/integration/ui_diff_test.zig`).
+- Windows first: pair each 0.3.1 window with the Zig plate whose title text matches, and compare the window rectangle. Everything inside is then compared in window coordinates, so a window that sits 6 px off is one line, not a hundred.
+- Text: same string (digits masked where the view says) at the nearest position. A string on one side only is MISSING or EXTRA, a near match by edit distance is a wording difference.
+- Boxes: fills paired by overlap (at least half), borders to their fills, icons by name and position, 0.3.1 Buttons to Zig `area`s.
+- Fields and tolerances: position and size within 1 px; font face exact; em size within 0.25 px; colors within ΔE 2 after blending alpha over the panel beneath; alpha within 0.02; corner radius and border width within 0.5 px; padding (text inset from its box) and gaps between siblings within 1 px; alignment inferred from the text's place in its box; ellipsis shown or not; which of two overlapping elements is on top.
+- Output, one line per difference: view, element (0.3.1's node path and text, for example `staff › Table › "Wage"`), field, the 0.3.1 value, the Zig value, status.
+
+**5. Known and accepted lists** (`tests/fixtures/uidiff/`), as in the key comparison: `DIFF` fails, `FIXED` means a `known.tsv` line no longer differs (remove it), `STALE` names a view no longer recorded, `UNSTABLE` lines (different between two 0.3.1 recordings) are skipped. `known.tsv` holds open differences with a note. `accepted.tsv` holds only what Matt approved, each line naming its `docs/engine-changes.md` entry: the 0.4.0-only features listed above appear as EXTRA elements in their views, and the three approved key behaviors' hints.
+
+**6. Matt's notes check the tool first.** Each of his manual notes becomes a `known.tsv` line, citing the note. Before the tool is trusted, every one of them must come out as a DIFF line. A note the tool misses names a field or a view the recorders lack, and it gets added. Then the tool finds the rest, and Matt reviews results instead of hunting for them. **Where his notes live: not found yet.** They are not on dev (docs, handoffs, item files, commit messages since 2026-12-16) or in the project files (the uploads are patches, pictures and a thread export). Matt is asked for them.
+
+**7. Pictures for review** (`tools/uidiff/sheet.py`, outside the test). One page per window in project files `ui-diff/<date>/`: 0.3.1 and Zig side by side, a pixel difference image, both sets of boxes outlined over each other (0.3.1 green, Zig magenta), and a crop pair at 3x for each DIFF line, largest first. In the Zig viewer and browser the text is the baked atlas, so text pixels differ a little by design. The numbers gate, the pictures are for Matt's eye. Through the Godot host the text is Godot's, as in 0.3.1.
+
+**8. Views** (about 120 for the park run): the HUD in the key comparison's 23 park states; the 15 dock windows (`WINDOW_TITLES`, `hud.gd:137`) and each tab, about 45; the Esc menu's 7 tabs and the title's menus, about 15; the inspector for each kind (dinosaur, guest, staff, building, exhibit and fence, vehicle, goat or pig, nest), about 10; the 9 build categories with their flyouts and one hover card each, about 18; adviser cards closed and open, notifications, a tooltip, the title and the loading screen, about 10. Reserve, survival and missions follow as separate runs, as they do for keys.
+
+**9. As a test.** `zig build test-uidiff` alone, and inside `zig build test`, reading the committed 0.3.1 recordings (`tests/fixtures/uidiff/godot-0.3.1/`). Recording 0.3.1 again is a manual step, as for keys.
+
+**Cost:** 6.5 to 8 agent-days for the tool. 0.3.1 recorder with the shared state entry and runner, 1.5 to 2. Zig recorder hooks and the view driver, 1.5 to 2. Matching, the test and its lists, 2. Pictures and sheets, 1. Matt's notes in and the check that each is caught, 0.5 to 1. The fixes are counted after the first run; the earlier guess of 1 to 2 weeks for the windows stands until then. It does not wait for the Godot host, and it does not touch the paused renderer items.
+
 ## Choices made (mine, not confirmed by Matt)
 
 - The reading of "combined version" above.
 - The seam is the GPU calls, not a rebuild of 0.3.1's GDScript drawing code against Zig state. That rebuild would mean rewriting tens of thousands of lines tied to 0.3.1's game objects.
 - Zig keeps loading assets. Godot does not import the models.
-- The interface stays Zig's. It was matched to 0.3.1 key by key. Reopened by Matt on 2026-12-18 at 22:54 UTC, see [Interface](#interface).
+- The interface stays Zig's and is brought to 0.3.1's look (Matt, 23:01 UTC). The [interface comparison](#interface-comparison)'s tolerances, views and order are mine.
 - The release bar in G6, and the 10% triangle and frame-time margins in G1 and G3.
 
 ## Matt's decisions (2026-12-18, 20:24 UTC)
@@ -187,6 +228,7 @@ Settled in the Claude project's main channel. The list he answered had six items
 9. **Keep the standalone Zig viewer on `dev`:** The standalone Zig engine is a long-term project, so do not retire or delete `src/view.zig`, `src/viewer/`, or the SDL GPU backend at M5. Keep it compiling on `dev` as a secondary native frontend while Godot is the primary 0.5.0 desktop frontend.
 10. **Keep `shipping/godot` frozen at `0ac406c5`:** Leave it in place as the frozen 0.3.1 GDScript reference (never push 0.5.0 commits there).
 11. **Tags created and pushed:** `v0.3.0` (`4ab3e652`), `v0.3.1` (`0ac406c5`) and `v0.4.0-beta.1` (`b792b853`).
+12. **Interface (23:01 UTC):** keep the Zig interface and bring it to 0.3.1's look (option 2), found systematically rather than by his manual notes. See [Interface comparison](#interface-comparison).
 
 ## Decisions for Matt (as first proposed)
 
@@ -271,5 +313,5 @@ sed -n 1,30p src/web/gpu.zig                                                    
 
 1. M0 is complete on `dev` and folded into [standalone-roadmap.md](../standalone-roadmap.md) (tags pushed, `godot-showcase-trial` merged, version set to `0.5.0-dev`, items `77, 84, 97, 100, 119, 148, 149` paused, docs updated).
 2. Finish M1 on `dev` (see [godot-trial.md](godot-trial.md)) and report screenshots and laptop timings to Matt.
-3. Matt's choice on the [interface](#interface).
+3. Build the [interface comparison](#interface-comparison) (MU) once Matt says where his manual interface notes are, then fix what it finds.
 4. Confirm the G6 simulation release bar with Matt, proceed through M2–M7, and delete this handoff when 0.5.0 ships.
