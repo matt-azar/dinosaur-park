@@ -1,0 +1,23 @@
+{
+  "title": "Park service vehicles by the road and walk to jobs",
+  "goal": "Drive to a reachable roadside stop near the building and send the worker on foot, keeping service vehicles off pedestrian paths.",
+  "accept": "Exercise building repairs, inspections and other responding crews on foot, including return, obstructions, charges and checkpoint replay.",
+  "rank": 10,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-136.md",
+  "mode": "manual",
+  "owner": "Codex@cloud-42dc",
+  "paths": [
+    "src/game/staff/",
+    "src/game/vehicles/",
+    "src/game/buildings/building_site.zig",
+    "src/game/player/interaction.zig",
+    "src/presentation/residents.zig",
+    "src/presentation/occupants.zig",
+    "src/ui/management/roster_people.zig",
+    "docs/engine-mechanics.md",
+    "tests/operations.sh"
+  ],
+  "risk": "saves"
+}
