@@ -101,8 +101,7 @@ pub fn nearestClinic(s: *const Simulation, e: *const Entity) ?u32 {
     const data = s.catalog.?.data();
     for (s.buildings.rows.items) |row| {
         if (row.definition(data).kind != .clinic or row.ready > s.time.tick or row.broken) continue;
-        const to = pad(s, row.id);
-        const d = distance(to.x - e.x, to.z - e.z);
+        const d = medical.clinicDistanceSquared(s, row, .{ .x = e.x, .y = e.y, .z = e.z });
         if (d >= minimum) continue;
         minimum = d;
         best = row.id;
@@ -140,7 +139,7 @@ pub fn nearest(s: *Simulation, o: *const Order, at: Point, road_distance: ?f64) 
         if (d.post.role != .helicopter or d.base < 0 or d.seats != 0 or d.phase == .delivering) continue;
         if (d.job.order != 0 and (!emergency or d.job.task != .rescue)) continue;
         const craft = s.population.?.registry.get(d.person).?;
-        const gap = distance(at.x - craft.x, at.z - craft.z);
+        const gap = if (emergency) @sqrt(medical.separationSquared(craft, at)) else distance(at.x - craft.x, at.z - craft.z);
         if (road_distance) |road| {
             if (gap / (top * 0.8) + spool + 12 >= road / 7.5 + 5) continue;
         }

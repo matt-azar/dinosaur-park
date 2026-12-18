@@ -11,6 +11,7 @@ const codec = @import("../visitors/visitor_codec.zig");
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 const Party = @import("../visitors/visitor_records.zig").Party;
 const Handle = records.Handle;
+const Entity = @import("../simulation/entities.zig").Entity;
 const Order = records.Order;
 const Allocator = std.mem.Allocator;
 const HZ = @import("../../integration/clock.zig").HZ;
@@ -179,9 +180,7 @@ pub fn open(s: *Simulation, id: u32, h: Handle, cause: Cause) !void {
             if (other.handle.eql(h)) continue;
             const e = reg.get(other.handle) orelse continue;
             if (!e.visible) continue;
-            const dx = e.x - guest.x;
-            const dz = e.z - guest.z;
-            if (dx * dx + dz * dz < 20 * 20) try case.witnesses.append(s.allocator, other.handle);
+            if (separationSquared(e, .{ .x = guest.x, .y = guest.y, .z = guest.z }) < 20 * 20) try case.witnesses.append(s.allocator, other.handle);
         }
     }
     try s.ops.cases.rows.append(s.allocator, case);
@@ -258,12 +257,27 @@ pub fn critical(s: *const Simulation, o: *const Order) bool {
     return s.ops.cases.get(o.id).?.visit.cause.critical();
 }
 
+// Medical.report and _dispatch compare world positions. A steep bank or
+// a helicopter flying overhead can be much farther away than on the map.
+pub fn separationSquared(e: *const Entity, at: park.map.Point) f64 {
+    const dx = e.x - at.x;
+    const dy = e.y - at.y;
+    const dz = e.z - at.z;
+    return dx * dx + dy * dy + dz * dz;
+}
+
+// Map advisers also use the horizontal footprint for ordinary services.
 pub fn distanceSquared(s: *const Simulation, lot: @import("../buildings/building_records.zig").Entry, x: f64, z: f64) f64 {
     const size = lot.size(s.catalog.?.data());
     const cell = park.world.get().map.cellSize();
     const dx = @as(f64, @floatFromInt(2 * lot.site.x + size[0])) * 0.5 * cell - x;
     const dz = @as(f64, @floatFromInt(2 * lot.site.z + size[1])) * 0.5 * cell - z;
     return dx * dx + dz * dz;
+}
+
+pub fn clinicDistanceSquared(s: *const Simulation, lot: @import("../buildings/building_records.zig").Entry, at: park.map.Point) f64 {
+    const dy = park.world.get().map.cornerHeight(lot.site.x, lot.site.z) - at.y;
+    return distanceSquared(s, lot, at.x, at.z) + dy * dy;
 }
 
 fn walkIn(s: *Simulation, p: *Party, case: *Case, subject: Handle) !bool {
@@ -276,7 +290,7 @@ fn walkIn(s: *Simulation, p: *Party, case: *Case, subject: Handle) !bool {
     for (s.buildings.rows.items) |lot| {
         const b = lot.definition(data);
         if (b.kind != .clinic or lot.broken or lot.ready > s.time.tick) continue;
-        if (distanceSquared(s, lot, here.x, here.z) >= 36 * 36) continue;
+        if (clinicDistanceSquared(s, lot, .{ .x = here.x, .y = here.y, .z = here.z }) >= 36 * 36) continue;
         const door = @import("../buildings/building_site.zig").access(m, b, lot.site);
         if (door < 0) continue;
         graph.search(at, .guest);

@@ -287,7 +287,8 @@ fn observation(b: *Body, s: *const Sim, o: Selection) !void {
     try favoriteHint(b, s, o, start);
 }
 const Cause = @import("../../game/staff/dispatch_medical.zig").Cause;
-const Response = enum { waiting, walking, road, air, reached };
+const responder = @import("../../game/simulation/people_names.zig");
+const Response = union(enum) { waiting, walking, road: ?responder.Name, air, reached };
 
 fn caseSummary(buf: []u8, name: Text, cause: Cause, status: Response, ticks: u64) !Text {
     const event: Text = switch (cause) {
@@ -302,10 +303,11 @@ fn caseSummary(buf: []u8, name: Text, cause: Cause, status: Response, ticks: u64
         .mauled => "was badly hurt by a dinosaur",
     };
     const severity: Text = if (cause.critical()) " (critical)" else "";
+    var on_way: [128]u8 = undefined;
     const help: Text = switch (status) {
         .reached => return print(buf, "{s} {s}{s}. Help has arrived.", .{ name, event, severity }),
         .walking => "The party is walking to the clinic.",
-        .road => "A paramedic is on the way.",
+        .road => |medic| if (medic) |who| try print(&on_way, "Paramedic {s} {s} is on the way.", .{ who.first, who.last }) else "A paramedic is on the way.",
         .air => "The air ambulance is on the way.",
         .waiting => "No crew is on the way. Check nearby clinics and helipads.",
     };
@@ -323,7 +325,7 @@ fn medicalText(s: *Sim, o: Selection, buf: []u8) !?MedicalText {
         const case = s.ops.cases.get(order.id) orelse continue;
         const worker = if (order.worker) |h| s.ops.find(h) else null;
         const status: Response = if (order.helped) .reached else if (case.visit.clinic != 0) .walking else if (worker) |a|
-            (if (a.duty.post.role == .helicopter) .air else .road)
+            (if (a.duty.post.role == .helicopter) .air else .{ .road = responder.staff(s, a.duty.person) })
         else
             .waiting;
         return .{ .summary = try caseSummary(buf, labels.name(s, o.party, o.person).first, case.visit.cause, status, order.deadline -| s.time.tick), .helped = order.helped };
@@ -645,4 +647,8 @@ test "open-operate a child keeps a personal countdown and live rating during tre
     while (s.ops.stats.treated == treated and s.time.tick < limit) try s.step();
     try t.expect(s.ops.stats.treated > treated);
     try t.expect(s.ops.cases.rows.items.len == 0);
+}
+
+test {
+    _ = @import("staff_parity_test.zig");
 }

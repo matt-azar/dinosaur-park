@@ -647,6 +647,7 @@ test "staff response: swimmer coverage follows the bank and a passenger or hunti
 
 test {
     _ = @import("staff_sequence_test.zig");
+    _ = @import("staff_medical_test.zig");
 }
 
 test "staff response: an escape interrupts a queued, outbound or loaded catch and the same goat is collected later" {

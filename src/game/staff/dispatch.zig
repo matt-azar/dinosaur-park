@@ -164,11 +164,11 @@ fn send(s: *Simulation, o: *Order) !void {
         if (role == .security and !security.covers(s.buildings.get(d.post.lot).?, s.buildings.get(o.work.lot).?, 120)) continue;
         if (role == .medic) {
             const clinic = s.buildings.get(d.post.lot) orelse continue;
-            if (clinic.broken or clinic.ready > s.time.tick or medical.distanceSquared(s, clinic, at.x, at.z) > 180 * 180) continue;
+            if (clinic.broken or clinic.ready > s.time.tick or medical.clinicDistanceSquared(s, clinic, at) > 180 * 180) continue;
         }
         const e = s.population.?.registry.get(d.person).?;
         if (!garage.canLeave(s, a)) continue;
-        const distance = separation(e.x, e.z, at.x, at.z);
+        const distance = if (role == .medic) @sqrt(medical.separationSquared(e, at)) else separation(e.x, e.z, at.x, at.z);
         if (distance < best) {
             best = distance;
             nearest = a;

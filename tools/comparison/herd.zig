@@ -128,11 +128,11 @@ const Totals = struct {
             const p = &b.plans[id];
             const q = &previous[id];
             const cell = m.cellOf(d.x, d.z);
-            const action = ai.state(d);
             if (d.has(sp.DEAD | sp.CARRIED)) {
                 q.* = .{};
                 continue;
             }
+            const action = ai.state(d);
             if (s.isReserve() and s.time.tick % clock.HZ == 0) self.diet.sample(d, p);
             self.actions[@intFromFloat(d.state)] += 1;
             if (action == .wallow and p.routine.errand == .mud) self.mud += 1;
@@ -304,9 +304,12 @@ fn trace(s: *Simulation, number: u32) void {
         } else if (number != @as(u32, @intFromFloat(d.number))) continue;
         const p = &b.plans[id];
         const c = m.cellOf(d.x, d.z);
+        // Dead rows retain their number until the carcass disappears.
+        // Their state is a sentinel outside the living behavior enum.
+        const action = if (d.has(sp.DEAD)) "dead" else @tagName(ai.state(d));
         const fresh = if (m.regionInfo(m.regionAt(c.x, c.z))) |region| region.fresh.len else 0;
         out("TRACE tick={d} {s} #{d:.0} cell={d},{d} goal={d},{d} action={s} speed={d:.2} route={d:.0} food={d:.2} thirst={d:.2} health={d:.3} fresh={d} timer={d:.1}\n", .{
-            s.time.tick, @tagName(p.wild.kind), d.number, c.x, c.z, @rem(p.goal, m.n), @divTrunc(p.goal, m.n), @tagName(ai.state(d)), d.speed, d.route_n, d.hunger, d.thirst, d.health, fresh, p.timer,
+            s.time.tick, @tagName(p.wild.kind), d.number, c.x, c.z, @rem(p.goal, m.n), @divTrunc(p.goal, m.n), action, d.speed, d.route_n, d.hunger, d.thirst, d.health, fresh, p.timer,
         });
     }
 }
