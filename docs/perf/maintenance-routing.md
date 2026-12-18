@@ -25,7 +25,7 @@ These 32 replays used a balanced four-block sequence followed by its reverse, wi
 
 The same viewer executable ran Low at 941 × 1030, 1× simulation speed, one worker, VSync and two frames in flight. The benchmark spent two seconds warming up and ten seconds measuring each of overview, lakeside and shops. That covers the first dispatch at 90,330 and the first garage return at 90,681. Both searches agreed with the headless run on paths, parking and expanded states.
 
-We recorded nine viewer runs. The first four overlapped background work, including another viewer taking screenshots. Another optimized run overlapped compilation. The table covers the remaining four, with no other viewer or Zig compiler observed in the measured phases. It shows each search time and the full CPU simulation advance that contains it, in ms. No simulation ticks dropped.
+We recorded nine viewer runs. A process check during the first run showed another viewer taking screenshots. Regular sampling began during the second run. It showed three runs overlapping another viewer and a fourth overlapping compilation. The table covers the remaining four, with no other viewer or Zig compiler observed in the measured phases. It shows each search time and the full CPU simulation advance that contains it, in ms. No simulation ticks dropped.
 
 | Planner in run order | Dispatch search | Dispatch advance | Return search | Return advance | Opening FPS |
 | --- | ---: | ---: | ---: | ---: | ---: |
