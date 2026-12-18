@@ -71,9 +71,11 @@ pub const Site = struct {
 pub const Card = struct { index: u8, left: u16 = 40 * HZ, x: f64, z: f64 };
 pub const Evacuation = enum { idle, called, approaching, landed, leaving };
 pub const radio_wait = 120 * HZ;
-pub const arrival = 31 * HZ;
+// EvacFlight.sim_tick measured at 15 Hz in the reference reserve.
+// The 120 s call delay precedes the approach from 600 m offshore.
+pub const arrival = 437;
 pub const stay = 240 * HZ;
-pub const departure = 18 * HZ;
+pub const departure = 284;
 pub const limit = 1 + 12 * 3 + 1; // relay, up to two extras per site, garage
 pub const State = struct {
     sites: [limit]Site = @splat(.{}),
@@ -130,7 +132,9 @@ pub fn validate(s: *const Sim) !void {
     const max_time: u16 = switch (st.flight) {
         .idle => 0,
         .called => radio_wait,
-        .approaching => arrival,
+        // A save from the longer 31 s approach can have extra time
+        // remaining at the seaward end of the flight.
+        .approaching => 31 * HZ,
         .landed => stay,
         .leaving => departure,
     };

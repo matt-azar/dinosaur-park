@@ -18,20 +18,16 @@ fn ramp(seconds: f64, duration: f64) f64 {
     return if (t < duration) t * t / (2 * duration) else t - duration / 2;
 }
 
-fn rescue(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64) !void {
-    const st = &s.survival.outpost;
-    if (st.flight == .idle or st.flight == .called) return;
-    const at = station.point(st.pad);
-    const map = &park.world.get().map;
-    const mid = map.cellCenter(@divTrunc(map.n, 2), @divTrunc(map.n, 2));
-    const heading = if (std.math.hypot(mid.x - at.x, mid.z - at.z) > 1) std.math.atan2(mid.x - at.x, mid.z - at.z) else 0;
+const Leg = struct { distance: f64, height: f64, turn: f64, spin: f64 };
+
+fn flight(st: *const station.State, now: u64, alpha: f64) Leg {
     // Anchor both legs to the same idle rotation. The integral of the
     // extra rotor speed is zero at touchdown and at any departure time.
     const idle = 0.55;
     const spool = 3 * (1 - idle);
     const speed: f64 = 28;
     const brake = speed / 7.0;
-    var spin = (@as(f64, @floatFromInt(s.time.tick)) + alpha) * tick * idle;
+    var spin = (@as(f64, @floatFromInt(now)) + alpha) * tick * idle;
     var height: f64 = 0;
     var distance: f64 = 0;
     var turn: f64 = 0;
@@ -40,20 +36,35 @@ fn rescue(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64) !void {
             const elapsed = (@as(f64, @floatFromInt(station.departure - st.timer)) + alpha) * tick;
             spin += (1 - idle) * ramp(elapsed, spool);
             const air = elapsed - spool;
-            height = ramp(air, 0.75) * 8;
-            distance = ramp(air - 2, brake) * speed;
+            height = @max(0, air - 0.05) * 8;
+            distance = ramp(air, 2 * spool) * speed;
             const u = std.math.clamp(air / 3, 0, 1);
             turn = u * u * (3 - 2 * u) * std.math.pi;
         },
         .approaching => {
             const left = (@as(f64, @floatFromInt(st.timer)) - alpha) * tick;
-            const elapsed = @as(f64, station.arrival) * tick - left;
+            const elapsed = @max(0, @as(f64, station.arrival) * tick - left);
             spin -= (1 - idle) * ramp(left, 2 * spool);
             distance = speed * ramp(600.0 / speed + brake * 0.5 - elapsed, brake);
             height = @min(45, ramp(left, 1) * 4.8);
         },
         else => {},
     }
+    return .{ .distance = distance, .height = height, .turn = turn, .spin = spin };
+}
+
+fn rescue(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64) !void {
+    const st = &s.survival.outpost;
+    if (st.flight == .idle or st.flight == .called) return;
+    const at = station.point(st.pad);
+    const map = &park.world.get().map;
+    const mid = map.cellCenter(@divTrunc(map.n, 2), @divTrunc(map.n, 2));
+    const heading = if (std.math.hypot(mid.x - at.x, mid.z - at.z) > 1) std.math.atan2(mid.x - at.x, mid.z - at.z) else 0;
+    const leg = flight(st, s.time.tick, alpha);
+    const distance = leg.distance;
+    const height = leg.height;
+    const turn = leg.turn;
+    const spin = leg.spin;
     const x = at.x - @sin(heading) * distance;
     const z = at.z - @cos(heading) * distance;
     const y = @max(at.y + height, map.groundY(x, z) + @min(height, 6));
@@ -111,4 +122,34 @@ pub fn draw(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64, comptim
     }
     if (inside) return;
     try fallback(.{ .mesh = mesh, .base = base, .yaw = yaw }, e, 0);
+}
+
+test "field parity rescue flight tracks the 600 m approach, idle rotor and accelerating climb" {
+    const t = std.testing;
+    var st = station.State{ .flight = .approaching, .timer = station.arrival };
+    const far = flight(&st, 0, 0);
+    try t.expectApproxEqAbs(600, far.distance, 0.001);
+    try t.expectEqual(45, far.height);
+    st.timer -= 300;
+    const braking = flight(&st, 300, 0);
+    try t.expectApproxEqAbs(42.90, braking.distance, 2);
+    st.timer = 1;
+    const down = flight(&st, station.arrival - 1, 1);
+    try t.expectEqual(0, down.height);
+    try t.expectEqual(0, down.distance);
+    st.flight = .landed;
+    st.timer = station.stay;
+    const landed = flight(&st, station.arrival, 0);
+    try t.expectApproxEqAbs(down.spin, landed.spin, 1e-9);
+    const idle = flight(&st, station.arrival + 15, 0);
+    try t.expectApproxEqAbs(0.55, idle.spin - landed.spin, 1e-9);
+    st.flight = .leaving;
+    st.timer = station.departure - 60;
+    const outbound = flight(&st, station.arrival + 75, 0);
+    try t.expectApproxEqAbs(36.405, outbound.distance, 0.1);
+    try t.expectApproxEqAbs(20.8, outbound.height, 0.1);
+    st.timer = 1;
+    const gone = flight(&st, station.arrival + station.departure + 14, 1);
+    try t.expect(gone.height > 140 and gone.distance > 440);
+    try t.expectApproxEqAbs(std.math.pi, gone.turn, 1e-9);
 }
