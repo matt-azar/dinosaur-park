@@ -162,7 +162,14 @@ test "open-operate a busy path accumulates wrappers after bins overflow and reco
     for (0..12) |_| try people.litter(s, &needs);
     try t.expectEqual(300, s.visits.litter.items[0].amount);
     try t.expectEqual(9, s.visits.litter.items[0].pieces());
-    for (0..30) |_| _ = outings.notice(s, group);
+    const thought = @import("../game/visitors/visitor_mood.zig").flag(.dirty);
+    for (0..8) |_| _ = outings.notice(s, group);
+    const early = people.opinion(s, group, &group.members[0]);
+    try t.expect(early.parts.cleanliness < 0 and early.parts.reasons & thought == 0);
+    try t.expectEqual(8, s.visits.feedback.note(leader).dirty_seconds);
+    _ = outings.notice(s, group);
+    try t.expect(people.opinion(s, group, &group.members[0]).parts.reasons & thought != 0);
+    for (9..30) |_| _ = outings.notice(s, group);
     const note = s.visits.feedback.note(leader);
     const dirty = note.dirt;
     const opinion = people.opinion(s, group, &group.members[0]);
@@ -172,6 +179,102 @@ test "open-operate a busy path accumulates wrappers after bins overflow and reco
     try s.submit(.{ .staff = .{ .role = .cleaning, .count = 2 } });
     for (0..45) |_| _ = outings.notice(s, group);
     try t.expect(note.dirt < 0.03);
+    try t.expect(people.opinion(s, group, &group.members[0]).parts.reasons & thought == 0);
     try t.expect(people.opinion(s, group, &group.members[0]).rating > opinion.rating);
     try t.expectEqual(0, people.litterPressure(s));
+}
+
+const viewing = @import("../game/visitors/visitor_viewing.zig");
+const guests = @import("../ui/management/guests.zig");
+
+test "open-operate companions around a corner remember their own sightings and meet their own goals" {
+    var p = try reference.operations();
+    defer p.deinit();
+    const s = &p.sim;
+    try reference.admitFamily(s);
+    try decisions.prepare(s);
+    const group = &s.visits.parties.items[s.visits.parties.items.len - 1];
+    const history = &s.visits.glances;
+    s.population.?.herd.kernel.buildIndex();
+    const map = &park.world.get().map;
+    const at = for (s.visits.reachable.items) |cell| {
+        if (viewing.preview(s, cell, null, @splat(0), .nature) != null) break cell;
+    } else return error.NoClearSight;
+    const far = for (s.visits.reachable.items) |cell| {
+        if (viewing.preview(s, cell, null, @splat(0), .nature) == null) break cell;
+    } else return error.NoBlindSpot;
+    try move(s, group, far);
+    const next = map.cellCenter(@mod(at, map.n), @divTrunc(at, map.n));
+    const visible = group.members[1].row(&s.visitors);
+    visible[g.SX] = next.x;
+    visible[g.SY] = next.y;
+    visible[g.SZ] = next.z;
+    for (group.people()) |*member| member.taste = .learner;
+    const before = s.visits.stats.views;
+    for (0..5) |_| try service.watch(s, group, far, 0, 1);
+    try t.expectEqual(0, group.observed());
+    try service.watch(s, group, far, 0, 1);
+    try t.expect(group.observed() > 0);
+    try t.expectEqual(before + group.observed(), s.visits.stats.views);
+    const best = history.favorite(group, 1).?;
+    const data = s.catalog.?.data();
+    try t.expectEqualStrings(data.species[best].name, guests.favorite(s, group, 1).?);
+    for (group.people(), 0..) |_, member| {
+        try t.expectEqual(member == 1, history.seen(group, member, best));
+        if (member != 1) try t.expectEqual(null, guests.favorite(s, group, member));
+    }
+    try move(s, group, at);
+    try service.watch(s, group, at, 0, 6);
+    try t.expectEqual(before + group.observed(), s.visits.stats.views);
+    for (group.people(), 0..) |_, member| try t.expect(history.seen(group, member, best));
+    const count = history.count(group, 0);
+    try t.expect(count < 3);
+    for (0..data.species.len) |i| {
+        if (history.count(group, 1) == 4) break;
+        _ = try history.credit(s.allocator, group, @intCast(i), 6, 2);
+    }
+    try t.expectEqual(4, history.count(group, 1));
+    for (0..100) |_| try service.watch(s, group, at, 0, 1);
+    try t.expect(group.members[0].mood.excitement <= 1.2 * (0.55 + 0.15 * @as(f64, @floatFromInt(count - 1))));
+    try t.expect(group.members[1].mood.excitement > group.members[0].mood.excitement);
+    try t.expect(group.members[1].mood.excitement <= 1.2);
+    const reviews = &s.visits.feedback;
+    const size = group.size;
+    try people.depart(s, group, false);
+    for (0..size) |member| try t.expectEqual(member == 1, reviews.previous(size - 1 - member).met);
+}
+
+test "open-operate the viewing deck credits the whole family only during the stay" {
+    var p = try reference.operations();
+    defer p.deinit();
+    const s = &p.sim;
+    try reference.admitFamily(s);
+    try decisions.prepare(s);
+    const group = &s.visits.parties.items[s.visits.parties.items.len - 1];
+    const deck = @import("../game/buildings/decks.zig");
+    s.population.?.herd.kernel.buildIndex();
+    const lot = for (s.buildings.rows.items, 0..) |row, i| {
+        if (row.definition(s.catalog.?.data()).kind != .viewing or deck.route(s, row.id) == null) continue;
+        const at = s.visits.loads.items[i].door;
+        if (viewing.preview(s, at, row, @splat(0), .learner) == null) continue;
+        group.goal = .{ .cell = at, .lot = row.id, .service = .view };
+        break row.id;
+    } else return error.NoClearDeck;
+    const at = group.goal.cell;
+    group.phase = .serving;
+    group.due = s.time.tick + deck.visitTicks(s, lot, 10, group.size);
+    try service.watch(s, group, at, lot, 10);
+    try t.expectEqual(0, group.observed());
+    while (group.due > s.time.tick and !deck.watching(s, group)) s.time.tick += 1;
+    try t.expect(deck.watching(s, group));
+    try service.watch(s, group, at, lot, 6);
+    const favorite = guests.favorite(s, group, 0).?;
+    const seen = group.observed();
+    const views = s.visits.stats.views;
+    try service.watch(s, group, at, lot, 4);
+    for (group.people(), 0..) |_, member| {
+        try t.expectEqualStrings(favorite, guests.favorite(s, group, member).?);
+        try t.expectEqual(seen, s.visits.glances.count(group, member));
+    }
+    try t.expectEqual(views, s.visits.stats.views);
 }

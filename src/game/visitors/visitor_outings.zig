@@ -231,7 +231,7 @@ pub fn notice(s: *Simulation, p: *Party) bool {
     for (p.people()) |person| {
         const n = s.visits.feedback.note(person.handle.index);
         n.reach = @max(n.reach, reach);
-        n.dirt += (@min(1, dirt) - n.dirt) * ease;
+        n.noticeLitter(dirt);
         n.scruff += (grass - n.scruff) * ease;
         if (!look) continue;
         n.scenery |= scenery;

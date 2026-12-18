@@ -441,7 +441,7 @@ test "open-operate odd tickets round per person and 101 reviews use two separate
     try t.expectEqual(null, feed.rating());
     for (1..102) |i| {
         m.rating = if (i <= 50) 1 else 0;
-        const stars = feed.leave(data, party, m, .{}) * 5;
+        const stars = feed.leave(&s.visits.glances, data, party, m, .{}) * 5;
         const summary = feed.summary();
         try t.expectEqual(@min(i, 100), summary.count);
         try t.expectEqual(summary.count, summary.said(.no_food));

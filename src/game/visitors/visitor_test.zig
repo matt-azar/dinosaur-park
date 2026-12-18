@@ -408,7 +408,7 @@ test "guest notes leave with their owners and the latest fifty set the rating" {
     var person = p.members[0];
     for (0..101) |i| {
         person.rating = if (i < 51) 0.1 else 1;
-        _ = feed.leave(s.catalog.?.data(), p, &person, .{});
+        _ = feed.leave(&s.visits.glances, s.catalog.?.data(), p, &person, .{});
     }
     try t.expectEqual(1, feed.rating().?);
     try t.expectEqual(100, feed.summary().count);

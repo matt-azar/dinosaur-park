@@ -291,7 +291,7 @@ fn review(s: *Simulation, p: *const Party, m: *const records.Person, parts: mood
     const stats = &s.visits.stats;
     stats.departures += 1;
     stats.departed_rating += rating;
-    stats.recent_rating = s.visits.feedback.leave(s.catalog.?.data(), p, m, parts);
+    stats.recent_rating = s.visits.feedback.leave(&s.visits.glances, s.catalog.?.data(), p, m, parts);
     stats.recent_count = s.visits.feedback.count;
 }
 

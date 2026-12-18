@@ -24,6 +24,7 @@ pub const Memory = struct {
     complaints: u64 = 0,
     play: u8 = 0,
     shows: u8 = 0,
+    dirty_seconds: u8 = 0,
     moments: [8]Moment = @splat(.{}),
     obscured: f64 = 0,
     clear: f64 = 0,
@@ -65,6 +66,44 @@ pub const Memory = struct {
         self.incidents |= @as(u16, 1) << @backingInt(what);
     }
 
+    /// Path dirt affects the score immediately. Guests complain only
+    /// after nine one-second samples above 0.6. A clean stretch takes
+    /// the complaint away without erasing the earlier exposure.
+    pub fn noticeLitter(self: *Memory, here: f64) void {
+        const ease = 1 - 0.96 * 0.96;
+        self.dirt += (@min(1, here) - self.dirt) * ease;
+        if (here > 0.6) {
+            self.dirty_seconds = @min(9, self.dirty_seconds + 1);
+            if (self.dirty_seconds > 8) self.complaints |= mood.flag(.dirty);
+        } else if (self.dirt < 0.1) self.complaints &= ~mood.flag(.dirty);
+    }
+
+    // REV1 and REV2 save four show bits in a byte. Pack the capped timer
+    // into the unused high half here only. Older saves start at zero.
+    fn write(self: Memory, w: *std.Io.Writer) !void {
+        if (self.shows > 15 or self.dirty_seconds > 9) return error.InvalidGuestMemory;
+        inline for (@typeInfo(Memory).@"struct".field_names) |key| {
+            if (comptime std.mem.eql(u8, key, "dirty_seconds")) continue;
+            if (comptime std.mem.eql(u8, key, "shows")) {
+                try w.writeByte(self.shows | self.dirty_seconds << 4);
+            } else try codec.put(w, @field(self, key));
+        }
+    }
+
+    fn read(r: *std.Io.Reader) !Memory {
+        var row = Memory{};
+        inline for (@typeInfo(Memory).@"struct".field_names) |key| {
+            if (comptime std.mem.eql(u8, key, "dirty_seconds")) continue;
+            if (comptime std.mem.eql(u8, key, "shows")) {
+                const value = try r.takeByte();
+                row.shows = value & 15;
+                row.dirty_seconds = value >> 4;
+                if (row.dirty_seconds > 9) return error.InvalidGuestMemory;
+            } else @field(row, key) = try codec.take(@TypeOf(@field(row, key)), r);
+        }
+        return row;
+    }
+
     fn validate(self: *const Memory, tick: u64) !void {
         if (self.incidents & ~incident_mask != 0 or self.reach < 0 or self.reach > 1e6 or self.complaints & ~mood.thought_mask != 0 or self.play > 3 or self.shows > 15 or
             self.obscured < 0 or self.clear < 0 or self.fear < 0 or self.fear > 1 or self.dirt < 0 or self.dirt > 1 or self.scruff < 0 or self.scruff > 1 or self.pests < 0 or self.pests > 1)
@@ -80,22 +119,23 @@ pub const Memory = struct {
         }
     }
 
-    pub fn satisfied(self: *const Memory, data: *const @import("../../integration/catalog.zig").Data, p: *const records.Party, m: *const records.Person) bool {
+    pub fn satisfied(self: *const Memory, observations: *const @import("visitor_glances.zig").History, data: *const @import("../../integration/catalog.zig").Data, p: *const records.Party, m: *const records.Person) bool {
+        const index = p.idAt(m.handle) orelse return false;
         switch (m.taste) {
             .thrill => {
                 if (self.saw_kill or self.shows & 1 != 0) return true;
-                for (data.species, 0..) |row, i| if (row.diet == .carnivore and p.hasSeen(@intCast(i))) return true;
+                for (data.species, 0..) |row, i| if (row.diet == .carnivore and observations.seen(p, index, @intCast(i))) return true;
                 return false;
             },
             .nature => {
                 var herbivores: usize = 0;
-                for (data.species, 0..) |row, i| if (row.diet == .herbivore and p.hasSeen(@intCast(i))) {
+                for (data.species, 0..) |row, i| if (row.diet == .herbivore and observations.seen(p, index, @intCast(i))) {
                     herbivores += 1;
                 };
                 return herbivores >= 2 or (herbivores == 1 and self.scenery != 0);
             },
             .family => return self.play != 0 or m.mood.amenity >= 0.1 or self.shows & 8 != 0,
-            .learner => return m.mood.used(.museum) or p.observed() >= 3,
+            .learner => return m.mood.used(.museum) or observations.count(p, index) >= 3,
         }
     }
 };
@@ -260,7 +300,7 @@ pub const Feedback = struct {
         return &self.reviews[(self.next + self.reviews.len - 1 - i) % self.reviews.len];
     }
 
-    pub fn leave(self: *Feedback, data: *const @import("../../integration/catalog.zig").Data, p: *const records.Party, m: *const records.Person, parts: mood.Parts) f64 {
+    pub fn leave(self: *Feedback, observations: *const @import("visitor_glances.zig").History, data: *const @import("../../integration/catalog.zig").Data, p: *const records.Party, m: *const records.Person, parts: mood.Parts) f64 {
         const n = self.note(m.handle.index);
         defer n.* = .{};
         const reason: mood.Thought = @fromBackingInt(m.mood.feedback);
@@ -290,7 +330,7 @@ pub const Feedback = struct {
             .age = m.age,
             .tourist = n.tourist(p),
             .reach = n.reach,
-            .met = n.satisfied(data, p, m),
+            .met = n.satisfied(observations, data, p, m),
             .primary = reason,
             .parts = breakdown,
             .ticket = m.ticket,
@@ -351,7 +391,7 @@ pub const Feedback = struct {
         for (self.notes.items, 0..) |n, i| {
             if (std.meta.eql(n, Memory{})) continue;
             try codec.put(w, @as(u32, @intCast(i)));
-            try codec.put(w, n);
+            try n.write(w);
         }
         try codec.put(w, self.count);
         var left: usize = self.count;
@@ -376,7 +416,7 @@ pub const Feedback = struct {
         for (0..modified) |_| {
             const i = try codec.take(u32, r);
             if (i < next or i >= active.len or !active[i]) return error.InvalidGuestMemory;
-            const n = try codec.take(Memory, r);
+            const n = try Memory.read(r);
             try n.validate(now);
             if (std.meta.eql(n, Memory{})) return error.InvalidGuestMemory;
             self.notes.items[i] = n;
@@ -595,4 +635,37 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
 test "saved Incident ordinals" {
     try flags.expectOrder(Incident, "rowdy robbed mauled unsafe ill death met_owner saw_guard treated" ++
         " no_help sick_dino dead_dino saw_wild unhappy_dino fright_eligible");
+}
+
+test "open-operate clean paths remove a dirty thought after a saved eight second delay and leave show bits intact" {
+    const t = std.testing;
+    var row = Memory{ .shows = 15 };
+    var storage: [512]u8 = undefined;
+    var w = std.Io.Writer.fixed(&storage);
+    try row.write(&w);
+    const width = w.end;
+    var old = std.Io.Reader.fixed(w.buffered());
+    try t.expectEqualDeep(row, try Memory.read(&old));
+    row.noticeLitter(0.6);
+    for (0..8) |_| row.noticeLitter(1);
+    try t.expectEqual(8, row.dirty_seconds);
+    try t.expectEqual(0, row.complaints & mood.flag(.dirty));
+    w = std.Io.Writer.fixed(&storage);
+    try row.write(&w);
+    try t.expectEqual(width, w.end);
+    var r = std.Io.Reader.fixed(w.buffered());
+    var saved = try Memory.read(&r);
+    try t.expectEqualDeep(row, saved);
+    saved.noticeLitter(1);
+    try t.expectEqual(9, saved.dirty_seconds);
+    try t.expect(saved.complaints & mood.flag(.dirty) != 0);
+    for (0..60) |_| saved.noticeLitter(0);
+    try t.expectEqual(0, saved.complaints & mood.flag(.dirty));
+    try t.expectEqual(15, saved.shows);
+    const at = std.mem.findScalar(u8, w.buffered(), 0x8f) orelse return error.ExpectedShowByte;
+    for (10..16) |bad| {
+        w.buffered()[at] = @intCast(bad * 16 + 15);
+        r = std.Io.Reader.fixed(w.buffered());
+        try t.expectError(error.InvalidGuestMemory, Memory.read(&r));
+    }
 }

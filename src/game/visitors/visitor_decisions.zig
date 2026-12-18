@@ -208,7 +208,7 @@ const Interest = struct {
         const nature = shows.lean(p, .nature);
         const m = p.members[0].mood;
         const museum: f64 = if (m.excitement < 0.6) 0.45 else 0.2;
-        const cap = 1.2 * (0.55 + 0.15 * @as(f64, @floatFromInt(@min(3, p.observed() -| 1))));
+        const cap = 1.2 * (0.55 + 0.15 * @as(f64, @floatFromInt(@min(3, s.visits.glances.count(p, 0) -| 1))));
         return .{
             .souvenir = m.excitement > 0.45 and rng.float() < 0.5 * (1 + 0.6 * s.visits.market.mascotPull()) * (1 + 0.4 * family),
             .play = rng.float() < 0.5 + 0.2 * family,

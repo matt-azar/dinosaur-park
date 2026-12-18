@@ -241,13 +241,30 @@ fn impressions(b: *Body, o: Selection) !void {
         try b.paragraph(0, b.w, r.text, 10, 21, if (r.good) jade else alert);
     }
 }
+pub fn favorite(s: *const Sim, p: *const records.Party, member: usize) ?Text {
+    if (member >= p.size) return null;
+    const id = s.visits.glances.favorite(p, member) orelse return null;
+    return s.catalog.?.data().species[id].name;
+}
+
+fn favoriteHint(b: *Body, s: *const Sim, o: Selection, top: f32) !void {
+    const c = b.c orelse return;
+    const name = favorite(s, o.party, o.readout.member) orelse return;
+    const y = @max(b.lo, top);
+    const h = @min(b.hi, b.y) - y;
+    if (h <= 0 or !c.area(b.x, y, b.w, h, .block)) return;
+    var buf: [144]u8 = undefined;
+    dev.hint(c, try print(&buf, "Favorite dinosaur: {s}.", .{name}));
+}
+
 fn observation(b: *Body, s: *const Sim, o: Selection) !void {
     const p = o.party;
     if (p.lodging != 0) if (s.buildings.get(p.lodging)) |lot| {
         var buf: [184]u8 = undefined;
         try b.paragraph(0, b.w, try stayLine(s, o.person, lot.definition(s.catalog.?.data()).name, &buf), 10, 21, jade);
     };
-    if (p.observed() == 0) {
+    const start = b.y;
+    if (s.visits.glances.count(p, o.readout.member) == 0) {
         try b.paragraph(0, b.w, "No dinosaurs seen yet.", 10, 21, dim);
     } else {
         var buf: [512]u8 = undefined;
@@ -255,7 +272,7 @@ fn observation(b: *Body, s: *const Sim, o: Selection) !void {
         try out.writeAll("Seen ");
         var n: usize = 0;
         for (s.catalog.?.data().species, 0..) |sp, i| {
-            if (!p.hasSeen(@intCast(i))) continue;
+            if (!s.visits.glances.seen(p, o.readout.member, @intCast(i))) continue;
             if (out.buffered().len + sp.name.len + 4 > buf.len) {
                 try b.paragraph(0, b.w, out.buffered(), 10, 21, dim);
                 out = std.Io.Writer.fixed(&buf);
@@ -267,6 +284,7 @@ fn observation(b: *Body, s: *const Sim, o: Selection) !void {
         }
         try b.paragraph(0, b.w, out.buffered(), 10, 21, dim);
     }
+    try favoriteHint(b, s, o, start);
 }
 const Cause = @import("../../game/staff/dispatch_medical.zig").Cause;
 const Response = enum { waiting, walking, road, air, reached };
@@ -488,10 +506,11 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         try dev.bodyText(b, try stayLine(s, m, lot.definition(s.catalog.?.data()).name, &buf), 9, 22, jade);
         if (b.visible(top, b.y - top) and c.area(b.x, top, b.w, b.y - top, .block)) try hoverStay(c, s, m);
     };
+    const seen_top = b.y;
     var seen = std.Io.Writer.fixed(&buf);
     try seen.writeAll("Seen: ");
     for (s.catalog.?.data().species, 0..) |sp, i| {
-        if (!p.hasSeen(@intCast(i))) continue;
+        if (!s.visits.glances.seen(p, o.readout.member, @intCast(i))) continue;
         if (seen.end + sp.name.len + 2 > buf.len) {
             try dev.bodyText(b, seen.buffered(), 9, 22, dev.dim);
             seen = std.Io.Writer.fixed(&buf);
@@ -499,8 +518,9 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         if (seen.end > "Seen: ".len) try seen.writeAll(", ");
         try seen.writeAll(sp.name);
     }
-    if (p.observed() == 0) try seen.writeAll("no dinosaurs yet");
+    if (s.visits.glances.count(p, o.readout.member) == 0) try seen.writeAll("no dinosaurs yet");
     try dev.bodyText(b, seen.buffered(), 9, 19, dev.dim);
+    try favoriteHint(b, s, o, seen_top);
     var first = true;
     for (std.enums.values(mood.Thought)) |key| {
         if (key == .welcome or (o.opinion.parts.reasons & mood.flag(key) == 0 and key != o.opinion.primary)) continue;

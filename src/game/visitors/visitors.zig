@@ -212,12 +212,12 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         try out.print("PARTY id={d} kind={s} tourist={} size={d} phase={s} lot={d} service={s} cell={d} purse={d} budget={d} arrived={d} through={d} lodging={d} seen={d}\n", .{
             p.id, @tagName(p.kind), p.tourist, p.size, @tagName(p.phase), p.goal.lot, @tagName(p.goal.service), p.goal.cell, p.purse, p.budget, p.joined, p.through, p.lodging, p.observed(),
         });
-        for (p.members[0..p.size]) |*m| {
+        for (p.members[0..p.size], 0..) |*m, member| {
             const n = v.feedback.note(m.handle.index);
             const row = s.visitors.kernel.d[m.handle.index * g.ROW ..][0..g.ROW];
-            try out.print("GUEST slot={d} generation={d} age={s} taste={s} ticket={d} spent={d} rating={d:.4} excitement={d:.4} feedback={s} soaked={d:.2} wealthy={} satisfied={} reach={d:.1} shows={d} fear={d:.2} party={d} hunger={d:.3} thirst={d:.3} bladder={d:.3} energy={d:.3} complaints={x} incidents={x} scenery={x} served={x} refused={x}\n", .{
-                m.handle.index, m.handle.generation, @tagName(m.age), @tagName(m.taste), m.ticket,      m.spent,      m.rating,    m.mood.excitement, m.mood.primary(), v.exposure.soaked(m.handle.index), n.wealthy, n.satisfied(data, p, m), n.reach, @popCount(n.shows), n.fear,
-                p.id,           row[g.HUNGER],       row[g.THIRST],   row[g.BLADDER],    row[g.ENERGY], n.complaints, n.incidents, n.scenery,         m.mood.served,    m.mood.refused,
+            try out.print("GUEST slot={d} generation={d} age={s} taste={s} ticket={d} spent={d} rating={d:.4} excitement={d:.4} feedback={s} soaked={d:.2} wealthy={} satisfied={} reach={d:.1} shows={d} fear={d:.2} party={d} hunger={d:.3} thirst={d:.3} bladder={d:.3} energy={d:.3} complaints={x} incidents={x} scenery={x} served={x} refused={x} seen={d} favorite={s}\n", .{
+                m.handle.index, m.handle.generation, @tagName(m.age), @tagName(m.taste), m.ticket,      m.spent,      m.rating,    m.mood.excitement, m.mood.primary(), v.exposure.soaked(m.handle.index), n.wealthy,                  n.satisfied(&v.glances, data, p, m),                                n.reach, @popCount(n.shows), n.fear,
+                p.id,           row[g.HUNGER],       row[g.THIRST],   row[g.BLADDER],    row[g.ENERGY], n.complaints, n.incidents, n.scenery,         m.mood.served,    m.mood.refused,                    v.glances.count(p, member), if (v.glances.favorite(p, member)) |i| data.species[i].id else "-",
             });
         }
     }

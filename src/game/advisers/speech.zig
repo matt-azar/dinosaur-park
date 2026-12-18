@@ -186,7 +186,8 @@ pub const Index = struct {
         // A registry number stays with the person through save/reload.
         const who: u64 = e.number;
         for (s.visits.parties.items) |*party| {
-            const member = &party.members[party.idAt(h) orelse continue];
+            const member_index = party.idAt(h) orelse continue;
+            const member = &party.members[member_index];
             const row = member.row(&s.visitors);
             const variant = g.int(row[g.VARIANT]);
             const male = variant < 4 or variant == 8 or variant == 10;
@@ -205,14 +206,17 @@ pub const Index = struct {
             if (thought != null and eq(thought.?, "dinos")) {
                 const types = s.catalog.?.data().species;
                 var count: usize = 0;
+                var first: usize = 0;
+                const favorite = s.visits.glances.favorite(party, member_index);
                 var seen: [256]usize = undefined;
                 for (types[0..@min(types.len, seen.len)], 0..) |_, i| {
-                    if (!party.hasSeen(@intCast(i))) continue;
+                    if (!s.visits.glances.seen(party, member_index, @intCast(i))) continue;
+                    if (favorite != null and favorite.? == i) first = count;
                     seen[count] = i;
                     count += 1;
                 }
                 if (count > 0) {
-                    const id = types[seen[@intCast(n % count)]].id;
+                    const id = types[seen[@intCast((n + first) % count)]].id;
                     const key = std.fmt.bufPrint(&sighting, "saw_{s}", .{id}) catch "";
                     if (self.exact(voice, key) != null) thought = key;
                 }
@@ -231,7 +235,7 @@ pub const Index = struct {
                 if (member.age != .child) for (party.members[0..party.size]) |other| {
                     if (other.age == .child) options.add("family");
                 };
-                if (party.observed() > 0 and !party.exiting() and unseenSpecies(s, party)) options.add("want_more");
+                if (s.visits.glances.count(party, member_index) > 0 and !party.exiting() and unseenSpecies(s, party, member_index)) options.add("want_more");
                 const day = @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
                 if (party.lodging != 0) options.add("staying") else if (s.time.tick % day > day * 86 / 100 and party.phase != .leaving) options.add("evening");
                 options.add(if (s.visits.feedback.note(member.handle.index).tourist(party)) "tourist" else "local");
@@ -269,13 +273,13 @@ pub const Index = struct {
 };
 
 // One herd of ten is still one species. A request for more sightings
-// needs a living species the party has yet to see.
-fn unseenSpecies(s: *const Simulation, party: *const @import("../visitors/visitor_records.zig").Party) bool {
+// needs a living species the guest has yet to see.
+fn unseenSpecies(s: *const Simulation, party: *const @import("../visitors/visitor_records.zig").Party, member: usize) bool {
     const herd = &s.population.?.herd;
     for (herd.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;
         const species = herd.plans[i].wild.species;
-        if (species >= 256 or party.hasSeen(species)) continue;
+        if (species >= 256 or s.visits.glances.seen(party, member, species)) continue;
         const d = herd.kernel.dinoRow(i);
         if (!d.has(park.spatial.DEAD | park.spatial.GONE)) return true;
     }

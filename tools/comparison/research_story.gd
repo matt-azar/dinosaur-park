@@ -367,5 +367,35 @@
 	response.clear()
 	mgr._marketing(response)
 	check.call("reputation threshold",not response.any(func(card): return card["id"]=="market:rep"))
+	# Match exact speaker/age/sex, utterance and species timings.
+	for identity in [["Adult","m",17,"m3"],["Adult","f",16,"f3"],["Child","m",19,"boy"],["Child","f",20,"girl"],["Senior","f",24,"old_f"],["Senior","m",23,"m3"]]:
+		var speaker := Visitor.new()
+		speaker.setup(LANDING,Game.next_visitor_number(),identity[0],"Jones","Local",identity[1])
+		speaker.profile.speaker=identity[2]
+		speaker.hunger=0.86
+		speaker.thirst=0.84
+		speaker.bladder=0.0
+		speaker.energy=1.0
+		check.call("voice", Speech.guest_voice(speaker)==identity[3])
+		check.call("first visit", speaker.meet_owner() and not speaker.meet_owner())
+		var opener := Speech.owner_line(speaker)
+		var hungry := Speech.guest_line(speaker)
+		Speech.next_turn(speaker)
+		var again := Speech.guest_line(speaker)
+		speaker.hunger=0.0
+		var drink := Speech.guest_line(speaker)
+		check.call("replies",Speech.base(opener)=="meet_owner" and Speech.base(hungry)=="hungry" and Speech.base(again)=="hungry" and Speech.base(drink)=="thirsty")
+		speaker.thirst=0.0
+		speaker._seen["stegosaurus"]=5.0
+		check.call("five seconds",speaker.species_seen().is_empty() and speaker.favorite_species()=="")
+		speaker._seen["stegosaurus"]=6.0
+		speaker._seen["edmontosaurus"]=6.0
+		check.call("six seconds",speaker.species_seen().size()==2 and speaker.favorite_species()=="stegosaurus")
+		speaker._seen["edmontosaurus"]=7.0
+		speaker.thoughts["saw:edmontosaurus"]=true
+		var saw := Speech.guest_id(speaker,0)
+		check.call("seven seconds", speaker.favorite_species()=="edmontosaurus" and Speech.base(saw)=="saw_edmontosaurus")
+		print("PROBE voice ",identity," pitch=",Speech.guest_pitch(speaker)," variants=",[opener,hungry,again,drink,saw]," species=",speaker.species_seen()," favorite=",speaker.favorite_species())
+		speaker.free()
 	print("RESEARCH STORY PROBE ", "PASS" if failures.is_empty() else failures)
 	get_tree().quit()

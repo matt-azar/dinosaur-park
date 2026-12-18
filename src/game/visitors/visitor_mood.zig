@@ -303,7 +303,7 @@ pub const Mood = struct {
         parts.cleanliness = -@min(input.litter * 1.5, 1) * 0.12;
         parts.crowding = -std.math.clamp((input.crowding - 2.5) * 0.06, 0, 0.08);
         r.deduct(-parts.weather, .storm);
-        r.deduct(-parts.cleanliness, .dirty);
+        if (n.complaints & flag(.dirty) != 0) r.deduct(-parts.cleanliness, .dirty) else r.score += parts.cleanliness;
         r.deduct(-parts.crowding, .crowded);
         // Waiting already costs time and worsens needs. Reaching the
         // safari's patience limit leaves a complaint without a second cost.
@@ -412,8 +412,8 @@ test "bounded crowd and litter costs, queue patience, and early closure" {
     var m: Mood = .{};
     try expectReview(&m, .{ .crowding = 2.5, .wait_s = 79 }, 0.4, "few_dinos");
     try expectReview(&m, .{ .crowding = 3.5 }, 0.34, "crowded");
-    try expectReview(&m, .{ .litter = 0.5 }, 0.31, "dirty");
-    try expectReview(&m, .{ .crowding = 100, .litter = 1 }, 0.2, "dirty");
+    try expectReview(&m, .{ .litter = 0.5, .memory = .{ .complaints = flag(.dirty) } }, 0.31, "dirty");
+    try expectReview(&m, .{ .crowding = 100, .litter = 1, .memory = .{ .complaints = flag(.dirty) } }, 0.2, "dirty");
     try expectReview(&m, .{ .wait_s = 80 }, 0.4, "queue");
     try expectReview(&m, .{ .closed = true, .wait_s = 90 }, 0.35, "sent_home");
 }

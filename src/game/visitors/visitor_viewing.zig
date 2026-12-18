@@ -270,22 +270,22 @@ fn location(s: *Simulation, p: *const Party, at: i32, lot: u32) ?Vantage {
     return v;
 }
 
-fn ceiling(p: *const Party, n: *const Memory) f64 {
-    const extra: f64 = @floatFromInt(@min(3, p.observed() -| 1));
+fn ceiling(observed: u16, n: *const Memory) f64 {
+    const extra: f64 = @floatFromInt(@min(3, observed -| 1));
     return 1.2 * (0.55 + 0.15 * extra) * (if (n.upset) @as(f64, 0.8) else 1);
 }
 
-fn reward(p: *const Party, person: *Person, n: *const Memory, gain: f64) void {
+fn reward(observed: u16, person: *Person, n: *const Memory, gain: f64) void {
     // Visitor.AGE_TRAITS scales both steady viewing and show highlights.
     const thrill: f64 = switch (person.age) {
         .child => 1.25,
         .adult => 1,
         .senior => 0.9,
     };
-    person.mood.excitement = @max(person.mood.excitement, @min(ceiling(p, n), person.mood.excitement + gain * thrill));
+    person.mood.excitement = @max(person.mood.excitement, @min(ceiling(observed, n), person.mood.excitement + gain * thrill));
 }
 
-fn moment(p: *const Party, person: *Person, n: *Memory, serial: u32, kind: exhibits.Show, tick: u64) void {
+fn moment(observed: u16, person: *Person, n: *Memory, serial: u32, kind: exhibits.Show, tick: u64) void {
     if (n.recent(serial, tick)) return;
     n.remember(serial, tick);
     const i = @backingInt(kind);
@@ -299,19 +299,61 @@ fn moment(p: *const Party, person: *Person, n: *Memory, serial: u32, kind: exhib
     const bit = @as(u8, 1) << @intCast(i);
     const repeat: f64 = if (n.shows & bit != 0) 0.35 else 1;
     n.shows |= bit;
-    reward(p, person, n, base[i] * interest[i] * repeat);
+    reward(observed, person, n, base[i] * interest[i] * repeat);
 }
 
-/// One native line of sight per animal for a party. All animals contribute
-/// to the exhibit card even if another species was more exciting. Apply
-/// individual taste only to the reward, never to the measured line of sight.
+fn memberBit(index: usize) u8 {
+    return @as(u8, 1) << @intCast(index);
+}
+
+const Viewers = struct {
+    v: Vantage,
+    members: u8,
+    cell: i32,
+};
+
+/// A deck or ride supplies one common vantage. Walkers on different
+/// path tiles can be on opposite sides of a corner or a row of trees.
+/// Reuse the ray when companions still occupy the same tile.
+fn observers(s: *Simulation, p: *Party, at: i32, lot: u32, out: *[records.max_party]Viewers) []const Viewers {
+    const v = location(s, p, at, lot) orelse return &.{};
+    if (lot != 0 or p.members[0].row(&s.visitors)[g.STATE] == g.S_RIDE) {
+        out[0] = .{ .v = v, .members = memberBit(p.size) - 1, .cell = at };
+        return out[0..1];
+    }
+    const map = &park.world.get().map;
+    var len: usize = 0;
+    for (p.people(), 0..) |person, index| {
+        const row = person.row(&s.visitors);
+        if (g.int(row[g.FLAGS]) & (g.HIDDEN | g.DEAD) != 0) continue;
+        const cell = map.cellOf(row[g.SX], row[g.SZ]);
+        if (!map.inBounds(cell.x, cell.z)) continue;
+        const id: i32 = @intCast(map.index(cell.x, cell.z));
+        for (out[0..len]) |*group| {
+            if (group.cell != id) continue;
+            group.members |= memberBit(index);
+            break;
+        } else {
+            out[len] = .{ .v = v, .members = memberBit(index), .cell = id };
+            out[len].v.origin = point(row[g.SX], row[g.SY], row[g.SZ]);
+            len += 1;
+        }
+    }
+    return out[0..len];
+}
+
 pub fn watchParty(s: *Simulation, p: *Party, at: i32, lot: u32, elapsed: u8) !void {
+    var groups: [records.max_party]Viewers = undefined;
+    for (observers(s, p, at, lot, &groups)) |group| try watchFrom(s, p, group, elapsed);
+}
+
+fn watchFrom(s: *Simulation, p: *Party, group: Viewers, elapsed: u8) !void {
     const seconds: f64 = @floatFromInt(elapsed);
-    const v = location(s, p, at, lot) orelse return;
+    const v = group.v;
     const map = &park.world.get().map;
     const herd = &s.population.?.herd;
     const data = s.catalog.?.data();
-    const size: f64 = @floatFromInt(p.size);
+    const size: f64 = @floatFromInt(@popCount(group.members));
     var eye = v.origin;
     eye.y += 1.6;
     var view = park.guests.ExhibitView{
@@ -352,28 +394,33 @@ pub fn watchParty(s: *Simulation, p: *Party, at: i32, lot: u32, elapsed: u8) !vo
         const code = view.look(map, id, d, observation, point(d.x, d.y, d.z), &args);
         if (d.has(sp.CARNIVORE)) meat += view.gain - before;
         if (code == 0) continue;
-        const first = code & 4 != 0 and try s.visits.glances.observe(s.allocator, p, species, elapsed);
-        if (first) {
+        const known = p.hasSeen(species);
+        const first = if (code & 4 != 0) try s.visits.glances.credit(s.allocator, p, species, elapsed, group.members) else 0;
+        if (!known and first != 0) {
             s.visits.stats.views += 1;
             s.events.emit(.{ .kind = .sighting, .tick = s.time.tick, .subject = p.leader(), .value = serial, .detail = def.id });
         }
-        for (p.people()) |*person| {
+        for (p.people(), 0..) |*person, index| {
+            if (group.members & memberBit(index) == 0) continue;
+            const observed = s.visits.glances.count(p, index);
             const n = s.visits.feedback.note(person.handle.index);
             if (code & 1 != 0) n.record(.dead_dino);
             if (code & 2 != 0) n.record(.sick_dino);
             if (code & 8 != 0) n.record(.unhappy_dino);
-            if (first and person.taste == .learner) reward(p, person, n, 0.05);
-            if (code & 0x70 != 0) moment(p, person, n, serial, show.?, s.time.tick);
+            if (first & memberBit(index) != 0 and person.taste == .learner) reward(observed, person, n, 0.05);
+            if (code & 0x70 != 0) moment(observed, person, n, serial, show.?, s.time.tick);
         }
     }
-    for (p.people()) |*person| {
+    for (p.people(), 0..) |*person, index| {
+        if (group.members & memberBit(index) == 0) continue;
+        const observed = s.visits.glances.count(p, index);
         const n = s.visits.feedback.note(person.handle.index);
         n.obscured += view.obscured / size;
         n.clear += view.clear / size;
         const prefs = dietWeights(person.taste);
         const gain = prefs[0] * meat + prefs[1] * (view.gain - meat);
-        const room = @max(0, 1 - person.mood.excitement / ceiling(p, n));
-        reward(p, person, n, 0.012 * gain * v.bonus * seconds * room);
+        const room = @max(0, 1 - person.mood.excitement / ceiling(observed, n));
+        reward(observed, person, n, 0.012 * gain * v.bonus * seconds * room);
     }
 }
 
@@ -391,29 +438,33 @@ pub fn witness(s: *Simulation) void {
         const target = point(w.kill_x, map.heightAt(w.kill_x, w.kill_z) + 1, w.kill_z);
         for (s.visits.parties.items) |*p| {
             if (p.phase == .assisted or p.exiting()) continue;
-            const row = p.members[0].row(&s.visitors);
             const post = (p.phase == .serving or p.phase == .riding) and (p.goal.service == .view or p.goal.service == .tour);
-            if (!post and row[g.STATE] != g.S_RIDE and g.int(row[g.FLAGS]) & g.HIDDEN != 0) continue;
-            const v = location(s, p, @import("visitor_people.zig").cell(s, p), if (post) p.goal.lot else 0) orelse continue;
-            const dx = target.x - v.origin.x;
-            const dy = target.y - v.origin.y;
-            const dz = target.z - v.origin.z;
-            if (dx * dx + dy * dy + dz * dz > v.range * v.range) continue;
-            var eye = v.origin;
-            eye.y += 1.6;
-            if (map.sight(eye, target) < 0.5) continue;
-            for (p.people()) |*person| {
-                const n = s.visits.feedback.note(person.handle.index);
-                switch (person.taste) {
-                    .thrill => {
-                        n.saw_kill = true;
-                        reward(p, person, n, 0.2);
-                    },
-                    .nature, .family => {
-                        n.upset = true;
-                        person.mood.excitement = @max(0, person.mood.excitement - 0.25);
-                    },
-                    .learner => moment(p, person, n, @intFromFloat(d.number), .hunt, s.time.tick),
+            var groups: [records.max_party]Viewers = undefined;
+            const at = @import("visitor_people.zig").cell(s, p);
+            for (observers(s, p, at, if (post) p.goal.lot else 0, &groups)) |group| {
+                const v = group.v;
+                const dx = target.x - v.origin.x;
+                const dy = target.y - v.origin.y;
+                const dz = target.z - v.origin.z;
+                if (dx * dx + dy * dy + dz * dz > v.range * v.range) continue;
+                var eye = v.origin;
+                eye.y += 1.6;
+                if (map.sight(eye, target) < 0.5) continue;
+                for (p.people(), 0..) |*person, index| {
+                    if (group.members & memberBit(index) == 0) continue;
+                    const observed = s.visits.glances.count(p, index);
+                    const n = s.visits.feedback.note(person.handle.index);
+                    switch (person.taste) {
+                        .thrill => {
+                            n.saw_kill = true;
+                            reward(observed, person, n, 0.2);
+                        },
+                        .nature, .family => {
+                            n.upset = true;
+                            person.mood.excitement = @max(0, person.mood.excitement - 0.25);
+                        },
+                        .learner => moment(observed, person, n, @intFromFloat(d.number), .hunt, s.time.tick),
+                    }
                 }
             }
         }
@@ -601,11 +652,11 @@ test "show excitement reflects age, taste and the ninety second memory of each a
         m.taste = .family;
         var note = Memory{};
         const first = 0.08 * 1.6 * factor;
-        moment(&p, m, &note, 1, .newborn, 1);
+        moment(p.observed(), m, &note, 1, .newborn, 1);
         try t.expectApproxEqAbs(first, m.mood.excitement, 1e-12);
-        moment(&p, m, &note, 1, .newborn, 90 * HZ);
+        moment(p.observed(), m, &note, 1, .newborn, 90 * HZ);
         try t.expectApproxEqAbs(first, m.mood.excitement, 1e-12);
-        moment(&p, m, &note, 1, .newborn, 90 * HZ + 1);
+        moment(p.observed(), m, &note, 1, .newborn, 90 * HZ + 1);
         try t.expectApproxEqAbs(first * 1.35, m.mood.excitement, 1e-12);
     }
 }
