@@ -16,8 +16,8 @@
     "src/presentation/residents.zig",
     "src/presentation/occupants.zig",
     "src/ui/management/roster_people.zig",
-    "docs/engine-mechanics.md",
-    "tests/operations.sh"
+    "tests/operations.sh",
+    "docs/engine-changes.md"
   ],
   "risk": "saves"
 }
