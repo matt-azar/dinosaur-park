@@ -5,10 +5,14 @@ driver, collision response, dispatch and simulation are from the same revision.
 The old solver is the parent of the initial clearance-cache change.
 """
 import argparse
+import os
+import re
 from pathlib import Path
+from statistics import median
 import subprocess
 
-OLD = "0b54e3e4^"
+OLD = "0b54e3e431f63cba487c865b9fab6eed05b70c99^"
+MODES = ("old", "exact", "double", "triple")
 ROUTE = "src/game/vehicles/vehicle_route.zig"
 CLEAR = "src/game/vehicles/vehicle_clearance.zig"
 HEADER = "fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, path: *walk.Path, leg: Leg) !bool {"
@@ -92,17 +96,25 @@ def prepare(dest, revision):
     end = source.index("\n    }", start) + len("\n    }")
     sweep = source[start:end]
     extra = []
+    clearance = dest / CLEAR
     for name, factor in (("double", 2), ("triple", 3)):
         method = "sweepTruck" + name.title()
         coarse = replace(sweep, "move / BODY_STEP", f"move / (BODY_STEP * {factor})")
         extra.append(replace(coarse, "fn sweepAmong(", f"fn {method}("))
-        clearance = dest / CLEAR
         file = f"clearance_{name}.zig"
-        clearance.with_name(file).write_text(clearance.read_text().replace(".sweepAmong(", f".{method}("))
+        checks, oracle = clearance.read_text().split("fn fullSweep(")
+        if checks.count(".sweepAmong(") != 2:
+            raise ValueError("Check the turn and straight sweep calls against this revision")
+        clearance.with_name(file).write_text(checks.replace(".sweepAmong(", f".{method}(")
+                                             + "fn fullSweep(" + oracle)
         route.with_name(f"route_{name}.zig").write_text(
             instrument(replace(current, "vehicle_clearance.zig", file), name))
     kernel.write_text(source[:end] + "\n" + "\n".join(extra) + source[end:])
 
+    # The matrix uses the unsplit, unmodified kernel sweep as its reference.
+    clearance.write_text(replace(clearance.read_text(), "fn fullSweep(", "pub fn fullSweep("))
+    matrix = Path(__file__).with_name("truck_clearance.zig")
+    (dest / "src/truck_clearance.zig").write_text(matrix.read_text())
     (dest / "src/truck_probe.zig").write_text(PROBE)
     (dest / "src/measure.zig").write_text(
         'pub const truck_probe = @import("truck_probe.zig");\n'
@@ -114,12 +126,74 @@ def prepare(dest, revision):
                             + main + "\n    truck_probe.init(init);"))
 
 
+def replay(dest, exe, save):
+    # Each solver runs once in each position and follows every other solver once.
+    orders = ((0, 1, 3, 2), (1, 2, 0, 3), (2, 3, 1, 0), (3, 0, 2, 1))
+    dest.mkdir()
+    for i, order in enumerate(orders + orders[::-1], 1):
+        for index in order:
+            mode = MODES[index]
+            with (dest / f"{i:02}-{mode}.log").open("x") as log:
+                subprocess.run([exe, save, "--threads", "1", "--warmup", "2", "--ticks", "1450"],
+                               env=dict(os.environ, TRUCK_MODE=mode), stdout=log,
+                               stderr=subprocess.STDOUT, check=True)
+
+
+def check(dest):
+    reference = None
+    samples = {mode: [] for mode in MODES}
+    for path in sorted(dest.glob("*.log")):
+        events, times, digests = [], [], []
+        mode = None
+        for line in path.read_text().splitlines():
+            if line.startswith("DIGEST "):
+                if not re.fullmatch(r"DIGEST tick=\d+ sha256=[0-9a-f]{64}", line):
+                    raise ValueError(f"Invalid digest in {path}")
+                digests.append(line)
+            if line.startswith("TRUCK "):
+                _, variant, *pairs = line.split()
+                if variant not in MODES or (mode is not None and mode != variant):
+                    raise ValueError(f"Mixed solver modes in {path}")
+                mode = variant
+                fields = dict(pair.split("=", 1) for pair in pairs)
+                times.append(int(fields.pop("ns")) / 1e6)
+                if (fields.keys() != {"tick", "expanded", "goal", "home", "found", "parking", "cells", "sha256"}
+                        or not re.fullmatch("[0-9a-f]{64}", fields["sha256"])):
+                    raise ValueError(f"Missing or invalid route data in {path}")
+                events.append(fields)
+        if not events or len(digests) != 1 or min(times) <= 0:
+            raise ValueError(f"Missing truck searches, times or final digest in {path}")
+        if reference is None:
+            reference = events, digests
+        if reference != (events, digests):
+            raise ValueError(f"Route, parking, expansion count or replay digest changed in {path}")
+        samples[mode].append(times)
+    if not samples["old"] or len({len(s) for s in samples.values()}) != 1:
+        raise ValueError("Expected equal numbers of old, exact, double and triple replays")
+    print("Matching replays per mode", len(samples["old"]), reference[1][0])
+    print("Median search time in ms")
+    print("tick leg expanded", *MODES)
+    for i, event in enumerate(reference[0]):
+        leg = "return" if event["home"] == "true" else "dispatch"
+        print(event["tick"], leg, event["expanded"],
+              *(f"{median(row[i] for row in runs):.3f}" for runs in samples.values()))
+    print("Median sum per replay", *(f"{median(map(sum, runs)):.3f}" for runs in samples.values()))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path, help="new directory outside the checkout")
-    parser.add_argument("--revision", default="HEAD")
+    parser.add_argument("directory", type=Path, help="snapshot or replay log directory")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--revision", help="extract this revision into a new directory (default HEAD)")
+    actions.add_argument("--replay", nargs=2, metavar=("EXE", "SAVE"), help="run 8 replays per mode and check the logs")
+    actions.add_argument("--check", action="store_true", help="verify and summarize existing replay logs")
     args = parser.parse_args()
-    commit = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
-                                      args.revision + "^{commit}"], text=True).strip()
-    prepare(args.directory, commit)
-    print("Prepared", commit, "in", args.directory)
+    if args.replay or args.check:
+        if args.replay:
+            replay(args.directory, *args.replay)
+        check(args.directory)
+    else:
+        commit = subprocess.check_output(["git", "rev-parse", "--verify", "--end-of-options",
+                                          (args.revision or "HEAD") + "^{commit}"], text=True).strip()
+        prepare(args.directory, commit)
+        print("Prepared", commit, "in", args.directory)
