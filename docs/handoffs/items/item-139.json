@@ -12,5 +12,10 @@
   "owner": "Codex@mjapc",
   "paths": [
     "docs/perf/mjapc-showcase.md"
-  ]
+  ],
+  "next": "Record differential results and reproduction instructions",
+  "checkpoint": {
+    "revision": "425b21e574379d264c5cd04eac63fef2c365b475",
+    "checks": "23 ReleaseFast runs, 67 timed sweeps and 14904 frames verified on Intel UHD. Low opening 22.3 FPS."
+  }
 }
