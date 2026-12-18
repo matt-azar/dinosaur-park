@@ -180,7 +180,7 @@ fn fly(self: *Routine, dt: f64) void {
         }
         diverted = true;
     }
-    d.y = g.roadY(d.x, d.z);
+    d.y = surface(m, d.x, d.z);
     d.speed = 0;
     carry(self, true);
     a.carry = 0;
@@ -194,6 +194,64 @@ fn fly(self: *Routine, dt: f64) void {
     p.think = 0;
 }
 
+fn surface(m: *const park.map.Map, x: f64, z: f64) f64 {
+    const floor = m.roadY(x, z);
+    const cell = m.cellOf(x, z);
+    return if (m.isWater(cell.x, cell.z)) @max(floor, m.water_level) else floor;
+}
+
+// A flyer forced down over open water rests on the surface. Don't grant
+// a walking lease on wake-up: a walking step conforms to the lake bed.
+pub fn afloat(self: *Routine) bool {
+    if (self.region >= 0 or !flies(self)) return false;
+    const m = self.g.m;
+    const c = m.cellOf(self.d.x, self.d.z);
+    return m.isWater(c.x, c.z) and !m.isBridge(c.x, c.z);
+}
+
+fn leaveWater(self: *Routine) void {
+    const p = self.plan;
+    const d = self.d;
+    const m = self.g.m;
+    d.y = surface(m, d.x, d.z);
+    d.speed = 0;
+    if (p.wild.air.check > 0) return;
+    p.wild.air.check = 4;
+    // Prefer the bank of the animal's own exhibit. A wild flyer uses the
+    // main island. Revisit the banks if the player floods the entire map.
+    const home = p.home;
+    const pen = if (home >= 0 and !p.wild.loose and !self.turn.batch.kernel.env.reserve)
+        m.regionAt(@rem(home, m.n), @divTrunc(home, m.n))
+    else
+        -1;
+    const region = m.regionInfo(if (pen >= 0) pen else m.regionLargest()) orelse return;
+    var best: f64 = std.math.inf(f64);
+    var bank: ?i32 = null;
+    var shapes: [3]park.map.Shape = undefined;
+    const body = behavior.straightBody(d, &shapes);
+    // A bank may be entirely lined with trees or backed by a fence.
+    // Only then search the interior of the same region.
+    for ([_][]const i32{ region.shore, region.cells }) |sites| {
+        for (sites) |tile| {
+            const x = @rem(tile, m.n);
+            const z = @divTrunc(tile, m.n);
+            if (!open(m, x, z)) continue;
+            const point = m.cellCenter(x, z);
+            const dx = point.x - d.x;
+            const dz = point.z - d.z;
+            const dist = dx * dx + dz * dz;
+            if (dist >= best) continue;
+            if (!m.bodyFits(point.x, point.z, std.math.atan2(dx, dz), body, park.map.BODY_ALL)) continue;
+            best = dist;
+            bank = tile;
+        }
+        if (bank != null) break;
+    }
+    const goal = bank orelse return;
+    pause(p, d, .idle, 0);
+    begin(self, goal, .none);
+}
+
 pub fn step(self: *Routine, dt: f64) bool {
     const w = &self.plan.wild;
     if (!w.airborne and !flies(self)) return false;
@@ -203,6 +261,10 @@ pub fn step(self: *Routine, dt: f64) bool {
     if (w.foray >= 0) a.away = @min(120, a.away + dt);
     if (w.airborne) {
         fly(self, dt);
+        return true;
+    }
+    if (afloat(self)) {
+        leaveWater(self);
         return true;
     }
     if (w.water.poor > 0 and self.d.hunger > 0.6 and canLeave(self) and self.rng.float() < dt / 120) {
@@ -376,19 +438,20 @@ pub fn falling(b: *Batch, i: usize, dt: f64) void {
     d.z = std.math.clamp(d.z + v[2] * dt, 0, edge);
     d.y += v[1] * dt;
     const cell = m.cellOf(d.x, d.z);
-    const floor = m.roadY(d.x, d.z);
-    const contact = if (m.isWater(cell.x, cell.z)) @max(floor, m.water_level) else floor;
+    const contact = surface(m, d.x, d.z);
     const landed = d.y <= contact + 0.05;
     if (landed) {
-        const near = m.nearestWalkable(cell.x, cell.z, 4);
-        if (m.inBounds(near.x, near.z)) {
-            const pt = m.cellCenter(near.x, near.z);
-            if (an.hyp(d.x - pt.x, d.z - pt.z) > 1.5) {
-                d.x = pt.x;
-                d.z = pt.z;
+        if (!m.isWater(cell.x, cell.z)) {
+            const near = m.nearestWalkable(cell.x, cell.z, 4);
+            if (m.inBounds(near.x, near.z)) {
+                const pt = m.cellCenter(near.x, near.z);
+                if (an.hyp(d.x - pt.x, d.z - pt.z) > 1.5) {
+                    d.x = pt.x;
+                    d.z = pt.z;
+                }
             }
         }
-        d.y = m.roadY(d.x, d.z);
+        d.y = surface(m, d.x, d.z);
         d.speed = 0;
     }
     var turn = behavior.Turn{ .batch = b };

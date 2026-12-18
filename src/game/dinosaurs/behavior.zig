@@ -135,7 +135,7 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
         }
         var routine = Routine.init(&turn, id, kernel.dino_region.items[id], tick);
         try routine.live(due[i + 1]);
-        if (routine.plan.wild.airborne or water.moving(d)) {
+        if (routine.plan.wild.airborne or water.moving(d) or flight.afloat(&routine)) {
             d.lease = 0;
             continue;
         }

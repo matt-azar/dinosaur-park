@@ -35,6 +35,8 @@ Critics' Week exposed an unattended win in Zig. Guests were repeatedly buying at
 
 A separate reference run hired contractors at ticks 3,024 and 7,704 and won at tick 10,176 with 30 reviews at 4.170. The different breakdown schedules make the contractor run a control for guest response. The paid routes were repeated in Zig with one worker running continuously and four workers restoring a midgame save, the tick before success and the first winning tick. All events and final checkpoint bytes agreed.
 
+An integration run reproduced a second dart hitting water on the near side of Jessica. The head was 1.10 m below water over an inlet 2.75 m deep. Flight._fall in 0.3.1 checks the surface, then Flight.land assigns the road height or moves to a nearby tile. A forced water landing now keeps its coordinates and uses the water surface. Both the full second dose and pickup run and a separate bank landing with a sleeping checkpoint passed. The latter wakes, flies to an open dry tile and touches down.
+
 ## Choices made
 
 Scored exercises keep the original budget constraints. Normal parks and practice games keep the loan controls. Exercises can continue after scoring. Missions stay outside the park save list. Best mission times belong to the profile. The pinball table and solitaire game are Zig additions.

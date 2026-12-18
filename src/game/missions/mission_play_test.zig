@@ -86,6 +86,11 @@ test "win-retry a darted Jessica starts the pickup clock in flight, stays asleep
     }
     try t.expectEqual(120 * HZ - descent, st.remaining);
     try t.expect(!p.wild.airborne and descent > HZ);
+    // This crossing ends in a deep inlet. A second shot on waking must
+    // have a real target above the water, not just a marker on the map.
+    const sea = &park.world.get().map;
+    try t.expect(sea.roadY(d.x, d.z) < sea.water_level - 2);
+    try t.expectApproxEqAbs(sea.water_level, d.y, 0.001);
     try t.expectEqual(.none, p.impact.fall);
     try t.expectEqual(park.animals.DS.DS_SLEEP, d.state);
     const before = d.health;
@@ -120,6 +125,66 @@ test "win-retry a darted Jessica starts the pickup clock in flight, stays asleep
     try t.expectEqual(.won, st.status);
     try t.expect(d.has(park.spatial.CARRIED));
     try t.expect(scenario.marker(s) == null);
+}
+
+test "win-retry a flyer wakes afloat after reload and flies to a dry bank without a sideways jump" {
+    const flight = @import("../wildlife/wild_flight.zig");
+    const ai = @import("../dinosaurs/behavior.zig");
+    var game = try Fixture.init(.stray, false);
+    defer game.deinit();
+    const s = &game.s;
+    try s.submit(.{ .scenario = .begin });
+    while (mission.hunters(s).nearest) |hunter| try t.expect(try s.population.?.remove(&s.visitors, hunter));
+    const i = s.scenario.subject.?.index;
+    const m = &park.world.get().map;
+    const info = m.regionInfo(m.regionLargest()).?;
+    const wet = outer: for (info.shore) |bank| {
+        for ([_]i64{ bank + 1, bank - 1, bank + m.n, bank - m.n }) |j| {
+            const x = @rem(j, m.n);
+            const z = @divTrunc(j, m.n);
+            if (!m.isWater(x, z) or m.isBridge(x, z)) continue;
+            const point = m.cellCenter(x, z);
+            if (point.y < m.water_level - 0.05) break :outer point;
+        }
+    } else return error.MissingBank;
+    {
+        const b = &s.population.?.herd;
+        const d = b.kernel.dinoRow(i);
+        const p = &b.plans[i];
+        cruise(s, i);
+        d.x = wet.x;
+        d.y = m.water_level + 0.01;
+        d.z = wet.z;
+        ai.pause(p, d, .sleep, 1);
+        p.impact.fall = .drop;
+        flight.falling(b, i, @import("../../integration/clock.zig").TICK);
+        try t.expect(!p.wild.airborne);
+        try t.expectEqual(wet.x, d.x);
+        try t.expectEqual(wet.z, d.z);
+        try t.expectApproxEqAbs(m.water_level, d.y, 0.001);
+    }
+    try s.step();
+    try game.restart();
+    const herd = &s.population.?.herd;
+    const p = &herd.plans[i];
+    const d = herd.kernel.dinoRow(i);
+    try t.expectApproxEqAbs(m.water_level, d.y, 0.001);
+    for (0..3 * HZ) |_| {
+        try s.step();
+        if (p.wild.airborne) break;
+        try t.expectApproxEqAbs(m.water_level, d.y, 0.001);
+    }
+    try t.expect(p.wild.airborne);
+    const goal = p.wild.air.goal;
+    try t.expect(m.isWalkable(@rem(goal, m.n), @divTrunc(goal, m.n)));
+    try t.expect(!m.isWater(@rem(goal, m.n), @divTrunc(goal, m.n)));
+    for (0..30 * HZ) |_| {
+        try s.step();
+        if (!p.wild.airborne) break;
+    }
+    try t.expect(!p.wild.airborne);
+    const arrived = m.cellOf(d.x, d.z);
+    try t.expect(m.isWalkable(arrived.x, arrived.z) and !m.isWater(arrived.x, arrived.z));
 }
 
 test "win-retry the hidden owner waits through an empty bolt and can fire a second magazine" {
