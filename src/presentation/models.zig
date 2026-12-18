@@ -815,7 +815,8 @@ pub const Library = struct {
         const eye = self.view.eye;
         const dx = eye[0] - base[0];
         const dz = eye[2] - base[2];
-        if (dx * dx + dz * dz < 0.85 * 0.85 and eye[1] >= base[1] - 0.15 and eye[1] < base[1] + 2.15 * style.scale[1]) return;
+        const near: f32 = if (style.look[1] >= @import("occupants.zig").beside_camera) 0.36 else 0.85;
+        if (dx * dx + dz * dz < near * near and eye[1] >= base[1] - 0.15 and eye[1] < base[1] + 2.15 * style.scale[1]) return;
         const sphere = bounds.Sphere{ .center = base, .radius = 3 };
         if (self.view.sees(sphere)) {
             // Indoor visitors have no distance cache and keep full detail.

@@ -79,7 +79,8 @@ void main() {
 #endif
     // A walker can pass through the lens in a crowd. Clear only
     // fragments at arm's length, leaving the rest of the figure lit.
-    if (kind == 2u && dot(toEye,toEye) < 1.21) {
+    // Bit 10 marks the seated crew next to the owner (occupants.zig).
+    if (kind == 2u && dot(toEye,toEye) < 1.21 && (int(look.y) & 1024) == 0) {
         float keep = smoothstep(0.24,1.21,dot(toEye,toEye));
         if (fract(52.9829189 * fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715)))) >= keep) discard;
     }

@@ -70,6 +70,11 @@ fn dialPoint(center: Vec, fraction: f32, radius: f32) Vec {
 
 fn speedometer(mesh: *geo.Mesh, dash: Vec, role: Role, velocity: f32) !void {
     const face = geo.add(dash, .{ 0.34, 0.063, -0.168 });
+    const top: f32 = @floatCast(@import("../game/player/owner_motor.zig").Car.of(role).top);
+    try gauge(mesh, face, @abs(velocity) / top);
+}
+
+fn gauge(mesh: *geo.Mesh, face: Vec, reading: f32) !void {
     const normal: Vec = .{ 0, 0.28, -0.96 };
     const rim = geo.sub(face, geo.mul(normal, 0.004));
     try mesh.tube(geo.sub(face, geo.mul(normal, 0.12)), rim, 0.074, 0.091, 24, 0x393934);
@@ -82,9 +87,8 @@ fn speedometer(mesh: *geo.Mesh, dash: Vec, role: Role, velocity: f32) !void {
         const length: f32 = if (i % 5 == 0) 0.019 else 0.011;
         try mesh.tube(dialPoint(marks, f, 0.071 - length), dialPoint(marks, f, 0.071), 0.0025, 0.0025, 4, 0xe7d8b4);
     }
-    const top: f32 = @floatCast(@import("../game/player/owner_motor.zig").Car.of(role).top);
     const pin = geo.add(dial, geo.mul(normal, 0.008));
-    try mesh.tube(pin, dialPoint(pin, @min(@abs(velocity) / top, 1), 0.058), 0.005, 0.0015, 5, 0xe97c48);
+    try mesh.tube(pin, dialPoint(pin, std.math.clamp(reading, 0, 1), 0.058), 0.005, 0.0015, 5, 0xe97c48);
     try mesh.tube(dial, geo.add(pin, geo.mul(normal, 0.005)), 0.012, 0.009, 10, 0xc9b997);
 }
 
@@ -103,6 +107,17 @@ pub fn draw(mesh: *geo.Mesh, role: Role, chassis: Mat, steering: f32, velocity: 
         const height = w[1] - w[0];
         try mesh.tube(geo.local(dash, yaw, .{ side, 0, 0 }), geo.local(dash, yaw, .{ side, height, -height * 0.38 }), 0.052, 0.045, 8, trim);
     }
+    // A continuous headliner hides the exterior roof's one-sided surfaces
+    // when the driver glances across the top of the passenger window.
+    const front = w[3] - 0.38 * (w[1] - w[0]);
+    const span = front - w[2] + 0.09;
+    const middle = front + 0.04 - span / 2;
+    try mesh.box(.{ 0, w[1] + 0.014, middle }, .{ 1.73, 0.04, span }, 0, trim);
+    try mesh.box(.{ 0, w[1] - 0.018, front }, .{ 1.58, 0.037, 0.072 }, 0, rubber);
+    for ([_]f32{ -1, 1 }) |sign| {
+        try mesh.box(.{ sign * 0.764, w[1] - 0.014, middle }, .{ 0.060, 0.056, span }, 0, rubber);
+        try mesh.box(.{ sign * 0.789, w[0] + 0.01, middle }, .{ 0.061, 0.055, span }, 0, trim);
+    }
     try speedometer(mesh, dash, role, velocity);
     const hub = geo.local(dash, yaw, .{ 0.34, -0.048, -0.34 });
     try mesh.tube(hub, geo.local(hub, yaw, .{ 0, -0.035, 0.09 }), 0.055, 0.044, 14, rubber);
@@ -113,12 +128,99 @@ pub fn draw(mesh: *geo.Mesh, role: Role, chassis: Mat, steering: f32, velocity: 
         if (i % 8 == 0 and i < 24) try mesh.tube(hub, at, 0.024, 0.013, 6, trim);
         last = at;
     }
+    place(mesh, first, chassis);
+}
+
+fn place(mesh: *geo.Mesh, first: usize, chassis: Mat) void {
     var rotation = chassis;
     @memset(rotation[12..15], 0);
     for (mesh.vertices.items[first..]) |*v| {
         v.pos = point(chassis, v.pos);
         v.normal = point(rotation, v.normal);
     }
+}
+
+// The exterior canopy is solid. Build the inner shell around the original
+// pilot eye, leaving the center and lower corners clear for sling work.
+fn instrumentPoint(position: Vec, x: f32, y: f32) Vec {
+    return geo.add(position, .{ x, 0.96 * y, 0.28 * y });
+}
+
+fn attitude(mesh: *geo.Mesh, face: Vec, tilt: Tilt) !void {
+    const normal: Vec = .{ 0, 0.28, -0.96 };
+    const rim = geo.sub(face, geo.mul(normal, 0.007));
+    try mesh.tube(geo.sub(face, geo.mul(normal, 0.10)), rim, 0.082, 0.103, 24, 0x24302e);
+    try mesh.tube(rim, face, 0.102, 0.096, 24, 0xb5b49c);
+    const center = geo.add(face, geo.mul(normal, 0.002));
+    const bank = std.math.clamp(tilt.roll, -0.6, 0.6);
+    const shift = std.math.clamp(tilt.pitch * 0.18, -0.055, 0.055);
+    const sn = @sin(bank);
+    const cs = @cos(bank);
+    const radius = 0.087;
+    // Rotate the sky and earth opposite the cabin. Clip each chord to the
+    // circular face so a bank or climb never paints over the bezel.
+    var last: [2]Vec = undefined;
+    for (0..17) |k| {
+        const h = @as(f32, @floatFromInt(k)) / 8 - 1;
+        const y = shift + h * (radius - std.math.sign(h) * shift);
+        const width = @sqrt(@max(0, radius * radius - y * y));
+        const edge = [2]Vec{
+            instrumentPoint(center, sn * y - cs * width, cs * y + sn * width),
+            instrumentPoint(center, sn * y + cs * width, cs * y - sn * width),
+        };
+        const tone: u32 = if (k <= 8) 0x966841 else 0x5a98a5;
+        if (k > 1) try mesh.tri(last[0], edge[0], last[1], tone);
+        if (k > 0 and k < 16) try mesh.tri(last[1], edge[0], edge[1], tone);
+        last = edge;
+    }
+    const marker = geo.add(center, geo.mul(normal, 0.006));
+    for ([_]f32{ -1, 1 }) |side| {
+        try mesh.tube(instrumentPoint(marker, side * 0.067, 0), instrumentPoint(marker, side * 0.018, 0), 0.003, 0.003, 5, 0xffd079);
+        try mesh.tube(instrumentPoint(marker, side * 0.018, 0), instrumentPoint(marker, 0, -0.009), 0.003, 0.003, 5, 0xffd079);
+    }
+}
+
+pub fn flight(mesh: *geo.Mesh, base: Vec, yaw: f32, tilt: Tilt, speed: f32, height: f32) !void {
+    const first = mesh.vertices.items.len;
+    const trim = 0x344842;
+    const seal = 0x232a29;
+    const brass = 0xbe9b5a;
+    // Continuous brow, side sills and rear bulkhead. Short stays around
+    // each side pane put the upright outside the middle of the windscreen.
+    try mesh.box(.{ 0, 2.203, 1.06 }, .{ 1.78, 0.10, 1.72 }, 0, trim);
+    try mesh.box(.{ 0, 2.148, 1.895 }, .{ 1.60, 0.034, 0.105 }, 0, seal);
+    try mesh.box(.{ 0, 1.39, 0.238 }, .{ 1.78, 1.57, 0.08 }, 0, trim);
+    try mesh.box(.{ 0, 0.62, 1.23 }, .{ 1.74, 0.16, 2.04 }, 0, seal);
+    for ([_]f32{ -1, 1 }) |sign| {
+        const post: Vec = .{ sign * 0.70, 1.035, 2.197 };
+        const brow: Vec = .{ sign * 0.73, 2.16, 1.91 };
+        const rear: Vec = .{ sign * 0.85, 1.045, 0.43 };
+        const ridge: Vec = .{ sign * 0.863, 2.16, 0.43 };
+        try mesh.tube(post, brow, 0.048, 0.037, 9, trim);
+        try mesh.tube(geo.add(post, .{ 0, 0, -0.027 }), geo.add(brow, .{ 0, 0, -0.027 }), 0.032, 0.028, 7, seal);
+        try mesh.tube(brow, ridge, 0.044, 0.058, 8, trim);
+        try mesh.tube(rear, ridge, 0.061, 0.062, 8, seal);
+        try mesh.tube(rear, post, 0.052, 0.049, 8, trim);
+        try mesh.box(.{ sign * 0.841, 0.838, 1.22 }, .{ 0.10, 0.47, 1.91 }, 0, trim);
+        try mesh.box(.{ sign * 0.781, 0.955, 1.23 }, .{ 0.03, 0.028, 0.25 }, 0, brass);
+        try mesh.box(.{ sign * 0.52, 0.816, 1.01 }, .{ 0.42, 0.31, 0.73 }, 0, seal);
+        try mesh.box(.{ sign * 0.52, 1.276, 0.683 }, .{ 0.42, 0.82, 0.134 }, 0, seal);
+    }
+    try mesh.box(.{ 0, 1.117, 2.166 }, .{ 0.87, 0.507, 0.214 }, 0, trim);
+    try mesh.box(.{ 0, 1.361, 2.115 }, .{ 0.91, 0.04, 0.32 }, 0, seal);
+    try mesh.box(.{ 0, 1.116, 2.054 }, .{ 0.84, 0.417, 0.02 }, 0, 0x303737);
+    try mesh.box(.{ 0, 1.109, 2.040 }, .{ 0.81, 0.009, 0.015 }, 0, brass);
+    try gauge(mesh, .{ 0.225, 1.245, 2.002 }, speed / 32);
+    try attitude(mesh, .{ 0, 1.245, 2.002 }, tilt);
+    try gauge(mesh, .{ -0.225, 1.245, 2.002 }, height / 140);
+    for (0..6) |i| {
+        const x = @as(f32, @floatFromInt(i)) * 0.124 - 0.31;
+        try mesh.tube(.{ x, 1.047, 2.045 }, .{ x, 1.047, 2.021 }, 0.028, 0.023, 8, seal);
+        const tip: Vec = .{ x, 1.067, 1.99 };
+        try mesh.tube(.{ x, 1.047, 2.02 }, tip, 0.006, 0.005, 6, 0xc3b9a9);
+        try mesh.tube(tip, geo.add(tip, .{ 0, 0.006, -0.01 }), 0.011, 0.01, 6, if (i == 0) 0xba4c2b else 0xb8bda3);
+    }
+    place(mesh, first, tilt.matrix(base, yaw));
 }
 
 test "both truck eyes sit inside the windscreen opening" {
@@ -164,4 +266,67 @@ test "cockpit truck dials sweep left to right below the windshield" {
     }
     try t.expect(dialPoint(@splat(0), 0, 1)[0] > 0.8);
     try t.expect(dialPoint(@splat(0), 1, 1)[0] < -0.8);
+}
+
+fn hitsCab(mesh: *const geo.Mesh, origin: Vec, direction: Vec) bool {
+    const vertices = mesh.vertices.items;
+    var i: usize = 0;
+    while (i < vertices.len) : (i += 3) {
+        const a = vertices[i].pos;
+        const u = geo.sub(vertices[i + 1].pos, a);
+        const v = geo.sub(vertices[i + 2].pos, a);
+        const cross = geo.cross(direction, v);
+        const det = geo.dot(u, cross);
+        if (@abs(det) < 1e-7) continue;
+        const offset = geo.sub(origin, a);
+        const x = geo.dot(offset, cross) / det;
+        if (x < 0 or x > 1) continue;
+        const other = geo.cross(offset, u);
+        const y = geo.dot(direction, other) / det;
+        if (y >= 0 and x + y <= 1 and geo.dot(other, v) / det > 0.01) return true;
+    }
+    return false;
+}
+
+test "cockpit pilot sees through the canopy and the instruments move with the aircraft" {
+    const t = std.testing;
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const start = eye(.helicopter, false);
+    try flight(&mesh, @splat(0), 0, .{}, 0, 0);
+    try t.expect(mesh.vertices.items.len < 12_000);
+    for ([_]f32{ 0, 0.72, -0.72, 1.46, -1.46 }) |bearing|
+        try t.expect(!hitsCab(&mesh, start, .{ @sin(bearing), -0.10, @cos(bearing) }));
+    try t.expect(hitsCab(&mesh, start, .{ 0, -0.72, 1 }));
+    try t.expect(hitsCab(&mesh, start, .{ 0, 1, 0 }));
+    for (mesh.vertices.items) |v| {
+        const dir = geo.sub(start, v.pos);
+        try t.expect(geo.dot(dir, dir) > 0.09);
+        try t.expectApproxEqAbs(@as(f32, 1), geo.dot(v.normal, v.normal), 1e-4);
+    }
+    const idle = try t.allocator.dupe(@TypeOf(mesh.vertices.items[0]), mesh.vertices.items);
+    defer t.allocator.free(idle);
+    mesh.clear();
+    try flight(&mesh, @splat(0), 0, .{}, 32, 140);
+    var changed: usize = 0;
+    for (mesh.vertices.items, idle) |v, w| changed += @intFromBool(!std.meta.eql(v.pos, w.pos));
+    try t.expect(changed > 10);
+    mesh.clear();
+    try flight(&mesh, .{ 100, 120, 100 }, 0.8, .{ .pitch = 0.22, .roll = -0.25 }, 25, 110);
+    for (mesh.vertices.items) |v| try t.expectApproxEqAbs(@as(f32, 1), geo.dot(v.normal, v.normal), 1e-4);
+}
+
+test "cockpit truck headliners span the cab without covering the road" {
+    var mesh = geo.Mesh.init(std.testing.allocator);
+    defer mesh.deinit();
+    for ([_]Role{ .maintenance, .old_truck }) |role| {
+        mesh.clear();
+        try draw(&mesh, role, (Tilt{}).matrix(@splat(0), 0), 0, 0);
+        const driver = eye(role, false);
+        try std.testing.expect(!hitsCab(&mesh, driver, .{ 0, -0.1, 1 }));
+        for ([_]f32{ -0.6, 0, 0.6 }) |x| {
+            const origin: Vec = .{ x, driver[1], driver[2] };
+            try std.testing.expect(hitsCab(&mesh, origin, .{ 0, 1, 0 }));
+        }
+    }
 }

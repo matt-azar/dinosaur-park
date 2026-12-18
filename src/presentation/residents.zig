@@ -1007,7 +1007,6 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             if (!e.visible) continue;
             const aboard = sim.owner.vehicle != null and sim.owner.vehicle.?.eql(d.person);
             const inside = aboard and (sim.owner.first or (models != null and models.?.in_cab));
-            if (inside and e.role == .helicopter) continue; // Opaque canopy.
             var p = Pose{ .mesh = mesh, .base = dutyPosition(e, alpha), .yaw = dutyYaw(e, d) };
             var tilt = @import("cockpit.zig").Tilt{};
             if (aboard) {
@@ -1015,6 +1014,12 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
                 tilt = .of(body);
                 p.base = .{ f(body.base[0]), f(body.base[1]), f(body.base[2]) };
                 p.yaw = f(body.yaw);
+            }
+            if (inside and e.role == .helicopter) {
+                const terrain = &park.world.get().map;
+                const height = e.y - @max(terrain.water_level, terrain.groundY(e.x, e.z));
+                try @import("cockpit.zig").flight(mesh, p.base, p.yaw, tilt, f(std.math.hypot(e.vx, e.vz)), f(height));
+                continue;
             }
             if (models) |lib| {
                 const turning = e.role == .helicopter and (actor.flight.stage != .docked or @import("../game/vehicles/vehicle_manual.zig").active(sim, d.person));
