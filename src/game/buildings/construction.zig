@@ -133,7 +133,7 @@ pub fn restriction(s: *const Simulation, e: records.Entry, removing: bool) ?Hold
     if (removing and e.eggs[0] != null) return .eggs;
     if (tunnel.ownerInside(s, e) and (!removing or (s.owner.mode != .room and s.owner.mode != .deck) or
         s.story.talk != null or s.owner.until_morning != 0 or s.survival.life.asleep)) return .owner;
-    if (e.flight != null or s.ops.held(e.id)) return .occupied;
+    if (e.flight != null or s.ops.holdsSite(e.id, !removing)) return .occupied;
     const data = s.catalog.?.data();
     for (s.visits.parties.items) |*p| {
         if (removing and p.lodging == e.id) return .bookings;
@@ -188,6 +188,7 @@ pub fn planMove(s: *Simulation, req: Move, submit: bool) !void {
     next.rows.items[i].site = loc;
     if (b.kind == .dome or b.kind == .dome_entrance) tunnel.reconnect(&next, data);
     try commit(s, &draft, &next);
+    s.ops.moved(e.id);
     vacate(s, &next, e);
 }
 

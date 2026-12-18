@@ -245,3 +245,119 @@ test "shared balloon returns from a midflight save to the same paid field" {
     defer t.allocator.free(resumed);
     try t.expectEqualSlices(u8, after, resumed);
 }
+
+test "moving a ranger station keeps both parked jeeps in the new bays at the original quote" {
+    const garage = @import("../vehicles/vehicle_garage.zig");
+    const fixture = @import("../staff/operation_test.zig");
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const move = lots.Move{ .id = 29, .x = 84, .z = 49, .rotation = 3 };
+    const before = s.economy.?.cash;
+    const old = s.ops.at(29, 0).?.duty;
+    const prior = garage.forPost(s, old.post).?;
+    try lots.planMove(s, move, false);
+    try t.expect(prior.parked(s.population.?.registry.get(old.person).?));
+    try t.expectEqual(before, s.economy.?.cash);
+    try s.submit(.{ .relocate = move });
+    try t.expectEqual(before - 1500, s.economy.?.cash);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    for (0..2) |pass| {
+        if (pass != 0) try fixture.resumePark(s, saved);
+        try t.expectEqualDeep(old.person, s.ops.at(29, 0).?.duty.person);
+        for (0..2) |slot| {
+            const d = s.ops.at(29, @intCast(slot)).?.duty;
+            const jeep = s.population.?.registry.get(d.person).?;
+            const bay = garage.forPost(s, d.post) orelse return error.NoNewGarage;
+            try t.expect(!prior.parked(jeep));
+            try t.expect(bay.parked(jeep));
+        }
+    }
+}
+
+test "relocating the workshop during a call preserves the repair, worker, price and return bay across a save" {
+    const garage = @import("../vehicles/vehicle_garage.zig");
+    const fixture = @import("../staff/operation_test.zig");
+    const ops = @import("../staff/operations.zig");
+    const economy = @import("../economy/economy.zig");
+    const Stage = enum { reversing, dispatched, docking };
+    for ([_]Stage{ .reversing, .dispatched, .docking }) |stage| {
+        var f = try fixture.Park.init();
+        defer f.deinit();
+        const s = &f.s;
+        try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+        while (s.time.tick < 1800 and s.ops.orders.items[0].worker == null) try s.step();
+        const h = s.ops.orders.items[0].worker.?;
+        const order = s.ops.orders.items[0].id;
+        while (s.time.tick < 2700) {
+            const a = s.ops.find(h).?;
+            if (switch (stage) {
+                .reversing => a.garage.stage == .reversing and a.garage.through >= 2,
+                .dispatched => a.garage.stage == .none and a.duty.phase == .outbound,
+                .docking => a.garage.stage == .docking and a.garage.through >= 1,
+            }) break;
+            try s.step();
+        } else return error.MissedGarageTransition;
+        const move = lots.Move{ .id = 30, .x = 84, .z = 49, .rotation = 3 };
+        const cost = economy.moveCost(s.catalog.?.data(), s.buildings.get(30).?.kind);
+        const before = s.economy.?.cash;
+        const truck = s.population.?.registry.get(h).?.*;
+        try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 30 }));
+        try lots.planMove(s, move, false);
+        try t.expectEqualDeep(truck, s.population.?.registry.get(h).?.*);
+        try t.expectEqual(before, s.economy.?.cash);
+        try s.submit(.{ .relocate = move });
+        try t.expectEqual(before - @as(i64, @intCast(cost)), s.economy.?.cash);
+        const after = s.population.?.registry.get(h).?;
+        try t.expectEqual(truck.x, after.x);
+        try t.expectEqual(truck.z, after.z);
+        if (stage != .docking) try t.expectEqualDeep(h, s.ops.request(order).?.worker.?);
+        try ops.validate(s);
+        const saved = try s.checkpoint(t.allocator);
+        defer t.allocator.free(saved);
+        // End on the first return. A later census may dispatch a
+        // newly available mechanic on an independent inspection.
+        const limit = s.time.tick + 2500;
+        while (s.time.tick < limit and s.ops.find(h).?.duty.phase != .idle) try s.step();
+        const end = s.time.tick;
+        const digest = try s.digest(t.allocator);
+        try fixture.resumePark(s, saved);
+        try reach(s, end);
+        try t.expectEqualDeep(digest, try s.digest(t.allocator));
+        try t.expectEqual(1, s.ops.stats.repaired);
+        try t.expectEqual(0, s.ops.stats.expired);
+        try t.expectEqual(.idle, s.ops.find(h).?.duty.phase);
+        try t.expect(garage.parkedAtPost(s, h, s.population.?.registry.get(h).?));
+        try ops.validate(s);
+    }
+}
+
+test "a workshop dispatch follows a moving repair target instead of completing at the old door" {
+    const fixture = @import("../staff/operation_test.zig");
+    const ops = @import("../staff/operations.zig");
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    const id = s.ops.orders.items[0].id;
+    while (s.time.tick < 2300 and !s.ops.request(id).?.helped) try s.step();
+    const call = s.ops.request(id).?;
+    try t.expect(call.helped);
+    const h = call.worker.?;
+    const old = call.work.cell;
+    try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 6 }));
+    try s.submit(.{ .relocate = .{ .id = 6, .x = 51, .z = 26 } });
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try fixture.resumePark(s, saved);
+    try s.step();
+    const moved = s.ops.request(id) orelse return error.RepairLost;
+    try t.expectEqualDeep(h, moved.worker.?);
+    try t.expect(moved.work.cell != old and !moved.helped);
+    try t.expectEqual(0, s.ops.stats.repaired);
+    while (s.time.tick < 3600 and s.ops.request(id) != null) try s.step();
+    try t.expectEqual(1, s.ops.stats.repaired);
+    try t.expectEqual(0, s.ops.stats.expired);
+    try ops.validate(s);
+}

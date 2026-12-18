@@ -274,14 +274,43 @@ pub const Office = struct {
         return null;
     }
     pub fn held(self: *const Office, lot: u32) bool {
+        return self.holdsSite(lot, false);
+    }
+
+    /// A moved garage retains its roster and calls. Repair crews also
+    /// resolve their destination by lot ID whenever the road graph changes.
+    /// Removal must still leave every assigned worker and patient a home.
+    pub fn holdsSite(self: *const Office, lot: u32, moving: bool) bool {
         for (self.cases.rows.items) |*case|
             if (case.visit.clinic == lot and case.visit.treated_at != 0) return true;
         for (self.actors.items) |*worker| {
             const d = &worker.duty;
-            if (d.post.lot == lot and (worker.occupied() or worker.garage.stage != .none)) return true;
+            if (d.post.lot != lot) continue;
+            if (moving and (d.post.role == .ranger or d.post.role == .maintenance)) continue;
+            if (worker.occupied() or worker.garage.stage != .none) return true;
         }
-        for (self.orders.items) |work| if (work.work.task != .mend and work.work.task != .collect and work.work.lot == lot) return true;
+        for (self.orders.items) |work| {
+            if (work.work.lot != lot) continue;
+            switch (work.work.task) {
+                .mend, .collect => continue, // These tasks store a fence edge or body ID.
+                .repair, .inspect, .security => if (moving) continue,
+                else => {},
+            }
+            return true;
+        }
         return false;
+    }
+
+    /// Reverse and docking curves end at the old driveway. Stop following
+    /// them in place. Dispatch replans from here on the next tick using
+    /// the new graph and the same job, including a loaded ranger jeep.
+    pub fn moved(self: *Office, lot: u32) void {
+        for (self.actors.items) |*worker| {
+            if (worker.duty.post.lot != lot or worker.garage.stage == .none) continue;
+            const yaw = worker.duty.motor.yaw;
+            worker.stop();
+            worker.duty.motor.yaw = yaw;
+        }
     }
     pub fn collecting(self: *const Office, number: u32) bool {
         for (self.orders.items) |o| if (o.work.task == .collect and o.work.lot == number) return true;

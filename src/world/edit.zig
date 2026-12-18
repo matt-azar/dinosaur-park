@@ -401,7 +401,11 @@ fn protect(maps: MapChange, x: f64, z: f64) !void {
     const cz: usize = @intFromFloat(z / old.field.cell);
     const i = cz * n + cx;
     const v = cz * (n + 1) + cx;
-    if (old.flags[i] != next.flags[i] or old.tree[i] != next.tree[i] or old.bridge[i] != next.bridge[i] or
+    // A crew can be partway out of its bay as the garage moves. Lifting
+    // a footprint off unchanged, walkable ground leaves the vehicle safe.
+    // Putting anything in its place or changing the surface still fails.
+    const freed = old.flags[i] == park.map.BUILT and next.flags[i] == park.map.WALK;
+    if ((!freed and old.flags[i] != next.flags[i]) or old.tree[i] != next.tree[i] or old.bridge[i] != next.bridge[i] or
         old.deck[i] != next.deck[i] or old.groundY(x, z) != next.groundY(x, z) or
         old.fence_h[i] != next.fence_h[i] or old.fence_h[i + n] != next.fence_h[i + n] or
         old.fence_v[v] != next.fence_v[v] or old.fence_v[v + 1] != next.fence_v[v + 1])
