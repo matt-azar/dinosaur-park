@@ -21,7 +21,7 @@ pub const DrawStats = struct {
 pub const Vertex = extern struct {
     pos: [3]f32,
     normal: [3]f32, // Zero for unlit colors, (u,v,1) for HUD atlas samples.
-    color: [4]f32, // sRGB. Alpha tags HUD (-1), sky (-2), water (-3), rain (-8) and packed terrain (>=2).
+    color: [4]f32, // sRGB. Alpha tags HUD (-1), sky (-2), water (-3), rain (-8), dust (-14) and packed terrain (>=2).
 };
 
 /// Fragment shader block. Slots hold eye-relative position and inverse

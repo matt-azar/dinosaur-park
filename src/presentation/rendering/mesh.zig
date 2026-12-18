@@ -86,11 +86,20 @@ pub fn tint(rgb: u32, factor: f32) u32 {
     return ret;
 }
 
+/// Small soft particles are expanded once the camera and opaque depth are final.
+pub const Puff = struct {
+    at: Vec,
+    size: f32,
+    phase: f32,
+    drift: [2]f32,
+};
+
 pub const Mesh = struct {
     // Optional outdoor details on the dynamic mesh. Keep gameplay markers.
     effects: bool = true,
     terrain_cache: ?*@import("../terrain.zig").Cache = null,
     vertices: std.ArrayList(Vertex) = .empty,
+    dust: std.ArrayList(Puff) = .empty,
     allocator: std.mem.Allocator,
 
     pub fn init(allocator: std.mem.Allocator) Mesh {
@@ -98,9 +107,11 @@ pub const Mesh = struct {
     }
     pub fn deinit(self: *Mesh) void {
         self.vertices.deinit(self.allocator);
+        self.dust.deinit(self.allocator);
     }
     pub fn clear(self: *Mesh) void {
         self.vertices.clearRetainingCapacity();
+        self.dust.clearRetainingCapacity();
     }
     pub fn reserve(self: *Mesh, triangles: usize) !void {
         try self.vertices.ensureTotalCapacityPrecise(self.allocator, triangles * 3);

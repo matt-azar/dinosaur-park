@@ -93,6 +93,22 @@ void main() {
     vec3 surface = paint;
     vec3 normal = surfaceNormal;
     float opacity = 1.0;
+#if !defined(RECEIVE_SHADOWS) && !defined(LOW_GROUND)
+    if (material.x == -14.0) {
+        // Soft sand over packed earth, broken up by the sky's noise field.
+        vec2 uv = cover.xy;
+        float t = cover.z;
+        float d = dot(uv,uv);
+        vec2 q = uv * 1.83 + paint.xy + vec2(0.32, -1.1) * t;
+        float n = cloudNoise(q);
+        float fringe = cloudNoise(q * 2.31 + 9.3);
+        float density = 0.8 + 0.94 * (n - 0.5) + 0.5 * (fringe - 0.5) - d;
+        opacity = 0.66 * smoothstep(0.0,0.12,t) * (1.0 - smoothstep(0.14,1.0,t));
+        opacity *= smoothstep(0.0,0.84,density) * (1.0 - smoothstep(0.62,1.0,d));
+        if (opacity < 0.004) discard;
+        surface = mix(vec3(143,110,78),vec3(216,196,154),smoothstep(0.31,0.91,n+uv.y*0.32))/255.0;
+    } else
+#endif
     if (material.x == -10.0) {
         // Tracks carry their own opacity in place of surface quality.
         opacity = printOpacity(cover) * material.z;

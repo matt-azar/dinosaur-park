@@ -148,7 +148,12 @@ void main() {
         haze = vec4(0.0);
         return;
     }
-    if (color.a == -10.0) {
+    if (color.a == -14.0) {
+        // Drifting dust. The corners carry local UV and a normalized age.
+        material.x = -14.0;
+        cover = normal;
+        surfaceNormal = vec3(0,1,0);
+    } else if (color.a == -10.0) {
         // A track uses two triangles and the normal to carry its local
         // coordinates and footprint shape. Red holds the current opacity.
         material = vec3(-10.0, camera.details.x, color.r);

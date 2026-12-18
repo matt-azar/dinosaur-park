@@ -106,9 +106,10 @@ pub const State = struct {
     }
 
     pub fn draw(fx: *const State, mesh: *geo.Mesh) !void {
-        if (fx.dust <= 0) return;
+        if (!mesh.effects or fx.dust <= 0) return;
         const p = 1.0 - fx.dust / 0.33;
         const strength: f32 = if (fx.small) 0.15 else if (fx.water) 0.4 else 0.35;
+        if (!fx.water) try @import("wild_splash.zig").puffDust(mesh, fx.point, fx.point[0] + fx.point[2], p * 1.1, strength, 1.1);
         // Short, spreading dirt plumes or a narrower splash. The event's
         // saved contact stays fixed even as the owner and quarry move.
         for (0..10) |i| {

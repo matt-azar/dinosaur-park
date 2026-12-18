@@ -959,6 +959,7 @@ pub const Scene = struct {
             }
         }
         self.ui.has_cursor = self.cursor != null;
+        try @import("presentation/wild_splash.zig").drawDust(&self.mesh, &camera);
         if (!sim_time.paused or self.capture != null) try @import("presentation/rain.zig").around(&self.mesh, camera, self.orbit.target);
         const hud_start: u32 = @intCast(self.mesh.vertices.items.len);
         if (!self.overlay) self.ui.used = 0;

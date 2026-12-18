@@ -77,7 +77,59 @@ fn shoulder(base: Vec, yaw: f32, side: f32, girth: f32, bulk: f32) Vec {
     return .{ p[0], f(y) + 0.035, p[2] };
 }
 
-fn dustBath(mesh: *Mesh, at: Vec, age: f32, bulk: f32) !void {
+// Reconstruct both plumes directly from the age of the contact. The integral
+// of the original drag e^(-2t) lets them expand and hang without keeping
+// mutable particle state in game saves or advancing the simulation RNG.
+pub fn puffDust(mesh: *Mesh, at: Vec, seed: f32, age: f32, scale: f32, span: f32) !void {
+    if (!mesh.effects or age <= 0 or age >= span or scale <= 0) return;
+    const distance = 0.5 * (1 - @exp(-2 * age));
+    for (0..2) |i| {
+        if (mesh.dust.items.len >= 500) return;
+        const angle = seed + @as(f32, @floatFromInt(i)) * 2.4;
+        const lifetime = span * (0.86 + 0.14 * @sin(angle * 2.6));
+        if (age >= lifetime) continue;
+        const k = 1 + 0.4 * @cos(angle * 1.8);
+        const direction = geo.unit(.{ @sin(angle), 0.4, @cos(angle) });
+        const velocity = geo.add(geo.mul(direction, scale * k), .{ 0, 0.4, 0 });
+        const origin = geo.add(at, geo.mul(direction, 0.3 * scale));
+        try mesh.dust.append(mesh.allocator, .{
+            .at = geo.add(origin, geo.mul(velocity, distance)),
+            .size = (0.35 + 0.9 * age) * scale,
+            .phase = age / lifetime,
+            .drift = .{ velocity[0] * distance, velocity[2] * distance },
+        });
+    }
+}
+
+fn farther(axis: Vec, a: geo.Puff, b: geo.Puff) bool {
+    return geo.dot(a.at, axis) > geo.dot(b.at, axis);
+}
+
+pub fn drawDust(mesh: *Mesh, camera: *const @import("rendering/types.zig").Camera) !void {
+    if (!mesh.effects or mesh.dust.items.len == 0) return;
+    // Keep the depth of trees, feet and opaque grains. Sort by camera depth
+    // so nearer dust can layer over more distant translucent strokes, too.
+    const m = &camera.mvp;
+    const right = geo.unit(.{ m[0], m[4], m[8] });
+    const up = geo.unit(.{ m[1], m[5], m[9] });
+    const axis = Vec{ m[3], m[7], m[11] };
+    std.mem.sort(geo.Puff, mesh.dust.items, axis, farther);
+    for (mesh.dust.items) |puff| {
+        if (geo.dot(axis, geo.sub(puff.at, camera.eye)) <= 0.08) continue;
+        const verts = try mesh.vertices.addManyAsArray(mesh.allocator, 6);
+        for (verts, [_][2]f32{ .{ -1, -1 }, .{ 1, -1 }, .{ 1, 1 }, .{ -1, -1 }, .{ 1, 1 }, .{ -1, 1 } }) |*vert, uv| {
+            const offset = geo.add(geo.mul(right, uv[0]), geo.mul(up, uv[1] * 0.76));
+            vert.* = .{
+                .pos = geo.add(puff.at, geo.mul(offset, puff.size)),
+                .normal = .{ uv[0], uv[1], puff.phase },
+                .color = .{ puff.drift[0], puff.drift[1], 0, -14 },
+            };
+        }
+    }
+}
+
+fn dustBath(mesh: *Mesh, at: Vec, age: f32, bulk: f32, seed: f32) !void {
+    try puffDust(mesh, at, seed, age, std.math.clamp(bulk, 0.72, 1.5), 1.31);
     if (age >= 0.93) return;
     const hues = [_]u32{ 0x896542, 0xcda371, 0xae804c, 0xd8b882 };
     const scale = std.math.clamp(bulk, 0.72, 1.5);
@@ -283,11 +335,13 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
             }
         } else {
             const side: f32 = if (@mod(seconds + offset, 2.62) < 1.31) 1 else -1;
-            try dustBath(mesh, shoulder(base, yaw, side, f(d.girth), bulk), age, bulk);
+            try dustBath(mesh, shoulder(base, yaw, side, f(d.girth), bulk), age, bulk, f(offset * 11) + side);
         }
     } else if (state == .spar) {
         const contact = geo.local(base, yaw, .{ 0, 0.08, reach });
-        try spray(mesh, contact, f(@mod(seconds + offset, 0.72)), bulk * 0.72, true);
+        const age = f(@mod(seconds + offset, 0.72));
+        try spray(mesh, contact, age, bulk * 0.72, true);
+        try puffDust(mesh, contact, f(offset * 11), age, bulk * 0.45, 0.72);
     } else if (state == .drink) {
         const cell = m.cellOf(jaw[0], jaw[2]);
         if (m.inBounds(cell.x, cell.z) and m.isWater(cell.x, cell.z)) {
@@ -431,12 +485,54 @@ test "wallow effects reach open water over a dry bank and throw dust from the up
     try t.expectApproxEqAbs(m.roadY(uphill[0], uphill[2]) + 0.035, @as(f64, uphill[1]), 0.0001);
     var mesh = Mesh.init(t.allocator);
     defer mesh.deinit();
-    try dustBath(&mesh, uphill, 0.28, 0.855);
+    try dustBath(&mesh, uphill, 0.28, 0.855, 1);
     const count = mesh.vertices.items.len;
     try t.expect(count > 0 and count <= 192);
-    try dustBath(&mesh, uphill, 0.28, 0.855);
+    try dustBath(&mesh, uphill, 0.28, 0.855, 1);
     try t.expectEqualSlices(@import("rendering/types.zig").Vertex, mesh.vertices.items[0..count], mesh.vertices.items[count..]);
     mesh.clear();
-    try dustBath(&mesh, uphill, 0.95, 0.855);
+    try dustBath(&mesh, uphill, 0.95, 0.855, 1);
     try t.expectEqual(0, mesh.vertices.items.len);
+}
+
+test "dust expands as it slows, faces a tilted camera and fades out without frame state" {
+    const t = std.testing;
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const at = Vec{ 4, 2, 1 };
+    try puffDust(&mesh, at, 3.1, 0.1, 1, 1.3);
+    try puffDust(&mesh, at, 3.1, 0.3, 1, 1.3);
+    try puffDust(&mesh, at, 3.1, 0.5, 1, 1.3);
+    const p = mesh.dust.items;
+    try t.expectEqual(6, p.len);
+    const first = geo.sub(p[2].at, p[0].at);
+    const second = geo.sub(p[4].at, p[2].at);
+    try t.expect(geo.dot(first, first) > geo.dot(second, second));
+    try t.expect(p[0].size < p[2].size and p[2].size < p[4].size);
+    const orbit = @import("rendering/camera.zig").Orbit{ .target = at, .distance = 12, .yaw = -1, .pitch = 1.1, .extent = 64 };
+    const camera = orbit.camera(1.4);
+    try drawDust(&mesh, &camera);
+    const vertices = mesh.vertices.items;
+    try t.expectEqual(36, vertices.len);
+    const m = camera.mvp;
+    const forward = Vec{ m[3], m[7], m[11] };
+    var previous: f32 = std.math.inf(f32);
+    for (vertices, 0..) |vertex, index| {
+        const depth = geo.dot(forward, geo.sub(vertex.pos, camera.eye));
+        try t.expect(depth <= previous + 1e-5);
+        if (index % 6 != 0) try t.expectApproxEqAbs(previous, depth, 1e-5);
+        try t.expectEqual(-14, vertex.color[3]);
+        try t.expect(vertex.normal[2] > 0 and vertex.normal[2] < 1);
+        previous = depth;
+    }
+    var copy: [36]@import("rendering/types.zig").Vertex = undefined;
+    @memcpy(&copy, vertices);
+    mesh.vertices.clearRetainingCapacity();
+    try drawDust(&mesh, &camera);
+    try t.expectEqualSlices(@import("rendering/types.zig").Vertex, &copy, mesh.vertices.items);
+    mesh.clear();
+    try puffDust(&mesh, at, 3.1, 1.3, 1, 1.3);
+    mesh.effects = false;
+    try puffDust(&mesh, at, 3.1, 0.1, 1, 1.3);
+    try t.expectEqual(0, mesh.dust.items.len);
 }
