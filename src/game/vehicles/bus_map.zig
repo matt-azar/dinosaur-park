@@ -151,6 +151,29 @@ const Roads = struct {
     area: Layer = .{},
     links: []u8 = &.{},
 
+    const Probe = struct { yaw: f64, mask: u8 };
+    const probes = blk: {
+        const xs = park.route.STEP_X;
+        const zs = park.route.STEP_Z;
+        std.debug.assert(xs.len == 8 and zs.len == xs.len);
+        var seen: u8 = 0;
+        var result: [xs.len / 2]Probe = undefined;
+        var count: usize = 0;
+        for (xs, zs, 0..) |x, z, k| {
+            if (seen & bit(k) != 0) continue;
+            var mask = bit(k);
+            for (xs, zs, 0..) |dx, dz, reverse| {
+                if (x == -dx and z == -dz) mask |= bit(reverse);
+            }
+            if (@popCount(mask) != 2 or mask & seen != 0) @compileError("each bus direction needs one reverse");
+            result[count] = .{ .yaw = std.math.atan2(@as(f64, @floatFromInt(x)), @as(f64, @floatFromInt(z))), .mask = mask };
+            count += 1;
+            seen |= mask;
+        }
+        std.debug.assert(count == result.len);
+        break :blk result;
+    };
+
     fn init(a: Allocator, m: *const Map) !Roads {
         const n: usize = @intCast(m.n);
         const r = Roads{ .n = @intCast(n), .area = try Layer.init(a, n * n), .links = try a.alloc(u8, n * n) };
@@ -166,10 +189,9 @@ const Roads = struct {
         for (r.area.labels, 0..) |label, i| {
             if (label == 0) continue;
             const center = m.cellCenter(@intCast(i % n), @intCast(i / n));
-            for ([_]usize{ 0, 2, 4, 5 }, [_]usize{ 1, 3, 7, 6 }) |k, reverse| {
-                const yaw = std.math.atan2(@as(f64, @floatFromInt(park.route.STEP_X[k])), @as(f64, @floatFromInt(park.route.STEP_Z[k])));
-                if (m.bodyFence(center.x, center.z, yaw, &.{bus}, park.map.BODY_ALL | park.map.BODY_WALLS) == 0)
-                    fit[i] |= bit(k) | bit(reverse);
+            for (probes) |probe| {
+                if (m.bodyFence(center.x, center.z, probe.yaw, &.{bus}, park.map.BODY_ALL | park.map.BODY_WALLS) == 0)
+                    fit[i] |= probe.mask;
             }
         }
         for (r.area.labels, 0..) |label, i| {
@@ -965,4 +987,12 @@ test "staff may walk through a bollard after their ride and partial network allo
     try graph.ensure(t.allocator, m, 1);
     graph.search(start, .guest);
     try t.expectEqual(3, net.plan(&graph, end, 1.4).?.alight);
+}
+
+test "symmetric bus probes retain road direction order, masks and yaw" {
+    for (Roads.probes, [_]usize{ 0, 2, 4, 5 }, [_]usize{ 1, 3, 7, 6 }) |probe, k, reverse| {
+        try std.testing.expectEqual(Roads.bit(k) | Roads.bit(reverse), probe.mask);
+        const yaw = std.math.atan2(@as(f64, @floatFromInt(park.route.STEP_X[k])), @as(f64, @floatFromInt(park.route.STEP_Z[k])));
+        try std.testing.expectEqual(yaw, probe.yaw);
+    }
 }
