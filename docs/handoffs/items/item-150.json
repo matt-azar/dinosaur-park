@@ -13,5 +13,10 @@
     "tests/fixtures/inputdiff/",
     "src/integration/input_diff_test.zig",
     "docs/handoffs/input-diff.md"
-  ]
+  ],
+  "next": "Ask Matt the three debatable groups. Add bus, tour, moving vehicle, balloon and deck states. Then windows and tools coexisting (96 known lines).",
+  "checkpoint": {
+    "revision": "b233332b28bde70052ba873807e6c2dd57bd6a56",
+    "checks": "zig build test-inputdiff: 1260 park cases, 0 unexplained, 132 known, 7 accepted. tests/run_all.sh -q ENGINE PASS."
+  }
 }
