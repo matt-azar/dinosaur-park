@@ -107,3 +107,47 @@ test "round grading respects occupied corners, soft edges, pond banks and per-st
     try t.expectEqual(10, cost(10, 2));
     try t.expectEqual(116, cost(10, 10));
 }
+
+test "shipping terrain probe matches every quote and vertex and cell-center samples" {
+    const t = std.testing;
+    const prices = [_]u64{ 2, 5, 10, 17, 26, 36, 48, 63, 78, 96, 116 };
+    for (prices, 0..) |price, size| try t.expectEqual(price, cost(10, @intCast(size)));
+    var g = try Grid.init(t.allocator, 32, 2, 0);
+    defer g.deinit();
+    const guards: [32 * 32]ground.Guard = @splat(.open);
+    // The measurements are from grade.gd. Each row gives the heights at
+    // the central vertex and two corners to its right, starting at 2 m.
+    const expected = [_][4][2]f32{
+        .{ .{ 2.35, 2.0364 }, .{ 1.65, 1.9636 }, .{ 1.325, 1.773 }, .{ 0.299, 1.2323333 } },
+        .{ .{ 2.281839, 2.107088 }, .{ 1.718161, 1.892913 }, .{ 1.422373, 1.672018 }, .{ 0.476002, 0.980068 } },
+    };
+    const center = 16 * 33 + 16;
+    for ([_]f64{ 16, 16.5 }, expected) |at, table| {
+        for (std.enums.values(@FieldType(Stroke, "mode")), table) |mode, pair| {
+            @memset(g.heights, 2);
+            g.updateWater();
+            const brush = Stroke{ .mode = mode, .target = 1, .x = at, .z = at };
+            try t.expect(try brush.paint(&g, &guards));
+            try t.expectApproxEqAbs(pair[0], g.heights[center], 0.00001);
+            try t.expectApproxEqAbs(pair[1], g.heights[center + 2], 0.00001);
+        }
+    }
+    @memset(g.heights, 2);
+    g.updateWater();
+    const nearly = Stroke{ .mode = .level, .target = 1.998, .x = 16, .z = 16 };
+    try t.expect(!try nearly.paint(&g, &guards));
+    try t.expectApproxEqAbs(1.99865, g.heights[center], 0.00001);
+    @memset(g.heights, 2);
+    g.updateWater();
+    const pond = Stroke{ .mode = .pond, .x = 16.5, .z = 16.5, .size = 5 };
+    for (0..8) |_| try t.expect(try pond.paint(&g, &guards));
+    try t.expectApproxEqAbs(-1.5720464, g.heights[center], 0.00001);
+    try t.expect(g.water[16 * 32 + 16] != 0);
+    for ([_]f32{ 71.95, -5.95 }, [_]f32{ 72, -6 }) |h, limit| {
+        @memset(g.heights, h);
+        g.updateWater();
+        const brush = Stroke{ .mode = if (h > 0) .raise else .lower, .x = 16, .z = 16 };
+        try t.expect(try brush.paint(&g, &guards));
+        try t.expectEqual(limit, g.heights[center]);
+    }
+}
