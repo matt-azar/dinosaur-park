@@ -261,6 +261,12 @@ const YIELD_HURRY = 1.45;
 /// The crossing check uses signed velocities. Drivers on shared paths can
 /// also ask the crowd for room even when their wheels have stopped.
 pub const Traffic = struct {
+    // DPGUEST1 and the live vehicle feed use this same sequence of f64s.
+    const Record = struct { x: f64, z: f64, vx: f64, vz: f64, half_width: f64 };
+    pub const fields = std.meta.fieldNames(Record);
+    pub const width = fields.len;
+    pub const half_width_lane = std.meta.fieldIndex(Record, "half_width").?;
+
     const Vehicle = struct {
         dir_x: f64,
         dir_z: f64,
@@ -299,18 +305,19 @@ pub const Traffic = struct {
     }
 
     pub fn set(self: *Traffic, data: []const f64, extent: f64) void {
-        std.debug.assert(data.len % 5 == 0);
+        std.debug.assert(data.len % width == 0);
         self.grid.begin();
         self.vehicles.clear();
         self.active = self.pending.len != 0;
         for (self.pending.slice()) |request| self.add(request.x, request.z, request.lane);
         self.pending.clear();
-        for (0..data.len / 5) |i| {
-            const v = data[i * 5 ..][0..5];
-            const speed2 = v[2] * v[2] + v[3] * v[3];
+        for (0..data.len / width) |i| {
+            var v: Record = undefined;
+            inline for (fields, 0..) |field, lane| @field(v, field) = data[i * width + lane];
+            const speed2 = v.vx * v.vx + v.vz * v.vz;
             if (speed2 < YIELD_ROLL * YIELD_ROLL) continue;
             const speed = @sqrt(speed2);
-            self.add(v[0], v[1], .{ .dir_x = v[2] / speed, .dir_z = v[3] / speed, .half = v[4] });
+            self.add(v.x, v.z, .{ .dir_x = v.vx / speed, .dir_z = v.vz / speed, .half = v.half_width });
         }
         if (self.vehicles.len == 0) {
             self.grid.count = 0;
@@ -1359,3 +1366,14 @@ pub const ExhibitView = struct {
         return report;
     }
 };
+
+test "moving traffic uses signed velocity and each vehicle's half width" {
+    const t = std.testing;
+    var traffic: Traffic = .{};
+    defer traffic.deinit();
+    traffic.set(&.{ 14, 20, 3, -4, 1.5 }, 100);
+    try t.expect(traffic.approaching(17, 16));
+    try t.expect(!traffic.approaching(11, 24));
+    try t.expect(traffic.approaching(18.6, 17.2)); // two meters beside the centerline
+    try t.expect(!traffic.approaching(19.4, 17.8)); // three meters beside it
+}

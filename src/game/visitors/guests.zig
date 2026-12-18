@@ -43,7 +43,7 @@ const Header = extern struct {
     }
 
     fn stateSize(h: Header) usize {
-        return @sizeOf(Header) + h.vehicles * 5 * 8 + h.rows * (@sizeOf(Guest) + @sizeOf(Row)) + h.points * 8;
+        return @sizeOf(Header) + h.vehicles * g.Traffic.width * @sizeOf(f64) + h.rows * (@sizeOf(Guest) + @sizeOf(Row)) + h.points * 8;
     }
 };
 
@@ -183,10 +183,10 @@ pub const GuestBatch = struct {
         var batch = fromHeader(h);
         const k = &batch.kernel;
         errdefer batch.deinit();
-        batch.traffic.resize(h.vehicles * 5);
+        batch.traffic.resize(h.vehicles * g.Traffic.width);
         try in.readSliceEndian(f64, batch.traffic.itemsMut(), .little);
         for (batch.traffic.items(), 0..) |value, i| {
-            if (!std.math.isFinite(value) or @abs(value) > 1e9 or (i % 5 == 4 and value < 0))
+            if (!std.math.isFinite(value) or @abs(value) > 1e9 or (i % g.Traffic.width == g.Traffic.half_width_lane and value < 0))
                 return error.InvalidGuestTraffic;
         }
 
@@ -231,14 +231,14 @@ pub const GuestBatch = struct {
             slots = @max(slots, id + 1);
             points += k.routes[id].left();
         }
-        if (slots > max_slots or points > max_points or self.traffic.len() > max_vehicles * 5 or
-            self.traffic.len() % 5 != 0 or !(self.version >= 0 and self.version <= (1 << 53) and @trunc(self.version) == self.version))
+        if (slots > max_slots or points > max_points or self.traffic.len() > max_vehicles * g.Traffic.width or
+            self.traffic.len() % g.Traffic.width != 0 or !(self.version >= 0 and self.version <= (1 << 53) and @trunc(self.version) == self.version))
             return error.InvalidGuestHeader;
         const h: Header = .{
             .slots = @intCast(slots),
             .rows = @intCast(k.table.used),
             .points = @intCast(points),
-            .vehicles = @intCast(self.traffic.len() / 5),
+            .vehicles = @intCast(self.traffic.len() / g.Traffic.width),
             .version = @intFromFloat(self.version),
             .starts = self.starts,
             .budget = self.budget,
@@ -312,7 +312,7 @@ pub fn verify(section: []const u8, graph_version: u64) !Report {
     defer batch.deinit();
     if (graph_version > (1 << 53) or batch.version != @as(f64, @floatFromInt(graph_version))) return error.GuestVersionMismatch;
     const k = &batch.kernel;
-    var report: Report = .{ .ticks = ticks, .rows = k.table.used, .vehicles = batch.traffic.len() / 5 };
+    var report: Report = .{ .ticks = ticks, .rows = k.table.used, .vehicles = batch.traffic.len() / g.Traffic.width };
     for (1..ticks + 1) |tick| {
         var events = batch.tickEvents(tick_s);
         defer events.deinit();

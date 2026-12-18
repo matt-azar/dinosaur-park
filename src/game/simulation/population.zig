@@ -124,7 +124,7 @@ pub const Population = struct {
             if (d.number != @as(f64, @floatFromInt(e.number)) or d.x != e.x or d.y != e.y or d.z != e.z)
                 return error.DinosaurMismatch;
         }
-        const words = reg.trafficCount() * 5;
+        const words = reg.trafficCount() * g.Traffic.width;
         if (batch.traffic.len() != words) return error.TrafficMismatch;
         const records = try reg.alloc.alloc(f64, words);
         defer reg.alloc.free(records);
@@ -133,7 +133,7 @@ pub const Population = struct {
     }
 
     pub fn traffic(self: *const Population, batch: *GuestBatch) !void {
-        batch.traffic.resize(self.registry.trafficCount() * 5);
+        batch.traffic.resize(self.registry.trafficCount() * g.Traffic.width);
         try self.registry.writeTraffic(batch.traffic.itemsMut());
     }
 
@@ -285,7 +285,7 @@ pub const Population = struct {
             const visible = vehicle.visible;
             vehicle.visible = false;
             defer vehicle.visible = visible;
-            next_traffic.resize(reg.trafficCount() * 5);
+            next_traffic.resize(reg.trafficCount() * g.Traffic.width);
             try reg.writeTraffic(next_traffic.itemsMut());
         }
         for (riders.items) |rider| {

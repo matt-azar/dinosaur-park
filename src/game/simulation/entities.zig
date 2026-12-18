@@ -7,8 +7,22 @@ const Reader = std.Io.Reader;
 const Writer = std.Io.Writer;
 
 pub const Kind = enum(u8) { guest, dinosaur, staff, vehicle };
-const kinds = std.enums.values(Kind);
-const limits = [_]u32{ 32768, 8192, 32768, 8192 };
+const Traffic = @import("park").guests.Traffic;
+const limits = std.enums.EnumArray(Kind, u32).init(.{
+    .guest = 32768,
+    .dinosaur = 8192,
+    .staff = 32768,
+    .vehicle = 8192,
+});
+
+// DPENTITY pool order and the corresponding kind bytes in saved handles.
+const pool_order = [_]Kind{ .guest, .dinosaur, .staff, .vehicle };
+comptime {
+    if (pool_order.len != std.enums.values(Kind).len) @compileError("Missing DPENTITY pool");
+    for (pool_order, 0..) |kind, i| {
+        if (@backingInt(kind) != i) @compileError("Changed DPENTITY kind byte");
+    }
+}
 
 // Keep this order in park_entities.gd. Crew vehicles represent their posts,
 // walkers and off-duty commuters have their own staff rows.
@@ -149,7 +163,7 @@ const Pool = struct {
 
 pub const Registry = struct {
     alloc: Allocator,
-    pools: [kinds.len]Pool = @splat(.{}),
+    pools: [pool_order.len]Pool = @splat(.{}),
 
     pub fn init(alloc: Allocator) Registry {
         return .{ .alloc = alloc };
@@ -195,7 +209,7 @@ pub const Registry = struct {
 
     /// Claim a specific kernel row without renumbering any existing owner.
     pub fn createAt(self: *Registry, kind: Kind, index: usize, entity: Entity) !Handle {
-        if (index >= limits[@backingInt(kind)]) return error.EntityLimit;
+        if (index >= limits.get(kind)) return error.EntityLimit;
         try entity.check(self, kind, index);
         const slot = try self.pools[@backingInt(kind)].reserve(self.alloc, index);
         slot.entity = entity;
@@ -231,25 +245,25 @@ pub const Registry = struct {
 
     /// ParkSim._traffic, in vehicle slot order. Hidden vehicles keep their ID.
     pub fn writeTraffic(self: *const Registry, dest: []f64) !void {
-        if (dest.len != self.trafficCount() * 5) return error.InvalidTrafficLength;
+        if (dest.len != self.trafficCount() * Traffic.width) return error.InvalidTrafficLength;
         var i: usize = 0;
         for (self.pools[@backingInt(Kind.vehicle)].rows.items, 0..) |*s, index| {
             if (s.next != occupied or !s.entity.visible or s.entity.role == .helicopter) continue;
             const e = &s.entity;
             try e.check(self, .vehicle, index);
-            dest[i..][0..5].* = .{ e.x, e.z, e.vx, e.vz, e.half_width };
-            i += 5;
+            inline for (Traffic.fields, 0..) |field, lane| dest[i + lane] = @field(e, field);
+            i += Traffic.width;
         }
     }
 
     pub fn writeState(self: *const Registry, out: *Writer) !void {
         try out.writeAll(magic);
-        for (&self.pools, kinds) |*p, kind| {
+        for (&self.pools, pool_order) |*p, kind| {
             const header: Header = .{ .slots = @intCast(p.rows.items.len), .live = p.used, .first = p.first };
             try out.writeStruct(header, .little);
             for (p.rows.items, 0..) |*slot, index| {
-                try out.writeInt(u32, slot.generation, .little);
-                try out.writeInt(u32, slot.next, .little);
+                try out.writeInt(Generation, slot.generation, .little);
+                try out.writeInt(Next, slot.next, .little);
                 if (slot.next != occupied) continue;
                 try slot.entity.check(self, kind, index);
                 try out.writeStruct(Row.encode(slot.entity), .little);
@@ -262,17 +276,17 @@ pub const Registry = struct {
         if (!std.mem.eql(u8, try in.take(magic.len), magic)) return error.UnknownEntityFormat;
         var r = init(alloc);
         errdefer r.deinit();
-        for (&r.pools, limits) |*p, limit| {
+        for (&r.pools, pool_order) |*p, kind| {
             const h = try in.takeStruct(Header, .little);
-            if (h.slots > limit or h.live > h.slots) return error.EntityLimit;
-            var rows = Reader.fixed(try in.take(h.slots * 8 + h.live * @sizeOf(Row)));
+            if (h.slots > limits.get(kind) or h.live > h.slots) return error.EntityLimit;
+            var rows = Reader.fixed(try in.take(h.slots * slot_prefix_bytes + h.live * @sizeOf(Row)));
             try p.rows.resize(alloc, h.slots);
             p.first = h.first;
             var free = h.first;
             for (p.rows.items, 0..) |*s, i| {
-                s.generation = try rows.takeInt(u32, .little);
+                s.generation = try rows.takeInt(Generation, .little);
                 if (s.generation == 0) return error.InvalidGeneration;
-                s.next = try rows.takeInt(u32, .little);
+                s.next = try rows.takeInt(Next, .little);
                 switch (s.next) {
                     occupied => {
                         const row = try rows.takeStruct(Row, .little);
@@ -291,7 +305,7 @@ pub const Registry = struct {
         }
         if (in.bufferedLen() != 0) return error.TrailingEntityData;
         // References may point at later pools or higher numbered rows.
-        for (&r.pools, kinds) |*p, kind| {
+        for (&r.pools, pool_order) |*p, kind| {
             for (p.rows.items, 0..) |*s, i| if (s.next == occupied) try s.entity.check(&r, kind, i);
         }
         return r;
@@ -301,6 +315,9 @@ pub const Registry = struct {
 // All numbers little endian. Each pool header is followed by its slots.
 // A slot has two u32s (generation, next) plus a Row only when occupied.
 const magic = "DPENTITY";
+const Generation = @FieldType(Slot, "generation");
+const Next = @FieldType(Slot, "next");
+const slot_prefix_bytes = @sizeOf(Generation) + @sizeOf(Next);
 const Header = extern struct { slots: u32, live: u32, first: u32 };
 const Row = extern struct {
     number: u32,

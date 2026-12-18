@@ -68,13 +68,14 @@ test "traffic uses occupied visible vehicle slots in order including reverse mot
     var r = Registry.init(t.allocator);
     defer r.deinit();
     const last = try r.createAt(.vehicle, 7, .{ .role = .medic, .z = 11, .vz = -3, .half_width = 0.75 });
-    const first = try r.create(.vehicle, .{ .role = .bus, .x = 4, .vx = 2, .half_width = 1.4 });
+    const first = try r.create(.vehicle, .{ .role = .bus, .x = 14, .z = 20, .vx = 3, .vz = -4, .half_width = 1.5 });
     const hidden = try r.create(.vehicle, .{ .visible = false });
+    _ = try r.create(.vehicle, .{ .role = .helicopter });
     var traffic: [10]f64 = undefined;
     try expectEqual(2, r.trafficCount());
     try expectError(error.InvalidTrafficLength, r.writeTraffic(traffic[0..5]));
     try r.writeTraffic(&traffic);
-    try t.expectEqualSlices(f64, &.{ 4, 0, 2, 0, 1.4, 0, 11, 0, -3, 0.75 }, &traffic);
+    try t.expectEqualSlices(f64, &.{ 14, 20, 3, -4, 1.5, 0, 11, 0, -3, 0.75 }, &traffic);
     try expect(r.remove(first));
     r.get(hidden).?.visible = true;
     r.get(last).?.z = 8;
@@ -110,6 +111,10 @@ test "invalid counts, links, free list, positions, roles and truncation do not y
     var r = try Registry.restore(&bytes, t.allocator);
     defer r.deinit();
     try expectEqual(100, r.get(r.handle(.guest, 1).?).?.number);
+    var copy: [160]u8 = undefined;
+    var out = std.Io.Writer.fixed(&copy);
+    try r.writeState(&out);
+    try t.expectEqualSlices(u8, &bytes, out.buffered());
     for (0..bytes.len) |n| {
         if (Registry.restore(bytes[0..n], t.allocator)) |ok| {
             var partial = ok;
@@ -157,4 +162,16 @@ test "a final generation is retired on removal even across a restart" {
     try expectEqual(7, (try restored.create(.guest, .{})).generation);
     try expectEqual(2, (try restored.create(.guest, .{})).index);
     try expect(!restored.contains(last));
+}
+
+test "each pool admits its last slot and rejects the next" {
+    for ([_]entities.Kind{ .guest, .dinosaur, .staff, .vehicle }, [_]usize{ 32768, 8192, 32768, 8192 }) |kind, limit| {
+        var r = Registry.init(t.allocator);
+        defer r.deinit();
+        try expectError(error.EntityLimit, r.createAt(kind, limit, .{}));
+        const h = try r.createAt(kind, limit - 1, .{});
+        try expectEqual(limit - 1, h.index);
+        try expect(r.remove(h));
+        try expect(!r.contains(h));
+    }
 }
