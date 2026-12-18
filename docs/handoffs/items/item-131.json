@@ -10,7 +10,6 @@
   "owner": "Codex@dellpc-comptime",
   "paths": [
     "data/research.zig",
-    "data/rules.zig",
     "docs/comptime-audit.md",
     "src/core/assets/glb.zig",
     "src/core/simulation/command_queue.zig",
@@ -108,7 +107,9 @@
     "src/world/world_test.zig",
     "tests/web_input.mjs",
     "src/game/survival/survival_sites.zig",
-    "src/game/simulation/saved_flags.zig"
+    "src/game/simulation/saved_flags.zig",
+    "data/root.zig",
+    "data/model_index.zig"
   ],
   "risk": "architecture"
 }
