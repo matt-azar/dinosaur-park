@@ -307,9 +307,40 @@ test "research-story Dave clears obstructing trees and Paula restores cover and 
     try t.expectEqual(0, m.tree[before]);
     try t.expectEqual(funds, s.economy.?.cash);
     try t.expectEqual(0, @import("adviser_exhibits.zig").plant(s, region).len);
+    // Follow an actual family along the improved sightline. The displayed
+    // mark eases into the new score but the measured visibility changes at once.
+    const viewing = @import("../visitors/visitor_viewing.zig");
+    const service = @import("../visitors/visitor_service.zig");
+    const table = &s.visits.exhibits;
+    try table.update(s);
+    herd.kernel.buildIndex();
+    const rail = for (49..79) |x| {
+        const at: i32 = @intCast(28 * 128 + x);
+        const v = viewing.preview(s, at, null, @splat(0), .nature) orelse continue;
+        if (v.visibility > 0.5) break at;
+    } else return error.NoImprovedView;
+    try @import("../../tests/open_operate_test.zig").admitFamily(s);
+    const group = &s.visits.parties.items[s.visits.parties.items.len - 1];
+    const origin = m.cellCenter(@mod(rail, m.n), 28);
+    for (group.people()) |member| {
+        const row = member.row(&s.visitors);
+        row[park.guests.SX] = origin.x;
+        row[park.guests.SY] = origin.y;
+        row[park.guests.SZ] = origin.z;
+    }
+    try s.population.?.sync(&s.visitors);
+    const poor = table.card(region).?.*;
+    for (0..20) |_| try service.watch(s, group, rail, 0, 1);
+    table.revision = s.input.graph_version + 1;
+    try table.update(s);
+    const improved = table.card(region).?.*;
+    try t.expect(improved.visibility > poor.visibility and group.observed() > 0);
+    const full = 10 * (0.3 * improved.welfare + 0.35 * improved.visibility + 0.15 * improved.showing + 0.2 * improved.access);
+    try t.expectApproxEqAbs(poor.mark + 0.35 * (full - poor.mark), improved.mark, 0.0001);
     herd.plans[0].wild.comfort = 0.25;
     const low = lookup(s, .paula, .comfort) orelse return error.NoWelfareAdvice;
-    try t.expectEqual(2, low.priority);
+    try t.expectEqual(1, low.priority);
+    try t.expectEqual(3, low.score);
     try t.expectEqual(first.number, low.target.id);
     try includes(low.line.text(), "group");
     herd.plans[0].wild.comfort = 0.8;

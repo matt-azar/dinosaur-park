@@ -430,3 +430,168 @@ test "open-operate closing at mealtime finishes the paid meal and keeps a resort
     try t.expect(s.visits.feedback.summary().said(.sent_home) >= 4);
     try t.expectEqual(admissions, s.visits.stats.admissions);
 }
+
+const exhibits = @import("../game/visitors/exhibits.zig");
+const breeding = @import("../game/dinosaurs/breeding.zig");
+const advisers = @import("../game/advisers/advisers.zig");
+
+// The rectangles, sightlines and group sizes here are shared with
+// tools/comparison/open_operate_exhibits.gd in the 0.3.1 project.
+fn placeAdult(s: *Sim, species: []const u8, x: u16, z: u16) !usize {
+    const h = try @import("../game/dinosaurs/hatch.zig").spawn(&s.population.?, s.catalog.?.data(), .{ .species = species, .x = x, .z = z });
+    const herd = &s.population.?.herd;
+    const d = herd.kernel.dinoRow(h.index);
+    d.age = 5;
+    d.growth = 1;
+    d.shown = 1;
+    herd.plans[h.index].wild.comfort = 0.8;
+    herd.kernel.buildIndex();
+    return h.index;
+}
+
+fn measurePen(s: *Sim, fresh: bool) !exhibits.Card {
+    const table = &s.visits.exhibits;
+    if (fresh) table.cards.clearRetainingCapacity();
+    table.revision = s.input.graph_version + 1;
+    try table.update(s);
+    const c = table.animal(0) orelse return error.NoExhibit;
+    return c.*;
+}
+
+fn checkPen(c: exhibits.Card, front: u32, tower: u16, visibility: f64, access: f64, mark: f64, weakest: exhibits.Score) !void {
+    try t.expectEqual(front, c.front);
+    try t.expectEqual(tower, c.viewing);
+    try t.expectEqual(front != 0 or tower != 0, c.on_display);
+    try t.expectApproxEqAbs(0.8, c.welfare, 0.0001);
+    try t.expectApproxEqAbs(visibility, c.visibility, 0.0001);
+    try t.expectApproxEqAbs(0.5, c.showing, 0.0001);
+    try t.expectApproxEqAbs(access, c.access, 0.0001);
+    try t.expectApproxEqAbs(mark, c.mark, 0.0001);
+    try t.expectEqual(weakest, c.weakest());
+}
+
+fn penPark() !@import("../game/research/program_test.zig").Park {
+    var p = try @import("../game/research/program_test.zig").Park.init();
+    errdefer p.deinit();
+    const s = &p.sim;
+    @memset(s.research.?.r.unlocked, true);
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .level, .x = 30, .z = 29, .width = 60, .depth = 40, .amount = 2 },
+        .{ .tool = .clear, .x = 30, .z = 29, .width = 60, .depth = 40 },
+        .{ .tool = .fence, .x = 42, .z = 42, .axis = .x, .length = 36 },
+        .{ .tool = .fence, .x = 42, .z = 60, .axis = .x, .length = 36 },
+        .{ .tool = .fence, .x = 42, .z = 42, .axis = .z, .length = 18 },
+        .{ .tool = .fence, .x = 78, .z = 42, .axis = .z, .length = 18 },
+    } });
+    _ = try placeAdult(s, "edmontosaurus", 50, 48);
+    return p;
+}
+
+fn penTower(s: *Sim) !void {
+    try s.submit(.{ .build = .{ .type = "viewing_tower", .x = 47, .z = 37 } });
+    s.time.tick = s.buildings.rows.items[0].ready;
+}
+
+test "open-operate holding pen visibility access and eased marks follow a guest at the rail" {
+    var p = try penPark();
+    defer p.deinit();
+    const s = &p.sim;
+    const map = &park.world.get().map;
+    try checkPen(try measurePen(s, true), 0, 0, 0, 0, 3.15, .visibility);
+    try t.expectEqual(0, people.report(s).attraction);
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 48, .z = 40, .width = 5 }} });
+    try checkPen(try measurePen(s, true), 5, 0, 1, 0.125, 6.9, .access);
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .path, .x = 42, .z = 40, .width = 6 },
+        .{ .tool = .path, .x = 53, .z = 40, .width = 25 },
+    } });
+    try checkPen(try measurePen(s, true), 23, 0, 1, 0.575, 7.8, .access);
+    try s.submit(.{ .edit = &.{.{ .tool = .tree, .x = 42, .z = 43, .width = 36, .depth = 2 }} });
+    try checkPen(try measurePen(s, true), 18, 0, 0.5793026, 0.45, 6.077559, .visibility);
+    try penTower(s);
+    try checkPen(try measurePen(s, true), 18, 1, 0.5793026, 0.65, 6.477559, .visibility);
+    try s.submit(.{ .edit = &.{.{ .tool = .clear, .x = 42, .z = 43, .width = 36, .depth = 2 }} });
+    // Re-measure without a second boundary, isolating contributions from decay.
+    s.time.tick += 1;
+    s.visits.exhibits.rows.items[0].watch.total = .{ 100, 10, 10 };
+    const poor = try measurePen(s, true);
+    try t.expectApproxEqAbs(5.25454545, poor.mark, 0.0001);
+    const at = 40 * 128 + 50;
+    map.gate[0] = at;
+    const adult = @import("../game/visitors/visitor_arrivals.zig").rollSelected(s.catalog.?.data(), &s.economy.?.prices, 1, 3, .{});
+    try people.admit(s, &adult, 1);
+    try s.population.?.sync(&s.visitors);
+    try decisions.prepare(s);
+    const party = &s.visits.parties.items[0];
+    try move(s, party, at);
+    for (0..20) |_| try service.watch(s, party, at, 0, 1);
+    try t.expectEqualStrings("Edmontosaurus", guests.favorite(s, party, 0).?);
+    const eased = try measurePen(s, false);
+    const fresh = try measurePen(s, true);
+    try t.expectApproxEqAbs(0.19642857, fresh.visibility, 0.0001);
+    try t.expectApproxEqAbs(5.59204545, fresh.mark, 0.0001);
+    try t.expectApproxEqAbs(5.37267045, eased.mark, 0.0001);
+    try t.expectApproxEqAbs(poor.mark + 0.35 * (fresh.mark - poor.mark), eased.mark, 0.001);
+}
+
+fn checkWelfare(s: *Sim, value: f64, count: usize) !void {
+    const herd = &s.population.?.herd;
+    herd.plans[0].wild.comfort = value;
+    herd.plans[1].wild.comfort = value;
+    const advice = advisers.list(s, .paula);
+    var cards: usize = 0;
+    for (advice.items()) |card| if (card.issue == .comfort) {
+        try t.expectEqual(1, card.priority);
+        try t.expectEqual(3, card.score);
+        cards += 1;
+    };
+    try t.expectEqual(count, cards);
+}
+
+test "open-operate company splits and variety change comfort advice and marginal draw" {
+    var p = try penPark();
+    defer p.deinit();
+    const s = &p.sim;
+    const herd = &s.population.?.herd;
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 42, .z = 40, .width = 36 }} });
+    try penTower(s);
+    try breeding.advance(s);
+    try t.expectApproxEqAbs(0.45, herd.plans[0].wild.comfort, 0.001);
+    _ = try placeAdult(s, "edmontosaurus", 68, 48);
+    try breeding.advance(s);
+    try t.expectApproxEqAbs(0.6, herd.plans[0].wild.comfort, 0.001);
+    try checkWelfare(s, 0.35, 0);
+    try checkWelfare(s, 0.25, 1);
+    try checkWelfare(s, 0.8, 0);
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 60, .z = 42, .axis = .z, .length = 18 }} });
+    try breeding.advance(s);
+    try t.expectApproxEqAbs(0.45, herd.plans[0].wild.comfort, 0.001);
+    const other = herd.kernel.dinoRow(1);
+    const center = park.world.get().map.cellCenter(55, 48);
+    const saved = other.x;
+    other.x = center.x;
+    try breeding.advance(s);
+    try t.expectApproxEqAbs(0.6, herd.plans[0].wild.comfort, 0.001);
+    other.x = saved;
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_fence, .x = 60, .z = 42, .axis = .z, .length = 18 }} });
+    try checkWelfare(s, 0.8, 0);
+    for ([_][2]u16{ .{ 47, 48 }, .{ 53, 48 }, .{ 48, 51 }, .{ 52, 52 }, .{ 67, 48 }, .{ 73, 48 }, .{ 69, 51 }, .{ 72, 52 } }) |cell| _ = try placeAdult(s, "edmontosaurus", cell[0], cell[1]);
+    try checkPen(try measurePen(s, true), 36, 1, 1, 1, 8.65, .showing);
+    try t.expectApproxEqAbs(9.9366875, people.report(s).attraction, 0.0001);
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 60, .z = 42, .axis = .z, .length = 18 }} });
+    try checkPen(try measurePen(s, true), 26, 1, 1, 0.85, 8.35, .showing);
+    try t.expectApproxEqAbs(10.2, people.report(s).attraction, 0.0001);
+    try checkWelfare(s, 0.25, 2);
+    try checkWelfare(s, 0.8, 0);
+    const animal = try placeAdult(s, "stegosaurus", 56, 49);
+    try checkPen(try measurePen(s, true), 29, 1, 1, 0.925, 8.5, .showing);
+    try t.expectApproxEqAbs(13.7928125, people.report(s).attraction, 0.0001);
+    const d = herd.kernel.dinoRow(animal);
+    d.growth = 0.1;
+    _ = try measurePen(s, true);
+    try t.expectApproxEqAbs(13.0890125, people.report(s).attraction, 0.0001);
+    d.growth = 1;
+    d.dflags = @floatFromInt(park.animals.DF.DF_SICK);
+    _ = try measurePen(s, true);
+    try t.expectApproxEqAbs(12.8153125, people.report(s).attraction, 0.0001);
+}

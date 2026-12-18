@@ -16,11 +16,15 @@ Status: open
 
 The standalone 0.3.1 Showcase trace followed Laura, Samuel and Teresa Romano from tick 176 through 14894. The 1,222 samples included nine needs stops, two impulse stops, seven seen species and a 1,200-tick queue. Their $2,109 group purse fell to $7 after $852 in food and $1,250 in accommodation. Admission was $750 separately. Their last reported happiness values were 52.44%, 52.44% and 65.88%.
 
-In a paid Zig park, seed 12345, the first three-person family entered at tick 22532 and left at 30568. The two adults paid $301 each and the child paid $151. They spent a further $168, $199 and $189 and retained separate bills. All twenty queue entries reached service on the next tick. They saw two species. The individual reviews matched their last receipts. These measurements use different parks. A separate fixed-price probe exercises the same ticket rounding and family billing in both games.
+In a paid Zig park, seed 12345, the first three-person family entered at tick 23056 and left at 28039. The two adults paid $301 each and the child paid $151. They spent a further $208, $84 and $126 and retained separate bills. All fourteen queue entries reached service on the next tick. They saw two species and remembered three shows. All three named Deinonychus as their favorite. The individual reviews matched their last receipts. These measurements use different parks. A separate fixed-price probe exercises the same ticket rounding and family billing in both games.
 
-The paid run starts at $250,000, opens gates, borrows and repays $10,000, changes prices, advertises to families and wealthy visitors, chooses a mascot, closes and reopens, then closes again. One uninterrupted worker and four workers across 68 restarts gave the same event stream and final save. There were twelve closes, 96 guest admissions, 96 departures, $23,496 in tickets and $12,608 in guest purchases. Employees bought another $408 on breaks. On day seven six of twelve active visitors favored family experiences. The following close brought 27 exit interviews and an empty park. The last balance was negative $803, with a 90.61% recent-review mean and 82.47 reputation.
+The paid run starts at $250,000, opens gates, borrows and repays $10,000, changes prices, advertises to families and wealthy visitors, chooses a mascot, closes and reopens, then closes again. One uninterrupted worker and four workers across 56 restarts gave the same event stream and final save. There were twelve closes, 93 guest admissions, 93 departures, $22,743 in tickets and $12,477 in guest purchases. Employees bought another $384 on breaks. On day ten eight of thirteen active visitors favored family experiences. The following close brought 24 exit interviews and an empty park. The last balance was negative $1,611, with a 91.59% recent-review mean and 82.87 reputation.
 
-Peak sampled attendance on that route was twelve. There were no litter drops. A separate burst admitted 105 visitors to two copies of the same operations park. After 1,500 ticks the park without a cleaning hut had 17 spills and 30 pieces. The largest pile measured 2.85 units at tile 3652. The staffed control had no spills. Both saves reopened with all 105 guests. In the Showcase cleanup measurement a 3.0-unit pile fell to 1.8 and then zero. Reloading after the first pass gave the same outcome. High-quality 1280×720 Showcase captures covered Guest Feedback, the finance book and Elena Patel's guest panel.
+Peak sampled attendance on that route was thirteen. There were no litter drops. A separate burst admitted 105 visitors to two copies of the same operations park. After 1,500 ticks the park without a cleaning hut had 17 spills and 30 pieces. The largest pile measured 2.85 units at tile 3652. The staffed control had no spills. Both saves reopened with all 105 guests. In the Showcase cleanup measurement a 3.0-unit pile fell to 1.8 and then zero. Reloading after the first pass gave the same outcome. High-quality 1280×720 Showcase captures covered Guest Feedback, the finance book and Elena Patel's guest panel.
+
+The paired enclosure started in holding at 3.15. A short path raised the mark to 6.9, a longer path to 7.8, two rows of trees lowered it to 6.07756 and the tower raised it to 6.47756. In both games, ten adult Edmontosaurus contributed 9.9366875 attraction in one group and 10.2 after a fence separated them into groups of five. Scores, draw, weakest component and observed viewing all agreed to 0.0001.
+
+At 1280×720 and 960×600 the history hovers gave $16,178 profit and $48,078 cash on day one, −$3,742 profit and $44,336 cash on day two. The guest peaks were 105 and 61. In the longer run the stand at 58,26 ended day eight with 55 customers, $1,572 in sales and 12 refusals. All seven selected bars agreed with the ledger. Day three included the price marker and a loss of $240.
 
 ## Choices made
 
@@ -40,6 +44,8 @@ export PARK_PROFILE="$OUT/profile"
 mkdir -p "$OUT"/{data,config,cache}
 python3 tools/comparison/reference.py "$REF" --probe tools/comparison/open_operate.gd \
     --marker 'OPEN OPERATE PROBE PASS' >"$OUT/reference.log"
+python3 tools/comparison/reference.py "$REF" --probe tools/comparison/open_operate_exhibits.gd \
+    --marker 'EXHIBIT ROUTE PASS' --timeout 40 -- --brushtest --cells=128 --speed=0 --nodraw
 XDG_DATA_HOME="$OUT/data" XDG_CONFIG_HOME="$OUT/config" XDG_CACHE_HOME="$OUT/cache" \
     godot --headless --fixed-fps 60 --path "$REF" -- --showcase --deterministic --nodraw \
     --guesttrace=2896,2897,2898 >"$OUT/romano.log"
@@ -77,6 +83,22 @@ do
     "$OUT/crowd" "$OUT/$version" "$OUT/$version.park" 105
     "$OUT/park" verify "$OUT/$version.park"
 done
+```
+
+For the history hovers, continue the staffed park to the desk as described in [Research, advisers and story](research-story.md). The day-nine copy also stages the guest conversation.
+
+```sh
+cat >"$OUT/prices.json" <<'JSON'
+[
+ {"tick":14400,"action":{"price":{"key":"food_stand","value":60}}},
+ {"tick":14402,"action":{"price":{"key":"entrance","value":280}}},
+ {"tick":36000,"action":{"price":{"key":"entrance","value":315}}}
+]
+JSON
+"$OUT/park" commands "$OUT/history.park" "$OUT/prices.json" 43210 --threads 1 --save "$OUT/books.park"
+"$OUT/park" verify "$OUT/books.park"
+python3 tools/comparison/probe.py tools/comparison/open_operate_books.zig "$OUT/readbooks" -O Debug
+"$OUT/readbooks" "$OUT/books.park" 6
 ```
 
 ## Left

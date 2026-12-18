@@ -1,8 +1,8 @@
 # Research, advisers and story
 
-Status: open
+Status: done
 
-Item-142 compares Dinosaur Park 0.3.1 at `0ac406c5` with the Zig game. The [69-case ledger](../../../tests/fixtures/comparison/research-story.psv) records each observation, test and outstanding variation.
+Item-142 compares Dinosaur Park 0.3.1 at `0ac406c5` with the Zig game. The [69-case ledger](../../../tests/fixtures/comparison/research-story.psv) records each observation, test and remaining difference.
 
 ## Done
 
@@ -12,7 +12,11 @@ Item-142 compares Dinosaur Park 0.3.1 at `0ac406c5` with the Zig game. The [69-c
 
 ## Measured
 
-Seed 12345 starts with $250,000 and two teams. Fourteen expeditions and five paid studies produced the same 50.04% Stegosaurus genome. After release at tick 53500 and opening at 53650 the Zig replay reached tick 63000 with two reviews, $77,350 and three guests. Ten restarts reproduced the events and checkpoint byte for byte across one and four workers. The reference's 62 logged questions reached the same intents in a paid park. The cast test compares 572 dialogue records with 0.3.1 including speaker, condition, text and clip. It does not play every clip.
+Seed 12345 starts with $250,000 and two teams. Fourteen expeditions and five paid studies produced the same 50.04% Stegosaurus genome. After release at tick 53500 and opening at 53650 the Zig replay reached tick 63000 with two reviews, $77,350 and three guests. Ten restarts reproduced the events and checkpoint byte for byte across one and four workers. The reference's 62 logged questions reached the same intents in a paid park. The cast test matched all 572 dialogue records with 0.3.1 on speaker, condition, text and clip. The SDL test decoded 4,267.49 seconds and verified that every recording started and could be interrupted. It sampled playback and checked the text instead of listening to each recording to the end.
+
+The six-person test matched 30 guest requests to the original clips and checked first meetings, hunger, a favorite species after seven seconds, interruptions and silent captions. Native input at 960×600 showed “F Talk to Jennifer Lopez.” The first meeting wrapped the speaker’s name and both sentences. F again showed her shorter hunger reply. The counter and duty tests checked 80 counter greetings and 28 field replies. The office walk reached the desk, opened the 4.3-star overview with 45 guests, $44,336 in cash and yesterday’s −$3,742, then returned to the chair with Escape.
+
+The gate test covered an inaccessible entrance, an investigation and paid admissions after reopening. In the shared exhibit comparison, separating and reuniting two Edmontosaurus changed comfort from 60% to 45% and back. Paula had been reporting each animal below 65%. She now raises a single priority-1 item per species and exhibit below 35%, as in 0.3.1. After removing two rows of screening trees, 20 seconds of viewing produced 22 clear units from 112 and an eased 5.37267 mark in both engines.
 
 The long-journal test exercised 513 entries, paging, sandbox conversion, 257 unread entries and malformed saves. The 98-test native sample passed with dummy SDL audio. It includes a seated owner using desktop controls, welcome portraits, binding labels, the 4-second confirmation and both Moby outcomes.
 
@@ -44,6 +48,7 @@ PARK_EXE="$OUT/park" tests/research.sh
 sdk=$(src/viewer/setup.sh)
 PARK_AUDIO="$PWD/assets" SDL_AUDIO_DRIVER=dummy zig test -j3 \
     --test-filter research-story --test-filter 'sound:' --test-filter 'worker keeps' \
+    --test-filter 'open-operate holding pen' --test-filter 'open-operate company splits' \
     --test-filter 'owner encouragement' --test-filter 'room prompts' \
     --test-filter 'food and drink counter' --test-filter 'employee names and' \
     --test-filter 'adviser rounds' --test-filter 'saved Thought' --test-filter 'saved Incident' \
@@ -52,6 +57,23 @@ PARK_AUDIO="$PWD/assets" SDL_AUDIO_DRIVER=dummy zig test -j3 \
     -Mpark=src/kernels/standalone.zig -Mcontent=data/root.zig -Msdl="$sdk/sdl.zig"
 ```
 
+The office probe uses a populated sandbox with a headquarters. The staffed park recipe is in [Open and operate](open-operate.md). It continues the existing park to the second statement, enters the room, walks toward the desk and activates the computer through the owner's actual use prompt. The two saves isolate the change of view.
+
+```sh
+python3 tools/comparison/probe.py tools/comparison/research_story_room.zig "$OUT/room" -O Debug
+"$OUT/room" "$OUT/staffed.park" "$OUT/history.park" "$OUT/desk.park"
+"$OUT/park" verify "$OUT/history.park"
+"$OUT/park" verify "$OUT/desk.park"
+```
+
+For the conversation, use the day-nine save and the exhibit probe in [Open and operate](open-operate.md). Stand beside the guest, press F twice and compare the two replies. The name and current need follow the person in the save.
+
+```sh
+python3 tools/comparison/probe.py tools/comparison/research_story_talk.zig "$OUT/talk" -O Debug
+"$OUT/talk" "$OUT/books.park" "$OUT/guest.park"
+"$OUT/park" verify "$OUT/guest.park"
+```
+
 ## Left
 
-Check the partial rows for remaining interactive variants, including park safety, sight lines, physical screen and audio behavior. A routed question alone cannot verify the displayed numbers, location target or recording.
+All 69 checks have evidence. The route combines a paid replay with controlled story, desk, adviser and spoken encounters. It does not require the two independent engines to choose the same random path through every unscripted conversation.

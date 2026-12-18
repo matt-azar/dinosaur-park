@@ -173,6 +173,10 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     const staffed = for (s.ops.actors.items) |crew| {
         if (crew.duty.post.role == .ranger) break true;
     } else false;
+    // Paula reports a single representative per species and pen, even if
+    // its card was dismissed. Further ties cannot outrank a full list.
+    var unhappy: [l.cards.len + l.state.quiet.len]u64 = undefined;
+    var reported: usize = 0;
     for (herd.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;
         const d = herd.kernel.dinoRow(i);
@@ -185,7 +189,14 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
         const serial: u32 = @intFromFloat(d.number);
         const target = Target{ .kind = .animal, .id = serial };
         if (l.role == .paula) {
-            if (plan.wild.comfort < 0.65) l.scored(.comfort, serial, if (plan.wild.comfort < 0.35) 2 else 1, 5 - 5 * plan.wild.comfort, target, .{ .panel = .dinosaurs }, 0, "{s} is only {d:.0}% comfortable. Its group should have {d} to {d} members and {d:.0}% tree cover.", .{ name, 100 * plan.wild.comfort, species.social[0], species.social[1], 100 * species.forest });
+            if (s.isReserve() or plan.wild.comfort >= 0.35 or reported == unhappy.len) continue;
+            const region = exhibits.regionOf(herd, i);
+            if (region < 0 or @import("../wildlife/wildlife.zig").escaped(s, animal)) continue;
+            const group = (@as(u64, @intCast(region)) << 32) | idx;
+            if (std.mem.findScalar(u64, unhappy[0..reported], group) != null) continue;
+            unhappy[reported] = group;
+            reported += 1;
+            l.scored(.comfort, serial, 1, 3, target, .{ .panel = .dinosaurs }, 0, "{s} is only {d:.0}% comfortable. Its group should have {d} to {d} members and {d:.0}% tree cover.", .{ name, 100 * plan.wild.comfort, species.social[0], species.social[1], 100 * species.forest });
             continue;
         }
         if (@import("../wildlife/wildlife.zig").escaped(s, animal)) {
