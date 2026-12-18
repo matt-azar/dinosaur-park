@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dinosaur Park · 0.3.1 comparison inventory</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1e3835;--muted:#526861;--teal:#155748;--edge:#d7ded5;--paper:#faf9f3}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.5 system-ui,sans-serif}
+header{background:#133d36;color:#faf6e9}
+.wrap{width:min(1380px,94vw);margin:auto}
+.top{padding:28px 0 20px;display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.tag{font-weight:700;letter-spacing:.16em;font-size:12px;color:#ebc671}
+h1{font:normal clamp(28px,3vw,43px)/1.15 Georgia,serif;margin:5px 0 10px}
+small,.hint{color:var(--muted);font-size:13px}
+.sub{font-size:13px;color:#d6e6da}
+.stats{display:flex;gap:24px}
+.stats b{display:block;font:33px Georgia,serif;color:#f7da99}
+.stats span{font-size:13px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:15px 0}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #b9c8be;border-radius:6px;padding:8px 11px;max-width:100%}
+button,select{cursor:pointer}
+button:hover{background:#ebf2e7}
+nav button{font-size:13px;padding:6px 10px}
+button.active,button.primary{background:var(--teal);color:white;border-color:var(--teal)}
+button:disabled{opacity:.5;cursor:default}
+.bar{position:sticky;top:0;z-index:1;background:var(--paper);border-bottom:1px solid var(--edge);padding:12px 0}
+.controls{display:flex;flex-wrap:wrap;gap:8px}
+input{flex:1;min-width:min(270px,100%)}
+#help{padding:12px 16px;background:#ecefe3;border-left:3px solid #908343;border-radius:3px;font-size:14px}
+.count,.bottom{display:flex;justify-content:space-between;align-items:center;padding:12px 0;flex-wrap:wrap;gap:8px}
+.count{color:var(--muted);font-size:13px}
+.result{border-top:1px solid var(--edge);display:grid;grid-template-columns:23% 1fr 29%;gap:20px;padding:17px 6px;overflow-wrap:anywhere}
+.result:hover{background:#f0f3ea}
+a{color:#12634f;text-decoration:none}
+a:hover{text-decoration:underline}
+.name{font-weight:650;font-size:16px;line-height:1.4}
+.links{font:12px/1.6 ui-monospace,monospace}
+.links span{display:block;text-transform:uppercase;letter-spacing:.08em;font:bold 10px/1.8 system-ui;color:var(--muted)}
+.links a{display:block}
+.pill{display:inline-block;font:bold 11px/1.4 system-ui;padding:3px 7px;border-radius:4px;background:#e4eae4;margin:0 4px 6px 0}
+.different{background:#fae6be;color:#744112}
+.unlocated{background:#f8ded5;color:#872f1e}
+.deliberate{background:#dce9f1;color:#245476}
+.meta{font:12px/1.55 ui-monospace,monospace;margin-top:6px;color:var(--muted)}
+.detail{white-space:pre-line}
+.bottom{border-top:1px solid var(--edge);margin-bottom:42px}
+@media(max-width:800px){.result{grid-template-columns:1fr;gap:6px}.stats{gap:15px}.bar{position:static}.controls>*{flex:auto}.links a{display:inline-block;margin-right:10px}.result{padding:15px 1px}}
+</style>
+<header><div class="wrap top">
+<div><div class="tag">DINOSAUR PARK &nbsp; / &nbsp; ENGINE REVIEW</div>
+<h1>0.3.1 comparison inventory</h1>
+<div class="sub" id="versions"></div></div>
+<div class="stats" id="summary"></div></div></header>
+<main class="wrap">
+<nav id="groups" aria-label="Index"></nav>
+<div id="help"></div>
+<div class="bar"><div class="controls">
+<input type="search" id="search" aria-label="Search this index" placeholder="Search names, steps, files or IDs…">
+<select id="route" aria-label="Workflow"></select><select id="state" aria-label="Source classification"></select>
+<button id="reset">Reset</button><button class="primary" id="csv">Export CSV</button>
+</div></div>
+<div class="count"><strong id="count" role="status"></strong><span>Source links open the exact Git revisions. All play verdicts remain open.</span></div>
+<section id="results" aria-label="Inventory"></section>
+<div class="bottom"><button id="previous">← Previous</button><span id="position"></span><button id="next">Next →</button></div>
+</main>
+<script>
+const db=/*INVENTORY*/;
+const $=id=>document.getElementById(id)
+const groupNames=[...new Set(db.rows.map(r=>r.group))]
+const guidance={
+ Features:"Different means a source discrepancy. Unlocated means no equivalent was found in this review. Mapped means both implementations were located. Deliberate marks an intended change or addition. None of these labels verifies behavior in play.",
+ Journeys:"Each workflow retains its previous observations, outstanding comparisons and evidence requirements. An individual fix cannot close a whole workflow.",
+ "Godot runs":"Runner commands include options, expected markers where specified and conditional runs. Historical log hashes come from item-123. A log records one Godot run. It says nothing about the corresponding Zig result.",
+ Catalog:"Compare complete normalized rows for game tables and the selected simulation constants. Equal data can be interpreted differently by gameplay code.",
+ Controls:"These are action definitions. Compare contexts, default and alternate keys, actual input handling and the prompts displayed after a rebind.",
+ Awards:"Compare achievement identifiers and titles. Check the unlock trigger and persistence separately in play.",
+ "Reference files":"The linked IDs point to feature probes touching the source file. A source link does not cover every branch. Dedicated test files retain their earlier workflow assignments.",
+ "Godot methods":"Source locator for top-level functions outside the recognized tests. Search the method or file name to find behaviors requiring additional probes.",
+ "Godot test methods":"Top-level methods in test scripts, the guest test driver and embedded functions with test in their names. Includes setup and helper methods.",
+ "Check sites":"Candidate assertion, failure and report lines. These are source locations, including helpers and partial expressions. Open the linked file to inspect the complete condition.",
+ "Zig test declarations":"Named tests, anonymous blocks, viewer checks and host scripts. Declarations and entry points do not document that a check ran.",
+ Speech:"Compare each indexed line, group and voice assignment. All listed clips are checked for existence. Playback timing, level and speaker selection need listening checks.",
+ Assets:"Git blob comparison by path, excluding .uid and .import metadata. A changed or missing path can indicate repacking or an engine-specific resource. Runtime use and fidelity remain open."
+}
+function node(tag,content,cls){let el=document.createElement(tag);if(content!==undefined)el.textContent=content;if(cls)el.className=cls;return el}
+const features=db.rows.filter(r=>r.group==="Features")
+const leads=r=>["different","unlocated"].includes(r.status)
+for(let [n,t] of [[features.length,"Feature checks"],[features.filter(leads).length,"Review leads"],[Object.keys(db.routes).length,"Open journeys"]]){
+ let div=node("div");div.append(node("b",n),node("span",t));$("summary").append(div)
+}
+$("versions").textContent="Godot 0.3.1 · "+db.godot.slice(0,10)+"    /    Standalone 0.4.0-beta.1 · "+db.zig.slice(0,10)
+const label=id=>id.split("-").map(s=>s[0].toUpperCase()+s.slice(1)).join(" ")
+const tabs={}
+let group,items,filtered,page=0
+const size=40
+for(let g of groupNames){let b=node("button",g);b.onclick=()=>select(g);tabs[g]=b;$("groups").append(b)}
+function option(parent,title,value){parent.add(new Option(title,value))}
+function select(g,init=false){
+ group=g
+ for(let k of groupNames){tabs[k].classList.toggle("active",k===g);tabs[k].setAttribute("aria-pressed",String(k===g))}
+ items=db.rows.filter(r=>r.group===g)
+ $("help").textContent=guidance[g]
+ const state=$("state"),route=$("route")
+ route.replaceChildren();state.replaceChildren();$("search").value=""
+ option(route,"All workflows","")
+ for(let k of Object.keys(db.routes))if(items.some(r=>r.route===k))option(route,label(k),k)
+ route.hidden=route.options.length===1
+ option(state,"All classifications","")
+ if(g==="Features")option(state,"Review leads","leads")
+ for(let c of [...new Set(items.map(r=>r.status))].sort())if(c)option(state,c,c)
+ state.hidden=state.options.length===1
+ if(init)state.value="leads"
+ filter()
+}
+function filter(){
+ let words=$("search").value.toLowerCase().trim().split(/\s+/)
+ let s=$("state").value,k=$("route").value
+ filtered=items.filter(r=>(!k||r.route===k)&&(!s||(s==="leads"?leads(r):r.status===s))&&words.every(w=>Object.values(r).join(" ").toLowerCase().includes(w)))
+ page=0;show()
+}
+function show(){
+ let target=$("results");target.replaceChildren()
+ let start=page*size,end=Math.min(filtered.length,start+size)
+ $("position").textContent=filtered.length?"Page "+(page+1)+" of "+Math.ceil(filtered.length/size):"No results"
+ $("count").textContent=filtered.length?(start+1)+"–"+end+" of "+filtered.length+" · "+group:"No matching entries"
+ $("previous").disabled=!page;$("next").disabled=end===filtered.length;$("csv").disabled=!filtered.length
+ for(let r of filtered.slice(start,end)){
+   let box=node("article",undefined,"result"),left=node("div"),right=node("div",undefined,"links")
+   if(r.status)left.append(node("span",r.status,"pill "+r.status))
+   if(r.route)left.append(node("small",label(r.route)))
+   left.append(node("div",r.name,"name"))
+   if(r.id)left.append(node("div",r.id,"meta"))
+   for(let side of ["godot","zig"]){
+     if(!r[side])continue
+     right.append(node("span",side==="zig"?"Standalone":"Godot"))
+     const links=r.group==="Assets"?[r[side]]:r[side].split(" ")
+     for(let ref of links){
+       let a=node("a",ref),[file,num]=ref.split(":")
+       a.href="https://github.com/matt-azar/dinosaur-park/blob/"+db[side]+"/"+file.split("/").map(encodeURIComponent).join("/")+(num?"#L"+num:"")
+       a.target="_blank";a.rel="noopener noreferrer";right.append(a)
+     }
+   }
+   box.append(left,node("div",r.detail,"detail"),right);target.append(box)
+ }
+}
+$("search").oninput=filter;$("route").onchange=filter;$("state").onchange=filter
+$("reset").onclick=()=>select(group)
+function turn(n){page+=n;show();$("help").scrollIntoView()}
+$("previous").onclick=()=>turn(-1);$("next").onclick=()=>turn(1)
+$("csv").onclick=()=>{
+ let extra=group==="Features"?["fixture","godot_result","zig_result","evidence","verdict","observer"]:[]
+ let cols=[...Object.keys(filtered[0]),"godot_revision","zig_revision",...extra]
+ const quote=v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'
+ let lines=filtered.map(r=>[...Object.values(r),db.godot,db.zig,...extra.map(k=>k==="verdict"?"unverified":"")].map(quote).join(","))
+ let a=node("a");a.download="Dinosaur Park - "+group+".csv";a.href=URL.createObjectURL(new Blob(["\ufeff"+[cols.join(","),...lines].join("\r\n")],{type:"text/csv;charset=utf-8"}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+select("Features",true)
+</script>
+</html>
