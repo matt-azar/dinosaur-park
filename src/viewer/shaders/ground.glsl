@@ -174,15 +174,21 @@ vec3 deckPlanks(vec3 base, vec2 p) {
     float plank = floor(p.y*4.0);
     float seed = hashPoint(vec2(plank, 3.0));
     float edge = 0.25 * (0.5 - abs(fract(p.y*4.0) - 0.5));
-    float seam = groundStroke(edge, 0.009, pixel);
-    float bevel = groundStroke(edge, 0.024, pixel);
-    vec2 timber = p*vec2(0.042,0.41);
+    float seam = groundStroke(edge,0.007,pixel);
+    float bevel = groundStroke(edge,0.020,pixel);
+    // A few wide brush strokes follow the board. Smaller broken streaks
+    // change along its length. Keep the two scales independent so the
+    // grain survives past the point where the fine fibers disappear.
+    vec2 timber = p*vec2(0.13,0.54);
     float stain = textureGrad(landTex,timber+seed,dFdx(timber),dFdy(timber)).b-0.5;
-    float grain = cloudNoise(vec2(p.x*1.6, p.y*43.0+seed+stain*0.64));
-    float tone = (smoothstep(0.25,0.75,grain)-0.5) * 0.18 * (1.0-smoothstep(0.006,0.028,pixel));
-    tone += 0.22*stain;
-    tone += 0.13*(seed-0.5) - 0.36*seam - 0.13*bevel;
-    return base * (1.0 + tone*(1.0-smoothstep(0.04,0.15,pixel))) * (1.0-0.15*climate.y);
+    float growth = cloudNoise(vec2(p.x*1.35,p.y*18.0+31.0*seed));
+    float line = p.y*54.0+seed*71.0+stain*1.4+growth*0.82;
+    float grain = cloudNoise(vec2(p.x*6.8+seed,line));
+    float tone = 0.24*stain + 0.13*(seed-0.5) - 0.23*seam - 0.09*bevel;
+    tone += 0.15*(growth-0.5)*(1.0-smoothstep(0.014,0.050,pixel));
+    tone += 0.27*(grain-0.5)*(1.0-smoothstep(0.005,0.020,pixel));
+    vec3 oak = base*vec3(0.94,0.99,1.07);
+    return oak * (1.0 + tone*(1.0-smoothstep(0.04,0.15,pixel))) * (1.0-0.15*climate.y);
 }
 
 vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distanceM, float quality, float seconds, inout vec3 normal) {

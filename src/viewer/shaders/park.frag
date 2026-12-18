@@ -150,7 +150,7 @@ void main() {
             surface = shadeColor(surface, exposure);
         }
     }
-    if (lamps.count>0 && material.x>-7.0) {
+    if (lamps.count>0 && (material.x>-7.0 || material.x == -11.0 || material.x == -12.0)) {
         vec3 n = dot(normal,normal)>0.001 ? normalize(normal) : vec3(0,1,0);
         vec3 glow = localLight(to_eye,n);
         // Terrain comes pre-lit from the vertex stage. Mix in the local
