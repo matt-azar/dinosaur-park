@@ -48,6 +48,23 @@ const species = [_]struct { Text, f64, Text }{
     .{ "tyrannosaurus", 0.60, "Ember" },
 };
 
+const species_index = blk: {
+    @setEvalBranchQuota(5000);
+    var entries: [species.len]struct { Text, u8 } = undefined;
+    for (species, 0..) |row, i| {
+        for (species[0..i]) |prior| {
+            if (std.mem.eql(u8, row[0], prior[0])) @compileError("duplicate Showcase species " ++ row[0]);
+        }
+        entries[i] = .{ row[0], @intCast(i) };
+    }
+    break :blk std.StaticStringMap(u8).initComptime(entries);
+};
+
+test "Showcase genome and names follow resident species" {
+    for (species, 0..) |row, i| try std.testing.expectEqual(i, species_index.get(row[0]).?);
+    try std.testing.expect(species_index.get("unknown") == null);
+}
+
 fn release(s: *Simulation, src: Animal, genome: f64) !Handle {
     const m = &park.world.get().map;
     const data = s.catalog.?.data();
@@ -103,16 +120,13 @@ pub fn restore(s: *Simulation, src: Animal, genome: f64, name: Text, morning: u6
     const rules = @import("content").rules;
     const threshold = data.settings.hatch_genome;
     const factor = rules.genome_life_low + (1 - rules.genome_life_low) * (genome - threshold) / (1 - threshold);
-    for (rules.profiles) |pr| {
-        if (!std.mem.eql(u8, pr.model, kind.model)) continue;
+    if (@import("content").model_index.get(kind.model)) |i| {
+        const pr = rules.profiles[i];
         const range = pr.life[1] - pr.life[0];
         if (src.life_factor) |life| {
             plan.wild.life_factor = life;
             d.life = (pr.life[0] + range * std.math.clamp((life - 0.85) / 0.3, 0, 1)) * factor;
-            break;
-        }
-        if (range > 0) plan.wild.life_factor = 0.85 + 0.3 * std.math.clamp((src.life / factor - pr.life[0]) / range, 0, 1);
-        break;
+        } else if (range > 0) plan.wild.life_factor = 0.85 + 0.3 * std.math.clamp((src.life / factor - pr.life[0]) / range, 0, 1);
     }
     d.growth = src.growth;
     d.shown = src.growth;
@@ -151,12 +165,10 @@ pub fn install(s: *Simulation, morning: u64) !void {
     var seen: [species.len]bool = @splat(false);
     for (doc.value) |src| {
         errdefer std.log.err("Showcase {s} at {d},{d}", .{ src.species, src.home[0], src.home[1] });
-        for (species, 0..) |row, i| {
-            if (!std.mem.eql(u8, src.species, row[0])) continue;
-            try restore(s, src, row[1], if (seen[i]) "" else row[2], morning);
-            seen[i] = true;
-            break;
-        } else return error.UnknownSpecies;
+        const i = species_index.get(src.species) orelse return error.UnknownSpecies;
+        const row = species[i];
+        try restore(s, src, row[1], if (seen[i]) "" else row[2], morning);
+        seen[i] = true;
     }
     if (std.mem.findScalar(bool, &seen, false) != null) return error.MissingShowcaseSpecies;
     try s.population.?.sync(&s.visitors);

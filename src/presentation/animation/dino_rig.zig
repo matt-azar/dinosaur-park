@@ -29,6 +29,8 @@ const Profile = struct {
     feet: enum { standard, broad, rear_toes, splayed_toes } = .standard,
 };
 
+const models = @import("content").model_index;
+const rig_index = models.order(profiles, "name", &.{});
 const profiles = [_]Profile{
     .{ .name = "hadrosaur", .feet = .broad, .graze = 0.6, .gait = .{ 0.88, 0.012, 0.014 } },
     .{ .name = "raptor", .feet = .splayed_toes, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ Bite.raptor, 0.15, 0.18, 0.22 } },
@@ -247,9 +249,8 @@ pub const Rig = struct {
     /// As in DinoModel.build, bind by name and pair tracks by path. All
     /// references are to arena storage, never to the caller's Model variable.
     pub fn init(arena: std.mem.Allocator, model: *const data.Model, name: []const u8) !Rig {
-        const profile = for (&profiles) |*p| {
-            if (std.mem.eql(u8, p.name, name)) break p;
-        } else return error.UnknownDinosaurRig;
+        const model_id = models.get(name) orelse return error.UnknownDinosaurRig;
+        const profile = &profiles[rig_index[model_id].?];
         const bones = model.bones;
         if (bones.len == 0 or bones.len > data.max_bones) return error.InvalidDinosaurRig;
         var tracks: shared.Rig = .{};
