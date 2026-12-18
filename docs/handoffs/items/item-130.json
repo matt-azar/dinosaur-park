@@ -3,24 +3,18 @@
   "goal": "Precompute visitor tickets, input candidates and animal calls. Share MAP1 layer definitions and check the achievement catalog. Audit the rest of the engine for comptime opportunities.",
   "accept": "Verify unchanged inputs, calls, arrivals, awards and map bytes. Compare seeded runs and restarts, run integrated checks and record a prioritized engine audit.",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-130.md",
-  "mode": "manual",
-  "owner": "Codex@dellpc-comptime",
-  "paths": [
-    "src/ui/bindings.zig",
-    "src/presentation/audio/scene.zig",
-    "src/world/world.zig",
-    "src/world/world_grid.zig",
-    "src/game/progression/achievements.zig",
-    "docs/comptime-audit.md",
-    "src/game/visitors/visitor_arrivals.zig"
-  ],
   "risk": "saves",
-  "next": "Conclude the headless scenarios and final audit review.",
   "checkpoint": {
-    "revision": "de1f9b2b7047a9f2392e62fc5e37069e04605c5c",
-    "checks": "707 tests passed in Debug and ReleaseSafe, full WebAssembly validated, three replays matched, 7168 map sizes, 11 encoded maps and 1608 damaged inputs matched. Independent review approved."
-  }
+    "revision": "ea5d4e1ac06d04029a088dd8164dd29c51bd5106",
+    "checks": "707 tests passed in both Debug and ReleaseSafe, tests/run_all.sh passed, validated full game WebAssembly and 15360 browser-target dispatches. Matched all 11 MAP1 maps, 7168 sizes, 1608 mutated or truncated inputs and all three saves. Audited 434 Zig files with 33 candidates and 6 experiments."
+  },
+  "review": {
+    "by": "Codex@dellpc-comptime/slot_review",
+    "summary": "Approved the five changes and audit. Reproduced MAP1 fixture and offset, checked replay equivalence, corruption checks, visitor draws, controls, calls and awards. Confirmed all 90 links, benchmark evidence and WebAssembly validation.",
+    "revision": "ea5d4e1ac06d04029a088dd8164dd29c51bd5106"
+  },
+  "completed_by": "Codex@dellpc-comptime"
 }
