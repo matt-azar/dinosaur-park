@@ -1,0 +1,22 @@
+{
+  "title": "Lower map frame cost on Intel UHD",
+  "goal": "Reduce per-frame pixel and distant actor work in populated Low and Medium views",
+  "accept": "Check matched 1365x1030 views and ensure HUD, nearby models and higher presets remain intact",
+  "rank": 10,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-135.md",
+  "mode": "manual",
+  "owner": "Codex@cloud-f136",
+  "paths": [
+    "src/presentation/models.zig",
+    "src/ui/management/preferences.zig",
+    "src/presentation/distant_scenery.zig",
+    "tools/standalone/art/scenery_lods.py",
+    "data/scenery.dpz",
+    "docs/game-guide.md",
+    "docs/perf/standalone.md",
+    "docs/engine-changes.md"
+  ],
+  "risk": "graphics"
+}
