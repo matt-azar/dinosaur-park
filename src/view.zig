@@ -32,6 +32,11 @@ pub const compact_audio = @hasDecl(sdl, "park_compact_audio");
 const Allocator = std.mem.Allocator;
 const photos = @import("presentation/shot.zig");
 const Shot = photos.Shot;
+const gestures = @import("presentation/gestures.zig");
+
+test {
+    _ = gestures;
+}
 const slots = @import("saves/slots.zig");
 const files = @import("ui/management/filing.zig");
 const Session = @import("presentation/platform/session.zig").Session;
@@ -232,6 +237,7 @@ pub const Scene = struct {
     walk: walking.Controls = .{},
     animal_keys: mission.Controls = .{},
     down: u8 = 0,
+    touch: gestures.Gesture = .{},
     map_drag: ?hud.Rect = null,
     drag: f32 = 0,
     drag_start: [2]f32 = .{ 0, 0 },
@@ -2694,6 +2700,52 @@ pub const Scene = struct {
         return true;
     }
 
+    fn parkGesture(self: *Scene) bool {
+        const ui = &self.ui;
+        return self.active and !ui.at_title and ui.menu == null and !ui.show_awards and
+            self.down == 0 and self.anchor == null and ui.scroll_drag == null and
+            !self.world.owner.active() and !self.world.scenario.playingAnimal() and
+            self.inspector == null and self.roster == null and self.finances == null and
+            !ui.modal(self.world) and self.world.story.talk == null and self.underMouse() == null;
+    }
+
+    fn cancelPointer(self: *Scene) void {
+        self.ui.cards.dragging = null;
+        self.ui.scroll_drag = null;
+        self.ui.pressed = null;
+        self.ui.survival.aiming = false;
+        self.anchor = null;
+        self.map_drag = null;
+        self.down = 0;
+    }
+
+    fn touchEvent(self: *Scene, window: *sdl.SDL_Window, ev: *const sdl.SDL_Event) void {
+        const contact = ev.tfinger;
+        if (contact.touchID == sdl.SDL_MOUSE_TOUCHID) return;
+        var w: c_int = 0;
+        var h: c_int = 0;
+        if (!sdl.SDL_GetWindowSize(window, &w, &h) or w <= 0 or h <= 0) return;
+        const size = [2]f32{ @floatFromInt(w), @floatFromInt(h) };
+        const point_px = [2]f32{ contact.x * size[0], contact.y * size[1] };
+        self.point(window, point_px[0], point_px[1]);
+        const camera = self.parkGesture();
+        switch (self.touch.finger(ev.type, contact.touchID, contact.fingerID, point_px, camera)) {
+            .none => {},
+            .cancel => self.cancelPointer(),
+            .change => |change| if (camera) {
+                if (self.orbit.dragBy(change.from, change.to, size)) |delta| self.move(delta[0], delta[1]);
+                if (change.factor != 1) self.pinch(change.factor);
+            },
+        }
+    }
+
+    fn pinch(self: *Scene, factor: f32) void {
+        if (!std.math.isFinite(factor) or factor <= 0) return;
+        self.orbit.wheel_remaining = 0;
+        self.orbit.zoom(@log(factor));
+        self.cursor = null;
+    }
+
     pub fn events(self: *Scene, window: *sdl.SDL_Window, seconds: f32) !bool {
         const ui = &self.ui;
         ui.remaining -= seconds;
@@ -2716,7 +2768,12 @@ pub const Scene = struct {
             if (!capture) sdl.SDL_WarpMouseInWindow(window, @as(f32, @floatFromInt(self.width)) / 2, @as(f32, @floatFromInt(self.height)) / 2);
         }
         var ev: sdl.SDL_Event = undefined;
-        while (self.lobby.pending == null and sdl.SDL_PollEvent(&ev)) {
+        while (self.lobby.pending == null and (self.touch.poll(&ev) or sdl.SDL_PollEvent(&ev))) {
+            // SDL 3.2 on the software renderer reports raw contacts only.
+            if (@hasDecl(sdl, "SDL_EVENT_PINCH_UPDATE") and ev.type == sdl.SDL_EVENT_PINCH_UPDATE) {
+                if (self.touch.count == 0 and self.parkGesture()) self.pinch(ev.pinch.scale);
+                continue;
+            }
             switch (ev.type) {
                 sdl.SDL_EVENT_QUIT, sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED => return false,
                 sdl.SDL_EVENT_KEY_DOWN => if ((!ev.key.repeat or ((self.asking() or self.naming() or ui.browser.mode == .save or ui.at_title) and ev.key.key == sdl.SDLK_BACKSPACE)) and !try self.keyboard(ev.key.key)) return false,
@@ -2728,8 +2785,14 @@ pub const Scene = struct {
                     files.importSave(self, std.mem.span(ev.drop.data)) catch |err| files.report(self, err);
                 },
                 sdl.SDL_EVENT_USER => files.selectedFile(self, &ev) catch |err| files.report(self, err),
+                sdl.SDL_EVENT_FINGER_DOWN, sdl.SDL_EVENT_FINGER_UP, sdl.SDL_EVENT_FINGER_CANCELED, sdl.SDL_EVENT_FINGER_MOTION => self.touchEvent(window, &ev),
                 sdl.SDL_EVENT_MOUSE_WHEEL => {
-                    const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
+                    const sign: f32 = if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1;
+                    const y = ev.wheel.y * sign;
+                    if (ev.wheel.x != 0 and self.parkGesture()) {
+                        self.move(ev.wheel.x * sign * 0.02, -y * 0.02);
+                        continue;
+                    }
                     if (self.anchor != null or ui.welcome or ui.scroll_drag != null or y == 0) continue;
                     if (!self.freePointer()) {
                         if (camp_ui.wheel(ui, self.world, y)) self.campCommand(camp_ui.chamber(ui, self.world)) else self.walk.zoom(y);
@@ -2781,6 +2844,7 @@ pub const Scene = struct {
                     }
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
+                    if (ev.button.which == sdl.SDL_TOUCH_MOUSEID) continue;
                     if (!self.freePointer()) {
                         if (self.world.scenario.playingAnimal()) {
                             if (ev.button.button == sdl.SDL_BUTTON_LEFT) _ = try self.missionKey(sdl.SDLK_G);
@@ -2831,6 +2895,7 @@ pub const Scene = struct {
                     if (self.down == sdl.SDL_BUTTON_RIGHT) self.beginStroke();
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_UP => {
+                    if (ev.button.which == sdl.SDL_TOUCH_MOUSEID) continue;
                     if (ev.button.button == sdl.SDL_BUTTON_RIGHT) ui.survival.aiming = false;
                     self.point(window, ev.button.x, ev.button.y);
                     defer {
@@ -2866,6 +2931,7 @@ pub const Scene = struct {
                     if (self.down == ev.button.button and (self.drag < 5 or self.anchor != null) and !try self.click(self.down)) return false;
                 },
                 sdl.SDL_EVENT_MOUSE_MOTION => {
+                    if (ev.motion.which == sdl.SDL_TOUCH_MOUSEID) continue;
                     if (!self.freePointer()) {
                         if (self.world.scenario.playingAnimal()) {
                             const view = &self.world.scenario.input;
@@ -2913,13 +2979,9 @@ pub const Scene = struct {
                     self.cursor = if (self.editor.active and self.underMouse() == null and self.down == 0) self.terrainPoint() else null;
                 },
                 sdl.SDL_EVENT_WINDOW_FOCUS_LOST => {
-                    ui.survival.aiming = false;
                     if (ui.panel == .pinball) ui.pinball.suspendPlay();
-                    ui.cards.dragging = null;
-                    self.anchor = null;
-                    ui.pressed = null;
-                    self.down = 0;
-                    self.map_drag = null;
+                    self.touch.reset();
+                    self.cancelPointer();
                 },
                 else => {},
             }
@@ -3050,6 +3112,36 @@ pub const Scene = struct {
         return false;
     }
 
+    fn checkGestures(self: *Scene, window: *sdl.SDL_Window) !void {
+        if (self.world.owner.active() or self.world.scenario.playingAnimal()) return;
+        const old = self.orbit;
+        const editor = self.editor;
+        const welcome = self.ui.welcome;
+        const cursor = self.ui.mouse;
+        defer {
+            self.orbit = old;
+            self.ui.mouse = cursor;
+            self.ui.welcome = welcome;
+            self.editor = editor;
+        }
+        self.ui.welcome = false;
+        self.editor.active = true;
+        const version = self.world.input.graph_version;
+        const cash = if (self.world.economy) |book| book.cash else 0;
+        self.orbit.wheel_remaining = 0;
+        self.orbit.distance = 20;
+        try gestures.enqueuePair();
+        if (!try self.events(window, 0) or @abs(self.orbit.distance - 10) > 0.002 or
+            (old.target[0] == self.orbit.target[0] and old.target[2] == self.orbit.target[2]))
+            return error.TouchCameraFailed;
+        try gestures.enqueuePinch();
+        if (!try self.events(window, 0) or @abs(self.orbit.distance - 20) > 0.002 or
+            self.touch.count != 0 or self.down != 0 or self.anchor != null or
+            version != self.world.input.graph_version or (self.world.economy != null and self.world.economy.?.cash != cash))
+            return error.TouchEditFailed;
+        std.debug.print("PASS touch pan and pinch 20 -> 10 -> 20, no edit on focus loss\n", .{});
+    }
+
     fn play(self: *Scene, window: *sdl.SDL_Window, mode: Mode) !void {
         self.console.start(self);
         var previous = sdl.SDL_GetTicksNS();
@@ -3080,7 +3172,10 @@ pub const Scene = struct {
                         if (!sdl.SDL_SetWindowSize(window, 736, 464)) return error.ResizeFailed;
                         _ = sdl.SDL_SyncWindow(window);
                     },
-                    2 => _ = try self.key(sdl.SDLK_TAB),
+                    2 => {
+                        try self.checkGestures(window);
+                        _ = try self.key(sdl.SDLK_TAB);
+                    },
                     3 => _ = try self.key(sdl.SDLK_PERIOD),
                     4 => _ = try self.key(sdl.SDLK_4),
                     5 => _ = try self.key(sdl.SDLK_M),

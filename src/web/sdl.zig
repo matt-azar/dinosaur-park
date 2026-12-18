@@ -99,6 +99,13 @@ pub const SDL_EVENT_DROP_FILE = 8;
 pub const SDL_EVENT_USER = 9;
 pub const SDL_EVENT_QUIT = 10;
 pub const SDL_EVENT_WINDOW_CLOSE_REQUESTED = 11;
+pub const SDL_EVENT_FINGER_DOWN = 12;
+pub const SDL_EVENT_FINGER_MOTION = 13;
+pub const SDL_EVENT_FINGER_UP = 14;
+pub const SDL_EVENT_FINGER_CANCELED = 15;
+pub const SDL_EVENT_PINCH_UPDATE = 16;
+pub const SDL_TOUCH_MOUSEID = std.math.maxInt(u32);
+pub const SDL_MOUSE_TOUCHID = std.math.maxInt(u64);
 pub const SDL_Window = struct {
     width: c_int = 1,
     height: c_int = 1,
@@ -111,9 +118,11 @@ pub const SDL_Event = struct {
     text: struct { text: [*c]const u8 = null } = .{},
     drop: struct { data: [*c]const u8 = null } = .{},
     user: struct { type: u32 = 0, data1: ?*anyopaque = null } = .{},
-    wheel: struct { y: f32 = 0, direction: u32 = 0 } = .{},
-    motion: struct { x: f32 = 0, y: f32 = 0, xrel: f32 = 0, yrel: f32 = 0 } = .{},
-    button: struct { button: u8 = 0, x: f32 = 0, y: f32 = 0 } = .{},
+    tfinger: struct { fingerID: u64 = 0, touchID: u64 = 0, x: f32 = 0, y: f32 = 0 } = .{},
+    pinch: struct { scale: f32 = 1 } = .{},
+    wheel: struct { x: f32 = 0, y: f32 = 0, direction: u32 = 0 } = .{},
+    motion: struct { which: u32 = 0, x: f32 = 0, y: f32 = 0, xrel: f32 = 0, yrel: f32 = 0 } = .{},
+    button: struct { which: u32 = 0, button: u8 = 0, x: f32 = 0, y: f32 = 0 } = .{},
     mods: u16 = 0,
 };
 pub const SDL_DialogFileFilter = struct { name: []const u8, pattern: []const u8 };
@@ -256,7 +265,9 @@ pub fn event(kind: u32, code: u32, mods: u16, x: f32, y: f32, dx: f32, dy: f32, 
         SDL_EVENT_KEY_DOWN => v.key = .{ .key = code, .repeat = repeat },
         SDL_EVENT_MOUSE_MOTION => v.motion = .{ .x = x, .y = y, .xrel = dx, .yrel = dy },
         SDL_EVENT_MOUSE_BUTTON_UP, SDL_EVENT_MOUSE_BUTTON_DOWN => v.button = .{ .x = x, .y = y, .button = @intCast(code) },
-        SDL_EVENT_MOUSE_WHEEL => v.wheel.y = y,
+        SDL_EVENT_MOUSE_WHEEL => v.wheel = .{ .x = x, .y = y },
+        SDL_EVENT_FINGER_DOWN, SDL_EVENT_FINGER_UP, SDL_EVENT_FINGER_MOTION, SDL_EVENT_FINGER_CANCELED => v.tfinger = .{ .fingerID = code, .touchID = 1, .x = x, .y = y },
+        SDL_EVENT_PINCH_UPDATE => v.pinch.scale = y,
         SDL_EVENT_TEXT_INPUT, SDL_EVENT_DROP_FILE => {
             // Browsers enqueue synchronously between frames. Pointers remain
             // valid through the poll that consumes the last event in a batch.

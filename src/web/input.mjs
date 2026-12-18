@@ -68,10 +68,15 @@ export function controls(canvas, files, warn) {
     if (type === 3) {
       canvas.focus()
       speakers.resume()
-      if (locked && !freeLook && document.pointerLockElement !== canvas) { lock(); return }
-      if (!locked || freeLook) canvas.setPointerCapture(e.pointerId)
+      if (e.pointerType !== 'touch' && locked && !freeLook && document.pointerLockElement !== canvas) { lock(); return }
+      if (!locked || freeLook || e.pointerType === 'touch') canvas.setPointerCapture(e.pointerId)
     }
     const box = canvas.getBoundingClientRect()
+    if (e.pointerType === 'touch') {
+      const kind = type === 3 ? 12 : type === 4 ? 14 : type === 2 ? 13 : 15
+      event(kind, e.pointerId, mods(e), (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height)
+      return
+    }
     const sx = canvas.width / box.width, sy = canvas.height / box.height
     event(type, e.button + 1, mods(e), (e.clientX - box.left) * sx, (e.clientY - box.top) * sy, e.movementX * sx, e.movementY * sy)
   }
@@ -135,12 +140,17 @@ export function controls(canvas, files, warn) {
       })
       canvas.addEventListener('pointerdown', e => pointer(e, 3))
       canvas.addEventListener('pointerup', e => pointer(e, 4))
-      canvas.addEventListener('pointercancel', blur)
+      canvas.addEventListener('pointercancel', e => e.pointerType === 'touch' ? pointer(e, 15) : blur)
       canvas.addEventListener('contextmenu', e => e.preventDefault())
       canvas.addEventListener('wheel', e => {
         e.preventDefault()
-        const delta = e.deltaMode === 0 ? e.deltaY / 100 : e.deltaY
-        event(5, 0, mods(e), 0, Math.max(-3, Math.min(3, -delta)))
+        // Browsers encode a trackpad pinch as a pixel wheel with Ctrl.
+        if (e.ctrlKey && e.deltaMode === 0 && !keys.has('ControlLeft') && !keys.has('ControlRight')) {
+          event(16, 0, mods(e), 0, Math.exp(-Math.max(-80, Math.min(80, e.deltaY)) * 0.01))
+          return
+        }
+        const clicks = delta => Math.max(-3, Math.min(3, e.deltaMode === 0 ? delta / 100 : delta))
+        event(5, 0, mods(e), clicks(e.deltaX), clicks(-e.deltaY))
       }, { passive: false })
       canvas.addEventListener('dragover', e => e.preventDefault())
       canvas.addEventListener('drop', e => { e.preventDefault(); importFile(e.dataTransfer.files[0]) })
