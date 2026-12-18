@@ -39,6 +39,7 @@ test {
     _ = gestures;
     _ = mission;
     _ = @import("presentation/seabirds.zig");
+    _ = @import("presentation/litter.zig");
     _ = InputBot;
 }
 const slots = @import("saves/slots.zig");
@@ -899,6 +900,7 @@ pub const Scene = struct {
             if (indoors) |frame| try walking.interior(&self.mesh, self.models, self.world, frame) else try residents.addWithModels(&self.mesh, self.world, self.models);
             if (self.models) |models| self.audio.poses(models);
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
+            if (indoors == null) try @import("presentation/litter.zig").draw(&self.mesh, camera, self.world.visits.litter.items);
             if (indoors == null and settings.effects) {
                 const clock = if (self.capture != null) @as(f64, @floatFromInt(sim_time.tick)) / 15 else self.flock_time;
                 try @import("presentation/seabirds.zig").draw(&self.mesh, camera, self.world.input.seed, self.orbit.extent, clock);

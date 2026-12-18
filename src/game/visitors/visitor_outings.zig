@@ -220,10 +220,10 @@ pub fn notice(s: *Simulation, p: *Party) bool {
     }
     var dirt: f64 = 0;
     for (s.visits.litter.items) |item| {
-        const dx = @abs(@mod(item.cell, map.n) - @mod(at, map.n));
-        const dz = @abs(@divTrunc(item.cell, map.n) - @divTrunc(at, map.n));
-        if (dx + dz == 0) dirt += 1;
-        if (dx + dz == 1) dirt += 0.5;
+        // ParkMap.litter_near gives the central tile full weight and
+        // each cardinal neighbour half, saturating at three units.
+        const dist = item.distance(map.n, at);
+        if (dist <= 1) dirt += @as(f64, @floatFromInt(item.amount)) / (if (dist == 0) @as(f64, 300) else 600);
     }
     const guarded = look and services.protected(s, at);
     const grass = if (services.dirtyGarden(s, at)) std.math.clamp((services.grassLength(s, at) - map.upkeep.untidy_from) / @max(0.001, map.upkeep.untidy_full - map.upkeep.untidy_from), 0, 1) else 0;

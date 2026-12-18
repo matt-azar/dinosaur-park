@@ -350,27 +350,47 @@ pub fn litterPressure(s: *const Simulation) f64 {
     return std.math.clamp((@as(f64, @floatFromInt(s.visits.count())) - capacity) / (0.5 * capacity), 0, 1);
 }
 
+fn spill(s: *Simulation, tile: i32, amount: u16) !void {
+    for (s.visits.litter.items) |*item| {
+        if (item.cell != tile) continue;
+        item.amount = @min(300, item.amount + amount);
+        return;
+    }
+    if (s.visits.litter.items.len == records.max_litter) return;
+    try s.visits.litter.append(s.allocator, .{ .cell = tile, .tick = s.time.tick, .amount = amount });
+    s.visits.stats.littered += 1;
+    s.events.emit(.{ .tick = s.time.tick, .kind = .litter, .value = tile });
+}
+
 pub fn litter(s: *Simulation, needs: []const i32) !void {
     if (s.visits.count() <= 30) return;
     const m = &park.world.get().map;
+    const pressure = litterPressure(s);
+    if (pressure == 0) return;
+    // One whole second per party, staggered as in visitor_outings.notice.
+    // Incidental drops are independent of the wrapper from a food stall.
+    for (s.visits.parties.items) |*p| {
+        if ((s.time.tick + p.id) % HZ != 0 or p.exiting() or p.phase == .assisted or p.phase == .transit) continue;
+        for (p.people()) |*member| {
+            var rng = park.world.get().random(member.handle.index, 0x7363726170);
+            if (rng.float() >= 0.012 * pressure) continue;
+            const row = member.row(&s.visitors);
+            if (g.int(row[g.FLAGS]) & g.HIDDEN != 0 or row[g.STATE] == g.S_RIDE) continue;
+            const c = m.cellOf(row[g.SX], row[g.SZ]);
+            if (m.isVisitorCell(c.x, c.z)) try spill(s, @intCast(m.index(c.x, c.z)), 15);
+        }
+    }
     var i: usize = 0;
     while (i + 1 < needs.len) : (i += 2) {
         if (needs[i] < 0 or needs[i + 1] & g.LITTERED == 0) continue;
         const id: usize = @intCast(needs[i]);
         if (!s.visitors.kernel.table.isLive(id)) continue;
         var chance = park.world.get().random(id, 0x6c6974746572);
-        if (chance.float() >= litterPressure(s)) continue;
+        if (chance.float() >= pressure) continue;
         const row = s.visitors.kernel.d[id * g.ROW ..][0..g.ROW];
         const c = m.cellOf(row[g.SX], row[g.SZ]);
         if (!m.isVisitorCell(c.x, c.z)) continue;
         const tile: i32 = @intCast(m.index(c.x, c.z));
-        for (s.visits.litter.items) |item| {
-            if (item.cell == tile) break;
-        } else {
-            if (s.visits.litter.items.len == records.max_litter) continue;
-            try s.visits.litter.append(s.allocator, .{ .cell = tile, .tick = s.time.tick });
-            s.visits.stats.littered += 1;
-            s.events.emit(.{ .tick = s.time.tick, .kind = .litter, .value = tile });
-        }
+        try spill(s, tile, 30);
     }
 }

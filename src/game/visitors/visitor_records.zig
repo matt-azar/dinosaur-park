@@ -174,7 +174,54 @@ pub const Summary = struct {
     recent_count: u16 = 0,
 };
 
-pub const Litter = struct { cell: i32, tick: u64 };
+const Scrap = struct { cell: i32, tick: u64 };
+
+/// Hundredths of a unit. A wrapper adds 0.30, a small drop 0.15 and
+/// a cleaner sweeps 0.04 per tick. Keep one job per tile.
+pub const Litter = struct {
+    cell: i32,
+    tick: u64,
+    amount: u16 = 30,
+
+    pub fn pieces(self: Litter) usize {
+        return if (self.amount < 15) 0 else @min(9, (@as(usize, self.amount) * 7 + 199) / 200);
+    }
+
+    pub fn distance(self: Litter, n: i64, at: i32) u64 {
+        return @abs(@mod(self.cell, n) - @mod(at, n)) + @abs(@divTrunc(self.cell, n) - @divTrunc(at, n));
+    }
+};
+
+fn writeLitter(w: *std.Io.Writer, items: []const Litter) !void {
+    try codec.put(w, @as(u16, @intCast(items.len)));
+    var extended = false;
+    for (items) |item| {
+        try codec.put(w, Scrap{ .cell = item.cell, .tick = item.tick });
+        extended = extended or item.amount != 30;
+    }
+    // Original VIS1 records kept only the first wrapper. Leave their
+    // representation unchanged unless a tile has a different quantity.
+    if (extended) {
+        try w.writeAll("LIT1");
+        for (items) |item| try codec.put(w, item.amount);
+    }
+}
+
+fn readLitter(r: *std.Io.Reader, items: []Litter, n: i64, now: u64) !void {
+    for (items) |*item| {
+        const saved = try codec.take(Scrap, r);
+        if (saved.tick > now or saved.cell < 0 or saved.cell >= n * n) return error.InvalidLitter;
+        item.* = .{ .cell = saved.cell, .tick = saved.tick };
+    }
+    if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "LIT1")) {
+        r.toss(4);
+        for (items) |*item| {
+            item.amount = try codec.take(u16, r);
+            if (item.amount == 0 or item.amount > 300) return error.InvalidLitter;
+        }
+    }
+}
+
 const books = @import("visitor_books.zig");
 pub const Venue = books.Venue;
 
@@ -295,8 +342,7 @@ pub const Visits = struct {
         for (self.parties.items) |p| try codec.put(w, p);
         try codec.put(w, @as(u16, @intCast(self.venues.items.len)));
         for (self.venues.items) |v| try codec.put(w, v);
-        try codec.put(w, @as(u16, @intCast(self.litter.items.len)));
-        for (self.litter.items) |item| try codec.put(w, item);
+        try writeLitter(w, self.litter.items);
         if (self.market.known) {
             try w.writeAll("MKT1");
             try codec.put(w, self.market);
@@ -364,11 +410,8 @@ pub const Visits = struct {
         const litter = try r.takeInt(u16, .little);
         if (litter > max_litter) return error.InvalidLitterCount;
         const n = park.world.get().map.n;
-        for (0..litter) |_| {
-            const item = try codec.take(Litter, &r);
-            if (item.tick > now or item.cell < 0 or item.cell >= n * n) return error.InvalidLitter;
-            try result.litter.append(a, item);
-        }
+        try result.litter.resize(a, litter);
+        try readLitter(&r, result.litter.items, n, now);
         if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "MKT1")) {
             r.toss(4);
             result.market = try codec.take(@import("../economy/marketing.zig").State, &r);
@@ -394,3 +437,33 @@ pub const Visits = struct {
         return result;
     }
 };
+
+test "litter saves keep single wrappers compatible, preserve partial sweeping and reject corrupt amounts" {
+    const t = std.testing;
+    var buf: [128]u8 = undefined;
+    var w = std.Io.Writer.fixed(&buf);
+    const item = Litter{ .cell = 280, .tick = 12 };
+    try writeLitter(&w, &.{item});
+    try t.expectEqual(14, w.buffered().len);
+    try w.writeAll("MKT1");
+    var r = std.Io.Reader.fixed(w.buffered());
+    var result: [1]Litter = undefined;
+    try t.expectEqual(1, try r.takeInt(u16, .little));
+    try readLitter(&r, &result, 128, 12);
+    try t.expectEqualDeep(item, result[0]);
+    try t.expectEqualStrings("MKT1", try r.peek(4));
+
+    w = std.Io.Writer.fixed(&buf);
+    const pile = Litter{ .cell = 390, .tick = 19, .amount = 126 };
+    try writeLitter(&w, &.{ item, pile });
+    try w.writeAll("ARR1");
+    r = std.Io.Reader.fixed(w.buffered());
+    var restored: [2]Litter = undefined;
+    try t.expectEqual(2, try r.takeInt(u16, .little));
+    try readLitter(&r, &restored, 128, 20);
+    try t.expectEqualDeep(pile, restored[1]);
+    try t.expectEqualStrings("ARR1", try r.peek(4));
+    buf[w.buffered().len - 5] = 0xff;
+    r = std.Io.Reader.fixed(w.buffered()[2..]);
+    try t.expectError(error.InvalidLitter, readLitter(&r, &restored, 128, 20));
+}

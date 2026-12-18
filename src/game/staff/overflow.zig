@@ -15,7 +15,7 @@ pub fn advice(s: *const Sim) ?[]const u8 {
     if (paths == 0 or litter.len * 100 <= 12 * paths) return null;
     var dirty: usize = 0;
     for (litter) |item| {
-        if (s.time.tick -| item.tick < period or !s.visits.graph.accepts(item.cell, .staff)) continue;
+        if (item.amount < 15 or s.time.tick -| item.tick < period or !s.visits.graph.accepts(item.cell, .staff)) continue;
         dirty += 1;
     }
     if (dirty * 100 <= 12 * paths) return null;

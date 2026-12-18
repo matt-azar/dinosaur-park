@@ -43,16 +43,21 @@ const Taken = struct {
     }
 };
 
-fn sweep(s: *Simulation) ?Job {
+fn sweep(s: *Simulation, from: i32) ?Job {
     var taken = Taken{};
     taken.collect(s, .sweep);
     var best: ?Job = null;
-    var steps: u32 = std.math.maxInt(u32);
+    var score = -std.math.inf(f64);
+    const n = park.world.get().map.n;
     for (s.visits.litter.items) |item| {
-        const distance = s.visits.graph.distance(item.cell) orelse continue;
-        // Each cell has one scrap. Arrival order breaks distance ties.
-        if (distance >= steps or taken.has(item.cell)) continue;
-        steps = distance;
+        if (item.amount < 14 or taken.has(item.cell) or s.visits.graph.distance(item.cell) == null) continue;
+        // A substantial spill wins over a nearby scrap. Ignore jobs on
+        // disconnected paths and break ties in the previous arrival order.
+        const dx: f64 = @floatFromInt(@mod(item.cell, n) - @mod(from, n));
+        const dz: f64 = @floatFromInt(@divTrunc(item.cell, n) - @divTrunc(from, n));
+        const priority = @as(f64, @floatFromInt(item.amount)) * 0.01 - @sqrt(dx * dx + dz * dz) * 0.015;
+        if (priority <= score) continue;
+        score = priority;
         best = .{ .task = .sweep, .cell = item.cell };
     }
     return best;
@@ -156,19 +161,39 @@ fn interview(s: *Simulation, d: *Duty) bool {
     return false;
 }
 
+/// Clear 0.6 per second under the broom and half as much on adjacent
+/// paths. Move survivors together to preserve dispatch order on reload.
+fn brush(s: *Simulation, d: *Duty) bool {
+    const n = park.world.get().map.n;
+    const list = &s.visits.litter;
+    var used: usize = 0;
+    var working = false;
+    var swept = false;
+    for (list.items) |item| {
+        var rest = item;
+        const distance = item.distance(n, d.job.cell);
+        if (distance <= 1) {
+            rest.amount -|= if (distance == 0) @as(u16, 4) else 2;
+            if (rest.amount == 0 or (rest.amount < 14 and (distance == 1 or s.time.tick >= d.until))) {
+                s.ops.stats.swept += 1;
+                swept = true;
+                continue;
+            }
+            if (distance == 0) working = true;
+        }
+        list.items[used] = rest;
+        used += 1;
+    }
+    list.shrinkRetainingCapacity(used);
+    if (swept and !working) report(s, d);
+    return working and s.time.tick < d.until;
+}
+
 fn finish(s: *Simulation, a: *Actor, e: *Entity) !void {
     const d = &a.duty;
     const now = s.time.tick;
     switch (d.job.task) {
-        .sweep => {
-            for (s.visits.litter.items, 0..) |item, i| {
-                if (item.cell != d.job.cell) continue;
-                _ = s.visits.litter.orderedRemove(i);
-                s.ops.stats.swept += 1;
-                report(s, d);
-                break;
-            }
-        },
+        .sweep => {},
         .tend, .mow => if (try grounds.finish(s, d)) report(s, d),
         .survey => if (interview(s, d)) report(s, d),
         else => {},
@@ -253,7 +278,7 @@ fn choose(s: *Simulation, a: *Actor, e: *Entity) !void {
     }
     d.blocked_since = 0;
     var next: ?Job = switch (d.post.role) {
-        .cleaner => if (s.visits.litter.items.len != 0) sweep(s) else null,
+        .cleaner => if (s.visits.litter.items.len != 0) sweep(s, at) else null,
         .guard => security.ward(s, d) orelse if (s.ops.orders.items.len != 0) assist(s, d) else null,
         else => null,
     };
@@ -294,7 +319,9 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
     // threat and re-evaluate which guest most needs help once a second.
     if (d.job.task == .shield and now >= d.until) try choose(s, a, e);
     if (d.phase == .working) {
-        if (now >= d.until) try finish(s, a, e);
+        if (d.job.task == .sweep) {
+            if (!brush(s, d)) try finish(s, a, e);
+        } else if (now >= d.until) try finish(s, a, e);
         return;
     }
     if (now >= d.until and (d.phase == .idle or d.job.task == .patrol)) try choose(s, a, e);
@@ -458,5 +485,44 @@ test "staff duty waits at a cut path and replans the sweep after a repair" {
         try tick(s, resumed);
     }
     try t.expectEqual(0, resumed.duty.blocked_since);
+    try t.expectEqual(0, s.visits.litter.items.len);
+}
+
+test "cleaners prioritize a heavier spill and sweep a cross for three seconds" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    const a = try f.worker(.cleaner, 0);
+    const here = a.duty.base;
+    const next = here + 128;
+    const t0 = s.time.tick;
+    const prior = s.ops.stats.swept;
+    try s.visits.litter.append(s.allocator, .{ .cell = here, .tick = t0, .amount = 60 });
+    try s.visits.litter.append(s.allocator, .{ .cell = next, .tick = t0, .amount = 300 });
+    try tick(s, a);
+    try t.expectEqual(next, a.duty.job.cell);
+    for (0..10 * HZ) |_| {
+        s.time.tick += 1;
+        try tick(s, a);
+        if (a.duty.phase == .working) break;
+    } else return error.CleanerDidNotArrive;
+    for (0..HZ) |_| {
+        s.time.tick += 1;
+        try tick(s, a);
+    }
+    try t.expectEqual(30, s.visits.litter.items[0].amount);
+    try t.expectEqual(240, s.visits.litter.items[1].amount);
+    for (0..2 * HZ) |_| {
+        s.time.tick += 1;
+        try tick(s, a);
+    }
+    try t.expectEqual(prior + 1, s.ops.stats.swept);
+    try t.expectEqual(1, s.visits.litter.items.len);
+    try t.expectEqual(120, s.visits.litter.items[0].amount);
+    for (0..6 * HZ) |_| {
+        s.time.tick += 1;
+        try tick(s, a);
+    }
+    try t.expectEqual(prior + 2, s.ops.stats.swept);
     try t.expectEqual(0, s.visits.litter.items.len);
 }

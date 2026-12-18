@@ -157,6 +157,11 @@ test "open-operate a busy path accumulates wrappers after bins overflow and reco
     try people.litter(s, &needs);
     try people.litter(s, &needs);
     try t.expectEqual(1, s.visits.litter.items.len);
+    try t.expectEqual(60, s.visits.litter.items[0].amount);
+    try t.expectEqual(3, s.visits.litter.items[0].pieces());
+    for (0..12) |_| try people.litter(s, &needs);
+    try t.expectEqual(300, s.visits.litter.items[0].amount);
+    try t.expectEqual(9, s.visits.litter.items[0].pieces());
     for (0..30) |_| _ = outings.notice(s, group);
     const note = s.visits.feedback.note(leader);
     const dirty = note.dirt;
