@@ -70,6 +70,28 @@ const File = struct {
     shortcuts: []const keys.Entry = &.{},
 };
 
+// The version and both binding formats need explicit migration logic.
+const settings = [_][]const u8{
+    "scale",   "minimap", "autosave",     "labels",      "island_size",
+    "quality", "custom",  "render_scale", "msaa",        "glow",
+    "shadow",  "clutter", "view_range",   "surface",     "night",
+    "first",   "audio",   "dist_unit",    "height_unit", "stats",
+};
+comptime {
+    const special = [_][]const u8{ "version", "bindings", "shortcuts" };
+    var seen: [std.meta.fieldNames(File).len]bool = @splat(false);
+    for (settings ++ special) |name| {
+        const i = std.meta.fieldIndex(File, name) orelse @compileError("Unknown preference: " ++ name);
+        if (seen[i]) @compileError("Duplicate preference: " ++ name);
+        seen[i] = true;
+    }
+    for (seen) |classified| if (!classified) @compileError("Unclassified preference");
+    for (settings) |name| {
+        if (@FieldType(File, name) != @FieldType(Preferences, name))
+            @compileError("Mismatched preference: " ++ name);
+    }
+}
+
 pub const Preferences = struct {
     scale: f32 = 1,
     minimap: bool = true,
@@ -157,28 +179,8 @@ pub const Preferences = struct {
         var allocator = std.heap.FixedBufferAllocator.init(&scratch);
         const file = try std.json.parseFromSliceLeaky(File, allocator.allocator(), src, .{});
         if (file.version != 1 and file.version != 2) return error.UnknownPreferencesVersion;
-        var result: Preferences = .{
-            .scale = file.scale,
-            .minimap = file.minimap,
-            .autosave = file.autosave,
-            .labels = file.labels,
-            .island_size = file.island_size,
-            .quality = file.quality,
-            .custom = file.custom,
-            .render_scale = file.render_scale,
-            .msaa = file.msaa,
-            .glow = file.glow,
-            .shadow = file.shadow,
-            .clutter = file.clutter,
-            .view_range = file.view_range,
-            .surface = file.surface,
-            .night = file.night,
-            .first = file.first,
-            .audio = file.audio,
-            .dist_unit = file.dist_unit,
-            .height_unit = file.height_unit,
-            .stats = file.stats,
-        };
+        var result: Preferences = .{};
+        inline for (settings) |name| @field(result, name) = @field(file, name);
         if (file.version == 1) {
             try result.shortcuts.migrate(file.bindings);
         } else {
@@ -207,30 +209,9 @@ pub const Preferences = struct {
         }
         var bytes: [max_bytes]u8 = undefined;
         var out: std.Io.Writer = .fixed(&bytes);
-        try std.json.Stringify.value(File{
-            .version = 2,
-            .scale = self.scale,
-            .minimap = self.minimap,
-            .autosave = self.autosave,
-            .labels = self.labels,
-            .island_size = self.island_size,
-            .quality = self.quality,
-            .custom = self.custom,
-            .render_scale = self.render_scale,
-            .msaa = self.msaa,
-            .glow = self.glow,
-            .shadow = self.shadow,
-            .clutter = self.clutter,
-            .view_range = self.view_range,
-            .surface = self.surface,
-            .night = self.night,
-            .first = self.first,
-            .audio = self.audio,
-            .dist_unit = self.dist_unit,
-            .height_unit = self.height_unit,
-            .stats = self.stats,
-            .shortcuts = changed[0..n],
-        }, .{}, &out);
+        var record = std.mem.zeroInit(File, .{ .version = 2, .shortcuts = changed[0..n] });
+        inline for (settings) |name| @field(record, name) = @field(self, name);
+        try std.json.Stringify.value(record, .{}, &out);
         var file = try dir.createFileAtomic(io, filename, .{ .replace = true });
         defer file.deinit(io);
         try file.file.writeStreamingAll(io, out.buffered());
@@ -351,4 +332,28 @@ test "a known gaming GPU gets High once and always respects a saved preset" {
     p.preset(0);
     try p.save(t.io, tmp.dir);
     try t.expectEqualDeep(p, try Preferences.loadForDevice(t.io, tmp.dir, gpu));
+}
+
+test "version two keeps its original JSON and rejects duplicate shortcuts" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    // Produced by the previous writer with custom graphics, sound and units.
+    const original =
+        \\{"version":2,"scale":1,"minimap":true,"autosave":true,"labels":true,"island_size":256,"quality":0,"custom":true,"render_scale":3,"msaa":2,"glow":true,"shadow":0,"clutter":1,"view_range":3,"surface":2,"night":3,"first":false,"audio":{"vol_master":80,"vol_effects":100,"vol_ambience":80,"vol_ui":70,"vol_music":25,"vol_speech":90,"mute":false,"music":false,"manager_voice":true,"guest_remarks":true},"dist_unit":"yards","height_unit":"feet","stats":true,"bindings":[],"shortcuts":[]}
+    ;
+    try tmp.dir.writeFile(t.io, .{ .sub_path = filename, .data = original });
+    const p = try Preferences.loadForDevice(t.io, tmp.dir, "GeForce RTX");
+    try t.expect(p.custom and p.audio.vol_music == 25 and p.view_range == 3);
+    try t.expect(p.dist_unit == .yards and p.height_unit == .feet);
+    try p.save(t.io, tmp.dir);
+    var bytes: [max_bytes]u8 = undefined;
+    try t.expectEqualStrings(original, try tmp.dir.readFile(t.io, filename, &bytes));
+    try tmp.dir.writeFile(t.io, .{
+        .sub_path = filename,
+        .data =
+        \\{"version":2,"scale":1,"minimap":true,"autosave":true,"labels":false,"shortcuts":[{"action":"gun","keys":[103,0,0]},{"action":"gun","keys":[107,0,0]}]}
+        ,
+    });
+    try t.expectError(error.DuplicateAction, Preferences.load(t.io, tmp.dir));
 }
