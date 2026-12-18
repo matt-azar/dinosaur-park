@@ -142,7 +142,10 @@ test "research-story a seated owner opens every desktop, minimizes the overview 
     try t.expect(scene.mesh.vertices.items.len < size);
     _ = try scene.activate(.{ .desktop = .overview });
     try t.expect(!ui.desktop.minimized);
-    for (office.windows[0..13]) |window| {
+    var profile = t.tmpDir(.{});
+    defer profile.cleanup();
+    scene.profile = profile.dir;
+    for (office.windows) |window| {
         errdefer std.debug.print("While opening {s}\n", .{window[0]});
         _ = try scene.activate(window[1]);
         try t.expect(ui.at_desk and (ui.panel != .office or ui.show_awards));
@@ -150,6 +153,46 @@ test "research-story a seated owner opens every desktop, minimizes the overview 
         ui.used = 0;
         try workstation.draw(c, s, info, scene.orbit);
         try t.expect(ui.used > 1 and scene.mesh.vertices.items.len > 300);
+        if (ui.panel == .solitaire or ui.panel == .pinball) {
+            const before = s.time.tick;
+            for (ui.hits[0..ui.used]) |area| {
+                if (area.action != .cards and area.action != .pin) continue;
+                const r = area.rect;
+                try t.expect(r.x > 0 and r.y > 0 and r.x + r.w < c.width and r.y + r.h < c.height);
+            }
+            if (ui.panel == .solitaire) {
+                const seed = ui.cards.seed.?;
+                _ = try scene.activate(.{ .cards = .draw });
+                _ = try scene.activate(.{ .cards = .hint });
+                try t.expect(ui.cards.message != null);
+                _ = try scene.advance(0.1, 100_000_000, .window_test, 3);
+                _ = try scene.activate(.{ .cards = .minimize });
+                try t.expect(ui.cards.minimized and ui.panel == .office);
+                _ = try scene.activate(.solitaire);
+                try t.expectEqual(seed, ui.cards.seed.?);
+                try t.expectEqual(1, ui.cards.board.moves);
+                _ = try scene.activate(.{ .cards = .undo });
+                try t.expectEqual(0, ui.cards.board.moves);
+            } else {
+                _ = try scene.activate(.{ .pin = .launch });
+                _ = try scene.advance(0.1, 100_000_000, .window_test, 3);
+                try t.expectEqual(.live, ui.pinball.phase);
+                ui.pinball.high = 50300;
+                _ = try scene.activate(.{ .pin = .minimize });
+                try t.expect(ui.pinball.minimized and ui.pinball.paused and ui.panel == .office);
+                try t.expectEqual(50300, ui.pinball.saved);
+                _ = try scene.activate(.pinball);
+                try t.expectEqual(.live, ui.pinball.phase);
+                try t.expect(ui.pinball.paused);
+                _ = try scene.activate(.close);
+                ui.pinball = .{}; // Fresh desktop session in the same profile.
+                _ = try scene.activate(.pinball);
+                try t.expectEqual(50300, ui.pinball.high);
+                try t.expectEqual(.ready, ui.pinball.phase);
+                try t.expectEqual(0, ui.pinball.score);
+            }
+            try t.expectEqual(before, s.time.tick);
+        }
         _ = try scene.activate(.close);
         try t.expect(ui.at_desk and ui.panel == .office and !ui.show_awards);
     }

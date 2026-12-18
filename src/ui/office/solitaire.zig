@@ -394,6 +394,12 @@ test "click or drag a run, turn its hidden card, undo and finish" {
     dst.len = 1;
     try t.expect(!b.legal(.{ .from = .at(0, 0), .to = .{ .column = 1 } }));
     try t.expect(!b.legal(.{ .from = .at(0, 2), .to = .{ .column = 1 } }));
+    g.drop(.at(0, 2), .{ .column = 1 });
+    try t.expectEqual(3, src.len);
+    try t.expectEqual(1, dst.len);
+    try t.expectEqual(0, g.available);
+    g.act(.hint, 0);
+    try t.expect(b.legal(g.suggest.?));
     g.act(.{ .pick = .at(0, 1) }, 0);
     g.act(.{ .pick = .at(1, 0) }, 0);
     try t.expectEqual(0, src.hidden);

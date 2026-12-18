@@ -602,3 +602,61 @@ test "a brief flipper press can return the ball, hold a catch and reverse the re
     g.advance(17 * dt, .{ .left = true, .right = true });
     for (g.bats) |bat| try t.expectEqual(resting, bat.angle);
 }
+
+test "win-retry either bank completes the circuit and only the new multiplier applies to later shots" {
+    const t = std.testing;
+    for ([_]u8{ 7, 56 }) |bank| {
+        var g = Game{ .phase = .live, .multiplier = 2, .rolled = 7, .lit = 7, .bank = bank & (bank - 1) };
+        g.balls[0] = .{ .live = true, .p = .{ 143, 450 }, .v = .{ 0, 134 } };
+        g.checkMission();
+        try t.expectEqual(0, g.score);
+        g.bank = bank;
+        g.checkMission();
+        try t.expectEqual(3, g.count());
+        try t.expectEqual(50_000, g.score);
+        try t.expectEqual(3, g.multiplier);
+        try t.expectEqual(0, g.lit | g.rolled | g.bank);
+        g.points(100);
+        try t.expectEqual(50_300, g.score);
+        g.checkMission();
+        try t.expectEqual(1, g.circuits);
+    }
+}
+
+test "win-retry pointer and keyboard hold both flippers, focus loss pauses them and tilt locks both" {
+    const t = std.testing;
+    const keyboard = @import("pinball_table.zig");
+    const sdl = @import("../../presentation/rendering/gpu.zig").sdl;
+    const hud = @import("../hud/hud.zig");
+    var ui = hud.Ui{};
+    for ([_]Action{ .left, .right }, 0..) |action, i| {
+        const code: u32 = if (i == 0) sdl.SDLK_Z else '/';
+        var g = Game{ .rolled = 1 };
+        try t.expectEqual(action, keyboard.key(code, &g).?);
+        g.act(keyboard.key(code, &g).?);
+        ui.pressed = .{ .pin = action };
+        const input = keyboard.held(&ui);
+        try t.expectEqual(i == 0, input.left);
+        try t.expectEqual(i == 1, input.right);
+        for (0..48) |_| g.advance(dt, input);
+        try t.expectEqual(raised, g.bats[i].angle);
+        try t.expectEqual(resting, g.bats[1 - i].angle);
+        try t.expectEqual(@as(u8, if (i == 0) 4 else 2), g.rolled);
+        g.launch();
+        g.suspendPlay();
+        try t.expect(g.paused);
+        try t.expectEqual(Input{}, g.prior);
+        try t.expectEqual(Input{}, g.pressed);
+        const position = g.balls[0].p;
+        g.advance(0.1, input);
+        try t.expectEqual(position, g.balls[0].p);
+        g.act(.pause);
+        ui.pressed = null;
+        g.advance(17 * dt, keyboard.held(&ui));
+        try t.expectEqual(resting, g.bats[i].angle);
+        for (0..3) |_| g.nudge();
+        try t.expect(g.tilted);
+        g.advance(8 * dt, input);
+        try t.expectEqual(resting, g.bats[i].angle);
+    }
+}
