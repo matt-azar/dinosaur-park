@@ -489,7 +489,7 @@ pub const Routine = struct {
     }
 
     fn goTree(self: *Routine) !bool {
-        const candidate = plants.browse(self.turn.batch, self.d, self.plan, self.region, if (self.d.hunger > 0.7) 24 else 10) orelse return false;
+        const candidate = plants.browse(self.turn.batch, self.d, self.plan, self.region, 24) orelse return false;
         if (!try self.routeTo(candidate.goal, .to_food)) return false;
         self.plan.wild.food = .tree;
         self.plan.wild.food_cell = candidate.plant;

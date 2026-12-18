@@ -111,49 +111,76 @@ pub fn tend(s: *Sim) void {
 
 pub const Site = struct { goal: i32, plant: i32 };
 
+fn reachesGiants(d: *const an.Dino, p: *const Plan) bool {
+    // ParkMap.GIANT_REACH is the mouth height in metres. Age alone
+    // cannot tell a tall calf from a slight, newly grown browser.
+    return !d.has(park.spatial.CARNIVORE) and @import("wild_water.zig").head(p, d) >= 7;
+}
+
+const Choice = struct {
+    site: ?Site = null,
+    score: f64 = std.math.inf(f64),
+    leafy: bool = false,
+};
+
+/// Dinosaur._go_browse searches the local ten-cell patch first. A leafy
+/// giant takes priority for animals that can reach it. Only widen a
+/// regular browser's search when hungry or the nearby foliage is thin.
 pub fn browse(b: *const Batch, d: *const an.Dino, p: *const Plan, r: i32, reach: i32) ?Site {
     const g = an.Ground.now();
     const m = g.m;
     const cx = g.cellOf(d.x);
     const cz = g.cellOf(d.z);
-    const tall = p.wild.kind == .brachiosaurus and d.growth >= 0.4;
-    var score: f64 = -1e9;
-    var best: ?Site = null;
-    var x = @max(0, cx - reach);
-    while (x <= @min(g.n() - 1, cx + reach)) : (x += 1) {
-        var z = @max(0, cz - reach);
-        while (z <= @min(g.n() - 1, cz + reach)) : (z += 1) {
-            const kind = m.treeAt(x, z);
-            if (kind == 0 or (kind == 2 and !tall) or m.regionAt(x, z) != r) continue;
-            const cell: i32 = @intCast(m.index(x, z));
-            if (std.mem.findScalar(i32, &p.refused, cell) != null) continue;
-            const row = now(b, cell);
-            if (row.stage != .growing or row.leaves < 0.25) continue;
-            const dist = an.hyp(g.center(x) - d.x, g.center(z) - d.z);
-            const value = 50 * row.leaves - dist + @as(f64, if (kind == 2) 8 else 0);
-            if (value <= score) continue;
-            // Stand on the nearest open side instead of walking through
-            // a trunk. The mouth check runs again on arrival.
-            var goal: i32 = -1;
-            var gap = std.math.inf(f64);
-            for ([_][2]i32{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } }) |side| {
-                const gx = x + side[0];
-                const gz = z + side[1];
-                if (m.regionAt(gx, gz) != r or !m.isWalkable(gx, gz) or m.fenceBetween(x, z, gx, gz) != park.map.FENCE_NONE) continue;
-                const at: i32 = @intCast(m.index(gx, gz));
-                if (std.mem.findScalar(i32, &p.refused, at) != null) continue;
-                const distance = an.hyp(g.center(gx) - d.x, g.center(gz) - d.z);
-                if (distance < gap) {
-                    gap = distance;
-                    goal = at;
+    const tall = reachesGiants(d, p);
+    const threshold: f64 = if (d.hunger >= 0.6) 0.25 else 0.4;
+    var giant = Choice{};
+    var nearest = Choice{};
+    var best = Choice{};
+    const inner = @min(reach, 10);
+    for ([_]i32{ inner, reach }, 0..) |radius, pass| {
+        if (pass == 1 and (inner == reach or (!tall and (nearest.leafy or (nearest.site == null and d.hunger <= 0.5))))) break;
+        var z = @max(0, cz - radius);
+        while (z <= @min(g.n() - 1, cz + radius)) : (z += 1) {
+            var x = @max(0, cx - radius);
+            while (x <= @min(g.n() - 1, cx + radius)) : (x += 1) {
+                if (pass == 1 and @abs(z - cz) <= inner and @abs(x - cx) <= inner) continue;
+                const kind = m.treeAt(x, z);
+                if (kind == 0 or (kind == 2 and !tall) or m.regionAt(x, z) != r) continue;
+                const cell: i32 = @intCast(m.index(x, z));
+                if (std.mem.findScalar(i32, &p.refused, cell) != null) continue;
+                const row = now(b, cell);
+                if (row.stage != .growing or row.leaves < threshold) continue;
+                const sq = row.leaves * row.leaves;
+                const score = @as(f64, @floatFromInt((x - cx) * (x - cx) + (z - cz) * (z - cz) + 4)) / (sq * sq);
+                if (score >= best.score and (kind != 2 or score >= giant.score)) continue;
+                // Reject a boxed-in crown before committing to it. For
+                // diagonals require both routes around the corner clear.
+                var goal: i32 = -1;
+                var gap = std.math.inf(f64);
+                for ([_][2]i32{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 }, .{ 1, 1 }, .{ 1, -1 }, .{ -1, 1 }, .{ -1, -1 } }) |side| {
+                    const gx = x + side[0];
+                    const gz = z + side[1];
+                    if (m.regionAt(gx, gz) != r or !m.canStep(gx, gz, x, z)) continue;
+                    const at: i32 = @intCast(m.index(gx, gz));
+                    if (std.mem.findScalar(i32, &p.refused, at) != null) continue;
+                    const distance = an.hyp(g.center(gx) - d.x, g.center(gz) - d.z);
+                    if (distance < gap) {
+                        gap = distance;
+                        goal = at;
+                    }
                 }
+                if (goal < 0) continue;
+                const pick = Choice{ .site = .{ .goal = goal, .plant = cell }, .score = score, .leafy = row.leaves >= 0.6 };
+                if (score < best.score) best = pick;
+                if (kind == 2 and score < giant.score) giant = pick;
             }
-            if (goal < 0) continue;
-            best = .{ .goal = goal, .plant = cell };
-            score = value;
         }
+        if (pass == 0) nearest = best;
     }
-    return best;
+    if (giant.leafy) return giant.site;
+    if (nearest.leafy) return nearest.site;
+    if (nearest.site != null or d.hunger > 0.5) return best.site;
+    return giant.site;
 }
 
 pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.rng.Rng) ?i32 {
@@ -192,6 +219,8 @@ pub fn eat(b: *Batch, d: *an.Dino, p: *const Plan, dt: f64) !bool {
     if (an.hyp(d.x - at.x, d.z - at.z) > @max(g.cell(), d.head_front) + @as(f64, if (grazing) 1 else 3) or !g.clear(d.x, d.z, at.x, at.z)) return false;
     const stomach = p.food_kg * (0.25 + 0.75 * d.growth) * @max(0.01, d.meal);
     const giant = !grazing and tree(w.food_cell) == 2;
+    // The player may have replaced an ordinary tree on the walk over.
+    if (giant and !reachesGiants(d, p)) return false;
     const wanted = stomach * @min(d.hunger, dt / 20 * @as(f64, if (giant) 1.8 else 1));
     const kg = if (grazing)
         b.kernel.grass().graze(g, x, z, wanted / 90) * 90

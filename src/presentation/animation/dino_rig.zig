@@ -142,7 +142,9 @@ pub const Input = struct {
                 // Routine.hunt clears the route for each bite. Finish closing
                 // the jaws even if the target escapes on the following tick.
                 if (state.hunt == .bite and state.hunt_s < 0.45 * bite_s) break :blk .bite;
-                break :blk if (d.target >= 0 and d.route_n == 0) .bite else .rush;
+                // Stock uses target and a dinosaur uses skip. Both
+                // chase paths end with the same contact animation.
+                break :blk if ((d.target >= 0 or d.skip >= 0) and d.route_n == 0) .bite else .rush;
             },
             .to_food, .eat => blk: {
                 if (d.has(park.spatial.CARNIVORE)) {
@@ -930,6 +932,12 @@ test "dinosaur rigs take signed speed and hunting stages from the live row" {
     try t.expectEqual(Action.rush, input.activity(&state, 1));
     d.route_n = 0;
     try t.expectEqual(Action.bite, input.activity(&state, 1));
+    d.target = -1;
+    d.skip = 5;
+    try t.expectEqual(Action.bite, input.activity(&state, 1));
+    d.skip = -1;
+    try t.expectEqual(Action.rush, input.activity(&state, 1));
+    d.target = 1;
     state.hunt = .bite;
     d.route_n = 1;
     try t.expectEqual(Action.bite, input.activity(&state, 1));

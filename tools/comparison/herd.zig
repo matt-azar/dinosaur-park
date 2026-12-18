@@ -146,6 +146,8 @@ fn report(s: *Simulation) void {
         }
         out(" lost_goat={d} lost_pig={d}\n", .{ flow.lost[reserve.goat], flow.lost[reserve.pig] });
     }
+    var thirsty: [31]u16 = @splat(0);
+    var hungry: [31]u16 = @splat(0);
     var blocks: [std.meta.fieldNames(ecology.Block).len]usize = @splat(0);
     var prey: f64 = 0;
     var demand: f64 = 0;
@@ -154,6 +156,9 @@ fn report(s: *Simulation) void {
         const d = b.kernel.dinoRow(i);
         if (d.has(sp.DEAD | sp.CARRIED)) continue;
         const p = &b.plans[i];
+        const action = @backingInt(ai.state(d));
+        if (d.thirst >= 0.9) thirsty[action] += 1;
+        if (d.hunger >= 0.9) hungry[action] += 1;
         if (!d.has(sp.MALE)) blocks[@backingInt(p.wild.breeding)] += 1;
         if (d.has(sp.CARNIVORE)) {
             demand += p.food_kg * (0.25 + 0.75 * d.growth);
@@ -164,11 +169,39 @@ fn report(s: *Simulation) void {
         const a = b.kernel.stockRow(i);
         if (!a.has(park.animals.SF.SF_DEAD)) prey += b.stock.kinds[@intFromFloat(a.kind)].meat_kg;
     }
+    out("NEEDS", .{});
+    for (thirsty, hungry, 0..) |a, hunger, i| {
+        if (a == 0 and hunger == 0) continue;
+        const state = @tagName(@as(ai.State, @fromBackingInt(@intCast(i))));
+        if (a != 0) out(" thirsty_{s}={d}", .{ state, a });
+        if (hunger != 0) out(" hungry_{s}={d}", .{ state, hunger });
+    }
+    out("\n", .{});
     out("BREED prey_days={d:.1}", .{prey / @max(1, demand)});
     for (blocks, 0..) |n, i| {
         if (n > 0) out(" {s}={d}", .{ @tagName(@as(ecology.Block, @fromBackingInt(@intCast(i)))), n });
     }
     out("\n", .{});
+}
+
+// An optional trace records either one hatch number or every animal
+// with a critical need (number 0). Keep observation out of the hot loop.
+fn trace(s: *Simulation, number: u32) void {
+    const b = &s.population.?.herd;
+    const m = &park.world.get().map;
+    for (b.kernel.d_live, 0..) |live, id| {
+        if (live == 0) continue;
+        const d = b.kernel.dinoRow(id);
+        if (number == 0) {
+            if (@max(d.thirst, d.hunger) < 0.90 or d.has(sp.DEAD | sp.CARRIED)) continue;
+        } else if (number != @as(u32, @intFromFloat(d.number))) continue;
+        const p = &b.plans[id];
+        const c = m.cellOf(d.x, d.z);
+        const fresh = if (m.regionInfo(m.regionAt(c.x, c.z))) |region| region.fresh.len else 0;
+        out("TRACE tick={d} {s} #{d:.0} cell={d},{d} goal={d},{d} action={s} speed={d:.2} route={d:.0} food={d:.2} thirst={d:.2} health={d:.3} fresh={d} timer={d:.1}\n", .{
+            s.time.tick, @tagName(p.wild.kind), d.number, c.x, c.z, @rem(p.goal, m.n), @divTrunc(p.goal, m.n), @tagName(ai.state(d)), d.speed, d.route_n, d.hunger, d.thirst, d.health, fresh, p.timer,
+        });
+    }
 }
 
 fn openPool(d: *const park.animals.Dino) bool {
@@ -225,7 +258,8 @@ pub fn main(init: std.process.Init) !void {
         try @import("src/game/openings/showcase.zig").create(init, &.{ args[0], "showcase", "--save", args[2] }, &writer.interface);
         return writer.interface.flush();
     }
-    if (args.len < 4 or args.len > 6) return error.ExpectedSaveTicksWorkers;
+    if (args.len < 4 or args.len > 7) return error.ExpectedSaveTicksWorkers;
+    const focus = if (args.len == 7) try std.fmt.parseInt(u32, args[6], 10) else null;
     const count = try std.fmt.parseInt(usize, args[2], 10);
     const workers = try std.fmt.parseInt(usize, args[3], 10);
     const stock = std.meta.stringToEnum(island.Stock, args[1]);
@@ -247,6 +281,7 @@ pub fn main(init: std.process.Init) !void {
     const cycle = if (s.isReserve()) reserve.dayTicks(&s) else @import("src/game/economy/economy.zig").dayTicks(s.catalog.?.data());
     out("START seed={d} cycle={d} tick={d} threads={d}\n", .{ input.seed, cycle, input.tick, workers });
     report(&s);
+    if (focus) |id| trace(&s, id);
     var totals = Totals{};
     const memory = try alloc.alloc(Intent, @import("src/game/dinosaurs/dinos.zig").max_slots);
     defer alloc.free(memory);
@@ -265,6 +300,7 @@ pub fn main(init: std.process.Init) !void {
             }
         }
         if (s.time.tick % cycle == 0) report(&s);
+        if (focus) |id| if (s.time.tick % clock.HZ == 0) trace(&s, id);
     }
     if (s.time.tick % cycle != 0) report(&s);
     const hash = try s.digest(alloc);

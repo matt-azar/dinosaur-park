@@ -21,11 +21,11 @@ const stock = @import("../wildlife/stock_birth.zig");
 const economy = @import("../economy/economy.zig");
 const side = 128;
 
-const Scene = struct {
+pub const Scene = struct {
     bytes: []u8,
     s: sim.Simulation,
 
-    fn init(field: bool) !Scene {
+    pub fn init(field: bool) !Scene {
         errdefer park.world.shutdown();
         var catalog = try Catalog.defaults(t.allocator);
         defer catalog.deinit();
@@ -43,7 +43,7 @@ const Scene = struct {
         return .{ .bytes = land.bytes, .s = s };
     }
 
-    fn deinit(self: *Scene) void {
+    pub fn deinit(self: *Scene) void {
         self.s.deinit();
         t.allocator.free(self.bytes);
         park.world.shutdown();
@@ -61,11 +61,11 @@ const Scene = struct {
         wild.prepare(&self.s);
     }
 
-    fn founder(self: *Scene, name: []const u8, x: u16, z: u16, male: ?bool) !Handle {
+    pub fn founder(self: *Scene, name: []const u8, x: u16, z: u16, male: ?bool) !Handle {
         return hatch.founder(&self.s.population.?, self.s.catalog.?.data(), .{ .species = name, .x = x, .z = z }, male);
     }
 
-    fn census(self: *Scene) !void {
+    pub fn census(self: *Scene) !void {
         self.s.time.tick += clock.HZ;
         park.world.get().tick = self.s.time.tick;
         wild.prepare(&self.s);
@@ -73,7 +73,7 @@ const Scene = struct {
         try breed.advance(&self.s);
     }
 
-    fn fence(lo: i32, hi: i32) void {
+    pub fn fence(lo: i32, hi: i32) void {
         const m = &park.world.get().map;
         var i = lo;
         while (i < hi) : (i += 1) {
@@ -613,4 +613,8 @@ test "herd life: comfort responds separately to forest, company, predators, secu
     s.progress.mode = .reserve;
     try p.census();
     try expect(b.plans[grazer.index].wild.comfort > mixed);
+}
+
+test {
+    _ = @import("habitat_test.zig");
 }
