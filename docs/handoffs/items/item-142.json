@@ -153,7 +153,12 @@
     "src/ui/management/scenario_goals.zig",
     "src/ui/office/",
     "src/ui/hud/mission_hud.zig",
-    "src/tests/win_retry_test.zig"
+    "src/tests/win_retry_test.zig",
+    "src/presentation/seabirds.zig",
+    "src/presentation/litter.zig",
+    "src/presentation/passage.zig",
+    "src/tests/weather_view_test.zig",
+    "src/presentation/storm_light.zig"
   ],
   "risk": "graphics",
   "next": "Close remaining lead cases, verify challenge and staff journeys and compare fixed cameras, effects, audio and soak behavior",
