@@ -557,3 +557,125 @@ test "the prompt names the guest under the cursor, including a party follower" {
     try t.expect(event.subject.?.eql(h));
     try t.expectEqualStrings("guest_first", event.detail);
 }
+
+fn comfortable(s: *sim.Simulation, p: *records.Party) void {
+    for (p.people()) |guest| {
+        const row = guest.row(&s.visitors);
+        row[g.HUNGER] = 0;
+        row[g.THIRST] = 0;
+        row[g.BLADDER] = 0;
+        row[g.ENERGY] = 1;
+    }
+}
+
+test "open-operate a comfortable leader serves each urgent need of a companion" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    try f.firstOnly();
+    const s = &f.s;
+    const p = &s.visits.parties.items[0];
+    for ([_]usize{ g.HUNGER, g.THIRST, g.BLADDER, g.ENERGY }, [_]catalog.Service{ .hunger, .thirst, .bladder, .rest }) |field, what| {
+        comfortable(s, p);
+        const row = p.members[1].row(&s.visitors);
+        row[field] = if (field == g.ENERGY) 0.2 else 0.9;
+        try decisions.prepare(s);
+        const goal = decisions.choose(s, p) orelse return error.NoUrgentService;
+        try t.expectEqual(what, goal.service);
+        try moveTo(s, p, goal.cell);
+        p.goal = goal;
+        try service.arrived(s, p);
+        try decisions.prepare(s);
+        try service.serve(s, p, 0);
+        try t.expectEqual(.serving, p.phase);
+        try t.expect(p.served & 2 != 0);
+        service.finish(s, p);
+        try t.expectEqual(if (field == g.ENERGY) @as(f64, 0.7) else 0, row[field]);
+        try t.expectEqual(if (field == g.ENERGY) @as(f64, 1) else 0, p.members[0].row(&s.visitors)[field]);
+    }
+}
+
+test "open-operate a walking family stops for a show and urgent needs or crowds override it" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    try f.firstOnly();
+    const s = &f.s;
+    const p = &s.visits.parties.items[0];
+    const shows = @import("visitor_shows.zig");
+    const m = &park.world.get().map;
+    const at: i32 = @intCast(m.index(64, 28));
+    try moveTo(s, p, at);
+    comfortable(s, p);
+    s.time.tick += 2 * HZ - (s.time.tick + p.id) % (2 * HZ);
+    p.phase = .walking;
+    p.goal = .{ .cell = at, .service = .view };
+    const herd = &s.population.?.herd;
+    const d = herd.kernel.dinoRow(0);
+    const center = m.cellCenter(64, 31);
+    d.x = center.x;
+    d.y = center.y;
+    d.z = center.z;
+    d.state = park.animals.DS.DS_HUNT;
+    try decisions.prepare(s);
+    const cards = &s.visits.exhibits;
+    cards.shows.clearRetainingCapacity();
+    try cards.shows.append(s.allocator, 0);
+    @memset(s.visits.outings.crowd.items, 29);
+    try t.expectEqual(null, shows.diversion(s, p));
+    @memset(s.visits.outings.crowd.items, 0);
+    const row = p.members[1].row(&s.visitors);
+    row[g.THIRST] = 0.63;
+    try t.expectEqual(null, shows.diversion(s, p));
+    row[g.THIRST] = 0.62;
+    p.goal = shows.diversion(s, p) orelse return error.MissingShow;
+    try moveTo(s, p, p.goal.cell);
+    const delay = shows.begin(s, p).?;
+    try t.expect(delay >= 10 * HZ and delay <= 16 * HZ);
+    p.phase = .serving;
+    s.time.tick += delay;
+    p.due = s.time.tick;
+    shows.extend(s, p);
+    try t.expectEqual(s.time.tick + 3 * HZ, p.due);
+    s.time.tick = p.due;
+    row[g.ENERGY] = 0.2;
+    shows.extend(s, p);
+    try t.expectEqual(s.time.tick, p.due);
+    row[g.ENERGY] = 1;
+    s.visits.exposure.rain = 1;
+    shows.extend(s, p);
+    try t.expectEqual(s.time.tick, p.due);
+    s.visits.exposure.rain = 0;
+    const stop = s.visits.feedback.note(p.leader().index).show.?.until;
+    while (s.time.tick < stop) {
+        shows.extend(s, p);
+        try t.expect(p.due > s.time.tick and p.due <= stop);
+        s.time.tick = p.due;
+    }
+    shows.extend(s, p);
+    try t.expectEqual(stop, p.due);
+}
+
+test "open-operate moving a counter clears both waiting parties without a sale" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    try decisions.prepare(s);
+    const i = s.buildings.index(6).?;
+    const old = s.visits.loads.items[i].door;
+    const before = s.visits.stats.spent;
+    for (s.visits.parties.items[0..2]) |*p| {
+        try moveTo(s, p, old);
+        p.goal = .{ .cell = old, .lot = 6, .service = .hunger };
+        try service.arrived(s, p);
+    }
+    try decisions.prepare(s);
+    try t.expectEqual(0, s.visits.loads.items[i].first.?);
+    try t.expect(s.visits.loads.items[i].waiting >= 3);
+    try s.submit(.{ .relocate = .{ .id = 6, .x = 62, .z = 17, .rotation = 1 } });
+    try s.step();
+    try decisions.prepare(s);
+    try t.expectEqual(before, s.visits.stats.spent);
+    try t.expectEqual(0, s.visits.loads.items[i].waiting);
+    try t.expectEqual(null, s.visits.loads.items[i].first);
+    for (s.visits.parties.items[0..2]) |*p| try t.expect(p.phase != .queuing or p.goal.cell != old);
+    try f.check();
+}

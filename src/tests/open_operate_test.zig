@@ -69,18 +69,18 @@ const service = @import("../game/visitors/visitor_service.zig");
 const ui = @import("../ui/management/guests.zig");
 const HZ = @import("../integration/clock.zig").HZ;
 
-fn operations() !Park {
+pub fn operations() !Park {
     const f = try @import("../game/staff/operation_test.zig").Park.init();
     return .{ .bytes = f.input, .sim = f.s };
 }
 
-fn lotOf(s: *const Sim, name: []const u8) !u32 {
+pub fn lotOf(s: *const Sim, name: []const u8) !u32 {
     const kind = try buildings.typeIndex(s.catalog.?.data(), name);
     for (s.buildings.rows.items) |e| if (e.kind == kind) return e.id;
     return error.LotUnavailable;
 }
 
-fn admitFamily(s: *Sim) !void {
+pub fn admitFamily(s: *Sim) !void {
     const id = s.visits.stats.sequence + 1;
     var group = arrival.rollSelected(s.catalog.?.data(), &s.economy.?.prices, id, 1, .{});
     group.tourist = true;
@@ -90,7 +90,7 @@ fn admitFamily(s: *Sim) !void {
     try s.population.?.sync(&s.visitors);
 }
 
-fn purchase(s: *Sim, party_index: usize, venue: u32, kind: @import("../integration/catalog.zig").Service) !void {
+pub fn purchase(s: *Sim, party_index: usize, venue: u32, kind: @import("../integration/catalog.zig").Service) !void {
     const party = &s.visits.parties.items[party_index];
     const decisions = @import("../game/visitors/visitor_decisions.zig");
     try decisions.prepare(s);
@@ -825,4 +825,8 @@ test "open-operate a price follows the shop type across outlets, fair reset and 
     try prices.apply(data, .{ .key = "drinks_stand", .value = 15 }, 5);
     try p.place("drinks_stand");
     for (s.buildings.rows.items[3..]) |lot| try t.expectEqual(15, prices.price(data, lot.kind));
+}
+
+test {
+    _ = @import("guest_journey_test.zig");
 }

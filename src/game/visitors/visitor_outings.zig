@@ -98,6 +98,19 @@ pub const State = struct {
         return @min(1.2, 0.03 * @as(f64, @floatFromInt(self.crowd.items[self.block(at)] -| 8)));
     }
 
+    // Crowd.alarm keeps the first 64 recent alarms. Retain chronological
+    // order even if departing parties have changed the active array order.
+    fn remember(self: *State, a: std.mem.Allocator, alarm: Alarm) !void {
+        const n = self.alarms.items.len;
+        if (n == 64 and self.alarms.items[n - 1].tick <= alarm.tick) return;
+        if (n < 64) try self.alarms.append(a, alarm);
+        var at = self.alarms.items.len - 1;
+        while (at != 0 and self.alarms.items[at - 1].tick > alarm.tick) : (at -= 1) {
+            self.alarms.items[at] = self.alarms.items[at - 1];
+        }
+        self.alarms.items[at] = alarm;
+    }
+
     pub fn prepare(self: *State, s: *Simulation) !void {
         const a = s.allocator;
         self.side = blocksPerSide();
@@ -107,7 +120,7 @@ pub const State = struct {
         for (s.visits.parties.items) |*p| {
             const n = s.visits.feedback.note(p.leader().index);
             if (n.alarm) |alarm| {
-                if (s.time.tick - alarm.tick <= 5 * HZ and alarm.hops < 2) try self.alarms.append(a, alarm);
+                if (s.time.tick - alarm.tick <= 5 * HZ and alarm.hops < 2) try self.remember(a, alarm);
             }
         }
         const data = s.catalog.?.data();
@@ -155,7 +168,7 @@ pub fn spread(s: *Simulation, p: *Party, x: f64, z: f64, direct: bool) bool {
         for (events) |seen| {
             const d2 = distance(x, z, seen.x, seen.z);
             const age = @as(f64, @floatFromInt(s.time.tick - seen.tick)) / HZ;
-            if (d2 > 12 * 12 or age < 0.07 * @sqrt(d2)) continue;
+            if (d2 >= 12 * 12 or age < 0.07 * @sqrt(d2)) continue;
             hops = seen.hops + 1;
             break;
         } else return false;
@@ -231,4 +244,14 @@ pub fn notice(s: *Simulation, p: *Party) bool {
         if (guarded) n.record(.saw_guard);
     }
     return spread(s, p, x, z, danger);
+}
+
+test "open-operate only the earliest 64 panic origins carry along the path" {
+    var state = State{};
+    defer state.deinit(std.testing.allocator);
+    for (0..70) |i| try state.remember(std.testing.allocator, .{ .tick = 70 - i, .x = 1, .z = 2, .hops = 0 });
+    try std.testing.expectEqual(64, state.alarms.items.len);
+    for (state.alarms.items, 0..) |row, i| try std.testing.expectEqual(i + 1, row.tick);
+    try state.remember(std.testing.allocator, .{ .tick = 80, .x = 20, .z = 20, .hops = 0 });
+    try std.testing.expectEqual(64, state.alarms.items[63].tick);
 }
