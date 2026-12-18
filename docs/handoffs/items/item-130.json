@@ -18,9 +18,9 @@
     "src/game/visitors/visitor_arrivals.zig"
   ],
   "risk": "saves",
-  "next": "Verify the integrated MAP1 change, review and audit.",
+  "next": "Conclude the headless scenarios and final audit review.",
   "checkpoint": {
-    "revision": "594e5440be5471decf5c10a95882479fdc9dd7c1",
-    "checks": "41 focused checks, 999 tickets, 65536 visitor draws, 15360 dispatches, call lookup, medal validation and WebAssembly checks passed."
+    "revision": "de1f9b2b7047a9f2392e62fc5e37069e04605c5c",
+    "checks": "707 tests passed in Debug and ReleaseSafe, full WebAssembly validated, three replays matched, 7168 map sizes, 11 encoded maps and 1608 damaged inputs matched. Independent review approved."
   }
 }
