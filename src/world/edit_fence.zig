@@ -275,7 +275,9 @@ fn run(grid: *Grid, tool: Tool, axis: Axis, x: usize, z: usize, length: usize, w
                 if (!standing) return error.NoFence;
                 if (e.gate(grid)) return error.GateAlreadyExists;
                 if (e.kind(grid).* != first.kind(grid).*) return error.MixedFenceKinds;
-                try e.check(grid, true);
+                // A single reserve panel uses fence eligibility, including
+                // along a bank. The wider park gate needs dry, open sides.
+                try e.check(grid, width == gate_width);
             },
             .ungate => if (!contains(grid.hand, e.id())) return error.NoManualGate,
             .open_gate, .close_gate => {

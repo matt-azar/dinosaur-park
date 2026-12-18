@@ -321,7 +321,7 @@ pub fn check(s: *const Sim, kind: Build, site: Preview) !void {
         const b = z - @as(i64, @intFromBool(site.axis == .x));
         if (kind == .gate) {
             if (m.gateBetween(a, b, x, z)) return error.GateAlreadyExists;
-            if (m.isWater(a, b) or m.isWater(x, z) or m.isBridge(a, b) or m.isBridge(x, z) or m.isBuilt(a, b) or m.isBuilt(x, z)) return error.BlockedGate;
+            if (m.isBridge(a, b) or m.isBridge(x, z)) return error.BlockedGate;
         } else if (fence(site)) return error.FenceAlreadyHere;
         if (m.isBuilt(a, b) and m.isBuilt(x, z)) return error.FenceThroughBuilding;
         // Paving remains on both sides. The standing edge, not the
