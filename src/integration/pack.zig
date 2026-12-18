@@ -23,7 +23,7 @@ pub fn build(alloc: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, paths: []con
     const entries = try alloc.alloc(Entry, paths.len);
     defer alloc.free(entries);
     for (entries, paths) |*entry, name| {
-        if (name.len == 0 or name.len > std.math.maxInt(u16)) return error.InvalidAssetName;
+        if (name.len == 0 or name.len > std.math.maxInt(resources.NameLength)) return error.InvalidAssetName;
         try resources.validateName(name);
         entry.* = .{ .name = name };
     }
@@ -34,10 +34,10 @@ pub fn build(alloc: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, paths: []con
     }
     std.mem.sortUnstable(Entry, entries, {}, Entry.less);
 
-    var total: usize = resources.magic.len + @sizeOf(u32) + Sha256.digest_length;
+    var total: usize = resources.header_bytes + Sha256.digest_length;
     for (entries) |*entry| {
         entry.size = try asset(io, dir, entry.name, null);
-        const length = 8 + entry.name.len + entry.size;
+        const length = resources.entry_bytes + entry.name.len + entry.size;
         if (length > resources.max_bytes - total) return error.PackTooLarge;
         total += length;
     }
@@ -47,12 +47,12 @@ pub fn build(alloc: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, paths: []con
     const end = total - Sha256.digest_length;
     var out = std.Io.Writer.fixed(bytes[0..end]);
     try out.writeAll(resources.magic);
-    try out.writeInt(u32, @intCast(entries.len), .little);
+    try out.writeInt(resources.Count, @intCast(entries.len), .little);
     for (entries) |entry| {
-        try out.writeInt(u16, @intCast(entry.name.len), .little);
+        try out.writeInt(resources.NameLength, @intCast(entry.name.len), .little);
         try out.writeByte(@backingInt(resources.kindOf(entry.name)));
         try out.writeByte(0);
-        try out.writeInt(u32, @intCast(entry.size), .little);
+        try out.writeInt(resources.DataLength, @intCast(entry.size), .little);
         try out.writeAll(entry.name);
         _ = try asset(io, dir, entry.name, try out.writableSlice(entry.size));
     }

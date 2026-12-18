@@ -99,3 +99,18 @@ test "check envelope and each field even with a fresh digest" {
         try t.expectError(change[2], Store.initOwned(a, bytes));
     }
 }
+
+test "count preflight accepts a ten-byte entry and rejects one byte less" {
+    const a = t.allocator;
+    const body = "DPASSET1\x01\x00\x00\x00\x01\x00\x07\x00\x01\x00\x00\x00xy";
+    for (0..2) |cut| {
+        const bytes = try a.alloc(u8, body.len - cut + Sha256.digest_length);
+        @memcpy(bytes[0 .. body.len - cut], body[0 .. body.len - cut]);
+        sign(bytes);
+        if (cut == 0) {
+            var store = try Store.initOwned(a, bytes);
+            defer store.deinit();
+            try t.expectEqualStrings("y", try store.get("x", .binary));
+        } else try t.expectError(error.InvalidAssetCount, Store.initOwned(a, bytes));
+    }
+}

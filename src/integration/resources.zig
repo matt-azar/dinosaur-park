@@ -5,6 +5,16 @@ const Allocator = std.mem.Allocator;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 
 pub const magic = "DPASSET1";
+pub const Count = u32;
+pub const header_bytes = magic.len + @sizeOf(Count);
+
+// Name length, kind, reserved flags and data length, followed by at least
+// one byte each of name and data. Reject impossible counts before allocating.
+pub const NameLength = u16;
+pub const DataLength = u32;
+pub const entry_bytes = @sizeOf(NameLength) + 2 * @sizeOf(u8) + @sizeOf(DataLength);
+const min_entry_bytes = entry_bytes + 1 + 1;
+
 pub const max_bytes: usize = 512 * 1024 * 1024;
 pub const max_entries: usize = 65535;
 pub const max_asset: usize = 128 * 1024 * 1024;
@@ -64,25 +74,25 @@ pub const Store = struct {
     /// Takes ownership on both success and failure.
     pub fn initOwned(allocator: Allocator, bytes: []u8) !Store {
         errdefer allocator.free(bytes);
-        if (bytes.len < 12 + Sha256.digest_length or bytes.len > max_bytes) return error.InvalidPackSize;
-        if (!std.mem.eql(u8, bytes[0..8], magic)) return error.UnknownPackVersion;
+        if (bytes.len < header_bytes + Sha256.digest_length or bytes.len > max_bytes) return error.InvalidPackSize;
+        if (!std.mem.eql(u8, bytes[0..magic.len], magic)) return error.UnknownPackVersion;
         const end = bytes.len - Sha256.digest_length;
         var actual: [Sha256.digest_length]u8 = undefined;
         Sha256.hash(bytes[0..end], &actual, .{});
         if (!std.mem.eql(u8, &actual, bytes[end..])) return error.CorruptPack;
-        var in = std.Io.Reader.fixed(bytes[8..end]);
-        const count = try in.takeInt(u32, .little);
-        if (count == 0 or count > max_entries or count > in.bufferedLen() / 10) return error.InvalidAssetCount;
+        var in = std.Io.Reader.fixed(bytes[magic.len..end]);
+        const count = try in.takeInt(Count, .little);
+        if (count == 0 or count > max_entries or count > in.bufferedLen() / min_entry_bytes) return error.InvalidAssetCount;
 
         const entries = try allocator.alloc(Entry, count);
         errdefer allocator.free(entries);
         const names = try allocator.alloc([]const u8, count);
         defer allocator.free(names);
         for (entries, 0..) |*entry, i| {
-            const n = try in.takeInt(u16, .little);
+            const n = try in.takeInt(NameLength, .little);
             const kind = try in.takeByte();
             if (try in.takeByte() != 0) return error.UnsupportedAssetFlags;
-            const len = try in.takeInt(u32, .little);
+            const len = try in.takeInt(DataLength, .little);
             if (len == 0 or len > max_asset) return error.InvalidAssetSize;
             const name = try in.take(n);
             try validateName(name);
