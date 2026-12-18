@@ -131,8 +131,13 @@ pub const Tracker = struct {
             .pos = eye,
             .pitch = listener.varying(0.96, 1.04),
         });
-        if (p.chamber and current.dart_cycle == 0) self.dart_at = 0;
-        if (p.dart or (p.chamber and current.dart_cycle > old.dart_cycle)) self.dart_at = listener.now + 0.35;
+        // A shot and a switch back to rounds can share one mix. Play the
+        // shot above, but let only the final chamber work its bolt.
+        if (!s.survival.gear.dart_mode) {
+            self.dart_at = 0;
+        } else if (p.dart or (p.chamber and current.dart_cycle > old.dart_cycle)) {
+            self.dart_at = listener.now + 0.35;
+        }
         if (self.dart_at != 0 and listener.now >= self.dart_at) {
             q.add(.{ .cue = .rifle_bolt, .pos = eye, .db = -4 });
             self.dart_at = 0;

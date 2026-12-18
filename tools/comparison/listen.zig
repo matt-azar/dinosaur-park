@@ -12,7 +12,7 @@ const format = @import("src/saves/format.zig");
 const Audio = @import("src/presentation/audio/audio.zig").Audio;
 const mix = @import("src/presentation/audio/mixer.zig");
 const sound = @import("src/presentation/audio/sound.zig");
-const Mode = enum { play, music, pause, stop, mute, effects, ambience, fire, dart };
+const Mode = enum { play, music, pause, stop, mute, effects, ambience, fire, dart, dart_round, wind, crowd, fountain, engines, soundtrack };
 extern fn SDL_PauseAudioStreamDevice(stream: *anyopaque) bool;
 extern fn SDL_SetHintWithPriority(name: [*:0]const u8, value: [*:0]const u8, priority: c_int) bool;
 
@@ -61,13 +61,13 @@ pub fn main(init: std.process.Init) !void {
         try s.step();
         while (s.events.pop() != null) {}
     }
-    const aiming = mode == .fire or mode == .dart;
+    const aiming = mode == .fire or mode == .dart or mode == .dart_round;
     if (aiming) {
         _ = ctx.observer.observe(&ctx.queue, settings, &s, orbit, 0);
         ctx.queue = .{};
-        if (mode == .dart) {
+        if (mode == .dart or mode == .dart_round) {
             try s.submit(.{ .survival = .{ .dart = .sights } });
-            try s.submit(.{ .survival = .{ .chamber = false } });
+            if (mode == .dart_round) try s.submit(.{ .survival = .{ .chamber = false } });
         } else try s.submit(.{ .survival = .{ .fire = .sights } });
     }
     const start = s.time.tick;
@@ -97,7 +97,26 @@ pub fn main(init: std.process.Init) !void {
                 }
             }
         }
-        const f = ctx.observer.observe(&ctx.queue, settings, &s, orbit, 1.0 / 60.0);
+        var f = ctx.observer.observe(&ctx.queue, settings, &s, orbit, 1.0 / 60.0);
+        // Solo after observation so positions, events and engine assignment
+        // still come from normal play. No changes to the production gain.
+        switch (mode) {
+            .wind, .crowd, .fountain, .engines, .soundtrack => {
+                ctx.queue = .{};
+                for (&f.ambient, mix.layers) |*volume, cue| {
+                    if (!((mode == .wind and cue == .amb_wind) or (mode == .crowd and cue == .amb_crowd) or (mode == .fountain and cue == .amb_fountain))) volume.* = 0;
+                }
+                if (mode != .engines) f.engines = .{};
+                if (mode == .soundtrack) {
+                    const sec = i / 60;
+                    f.menu = sec < 3 or sec >= 15;
+                    f.settings.music = sec >= 6;
+                    f.settings.vol_music = if (sec >= 10) 100 else 50;
+                    f.settings.mute = sec >= 12 and sec < 14;
+                }
+            },
+            else => {},
+        }
         if (i % 60 == 0) {
             std.debug.print("AT {d} tick={d} motors={d} ambient={any}\n", .{ i / 60, s.time.tick, f.engines.count, f.ambient });
             for (f.engines.rows[0..f.engines.count]) |e| std.debug.print("ENGINE {d} {s} pitch={d:.3} level={d:.3}\n", .{ i / 60, @tagName(e.cue), e.pitch, e.volume });
@@ -113,6 +132,11 @@ pub fn main(init: std.process.Init) !void {
         };
         ctx.queue = .{};
         mixer.render(&ctx.bank, out[i * block ..][0..block]);
+        if (mode == .soundtrack and i % 30 == 0) {
+            std.debug.print("MUSIC t={d:.1} title={} enabled={} muted={} volume={d} cue={s} gain={d:.4}\n", .{
+                @as(f32, @floatFromInt(i)) / 60, f.menu, f.settings.music, f.settings.mute, f.settings.vol_music, if (mixer.music.cue) |cue| @tagName(cue) else "-", mixer.music.amp,
+            });
+        }
     }
     var peak: f32 = 0;
     var energy: f64 = 0;

@@ -359,6 +359,17 @@ test "sound: camp, gear, weather and story follow accepted events and surviving 
     _ = try l.hear(&s, 0.3, &.{.hit_flesh});
     _ = try l.hear(&s, 0.1, &.{.rifle_bolt});
     _ = try l.hear(&s, 0.4, &.{});
+
+    // A dart and a switch back to rounds can arrive before the next mix.
+    // The report and the round's bolt remain, the dart's bolt does not.
+    controls.weapon(&s, 3_000_000_000 * controls.per_ns);
+    try s.submit(.{ .survival = .{ .dart = .eye } });
+    try s.submit(.{ .survival = .{ .chamber = false } });
+    _ = try l.hear(&s, 0, &.{.rifle});
+    controls.weapon(&s, 400_000_000 * controls.per_ns);
+    _ = try l.hear(&s, 0.4, &.{.bolt_open});
+    controls.weapon(&s, 800_000_000 * controls.per_ns);
+    _ = try l.hear(&s, 0.8, &.{.bolt_close});
     p.speed = 1;
     _ = try l.hear(&s, 0.2, &.{});
     p.stride = 3.5;
@@ -442,4 +453,86 @@ test "sound: paused driving follows only the moving owner through reverse, menus
     _ = try l.hear(&s, 0.067, &.{});
     // Buses resume the same sound, but the parked truck must stay quiet.
     for (l.frame.engines.rows[0..l.frame.engines.count]) |e| try t.expect(e.key != truck);
+}
+
+test "sound: compare accepted messages, coin thresholds and successive lightning strikes" {
+    const sim = @import("../game/simulation/simulation.zig");
+    const park = @import("park");
+    const scene = @import("../presentation/audio/scene.zig");
+    defer park.world.shutdown();
+    var data = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    const island = try @import("../world/island.zig").create(t.allocator, &data, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    var s = try sim.Simulation.init(try @import("../saves/format.zig").Capture.parse(island.bytes), t.allocator);
+    defer s.deinit();
+    const orbit = .{ .target = @as(mix.Vec, @splat(0)), .distance = @as(f32, 4), .yaw = @as(f32, 0), .pitch = @as(f32, 0) };
+    const o = try t.allocator.create(scene.Observer);
+    defer t.allocator.destroy(o);
+    o.* = .{};
+    var q = mix.Queue{};
+    _ = o.observe(&q, .{}, &s, orbit, 0);
+    // Same paused receipt, two independent cooldowns and one-second
+    // boundary as the 0.3.1 sound_events.gd probe.
+    const Receipt = struct { f64, i64, ?sound.Cue, bool };
+    for ([_]Receipt{
+        .{ 0, 1499, null, false }, .{ 0, 1500, .ui_coins_in, false },   .{ 1, 1500, null, false },     .{ 2, 1500, .ui_coins_in, false },
+        .{ 2, -999, null, false }, .{ 2, -1000, .ui_coins_out, false }, .{ 2.99, -1000, null, false }, .{ 3, -1000, .ui_coins_out, false },
+        .{ 4, 1500, null, true },  .{ 5, 0, null, false },
+    }) |item| {
+        o.now = item[0];
+        s.economy.?.cash += item[1];
+        s.time.paused = item[3];
+        q = .{};
+        _ = o.observe(&q, .{}, &s, orbit, 0);
+        try t.expectEqual(item[2], q.ui);
+    }
+    var near: usize = 0;
+    for (0..64) |_| {
+        o.event(.{ .kind = .lightning, .tick = s.time.tick });
+        const delay = o.thunder - o.now;
+        try t.expect(delay >= 0.2 and delay <= 3.5);
+        const close = delay < 1.2;
+        if (close) near += 1;
+        q = .{};
+        o.now = o.thunder - 0.001;
+        _ = o.observe(&q, .{}, &s, orbit, 0);
+        try t.expectEqual(0, q.n);
+        o.now = o.thunder;
+        _ = o.observe(&q, .{}, &s, orbit, 0);
+        _ = o.observe(&q, .{}, &s, orbit, 0);
+        try t.expectEqual(1, q.n);
+        try t.expectEqual(if (close) sound.Cue.thunder_near else sound.Cue.thunder_far, q.shots[0].cue);
+    }
+    try t.expect(near > 0 and near < 64);
+    o.event(.{ .kind = .lightning, .tick = s.time.tick });
+    q = .{};
+    _ = o.observe(&q, .{ .mute = true }, &s, orbit, 0);
+    _ = o.observe(&q, .{}, &s, orbit, 4);
+    try t.expectEqual(0, q.n);
+
+    var host = @import("../presentation/audio/audio.zig").Audio{};
+    defer host.deinit();
+    try t.expect(SDL_SetHintWithPriority("SDL_AUDIO_DRIVER", "dummy", 2));
+    host.init(t.allocator, t.io, assets());
+    try t.expect(host.enabled());
+    host.frame(.{}, &s, orbit);
+    const ctx = host.ctx.?;
+    const Message = struct { f64, @import("../game/simulation/events.zig").Kind, ?sound.Cue };
+    for ([_]Message{
+        .{ 0, .rejected, .ui_deny },        .{ 0, .fence_damaged, null }, .{ 1, .fence_damaged, .msg_warn },
+        .{ 1, .death, .msg_alert },         .{ 3.99, .death, null },      .{ 4, .death, .msg_alert },
+        .{ 4, .objective, .msg_objective }, .{ 5, .requested, null },     .{ 6, .building_started, null },
+    }) |entry| {
+        ctx.queue = .{};
+        ctx.observer.now = 30 + entry[0];
+        host.event(.{ .tick = s.time.tick, .kind = entry[1] }, false);
+        try t.expectEqual(entry[2], ctx.queue.ui);
+    }
+    host.event(.{ .tick = s.time.tick, .kind = .fence_damaged, .history_only = true }, false);
+    try t.expectEqual(null, ctx.queue.ui);
+    host.ui(.objective);
+    host.ui(.alert);
+    host.ui(.coins_in);
+    try t.expectEqual(.msg_alert, ctx.queue.ui.?);
 }
