@@ -117,8 +117,7 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try s.screen(shot, "needs");
     try press(s, .close);
     try choose(s, palette.findTool(.level));
-    _ = try s.activate(.brush_shape);
-    try s.draw(true);
+    try press(s, .brush_shape);
     const land = park.world.get().map.cellHeight(64, 10);
     print("Landing grade {d:.2}\n", .{land});
     for ([_]Cell{ .{ 44, 5 }, .{ 83, 5 }, .{ 44, 53 }, .{ 83, 53 } }) |corner| try stroke(s, .{ 64, 10 }, corner);
@@ -233,8 +232,7 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try garage(s, shot);
     try choose(s, palette.findTool(.raise));
     if (s.editor.settings.rectangular) {
-        _ = try s.activate(.brush_shape);
-        try s.draw(true);
+        try press(s, .brush_shape);
     }
     try aim(s, .{ 81, 48 });
     s.down = sdl.SDL_BUTTON_RIGHT;

@@ -42,7 +42,21 @@ fn flee(self: *Routine, foe: *const an.Dino) !bool {
 pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
     const d = self.d;
     const w = &self.plan.wild;
+    if (self.region < 0) return false;
     const heading = std.math.atan2(d.x - x0, d.z - z0);
+    if (self.turn.batch.kernel.env.reserve) {
+        const here = self.g.m.cellOf(d.x, d.z);
+        // As in Dinosaur._flee_from, try the open line directly away
+        // before looking for a sideways exit around the far bank.
+        const dx = @sin(heading);
+        const dz = @cos(heading);
+        for ([_]f64{ 18, 12, 7.5 }) |radius| {
+            const cx = @as(i32, @intCast(here.x)) + @as(i32, @intFromFloat(@round(radius * dx)));
+            const cz = @as(i32, @intCast(here.z)) + @as(i32, @intFromFloat(@round(radius * dz)));
+            if (self.g.regionAt(cx, cz) != self.region) continue;
+            if (try self.routeTo(@intCast(self.g.m.index(cx, cz)), .flee)) return true;
+        }
+    }
     const limit: f64 = if (d.growth < 0.5) 14 else 24;
     var goal: ?i32 = null;
     var top = an.hyp(d.x - x0, d.z - z0);
@@ -139,7 +153,11 @@ fn notice(r: *Routine, hunter: *const an.Dino) f64 {
 
 pub fn critical(b: *const @import("dinos.zig").DinoBatch, d: *const an.Dino) bool {
     const limit = b.kernel.tune.Dinosaur_DESPERATE;
-    return b.kernel.env.reserve and d.growth > 0.3 and (d.hunger > limit or (!d.has(sp.CARNIVORE) and d.thirst > limit));
+    // A hatchling can die of thirst before reaching 30% growth. Give
+    // it the same chance to reach water through a quiet patrol as an
+    // adult, while keeping the normal age limit on hunger.
+    if (!b.kernel.env.reserve) return false;
+    return (d.growth > 0.3 and d.hunger > limit) or (!d.has(sp.CARNIVORE) and d.thirst > limit);
 }
 
 fn alert(self: *Routine) !bool {
@@ -321,8 +339,12 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
             return true;
         },
         .flee => {
-            p.timer -= dt;
-            if (p.timer <= 0 or p.route.empty()) pause(p, d, .watch, 2);
+            if (self.turn.batch.kernel.env.reserve) {
+                if (p.route.empty()) pause(p, d, .idle, 0);
+            } else {
+                p.timer -= dt;
+                if (p.timer <= 0 or p.route.empty()) pause(p, d, .watch, 2);
+            }
             return true;
         },
         .play => {

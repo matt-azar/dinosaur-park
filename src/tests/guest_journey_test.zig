@@ -1180,3 +1180,89 @@ test "open-operate a guest returning twice to the same room finds only diners, m
         try t.expectEqualDeep(paid, s.visits.purchases.at(back.leader().index));
     }
 }
+
+// Match tools/comparison/open_operate_family.gd. Pin the arrivals at the
+// same ticks so a different route or an impulse purchase can't skew the bill.
+test "open-operate a guest family takes the same scheduled meal, rail visit and museum tour as the reference" {
+    const arrivals = @import("../game/visitors/visitor_arrivals.zig");
+    var f = try penPark();
+    defer f.deinit();
+    const s = &f.sim;
+    const map = &park.world.get().map;
+    const at = 40 * 128 + 50;
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 42, .z = 40, .width = 36 }} });
+    try s.submit(.{ .build = .{ .type = "restaurant", .x = 45, .z = 38 } });
+    try s.submit(.{ .build = .{ .type = "fossil_museum", .x = 53, .z = 37 } });
+    const diner = try reference.lotOf(s, "restaurant");
+    const museum = try reference.lotOf(s, "fossil_museum");
+    const now = @max(s.buildings.get(diner).?.ready, s.buildings.get(museum).?.ready);
+    s.time.tick = now;
+    _ = try measurePen(s, true);
+    map.gate[0] = at;
+    map.regions_dirty = true;
+    map.settle();
+    const data = s.catalog.?.data();
+    const prices = &s.economy.?.prices;
+    try t.expectEqual(300, prices.fee);
+    var family = arrivals.rollSelected(data, prices, 1, 2, .{});
+    family.purse = 2109;
+    const tastes = [_]arrivals.Taste{ .nature, .learner, .family };
+    for (family.members[0..family.size], tastes, 0..) |*member, taste, i| {
+        member.taste = taste;
+        member.hunger = if (i == 1) 0.1 else 0.9;
+        member.thirst = 0.2;
+        member.bladder = 0.1;
+        member.energy = 0.55;
+    }
+    const gate_cash = s.economy.?.cash;
+    try people.admit(s, &family, 1);
+    try s.population.?.sync(&s.visitors);
+    s.visits.stats.sequence = 1;
+    const group = &s.visits.parties.items[0];
+    try t.expectEqual(750, s.economy.?.cash - gate_cash);
+    try t.expectEqual(2109, group.purse);
+    s.time.tick = now + 15;
+    try reference.purchase(s, 0, diner, .meal);
+    try t.expectEqual(0b101, group.served);
+    try t.expectEqual(now + 165, group.due);
+    try prices.apply(data, .{ .key = "restaurant", .value = 67 }, 1);
+    s.time.tick = group.due;
+    service.finish(s, group);
+    try t.expectEqual(1989, group.purse);
+    for (group.people(), 0..) |member, i| {
+        const row = member.row(&s.visitors);
+        try t.expectEqual(@as(u32, if (i == 1) 0 else 60), member.spent);
+        try t.expectEqual(i != 1, member.mood.used(.meal));
+        try t.expectApproxEqAbs(@as(f64, if (i == 1) 0.1 else 0), row[g.HUNGER], 1e-6);
+        try t.expectApproxEqAbs(@as(f64, if (i == 1) 0.2 else 0), row[g.THIRST], 1e-6);
+        try t.expectApproxEqAbs(@as(f64, if (i == 1) 0.55 else 0.9), row[g.ENERGY], 1e-6);
+        try t.expectApproxEqAbs(0.1, row[g.BLADDER], 1e-6);
+    }
+    try move(s, group, at);
+    for (0..7) |step| {
+        s.time.tick = now + 180 + step * HZ;
+        if (step > 0) try service.watch(s, group, at, 0, 1);
+        for (0..3) |i| {
+            try t.expectEqual(@intFromBool(step == 6), s.visits.glances.count(group, i));
+            if (step == 6) try t.expectEqualStrings("Edmontosaurus", guests.favorite(s, group, i).?);
+        }
+    }
+    s.time.tick = now + 300;
+    try reference.purchase(s, 0, museum, .museum);
+    try t.expectEqual(0b111, group.served);
+    try t.expectEqual(now + 525, group.due);
+    try prices.apply(data, .{ .key = "fossil_museum", .value = 37 }, 1);
+    s.time.tick = group.due;
+    service.finish(s, group);
+    try t.expectEqual(1899, group.purse);
+    try t.expectEqual(960, s.economy.?.cash - gate_cash);
+    for (group.people()) |member| try t.expect(member.mood.used(.museum));
+    s.time.tick = now + 540;
+    try people.depart(s, group, false);
+    try t.expectEqual(3, s.visits.feedback.count);
+    for (tastes, [_]u32{ 390, 330, 240 }, 0..) |taste, total, i| {
+        const review = s.visits.feedback.previous(2 - i);
+        try t.expectEqual(taste, review.taste);
+        try t.expectEqual(total, review.ticket + review.spent);
+    }
+}

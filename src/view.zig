@@ -2461,10 +2461,10 @@ pub const Scene = struct {
             sdl.SDLK_F6, sdl.SDLK_F7, sdl.SDLK_F8, sdl.SDLK_N => return true,
             else => {},
         };
-        if (self.editor.active and self.finances == null and self.inspector == null and self.roster == null and ui.settings.shortcuts.hit(.rotate, physical)) {
+        if (self.editor.active and self.finances == null and self.inspector == null and self.roster == null) {
             const brush = @import("presentation/edit.zig").brushes[self.editor.index];
-            if (self.tools != null or brush.tool == .rock or brush.bridge()) return self.activate(.rotate);
-            if (brush.grading() and brush.extra == .regular) return self.activate(.brush_shape);
+            if ((self.tools != null or brush.tool == .rock or brush.bridge()) and ui.settings.shortcuts.hit(.rotate, physical)) return self.activate(.rotate);
+            if (self.tools == null and brush.grading() and brush.extra == .regular and ui.settings.shortcuts.hit(.brush_shape, physical)) return self.activate(.brush_shape);
         }
         // Native menu clicks use semantic actions. Physical bindings follow
         // the park's context (R selects roads, or rotates the held building).
@@ -2492,22 +2492,7 @@ pub const Scene = struct {
             sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_PAGEUP, sdl.SDLK_PAGEDOWN => return true,
             else => {},
         }
-        const choice: ?palette.Choice = switch (code) {
-            sdl.SDLK_P => palette.findTool(.path),
-            sdl.SDLK_R => palette.findTool(.road),
-            sdl.SDLK_F => palette.findTool(.fence),
-            sdl.SDLK_H => palette.findTool(.high_fence),
-            sdl.SDLK_K => palette.findTool(.track),
-            sdl.SDLK_T => palette.findTool(.tree),
-            sdl.SDLK_G => palette.findTool(.rock),
-            sdl.SDLK_U => palette.findTool(.raise),
-            sdl.SDLK_J => palette.findTool(.lower),
-            sdl.SDLK_L => palette.findTool(.level),
-            sdl.SDLK_O => palette.extraChoice(.pond),
-            sdl.SDLK_X, sdl.SDLK_DELETE => palette.extraChoice(.bulldoze),
-            else => null,
-        };
-        if (choice) |tool| return self.activate(.{ .select = tool });
+        if (palette.byShortcut(code)) |tool| return self.activate(.{ .select = tool });
         return self.key(code);
     }
 

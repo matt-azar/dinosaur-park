@@ -1,5 +1,6 @@
 //! Follow Hud._make_categories. One flyout can mix terrain and buildings.
 const std = @import("std");
+const bindings = @import("bindings.zig");
 const clay = @import("clay.zig");
 const print = std.fmt.bufPrint;
 const edit = @import("../presentation/edit.zig");
@@ -175,7 +176,10 @@ fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: 
     try c.box(x, y, 336, 111, 8, ochre);
     try c.box(x + 1, y + 1, 334, 109, 7, paper);
     try c.picture(x + 6, y + 10, 90, it.icon);
-    try c.titleLine(x + 101, y + 10, 226, it.name, 14, teal);
+    const key = shortcut(choice, &c.ui.settings.shortcuts);
+    var legend: [120]u8 = undefined;
+    const title = if (key.len == 0) it.name else try print(&legend, "{s}  ({s})", .{ it.name, key });
+    try c.titleLine(x + 101, y + 10, 226, title, 14, teal);
     try c.centered(x + 97, y + 35, 236, price, 9.5, ink);
     var rest = detail;
     for (0..3) |line| {
@@ -339,6 +343,35 @@ pub fn findTool(tool: @TypeOf(brushes[0].tool)) Choice {
     for (brushes, 0..) |b, i| if (b.tool == tool and b.extra == .regular) return .{ .kind = .land, .index = i };
     unreachable;
 }
+// Shortcuts shown on the build cards and the commands that actually
+// select the tools share one table. The viewer passes the canonical
+// key after resolving the player's bindings for the current mode.
+const ToolKey = struct { action: bindings.Id, choice: Choice };
+const tool_keys = [_]ToolKey{
+    .{ .action = .tool_path, .choice = findTool(.path) },
+    .{ .action = .tool_road, .choice = findTool(.road) },
+    .{ .action = .tool_fence, .choice = findTool(.fence) },
+    .{ .action = .tool_high, .choice = findTool(.high_fence) },
+    .{ .action = .tool_track, .choice = findTool(.track) },
+    .{ .action = .tool_tree, .choice = findTool(.tree) },
+    .{ .action = .tool_rock, .choice = findTool(.rock) },
+    .{ .action = .tool_raise, .choice = findTool(.raise) },
+    .{ .action = .tool_lower, .choice = findTool(.lower) },
+    .{ .action = .tool_flatten, .choice = findTool(.level) },
+    .{ .action = .tool_pond, .choice = extraChoice(.pond) },
+    .{ .action = .tool_bulldoze, .choice = extraChoice(.bulldoze) },
+};
+
+pub fn byShortcut(code: u32) ?Choice {
+    for (tool_keys) |row| if (bindings.catalog.get(row.action).defaults[0] == code) return row.choice;
+    return null;
+}
+
+pub fn shortcut(choice: Choice, keys: *const bindings.Set) Text {
+    for (tool_keys) |row| if (std.meta.eql(row.choice, choice)) return keys.label(row.action);
+    return "";
+}
+
 pub const List = struct {
     items: [brushes.len + 513]Choice = undefined,
     len: usize = 0,
@@ -548,11 +581,31 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     const name = if (info.building) |p| if (choice.isGate(tools.?, data.?) and !holding) (if (choice.second) @as(Text, "Second Entrance") else "Park Entrance") else p.name else "";
     var line: [512]u8 = undefined;
     const text = print(&line, "{s}{s}{s}{s}{s}", .{ name, if (name.len != 0) @as(Text, "  ") else "", price, if (price.len != 0) @as(Text, "  ") else "", hint }) catch hint;
-    const width = @min(c.width - 364, @ceil(c.bodyWidth(text, 9.5)) + 26);
-    const left = (c.width - width) / 2;
+    // Keep the action beside the current price. Give it a stable width
+    // as the cursor crosses a boundary or switches between brush shapes.
+    const grading = tools == null and sel.brush.grading() and sel.brush.extra == .regular;
+    const rock = tools == null and sel.brush.tool == .rock;
+    const rotate = if (info.building) |p| switch (p.mode) {
+        .build, .move, .door => true,
+        .hatch, .demolish => false,
+    } else rock;
+    var action_text: [72]u8 = undefined;
+    const key = c.ui.settings.label(if (grading) .brush_shape else .rotate);
+    const caption: Text = if (grading) (if (sel.settings.rectangular) "Rectangle" else "Round") else if (rock) "Shape" else "Rotate";
+    const button = if (key.len == 0) caption else try print(&action_text, "{s}  ({s})", .{ caption, key });
+    const btn = if (grading or rotate)
+        @ceil(c.bodyWidth(button, 11) + (if (grading) @max(0, c.bodyWidth("Rectangle", 11) - c.bodyWidth(caption, 11)) else 0)) + 18
+    else
+        0;
+    const room = @max(300, c.width - 364);
+    const gap: u16 = if (btn > 0) 5 else 0;
+    const width = @min(room - btn - @as(f32, @floatFromInt(gap)), @ceil(c.bodyWidth(text, 9.5)) + 26);
     const y = top - 41;
-    try c.plate(left, y, width, 35);
-    try c.centered(left + 7, y + 12, width - 14, text, 9.5, if (warn or removing) madder else ink);
+    var boxes: [2]clay.Rect = undefined;
+    clay.flow(.{ .w = c.width, .h = 35, .y = y }, false, .center, .center, gap, &.{ width, btn }, 35, &boxes);
+    try c.plate(boxes[0].x, y, width, 35);
+    try c.centered(boxes[0].x + 7, y + 12, width - 14, text, 9.5, if (warn or removing) madder else ink);
+    if (btn > 0) try c.control(boxes[1], button, if (grading) .brush_shape else .rotate, false);
     if (info.building) |p| if (p.mode == .demolish) {
         try c.button((c.width - 136) / 2, y - 36, 136, 30, "Demolish", .apply, true);
     };
