@@ -114,9 +114,19 @@ fn pole(mesh: *geo.Mesh, at: geo.Vec, t: f32, wind: f32) !void {
     }
     try mesh.tube(at, geo.add(at, .{ 0, pole_height, 0 }), 0.067, 0.047, 8, 0xb8b8ad);
     try mesh.ellipsoid(geo.add(at, .{ 0, pole_height + 0.08, 0 }), .{ 0.2, 0.16, 0.2 }, 0, 8, 4, gold);
+    // The park pipeline draws both faces. A second coplanar cloth with
+    // opposite normals z-fights across the red field and the pale stripe.
+    // Share the tangent at each fold so light moves smoothly as it waves.
+    var hem: [cols + 1]geo.Vec = undefined;
+    var normal: [cols + 1]geo.Vec = undefined;
+    for (&hem, 0..) |*p, i| p.* = clothPoint(at, i, 0, t, wind);
+    for (&normal, 0..) |*v, i| {
+        const run = geo.sub(hem[@min(i + 1, cols)], hem[i -| 1]);
+        v.* = geo.unit(.{ -run[2], 0, run[0] });
+    }
     for (0..cols) |i| {
-        const a = clothPoint(at, i, 0, t, wind);
-        const b = clothPoint(at, i + 1, 0, t, wind);
+        const a = hem[i];
+        const b = hem[i + 1];
         for (0..rows) |j| {
             const down = geo.Vec{ 0, -1.6 / f(rows), 0 };
             const top = geo.mul(down, f(j));
@@ -125,8 +135,11 @@ fn pole(mesh: *geo.Mesh, at: geo.Vec, t: f32, wind: f32) !void {
             const lower = geo.add(left, down);
             const other = geo.add(right, down);
             const color: u32 = if (j == 1 and i >= 3 and i <= 8) 0xf7f0db else 0xdc291a;
-            try mesh.quad(left, right, other, lower, color);
-            try mesh.quad(lower, other, right, left, color);
+            const vertices = try mesh.vertices.addManyAsArray(mesh.allocator, 6);
+            const paint = geo.color(color);
+            for (vertices, [6]geo.Vec{ left, lower, other, left, other, right }, [_]usize{ 0, 0, 1, 0, 1, 1 }) |*v, pos, offset| {
+                v.* = .{ .pos = pos, .normal = normal[i + offset], .color = paint };
+            }
         }
     }
 }
@@ -144,11 +157,16 @@ test "mission flag fixes its hem to the seven metre pole and waves on both faces
     var mesh = geo.Mesh.init(t.allocator);
     defer mesh.deinit();
     try pole(&mesh, at, 0, 0.7);
-    const cloth = mesh.vertices.items[mesh.vertices.items.len - cols * rows * 12 ..];
+    const cloth = mesh.vertices.items[mesh.vertices.items.len - cols * rows * 6 ..];
     for (0..cols * rows) |i| {
-        const both = cloth[i * 12 ..][0..12];
-        try t.expect(geo.dot(both[0].normal, both[6].normal) < -0.99);
-        try t.expectEqualDeep(both[0].pos, both[11].pos);
+        const face = cloth[i * 6 ..][0..6];
+        try t.expect(face[0].normal[2] > 0.4);
+        try t.expectEqualDeep(clothPoint(at, i / rows, i % rows, 0, 0.7)[0], face[0].pos[0]);
+        if (i >= rows) {
+            const previous = cloth[(i - rows) * 6 + 5];
+            try t.expectEqualDeep(previous.pos, face[0].pos);
+            try t.expectEqualDeep(previous.normal, face[0].normal);
+        }
     }
 }
 
