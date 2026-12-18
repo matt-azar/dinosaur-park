@@ -228,7 +228,7 @@ const Animal = struct {
     generation: u32,
     state: dino.State = .{},
     far: FarPose = .{},
-    distant: bool = false,
+    skin_level: u2 = 0,
     last: f64,
 };
 // stockPose already interpolates position. Rewind the phase by the
@@ -474,7 +474,7 @@ pub const Library = struct {
 
     fn sceneryLevel(self: *Library, arena: Allocator, key: Text, blob: Text, model: *const data.Model) !?distant_scenery.Level {
         if (!std.mem.startsWith(u8, key, "buildings/") and !std.mem.startsWith(u8, key, "environment/") and
-            !std.mem.startsWith(u8, key, "people/") and !std.mem.startsWith(u8, key, "far/")) return null;
+            !std.mem.startsWith(u8, key, "people/") and !std.mem.startsWith(u8, key, dinosaur_dir) and !std.mem.startsWith(u8, key, "far/")) return null;
         const levels = try self.embedded(&self.scenery_levels, @import("content").file("scenery.dpz"));
         const payload = levels.get(key, .binary) catch |err| switch (err) {
             error.AssetNotFound => return null,
@@ -529,14 +529,15 @@ pub const Library = struct {
             };
         }
         const level = try self.sceneryLevel(upload.allocator(), key, blob, &model);
-        const smallest = if (!@import("builtin").cpu.arch.isWasm() and
-            (std.mem.startsWith(u8, key, "buildings/") or std.mem.startsWith(u8, key, "environment/")))
+        const rigid_far = !@import("builtin").cpu.arch.isWasm() and
+            (std.mem.startsWith(u8, key, "buildings/") or std.mem.startsWith(u8, key, "environment/"));
+        const smallest = if (rigid_far or (rig != null and level != null))
             try self.sceneryLevel(upload.allocator(), try std.fmt.bufPrint(&buf, "far/{s}", .{key}), blob, &model)
         else
             null;
         const asset = try arena.create(Asset);
         asset.* = .{
-            .group = try self.batch.modelWithLevels(&model, maps, level, smallest),
+            .group = try self.batch.modelWithLevels(&model, maps, if (rig != null and smallest == null) null else level, smallest),
             .far_error_m = if (smallest) |low| low.error_m else 0,
             .scenery_error_m = if (level) |low| low.error_m else 0,
             .extent = .{ .min = model.min, .max = model.max },
@@ -1134,7 +1135,7 @@ pub const Library = struct {
             a.* = .{ .generation = h.generation, .last = self.seconds };
         }
         // The color and shadow passes share the same mesh and animated pose.
-        a.distant = self.view.distant(diameter, a.distant, population.registry.count(.dinosaur));
+        a.skin_level = self.view.skinLevel(diameter, a.skin_level, population.registry.count(.dinosaur), asset.group.triangles[2] != 0);
         // Use the fixed-step clock where a changing pose affects a shot.
         // Only this frame's interpolation lives on the rendering side.
         const shared = sim.survival.poses.start(@intFromFloat(d.number));
@@ -1177,13 +1178,13 @@ pub const Library = struct {
                 try self.groundContact(pad, pad_radius, @floatCast(0.56 * a.state.planted));
             }
         }
-        try self.batch.pose(asset.group, .{
+        try self.batch.poseLevel(asset.group, .{
             .world = transform,
             .tint = hideTint(form, @intFromFloat(d.number)),
             // Identify a hide independently of the general skinned path
             // used by the ranger, vehicles and birds.
             .look = .{ std.math.clamp(28 * diagonal[2], 110, 500), 0, 0, 0 },
-        }, skin, sphere, a.distant);
+        }, skin, sphere, a.skin_level);
         return true;
     }
 

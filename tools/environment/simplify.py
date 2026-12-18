@@ -7,7 +7,7 @@ import os
 import numpy as np
 
 
-def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None, rig=None, prune_small=False):
+def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None, rig=None, prune_small=False, skin=None):
     lib = ct.CDLL(
         os.environ.get("MESHOPT_LIBRARY")
         or ctypes.util.find_library("meshoptimizer")
@@ -42,6 +42,13 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, m
         # both in the error metric so the reduced mesh can use the same gait.
         attributes = np.ascontiguousarray(np.column_stack((attributes, rig)), dtype=np.float32)
         weights = np.append(weights, np.array([0.4, 0.2], np.float32))
+    if skin is not None:
+        # Compare the weight on each bone, independent of the four slots
+        # that happen to hold the largest influences on each vertex.
+        if rig is not None or skin.shape[1] + 5 > 32 or max_error is None:
+            raise ValueError("Expected at most 27 skin joints and an error budget")
+        attributes = np.ascontiguousarray(np.column_stack((attributes, skin)), dtype=np.float32)
+        weights = np.array([0.025] * 3 + [0.12] * (2 + skin.shape[1]), np.float32)
     out = np.empty_like(indices)
     # meshopt_SimplifyErrorAbsolute, Prune and Permissive respectively.
     absolute, prune, permissive = 1 << 2, 1 << 3, 1 << 5
@@ -74,4 +81,11 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, m
         return indices.reshape(-1, 3)
     if count < 3:
         raise ValueError("Mesh simplification removed every triangle")
+    if skin is not None:
+        # Opaque triangles. Improve locality for the joint palette and
+        # transformed vertex cache in both color and shadow passes.
+        reorder = lib.meshopt_optimizeVertexCache
+        reorder.argtypes = [ptr, ptr, size, size]
+        reorder.restype = None
+        reorder(out.ctypes.data, out.ctypes.data, count, len(pos))
     return out[:count].reshape(-1, 3)

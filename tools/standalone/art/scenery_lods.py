@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake shared secondary and desktop Low rigid index lists."""
+"""Bake shared rigid and animated index lists."""
 
 import argparse
 import hashlib
@@ -19,14 +19,14 @@ from simplify import simplify
 TARGET = ROOT / "data" / "scenery.dpz"
 
 
-def bake(blob, error_m, *, person=False, far=False, panel=False):
+def bake(blob, error_m, *, person=False, far=False, panel=False, skin_target=None):
     meta, binary = models.glb(blob)
 
     def read(index, shape):
         accessor = meta["accessors"][index]
         view = meta["bufferViews"][accessor["bufferView"]]
-        dtype = np.dtype({5126: "<f4", 5123: "<u2", 5125: "<u4"}[accessor["componentType"]])
-        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}[shape]
+        dtype = np.dtype({5126: "<f4", 5121: "u1", 5123: "<u2", 5125: "<u4"}[accessor["componentType"]])
+        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[shape]
         stride = width * dtype.itemsize
         if accessor["type"] != shape or view.get("byteStride", stride) != stride:
             raise ValueError("Expected packed GLB attributes")
@@ -45,7 +45,20 @@ def bake(blob, error_m, *, person=False, far=False, panel=False):
         order = read(part["indices"], "SCALAR").reshape(-1, 3)
         original += len(order)
         material = meta["materials"][part["material"]]
-        if panel and material.get("alphaMode", "OPAQUE") == "OPAQUE":
+        if skin_target is not None:
+            if len(mesh["primitives"]) != 1 or material.get("alphaMode", "OPAQUE") != "OPAQUE":
+                raise ValueError("Expected one opaque dinosaur surface")
+            normals = read(attributes["NORMAL"], "VEC3")
+            uv = read(attributes["TEXCOORD_0"], "VEC2")
+            joints = read(attributes["JOINTS_0"], "VEC4")
+            weights = read(attributes["WEIGHTS_0"], "VEC4")
+            skin = np.zeros((len(positions), len(meta["skins"][0]["joints"])), dtype=np.float32)
+            np.add.at(skin, (np.arange(len(positions))[:, None], joints), weights)
+            active = np.any(skin[order.ravel()] > 0, axis=0)
+            order = simplify(positions, normals, uv, order, skin_target, max_error=error_m, skin=skin)
+            if not np.array_equal(active, np.any(skin[order.ravel()] > 0, axis=0)):
+                raise ValueError("Missing bone influence in reduced dinosaur")
+        elif panel and material.get("alphaMode", "OPAQUE") == "OPAQUE":
             # End caps sit inside the posts. Collapsing the other faces
             # can break a whole row of thin horizontal rails at once.
             normals = read(attributes["NORMAL"], "VEC3")
@@ -108,6 +121,26 @@ def build(park, check):
             before += full
             after += reduced
             written += 1
+        for path in sorted((models.ASSETS / "models").glob("*.glb")):
+            files = {}
+            models.add_model(files, "assets/models", path)
+            blob = files[f"assets/models/{path.name}"]
+            meta, _ = models.glb(blob)
+            position = meta["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+            bounds = meta["accessors"][position]
+            span = max(hi - lo for lo, hi in zip(bounds["min"], bounds["max"]))
+            # Narrow heads, wings and plates need more samples to retain
+            # their outline through a stride, even with a low quadric error.
+            far_target = {"pterosaur": 6500, "ceratopsian": 4700,
+                          "stegosaur": 4200, "raptor": 4200}.get(path.stem, 3600)
+            for prefix, target, fraction in (("", 8000, 0.0013), ("far", far_target, 0.0025)):
+                payload, full, reduced = bake(blob, span * fraction, skin_target=target)
+                if reduced >= full:
+                    raise ValueError(f"No reduction for {path.name}")
+                dest = stage / prefix / "assets/models" / path.stem
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                dest.write_bytes(payload)
+                print(f"{path.stem} {target} target, {full} -> {reduced} triangles")
         bundle = Path(tmp) / TARGET.name
         models.pack(stage, bundle, park)
         if check:

@@ -20,5 +20,10 @@
     "src/kernels/spatial.zig",
     "src/kernels/map.zig"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Complete skin bake and offscreen viewer comparisons. Check conservative spatial and collision skips. Review integrated commit.",
+  "checkpoint": {
+    "revision": "9b0cdc227f36c7cef7634437956c4f0805cec732",
+    "checks": "Six park pairs at 4 workers 1.559 to 1.156 ms. Same digests. Save bytes matched 960 ticks vs 480 plus 480 across workers for both fixtures."
+  }
 }

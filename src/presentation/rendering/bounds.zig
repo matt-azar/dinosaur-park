@@ -69,6 +69,16 @@ pub const View = struct {
         return diameter < (if (was_far) 1.10 * limit else limit);
     }
 
+    /// Baked skins use the original far threshold and add a finer
+    /// intermediate mesh. Keep the single runtime reduction for local
+    /// model packs that have no matching pair of baked lists.
+    pub fn skinLevel(self: *const View, diameter: f32, previous: u2, herd: usize, baked: bool) u2 {
+        if (!baked) return @intFromBool(self.distant(diameter, previous == 1, herd));
+        if (self.distant(diameter, previous == 2, herd)) return 2;
+        const limit: f32 = if (self.quality >= 3) 0.16 else 0.18;
+        return @intFromBool(diameter < (if (previous != 0) limit * 1.08 else limit));
+    }
+
     pub fn from(cam: Camera) View {
         var v: View = .{
             .eye = cam.eye,
@@ -395,6 +405,28 @@ test "distant skin uses projected size and leaves close animals fully detailed" 
     for (0..4) |quality| {
         view.quality = @floatFromInt(quality);
         try std.testing.expect(!view.distant(0.16, true, 4000));
+    }
+}
+
+test "baked dinosaur detail keeps both transitions stable and custom packs on their original path" {
+    const t = std.testing;
+    var view = View.from((@import("camera.zig").Orbit{ .target = @splat(0), .extent = 600, .distance = 80, .yaw = 0, .pitch = 0 }).camera(1));
+    view.quality = 2;
+    try t.expectEqual(0, view.skinLevel(0.19, 0, 1104, true));
+    try t.expectEqual(1, view.skinLevel(0.17, 0, 1104, true));
+    try t.expectEqual(1, view.skinLevel(0.19, 1, 1104, true));
+    try t.expectEqual(1, view.skinLevel(0.125, 1, 1104, true));
+    try t.expectEqual(2, view.skinLevel(0.115, 1, 1104, true));
+    try t.expectEqual(2, view.skinLevel(0.125, 2, 1104, true));
+    try t.expectEqual(1, view.skinLevel(0.14, 2, 1104, true));
+    try t.expectEqual(0, view.skinLevel(0.14, 0, 1104, false));
+    try t.expectEqual(1, view.skinLevel(0.125, 1, 1104, false));
+    view.quality = 3;
+    try t.expectEqual(1, view.skinLevel(0.08, 0, 174, true));
+    try t.expectEqual(0, view.skinLevel(0.08, 0, 174, false));
+    for (0..4) |quality| {
+        view.quality = @floatFromInt(quality);
+        try t.expectEqual(0, view.skinLevel(0.20, 2, 4000, true));
     }
 }
 

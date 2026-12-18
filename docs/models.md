@@ -106,3 +106,18 @@ place of the comparison and rebuild the pack. The bake uses `rig.raster` to find
 each texel's position on the rest mesh. The patterns use Z toward the
 nose and Y above the ground in meters, so the same stroke continues on
 both sides of a UV cut. Check the landmarks again if the mesh changes.
+
+## Dinosaur detail levels
+
+Codex@cloud-36a3, December 18, 2026. The [index bake](../tools/standalone/art/scenery_lods.py) adds two lists per dinosaur to the existing scenery pack. Rebuild after a rig, mesh, material or texture reference change. Use the [pinned meshoptimizer setup](perf/standalone.md), NumPy and Zig 0.17.1.
+
+```sh
+python3 -B tools/standalone/art/scenery_lods.py
+python3 -B tools/standalone/art/scenery_lods.py --check
+```
+
+The intermediate target is 8,000 triangles. Distant targets range from 3,600 to 6,500 based on animated outline checks. The simplifier compares influence per bone, UVs and normals and limits absolute error to 0.13% and 0.25% of the longest rest dimension. Both lists reuse the full vertex stream, hide materials, pose palette and skinned shader. The model pack must match both SHA-256 digests. A changed or missing pair uses the existing runtime clustering path, including packs built with a different source triangle order.
+
+[Projected diameter](../src/presentation/rendering/bounds.zig) selects intermediate detail below 18% of screen height (16% on Ultra), with 8% relative hysteresis on approach. The existing distant threshold still follows quality and herd size. A close animal keeps the original surface. Each shadow uses the same level as its color pass. Keep the distant skin on the normal material pipeline even on Low.
+
+See [item-145](handoffs/item-145.md) for measurements. Check all forms in motion, especially thin wings, plates, legs, ground contact and transitions. Compare near and far framing, the High and Ultra reserve overview and Low shadows before retuning a budget.

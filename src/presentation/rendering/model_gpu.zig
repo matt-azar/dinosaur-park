@@ -167,6 +167,7 @@ pub const Group = struct {
     indices: Buffer = .{},
     surfaces: []Surface,
     canopy: bool = false,
+    skinned: bool = false,
     ranges: [3]Range = @splat(.{}),
     // Only fixed scenery can extend into view from outside the frustum.
     offscreen: std.ArrayList(Instance) = .empty,
@@ -363,6 +364,7 @@ pub const Batch = struct {
                 return err;
             },
             .triangles = .{ @intCast(mesh.indices.len / 3), 0, 0 },
+            .skinned = mesh.bones.len != 0,
         };
         errdefer g.deinit(a, self.device);
         // All levels share the same material slots. In the second index
@@ -464,11 +466,15 @@ pub const Batch = struct {
     }
 
     pub fn pose(self: *Batch, g: *Group, item: Instance, skin: []const Mat4, sphere: bounds.Sphere, distant: bool) !void {
+        return self.poseLevel(g, item, skin, sphere, @intFromBool(distant));
+    }
+
+    pub fn poseLevel(self: *Batch, g: *Group, item: Instance, skin: []const Mat4, sphere: bounds.Sphere, level: u2) !void {
         var skinned = item;
         skinned.kind = .dinosaur;
         skinned.first_joint = @intCast(self.bones.items.len);
         try self.bones.appendSlice(self.allocator, skin);
-        try self.place(g, skinned, sphere, distant);
+        try self.placeLevel(g, skinned, sphere, level);
     }
 
     pub fn collect(self: *Batch) !void {
@@ -562,7 +568,7 @@ pub const Batch = struct {
             // Glass and depth always use their own pipelines. Only
             // opaque colors can opt in to a cheaper fragment shader.
             if (!shadow and !glass) {
-                const color_pass: Pass = if (!self.use_reduced) .solid else if (g.canopy) .canopy else if (lod == 2) .rigid else .solid;
+                const color_pass: Pass = if (!self.use_reduced or g.skinned) .solid else if (g.canopy) .canopy else if (lod == 2) .rigid else .solid;
                 if (mode != color_pass) continue;
             }
             const extra: u32 = if (shadow and lod == 0) @intCast(g.offscreen.items.len) else 0;
