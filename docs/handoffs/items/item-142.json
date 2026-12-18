@@ -201,7 +201,12 @@
     "src/game/openings/showcase.zig",
     "src/world/island_test.zig",
     "src/tests/hud_text.zig",
-    "src/ui/management/reserve_parity_test.zig"
+    "src/ui/management/reserve_parity_test.zig",
+    "src/presentation/room_guests.zig",
+    "src/presentation/room_staff.zig",
+    "src/presentation/people.zig",
+    "src/tests/interiors_test.zig",
+    "data/rooms.zig"
   ],
   "risk": "graphics",
   "next": "Broaden relief and freshwater tests, keep authored parks pinned, verify storm repairs and complete the remaining comparisons.",
