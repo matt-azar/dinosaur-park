@@ -1,5 +1,7 @@
 # Showcase Park on mjapc · December 17, 2026
 
+[Low renderer follow-up](#low-renderer-follow-up) covers the implemented shaders, tree meshes and repeat measurements.
+
 **The opening is GPU-bound.** Model rendering and terrain shading dominate. The highest-value targets are distant foliage and a dedicated Low ground shader. A repeat with both ground and model surface quality compiled as Low improved the overview from 22–23 to 28 FPS.
 
 Dinosaur Park v0.4.0-beta.1+g425b21e5, Linux x86-64, Zig 0.17.1 ReleaseFast, i7-10510U, Intel UHD Graphics CML GT2 (i915, Mesa 26.3.1), AC power, CPU energy preference performance. The goal is 30 FPS on Low, or 33.33 ms per frame.
@@ -90,3 +92,61 @@ done
 ```
 
 SDL 3.4.22. SHA-256 of the generated checkpoint was `e960b33b288b1ab8b206b186b7eb8a821b59ac4abd1d306f8d095008c9361b60`. The model pack was `a827edb7d478da72169aae8c3ba877fe09a6e88bf9a6fe9570ef395af902ba22`. Modified draws and shaders were process-local probes. No player settings, production code or assets changed.
+
+## Low renderer follow-up
+
+On mjapc the combined changes brought the opening above 30 FPS on average at 941×1030. **Slow frames remain.** Low is still 75% on both axes. The model pack, population, simulation timing, save, weather and player settings were unchanged. The original profile above describes the cost before the changes.
+
+### What changed
+
+- [Terrain and water](../../src/viewer/shaders/park.frag) at a1bc6f6b compile from the same GLSL with a constant Low surface setting. The single-sample pass with shadows and surface detail off has one texture binding. The compiler eliminates unused noise, reflection and lighting paths. Footprint opacity is independent of the quality constant. The two grass samples still represent different scales. A separate trial removing the warp of the brush strokes changed the ground pattern in every view, so the dev build keeps it.
+- [Canopies](../../src/presentation/distant_trees.zig) at d3f18cad keep the existing near mesh. The reduced tree shader uses one masked texture and retains camera fade, browsing damage, colored sunlight, lamps and weather. Around 9% of screen height, Low merges adjacent painted layers and trims empty borders. The tree keeps up to two bent sheets for each of the three axes. Below 3.7%, each remaining sheet uses its four corners. The two switches vary by tree and have an 8% margin in either direction. Wind uses the original motion on fewer vertices. 72932384 preserves edge color when a tile lacks a partner.
+- Extra desktop texture storage is about 10 MiB with mipmaps across the eleven tree assets. These atlases are prepared at first load so a player can switch to Low without reloading. The browser keeps the existing meshes and shaders. No rigid scenery or terrain chunk changes.
+
+### Final verification
+
+Dinosaur Park v0.4.0-beta.1, ReleaseFast, Intel UHD CML GT2. The ten-second opening at 941×1030, with a 706×773 scene, gained 51% in average FPS between the control and corrected build. Estimated game GPU time fell 31%. **67 of 314 frames** still took longer than 33.33 ms. The opening missed the stretch goals of 35 FPS, 25 FPS in the slowest 1% and 24 ms of GPU time.
+
+| Opening at 1× | FPS | 1% low | Mean ms | p95 ms | Model triangles | Game GPU busy | Est. GPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control 425b21e5 | 20.6 | 9.5 | 47.6 | 67.5 | 780,846 | 75.0% | 35.7 |
+| Terrain a1bc6f6b | 25.7 | 13.6 | 38.6 | 57.8 | 777,686 | 75.7% | 29.2 |
+| Both 72932384 | 31.2 | 17.8 | 31.9 | 46.9 | 719,488 | 76.7% | 24.5 |
+
+The final 1× pass averaged 42.5 FPS lakeside, 53.5 at the shops and 54.0 on the 12-second walk. At 4× it reached 30.1 in the opening, 45.2 lakeside, 53.3 at the shops and 63.0 on the ten-second walk. The faster walk follows a different route. No simulation ticks were dropped in these runs. Other dev changes to the HUD typography landed before the corrected build. The earlier comparison below keeps the HUD fixed.
+
+For the final comparison a process-local SDL probe requested a non-resizable 941×1030 window to avoid changes in tiling. On this desktop the same request with high pixel density enabled produced a 1412×1545 framebuffer, with a 1059×1159 scene. Clearing the high-density flag in the probe restored the original 941×1030 pixel count. The application retains its usual resizable, high-density window.
+
+**High-density window.** With 2.25 times as many output pixels, the 1412×1545 opening rose from 13.8 FPS to 16.6 with terrain and 19.5 with both changes. Estimated GPU time fell from 57.0 to 39.6 ms. The final 1% low was 11.7 FPS and p95 was 74.5 ms. Lakeside rose from 19.3 to 25.2 FPS and shops from 23.0 to 28.3. Check the framebuffer dimensions when comparing machines or window layouts. The window's requested logical size alone does not describe the GPU workload.
+
+### Earlier comparison with the same interface
+
+The following comparison repeats the original 425b21e5 build, the ground-only build and the first combined build before the transparent edge correction. The renderer on 093948d9 at assignment start matched 425b21e5. This comparison used the same HUD throughout, before unrelated typography changes. The first three views come from a ten-second-per-camera showcase sweep at 1×. The 12-second walk uses the original profile's matching 19.15 m route. Each run had a two-second warm-up per view. CPU timing probes and process-local i915 counters were enabled on the repeats.
+
+| View | Control FPS | Terrain FPS | Both FPS | Both 1% low | Mean ms | p95 ms | Above 33.33 ms | Est. GPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Opening | 21.3 | 27.0 | 31.9 | 12.2 | 31.2 | 49.2 | 24.6% | 24.8 |
+| Lakeside | 35.0 | 43.0 | 45.1 | 23.3 | 22.1 | 35.7 | 8.1% | 16.8 |
+| Shops | 43.2 | 51.7 | 53.0 | 27.9 | 18.8 | 29.6 | 0.9% | 14.5 |
+| Walk | 46.6 | 52.4 | 53.3 | 21.1 | 18.7 | 31.5 | 3.6% | 14.2 |
+
+| Opening | FPS | 1% low | Mean ms | p95 ms | Model triangles | Model calls | Game GPU busy | Est. GPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 21.3 | 10.5 | 46.5 | 74.3 | 774,347 | 135 | 76.7% | 35.6 |
+| Terrain | 27.0 | 14.8 | 36.7 | 55.9 | 777,289 | 134 | 80.8% | 29.7 |
+| Terrain repeat | 27.7 | 15.0 | 35.7 | 56.3 | 776,610 | 134 | 80.2% | 28.7 |
+| Both | 31.9 | 12.2 | 31.2 | 49.2 | 717,557 | 145 | 79.5% | 24.8 |
+
+In the first combined opening, 79 of 321 frames exceeded the 30 FPS budget. The 1% low is sensitive to just three intervals. Mean main-thread CPU time was 2.94 ms including 0.42 ms of advance. GPU time is an estimate from the game's render-engine share times the mean submission interval. The paired drops of about 6 and 5 GPU ms are specific to this scene and clock range. Changes in desktop contention can affect both FPS and tails.
+
+At 4× the six-second-per-camera showcase pass reached 32.3, 42.5 and 47.4 FPS with both changes. Control opening was 22.3 FPS and terrain alone reached 26.2. The first combined 4× opening used about 24.4 GPU ms and averaged 59.2 ticks per second. No simulation ticks were dropped. A 37.1 FPS repeat at 932×1005 is excluded from the table because tiling changed.
+
+On a separate, closer orbit (the eight-second `--route overview` at 932×1005) a draw probe estimated 58,491 tree triangles per frame with the terrain change alone and 23,751 with both stages, a 59% reduction. This assumes the first instance identifies each batch. Total model calls increased from 109 to 118. Game GPU time fell from 24.5 to 20.2 ms, with clocks averaging 909 and 951 MHz respectively.
+
+### Visual checks
+
+Seven matched Low stills after terrain specialization were identical except for normalized RMS differences under 0.000003 at the lake and shops. Foliage changes some distant silhouettes and branch overlap. The paused opening kept 2,600 visible objects and went from 821,235 to 763,683 model triangles, with calls increasing from 144 to 155. The wide town view kept 3,368 objects and went from 963,385 to 864,925 triangles.
+
+The comparison included the opening HUD, town, sunny overview, dusk, lake, street, shops, ten zoom positions and three simulation times. Medium, High and Ultra lakeside and High and Ultra town and street matched exactly before and after the graphics changes. Returning to Low reproduced the direct Low views. The sunny overview at Medium failed the repeat readback with PausedPoseChanged even on the pre-change builds. The lake preset sequence passed. No runtime measurements on dellpc, Metal or WebGL.
+
+Use the commands under [Reproduce the baseline](#reproduce-the-baseline) for each revision. Match BENCH dimensions and use the showcase route for the opening. The route named `overview` runs a different camera. To repeat the faster simulation test use `--speed 4` and `--seconds 6` for showcase or `--seconds 10` for walk.

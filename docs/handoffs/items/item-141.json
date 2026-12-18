@@ -24,5 +24,10 @@
   "checkpoint": {
     "revision": "d3f18cad8f50db1eb26b1f9f5fa5c550df5a9215",
     "checks": "Desktop ReleaseFast on Intel UHD. Combined Low 31.9 FPS opening at 1x, 32.3 at 4x. About 24.8 and 24.4 ms game GPU time. 30 repeat captures passed, 7 matching higher-preset views. Shader validations and canopy tests passed. Renderer sources unchanged in UI rebase."
+  },
+  "review": {
+    "by": "Codex@mjapc-canopy-review",
+    "summary": "Reviewed shaders, switching, matched views and benchmark evidence. Found missing-partner tiles could lose painted transparent edges. Fixed in 72932384 with paired and singleton coverage. Recheck of all 11 species and 22 source files found exact singleton RGBA, unchanged paired alpha and crop bounds. No remaining blockers. Medium overview failure also on base.",
+    "revision": "72932384cd624457ce55852a0fe9893af3aa7f28"
   }
 }
