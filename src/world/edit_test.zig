@@ -567,3 +567,22 @@ test "circular turf quotes and buys exactly the worn patches it touches" {
     try t.expectEqual(1, grass.at(g, 64, 7));
     try t.expectEqual(1, grass.at(g, 64, 12));
 }
+
+test "a one-patch budget buys the first cell reached by the circle" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const grass = s.population.?.herd.kernel.grass();
+    const g = park.animals.Ground.now();
+    const brush = @import("edit_turf.zig").Brush{ .x = 61, .z = 9, .width = 11, .depth = 11, .disc = .{ .x = 66, .z = 14, .radius = 5 } };
+    _ = grass.graze(g, 63, 10, 0.5);
+    _ = grass.graze(g, 66, 9, 0.5);
+    s.economy.?.cash = 20;
+    try t.expectEqual(20, try brush.quote(&s));
+    try s.submit(.{ .grass = brush });
+    try t.expectEqual(0, s.economy.?.cash);
+    try t.expectEqual(0.5, grass.at(g, 63, 10));
+    try t.expectEqual(1, grass.at(g, 66, 9));
+}

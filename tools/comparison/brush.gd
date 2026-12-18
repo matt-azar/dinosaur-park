@@ -27,6 +27,18 @@
 		if map.tree[map.idx_v(c)] != 0:
 			planted.append(c)
 	print("PROBE trees=",cells.size()," planted=",planted," cash=",Game.money)
+	# At the top of the circle the brush first touches block 16.
+	# Block 15 sits farther left and enters on the following row.
+	build_tool.set_tool("grass")
+	build_tool._hover_valid = true
+	build_tool._hover_cell = Vector2i(66,38)
+	build_tool.paint_size = 5
+	Game.livestock.set_patch(Vector2i(15,8),0.5)
+	Game.livestock.set_patch(Vector2i(16,8),0.5)
+	Game.money = Game.COST_GRASS
+	print("PROBE patch order=",build_tool.grass_plan())
+	build_tool._paint(true)
+	print("PROBE grass left=",Game.livestock.patch_left(Vector2i(15,8))," center=",Game.livestock.patch_left(Vector2i(16,8))," cash=",Game.money)
 	Game.money = 10000
 	map.add_paths([Vector2i(62,39),Vector2i(62,40),Vector2i(62,41)])
 	build_tool.set_tool("fence")

@@ -46,10 +46,22 @@ pub const Brush = struct {
         var selected: std.ArrayList(usize) = .empty;
         defer selected.deinit(s.allocator);
         var amount: u64 = 0;
-        // Shipping spends per patch, in brush order, until funds run out.
-        rows: for (z / patch..(z + self.depth - 1) / patch + 1) |bz| {
-            for (x / patch..(x + self.width - 1) / patch + 1) |bx| {
-                if (self.disc) |circle| if (!circle.touches(bx * patch, bz * patch, patch, patch)) continue;
+        // BuildTool.grass_patches visits cells in scanline order. The top
+        // of a circle can reach a middle patch before one farther left.
+        // Its intersection with a patch is contiguous, so only the first
+        // touched row can buy that patch, even at the edge of the map.
+        const end = x + self.width;
+        rows: for (z..z + self.depth) |row| {
+            const bz = row / patch;
+            const first = row == z or row % patch == 0;
+            if (!first and self.disc == null) continue;
+            for (x / patch..(end - 1) / patch + 1) |bx| {
+                if (self.disc) |circle| {
+                    const left = @max(x, bx * patch);
+                    const width = @min(end, (bx + 1) * patch) - left;
+                    if (!circle.touches(left, row, width, 1)) continue;
+                    if (!first and circle.touches(left, row - 1, width, 1)) continue;
+                }
                 if (!worn(grass, g, bx, bz)) continue;
                 if (amount + cost > budget) {
                     if (selected.items.len == 0) return error.InsufficientFunds;
