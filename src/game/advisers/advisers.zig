@@ -367,9 +367,11 @@ pub const State = struct {
 };
 
 pub const List = struct {
+    pub const Purpose = enum { advice, rounds };
     cards: [7]Card = undefined,
     len: usize = 0,
     role: Role,
+    purpose: Purpose = .advice,
     state: *const State,
     tick: u64,
 
@@ -394,7 +396,11 @@ pub const List = struct {
 };
 
 pub fn list(s: *const Simulation, role: Role) List {
-    var result = List{ .role = role, .state = &s.advisers, .tick = s.time.tick };
+    return listFor(s, role, .advice);
+}
+
+pub fn listFor(s: *const Simulation, role: Role, purpose: List.Purpose) List {
+    var result = List{ .role = role, .purpose = purpose, .state = &s.advisers, .tick = s.time.tick };
     if (s.catalog == null) return result;
     @import("adviser_review.zig").survey(s, &result);
     return result;

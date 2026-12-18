@@ -849,6 +849,9 @@ test "a changed adviser quote cannot charge the park" {
     try s.flush();
     const lot = &s.buildings.rows.items[s.buildings.index(6).?];
     lot.broken = true;
+    // A staffed workshop can handle this even before its next dispatch.
+    for (advice.list(&s, .dave).items()) |item| try t.expect(item.action != .repair);
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } });
     const cards = advice.list(&s, .dave);
     const original = for (cards.items()) |*item| {
         if (item.issue == .repairs and item.target.id == lot.id) break counsel.Offer.from(item);

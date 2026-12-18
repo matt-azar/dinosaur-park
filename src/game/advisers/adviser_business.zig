@@ -54,7 +54,7 @@ fn loss(e: @import("../buildings/building_records.zig").Entry, b: *const catalog
     const cause: Text = if (refused > @max(2, sold * 0.4))
         print(&buf, "Per day, about {d:.0} guests walk away because of the price and {d:.0} buy. Try {s}.", .{ refused, sold, if (b.items.len == 0) @as(Text, "a lower price") else "lowering the dearest items" }) catch return
     else if (e.broken)
-        "The building is broken down. Arrange a repair."
+        "The building is closed for repairs."
     else
         print(&buf, "Only about {d:.0} customers a day find it. Check the Guests map and consider moving it beside a busy path.", .{sold}) catch return;
     l.add(.losing, e.id, 1, .{ .kind = .building, .id = e.id }, .{ .panel = .finance }, 0, "This {s} has lost money {d} days running. Yesterday it took ${d} and cost ${d} to run. {s}", .{ b.name, streak, last.total.income, last.cost, cause });

@@ -74,36 +74,74 @@ pub fn repairPlan(s: *const Sim, card: *const advice.Card, a: Allocator) ![]cons
     return plan.rows.items;
 }
 
+// The dispatcher prioritizes breaches. A building can be covered well
+// before its mechanic is free to take the next order.
+pub fn needsContractor(s: *const Sim, lot: @import("../buildings/building_records.zig").Entry) bool {
+    return lot.broken and !s.ops.repairing(lot.id) and !@import("../staff/dispatch.zig").maintenanceCovered(s, lot);
+}
+
+fn hasWorkshop(s: *const Sim) bool {
+    return s.buildings.count(s.catalog.?.data(), .maintenance, s.time.tick) != 0;
+}
+
+const Bundle = struct { first: u32, count: u32, cost: u32 };
+
+// The bulk command applies to every broken building or none of them.
+fn bundle(s: *const Sim) ?Bundle {
+    var first: u32 = 0;
+    var count: u32 = 0;
+    for (s.buildings.rows.items) |lot| {
+        if (!lot.broken) continue;
+        if (!needsContractor(s, lot)) return null;
+        if (first == 0) first = lot.id;
+        count += 1;
+    }
+    if (count < 2) return null;
+    const cost = std.math.mul(u32, count, s.catalog.?.data().settings.contractor_cost) catch return null;
+    return .{ .first = first, .count = count, .cost = cost };
+}
+
+// Refresh an on-screen quote without running the entire adviser survey.
+pub fn repairCurrent(s: *const Sim, card: *const advice.Card, graph_changed: bool) bool {
+    switch (card.action) {
+        .repair => |id| {
+            if (id != 0) return needsContractor(s, s.buildings.get(id) orelse return false);
+            if (hasWorkshop(s)) return false;
+            const all = bundle(s) orelse return false;
+            return all.first == card.target.id and all.count == card.key and all.cost == card.cost;
+        },
+        .fence_repair => {
+            if (hasWorkshop(s)) return false;
+            if (!graph_changed) return true;
+            const q = Repairs.collect(s, null) catch return false;
+            return q.key == card.key and q.cost == card.cost;
+        },
+        else => return true,
+    }
+}
+
 fn contracts(s: *const Sim, l: *advice.List) void {
     const data = s.catalog.?.data();
-    const crews = economy.projected(s);
-    const unstaffed = crews.capacity.get(.maintenance) == 0;
-    if (unstaffed) {
+    if (!hasWorkshop(s)) {
         const q = Repairs.collect(s, null) catch return;
         if (q.damaged + q.destroyed > 0 and q.cost <= std.math.maxInt(u32))
             l.add(.fence_repair, q.key, if (q.destroyed > 0) 3 else 2, q.target, .fence_repair, @intCast(q.cost), "We have no Maintenance Workshop. Patch {d} damaged fence sections at ${d} each and rebuild {d} gaps in their original material for ${d} in all.{s}", .{ q.damaged, data.settings.repair_cost, q.destroyed, q.cost, if (q.blocked > 0) @as([]const u8, " Blocked sites are excluded.") else "" });
+        if (bundle(s)) |all| {
+            l.add(.contracts, all.count, 2, .{ .kind = .building, .id = all.first }, .{ .repair = 0 }, all.cost, "No workshop is available. Contractors can reopen all {d} broken buildings now for ${d}.", .{ all.count, all.cost });
+            return;
+        }
     }
-    var first: u32 = 0;
-    var count: u32 = 0;
-    var claimed = false;
     const fee = data.settings.contractor_cost;
     for (s.buildings.rows.items) |e| {
-        if (!e.broken) continue;
-        if (s.ops.repairing(e.id)) {
-            claimed = true;
+        if (l.purpose == .rounds) {
+            // Dave can inspect a breakdown while the mechanics are busy
+            // elsewhere without asking the owner to hire a contractor.
+            if (e.broken and !s.ops.repairing(e.id))
+                l.add(.repairs, e.id, 2, .{ .kind = .building, .id = e.id }, .none, 0, "Check the {s}.", .{e.definition(data).name});
             continue;
         }
-        if (first == 0) first = e.id;
-        count += 1;
-    }
-    if (count == 0) return;
-    if (unstaffed and count > 1 and !claimed and @as(u64, fee) * count <= std.math.maxInt(u32)) {
-        l.add(.contracts, count, 2, .{ .kind = .building, .id = first }, .{ .repair = 0 }, fee * count, "No workshop is available. Contractors can reopen all {d} broken buildings now for ${d}.", .{ count, fee * count });
-    } else {
-        for (s.buildings.rows.items) |e| {
-            if (!e.broken or s.ops.repairing(e.id)) continue;
-            l.add(.repairs, e.id, 2, .{ .kind = .building, .id = e.id }, .{ .repair = e.id }, fee, "The {s} is broken. A contractor can reopen it now for ${d}.", .{ e.definition(data).name, fee });
-        }
+        if (!needsContractor(s, e)) continue;
+        l.add(.repairs, e.id, 2, .{ .kind = .building, .id = e.id }, .{ .repair = e.id }, fee, "The {s} is broken. A contractor can reopen it now for ${d}.", .{ e.definition(data).name, fee });
     }
 }
 
@@ -175,6 +213,35 @@ fn accept(s: *Sim, card: advice.Card) !void {
     try t.expectError(error.AdviceExpired, s.submit(.{ .adviser = .{ .accept = card.id() } }));
 }
 
+test "Dave withdraws a bulk quote if one job is reserved and offers only the remaining repair" {
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const island = try @import("../../world/island.zig").create(t.allocator, &catalog, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(island.bytes), t.allocator);
+    defer s.deinit();
+    try @import("../simulation/command.zig").load(&s, @import("content").file("examples/open.json"));
+    while (s.time.tick < 1100) try s.step();
+    for ([_]u32{ 6, 7 }) |id| s.buildings.rows.items[s.buildings.index(id).?].broken = true;
+    const all = try offer(&s, .contracts);
+    try t.expect(repairCurrent(&s, &all, false));
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    try t.expect(!repairCurrent(&s, &all, false));
+    try t.expectError(error.AdviceExpired, s.submit(.{ .adviser = .{ .accept = all.id() } }));
+    const single = try offer(&s, .repairs);
+    try t.expectEqual(7, single.action.repair);
+    try accept(&s, single);
+    try t.expect(s.buildings.get(6).?.broken and !s.buildings.get(7).?.broken);
+    try t.expect(!repairCurrent(&s, &single, false));
+    var reply = advice.Exchange{ .intent = .broken };
+    @import("dave_park.zig").answer(&s, .{ .text = "What is broken?" }, &.{}, &reply);
+    try t.expectEqual(6, reply.target.id);
+    try t.expectEqual(0, reply.advice);
+    try t.expect(std.mem.find(u8, reply.answer.text(), "repair order") != null);
+    try t.expect(std.mem.find(u8, reply.answer.text(), "contractor") == null);
+}
+
 test "Dave contracts, closure and promotions use live prices and ordinary commands" {
     var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer catalog.deinit();
@@ -232,6 +299,8 @@ test "Dave contracts, closure and promotions use live prices and ordinary comman
     // The changed quote must not charge the higher total on an old click.
     try t.expectError(error.AdviceExpired, s.submit(.{ .adviser = .{ .accept = first.id() } }));
     const repairs = try offer(s, .fence_repair);
+    try t.expect(!repairCurrent(s, &first, true));
+    try t.expect(repairCurrent(s, &repairs, true));
     try t.expectEqual(rates.repair_cost + 3 * rates.cost_fence, repairs.cost);
     try accept(s, try offer(s, .close));
     try t.expect(!s.buildings.open);

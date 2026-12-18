@@ -75,12 +75,6 @@ fn subject(item: *const Card, buf: []u8) Text {
     };
 }
 
-fn automated(s: *const Sim, item: *const Card) bool {
-    if (item.issue != .repairs) return false;
-    const lot = s.buildings.get(item.target.id) orelse return true;
-    return @import("../../game/staff/dispatch.zig").maintenanceCovered(s, lot);
-}
-
 const Message = struct {
     card: Card,
     life: f32 = 30,
@@ -140,19 +134,22 @@ pub const Inbox = struct {
 
     fn refresh(self: *Inbox, s: *const Sim) void {
         const state = &s.advisers;
-        // Do not wait for Dave's next scheduled review to retract a stale
-        // request when a gate is restored or a crew takes over the patient.
-        if (s.catalog != null and self.count != 0 and
-            (self.care_tick != s.time.tick or self.care_graph != s.input.graph_version))
-        {
+        // An order can be placed while paused, or while the player is
+        // hovering over the quote. Check before laying out its buttons.
+        if (s.catalog != null and self.count != 0) {
             const graph_changed = self.care_graph != s.input.graph_version;
+            const check_care = graph_changed or self.care_tick != s.time.tick;
             self.care_tick = s.time.tick;
             self.care_graph = s.input.graph_version;
             var i = self.count;
             while (i > 0) {
                 i -= 1;
                 const card = &self.messages[i].card;
-                if (card.issue != .illness) continue;
+                if (!@import("../../game/advisers/adviser_safety.zig").repairCurrent(s, card, graph_changed)) {
+                    self.remove(i);
+                    continue;
+                }
+                if (!check_care or card.issue != .illness) continue;
                 if (card.target.kind == .animal) {
                     const pop = &s.population.?;
                     for (pop.herd.kernel.d_live, 0..) |live, index| {
@@ -179,7 +176,7 @@ pub const Inbox = struct {
                 const note = &self.messages[i];
                 if (note.card.role == role) {
                     for (review.items()) |*item| {
-                        if (item.id() == note.card.id() and !automated(s, item)) {
+                        if (item.id() == note.card.id()) {
                             note.card = item.*;
                             break;
                         }
@@ -192,7 +189,7 @@ pub const Inbox = struct {
             }
             var sent: usize = 0;
             for (review.items()) |*item| {
-                if (item.priority == 0 or (sent >= 2 and item.priority < 3) or automated(s, item)) continue;
+                if (item.priority == 0 or (sent >= 2 and item.priority < 3)) continue;
                 // Keep the full list in the manager. Present one example
                 // per topic unless each incident needs immediate attention.
                 if (item.priority < 3) {
@@ -311,6 +308,49 @@ test "adviser inbox keeps urgent headlines, pauses on hover and limits repeat me
     try t.expectEqual(0, q.count);
     try t.expect(!q.post(urgent, 499, 500));
     try t.expect(q.post(urgent, 501, 500));
+}
+
+test "Dave retracts a hovered contractor offer when a mechanic takes over between reviews" {
+    const t = std.testing;
+    const park = @import("park");
+    const counsel = @import("../management/counsel.zig");
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("../../world/island.zig").create(t.allocator, &catalog, 12345, 128)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    try @import("../../game/simulation/command.zig").load(&s, @import("content").file("examples/operations.json"));
+    while (s.time.tick < 1100) try s.step();
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } });
+    s.buildings.rows.items[s.buildings.index(6).?].broken = true;
+    const cards = advice.list(&s, .dave);
+    const card = for (cards.items()) |item| {
+        if (item.action == .repair and item.action.repair == 6) break item;
+    } else return error.NoRepairOffer;
+    var ui = counsel.Ui{};
+    const box = &ui.inbox;
+    box.refresh(&s);
+    const before = box.count;
+    box.hovered = card.id();
+    box.refresh(&s);
+    try t.expect(before > 0 and before == box.count);
+    const balance = s.economy.?.cash;
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 1 } });
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    try t.expect(s.ops.repairing(6));
+    box.refresh(&s);
+    try t.expectEqual(before - 1, box.count);
+    try t.expectEqual(0, box.hovered);
+    try t.expectError(error.AdviceExpired, counsel.click(&ui, &s, .{ .accept = counsel.Offer.from(&card) }));
+    try t.expectEqual(balance, s.economy.?.cash);
+    try t.expectEqual(0, s.ops.contracted);
+    while (s.time.tick < 2400 and s.ops.repairing(6)) try s.step();
+    try t.expect(!s.buildings.get(6).?.broken);
+    box.refresh(&s);
+    for (box.messages[0..box.count]) |note| try t.expect(note.card.id() != card.id());
+    try t.expectEqual(0, s.ops.contracted);
 }
 
 test "moving into a raised adviser card keeps its actions live over the park toolbar" {

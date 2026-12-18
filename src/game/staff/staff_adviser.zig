@@ -72,7 +72,7 @@ fn destination(s: *Simulation, d: *const rec.Duty) ?rec.Assignment {
     const home = s.buildings.get(d.post.lot) orelse return null;
     const x: i32 = home.site.x;
     const z: i32 = home.site.z;
-    const list = tips.list(s, role(d.post.role).?);
+    const list = tips.listFor(s, role(d.post.role).?, .rounds);
     const graph = &s.visits.graph;
     graph.search(d.base, .staff);
     for (list.items()) |*card| {

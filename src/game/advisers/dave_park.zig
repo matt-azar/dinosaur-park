@@ -337,6 +337,13 @@ fn nearest(s: *const Sim, q: advice.Ask, e: *Exchange, i: ?u16) void {
     if (e.intent == .broken) {
         e.add("{d} of {d} sites are broken. ", .{ down, built });
         if (down == 0) return e.add("No repairs are needed here.", .{});
+        const lot = s.buildings.get(e.target.id) orelse return;
+        if (!@import("adviser_safety.zig").needsContractor(s, lot)) {
+            if (s.ops.repairing(lot.id)) {
+                e.add("The {s} already has a repair order. ", .{name});
+            } else e.add("Our mechanics will take care of the {s}. ", .{name});
+            return e.add("It's {d:.0} m from here.", .{@sqrt(best)});
+        }
         e.add("A mechanic can help, or a contractor costs ${d}. ", .{data.settings.contractor_cost});
         const cards = advice.list(s, .dave);
         for (cards.items()) |*card| if ((card.issue == .repairs and card.target.id == e.target.id) or card.issue == .contracts) {
