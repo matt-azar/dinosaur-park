@@ -463,7 +463,7 @@ pub fn apply(s: *Simulation, req: Action, command: u64, event: *events.Event) !v
             if (living(s, h) == null) return error.MissingDinosaur;
             const w = &p.herd.plans[h.index].wild;
             if (w.sterile or w.spay_wanted) return error.AlreadySpayed;
-            if (s.buildings.count(data, .ranger, s.time.tick) == 0) return error.RangerStationRequired;
+            try @import("../staff/dispatch_ranger.zig").requireCrew(s);
             w.spay_wanted = true;
             event.kind = .spay_requested;
             event.subject = h;

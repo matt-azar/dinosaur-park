@@ -164,9 +164,10 @@ pub fn spread(s: *Simulation, p: *Party, x: f64, z: f64, direct: bool) bool {
         const n = s.visits.feedback.note(person.handle.index);
         n.fear = @max(n.fear, if (direct and !guarded) @as(f64, 1) else 0.5);
         if (guarded) n.record(.saw_guard);
-        // Record the guard at the moment of the scare. A patrol can move
-        // away before the guest collapses several seconds later.
-        if (direct and !guarded and n.alarm == null) n.record(.fright_eligible);
+        // As in Visitor._tick, the leader sees the threat and can
+        // collapse. The rest of the party follows the evacuation. Use
+        // the guard at sighting even if that patrol moves away later.
+        if (direct and !guarded and n.alarm == null and person.handle.eql(p.leader())) n.record(.fright_eligible);
         n.alarm = .{ .x = x, .z = z, .tick = s.time.tick, .hops = hops };
     }
     return true;

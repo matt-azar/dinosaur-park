@@ -79,6 +79,7 @@ pub fn reason(err: anyerror) Text {
         error.DevelopmentRequired => "Unlock this in Engineering first.",
         error.ExhibitRequired => "Choose a clear spot inside a closed exhibit.",
         error.RangerRequired, error.RangerStationRequired => "Build and staff a Ranger Station.",
+        error.NoRangers => "Hire rangers in the Staff window.",
         else => @errorName(err),
     };
 }

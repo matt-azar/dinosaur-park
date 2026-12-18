@@ -174,12 +174,15 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !Effect {
         },
         .spay => |h| {
             _ = try living(s, h);
+            try ranger.requireCrew(s);
             return .{ .command = .{ .wildlife = .{ .spay = h } } };
         },
         .ranger => |r| {
             if (s.isReserve()) return error.ParkRequired;
             _ = try living(s, r.subject);
-            if (s.buildings.count(data, .ranger, s.time.tick) == 0) return error.RangerStationRequired;
+            if (r.task == .rescue) {
+                if (s.buildings.count(data, .ranger, s.time.tick) == 0) return error.RangerStationRequired;
+            } else try ranger.requireCrew(s);
             if (!ranger.ready(s, r.subject)) return error.InvalidDispatch;
             if (ranger.reserved(s, r.subject)) return error.AlreadyDispatched;
             const task: @import("../game/staff/operation_records.zig").Task = switch (r.task) {

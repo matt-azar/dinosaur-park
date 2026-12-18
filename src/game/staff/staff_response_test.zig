@@ -137,6 +137,8 @@ test "staff response: a direct fright rolls once at sighting, collapses three to
     companion.alarm = null;
     try expect(outings.spread(s, &s.visits.parties.items[0], 0, 0, true));
     try expect(memory.saw(.fright_eligible));
+    try expect(!companion.saw(.fright_eligible));
+    try equal(memory.alarm.?.tick, companion.alarm.?.tick);
     memory.alarm.?.tick = tick;
     companion.alarm.?.hops = 1;
     const bytes = try s.checkpoint(t.allocator);
@@ -533,4 +535,106 @@ test "staff response: unanswered medical calls distinguish an evacuation from a 
         try equal(billed, s.ops.stats.compensation);
         try equal(original + 1, s.ops.stats.expired);
     }
+}
+
+test "staff response: ranger requests distinguish an absent station, an empty roster and a crew in the field" {
+    const ops = @import("operations.zig");
+    const ranger = @import("dispatch_ranger.zig");
+    const wild = @import("../wildlife/wildlife.zig");
+    const animal = @import("../../presentation/animal.zig");
+    const dev = @import("../../ui/management/development.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    var ui = @import("../../ui/hud/hud.zig").Ui{};
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    const station = for (s.ops.actors.items) |a| {
+        if (a.duty.post.role == .ranger) break a.duty.post.lot;
+    } else return error.NoRangers;
+    const site = &s.buildings.rows.items[s.buildings.index(station).?];
+    const opened = site.ready;
+    try s.submit(.{ .staff = .{ .role = .ranger, .count = 0 } });
+    const paid = s.ops.stats.work_cost;
+    wild.startIllness(s, h);
+    try expect(ranger.needsAttention(s, h));
+    for ([_]bool{ false, true }) |built| {
+        site.ready = if (built) opened else s.time.tick + 1;
+        const err = if (built) error.NoRangers else error.RangerStationRequired;
+        try t.expectError(err, animal.click(&ui, s, .{ .spay = h }));
+        try t.expectError(err, animal.click(&ui, s, .{ .ranger = .{ .subject = h, .task = .care } }));
+        try t.expectError(err, animal.click(&ui, s, .{ .ranger = .{ .subject = h, .task = .settle } }));
+        try t.expectError(err, s.submit(.{ .wildlife = .{ .spay = h } }));
+        try t.expectError(err, ops.request(s, .{ .task = .care, .subject = h }));
+        try t.expectError(err, ops.request(s, .{ .task = .settle, .subject = h }));
+        try expect(!s.population.?.herd.plans[h.index].wild.spay_wanted);
+        try expect(!ranger.reserved(s, h));
+        try equal(paid, s.ops.stats.work_cost);
+    }
+    try t.expectEqualStrings("Hire rangers in the Staff window.", dev.reason(error.NoRangers));
+    try s.submit(.{ .staff = .{ .role = .ranger, .count = 1 } });
+    const id = try ops.request(s, .{ .task = .care, .subject = h });
+    try t.expectError(error.AlreadyDispatched, ops.request(s, .{ .task = .care, .subject = h }));
+    while (s.time.tick < 1800 and s.ops.request(id).?.worker == null) try s.step();
+    const crew = s.ops.find(s.ops.request(id).?.worker.?).?;
+    try expect(crew.duty.phase != .idle);
+    try expect(!ranger.needsAttention(s, h));
+    try ranger.requireCrew(s);
+    try s.submit(.{ .wildlife = .{ .spay = h } });
+    try t.expectError(error.AlreadySpayed, s.submit(.{ .wildlife = .{ .spay = h } }));
+    const fee = wild.spayCost(s, h);
+    while (s.time.tick < 5600 and !s.population.?.herd.plans[h.index].wild.sterile) try s.step();
+    try expect(s.population.?.herd.plans[h.index].wild.sterile);
+    try equal(paid + s.catalog.?.data().settings.treat_cost + fee, s.ops.stats.work_cost);
+    try equal(1, s.ops.services.totals.sterilized);
+    try t.expectError(error.AlreadySpayed, s.submit(.{ .wildlife = .{ .spay = h } }));
+    try ops.validate(s);
+}
+
+test "staff response: swimmer coverage follows the bank and a passenger or hunting flyer waits until available" {
+    const ranger = @import("dispatch_ranger.zig");
+    const wild = @import("../wildlife/wildlife.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    const d = s.population.?.herd.kernel.dinoRow(h.index);
+    const m = &park.world.get().map;
+    const plan = &s.population.?.herd.plans[h.index];
+    const bank: i32 = @intCast(m.index(65, 37));
+    const gate: i32 = @intCast(m.index(78, 43));
+    const outside: i32 = @intCast(m.index(82, 43));
+    try equal(ranger.exhibit(gate).?, ranger.exhibit(bank).?);
+    try expect(ranger.exhibit(outside) == null);
+    const water = for (0..@intCast(m.n * m.n)) |i| {
+        const at: i32 = @intCast(i);
+        const x = @rem(at, m.n);
+        const z = @divTrunc(at, m.n);
+        if (m.isWater(x, z)) break m.cellCenter(x, z);
+    } else return error.NoWater;
+    d.x = water.x;
+    d.z = water.z;
+    plan.wild.water.bank = bank;
+    wild.startIllness(s, h);
+    try equal(bank, ranger.targetCell(s, .{ .task = .care, .subject = h }).?);
+    try expect(ranger.careCovered(s, h));
+    try expect(!ranger.needsAttention(s, h));
+    try expect(ranger.canTreatFrom(s, h, gate, false));
+    try expect(!ranger.canTreatFrom(s, h, outside, true));
+    const bits: u32 = @intFromFloat(d.flags);
+    d.flags = @floatFromInt(bits | park.spatial.CARRIED);
+    try expect(!ranger.careReady(s, h) and ranger.careCovered(s, h));
+    try expect(!ranger.canTreatFrom(s, h, gate, true));
+    d.flags = @floatFromInt(bits);
+    plan.wild.airborne = true;
+    try expect(!ranger.careReady(s, h) and ranger.careCovered(s, h));
+    plan.wild.airborne = false;
+    plan.wild.foray = outside;
+    try expect(!ranger.careReady(s, h) and ranger.careCovered(s, h));
+    try expect(!ranger.canTreatFrom(s, h, gate, true));
+    plan.wild.foray = -1;
+    try expect(ranger.canTreatFrom(s, h, gate, false));
+    try s.submit(.{ .edit = &.{.{ .tool = .ungate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
+    try expect(ranger.needsAttention(s, h));
+    try s.submit(.{ .edit = &.{.{ .tool = .gate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
+    try expect(!ranger.needsAttention(s, h));
 }

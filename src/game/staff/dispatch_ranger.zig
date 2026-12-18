@@ -12,6 +12,16 @@ const Actor = records.Actor;
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 const HZ = @import("../../integration/clock.zig").HZ;
 
+/// A crew already in the field can take the next order. Do not infer
+/// staffing from a parked jeep or from the presence of the station alone.
+pub fn requireCrew(s: *const Simulation) !void {
+    if (s.buildings.count(s.catalog.?.data(), .ranger, s.time.tick) == 0) return error.RangerStationRequired;
+    for (s.ops.actors.items) |crew| {
+        if (crew.duty.post.role == .ranger) return;
+    }
+    return error.NoRangers;
+}
+
 pub fn animal(task: records.Task) bool {
     return task == .care or task == .spay or task == .rescue or task == .settle;
 }

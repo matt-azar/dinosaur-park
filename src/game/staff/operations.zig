@@ -139,10 +139,8 @@ pub fn requestAs(s: *Simulation, req: Dispatch, cause: medical.Cause) !u32 {
                 const wildlife = @import("../wildlife/wildlife.zig");
                 if (req.task == .settle) {
                     if (s.population.?.herd.kernel.dinoRow(subject.index).state == park.animals.DS.DS_SLEEP) return error.AlreadyAsleep;
-                    for (office.actors.items) |crew| {
-                        if (crew.duty.post.role == .ranger) break;
-                    } else return error.NoRangers;
                 }
+                if (req.task == .settle or req.task == .care or req.task == .spay) try ranger.requireCrew(s);
                 if (req.task == .spay and !wildlife.canSpay(s, subject)) return error.InvalidDispatch;
                 if (req.task == .rescue and !wildlife.escaped(s, subject)) return error.InvalidDispatch;
             }
