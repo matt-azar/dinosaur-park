@@ -2,6 +2,7 @@
 //! Each checkpoint queues a repeatable scan of the driver's windows.
 //! Optional --grade stages two trucks for a downhill shot after 15 ticks.
 //! --parked queues the same six glances in chase view at each vehicle's berth.
+//! --depart tracks leaving the garages in chase view over 48 ticks.
 //! --play starts outside each normal berth and saves checkpoints without queued inputs.
 //! --rides boards crew seats and the balloon and backs a jeep out of its bay.
 //! Capture at 0, 2, 4, 6, 8 and 10 ticks for the complete passenger scan.
@@ -16,7 +17,16 @@ const truck = @import("src/game/survival/survival_truck.zig");
 const walk = @import("src/game/staff/staff_walk.zig");
 const Role = @import("src/game/simulation/entities.zig").Role;
 const Sim = sim.Simulation;
-const Scan = enum { windows, grade, parked };
+const Scan = enum {
+    windows,
+    grade,
+    parked,
+    depart,
+
+    fn inCab(scan: Scan) bool {
+        return scan == .windows or scan == .grade;
+    }
+};
 const angles = [_]f64{ 0, 0.72, 1.46, -0.72, -1.46, 0 };
 
 // Pick a dry downhill stretch on the actual island. Leave spring, wheels,
@@ -74,8 +84,12 @@ fn descend(s: *Sim) !void {
 
 fn save(s: *Sim, io: std.Io, dir: []const u8, name: []const u8, scan: Scan) !void {
     const p = &s.owner;
-    p.first = scan != .parked;
-    if (scan == .grade) {
+    p.first = scan.inCab();
+    if (scan == .depart) {
+        const old = s.survival.outpost.truck != null;
+        const input = owner.Input{ .forward = if (old) 1 else -1, .yaw = p.driver_yaw, .pitch = -0.08, .ticks = 48 };
+        try owner.steer(s, input);
+    } else if (scan == .grade) {
         try descend(s);
     } else {
         const heading = p.driver_yaw;
@@ -104,8 +118,20 @@ fn check(a: std.mem.Allocator, io: std.Io, dir: []const u8, name: []const u8, sc
     var s = try Sim.init(input, a);
     defer s.deinit();
     const p = &s.owner;
-    if (p.first != (scan != .parked) or p.vehicle == null) return error.MissingDriver;
+    if (p.first != scan.inCab() or p.vehicle == null) return error.MissingDriver;
     std.debug.print("DRIVE {s} xyz={d:.2},{d:.2},{d:.2} yaw={d:.3}", .{ name, p.x, p.y, p.z, p.yaw });
+    if (scan == .depart) {
+        const x = p.x;
+        const z = p.z;
+        for (0..48) |i| {
+            try s.step();
+            if (p.first or p.mode != .drive) return error.NoChase;
+            if (i % 8 == 7) std.debug.print(" +{d}={d:.2}m", .{ i + 1, std.math.hypot(p.x - x, p.z - z) });
+        }
+        std.debug.print("\n", .{});
+        if (std.math.hypot(p.x - x, p.z - z) < 8) return error.StuckInBay;
+        return;
+    }
     if (scan == .grade) {
         const y = p.y;
         for (0..15) |_| try s.step();
@@ -148,13 +174,13 @@ fn fleet(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, r
         if (d.post.role != role) continue;
         const h = d.person;
         const e = s.population.?.registry.get(h).?;
-        if (scan != .parked and role != .helicopter) {
+        if (scan.inCab() and role != .helicopter) {
             walk.place(e, .{ .x = 164, .y = m.roadY(164, 75), .z = 75 });
             d.motor.yaw = 0;
             d.motor.oriented = true;
         }
         try s.submit(.{ .owner = .{ .take = h } });
-        if (scan != .parked and role == .helicopter) {
+        if (scan.inCab() and role == .helicopter) {
             try owner.steer(&s, .{ .lift = 1, .ticks = 90, .yaw = s.owner.yaw });
             for (0..90) |_| try s.step();
         }
@@ -193,7 +219,7 @@ fn station(a: std.mem.Allocator, io: std.Io, data: anytype, dir: []const u8, sca
     if (!st.fixed) return error.MissingTruckParts;
     try s.submit(.{ .survival = .use });
     if (s.owner.mode != .drive) return error.NoTruck;
-    if (scan != .parked) {
+    if (scan.inCab()) {
         try owner.steer(&s, .{ .forward = 1, .yaw = s.owner.yaw, .ticks = 36 });
         for (0..36) |_| try s.step();
     }
@@ -300,6 +326,8 @@ pub fn main(init: std.process.Init) !void {
         .windows
     else if (args.len == 3 and std.mem.eql(u8, args[2], "--parked"))
         .parked
+    else if (args.len == 3 and std.mem.eql(u8, args[2], "--depart"))
+        .depart
     else if (args.len == 3 and std.mem.eql(u8, args[2], "--grade"))
         .grade
     else
@@ -330,6 +358,7 @@ pub fn main(init: std.process.Init) !void {
     defer a.free(bytes);
     for ([_]Role{ .maintenance, .ranger, .tour, .bus, .medic, .security, .helicopter }) |role| {
         if (scan == .grade and role != .maintenance) continue;
+        if (scan == .depart and role != .maintenance and role != .ranger) continue;
         try fleet(a, init.io, bytes, args[1], role, scan);
         try check(a, init.io, args[1], @tagName(role), scan);
     }

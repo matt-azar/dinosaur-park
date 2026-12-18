@@ -470,5 +470,84 @@
 			var delta := evac.position-pad_pos
 			outbound.append([leaving,Vector2(delta.x,delta.z).length(),delta.y,evac.rotor])
 	print("FIELD departure=",leaving," outbound=",outbound)
+
+	# Exercise partial pack recovery and the original mixed-meat caps.
+	pl.pack = Camp.empty_pack()
+	pl.pack.wood = 40
+	pl.pack.fiber = 20
+	Ailments.add_meat(pl.pack, "raw", 6, 100.0)
+	Ailments.add_meat(pl.pack, "cooked", 4, 300.0)
+	assert(Camp.drop_pack(pl))
+	pl.pack.wood = 39
+	Ailments.add_meat(pl.pack, "raw", 8)
+	Camp.take_pack(pl)
+	print("FIELD reclaim first=", [pl.pack.wood, pl.pack.raw, pl.pack.cooked, pl.pack.cooked_t, pl.pack.water, pl.pack.fiber], " left=", [Camp.dropped.wood, Camp.dropped.raw, Camp.dropped.cooked, Camp.dropped.raw_t])
+	pl.pack.wood -= 39
+	pl.pack.raw -= 8
+	Camp.take_pack(pl)
+	print("FIELD reclaim rest=", [pl.pack.wood, pl.pack.raw, pl.pack.cooked, pl.pack.raw_t, pl.pack.cooked_t], " done=", Camp.dropped.is_empty())
+	pl.pack = Camp.empty_pack()
+	pl.pack.cooked = 7
+	pl.hunger = 1.0
+	goat.meat = 4.9
+	Camp.cut_meat(pl, goat)
+	var portion_log := [[pl.pack.raw, goat.meat]]
+	Camp.cut_meat(pl, goat)
+	portion_log.append([pl.pack.raw, goat.meat])
+	Camp.eat(pl)
+	portion_log.append([pl.pack.cooked, pl.hunger])
+	Camp.cut_meat(pl, goat)
+	portion_log.append([pl.pack.raw, goat.meat])
+	Camp.eat(pl, true)
+	portion_log.append([pl.pack.raw, pl.hunger])
+	print("FIELD portions=", portion_log)
+
+	var orchard: Array[Vector2i] = []
+	var tall := ParkMap.NO_CELL
+	for zz in map.n:
+		for xx in map.n:
+			var crop := Vector2i(xx, zz)
+			if map.is_giant(crop):
+				tall = crop
+			elif orchard.size() < 2 and Game.wildlife.forage_left(crop) == 1.0:
+				orchard.append(crop)
+	assert(orchard.size() == 2 and tall != ParkMap.NO_CELL)
+	pl.hunger = 1.0
+	Season.shift = 0.25 - Season.phase()
+	var eaten := []
+	for _pick in 6:
+		Survival.forage(pl, orchard[0])
+		eaten.append(pl.hunger)
+	Survival.forage(pl, tall)
+	eaten.append(pl.hunger)
+	Season.shift += 0.5
+	var browsed := Game.wildlife.take_forage(orchard[1], 0.4)
+	Survival.forage(pl, orchard[1])
+	print("FIELD fruit wet and giant=", eaten, " browsed=", browsed, " dry=", pl.hunger, " left=", Game.wildlife.forage_left(orchard[1]))
+	pl.held = "rifle"
+	pl.thirst = 1.0
+	pl.pack.water = 0
+	var seawater := ParkMap.NO_CELL
+	for zz in map.n:
+		for xx in map.n:
+			var edge_at := Vector2i(xx, zz)
+			if map.is_water(edge_at) or not map.is_walkable(edge_at):
+				continue
+			pl.position = map.cell_center(edge_at)
+			if Survival.water_near(pl.position) == 2 and Survival.target(pl).get("survival", "") == "sea":
+				seawater = Survival.water_cell(pl.position)
+				break
+		if seawater != ParkMap.NO_CELL:
+			break
+	assert(seawater != ParkMap.NO_CELL)
+	# This island has no natural pond. Keep the owner at the same bank
+	# and set just the nearest source to fresh for the second interaction.
+	var source := map.idx_v(seawater)
+	for saline in [1, 0]:
+		map.sea[source] = saline
+		var bank_use := Survival.target(pl)
+		Survival.use(pl, bank_use)
+		print("FIELD shore=", bank_use.survival, " thirst=", pl.thirst, " remaining=", pl.pack.water)
+	map.sea[source] = 1
 	print("FIELD PROBE PASS")
 	get_tree().quit()

@@ -17,7 +17,7 @@ The reference probe measures steering return, turning radius, grade, acceleratio
 
 The viewer checked eight driving positions at 1280 by 720 on High. The first scans exposed an occluded upper corner in the maintenance truck, a safari passenger in the wrong position and an empty helicopter view. Repeated checks covered forward, 0.72 and 1.46 radians both ways, and back to center. The reserve and maintenance trucks also descended a slope on Low, Medium, High and Ultra. The tighter Clay strip leaves the dashboard visible. The exit and service actions use the player's bindings.
 
-A separate chase check rotated through 16 angles at three distances for each of the seven park vehicles. The first pass forced a driver in a bay back into first person. The chase camera now lifts over a blocking roof while preserving distance to the body. An aircraft near the pad shares this line of sight with its gun. Passenger checks include a pilot and medical call in flight, side glances from the balloon, and a full bus with its driver, owner and 22 places for riders.
+A separate chase check rotated through 16 angles at three distances for each of the seven park vehicles. The first pass forced a driver in a bay back into first person. The chase camera now lifts over a blocking roof while preserving distance to the body. A second pass through all the parked vehicles exposed shots facing the side of the garage. The ranger and maintenance trucks now use the opening of their own bay until the bumper clears it. A sightline test projects each camera onto that doorway. Roadside takeovers still allow unrestricted side glances. The reserve pickup faces out. Its bumper is only 22 cm from the rear wall, so the camera looks over the bed under the garage roof until the ordinary chase camera fits outside. An aircraft near the pad shares this line of sight with its gun. Passenger checks include a pilot and medical call in flight, side glances from the balloon, and a full bus with its driver, owner and 22 places for riders.
 
 The mixer played a truck at pitch 0.751 from the roadside and 0.771 reversing. Both parked and stopped saves began with zero truck voices. The rotor stayed at 1.000 in the occupied helicopter, parked and airborne. In the park, a fatal strike produced a kill cue and a park alert at tick 1294. The story target gave a flesh hit and roar at +4 and an objective at +30 without that park alert.
 
@@ -34,10 +34,12 @@ Use an isolated profile and the [testing setup](../../testing-flags.md). Set `re
 
 ```sh
 python3 tools/comparison/reference.py "$ref" --probe tools/comparison/drive.gd --marker "DRIVE PROBE PASS" -- --brushtest --cells=128 --speed=0
-mkdir -p "$out/play" "$out/fleet" "$out/grade" "$out/rides" "$out/mix"
+mkdir -p "$out/play" "$out/fleet" "$out/parked" "$out/depart" "$out/grade" "$out/rides" "$out/mix"
 python3 tools/comparison/probe.py tools/comparison/drive.zig "$out/drive" -O Debug
 "$out/drive" "$out/play" --play
 "$out/drive" "$out/fleet"
+"$out/drive" "$out/parked" --parked
+"$out/drive" "$out/depart" --depart
 "$out/drive" "$out/grade" --grade
 "$out/drive" "$out/rides" --rides
 python3 tools/comparison/probe.py tools/comparison/field_listen.zig "$out/calls" -O Debug
@@ -47,4 +49,4 @@ python3 tools/comparison/probe.py tools/comparison/listen.zig "$out/listen" -O D
 zig build test -j3 --summary all
 ```
 
-The `play` saves take live input. The other driving saves carry scheduled commands. For fleet and passenger shot lists use the player's view with HUD on and advance by 0, 2, 2, 2, 2 and 2 ticks. For each downhill save advance 15 ticks on Low and use the same tick on the other three presets. The mixer also accepts `parked-maintenance.save`, `reverse-maintenance.save`, `outside-maintenance.save` and `airborne-helicopter.save` in `play`, and the `death`, `story` and `counter` saves in `mix`. The scripts measure movement and events. Window, steering and dashboard checks use the rendered views.
+The `play` saves take live input. The other driving saves carry scheduled commands. For fleet, parked and passenger shot lists use the player's view with HUD on and advance by 0, 2, 2, 2, 2 and 2 ticks. The fleet starts in the cab, the parked vehicles in chase, and the passenger run switches from the cab to chase on its third glance. For the three departures start at tick 0 and advance six times by 8 ticks. At tick 48 the reserve pickup had gone 21.59 m, the ranger jeep 10.32 m and maintenance 12.25 m. All three stayed visible through the garage exit. The jeep later stopped beside a fence that partly blocked the final two views. For each downhill save advance 15 ticks on Low and use the same tick on the other three presets. The mixer also accepts `parked-maintenance.save`, `reverse-maintenance.save`, `outside-maintenance.save` and `airborne-helicopter.save` in `play`, and the `death`, `story` and `counter` saves in `mix`. The scripts measure movement and events. Window, steering and dashboard checks use the rendered views.
