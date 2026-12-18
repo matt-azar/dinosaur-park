@@ -520,7 +520,7 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     const job = manual.prompt(w, h, &line);
     var reverse: [128]u8 = undefined;
     const note: []const u8 = if (passenger)
-        (if (pilot) "The pilot has control until the rescue is complete." else if (stopped) "The driver is waiting at the stop." else if (e.role == .tour) "The guide will bring you back to the station." else "Riding    •    Wait for a stop to get off.")
+        (if (pilot) "The pilot has control until the rescue is complete." else if (stopped) "The driver is waiting at the stop." else if (e.role == .tour) "The guide will bring you back to the station." else "Get off at the next stop.")
     else if (pilot and w.time.tick - p.entered < motor.spool) "Starting the rotor …" else if (job.len != 0) job else if (pilot) if (motor.canLand(w, e)) "Ready to lift off" else "Land on open ground or a pad to step out" else if (motor.backingOut(w, e))
         try print(&reverse, "Hold {s} to back out of the bay.", .{key(c, .back)})
     else if (stopped) "Stopped    •    Crew ready to take over" else "Stop to get out.";
@@ -530,7 +530,9 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     else
         note;
     var control: [112]u8 = undefined;
-    const hint_text: []const u8 = if (passenger) try print(&control, "{s} view", .{key(c, .view)}) else if (pilot)
+    const hint_text: []const u8 = if (passenger and e.role == .bus)
+        try print(&control, "{s} map    {s} view", .{ key(c, .walk_mode), key(c, .view) })
+    else if (passenger) try print(&control, "{s} view", .{key(c, .view)}) else if (pilot)
         try print(&control, "{s} climb    {s} descend", .{ key(c, .climb), key(c, .descend) })
     else
         try print(&control, "{s} forward    {s} brake/reverse    {s}/{s} turn", .{ key(c, .forward), key(c, .back), key(c, .left), key(c, .right) });

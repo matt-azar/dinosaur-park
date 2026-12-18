@@ -1333,6 +1333,25 @@ test "owner passenger waits at a real stop, looks around, saves, rides and gets 
     try t.expectEqual(.ride, s.owner.mode);
     const h = s.owner.vehicle.?;
     try t.expectEqual(stop.id, s.ops.find(h).?.duty.stop);
+    // Leaving Walk mode mid-ride releases only the owner's spare seat.
+    while (s.time.tick < 4500 and @abs(s.owner.velocity) <= 1) try s.step();
+    try t.expect(@abs(s.owner.velocity) > 1);
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(.ride, s.owner.mode);
+    const moving = try s.checkpoint(t.allocator);
+    defer t.allocator.free(moving);
+    const before = s.ops.find(h).?.duty;
+    try s.submit(.{ .owner = .map });
+    try t.expectEqual(.map, s.owner.mode);
+    try t.expect(s.owner.vehicle == null and s.owner.lot == 0);
+    try t.expectEqualDeep(before, s.ops.find(h).?.duty);
+    const overhead = try s.checkpoint(t.allocator);
+    defer t.allocator.free(overhead);
+    try resumePark(s, overhead);
+    try t.expectEqual(.map, s.owner.mode);
+    try s.step();
+    try t.expect(s.ops.find(h).?.duty.motor.speed > 0);
+    try resumePark(s, moving);
     while (s.time.tick < 5200) {
         const current = &s.ops.find(h).?.duty;
         if (current.phase == .calling and current.stop != stop.id) break;

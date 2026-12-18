@@ -204,7 +204,7 @@ pub fn use(s: *Sim, drive: bool, event: *Event) !void {
     if (p.vehicle) |h| {
         // The guide brings riders back to the station. While a bus is
         // between stops, an incidental use press must not drop a passenger
-        // in the road. Returning to the map still uses leave directly.
+        // in the road. Switching to the map is a separate action.
         if (p.mode == .ride and !boardable(s, h)) return;
         if (drive and p.mode != .ride) {
             try manual.work(s, h);

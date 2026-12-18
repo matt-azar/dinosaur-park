@@ -386,7 +386,21 @@ pub fn apply(s: *Simulation, act: Action, id: u64, event: *events.Event) !void {
         .view => p.first = !p.first,
         .map => {
             if (p.dead) return error.RespawnFirst;
-            if (p.vehicle != null) try rides.leave(s);
+            if (p.vehicle) |h| {
+                const e = s.population.?.registry.read(h) orelse return error.VehicleUnavailable;
+                if (p.mode == .ride and e.role == .bus) {
+                    // Switching views releases the spare seat immediately.
+                    // No pedestrian needs to be placed in the street.
+                    p.vehicle = null;
+                    p.velocity = 0;
+                    p.mode = .map;
+                    p.lot = 0;
+                    p.stop();
+                    p.sync();
+                    return;
+                }
+                try rides.leave(s);
+            }
             // Return to the park above the same door used to enter the room.
             if (p.mode == .room and !s.survival.life.asleep and s.story.talk == null) {
                 leaveLot(s);
