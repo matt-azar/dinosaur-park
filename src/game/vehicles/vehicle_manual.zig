@@ -26,8 +26,10 @@ pub fn canTake(s: *const Sim, h: Handle) bool {
     const d = &a.duty;
     if (d.post.role == .helicopter and aboard(s, h) and s.owner.mode == .ride)
         return d.job.order == 0 and d.seats == 0;
-    if (d.post.role == .helicopter)
-        return d.base >= 0 and a.flight.stage == .docked and @import("vehicle_garage.zig").parkedAtPost(s, h, e);
+    if (d.post.role == .helicopter) {
+        if (a.flight.stage != .docked) return s.owner.mode == .map and e.visible;
+        return d.base >= 0 and @import("vehicle_garage.zig").parkedAtPost(s, h, e);
+    }
     // A garage with no road can still present a parked jeep in its bay.
     // An invisible post with no base has no place to put a driver.
     return e.visible or d.base >= 0;
@@ -44,10 +46,12 @@ pub fn take(s: *Sim, h: Handle) !void {
     d.motor.yaw = yaw;
     d.motor.oriented = true;
     e.visible = true;
-    walk.halt(e);
+    if (d.post.role != .helicopter) walk.halt(e);
     if (d.post.role == .tour and d.seats != 0) d.phase = .touring;
     if (d.post.role == .bus) d.until = 0;
-    if (d.post.role == .helicopter) {
+    // Keep a live pickup, patient or sling attached. The manual controller
+    // suspends automatic flight decisions until the pilot gets control back.
+    if (d.post.role == .helicopter and d.job.order == 0) {
         d.phase = .idle;
         d.until = 0;
         a.flight = .{};
@@ -170,6 +174,7 @@ pub fn prompt(s: *const Sim, h: Handle, buf: []u8) []const u8 {
     const a = s.ops.find(h) orelse return "";
     const job = @import("vehicle_jobs.zig").pick(s, a);
     if (job.text.len == 0 and a.duty.post.role == .helicopter) {
+        if (a.duty.job.order != 0) return "H  Return this call to the pilot";
         if (dispatch.waitingCall(s)) |o| {
             const subject = s.population.?.registry.read(o.work.subject.?) orelse return "";
             const e = s.population.?.registry.read(h).?;

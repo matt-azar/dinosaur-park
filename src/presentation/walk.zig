@@ -532,7 +532,11 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     var control: [112]u8 = undefined;
     const hint_text: []const u8 = if (passenger and e.role == .bus)
         try print(&control, "{s} map    {s} view", .{ key(c, .walk_mode), key(c, .view) })
-    else if (passenger) try print(&control, "{s} view", .{key(c, .view)}) else if (pilot)
+    else if (passenger)
+        try print(&control, "{s} view", .{key(c, .view)})
+    else if (pilot and a.duty.job.order != 0 and !std.mem.startsWith(u8, job, "H  "))
+        try print(&control, "{s} pilot    {s} climb    {s} descend", .{ key(c, .hand_call), key(c, .climb), key(c, .descend) })
+    else if (pilot)
         try print(&control, "{s} climb    {s} descend", .{ key(c, .climb), key(c, .descend) })
     else
         try print(&control, "{s} forward    {s} brake/reverse    {s}/{s} turn", .{ key(c, .forward), key(c, .back), key(c, .left), key(c, .right) });

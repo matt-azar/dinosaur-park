@@ -945,7 +945,9 @@ fn onScene(s: *Simulation, o: *const Order) bool {
     if (!o.helped or (o.work.task != .rescue and o.work.task != .mend)) return false;
     const h = o.worker orelse return false;
     const a = s.ops.find(h) orelse return false;
-    return !manual.active(s, h) and (a.duty.phase == .working or a.duty.phase == .delivering);
+    // An animal in the sling has already been reached, including when
+    // the owner takes the controls for the last leg of its rescue.
+    return a.duty.phase == .delivering or (a.duty.phase == .working and !manual.active(s, h));
 }
 
 // Wait for the first dispatch pass. A walk-in, foot patrol or assigned
@@ -1051,7 +1053,8 @@ pub fn rejoin(s: *Simulation, a: *Actor) !void {
         }
         return;
     }
-    if (target(s, o)) |tile| {
+    const destination = if (refreshDoor(s, o)) target(s, o) else null;
+    if (destination) |tile| {
         if (try respond(s, a, tile, o.work.task)) {
             o.helped = false;
             d.phase = .outbound;

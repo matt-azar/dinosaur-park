@@ -2403,6 +2403,11 @@ pub const Scene = struct {
                     const h = reg.handle(k, i) orelse continue;
                     const e = reg.read(h) orelse continue;
                     if (!e.visible or e.vehicle != null) continue;
+                    // Flying helicopters were tested along the pointer ray.
+                    if (e.role == .helicopter) {
+                        const actor = w.ops.find(h) orelse continue;
+                        if (actor.flight.stage != .docked) continue;
+                    }
                     const dist = std.math.hypot(e.x - pos[0], e.z - pos[2]) * if (k == .vehicle) @as(f64, 0.6) else 1;
                     if (dist < best) {
                         best = dist;
@@ -2533,7 +2538,17 @@ pub const Scene = struct {
             if (self.inspector != null and ui.guests.page == .list) return true;
             self.leaveInspection();
         }
-        const pos = self.terrainPoint() orelse return true;
+        const ground = self.terrainPoint();
+        if (button == sdl.SDL_BUTTON_LEFT and !self.rotating and self.overlay and !ui.measuring and ui.relocating == null and !ui.placing_owner) {
+            const ray = @import("ui/hud/minimap.zig").pointerRay(self.orbit, @floatFromInt(self.width), @floatFromInt(self.height), ui.mouse[0] * ui.scale, ui.mouse[1] * ui.scale);
+            if (ray) |line| if (staff.pickFlight(self.world, line, ground)) |h| {
+                self.overviewMode();
+                self.ui.scroll = 0;
+                self.roster = try staff.Panel.inspect(&self.orbit, self.world, h);
+                return true;
+            };
+        }
+        const pos = ground orelse return true;
         if (ui.relocating) |which| {
             if (button != sdl.SDL_BUTTON_RIGHT) return true;
             const m = &park.world.get().map;

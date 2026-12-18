@@ -31,6 +31,34 @@ pub const draw = @import("../ui/management/roster.zig").draw;
 const roles = std.enums.values(Role);
 pub const pages = roles.len + 1; // clinics have their own fixed-salary medics
 
+/// Test the flying aircraft at its rendered height before handling a
+/// terrain click. The rotor disk is mostly air, so aim at the cabin or tail.
+pub fn pickFlight(w: *const Simulation, ray: @import("../ui/hud/minimap.zig").Ray, ground: ?geo.Vec) ?entities.Handle {
+    const pop = if (w.population) |*p| p else return null;
+    var best = if (ground) |hit| geo.dot(geo.sub(hit, ray.eye), ray.dir) else std.math.inf(f32);
+    var chosen: ?entities.Handle = null;
+    for (w.ops.actors.items) |*a| {
+        if (a.duty.post.role != .helicopter or a.flight.stage == .docked) continue;
+        const h = a.duty.person;
+        const e = pop.registry.read(h) orelse continue;
+        if (!e.visible) continue;
+        const base = residents.dutyPosition(e, w.time.alpha());
+        const yaw: f32 = @floatCast(@import("../game/player/owner_ride.zig").yaw(w, h, e));
+        for ([_]f32{ 0.5, -1.5, -3.5 }, [_]f32{ 1.8, 1.2, 0.9 }) |along, radius| {
+            const center = geo.local(base, yaw, .{ 0, 1.2, along });
+            const offset = geo.sub(center, ray.eye);
+            const depth = geo.dot(offset, ray.dir);
+            if (depth <= 0 or depth >= best) continue;
+            const gap = geo.sub(offset, geo.mul(ray.dir, depth));
+            const reach = @max(radius, depth * 0.011);
+            if (geo.dot(gap, gap) > reach * reach) continue;
+            best = depth;
+            chosen = h;
+        }
+    }
+    return chosen;
+}
+
 pub const Worker = struct {
     role: entities.Role,
     number: u32,
@@ -395,4 +423,39 @@ test "staff panel applies a scheduled change first and follows surviving workers
     try t.expectEqual(1, smaller.worker.?.number);
     try t.expectEqual(ready, world.time.tick);
     try t.expectEqual(.applied, smaller.feedback);
+}
+
+test "pick a helicopter above the terrain and open its flight card" {
+    const t = std.testing;
+    const park = @import("park");
+    const minimap = @import("../ui/hud/minimap.zig");
+    var book = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer book.deinit();
+    const bytes = (try @import("../world/island.zig").create(t.allocator, &book, 12345, 128)).bytes;
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    const input = try @import("../saves/format.zig").Capture.parse(bytes);
+    var world = try Simulation.init(input, t.allocator);
+    defer world.deinit();
+    try @import("../game/simulation/command.zig").load(&world, @import("content").file("examples/operations.json"));
+    while (world.time.tick < 1100) try world.step();
+    const id = world.buildings.next_id;
+    try world.submit(.{ .grant = 100000 });
+    try world.submit(.{ .build = .{ .type = "helipad", .x = 45, .z = 6 } });
+    while (world.time.tick < 1550 and world.ops.at(id, 0) == null) try world.step();
+    const a = world.ops.at(id, 0) orelse return error.NoHelicopter;
+    const h = a.duty.person;
+    const e = world.population.?.registry.get(h).?;
+    a.flight.stage = .cruising;
+    e.y += 30;
+    var orbit = Orbit{ .target = residents.dutyPosition(e, 1), .distance = 70, .extent = 256, .yaw = 2.8 };
+    const line = minimap.pointerRay(orbit, 1280, 720, 640, 360).?;
+    const ground = minimap.pick(&park.world.get().map, orbit, 1280, 720, 640, 360);
+    try t.expect(h.eql(pickFlight(&world, line, ground).?));
+    try t.expect(h.eql(pickFlight(&world, line, null).?));
+    try t.expect(pickFlight(&world, line, geo.add(line.eye, geo.mul(line.dir, 10))) == null);
+    try t.expect(pickFlight(&world, minimap.pointerRay(orbit, 1280, 720, 840, 360).?, null) == null);
+    var card = try Panel.inspect(&orbit, &world, h);
+    try t.expect(card.on_map and card.report(&world).selected.?.eql(h));
+    try t.expect(@import("../game/vehicles/vehicle_manual.zig").canTake(&world, h));
 }

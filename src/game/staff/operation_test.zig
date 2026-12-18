@@ -585,6 +585,16 @@ test "a helicopter carries a critical case to the mainland and resumes in the ai
     try ops.validate(s);
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
+    // When the patient is safe the empty return flight can be taken
+    // over too, without reopening the call or starting a new engine.
+    const craft = a.duty.person;
+    while (s.time.tick < 3100 and s.ops.find(craft).?.duty.job.order != 0) try s.step();
+    try t.expectEqual(.returning, s.ops.find(craft).?.duty.phase);
+    try s.submit(.{ .owner = .{ .take = craft } });
+    try t.expectEqual(.fly, s.owner.mode);
+    try t.expectEqual(0, s.ops.find(craft).?.duty.job.order);
+    try ops.validate(s);
+    try resumePark(s, saved);
     const until = s.time.tick + 1000;
     while (s.time.tick < until) try s.step();
     const digest = try s.digest(t.allocator);
@@ -761,6 +771,19 @@ test "air rescue returns a sleeping escapee through a save without a ground vehi
     s.ops.request(s.ops.at(id, 0).?.duty.job.order).?.deadline = s.time.tick + 1;
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
+    // Take the controls with a loaded sling, then ask the pilot to
+    // complete the same delivery. The response deadline is already met.
+    const craft = s.ops.at(id, 0).?.duty.person;
+    try s.submit(.{ .owner = .{ .take = craft } });
+    try s.step();
+    try t.expectEqual(.delivering, s.ops.find(craft).?.duty.phase);
+    try t.expect(s.population.?.herd.kernel.dinoRow(h.index).has(park.spatial.CARRIED));
+    try ops.validate(s);
+    try s.submit(.{ .owner = .pilot });
+    while (s.time.tick < 3350 and s.owner.mode == .ride) try s.step();
+    try t.expectEqual(.fly, s.owner.mode);
+    try t.expectEqual(1, s.ops.services.totals.recovered);
+    try ops.validate(s);
     try resumePark(s, saved);
     while (s.time.tick < 3350 and s.ops.at(id, 0).?.duty.phase != .idle) try s.step();
     try t.expectEqual(1, s.ops.services.totals.recovered);
@@ -2103,4 +2126,49 @@ test "roadside crew stays in the cab during a traffic halt in a lane or crossing
         try t.expect(!try @import("crew_walk.zig").leave(s, a, at));
         try t.expect(!a.crew.onFoot());
     }
+}
+
+test "airborne takeover keeps a family and call through manual flight, reload and pilot handoff" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try helipad(s);
+    try s.submit(.{ .demolish = 19 });
+    const h = s.ops.at(id, 0).?.duty.person;
+    const patient = try firstCouple(s);
+    try t.expect(try ops.emergency(s, patient, .heart));
+    while (s.time.tick < 2500) {
+        const a = s.ops.find(h).?;
+        if (a.duty.seats != 0 and a.flight.stage == .cruising and std.math.hypot(s.population.?.registry.read(h).?.vx, s.population.?.registry.read(h).?.vz) > 1) break;
+        try s.step();
+    }
+    const a = s.ops.find(h).?;
+    const order = a.duty.job.order;
+    const before = s.population.?.registry.read(h).?.*;
+    try t.expectEqual(.cruising, a.flight.stage);
+    try t.expectEqual(2, a.duty.seats);
+    try s.submit(.{ .owner = .{ .take = h } });
+    try t.expectEqual(.fly, s.owner.mode);
+    try t.expectEqualDeep(before, s.population.?.registry.read(h).?.*);
+    try t.expectEqual(order, a.duty.job.order);
+    try t.expectEqual(2, a.duty.seats);
+    try t.expectError(error.LandFirst, s.submit(.{ .owner = .map }));
+    try s.submit(.{ .owner = .{ .move = .{ .lift = 1, .forward = 1, .yaw = s.owner.yaw } } });
+    try s.step();
+    try t.expect(s.population.?.registry.read(h).?.y > before.y);
+    try ops.validate(s);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    try t.expectEqual(.fly, s.owner.mode);
+    try t.expect(s.population.?.registry.read(patient).?.vehicle.?.eql(h));
+    try s.submit(.{ .owner = .pilot });
+    try t.expectEqual(.ride, s.owner.mode);
+    try t.expectEqual(order, s.ops.find(h).?.duty.job.order);
+    while (s.time.tick < 3600 and s.owner.mode == .ride) try s.step();
+    try t.expectEqual(.fly, s.owner.mode);
+    try t.expectEqual(1, s.ops.stats.treated);
+    try t.expectEqual(1, s.ops.services.totals.flown);
+    try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+    try ops.validate(s);
 }

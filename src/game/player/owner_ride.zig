@@ -132,7 +132,8 @@ pub fn enter(s: *Sim, h: Handle, ride: bool, event: *Event) !void {
     const lot = if (private) pool.garage(s).?.id else (s.ops.find(h) orelse return error.VehicleUnavailable).duty.post.lot;
     if (ride and !boardable(s, h)) return error.WaitForStop;
     const heading = yaw(s, h, e);
-    const speed = e.vx * @sin(heading) + e.vz * @cos(heading);
+    const flying = e.role == .helicopter and s.ops.find(h).?.flight.stage != .docked;
+    const speed = if (flying) std.math.hypot(e.vx, e.vz) else e.vx * @sin(heading) + e.vz * @cos(heading);
     if (!ride and !private) try manual.take(s, h);
     p.mode = if (ride) .ride else if (e.role == .helicopter) .fly else .drive;
     s.previous_vehicle = null;
@@ -141,7 +142,8 @@ pub fn enter(s: *Sim, h: Handle, ride: bool, event: *Event) !void {
     p.lot = lot;
     p.entrance_x = p.x;
     p.entrance_z = p.z;
-    p.entered = s.time.tick;
+    // An airborne rotor is already at speed.
+    p.entered = if (flying) s.time.tick -| motor.spool else s.time.tick;
     p.yaw = heading;
     p.driver_yaw = heading;
     p.pitch = -0.04;

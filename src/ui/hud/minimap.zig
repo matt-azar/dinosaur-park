@@ -264,9 +264,10 @@ pub const Map = struct {
     }
 };
 
-/// Undo the camera's perspective scale using its orthogonal matrix rows.
-/// Stop the native terrain search at the water plane for a submerged cell.
-pub fn pick(m: *const MapType, orbit: Orbit, width: f32, height: f32, x: f32, y: f32) ?geo.Vec {
+pub const Ray = struct { eye: geo.Vec, dir: geo.Vec };
+
+/// Use the same perspective for aircraft and the ground behind them.
+pub fn pointerRay(orbit: Orbit, width: f32, height: f32, x: f32, y: f32) ?Ray {
     if (x < 0 or y < 0 or x >= width or y >= height) return null;
     const cam = orbit.camera(width / height);
     const a = cam.mvp;
@@ -275,8 +276,14 @@ pub fn pick(m: *const MapType, orbit: Orbit, width: f32, height: f32, x: f32, y:
     const forward: geo.Vec = .{ a[3], a[7], a[11] };
     const dx = geo.mul(right, (2 * x / width - 1) / geo.dot(right, right));
     const dy = geo.mul(up, (1 - 2 * y / height) / geo.dot(up, up));
-    const dir = geo.unit(geo.add(forward, geo.add(dx, dy)));
-    const eye = cam.eye;
+    return .{ .eye = cam.eye, .dir = geo.unit(geo.add(forward, geo.add(dx, dy))) };
+}
+
+/// Stop the native terrain search at the water plane for a submerged cell.
+pub fn pick(m: *const MapType, orbit: Orbit, width: f32, height: f32, x: f32, y: f32) ?geo.Vec {
+    const ray = pointerRay(orbit, width, height, x, y) orelse return null;
+    const dir = ray.dir;
+    const eye = ray.eye;
     const level: f32 = @floatCast(m.water_level);
     const water = if (dir[1] < 0) (level - eye[1]) / dir[1] else std.math.inf(f32);
     const limit = orbit.distance + 2 * orbit.extent + 50;
