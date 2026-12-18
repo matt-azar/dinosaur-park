@@ -7,7 +7,7 @@ Paused at Matt's request on December 18. Last gameplay checkpoint `c0bb8cd2` is 
 
 1. Resume in the isolated `~/Projects/dinosaur-park-codex-parity` clone. Fetch dev, run `tools/agents/work.py recover item-142` and review current assignments before rebasing. Use `work.py reopen item-142 --next "..."` after the reset, then claim only nonoverlapping paths for the next batch. The former scope is in `git show c0bb8cd2:docs/handoffs/items/item-142.json`. The pause releases those paths. Leave Matt's checkout and personal saves alone.
 2. On dellpc, source `~/.cache/dinopark-agents/shots/item-142/env` in a shell for the isolated profile. Below, `$D` is that item-142 directory. `$R` is the imported Godot 4.7 reference at `0ac406c5`. Use Zig 0.17.1. Rebuild from current dev. The saved ReleaseFast viewer `$D/fast51` predates the last changes. Serialize graphics with `flock "$GPU"` and heavy builds with `flock "$D/build.lock"`. Keep performance measurements separate from other load.
-3. Run `python3 -B tools/comparison/ledger.py --list-open`. The frozen definitions live in `tests/fixtures/parity/*.psv`, the observations in `tests/fixtures/comparison/*.psv`, and the play procedures in `tests/fixtures/parity.json`. Retain the original case IDs. After the later cloud continuation, 569 of 647 have observations, 416 resolved (205 matched, 181 fixed, 30 intentional), 148 partial, 1 regressed, 4 blocked and 78 unexamined. Initial leads are closed at 71/71. Save-return, drive-ride, hunt-survive, win-retry and research-story have complete case rows. All 12 final paired records still need sign-off.
+3. Run `python3 -B tools/comparison/ledger.py --list-open`. The frozen definitions live in `tests/fixtures/parity/*.psv`, the observations in `tests/fixtures/comparison/*.psv`, and the play procedures in `tests/fixtures/parity.json`. Retain the original case IDs. After the later cloud continuation, 601 of 647 have observations, 416 resolved (205 matched, 181 fixed, 30 intentional), 180 partial, 1 regressed, 4 blocked and 46 unexamined. Initial leads are closed at 71/71. Save-return, drive-ride, hunt-survive, win-retry and research-story have complete case rows. All 12 final paired records still need sign-off.
 
 ### Remaining work by route
 
@@ -18,7 +18,7 @@ Paused at Matt's request on December 18. Last gameplay checkpoint `c0bb8cd2` is 
 | staff-emergency | 15 partial | Travel, premature handback and cart or buggy aid matched on the headless pairs. Cleaners still resume patrol at once. Treat radius, mixed fence quotes and occupied-gap repair still differ. |
 | open-operate | 8 partial | The 36-second family itinerary matched receipts and two ratings. Nature adult stays 0.01 higher on Zig. Verify companions and re-entry after a paid sale, then close evidence gaps. |
 | camera-hud | 42 partial | All 50 cases have observations. Home matches on a fresh park. Zoom keeps the item-123 range. Remaining cases need a paired view or a leftover control. |
-| living-paleoart | 69 unseen, 14 partial | Headless season, weather, scent, fish, grazing and sound checks stay partial. Visual and listen cases still need High and Ultra views. |
+| living-paleoart | 37 unseen, 46 partial | Headless room, tree, crowd and dummy-sound pairs stay partial. Visual and listen cases still need High and Ultra views. |
 | soak-platform | 1 unseen, 12 partial, 4 blocked | Zig clock tests covered 30, 60 and 144 fps. Godot TICKTEST ran at 60 fps only. Windows, macOS, GPU frames and paired stills stay blocked. Subtick interpolation still needs a paired film. |
 
 ### Latest evidence and unverified work
@@ -140,6 +140,7 @@ Matt's PCs were unavailable. This pass used headless Godot 0.3.1 and the Zig CLI
 - Current Godot day 24 still ended at 125, 86, 59 on seed 987, 33, 95, 62 on seed 718 and 75, 81, 0 on seed 12345.
 - Restored 0.3.1 thirsty-grazer flee from a patrol and a second-hand alarm, desperate growth above 0.3, and the food-trip interrupt that needs thirst above hunger. After that restore Zig day 24 ended at 81, 79, 20 on seed 987, 191, 76, 19 on seed 718 and 181, 96, 13 on seed 12345. `reserve-ecology` stays regressed.
 - Headless camera, construct, staff, paleoart and soak pairs were added. Viewer, GPU and listen leftovers stay open.
+- Thirty-two further living-paleoart rows record flight clearance, the day-wrap sun, tree and grove figures, bollards, tower and dome reach, matching room sizes, crowd tests and dummy-device sound checks. Those rows stay partial. Thirty-seven paleoart cases remain unseen.
 - The controlled family itinerary matched receipts and two ratings. Nature adult stayed 0.01 higher on Zig because the -0.01 value gripe was not applied.
 - `zig build test` passed 1282 of 1282 checks after the herd restore. `tests/run_all.sh -q` printed `ENGINE PASS`.
 
