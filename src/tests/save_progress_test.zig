@@ -153,7 +153,14 @@ test "save parity exercises keep manual and quick progress while active missions
                 try files.save(scene, .exit, null, "");
                 try verifyKinds(store, &.{.manual});
             } else {
-                try s.step();
+                scene.ui.settings.autosave = true;
+                const day = economy.dayTicks(s.catalog.?.data());
+                while (s.time.tick < day - 1) {
+                    try s.step();
+                    while (s.events.pop() != null) {}
+                }
+                try cross(scene);
+                try t.expectEqual(2, session.summary().details.?.day);
                 try files.act(scene, .save);
                 try t.expect(try scene.keyboard(keys.SDLK_F5));
                 const expected = try s.digest(t.allocator);
@@ -161,7 +168,6 @@ test "save parity exercises keep manual and quick progress while active missions
                 try reload(scene, expected);
                 try t.expectEqual(id, s.scenario.id);
                 try t.expectEqual(.running, s.scenario.status);
-                try files.save(scene, .auto, null, "");
                 try files.save(scene, .exit, null, "");
                 const rows = try store.browse(.current, null);
                 defer t.allocator.free(rows);

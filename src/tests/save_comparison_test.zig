@@ -605,9 +605,18 @@ test "save parity three pages, switched load confirmations and title single clic
     try t.expectEqual(1, b.armed.?.load);
     scene.orbit.yaw = 2.75;
     scene.ui.panel = .solitaire;
+    // Muted mode still tracks greetings, advice and the previous listener.
+    scene.audio.initText(t.allocator, t.io, ".");
+    defer scene.audio.deinit();
+    const listener = scene.audio.ctx.?;
+    listener.observer.on_foot = true;
+    listener.hello[0] = true;
+    listener.reviewed = 91;
     try files.act(scene, .{ .load = 0 });
     try t.expectEqual(2.75, scene.orbit.yaw);
+    try t.expect(scene.ui.panel == .solitaire and listener.observer.on_foot and listener.hello[0] and listener.reviewed == 91);
     try files.act(scene, .{ .load = 0 });
+    try t.expect(!listener.observer.on_foot and !listener.hello[0] and listener.reviewed == null);
     try t.expectEqual(newest.park, b.park);
     try t.expectEqual(778, scene.world.input.seed);
     try t.expect(scene.world.isReserve() and scene.ui.menu == null and scene.ui.panel == .none and b.mode == .closed);
