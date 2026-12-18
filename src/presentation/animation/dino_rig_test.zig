@@ -340,6 +340,59 @@ fn clearance(model: *const data.Model, input: dino.Input, palette: []const data.
     return lowest;
 }
 
+// The second tail joint passes between the Quetzalcoatlus heels as
+// it settles to rest. A single ankle check misses a heel still weighted
+// to that joint. Check the displayed heel and folded wrists independently.
+fn foldedWings(rig: *const Rig, model: *const data.Model, palette: []data.Mat4) !void {
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    var row = park.animals.defaultDino();
+    row.number = 12;
+    row.walk = 2.2;
+    const behavior = @import("../../game/dinosaurs/behavior.zig").State;
+    const input = dino.Input{ .position = .{ 32, 0, 32 }, .dino = &row, .map = &map, .near = true, .dt = 1.0 / 60.0 };
+    var low: f64 = 100;
+    var high: f64 = -100;
+    for ([_]f32{ -1, 1 }) |sign| {
+        var state: dino.State = .{};
+        for (0..180) |frame| {
+            const ramp = std.math.clamp((@as(f32, @floatFromInt(frame)) - 60) / 90, 0, 1);
+            const h = sign * (2 + 15 * ramp);
+            map.field = .{ .n = 1, .cell = 64, .heights = &.{ -h, h, -h, h } };
+            row.state = @floatFromInt(@backingInt(if (frame < 50) behavior.doze else behavior.idle));
+            rig.sample(&state, input, palette);
+            try checkBends(rig, palette, input);
+            if (frame % 10 != 0) continue;
+            var gaps: [4]f64 = @splat(100);
+            for (model.vertices) |v| {
+                var best: usize = 0;
+                for (1..4) |k| if (v.weights[k] > v.weights[best]) {
+                    best = k;
+                };
+                for (rig.legs, 0..) |leg, k| {
+                    if (leg.foot != v.joints[best]) continue;
+                    var point_on_foot: data.Vec = @splat(0);
+                    for (v.joints, v.weights) |id, w| {
+                        if (w == 0) continue;
+                        const at = @import("../rendering/bounds.zig").point(palette[id], v.position);
+                        point_on_foot = geo.add(point_on_foot, geo.mul(at, w));
+                    }
+                    const at = geo.add(input.position, point_on_foot);
+                    gaps[k] = @min(gaps[k], at[1] - map.roadY(at[0], at[2]));
+                    break;
+                }
+            }
+            for (gaps) |gap| {
+                low = @min(low, gap);
+                high = @max(high, gap);
+            }
+        }
+    }
+    std.debug.print("PTEROSAUR heel and wrist range {d:.2}..{d:.2} cm\n", .{ low * 100, high * 100 });
+    try t.expect(low >= -0.08 and high <= 0.08);
+}
+
 // Point the pterosaur and hadrosaur toes uphill in opposite directions.
 // The sauropod's left front sole sits above the other feet at rest.
 // On steep banks a ceratopsian pad or a tyrannosaur's long toes can
@@ -637,6 +690,7 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
                 }
             }
             try t.expect(changed > 0 and changed < source.len);
+            try foldedWings(&rig, &model, palette);
             try soles(&rig, &model, palette);
         } else {
             try t.expect(model.vertices.ptr == source.ptr);
@@ -684,4 +738,25 @@ test "dinosaur rigs keep their footing on level ground and 10 and 35 percent gra
         roster.value.species.len, report.cases, report.horizontal * 1000, report.vertical * 1000,
     });
     std.debug.print("DINO SLOPE {d} cross-slope cases and {d} uphill/downhill transitions\n", .{ steep.cases, 2 * roster.value.species.len });
+}
+
+test "dinosaur rigs keep the knee and elbow pole when a ledge pushes the ankle towards its socket" {
+    for ([_]bool{ false, true }) |front| {
+        for ([_]f32{ 0.72, 1.4 }) |length| {
+            for ([_]f32{ 0.01, 0.1, 0.35, 0.7, 1.3, 2.5 }) |height| {
+                var thigh: math.Joint = .{ .position = .{ 0, 2, 0 } };
+                var shin: math.Joint = .{ .position = .{ 0, 1, 0 } };
+                var foot: math.Joint = .{ .position = .{ 0, 1 - length, 0 } };
+                math.reachLimb(&thigh, &shin, &foot, .{ 0, 2 - height, 0 }, math.identity, front, 1);
+                const upper = geo.sub(shin.position, thigh.position);
+                const lower = geo.sub(foot.position, shin.position);
+                const bend = geo.cross(upper, lower)[0];
+                try t.expect(if (front) bend < 0 else bend > 0);
+                const stretch = math.length(upper);
+                try t.expect(stretch >= 0.999 and stretch <= 1.121);
+                try t.expectApproxEqAbs(length * stretch, math.length(lower), 0.0001);
+                try t.expectEqual(data.Vec{ 0, 2, 0 }, thigh.position);
+            }
+        }
+    }
 }

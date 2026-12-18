@@ -15,13 +15,13 @@ const dino = @import("presentation/animation/dino_rig.zig");
 const Allocator = std.mem.Allocator;
 const fps = 60;
 const per_tick = fps / @import("integration/clock.zig").HZ;
-const FootPoint = struct {
+pub const FootPoint = struct {
     leg: usize,
     position: data.Vec,
     joints: [4]u16,
     weights: [4]f32,
 
-    fn skinned(p: FootPoint, skin: []const data.Mat4, world: data.Mat4) data.Vec {
+    pub fn skinned(p: FootPoint, skin: []const data.Mat4, world: data.Mat4) data.Vec {
         var blend: data.Mat4 = @splat(0);
         for (p.joints, p.weights) |j, weight| {
             if (weight == 0) continue;
@@ -31,11 +31,11 @@ const FootPoint = struct {
     }
 };
 
-const Asset = struct {
+pub const Asset = struct {
     rig: dino.Rig,
     points: []const FootPoint,
 
-    fn load(a: Allocator, io: std.Io, store: ?*const Store, name: []const u8) !Asset {
+    pub fn load(a: Allocator, io: std.Io, store: ?*const Store, name: []const u8) !Asset {
         var upload = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer upload.deinit();
         const tmp = upload.allocator();

@@ -423,7 +423,9 @@ pub const Rig = struct {
             const toe = for (v.joints, v.weights, 0..) |id, w, i| {
                 if (id == leg.foot and w > 0) break i;
             } else continue;
-            const blend: f32 = @floatCast(1 - smooth(0.45 * leg.sole, leg.sole, v.position[1]));
+            // During a doze the last tail joint drops between the feet.
+            // Keep the heel with the toes, tapering only at the ankle.
+            const blend: f32 = @floatCast(1 - smooth(0.84 * leg.sole, leg.sole, v.position[1]));
             for (&v.weights, 0..) |*weight, i| {
                 if (i == toe) continue;
                 const shift = weight.* * blend;
@@ -706,8 +708,8 @@ pub const Rig = struct {
         // On a steep bank a quadruped must lower its shoulders toward
         // the next foothold. Limit roll across the bank independently.
         if (self.legs.len > 2) {
-            slope[0] = std.math.clamp(slope[0], -0.42, 0.42);
-            slope = limit(slope, 0.65);
+            slope[0] = std.math.clamp(slope[0], -0.72, 0.72);
+            slope = limit(slope, 1.25);
         } else slope = limit(slope, 0.42);
         // Keep the authored gait on normal grades. Ease onto a steeper
         // slope as the animal crosses a ridge or turns across the hill.
@@ -787,10 +789,19 @@ pub const Rig = struct {
             self.clearGround(in, joints, weight, b[1..5], b[3], self.muzzle);
         }
 
+        // On a steep descent the footprint on the horizontal plane is
+        // shorter. Project the ankle before anchoring so a planted foot
+        // stays where it landed while the shoulders move over it.
+        const grade_len = math.length(measured);
+        const project: f32 = if (self.legs.len > 2 and grade_len > 0.45)
+            @as(f32, @floatCast(smooth(0.45, 1.05, grade_len))) * (1 - 1 / @sqrt(1 + grade_len * grade_len)) / (grade_len * grade_len)
+        else
+            0;
         const duty = 0.63 - 0.19 * p.running;
         for (self.legs, state.contacts[0..self.legs.len], 0..) |leg, *c, k| {
             const ankle = &joints[leg.foot];
-            const at = geo.local(pos, yaw, geo.mul(goals[k], size));
+            var at = geo.local(pos, yaw, geo.mul(goals[k], size));
+            if (project > 0) at = geo.sub(at, geo.mul(measured, project * geo.dot(geo.sub(at, pos), measured)));
             const cycles = state.clock.phase / tau + leg.offset;
             const step = @floor(cycles);
             const phase = cycles - step;
@@ -828,7 +839,8 @@ pub const Rig = struct {
                     pivot_lift = @floatCast(height * 0.085 * strength * wave * wave * hold);
                     rotations[k] = math.mul(math.euler(@splat(0), twist * hold * fade), rotations[k]);
                 }
-                const planted = geo.local(pos, yaw + twist, geo.mul(.{ leg.rest[0] + offset, 0, leg.rest[2] }, size));
+                var planted = geo.local(pos, yaw + twist, geo.mul(.{ leg.rest[0] + offset, 0, leg.rest[2] }, size));
+                if (project > 0) planted = geo.sub(planted, geo.mul(measured, project * geo.dot(geo.sub(planted, pos), measured)));
                 goal[0] += hold * (planted[0] - goal[0]);
                 goal[2] += hold * (planted[2] - goal[2]);
             }
@@ -850,7 +862,9 @@ pub const Rig = struct {
             var foot_tilt = tilt;
             var extra: f32 = 0;
             const broad = self.profile.feet == .broad;
-            const pad = broad or self.profile.feet == .standard;
+            // A grounded pterosaur walks on its folded wrists. Both the
+            // forefeet and hind feet have to match the local bank angle.
+            const pad = broad or self.profile.feet == .standard or self.profile.feet == .rear_toes;
             var fit = switch (self.profile.feet) {
                 .broad, .rear_toes, .standard => amount,
                 .splayed_toes => amount * bank,
@@ -875,7 +889,7 @@ pub const Rig = struct {
                 const local_grade = limit(geo.mul(.{ x, 0, z }, 0.5 / radius), if (long_toes) 1.35 else if (pad) 1.1 else 0.55 + 0.7 * bank);
                 const pad_limit: f32 = switch (self.profile.feet) {
                     .broad => 0.035,
-                    .rear_toes => 0.012,
+                    .rear_toes => 0.055,
                     .splayed_toes => 0.075,
                     .standard => 0.10,
                 };

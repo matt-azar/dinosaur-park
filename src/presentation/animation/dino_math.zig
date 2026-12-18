@@ -181,7 +181,13 @@ fn solve(thigh: *Joint, shin: *Joint, foot: *Joint, target: Vec, side: ?Vec, ext
     const stretch = std.math.clamp(distance / ((a + b) * 0.998), 1, 1.12);
     const la = a * stretch;
     const lb = b * stretch;
-    const d = std.math.clamp(distance, 0.05, (la + lb) * 0.999);
+    // Knees and elbows cannot fold through the shorter segment. When
+    // climbing a bank, the requested wrist may be closer to its shoulder
+    // than the difference in bone lengths. Keep a small bend at both ends
+    // of the reach range and solve the ankle against that same endpoint.
+    const far = (la + lb) * 0.999;
+    const near = if (side != null) @max(0.05, @abs(la - lb) + 0.005 * @min(la, lb)) else 0.05;
+    const d = std.math.clamp(distance, @min(near, far), far);
     const dir = geo.unit(to);
     const bend = if (side) |axis| geo.cross(dir, axis) else blk: {
         const line = geo.unit(geo.add(upper, lower));
@@ -195,7 +201,8 @@ fn solve(thigh: *Joint, shin: *Joint, foot: *Joint, target: Vec, side: ?Vec, ext
     const swing = fromTo(upper, knee);
     thigh.rotation = mul(swing, thigh.rotation);
     shin.position = geo.add(thigh.position, knee);
-    const down = geo.sub(target, shin.position);
+    const endpoint = if (side != null and d != distance) geo.add(thigh.position, geo.mul(dir, d)) else target;
+    const down = geo.sub(endpoint, shin.position);
     shin.rotation = mul(fromTo(rotate(swing, lower), down), mul(swing, shin.rotation));
-    foot.position = if (side != null and d == distance) target else geo.add(shin.position, geo.mul(geo.unit(down), lb));
+    foot.position = if (side != null) endpoint else geo.add(shin.position, geo.mul(geo.unit(down), lb));
 }
