@@ -171,7 +171,8 @@
     "src/presentation/animation/dino_rig_test.zig",
     "src/presentation/wild_wings.zig",
     "src/kernels/animals.zig",
-    "src/presentation/animation/dino_math.zig"
+    "src/presentation/animation/dino_math.zig",
+    "src/game/player/owner_terrain.zig"
   ],
   "risk": "graphics",
   "next": "Finish pond tunnel, remaining inventory checks, paired journeys, timing runs and review",
