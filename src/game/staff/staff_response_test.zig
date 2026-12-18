@@ -811,3 +811,78 @@ test "staff response: the pilot aims for two seconds, attaches a sling for four 
     try equal(1, s.ops.services.rangers.billed);
     try ops.validate(s);
 }
+
+test "staff response: a wild pig waits through both closed routes and goes to the hungrier of two predator pens" {
+    const ops = @import("operations.zig");
+    const stock = @import("../wildlife/stock_rescue.zig");
+    const birth = @import("../wildlife/stock_birth.zig");
+    const ranger = @import("dispatch_ranger.zig");
+    const control = @import("../dinosaurs/animal_control.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const k = s.population.?.herd.kernel;
+    const m = &park.world.get().map;
+    const rates = s.catalog.?.data();
+    const base = for (s.ops.actors.items) |a| {
+        if (a.duty.post.role == .ranger) break a.duty.base;
+    } else return error.NoRangers;
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .fence, .x = 63, .z = 30, .axis = .z, .length = 22 },
+        .{ .tool = .gate, .x = 63, .z = 43, .axis = .z, .length = 2 },
+    } });
+    for ([_]u16{ 65, 57 }) |x| {
+        const hunter = try @import("../dinosaurs/hatch.zig").spawn(&s.population.?, rates, .{ .species = "deinonychus", .x = x, .z = 37 });
+        k.dinoRow(hunter.index).hunger = 0;
+    }
+    const far = m.regionOf(57, 37);
+    const near = m.regionOf(65, 37);
+    try expect(near != far and m.isExhibit(near) and m.isExhibit(far));
+    // The better supplied pen is closest and its hunter was seen first.
+    for (m.regionInfo(near).?.cells[0..4]) |cell| {
+        _ = try birth.grown(&s.population.?.herd, park.spatial.GOAT, @intCast(@rem(cell, m.n)), @intCast(@divTrunc(cell, m.n)));
+    }
+    const pig = try birth.grown(&s.population.?.herd, park.spatial.PIG, 82, 43);
+    const job = try stock.request(s, pig);
+    try expect(m.region[@intCast(job.destination)] == far and stock.reachable(s, job));
+    const auto = stock.catchJob(s, base) orelse return error.MissedAutomaticCatch;
+    try equal(pig, auto.number);
+    try equal(far, m.region[@intCast(auto.destination)]);
+    const id = try ops.request(s, .{ .task = .collect, .lot = pig });
+    try expect(stock.catchJob(s, base) == null);
+    const missed = s.ops.stats.expired;
+    // Isolate the launch cell. The pickup stays wild, so the posted
+    // order must wait for access instead of silently losing its target.
+    const x = @rem(base, m.n);
+    const z = @divTrunc(base, m.n);
+    const at: usize = @intCast(base);
+    const surface = m.flags[at];
+    // A continuous road would turn each of these fences into a gate.
+    _ = m.setCell(base, surface & ~(park.map.ROAD | park.map.TRACK), m.bridge[at], m.tree[at], m.deck[at], m.hole[at] != 0);
+    for ([_]i32{ 0, 1 }) |offset| {
+        _ = m.setEdge(0, (z + offset) * m.n + x, park.map.FENCE_HIGH);
+        _ = m.setEdge(1, z * (m.n + 1) + x + offset, park.map.FENCE_HIGH);
+    }
+    try expect(!ranger.reachable(base, job.pickup));
+    for (0..6 * hz) |_| try s.step();
+    try expect(s.ops.request(id).?.worker == null and s.ops.collecting(pig));
+    for ([_]i32{ 0, 1 }) |offset| {
+        _ = m.setEdge(0, (z + offset) * m.n + x, park.map.FENCE_NONE);
+        _ = m.setEdge(1, z * (m.n + 1) + x + offset, park.map.FENCE_NONE);
+    }
+    _ = m.setCell(base, surface, m.bridge[at], m.tree[at], m.deck[at], m.hole[at] != 0);
+    // The road is open but the interior gate has now gone.
+    try s.submit(.{ .edit = &.{.{ .tool = .ungate, .x = 63, .z = 43, .axis = .z, .length = 2 }} });
+    try expect(ranger.reachable(base, job.pickup) and !ranger.reachable(base, job.destination));
+    for (0..8 * hz) |_| try s.step();
+    try expect(s.ops.request(id).?.worker == null and s.ops.collecting(pig));
+    try s.submit(.{ .edit = &.{.{ .tool = .gate, .x = 63, .z = 43, .axis = .z, .length = 2 }} });
+    while (s.time.tick < 5100 and s.ops.request(id) != null) try s.step();
+    try equal(1, s.ops.services.totals.collected);
+    try equal(missed, s.ops.stats.expired);
+    const alive = control.stockAt(s, pig) orelse return error.LostPig;
+    const c = m.cellOf(alive.x, alive.z);
+    try equal(m.regionOf(57, 37), m.regionOf(c.x, c.z));
+    try expect(!alive.has(park.animals.SF.SF_DEAD) and stock.wild(alive) == null);
+    try ops.validate(s);
+}

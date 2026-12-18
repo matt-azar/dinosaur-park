@@ -21,6 +21,8 @@ The extra [staff probe](../../../tools/comparison/staff.gd) exercised the seven 
 
 A herd emergency now takes precedence over a livestock pickup. The ordered, outbound and loaded cases each used one jeep. A successful response preserved the goat’s identity, released a passenger before changing assignments and completed both jobs after reloading. The previous code ignored a new escape while the jeep was collecting. The helicopter can still divert to a cardiac call until it has a sling load. A separate timed scene measured a 30-tick aim and a 60-tick hook with only one charge. A resting animal cannot be darted again by the owner.
 
+The pig trial used two adjoining predator pens. Four goats in the nearer pen and none in the farther pen led both automatic and player orders to select the farther one. A temporary fence around the vehicle launch cell blocked collection for six seconds. Removing the inner gate then left only the delivery leg unreachable for eight seconds. Opening that gate let the same order deliver the pig alive exactly once. The game reported no expired work.
+
 ## Reproduce
 
 Use Zig 0.17.1 and an isolated profile as in the [testing guide](../../testing-flags.md). Set `reference` to the prepared Godot tree. The selected test filters pull the shared operations fixture into the unit-test root.
