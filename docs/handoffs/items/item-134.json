@@ -14,6 +14,7 @@
     "src/game/advisers/dave_park.zig",
     "src/ui/hud/adviser_cards.zig",
     "src/ui/management/advice.zig",
-    "src/game/advisers/advisers.zig"
+    "src/game/advisers/advisers.zig",
+    "src/game/staff/staff_adviser.zig"
   ]
 }
