@@ -17,9 +17,9 @@
     "tools/standalone/pacing/truck_clearance.zig"
   ],
   "risk": "simulation",
-  "next": "Complete interleaved comparisons, viewer confirmation and independent review.",
+  "next": "Review performance and correctness evidence at the integrated commit.",
   "checkpoint": {
-    "revision": "531c969574b557929c5fe8774eae4a7ca42e8464",
-    "checks": "297,216 truck clearance cases, zero differences at standard precision. Coarser planners admitted blocked moves. Replay checks reject changed paths, parking, digests and truncated logs."
+    "revision": "05a190bc34bbd59a7c8389ef984d175a09a21744",
+    "checks": "Four modes agreed across 46 maintenance calls on 21,600 ticks. Clean native control, LLVM 32 timing replays, fresh matrix and native replay checks at 05a190bc agree on short final state. Built Low viewer. Personal game active, deferring isolated GPU check."
   }
 }
