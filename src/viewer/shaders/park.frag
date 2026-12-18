@@ -5,7 +5,12 @@ layout(location = 8) flat in float warmth;
 layout(location = 9) flat in vec4 climate;
 #include "sky.glsl"
 #include "tracks.glsl"
-#ifdef RECEIVE_SHADOWS
+#ifdef LOW_GROUND
+// Static land and water only. Low needs neither the shadow sampler
+// nor the shore reflection map. Keep local lamps and live weather.
+#define LAMP_SLOT 0
+layout(set = 2, binding = 0) uniform sampler2D landTex;
+#elif defined(RECEIVE_SHADOWS)
 #define LAMP_SLOT 1
 #define SHADOW_TEXTURE 0
 #define SHADOW_UNIFORM 0
@@ -15,7 +20,9 @@ layout(location = 9) flat in vec4 climate;
 layout(set = 2, binding = 0) uniform sampler2D hudAtlas;
 #endif
 #include "lamps.glsl"
+#ifndef LOW_GROUND
 layout(set = 2, binding = 1) uniform sampler2D landTex;
+#endif
 layout(set = 2, binding = 2) uniform sampler2D shoreTex;
 layout(location = 10) in vec3 surfaceNormal;
 layout(location = 11) in float worn;
@@ -36,7 +43,12 @@ layout(location = 0) out vec4 pixel;
 #include "water.glsl"
 
 void main() {
-#ifndef RECEIVE_SHADOWS
+#ifdef LOW_GROUND
+    const float quality = 0.0;
+#else
+    float quality = material.z;
+#endif
+#if !defined(RECEIVE_SHADOWS) && !defined(LOW_GROUND)
     if (start == -4.0) {
         pixel = vec4(paint * to_eye.x, to_eye.x);
         return;
@@ -64,8 +76,8 @@ void main() {
             // Match the generator's four-meter ocean rim. Both sides use
             // the same world-space shoals, independent of the map bounds.
             vec2 seaXZ = worldXZ + delta.xz;
-            vec3 sea = lake(seaXZ, 4.0, -delta, haze.rgb, material.y, material.z).rgb;
-            sea *= cloudShade(seaXZ, material.y, material.z);
+            vec3 sea = lake(seaXZ, 4.0, -delta, haze.rgb, material.y, quality).rgb;
+            sea *= cloudShade(seaXZ, material.y, quality);
             pixel = vec4(applyHaze(sea, -delta, haze, cover.y, material.y), 1.0);
             return;
         }
@@ -82,6 +94,7 @@ void main() {
     vec3 normal = surfaceNormal;
     float opacity = 1.0;
     if (material.x == -10.0) {
+        // Tracks carry their own opacity in place of surface quality.
         opacity = printOpacity(cover) * material.z;
         if (opacity < 0.01) discard;
     } else if (material.x == -7.0) {
@@ -90,13 +103,13 @@ void main() {
         float fog = exp(-11.0 * max(0.0, tilt - 0.05));
         surface = mix(vec3(57,66,43), vec3(10,15,13), fog) / 255.0;
     } else if (material.x == -3.0) {
-        vec4 water = lake(worldXZ,paint.r,to_eye,haze.rgb,material.y,material.z);
+        vec4 water = lake(worldXZ,paint.r,to_eye,haze.rgb,material.y,quality);
         surface = water.rgb;
         opacity = water.a;
     } else if (material.x == -11.0 || material.x == -12.0) {
         surface = deckPlanks(paint, material.x == -11.0 ? worldXZ : worldXZ.yx);
     } else if (material.x >= 0.0) {
-        surface = paintedGround(paint,worldXZ,material.x,cover,length(to_eye),material.z,material.y,normal);
+        surface = paintedGround(paint,worldXZ,material.x,cover,length(to_eye),quality,material.y,normal);
     }
 #ifdef RECEIVE_SHADOWS
     float exposure = daylight(to_eye, solar.y);
@@ -109,7 +122,7 @@ void main() {
         // Only the sun disappears in a cast shadow. Skylight and
         // illumination from nearby slopes still reach the surface.
         vec3 n = dot(normal,normal)>0.001 ? normalize(normal) : vec3(0,1,0);
-        float passing = cloudShade(worldXZ, material.y, material.z);
+        float passing = cloudShade(worldXZ, material.y, quality);
         if (material.x == -3.0) {
             surface *= passing * mix(vec3(0.54,0.58,0.78),vec3(1.0),mix(1.0,exposure,solar.w));
         } else if (dot(normal,normal)>0.001) {

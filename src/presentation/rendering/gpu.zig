@@ -22,8 +22,14 @@ const buffer = @import("gpu_buffer.zig");
 const failure = buffer.failure;
 const Batch = @import("model_gpu.zig").Batch;
 
-fn makePipeline(device: *Device, color: Format, depth: ?Format, shadows: bool, samples: sdl.SDL_GPUSampleCount) !*Pipeline {
-    const fragment: []const u8 = if (shadows) &sdl.ground_fragment else &sdl.park_fragment;
+const ScenePass = enum { park, ground, low_ground };
+
+fn makePipeline(device: *Device, color: Format, depth: ?Format, mode: ScenePass, samples: sdl.SDL_GPUSampleCount) !*Pipeline {
+    const fragment: []const u8 = switch (mode) {
+        .park => &sdl.park_fragment,
+        .ground => &sdl.ground_fragment,
+        .low_ground => &sdl.low_ground_fragment,
+    };
     const vs = sdl.SDL_CreateGPUShader(device, &.{
         .code = &sdl.park_vertex,
         .code_size = sdl.park_vertex.len,
@@ -37,8 +43,8 @@ fn makePipeline(device: *Device, color: Format, depth: ?Format, shadows: bool, s
     const fs = sdl.SDL_CreateGPUShader(device, &.{
         .code = fragment.ptr,
         .code_size = fragment.len,
-        .num_samplers = 3,
-        .num_uniform_buffers = if (shadows) 2 else 1,
+        .num_samplers = if (mode == .low_ground) 1 else 3,
+        .num_uniform_buffers = if (mode == .ground) 2 else 1,
         .entrypoint = platform.entrypoint,
         .format = platform.shader_format,
         .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
@@ -321,6 +327,7 @@ const Desktop = struct {
     landscape: Binding,
     shore: ?*Texture = null,
     ground: ?*Pipeline = null,
+    low_ground: ?*Pipeline = null,
     color_format: Format,
     models: ?*Batch = null,
     offscreen: ?*Texture,
@@ -350,7 +357,7 @@ const Desktop = struct {
             sdl.SDL_GPU_TEXTUREFORMAT_D32_FLOAT
         else
             sdl.SDL_GPU_TEXTUREFORMAT_D16_UNORM;
-        const pipeline = try makePipeline(device, color, depth, false, single);
+        const pipeline = try makePipeline(device, color, depth, .park, single);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(device, pipeline);
         const hud = try uploadAtlas(device);
         errdefer releaseImage(device, hud);
@@ -384,6 +391,7 @@ const Desktop = struct {
         if (self.targets) |t| t.deinit(self.device);
         if (self.post) |*post| post.deinit();
         if (self.overlay) |overlay| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, overlay);
+        if (self.low_ground) |ground| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, ground);
         if (self.ground) |ground| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, ground);
         sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.pipeline);
         if (self.window) |window| sdl.SDL_ReleaseWindowFromGPUDevice(self.device, window);
@@ -396,6 +404,25 @@ const Desktop = struct {
         const layers = [_]Binding{ self.landscape, .{ .texture = self.shore orelse self.hud.texture, .sampler = self.hud.sampler } };
         sdl.SDL_BindGPUFragmentSamplers(pass, 1, &layers, layers.len);
         self.pasture.bind(pass, cmd, self.hud.sampler);
+    }
+
+    // Both static draws (before and after models) use the same bindings.
+    fn bindGround(self: *Renderer, pass: *sdl.SDL_GPURenderPass, cmd: *Commands, camera: *const Camera, mode: ScenePass) void {
+        const shader = switch (mode) {
+            .park => self.pipeline,
+            .ground => self.ground.?,
+            .low_ground => self.low_ground.?,
+        };
+        sdl.SDL_BindGPUGraphicsPipeline(pass, shader);
+        if (mode == .low_ground) {
+            sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.landscape, 1);
+            self.pasture.bind(pass, cmd, self.hud.sampler);
+        } else {
+            if (self.models) |batch| batch.receive(cmd, pass, 0, 0) else sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
+            self.bindLandscape(pass, cmd);
+        }
+        sdl.SDL_PushGPUVertexUniformData(cmd, 0, camera, @offsetOf(Camera, "lights"));
+        sdl.SDL_PushGPUFragmentUniformData(cmd, @intFromBool(mode == .ground), &camera.lights, @sizeOf(@import("types.zig").Lights));
     }
 
     /// Keep the old scenery until its replacement has been submitted.
@@ -452,11 +479,11 @@ const Desktop = struct {
         errdefer next.deinit(self.device);
         if (view.composite) {
             if (self.post == null) self.post = try Post.init(self.device, self.color_format);
-            if (self.overlay == null) self.overlay = try makePipeline(self.device, self.color_format, null, false, single);
+            if (self.overlay == null) self.overlay = try makePipeline(self.device, self.color_format, null, .park, single);
         }
         const old = if (self.targets) |t| t.view.samples else single;
         if (old != view.samples) {
-            const replacement = try makePipeline(self.device, self.color_format, self.depth_format, false, view.samples);
+            const replacement = try makePipeline(self.device, self.color_format, self.depth_format, .park, view.samples);
             sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.pipeline);
             self.pipeline = replacement;
             if (self.ground) |ground| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, ground);
@@ -498,8 +525,14 @@ const Desktop = struct {
         const frame = try self.configure(settings);
         try self.pasture.upload(self.device, cmd);
         try self.moving.upload(self.device, cmd, moving);
+        var mode: ScenePass = .park;
         if (self.models) |batch| {
-            if (self.ground == null) self.ground = try makePipeline(self.device, self.color_format, self.depth_format, true, frame.view.samples);
+            // Custom can change surface or shadows without resizing. The
+            // specialized pipeline is single-sample and survives MSAA changes.
+            const low = settings.surface == 0 and settings.shadow == 0 and frame.view.samples == single;
+            mode = if (low) .low_ground else .ground;
+            const slot = if (low) &self.low_ground else &self.ground;
+            if (slot.* == null) slot.* = try makePipeline(self.device, self.color_format, self.depth_format, mode, frame.view.samples);
             try batch.setSamples(self.color_format, self.depth_format, frame.view.samples);
             try batch.upload(cmd);
             try batch.cast(cmd, camera);
@@ -522,11 +555,7 @@ const Desktop = struct {
             .stencil_store_op = sdl.SDL_GPU_STOREOP_DONT_CARE,
             .cycle = true,
         }) orelse return failure("Render pass failed");
-        sdl.SDL_BindGPUGraphicsPipeline(pass, if (self.models == null) self.pipeline else self.ground.?);
-        if (self.models) |batch| batch.receive(cmd, pass, 0, 0) else sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
-        self.bindLandscape(pass, cmd);
-        sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
-        sdl.SDL_PushGPUFragmentUniformData(cmd, @intFromBool(self.models != null), &camera.lights, @sizeOf(@import("types.zig").Lights));
+        self.bindGround(pass, cmd, &camera, mode);
         self.park.drawRange(pass, 0, self.cover_start);
         if (camera.graphics[1] > 0) {
             var view = bounds.View.from(camera);
@@ -548,11 +577,7 @@ const Desktop = struct {
             batch.draw(cmd, pass, camera);
             // Draw the lakes after the bed and the animals, but before the HUD.
             if (self.park.count > self.water_start) {
-                sdl.SDL_BindGPUGraphicsPipeline(pass, self.ground.?);
-                batch.receive(cmd, pass, 0, 0);
-                self.bindLandscape(pass, cmd);
-                sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
-                sdl.SDL_PushGPUFragmentUniformData(cmd, 1, &camera.lights, @sizeOf(@import("types.zig").Lights));
+                self.bindGround(pass, cmd, &camera, mode);
                 self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
             }
             sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);

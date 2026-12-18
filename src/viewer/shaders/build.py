@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the viewer's eight shader stages and print their Zig declarations."""
+"""Build the viewer's shader stages and print their Zig declarations."""
 import argparse
 from pathlib import Path
 import re
@@ -15,6 +15,7 @@ STAGES = (
     ("post_vertex", "post.vert", 0, 0),
     ("post_fragment", "post.frag", 1, 1),
     ("ground_fragment", "park.frag", 2, 3),
+    ("low_ground_fragment", "park.frag", 1, 1),
     ("shadow_fragment", "shadow.frag", 1, 1),
 )
 
@@ -44,6 +45,8 @@ def main():
         defines = ["-DPARK_METAL"] if args.metal else []
         if name == "ground_fragment":
             defines.append("-DRECEIVE_SHADOWS")
+        if name == "low_ground_fragment":
+            defines.append("-DLOW_GROUND")
         output = args.directory / f"{name}.spv"
         subprocess.run(["glslc", "-O", "-Werror", *defines, SOURCE / filename,
                         "-o", output], check=True)
