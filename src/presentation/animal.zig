@@ -302,7 +302,7 @@ pub fn pick(s: *const Sim, x: f64, z: f64) ?u32 {
     return @import("animal_world.zig").pick(s, x, z);
 }
 
-pub fn world(mesh: *@import("rendering/mesh.zig").Mesh, s: *const Sim) !void {
+pub fn world(mesh: *@import("rendering/mesh.zig").Mesh, s: *const Sim, camera: @import("rendering/types.zig").Camera) !void {
     if (s.population == null or s.catalog == null) return;
-    try @import("animal_world.zig").draw(mesh, s);
+    try @import("animal_world.zig").draw(mesh, s, camera);
 }

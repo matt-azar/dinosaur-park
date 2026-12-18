@@ -497,9 +497,9 @@ pub fn apply(s: *Simulation, req: Action, command: u64, event: *events.Event) !v
         .move_nest => |r| {
             if (ecosystem(s)) return error.ParkRequired;
             const i = wild.index(r.id) orelse return error.MissingNest;
-            if (!dry(r.x, r.z)) return error.HatchSiteBlocked;
-            try transfer(s, command);
             const nest = &wild.nests.items[i];
+            if (!@import("../dinosaurs/nest_site.zig").usable(&s.population.?.herd, nest.species, nest.id, r.x, r.z)) return error.HatchSiteBlocked;
+            try transfer(s, command);
             nest.cell = @intCast(park.world.get().map.index(r.x, r.z));
             event.kind = .nest_moved;
             event.value = nest.id;

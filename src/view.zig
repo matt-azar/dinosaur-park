@@ -906,7 +906,7 @@ pub const Scene = struct {
                 try @import("presentation/seabirds.zig").draw(&self.mesh, camera, self.world.input.seed, self.orbit.extent, clock);
             }
             if (self.world.scenario.mission()) try mission.world(&self.mesh, self.world, self.models, camera.environment[2]);
-            if (indoors == null and self.world.catalog != null) try @import("presentation/animal.zig").world(&self.mesh, self.world);
+            if (indoors == null and self.world.catalog != null) try @import("presentation/animal.zig").world(&self.mesh, self.world, camera);
             if (indoors == null and self.world.isReserve() and !self.world.scenario.playingAnimal()) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
             if (self.world.owner.mode == .fly) try @import("presentation/story_gun.zig").world(&self.mesh, self.world, self.orbit);

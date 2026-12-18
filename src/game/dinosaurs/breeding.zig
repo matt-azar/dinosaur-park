@@ -305,13 +305,14 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     const m = &park.world.get().map;
     const c = m.cellOf(d.x, d.z);
     if (w.airborne or w.foray >= 0 or d.state == DS.DS_SLEEP or m.isWater(c.x, c.z) or !m.isWalkable(c.x, c.z)) return .asleep;
+    const site = @import("nest_site.zig").nearby(b, i) orelse return .crowded;
     var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x62726f6f64);
     const eggs: u8 = @intCast(@min(room, profile.brood[0] + rng.below(profile.brood[1] - profile.brood[0] + 1)));
     if (e.next_nest == std.math.maxInt(u32)) return error.AnimalLimit;
     const father_plan = &b.plans[father];
     try e.nests.append(alloc, .{
         .id = e.next_nest,
-        .cell = @intCast(m.index(c.x, c.z)),
+        .cell = site,
         .species = w.species,
         .count = eggs,
         .days = profile.incubate,
