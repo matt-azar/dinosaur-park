@@ -137,15 +137,47 @@ fn cart(kind: Role) bool {
     return kind == .medic or kind == .security;
 }
 
+fn pedestrian(m: *const Map, c: Cell) bool {
+    return m.isPath(c.x, c.z) and !m.isRoad(c.x, c.z);
+}
+
+fn pathSpan(m: *const Map, a: Cell, dx: i64, dz: i64) usize {
+    var span: usize = 1;
+    for ([_]i64{ -1, 1 }) |sign| {
+        var at = a;
+        while (span <= 5) {
+            at.x += sign * dx;
+            at.z += sign * dz;
+            if (!pedestrian(m, at)) break;
+            span += 1;
+        }
+    }
+    return span;
+}
+
+// Fence and animal calls can require crossing a widened footpath. Cross
+// its short dimension, never along its length or diagonally through it.
+pub fn pathStep(m: *const Map, a: Cell, b: Cell, kind: Role) bool {
+    if (kind == .bus or kind == .tour or !pedestrian(m, b)) return true;
+    if (cart(kind)) return false;
+    if (!pedestrian(m, a)) return true;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    if (dx != 0 and dz != 0) return false;
+    const span = pathSpan(m, a, dx, dz);
+    return span <= 5 and span <= pathSpan(m, a, dz, dx);
+}
+
 fn drivable(m: *const Map, c: Cell, kind: Role) bool {
     if (m.isBuilt(c.x, c.z)) return false;
-    if (cart(kind) and m.isStaffCell(c.x, c.z)) return true;
+    if (cart(kind) and m.isBridge(c.x, c.z) and !m.isRoad(c.x, c.z)) return false;
     return m.isDrivable(c.x, c.z);
 }
 
 fn edge(m: *const Map, a: Cell, b: Cell, kind: Role) bool {
     if (!drivable(m, b, kind)) return false;
     if (a.eql(b)) return true;
+    if (!pathStep(m, a, b, kind)) return false;
     if (m.vehicleFenced(a.x, a.z, b.x, b.z, kind != .bus)) return false;
     if (a.x != b.x and a.z != b.z) {
         // Require both shoulders and all four edges. No diagonal approach
@@ -288,6 +320,7 @@ const Passing = struct {
             const road = m.cellOf(outside.x, outside.z);
             if (!m.isRoad(road.x, road.z)) return false;
         }
+        if (e.role != .bus and e.role != .tour and pedestrian(m, c)) return false;
         if (m.isBridge(c.x, c.z) or !edge(m, m.cellOf(e.x, e.z), c, e.role)) return false;
         const yaw = std.math.atan2(dir.x, dir.z);
         const mode = park.map.BODY_ALL | park.map.BODY_WALLS;
@@ -296,6 +329,7 @@ const Passing = struct {
         for (1..4) |i| {
             const q = at.add(dir.scale(@as(f64, @floatFromInt(i)) * m.cellSize()));
             const tile_at = m.cellOf(q.x, q.z);
+            if (e.role != .bus and e.role != .tour and pedestrian(m, tile_at)) return false;
             if (!drivable(m, tile_at, e.role) or m.isBridge(tile_at.x, tile_at.z)) return false;
         }
         const shape = if (@abs(lane) <= nudge) body(e.role) else fullBody(e.role);
@@ -611,7 +645,7 @@ pub const Motor = struct {
                 self.speed = if (distance < tiny) 0 else std.math.clamp(speed, @max(0, self.speed - p.brake * spent), self.speed + p.accel * spent);
                 e.x = pos.x;
                 e.z = pos.z;
-                e.y = if (cart(kind) and m.isStaffCell(dest.x, dest.z)) m.groundY(e.x, e.z) else m.roadY(e.x, e.z);
+                e.y = m.roadY(e.x, e.z);
                 left -= spent;
                 reached = distance == length;
             }
@@ -846,7 +880,7 @@ test "crossing traffic waits for a pedestrian, creeps after four seconds and ski
     try t.expectEqual(.arrived, try finish(m, &reg, h, &path, &motor));
 }
 
-test "road wheels pass under footbridges and rise with a road deck, path carts use foot decks" {
+test "buses and service carts stay under footbridges and use road decks" {
     defer park.world.shutdown();
     const m = try fixture();
     var reg = Registry.init(t.allocator);
@@ -862,12 +896,37 @@ test "road wheels pass under footbridges and rise with a road deck, path carts u
     const medic = try spawn(&reg, m, tile(2, 9), .medic);
     motor = .{};
     try t.expectEqual(.arrived, try finish(m, &reg, medic, &path, &motor));
-    try t.expectApproxEqAbs(7, reg.get(medic).?.y, tiny);
+    try t.expectApproxEqAbs(1, reg.get(medic).?.y, tiny);
+    reg.get(medic).?.visible = false;
     const road = [_]i32{ tile(7, 9), tile(8, 9), tile(9, 9) };
     for (road) |id| _ = m.setCell(id, park.map.WATER | park.map.ROAD, park.map.BRIDGE_ROAD, 0, 5, false);
     motor = .{};
     try t.expectEqual(.arrived, try finish(m, &reg, bus, &road, &motor));
     try t.expectApproxEqAbs(5, reg.get(bus).?.y, tiny);
+    motor = .{};
+    try t.expectEqual(.arrived, try finish(m, &reg, medic, &road, &motor));
+    try t.expectApproxEqAbs(5, reg.get(medic).?.y, tiny);
+    motor = .{};
+    const crossing = tile(10, 9);
+    _ = m.setCell(crossing, park.map.WATER | park.map.PATH, park.map.BRIDGE_FOOT, 0, 7, false);
+    try t.expectEqual(.blocked, try finish(m, &reg, medic, &.{crossing}, &motor));
+}
+
+test "field vehicles can cross a broad footpath but cannot follow it" {
+    defer park.world.shutdown();
+    const m = try fixture();
+    for (3..22) |z| {
+        for (8..11) |x| _ = m.setCell(tile(@intCast(x), @intCast(z)), park.map.PATH, 0, 0, 0, false);
+    }
+    const stripe = Cell{ .x = 8, .z = 9 };
+    for ([_]Role{ .maintenance, .ranger }) |role| {
+        try t.expect(edge(m, stripe, .{ .x = 9, .z = 9 }, role));
+        try t.expect(!edge(m, stripe, .{ .x = 8, .z = 10 }, role));
+        try t.expect(!edge(m, stripe, .{ .x = 9, .z = 10 }, role));
+    }
+    for ([_]Role{ .medic, .security }) |role| {
+        try t.expect(!edge(m, .{ .x = 7, .z = 9 }, stripe, role));
+    }
 }
 
 test "zero time, empty and stale routes, invalid progress and removed handles are bounded" {

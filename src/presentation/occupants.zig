@@ -1,6 +1,5 @@
-//! Draw each vehicle passenger exactly once. Staff walking outside the
-//! vehicle use their normal registry position. Guests are already carried
-//! in the simulation while they file through the doorway.
+//! Draw each vehicle passenger exactly once. Crew on foot appear in
+//! residents.zig, even when the parked vehicle is out of sight.
 pub const Cabin = @import("../game/vehicles/bus_cabin.zig").Cabin;
 const people = @import("people.zig");
 const geo = @import("rendering/mesh.zig");
@@ -11,6 +10,12 @@ const Handle = entities.Handle;
 const Actor = @import("../game/staff/operation_records.zig").Actor;
 const Vec = geo.Vec;
 const Tilt = @import("cockpit.zig").Tilt;
+
+// Share one gait record across the cab and the walk. Room staff and
+// kiosk vendors have their own ranges at 0x100000 and 0x110000.
+pub fn driverHandle(vehicle: Handle) Handle {
+    return .{ .kind = .staff, .index = 0x120000 + vehicle.index, .generation = vehicle.generation };
+}
 
 fn person(lib: anytype, h: Handle, look: people.Style, base: Vec, yaw: f32, tilt: Tilt, place: ride.Seat) !void {
     var style = look;
@@ -30,15 +35,16 @@ pub fn draw(lib: anytype, s: *const Sim, e: *const entities.Entity, a: *const Ac
     const d = &a.duty;
     const distance = geo.sub(base, lib.view.eye);
     if (geo.dot(distance, distance) > 110 * 110 or !lib.view.sees(.{ .center = base, .radius = 8 })) return;
-    const crew = @import("../game/vehicles/vehicle_manual.zig").active(s, d.person);
-    const driver = Handle{ .kind = .staff, .index = 0x110000 + d.person.index, .generation = d.person.generation };
-    var seat = ride.driver(e.role, crew);
-    if (e.role == .maintenance) {
-        // Keep the passenger behind the dashboard and under the roof.
-        seat.offset[1] -= 0.12;
-        seat.offset[2] -= 0.38;
+    if (!a.crew.onFoot()) {
+        const crew = @import("../game/vehicles/vehicle_manual.zig").active(s, d.person);
+        var seat = ride.driver(e.role, crew);
+        if (e.role == .maintenance) {
+            // Keep the passenger behind the dashboard and under the roof.
+            seat.offset[1] -= 0.12;
+            seat.offset[2] -= 0.38;
+        }
+        try person(lib, driverHandle(d.person), people.worker(e.role, e.number), base, yaw, tilt, seat);
     }
-    try person(lib, driver, people.worker(e.role, e.number), base, yaw, tilt, seat);
     if (!ride.canRide(e.role)) return;
     if (a.exiting.generation != 0) try drawCabin(lib, s, e, &a.exiting, base, yaw, tilt);
     if (d.seats == 0 or (a.exiting.generation != 0 and a.cabin.generation == 0)) return;

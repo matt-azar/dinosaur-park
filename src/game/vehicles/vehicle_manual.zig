@@ -21,6 +21,7 @@ pub fn active(s: *const Sim, h: Handle) bool {
 pub fn canTake(s: *const Sim, h: Handle) bool {
     if (h.kind != .vehicle or s.catalog == null or s.population == null or active(s, h)) return false;
     const a = s.ops.find(h) orelse return false;
+    if (a.crew.onFoot()) return false;
     const e = s.population.?.registry.read(h) orelse return false;
     const d = &a.duty;
     if (d.post.role == .helicopter and aboard(s, h) and s.owner.mode == .ride)
@@ -39,6 +40,7 @@ pub fn take(s: *Sim, h: Handle) !void {
     if (d.post.role == .bus) try bus.close(s, d);
     const yaw = @import("../player/owner_ride.zig").yaw(s, h, e);
     a.stop();
+    a.crew = .{};
     d.motor.yaw = yaw;
     d.motor.oriented = true;
     e.visible = true;

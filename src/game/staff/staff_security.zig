@@ -132,8 +132,9 @@ pub fn close(s: *const Simulation, d: *const rec.Duty, job: rec.Assignment, radi
     const a = reg.read(d.person) orelse return false;
     const b = reg.read(job.subject orelse return false) orelse return false;
     if (!b.visible or b.vehicle != null) return false;
-    const dx = a.x - b.x;
-    const dz = a.z - b.z;
+    const crew = (s.ops.find(d.person) orelse return false).crew;
+    const dx = (if (crew.onFoot()) crew.x else a.x) - b.x;
+    const dz = (if (crew.onFoot()) crew.z else a.z) - b.z;
     return dx * dx + dz * dz <= radius * radius;
 }
 

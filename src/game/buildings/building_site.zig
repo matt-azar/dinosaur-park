@@ -135,11 +135,13 @@ fn find(source: anytype, r: Rect, comptime way: Way, front_only: bool) i32 {
     return fallback;
 }
 
-/// Vehicle._work_cells prefers a road to a guest door. Staff can also
-/// work from open ground beside a building disconnected from the paths.
+/// The crew walks from the curb. A staff path through bollards or dry
+/// ground beside the building also works if the usual door is cut off.
 pub fn workAccess(map: *const Map, b: *const Building, site: Site) i32 {
     const r = Rect.init(@intCast(map.n), b, site) orelse return -1;
-    inline for (.{ Way.road, Way.path, Way.ground }) |way| {
+    const door = access(map, b, site);
+    if (door >= 0) return door;
+    inline for (.{ Way.path_site, Way.ground }) |way| {
         const i = find(map, r, way, false);
         if (i >= 0) return i;
     }

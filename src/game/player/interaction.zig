@@ -163,6 +163,18 @@ pub fn target(s: *const Sim) ?Target {
             } else t = .{ .kind = if (k == .staff) .worker else .guest, .h = h, .label = if (k == .staff) @tagName(e.role) else "", .distance = d };
         }
     }
+    // While the driver is out, talking follows the employee. The parked
+    // vehicle keeps the crew's identity for speech, shifts and encouragement.
+    for (s.ops.actors.items) |*actor| {
+        const crew = actor.crew;
+        if (!crew.onFoot() or @abs(crew.y - p.y) > 3 or @abs(crew.x - p.x) > 3 or @abs(crew.z - p.z) > 3) continue;
+        const d = distance(p, crew.x, crew.z);
+        if (d >= t.distance) continue;
+        const a = m.cellOf(p.x, p.z);
+        const b = m.cellOf(crew.x, crew.z);
+        if (m.fenceBetween(a.x, a.z, b.x, b.z) != 0) continue;
+        t = .{ .kind = .worker, .h = actor.duty.person, .distance = d };
+    }
     const fleet = @import("owner_ride.zig");
     if (fleet.nearby(s)) |v| {
         if (v.d <= t.distance or (t.kind == .worker and t.h == null)) {
@@ -211,7 +223,10 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
         },
         .adviser => p.spoken +|= 1,
         .worker => {
-            if (!p.boosted(t.h.?, s.time.tick)) event.detail = "worker_fresh";
+            const fresh = !p.boosted(t.h.?, s.time.tick);
+            if (t.h.?.kind == .vehicle) {
+                event.detail = if (fresh) "crew_fresh" else "crew_talk";
+            } else if (fresh) event.detail = "worker_fresh";
             p.encourage(t.h.?, s.time.tick);
             p.spoken +|= 1;
         },

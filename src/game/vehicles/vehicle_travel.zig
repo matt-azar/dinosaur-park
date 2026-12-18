@@ -72,7 +72,7 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
         @import("vehicle_route.zig").detour(s, a)) return .waiting;
     if (status == .blocked or s.time.tick - d.blocked_since >= 12 * clock.HZ) {
         s.ops.stats.blocked += 1;
-        s.events.emit(.{ .kind = .trip_blocked, .tick = s.time.tick, .subject = d.person, .value = d.post.lot, .detail = @tagName(d.post.role), .history_only = !needsRouteAlert(d, status) });
+        s.events.emit(.{ .kind = .trip_blocked, .tick = s.time.tick, .subject = d.person, .value = d.post.lot, .detail = @tagName(d.post.role), .history_only = a.crew.stage == .driving or !needsRouteAlert(d, status) });
         return .blocked;
     }
     return status;

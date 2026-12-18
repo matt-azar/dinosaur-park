@@ -16,7 +16,18 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 "$exe" new 12345 128 --mode sandbox --save "$tmp/island" >/dev/null
 "$exe" commands "$tmp/island" "$here/../data/examples/operations.json" 1100 --save "$tmp/start" >"$tmp/build"
-plan=$here/../data/examples/dispatch.json
+# This run exercises boarding and reloading a medical buggy. The example
+# clinic normally has pedestrian access only, so move it to the road.
+plan=$tmp/plan
+python3 - "$here/../data/examples/dispatch.json" >"$plan" <<'PYTHON'
+import json, sys
+with open(sys.argv[1]) as source:
+    calls = json.load(source)
+json.dump([
+    {"tick": 1100, "action": {"edit": [{"tool": "path", "x": 83, "z": 16, "depth": 4}]}},
+    {"tick": 1100, "action": {"relocate": {"id": 19, "x": 84, "z": 18, "rotation": 3}}},
+] + calls, sys.stdout)
+PYTHON
 "$exe" commands "$tmp/start" "$plan" 17461 --threads 1 --save "$tmp/end" >"$tmp/full"
 "$exe" commands "$tmp/start" "$plan" 250 --threads 1 --save "$tmp/1350" >"$tmp/both"
 # Maintenance, care, ambulance, bus, safari and shift changes.

@@ -57,6 +57,12 @@ pub fn activity(s: *const Sim, a: *const rec.Actor) Text {
     if (manual.active(s, d.person)) return "Owner at the controls";
     const adviser = @import("../../game/staff/staff_adviser.zig");
     if (adviser.role(d.post.role) != null) return if (d.base < 0) "No path to the office" else adviser.status(d);
+    if (a.crew.stage == .walking) return "Walking to the job";
+    if (a.crew.stage == .returning) {
+        if (d.blocked_since != 0) return "Way back blocked";
+        if (d.job.task == .medical) return "Escorting a patient";
+        return if (a.crew.from_post) "Walking to base" else "Walking to the vehicle";
+    }
     if (d.blocked_since != 0) return "Waiting for traffic";
     if (a.garage.stage == .docking) return "Parking";
     if (a.garage.stage == .reversing) return "Backing out";

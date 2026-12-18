@@ -113,6 +113,7 @@ pub const Duty = struct {
 pub const Actor = struct {
     duty: Duty,
     flight: @import("dispatch_air.zig").Flight = .{},
+    crew: @import("crew_walk.zig").Crew = .{},
     cabin: @import("../vehicles/bus_cabin.zig").Cabin = .{},
     exiting: @import("../vehicles/bus_cabin.zig").Cabin = .{},
     garage: @import("../vehicles/vehicle_dock.zig").Drive = .{},
@@ -125,7 +126,7 @@ pub const Actor = struct {
     care_routes: [4]?@import("../vehicles/vehicle_route.zig").Access = @splat(null),
 
     pub fn occupied(self: *const Actor) bool {
-        return self.duty.occupied() or self.exiting.generation != 0;
+        return self.duty.occupied() or self.crew.onFoot() or self.exiting.generation != 0;
     }
 
     pub fn deinit(self: *Actor, a: Allocator) void {
@@ -311,6 +312,7 @@ pub const Office = struct {
         .garage = "BAYS",
         .cabin = "SEAT",
         .exiting = "EXIT",
+        .crew = "WALK",
     };
     const detail_fields = std.meta.fieldNames(@TypeOf(detail_tags));
 

@@ -5,6 +5,7 @@ const std = @import("std");
 const park = @import("park");
 const entities = @import("../simulation/entities.zig");
 const motion = @import("vehicle_motion.zig");
+const roadside = @import("roadside.zig");
 const walk = @import("../staff/staff_walk.zig");
 const Map = park.map.Map;
 const Point = park.map.Point;
@@ -214,7 +215,7 @@ const Guide = struct {
 };
 
 fn solve(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: bool, path: *walk.Path, budget: usize, gaps: []const u32) !bool {
-    return solveAround(a, m, e, to, home, path, budget, gaps, null, null);
+    return solveAround(a, m, e, to, path, .{ .home = home, .budget = budget, .gaps = gaps });
 }
 
 /// When a narrow stretch has no shoulder, one driver can take another
@@ -250,19 +251,28 @@ pub fn detour(s: *Simulation, actor: *Actor) bool {
     const home = duty.phase == .returning;
     const goal = if (home) duty.base else duty.job.cell;
     const pen = if (duty.job.task == .care) @import("../staff/dispatch_ranger.zig").exhibit(goal) else null;
-    // Derived fence data is empty after a checkpoint restart.
-    s.ops.fences.refresh(s) catch return false;
-    if (!(solveAround(s.allocator, m, e, goal, home, &actor.path, max_expansions, s.ops.fences.gaps.items, obstacle, pen) catch return false)) return false;
+    if (!(planLeg(s, actor, e, goal, home, pen, obstacle) catch return false)) return false;
     duty.motor = .{};
     duty.blocked_since = 0;
     s.ops.stats.reroutes += 1;
     return true;
 }
 
-fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, home: bool, path: *walk.Path, budget: usize, gaps: []const u32, obstacle: ?*const entities.Entity, pen: ?i32) !bool {
+const Leg = struct {
+    home: bool = false,
+    budget: usize = max_expansions,
+    gaps: []const u32,
+    obstacle: ?*const entities.Entity = null,
+    pen: ?i32 = null,
+    roads: bool = false,
+    parking: ?*roadside.Search = null,
+};
+
+fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, path: *walk.Path, leg: Leg) !bool {
     const from = walk.cell(m, e);
     if (from < 0 or to < 0 or to >= m.n * m.n or !m.hasCells()) return false;
     const goal = cell(m, to);
+    const apron = if (leg.home) goal else cell(m, from);
     const target = walk.center(m, to);
     const shape = motion.body(e.role);
     const reach: f64 = switch (e.role) {
@@ -278,18 +288,19 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
     try frontier.push(a, .{ .id = origin, .cost = 0, .estimate = 0 });
     try seen.put(a, origin, .{ .parent = origin, .cost = 0 });
     var expanded: usize = 0;
+    var rejected: ?i32 = null;
     var guide = Guide{};
     defer a.free(guide.storage);
     while (frontier.pop()) |here| {
         const entry = seen.getPtr(here.id).?;
         if (entry.closed or entry.cost != here.cost) continue;
-        if (expanded >= budget) return false;
+        if (expanded >= leg.budget) break;
         expanded += 1;
         entry.closed = true;
         // Leave the first half to the body-aware search. On tight
         // clinic approaches its legal turns can hug a building closer
         // than the coarse clearance guide permits.
-        if (expanded == max_expansions / 2 and expanded < budget) {
+        if (!leg.roads and expanded == max_expansions / 2 and expanded < leg.budget) {
             guide = try Guide.build(a, m, from, to);
             if (guide.storage.len != 0) {
                 // Reorder in place. A push can only sift toward an earlier
@@ -306,12 +317,26 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
         const c = cell(m, id);
         const prev: u8 = @truncate(here.id & 15);
         const p = if (here.id == origin) Point{ .x = e.x, .y = e.y, .z = e.z } else walk.center(m, id);
-        const dx = target.x - p.x;
-        const dz = target.z - p.z;
-        const at_site = if (pen) |region| m.regionAt(c.x, c.z) == region else dx * dx + dz * dz <= reach * reach and atJob(m, c, goal);
-        if (if (home) id == to else at_site and clearOfGaps(m, p, shape.reach() + 0.25, gaps)) {
-            try rebuild(a, &seen, origin, here.id, path);
-            return true;
+        if (leg.parking) |stops| {
+            const yaw = if (prev == start_dir) stops.actor.duty.motor.yaw else headings[prev];
+            if (stops.offer(m, c, prev, here.cost, yaw) and rejected == null) {
+                if (clearOfGaps(m, p, shape.reach() + 0.25, leg.gaps) and try stops.available(m, id, to)) {
+                    try rebuild(a, &seen, origin, here.id, path);
+                    stops.actor.crew.parking = id;
+                    return true;
+                }
+                // This curb is too close to another vehicle, a breach or
+                // a barrier. Finish ranking the alternatives before probing.
+                rejected = id;
+            }
+        } else {
+            const dx = target.x - p.x;
+            const dz = target.z - p.z;
+            const at_site = if (leg.pen) |region| m.regionAt(c.x, c.z) == region else dx * dx + dz * dz <= reach * reach and atJob(m, c, goal);
+            if (if (leg.home) id == to else at_site and clearOfGaps(m, p, shape.reach() + 0.25, leg.gaps)) {
+                try rebuild(a, &seen, origin, here.id, path);
+                return true;
+            }
         }
 
         const flags = park.route.vehicleSteps(m, @intCast(c.x), @intCast(c.z));
@@ -322,6 +347,9 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
             const dir: u8 = @intCast(k);
             if (flags & (@as(u8, 1) << @intCast(k)) == 0) continue;
             const next = Cell{ .x = c.x + park.route.STEP_X[k], .z = c.z + park.route.STEP_Z[k] };
+            if (leg.roads) {
+                if (!roadside.allows(m, c, next, apron, leg.home)) continue;
+            } else if (!motion.pathStep(m, c, next, e.role)) continue;
             const dest: i32 = @intCast(m.index(next.x, next.z));
             const arrival = key(dest, dir);
             const bend = prev != start_dir and dir != prev;
@@ -336,7 +364,7 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
                 if (prior.closed or prior.cost <= cost) continue;
             }
             const q = walk.center(m, dest);
-            if (obstacle) |other| {
+            if (leg.obstacle) |other| {
                 const gap = 0.5 * (motion.bodyLength(e.role) + motion.bodyLength(other.role)) + 0.5;
                 const ox = q.x - other.x;
                 const oz = q.z - other.z;
@@ -345,6 +373,16 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
             if (!clear(m, &near, p, q, prev, dir, shape)) continue;
             try seen.put(a, arrival, .{ .parent = here.id, .cost = cost });
             try frontier.push(a, .{ .id = arrival, .cost = cost, .estimate = cost + guide.priority(dest, next, goal) });
+        }
+    }
+    if (leg.parking) |stops| {
+        for (stops.ranked[0..stops.count]) |stop| {
+            const id = stop.id;
+            if (rejected == id) continue;
+            if (!clearOfGaps(m, walk.center(m, id), shape.reach() + 0.25, leg.gaps) or !try stops.available(m, id, to)) continue;
+            try rebuild(a, &seen, origin, key(id, stop.dir), path);
+            stops.actor.crew.parking = id;
+            return true;
         }
     }
     return false;
@@ -385,7 +423,7 @@ pub fn careAccess(s: *const Simulation, actor: *Actor, to: i32) bool {
         fresh.refresh(s) catch return true;
         break :blk fresh.gaps.items;
     };
-    const allowed = solveAround(s.allocator, m, &start, to, false, &scratch, max_expansions, gaps, null, pen) catch return true;
+    const allowed = solveAround(s.allocator, m, &start, to, &scratch, .{ .gaps = gaps, .pen = pen }) catch return true;
     const routes = &actor.care_routes;
     std.mem.copyBackwards(?Access, routes[1..], routes[0 .. routes.len - 1]);
     routes[0] = .{ .graph = s.input.graph_version, .revision = m.rev, .to = to, .x = start.x, .z = start.z, .allowed = allowed };
@@ -402,8 +440,25 @@ pub fn plan(s: *Simulation, a: *Actor, to: i32) !bool {
 pub fn planFrom(s: *Simulation, a: *Actor, e: *const entities.Entity, to: i32, pen: ?i32) !bool {
     const d = &a.duty;
     if (d.post.role != .ranger and d.post.role != .maintenance and d.post.role != .medic and d.post.role != .security) return false;
+    return planLeg(s, a, e, to, to == d.base and a.crew.stage != .driving, pen, null);
+}
+
+fn planLeg(s: *Simulation, a: *Actor, e: *const entities.Entity, to: i32, home: bool, pen: ?i32, obstacle: ?*const entities.Entity) !bool {
+    const m = &park.world.get().map;
+    if (to < 0 or to >= m.n * m.n) return false;
+    // Derived fence data is empty after a checkpoint restart.
     try s.ops.fences.refresh(s);
-    return solveAround(s.allocator, &park.world.get().map, e, to, to == d.base, &a.path, max_expansions, s.ops.fences.gaps.items, null, pen);
+    var stops: roadside.Search = undefined;
+    const parking = a.crew.stage == .driving;
+    if (parking) stops = .init(s, a, m, cell(m, to));
+    return solveAround(s.allocator, m, e, to, &a.path, .{
+        .home = home,
+        .gaps = s.ops.fences.gaps.items,
+        .obstacle = obstacle,
+        .pen = pen,
+        .roads = parking or a.crew.stage == .home,
+        .parking = if (parking) &stops else null,
+    });
 }
 
 const t = std.testing;
@@ -455,8 +510,17 @@ test "repair, inspection and care crews drive both ways in the operations exampl
             const b = s.buildings.get(lot).?;
             break :blk @import("../buildings/building_site.zig").access(m, b.definition(book.data()), b.site);
         };
+        a.crew = if (lot == 0) .{} else .{ .stage = .driving };
         try drive(&s, a, to);
-        try t.expect(atJob(m, cell(m, walk.cell(m, e)), cell(m, to)));
+        if (lot == 0) {
+            try t.expect(atJob(m, cell(m, walk.cell(m, e)), cell(m, to)));
+        } else {
+            const stop = cell(m, a.crew.parking);
+            try t.expectEqual(a.crew.parking, walk.cell(m, e));
+            try t.expect(m.isRoad(stop.x, stop.z) and !m.isPath(stop.x, stop.z));
+            try t.expect(try @import("../staff/crew_walk.zig").reachable(&s, a.crew.parking, to));
+            a.crew.stage = .home;
+        }
         try drive(&s, a, home);
         try t.expectEqual(home, walk.cell(m, e));
     }
@@ -572,4 +636,91 @@ test "planning and path publication release all storage on allocation failure" {
 pub fn reconnect(s: *Simulation, a: *Actor, to: i32) !bool {
     const e = s.population.?.registry.read(a.duty.person) orelse return false;
     return solve(s.allocator, &park.world.get().map, e, to, true, &a.path, max_expansions, &.{});
+}
+
+test "service crews park on the nearest connected curb and stay on roads in both directions" {
+    defer park.world.shutdown();
+    const m = try emptyMap(side);
+    // A disconnected street is geometrically closer to the destination.
+    // There is also a footpath from the garage to the job, and a crossing.
+    for (2..18) |z| {
+        for (3..7) |x| _ = m.setCell(@intCast(z * side + x), park.map.ROAD, 0, 0, 0, false);
+        _ = m.setCell(@intCast(z * side + 15), park.map.ROAD, 0, 0, 0, false);
+    }
+    for (3..14) |x| _ = m.setCell(@intCast(9 * side + x), park.map.PATH | @as(u8, if (x < 7) park.map.ROAD else 0), 0, 0, 0, false);
+    for (10..15) |z| _ = m.setCell(@intCast(z * side + 13), park.map.PATH, 0, 0, 0, false);
+    m.settle();
+    var s = Simulation{
+        .allocator = t.allocator,
+        .input = undefined,
+        .time = undefined,
+        .visitors = undefined,
+        .population = .{ .registry = entities.Registry.init(t.allocator), .herd = undefined },
+        .scenery = undefined,
+    };
+    const reg = &s.population.?.registry;
+    defer reg.deinit();
+    defer s.visits.deinit(t.allocator);
+    defer s.ops.deinit(t.allocator);
+    s.input.graph_version = 1;
+    s.ops.fences.graph = 1;
+    try s.visits.graph.ensure(t.allocator, m, 1);
+
+    const base = 4 * side + 4;
+    const to = 14 * side + 13;
+    const curb = 14 * side + 6;
+    for ([_]entities.Role{ .maintenance, .medic, .security }) |role| {
+        var e = driver(m, base);
+        e.role = role;
+        const h = try reg.create(.vehicle, e);
+        defer _ = reg.remove(h);
+        var a = Actor{
+            .duty = .{
+                .post = .{ .role = role, .lot = 1, .slot = 0, .job = null },
+                .person = h,
+                .next_shift = 0,
+                .base = base,
+            },
+            .crew = .{ .stage = .driving },
+        };
+        defer a.deinit(t.allocator);
+        try drive(&s, &a, to);
+        try t.expectEqual(curb, a.crew.parking);
+        try t.expectEqual(curb, walk.cell(m, reg.read(h).?));
+        for (a.path.cells.items) |id| try t.expect(m.isRoad(@mod(id, side), @divTrunc(id, side)));
+        a.crew.stage = .home;
+        try drive(&s, &a, base);
+        try t.expectEqual(base, walk.cell(m, reg.read(h).?));
+        for (a.path.cells.items) |id| try t.expect(m.isRoad(@mod(id, side), @divTrunc(id, side)));
+
+        // A second truck must leave room for a colleague en route to
+        // this same curb, even before the first truck has arrived.
+        const other = try reg.create(.vehicle, e);
+        defer _ = reg.remove(other);
+        var duty = a.duty;
+        duty.person = other;
+        try s.ops.actors.append(t.allocator, .{ .duty = duty, .crew = .{ .stage = .driving, .parking = curb } });
+        defer _ = s.ops.actors.pop();
+        a.crew.stage = .driving;
+        try t.expect(try plan(&s, &a, to));
+        const space = @as(f64, @floatFromInt(@abs(@divTrunc(a.crew.parking, side) - 14))) * m.cellSize();
+        try t.expectEqual(6, @mod(a.crew.parking, side));
+        try t.expect(space >= motion.bodyLength(role) + 0.5);
+
+        // A post on a footpath with no road access must use its walker.
+        const on_path = driver(m, 12 * side + 13);
+        const old = a.crew.parking;
+        try t.expect(!try planFrom(&s, &a, &on_path, to, null));
+        try t.expectEqual(old, a.crew.parking);
+    }
+
+    // A short, clear garage driveway is usable on the return too.
+    const apron = Cell{ .x = 1, .z = 4 };
+    const drive_cell = Cell{ .x = 2, .z = 4 };
+    const road = Cell{ .x = 3, .z = 4 };
+    try t.expect(roadside.allows(m, apron, drive_cell, apron, false));
+    try t.expect(roadside.allows(m, drive_cell, road, apron, false));
+    try t.expect(roadside.allows(m, road, drive_cell, apron, true));
+    try t.expect(roadside.allows(m, drive_cell, apron, apron, true));
+    try t.expect(!roadside.allows(m, road, drive_cell, apron, false));
 }

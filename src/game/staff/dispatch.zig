@@ -12,6 +12,7 @@ const Simulation = @import("../simulation/simulation.zig").Simulation;
 const operations = @import("operations.zig");
 const shifts = @import("staff_shifts.zig");
 const walk = @import("staff_walk.zig");
+const foot = @import("crew_walk.zig");
 const travel = @import("../vehicles/vehicle_travel.zig");
 const people = @import("../visitors/visitor_people.zig");
 const economy = @import("../economy/economy.zig");
@@ -83,7 +84,32 @@ fn target(s: *Simulation, o: *const Order) ?i32 {
 }
 
 fn path(s: *Simulation, a: *Actor, to: i32) !bool {
+    if (a.crew.stage == .driving) return respond(s, a, to, a.duty.job.task);
     return route(s, a, to, a.duty.job.task == .care);
+}
+
+// Choose a curb before reserving the order. A post with only pedestrian
+// access can send its employee straight from the door, leaving the cart there.
+fn respond(s: *Simulation, a: *Actor, to: i32, task: records.Task) !bool {
+    if (!foot.serves(task)) {
+        // A truck on its way home may get reassigned to a fence repair.
+        a.crew = .{};
+        return route(s, a, to, task == .care);
+    }
+    if (a.crew.onFoot()) {
+        if (!try foot.redirect(s, a, to)) return false;
+        a.crew.stage = .walking;
+        return true;
+    }
+    const old = a.crew;
+    a.crew = .{ .stage = .driving };
+    errdefer a.crew = old;
+    const m = &park.world.get().map;
+    const e = s.population.?.registry.read(a.duty.person).?;
+    const c = m.cellOf(e.x, e.z);
+    if ((e.visible or m.isRoad(c.x, c.z)) and try route(s, a, to, false)) return true;
+    a.crew = old;
+    return foot.leave(s, a, to);
 }
 
 fn route(s: *Simulation, a: *Actor, to: i32, treatment: bool) !bool {
@@ -91,18 +117,7 @@ fn route(s: *Simulation, a: *Actor, to: i32, treatment: bool) !bool {
     if (try garage.launch(s, a, to, pen)) |ready| return ready;
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person).?;
-    const m = &park.world.get().map;
-    const from = walk.cell(m, e);
-    if (from < 0 or to < 0 or to >= m.n * m.n) return false;
-    if (!try @import("../vehicles/vehicle_route.zig").planFrom(s, a, e, to, pen)) {
-        // The buggy can also follow a narrow staff path or footbridge.
-        if (d.post.role != .medic and d.post.role != .security) return false;
-        const graph = &s.visits.graph;
-        graph.search(from, .staff);
-        const goal = graph.nearest(to, 2) orelse return false;
-        const tiles = graph.path(goal) orelse return false;
-        try a.path.set(s.allocator, tiles);
-    }
+    if (!try @import("../vehicles/vehicle_route.zig").planFrom(s, a, e, to, pen)) return false;
     d.motor = .{};
     d.blocked_since = 0;
     d.version = s.input.graph_version;
@@ -151,11 +166,8 @@ fn send(s: *Simulation, o: *Order) !void {
     }
     const a = nearest orelse return;
     const d = &a.duty;
-    if (!try route(s, a, tile, o.work.task == .care)) {
-        if (role == .medic) {
-            assign(s, o, a, tile);
-            stabilize(s, a, o, true);
-        } else d.until = s.time.tick + 5 * HZ;
+    if (!try respond(s, a, tile, o.work.task)) {
+        d.until = s.time.tick + 5 * HZ;
         return;
     }
     assign(s, o, a, tile);
@@ -178,11 +190,17 @@ fn returnHome(s: *Simulation, a: *Actor) !void {
     d.job = .{};
     const e = s.population.?.registry.get(d.person).?;
     e.target = null;
+    if (a.crew.onFoot()) {
+        d.phase = .returning;
+        return walkBack(s, a);
+    }
+    if (a.crew.stage == .driving) a.crew.stage = .home;
     a.stop();
     if (try path(s, a, d.base)) {
         d.phase = .returning;
         return;
     }
+    a.crew = .{};
     d.phase = .idle;
     d.until = s.time.tick + 4 * HZ;
     @import("staff_roster.zig").parkAt(s, d, e);
@@ -315,6 +333,7 @@ fn releaseOrder(s: *Simulation, i: usize, success: bool, guard: ?records.Handle)
 
 fn idle(s: *Simulation, a: *Actor) void {
     a.stop();
+    a.crew = .{};
     const d = &a.duty;
     d.phase = .idle;
     d.until = s.time.tick + 2 * HZ;
@@ -336,7 +355,9 @@ fn retry(s: *Simulation, a: *Actor) void {
 }
 
 fn stabilize(s: *Simulation, a: *Actor, o: *Order, on_foot: bool) void {
+    const yaw = a.duty.motor.yaw;
     a.stop();
+    a.duty.motor.yaw = yaw;
     const d = &a.duty;
     walk.halt(s.population.?.registry.get(d.person).?);
     o.helped = true;
@@ -350,6 +371,7 @@ fn transportPatient(s: *Simulation, a: *Actor) !void {
     const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
     const case = s.ops.cases.get(o.id).?;
     if (medical.critical(s, o) and !case.visit.on_foot) {
+        if (a.crew.stage == .working) return walkBack(s, a);
         if (try path(s, a, d.base)) {
             return boardPatient(s, a, o);
         }
@@ -377,6 +399,10 @@ fn guardAtDrop(s: *Simulation, a: *Actor) !void {
 // completes treatment where they stand. Never strand a family in a cart.
 fn interrupted(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
+    if (a.crew.stage == .driving) {
+        if (try foot.leave(s, a, d.job.cell)) return;
+        return abandon(s, a);
+    }
     if (d.job.task == .mend and d.phase == .outbound) {
         const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
         return workOffRoad(s, a, o);
@@ -448,9 +474,68 @@ fn retrieve(s: *Simulation, a: *Actor) !void {
     ranger.carry(s, a);
 }
 
+// A failed approach never counts as service. Leave the order available
+// to another crew and get this employee back to their vehicle.
+fn abandon(s: *Simulation, a: *Actor) !void {
+    if (s.ops.request(a.duty.job.order)) |o| {
+        o.worker = null;
+        o.helped = false;
+    }
+    s.ops.stats.reroutes += 1;
+    try returnHome(s, a);
+}
+
+fn walkBack(s: *Simulation, a: *Actor) !void {
+    a.crew.stage = .returning;
+    if (!try foot.redirect(s, a, a.crew.parking)) {
+        // A new barrier may cut off the truck. Stay put until the next
+        // map edit instead of walking through it or driving remotely.
+        a.duty.blocked_since = s.time.tick;
+    } else a.duty.blocked_since = 0;
+}
+
+fn walkStep(s: *Simulation, a: *Actor) !void {
+    const d = &a.duty;
+    const back = a.crew.stage == .returning;
+    if (d.version != s.input.graph_version) {
+        if (back) {
+            try walkBack(s, a);
+        } else if (!try foot.redirect(s, a, d.job.cell)) return abandon(s, a);
+    }
+    const escort = back and d.job.task == .medical;
+    if (d.blocked_since != 0) {
+        if (escort) {
+            // A new fence may separate a stabilized patient from the
+            // buggy. Finish treatment here and release the family.
+            s.ops.cases.get(d.job.order).?.visit.on_foot = true;
+            return conclude(s, d.job.order, true);
+        }
+        return;
+    }
+    const done = foot.advance(s, a);
+    if (escort) {
+        const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+        travel.place(s, patient(s, o).?, .{ .x = a.crew.x, .y = a.crew.y, .z = a.crew.z }, null);
+    }
+    if (!done) return;
+    if (!back) return arrive(s, a);
+    if (a.crew.from_post) return idle(s, a);
+    a.crew = .{ .stage = .home, .parking = a.crew.parking };
+    a.path.finish();
+    if (escort) return transportPatient(s, a);
+    return returnHome(s, a);
+}
+
 fn arrive(s: *Simulation, a: *Actor) !void {
+    if (a.crew.stage == .driving) {
+        if (!try foot.leave(s, a, a.duty.job.cell)) return abandon(s, a);
+        return;
+    }
     if (garage.dock(s, a)) return;
+    if (a.crew.stage == .walking) a.crew.stage = .working;
+    const yaw = a.duty.motor.yaw;
     a.stop();
+    if (a.crew.onFoot()) a.duty.motor.yaw = yaw;
     const d = &a.duty;
     const e = s.population.?.registry.get(d.person).?;
     walk.halt(e);
@@ -467,7 +552,7 @@ fn arrive(s: *Simulation, a: *Actor) !void {
             travel.place(s, patient(s, o).?, walk.center(&park.world.get().map, d.base), null);
             return conclude(s, o.id, true);
         }
-        return stabilize(s, a, o, false);
+        return stabilize(s, a, o, a.crew.from_post);
     }
     if (d.phase == .delivering) return conclude(s, o.id, true);
     if (d.post.role == .ranger) {
@@ -513,14 +598,17 @@ fn protect(s: *Simulation, a: *Actor) !bool {
     const job = security.ward(s, d) orelse return false;
     const e = s.population.?.registry.get(d.person).?;
     const yaw = d.motor.yaw;
-    if (security.close(s, d, job, 6)) {
+    if (a.crew.onFoot() and security.close(s, d, job, 6)) {
+        a.crew.stage = .working;
+        a.crew.vx = 0;
+        a.crew.vz = 0;
         if (d.phase != .working or !d.job.subject.?.eql(job.subject.?)) s.ops.stats.guards += 1;
         a.stop();
         walk.halt(e);
         d.motor.yaw = yaw;
         d.phase = .working;
     } else if (d.phase != .outbound or d.job.cell != job.cell) {
-        if (!try path(s, a, job.cell)) return false;
+        if (!try respond(s, a, job.cell, .shield)) return false;
         d.motor.yaw = yaw;
         d.phase = .outbound;
     }
@@ -557,6 +645,7 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
         return;
     }
     if (d.job.task == .shield and s.time.tick >= d.until and !try protect(s, a)) return returnHome(s, a);
+    if (a.crew.stage == .walking or a.crew.stage == .returning) return walkStep(s, a);
     switch (d.phase) {
         .idle => return,
         .working => {
@@ -583,6 +672,8 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
                 if (!try path(s, a, if (d.phase == .returning) d.base else d.job.cell)) {
                     return interrupted(s, a);
                 }
+                // Replanning may have switched from wheels to feet.
+                if (a.crew.onFoot()) return;
             }
             if (d.phase == .returning and a.path.cells.items.len -| d.motor.index <= 2 and garage.dock(s, a)) return;
             const outcome = travel.drive(s, a);
@@ -729,7 +820,7 @@ fn maintenance(s: *Simulation) !void {
     const office = &s.ops;
     for (office.actors.items) |*a| {
         const d = &a.duty;
-        if (d.post.role != .maintenance or d.base < 0 or manual.active(s, d.person) or shifts.reliefDue(s, a)) continue;
+        if (a.crew.onFoot() or d.post.role != .maintenance or d.base < 0 or manual.active(s, d.person) or shifts.reliefDue(s, a)) continue;
         switch (d.phase) {
             .idle => if (d.until > s.time.tick) continue,
             .returning => if (a.garage.stage != .none or d.job.order != 0) continue,
@@ -745,9 +836,13 @@ fn maintenance(s: *Simulation) !void {
             break :blk office.request(id).?;
         };
         const tile = o.work.cell;
-        const driving = try path(s, a, tile);
+        const dispatched = try respond(s, a, tile, req.task);
+        if (!dispatched and req.task != .mend) {
+            d.until = s.time.tick + 5 * HZ;
+            continue;
+        }
         assign(s, o, a, tile);
-        if (!driving) workOffRoad(s, a, o);
+        if (!dispatched) workOffRoad(s, a, o);
     }
 }
 
@@ -929,7 +1024,7 @@ pub fn rejoin(s: *Simulation, a: *Actor) !void {
         return;
     }
     if (target(s, o)) |tile| {
-        if (try path(s, a, tile)) {
+        if (try respond(s, a, tile, o.work.task)) {
             o.helped = false;
             d.phase = .outbound;
             d.job.cell = tile;

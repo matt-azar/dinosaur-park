@@ -10,6 +10,7 @@ const sp = park.spatial;
 const g = park.guests;
 const Entity = @import("../game/simulation/entities.zig").Entity;
 const Duty = @import("../game/staff/operation_records.zig").Duty;
+const occupants = @import("occupants.zig");
 const tick = @import("../integration/clock.zig").TICK;
 const pi = std.math.pi;
 const Swim = @import("animation/dino_motion.zig").Swim;
@@ -868,6 +869,37 @@ fn sling(mesh: *Mesh, sim: *const @import("../game/simulation/simulation.zig").S
     return null;
 }
 
+fn crewYaw(sim: *const @import("../game/simulation/simulation.zig").Simulation, d: *const Duty, e: *const Entity) f32 {
+    if (e.vx != 0 or e.vz != 0) return f(std.math.atan2(e.vx, e.vz));
+    if (d.job.subject) |h| {
+        if (sim.population.?.registry.read(h)) |target| return f(std.math.atan2(target.x - e.x, target.z - e.z));
+    }
+    switch (d.job.task) {
+        .repair, .inspect, .security => if (sim.buildings.get(d.job.lot)) |building| {
+            const at = @import("../game/buildings/decks.zig").Frame.init(sim, building).origin;
+            return f(std.math.atan2(at[0] - e.x, at[2] - e.z));
+        },
+        else => {},
+    }
+    return f(d.motor.yaw);
+}
+
+fn worker(p: Pose, frame: Frame, models: anytype, h: @import("../game/simulation/entities.zig").Handle, e: *const Entity, animated: bool, reduced: bool) !void {
+    if (models != null and try models.?.worker(h, e, p.base, p.yaw, animated)) return;
+    try person(p, .{
+        .shirt = switch (e.role) {
+            .guard, .cleaner, .security => 0x7293a6,
+            .paleontologist, .manager, .medic => cream,
+            .gardener, .ranger => 0x719370,
+            else => 0xb9a77a,
+        },
+        .pants = teal,
+        .skin = skins[h.index % skins.len],
+        .hair = hair[h.index % hair.len],
+        .hat = e.role != .manager and e.role != .paleontologist,
+    }, unit(f(std.math.hypot(e.vx, e.vz) / 1.6)), frame.phase(5.6, @floatFromInt(h.index)), reduced);
+}
+
 pub fn add(mesh: *Mesh, sim: anytype) !void {
     return addWithModels(mesh, sim, null);
 }
@@ -959,19 +991,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             .base = if (sim.catalog == null) .{ f(e.x), f(e.y), f(e.z) } else dutyPosition(e, alpha),
             .yaw = yaw,
         };
-        if (models != null and try models.?.worker(h, e, p.base, p.yaw, sim.catalog != null)) continue;
-        try person(p, .{
-            .shirt = switch (e.role) {
-                .guard, .cleaner => 0x7293a6,
-                .paleontologist, .manager => cream,
-                .gardener => 0x719370,
-                else => 0xb9a77a,
-            },
-            .pants = teal,
-            .skin = skins[i % skins.len],
-            .hair = hair[i % hair.len],
-            .hat = e.role != .manager and e.role != .paleontologist,
-        }, unit(f(std.math.hypot(e.vx, e.vz) / 1.6)), frame.phase(5.6, id), reduced);
+        try worker(p, frame, models, h, e, sim.catalog != null, reduced);
     }
     if (sim.catalog != null) {
         try @import("survival_vehicles.zig").draw(mesh, sim, models, alpha, vehicle);
@@ -979,6 +999,11 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             const d = &actor.duty;
             if (d.person.kind != .vehicle) continue;
             const e = r.get(d.person) orelse continue;
+            if (actor.crew.onFoot()) {
+                const employee = actor.crew.worker(e);
+                const walker = Pose{ .mesh = mesh, .base = dutyPosition(&employee, alpha), .yaw = crewYaw(sim, d, &employee) };
+                try worker(walker, frame, models, occupants.driverHandle(d.person), &employee, true, reduced);
+            }
             if (!e.visible) continue;
             const aboard = sim.owner.vehicle != null and sim.owner.vehicle.?.eql(d.person);
             const inside = aboard and (sim.owner.first or (models != null and models.?.in_cab));
@@ -1003,7 +1028,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
                     .doors = if (e.role == .bus) @import("../game/vehicles/bus_doors.zig").openness(sim, d) else 0,
                 })) {
                     if (inside) try @import("cockpit.zig").draw(mesh, e.role, tilt.matrix(p.base, p.yaw), f(sim.owner.steering), f(sim.owner.velocity));
-                    try @import("occupants.zig").draw(lib, sim, e, actor, p.base, p.yaw, tilt);
+                    try occupants.draw(lib, sim, e, actor, p.base, p.yaw, tilt);
                     continue;
                 }
             }
@@ -1136,4 +1161,28 @@ test "staff poses use the last tick and steering, and loaded vehicles show passe
         try vehicle(pose, &e, 24);
         try t.expect(mesh.vertices.items.len > empty);
     }
+}
+
+test "a mechanic faces the shop during repairs and the direction of travel on foot" {
+    const t = std.testing;
+    const Sim = @import("../game/simulation/simulation.zig").Simulation;
+    defer park.world.shutdown();
+    var s = Sim{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
+    s.catalog = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer s.catalog.?.deinit();
+    defer s.buildings.deinit(t.allocator);
+    const data = s.catalog.?.data();
+    const kind = try @import("../game/buildings/building_records.zig").typeIndex(data, "food_stand");
+    const lot = try s.buildings.add(t.allocator, data, kind, .{ .x = 4, .z = 4 }, 0);
+    const shop = @import("../game/buildings/decks.zig").Frame.init(&s, s.buildings.get(lot).?).origin;
+    const duty = Duty{
+        .post = .{ .lot = 2, .slot = 0, .role = .maintenance, .job = .maintenance },
+        .person = .{ .kind = .vehicle, .index = 1, .generation = 1 },
+        .job = .{ .task = .repair, .lot = lot },
+        .next_shift = 1000,
+    };
+    var employee = Entity{ .role = .maintenance, .x = shop[0] - 3, .z = shop[2] };
+    try t.expectApproxEqAbs(@as(f32, pi * 0.5), crewYaw(&s, &duty, &employee), 1e-5);
+    employee.vx = -1.8;
+    try t.expectApproxEqAbs(@as(f32, -pi * 0.5), crewYaw(&s, &duty, &employee), 1e-5);
 }

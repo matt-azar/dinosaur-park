@@ -82,11 +82,11 @@ test "operations maintenance reserves the building and charges finished work eve
     while (s.time.tick < 1700 and s.ops.orders.items[0].worker == null) try s.step();
     try t.expect(s.ops.orders.items[0].worker != null);
     try t.expectError(error.PositionInUse, s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } }));
-    while (s.time.tick < 1650 and !s.ops.orders.items[0].helped) try s.step();
+    while (s.time.tick < 2200 and !s.ops.orders.items[0].helped) try s.step();
     try t.expect(s.ops.orders.items[0].helped);
     const till = s.economy.?.cash;
     s.economy.?.cash = 99;
-    while (s.ops.orders.items.len != 0 and s.time.tick < 1900) try s.step();
+    while (s.ops.orders.items.len != 0 and s.time.tick < 2450) try s.step();
     try t.expectEqual(-1, s.economy.?.cash);
     s.economy.?.cash += till - 99;
     try t.expectEqual(1, s.ops.stats.repaired);
@@ -120,6 +120,9 @@ test "operations validate both sides of a rescue, then treat on site after losin
     var f = try Park.init();
     defer f.deinit();
     const s = &f.s;
+    // A vehicle transfer needs a road outside the clinic.
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 83, .z = 16, .depth = 4 }} });
+    try s.submit(.{ .relocate = .{ .id = 19, .x = 84, .z = 18, .rotation = 3 } });
     const leader = try firstCouple(s);
     const other = s.visits.parties.items[0].members[1].handle;
     try s.submit(.{ .dispatch = .{ .task = .medical, .subject = leader } });
@@ -1083,7 +1086,7 @@ test "owner manual control keeps the post, freezes its automatic assignment and 
     try ops.validate(s);
     try manual.handBack(s, h);
     s.owner = .{};
-    while (s.time.tick < 2000 and s.ops.orders.items.len != 0) try s.step();
+    while (s.time.tick < 2600 and s.ops.orders.items.len != 0) try s.step();
     try t.expectEqual(1, s.ops.stats.repaired);
     try ops.validate(s);
 }
@@ -1234,14 +1237,16 @@ test "owner encouragement accelerates a responding crew for two minutes through 
     try t.expectEqual(.working, duty.phase);
     const start = s.time.tick;
     try t.expectEqual(start + 6 * clock.HZ, duty.until);
-    const e = s.population.?.registry.get(h).?;
+    const e = s.ops.find(h).?.crew;
+    try t.expectEqual(.working, e.stage);
+    try t.expect(!@import("../vehicles/vehicle_manual.zig").canTake(s, h));
     s.owner = .{ .mode = .foot, .x = e.x, .y = e.y, .z = e.z };
     const target = @import("../player/interaction.zig").target(s).?;
-    try t.expectEqual(.drive, target.kind);
+    try t.expectEqual(.worker, target.kind);
     var line: [100]u8 = undefined;
     const who = @import("../simulation/people_names.zig").staff(s, h).?;
     var expected: [112]u8 = undefined;
-    try t.expectEqualStrings(try std.fmt.bufPrint(&expected, "U  Talk to {s} {s}    •    Y  Drive Maintenance truck", .{ who.first, who.last }), target.promptKeys(&line, "U", "Y"));
+    try t.expectEqualStrings(try std.fmt.bufPrint(&expected, "U   Talk to {s} {s}", .{ who.first, who.last }), target.promptKeys(&line, "U", "Y"));
     var event = @import("../simulation/events.zig").Event{ .tick = start, .kind = .owner };
     try owner.apply(s, .use, 1, &event);
     try t.expect(event.subject.?.eql(h));
@@ -1966,4 +1971,87 @@ test "a worker keeps the same talk prompt on the walk home" {
         try t.expect(reg.remove(h));
         try t.expect(names.staff(s, h) == null);
     }
+}
+
+test "roadside repair waits for the mechanic at both ends of a saved walk" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const walk = @import("staff_walk.zig");
+    const m = &park.world.get().map;
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    while (s.time.tick < 1700 and s.ops.orders.items[0].worker == null) try s.step();
+    const h = s.ops.orders.items[0].worker orelse return error.NoMechanic;
+    try t.expectEqual(.driving, s.ops.find(h).?.crew.stage);
+    const door = s.ops.orders.items[0].work.cell;
+    while (s.time.tick < 1800 and !s.ops.find(h).?.crew.onFoot()) try s.step();
+    const start = s.ops.find(h).?.crew;
+    try t.expectEqual(.walking, start.stage);
+    try t.expect(!start.from_post and start.parking != door);
+    const parked = s.population.?.registry.read(h).?.*;
+    const tile = m.cellOf(parked.x, parked.z);
+    try t.expect(m.isRoad(tile.x, tile.z) and !m.isPath(tile.x, tile.z));
+    try t.expectEqual(start.parking, walk.cell(m, &parked));
+    for (0..30) |_| try s.step();
+    const employee = s.ops.find(h).?.crew;
+    try t.expect(@abs(employee.x - start.x) + @abs(employee.z - start.z) > 1);
+    try t.expect(!s.ops.orders.items[0].helped);
+    try t.expectEqual(0, s.ops.stats.work_cost);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    // The saved footpath must lead to this job.
+    const a = s.ops.find(h).?;
+    a.duty.job.cell = start.parking;
+    try t.expectError(error.InvalidStaffPath, ops.validate(s));
+    a.duty.job.cell = door;
+    while (s.time.tick < 2250 and !s.ops.orders.items[0].helped) try s.step();
+    const working = s.ops.find(h).?.crew;
+    try t.expectEqual(.working, working.stage);
+    const site = walk.center(m, door);
+    try t.expectApproxEqAbs(site.x, working.x, 0.01);
+    try t.expectApproxEqAbs(site.z, working.z, 0.01);
+    while (s.time.tick < 2450 and s.ops.orders.items.len > 0) try s.step();
+    try t.expectEqual(.returning, s.ops.find(h).?.crew.stage);
+    try t.expectEqual(1, s.ops.stats.repaired);
+    try t.expectEqual(100, s.ops.stats.work_cost);
+    for (0..30) |_| try s.step();
+    const truck = s.population.?.registry.read(h).?;
+    try t.expectEqual(parked.x, truck.x);
+    try t.expectEqual(parked.z, truck.z);
+    const back = try s.checkpoint(t.allocator);
+    defer t.allocator.free(back);
+    const until = s.time.tick + 750;
+    while (s.time.tick < until) try s.step();
+    try t.expectEqual(.idle, s.ops.find(h).?.duty.phase);
+    const digest = try s.digest(t.allocator);
+    for ([_][]const u8{ saved, back }) |checkpoint| {
+        try resumePark(s, checkpoint);
+        while (s.time.tick < until) try s.step();
+        try t.expectEqualDeep(digest, try s.digest(t.allocator));
+        try ops.validate(s);
+    }
+}
+
+test "a clinic with only a footpath sends its medic on foot and treats on site" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const leader = try firstCouple(s);
+    try s.submit(.{ .dispatch = .{ .task = .medical, .subject = leader } });
+    const h = s.ops.at(19, 0).?.duty.person;
+    while (s.time.tick < 1600 and !s.ops.find(h).?.crew.onFoot()) try s.step();
+    const medic = s.ops.find(h).?.crew;
+    try t.expect(medic.from_post and medic.stage == .walking);
+    try t.expect(!s.population.?.registry.read(h).?.visible);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    while (s.time.tick < 2700 and s.ops.find(h).?.duty.phase != .idle) {
+        try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+        try s.step();
+    }
+    try t.expectEqual(.idle, s.ops.find(h).?.duty.phase);
+    try t.expectEqual(1, s.ops.stats.treated);
+    try t.expectEqual(1, s.ops.services.totals.onsite);
+    try ops.validate(s);
 }

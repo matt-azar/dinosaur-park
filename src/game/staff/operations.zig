@@ -113,10 +113,7 @@ pub fn requestAs(s: *Simulation, req: Dispatch, cause: medical.Cause) !u32 {
                 if (!e.broken and (s.visits.activeAt(e.id) or s.ops.held(e.id))) return error.BuildingInUse;
             }
             const site = @import("../buildings/building_site.zig");
-            tile = if (req.task == .repair and e.broken)
-                site.workAccess(&park.world.get().map, b, e.site)
-            else
-                site.access(&park.world.get().map, b, e.site);
+            tile = site.workAccess(&park.world.get().map, b, e.site);
             if (tile < 0) return error.InaccessibleBuilding;
         },
         .medical, .care, .spay, .rescue, .settle => {

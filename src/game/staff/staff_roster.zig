@@ -109,6 +109,10 @@ fn base(s: *const Simulation, p: posts.Post) i32 {
     switch (p.role) {
         .tour => return if (s.ops.station(p.lot)) |station| station.route[0] else -1,
         .bus => return site.roadAccess(m, b, e.site),
+        .medic, .security => {
+            const curb = site.roadAccess(m, b, e.site);
+            return if (curb >= 0) curb else door(s, p.lot);
+        },
         .gardener => return site.access(m, b, e.site),
         .manager, .paleontologist => return @import("staff_paths.zig").entrance(s, e),
         .helicopter => return @import("dispatch_air.zig").base(s, p.lot),
