@@ -165,7 +165,7 @@ test "research-story displaced staff keep their names, journal entry and surf bo
     }
 }
 
-fn opened() !Park {
+pub fn opened() !Park {
     var p = try Park.init();
     errdefer p.deinit();
     const s = &p.sim;

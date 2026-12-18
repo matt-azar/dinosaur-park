@@ -399,3 +399,89 @@ test "a closed park earns the entrance and anniversary awards only after constru
     try t.expectEqual(1001, profile.earned(.open));
     try t.expect(!s.buildings.open);
 }
+
+test "research-story each hatched species and operating milestone earns a distinct first date" {
+    const t = std.testing;
+    var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const source = try @import("../../world/island.zig").createMode(t.allocator, &data, 3, 192, .park);
+    defer t.allocator.free(source.bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(source.bytes), t.allocator);
+    defer s.deinit();
+    s.time.tick = 12 * @import("../economy/economy.zig").dayTicks(data.data());
+    park.world.get().tick = s.time.tick;
+    try @import("../openings/showcase_layout.zig").publish(&s);
+    try @import("../openings/showcase_animals.zig").install(&s, 3826);
+
+    const herd = &s.population.?.herd;
+    for (herd.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        herd.plans[i].wild.birth_tick = 0;
+        herd.plans[i].wild.from_nest = false;
+    }
+    var profile = State{};
+    profile.survey(&s, 21000);
+    for ([_]Id{ .hq, .open, .exhibit, .all_species }) |id| try t.expectEqual(21000, profile.earned(id));
+    for (data.data().species, 0..) |row, ix| {
+        const key = hatch_medals.get(row.id).?;
+        try t.expectEqual(0, profile.earned(key));
+        for (herd.kernel.d_live, 0..) |live, i| {
+            if (live == 0 or herd.plans[i].wild.species != ix) continue;
+            herd.plans[i].wild.birth_tick = 1;
+            break;
+        } else return error.MissingResident;
+        const day: u32 = @intCast(21001 + ix);
+        profile.survey(&s, day);
+        try t.expectEqual(day, profile.earned(key));
+    }
+
+    const stats = &s.visits.stats;
+    for ([_]Id{ .guests100, .guests300, .guests600 }, [_]u32{ 100, 300, 600 }) |id, n| {
+        stats.admissions = n - 1;
+        profile.survey(&s, 21013);
+        try t.expectEqual(0, profile.earned(id));
+        stats.admissions += 1;
+        profile.survey(&s, 21014);
+        try t.expectEqual(21014, profile.earned(id));
+    }
+    const book = &s.economy.?;
+    for ([_]Id{ .day30, .day100 }, [_]u32{ 30, 100 }) |id, n| {
+        book.day = n - 1;
+        profile.survey(&s, 21015);
+        try t.expectEqual(0, profile.earned(id));
+        book.day += 1;
+        profile.survey(&s, 21016);
+        try t.expectEqual(21016, profile.earned(id));
+    }
+    for ([_]Id{ .profit10, .profit50, .profit200 }, [_]u32{ 10000, 50000, 200000 }) |id, n| {
+        var totals: @import("../economy/finance.zig").Totals = .{};
+        totals.record(.{ .category = .tickets, .amount = n - 1 });
+        book.history.append(.{ .day = book.day, .cash = book.cash, .debt = 0, .fee = 300, .peak = 0, .totals = totals });
+        profile.survey(&s, 21017);
+        try t.expectEqual(0, profile.earned(id));
+        totals.record(.{ .category = .tickets, .amount = 1 });
+        book.history.append(.{ .day = book.day + 1, .cash = book.cash, .debt = 0, .fee = 300, .peak = 0, .totals = totals });
+        profile.survey(&s, 21018);
+        try t.expectEqual(21018, profile.earned(id));
+    }
+    for ([_]Id{ .rating4, .rating45 }, [_]f64{ 0.8, 0.9 }) |id, n| {
+        stats.recent_rating = n;
+        stats.recent_count = 49;
+        profile.survey(&s, 21019);
+        try t.expectEqual(0, profile.earned(id));
+        stats.recent_count += 1;
+        profile.survey(&s, 21020);
+        try t.expectEqual(21020, profile.earned(id));
+    }
+    s.progress.completed = (1 << std.enums.values(@import("progress.zig").Goal).len) - 1;
+    s.owner.mode = .fly;
+    profile.survey(&s, 21021);
+    try t.expectEqual(21021, profile.earned(.goals));
+    try t.expectEqual(21021, profile.earned(.pilot));
+    s.scenario = .{ .id = .apex, .status = .won };
+    profile.survey(&s, 21022);
+    try t.expectEqual(21022, profile.earned(.exercise));
+    try t.expectEqual(catalog.len - 1, profile.count());
+    try t.expectEqual(0, profile.earned(.moby));
+}

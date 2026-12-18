@@ -419,3 +419,57 @@ pub fn reference(index: usize) ?Text {
     const model = if (brain) |*m| m else return null;
     return if (index < model.head.tests.len) model.head.tests[index].q else null;
 }
+
+// A rushed price question can omit the vowels in a building name. Restrict
+// this fallback to unique, multiword labels after ordinary name resolution.
+fn skeleton(words: []const Text, out: *[40]u8) ?Text {
+    if (words.len < 2) return null;
+    var n: usize = 0;
+    for (words, 0..) |word, i| {
+        if (n + word.len + @as(usize, @intFromBool(i > 0)) > out.len) return null;
+        if (i != 0) {
+            out[n] = ' ';
+            n += 1;
+        }
+        for (word) |letter| {
+            if (std.mem.findScalar(u8, "aeiou", letter) != null) continue;
+            out[n] = letter;
+            n += 1;
+        }
+    }
+    if (n < 6) return null;
+    return out[0..n];
+}
+
+pub fn priceAlias(text: Text, data: *const @import("../../integration/catalog.zig").Data) ?Text {
+    var raw = Analysis{};
+    raw.split(text);
+    var tokens: [24]Text = undefined;
+    var n: usize = 0;
+    outer: for (raw.all()) |word| {
+        for ([_]Text{ "the", "a", "an", "our", "my", "please", "dave", "any" }) |filler| {
+            if (std.mem.eql(u8, filler, word)) continue :outer;
+        }
+        if (n == tokens.len) return null;
+        tokens[n] = word;
+        n += 1;
+    }
+    if (n < 5) return null;
+    const start: usize = if (std.mem.eql(u8, tokens[0], "how") and std.mem.eql(u8, tokens[1], "much")) 3 else if (std.mem.eql(u8, tokens[0], "what") and std.mem.eql(u8, tokens[1], "does")) 2 else return null;
+    const verb = tokens[start - 1];
+    if (std.mem.eql(u8, tokens[n - 1], "cost")) n -= 1 else if (std.mem.eql(u8, verb, "does")) return null;
+    if (!std.mem.eql(u8, verb, "does") and !std.mem.eql(u8, verb, "for") and !std.mem.eql(u8, verb, "is")) return null;
+    var key: [40]u8 = undefined;
+    const short = skeleton(tokens[start..n], &key) orelse return null;
+    var found: ?Text = null;
+    for (data.buildings) |b| {
+        if (b.hidden) continue;
+        var label = Analysis{};
+        label.split(b.name);
+        var buf: [40]u8 = undefined;
+        if (!std.mem.eql(u8, short, skeleton(label.all(), &buf) orelse continue)) continue;
+        if (found != null) return null;
+        found = b.id;
+    }
+    return found;
+}

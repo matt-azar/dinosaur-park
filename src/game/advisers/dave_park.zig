@@ -312,6 +312,7 @@ fn nearest(s: *const Sim, q: advice.Ask, e: *Exchange, i: ?u16) void {
         name = lot.definition(data).name;
     }
     if (e.intent == .security) {
+        if (i == null) e.add("We employ {d} guards. A staffed Security Post deters theft near busy businesses. ", .{economy.projected(s).filled.get(.security)});
         const totals = &s.ops.services.totals;
         e.add("{d} of {d} {s} entrances are within 70 tiles of a staffed guard post. We recorded {d} thefts costing ${d} and prevented {d}.", .{ guard, built, if (i == null) @as(Text, "building") else name, totals.thefts, totals.losses, totals.prevented });
         if (guard < built) e.add(" Place a Security Post near a busy shop, restaurant or hotel.", .{});
@@ -328,6 +329,7 @@ fn nearest(s: *const Sim, q: advice.Ask, e: *Exchange, i: ?u16) void {
             if (!inside) return;
         }
         e.add("In walk mode approach the entrance and use the doorway prompt. Walk back to the door to leave.", .{});
+        if (q.labels) |k| e.add(" Press {s} when the exit prompt appears.", .{k.use});
         return;
     }
     if (e.intent == .broken) {
@@ -432,7 +434,7 @@ pub fn answer(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) vo
         return quote(s, e);
     }
     if (i != null and a.any("where nearest closest many have built location find show")) e.intent = .buildings;
-    if (a.any("patrol guard guards covered theft security") and e.intent != .staff and e.intent != .how_fences and e.intent != .fences) e.intent = .security;
+    if (a.any("patrol guard guards covered theft security") and e.intent != .buildings and e.intent != .staff and e.intent != .how_fences and e.intent != .fences) e.intent = .security;
     if (a.any("enter inside interior indoors")) e.intent = .interiors;
     switch (e.intent) {
         .prices => if (i) |idx| prices(s, e, idx) else fees(s, e),
@@ -446,7 +448,15 @@ pub fn answer(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) vo
             const bill = economy.projected(s);
             e.add("We have {d} bus stops, {d} depots and {d} drivers. There have been {d} boardings, {d} staff trips and {d} missed stops. Link stops by road, leave room for turns and provide a path at each stop.", .{ s.buildings.count(data, .bus_stop, s.time.tick), s.buildings.count(data, .bus_depot, s.time.tick), bill.filled.get(.bus_depot), ops.boardings, ops.bus_staff, ops.missed });
         },
-        .building_info => if (i) |idx| describe(s, e, idx) else e.add("Name a building for its price, upkeep or use. I can also find the nearest one.", .{}),
+        .building_info => {
+            if (a.has("park") and a.any("close shut reopen")) {
+                e.panel = .report;
+                if (@import("../missions/story.zig").shut(s)) return e.add("The park stays closed until Moby is dealt with. Check Goals for the next step.", .{});
+                if (a.has("reopen")) return e.add("Use Park & Tickets to open the gates once you have a headquarters, a finished entrance and a dinosaur safely on exhibit.", .{});
+                return e.add("Close the park in Park & Tickets. New arrivals stop, day visitors head home and hotel guests stay.", .{});
+            }
+            if (i) |idx| describe(s, e, idx) else e.add("Name a building for its price, upkeep or use. I can also find the nearest one.", .{});
+        },
         else => nearest(s, q, e, i),
     }
 }

@@ -230,5 +230,70 @@
 		print("PROBE choice speed=",speed," rearmed=",rearmed," stage=",docs.stage)
 		check.call("confirmation",rearmed and docs.stage==3)
 		box.free()
+	var ev := Game.events
+	var awards := Achievements
+	awards.start_test()
+	check.call("secret",awards.title_of(awards.roster[-1])=="???")
+	map.entrance_cell=Vector2i(35,20)
+	check.call("opening",ev._is_met("open"))
+	BuildTool.spawn_building("park_hq",LANDING+Vector2i(18,12))
+	check.call("first research",ev._is_met("first_dino") and ev._is_met("tech1") and ev._is_met("expedition"))
+	for spec_id: String in Game.SPECIES:
+		if spec_id=="stegosaurus":
+			continue
+		var sample := BuildTool.spawn_dino(spec_id,map.nearest_walkable(LANDING),1.0,1.0)
+		sample.loose=false
+		sample.pen_hidden=false
+		var count_shown := Game.species_on_show(true).size()
+		check.call("visible "+spec_id,ev._is_met("species3")== (count_shown>=3) and ev._is_met("species6")== (count_shown>=6))
+	specimen.loose=true
+	check.call("loose",not ev._is_met("species_all") and not r.sell_problem(specimen).is_empty())
+	specimen.loose=false
+	specimen.carried=true
+	check.call("carried",not r.sell_problem(specimen).is_empty())
+	specimen.carried=false
+	specimen.dead=true
+	check.call("dead",not r.sell_problem(specimen).is_empty())
+	specimen.dead=false
+	specimen.pen_hidden=true
+	check.call("holding",not ev._is_met("species_all"))
+	specimen.pen_hidden=false
+	check.call("visible roster",ev._is_met("species_all") and r.sell_problem(specimen).is_empty())
+	for d in Game.dinosaurs:
+		d.hatched=false
+	awards._survey()
+	check.call("founders",awards.has("all_species") and awards.has("hq") and awards.has("open"))
+	for d in Game.dinosaurs:
+		var species_key: String="species_"+d.species
+		check.call("founder "+species_key,not awards.has(species_key))
+		d.hatched=true
+		awards._survey()
+		check.call("medal "+species_key,awards.has(species_key))
+	Game.visitors.clear()
+	for i in range(1,601):
+		Game.visitors.append(guest)
+		if i in [29,30,99,100,299,300,599,600]:
+			awards._survey()
+			check.call("visitor "+str(i),ev._is_met("guests30")== (i>=30) and ev._is_met("guests100")== (i>=100) and awards.has("guests100")== (i>=100) and awards.has("guests300")== (i>=300) and awards.has("guests600")== (i>=600))
+	for observed_day in [29,30,99,100]:
+		Game.day=observed_day
+		awards._survey()
+		check.call("day "+str(observed_day),awards.has("day30")== (observed_day>=30) and awards.has("day100")== (observed_day>=100))
+	for profit in [9999,10000,49999,50000,199999,200000]:
+		Game.last_profit=profit
+		awards._survey()
+		check.call("profit "+str(profit),ev._is_met("profit5k")== (profit>=10000) and awards.has("profit10")== (profit>=10000) and awards.has("profit50")== (profit>=50000) and awards.has("profit200")== (profit>=200000))
+	for n in range(41,51):
+		Game.record_feedback(1.0,{},[])
+		awards._survey()
+		check.call("review "+str(n),awards.has("rating4")== (n>=50) and awards.has("rating45")== (n>=50))
+	var reward_cash:=Game.money
+	ev._check_objectives()
+	awards._survey()
+	var all_rewards:=Game.money-reward_cash
+	ev._check_objectives()
+	check.call("objectives",awards.has("goals") and ev.completed.size()==12 and Game.money-reward_cash==all_rewards)
+	print("PROBE objectives=",ev.completed.size()," medals=",awards.count()," rewards=",all_rewards," visitors=",Game.visitors.size()," reviews=",Game.feedback.size())
+	Game.visitors.clear()
 	print("RESEARCH STORY PROBE ", "PASS" if failures.is_empty() else failures)
 	get_tree().quit()

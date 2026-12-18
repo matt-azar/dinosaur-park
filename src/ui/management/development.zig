@@ -132,7 +132,6 @@ pub fn activate(scene: anytype, action: Action) !void {
         .incubate => |i| {
             if (i >= data.species.len) return error.UnknownSpecies;
             try s.submit(.{ .incubate = .{ .species = data.species[i].id } });
-            ui.message("Incubating. Release or sell the hatchling when ready.");
         },
         .hatchery => |i| {
             state.egg = i;
@@ -159,7 +158,6 @@ pub fn activate(scene: anytype, action: Action) !void {
                     try s.submit(.{ .sell_hatchling = .{ .species = data.species[i].id } });
                 },
             }
-            ui.message("Sale recorded in Finances.");
         },
         .cancel => {},
         .spay => |h| {

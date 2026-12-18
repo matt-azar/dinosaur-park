@@ -4,6 +4,8 @@ test {
     _ = @import("../ui/management/paleo.zig");
     _ = @import("../ui/management/counsel.zig");
     _ = @import("../presentation/story.zig");
+    _ = @import("../game/buildings/rooms.zig");
+    _ = @import("../game/player/conversation.zig");
     _ = @import("../game/progression/achievements.zig");
     _ = @import("../game/progression/progress.zig");
     _ = @import("../game/missions/story.zig");
@@ -20,7 +22,10 @@ test {
     _ = @import("../presentation/audio/scene.zig");
     // The regular unit build uses the browser event adapter. The native
     // sound check also opens the SDL dummy device with the real cue bank.
-    if (@hasDecl(@import("sdl"), "SDL_InitSubSystem")) _ = @import("audio_test.zig");
+    if (@hasDecl(@import("sdl"), "SDL_InitSubSystem")) {
+        _ = @import("audio_test.zig");
+        _ = @import("research_ui_test.zig");
+    }
     _ = @import("../presentation/rendering/land_paint.zig");
     _ = @import("../ui/hud/minimap.zig");
     _ = @import("../ui/management/preferences.zig");

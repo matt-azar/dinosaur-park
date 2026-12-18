@@ -7,6 +7,7 @@ const hud = @import("hud.zig");
 const advice = @import("../../game/advisers/advisers.zig");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const Text = []const u8;
+const amounts = @import("../management/counsel.zig").amounts;
 const Rect = clay.Rect;
 const Card = advice.Card;
 const teal = 0x1e4a48;
@@ -218,7 +219,8 @@ fn paint(c: hud.Canvas, item: *const Card, box: Rect, open: bool) !void {
     if (!open) return;
     try c.text(text.x, text.y + 1, who, 10, 0x5d5548);
     var b = @import("../management/counsel.zig").Body{ .c = c, .x = box.x + 13, .y = box.y + 54, .w = box.w - 26, .hi = box.y + box.h };
-    try b.paragraph(0, b.w, item.line.text(), 12, 18, ink);
+    var message: [604]u8 = undefined;
+    try b.paragraph(0, b.w, amounts(item.line.text(), &message), 12, 18, ink);
     var buttons: [3]Rect = undefined;
     const act = item.action != .none;
     const show = item.target.kind != .none;
@@ -228,7 +230,8 @@ fn paint(c: hud.Canvas, item: *const Card, box: Rect, open: bool) !void {
     for (buttons[0..n], 0..) |r, i| {
         if (act and i == 0) {
             var buf: [80]u8 = undefined;
-            const label = if (item.cost > 0 and item.action != .build) try std.fmt.bufPrint(&buf, "{s}  ${d}", .{ item.action.label(), item.cost }) else item.action.label();
+            var price: [28]u8 = undefined;
+            const label = if (item.cost > 0 and item.action != .build) try std.fmt.bufPrint(&buf, "{s}  {s}", .{ item.action.label(), hud.dollars(&price, item.cost) }) else item.action.label();
             try c.button(r.x, r.y, r.w, r.h, label, .{ .counsel = .{ .accept = @import("../management/counsel.zig").Offer.from(item) } }, true);
         } else if (i + 1 == n) {
             try c.button(r.x, r.y, r.w, r.h, "Dismiss", .{ .counsel = .{ .dismiss = item.id() } }, false);
@@ -267,7 +270,8 @@ pub fn draw(c: hud.Canvas, s: *const Sim) !void {
         if (closed.y < 62) break;
         const full_w: f32 = 372;
         var b = @import("../management/counsel.zig").Body{ .w = full_w - 26 };
-        try b.paragraph(0, b.w, item.line.text(), 12, 18, ink);
+        var message: [604]u8 = undefined;
+        try b.paragraph(0, b.w, amounts(item.line.text(), &message), 12, 18, ink);
         const height = 104 + b.y;
         const foot = if (max_width >= full_w) bottom else @min(bottom, c.height - 65);
         const r = Rect{ .x = if (foot - height < roof) @max(12, dock) else 12, .y = foot - height, .w = full_w, .h = height };

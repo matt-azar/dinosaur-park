@@ -256,12 +256,55 @@ const Row = struct {
     }
 };
 
+// Reformat amounts at display time, including plain-dollar quotations saved
+// by older versions. The same text must be measured and drawn on hover.
+pub fn amounts(text: Text, buf: []u8) Text {
+    if (std.mem.findScalar(u8, text, '$') == null) return text;
+    var written: usize = 0;
+    var cursor: usize = 0;
+    while (cursor < text.len) {
+        if (written >= buf.len) return text;
+        const next = text[cursor];
+        cursor += 1;
+        buf[written] = next;
+        written += 1;
+        if (next != '$') continue;
+        if (cursor < text.len and text[cursor] == '-') {
+            if (written >= buf.len) return text;
+            buf[written] = '-';
+            written += 1;
+            cursor += 1;
+        }
+        var end = cursor;
+        while (end < text.len and std.ascii.isDigit(text[end])) end += 1;
+        const start = cursor;
+        while (cursor < end) : (cursor += 1) {
+            if (written + 1 >= buf.len) return text;
+            if (cursor > start and (end - cursor) % 3 == 0) {
+                buf[written] = ',';
+                written += 1;
+            }
+            buf[written] = text[cursor];
+            written += 1;
+        }
+    }
+    return buf[0..written];
+}
+
+test "research-story adviser amounts keep every dollar on cards, saved replies and active buttons" {
+    var buf: [128]u8 = undefined;
+    const text = "Spend $1000000 or $1500. Profit $-12800. We need $10,000 in reserve.";
+    try std.testing.expectEqualStrings("Spend $1,000,000 or $1,500. Profit $-12,800. We need $10,000 in reserve.", amounts(text, &buf));
+    try std.testing.expectEqualStrings(text, amounts(text, buf[0..8]));
+}
+
 fn actions(b: *Body, intent: Intent, target: advice.Target, panel: ?advice.Panel, item: ?*const advice.Card, dismiss: bool) !void {
     var r = Row{ .b = b, .end = b.w - if (dismiss) @as(f32, 91) else 10 };
     if (item) |card| {
         var buf: [80]u8 = undefined;
+        var price: [28]u8 = undefined;
         const label = switch (card.action) {
-            .repair, .upgrade, .fence_repair, .campaign, .mascot, .launch, .incubate => try print(&buf, "{s}    ${d}{s}", .{ card.action.label(), card.cost, if (card.action == .campaign) @as(Text, "/day") else "" }),
+            .repair, .upgrade, .fence_repair, .campaign, .mascot, .launch, .incubate => try print(&buf, "{s}    {s}{s}", .{ card.action.label(), hud.dollars(&price, card.cost), if (card.action == .campaign) @as(Text, "/day") else "" }),
             else => card.action.label(),
         };
         try r.choice(label, .{ .counsel = .{ .accept = Offer.from(card) } }, true);
@@ -297,7 +340,8 @@ fn tips(b: *Body, survey: *const advice.List) !void {
         b.y += 6;
         try b.label(10, b.y, priority, 10, color);
         b.y += 22;
-        try b.paragraph(10, b.w - 20, item.line.text(), 10, 22, ink);
+        var message: [604]u8 = undefined;
+        try b.paragraph(10, b.w - 20, amounts(item.line.text(), &message), 10, 22, ink);
         b.y += 5;
         try actions(b, .other, item.target, null, item, true);
         if (b.c) |c| {
@@ -313,7 +357,8 @@ fn tips(b: *Body, survey: *const advice.List) !void {
 fn answer(b: *Body, e: *const advice.Exchange, color: u32) !void {
     const speaker: Text = if (e.role == .dave) "Dave: " else "Paula: ";
     const left = font.measure(speaker, 10, .sans);
-    var rest = e.answer.text();
+    var message: [2048]u8 = undefined;
+    var rest = amounts(e.answer.text(), &message);
     if (b.c) |c| try b.label(0, b.y, speaker, 10, if (c.window != null) office_blue else adviser_green);
     try b.label(left, b.y, line(&rest, b.w - left, 10), 10, color);
     b.y += 22;

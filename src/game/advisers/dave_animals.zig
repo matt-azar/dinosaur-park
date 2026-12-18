@@ -206,6 +206,15 @@ fn individual(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
         animalLabel(e, species, d, w);
         if (d.has(sp.DEAD)) {
             e.add(" has died.", .{});
+        } else if (sterilization(a)) {
+            e.intent = .breeding;
+            if (w.sterile) {
+                e.add(" has already been sterilized and cannot breed.", .{});
+            } else if (w.spay_wanted) {
+                e.add(" is already waiting for a ranger.", .{});
+            } else {
+                e.add(" can be sterilized permanently. Choose {s} in Dinosaurs. Ranger treatment costs ${d}.", .{ if (d.has(sp.MALE)) @as(Text, "Neuter") else "Spay", wildlife.spayPrice(data, w.species) });
+            }
         } else if (a.any("pen enclosure space fencing fence cover habitat")) {
             e.intent = .how_care;
             pen(s, e, i, species);
@@ -314,14 +323,23 @@ fn compare(s: *const Sim, a: *const Analysis, e: *Exchange) void {
         for (herd.kernel.d_live, 0..) |live, i| {
             if (live != 0 and herd.plans[i].wild.species == idx and !herd.kernel.dinoRow(i).has(sp.DEAD)) residents += 1;
         }
-        if (together or a.any("space pen enclosure fences habitat group social fencing")) {
+        if (a.any("alone lonely solitary itself themselves companions company social")) {
+            const min = animal.social[0];
+            if (min == 1) {
+                e.add("{s} can live alone. ", .{animal.name});
+            } else e.add("A lone {s} needs company. ", .{animal.name});
+            e.add("Keep {d} to {d} of its kind together. We have {d} in the park. ", .{ min, animal.social[1], residents });
+        } else if (together or a.any("space pen enclosure fences habitat group fencing")) {
             room += @as(u64, animal.space) * @max(topic.qty, animal.social[0]);
             carnivore = carnivore or animal.diet == .carnivore;
             habitat(e, animal, topic.qty);
-        } else if (a.any("eat eats diet feed feeders food feeding kg")) {
+        } else if (e.intent == .how_care or a.any("eat eats diet feed feeders food feeding kg")) {
+            if (!a.any("eat eats diet feed feeders food feeding kg")) habitat(e, animal, topic.qty);
             const kg = @as(f64, animal.food) * @as(f64, @floatFromInt(topic.qty));
-            e.add("An adult {s} needs about {d:.1} kg a day. {d} need {d:.1} kg a day. ", .{ animal.name, animal.food, topic.qty, kg });
-            if (animal.diet == .herbivore) e.add("Grass and browse help. One herbivore feeder covers 400 kg daily. Aim for {d:.0} for the full ration. ", .{@ceil(kg / 400)}) else e.add("A carnivore feeder supplies live prey. Allow open ground beside it. ", .{});
+            e.add("An adult {s} needs about {d:.0} kg a day. ", .{ animal.name, animal.food });
+            if (topic.qty > 1) e.add("{d} need {d:.0} kg a day. ", .{ topic.qty, kg });
+            if (animal.diet == .herbivore) e.add("Grass and browse help. One Herbivore Feeder covers 400 kg daily. Aim for {d:.0} for the full ration. ", .{@ceil(kg / 400)}) else e.add("A Livestock Feeder supplies live prey. Allow open ground beside it. ", .{});
+            if (animal.aquatic or animal.fisher) e.add("It can also catch fish {s}. Crowded ponds can run low. ", .{if (animal.fisher) @as(Text, "from the bank") else "in its pool"});
         } else if (a.any("live lifespan long age old")) {
             for (rules.profiles) |p| {
                 if (!eq(u8, animal.model, p.model)) continue;
@@ -339,14 +357,26 @@ fn compare(s: *const Sim, a: *const Analysis, e: *Exchange) void {
             if (e.topics[1] == null) e.add("{s}", .{animal.desc});
         }
     }
-    if (together) e.add("{s}", .{if (carnivore) @as(Text, "Keep predators separate. They may hunt other species.") else "These herbivores can share a pen."});
+    if (together) e.add("{s}", .{if (carnivore) @as(Text, "Keep them apart. Predators may hunt other species.") else "These herbivores can share a pen."});
     if (together and !carnivore) e.add(" Allow at least {d} tiles altogether.", .{room});
+}
+
+pub fn sterilization(a: *const Analysis) bool {
+    return a.any("spay spayed spaying neuter neutered neutering sterile sterilize sterilization");
 }
 
 fn brood(s: *const Sim, a: *const Analysis, e: *Exchange) void {
     const herd = &s.population.?.herd;
     const data = s.catalog.?.data();
     const key = if (e.topic(.species)) |t| t.key.text() else null;
+    if (sterilization(a)) {
+        e.add("In Dinosaurs, choose Spay for a female or Neuter for a male. A ranger performs the procedure and it is permanent.", .{});
+        if (key) |name| {
+            const i = @import("../dinosaurs/hatch.zig").speciesIndex(data, name) catch return;
+            e.add(" For {s} it costs ${d}.", .{ data.species[i].name, wildlife.spayPrice(data, i) });
+        }
+        return;
+    }
     var females: u32 = 0;
     var males: u32 = 0;
     var first: ?usize = null;

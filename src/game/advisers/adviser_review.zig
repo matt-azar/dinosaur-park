@@ -335,8 +335,11 @@ fn science(s: *const Simulation, l: *List) void {
         const faster = labs < @import("content").rules.study_labs_max and std.mem.findScalar(bool, state.r.studied, false) != null;
         if ((faster or waiting >= 4 * labs) and cash >= @as(i64, @intCast(2 * cost)) + reserve) {
             var buf: [148]u8 = undefined;
-            const reason = if (faster)
-                std.fmt.bufPrint(&buf, "{d} fossils are waiting. Another lab would speed up studies by {d:.0}%.", .{ waiting, 100 * (research.studyRate(labs + 1) / research.studyRate(labs) - 1) }) catch unreachable
+            const speedup = 100 * (research.studyRate(labs + 1) / research.studyRate(labs) - 1);
+            const reason = if (faster and waiting == 0)
+                std.fmt.bufPrint(&buf, "Another lab would speed up studies by {d:.0}%.", .{speedup}) catch unreachable
+            else if (faster)
+                std.fmt.bufPrint(&buf, "{d} {s} waiting. Another lab would speed up studies by {d:.0}%.", .{ waiting, if (waiting == 1) @as(Text, "fossil is") else "fossils are", speedup }) catch unreachable
             else
                 std.fmt.bufPrint(&buf, "{d} fossils are waiting. Another lab would help clear the backlog.", .{waiting}) catch unreachable;
             suggest(s, l, .lab, "fossil_lab", 1, reason);

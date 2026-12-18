@@ -278,7 +278,32 @@ pub fn answer(s: *const Sim, a: *const Analysis, e: *Exchange) void {
     if (site != null or e.intent == .digs or (key != null and a.any("where dig bones site sites"))) return digs(s, e, site, key);
     const species: ?usize = if (key) |id| @import("../dinosaurs/hatch.zig").speciesIndex(data, id) catch null else null;
     if (a.any("waiting incubating hatchlings release babies") or (a.any("eggs") and a.any("ready when status how") and !a.any("cost afford expensive"))) return report(s, e, species);
-    if (species) |i| return genome(s, e, i, e.topic(.species).?.qty);
+    if (species) |i| {
+        var sum: i128 = 0;
+        var count: usize = 0;
+        for (&e.topics) |*maybe| {
+            const t = if (maybe.*) |*value| value else continue;
+            if (t.kind != .species) continue;
+            const animal = data.speciesById(t.key.text()) orelse continue;
+            sum += @as(i128, animal.cost) * t.qty;
+            count += 1;
+        }
+        if (count < 2) return genome(s, e, i, e.topic(.species).?.qty);
+        for (&e.topics) |*maybe| {
+            const t = if (maybe.*) |*value| value else continue;
+            if (t.kind != .species) continue;
+            const j = @import("../dinosaurs/hatch.zig").speciesIndex(data, t.key.text()) catch continue;
+            const animal = data.species[j];
+            e.add("{d} × {s} at ${d} each comes to ${d}. ", .{ t.qty, animal.name, animal.cost, @as(i128, animal.cost) * t.qty });
+            s.research.?.canHatch(data, j) catch {
+                e.add("Complete its research before hatching. ", .{});
+            };
+        }
+        const cash: i128 = s.economy.?.cash;
+        e.add("The eggs cost ${d} in total. ", .{sum});
+        if (cash < sum) e.add("We're ${d} short.", .{sum - cash}) else e.add("We'd have ${d} left.", .{cash - sum});
+        return;
+    }
     if (e.intent == .unlock or (b != null and !eq(u8, b.?, "fossil_lab") and !eq(u8, b.?, "hatchery"))) return project(s, e, null, b);
     if (e.intent == .how_newdinos or a.any("hatch incubate hatching")) return starter(s, a, e);
     firstSteps(s, e);

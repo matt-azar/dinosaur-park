@@ -118,6 +118,12 @@ pub fn advance(s: *Simulation) !void {
     for (s.catalog.?.data().objectives) |o| {
         const g = std.meta.stringToEnum(Goal, o.id) orelse continue;
         if (s.progress.done(g) or !report.measure(s, g).met()) continue;
+        // The first entrance already announces the opening. A zero-dollar
+        // objective still counts toward the full set without a second alert.
+        if (o.reward == 0) {
+            s.progress.completed |= bit(g);
+            continue;
+        }
         const line = Line{ .category = .rewards, .amount = o.reward };
         try s.economy.?.check(line);
         s.progress.completed |= bit(g);
@@ -141,4 +147,74 @@ pub fn inspect(s: *const Simulation, w: *Writer) !void {
 test "saved Goal ordinals" {
     try flags.expectOrder(Goal, "open first_dino guests30 guests100 expedition tech1 species3 species6 species_all" ++
         " rating3 rating45 profit5k");
+}
+
+test "research-story all twelve objective boundaries and one-time awards" {
+    const t = std.testing;
+    var p = try @import("../research/program_test.zig").Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    var report = Report{};
+    const goals = std.enums.values(Goal);
+    var all: u16 = 0;
+    for (goals) |g| {
+        const initial = report.measure(s, g);
+        switch (g) {
+            .open => {},
+            .first_dino => report.alive = 0,
+            .guests30, .guests100 => s.visits.stats.admissions = @as(u32, @intFromFloat(initial.target)) - 1,
+            .expedition => s.research.?.r.completed = 0,
+            .tech1 => report.developed = false,
+            .species3, .species6, .species_all => report.species = @as(u16, @intFromFloat(initial.target)) - 1,
+            .rating3, .rating45 => {
+                s.visits.stats.recent_count = if (g == .rating3) 20 else 40;
+                s.visits.stats.recent_rating = (initial.target - 0.01) / 5;
+                try t.expect(!report.measure(s, g).met());
+                s.visits.stats.recent_rating = initial.target / 5;
+                s.visits.stats.recent_count -= 1;
+            },
+            .profit5k => {
+                s.economy.?.day = 2;
+                s.economy.?.history.append(.{ .day = 1, .cash = 250000, .debt = 0, .fee = 300, .peak = 0, .totals = .{} });
+                s.economy.?.history.entries[0].totals.record(.{ .category = .tickets, .amount = 9999 });
+            },
+        }
+        try t.expect(!report.measure(s, g).met());
+        switch (g) {
+            .open => try p.place("entrance"),
+            .first_dino => report.alive += 1,
+            .guests30, .guests100 => s.visits.stats.admissions += 1,
+            .expedition => s.research.?.r.completed += 1,
+            .tech1 => report.developed = true,
+            .species3, .species6, .species_all => report.species += 1,
+            .rating3, .rating45 => s.visits.stats.recent_count += 1,
+            .profit5k => s.economy.?.history.entries[0].totals.record(.{ .category = .tickets, .amount = 1 }),
+        }
+        try t.expect(report.measure(s, g).met());
+        all |= bit(g);
+    }
+    try t.expectEqual(mask, all);
+    s.research.?.r.unlocked[0] = true;
+    s.time.tick += (2 * HZ) - s.time.tick % (2 * HZ);
+    const cash = s.economy.?.cash;
+    try advance(s);
+    var count: u8 = 0;
+    var sum: i64 = 0;
+    while (s.events.pop()) |e| if (e.kind == .objective) {
+        try t.expect(e.value > 0);
+        count += 1;
+        sum += e.value;
+    };
+    try t.expectEqual(7, count);
+    try t.expect(s.progress.done(.open));
+    try t.expectEqual(cash + sum, s.economy.?.cash);
+    var saved = std.Io.Writer.Allocating.init(t.allocator);
+    defer saved.deinit();
+    try s.progress.write(&saved.writer);
+    s.progress = try State.restore(t.allocator, saved.written(), true);
+    s.time.tick += 2 * HZ;
+    try advance(s);
+    try t.expectEqual(count + 1, @popCount(s.progress.completed));
+    try t.expectEqual(cash + sum, s.economy.?.cash);
+    try t.expect(s.events.pop() == null);
 }

@@ -897,7 +897,6 @@ pub const Scene = struct {
             if (mode == .hatch and tools.release_only) {
                 self.overviewMode();
                 self.ui.panel = .dinosaurs;
-                self.ui.message("Hatchling released. Select its name to follow.");
                 return;
             }
             if (mode == .demolish) return self.overviewMode();
@@ -2065,6 +2064,7 @@ pub const Scene = struct {
             .panel => |panel| {
                 const dest: hud.Action = switch (panel) {
                     .manager => .advice,
+                    .report => .report,
                     .marketing => .marketing,
                     .paleo => .paleo,
                     .finance => .{ .key = 'f' },

@@ -1,0 +1,158 @@
+//! Native CPU interactions. The main Scene's command dispatcher references
+//! the SDL audio bridge, even with no renderer or window open.
+const std = @import("std");
+const park = @import("park");
+const dev = @import("../ui/management/development.zig");
+
+test "research-story release, cancellation and confirmation use the same live hatchling" {
+    const t = std.testing;
+    const p = try @import("../game/missions/story_comparison_test.zig").opened();
+    defer park.world.shutdown();
+    var session = @import("../presentation/platform/session.zig").Session{ .source = p.bytes, .world = p.sim };
+    defer session.deinit();
+    const s = &session.world;
+    var scene = @import("../view.zig").Scene{
+        .active = true,
+        .world = s,
+        .session = &session,
+        .window = null,
+        .io = t.io,
+        .orbit = @import("../presentation/rendering/camera.zig").Orbit.home(s, 256),
+        .renderer = undefined,
+        .width = 900,
+        .height = 580,
+        .mesh = @import("../presentation/rendering/mesh.zig").Mesh.init(t.allocator),
+    };
+    defer scene.mesh.deinit();
+    const cash = s.economy.?.cash;
+    const total = s.economy.?.today.get(.sales);
+    const i: u8 = @intCast(try @import("../game/dinosaurs/hatch.zig").speciesIndex(s.catalog.?.data(), "stegosaurus"));
+    s.research.?.r.species[i].genome = 0.5004;
+    s.buildings.waiting[i] = 2;
+    const place: dev.Action = .{ .place = i };
+    _ = try scene.activate(.{ .dev = place });
+    try t.expect(scene.tools.?.release_only and scene.tools.?.species == i);
+    _ = try scene.activate(.close);
+    try t.expect(scene.tools == null);
+    try t.expectEqual(2, s.buildings.waiting[i]);
+    _ = try scene.activate(.{ .dev = place });
+    const tools = &scene.tools.?;
+    try t.expectError(error.HatchSiteBlocked, tools.apply(s, 0, 0));
+    try t.expectEqual(2, s.buildings.waiting[i]);
+    s.events.clear();
+    try t.expect(try tools.apply(s, 66, 38));
+    try t.expectEqual(1, s.buildings.waiting[i]);
+    const h = while (s.events.pop()) |e| {
+        if (e.kind == .hatchling_released) break e.subject.?;
+    } else return error.MissingRelease;
+    const herd = &s.population.?.herd;
+    try t.expectEqual(i, herd.plans[h.index].wild.species);
+    try t.expectEqual(0.5004, herd.plans[h.index].wild.genome);
+    try t.expectEqual(cash, s.economy.?.cash);
+
+    const sell: dev.Action = .{ .sell = .{ .baby = i } };
+    try dev.activate(&scene, sell);
+    try t.expect(scene.ui.dev.sale != null);
+    try dev.activate(&scene, .cancel);
+    try t.expect(scene.ui.dev.sale == null);
+    try t.expectEqual(cash, s.economy.?.cash);
+    try dev.activate(&scene, sell);
+    try dev.activate(&scene, sell);
+    try t.expectEqual(cash + 1100, s.economy.?.cash);
+    try t.expectEqual(0, s.buildings.waiting[i]);
+    try t.expectError(error.NoHatchlingReady, tools.apply(s, 66, 40));
+
+    const live: dev.Action = .{ .sell = .{ .animal = h } };
+    const d = herd.kernel.dinoRow(h.index);
+    const initial = d.flags;
+    for ([_]u32{ park.spatial.DEAD, park.spatial.CARRIED }) |mask| {
+        try dev.activate(&scene, live);
+        d.flags = @floatFromInt(mask);
+        try t.expectError(error.UnsaleableDinosaur, dev.activate(&scene, live));
+        d.flags = initial;
+    }
+    const pos = park.world.get().map.cellCenter(47, 35);
+    const prior = .{ d.x, d.z };
+    try dev.activate(&scene, live);
+    d.x = pos.x;
+    d.z = pos.z;
+    try t.expectError(error.UnsaleableDinosaur, dev.activate(&scene, live));
+    d.x, d.z = prior;
+    try dev.activate(&scene, live);
+    try dev.activate(&scene, .cancel);
+    try t.expect(s.population.?.registry.contains(h));
+    try dev.activate(&scene, live);
+    try dev.activate(&scene, live);
+    try t.expect(!s.population.?.registry.contains(h));
+    try t.expectEqual(cash + 2200, s.economy.?.cash);
+    try t.expectEqual(total + 2200, s.economy.?.today.get(.sales));
+}
+
+test "research-story a seated owner opens every desktop, minimizes the overview and stands" {
+    const t = std.testing;
+    const p = try @import("../game/missions/story_comparison_test.zig").opened();
+    defer park.world.shutdown();
+    var session = @import("../presentation/platform/session.zig").Session{ .source = p.bytes, .world = p.sim };
+    defer session.deinit();
+    const s = &session.world;
+    const rooms = @import("../game/buildings/rooms.zig");
+    const office = @import("../ui/office/office.zig");
+    const workstation = @import("../ui/office/workstation.zig");
+    const hud = @import("../ui/hud/hud.zig");
+    const info = hud.Info{ .guests = s.visits.count(), .dinos = s.population.?.registry.count(.dinosaur), .tick = s.time.tick, .paused = false, .speed = 1, .following = null, .cash = s.economy.?.cash };
+    const hq = for (s.buildings.rows.items) |lot| {
+        if (lot.definition(s.catalog.?.data()).kind == .hq) break lot.id;
+    } else return error.MissingOffice;
+    try rooms.enter(s, hq);
+    var scene = @import("../view.zig").Scene{
+        .active = true,
+        .world = s,
+        .session = &session,
+        .window = null,
+        .io = t.io,
+        .orbit = @import("../presentation/rendering/camera.zig").Orbit.home(s, 256),
+        .renderer = undefined,
+        .width = 1280,
+        .height = 720,
+        .mesh = @import("../presentation/rendering/mesh.zig").Mesh.init(t.allocator),
+    };
+    defer scene.mesh.deinit();
+    const ui = &scene.ui;
+    ui.at_desk = true;
+    _ = try scene.activate(.office);
+    try t.expectEqual(.office, ui.panel);
+    const c = hud.Canvas{ .mesh = &scene.mesh, .width = 1280, .height = 720, .ui = ui };
+    workstation.focus(&scene.orbit, s, c.width / c.height);
+    try workstation.draw(c, s, info, scene.orbit);
+    const size = scene.mesh.vertices.items.len;
+    try t.expect(size > 1000);
+    for (office.windows) |window| {
+        const hit = for (ui.hits[0..ui.used]) |area| {
+            if (std.meta.eql(area.action, window[1])) break area;
+        } else return error.MissingShortcut;
+        const r = hit.rect;
+        try t.expect(r.x > 0 and r.y > 0 and r.x + r.w < c.width and r.y + r.h < c.height);
+        try t.expect(std.meta.eql(window[1], ui.hit(r.x + r.w * 0.5, r.y + r.h * 0.5).?.action));
+    }
+    _ = try scene.activate(.{ .desktop = .overview });
+    try t.expect(ui.desktop.minimized);
+    scene.mesh.clear();
+    ui.used = 0;
+    try workstation.draw(c, s, info, scene.orbit);
+    try t.expect(scene.mesh.vertices.items.len < size);
+    _ = try scene.activate(.{ .desktop = .overview });
+    try t.expect(!ui.desktop.minimized);
+    for (office.windows[0..13]) |window| {
+        errdefer std.debug.print("While opening {s}\n", .{window[0]});
+        _ = try scene.activate(window[1]);
+        try t.expect(ui.at_desk and (ui.panel != .office or ui.show_awards));
+        scene.mesh.clear();
+        ui.used = 0;
+        try workstation.draw(c, s, info, scene.orbit);
+        try t.expect(ui.used > 1 and scene.mesh.vertices.items.len > 300);
+        _ = try scene.activate(.close);
+        try t.expect(ui.at_desk and ui.panel == .office and !ui.show_awards);
+    }
+    _ = try scene.activate(.{ .desktop = .stand });
+    try t.expect(!ui.at_desk and ui.panel == .none and s.owner.mode == .room);
+}

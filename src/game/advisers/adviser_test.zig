@@ -224,3 +224,87 @@ test "research-story Dave gives the goal for each mission and distinguishes rese
     try contains((try p.ask("Where can animals drink in a nature reserve?")).answer.text(), "too salty");
     try contains((try p.ask("Where do I find water in survival?")).answer.text(), "pond");
 }
+
+test "research-story Dave recovers abbreviated prices and totals mixed purchases without selecting a tool" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    s.economy.?.cash = 28123;
+    const short = try p.ask("How much does a vwng twr cost?");
+    try contains(short.answer.text(), "Viewing Tower costs $9000");
+    const towers = try p.ask("Can we afford two viewing towers and a hatchery?");
+    try contains(towers.answer.text(), "$28000");
+    try contains(towers.answer.text(), "$123 left");
+    try t.expect(towers.target.kind == .none);
+    const dinosaurs = try p.ask("How much for two trikes and three raptors?");
+    try t.expectEqual(.paula, dinosaurs.role);
+    try contains(dinosaurs.answer.text(), "$44000");
+    try contains(dinosaurs.answer.text(), "$27000");
+    try contains(dinosaurs.answer.text(), "$71000");
+    try contains(dinosaurs.answer.text(), "$42877 short");
+    try t.expect(dinosaurs.target.kind == .none);
+    try t.expectEqual(28123, s.economy.?.cash);
+    try contains((try p.ask("How much does it cost to move the maintenance workshop?")).answer.text(), "$1250");
+    try contains((try p.ask("How much are giant trees?")).answer.text(), "$150");
+    try contains((try p.ask("How do I put up bollards?")).answer.text(), "$150");
+}
+
+test "research-story Dave keeps the last three exchanges through a reload and resolves chained questions" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    _ = try p.ask("Do we have a viewing tower?");
+    var saved = std.Io.Writer.Allocating.init(t.allocator);
+    defer saved.deinit();
+    try s.advisers.write(&saved.writer);
+    s.advisers = try advice.State.restore(saved.written(), s.catalog.?.data(), s.time.tick);
+    try contains((try p.ask("What does it cost?")).answer.text(), "$9000");
+    try contains((try p.ask("How do I unlock it?")).answer.text(), "Viewing Tower");
+    const changed = try p.ask("And the fossil lab?");
+    errdefer for (&s.advisers.replies) |*row| {
+        if (row.*) |*item| std.debug.print("{s} [{s}] {s}\n", .{ item.question.text(), @tagName(item.intent), item.answer.text() });
+    };
+    try t.expect(changed.intent == .unlock and changed.role == .dave);
+    try contains(changed.answer.text(), "Fossil Lab");
+    try t.expectEqual(3, s.advisers.replies.len);
+    try t.expectEqualStrings("What does it cost?", s.advisers.replies[2].?.question.text());
+    _ = try p.ask("What is a spinosaurus?");
+    try contains((try p.ask("What does it eat?")).answer.text(), "fish");
+    try contains((try p.ask("And the trikes?")).answer.text(), "Herbivore Feeder");
+    try contains((try p.ask("How many do we have?")).answer.text(), "Triceratops");
+    _ = try p.ask("How much cash do we have?");
+    const switched = try p.ask("What does it eat?");
+    try t.expect(switched.topic(.species) == null);
+}
+
+test "research-story Dave distinguishes company, security, guest closure and emergencies" {
+    var p = try Park.init();
+    defer p.deinit();
+    for ([_][2]Text{
+        .{ "How much does it cost to spay a triceratops?", "$1100" },
+        .{ "How much food for 2 raptors?", "6 kg" },
+        .{ "How much food is needed for 5 trikes?", "950 kg" },
+        .{ "Can I keep trikes and raptors together?", "Keep them apart" },
+        .{ "Will a stego get lonely on its own?", "alone" },
+        .{ "What does the Viewing Tower do?", "viewing range" },
+        .{ "How many security posts do we have?", "Security Post" },
+        .{ "How do I get the security guards to do their jobs?", "Security Post" },
+        .{ "How do you recruit more cleaners?", "Cleaning Hut" },
+        .{ "How do I eat as an animal?", "carcass" },
+        .{ "Does pasture grow slower at certain times of year?", "season" },
+    }) |row| {
+        errdefer std.debug.print("Prompt {s}\n", .{row[0]});
+        const reply = try answer(&p.sim, .{ .text = row[0] });
+        try contains(reply.answer.text(), row[1]);
+    }
+    try t.expect((try p.ask("Can you give me some advice?")).intent == .urgent);
+    try t.expect((try p.ask("Do we have an emergency?")).intent == .urgent);
+    try t.expect((try p.ask("Who's on the payroll?")).intent == .staff);
+    try t.expect((try p.ask("Can you tell me which of my dinosaurs are loose?")).intent == .loose);
+    const closing = try p.ask("How do I close the park to guests?");
+    try t.expect(closing.panel == .report);
+    try contains(closing.answer.text(), "Park & Tickets");
+    p.sim.story.flags.rachel = true;
+    p.sim.story.stage = 4;
+    try contains((try p.ask("How do I reopen the park?")).answer.text(), "Moby");
+}

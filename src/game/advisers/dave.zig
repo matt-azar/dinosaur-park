@@ -67,10 +67,15 @@ fn subject(s: *const Simulation, a: *const Analysis, e: *Exchange) void {
             e.include(.building, b.id, 1);
         };
     }
+    if (e.topics[0] == null and (a.has("cost") or a.has("much"))) {
+        if (questions.priceAlias(e.question.text(), s.catalog.?.data())) |id| e.include(.building, id, 1);
+    }
     if (s.advisers.replies[0]) |*previous| {
-        if (e.topics[0] == null and a.any("she shes her he hes him his they their them it its those these that this")) {
+        const count = a.has("many") and a.has("have") and a.rest().len <= 6 and !a.any("guests visitors staff buildings dinosaurs animals");
+        if (e.topics[0] == null and (a.any("she shes her he hes him his they their them it its those these that this") or count)) {
             e.topics = previous.topics;
-            e.animal = previous.animal;
+            if (!count) e.animal = previous.animal;
+            if (count and previous.topic(.species) != null) e.intent = .dinos;
         } else if (e.topics[0]) |topic| {
             if ((a.rest().len == 0 or (a.rest().len <= 3 and a.any("and about instead"))) and previous.topic(topic.kind) != null) e.intent = previous.intent;
         }
@@ -104,10 +109,24 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
     subject(s, &a, &e);
     if (animals.identify(s, &a, &e)) return e;
     if (e.topic(.species) != null) {
-        if (a.any("sick ill thirsty hungry injured loose unhappy sleeping")) e.intent = .dino_health else if (a.any("breed breeding nest nests laying")) e.intent = .breeding else if (a.any("dig digs fossils site sites")) e.intent = .digs else if (a.any("hatch incubate genome dna egg eggs afford unlock")) e.intent = .genome else if (a.any("compare share together eat diet food feeds feed lifespan group pen fencing") or (a.any("long live") and a.has("how"))) e.intent = .species_info else if (e.intent == .other) e.intent = .dinos;
+        if (a.any("loose escaped") and !a.any("fences fence prevent stop")) {
+            e.intent = .loose;
+        } else if (a.any("sick ill thirsty hungry injured unhappy sleeping") or (a.has("enough") and a.any("food water eat"))) {
+            e.intent = .dino_health;
+        } else if (a.any("breed breeding nest nests laying")) {
+            e.intent = .breeding;
+        } else if (a.any("dig digs fossils site sites")) {
+            e.intent = .digs;
+        } else if (a.any("hatch incubate genome dna egg eggs afford unlock price cost costs") or (a.has("much") and !a.any("food space water room"))) {
+            e.intent = .genome;
+        } else if (a.any("compare lifespan") or (a.has("long") and a.any("live lives"))) {
+            e.intent = .species_info;
+        } else if (a.any("share together eat eats diet food feeds feed pen space lonely alone companions company social group habitat")) {
+            e.intent = .how_care;
+        } else if (e.intent == .other) e.intent = .dinos;
     }
     if (e.topic(.building) != null and e.topic(.species) == null) {
-        if (a.any("interior inside enter indoors doorway")) {
+        if (a.any("interior inside enter indoors doorway leave exit") or (a.has("get") and a.has("out"))) {
             e.intent = .interiors;
         } else if (a.any("income receipts revenue takings sales earned profits profit losses losing") or (a.any("make made bring brought earn") and a.any("much money yesterday today"))) {
             e.intent = .income;
@@ -117,17 +136,28 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
             e.intent = .building_info;
         } else if (a.any("unlock research")) {
             e.intent = .unlock;
+        } else if (a.has("what") and a.has("does") and a.has("do")) {
+            e.intent = .building_info;
         } else if (a.any("nearest where have closest find built")) {
             e.intent = .buildings;
         } else if (a.any("patrol theft guarded protected")) {
             e.intent = .security;
         } else if (e.intent == .other) e.intent = .building_info;
     }
+    if (animals.sterilization(&a)) e.intent = .breeding;
+    if (a.any("loose escaped") and a.any("animals dinosaurs dinos") and !a.any("fences fence prevent stop")) e.intent = .loose;
+    if (a.any("reopen close shut") and a.has("park") and !a.any("tickets money cost")) e.intent = .building_info;
+    if (a.any("recruit hiring") and a.any("cleaners guards rangers mechanics staff")) e.intent = .how_staff;
+    if (a.has("payroll") and a.any("who whos")) e.intent = .staff;
+    if (a.has("security") and a.any("guards guard") and a.any("jobs work theft")) e.intent = .security;
+    if (a.has("advice") and a.any("me give") or (a.has("emergency") and a.has("have"))) e.intent = .urgent;
+    if (a.any("make earn") and a.any("million dollars money") and !a.any("today yesterday sales") and e.topics[0] == null) e.intent = .how_money;
+    if (a.has("pasture") and a.any("seasons year grow")) e.intent = .seasons;
     if (a.any("campaign campaigns mascot billboards billboard publicity marketing headlines launch announcement")) e.intent = .marketing;
     if (a.any("guests visitors") and a.any("see hidden viewing") and a.any("animals dinosaurs dinos")) e.intent = .how_excite;
     if (a.has("reserve") and a.any("nature animals stocking pond census")) e.intent = .reserve;
     if (a.has("survival") or a.any("canteen campfire")) e.intent = .survival;
-    if (a.any("mission missions") or guide.missionId(q.text, &a) != .none or (a.has("as") and a.has("play"))) e.intent = .missions;
+    if (a.any("mission missions") or guide.missionId(q.text, &a) != .none or (a.has("as") and (a.has("play") or (a.has("animal") and a.any("eat drink"))))) e.intent = .missions;
     if (a.any("fence fences fencing") and a.has("security") and a.any("high dinosaur dinosaurs species")) e.intent = .how_fences;
     if (a.any("sell selling sale") and e.topic(.building) == null) e.intent = .how_sell;
 
@@ -137,6 +167,9 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
     } else if (!field and (a.any("minimap key keys controls shortcut hotkey") or (a.any("how which what") and (a.has("pause") or (a.has("walk") and !a.any("guest guests visitor visitors dinosaur dinosaurs staff worker employee far distance")) or (a.has("map") and a.any("toggle open show")))))) {
         e.intent = .how_controls;
     }
+
+    if (!field and ((a.has("giant") and a.any("tree trees")) or a.any("bollard bollards") or
+        (e.topic(.building) != null and a.any("move relocate moving") and a.any("price cost much")))) e.intent = .how_controls;
 
     switch (e.intent) {
         .hello, .who => e.add("Hello, I'm Dave, your park manager. Ask about guests, money, animals or a building. Paula handles the science.", .{}),

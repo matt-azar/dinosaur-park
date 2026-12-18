@@ -62,13 +62,23 @@ fn missions(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void
             return;
         }
         if ((key == .pig or key == .rex) and a.any("eat feed food hungry forage")) {
-            if (key == .pig) e.add(" On land, stand by fruit, grass or a carcass.", .{}) else e.add(" Stand still by a carcass.", .{});
+            if (key == .pig) e.add(" On land, stand by a fruit tree, grass or a carcass.", .{}) else e.add(" Stand still by a carcass.", .{});
             if (q.labels) |k| e.add(" Press {s} to eat.", .{k.eat});
             return;
         }
         if (key == .pig or key == .rex) {
             if (q.labels) |k| e.add(" Use {s} to switch views and {s} to walk or run.", .{ k.view, k.run });
         } else e.add(" {s}", .{def.brief});
+        return;
+    }
+    if (a.has("animal") and a.any("eat drink")) {
+        if (a.has("drink")) {
+            e.add("Stand still beside a freshwater pond.", .{});
+            if (q.labels) |k| e.add(" Press {s} to drink.", .{k.sip});
+        } else {
+            e.add("Stand still by a carcass. A pig can also root in grass or eat from a fruit tree.", .{});
+            if (q.labels) |k| e.add(" Press {s} to eat.", .{k.eat});
+        }
         return;
     }
     e.add("Under Missions on the title screen, choose ", .{});
@@ -79,7 +89,7 @@ fn missions(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void
         e.add("{s}", .{def.title});
         first = false;
     }
-    e.add(". You play a Tyrannosaurus in The Tables Turn and a feral pig in A Day in the Reeds.", .{});
+    e.add(". You play a Tyrannosaurus in The Tables Turn and a feral pig in A Day in the Reeds. Watch health, food and water in both.", .{});
 }
 
 fn survival(q: advice.Ask, a: *const Analysis, e: *Exchange) void {
@@ -124,7 +134,17 @@ pub fn answer(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) vo
             e.add("Choose a living animal or a waiting hatchling in Dinosaurs, then Sell. A sale returns {d:.0}% of the egg price.", .{100 * s.catalog.?.data().settings.sale_share});
             if (e.topic(.species)) |t| if (s.catalog.?.data().speciesById(t.key.text())) |sp| e.add(" A {s} brings ${d}.", .{ sp.name, @import("../economy/economy.zig").salePrice(s.catalog.?.data(), sp.cost) });
         },
-        .how_controls => controls(a, e, q.labels),
+        .how_controls => {
+            const data = s.catalog.?.data();
+            if (a.has("giant") and a.any("tree trees")) return e.add("Choose Giant Trees under Terrain and right-click to plant one for ${d}.", .{data.settings.cost_giant_tree});
+            if (a.any("bollard bollards")) return e.add("Choose Employees Only under Paths and right-drag along a path. Bollards cost $150 per tile.", .{});
+            if (a.any("move moving relocate")) if (e.topic(.building)) |entry| {
+                const i = @import("../buildings/building_records.zig").typeIndex(data, entry.key.text()) catch return controls(a, e, q.labels);
+                const cost = @import("../economy/economy.zig").moveCost(data, i);
+                return e.add("Moving the {s} costs ${d}. Select it and choose Move, then choose a clear site.", .{ data.buildings[i].name, cost });
+            };
+            controls(a, e, q.labels);
+        },
         .how_save => {
             if (a.any("sandbox free cheats")) return e.add("Press Esc and open Sandbox for grants or to unlock park development. The game keeps your original park separate.", .{});
             e.add("Esc opens the menu. The Game tab saves and loads parks.", .{});

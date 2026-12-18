@@ -91,7 +91,7 @@ pub fn survey(s: *const Sim, list: *advice.List, table: *const exhibits.State, r
         if (s.buildings.count(data, .ranger, s.time.tick) == 0) note.add(" Build a Ranger Station in case it escapes.");
     }
     const hours = @max(1, @round(data.settings.incubation * 16 / data.settings.day_length));
-    list.scored(.hatch, i, if (counts[i].showing) 1 else 2, best.score, .{}, .{ .incubate = i }, sp.cost, "{s} An egg costs ${d} and hatches in about {d:.0} park hours.", .{ note.text(), sp.cost, hours });
+    list.scored(.hatch, i, if (counts[i].showing) 1 else 2, best.score, .{}, .{ .incubate = i }, sp.cost, "{s} An egg costs ${d} and hatches in about {d:.0} park hour{s}.", .{ note.text(), sp.cost, hours, if (hours == 1) @as([]const u8, "") else "s" });
 }
 
 // Same guest capacity curve as the admissions report. The ecology survey

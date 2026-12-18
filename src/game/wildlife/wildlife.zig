@@ -129,6 +129,11 @@ pub fn spayCost(s: *const Simulation, h: Handle) u32 {
     if (living(s, h) == null or s.catalog == null) return 0;
     const data = s.catalog.?.data();
     const sp_index = s.population.?.herd.plans[h.index].wild.species;
+    return spayPrice(data, sp_index);
+}
+
+// The adviser can quote a species before the owner has a live animal.
+pub fn spayPrice(data: *const @import("../../integration/catalog.zig").Data, sp_index: usize) u32 {
     const price: f64 = @floatFromInt(data.species[sp_index].cost);
     return @max(data.settings.treat_cost, 50 * @as(u32, @intFromFloat(@round(price * data.settings.spay_share / 50))));
 }
