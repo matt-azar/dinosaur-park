@@ -3,13 +3,35 @@
   "goal": "Use the shipping game as a playable baseline, start with 71 discrepancies, fix reproducible losses and track concrete results by case.",
   "accept": "Account for every case and variation with source, repeatable play evidence, disposition and verification limits. Keep unsupported results open. No case passes on implementation presence.",
   "rank": 10,
-  "state": "waiting",
+  "state": "claimed",
   "needs": [],
   "handoff": "docs/handoffs/comparison-pass.md",
   "risk": "graphics",
-  "next": "Waiting for credit reset. Reopen item-142 and reclaim current paths before editing. Read Resume here in docs/handoffs/comparison-pass.md. Start with play-test, pat8 room captures and reserve predation at c0bb8cd2. 240 checks and all 12 pinned comparisons remain.",
+  "next": "Cloud resume: continue the 647-case ledger with headless paired checks. Skip dellpc, mjapc, GPU captures and ~/.cache/dinopark-agents/shots/item-142.",
   "checkpoint": {
     "revision": "c0bb8cd26adb3002d928c9418def79ae747de6c3",
     "checks": "407 resolved of 647, 49 partial, 191 unseen. 71/71 leads closed. 77 focused tests plus desktop and WASM compilation passed at c0bb8cd2. Full 1225-test run was at 8e0354e0."
-  }
+  },
+  "mode": "manual",
+  "owner": "Grok Build@cloud-e0b7",
+  "paths": [
+    "tests/fixtures/comparison/",
+    "tools/comparison/",
+    "docs/handoffs/comparison/",
+    "docs/handoffs/comparison-pass.md",
+    "docs/engine-changes.md",
+    "src/world/",
+    "src/game/",
+    "src/presentation/",
+    "src/ui/",
+    "src/saves/",
+    "src/tests/",
+    "src/kernels/",
+    "src/view.zig",
+    "src/web/",
+    "src/web.zig",
+    "data/rooms.zig",
+    "tools/view.sh",
+    "docs/testing-flags.md"
+  ]
 }
