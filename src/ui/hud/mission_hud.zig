@@ -125,8 +125,8 @@ fn compass(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !v
 fn map(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void {
     if (c.ui.map.cells == 0) return;
     const m = &park.world.get().map;
-    const side: f32 = if (c.height < 660 or c.width < 960) 160 else 208;
-    const frame = clay.anchor(.{ .w = c.width - 10, .h = c.height - 10 }, side + 16, side + 16, .end, .end);
+    const frame = field.missionMap(c);
+    const side = frame.w - 16;
     const x = frame.x + 8;
     const y = frame.y + 8;
     const orbit = @import("../../presentation/rendering/camera.zig").Orbit{
@@ -200,7 +200,7 @@ test "Clay mission compass, objective and timer fit beside the menu at compact a
     var ui = @import("hud.zig").Ui{};
     var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
     defer mesh.deinit();
-    for ([_]f32{ 900, 1440 }) |width| {
+    for ([_]f32{ 640, 800, 900, 1440 }) |width| {
         const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = width, .height = 580 };
         for (scenario.list) |definition| {
             if (!definition.id.mission()) continue;
@@ -216,5 +216,50 @@ test "Clay mission compass, objective and timer fit beside the menu at compact a
         try compass(c, &s, d, target);
         try t.expect(mesh.vertices.items.len > start);
         for (mesh.vertices.items[start..]) |v| try t.expect((v.pos[0] + 1) * width / 2 >= clockWidth(c, &s.scenario) + 10);
+    }
+}
+
+test "Clay mission compass keeps live human and animal markers clear of the meter panel and gear" {
+    const t = std.testing;
+    var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for ([_]scenario.Id{ .stray, .cull, .summit, .pig, .rex }) |id| {
+        defer park.world.shutdown();
+        const bytes = (try scenario.start(t.allocator, &data, id, false)).bytes;
+        defer t.allocator.free(bytes);
+        var s = try Simulation.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+        defer s.deinit();
+        try s.submit(.{ .scenario = .begin });
+        var ui = @import("hud.zig").Ui{};
+        ui.map.cells = @intCast(park.world.get().map.n);
+        ui.mission_best = 1538;
+        const d = scenario.body(&s).?;
+        const mark = scenario.marker(&s);
+        try t.expectEqual(id != .pig, mark != null);
+        const bearing = if (mark) |m| std.math.atan2(m.x - d.x, m.z - d.z) else 0;
+        for ([_]f32{ 640, 800, 960, 1440 }) |width| {
+            const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = width, .height = width * 9 / 16 };
+            const side: f32 = if (c.height < 660 or c.width < 960) 160 else 208;
+            for ([_]f64{ 0, 2.9, -2.9 }) |turn| {
+                if (s.scenario.playingAnimal()) s.scenario.input.yaw = bearing + turn else s.owner.yaw = bearing + turn;
+                mesh.clear();
+                ui.used = 0;
+                try draw(c, &s);
+                try t.expect(ui.hit(40, 31).?.action == .menu);
+                var slots: usize = 0;
+                for (ui.hits[0..ui.used]) |button| {
+                    if (button.action != .survival or button.action.survival != .equip) continue;
+                    const r = button.rect;
+                    try t.expect(r.x >= 260 and r.x + r.w <= width - side - 34);
+                    try t.expect(r.w >= 70 and r.y >= c.height / 2 + 20);
+                    try t.expectEqual(button.action.survival.equip, ui.hit(r.x + r.w / 2, r.y + r.h / 2).?.action.survival.equip);
+                    slots += 1;
+                }
+                if (s.scenario.playingAnimal()) try t.expectEqual(0, slots) else try t.expect(slots >= 2);
+                for (mesh.vertices.items) |v| try t.expect(@abs(v.pos[0]) <= 1.001 and @abs(v.pos[1]) <= 1.001);
+            }
+        }
     }
 }

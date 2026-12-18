@@ -40,8 +40,13 @@ pub fn slot(c: Canvas, box: Rect, active: bool, key: Text, title: Text, sub: Tex
     if (sub.len != 0) try label(c, fields[2].x, fields[2].y + 1, fields[2].w, sub, 11, if (low) 0xff9973 else ink);
 }
 
+pub fn missionMap(c: Canvas) Rect {
+    const side: f32 = if (c.height < 660 or c.width < 960) 160 else 208;
+    return clay.anchor(.{ .w = c.width - 10, .h = c.height - 10 }, side + 16, side + 16, .end, .end);
+}
+
 pub fn rightEdge(c: Canvas, s: *const Sim) f32 {
-    if (s.scenario.mission()) return c.width - 250;
+    if (s.scenario.mission()) return missionMap(c).x - 12;
     if (c.ui.settings.minimap) return @min(c.width - 250, @import("overlay.zig").bounds(c, false).left - 12);
     return c.width - 250;
 }
