@@ -181,6 +181,34 @@
 	pl.torch_on = false
 	pl.moving = false
 	print("FIELD stealth=", visibility)
+	# Separate the field of view from the trial's moving herds. Sample at
+	# 1.5 m/s from 50 m, once per original 15 Hz simulation step. Above
+	# the land every ray is clear. Beneath it every long ray meets a ridge.
+	var saved_position := pl.position
+	var saved_heading := pl.heading
+	pl.heading = 0.0
+	var saved_wind: Variant = Wind.fixed
+	var saved_posture := pl.stance
+	Game.night_left = 0.0
+	for clear: bool in [true,false]:
+		var level := 300.0 if clear else -300.0
+		pl.position = Vector3(129,level,129)
+		for breeze: Vector2 in [Vector2.LEFT, Vector2.DOWN, Vector2(0.8,0.6), Vector2.RIGHT]:
+			Wind.fixed = breeze
+			var found := []
+			for posture in [Player.Stance.STAND,Player.Stance.CROUCH,Player.Stance.PRONE]:
+				pl.stance = posture
+				for frame in range(501):
+					var observer := Vector3(179.0 - 0.1 * frame,level + 2.5,129)
+					if pl.noticed_by(observer,45.0):
+						found.append(frame)
+						break
+			print("FIELD approach clear=",clear," wind=",breeze," first ticks=",found)
+	Wind.fixed = saved_wind
+	pl.heading = saved_heading
+	pl.stance = saved_posture
+	pl.position = saved_position
+	Game.night_left = 30.0
 	pl.wet = 0.0
 	pl.swimming = true
 	Ailments.tick(pl, 2.0)

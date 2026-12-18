@@ -429,3 +429,363 @@ test "drive parity old flight saves recover rotor timing and reject invalid exte
     bytes[bytes.len - 5] = 'X';
     try t.expectError(error.InvalidOwner, owner.State.restore(bytes, s));
 }
+
+test "drive parity steering and brake into reverse keep wall time without queued motion" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .staff = .{ .role = .bus_depot, .count = 0 } });
+    const h = s.ops.at(29, 0).?.duty.person;
+    const car = s.population.?.registry.get(h).?;
+    put(car, 164, 120);
+    s.ops.find(h).?.duty.motor.yaw = 0;
+    s.ops.find(h).?.duty.motor.oriented = true;
+    try s.submit(.{ .owner = .{ .take = h } });
+    const start = try s.checkpoint(t.allocator);
+    defer t.allocator.free(start);
+    const p = &s.owner;
+    var baseline: [3][5]f64 = undefined;
+    for ([_]u8{ 1, 0, 2, 4 }, [_]u32{ 60, 144, 30, 120 }) |speed, fps| {
+        errdefer std.debug.print("Steering speed {d} fps {d}\n", .{ speed, fps });
+        try fixture.resumePark(s, start);
+        try s.time.setSpeed(speed);
+        var paused = ride.PausedDrive{};
+        const e = s.population.?.registry.get(h).?;
+        const begin = s.time.tick;
+        for ([_]f64{ 1, -1, 0 }, [_]f64{ 0.55, -0.65, 0 }, 0..) |throttle, side, phase| {
+            try owner.steer(s, .{ .forward = throttle, .side = side, .ticks = 300, .yaw = p.yaw });
+            try seconds(s, &paused, fps, 1);
+            const sample = [5]f64{ e.x, e.z, p.velocity, p.driver_yaw, p.steering };
+            if (speed == 1) baseline[phase] = sample;
+            for (baseline[phase], sample) |expected, seen| try close(expected, seen);
+            switch (phase) {
+                0 => {
+                    try t.expect(p.velocity > 3 and @abs(p.driver_yaw) > 0.05);
+                    try t.expectError(error.StopFirst, ride.leave(s));
+                },
+                1 => try t.expect(p.velocity < -1),
+                2 => {
+                    try close(0, p.steering);
+                    try close(0, p.velocity);
+                },
+                else => unreachable,
+            }
+        }
+        try t.expectEqual(begin + @as(u64, speed) * 45, s.time.tick);
+        try s.time.setSpeed(1);
+        try seconds(s, &paused, fps, 1);
+        try close(baseline[2][0], e.x);
+        try close(baseline[2][1], e.z);
+        try close(0, p.velocity);
+    }
+}
+
+test "drive parity angular front and rear sweeps respect structures, fence, shoulder and water" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const h = try take(s, 29, 0);
+    const e = s.population.?.registry.get(h).?;
+    const p = &s.owner;
+    const m = &park.world.get().map;
+    const shape = motion.fullBody(e.role);
+    const turn = std.math.pi * 0.5;
+    const wall = 85 * m.cellSize();
+    const z = 60 * m.cellSize();
+    const ax = @as(i64, 85);
+    for (40..76) |row| {
+        for (70..91) |column| {
+            const i = m.index(@intCast(column), @intCast(row));
+            _ = m.setCell(@intCast(i), if (row == 59) park.map.ROAD else 0, 0, 0, 0, false);
+        }
+    }
+    const Barrier = enum { wall, fence, water, shoulder };
+    for ([_]Barrier{ .wall, .fence, .water, .shoulder }) |barrier| {
+        for (54..66) |row| {
+            const offset: i64 = @intCast(row);
+            const edge = offset * (m.n + 1) + ax;
+            _ = m.setEdge(1, edge, if (barrier == .fence) park.map.FENCE_BASIC else park.map.FENCE_NONE);
+            _ = m.setCell(@intCast(m.index(ax, offset)), switch (barrier) {
+                .wall => park.map.BUILT,
+                .water => park.map.WATER,
+                else => 0,
+            }, 0, 0, 0, false);
+        }
+        for ([_]f64{ -1, 1 }) |direction| {
+            errdefer std.debug.print("Barrier {s} forward {d} x={d:.3} edge={d} speed={d:.3}\n", .{ @tagName(barrier), direction, e.x, wall, p.velocity });
+            put(e, wall - 5, z - 1);
+            p.driver_yaw = direction * turn + 0.22;
+            p.velocity = direction * 10;
+            p.steering = 0;
+            for (0..60) |_| {
+                motor.drive(s, e, .{ .forward = direction });
+                if (barrier == .fence or barrier == .wall)
+                    try t.expect(m.bodyFits(e.x, e.z, p.driver_yaw, &.{shape}, park.map.BODY_WALLS | park.map.BODY_OPEN));
+            }
+            if (barrier == .shoulder) {
+                try t.expect(e.x > wall and p.velocity * direction > 1);
+                continue;
+            }
+            if (barrier == .water) {
+                try t.expect(e.x < wall and e.x > wall - 0.4);
+            } else try t.expect(e.x < wall - shape.front and e.x > wall - shape.front - 1);
+            try close(0, p.velocity);
+            const blocked = e.x;
+            for (0..30) |_| motor.drive(s, e, .{ .forward = -direction, .side = 0.35 });
+            try t.expect(e.x < blocked - 0.18 and @abs(p.steering) > 0.05);
+        }
+    }
+}
+
+test "drive parity joined gate leaves hold for the rear bumper in both directions and ignore the bus" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const h = try take(s, 29, 0);
+    const e = s.population.?.registry.get(h).?;
+    const p = &s.owner;
+    const m = &park.world.get().map;
+    const at = 79 * m.cellSize();
+    const z = 44 * m.cellSize();
+    const role = e.role;
+    for ([_]bool{ false, true }) |bus| {
+        for ([_]f64{ -1, 1 }) |dir| {
+            e.role = if (bus) .bus else role;
+            put(e, at + 6, z);
+            p.driver_yaw = -dir * std.math.pi * 0.5;
+            p.steering = 0;
+            p.velocity = dir * 8;
+            var passed = false;
+            var waited = false;
+            for (0..80) |tick| {
+                s.gates.driving(s, e, p.driver_yaw, dir * 8);
+                s.gates.advance();
+                const opening = s.gates.amount(79, 43, true);
+                errdefer std.debug.print("Gate bus={} dir={d} tick={d} x={d:.2} gap={d:.2}\n", .{ bus, dir, tick, e.x, opening });
+                try t.expectEqual(opening, s.gates.amount(79, 44, true));
+                if (bus) try t.expectEqual(0, opening);
+                for (0..motor.substeps) |_| motor.drive(s, e, .{ .forward = dir });
+                if (opening < 0.92) {
+                    try t.expect(e.x > at + 2);
+                    if (p.velocity == 0) waited = true;
+                }
+                if (e.x < at - 2.2) {
+                    passed = true;
+                    break;
+                }
+            }
+            try t.expect(waited);
+            try t.expectEqual(!bus, passed);
+            for (0..60) |_| s.gates.advance();
+            try t.expectEqual(0, s.gates.amount(79, 43, true));
+            try t.expectEqual(0, s.gates.amount(79, 44, true));
+        }
+    }
+}
+
+test "drive parity flight floor, exit and sling clearance follow buildings, trees, water and helipads" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try fixture.helipad(s);
+    const h = s.ops.at(id, 0).?.duty.person;
+    try s.submit(.{ .owner = .{ .take = h } });
+    const e = s.population.?.registry.get(h).?;
+    const p = &s.owner;
+    const m = &park.world.get().map;
+    p.rotor_wait = 0;
+    const skid = m.groundY(e.x, e.z) + 0.3;
+    try close(skid, e.y);
+    try t.expect(motor.canLand(s, e));
+    const x: f64 = 164.5;
+    const z: f64 = 120.5;
+    const cell = m.cellOf(x, z);
+    const index: i64 = @intCast(m.index(cell.x, cell.z));
+    const ground = m.groundY(x, z);
+    const Surface = enum { tree, roof, water, grass, sea };
+    for ([_]Surface{ .tree, .roof, .water, .grass, .sea }) |site| {
+        _ = m.setCell(index, switch (site) {
+            .roof => park.map.BUILT,
+            .water => park.map.WATER,
+            else => 0,
+        }, 0, if (site == .tree) 1 else 0, 0, false);
+        const floor = switch (site) {
+            .tree => ground + 10,
+            .roof => ground + 9,
+            .grass => ground,
+            .water => @max(ground, m.water_level) + 1,
+            .sea => m.water_level + 1,
+        };
+        for ([_]bool{ false, true }) |loaded| {
+            errdefer std.debug.print("Landing {s} sling={} floor expected {d:.2} got {d:.2}\n", .{ @tagName(site), loaded, floor, e.y });
+            s.ops.find(h).?.duty.phase = if (loaded) .delivering else .idle;
+            e.x = if (site == .sea) -50 else x;
+            e.z = z;
+            e.y = floor + 16;
+            e.vx = 0;
+            e.vz = 0;
+            p.climb = 0;
+            for (0..180) |_| motor.fly(s, e, .{ .lift = -1 });
+            try close(floor + @as(f64, if (loaded) 8.5 else 0), e.y);
+            try close(0, p.climb);
+            try t.expectEqual(!loaded, motor.landed(s, e));
+            try t.expectEqual(!loaded and site == .grass, motor.canLand(s, e));
+            if (site != .grass or loaded) try t.expectError(error.LandFirst, ride.leave(s));
+        }
+    }
+}
+
+const wildlife = @import("../wildlife/wildlife.zig");
+
+fn positionAnimal(s: *Sim, index: usize, x: f64, z: f64) entities.Handle {
+    const pop = &s.population.?;
+    const h = pop.registry.handle(.dinosaur, index).?;
+    const d = pop.herd.kernel.dinoRow(index);
+    const e = pop.registry.get(h).?;
+    put(e, x, z);
+    d.x = x;
+    d.z = z;
+    d.y = e.y;
+    d.px = d.x;
+    d.pz = d.z;
+    d.py = d.y;
+    pop.herd.kernel.buildIndex();
+    return h;
+}
+
+test "drive parity ranger prefers the loose animal at dart range, then treatment and spay over nearer healthy stock" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const jeep = try take(s, 29, 0);
+    const pop = &s.population.?;
+    const e = pop.registry.get(jeep).?;
+    put(e, 149, 88);
+    const resident = positionAnimal(s, 0, 147, 88);
+    const loose = positionAnimal(s, 1, 167, 88);
+    try t.expect(!wildlife.escaped(s, resident) and wildlife.escaped(s, loose));
+    var words: [240]u8 = undefined;
+    try has(manual.prompt(s, jeep, &words), "Thescelosaurus");
+    _ = positionAnimal(s, 1, 167.01, 88);
+    try has(manual.prompt(s, jeep, &words), "Edmontosaurus");
+    _ = positionAnimal(s, 0, 111, 87);
+    _ = positionAnimal(s, 1, 150, 88);
+    const patient = pop.herd.kernel.dinoRow(0);
+    patient.dflags = @floatFromInt(@as(u32, @intFromFloat(patient.dflags)) | park.animals.DF.DF_SICK);
+    const paid = s.ops.stats.work_cost;
+    const fee = s.catalog.?.data().settings.treat_cost;
+    const m = &park.world.get().map;
+    for (59..71) |i| m.tree[m.index(@intCast(i), 44)] = 1;
+    // Across the locked fence a sick patient cannot be treated.
+    put(e, 167, 88);
+    try t.expect(std.mem.indexOf(u8, manual.prompt(s, jeep, &words), "Treat") == null);
+    put(e, 149, 88);
+    try has(manual.prompt(s, jeep, &words), "Treat Edmontosaurus");
+    try manual.work(s, jeep);
+    try t.expectEqual(1, s.ops.stats.care);
+    try t.expectEqual(paid + fee, s.ops.stats.work_cost);
+    _ = positionAnimal(s, 0, 142, 88);
+    pop.herd.plans[0].wild.spay_wanted = true;
+    const cost = wildlife.spayCost(s, resident);
+    try has(manual.prompt(s, jeep, &words), "Edmontosaurus");
+    try manual.work(s, jeep);
+    try t.expect(pop.herd.plans[0].wild.sterile);
+    try t.expectEqual(1, s.ops.services.totals.sterilized);
+    try t.expectEqual(paid + fee + cost, s.ops.stats.work_cost);
+}
+
+test "drive parity helicopter dart, hover window, ground clearance, loaded restart and landing" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try fixture.helipad(s);
+    const craft = try take(s, id, 0);
+    var e = s.population.?.registry.get(craft).?;
+    const animal = positionAnimal(s, 0, 131, 88);
+    _ = positionAnimal(s, 1, 153, 70);
+    const d = s.population.?.herd.kernel.dinoRow(animal.index);
+    const initial = s.ops.stats.work_cost;
+    const fee = s.catalog.?.data().settings.tranq_cost;
+    var words: [240]u8 = undefined;
+    put(e, 98.99, 88);
+    e.y = d.y + 22;
+    try t.expectError(error.NoWorkHere, manual.work(s, craft));
+    e.x = 99;
+    e.y = d.y + 45;
+    try t.expectError(error.NoWorkHere, manual.work(s, craft));
+    e.y = d.y + 22;
+    try has(manual.prompt(s, craft, &words), "Sedate");
+    try manual.work(s, craft);
+    try t.expectEqual(initial + fee, s.ops.stats.work_cost);
+    try t.expectEqual(park.animals.DS.DS_SLEEP, d.state);
+    e.x = 124;
+    for ([_]f64{ 6.99, 7, 16, 16.01 }, [_][]const u8{ "Hover higher", "Lift", "Lift", "Hover lower" }) |height, label| {
+        e.y = d.y + height;
+        try has(manual.prompt(s, craft, &words), label);
+        if (height < 7 or height > 16) try t.expectError(error.NoWorkHere, manual.work(s, craft));
+    }
+    e.y = d.y + 12;
+    try manual.work(s, craft);
+    try t.expect(d.has(park.spatial.CARRIED));
+    try close(e.y - 8, d.y);
+    try t.expect(s.ops.find(craft).?.duty.job.subject.?.eql(animal));
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try fixture.resumePark(s, saved);
+    e = s.population.?.registry.get(craft).?;
+    const carried = s.population.?.herd.kernel.dinoRow(animal.index);
+    try t.expect(carried.has(park.spatial.CARRIED));
+    e.x = -40;
+    e.y = park.world.get().map.water_level + 10;
+    try t.expectError(error.NoWorkHere, manual.work(s, craft));
+    put(e, 131, 88);
+    e.y += 14.01;
+    try t.expectError(error.NoWorkHere, manual.work(s, craft));
+    e.y -= 0.02;
+    try has(manual.prompt(s, craft, &words), "Set down");
+    try manual.work(s, craft);
+    try t.expect(!carried.has(park.spatial.CARRIED));
+    try t.expectEqual(initial + fee, s.ops.stats.work_cost);
+    try t.expectEqual(0, s.ops.services.totals.recovered);
+    try t.expectEqual(1, s.ops.services.totals.rescued);
+    try ops.validate(s);
+}
+
+test "drive parity manual recovery counts an escapee delivered to its original enclosure only" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const jeep = try take(s, 29, 0);
+    const e = s.population.?.registry.get(jeep).?;
+    const animal = s.population.?.registry.handle(.dinosaur, 0).?;
+    const m = &park.world.get().map;
+    const ranger = @import("../staff/dispatch_ranger.zig");
+    const home = s.population.?.herd.plans[animal.index].home;
+    const exhibit = ranger.exhibit(home).?;
+    try t.expect(wildlife.sedate(s, animal));
+    try t.expect(wildlife.load(s, animal));
+    try t.expect(wildlife.unload(s, animal, 12 * 128 + 48));
+    try t.expect(wildlife.escaped(s, animal));
+    const escaped = s.population.?.registry.read(animal).?;
+    put(e, escaped.x, escaped.z);
+    try manual.work(s, jeep);
+    try t.expect(s.population.?.herd.kernel.dinoRow(animal.index).has(park.spatial.CARRIED));
+    const cargo = try s.checkpoint(t.allocator);
+    defer t.allocator.free(cargo);
+    for ([_]bool{ true, false }) |inside| {
+        try fixture.resumePark(s, cargo);
+        const carrier = s.population.?.registry.get(jeep).?;
+        put(carrier, -25, 10);
+        try t.expectError(error.NoWorkHere, manual.work(s, jeep));
+        const destination = if (inside) m.cellCenter(65, 43) else m.cellCenter(48, 12);
+        put(carrier, destination.x, destination.z);
+        try manual.work(s, jeep);
+        const released = s.population.?.registry.read(animal).?;
+        const cell = m.cellOf(released.x, released.z);
+        try t.expectEqual(inside, exhibit == m.regionOf(cell.x, cell.z));
+        try t.expectEqual(inside, !wildlife.escaped(s, animal));
+        try t.expectEqual(@as(u32, @intFromBool(inside)), s.ops.services.totals.recovered);
+        try t.expectEqual(1, s.ops.services.totals.rescued);
+        try ops.validate(s);
+    }
+}

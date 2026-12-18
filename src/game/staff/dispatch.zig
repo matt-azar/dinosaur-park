@@ -1165,13 +1165,23 @@ pub fn releaseHere(s: *Simulation, a: *Actor, cell: i32) !void {
         return conclude(s, order.id, true);
     }
     const h = d.job.subject orelse return error.InvalidDispatch;
+    if (h.kind != .dinosaur or !s.population.?.registry.contains(h)) return error.InvalidDispatch;
+    // Carrying changes the animal's world position. Unloading in a new
+    // pen can also change its home, so retain the original regions first.
+    const m = &park.world.get().map;
+    const order = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+    const pickup = order.work.cell;
+    const region = m.regionOf(@mod(pickup, m.n), @divFloor(pickup, m.n));
+    const escaped = if (m.regionInfo(region)) |info| info.public else false;
+    const home = if (escaped) ranger.exhibit(s.population.?.herd.plans[h.index].home) else null;
     if (!wildlife.unload(s, h, cell)) return error.NoSafeLanding;
     // The destination is the owner's choice, so skip the crew's automatic
     // unload at the old exhibit.
     d.phase = .working;
-    const at = walk.cell(&park.world.get().map, s.population.?.registry.read(h).?);
+    const at = walk.cell(m, s.population.?.registry.read(h).?);
     s.events.emit(.{ .kind = .wildlife_moved, .tick = s.time.tick, .subject = h, .value = at });
     try conclude(s, d.job.order, true);
+    if (home != null and ranger.exhibit(at) == home) s.ops.services.totals.recovered += 1;
 }
 
 pub fn waitingCall(s: *const Simulation) ?*Order {

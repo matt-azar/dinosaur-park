@@ -147,6 +147,60 @@
 	for step in 120:
 		heli.steer(0,0,-1,1.0/60.0)
 	print("DRIVE sea clearance=",heli.position.y-Game.WATER_LEVEL," vertical=",heli._vel.y)
+	# Isolate the contextual job selector from automatic dispatch.
+	for person in Game.medical.cases:
+		person.guest.hidden = true
+	var jeep := Vehicle.new()
+	jeep.drive = Drive.new(jeep)
+	jeep.kind = "ranger"
+	jeep.position = base
+	var tame := BuildTool.spawn_dino("edmontosaurus",map.world_to_cell(base))
+	var loose := BuildTool.spawn_dino("thescelosaurus",map.world_to_cell(base))
+	tame.display_name = "Pen"
+	loose.display_name = "Runaway"
+	tame.position = base + Vector3(2,0,0)
+	tame.loose = false
+	loose.loose = true
+	for reach: float in [18.01,18.0,8.0]:
+		loose.position = base + Vector3(reach,0,0)
+		print("DRIVE ranger range=",reach," ",OwnerJobs.action(jeep).get("prompt","none"))
+	tame.sick = true
+	print("DRIVE ranger sick=",OwnerJobs.action(jeep).prompt)
+	tame.sick = false
+	tame.spay_wanted = true
+	print("DRIVE ranger spay=",OwnerJobs.action(jeep).prompt)
+	tame.spay_wanted = false
+	tame.position = base + Vector3(80,0,0)
+	heli.position = base + Vector3(0,22,0)
+	for reach: float in [32.01,32.0,28.0]:
+		loose.position = base + Vector3(reach,0,0)
+		print("DRIVE air range=",reach," ",OwnerJobs.action(heli).get("prompt","none"))
+	loose.position = base + Vector3(7,0,0)
+	loose.position.y = 20.0
+	loose.state = Dinosaur.State.SLEEP
+	for altitude: float in [6.99,7.0,8.5,16.0,16.01]:
+		heli.position.y = loose.position.y + altitude
+		print("DRIVE sling height=",altitude," ",OwnerJobs.action(heli).get("prompt","none"))
+	heli.sling = loose
+	for altitude: float in [13.99,14.0,14.01]:
+		heli.position.y = heli._ground(heli.position.x,heli.position.z) + altitude
+		print("DRIVE release height=",altitude," ",OwnerJobs.action(heli).get("prompt","none"))
+	heli.sling = null
+	loose.position = base + Vector3(6,0,0)
+	print("DRIVE ranger load=",OwnerJobs.action(jeep).get("prompt","none"))
+	jeep.kind = "maintenance"
+	jeep.position = target.center()
+	target.broken = true
+	var seam := Vector3i(map.world_to_cell(jeep.position).x,map.world_to_cell(jeep.position).y,0)
+	map.damaged[seam] = true
+	print("DRIVE maintenance at building=",OwnerJobs.action(jeep).get("prompt","none"))
+	target.broken = false
+	for reach: float in [7.99,8.0]:
+		jeep.position = map.edge_midpoint(seam) + Vector3(reach,0,0)
+		print("DRIVE maintenance fence=",reach," ",OwnerJobs.action(jeep).get("prompt","none"))
+	map.damaged.erase(seam)
+	jeep.drive.retire()
+	jeep.free()
 	Game.security.scenes.clear()
 	for c in Game.medical.cases:
 		c.guest.free()

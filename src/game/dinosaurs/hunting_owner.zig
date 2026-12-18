@@ -365,3 +365,49 @@ pub fn contact(s: *Sim) void {
         }
     }
 }
+
+test "field parity a 1.5 m/s approach measures the first sight or scent in every posture" {
+    const check = std.testing;
+    const field = @import("../survival/field_test.zig");
+    const bytes = try field.island();
+    defer check.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    const h = try @import("hatch.zig").founder(&s.population.?, s.catalog.?.data(), .{ .species = "allosaurus", .x = 64, .z = 11 }, true);
+    const b = &s.population.?.herd;
+    const d = b.kernel.dinoRow(h.index);
+    const plan = &b.plans[h.index];
+    const p = &s.owner;
+    p.x = 129;
+    p.z = 129;
+    p.speed = 0;
+    p.running = false;
+    // Field.gd uses synthetic rays entirely above or below the terrain so
+    // that the trial never depends on a particular hill or stand of trees.
+    const approaches = [_][2]f64{ .{ -1, 0 }, .{ 0, 1 }, .{ 0.8, 0.6 }, .{ 1, 0 } };
+    const expected = [2][4][3]u32{
+        .{ .{ 118, 290, 386 }, .{ 118, 290, 386 }, .{ 118, 271, 271 }, .{ 118, 118, 118 } },
+        .{ .{ 386, 437, 466 }, .{ 386, 437, 466 }, .{ 271, 271, 271 }, .{ 118, 118, 118 } },
+    };
+    for ([_]f64{ 300, -300 }, expected) |level, first| {
+        p.y = level;
+        d.y = level;
+        d.z = p.z;
+        for (approaches, first) |direction, samples| {
+            for ([_]@TypeOf(p.stance){ .stand, .crouch, .prone }, samples) |stance, tick| {
+                p.stance = stance;
+                prepare(&s);
+                const traveler = &b.ecology.traveler;
+                traveler.breeze = .{ .x = direction[0], .z = direction[1], .strength = 1 };
+                try check.expect(traveler.active);
+                const observed = for (0..501) |frame| {
+                    d.x = 179 - 0.1 * f(frame);
+                    if (traveler.notices(d, plan, 45)) break frame;
+                } else return error.NoContact;
+                errdefer std.debug.print("Level {d} direction {any} stance {s} first tick {d}\n", .{ level, direction, @tagName(stance), observed });
+                try check.expectEqual(tick, observed);
+            }
+        }
+    }
+}
