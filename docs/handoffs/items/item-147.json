@@ -3,27 +3,18 @@
   "goal": "Push toward 3x end-to-end over e3364627. Own the cache, graphics optimization and controlled A/B. Coordinate small shared hooks in visitor_path, model_gpu and model shaders under rule 13 with item-142, retaining all journey fixes. Hardware measures separately.",
   "accept": "Verify exact route and replay results, matched frames, CPU timings and provide matched hardware FPS recipe to both machines.",
   "rank": 10,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-147.md",
-  "mode": "manual",
-  "owner": "Codex@cloud-36a3",
-  "paths": [
-    "src/kernels/route_cache.zig",
-    "src/kernels/route.zig",
-    "src/presentation/sun.zig",
-    "src/presentation/rendering/bounds.zig",
-    "tools/standalone/pacing/frames.py",
-    "docs/perf/frame-cost.md",
-    "src/presentation/rendering/skin_palette.zig",
-    "tests/web_renderer.mjs",
-    "src/kernels/standalone.zig",
-    "tools/standalone/pacing/test_frames.py"
-  ],
   "risk": "graphics",
-  "next": "dellpc and mjapc please run 845ace43 now, see item-147.md. Complete replay, cross-preset frames, timings and review.",
   "checkpoint": {
-    "revision": "845ace43f083a834e54e70f79f6fa4102d910459",
-    "checks": "Palette packing, 14 kernel tests, SPIR-V checks, Metal generation, WebGL links and High frame equality."
-  }
+    "revision": "1469973499f9847141ba71b329f849aaf21ec592",
+    "checks": "1,009 tests on candidate, 86 focused at 14699734, SPIR-V, Metal generation, GLSL ES links and Wasm type-check. 3.70x isolated search replay, 1.04–1.64x combined CPU, identical digests, checkpoints and 14 frame pairs. Hardware FPS verification continues separately under 148 and 149."
+  },
+  "review": {
+    "by": "Codex frame_review",
+    "summary": "Independent read-only review verified route and replay equivalence, 14 identical frame pairs, integrated weather, reported timings, and the duplicate CSV safeguard after correction. No remaining blockers. Physical desktop FPS and native Metal/browser runs unverified.",
+    "revision": "1469973499f9847141ba71b329f849aaf21ec592"
+  },
+  "completed_by": "Codex@cloud-36a3"
 }

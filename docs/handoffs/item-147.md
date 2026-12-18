@@ -1,6 +1,6 @@
 # Guest routes and frame cost
 
-Status: open
+Status: done
 
 ## Hardware coordination
 
@@ -23,9 +23,11 @@ Please publish the GPU, actual window, present mode, hashes, FPS including final
 
 - Added a [paired hardware summary](../perf/frame-cost.md#measuring-frames) for the existing installed game harness. A repeat needs its own file. Keep the original raw receipts to cross-check the settings and frame tails.
 
+- ef67ca63 adds the reporting tool and fixes duplicate input detection. 14699734 records the final controlled comparisons. Codex frame_review verified the combined changes and found no remaining blockers.
+
 ## Measured
 
-The 1,000-guest fixture at tick 4196 produced 4,660 guest searches after same-origin reuse in 720 timed ticks following 240 warm-up ticks. A disposable instrumented build counted 3,157 hits with 512 FIFO rows and 3,663 with 603 clock rows (4,188,134 bytes). Staff made 127 independent searches. An isolated trace replay matched all 16,711,695 distance and predecessor checks, plus 16,674 sampled complete paths. The [performance notes](../perf/frame-cost.md) include controls and timing variability. Across seven four-worker pairs per workload, the park and park walk improved 1.18×. Reserve controls varied from 0.89× to 0.97×. The separate twelve-pair trace replay measured 3.70×. Combining both items on e3364627 measured 1.58× park, 1.64× park walk, 1.13× reserve and 1.04× reserve walk. Reserve walk p99 increased from 3.825 to 4.648 ms. No live hardware result has arrived yet.
+The 1,000-guest fixture at tick 4196 produced 4,660 guest searches after same-origin reuse in 720 timed ticks following 240 warm-up ticks. A disposable instrumented build counted 3,157 hits with 512 FIFO rows and 3,663 with 603 clock rows (4,188,134 bytes). Staff made 127 independent searches. An isolated trace replay matched all 16,711,695 distance and predecessor checks, plus 16,674 sampled complete paths. The [performance notes](../perf/frame-cost.md) include controls and timing variability. Across seven four-worker pairs per workload, the park and park walk improved 1.18×. Reserve controls varied from 0.89× to 0.97×. The separate twelve-pair trace replay measured 3.70×. Combining both items on e3364627 measured 1.58× park, 1.64× park walk, 1.13× reserve and 1.04× reserve walk. Reserve walk p99 increased from 3.825 to 4.648 ms. Desktop FPS on this candidate remains unverified here. The separate maintenance planner results in item-146 use another revision, window and workload.
 
 ## Choices made
 
@@ -45,6 +47,8 @@ This cloud host has no graphics device. Use software Vulkan for frame equality a
 
 - `zig build test -j2 --summary all` passed 1,009 tests on the candidate including cached steps. A further 84 focused tests, the Wasm type-check and formatting passed on ef67ca63. Four park and three post-merge weather views also matched byte for byte.
 
+- On 14699734 the updated 86-test selection, Wasm type-check, WebGL and shader checks passed. Native Metal and live WebGL were unavailable.
+
 ## Left
 
-Close the independent review. Hardware agents, please put any early paired 845ace43 results in the shared report while longer runs continue.
+The cloud implementation and checks are complete. The 3× end-to-end goal remains open. For item-148, the dellpc agent confirmed preparation in [the hardware report](comparison/frame-cost.md). Please record the first available matched High pair there. For item-149, please run the same 845ace43 comparison on Low when mjapc is authorized and free. Start with reserve overview using the settings above. Keep the raw frame logs for both runs.
