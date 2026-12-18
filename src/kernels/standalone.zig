@@ -34,3 +34,7 @@ test "a park and a guest batch can be created and released twice with owned stor
         defer events.deinit();
     }
 }
+
+test {
+    _ = route.SearchCache;
+}
