@@ -186,7 +186,8 @@ test "herd life: low genome shortens life but does not change a hatchling's inhe
     const low = data.settings.hatch_genome;
     const first = try hatch.spawnWithGenome(&s.population.?, data, .{ .species = def.id, .x = 12, .z = 14 }, low);
     const second = try hatch.spawnWithGenome(&s.population.?, data, .{ .species = def.id, .x = 13, .z = 14 }, 1);
-    for ([_]Handle{ first, second }, [_]f64{ 0.4, 1 }) |h, factor| {
+    const third = try hatch.spawnWithGenome(&s.population.?, data, .{ .species = def.id, .x = 14, .z = 14 }, (1 + low) / 2);
+    for ([_]Handle{ first, third, second }, [_]f64{ 0.4, 0.7, 1 }) |h, factor| {
         const d = b.kernel.dinoRow(h.index);
         const plan = &b.plans[h.index];
         const build = plan.growth.build;
@@ -200,6 +201,12 @@ test "herd life: low genome shortens life but does not change a hatchling's inhe
         try t.expectApproxEqAbs(@as(f64, def.mass) * build * build * build, plan.mass_kg, 0.0001);
         try t.expectApproxEqAbs(@as(f64, def.food) * build * build, plan.food_kg, 0.0001);
         try expect(d.growth == 0 and d.hunger >= 0.1 and d.hunger <= 0.3);
+        var adult = d.*;
+        adult.growth = 1;
+        adult.age = adult.life * 0.5;
+        try equal(1, b.kernel.vigorOf(&adult));
+        adult.age = adult.life * 0.95;
+        try t.expectApproxEqAbs(@as(f64, 0.7375), b.kernel.vigorOf(&adult), 1e-9);
     }
     const nest = eco.Nest{ .id = 1, .cell = 14 * side + 16, .species = 0, .count = 1, .days = 1, .band = 1, .mother = 1, .sire = 2, .genes = .{ .{ .build = 1.2, .pace = 1.1 }, .{ .build = 1.16, .pace = 1.05 } } };
     const child = try hatch.hatchNest(&s.population.?, data, .{ .species = def.id, .x = 16, .z = 14 }, nest, 1);

@@ -13,6 +13,29 @@ const hz = @import("../../integration/clock.zig").HZ;
 
 pub const Range = struct { x: i64, z: i64, reach: i32 };
 
+/// An exhausted local food supply is a reason to leave the home patch.
+/// Keep the destination through repeated decisions, but recheck food,
+/// water and danger first so a real opportunity interrupts the search.
+pub fn rangeFar(r: *Routine) !bool {
+    const d = r.d;
+    if (@import("behavior.zig").state(d) == .patrol and d.prowl_t > 0 and !r.plan.route.empty()) return true;
+    const m = r.g.m;
+    const here = m.cellOf(d.x, d.z);
+    for (0..8) |_| {
+        if (r.turn.searches == 0) break;
+        const angle = r.rng.range(0, std.math.tau);
+        const distance = r.rng.range(25, 60);
+        const x = here.x + @as(i64, @intFromFloat(@round(@cos(angle) * distance)));
+        const z = here.z + @as(i64, @intFromFloat(@round(@sin(angle) * distance)));
+        if (m.regionOf(x, z) != r.region or !m.isWalkable(x, z)) continue;
+        if (try r.routeTo(@intCast(m.index(x, z)), .patrol)) {
+            d.prowl_t = 20;
+            return true;
+        }
+    }
+    return false;
+}
+
 fn valid(g: an.Ground, cell: i32, region: i32) bool {
     if (cell < 0 or region < 0) return false;
     const x = @rem(cell, g.n());

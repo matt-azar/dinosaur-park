@@ -196,6 +196,24 @@
 	first._leave()
 	print("OPEN no gates ", map.gates().size(), " reviews=", Game.feedback.size())
 	check.call("disconnected", Game.feedback.size() == 4)
+	Crowd.alarms.clear()
+	Crowd.clock = 0.0
+	Crowd.alarm(Vector3.ZERO, 0)
+	Crowd.clock += 12.0 / 15.0
+	check.call("fear delay", Crowd.spooked(Vector3(11.9, 0, 0)) == -1)
+	Crowd.clock += 1.0 / 15.0
+	check.call("radius", Crowd.spooked(Vector3(11.9, 0, 0)) == 0 and Crowd.spooked(Vector3(12, 0, 0)) == -1)
+	Crowd.alarm(Vector3(11.9, 0, 0), 1)
+	Crowd.clock += 13.0 / 15.0
+	check.call("second party", Crowd.spooked(Vector3(23.8, 0, 0)) == 1)
+	Crowd.alarm(Vector3(23.8, 0, 0), 2)
+	Crowd.clock += 13.0 / 15.0
+	check.call("last party", Crowd.spooked(Vector3(35.7, 0, 0)) == -1)
+	for i in 64:
+		Crowd.alarm(Vector3(100 + i, 0, 0), 0)
+	print("OPEN panic ", Crowd.alarms.size(), " alarms, last x=", Crowd.alarms.back()[0])
+	check.call("alarm cap", Crowd.alarms.size() == 64 and Crowd.alarms.back()[0] == 160)
+	Crowd.alarms.clear()
 	sim.free()
 	print("OPEN OPERATE PROBE ", "PASS" if failures.is_empty() else failures)
 	get_tree().quit()

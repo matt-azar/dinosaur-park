@@ -789,3 +789,129 @@ test "drive parity manual recovery counts an escapee delivered to its original e
         try ops.validate(s);
     }
 }
+
+test "drive parity repair prioritizes the restaurant, then the closest fence strictly inside eight meters" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const grid = @import("../../world/edit_fence.zig");
+    const edit = @import("../../world/edit.zig");
+    const fence = @import("../staff/operation_fence.zig");
+    const advice = @import("../advisers/adviser_safety.zig");
+    const truck = try take(s, 30, 0);
+    const e = s.population.?.registry.get(truck).?;
+    const a = grid.Edge{ .axis = .x, .x = 66, .z = 30 };
+    const b = grid.Edge{ .axis = .x, .x = 68, .z = 30 };
+    try edit.damageFence(s, a, 40);
+    try edit.damageFence(s, b, 10000);
+    s.buildings.rows.items[s.buildings.index(12).?].broken = true;
+    var buf: [256]u8 = undefined;
+    const cash = s.economy.?.cash;
+    const work = s.ops.stats.work_cost;
+    put(e, 133, 56);
+    const hint = manual.prompt(s, truck, &buf);
+    try has(hint, "Fix Restaurant #12");
+    try has(hint, "($100)");
+    try manual.work(s, truck);
+    try t.expectEqual(1, s.ops.stats.repaired);
+    try t.expect(!advice.needsContractor(s, s.buildings.get(12).?));
+    try t.expectEqual(cash - 100, s.economy.?.cash);
+    try t.expect(fence.needed(s, @intCast(a.id())) and fence.needed(s, @intCast(b.id())));
+    try has(manual.prompt(s, truck, &buf), "($30)");
+    try manual.work(s, truck);
+    try t.expect(!fence.needed(s, @intCast(a.id())) and fence.needed(s, @intCast(b.id())));
+    try t.expectEqual(1, s.ops.mended);
+    put(e, 137, 52);
+    try t.expectError(error.NoWorkHere, manual.work(s, truck));
+    put(e, 137, 52.01);
+    try has(manual.prompt(s, truck, &buf), "Mend the fence");
+    try manual.work(s, truck);
+    try t.expect(!fence.needed(s, @intCast(b.id())));
+    try t.expectError(error.NoWorkHere, manual.work(s, truck));
+    try t.expectEqual(2, s.ops.mended);
+    try t.expectEqual(cash - 160, s.economy.?.cash);
+    try t.expectEqual(work + 160, s.ops.stats.work_cost);
+}
+
+test "drive parity pilot relieves a dispatched medic and brings the same two people to the clinic once" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try fixture.helipad(s);
+    const guest = try fixture.firstCouple(s);
+    const h = try take(s, id, 0);
+    const task = try ops.requestAs(s, .{ .task = .medical, .subject = guest }, .heart);
+    while (s.ops.request(task).?.worker == null and s.time.tick < 1260) try s.step();
+    const medic = s.ops.request(task).?.worker orelse return error.NoResponder;
+    try t.expectEqual(.medic, s.population.?.registry.read(medic).?.role);
+    const patient = s.population.?.registry.read(guest).?;
+    const e = s.population.?.registry.get(h).?;
+    put(e, patient.x, patient.z);
+    try manual.work(s, h);
+    try t.expect(s.ops.request(task).?.worker.?.eql(h));
+    try t.expectEqual(0, s.ops.find(medic).?.duty.job.order);
+    try t.expectEqual(2, s.ops.find(h).?.duty.seats);
+    const door = station.pad(s, 19);
+    put(e, door.x, door.z);
+    try manual.work(s, h);
+    try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+    try t.expectEqual(1, s.ops.stats.treated);
+    try t.expectEqual(1, s.ops.services.totals.flown);
+    try t.expect(s.ops.request(task) == null);
+    try t.expectError(error.NoWorkHere, manual.work(s, h));
+    try ops.validate(s);
+}
+
+test "drive parity dismount uses the clear side and completes a critical case once with and without a route" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const guest = try fixture.firstCouple(s);
+    try t.expect(try ops.emergency(s, guest, .heart));
+    const h = try take(s, 19, 0);
+    const e = s.population.?.registry.get(h).?;
+    const patient = s.population.?.registry.get(guest).?;
+    // A path along the restaurant wall. Facing the clinic, the driver's
+    // left door opens into the building. No road reaches the clinic.
+    put(patient, 129, 53);
+    put(e, 129, 53);
+    s.owner.driver_yaw = std.math.pi;
+    try manual.work(s, h);
+    const order = s.ops.find(h).?.duty.job.order;
+    try t.expectEqual(2, s.ops.find(h).?.duty.seats);
+    e.vz = 1;
+    try t.expectError(error.StopFirst, ride.leave(s));
+    e.vz = 0;
+    const m = &park.world.get().map;
+    try t.expect(m.isBuilt(65, 26) and m.isWalkable(63, 26));
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try ride.leave(s);
+    try t.expectEqual(.foot, s.owner.mode);
+    try t.expect(s.owner.x < 128);
+    try t.expectEqual(1, s.ops.stats.treated);
+    try t.expectEqual(1, s.ops.services.totals.onsite);
+    try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+    try t.expect(s.ops.request(order) == null);
+    try ops.validate(s);
+
+    // Repeat at the clinic's actual parking place. Keep both riders
+    // on board until the automatic medic has completed the handover.
+    try fixture.resumePark(s, saved);
+    const base = s.ops.find(h).?.duty.base;
+    const curb = @import("../staff/staff_walk.zig").center(m, base);
+    const driver = s.population.?.registry.get(h).?;
+    put(driver, curb.x, curb.z);
+    manual.follow(s, h);
+    try ride.leave(s);
+    try t.expectEqual(.foot, s.owner.mode);
+    try t.expectEqual(order, s.ops.find(h).?.duty.job.order);
+    try t.expect(s.ops.find(h).?.duty.job.subject.?.eql(guest));
+    try t.expectEqual(2, s.ops.find(h).?.duty.seats);
+    while (s.time.tick < 2700 and s.ops.request(order) != null) try s.step();
+    try t.expectEqual(1, s.ops.stats.treated);
+    try t.expectEqual(0, s.ops.services.totals.onsite);
+    try t.expectEqual(0, s.ops.find(h).?.duty.seats);
+    try t.expect(s.ops.request(order) == null);
+    try ops.validate(s);
+}

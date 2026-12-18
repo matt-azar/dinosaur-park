@@ -325,8 +325,12 @@ pub const Routine = struct {
         }
         if (dry and !first and try self.goDrink(-1)) return;
         if (try @import("../wildlife/wild_fence.zig").testFence(self)) return;
-        if (state(d) != .idle) return;
+        const territory = @import("territory.zig");
+        const desperate = hungry and social.critical(self.turn.batch, d);
+        if (state(d) != .idle and !desperate) return;
         if (hungry and d.has(sp.CARNIVORE) and try @import("hunting_select.zig").prowl(self)) return;
+        if (desperate and try territory.rangeFar(self)) return;
+        if (state(d) != .idle) return;
         if (habits.timeToRest(self)) return habits.seekBed(self);
         if (try water.idle(self) or try social.leisure(self) or try leisure.choose(self)) return;
         const trait = self.plan.wild.temperament(d.number);
@@ -337,7 +341,6 @@ pub const Routine = struct {
         const reserve = self.turn.batch.kernel.env.reserve;
         if (!reserve and d.has(sp.CARNIVORE) and try habits.returnToPost(self)) return;
         const here = self.g.m.cellOf(d.x, d.z);
-        const territory = @import("territory.zig");
         const range: territory.Range = if (reserve) territory.around(self) else .{
             .x = here.x,
             .z = here.z,

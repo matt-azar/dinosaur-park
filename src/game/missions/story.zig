@@ -840,4 +840,15 @@ test "story physical line separates working livestock from park, forgives storm 
     try advance(&s);
     try t.expectEqual(4, s.story.stage);
     try t.expect(s.story.flags.final and s.story.moby.active());
+    const titan = &s.story.moby;
+    try t.expect(!giant.hit(&s, 20000));
+    try t.expectEqual(.leaving, titan.mode);
+    titan.x = titan.home_x;
+    titan.z = titan.home_z;
+    try giant.advance(&s);
+    try t.expect(!titan.active());
+    try t.expectEqual(4, s.story.stage);
+    try t.expect(s.story.flags.rachel and s.story.flags.gave_up);
+    try t.expect(!s.story.quests.has(.rachel));
+    try t.expectError(error.NotDeciding, apply(&s, .{ .decide = .peace }, 7));
 }

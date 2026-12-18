@@ -189,18 +189,23 @@ pub fn pasture(b: *Batch, d: *const an.Dino, p: *const Plan, r: i32, rng: *park.
     const cz = g.cellOf(d.z);
     const grass = b.kernel.grass();
     if (grass.at(g, cx, cz) >= 0.25) return @intCast(g.m.index(cx, cz));
-    const reach: i32 = if (d.hunger > 0.85) 60 else if (d.hunger > 0.7) 28 else 9;
+    const reserve = b.kernel.env.reserve;
+    const far = if (reserve) @import("../dinosaurs/herd.zig").critical(b, d) else d.hunger > 0.85;
+    const reach: i32 = if (far) 60 else if (d.hunger > 0.7) 28 else 9;
     const width: u64 = @intCast(2 * reach + 1);
     var best: ?i32 = null;
-    var top: f64 = 0;
-    for (0..32) |_| {
+    // In a reserve a distant lush patch beats the scraps underfoot.
+    // Keep the closer, denser search inside narrow park exhibits.
+    var top: f64 = if (reserve) 0.25 else 0;
+    const attempts: usize = if (reserve) 8 else 32;
+    for (0..attempts) |_| {
         const x = cx + @as(i32, @intCast(rng.below(width))) - reach;
         const z = cz + @as(i32, @intCast(rng.below(width))) - reach;
         if (g.regionAt(x, z) != r or !g.walkable(x, z)) continue;
         const id: i32 = @intCast(g.m.index(x, z));
         if (std.mem.findScalar(i32, &p.refused, id) != null) continue;
-        const distance = an.hyp(g.center(x) - d.x, g.center(z) - d.z);
-        const value = grass.at(g, x, z) - 0.008 * distance;
+        const bias = if (reserve) rng.float() * 0.1 else -0.008 * an.hyp(g.center(x) - d.x, g.center(z) - d.z);
+        const value = grass.at(g, x, z) + bias;
         if (value <= top) continue;
         top = value;
         best = id;

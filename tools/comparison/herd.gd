@@ -100,6 +100,46 @@
 	assert(stalker._hunt_t == 0.0)
 	print("HERD rush after 45s, partner running=", not backup.stalking, " bite reach=", reach, " contact timer=", stalker._hunt_t)
 	pen._clear()
+	var feeder := BuildTool.spawn_building("herbivore_feeder", pen._cell(12, 11))
+	map.ensure_regions()
+	a = pen._spawn("edmontosaurus", 8, 11)
+	f = pen._spawn("edmontosaurus", 18, 11)
+	a.hunger = 0.95
+	f.hunger = 0.95
+	var district := map.region_of(a.cell())
+	assert(a._go_feeder(district) and f._go_feeder(district))
+	var coverage := a._feeder_coverage(district)
+	var left_goal := a._goal_cell
+	var right_goal := f._goal_cell
+	pen._run(17)
+	print("HERD feeder coverage=", coverage, " after=", a._feeder_coverage(district), " feeder kg/day=", Dinosaur.FEEDER_KG, " two sides=", left_goal, "/", right_goal, " hunger=", a.hunger, "/", f.hunger)
+	assert(coverage > 0 and coverage == a._feeder_coverage(district) and left_goal != right_goal)
+	assert(a.hunger < 0.2 and f.hunger < 0.2 and is_instance_valid(feeder))
+	pen._clear()
+	Game.reserve = true
+	for patch_z in ceili(float(map.n) / Livestock.PATCH):
+		for patch_x in ceili(float(map.n) / Livestock.PATCH):
+			Game.livestock.set_patch(Vector2i(patch_x, patch_z), 0.03)
+	for species in ["triceratops", "allosaurus"]:
+		a = pen._spawn(species, -2, 10)
+		a.hunger = 0.95
+		assert(a.desperate())
+		assert(Game.wildlife.fresh_ground(a, a.cell(), 60) == ParkMap.NO_CELL)
+		var depart := a.cell()
+		var success := false
+		for attempt in 8:
+			if a._range_far():
+				success = true
+				break
+		assert(success)
+		var destination := a._goal_cell
+		assert(a.state == Dinosaur.State.PATROL and a._prowl_t == 20)
+		assert(map.region_of(depart) == map.region_of(destination))
+		assert(a._range_far() and a._goal_cell == destination)
+		print("HERD ", species, " barren search=", depart.distance_to(destination), " cells, lease=", a._prowl_t, " same region and retained course")
+		pen._clear()
+	Game.livestock.regrow_all()
+	Game.reserve = false
 	pen.free()
 	print("HERD PROBE PASS")
 	get_tree().quit()

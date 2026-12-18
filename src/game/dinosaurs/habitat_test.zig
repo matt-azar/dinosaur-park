@@ -496,3 +496,137 @@ test "herd habitat: a flyer returns with a pig after a midair save and releases 
         try t.expectApproxEqAbs(m.roadY(prey.x, prey.z), prey.y, 0.02);
     }
 }
+
+test "herd habitat: hungry reserve animals leave a barren home patch, hold course and stop for fresh food" {
+    inline for (.{ "triceratops", "allosaurus" }) |species| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const b = &p.s.population.?.herd;
+        const h = try p.founder(species, 64, 64, false);
+        try p.census();
+        var turn = ai.Turn{ .batch = b };
+        var actor = at(&turn, h.index);
+        const d = actor.d;
+        const grass = b.kernel.grass();
+        try expect(grass.left.len > 0);
+        @memset(grass.left, 0.03);
+        @memset(grass.then, grass.clock);
+        d.hunger = 0.95;
+        d.thirst = 0.1;
+        actor.plan.fatigue = 0.96;
+        actor.plan.think = 0;
+        _ = try run(b, 15);
+        try equal(.patrol, ai.state(d));
+        const goal = actor.plan.goal;
+        const target = actor.center(goal);
+        const origin = actor.g.m.cellCenter(64, 64);
+        const gap = park.animals.hyp(origin.x - target.x, origin.z - target.z) / actor.g.cell();
+        try expect(gap > 24 and gap < 61);
+        try equal(actor.region, actor.g.regionOf(target.x, target.z));
+        try expect(d.prowl_t >= 19 and d.prowl_t <= 20);
+        _ = try run(b, 30);
+        try equal(goal, actor.plan.goal);
+        try expect(d.prowl_t < 19);
+        if (!d.has(sp.CARNIVORE)) {
+            grass.wipe();
+            _ = try run(b, 24);
+            try equal(.eat, ai.state(d));
+            try expect(d.hunger < 0.95);
+        }
+    }
+}
+
+test "herd habitat: the search for fresh ground stays on the same land and cannot graze scraps through a fence" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    Scene.fence(54, 74);
+    const h = try p.founder("triceratops", 64, 64, true);
+    try p.census();
+    var turn = ai.Turn{ .batch = b };
+    var actor = at(&turn, h.index);
+    const d = actor.d;
+    const grass = b.kernel.grass();
+    for (54..74) |z| for (54..74) |x| {
+        _ = grass.graze(actor.g, @intCast(x), @intCast(z), 0.91);
+    };
+    d.hunger = 0.99;
+    d.thirst = 0.2;
+    try expect(!try @import("territory.zig").rangeFar(&actor));
+    for (0..20) |_| try expect(plants.pasture(b, d, actor.plan, actor.region, &actor.rng) == null);
+    try expect(actor.plan.route.empty());
+    d.thirst = 1;
+    const before = d.health;
+    const step = try run(b, 5 * clock.HZ);
+    try equal(0, step.drinks);
+    try expect(d.health < before and d.health > 0 and d.thirst == 1);
+}
+
+test "herd habitat: a fence closes the selected bank mid-walk, a bridge splits the pond and the next bank remains reachable after reload" {
+    const Draft = @import("../../world/edit.zig").Draft;
+    var p = try Scene.init(false);
+    defer p.deinit();
+    p.s.progress.mode = .sandbox;
+    {
+        var draft = try Draft.init(&p.s);
+        defer draft.deinit();
+        const g = &draft.grid;
+        for (24..80) |z| for (24..80) |x| {
+            g.heights[z * (side + 1) + x] = 5;
+            const i = z * side + x;
+            g.water[i] = @intFromBool(z >= 40 and z < 50 and x >= 45 and x <= 65 and !(x == 50 and z == 45));
+            g.tree[i] = 0;
+        };
+        for ([_]u16{ 28, 75 }) |edge| {
+            try draft.paint(.{ .tool = .high_fence, .axis = .x, .x = 28, .z = edge, .length = 47 });
+            try draft.paint(.{ .tool = .high_fence, .axis = .z, .x = edge, .z = 28, .length = 47 });
+        }
+        try draft.publish(&p.s);
+    }
+    const b = &p.s.population.?.herd;
+    const h = try p.founder("thescelosaurus", 33, 45, true);
+    try p.census();
+    var turn = ai.Turn{ .batch = b };
+    const drinker = at(&turn, h.index);
+    const joined = try fish.pool(b, drinker.region);
+    try equal(209, joined.cells.items.len);
+    try equal(joined.bank(46 * side + 46), joined.bank(46 * side + 60));
+    drinker.d.hunger = 0.11;
+    drinker.d.thirst = 0.94;
+    drinker.plan.think = 0;
+    for (0..10) |_| try p.s.step();
+    try equal(.to_water, ai.state(drinker.d));
+    const first = drinker.plan.goal;
+    try equal(44, @rem(first, side));
+    try expect(drinker.plan.route.left() > 2);
+    {
+        var draft = try Draft.init(&p.s);
+        defer draft.deinit();
+        for (40..50) |z| {
+            const i = z * side + 55;
+            draft.grid.path[i] = 1;
+            draft.grid.bridge[i] = park.map.BRIDGE_FOOT;
+            draft.grid.deck[i] = 5;
+        }
+        try draft.paint(.{ .tool = .high_fence, .axis = .z, .x = 45, .z = 40, .length = 10 });
+        try draft.publish(&p.s);
+    }
+    try expect(drinker.plan.route.empty() and drinker.plan.goal != first);
+    try p.reload();
+    try p.census();
+    const restored = at(&turn, h.index);
+    const divided = try fish.pool(b, restored.region);
+    try equal(199, divided.cells.items.len);
+    try expect(divided.bank(46 * side + 46) != divided.bank(46 * side + 60));
+    try expect(divided.bank(46 * side + 55) == null and divided.bank(45 * side + 50) == null);
+    for (0..700) |_| {
+        const step = try run(b, 1);
+        if (ai.state(restored.d) == .to_water) try expect(restored.plan.goal != first);
+        if (step.drinks > 0) break;
+        try expect(restored.d.thirst >= 0.94);
+    }
+    try equal(.drink, ai.state(restored.d));
+    try expect(restored.plan.goal != first);
+    _ = try run(b, 6 * clock.HZ);
+    try expect(restored.d.thirst < 0.12);
+}

@@ -242,6 +242,18 @@ test "research-story night risk, protected last animal and a three-section fence
     try t.expectEqual(before - 3, incident.countFences());
     const page = s.story.at(s.story.written - 1);
     try t.expect(page.kind == .fence and page.subject == 3);
+    try s.ops.fences.refresh(s);
+    try t.expectEqual(3, s.ops.fences.gaps.items.len);
+    const ops = @import("../staff/operations.zig");
+    var orders: [3]u32 = undefined;
+    for (s.ops.fences.gaps.items, &orders) |edge, *id| {
+        id.* = try ops.request(s, .{ .task = .mend, .lot = edge });
+    }
+    for (orders) |id| {
+        const order = s.ops.request(id).?;
+        try t.expectEqual(.mend, order.work.task);
+        try t.expect(@import("../staff/operation_fence.zig").needed(s, order.work.lot));
+    }
 }
 
 fn drawGiant(s: *const Sim) !void {
@@ -332,6 +344,8 @@ fn backHome(s: *Sim) !void {
 
 test "research-story Moby health floors, final charge or escape, HQ reconstruction and later gates" {
     const route = @import("moby_route.zig");
+    try load();
+    defer story.unload();
     for ([_]bool{ false, true }) |beaten| {
         var p = try opened();
         defer p.deinit();
@@ -389,6 +403,16 @@ test "research-story Moby health floors, final charge or escape, HQ reconstructi
         try t.expectEqual(!beaten, flags.escaped);
         try t.expectEqual(5, s.story.stage);
         try t.expectEqual(!beaten, s.buildings.open);
+        for ([_]Text{ "rupert", "silas", "starbuck", "horatio" }, [_]Text{ "g3", "g1", "g4", "g1" }) |id, expected| {
+            const person = cast.index(id).?;
+            const farewell = cast.get(person).?.node(expected).?;
+            const memory = &s.story.memory;
+            try t.expectEqual(beaten, farewell == memory.greeting(&s.story, person));
+            if (beaten) {
+                try clue(s, id, expected);
+                try t.expect(memory.greeting(&s.story, person) != farewell);
+            }
+        }
         if (beaten) {
             try t.expect(s.story.recorded(.rebuilding));
             _ = try build.build(s, .{ .type = "park_hq", .x = 54, .z = 9 });
@@ -505,4 +529,129 @@ test "research-story the third real overnight loss opens the log once and leaves
         removed += 1;
     };
     try t.expectEqual(3, removed);
+}
+
+test "research-story exactly a quarter suffices for a pact and every deliberate obstruction can be repaired" {
+    const line = @import("plot_line.zig");
+    const records = @import("../buildings/building_records.zig");
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    const map = &park.world.get().map;
+    // A flat island eliminates differences due to inaccessible shoreline
+    // while testing 31/128, 32/128 and 33/128 of the traversable area.
+    const n = 128;
+    const empty: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    const top: [(n + 1) * (n + 1)]f32 = @splat(40);
+    var heights = park.storage.host.PackedFloat32Array.fromSlice(&top);
+    defer heights.deinit();
+    try t.expect(map.setHeights(&heights, n, 2));
+    try t.expect(map.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    _ = try s.buildings.add(t.allocator, data, try records.typeIndex(data, "park_hq"), .{ .x = 60, .z = 78 }, 0);
+    const feeder = try s.buildings.add(t.allocator, data, try records.typeIndex(data, "carnivore_feeder"), .{ .x = 60, .z = 20 }, 0);
+    s.time.tick = 3000;
+    // Three cells of headquarters and one feeder keep the quarter exact.
+    for ([_]i64{ n * 78 + 60, n * 78 + 61, n * 78 + 62, n * 20 + 60 }) |i| {
+        try t.expect(map.setCell(i, park.map.BUILT, 0, 0, 0, false));
+    }
+    map.settle();
+    var update = try @import("../buildings/building_feed.zig").Update.prepare(map, &s.population.?.herd, data, s.buildings.rows.items[0..0], s.buildings.rows.items, s.time.tick);
+    defer update.deinit();
+    update.install(&s.population.?.herd);
+    s.story.stage = 3;
+    s.story.quests.add(.choice);
+    try plot.decide(s, .peace);
+    for ([_]i64{ 31, 33, 32 }) |z| {
+        for (0..n) |x| try t.expect(map.setEdge(0, n * z + @as(i64, @intCast(x)), park.map.FENCE_BASIC));
+        const status = line.status(s);
+        try t.expectEqual(z >= 32, status.split);
+        try t.expectEqual(z >= 32, status.fed());
+        if (z >= 32) try t.expectEqual(n * z - 1, status.size);
+        if (z != 32) for (0..n) |x| {
+            try t.expect(map.setEdge(0, n * z + @as(i64, @intCast(x)), park.map.FENCE_NONE));
+        };
+    }
+    try line.observe(s);
+    try t.expectEqual(6, s.story.stage);
+    try t.expect(s.story.quests.done(.line));
+    const gap = n * 32 + 3;
+    try t.expect(map.setEdge(0, gap, park.map.FENCE_NONE));
+    try line.observe(s);
+    try t.expect(s.story.flags.breach and !s.story.flags.line_down);
+    try t.expectEqual(.opened, line.breach(s).cause);
+    try t.expect(map.setEdge(0, gap, park.map.FENCE_BASIC));
+    try line.observe(s);
+    try t.expect(!s.story.flags.breach);
+    const path = n * 11 + 10;
+    map.gate[0] = path;
+    try t.expect(map.setCell(path, park.map.PATH, 0, 0, 0, false));
+    try line.observe(s);
+    try t.expect(s.story.flags.breach);
+    try t.expectEqual(.path, line.breach(s).cause);
+    try t.expectEqual(path, line.breach(s).cell);
+    map.gate[0] = -1;
+    try t.expect(map.setCell(path, 0, 0, 0, 0, false));
+    try line.observe(s);
+    try t.expect(!s.story.flags.breach);
+    try t.expect(map.setCell(n * 18 + 16, park.map.BUILT, 0, 0, 0, false));
+    const shop = try s.buildings.add(t.allocator, data, try records.typeIndex(data, "food_stand"), .{ .x = 16, .z = 18 }, 0);
+    try line.observe(s);
+    try t.expect(s.story.flags.breach);
+    try t.expectEqual(.building, line.breach(s).cause);
+    try t.expectEqual(shop, line.breach(s).lot);
+    _ = s.buildings.rows.pop();
+    try t.expect(map.setCell(n * 18 + 16, 0, 0, 0, 0, false));
+    try line.observe(s);
+    try t.expect(!s.story.flags.breach);
+    var row = park.animals.defaultDino();
+    const point = map.cellCenter(23, 18);
+    row.x = point.x;
+    row.z = point.z;
+    _ = try s.population.?.hatch(row, .{});
+    try line.observe(s);
+    try t.expect(s.story.flags.breach);
+    try t.expectEqual(.animal, line.breach(s).cause);
+    try t.expectEqual(n * 18 + 23, line.breach(s).cell);
+    s.population.?.herd.kernel.dinoRow(0).z = map.cellCenter(23, 80).z;
+    try line.observe(s);
+    try t.expect(!s.story.flags.breach);
+    const index = s.buildings.index(feeder).?;
+    s.buildings.rows.items[index].feeding = false;
+    build.refreshStock(s);
+    try line.observe(s);
+    try t.expect(s.story.flags.breach);
+    try t.expectEqual(.switched_off, line.breach(s).cause);
+    s.buildings.rows.items[index].feeding = true;
+    build.refreshStock(s);
+    try line.observe(s);
+    try t.expect(!s.story.flags.breach and s.story.stage == 6);
+}
+
+test "research-story Moby roars on arrival and prioritizes the nearest edge of an unopened rex pen" {
+    const route = @import("moby_route.zig");
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    const rex = try @import("../dinosaurs/hatch.zig").spawn(&s.population.?, s.catalog.?.data(), .{ .species = "tyrannosaurus", .x = 54, .z = 39 });
+    const region = @import("../visitors/exhibits.zig").regionOf(&s.population.?.herd, rex.index);
+    try t.expect(region >= 0);
+    try t.expect(try giant.summon(s, 0));
+    const m = &s.story.moby;
+    try t.expectEqual(1, s.story.gun.roars);
+    try t.expectEqual(.pen, m.goal.kind);
+    try t.expectEqual(region, m.goal.pen);
+    var border = incident.Border{ .region = region };
+    var count: usize = 0;
+    while (border.next()) |edge| {
+        const pos = incident.point(edge);
+        try t.expect(m.goal.distance(m) <= ((pos[0] - m.x) * (pos[0] - m.x) + (pos[1] - m.z) * (pos[1] - m.z)) + 1e-8);
+        count += 1;
+    }
+    try t.expect(count > 1);
+    m.opened[0] = region;
+    m.freed = 1;
+    route.pick(s);
+    try t.expect(m.goal.kind != .pen);
 }

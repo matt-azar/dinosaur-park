@@ -169,6 +169,28 @@ fn position(s: *Sim, e: *const Entity, heading: f64) void {
     p.y = pos[1];
     p.z = pos[2];
 }
+// Probe both doors before asking for a nearby tile. A blocked left
+// door used to snap the driver back to the middle of the vehicle.
+fn exitSpot(e: *const Entity, heading: f64) ?Point {
+    const m = &park.world.get().map;
+    const from = m.cellOf(e.x, e.z);
+    const indoors = m.inBounds(from.x, from.z) and m.isBuilt(from.x, from.z);
+    const flags = if (indoors) park.map.BODY_OPEN else park.map.BODY_OPEN | park.map.BODY_WALLS;
+    const gap = @max(1.7, e.half_width + 0.95);
+    const body = @import("../vehicles/vehicle_motion.zig").body(e.role);
+    const walker = park.map.Shape{ .front = 0.2, .back = 0.2, .half = 0.2, .round = 0, .pivot = 0, .most = 0, .angle = 0 };
+    for ([_]Point{ .{ -gap, 0, 0 }, .{ gap, 0, 0 }, .{ 0, 0, -body.back - 0.7 }, .{ 0, 0, body.front + 0.7 } }) |offset| {
+        const point = at(e, heading, offset);
+        const c = m.cellOf(point[0], point[2]);
+        if (!m.inBounds(c.x, c.z) or !(m.isVisitorCell(c.x, c.z) or m.isWalkable(c.x, c.z))) continue;
+        const pos = owner.startSpot(point[0], point[2], false) orelse continue;
+        if (m.bodySweep(e.x, e.z, heading, pos[0], pos[2], heading, &.{walker}, flags) < 1) continue;
+        return pos;
+    }
+    // Parked vehicles can be entirely inside a garage or on a helipad.
+    return if (indoors) owner.startSpot(e.x, e.z, true) else null;
+}
+
 pub fn leave(s: *Sim) !void {
     const p = &s.owner;
     const h = p.vehicle orelse return error.NoVehicle;
@@ -184,16 +206,7 @@ pub fn leave(s: *Sim) !void {
             if (s.network.stop(a.duty.stop)) |stop| return @import("../vehicles/vehicle_passenger.zig").alight(s, h, stop.walk);
         }
     }
-    const gap = @max(1.7, e.half_width + 0.95);
-    var destination: ?Point = null;
-    for ([_]f64{ -gap, gap }) |side| {
-        const where = at(e, p.driver_yaw, .{ side, 0, 0 });
-        if (owner.startSpot(where[0], where[2], false)) |pos| {
-            destination = pos;
-            break;
-        }
-    }
-    const out = destination orelse owner.startSpot(e.x, e.z, true) orelse return error.FindOpenGround;
+    const out = exitSpot(e, p.driver_yaw) orelse return error.FindOpenGround;
     if (e.role == .old_truck) {
         pool.stop(s);
     } else if (p.mode != .ride) try manual.handBack(s, h);

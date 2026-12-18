@@ -157,14 +157,11 @@ pub fn scent(b: *Batch, id: usize, region: i32) ?i32 {
 
 pub fn prowl(actor: *@import("behavior.zig").Routine) !bool {
     const d = actor.d;
-    const p = actor.plan;
     const goal = scent(actor.turn.batch, actor.id, actor.region) orelse return false;
-    if (@import("behavior.zig").state(d) == .patrol and !p.route.empty()) {
-        const endpoint = actor.center(p.goal);
-        const toward = actor.center(goal);
-        if (an.hyp(toward.x - endpoint.x, toward.z - endpoint.z) < 30) return true;
-    }
-    return actor.routeTo(goal, .patrol);
+    if (@import("behavior.zig").state(d) == .patrol and d.prowl_t > 0 and !actor.plan.route.empty()) return true;
+    if (!try actor.routeTo(goal, .patrol)) return false;
+    d.prowl_t = 10;
+    return true;
 }
 
 pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target {
