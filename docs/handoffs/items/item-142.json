@@ -129,9 +129,9 @@
     "src/presentation/rendering/types.zig"
   ],
   "risk": "graphics",
-  "next": "Check loading and island controls, remaining priority cases and reserve behavior. Continue all twelve playthroughs, record the case evidence and obtain independent review.",
+  "next": "Finish independent graphics and input, survival, operations and art probes. Close each ledger row with paired observations, then rerun the integrated twelve routes and review.",
   "checkpoint": {
-    "revision": "c3a52193f12c32d92a6a65aa55c030c0a8cad98a",
-    "checks": "878/878 at bec4f989. Paired brush, name, rescue and research probes. 21,600 and 86,400 tick herd restarts agree. Desktop chooser, export, import and 61 native adviser checks passed."
+    "revision": "75722eb9f91ca39b3c917ba67da54b88861eb3a3",
+    "checks": "Original runner 130/130. All 8 build leads measured, 124 staged visitor, bus and survey tests passed. Eight older saves verified plus a resumed checkpoint at 1350. Staged viewer builds, 1280x720 GTX 1660 Ti flight and driver captures."
   }
 }

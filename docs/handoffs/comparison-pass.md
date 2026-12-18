@@ -14,6 +14,8 @@ Status: open
 - a9d7346a restores grass purchase order. 54dbe679 preserves the player's wording in slot titles. 0092012e restores the native desktop export dialog. bec4f989 also verifies the near-edge gate's cursor after the landing layout change in failure-b870ad17e50db000-landing.
 - e34bd43a and e8caf642 address rivalries, hatching limits and hunting rushes. 2845554a, 1da7089e, 94d777a4, 1b46d861 and 7a36863f cover recovery, weapon handling, camp gates, exposure and rescue. ba2adacd and c97acdc9 cover research, adviser answers, history and awards.
 
+- 0092012e and 54dbe679 restore the desktop picker and original slot labels. 14aad9ec and 05c734b2 restore seed editing, previews and the loading screen. f2597e0e restores all eleven grade prices. e67c319b and 740629b1 correct vehicle headings and cabins. d63fe2f5 checks shift handoffs and rescue deadlines. c7c3bd3e adds individual receipts, booking decisions, bus expectations and the arrival forecast.
+
 ## Measured
 
 - The complete 0.3.1 runner passed 130 of 130 checks in 28 minutes 47 seconds with rotating seed 142731. These results establish the original behavior only.
@@ -26,6 +28,9 @@ Status: open
 - 878/878 unit checks passed at bec4f989. The 52-step desktop interface script completed import and export. A separate Linux portal run in a fresh X11 display canceled the real SDL picker, opened it again and returned the chosen file in an isolated Documents folder.
 - The first 21,600 Showcase ticks and a save resumed with three workers finished with the same digest. 562,268 grounded animal observations included 31,902 turns, 6,760 reversals, no stalls and no fence intrusion. The two-week reserve population exposed excess recruitment and later excess thirst. Comparison continues on the latter.
 - The reference rescue helicopter took 437 ticks inbound and 284 outbound. The revised approach, missed pickup, second radio call and boarding passed with 87 checks. The paired research route matched 14 digs and 5 studies. The ten-reload route ended with $77,350, and 62 adviser responses were compared. A separate native build passed 61 checks on advisers and management.
+
+- 0.3.1 and the new game generated identical 384-cell preview pixels for seed 142731. Original generation took 3828 ms with a longest frame interval of 1236 ms. Three ReleaseFast runs at a895be79 took 503–545 ms with 210–244 ms maximum intervals. Development loads were concurrent so use this as a stall check only. On a normal island the desktop title exercise covered both damaged saves, sandbox independence, reserve and park return.
+- The 21,600-tick Showcase rerun after the ecology changes had 570,146 grounded observations and no stalls or fence intrusions. The three-worker digest began 1651dd6f069c. All 124 visitor, bus and survey tests passed at c7c3bd3e. Eight older drive scenes passed checkpoint verification with the new receipt reader. A maintenance save resumed through tick 1350 then round-tripped with digest aa96560c6536.
 
 ## Choices made
 
