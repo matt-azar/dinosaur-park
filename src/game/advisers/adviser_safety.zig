@@ -185,7 +185,7 @@ pub fn survey(s: *const Sim, l: *advice.List) bool {
     }
     if (s.buildings.open) if (danger) |who| {
         const day = @import("adviser_market.zig").mix(s).visitors;
-        if (day > 0) l.add(.close, 0, 3, .{ .kind = .animal, .id = who.serial }, .close, 0, "{s} #{d} is loose with {d} day guests in the park. Close the gate to stop admissions and send day guests home. Leaving early can hurt their reviews.", .{ data.species[who.species].name, who.serial, day });
+        if (day > 0) l.add(.close, 0, 3, .{ .kind = .animal, .id = who.serial }, .close, 0, "{s} is loose with {d} day guests in the park. Close the gate to stop admissions and send day guests home. Leaving early can hurt their reviews.", .{ data.species[who.species].name, day });
     };
     contracts(s, l);
     for (weak.items) |who| {
@@ -302,7 +302,10 @@ test "Dave contracts, closure and promotions use live prices and ordinary comman
     try t.expect(!repairCurrent(s, &first, true));
     try t.expect(repairCurrent(s, &repairs, true));
     try t.expectEqual(rates.repair_cost + 3 * rates.cost_fence, repairs.cost);
-    try accept(s, try offer(s, .close));
+    const close = try offer(s, .close);
+    try t.expectEqual(.animal, close.target.kind);
+    try t.expect(std.mem.findScalar(u8, close.line.text(), '#') == null);
+    try accept(s, close);
     try t.expect(!s.buildings.open);
     try t.expectError(error.MissingOffer, offer(s, .open));
     const cash = s.economy.?.cash;

@@ -20,6 +20,27 @@ const front_reach = 14;
 const any_sight = 0.05;
 const observed = 3;
 
+/// Short public label shared by fence inspection and adviser cards.
+/// Collect species during the caller's existing survey of the residents.
+pub const Name = struct {
+    names: [2]?u16 = @splat(null),
+    mixed: bool = false,
+
+    pub fn include(self: *Name, species: u16) void {
+        if (self.names[0] == species or self.names[1] == species) return;
+        if (self.names[0] == null) self.names[0] = species else if (self.names[1] == null) self.names[1] = species else self.mixed = true;
+    }
+
+    pub fn text(self: Name, s: *const Simulation, buf: []u8) []const u8 {
+        const fallback = "Dinosaur exhibit";
+        if (self.mixed) return "Mixed exhibit";
+        const first = self.names[0] orelse return fallback;
+        const species = s.catalog.?.data().species;
+        if (self.names[1]) |second| return std.fmt.bufPrint(buf, "{s} and {s} exhibit", .{ species[first].name, species[second].name }) catch fallback;
+        return std.fmt.bufPrint(buf, "{s} exhibit", .{species[first].name}) catch fallback;
+    }
+};
+
 pub const Card = struct {
     region: i32,
     residents: u16 = 0,

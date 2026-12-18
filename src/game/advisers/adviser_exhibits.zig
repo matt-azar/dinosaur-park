@@ -38,6 +38,7 @@ const Cover = struct {
     trees: u32 = 0,
     want: f64 = 0,
     first: u32 = 0,
+    name: exhibits.Name = .{},
 
     fn measure(s: *const Sim, r: i32) Cover {
         const m = &park.world.get().map;
@@ -47,7 +48,9 @@ const Cover = struct {
         var c = Cover{};
         for (herd.kernel.d_live, 0..) |live, i| {
             if (live == 0 or herd.kernel.dinoRow(i).has(park.spatial.DEAD) or exhibits.regionOf(herd, i) != r) continue;
-            c.want = @max(c.want, data.species[herd.plans[i].wild.species].forest);
+            const species = herd.plans[i].wild.species;
+            c.name.include(species);
+            c.want = @max(c.want, data.species[species].forest);
         }
         if (c.want == 0) return c;
         for (area.cells) |cell| {
@@ -240,5 +243,6 @@ pub fn coverAdvice(s: *const Sim, l: *advice.List, r: i32) void {
     if (p.len == 0) return;
     const cost = s.catalog.?.data().settings.cost_tree * @as(u32, @intCast(p.len));
     const c = Cover.measure(s, r);
-    l.add(.cover, c.first, 1, p.target(), .{ .plant = r }, cost, "Exhibit {d} has {d} trees on {d} land tiles. Its animals want {d:.0}% cover. Plant {d} trees back from the guest paths for ${d}.", .{ r, c.trees, c.land, c.want * 100, p.len, cost });
+    var buf: [220]u8 = undefined;
+    l.add(.cover, c.first, 1, p.target(), .{ .plant = r }, cost, "{s}  •  {d} trees on {d} land tiles. The animals need {d:.0}% cover. Plant {d} trees away from the guest paths for ${d}.", .{ c.name.text(s, &buf), c.trees, c.land, c.want * 100, p.len, cost });
 }

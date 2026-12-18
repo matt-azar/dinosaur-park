@@ -415,10 +415,10 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
     return switch (entry.kind) {
         .day => try print(buf, "Day {d} begins.", .{n}),
         .season => try print(buf, "{s} season has begun.", .{label}),
-        .building_started => try print(buf, "Construction started on {s}. Lot {d}.", .{ label, n }),
-        .completed => try print(buf, "{s} is ready. Lot {d}.", .{ label, n }),
-        .feeder_changed => try print(buf, "Livestock feeder switched {s}. Lot {d}.", .{ raw, n }),
-        .incubating => try print(buf, "An egg is incubating. {s} is in Hatchery {d}.", .{ label, n }),
+        .building_started => try print(buf, "Construction started on {s}.", .{label}),
+        .completed => try print(buf, "{s} is ready.", .{label}),
+        .feeder_changed => try print(buf, "Livestock feeder switched {s}.", .{raw}),
+        .incubating => try print(buf, "Incubation started for {s} at the hatchery.", .{label}),
         .hatched => try print(buf, "{s} has hatched. It is now on the island.", .{label}),
         .hatch_failed => try print(buf, "Hatching failed. {s}.", .{label}),
         .hatchling_ready => try print(buf, "{s} is ready to leave the hatchery. Choose a release site in Dinosaurs.", .{label}),
@@ -437,8 +437,8 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .rejected => try print(buf, "Action declined. {s}.", .{label}),
         .park_opened => "The park is open. Guests can now enter.",
         .park_closed => if (raw.len != 0) try print(buf, "The park is closed. {s}.", .{label}) else "The park is closed. Day guests are heading home.",
-        .demolished => try print(buf, "Building {d} was removed.", .{n}),
-        .relocated => try print(buf, "Building {d} was moved.", .{n}),
+        .demolished => "A building was removed.",
+        .relocated => "A building was moved.",
         .sold => try print(buf, "An animal was sold for ${d}.", .{n}),
         .borrowed => try print(buf, "Borrowed ${d}.", .{n}),
         .repaid => try print(buf, "Repaid ${d}.", .{n}),
@@ -456,17 +456,17 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         else
             try print(buf, "Call expired    •    {s}. Staff could not finish request {d}. Check staffing and access.", .{ task(raw), n }),
         .staff_changed => try print(buf, "{s} staffing changed. Employees  {d}.", .{ label, n }),
-        .theft => try print(buf, "Theft reported at {s}. Check guard coverage near lot {d}.", .{ label, n }),
-        .theft_prevented => try print(buf, "A guard prevented a theft at {s}. Lot {d}.", .{ label, n }),
+        .theft => try print(buf, "Theft reported at {s}. Check guard coverage nearby.", .{label}),
+        .theft_prevented => try print(buf, "A guard prevented a theft at {s}.", .{label}),
         .emergency => try print(buf, "{s} {s}", .{ emergency(raw), if (entry.history_only) @as(Text, "Help is on the way.") else "Check clinic access and available medical crews." }),
         .rescued => if (same(raw, "asleep")) "A ranger has calmed the animal." else if (same(raw, "air")) "A helicopter reached the patient." else "A guest received medical attention.",
         .escorted => try print(buf, "A group needed an escort to the gate. Guests  {d}. Check that paths lead all the way back.", .{n}),
         .story => try storyNotice(raw, n, buf),
         .death => try deathNotice(entry, buf),
         .trip_blocked => if (entry.history_only)
-            try print(buf, "Traffic delayed a vehicle from lot {d}.", .{n})
+            "Traffic delayed a staff vehicle."
         else
-            try print(buf, "A staff route is blocked. Check the paths and roads at lot {d}.", .{n}),
+            "A staff route is blocked. Check the paths and roads near the building.",
         .tour_refunded => try print(buf, "An interrupted tour was refunded. Guests received ${d}.", .{n}),
         .storm_warning => try print(buf, "Storm warning. {s} weather is approaching. Check shelters and fences.", .{label}),
         .storm_started => try print(buf, "The storm has arrived. Conditions are now {s}.", .{raw}),
@@ -475,9 +475,9 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .fence_damaged => if (entry.history_only) "A mechanic will patch a damaged fence." else "A fence was damaged. Repair the section or hire a mechanic.",
         .fence_broken => "A fence has broken. Check for escaped animals and give the repair crew access.",
         .breakdown => if (entry.history_only)
-            try print(buf, "{s} has broken down. A mechanic will repair lot {d}.", .{ label, n })
+            try print(buf, "{s} has broken down. A mechanic will repair it.", .{label})
         else
-            try print(buf, "{s} has broken down. Check mechanic access to lot {d} or call a contractor.", .{ label, n }),
+            try print(buf, "{s} has broken down. Check that a mechanic can reach it or call a contractor.", .{label}),
         .contracted => if (n == 1) "A contractor repaired a building." else try print(buf, "A contractor repaired {d} buildings.", .{n}),
         .objective => try print(buf, "Goal reached. {s}   •   Reward ${d}", .{ label, n }),
         .dig_started => try print(buf, "An expedition has set out. Destination    {s}.", .{label}),
@@ -726,6 +726,36 @@ pub fn notify(ui: *hud.Ui, s: *const Sim) void {
     }
 }
 
+test "park notices keep location numbers out of alerts and history" {
+    const t = std.testing;
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    var log = notices.Log{};
+    var buf: [1024]u8 = undefined;
+    const Case = struct { @FieldType(Entry, "kind"), Text, Text };
+    for ([_]Case{
+        .{ .building_started, "park_hq", "Park Headquarters" },
+        .{ .completed, "park_hq", "Park Headquarters" },
+        .{ .feeder_changed, "off", "off" },
+        .{ .incubating, "deinonychus", "Deinonychus" },
+        .{ .theft, "park_hq", "Park Headquarters" },
+        .{ .theft_prevented, "park_hq", "Park Headquarters" },
+        .{ .breakdown, "park_hq", "Park Headquarters" },
+        .{ .trip_blocked, "path", "staff" },
+        .{ .demolished, "", "removed" },
+        .{ .relocated, "", "moved" },
+    }) |case| {
+        for ([_]bool{ false, true }) |quiet| {
+            log.record(.{ .kind = case[0], .tick = 0, .value = 8493, .detail = case[1], .history_only = quiet });
+            const entry = log.find(log.total).?;
+            const message = try entryText(entry, catalog.data(), &buf);
+            try t.expect(std.mem.find(u8, message, case[2]) != null);
+            try t.expect(std.mem.find(u8, message, "8493") == null);
+            try t.expectEqual(8493, entry.value);
+        }
+    }
+}
+
 test "genome milestone points to embryology until the species can hatch" {
     const t = std.testing;
     const research = @import("../../game/research/research.zig");
@@ -817,6 +847,9 @@ test "covered medical incidents and automatic work stay in history, untreated ca
     notify(&ui, &s);
     try t.expect(!log.find(log.total).?.history_only);
     try t.expect(ui.news.lines[6].level == .warning and ui.news.lines[6].life > 0);
+    const show = destination(&s, log.total).?.action.counsel.show;
+    try t.expectEqual(.building, show.kind);
+    try t.expectEqual(venue.id, show.id);
 
     ui.news.advance(11);
     log.read();

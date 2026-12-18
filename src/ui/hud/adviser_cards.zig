@@ -65,16 +65,6 @@ fn headline(issue: advice.Issue) Text {
     };
 }
 
-fn subject(item: *const Card, buf: []u8) Text {
-    const label = headline(item.issue);
-    if (item.issue == .hidden) return std.fmt.bufPrint(buf, "Better views of dinosaur #{d}", .{item.key}) catch label;
-    if (item.action == .plant) return std.fmt.bufPrint(buf, "Tree cover in exhibit {d}", .{item.action.plant}) catch label;
-    return switch (item.target.kind) {
-        .animal, .building, .staff, .guest => std.fmt.bufPrint(buf, "{s}  #{d}", .{ label, item.target.id }) catch label,
-        else => label,
-    };
-}
-
 const Message = struct {
     card: Card,
     life: f32 = 30,
@@ -218,8 +208,7 @@ fn paint(c: hud.Canvas, item: *const Card, box: Rect, open: bool) !void {
     const text = head[1];
     _ = c.area(box.x, box.y, box.w, 52, if (dave) .advice else .paleo);
     const who: Text = if (dave) "Dave  •  Park manager" else "Paula  •  Head paleontologist";
-    var heading: [72]u8 = undefined;
-    const title = subject(item, &heading);
+    const title = headline(item.issue);
     const size = @min(13, (text.w - 2) / @max(1, c.bodyWidth(title, 1)));
     try c.text(text.x, text.y + (if (open) @as(f32, 19) else (38 - size) * 0.5), title, size, tone);
     if (!open) return;
@@ -267,8 +256,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim) !void {
     while (i > 0) {
         i -= 1;
         const item = &box.messages[i].card;
-        var heading: [72]u8 = undefined;
-        const width = @min(max_width, @ceil(c.bodyWidth(subject(item, &heading), 13)) + 78);
+        const width = @min(max_width, @ceil(c.bodyWidth(headline(item.issue), 13)) + 78);
         const beside = bottom - 52 < roof;
         if (beside and i + 1 < box.count) break;
         const closed = Rect{ .x = if (beside) @max(12, dock) else 12, .y = bottom - 52, .w = width, .h = 52 };
@@ -289,6 +277,12 @@ pub fn draw(c: hud.Canvas, s: *const Sim) !void {
         }
         try paint(c, item, closed, false);
         bottom = closed.y - gap;
+    }
+}
+
+test "adviser card headlines have no numbers" {
+    for (std.enums.values(advice.Issue)) |issue| {
+        for (headline(issue)) |ch| try std.testing.expect(ch != '#' and !std.ascii.isDigit(ch));
     }
 }
 

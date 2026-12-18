@@ -198,8 +198,7 @@ fn options(b: *Body, s: *const Sim, pic: *const fences.Snapshot, v: fences.Surve
 
 const Herd = struct {
     count: usize = 0,
-    names: [2]?u16 = @splat(null),
-    mixed: bool = false,
+    label: exhibits.Name = .{},
     strong: bool = false,
     scorecard: ?exhibits.Card = null,
 
@@ -214,18 +213,13 @@ const Herd = struct {
             out.count += 1;
             const k = @import("../../game/visitors/visitor_arrivals.zig").speciesIndex(data, herd.plans[i].growth) orelse continue;
             out.strong = out.strong or data.species[k].security > 0;
-            if (out.names[0] == k or out.names[1] == k) continue;
-            if (out.names[0] == null) out.names[0] = k else if (out.names[1] == null) out.names[1] = k else out.mixed = true;
+            out.label.include(k);
         }
         return out;
     }
 
-    fn name(self: Herd, s: *const Sim, buf: []u8) !Text {
-        const species = s.catalog.?.data().species;
-        if (self.mixed) return "Mixed exhibit";
-        const first = self.names[0] orelse return if (self.count == 0) "Empty exhibit" else "Dinosaur exhibit";
-        if (self.names[1]) |second| return print(buf, "{s} and {s} exhibit", .{ species[first].name, species[second].name });
-        return print(buf, "{s} exhibit", .{species[first].name});
+    fn name(self: Herd, s: *const Sim, buf: []u8) Text {
+        return if (self.count == 0) "Empty exhibit" else self.label.text(s, buf);
     }
 };
 
@@ -301,7 +295,7 @@ fn report(b: *Body, s: *const Sim, pic: *const fences.Snapshot, area: fences.Exh
     var buf: [280]u8 = undefined;
     if (live(b)) {
         var names: [220]u8 = undefined;
-        const name = try residents.name(s, &names);
+        const name = residents.name(s, &names);
         const start = b.y;
         try dev.bodyText(b, try print(&buf, "{s}, {d} tiles", .{ name, area.tiles }), 11, 26, ink);
         if (b.visible(start, 26)) {
@@ -310,7 +304,7 @@ fn report(b: *Body, s: *const Sim, pic: *const fences.Snapshot, area: fences.Exh
         }
         try summary(b, area.survey, true);
     } else {
-        const name = try residents.name(s, &buf);
+        const name = residents.name(s, &buf);
         if (@import("../font.zig").measure(name, 10, .sans) <= b.w - 15) try chart.heading(b, name) else {
             b.y += 5;
             try note(b, name, teal);
