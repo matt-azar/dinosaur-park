@@ -188,9 +188,9 @@ pub fn leisure(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.R
     const day: u64 = @intFromFloat(k.tune.Game_DAY_LENGTH * @import("../../integration/clock.zig").HZ);
     const local = tick % (day + if (k.env.reserve) @as(u64, 240 * @import("../../integration/clock.zig").HZ) else 0);
     const noon = local * 100 >= 35 * day and local * 100 < 70 * day;
-    if (noon and a.kind == sp.PIG and flags & RF.RF_BY_WATER != 0 and data.wallow_cool == 0) {
+    if (noon and a.kind == sp.PIG and flags & RF.RF_BY_WATER != 0 and data.pastime_cool == 0) {
         data.rest = rng.range(12, 25);
-        data.wallow_cool = rng.range(200, 400);
+        data.pastime_cool = rng.range(200, 400);
         a.mud = 1;
         return rest(a, ST.ST_WALLOW);
     }

@@ -48,6 +48,14 @@ The original `DINOTEST` let 15 goats share a herd, introduced number 16 and repo
 
 Five `stock family` checks passed. The Zig run repeated the introduction and duration with goats and pigs. The split groups grazed 35.8 m and 27.0 m apart respectively, above the original threshold of 1.5 times species spread. A lone animal joined, a fence blocked an adjacent merge and 1,000 newcomers stayed within the herd size limit. A hungry mother deferred birth. Feeding restored each kind's original litter range. The children nursed through reload until they grew up or lost their mother. Both stock inspectors were drawn and their nursing links followed the correct parent while she lived. Weaned and orphaned young show their own food and water needs.
 
+### Stock contests, alarm and traffic
+
+Original `HERDTEST` reported three clashes for each billy and one winner. The previous Zig decision awarded a win at once. Two to four synchronized three-second rounds now back away, turn and lower both heads during the rush. Both stop on contact. The three-round check measured three clashes, a 2.85 m backing distance between bodies and a closest gap of 1.10 m. Four `stock bout` checks covered an interrupted charge, an unpaired older pose, a checkpoint during a rush, a defending pig saved with its attacker and slot reuse in both tables. The old pig opponent field is still in place. Its interpretation depends on species. A pre-change reserve snapshot at tick 71,280 contained 100 livestock. A further 150 ticks on one and three workers produced the same hash `bea0a8e780ea79586d11a90c966189956fda8e67ddf8d9c981cbc32105ee4a05`.
+
+The original curious goat approached to 3 m while another kept 10 m away. In the `stock traffic` checks, a still owner drew a curious goat within 3.5 m. The same goat moved at least 9.5 m away once the owner started walking. The reserve trial changed stance and wind, then measured one hop to another goat out of direct range, with both animals together again after 30 seconds. The same test group checked trucks going forward and reversing after reload, parked vehicles, speeds under 2 m/s, vehicles moving away, and the first applicable lane in a dense fleet.
+
+The lane timing probe compares a direct scan against the implemented query, including the cost of building its index. Each pass has 1,500 points over 384 m and 300 repetitions. All hit counts agreed. At 16 vehicles a grid took 34 µs versus 26 µs for a direct scan, so up to 24 now use direct checks. In the second ReleaseFast run, 32, 64 and 512 vehicles measured 39, 49 and 136 µs against direct scans of 49, 95 and 627 µs respectively. These are isolated query costs. Vehicle motion remains the responsibility of the driver.
+
 ### Reserve population after 24 whole days
 
 The original runs and the standalone comparison used a 192-cell island and the same island and simulation seed. A Zig census at day 25 with 24 history entries corresponds to Godot’s day 24. Each tuple gives grazers, carnivores and livestock.
@@ -65,6 +73,8 @@ The late population balance remains open. Time budgets on seed 987 showed the dr
 Use 0.3.1's fresh-water and occupied-bank rules with the swept-body checks. Guest attention samples up to 128 slots per visit to bound work on busy paths. An answer cannot be delayed repeatedly by new calls. A lightning reaction uses the existing shared movement budget. Deterministic simulation changes can alter the subsequent path of a saved game.
 
 ## Tests
+
+Use `python3 tools/comparison/probe.py tools/comparison/herd_traffic.zig "$out/lanes" -O ReleaseFast` and run `"$out/lanes"` to repeat the stock traffic measurements.
 
 Use the isolated profile and Zig 0.17.1 from the [testing guide](../../testing-flags.md). The standalone probe accepts a fresh output path for the recipe and an empty directory for optional first-occurrence scenes. The second form accepts either an isolated save or a reserve stocking choice. The seed applies to fresh reserves.
 

@@ -492,3 +492,7 @@ test "stock bout: a defending pig preserves its dinosaur target through reload a
     try b.remove(foe.index);
     try testing.expectEqual(-1, b.stock.social[1].opponent);
 }
+
+test {
+    _ = @import("stock_traffic_test.zig");
+}

@@ -158,6 +158,13 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
         refuse(p, d);
         pause(p, d, .idle, 0);
     }
+    const conditions = kernel.env;
+    defer kernel.env = conditions;
+    const owner = &batch.ecology.traveler;
+    kernel.env.player_on = owner.active and owner.stock == null;
+    kernel.env.player_x = owner.x;
+    kernel.env.player_z = owner.z;
+    @import("../wildlife/stock_traffic.zig").snapshot(kernel, guests);
     try hunting.move(batch, tick, dt);
     turn.stats.kills += batch.ecology.kills;
     turn.stats.deaths += batch.ecology.deaths;

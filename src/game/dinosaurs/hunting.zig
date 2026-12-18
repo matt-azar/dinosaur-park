@@ -388,7 +388,7 @@ pub const Herd = struct {
         if (sim) {
             const data = &self.batch.stock.social[id];
             data.tussle_cool = @max(0, data.tussle_cool - dt);
-            data.wallow_cool = @max(0, data.wallow_cool - dt);
+            data.pastime_cool = @max(0, data.pastime_cool - dt);
             if (try routines.defend(self, id, a, rec, dt)) return;
         }
         if (flags & RF.RF_HUNTER != 0) {
@@ -434,6 +434,7 @@ pub const Herd = struct {
             if (act & ACT.ACT_PLAN != 0) try self.plan(id, a);
             if (act != ACT.ACT_NONE) return;
         }
+        if (sim and try @import("../wildlife/stock_traffic.zig").avoid(self, id, a, flags, dt, tick)) return;
         if (sim and try routines.rejoin(self, id, a, flags, dt)) return;
         if (a.has(SF.SF_GOAL)) return;
         if (flags & RF.RF_CROWDED != 0) {

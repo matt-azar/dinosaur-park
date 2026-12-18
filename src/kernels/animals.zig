@@ -712,6 +712,76 @@ pub const Pasture = struct {
 
 // --- Routes -------------------------------------------------------------------
 
+/// A small number of moving vehicles can be checked directly. Large parks
+/// index them by position once before an animal makes its decision. Parked
+/// vehicles and aircraft never enter this list.
+pub const Traffic = struct {
+    const Lane = struct { x: f64, z: f64, fx: f64, fz: f64, half: f64 };
+    pub const Aside = struct { x: f64, z: f64, vx: f64, vz: f64, distance: f64 };
+    const linear = 24;
+    lanes: List(Lane) = .{},
+    grid: sp.SpatialIndex = .{},
+
+    fn deinit(self: *Traffic) void {
+        self.lanes.deinit();
+        self.grid.deinit();
+    }
+
+    pub fn clear(self: *Traffic) void {
+        self.lanes.clear();
+    }
+
+    pub fn add(self: *Traffic, x: f64, z: f64, vx: f64, vz: f64, half: f64) void {
+        const speed2 = vx * vx + vz * vz;
+        if (speed2 < 4) return;
+        const len = @sqrt(speed2);
+        self.lanes.push(.{ .x = x, .z = z, .fx = vx / len, .fz = vz / len, .half = half });
+    }
+
+    pub fn build(self: *Traffic) void {
+        if (self.lanes.len <= linear) return;
+        const g = Ground.now();
+        self.grid.resize(@as(f64, @floatFromInt(@max(1, g.n()))) * g.cell());
+        self.grid.begin();
+        for (self.lanes.slice(), 0..) |v, i| self.grid.add(v.x, v.z, 0, i, 0);
+        self.grid.build();
+    }
+
+    // Drive.aside uses the heading of travel, including when reversing.
+    // Stay on the same side of its centre line and ignore vehicles already
+    // past us or far enough to the side.
+    fn avoid(v: Lane, x: f64, z: f64, range: f64) ?Aside {
+        const dx = x - v.x;
+        const dz = z - v.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > range * range or d2 < 0.05 * 0.05 or dx * v.fx + dz * v.fz < -2) return null;
+        const side = dx * v.fz - dz * v.fx;
+        if (@abs(side) > v.half + 4) return null;
+        const shift = @as(f64, if (side < 0) -1 else 1) * (v.half + 6 - @abs(side));
+        const distance = @sqrt(d2);
+        return .{ .x = x + v.fz * shift, .z = z - v.fx * shift, .vx = dx / distance, .vz = dz / distance, .distance = distance };
+    }
+
+    pub fn aside(self: *const Traffic, x: f64, z: f64, range: f64) ?Aside {
+        if (self.lanes.len <= linear) {
+            for (self.lanes.slice()) |v| if (avoid(v, x, z, range)) |p| return p;
+            return null;
+        }
+        // Preserve vehicle order on either side of the indexing threshold.
+        var best = self.lanes.len;
+        var answer: ?Aside = null;
+        var near = self.grid.near(x, z, range);
+        while (near.next()) |entry| {
+            const i = entry.row();
+            if (i >= best) continue;
+            const p = avoid(self.lanes.items[i], x, z, range) orelse continue;
+            answer = p;
+            best = i;
+        }
+        return answer;
+    }
+};
+
 pub const P2 = struct { x: f32, z: f32 };
 
 /// The way round to a goal, cell center by cell center.
@@ -773,7 +843,7 @@ pub const Animals = struct {
     tune: Tune,
     kinds: [sp.KINDS]StockKind,
     env: Env,
-    vehicles: List(P2), // moving vehicles, this tick
+    vehicles: Traffic, // moving vehicles, this tick
     /// Steps taken: the tick of the kernels' random numbers (a test may step
     /// several times in one of the world's ticks).
     steps: u64,
@@ -1386,12 +1456,7 @@ pub const Animals = struct {
             const far = (if (self.env.reserve) t.Stock_WILD_WARY else t.Stock_CURIOUS_LOOK) + 4.0;
             if (hyp(a.x - self.env.player_x, a.z - self.env.player_z) <= far and g.regionOf(self.env.player_x, self.env.player_z) == region) rf |= RF.RF_PEOPLE;
         }
-        for (self.vehicles.slice()) |v| {
-            if (hyp(a.x - v.x, a.z - v.z) <= t.Stock_TRAFFIC) {
-                rf |= RF.RF_VEHICLE;
-                break;
-            }
-        }
+        if (self.vehicles.aside(a.x, a.z, t.Stock_TRAFFIC) != null) rf |= RF.RF_VEHICLE;
     }
 
     /// Stock._ok: whether it may stand at (x, z): dry open ground in the

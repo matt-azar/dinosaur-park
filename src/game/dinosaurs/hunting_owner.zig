@@ -37,6 +37,7 @@ pub const Traveler = struct {
     eye: f64 = 0,
     z: f64 = 0,
     swimming: bool = false,
+    moving: bool = false,
     stock: ?usize = null,
     // In The Tables Turn the hidden player steers the rex. The nearby
     // runner is evaluated only when this row's jaws actually close.
@@ -57,14 +58,18 @@ pub const Traveler = struct {
         return an.hyp(d.x - t.x, d.z - t.z);
     }
     fn notices(t: *const Traveler, d: *const an.Dino, p: *const Plan, reach: f64) bool {
-        const r = t.gap(d);
+        return t.noticesAt(d.x, d.y + water.head(p, d), d.z, reach);
+    }
+    /// Livestock share the owner's stance, cover and scent with dinosaurs.
+    pub fn noticesAt(t: *const Traveler, x: f64, eye: f64, z: f64, reach: f64) bool {
+        const r = an.hyp(x - t.x, z - t.z);
         if (r <= 0.1) return true;
-        const wind_cos = ((d.x - t.x) * t.breeze.x + (d.z - t.z) * t.breeze.z) / r;
+        const wind_cos = ((x - t.x) * t.breeze.x + (z - t.z) * t.breeze.z) / r;
         if (r <= reach * 0.85 * @max(0, wind_cos * 2 - 1) * t.breeze.strength) return true;
         const range = reach * t.seen;
         if (r > range) return false;
         if (r <= range * 0.3 or t.breeze.strength == 0) return true;
-        return r < range * park.world.get().map.sight(vector(d.x, d.y + water.head(p, d), d.z), vector(t.x, t.eye, t.z));
+        return r < range * park.world.get().map.sight(vector(x, eye, z), vector(t.x, t.eye, t.z));
     }
     fn closer(t: *Traveler, d: *const an.Dino) void {
         const r = t.gap(d);
@@ -125,6 +130,7 @@ pub fn prepare(s: *Sim) void {
         .active = true,
         .cell = @intCast(m.index(at.x, at.z)),
         .region = m.regionOf(at.x, at.z),
+        .moving = p.speed >= 0.05,
         .swimming = p.swimming or (m.isWater(at.x, at.z) and !m.isBridge(at.x, at.z)),
         .x = p.x,
         .z = p.z,
