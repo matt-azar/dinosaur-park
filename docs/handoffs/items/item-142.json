@@ -192,7 +192,10 @@
     "src/tests/save_progress_test.zig",
     "tools/import_park.py",
     "src/ui/management/animal_parity_test.zig",
-    "src/world/weather.zig"
+    "src/world/weather.zig",
+    "src/game/simulation/events.zig",
+    "src/world/generation/terrain.zig",
+    "src/world/generation/forest.zig"
   ],
   "risk": "graphics",
   "next": "Resolve remaining individual comparisons including inspection layout, rescue journeys, and field and browser saves. Finish twelve integrated playthroughs, review and rerun.",
