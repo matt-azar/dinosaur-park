@@ -63,9 +63,9 @@
     "src/game/player/interaction.zig"
   ],
   "risk": "graphics",
-  "next": "Finish occupied lots and bridge approaches, paired user journeys, remaining discrepancies and cross-platform evidence.",
+  "next": "Recheck remaining flagged differences, expand the journeys with desktop and web play, then independently review the pinned results.",
   "checkpoint": {
-    "revision": "5f721535edfa09843daf343232b78f77d720e094",
-    "checks": "0.3.1 measured circular brush, limited cash, fence drags and banks. Staged 55 construction, 47 herd and 91 gameplay tests passed. 21,600 ticks and three-worker restart match. All 38 native audio checks passed."
+    "revision": "a04c72011fa92257cf21c011835d7fac4ba49a2d",
+    "checks": "130/130 original suite. ReleaseFast viewer 3/3 after 1011a36a. 115 herd, 85 field, 79 integrated checks. Title passed. Fixed the playthrough strip and passed through the second species and workshop."
   }
 }
