@@ -228,21 +228,11 @@ pub const Bands = struct {
 };
 
 fn freshGround(axis: Axis, center: Point, lead: *an.Stock, rng: *park.rng.Rng) Point {
-    const k = axis.k;
-    const g = an.Ground.now();
-    var ground = Point{ .x = lead.x, .z = lead.z };
     for ([_]f64{ 5, 3.5, 2 }) |reach| {
-        var best = -std.math.inf(f64);
-        for (0..6) |_| {
-            const x = g.cellOf(center.x + spread(lead) * reach * axis.x) + @as(i32, @intCast(rng.below(9))) - 4;
-            const z = g.cellOf(center.z + spread(lead) * reach * axis.z) + @as(i32, @intCast(rng.below(9))) - 4;
-            if (!g.m.isWalkable(x, z) or !k.ok(lead, g.center(x), g.center(z))) continue;
-            const score = k.grass().at(g, x, z) * 8 + rng.range(0, 2);
-            if (score <= best) continue;
-            best = score;
-            ground = .{ .x = g.center(x), .z = g.center(z) };
-        }
-        if (std.math.isFinite(best)) break;
+        const x = center.x + spread(lead) * reach * axis.x;
+        const z = center.z + spread(lead) * reach * axis.z;
+        const ground = @import("stock_day.zig").fresh(axis.k, lead, x, z, 4, rng, false) orelse continue;
+        return .{ .x = ground.x, .z = ground.z };
     }
-    return ground;
+    return .{ .x = lead.x, .z = lead.z };
 }

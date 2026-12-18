@@ -48,6 +48,14 @@ The original `DINOTEST` let 15 goats share a herd, introduced number 16 and repo
 
 Five `stock family` checks passed. The Zig run repeated the introduction and duration with goats and pigs. The split groups grazed 35.8 m and 27.0 m apart respectively, above the original threshold of 1.5 times species spread. A lone animal joined, a fence blocked an adjacent merge and 1,000 newcomers stayed within the herd size limit. A hungry mother deferred birth. Feeding restored each kind's original litter range. The children nursed through reload until they grew up or lost their mother. Both stock inspectors were drawn and their nursing links followed the correct parent while she lived. Weaned and orphaned young show their own food and water needs.
 
+### Grazing, water and sleep
+
+The previous stock decisions held the grazing head down continuously and retained routes to drained water. Adults now look around between bites, take turns watching, visit different pasture and seek shade or storm cover. Drinking routes check the bank and any newly added fence. Pigs choose a freshwater edge in the heat of the day. A pig in the test lay down in full mud, dried gradually and still had more than 100 seconds left on its cooldown after 100 seconds.
+
+For six goats over 120 seconds starting 30% into daylight, Godot recorded 12,858 still observations out of 14,400 (89%), 2,189 grazing head down (15%) and at least one lookout in 1,210 of 2,400 samples (50%). Zig recorded 8,783 still observations out of 10,800 (81%), 2,352 grazing head down (22%) and a lookout in 1,352 of 1,800 samples (75%). The original uses an open patch in its generated park and 20 Hz stock steps. The 15 Hz Zig field has no trees except in the separate shelter trial. After advancing both clocks to 95% of the daylight hours, Godot had all six asleep by 15 seconds. The Zig herd finished a grazing journey and all slept after 40.6 seconds. Both herds had unprompted contests and abandoned the lost bank.
+
+With these changes the 21,600-tick Showcase replay on one and three workers again had no penetrating or held positions in 557,108 grounded observations. Both hashes were `4046793fa1f83a5f2cc4f756516d8db9807f82cdbfefcd66a79c2a909e3879b6`.
+
 ### Stock contests, alarm and traffic
 
 Original `HERDTEST` reported three clashes for each billy and one winner. The previous Zig decision awarded a win at once. Two to four synchronized three-second rounds now back away, turn and lower both heads during the rush. Both stop on contact. The three-round check measured three clashes, a 2.85 m backing distance between bodies and a closest gap of 1.10 m. Four `stock bout` checks covered an interrupted charge, an unpaired older pose, a checkpoint during a rush, a defending pig saved with its attacker and slot reuse in both tables. The old pig opponent field is still in place. Its interpretation depends on species. A pre-change reserve snapshot at tick 71,280 contained 100 livestock. A further 150 ticks on one and three workers produced the same hash `bea0a8e780ea79586d11a90c966189956fda8e67ddf8d9c981cbc32105ee4a05`.
@@ -80,6 +88,7 @@ Use the isolated profile and Zig 0.17.1 from the [testing guide](../../testing-f
 
 ```sh
 python3 tools/comparison/reference.py "$reference" --probe tools/comparison/herd.gd --marker 'HERD PROBE PASS' -- --brushtest --demo --speed=0 --simtest=14
+python3 tools/comparison/reference.py "$reference" --probe tools/comparison/herd_stock.gd --marker 'STOCK PROBE PASS' -- --brushtest --demo --speed=0 --simtest=14
 zig test -j3 -lc -lSDL3 src/ui/clay/layout.c --dep content --dep park --dep sdl -Mroot=src/unit.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig -Msdl=src/web/sdl.zig --test-filter 'herd routine' --test-filter 'herd habitat' --test-filter 'herd life' --test-filter 'game.dinosaurs'
 python3 tools/comparison/probe.py tools/comparison/herd.zig "$out/herd" -O ReleaseSmall
 "$out/herd" showcase "$out/showcase.save"

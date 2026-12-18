@@ -331,6 +331,7 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
 }
 
 const routines = @import("../wildlife/stock_routine.zig");
+const daily = @import("../wildlife/stock_day.zig");
 pub const Herd = struct {
     batch: *Batch,
     searches: usize = dinos.route_budget,
@@ -409,12 +410,15 @@ pub const Herd = struct {
         if ((a.thirst > @as(f64, if (sim) 0.3 else 0.55) or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
             k.giveUp(id, a);
             a.put(SF.SF_HEAD_DOWN, true);
+            if (sim) self.batch.stock.social[id].rest = 0;
             a.thirst = @max(0, a.thirst - dt / k.tune.Stock_DRINK_TIME);
             a.state = if (a.thirst <= 0.02) ST.ST_GRAZE else ST.ST_DRINK;
             return;
         }
         const g = Ground.now();
-        if (a.thirst > 0.55) {
+        if (sim and a.thirst > 0.55) {
+            if (try daily.water(self, id, a, flags, dt)) return;
+        } else if (a.thirst > 0.55) {
             if (a.state == ST.ST_WATER and a.has(SF.SF_GOAL)) return;
             const bank = k.bank(.{
                 .x = a.x,
@@ -435,6 +439,7 @@ pub const Herd = struct {
             if (act != ACT.ACT_NONE) return;
         }
         if (sim and try @import("../wildlife/stock_traffic.zig").avoid(self, id, a, flags, dt, tick)) return;
+        if (sim and try daily.lead(self, id, a, flags, dt, tick)) return;
         if (sim and try routines.rejoin(self, id, a, flags, dt)) return;
         if (a.has(SF.SF_GOAL)) return;
         if (flags & RF.RF_CROWDED != 0) {
@@ -443,7 +448,7 @@ pub const Herd = struct {
             if (act & ACT.ACT_MASK == ACT.ACT_MOVED) return;
         }
         var rng = park.rng.at(park.world.get().seed, @intFromFloat(a.number), tick, 0x68657264);
-        if (sim and try routines.leisure(self, id, a, flags, &rng, dt, tick)) return;
+        if (sim) return daily.graze(self, id, a, flags, &rng, dt, tick);
         a.state = ST.ST_GRAZE;
         a.put(SF.SF_HEAD_DOWN, true);
         const bare = k.eat(a, dt / k.tune.Game_DAY_LENGTH) >= 2;

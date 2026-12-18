@@ -1,0 +1,229 @@
+//! Daytime grazing, rest and choosing new ground for livestock. Share the
+//! current activity's clock. In particular a lost bank, scare or expired
+//! nap must not leave a wait running in the next activity.
+const std = @import("std");
+const park = @import("park");
+const an = park.animals;
+const sp = park.spatial;
+const SF = an.SF;
+const ST = an.ST;
+const RF = an.RF;
+const Herd = @import("../dinosaurs/hunting.zig").Herd;
+const Hz = @import("../../integration/clock.zig").HZ;
+
+fn daylight(k: *const an.Animals, tick: u64) f64 {
+    const day: u64 = @intFromFloat(k.tune.Game_DAY_LENGTH * Hz);
+    const local = (if (k.env.reserve) @import("../survival/reserve.zig").daytimeTick(tick, day) else tick) % day;
+    return @as(f64, @floatFromInt(local)) / @as(f64, @floatFromInt(day));
+}
+
+fn anchor(a: *an.Stock, x: f64, z: f64) void {
+    a.anchor_x = x;
+    a.anchor_z = z;
+    a.put(SF.SF_ANCHOR, true);
+}
+
+fn site(g: an.Ground, index: i64) park.map.Point {
+    return g.m.cellCenter(@rem(index, g.n()), @divTrunc(index, g.n()));
+}
+
+pub fn water(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64) !bool {
+    const k = self.batch.kernel;
+    const g = an.Ground.now();
+    const data = &self.batch.stock.social[i];
+    var bad_x: i32 = -1000;
+    var bad_z: i32 = -1000;
+    if (a.state == ST.ST_WATER) {
+        const x = g.cellOf(a.goal_x);
+        const z = g.cellOf(a.goal_z);
+        data.rest += elapsed;
+        if (a.has(SF.SF_GOAL) and data.rest <= 90 and an.hyp(a.x - a.goal_x, a.z - a.goal_z) > 1.6 and
+            k.ok(a, a.goal_x, a.goal_z) and g.byWater(x, z, k.env.reserve)) return true;
+        // The water can have disappeared under a moving animal's goal.
+        // The nearest alternative is more useful than a stale path.
+        k.giveUp(i, a);
+        bad_x = x;
+        bad_z = z;
+        a.state = ST.ST_GRAZE;
+    }
+    data.rest = 0;
+    var bank = k.findWater(a, bad_x, bad_z);
+    if (bank < 0 and bad_x >= 0) bank = k.findWater(a, -1000, -1000);
+    if (bank < 0) return false;
+    const q = site(g, bank);
+    if (!try self.go(i, a, q.x, q.z, a.thirst > 0.8, ST.ST_WATER)) return false;
+    if (flags & RF.RF_LEAD != 0) anchor(a, q.x, q.z);
+    return true;
+}
+
+// A random sample of six cells, as for a herd split. Goats prefer a
+// slope uphill and pigs favor low ground. Grass outweighs either.
+pub fn fresh(k: *an.Animals, a: *an.Stock, cx: f64, cz: f64, reach: i32, rng: *park.rng.Rng, bed: bool) ?park.map.Point {
+    const g = an.Ground.now();
+    const grass = k.grass();
+    const width: u64 = @intCast(reach * 2 + 1);
+    var best: f64 = -std.math.inf(f64);
+    var at: ?park.map.Point = null;
+    for (0..@as(usize, if (bed) 8 else 6)) |_| {
+        const x = g.cellOf(cx) + @as(i32, @intCast(rng.below(width))) - reach;
+        const z = g.cellOf(cz) + @as(i32, @intCast(rng.below(width))) - reach;
+        if (!g.walkable(x, z) or !k.ok(a, g.center(x), g.center(z))) continue;
+        const candidate = g.m.cellCenter(x, z);
+        const score = if (bed)
+            rng.float() + grass.at(g, x, z) * 2 + (if (a.kind == sp.GOAT) candidate.y * 0.6 else g.m.treeFraction(x, z, 2) * 12)
+        else
+            candidate.y * @as(f64, if (a.kind == sp.GOAT) 0.4 else -0.4) + grass.at(g, x, z) * 8 + rng.range(0, 2);
+        if (score <= best) continue;
+        best = score;
+        at = candidate;
+    }
+    return at;
+}
+
+fn due(tick: u64, elapsed: f64, seconds: u64) bool {
+    const interval = seconds * Hz;
+    const steps: u64 = @intFromFloat(@max(1, @round(elapsed * Hz)));
+    return tick >= interval and tick % interval < steps;
+}
+
+pub fn lead(self: *Herd, i: usize, a: *an.Stock, flags: u32, elapsed: f64, tick: u64) !bool {
+    const b = self.batch;
+    const k = b.kernel;
+    if (a.mother >= 0 or a.has(SF.SF_GOAL) or a.hunger > 0.55 or a.thirst > 0.55) return false;
+    const g = an.Ground.now();
+    const t = daylight(k, tick);
+    if (b.ecology.storm) {
+        if (a.state != ST.ST_SHELTER and a.hunger < 0.5) {
+            const cell = k.shadeNear(a, 10);
+            if (cell >= 0) {
+                const q = site(g, cell);
+                if (flags & RF.RF_LEAD != 0) anchor(a, q.x, q.z);
+                if (an.hyp(a.x - q.x, a.z - q.z) >= 0.8) return self.go(i, a, q.x, q.z, false, ST.ST_SHELTER);
+            }
+        }
+        return false;
+    }
+    if (flags & RF.RF_LEAD == 0 or k.env.dark or t < 0.02 or t > 0.93) return false;
+    const number: u64 = @intFromFloat(a.number);
+    if (t > 0.86) {
+        // Avoid sending a group on another long daytime grazing trip
+        // while it gathers on high ground or in cover before dusk.
+        if (t - elapsed / k.tune.Game_DAY_LENGTH <= 0.86) {
+            var rng = park.rng.at(park.world.get().seed, number, tick, 0x62656473);
+            if (fresh(k, a, a.x, a.z, 12, &rng, true)) |q| anchor(a, q.x, q.z);
+        }
+        return false;
+    }
+    if (a.kind == sp.PIG and t > 0.36 and t < 0.62 and a.hunger < 0.5 and b.stock.social[i].pastime_cool == 0 and
+        due(tick, elapsed, 12) and flags & RF.RF_BY_WATER == 0)
+    {
+        const bank = k.bankNear(a, 70);
+        if (bank >= 0) {
+            const q = site(g, bank);
+            anchor(a, q.x, q.z);
+            return self.go(i, a, q.x, q.z, false, ST.ST_MOVE);
+        }
+    }
+    if (due(tick, elapsed, 50 + number *% 37 % 81)) {
+        var rng = park.rng.at(park.world.get().seed, number, tick, 0x6c656164);
+        for (0..3) |_| {
+            const q = fresh(k, a, a.anchor_x, a.anchor_z, 12, &rng, false) orelse continue;
+            if (an.hyp(q.x - a.anchor_x, q.z - a.anchor_z) <= 4) continue;
+            anchor(a, q.x, q.z);
+            break;
+        }
+    }
+    return false;
+}
+
+fn rest(a: *an.Stock, state: u32) void {
+    a.state = @floatFromInt(state);
+    a.put(SF.SF_HEAD_DOWN, false);
+}
+
+pub fn graze(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.Rng, elapsed: f64, tick: u64) !void {
+    const b = self.batch;
+    const k = b.kernel;
+    const data = &b.stock.social[i];
+    const g = an.Ground.now();
+    const t = daylight(k, tick);
+    const noon = t > 0.36 and t < 0.62;
+    if ((k.env.dark or t > 0.93 or t < 0.02) and (!k.env.dark or (a.hunger < 0.7 and a.thirst < 0.55))) {
+        data.rest = 0;
+        return rest(a, ST.ST_REST);
+    }
+    if (b.ecology.storm and a.hunger < 0.5 and a.thirst < 0.55) {
+        data.rest = 0;
+        return rest(a, ST.ST_SHELTER);
+    }
+    if (a.state == ST.ST_REST or a.state == ST.ST_WALLOW or a.state == ST.ST_WATCH or a.state == ST.ST_SHADE) {
+        data.rest = @max(0, data.rest - elapsed);
+        if (data.rest > 0 and a.hunger < 0.6 and a.thirst < 0.55) {
+            if (a.state == ST.ST_WALLOW) a.mud = 1;
+            return;
+        }
+        if (a.state == ST.ST_WALLOW) data.pastime_cool = rng.range(200, 400);
+        data.rest = 0.5;
+    } else if (a.state != ST.ST_GRAZE) data.rest = 0;
+    a.state = ST.ST_GRAZE;
+    const down = a.has(SF.SF_HEAD_DOWN);
+    if (down and a.hunger > 0.1 and k.eat(a, elapsed / k.tune.Game_DAY_LENGTH) >= 2) data.rest = 0;
+    const seek = a.hunger > 0.4;
+    const bare = seek and k.grass().at(g, g.cellOf(a.x), g.cellOf(a.z)) < 0.08;
+    if (bare) {
+        if (fresh(k, a, a.x, a.z, 10, rng, false)) |q| {
+            if (try self.go(i, a, q.x, q.z, false, ST.ST_FORAGE)) {
+                if (flags & RF.RF_LEAD != 0) anchor(a, q.x, q.z);
+                return;
+            }
+        }
+    }
+    data.rest = @max(0, data.rest - elapsed);
+    if (data.rest > 0) return;
+    if (seek and !bare) {
+        data.rest = rng.range(6, 12);
+        a.put(SF.SF_HEAD_DOWN, true);
+        return;
+    }
+    if (a.mother < 0) {
+        if (noon and a.kind == sp.GOAT and a.hunger < 0.35 and a.thirst < 0.5 and rng.float() < 0.3) {
+            const shade = k.shadeNear(a, 6);
+            if (shade >= 0) {
+                const q = site(g, shade);
+                if (an.hyp(a.x - q.x, a.z - q.z) < 0.8 or try self.go(i, a, q.x, q.z, false, ST.ST_SHADE)) {
+                    data.rest = rng.range(30, 60);
+                    return rest(a, ST.ST_SHADE);
+                }
+            }
+        }
+        if (noon and a.kind == sp.PIG and flags & RF.RF_BY_WATER != 0 and data.pastime_cool == 0 and
+            g.freshBank(g.cellOf(a.x), g.cellOf(a.z)))
+        {
+            data.rest = rng.range(25, 45);
+            a.mud = 1;
+            return rest(a, ST.ST_WALLOW);
+        }
+        if (a.herd >= 4 and flags & RF.RF_ADULT != 0 and flags & RF.RF_WATCHED == 0 and rng.float() < 0.5) {
+            data.rest = rng.range(4, 9);
+            return rest(a, ST.ST_WATCH);
+        }
+        if (a.kind == sp.GOAT and flags & RF.RF_ADULT != 0 and @import("stock_bout.zig").offer(b, i, rng)) return;
+        if (a.kind == sp.GOAT and a.hunger < 0.15 and rng.float() < 0.15) {
+            data.rest = rng.range(20, 40);
+            return rest(a, ST.ST_REST);
+        }
+    }
+    if (down and rng.float() < 0.45) {
+        a.put(SF.SF_HEAD_DOWN, false);
+        data.rest = rng.range(1.5, 4);
+    } else if (rng.float() < 0.5) {
+        a.put(SF.SF_HEAD_DOWN, true);
+        data.rest = rng.range(4, 11);
+    } else {
+        a.put(SF.SF_HEAD_DOWN, false);
+        const angle = rng.range(0, std.math.tau);
+        const distance = 3.5 * @sqrt(rng.float());
+        _ = try self.go(i, a, a.x + @sin(angle) * distance, a.z + @cos(angle) * distance, false, ST.ST_GRAZE);
+        data.rest = rng.range(2, 5);
+    }
+}

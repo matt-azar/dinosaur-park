@@ -496,3 +496,7 @@ test "stock bout: a defending pig preserves its dinosaur target through reload a
 test {
     _ = @import("stock_traffic_test.zig");
 }
+
+test {
+    _ = @import("stock_day_test.zig");
+}
