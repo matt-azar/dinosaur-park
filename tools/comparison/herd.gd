@@ -79,6 +79,27 @@
 		Game.reserve = false
 		print("HERD ", kind, " spar mixed=", park_spar, " reserve males=", wild_spar, " need=", first.food_per_day(), " stomach=", first.stomach(), " speed=", first.pace)
 		pen._clear()
+	var stalker := pen._spawn("deinonychus", 3, 8)
+	var backup := pen._spawn("deinonychus", 5, 8)
+	var prey := pen._spawn("edmontosaurus", 19, 8)
+	stalker._start_hunt(prey)
+	backup._start_hunt(prey)
+	assert(stalker.stalking and backup.stalking)
+	stalker._stalk(44.9)
+	assert(stalker.stalking and stalker._hunt_t == 0.0)
+	stalker._stalk(0.2)
+	assert(not stalker.stalking and not backup.stalking and stalker._hunt_t == 0.0)
+	var reach := 3.4 * stalker.size() + 1.2 + 1.5 * prey.bulk()
+	prey.position = stalker.position + Vector3(reach - 0.01, 0, 0)
+	assert(stalker.can_bite(prey))
+	prey.position.x += 0.02
+	assert(not stalker.can_bite(prey))
+	prey.position.x -= 0.02
+	stalker._hunt_t = 31.9
+	stalker.bite(0.1)
+	assert(stalker._hunt_t == 0.0)
+	print("HERD rush after 45s, partner running=", not backup.stalking, " bite reach=", reach, " contact timer=", stalker._hunt_t)
+	pen._clear()
 	pen.free()
 	print("HERD PROBE PASS")
 	get_tree().quit()

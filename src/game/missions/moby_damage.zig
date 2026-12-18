@@ -83,9 +83,11 @@ fn buildings(s: *Sim) void {
         @import("../staff/dispatch.zig").breakdown(s, e.*);
     }
 }
-fn dinosaurs(s: *Sim) void {
+fn dinosaurs(s: *Sim) !void {
+    const ai = @import("../dinosaurs/behavior.zig");
     const m = &s.story.moby;
     const herd = &s.population.?.herd;
+    var turn: ai.Turn = .{ .batch = herd };
     var lost = false;
     for (herd.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;
@@ -99,6 +101,15 @@ fn dinosaurs(s: *Sim) void {
                 m.arrived = true;
                 lost = true;
             }
+        } else if (d2 < 45 * 45 and ai.state(d) != .sleep and ai.state(d) != .flee and turn.searches != 0) {
+            // Titan._trample rolls once per animal. Keep the escape on
+            // the animal's bank, including after Moby tears a gap.
+            var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), s.time.tick, 0x746974616e);
+            if (rng.float() >= 0.2 or herd.plans[i].wild.airborne) continue;
+            const region = park.animals.Ground.now().regionOf(d.x, d.z);
+            if (region < 0) continue;
+            var r = ai.Routine.init(&turn, i, region, s.time.tick);
+            _ = try @import("../dinosaurs/herd.zig").fleeFrom(&r, m.x, m.z);
         }
     }
     if (lost) @import("../buildings/construction.zig").refreshStock(s);
@@ -128,6 +139,6 @@ fn guests(s: *Sim) !void {
 pub fn trample(s: *Sim, opening: bool) !void {
     try landscape(s, opening);
     buildings(s);
-    dinosaurs(s);
+    try dinosaurs(s);
     try guests(s);
 }

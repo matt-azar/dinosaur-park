@@ -137,6 +137,15 @@ fn report(s: *Simulation) void {
     }
     out("\n", .{});
     if (!s.isReserve()) return;
+    if (h.len > 0) {
+        const flow = &h[h.len - 1].flow;
+        out("HUNTS day={d}", .{h[h.len - 1].day});
+        for (s.catalog.?.data().species, 0..) |def, i| {
+            if (flow.kills[i] > 0) out(" killer_{s}={d}", .{ def.id, flow.kills[i] });
+            if (flow.lost[i] > 0) out(" lost_{s}={d}", .{ def.id, flow.lost[i] });
+        }
+        out(" lost_goat={d} lost_pig={d}\n", .{ flow.lost[reserve.goat], flow.lost[reserve.pig] });
+    }
     var blocks: [std.meta.fieldNames(ecology.Block).len]usize = @splat(0);
     var prey: f64 = 0;
     var demand: f64 = 0;
@@ -162,7 +171,18 @@ fn report(s: *Simulation) void {
     out("\n", .{});
 }
 
-fn capture(s: *Simulation, io: std.Io, directory: []const u8, seen: *[15]bool) !void {
+fn openPool(d: *const park.animals.Dino) bool {
+    const m = &park.world.get().map;
+    const c = m.cellOf(d.x, d.z);
+    for ([_]i64{ -2, -1, 0, 1, 2 }) |x| {
+        for ([_]i64{ -2, -1, 0, 1, 2 }) |z| {
+            if (!m.isWater(c.x + x, c.z + z)) return false;
+        }
+    }
+    return true;
+}
+
+fn capture(s: *Simulation, io: std.Io, directory: []const u8, seen: *[17]bool) !void {
     const b = &s.population.?.herd;
     for (b.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;
@@ -170,13 +190,13 @@ fn capture(s: *Simulation, io: std.Io, directory: []const u8, seen: *[15]bool) !
         if (d.has(sp.DEAD | sp.CARRIED)) continue;
         const p = &b.plans[i];
         const action = ai.state(d);
-        const names = [_][]const u8{ "mud", "dust", "bask", "crowd", "play", "swim", "turn", "chorus", "spar", "yield", "greet", "fight", "raid", "defend", "fly" };
+        const names = [_][]const u8{ "mud", "dust", "bask", "crowd", "play", "swim", "turn", "chorus", "spar", "yield", "greet", "fight", "raid", "defend", "fly", "paddle", "float" };
         const key: usize = if (b.kernel.footwork.items[i].active() and !seen[6]) 6 else if (p.routine.chorus_day != 0 and p.wild.called == s.time.tick and !seen[7]) 7 else if (p.wild.airborne and d.y > 3 and !seen[14]) 14 else switch (action) {
             .wallow => if (p.routine.errand == .mud) 0 else 1,
             .bask => 2,
             .watch => if (p.routine.errand == .crowd) 3 else continue,
             .play => 4,
-            .swim => 5,
+            .swim => if (!seen[5]) 5 else if (!seen[15] and d.speed > 0.5 and openPool(d)) 15 else if (!seen[16] and p.timer > 5 and openPool(d)) 16 else continue,
             .spar => 8,
             .yield => 9,
             .greet => 10,
@@ -231,11 +251,19 @@ pub fn main(init: std.process.Init) !void {
     const memory = try alloc.alloc(Intent, @import("src/game/dinosaurs/dinos.zig").max_slots);
     defer alloc.free(memory);
     @memset(memory, .{});
-    var seen: [15]bool = @splat(false);
+    var seen: [17]bool = @splat(false);
     for (0..count) |step| {
         try s.step();
         totals.observe(&s, memory, step + 1);
-        if (args.len == 6) try capture(&s, init.io, args[5], &seen);
+        if (args.len == 6) {
+            try capture(&s, init.io, args[5], &seen);
+            if (s.isReserve() and s.time.tick == 6 * cycle + @import("src/game/economy/economy.zig").dayTicks(s.catalog.?.data()) * 9 / 10) {
+                var buf: [4096]u8 = undefined;
+                const path = try std.fmt.bufPrint(&buf, "{s}/dusk.save", .{args[5]});
+                try s.saveTo(alloc, init.io, path);
+                out("CAPTURE dusk day=7 tick={d}\n", .{s.time.tick});
+            }
+        }
         if (s.time.tick % cycle == 0) report(&s);
     }
     if (s.time.tick % cycle != 0) report(&s);

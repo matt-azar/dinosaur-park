@@ -269,8 +269,13 @@ test "a spent chase leaves time to recover but a carcass can still feed the hunt
     const d = batch.kernel.dinoRow(id);
     const p = &batch.plans[id];
     try expect(d.has(sp.STALKING));
-    p.timer = 31.9;
+    p.timer = 32.1;
+    _ = try run(&batch, 1);
+    try expect(d.has(sp.STALKING) and p.timer > 32.1 and d.hunt_rest == 0);
     batch.kernel.stockRow(stock).state = an.ST.ST_FLEE;
+    _ = try run(&batch, 1);
+    try expect(!d.has(sp.STALKING) and p.timer == 0 and d.target == 0);
+    p.timer = 31.9;
     _ = try run(&batch, 1);
     try expect(!d.has(sp.STALKING) and p.timer > 31.9 and d.target == 0);
     _ = try run(&batch, 1);
@@ -296,7 +301,11 @@ test "a second hunter stops alarming the herd as soon as its quarry falls" {
     _ = try batch.stock.add(goat(13, 4), .{});
     try equal(2, (try run(&batch, 1)).hunts);
     const follower = batch.kernel.dinoRow(second);
-    try expect(follower.has(sp.STALKING));
+    // The first hunter was already running. A second hunter joins
+    // the same rush rather than creeping up on warned prey.
+    try expect(!follower.has(sp.STALKING) and follower.has(sp.AFTER_STOCK));
+    try equal(0, follower.target);
+    try equal(@backingInt(ai.State.hunt), follower.state);
     for (0..15) |_| {
         if ((try run(&batch, 1)).kills != 0) break;
     }

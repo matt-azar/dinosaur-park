@@ -35,7 +35,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("-O", choices=["Debug", "ReleaseSafe", "ReleaseFast"],
+    parser.add_argument("-O", choices=["Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"],
                         default="ReleaseSafe")
     args = parser.parse_args()
     build(args.source, args.binary, args.O)

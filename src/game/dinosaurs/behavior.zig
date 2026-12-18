@@ -577,7 +577,10 @@ pub const Routine = struct {
         if (prey.kind == .alive and self.d.hunger <= 0.5 and try @import("hunting_select.zig").prowl(self)) return true;
         if (!try self.routeTo(prey.cell, if (prey.living()) .hunt else .to_food)) return false;
         prey.choose(self.d, self.plan);
-        if (prey.living()) self.turn.stats.hunts += 1;
+        if (prey.living()) {
+            prey.rally(self.turn.batch, self.d);
+            self.turn.stats.hunts += 1;
+        }
         return true;
     }
 
@@ -595,9 +598,9 @@ pub const Routine = struct {
         }
         if (prey.living()) {
             if (state(d) != .hunt or p.attack <= 0) return pause(p, d, .idle, 0);
-            p.timer += dt;
-            prey.rush(d, p);
+            prey.pursue(batch, d, p, dt);
             if (prey.canTouch(d, p)) {
+                p.timer = 0;
                 p.route.clear();
                 self.facePoint(prey.x, prey.z);
                 const killed = if (prey.kind == .quarry) @import("dino_damage.zig").bite(batch, self.id, prey.row, dt) else prey.bite(batch, d, p, dt);
@@ -611,9 +614,9 @@ pub const Routine = struct {
                 }
                 return;
             }
-            // Use Wildlife.CHASE and HUNT_REST in standalone parks too. A
-            // stalk and the ensuing rush share one timer across new routes.
-            if (p.timer > rules.chase) {
+            // Keep the standalone park's recovery interval after a
+            // spent rush, even if the chase spans several new routes.
+            if (!d.has(sp.STALKING) and p.timer > rules.chase) {
                 d.hunt_rest = rules.hunt_rest;
                 return pause(p, d, .idle, 0);
             }

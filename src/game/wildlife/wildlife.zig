@@ -291,6 +291,14 @@ fn place(s: *Simulation, h: Handle, spot: Landing) void {
     const pt = m.cellCenter(@rem(spot.cell, m.n), @divTrunc(spot.cell, m.n));
     const plan = &p.herd.plans[h.index];
     halt(s, h);
+    // These destinations were learnt in the previous enclosure. Do not
+    // spend a night trying to return through a fence after an airlift.
+    plan.bed = -1;
+    plan.patrol_post = -1;
+    plan.routine.errand = .none;
+    plan.routine.focus = -1;
+    plan.wild.water = .{};
+    plan.wild.pursuit = -1;
     plan.refused = @splat(-1);
     plan.refuse_s = @splat(0);
     plan.wild.airborne = false;

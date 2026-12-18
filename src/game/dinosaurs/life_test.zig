@@ -264,3 +264,353 @@ test "herd life: an established male and the older females keep a pack as offspr
     try equal(3, b.plans[3].wild.group_size);
     try equal(1, breed.bandFor(b, 3).?.males);
 }
+
+fn checkBlock(p: *Scene, idx: usize, reason: eco.Block) !void {
+    try p.census();
+    try equal(reason, p.s.population.?.herd.plans[idx].wild.breeding);
+}
+
+test "herd life: a breeding decision distinguishes no mate, neutered, out of reach, asleep, pen room, age, health, hunger, sterility and island room" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const mother = try p.founder("edmontosaurus", 41, 42, false);
+    const i = mother.index;
+    try checkBlock(&p, i, .unmated);
+    const father = try p.founder("edmontosaurus", 46, 45, true);
+    const d = b.kernel.dinoRow(i);
+    const w = &b.plans[i].wild;
+    const mate = b.kernel.dinoRow(father.index);
+    try checkBlock(&p, i, .ready);
+    try equal(.male, b.plans[father.index].wild.breeding);
+    b.plans[father.index].wild.sterile = true;
+    try checkBlock(&p, i, .neutered);
+    b.plans[father.index].wild.sterile = false;
+    mate.x += 60;
+    try checkBlock(&p, i, .mate_far);
+    mate.x -= 60;
+    w.sterile = true;
+    try checkBlock(&p, i, .sterile);
+    w.sterile = false;
+    d.growth = 0.93;
+    try checkBlock(&p, i, .immature);
+    d.growth = 1;
+    const old = d.age;
+    d.age = d.life * 0.92;
+    try checkBlock(&p, i, .old);
+    d.age = old;
+    d.hunger = 0.71;
+    try checkBlock(&p, i, .hungry);
+    d.hunger = 0.31;
+    d.thirst = 0.71;
+    try checkBlock(&p, i, .hungry);
+    d.thirst = 0.32;
+    d.health = 0.49;
+    try checkBlock(&p, i, .injured);
+    d.health = 1;
+    p.s.progress.mode = .park;
+    try checkBlock(&p, i, .outside);
+    Scene.fence(39, 49);
+    try checkBlock(&p, i, .crowded);
+    for (0..5) |n| {
+        _ = try hatch.spawnWithGenome(&p.s.population.?, p.s.catalog.?.data(), .{ .species = "edmontosaurus", .x = @intCast(40 + n), .z = 47 }, 1);
+    }
+    try checkBlock(&p, i, .comfort);
+    p.s.progress.mode = .reserve;
+    b.plans[i].wild.breed_days = 5;
+    try expect(wild.sedate(&p.s, mother));
+    try checkBlock(&p, i, .asleep);
+    b.kernel.dinoRow(i).state = park.animals.DS.DS_IDLE;
+    var room = stock.census(b).room();
+    while (room != 0) {
+        const count: u8 = @intCast(@min(4, room));
+        try b.ecology.nests.append(park.storage.host.allocator, .{
+            .id = b.ecology.next_nest,
+            .species = 0,
+            .count = count,
+            .mother = 1,
+            .sire = 2,
+            .cell = 42 * side + 43,
+            .days = 1,
+            .genes = @splat(.{}),
+            .band = 1,
+        });
+        room -= count;
+        b.ecology.next_nest += 1;
+    }
+    try checkBlock(&p, i, .capacity);
+    _ = b.ecology.nests.pop();
+    try checkBlock(&p, i, .ready);
+    try expect(stock.census(b).eggs <= 1500 - 7);
+}
+
+test "herd life: only the dominant pack female breeds and prey scarcity spares a species with no young" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    for (0..6) |n| {
+        const h = try p.founder("deinonychus", @intCast(30 + n), 36, n == 1);
+        b.plans[h.index].wild.band = 1;
+        b.kernel.dinoRow(h.index).age = @floatFromInt(15 - n);
+        b.kernel.dinoRow(h.index).life = 45;
+    }
+    b.ecology.next_band = 2;
+    try checkBlock(&p, 0, .ready);
+    try equal(.subordinate, b.plans[2].wild.breeding);
+    b.kernel.dinoRow(5).growth = 0.5;
+    try checkBlock(&p, 0, .prey);
+    b.kernel.dinoRow(5).growth = 1;
+    try checkBlock(&p, 0, .ready);
+}
+
+test "herd life: move a nest without a helicopter, sell its sibling clutch exactly once and hatch only the moved clutch" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    _ = try p.founder("edmontosaurus", 41, 42, false);
+    _ = try p.founder("edmontosaurus", 46, 45, true);
+    _ = try p.founder("edmontosaurus", 44, 44, false);
+    s.progress.mode = .park;
+    Scene.fence(29, 66);
+    b.plans[0].wild.breed_days = 5;
+    b.plans[2].wild.breed_days = 5;
+    try p.census();
+    const nests = &b.ecology.nests;
+    try equal(2, nests.items.len);
+    const first = nests.items[0];
+    const last = nests.items[1];
+    const cash = s.economy.?.cash;
+    try t.expectError(error.HatchSiteBlocked, s.submit(.{ .wildlife = .{ .move_nest = .{ .id = first.id, .x = 6, .z = 9 } } }));
+    try equal(cash, s.economy.?.cash);
+    try equal(first.cell, nests.items[0].cell);
+    try s.submit(.{ .wildlife = .{ .move_nest = .{ .id = first.id, .x = 55, .z = 54 } } });
+    try equal(cash - 500, s.economy.?.cash);
+    try equal(54 * side + 55, nests.items[0].cell);
+    try s.submit(.{ .wildlife = .{ .sell_nest = last.id } });
+    try t.expectError(error.MissingNest, s.submit(.{ .wildlife = .{ .sell_nest = last.id } }));
+    try equal(cash - 500 + 600 * @as(i64, last.count), s.economy.?.cash);
+    try equal(1, nests.items.len);
+    nests.items[0].days = 0;
+    try p.census();
+    try equal(0, nests.items.len);
+    try equal(3 + first.count, stock.census(b).dinosaurs);
+    for (3..3 + first.count) |i| {
+        const w = &b.plans[i].wild;
+        try equal(first.mother, w.mother);
+        try equal(first.sire, w.sire);
+        const d = b.kernel.dinoRow(i);
+        const c = park.world.get().map.cellOf(d.x, d.z);
+        try expect(c.x >= 52 and c.z >= 51);
+    }
+}
+
+test "herd life: a Moby visit scatters awake neighbors inside 45 m but not a sleeper or another rex" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const awake = try p.founder("edmontosaurus", 52, 50, false);
+    const sleeper = try p.founder("triceratops", 52, 54, false);
+    const rex = try p.founder("tyrannosaurus", 46, 48, true);
+    const distant = try p.founder("edmontosaurus", 65, 50, true);
+    s.progress.mode = .park;
+    try expect(wild.sedate(s, sleeper));
+    try p.census();
+    const m = &s.story.moby;
+    const point = park.world.get().map.cellCenter(40, 50);
+    m.x = point.x;
+    m.z = point.z;
+    for (0..90) |_| {
+        s.time.tick += 1;
+        park.world.get().tick = s.time.tick;
+        try @import("../missions/moby_damage.zig").trample(s, false);
+    }
+    const ai = @import("behavior.zig");
+    try equal(.flee, ai.state(b.kernel.dinoRow(awake.index)));
+    try expect(!b.plans[awake.index].route.empty());
+    const goal = b.plans[awake.index].goal;
+    try expect(@rem(goal, side) > 52);
+    try equal(.sleep, ai.state(b.kernel.dinoRow(sleeper.index)));
+    try expect(ai.state(b.kernel.dinoRow(rex.index)) != .flee and ai.state(b.kernel.dinoRow(distant.index)) != .flee);
+    try equal(0, m.dinosaurs);
+}
+
+test "herd life: an airlift requires sleep, a helipad and clear ground, forgets old beds and charges exactly once" {
+    var data = try Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const land = try island.create(t.allocator, &data, 12345, side);
+    defer t.allocator.free(land.bytes);
+    var scene = try sim.Simulation.init(try Capture.parse(land.bytes), t.allocator);
+    defer scene.deinit();
+    const s = &scene;
+    try @import("../simulation/command.zig").load(s, @import("content").file("examples/operations.json"));
+    while (s.time.tick < 1100) try s.step();
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    const b = &s.population.?.herd;
+    const request = wild.Action{ .move = .{ .subject = h, .x = 65, .z = 49 } };
+    const cash = s.economy.?.cash;
+    try t.expectError(error.SleepRequired, s.submit(.{ .wildlife = request }));
+    try expect(wild.sedate(s, h));
+    try t.expectError(error.HelipadRequired, s.submit(.{ .wildlife = request }));
+    try equal(cash, s.economy.?.cash);
+    const id = s.buildings.next_id;
+    try s.submit(.{ .grant = 100000 });
+    try s.submit(.{ .build = .{ .type = "helipad", .x = 45, .z = 6 } });
+    while (s.time.tick < 1550 and s.ops.at(id, 0) == null) try s.step();
+    try expect(s.ops.at(id, 0) != null);
+    const money = s.economy.?.cash;
+    const plan = &b.plans[h.index];
+    const old = plan.home;
+    plan.bed = old;
+    plan.patrol_post = old;
+    plan.wild.water.first = old;
+    try t.expectError(error.HatchSiteBlocked, s.submit(.{ .wildlife = .{ .move = .{ .subject = h, .x = 70, .z = 44 } } }));
+    try equal(money, s.economy.?.cash);
+    try equal(old, plan.home);
+    try s.submit(.{ .wildlife = request });
+    try equal(money - 500, s.economy.?.cash);
+    try equal(49 * side + 65, plan.home);
+    try expect(plan.bed == -1 and plan.patrol_post == -1 and plan.wild.water.first == -1 and plan.route.empty());
+    try expect(!wild.escaped(s, h));
+    try equal(park.animals.DS.DS_SLEEP, b.kernel.dinoRow(h.index).state);
+    plan.timer = clock.TICK;
+    for (0..4) |_| try s.step();
+    try expect(b.kernel.dinoRow(h.index).state != park.animals.DS.DS_SLEEP);
+}
+
+test "herd life: a sold parent leaves permanent ancestry but no stale target, escapees cannot sell, hatchlings bring ten percent" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const matriarch = try p.founder("edmontosaurus", 41, 42, false);
+    _ = try p.founder("edmontosaurus", 45, 42, true);
+    const loose = try p.founder("edmontosaurus", 67, 70, true);
+    s.progress.mode = .park;
+    Scene.fence(30, 60);
+    b.plans[0].wild.breed_days = 5;
+    try p.census();
+    b.ecology.nests.items[0].days = 0;
+    try p.census();
+    const hatchling = s.population.?.registry.handle(.dinosaur, 3).?;
+    const child = b.kernel.dinoRow(hatchling.index);
+    child.skip = @floatFromInt(matriarch.index);
+    const cash = s.economy.?.cash;
+    try t.expectError(error.UnsaleableDinosaur, s.submit(.{ .sell = loose }));
+    try equal(cash, s.economy.?.cash);
+    try equal(600, try economy.sale(s, matriarch));
+    try equal(cash, s.economy.?.cash);
+    try s.submit(.{ .sell = matriarch });
+    try equal(-1, child.skip);
+    try equal(1, b.plans[hatchling.index].wild.mother);
+    try t.expectError(error.StaleHandle, s.submit(.{ .sell = matriarch }));
+    try equal(cash + 600, s.economy.?.cash);
+    const next = try hatch.spawnWithGenome(&s.population.?, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = 44, .z = 53 }, 1);
+    try equal(matriarch.index, next.index);
+    try expect(next.generation != matriarch.generation and b.kernel.dinoRow(next.index).number != 1);
+    try equal(1, b.plans[hatchling.index].wild.mother);
+    try s.submit(.{ .sell = hatchling });
+    try equal(cash + 1200, s.economy.?.cash);
+    const species = try hatch.speciesIndex(s.catalog.?.data(), "triceratops");
+    s.buildings.waiting[species] = 1;
+    try s.submit(.{ .sell_hatchling = .{ .species = "triceratops" } });
+    try equal(cash + 3400, s.economy.?.cash);
+    try equal(0, s.buildings.waiting[species]);
+}
+
+test "herd life: a flooded nest finds a dry cell, loses unreachable eggs and an opened exhibit sends its clutch to the hatchery" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    _ = try p.founder("edmontosaurus", 41, 42, false);
+    _ = try p.founder("edmontosaurus", 45, 42, true);
+    s.progress.mode = .park;
+    Scene.fence(30, 86);
+    b.plans[0].wild.breed_days = 5;
+    try p.census();
+    const m = &park.world.get().map;
+    const nests = &b.ecology.nests;
+    var near = nests.items[0];
+    near.cell = 48 * side + 52;
+    near.days = 0;
+    nests.items[0] = near;
+    _ = m.setCell(near.cell, park.map.WATER, 0, 0, 0, false);
+    var lost = near;
+    lost.id = 2;
+    lost.cell = 67 * side + 66;
+    for (54..81) |z| for (53..80) |x| {
+        _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    try nests.append(park.storage.host.allocator, lost);
+    var outside = near;
+    outside.id = 3;
+    outside.cell = 95 * side + 94;
+    try nests.append(park.storage.host.allocator, outside);
+    b.ecology.next_nest = 4;
+    try p.census();
+    try equal(0, nests.items.len);
+    try equal(2 + near.count, stock.census(b).dinosaurs);
+    try equal(outside.count, s.buildings.waiting[near.species]);
+    for (2..2 + near.count) |i| {
+        const d = b.kernel.dinoRow(i);
+        const c = m.cellOf(d.x, d.z);
+        try expect(!m.isWater(c.x, c.z) and m.isExhibit(m.regionOf(c.x, c.z)));
+    }
+    var failed = false;
+    while (s.events.pop()) |e| if (e.kind == .hatch_failed) {
+        failed = e.value == lost.count;
+    };
+    try expect(failed);
+}
+
+test "herd life: comfort responds separately to forest, company, predators, security, pool size and enclosure area" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const m = &park.world.get().map;
+    const grazer = try p.founder("edmontosaurus", 43, 45, false);
+    const predator = try p.founder("tyrannosaurus", 85, 87, true);
+    const fisher = try p.founder("deinosuchus", 21, 22, true);
+    Scene.fence(33, 58);
+    Scene.fence(11, 32);
+    Scene.fence(80, 105);
+    s.progress.mode = .park;
+    try p.census();
+    const alone = b.plans[grazer.index].wild.comfort;
+    const dry = b.plans[fisher.index].wild.comfort;
+    const secure = b.plans[predator.index].wild.comfort;
+    for (37..49) |z| for (37..45) |x| {
+        if (z != 45) _ = m.setCell(@intCast(z * side + x), 0, 0, 1, 0, false);
+    };
+    for (13..24) |z| for (13..24) |x| {
+        if (z != 22) _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    _ = m.setEdge(0, 80 * side + 88, park.map.FENCE_BASIC);
+    s.input.graph_version += 1;
+    try p.census();
+    const forest = b.plans[grazer.index].wild.comfort;
+    try expect(forest > alone and b.plans[fisher.index].wild.comfort > dry);
+    try t.expectApproxEqAbs(secure - 0.15, b.plans[predator.index].wild.comfort, 0.001);
+    _ = try hatch.spawnWithGenome(&s.population.?, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = 48, .z = 44 }, 1);
+    try p.census();
+    const company = b.plans[grazer.index].wild.comfort;
+    try expect(company > forest);
+    const rex = b.kernel.dinoRow(predator.index);
+    const at = m.cellCenter(51, 47);
+    rex.x = at.x;
+    rex.z = at.z;
+    try p.census();
+    const mixed = b.plans[grazer.index].wild.comfort;
+    try t.expectApproxEqAbs(company - 0.35, mixed, 0.001);
+    Scene.fence(41, 53);
+    try p.census();
+    const cramped = b.plans[grazer.index].wild.comfort;
+    try expect(cramped < mixed);
+    s.progress.mode = .reserve;
+    try p.census();
+    try expect(b.plans[grazer.index].wild.comfort > mixed);
+}

@@ -755,3 +755,52 @@ test "herd routine: large animals leave room for both torsos while sparring" {
     }
     try expect(closest < 13 and peer.health == 1 and r.d.health == 1);
 }
+
+test "herd routine: a stalker triggers a shared rush at 45 seconds, later hunters join at a run and bite reach follows the victim's bulk" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(48);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const leader = try pen.add(.deinonychus, 3, 8);
+    const second = try pen.add(.deinonychus, 5, 8);
+    const quarry = try pen.add(.edmontosaurus, 19, 8);
+    const other = try pen.add(.deinonychus, 4, 8);
+    const b = &pen.b;
+    const k = b.kernel;
+    var turn: ai.Turn = undefined;
+    const a = pen.actor(&turn, leader);
+    const hunt = @import("hunting.zig");
+    const prey = hunt.lookup(b, quarry, false, a.region).?;
+    const d = k.dinoRow(leader);
+    const backup = k.dinoRow(second);
+    const extra = k.dinoRow(other);
+    for ([_]usize{ leader, second }) |i| {
+        const f = k.dinoRow(i);
+        f.state = an.DS.DS_HUNT;
+        prey.choose(f, &b.plans[i]);
+        try expect(f.has(sp.STALKING));
+    }
+    prey.pursue(b, d, a.plan, 44.9);
+    try expect(d.has(sp.STALKING) and backup.has(sp.STALKING));
+    prey.pursue(b, d, a.plan, 0.2);
+    try expect(!d.has(sp.STALKING) and !backup.has(sp.STALKING));
+    try equal(0, a.plan.timer);
+    extra.state = an.DS.DS_HUNT;
+    prey.choose(extra, &b.plans[other]);
+    prey.rally(b, extra);
+    try expect(!extra.has(sp.STALKING));
+    const victim = k.dinoRow(quarry);
+    const reach = 3.4 * a.plan.growth.scale * a.plan.growth.build * (0.4 + 0.6 * d.growth) + 1.2;
+    for ([_]f64{ 0.25, 1 }) |growth| {
+        victim.growth = growth;
+        const edge = reach + 1.5 * (0.4 + 0.6 * growth) * b.ecology.species[b.plans[quarry].wild.species].bulk;
+        victim.x = d.x + edge - 0.01;
+        try expect(hunt.current(b, d, a.region).?.canTouch(d, a.plan));
+        victim.x += 0.02;
+        try expect(!hunt.current(b, d, a.region).?.canTouch(d, a.plan));
+    }
+    victim.x = d.x + reach;
+    a.plan.timer = 31.9;
+    _ = try run(b, 1);
+    try expect(victim.health < 1 and a.plan.timer == 0 and d.hunt_rest == 0);
+}

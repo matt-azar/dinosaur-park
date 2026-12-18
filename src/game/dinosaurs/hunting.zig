@@ -53,6 +53,7 @@ pub const Target = struct {
     z: f64,
     cell: i32,
     fleeing: bool,
+    bulk: f64 = 0,
 
     pub fn living(self: Target) bool {
         return self.kind == .alive or self.kind == .quarry;
@@ -81,7 +82,7 @@ pub const Target = struct {
             .dinosaur => 6,
             .livestock => reach(d, p) + 2,
             .alive => reach(d, p) + 1.2,
-            .quarry => reach(d, p) + 1.8,
+            .quarry => reach(d, p) + 1.2 + 1.5 * self.bulk,
         };
         return self.distance(d) < limit and Ground.now().clear(d.x, d.z, self.x, self.z);
     }
@@ -101,9 +102,46 @@ pub const Target = struct {
         d.flags = @floatFromInt(flags);
     }
 
+    fn run(d: *an.Dino) void {
+        d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) & ~sp.STALKING);
+    }
+
     pub fn rush(self: Target, d: *an.Dino, p: *const dinos.Plan) void {
-        if (d.has(sp.STALKING) and (self.fleeing or self.distance(d) < 10 + reach(d, p)))
-            d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) & ~sp.STALKING);
+        if (d.has(sp.STALKING) and (self.fleeing or self.distance(d) < 10 + reach(d, p))) run(d);
+    }
+
+    /// Only a change of phase needs a neighborhood query. A hunter
+    /// joining an active rush skips the stalk. When one accelerates,
+    /// its companions closing in on this prey start running too.
+    pub fn rally(self: Target, b: *Batch, d: *an.Dino) void {
+        if (!self.living()) return;
+        const creeping = d.has(sp.STALKING);
+        var near = b.kernel.index.near(d.x, d.z, 60);
+        while (near.next()) |e| {
+            if (e.kind() != sp.DINO or e.flags & (sp.CARRIED | sp.DEAD | sp.GONE) != 0) continue;
+            const other = b.kernel.dinoRow(e.row());
+            if (other == d or other.state != an.DS.DS_HUNT or other.has(sp.STALKING) == creeping or
+                d.target != other.target or d.skip != other.skip or an.hyp(other.x - d.x, other.z - d.z) > 60) continue;
+            if (creeping) {
+                run(d);
+                return;
+            }
+            run(other);
+            b.plans[e.row()].timer = 0;
+        }
+    }
+
+    /// The stalk can take up to 45 seconds. Its time does not consume
+    /// the separate 32-second chase, and making contact restarts that
+    /// clock. The stalking flag and the active clock survive saves.
+    pub fn pursue(self: Target, b: *Batch, d: *an.Dino, p: *dinos.Plan, dt: f64) void {
+        p.timer += dt;
+        if (!d.has(sp.STALKING)) return;
+        if (p.timer >= 45) run(d) else self.rush(d, p);
+        if (!d.has(sp.STALKING)) {
+            p.timer = 0;
+            self.rally(b, d);
+        }
     }
 
     /// Dinosaur.bite and Stock.take_damage. A second hunter this tick
@@ -148,6 +186,7 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
     var x: f64 = undefined;
     var z: f64 = undefined;
     var fleeing = false;
+    var bulk: f64 = 0;
     if (stock) {
         const a = k.stockAt(@intCast(row)) orelse return null;
         if (a.has(SF.SF_GONE) or @import("../wildlife/wild_flight.zig").aloft(batch, row)) return null;
@@ -164,14 +203,15 @@ pub fn lookup(batch: *Batch, row: usize, stock: bool, region: i32) ?Target {
         } else {
             if (batch.ecology.species.len == 0) return null;
             kind = .quarry;
-            fleeing = other.state == an.DS.DS_FLEE;
+            fleeing = other.state == an.DS.DS_FLEE or other.state == an.DS.DS_DEFEND;
+            bulk = batch.ecology.species[batch.plans[row].wild.species].bulk * (0.4 + 0.6 * other.growth);
         }
         x = other.x;
         z = other.z;
     }
     const at = g.m.cellOf(x, z);
     if (region < 0 or g.m.regionOf(at.x, at.z) != region) return null;
-    return .{ .row = row, .kind = kind, .x = x, .z = z, .cell = @intCast(g.m.index(at.x, at.z)), .fleeing = fleeing };
+    return .{ .row = row, .kind = kind, .x = x, .z = z, .cell = @intCast(g.m.index(at.x, at.z)), .fleeing = fleeing, .bulk = bulk };
 }
 
 pub fn current(batch: *Batch, d: *const an.Dino, region: i32) ?Target {
