@@ -16,8 +16,8 @@ export async function compare({ send, until, titleRow, root, profile, url }) {
     fs.writeFileSync(path.join(out, name + '.png'), data, 'base64')
     console.log('SAVE WEB', name)
   }
-  const click = async (x, y) => {
-    const mouse = (type, buttons) => send('Input.dispatchMouseEvent', { type, x, y, buttons, button: 'left', clickCount: 1 })
+  const click = async (x, y, modifiers = 0) => {
+    const mouse = (type, buttons) => send('Input.dispatchMouseEvent', { type, x, y, buttons, button: 'left', clickCount: 1, modifiers })
     await mouse('mousePressed', 1)
     await mouse('mouseReleased', 0)
   }
@@ -97,6 +97,50 @@ export async function compare({ send, until, titleRow, root, profile, url }) {
     await ready()
     await click(185, titleRow(2, 7))
   }
+  const fresh = async () => {
+    // Never remove any record outside this server and this disposable browser.
+    await send('Page.navigate', { url: 'about:blank' })
+    await until(`location.href === 'about:blank'`)
+    await send('Storage.clearDataForOrigin', { origin: url, storageTypes: 'indexeddb' })
+    await send('Page.navigate', { url: url + '/' })
+    await ready()
+  }
+  const painted = () => until('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+  const showcase = path.join(root, 'showcase.save')
+  if (fs.existsSync(showcase)) {
+    for (const [park, seed, name] of [[file, '12345', 'staffed'], [showcase, '3', 'showcase']]) {
+      const distributed = fs.readFileSync(park)
+      await ready()
+      const shifted = park === file
+      const shift = down => send('Input.dispatchKeyEvent', {
+        type: down ? 'rawKeyDown' : 'keyUp', code: 'ShiftLeft', key: 'Shift', modifiers: down ? 8 : 0
+      })
+      if (shifted) await shift(true)
+      await click(185, titleRow(1, 7), shifted ? 8 : 0)
+      await painted()
+      if (shifted) await shift(false)
+      await keys('F5')
+      const [quick] = await inspect(1)
+      assert.equal(quick.kind, 1)
+      assert.equal(quick.seed, seed)
+      assert.equal(quick.cells, shifted ? 128 : 192)
+      assert.ok(quick.guests > 0 && quick.animals >= (shifted ? 7 : 30))
+      assert.deepEqual(fs.readFileSync(park), distributed)
+      // SwiftShader can take several seconds per full park frame. Read the
+      // canvas at the end of a live refresh, before its buffers are discarded.
+      const capture = await send('Runtime.evaluate', {
+        expression: `new Promise(resolve => requestAnimationFrame(() => {
+          resolve(document.querySelector('canvas').toDataURL('image/png'))
+        }))`,
+        awaitPromise: true, returnByValue: true
+      })
+      const png = Buffer.from(capture.result.value.split(',')[1], 'base64')
+      assert.ok(png.length > 20000)
+      fs.writeFileSync(path.join(out, name + '.png'), png)
+      console.log('SAVE WEB', name, png.length)
+      await fresh()
+    }
+  }
   await visit()
   await select(file)
   const [before] = await inspect(1)
@@ -119,12 +163,7 @@ export async function compare({ send, until, titleRow, root, profile, url }) {
     await show('desktop-only')
   }
   await inspect(2)
-  // Start an empty installation on this harness's ephemeral loopback origin.
-  // Free all database handles by leaving the game before removing the origin.
-  await send('Page.navigate', { url: 'about:blank' })
-  await until(`location.href === 'about:blank'`)
-  await send('Storage.clearDataForOrigin', { origin: url, storageTypes: 'indexeddb' })
-  await send('Page.navigate', { url: url + '/' })
+  await fresh()
   await visit()
   await inspect(0)
   await drop(imported)
@@ -143,7 +182,7 @@ export async function compare({ send, until, titleRow, root, profile, url }) {
   await click(185, titleRow(0, 8))
   // Always allow the first game frame to consume the title click, even
   // on software GL where a single frame may take several seconds.
-  await until('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+  await painted()
   await keys('F5')
   await until(`${rows}.then(rows => rows.some(row => row.kind === 1))`)
   const final = await inspect(2)

@@ -9,6 +9,17 @@
 		if row is Button:
 			list.append([row.text, row.position.y, row.size.y])
 	print("LOBBY menu ", list)
+	var showcase := SaveSystem.read_showcase()
+	var platforms := 0
+	var stops := 0
+	for lot in showcase.buildings:
+		if lot.type == "viewing_platform":
+			platforms += 1
+		if lot.type == "bus_stop":
+			stops += 1
+	assert(showcase.dinosaurs.size() == 30 and showcase.livestock.animals.size() == 25)
+	assert(platforms == 31 and stops == 5)
+	print("LOBBY example ", SaveSystem.showcase_summary(), " lots ", showcase.buildings.size(), " platforms ", platforms, " stops ", stops, " livestock ", showcase.livestock.animals.size())
 	var initial := _camera.position
 	var yaw := _model.rotation.y
 	for i in 15:
