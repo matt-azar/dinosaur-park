@@ -36,9 +36,14 @@ float daylight(vec3 toEye, float facing) {
             (texel - 2.0 + (2.0-f)/w[0])/side,
             (texel + (2.0+f)/w[1])/side,
             (texel + 2.0 + f/w[2])/side);
-        for (int y = 0; y < 3; ++y)
-            for (int x = 0; x < 3; ++x)
-                lit += w[x].x*w[y].y*texture(shadowMap, vec3(uv[x].x,uv[y].y,depth));
+        // Keep every bilinear tap in row order. Constant indices let
+        // the compiler issue independent reads without two dynamic loops
+        // and per-fragment indexing into the weight and UV arrays.
+#define TAP(X, Y) lit += w[X].x*w[Y].y*texture(shadowMap, vec3(uv[X].x,uv[Y].y,depth))
+        TAP(0, 0); TAP(1, 0); TAP(2, 0);
+        TAP(0, 1); TAP(1, 1); TAP(2, 1);
+        TAP(0, 2); TAP(1, 2); TAP(2, 2);
+#undef TAP
         lit *= 1.0/81.0;
     }
     return mix(lit, 1.0, smoothstep(0.86, 1.0, edge));
