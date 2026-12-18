@@ -23,14 +23,23 @@ A herd emergency now takes precedence over a livestock pickup. The ordered, outb
 
 The pig trial used two adjoining predator pens. Four goats in the nearer pen and none in the farther pen led both automatic and player orders to select the farther one. A temporary fence around the vehicle launch cell blocked collection for six seconds. Removing the inner gate then left only the delivery leg unreachable for eight seconds. Opening that gate let the same order deliver the pig alive exactly once. The game reported no expired work.
 
+### Patients and dispatch
+
+The [medical probe](../../../tools/comparison/staff_health.gd) tested all eight original patient messages, a walking party, witnesses, competing transport, a lost walk and a disappearing clinic. A witness exactly 20 m away missed the incident. A patient 35.99 m away walked, while one 36 m away needed a medic. A clinic covered 180 m exactly. At that horizontal distance, even a 1 m height difference put a guest outside the radius. Map estimates use the horizontal distance in both games.
+
+At 75 m, a medic tied the overhead helicopter for a critical call. The road crew won the tie. The helicopter won at 75.1 m but lost again 30 m higher up. Resolving those choices in three dimensions fixed a mismatch on steep terrain and during diversions. The guest card now identifies the assigned medic. The test verifies all eight patient labels and the clock at 960 × 600 with normal and enlarged maps.
+
+The focused pass completed 71 checks. Minor treatment kept the visit going. Removing a clinic during a walk moved the same case to the helicopter and sent the two guests home. A security officer tending them slowed the response clock by one tick for every two guarded ticks. A second flight carried two passengers to the clinic. Restoring that loaded save and removing the destination twice produced a completed mainland handoff each time with the same crew return tick, one treatment and no expiry. In Godot, removing the clinic before loading selected the mainland. A loaded flight continued to target the missing clinic. The Zig crew rechecks the destination en route.
+
 ## Reproduce
 
 Use Zig 0.17.1 and an isolated profile as in the [testing guide](../../testing-flags.md). Set `reference` to the prepared Godot tree. The selected test filters pull the shared operations fixture into the unit-test root.
 
 ```sh
 python3 tools/comparison/reference.py "$reference" --probe tools/comparison/staff_outings.gd --marker 'OUTINGS PROBE PASS' -- --brushtest --speed=0 --simtest=14
+python3 tools/comparison/reference.py "$reference" --probe tools/comparison/staff_health.gd --marker 'MEDICAL PROBE PASS' -- --brushtest --speed=0 --simtest=14
 python3 tools/comparison/reference.py "$reference" --probe tools/comparison/staff.gd --marker 'STAFF PROBE PASS' -- --brushtest --demo --speed=0 --simtest=14
-zig test -j3 -lc -lSDL3 src/ui/clay/layout.c --dep content --dep park --dep sdl -Mroot=src/unit.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig -Msdl=src/web/sdl.zig --test-filter 'staff response' --test-filter 'operations staff reductions' --test-filter 'retracting' --test-filter 'notice ring'
+zig test -j3 -lc -lSDL3 src/ui/clay/layout.c --dep content --dep park --dep sdl -Mroot=src/unit.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig -Msdl=src/web/sdl.zig --test-filter 'staff response' --test-filter 'staff medical:' --test-filter 'staff cards:' --test-filter 'operations staff reductions' --test-filter 'retracting' --test-filter 'notice ring'
 ```
 
 The expanded focused pass completed 63 tests. The additional staff checks include a goat through pickup, mid-drive save, delivery and loss of its destination. They also include a lost employee and a replacement, late medical calls on equivalent parties, exact illness risk factors and a patient waiting through a flight or carry. The coverage test sets the water, carry and foray fields directly and uses a real gate edit. The ordinary, heart and mauling failure tests advance the response clock to force a miss independently of local travel times.

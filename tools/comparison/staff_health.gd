@@ -59,5 +59,30 @@
 	med.report(guest, "fall")
 	assert(med.case_of(guest).by == clinic)
 	print("MEDICAL walk 35.99=yes 36=no ", med.case_text(guest))
+	# The original refreshes a lost walk, then chooses its air destination
+	# once at loading. The replacement must also handle a later demolition.
+	var patient := med.case_of(guest)
+	guest.emergency = "fall"
+	patient.left = 112.0
+	clinic.broken = true
+	guest._lost_way()
+	assert(patient.by == heli and patient.left == 112.0)
+	clinic.broken = false
+	med.reached(patient, heli)
+	heli.phase = "load"
+	heli._timer = 0.1
+	heli._work_case(0.2)
+	assert(heli.cargo == guest and patient.to == "clinic")
+	Game.buildings.erase(clinic)
+	heli._work_case(0.2)
+	assert(heli.cargo == guest and patient.to == "clinic")
+	print("MEDICAL redispatch with ", patient.left, " seconds. Lost destination in flight still ", patient.to)
+	heli.cargo = null
+	heli.phase = "load"
+	heli._timer = 0.1
+	heli._work_case(0.2)
+	assert(heli.cargo == guest and patient.to == "mainland")
+	Game.buildings.append(clinic)
+	print("MEDICAL destination lost before loading ", patient.to)
 	print("MEDICAL PROBE PASS")
 	get_tree().quit()

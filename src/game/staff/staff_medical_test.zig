@@ -101,6 +101,7 @@ test "staff medical: a medic covers the 180 m boundary and loses to a closer hel
     s.time.tick += 1;
     try dispatch.update(s);
     try expect(order.worker == null);
+    try equal(@as(f64, 180 * 180), medical.clinicDistanceSquared(s, s.buildings.get(19).?, .{ .x = base.x, .y = base.y + 180, .z = base.z }));
     walk.place(guest, elevated(at, base, 179.99));
     try dispatch.update(s);
     try expect(order.worker.?.eql(s.ops.at(19, 0).?.duty.person));
@@ -151,4 +152,49 @@ test "staff medical: a helicopter diverts to the mainland after losing the recei
         if (pass == 2) try equal(at, s.time.tick);
         try ops.validate(s);
     }
+}
+
+test "staff medical: a clinic disappears during the walk, and the same party goes home after a mainland flight" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const helipad = try fixture.helipad(s);
+    const h = try fixture.firstCouple(s);
+    const p = &s.visits.parties.items[0];
+    const party = p.id;
+    const through = p.through;
+    const site = park.world.get().map.cellCenter(67, 18);
+    travel.place(s, p, site, null);
+    for (p.people()) |member| walk.place(s.population.?.registry.get(member.handle).?, site);
+    try expect(try ops.emergency(s, h, .fall));
+    for (0..HZ) |_| try s.step();
+    const id = s.ops.cases.rows.items[0].visit.id;
+    const clock = s.ops.request(id).?.opened + 150 * HZ;
+    try equal(19, s.ops.cases.get(id).?.visit.clinic);
+    try expect(s.ops.cases.get(id).?.visit.treated_at == 0);
+    try expect(s.ops.request(id).?.worker == null);
+    try s.submit(.{ .demolish = 19 });
+    for (0..HZ) |_| try s.step();
+    try equal(0, s.ops.cases.get(id).?.visit.clinic);
+    // A passing guard at this crossing gives first aid for part of the
+    // walk. Two guarded ticks buy one extra tick on the original clock.
+    const redispatched = s.ops.request(id).?;
+    const deadline = redispatched.deadline;
+    try equal(clock + redispatched.aided / 2, deadline);
+    try expect(redispatched.aided > 0);
+    try expect(s.ops.request(id).?.worker.?.eql(s.ops.at(helipad, 0).?.duty.person));
+    try ops.validate(s);
+    while (s.time.tick < deadline and s.ops.request(id) != null) try s.step();
+    try expect(s.ops.request(id) == null);
+    try equal(1, s.ops.services.totals.flown);
+    try equal(0, s.ops.services.totals.walked);
+    try equal(0, s.ops.stats.expired);
+    const helped = s.visits.party(party) orelse return error.MissingPatient;
+    try expect(helped.through < through and helped.through <= s.time.tick);
+    try equal(2, helped.size);
+    for (helped.people()) |member| {
+        const e = s.population.?.registry.get(member.handle).?;
+        try expect(e.vehicle == null and e.visible);
+    }
+    try ops.validate(s);
 }
