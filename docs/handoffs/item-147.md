@@ -1,0 +1,42 @@
+# Guest routes and frame cost
+
+Status: open
+
+## Hardware coordination
+
+For [dellpc host-frames](comparison/frame-cost.md) and mjapc when authorized, please start baselines now. Use the [live population fixture writer](../perf/standalone.md#live-populations) once on 6289f05e (or reuse an existing pair). Preserve the exact same saves and full models.dp across runs. Keep each revision's own embedded scenery lists. Start with the **1,104-dinosaur reserve overview**, then reserve walk, park overview and park walk. Use the built-in cameras without overrides. Use a separate process per route, isolated profile, normal GPU lock, real foreground window, ReleaseFast. Compare e3364627, 6289f05e and the graphics candidate to follow. Prioritize High, then Ultra on dellpc. Use Low on mjapc. A single pass each is helpful, then repeat in reverse order where possible.
+
+```sh
+timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
+    ./play --release-fast --benchmark "$work/$island.save" --models "$work/models.dp" \
+    --threads 4 --speed 4 --quality "$quality" --size 932x1005 --route "$route" \
+    --warmup 4 --seconds 12 --output "$name.csv" >"$name.log" 2>&1
+```
+
+Please publish the GPU, actual window, present mode, hashes, FPS including final drain, 1% low, p99, dropped ticks and model counts in your handoff. Note any unrelated simulation or art changes between revisions. For a matched still on reserve use the same window, ticks 240, light-time 0.48 and camera 218,23.277,193,150,0.3,0.95. Close camera 224.09,19.4,209.07,14,3.13,0.08. Thanks for coordinating weather and skin changes in separate shader sections.
+
+## Done
+
+- Started on Dinosaur Park v0.4.0-beta.1+g6289f05e, Zig 0.17.1. Requested GPU runs in items 148 and 149.
+- a9f7edcd caches four-neighbor searches. The visitor graph owns lifetime and invalidation. The shared visitor_path hook preserves item-142's guest and staff behavior under rule 13.
+
+## Measured
+
+The 1,000-guest fixture at tick 4196 produced 4,660 guest searches after same-origin reuse in 720 timed ticks following 240 warm-up ticks. A disposable instrumented build counted 3,157 hits with 512 FIFO rows and 3,663 with 603 clock rows (4,188,134 bytes). Staff made 127 independent searches.
+
+## Choices made
+
+Use dense node IDs, retain the exact discovery direction and distance, discard the rows on graph rebuild and bypass on staff searches, small or oversized graphs and allocation failure. No save or simulation rate change.
+
+## Workarounds
+
+This cloud host has no graphics device. Use software Vulkan for frame equality and the hardware agents for desktop FPS.
+
+## Tests
+
+- `zig test src/kernels/route_cache.zig` and 83 focused Zig tests passed, including every reachable path on a network with ties, a staff interruption and edits.
+- On both saves the uncached 960-tick one-worker run matched a cached four-worker 480-tick run resumed for 480 ticks with one worker, byte for byte. Commands used the `run SAVE TICKS --threads N --stats --save FILE` simulator interface.
+
+## Left
+
+Publish the graphics revision, compare frames, finish timings and obtain independent review.

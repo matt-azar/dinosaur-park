@@ -18,5 +18,10 @@
     "src/presentation/rendering/skin_palette.zig",
     "tests/web_renderer.mjs"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "dellpc and mjapc see item-147.md for exact paired route commands. Graphics validation in progress.",
+  "checkpoint": {
+    "revision": "a9f7edcdcefa967f16493bd6b06763e0e8bb0a17",
+    "checks": "83 focused tests and two cache tests. Park and reserve 960-tick saves identical across restart and worker switches."
+  }
 }
