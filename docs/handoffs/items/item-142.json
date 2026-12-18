@@ -211,9 +211,9 @@
     "src/ui/management/roster_routes.zig"
   ],
   "risk": "graphics",
-  "next": "Broaden relief and freshwater tests, keep authored parks pinned, verify storm repairs and complete the remaining comparisons.",
+  "next": "Check the landscape changes against the twelve original surveys, tree silhouettes, sound mix, staff route recovery and sustained reserve behavior. Complete all twelve journeys.",
   "checkpoint": {
-    "revision": "75d72b2b8671f8fecbaf6b3d297c94529bdb0228",
-    "checks": "All 71 initial leads closed. The 21600 tick Showcase replay matched with one and three workers. Passed 73 save and listener checks and 24 island surveys."
+    "revision": "4800f4522b2d07e9de66afe4ccf40fb81ac5ab09",
+    "checks": "456 of 647 cases observed, 403 resolved including 71 of 71 leads. Full Zig run at 319bc7d1 passed, then targeted opening, bus, clinic and revenue runs passed."
   }
 }

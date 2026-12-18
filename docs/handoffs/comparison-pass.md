@@ -40,6 +40,10 @@ Status: open
 - 667b4997, 3b924c8e, 1e9da438, c6431052 and 17b0ac48 cover Continue fallback, exiting, imported and browser save headers, reserve night clocks, a 4× exercise autosave and resetting the listener on confirmation.
 - d23f0a7d, a7a2273b and b0c1dc4f restore individual dialogue, building inspector space and welfare guidance by species and pen. 74e1802e and 48ee214b cover the title without models and native and portable sound adapters. ed6ebd1b stops stale dart sound. b07618b6 reduces the cost of moving truck avoidance. dce9737e adds the missing bridge surface detail. de9b18fd and 099e4573 preserve the observations and island survey.
 
+- cd09f361 and bf53ccab cover storm response and sales alerts. bf23e928, 00d494ed and 8c81e79d cover road vehicle clearance and both ends of the vehicle journey. 42cfb49b makes driver and stop line numbers agree when a park has several depots.
+- 055caad9 restores room for guest information and friend surnames. 7c0d17d5 protects browser demos. 107ff41a reconciles Dave with welfare, d5ab202f covers visitor reactions to pests and f8c13da5 covers balloon patience and revenue. 21b5f16c documents the 34 save and return checks.
+- 00305ef8 keeps a darted pterosaur breathing and lets it take flight from the shore. 319bc7d1 and 5253e714 exercise fresh water and real openings. 10e5218d records the original software-rendered welcome. 4800f452 lets clinic patients turn, sit, lie down and stand up on discharge.
+
 ## Measured
 
 - The complete 0.3.1 runner passed 130 of 130 checks in 28 minutes 47 seconds with rotating seed 142731. These results establish the original behavior only.
@@ -79,6 +83,9 @@ Status: open
 - In the falling pterosaur sweep the count of wrists below the ground dropped from 561 of 1,476 to zero. Sleeping bill clearance ranged from 6.8 to 10.1 cm. Livestock work left the 21,600 tick Showcase replay identical on one and three workers with zero held or penetrating positions in 557,108 grounded observations (digest 4046793f).
 - The moving obstacle microbenchmark preserved 243,156 hits in a 1,500 by 512 workload. Time fell from 627 to 136 microseconds. This measures just that query. The 14-stage welfare comparison agreed within 0.0001. The reserve at tick 42,300 now reads day four at 04:00 through both desktop and imported saves.
 - Checked a guest's name and captions on foot, food stand history at 960 × 600 and 1280 × 720, seven bridge views and the desktop credits copy action (553 bytes). Passed 62 sound checks, 58 on the portable adapter and 69 on native SDL, then 73 save and listener checks. The [island survey](comparison/construct.md) samples all four sizes with two consecutive seeds and one unrelated seed. Its independent flood agreed with every sea flag across all 24 maps.
+
+- The complete Zig run on 319bc7d1 passed 1,205 checks with three other groups cached. The storm trace included 12 bolts, six damaging hits and six repairs. Watched the jeep clear both sides of the gate in 21 views over 48 ticks. Exercised line seven versus line two in a multi-depot park.
+- Reproduced a bill submerged by 1.1 m at ticks 1,225 and 1,226. Followed the second dart, saved the sleeping animal and observed wake-up and departure across the bank after reload. Checked both clinic beds at 60 Hz for an adult and a child. Compiled the person shader for desktop and web.
 
 ## Choices made
 
