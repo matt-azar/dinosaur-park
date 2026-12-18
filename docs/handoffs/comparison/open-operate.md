@@ -26,6 +26,12 @@ The paired enclosure started in holding at 3.15. A short path raised the mark to
 
 At 1280×720 and 960×600 the history hovers gave $16,178 profit and $48,078 cash on day one, −$3,742 profit and $44,336 cash on day two. The guest peaks were 105 and 61. In the longer run the stand at 58,26 ended day eight with 55 customers, $1,572 in sales and 12 refusals. All seven selected bars agreed with the ledger. Day three included the price marker and a loss of $240.
 
+The matched day statement included fifteen workers, twelve beds and three daily commutes. Receipts, rent, repairs, payroll, the marketing spend and upkeep produced $1,242 of operating income and $3,330 in costs. Both engines reported a loss of $2,088 and a net cash gain of $3,012 after a refund and reward. Zig closed identically after reloading a tick beforehand.
+
+The weather check sampled 128 seeds over a year. In wet months Godot produced 167 showers, 114 storms, 38 severe events and 1,798 cloudy samples. Zig produced 189, 110, 34 and 1,821. Dry months yielded 89, 85, 0 and 1,310 versus 63, 78, 0 and 1,245. The probes checked seasonal notices and matching growth at five calendar dates. The Zig severe fixture resumed from warning, impact and recovery saves and finished all six fence repairs once. Ordinary showers now appear in history without an alert.
+
+The reference sampled 2,368 people across fourteen group layouts. Zig verified names, speech and appearance and repeated the check through leader changes and saves. At 960×600 the inspector now keeps the medical countdown, needs and rating components clear of the sidebar and either map size. All four tastes received an exit verdict and a kill reaction. A thirteen-sample animal sighting sequence caught a false pleasant sighting when the last nuisance left.
+
 ## Choices made
 
 The current game retains normal park borrowing. The scored exercises have separate restrictions. Visitor, sale and bus data extend the older records conditionally. The tests exercise the preceding record layouts and an old save without the extra parts. Six observed bus waits were 20, 60, 100, 40, 67.5 and 112.5 seconds. The observed lap was 45 seconds in both games.
@@ -46,6 +52,10 @@ python3 tools/comparison/reference.py "$REF" --probe tools/comparison/open_opera
     --marker 'OPEN OPERATE PROBE PASS' >"$OUT/reference.log"
 python3 tools/comparison/reference.py "$REF" --probe tools/comparison/open_operate_exhibits.gd \
     --marker 'EXHIBIT ROUTE PASS' --timeout 40 -- --brushtest --cells=128 --speed=0 --nodraw
+python3 tools/comparison/reference.py "$REF" --probe tools/comparison/open_operate_year.gd \
+    --marker 'YEAR ROUTE PASS' --timeout 40 -- --brushtest --cells=128 --speed=0 --nodraw
+python3 tools/comparison/reference.py "$REF" --probe tools/comparison/open_operate_visitors.gd \
+    --marker 'VISITOR ROUTE PASS' --timeout 40 -- --brushtest --cells=128 --speed=0 --nodraw
 XDG_DATA_HOME="$OUT/data" XDG_CONFIG_HOME="$OUT/config" XDG_CACHE_HOME="$OUT/cache" \
     godot --headless --fixed-fps 60 --path "$REF" -- --showcase --deterministic --nodraw \
     --guesttrace=2896,2897,2898 >"$OUT/romano.log"

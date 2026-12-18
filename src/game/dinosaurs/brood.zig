@@ -8,6 +8,28 @@ const Batch = @import("dinos.zig").DinoBatch;
 const sp = park.spatial;
 const an = park.animals;
 
+/// In a reserve the youngest hunters share their mother's catch until
+/// half grown. Do not debit her stomach or charge a park feeder. She has
+/// already eaten. A family link is a hatch number and outlives a row.
+pub fn shareMeal(r: *const ai.Routine) void {
+    const b = r.turn.batch;
+    const d = r.d;
+    const mother = r.plan.wild.mother;
+    if (mother == 0 or d.growth >= 0.5 or d.hunger <= 0.45 or !d.has(sp.CARNIVORE) or !b.kernel.env.reserve) return;
+    var near = b.kernel.index.near(d.x, d.z, 50);
+    while (near.next()) |entry| {
+        if (entry.kind() != sp.DINO or entry.row() == r.id) continue;
+        const adult = b.kernel.dinoRow(entry.row());
+        if (adult.number != @as(f64, @floatFromInt(mother))) continue;
+        if (adult.has(sp.DEAD | sp.GONE) or b.plans[entry.row()].wild.species != r.plan.wild.species) return;
+        const dx = d.x - adult.x;
+        const dy = d.y - adult.y;
+        const dz = d.z - adult.z;
+        if (dx * dx + dy * dy + dz * dz < 50 * 50) d.hunger = @min(d.hunger, @max(0.45, adult.hunger));
+        return;
+    }
+}
+
 pub fn power(b: *const Batch, i: usize) f64 {
     const p = &b.plans[i];
     if (p.wild.species >= b.ecology.species.len) return 0;

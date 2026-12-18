@@ -253,6 +253,7 @@ pub const Routine = struct {
     fn live(self: *Routine, dt: f64) !void {
         const d = self.d;
         const p = self.plan;
+        @import("brood.zig").shareMeal(self);
         if (state(d) != .greet) p.reply_at = 0;
         for (&p.refused, 0..) |*goal, i| {
             if (goal.* < 0) continue;

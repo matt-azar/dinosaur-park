@@ -75,6 +75,59 @@
 			hunter = d
 			break
 	assert(hunter != null)
+	# Use two founders of one species to isolate the original feeding rule.
+	var dam: Dinosaur = null
+	for d: Dinosaur in Game.dinosaurs:
+		if d != hunter and d.species == hunter.species and not d.male:
+			dam = d
+			break
+	assert(dam != null)
+	var neighbor: Dinosaur = null
+	for d: Dinosaur in Game.dinosaurs:
+		if d != hunter and d != dam and d.species == dam.species:
+			neighbor = d
+			break
+	assert(neighbor != null)
+	var money_before := Game.money
+	var other := [neighbor.position, neighbor.growth, neighbor.hunger, neighbor.mother]
+	neighbor.position = dam.position + Vector3.RIGHT
+	neighbor.growth = 0.3
+	neighbor.hunger = 0.9
+	neighbor.mother = -1
+	var saved := [hunter.position, hunter.growth, hunter.hunger, hunter.mother, dam.hunger]
+	hunter.growth = 0.49
+	hunter.mother = dam.number
+	dam.hunger = 0.2
+	hunter.hunger = 0.9
+	hunter.position = dam.position + 49.99 * Vector3.RIGHT
+	hunter._after_needs(0.0)
+	assert(is_equal_approx(hunter.hunger, 0.45))
+	neighbor._after_needs(0.0)
+	assert(is_equal_approx(neighbor.hunger, 0.9))
+	assert(is_equal_approx(dam.hunger, 0.2) and Game.money == money_before)
+	print("ISLAND closer unrelated young 0.90, dam 0.20, no money spent")
+	neighbor.position = other[0]
+	neighbor.growth = other[1]
+	neighbor.hunger = other[2]
+	neighbor.mother = other[3]
+	hunter.position = dam.position + 50.01 * Vector3.RIGHT
+	hunter.hunger = 0.9
+	hunter._after_needs(0.0)
+	assert(is_equal_approx(hunter.hunger, 0.9))
+	hunter.position = dam.position
+	dam.hunger = 0.63
+	hunter._after_needs(0.0)
+	assert(is_equal_approx(hunter.hunger, 0.63))
+	hunter.growth = 0.5
+	hunter.hunger = 0.9
+	hunter._after_needs(0.0)
+	assert(is_equal_approx(hunter.hunger, 0.9))
+	print("ISLAND hunter below half grown, dam within 50 m, shared hunger 0.45 or 0.63, outside 0.90")
+	hunter.position = saved[0]
+	hunter.growth = saved[1]
+	hunter.hunger = saved[2]
+	hunter.mother = saved[3]
+	dam.hunger = saved[4]
 	hunter.kills = 8
 	Game.dinosaurs[2].mother = Game.dinosaurs[1].number
 	Game.dinosaurs[3].mother = Game.dinosaurs[1].number
