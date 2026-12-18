@@ -113,9 +113,9 @@
     "tests/web_renderer.mjs"
   ],
   "risk": "architecture",
-  "next": "Run full builds, replay, visuals, remaining profiles and independent review",
+  "next": "Confirm final independent review and close the assignment.",
   "checkpoint": {
-    "revision": "8db86ce80063c1926a598a846b70269994a68288",
-    "checks": "A–D focused native tests, 18 core, cross-version records, offline import, SDL/web inputs and shader ABI, 53-cue PCM, 158 CLI probes and E4/E5 profiles"
+    "revision": "469a17788e2602ed080bc1fb7f6647b7a461413d",
+    "checks": "Full Debug and ReleaseSafe runs, ENGINE PASS, offline migration, checked WASM, WebGL2, 41 GPU images, replay and six profiles. Housing assertion fixed and rechecked."
   }
 }

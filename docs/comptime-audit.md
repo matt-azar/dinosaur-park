@@ -2,11 +2,15 @@
 
 Audit of `de1f9b2b` on dev, Dinosaur Park 0.4.0-beta.1, Zig 0.17.1, December 17, 2026.
 
-## Recommended order
+## Implementation and measurements
 
-There are **33 implementation candidates and six further experiments**. Start with **A and B together**. A catches silent mistakes before a build ships. B removes repeated work where there is a small, fixed input set. Run C as a dedicated save compatibility pass with independent review. D covers interfaces that need matching tests outside Zig. E is a list of experiments to run only if a trace or a content change justifies them.
+[Item 131](handoffs/item-131.md) implemented all 33 findings in A through D and profiled all six experiments in E against the engine at `83879a3c`. E4 also landed. Resolving staff question aliases by payroll role cut the median for 40,000 complete answers from about 31 ms to 24 ms in three runs. The other experiments showed no consistent benefit in the calling code. See [the results](handoffs/item-131.md#six-additional-experiments) for timings, counters and decisions.
 
-Each row below is a separate finding. Links lead to the current files. Use the commit above for the audited versions. The named functions remain useful if lines move. None of the proposed changes below is part of the five changes already implemented in item-130.
+The engine preserved the original replay digest and save bytes across a four-worker restart. HUD, mesh and speech checks also matched. The [verification record](handoffs/item-131.md#tests) covers desktop and browser behavior, invalid input, and the offline importer.
+
+## Original findings
+
+The tables below describe the code as audited, before item 131. Links point to the updated files. Use the revision at the top for the original implementations. Earlier proposals from [item 130](handoffs/item-130.md) are separate.
 
 ### A. Prevent silent mistakes
 
@@ -76,7 +80,7 @@ These are maintenance and compatibility improvements. Use a small ordered field 
 
 ### E. Experiments with a stop condition
 
-These are lower priority. Run them on a representative workload before reserving implementation time.
+These were the six hypotheses and acceptance criteria for the follow-up profiles.
 
 | ID | Hypothesis | Keep only if |
 | --- | --- | --- |
@@ -118,7 +122,7 @@ At the audited commit, `git ls-files '*.zig'` returned 434 files and 137,272 lin
 
 The non-Zig review was limited to the C, shader, JavaScript, build and content boundaries relevant to the findings. Third-party library internals and binary assets were outside the search for Zig changes.
 
-### How to land the work in batches
+### Original execution plan
 
 1. **Checks and lookups.** Run A1–A8 and B1–B6 under one coordinated assignment. Implement A6 before B6. Keep the B4 route probe change isolated within the batch for replay comparison. Start measurements with B1 and B2. Compare native and browser program size, clean build time and the complete caller before retaining a lookup solely for speed.
 2. **Records.** Group C1–C9 under one save review, with separately reversible commits per format. Keep C3 inside the portable core. Use the current MAP1 layout for C7 and C9. Compare the original writer with each replacement and feed the same invalid inputs to both readers. Include one-worker runs, four-worker restarts, old slots and interrupted writes. Preserve unknown-version and corruption errors.
