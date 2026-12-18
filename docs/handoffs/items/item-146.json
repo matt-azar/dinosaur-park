@@ -3,23 +3,20 @@
   "goal": "Integrate and verify request with item-142 implementation 0b54e3e4 on dev. Compare prior, exact and relaxed planning, headless and live. Keep vehicle and kernel ownership with items 142 and 145. Coordinate any small independent hooks with rule 13.",
   "accept": "Verify actual search timings, clearance, replay and live frame results. Ship effective improvements without regressing maintenance trips.",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [
     "mjapc"
   ],
   "handoff": "docs/handoffs/item-146.md",
-  "mode": "manual",
-  "owner": "Codex@mjapc",
-  "paths": [
-    "docs/perf/maintenance-routing.md",
-    "tools/standalone/pacing/routes.sh",
-    "tools/standalone/pacing/trucks.py",
-    "tools/standalone/pacing/truck_clearance.zig"
-  ],
   "risk": "simulation",
-  "next": "Recheck the integrated measurements and close.",
   "checkpoint": {
-    "revision": "10679c4e4afe5debbd5a0a072e105044fdc0015e",
-    "checks": "Verified 64 headless replays and restart. CLI digest matches the benchmark with the same staff assets. Nine live runs with four free from observed compiler or viewer overlap. Dispatch search saved 11.9 ms and return saved 5.3 ms. Trace package rechecks all results."
-  }
+    "revision": "4493bb5d24639a236dfd33086776a7d470b46960",
+    "checks": "64 timed LLVM replays, one- and four-worker agreement, four 21600-tick replays, matched restart saves, native control and 51 focused tests. All nine live traces agree on routes. Four without observed competing load. Retained exact clearance. Verified locally archived tables and logs."
+  },
+  "review": {
+    "by": "Codex@mjapc-truck-review",
+    "summary": "Verified CPU medians, 297216 collision cases, route choices, worker and restart consistency, staff data, all nine live traces, exclusion evidence and mean savings of 11.87 and 5.32 ms. Corrected rounding and clarified reroutes and background work. No remaining findings.",
+    "revision": "4493bb5d24639a236dfd33086776a7d470b46960"
+  },
+  "completed_by": "Codex@mjapc"
 }

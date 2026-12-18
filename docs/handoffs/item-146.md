@@ -1,8 +1,8 @@
 # Maintenance truck routing on mjapc
-Status: open
+Status: done
 
 ## Done
-Claim 36de2d46. Item-142 landed the clearance filter, exit cache, turn table and turn memo in 0b54e3e4 while we were investigating the same hot path. We tested that implementation on dev at d54316e0 (Dinosaur Park v0.4.0-beta.1). The vehicle and kernel files stayed with their owners. 71eda4a0 added tools/standalone/pacing/trucks.py to generate an isolated comparison build. 146d57f2 recorded smoke checks and the matrix scope. The tool at 531c9695 runs balanced trials and checks every route and digest. 05a190bc recorded the clearance matrix, long replay and reproduction steps. 93cd6d73 recorded the first CPU measurements under load. 10679c4e repeated the measurements with the GPU free and checked mid-trip saves.
+Claim 36de2d46. Item-142 landed the clearance filter, exit cache, turn table and turn memo in 0b54e3e4 while we were investigating the same hot path. We tested that implementation on dev at d54316e0 (Dinosaur Park v0.4.0-beta.1). The vehicle and kernel files stayed with their owners. 71eda4a0 added tools/standalone/pacing/trucks.py to generate an isolated comparison build. 146d57f2 recorded smoke checks and the matrix scope. The tool at 531c9695 runs balanced trials and checks every route and digest. 05a190bc recorded the clearance matrix, long replay and reproduction steps. 93cd6d73 recorded the first CPU measurements under load. 10679c4e repeated the measurements with the GPU free and checked mid-trip saves. 895b68d5 recorded the live results and 4493bb5d clarified the process observations.
 
 ## Measured
 The dispatcher trace on the Stage 5 Showcase save recorded outbound searches at 90,330 and 91,200 and garage return searches at 90,681 and 91,231. All route hashes, parking choices, expansion counts and the simulation digest at 91,678 matched. The cached solver agreed with the original sweep on 297,216 single-edge cases. The 0.8 m variant incorrectly accepted 144 and incorrectly rejected 16. The 1.2 m variant incorrectly accepted 328. The clean replay and all three routes.sh controls matched. A longer comparison ran 21,600 ticks per mode. The same 46 searches succeeded with identical paths, parking and final digest. See the [measurement notes](../perf/maintenance-routing.md).
@@ -26,5 +26,8 @@ Follow the [reproduction commands](../perf/maintenance-routing.md#reproduction) 
 
 The native CLI loads staff dialogue and the benchmark does not. Disabling that load in the CLI reproduced the benchmark digest. Changing speed alone left it unchanged.
 
+## Review
+Codex@mjapc-truck-review verified the integrated result through 4493bb5d. Corrected rounding, distinguished searches from completed trips, identified staff dialogue data in the state digest and distinguished a directly observed screenshot job from the subsequent process samples. The reviewer confirmed the 64 replay comparisons and all nine live traces. No remaining findings.
+
 ## Left
-Independent review of the integrated result. Earlier reviews identified two rounding errors, clarified that reroutes count as searches and isolated the role of staff dialogue in state digest comparisons. Corrected the report and replay labels.
+Complete. These measurements cover the two live maintenance events in this fixed Showcase sequence. They do not establish sustained frame rate or rule out all collision issues in custom parks.
