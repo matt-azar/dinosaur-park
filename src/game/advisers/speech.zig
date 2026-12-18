@@ -234,7 +234,7 @@ pub const Index = struct {
                 if (party.observed() > 0 and !party.exiting() and unseenSpecies(s, party)) options.add("want_more");
                 const day = @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
                 if (party.lodging != 0) options.add("staying") else if (s.time.tick % day > day * 86 / 100 and party.phase != .leaving) options.add("evening");
-                options.add(if (party.tourist) "tourist" else "local");
+                options.add(if (s.visits.feedback.note(member.handle.index).tourist(party)) "tourist" else "local");
                 options.add(if (member.mood.excitement > 0.6) "incredible" else if (member.rating < 0.4) "let_down" else "greet");
                 const reasons = @import("../visitors/visitor_people.zig").opinion(s, party, member).parts.reasons;
                 const mood = @import("../visitors/visitor_mood.zig");

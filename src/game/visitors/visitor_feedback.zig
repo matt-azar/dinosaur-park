@@ -40,6 +40,11 @@ pub const Memory = struct {
 
     pub const Moment = struct { number: u32 = 0, tick: u64 = 0 };
 
+    /// A wealthy campaign upgrades a guest independently of the rest of the family.
+    pub fn tourist(self: *const Memory, p: *const records.Party) bool {
+        return p.tourist or self.wealthy;
+    }
+
     pub fn recent(self: *const Memory, serial: u32, now: u64) bool {
         for (self.moments) |moment| {
             if (moment.tick == 0 or now - moment.tick >= 90 * @import("../../integration/clock.zig").HZ) break;
@@ -231,7 +236,7 @@ pub const Feedback = struct {
             .rating = m.rating,
             .taste = m.taste,
             .age = m.age,
-            .tourist = p.tourist or n.wealthy,
+            .tourist = n.tourist(p),
             .reach = n.reach,
             .met = n.satisfied(data, p, m),
             .primary = reason,

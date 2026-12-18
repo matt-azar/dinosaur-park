@@ -285,3 +285,181 @@ test "open-operate the same family walks instead once the queue costs another la
     try t.expect(net.planFor(graph, to, threshold * 0.99, s, 1, 1) != null);
     try t.expectEqual(from, graph.origin);
 }
+
+const market = @import("../game/economy/marketing.zig");
+const economy = @import("../game/economy/economy.zig");
+const sales = @import("../game/visitors/visitor_sales.zig");
+
+test "open-operate all 18 campaigns charge and quote the first day only when eligible" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const initial = s.economy.?.cash;
+    const days = economy.dayTicks(s.catalog.?.data());
+    for (market.audiences) |ad| {
+        for (market.durations) |n| {
+            const req = market.Request{ .campaign = .{ .audience = ad.id, .days = n } };
+            s.buildings.open = false;
+            try t.expectError(error.ParkClosed, market.apply(s, req, 0));
+            s.buildings.open = true;
+            const balance = s.economy.?.cash;
+            s.economy.?.cash = ad.cost - 1;
+            try t.expectError(error.InsufficientFunds, market.apply(s, req, 0));
+            try t.expectEqual(ad.cost - 1, s.economy.?.cash);
+            s.economy.?.cash = balance;
+            try t.expectEqual(ad.cost, (try market.quote(s, req)).cost);
+            _ = try market.apply(s, req, 0);
+            const ads = &s.visits.market;
+            try t.expectEqual(n, ads.daysLeft(ad.id, s.time.tick, days));
+            try t.expectEqual(ad.cost, ads.cost(s.time.tick));
+            try t.expectError(error.CampaignRunning, market.apply(s, req, 0));
+            try t.expectEqual(balance - ad.cost, s.economy.?.cash);
+            _ = try market.apply(s, .{ .stop = ad.id }, 0);
+            try t.expectEqual(0, ads.cost(s.time.tick));
+        }
+    }
+    try t.expectEqual(initial - 25500, s.economy.?.cash);
+    try t.expectEqual(25500, s.economy.?.lifetime.get(.marketing));
+    s.progress.mode = .reserve;
+    try t.expectError(error.MarketingUnavailable, market.apply(s, .{ .campaign = .{ .audience = .nature, .days = 3 } }, 0));
+}
+
+fn fraction(n: u32, total: u32) f64 {
+    return @as(f64, @floatFromInt(n)) / @as(f64, @floatFromInt(total));
+}
+
+test "open-operate eight promotion mixes track reference demographics and tastes" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    const prices = &s.economy.?.prices;
+    // 4096 parties per OPEN mix row. The two engines draw independently.
+    const counts = [_][7]u32{
+        .{ 2810, 6166, 1137, 2471, 2778, 2955, 1909 },
+        .{ 4508, 6494, 842, 1659, 2051, 6899, 1235 },
+        .{ 1803, 6617, 668, 1218, 5647, 1141, 1082 },
+        .{ 2810, 6166, 1137, 6305, 1410, 1415, 983 },
+        .{ 2810, 6166, 1137, 1244, 1410, 1461, 5998 },
+        .{ 2178, 4215, 3033, 2601, 2197, 2445, 2183 },
+        .{ 2810, 6166, 1137, 2471, 2778, 2955, 1909 },
+        .{ 2915, 5685, 1588, 2974, 2482, 1885, 2847 },
+    };
+    for (counts, 0..) |expected, idx| {
+        var ads = market.State{};
+        for (market.audiences, 0..) |_, i| {
+            if (i + 1 == idx or idx == 7) ads.campaigns[i] = .{ .start = 1, .end = 101 };
+        }
+        const mix = arrival.Mix.at(&ads, 60, 100);
+        var actual: [7]u32 = @splat(0);
+        var wealthy: u32 = 0;
+        var tourists: u32 = 0;
+        for (1..4097) |i| {
+            const seq: u32 = @intCast(i);
+            const group = arrival.rollSelected(data, prices, seq, arrival.select(seq, mix), mix);
+            for (group.members[0..group.size]) |member| {
+                actual[@backingInt(member.age)] += 1;
+                actual[3 + @as(usize, @backingInt(member.taste))] += 1;
+                if (member.wealthy) {
+                    wealthy += 1;
+                    try t.expect(member.age != .child and member.cash >= 1000);
+                }
+                if (member.wealthy or group.tourist) tourists += 1;
+            }
+        }
+        const n = actual[0] + actual[1] + actual[2];
+        const ref = expected[0] + expected[1] + expected[2];
+        for (actual, expected) |a, b| try t.expectApproxEqAbs(fraction(b, ref), fraction(a, n), 0.025);
+        if (idx == 6 or idx == 7) {
+            try t.expectApproxEqAbs(0.5, fraction(wealthy, n - actual[0]), 0.025);
+            try t.expect(fraction(tourists, n) > 0.6);
+        } else {
+            try t.expectEqual(0, wealthy);
+            try t.expectApproxEqAbs(0.45, fraction(tourists, n), 0.025);
+        }
+    }
+}
+
+test "open-operate wealthy guests keep their own tourist quote and share the resulting stay" {
+    var p = try operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    const hotel = try lotOf(s, "resort");
+    const kind = s.buildings.get(hotel).?.kind;
+    var prices = s.economy.?.prices;
+    for ([_]u32{ 250, 125, 375 }, [_]u8{ 4, 5, 2 }) |price, nights| {
+        if (prices.price(data, kind) != price) try prices.apply(data, .{ .key = "resort", .value = @floatFromInt(price) }, 1);
+        var seed: u64 = 1;
+        while (seed < 128) : (seed += 1) {
+            const bought = sales.quote(data, &prices, kind, .room, &.{.{ .happiness = 1, .wealthy = true }}, false, 50000, seed);
+            if (bought.nights == 0) continue;
+            try t.expectEqual(nights, bought.nights);
+            try t.expectEqual(price * nights, bought.amount);
+            try t.expect(bought.booking.?.tourist);
+            break;
+        } else return error.NoRoomsBought;
+    }
+    const index = s.visits.parties.items.len;
+    try admitFamily(s);
+    const party = &s.visits.parties.items[index];
+    party.tourist = false;
+    party.members[0].rating = 1;
+    const leader = party.leader().index;
+    s.visits.feedback.note(leader).wealthy = true;
+    try t.expect(s.visits.feedback.note(leader).tourist(party));
+    try t.expect(!s.visits.feedback.note(party.members[1].handle.index).tourist(party));
+    try purchase(s, index, hotel, .room);
+    const booking = s.visits.purchases.at(leader).booking.?;
+    try t.expect(booking.tourist and booking.reasons().nights >= 4);
+    try p.restart();
+    for (s.visits.parties.items[index].people()) |member| try t.expectEqualDeep(booking, s.visits.purchases.at(member.handle.index).booking.?);
+}
+
+test "open-operate odd tickets round per person and 101 reviews use two separate windows" {
+    var p = try operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    const prices = &s.economy.?.prices;
+    try prices.apply(data, .{ .key = "entrance", .value = 301 }, 1);
+    for ([_]f64{ 1, 0.5, 0 }, [_]u32{ 301, 151, 0 }) |share, price| {
+        if (prices.child != share) try prices.apply(data, .{ .key = "child", .value = share }, 1);
+        if (prices.senior != share) try prices.apply(data, .{ .key = "senior", .value = share }, 1);
+        const family = arrival.rollSelected(data, prices, 1, 1, .{});
+        const grandparents = arrival.rollSelected(data, prices, 1, 8, .{});
+        try t.expectEqual(602 + price * 2, family.tickets);
+        try t.expectEqual(price * 3, grandparents.tickets);
+        try t.expectEqual(301, family.members[0].ticket);
+        try t.expectEqual(price, family.members[2].ticket);
+    }
+    const at = s.visits.parties.items.len;
+    const before = s.economy.?.cash;
+    try admitFamily(s);
+    try t.expectEqual(before + 602, s.economy.?.cash);
+    try prices.apply(data, .{ .key = "entrance", .value = 471 }, 1);
+    try admitFamily(s);
+    try t.expectEqual(before + 602 + 942, s.economy.?.cash);
+    const party = &s.visits.parties.items[at];
+    try t.expectEqual(301, party.members[0].ticket);
+    try t.expectEqual(471, s.visits.parties.items[at + 1].members[0].ticket);
+    const m = &party.members[0];
+    m.taste = .nature;
+    m.mood.feedback = @backingInt(mood.Thought.no_food);
+    const feed = &s.visits.feedback;
+    try t.expectEqual(null, feed.rating());
+    for (1..102) |i| {
+        m.rating = if (i <= 50) 1 else 0;
+        const stars = feed.leave(data, party, m, .{}) * 5;
+        const summary = feed.summary();
+        try t.expectEqual(@min(i, 100), summary.count);
+        try t.expectEqual(summary.count, summary.said(.no_food));
+        try t.expectEqual(summary.count, summary.tastes[@backingInt(arrival.Taste.nature)].count);
+        const low = @min(50, i -| 50);
+        const high = @min(i, 50) - low;
+        try t.expectApproxEqAbs(fraction(@intCast(high), @intCast(high + low)) * 5, stars, 0.00001);
+        try t.expectEqual(high, summary.stars[4]);
+        try t.expectEqual(low, summary.stars[0]);
+    }
+    try t.expectEqual(49, feed.summary().tastes[@backingInt(arrival.Taste.nature)].total);
+}

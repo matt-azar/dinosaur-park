@@ -40,7 +40,7 @@
 	for i in 101:
 		Game.record_feedback(1.0 if i < 50 else 0.0, {}, ["hungry"], "nature")
 		if i+1 in [1, 50, 51, 100, 101]:
-			print("OPEN rating ", i+1, " ", Game.rating, " count=", Game.feedback.size())
+			print("OPEN rating ", i+1, " ", Game.rating, " count=", Game.feedback.size(), " stars=",Game.star_counts()," tastes=", Game.feedback_summary()["tastes"])
 			check.call("rating%d" % i, is_equal_approx(Game.rating, 5.0 if i < 50 else 4.9 if i == 50 else 0.0) and Game.feedback.size() == mini(i+1,100))
 	Game.feedback.clear()
 	Game._update_rating()
@@ -89,6 +89,55 @@
 	var local := first.resort_plan(resort)
 	check.call("local", local["nights"] == 1)
 	print("OPEN local ", local)
+	var mk := Game.marketing
+	var before_ads := Game.money
+	var bought := 0
+	for key: String in Marketing.AUDIENCES:
+		for days in Marketing.CAMPAIGN_DAYS:
+			var old := Game.money
+			check.call("campaign "+key, mk.start_campaign(key,days))
+			check.call("bill "+key, old - Game.money == Marketing.AUDIENCES[key]["cost"] and mk.days_left(key)==days)
+			check.call("duplicate "+key, not mk.campaign_problem(key, days).is_empty())
+			bought += 1
+			mk.campaigns.clear()
+	print("OPEN ad combinations=", bought, " total=", before_ads-Game.money)
+	check.call("ad prices", bought == 18 and before_ads-Game.money == 25500)
+	for count in [0,1,2,3,5,10,20]:
+		print("OPEN billboard ",count," ",Marketing.billboard_draw_of(count))
+	for mode in ["base", "families", "thrill", "nature", "learners", "seniors", "wealthy", "all"]:
+		mk.campaigns.clear()
+		for key: String in Marketing.AUDIENCES:
+			if mode == key or mode == "all":
+				mk.campaigns[key] = {"start": Marketing.now()-1, "end": Marketing.now()+6, "paid":Game.day}
+		var mix := [0,0,0,0,0,0,0]
+		Visitor.rng.seed = 12345
+		for i in 4096:
+			var ages: Array = Party.roll()["ages"]
+			var kids := ages.has("Child")
+			for age: String in ages:
+				mix[["Child","Adult","Senior"].find(age)] += 1
+				mix[3+["nature","thrill","family","learner"].find(Taste.roll(age,kids,Visitor.rng))] += 1
+		print("OPEN mix ",mode," ",mix)
+	mk._rng.seed = 12345
+	var visitors_upgraded := 0
+	for i in 200:
+		var local_guest := Visitor.new()
+		local_guest.setup(map.entrance_cell, Game.next_visitor_number(), "Adult", "", "Local")
+		local_guest.happiness = 1.0
+		mk.on_arrival(local_guest)
+		if local_guest.audience == "wealthy":
+			visitors_upgraded += 1
+			check.call("wealthy", local_guest.origin == "Tourist" and local_guest.cash >= 1000)
+			local_guest.cash = 50000
+			check.call("wealthy nights", local_guest.resort_plan(resort)["nights"] == 4)
+		local_guest.free()
+	print("OPEN wealthy locals upgraded ",visitors_upgraded)
+	check.call("upgrades", visitors_upgraded >= 75 and visitors_upgraded <= 125)
+	mk.campaigns.clear()
+	for i in 31:
+		mk.headline("species", "News%d" % i)
+	print("OPEN headlines ",mk.press.size()," ",mk.press.front()," ",mk.press.back())
+	check.call("headlines",mk.press.size()==30 and mk.press.front()["text"].contains("News1 ") and mk.press.back()["text"].contains("News30"))
 	map.entrance_cell = saved_gate
 	first._leave()
 	print("OPEN no gates ", map.gates().size(), " reviews=", Game.feedback.size())

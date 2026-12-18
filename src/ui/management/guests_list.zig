@@ -25,7 +25,7 @@ fn match(s: *const Sim, p: *const records.Party, m: *const records.Person, filte
     return switch (filter) {
         .all => true,
         .unhappy => @import("../../game/visitors/visitor_people.zig").opinion(s, p, m).rating < 0.4,
-        .tourists => p.tourist or s.visits.feedback.note(m.handle.index).wealthy,
+        .tourists => s.visits.feedback.note(m.handle.index).tourist(p),
         .staying => p.lodging != 0,
         .leaving => p.exiting(),
     };

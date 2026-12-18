@@ -337,7 +337,7 @@ fn body(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         try b.paragraph(0, b.w, try print(&buf, "Arrived on Day {d}. Farthest walk from the gate was {s}.", .{ joined, @import("preferences.zig").length(&distance, mem.reach, if (b.c) |c| c.ui.settings.dist_unit else @as(@import("preferences.zig").Distance, .meters)) }), 10, 21, dim);
         return;
     }
-    const origin: Text = if (p.tourist) "tourist" else "local";
+    const origin: Text = if (s.visits.feedback.note(m.handle.index).tourist(p)) "tourist" else "local";
     try b.paragraph(0, b.w, try print(&buf, "{s}, {s}, {s}", .{ labels.age(m), origin, labels.taste(m.taste) }), 10, 22, dim);
     try stats(b, s, o);
     try b.paragraph(0, b.w, try labels.state(s, p, &buf), 11, 23, teal);
@@ -416,7 +416,7 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     const m = o.person;
     var buf: [700]u8 = undefined;
     if (b.visible(b.y, 26)) {
-        const origin: Text = if (p.tourist) "tourist" else "local";
+        const origin: Text = if (s.visits.feedback.note(m.handle.index).tourist(p)) "tourist" else "local";
         try dev.line(c, b.x, b.y + 5, b.w - 16, try print(&buf, "{s}, {s}, {s}", .{ labels.age(m), origin, labels.taste(m.taste) }), 10, dev.dim);
         try dev.info(c, b.x + b.w - 12, b.y + 1, labels.aim(m.taste));
     }

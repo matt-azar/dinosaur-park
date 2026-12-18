@@ -235,7 +235,7 @@ pub fn quote(data: *const Data, prices: *const Prices, kind: u16, service: Servi
     const price = if (main) prices.price(data, kind) else if (service == .meal) prices.meal(data, kind) else 0;
     const fair = if (main) b.price else if (service == .meal) b.meal_price else 0;
     if (service == .room) {
-        room(&s, leader, buyers.len, tourist, price, fair, purse, seed);
+        room(&s, leader, buyers.len, tourist or leader.wealthy, price, fair, purse, seed);
         return s;
     }
     // The leader decides what the party will pay. Tours and attractions

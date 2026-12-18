@@ -201,7 +201,7 @@ fn attraction(s: *Simulation, p: *Party, n: Needs, plan: Plan, i: usize) f64 {
             if (p.lodging == plan.lot) return if (n.tired > 0.68) 7 else 0;
             if (p.lodging != 0 or s.visits.loads.items[i].rooms >= b.rooms or leader.rating <= 0.52 or
                 p.through -| s.time.tick > 160 * HZ or m.used(.room)) return 0;
-            return if (p.tourist or s.visits.feedback.note(p.leader().index).wealthy) 4 else 2;
+            return if (s.visits.feedback.note(p.leader().index).tourist(p)) 4 else 2;
         },
         else => return 0,
     }

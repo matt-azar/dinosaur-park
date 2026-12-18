@@ -137,7 +137,9 @@ pub const Ledger = struct {
                 const row = &self.rows.items[member.handle.index];
                 if (row.total() > member.spent) return error.InvalidGuestReceipt;
                 const b = row.booking orelse continue;
-                if (b.happiness < 0 or b.happiness > 1 or b.unseen > species or b.tourist != party.tourist or b.purse > party.budget or b.reasons().nights == 0) return error.InvalidGuestReceipt;
+                // The booker may be a wealthy tourist in a local party.
+                // Keep the original quote even if the leader has since left.
+                if (b.happiness < 0 or b.happiness > 1 or b.unseen > species or (party.tourist and !b.tourist) or b.purse > party.budget or b.reasons().nights == 0) return error.InvalidGuestReceipt;
                 var count: usize = 0;
                 for (b.wanted, 0..) |word, block| {
                     if (word == 0) continue;
