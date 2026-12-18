@@ -49,9 +49,25 @@ pub const Planes = struct {
         // world.load has checked the dimensions and both planes.
         var r = std.Io.Reader.fixed(bytes);
         const h = r.takeStruct(Header, .little) catch unreachable;
+        return fromHeader(bytes, h);
+    }
+
+    pub fn fromHeader(bytes: []const u8, h: Header) Planes {
+        // Staff scan the horizontal and vertical planes as one flat array.
+        comptime {
+            const Layers = @TypeOf(@import("../../world/world.zig").layers);
+            for (.{ .{ "hp_h", "hp_v" }, .{ "kind_h", "kind_v" } }) |pair| {
+                if (std.meta.fieldIndex(Layers, pair[0]).? + 1 != std.meta.fieldIndex(Layers, pair[1]).?)
+                    @compileError("MAP1 fence planes must be adjacent");
+            }
+        }
         const len = h.n * (h.n + 1);
-        const hp = bytes[h.fenceOffset()..][0 .. len * 8];
-        return .{ .n = h.n, .len = len, .hp = hp, .kinds = bytes[h.fenceOffset() + hp.len ..][0 .. len * 2] };
+        return .{
+            .n = h.n,
+            .len = len,
+            .hp = bytes[h.offset(.hp_h) .. h.offset(.hp_v) + len * @sizeOf(f32)],
+            .kinds = bytes[h.offset(.kind_h) .. h.offset(.kind_v) + len],
+        };
     }
     pub fn health(self: Planes, i: usize) f32 {
         return @bitCast(std.mem.readInt(u32, self.hp[4 * i ..][0..4], .little));

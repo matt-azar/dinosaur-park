@@ -144,3 +144,51 @@ test "mismatches in either height or region leave the map empty for a retry" {
     }
     try load(&m, &sample(), testing.allocator);
 }
+
+test "MAP1 in-place damage and a partial grass block match a fresh bake" {
+    const park = @import("park");
+    const edit = @import("edit.zig");
+    const fence = @import("edit_fence.zig");
+    const services = @import("../game/visitors/services.zig");
+    const Simulation = @import("../game/simulation/simulation.zig").Simulation;
+    const a = testing.allocator;
+    park.world.reset();
+    defer park.world.shutdown();
+    var g = try @import("world_grid.zig").Grid.init(a, 5, 2, 0);
+    defer g.deinit();
+    const horizontal = fence.Edge{ .x = 4, .z = 4, .axis = .x };
+    const vertical = fence.Edge{ .x = 3, .z = 2, .axis = .z };
+    horizontal.hp(&g).* = 400;
+    vertical.hp(&g).* = 2400;
+    vertical.kind(&g).* = 1;
+    g.hand = &.{vertical.id()};
+    const original = try g.bake(a, &park.world.get().map);
+    defer a.free(original);
+    var s = Simulation{
+        .allocator = a,
+        .time = .{},
+        .input = .{ .kind = .save, .seed = 1, .tick = 0, .graph_version = 0, .time = .{}, .map = original, .guests = &.{}, .routes = &.{} },
+        .visitors = try @import("../game/visitors/guests.zig").GuestBatch.empty(0),
+        .scenery = try @import("../presentation/scenery.zig").Scenery.init(a, "\x00\x00\x00\x00"),
+        .population = null,
+    };
+    defer s.deinit();
+    s.catalog = try @import("../integration/catalog.zig").Catalog.defaults(a);
+    try edit.damageFence(&s, horizontal, 15);
+    try edit.damageFence(&s, vertical, 71);
+    try services.mow(&s, 24);
+    horizontal.hp(&g).* -= 15;
+    vertical.hp(&g).* -= 71;
+    g.cuts[3] = @floatCast(services.growingClock(&s));
+    const planes = @import("../game/staff/operation_fence.zig").Planes.read(s.input.map);
+    try expectEqual(385, planes.health(horizontal.index(5)));
+    try expectEqual(2329, planes.health(planes.len + vertical.index(5)));
+    try expectEqual(1, planes.kinds[planes.len + vertical.index(5)]);
+    try expectEqual(8, fence.Site.read(s.input.map).manual.len);
+    var fresh: map.Map = undefined;
+    fresh.init();
+    defer fresh.deinit();
+    const expected = try g.bake(a, &fresh);
+    defer a.free(expected);
+    try testing.expectEqualSlices(u8, expected, s.input.map);
+}

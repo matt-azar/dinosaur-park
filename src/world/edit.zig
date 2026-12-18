@@ -387,8 +387,8 @@ pub fn strike(s: *Simulation, rng: *park.rng.Rng, damage: f32) !void {
 pub fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
     var in = std.Io.Reader.fixed(s.input.map);
     const h = try in.takeStruct(@import("world.zig").Header, .little);
-    const plane: usize = if (edge.axis == .x) 0 else h.n * (h.n + 1);
-    const at = h.fenceOffset() + 4 * (plane + edge.index(h.n));
+    const plane = if (edge.axis == .x) h.offset(.hp_h) else h.offset(.hp_v);
+    const at = plane + @sizeOf(f32) * edge.index(h.n);
     const hp: f32 = @bitCast(std.mem.readInt(u32, s.input.map[at..][0..4], .little));
     if (hp > damage) {
         std.mem.writeInt(u32, (try writableMap(s))[at..][0..4], @bitCast(hp - damage), .little);

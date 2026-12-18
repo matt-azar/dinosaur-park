@@ -174,7 +174,12 @@ test "MAP1 layers retain the original wire order and fence offset" {
     const bytes = try g.bake(t.allocator, &map);
     defer t.allocator.free(bytes);
     // Exclude the generated navigation probes from this fixture.
-    try t.expectEqual(448, g.h.fenceOffset());
+    try t.expectEqual(444, g.h.offset(.cuts));
+    try t.expectEqual(448, g.h.offset(.hp_h));
+    try t.expectEqual(528, g.h.offset(.hp_v));
+    try t.expectEqual(608, g.h.offset(.kind_h));
+    try t.expectEqual(628, g.h.offset(.kind_v));
+    try t.expectEqual(648, g.h.offset(null));
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(bytes[72..648], &digest, .{});
     try t.expectEqualStrings("8be616a43ebe3ad70fe58b18e923035ba36cf50fdbf74debb37e4a3bfa809aa6", &std.fmt.bytesToHex(digest, .lower));

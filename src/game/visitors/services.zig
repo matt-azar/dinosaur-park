@@ -289,7 +289,7 @@ pub fn mow(s: *Simulation, cell: i32) !void {
     var r = std.Io.Reader.fixed(bytes);
     const h = try r.takeStruct(@import("../../world/world.zig").Header, .little);
     const block: usize = @intCast(blockOf(cell));
-    const offset = h.fenceOffset() - 4 * h.blocks() * h.blocks() + 4 * block;
+    const offset = h.offset(.cuts) + @sizeOf(f32) * block;
     const upkeep = &park.world.get().map.upkeep;
     upkeep.cut(@intCast(block), growingClock(s));
     std.mem.writeInt(u32, bytes[offset..][0..4], @bitCast(upkeep.cuts.values[block]), .little);

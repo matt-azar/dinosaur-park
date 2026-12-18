@@ -86,7 +86,8 @@ pub const Header = extern struct {
         if (length != h.byteLength()) return error.WrongMapLength;
     }
 
-    fn offset(h: Header, comptime stop: ?LayerId) usize {
+    /// First byte of a named MAP1 layer. Null marks the start of the gate lists.
+    pub fn offset(h: Header, comptime stop: ?LayerId) usize {
         var bytes: usize = @sizeOf(Header);
         inline for (layer_names) |name| {
             if (comptime stop == @field(LayerId, name)) break;
@@ -94,11 +95,6 @@ pub const Header = extern struct {
             bytes += @sizeOf(layer.Element()) * layer.count(h);
         }
         return bytes;
-    }
-
-    /// First byte of the horizontal and vertical fence health arrays.
-    pub fn fenceOffset(h: Header) usize {
-        return h.offset(.hp_h);
     }
 
     /// For validated dimensions and counts.

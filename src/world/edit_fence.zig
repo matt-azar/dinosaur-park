@@ -106,17 +106,15 @@ pub const Site = struct {
         var r = std.Io.Reader.fixed(bytes);
         const h = r.takeStruct(Header, .little) catch unreachable;
         const n = h.n * h.n;
-        const layers = bytes[@sizeOf(Header) + 4 * (h.n + 1) * (h.n + 1) ..];
-        const gates = bytes[h.fenceOffset() + 10 * h.n * (h.n + 1) ..];
         return .{
             .h = h,
-            .water = layers[0..n],
-            .path = layers[n..][0..n],
-            .road = layers[2 * n ..][0..n],
-            .track = layers[3 * n ..][0..n],
-            .bridge = layers[5 * n ..][0..n],
-            .built = layers[8 * n ..][0..n],
-            .manual = gates[0 .. 8 * h.hand],
+            .water = bytes[h.offset(.water)..][0..n],
+            .path = bytes[h.offset(.path)..][0..n],
+            .road = bytes[h.offset(.road)..][0..n],
+            .track = bytes[h.offset(.track)..][0..n],
+            .bridge = bytes[h.offset(.bridge)..][0..n],
+            .built = bytes[h.offset(.built)..][0..n],
+            .manual = bytes[h.offset(null)..][0 .. @sizeOf(i64) * h.hand],
         };
     }
 

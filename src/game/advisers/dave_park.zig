@@ -323,17 +323,17 @@ fn fences(s: *const Sim, e: *Exchange) void {
     const bytes = s.input.map;
     var reader = std.Io.Reader.fixed(bytes);
     const h = reader.takeStruct(@import("../../world/world.zig").Header, .little) catch return;
-    const length = h.n * (h.n + 1);
-    const plane = bytes[h.fenceOffset()..];
+    const plane = @import("../staff/operation_fence.zig").Planes.fromHeader(bytes, h);
+    const length = plane.len;
     const strengths = @import("../../world/edit_fence.zig").health;
     var basic: u32 = 0;
     var strong: u32 = 0;
     var gaps: u32 = 0;
     var damage: u32 = 0;
     for (0..2 * length) |i| {
-        const hp: f32 = @bitCast(std.mem.readInt(u32, plane[4 * i ..][0..4], .little));
+        const hp = plane.health(i);
         if (hp == 0) continue;
-        const k = plane[8 * length + i];
+        const k = plane.kinds[i];
         if (hp > 0) {
             if (k == 0) basic += 1 else strong += 1;
             if (hp >= strengths[k]) continue;
