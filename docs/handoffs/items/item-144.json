@@ -15,5 +15,10 @@
     "docs/perf/standalone.md",
     "tools/standalone/pacing"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Repeat queue, refresh pacing, pressure, walk and larger output tests, document the tradeoffs and review.",
+  "checkpoint": {
+    "revision": "be169d8dbb2ff6cdeda60cc72af27c33badefd5b",
+    "checks": "Built Linux probe and verified the first 3,501 intervals against engine CSVs on mjapc, all with Wayland feedback and zero dropped simulation ticks."
+  }
 }

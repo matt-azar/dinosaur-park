@@ -44,7 +44,9 @@ def run(args, root):
         env["PACE_VSYNC"] = "1"
     if args.depth:
         env["PACE_DEPTH"] = str(args.depth)
-    if args.pace:
+    if args.phase_ms is not None:
+        env["PACE_PHASE"] = str(args.phase_ms)
+    if args.pace or args.phase_ms is not None:
         env["PACE_30"] = "1"
     if args.control:
         env["PACE_CONTROL"] = "1"
@@ -100,13 +102,15 @@ if __name__ == "__main__":
     p.add_argument("--vsync", action="store_true")
     p.add_argument("--depth", type=int, choices=[1, 2, 3])
     p.add_argument("--pace", action="store_true", help="space submissions by at least 1/30 second")
+    p.add_argument("--phase-ms", type=int, choices=range(16),
+                   help="pace at two refreshes using this offset after vblank on a 60 Hz output")
     p.add_argument("--control", action="store_true", help="fixed size and mode without frame tracing")
     p.add_argument("--pressure", choices=["cache", "memory"])
     p.add_argument("--cpu", type=int, default=3)
     p.add_argument("--clock", type=Path, default=Path("/sys/class/drm/card1/gt_act_freq_mhz"))
     p.add_argument("--temp", type=Path, default=Path("/sys/class/thermal/thermal_zone7/temp"))
     options = p.parse_args()
-    if options.pace and options.control:
+    if (options.pace or options.phase_ms is not None) and options.control:
         p.error("Pacing requires tracing")
     lock = Path.home() / ".cache/dinopark-agents/gpu.lock"
     lock.parent.mkdir(parents=True, exist_ok=True)

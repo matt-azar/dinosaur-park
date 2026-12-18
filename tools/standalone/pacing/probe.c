@@ -27,6 +27,9 @@ static SDL_GPUCommandBuffer *drawing;
 static unsigned phase, serial, pending;
 static SDL_GPUFence *fences[16];
 static ns period, deadline, last_cpu, acquired;
+static int offset_ms = -1;
+static bool monotonic;
+static ns reference, refresh_ns;
 static struct {
     ns slot, image, map, waits, bytes, texels, creates;
     unsigned before, after, aux, copies, allocs, maps;
@@ -36,6 +39,7 @@ static struct wp_presentation *presentation;
 static struct wl_surface *surface;
 
 static void clock_id(void *data, struct wp_presentation *p, uint32_t id) {
+    monotonic = id == CLOCK_MONOTONIC;
     fprintf(out, "clock %u\n", id);
 }
 static const struct wp_presentation_listener clock_listener = {clock_id};
@@ -53,6 +57,10 @@ static void sync_output(void *data, struct wp_presentation_feedback *f, struct w
 static void presented(void *data, struct wp_presentation_feedback *f, uint32_t hi, uint32_t lo,
                       uint32_t nsec, uint32_t refresh, uint32_t seq_hi, uint32_t seq_lo, uint32_t flags) {
     ns stamp = (((ns)hi << 32) | lo) * 1000000000 + nsec;
+    if (monotonic && refresh >= 16000000 && refresh <= 17000000) {
+        reference = stamp;
+        refresh_ns = refresh;
+    }
     fprintf(out, "present %" PRIuPTR " %" PRIu64 " %u %" PRIu64 " %u\n", (uintptr_t)data,
             stamp, refresh, ((ns)seq_hi << 32) | seq_lo, flags);
     wp_presentation_feedback_destroy(f);
@@ -79,13 +87,17 @@ bool SDL_SetGPUSwapchainParameters(SDL_GPUDevice *device, SDL_Window *window,
     if (getenv("PACE_CONTROL")) return true;
     gpu = device;
     period = getenv("PACE_30") ? 1000000000 / 30 : 0;
-    out = fopen(getenv("PACE_TRACE"), "wx");
+    if (getenv("PACE_PHASE")) offset_ms = atoi(getenv("PACE_PHASE"));
+    const char *path = getenv("PACE_TRACE");
+    if (!path) { fputs("Missing PACE_TRACE\n", stderr); exit(1); }
+    out = fopen(path, "wx");
     if (!out) { perror("PACE_TRACE"); exit(1); }
     setvbuf(out, NULL, _IOFBF, 65536);
     fprintf(out, "mode %s %s %s %d\n", SDL_GetCurrentVideoDriver(),
             mode == SDL_GPU_PRESENTMODE_IMMEDIATE ? "immediate" :
             mode == SDL_GPU_PRESENTMODE_MAILBOX ? "mailbox" : "vsync",
             getenv("PACE_DEPTH") ?: "2", period ? 30 : 0);
+    if (offset_ms >= 0) fprintf(out, "offset %d\n", offset_ms);
     SDL_PropertiesID props = SDL_GetWindowProperties(window);
     struct wl_display *display = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, NULL);
     surface = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, NULL);
@@ -137,13 +149,28 @@ bool SDL_SubmitGPUCommandBuffer(SDL_GPUCommandBuffer *cmd) {
     }
     drawing = NULL;
     ns ready = mono();
+    // At a fixed 60 Hz, try submitting at a repeatable offset after vblank.
+    // Re-anchor to the latest feedback so a small period error cannot accumulate.
+    bool locked = offset_ms >= 0 && reference;
+    if (locked) {
+        ns base = reference + offset_ms * 1000000;
+        ns target = deadline ? deadline : ready;
+        ns steps = target > base ? (target - base + refresh_ns / 2) / refresh_ns : 0;
+        deadline = base + steps * refresh_ns;
+        if (ready > deadline + refresh_ns / 2) deadline = ready;
+    }
     if (ready < deadline) {
         struct timespec ts = {deadline / 1000000000, deadline % 1000000000};
         while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR) {}
     }
     ns awake = mono();
     // Missed targets reset the clock. Do not queue a burst to recover.
-    deadline = period ? awake + period : 0;
+    if (offset_ms >= 0 && !locked && phase >= 2) {
+        fputs("No monotonic 60 Hz Wayland feedback\n", stderr);
+        exit(1);
+    }
+    if (locked) deadline += 2 * refresh_ns;
+    else deadline = period ? awake + period : 0;
     unsigned queued = sample();
     if (queued == sizeof(fences) / sizeof(*fences)) { fputs("Fence overflow\n", stderr); exit(1); }
     serial++;

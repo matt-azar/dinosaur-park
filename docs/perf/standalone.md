@@ -118,6 +118,8 @@ Repeat with `quality=ultra` in a new results directory on dellpc. For an authori
 - **Load and memory.** Load runs from video initialization to the first rendered frame and a GPU wait. It excludes compilation and process startup. Linux peak RSS is process memory through the sample, in KiB. It does not measure GPU memory.
 - **Diagnosis.** The optional CSV records every measured interval in nanoseconds, the simulation advance, draw and submission time, model calls, triangles and visible instances. Advance includes the simulation clock. Draw includes CPU scene work and any stalls while submitting or presenting. Neither field measures GPU execution directly. The model counts exclude separate terrain and HUD draws. The report also compares ticks completed against time supplied to the game clock.
 
+The [Showcase Park frame pacing study](mjapc-pacing.md) compares actual Wayland display gaps with submission intervals on mjapc. It includes the queue, resource and bandwidth probes and the benchmark-only 30 FPS experiments.
+
 ## Historical results
 
 The tables below record specific December 17 builds and presets. Preserve the measured settings when citing them.

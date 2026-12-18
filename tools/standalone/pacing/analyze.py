@@ -25,11 +25,13 @@ def load(root):
     launch = int(re.search(r"^launch (\d+)", log, re.M)[1])
     gpu, reads = samples(root / "gpu"), samples(root / "reads")
     phases, results, drains = defaultdict(list), {}, {}
-    clock = None
+    clock, offset = None, "-"
     for line in (root / "trace").read_text().splitlines():
         tag, *args = line.split()
         if tag == "mode":
             driver, mode, depth, cap = args
+        elif tag == "offset":
+            offset = args[0]
         elif tag == "clock":
             clock = int(args[0])
         elif tag == "fields":
@@ -47,18 +49,24 @@ def load(root):
             results[frame] = feedback
     with (root / "frames.csv").open() as f:
         benchmark = list(csv.DictReader(f))
-    for i, text in enumerate(re.findall(r"^BENCH (.*)$", log, re.M), 1):
+    reports = re.findall(r"^BENCH (.*)$", log, re.M)
+    if not reports or [text.split()[0] for text in reports] != list(dict.fromkeys(r["route"] for r in benchmark)):
+        raise ValueError(f"{root}: route mismatch")
+    for i, text in enumerate(reports, 1):
         route, size = text.split()[:2]
-        settings = (route, size, info[1], driver, mode, depth, cap, pressure[1] if pressure else "-")
+        settings = (route, size, info[1], driver, mode, depth, cap, offset, pressure[1] if pressure else "-")
         stats = dict(re.findall(r"(\w+)=([\d.]+)", text))
         rows = phases[2 * i]
         reference = [r for r in benchmark if r["route"] == route]
         if not rows or len(rows) != int(stats["frames"]) or len(rows) != len(reference):
             raise ValueError(f"{root}: benchmark/trace mismatch for {route}")
-        if rows[-1]["id"] != drains[2 * i][0]:
+        if (rows[-1]["id"] != drains[2 * i][0] or
+                rows[0]["id"] != drains[2 * i - 1][0] + 1):
             raise ValueError(f"{root}: misplaced idle for {route}")
         previous = None
-        for row, ref in zip(rows, reference):
+        for index, (row, ref) in enumerate(zip(rows, reference)):
+            if int(ref["frame"]) != index + 1 or row["id"] != rows[0]["id"] + index:
+                raise ValueError(f"{root}: missing or reordered frame in {route}")
             row.update({k: int(v) for k, v in ref.items() if k != "route"})
             row["wait"] = row["slot"] + row["image"]
             result = results.get(row["id"])
@@ -117,6 +125,8 @@ def summary(runs):
                   gap99=pct(gaps, 99), gap_max=max(gaps, default=float("nan")),
                   near30_pct=100 * average([25 <= g < 125 / 3 for g in gaps]),
                   late_pct=100 * average([g >= 125 / 3 for g in gaps]), lag=ms("lag"),
+                  lag95=pct(sorted(r["lag"] / 1e6 for r in rows if "lag" in r), 95),
+                  tail_textures=sum(r["texels"] > 0 for r in slow),
                   bytes=average([r["bytes"] for r in rows]), max_bytes=max(r["bytes"] for r in rows),
                   textures=sum(r["texels"] > 0 for r in rows), map_max=max(r["map"] for r in rows) / 1e6)
     for key in ("aux", "allocs", "texels"):
@@ -140,9 +150,9 @@ if __name__ == "__main__":
         for settings, data in load(path):
             key = ("pooled" if options.pool else path.name, *settings)
             groups[key].append(data)
-    writer = csv.writer(sys.stdout)
+    writer = csv.writer(sys.stdout, lineterminator="\n")
     for i, (key, group) in enumerate(groups.items()):
         stats = summary(group)
         if not i:
-            writer.writerow(["run", "route", "size", "speed", "driver", "mode", "depth", "cap", "pressure", *stats])
+            writer.writerow(["run", "route", "size", "speed", "driver", "mode", "depth", "cap", "phase_ms", "pressure", *stats])
         writer.writerow([*key, *(round(x, 4) for x in stats.values())])
