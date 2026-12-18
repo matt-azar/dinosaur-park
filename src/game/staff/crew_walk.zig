@@ -36,7 +36,7 @@ pub const Crew = struct {
         self.vz = e.vz;
     }
 
-    pub fn valid(self: Crew, a: *const Actor) bool {
+    pub fn valid(self: Crew, s: *const Sim, a: *const Actor) bool {
         if (self.stage == .none) return std.meta.eql(self, Crew{});
         const d = &a.duty;
         if (d.person.kind != .vehicle or (d.post.role != .maintenance and d.post.role != .security and d.post.role != .medic)) return false;
@@ -45,16 +45,27 @@ pub const Crew = struct {
         if (self.onFoot()) {
             if (a.garage.stage != .none or d.seats != 0 or d.motor.index != 0 or d.motor.speed != 0) return false;
             const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
+            if (!std.math.isFinite(self.x) or !std.math.isFinite(self.y) or !std.math.isFinite(self.z) or !std.math.isFinite(self.vx) or !std.math.isFinite(self.vz)) return false;
             if (self.x < 0 or self.z < 0 or self.x >= edge or self.z >= edge or @abs(self.y) > 10000 or @abs(self.vx) > 10 or @abs(self.vz) > 10) return false;
             const end = if (self.stage == .returning) self.parking else d.job.cell;
-            if (!a.path.done() and a.path.cells.items[a.path.cells.items.len - 1] != end) return false;
+            if (!a.path.done()) {
+                if (a.path.cells.items[a.path.cells.items.len - 1] != end) return false;
+            } else if (self.stage != .working and d.blocked_since == 0) {
+                const tile = m.cellOf(self.x, self.z);
+                if (m.index(tile.x, tile.z) != end) return false;
+            }
+            if (d.blocked_since != 0 and (self.stage != .returning or !a.path.done())) return false;
         }
         return switch (self.stage) {
             .none => unreachable,
             .driving => d.phase == .outbound and serves(d.job.task) and !self.from_post,
             .walking => d.phase == .outbound and serves(d.job.task),
             .working => d.phase == .working and serves(d.job.task) and a.path.done(),
-            .returning => (d.phase == .returning and d.job.order == 0) or (d.phase == .working and d.job.task == .medical),
+            .returning => if (d.phase == .returning)
+                std.meta.eql(d.job, records.Assignment{})
+            else
+                d.phase == .working and d.post.role == .medic and d.job.task == .medical and d.job.order != 0 and
+                    !self.from_post and s.ops.cases.get(d.job.order) != null,
             .home => d.phase == .returning and !self.from_post,
         };
     }
@@ -90,7 +101,12 @@ pub fn leave(s: *Sim, a: *Actor, to: i32) !bool {
     const e = s.population.?.registry.get(d.person).?;
     var at = walk.cell(m, e);
     const post = !e.visible or @import("../vehicles/vehicle_garage.zig").parkedAtPost(s, d.person, e);
-    if (post) at = if (d.post.role == .maintenance) paths.door(s, d.post.lot) else d.base;
+    if (post) {
+        at = if (d.post.role == .maintenance) paths.door(s, d.post.lot) else d.base;
+    } else if (!@import("../vehicles/roadside.zig").curb(m, m.cellOf(e.x, e.z), null)) {
+        // A traffic timeout in a travel lane or at a crossing is not parking.
+        return false;
+    }
     if (at < 0) return false;
     var foot = walk.Path{};
     defer foot.deinit(s.allocator);

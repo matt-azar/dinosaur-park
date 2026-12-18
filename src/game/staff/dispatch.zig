@@ -125,7 +125,22 @@ fn route(s: *Simulation, a: *Actor, to: i32, treatment: bool) !bool {
     return true;
 }
 
+// A fence or a new path can move the usable entrance while a call is
+// pending. Keep the reservation, but never service the old side of a wall.
+fn refreshDoor(s: *Simulation, o: *Order) bool {
+    switch (o.work.task) {
+        .repair, .inspect, .security => {},
+        else => return true,
+    }
+    const lot = s.buildings.get(o.work.lot) orelse return false;
+    const door = @import("../buildings/building_site.zig").workAccess(&park.world.get().map, lot.definition(s.catalog.?.data()), lot.site);
+    if (door < 0) return false;
+    o.work.cell = door;
+    return true;
+}
+
 fn send(s: *Simulation, o: *Order) !void {
+    if (!refreshDoor(s, o)) return;
     const role = team(o.work.task) orelse return;
     const tile = target(s, o) orelse return;
     const m = &park.world.get().map;
@@ -502,7 +517,7 @@ fn walkStep(s: *Simulation, a: *Actor) !void {
             try walkBack(s, a);
         } else if (!try foot.redirect(s, a, d.job.cell)) return abandon(s, a);
     }
-    const escort = back and d.job.task == .medical;
+    const escort = back and d.job.order != 0 and d.job.task == .medical;
     if (d.blocked_since != 0) {
         if (escort) {
             // A new fence may separate a stabilized patient from the
@@ -643,6 +658,18 @@ pub fn tick(s: *Simulation, a: *Actor) !void {
             .blocked => try interrupted(s, a),
         }
         return;
+    }
+    if (d.version != s.input.graph_version and (d.job.task == .repair or d.job.task == .inspect or d.job.task == .security)) {
+        const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+        if (!refreshDoor(s, o)) return abandon(s, a);
+        if (d.job.cell != o.work.cell) {
+            d.job.cell = o.work.cell;
+            if (a.crew.stage == .working) {
+                o.helped = false;
+                d.phase = .outbound;
+                a.crew.stage = .walking;
+            }
+        } else if (a.crew.stage == .working) d.version = s.input.graph_version;
     }
     if (d.job.task == .shield and s.time.tick >= d.until and !try protect(s, a)) return returnHome(s, a);
     if (a.crew.stage == .walking or a.crew.stage == .returning) return walkStep(s, a);
@@ -835,6 +862,7 @@ fn maintenance(s: *Simulation) !void {
             const id = try operations.request(s, req);
             break :blk office.request(id).?;
         };
+        if (!refreshDoor(s, o)) continue;
         const tile = o.work.cell;
         const dispatched = try respond(s, a, tile, req.task);
         if (!dispatched and req.task != .mend) {

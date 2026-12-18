@@ -178,7 +178,7 @@ pub fn validate(s: *Simulation) !void {
     for (s.ops.actors.items) |*a| {
         const d = &a.duty;
         try post(s, a);
-        if (!a.crew.valid(a)) return error.InvalidStaffPath;
+        if (!a.crew.valid(s, a)) return error.InvalidStaffPath;
         if (!a.flight.valid(s, d)) return error.InvalidFlight;
         if (!a.garage.valid(a, reg.get(d.person).?)) return error.InvalidGarageTrip;
         if (!a.outing.valid(s, a)) return error.InvalidCommute;

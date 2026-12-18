@@ -34,7 +34,7 @@ pub fn allows(m: *const Map, from: Cell, to: Cell, apron: Cell, home: bool) bool
     return true;
 }
 
-fn curb(m: *const Map, c: Cell, dir: ?u8) bool {
+pub fn curb(m: *const Map, c: Cell, dir: ?u8) bool {
     if (!m.isRoad(c.x, c.z) or m.isPath(c.x, c.z) or m.isBridge(c.x, c.z) or !m.isWalkable(c.x, c.z)) return false;
     // Park parallel to the road. The starting pose may already be parked.
     const west = m.isRoad(c.x - 1, c.z);

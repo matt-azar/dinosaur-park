@@ -1933,8 +1933,9 @@ test "security dispatch reaches 120 cells from the post even when the cart is cl
     // Keep the vehicle and the actual route fixed across the boundary.
     const restaurant = &s.buildings.rows.items[s.buildings.index(12).?];
     const post = &s.buildings.rows.items[s.buildings.index(26).?];
-    restaurant.site = .{ .x = 1, .z = 1 };
-    post.site = .{ .x = 122, .z = 1 };
+    // Use a real, walkable frontage. A 72 by 96 offset is exactly 120.
+    restaurant.site = .{ .x = 45, .z = 15 };
+    post.site = .{ .x = 118, .z = 111 };
     s.time.tick += 1;
     try @import("dispatch.zig").update(s);
     try t.expect(s.ops.orders.items[0].worker == null);
@@ -2004,6 +2005,10 @@ test "roadside repair waits for the mechanic at both ends of a saved walk" {
     a.duty.job.cell = start.parking;
     try t.expectError(error.InvalidStaffPath, ops.validate(s));
     a.duty.job.cell = door;
+    const cursor = a.path.cursor;
+    a.path.cursor = @intCast(a.path.cells.items.len);
+    try t.expectError(error.InvalidStaffPath, ops.validate(s));
+    a.path.cursor = cursor;
     while (s.time.tick < 2250 and !s.ops.orders.items[0].helped) try s.step();
     const working = s.ops.find(h).?.crew;
     try t.expectEqual(.working, working.stage);
@@ -2018,6 +2023,10 @@ test "roadside repair waits for the mechanic at both ends of a saved walk" {
     const truck = s.population.?.registry.read(h).?;
     try t.expectEqual(parked.x, truck.x);
     try t.expectEqual(parked.z, truck.z);
+    const returning = s.ops.find(h).?;
+    returning.duty.job.task = .medical;
+    try t.expectError(error.InvalidStaffPath, ops.validate(s));
+    returning.duty.job = .{};
     const back = try s.checkpoint(t.allocator);
     defer t.allocator.free(back);
     const until = s.time.tick + 750;
@@ -2054,4 +2063,44 @@ test "a clinic with only a footpath sends its medic on foot and treats on site" 
     try t.expectEqual(1, s.ops.stats.treated);
     try t.expectEqual(1, s.ops.services.totals.onsite);
     try ops.validate(s);
+}
+
+test "roadside mechanic changes doors when a new fence blocks the job" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    while (s.time.tick < 1700 and s.ops.orders.items[0].worker == null) try s.step();
+    const h = s.ops.orders.items[0].worker orelse return error.NoMechanic;
+    while (s.time.tick < 2200 and s.ops.find(h).?.crew.stage != .working) try s.step();
+    try t.expectEqual(.working, s.ops.find(h).?.crew.stage);
+    const old = s.ops.find(h).?.duty.job.cell;
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 59, .z = 28 }} });
+    try s.step();
+    const a = s.ops.find(h).?;
+    try t.expectEqual(.walking, a.crew.stage);
+    try t.expect(a.duty.job.cell != old);
+    try t.expectEqual(s.ops.orders.items[0].work.cell, a.duty.job.cell);
+    try t.expect(!s.ops.orders.items[0].helped);
+    try t.expectEqual(0, s.ops.stats.work_cost);
+    try ops.validate(s);
+    while (s.time.tick < 2600 and s.ops.stats.repaired == 0) try s.step();
+    try t.expectEqual(1, s.ops.stats.repaired);
+    try t.expectEqual(100, s.ops.stats.work_cost);
+}
+
+test "roadside crew stays in the cab during a traffic halt in a lane or crossing" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const a = s.ops.at(30, 0).?;
+    a.duty.phase = .outbound;
+    const walk = @import("staff_walk.zig");
+    const m = &park.world.get().map;
+    const e = s.population.?.registry.get(a.duty.person).?;
+    for ([_]i32{ @intCast(m.index(81, 22)), @intCast(m.index(80, 15)) }) |at| {
+        walk.place(e, walk.center(m, at));
+        try t.expect(!try @import("crew_walk.zig").leave(s, a, at));
+        try t.expect(!a.crew.onFoot());
+    }
 }
