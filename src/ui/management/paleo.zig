@@ -37,7 +37,7 @@ fn paula(c: Canvas, s: *const Sim) !void {
     try @import("counsel.zig").paula(c, s, 27, 143, 554, 354);
 }
 
-fn ring(c: Canvas, x: f32, y: f32, p: f64, color: u32) !void {
+fn ring(c: Canvas, x: f32, y: f32, p: f64, threshold: f64, color: u32) !void {
     const arc = comptime @import("../../presentation/rendering/directions.zig").circle(48, .fixed_step);
     const steps = arc.len - 1;
     const done: f32 = @floatCast(std.math.clamp(p, 0, 1) * steps);
@@ -48,9 +48,32 @@ fn ring(c: Canvas, x: f32, y: f32, p: f64, color: u32) !void {
         const bz = -arc[i + 1].cos;
         try c.quad(.{ x + ax * 22, y + az * 22 }, .{ x + bx * 22, y + bz * 22 }, .{ x + bx * 18, y + bz * 18 }, .{ x + ax * 18, y + az * 18 }, if (f(i) < done) color else if (c.window == null) 0xd3c5a3 else sand);
     }
-    try c.rect(x - 0.7, y + 16, 1.4, 8, ink);
+    // The saved catalog owns the egg threshold, including custom parks.
+    if (threshold > 0 and threshold < 1) {
+        const angle: f32 = @floatCast(2 * std.math.pi * threshold);
+        const dx = @sin(angle);
+        const dy = -@cos(angle);
+        try c.quad(.{ x + dx * 16 - dy, y + dy * 16 + dx }, .{ x + dx * 24 - dy, y + dy * 24 + dx }, .{ x + dx * 24 + dy, y + dy * 24 - dx }, .{ x + dx * 16 + dy, y + dy * 16 - dx }, ink);
+    }
     var buf: [24]u8 = undefined;
     try c.centered(x - 22, y - @as(f32, if (c.window == null) 4 else 5), 44, try print(&buf, "{d:.0}%", .{@floor(p * 100)}), if (c.window == null) 8 else 11, ink);
+}
+
+fn fossilsToHatch(data: *const Data, i: usize, genome: f64) u32 {
+    // Research.fossils_to_hatch deducts a rounding allowance before ceiling.
+    const remaining = (data.settings.hatch_genome - genome) * @as(f64, @floatFromInt(data.species[i].fossils));
+    return @intFromFloat(@max(0, @ceil(remaining - 0.001)));
+}
+
+fn incubating(s: *const Sim) [256]bool {
+    const data = s.catalog.?.data();
+    var eggs: [256]bool = @splat(false);
+    for (s.buildings.rows.items) |*b| if (b.definition(data).kind == .hatchery) {
+        for (b.eggs) |maybe| if (maybe) |egg| {
+            eggs[egg.species] = true;
+        };
+    };
+    return eggs;
 }
 
 fn chance(site: anytype, id: Text) f64 {
@@ -100,6 +123,7 @@ fn species(c: Canvas, s: *const Sim) !void {
     const state = &c.ui.dev;
     const r = if (s.research) |*rs| &rs.r else null;
     var buf: [192]u8 = undefined;
+    const eggs = incubating(s);
     var counts: [256]u16 = @splat(0);
     const herd = &s.population.?.herd;
     for (herd.kernel.d_live, 0..) |active, i| {
@@ -123,35 +147,29 @@ fn species(c: Canvas, s: *const Sim) !void {
         try c.box(x, y, 89, 87, 7, if (idx == i) teal else if (hot) dev.jade else dev.tan);
         try c.box(x + 1, y + 1, 87, 85, 6, if (idx == i or hot) dev.paper else dev.tan);
         const genome = if (r) |record| record.species[i].genome else 1;
-        try ring(c, x + 44.5, y + 26, genome, teal);
+        const step = try Step.get(s, @intCast(i), counts[i], eggs[i], &buf);
+        try ring(c, x + 44.5, y + 26, genome, data.settings.hatch_genome, if (step.color == good) good else if (item.diet == .carnivore) 0xa8432f else teal);
         try c.centered(x + 1, y + 53, 87, item.name, 12, ink);
-        const status = if (counts[i] > 0) try print(&buf, "{d} in park", .{counts[i]}) else if (s.buildings.waiting[i] > 0) "Ready" else if (genome >= data.settings.hatch_genome) blk: {
-            if (s.research) |*rs| rs.canHatch(data, i) catch break :blk "Study";
-            break :blk "Hatch";
-        } else if (findSite(s, item.id)) |site| try print(&buf, "Dig {s}", .{std.mem.sliceTo(data.dig_sites[site].name, ' ')}) else "No site";
-        try c.centered(x, y + 70, 89, status, 11, if (counts[i] != 0) teal else ink);
+        try c.centered(x, y + 70, 89, step.status, 11, step.color);
     }
     const genome = if (r) |record| record.species[idx].genome else 1;
-    const threshold = if (genome < data.settings.hatch_genome) data.settings.hatch_genome else 1;
-    const needed = @ceil(@max(0, threshold - genome) * @as(f64, @floatFromInt(sp.fossils)));
+    const needed = fossilsToHatch(data, idx, genome);
     try c.box(27, 389, 554, 110, 6, dev.tan);
     try c.text(35, 401, try print(&buf, "{s}, {s}", .{ sp.name, @tagName(sp.diet) }), 14, teal);
     var blocked: ?Text = null;
-    if (genome < data.settings.hatch_genome) {
-        if (findSite(s, sp.id)) |i| {
-            const site = data.dig_sites[i];
-            if (!r.?.siteOpen(data, site.id)) {
-                try c.button(428, 393, 144, 28, "Survey site", .{ .dev = .{ .study = studyFor(data, site.id, .site) orelse 0 } }, true);
-            } else if (try dev.order(c, s, .expedition, i, site.id, "Dig", site.cost, 435, 393, 137)) |err| blocked = dev.reason(err);
-        }
-    } else {
-        const study = studyFor(data, sp.id, .species);
-        if (r != null and study != null and !r.?.studied[study.?]) {
-            try c.button(405, 393, 167, 28, "Study embryology", .{ .dev = .{ .study = study.? } }, true);
-        } else try c.button(434, 393, 138, 28, "Hatchery", .{ .dev = .{ .hatchery = idx } }, true);
+    const step = try Step.get(s, idx, counts[idx], eggs[idx], &buf);
+    switch (step.action) {
+        .release => try step.button(c, s, idx, 572, 393),
+        .hatch => try c.button(434, 393, 138, 28, "Hatchery", .{ .dev = .{ .hatchery = idx } }, true),
+        .survey, .study => try c.button(405, 393, 167, 28, if (step.action == .study) "Study embryology" else "Survey site", .{ .dev = .{ .study = step.index } }, true),
+        .dig => {
+            const site = data.dig_sites[step.index];
+            if (try dev.order(c, s, .expedition, step.index, site.id, "Dig", site.cost, 435, 393, 137)) |err| blocked = dev.reason(err);
+        },
+        .none => {},
     }
-    try dev.stat(c, 29, 426, 135, "GENOME", try print(&buf, "{d:.1}%", .{genome * 100}));
-    try dev.stat(c, 167, 426, 135, "FOSSILS TO GO", try print(&buf, "{d:.0}", .{needed}));
+    try dev.stat(c, 29, 426, 135, "GENOME", try print(&buf, "{d:.0}%", .{@floor(genome * 100)}));
+    try dev.stat(c, 167, 426, 135, "FOSSILS TO GO", if (needed > 0) try print(&buf, "{d}", .{needed}) else "none");
     try dev.stat(c, 305, 426, 135, "IN THE LAB", try print(&buf, "{d}", .{if (r) |record| record.species[idx].fossils else @as(u32, 0)}));
     try dev.stat(c, 443, 426, 135, "IN THE PARK", try print(&buf, "{d}", .{counts[idx]}));
     var w = std.Io.Writer.fixed(&buf);
@@ -160,7 +178,7 @@ fn species(c: Canvas, s: *const Sim) !void {
         if (p == 0) continue;
         w.print("{s}{s} {d:.0}%", .{ if (w.end == 0) @as(Text, "Found at ") else ", ", std.mem.sliceTo(site.name, ' '), 100 * p }) catch break;
     }
-    try c.text(35, 476, blocked orelse w.buffered(), 13, if (blocked == null) ink else red);
+    try dev.line(c, 35, 476, 536, blocked orelse w.buffered(), 13, if (blocked == null) ink else red);
 }
 
 fn sites(c: Canvas, s: *const Sim) !void {
@@ -337,16 +355,11 @@ fn strip(c: Canvas, s: *const Sim, tips: *const advice.List) !void {
     const r = if (s.research) |*rs| &rs.r else null;
     if (state.species >= data.species.len) state.species = 0;
     var counts: [256]usize = @splat(0);
-    var eggs: [256]bool = @splat(false);
+    const eggs = incubating(s);
     const herd = &s.population.?.herd;
     for (herd.kernel.d_live, 0..) |live, i| {
         if (live != 0 and !herd.kernel.dinoRow(i).has(park.spatial.DEAD)) counts[herd.plans[i].wild.species] += 1;
     }
-    for (s.buildings.rows.items) |*b| if (b.definition(data).kind == .hatchery) {
-        for (b.eggs) |maybe| if (maybe) |egg| {
-            eggs[egg.species] = true;
-        };
-    };
     var away: usize = 0;
     if (r) |rec| for (rec.digs) |job| {
         if (job != null) away += 1;
@@ -372,7 +385,7 @@ fn strip(c: Canvas, s: *const Sim, tips: *const advice.List) !void {
                 try c.box(x + 1, y + 1, 85, 88, 5, 0xe4d5b5);
             } else try c.shade(x, y, 87, 90, 6, ink, if (hot) 0.11 else 0.05);
             const genome = if (r) |rec| rec.species[i].genome else 1;
-            try ring(c, x + 43, y + 28, genome, if (step.color == good) good else if (item.diet == .carnivore) 0xa8432f else teal);
+            try ring(c, x + 43, y + 28, genome, data.settings.hatch_genome, if (step.color == good) good else if (item.diet == .carnivore) 0xa8432f else teal);
             try c.centered(x, y + 55, 87, item.name, 8, ink);
             try c.centered(x, y + 73, 87, step.status, 8, step.color);
         }
@@ -418,7 +431,7 @@ fn speciesCard(c: Canvas, s: *const Sim, id: u8, step: Step, count: usize, w: f3
     const sp = data.species[id];
     const r = if (s.research) |*rs| &rs.r else null;
     const genome = if (r) |rec| rec.species[id].genome else 1;
-    const needed = @ceil(@max(0, data.settings.hatch_genome - genome) * @as(f64, @floatFromInt(sp.fossils)) - 0.00001);
+    const needed = fossilsToHatch(data, id, genome);
     var buf: [512]u8 = undefined;
     try card(c, 24, y, w, 109, if (step.action == .none) null else step.color);
     try c.text(32, y + 15, try print(&buf, "{s}, {s}", .{ sp.name, @tagName(sp.diet) }), 11, teal);
@@ -427,7 +440,7 @@ fn speciesCard(c: Canvas, s: *const Sim, id: u8, step: Step, count: usize, w: f3
     try dev.info(c, right - 19, y + 6, sp.desc);
     const stride = (w - 12) / 4;
     try dev.stat(c, 32, y + 38, stride - 4, "GENOME", try print(&buf, "{d:.0}%", .{@floor(genome * 100)}));
-    try dev.stat(c, 32 + stride, y + 38, stride - 4, "FOSSILS TO GO", if (needed > 0) try print(&buf, "{d:.0}", .{needed}) else "none");
+    try dev.stat(c, 32 + stride, y + 38, stride - 4, "FOSSILS TO GO", if (needed > 0) try print(&buf, "{d}", .{needed}) else "none");
     try dev.stat(c, 32 + stride * 2, y + 38, stride - 4, "IN THE LAB", try print(&buf, "{d}", .{if (r) |rec| rec.species[id].fossils else @as(u32, 0)}));
     try dev.stat(c, 32 + stride * 3, y + 38, stride - 4, "IN THE PARK", try print(&buf, "{d}", .{count}));
     var out = std.Io.Writer.fixed(&buf);
@@ -697,4 +710,96 @@ fn digs(c: Canvas, s: *const Sim) !void {
         if (done or p.teams == null or p.site != null) continue;
         if (sheet.take(88)) |y| try studyCard(c, s, i, 24, y, sheet.w);
     }
+}
+
+test "research-story twelve species use the same milestones and release buttons at the desk and outside" {
+    const t = std.testing;
+    var p = try @import("../../game/research/program_test.zig").Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    const r = &s.research.?.r;
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var ui = hud.Ui{};
+    var canvas = Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 660 };
+    var layer = @import("../office/workstation.zig").Layer.begin(canvas);
+    var buf: [256]u8 = undefined;
+    const needed = [_]u32{ 0, 5, 2, 6, 4, 6, 6, 4, 5, 7, 8, 8 };
+    try t.expectEqual(needed.len, data.species.len);
+    for (data.dig_sites) |site| {
+        var sum: f64 = 0;
+        for (data.species) |sp| sum += chance(site, sp.id);
+        try t.expectApproxEqAbs(@as(f64, 1), sum, 1e-9);
+    }
+    try t.expectEqual(0.5, chance(data.dig_sites[0], "deinonychus"));
+    try t.expectEqual(2.0 / 7.0, chance(data.dig_sites[1], "stegosaurus"));
+    for (data.species, 0..) |sp, i| {
+        const id: u8 = @intCast(i);
+        const genome = &r.species[i].genome;
+        const initial = try Step.get(s, id, 0, false, &buf);
+        try t.expectEqualStrings(if (i == 0) "Hatch" else if (i <= 3) "Dig: Ashfall" else "Survey", initial.status);
+        try t.expectEqual(needed[i], fossilsToHatch(data, i, genome.*));
+        if (i != 0) {
+            const study = studyFor(data, sp.id, .species) orelse return error.NoStudy;
+            r.species[i].fossils = 1;
+            try t.expectEqualStrings("Needs a lab", (try Step.get(s, id, 0, false, &buf)).status);
+            r.species[i].fossils = 0;
+            genome.* = data.settings.hatch_genome;
+            const next = try Step.get(s, id, 0, false, &buf);
+            try t.expect(next.action == .study and next.index == study);
+            r.studied[study] = true;
+        }
+        try t.expectEqual(0, fossilsToHatch(data, i, genome.*));
+        try t.expectEqualStrings("Hatch", (try Step.get(s, id, 0, false, &buf)).status);
+        try t.expectEqualStrings("Incubating", (try Step.get(s, id, 0, true, &buf)).status);
+        ui.dev.species = id;
+        s.buildings.waiting[i] = 1;
+        for ([_]bool{ false, true }) |desk| {
+            canvas.window = if (desk) &layer else null;
+            ui.at_desk = desk;
+            ui.used = 0;
+            mesh.clear();
+            try draw(canvas, s);
+            try t.expect(mesh.vertices.items.len > 48 * 6 * 12);
+            var choices: usize = 0;
+            var release = false;
+            for (ui.hits[0..ui.used]) |hit| if (hit.action == .dev) {
+                switch (hit.action.dev) {
+                    .select => choices += 1,
+                    .place => |n| release = n == id,
+                    else => {},
+                }
+            };
+            try t.expectEqual(12, choices);
+            try t.expect(release);
+        }
+        s.buildings.waiting[i] = 0;
+    }
+}
+
+test "research-story unpaid study cards refuse unavailable orders and explain prerequisites" {
+    const t = std.testing;
+    var p = try @import("../../game/research/program_test.zig").Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var ui = hud.Ui{ .mouse = .{ 42, 40 } };
+    const canvas = Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 660 };
+    var buf: [128]u8 = undefined;
+    const study = data.paleo[0];
+    try t.expectEqualStrings("After Kestrel Ridge", try blocker(s, 2, &buf));
+    try t.expectEqualStrings("Genome 0% of 50%", try blocker(s, 3, &buf));
+    try t.expectEqual(error.FossilLabRequired, (try dev.order(canvas, s, .study, 0, study.id, "Study", study.cost, 26, 26, 120)).?);
+    try t.expect(ui.hits[0].action == .block and ui.tip_len > 0);
+    try p.place("fossil_lab");
+    const cash = s.economy.?.cash;
+    try t.expect(try dev.order(canvas, s, .study, 0, study.id, "Study", study.cost, 26, 26, 120) == null);
+    try t.expect(ui.hits[1].action.dev.order.kind == .study);
+    try t.expectEqual(cash, s.economy.?.cash);
+    try s.submit(.{ .study = study.id });
+    try t.expect(studying(s, 0));
+    try t.expectEqual(cash - study.cost, s.economy.?.cash);
 }

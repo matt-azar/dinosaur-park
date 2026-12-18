@@ -1,0 +1,408 @@
+//! 0.3.1 staff dialogue and story incidents under controlled conditions.
+const std = @import("std");
+const t = std.testing;
+const park = @import("park");
+const cast = @import("../player/conversation.zig");
+const story = @import("story.zig");
+const plot = @import("plot.zig");
+const incident = @import("plot_incident.zig");
+const giant = @import("moby.zig");
+const build = @import("../buildings/construction.zig");
+const Sim = @import("../simulation/simulation.zig").Simulation;
+const Park = @import("../research/program_test.zig").Park;
+const HZ = @import("../../integration/clock.zig").HZ;
+const Text = []const u8;
+
+fn load() !void {
+    var dir = try std.Io.Dir.cwd().openDir(t.io, "assets/staff", .{});
+    defer dir.close(t.io);
+    try story.load(t.allocator, t.io, dir);
+}
+
+fn has(choices: cast.Choices, node: u16) bool {
+    return std.mem.findScalar(u16, choices.items(), node) != null;
+}
+
+test "research-story all 572 voice clips, branches and once-only topics match the reference cast" {
+    try load();
+    defer story.unload();
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    var digest = std.crypto.hash.sha2.Sha256.init(.{});
+    var roles = std.StringHashMap(void).init(t.allocator);
+    defer roles.deinit();
+    var total: usize = 0;
+    var conditioned: usize = 0;
+    try t.expectEqual(61, cast.cast().len);
+    for (cast.cast(), 0..) |*character, i| {
+        const who: u8 = @intCast(i);
+        const mem = &s.story.memory;
+        const z = character.node("z").?;
+        if (!character.loose) try roles.put(character.role, {});
+        try t.expectEqual(0, mem.greeting(&s.story, who));
+        try t.expect(!has(mem.choices(&s.story, .{ .person = who, .node = 0, .lot = 0 }), z));
+        try t.expect(mem.record(who, 0, 1));
+        try t.expectEqual(character.node("again").?, mem.greeting(&s.story, who));
+        for (character.lines()) |*line| {
+            const parent = switch (line.kind) {
+                .topic, .last, .more => character.rows[line.parent].key,
+                else => "",
+            };
+            for ([_]Text{ line.id, line.key, line.voice, line.clip, parent, line.ask, line.text, line.when }) |text| {
+                digest.update(text);
+                digest.update("\x00");
+            }
+            total += 1;
+            const at = cast.Talk{ .person = who, .node = line.parent, .lot = 0 };
+            const node = line.index;
+            if (line.personal()) {
+                try t.expect(has(mem.choices(&s.story, at), node));
+                try t.expect(mem.record(who, node, 1));
+                try t.expect(!mem.record(who, node, 2));
+            } else if (line.when.len != 0) {
+                conditioned += 1;
+                var arc = story.State{};
+                arc.flags = .{ .tooth = true, .sea_done = true, .beaten = true, .rachel = true, .logged = true };
+                for ([_]u8{ 1, 2, 3, 4, 5, 6, 7 }) |stage| {
+                    arc.stage = stage;
+                    arc.moby.mode = if (stage == 4) .rage else .away;
+                    if (!mem.permitted(&arc, who, line)) continue;
+                    if (line.kind == .more) try t.expect(has(mem.choices(&arc, at), node));
+                    try t.expect(mem.record(who, node, 1));
+                    try t.expectEqual(std.mem.find(u8, line.when, "once") == null, mem.permitted(&arc, who, line));
+                    break;
+                } else return error.UnreachableLine;
+            }
+        }
+        const progress = mem.progress(who);
+        try t.expectEqual(6, progress[0]);
+        try t.expectEqual(progress[0], progress[1]);
+        try t.expectEqual(character.node("told").?, mem.greeting(&s.story, who));
+    }
+    try t.expectEqual(572, total);
+    try t.expectEqual(23, conditioned);
+    try t.expectEqual(20, roles.count());
+    const expected = "707521db5a13b6118760ca67b9ea57fe9e9fb2fc44224712d52976631303f66f";
+    try t.expectEqualStrings(expected, &std.fmt.bytesToHex(digest.finalResult(), .lower));
+    s.economy.?.day = 2;
+    s.time.tick = 7200;
+    var saved = std.Io.Writer.Allocating.init(t.allocator);
+    defer saved.deinit();
+    try s.story.write(&saved.writer);
+    const restored = try story.State.restore(t.allocator, saved.written(), s.catalog.?.data(), s.time.tick);
+    try t.expectEqualDeep(s.story.memory, restored.memory);
+}
+
+fn ask(s: *Sim, key: Text) !void {
+    const t0 = s.story.talk orelse return error.NoConversation;
+    const id = cast.get(t0.person).?.node(key) orelse return error.MissingLine;
+    const clip = try story.apply(s, .{ .reply = id }, 1);
+    try t.expectEqualStrings(key, story.current(s).?.key);
+    try t.expectEqualStrings(clip, story.current(s).?.clip);
+}
+
+fn hear(s: *Sim, who: Text) !void {
+    const lot = s.story.memory.job(who) orelse return error.Unassigned;
+    s.owner.mode = .room;
+    s.owner.lot = lot;
+    _ = try story.apply(s, .{ .talk = lot }, 1);
+    try t.expectEqualStrings(who, story.current(s).?.id);
+}
+
+fn finish(s: *Sim) !void {
+    for ([_]Text{ "a", "a1", "b", "b1", "c", "z" }) |key| try ask(s, key);
+}
+
+test "research-story displaced staff keep their names, journal entry and surf bonus" {
+    try load();
+    defer story.unload();
+    for ([_]bool{ false, true }) |already_near| {
+        var p = try Park.init();
+        defer p.deinit();
+        const s = &p.sim;
+        for (0..3) |_| try p.place("resort");
+        const rows = s.buildings.rows.items;
+        rows[0].site.x = 64;
+        rows[0].site.z = if (already_near) 1 else 64;
+        const memory = &s.story.memory;
+        memory.settle(s);
+        const rupert = cast.index("rupert").?;
+        try t.expectEqual(rupert, memory.at(1).?);
+        try t.expect(memory.at(2) != null and memory.at(3) == null);
+        try hear(s, "lucinda");
+        try hear(s, "rupert");
+        try finish(s);
+        try t.expectEqual(already_near, s.story.flags.sea_done);
+        try t.expect(s.story.recorded(if (already_near) .sea else .shore));
+        try t.expectEqual(if (already_near) @as(u32, 100) else 0, story.roomBonus(s, 1, 1000));
+        const written = s.story.written;
+        try hear(s, "rupert");
+        try ask(s, "z");
+        try t.expectEqual(written, s.story.written);
+        const entry = s.story.at(written - 1);
+        try t.expectEqual(.employee, entry.kind);
+        try t.expectEqualStrings(cast.get(rupert).?.journal, entry.text());
+        try t.expectEqual(s.time.tick, entry.tick);
+        _ = try story.apply(s, .read, 1);
+        try t.expectEqual(0, s.story.unread);
+        if (!already_near) {
+            rows[0].site.z = 1;
+            s.time.tick += HZ;
+            try plot.advance(s);
+            try t.expect(s.story.recorded(.moved));
+            try t.expectEqual(1, s.story.unread);
+        }
+        try t.expect(s.story.quests.done(.sea));
+        try t.expectEqual(100, story.roomBonus(s, 1, 1000));
+        try t.expectEqual(0, story.roomBonus(s, 2, 1000));
+        _ = try story.apply(s, .leave, 1);
+        _ = s.buildings.rows.orderedRemove(0);
+        memory.settle(s);
+        try t.expectEqual(3, memory.job("rupert").?);
+        try t.expectEqual(0, story.roomBonus(s, 2, 1000));
+        try t.expectEqual(100, story.roomBonus(s, 3, 1000));
+    }
+}
+
+fn opened() !Park {
+    var p = try Park.init();
+    errdefer p.deinit();
+    const s = &p.sim;
+    @memset(s.research.?.r.unlocked, true);
+    s.research.?.r.species[1].genome = 1;
+    s.research.?.r.species[2].genome = 1;
+    s.research.?.r.studied[3] = true;
+    s.research.?.r.studied[4] = true;
+    try @import("../simulation/command.zig").load(s, @import("content").file("examples/open.json"));
+    while (s.time.tick < 1000) try s.step();
+    s.visits.stats.credit = 100;
+    while (s.time.tick < 1200) try s.step();
+    try t.expect(s.buildings.open and s.visits.count() > 0);
+    return p;
+}
+
+test "research-story day two stranger follows a relocated gate and reveals his name once" {
+    try load();
+    defer story.unload();
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    try t.expect(story.stranger(s) == null);
+    s.economy.?.day = 2;
+    const initial = story.stranger(s) orelse return error.NoStranger;
+    s.owner.mode = .foot;
+    s.owner.x = initial[0] + 3;
+    s.owner.z = initial[1];
+    try t.expectError(error.OutOfReach, story.apply(s, .{ .talk = 0 }, 1));
+    s.owner.x = initial[0];
+    _ = try story.apply(s, .{ .talk = 0 }, 1);
+    try t.expectEqualStrings("A ragged stranger", story.speaker(s, 0).?);
+    try finish(s);
+    try t.expectEqualStrings(cast.get(cast.index("elijah").?).?.name, story.speaker(s, 0).?);
+    try t.expect(s.story.quests.has(.noises));
+    const grid = &park.world.get().map;
+    grid.gate[0] = @intCast(grid.index(40, 68));
+    const moved = story.stranger(s) orelse return error.NoStranger;
+    try t.expect(!std.meta.eql(initial, moved));
+    try t.expect(!story.nearStranger(s));
+    s.story.stage = 2;
+    try t.expect(story.stranger(s) == null);
+}
+
+test "research-story night risk, protected last animal and a three-section fence loss" {
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    s.story.stage = 1;
+    try t.expectEqual(0, incident.chance(&s.story));
+    s.story.flags.warned = true;
+    for ([_]f64{ 0.33, 0.44, 0.55, 0.66, 0.77, 0.80 }, 0..) |expanded, i| {
+        s.story.incidents = @intCast(i);
+        s.story.grew = false;
+        try t.expectApproxEqAbs(expanded * 0.5, incident.chance(&s.story), 1e-9);
+        s.story.grew = true;
+        try t.expectApproxEqAbs(expanded, incident.chance(&s.story), 1e-9);
+    }
+    var rng = park.world.get().random(0, 0x6e69676874);
+    try t.expect(!try incident.vanish(s, &rng));
+    const hatch = @import("../dinosaurs/hatch.zig");
+    for ([_]u16{ 54, 60, 71 }) |x| _ = try hatch.spawn(&s.population.?, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = x, .z = 39 });
+    for (0..3) |i| {
+        s.story.incidents = @intCast(i);
+        try t.expect(try incident.vanish(s, &rng));
+        var note: [512]u8 = undefined;
+        const line = try s.story.caption(s.story.written - 1, &note);
+        try t.expect(std.mem.find(u8, line, "Edmontosaurus #") != null);
+    }
+    try t.expect(!try incident.vanish(s, &rng));
+    s.story.incidents = 3;
+    const before = incident.countFences();
+    try t.expect(try incident.flatten(s, &rng));
+    try t.expectEqual(before - 3, incident.countFences());
+    const page = s.story.at(s.story.written - 1);
+    try t.expect(page.kind == .fence and page.subject == 3);
+}
+
+fn drawGiant(s: *const Sim) !void {
+    const hud = @import("../../ui/hud/hud.zig");
+    const display = @import("../../presentation/story.zig");
+    var ui = hud.Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    try display.encounter(.{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 }, s);
+    try t.expectEqual(s.story.moby.active(), mesh.vertices.items.len > 0);
+}
+
+test "research-story unscripted Moby trampling, fear and damage survive a mid-visit save" {
+    const damage = @import("moby_damage.zig");
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    try t.expect(try giant.summon(s, 0));
+    const m = &s.story.moby;
+    try t.expect(m.active() and m.goal.distance(m) > 0 and m.goal.kind != .home);
+    try t.expectEqual(1, s.story.gun.roars);
+    try t.expectEqual(.incoming, s.story.gun.cue);
+    try t.expect(s.story.recorded(.giant));
+    try drawGiant(s);
+    // Place controlled contacts on the same step to check each effect,
+    // without relying on a random walk to hit each possible target.
+    const party = &s.visits.parties.items[0];
+    const guest = party.members[0];
+    const row = guest.row(&s.visitors);
+    m.x = row[park.guests.SX];
+    m.z = row[park.guests.SZ];
+    try t.expect(@import("../visitors/visitor_outings.zig").notice(s, party));
+    try t.expect(s.visits.feedback.note(guest.handle.index).fear > 0);
+    try damage.trample(s, false);
+    try t.expect(m.guests > 0);
+    const grid = &park.world.get().map;
+    for (s.buildings.rows.items) |lot| {
+        if (!lot.canBreak(s.catalog.?.data())) continue;
+        const point = grid.cellCenter(lot.site.x, lot.site.z);
+        m.x = point.x;
+        m.z = point.z;
+        try damage.trample(s, false);
+        try t.expect(s.buildings.get(lot.id).?.broken);
+        break;
+    } else return error.NoDamageableShop;
+    const before = incident.countFences();
+    const at = grid.cellCenter(60, 30);
+    m.x = at.x;
+    m.z = at.z;
+    try damage.trample(s, true);
+    try t.expect(m.fences > 0 and incident.countFences() < before);
+    const d = s.population.?.herd.kernel.dinoRow(0);
+    m.x = d.x;
+    m.z = d.z;
+    try damage.trample(s, false);
+    try t.expect(d.has(park.spatial.DEAD));
+    try t.expectEqual(1, m.dinosaurs);
+    const damaged = m.*;
+    try p.restart();
+    try t.expectEqualDeep(damaged, m.*);
+    try t.expect(m.buildings > 0 and m.guests > 0 and m.dinosaurs == 1);
+    // Visit time expires. Let him walk home, including any further damage.
+    m.arrived = true;
+    m.stay = 1;
+    try s.step();
+    try t.expectEqual(.leaving, m.mode);
+    try t.expectEqual(.retreat, s.story.gun.cue);
+    for (0..1800) |_| {
+        if (!m.active()) break;
+        try s.step();
+    }
+    try t.expect(!m.active());
+    try t.expectEqual(.gone, s.story.gun.cue);
+    try t.expect(!m.scares(m.x, m.z));
+    try drawGiant(s);
+    try p.restart();
+    try t.expect(!m.active() and m.visits == 1);
+}
+
+fn backHome(s: *Sim) !void {
+    const m = &s.story.moby;
+    try t.expectEqual(.leaving, m.mode);
+    m.x = m.home_x;
+    m.z = m.home_z;
+    try giant.advance(s);
+    try t.expect(!m.active());
+}
+
+test "research-story Moby health floors, final charge or escape, HQ reconstruction and later gates" {
+    const route = @import("moby_route.zig");
+    for ([_]bool{ false, true }) |beaten| {
+        var p = try opened();
+        defer p.deinit();
+        const s = &p.sim;
+        const m = &s.story.moby;
+        const flags = &s.story.flags;
+        s.story.stage = 3;
+        try plot.decide(s, .chase);
+        for (1..4) |i| {
+            s.story.chase_day = @intCast(i);
+            try t.expect(try giant.summon(s, @intCast(i)));
+            try t.expectEqual(@as(f64, @floatFromInt((4 - i) * 4000)), m.health);
+            try t.expectEqual(@as(f64, @floatFromInt((3 - i) * 4000)), m.floor());
+            try drawGiant(s);
+            if (i == 2) {
+                try t.expect(!giant.hit(s, 2001));
+                try t.expect(m.limping and s.story.gun.cue == .slowing);
+                try t.expect(m.progress() > 0.5 and m.progress() < 0.51);
+            }
+            if (i < 3) {
+                try t.expect(!giant.hit(s, 20000));
+                try t.expectEqual(m.floor(), m.health);
+                try t.expectEqual(.harmed, s.story.gun.cue);
+                try backHome(s);
+                if (i == 1) {
+                    try t.expect(story.shut(s) and !s.buildings.open);
+                    try t.expectError(error.ClosedForInvestigation, build.setOpen(s, true));
+                    try plot.decide(s, .chase);
+                    try t.expect(flags.gave_up);
+                }
+                continue;
+            }
+            try t.expect(m.limping and m.goal.kind == .hq);
+            if (beaten) {
+                try t.expect(!giant.hit(s, 4000));
+                try t.expect(m.mode == .final and !m.limping);
+                try t.expectEqual(.beaten, s.story.gun.cue);
+                try drawGiant(s);
+                try t.expect(!giant.hit(s, 42));
+                m.x = m.goal.x;
+                m.z = m.goal.z;
+                try giant.advance(s);
+                try t.expect(m.wrecked_hq and route.headquarters(s) == null);
+                try t.expect(s.story.recorded(.hq));
+            } else {
+                m.arrived = true;
+                m.stay = 1;
+                m.x = m.goal.x;
+                m.z = m.goal.z;
+                try giant.advance(s);
+            }
+            try backHome(s);
+        }
+        try t.expectEqual(beaten, flags.beaten);
+        try t.expectEqual(!beaten, flags.escaped);
+        try t.expectEqual(5, s.story.stage);
+        try t.expectEqual(!beaten, s.buildings.open);
+        if (beaten) {
+            try t.expect(s.story.recorded(.rebuilding));
+            _ = try build.build(s, .{ .type = "park_hq", .x = 54, .z = 9 });
+            for (0..200) |_| try s.step();
+            try t.expect(s.story.recorded(.reopen));
+        } else {
+            try t.expect(route.headquarters(s) != null and s.story.recorded(.last));
+        }
+        try t.expect(s.buildings.open and !story.shut(s));
+        const day = @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
+        for (1..4) |i| {
+            s.time.tick = i * day;
+            try plot.advance(s);
+            try t.expect(!m.active() and m.visits == 3 and s.story.flags.epilogue);
+        }
+    }
+}

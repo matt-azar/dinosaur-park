@@ -407,6 +407,16 @@ fn projectNotice(buf: []u8, data: ?*const Data, id: Text, name: Text) !Text {
     return print(buf, "{s} complete. Check Engineering for new building options.", .{name});
 }
 
+// scripts/util/article.gd uses the first sound, including the "yoo" in Utahraptor.
+fn article(word: Text) Text {
+    const name = std.mem.trim(u8, word, " \t");
+    if (name.len == 0) return "A";
+    if (std.ascii.startsWithIgnoreCase(name, "uni") or std.ascii.startsWithIgnoreCase(name, "use") or std.ascii.startsWithIgnoreCase(name, "eu")) return "A";
+    if (std.ascii.startsWithIgnoreCase(name, "un")) return "An";
+    if (std.ascii.toLower(name[0]) == 'u' and name.len > 1 and std.mem.findScalar(u8, "aeiou", std.ascii.toLower(name[1])) == null) return "A";
+    return if (std.mem.findScalar(u8, "aeiou", std.ascii.toLower(name[0])) != null) "An" else "A";
+}
+
 pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
     const n = entry.value;
     const raw = entry.detail();
@@ -418,10 +428,10 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         .building_started => try print(buf, "Construction started on {s}.", .{label}),
         .completed => try print(buf, "{s} is ready.", .{label}),
         .feeder_changed => try print(buf, "Livestock feeder switched {s}.", .{raw}),
-        .incubating => try print(buf, "Incubation started for {s} at the hatchery.", .{label}),
-        .hatched => try print(buf, "{s} has hatched. It is now on the island.", .{label}),
+        .incubating => try print(buf, "{s} {s} egg is incubating.", .{ article(label), label }),
+        .hatched => try print(buf, "{s} {s} has hatched. It is now on the island.", .{ article(label), label }),
         .hatch_failed => try print(buf, "Hatching failed. {s}.", .{label}),
-        .hatchling_ready => try print(buf, "{s} is ready to leave the hatchery. Choose a release site in Dinosaurs.", .{label}),
+        .hatchling_ready => try print(buf, "{s} {s} has hatched and is ready to release. Choose a site in Dinosaurs.", .{ article(label), label }),
         .hatchling_released, .wildlife_released => if (same(raw, "island")) try print(buf, "{d} animals released across the island.", .{n}) else try print(buf, "{s} was released.", .{label}),
         .nest_laid => try print(buf, "{s} has laid a clutch. Eggs in the nest  {d}.", .{ label, n }),
         .nest_hatched => try print(buf, "A {s} nest has hatched. Young born  {d}.", .{ label, n }),
@@ -737,7 +747,10 @@ test "park notices keep location numbers out of alerts and history" {
         .{ .building_started, "park_hq", "Park Headquarters" },
         .{ .completed, "park_hq", "Park Headquarters" },
         .{ .feeder_changed, "off", "off" },
-        .{ .incubating, "deinonychus", "Deinonychus" },
+        .{ .incubating, "deinonychus", "A Deinonychus egg is incubating." },
+        .{ .incubating, "edmontosaurus", "An Edmontosaurus egg is incubating." },
+        .{ .hatchling_ready, "ankylosaurus", "An Ankylosaurus has hatched" },
+        .{ .hatchling_ready, "tyrannosaurus", "A Tyrannosaurus has hatched" },
         .{ .theft, "park_hq", "Park Headquarters" },
         .{ .theft_prevented, "park_hq", "Park Headquarters" },
         .{ .breakdown, "park_hq", "Park Headquarters" },

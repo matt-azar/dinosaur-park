@@ -781,6 +781,7 @@ test "story helicopter fire persists through the three dawns and Rachel's choice
         }
     }
     try t.expect(s.story.flags.beaten and !s.story.flags.escaped);
+    try t.expectEqual(0, s.story.gun.downs);
     try t.expectEqual(5, s.story.stage);
     try t.expect(!shut(&s));
     try t.expect(s.story.quests.done(.chase));

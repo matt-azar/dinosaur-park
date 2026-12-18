@@ -186,6 +186,9 @@ pub fn hit(s: *Sim, amount: f64) bool {
         m.goal = route.headquarters(s) orelse .{ .kind = .home, .x = m.home_x, .z = m.home_z };
         roar(s);
         cue(s, .beaten);
+        // The last charge unlocks the story ending. The gun only reports
+        // a kill for an ordinary visit that reaches the dying state.
+        return false;
     } else {
         marketing.headline(s, .giant_down, null);
         m.mode = .dying;

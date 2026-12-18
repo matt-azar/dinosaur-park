@@ -390,7 +390,16 @@ fn fences(s: *const Sim, e: *Exchange) void {
     if (e.intent == .gates) {
         e.add("Gates are two sections wide. We have {d} manual gate records and {d} open sections. A gate allows staff and vehicles through without opening the whole enclosure to animals. Keep roads clear on both sides.", .{ h.hand, h.opened });
     } else {
-        e.add("{d} basic and {d} high-security fence sections. {d} damaged, {d} gaps. Close the loop around a pen. Basic sections cost ${d}. Strong fences hold {d} against {d} for basic ones.", .{ basic, strong, damage, gaps, data.settings.cost_fence, strengths[1], strengths[0] });
+        e.add("{d} basic and {d} high-security fence sections. {d} damaged, {d} gaps. Close the loop around a pen. Basic sections cost ${d}. High-security sections cost ${d} and hold {d} against {d} for basic ones.", .{ basic, strong, damage, gaps, data.settings.cost_fence, 3 * @as(u64, data.settings.cost_fence), strengths[1], strengths[0] });
+        if (e.intent == .how_fences) {
+            var names = false;
+            for (data.species) |sp| {
+                if (sp.security == 0) continue;
+                e.add("{s}{s}", .{ if (names) @as(Text, ", ") else " Only high-security fences can hold ", sp.name });
+                names = true;
+            }
+            if (names) e.add(".", .{});
+        }
         const list = advice.list(s, .dave);
         for (list.items()) |*card| if (card.issue == .fence_repair or (card.issue == .fence and damage + gaps == 0)) {
             e.advice = card.id();
@@ -423,7 +432,7 @@ pub fn answer(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) vo
         return quote(s, e);
     }
     if (i != null and a.any("where nearest closest many have built location find show")) e.intent = .buildings;
-    if (a.any("patrol guard guards covered theft security") and e.intent != .staff) e.intent = .security;
+    if (a.any("patrol guard guards covered theft security") and e.intent != .staff and e.intent != .how_fences and e.intent != .fences) e.intent = .security;
     if (a.any("enter inside interior indoors")) e.intent = .interiors;
     switch (e.intent) {
         .prices => if (i) |idx| prices(s, e, idx) else fees(s, e),

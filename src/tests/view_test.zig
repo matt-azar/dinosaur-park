@@ -7,7 +7,9 @@ test {
     _ = @import("../game/progression/achievements.zig");
     _ = @import("../game/progression/progress.zig");
     _ = @import("../game/missions/story.zig");
+    _ = @import("../game/missions/story_comparison_test.zig");
     _ = @import("../game/research/research.zig");
+    _ = @import("../game/research/program_test.zig");
     _ = @import("../game/advisers/advisers.zig");
     _ = @import("../world/weather.zig");
     _ = @import("../saves/slot_test.zig");

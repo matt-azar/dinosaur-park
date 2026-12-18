@@ -568,12 +568,15 @@ test "research-story Manager and desk capture the current bindings when the ques
     try keys.bind(.map, 'k');
     try keys.bind(.use, 'g');
     try keys.bind(.pause, 'p');
+    try keys.bind(.sip, 'n');
     try keys.bind(.quick_save, 'u');
     try keys.bind(.quick_load, 'i');
     for ([_][2]Text{
         .{ "How do I walk the park?", "Press J to walk" },
         .{ "How do I open the map?", "K to toggle" },
         .{ "What key pauses the game?", "P pauses." },
+        .{ "How do I drink in survival mode?", "Press N for a sip" },
+        .{ "How do I drink as a pig?", "Press G or N to drink" },
         .{ "How do I quick save?", "U saves a quick save and I loads it." },
     }) |pair| {
         ui.used = pair[0].len;

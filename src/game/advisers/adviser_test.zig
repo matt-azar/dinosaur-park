@@ -197,3 +197,30 @@ test "research-story adviser score breaks ties before seven items and actions ex
     try t.expectError(error.AdviceExpired, counsel.click(&ui, s, place));
     try t.expectEqual(after_sale, s.economy.?.cash);
 }
+
+test "research-story guest walking distance and high security fencing keep their subjects" {
+    var p = try Park.init();
+    defer p.deinit();
+    const guest = try p.ask("How far will a guest walk in a day?");
+    try t.expect(guest.intent == .how_needs);
+    try contains(guest.answer.text(), "90 m");
+    const fence = try p.ask("Which dinosaurs need the high security fence?");
+    try t.expect(fence.intent == .how_fences);
+    for ([_]Text{ "Brachiosaurus", "Spinosaurus", "Tyrannosaurus", "$180" }) |word| try contains(fence.answer.text(), word);
+    const guard = try p.ask("Do we need more security guards to stop theft?");
+    try t.expect(guard.intent == .security or guard.intent == .staff);
+}
+
+test "research-story Dave gives the goal for each mission and distinguishes reserve water" {
+    var p = try Park.init();
+    defer p.deinit();
+    for (&@import("../missions/scenarios/list.zig").all) |*def| {
+        if (!def.id.mission()) continue;
+        var q: [96]u8 = undefined;
+        const e = try p.ask(try std.fmt.bufPrint(&q, "How do I play {s}?", .{def.title}));
+        try contains(e.answer.text(), def.goal);
+        try t.expect(e.intent == .missions);
+    }
+    try contains((try p.ask("Where can animals drink in a nature reserve?")).answer.text(), "too salty");
+    try contains((try p.ask("Where do I find water in survival?")).answer.text(), "pond");
+}

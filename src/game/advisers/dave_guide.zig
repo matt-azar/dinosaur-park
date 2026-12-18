@@ -32,11 +32,74 @@ fn weather(s: *const Sim, e: *Exchange) void {
     e.add("The park has {d} storm shelters. Put them along guest paths and check fences and animal welfare after strong winds.", .{s.buildings.count(data, .shelter, s.time.tick)});
 }
 
-fn missions(a: *const Analysis, e: *Exchange) void {
-    if (a.any("drink thirsty water")) return e.add("As a pig or dinosaur, approach a freshwater pond to drink. Ocean water won't help.", .{});
-    if (a.any("eat feed food hungry")) return e.add("In The Tables Turn you control a Tyrannosaurus. Catch prey and feed at the carcass. In A Day in the Reeds the pig can forage around trees.", .{});
-    if (a.any("record records times fastest best")) return e.add("Mission records belong to the player profile. Check the mission list on the title screen for your best times.", .{});
-    e.add("Choose Missions on the title screen. Each mission sets a goal and records your finishing time. The Tables Turn puts you in control of a Tyrannosaurus. A Day in the Reeds asks you to survive one day as a pig.", .{});
+const scenarios = @import("../missions/scenarios/list.zig");
+
+/// Match an explicit title before the aliases. A ranger on patrol or the
+/// needs of a pig in a park should not turn into the mission guide.
+pub fn missionId(q: Text, a: *const Analysis) scenarios.Id {
+    for (&scenarios.all) |*def| {
+        if (def.id.mission() and std.ascii.findIgnoreCase(q, def.title) != null) return def.id;
+    }
+    if (a.any("summit mountaintop") or (a.has("flag") and a.any("mountain mission"))) return .summit;
+    if (a.any("jessica") or (a.has("stray") and a.any("find mission dart collar"))) return .stray;
+    if (a.any("patrol cull") and a.any("mission carnivores")) return .cull;
+    if (a.has("reeds") or (a.has("pig") and a.any("as play playing mission"))) return .pig;
+    if ((a.has("turn") and a.has("tables")) or (a.any("rex tyrannosaurus") and a.any("as play playing mission"))) return .rex;
+    return .none;
+}
+
+fn missions(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void {
+    const key = missionId(q.text, a);
+    if (a.any("record records times fastest best")) return e.add("Your best times are under Missions on the title screen.", .{});
+    if (a.any("save saving retry restart replay pause")) return e.add("Pausing stops the mission clock. To start over, choose Restart mission under Esc or Try again after the result.", .{});
+    if (a.any("park island") and a.any("same affect change own")) return e.add("Each mission has its own island. Your park stays as you left it.", .{});
+    if (key != .none) {
+        const def = if (s.scenario.id == key) s.scenario.definition() else key.definition().*;
+        e.add("{s}. {s}", .{ def.title, def.goal });
+        if ((key == .pig or key == .rex) and a.any("drink thirsty water thirst")) {
+            e.add(" Stand still beside a freshwater pond.", .{});
+            if (q.labels) |k| e.add(" Press {s} or {s} to drink.", .{ k.use, k.sip });
+            return;
+        }
+        if ((key == .pig or key == .rex) and a.any("eat feed food hungry forage")) {
+            if (key == .pig) e.add(" On land, stand by fruit, grass or a carcass.", .{}) else e.add(" Stand still by a carcass.", .{});
+            if (q.labels) |k| e.add(" Press {s} to eat.", .{k.eat});
+            return;
+        }
+        if (key == .pig or key == .rex) {
+            if (q.labels) |k| e.add(" Use {s} to switch views and {s} to walk or run.", .{ k.view, k.run });
+        } else e.add(" {s}", .{def.brief});
+        return;
+    }
+    e.add("Under Missions on the title screen, choose ", .{});
+    var first = true;
+    for (&scenarios.all) |*def| {
+        if (!def.id.mission()) continue;
+        if (!first) e.add(", ", .{});
+        e.add("{s}", .{def.title});
+        first = false;
+    }
+    e.add(". You play a Tyrannosaurus in The Tables Turn and a feral pig in A Day in the Reeds.", .{});
+}
+
+fn survival(q: advice.Ask, a: *const Analysis, e: *Exchange) void {
+    const supplies = @import("../survival/camp_supplies.zig");
+    if (a.any("drink drinking water thirst thirsty refill canteen")) {
+        e.add("Stand beside a freshwater pond. Seawater won't quench thirst.", .{});
+        if (q.labels) |k| e.add(" Press {s} to drink and refill your canteen. It holds {d} sips. Press {s} for a sip.", .{ k.use, supplies.water_max, k.sip });
+    } else if (a.any("sleep shelter cot cabin locker rest")) {
+        e.add("Build a cabin on clear, level ground for a safe place to sleep and store supplies.", .{});
+        if (q.labels) |k| e.add(" Open your inventory with {s}. Press {s} to enter, use the locker or sleep on the cot.", .{ k.inventory, k.use });
+    } else if (a.any("fire campfire cold wet warmth warm")) {
+        e.add("Build a campfire on dry ground. Stay close for warmth.", .{});
+        if (q.labels) |k| e.add(" Open your inventory with {s}. Press {s} at the fire to cook meat or add wood.", .{ k.inventory, k.use });
+    } else if (a.any("food eating eat hunger hungry meat cook fruit forage")) {
+        e.add("Forage fruit from low branches or cook meat at a campfire. Eating raw meat risks illness.", .{});
+        if (q.labels) |k| e.add(" Press {s} to forage, take meat from a carcass or cook it at a fire. Press {s} to eat.", .{ k.use, k.eat });
+    } else {
+        e.add("Find fresh water first. Gather fruit and supplies, then build a campfire and cabin on dry ground before nightfall.", .{});
+        if (q.labels) |k| e.add(" Use {s} to go on foot and {s} to open your inventory.", .{ k.walk_mode, k.inventory });
+    }
 }
 
 fn controls(a: *const Analysis, e: *Exchange, labels: ?*const advice.Labels) void {
@@ -67,11 +130,14 @@ pub fn answer(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) vo
             e.add("Esc opens the menu. The Game tab saves and loads parks.", .{});
             if (q.labels) |k| e.add(" {s} saves a quick save and {s} loads it.", .{ k.quick_save, k.quick_load });
         },
-        .reserve => e.add("A nature reserve is a living island. Animals find food, form herds and breed without paying guests or park finances. Choose a reserve at setup and use the wildlife list to follow an animal.", .{}),
-        .survival => {
-            if (a.any("drink water thirst")) e.add("Look for a freshwater pond. Sea water won't quench thirst.", .{}) else if (a.any("food eating eat hunger")) e.add("Forage fruit from low branches or cook meat at a campfire. Eating raw meat risks illness.", .{}) else e.add("Find fresh water first. Forage at fruit trees, gather supplies and build a campfire and shelter on dry ground before nightfall.", .{});
+        .reserve => {
+            if (a.any("water pond lake drink thirsty")) return e.add("Reserve animals need fresh water. Dig a pond inland. Even a narrow connection to the sea makes the water too salty.", .{});
+            if (a.any("track chart graph deaths births ecosystem population")) return e.add("Open Animals for births, deaths and herds. Ecosystem compares species over time.", .{});
+            if (a.any("stock spawn place release species buy unlock") or e.topic(.species) != null) return e.add("In a reserve every species is free from the start. Pick one under Herbivores or Carnivores and right-click dry ground to release an adult.", .{});
+            e.add("Choose Nature Reserve at setup. Animals find food, form herds and breed without paying guests or park finances. Use the wildlife list to follow an animal.", .{});
         },
-        .missions => missions(a, e),
+        .survival => survival(q, a, e),
+        .missions => missions(s, q, a, e),
         .help => e.add("Ask me about profit, ticket prices, guest complaints, staff or a building. Try \"Which dinosaurs are sick?\" or \"How do I hatch a Triceratops?\" I can follow a dinosaur by name or number.", .{}),
         .other => e.add("I'm not sure what you mean. Try the name of a building or dinosaur, or ask what needs attention first.", .{}),
         else => unreachable,

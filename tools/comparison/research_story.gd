@@ -1,0 +1,234 @@
+# Additional 0.3.1 comparisons in a disposable copy. Driven by reference.py.
+	if _frame != 10:
+		return
+	var failures: Array[String] = []
+	var check := func(key: String, result: bool) -> void:
+		if not result:
+			failures.append(key)
+	var mgr := Game.manager
+	var r := Game.research
+	var docs := Game.plot
+	var paula := Game.paleo
+	var cash := Game.money
+	check.call("startup", mgr.active() and paula.active() and mgr.review_every() == 4 and r.max_expeditions() == 2 and cash == 250000)
+	check.call("starting species", r.can_breed("edmontosaurus") and not r.can_breed("deinonychus"))
+	print("PROBE initial cash=",cash," teams=",r.max_expeditions()," review=",mgr.review_every()," hatch=",r.can_breed("edmontosaurus"))
+	for id: String in Game.DIG_SITES:
+		var row: Dictionary = Game.DIG_SITES[id]
+		check.call("site "+id,r.site_open(id) == (id == "ashfall"))
+		print("SITE ",id," ",row["cost"]," ",row["days"]," ",row["finds"]," ",JSON.stringify(row["species"],"",false))
+	for id: String in Game.PALEO:
+		print("PALEO ",id," ",JSON.stringify(Game.PALEO[id]))
+	for id: String in Game.TECH:
+		print("TECH ",id," ",JSON.stringify(Game.TECH[id]))
+	for sp: String in Game.SPECIES:
+		var row: Dictionary = Game.SPECIES[sp]
+		print("GENOME ",sp," ",row["cost"]," ",row["rarity"]," ",row["fossils"]," ",Game.embryo_for(sp))
+		var initial_step: Dictionary = hud._species_step(sp)
+		var initial_count: int = r.fossils_to_hatch(sp)
+		var g: float = r.genome[sp]
+		r.genome[sp] = Game.HATCH_GENOME
+		var ready_step: Dictionary = hud._species_step(sp)
+		print("STEP ", sp, " ", initial_count, " ", initial_step.text, " -> ", ready_step.text)
+		r.genome[sp] = g
+	var nodes := 0
+	for id: String in StaffStory.ids():
+		var tree := StaffStory.tree(id)
+		for key: String in tree:
+			var row: Dictionary = tree[key]
+			nodes += 1
+			print("DIALOGUE ",id," ",key," ",StaffStory.voice(id)," ",StaffStory.line(id,key)," ",JSON.stringify([row["up"],row["ask"],row["say"],row.get("when","")]))
+	print("PROBE cast=",StaffStory.ids().size()," roles=",StaffStory.roles().size()," lines=",nodes)
+	for q: String in ["What's 2+2?", "How much is 13 × 12?", "Dave, what’s 54 divided by 6?", "1/0", "8 ÷ 3", "Tell me a joke about trikes", "Another one, please", "Are the ticket prices a joke?", "Does a food stand have an interior?"]:
+		var reply := mgr.ask(q)
+		print("PROBE Dave ",q," -> ",reply["intent"]," ",reply["text"])
+	var controls := {"walk_mode": KEY_J,"use": KEY_G,"quick_save": KEY_U,"quick_load": KEY_I,"map": KEY_K,"pause": KEY_P}
+	for key: String in controls:
+		check.call("bind "+key, Keys.bind(key,controls[key]))
+	for q: String in ["How do I walk the park?", "How do I open the map?", "What key pauses the game?", "How do I quick save?"]:
+		print("PROBE ",q," ",mgr.ask(q)["text"])
+	var old_gate := map.entrance_cell
+	map.entrance_cell = Vector2i(35,20)
+	Game.closed = true
+	check.call("established", mgr.review_every()==45)
+	var issues: Array[Dictionary] = []
+	for i in 8:
+		mgr._add(issues,"probe%d"%i,"price",2,float(i),"Test","Test")
+	mgr._add(issues,"shut","park",3,0.0,"Test","Test")
+	mgr._finish(issues)
+	print("PROBE established=",mgr.review_every()," tied=",mgr.items.map(func(card: Dictionary) -> String: return card["id"]))
+	check.call("rank", mgr.items.size()==7 and mgr.items[1]["id"]=="probe7" and mgr.items[6]["id"]=="probe2")
+	map.entrance_cell = old_gate
+	check.call("unsurveyed",not r.send_problem("kestrel").is_empty())
+	Game.money=3999
+	check.call("too expensive",not r.send_problem("ashfall").is_empty())
+	Game.money=cash
+	r.rng.seed=hash("research 12345")
+	r.studied["survey_kestrel"]=true
+	check.call("teams",r.send("ashfall") and r.send("kestrel") and not r.send_problem("ashfall").is_empty())
+	var due := 1.0/15
+	print("PROBE durations ",r.expeditions)
+	for e: Dictionary in r.expeditions:
+		e["left"]=due
+	var departing: Dictionary = JSON.parse_string(JSON.stringify(r.to_dict(),"",true,true))
+	r.from_dict(departing)
+	r.advance(due)
+	print("PROBE simultaneous ",r.completed," ",r.fossils," ",r.expeditions.size())
+	check.call("departures",r.completed==2 and r.expeditions.is_empty())
+	for sp: String in Game.SPECIES:
+		r.fossils[sp]=0
+	r.studied.clear()
+	r.completed=0
+	Game.money=cash
+	Game.finance_today.clear()
+	r.rng.seed=hash("research 12345")
+	r.genome["deinonychus"]=1.0
+	r.fossils["deinonychus"]=1
+	r._process_fossil()
+	check.call("queued sale",Game.money-cash==1300)
+	r._return_expedition("ashfall")
+	check.call("return sale",Game.money-cash==3900 and int(Game.finance_today["Research"])==3900)
+	print("PROBE duplicates cash=",Game.money-cash," net research=",Game.finance_today["Research"]," fossils=",r.fossils)
+	check.call("hatchery required",not r.hatch_problem("edmontosaurus").is_empty())
+	BuildTool.spawn_building("hatchery",LANDING + Vector2i(8,8))
+	var egg_cards: Array[Dictionary]=[]
+	paula._hatch(egg_cards)
+	print("PROBE hatch ",egg_cards)
+	check.call("hatch offer",egg_cards.size()==1 and egg_cards[0]["id"]=="hatch:edmontosaurus")
+	check.call("egg one",r.hatch("edmontosaurus"))
+	check.call("egg two",r.hatch("edmontosaurus"))
+	check.call("slots full",not r.hatch_problem("edmontosaurus").is_empty())
+	BuildTool.spawn_building("hatchery",LANDING + Vector2i(-12,8))
+	check.call("more slots",r.hatch_problem("edmontosaurus").is_empty())
+	r.advance(29.99)
+	check.call("still eggs",r.ready_count("edmontosaurus")==0)
+	r.advance(0.02)
+	var cards: Array[Dictionary]=[]
+	paula._release(cards)
+	print("PROBE release ",cards)
+	check.call("ready count",r.ready_count("edmontosaurus")==2 and cards[0]["id"]=="release:edmontosaurus")
+	cash=Game.money
+	check.call("hatchling sale",r.sell_hatchling("edmontosaurus") and Game.money-cash==600)
+	print("PROBE sale ",Game.money-cash," category ",Game.finance_today)
+	var rates: Array[float]=[]
+	for n in 7:
+		rates.append(Research.study_rate(n))
+	print("PROBE rates ",rates)
+	BuildTool.spawn_building("fossil_lab",LANDING + Vector2i(2,8))
+	Game.money=2000000
+	var paid := Game.money
+	for sp: String in Game.SPECIES:
+		r.genome[sp]=1.0
+	for id: String in Game.PALEO:
+		var row: Dictionary = Game.PALEO[id]
+		var before := Game.money
+		check.call("start study "+id,r.start_study(id))
+		check.call("study debit "+id,before-Game.money==int(row["cost"]))
+		r.advance(float(row["days"])*Game.DAY_LENGTH+0.1)
+		check.call("complete study "+id,r.studied.has(id))
+		if row.has("species"):
+			check.call("species "+id,r.can_breed(row["species"]))
+		if row.has("site"):
+			check.call("site "+id,r.site_open(row["site"]))
+	print("PROBE studies=",r.studied.size()," teams=",r.max_expeditions()," cost=",paid-Game.money)
+	paid=Game.money
+	var unlocked := 0
+	for id: String in Game.TECH:
+		var row: Dictionary = Game.TECH[id]
+		var before := Game.money
+		check.call("project "+id,r.start_project(id))
+		check.call("project debit "+id,before-Game.money==int(row["cost"]))
+		r.advance(float(row["days"])*Game.DAY_LENGTH+0.1)
+		for key: String in row["unlocks"]:
+			check.call("unlock "+key,r.is_unlocked(key))
+			unlocked+=1
+	print("PROBE projects=",r.unlocked.size()," options=",unlocked," cost=",paid-Game.money)
+	# Match the paid one-lab itinerary used in research_story.py. Drive
+	# Research.advance directly, as in the original pace test.
+	var route := Research.new()
+	add_child(route)
+	Sim.unregister(route)
+	Game.research=route
+	route.rng.seed=hash("research 12345")
+	Game.money=250000
+	Game.finance_today.clear()
+	var trips := {60:"ashfall",3000:"ashfall",6000:"ashfall",9000:"ashfall",12000:"kestrel",16400:"kestrel",20800:"kestrel"}
+	var studies := {60:"survey_kestrel",9500:"embryo_deinonychus",29000:"embryo_thescelosaurus",32000:"embryo_deinosuchus",41000:"embryo_stegosaurus"}
+	var prev := 0
+	var sequence := -1
+	var incubation := -1
+	check.call("locked",not route.site_open("kestrel"))
+	for tick in 53500:
+		if trips.has(tick):
+			check.call("trip",route.send(trips[tick]) and route.send(trips[tick]))
+		if studies.has(tick):
+			check.call("study",route.start_study(studies[tick]))
+		if tick==53000:
+			check.call("egg",route.hatch("stegosaurus"))
+		if tick in [1100,9419,12001,25120,25767,41001,52519,53449,53455]:
+			var saved_route: Dictionary=JSON.parse_string(JSON.stringify(route.to_dict(),"",true,true))
+			route.from_dict(saved_route)
+		route.advance(1.0/15)
+		if prev!=route.studied.size():
+			print("STUDY ", tick+1, " ",route.studied.keys()[-1])
+			prev=route.studied.size()
+		if sequence<0 and route.can_hatch("stegosaurus"):
+			sequence=tick+1
+		if incubation<0 and route.ready_count("stegosaurus")>0:
+			incubation=tick+1
+	check.call("route",route.completed==14 and route.studied.size()==5 and sequence==25768 and route.can_breed("stegosaurus"))
+	check.call("paid",Game.money==153500 and int(Game.finance_today["Research"])==-85500)
+	check.call("release",route.take_ready("stegosaurus"))
+	var specimen:=BuildTool.spawn_dino("stegosaurus",map.nearest_walkable(LANDING),route.genome["stegosaurus"],1.0)
+	print("PROBE route travel=",route.completed," milestone=",sequence," incubation=",incubation," release=",specimen.species," genome=",route.genome["stegosaurus"]," cash=",Game.money," categories=",Game.finance_today)
+	var guest:=Visitor.new()
+	guest.setup(LANDING,Game.next_visitor_number(),"Adult")
+	Game.entities.add_child(guest)
+	Game.visitors.append(guest)
+	guest.happiness=1.0
+	guest.thoughts["saw:stegosaurus"]=true
+	Game.visitor_left(guest)
+	guest.queue_free()
+	print("PROBE review ",Game.feedback.size()," stars=",Game.rating," thoughts=",Game.feedback[-1]["thoughts"])
+	check.call("feedback",Game.feedback.size()==1 and Game.rating==5.0)
+	for n in range(2,41):
+		Game.record_feedback(1.0,{},[])
+		check.call("raters",Game.rating_counts(3.0,20)==(n>=20) and Game.rating_counts(4.5,40)==(n>=40))
+	print("PROBE raters ",Game.rating_counts(3.0,20)," ",Game.rating_counts(4.5,40))
+	Game.research=r
+	route.queue_free()
+	docs.stage=1
+	docs.flags["warned"]=true
+	for n in 5:
+		docs.incidents=n
+		docs.grew=false
+		var quiet := docs.night_chance()
+		docs.grew=true
+		print("PROBE risk ",n," quiet=",quiet," expanded=",docs.night_chance())
+	docs.journal.clear()
+	for i in 513:
+		if i==256:
+			docs.mark_read()
+		docs.write(str(i),"test")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(docs.to_dict()))
+	docs.from_dict(saved)
+	check.call("journal",docs.journal.size()==513 and docs.unread==257 and docs.journal[0]["title"]=="0" and docs.journal[-1]["title"]=="512")
+	print("PROBE journal=",docs.journal.size()," unread=",docs.unread," first=",docs.journal[0].title," last=",docs.journal[-1].title)
+	docs.stage=3
+	docs.quests={"choice":"now"}
+	for speed in [0.0,4.0]:
+		Game.set_speed(speed)
+		var box := VBoxContainer.new()
+		hud._hunt_armed=0
+		hud._fill_story(box,docs.quest_lines())
+		var hunt: Button=box.get_child(-1).get_child(-1)
+		hunt.pressed.emit()
+		var expires := hud._hunt_armed
+		OS.delay_msec(4020)
+		hunt.pressed.emit()
+		var rearmed := hud._hunt_armed > expires
+		print("PROBE choice speed=",speed," rearmed=",rearmed," stage=",docs.stage)
+		check.call("confirmation",rearmed and docs.stage==3)
+		box.free()
+	print("RESEARCH STORY PROBE ", "PASS" if failures.is_empty() else failures)
+	get_tree().quit()

@@ -224,7 +224,7 @@ pub const Memory = struct {
         for (c.lines()) |*l| if (l.kind == .topic and !mem.knows(i, l.index)) return false;
         return true;
     }
-    fn permitted(mem: *const Memory, state: *const story.State, i: u8, l: *const Line) bool {
+    pub fn permitted(mem: *const Memory, state: *const story.State, i: u8, l: *const Line) bool {
         var iter = std.mem.tokenizeScalar(u8, l.when, ' ');
         while (iter.next()) |word| {
             if (eq(u8, word, "once")) {

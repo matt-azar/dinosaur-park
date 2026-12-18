@@ -125,12 +125,16 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
     }
     if (a.any("campaign campaigns mascot billboards billboard publicity marketing headlines launch announcement")) e.intent = .marketing;
     if (a.any("guests visitors") and a.any("see hidden viewing") and a.any("animals dinosaurs dinos")) e.intent = .how_excite;
-    if (a.any("mission missions") or (a.any("as") and a.any("pig play")) or (a.has("tables") and a.has("turn"))) e.intent = .missions;
+    if (a.has("reserve") and a.any("nature animals stocking pond census")) e.intent = .reserve;
+    if (a.has("survival") or a.any("canteen campfire")) e.intent = .survival;
+    if (a.any("mission missions") or guide.missionId(q.text, &a) != .none or (a.has("as") and a.has("play"))) e.intent = .missions;
+    if (a.any("fence fences fencing") and a.has("security") and a.any("high dinosaur dinosaurs species")) e.intent = .how_fences;
     if (a.any("sell selling sale") and e.topic(.building) == null) e.intent = .how_sell;
 
-    if (a.any("quicksave quickload autosave") or (a.any("save load saving loading") and a.any("how key keys button quick")) or (a.has("money") and a.has("free"))) {
+    const field = e.intent == .missions or e.intent == .survival;
+    if (!field and (a.any("quicksave quickload autosave") or (a.any("save load saving loading") and a.any("how key keys button quick")) or (a.has("money") and a.has("free")))) {
         e.intent = .how_save;
-    } else if (a.any("minimap key keys controls shortcut hotkey") or (a.any("how which what") and (a.has("pause") or a.has("walk") or (a.has("map") and a.any("toggle open show"))))) {
+    } else if (!field and (a.any("minimap key keys controls shortcut hotkey") or (a.any("how which what") and (a.has("pause") or (a.has("walk") and !a.any("guest guests visitor visitors dinosaur dinosaurs staff worker employee far distance")) or (a.has("map") and a.any("toggle open show")))))) {
         e.intent = .how_controls;
     }
 

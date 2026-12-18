@@ -129,7 +129,8 @@ fn needs(s: *const Sim, e: *Exchange) void {
         e.add("There are {d} guests queuing. The longest current wait is {d} game seconds. {d} reviews mention crowds. Widen the busiest path, open parallel routes or add a second service nearby.", .{ queue, longest, s.visits.feedback.summary().said(.crowded) });
         return;
     }
-    e.add("Among {d} guests, {d} are hungry, {d} thirsty, {d} tired and {d} need a restroom. Place stalls, benches and toilets along guest paths at 60 to 80 m intervals.", .{ s.visits.count(), hungry, thirsty, tired, restroom });
+    e.add("Among {d} guests, {d} are hungry, {d} thirsty, {d} tired and {d} need a restroom. Place stalls, benches and toilets along busy paths so nobody has to walk more than 90 m for service.", .{ s.visits.count(), hungry, thirsty, tired, restroom });
+    if (e.intent == .how_needs) e.add(" Check the Unmet needs map for gaps in service.", .{});
 }
 
 fn scenery(s: *const Sim, e: *Exchange) void {
