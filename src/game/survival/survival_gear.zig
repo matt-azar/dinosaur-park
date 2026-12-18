@@ -245,13 +245,15 @@ pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
         .dart => |aimed| try sendDart(s, aimed, e),
         .thrust, .throw_spear => {
             if (g.spear != .carried) return error.NeedSpear;
-            if (g.jab != 0 or st.controls.swing != null) return error.GearBusy;
-            g.jab = swing_ticks;
-            const line = wild.Line.from(&s.owner, 0, 0);
+            if (g.jab != 0 or g.axe != 0) return error.GearBusy;
             if (action == .throw_spear) {
                 g.spear = .flying;
-                g.shaft = wild.Flight.start(line);
-            } else _ = wild.strike(s, line, 2.9, .jab, e);
+                g.shaft = wild.Flight.start(wild.Line.from(&s.owner, 0, 0));
+            } else {
+                g.jab = swing_ticks;
+                st.controls.blade = 0;
+                st.controls.swing = .{ .id = e.id, .mark = null };
+            }
         },
         else => unreachable,
     }
@@ -266,7 +268,6 @@ pub fn advance(s: *Sim) void {
         };
     }
     s.survival.volleys.step(s);
-    g.jab -|= 1;
     const timing = @import("control_time.zig");
     if (!s.survival.live_controls) timing.weapon(s, timing.tick);
     if (g.spear == .flying) {
@@ -317,7 +318,10 @@ pub const Offset = struct { yaw: f64 = 0, pitch: f64 = 0 };
 pub fn sway(s: *const Sim) Offset {
     const g = &s.survival.gear;
     const p = &s.owner;
-    const t = @as(f64, @floatFromInt(s.time.tick)) * dt;
+    const t = if (s.survival.sight_phase) |phase|
+        @as(f64, @floatFromInt(phase)) / @as(f64, @import("control_time.zig").tick) * dt
+    else
+        @as(f64, @floatFromInt(s.time.tick)) * dt;
     var amp: f64 = switch (p.stance) {
         .stand => 0.0035,
         .crouch => 0.002,

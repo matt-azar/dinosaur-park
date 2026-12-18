@@ -107,6 +107,9 @@ pub const Records = struct {
 pub const State = struct {
     life: Life = .{},
     controls: timing.State = .{},
+    // Scripted reserves use the simulation tick until a live player takes
+    // control. Keep subsequent sight drift in real time through saves.
+    sight_phase: ?u64 = null,
     // True only while the host drives controls from real elapsed time.
     live_controls: bool = false,
     gear: @import("survival_gear.zig").State = .{},
@@ -137,7 +140,7 @@ pub const State = struct {
         st.* = .{};
     }
     pub fn empty(st: *const State) bool {
-        return st.longest_shot == 0 and st.trophies.len == 0 and st.volleys.flights.items.len == 0 and std.meta.eql(st.controls, timing.State{}) and st.poses.active.items.len == 0 and std.meta.eql(st.gear, gear.State{}) and st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
+        return st.sight_phase == null and st.longest_shot == 0 and st.trophies.len == 0 and st.volleys.flights.items.len == 0 and std.meta.eql(st.controls, timing.State{}) and st.poses.active.items.len == 0 and std.meta.eql(st.gear, gear.State{}) and st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
             std.meta.eql(st.life, Life{}) and std.meta.eql(st.records, Records{});
     }
     pub fn write(st: *const State, out: *std.Io.Writer) !void {
@@ -165,6 +168,10 @@ pub const State = struct {
         if (!std.meta.eql(st.controls, timing.State{})) {
             try out.writeAll("TIME");
             try codec.put(out, st.controls);
+        }
+        if (st.sight_phase) |phase| {
+            try out.writeAll("SWAY");
+            try codec.put(out, phase);
         }
         try st.trophies.write(out);
         try st.volleys.write(out);
@@ -207,6 +214,12 @@ pub const State = struct {
         if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "TIME")) {
             in.toss(4);
             st.controls = try codec.take(timing.State, &in);
+        }
+        if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "SWAY")) {
+            in.toss(4);
+            const phase = try codec.take(u64, &in);
+            if (phase >= timing.sight_period) return error.InvalidControlClock;
+            st.sight_phase = phase;
         }
         try st.trophies.restore(&in);
         try st.volleys.restore(&in);

@@ -256,8 +256,18 @@ pub const Flight = struct {
     left: f64 = 0,
 
     pub fn start(l: Line) Flight {
-        const v = times(l.dir, 21);
-        return .{ .x = l.origin[0], .y = l.origin[1], .z = l.origin[2], .dx = v[0], .dy = v[1], .dz = v[2], .left = 60 };
+        const aim = l.dir + Vec{ 0, 0.04, 0 };
+        const v = times(aim, 21 / @sqrt(dot(aim, aim)));
+        const hand = l.at(0.6) + Vec{ 0, 0.1, 0 };
+        const at = bounded(hand);
+        return .{ .x = at[0], .y = at[1], .z = at[2], .dx = v[0], .dy = v[1], .dz = v[2], .left = 60 };
+    }
+
+    // Keep a missed spear at the edge of the map recoverable and saveable.
+    fn bounded(p: Vec) Vec {
+        const m = &park.world.get().map;
+        const end = @as(f64, @floatFromInt(m.n)) * m.cellSize() - 0.000001;
+        return .{ std.math.clamp(p[0], 0, end), p[1], std.math.clamp(p[2], 0, end) };
     }
     pub fn valid(a: Flight, flying: bool) bool {
         const m = &park.world.get().map;
@@ -266,16 +276,28 @@ pub const Flight = struct {
         return m.inBounds(c.x, c.z) and a.left >= 0 and a.left <= 60 and flying == (a.left > 0);
     }
     pub fn step(a: *Flight, s: *Sim, dt: f64, e: *Event) bool {
+        var left = dt;
+        while (left > 0) {
+            const span = @min(0.02, left);
+            if (a.segment(s, span, e)) return true;
+            left -= span;
+        }
+        return false;
+    }
+
+    fn segment(a: *Flight, s: *Sim, dt: f64, e: *Event) bool {
+        // Use mean vertical velocity over the segment. Sampling only its
+        // final velocity shortens even a level throw by almost a meter.
+        const v: Vec = .{ a.dx, a.dy - 4.9 * dt, a.dz };
         a.dy -= 9.8 * dt;
-        const v: Vec = .{ a.dx, a.dy, a.dz };
         const speed = @sqrt(dot(v, v));
         const length = @min(a.left, speed * dt);
         const l: Line = .{ .origin = .{ a.x, a.y, a.z }, .dir = times(v, 1 / @max(0.001, speed)) };
-        const limit = l.ground(length);
-        const hit = strike(s, l, limit, .thrown, e);
-        const pt = l.at(hit orelse limit);
+        const hit = strike(s, l, length, .thrown, e);
+        const point = l.at(hit orelse length);
+        const pt = bounded(point);
         a.left -= length;
-        const end = limit < length or hit != null or a.left <= 0;
+        const end = @reduce(.Or, pt != point) or pt[1] <= floor(pt) or hit != null or a.left <= 0;
         a.x = pt[0];
         a.z = pt[2];
         a.y = if (end) floor(pt) + 0.085 else pt[1];

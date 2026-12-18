@@ -41,11 +41,6 @@ pub fn runner(mesh: *Mesh, models: ?*Library, s: *const Sim, at: Vec, yaw: f32) 
     try model.draw(mesh, models, pos, dir, up, model.Work.at(&s.survival.gear, s.survival.controls.weaponAlpha()), s.survival.gear.cycle >= kit.cycle_ticks - 1);
 }
 
-fn fraction(left: u8, total: u8, alpha: f64) f32 {
-    if (left == 0) return 0;
-    return @floatCast((@as(f64, @floatFromInt(left)) - alpha) / @as(f64, @floatFromInt(total)));
-}
-
 fn chopAngle(elapsed: ?f64) f32 {
     const t: f32 = @floatCast(elapsed orelse return 2.7);
     if (t < 0.28) {
@@ -121,7 +116,7 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("../hud/hud.zig")
         },
         .spear => {
             if (g.spear != .carried) return;
-            const jab = @sin(fraction(g.jab, kit.swing_ticks, alpha) * std.math.pi);
+            const jab = s.survival.controls.jab(g.jab);
             if (equipment) |body| {
                 return rod(mesh, models, add(body.fist, mul(body.facing, jab * 0.8)), body.facing);
             }

@@ -21,6 +21,7 @@ const ms = per_ns * std.time.ns_per_ms;
 const bolt = 1150 * ms;
 const dart = 2500 * ms;
 const reload = 3000 * ms;
+const thrust = 280 * ms;
 const contact = 420 * ms;
 const recover = 720 * ms;
 const note = 40 * HZ * tick;
@@ -38,13 +39,16 @@ pub const State = struct {
         const g = &st.gear;
         if (c.weapon >= tick or c.blade >= tick or c.breath >= tick or c.reading >= tick) return error.InvalidControlClock;
         if (g.cycle == 0 and g.dart_cycle == 0 and g.reload == 0 and c.weapon != 0) return error.InvalidControlClock;
-        if (g.axe == 0 and c.blade != 0) return error.InvalidControlClock;
+        if (g.axe == 0 and g.jab == 0 and c.blade != 0) return error.InvalidControlClock;
         if (st.outpost.card == null and c.reading != 0) return error.InvalidControlClock;
         if (g.cycle > 0 and elapsed(g.cycle, gear.cycle_ticks, c.weapon) >= bolt) return error.InvalidControlClock;
         if (g.dart_cycle > 0 and elapsed(g.dart_cycle, gear.dart_cycle_ticks, c.weapon) >= dart) return error.InvalidControlClock;
         if (g.axe > 0 and elapsed(g.axe, gear.axe_ticks, c.blade) >= recover) return error.InvalidControlClock;
+        if (g.axe == 0 and g.jab > 0 and elapsed(g.jab, gear.swing_ticks, c.blade) >= thrust) return error.InvalidControlClock;
         if (c.swing) |swing| {
-            if (g.axe == 0 or elapsed(g.axe, gear.axe_ticks, c.blade) >= contact) return error.InvalidControlClock;
+            if (g.axe == 0) {
+                if (g.jab == 0 or g.spear != .carried or swing.mark != null or elapsed(g.jab, gear.swing_ticks, c.blade) >= thrust / 2) return error.InvalidControlClock;
+            } else if (elapsed(g.axe, gear.axe_ticks, c.blade) >= contact) return error.InvalidControlClock;
             if (swing.mark) |mark| {
                 const n = park.world.get().map.n;
                 if (mark.steps != 0 or mark.cell < 0 or mark.cell >= n * n) return error.InvalidCampWork;
@@ -54,6 +58,12 @@ pub const State = struct {
 
     pub fn weaponAlpha(c: *const State) f64 {
         return @as(f64, @floatFromInt(c.weapon)) / @as(f64, tick);
+    }
+
+    pub fn jab(c: *const State, left: u8) f32 {
+        if (left == 0) return 0;
+        const t: f32 = @floatFromInt(elapsed(left, gear.swing_ticks, c.blade));
+        return @sin(std.math.pi * @min(1, t / @as(f32, thrust)));
     }
 
     pub fn chop(c: *const State, left: u8) ?f64 {
@@ -80,7 +90,16 @@ fn consume(left: anytype, phase: *u32, total: u16, duration: u64, units: u64) u6
     return 0;
 }
 
+// The four sine waves driving sight drift repeat together every 20 pi
+// seconds. Integer phase keeps both save bytes and aim independent of FPS.
+pub const sight_period: u64 = @intFromFloat(@round(20 * std.math.pi * @as(comptime_float, HZ * tick)));
+
 pub fn weapon(s: *Sim, units: u64) void {
+    const st = &s.survival;
+    if (units != 0 and (st.live_controls or st.sight_phase != null)) {
+        const phase = st.sight_phase orelse @as(u64, @intCast((@as(u128, s.time.tick) * tick) % sight_period));
+        st.sight_phase = (phase + units) % sight_period;
+    }
     const c = &s.survival.controls;
     const g = &s.survival.gear;
     if ((s.owner.mode != .foot and !gear.lookout(s)) or s.owner.dead or s.owner.swimming or s.survival.life.asleep) g.steady = false;
@@ -94,6 +113,8 @@ pub fn weapon(s: *Sim, units: u64) void {
                 if (g.lungs == 0) g.gasp = 23;
             } else g.lungs = @min(225, g.lungs + 5);
         }
+        // 1.5 seconds is 22.5 simulation ticks.
+        if (g.gasp == 1 and c.breath >= tick / 2) g.gasp = 0;
         if (!g.steady and g.gasp == 0 and g.lungs == 225) c.breath = 0;
     }
     var left = units;
@@ -119,6 +140,7 @@ pub fn start(s: *Sim, id: u64) !void {
 
 pub fn stop(s: *Sim) void {
     s.survival.gear.axe = 0;
+    s.survival.gear.jab = 0;
     s.survival.controls.blade = 0;
     s.survival.controls.swing = null;
 }
@@ -126,19 +148,26 @@ pub fn stop(s: *Sim) void {
 pub fn blade(s: *Sim, units: u64) !void {
     const st = &s.survival;
     const c = &st.controls;
-    if (st.gear.axe == 0) return;
+    const spear = st.gear.axe == 0;
+    if (spear and st.gear.jab == 0) return;
     if (s.owner.mode != .foot or s.owner.dead or s.owner.swimming or st.life.asleep) {
         return stop(s);
     }
-    const struck = elapsed(st.gear.axe, gear.axe_ticks, c.blade) + units >= contact;
-    _ = consume(&st.gear.axe, &c.blade, gear.axe_ticks, recover, units);
+    const left = if (spear) &st.gear.jab else &st.gear.axe;
+    const ticks: u16 = if (spear) gear.swing_ticks else gear.axe_ticks;
+    const at: u64 = if (spear) thrust / 2 else contact;
+    const struck = elapsed(left.*, ticks, c.blade) + units >= at;
+    _ = consume(left, &c.blade, ticks, if (spear) thrust else recover, units);
     const swing = c.swing orelse return;
     if (!struck) return;
     c.swing = null;
     var e = Event{ .kind = .survival_action, .tick = s.time.tick, .id = swing.id, .detail = "axe_miss" };
     // Sample live bodies at contact. A stationary object is selected at
     // the start of the swing and can disappear before the blade lands.
-    if (!try target.swing(s, &e)) {
+    if (spear) {
+        e.detail = "spear_miss";
+        _ = target.strike(s, target.Line.from(&s.owner, 0, 0), 2.9, .jab, &e);
+    } else if (!try target.swing(s, &e)) {
         if (swing.mark) |mark| try camp.harvest(s, mark, &e);
     }
     s.events.emit(e);

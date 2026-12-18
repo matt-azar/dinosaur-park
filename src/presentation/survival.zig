@@ -142,7 +142,8 @@ pub fn chamber(ui: *const hud.Ui, s: *const Sim) ?play.Action {
         const dart = tool == .darts;
         if (dart != s.survival.gear.dart_mode) return .{ .chamber = dart };
     }
-    return if (tool != .timber and s.survival.gear.axe != 0) .stow_axe else null;
+    const g = &s.survival.gear;
+    return if ((tool != .timber and g.axe != 0) or (tool != .spear and g.jab != 0)) .stow_axe else null;
 }
 
 pub fn problem(err: anyerror) Text {
