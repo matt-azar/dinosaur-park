@@ -9,7 +9,27 @@ const Orbit = @import("rendering/camera.zig").Orbit;
 const geo = @import("rendering/mesh.zig");
 const Vec = geo.Vec;
 
+// Inside a crew garage, a lens in open air can still see only a post or
+// the outside of the shed. Look through the assigned door. The available
+// angle widens as the truck backs through it. Do not change the driver's yaw.
+fn crewDoor(s: *const Sim, orbit: *Orbit) void {
+    const h = s.owner.vehicle orelse return;
+    const e = s.population.?.registry.read(h) orelse return;
+    const bay = @import("../game/player/owner_motor.zig").inBay(s, e) orelse return;
+    const dx = orbit.target[0] - bay.door.x;
+    const dz = orbit.target[2] - bay.door.z;
+    const depth = dx * @sin(bay.heading) + dz * @cos(bay.heading);
+    const outward = bay.heading + std.math.pi;
+    const limit = std.math.atan2(@as(f64, 0.48), depth);
+    const yaw = park.map.wrapPi(orbit.yaw - outward);
+    orbit.yaw = @floatCast(outward + std.math.clamp(yaw, -limit, limit));
+    // Leave the driver's head framed under the lintel and above the sill.
+    const pitch = std.math.atan2(@as(f64, 0.32), depth);
+    orbit.pitch = @floatCast(std.math.clamp(@as(f64, orbit.pitch), -pitch, pitch));
+}
+
 pub fn follow(s: *const Sim, orbit: *Orbit, requested: f32, clearance: f32) void {
+    if (s.owner.mode == .drive) crewDoor(s, orbit);
     const head = orbit.target;
     const m = &park.world.get().map;
     const p = &s.owner;

@@ -82,10 +82,10 @@ const garage = @import("../vehicles/vehicle_garage.zig");
 
 // The crew parks nose-in. Only the assigned door is open, until the
 // front bumper has cleared it. The apron never exempts adjoining lots.
-fn inBay(s: *const Sim, e: *const Entity) ?garage.Bay {
+pub fn inBay(s: *const Sim, e: *const Entity) ?garage.Bay {
     if (e.role != .ranger and e.role != .maintenance) return null;
     const lot = s.buildings.get(s.owner.lot) orelse return null;
-    const actor = s.ops.find(s.owner.vehicle.?) orelse return null;
+    const actor = s.ops.find(s.owner.vehicle orelse return null) orelse return null;
     const m = &park.world.get().map;
     const bay = garage.geometry(m, lot.definition(s.catalog.?.data()), lot.site, actor.duty.post.slot) orelse return null;
     const sn = @sin(bay.heading);

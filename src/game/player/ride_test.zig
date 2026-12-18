@@ -430,6 +430,10 @@ test "drive parity chase stays outside the vehicle on rear and side looks, in th
         p.first = true;
         try s.submit(.{ .owner = .{ .take = h } });
         try close(p.driver_yaw, p.yaw);
+        const bay = if (role == .ranger or role == .maintenance)
+            @import("../vehicles/vehicle_garage.zig").forPost(s, s.ops.find(h).?.duty.post) orelse return error.NoBay
+        else
+            null;
         var controls = walk.Controls{};
         var view = @import("../../presentation/rendering/camera.zig").Orbit{ .target = @splat(0), .distance = 25, .extent = 256 };
         const m = &park.world.get().map;
@@ -446,6 +450,22 @@ test "drive parity chase stays outside the vehicle on rear and side looks, in th
                 const eye = view.camera(16.0 / 9.0).eye;
                 errdefer std.debug.print("Chase {s} width {d} step {d} eye {any} reach {d}\n", .{ @tagName(role), width, i, eye, view.distance });
                 try t.expect(!p.first and view.distance >= cab.chaseClearance(role));
+                if (bay) |b| {
+                    // A clear lens outside the footprint can still look
+                    // straight into a post or the side wall. Project its
+                    // sightline onto the opening of this specific bay.
+                    const sn = @sin(b.heading);
+                    const cs = @cos(b.heading);
+                    const depth = (view.target[0] - b.door.x) * sn + (view.target[2] - b.door.z) * cs;
+                    const outward = (view.target[0] - eye[0]) * sn + (view.target[2] - eye[2]) * cs;
+                    try t.expect(depth > 1 and outward > depth + 0.2);
+                    const k = depth / outward;
+                    const x = view.target[0] + k * (eye[0] - view.target[0]);
+                    const z = view.target[2] + k * (eye[2] - view.target[2]);
+                    const height = view.target[1] + k * (eye[1] - view.target[1]) - b.door.y;
+                    try t.expect(@abs((x - b.door.x) * cs - (z - b.door.z) * sn) < 0.8);
+                    try t.expect(height > 0.8 and height < 2.5);
+                }
                 if (role == .helicopter) {
                     const e = s.population.?.registry.read(h).?;
                     const line = @import("../missions/moby_aim.zig").sight(s, e, view.distance).eye;
