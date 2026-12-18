@@ -180,7 +180,8 @@
     "src/ui/hud/ruler.zig",
     "src/presentation/chase.zig",
     "src/game/player/owner_chase.zig",
-    "src/presentation/livestock.zig"
+    "src/presentation/livestock.zig",
+    "tools/standalone/web/play.mjs"
   ],
   "risk": "graphics",
   "next": "Compare the remaining sound layers, check the paired camera frames and trace the unattended Critics Week result. Finish each journey on an integrated build.",
