@@ -112,6 +112,11 @@ const Group = enum {
 // The counting pass reserves a single run per job, except security.
 // Verify that the later per-slot assignment always lands inside that run.
 comptime {
+    // Beds go to the first bill.employees posts. Emergency crews must
+    // remain outside that slice, and advisers have first choice of beds.
+    const priority = [_]Group{ .advisers, .drivers, .cleaners, .gardeners, .surveyors, .guards, .carts, .medics };
+    if (!std.mem.eql(Group, std.enums.values(Group), &priority))
+        @compileError("staff group order must match housing priority");
     const Slot = @FieldType(Post, "slot");
     std.debug.assert(@bitSizeOf(Slot) == 8);
     std.debug.assert(guards_on_foot <= payroll.Role.security.crewSize());
