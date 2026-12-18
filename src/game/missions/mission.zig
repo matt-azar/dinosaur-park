@@ -183,7 +183,6 @@ fn stray(s: *Simulation) void {
             s.events.emit(.{ .kind = .survival_action, .tick = s.time.tick, .subject = h, .detail = "stray_asleep" });
         },
         .waiting => {
-            if (s.population.?.herd.plans[h.index].wild.airborne) return;
             if (d.state != DS.DS_SLEEP) {
                 st.remaining = 0;
                 st.phase = .find;
@@ -191,7 +190,9 @@ fn stray(s: *Simulation) void {
                 return;
             }
             st.remaining -|= 1;
-            if (st.remaining == 0) {
+            // Missions._stray_step calls the rangers on sedation. Travel
+            // time includes the descent, even in a short custom mission.
+            if (st.remaining == 0 and !s.population.?.herd.plans[h.index].wild.airborne) {
                 if (!wildlife.load(s, h)) return finish(s, .stray_died);
                 finish(s, .none);
             }
@@ -250,7 +251,10 @@ fn evade(s: *Simulation, d: *const park.animals.Dino) void {
                     .yaw = r.yaw,
                     .pitch = std.math.atan2(d.y + 1.8 * d.girth - m.groundY(r.x, r.z) - 1.05, flat),
                 };
-                if (@import("../survival/survival_gear.zig").evade(s, &who)) r.pressure = 2.5;
+                // MissionOwner makes one attempt, even if the magazine
+                // is still reloading. Give the rex the same escape window.
+                _ = @import("../survival/survival_gear.zig").evade(s, &who);
+                r.pressure = 2.5;
                 if (d.has(sp.DEAD)) finish(s, .animal_died);
             }
         }

@@ -241,3 +241,82 @@ test "win-retry all eleven challenges fail once, retry from a fresh briefing and
     try t.expectEqual(.none, game.world.scenario.id);
     try t.expectEqual(original, try game.world.digest(t.allocator));
 }
+
+fn terrainHash() u64 {
+    const m = &park.world.get().map;
+    return std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(m.field.heights));
+}
+
+test "win-retry complete an edited exercise and summit, reopen the copies and restore both official islands" {
+    const designs = @import("../ui/management/designs.zig");
+    const Awards = @import("../game/progression/achievements.zig").State;
+    const Fixture = @import("../game/missions/scenario_test.zig").Fixture;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = tmp.dir;
+    const io = t.io;
+    var awards = Awards{};
+    awards.finish(&.{ .id = .summit, .status = .won, .elapsed = 1210 }, 20400);
+    try awards.save(t.allocator, io, dir);
+    for ([_]scenario.Id{ .transit, .summit }) |id| {
+        const original = designs.Key{ .id = id };
+        const authored = blk: {
+            var official = try Fixture.init(id, false);
+            defer official.deinit();
+            break :blk terrainHash();
+        };
+        var draft = try designs.draftFor(dir, io, original);
+        try scenario.custom.assign(&draft.spec.title, "Field trial");
+        try designs.save(dir, io, original, &draft);
+        const terrain = blk: {
+            defer park.world.shutdown();
+            var editor = try designs.open(t.allocator, dir, io, id, true);
+            defer editor.deinit();
+            try designs.store(dir, io, &editor.world);
+            break :blk terrainHash();
+        };
+        try t.expectEqual(authored, terrain);
+        try scenario.custom.assign(&draft.spec.title, "Second trial");
+        if (id == .transit) draft.spec.rules.money = 12_345 else draft.spec.rules.radius = 6;
+        const key = try designs.copy(dir, io, original, &draft);
+        for (0..2) |_| {
+            defer park.world.shutdown();
+            var game = try designs.openVariant(t.allocator, dir, io, id, false, key.variant);
+            defer game.deinit();
+            var scene = window(&game, dir);
+            defer scene.mesh.deinit();
+            const s = &game.world;
+            try t.expect(s.scenario.practice);
+            try t.expectEqual(terrain, terrainHash());
+            try t.expectEqualStrings("Second trial", s.scenario.definition().title);
+            if (id == .transit) try t.expectEqual(12_345, s.economy.?.cash) else try t.expectEqual(6, s.scenario.rules().radius);
+            try t.expectEqual(.ready, s.scenario.status);
+            scene.ui.awards = try Awards.load(t.allocator, io, dir);
+            try t.expect(try challenge(&scene, .begin));
+            try s.step();
+            try win(s);
+            try checkSignals(s, true);
+            scene.ui.awards.survey(s, 20420);
+            try scene.ui.awards.save(t.allocator, io, dir);
+            const after = try Awards.load(t.allocator, io, dir);
+            try t.expectEqual(0, after.earned(.exercise));
+            try t.expectEqual(1210, after.record(.summit));
+            try t.expectEqual(awards.count(), after.count());
+        }
+        try designs.revert(dir, io, key);
+        try designs.revert(dir, io, original);
+        try t.expect(!designs.available(dir, io, id));
+        var index = designs.Index{};
+        index.refresh(dir, io);
+        try t.expectEqual(null, index.find(key));
+        var official = try Fixture.init(id, false);
+        defer official.deinit();
+        const s = &official.s;
+        try t.expect(!s.scenario.practice);
+        try t.expectEqual(authored, terrainHash());
+        if (id == .transit) try t.expectEqual(32_000, s.economy.?.cash) else try t.expectEqual(4, s.scenario.rules().radius);
+        try s.submit(.{ .scenario = .begin });
+        try s.step();
+        try t.expectEqual(.running, s.scenario.status);
+    }
+}

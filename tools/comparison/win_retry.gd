@@ -76,8 +76,31 @@
 	mission.def = Missions.LIST["stray"]
 	var patient := Dinosaur.new()
 	patient.display_name = "Jessica"
-	patient.dead = true
 	mission.stray = patient
+	mission.status = "running"
+	mission._fix_t = 6.0
+	patient.flight = Flight.new()
+	patient.flight.active = true
+	patient.flight.falling = true
+	patient.darted = true
+	patient.state = Dinosaur.State.SLEEP
+	mission._stray_step(1.0/15.0)
+	check.call("rangers called on sedation", mission.phase == "wait" and mission.rangers_left == 120.0)
+	for tick in 15:
+		mission._stray_step(1.0/15.0)
+	print("WIN Jessica falling ", patient.flight.falling, " pickup ", mission.rangers_left)
+	check.call("rangers on route", is_equal_approx(mission.rangers_left, 119.0))
+	patient.flight.active = false
+	patient.flight.falling = false
+	patient.darted = false
+	patient.state = Dinosaur.State.IDLE
+	mission._stray_step(1.0/15.0)
+	check.call("rangers reset", mission.phase == "find")
+	patient.darted = true
+	patient.state = Dinosaur.State.SLEEP
+	mission._stray_step(1.0/15.0)
+	check.call("rangers called again", mission.phase == "wait" and mission.rangers_left == 120.0)
+	patient.dead = true
 	for cause in ["dehydration", "killed by Allosaurus #12", "shot by you"]:
 		mission.status = "running"
 		patient.cause_of_death = cause
