@@ -34,7 +34,7 @@ Plan only. No game code has changed. Written by Claude@cloud-bybfyz on December 
 | Zig keeps (from 0.4.0) | Godot takes |
 |---|---|
 | Simulation, world, kernels, saves (per-park slots, backups, saved guests) | Window at logical size, input events, pointer capture |
-| Interface: layout, text, windows, office desktop, Solitaire, pinball. Godot draws the HUD vertices it is handed, as the browser does | Drawing with Godot materials ported from 0.3.1's shaders |
+| Interface: layout, text, windows, office desktop, Solitaire, pinball. Godot draws the HUD vertices it is handed, as the browser does. Open again since Matt found 0.3.1's interface better, see [Interface](#interface) | Drawing with Godot materials ported from 0.3.1's shaders |
 | Input bindings and Matt's approved key behavior | Lighting: environment, Filmic tone mapping, glow, sun curve, sky and fog from 0.3.1's `main._update_sky` |
 | Camera, culling and level-of-detail choices, with 0.3.1's ranges (below) | Shadows: Godot's directional light with 0.3.1's distance, splits and atlas by preset |
 | Animation: bone matrices for dinosaurs, livestock, people and the owner | Skinning on the GPU from a pose texture, as the browser does |
@@ -132,12 +132,41 @@ Costs are rough agent-days. Each milestone ends at a gate. Gates marked Matt nee
 - The Zig simulation still trails 0.3.1 in places: reserve ecology is regressed, with hunting collapsing on seed 987 and 180 partial cases. M6 has to close those before release, whatever the frontend.
 - The browser through Godot means a wasm side module of the whole Zig game, plus threads and memory limits. That is why it is kept out of the desktop path.
 
+## Interface
+
+Matt, 2026-12-18 22:54 UTC: "The 0.3.1 UI was better." He did not say yet whether he means the look (text, panels, icons), the layout of the windows, or how it behaves.
+
+**Sizes, counted.**
+- 0.3.1's interface is 12,086 lines of GDScript in `scripts/ui/`: `hud.gd` 5,398 with every window, `menu.gd` 1,039, `loading_screen.gd` 1,023, `title.gd` 690, `ui_kit.gd` 655, `minimap.gd` 485 and the widgets. Its build tool (`build_tool.gd`, 2,478) and keys (`keys.gd`, 321) come with it.
+- It reads the GDScript game directly: 179 distinct `Game.` members and 145 members of other game classes (`Staff`, `Research`, `Wildlife`, `Keys` and the rest), plus the properties of dinosaur, building and guest objects in the inspector.
+- The Zig interface is 26.6k lines: management windows 18,154, HUD 4,598, office desktop and its games 2,356, palette 612, bindings 500 and the rest. Both use the same fonts (`assets/fonts/sourcesans3`, `fraunces`).
+
+| Option | What it means | Cost | Consequence |
+|---|---|---|---|
+| **1. Restore 0.3.1's interface in Godot** | Bring 0.3.1's GDScript interface into `godot/` and feed it from a new Zig data and command API instead of the GDScript game | 23 to 36 agent-days. Zig data and command API 6 to 10. Port and rewire the windows, HUD, menus and inspector 8 to 12. Split input so Godot owns interface actions and forwards world actions, with the Controls tab over Zig's bindings, 2 to 3. Carry the 0.4.0-only features over (list below) 5 to 8. Hover, scroll and key checks 2 to 3 | The Godot side grows from about 5k to about 20k lines. **Two interfaces:** Matt kept the Zig viewer as a second frontend (decision 9) and the browser stays on Zig until desktop ships (decision 5). Both use the Zig interface, so every interface change is made twice, against the one-implementation rule, or those two fall behind |
+| **2. Bring the Zig interface to 0.3.1's look and layout** | Godot draws the Zig interface's layout (Clay's boxes and text runs instead of finished triangles) with Godot's text and 0.3.1's panels, rounded corners, portraits and build pictures. Then each window is matched to 0.3.1 from side-by-side pictures | 4 to 6 days for the drawing, then 1 to 2 weeks for the windows | One interface on Godot, the Zig viewer and the browser. The layout matching also helps the Zig viewer and browser. Their text stays Zig-drawn |
+| **3. Fix only what Matt names** | Match 0.3.1 in the windows or details he lists | Days | Smallest, if the difference is a few things |
+
+**0.4.0 interface features 0.3.1's lacks** (option 1 has to rebuild these in GDScript):
+- Matt's three approved key behaviors: Esc closes an open window first, keys do nothing behind the Esc menu, F, E and H say why nothing happened.
+- Adviser names colored in the question history (Matt asked).
+- The office desktop with Solitaire and Orbit Rex pinball (Matt asked). It could stay Zig-drawn on the monitor in either option.
+- Saves per park (quick, automatic, last visit) with backups, the sandbox as a separate copy, the third reserve start, the island survey.
+- The guest list with a filter and the rating broken down.
+- Terrain tool controls (Round or Rectangle, smooth) and the live price strip.
+- Walk-meter percentages, ammo and reload in the field HUD, pack supplies.
+- The release button beside each species in the reserve.
+- Prompts for taking a helicopter in flight, letting everyone off a bus and ordering at a food stand.
+- The whole-dollar balance and the credit line in Finances.
+
+**Recommendation:** ask Matt what is better about 0.3.1's interface first. If it is how it looks and how its windows are laid out, option 2 gets there with one interface on all three frontends. Option 1 is the faithful copy, but with the Zig viewer kept it means two interfaces for as long as both live.
+
 ## Choices made (mine, not confirmed by Matt)
 
 - The reading of "combined version" above.
 - The seam is the GPU calls, not a rebuild of 0.3.1's GDScript drawing code against Zig state. That rebuild would mean rewriting tens of thousands of lines tied to 0.3.1's game objects.
 - Zig keeps loading assets. Godot does not import the models.
-- The interface stays Zig's. It was matched to 0.3.1 key by key, and rebuilding it in Godot controls would be the largest single cost for no gain.
+- The interface stays Zig's. It was matched to 0.3.1 key by key. Reopened by Matt on 2026-12-18 at 22:54 UTC, see [Interface](#interface).
 - The release bar in G6, and the 10% triangle and frame-time margins in G1 and G3.
 
 ## Matt's decisions (2026-12-18, 20:24 UTC)
@@ -242,4 +271,5 @@ sed -n 1,30p src/web/gpu.zig                                                    
 
 1. M0 is complete on `dev` and folded into [standalone-roadmap.md](../standalone-roadmap.md) (tags pushed, `godot-showcase-trial` merged, version set to `0.5.0-dev`, items `77, 84, 97, 100, 119, 148, 149` paused, docs updated).
 2. Finish M1 on `dev` (see [godot-trial.md](godot-trial.md)) and report screenshots and laptop timings to Matt.
-3. Confirm the G6 simulation release bar with Matt, proceed through M2–M7, and delete this handoff when 0.5.0 ships.
+3. Matt's choice on the [interface](#interface).
+4. Confirm the G6 simulation release bar with Matt, proceed through M2–M7, and delete this handoff when 0.5.0 ships.
