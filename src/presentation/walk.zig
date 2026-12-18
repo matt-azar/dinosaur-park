@@ -573,12 +573,22 @@ const VehicleStrip = struct {
     }
 };
 
-fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
-    if (c.ui.panel != .none) return;
+// Both Clay measurement and text drawing borrow the same formatted
+// strings, including a job description that may already live in line.
+const VehicleWords = struct {
+    title: [232]u8,
+    line: [280]u8,
+    guided: [320]u8,
+    reverse: [128]u8,
+    remap: [340]u8,
+    controls: [240]u8,
+};
+
+fn vehicleReadout(storage: *VehicleWords, c: hud.Canvas, w: *const Simulation) !?[3][]const u8 {
     const p = &w.owner;
     const h = p.vehicle.?;
-    const a = w.ops.find(h) orelse return;
-    const e = w.population.?.registry.read(h) orelse return;
+    const a = w.ops.find(h) orelse return null;
+    const e = w.population.?.registry.read(h) orelse return null;
     const pilot = e.role == .helicopter;
     const passenger = p.mode == .ride;
     const stopped = if (passenger) ride.boardable(w, h) else manual.stopped(w);
@@ -593,26 +603,20 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     else if (shuttle)
         try busRequests(&details, manual.requests(w, h), c.ui.settings.dist_unit)
     else if (ride.canRide(e.role)) try print(&details, "{d} aboard", .{a.duty.seats}) else "";
-    var title: [232]u8 = undefined;
-    const metrics = try print(&title, "{s}   •   {s}/s{s}{s}", .{
+    const metrics = try print(&storage.title, "{s}   •   {s}/s{s}{s}", .{
         ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit),
         if (where.len == 0) @as([]const u8, "") else "   •   ",
         where,
     });
-    var line: [280]u8 = undefined;
-    var guided: [320]u8 = undefined;
-    const job = driverJob(&guided, manual.notice(w, h, &line), c.ui.settings.dist_unit);
-    var reverse: [128]u8 = undefined;
+    const job = driverJob(&storage.guided, manual.notice(w, h, &storage.line), c.ui.settings.dist_unit);
     const note: []const u8 = if (passenger)
         (if (pilot) "Pilot in control" else if (stopped) "" else if (e.role == .tour) "Exit at the station" else "Exit at the next stop")
     else if (pilot and p.rotor_wait != 0) "Starting the rotor …" else if (job.len != 0) job else if (!pilot and motor.backingOut(w, e))
-        try print(&reverse, "Hold {s} to back out of the bay", .{key(c, .back)})
+        try print(&storage.reverse, "Hold {s} to back out of the bay", .{key(c, .back)})
     else
         "";
-    var remap: [340]u8 = undefined;
-    const message = try vehicleNote(c, note, &remap);
-    var controls: [240]u8 = undefined;
-    var out = std.Io.Writer.fixed(&controls);
+    const message = try vehicleNote(c, note, &storage.remap);
+    var out = std.Io.Writer.fixed(&storage.controls);
     if (passenger) {
         if (e.role == .bus) try out.print("{s}  Map    ", .{key(c, .walk_mode)});
         try out.print("{s}  View", .{key(c, .view)});
@@ -626,10 +630,17 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
         if (out.buffered().len != 0) try out.writeAll("    ");
         try out.print("{s}  Get out", .{key(c, .use)});
     }
-    const words = [3][]const u8{ metrics, message, out.buffered() };
+    return .{ metrics, message, out.buffered() };
+}
+
+fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
+    if (c.ui.panel != .none) return;
+    var storage: VehicleWords = undefined;
+    const words = try vehicleReadout(&storage, c, w) orelse return;
+    const p = &w.owner;
     const strip = VehicleStrip.layout(c, p, words);
     try c.plate(strip.box.x, strip.box.y, strip.box.w, strip.box.h);
-    const colors = [_]u32{ ink, 0x1e4a48, if (pilot and w.story.gun.armed) red else 0x1e4a48 };
+    const colors = [_]u32{ ink, 0x1e4a48, if (p.mode == .fly and w.story.gun.armed) red else 0x1e4a48 };
     for (words, strip.cells, colors) |word, cell, color| {
         if (word.len != 0) try c.centered(cell.x, cell.y + (cell.h - strip.size) / 2, cell.w, word, strip.size, color);
     }
@@ -777,5 +788,73 @@ test "drive parity cockpit readout wraps service actions and leaves healthy inst
         try t.expect(vehicleNeeds(&p));
         const strip = VehicleStrip.layout(c, &p, content);
         try t.expect(strip.box.y + strip.box.h <= c.height - 54);
+    }
+}
+
+test "drive parity remapped instruments follow the bay, steering, repair and pilot handover" {
+    const t = std.testing;
+    const fixture = @import("../game/staff/operation_test.zig");
+    var ui = hud.Ui{};
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = hud.Canvas{ .ui = &ui, .mesh = &mesh, .width = 640, .height = 360 };
+    var storage: VehicleWords = undefined;
+    const keys = &ui.settings.shortcuts;
+    try keys.bind(.back, 'b');
+    try keys.bind(.use, 'j');
+    try keys.bind(.drive, 'v');
+    try keys.bind(.hand_call, 'p');
+    {
+        var f = try fixture.Park.init();
+        defer f.deinit();
+        const s = &f.s;
+        const h = s.ops.at(30, 0).?.duty.person;
+        try s.submit(.{ .owner = .{ .take = h } });
+        const bay = (try vehicleReadout(&storage, c, s)).?;
+        try t.expect(std.mem.indexOf(u8, bay[0], "0.0 m/s") != null);
+        try t.expectEqualStrings("Hold B to back out of the bay", bay[1]);
+        try t.expectEqualStrings("J  Get out", bay[2]);
+        try owner.steer(s, .{ .forward = -1, .yaw = s.owner.yaw, .ticks = 30 });
+        for (0..30) |_| try s.step();
+        ui.settings.dist_unit = .feet;
+        const moving = (try vehicleReadout(&storage, c, s)).?;
+        try t.expect(std.mem.indexOf(u8, moving[0], "-15.7 ft/s") != null);
+        try t.expectEqual(0, moving[2].len);
+        for (0..90) |_| try s.step();
+        try s.submit(.{ .owner = .use });
+        try s.submit(.{ .owner = .{ .take = h } });
+        const e = s.population.?.registry.get(h).?;
+        e.x = 133;
+        e.z = 56;
+        s.buildings.rows.items[s.buildings.index(12).?].broken = true;
+        const work = (try vehicleReadout(&storage, c, s)).?;
+        try t.expect(std.mem.startsWith(u8, work[1], "V  Fix Restaurant #12"));
+        try t.expectEqualStrings("J  Get out", work[2]);
+        try s.submit(.{ .owner = .drive });
+        const after = (try vehicleReadout(&storage, c, s)).?;
+        try t.expect(std.mem.indexOf(u8, after[1], "Restaurant #12") == null);
+    }
+    {
+        var f = try fixture.Park.init();
+        defer f.deinit();
+        const s = &f.s;
+        const id = try fixture.helipad(s);
+        const person = try fixture.firstCouple(s);
+        try t.expect(try @import("../game/staff/operations.zig").emergency(s, person, .heart));
+        const h = s.ops.at(id, 0).?.duty.person;
+        try s.submit(.{ .owner = .{ .take = h } });
+        const start = (try vehicleReadout(&storage, c, s)).?;
+        try t.expect(std.mem.indexOf(u8, start[1], "rotor") != null);
+        s.owner.rotor_wait = 0;
+        const e = s.population.?.registry.get(h).?;
+        e.y = park.world.get().map.groundY(e.x, e.z) + 10;
+        ui.settings.height_unit = .feet;
+        ui.settings.dist_unit = .yards;
+        const call = (try vehicleReadout(&storage, c, s)).?;
+        try t.expect(std.mem.indexOf(u8, call[0], "32.8 ft above ground") != null);
+        try t.expect(std.mem.indexOf(u8, call[0], "yd/s") != null);
+        try t.expect(std.mem.startsWith(u8, call[1], "P  "));
+        try t.expect(std.mem.indexOf(u8, call[2], "Get out") == null);
+        try vehiclePanel(c, s);
     }
 }
