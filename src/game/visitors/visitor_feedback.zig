@@ -22,6 +22,7 @@ pub const Memory = struct {
     alarm: ?@import("visitor_outings.zig").Alarm = null,
     reach: f64 = 0,
     complaints: u64 = 0,
+    balloon: bool = false,
     play: u8 = 0,
     shows: u8 = 0,
     dirty_seconds: u8 = 0,
@@ -96,9 +97,13 @@ pub const Memory = struct {
     fn write(self: Memory, w: *std.Io.Writer) !void {
         if (self.shows > 15 or self.dirty_seconds > 9) return error.InvalidGuestMemory;
         inline for (@typeInfo(Memory).@"struct".field_names) |key| {
-            if (comptime std.mem.eql(u8, key, "dirty_seconds")) continue;
+            if (comptime std.mem.eql(u8, key, "dirty_seconds") or std.mem.eql(u8, key, "balloon")) continue;
             if (comptime std.mem.eql(u8, key, "shows")) {
                 try w.writeByte(self.shows | self.dirty_seconds << 4);
+            } else if (comptime std.mem.eql(u8, key, "complaints")) {
+                // This word stores the guest's remembered remarks. Keep
+                // positive feedback out of the live complaint count.
+                try codec.put(w, self.complaints | if (self.balloon) mood.flag(.balloon) else @as(u64, 0));
             } else try codec.put(w, @field(self, key));
         }
     }
@@ -106,12 +111,16 @@ pub const Memory = struct {
     fn read(r: *std.Io.Reader) !Memory {
         var row = Memory{};
         inline for (@typeInfo(Memory).@"struct".field_names) |key| {
-            if (comptime std.mem.eql(u8, key, "dirty_seconds")) continue;
+            if (comptime std.mem.eql(u8, key, "dirty_seconds") or std.mem.eql(u8, key, "balloon")) continue;
             if (comptime std.mem.eql(u8, key, "shows")) {
                 const value = try r.takeByte();
                 row.shows = value & 15;
                 row.dirty_seconds = value >> 4;
                 if (row.dirty_seconds > 9) return error.InvalidGuestMemory;
+            } else if (comptime std.mem.eql(u8, key, "complaints")) {
+                const remarks = try codec.take(u64, r);
+                row.balloon = remarks & mood.flag(.balloon) != 0;
+                row.complaints = remarks & ~mood.flag(.balloon);
             } else @field(row, key) = try codec.take(@TypeOf(@field(row, key)), r);
         }
         return row;
@@ -252,17 +261,22 @@ pub const Summary = struct {
 
 // Only a survey snapshot stores one counter per thought. Guest memories
 // and individual exit reviews already reserve 64 bits for complaint flags.
-// Preserve the REV1 byte stream unless the extra counter is actually used.
-const old_thoughts = @backingInt(mood.Thought.bus_slow);
+// A summary keeps the oldest encoding that can represent it. A guest
+// can remember a flight without any new bytes until an employee surveys it.
+const rev1_counts = @backingInt(mood.Thought.bus_slow);
+const rev2_counts = @backingInt(mood.Thought.balloon);
+const rev3_counts = @backingInt(mood.Thought.balloon_queue) + 1;
 
 fn writeReport(w: *std.Io.Writer, report: ?Report) !void {
     if (report) |*row| {
-        if (row.summary.said(.bus_slow) != 0) {
-            try w.writeAll("REV2");
-            return codec.put(w, report);
-        }
+        if (row.summary.said(.balloon) != 0 or row.summary.said(.balloon_queue) != 0) return putReport(w, report, "REV3", rev3_counts);
+        if (row.summary.said(.bus_slow) != 0) return putReport(w, report, "REV2", rev2_counts);
     }
-    try w.writeAll("REV1");
+    return putReport(w, report, "REV1", rev1_counts);
+}
+
+fn putReport(w: *std.Io.Writer, report: ?Report, tag: []const u8, comptime counters: usize) !void {
+    try w.writeAll(tag);
     try codec.put(w, report != null);
     const row = report orelse return;
     try codec.put(w, row.tick);
@@ -270,17 +284,17 @@ fn writeReport(w: *std.Io.Writer, report: ?Report) !void {
     try codec.put(w, row.staff);
     inline for (@typeInfo(Summary).@"struct".field_names) |key| {
         if (comptime std.mem.eql(u8, key, "thoughts")) {
-            try codec.put(w, row.summary.thoughts[0..old_thoughts].*);
+            try codec.put(w, row.summary.thoughts[0..counters].*);
         } else try codec.put(w, @field(row.summary, key));
     }
 }
 
-fn readOldReport(r: *std.Io.Reader) !?Report {
+fn readReport(r: *std.Io.Reader, comptime counters: usize) !?Report {
     if (!try codec.take(bool, r)) return null;
     var row = Report{ .tick = try codec.take(u64, r), .due = try codec.take(u64, r), .staff = try codec.take(u32, r), .summary = .{} };
     inline for (@typeInfo(Summary).@"struct".field_names) |key| {
         if (comptime std.mem.eql(u8, key, "thoughts")) {
-            row.summary.thoughts[0..old_thoughts].* = try codec.take([old_thoughts]u32, r);
+            row.summary.thoughts[0..counters].* = try codec.take([counters]u32, r);
         } else @field(row.summary, key) = try codec.take(@TypeOf(@field(row.summary, key)), r);
     }
     return row;
@@ -418,10 +432,14 @@ pub const Feedback = struct {
         try self.grow(a, active.len);
         if (r.bufferedLen() < 4) return;
         const tag = try r.peek(4);
-        const legacy = std.mem.eql(u8, tag, "REV1");
-        if (!legacy and !std.mem.eql(u8, tag, "REV2")) return;
+        const version = if (std.mem.eql(u8, tag, "REV1")) @as(u8, 1) else if (std.mem.eql(u8, tag, "REV2")) @as(u8, 2) else if (std.mem.eql(u8, tag, "REV3")) @as(u8, 3) else return;
         r.toss(4);
-        self.report = if (legacy) try readOldReport(r) else try codec.take(?Report, r);
+        self.report = switch (version) {
+            1 => try readReport(r, rev1_counts),
+            2 => try readReport(r, rev2_counts),
+            3 => try readReport(r, rev3_counts),
+            else => unreachable,
+        };
         if (self.report) |*rep| try rep.validate(now, departures);
         const modified = try codec.take(u32, r);
         if (modified > active.len) return error.InvalidGuestMemory;
@@ -681,4 +699,59 @@ test "open-operate clean paths remove a dirty thought after a saved eight second
         r = std.Io.Reader.fixed(w.buffered());
         try t.expectError(error.InvalidGuestMemory, Memory.read(&r));
     }
+}
+
+test "open-operate REV1 and REV2 surveys remain stable alongside remembered balloon flights in REV3" {
+    const t = std.testing;
+    var bytes: [4096]u8 = undefined;
+    var again: [4096]u8 = undefined;
+    var lengths: [3]usize = undefined;
+    for ([_][]const u8{ "REV1", "REV2", "REV3" }, 0..) |tag, i| {
+        var source = Feedback{};
+        defer source.deinit(t.allocator);
+        try source.grow(t.allocator, 1);
+        source.note(0).* = .{ .balloon = i == 2, .complaints = mood.flag(.broken), .shows = 6, .dirty_seconds = 3 };
+        const primary: mood.Thought = switch (i) {
+            0 => .tour,
+            1 => .bus_slow,
+            else => .balloon,
+        };
+        const thoughts = mood.flag(primary) | if (i == 2) mood.flag(.balloon_queue) | mood.flag(.bus_slow) else @as(u64, 0);
+        source.append(.{ .rating = 0.6, .taste = .family, .age = .child, .tourist = true, .met = true, .reach = 76, .primary = primary, .parts = .{ .reasons = thoughts }, .ticket = 150, .spent = 60 });
+        source.report = .{ .tick = 3, .due = 8, .staff = 1, .summary = source.summary() };
+        var w = std.Io.Writer.fixed(&bytes);
+        try source.write(&w);
+        try t.expectEqualStrings(tag, bytes[0..4]);
+        lengths[i] = w.end;
+        var r = std.Io.Reader.fixed(w.buffered());
+        var loaded = Feedback{};
+        defer loaded.deinit(t.allocator);
+        try loaded.read(t.allocator, &r, &.{true}, 4, 1);
+        try t.expectEqual(0, r.bufferedLen());
+        try t.expectEqualDeep(source.note(0).*, loaded.note(0).*);
+        try t.expectEqualDeep(source.report, loaded.report);
+        try t.expectEqualDeep(source.summary(), loaded.summary());
+        var after = std.Io.Writer.fixed(&again);
+        try loaded.write(&after);
+        try t.expectEqualSlices(u8, w.buffered(), after.buffered());
+        if (i == 2) {
+            var report_bytes = std.Io.Writer.fixed(&again);
+            try writeReport(&report_bytes, source.report);
+            for ([_]usize{ 4, report_bytes.end - 1, w.end - 1 }) |limit| {
+                var cut = std.Io.Reader.fixed(bytes[0..limit]);
+                var truncated = Feedback{};
+                defer truncated.deinit(t.allocator);
+                try t.expectError(error.EndOfStream, truncated.read(t.allocator, &cut, &.{true}, 4, 1));
+            }
+            source.report.?.summary.thoughts[@backingInt(mood.Thought.balloon_queue)] = 2;
+            w = std.Io.Writer.fixed(&bytes);
+            try source.write(&w);
+            var corrupt = std.Io.Reader.fixed(w.buffered());
+            var invalid = Feedback{};
+            defer invalid.deinit(t.allocator);
+            try t.expectError(error.InvalidSurvey, invalid.read(t.allocator, &corrupt, &.{true}, 4, 1));
+        }
+    }
+    try t.expectEqual(lengths[0] + 4, lengths[1]);
+    try t.expectEqual(lengths[1] + 8, lengths[2]);
 }

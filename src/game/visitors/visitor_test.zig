@@ -767,3 +767,7 @@ test "open-operate sighting a few goats stays pleasant until a persistent nuisan
     note.record(.wild_pests);
     try f.invalid(error.InvalidGuestMemory);
 }
+
+test {
+    _ = @import("visitor_rides_test.zig");
+}

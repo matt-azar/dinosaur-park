@@ -14,6 +14,8 @@ pub fn remark(tag: mood.Thought) Remark {
         .dinosaurs => .{ .text = "I loved seeing the dinosaurs", .good = true },
         .few_dinos => .{ .text = "Hardly saw any dinosaurs", .good = false },
         .tour => .{ .text = "The safari tour was amazing", .good = true },
+        .balloon => .{ .text = "Floated over the dinosaurs in a hot air balloon", .good = true },
+        .balloon_queue => .{ .text = "The queue for the balloon ride was too long", .good = false },
         .museum => .{ .text = "The fossil museum was fascinating", .good = true },
         .souvenir => .{ .text = "Bought a nice souvenir", .good = true },
         .value => .{ .text = "Great value for the ticket price", .good = true },

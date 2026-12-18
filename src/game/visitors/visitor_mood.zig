@@ -81,6 +81,8 @@ pub const Thought = enum(u8) {
     pricey_museum,
     pricey_room,
     bus_slow,
+    balloon,
+    balloon_queue,
 };
 
 pub fn flag(thought: Thought) u64 {
@@ -191,6 +193,13 @@ pub const Mood = struct {
         if (which == .museum) self.excitement = @min(1.2, self.excitement + 0.25);
     }
 
+    /// A shared balloon trip replaces the normal deck bonus, and may
+    /// finish after a rider has seen a different deck on this visit.
+    pub fn flight(self: *Mood) void {
+        self.served |= bit(.view);
+        self.amenity = @min(0.2, self.amenity + 0.04);
+    }
+
     /// One complaint per kind, including purchases made well above fair.
     pub fn refuse(self: *Mood, which: Service) void {
         self.refused |= bit(which);
@@ -234,7 +243,14 @@ pub const Mood = struct {
         var previous = r.score;
         if (self.used(.souvenir)) r.thought = .souvenir;
         if (self.used(.museum)) r.thought = .museum;
-        if (tour) r.thought = .tour;
+        if (n.balloon) {
+            r.thought = .balloon;
+            r.reasons |= flag(.balloon);
+        }
+        if (tour) {
+            r.thought = .tour;
+            r.reasons |= flag(.tour);
+        }
 
         // Game.ticket_value. A discounted ticket can be a bargain without
         // increasing the score. Compare the visit to the fair ticket.
@@ -308,7 +324,13 @@ pub const Mood = struct {
         r.deduct(-parts.crowding, .crowded);
         // Waiting already costs time and worsens needs. Reaching the
         // safari's patience limit leaves a complaint without a second cost.
-        if (input.wait_s >= 80 and r.largest == 0) r.thought = .queue;
+        if (r.largest == 0) {
+            if (n.complaints & flag(.balloon_queue) != 0) {
+                r.thought = .balloon_queue;
+            } else if (n.complaints & flag(.queue) != 0 or (input.wait_s >= 80 and !n.balloon)) {
+                r.thought = .queue;
+            }
+        }
         if (input.closed) {
             r.score -= 0.05;
             parts.value -= 0.05;
@@ -464,7 +486,7 @@ test "saved Thought ordinals" {
         " saw_wild wild_pests sick_dino dead_dino saw_kill kill_upset saw_hunt saw_swim saw_giant" ++
         " saw_newborn scenery played treated robbed hidden_dino unhappy_dino escape far_food" ++
         " far_drink far_restroom far_seat broken pricey_food pricey_drink pricey_souvenir pricey_tour pricey_museum" ++
-        " pricey_room bus_slow");
+        " pricey_room bus_slow balloon balloon_queue");
     try flags.expectOrder(Service, "hunger thirst meal bladder souvenir rest first_aid play museum" ++
         " room view tour shelter");
 }

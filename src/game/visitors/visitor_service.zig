@@ -58,7 +58,8 @@ pub fn arrived(s: *Simulation, p: *Party) !void {
     counter.queue_high = @max(counter.queue_high, load.waiting);
     p.phase = .queuing;
     p.queued = s.time.tick;
-    const wait: u32 = if (p.goal.service == .tour) 80 else 30;
+    const balloon = s.buildings.rows.items[i].definition(s.catalog.?.data()).balloon != null;
+    const wait: u32 = if (p.goal.service == .tour) 80 else if (balloon) 90 else 30;
     p.due = s.time.tick + wait * HZ;
     s.visits.stats.queued += 1;
     people.mode(s, p, g.S_QUEUE, @floatFromInt(wait), false);
@@ -160,6 +161,8 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
     if (now >= p.due) {
         waited(s, p);
         v.stats.timed_out += 1;
+        const reason = @import("visitor_mood.zig").flag(if (b.balloon != null) .balloon_queue else .queue);
+        for (p.people()) |m| v.feedback.note(m.handle.index).complaints |= reason;
         s.events.emit(.{ .kind = .queue_left, .tick = now, .subject = p.leader(), .value = e.id, .detail = "patience" });
         return postpone(s, p);
     }
@@ -246,7 +249,10 @@ pub fn finishAt(s: *Simulation, p: *Party, table: *const @import("../buildings/b
             const r = m.row(&s.visitors);
             const service = p.goal.service;
             const studied = m.mood.used(.museum);
-            m.mood.service(service);
+            if (service == .view and table.get(p.goal.lot).?.definition(s.catalog.?.data()).balloon != null) {
+                m.mood.flight();
+                s.visits.feedback.note(m.handle.index).balloon = true;
+            } else m.mood.service(service);
             if (service == .museum and !studied and m.taste == .learner) m.mood.excitement = @min(1.2, m.mood.excitement + 0.15);
             switch (service) {
                 .hunger, .thirst => {

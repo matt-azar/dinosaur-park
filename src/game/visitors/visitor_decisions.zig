@@ -64,6 +64,13 @@ pub fn prepare(s: *Simulation) !void {
         switch (p.phase) {
             .queuing => {
                 load.waiting += p.size;
+                // Balloon._board leaves a party short of the current fare
+                // in line, and offers the basket to the next paying group.
+                if (p.goal.service == .view) {
+                    const entry = s.buildings.rows.items[at];
+                    if (entry.definition(data).balloon != null and
+                        @as(u64, s.economy.?.prices.price(data, entry.kind)) * p.size > p.purse) continue;
+                }
                 if (load.first == null or p.queued < v.parties.items[load.first.?].queued) load.first = i;
             },
             .serving, .riding => {
