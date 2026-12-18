@@ -116,7 +116,7 @@ fn hurt(s: *Sim, amount: f64, cause: survival.Cause) bool {
     return true;
 }
 
-/// Repeated small bites within six seconds count as a single mauling.
+/// A reserve mauling groups bites within six seconds. Parks count knockdowns.
 pub fn bite(s: *Sim, i: usize, fraction: f64) void {
     const p = &s.owner;
     if (fraction <= 0 or p.dead or p.spared_until > s.time.tick) return;
@@ -139,7 +139,7 @@ pub fn bite(s: *Sim, i: usize, fraction: f64) void {
                 l.bound = false;
             }
         }
-    } else if (p.maulings == 0 or s.time.tick -| p.hurt > 6 * HZ) p.maulings +|= 1;
+    } else if (share >= p.health) p.maulings +|= 1;
     const pop = &s.population.?;
     const def = &s.catalog.?.data().species[pop.herd.plans[i].wild.species];
     s.events.emit(.{ .kind = .survival_hurt, .subject = pop.registry.handle(.dinosaur, i), .tick = s.time.tick, .value = @intFromFloat(@round(share * 10000)), .detail = def.id });

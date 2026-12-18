@@ -435,4 +435,5 @@ test "field parity sleep borrows 4x only until waking and honors subsequent paus
 test {
     _ = @import("field_life_test.zig");
     _ = @import("field_owner_test.zig");
+    _ = @import("field_park_test.zig");
 }

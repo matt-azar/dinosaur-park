@@ -312,8 +312,17 @@ pub fn recover(s: *Sim) void {
         where = spot;
         closest = d;
     }
+    // Before the first clinic, HQ or gate exists, the paramedics use
+    // the original landing. Keep the walk live if the site is usable.
+    if (where == null) {
+        const landing: i64 = @import("../../world/island.zig").landingCell(@intCast(m.n));
+        const at = m.cellCenter(@rem(landing, m.n), @divTrunc(landing, m.n));
+        where = owner.startSpot(at.x, at.z, true);
+    }
+    s.story.talk = null;
     p.dead = false;
-    p.health = 1;
+    p.health = 0.5;
+    p.hurt = s.time.tick;
     p.spared_until = s.time.tick + 45 * HZ;
     if (where) |spot| owner.place(s, spot[0], spot[2], p.yaw) catch {
         p.mode = .map;
