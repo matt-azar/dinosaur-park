@@ -16,7 +16,9 @@
     "tools/standalone/pacing/frames.py",
     "docs/perf/frame-cost.md",
     "src/presentation/rendering/skin_palette.zig",
-    "tests/web_renderer.mjs"
+    "tests/web_renderer.mjs",
+    "src/kernels/standalone.zig",
+    "tools/standalone/pacing/test_frames.py"
   ],
   "risk": "graphics",
   "next": "dellpc and mjapc see item-147.md for exact paired route commands. Graphics validation in progress.",
