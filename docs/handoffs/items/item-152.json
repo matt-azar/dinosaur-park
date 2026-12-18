@@ -18,9 +18,9 @@
     "tools/godot.sh"
   ],
   "risk": "graphics",
-  "next": "Fix draw_start instance uniform overflow, wire ground/water uniforms, port crowd/livestock/fish shaders, and add tools/godot.sh",
+  "next": "Finish 0.3.1 1280x720 reference shots and dellpc High/Ultra/Medium/Low GPU benchmarks, update godot-trial.md, and run graphics review",
   "checkpoint": {
-    "revision": "3a00631ca173066cab0a4c159681ed32e922da84",
-    "checks": "zig build test-core, zig build test (INPUTDIFF 1380 cases, 0 unexplained), zig build godot, tools/web.sh build --jobs 2, and ./play --check all pass on b8d4462a"
+    "revision": "994a645d8ee84736d836158fb44b40018df3f1db",
+    "checks": "0.5.0 GTX 1660 Ti capture passed with zero errors/warnings/leaks. All 21 1280x720 shots and 5 animation pairs rendered cleanly (feeder3 16.02% delta, street 15.14% delta, trex 4.55% delta)."
   }
 }
