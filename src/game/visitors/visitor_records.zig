@@ -188,7 +188,14 @@ pub const Load = struct {
     parties: u32 = 0,
 };
 
+/// Time and terms of the most recent one-second forecast. The credit
+/// itself accrues every simulation step, including on a checkpoint tick.
+pub const Admission = struct { tick: u64, cap: u32, rate: f64 };
+
 pub const Visits = struct {
+    forecast: ?Admission = null,
+    purchases: @import("visitor_receipts.zig").Ledger = .{},
+    transit: @import("visitor_transit.zig").History = .{},
     stats: Summary = .{},
     market: @import("../economy/marketing.zig").State = .{},
     feedback: @import("visitor_feedback.zig").Feedback = .{},
@@ -209,6 +216,8 @@ pub const Visits = struct {
         self.exhibits.deinit(a);
         self.exposure.deinit(a);
         self.feedback.deinit(a);
+        self.purchases.deinit(a);
+        self.transit.deinit(a);
         self.graph.deinit(a);
         self.parties.deinit(a);
         self.litter.deinit(a);
@@ -219,7 +228,7 @@ pub const Visits = struct {
         self.* = .{};
     }
     pub fn modified(self: *const Visits) bool {
-        return self.exhibits.rows.items.len != 0 or self.market.known or self.stats.sequence != 0 or self.stats.credit != 0 or self.venues.items.len != 0;
+        return self.transit.samples.items.len != 0 or self.transit.last.items.len != 0 or self.forecast != null or self.exhibits.rows.items.len != 0 or self.market.known or self.stats.sequence != 0 or self.stats.credit != 0 or self.venues.items.len != 0;
     }
     pub fn party(self: *const Visits, id: u32) ?*Party {
         var lo: usize = 0;
@@ -292,9 +301,15 @@ pub const Visits = struct {
             try w.writeAll("MKT1");
             try codec.put(w, self.market);
         }
+        if (self.forecast) |sample| {
+            try w.writeAll("ARR1");
+            try codec.put(w, sample);
+        }
         try self.feedback.write(w);
         try self.exhibits.write(w);
         try self.books.write(w);
+        try self.purchases.write(w);
+        try self.transit.write(w);
         try self.exposure.write(w);
     }
 
@@ -360,6 +375,12 @@ pub const Visits = struct {
             if (!result.market.known) return error.InvalidMarketing;
             try result.market.validate(data, now);
         }
+        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "ARR1")) {
+            r.toss(4);
+            const sample = try codec.take(Admission, &r);
+            if (sample.tick > now or sample.cap > max_guests or sample.rate < 0 or sample.rate > 10000) return error.InvalidArrivalForecast;
+            result.forecast = sample;
+        }
         try result.feedback.read(a, &r, used, now, s.departures);
         if (result.feedback.rating()) |recent| {
             if (result.stats.recent_count != result.feedback.count or result.stats.recent_rating != recent) return error.InvalidFeedback;
@@ -367,6 +388,8 @@ pub const Visits = struct {
         try result.exhibits.read(a, &r, now, revision);
         try result.books.read(a, &r, result.venues.items, table, data, now);
         if (result.books.rated_ticks != 0 and result.rating() == null) return error.InvalidFeedback;
+        try result.purchases.read(a, &r, used, result.parties.items, data.species.len);
+        try result.transit.read(a, &r, now, table.next_id);
         try result.exposure.read(a, &r, used);
         return result;
     }

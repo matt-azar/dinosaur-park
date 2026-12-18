@@ -43,6 +43,7 @@ test "research-story Paula weighs fossils and teams in flight, reprices lab help
     try p.place("fossil_lab");
     const first = lookup(s, .paula, .expedition).?;
     try includes(first.line.text(), "2 of 2");
+    try t.expectApproxEqAbs(5.41666666666667, first.score, 1e-6);
     const cash = s.economy.?.cash;
     try s.submit(.{ .adviser = .{ .accept = first.id() } });
     try t.expectEqual(cash - first.cost, s.economy.?.cash);
@@ -51,6 +52,7 @@ test "research-story Paula weighs fossils and teams in flight, reprices lab help
     while (s.time.tick < again) try s.step();
     const second = lookup(s, .paula, .expedition).?;
     try includes(second.line.text(), "1 of 2");
+    try t.expectApproxEqAbs(5.41666666666667, second.score, 1e-6);
     for (s.catalog.?.data().dig_sites[first.key].species) |entry| {
         const i = try @import("../dinosaurs/hatch.zig").speciesIndex(s.catalog.?.data(), entry.id);
         s.research.?.r.species[i].fossils = 6;
@@ -58,6 +60,7 @@ test "research-story Paula weighs fossils and teams in flight, reprices lab help
     const backlog = lookup(s, .paula, .lab).?;
     try includes(backlog.line.text(), "fossils");
     const revised = lookup(s, .paula, .expedition);
+    try t.expectApproxEqAbs(0.4625, revised.?.score, 1e-6);
     if (revised) |trip| {
         try t.expect(trip.score < second.score or trip.key != second.key);
         try s.submit(.{ .adviser = .{ .accept = trip.id() } });

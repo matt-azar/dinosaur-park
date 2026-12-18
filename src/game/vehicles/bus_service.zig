@@ -31,7 +31,7 @@ pub fn takeStaff(s: *Simulation, a: *Actor, to: i32) !bool {
     const start = walk.cell(&park.world.get().map, e);
     const graph = &s.visits.graph;
     graph.search(paths.anchor(s, start), .staff);
-    const route = s.network.plan(graph, paths.anchor(s, to), paths.speed) orelse return false;
+    const route = s.network.planFor(graph, paths.anchor(s, to), paths.speed, s, 1, 1.05) orelse return false;
     const stop = s.network.stop(route.board) orelse return false;
     var trip = make(s, route);
     trip.commuter = c.person;
@@ -47,10 +47,13 @@ pub fn takeGuest(s: *Simulation, p: *visits.Party, goal: visits.Plan, leaving: b
     if (s.network.lines.len == 0 or s.ops.rides.items.len >= records.max_riders) return false;
     const graph = &s.visits.graph;
     if (graph.distance(goal.cell)) |n| {
-        if (n < 60) return false;
+        if (n <= 60) return false;
     }
     const speed = p.members[0].row(&s.visitors)[g.SPEED];
-    const route = s.network.plan(graph, goal.cell, speed) orelse return false;
+    var energy: f64 = 1;
+    for (p.people()) |m| energy = @min(energy, m.row(&s.visitors)[g.ENERGY]);
+    const route = s.network.planFor(graph, goal.cell, speed, s, p.size, 1.05 + 0.3 * (1 - energy)) orelse return false;
+    if (!leaving and graph.distance(goal.cell) != null and route.seconds + 45 > @as(f64, @floatFromInt(p.through -| s.time.tick)) / HZ) return false;
     const stop = s.network.stop(route.board) orelse return false;
     var trip = make(s, route);
     trip.party = p.id;
@@ -106,6 +109,14 @@ fn resumeWalk(s: *Simulation, ride: Trip) !void {
         @import("../visitors/visitor_service.zig").idle(s, p, 1);
         if (ride.leaving) p.through = @max(p.joined + 1, s.time.tick);
     }
+}
+
+fn recordWait(s: *Simulation, ride: *const Trip) void {
+    if (ride.commuter != null) return;
+    const line = s.network.line(ride.line) orelse return;
+    if (line.index(ride.board) == null) return;
+    const seconds = @as(f64, @floatFromInt(s.time.tick -| ride.from)) / HZ;
+    s.visits.transit.learnWait(s.allocator, line.*, ride.board, seconds);
 }
 
 fn waitAtStop(s: *Simulation, ride: *Trip) void {
@@ -201,6 +212,7 @@ pub fn tick(s: *Simulation) !void {
         const lost = s.ops.rides.orderedRemove(i);
         s.ops.stats.missed += 1;
         if (lost.phase == .waiting and lost.commuter == null) {
+            recordWait(s, &lost);
             if (s.visits.party(lost.party)) |party| {
                 const mood = @import("../visitors/visitor_mood.zig");
                 for (party.people()) |person| s.visits.feedback.note(person.handle.index).complaints |= mood.flag(.bus_slow);
@@ -277,6 +289,7 @@ pub fn embark(s: *Simulation, d: *records.Duty, line: u32) void {
             earliest = ride;
         }
         const ride = earliest orelse break;
+        recordWait(s, ride);
         const size = groupSize(s, ride.*);
         d.seats += size;
         ride.carrier = d.person;

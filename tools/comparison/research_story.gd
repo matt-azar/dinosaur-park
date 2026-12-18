@@ -63,6 +63,19 @@
 	Game.money=3999
 	check.call("too expensive",not r.send_problem("ashfall").is_empty())
 	Game.money=cash
+	# Isolate the effect of fossils already in storage or expected in transit.
+	var initial_haul := paula._site_value("ashfall")
+	r.expeditions.append({"site":"ashfall","left":192.0,"total":192.0})
+	var flying_haul := paula._site_value("ashfall")
+	var expected_haul := paula._expected("deinonychus")
+	for sp: String in Game.DIG_SITES["ashfall"]["species"]:
+		r.fossils[sp]=6
+	var waiting_haul := paula._site_value("ashfall")
+	print("PROBE Paula haul=",initial_haul," flying=",flying_haul," waiting=",waiting_haul," expected=",expected_haul)
+	check.call("fossil value", waiting_haul<flying_haul and expected_haul==1.25)
+	for sp: String in Game.DIG_SITES["ashfall"]["species"]:
+		r.fossils[sp]=0
+	r.expeditions.clear()
 	r.rng.seed=hash("research 12345")
 	r.studied["survey_kestrel"]=true
 	check.call("teams",r.send("ashfall") and r.send("kestrel") and not r.send_problem("ashfall").is_empty())
@@ -295,5 +308,27 @@
 	check.call("objectives",awards.has("goals") and ev.completed.size()==12 and Game.money-reward_cash==all_rewards)
 	print("PROBE objectives=",ev.completed.size()," medals=",awards.count()," rewards=",all_rewards," visitors=",Game.visitors.size()," reviews=",Game.feedback.size())
 	Game.visitors.clear()
+	# Fix the sampled path cell so the manager sees one crowd block.
+	guest.position=map.cell_center(Vector2i(57,28))
+	guest.thirst=0.95
+	guest.energy=0.05
+	for i in 36:
+		Game.visitors.append(guest)
+	mgr._refresh_blocks()
+	mgr._block_cell[ceili(float(map.n)/16)*1+3]=map.idx(57,28)
+	for share in [0.10,0.12,0.16]:
+		var needs: Array[Dictionary]=[]
+		mgr._amenities(needs,{"no_drink":share,"far_seat":share})
+		check.call("need "+str(share), needs.size()==(0 if share<0.12 else 2))
+		print("PROBE needs ",share," ",needs)
+	Game.visitors.clear()
+	var visitors_by_value: Array[Vector2]=[]
+	for j in 20:
+		visitors_by_value.append(Vector2(0.6,0))
+	var dear := mgr._fee_verdict(visitors_by_value,640)
+	var reduced := mgr._fee_verdict(visitors_by_value,555)
+	print("PROBE tickets 640=",dear," 555=",reduced)
+	check.call("fare",dear.x==1 and reduced.x==0)
+	print("PROBE lodges ",Manager.lodge_payback(0)," ",Manager.lodge_payback(1)," ",Manager.lodge_payback(8)," ",Manager.lodge_payback(99))
 	print("RESEARCH STORY PROBE ", "PASS" if failures.is_empty() else failures)
 	get_tree().quit()

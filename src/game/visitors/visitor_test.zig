@@ -195,7 +195,7 @@ test "removing the leader promotes a real follower, preserves the purse and reje
     try f.check();
 }
 
-test "a severed exit waits for a repair, then walks out or records an escort" {
+test "open-operate a severed exit checks all routes and releases the whole party on the same step" {
     for ([_]bool{ true, false }) |restore_path| {
         var f = try Fixture.init();
         defer f.deinit();
@@ -209,16 +209,19 @@ test "a severed exit waits for a repair, then walks out or records an escort" {
         try s.step();
         try t.expectEqual(.leaving, p.phase);
         try s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 64, .z = 17 }} });
-        try s.step();
-        try t.expectEqual(.stranded, p.phase);
-        try f.check();
-        for (0..5 * HZ) |_| try s.step();
-        try t.expectEqual(.stranded, p.phase);
+        const reviews = s.visits.feedback.count;
         if (restore_path) {
             try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 64, .z = 17 }} });
-            try s.step();
-            try t.expectEqual(.leaving, p.phase);
         }
+        try s.step();
+        if (restore_path) {
+            try t.expectEqual(.leaving, p.phase);
+        } else {
+            try t.expectEqual(0, s.visits.count());
+            try t.expectEqual(0, s.visits.rooms());
+            try t.expectEqual(@min(100, @as(u16, reviews) + n), s.visits.feedback.count);
+        }
+        try f.check();
         for (0..90 * HZ) |_| try s.step();
         try t.expectEqual(0, s.visits.count());
         try t.expectEqual(0, s.population.?.registry.count(.guest));

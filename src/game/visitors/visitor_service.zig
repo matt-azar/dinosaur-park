@@ -89,13 +89,13 @@ fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
         }
     }
     const herd = &s.population.?.herd;
-    var found = p.seen;
+    var wanted: [4]u64 = @splat(0);
     var unseen: u16 = 0;
-    for (herd.kernel.d_live, 0..) |live, i| {
-        if (live == 0 or herd.kernel.dinoRow(i).has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) continue;
+    if (p.goal.service == .room) for (0..herd.slots) |i| {
+        if (!@import("exhibits.zig").onDisplay(s, i)) continue;
         const species = @import("visitor_arrivals.zig").speciesIndex(data, herd.plans[i].growth) orelse continue;
-        unseen += @intFromBool(viewing.mark(&found, species));
-    }
+        if (!p.hasSeen(species)) unseen += @intFromBool(viewing.mark(&wanted, species));
+    };
     for (p.people(), 0..) |m, i| {
         const r = m.row(&s.visitors);
         buyers[i] = .{
@@ -110,6 +110,7 @@ fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
             .bought_souvenir = m.bought_souvenir,
             .mascot_pull = if (p.goal.service == .souvenir) s.visits.market.mascotPull() else 0,
             .unseen = unseen,
+            .wanted = wanted,
             .tour_left = tour and !m.mood.used(.tour),
         };
     }
@@ -173,10 +174,13 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
     if (sale.amount > 0) try ledger.check(line);
     if (p.goal.service == .tour and sale.amount > 0) try s.ops.tickets.ensureUnusedCapacity(s.allocator, 1);
     const counter = try v.venue(s.allocator, e.id);
+    if (sale.amount != 0 or sale.booking != null) try v.purchases.grow(s.allocator, s.visitors.slots);
     try v.books.record(s.allocator, counter, &sale);
     for (p.people(), 0..) |*m, j| {
         if (sale.browsed & bit(j) != 0) m.bought_souvenir = true;
         if ((sale.refused | sale.overpriced) & bit(j) != 0) m.mood.refuse(p.goal.service);
+        if (sale.spent[j] != 0) v.purchases.rows.items[m.handle.index].charge(sale.category, sale.spent[j]);
+        if (sale.booking) |room| v.purchases.rows.items[m.handle.index].booking = room;
         m.spent += sale.spent[j];
     }
     v.stats.refusals += @popCount(sale.refused);

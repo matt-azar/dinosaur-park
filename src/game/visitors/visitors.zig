@@ -37,8 +37,6 @@ pub fn walkDirect(s: *Simulation, p: *Party, plan: records.Plan, leaving: bool) 
 
 fn leave(s: *Simulation, p: *Party) !bool {
     const now = s.time.tick;
-    const waiting = p.phase == .stranded;
-    const deadline = p.due;
     p.interrupted = null;
     if (!s.buildings.open and p.through -| now > (p.through - p.joined) / 10 * 3) p.sent_home = true;
     if (decisions.gate(s, p)) |plan| {
@@ -49,17 +47,9 @@ fn leave(s: *Simulation, p: *Party) !bool {
             }
         } else if (try walk(s, p, plan, true)) return true;
     }
-    if (waiting and now >= deadline) {
-        try people.depart(s, p, true);
-        return false;
-    }
-    // A disconnected guest can still leave on foot if a bridge is
-    // repaired. Give the player time to reconnect before escorting them.
-    p.phase = .stranded;
-    p.revision = s.input.graph_version;
-    p.goal = .{};
-    p.due = if (waiting) deadline else now + 15 * HZ;
-    people.mode(s, p, g.S_PAUSE, 15, false);
+    // 0.3.1 checks every exit and releases the whole party immediately
+    // when no route remains. Finish their reviews and free any hotel room.
+    try people.depart(s, p, true);
     return false;
 }
 
@@ -98,10 +88,8 @@ fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
         if (code == g.ARRIVED) try people.depart(s, p, false);
         return false;
     }
-    if (p.phase == .stranded) {
-        if (changed or now >= p.due) return leave(s, p);
-        return false;
-    }
+    // Older saves could leave a family waiting for a severed path.
+    if (p.phase == .stranded) return leave(s, p);
     if (now >= p.through or (!s.buildings.open and p.lodging == 0)) return leave(s, p);
 
     switch (p.phase) {
@@ -147,6 +135,7 @@ pub fn step(s: *Simulation, events: *Events) !usize {
     try people.litter(s, events.needs.items());
     const v = &s.visits;
     var routes: usize = 0;
+    var day_guests: u32 = 0;
     if (v.parties.items.len != 0) {
         s.population.?.herd.kernel.buildIndex();
         try v.exposure.prepare(s, s.forecast.?);
@@ -166,12 +155,13 @@ pub fn step(s: *Simulation, events: *Events) !usize {
         var dst: usize = 0;
         for (v.parties.items, 0..) |*p, j| {
             if (p.size == 0) continue;
+            if (p.lodging == 0) day_guests += p.size;
             if (dst != j) v.parties.items[dst] = p.*;
             dst += 1;
         }
         v.parties.shrinkRetainingCapacity(dst);
     }
-    try people.arrivals(s);
+    try people.arrive(s, day_guests);
     if (s.time.tick % HZ == 0) @import("visitor_feedback.zig").survey(s);
     return routes;
 }

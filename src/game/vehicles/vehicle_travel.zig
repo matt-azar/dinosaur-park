@@ -194,7 +194,10 @@ fn settle(s: *Simulation, p: *Party, complete: bool) !void {
             s.economy.?.record(line, &s.events, s.time.tick, 0);
             s.ops.stats.compensation += total;
             p.purse += total;
-            for (p.people()) |*member| member.spent -= receipt.fare;
+            for (p.people()) |*member| {
+                member.spent -= receipt.fare;
+                s.visits.purchases.refundTour(member.handle.index, receipt.fare);
+            }
             s.events.emit(.{ .kind = .tour_refunded, .tick = s.time.tick, .subject = p.leader(), .value = total });
         }
         _ = s.ops.tickets.orderedRemove(i);

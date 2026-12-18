@@ -92,6 +92,9 @@ fn leg(s: *Simulation, a: *Actor, id: u32) !bool {
     try service.close(s, d);
     a.stop();
     try a.path.set(s.allocator, path[1..]);
+    if (d.phase == .calling) {
+        if (s.network.line(d.post.lot)) |line| s.visits.transit.depart(s.allocator, d.post.lot, d.post.slot, line.*, d.stop, id, s.time.tick);
+    }
     if (lane) |cell| walk.place(e, walk.center(&park.world.get().map, cell));
     d.next_stop = id;
     d.phase = if (id == 0) .returning else .driving;
@@ -102,6 +105,7 @@ fn leg(s: *Simulation, a: *Actor, id: u32) !bool {
 
 fn garage(s: *Simulation, a: *Actor) void {
     const d = &a.duty;
+    s.visits.transit.forget(d.post.lot, d.post.slot);
     a.stop();
     passenger.alight(s, d.person, -1);
     d.phase = .idle;
@@ -245,6 +249,7 @@ pub fn tick(s: *Simulation, a: *Actor, relief: bool) !void {
             walk.halt(e);
             s.events.emit(.{ .kind = .bus_arrival, .tick = s.time.tick, .subject = d.person, .value = d.stop });
             try service.unload(s, d, reached, false);
+            if (!relief) s.visits.transit.room(s.allocator, line.id, d.stop, doors.capacity -| d.seats);
             service.followBus(s, d.person);
             if (!relief) service.embark(s, d, line.id);
         },

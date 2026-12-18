@@ -90,6 +90,73 @@ const Selection = struct {
         return .{ .party = party, .person = person, .readout = guest, .opinion = people.opinion(s, party, person) };
     }
 };
+const receipts = @import("../../game/visitors/visitor_receipts.zig");
+
+pub fn spending(s: *const Sim, m: *const records.Person, buf: []u8) !Text {
+    const row = s.visits.purchases.at(m.handle.index);
+    const unknown = m.spent -| row.total();
+    var w = std.Io.Writer.fixed(buf);
+    var money: [28]u8 = undefined;
+    const names = [_]Text{ "Ticket", "Food", "Souvenirs", "Tours", "Museum", "Resort", "Earlier purchases" };
+    const totals = [_]u64{ m.ticket, row.food, row.souvenirs, row.tours, row.museum, row.resort, unknown };
+    for (names, totals) |name, value| {
+        if (value == 0) continue;
+        if (w.end > 0) try w.writeAll("  •  ");
+        try w.print("{s} {s}", .{ name, hud.dollars(&money, @intCast(value)) });
+    }
+    return if (w.end == 0) "Nothing spent yet." else w.buffered();
+}
+
+pub fn stayReasons(s: *const Sim, booking: receipts.Booking, buf: []u8) !Text {
+    const why = booking.reasons();
+    var w = std.Io.Writer.fixed(buf);
+    try w.writeAll("One night to start.");
+    if (why.enjoyed > 0) try w.print(" +{d} for enjoying the park ({d:.0}% happiness).", .{ why.enjoyed, 100 * booking.happiness });
+    if (why.novelty > 0) {
+        try w.print(" +{d} to see ", .{why.novelty});
+        var named: u16 = 0;
+        for (s.catalog.?.data().species, 0..) |sp, i| {
+            if (!@import("../../game/visitors/visitor_viewing.zig").has(booking.wanted, @intCast(i))) continue;
+            if (named == 3 or sp.name.len > 60) break;
+            if (named != 0) try w.writeAll(", ");
+            try w.writeAll(sp.name);
+            named += 1;
+        }
+        if (named < booking.unseen) {
+            if (named != 0) try w.writeAll(" and ");
+            try w.print("{d} more species", .{booking.unseen - named});
+        }
+        try w.writeByte('.');
+    }
+    if (why.safari) try w.writeAll(" +1 for the safari they haven't taken.");
+    if (booking.tourist) try w.writeAll(" +1 for traveling a long way.");
+    if (why.bargain) try w.writeAll(" +1 for a bargain room.");
+    if (why.penalty != 0) {
+        var cost: [28]u8 = undefined;
+        var fair: [28]u8 = undefined;
+        try w.print(" -{d} for a room priced at {s} against a fair {s}.", .{ why.penalty, hud.dollars(&cost, booking.price), hud.dollars(&fair, booking.fair) });
+    }
+    if (why.nearby) try w.writeAll(" Lives nearby, so stays only one night.");
+    if (why.capped) try w.writeAll(" Five nights maximum.");
+    if (why.limited) {
+        var cash: [28]u8 = undefined;
+        try w.print(" The {s} budget covers {d} night{s} with 10% set aside.", .{ hud.dollars(&cash, booking.purse), why.nights, if (why.nights == 1) @as(Text, "") else "s" });
+    }
+    return w.buffered();
+}
+
+fn stayLine(s: *const Sim, m: *const records.Person, name: Text, buf: []u8) !Text {
+    const plan = s.visits.purchases.at(m.handle.index).booking orelse return print(buf, "Staying at the {s}.", .{name});
+    const n = plan.reasons().nights;
+    return print(buf, "Staying at the {s}  •  {d} night{s} booked", .{ name, n, if (n == 1) @as(Text, "") else "s" });
+}
+
+fn hoverStay(c: Canvas, s: *const Sim, m: *const records.Person) !void {
+    const plan = s.visits.purchases.at(m.handle.index).booking orelse return dev.hint(c, "Booked at the resort.");
+    var buf: [768]u8 = undefined;
+    dev.hint(c, try stayReasons(s, plan, &buf));
+}
+
 fn duration(s: *const Sim, p: *const records.Party, buf: []u8) !Text {
     if (p.exiting()) return "Now";
     const day = @import("../../game/economy/economy.zig").dayTicks(s.catalog.?.data());
@@ -119,6 +186,9 @@ fn stats(b: *Body, s: *const Sim, o: Selection) !void {
         try stat(c, b.x + step, b.y, w, "Cash", hud.dollars(&money, o.party.purse), ink);
         try stat(c, b.x + 2 * step, b.y, w, "Spent", hud.dollars(&money, @as(i64, o.person.ticket) + o.person.spent), ink);
         try stat(c, b.x + 3 * step, b.y, w, "Leaves in", try duration(s, o.party, &buf), ink);
+        var details: [256]u8 = undefined;
+        if (c.area(b.x + 2 * step, b.y, w, 43, .block)) dev.hint(c, try spending(s, o.person, &details));
+        if (o.party.lodging != 0 and c.area(b.x + 3 * step, b.y, w, 43, .block)) try hoverStay(c, s, o.person);
     }
     b.y += 50;
 }
@@ -167,7 +237,7 @@ fn observation(b: *Body, s: *const Sim, o: Selection) !void {
     const p = o.party;
     if (p.lodging != 0) if (s.buildings.get(p.lodging)) |lot| {
         var buf: [184]u8 = undefined;
-        try b.paragraph(0, b.w, try print(&buf, "Staying at {s}.", .{lot.definition(s.catalog.?.data()).name}), 10, 21, jade);
+        try b.paragraph(0, b.w, try stayLine(s, o.person, lot.definition(s.catalog.?.data()).name, &buf), 10, 21, jade);
     };
     if (p.observed() == 0) {
         try b.paragraph(0, b.w, "No dinosaurs seen yet.", 10, 21, dim);
@@ -254,7 +324,14 @@ fn body(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         try review.parts(b, o.opinion.parts);
         try impressions(b, o);
         try review.heading(b, "Visit");
-        try b.paragraph(0, b.w, try print(&buf, "Paid ${d} at the gate and ${d} in the park. The party has ${d} of its ${d} budget left.", .{ m.ticket, m.spent, p.purse, p.budget }), 10, 21, ink);
+        try b.paragraph(0, b.w, try spending(s, m, &buf), 10, 21, ink);
+        var left: [28]u8 = undefined;
+        var budget: [28]u8 = undefined;
+        try b.paragraph(0, b.w, try print(&buf, "The party has {s} of its {s} budget left.", .{ hud.dollars(&left, p.purse), hud.dollars(&budget, p.budget) }), 10, 21, ink);
+        if (p.lodging != 0) if (s.visits.purchases.at(m.handle.index).booking) |plan| {
+            var details: [768]u8 = undefined;
+            try b.paragraph(0, b.w, try stayReasons(s, plan, &details), 10, 21, dim);
+        };
         const joined = 1 + p.joined / @import("../../game/economy/economy.zig").dayTicks(s.catalog.?.data());
         var distance: [32]u8 = undefined;
         try b.paragraph(0, b.w, try print(&buf, "Arrived on Day {d}. Farthest walk from the gate was {s}.", .{ joined, @import("preferences.zig").length(&distance, mem.reach, if (b.c) |c| c.ui.settings.dist_unit else @as(@import("preferences.zig").Distance, .meters)) }), 10, 21, dim);
@@ -355,9 +432,11 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         try inspection.chipAt(c, slots[1], "Cash", hud.dollars(&amount, p.purse), ink);
         if (c.area(slots[1].x, b.y, slots[1].w, 42, .block)) dev.hint(c, try print(&buf, "${d} left of ${d} brought.", .{ p.purse, p.budget }));
         try inspection.chipAt(c, slots[2], "Spent", hud.dollars(&amount, @as(i64, m.ticket) + m.spent), ink);
-        if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try print(&buf, "${d} at the gate and ${d} in the park.", .{ m.ticket, m.spent }));
+        if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try spending(s, m, &buf));
         try inspection.chipAt(c, slots[3], "Leaves in", try duration(s, p, &buf), ink);
-        if (c.area(slots[3].x, b.y, slots[3].w, 42, .block)) dev.hint(c, if (p.lodging != 0) "Booked at the resort." else "When this guest plans to head home.");
+        if (c.area(slots[3].x, b.y, slots[3].w, 42, .block)) {
+            if (p.lodging != 0) try hoverStay(c, s, m) else dev.hint(c, "When this guest plans to head home.");
+        }
     }
     b.y += 46;
     if (b.visible(b.y, 26)) {
@@ -398,7 +477,9 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         b.y += 34;
     }
     if (p.lodging != 0) if (s.buildings.get(p.lodging)) |lot| {
-        try dev.bodyText(b, try print(&buf, "Staying at the {s}", .{lot.definition(s.catalog.?.data()).name}), 9, 22, jade);
+        const top = b.y;
+        try dev.bodyText(b, try stayLine(s, m, lot.definition(s.catalog.?.data()).name, &buf), 9, 22, jade);
+        if (b.visible(top, b.y - top) and c.area(b.x, top, b.w, b.y - top, .block)) try hoverStay(c, s, m);
     };
     var seen = std.Io.Writer.fixed(&buf);
     try seen.writeAll("Seen: ");

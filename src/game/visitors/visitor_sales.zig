@@ -22,6 +22,7 @@ pub const Buyer = struct {
     bought_souvenir: bool = false,
     mascot_pull: f64 = 0,
     unseen: u16 = 0,
+    wanted: [4]u64 = @splat(0),
     tour_left: bool = false,
 
     // Visitor.price_limit. A child does not get the tourist wealth bonus.
@@ -84,6 +85,7 @@ pub const Sale = struct {
     items: [5]?u16 = @splat(null),
     extras: [5][2]?u16 = @splat(.{ null, null }),
     nights: u8 = 0,
+    booking: ?@import("visitor_receipts.zig").Booking = null,
     reason: Reason = .no_interest,
 
     fn pay(self: *Sale, i: usize, price: u32, fair: u32) void {
@@ -193,17 +195,20 @@ fn room(s: *Sale, leader: Buyer, count: usize, tourist: bool, price: u32, fair: 
     }
     const budget = @as(u64, purse) * 9 / 10;
     if (price > budget) return s.reject(0, .insufficient_cash);
-    var nights: u32 = 1;
-    if (tourist) {
-        const enjoy = @as(i32, @intFromFloat(@round(2 * std.math.clamp((leader.happiness - 0.55) / 0.45, 0, 1))));
-        const novelty: i32 = if (leader.unseen >= 3) 2 else if (leader.unseen > 0) 1 else 0;
-        const more = @min(2, novelty + @as(i32, @intFromBool(leader.tour_left)));
-        const penalty = @max(0, @as(i32, @intFromFloat(@round((ratio - 1) * 3))));
-        const bargain: i32 = @intFromBool(ratio <= 0.7);
-        nights = @intCast(std.math.clamp(2 + enjoy + more + bargain - penalty, 1, 5));
-        if (price != 0) nights = @intCast(@min(nights, budget / price));
-    }
-    s.nights = @intCast(nights);
+    const booking = @import("visitor_receipts.zig").Booking{
+        .tourist = tourist,
+        .happiness = leader.happiness,
+        .unseen = leader.unseen,
+        .wanted = leader.wanted,
+        .tour_left = leader.tour_left,
+        .price = price,
+        .fair = fair,
+        .purse = purse,
+    };
+    const nights = booking.reasons().nights;
+    if (nights == 0) return s.reject(0, .insufficient_cash);
+    s.booking = booking;
+    s.nights = nights;
     s.pay(0, price * nights, fair * nights);
     s.served = mask(count);
 }
@@ -230,7 +235,7 @@ pub fn quote(data: *const Data, prices: *const Prices, kind: u16, service: Servi
     const price = if (main) prices.price(data, kind) else if (service == .meal) prices.meal(data, kind) else 0;
     const fair = if (main) b.price else if (service == .meal) b.meal_price else 0;
     if (service == .room) {
-        room(&s, leader, buyers.len, tourist or leader.wealthy, price, fair, purse, seed);
+        room(&s, leader, buyers.len, tourist, price, fair, purse, seed);
         return s;
     }
     // The leader decides what the party will pay. Tours and attractions

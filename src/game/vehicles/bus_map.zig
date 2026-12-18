@@ -16,6 +16,8 @@ const dwell = 9.0; // estimated time per stop, including braking
 const change = 8.0;
 const stop_walk = 40;
 const ride_weight = 0.5;
+const History = @import("../visitors/visitor_transit.zig").History;
+const Simulation = @import("../simulation/simulation.zig").Simulation;
 
 pub const Stop = struct {
     id: u32,
@@ -63,12 +65,12 @@ pub const Trip = struct {
     walk_to: f64 = 0,
     wait: f64 = 0, // first wait
 
-    fn append(trip: *Trip, l: Line, from: u32, to: u32, prepend: bool) void {
+    fn append(trip: *Trip, l: Line, from: u32, to: u32, prepend: bool, history: ?*const History) void {
         if (from == to) return;
         const i = l.index(from).?;
         const j = l.index(to).?;
-        const ride = l.times[j] - l.times[i] + (if (i > j) l.lap else 0);
-        const pause = l.gap() * 0.5;
+        const ride = if (history) |h| h.duration(l, i, j) else l.times[j] - l.times[i] + (if (i > j) l.lap else 0);
+        const pause = if (history) |h| h.gap(l) * 0.5 else l.gap() * 0.5;
         const transfer_time: f64 = if (trip.line == 0) 0 else change;
         if (trip.line == 0 or prepend) {
             trip.line = l.id;
@@ -609,6 +611,10 @@ pub const Network = struct {
     /// from both ends to their common line, omitting zero-length changes.
     /// After alighting, call transfer(alight, final) for the next leg.
     pub fn transfer(self: *const Network, board: u32, final: u32) ?Trip {
+        return self.estimate(board, final, null);
+    }
+
+    fn estimate(self: *const Network, board: u32, final: u32, history: ?*const History) ?Trip {
         if (board == final) return null;
         const first = self.stop(board) orelse return null;
         const last = self.stop(final) orelse return null;
@@ -623,16 +629,16 @@ pub const Network = struct {
             const l = self.lines[x];
             const r = self.lines[y];
             if (l.depth >= r.depth) {
-                outward.append(l, from, l.hub, false);
+                outward.append(l, from, l.hub, false, history);
                 from = l.hub;
                 x = l.parent orelse return null;
             } else {
-                onward.append(r, r.hub, to, true);
+                onward.append(r, r.hub, to, true, history);
                 to = r.hub;
                 y = r.parent orelse return null;
             }
         }
-        outward.append(self.lines[x], from, to, false);
+        outward.append(self.lines[x], from, to, false, history);
         if (outward.line == 0) {
             outward = onward;
         } else if (onward.line != 0) {
@@ -693,6 +699,12 @@ pub const Network = struct {
     /// Start from graph.origin. Preserve that search so the caller can
     /// immediately request a path to the boarding stop (or walk directly).
     pub fn plan(self: *Network, graph: *Graph, destination: i32, speed: f64) ?Trip {
+        return self.planFor(graph, destination, speed, null, 1, 1.05);
+    }
+
+    /// Timetables use geometric estimates until a real bus completes the
+    /// leg. Count the party and everyone in front of it on this line.
+    pub fn planFor(self: *Network, graph: *Graph, destination: i32, speed: f64, s: ?*const Simulation, group: u8, slack: f64) ?Trip {
         const origin = graph.origin;
         if (self.lines.len == 0 or origin < 0 or destination < 0 or destination == origin or !std.math.isFinite(speed) or speed <= 0) return null;
         const direct = graph.distance(destination);
@@ -704,13 +716,26 @@ pub const Network = struct {
         if (starts[0].id == 0) return null;
         const ends = self.alighting(graph, destination);
         var best: ?Trip = null;
-        var score = if (direct) |walk| @as(f64, @floatFromInt(walk)) * per_cell * 1.05 else std.math.inf(f64);
+        var score = if (direct) |walk| @as(f64, @floatFromInt(walk)) * per_cell * slack else std.math.inf(f64);
         for (starts) |start| {
             if (start.id == 0) break;
             for (ends) |end| {
                 // near() is sorted, so each origin can apply its own walk limit.
                 if (end.id == 0 or end.steps > limit) break;
-                var trip = self.transfer(start.id, end.id) orelse continue;
+                var trip = self.estimate(start.id, end.id, if (s) |state| &state.visits.transit else null) orelse continue;
+                if (s) |state| {
+                    const line_ptr = self.line(trip.line) orelse continue;
+                    var ahead: usize = group;
+                    for (state.ops.rides.items) |ride| {
+                        if (ride.phase != .waiting or ride.board != trip.board or ride.line != trip.line or ride.commuter != null) continue;
+                        if (state.visits.party(ride.party)) |party| ahead += party.size;
+                    }
+                    const wait = state.visits.transit.wait(line_ptr.*, trip.board, ahead);
+                    const extra = wait - trip.wait;
+                    trip.cost += extra;
+                    trip.seconds += extra;
+                    trip.wait = wait;
+                }
                 const walk = @as(f64, @floatFromInt(start.steps + end.steps)) * per_cell;
                 trip.cost += walk;
                 if (trip.cost >= score) continue;

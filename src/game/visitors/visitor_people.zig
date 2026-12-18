@@ -103,21 +103,42 @@ pub fn admit(s: *Simulation, group: *const arrival.Party, sequence: u32) !void {
     s.economy.?.record(entry, &s.events, now, 0);
 }
 
-/// Measure draw in visitors per game second. New arrivals start thinking
-/// on the following tick, after the kernel has indexed their entire group.
 pub fn arrivals(s: *Simulation) !void {
-    if (!s.buildings.open or s.time.tick % HZ != 0) return;
-    const draw = withCards(s, &s.visits.exhibits, null);
-    if (draw.cap == 0) return;
-    const stats = &s.visits.stats;
-    stats.credit = @min(10000, stats.credit + draw.rate);
     var day_guests = s.visits.count();
     for (s.visits.parties.items) |p| {
         if (p.lodging != 0) day_guests -= p.size;
     }
+    return arrive(s, day_guests);
+}
+
+/// Match ParkSim._arrivals: keep the park survey for a second, accrue
+/// its rate every tick, and wait for the entire queued party to fit.
+pub fn arrive(s: *Simulation, current: u32) !void {
+    if (!s.buildings.open or park.world.get().map.gate[0] < 0) {
+        s.visits.forecast = null;
+        return;
+    }
+    const now = s.time.tick;
+    if (s.visits.forecast == null or now -| s.visits.forecast.?.tick >= HZ) {
+        const sample = withCards(s, &s.visits.exhibits, null);
+        s.visits.forecast = .{ .tick = now, .rate = @min(10000, sample.rate), .cap = @min(records.max_guests, sample.cap) };
+    }
+    const draw = s.visits.forecast.?;
+    if (draw.cap == 0) return;
+    const stats = &s.visits.stats;
+    stats.credit = @min(10000, stats.credit + draw.rate * @import("../../integration/clock.zig").TICK);
+    var day_guests = current;
     var rerolls: u8 = 0;
     const data = s.catalog.?.data();
     const market = &s.visits.market;
+    if (market.queued) |idx| {
+        const seats = arrival.kinds[idx].ages.len;
+        if (stats.credit < @as(f64, @floatFromInt(seats))) return;
+        if (seats <= draw.cap and day_guests + seats > draw.cap) {
+            stats.credit = @floatFromInt(seats);
+            return;
+        }
+    }
     const mix = arrival.Mix.at(market, s.time.tick, @import("../economy/economy.zig").dayTicks(data));
     while (stats.sequence < std.math.maxInt(u32)) {
         const seq = stats.sequence + 1;
@@ -265,6 +286,7 @@ fn inputs(s: *const Simulation, p: *const Party, person: *const records.Person, 
 }
 
 fn review(s: *Simulation, p: *const Party, m: *const records.Person, parts: mood.Parts) void {
+    s.visits.purchases.clear(m.handle.index);
     const rating = m.rating;
     const stats = &s.visits.stats;
     stats.departures += 1;
