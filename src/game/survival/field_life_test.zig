@@ -372,3 +372,81 @@ test "field parity scent and torch use the same sight ranges as the owner displa
     try eq(1.82, traveler.seen);
     try eq(1, std.math.hypot(traveler.breeze.x, traveler.breeze.z));
 }
+
+test "field parity cold death drops a full pack, reclaim what fits, take the rest, replace it on a second loss" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    const saved = blk: {
+        defer park.world.shutdown();
+        var s = try field.load(bytes);
+        defer s.deinit();
+        const st = &s.survival;
+        st.life.pack = .{ .wood = 40, .raw = 6, .raw_age = 100, .cooked = 4, .cooked_age = 300, .bandage = 2, .fiber = 20 };
+        st.life.elapsed = 30 * HZ;
+        s.time.tick = 480 * HZ;
+        st.life.cold = 1;
+        st.life.wet = 1;
+        s.owner.health = 0.00001;
+        health.tick(&s);
+        try t.expect(s.owner.dead and st.records.last_cause == .cold);
+        try t.expectEqual(30 * HZ + 1, st.records.longest);
+        try t.expectEqual(40, st.drop.?.bag.wood);
+        try t.expectEqual(20, st.life.pack.fiber);
+        try t.expectEqual(0, st.life.pack.meat());
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(saved);
+    defer park.world.shutdown();
+    var s = try field.load(saved);
+    defer s.deinit();
+    const st = &s.survival;
+    try s.submit(.{ .survival = .respawn });
+    try t.expect(!s.owner.active());
+    const x = st.drop.?.x;
+    const z = st.drop.?.z;
+    try owner.place(&s, x, z, 0);
+    const bag = &st.life.pack;
+    bag.wood = 39;
+    bag.add(.raw, 8, 0);
+    try s.submit(.{ .survival = .use });
+    try t.expectEqual(40, bag.wood);
+    try t.expectEqual(2, bag.cooked);
+    try t.expectEqual(300, bag.cooked_age);
+    try t.expectEqual(39, st.drop.?.bag.wood);
+    try t.expectEqual(2, st.drop.?.bag.cooked);
+    try t.expectEqual(6, st.drop.?.bag.raw);
+    try t.expectEqual(100, st.drop.?.bag.raw_age);
+    bag.remove(.wood, 39);
+    bag.remove(.raw, 8);
+    try s.submit(.{ .survival = .use });
+    try t.expect(st.drop == null);
+    try t.expectEqual(40, bag.wood);
+    try t.expectEqual(10, bag.meat());
+    const i = try hunter(&s);
+    health.bite(&s, i, 1);
+    try t.expect(s.owner.dead and st.records.last_cause == .wildlife);
+    try t.expectEqual(30 * HZ + 1, st.records.longest);
+    try t.expectEqual(2, st.records.deaths);
+    try s.submit(.{ .survival = .respawn });
+    try field.place(&s, 64, 16, 0);
+    bag.wood = 3;
+    health.bite(&s, i, 1);
+    try t.expectEqual(3, st.drop.?.bag.wood);
+    try t.expect(@abs(st.drop.?.z - z) > 8);
+    try t.expectEqual(0, st.drop.?.bag.meat());
+}
+
+test "field parity mission death leaves no supplies or free revive" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    const i = try hunter(&s);
+    s.progress.mode = .mission;
+    s.survival.life.pack.wood = 40;
+    health.bite(&s, i, 1);
+    try t.expect(s.owner.dead and s.survival.drop == null);
+    var e = @import("../simulation/events.zig").Event{ .kind = .survival_action, .tick = 0 };
+    try t.expectError(error.MissionOver, health.revive(&s, &e));
+}

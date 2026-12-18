@@ -217,3 +217,93 @@ test "field parity a saved thrust can still miss or be stowed without advancing 
         try t.expectEqual(0, s.time.tick);
     }
 }
+
+const Shot = @import("../wildlife/wild_shot.zig").Shot;
+
+test "field parity bullet zero at 100 m, air limit, first moving stock and land and water impacts" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    s.time.tick = 11;
+    const p = &s.owner;
+    const line = target.Line{ .origin = .{ p.x, 100, p.z }, .dir = .{ 0, 0, 1 } };
+    var rifle = Shot.launch(line, false);
+    const fly = (100.0 - 0.6) / rifle.velocity[2];
+    try t.expectApproxEqAbs(100, rifle.position[1] + fly * rifle.velocity[1] - 4.9 * fly * fly, 0.002);
+    try t.expect(!rifle.step(&s, false));
+    try t.expectApproxEqAbs(55.26665, rifle.position[2] - p.z, 0.0001);
+    try t.expect(!rifle.step(&s, false));
+    try t.expect(rifle.position[2] - p.z > 100 and rifle.position[1] < 100);
+    const up = target.Line{ .origin = line.origin, .dir = .{ 0, 1, 0 } };
+    var sky = Shot.launch(up, false);
+    for (0..12) |_| try t.expect(!sky.step(&s, false));
+    try t.expectApproxEqAbs(700 - 0.6 - 820 * 0.8 + 4.9 * 0.8 * 0.8, sky.remaining, 0.001);
+    try t.expect(sky.step(&s, false));
+    try t.expectEqual(0, s.survival.gear.impact.tick);
+    var dart = Shot.launch(up, true);
+    for (0..23) |_| try t.expect(!dart.step(&s, true));
+    try t.expect(dart.step(&s, true));
+    const m = &park.world.get().map;
+    for ([_]i64{ 64, 4 }, [_]i64{ 7, 4 }, [_]bool{ false, true }) |x, z, water| {
+        const ground = m.cellCenter(x, z);
+        var shot = Shot.launch(.{ .origin = .{ ground.x, @max(m.water_level, m.heightAt(ground.x, ground.z)) + 2.5, ground.z }, .dir = .{ 0, -1, 0 } }, false);
+        s.time.tick += 1;
+        try t.expect(shot.step(&s, false));
+        const at = s.survival.gear.impact;
+        try t.expectEqual(s.time.tick, at.tick);
+        try t.expectEqual(water, at.water);
+        try t.expect(@abs(at.x - ground.x) < 0.01);
+    }
+    for (0..2) |i| {
+        try s.submit(.{ .wildlife = .{ .livestock = .{ .kind = .goat, .x = 64, .z = @intCast(9 + i) } } });
+        const goat = s.population.?.herd.kernel.stockRow(i);
+        goat.x = p.x + 2;
+        goat.z = p.z + (if (i == 0) @as(f64, 86) else 68);
+        goat.y = 99.5;
+    }
+    var moving = Shot.launch(line, false);
+    try t.expect(!moving.step(&s, false));
+    const kernel = s.population.?.herd.kernel;
+    kernel.stockRow(0).x = p.x;
+    kernel.stockRow(1).x = p.x;
+    try t.expect(moving.step(&s, false));
+    try t.expect(!kernel.stockRow(0).has(park.animals.SF.SF_DEAD));
+    try t.expect(kernel.stockRow(1).has(park.animals.SF.SF_DEAD));
+    try t.expectEqual(1, s.survival.gear.current.stock);
+}
+
+test "field parity live recoil, muzzle flash and hit versus kill durations" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    var fx = @import("../../presentation/aim_fx.zig").State{};
+    var e: events.Event = .{ .kind = .survival_action, .tick = 1, .detail = "rifle" };
+    fx.onEvent(&s, e);
+    try t.expectEqual(@as(f32, 0.035), fx.recoil);
+    try t.expect(fx.flash > 0);
+    fx.step(0.11, true);
+    try t.expectEqual(0, fx.flash);
+    try t.expect(fx.recoil > 0);
+    fx.step(0.3, true);
+    try t.expectEqual(0, fx.recoil);
+    fx.onEvent(&s, e);
+    try t.expectEqual(@as(f32, 0.02), fx.recoil);
+    e.detail = "dart";
+    fx.onEvent(&s, e);
+    try t.expectEqual(@as(f32, 0.01), fx.recoil);
+    for ([_][]const u8{ "game_hit", "game_down", "game_head" }, 0..) |detail, i| {
+        e.detail = detail;
+        fx.onEvent(&s, e);
+        try t.expectEqual(i > 0, fx.contact.kill);
+        try t.expectEqual(i == 2, fx.contact.head);
+        const duration: f32 = if (i == 0) 0.35 else 0.7;
+        fx.step(duration - 0.01, false);
+        try t.expect(fx.contact.left > 0);
+        fx.step(0.011, false);
+        try t.expectEqual(0, fx.contact.left);
+    }
+}

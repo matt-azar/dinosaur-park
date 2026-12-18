@@ -772,9 +772,9 @@ test "Clay centers the rifle reticle, preserves the light keyline and eases move
     sight(&ui, &s, &orbit);
     const resting = q.hip_gap;
     try t.expectApproxEqAbs(0.5 * @tan(@as(f32, 0.05)) / @tan(@as(f32, 35) * std.math.pi / 180), resting, 1e-6);
-    for ([_]f32{ 1, 1.5, 0.88 }) |scale| {
+    for ([_]f32{ 1, 1.5, 0.88, 2 }, [_]f32{ 1365, 1920, 960, 3840 }, [_]f32{ 769, 1080, 540, 2160 }) |scale, width, height| {
         ui.scale = scale;
-        const c = Canvas{ .mesh = &mesh, .ui = &ui, .width = 1365 / scale, .height = 769 / scale };
+        const c = Canvas{ .mesh = &mesh, .ui = &ui, .width = width / scale, .height = height / scale };
         mesh.clear();
         try reticle(c, &s);
         const vertices = mesh.vertices.items;
@@ -785,11 +785,11 @@ test "Clay centers the rifle reticle, preserves the light keyline and eases move
             try t.expectApproxEqAbs(0, a.pos[0] + b.pos[0], 1e-6);
             try t.expectApproxEqAbs(0, a.pos[1] + b.pos[1], 1e-6);
             const dot = @round(2 * scale) + @as(f32, if (layer == 0) 2 else 0);
-            try t.expectApproxEqAbs(dot, (b.pos[0] - a.pos[0]) * 1365 * 0.5, 0.001);
+            try t.expectApproxEqAbs(dot, (b.pos[0] - a.pos[0]) * width * 0.5, 0.001);
             try t.expectApproxEqAbs(@as(f32, if (layer == 0) 1.0 else 5.0 / 255.0), a.color[0], 1e-6);
             try t.expectEqual(@as(f32, if (layer == 0) 0.28 else 0.95), a.normal[0]);
         }
-        try t.expectApproxEqAbs(769 * resting, vertices[30].pos[0] * 1365 * 0.5, 0.001);
+        try t.expectApproxEqAbs(height * resting, vertices[30].pos[0] * width * 0.5, 0.001);
     }
     s.owner.speed = 2;
     frame(&ui, &s, 1.0 / 60.0);
