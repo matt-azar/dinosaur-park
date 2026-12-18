@@ -71,7 +71,9 @@
     "src/ui/management/save_dialog.zig",
     "src/ui/management/loading_tips.zig",
     "src/web/sdl.zig",
-    "src/tests/save_comparison_test.zig"
+    "src/tests/save_comparison_test.zig",
+    "src/saves/name_order.zig",
+    "src/saves/title_case.zig"
   ],
   "risk": "graphics",
   "next": "Recheck remaining flagged differences, expand the journeys with desktop and web play, then independently review the pinned results.",
