@@ -73,11 +73,15 @@ comptime {
     std.debug.assert(@sizeOf(Vec4) == 16 and @sizeOf(Mat4) == 4 * @sizeOf(Vec4));
 }
 
-const Pass = enum { solid, glass, shadow };
+const Pass = enum { solid, canopy, glass, shadow };
 fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: sdl.SDL_GPUSampleCount) !*Pipeline {
     const glass = pass == .glass;
     const depth_only = pass == .shadow;
-    const fragment: []const u8 = if (depth_only) &sdl.shadow_fragment else &sdl.model_fragment;
+    const fragment: []const u8 = switch (pass) {
+        .shadow => &sdl.shadow_fragment,
+        .canopy => &sdl.canopy_fragment,
+        .solid, .glass => &sdl.model_fragment,
+    };
     const vs = sdl.SDL_CreateGPUShader(device, &.{
         .code = &sdl.model_vertex,
         .code_size = sdl.model_vertex.len,
@@ -94,8 +98,8 @@ fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: 
         .entrypoint = platform.entrypoint,
         .format = platform.shader_format,
         .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
-        .num_samplers = if (depth_only) 1 else 4,
-        .num_uniform_buffers = if (depth_only) 1 else 3,
+        .num_samplers = if (depth_only or pass == .canopy) 1 else 4,
+        .num_uniform_buffers = if (depth_only) 1 else if (pass == .canopy) 2 else 3,
     }) orelse return failure("Model fragment shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, fs);
 
@@ -160,6 +164,7 @@ pub const Group = struct {
     vertices: Buffer = .{},
     indices: Buffer = .{},
     surfaces: []Surface,
+    canopy: bool = false,
     ranges: [2]Range = @splat(.{}),
     // Only fixed scenery can extend into view from outside the frustum.
     offscreen: std.ArrayList(Instance) = .empty,
@@ -180,6 +185,8 @@ pub const Batch = struct {
     allocator: Allocator,
     device: *Device,
     solid: *Pipeline,
+    canopy: ?*Pipeline = null,
+    use_canopy: bool = false,
     glass: *Pipeline,
     caster: *Pipeline,
     samples: sdl.SDL_GPUSampleCount = sdl.SDL_GPU_SAMPLECOUNT_1,
@@ -267,6 +274,7 @@ pub const Batch = struct {
         self.bones.deinit(a);
         sdl.SDL_ReleaseGPUSampler(self.device, self.shadow.sampler);
         if (self.shadow.texture) |old| sdl.SDL_ReleaseGPUTexture(self.device, old);
+        if (self.canopy) |p| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, p);
         sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.caster);
         sdl.SDL_ReleaseGPUSampler(self.device, self.sampler);
         sdl.SDL_ReleaseGPUSampler(self.device, self.clamped);
@@ -276,7 +284,12 @@ pub const Batch = struct {
 
     /// Color and depth in the park pass must agree. The sun has its own
     /// single-sample depth target, independent of the view.
-    pub fn setSamples(self: *Batch, color: Format, depth: Format, samples: sdl.SDL_GPUSampleCount) !void {
+    pub fn configure(self: *Batch, color: Format, depth: Format, samples: sdl.SDL_GPUSampleCount, low_canopy: bool) !void {
+        if (low_canopy and self.canopy == null) {
+            std.debug.assert(samples == sdl.SDL_GPU_SAMPLECOUNT_1);
+            self.canopy = try pipeline(self.device, color, depth, .canopy, samples);
+        }
+        self.use_canopy = low_canopy;
         if (self.samples == samples) return;
         const solid = try pipeline(self.device, color, depth, .solid, samples);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, solid);
@@ -489,6 +502,7 @@ pub const Batch = struct {
 
     pub fn draw(self: *Batch, cmd: *Commands, pass: *sdl.SDL_GPURenderPass, camera: Camera) void {
         self.drawPass(cmd, pass, camera, .solid);
+        if (self.use_canopy) self.drawPass(cmd, pass, camera, .canopy);
         self.drawPass(cmd, pass, camera, .glass);
     }
 
@@ -496,19 +510,24 @@ pub const Batch = struct {
         if (self.visible.items.len == 0) return;
         const storage = [_]?*sdl.SDL_GPUBuffer{ self.instances.gpu, self.matrices.gpu };
         const glass = mode == .glass;
+        const canopy = mode == .canopy;
         const shadow = mode == .shadow;
         sdl.SDL_BindGPUGraphicsPipeline(pass, switch (mode) {
             .solid => self.solid,
+            .canopy => self.canopy.?,
             .glass => self.glass,
             .shadow => self.caster,
         });
         if (!shadow) {
-            self.receive(cmd, pass, 3, 1);
-            sdl.SDL_PushGPUFragmentUniformData(cmd, 2, &camera.lights, @sizeOf(types.Lights));
+            if (!canopy) self.receive(cmd, pass, 3, 1);
+            sdl.SDL_PushGPUFragmentUniformData(cmd, if (canopy) 1 else 2, &camera.lights, @sizeOf(types.Lights));
         }
         sdl.SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, storage.len);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
         for (self.groups.items) |g| for (&g.ranges, 0..) |*range, lod| {
+            // Draw reduced crowns together, after opaque scenery has
+            // written depth and before any transparent surfaces.
+            if (!shadow and (self.use_canopy and g.canopy) != canopy) continue;
             const extra: u32 = if (shadow and lod == 0) @intCast(g.offscreen.items.len) else 0;
             const count: u32 = if (shadow) range.casters + extra else @intCast(range.placements.items.len);
             if (count == 0) continue;
@@ -522,7 +541,7 @@ pub const Batch = struct {
                     sdl.SDL_BindGPUIndexBuffer(pass, &.{ .buffer = g.indices.gpu }, sdl.SDL_GPU_INDEXELEMENTSIZE_32BIT);
                     bound = true;
                 }
-                sdl.SDL_BindGPUFragmentSamplers(pass, 0, &surface.textures, if (shadow) 1 else surface.textures.len);
+                sdl.SDL_BindGPUFragmentSamplers(pass, 0, &surface.textures, if (shadow or canopy) 1 else surface.textures.len);
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &surface.params, @sizeOf(Params));
                 sdl.SDL_DrawGPUIndexedPrimitives(pass, surface.count[lod], count, surface.first[lod], 0, 0);
                 self.calls += 1;

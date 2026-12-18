@@ -19,5 +19,10 @@
     "src/presentation/models.zig",
     "docs/perf/mjapc-showcase.md"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Verify canopy layers, compare shader bindings, captures and repeated timing, independent review.",
+  "checkpoint": {
+    "revision": "a1bc6f6b90eb416b474036f5ea6ac4da40452313",
+    "checks": "Low terrain on Intel UHD at 941x1030, 706x773 scene. Two 10s opening runs 27.0/27.7 FPS vs 21.3 control. Seven matched Low images within 0.000003 normalized RMS. Preset switch lake sequence matched. 1x and 4x live sweeps and walks."
+  }
 }

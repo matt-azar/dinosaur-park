@@ -115,6 +115,140 @@ pub fn reduce(arena: std.mem.Allocator, model: data.Model) !?data.Model {
     };
 }
 
+// At a few dozen pixels per tree collapse adjacent depth slices in
+// pairs. Each axis retains a front and a back, including the top view.
+// Preserve the cutouts of both layers rather than dropping thin boughs.
+const Image = @import("../core/assets/png.zig").Image;
+pub const Cluster = struct {
+    mesh: data.Model,
+    image: Image,
+    // At a distance the same cropped paint needs just the outer corners.
+    quads: []const u32,
+};
+
+fn mixVertex(a: data.Vertex, b: data.Vertex, amount: f32) data.Vertex {
+    var result = a;
+    inline for (.{ "position", "normal", "color", "uv" }) |attr| {
+        for (&@field(result, attr), @field(b, attr)) |*value, other| {
+            value.* = std.math.lerp(value.*, other, amount);
+        }
+    }
+    return result;
+}
+
+// The reduced grid has two intervals on each axis. Crop its borders
+// in texture space, carrying depth and painted lighting along with UV.
+fn gridVertex(sheet: []const data.Vertex, u: f32, v: f32) data.Vertex {
+    const x: usize = @intFromBool(u > 0.5);
+    const y: usize = @intFromBool(v > 0.5);
+    const i = x + 3 * y;
+    const dx = 2 * u - @as(f32, @floatFromInt(x));
+    const dy = 2 * v - @as(f32, @floatFromInt(y));
+    const lo = mixVertex(sheet[i], sheet[i + 1], dx);
+    const hi = mixVertex(sheet[i + 3], sheet[i + 4], dx);
+    return mixVertex(lo, hi, dy);
+}
+
+pub fn cluster(arena: std.mem.Allocator, reduced: data.Model, atlas: Image) !?Cluster {
+    // Only the authored 4 by 3 layout has matching projections in each
+    // row. A custom asset can always keep the normal reduced mesh.
+    const side = atlas.width / 4;
+    if (side < 16 or side * 4 != atlas.width or side * 3 != atlas.height) return null;
+    if (reduced.surfaces.len != 1 or reduced.vertices.len % 9 != 0 or reduced.vertices.len > 12 * 9) return null;
+    const surface = reduced.surfaces[0];
+    if (surface.alpha_mode != .MASK or surface.first != 0 or surface.count != reduced.indices.len or
+        surface.normal != null or surface.orm != null or surface.property("park_finish") == 1) return null;
+    if (atlas.width > 8192 or atlas.pixels.len != atlas.width * atlas.height * 4) return null;
+    var sheets: [12]?[]const data.Vertex = @splat(null);
+    var start: usize = 0;
+    while (start < reduced.vertices.len) : (start += 9) {
+        const grid = reduced.vertices[start..][0..9];
+        const uv = grid[4].uv;
+        if (!(uv[0] >= 0 and uv[0] < 1 and uv[1] >= 0 and uv[1] < 1)) return null;
+        const col: usize = @intFromFloat(uv[0] * 4);
+        const row: usize = @intFromFloat(uv[1] * 3);
+        const slot = &sheets[row * 4 + col];
+        if (slot.* != null) return null;
+        // The generator insets the UV edges by 2.5 texels. Reject
+        // mirrored, rotated and unrelated custom grids.
+        for (grid, 0..) |vertex, i| {
+            const u = vertex.uv[0] * 4 - @as(f32, @floatFromInt(col));
+            const v = vertex.uv[1] * 3 - @as(f32, @floatFromInt(row));
+            const x = @as(f32, @floatFromInt(i % 3)) * 0.5;
+            const y = @as(f32, @floatFromInt(i / 3)) * 0.5;
+            if (!(u >= 0 and u <= 1 and v >= 0 and v <= 1 and @abs(u - x) < 0.17 and @abs(v - (1 - y)) < 0.17)) return null;
+        }
+        slot.* = grid;
+    }
+    const width = atlas.width / 2;
+    const pixels = try arena.alloc(u8, width * atlas.height * 4);
+    @memset(pixels, 0);
+    const vertices = try arena.alloc(data.Vertex, 6 * 9);
+    const indices = try arena.alloc(u32, 6 * 24);
+    const quads = try arena.alloc(u32, 6 * 6);
+    var used: u32 = 0;
+    var count: u32 = 0;
+    const tile: f32 = @floatFromInt(side);
+    for (0..6) |pair| {
+        const row = pair / 2;
+        const col = pair % 2;
+        // Use the inner grid to anchor the stem. From above keep the
+        // highest occupied sheet, so the tip stays above the uprights.
+        const inner = if (row == 2) 1 else 1 - col;
+        const index = if (sheets[2 * pair + inner] != null) 2 * pair + inner else 2 * pair + 1 - inner;
+        const sheet = sheets[index] orelse continue;
+        var left: usize = side;
+        var right: usize = 0;
+        var top: usize = side;
+        var bottom: usize = 0;
+        for (0..side) |y| {
+            const line = row * side + y;
+            const src = (line * atlas.width + col * 2 * side) * 4;
+            const dst = (line * width + col * side) * 4;
+            for (0..side) |x| {
+                const a = atlas.pixels[src + x * 4 ..][0..4];
+                const b = atlas.pixels[src + (side + x) * 4 ..][0..4];
+                // Prefer the outside paint on ties. Keep RGB in the
+                // transparent gutter for mipmaps and filtered edges.
+                const pixel = if (a[3] > b[3] or (a[3] == b[3] and col == 0)) a else b;
+                pixels[dst + x * 4 ..][0..4].* = pixel.*;
+                if (pixel[3] == 0) continue;
+                left = @min(left, x);
+                right = @max(right, x + 1);
+                top = @min(top, y);
+                bottom = @max(bottom, y + 1);
+            }
+        }
+        if (left == side) continue;
+        const u_min = @as(f32, @floatFromInt(left -| 4)) / tile;
+        const u_max = @as(f32, @floatFromInt(@min(side, right + 4))) / tile;
+        const v_min = 1 - @as(f32, @floatFromInt(@min(side, bottom + 4))) / tile;
+        const v_max = 1 - @as(f32, @floatFromInt(top -| 4)) / tile;
+        const us = [_]f32{ u_min, (u_min + u_max) * 0.5, u_max };
+        const vs = [_]f32{ v_min, (v_min + v_max) * 0.5, v_max };
+        for (vs, 0..) |v, j| for (us, 0..) |u, i| {
+            var vertex = gridVertex(sheet, u, v);
+            vertex.uv[0] = 2 * vertex.uv[0] - 0.5 * @as(f32, @floatFromInt(index % 4 - col));
+            vertices[used + j * 3 + i] = vertex;
+        };
+        quads[count / 4 ..][0..6].* = .{ used, used + 6, used + 2, used + 2, used + 6, used + 8 };
+        for ([_]u32{ 0, 1, 3, 4 }) |offset| {
+            const a = used + offset;
+            indices[count..][0..6].* = .{ a, a + 3, a + 1, a + 1, a + 3, a + 4 };
+            count += 6;
+        }
+        used += 9;
+    }
+    if (count == 0 or count >= reduced.indices.len) return null;
+    const surfaces = try arena.dupe(data.Surface, reduced.surfaces);
+    surfaces[0].count = count;
+    return .{
+        .quads = quads[0 .. count / 4],
+        .image = .{ .width = width, .height = atlas.height, .pixels = pixels },
+        .mesh = .{ .vertices = vertices[0..used], .indices = indices[0..count], .surfaces = surfaces, .min = reduced.min, .max = reduced.max },
+    };
+}
+
 test "painted cells in one quadrant share a single distant quad" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -158,4 +292,46 @@ test "canopy diagonal follows the bent sheet and shares the mid level paint" {
     try std.testing.expect(tree.vertices[0].color[1] < tree.vertices[24].color[1]);
     try std.testing.expectEqual(@as(f32, 1), tree.vertices[12].color[3]);
     try std.testing.expectEqual(@as(data.Vec4, @splat(1)), sheet[12].color);
+}
+
+test "merging adjacent layers retains thin cutouts and crops both index levels" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var sheets: [18]data.Vertex = undefined;
+    for (&sheets, 0..) |*vertex, i| {
+        const col: f32 = @floatFromInt(i / 9);
+        const x = 0.5 * @as(f32, @floatFromInt(i % 3));
+        const y = 0.5 * @as(f32, @floatFromInt(i / 3 % 3));
+        vertex.* = .{ .position = .{ x, y, col }, .normal = .{ 0, 0, 1 }, .uv = .{ (col + x) / 4, (1 - y) / 3 } };
+    }
+    const indices: [48]u32 = @splat(0);
+    const model = data.Model{
+        .min = @splat(0),
+        .max = @splat(1),
+        .vertices = &sheets,
+        .indices = &indices,
+        .surfaces = &.{.{ .first = 0, .count = indices.len, .alpha_mode = .MASK }},
+    };
+    var pixels: [128 * 96 * 4]u8 = @splat(0);
+    const a = (12 * 128 + 10) * 4;
+    const b = (18 * 128 + 21) * 4;
+    pixels[a..][0..4].* = .{ 12, 80, 14, 255 };
+    pixels[a + 32 * 4 ..][0..4].* = .{ 60, 14, 12, 96 };
+    pixels[b + 32 * 4 ..][0..4].* = .{ 22, 83, 13, 164 };
+    const image = Image{ .width = 128, .height = 96, .pixels = &pixels };
+    const result = (try cluster(arena.allocator(), model, image)).?;
+    try std.testing.expectEqual(@as(u32, 64), result.image.width);
+    try std.testing.expectEqual(pixels[a..][0..4].*, result.image.pixels[(12 * 64 + 10) * 4 ..][0..4].*);
+    try std.testing.expectEqual(pixels[b + 32 * 4 ..][0..4].*, result.image.pixels[(18 * 64 + 21) * 4 ..][0..4].*);
+    try std.testing.expectEqual(@as(u8, 0), result.image.pixels[(13 * 64 + 11) * 4 + 3]);
+    try std.testing.expectEqual(@as(usize, 9), result.mesh.vertices.len);
+    try std.testing.expectEqual(@as(usize, 24), result.mesh.indices.len);
+    try std.testing.expectEqualSlices(u32, &.{ 0, 6, 2, 2, 6, 8 }, result.quads);
+    for (result.mesh.indices) |i| try std.testing.expect(i < result.mesh.vertices.len);
+    const first = result.mesh.vertices[0];
+    try std.testing.expectEqual(@as(f32, 6.0 / 32.0), first.position[0]);
+    try std.testing.expectEqual(@as(f32, 6.0 / 64.0), first.uv[0]);
+    try std.testing.expectEqual(@as(f32, 1), first.position[2]);
+    sheets[0].uv[0] = 0.4;
+    try std.testing.expect(try cluster(arena.allocator(), model, image) == null);
 }

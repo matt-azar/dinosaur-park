@@ -11,7 +11,12 @@ const player = @import("animation/owner_rig.zig");
 const Owner = @import("../game/player/owner.zig").State;
 const people = @import("people.zig");
 const places = @import("places.zig");
-const TreeBake = @import("near_trees.zig").Bake;
+const trees = @import("distant_trees.zig");
+const TreeBake = struct {
+    near: @import("near_trees.zig").Bake,
+    reduced: data.Model,
+    cluster: ?trees.Cluster = null,
+};
 const wheels = @import("vehicle_wheels.zig");
 const scenery = @import("scenery.zig");
 const distant_scenery = @import("distant_scenery.zig");
@@ -98,6 +103,7 @@ const Asset = struct {
     chassis: ?wheels.Fit = null,
     close_tree: ?*draw.Group = null,
     distant_tree: ?*draw.Group = null,
+    cluster: ?*draw.Group = null,
     scenery_error_m: f32 = 0,
     rig: ?*const dino.Rig = null,
     owner_rig: ?*const player.Rig = null,
@@ -108,6 +114,8 @@ const Fixed = struct {
     asset: *const Asset,
     distant: bool = false,
     close: bool = false,
+    clustered: bool = false,
+    flat: bool = false,
     instance: draw.Instance,
     sphere: bounds.Sphere,
     foliage: ?bounds.Foliage,
@@ -116,6 +124,11 @@ const Fixed = struct {
         if (self.foliage) |tree| {
             if (self.asset.distant_tree) |far| {
                 self.distant = tree.distant(view, self.sphere.center, self.distant);
+                if (self.asset.cluster) |cluster| {
+                    self.clustered = self.distant and tree.clustered(view, self.sphere.center, self.clustered);
+                    self.flat = self.clustered and tree.flat(view, self.sphere.center, self.flat);
+                    if (self.clustered) return cluster;
+                }
                 if (self.distant) return far;
                 if (self.asset.close_tree) |near| {
                     const range: f32 = (if (view.quality >= 3) @as(f32, 29) else 20) * tree.stagger;
@@ -440,7 +453,10 @@ pub const Library = struct {
             raw.deinit(self.a);
             raw = small;
         }
-        if (tree) |b| try b.build(raw);
+        if (tree) |b| {
+            try b.near.build(raw);
+            if (!@import("builtin").cpu.arch.isWasm()) b.cluster = try trees.cluster(b.near.arena, b.reduced, raw);
+        }
         const tex = try self.batch.texture(raw.width, raw.height, raw.pixels);
         try self.textures.put(self.a, entry.name, tex);
         return tex;
@@ -490,17 +506,20 @@ pub const Library = struct {
         } else null;
         const skin = if (is_person) try self.image(try std.fmt.bufPrint(&buf, "{s}_mask.png", .{key}), null) else null;
         const far = if (std.mem.startsWith(u8, key, "environment/"))
-            try @import("distant_trees.zig").prepare(upload.allocator(), &model)
+            try trees.prepare(upload.allocator(), &model)
         else
             null;
-        var bake = TreeBake{ .arena = upload.allocator(), .name = key, .source = model };
+        var bake: ?TreeBake = if (far) |low| .{
+            .near = .{ .arena = upload.allocator(), .name = key, .source = model },
+            .reduced = low,
+        } else null;
         const maps = try self.a.alloc(draw.Material, model.surfaces.len);
         defer self.a.free(maps);
         for (maps, model.surfaces) |*mat, s| {
             if ((rig != null or owner_rig != null or is_person) and s.albedo == null) return error.MissingAlbedo;
             if ((rig != null or owner_rig != null) and (s.normal == null or s.orm == null)) return error.MissingDetail;
             mat.* = .{
-                .albedo = try self.sibling(key, s.albedo, if (far != null) &bake else null),
+                .albedo = try self.sibling(key, s.albedo, if (bake) |*b| b else null),
                 .normal = try self.sibling(key, s.normal, null),
                 .orm = try self.sibling(key, s.orm, null),
                 .skin = skin,
@@ -517,8 +536,23 @@ pub const Library = struct {
             .owner_rig = owner_rig,
             .person = if (is_person) people.Rig.init(&model) else .{},
         };
-        if (far) |*low| asset.distant_tree = try self.batch.model(low, maps);
-        if (bake.close) |*near| asset.close_tree = try self.batch.model(near, maps);
+        if (bake) |*b| {
+            const reduced = try self.batch.model(&b.reduced, maps);
+            asset.distant_tree = reduced;
+            if (b.near.close) |*near| asset.close_tree = try self.batch.model(near, maps);
+            if (b.cluster) |*cluster| {
+                const image_data = cluster.image;
+                const albedo = try self.batch.texture(image_data.width, image_data.height, image_data.pixels);
+                const group = try self.batch.modelWithLevel(&cluster.mesh, &.{.{ .albedo = albedo }}, .{
+                    .error_m = 0,
+                    .counts = &.{@intCast(cluster.quads.len)},
+                    .indices = cluster.quads,
+                });
+                group.canopy = true;
+                reduced.canopy = true;
+                asset.cluster = group;
+            }
+        }
         return asset;
     }
 
@@ -628,6 +662,8 @@ pub const Library = struct {
         for (self.fixed.items) |*obj| {
             obj.distant = false;
             obj.close = false;
+            obj.clustered = false;
+            obj.flat = false;
         }
         self.titan = .{ .generation = 0, .last = 0 };
         self.clearHerd();
@@ -717,7 +753,8 @@ pub const Library = struct {
             }
             const error_m = obj.asset.scenery_error_m;
             if (error_m > 0) obj.distant = distant_scenery.distant(&self.view, obj.sphere, error_m, obj.distant);
-            try self.batch.place(group, instance, obj.sphere, error_m > 0 and obj.distant);
+            const coarse = if (group == obj.asset.cluster) obj.flat else error_m > 0 and obj.distant;
+            try self.batch.place(group, instance, obj.sphere, coarse);
         }
         self.actor_start = self.batch.triangles;
     }

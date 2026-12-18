@@ -533,7 +533,7 @@ const Desktop = struct {
             mode = if (low) .low_ground else .ground;
             const slot = if (low) &self.low_ground else &self.ground;
             if (slot.* == null) slot.* = try makePipeline(self.device, self.color_format, self.depth_format, mode, frame.view.samples);
-            try batch.setSamples(self.color_format, self.depth_format, frame.view.samples);
+            try batch.configure(self.color_format, self.depth_format, frame.view.samples, low and settings.quality == 0);
             try batch.upload(cmd);
             try batch.cast(cmd, camera);
         }

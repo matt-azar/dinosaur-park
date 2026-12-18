@@ -2,10 +2,18 @@
 #extension GL_GOOGLE_include_directive : require
 #include "people.frag.glsl"
 #include "browse.glsl"
+#ifdef LOW_CANOPY
+// Reduced tree groups share one masked albedo, with single-sample
+// coverage and no shadow map. Keep the same browse, wind and light.
+#define LAMP_SLOT 1
+const uint kind = 3u;
+#else
+layout(location = 8) flat in uint kind;
 #define SHADOW_TEXTURE 3
 #define SHADOW_UNIFORM 1
 #include "sun.glsl"
 #define LAMP_SLOT 2
+#endif
 #include "lamps.glsl"
 layout(location = 9) flat in vec4 solar;
 layout(location = 10) flat in float warmth;
@@ -22,12 +30,13 @@ layout(location = 4) in vec3 mask;
 layout(location = 5) flat in vec4 look;
 layout(location = 6) flat in vec4 haze;
 layout(location = 7) flat in float fogStart;
-layout(location = 8) flat in uint kind;
 layout(location = 0) out vec4 pixel;
 
 layout(set = 2, binding = 0) uniform sampler2D albedoTex;
+#ifndef LOW_CANOPY
 layout(set = 2, binding = 1) uniform sampler2D detailTex;
 layout(set = 2, binding = 2) uniform sampler2D ormTex;
+#endif
 layout(set = 3, binding = 0, std140) uniform Material {
     vec4 base;
     float cutoff;
@@ -51,7 +60,14 @@ vec3 relief(vec3 n, vec3 tangentNormal) {
 }
 
 void main() {
-#ifndef GL_ES
+#ifdef LOW_CANOPY
+    const float quality = 0.0;
+    const uint finish = 0u;
+#else
+    float quality = field.w;
+    uint finish = material.finish;
+#endif
+#if !defined(GL_ES) && !defined(LOW_CANOPY)
     gl_SampleMask[0] = -1;
 #endif
     // A walker can pass through the lens in a crowd. Clear only
@@ -83,14 +99,19 @@ void main() {
     }
     vec2 footprint = fwidth(uv);
     vec4 dye = texture(albedoTex, uv);
+#ifdef LOW_CANOPY
+    const vec4 detail = vec4(0);
+    const vec3 orm = vec3(1.0, 0.84, 0.0);
+#else
     vec4 detail = texture(detailTex, uv);
     vec3 orm = mix(vec3(1.0, 0.84, 0.0), texture(ormTex, uv).rgb, material.ormAmount);
+#endif
     float alpha = dye.a * paint.a * material.base.a;
     // Carry weak leaf edges across the multisample thresholds below
     // instead of snapping all samples on and off at the cutout line.
     float edge = 0.0;
-#ifndef GL_ES
-    if (kind == 3u && field.w >= 1.5) {
+#if !defined(GL_ES) && !defined(LOW_CANOPY)
+    if (kind == 3u && quality >= 1.5) {
         float band = clamp(fwidth(alpha)*0.53,0.045,0.29);
         edge = 1.0-smoothstep(material.cutoff-band,material.cutoff+band,alpha);
         if (edge >= 1.0) discard;
@@ -106,7 +127,7 @@ void main() {
             fade = max(fade, 1.0 - keep);
         }
         float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-#ifdef GL_ES
+#if defined(GL_ES) || defined(LOW_CANOPY)
         if (threshold < fade) discard;
 #else
         // Thin the canopy a sample at a time. The first bit retains
@@ -124,16 +145,16 @@ void main() {
     vec3 base = dye.rgb;
     if (kind == 3u) {
         browseTree(base, mask, look.xyz);
-        if (field.w > 0.5)
+        if (quality > 0.5)
             base = treePaint(base, mask, dot(toEye,toEye), dye.g > max(dye.r,dye.b)+0.01);
     }
     if (kind == 2u) base = paintPerson(base, mask, detail.rga, look);
     bool indoors = eyeHeight <= -60.0;
     vec3 pigment = paint.rgb * material.base.rgb;
     int layer = kind == 0u ? int(mask.x+0.5) : 0;
-    if (layer != 0) base = surfacePaint(pigment,dye.rgb,layer,uv,footprint,indoors,field.w);
+    if (layer != 0) base = surfacePaint(pigment,dye.rgb,layer,uv,footprint,indoors,quality);
     else base *= pigment;
-    if (material.finish == 2u) {
+    if (finish == 2u) {
         // Use the artist's park_finish flag. Neutralize only the painted
         // architecture, leaving the neighboring furniture and signs alone.
         float value = dot(base, vec3(0.299,0.587,0.114));
@@ -142,15 +163,21 @@ void main() {
     vec3 n = normalize(worldNormal);
     vec3 v = normalize(toEye);
     if ((kind == 3u || kind == 6u) && dot(v,n) < 0.0) n = -n;
+#ifndef LOW_CANOPY
     if (material.normalAmount > 0.0) {
         vec3 tangent = mix(vec3(0,0,1), detail.rgb * 2.0 - 1.0, material.normalAmount);
-        if (kind == 1u && look.x > 0.0 && field.w > 0.5)
+        if (kind == 1u && look.x > 0.0 && quality > 0.5)
             hideScales(base,tangent,uv*look.x,footprint*look.x,orm.g);
         n = relief(n,tangent);
     }
+#endif
     vec3 sun = solar.xyz;
     float facing = max(dot(n, sun), 0.0);
+#ifdef LOW_CANOPY
+    const float exposure = 1.0;
+#else
     float exposure = daylight(toEye, max(0.0, dot(normalize(worldNormal),sun)));
+#endif
     float lit = solar.w * exposure;
     float occlusion = mix(0.35, 1.0, orm.r);
     bool exterior = eyeHeight > -60.0 && fogStart < haze.w;
@@ -160,7 +187,7 @@ void main() {
     if (exterior) {
         bounce = hemisphere(n);
         key = sunlight()*facing*exposure;
-        passing = cloudShade(field.xy,field.z,field.w);
+        passing = cloudShade(field.xy,field.z,quality);
         if (kind == 3u && dye.g > max(dye.r,dye.b)+0.01) {
             // Hold the crown together even when two intersecting sprays
             // face opposite ways. Let low branches keep their cool shade.
@@ -181,7 +208,13 @@ void main() {
         key *= 0.52;
     }
     float roughness = layer == 4 ? 0.46 : max(0.2, orm.g);
+#ifdef LOW_CANOPY
+    // The small crowns retain broad rim light and backlit leaves.
+    // A glossy highlight is narrower than a pixel at this scale.
+    const float spec = 0.0;
+#else
     float spec = pow(max(dot(n,normalize(v+sun)),0.0), mix(160.0, 8.0, roughness * roughness));
+#endif
     vec3 light = (bounce*occlusion + key)*passing + localLight(toEye,n)*occlusion;
     vec3 rgb = base * sqrt(light) + vec3(1.0,0.94,0.77) * lit * spec * (0.015 + 0.18*(1.0-roughness) + orm.b * 0.12);
     if (exterior) {
@@ -194,7 +227,7 @@ void main() {
         float streak = smoothstep(0.79,1.0,sin(dot(uv, vec2(4.4,5.6))));
         rgb += skyFill()*(0.16+sky*(0.46+0.16*streak))*passing;
     }
-    if (material.finish == 1u) {
+    if (finish == 1u) {
         float fresnel = pow(1.0 - min(1.0,abs(dot(n,v))), 3.0);
         vec3 reflection = exterior ? skyGradient(reflect(-v,n),haze.rgb) : haze.rgb;
         rgb = mix(rgb,reflection,0.27+0.5*fresnel);

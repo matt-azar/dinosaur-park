@@ -153,6 +153,20 @@ pub const Foliage = struct {
     /// Spread changes over a band and keep the current mesh for small reversals.
     pub fn distant(self: Foliage, view: *const View, center: Vec, was_far: bool) bool {
         const limit: f32 = if (view.quality < 1) 0.16 else if (view.quality < 2) 0.11 else if (view.quality < 3) 0.075 else 0.05;
+        return self.below(view, center, limit, was_far);
+    }
+
+    // At the Low scene height the merged depth layers take over when
+    // the entire tree spans roughly 70 pixels. Keep each switch stable.
+    pub fn clustered(self: Foliage, view: *const View, center: Vec, was_far: bool) bool {
+        return view.quality < 1 and self.below(view, center, 0.09, was_far);
+    }
+
+    pub fn flat(self: Foliage, view: *const View, center: Vec, was_far: bool) bool {
+        return view.quality < 1 and self.below(view, center, 0.037, was_far);
+    }
+
+    fn below(self: Foliage, view: *const View, center: Vec, limit: f32, was_far: bool) bool {
         const size = view.coverage(.{ .center = center, .radius = @max(self.height * 0.5, self.radius) });
         const hysteresis: f32 = if (was_far) 1.08 else 0.92;
         return size < limit * self.stagger * hysteresis;
@@ -392,4 +406,20 @@ test "distant foliage holds its detail through small camera reversals" {
     try std.testing.expect(tree.distant(&view, @splat(0), true));
     try std.testing.expect(tree.distant(&view, .{ 0, 0, -30 }, false));
     try std.testing.expect(!tree.distant(&view, .{ 0, 0, 30 }, true));
+}
+
+test "Low crowns merge and flatten at separate stable projected sizes" {
+    var view = View{ .planes = undefined, .eye = @splat(0), .focal = 1, .forward = .{ 0, 0, 1 }, .quality = 0, .fog_end = 500 };
+    const tree: Foliage = .{ .base = @splat(0), .height = 8, .radius = 3 };
+    try std.testing.expect(!tree.clustered(&view, .{ 0, 0, 36 }, true));
+    try std.testing.expect(!tree.clustered(&view, .{ 0, 0, 44 }, false));
+    try std.testing.expect(tree.clustered(&view, .{ 0, 0, 44 }, true));
+    try std.testing.expect(tree.clustered(&view, .{ 0, 0, 60 }, false));
+    try std.testing.expect(!tree.flat(&view, .{ 0, 0, 60 }, true));
+    try std.testing.expect(!tree.flat(&view, .{ 0, 0, 108 }, false));
+    try std.testing.expect(tree.flat(&view, .{ 0, 0, 108 }, true));
+    try std.testing.expect(tree.flat(&view, .{ 0, 0, 145 }, false));
+    view.quality = 1;
+    try std.testing.expect(!tree.clustered(&view, .{ 0, 0, 145 }, true));
+    try std.testing.expect(!tree.flat(&view, .{ 0, 0, 145 }, true));
 }
