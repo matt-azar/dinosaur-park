@@ -77,6 +77,11 @@ fn stroke(s: anytype, at: Cell, end: ?Cell) !void {
     }
 }
 fn place(s: anytype, id: []const u8, x: u16, z: u16, turn: u2) !void {
+    try stroke(s, try hold(s, id, x, z, turn), null);
+    if (s.world.buildings.at(s.world.catalog.?.data(), x, z) == null) return error.MissedSite;
+}
+
+fn hold(s: anytype, id: []const u8, x: u16, z: u16, turn: u2) !Cell {
     const data = s.world.catalog.?.data();
     const t = Tools.init(data);
     for (t.choices[0..t.count], 0..) |index, i| {
@@ -88,9 +93,7 @@ fn place(s: anytype, id: []const u8, x: u16, z: u16, turn: u2) !void {
             try s.draw(true);
         }
         const size = @import("../game/buildings/building_site.zig").dimensions(&data.buildings[index], turn);
-        try stroke(s, .{ x + (size[0] - 1) / 2, z + (size[1] - 1) / 2 }, null);
-        if (s.world.buildings.at(data, x, z) == null) return error.MissedSite;
-        return;
+        return .{ x + (size[0] - 1) / 2, z + (size[1] - 1) / 2 };
     }
     print("Not in picker: {s}\n", .{id});
     return error.NoSuchTool;
@@ -227,6 +230,7 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try secondSpecies(s, shot);
     if (opts.save) |path| try s.world.saveTo(init.gpa, init.io, path);
     try management(s, shot);
+    try garage(s, shot);
     try choose(s, palette.findTool(.raise));
     if (s.editor.settings.rectangular) {
         _ = try s.activate(.brush_shape);
@@ -353,4 +357,23 @@ fn management(s: anytype, shot: anytype) !void {
     const giants = second - book.cash;
     if (giants <= 0 or @rem(giants, settings.cost_giant_tree) != 0) return error.GiantCount;
     print("PASS bank, campaign, close and reopen, {d} trees and {d} giants at the quoted prices\n", .{ @divExact(planted, settings.cost_tree), @divExact(giants, settings.cost_giant_tree) });
+}
+
+// A workshop can open with the trucks parked outside. The driveway
+// message must allow a purchase and keep the real construction quote.
+fn garage(s: anytype, shot: anytype) !void {
+    try choose(s, palette.findTool(.fence));
+    try stroke(s, .{ 45, 13 }, .{ 50, 13 });
+    const cell = try hold(s, "maintenance", 45, 10, 0);
+    try aim(s, cell);
+    try s.draw(true);
+    const q = s.ui.quote.last;
+    if (q.reason != null or q.warning == null or q.warning.? != error.GarageBlocked or q.cost != 5000) {
+        print("Workshop with a fenced driveway quoted {any}\n", .{q});
+        return error.GarageQuote;
+    }
+    try s.screen(shot, "driveway");
+    try stroke(s, cell, null);
+    if (s.world.buildings.at(s.world.catalog.?.data(), 45, 10) == null) return error.MissedSite;
+    print("PASS fenced driveway warns and charges the quoted ${d} workshop price\n", .{q.cost});
 }
