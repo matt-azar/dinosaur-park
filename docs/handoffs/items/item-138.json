@@ -1,0 +1,23 @@
+{
+  "title": "Select airborne helicopters and take control",
+  "goal": "Pick a helicopter in flight from park view, fly it manually and keep rescues intact",
+  "accept": "Verify picking above terrain, passenger and job continuity, restart and handback",
+  "rank": 10,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-138.md",
+  "mode": "manual",
+  "owner": "Codex@cloud-42dc",
+  "paths": [
+    "src/view.zig",
+    "src/game/player/owner_ride.zig",
+    "src/presentation/staff.zig",
+    "src/ui/hud/minimap.zig",
+    "src/presentation/walk.zig",
+    "src/game/vehicles/vehicle_manual.zig",
+    "src/game/staff/operation_test.zig",
+    "src/game/staff/dispatch.zig",
+    "docs/engine-changes.md"
+  ],
+  "risk": "simulation"
+}
