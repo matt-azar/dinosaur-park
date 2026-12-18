@@ -3,22 +3,18 @@
   "goal": "Reduce per-frame pixel and distant actor work in populated Low and Medium views",
   "accept": "Check matched 1365x1030 views and ensure HUD, nearby models and higher presets remain intact",
   "rank": 10,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-135.md",
-  "mode": "manual",
-  "owner": "Codex@cloud-f136",
-  "paths": [
-    "src/presentation/models.zig",
-    "src/ui/management/preferences.zig",
-    "src/presentation/distant_scenery.zig",
-    "tools/standalone/art/scenery_lods.py",
-    "data/scenery.dpz",
-    "docs/game-guide.md",
-    "docs/perf/standalone.md",
-    "docs/engine-changes.md",
-    "tools/environment/simplify.py",
-    "src/presentation/dev_console.zig"
-  ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "ba1e2a3ebbb79571f9509f7b63ea6b0f0ee43c35",
+    "checks": "710 Zig tests passed. ReleaseFast matched 11 views including identical High and Ultra images. Low map used 55.6% fewer scene pixels and 12.6% fewer model triangles. Intel frame time unverified."
+  },
+  "review": {
+    "by": "Codex@cloud-scenery-review",
+    "summary": "No blockers. Verified 62 unchanged entries, all 18 crowd limb sets, Low and Custom loading and ten matched views. Mixed street calls rose from 125 to 141. Watch distant bends under extreme poses.",
+    "revision": "ba1e2a3ebbb79571f9509f7b63ea6b0f0ee43c35"
+  },
+  "completed_by": "Codex@cloud-f136"
 }
