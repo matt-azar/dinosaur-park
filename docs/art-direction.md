@@ -210,7 +210,7 @@ Headless at fixed 60 fps with `--showcase --preset=1 --crowd=1000 --framecost=90
 
 ## The order of work for Living Paleoart
 
-The style guide above came first (2026-12-14). The work after it runs as tasks for Codex and Grok Build in `docs/handoffs/assignments.md` (Matt, 2026-12-14: they do the building, Claude coordinates and reviews), each with its own handoff, folded into this file when reviewed. The lead's handoff, with the task list and the fal spend so far, is `docs/handoffs/living-paleoart.md`.
+The style guide above came first (2026-12-14). The work after it runs as tasks in `docs/handoffs/assignments.md`, each with its own handoff, folded into this file when reviewed. The Living Paleoart handoff, with the task list and the fal spend so far, is `docs/handoffs/living-paleoart.md`.
 
 The palette, color grade, core buildings, interface theme and first environment and character passes are in the game. The current priorities are Matt’s named requests and then the lowest grades in [the visual audit](#where-the-look-stands). Check the [art lead’s open list](handoffs/living-paleoart.md#left) before scheduling a follow-up. Additional contact shading, ground haze and the High and Ultra brush filter still need measurements. Check the filter after transparent objects draw.
 

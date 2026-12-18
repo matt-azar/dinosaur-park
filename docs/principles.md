@@ -1,6 +1,6 @@
 # Design principles
 
-Matt, 2026-12-14. How every agent here (Claude, Codex, Grok Build, any other) builds the game. The [shared rules](../AGENTS.md) apply these principles. This file says what they are for, so you can decide the cases no rule covers. It starts from [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md), adapted to a game.
+Matt, 2026-12-14. How every agent here builds the game. The [shared rules](../AGENTS.md) apply these principles. This file says what they are for, so you can decide the cases no rule covers. It starts from [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md), adapted to a game.
 
 **When principles pull apart:** correct first, then what the player sees and feels (frame rate and quality), then simplicity. Never give up performance or quality to make code easier to read. Between frame rate and looks, the targets in `AGENTS.md` decide: meet them, then spend what is left on looks.
 
