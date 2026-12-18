@@ -135,7 +135,7 @@ const Slot = struct {
 
     fn start(bank: *const Bank, c: Cue, pitch: f32) Slot {
         const spec = c.spec();
-        const level = sound.db(spec.level);
+        const level = sound.fixed.get(c).amplitude;
         // Remove sustained rumble from the continuous mono beds without
         // thinning out roars, footsteps, thunder or music.
         const hz: f32 = switch (c) {
@@ -445,4 +445,26 @@ test "sound: the same roar cannot stack, but a second animal remains audible" {
     try t.expectApproxEqAbs(ceiling, out[1], 1e-6);
     m.apply(&bank, f, &queue);
     try t.expectEqual(4, m.played);
+}
+
+test "sound: missing UI clips stay silent and samples follow the UI slider" {
+    var bank: Bank = .{};
+    var m: Mixer = .{};
+    var out: [4]f32 = undefined;
+    const silent: [4]f32 = @splat(0);
+    var queue: Queue = .{};
+    queue.request(.click);
+    var frame: Frame = .{ .settings = .{ .vol_master = 100, .vol_ui = 50, .vol_effects = 0 } };
+    m.apply(&bank, frame, &queue);
+    m.render(&bank, &out);
+    try std.testing.expectEqualSlices(f32, &silent, &out);
+    bank.cues[@backingInt(Cue.ui_click)] = .{ .samples = &.{ 0.5, -0.25 } };
+    m.apply(&bank, frame, &queue);
+    m.render(&bank, &out);
+    const gain = sound.db(-2) * 0.25;
+    try std.testing.expectEqualSlices(f32, &.{ 0.5 * gain, 0.5 * gain, -0.25 * gain, -0.25 * gain }, &out);
+    frame.settings.vol_ui = 0;
+    m.apply(&bank, frame, &queue);
+    m.render(&bank, &out);
+    try std.testing.expectEqualSlices(f32, &silent, &out);
 }

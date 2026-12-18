@@ -190,6 +190,28 @@ pub const Cue = enum {
     }
 };
 
+// Only the asset stem and initial amplitude are fixed. Mixer gain still
+// follows the listener, current settings and individual shot adjustments.
+const Fixed = struct { stem: []const u8, amplitude: f32 };
+pub const fixed = blk: {
+    var rows: std.enums.EnumArray(Cue, Fixed) = undefined;
+    for (std.enums.values(Cue)) |cue| {
+        rows.set(cue, .{ .stem = "sounds/" ++ @tagName(cue), .amplitude = db(cue.spec().level) });
+    }
+    for (std.enums.values(Ui)) |ui| {
+        if (ui.sound().spec().bus != .ui) @compileError("Wrong audio bus for " ++ @tagName(ui));
+    }
+    break :blk rows;
+};
+
+test "fixed cue paths and amplitudes match the asset and mixer conventions" {
+    for (std.enums.values(Cue)) |cue| {
+        var buf: [128]u8 = undefined;
+        try std.testing.expectEqualStrings(try std.fmt.bufPrint(&buf, "sounds/{s}", .{@tagName(cue)}), fixed.get(cue).stem);
+        try std.testing.expectEqual(db(cue.spec().level), fixed.get(cue).amplitude);
+    }
+}
+
 test "shipping slider defaults and independent mute" {
     var cfg = Settings{};
     try std.testing.expect(cfg.valid());

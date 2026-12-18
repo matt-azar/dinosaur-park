@@ -5,7 +5,8 @@ const std = @import("std");
 const builtin = @import("builtin");
 const executable = @import("root");
 const compact = @hasDecl(executable, "compact_audio") and executable.compact_audio;
-const Cue = @import("sound.zig").Cue;
+const sound = @import("sound.zig");
+const Cue = sound.Cue;
 const Allocator = std.mem.Allocator;
 const Text = []const u8;
 
@@ -141,9 +142,7 @@ pub const Bank = struct {
     pub fn load(self: *Bank, reader: *const Decoder) usize {
         var count: usize = 0;
         for (std.enums.values(Cue)) |cue| {
-            var buf: [128]u8 = undefined;
-            const stem = std.fmt.bufPrint(&buf, "sounds/{s}", .{@tagName(cue)}) catch unreachable;
-            self.cues[@backingInt(cue)] = reader.read(stem) catch continue;
+            self.cues[@backingInt(cue)] = reader.read(sound.fixed.get(cue).stem) catch continue;
             count += 1;
         }
         return count;
