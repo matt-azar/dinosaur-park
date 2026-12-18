@@ -67,6 +67,24 @@ pub fn build(b: *std.Build) void {
     const keys = b.addTest(.{ .root_module = unit, .filters = &.{"input diff"} });
     b.step("test-inputdiff", "Compare every key in every player state with Godot 0.3.1").dependOn(&b.addRunArtifact(keys).step);
 
+    // The 0.5.0 trial: the game as a Godot GDExtension drawn by godot/.
+    // No SDL: the browser's event bridge stands in (src/web/sdl.zig).
+    const host = b.createModule(.{
+        .root_source_file = b.path("src/godot.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .pic = true,
+        .imports = &.{
+            .{ .name = "content", .module = content },                                                                                                .{ .name = "park", .module = park },
+            .{ .name = "sdl", .module = b.createModule(.{ .root_source_file = b.path("src/web/sdl.zig"), .target = target, .optimize = optimize }) },
+        },
+    });
+    host.addCSourceFile(.{ .file = b.path("src/ui/clay/layout.c") });
+    const extension = b.addLibrary(.{ .name = "dinopark_host", .linkage = .dynamic, .root_module = host });
+    const place = b.addInstallFileWithDir(extension.getEmittedBin(), .{ .custom = "../godot/bin" }, "libdinopark_host.linux.x86_64.so");
+    b.step("godot", "Build the Godot host library into godot/bin").dependOn(&place.step);
+
     // view.sh prepares bindings and shaders under a content-addressed SDK
     // directory. Keep that optional dependency out of all headless builds.
     if (b.option(std.Build.LazyPath, "viewer-sdk", "Prepared SDL3 and shader directory")) |sdk| {

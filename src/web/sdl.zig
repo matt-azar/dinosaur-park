@@ -159,11 +159,21 @@ var first: usize = 0;
 var last: usize = 0;
 var clipboard: [4096:0]u8 = @splat(0);
 
-extern "browser" fn clock() f64;
-extern "browser" fn focused() bool;
-extern "browser" fn capture(value: bool) void;
-extern "browser" fn copy(text: [*]const u8, len: usize) bool;
-extern "browser" fn chooseFile() void;
+// The page's functions, or the same five from the Godot host (src/godot.zig).
+const godot_host = !@import("builtin").cpu.arch.isWasm() and @hasDecl(@import("root"), "godot_host");
+const host = if (godot_host) @import("root").sdl_host else struct {
+    extern "browser" fn clock() f64;
+    extern "browser" fn focused() bool;
+    extern "browser" fn capture(value: bool) void;
+    extern "browser" fn copy(text: [*]const u8, len: usize) bool;
+    extern "browser" fn chooseFile() void;
+    extern "browser" fn releaseMesh(value: *SDL_GPUBuffer) void;
+};
+const clock = host.clock;
+const focused = host.focused;
+const capture = host.capture;
+const copy = host.copy;
+const chooseFile = host.chooseFile;
 pub fn SDL_GetTicksNS() u64 {
     if (@import("builtin").is_test) return @intCast(std.Io.Clock.awake.now(std.testing.io).toNanoseconds());
     return @intFromFloat(clock() * 1e6);
@@ -317,9 +327,8 @@ test "queued layout pastes and dropped saves retain independent UTF-8 payloads" 
     }
 }
 
-extern "browser" fn releaseMesh(value: *SDL_GPUBuffer) void;
 pub fn SDL_ReleaseGPUBuffer(_: *SDL_GPUDevice, value: *SDL_GPUBuffer) void {
-    releaseMesh(value);
+    host.releaseMesh(value);
 }
 pub fn SDL_ReleaseGPUTransferBuffer(_: *SDL_GPUDevice, _: *SDL_GPUTransferBuffer) void {
     unreachable;

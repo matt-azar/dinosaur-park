@@ -1,0 +1,4 @@
+# Built by `zig build godot`.
+*.so
+*.dll
+*.dylib

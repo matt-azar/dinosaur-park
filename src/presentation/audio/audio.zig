@@ -9,7 +9,7 @@ const mix = @import("mixer.zig");
 const builtin = @import("builtin");
 // Unit tests drive the full scene with the portable input adapter. Use its
 // clock and single-threaded mixer too, unless the test linked native SDL.
-const portable = builtin.cpu.arch.isWasm() or (builtin.is_test and !@hasDecl(@import("sdl"), "SDL_InitSubSystem"));
+const portable = @import("../rendering/host.zig").bridged or (builtin.is_test and !@hasDecl(@import("sdl"), "SDL_InitSubSystem"));
 const sdl = if (portable) @import("../../web/audio.zig") else @import("../platform/audio_device.zig");
 const events = @import("../../game/simulation/events.zig");
 const tips = @import("../../game/advisers/advisers.zig");

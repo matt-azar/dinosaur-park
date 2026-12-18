@@ -330,7 +330,7 @@ const Mesh = struct {
     }
 };
 
-pub const Renderer = if (@import("builtin").cpu.arch.isWasm()) @import("../../web/gpu.zig").Renderer else Desktop;
+pub const Renderer = if (@import("host.zig").bridged) @import("host.zig").Gpu.Renderer else Desktop;
 
 const Desktop = struct {
     stats: DrawStats = .{},

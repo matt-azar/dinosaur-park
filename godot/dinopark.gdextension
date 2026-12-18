@@ -1,0 +1,8 @@
+; The Zig game, built by `zig build godot` (docs/handoffs/godot-trial.md).
+[configuration]
+entry_symbol = "dinopark_host_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+linux.x86_64 = "res://bin/libdinopark_host.linux.x86_64.so"
