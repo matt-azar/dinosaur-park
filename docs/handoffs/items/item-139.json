@@ -1,0 +1,16 @@
+{
+  "title": "Profile Showcase Park on mjapc at Low",
+  "goal": "Identify frame bottlenecks on Intel UHD",
+  "accept": "Measure frame tails, GPU load and component costs on the showcase save",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [
+    "mjapc"
+  ],
+  "handoff": "docs/handoffs/item-139.md",
+  "mode": "manual",
+  "owner": "Codex@mjapc",
+  "paths": [
+    "docs/perf/mjapc-showcase.md"
+  ]
+}
