@@ -404,6 +404,7 @@ pub const Herd = struct {
             return k.giveUp(id, a);
         }
         if (a.state == ST.ST_FLEE) a.state = ST.ST_GRAZE;
+        if (sim and a.state == ST.ST_BUTT) return;
         if (sim and try routines.follow(self, id, a)) return;
         if ((a.thirst > @as(f64, if (sim) 0.3 else 0.55) or a.state == ST.ST_DRINK) and flags & RF.RF_BY_WATER != 0) {
             k.giveUp(id, a);

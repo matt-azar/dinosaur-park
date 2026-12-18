@@ -421,7 +421,7 @@ pub const DinoBatch = struct {
         self.plans[id] = .{};
         k.footwork.items[id] = .{};
         for (k.s_live, 0..) |live, i| {
-            if (live != 0 and self.stock.social[i].defender == id) self.stock.social[i].defender = -1;
+            if (live != 0 and self.stock.social[i].opponent == id and k.stockRow(i).kind == sp.PIG) self.stock.social[i].opponent = -1;
         }
         for (k.d_live, 0..) |live, other| {
             if (live != 0 and k.dinoRow(other).skip == @as(f64, @floatFromInt(id))) k.dinoRow(other).skip = -1;

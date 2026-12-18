@@ -139,6 +139,8 @@ pub fn advance(s: *Sim) !void {
     for (k.s_live, 0..) |live, i| {
         if (live == 0) continue;
         const a = k.stockRow(i);
+        if (a.kind == sp.GOAT and (a.state == an.ST.ST_BUTT or st.social[i].opponent >= 0))
+            @import("stock_bout.zig").step(b, i, s.time.tick);
         if (a.has(SF.SF_DEAD) and !st.social[i].dead) {
             st.social[i].dead = true;
             s.events.emit(.{ .tick = s.time.tick, .kind = .stock_died, .value = @intFromFloat(a.number), .detail = kindName(a) });

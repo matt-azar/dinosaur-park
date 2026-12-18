@@ -358,3 +358,137 @@ test "stock family: both litters need food, nurse, resume after reload and wean 
         }
     }
 }
+
+const bout = @import("stock_bout.zig");
+fn challenge(b: *Batch, hill: bool) !void {
+    const k = b.kernel;
+    for (0..2) |i| {
+        _ = try birth.grown(b, sp.GOAT, 64, @intCast(@as(usize, if (hill) 7 else 48) + i));
+        const billy = k.stockRow(i);
+        billy.put(SF.SF_MALE, true);
+        billy.state = an.ST.ST_GRAZE;
+        billy.band = 1;
+        billy.heading = if (i == 0) 0 else std.math.pi;
+        billy.pheading = billy.heading;
+    }
+    k.buildIndex();
+    var rng = park.rng.at(9999, 1, 3, 2);
+    try testing.expect(bout.offer(b, 0, &rng));
+    try testing.expectEqual(1, b.stock.social[0].opponent);
+    try testing.expectEqual(0, b.stock.social[1].opponent);
+    try testing.expectEqual(0, b.stock.social[0].wins + b.stock.social[1].wins);
+    try testing.expect(b.stock.social[0].rest >= 6 and b.stock.social[0].rest <= 12);
+}
+
+test "stock bout: a pair backs away, charges and stops at horn contact, settles once and cools off" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    try challenge(b, false);
+    const k = b.kernel;
+    const a = k.stockRow(0);
+    const rival = k.stockRow(1);
+    var largest: f64 = 0;
+    var closest: f64 = std.math.inf(f64);
+    var charges: usize = 0;
+    var clashes: usize = 0;
+    var running = false;
+    const rounds: usize = @intFromFloat(b.stock.social[0].rest / 3);
+    while (s.time.tick < 15 * Hz and a.state == an.ST.ST_BUTT) {
+        try s.step();
+        const dist = an.hyp(a.x - rival.x, a.z - rival.z);
+        largest = @max(largest, dist);
+        closest = @min(closest, dist);
+        if (a.has(SF.SF_RUSHING)) {
+            try testing.expect(a.has(SF.SF_HEAD_DOWN) and rival.has(SF.SF_HEAD_DOWN));
+            charges += @intFromBool(!running);
+            running = true;
+        } else if (running) {
+            running = false;
+            if (dist < 1.45 and a.speed == 0 and rival.speed == 0) clashes += 1;
+        }
+    }
+    // Both walkers stop within half a metre of the 3.8 m stance.
+    try testing.expect(largest > 2.7 and closest < 1.45 and closest > 0.25);
+    try testing.expectEqual(rounds, charges);
+    try testing.expectEqual(rounds, clashes);
+    try testing.expectEqual(1, b.stock.social[0].wins + b.stock.social[1].wins);
+    try testing.expect(b.stock.social[0].tussle_cool > 160 and b.stock.social[1].tussle_cool > 160);
+    try testing.expect(b.stock.social[0].opponent == -1 and b.stock.social[1].opponent == -1);
+    var rng = park.rng.at(100, 1, 2, 3);
+    try testing.expect(!bout.offer(b, 0, &rng));
+}
+
+test "stock bout: a mid-charge save resumes with the same partner, an alarm cancels and old solo poses clear" {
+    var p = try Scene.init(false);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    try challenge(b, true);
+    for (0..3 * Hz) |_| {
+        try s.step();
+        if (b.kernel.stockRow(0).has(SF.SF_RUSHING)) break;
+    } else return error.MissedCharge;
+    const remaining = b.stock.social[1].rest;
+    try p.reload();
+    const k = b.kernel;
+    try testing.expect(k.stockRow(0).has(SF.SF_RUSHING));
+    try testing.expectEqual(remaining, b.stock.social[1].rest);
+    try testing.expectEqual(1, b.stock.social[0].opponent);
+    try testing.expectEqual(0, b.stock.social[1].opponent);
+    k.stockRow(0).scare_t = 2;
+    try s.step();
+    for (0..2) |i| {
+        try testing.expect(k.stockRow(i).state != an.ST.ST_BUTT and !k.stockRow(i).has(SF.SF_RUSHING));
+        try testing.expectEqual(0, b.stock.social[i].wins);
+        try testing.expectEqual(-1, b.stock.social[i].opponent);
+    }
+    // Earlier saves could store an unpaired three-second pose.
+    k.stockRow(1).state = an.ST.ST_BUTT;
+    b.stock.social[1].rest = 3;
+    try p.reload();
+    try s.step();
+    try testing.expect(b.kernel.stockRow(1).state != an.ST.ST_BUTT);
+    try testing.expectEqual(0, b.stock.social[1].rest);
+}
+
+test "stock bout: removal distinguishes a goat rival from a pig's attacker with the same row" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    try challenge(b, false);
+    const hunter_id = try p.founder("deinonychus", 52, 54, null);
+    try testing.expectEqual(0, hunter_id.index);
+    _ = try birth.grown(b, sp.PIG, 53, 54);
+    b.stock.social[2].opponent = 0;
+    try b.remove(0);
+    try testing.expectEqual(-1, b.stock.social[2].opponent);
+    try testing.expectEqual(0, b.stock.social[1].opponent);
+    b.stock.social[2].opponent = 0;
+    try b.stock.remove(0);
+    _ = try birth.grown(b, sp.GOAT, 54, 54);
+    try testing.expectEqual(0, b.stock.social[2].opponent);
+    try testing.expectEqual(-1, b.stock.social[1].opponent);
+    try testing.expectEqual(-1, b.stock.social[0].opponent);
+    bout.step(b, 1, 4);
+    try testing.expect(b.kernel.stockRow(1).state == an.ST.ST_GRAZE and b.stock.social[1].wins == 0);
+}
+
+test "stock bout: a defending pig preserves its dinosaur target through reload and ignores a reused stock slot" {
+    var p = try Scene.init(false);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const foe = try p.founder("deinonychus", 64, 7, null);
+    _ = try birth.grown(b, sp.PIG, 64, 9);
+    _ = try birth.grown(b, sp.PIG, 64, 9);
+    b.stock.social[1].opponent = @intCast(foe.index);
+    b.kernel.stockRow(1).state = an.ST.ST_DEFEND;
+    try p.reload();
+    try testing.expectEqual(@as(i32, @intCast(foe.index)), b.stock.social[1].opponent);
+    try b.stock.remove(0);
+    _ = try birth.grown(b, sp.GOAT, 64, 9);
+    try testing.expectEqual(@as(i32, @intCast(foe.index)), b.stock.social[1].opponent);
+    try b.remove(foe.index);
+    try testing.expectEqual(-1, b.stock.social[1].opponent);
+}

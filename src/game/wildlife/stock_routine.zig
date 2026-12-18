@@ -30,27 +30,27 @@ pub fn defend(self: *Herd, i: usize, a: *an.Stock, rec: []const f64, dt: f64) !b
     const k = b.kernel;
     const data = &b.stock.social[i];
     const flags: u32 = @intFromFloat(rec[@backingInt(an.Rec.R_FLAGS)]);
-    if (data.defender < 0 and flags & RF.RF_HUNTER != 0 and a.health >= 0.45 and data.tussle_cool == 0) {
+    if (data.opponent < 0 and flags & RF.RF_HUNTER != 0 and a.health >= 0.45 and data.tussle_cool == 0) {
         const id: usize = @intFromFloat(rec[@backingInt(an.Rec.R_HUNTER)]);
         const hunter = k.dinoAt(@intCast(id)) orelse return false;
         if (hunter.target < 0 or !hunter.has(sp.AFTER_STOCK) or damage.bodyMass(b, id) > 250) return false;
         const prey = k.stockAt(@intFromFloat(hunter.target)) orelse return false;
         if (prey != a and (prey.band != a.band or prey.region != a.region)) return false;
         if (prey != a and !a.has(SF.SF_MALE) and prey.mother != @as(f64, @floatFromInt(i))) return false;
-        data.defender = @intCast(id);
+        data.opponent = @intCast(id);
         data.rest = 9;
         a.scare_t = 0;
     }
-    if (data.defender < 0) return false;
+    if (data.opponent < 0) return false;
     data.rest = @max(0, data.rest - dt);
-    if (k.dinoAt(data.defender)) |foe| {
+    if (k.dinoAt(data.opponent)) |foe| {
         const dist = an.hyp(a.x - foe.x, a.z - foe.z);
         const chasing = foe.state == an.DS.DS_HUNT and !foe.has(sp.CARRIED | sp.DEAD);
         if (data.rest > 0 and dist * dist + (a.y - foe.y) * (a.y - foe.y) < 30 * 30 and a.health >= 0.3 and chasing) {
             a.state = ST.ST_DEFEND;
             if (dist < foe.girth + 1.5 and an.Ground.now().clear(a.x, a.z, foe.x, foe.z)) {
                 k.giveUp(i, a);
-                try gore(self, a, @intCast(data.defender), dt);
+                try gore(self, a, @intCast(data.opponent), dt);
             } else _ = try self.go(i, a, foe.x, foe.z, true, ST.ST_DEFEND);
             return true;
         }
@@ -63,7 +63,7 @@ pub fn defend(self: *Herd, i: usize, a: *an.Stock, rec: []const f64, dt: f64) !b
         }
     }
     a.state = ST.ST_GRAZE;
-    data.defender = -1;
+    data.opponent = -1;
     data.tussle_cool = 15;
     data.rest = 0;
     k.giveUp(i, a);
@@ -202,26 +202,7 @@ pub fn leisure(self: *Herd, i: usize, a: *an.Stock, flags: u32, rng: *park.rng.R
         data.rest = rng.range(4, 8);
         return rest(a, ST.ST_WATCH);
     }
-    if (a.kind == sp.GOAT and a.has(SF.SF_MALE) and flags & RF.RF_ADULT != 0 and data.tussle_cool == 0 and rng.float() < 0.03) {
-        var near = k.index.near(a.x, a.z, 12);
-        while (near.next()) |entry| {
-            if (entry.kind() != sp.GOAT or entry.row() == i) continue;
-            const j = entry.row();
-            const rival = k.stockRow(j);
-            const other = &b.stock.social[j];
-            if (rival.has(SF.SF_DEAD | SF.SF_CONTROLLED) or !rival.has(SF.SF_MALE) or rival.growth < 1 or rival.band != a.band or rival.region != a.region or other.tussle_cool > 0) continue;
-            const gap = an.hyp(a.x - rival.x, a.z - rival.z);
-            if (gap > 12 or !g.clear(a.x, a.z, rival.x, rival.z)) continue;
-            if (gap > 2) return self.go(i, a, rival.x, rival.z, true, ST.ST_BUTT);
-            data.tussle_cool = rng.range(50, 100);
-            other.tussle_cool = data.tussle_cool;
-            data.rest = 3;
-            other.rest = 3;
-            if (rng.float() < 0.5) data.wins +|= 1 else other.wins +|= 1;
-            k.giveUp(j, rival);
-            _ = rest(rival, ST.ST_BUTT);
-            return rest(a, ST.ST_BUTT);
-        }
-    }
+    if (a.kind == sp.GOAT and flags & RF.RF_ADULT != 0 and rng.float() < 0.03 and
+        @import("stock_bout.zig").offer(b, i, rng)) return true;
     return false;
 }

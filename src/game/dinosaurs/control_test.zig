@@ -288,7 +288,7 @@ test "herd control: a sow defends her own young, a boar covers the herd and a be
     try equal(-1, d.target);
     try expect(ai.state(d) == .flee or ai.state(d) == .watch);
     try expect(!try routines.defend(&turn, 0, parent, &rec, 0.1));
-    try equal(-1, b.stock.social[0].defender);
+    try equal(-1, b.stock.social[0].opponent);
 
     b.stock.social[0].tussle_cool = 0;
     parent.put(an.SF.SF_MALE, true);
@@ -325,13 +325,13 @@ test "herd control: a pig reverting to flight raises the alarm if the attacker p
     const pig = b.kernel.stockRow(0);
     pig.health = 1;
     pig.growth = 1;
-    b.stock.social[0].defender = @intCast(h.index);
+    b.stock.social[0].opponent = @intCast(h.index);
     b.stock.social[0].rest = 0.05;
     var turn = hunting.Herd{ .batch = b };
     const rec: [an.REC_W]f64 = @splat(0);
     d.state = an.DS.DS_HUNT;
     try expect(!try routines.defend(&turn, 0, pig, &rec, 0.1));
-    try equal(-1, b.stock.social[0].defender);
+    try equal(-1, b.stock.social[0].opponent);
     try equal(2, pig.scare_t);
     try expect(pig.has(an.SF.SF_THREAT));
     try equal(d.x, pig.threat_x);

@@ -26,14 +26,16 @@ pub const Social = struct {
     lonely: bool = false,
     vulture: f64 = 0,
     carrier: i32 = -1,
-    defender: i32 = -1,
+    /// Pigs defend against a dinosaur row. Goats challenge another
+    /// stock row. This keeps the saved pig defender slot in place.
+    opponent: i32 = -1,
     /// Permanent building ID of the feeder that released this animal.
     /// Wild founders and offspring have no feeder of origin.
     source_lot: u32 = 0,
     pub fn check(self: Social) !void {
         if (self.vulture < 0 or self.vulture > 1e12 or !self.manual.valid() or !(self.breed_days >= 0 and self.breed_days <= 3.001 and self.rest >= 0 and self.rest < 1e6 and
             self.tussle_cool >= 0 and self.tussle_cool < 1e6 and self.wallow_cool >= 0 and self.wallow_cool < 1e6 and
-            self.carrier >= -1 and self.carrier < max_slots and self.defender >= -1 and self.defender < max_slots)) return error.InvalidStockField;
+            self.carrier >= -1 and self.carrier < max_slots and self.opponent >= -1 and self.opponent < max_slots)) return error.InvalidStockField;
     }
 };
 pub const Kind = extern struct {
@@ -230,7 +232,10 @@ pub const Stock = struct {
         k.routes.items[id] = .{};
         const target: f64 = @floatFromInt(id);
         for (k.s_live, 0..) |live, i| {
-            if (live != 0 and k.stockRow(i).mother == target) k.stockRow(i).mother = -1;
+            if (live == 0) continue;
+            const a = k.stockRow(i);
+            if (a.mother == target) a.mother = -1;
+            if (a.kind == sp.GOAT and self.social[i].opponent == id) self.social[i].opponent = -1;
         }
         for (k.d_live, 0..) |live, i| {
             if (live == 0) continue;
