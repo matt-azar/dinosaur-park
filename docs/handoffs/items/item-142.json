@@ -161,7 +161,8 @@
     "src/presentation/storm_light.zig",
     "src/presentation/animation/owner_rig.zig",
     "src/model_test.zig",
-    "src/presentation/animal_world.zig"
+    "src/presentation/animal_world.zig",
+    "src/game/player/ride_test.zig"
   ],
   "risk": "graphics",
   "next": "Close remaining lead cases, verify challenge and staff journeys and compare fixed cameras, effects, audio and soak behavior",
