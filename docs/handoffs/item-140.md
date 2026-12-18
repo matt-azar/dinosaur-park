@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-- b680f659 gives standard controls one label size across the park, menus and office. HUD labels, report columns, names, headings and editor fields keep their role's size even when space runs short.
+- 30795ff5 gives standard controls one label size across the park, menus and office. HUD labels, report columns, names, headings and editor fields keep their role's size even when space runs short.
 
 ## Measured
 

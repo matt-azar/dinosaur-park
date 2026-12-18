@@ -16,7 +16,7 @@
   "risk": "graphics",
   "next": "Finish integrated test run and graphics review",
   "checkpoint": {
-    "revision": "b680f6591e1dc82495f001a7ea0c6cbeaa3674cd",
+    "revision": "30795ff5e63b3d6f3d3af8e55420a7ab71813da8",
     "checks": "142 focused tests passed, wasm32-wasi type check, format, diff and headless menu images"
   }
 }
