@@ -79,13 +79,17 @@ const arities = blk: {
         var required: usize = 0;
         var total: usize = 0;
         var optional = false;
+        var closed = false;
         while (words.next()) |word| {
             if (std.mem.startsWith(u8, word, "--") or std.mem.startsWith(u8, word, "[--")) break;
+            if (closed or (optional and word[0] == '['))
+                @compileError("Expected a single optional group for " ++ @tagName(cmd));
             if (word[0] == '[') optional = true;
             if (!optional) required += 1;
+            closed = word[word.len - 1] == ']';
             total += 1;
         }
-        if (accepted[0] != required or accepted[accepted.len - 1] != total or (optional and line[line.len - 1] != ']'))
+        if (optional != closed or accepted[0] != required or accepted[accepted.len - 1] != total)
             @compileError("Wrong positional arguments in usage for " ++ @tagName(cmd));
         var valid: [5]bool = @splat(false);
         for (accepted) |count| valid[count] = true;
