@@ -52,16 +52,21 @@ pub fn heading(b: *Body, msg: Text) !void {
     }
     b.y += 30;
 }
-fn star(c: Canvas, x: f32, y: f32, rgb: u32) !void {
-    const pi = std.math.pi;
-    for (0..10) |i| {
-        const a = pi * 0.2 * f(i);
-        const b = pi * 0.2 * f(i + 1);
-        const r: f32 = if (i % 2 == 0) 8.5 else 4.25;
-        const q: f32 = if (i % 2 == 0) 4.25 else 8.5;
-        try c.tri(.{ x, y }, .{ x + r * @sin(a), y - r * @cos(a) }, .{ x + q * @sin(b), y - q * @cos(b) }, rgb);
+const star_points = blk: {
+    var points: [11][2]f32 = undefined;
+    for (&points, 0..) |*point, i| {
+        const angle = std.math.pi * 0.2 * f(i);
+        const radius: f32 = if (i % 2 == 0) 8.5 else 4.25;
+        point.* = .{ radius * @sin(angle), radius * @cos(angle) };
     }
+    break :blk points;
+};
+
+fn star(c: Canvas, x: f32, y: f32, rgb: u32) !void {
+    for (star_points[0..10], star_points[1..]) |a, b|
+        try c.tri(.{ x, y }, .{ x + a[0], y - a[1] }, .{ x + b[0], y - b[1] }, rgb);
 }
+
 pub fn bar(b: *Body, msg: Text, split: f32, value: f64, caption: Text, rgb: u32) !void {
     const y = b.y;
     if (live(b)) {

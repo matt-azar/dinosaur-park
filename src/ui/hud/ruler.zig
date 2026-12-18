@@ -30,9 +30,13 @@ fn line(c: Canvas, a: Point, b: Point, width: f32, color: u32) !void {
     try c.quad(a - n, b - n, b + n, a + n, color);
 }
 
-fn round(center: Vec, r: f32, i: usize, n: usize) Vec {
-    const a: f32 = std.math.tau * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n));
-    return geo.add(center, .{ -r * @sin(a), 0.3, r * @cos(a) });
+const directions = @import("../../presentation/rendering/directions.zig");
+const selection_arc = directions.circle(24, .divide_last);
+const measure_arc = directions.circle(72, .divide_last);
+const ticks = directions.circle(16, .divide_last);
+
+fn round(center: Vec, r: f32, dir: directions.Sample) Vec {
+    return geo.add(center, .{ -r * dir.sin, 0.3, r * dir.cos });
 }
 
 // Match Main._update_ring. Project the 24 gold segments onto the HUD so
@@ -43,9 +47,9 @@ fn selected(c: Canvas, orbit: Orbit, at: Vec, radius: f32) !void {
     const first = c.mesh.vertices.items.len;
     defer c.opacity(first, 0.9);
     var prev: ?[2]Point = null;
-    for (0..25) |i| {
-        const p = screen(c, cam, round(center, radius, i, 24)) orelse return;
-        const inner = screen(c, cam, round(center, radius * 0.88, i, 24)) orelse return;
+    for (selection_arc) |dir| {
+        const p = screen(c, cam, round(center, radius, dir)) orelse return;
+        const inner = screen(c, cam, round(center, radius * 0.88, dir)) orelse return;
         // Keep the original proportions from above. At close range the
         // rim of a sauropod's circle would cover its legs and neck.
         const delta = inner - p;
@@ -104,18 +108,18 @@ pub fn selection(c: Canvas, orbit: Orbit, w: *@import("../../game/simulation/sim
 fn ring(c: Canvas, cam: Camera, v: Vec) !void {
     const delta = geo.sub(v, cam.eye);
     const r = std.math.clamp(@sqrt(geo.dot(delta, delta)) * 0.085, 1.5, 60);
-    var arc: [73]Point = undefined;
-    for (&arc, 0..) |*p, i| p.* = screen(c, cam, round(v, r, i, 72)) orelse return;
+    var arc: [measure_arc.len]Point = undefined;
+    for (&arc, measure_arc) |*p, dir| p.* = screen(c, cam, round(v, r, dir)) orelse return;
     for ([_]u32{ ink, paper }, [_]f32{ 3.9, 1.5 }) |color, width| {
-        for (0..72) |i| try line(c, arc[i], arc[i + 1], width, color);
+        for (0..arc.len - 1) |i| try line(c, arc[i], arc[i + 1], width, color);
     }
-    for (0..16) |i| {
-        const inner = screen(c, cam, round(v, r * if (i % 2 == 0) @as(f32, 0.86) else 0.93, i, 16)) orelse continue;
-        const outer = screen(c, cam, round(v, r, i, 16)) orelse continue;
+    for (ticks[0 .. ticks.len - 1], 0..) |dir, i| {
+        const inner = screen(c, cam, round(v, r * if (i % 2 == 0) @as(f32, 0.86) else 0.93, dir)) orelse continue;
+        const outer = screen(c, cam, round(v, r, dir)) orelse continue;
         try line(c, inner, outer, 4, ink);
         try line(c, inner, outer, if (i == 0) 3 else 1.6, if (i == 0) red else paper);
         if (i % 4 == 0) {
-            const pt = screen(c, cam, round(v, r * 1.18, i, 16)) orelse continue;
+            const pt = screen(c, cam, round(v, r * 1.18, dir)) orelse continue;
             try c.box(pt[0] - 10, pt[1] - 10, 20, 20, 9, if (i == 0) red else ink);
             try c.centered(pt[0] - 10, pt[1] - 6, 20, compass[i / 2], 13, paper);
         }

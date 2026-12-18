@@ -117,10 +117,10 @@ fn stone(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, max_radius: f3
     face[3] = -13;
     edge[3] = -13;
     var rim: [6]Vec = undefined;
-    for (&rim, 0..) |*v, i| {
+    const arc = comptime @import("rendering/directions.zig").circle(6, .fixed_step);
+    for (&rim, arc[0..rim.len]) |*v, dir| {
         const span = radius * @as(f32, @floatCast(rng.range(0.72, 1.0)));
-        const angle = @as(f32, @floatFromInt(i)) * (tau / @as(f32, @floatFromInt(rim.len)));
-        v.* = geo.local(pos, turn, .{ @cos(angle) * span, 0, @sin(angle) * span * 0.72 });
+        v.* = geo.local(pos, turn, .{ dir.cos * span, 0, dir.sin * span * 0.72 });
         v[1] = @as(f32, @floatCast(m.heightAt(v[0], v[2]))) - 0.028;
     }
     for (rim, 0..) |a, i| {

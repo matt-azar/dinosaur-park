@@ -2,6 +2,7 @@
 //! A leaf spray inherits the colour of the exact painted branch it grows
 //! from. All faces use the original cutout material, including shadows.
 const std = @import("std");
+const circle = @import("rendering/directions.zig").circle;
 const data = @import("../core/assets/model_data.zig");
 const Image = @import("../core/assets/png.zig").Image;
 const geo = @import("rendering/mesh.zig");
@@ -59,20 +60,26 @@ const Builder = struct {
 
     fn trunk(b: *Builder, t: Trunk, h: f32, uv: UV) !void {
         const sides: u32 = 32;
+        const trunk_arc = comptime circle(sides, .divide_last);
+        const flutes = comptime blk: {
+            var samples: [sides]f32 = undefined;
+            for (&samples, 0..) |*value, i| value.* = @sin(trunk_arc[i].angle * 3);
+            break :blk samples;
+        };
         const top = t.top * h;
         const foot = @min(top * 0.33, t.radius * 1.85);
         const levels = [_]f32{ -0.18, 0.04, foot * 0.33, foot, top * 0.68, top, top * 1.10 };
         for (levels, 0..) |y, row| {
             const start: u32 = @intCast(b.v.items.len);
             for (0..sides) |i| {
-                const angle = std.math.tau * f(i) / sides;
-                const ridge = @sin(angle * 7 + y * 0.3 + @sin(angle * 3));
+                const dir = trunk_arc[i];
+                const ridge = @sin(dir.angle * 7 + y * 0.3 + flutes[i]);
                 const flare = @max(0, 1 - y / foot);
                 const root = @max(0, ridge);
                 const width = (1.07 - 0.43 * y / top + 0.052 * ridge + flare * flare * (0.28 + 0.78 * root));
                 const r = if (row == levels.len - 1) 0 else t.radius * width;
-                const sn = @sin(angle);
-                const cs = @cos(angle);
+                const sn = dir.sin;
+                const cs = dir.cos;
                 const shade = (0.91 + 0.19 * ridge + b.random() * 0.07) * (1 - flare * 0.21);
                 try b.v.append(b.a, .{
                     .position = .{ cs * r, y, sn * r },
@@ -95,12 +102,17 @@ const Builder = struct {
         const left = geo.unit(geo.cross(axis, .{ 0, 1, 0 }));
         const up = geo.cross(left, axis);
         const sides = 6;
+        const limb_arc = comptime circle(sides, .fixed_step);
+        const tones = comptime blk: {
+            var samples: [sides]f32 = undefined;
+            for (&samples, 0..) |*value, j| value.* = 0.08 * @sin(2 * limb_arc[j].angle);
+            break :blk samples;
+        };
         for (points, [_]f32{ 1, 0.60, 0.06 }, 0..) |p, scale, row| {
             const first: u32 = @intCast(b.v.items.len);
             for (0..sides) |j| {
-                const angle = f(j) * (std.math.tau / @as(f32, sides));
-                const n = geo.add(geo.mul(left, @cos(angle)), geo.mul(up, @sin(angle)));
-                const tone = 0.85 + 0.22 * n[1] + 0.08 * @sin(2 * angle);
+                const n = geo.add(geo.mul(left, limb_arc[j].cos), geo.mul(up, limb_arc[j].sin));
+                const tone = 0.85 + 0.22 * n[1] + tones[j];
                 try b.v.append(b.a, .{
                     .position = geo.add(p, geo.mul(n, width * scale)),
                     .normal = n,

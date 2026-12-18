@@ -38,16 +38,14 @@ fn paula(c: Canvas, s: *const Sim) !void {
 }
 
 fn ring(c: Canvas, x: f32, y: f32, p: f64, color: u32) !void {
-    const steps = 48;
-    const angle: f32 = 2 * @as(f32, std.math.pi) / steps;
+    const arc = comptime @import("../../presentation/rendering/directions.zig").circle(48, .fixed_step);
+    const steps = arc.len - 1;
     const done: f32 = @floatCast(std.math.clamp(p, 0, 1) * steps);
     for (0..steps) |i| {
-        const a = f(i) * angle;
-        const b = f(i + 1) * angle;
-        const ax = @sin(a);
-        const az = -@cos(a);
-        const bx = @sin(b);
-        const bz = -@cos(b);
+        const ax = arc[i].sin;
+        const az = -arc[i].cos;
+        const bx = arc[i + 1].sin;
+        const bz = -arc[i + 1].cos;
         try c.quad(.{ x + ax * 22, y + az * 22 }, .{ x + bx * 22, y + bz * 22 }, .{ x + bx * 18, y + bz * 18 }, .{ x + ax * 18, y + az * 18 }, if (f(i) < done) color else if (c.window == null) 0xd3c5a3 else sand);
     }
     try c.rect(x - 0.7, y + 16, 1.4, 8, ink);

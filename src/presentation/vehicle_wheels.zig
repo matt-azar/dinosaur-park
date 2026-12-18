@@ -218,11 +218,16 @@ const distant = [_]Ring{
     close[10],                                       close[close.len - 1],
 };
 
+const directions = @import("rendering/directions.zig");
+const far_arc = directions.circle(10, .divide_last);
+const near_arc = directions.circle(36, .divide_last);
+
 /// All seven bodies instance these same two meshes. The distant one
 /// retains the round silhouette and warm rim at less than 1/6 the cost.
 pub fn mesh(a: std.mem.Allocator, far: bool) !data.Model {
     const rings: []const Ring = if (far) &distant else &close;
-    const n: u32 = if (far) 10 else 36;
+    const arc: []const directions.Sample = if (far) &far_arc else &near_arc;
+    const n: u32 = @intCast(arc.len - 1);
     const vertices = try a.alloc(data.Vertex, rings.len * n);
     const indices = try a.alloc(u32, (rings.len - 2) * 6 * n);
     var cursor: usize = 0;
@@ -233,14 +238,14 @@ pub fn mesh(a: std.mem.Allocator, far: bool) !data.Model {
         const radial = next.x - prev.x;
         for (0..n) |i| {
             const v: u32 = @intCast(j * n + i);
-            const angle = std.math.tau * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n));
+            const dir = arc[i];
             const tread = ring.detail == .tread;
             const spoke = ring.detail == .spoke;
             const recess = spoke and i % 6 >= 2;
             const groove = tread and i % 2 == 0;
-            const theta = angle + if (tread) 0.40 * @abs(ring.x) else 0;
-            const y = @cos(theta);
-            const z = @sin(theta);
+            const theta = dir.angle + 0.40 * @abs(ring.x);
+            const y = if (tread) @cos(theta) else dir.cos;
+            const z = if (tread) @sin(theta) else dir.sin;
             const radius = ring.radius * @as(f32, if (groove) 0.991 else 1);
             const x = if (recess) 0.25 else ring.x;
             const color = if (recess or groove) 0x231f20 else ring.color;
