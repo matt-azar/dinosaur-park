@@ -17,9 +17,9 @@
     "tools/standalone/pacing/truck_clearance.zig"
   ],
   "risk": "simulation",
-  "next": "Cross-check the planner on a clearance grid, compare LLVM replays and time the live Low viewer.",
+  "next": "Complete interleaved comparisons, viewer confirmation and independent review.",
   "checkpoint": {
-    "revision": "71eda4a07799644fea657d9b99b5ae3a0142cf8d",
-    "checks": "Single-thread Showcase smoke replay, matching paths and end digests with all four planners. Focused routing and driving suite passed at d54316e0."
+    "revision": "531c969574b557929c5fe8774eae4a7ca42e8464",
+    "checks": "297,216 truck clearance cases, zero differences at standard precision. Coarser planners admitted blocked moves. Replay checks reject changed paths, parking, digests and truncated logs."
   }
 }
