@@ -19,7 +19,7 @@ Arrows compare the previous Low renderer with the corrected result. The stage 3 
 | Shops | 4× | 49.5 | 53.5 | 58.1 | 23.7 → 24.3 | 32.4 → 30.2 | 14.5 → 13.3 | 3.2% → 2.2% |
 | Walk | 4× | 67.4 | 64.7 | 69.6 | 28.5 → 34.0 | 25.1 → 24.1 | 12.2 → 11.1 | 1.0% → 0.0% |
 
-The two runs of the opening were 32.9 and 31.8 FPS before, 37.3 and 35.1 after stage 3, and 35.7 and 37.0 in the corrected build. The mean submission interval fell from 30.76 to 27.35 ms. Mean main-thread CPU time moved from 2.90 to 3.14 ms. Average GPU clocks were 946, 955 and 944 MHz respectively. The opening benefited mainly from the distant meshes. The lakeside view gained the most from terrain culling. On the 1× walk the final renderer averaged 7,609 land and 208 water triangles, compared with 80,897 and 25,232 before. All three walkers covered the same 19.15 m.
+The two runs of the opening were 32.9 and 31.8 FPS before, 37.3 and 35.1 after stage 3, and 35.7 and 37.0 in the corrected build. The mean submission interval fell from 30.76 to 27.35 ms. Mean main-thread CPU time moved from 2.90 to 3.14 ms. Average GPU clocks were 946, 955 and 944 MHz respectively. The opening benefited mainly from the distant meshes. The lakeside view gained the most from terrain culling. On the 1× walk the final renderer averaged 7,609 land and 207.5 water triangles, compared with 80,897 and 25,232 before. All three walkers covered the same 19.15 m.
 
 ## Larger output at 1412 × 1545
 
@@ -40,7 +40,7 @@ For three separate eight-second pairs, hold the scenery bake constant at the sta
 | Camera | First pair | Reverse pair | Third pair | Pooled GPU ms |
 | --- | ---: | ---: | ---: | ---: |
 | Opening | 36.4 → 35.0 | 37.3 → 26.5 | 35.2 → 36.4 | 22.0 → 23.7 |
-| Lakeside | 42.5 → 38.1 | 47.7 → 53.0 | 49.0 → 55.7 | 16.6 → 15.8 |
+| Lakeside | 42.5 → 38.1 | 47.7 → 53.0 | 49.0 → 55.7 | 16.5 → 15.8 |
 | Shops | 54.8 → 56.0 | 54.5 → 61.6 | 52.4 → 56.9 | 14.6 → 13.4 |
 
 The shop improvement repeated in every pair. The opening had no reliable gain from culling alone. In the reverse pair the GPU averaged 974 MHz before and 704 MHz with culling. In the third pair it averaged 964 and 973 MHz, with estimated GPU time moving from 22.1 to 21.2 ms. The first lakeside pair also ran at different clocks, 891 and 697 MHz. Retain all samples, including both clock dips. This is a shared desktop and the paired results cannot establish a fixed time saving per triangle.
@@ -68,7 +68,7 @@ The first trial of the smallest meshes reduced the opening to 532,981 model tria
 
 An independent graphics review found gaps in the uprights of the viewing tower. Keep the viewing tower, camp tower and viewing platform on their previous levels and omit six unused prop levels. The resulting bake adds 59 far lists. At ba47f001 the High street view changed three pixels between paused frames. A draw probe reproduced the issue with unculled land. Restoring the single reflection draw alone matched the original High and Ultra street captures byte for byte. Keep water culling on the Low ground shader.
 
-At 9e4a173e all 80 original mesh entries still matched byte for byte. The final 31-view comparison included a zoom sequence, night lighting, moving foliage and preset switches. All visibility counts matched with no asset failures. All seven Medium, High and Ultra captures matched the control pixel for pixel. The normalized RMS difference for Low peaked at 0.0171 in the zoom series. The opening difference was 0.00597. Repeating the High street frame and the other 30 views produced identical paused readbacks. These comparisons used mjapc. Timing High and Ultra on dellpc remains separate.
+At 9e4a173e all 80 original mesh entries still matched byte for byte. The final 31-view comparison included a zoom sequence, night lighting, moving foliage and preset switches. All visibility counts matched with no asset failures. All seven Medium, High and Ultra captures matched the control pixel for pixel. The normalized RMS difference for Low peaked at 0.01704 in the zoom series. The opening difference was 0.00597. Repeating the High street frame and the other 30 views produced identical paused readbacks. These comparisons used mjapc. Timing High and Ultra on dellpc remains separate.
 
 ## Editing
 
