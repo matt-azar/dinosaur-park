@@ -121,6 +121,13 @@ const Record = extern struct {
 };
 
 comptime {
+    // Validation scans the entire saved LIV1 row as a flat f64 array.
+    const names = @typeInfo(an.Stock).@"struct".field_names;
+    for (names, 0..) |name, i| {
+        if (@FieldType(an.Stock, name) != f64 or @offsetOf(an.Stock, name) != i * @sizeOf(f64))
+            @compileError("invalid livestock field: " ++ name);
+    }
+    std.debug.assert(names.len == an.STOCK_W and @sizeOf(an.Stock) == names.len * @sizeOf(f64));
     std.debug.assert(@sizeOf(Header) == 56 and @sizeOf(Gate) == 24 and @sizeOf(Patch) == 16);
     std.debug.assert(@sizeOf(Kind) == 32 and @sizeOf(Record) == 24);
     std.debug.assert(@sizeOf(an.P2) == 8 and @offsetOf(an.P2, "x") == 0 and @offsetOf(an.P2, "z") == 4);

@@ -18,6 +18,27 @@ const gold = 0xffce62;
 const dim = 0x685541;
 const Slot = enum { rifle, timber, spear, wood, fiber, raw, cooked, bandage, water, fence, gate, fire, cabin, tower, snare, empty };
 
+const project_keys = std.enums.EnumArray(play.Build, @import("../bindings.zig").Id).init(.{
+    .fence = .pack_fence,
+    .gate = .pack_gate,
+    .fire = .pack_fire,
+    .cabin = .pack_cabin,
+    .tower = .pack_lookout,
+    .snare = .pack_snare,
+});
+
+fn projectHint(buf: []u8, kind: play.Build) !Text {
+    if (kind.fiber() == 0) return print(buf, "{s}    {d} wood", .{ kind.name(), kind.wood() });
+    return print(buf, "{s}    {d} wood and {d} fiber", .{ kind.name(), kind.wood(), kind.fiber() });
+}
+
+test "pack shortcuts and costs follow the displayed projects" {
+    var buf: [128]u8 = undefined;
+    try std.testing.expectEqual(.pack_lookout, project_keys.get(.tower));
+    try std.testing.expectEqualStrings("Lookout    40 wood", try projectHint(&buf, .tower));
+    try std.testing.expectEqualStrings("Snare    1 wood and 3 fiber", try projectHint(&buf, .snare));
+}
+
 fn icon(c: Canvas, x: f32, y: f32, slot: Slot) !void {
     switch (slot) {
         .rifle => try c.centered(x - 24, y - 4, 48, "Rifle", 10, dev.paper),
@@ -296,18 +317,18 @@ fn inventory(c: Canvas, s: *const Sim, lot: ?u32) !void {
     }
     try c.text(left, sections[4].y, "Build", 12, dev.teal);
     try c.text(left + 58, sections[4].y, "Choose a project, then right-click to place it.", 11, dim);
-    const projects = [_]@import("../bindings.zig").Id{ .pack_fence, .pack_gate, .pack_fire, .pack_cabin, .pack_lookout, .pack_snare };
+    const projects = std.enums.values(play.Build);
     var tiles: [projects.len]Rect = undefined;
     const tile_widths: [projects.len]f32 = @splat(0);
     clay.row(sections[5], 6, &tile_widths, &tiles);
-    for (std.enums.values(play.Build), tiles, projects) |kind, box, project| {
+    for (projects, tiles) |kind, box| {
         const slot: Slot = switch (kind) {
             inline else => |k| @field(Slot, @tagName(k)),
         };
-        const shortcut = keys.label(project);
+        const shortcut = keys.label(project_keys.get(kind));
         const label = if (kind.fiber() == 0) try print(&buf, "{d}", .{kind.wood()}) else try print(&buf, "{d}+{d}", .{ kind.wood(), kind.fiber() });
         if (try tile(c, box, slot, shortcut, label, .{ .select = kind }, controls.held == .build and controls.build == kind)) {
-            hint = try print(&hintbuf, "{s}    {d} wood{s}", .{ kind.name(), kind.wood(), if (kind.fiber() == 0) @as(Text, "") else " and 3 fiber" });
+            hint = try projectHint(&hintbuf, kind);
         }
         try c.centered(box.x, sections[6].y, box.w, kind.name(), 10.5, if (bag.canBuild(kind)) dev.teal else dim);
     }

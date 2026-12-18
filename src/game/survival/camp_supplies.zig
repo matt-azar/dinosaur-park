@@ -220,3 +220,17 @@ test "locker shortcuts respect stack limits, shared meat space and ages" {
     try bag.validate(true);
     try locker.validate(false);
 }
+
+test "every camp project requires exactly its listed materials" {
+    for (std.enums.values(Build), [_]u16{ 2, 3, 3, 30, 40, 1 }) |kind, wood| {
+        var pack: Pack = .{ .wood = wood, .fiber = if (kind == .snare) 3 else 0 };
+        try std.testing.expect(pack.canBuild(kind));
+        pack.wood -= 1;
+        try std.testing.expect(!pack.canBuild(kind));
+        if (pack.fiber > 0) {
+            pack.wood += 1;
+            pack.fiber -= 1;
+            try std.testing.expect(!pack.canBuild(kind));
+        }
+    }
+}
