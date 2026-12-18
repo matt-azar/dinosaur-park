@@ -17,7 +17,13 @@
     "src/game/vehicles/vehicle_manual.zig",
     "src/game/staff/operation_test.zig",
     "src/game/staff/dispatch.zig",
-    "docs/engine-changes.md"
+    "docs/engine-changes.md",
+    "docs/game-guide.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Record review and full suite results, update controls in the guide",
+  "checkpoint": {
+    "revision": "062307a58d55c8a884b86d11204bb929dfc83b79",
+    "checks": "44 focused tests and web type check passed, including medical flight replay and the sling deadline"
+  }
 }
