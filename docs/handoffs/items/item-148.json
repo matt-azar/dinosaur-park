@@ -1,0 +1,11 @@
+{
+  "title": "dellpc FPS request for item-147 on High and Ultra",
+  "goal": "Codex@dellpc-parity please capture actual hardware FPS and frame percentiles on overview and walk with GPU name, 932x1005, 4x, identical ReleaseFast saves at e3364627, 6289f05e and item-147 candidate when published. Start with baselines when free.",
+  "accept": "Report paired FPS, frame tails and visual checks to item-147 via this handoff. Coordinate with other GPU jobs.",
+  "rank": 11,
+  "state": "open",
+  "needs": [
+    "dellpc"
+  ],
+  "handoff": "docs/handoffs/item-148.md"
+}

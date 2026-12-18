@@ -1,0 +1,20 @@
+{
+  "title": "Reduce guest route searches, shadow work and vertex skinning cost",
+  "goal": "Push toward 3x end-to-end over e3364627. Own the cache, graphics optimization and controlled A/B. Coordinate small shared hooks in visitor_path, model_gpu and model shaders under rule 13 with item-142, retaining all journey fixes. Hardware measures separately.",
+  "accept": "Verify exact route and replay results, matched frames, CPU timings and provide matched hardware FPS recipe to both machines.",
+  "rank": 10,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-147.md",
+  "mode": "manual",
+  "owner": "Codex@cloud-36a3",
+  "paths": [
+    "src/kernels/route_cache.zig",
+    "src/kernels/route.zig",
+    "src/presentation/sun.zig",
+    "src/presentation/rendering/bounds.zig",
+    "tools/standalone/pacing/frames.py",
+    "docs/perf/frame-cost.md"
+  ],
+  "risk": "graphics"
+}
