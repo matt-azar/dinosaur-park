@@ -12,6 +12,7 @@ const Preview = @import("../management/build_tools.zig").Preview;
 const finance = @import("../management/finance.zig");
 const visits = @import("../../presentation/visits.zig");
 const staff = @import("../../presentation/staff.zig");
+const record = @import("../record.zig");
 
 pub const Info = struct {
     guests: usize,
@@ -347,10 +348,14 @@ pub const Canvas = struct {
     }
 
     pub fn rect(c: Canvas, x: f32, y: f32, w: f32, h: f32, rgb: u32) !void {
+        record.begin(.{ .kind = .rect, .x = x + c.inset, .y = y, .w = w, .h = h, .rgb = rgb });
+        defer record.end();
         try c.quad(.{ x, y }, .{ x + w, y }, .{ x + w, y + h }, .{ x, y + h }, rgb);
     }
 
     pub fn box(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32) !void {
+        record.begin(.{ .kind = .box, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = r, .rgb = rgb });
+        defer record.end();
         // Horizontal strips across the top and bottom quarter-circles.
         const arc = [_]f32{ 0, 0.38268343, 0.70710678, 0.92387953, 1 };
         for (1..arc.len) |i| {
@@ -370,6 +375,8 @@ pub const Canvas = struct {
     /// The same premultiplied overlay path as the map. Give the sheet
     /// its own fill so the park remains visible through the paper.
     pub fn shade(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, alpha: f32) !void {
+        record.begin(.{ .kind = .shade, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = r, .rgb = rgb, .alpha = alpha });
+        defer record.end();
         const first = c.mesh.vertices.items.len;
         if (r > 0) try c.box(x, y, w, h, r, rgb) else try c.rect(x, y, w, h, rgb);
         c.opacity(first, alpha);
@@ -380,6 +387,8 @@ pub const Canvas = struct {
     }
 
     pub fn rule(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32) !void {
+        record.begin(.{ .kind = .rule, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = r, .rgb = rgb });
+        defer record.end();
         try c.rect(x + r, y, w - 2 * r, 1, rgb);
         try c.rect(x + r, y + h - 1, w - 2 * r, 1, rgb);
         try c.rect(x, y + r, 1, h - 2 * r, rgb);
@@ -434,6 +443,8 @@ pub const Canvas = struct {
     }
 
     pub fn plate(c: Canvas, x: f32, y: f32, w: f32, h: f32) !void {
+        record.begin(.{ .kind = .plate, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = 8, .rgb = 0xf8efd9, .alpha = 0.975 });
+        defer record.end();
         if (c.window) |layer| {
             layer.window(c, x + c.inset, y, w, h);
             _ = c.area(x, y, w, h, .block);
@@ -452,6 +463,7 @@ pub const Canvas = struct {
 
     pub fn area(c: Canvas, x: f32, y: f32, w: f32, h: f32, action: Action) bool {
         const r = Rect{ .x = x + c.inset, .y = y, .w = w, .h = h };
+        record.leaf(.{ .kind = .area, .x = r.x, .y = y, .w = w, .h = h, .text = @tagName(action) });
         const u = c.ui;
         u.hits[u.used] = .{ .rect = r, .action = action };
         u.used += 1;

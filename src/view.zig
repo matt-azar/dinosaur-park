@@ -758,7 +758,7 @@ pub const Scene = struct {
         return current;
     }
 
-    fn hudInfo(self: *Scene) hud.Info {
+    pub fn hudInfo(self: *Scene) hud.Info {
         const w = self.world;
         const p = &w.population.?;
         var info = hud.Info{ .tick = w.time.tick, .guests = w.visitors.kernel.table.used, .dinos = p.registry.count(.dinosaur), .paused = w.time.paused or self.ui.welcome, .speed = w.time.speed, .following = null };

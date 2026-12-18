@@ -4,6 +4,7 @@ const std = @import("std");
 const geo = @import("../presentation/rendering/mesh.zig");
 const atlas = @import("../viewer/atlas.zig");
 const pairs = @embedFile("../viewer/atlas.kern");
+const record = @import("record.zig");
 const ascii_count = 126 - 32 + 1;
 const latin_count = 255 - 160 + 1;
 const count = ascii_count + latin_count + atlas.extra.len;
@@ -113,6 +114,7 @@ pub fn quad(mesh: *geo.Mesh, w: f32, h: f32, screen: [4]f32, tex: [4]f32, rgb: u
 }
 
 pub fn draw(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, text: []const u8, rgb: u32, size: f32, face: Face) !void {
+    if (record.sink != null) record.leaf(.{ .kind = .text, .x = x, .y = y, .w = measure(text, size, face), .h = size, .rgb = rgb, .text = text, .size = size, .face = @backingInt(face) });
     var run = Run.init(text, size, face);
     while (run.next()) |item| {
         const g = item.glyph;
@@ -143,6 +145,7 @@ const icon_rects = blk: {
 
 pub fn symbol(mesh: *geo.Mesh, w: f32, h: f32, x: f32, y: f32, side: f32, id: []const u8, rgb: u32) !void {
     const rect = icon_rects.get(id) orelse return;
+    record.leaf(.{ .kind = .picture, .x = x, .y = y, .w = side, .h = side, .rgb = rgb, .text = id });
     return quad(mesh, w, h, .{ x, y, side, side }, rect, rgb);
 }
 

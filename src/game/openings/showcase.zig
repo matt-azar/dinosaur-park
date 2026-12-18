@@ -29,30 +29,34 @@ pub fn create(init: std.process.Init, args: []const [:0]const u8, out: *std.Io.W
         // construction grants and incubation queue, as the in-game button.
         try @import("../simulation/command.zig").load(&s, @import("content").file("examples/operations.json"));
         try advance(&s, 3320);
-    } else {
-        const data = s.catalog.?.data();
-        s.time.tick = 12 * economy.dayTicks(data);
-        park.world.get().tick = s.time.tick;
-        s.economy = economy.Economy.init(data, s.time.tick);
-        const morning: usize = @intFromFloat(@round(0.53139 * @as(f64, @floatFromInt(economy.dayTicks(data)))));
-        try @import("showcase_layout.zig").publish(&s);
-        try @import("showcase_animals.zig").install(&s, morning);
-        try s.visits.exhibits.update(&s);
-        _ = try @import("../economy/marketing.zig").apply(&s, .{ .mascot = "triceratops" }, 0);
-        // Open for just over half a day. The authored park was saved
-        // 0.53139 days into day 13. All visitors pay and navigate normally.
-        for (0..morning) |i| {
-            if (i % (2 * hz) == 0) try sendTeam(&s);
-            try advance(&s, 1);
-        }
-        try inherit(&s, 960940);
-        try check(&s);
-    }
+    } else try furnish(&s);
     try s.saveTo(a, init.io, args[3]);
     try out.print("PARK recipe={s} mode={s} tick={d} lots={d} animals={d} guests={d} cash={d}\n", .{
         args[1],                                  @tagName(s.progress.mode), s.time.tick,      s.buildings.rows.items.len,
         s.population.?.registry.count(.dinosaur), s.visits.count(),          s.economy.?.cash,
     });
+}
+
+/// Showcase Park on a fresh `island.showcase(.., 3, 192, .park)` island, as
+/// the recipe saves it. The interface comparison builds it in place.
+pub fn furnish(s: *Simulation) !void {
+    const data = s.catalog.?.data();
+    s.time.tick = 12 * economy.dayTicks(data);
+    park.world.get().tick = s.time.tick;
+    s.economy = economy.Economy.init(data, s.time.tick);
+    const morning: usize = @intFromFloat(@round(0.53139 * @as(f64, @floatFromInt(economy.dayTicks(data)))));
+    try @import("showcase_layout.zig").publish(s);
+    try @import("showcase_animals.zig").install(s, morning);
+    try s.visits.exhibits.update(s);
+    _ = try @import("../economy/marketing.zig").apply(s, .{ .mascot = "triceratops" }, 0);
+    // Open for just over half a day. The authored park was saved
+    // 0.53139 days into day 13. All visitors pay and navigate normally.
+    for (0..morning) |i| {
+        if (i % (2 * hz) == 0) try sendTeam(s);
+        try advance(s, 1);
+    }
+    try inherit(s, 960940);
+    try check(s);
 }
 
 fn advance(s: *Simulation, count: usize) !void {
