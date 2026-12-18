@@ -7,8 +7,30 @@ const Writer = std.Io.Writer;
 
 pub const max_pending = 4096;
 pub const max_payload = 4 * 1024 * 1024;
-const header_bytes = 12;
-const record_bytes = 20;
+// CMD1 integer fields in file order. Count their wire bytes without padding.
+const Header = struct { next_id: u64, count: u32 };
+const RecordPrefix = struct { id: u64, tick: u64, len: u32 };
+const header_bytes = prefixBytes(Header);
+const record_bytes = prefixBytes(RecordPrefix);
+
+fn prefixBytes(comptime T: type) usize {
+    var size: usize = 0;
+    inline for (@typeInfo(T).@"struct".field_names) |name| size += @bitSizeOf(@FieldType(T, name)) / 8;
+    return size;
+}
+
+fn writePrefix(out: *Writer, prefix: anytype) !void {
+    inline for (@typeInfo(@TypeOf(prefix)).@"struct".field_names) |name| {
+        const value = @field(prefix, name);
+        try out.writeInt(@TypeOf(value), value, .little);
+    }
+}
+
+fn readPrefix(in: *std.Io.Reader, comptime T: type) !T {
+    var prefix: T = undefined;
+    inline for (@typeInfo(T).@"struct".field_names) |name| @field(prefix, name) = try in.takeInt(@FieldType(T, name), .little);
+    return prefix;
+}
 
 pub fn Queue(comptime Action: type) type {
     return struct {
@@ -112,15 +134,12 @@ pub fn Queue(comptime Action: type) type {
         /// CMD1 body. Little-endian next ID (u64), count (u32), then rows
         /// in execution order: ID (u64), tick (u64), length (u32), action.
         pub fn writeState(self: *const Self, out: *Writer) !void {
-            try out.writeInt(u64, self.next_id, .little);
-            try out.writeInt(u32, @intCast(self.count()), .little);
+            try writePrefix(out, Header{ .next_id = self.next_id, .count = @intCast(self.count()) });
             var i = self.count();
             while (i > 0) {
                 i -= 1;
                 const e = self.entries.items[i];
-                try out.writeInt(u64, e.id, .little);
-                try out.writeInt(u64, e.tick, .little);
-                try out.writeInt(u32, @intCast(e.bytes.len), .little);
+                try writePrefix(out, RecordPrefix{ .id = e.id, .tick = e.tick, .len = @intCast(e.bytes.len) });
                 try out.writeAll(e.bytes);
             }
         }
@@ -128,10 +147,11 @@ pub fn Queue(comptime Action: type) type {
         pub fn restore(alloc: Allocator, bytes: []const u8, now: u64) !Self {
             if (bytes.len < header_bytes) return error.InvalidCommandLength;
             var in = std.Io.Reader.fixed(bytes);
-            var queue = Self{ .next_id = try in.takeInt(u64, .little) };
+            const header = try readPrefix(&in, Header);
+            var queue = Self{ .next_id = header.next_id };
             errdefer queue.deinit(alloc);
             if (queue.next_id == 0) return error.InvalidCommandId;
-            const size = try in.takeInt(u32, .little);
+            const size = header.count;
             if (size > max_pending) return error.CommandQueueFull;
             if (size > in.bufferedLen() / (record_bytes + 1)) return error.InvalidCommandLength;
             if (in.bufferedLen() - size * record_bytes > max_payload) return error.CommandPayloadTooLarge;
@@ -140,9 +160,10 @@ pub fn Queue(comptime Action: type) type {
             defer alloc.free(ids);
             for (ids) |*stored| {
                 if (in.bufferedLen() < record_bytes) return error.InvalidCommandLength;
-                const id = try in.takeInt(u64, .little);
-                const tick = try in.takeInt(u64, .little);
-                const len = try in.takeInt(u32, .little);
+                const row = try readPrefix(&in, RecordPrefix);
+                const id = row.id;
+                const tick = row.tick;
+                const len = row.len;
                 if (id == 0 or id >= queue.next_id) return error.InvalidCommandId;
                 if (tick < now or tick > std.math.maxInt(i64)) return error.InvalidCommandTick;
                 if (queue.entries.getLastOrNull()) |prev| {
@@ -276,6 +297,10 @@ test "CMD1 rejects truncation, impossible lengths, invalid IDs and nonchronologi
     const bytes = try save(a, &q);
     defer a.free(bytes);
     const json = "{\"mark\":1}";
+    const expected = "\x03\x00\x00\x00\x00\x00\x00\x00\x02\x00\x00\x00" ++
+        "\x01\x00\x00\x00\x00\x00\x00\x00\x04\x00\x00\x00\x00\x00\x00\x00\x0a\x00\x00\x00" ++ json ++
+        "\x02\x00\x00\x00\x00\x00\x00\x00\x05\x00\x00\x00\x00\x00\x00\x00\x0a\x00\x00\x00" ++ json;
+    try t.expectEqualSlices(u8, expected, bytes);
     const second = header_bytes + record_bytes + json.len;
     try t.expectEqualSlices(u8, json, bytes[header_bytes + record_bytes .. second]);
     for (0..bytes.len) |len| try t.expectError(error.InvalidCommandLength, ExampleQueue.restore(a, bytes[0..len], 4));
