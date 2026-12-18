@@ -16,9 +16,9 @@
     "tools/standalone/pacing"
   ],
   "risk": "graphics",
-  "next": "Repeat queue, refresh pacing, pressure, walk and larger output tests, document the tradeoffs and review.",
+  "next": "Review final measurements and reproducibility after the analyzer groups only matching camera durations.",
   "checkpoint": {
-    "revision": "be169d8dbb2ff6cdeda60cc72af27c33badefd5b",
-    "checks": "Built Linux probe and verified the first 3,501 intervals against engine CSVs on mjapc, all with Wayland feedback and zero dropped simulation ticks."
+    "revision": "8fca73d2f4f918b5e206dabc377d2f58723b6d8f",
+    "checks": "Repeated both refresh offsets, four pressure runs, two queue sweeps, walking, 4x and larger window. No missing presentation results. Matched the route replay digest to baseline."
   }
 }

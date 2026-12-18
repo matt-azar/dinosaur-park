@@ -19,8 +19,10 @@ def rate(rows):
 
 
 def load(root):
+    if not (root / "frames.csv").is_file() or not (root / "trace").is_file():
+        raise ValueError(f"{root}: expected a completed, traced benchmark")
     log = (root / "log").read_text()
-    info = re.search(r"^LOAD .* speed=(\d+) ", log, re.M)
+    info = dict(re.findall(r"(\w+)=(\d+)", re.search(r"^LOAD (.*)$", log, re.M)[1]))
     pressure = re.search(r"pressure='(\w+)'", log)
     launch = int(re.search(r"^launch (\d+)", log, re.M)[1])
     gpu, reads = samples(root / "gpu"), samples(root / "reads")
@@ -54,7 +56,8 @@ def load(root):
         raise ValueError(f"{root}: route mismatch")
     for i, text in enumerate(reports, 1):
         route, size = text.split()[:2]
-        settings = (route, size, info[1], driver, mode, depth, cap, offset, pressure[1] if pressure else "-")
+        settings = (route, size, info["speed"], driver, mode, depth, cap, offset,
+                    pressure[1] if pressure else "-", info["warmup_s"], info["seconds"])
         stats = dict(re.findall(r"(\w+)=([\d.]+)", text))
         rows = phases[2 * i]
         reference = [r for r in benchmark if r["route"] == route]
@@ -154,5 +157,6 @@ if __name__ == "__main__":
     for i, (key, group) in enumerate(groups.items()):
         stats = summary(group)
         if not i:
-            writer.writerow(["run", "route", "size", "speed", "driver", "mode", "depth", "cap", "phase_ms", "pressure", *stats])
+            writer.writerow(["run", "route", "size", "speed", "driver", "mode", "depth", "cap", "phase_ms",
+                             "pressure", "warmup_s", "seconds", *stats])
         writer.writerow([*key, *(round(x, 4) for x in stats.values())])

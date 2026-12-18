@@ -13,7 +13,7 @@ class Pacing(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         (self.root / "log").write_text(
-            "launch 100\nLOAD quality=Low speed=1 threads=1\n"
+            "launch 100\nLOAD quality=Low speed=1 threads=1 warmup_s=2 seconds=10\n"
             "BENCH walk 941x1030 immediate frames=5 elapsed_ms=200 dropped_ticks=0\n"
         )
         (self.root / "gpu").write_text("")
@@ -36,6 +36,7 @@ class Pacing(unittest.TestCase):
 
     def test_pooled(self):
         [(settings, run)] = load(self.root)
+        self.assertEqual(settings[-2:], ("2", "10"))
         self.assertEqual(settings[4:7], ("vsync", "2", "30"))
         s = summary([run, run])
         self.assertEqual((s["fps"], s["low1"], s["drain"]), (25, 20, 45))
