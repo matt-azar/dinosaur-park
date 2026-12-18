@@ -33,9 +33,11 @@ const Allocator = std.mem.Allocator;
 const photos = @import("presentation/shot.zig");
 const Shot = photos.Shot;
 const gestures = @import("presentation/gestures.zig");
+const InputBot = @import("presentation/input_bot.zig").Bot;
 
 test {
     _ = gestures;
+    _ = InputBot;
 }
 const slots = @import("saves/slots.zig");
 const files = @import("ui/management/filing.zig");
@@ -52,6 +54,7 @@ const Options = struct {
     models: ?[]const u8 = null,
     shot: Shot = .{},
     views: ?[]const u8 = null,
+    inputbot: ?[]const u8 = null,
     benchmark: @import("presentation/benchmark.zig").Options = .{},
     mute: bool = false,
     challenges: bool = false,
@@ -65,11 +68,12 @@ const Options = struct {
         opts.challenges = args.len > 1 and std.mem.eql(u8, args[1], "--challenge-test");
         opts.play_test = args.len > 1 and std.mem.eql(u8, args[1], "--play-test");
         const title_test = opts.play_test or opts.challenges or (args.len > 1 and std.mem.eql(u8, args[1], "--title-test"));
-        if (args.len == 1 or title_test or std.mem.eql(u8, args[1], "--title")) {
+        const scripted_title = args.len > 1 and (std.mem.startsWith(u8, args[1], "--inputbot=") or std.mem.eql(u8, args[1], "--inputbot"));
+        if (args.len == 1 or title_test or scripted_title or std.mem.eql(u8, args[1], "--title")) {
             opts.file = "";
             opts.save_exit = true;
             if (title_test) opts.mode = .title_test;
-            if (args.len > 1) i += 1;
+            if (args.len > 1 and !scripted_title) i += 1;
         } else {
             if (std.mem.eql(u8, args[i], "--check")) {
                 opts.mode = .check;
@@ -104,6 +108,17 @@ const Options = struct {
             opts.shot.height = 720;
         }
         while (i < args.len) {
+            if (opts.mode == .interactive and (std.mem.startsWith(u8, args[i], "--inputbot=") or std.mem.eql(u8, args[i], "--inputbot"))) {
+                if (opts.inputbot != null) return error.InvalidArguments;
+                if (args[i].len == "--inputbot".len) {
+                    i += 1;
+                    if (i == args.len) return error.InvalidArguments;
+                    opts.inputbot = args[i];
+                } else opts.inputbot = args[i]["--inputbot=".len..];
+                if (opts.inputbot.?.len == 0) return error.InvalidArguments;
+                i += 1;
+                continue;
+            }
             if (taking_photos and std.mem.eql(u8, args[i], "--hud")) {
                 opts.shot.hud = true;
                 i += 1;
@@ -158,6 +173,19 @@ test "shot list requires a park, view file and output directory" {
     try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--shot-list", "park.save", "--output", "shots" }));
     try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--shot-list", "park.save", "--views", "views.json" }));
     try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--shot", "park.save", "--views", "views.json", "--output", "shot.png" }));
+}
+
+test "inputbot accepts the original schedule on a park and title only" {
+    const t = std.testing;
+    const title_args = try Options.parse(&.{ "view", "--inputbot=0:mark;0.5:quit" });
+    try t.expectEqualStrings("", title_args.file);
+    try t.expectEqualStrings("0:mark;0.5:quit", title_args.inputbot.?);
+    const park_args = try Options.parse(&.{ "view", "park.save", "--inputbot", "0:Tab;2:quit", "--threads", "2" });
+    try t.expectEqualStrings("0:Tab;2:quit", park_args.inputbot.?);
+    try t.expectEqual(2, park_args.threads);
+    try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--inputbot=" }));
+    try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--inputbot=1:W", "--inputbot=2:quit" }));
+    try t.expectError(error.InvalidArguments, Options.parse(&.{ "view", "--shot", "park.save", "--inputbot=1:quit" }));
 }
 
 test "window and benchmark share a requested size without changing offscreen defaults" {
@@ -238,6 +266,7 @@ pub const Scene = struct {
     animal_keys: mission.Controls = .{},
     down: u8 = 0,
     touch: gestures.Gesture = .{},
+    bot: ?InputBot = null,
     map_drag: ?hud.Rect = null,
     drag: f32 = 0,
     drag_start: [2]f32 = .{ 0, 0 },
@@ -408,7 +437,7 @@ pub const Scene = struct {
             },
             .starter => l.pending = if (l.starter) |path| .{ .path = path } else .{ .fresh = .{ .seed = 12345, .size = 128, .staffed = true, .mode = .sandbox } },
             .showcase => if (l.showcase) |path| {
-                const alternate = sdl.SDL_GetModState() & sdl.SDL_KMOD_SHIFT != 0;
+                const alternate = self.modifiers() & sdl.SDL_KMOD_SHIFT != 0;
                 l.pending = .{ .path = if (alternate) l.starter orelse path else path };
             },
             .resume_park => l.pending = .{ .path = "--continue" },
@@ -451,6 +480,7 @@ pub const Scene = struct {
             if (!try self.fitWindow(window)) continue;
             self.audio.frame(self.ui.settings.audio, null, self.orbit);
             try self.lobby.draw(self, dt);
+            self.inputFrame(window);
             // A menu needs no more than 60 updates a second on immediate displays.
             const spent = sdl.SDL_GetTicksNS() - now;
             if (spent < 16_666_667) sdl.SDL_DelayNS(16_666_667 - spent);
@@ -1633,7 +1663,7 @@ pub const Scene = struct {
             },
             .livestock => |action| @import("presentation/livestock.zig").click(ui, w, action, &self.orbit),
             .reserve => |action| {
-                const selected: @import("presentation/reserve.zig").Action = if (action == .stock and sdl.SDL_GetModState() & sdl.SDL_KMOD_SHIFT != 0) .full else action;
+                const selected: @import("presentation/reserve.zig").Action = if (action == .stock and self.modifiers() & sdl.SDL_KMOD_SHIFT != 0) .full else action;
                 const result = @import("presentation/reserve.zig").click(&ui.reserve, w, selected) catch |err| {
                     ui.message(@errorName(err));
                     return true;
@@ -2234,7 +2264,7 @@ pub const Scene = struct {
                             if (!picker.overflow) picker.act(.dismiss, 0);
                         } else return self.activate(.{ .island = .start });
                     }
-                    if (physical == sdl.SDLK_V and picker.editing and sdl.SDL_GetModState() & sdl.SDL_KMOD_CTRL != 0) {
+                    if (physical == sdl.SDLK_V and picker.editing and self.modifiers() & sdl.SDL_KMOD_CTRL != 0) {
                         if (sdl.SDL_GetClipboardText()) |text| {
                             defer sdl.SDL_free(text);
                             picker.typeSeed(std.mem.span(text));
@@ -2254,7 +2284,7 @@ pub const Scene = struct {
                 sdl.SDLK_ESCAPE => field.* = false,
                 sdl.SDLK_BACKSPACE => if (naming_animal) typing.backspace(&ui.animal) else typing.backspace(&ui.counsel),
                 sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => return self.activate(if (naming_animal) .{ .animal_action = .confirm_name } else .{ .counsel = .question }),
-                sdl.SDLK_V => if (sdl.SDL_GetModState() & sdl.SDL_KMOD_CTRL != 0) {
+                sdl.SDLK_V => if (self.modifiers() & sdl.SDL_KMOD_CTRL != 0) {
                     if (sdl.SDL_GetClipboardText()) |text| {
                         defer sdl.SDL_free(text);
                         if (naming_animal) typing.insert(&ui.animal, std.mem.span(text)) else typing.insert(&ui.counsel, std.mem.span(text));
@@ -2416,7 +2446,17 @@ pub const Scene = struct {
         return self.key(code);
     }
 
+    fn modifiers(self: *const Scene) u16 {
+        return sdl.SDL_GetModState() | if (self.bot) |*bot| bot.modifiers() else @as(u16, 0);
+    }
+
     fn held(self: *const Scene, id: bindings.Id) bool {
+        if (self.bot) |*bot| {
+            for (self.ui.settings.shortcuts.entries[@backingInt(id)]) |k| {
+                if (k == 0) break;
+                if (bot.held(k)) return true;
+            }
+        }
         return self.ui.settings.shortcuts.held(id, keyDown);
     }
 
@@ -2700,6 +2740,42 @@ pub const Scene = struct {
         return true;
     }
 
+    fn inputFrame(self: *Scene, window: *sdl.SDL_Window) void {
+        const bot = if (self.bot) |*b| b else return;
+        var w: c_int = 0;
+        var h: c_int = 0;
+        if (sdl.SDL_GetWindowSize(window, &w, &h))
+            bot.tick(sdl.SDL_GetTicksNS(), .{ @floatFromInt(w), @floatFromInt(h) });
+    }
+
+    fn nextEvent(self: *Scene, ev: *sdl.SDL_Event) bool {
+        if (self.touch.poll(ev) or sdl.SDL_PollEvent(ev)) return true;
+        const bot = if (self.bot) |*b| b else return false;
+        while (true) switch (bot.poll(ev)) {
+            .empty => return false,
+            .event => return true,
+            .mark => {
+                const stats = self.renderer.stats;
+                std.debug.print("[inputbot] t={d}ms pointer={d:.1},{d:.1} buttons={d} size={d}x{d} fps={d} draws={d} triangles={d} stats={} ", .{
+                    bot.elapsed / std.time.ns_per_ms, self.ui.mouse[0],       self.ui.mouse[1], bot.buttons,
+                    self.width,                       self.height,            self.ui.fps,      stats.calls,
+                    stats.triangles,                  self.ui.settings.stats,
+                });
+                if (!self.active or self.ui.at_title) {
+                    std.debug.print("title={s}\n", .{@tagName(self.lobby.page)});
+                    continue;
+                }
+                const p = self.world.owner;
+                std.debug.print("tick={d} paused={} panel={s} mode={s} first={} capture={} position={d:.2},{d:.2},{d:.2} speed={d:.2} camera={d:.2},{d:.2},{d:.2},{d:.2},{d:.3},{d:.3}\n", .{
+                    self.world.time.tick, self.world.time.paused, @tagName(self.ui.panel), @tagName(p.mode),    p.first,
+                    !self.freePointer(),  p.x,                    p.y,                     p.z,                 p.speed,
+                    self.orbit.target[0], self.orbit.target[1],   self.orbit.target[2],    self.orbit.distance, self.orbit.yaw,
+                    self.orbit.pitch,
+                });
+            },
+        };
+    }
+
     fn parkGesture(self: *Scene) bool {
         const ui = &self.ui;
         return self.active and !ui.at_title and ui.menu == null and !ui.show_awards and
@@ -2768,7 +2844,7 @@ pub const Scene = struct {
             if (!capture) sdl.SDL_WarpMouseInWindow(window, @as(f32, @floatFromInt(self.width)) / 2, @as(f32, @floatFromInt(self.height)) / 2);
         }
         var ev: sdl.SDL_Event = undefined;
-        while (self.lobby.pending == null and (self.touch.poll(&ev) or sdl.SDL_PollEvent(&ev))) {
+        while (self.lobby.pending == null and self.nextEvent(&ev)) {
             // SDL 3.2 on the software renderer reports raw contacts only.
             if (@hasDecl(sdl, "SDL_EVENT_PINCH_UPDATE") and ev.type == sdl.SDL_EVENT_PINCH_UPDATE) {
                 if (self.touch.count == 0 and self.parkGesture()) self.pinch(ev.pinch.scale);
@@ -2824,14 +2900,14 @@ pub const Scene = struct {
                         // Hovering a dock icon or a panel must never cycle
                         // a held building, cancel a move or spend a tool.
                         if (self.underMouse() != null) continue;
-                        const build_wheel = self.editor.active and self.tools != null and sdl.SDL_GetModState() & (sdl.SDL_KMOD_SHIFT | sdl.SDL_KMOD_CTRL) == 0;
+                        const build_wheel = self.editor.active and self.tools != null and self.modifiers() & (sdl.SDL_KMOD_SHIFT | sdl.SDL_KMOD_CTRL) == 0;
                         if (build_wheel and self.tools.?.sizeGarden(self.world.catalog.?.data(), y > 0)) {
                             self.editor.feedback = .ready;
                         } else if (build_wheel and self.tools.?.themed(self.world.catalog.?.data())) {
                             _ = try self.activate(.{ .venue_style = ui.food_theme.cycle(y > 0) });
                         } else {
                             const brush = @import("presentation/edit.zig").brushes[self.editor.index];
-                            const mods = sdl.SDL_GetModState();
+                            const mods = self.modifiers();
                             const editing = self.editor.active and self.tools == null and mods & sdl.SDL_KMOD_CTRL == 0;
                             if (editing and mods & sdl.SDL_KMOD_SHIFT != 0) {
                                 self.editor.variant(if (y > 0) 1 else -1);
@@ -2856,7 +2932,7 @@ pub const Scene = struct {
                     self.point(window, ev.button.x, ev.button.y);
                     self.down = ev.button.button;
                     self.rotating = self.down == sdl.SDL_BUTTON_MIDDLE or
-                        (self.down == sdl.SDL_BUTTON_LEFT and sdl.SDL_GetModState() & (sdl.SDL_KMOD_CTRL | sdl.SDL_KMOD_ALT) != 0) or
+                        (self.down == sdl.SDL_BUTTON_LEFT and self.modifiers() & (sdl.SDL_KMOD_CTRL | sdl.SDL_KMOD_ALT) != 0) or
                         (self.down == sdl.SDL_BUTTON_RIGHT and !self.editor.active);
                     self.drag = 0;
                     self.drag_start = ui.mouse;
@@ -2891,7 +2967,7 @@ pub const Scene = struct {
                         ui.cards.grab = .{ (ui.mouse[0] - r.x) / r.w, (ui.mouse[1] - r.y) / r.h };
                     };
                     self.anchor = null;
-                    if (self.pressedWalk(self.down, sdl.SDL_GetModState())) continue;
+                    if (self.pressedWalk(self.down, self.modifiers())) continue;
                     if (self.down == sdl.SDL_BUTTON_RIGHT) self.beginStroke();
                 },
                 sdl.SDL_EVENT_MOUSE_BUTTON_UP => {
@@ -2987,7 +3063,8 @@ pub const Scene = struct {
             }
         }
         if (self.active and self.world.story.gun.armed) {
-            const held_fire = !self.freePointer() and !self.just_loaded and sdl.SDL_GetWindowRelativeMouseMode(window) and sdl.SDL_GetMouseState(null, null) & sdl.SDL_BUTTON_LMASK != 0;
+            const buttons = sdl.SDL_GetMouseState(null, null) | if (self.bot) |*bot| bot.buttons else @as(u32, 0);
+            const held_fire = !self.freePointer() and !self.just_loaded and sdl.SDL_GetWindowRelativeMouseMode(window) and buttons & sdl.SDL_BUTTON_LMASK != 0;
             @import("game/missions/moby_gun.zig").controls(self.world, held_fire, self.orbit.distance);
         }
         if (!ui.at_title and !self.just_loaded and !ui.show_awards) self.holdBrush(seconds);
@@ -3164,6 +3241,7 @@ pub const Scene = struct {
                 sample_frames = 0;
             }
             try self.draw(true);
+            self.inputFrame(window);
             sample_frames += 1;
             if (mode == .window_test) {
                 frames += 1;
@@ -4440,6 +4518,7 @@ fn run(init: std.process.Init) !void {
         .width = width,
         .height = height,
     };
+    if (opts.inputbot) |source| scene.bot = try InputBot.parse(init.arena.allocator(), source);
     defer scene.mesh.deinit();
     defer scene.ui.map.deinit();
     defer files.close(&scene);
@@ -4505,6 +4584,7 @@ fn run(init: std.process.Init) !void {
     }
     while (true) {
         if (scene.ui.at_title and !try scene.choose(window.?)) return;
+        if (scene.bot) |*bot| bot.last = null;
         scene.enter(init, opts) catch |err| {
             if (!scene.ui.at_title) return err;
             files.report(&scene, err);
@@ -4586,7 +4666,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n  --shot-list requires --views VIEWS.json --output DIRECTORY. Each view has a name and optional camera, fov, light_time, quality, hud and advance_ticks (0..15).\n", .{});
+            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --inputbot=SECONDS:EVENT[;SECONDS:EVENT...] replays keys and mouse in a window (title or saved game).\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n  --shot-list requires --views VIEWS.json --output DIRECTORY. Each view has a name and optional camera, fov, light_time, quality, hud and advance_ticks (0..15).\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

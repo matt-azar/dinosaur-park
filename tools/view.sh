@@ -20,6 +20,7 @@ if [[ ${1:-} == --help ]]; then
     echo 'Usage: tools/view.sh [--title | --title-test | --play-test | --challenge-test]'
     echo '       tools/view.sh [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--mute] [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
     echo 'Use --shot with --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG] [--light-time DAY_FRACTION] [--ticks N] [--size WxH] [--frames N].'
+    echo 'For scheduled input, use --title or PARK followed by --inputbot="0:F3;1:mark;3:quit".'
     echo 'Use --shot-list PARK --views VIEWS.json --output DIRECTORY with the same camera and timing defaults. This uses the desktop GPU offscreen.'
     echo 'VIEWS.json is an array of up to 128 views, e.g. [{"name":"gate","camera":[193,4.4,53,27,-0.84,0.52],"quality":"high","fov":55,"light_time":0.5,"hud":true}]. Only name is required.'
     echo 'Add advance_ticks (1..15) to advance from the previous view and retain animation history. Omit it to reset poses at the current tick.'
@@ -50,7 +51,7 @@ fi
 # while still tracking the Zig source, generated bindings and embedded shaders.
 steps=(viewer)
 case ${1:-} in
-    ''|--title|--title-test|--play-test|--challenge-test)
+    ''|--title|--inputbot|--inputbot=*|--title-test|--play-test|--challenge-test)
         if [[ -z ${PARK_STARTER:-} || -z ${PARK_SHOWCASE:-} ]]; then steps+=(install); fi ;;
 esac
 (cd "$here/.." && zig build "${steps[@]}" "-Doptimize=$optimize" -Dviewer-sdk="$sdk" \

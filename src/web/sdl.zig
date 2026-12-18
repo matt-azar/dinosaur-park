@@ -88,6 +88,7 @@ pub const SDL_MOUSEWHEEL_FLIPPED = 1;
 pub const SDL_WINDOW_MINIMIZED = 1;
 pub const SDL_WINDOW_INPUT_FOCUS = 2;
 
+pub const SDL_EVENT_KEY_UP = 0;
 pub const SDL_EVENT_KEY_DOWN = 1;
 pub const SDL_EVENT_MOUSE_MOTION = 2;
 pub const SDL_EVENT_MOUSE_BUTTON_DOWN = 3;
