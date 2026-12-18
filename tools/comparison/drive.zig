@@ -1,5 +1,6 @@
 //! Build with tools/comparison/probe.py and pass an empty output directory.
 //! Each checkpoint queues a repeatable scan of the driver's windows.
+//! Optional --grade stages two trucks for a downhill shot after 15 ticks.
 const std = @import("std");
 const park = @import("park");
 const sim = @import("src/game/simulation/simulation.zig");
@@ -13,24 +14,81 @@ const Role = @import("src/game/simulation/entities.zig").Role;
 const Sim = sim.Simulation;
 const angles = [_]f64{ 0, 0.72, 1.46, -0.72, -1.46, 0 };
 
-fn save(s: *Sim, io: std.Io, dir: []const u8, name: []const u8) !void {
+// Pick a dry downhill stretch on the actual island. Leave spring, wheels,
+// velocity and camera motion to the normal first-person driving path.
+fn descend(s: *Sim) !void {
+    const m = &park.world.get().map;
+    const p = &s.owner;
+    const e = s.population.?.registry.get(p.vehicle.?).?;
+    const body = @import("src/game/vehicles/vehicle_motion.zig").fullBody(e.role);
+    var best: f64 = 0;
+    var start_at: park.map.Point = undefined;
+    var yaw: f64 = 0;
+    var z: i64 = 10;
+    while (z < m.n - 10) : (z += 1) {
+        var x: i64 = 10;
+        while (x < m.n - 10) : (x += 1) {
+            if (!m.isDrivable(x, z) or m.isWater(x, z)) continue;
+            const at = m.cellCenter(x, z);
+            for ([_]f64{ 0, std.math.pi, 0.5 * std.math.pi, -0.5 * std.math.pi }) |heading| {
+                const sn = @sin(heading);
+                const cs = @cos(heading);
+                const y = m.roadY(at.x, at.z);
+                const near = m.roadY(at.x + sn * 3, at.z + cs * 3);
+                const far = m.roadY(at.x + sn * 6, at.z + cs * 6);
+                const grade = @min(y - near, near - far) / 3;
+                if (grade < 0.13 or grade > 0.34 or grade <= best) continue;
+                if (m.bodySweep(at.x, at.z, heading, at.x + sn * 8, at.z + cs * 8, heading, &.{body}, park.map.BODY_WALLS | park.map.BODY_ALL) < 1) continue;
+                var clear = true;
+                for (0..10) |i| {
+                    const u: f64 = @floatFromInt(i);
+                    const cell = m.cellOf(at.x + sn * u, at.z + cs * u);
+                    if (!m.isDrivable(cell.x, cell.z) or m.isWater(cell.x, cell.z) or
+                        !s.footing.truckClear(s, .{ .x = at.x + sn * (u - 1), .z = at.z + cs * (u - 1) }, at.x + sn * u, at.z + cs * u, sn, cs, e.half_width))
+                    {
+                        clear = false;
+                        break;
+                    }
+                }
+                if (!clear) continue;
+                best = grade;
+                yaw = heading;
+                start_at = .{ .x = at.x, .y = y, .z = at.z };
+            }
+        }
+    }
+    if (best == 0) return error.NoDownhillRun;
+    walk.place(e, start_at);
+    p.driver_yaw = yaw;
+    p.velocity = 0;
+    p.steering = 0;
+    try owner.steer(s, .{ .forward = 1, .yaw = yaw, .pitch = -0.08, .ticks = 64 });
+    for (0..3) |_| try s.step();
+    std.debug.print("DRIVE grade={d:.3} ", .{best});
+}
+
+fn save(s: *Sim, io: std.Io, dir: []const u8, name: []const u8, grade: bool) !void {
     const p = &s.owner;
     p.first = true;
-    const heading = p.driver_yaw;
-    for (angles[1..], 0..) |angle, i| {
-        try s.commands.schedule(s.allocator, s.time.tick, &.{.{
-            .tick = s.time.tick + i * 2 + 1,
-            .action = .{ .owner = .{ .move = .{ .yaw = heading + angle, .pitch = -0.1, .ticks = 1 } } },
-        }});
+    if (grade) {
+        try descend(s);
+    } else {
+        const heading = p.driver_yaw;
+        for (angles[1..], 0..) |angle, i| {
+            try s.commands.schedule(s.allocator, s.time.tick, &.{.{
+                .tick = s.time.tick + i * 2 + 1,
+                .action = .{ .owner = .{ .move = .{ .yaw = heading + angle, .pitch = -0.1, .ticks = 1 } } },
+            }});
+        }
+        p.pitch = -0.1;
     }
-    p.pitch = -0.1;
     var buf: [4096]u8 = undefined;
     const path = try std.fmt.bufPrint(&buf, "{s}/{s}.save", .{ dir, name });
     try s.saveTo(s.allocator, io, path);
 }
 
 // Replay the camera inputs from the actual serialized checkpoint.
-fn check(a: std.mem.Allocator, io: std.Io, dir: []const u8, name: []const u8) !void {
+fn check(a: std.mem.Allocator, io: std.Io, dir: []const u8, name: []const u8, grade: bool) !void {
     var buf: [4096]u8 = undefined;
     const path = try std.fmt.bufPrint(&buf, "{s}/{s}.save", .{ dir, name });
     const bytes = try std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(@import("src/saves/format.zig").max_bytes));
@@ -43,6 +101,13 @@ fn check(a: std.mem.Allocator, io: std.Io, dir: []const u8, name: []const u8) !v
     const p = &s.owner;
     if (!p.first or p.vehicle == null) return error.MissingDriver;
     std.debug.print("DRIVE {s} xyz={d:.2},{d:.2},{d:.2} yaw={d:.3}", .{ name, p.x, p.y, p.z, p.yaw });
+    if (grade) {
+        const y = p.y;
+        for (0..15) |_| try s.step();
+        std.debug.print(" pitch={d:.3} roll={d:.3} speed={d:.3} drop={d:.3}\n", .{ s.suspension.pitch.angle, s.suspension.roll.angle, p.velocity, y - p.y });
+        if (p.velocity < 3 or s.suspension.pitch.angle < 0.09 or y - p.y < 0.25) return error.NoDownhillMotion;
+        return;
+    }
     for (angles[1..]) |angle| {
         for (0..2) |_| try s.step();
         const delta = park.map.wrapPi(p.yaw - p.driver_yaw);
@@ -66,7 +131,7 @@ fn start(a: std.mem.Allocator, data: anytype) ![]u8 {
     return s.checkpoint(a);
 }
 
-fn fleet(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, role: Role) !void {
+fn fleet(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, role: Role, grade: bool) !void {
     defer park.world.shutdown();
     const input = try Capture.parse(bytes);
     try sim.loadMap(input, a);
@@ -89,13 +154,13 @@ fn fleet(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, r
             for (0..90) |_| try s.step();
         }
         if (role == .security) try s.submit(.{ .dispatch = .{ .task = .security, .lot = 12 } });
-        try save(&s, io, dir, @tagName(role));
+        try save(&s, io, dir, @tagName(role), grade);
         return;
     }
     return error.MissingVehicle;
 }
 
-fn station(a: std.mem.Allocator, io: std.Io, data: anytype, dir: []const u8) !void {
+fn station(a: std.mem.Allocator, io: std.Io, data: anytype, dir: []const u8, grade: bool) !void {
     defer park.world.shutdown();
     const archive = try island.start(a, data, 1002, 128, .reserve, .empty);
     defer a.free(archive.bytes);
@@ -125,21 +190,23 @@ fn station(a: std.mem.Allocator, io: std.Io, data: anytype, dir: []const u8) !vo
     if (s.owner.mode != .drive) return error.NoTruck;
     try owner.steer(&s, .{ .forward = 1, .yaw = s.owner.yaw, .ticks = 36 });
     for (0..36) |_| try s.step();
-    try save(&s, io, dir, "old_truck");
+    try save(&s, io, dir, "old_truck", grade);
 }
 
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
-    if (args.len != 2) return error.ExpectedOutputDirectory;
+    const grade = args.len == 3 and std.mem.eql(u8, args[2], "--grade");
+    if (args.len != 2 and !grade) return error.ExpectedOutputDirectory;
     const a = init.gpa;
     var data = try @import("src/integration/catalog.zig").Catalog.defaults(a);
     defer data.deinit();
-    try station(a, init.io, &data, args[1]);
-    try check(a, init.io, args[1], "old_truck");
+    try station(a, init.io, &data, args[1], grade);
+    try check(a, init.io, args[1], "old_truck", grade);
     const bytes = try start(a, &data);
     defer a.free(bytes);
     for ([_]Role{ .maintenance, .ranger, .tour, .bus, .medic, .security, .helicopter }) |role| {
-        try fleet(a, init.io, bytes, args[1], role);
-        try check(a, init.io, args[1], @tagName(role));
+        if (grade and role != .maintenance) continue;
+        try fleet(a, init.io, bytes, args[1], role, grade);
+        try check(a, init.io, args[1], @tagName(role), grade);
     }
 }

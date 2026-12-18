@@ -31,7 +31,74 @@ const Intent = struct {
     }
 };
 
+// Daily time budgets, in animal-seconds. Hunting and scavenging
+// differ even if the same species happens to be eating at sunset.
+const Foraging = struct {
+    hunters: usize = 0,
+    fed: usize = 0,
+    hungry: usize = 0,
+    desperate: usize = 0,
+    hunting: usize = 0,
+    stalk: usize = 0,
+    rush: usize = 0,
+    rest: usize = 0,
+    carcass: usize = 0,
+    stock: usize = 0,
+    fish: usize = 0,
+    roam: usize = 0,
+    water: usize = 0,
+    asleep: usize = 0,
+    flee: usize = 0,
+    grazer_dry: usize = 0,
+    grazer_hungry: usize = 0,
+
+    fn sample(self: *Foraging, d: *const park.animals.Dino, p: *const @import("src/game/dinosaurs/dinos.zig").Plan) void {
+        if (!d.has(sp.CARNIVORE)) {
+            if (d.hunger >= 0.9) self.grazer_hungry += 1;
+            if (d.thirst >= 0.9) self.grazer_dry += 1;
+            return;
+        }
+        self.hunters += 1;
+        if (d.hunger <= 0.25) self.fed += 1;
+        if (d.hunger > 0.5) self.hungry += 1;
+        if (d.hunger > 0.85) self.desperate += 1;
+        if (d.hunt_rest > 0) self.rest += 1;
+        switch (ai.state(d)) {
+            .hunt => {
+                self.hunting += 1;
+                if (d.has(sp.STALKING)) self.stalk += 1 else self.rush += 1;
+            },
+            .eat, .to_food => {
+                if (p.wild.food == .fish) self.fish += 1 else if (d.target >= 0) self.stock += 1 else if (d.skip >= 0) self.carcass += 1;
+            },
+            .patrol, .wander => self.roam += 1,
+            .to_water, .drink => self.water += 1,
+            .doze, .to_rest => self.asleep += 1,
+            .flee => self.flee += 1,
+            else => {},
+        }
+    }
+
+    fn reportDay(self: *Foraging, s: *Simulation) void {
+        var carrion: usize = 0;
+        var kilograms: f64 = 0;
+        const b = &s.population.?.herd;
+        for (b.kernel.d_live, 0..) |live, id| {
+            if (live == 0 or !b.kernel.dinoRow(id).has(sp.DEAD)) continue;
+            if (b.plans[id].meat_kg > 0.05) {
+                carrion += 1;
+                kilograms += b.plans[id].meat_kg;
+            }
+        }
+        out("DIET day={d} bodies={d} meat_kg={d:.0}", .{ s.time.tick / reserve.dayTicks(s), carrion, kilograms });
+        inline for (comptime std.meta.fieldNames(Foraging)) |field| out(" " ++ field ++ "={d}", .{@field(self, field)});
+        out("\n", .{});
+        self.* = .{};
+    }
+};
+
 const Totals = struct {
+    diet: Foraging = .{},
     land: u64 = 0,
     held: u64 = 0,
     longest: u64 = 0,
@@ -66,6 +133,7 @@ const Totals = struct {
                 q.* = .{};
                 continue;
             }
+            if (s.isReserve() and s.time.tick % clock.HZ == 0) self.diet.sample(d, p);
             self.actions[@intFromFloat(d.state)] += 1;
             if (action == .wallow and p.routine.errand == .mud) self.mud += 1;
             if (action == .wallow and p.routine.errand == .dust) self.dust += 1;
@@ -299,7 +367,18 @@ pub fn main(init: std.process.Init) !void {
                 out("CAPTURE dusk day=7 tick={d}\n", .{s.time.tick});
             }
         }
-        if (s.time.tick % cycle == 0) report(&s);
+        if (s.time.tick % cycle == 0) {
+            report(&s);
+            if (s.isReserve()) {
+                totals.diet.reportDay(&s);
+                const days = s.time.tick / cycle;
+                if (args.len == 6 and (days == 14 or days == 22)) {
+                    var buf: [4096]u8 = undefined;
+                    const path = try std.fmt.bufPrint(&buf, "{s}/day{d}.save", .{ args[5], days });
+                    try s.saveTo(alloc, init.io, path);
+                }
+            }
+        }
         if (focus) |id| if (s.time.tick % clock.HZ == 0) trace(&s, id);
     }
     if (s.time.tick % cycle != 0) report(&s);
