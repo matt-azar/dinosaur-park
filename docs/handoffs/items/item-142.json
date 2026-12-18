@@ -199,7 +199,8 @@
     "src/game/simulation/people_names.zig",
     "src/world/island.zig",
     "src/game/openings/showcase.zig",
-    "src/world/island_test.zig"
+    "src/world/island_test.zig",
+    "src/tests/hud_text.zig"
   ],
   "risk": "graphics",
   "next": "Broaden relief and freshwater tests, keep authored parks pinned, verify storm repairs and complete the remaining comparisons.",
