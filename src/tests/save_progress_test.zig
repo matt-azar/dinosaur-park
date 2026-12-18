@@ -184,3 +184,100 @@ test "save parity exercises keep manual and quick progress while active missions
         }
     }
 }
+
+test "save parity title picks all four sizes and remembers each on the next launch" {
+    const Preferences = @import("../ui/management/preferences.zig").Preferences;
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const store = fixture.parkStore(&tmp);
+    defer park.world.shutdown();
+    var session = try fixture.sessionAt(12345, false);
+    defer session.deinit();
+    for ([_]u32{ 128, 192, 256, 384 }, [_]u32{ 256, 384, 512, 768 }, [_]island.Mode{ .park, .reserve, .sandbox, .park }) |size, meters, mode| {
+        const scene = try fixture.open(store, &session, null);
+        defer fixture.close(scene);
+        scene.ui.at_title = true;
+        scene.lobby.toggleNew(713, 128);
+        try t.expect(try scene.activate(.{ .island = .{ .size = size } }));
+        try t.expect(try scene.activate(.{ .island = .{ .mode = mode } }));
+        try t.expect(try scene.activate(.{ .island = .start }));
+        const pending = scene.lobby.pending.?.fresh;
+        try t.expectEqual(mode, pending.mode);
+        try t.expectEqual(meters, pending.size * 2);
+        const remembered = try Preferences.load(t.io, tmp.dir);
+        var again = @import("../ui/management/title.zig").State{};
+        defer again.deinit(t.allocator);
+        again.toggleNew(845, remembered.island_size);
+        try t.expectEqual(size, again.picker.size);
+    }
+}
+
+fn enter(visit: *Scene, id: slots.Id) !void {
+    try files.act(visit, .open);
+    const action = @import("../ui/management/browser.zig").Action{ .load = try fixture.indexOf(visit.ui.browser.rows, id) };
+    try files.act(visit, action);
+    try files.act(visit, action);
+}
+
+test "save parity park awards and mission record survive an earlier save, sandbox, new park and profile restart" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const store = fixture.parkStore(&tmp);
+    {
+        defer park.world.shutdown();
+        var session = try fixture.sessionAt(12345, false);
+        defer session.deinit();
+        const scene = try fixture.open(store, &session, null);
+        defer fixture.close(scene);
+        const s = scene.world;
+        const medals = &scene.ui.awards;
+        try files.act(scene, .save);
+        const empty = scene.ui.browser.current;
+        const blank = try s.digest(t.allocator);
+        try @import("../game/simulation/command.zig").load(s, @import("content").file("examples/open.json"));
+        for (0..1020) |_| {
+            try s.step();
+            s.events.clear();
+        }
+        medals.survey(s, 20800);
+        try t.expectEqual(20800, medals.earned(.hq));
+        medals.survey(s, 20801);
+        const won = scenario.State{ .id = .cull, .status = .won, .elapsed = 1210 };
+        medals.finish(&won, 20801);
+        try medals.save(t.allocator, t.io, tmp.dir);
+        try enter(scene, empty);
+        try t.expectEqual(blank, try s.digest(t.allocator));
+        try t.expectEqual(20800, medals.earned(.hq));
+        try t.expectEqual(1210, medals.record(.cull));
+        const data = s.catalog.?.data();
+        const rex = try @import("../game/dinosaurs/hatch.zig").speciesIndex(data, "tyrannosaurus");
+        try t.expectError(error.InsufficientGenome, s.research.?.canHatch(data, rex));
+        const opening = s.economy.?.cash;
+        try files.sandboxCopy(scene);
+        try t.expect(s.research == null and s.progress.mode == .sandbox);
+        try t.expect(try scene.activate(.{ .grant = 10000 }));
+        try t.expectEqual(opening + 10000, s.economy.?.cash);
+        try t.expect(try scene.activate(.{ .story = .summon }));
+        for (0..16) |_| try s.step();
+        try t.expectEqual(.rage, s.story.moby.mode);
+        var fresh = awards.State{};
+        fresh.survey(s, 20802);
+        try t.expectEqual(0, fresh.count());
+        try enter(scene, empty);
+        try t.expectEqual(blank, try s.digest(t.allocator));
+        try t.expectEqual(.park, s.progress.mode);
+        try t.expectError(error.InsufficientGenome, s.research.?.canHatch(s.catalog.?.data(), rex));
+    }
+    defer park.world.shutdown();
+    var other = try fixture.sessionAt(985, false);
+    defer other.deinit();
+    var medals = try awards.State.load(t.allocator, t.io, tmp.dir);
+    medals.survey(&other.world, 20802);
+    try t.expectEqual(20800, medals.earned(.hq));
+    try t.expectEqual(1210, medals.record(.cull));
+    var clean = t.tmpDir(.{});
+    defer clean.cleanup();
+    const new = try awards.State.load(t.allocator, t.io, clean.dir);
+    try t.expectEqual(0, new.count());
+    try t.expectEqual(0, new.record(.cull));
+}
