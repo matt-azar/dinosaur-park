@@ -40,7 +40,12 @@ void posePerson(inout vec3 pos, inout vec3 normal, vec2 uv2, vec4 color,
     float stride = gait.y;
     float mid_z = gait.z;
     float arm_x = gait.w;
-    float look_k = stride <= 0.0 ? look.w : 0.0;
+    // Clinic patients turn first, then sit on the edge of the bed and
+    // unfold their legs as the model frame rotates back. During pose 9
+    // the two gaze fields carry independent hip and knee amounts.
+    int pose = (int(look.y) >> 6) & 15;
+    bool patient = pose == 9;
+    float look_k = stride <= 0.0 && !patient ? look.w : 0.0;
     // Person.custom replaces phase with yaw when holding a gaze. A seated
     // guest still has bent knees, so the toe angle depends on the zero phase.
     float phase = look_k > 0.0 ? 0.0 : gait.x;
@@ -48,7 +53,6 @@ void posePerson(inout vec3 pos, inout vec3 normal, vec2 uv2, vec4 color,
     int za = int(look.x);
     int wa = int(look.y);
     int seed = (za >> 7) & 15;
-    int pose = (wa >> 6) & 15;
 
     // The low bits vary carriage, arm swing, bounce and roll. Bit 3 skips.
     float own = float((seed & 7) > 0);
@@ -65,7 +69,7 @@ void posePerson(inout vec3 pos, inout vec3 normal, vec2 uv2, vec4 color,
     float run = smoothstep(0.46, 0.6, stride);
     float sn = stride / 0.42;
     float t = seconds + float(seed) * 1.7 + float(za & 127) * 0.37 + float(wa & 63) * 0.91;
-    float sit = float(pose == 8) * (1.0 - walk);
+    float sit = patient ? look.z : float(pose == 8) * (1.0 - walk);
 
     if (limb >= 1 && limb <= 4) {
         bool left = limb == 1 || limb == 3;
@@ -83,7 +87,7 @@ void posePerson(inout vec3 pos, inout vec3 normal, vec2 uv2, vec4 color,
             float land = pow(max(0.0, -sin(p + 0.5)), 4.0);
             bend = stride * (0.06 + (1.75 + 1.2 * run + 0.5 * skip) * lift + 0.3 * land);
             swing = mix(swing, -1.45, sit);
-            bend = mix(bend, 1.45, sit);
+            bend = mix(bend, 1.45, patient ? look.w : sit);
             float foot = (1.0 - smoothstep(0.075, 0.115, rest.y)) * weight;
             float toes = -0.55 * bend * smoothstep(-0.2, 0.5, cos(p))
                          + 0.35 * stride * pow(max(0.0, sin(p)), 2.0);
@@ -98,8 +102,8 @@ void posePerson(inout vec3 pos, inout vec3 normal, vec2 uv2, vec4 color,
             bend = mix(bi, bw, walk);
             if (pose > 0 && walk < 1.0) {
                 float turn;
-                vec4 a = personArm(pose, left, turn);
-                float amount = 1.0 - walk;
+                vec4 a = personArm(patient ? 8 : pose, left, turn);
+                float amount = patient ? sit : 1.0 - walk;
                 if (pose == 3 || pose == 4 || pose == 5 || pose == 7) {
                     amount *= smoothstep(-0.25, 0.25, sin(t * 0.42 + float(seed) * 0.9));
                 }

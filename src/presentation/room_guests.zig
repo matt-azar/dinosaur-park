@@ -16,7 +16,25 @@ pub const Figure = struct {
     at: Vec,
     yaw: f32,
     gait: [2]f32 = .{ 0, 0 },
-    sleeping: bool = false,
+    recline: f32 = 0,
+
+    // Rotate the patient's local frame before applying individual height
+    // and build. At rest +Y points toward the pillow and +Z faces up.
+    pub fn transform(f: Figure, base: Vec) [16]f32 {
+        const scale = f.style.scale;
+        var m = @import("rendering/bounds.zig").world(base, f.yaw, scale);
+        if (f.recline == 0) return m;
+        const angle = f.recline * (std.math.pi / 2.0);
+        const c = @cos(angle);
+        const s = @sin(angle);
+        const forward = Vec{ @sin(f.yaw), 0, @cos(f.yaw) };
+        for (forward, 0..) |z, i| {
+            const up: f32 = if (i == 1) 1 else 0;
+            m[4 + i] = (c * up - s * z) * scale[1];
+            m[8 + i] = (s * up + c * z) * scale[2];
+        }
+        return m;
+    }
 };
 
 const walk = 1.2;
@@ -165,7 +183,8 @@ const Body = struct {
         return switch (layout.places[slot].pose) {
             .sit => walk * 0.65,
             .stand => walk * 0.38,
-            .private, .sleep => 0,
+            .sleep => walk * 1.65,
+            .private => 0,
         };
     }
 
@@ -203,12 +222,48 @@ const Body = struct {
                 f.at[1] += 0.46 - (0.89 - 0.38) * height;
             },
             .sleep => {
-                f.sleeping = true;
+                f.recline = 1;
                 f.at[1] += 0.75;
                 f.at[2] += 0.74 * height;
             },
         }
         return f;
+    }
+
+    fn ease(t: f32, start: f32, end: f32) f32 {
+        const k = std.math.clamp((t - start) / (end - start), 0, 1);
+        return k * k * (3 - 2 * k);
+    }
+
+    // Turn at the foot of the bed, sit on its edge, then lift the feet
+    // and slide back. The same motion runs in reverse on discharge.
+    fn lieBack(f: *Figure, stop: Figure, t: f32) void {
+        const turn = @mod(stop.yaw - f.yaw + std.math.pi, std.math.tau) - std.math.pi;
+        f.yaw += turn * ease(t, 0, 0.31);
+        f.gait[1] *= 1 - ease(t, 0, 0.25);
+        if (t <= 0.25) return;
+        const h = stop.style.scale[1];
+        const sit = ease(t, 0.25, 0.52);
+        const recline = ease(t, 0.52, 1);
+        const hips = sit * (1 - recline);
+        const knees = sit * (1 - ease(t, 0.50, 0.75));
+        f.gait = .{ 0, 0 };
+        f.recline = recline;
+        // Pose 9 in people.vert.glsl takes hip and knee bends in the
+        // two otherwise unused gaze fields of the patient.
+        f.style.look[1] += 9 * 64;
+        f.style.look[2] = hips;
+        f.style.look[3] = knees;
+        const edge = stop.at[2] - 0.74 * h + 0.90;
+        f.at[0] = std.math.lerp(f.at[0], stop.at[0], sit);
+        f.at[1] = std.math.lerp(f.at[1], 0.62 - 0.51 * h, sit);
+        f.at[2] = std.math.lerp(f.at[2], edge, sit);
+        if (recline == 0) return;
+        // Pivot around the actual hip joint after the seated hip drop.
+        const angle = recline * (std.math.pi / 2.0);
+        const hip = (0.89 - 0.38 * hips) * h;
+        f.at[1] = std.math.lerp(0.62, stop.at[1], recline) - @cos(angle) * hip;
+        f.at[2] = std.math.lerp(edge, stop.at[2] - 0.89 * h, ease(t, 0.57, 1)) + @sin(angle) * hip;
     }
 
     fn draw(b: *const Body, grid: *const Grid, layout: *const Layout) ?Figure {
@@ -233,6 +288,10 @@ const Body = struct {
         if (b.dist > length) {
             const stop = b.atPlace(layout).?;
             const t = @min(1, (b.dist - length) / b.approach(layout));
+            if (stop.recline > 0) {
+                lieBack(&figure, stop, t);
+                return figure;
+            }
             const blend = t * t * (3 - 2 * t);
             for (&figure.at, stop.at) |*v, dest| v.* = std.math.lerp(v.*, dest, blend);
             const turn = @mod(stop.yaw - figure.yaw + std.math.pi, std.math.tau) - std.math.pi;
@@ -446,4 +505,62 @@ test "indoor guests settle into lobby seats, pause and stand before releasing th
     for (rising.at, midway.at) |a, b| try t.expectApproxEqAbs(a, b, 0.001);
     _ = state.animate(lobby, 0.326);
     try t.expect(walker.slot == null);
+}
+
+test "indoor guests sit and recline in both clinic beds then step back into the aisle" {
+    const t = std.testing;
+    const clinic = @import("content").rooms.find("first_aid").?;
+    var state = State{};
+    try t.expect(state.grid.build(clinic));
+    for ([_]f32{ 1, 0.7 }, 0..) |height, i| {
+        const stop = state.grid.stops[i];
+        const length = state.grid.tiles[stop].dist;
+        state.len = 1;
+        const walker = &state.bodies[0];
+        walker.* = .{
+            .guest = .{ .kind = .guest, .index = 0, .generation = 1 },
+            .style = .{ .type_id = 0, .look = @splat(0), .scale = .{ 0.86 * height, height, 0.86 * height } },
+            .service = .first_aid,
+            .slot = i,
+            .stop = stop,
+            .dist = length,
+            .stay = 0,
+            .here = false,
+        };
+        var previous = state.animate(clinic, 0)[0];
+        var turns: usize = 0;
+        var bends: usize = 0;
+        var resting = false;
+        for (0..216) |_| {
+            const f = state.animate(clinic, 1.0 / 60.0)[0];
+            try t.expectEqualDeep(f, state.animate(clinic, 0)[0]);
+            const m = f.transform(f.at);
+            const p = previous.transform(previous.at);
+            // Track feet and head as well as the inclining bed axis.
+            for (0..3) |axis| {
+                try t.expect(@abs(m[12 + axis] - p[12 + axis]) < 0.065);
+                try t.expect(@abs(m[12 + axis] + 1.6 * m[4 + axis] - p[12 + axis] - 1.6 * p[4 + axis]) < 0.09);
+            }
+            try t.expectApproxEqAbs(height, std.math.hypot(m[5], std.math.hypot(m[4], m[6])), 0.001);
+            if (f.style.look[2] > 0.9 and f.style.look[3] > 0.9) bends += 1;
+            if (f.recline > 0 and f.recline < 1) {
+                try t.expect(m[5] >= -0.001 and m[6] <= 0 and m[9] >= 0);
+                try t.expect(walker.slot == i);
+                turns += 1;
+            }
+            if (walker.stage == .staying) {
+                const place = clinic.places[i];
+                try t.expectApproxEqAbs(-height, m[6], 0.001);
+                try t.expectApproxEqAbs(height * 0.86, m[9], 0.001);
+                try t.expectEqual(place.at[0], f.at[0]);
+                try t.expectEqual(@as(f32, 0.75), f.at[1]);
+                try t.expectApproxEqAbs(place.at[2] + 0.74 * height, f.at[2], 0.001);
+                resting = true;
+            }
+            previous = f;
+        }
+        try t.expect(turns > 70 and bends > 4 and resting);
+        try t.expect(walker.stage == .leaving and walker.slot == null and walker.dist < length);
+        try t.expectEqual(@as(usize, 0), state.animate(clinic, 20).len);
+    }
 }

@@ -914,19 +914,8 @@ pub const Library = struct {
             const asset = (try self.get(try std.fmt.bufPrint(&name, "people/{d}", .{style.type_id}))) orelse continue;
             self.residents[0] += 1;
             const base = geo.add(origin, guy.at);
-            var scale = style.scale;
-            if (!guy.sleeping and @abs(guy.at[1]) < 0.1) try self.contact(base, scale[1]);
-            if (guy.sleeping) std.mem.swap(f32, &scale[1], &scale[2]);
-            var transform = bounds.world(base, guy.yaw, scale);
-            if (guy.sleeping) {
-                // Lie back on the clinic bed, head toward local -Z. Keep
-                // the patient's height along the bed and depth vertical.
-                for (0..3) |i| {
-                    const z = transform[8 + i];
-                    transform[8 + i] = transform[4 + i];
-                    transform[4 + i] = -z;
-                }
-            }
+            if (guy.recline == 0 and @abs(guy.at[1]) < 0.1) try self.contact(base, style.scale[1]);
+            const transform = guy.transform(base);
             try self.placePerson(asset, style, base, transform, .{ guy.gait[0], guy.gait[1], asset.person.mid_z, asset.person.arm_x }, null);
         }
         return true;
