@@ -167,6 +167,11 @@ pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, run: bool) !void {
     const p = &b.plans[h.index];
     const a = &p.wild.manual;
     direction(a, dx, dz, run);
+    if (a.action == .none) {
+        hunting.forget(b.kernel.dinoRow(h.index));
+        p.wild.food = .none;
+        p.wild.food_cell = -1;
+    }
     p.route.clear();
 }
 
@@ -240,14 +245,18 @@ fn fresh(x: f64, z: f64) bool {
     return forage.water(x, z) == .fresh;
 }
 fn beginDrink(a: *Manual, x: f64, z: f64) bool {
-    if (!fresh(x, z) or a.action != .none or a.dx != 0 or a.dz != 0) return false;
+    if (!fresh(x, z) or a.action == .strike or a.action == .drink or a.dx != 0 or a.dz != 0) return false;
     a.* = .{ .action = .drink, .remaining = drink_time };
     return true;
 }
 pub fn drink(s: *Sim, h: Handle) !bool {
     const b = try take(s, h);
     const d = b.kernel.dinoRow(h.index);
-    if (!beginDrink(&b.plans[h.index].wild.manual, d.x, d.z)) return false;
+    const wild = &b.plans[h.index].wild;
+    if (!beginDrink(&wild.manual, d.x, d.z)) return false;
+    hunting.forget(d);
+    wild.food = .none;
+    wild.food_cell = -1;
     if (forage.waterHeading(d.x, d.z)) |yaw| orient(an.Ground.now(), d, yaw);
     d.state = 5;
     return true;
@@ -257,6 +266,7 @@ pub fn drinkStock(s: *Sim, n: u32) !bool {
     const b = &s.population.?.herd;
     const a = b.kernel.stockRow(i);
     if (!beginDrink(&b.stock.social[i].manual, a.x, a.z)) return false;
+    a.put(SF.SF_HEAD_DOWN, false);
     if (forage.waterHeading(a.x, a.z)) |yaw| a.heading = yaw;
     a.state = ST.ST_DRINK;
     return true;
@@ -268,7 +278,7 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     const d = k.dinoRow(h.index);
     const p = &b.plans[h.index];
     const w = &p.wild;
-    if (w.manual.action != .none or w.manual.dx != 0 or w.manual.dz != 0 or d.hunger < 0.001) return false;
+    if (w.manual.action == .strike or w.manual.action == .eat or w.manual.dx != 0 or w.manual.dz != 0 or d.hunger < 0.001) return false;
     const g = an.Ground.now();
     const r = g.regionOf(d.x, d.z);
     if (r < 0) return false;
@@ -281,9 +291,10 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     } else {
         const cx = g.cellOf(d.x);
         const cz = g.cellOf(d.z);
-        if (w.kind.profile().browse > 0 and plants.browse(b, d, p, r, 1) != null) {
+        const crown = if (w.kind.profile().browse > 0) plants.browse(b, d, p, r, 1) else null;
+        if (crown) |site| {
             w.food = .tree;
-            w.food_cell = plants.browse(b, d, p, r, 1).?.plant;
+            w.food_cell = site.plant;
         } else {
             if (k.grass().at(g, cx, cz) <= 0.001) return false;
             w.food = .grass;
@@ -299,7 +310,7 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
     const b = &s.population.?.herd;
     const a = b.kernel.stockRow(i);
     const action = &b.stock.social[i].manual;
-    if (action.action != .none or action.dx != 0 or action.dz != 0 or a.hunger < 0.001) return false;
+    if (action.action == .strike or action.action == .eat or action.dx != 0 or action.dz != 0 or a.hunger < 0.001) return false;
     const g = an.Ground.now();
     const cx = g.cellOf(a.x);
     const cz = g.cellOf(a.z);
@@ -337,6 +348,9 @@ pub fn strike(s: *Sim, h: Handle, dx: f64, dz: f64) !bool {
     const p = &b.plans[h.index];
     if (!d.has(sp.CARNIVORE) or !strikeStart(&p.wild.manual, dx, dz, d.heading, Bite.period(p.wild.kind))) return false;
     p.route.clear();
+    hunting.forget(d);
+    p.wild.food = .none;
+    p.wild.food_cell = -1;
     d.state = DS.DS_HUNT;
     return true;
 }
@@ -347,6 +361,7 @@ pub fn strikeStock(s: *Sim, n: u32, dx: f64, dz: f64) !bool {
     const a = b.kernel.stockRow(i);
     if (a.kind != sp.PIG or !strikeStart(&b.stock.social[i].manual, dx, dz, a.heading, Bite.pig)) return false;
     b.kernel.giveUp(i, a);
+    a.put(SF.SF_HEAD_DOWN, false);
     a.state = ST.ST_DEFEND;
     return true;
 }
@@ -375,7 +390,10 @@ pub fn canCatch(s: *const Sim) bool {
 fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64) void {
     const g = an.Ground.now();
     const k = b.kernel;
-    const reach: f64 = if (stock) 1.5 else 3.4 * b.plans[row].growth.scale * b.plans[row].growth.build * (0.4 + 0.6 * k.dinoRow(row).growth);
+    const reach: f64 = if (stock)
+        1 + 0.5 * std.math.lerp(k.tune.Stock_YOUNG_SIZE, 1.0, k.stockRow(row).growth)
+    else
+        3.4 * b.plans[row].growth.scale * b.plans[row].growth.build * (0.4 + 0.6 * k.dinoRow(row).growth);
     const period = if (stock) Bite.pig else Bite.period(b.plans[row].wild.kind);
     // MissionOwner is independent of the wildlife registry. The player
     // may turn, miss, or lose reach while the jaws are still opening.
@@ -410,7 +428,7 @@ fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64) v
             const bulk = b.ecology.species[plan.wild.species].bulk * (0.4 + 0.6 * other.growth);
             break :blk 1.2 + 1.5 * bulk;
         } else 1.2;
-        if ((priority == previous and dist >= best) or dist > reach + radius or dx * manual.dx + dz * manual.dz < dist * 0.5 or !g.clear(x, z, entry.x, entry.z)) continue;
+        if ((priority == previous and dist >= best) or dist >= reach + radius or dx * manual.dx + dz * manual.dz < dist * 0.5 or !g.clear(x, z, entry.x, entry.z)) continue;
         best = dist;
         victim = entry;
     }
@@ -472,6 +490,19 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     b.go(i, if (a.run) an.GO.GO_RUN else 0);
 }
 
+fn smooth(from: f64, to: f64, value: f64) f64 {
+    const t = std.math.clamp((value - from) / (to - from), 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
+/// AnimalControl.steer_stock. The tusks travel up through contact, then
+/// settle. Negative lift belongs to the drawn pose, outside the saved
+/// zero-to-one amount the simulation uses for feeding.
+pub fn goreHead(remaining: f64) f64 {
+    const t = 1 - remaining / Bite.pig;
+    return 0.78 * smooth(0, 0.22, t) - 1.36 * smooth(0.22, 0.44, t) + 0.58 * smooth(0.48, 0.92, t);
+}
+
 fn stockTick(b: *Batch, i: usize, dt: f64) void {
     const k = b.kernel;
     const a = k.stockRow(i);
@@ -484,7 +515,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) void {
         .none => 0,
         .drink => 0.88 + 0.05 * @sin(manual.remaining * 14),
         .eat => 0.82 + 0.13 * @sin(manual.remaining * 11),
-        .strike => std.math.clamp(0.78 * @sin((0.8 - manual.remaining) * 7), 0, 1),
+        .strike => @max(0, goreHead(manual.remaining)),
     };
     a.head += std.math.clamp(head - a.head, -3 * dt, 3 * dt);
     switch (manual.action) {
@@ -543,4 +574,8 @@ pub fn needs(b: *Batch, dt: f64) void {
         if (a.hunger < 0.8 and a.thirst < 0.8) a.health = @min(1, a.health + days / t.Stock_HEAL_DAYS);
         stockTick(b, i, dt);
     }
+}
+
+test {
+    _ = @import("control_test.zig");
 }

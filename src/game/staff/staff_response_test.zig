@@ -638,3 +638,7 @@ test "staff response: swimmer coverage follows the bank and a passenger or hunti
     try s.submit(.{ .edit = &.{.{ .tool = .gate, .x = 79, .z = 43, .axis = .z, .length = 2 }} });
     try expect(!ranger.needsAttention(s, h));
 }
+
+test {
+    _ = @import("staff_sequence_test.zig");
+}

@@ -780,6 +780,10 @@ fn rides(mesh: *Mesh, sim: anytype, models: anytype, frame: Frame, reduced: bool
                 try p.limb(.{ x * 0.93, 0.84, z * 0.73 }, .{ x * 1.45, 5, z * 1.35 }, 0.025, 0.025, 4, ink);
             };
         }
+        // Like the shop vendors the balloon pilot belongs to the field,
+        // separate from park workers on the payroll.
+        const pilot = Pose{ .mesh = mesh, .base = geo.add(base, .{ 0, 0.16, -0.58 }), .yaw = 0.35 };
+        try worker(pilot, frame, models, .{ .kind = .staff, .index = 0x130000 + @as(u32, @intCast(index)), .generation = e.id }, &.{ .role = .ranger, .number = e.id }, false, reduced);
         if (e.flight) |flight| {
             if (sim.time.tick >= flight.start and (sim.time.tick - flight.start) % 60 < 15)
                 try p.oval(.{ 0, 2.89, 0 }, .{ 0.22, 0.92, 0.22 }, 6, 3, 0xffca44);

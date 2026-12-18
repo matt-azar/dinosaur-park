@@ -1204,7 +1204,15 @@ pub const Library = struct {
             prev.* = Stock.start(row, self.seconds);
         var copy = row.*;
         const dead = row.has(park.animals.SF.SF_DEAD);
-        if (dead or !copy.has(park.animals.SF.SF_CONTROLLED)) copy.head = prev.head;
+        if (dead or !copy.has(park.animals.SF.SF_CONTROLLED)) {
+            copy.head = prev.head;
+        } else if (!goat) {
+            const action = sim.population.?.herd.stock.social[i].manual;
+            if (action.action == .strike) {
+                const tick = @import("../integration/clock.zig").TICK;
+                copy.head = @import("../game/dinosaurs/animal_control.zig").goreHead(action.remaining + (1 - alpha) * tick);
+            }
+        }
         copy.lie = prev.lie;
         copy.phase = stockPhase(row, sim.population.?.herd.kernel.tune.Stock_YOUNG_SIZE, alpha);
         // Keep the upright basis and ground height. The vertex shader

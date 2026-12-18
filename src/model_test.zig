@@ -153,6 +153,17 @@ test "both owner outfits have articulated walking, crouching, crawling, sitting 
     var store = try resources.Store.open(a, t.io, path);
     defer store.deinit();
 
+    // An ordinary bank on the reserve island rises 55 cm per metre.
+    // Exercise it from both sides and across the slope with the real skin.
+    var grid = try @import("world/world_grid.zig").Grid.init(a, 8, 2, 0);
+    defer grid.deinit();
+    for (grid.heights, 0..) |*h, i| h.* = 1 + 1.1 * @as(f32, @floatFromInt(i % 9));
+    var bank: @import("park").map.Map = undefined;
+    bank.init();
+    defer bank.deinit();
+    const bytes = try grid.bake(a, &bank);
+    defer a.free(bytes);
+
     const owner = @import("presentation/animation/owner_rig.zig");
     const data = @import("core/assets/model_data.zig");
     const geo = @import("presentation/rendering/mesh.zig");
@@ -204,6 +215,28 @@ test "both owner outfits have articulated walking, crouching, crawling, sitting 
                     .crouch => try t.expect(height > 0.90 and height < 1.20),
                     .prone => try t.expect(height > 0.40 and height < 0.70),
                 }
+            }
+            if (p.stance != .prone) continue;
+            const base: data.Vec = .{ 8, @floatCast(bank.groundY(8, 8)), 8 };
+            for (0..8) |direction| {
+                const yaw = @as(f32, @floatFromInt(direction)) * (std.math.pi / 4.0);
+                state = .{};
+                _ = rig.sample(&state, &p, base, yaw, 0, .{}, &bank, skin);
+                _ = rig.sample(&state, &p, base, yaw, 0.13, .{}, &bank, skin);
+                var low: f64 = 10;
+                var high: f64 = -10;
+                for (model.vertices) |vertex| {
+                    var local: data.Vec = @splat(0);
+                    for (vertex.joints, vertex.weights) |i, weight| {
+                        if (weight != 0) local = geo.add(local, geo.mul(@import("presentation/rendering/bounds.zig").point(skin[i], vertex.position), weight));
+                    }
+                    const pos = geo.local(base, yaw, local);
+                    const dy = pos[1] - bank.groundY(pos[0], pos[2]);
+                    low = @min(low, dy);
+                    high = @max(high, dy);
+                }
+                try t.expect(low > -0.05 and low < 0.12);
+                try t.expect(high > 0.40 and high < 0.80);
             }
         }
     }

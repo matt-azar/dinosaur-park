@@ -144,11 +144,42 @@ pub fn canBoard(s: *const Simulation, lot: u32) bool {
     return if (e.flight) |f| s.time.tick < f.start else true;
 }
 
+/// Keep everyone on the shared itinerary when a full basket or the owner
+/// brings takeoff forward. Never send the last passengers back to a new wait.
+fn shorten(s: *Simulation, e: *Entry, ticks: u64) void {
+    const f = &e.flight.?;
+    const start = s.time.tick + ticks;
+    if (start >= f.start) return;
+    f.end -= f.start - start;
+    f.start = start;
+    s.buildings.next_due = @min(s.buildings.next_due, start);
+    const seconds = @as(f64, @floatFromInt(f.end - s.time.tick)) / HZ;
+    for (s.visits.parties.items) |*p| {
+        if (p.phase != .riding or p.goal.service != .view or p.goal.lot != e.id) continue;
+        p.due = f.end;
+        for (p.people()) |person| person.row(&s.visitors)[park.guests.WAIT] = seconds;
+    }
+}
+
+pub fn boardOwner(s: *Simulation, lot: u32) void {
+    const e = &s.buildings.rows.items[s.buildings.index(lot).?];
+    // The passenger seat is reserved, separate from paying parties.
+    if (e.flight == null) _ = board(s, lot);
+    shorten(s, e, 3 * HZ);
+}
+
 /// Called after ticket, capacity and canBoard checks. A second party inherits
 /// the first party's itinerary, including the exact same disembarkation tick.
 pub fn board(s: *Simulation, lot: u32) u64 {
-    const e = &s.buildings.rows.items[s.buildings.index(lot).?];
-    if (e.flight) |f| return f.end;
+    const i = s.buildings.index(lot).?;
+    const e = &s.buildings.rows.items[i];
+    if (e.flight != null) {
+        // The load was counted before this party boarded. Start next tick
+        // so the building can emit takeoff even after today's update.
+        if (i < s.visits.loads.items.len and s.visits.loads.items[i].parties + 1 >= e.definition(s.catalog.?.data()).balloon.?.parties)
+            shorten(s, e, 1);
+        return e.flight.?.end;
+    }
     const at = pad(s, e.*);
     const target = pick(s, .{ at[0], at[2] });
     const height = e.definition(s.catalog.?.data()).balloon.?.altitude;

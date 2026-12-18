@@ -258,7 +258,29 @@ pub const Rig = struct {
         }
     }
 
-    fn feet(self: *const Rig, pose: []Joint, s: *State, map: *const park.map.Map, base: Vec, dt: f64) void {
+    // Crop a bridge drop or a cliff at 45 degrees. Sampling either side of
+    // the body smooths changes of slope as it crosses a terrain triangle.
+    fn normalAt(map: *const park.map.Map, base: Vec, heading: f32, radius: f32) Vec {
+        const x = base[0];
+        const z = base[2];
+        const dx: f32 = @floatCast(map.groundY(x + radius, z) - map.groundY(x - radius, z));
+        const dz: f32 = @floatCast(map.groundY(x, z + radius) - map.groundY(x, z - radius));
+        return geo.local(zero, -heading, .{ -dx, @max(2 * radius, @sqrt(dx * dx + dz * dz)), -dz });
+    }
+
+    fn ground(self: *const Rig, pose: []Joint, s: *State, map: *const park.map.Map, base: Vec, dt: f64) void {
+        // A crawl rests on the entire body. Tilt the composed skeleton as a
+        // unit, including both hands and any attached tool. Ankle correction
+        // alone would still bury the legs downhill or the chest uphill.
+        if (s.prone > 0) {
+            const tilt = motion.fromTo(up, normalAt(map, base, s.heading, 0.78));
+            const q = motion.slerp(motion.identity, tilt, s.prone * (1 - s.swim) * (1 - s.air));
+            for (pose) |*joint| joint.turn(zero, q);
+            if (s.prone == 1) {
+                s.foot = @splat(0);
+                return;
+            }
+        }
         const weight: f32 = @floatCast((1 - s.prone) * (1 - s.swim) * (1 - s.air));
         const ankles = [_]u16{ self.index.get(.foot_l), self.index.get(.foot_r) };
         const ease: f32 = @floatCast(1 - @exp(-18 * dt));
@@ -271,11 +293,7 @@ pub const Rig = struct {
 
         const hips = @min(0, s.foot[0], s.foot[1]);
         for (pose) |*j| j.position[1] += hips;
-        const x = base[0];
-        const z = base[2];
-        const dx = map.groundY(x + 0.4, z) - map.groundY(x - 0.4, z);
-        const dz = map.groundY(x, z + 0.4) - map.groundY(x, z - 0.4);
-        const normal = geo.local(zero, -s.heading, .{ @floatCast(-dx), 0.8, @floatCast(-dz) });
+        const normal = normalAt(map, base, s.heading, 0.4);
         const tilt = motion.slerp(motion.identity, motion.fromTo(up, normal), 0.7 * weight);
         for (ankles, s.foot) |i, offset| {
             const shin = self.bones[i].parent.?;
@@ -346,7 +364,7 @@ pub const Rig = struct {
             // The simulation keeps the origin 1.12 m underwater. The swimming
             // clips play 28 cm below the surface with 24 cm body lift.
             for (pose) |*j| j.position[1] += @floatCast((1.12 - 0.28 + 0.24) * state.swim + self.prone_lift * state.prone);
-            if (map) |terrain| self.feet(pose, state, terrain, base, dt) else state.foot = @splat(0);
+            if (map) |terrain| self.ground(pose, state, terrain, base, dt) else state.foot = @splat(0);
         }
         for (pose, self.bones, out) |j, bone, *matrix| matrix.* = j.skin(bone.inverse_bind);
         return self.equipment(pose, base, state.heading);

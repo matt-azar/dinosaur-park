@@ -251,7 +251,7 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
         },
         .balloon => {
             if (!rides.canBoard(s, t.lot)) return error.WaitUntilLanding;
-            _ = rides.board(s, t.lot);
+            rides.boardOwner(s, t.lot);
             p.entrance_x = p.x;
             p.entrance_z = p.z;
             p.mode = .balloon;
@@ -280,9 +280,11 @@ pub fn float(s: *Sim) void {
     const e = s.buildings.get(p.lot) orelse return owner.leaveLot(s);
     if (e.flight == null or s.time.tick >= e.flight.?.end) return owner.leaveLot(s);
     const at = rides.balloonPosition(s, p.lot) orelse return owner.leaveLot(s);
-    p.x = at[0];
+    // Front left of the basket, with the pilot behind and guests on
+    // the opposite rail. Keep this aligned with the rendered seats.
+    p.x = at[0] - 0.50;
     p.y = at[1] + 0.16;
-    p.z = at[2];
+    p.z = at[2] + 0.59;
 }
 
 /// The nearest working clinic takes the owner, or HQ if there is no

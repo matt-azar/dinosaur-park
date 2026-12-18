@@ -151,6 +151,7 @@ pub const State = struct {
     }
     pub fn eye(p: *const State) f64 {
         if (p.vehicle != null or p.mode == .sitting) return 1.27;
+        if (p.mode == .balloon) return 1.61;
         // The swim rig floats 1.12 m below the surface. Its eyes clear it by 27 cm.
         return if (p.swimming) 1.39 else switch (p.stance) {
             .stand => 1.65,

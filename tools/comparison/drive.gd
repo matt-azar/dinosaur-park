@@ -3,8 +3,16 @@
 # -- --brushtest --cells=128 --speed=0
 	if _frame != 10:
 		return
-	var clinic := BuildTool.spawn_building("first_aid", _dry_spot(4, 25, 4, 20, 1.5))
-	var target := BuildTool.spawn_building("restaurant", _dry_spot(30, 52, 14, 44, 1.5))
+	var clinic := BuildTool.spawn_building("first_aid", _dry_spot(-2, 7, -2, 7, 1.5))
+	var target := BuildTool.spawn_building("restaurant", _dry_spot(-2, 7, -2, 7, 1.5))
+	var basket := Balloon.new()
+	var waits := []
+	for seconds: float in [0.0, 4.0, 7.0]:
+		basket._t = seconds
+		basket.board_player()
+		waits.append(Balloon.BOARD_WAIT - basket._t)
+	print("DRIVE balloon remaining=", waits, " eye=", Balloon.PASSENGER_EYE)
+	basket.free()
 	var base := map.cell_center(Game.terrain.landing_cell())
 	var medic := Medic.new()
 	medic.drive = Drive.new(medic)
@@ -152,6 +160,24 @@
 		person.guest.hidden = true
 	var jeep := Vehicle.new()
 	jeep.drive = Drive.new(jeep)
+	jeep.kind = "tour"
+	jeep.home = BuildTool.spawn_building("tour_station", _dry_spot(-2, 7, -2, 7, 1.5))
+	var edge_cell := jeep.home.origin + Vector2i.LEFT
+	map.add_tracks([edge_cell])
+	var platform := map.access_cells(jeep.home, "track")
+	if platform.is_empty():
+		push_error("No track at the safari station")
+		get_tree().quit(1)
+		return
+	jeep.riders.append(guest)
+	for offset: float in [9.01, 9.00]:
+		jeep.position = map.cell_center(platform[0]) + Vector3(0, 0, offset)
+		print("DRIVE safari ",offset," stopped ",OwnerJobs.action(jeep).get("prompt","none"))
+	jeep.drive.speed = 1.0
+	print("DRIVE safari moving ",OwnerJobs.action(jeep).get("prompt","none"))
+	jeep.riders.clear()
+	jeep.drive.speed = 0.0
+	jeep.home = null
 	jeep.kind = "ranger"
 	jeep.position = base
 	var tame := BuildTool.spawn_dino("edmontosaurus",map.world_to_cell(base))
