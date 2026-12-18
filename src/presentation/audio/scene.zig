@@ -44,9 +44,26 @@ const calls = [_]Call{
     .{ .model = "tyrannosaur", .idle = .roar_tyrannosaurus, .every = 90 },
 };
 
+const call_index = blk: {
+    @setEvalBranchQuota(5_000);
+    var entries: [calls.len]struct { Text, u8 } = undefined;
+    for (calls, 0..) |call, i| {
+        for (calls[0..i]) |prior| {
+            if (std.mem.eql(u8, prior.model, call.model)) @compileError("Duplicate animal call for " ++ call.model);
+        }
+        entries[i] = .{ call.model, @intCast(i) };
+    }
+    break :blk std.StaticStringMap(u8).initComptime(entries);
+};
+
 fn callFor(model: Text) ?Call {
-    for (calls) |info| if (std.mem.eql(u8, model, info.model)) return info;
-    return null;
+    return calls[call_index.get(model) orelse return null];
+}
+
+test "sound: model names select their own calls and unknown models stay silent" {
+    for (calls) |call| try std.testing.expectEqualDeep(call, callFor(call.model).?);
+    try std.testing.expect(callFor("unknown") == null);
+    try std.testing.expect(callFor("raptor2") == null);
 }
 
 const Resident = struct {

@@ -10,23 +10,23 @@ const path = "achievements.json";
 const mirror = path ++ ".bak";
 const HZ = @import("../../integration/clock.zig").HZ;
 pub const Id = enum { hq, exhibit, open, edmontosaurus, deinonychus, thescelosaurus, deinosuchus, stegosaurus, allosaurus, ankylosaurus, triceratops, quetzalcoatlus, brachiosaurus, spinosaurus, tyrannosaurus, all_species, guests100, guests300, guests600, profit10, profit50, profit200, rating4, rating45, day30, day100, goals, exercise, pilot, moby };
-pub const Medal = struct { id: Id, title: Text, text: Text };
+pub const Medal = struct { id: Id, title: Text, text: Text, hatch: bool = false };
 pub const catalog = [_]Medal{
     .{ .id = .hq, .title = "Breaking Ground", .text = "Build the Park Headquarters." },
     .{ .id = .exhibit, .title = "First Exhibit", .text = "Have a living dinosaur in a fenced exhibit." },
     .{ .id = .open, .title = "Open for Business", .text = "Open the park to guests." },
-    .{ .id = .edmontosaurus, .title = "Edmontosaurus", .text = "Hatch an Edmontosaurus." },
-    .{ .id = .deinonychus, .title = "Deinonychus", .text = "Hatch a Deinonychus." },
-    .{ .id = .thescelosaurus, .title = "Thescelosaurus", .text = "Hatch a Thescelosaurus." },
-    .{ .id = .deinosuchus, .title = "Deinosuchus", .text = "Hatch a Deinosuchus." },
-    .{ .id = .stegosaurus, .title = "Stegosaurus", .text = "Hatch a Stegosaurus." },
-    .{ .id = .allosaurus, .title = "Allosaurus", .text = "Hatch an Allosaurus." },
-    .{ .id = .ankylosaurus, .title = "Ankylosaurus", .text = "Hatch an Ankylosaurus." },
-    .{ .id = .triceratops, .title = "Triceratops", .text = "Hatch a Triceratops." },
-    .{ .id = .quetzalcoatlus, .title = "Quetzalcoatlus", .text = "Hatch a Quetzalcoatlus." },
-    .{ .id = .brachiosaurus, .title = "Brachiosaurus", .text = "Hatch a Brachiosaurus." },
-    .{ .id = .spinosaurus, .title = "Spinosaurus", .text = "Hatch a Spinosaurus." },
-    .{ .id = .tyrannosaurus, .title = "Tyrannosaurus", .text = "Hatch a Tyrannosaurus." },
+    .{ .id = .edmontosaurus, .title = "Edmontosaurus", .hatch = true, .text = "Hatch an Edmontosaurus." },
+    .{ .id = .deinonychus, .title = "Deinonychus", .hatch = true, .text = "Hatch a Deinonychus." },
+    .{ .id = .thescelosaurus, .title = "Thescelosaurus", .hatch = true, .text = "Hatch a Thescelosaurus." },
+    .{ .id = .deinosuchus, .title = "Deinosuchus", .hatch = true, .text = "Hatch a Deinosuchus." },
+    .{ .id = .stegosaurus, .title = "Stegosaurus", .hatch = true, .text = "Hatch a Stegosaurus." },
+    .{ .id = .allosaurus, .title = "Allosaurus", .hatch = true, .text = "Hatch an Allosaurus." },
+    .{ .id = .ankylosaurus, .title = "Ankylosaurus", .hatch = true, .text = "Hatch an Ankylosaurus." },
+    .{ .id = .triceratops, .title = "Triceratops", .hatch = true, .text = "Hatch a Triceratops." },
+    .{ .id = .quetzalcoatlus, .title = "Quetzalcoatlus", .hatch = true, .text = "Hatch a Quetzalcoatlus." },
+    .{ .id = .brachiosaurus, .title = "Brachiosaurus", .hatch = true, .text = "Hatch a Brachiosaurus." },
+    .{ .id = .spinosaurus, .title = "Spinosaurus", .hatch = true, .text = "Hatch a Spinosaurus." },
+    .{ .id = .tyrannosaurus, .title = "Tyrannosaurus", .hatch = true, .text = "Hatch a Tyrannosaurus." },
     .{ .id = .all_species, .title = "The Full Roster", .text = "Have every species alive in the park at the same time." },
     .{ .id = .guests100, .title = "A Good Crowd", .text = "Have 100 guests in the park at once." },
     .{ .id = .guests300, .title = "Standing Room Only", .text = "Have 300 guests in the park at once." },
@@ -42,6 +42,27 @@ pub const catalog = [_]Medal{
     .{ .id = .exercise, .title = "Passed with Honors", .text = "Win an exercise." },
     .{ .id = .pilot, .title = "Taking the Controls", .text = "Fly the helicopter yourself." },
     .{ .id = .moby, .title = "The White Whale", .text = "Bring Moby down with the helicopter's gun." },
+};
+
+// Species IDs come from the active content pack. Only explicitly marked
+// medals can be earned by hatching, regardless of the order of Id.
+const hatch_medals = blk: {
+    @setEvalBranchQuota(10_000);
+    var seen: std.enums.EnumSet(Id) = .empty;
+    var entries: [catalog.len]struct { Text, Id } = undefined;
+    var n: usize = 0;
+    for (catalog) |medal| {
+        if (seen.contains(medal.id)) @compileError("Duplicate medal " ++ @tagName(medal.id));
+        seen.insert(medal.id);
+        if (medal.hatch) {
+            entries[n] = .{ @tagName(medal.id), medal.id };
+            n += 1;
+        }
+    }
+    for (std.enums.values(Id)) |id| {
+        if (!seen.contains(id)) @compileError("Missing medal " ++ @tagName(id));
+    }
+    break :blk std.StaticStringMap(Id).initComptime(entries[0..n].*);
 };
 
 pub const State = struct {
@@ -122,9 +143,7 @@ pub const State = struct {
             // same species occupies an earlier slot. Nursery releases and
             // nest births in paid parks always follow the first tick.
             if (animal.birth_tick == 0 and !animal.from_nest) continue;
-            if (std.meta.stringToEnum(Id, data.species[ix].id)) |id| if (@backingInt(id) >= @backingInt(Id.edmontosaurus) and @backingInt(id) <= @backingInt(Id.tyrannosaurus)) {
-                self.mark(id, day);
-            };
+            if (hatch_medals.get(data.species[ix].id)) |id| self.mark(id, day);
         }
         if (distinct > 0 and distinct == data.species.len) self.mark(.all_species, day);
     }
@@ -306,6 +325,19 @@ test "the secret covers both endings but excludes a wounded visitor, sandbox and
     profile.survey(&s, 20905);
     try t.expectEqual(20904, profile.earned(.moby));
     try t.expectEqual(1, profile.count());
+}
+
+test "only species medals can be unlocked by an animal's catalog ID" {
+    const t = std.testing;
+    var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    for (data.data().species) |species| {
+        const medal = hatch_medals.get(species.id) orelse return error.MissingHatchMedal;
+        try t.expectEqualStrings(species.id, @tagName(medal));
+    }
+    try t.expect(hatch_medals.get("exhibit") == null);
+    try t.expect(hatch_medals.get("all_species") == null);
+    try t.expect(hatch_medals.get("unknown") == null);
 }
 
 test "a park founder counts for the roster and later hatchlings of its species earn the medal" {

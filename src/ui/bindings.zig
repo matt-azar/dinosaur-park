@@ -330,21 +330,32 @@ pub const Set = struct {
         return false;
     }
 
+    // Catalog order breaks ties when the player binds two actions to one key.
+    fn candidates(comptime scope: u8) []const Id {
+        const list = comptime blk: {
+            @setEvalBranchQuota(5_000);
+            var rows: [ids.len]Id = undefined;
+            var n: usize = 0;
+            for (ids) |id| {
+                if (scopes(id) & scope == 0) continue;
+                rows[n] = id;
+                n += 1;
+            }
+            break :blk rows[0..n].*;
+        };
+        return &list;
+    }
+
     /// Resolve physical presses once, before the existing per-mode command
     /// handlers. Their numeric codes are still used by mouse buttons.
     pub fn codeFor(self: *const Set, context: Context, key: u32, inventory: bool) u32 {
         if (key == escape) return escape;
-        const in_pack = context == .reserve and inventory;
-        for (ids) |id| {
-            const def = catalog.get(id);
-            if (def.scope == pack) {
-                if (!in_pack) continue;
-            } else {
-                if (def.scope & @backingInt(context) == 0) continue;
-                if (in_pack and (id == .slot_3 or id == .slot_4)) continue;
-            }
-            if (self.hit(id, key)) return def.defaults[0];
-        }
+        const actions = if (context == .reserve and inventory)
+            candidates(pack)
+        else switch (context) {
+            inline else => |mode| candidates(@backingInt(mode)),
+        };
+        for (actions) |id| if (self.hit(id, key)) return catalog.get(id).defaults[0];
         return 0;
     }
 
@@ -435,6 +446,22 @@ test "controls pages retain catalog order and contextual membership" {
         };
         try std.testing.expectEqual(n, page.len);
     }
+}
+
+test "input dispatch keeps binding precedence and reserve inventory overrides" {
+    const t = std.testing;
+    var b = Set{};
+    try b.bind(.pause, 'w');
+    try t.expectEqual(' ', b.codeFor(.park_view, 'w', true));
+    try t.expectEqual('w', b.codeFor(.walking, 'w', false));
+    try b.bind(.slot_3, '9');
+    try b.bind(.slot_4, '0');
+    try b.bind(.pack_fence, '0');
+    try t.expectEqual('3', b.codeFor(.reserve, '9', false));
+    try t.expectEqual(0, b.codeFor(.reserve, '9', true));
+    try t.expectEqual('4', b.codeFor(.reserve, '0', false));
+    try t.expectEqual('3', b.codeFor(.reserve, '0', true));
+    try t.expectEqual(escape, b.codeFor(.reserve, escape, true));
 }
 
 test "independent pressed and held controls have no hidden physical defaults" {

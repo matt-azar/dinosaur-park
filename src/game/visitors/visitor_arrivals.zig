@@ -87,6 +87,17 @@ const total_weight = blk: {
     break :blk sum;
 };
 
+// Keep each composition's original interval within the single RNG draw.
+const ticket_kinds = blk: {
+    var table: [total_weight]u8 = undefined;
+    var first: usize = 0;
+    for (kinds, 0..) |c, i| {
+        @memset(table[first..][0..c.weight], @intCast(i));
+        first += c.weight;
+    }
+    break :blk table;
+};
+
 const marketing = @import("../economy/marketing.zig");
 pub const Mix = struct {
     families: f64 = 0,
@@ -132,12 +143,20 @@ fn composition(sequence: u32) Composition {
 
 fn plainIndex(sequence: u32) u8 {
     var rng = park.rng.at(park.world.get().seed, sequence, 0, 0x7061727479);
-    var ticket = rng.below(total_weight);
-    for (kinds, 0..) |c, i| {
-        if (ticket < c.weight) return @intCast(i);
-        ticket -= c.weight;
+    return ticket_kinds[@intCast(rng.below(total_weight))];
+}
+
+test "every arrival ticket selects the same party as the weighted walk" {
+    for (ticket_kinds, 0..) |actual, draw| {
+        var ticket = draw;
+        for (kinds, 0..) |c, i| {
+            if (ticket < c.weight) {
+                try std.testing.expectEqual(i, actual);
+                break;
+            }
+            ticket -= c.weight;
+        } else return error.InvalidTicket;
     }
-    unreachable;
 }
 
 pub fn sizeFor(sequence: u32) u8 {
