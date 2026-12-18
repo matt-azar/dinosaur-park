@@ -3621,6 +3621,7 @@ pub const Scene = struct {
         _ = try self.keyboard(sdl.SDLK_BACKSPACE);
         _ = try self.keyboard(sdl.SDLK_RETURN);
         if (l.picker.seed != prior_seed or l.picker.editing or l.picker.selected or l.pending != null) return error.InvalidSeedFocus;
+        try l.draw(self, 0);
         try self.pressButton(.{ .island = .edit });
         l.picker.typeSeed("18446744073709551616");
         _ = try self.keyboard(sdl.SDLK_RETURN);
@@ -3995,7 +3996,7 @@ pub const Scene = struct {
             }
             return;
         }
-        std.debug.print("Missing control {s}\n", .{@tagName(action)});
+        if (action == .island) std.debug.print("Missing island control {s}\n", .{@tagName(action.island)}) else std.debug.print("Missing control {s}\n", .{@tagName(action)});
         return error.MissingControl;
     }
 
