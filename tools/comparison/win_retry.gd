@@ -59,6 +59,16 @@
 					print("WIN reviews ", stars, " ", n+1, " ", Game.rating, " ", result)
 					check.call("reviews",result[1] == (n + 1 == minimum and is_equal_approx(fraction,float(stars)/5)))
 	trial.free()
+	var sky := Events.new()
+	for intensity in [0.45, 0.5, 0.84, 0.85, 0.9]:
+		sky.force_storm(60.0, intensity)
+		print("WIN severity ", intensity, " ", sky.storm_name())
+		check.call("rain thresholds", sky.storm_name() == ("rain shower" if intensity < 0.5 else ("severe storm" if intensity >= 0.85 else "storm")))
+	sky.storm = 0.5
+	check.call("calm", not sky.is_stormy())
+	sky.storm = 0.501
+	check.call("stormy", sky.is_stormy())
+	sky.free()
 	Missions.testing = true
 	var mission := Missions.new()
 	add_child(mission)

@@ -295,19 +295,25 @@ pub fn forecast(s: *const Simulation, tick: u64, alpha: f64) weather.State {
         const stop = start_tick + @as(u64, storm.seconds) * HZ;
         if (tick + 25 * HZ < start_tick or tick > stop + 18 * HZ) continue;
         if (s.scenario.status != .running and start_tick > s.scenario.elapsed) continue;
-        const severe = storm.intensity >= 0.9;
-        const kind: weather.Kind = if (severe) .severe else .storm;
+        // Authored weather uses the same thresholds as an ordinary park.
+        // Do not carry unrelated natural rain into the warning period.
+        const rules = @import("content").rules;
+        const severe = storm.intensity >= rules.severe_min;
+        const kind: weather.Kind = if (storm.intensity < rules.shower_max) .shower else if (severe) .severe else .storm;
         state.warning = null;
+        state.severe = false;
+        state.rain = 0;
+        state.rain_start = 0;
         if (tick < start_tick) {
             state.kind = .cloudy;
-            state.warning = kind;
+            if (kind != .shower) state.warning = kind;
             state.cloud = @floatCast(@min(1, (@as(f64, @floatFromInt(tick + 25 * HZ - start_tick)) + alpha) / (10 * HZ)));
         } else if (tick < stop) {
             state.rain_start = start_tick;
             state.kind = kind;
-            state.severe = severe;
             state.cloud = 1;
             state.rain = @floatCast(@min(storm.intensity, (@as(f64, @floatFromInt(tick - start_tick)) + alpha) / (8 * HZ)));
+            state.severe = severe and state.stormy();
         } else {
             const after = (@as(f64, @floatFromInt(tick - stop)) + alpha) / HZ;
             state.rain = @floatCast(@max(0, storm.intensity - after / 8));

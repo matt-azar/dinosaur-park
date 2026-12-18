@@ -225,3 +225,158 @@ test "win-retry Storm Season measures uninterrupted escape time" {
     try t.expectEqual(.lost, s.scenario.status);
     try t.expectEqual(.loose, s.scenario.reason);
 }
+
+test "win-retry rain intensity in custom lessons matches weather outside a lesson" {
+    const weather = @import("../world/weather.zig");
+    const settings = @import("../game/missions/scenarios/settings.zig");
+    var game = try Fixture.init(.storm_season, false);
+    defer game.deinit();
+    const s = &game.s;
+    try s.submit(.{ .scenario = .begin });
+    const day = @import("../game/economy/economy.zig").dayTicks(s.catalog.?.data());
+    const start = day / 2;
+    const cases = [_]struct { intensity: f32, kind: weather.Kind, demand: f64 }{
+        .{ .intensity = 0.45, .kind = .shower, .demand = 1 },
+        .{ .intensity = 0.84, .kind = .storm, .demand = 0.55 },
+        .{ .intensity = 0.85, .kind = .severe, .demand = 0.3 },
+        .{ .intensity = 0.90, .kind = .severe, .demand = 0.3 },
+    };
+    for (cases) |example| {
+        var spec = scenario.custom.Spec.init(.storm_season);
+        var schedule = settings.Storms{ .count = 1 };
+        schedule.rows[0] = .{ .day = 1, .pct = 50, .intensity = example.intensity, .seconds = 60 };
+        spec.extra.storms = schedule;
+        s.scenario.practice = true;
+        s.scenario.spec = spec;
+        const warning = scenario.forecast(s, start - 20 * HZ, 0);
+        try t.expectEqual(example.kind != .shower, warning.warning != null);
+        try t.expectEqual(0, warning.rain);
+        try t.expect(!scenario.forecast(s, start + 4 * HZ, 0).severe);
+        const peak = scenario.forecast(s, start + 12 * HZ, 0);
+        try t.expectEqual(example.kind, peak.kind);
+        try t.expectApproxEqAbs(example.demand, peak.arrivalFactor(), 1e-6);
+        try t.expectEqual(0, scenario.forecast(s, start + 68 * HZ, 0).rain);
+    }
+}
+
+test "win-retry every mission and exercise has an independent result and ignores practice" {
+    const Awards = @import("../game/progression/achievements.zig").State;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var medals = Awards{};
+    for (scenario.list, 0..) |level, i| {
+        const best: u64 = 2600 + i;
+        var st = scenario.State{ .id = level.id, .status = .won, .elapsed = best + 200 };
+        medals.finish(&st, 20041);
+        if (level.id.mission()) try t.expectEqual(best + 200, medals.record(level.id));
+        st.elapsed = best;
+        medals.finish(&st, 20042);
+        st.elapsed = best + 1;
+        medals.finish(&st, 20043);
+        st.elapsed = best - 1;
+        st.status = .lost;
+        medals.finish(&st, 20044);
+        st.practice = true;
+        st.status = .won;
+        medals.finish(&st, 20045);
+        try medals.save(t.allocator, t.io, tmp.dir);
+        medals = try Awards.load(t.allocator, t.io, tmp.dir);
+        if (level.id.mission()) try t.expectEqual(best, medals.record(level.id));
+    }
+    try t.expectEqual(20041, medals.earned(.exercise));
+    for (scenario.list, 0..) |level, i| {
+        if (level.id.mission()) try t.expectEqual(2600 + i, medals.record(level.id));
+    }
+}
+
+test "win-retry summit counts four horizontal metres on a slope after a retry" {
+    const owner = @import("../game/player/owner.zig");
+    for (0..2) |attempt| {
+        var game = try Fixture.init(.summit, false);
+        defer game.deinit();
+        const s = &game.s;
+        try t.expectEqual(132 + 38 * 192, s.scenario.spawn);
+        try t.expectEqual(44 + 146 * 192, s.scenario.goal);
+        try s.submit(.{ .scenario = .begin });
+        try t.expectEqual(0, s.scenario.elapsed);
+        const goal = scenario.marker(s).?;
+        try t.expectEqualStrings("Flag", goal.label);
+        try owner.place(s, goal.x + 4.01, goal.z, 0);
+        try mission.step(s);
+        try t.expectEqual(.running, s.scenario.status);
+        if (attempt == 0) {
+            s.owner.dead = true;
+            try mission.step(s);
+            try t.expectEqual(.owner_died, s.scenario.reason);
+            continue;
+        }
+        try owner.place(s, goal.x + 4, goal.z, 0);
+        try t.expect(s.owner.y != goal.y);
+        try mission.step(s);
+        try t.expectEqual(.won, s.scenario.status);
+    }
+}
+
+test "win-retry all four storms and individual strikes survive a mid-storm restart" {
+    const StormTrack = struct {
+        start: u8 = 0,
+        end: u8 = 0,
+        warnings: u8 = 0,
+        bolts: u16 = 0,
+        damage: u16 = 0,
+        trace: u64 = 0,
+        graph: u64 = 0,
+    };
+    var plain = StormTrack{};
+    for ([_]bool{ false, true }) |reloaded| {
+        var game = try Fixture.init(.storm_season, false);
+        defer game.deinit();
+        const s = &game.s;
+        try s.submit(.{ .scenario = .begin });
+        const strikes = s.scenario.definition().storms;
+        const day = @import("../game/economy/economy.zig").dayTicks(s.catalog.?.data());
+        try t.expectEqual(4, strikes.len);
+        var track = StormTrack{};
+        const restart = (day * 82 + 99) / 100 + 36 * HZ;
+        // Stay at the briefing's initial layout while driving the actual
+        // weather and fence damage systems. Independent visitor decisions
+        // cannot finish the exercise ahead of the fourth scheduled storm.
+        var tick: u64 = 1;
+        // The 130-second final storm starts at day 2, 80%. It
+        // continues for 34 seconds once day 3 begins.
+        while (tick < day * 2 + 35 * HZ) : (tick += 1) {
+            s.time.tick = tick;
+            s.scenario.elapsed = tick;
+            park.world.get().tick = tick;
+            const graph = s.input.graph_version;
+            try @import("../world/weather.zig").advance(s);
+            if (s.input.graph_version != graph) track.damage += 1;
+            while (s.events.pop()) |event| switch (event.kind) {
+                .storm_warning => track.warnings += 1,
+                .storm_started => {
+                    const expected = strikes[track.start];
+                    try t.expectEqual((expected.day - 1) * day + (day * expected.pct + 99) / 100, tick);
+                    track.start += 1;
+                },
+                .storm_passed => track.end += 1,
+                .lightning => {
+                    track.bolts += 1;
+                    track.trace = track.trace *% 31337 +% tick;
+                },
+                else => {},
+            };
+            if (tick == restart and reloaded) {
+                const rain = s.forecast.?.rain;
+                try t.expectApproxEqAbs(@as(f32, 0.95), rain, 1e-4);
+                try game.restart();
+                try t.expectEqual(rain, scenario.forecast(s, tick, 0).rain);
+            }
+        }
+        track.graph = s.input.graph_version;
+        try t.expectEqual(4, track.start);
+        try t.expectEqual(4, track.end);
+        try t.expectEqual(4, track.warnings);
+        try t.expect(track.bolts > 10 and track.damage > 0);
+        if (reloaded) try t.expectEqualDeep(plain, track) else plain = track;
+    }
+}

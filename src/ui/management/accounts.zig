@@ -813,7 +813,7 @@ test "office prices keep the complete ticket percentage and dollar amount" {
                 .last_profit = 0,
                 .quote = .{ .name = "Child ticket", .share = 1, .price = price },
                 .feedback = .ready,
-            });
+            }, true);
             // Hovering an elided quote would expose the full value as a tip.
             try t.expectEqual(0, ui.tip_len);
         }
