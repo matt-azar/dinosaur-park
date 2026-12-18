@@ -112,5 +112,10 @@
     "data/model_index.zig",
     "tests/web_renderer.mjs"
   ],
-  "risk": "architecture"
+  "risk": "architecture",
+  "next": "Run full builds, replay, visuals, remaining profiles and independent review",
+  "checkpoint": {
+    "revision": "8db86ce80063c1926a598a846b70269994a68288",
+    "checks": "A–D focused native tests, 18 core, cross-version records, offline import, SDL/web inputs and shader ABI, 53-cue PCM, 158 CLI probes and E4/E5 profiles"
+  }
 }
