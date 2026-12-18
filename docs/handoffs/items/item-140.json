@@ -13,5 +13,10 @@
     "src/presentation/livestock.zig",
     "docs/engine-changes.md"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Finish integrated test run and graphics review",
+  "checkpoint": {
+    "revision": "b680f6591e1dc82495f001a7ea0c6cbeaa3674cd",
+    "checks": "142 focused tests passed, wasm32-wasi type check, format, diff and headless menu images"
+  }
 }
