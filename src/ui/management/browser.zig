@@ -226,9 +226,10 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
         return;
     }
     const remove = Action{ .delete = i };
-    const remove_w: f32 = if (b.pending(remove)) 155 else 61;
+    const confirm: []const u8 = if (row.backup) "Delete this backup?" else if (row.damaged) "Delete damaged file?" else "Delete save and any backup?";
+    const remove_w: f32 = if (b.pending(remove)) 203 else 61;
     right -= remove_w;
-    try c.button(right, y + 13, remove_w, 30, if (b.pending(remove)) "Click again to delete" else "Delete", .{ .file = remove }, b.pending(remove));
+    try c.button(right, y + 13, remove_w, 30, if (b.pending(remove)) confirm else "Delete", .{ .file = remove }, b.pending(remove));
     if (!row.damaged) {
         right -= 66;
         try c.button(right, y + 13, 60, 30, "Export", .{ .file = .{ .export_save = i } }, false);

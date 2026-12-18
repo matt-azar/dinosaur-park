@@ -331,3 +331,173 @@ pub fn blockedExit(comptime launch: anytype, comptime LoadResult: type, comptime
     try t.expectEqual(manual, selection.current);
     try t.expectEqual(original, try fresh_visit.world.digest(t.allocator));
 }
+
+fn parkStore(tmp: *t.TmpDir) slots.Store {
+    return .{ .io = t.io, .alloc = t.allocator, .dir = tmp.dir };
+}
+
+fn indexOf(rows: []const slots.Info, slot: slots.Id) !usize {
+    for (rows, 0..) |r, i| if (r.id == slot) return i;
+    return error.MissingSlot;
+}
+
+test "save parity an import must be a portable park and leave the current visit alone" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const store = parkStore(&tmp);
+    defer park.world.shutdown();
+    var session = try sessionAt(981, false);
+    defer session.deinit();
+    const scene = try open(store, &session, null);
+    defer close(scene);
+    try namePark(scene, "Home");
+    try files.act(scene, .open);
+    const b = &scene.ui.browser;
+    const visit = b.park;
+    const manual = b.current;
+    const original = try session.world.digest(t.allocator);
+    const folder = try tmp.dir.realPathFileAlloc(t.io, ".", t.allocator);
+    defer t.allocator.free(folder);
+    for ([_][]const u8{ "unrelated.txt", "bad.save", "quick.dinopark.SAVE" }, 0..) |name, i| {
+        try tmp.dir.writeFile(t.io, .{ .sub_path = name, .data = if (i == 1) "arbitrary" else session.source });
+        const path = try std.fs.path.join(t.allocator, &.{ folder, name });
+        defer t.allocator.free(path);
+        if (i < 2) {
+            try t.expectError(error.NotASave, files.importSave(scene, path));
+            try t.expectEqual(1, b.rows.len);
+        } else {
+            try files.importSave(scene, path);
+            try files.importSave(scene, path);
+            try t.expectEqual(3, b.rows.len);
+            try t.expectEqualStrings("Quick save 2", b.rows[0].name());
+            try t.expectEqualStrings("Quick save", b.rows[1].name());
+            for (b.rows) |row| try t.expectEqual(.manual, row.kind);
+        }
+        try t.expectEqual(visit, b.park);
+        try t.expectEqual(manual, b.current);
+        try t.expectEqual(original, try session.world.digest(t.allocator));
+    }
+}
+
+test "save parity unnamed copies recycle the first free suffix and deleting the active slot resets Save" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const store = parkStore(&tmp);
+    defer park.world.shutdown();
+    var session = try sessionAt(605, false);
+    defer session.deinit();
+    const scene = try open(store, &session, null);
+    defer close(scene);
+    const b = &scene.ui.browser;
+    try files.act(scene, .open);
+    try t.expectEqual(0, b.rows.len);
+    try files.act(scene, .save);
+    try t.expectEqualStrings("My park", b.title[0..b.title_len]);
+    const parent = b.current;
+    // Reopen the original before each Save As. Its title is the suggested base.
+    try namePark(scene, "");
+    const middle = b.current;
+    try t.expectEqualStrings("My park 2", b.title[0..b.title_len]);
+    try files.act(scene, .open);
+    const original = browser.Action{ .load = try indexOf(b.rows, parent) };
+    try files.act(scene, original);
+    try files.act(scene, original);
+    try namePark(scene, "");
+    try t.expectEqualStrings("My park 3", b.title[0..b.title_len]);
+    try files.act(scene, .open);
+    try files.act(scene, .{ .delete = 0 });
+    const action = browser.Action{ .delete = try indexOf(b.rows, middle) };
+    try files.act(scene, action);
+    try t.expect(b.rows.len == 3 and std.meta.eql(action, b.armed.?));
+    try t.expect(try scene.keyboard(keys.SDLK_ESCAPE));
+    try t.expect(b.armed == null and b.rows.len == 3);
+    try files.act(scene, action);
+    try files.act(scene, action);
+    try t.expectEqual(2, b.rows.len);
+    const load = browser.Action{ .load = try indexOf(b.rows, parent) };
+    try files.act(scene, load);
+    try files.act(scene, load);
+    try namePark(scene, "");
+    try t.expectEqualStrings("My park 2", b.title[0..b.title_len]);
+    try t.expect(middle != b.current);
+    const recycled = b.current;
+    try session.world.step();
+    try files.act(scene, .save);
+    try files.act(scene, .open);
+    const del = browser.Action{ .delete = try indexOf(b.rows, recycled) };
+    try files.act(scene, del);
+    try files.act(scene, del);
+    try t.expectEqual(0, b.current);
+    try t.expectEqual(2, b.rows.len);
+    var lobby = title.State{};
+    defer lobby.deinit(t.allocator);
+    try lobby.refresh(store);
+    try t.expect(lobby.latest.?.id != middle and lobby.latest.?.id != recycled);
+    try files.act(scene, .save);
+    try t.expectEqualStrings("My park 2", b.title[0..b.title_len]);
+    try t.expect(b.current != recycled and b.current != parent);
+    try files.act(scene, .open);
+    try files.act(scene, .backups);
+    // A healthy deletion also removes its previous version. Otherwise
+    // Continue could open a park the user just explicitly deleted.
+    try t.expectEqual(0, b.rows.len);
+}
+
+test "save parity quick keys select only this park and recover a driving backup with its assigned truck" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const store = parkStore(&tmp);
+    defer park.world.shutdown();
+    const fixture = try @import("../game/staff/operation_test.zig").Park.init();
+    var session = Session{ .source = fixture.input, .world = fixture.s };
+    defer session.deinit();
+    const scene = try open(store, &session, null);
+    defer close(scene);
+    const b = &scene.ui.browser;
+    try t.expect(try scene.keyboard(keys.SDLK_F9));
+    try t.expect(b.mode == .open and b.armed == null);
+    try t.expectEqualStrings("No usable quick save for this park.", scene.ui.notice[0..scene.ui.notice_len]);
+    try files.act(scene, .back);
+    const s = scene.world;
+    const h = s.ops.at(19, 0).?.duty.person;
+    try @import("../game/vehicles/vehicle_manual.zig").take(s, h);
+    s.owner = .{ .mode = .drive, .lot = 19, .vehicle = h };
+    try namePark(scene, "Night shift");
+    const id = b.park;
+    const manual = b.current;
+    scene.ui.menu = null;
+    try t.expect(try scene.keyboard(keys.SDLK_F5));
+    const earlier = s.time.tick;
+    const expected = try s.digest(t.allocator);
+    try s.step();
+    try scene.ui.settings.shortcuts.bind(.quick_save, keys.SDLK_F7);
+    try scene.ui.settings.shortcuts.bind(.quick_load, keys.SDLK_F8);
+    try t.expect(try scene.keyboard(keys.SDLK_F7));
+    const active = s.time.tick;
+    try s.step();
+    // The other park has a newer quick save.
+    _ = try store.put(store.newId(), 0, .quick, null, "", session.summary(), session.source);
+    try t.expect(try scene.keyboard(keys.SDLK_F8));
+    const chosen = b.rows[b.armed.?.load];
+    try t.expectEqual(id, chosen.park);
+    try t.expectEqual(active, chosen.tick);
+    try t.expectEqual(active + 1, s.time.tick);
+    try t.expect(std.mem.indexOf(u8, scene.ui.notice[0..scene.ui.notice_len], "F8") != null);
+    try t.expect(try scene.keyboard(keys.SDLK_F8));
+    try t.expectEqual(.drive, s.owner.mode);
+    try t.expectEqual(active, s.time.tick);
+    try t.expectEqualDeep(h, s.owner.vehicle.?);
+    try t.expectEqual(manual, b.current);
+    try files.act(scene, .save);
+    try t.expectEqual(manual, b.current);
+    try damage(tmp.dir, chosen);
+    try t.expect(try scene.keyboard(keys.SDLK_F8));
+    try t.expect(b.backups and b.armed != null);
+    try t.expectEqual(earlier, b.rows[b.armed.?.load].tick);
+    try t.expect(try scene.keyboard(keys.SDLK_F8));
+    try t.expectEqual(earlier, s.time.tick);
+    try t.expectEqual(expected, try s.digest(t.allocator));
+    try t.expectEqual(.drive, s.owner.mode);
+    try t.expectEqualDeep(h, s.owner.vehicle.?);
+    try t.expect(b.park != id and b.current == 0);
+}

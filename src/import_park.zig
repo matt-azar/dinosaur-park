@@ -398,13 +398,21 @@ pub fn main(init: std.process.Init) !void {
     var check = try Simulation.init(capture, a);
     defer check.deinit();
     if (check.economy.?.cash != in.money or check.buildings.rows.items.len != in.lots.len or check.population.?.registry.count(.dinosaur) != in.dinos.len) return error.IncompleteImport;
+    // Publish the summary for the converted checkpoint itself. The
+    // verification step can change the date or close the books.
+    const slots = @import("saves/slots.zig");
+    const summary = slots.Summary{
+        .cells = in.n,
+        .guests = 0,
+        .animals = @intCast(in.dinos.len),
+        .details = .{ .day = check.economy.?.day, .cash = in.money, .reserve = in.reserve },
+    };
     try check.step();
     if (args.len == 4) {
-        const slots = @import("saves/slots.zig");
         var profile = try dir.openDir(init.io, args[2], .{ .iterate = true });
         defer profile.close(init.io);
         const store = slots.Store{ .io = init.io, .alloc = a, .dir = profile };
-        const row = try store.put(store.newId(), 0, .manual, null, args[3], .{ .cells = in.n, .guests = 0, .animals = @intCast(in.dinos.len) }, bytes);
+        const row = try store.put(store.newId(), 0, .manual, null, args[3], summary, bytes);
         const saved = try store.read(row);
         if (!std.mem.eql(u8, saved, bytes)) return error.IncompleteImport;
         return;

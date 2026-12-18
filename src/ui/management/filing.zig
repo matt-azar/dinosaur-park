@@ -250,6 +250,9 @@ pub fn selectedFile(scene: anytype, event: *const sdl.SDL_Event) !void {
 
 pub fn importSave(scene: anytype, path: []const u8) !void {
     if (scene.ui.browser.mode == .closed) return;
+    // Native file drops can bypass the chooser's pattern. Match the browser
+    // and reject unrelated files before opening or allocating their contents.
+    if (!std.ascii.endsWithIgnoreCase(path, ".save")) return error.NotASave;
     const imported = try Session.importSave(try getStore(scene), path);
     try refresh(scene, false);
     scene.ui.browser.first = 0;
