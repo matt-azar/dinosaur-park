@@ -188,13 +188,14 @@ fn gap(s: *const Sim, lot: Entry) f64 {
     return std.math.hypot(@max(0, @abs(c.x - s.owner.x) - real(w) * half), @max(0, @abs(c.z - s.owner.z) - real(d) * half));
 }
 
-pub fn show(s: *Sim, index: u8) void {
+pub fn show(s: *Sim, index: u8) !void {
     const st = &s.survival.outpost;
+    s.survival.controls.reading = 0;
     st.card = .{ .index = index, .x = s.owner.x, .z = s.owner.z };
     if (st.seen(index) == null) {
+        try @import("../missions/story.zig").journal(s, .outpost, index);
         st.read[st.written] = index;
         st.written += 1;
-        @import("../missions/story.zig").journal(s, .outpost, index);
     }
 }
 
@@ -204,9 +205,10 @@ pub fn nextNote(s: *Sim, event: *Event) !void {
     const next = if (st.card) |c| st.seen(c.index).? + 1 else 0;
     if (next >= st.written) {
         st.card = null;
+        s.survival.controls.reading = 0;
         event.detail = "close_note";
     } else {
-        show(s, st.read[next]);
+        try show(s, st.read[next]);
         event.value = @intCast(next + 1);
     }
 }
@@ -282,14 +284,14 @@ pub fn use(s: *Sim, t: Interaction, event: *Event) !void {
         },
         .search => {
             site.searched = true;
-            if (site.story) |index| show(s, index);
+            if (site.story) |index| try show(s, index);
             if (site.part) |part| {
                 event.detail = part.name();
                 event.value = st.found();
             } else event.detail = if (site.story == null) "empty_ruin" else "found_note";
         },
         .radio, .call => {
-            if (t.act == .radio or st.seen(relay_note) == null) show(s, relay_note);
+            if (t.act == .radio or st.seen(relay_note) == null) try show(s, relay_note);
             event.value = st.found();
             if (t.act == .call) {
                 st.flight = .called;
@@ -314,6 +316,9 @@ pub fn use(s: *Sim, t: Interaction, event: *Event) !void {
             }
             pool.reset(s);
             s.survival.gear.finish(true);
+            s.survival.volleys.flights.clearRetainingCapacity();
+            s.survival.trophies.len = 0;
+            s.survival.controls = .{};
             s.survival.records.longest = @max(elapsed, s.survival.records.longest);
             s.survival.records.last_life = elapsed;
             life.* = .{ .home = life.home, .rolls = life.rolls };
@@ -335,10 +340,8 @@ pub fn use(s: *Sim, t: Interaction, event: *Event) !void {
 pub fn tick(s: *Sim) void {
     const st = &s.survival.outpost;
     if (st.count == 0) return;
-    if (st.card) |*c| {
-        c.left -= 1;
-        if (c.left == 0 or s.owner.dead or !s.owner.active() or std.math.hypot(c.x - s.owner.x, c.z - s.owner.z) > 4) st.card = null;
-    }
+    const timing = @import("control_time.zig");
+    timing.read(s, if (s.survival.live_controls) 0 else timing.tick);
     if (st.timer == 0) return;
     st.timer -= 1;
     if (st.timer != 0) return;

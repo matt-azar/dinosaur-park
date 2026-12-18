@@ -1,6 +1,14 @@
 //! CPU checks for the optional viewer. Input uses the portable adapter in unit.zig.
 test {
     _ = @import("../view.zig");
+    _ = @import("../ui/management/paleo.zig");
+    _ = @import("../ui/management/counsel.zig");
+    _ = @import("../presentation/story.zig");
+    _ = @import("../game/progression/achievements.zig");
+    _ = @import("../game/progression/progress.zig");
+    _ = @import("../game/missions/story.zig");
+    _ = @import("../game/research/research.zig");
+    _ = @import("../game/advisers/advisers.zig");
     _ = @import("../world/weather.zig");
     _ = @import("../saves/slot_test.zig");
     _ = @import("../ui/management/filing.zig");

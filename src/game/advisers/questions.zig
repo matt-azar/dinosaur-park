@@ -344,7 +344,7 @@ pub const Analysis = struct {
         return null;
     }
 
-    pub fn read(self: *Analysis, text: Text) void {
+    pub fn split(self: *Analysis, text: Text) void {
         self.* = .{};
         const line = text[0..@min(text.len, self.bytes.len)];
         var at: usize = 0;
@@ -359,13 +359,18 @@ pub const Analysis = struct {
                 i += 2;
             } else if (at > start) {
                 const raw = self.bytes[start..at];
-                self.words[self.count] = if (brain) |*model| model.correct(raw) else raw;
+                self.words[self.count] = raw;
                 self.count += 1;
                 start = at;
             }
         }
+    }
+
+    pub fn read(self: *Analysis, text: Text) void {
+        self.split(text);
         const model = if (brain) |*m| m else return;
-        i = 0;
+        for (self.words[0..self.count]) |*word| word.* = model.correct(word.*);
+        var i: usize = 0;
         while (i < self.count) {
             if (model.resolve(self.all()[i..])) |hit| {
                 self.matched[self.num_matched] = hit;

@@ -231,7 +231,7 @@ pub fn use(s: *Sim, action: station.Interaction, event: *Event) !void {
         .spot => {
             const which = action.spot;
             st.tools |= which.bit();
-            if (which == .bench) station.show(s, station.garage_note);
+            if (which == .bench) try station.show(s, station.garage_note);
             event.detail = which.part();
             event.value = @popCount(st.tools);
         },

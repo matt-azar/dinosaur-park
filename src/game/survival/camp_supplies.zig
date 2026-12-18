@@ -171,18 +171,19 @@ pub const Locker = struct { lot: u32, store: Pack = .{} };
 pub const Site = struct {
     cell: i32,
     /// A fire burns down to zero, then its ashes are visible for 240s.
-    /// A passive harvest resets to a new delay after each collection.
+    /// For a snare positive seconds mean waiting and nonpositive
+    /// seconds are the negated age of its catch until theft or collection.
     kind: enum { fire, snare },
     remaining: f64,
     pub fn lit(site: Site) bool {
         return site.kind == .fire and site.remaining > 0;
     }
     pub fn full(site: Site) bool {
-        return site.kind == .snare and site.remaining == 0;
+        return site.kind == .snare and site.remaining <= 0;
     }
 };
 pub const Work = struct {
-    kind: enum { tree, fence_h, fence_v, building },
+    kind: enum { tree, fence_h, fence_v, building, snare },
     cell: i32,
     id: u32,
     steps: u8 = 0,

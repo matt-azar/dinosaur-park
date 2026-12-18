@@ -56,12 +56,17 @@ pub const Action = union(enum) {
     launch: market.Item,
     mascot: u16,
 };
-pub const Effect = union(enum) { none, focus, ask, go: [2]f64, panel: advice.Panel, build: u16 };
+pub const Effect = union(enum) { none, focus, ask, go: [2]f64, panel: advice.Panel, build: u16, release: u16 };
 
-pub fn ask(ui: *Ui, s: *Sim, text: Text, x: f64, z: f64) !void {
+const bindings = @import("../bindings.zig");
+pub fn ask(ui: *Ui, s: *Sim, text: Text, x: f64, z: f64, keys: *const bindings.Set) !void {
     const query = std.mem.trim(u8, text, " \t\r\n");
     if (query.len == 0) return;
-    try s.submit(.{ .adviser = .{ .ask = .{ .text = query, .x = x, .z = z } } });
+    var labels: advice.Labels = undefined;
+    inline for (@typeInfo(advice.Labels).@"struct".field_names) |name| {
+        @field(labels, name) = keys.label(@field(bindings.Id, name));
+    }
+    try s.submit(.{ .adviser = .{ .ask = .{ .text = query, .x = x, .z = z, .labels = &labels } } });
     ui.used = 0;
     ui.typing = true;
 }
@@ -107,6 +112,7 @@ pub fn click(ui: *Ui, s: *Sim, action: Action) !Effect {
             switch (item.action) {
                 .panel => |p| return .{ .panel = p },
                 .build => |idx| return .{ .build = idx },
+                .release => |i| return .{ .release = i },
                 else => try s.submit(.{ .adviser = .{ .accept = key } }),
             }
         },
@@ -255,7 +261,7 @@ fn actions(b: *Body, intent: Intent, target: advice.Target, panel: ?advice.Panel
     if (item) |card| {
         var buf: [80]u8 = undefined;
         const label = switch (card.action) {
-            .repair, .upgrade, .fence_repair, .campaign, .mascot, .launch => try print(&buf, "{s}    ${d}{s}", .{ card.action.label(), card.cost, if (card.action == .campaign) @as(Text, "/day") else "" }),
+            .repair, .upgrade, .fence_repair, .campaign, .mascot, .launch, .incubate => try print(&buf, "{s}    ${d}{s}", .{ card.action.label(), card.cost, if (card.action == .campaign) @as(Text, "/day") else "" }),
             else => card.action.label(),
         };
         try r.choice(label, .{ .counsel = .{ .accept = Offer.from(card) } }, true);
@@ -541,4 +547,42 @@ fn promotion(b: *Body, s: *const Sim) !void {
     try launch(b, s);
     b.y += 24;
     try mascot(b, s);
+}
+
+test "research-story Manager and desk capture the current bindings when the question is asked" {
+    const t = std.testing;
+    var dir = try std.Io.Dir.cwd().openDir(t.io, "assets/dave", .{});
+    defer dir.close(t.io);
+    try advice.load(t.allocator, t.io, dir);
+    defer advice.unload();
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer @import("park").world.shutdown();
+    const bytes = (try @import("../../world/island.zig").createMode(t.allocator, &catalog, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    var sim = try Sim.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer sim.deinit();
+    var ui = Ui{};
+    var keys = bindings.Set{};
+    try keys.bind(.walk_mode, 'j');
+    try keys.bind(.map, 'k');
+    try keys.bind(.use, 'g');
+    try keys.bind(.pause, 'p');
+    try keys.bind(.quick_save, 'u');
+    try keys.bind(.quick_load, 'i');
+    for ([_][2]Text{
+        .{ "How do I walk the park?", "Press J to walk" },
+        .{ "How do I open the map?", "K to toggle" },
+        .{ "What key pauses the game?", "P pauses." },
+        .{ "How do I quick save?", "U saves a quick save and I loads it." },
+    }) |pair| {
+        ui.used = pair[0].len;
+        try ask(&ui, &sim, pair[0], 0, 0, &keys);
+        try t.expect(ui.typing and ui.used == 0);
+        const reply_text = sim.advisers.replies[0].?.answer.text();
+        errdefer std.debug.print("{s} gave {s}\n", .{ pair[0], reply_text });
+        try t.expect(std.mem.find(u8, reply_text, pair[1]) != null);
+    }
+    keys.reset(.quick_save);
+    try t.expect(std.mem.find(u8, sim.advisers.replies[0].?.answer.text(), "U saves") != null);
 }

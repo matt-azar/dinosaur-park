@@ -14,6 +14,7 @@ const health = @import("survival_health.zig");
 const forage = @import("../wildlife/forage.zig");
 const hunting = @import("../dinosaurs/hunting_owner.zig");
 pub const gear = @import("survival_gear.zig");
+const timing = @import("control_time.zig");
 pub const Pack = stock.Pack;
 pub const Item = stock.Item;
 pub const Transfer = stock.Transfer;
@@ -29,6 +30,7 @@ pub const Action = union(enum) {
     rest,
     wake,
     harvest,
+    stow_axe,
     build: Build,
     stash: Transfer,
     take: Transfer,
@@ -46,6 +48,7 @@ pub const Action = union(enum) {
 
     pub fn validate(action: Action) !void {
         switch (action) {
+            .fire, .dart => |aim| if (aim != .sights and aim != .chase and @backingInt(aim) > 8500) return error.InvalidAim,
             .stash, .take => |x| if (x.count == 0) return error.NoTransfer,
             else => {},
         }
@@ -103,14 +106,21 @@ pub const Records = struct {
 
 pub const State = struct {
     life: Life = .{},
+    controls: timing.State = .{},
+    // True only while the host drives controls from real elapsed time.
+    live_controls: bool = false,
     gear: @import("survival_gear.zig").State = .{},
     poses: @import("../../presentation/wild_pose.zig").Cache = .{},
     records: Records = .{},
     // Across lives. Omit the optional record until the first successful hunt.
     longest_shot: f64 = 0,
+    trophies: gear.Trophies = .{},
+    volleys: @import("../wildlife/wild_shot.zig").Overflow = .{},
     outpost: outpost.State = .{},
     drop: ?stock.Drop = null,
     sites: std.ArrayList(stock.Site) = .empty,
+    // Scratch rebuilt from occupied campsites, never serialized.
+    lit_cells: std.bit_set.Dynamic = .{},
     lockers: std.ArrayList(stock.Locker) = .empty,
     work: std.ArrayList(stock.Work) = .empty,
     // Host observation of the last successful blow. A finished target
@@ -119,13 +129,15 @@ pub const State = struct {
 
     pub fn deinit(st: *State) void {
         st.poses.deinit();
+        st.volleys.deinit();
         st.sites.deinit(alloc);
+        st.lit_cells.deinit(alloc);
         st.lockers.deinit(alloc);
         st.work.deinit(alloc);
         st.* = .{};
     }
     pub fn empty(st: *const State) bool {
-        return st.longest_shot == 0 and st.poses.active.items.len == 0 and std.meta.eql(st.gear, gear.State{}) and st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
+        return st.longest_shot == 0 and st.trophies.len == 0 and st.volleys.flights.items.len == 0 and std.meta.eql(st.controls, timing.State{}) and st.poses.active.items.len == 0 and std.meta.eql(st.gear, gear.State{}) and st.outpost.count == 0 and st.sites.items.len == 0 and st.lockers.items.len == 0 and st.work.items.len == 0 and st.drop == null and
             std.meta.eql(st.life, Life{}) and std.meta.eql(st.records, Records{});
     }
     pub fn write(st: *const State, out: *std.Io.Writer) !void {
@@ -150,6 +162,12 @@ pub const State = struct {
             try out.writeAll("SHOT");
             try codec.put(out, st.longest_shot);
         }
+        if (!std.meta.eql(st.controls, timing.State{})) {
+            try out.writeAll("TIME");
+            try codec.put(out, st.controls);
+        }
+        try st.trophies.write(out);
+        try st.volleys.write(out);
         try st.poses.write(out);
     }
     pub fn restore(bytes: []const u8) !State {
@@ -186,6 +204,12 @@ pub const State = struct {
             st.longest_shot = try codec.take(f64, &in);
             if (!(st.longest_shot > 0 and st.longest_shot <= 16384)) return error.InvalidShotRecord;
         }
+        if (in.bufferedLen() >= 4 and std.mem.eql(u8, try in.peek(4), "TIME")) {
+            in.toss(4);
+            st.controls = try codec.take(timing.State, &in);
+        }
+        try st.trophies.restore(&in);
+        try st.volleys.restore(&in);
         if (in.bufferedLen() >= 4) try st.poses.restore(&in);
         if (in.bufferedLen() != 0) return error.InvalidCampLength;
         return st;
@@ -203,6 +227,9 @@ pub fn validate(s: *const Sim) !void {
         r.longest > s.time.tick or r.last_life > r.longest or (r.last_cause == .none) != (r.deaths == 0) or
         (l.asleep and (!s.owner.active() or s.owner.dead))) return error.InvalidLifeRecord;
     try st.gear.validate(s);
+    try st.controls.validate(s);
+    try st.trophies.validate(s);
+    try st.volleys.validate(s);
     try camp.validate(s);
 }
 
@@ -259,17 +286,8 @@ pub fn apply(s: *Sim, action: Action, id: u64, out: *events.Event) !void {
     switch (action) {
         .use => try forage.use(s, out),
         .sip, .eat, .eat_raw, .bandage, .make_bandage, .rest, .wake, .light => try health.action(s, action, out),
-        .harvest => {
-            if (s.owner.mode != .foot or s.owner.swimming) return error.FindDryGround;
-            const target = @import("../wildlife/wild_target.zig");
-            if (!try target.swing(s, out)) {
-                camp.harvest(s, out) catch |err| switch (err) {
-                    error.NoMaterialNearby => out.detail = "axe_miss",
-                    else => return err,
-                };
-            }
-            s.survival.gear.axe = gear.axe_ticks;
-        },
+        .harvest => try timing.start(s, id),
+        .stow_axe => timing.stop(s),
         .make_spear, .thrust, .throw_spear, .fire, .dart, .chamber, .steady, .reload => try gear.use(s, action, out),
         .build => |kind| try camp.build(s, kind, out),
         .stash, .take => |transfer| try camp.transfer(s, action == .stash, transfer, out),
@@ -285,7 +303,8 @@ pub fn advance(s: *Sim) !void {
     if (s.isReserve()) {
         try @import("../../presentation/wild_pose.zig").advance(s);
         gear.advance(s);
-        camp.tick(s);
+        if (!s.survival.live_controls) try timing.blade(s, timing.tick);
+        try camp.tick(s);
         outpost.tick(s);
     }
     if (s.owner.active() and !s.owner.dead) {
@@ -304,6 +323,7 @@ pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
     try printBag(out, "PACK", &l.pack);
     const g = &st.gear;
     try out.print("GEAR loaded={d} spare={d} reload={d} cycle={d} spear={s} x={d:.2} z={d:.2} shots={d} hits={d} game={d} stock={d} previous={d} best={d}\n", .{ g.loaded, g.spare, g.reload, g.cycle, @tagName(g.spear), g.shaft.x, g.shaft.z, g.current.shots, g.current.hits, g.current.quarry, g.current.stock, g.previous.total(), @max(g.current.total(), g.best) });
+    for (st.trophies.list()) |entry| try out.print("TAKEN species={s} count={d}\n", .{ @import("reserve.zig").key(s, entry.kind), entry.count });
     try out.print("CAMP water={d} home={d} sites={d} lockers={d} work={d} drop={} timber={d} fires={d} built={d}\n", .{ l.water, l.home, st.sites.items.len, st.lockers.items.len, st.work.items.len, st.drop != null, r.timber, r.fires, r.builds });
     if (st.drop) |d| {
         try out.print("DROP x={d:.2} z={d:.2} ", .{ d.x, d.z });
@@ -360,4 +380,8 @@ test "survival save restores a partial day, locker, fire, injury and dropped bag
     try t.expectError(error.InvalidSurvivalVersion, State.restore("CMP2"));
     try out.writeByte(0);
     try t.expectError(error.InvalidCampLength, State.restore(out.buffered()));
+}
+
+test {
+    _ = @import("field_test.zig");
 }

@@ -13,12 +13,6 @@ const Text = []const u8;
 const eq = std.mem.eql;
 const Role = payroll.Role;
 
-fn contains(list: Text, key: Text) bool {
-    var iter = std.mem.tokenizeScalar(u8, list, ' ');
-    while (iter.next()) |item| if (eq(u8, item, key)) return true;
-    return false;
-}
-
 fn kind(s: *const Sim, e: *const Exchange) ?u16 {
     const topic = e.topic(.building) orelse return null;
     return records.typeIndex(s.catalog.?.data(), topic.key.text()) catch null;
@@ -327,7 +321,9 @@ fn nearest(s: *const Sim, q: advice.Ask, e: *Exchange, i: ?u16) void {
         const key = if (i) |idx| data.buildings[idx].id else "";
         if (eq(u8, key, "viewing_dome") or eq(u8, key, "dome_entrance")) return e.add("Reach the dome through its entrance outside the fence. The tunnel connects the two.", .{});
         if (i != null) {
-            const inside = contains("entrance entrance_small restroom first_aid souvenir_shop food_stand restaurant fossil_museum resort fossil_lab hatchery rd_workshop ranger_station ranger_station_small cleaning_hut bus_depot maintenance maintenance_small landscaping_shed guest_office park_hq security_post staff_lodge camp_cabin", key);
+            if (eq(u8, key, "food_stand") or eq(u8, key, "drinks_stand"))
+                return e.add("The {s} serves from the path. Walk up to the counter and use the order prompt. Restaurants have indoor dining rooms.", .{name});
+            const inside = @import("content").rooms.find(key) != null;
             e.add("The {s} {s}. ", .{ name, if (inside) @as(Text, "has an interior") else "is an outdoor facility" });
             if (!inside) return;
         }

@@ -280,7 +280,8 @@ test "Dave contracts, closure and promotions use live prices and ordinary comman
     try accept(s, quote);
     const patch = fence.Edge{ .x = 70, .z = 52, .axis = .x };
     const gap = fence.Edge{ .x = 71, .z = 52, .axis = .x };
-    const blocked = fence.Edge{ .x = 55, .z = 28, .axis = .z };
+    const path = fence.Edge{ .x = 55, .z = 28, .axis = .z };
+    const blocked = fence.Edge{ .x = 55, .z = 9, .axis = .z };
     {
         var draft = try edit.Draft.init(s);
         defer draft.deinit();
@@ -293,7 +294,8 @@ test "Dave contracts, closure and promotions use live prices and ordinary comman
         var draft = try edit.Draft.init(s);
         defer draft.deinit();
         gap.hp(&draft.grid).* = ops.destroyed;
-        blocked.hp(&draft.grid).* = ops.destroyed; // A guest path now crosses this edge.
+        path.hp(&draft.grid).* = ops.destroyed; // A path can be fenced again.
+        blocked.hp(&draft.grid).* = ops.destroyed; // Both sides now belong to the HQ.
         try draft.breach(s);
     }
     // The changed quote must not charge the higher total on an old click.
@@ -301,7 +303,7 @@ test "Dave contracts, closure and promotions use live prices and ordinary comman
     const repairs = try offer(s, .fence_repair);
     try t.expect(!repairCurrent(s, &first, true));
     try t.expect(repairCurrent(s, &repairs, true));
-    try t.expectEqual(rates.repair_cost + 3 * rates.cost_fence, repairs.cost);
+    try t.expectEqual(rates.repair_cost + 4 * rates.cost_fence, repairs.cost);
     const close = try offer(s, .close);
     try t.expectEqual(.animal, close.target.kind);
     try t.expect(std.mem.findScalar(u8, close.line.text(), '#') == null);
@@ -317,6 +319,7 @@ test "Dave contracts, closure and promotions use live prices and ordinary comman
     try accept(s, repairs);
     try t.expectEqual(work + rates.repair_cost, s.ops.stats.work_cost);
     try t.expect(!ops.needed(s, @intCast(gap.id())) and !ops.needed(s, @intCast(patch.id())));
+    try t.expect(!ops.needed(s, @intCast(path.id())));
     try t.expect(ops.needed(s, @intCast(blocked.id())));
     try accept(s, try offer(s, .open));
     try t.expect(s.buildings.open);

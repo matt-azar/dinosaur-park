@@ -108,6 +108,7 @@ pub fn click(ui: *hud.Ui, s: *Sim, action: Action) !?play.Action {
         .select => |kind| {
             ui.survival.build = kind;
             choose(ui, .build);
+            return chamber(ui, s);
         },
         .command => |command| {
             if (command == .rest or command == .wake or command == .respawn) ui.panel = .none;
@@ -137,9 +138,11 @@ pub fn rightClick(ui: *const hud.Ui, s: *const Sim, a: Action) ?play.Action {
 /// number keys, wheel, inventory, clicks and the last-tool shortcut.
 pub fn chamber(ui: *const hud.Ui, s: *const Sim) ?play.Action {
     const tool = ui.survival.held;
-    if (s.scenario.darts() == 0 or (tool != .rifle and tool != .darts)) return null;
-    const dart = tool == .darts;
-    return if (dart == s.survival.gear.dart_mode) null else .{ .chamber = dart };
+    if (s.scenario.darts() != 0 and (tool == .rifle or tool == .darts)) {
+        const dart = tool == .darts;
+        if (dart != s.survival.gear.dart_mode) return .{ .chamber = dart };
+    }
+    return if (tool != .timber and s.survival.gear.axe != 0) .stow_axe else null;
 }
 
 pub fn problem(err: anyerror) Text {
@@ -186,7 +189,7 @@ pub fn problem(err: anyerror) Text {
 // doorway, while a thirsty player's seawater hint must never block entry.
 fn priority(target: forage.Target) bool {
     return switch (target) {
-        .pack, .spear, .cook, .fuel, .collect, .cut, .outpost => true,
+        .pack, .spear, .cook, .fuel, .set_snare, .collect, .cut, .outpost => true,
         else => false,
     };
 }
@@ -286,8 +289,8 @@ pub fn use(ui: *hud.Ui, s: *const Sim, right: bool) ?play.Action {
         .rifle => if (s.survival.gear.loaded == 0 and s.survival.gear.spare > 0 and s.survival.gear.reload == 0)
             .reload
         else
-            .{ .fire = q.fx.trigger(q.aiming) },
-        .darts => .{ .dart = q.fx.trigger(q.aiming) },
+            .{ .fire = q.fx.trigger() },
+        .darts => .{ .dart = q.fx.trigger() },
         .timber => if (right or s.survival.gear.axe > 0) null else .harvest,
         .spear => if (right) .throw_spear else .thrust,
         .build => if (right) .{ .build = q.build } else null,
@@ -322,6 +325,15 @@ pub fn sight(ui: *hud.Ui, s: *const Sim, orbit: *@import("rendering/camera.zig")
         fx.helicopter(s);
     } else if (s.isReserve() and !s.scenario.playingAnimal() and (s.owner.mode == .foot or play.gear.lookout(s))) {
         fx.sight(orbit);
+        if (!fx.chasing and fx.raised > 0) {
+            // walk.orient applies full sway on aim. Scale it to the same
+            // lift as the trigger, including the frames while lowering.
+            const was: f64 = if (ui.survival.aiming and s.survival.gear.reload == 0) 1 else 0;
+            const delta = fx.trigger().amount() - was;
+            const drift = play.gear.sway(s);
+            orbit.yaw += @floatCast(delta * drift.yaw);
+            orbit.pitch -= @floatCast(delta * drift.pitch);
+        }
     }
     // Follow the rendered view, even when a wall retracts the chase
     // camera. Easing uses real frame time and never advances on redraw.
@@ -567,6 +579,41 @@ fn map(c: Canvas, s: *Sim) !void {
     try station.mapMarks(c, s, box.left + 8, box.top + 8, box.side, orbit.extent);
 }
 
+fn death(c: Canvas, s: *const Sim) !void {
+    const respawn = s.progress.mode != .mission;
+    const st = &s.survival;
+    const list = st.trophies.list();
+    const width = @min(c.bounds().w - 20, 504);
+    const base: f32 = if (respawn) 188 else 142;
+    var buf: [256]u8 = undefined;
+    var widths: [@import("../game/survival/reserve.zig").kinds]f32 = undefined;
+    var cells: [widths.len]Rect = undefined;
+    const strip = Rect{ .w = width - 52, .h = 0 };
+    for (list, 0..) |entry, i| widths[i] = @min(strip.w, c.bodyWidth(try entry.label(s, &buf), 13) + 16);
+    const count = clay.wrap(strip, 6, 18, widths[0..list.len], 0, 0, cells[0..list.len]);
+    const visible = @min(count, @as(usize, @intFromFloat(@max(1, (c.height - base - 24) / 24))));
+    const extra = f(visible) * 24;
+    const box = clay.anchor(c.bounds(), width, base + extra, .center, .center);
+    try c.plate(box.x, box.y, box.w, box.h);
+    var rows: [5]Rect = undefined;
+    clay.column(box.inset(18, 18), 6, &.{ 31, 20, 20, @max(1, extra), 0 }, &rows);
+    const cause = play.deathText(s, &buf);
+    try c.centered(rows[0].x, rows[0].y + 3, rows[0].w, cause, 18, dev.teal);
+    var duration: [64]u8 = undefined;
+    try c.centered(rows[1].x, rows[1].y, rows[1].w, try print(&buf, "Survived {s}    •    {d} {s}", .{ try span(&duration, st.records.last_life), st.records.deaths, if (st.records.deaths == 1) @as(Text, "death") else "deaths" }), 13, dev.ink);
+    const g = &st.gear;
+    try c.centered(rows[2].x, rows[2].y, rows[2].w, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}    •    Longest shot  {d:.1} m", .{ g.current.total(), @max(g.current.total(), g.best), g.current.hits, g.current.shots, st.longest_shot }), 13, dev.teal);
+    if (visible != 0) {
+        const first = if (count > visible) try c.scrollbar(rows[3].x + rows[3].w - 12, rows[3].y, extra, visible, count) else 0;
+        const area = clay.anchor(rows[3], strip.w, extra, .start, .start);
+        _ = clay.wrap(area, 6, 18, widths[0..list.len], first, visible, cells[0..list.len]);
+        for (list, cells[0..list.len]) |entry, cell| {
+            if (cell.w > 0) try c.centered(cell.x, cell.y, cell.w, try entry.label(s, &buf), 13, dev.ink);
+        }
+    }
+    if (respawn) try c.control(clay.anchor(rows[4], @min(300, rows[4].w), 38, .center, .end), try print(&buf, "{s}   {s}", .{ if (camp.homePosition(s) != null) @as(Text, "Wake at your cabin") else "Return to the map", c.ui.settings.label(.use) }), .{ .survival = .{ .command = .respawn } }, true);
+}
+
 pub fn draw(c: Canvas, s: *Sim) !void {
     if (!s.isReserve() or !s.owner.active()) return;
     const l = &s.survival.life;
@@ -574,19 +621,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
     if (s.owner.mode == .foot or play.gear.lookout(s)) try overlay.direction(c, s);
     if (c.ui.settings.minimap and c.ui.panel == .none) try map(c, s);
     if (s.owner.dead) {
-        const respawn = s.progress.mode != .mission;
-        const box = clay.anchor(c.bounds(), 432, if (respawn) 188 else 132, .center, .center);
-        try c.plate(box.x, box.y, box.w, box.h);
-        var rows: [4]Rect = undefined;
-        clay.column(box.inset(18, 20), 8, &.{ 31, 20, 20, 0 }, &rows);
-        var buf: [130]u8 = undefined;
-        const cause = play.deathText(s, &buf);
-        try c.centered(rows[0].x, rows[0].y + 3, rows[0].w, cause, 18, dev.teal);
-        var duration: [64]u8 = undefined;
-        try c.centered(rows[1].x, rows[1].y, rows[1].w, try print(&buf, "Survived {s}    •    {d} {s}", .{ try span(&duration, s.survival.records.last_life), s.survival.records.deaths, if (s.survival.records.deaths == 1) @as(Text, "death") else "deaths" }), 13, dev.ink);
-        const g = &s.survival.gear;
-        try c.centered(rows[2].x, rows[2].y, rows[2].w, try print(&buf, "Game taken  {d}    •    Best  {d}    •    Hits  {d}/{d}", .{ g.current.total(), @max(g.current.total(), g.best), g.current.hits, g.current.shots }), 13, dev.teal);
-        if (respawn) try c.control(clay.anchor(rows[3], 300, 38, .center, .end), try print(&buf, "{s}   {s}", .{ if (camp.homePosition(s) != null) @as(Text, "Wake at your cabin") else "Return to the map", c.ui.settings.label(.use) }), .{ .survival = .{ .command = .respawn } }, true);
+        try death(c, s);
     } else if (l.asleep) {
         var buf: [96]u8 = undefined;
         try ribbon(c, s, c.height - 56, try print(&buf, "Asleep    •    {s} to wake", .{c.ui.settings.label(.sleep)}), warm);
@@ -601,7 +636,7 @@ pub fn draw(c: Canvas, s: *Sim) !void {
 
 fn hip(q: *const Ui, s: *const Sim) bool {
     return (q.held == .rifle or q.held == .darts) and (s.owner.mode == .foot or play.gear.lookout(s)) and
-        !s.owner.swimming and q.fx.trigger(q.aiming) != .sights;
+        !s.owner.swimming and q.fx.trigger() != .sights;
 }
 
 /// Radius as a fraction of the viewport height. As in Rifle.spread_now
@@ -611,10 +646,8 @@ fn spread(q: *const Ui, s: *const Sim) f32 {
     const gear = &s.survival.gear;
     const bolt = if (q.held == .darts) gear.dart_cycle else gear.cycle;
     const bloom = 1 + 0.6 * @min(1, f(bolt) / play.gear.cycle_ticks);
-    const loose: f32 = @floatCast(play.gear.spreadAngle(&s.owner, false));
-    const tight: f32 = @floatCast(play.gear.spreadAngle(&s.owner, true));
-    const raised = if (q.fx.chasing) 0 else q.fx.raised;
-    const angle = (loose + raised * (tight - loose)) * bloom;
+    const cone: f32 = @floatCast(q.fx.trigger().spread(&s.owner));
+    const angle = cone * bloom;
     return 0.5 * @tan(angle) / @tan(q.fx.view_fov * std.math.pi / 360);
 }
 
@@ -624,7 +657,7 @@ pub fn reticle(c: Canvas, s: *const Sim) !void {
     if (hip(q, s)) {
         const gap = if (q.hip_gap > 0) q.hip_gap else spread(q, s);
         try @import("walk.zig").crosshair(c, @max(6, gap * c.height));
-    } else if (s.owner.first and q.fx.trigger(q.aiming) != .sights) try @import("walk.zig").crosshair(c, 0);
+    } else if (s.owner.first and q.fx.trigger() != .sights) try @import("walk.zig").crosshair(c, 0);
 }
 
 fn rounds(buf: []u8, g: *const play.gear.State) !Text {
@@ -832,5 +865,38 @@ test "Clay field belt wraps beside the enlarged map and each tool still has its 
             try t.expectEqual(tool, ui.hit(r.x + r.w / 2, r.y + r.h / 2).?.action.survival.equip);
         }
         try t.expectEqual(width == 900, ui.hits[0].rect.y < ui.hits[2].rect.y);
+    }
+}
+
+test "Clay death card wraps the species list above the return action" {
+    const t = std.testing;
+    var s = Sim{ .allocator = t.allocator, .input = undefined, .time = .{}, .visitors = undefined, .population = null, .scenery = undefined };
+    s.owner.mode = .foot;
+    s.owner.dead = true;
+    s.progress.mode = .survival;
+    var data = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    s.catalog = data;
+    s.survival.records = .{ .deaths = 1, .last_cause = .thirst };
+    s.survival.trophies.add(@import("../game/survival/reserve.zig").goat);
+    for (0..data.data().species.len) |i| s.survival.trophies.add(@intCast(i));
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for ([_]f32{ 380, 740, 1280 }) |width| {
+        var ui = hud.Ui{};
+        const c = Canvas{ .mesh = &mesh, .ui = &ui, .width = width, .height = 332 };
+        mesh.clear();
+        try death(c, &s);
+        const panel = ui.hits[0].rect;
+        const button = ui.hits[ui.used - 1];
+        try t.expect(panel.x >= 0 and panel.y >= 0 and panel.x + panel.w <= width and panel.y + panel.h <= c.height);
+        try t.expect(button.action.survival.command == .respawn);
+        try t.expect(button.rect.y + button.rect.h <= panel.y + panel.h);
+        if (ui.max_scroll) |last| {
+            ui.used = 0;
+            ui.scroll = last;
+            try death(c, &s);
+            try t.expectEqual(last, ui.scroll);
+        }
     }
 }

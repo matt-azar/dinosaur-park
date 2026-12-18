@@ -38,12 +38,23 @@ pub fn runner(mesh: *Mesh, models: ?*Library, s: *const Sim, at: Vec, yaw: f32) 
     const pos = geo.local(at, yaw, .{ -0.14, if (carry) 1 else 0.88, 0.16 });
     const angle: f32 = if (carry) -0.5 else 0.10;
     const dir = geo.local(.{ 0, 0, 0 }, yaw, .{ 0, @sin(angle), @cos(angle) });
-    try model.draw(mesh, models, pos, dir, up, model.Work.at(&s.survival.gear, s.time.alpha()), s.survival.gear.cycle >= kit.cycle_ticks - 1);
+    try model.draw(mesh, models, pos, dir, up, model.Work.at(&s.survival.gear, s.survival.controls.weaponAlpha()), s.survival.gear.cycle >= kit.cycle_ticks - 1);
 }
 
 fn fraction(left: u8, total: u8, alpha: f64) f32 {
     if (left == 0) return 0;
     return @floatCast((@as(f64, @floatFromInt(left)) - alpha) / @as(f64, @floatFromInt(total)));
+}
+
+fn chopAngle(elapsed: ?f32) f32 {
+    const t = elapsed orelse return 2.7;
+    if (t < 0.28) {
+        const k = t / 0.28;
+        return 2.7 - 3.4 * k * k * (3 - 2 * k);
+    }
+    if (t < 0.42) return -0.7 + 2.45 * (t - 0.28) / 0.14;
+    const k = (t - 0.42) / 0.3;
+    return 1.75 + 0.95 * k * k * (3 - 2 * k);
 }
 
 pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("../hud/hud.zig").Ui, s: *const Sim, orbit: @import("../../presentation/rendering/camera.zig").Orbit) !void {
@@ -78,7 +89,7 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("../hud/hud.zig")
     const equipment = if (!first and models != null) try models.?.prepareOwner(base, yaw, p, true, .{
         .aim = if (hands) (if (p.stance == .prone) 1 else q.fx.raised) else 0,
         .recoil = if (hands) q.fx.recoil * 5 else 0,
-        .chop = if (g.axe != 0) 0.72 * (1 - fraction(g.axe, kit.axe_ticks, alpha)) else null,
+        .chop = s.survival.controls.chop(g.axe),
     }) else null;
     if (!first and !hands) {
         if (equipment) |body| {
@@ -91,7 +102,7 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("../hud/hud.zig")
     switch (q.held) {
         .rifle, .darts => {
             if (!first and !hands) return;
-            const work = model.Work.at(g, alpha);
+            const work = model.Work.at(g, s.survival.controls.weaponAlpha());
             const flash = q.fx.flash > 0 and q.held == .rifle;
             if (first) {
                 const k = q.fx.raised;
@@ -122,8 +133,7 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("../hud/hud.zig")
                 const axe = body.axe;
                 if (try models.?.furnishing("camp/axe", frame(cross(axe.top, axe.forward), axe.top, axe.forward, axe.at))) return;
             }
-            const swing = @sin(fraction(g.axe, kit.axe_ticks, alpha) * std.math.pi);
-            const angle: f32 = if (first) 0.45 + swing * 1.05 else 2.7 - swing * 2.5;
+            const angle = chopAngle(s.survival.controls.chop(g.axe));
             const along = add(mul(top, @cos(angle)), mul(dir, @sin(angle)));
             const at = if (first) add(add(add(orbit.target, mul(left, -0.30)), mul(top, -0.42)), mul(dir, 0.45)) else geo.local(base, yaw, .{ -0.32, 0.91 + low, 0.15 });
             if (models) |lib| if (try lib.furnishing("camp/axe", frame(left, along, cross(left, along), at))) return;

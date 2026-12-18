@@ -106,3 +106,65 @@ pub const Shot = struct {
         s.events.emit(e);
     }
 };
+
+// A player can cycle and reload while the island is paused. The bullets
+// wait in the air, in launch order, until the next actual simulation step.
+pub const Overflow = struct {
+    const Flight = struct { shot: Shot, dart: bool };
+    const alloc = park.storage.host.allocator;
+    const codec = @import("../visitors/visitor_codec.zig");
+    // Covers a full chamber and all u8-sized mission supplies. Also allows
+    // the reserve player to take every crate without advancing game time.
+    const max = 2 * 256 + 9 * @import("../survival/survival_outpost.zig").limit;
+    flights: std.ArrayList(Flight) = .empty,
+
+    pub fn deinit(self: *Overflow) void {
+        self.flights.deinit(alloc);
+    }
+
+    pub fn next(self: *Overflow, air: *[2]?Shot, dart: bool) !*Shot {
+        const index = @intFromBool(dart);
+        if (air[index] == null and self.flights.items.len == 0) {
+            air[index] = std.mem.zeroes(Shot);
+            return &air[index].?;
+        }
+        if (self.flights.items.len >= max) return error.GearBusy;
+        const x = try self.flights.addOne(alloc);
+        x.dart = dart;
+        return &x.shot;
+    }
+
+    pub fn step(self: *Overflow, s: *Sim) void {
+        var kept: usize = 0;
+        for (self.flights.items) |*flight| {
+            if (!flight.shot.step(s, flight.dart)) {
+                self.flights.items[kept] = flight.*;
+                kept += 1;
+            }
+        }
+        self.flights.items.len = kept;
+    }
+
+    pub fn validate(self: *const Overflow, s: *const Sim) !void {
+        if (self.flights.items.len > s.survival.gear.current.shots) return error.InvalidShot;
+        for (self.flights.items) |f| {
+            if ((f.dart and s.scenario.id != .stray) or !f.shot.valid(f.dart)) return error.InvalidShot;
+        }
+    }
+
+    pub fn write(self: *const Overflow, out: *std.Io.Writer) !void {
+        if (self.flights.items.len == 0) return;
+        try out.writeAll("BULS");
+        try codec.put(out, @as(u16, @intCast(self.flights.items.len)));
+        for (self.flights.items) |flight| try codec.put(out, flight);
+    }
+
+    pub fn restore(self: *Overflow, in: *std.Io.Reader) !void {
+        if (in.bufferedLen() < 4 or !std.mem.eql(u8, try in.peek(4), "BULS")) return;
+        in.toss(4);
+        const n = try codec.take(u16, in);
+        if (n == 0 or n > max) return error.InvalidShot;
+        try self.flights.resize(alloc, n);
+        for (self.flights.items) |*flight| flight.* = try codec.take(Flight, in);
+    }
+};

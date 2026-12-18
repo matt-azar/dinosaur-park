@@ -153,6 +153,9 @@ pub fn revive(s: *Sim, event: *Event) !void {
     const l = &s.survival.life;
     const home = camp.homePosition(s);
     s.survival.gear.finish(false);
+    s.survival.volleys.flights.clearRetainingCapacity();
+    s.survival.trophies.len = 0;
+    s.survival.controls = .{ .weapon = s.survival.controls.weapon };
     const old = l.*;
     l.* = .{ .pack = old.pack, .rolls = old.rolls, .home = if (home != null) old.home else 0 };
     l.pack.bandage = @max(2, l.pack.bandage);

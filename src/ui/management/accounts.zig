@@ -815,3 +815,18 @@ test "office prices keep the complete ticket percentage and dollar amount" {
         }
     }
 }
+
+test "research-story duplicate fossils reduce Research spending on the statement only" {
+    const t = std.testing;
+    var totals = book.Totals{};
+    totals.record(.{ .category = .research, .amount = 12500 });
+    totals.record(.{ .category = .fossil_sales, .amount = 3500 });
+    try t.expectEqualStrings("Research", categoryName(.research));
+    try t.expectEqual(-9000, Posting.amount(&totals, .research));
+    try t.expectEqual(-9000, totals.net());
+    try t.expectEqual(0, totals.profit());
+    totals.record(.{ .category = .fossil_sales, .amount = 11000 });
+    try t.expectEqual(2000, Posting.amount(&totals, .research));
+    try t.expectEqual(2000, totals.net());
+    try t.expectEqual(0, totals.profit());
+}

@@ -80,10 +80,10 @@ fn nearby(s: *const Sim, radius: f64, fire: bool) ?usize {
     var best = radius;
     var found: ?usize = null;
     for (s.survival.sites.items, 0..) |site, i| {
-        if (if (fire) !site.lit() else !site.full()) continue;
+        if (if (fire) !site.lit() else site.kind != .snare) continue;
         const q = point(site.cell);
         const d = dist(q.x - p.x, q.z - p.z);
-        if (d > best) continue;
+        if (d > best or (!fire and d == best)) continue;
         found = i;
         best = d;
     }
@@ -92,8 +92,8 @@ fn nearby(s: *const Sim, radius: f64, fire: bool) ?usize {
 pub fn nearFire(s: *const Sim, radius: f64) ?usize {
     return nearby(s, radius, true);
 }
-pub fn nearFood(s: *const Sim) ?usize {
-    return nearby(s, 2.6, false);
+pub fn nearSnare(s: *const Sim) ?usize {
+    return nearby(s, 2.4, false);
 }
 
 pub fn reset(s: *Sim, index: usize) void {
@@ -108,7 +108,10 @@ pub fn reset(s: *Sim, index: usize) void {
         const cz = z + @as(i64, @intCast(j)) - 2;
         if (m.inBounds(cx, cz) and m.treeAt(cx, cz) != 0) trees += 1;
     };
-    site.remaining = (200 + 220 * st.life.random(s.time.tick)) * @as(f64, if (trees >= 3) 0.6 else 1);
+    // Snare._roll is a per-cell stream. Neither collection nor unattended
+    // theft should alter a shot or the result of eating raw meat.
+    var rng = park.world.get().random(@intCast(z * 4099 + x), 0x534e4152);
+    site.remaining = (200 + 220 * rng.float()) * @as(f64, if (trees >= 3) 0.6 else 1);
 }
 
 pub fn validate(s: *const Sim) !void {
@@ -124,7 +127,7 @@ pub fn validate(s: *const Sim) !void {
         if (site.cell < 0 or site.cell >= count) return error.InvalidCampCell;
         switch (site.kind) {
             .fire => if (site.remaining <= -240 or site.remaining > 600) return error.InvalidCampTimer,
-            .snare => if (site.remaining < 0 or site.remaining > 420) return error.InvalidCampTimer,
+            .snare => if (site.remaining <= -supplies.raw_keeps or site.remaining > 420) return error.InvalidCampTimer,
         }
         if ((try seen.getOrPut(alloc, @intCast(site.cell))).found_existing) return error.DuplicateCampCell;
     }
@@ -155,7 +158,44 @@ fn retireLockers(s: *Sim) void {
     if (st.life.home != 0 and !cabin(s, st.life.home)) st.life.home = 0;
 }
 
-pub fn tick(s: *Sim) void {
+const scared = 12;
+
+// A ring of snares must not scan every other snare for a fire. Snapshot
+// the lit cells before countdown so the last ember affects every trap
+// equally, independent of build order. The scratch is reused across ticks.
+fn indexFires(s: *Sim) !bool {
+    const st = &s.survival;
+    if (st.sites.items.len < 2) return false;
+    const m = &park.world.get().map;
+    var indexed = false;
+    for (st.sites.items) |site| {
+        if (!site.lit()) continue;
+        if (!indexed) {
+            if (st.lit_cells.bit_length == 0) try st.lit_cells.resize(alloc, @intCast(m.n * m.n), false);
+            st.lit_cells.unsetAll();
+            indexed = true;
+        }
+        st.lit_cells.set(@intCast(site.cell));
+    }
+    return indexed;
+}
+
+fn scareByFire(s: *const Sim, x: i64, z: i64) bool {
+    const m = &park.world.get().map;
+    const radius: i64 = @intFromFloat(scared / m.cellSize());
+    const side = m.cellSize();
+    var dz = -radius;
+    while (dz <= radius) : (dz += 1) {
+        var dx = -radius;
+        while (dx <= radius) : (dx += 1) {
+            if (!m.inBounds(x + dx, z + dz) or !s.survival.lit_cells.isSet(@intCast(m.index(x + dx, z + dz)))) continue;
+            if (@as(f64, @floatFromInt(dx * dx + dz * dz)) * side * side <= scared * scared) return true;
+        }
+    }
+    return false;
+}
+
+pub fn tick(s: *Sim) !void {
     const st = &s.survival;
     const p = &s.owner;
     if (st.empty()) return;
@@ -167,6 +207,7 @@ pub fn tick(s: *Sim) void {
     }
     for (st.lockers.items) |*l| st.records.spoiled +|= l.store.spoil(dt);
     if (s.time.tick % @import("../../integration/clock.zig").HZ == 0) retireLockers(s);
+    const fires = try indexFires(s);
     var i: usize = 0;
     const m = &park.world.get().map;
     while (i < st.sites.items.len) {
@@ -183,9 +224,19 @@ pub fn tick(s: *Sim) void {
                 _ = st.sites.orderedRemove(i);
                 continue;
             }
-        } else if (!site.full()) {
+        } else if (site.full()) {
+            site.remaining -= dt;
+            if (site.remaining <= -supplies.raw_keeps + 1e-9) {
+                reset(s, i);
+                s.events.emit(.{ .kind = .survival_action, .tick = s.time.tick, .detail = "snare_lost", .value = site.cell });
+            }
+        } else {
             const q = point(site.cell);
-            if (!p.exposed() or dist(q.x - p.x, q.z - p.z) >= 12) site.remaining = @max(0, site.remaining - dt);
+            const close = p.active() and !p.dead and dist(q.x - p.x, q.z - p.z) < scared;
+            if (!close and !(fires and scareByFire(s, x, z))) {
+                site.remaining = @max(0, site.remaining - dt);
+                if (site.full()) s.events.emit(.{ .kind = .survival_action, .tick = s.time.tick, .detail = "snare_caught", .value = site.cell });
+            }
         }
         i += 1;
     }
@@ -276,7 +327,15 @@ pub fn check(s: *const Sim, kind: Build, site: Preview) !void {
         const x: i64 = @intCast(i);
         const z: i64 = @intCast(j);
         if ((site.width > 1 and x == at.x and z == at.z) or m.isBuilt(x, z) or m.isWater(x, z) or m.isBridge(x, z) or m.treeAt(x, z) != 0) return error.CampSiteBlocked;
-        for (s.survival.sites.items) |other| if (other.cell == m.index(x, z)) return error.CampSiteBlocked;
+        for (s.survival.sites.items) |other| {
+            if (other.cell == m.index(x, z)) return error.CampSiteBlocked;
+            if ((kind == .snare and other.kind == .snare) or (kind == .fire and other.kind == .fire)) {
+                const here = m.cellCenter(x, z);
+                const there = point(other.cell);
+                const gap = dist(here.x - there.x, here.z - there.z);
+                if (if (kind == .snare) gap < 3 else gap <= 2.5) return error.CampSiteBlocked;
+            }
+        }
     };
 }
 
@@ -316,6 +375,7 @@ fn workSteps(w: Work) u8 {
         .tree => if (w.id == 1) 4 else 10,
         .building => 8,
         .fence_h, .fence_v => 2,
+        .snare => 1,
     };
 }
 
@@ -340,6 +400,13 @@ fn target(s: *const Sim) ?Work {
             return .{ .cell = @intCast(m.index(e.site.x, e.site.z)), .id = e.id, .kind = .building };
         }
     }
+    const x = p.x + 1.2 * @sin(p.yaw);
+    const z = p.z + 1.2 * @cos(p.yaw);
+    for (s.survival.sites.items) |site| {
+        if (site.kind != .snare) continue;
+        const q = point(site.cell);
+        if (dist(q.x - x, q.z - z) < 1.6) return .{ .cell = site.cell, .kind = .snare, .id = 0 };
+    }
     return null;
 }
 pub fn workLeft(s: *const Sim) ?u8 {
@@ -348,13 +415,28 @@ pub fn workLeft(s: *const Sim) ?u8 {
     return workSteps(mark);
 }
 
-pub fn harvest(s: *Sim, event: *Event) !void {
-    if (!s.owner.exposed() or s.owner.swimming) return error.FindDryGround;
-    const st = &s.survival;
-    var mark = target(s) orelse return error.NoMaterialNearby;
+pub fn chopTarget(s: *const Sim) !?Work {
+    const mark = target(s) orelse return null;
     if (mark.kind == .building) {
         if (s.owner.lot == mark.id) return error.BuildingInUse;
         if (!contents(s, mark.id).empty()) return error.EmptyLockerFirst;
+    }
+    return mark;
+}
+
+pub fn harvest(s: *Sim, aimed: Work, event: *Event) !void {
+    const st = &s.survival;
+    var mark = aimed;
+    const m = &park.world.get().map;
+    const x: u16 = @intCast(@rem(mark.cell, m.n));
+    const z: u16 = @intCast(@divTrunc(mark.cell, m.n));
+    switch (mark.kind) {
+        .tree => if (mark.id == 0 or m.treeAt(x, z) != mark.id) return,
+        .building => if (building(s, mark.id) == null or !contents(s, mark.id).empty() or s.owner.lot == mark.id) return,
+        .fence_h, .fence_v => {
+            if ((if (mark.kind == .fence_h) z == 0 else x == 0) or !fence(.{ .x = x, .z = z, .axis = if (mark.kind == .fence_h) .x else .z })) return;
+        },
+        .snare => {},
     }
     const index = for (st.work.items, 0..) |w, i| {
         if (w.kind == mark.kind and w.cell == mark.cell) {
@@ -370,9 +452,6 @@ pub fn harvest(s: *Sim, event: *Event) !void {
         event.value = workSteps(mark) - mark.steps;
         return;
     }
-    const m = &park.world.get().map;
-    const x: u16 = @intCast(@rem(mark.cell, m.n));
-    const z: u16 = @intCast(@divTrunc(mark.cell, m.n));
     var wood: u16 = 1;
     switch (mark.kind) {
         .tree => {
@@ -391,6 +470,14 @@ pub fn harvest(s: *Sim, event: *Event) !void {
             wood = kind.wood() / 2;
             try construction.demolish(s, mark.id);
             retireLockers(s);
+        },
+        .snare => {
+            for (st.sites.items, 0..) |site, i| {
+                if (site.kind == .snare and site.cell == mark.cell) {
+                    _ = st.sites.orderedRemove(i);
+                    break;
+                }
+            } else return;
         },
         .fence_h, .fence_v => try edit.apply(s, &.{.{ .tool = .remove_fence, .x = x, .z = z, .axis = if (mark.kind == .fence_h) .x else .z }}),
     }

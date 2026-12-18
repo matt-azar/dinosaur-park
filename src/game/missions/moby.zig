@@ -80,7 +80,7 @@ pub fn schedule(s: *Sim) void {
     var rng = park.world.get().random(0, 0x6d6f6279);
     if (rng.float() < 0.001) s.story.moby.due = s.time.tick + @as(u64, @intFromFloat(@as(f64, @floatFromInt(@import("../economy/economy.zig").dayTicks(data))) * rng.range(0.08, 0.5)));
 }
-pub fn summon(s: *Sim, day: u8) bool {
+pub fn summon(s: *Sim, day: u8) !bool {
     const m = &s.story.moby;
     if (m.active()) return false;
     const start = route.origin(s) orelse return false;
@@ -112,13 +112,13 @@ pub fn summon(s: *Sim, day: u8) bool {
     s.story.gun.flinch = 0;
     roar(s);
     cue(s, .incoming);
-    if (day != 0) story.journal(s, switch (day) {
+    if (day != 0) try story.journal(s, switch (day) {
         1 => .dawn_one,
         2 => .dawn_two,
         else => .dawn_three,
     }, day) else if (story.active(s) and !s.story.flags.visit) {
         s.story.flags.visit = true;
-        story.journal(s, .giant, 0);
+        try story.journal(s, .giant, 0);
     }
     return true;
 }
@@ -205,7 +205,7 @@ fn last(s: *Sim) !void {
         m.wrecked_hq = true;
         cue(s, .wrecked);
         roar(s);
-        story.journal(s, .hq, 0);
+        try story.journal(s, .hq, 0);
     } else |err| switch (err) {
         error.HatcheryBusy, error.BuildingInUse, error.HeadquartersRequired, error.OccupiedByResident => {},
         else => return err,
@@ -216,7 +216,7 @@ pub fn advance(s: *Sim) !void {
     const m = &s.story.moby;
     if (m.due > 0 and s.time.tick >= m.due) {
         m.due = 0;
-        if (!m.active() and s.story.stage == 0 and park.world.get().map.gate[0] >= 0) _ = summon(s, 0);
+        if (!m.active() and s.story.stage == 0 and park.world.get().map.gate[0] >= 0) _ = try summon(s, 0);
     }
     if (!m.active()) return;
     if (m.age >= 900 * HZ) return depart(s);

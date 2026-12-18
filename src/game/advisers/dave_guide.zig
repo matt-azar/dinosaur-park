@@ -7,35 +7,7 @@ const Analysis = @import("questions.zig").Analysis;
 const Exchange = advice.Exchange;
 const Text = []const u8;
 
-const jokes = [_]Text{
-    "Why did the raptor cross the road? The ranger forgot to shut the gate.",
-    "The fossils asked for a raise. I told them they had already been promoted to senior staff.",
-    "The Stegosaurus sent back its dinner. It already had a full set of plates.",
-    "A dinosaur walked into the gift shop. We're still waiting for a quote on the new door.",
-};
-
-pub fn quip(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
-    const q = e.question.text();
-    if (a.any("named called")) return false;
-    const last = if (s.advisers.replies[0]) |*old| old.quip else 0;
-    if (a.any("joke jokes pun funny") or (last != 0 and a.any("another again more"))) {
-        const i = if (last > 0) last % jokes.len else 0;
-        e.quip = @intCast(i + 1);
-        e.answer.add(jokes[i]);
-    } else if (std.ascii.findIgnoreCase(q, "haiku") != null or a.any("poem poetry")) {
-        e.add("Rain on the tin roof\nAn egg rocks in the warm dark\nOne more mouth to feed", .{});
-    } else if (a.any("lottery jackpot")) {
-        e.add("If I knew the winning numbers, we'd already have a second hatchery.", .{});
-    } else if (a.any("million billion") and a.has("count")) {
-        e.add("I'll stop at {d}. That's how many living dinosaurs I have to count before lunch.", .{pg.Report.collect(s).alive});
-    } else if (a.has("time") and a.any("travel machine")) {
-        e.add("A time machine? Paula gets the same effect with a shovel and a Fossil Lab.", .{});
-    } else if (a.any("ai chatbot") and a.any("are you is")) {
-        e.add("I'm Dave, the park manager. I use a small local model to recognize questions, then check this park's records. I can make mistakes.", .{});
-    } else return false;
-    e.intent = .other;
-    return true;
-}
+pub const quip = @import("dave_asides.zig").quip;
 
 fn objective(s: *const Sim, e: *Exchange) void {
     const data = s.catalog.?.data();
@@ -67,7 +39,20 @@ fn missions(a: *const Analysis, e: *Exchange) void {
     e.add("Choose Missions on the title screen. Each mission sets a goal and records your finishing time. The Tables Turn puts you in control of a Tyrannosaurus. A Day in the Reeds asks you to survive one day as a pig.", .{});
 }
 
-pub fn answer(s: *const Sim, a: *const Analysis, e: *Exchange) void {
+fn controls(a: *const Analysis, e: *Exchange, labels: ?*const advice.Labels) void {
+    const k = labels orelse return e.add("Open Controls under Esc for the keys that move the camera, switch to walking, show the map and change game speed.", .{});
+    if (a.any("walk walking explore foot person drive")) return e.add("Press {s} to walk the park yourself, and {s} again to come back. {s} switches between third and first person. {s} {s} {s} {s} to move, {s} to walk or run, {s} to talk or use what you're facing, {s} beside a vehicle to drive it.", .{ k.walk_mode, k.walk_mode, k.view, k.forward, k.left, k.back, k.right, k.run, k.use, k.drive });
+    if (a.any("minimap map")) return e.add("Press {s} to toggle the minimap. Click a spot on it to move the camera.", .{k.map});
+    if (a.any("camera zoom pan tilt")) return e.add("Drag with the left button to move the view. Hold Ctrl or Alt and drag, or drag with the middle button, to turn it. The wheel zooms. {s} {s} {s} {s} also move it, {s} and {s} turn it. Click the minimap ({s}) to jump.", .{ k.forward, k.left, k.back, k.right, k.turn_left, k.turn_right, k.map });
+    if (a.any("pause pauses speed fast slow time")) return e.add("{s} pauses. {s}, {s} and {s} set normal, double and four times speed. The buttons are top right.", .{ k.pause, k.speed_1, k.speed_2, k.speed_3 });
+    if (a.any("delete remove demolish bulldoze")) return e.add("Pick Bulldoze ({s}) and right-click what you want gone. The wheel sets the brush size.", .{k.tool_bulldoze});
+    if (a.any("pond ponds lake water")) return e.add("Pick Dig Pond ({s}) and right-click inside the enclosure. The wheel sets its size.", .{k.tool_pond});
+    if (a.any("raise lower flatten level terrain ground land hills")) return e.add("{s} raises ground, {s} lowers it and {s} levels it. Right-click to use the tool and turn the wheel for the brush size.", .{ k.tool_raise, k.tool_lower, k.tool_flatten });
+    if (a.any("rotate spin turn")) return e.add("While placing a building, {s} turns it a quarter turn.", .{k.rotate});
+    e.add("Open Controls under Esc to check or change keys. {s} {s} {s} {s} move, {s} and {s} turn, {s} switches to walking, {s} opens the map, {s} opens Park Manager, {s} pauses and {s}, {s}, {s} set speed.", .{ k.forward, k.left, k.back, k.right, k.turn_left, k.turn_right, k.walk_mode, k.map, k.advice, k.pause, k.speed_1, k.speed_2, k.speed_3 });
+}
+
+pub fn answer(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void {
     switch (e.intent) {
         .goals => objective(s, e),
         .weather, .seasons, .how_storms => weather(s, e),
@@ -76,8 +61,12 @@ pub fn answer(s: *const Sim, a: *const Analysis, e: *Exchange) void {
             e.add("Choose a living animal or a waiting hatchling in Dinosaurs, then Sell. A sale returns {d:.0}% of the egg price.", .{100 * s.catalog.?.data().settings.sale_share});
             if (e.topic(.species)) |t| if (s.catalog.?.data().speciesById(t.key.text())) |sp| e.add(" A {s} brings ${d}.", .{ sp.name, @import("../economy/economy.zig").salePrice(s.catalog.?.data(), sp.cost) });
         },
-        .how_controls => e.add("Open the menu and choose Controls to check or change keys. By default WASD moves, Q and E turn, Tab switches to walking, M opens the map, Space pauses and 1, 2, 3 set speed.", .{}),
-        .how_save => e.add("Open the menu with Esc and choose Save or Load. The default quick save is F5 and quick load is F9. Check Controls for your current bindings.", .{}),
+        .how_controls => controls(a, e, q.labels),
+        .how_save => {
+            if (a.any("sandbox free cheats")) return e.add("Press Esc and open Sandbox for grants or to unlock park development. The game keeps your original park separate.", .{});
+            e.add("Esc opens the menu. The Game tab saves and loads parks.", .{});
+            if (q.labels) |k| e.add(" {s} saves a quick save and {s} loads it.", .{ k.quick_save, k.quick_load });
+        },
         .reserve => e.add("A nature reserve is a living island. Animals find food, form herds and breed without paying guests or park finances. Choose a reserve at setup and use the wildlife list to follow an animal.", .{}),
         .survival => {
             if (a.any("drink water thirst")) e.add("Look for a freshwater pond. Sea water won't quench thirst.", .{}) else if (a.any("food eating eat hunger")) e.add("Forage fruit from low branches or cook meat at a campfire. Eating raw meat risks illness.", .{}) else e.add("Find fresh water first. Forage at fruit trees, gather supplies and build a campfire and shelter on dry ground before nightfall.", .{});

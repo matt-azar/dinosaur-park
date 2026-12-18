@@ -57,7 +57,7 @@ fn loss(e: @import("../buildings/building_records.zig").Entry, b: *const catalog
         "The building is closed for repairs."
     else
         print(&buf, "Only about {d:.0} customers a day find it. Check the Guests map and consider moving it beside a busy path.", .{sold}) catch return;
-    l.add(.losing, e.id, 1, .{ .kind = .building, .id = e.id }, .{ .panel = .finance }, 0, "This {s} has lost money {d} days running. Yesterday it took ${d} and cost ${d} to run. {s}", .{ b.name, streak, last.total.income, last.cost, cause });
+    l.scored(.losing, e.id, 1, 2 + f(-last.profit()) / 500, .{ .kind = .building, .id = e.id }, .{ .panel = .finance }, 0, "This {s} has lost money {d} days running. Yesterday it took ${d} and cost ${d} to run. {s}", .{ b.name, streak, last.total.income, last.cost, cause });
 }
 
 const Offset = enum { dear, cheap, close };
@@ -104,13 +104,13 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
         var gripe: [90]u8 = undefined;
         const rate = if (share >= 0.05) print(&gripe, " {d:.0}% of guests complained about these prices.", .{share * 100}) catch "" else "";
         const restore: Text = if (cheap.len != 0) "This also resets items priced below fair." else if (def.items.len != 0) "Bring these items back to fair." else "Bring the price back to fair.";
-        l.add(.price, kind, if (share >= 0.15) 2 else 1, target, action, 0, "High prices at the {s} can put guests off buying. {s}.{s} {s}", .{ name, dear.text(), rate, restore });
+        l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + share * 10, target, action, 0, "High prices at the {s} can put guests off buying. {s}.{s} {s}", .{ name, dear.text(), rate, restore });
     } else if (dear.len == 0 and cheap.len != 0 and (s.visits.rating() orelse 0) * 5 >= 1.6 and share < 0.03) {
         const current = book.price(data, kind);
         const extra = if (def.items.len == 0 and def.serves != .room and def.meal_price == 0) sites.customers * f(def.price -| current) else 0;
         var gain: [95]u8 = undefined;
         const estimate = if (extra > 0) print(&gain, " At yesterday's customer count that could add about ${d:.0} per day.", .{extra}) catch "" else "";
-        l.add(.price, kind, if (extra >= 1500) 2 else 1, target, action, 0, "The {s} charges less than guests expect. {s}. Consider raising prices to fair.{s}", .{ name, cheap.text(), estimate });
+        l.scored(.price, kind, if (extra >= 1500) 2 else 1, 1 + extra / 1000, target, action, 0, "The {s} charges less than guests expect. {s}. Consider raising prices to fair.{s}", .{ name, cheap.text(), estimate });
     }
 }
 

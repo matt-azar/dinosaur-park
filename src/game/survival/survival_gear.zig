@@ -19,6 +19,77 @@ pub const refill_ticks = 45;
 pub const swing_ticks = 5;
 pub const axe_ticks = 11;
 const limit = @import("survival_outpost.zig").limit;
+const reserve = @import("reserve.zig");
+const codec = @import("../visitors/visitor_codec.zig");
+
+// The survival record keeps first-kill order. A species appears once,
+// including both livestock kinds, no matter how long this life lasts.
+pub const Trophies = struct {
+    pub const Entry = struct {
+        kind: u16,
+        count: u32,
+
+        pub fn label(e: Entry, s: *const Sim, buf: []u8) ![]const u8 {
+            const name: []const u8 = switch (e.kind) {
+                reserve.goat => if (e.count == 1) "goat" else "goats",
+                reserve.pig => if (e.count == 1) "pig" else "pigs",
+                else => reserve.name(s, e.kind),
+            };
+            return std.fmt.bufPrint(buf, "{d} {s}", .{ e.count, name });
+        }
+    };
+    entries: [reserve.kinds]Entry = undefined,
+    len: u16 = 0,
+
+    pub fn list(self: *const Trophies) []const Entry {
+        return self.entries[0..self.len];
+    }
+
+    pub fn add(self: *Trophies, kind: u16) void {
+        for (self.entries[0..self.len]) |*entry| {
+            if (entry.kind == kind) {
+                entry.count +|= 1;
+                return;
+            }
+        }
+        self.entries[self.len] = .{ .kind = kind, .count = 1 };
+        self.len += 1;
+    }
+
+    pub fn validate(self: *const Trophies, s: *const Sim) !void {
+        var seen = std.StaticBitSet(reserve.kinds).empty;
+        var stock: u64 = 0;
+        var quarry: u64 = 0;
+        for (self.list()) |entry| {
+            if (entry.kind >= reserve.kinds or entry.count == 0 or seen.isSet(entry.kind)) return error.InvalidTrophies;
+            seen.set(entry.kind);
+            if (entry.kind >= reserve.goat) {
+                stock += entry.count;
+            } else {
+                if (entry.kind >= s.catalog.?.data().species.len) return error.InvalidTrophies;
+                quarry += entry.count;
+            }
+        }
+        // Older checkpoints retain aggregate kills whose species are unknown.
+        const totals = &s.survival.gear.current;
+        if (stock > totals.stock or quarry > totals.quarry) return error.InvalidTrophies;
+    }
+
+    pub fn write(self: *const Trophies, out: *std.Io.Writer) !void {
+        if (self.len == 0) return;
+        try out.writeAll("HUNT");
+        try codec.put(out, self.len);
+        for (self.list()) |entry| try codec.put(out, entry);
+    }
+
+    pub fn restore(self: *Trophies, in: *std.Io.Reader) !void {
+        if (in.bufferedLen() < 4 or !std.mem.eql(u8, try in.peek(4), "HUNT")) return;
+        in.toss(4);
+        self.len = try codec.take(u16, in);
+        if (self.len == 0 or self.len > self.entries.len) return error.InvalidTrophies;
+        for (self.entries[0..self.len]) |*entry| entry.* = try codec.take(Entry, in);
+    }
+};
 
 pub const Count = struct {
     quarry: u32 = 0,
@@ -42,8 +113,8 @@ pub const State = struct {
     gasp: u8 = 0,
     dart_mode: bool = false,
     dart_cycle: u8 = 0,
-    // A bolt cycle exceeds each flight. A switch to rounds can finish
-    // just before a long dart lands, so retain a slot for each.
+    // The usual case is one active projectile per chamber. A paused
+    // island can retain more while the player works the bolt.
     air: [2]?projectile.Shot = @splat(null),
     impact: projectile.Impact = .{},
     darts: [4]Dart = @splat(.{}),
@@ -157,19 +228,24 @@ pub fn use(s: *Sim, action: @import("survival.zig").Action, e: *Event) !void {
         .chamber => |dart| {
             if (s.scenario.darts() == 0) return error.NoDarts;
             if (dart == g.dart_mode) return;
+            @import("control_time.zig").stop(s);
             g.dart_mode = dart;
             if (g.reload == 0) {
+                st.controls.weapon = 0;
                 g.dart_cycle = if (dart) dart_cycle_ticks else 0;
                 g.cycle = if (dart) 0 else cycle_ticks;
             }
         },
-        .reload => try g.startReload(),
+        .reload => {
+            try g.startReload();
+            st.controls.weapon = 0;
+        },
         .steady => |pressed| g.steady = pressed,
         .fire => |aimed| try fire(s, &s.owner, aimed, e),
         .dart => |aimed| try sendDart(s, aimed, e),
         .thrust, .throw_spear => {
             if (g.spear != .carried) return error.NeedSpear;
-            if (g.jab != 0) return error.GearBusy;
+            if (g.jab != 0 or st.controls.swing != null) return error.GearBusy;
             g.jab = swing_ticks;
             const line = wild.Line.from(&s.owner, 0, 0);
             if (action == .throw_spear) {
@@ -189,24 +265,10 @@ pub fn advance(s: *Sim) void {
             flight.* = null;
         };
     }
-    if ((s.owner.mode != .foot and !lookout(s)) or s.owner.dead or s.owner.swimming or s.survival.life.asleep) g.steady = false;
-    // At 15 Hz a full hold takes five seconds and recovery takes three.
-    g.gasp -|= 1;
-    if (holding(g)) {
-        g.lungs -|= 3;
-        if (g.lungs == 0) g.gasp = 23;
-    } else g.lungs = @min(225, g.lungs + 5);
-    g.axe -|= 1;
+    s.survival.volleys.step(s);
     g.jab -|= 1;
-    g.cycle -|= 1;
-    if (g.reload > 0) {
-        g.reload -= 1;
-        if (g.reload == 0) {
-            const n = @min(full - g.loaded, g.spare);
-            g.spare -= n;
-            g.loaded += n;
-        }
-    } else if (!g.dart_mode and g.loaded == 0 and g.cycle == 0 and g.spare > 0) g.reload = refill_ticks;
+    const timing = @import("control_time.zig");
+    if (!s.survival.live_controls) timing.weapon(s, timing.tick);
     if (g.spear == .flying) {
         var e: Event = .{ .kind = .survival_action, .tick = s.time.tick, .detail = "spear_down" };
         if (g.shaft.step(s, dt, &e)) {
@@ -222,7 +284,31 @@ pub fn holding(g: *const State) bool {
 
 /// The boom can collapse against a wall, or move to the eye before
 /// the sights finish rising. Carry the actual view with the trigger.
-pub const Aim = enum { chase, eye, sights };
+pub const Aim = enum(u16) {
+    // Named positions keep the existing command vocabulary. Intermediate
+    // trigger positions travel through JSON as ten-thousandths of a lift.
+    eye = 0,
+    sights = 10_000,
+    chase = 10_001,
+    _,
+
+    pub fn lift(raised: f32) Aim {
+        std.debug.assert(raised >= 0 and raised <= 1);
+        if (raised > 0.85) return .sights;
+        return @fromBackingInt(@intCast(@as(u16, @intFromFloat(@round(raised * 10_000)))));
+    }
+
+    pub fn amount(aim: Aim) f64 {
+        if (aim == .chase) return 0;
+        return @as(f64, @floatFromInt(@backingInt(aim))) / 10_000;
+    }
+
+    pub fn spread(aim: Aim, p: *const Owner) f64 {
+        const loose = spreadAngle(p, false);
+        const tight = spreadAngle(p, true);
+        return loose + (tight - loose) * aim.amount();
+    }
+};
 
 pub const Offset = struct { yaw: f64 = 0, pitch: f64 = 0 };
 
@@ -265,22 +351,25 @@ fn hipPitch(p: *const Owner) f64 {
 }
 
 fn sight(s: *Sim, p: *const Owner, aim: Aim) wild.Line {
-    const spread = spreadAngle(p, aim == .sights);
+    const spread = aim.spread(p);
     const life = &s.survival.life;
     const angle = 2 * std.math.pi * life.random(s.time.tick);
     const offset = spread * @sqrt(life.random(s.time.tick));
-    const motion: Offset = switch (aim) {
-        .sights => sway(s),
-        .eye => .{},
-        .chase => .{ .pitch = hipPitch(p) - p.pitch },
-    };
+    var motion: Offset = .{};
+    if (aim == .chase) {
+        motion.pitch = hipPitch(p) - p.pitch;
+    } else if (aim != .eye) {
+        const drift = sway(s);
+        motion = .{ .yaw = drift.yaw * aim.amount(), .pitch = drift.pitch * aim.amount() };
+    }
     return wild.Line.from(p, motion.yaw + @cos(angle) * offset, motion.pitch + @sin(angle) * offset);
 }
 
 fn fire(s: *Sim, p: *const Owner, aim: Aim, e: *Event) !void {
     const g = &s.survival.gear;
-    if (g.dart_mode or g.air[0] != null or g.cycle != 0 or g.reload != 0 or g.jab != 0) return error.GearBusy;
+    if (g.dart_mode or g.cycle != 0 or g.reload != 0 or g.jab != 0) return error.GearBusy;
     if (g.loaded == 0) return error.NoSpareRounds;
+    const slot = try s.survival.volleys.next(&g.air, false);
     g.loaded -= 1;
     g.cycle = cycle_ticks;
     g.current.shots +|= 1;
@@ -288,7 +377,7 @@ fn fire(s: *Sim, p: *const Owner, aim: Aim, e: *Event) !void {
     const herd = @import("../dinosaurs/herd.zig");
     herd.gunfire(s, .{ p.x, p.y, p.z }, 98, 140);
     e.detail = "rifle";
-    g.air[0] = projectile.Shot.launch(line, false);
+    slot.* = projectile.Shot.launch(line, false);
 }
 
 /// The Tables Turn gives the crouching owner the same kit, view cone,
@@ -305,13 +394,14 @@ fn sendDart(s: *Sim, aim: Aim, e: *Event) !void {
     const g = &s.survival.gear;
     const st = &s.scenario;
     if (st.id != .stray or st.status != .running or st.attempts == 0) return error.NoDarts;
-    if (!g.dart_mode or g.air[1] != null or g.dart_cycle > 0 or g.reload != 0 or g.cycle != 0) return error.GearBusy;
+    if (!g.dart_mode or g.dart_cycle > 0 or g.reload != 0 or g.cycle != 0) return error.GearBusy;
+    const slot = try s.survival.volleys.next(&g.air, true);
     st.attempts -= 1;
     g.dart_cycle = dart_cycle_ticks;
     e.value = st.attempts;
     e.detail = "dart";
     g.current.shots +|= 1;
-    g.air[1] = projectile.Shot.launch(sight(s, &s.owner, aim), true);
+    slot.* = projectile.Shot.launch(sight(s, &s.owner, aim), true);
 }
 
 pub fn dartHit(s: *Sim, h: Handle, from: [3]f64, e: *Event) void {
@@ -366,7 +456,6 @@ fn doseFor(s: *Sim, h: Handle) ?*Dart {
 
 fn advanceDarts(s: *Sim) void {
     const g = &s.survival.gear;
-    g.dart_cycle -|= 1;
     advanceDoses(s, &g.darts);
     if (s.scenario.more_doses) |*v| advanceDoses(s, v);
 }

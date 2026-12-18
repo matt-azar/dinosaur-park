@@ -120,9 +120,9 @@ pub fn observe(s: *Sim) !void {
             st.quests.finish(.choice);
             if (st.quests.has(.rachel)) st.quests.finish(.rachel);
             if (st.quests.has(.chase)) st.quests.finish(.chase);
-            story.journal(s, if (st.flags.rachel) .search else .peace, st.wild_size);
-            @import("plot.zig").reopen(s);
-        } else if (st.flags.breach or st.flags.line_down) story.journal(s, .repair, 0);
+            try story.journal(s, if (st.flags.rachel) .search else .peace, st.wild_size);
+            try @import("plot.zig").reopen(s);
+        } else if (st.flags.breach or st.flags.line_down) try story.journal(s, .repair, 0);
         st.quests.finish(.line);
         st.flags.line_down = false;
         st.flags.breach = false;
@@ -131,7 +131,7 @@ pub fn observe(s: *Sim) !void {
     if (st.stage != 6 or st.flags.breach) return;
     if (try accidental(s)) {
         st.line_graph = s.input.graph_version;
-        if (!st.flags.line_down) story.journal(s, .damaged, 0);
+        if (!st.flags.line_down) try story.journal(s, .damaged, 0);
         st.flags.line_down = true;
         return;
     }
@@ -139,7 +139,7 @@ pub fn observe(s: *Sim) !void {
     st.flags.breach = true;
     st.quests.finished[@backingInt(story.Quest.line)] = false;
     var buf: [196]u8 = undefined;
-    story.journalDetail(s, .breach, line.obstacle, 0, try breach(s).describe(&buf));
+    try story.journalDetail(s, .breach, line.obstacle, 0, try breach(s).describe(&buf));
 }
 
 /// Nonblocking previews. A damaged line can merge the two floods. In

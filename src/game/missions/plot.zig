@@ -237,71 +237,71 @@ fn chooseFang(s: *const Sim) i32 {
     }
     return -1;
 }
-fn noises(s: *Sim) void {
+fn noises(s: *Sim) !void {
     const st = &s.story;
     if (st.flags.tooth or st.quests.has(.noises)) return;
     st.fang = chooseFang(s);
     st.quests.add(.noises);
-    write(s, .wilds, 0);
+    try write(s, .wilds, 0);
 }
-fn checkSeen(s: *Sim) void {
+fn checkSeen(s: *Sim) !void {
     const st = &s.story;
     if (!st.quests.has(.seen) or st.quests.done(.seen) or !st.memory.heardLine("silas", "z") or !st.memory.heardLine("horatio", "z")) return;
     st.quests.finish(.seen);
-    write(s, .seen, 0);
+    try write(s, .seen, 0);
 }
-pub fn heard(s: *Sim, line: @import("../player/conversation.zig").Line, person: u8, first: bool) void {
+pub fn heard(s: *Sim, line: @import("../player/conversation.zig").Line, person: u8, first: bool) !void {
     const st = &s.story;
     const f = &st.flags;
     const q = &st.quests;
     const key = line.key;
     const id = line.id;
     if (eq(u8, key, "z")) {
-        if (first and @import("../player/conversation.zig").get(person).?.journal.len > 0) write(s, .employee, person);
-        if (eq(u8, id, "silas") or eq(u8, id, "horatio") or eq(u8, id, "elijah")) noises(s);
-        if (eq(u8, id, "jericho") and st.stage > 0 and !st.recorded(.water)) write(s, .water, 0);
-        checkSeen(s);
+        if (first and @import("../player/conversation.zig").get(person).?.journal.len > 0) try write(s, .employee, person);
+        if (eq(u8, id, "silas") or eq(u8, id, "horatio") or eq(u8, id, "elijah")) try noises(s);
+        if (eq(u8, id, "jericho") and st.stage > 0 and !st.recorded(.water)) try write(s, .water, 0);
+        try checkSeen(s);
     }
     if (eq(u8, id, "rupert")) {
         if (eq(u8, key, "b1") and !q.has(.sea)) {
             q.add(.sea);
             f.sea_done = shore(s);
             if (f.sea_done) q.finish(.sea);
-            write(s, if (f.sea_done) .sea else .shore, 0);
+            try write(s, if (f.sea_done) .sea else .shore, 0);
         } else if (eq(u8, key, "a1")) {
-            if (first) write(s, .log_intro, 0);
-            noises(s);
+            if (first) try write(s, .log_intro, 0);
+            try noises(s);
         } else if (eq(u8, key, "m2") and st.stage == 2 and !f.logged) {
             f.logged = true;
             q.finish(.log);
             q.add(.counsel);
-            write(s, .log, 0);
+            try write(s, .log, 0);
         }
     } else if (eq(u8, id, "silas")) {
-        if (first and eq(u8, key, "c")) write(s, .tracks, 0);
+        if (first and eq(u8, key, "c")) try write(s, .tracks, 0);
         if (eq(u8, key, "g2") and !f.warned and !q.has(.starbuck)) {
             q.add(.starbuck);
-            write(s, .silas, 0);
+            try write(s, .silas, 0);
         }
     } else if (eq(u8, id, "ansel") and eq(u8, key, "m1") and !q.done(.read)) {
         q.finish(.read);
-        write(s, .tooth_read, 0);
+        try write(s, .tooth_read, 0);
     } else if (eq(u8, id, "starbuck")) {
         if (eq(u8, key, "m4") and f.tooth and !f.warned) {
             f.warned = true;
             q.finish(.starbuck);
             q.add(.nights);
-            write(s, .warning, 0);
+            try write(s, .warning, 0);
         }
         if (eq(u8, key, "m5") and st.stage == 2 and f.logged) {
             st.stage = 3;
             q.finish(.counsel);
             q.add(.choice);
-            write(s, .choice, 0);
+            try write(s, .choice, 0);
         }
     }
 }
-pub fn pickup(s: *Sim) void {
+pub fn pickup(s: *Sim) !void {
     const st = &s.story;
     st.flags.tooth = true;
     st.stage = 1;
@@ -309,8 +309,8 @@ pub fn pickup(s: *Sim) void {
     st.quests.finish(.noises);
     st.quests.add(.read);
     st.quests.add(.seen);
-    write(s, .tooth, 0);
-    checkSeen(s);
+    try write(s, .tooth, 0);
+    try checkSeen(s);
 }
 pub fn decide(s: *Sim, decision: story.Decision) !void {
     const st = &s.story;
@@ -323,21 +323,21 @@ pub fn decide(s: *Sim, decision: story.Decision) !void {
         st.stage = 3;
         st.flags.turned = turn;
         st.quests.add(.line);
-        write(s, if (turn) .turn else .line, 0);
+        try write(s, if (turn) .turn else .line, 0);
         return;
     }
     st.stage = 4;
     if (turn or st.flags.turned) st.flags.gave_up = true;
     st.quests.erase(.line);
     st.quests.add(.chase);
-    write(s, if (turn) .off else if (st.flags.turned) .resumed else .chase, 0);
+    try write(s, if (turn) .off else if (st.flags.turned) .resumed else .chase, 0);
     st.flags.turned = false;
 }
 fn pendingRebuild(st: *const story.State) bool {
     var i: usize = st.written;
     while (i > 0) {
         i -= 1;
-        switch (st.journal[i].?.kind) {
+        switch (st.at(i).kind) {
             .rebuilding => return true,
             .reopen => return false,
             else => {},
@@ -345,15 +345,15 @@ fn pendingRebuild(st: *const story.State) bool {
     }
     return false;
 }
-pub fn reopen(s: *Sim) void {
+pub fn reopen(s: *Sim) !void {
     if (!s.story.flags.shut or story.shut(s)) return;
     const pending = pendingRebuild(&s.story);
     if (!s.buildings.open) build.setOpen(s, true) catch {
-        if (!pending) write(s, .rebuilding, 0);
+        if (!pending) try write(s, .rebuilding, 0);
         return;
     };
     s.story.flags.shut = false;
-    if (pending) write(s, .reopen, 0);
+    if (pending) try write(s, .reopen, 0);
 }
 fn close(s: *Sim) !void {
     if (story.shut(s) and s.buildings.open) {
@@ -367,7 +367,7 @@ pub fn left(s: *Sim) !void {
     const hurt = @intFromBool(st.moby.health < st.moby.started);
     switch (st.chase_day) {
         1 => {
-            write(s, .evening, hurt);
+            try write(s, .evening, hurt);
             if (st.flags.rachel) return;
             st.flags.rachel = true;
             if (st.flags.final) st.flags.gave_up = true;
@@ -375,19 +375,19 @@ pub fn left(s: *Sim) !void {
                 st.stage = 7;
                 st.quests.add(.rachel);
             }
-            write(s, if (st.flags.final) .missing else .rachel, 0);
+            try write(s, if (st.flags.final) .missing else .rachel, 0);
             try close(s);
         },
-        2 => write(s, .second, hurt),
+        2 => try write(s, .second, hurt),
         3 => {
             st.stage = 5;
             st.quests.finish(.chase);
             if (st.flags.beaten) {
                 for (st.quests.items()) |q| st.quests.finished[@backingInt(q)] = true;
             }
-            write(s, if (st.flags.escaped) .last else .escape, @intFromBool(st.moby.wrecked_hq));
-            if (st.flags.gave_up) write(s, .epilogue, 0);
-            reopen(s);
+            try write(s, if (st.flags.escaped) .last else .escape, @intFromBool(st.moby.wrecked_hq));
+            if (st.flags.gave_up) try write(s, .epilogue, 0);
+            try reopen(s);
         },
         else => {},
     }
@@ -399,7 +399,7 @@ pub fn advance(s: *Sim) !void {
     if (st.quests.has(.sea) and !st.flags.sea_done and shore(s)) {
         st.flags.sea_done = true;
         st.quests.finish(.sea);
-        write(s, .moved, 0);
+        try write(s, .moved, 0);
     }
     if (st.quests.has(.noises) and !st.flags.tooth) {
         const grid = &park.world.get().map;
@@ -407,22 +407,22 @@ pub fn advance(s: *Sim) !void {
         if (st.fang < 0 or !emptyGround(grid, @mod(st.fang, grid.n), @divTrunc(st.fang, grid.n))) st.fang = chooseFang(s);
     }
     try close(s);
-    if (st.flags.shut and (st.stage == 6 or st.stage == 5)) reopen(s);
+    if (st.flags.shut and (st.stage == 6 or st.stage == 5)) try reopen(s);
     const dawn = tick != 0 and tick % @import("../economy/economy.zig").dayTicks(s.catalog.?.data()) == 0;
     const warned = st.flags.breach;
     if (dawn or tick % (2 * HZ) == 0) try line_watch.observe(s);
     if (!dawn) return;
-    if (st.written == 0) write(s, .first, 0);
+    if (st.written == 0) try write(s, .first, 0);
     const built = @as(u32, @intCast(s.buildings.rows.items.len)) + night.countFences();
     st.grew = built > st.built;
     st.built = built;
     if (st.stage >= 2 and !st.flags.gone and st.memory.heardLine("elijah", "z")) {
         st.flags.gone = true;
-        write(s, .gone, 0);
+        try write(s, .gone, 0);
     }
     if (st.stage == 5 and !st.flags.epilogue) {
         st.flags.epilogue = true;
-        write(s, .quiet, @intFromBool(st.moby.wrecked_hq));
+        try write(s, .quiet, @intFromBool(st.moby.wrecked_hq));
     }
     if (st.moby.active()) return;
     if (st.stage == 6 and warned and st.flags.breach) {
@@ -434,10 +434,10 @@ pub fn advance(s: *Sim) !void {
         st.quests.erase(.chase);
         st.quests.add(.chase);
         st.quests.finish(.line);
-        write(s, .reversal, @intFromBool(st.flags.rachel));
+        try write(s, .reversal, @intFromBool(st.flags.rachel));
         try close(s);
     }
     if (st.stage == 4 and st.chase_day < 3) {
-        if (giant.summon(s, st.chase_day + 1)) st.chase_day += 1;
+        if (try giant.summon(s, st.chase_day + 1)) st.chase_day += 1;
     } else if (st.stage == 0) giant.schedule(s) else try night.roll(s);
 }

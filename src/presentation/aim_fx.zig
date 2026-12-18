@@ -2,6 +2,7 @@
 //! Input, shot flight and hits stay on simulation time. The owner sees one
 //! kick on an accepted launch and one mark on each confirmed contact.
 const std = @import("std");
+const Aim = @import("../game/survival/survival_gear.zig").Aim;
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const Event = @import("../game/simulation/events.zig").Event;
 const geo = @import("rendering/mesh.zig");
@@ -38,9 +39,9 @@ pub const State = struct {
         fx.mounted.step(dt);
     }
 
-    pub fn trigger(fx: *const State, aiming: bool) @import("../game/survival/survival_gear.zig").Aim {
+    pub fn trigger(fx: *const State) Aim {
         if (fx.chasing) return .chase;
-        return if (aiming and fx.raised > 0.85) .sights else .eye;
+        return Aim.lift(fx.raised);
     }
 
     pub fn sight(fx: *State, orbit: *Orbit) void {
@@ -131,15 +132,16 @@ test "trigger follows the camera while raising sights and when a wall retracts t
     var fx: State = .{};
     var orbit: Orbit = .{ .target = @splat(0), .extent = 100, .distance = 4, .vertical_fov = 58 };
     fx.sight(&orbit);
-    try std.testing.expectEqual(.chase, fx.trigger(false));
+    try std.testing.expectEqual(.chase, fx.trigger());
     orbit.distance = 0;
     fx.sight(&orbit);
-    try std.testing.expectEqual(.eye, fx.trigger(false));
+    try std.testing.expectEqual(.eye, fx.trigger());
     fx.step(0.1, true);
     fx.sight(&orbit);
-    try std.testing.expectEqual(.eye, fx.trigger(true));
+    try std.testing.expectEqual(0.45, fx.trigger().amount());
     try std.testing.expect(fx.view_fov < 70);
     fx.step(0.1, true);
-    try std.testing.expectEqual(.sights, fx.trigger(true));
-    try std.testing.expectEqual(.eye, fx.trigger(false));
+    try std.testing.expectEqual(.sights, fx.trigger());
+    fx.step(0.2, false);
+    try std.testing.expectEqual(.eye, fx.trigger());
 }

@@ -17,7 +17,36 @@ pub const loaded = questions.loaded;
 
 pub const Role = enum { dave, paula };
 pub const Panel = enum { manager, marketing, paleo, finance, feedback, dinosaurs, research, staff };
-pub const Ask = struct { text: Text, x: f64 = 0, z: f64 = 0 };
+// The viewer supplies the bindings at the time of the question. The
+// simulator can replay the same answer without reading a player's profile.
+pub const Labels = struct {
+    walk_mode: Text,
+    view: Text,
+    forward: Text,
+    left: Text,
+    back: Text,
+    right: Text,
+    turn_left: Text,
+    turn_right: Text,
+    run: Text,
+    use: Text,
+    drive: Text,
+    pause: Text,
+    speed_1: Text,
+    speed_2: Text,
+    speed_3: Text,
+    map: Text,
+    advice: Text,
+    quick_save: Text,
+    quick_load: Text,
+    rotate: Text,
+    tool_raise: Text,
+    tool_lower: Text,
+    tool_flatten: Text,
+    tool_pond: Text,
+    tool_bulldoze: Text,
+};
+pub const Ask = struct { text: Text, x: f64 = 0, z: f64 = 0, labels: ?*const Labels = null };
 pub const Request = union(enum) {
     ask: Ask,
     dismiss: u64,
@@ -31,6 +60,13 @@ pub const Request = union(enum) {
                 if (q.text.len > 256 or std.mem.trim(u8, q.text, " \t\r\n").len == 0 or !std.unicode.utf8ValidateSlice(q.text)) return error.InvalidQuestion;
                 for (q.text) |c| if (c < 32 or c == 127) return error.InvalidQuestion;
                 if (!(@abs(q.x) <= 1e6 and @abs(q.z) <= 1e6)) return error.InvalidQuestion;
+                if (q.labels) |labels| {
+                    inline for (@typeInfo(Labels).@"struct".field_names) |name| {
+                        const text = @field(labels, name);
+                        if (text.len == 0 or text.len > 24 or !std.unicode.utf8ValidateSlice(text)) return error.InvalidQuestion;
+                        for (text) |c| if (c < 32 or c == 127) return error.InvalidQuestion;
+                    }
+                }
             },
             .dismiss, .accept => |id| if (id == 0) return error.InvalidAdvice,
             else => {},
@@ -199,6 +235,7 @@ pub const Issue = enum {
     fence_repair,
     campaign,
     mascot,
+    release,
 };
 
 pub const Recommendation = union(enum) {
@@ -212,6 +249,7 @@ pub const Recommendation = union(enum) {
     expedition: u16,
     project: u16,
     incubate: u16,
+    release: u16,
     repair: u32,
     dispatch: @import("../staff/operations.zig").Dispatch,
     clear: i32,
@@ -244,6 +282,7 @@ pub const Recommendation = union(enum) {
             .expedition => "Send team",
             .project => "Develop",
             .incubate => "Incubate",
+            .release => "Release",
             .repair => |id| if (id == 0) "Call contractors" else "Repair",
             .close => "Close the park",
             .fence_repair => "Repair fences",
@@ -274,6 +313,7 @@ pub const Card = struct {
     issue: Issue,
     key: u32 = 0,
     priority: u8 = 0,
+    score: f64 = 0,
     line: Buffer(448) = .{},
     target: Target = .{},
     action: Recommendation = .none,
@@ -379,12 +419,29 @@ pub const List = struct {
         return self.cards[0..self.len];
     }
     pub fn add(self: *List, issue: Issue, key: u32, priority: u8, target: Target, action: Recommendation, cost: u32, comptime fmt: Text, args: anytype) void {
-        var item = Card{ .role = self.role, .issue = issue, .key = key, .priority = priority, .target = target, .action = action, .cost = cost };
+        // Shipping review scores within each priority. Use scored() for
+        // a variable severity, return on investment or expected haul.
+        const score: f64 = switch (issue) {
+            .close => 9.5,
+            .headquarters, .hatchery, .gate, .dinosaur, .open, .hatch, .fence, .escape => 9,
+            .fence_repair => 7,
+            .staffing, .hunger, .thirst, .feeder => 6,
+            .illness, .release => 5,
+            .repairs, .contracts, .losing => 4,
+            .lab => 2,
+            else => 1,
+        };
+        self.scored(issue, key, priority, score, target, action, cost, fmt, args);
+    }
+
+    pub fn scored(self: *List, issue: Issue, key: u32, priority: u8, score: f64, target: Target, action: Recommendation, cost: u32, comptime fmt: Text, args: anytype) void {
+        std.debug.assert(std.math.isFinite(score));
+        var item = Card{ .role = self.role, .issue = issue, .key = key, .priority = priority, .score = score, .target = target, .action = action, .cost = cost };
         if (self.state.hidden(item.id(), self.tick)) return;
         var i: usize = 0;
         for (self.items()) |*old| {
             if (old.id() == item.id()) return;
-            if (old.priority >= priority) i += 1;
+            if (old.priority > priority or (old.priority == priority and old.score >= score)) i += 1;
         }
         if (i == self.cards.len) return;
         item.line.formatInto(fmt, args);
@@ -438,8 +495,13 @@ fn review(s: *Simulation) void {
 }
 
 pub fn advance(s: *Simulation) !void {
-    const interval: u64 = if (s.buildings.open or s.isReserve()) 45 * HZ else 4 * HZ;
-    if (s.time.tick - s.advisers.reviewed >= interval) review(s);
+    const elapsed = s.time.tick - s.advisers.reviewed;
+    if (elapsed < 4 * HZ) return;
+    // Closing a working park doesn't put its advisers back into setup.
+    // A placed entrance remains established while its gates are closed.
+    if (elapsed < 45 * HZ and (s.progress.mode == .exercise or s.isReserve() or
+        park.world.get().map.gate[0] >= 0 or @import("../progression/progress.zig").hasEntrance(s))) return;
+    review(s);
 }
 
 pub fn apply(s: *Simulation, r: Request, id: u64) anyerror!Text {
@@ -495,6 +557,7 @@ test {
     _ = questions;
     _ = @import("dave.zig");
     _ = @import("adviser_safety.zig");
+    _ = @import("adviser_test.zig");
 }
 
 test "Dave reads every reference prompt without changing the world and rechecks orders" {

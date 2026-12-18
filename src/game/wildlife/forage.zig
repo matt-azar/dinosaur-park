@@ -109,6 +109,7 @@ pub const Target = union(enum) {
     spear,
     cook: usize,
     fuel: usize,
+    set_snare,
     collect: usize,
     cut: Source,
     drink,
@@ -124,7 +125,8 @@ pub const Target = union(enum) {
             .pack => "F   Pick up your pack",
             .cook => "F   Cook meat",
             .fuel => "F   Put wood on the fire",
-            .collect => "F   Collect food",
+            .set_snare => "A snare, set. Nothing yet.",
+            .collect => "F   Take the catch from the snare",
             .cut => "F   Cut meat",
             .drink => "F   Drink and fill the canteen",
             .sea => "Seawater. Find a lake or a pond.",
@@ -139,7 +141,6 @@ pub fn target(s: *const Sim) Target {
     const st = &s.survival;
     const l = &st.life;
     const bag = &l.pack;
-    if (st.gear.nearby(p.x, p.z)) return .spear;
     // A partially recovered pack beside a fire or doorway can still
     // contain more wood or meat than will fit. Keep the other use live.
     const near_drop = if (st.drop) |d| park.animals.hyp(d.x - p.x, d.z - p.z) <= 2.5 else false;
@@ -147,13 +148,14 @@ pub fn target(s: *const Sim) Target {
         const remains = &st.drop.?.bag;
         if ((remains.wood != 0 and bag.room(.wood) != 0) or (remains.meat() != 0 and bag.room(.raw) != 0)) return .pack;
     }
+    if (st.gear.nearby(p.x, p.z)) return .spear;
+    if (camp.nearSnare(s)) |i| return if (st.sites.items[i].full()) .{ .collect = i } else .set_snare;
     if (station.target(s)) |item| return .{ .outpost = item };
     if (camp.nearFire(s, 2.6)) |i| {
         if (bag.raw != 0) return .{ .cook = i };
-        if (bag.wood != 0 and st.sites.items[i].remaining <= 480) return .{ .fuel = i };
+        if (bag.wood != 0 and st.sites.items[i].remaining < 600) return .{ .fuel = i };
     }
     if (bag.room(.raw) > 0) {
-        if (camp.nearFood(s)) |i| return .{ .collect = i };
         if (carcass(s)) |food| return .{ .cut = food };
     }
     const here = water(p.x, p.z);
@@ -200,12 +202,16 @@ pub fn use(s: *Sim, event: *Event) !void {
         },
         .fuel => |i| {
             bag.wood -= 1;
-            st.sites.items[i].remaining += 120;
+            st.sites.items[i].remaining = @min(600, st.sites.items[i].remaining + 120);
         },
+        .set_snare => {},
         .collect => |i| {
-            bag.add(.raw, 1, 0);
+            const n = @min(2, bag.room(.raw));
+            if (n == 0) return error.PackFull;
+            const age = @min(-st.sites.items[i].remaining, supplies.raw_keeps * 0.8);
+            bag.add(.raw, n, age);
             camp.reset(s, i);
-            event.value = 1;
+            event.value = n;
         },
         .cut => |source| {
             const kg = source.meat(s);

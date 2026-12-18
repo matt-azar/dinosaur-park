@@ -142,16 +142,27 @@ pub const Flags = struct {
     line_down: bool = false,
 };
 
+// Normal parks keep the original inline pages and STY1/STY2 wire layout.
+// Only parks that outgrow them allocate a continuation, in batches. The
+// limit keeps even a hostile file below 20 MiB of decoded journal storage.
+const inline_pages = 256;
+const max_pages = 128 * 1024;
+const Continuation = struct { entry: Entry, detail: Detail = .{} };
+comptime {
+    std.debug.assert(@sizeOf(Continuation) * max_pages <= 20 * 1024 * 1024);
+}
+
 pub const State = struct {
     memory: dialog.Memory = .{},
     talk: ?dialog.Talk = null,
     quests: Quests = .{},
-    journal: [256]?Entry = @splat(null),
+    journal: [inline_pages]?Entry = @splat(null),
     // Only names of lost animals and reasons for a broken pact need
     // owned text. Other pages are reconstructed from the installed text.
-    details: [256]Detail = @splat(.{}),
-    written: u16 = 0,
-    unread: u16 = 0,
+    details: [inline_pages]Detail = @splat(.{}),
+    continuation: std.ArrayList(Continuation) = .empty,
+    written: u32 = 0,
+    unread: u32 = 0,
     flags: Flags = .{},
     stage: u8 = 0,
     incidents: u32 = 0,
@@ -168,13 +179,23 @@ pub const State = struct {
     pub fn modified(st: *const State) bool {
         return st.memory.active() or st.talk != null or st.stage != 0 or st.quests.len != 0 or st.written != 0 or st.built != 0 or st.moby.visits != 0 or st.moby.due != 0 or st.gun.changed();
     }
+    pub fn deinit(st: *State, alloc: std.mem.Allocator) void {
+        st.continuation.deinit(alloc);
+    }
+    pub fn at(st: *const State, i: usize) Entry {
+        std.debug.assert(i < st.written);
+        return if (i < inline_pages) st.journal[i].? else st.continuation.items[i - inline_pages].entry;
+    }
+    fn note(st: *const State, i: usize) *const Detail {
+        return if (i < inline_pages) &st.details[i] else &st.continuation.items[i - inline_pages].detail;
+    }
     pub fn recorded(st: *const State, page: plot.Page) bool {
-        for (st.journal[0..st.written]) |entry| if (entry.?.kind == page) return true;
+        for (0..st.written) |i| if (st.at(i).kind == page) return true;
         return false;
     }
     pub fn caption(st: *const State, i: usize, buf: []u8) !Text {
-        const entry = st.journal[i].?;
-        const detail = st.details[i].text();
+        const entry = st.at(i);
+        const detail = st.note(i).text();
         const print = std.fmt.bufPrint;
         switch (entry.kind) {
             .lost => if (detail.len != 0) return print(buf, "{s} was gone from its exhibit this morning. The fence is whole. There is no carcass and no blood, only flattened grass. I know what took it. I do not know how it got in and out.", .{detail}),
@@ -214,34 +235,54 @@ pub const State = struct {
     }
     pub fn write(st: *const State, w: *std.Io.Writer) !void {
         if (!st.modified()) return;
+        const extended = st.written > inline_pages;
+        std.debug.assert(st.continuation.items.len == st.written -| inline_pages);
         const armed = st.gun.changed();
-        try w.writeAll(if (armed) "STY2" else "STY1");
+        try w.writeAll(if (extended) "STY3" else if (armed) "STY2" else "STY1");
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime eq(u8, field, "gun")) {
-                if (armed) try codec.put(w, st.gun);
-            } else if (comptime !eq(u8, field, "details")) try codec.put(w, @field(st, field));
+            if (comptime eq(u8, field, "continuation") or eq(u8, field, "details")) continue;
+            if (comptime eq(u8, field, "written") or eq(u8, field, "unread")) {
+                const n = @field(st, field);
+                if (extended) try codec.put(w, n) else try codec.put(w, @as(u16, @intCast(n)));
+            } else if (comptime eq(u8, field, "gun")) {
+                if (extended or armed) try codec.put(w, st.gun);
+            } else try codec.put(w, @field(st, field));
         }
+        for (st.continuation.items) |*page| try codec.put(w, page.entry);
         // A page index, a byte count and exactly the text once per note.
-        for (st.details[0..st.written], 0..) |*detail, i| {
+        for (0..st.written) |i| {
+            const detail = st.note(i);
             if (detail.len == 0) continue;
-            try w.writeByte(@intCast(i));
+            if (extended) try w.writeInt(u32, @intCast(i), .little) else try w.writeByte(@intCast(i));
             try w.writeByte(@intCast(detail.len));
             try w.writeAll(detail.text());
         }
     }
-    pub fn restore(bytes: Text, data: *const Data, now: u64) !State {
+    pub fn restore(alloc: std.mem.Allocator, bytes: Text, data: *const Data, now: u64) !State {
         if (bytes.len == 0) return .{};
         var input = std.Io.Reader.fixed(bytes);
         const tag = try input.take(4);
-        const armed = eq(u8, tag, "STY2");
+        const extended = eq(u8, tag, "STY3");
+        const armed = extended or eq(u8, tag, "STY2");
         if (!armed and !eq(u8, tag, "STY1")) return error.InvalidStory;
         var st = State{};
+        errdefer st.deinit(alloc);
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime eq(u8, field, "gun")) {
+            if (comptime eq(u8, field, "continuation") or eq(u8, field, "details")) continue;
+            if (comptime eq(u8, field, "written") or eq(u8, field, "unread")) {
+                @field(st, field) = if (extended) try codec.take(u32, &input) else try codec.take(u16, &input);
+            } else if (comptime eq(u8, field, "gun")) {
                 if (armed) st.gun = try codec.take(gunner.Gun, &input);
-            } else if (comptime !eq(u8, field, "details")) @field(st, field) = try codec.take(@TypeOf(@field(st, field)), &input);
+            } else @field(st, field) = try codec.take(@TypeOf(@field(st, field)), &input);
         }
-        if (!st.modified() or st.stage > 7 or st.chase_day > 3 or st.quests.len > quest_count or st.written > st.journal.len or st.unread > st.written) return error.InvalidStory;
+        if (!st.modified() or st.stage > 7 or st.chase_day > 3 or st.quests.len > quest_count or st.written > max_pages or extended != (st.written > inline_pages) or st.unread > st.written) return error.InvalidStory;
+        if (extended) {
+            const extra = st.written - inline_pages;
+            // tick, page kind, subject and number, with no padding.
+            if (extra > input.bufferedLen() / 14) return error.InvalidJournal;
+            try st.continuation.ensureTotalCapacityPrecise(alloc, extra);
+            for (0..extra) |_| st.continuation.appendAssumeCapacity(.{ .entry = try codec.take(Entry, &input) });
+        }
         const m = &park.world.get().map;
         for ([_]i32{ st.wild, st.fang }) |cell| if (cell < -1 or cell >= m.n * m.n) return error.InvalidStory;
         for (st.quests.items(), 0..) |quest, i| if (std.mem.findScalar(Quest, st.quests.items()[0..i], quest) != null) return error.InvalidStory;
@@ -257,24 +298,25 @@ pub const State = struct {
             if (st.memory.last_day[i] > day or (id != 0 and std.mem.findScalar(u32, st.memory.working[0..i], id) != null)) return error.InvalidConversation;
         }
         var previous: u64 = 0;
-        for (st.journal, 0..) |maybe, i| {
-            if ((maybe != null) != (i < st.written)) return error.InvalidJournal;
-            if (maybe) |entry| {
-                if (entry.tick < previous or entry.tick > now or entry.subject >= dialog.max_cast) return error.InvalidJournal;
-                if (entry.kind == .outpost and entry.number >= @import("../survival/survival_outpost.zig").note_count) return error.InvalidJournal;
-                previous = entry.tick;
-            }
+        for (st.journal, 0..) |maybe, i| if ((maybe != null) != (i < st.written)) return error.InvalidJournal;
+        for (0..st.written) |i| {
+            const entry = st.at(i);
+            if (entry.tick < previous or entry.tick > now or entry.subject >= dialog.max_cast) return error.InvalidJournal;
+            if (entry.kind == .outpost and entry.number >= @import("../survival/survival_outpost.zig").note_count) return error.InvalidJournal;
+            previous = entry.tick;
         }
         while (input.bufferedLen() != 0) {
-            const i = try input.takeByte();
+            const i: u32 = if (extended) try input.takeInt(u32, .little) else try input.takeByte();
             const n = try input.takeByte();
-            if (i >= st.written or n == 0 or n > st.details[i].bytes.len or st.details[i].len != 0) return error.InvalidJournal;
-            const kind = st.journal[i].?.kind;
+            if (i >= st.written) return error.InvalidJournal;
+            const detail = if (i < inline_pages) &st.details[i] else &st.continuation.items[i - inline_pages].detail;
+            if (n == 0 or n > detail.bytes.len or detail.len != 0) return error.InvalidJournal;
+            const kind = st.at(i).kind;
             if (kind != .lost and kind != .lost_again and kind != .breach) return error.InvalidJournal;
             const value = try input.take(n);
             if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidJournal;
             for (value) |c| if (c < 32 or c == 127) return error.InvalidJournal;
-            st.details[i].set(value);
+            detail.set(value);
         }
         try st.moby.validate();
         try st.gun.validate(now);
@@ -293,19 +335,21 @@ pub fn roomBonus(s: *const Sim, lot: u32, amount: u32) u32 {
     if (!s.story.flags.sea_done or s.story.memory.job("rupert") != lot) return 0;
     return @intCast((@as(u64, amount) + 5) / 10);
 }
-pub fn journal(s: *Sim, kind: plot.Page, number: u32) void {
-    journalDetail(s, kind, number, if (kind == .employee) @intCast(number) else 0, "");
+pub fn journal(s: *Sim, kind: plot.Page, number: u32) !void {
+    try journalDetail(s, kind, number, if (kind == .employee) @intCast(number) else 0, "");
 }
-pub fn journalDetail(s: *Sim, kind: plot.Page, number: u32, subject: u8, detail: Text) void {
+pub fn journalDetail(s: *Sim, kind: plot.Page, number: u32, subject: u8, detail: Text) !void {
     const st = &s.story;
-    if (st.written == st.journal.len) {
-        std.mem.copyForwards(?Entry, st.journal[0 .. st.journal.len - 1], st.journal[1..]);
-        std.mem.copyForwards(Detail, st.details[0 .. st.details.len - 1], st.details[1..]);
-        st.written -= 1;
-    }
     const entry = Entry{ .kind = kind, .tick = s.time.tick, .subject = subject, .number = number };
-    st.details[st.written].set(detail);
-    st.journal[st.written] = entry;
+    if (st.written < inline_pages) {
+        st.details[st.written].set(detail);
+        st.journal[st.written] = entry;
+    } else {
+        if (st.written >= max_pages) return error.JournalFull;
+        var page = Continuation{ .entry = entry };
+        page.detail.set(detail);
+        try st.continuation.append(s.allocator, page);
+    }
     st.written += 1;
     st.unread = @min(st.written, st.unread + 1);
     s.events.emit(.{ .tick = s.time.tick, .kind = .journal, .value = st.written, .detail = entry.title() });
@@ -385,13 +429,13 @@ fn canSpeak(s: *const Sim, lot: u32) bool {
     return s.owner.exposed() and dx * dx + dz * dz < 3.2 * 3.2;
 }
 
-fn say(s: *Sim, t: dialog.Talk) Text {
+fn say(s: *Sim, t: dialog.Talk) !Text {
     const st = &s.story;
     st.talk = t;
     s.owner.stop();
     const line = current(s).?;
     const first = st.memory.record(t.person, t.node, s.economy.?.day);
-    if (active(s)) plot.heard(s, line, t.person, first);
+    if (active(s)) try plot.heard(s, line, t.person, first);
     return line.clip;
 }
 
@@ -424,7 +468,7 @@ pub fn apply(s: *Sim, r: Request, id: u64) anyerror!Text {
         .read => st.unread = 0,
         .tooth => {
             if (!active(s) or !nearTooth(s)) return error.OutOfReach;
-            plot.pickup(s);
+            try plot.pickup(s);
         },
         .decide => |decision| try plot.decide(s, decision),
         .gun => try gunner.toggle(s),
@@ -432,7 +476,7 @@ pub fn apply(s: *Sim, r: Request, id: u64) anyerror!Text {
         .summon => {
             if (s.progress.mode != .sandbox) return error.SandboxRequired;
             if (st.moby.active()) return error.GiantAlreadyHere;
-            if (!giant.summon(s, 0)) return error.NoDryGround;
+            if (!try giant.summon(s, 0)) return error.NoDryGround;
         },
     }
     return @tagName(r);
@@ -480,7 +524,7 @@ pub fn inspect(s: *const Sim, out: *std.Io.Writer) !void {
         for (opts.items()) |n| try out.print("REPLY index={d} key={s} heard={} ask={s}\n", .{ n, c.rows[n].key, st.memory.knows(st.talk.?.person, n), c.rows[n].ask });
     }
     var note: [512]u8 = undefined;
-    for (st.journal[0..st.written], 0..) |item, i| try out.print("ENTRY tick={d} title={s} text={s}\n", .{ item.?.tick, item.?.title(), try st.caption(i, &note) });
+    for (0..st.written) |i| try out.print("ENTRY tick={d} title={s} text={s}\n", .{ st.at(i).tick, st.at(i).title(), try st.caption(i, &note) });
 }
 
 /// A staff member's greeting includes a current observation about the
@@ -645,15 +689,15 @@ test "story cast, locked replies, quest clues, travel and interview resume" {
     try interview.start(&s, "starbuck");
     try interview.ask(&s, "m4");
     try t.expect(s.story.flags.warned);
-    journalDetail(&s, .lost, 1, 0, "Hazel 🦕");
+    try journalDetail(&s, .lost, 1, 0, "Hazel 🦕");
     var saved = std.Io.Writer.Allocating.init(t.allocator);
     defer saved.deinit();
     try s.story.write(&saved.writer);
-    const replay = try State.restore(saved.written(), data, s.time.tick);
+    const replay = try State.restore(t.allocator, saved.written(), data, s.time.tick);
     try t.expectEqualDeep(s.story, replay);
     var note: [512]u8 = undefined;
     try t.expect(std.mem.startsWith(u8, try replay.caption(replay.written - 1, &note), "Hazel 🦕 was gone"));
-    try t.expectError(error.EndOfStream, State.restore(saved.written()[0 .. saved.written().len - 1], data, s.time.tick));
+    try t.expectError(error.EndOfStream, State.restore(t.allocator, saved.written()[0 .. saved.written().len - 1], data, s.time.tick));
     s.story.stage = 2;
     try interview.start(&s, "rupert");
     try interview.ask(&s, "m2");
@@ -716,7 +760,7 @@ test "story helicopter fire persists through the three dawns and Rachel's choice
                 var saved = std.Io.Writer.Allocating.init(t.allocator);
                 defer saved.deinit();
                 try s.story.write(&saved.writer);
-                const restored = try State.restore(saved.written(), data, now);
+                const restored = try State.restore(t.allocator, saved.written(), data, now);
                 try t.expectEqualDeep(s.story, restored);
                 s.story = restored;
             }

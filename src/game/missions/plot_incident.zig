@@ -55,7 +55,7 @@ pub fn vanish(s: *Sim, rng: *Rng) !bool {
     if (!try pop.remove(&s.visitors, handle)) return false;
     @import("../buildings/construction.zig").refreshStock(s);
     const repeated = s.story.recorded(.lost) or s.story.recorded(.lost_again);
-    story.journalDetail(s, if (repeated) .lost_again else .lost, s.story.incidents +| 1, 0, name);
+    try story.journalDetail(s, if (repeated) .lost_again else .lost, s.story.incidents +| 1, 0, name);
     s.events.emit(.{ .tick = s.time.tick, .kind = .removed, .subject = handle, .detail = "gone_in_the_night" });
     return true;
 }
@@ -167,7 +167,7 @@ pub fn flatten(s: *Sim, rng: *Rng) !bool {
     // borrowed from the previous map survives into installation.
     for (edges[0..count]) |e| try @import("../../world/edit.zig").damageFence(s, e, 3000);
     const repeated = s.story.recorded(.fence) or s.story.recorded(.fence_again);
-    story.journalDetail(s, if (repeated) .fence_again else .fence, s.story.incidents +| 1, @intCast(count), "");
+    try story.journalDetail(s, if (repeated) .fence_again else .fence, s.story.incidents +| 1, @intCast(count), "");
     return true;
 }
 pub fn roll(s: *Sim) !void {
@@ -184,6 +184,6 @@ pub fn roll(s: *Sim) !void {
         st.stage = 2;
         st.quests.finish(.nights);
         st.quests.add(.log);
-        story.journal(s, .closer, st.incidents);
+        try story.journal(s, .closer, st.incidents);
     }
 }

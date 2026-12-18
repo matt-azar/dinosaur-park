@@ -164,7 +164,8 @@ pub const Simulation = struct {
         }
         if (input.advisers.len > 0) instance.advisers = try @import("../advisers/advisers.zig").State.restore(input.advisers, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
         instance.owner = try @import("../player/owner.zig").State.restore(input.owner, &instance);
-        if (input.story.len > 0) instance.story = try @import("../missions/story.zig").State.restore(input.story, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
+        if (input.story.len > 0) instance.story = try @import("../missions/story.zig").State.restore(alloc, input.story, (instance.catalog orelse return error.GeneratedParkRequired).data(), input.tick);
+        errdefer instance.story.deinit(alloc);
         instance.survival = try @import("../survival/survival.zig").State.restore(input.survival);
         errdefer instance.survival.deinit();
         try @import("../survival/survival.zig").validate(&instance);
@@ -183,6 +184,7 @@ pub const Simulation = struct {
         if (self.research) |*state| state.deinit();
         self.commands.deinit(self.allocator);
         self.survival.deinit();
+        self.story.deinit(self.allocator);
         self.gates.deinit(self.allocator);
         self.network.deinit(self.allocator);
         self.ops.deinit(self.allocator);
@@ -313,7 +315,26 @@ pub const Simulation = struct {
     /// Live controls stay in real seconds at every park speed. Scripted inputs
     /// keep their documented duration in simulation ticks, including replays.
     pub fn playerFrame(self: *Simulation, ns: u64) !void {
-        return self.runFrame(ns, self.time.speed);
+        if (!self.isReserve() or self.scenario.playingAnimal()) return self.runFrame(ns, self.time.speed);
+        if (self.scenario.locked()) return;
+        const controls = @import("../survival/control_time.zig");
+        const speed = self.time.speed;
+        const phase = self.time.phase;
+        const due = try self.time.frame(ns);
+        self.survival.live_controls = true;
+        defer self.survival.live_controls = false;
+        // Account for exactly the elapsed real time up to each simulation
+        // boundary, including a partial tick at the beginning and end.
+        var used: u64 = 0;
+        for (0..due) |i| {
+            const at = (@as(u64, i + 1) * controls.tick - @as(u64, phase) * controls.scale) / speed;
+            try controls.advance(self, at - used);
+            used = at;
+            try self.stepWithDriver(speed);
+            if (self.scenario.locked()) return;
+        }
+        const elapsed = @as(u64, @min(ns, 60 * std.time.ns_per_s)) * controls.per_ns;
+        try controls.advance(self, elapsed - used);
     }
 
     fn runFrame(self: *Simulation, ns: u64, drive_rate: u8) !void {

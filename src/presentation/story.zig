@@ -28,27 +28,44 @@ const faint = 0xe8d9b9;
 
 pub const Ui = struct {
     tab: enum { park, story } = .park,
-    until: u64 = 0,
+    // SDL's monotonic clock also advances while the simulation is paused.
+    now_ns: u64 = 0,
+    until_ns: u64 = 0,
+    stage: u8 = 0,
+    // Anchor older pages by their newest entry, even as new events arrive.
+    journal_end: u32 = 0,
+
+    fn armed(ui: Ui, stage: u8) bool {
+        return ui.stage == stage and ui.until_ns > ui.now_ns;
+    }
 };
 pub const Action = union(enum) {
     tab: bool,
     arm,
     confirm,
     mark: [2]f64,
+    journal_end: u32,
 };
 pub fn click(ui: *hud.Ui, s: *Sim, a: Action) !?[2]f64 {
     const state = &ui.story_ui;
     switch (a) {
         .tab => |on| {
             state.tab = if (on) .story else .park;
-            state.until = 0;
+            state.until_ns = 0;
             ui.scroll = 0;
         },
-        .arm => state.until = s.time.tick + 4 * HZ,
-        .confirm => {
-            if (state.until <= s.time.tick) return null;
-            state.until = 0;
+        .arm, .confirm => {
+            if (a == .arm or !state.armed(s.story.stage)) {
+                state.stage = s.story.stage;
+                state.until_ns = state.now_ns +| 4 * std.time.ns_per_s;
+                return null;
+            }
+            state.until_ns = 0;
             try s.submit(.{ .story = .{ .decide = .chase } });
+        },
+        .journal_end => |last| {
+            state.journal_end = last;
+            ui.scroll = 0;
         },
         .mark => |p| return p,
     }
@@ -68,17 +85,19 @@ fn frame(c: Canvas, w: f32, h: f32, name: Text) !Rect {
     return sections[1];
 }
 
-fn entries(b: *Body, s: *const Sim) !void {
+// Cap text measurement work per frame even in parks with years of notes.
+const pages_per_view = 48;
+fn entries(b: *Body, s: *const Sim, end: u32) !void {
     const st = &s.story;
     if (st.written == 0) {
         try b.text(if (s.isReserve()) "Nothing found yet. Your notes from the old outpost will appear here." else "Talk to the people working in your buildings to start your journal.", dim);
         return;
     }
     const day = @import("../game/economy/economy.zig").dayTicks(s.catalog.?.data());
-    var i: usize = st.written;
-    while (i > 0) {
+    var i: usize = end;
+    while (i > end -| pages_per_view) {
         i -= 1;
-        const e = st.journal[i].?;
+        const e = st.at(i);
         const minutes = 6 * 60 + e.tick % day * (16 * 60) / day;
         var buf: [256]u8 = undefined;
         const heading = try print(&buf, "Day {d}, {d:0>2}:{d:0>2}.  {s}", .{ 1 + e.tick / day, minutes / 60, minutes % 60, e.title() });
@@ -91,11 +110,27 @@ fn entries(b: *Body, s: *const Sim) !void {
 pub fn journal(c: Canvas, s: *const Sim) !void {
     const w = width(c);
     var measure = Body{ .w = w - 40 };
-    try entries(&measure, s);
-    const h = @min(540, @max(140, c.height - 130), measure.y + 60);
-    const r = try frame(c, w, h, "Journal");
+    const total = s.story.written;
+    const anchor = c.ui.story_ui.journal_end;
+    const end = if (anchor == 0 or anchor >= total) total else anchor;
+    try entries(&measure, s, end);
+    const paged = total > pages_per_view;
+    const h = @min(540, @max(140, c.height - 130), measure.y + (if (paged) @as(f32, 96) else 60));
+    var r = try frame(c, w, h, "Journal");
+    if (paged) {
+        var sections: [2]Rect = undefined;
+        clay.column(r, 6, &.{ 30, 0 }, &sections);
+        var nav: [3]Rect = undefined;
+        clay.row(sections[0], 5, &.{ 82, 0, 82 }, &nav);
+        const first = end -| pages_per_view;
+        if (end < total) try c.control(nav[0], "Newer", .{ .story_ui = .{ .journal_end = if (end + pages_per_view >= total) 0 else end + pages_per_view } }, false);
+        var label: [64]u8 = undefined;
+        try c.centered(nav[1].x, nav[1].y + 7, nav[1].w, try print(&label, "{d}–{d} of {d}", .{ first + 1, end, total }), 12, teal);
+        if (first > 0) try c.control(nav[2], "Older", .{ .story_ui = .{ .journal_end = first } }, false);
+        r = sections[1];
+    }
     var b = try Body.scroll(c, r.x, r.y, r.w, r.h, measure.y);
-    try entries(&b, s);
+    try entries(&b, s, end);
 }
 
 const prefs = @import("../ui/management/preferences.zig");
@@ -178,7 +213,6 @@ fn lineGoal(s: *const Sim, buf: []u8) !Text {
     const st = &s.story;
     const pact = @import("../game/missions/plot_line.zig");
     if (st.flags.final) return "The peace was broken. Another line cannot end The Chase.";
-    if (st.flags.final) return "Moby has crossed the broken line. Starbuck says there will be no second chance.";
     if (st.flags.line_down) return "Have the mechanics mend the damage. The peace still holds.";
     if (st.flags.breach) {
         if (pact.status(s).fed()) return "The line has been restored. Let time run to confirm the peace.";
@@ -316,7 +350,7 @@ fn questRows(b: *Body, c: Canvas, s: *const Sim) !void {
     if (st.stage == 3 or st.stage == 7 or st.stage == 4) try flightAdvice(b, s);
     if (st.stage == 3 or st.stage == 7) {
         const turn = st.stage == 7;
-        const armed = c.ui.story_ui.until > s.time.tick;
+        const armed = c.ui.story_ui.armed(s.story.stage);
         if (b.visible(b.y, 30)) {
             var options: [2]Rect = undefined;
             const choice = turn or !st.quests.has(.line);
@@ -476,4 +510,33 @@ pub fn encounter(c: Canvas, s: *const Sim) !void {
     }
     if (m.floor() > 0) try c.rect(left + w * @as(f32, @floatCast(m.floor() / @import("../game/missions/moby.zig").max_health)) - 1, y - 2, 2, 20, paper);
     try c.centered(parts[2].x, parts[2].y + 3, parts[2].w, detail, 12, paper);
+}
+
+test "research-story hunt confirmation expires after four real seconds at pause and fourfold speed" {
+    const t = std.testing;
+    var catalog = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("../world/island.zig").createMode(t.allocator, &catalog, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    var ui = hud.Ui{};
+    for ([_]u64{ 0, 4 }) |speed| {
+        s.story.stage = if (speed == 0) 3 else 7;
+        const stage = s.story.stage;
+        _ = try click(&ui, &s, .arm);
+        s.time.tick += 4 * HZ * speed;
+        ui.story_ui.now_ns += 4 * std.time.ns_per_s;
+        try t.expect(!ui.story_ui.armed(stage));
+        // A click queued while the old frame was visible only arms again.
+        _ = try click(&ui, &s, .confirm);
+        try t.expectEqual(stage, s.story.stage);
+        ui.story_ui.now_ns += 4 * std.time.ns_per_s - 1;
+        s.time.tick += 4 * HZ * speed;
+        try t.expect(ui.story_ui.armed(stage));
+        _ = try click(&ui, &s, .confirm);
+        try t.expectEqual(4, s.story.stage);
+        try t.expect(!ui.story_ui.armed(stage));
+    }
 }

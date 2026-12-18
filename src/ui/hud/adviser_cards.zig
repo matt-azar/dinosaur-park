@@ -52,6 +52,7 @@ fn headline(issue: advice.Issue) Text {
         .expedition => "Send a dig team",
         .project => "Develop a new project",
         .hatch => "Incubate an egg",
+        .release => "Release a hatchling",
         .genome => "Work on a genome",
         .nests => "Check the nests",
         .breeding => "Encourage breeding",
@@ -136,6 +137,10 @@ pub const Inbox = struct {
                 i -= 1;
                 const card = &self.messages[i].card;
                 if (!@import("../../game/advisers/adviser_safety.zig").repairCurrent(s, card, graph_changed)) {
+                    self.remove(i);
+                    continue;
+                }
+                if (card.action == .release and s.buildings.waiting[card.action.release] == 0) {
                     self.remove(i);
                     continue;
                 }

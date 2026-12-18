@@ -97,15 +97,19 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
     var e = Exchange{ .tick = s.time.tick, .intent = if (!questions.loaded()) rules(&a) else if (a.confidence < a.threshold or a.known == 0) .other else a.intent, .confidence = a.confidence };
     e.question.set(q.text);
     const guide = @import("dave_guide.zig");
+    const animals = @import("dave_animals.zig");
+    // A literal nickname still wins over a one-word request for a joke.
+    if (std.ascii.eqlIgnoreCase(q.text, "joke") and animals.identify(s, &a, &e)) return e;
     if (guide.quip(s, &a, &e)) return e;
     subject(s, &a, &e);
-    const animals = @import("dave_animals.zig");
     if (animals.identify(s, &a, &e)) return e;
     if (e.topic(.species) != null) {
         if (a.any("sick ill thirsty hungry injured loose unhappy sleeping")) e.intent = .dino_health else if (a.any("breed breeding nest nests laying")) e.intent = .breeding else if (a.any("dig digs fossils site sites")) e.intent = .digs else if (a.any("hatch incubate genome dna egg eggs afford unlock")) e.intent = .genome else if (a.any("compare share together eat diet food feeds feed lifespan group pen fencing") or (a.any("long live") and a.has("how"))) e.intent = .species_info else if (e.intent == .other) e.intent = .dinos;
     }
     if (e.topic(.building) != null and e.topic(.species) == null) {
-        if (a.any("income receipts revenue takings sales earned profits profit losses losing") or (a.any("make made bring brought earn") and a.any("much money yesterday today"))) {
+        if (a.any("interior inside enter indoors doorway")) {
+            e.intent = .interiors;
+        } else if (a.any("income receipts revenue takings sales earned profits profit losses losing") or (a.any("make made bring brought earn") and a.any("much money yesterday today"))) {
             e.intent = .income;
         } else if (a.any("charge charges charging prices pricing menu overpriced") and !a.any("build buy afford unlock")) {
             e.intent = .prices;
@@ -117,14 +121,18 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
             e.intent = .buildings;
         } else if (a.any("patrol theft guarded protected")) {
             e.intent = .security;
-        } else if (a.any("interior inside enter")) {
-            e.intent = .interiors;
         } else if (e.intent == .other) e.intent = .building_info;
     }
     if (a.any("campaign campaigns mascot billboards billboard publicity marketing headlines launch announcement")) e.intent = .marketing;
     if (a.any("guests visitors") and a.any("see hidden viewing") and a.any("animals dinosaurs dinos")) e.intent = .how_excite;
     if (a.any("mission missions") or (a.any("as") and a.any("pig play")) or (a.has("tables") and a.has("turn"))) e.intent = .missions;
     if (a.any("sell selling sale") and e.topic(.building) == null) e.intent = .how_sell;
+
+    if (a.any("quicksave quickload autosave") or (a.any("save load saving loading") and a.any("how key keys button quick")) or (a.has("money") and a.has("free"))) {
+        e.intent = .how_save;
+    } else if (a.any("minimap key keys controls shortcut hotkey") or (a.any("how which what") and (a.has("pause") or a.has("walk") or (a.has("map") and a.any("toggle open show"))))) {
+        e.intent = .how_controls;
+    }
 
     switch (e.intent) {
         .hello, .who => e.add("Hello, I'm Dave, your park manager. Ask about guests, money, animals or a building. Paula handles the science.", .{}),
@@ -134,7 +142,7 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
         .money, .costs, .income, .how_money, .fee, .prices, .buildings, .building_info, .broken, .security, .interiors, .fences, .gates, .how_fences, .buses, .staff, .how_staff, .lodges => @import("dave_park.zig").answer(s, q, &a, &e),
         .guests, .rating, .complaints, .praise, .needs, .how_needs, .how_rating, .how_excite, .scenery, .safety, .how_medical, .litter, .crowding, .marketing => @import("dave_guests.zig").answer(s, &a, &e),
         .genome, .research, .digs, .how_newdinos, .unlock => @import("paula.zig").answer(s, &a, &e),
-        .goals, .weather, .seasons, .how_storms, .how_sell, .how_controls, .how_save, .reserve, .survival, .missions, .help, .other => guide.answer(s, &a, &e),
+        .goals, .weather, .seasons, .how_storms, .how_sell, .how_controls, .how_save, .reserve, .survival, .missions, .help, .other => guide.answer(s, q, &a, &e),
     }
     return e;
 }

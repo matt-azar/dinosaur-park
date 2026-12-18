@@ -287,6 +287,11 @@ fn chosen(_: ?*anyopaque, paths: [*c]const [*c]const u8, _: c_int) callconv(.c) 
 /// Create two named checkpoints. No normal save is overwritten and a full
 /// disk during the second write leaves the player in the original park.
 pub fn sandboxCopy(scene: anytype) !void {
+    try saveSandbox(scene);
+    scene.audio.hush();
+}
+
+fn saveSandbox(scene: anytype) !void {
     const w = scene.world;
     if (w.progress.mode != .park or w.scenario.id != .none or w.research == null) return error.NormalParkRequired;
     const store = try getStore(scene);
@@ -301,7 +306,7 @@ pub fn sandboxCopy(scene: anytype) !void {
     var studies = w.research.?;
     const input = w.input.research;
     const progress = w.progress;
-    const story = w.story;
+    var story = w.story;
     const advisers = w.advisers;
     w.input.research = &.{};
     w.research = null;
@@ -320,13 +325,13 @@ pub fn sandboxCopy(scene: anytype) !void {
     defer store.alloc.free(bytes);
     const row = try store.put(store.newId(), 0, .manual, null, "Sandbox copy", summary, bytes);
     studies.deinit();
+    story.deinit(w.allocator);
     b.park = row.park;
     b.known = .{};
     b.select(&row);
     scene.ui.panel = .none;
     scene.ui.scroll = 0;
     scene.ui.notice_ui = .{};
-    scene.audio.hush();
 }
 
 test "Save As suggests the active manual park and edits whole UTF-8 characters" {
@@ -434,4 +439,89 @@ test "Save As asks before overwrite, keeps the selected name and opens the old p
     try act(&scene, .{ .new_copy = 0 });
     try t.expect(b.current != old.id);
     try t.expectEqualStrings("Fern Bay 2", b.title[0..b.title_len]);
+}
+
+test "research-story journal keeps incident details through sandbox conversion and reload" {
+    const t = std.testing;
+    const hud = @import("../hud/hud.zig");
+    const story = @import("../../game/missions/story.zig");
+    const display = @import("../../presentation/story.zig");
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    defer @import("park").world.shutdown();
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    const initial = try @import("../../world/island.zig").createMode(t.allocator, &catalog, 12345, 128, .park);
+    var session = Session{
+        .source = initial.bytes,
+        .world = try @import("../../game/simulation/simulation.zig").Simulation.init(try @import("../../saves/format.zig").Capture.parse(initial.bytes), t.allocator),
+    };
+    defer session.deinit();
+    const sim = &session.world;
+    var scene = @import("../../view.zig").Scene{
+        .world = sim,
+        .session = &session,
+        .window = null,
+        .io = t.io,
+        .profile = tmp.dir,
+        .orbit = Orbit.home(sim, 256),
+        .renderer = undefined,
+        .width = 900,
+        .height = 580,
+        .mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator),
+    };
+    defer scene.mesh.deinit();
+    defer close(&scene);
+    const store = try getStore(&scene);
+    scene.ui.browser.park = store.newId();
+    try story.journalDetail(sim, .lost, 1, 0, "Hazel 🦕");
+    for (1..256) |i| try story.journal(sim, .closer, @intCast(i));
+    var encoded = std.Io.Writer.Allocating.init(t.allocator);
+    defer encoded.deinit();
+    try sim.story.write(&encoded.writer);
+    try t.expectEqualStrings("STY1", encoded.written()[0..4]);
+    try sim.submit(.{ .story = .read });
+    try t.expectEqual(0, sim.story.unread);
+    for (256..513) |i| try story.journalDetail(sim, .lost_again, @intCast(i), 0, "Juniper");
+    try t.expectEqual(513, sim.story.written);
+    try t.expectEqual(257, sim.story.unread);
+    const before = try sim.digest(t.allocator);
+    try saveSandbox(&scene);
+    try t.expect(sim.progress.mode == .sandbox and sim.story.written == 0);
+    const rows = try store.list();
+    defer store.alloc.free(rows);
+    try t.expectEqual(2, rows.len);
+    for (rows) |row| {
+        if (!std.mem.eql(u8, row.name(), "Park before sandbox")) continue;
+        try session.load(store, row);
+        try t.expectEqual(before, try sim.digest(t.allocator));
+        try t.expectEqualStrings("STY3", sim.input.story[0..4]);
+        try t.expectEqual(513, sim.story.written);
+        try t.expectEqual(257, sim.story.unread);
+        try t.expect(sim.story.recorded(.lost) and sim.story.recorded(.lost_again));
+        var note: [512]u8 = undefined;
+        try t.expect(std.mem.startsWith(u8, try sim.story.caption(0, &note), "Hazel 🦕 was gone"));
+        try t.expect(std.mem.startsWith(u8, try sim.story.caption(256, &note), "Juniper is gone"));
+        try t.expectEqual(512, sim.story.at(512).number);
+        // A truncated continuation must reject cleanly, including its allocations.
+        const saved = sim.input.story;
+        try t.expectError(error.EndOfStream, story.State.restore(t.allocator, saved[0 .. saved.len - 1], sim.catalog.?.data(), sim.time.tick));
+        const canvas = hud.Canvas{ .ui = &scene.ui, .mesh = &scene.mesh, .width = 900, .height = 580 };
+        var end: u32 = 513;
+        while (true) {
+            scene.ui.used = 0;
+            scene.mesh.clear();
+            try display.journal(canvas, sim);
+            if (end <= 48) break;
+            end -= 48;
+            for (scene.ui.hits[0..scene.ui.used]) |hit| {
+                if (hit.action != .story_ui or hit.action.story_ui != .journal_end or hit.action.story_ui.journal_end != end) continue;
+                _ = try display.click(&scene.ui, sim, hit.action.story_ui);
+                break;
+            } else return error.OlderButtonMissing;
+            try t.expectEqual(end, scene.ui.story_ui.journal_end);
+        }
+        return;
+    }
+    return error.MissingPark;
 }

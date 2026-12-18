@@ -280,13 +280,19 @@ test "sound: camp, gear, weather and story follow accepted events and surviving 
     } else return error.NoTree;
     var l = Listening{};
     _ = try l.hear(&s, 0, &.{});
+    const controls = @import("../game/survival/control_time.zig");
     for (0..3) |_| {
         try s.submit(.{ .survival = .harvest });
-        _ = try l.hear(&s, 0.5, &.{.axe_chop});
+        try controls.advance(&s, 419_000_000 * controls.per_ns);
+        _ = try l.hear(&s, 0.419, &.{});
+        try controls.advance(&s, 1_000_000 * controls.per_ns);
+        _ = try l.hear(&s, 0.001, &.{.axe_chop});
+        try controls.advance(&s, 300_000_000 * controls.per_ns);
     }
     try s.submit(.{ .survival = .harvest });
-    p.yaw = 3; // Turn before processing the event. The tree is already gone.
-    const chop = try l.hear(&s, 0.5, &.{ .axe_chop, .tree_fall });
+    p.yaw = 3; // Turn during the windup. The blade still hits the marked tree.
+    try controls.advance(&s, 720_000_000 * controls.per_ns);
+    const chop = try l.hear(&s, 0.72, &.{ .axe_chop, .tree_fall });
     try t.expectEqual(@import("../presentation/audio/scene.zig").point(@import("../game/survival/camp.zig").point(@intCast(cell))), chop.shots[1].pos);
     p.yaw = 0;
     try s.submit(.{ .survival = .{ .build = .fire } });

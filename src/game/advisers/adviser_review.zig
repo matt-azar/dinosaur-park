@@ -26,7 +26,7 @@ pub fn building(s: *const Simulation, key: Text) ?buildings.Entry {
     return null;
 }
 
-fn suggest(s: *const Simulation, l: *List, issue: advice.Issue, key: Text, priority: u8, reason: Text) void {
+pub fn suggest(s: *const Simulation, l: *List, issue: advice.Issue, key: Text, priority: u8, reason: Text) void {
     const data = s.catalog.?.data();
     const kind = buildings.typeIndex(data, key) catch return;
     const b = &data.buildings[kind];
@@ -140,13 +140,13 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
         const serial: u32 = @intFromFloat(d.number);
         const target = Target{ .kind = .animal, .id = serial };
         if (l.role == .paula) {
-            if (plan.wild.comfort < 0.65) l.add(.comfort, serial, if (plan.wild.comfort < 0.35) 2 else 1, target, .{ .panel = .dinosaurs }, 0, "{s} is only {d:.0}% comfortable. Its group should have {d} to {d} members and {d:.0}% tree cover.", .{ name, 100 * plan.wild.comfort, species.social[0], species.social[1], 100 * species.forest });
+            if (plan.wild.comfort < 0.65) l.scored(.comfort, serial, if (plan.wild.comfort < 0.35) 2 else 1, 5 - 5 * plan.wild.comfort, target, .{ .panel = .dinosaurs }, 0, "{s} is only {d:.0}% comfortable. Its group should have {d} to {d} members and {d:.0}% tree cover.", .{ name, 100 * plan.wild.comfort, species.social[0], species.social[1], 100 * species.forest });
             continue;
         }
         if (@import("../wildlife/wildlife.zig").escaped(s, animal)) {
             if (ranger.reserved(s, animal)) continue;
             if (staffed and ranger.ready(s, animal) and d.state != park.animals.DS.DS_SLEEP) {
-                l.add(.escape, serial, 3, target, .{ .dispatch = .{ .task = .rescue, .subject = animal } }, data.settings.tranq_cost, "{s} is loose. Send a ranger to tranquilize it for ${d} and take it home. Secure the enclosure first.", .{ name, data.settings.tranq_cost });
+                l.scored(.escape, serial, 3, if (d.has(park.spatial.CARNIVORE)) 10 else 8, target, .{ .dispatch = .{ .task = .rescue, .subject = animal } }, data.settings.tranq_cost, "{s} is loose. Send a ranger to tranquilize it for ${d} and take it home. Secure the enclosure first.", .{ name, data.settings.tranq_cost });
             } else if (vet == null) {
                 suggest(s, l, .escape, "ranger_station", 3, "A dinosaur is loose. The ranger team can bring it home.");
             } else l.add(.escape, serial, 3, target, .{ .panel = .staff }, 0, "{s} is loose. Secure the enclosure and check ranger access.", .{name});
@@ -194,11 +194,11 @@ fn animals(s: *const Simulation, l: *List, table: *const exhibits.State) void {
         }
         if (lowest < 0.55 and s.buildings.open) {
             const p = trees.clear(s, card.region);
-            if (p.len > 0) l.add(.hidden, who.id, 1, p.target(), .{ .clear = card.region }, 0, "Guests see {s} clearly only {d:.0}% of the time. Clearing {d} obstructing trees is free and keeps the exhibit's required cover.", .{ subject, 100 * lowest, p.len }) else l.add(.hidden, who.id, 1, who, .{ .panel = .dinosaurs }, 0, "Guests see {s} clearly only {d:.0}% of the time. Run a path closer or add a viewing tower.", .{ subject, 100 * lowest });
+            if (p.len > 0) l.scored(.hidden, who.id, 1, 3 + (0.55 - lowest) * 5, p.target(), .{ .clear = card.region }, 0, "Guests see {s} clearly only {d:.0}% of the time. Clearing {d} obstructing trees is free and keeps the exhibit's required cover.", .{ subject, 100 * lowest, p.len }) else l.scored(.hidden, who.id, 1, 3 + (0.55 - lowest) * 5, who, .{ .panel = .dinosaurs }, 0, "Guests see {s} clearly only {d:.0}% of the time. Run a path closer or add a viewing tower.", .{ subject, 100 * lowest });
         }
         if (card.mark < 7.5 and card.weakest() != .welfare and !(lowest < 0.55 and card.weakest() == .visibility)) {
             var buf: [220]u8 = undefined;
-            l.add(.exhibit, @intCast(card.region), if (card.mark < 6) 2 else 0, who, .{ .panel = .dinosaurs }, 0, "{s}  •  {d:.1}/10. {s}", .{ exhibit.text(s, &buf), card.mark, card.cause() });
+            l.scored(.exhibit, @intCast(card.region), if (card.mark < 6) 1 else 0, 2.5 + (6 - card.mark) * 0.4, who, .{ .panel = .dinosaurs }, 0, "{s}  •  {d:.1}/10. {s}", .{ exhibit.text(s, &buf), card.mark, card.cause() });
         }
     }
 }
@@ -300,7 +300,7 @@ fn nextStudy(s: *const Simulation, l: *List, values: *const [256]f64, labs: usiz
     const row = data.paleo[i];
     const hours = row.days * 16 / research.studyRate(labs);
     if (affordable) {
-        l.add(.study, @intCast(i), if (row.species != null) 2 else 1, .{}, .{ .study = @intCast(i) }, row.cost, "Study {s} for ${d}. It takes about {d:.0} park hours. {s}", .{ row.name, row.cost, hours, row.desc });
+        l.scored(.study, @intCast(i), if (row.species != null) 2 else 1, high, .{}, .{ .study = @intCast(i) }, row.cost, "Study {s} for ${d}. It takes about {d:.0} park hours. {s}", .{ row.name, row.cost, hours, row.desc });
     } else {
         l.add(.study, @as(u32, @intCast(i)) + 256, 0, .{}, .none, 0, "Save up for {s}. The study costs ${d} and takes about {d:.0} park hours. We have ${d} and should keep $10,000 in reserve.", .{ row.name, row.cost, hours, cash });
     }
@@ -348,7 +348,7 @@ fn science(s: *const Simulation, l: *List) void {
     const order = research.quote(s, .expedition, row.id) catch return;
     const teams = state.r.teams(data);
     const sp = data.species[high.species];
-    l.add(.expedition, @intCast(i), 1, .{}, .{ .expedition = @intCast(i) }, row.cost, "{d} of {d} teams are free. Send one to {s} for {s} fossils. The trip costs ${d} and takes about {d:.0} park hours.", .{ teams - order.slot, teams, row.name, sp.name, row.cost, row.days * 16 });
+    l.scored(.expedition, @intCast(i), 1, high.value, .{}, .{ .expedition = @intCast(i) }, row.cost, "{d} of {d} teams are free. Send one to {s} for {s} fossils. The trip costs ${d} and takes about {d:.0} park hours.", .{ teams - order.slot, teams, row.name, sp.name, row.cost, row.days * 16 });
 }
 
 pub fn survey(s: *const Simulation, l: *List) void {
@@ -357,7 +357,10 @@ pub fn survey(s: *const Simulation, l: *List) void {
     if (l.role == .dave and !s.isReserve()) {
         const safe = safety.survey(s, l);
         if (s.buildings.open) demand(s, l, preview.table()) else setup(s, l, preview.table(), safe);
-    } else if (l.role == .paula and !s.isReserve()) science(s, l);
+    } else if (l.role == .paula and !s.isReserve()) {
+        @import("adviser_hatchery.zig").survey(s, l, preview.table(), reserve);
+        science(s, l);
+    }
     animals(s, l, preview.table());
 }
 
@@ -372,7 +375,7 @@ pub fn execute(s: *Simulation, item: *const advice.Card, id: u64) anyerror!void 
     defer arena.deinit();
     var planting: trees.Plan = undefined;
     const action: command.Action = switch (item.action) {
-        .none, .panel, .build => return error.NoDirectAction,
+        .none, .panel, .build, .release => return error.NoDirectAction,
         .open, .close => .{ .open = item.action == .open },
         .fence_repair => .{ .edit = try safety.repairPlan(s, item, arena.allocator()) },
         .upgrade => |q| .{ .edit = try @import("../visitors/visitor_fence.zig").upgradePlan(s, q, arena.allocator()) },

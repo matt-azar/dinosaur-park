@@ -967,6 +967,18 @@ test "wildlife reserve action and records agree with a stocked island" {
     try t.expect(std.mem.indexOf(u8, writer.written(), "species goat males 10 females 10") != null);
 }
 
+fn testBlow(s: *Simulation, recover: bool) !events.Event {
+    const controls = @import("../survival/control_time.zig");
+    while (s.events.pop() != null) {}
+    try s.submit(.{ .survival = .harvest });
+    try controls.advance(s, 420_000_000 * controls.per_ns);
+    if (recover) try controls.advance(s, 300_000_000 * controls.per_ns);
+    while (s.events.pop()) |e| {
+        if (e.kind == .survival_action and !std.mem.eql(u8, e.detail, "harvest")) return e;
+    }
+    return error.MissingContact;
+}
+
 test "survival camp keeps material costs, completed work, perishable food and the last life through reload" {
     const owner = @import("../player/owner.zig");
     const camp = @import("../survival/camp.zig");
@@ -983,7 +995,7 @@ test "survival camp keeps material costs, completed work, perishable food and th
         const st = &s.survival;
         try t.expectError(error.MoreWoodRequired, s.submit(.{ .survival = .{ .build = .fire } }));
         try s.submit(.{ .edit = &.{ .{ .tool = .clear, .x = 62, .z = 6, .width = 5, .depth = 6 }, .{ .tool = .tree, .x = 64, .z = 8 } } });
-        for (0..4) |_| try s.submit(.{ .survival = .harvest });
+        for (0..4) |_| _ = try testBlow(&s, true);
         try t.expectEqual(4, st.life.pack.wood);
         try t.expectEqual(2, st.life.pack.fiber);
         try t.expectEqual(0, m.treeAt(64, 8));
@@ -1010,9 +1022,9 @@ test "survival camp keeps material costs, completed work, perishable food and th
         try t.expect(m.gateBetween(64, 7, 65, 7));
         try t.expectError(error.GateAlreadyExists, s.submit(.{ .survival = .{ .build = .gate } }));
         try t.expectEqual(37, st.life.pack.wood);
-        try s.submit(.{ .survival = .harvest });
+        _ = try testBlow(&s, true);
         try t.expectEqual(1, camp.workLeft(&s));
-        try s.submit(.{ .survival = .harvest });
+        _ = try testBlow(&s, true);
         try t.expectEqual(38, st.life.pack.wood);
         const origin = m.cellCenter(64, 9);
         try owner.place(&s, origin.x, origin.z, 0);
@@ -1076,13 +1088,12 @@ test "survival axe strikes the posed dinosaur once, reacts and saves its wound a
         const d = b.kernel.dinoRow(h.index);
         d.heading = std.math.pi * 0.5;
         const hp = d.health;
-        var e: events.Event = .{ .tick = 0, .kind = undefined };
-        try surv.apply(&s, .harvest, 1, &e);
+        const e = try testBlow(&s, false);
         try t.expectEqualStrings("game_hit", e.detail);
         try t.expect(e.subject.?.eql(h));
         try t.expect(d.health < hp and d.health > 0);
         try t.expect(b.plans[h.index].impact.flinch > 0);
-        try t.expectEqual(surv.gear.axe_ticks, s.survival.gear.axe);
+        try t.expectEqual(surv.gear.axe_ticks - 6, s.survival.gear.axe);
         const wounded = d.health;
         try t.expectError(error.GearBusy, s.submit(.{ .survival = .harvest }));
         try t.expectEqual(wounded, d.health);
@@ -1094,7 +1105,7 @@ test "survival axe strikes the posed dinosaur once, reacts and saves its wound a
     var s = try testOpen(bytes);
     defer s.deinit();
     try t.expect(s.population.?.herd.kernel.dinoRow(0).health < 1);
-    try t.expectEqual(surv.gear.axe_ticks, s.survival.gear.axe);
+    try t.expectEqual(surv.gear.axe_ticks - 6, s.survival.gear.axe);
 }
 
 test "survival axe swings through empty air and reaches low livestock without spending rifle rounds" {
@@ -1111,12 +1122,11 @@ test "survival axe swings through empty air and reaches low livestock without sp
     const b = &s.population.?.herd;
     const goat = b.kernel.stockRow(0);
     const g = &s.survival.gear;
-    var e: events.Event = .{ .tick = 0, .kind = undefined };
-    try surv.apply(&s, .harvest, 1, &e);
+    var e = try testBlow(&s, false);
     try t.expectEqualStrings("axe_miss", e.detail);
-    try t.expectEqual(surv.gear.axe_ticks, g.axe);
+    try t.expectEqual(surv.gear.axe_ticks - 6, g.axe);
     try t.expect(!goat.has(an.SF.SF_DEAD));
-    for (0..surv.gear.axe_ticks) |_| surv.gear.advance(&s);
+    try @import("../survival/control_time.zig").advance(&s, 300_000_000 * @import("../survival/control_time.zig").per_ns);
     s.owner.yaw = std.math.atan2(goat.x - s.owner.x, goat.z - s.owner.z);
     s.owner.pitch = 0;
     const rounds = g.loaded;
@@ -1127,7 +1137,7 @@ test "survival axe swings through empty air and reaches low livestock without sp
     try t.expect(!try @import("wild_target.zig").swing(&s, &e));
     try t.expect(!goat.has(an.SF.SF_DEAD));
     _ = m.setEdge(0, edge, park.map.FENCE_NONE);
-    try surv.apply(&s, .harvest, 2, &e);
+    e = try testBlow(&s, false);
     try t.expectEqualStrings("game_down", e.detail);
     try t.expect(goat.has(an.SF.SF_DEAD));
     try t.expectEqual(1, g.current.stock);

@@ -2052,7 +2052,7 @@ pub const Scene = struct {
             .none => if (act == .accept) ui.message("Recommendation applied."),
             .focus => field.typing = true,
             .ask => {
-                try counsel.ask(field, w, field.buffer[0..field.used], self.orbit.target[0], self.orbit.target[2]);
+                try counsel.ask(field, w, field.buffer[0..field.used], self.orbit.target[0], self.orbit.target[2], &ui.settings.shortcuts);
                 ui.scroll = 0;
             },
             .go => |pos| {
@@ -2076,6 +2076,7 @@ pub const Scene = struct {
                 _ = try self.activate(dest);
             },
             .build => |index| _ = try self.activate(.{ .dev = .{ .show = @intCast(index) } }),
+            .release => |index| _ = try self.activate(.{ .dev = .{ .place = @intCast(index) } }),
         }
     }
 
@@ -2626,6 +2627,8 @@ pub const Scene = struct {
         ui.news.advance(seconds);
         ui.encouragement.life = @max(0, ui.encouragement.life - seconds);
         ui.counsel.inbox.advance(seconds);
+        ui.story_ui.now_ns = sdl.SDL_GetTicksNS();
+        if (ui.panel != .journal and !ui.at_desk) ui.story_ui.journal_end = 0;
         if (ui.menu == null and !ui.welcome) {
             ui.intro = @max(0, ui.intro - seconds);
             ui.walk_tips = @max(0, ui.walk_tips - seconds);
