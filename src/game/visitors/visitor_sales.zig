@@ -26,7 +26,7 @@ pub const Buyer = struct {
     tour_left: bool = false,
 
     // Visitor.price_limit. A child does not get the tourist wealth bonus.
-    fn limit(self: Buyer, fair: u32, service: Service, tourist: bool) f64 {
+    pub fn limit(self: Buyer, fair: u32, service: Service, tourist: bool) f64 {
         const urgent = switch (service) {
             .hunger, .meal => self.hunger > 0.85,
             .thirst => self.thirst > 0.85,

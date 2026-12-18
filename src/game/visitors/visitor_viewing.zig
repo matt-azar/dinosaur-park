@@ -305,7 +305,8 @@ fn moment(p: *const Party, person: *Person, n: *Memory, serial: u32, kind: exhib
 /// One native line of sight per animal for a party. All animals contribute
 /// to the exhibit card even if another species was more exciting. Apply
 /// individual taste only to the reward, never to the measured line of sight.
-pub fn watchParty(s: *Simulation, p: *Party, at: i32, lot: u32, seconds: f64) void {
+pub fn watchParty(s: *Simulation, p: *Party, at: i32, lot: u32, elapsed: u8) !void {
+    const seconds: f64 = @floatFromInt(elapsed);
     const v = location(s, p, at, lot) orelse return;
     const map = &park.world.get().map;
     const herd = &s.population.?.herd;
@@ -351,7 +352,7 @@ pub fn watchParty(s: *Simulation, p: *Party, at: i32, lot: u32, seconds: f64) vo
         const code = view.look(map, id, d, observation, point(d.x, d.y, d.z), &args);
         if (d.has(sp.CARNIVORE)) meat += view.gain - before;
         if (code == 0) continue;
-        const first = code & 4 != 0 and mark(&p.seen, species);
+        const first = code & 4 != 0 and try s.visits.glances.observe(s.allocator, p, species, elapsed);
         if (first) {
             s.visits.stats.views += 1;
             s.events.emit(.{ .kind = .sighting, .tick = s.time.tick, .subject = p.leader(), .value = serial, .detail = def.id });

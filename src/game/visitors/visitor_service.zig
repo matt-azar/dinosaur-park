@@ -30,8 +30,8 @@ pub fn idle(s: *Simulation, p: *Party, delay: u32) void {
     people.mode(s, p, g.S_PAUSE, @as(f64, @floatFromInt(delay)) / HZ, false);
 }
 
-pub fn watch(s: *Simulation, p: *Party, at: i32, lot: u32, seconds: f64) void {
-    viewing.watchParty(s, p, at, lot, seconds);
+pub fn watch(s: *Simulation, p: *Party, at: i32, lot: u32, seconds: u8) !void {
+    try viewing.watchParty(s, p, at, lot, seconds);
 }
 
 pub fn arrived(s: *Simulation, p: *Party) !void {

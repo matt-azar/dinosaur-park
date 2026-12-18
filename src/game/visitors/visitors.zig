@@ -60,7 +60,7 @@ fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
     if (p.phase == .assisted) return false;
     if (p.phase == .transit) {
         if (watching) {
-            service.watch(s, p, people.cell(s, p), 0, 1);
+            try service.watch(s, p, people.cell(s, p), 0, 1);
             people.rate(s, p);
         }
         return false;
@@ -71,8 +71,8 @@ fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
         @import("visitor_shows.zig").extend(s, p);
         if (@import("visitor_shows.zig").diversion(s, p)) |plan| return walk(s, p, plan, false);
         switch (p.phase) {
-            .walking, .queuing, .choosing => service.watch(s, p, people.cell(s, p), 0, 1),
-            .serving, .riding => if (p.goal.service == .view or p.goal.service == .tour) service.watch(s, p, if (p.goal.service == .tour) people.cell(s, p) else p.goal.cell, p.goal.lot, 1),
+            .walking, .queuing, .choosing => try service.watch(s, p, people.cell(s, p), 0, 1),
+            .serving, .riding => if (p.goal.service == .view or p.goal.service == .tour) try service.watch(s, p, if (p.goal.service == .tour) people.cell(s, p) else p.goal.cell, p.goal.lot, 1),
             else => {},
         }
         people.rate(s, p);
@@ -108,7 +108,7 @@ fn tickParty(s: *Simulation, p: *Party, i: usize, code: u16) !bool {
                 return false;
             }
             if (p.phase == .walking or p.goal.service == .tour) {
-                if (decisions.detour(s, p)) |plan| {
+                if (try decisions.detour(s, p)) |plan| {
                     if (p.phase == .queuing) service.waited(s, p);
                     p.interrupted = p.goal;
                     s.visits.stats.interrupted += 1;

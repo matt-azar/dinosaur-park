@@ -125,12 +125,7 @@ const Needs = struct {
             n.tired = @max(n.tired, 1 - r[g.ENERGY]);
             n.child = n.child or m.age == .child;
         }
-        for ([_]f64{ n.hunger, n.thirst, n.bladder, n.tired }, 0..) |value, i| {
-            if (value < 0.15) {
-                p.passed[i] = 0;
-                p.last_passed[i] = 0;
-            }
-        }
+        s.visits.passing.trim(p, s.time.tick, .{ n.hunger, n.thirst, n.bladder });
         return n;
     }
 
@@ -143,27 +138,6 @@ const Needs = struct {
             .rest => if (self.tired > @as(f64, if (passing) 0.75 else 0.7)) 2 + self.tired else 0,
             else => 0,
         };
-    }
-
-    fn nearby(self: Needs, p: *Party, lot: u32, service: Service) f64 {
-        const i: usize = switch (service) {
-            .hunger => 0,
-            .thirst => 1,
-            .bladder => 2,
-            .rest => 3,
-            .meal => return @max(self.nearby(p, lot, .hunger), self.nearby(p, lot, .thirst)),
-            else => return 0,
-        };
-        const values = [_]f64{ self.hunger, self.thirst, self.bladder, self.tired };
-        const thresholds = [_]f64{ 0.45, 0.4, 0.3, 0.6 };
-        const value = values[i];
-        const limit = thresholds[i] - @as(f64, @floatFromInt(@min(p.passed[i], 3))) * 0.04;
-        if (value > limit) return 1 + value;
-        if (value > 0.15 and p.last_passed[i] != lot) {
-            p.last_passed[i] = lot;
-            p.passed[i] +|= 1;
-        }
-        return 0;
     }
 };
 
@@ -262,12 +236,10 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
     const now = s.time.tick;
     const n = Needs.collect(s, p);
     const data = s.catalog.?.data();
-    const prices = &s.economy.?.prices;
     var rng = park.world.get().random(p.id, 0x63686f696365 + @as(u64, p.choice));
     const intent = Interest.roll(s, p, &rng);
     var best: ?Plan = null;
     var score: f64 = -std.math.inf(f64);
-    var impromptu = false;
     for (s.buildings.rows.items, s.visits.loads.items, 0..) |e, load, i| {
         if (load.door < 0 or (e.id == p.last_lot and p.avoid_until > now) or (passing and e.id == p.goal.lot)) continue;
         const distance: f64 = @floatFromInt(distanceTo(s, load.door) orelse continue);
@@ -279,26 +251,10 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
             if (passing and covers(p.goal.service, service)) continue;
             const plan: Plan = .{ .lot = e.id, .cell = load.door, .service = service };
             var weight = n.need(service, passing) * 10;
-            var optional = false;
             if (weight == 0) {
                 if (needs_only) continue;
-                if (!passing) {
-                    if (!intent.allows(service)) continue;
-                    weight = attraction(s, p, n, plan, i);
-                } else if (distance * park.world.get().map.cellSize() <= 12) {
-                    weight = n.nearby(p, e.id, service);
-                    if (weight == 0 and now >= p.next_impulse) {
-                        const odds = impulse(p, n, service);
-                        const price = if (service == main) prices.price(data, e.kind) else if (service == .meal) prices.meal(data, e.kind) else 0;
-                        const count: u32 = p.size;
-                        const family: f64 = if (p.members[0].taste == .family) 1.5 else 1;
-                        const time: f64 = if (p.through -| now < 60 * HZ) 0.5 else 1;
-                        if (odds > 0 and p.purse >= (50 + price) * count and rng.float() < odds * family * time) {
-                            weight = 0.8;
-                            optional = true;
-                        }
-                    }
-                }
+                if (!intent.allows(service)) continue;
+                weight = attraction(s, p, n, plan, i);
             }
             if (weight <= 0) continue;
             const delay: f64 = @floatFromInt(load.waiting + load.busy);
@@ -312,21 +268,145 @@ fn venue(s: *Simulation, p: *Party, passing: bool, needs_only: bool) ?Plan {
             if (total <= score) continue;
             score = total;
             best = plan;
-            impromptu = optional;
         }
     }
-    if (impromptu) p.next_impulse = now + 60 * HZ;
     return best;
 }
 
-pub fn detour(s: *Simulation, p: *Party) ?Plan {
-    if (p.interrupted != null or p.next_detour > s.time.tick or p.through <= s.time.tick) return null;
-    p.next_detour = s.time.tick + 3 * HZ;
-    s.visits.graph.search(people.cell(s, p), .guest);
-    return venue(s, p, true, false);
+const passing_history = @import("visitor_passing.zig");
+
+fn nearbyAt(s: *const Simulation, e: Entry, x: f64, z: f64) bool {
+    const w, const d = e.size(s.catalog.?.data());
+    const cell = park.world.get().map.cellSize();
+    const dx = (@as(f64, @floatFromInt(e.site.x)) + @as(f64, @floatFromInt(w)) * 0.5) * cell - x;
+    const dz = (@as(f64, @floatFromInt(e.site.z)) + @as(f64, @floatFromInt(d)) * 0.5) * cell - z;
+    return dx * dx + dz * dz <= 12 * 12;
 }
 
-// Visitor._choose: an existing room first, then a shelter, then a lobby.
+fn affordable(s: *Simulation, p: *const Party, e: Entry, offer: Service, whim: bool) bool {
+    const data = s.catalog.?.data();
+    const price = s.economy.?.prices.price(data, e.kind);
+    if (price == 0) return true;
+    const heads: u32 = if (whim and offer == .meal) p.size else 1;
+    const reserve: u32 = if (whim) 50 * @as(u32, p.size) else 0;
+    if (@as(u64, price) * heads + reserve > p.purse) return false;
+    const m = p.members[0];
+    const memory = s.visits.feedback.note(m.handle.index);
+    const row = m.row(&s.visitors);
+    const buyer = @import("visitor_sales.zig").Buyer{
+        .age = m.age,
+        .happiness = m.rating,
+        .wealthy = memory.wealthy,
+        .hunger = row[g.HUNGER],
+        .thirst = row[g.THIRST],
+        .mascot_pull = s.visits.market.mascotPull(),
+    };
+    return @as(f64, @floatFromInt(price)) <= buyer.limit(e.definition(data).price, offer, memory.tourist(p));
+}
+
+// Estimate the next affordable break along the route already stored by the
+// walker. The last point includes time spent looking around the destination.
+fn nextChance(s: *Simulation, p: *const Party, skip: u32, need: Service) f64 {
+    const route = s.visitors.kernel.routes[p.leader().index];
+    const row = p.members[0].row(&s.visitors);
+    var x = row[g.SX];
+    var z = row[g.SZ];
+    const speed = @max(0.1, row[g.SPEED]);
+    var metres: f64 = 0;
+    for (route.at..route.n) |k| {
+        const dx = route.pts[2 * k] - x;
+        const dz = route.pts[2 * k + 1] - z;
+        metres += @sqrt(dx * dx + dz * dz);
+        x = route.pts[2 * k];
+        z = route.pts[2 * k + 1];
+        if ((k - route.at) % 3 != 2 and k + 1 != route.n) continue;
+        for (s.buildings.rows.items, s.visits.loads.items) |e, load| {
+            if (e.id == skip or load.door < 0 or !nearbyAt(s, e, x, z)) continue;
+            const offer = e.definition(s.catalog.?.data()).serves orelse continue;
+            if (covers(offer, need) and affordable(s, p, e, offer, false)) return metres / speed;
+        }
+    }
+    return metres / speed + 45;
+}
+
+fn accepts(s: *Simulation, p: *Party, mark: *passing_history.Visit, which: usize, value: f64, trip: bool) bool {
+    const on_trip = [_]f64{ 0.55, 0.5, 0.5 };
+    const usual = [_]f64{ 0.45, 0.4, 0.3 };
+    const urgent = [_]f64{ 0.65, 0.62, 0.62 };
+    const seconds = [_]f64{ 220, 200, 200 };
+    const needs = [_]Service{ .hunger, .thirst, .bladder };
+    if (trip) return value > on_trip[which];
+    if (value <= passing_history.floor[which]) return false;
+    if (value > usual[which] - 0.04 * @as(f64, @floatFromInt(@min(4, p.passed[which])))) return true;
+    if (nextChance(s, p, mark.lot, needs[which]) > (urgent[which] - value) * seconds[which]) return true;
+    mark.skip(p, which);
+    return false;
+}
+
+fn stopOnWay(s: *Simulation, p: *Party, n: Needs) !?Plan {
+    if (p.phase != .walking or s.visits.exposure.rain > 0) return null;
+    const now = s.time.tick;
+    const trip = switch (p.goal.service) {
+        .hunger, .thirst, .meal, .bladder, .rest, .room, .first_aid => true,
+        else => false,
+    };
+    const row = p.members[0].row(&s.visitors);
+    const levels = [_]f64{ n.hunger, n.thirst, n.bladder, n.tired };
+    const services = [_]Service{ .hunger, .thirst, .bladder, .rest };
+    for (s.buildings.rows.items, s.visits.loads.items) |e, load| {
+        if (load.door < 0 or e.id == p.goal.lot or !nearbyAt(s, e, row[g.SX], row[g.SZ])) continue;
+        const offer = e.definition(s.catalog.?.data()).serves orelse continue;
+        switch (offer) {
+            .hunger, .thirst, .meal, .rest, .bladder, .souvenir => {},
+            else => continue,
+        }
+        const distance = s.visits.graph.distance(load.door) orelse continue;
+        if (distance > 12) continue;
+        const mark = try s.visits.passing.at(s.allocator, p.id, e.id);
+        const plan = Plan{ .lot = e.id, .cell = load.door, .service = offer };
+        if (mark.look(now)) {
+            const tired = n.tired > @as(f64, if (trip) 0.7 else 0.6);
+            mark.offered = switch (offer) {
+                .hunger => if (accepts(s, p, mark, 0, n.hunger, trip)) 1 else 0,
+                .thirst => if (accepts(s, p, mark, 1, n.thirst, trip)) 2 else 0,
+                .bladder => if (accepts(s, p, mark, 2, n.bladder, trip)) 3 else 0,
+                .rest => if (tired) 4 else 0,
+                .meal => if (accepts(s, p, mark, 0, n.hunger, trip)) 1 else if (accepts(s, p, mark, 1, n.thirst, trip)) 2 else if (tired and n.hunger > passing_history.floor[0]) 4 else 0,
+                else => 0,
+            };
+            if (mark.offered != 0) {
+                if (!covers(p.goal.service, services[mark.offered - 1]) and affordable(s, p, e, offer, false)) return plan;
+                continue;
+            }
+        } else if (mark.offered != 0) {
+            const i = mark.offered - 1;
+            if (i < 3 and levels[i] > passing_history.floor[i]) continue;
+        }
+        if (trip or p.next_impulse > now or offer == .bladder or offer == .rest or !mark.roll(now)) continue;
+        const odds = impulse(p, n, offer);
+        if (odds <= 0 or !affordable(s, p, e, offer, true)) continue;
+        var rng = park.world.get().random(p.id, 0x70617373 + @as(u64, e.id));
+        const family = 1.0 + 0.5 * shows.lean(p, .family);
+        const time: f64 = if (p.through -| now < 48 * HZ) 0.5 else 1;
+        if (rng.float() >= odds * family * time) continue;
+        p.next_impulse = now + 60 * HZ;
+        return plan;
+    }
+    return null;
+}
+
+pub fn detour(s: *Simulation, p: *Party) !?Plan {
+    if (p.interrupted != null or p.next_detour > s.time.tick or p.through <= s.time.tick) return null;
+    const n = Needs.collect(s, p);
+    const urgent = n.bladder > 0.62 or n.thirst > 0.62 or n.hunger > 0.65 or n.tired > 0.75;
+    p.next_detour = s.time.tick + @as(u64, if (urgent) 8 else 3) * HZ;
+    s.visits.graph.search(people.cell(s, p), .guest);
+    if (urgent) {
+        if (venue(s, p, true, true)) |plan| return plan;
+    }
+    return stopOnWay(s, p, n);
+}
+
 // Compare actual walking distances and never send a party to an isolated door.
 fn refuge(s: *Simulation, p: *Party) ?Plan {
     var best: ?Plan = null;

@@ -248,6 +248,8 @@ pub const Visits = struct {
     feedback: @import("visitor_feedback.zig").Feedback = .{},
     outings: @import("visitor_outings.zig").State = .{},
     exhibits: @import("exhibits.zig").State = .{},
+    passing: @import("visitor_passing.zig").History = .{},
+    glances: @import("visitor_glances.zig").History = .{},
     exposure: @import("visitor_weather.zig").Exposure = .{},
     parties: std.ArrayList(Party) = .empty,
     litter: std.ArrayList(Litter) = .empty,
@@ -261,6 +263,8 @@ pub const Visits = struct {
     pub fn deinit(self: *Visits, a: Allocator) void {
         self.outings.deinit(a);
         self.exhibits.deinit(a);
+        self.passing.deinit(a);
+        self.glances.deinit(a);
         self.exposure.deinit(a);
         self.feedback.deinit(a);
         self.purchases.deinit(a);
@@ -328,6 +332,7 @@ pub const Visits = struct {
     }
     pub fn eraseLot(self: *Visits, id: u32) void {
         self.books.erase(id);
+        self.passing.eraseLot(self.parties.items, id);
         for (self.venues.items, 0..) |v, i| {
             if (v.id == id) {
                 _ = self.venues.orderedRemove(i);
@@ -356,6 +361,8 @@ pub const Visits = struct {
         try self.books.write(w);
         try self.purchases.write(w);
         try self.transit.write(w);
+        try self.passing.write(w, self.parties.items);
+        try self.glances.write(w, self.parties.items);
         try self.exposure.write(w);
     }
 
@@ -433,6 +440,8 @@ pub const Visits = struct {
         if (result.books.rated_ticks != 0 and result.rating() == null) return error.InvalidFeedback;
         try result.purchases.read(a, &r, used, result.parties.items, data.species.len);
         try result.transit.read(a, &r, now, table.next_id);
+        try result.passing.read(a, &r, result.parties.items, table, now);
+        try result.glances.read(a, &r, result.parties.items, data.species.len);
         try result.exposure.read(a, &r, used);
         return result;
     }

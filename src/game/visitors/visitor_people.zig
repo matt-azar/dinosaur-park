@@ -306,6 +306,8 @@ pub fn depart(s: *Simulation, p: *Party, escorted: bool) !void {
     }
     if (escorted) stats.escorted += p.size;
     s.events.emit(.{ .tick = s.time.tick, .kind = if (escorted) .escorted else .departed, .subject = p.leader(), .value = p.size, .detail = p.members[0].mood.primary() });
+    s.visits.passing.forget(s.allocator, p.id);
+    s.visits.glances.forget(s.allocator, p.id);
     p.size = 0;
 }
 
@@ -323,9 +325,12 @@ pub fn detached(s: *Simulation, h: Handle) void {
         }
         review(s, p, &p.members[i], if (lost) .{ .safety = -0.4 } else .{});
         if (p.size == 1) {
+            s.visits.passing.forget(s.allocator, p.id);
+            s.visits.glances.forget(s.allocator, p.id);
             _ = s.visits.parties.orderedRemove(j);
             return;
         }
+        s.visits.glances.detached(s.allocator, p, i);
         std.mem.copyForwards(records.Person, p.members[i .. p.size - 1], p.members[i + 1 .. p.size]);
         p.size -= 1;
         p.members[p.size] = .{};

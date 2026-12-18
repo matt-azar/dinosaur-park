@@ -830,3 +830,171 @@ test "open-operate a price follows the shop type across outlets, fair reset and 
 test {
     _ = @import("guest_journey_test.zig");
 }
+
+test "open-operate a family resumes a partial sighting after reload without crediting a passing crowd" {
+    var p = try operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const index = s.visits.parties.items.len;
+    for (0..6) |_| try admitFamily(s);
+    const first = &s.visits.parties.items[index];
+    const id = first.id;
+    try t.expect(first.size > 1);
+    const pending = &s.visits.glances;
+    for (s.visits.parties.items[index..]) |*party| {
+        try t.expect(!try pending.observe(s.allocator, party, 1, 1));
+        try t.expect(!try pending.observe(s.allocator, party, 2, 2));
+        try t.expect(!party.hasSeen(1) and !party.hasSeen(2));
+    }
+    try t.expect(!try pending.observe(s.allocator, first, 1, 4));
+    try p.restart();
+    const resumed = s.visits.party(id).?;
+    try t.expectEqual(0, resumed.observed());
+    try t.expect(try pending.observe(s.allocator, resumed, 1, 1));
+    try t.expect(!try pending.observe(s.allocator, resumed, 1, 6));
+    try t.expectEqual(1, resumed.observed());
+    try t.expect(resumed.hasSeen(1) and !resumed.hasSeen(2));
+    for (s.visits.parties.items[index + 1 ..]) |*other| try t.expectEqual(0, other.observed());
+    try t.expect(pending.by_party.contains(id));
+    try people.depart(s, resumed, false);
+    try t.expect(!pending.by_party.contains(id));
+    _ = s.visits.parties.orderedRemove(index);
+    const next = &s.visits.parties.items[index];
+    try t.expect(!try pending.observe(s.allocator, next, 2, 3));
+    const next_id = next.id;
+    const remaining = next.size;
+    for (0..remaining) |i| {
+        const member = s.visits.party(next_id).?.leader();
+        try t.expect(try s.population.?.remove(&s.visitors, member));
+        people.detached(s, member);
+        try t.expectEqual(i + 1 < remaining, pending.by_party.contains(next_id));
+    }
+    try p.restart();
+    try t.expect(s.visits.party(next_id) == null);
+    try t.expect(try pending.observe(s.allocator, &s.visits.parties.items[index], 1, 5));
+}
+
+const passing = @import("../game/visitors/visitor_passing.zig");
+
+test "open-operate a passed shop keeps separate 20 and 90 second windows, survives a glance and vanishes on demolition" {
+    var p = try operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const food = try lotOf(s, "food_stand");
+    const index = s.visits.parties.items.len;
+    try admitFamily(s);
+    const id = s.visits.parties.items[index].id;
+    const visit = &s.visits.passing;
+    const now = s.time.tick;
+    const guest = s.visits.party(id).?;
+    const offered = try visit.at(s.allocator, id, food);
+    try t.expect(offered.look(now));
+    try t.expect(offered.roll(now));
+    offered.skip(guest, 0);
+    offered.skip(guest, 0);
+    try t.expectEqual(1, guest.passed[0]);
+    try t.expect(!try s.visits.glances.observe(s.allocator, guest, 1, 4));
+    try p.restart();
+    const current = s.visits.party(id).?;
+    const restored = try visit.at(s.allocator, id, food);
+    try t.expect(!restored.look(now + 20 * HZ - 1));
+    try t.expect(!restored.roll(now + 90 * HZ - 1));
+    try t.expectEqual(1, current.passed[0]);
+    try t.expect(!try s.visits.glances.observe(s.allocator, current, 1, 1));
+    try t.expect(try s.visits.glances.observe(s.allocator, current, 1, 1));
+    var copy = restored.*;
+    try t.expect(copy.look(now + 20 * HZ));
+    try t.expect(copy.roll(now + 90 * HZ));
+    visit.trim(current, now + 90 * HZ, .{ 0.32, 0, 0 });
+    try t.expectEqual(1, visit.by_party.get(id).?.items.len);
+    visit.trim(current, now + 90 * HZ, .{ 0.30, 0, 0 });
+    try t.expectEqual(0, current.passed[0]);
+    try t.expectEqual(0, visit.by_party.get(id).?.items.len);
+    const again = try visit.at(s.allocator, id, food);
+    try t.expect(again.look(now));
+    again.skip(current, 0);
+    try s.submit(.{ .demolish = food });
+    try t.expectEqual(0, current.passed[0]);
+    try t.expectEqual(0, visit.by_party.get(id).?.items.len);
+    try p.restart();
+    try t.expect(!visit.by_party.contains(id));
+    try t.expect(s.visits.party(id).?.hasSeen(1));
+}
+
+test "open-operate reject impossible passing history while leaving following observation bytes intact" {
+    var p = try operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const food = try lotOf(s, "food_stand");
+    const index = s.visits.parties.items.len;
+    try admitFamily(s);
+    const parties = s.visits.parties.items[index..];
+    const guest = &parties[0];
+    var history = passing.History{};
+    defer history.deinit(t.allocator);
+    const mark = try history.at(t.allocator, guest.id, food);
+    try t.expect(mark.look(s.time.tick));
+    try t.expect(mark.roll(s.time.tick));
+    var storage: [128]u8 = undefined;
+    var w = std.Io.Writer.fixed(&storage);
+    try history.write(&w, parties);
+    try w.writeAll("OBS1");
+    const saved = w.buffered();
+    try t.expectEqual(38, saved.len);
+    for ([_]struct { usize, u8 }{ .{ 4, 0 }, .{ 6, 0 }, .{ 10, 0 }, .{ 12, 0 }, .{ 23, 1 }, .{ 31, 1 }, .{ 32, 5 }, .{ 33, 1 } }) |change| {
+        const i, const value = change;
+        const old = saved[i];
+        saved[i] = value;
+        var decoded = passing.History{};
+        defer decoded.deinit(t.allocator);
+        var r = std.Io.Reader.fixed(saved);
+        try t.expectError(error.InvalidPassingHistory, decoded.read(t.allocator, &r, parties, &s.buildings, s.time.tick));
+        saved[i] = old;
+    }
+    var decoded = passing.History{};
+    defer decoded.deinit(t.allocator);
+    var r = std.Io.Reader.fixed(saved);
+    try decoded.read(t.allocator, &r, parties, &s.buildings, s.time.tick);
+    try t.expectEqualStrings("OBS1", try r.peek(4));
+    var older = passing.History{};
+    defer older.deinit(t.allocator);
+    try older.read(t.allocator, &r, parties, &s.buildings, s.time.tick);
+    try t.expectEqual(4, r.bufferedLen());
+}
+
+test "open-operate a favorite follows the longest watch per member and survives a leader change" {
+    var p = try operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const index = s.visits.parties.items.len;
+    try admitFamily(s);
+    const group = &s.visits.parties.items[index];
+    const id = group.id;
+    const glances = &s.visits.glances;
+    const a = s.allocator;
+    const child = group.members[2].handle;
+    try t.expectEqual(0, try glances.credit(a, group, 1, 5, 7));
+    try t.expectEqual(null, glances.favorite(group, 0));
+    try t.expectEqual(3, try glances.credit(a, group, 1, 1, 3));
+    try t.expect(glances.seen(group, 0, 1) and !glances.seen(group, 2, 1));
+    try t.expectEqual(0, glances.count(group, 2));
+    try t.expectEqual(5, try glances.credit(a, group, 2, 6, 5));
+    // The adult has a six-second tie. The child saw only species 2.
+    try t.expectEqual(1, glances.favorite(group, 0).?);
+    try t.expectEqual(2, glances.favorite(group, 2).?);
+    try t.expectEqual(0, try glances.credit(a, group, 2, 1, 1));
+    try t.expectEqual(2, glances.favorite(group, 0).?);
+    try p.restart();
+    const before = s.visits.party(id).?;
+    try t.expectEqual(2, glances.favorite(before, 0).?);
+    try t.expectEqual(2, glances.count(before, 0));
+    try s.submit(.{ .remove = before.leader() });
+    const after = s.visits.party(id).?;
+    try t.expectEqual(1, glances.favorite(after, 0).?);
+    try t.expectEqual(2, glances.favorite(after, after.idAt(child).?).?);
+    try t.expectEqual(1, glances.count(after, after.idAt(child).?));
+    try t.expectEqual(2, try glances.credit(a, after, 1, 1, 2));
+    try t.expectEqual(2, glances.count(after, after.idAt(child).?));
+    try p.restart();
+    try t.expectEqual(2, glances.count(s.visits.party(id).?, 1));
+}

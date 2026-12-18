@@ -241,7 +241,7 @@ test "an urgent family detour resumes the original service at its new door" {
     const at = s.visits.loads.items[s.buildings.index(6).?].door;
     p.goal = .{ .lot = 6, .cell = at, .service = .hunger };
     p.members[1].row(&s.visitors)[g.BLADDER] = 0.97;
-    const stop = decisions.detour(s, p).?;
+    const stop = (try decisions.detour(s, p)).?;
     try t.expectEqual(.bladder, stop.service);
     p.interrupted = p.goal;
     p.goal = stop;
