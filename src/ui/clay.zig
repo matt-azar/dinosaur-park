@@ -16,6 +16,16 @@ pub const Rect = extern struct {
     }
 };
 
+const max_children = 256;
+comptime {
+    std.debug.assert(@sizeOf(Rect) == 16 and @alignOf(Rect) == 4);
+    for (.{ "x", "y", "w", "h" }, 0..) |field, i| {
+        std.debug.assert(@FieldType(Rect, field) == f32 and @offsetOf(Rect, field) == i * 4);
+    }
+    std.debug.assert(@sizeOf(Align) == @sizeOf(c_int));
+    std.debug.assert(@backingInt(Align.start) == 0 and @backingInt(Align.end) == 1 and @backingInt(Align.center) == 2);
+}
+
 extern fn dp_clay_flow(parent: *const Rect, vertical: c_int, ax: Align, ay: Align, gap: u16, count: c_int, sizes: [*]const f32, cross: f32, out: [*]Rect) c_int;
 
 /// Positive lengths are fixed. Zero shares the free space. A negative
@@ -75,7 +85,7 @@ pub fn wrap(parent: Rect, gap: u16, height: f32, widths: []const f32, first: usi
     while (start < widths.len) : (rows += 1) {
         var end = start + 1;
         var used = widths[start];
-        while (end < widths.len and end - start < 256 and used + spacing + widths[end] <= parent.w) : (end += 1) {
+        while (end < widths.len and end - start < max_children and used + spacing + widths[end] <= parent.w) : (end += 1) {
             used += spacing + widths[end];
         }
         if (rows >= first and rows - first < visible) {
@@ -95,4 +105,14 @@ test "wrapped tile groups center partial rows and hide offscreen actions" {
     try std.testing.expectEqual(0, boxes[1].w);
     try std.testing.expectEqual(54.5, boxes[2].x);
     try std.testing.expectEqual(86, boxes[3].y);
+}
+
+test "Clay supports 256 children and wraps the next child" {
+    const parent: Rect = .{ .w = 512, .h = 8 };
+    const sizes: [max_children + 1]f32 = @splat(1);
+    var boxes: [sizes.len]Rect = undefined;
+    try std.testing.expectEqual(0, dp_clay_flow(&parent, 0, .start, .center, 0, sizes.len, &sizes, -1, &boxes));
+    try std.testing.expectEqual(2, wrap(parent, 0, 4, &sizes, 0, 2, &boxes));
+    try std.testing.expectEqual(383, boxes[255].x);
+    try std.testing.expectEqual(4, boxes[256].y);
 }

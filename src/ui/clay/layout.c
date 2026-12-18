@@ -1,6 +1,14 @@
 #define CLAY_DISABLE_SIMD
 #define CLAY_IMPLEMENTATION
 #include "clay.h"
+#include <stddef.h>
+
+_Static_assert(sizeof(Clay_BoundingBox) == 16 && _Alignof(Clay_BoundingBox) == 4, "Rect layout");
+_Static_assert(offsetof(Clay_BoundingBox, x) == 0 && offsetof(Clay_BoundingBox, y) == 4 &&
+               offsetof(Clay_BoundingBox, width) == 8 && offsetof(Clay_BoundingBox, height) == 12, "Rect fields");
+_Static_assert(CLAY_ALIGN_X_LEFT == 0 && CLAY_ALIGN_Y_TOP == 0 &&
+               CLAY_ALIGN_X_RIGHT == 1 && CLAY_ALIGN_Y_BOTTOM == 1 &&
+               CLAY_ALIGN_X_CENTER == 2 && CLAY_ALIGN_Y_CENTER == 2, "Align values");
 
 // One arena for the interface thread. Each group has its own local IDs,
 // so a change of screen cannot retain pointers to Zig stack storage.
