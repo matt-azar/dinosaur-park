@@ -208,7 +208,8 @@
     "src/tests/interiors_test.zig",
     "data/rooms.zig",
     "src/ui/management/staff_parity_test.zig",
-    "src/ui/management/roster_routes.zig"
+    "src/ui/management/roster_routes.zig",
+    "src/presentation/room_displays.zig"
   ],
   "risk": "graphics",
   "next": "Check the landscape changes against the twelve original surveys, tree silhouettes, sound mix, staff route recovery and sustained reserve behavior. Complete all twelve journeys.",
