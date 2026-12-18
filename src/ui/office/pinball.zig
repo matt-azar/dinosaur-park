@@ -635,7 +635,7 @@ test "win-retry pointer and keyboard hold both flippers, focus loss pauses them 
         try t.expectEqual(action, keyboard.key(code, &g).?);
         g.act(keyboard.key(code, &g).?);
         ui.pressed = .{ .pin = action };
-        const input = keyboard.held(&ui);
+        const input = keyboard.held(&ui, null);
         try t.expectEqual(i == 0, input.left);
         try t.expectEqual(i == 1, input.right);
         for (0..48) |_| g.advance(dt, input);
@@ -652,11 +652,33 @@ test "win-retry pointer and keyboard hold both flippers, focus loss pauses them 
         try t.expectEqual(position, g.balls[0].p);
         g.act(.pause);
         ui.pressed = null;
-        g.advance(17 * dt, keyboard.held(&ui));
+        g.advance(17 * dt, keyboard.held(&ui, null));
         try t.expectEqual(resting, g.bats[i].angle);
         for (0..3) |_| g.nudge();
         try t.expect(g.tilted);
         g.advance(8 * dt, input);
         try t.expectEqual(resting, g.bats[i].angle);
+    }
+}
+
+test "pinball replays hold the launcher and either bat until the matching release" {
+    const t = std.testing;
+    const keyboard = @import("pinball_table.zig");
+    const Bot = @import("../../presentation/input_bot.zig").Bot;
+    const sdl = @import("../../presentation/rendering/gpu.zig").sdl;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    var bot = try Bot.parse(arena.allocator(), "0:Space+;0:Z+;0.5:Space-;0.5:/+;1:Z-;1.5:/-");
+    const ui = @import("../hud/hud.zig").Ui{};
+    var g = Game{};
+    var event: sdl.SDL_Event = undefined;
+    for ([_]Input{ .{ .launch = true, .left = true }, .{ .left = true, .right = true }, .{ .right = true }, .{} }, 0..) |expected, index| {
+        bot.tick(index * std.time.ns_per_s / 2, .{ 1024, 640 });
+        while (bot.poll(&event) == .event) {}
+        const input = keyboard.held(&ui, &bot);
+        try t.expectEqual(expected, input);
+        for (0..48) |_| g.advance(dt, input);
+        try t.expectEqual(if (expected.left) raised else resting, g.bats[0].angle);
+        try t.expectEqual(if (expected.right) raised else resting, g.bats[1].angle);
     }
 }

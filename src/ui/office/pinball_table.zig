@@ -38,16 +38,19 @@ pub fn key(code: u32, g: *const Game) ?Action {
         else => null,
     };
 }
-fn down(code: u32) bool {
+const InputBot = @import("../../presentation/input_bot.zig").Bot;
+
+fn down(code: u32, bot: ?*const InputBot) bool {
+    if (bot) |replay| if (replay.held(code)) return true;
     const scan = sdl.SDL_GetScancodeFromKey(code, null);
     return scan != sdl.SDL_SCANCODE_UNKNOWN and sdl.SDL_GetKeyboardState(null)[@intCast(scan)];
 }
-pub fn held(ui: *const hud.Ui) rules.Input {
+pub fn held(ui: *const hud.Ui, bot: ?*const InputBot) rules.Input {
     const press = if (ui.pressed) |act| if (act == .pin) act.pin else null else null;
     return .{
-        .left = press == .left or down(sdl.SDLK_LEFT) or down(sdl.SDLK_Z) or down(sdl.SDLK_LSHIFT),
-        .right = press == .right or down(sdl.SDLK_RIGHT) or down('/') or down(sdl.SDLK_RSHIFT),
-        .launch = press == .launch or down(sdl.SDLK_SPACE) or down(sdl.SDLK_DOWN),
+        .left = press == .left or down(sdl.SDLK_LEFT, bot) or down(sdl.SDLK_Z, bot) or down(sdl.SDLK_LSHIFT, bot),
+        .right = press == .right or down(sdl.SDLK_RIGHT, bot) or down('/', bot) or down(sdl.SDLK_RSHIFT, bot),
+        .launch = press == .launch or down(sdl.SDLK_SPACE, bot) or down(sdl.SDLK_DOWN, bot),
     };
 }
 

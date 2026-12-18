@@ -77,6 +77,7 @@ test {
     _ = @import("../ui/hud/overlay.zig");
     _ = @import("../ui/hud/overlay_shapes.zig");
     _ = @import("../ui/office/office.zig");
+    _ = @import("../ui/office/pinball.zig");
     _ = @import("../ui/management/accounts.zig");
     _ = @import("../ui/management/advice.zig");
     _ = @import("../ui/management/animal_card.zig");

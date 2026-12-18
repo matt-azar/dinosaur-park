@@ -3194,7 +3194,7 @@ pub const Scene = struct {
             const g = &self.ui.pinball;
             if (self.ui.menu == null and !self.ui.desktop.start and !self.ui.show_awards) {
                 const phase = g.phase;
-                g.advance(dt, @import("ui/office/pinball_table.zig").held(&self.ui));
+                g.advance(dt, @import("ui/office/pinball_table.zig").held(&self.ui, if (self.bot) |*bot| bot else null));
                 if (g.sound) |fx| self.audio.ui(switch (fx) {
                     .fire => .open,
                     .flipper => .click,
