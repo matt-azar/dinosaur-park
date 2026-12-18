@@ -1,0 +1,43 @@
+# Frame cost and guest searches
+
+Dinosaur Park v0.4.0-beta.1+g845ace43, Zig 0.17.1. See the [coordination record](../handoffs/item-147.md) and the [dellpc hardware report](../handoffs/comparison/frame-cost.md). The release objective is a 3× increase in presented frames per second over e3364627 with identical quality and simulation settings. Compare 6289f05e separately to isolate the later changes. The historical builds also differ in gameplay. Use controlled builds for attribution.
+
+## Measuring frames
+
+Use the [live population saves and benchmark procedure](standalone.md#live-populations), one process per camera in the foreground, on the physical display. Use ReleaseFast, four workers, 4× play speed, four seconds of warm-up and twelve timed seconds, 932 × 1005. Use the same checkpoint files, model pack, power mode and driver on both sides. Record actual settings, including the negotiated presentation mode. Start with High on dellpc, repeat on Ultra and use Low on mjapc when authorized. Alternate process order between pairs. Include a reserve and a park, each from overview and on foot.
+
+For packaged builds, use the [installed game harness](standalone.md#run-an-installed-linux-build) with the window size above. It verifies the individual logs and frame CSVs. Compare each preset separately using the [paired report](../../tools/standalone/pacing/frames.py).
+
+```sh
+python3 tools/standalone/pacing/frames.py \
+    --before old-1/summary.csv old-2/summary.csv \
+    --after new-1/summary.csv new-2/summary.csv
+python3 tools/standalone/pacing/test_frames.py
+```
+
+The report checks the device, camera, preset, size, presentation, clock, workers, durations, save hashes and one binary per side. Check the pack hashes separately. Each row gives the ratio of median FPS values including the final GPU drain, the median 1% low, median p99 in milliseconds and total dropped ticks. Examine dropped ticks and the original frame files before accepting a gain. A slower simulation or a different camera route can make the FPS misleading.
+
+## Guest pathfinding
+
+On a graph with 3,465 paved cells, 603 trees fit in 4,188,134 bytes. Each row uses two bytes per node, including an unreachable sentinel. A hit selects the existing row without copying or modifying the BFS queue. The predecessor direction is the edge actually taken by the original search. Equal-length choices therefore survive a cache hit. A cell or fence revision, version, size or map change discards every row when rebuilding the graph. Graphs with over 16,383 paved cells, fewer than 63, or no room for the allocation keep the original search. Staff always use their own edge rules.
+
+The 1,000-guest park started at tick 4,196. After 240 warm-up ticks, the following 720 ticks issued 4,660 valid guest searches after consecutive repeats were excluded. A 512-row FIFO trial reused 3,157. The bounded clock policy reused 3,663 (78.6%) and expanded 3,454,605 guest nodes. Replaying the same graph and all 4,823 timed calls, including staff and repeat origins, gave identical reachability, distances and predecessor choices across 16,711,695 destination checks. All 16,674 sampled complete paths agreed.
+
+### Whole simulation
+
+The following isolates the route cache on 6289f05e. The fixture writer came from 5ba088be. On a shared Linux VM with a four-CPU quota, each result is the median across seven alternating ReleaseFast process pairs. The headless benchmark uses 240 warm-up and 720 timed ticks per run, four workers, and the same checkpoint on both sides. A reserve has no guests. Its timing provides a control for unrelated variation.
+
+| Scene | Mean tick before → after, ms | Speedup | p99 before → after, ms |
+| --- | ---: | ---: | ---: |
+| Park | 1.142 → 0.968 | 1.18× | 4.378 → 3.785 |
+| Park walk | 1.175 → 0.994 | 1.18× | 3.965 → 3.662 |
+| Reserve | 1.097 → 1.128 | 0.97× | 5.053 → 3.878 |
+| Reserve walk | 1.508 → 1.690 | 0.89× | 6.008 → 5.985 |
+
+Peak park RSS rose about 4 MiB. The park had three ticks over 33 ms across the cached runs and zero in the control. The reserve had eight and fourteen respectively. The longest reserve interruption was 433 ms. Check frame tails on dedicated hardware. All 56 runs and eight additional single-worker controls agreed on a single final digest per workload. An uninterrupted 960-tick control and a cached 480 + 480 tick restart with different worker counts produced identical saves for each island.
+
+## Graphics checks
+
+All 295,270 source dinosaur vertices across twelve rigs have four nonzero weights. Preserve all four weights and their order. The desktop renderer packs the three rows used by position and normal as full floats. The storage stride drops from 64 to 48 bytes per joint, including translation. WebGL retains the four-column texture format. The depth stage shares the pose code, passes six varying inputs instead of fifteen, and drops the inverse normal transform. Tree cutouts, shadow-map sizes, bias, sample positions and all nine weighted High and Ultra comparisons remain unchanged. Fixed indices remove two dynamic loops from the compiled receiver shader.
+
+On the 6289f05e source, compare the original shaders, the palette and depth stage alone, and both plus the filter change. The seven corresponding offscreen Vulkan reserve PNGs are byte-identical at 932 × 1005. These include Low, High and Ultra, a close tyrannosaur view and a five-tick advance. The High overview retains 2,262 visible instances, 2,798,544 model triangles and a 3,072-pixel shadow map. Ultra retains 3,298,284 triangles and a 4,096-pixel map. These comparisons use the software rasterizer for image verification. Only the hardware runs can establish the effect on desktop FPS.

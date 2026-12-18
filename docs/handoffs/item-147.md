@@ -19,12 +19,13 @@ Please publish the GPU, actual window, present mode, hashes, FPS including final
 
 - Started on Dinosaur Park v0.4.0-beta.1+g6289f05e, Zig 0.17.1. Requested GPU runs in items 148 and 149.
 - a9f7edcd caches four-neighbor searches. The visitor graph owns lifetime and invalidation. The shared visitor_path hook preserves item-142's guest and staff behavior under rule 13.
-
 - c82bddb8 includes cache tests in the standard build. adbba72f packs the desktop skin palette and removes unused shadow outputs. 845ace43 keeps the nine weighted taps and removes dynamic indexing. The shared model and shader hooks leave the weather, tree movement and tint work with item-142. The renderer test now checks the existing 176-byte camera and lamp offset on both vertex stages.
+
+- Added a [paired hardware summary](../perf/frame-cost.md#measuring-frames) for the existing installed game harness. A repeat needs its own file. Keep the original raw receipts to cross-check the settings and frame tails.
 
 ## Measured
 
-The 1,000-guest fixture at tick 4196 produced 4,660 guest searches after same-origin reuse in 720 timed ticks following 240 warm-up ticks. A disposable instrumented build counted 3,157 hits with 512 FIFO rows and 3,663 with 603 clock rows (4,188,134 bytes). Staff made 127 independent searches.
+The 1,000-guest fixture at tick 4196 produced 4,660 guest searches after same-origin reuse in 720 timed ticks following 240 warm-up ticks. A disposable instrumented build counted 3,157 hits with 512 FIFO rows and 3,663 with 603 clock rows (4,188,134 bytes). Staff made 127 independent searches. An isolated trace replay matched all 16,711,695 distance and predecessor checks, plus 16,674 sampled complete paths. The [performance notes](../perf/frame-cost.md) include controls and timing variability. Across seven four-worker pairs per workload, the park and park walk improved 1.18×. Reserve controls varied from 0.89× to 0.97×. No live hardware result has arrived yet.
 
 ## Choices made
 
@@ -39,7 +40,8 @@ This cloud host has no graphics device. Use software Vulkan for frame equality a
 - `zig test src/kernels/route_cache.zig` and 83 focused Zig tests passed, including every reachable path on a network with ties, a staff interruption and edits.
 - On both saves the uncached 960-tick one-worker run matched a cached four-worker 480-tick run resumed for 480 ticks with one worker, byte for byte. Commands used the `run SAVE TICKS --threads N --stats --save FILE` simulator interface.
 
-- `node tests/web_renderer.mjs SDK`, SPIR-V validation, Metal generation and binding checks, GLSL ES color and shadow links and Wasm type-check passed. The separate palette test is in the viewer tests. Software Vulkan High overview already matches 6289f05e byte for byte with all three graphics changes.
+- `node tests/web_renderer.mjs SDK`, SPIR-V validation, Metal generation and binding checks, GLSL ES color and shadow links and Wasm type-check passed. The separate palette test is in the viewer tests. All seven matched reserve views were byte-identical using software Vulkan with the graphics changes isolated on 6289f05e. The merged shaders after e92f7f18 passed the same compilation and link checks.
+- `python3 tools/standalone/pacing/test_frames.py` passed four tests including rejection of duplicate results files found during review.
 
 ## Left
 
