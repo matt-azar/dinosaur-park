@@ -145,7 +145,22 @@ pub const State = struct {
     fn front(self: *State, c: hud.Canvas, live: bool) !void {
         if (!live) {
             const side = @min(c.width * 0.37, c.height * 0.64);
-            try c.picture(c.width * 0.69 - side / 2, (c.height - side) / 2, side, "dino_triceratops");
+            // The atlas stand-in has no skinned geometry to cast a shadow.
+            // Ground the feet with a soft, low oval on the studio floor.
+            const x = c.width * 0.69;
+            const y = c.height / 2;
+            const cx = x + side * 0.055;
+            const cy = y + side * 0.256;
+            const first = c.mesh.vertices.items.len;
+            var last = [2]f32{ cx + side * 0.32, cy };
+            for (1..25) |i| {
+                const angle = @as(f32, @floatFromInt(i)) * (2 * std.math.pi / 24.0);
+                const next = [2]f32{ cx + side * 0.32 * @cos(angle), cy + side * 0.05 * @sin(angle) };
+                try c.tri(.{ cx, cy }, last, next, 0x040b07);
+                last = next;
+            }
+            for (c.mesh.vertices.items[first..], 0..) |*v, i| v.normal = .{ if (i % 3 == 0) 0.72 else 0, 0, -1 };
+            try c.picture(x - side / 2, y - side / 2, side, "dino_triceratops");
         }
         // One gradient across the left of the stage, using interpolated
         // per-vertex opacity. The fading edge reaches 60% of the screen.
@@ -290,12 +305,22 @@ fn canvas(scene: anytype) hud.Canvas {
     return .{ .ui = ui, .mesh = &scene.mesh, .width = w / ui.scale, .height = h / ui.scale };
 }
 
+fn stillStage(aspect: f32) gpu.Camera {
+    // Use the level exhibit camera even when the model pack is missing.
+    // A map orbit exposes the far edge of the floor and the outdoor haze.
+    const orbit = Orbit{ .target = .{ 0, 2, 0 }, .distance = 16, .extent = 40, .yaw = 0, .pitch = 0.07, .vertical_fov = 38 };
+    var view = orbit.camera(aspect);
+    view.fog_start = view.fog_end;
+    view.sky = .{ 0.06, 0.14, 0.13 };
+    return view;
+}
+
 fn submit(scene: anytype, cam: ?gpu.Camera) !void {
-    const backdrop = Orbit{ .target = .{ 0, 50, 0 }, .distance = 10, .extent = 40 };
+    const aspect = @as(f32, @floatFromInt(scene.width)) / @as(f32, @floatFromInt(scene.height));
     const prior = scene.renderer.models;
     defer scene.renderer.models = prior;
     if (cam == null) scene.renderer.models = null;
-    try scene.renderer.draw(scene.mesh.vertices.items, cam orelse backdrop.camera(1), 0, &scene.ui.settings);
+    try scene.renderer.draw(scene.mesh.vertices.items, cam orelse stillStage(aspect), 0, &scene.ui.settings);
 }
 
 pub fn loading(scene: anytype, progress: f32, comptime message: Text) !void {
@@ -316,6 +341,16 @@ pub fn loadingAt(scene: anytype, now: u64, progress: f32, message: Text) !void {
     try font.quad(c.mesh, c.width, c.height, .{ plate.x, plate.y, w, h }, art, 0xffffff);
     try tips.draw(c, scene.lobby.clock, now, progress, message);
     try submit(scene, null);
+}
+
+test "title fallback keeps a level studio horizon and no outdoor haze" {
+    for ([_]f32{ 1, 1.6, 16.0 / 9.0, 21.0 / 9.0 }) |aspect| {
+        const view = stillStage(aspect);
+        try std.testing.expectEqual(view.fog_end, view.fog_start);
+        try std.testing.expect(view.eye[1] > 0 and view.eye[1] < 4);
+        try std.testing.expectEqual(0, view.mvp[1]);
+        try std.testing.expectEqual(0, view.mvp[3]);
+    }
 }
 
 test {
