@@ -13,7 +13,10 @@
     "tools/environment/simplify.py",
     "tools/standalone/art/scenery_lods.py",
     "src/presentation/distant_scenery.zig",
-    "docs/perf/standalone.md"
+    "docs/perf/standalone.md",
+    "src/presentation/models.zig",
+    "src/presentation/rendering/model_gpu.zig",
+    "src/web/gpu.zig"
   ],
   "risk": "graphics"
 }
