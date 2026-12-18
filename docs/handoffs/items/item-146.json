@@ -13,7 +13,13 @@
   "paths": [
     "docs/perf/maintenance-routing.md",
     "tools/standalone/pacing/routes.sh",
-    "tools/standalone/pacing/trucks.py"
+    "tools/standalone/pacing/trucks.py",
+    "tools/standalone/pacing/truck_clearance.zig"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Cross-check the planner on a clearance grid, compare LLVM replays and time the live Low viewer.",
+  "checkpoint": {
+    "revision": "71eda4a07799644fea657d9b99b5ae3a0142cf8d",
+    "checks": "Single-thread Showcase smoke replay, matching paths and end digests with all four planners. Focused routing and driving suite passed at d54316e0."
+  }
 }
