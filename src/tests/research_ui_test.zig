@@ -229,3 +229,72 @@ test "research-story dismissing Dave and Paula's welcome leaves placement inacti
     try t.expectEqual(0, s.buildings.rows.items.len);
     try t.expectEqual(250000, s.economy.?.cash);
 }
+
+test "research-story the secret appears in the menu and office, announces once and survives a different park" {
+    const t = std.testing;
+    const records = @import("../game/progression/achievements.zig");
+    const hud = @import("../ui/hud/hud.zig");
+    const lists = @import("../ui/management/scenario.zig");
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var day: u32 = 0;
+    for (0..3) |i| {
+        const p = try @import("../game/research/program_test.zig").Park.init();
+        defer park.world.shutdown();
+        var session = @import("../presentation/platform/session.zig").Session{ .source = p.bytes, .world = p.sim };
+        defer session.deinit();
+        const s = &session.world;
+        var scene = @import("../view.zig").Scene{
+            .active = true,
+            .world = s,
+            .session = &session,
+            .window = null,
+            .io = t.io,
+            .orbit = @import("../presentation/rendering/camera.zig").Orbit.home(s, 256),
+            .renderer = undefined,
+            .width = 1280,
+            .height = 720,
+            .profile = tmp.dir,
+            .records_active = true,
+            .mesh = @import("../presentation/rendering/mesh.zig").Mesh.init(t.allocator),
+        };
+        defer scene.mesh.deinit();
+        const ui = &scene.ui;
+        ui.awards = try records.State.load(t.allocator, t.io, tmp.dir);
+        try t.expectEqual(day, ui.awards.earned(.moby));
+        const c = hud.Canvas{ .mesh = &scene.mesh, .width = 1280, .height = 720, .ui = ui };
+        ui.challenge.page = .achievements;
+        ui.scroll = records.catalog.len - 8;
+        for (0..5) |_| ui.challenge.shift(true);
+        if (i == 0) {
+            ui.browser.park = 111;
+            try @import("../ui/management/filing.zig").sandboxCopy(&scene);
+            try t.expectEqual(.sandbox, s.progress.mode);
+        }
+        for ([_]bool{ false, true }) |desk| {
+            ui.at_desk = desk;
+            ui.used = 0;
+            scene.mesh.clear();
+            try lists.browse(c);
+            try t.expect(scene.mesh.vertices.items.len > 300);
+        }
+        if (i == 0 or i == 1) s.story.flags.beaten = true;
+        scene.updateAwards();
+        if (i == 1) {
+            try t.expectEqualStrings("The White Whale", ui.news.medal.?);
+            try t.expectEqual(4, ui.news.medal_time);
+            day = ui.awards.earned(.moby);
+            try t.expect(day > 0);
+            ui.news.advance(4);
+        }
+        const count: usize = if (i == 0) 0 else 1;
+        try t.expectEqual(count, ui.awards.count());
+        try t.expectEqual(0, ui.news.medal_time);
+        try t.expectEqual(day, ui.awards.earned(.moby));
+        s.time.tick += 15;
+        scene.updateAwards();
+        try t.expectEqual(0, ui.news.medal_time);
+        try t.expectEqual(count, ui.awards.count());
+        try t.expectEqual(day, ui.awards.earned(.moby));
+    }
+}

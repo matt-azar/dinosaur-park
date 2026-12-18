@@ -206,6 +206,13 @@ fn earnedDate(c: Canvas, days: u32, right: f32, y: f32, size: f32, color: u32) !
     return width + 8;
 }
 
+// Both the title and office lists mask the same secret until the
+// profile records its date. Keep the original wording in both places.
+fn displayMedal(item: records.Medal, days: u32) records.Medal {
+    if (days != 0 or item.id != .moby) return item;
+    return .{ .id = .moby, .title = "???", .text = "A secret. Find out how to earn it." };
+}
+
 fn achievements(c: Canvas, b: frame.Body) !void {
     const first = try b.scroll(c, records.catalog.len, 8);
     var buf: [80]u8 = undefined;
@@ -216,15 +223,16 @@ fn achievements(c: Canvas, b: frame.Body) !void {
     for (records.catalog[first..@min(records.catalog.len, first + 8)], 0..) |item, i| {
         const top = items[i].y;
         const days = c.ui.awards.earned(item.id);
+        const shown = displayMedal(item, days);
         const hidden = days == 0 and item.id == .moby;
         try c.box(b.x + 2, top + 10, 22, 22, 11, if (days > 0) 0x8c661f else 0x8c917f);
         try c.box(b.x + 4, top + 12, 18, 18, 9, if (days > 0) 0xfac75c else frame.paper);
         if (days > 0) try c.box(b.x + 8, top + 16, 10, 10, 5, 0xffe699);
         if (hidden) try c.centered(b.x, top + 15, 26, "?", 10, frame.dim);
-        const name = if (hidden) "Secret achievement" else item.title;
+        const name = shown.title;
         const date = try earnedDate(c, days, b.x + items[i].w, top + 5, 10, frame.dim);
         try c.line(b.x + 36, top + 5, items[i].w - 36 - date, name, 11.5, if (days > 0) amber else frame.ink);
-        const text = if (hidden) "Discover this achievement in the park." else item.text;
+        const text = shown.text;
         try c.line(b.x + 36, top + 27, items[i].w - 36, text, 10.5, frame.dim);
     }
 }
@@ -377,6 +385,7 @@ fn medals(c: Canvas, x: f32, y: f32, width: f32) !void {
     for (records.catalog[start..@min(records.catalog.len, start + 7)], 0..) |item, i| {
         const top = y + f(i) * 58;
         const days = c.ui.awards.earned(item.id);
+        const shown = displayMedal(item, days);
         const hidden = days == 0 and item.id == .moby;
         const color: u32 = if (days == 0) 0xb5a88d else amber;
         try c.rect(x, top + 55, width, 1, rule);
@@ -384,13 +393,13 @@ fn medals(c: Canvas, x: f32, y: f32, width: f32) !void {
         try c.box(x + 7, top + 13, 27, 27, 13, if (days == 0) 0xddd1b5 else 0xf6bf5b);
         try c.centered(x + 4, top + 20, 33, if (hidden) "?" else if (days == 0) "-" else "★", 14, ink);
         const date = try earnedDate(c, days, x + width - 5, top + 11, 12, green);
-        try c.titleLine(x + 49, top + 6, width - 54 - date, if (hidden) "Secret achievement" else item.title, 16, dark);
-        const text = if (hidden) "Discover this achievement in the park." else item.text;
+        try c.titleLine(x + 49, top + 6, width - 54 - date, shown.title, 16, dark);
+        const text = shown.text;
         try c.line(x + 49, top + 31, width - 54, text, 12, ink);
     }
 }
-// Keep loan principal separate from negative cash. The exercise checks
-// the latter against the limit, so borrowing for repairs is still allowed.
+// Scored exercises use fixed funds. Only the current negative cash
+// balance matters for this loss condition, including in older saves.
 fn lossConditions(buf: []u8, def: levels.Definition) !Text {
     var cash: [28]u8 = undefined;
     var loss: [52]u8 = undefined;
@@ -617,5 +626,17 @@ test "challenge cards expose the full custom title and lesson in their own colum
         ui.mouse = .{ x, 16 };
         _ = try card(c, b, 0, &def, null, true);
         try t.expectEqualStrings(label, ui.tip[0..ui.tip_len]);
+    }
+}
+
+test "research-story both achievement lists keep the secret until its first award date" {
+    const t = std.testing;
+    for (records.catalog) |item| {
+        const hidden = displayMedal(item, 0);
+        if (item.id == .moby) {
+            try t.expectEqualStrings("???", hidden.title);
+            try t.expectEqualStrings("A secret. Find out how to earn it.", hidden.text);
+        } else try t.expectEqualDeep(item, hidden);
+        try t.expectEqualDeep(item, displayMedal(item, 20400));
     }
 }

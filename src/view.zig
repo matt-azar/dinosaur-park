@@ -322,7 +322,7 @@ pub const Scene = struct {
         self.last_survey = null;
     }
 
-    fn updateAwards(self: *Scene) void {
+    pub fn updateAwards(self: *Scene) void {
         if (!self.records_active or self.profile == null or self.world.catalog == null) return;
         const w = self.world;
         const tick = w.time.tick / 15;

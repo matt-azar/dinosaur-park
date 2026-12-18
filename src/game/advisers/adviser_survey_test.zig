@@ -135,6 +135,25 @@ test "research-story concentrated thirst, fatigue and medical access carry a bui
     s.buildings.rows.items[s.buildings.index(seats).?].broken = false;
     const served = survey(s, &summary);
     try t.expect(known(&served, 257) == null and known(&served, 259) == null);
+    const medical = @import("../staff/dispatch_medical.zig");
+    try p.place("first_aid");
+    const clinic = &s.buildings.rows.items[s.buildings.index(try line(s, "first_aid")).?];
+    clinic.site = .{ .x = 118, .z = 118 };
+    const h = s.visits.parties.items[0].members[0].handle;
+    try t.expect(try medical.emergency(s, h, .fall));
+    try t.expectEqual(.fall, s.ops.cases.rows.items[0].visit.cause);
+    try t.expect(medical.distanceSquared(s, clinic.*, pos.x, pos.z) > 180 * 180);
+    try t.expectEqual(1, known(&survey(s, &summary), 260).?.priority);
+    summary.thoughts[@backingInt(@as(Thought, .no_help))] = 2;
+    const urgent = known(&survey(s, &summary), 260).?;
+    try t.expectEqual(2, urgent.priority);
+    try t.expectEqual(thirsty.target, urgent.target);
+    clinic.site = .{ .x = 57, .z = 29 };
+    try t.expect(known(&survey(s, &summary), 260) == null);
+    clinic.broken = true;
+    try t.expect(known(&survey(s, &summary), 260) != null);
+    try p.place("helipad");
+    try t.expect(known(&survey(s, &summary), 260) == null);
 }
 
 test "research-story losing streak, two cheap shop items and an expensive entrance change one price at a time" {
@@ -345,6 +364,43 @@ test "research-story vacant posts, missed buses and a full lodge switch between 
     const slow = known(&advice.list(s, .dave), 300) orelse return error.MissingDepot;
     try t.expectEqual(try records.typeIndex(s.catalog.?.data(), "bus_depot"), slow.action.build);
     try t.expect(s.network.stop(slow.target.id) != null);
+    {
+        const routes = s.network.lines;
+        const stops = routes[0].stops;
+        const HZ = @import("../../integration/clock.zig").HZ;
+        // Same two stops in opposite orders. A slow observed departure
+        // changes the longer gap and with it the recommended map target.
+        var lines = [_]@import("../vehicles/bus_map.zig").Line{ routes[0], routes[0] };
+        lines[0].id = 10;
+        lines[0].lap = 40;
+        lines[0].buses = 1;
+        lines[0].times = &.{ 0, 20 };
+        lines[1].id = 11;
+        lines[1].lap = 50;
+        lines[1].buses = 1;
+        lines[1].stops = &.{ stops[1], stops[0] };
+        lines[1].times = &.{ 0, 25 };
+        s.network.lines = &lines;
+        defer s.network.lines = routes;
+        var stats = Summary{ .count = 50 };
+        stats.thoughts[@backingInt(@as(Thought, .bus_slow))] = 5;
+        const serve = @import("adviser_services.zig");
+        var offers = advice.List{ .role = .dave, .state = &s.advisers, .tick = s.time.tick };
+        serve.transit(s, &offers, &stats, &bill);
+        try t.expectEqual(stops[0], known(&offers, 300).?.target.id);
+        try includes(known(&offers, 300).?.line.text(), "50 seconds");
+        s.visits.transit.depart(s.allocator, 31, 0, lines[0], stops[0], stops[1], 1);
+        s.visits.transit.depart(s.allocator, 31, 0, lines[0], stops[1], stops[0], 1 + 100 * HZ);
+        offers.len = 0;
+        serve.transit(s, &offers, &stats, &bill);
+        try t.expectEqual(stops[1], known(&offers, 300).?.target.id);
+        try includes(known(&offers, 300).?.line.text(), "60 seconds");
+        lines[0].buses = 0;
+        lines[1].buses = 0;
+        offers.len = 0;
+        serve.transit(s, &offers, &stats, &bill);
+        try t.expectEqual(.staff, known(&offers, 300).?.action.panel);
+    }
     reviews(s, .bus_slow, 0);
     try t.expect(known(&advice.list(s, .dave), 300) == null);
 }
@@ -434,4 +490,89 @@ test "research-story Dave weighs the day crowd, discounted senior fare, launch f
     try t.expectEqual(market.launch_cost, offer.cost);
     _ = @import("../visitors/visitor_viewing.zig").mark(&s.visits.market.shown, @intCast(species));
     try t.expect(find(&publicity(s), .launch) == null);
+}
+
+test "research-story each adviser has independent unread badges and one day of quiet after dismissal" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const day = @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
+    try s.submit(.{ .adviser = .review });
+    const hq = advice.list(s, .dave).cards[0];
+    const lab = advice.list(s, .paula).cards[0];
+    try t.expectEqual(.headquarters, hq.issue);
+    try t.expectEqual(.lab, lab.issue);
+    try t.expectEqual(1, s.advisers.unseen(.dave));
+    try t.expectEqual(1, s.advisers.unseen(.paula));
+    try s.submit(.{ .adviser = .{ .seen = .dave } });
+    try t.expectEqual(0, s.advisers.unseen(.dave));
+    try t.expectEqual(1, s.advisers.unseen(.paula));
+    const cash = s.economy.?.cash;
+    try t.expectError(error.NoDirectAction, s.submit(.{ .adviser = .{ .accept = hq.id() } }));
+    try t.expectEqual(cash, s.economy.?.cash);
+    try s.submit(.{ .adviser = .{ .dismiss = lab.id() } });
+    try t.expectEqual(0, s.advisers.unseen(.paula));
+    try t.expectError(error.AdviceExpired, s.submit(.{ .adviser = .{ .dismiss = lab.id() } }));
+    try t.expectEqual(1, s.advisers.dismissed);
+    s.time.tick += day - 1;
+    try s.submit(.{ .adviser = .review });
+    try t.expect(advice.find(s, lab.id()) == null);
+    s.time.tick += 1;
+    try s.submit(.{ .adviser = .review });
+    try t.expectEqual(lab.id(), advice.find(s, lab.id()).?.id());
+    try t.expectEqual(1, s.advisers.unseen(.paula));
+    try t.expectEqual(0, s.advisers.unseen(.dave));
+}
+
+test "research-story Paula visits an uncomfortable animal, talks on foot, returns through a save and loses her post with the lab" {
+    const ops_test = @import("../staff/operation_test.zig");
+    const walk = @import("../staff/staff_walk.zig");
+    const adviser = @import("../staff/staff_adviser.zig");
+    const HZ = @import("../../integration/clock.zig").HZ;
+    var f = try ops_test.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try line(s, "fossil_lab");
+    const paula = s.ops.at(id, 0).?.duty.person;
+    while (s.time.tick < 3000 and s.ops.find(paula).?.duty.phase != .idle) try s.step();
+    const a = s.ops.find(paula).?;
+    try t.expectEqualStrings("paula_desk", adviser.line(&a.duty));
+    const map = &park.world.get().map;
+    const b = &s.population.?.herd;
+    for (b.kernel.d_live, 0..) |live, i| {
+        if (live != 0) b.plans[i].wild.comfort = 0.1;
+    }
+    a.duty.until = s.time.tick;
+    try adviser.tick(s, a, s.population.?.registry.get(paula).?);
+    try t.expectEqual(.inspect, a.duty.job.task);
+    try t.expectEqualStrings("paula_out", adviser.line(&a.duty));
+    const at = a.duty.job.cell;
+    const stop = s.time.tick + 170 * HZ;
+    while (s.time.tick < stop and s.ops.find(paula).?.duty.phase == .outbound) try s.step();
+    const duty = &s.ops.find(paula).?.duty;
+    try t.expectEqual(.working, duty.phase);
+    try t.expectEqual(8 * HZ, duty.until - s.time.tick);
+    const e = s.population.?.registry.read(paula).?;
+    try t.expectEqual(at, walk.cell(map, e));
+    try s.submit(.{ .owner = .{ .place = .{ .x = e.x, .z = e.z } } });
+    const who = @import("../player/interaction.zig").target(s) orelse return error.NoPaula;
+    try t.expectEqual(.adviser, who.kind);
+    try t.expectEqualStrings("Paula", who.label);
+    try s.submit(.{ .owner = .use });
+    try t.expect(!s.owner.boosted(paula, s.time.tick));
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try ops_test.resumePark(s, saved);
+    for (0..8 * HZ) |_| try s.step();
+    try t.expectEqualStrings("paula_back", adviser.line(&s.ops.find(paula).?.duty));
+    const home = s.time.tick + 170 * HZ;
+    while (s.time.tick < home and s.ops.find(paula).?.duty.phase != .idle) try s.step();
+    try t.expectEqualStrings("paula_desk", adviser.line(&s.ops.find(paula).?.duty));
+    try t.expectEqual(s.ops.find(paula).?.duty.base, walk.cell(map, s.population.?.registry.read(paula).?));
+    try ops_test.resumePark(s, saved);
+    try s.submit(.{ .demolish = id });
+    try s.step();
+    try t.expect(s.ops.find(paula) == null);
+    try t.expect(!s.population.?.registry.contains(paula));
+    try @import("../staff/operations.zig").validate(s);
 }
