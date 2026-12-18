@@ -344,7 +344,8 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     const x = right.x;
     const closed = if (world) |s| info.can_build and !s.isReserve() and !s.buildings.open and s.catalog != null and
         (s.buildings.count(s.catalog.?.data(), .entrance, s.time.tick) > 0 or @import("../../game/missions/story.zig").shut(s)) else false;
-    const extra: f32 = if (closed) 58 else 0;
+    const gate: Text = if (closed) "  (closed)" else "";
+    const extra = @ceil(c.bodyWidth(gate, Canvas.button_size));
     const trend: f32 = if (world != null and world.?.visits.rating() != null) rating_extra else 0;
     const reserve = world != null and world.?.isReserve();
     const balance = hud.dollars(&money, info.cash orelse 0);
@@ -363,7 +364,7 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     } else if (info.can_build) {
         var fields: [5]flow.Rect = undefined;
         const compact = left.w < 456 + funds + extra + trend;
-        const guests = try print(&buf, "Guests {d}{s}", .{ info.guests, if (closed) @as(Text, "  (closed)") else "" });
+        const guests = try print(&buf, "Guests {d}{s}", .{ info.guests, gate });
         const field_width = @min(funds, @max(88, left.w - 408 - extra - trend));
         flow.row(left.inset(8, 8), if (compact) 3 else 6, &.{ 34, field_width, 0, 104 + extra, 80 + trend }, &fields);
         try c.control(fields[1], balance, .{ .key = 'f' }, false);
