@@ -376,6 +376,9 @@ pub const Map = struct {
     sea: []u8, // n * n: 1 = water joined to the map's edge
     reach: []u8, // n * n: 1 = a path cell guests can walk to from the gates
     regions_dirty: bool,
+    // One bit per 8x8 block. Only valid after the region flood, which
+    // already depends on every change to BUILT or either fence layer.
+    obstacles: [64]u64 = @splat(0),
     infos: List(Info),
     cells_flat: []i32, // every region's cells, end to end
     shore_flat: List(i32),
@@ -1061,6 +1064,32 @@ pub const Map = struct {
         return !(x >= ox0 and x < ox1 and z >= oz0 and z < oz1);
     }
 
+    fn indexObstacles(self: *Map, n: usize) void {
+        if (n > self.obstacles.len * 8) return;
+        @memset(&self.obstacles, 0);
+        for (0..n) |z| {
+            const row = &self.obstacles[z / 8];
+            for (0..n) |x| {
+                const i = z * n + x;
+                // Store north and west edges with their cell. Clamp the
+                // two outermost lines to the final cell like gatherFences.
+                if (self.flags[i] & BUILT != 0 or self.fence_h[i] != FENCE_NONE or self.fence_v[i + z] != FENCE_NONE or
+                    (z == n - 1 and self.fence_h[i + n] != FENCE_NONE) or (x == n - 1 and self.fence_v[i + z + 1] != FENCE_NONE))
+                    row.* |= @as(u64, 1) << @intCast(x / 8);
+            }
+        }
+    }
+
+    inline fn mayHit(self: *const Map, x0: i64, z0: i64, x1: i64, z1: i64) bool {
+        if (self.regions_dirty or self.n > self.obstacles.len * 8) return true;
+        const all = ~@as(u64, 0);
+        const mask = (all << @intCast(x0 >> 3)) & (all >> @intCast(63 - (x1 >> 3)));
+        for (self.obstacles[@intCast(z0 >> 3)..@intCast((z1 >> 3) + 1)]) |row| {
+            if (row & mask != 0) return true;
+        }
+        return false;
+    }
+
     /// Every fence section that could touch a body of `reach` (meters from
     /// its middle) anywhere between (x0, z0) and (x1, z1): the broad phase.
     /// With `BODY_WALLS` the outlines of the buildings there too.
@@ -1080,6 +1109,7 @@ pub const Map = struct {
         const cx1 = std.math.clamp(toInt(@floor(hx / c)), 0, n - 1);
         const cz0 = std.math.clamp(toInt(@floor(lz / c)), 0, n - 1);
         const cz1 = std.math.clamp(toInt(@floor(hz / c)), 0, n - 1);
+        if (!self.mayHit(cx0, cz0, cx1, cz1)) return;
         // Lines of `fence_h` (z = k * c) across cells cx0..cx1, and of `fence_v`.
         const kz0 = std.math.clamp(toInt(@ceil(lz / c)), 0, n);
         const kz1 = std.math.clamp(toInt(@floor(hz / c)), 0, n);
@@ -1668,6 +1698,7 @@ pub const Map = struct {
         const n: usize = @intCast(self.n);
         const nn = n * n;
         const n1 = n + 1;
+        self.indexObstacles(n);
         self.markReach();
         @memset(self.region, -1);
         const queue = self.cells_flat;
@@ -1977,3 +2008,49 @@ pub const Map = struct {
         return -1;
     }
 };
+
+test "empty blocks can only skip a fence query when the exact scan is empty" {
+    const t = std.testing;
+    var m: Map = undefined;
+    m.init();
+    defer m.deinit();
+    const n = 25;
+    m.resize(n);
+    m.settle();
+    try t.expect(!m.mayHit(0, 0, n - 1, n - 1));
+    // Both orientations on a block boundary and on the last grid line.
+    for ([_]usize{ 0, 8, 16, 24, n }) |k| {
+        try t.expect(m.setEdge(0, @intCast(k * n + 9), FENCE_BASIC));
+        try t.expect(m.setEdge(1, @intCast(17 * (n + 1) + k), FENCE_HIGH));
+    }
+    try t.expect(m.setCell(3 * n + 21, BUILT, 0, 0, 0, false));
+    try t.expect(m.mayHit(21, 3, 21, 3));
+    m.settle();
+    try t.expect(!m.mayHit(0, 0, 7, 7));
+    try t.expect(m.mayHit(21, 3, 21, 3));
+    for (0..n + 2) |ix| {
+        for (0..n + 2) |iz| {
+            const x = @as(f64, @floatFromInt(ix)) * 2;
+            const z = @as(f64, @floatFromInt(iz)) * 2;
+            for ([_]f64{ 0, 2.2, 8 }) |r| {
+                var exact: Fences = .{};
+                var fast: Fences = .{};
+                m.gatherFences(x, z, x - 1, z + 1, r, BODY_WALLS, &fast);
+                m.regions_dirty = true;
+                m.gatherFences(x, z, x - 1, z + 1, r, BODY_WALLS, &exact);
+                m.regions_dirty = false;
+                try t.expectEqual(exact.full, fast.full);
+                try t.expectEqualSlices(u32, exact.edges[0..exact.n], fast.edges[0..fast.n]);
+            }
+        }
+    }
+    // Replace both layers, including the last populated block.
+    const cells: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    const hp: [n * (n + 1)]f32 = @splat(0);
+    const kind: [n * (n + 1)]u8 = @splat(0);
+    try t.expect(m.setCells(n, &cells, &cells, &cells, &cells, &cells, &cells, &cells, &cells, &cells, &deck));
+    try t.expect(m.setFences(&hp, &hp, &kind, &kind));
+    m.settle();
+    try t.expect(!m.mayHit(0, 0, n - 1, n - 1));
+}

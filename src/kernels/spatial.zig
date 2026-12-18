@@ -215,10 +215,7 @@ pub const SpatialIndex = struct {
         it.sx1 = self.squareOf(it.x + rf);
         it.sz = self.squareOf(it.z - rf);
         it.sz_end = self.squareOf(it.z + rf);
-        it.sx = it.sx0;
-        const s = it.sz * self.side + it.sx;
-        it.at = self.starts[s];
-        it.end = self.starts[s + 1];
+        it.startRow();
         return it;
     }
 
@@ -235,11 +232,18 @@ pub const Near = struct {
     z: f32,
     sx0: usize = 0,
     sx1: usize = 0,
-    sx: usize = 0,
     sz: usize = 0,
     sz_end: usize = 0,
     at: u32 = 0,
     end: u32 = 0,
+
+    // Adjacent squares occupy consecutive slices, including empty
+    // squares. Read the whole horizontal span in insertion order.
+    inline fn startRow(self: *Near) void {
+        const base = self.sz * self.index.side;
+        self.at = self.index.starts[base + self.sx0];
+        self.end = self.index.starts[base + self.sx1 + 1];
+    }
 
     pub fn next(self: *Near) ?Entry {
         while (true) {
@@ -248,17 +252,9 @@ pub const Near = struct {
                 self.at += 1;
                 return e;
             }
-            if (self.sz > self.sz_end) return null;
-            if (self.sx < self.sx1) {
-                self.sx += 1;
-            } else {
-                self.sx = self.sx0;
-                self.sz += 1;
-                if (self.sz > self.sz_end) return null;
-            }
-            const s = self.sz * self.index.side + self.sx;
-            self.at = self.index.starts[s];
-            self.end = self.index.starts[s + 1];
+            if (self.sz >= self.sz_end) return null;
+            self.sz += 1;
+            self.startRow();
         }
     }
     /// The squared distance on the ground from the point asked about.
@@ -273,4 +269,28 @@ pub const Near = struct {
 /// `need` and none of `skip`.
 pub inline fn wanted(e: Entry, kinds: u32, need: u32, skip: u32) bool {
     return (kinds >> @intCast(e.kind())) & 1 != 0 and e.flags & need == need and e.flags & skip == 0;
+}
+
+test "near spans preserve row and square order across holes and clipped edges" {
+    const t = @import("std").testing;
+    var index: SpatialIndex = .{};
+    defer index.deinit();
+    index.resize(80);
+    index.begin();
+    for ([_][2]f64{ .{ 49, 63 }, .{ 17, 16 }, .{ 79, 16 }, .{ 19, 19 }, .{ 32, 16 }, .{ 1, 32 }, .{ 100, 100 } }, 0..) |pt, i|
+        index.add(pt[0], pt[1], 0, i, 0);
+    index.build();
+    var it = index.near(40, 40, 24);
+    for ([_]usize{ 1, 3, 4, 2, 0, 6 }) |i| try t.expectEqual(i, it.next().?.row());
+    try t.expect(it.next() == null);
+    var inside = index.near(40, 40, 23);
+    for ([_]usize{ 1, 3, 4, 0 }) |i| try t.expectEqual(i, inside.next().?.row());
+    try t.expect(inside.next() == null);
+    var corner = index.near(200, 200, 0);
+    try t.expectEqual(6, corner.next().?.row());
+    try t.expect(corner.next() == null);
+    index.begin();
+    index.build();
+    var empty = index.near(0, 0, 100);
+    try t.expect(empty.next() == null);
 }

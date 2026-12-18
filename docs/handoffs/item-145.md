@@ -6,6 +6,7 @@ Status: open
 
 - Claimed as Codex@cloud-36a3 in 55e83a2d. Started with Dinosaur Park v0.4.0-beta.1+g5ba088be, Zig 0.17.1.
 - 9b0cdc22 dispatches guest phases according to live rows.
+- a1b6ab17 adds two baked levels per dinosaur. The submitted draw counter from item-142 remains intact.
 
 ## Coordination
 
@@ -35,6 +36,8 @@ The actual offscreen SDL viewer on software Vulkan, same reserve save at tick 24
 - Keep the same rows, chunks, phase boundaries, random draws and event order. Short guest phases can use the calling thread.
 - Compare candidate triangle lists against the original posed skins before choosing detail levels. Keep close views and authored materials.
 
+- Read adjacent spatial squares as one horizontal slice and retain insertion order. During the region flood mark 8 × 8 blocks containing a building or a fence. North and west edges belong to the cell at their coordinates. The two outside lines map to the last cell. Before the next flood and above 512 cells per side the original scan always runs. Occupied blocks still use the original gate, wall, collision and overflow logic.
+
 ## Workarounds
 
 The cloud SDK uses software Vulkan for matched image comparisons. It cannot establish hardware frame rates.
@@ -44,6 +47,8 @@ The cloud SDK uses software Vulkan for matched image comparisons. It cannot esta
 Nine standalone kernel tests passed with Zig ReleaseSafe, including sparse dispatch at the worker threshold. On e3364627 both fixtures gave byte-identical saves after 960 control ticks on one worker versus 480 changed ticks on four workers then 480 resumed on one. The unmodified scenery pack rebuilt byte for byte with meshoptimizer a225a57.
 
 I built before and after viewers with the SDK from `src/viewer/setup.sh --software`, the same model pack from `tools/models.sh` and isolated profiles. Used `--shot` and `--shot-list` with the camera above. Rebuilt with `python3 -B tools/standalone/art/scenery_lods.py --check` using meshoptimizer a225a57 and verified the 139 preexisting entries were byte-identical.
+
+The combined dispatch, spatial and collision changes passed all 11 tests in `zig test -O ReleaseSafe -fno-llvm src/kernels/standalone.zig`. On 593c1320 with and without the item-145 changes both fixtures matched a one-worker 960-tick save byte for byte after 480 ticks at four workers plus 480 resumed on one. Four-worker park, reserve and both walk digests also matched in the e3364627 benchmark comparison.
 
 ## Left
 
