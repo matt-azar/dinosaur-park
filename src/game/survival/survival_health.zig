@@ -39,8 +39,12 @@ pub fn action(s: *Sim, a: survival.Action, event: *Event) !void {
     switch (a) {
         .rest => {
             if (p.swimming or (p.mode != .foot and p.mode != .room and p.mode != .deck)) return error.FindDryGround;
+            if (p.mode == .foot and @import("../player/owner_terrain.zig").depth(&park.world.get().map, .{ .x = p.x, .z = p.z, .under_deck = p.under_deck }) > 0.1) return error.FindDryGround;
             if (p.energy > 0.75) return error.NotTired;
             if (l.hunter != 0 and p.exposed()) return error.HunterNearby;
+            // A deliberate rest at pause resumes at 1x after sleep. A
+            // later pause, including on a restored save, still holds.
+            if (s.time.paused) try s.time.setSpeed(1);
             sleep(s);
         },
         .wake => {
@@ -157,7 +161,7 @@ pub fn revive(s: *Sim, event: *Event) !void {
     s.survival.trophies.len = 0;
     s.survival.controls = .{ .weapon = s.survival.controls.weapon };
     const old = l.*;
-    l.* = .{ .pack = old.pack, .rolls = old.rolls, .home = if (home != null) old.home else 0 };
+    l.* = .{ .pack = old.pack, .rolls = old.rolls, .home = if (home != null) camp.homeLot(s) else 0 };
     l.pack.bandage = @max(2, l.pack.bandage);
     p.health = 1;
     p.hunger = 0.1;
@@ -203,6 +207,11 @@ fn exposure(s: *Sim) void {
     }
 }
 
+fn remaining(seconds: f64, rate: f64) f64 {
+    const left = seconds - dt * rate;
+    return if (left <= supplies.second_tolerance) 0 else left;
+}
+
 pub fn tick(s: *Sim) void {
     const p = &s.owner;
     if (s.isReserve()) {
@@ -227,11 +236,11 @@ pub fn tick(s: *Sim) void {
             if (hurt(s, amount, .blood_loss)) return;
         }
         if (l.sprain > 0) {
-            l.sprain = @max(0, l.sprain - dt * @as(f64, if (l.bound) 2 else 1));
+            l.sprain = remaining(l.sprain, if (l.bound) 2 else 1);
             if (l.sprain == 0) l.bound = false;
         }
         if (l.sick > 0) {
-            l.sick = @max(0, l.sick - dt);
+            l.sick = remaining(l.sick, 1);
             p.thirst = @min(1, p.thirst + dt * 1.5 / 480);
             p.hunger = @min(1, p.hunger + dt * 0.5 / 960);
             if (hurt(s, dt / 1200, .sickness)) return;

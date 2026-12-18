@@ -2881,6 +2881,13 @@ pub const Scene = struct {
         if (self.world.owner.active()) {
             const p = &self.world.owner;
             if (p.dead or self.world.story.talk != null) return true;
+            if (self.world.survival.life.asleep) {
+                // Leave the sleeping pose alone. Sleeping frees the pointer,
+                // so consume movement before the usual mouse capture gate.
+                if (ui.panel == .none and (dx != 0 or dz != 0 or self.walk.jumping)) self.campCommand(.wake);
+                self.walk.jumping = false;
+                return true;
+            }
             const shift = self.held(.crouch_hold);
             const free = self.freePointer();
             if (self.world.isReserve() and (p.mode == .foot or @import("game/survival/survival_gear.zig").lookout(self.world)) and !p.swimming and !self.world.survival.life.asleep) {

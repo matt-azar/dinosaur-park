@@ -64,6 +64,9 @@ pub const meat_max = 10;
 pub const water_max = 4;
 pub const raw_keeps = 480;
 pub const cooked_keeps = 1440;
+// A day is 7,200 steps of 1/15 second. A tiny residual after the
+// last step must not postpone expiry, recovery, or waking by a tick.
+pub const second_tolerance = 1e-8;
 
 pub const Pack = struct {
     wood: u16 = 0,
@@ -115,14 +118,14 @@ pub const Pack = struct {
         var lost: u32 = 0;
         if (p.raw > 0) {
             p.raw_age += dt;
-            if (p.raw_age >= raw_keeps) {
+            if (p.raw_age >= raw_keeps - second_tolerance) {
                 lost += p.raw;
                 p.remove(.raw, p.raw);
             }
         }
         if (p.cooked > 0) {
             p.cooked_age += dt;
-            if (p.cooked_age >= cooked_keeps) {
+            if (p.cooked_age >= cooked_keeps - second_tolerance) {
                 lost += p.cooked;
                 p.remove(.cooked, p.cooked);
             }

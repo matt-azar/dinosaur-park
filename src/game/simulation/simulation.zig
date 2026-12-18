@@ -318,9 +318,16 @@ pub const Simulation = struct {
         if (!self.isReserve() or self.scenario.playingAnimal()) return self.runFrame(ns, self.time.speed);
         if (self.scenario.locked()) return;
         const controls = @import("../survival/control_time.zig");
-        const speed = self.time.speed;
+        // Sleep borrows 4x without changing the selected speed saved in
+        // the clock. Menus and explicit pause still stop the world.
+        const speed: u8 = if (self.survival.life.asleep) 4 else self.time.speed;
         const phase = self.time.phase;
-        const due = try self.time.frame(ns);
+        const due = blk: {
+            const selected = self.time.speed;
+            defer self.time.speed = selected;
+            self.time.speed = speed;
+            break :blk try self.time.frame(ns);
+        };
         self.survival.live_controls = true;
         defer self.survival.live_controls = false;
         // Account for exactly the elapsed real time up to each simulation

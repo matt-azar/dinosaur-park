@@ -13,14 +13,14 @@ const camp = @import("camp.zig");
 const station = @import("survival_outpost.zig");
 const HZ = @import("../../integration/clock.zig").HZ;
 
-fn island() ![]u8 {
+pub fn island() ![]u8 {
     var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer data.deinit();
     defer park.world.shutdown();
     return (try @import("../../world/island.zig").create(t.allocator, &data, 987, 128)).bytes;
 }
 
-fn load(bytes: []const u8) !Sim {
+pub fn load(bytes: []const u8) !Sim {
     const input = try @import("../../saves/format.zig").Capture.parse(bytes);
     try simulation.loadMap(input, t.allocator);
     var s = try Sim.init(input, t.allocator);
@@ -31,7 +31,7 @@ fn load(bytes: []const u8) !Sim {
     return s;
 }
 
-fn place(s: *Sim, x: i64, z: i64, yaw: f64) !void {
+pub fn place(s: *Sim, x: i64, z: i64, yaw: f64) !void {
     const p = park.world.get().map.cellCenter(x, z);
     try owner.place(s, p.x, p.z, yaw);
 }
@@ -360,4 +360,78 @@ test "field parity raising the sights survives command serialization and rejects
     try t.expectEqualDeep(fire, value.value);
     const bad: survival.Action = .{ .dart = @fromBackingInt(@intCast(8501)) };
     try t.expectError(error.InvalidAim, bad.validate());
+}
+
+test "field parity hand-built panels cross paved paths in all directions without losing the paving" {
+    const bytes = try island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    {
+        var draft = try @import("../../world/edit.zig").Draft.init(&s);
+        defer draft.deinit();
+        try draft.paint(.{ .tool = .path, .x = 63, .z = 8, .width = 3, .depth = 3 });
+        try draft.publish(&s);
+    }
+    s.survival.life.pack.wood = 40;
+    for ([_][2]i64{ .{ 0, 1 }, .{ 1, 0 }, .{ 0, -1 }, .{ -1, 0 } }, 0..) |dir, i| {
+        const a = 64 + dir[0];
+        const b = 9 + dir[1];
+        try place(&s, 64, 9, std.math.pi * 0.5 * @as(f64, @floatFromInt(i)));
+        try camp.check(&s, .fence, camp.preview(&s, .fence).?);
+        try s.submit(.{ .survival = .{ .build = .fence } });
+        try t.expect(m.fenceBetween(64, 9, a, b) != park.map.FENCE_NONE);
+        try t.expectError(error.FenceAlreadyHere, s.submit(.{ .survival = .{ .build = .fence } }));
+        try camp.check(&s, .gate, camp.preview(&s, .gate).?);
+        try s.submit(.{ .survival = .{ .build = .gate } });
+        try t.expect(m.gateBetween(64, 9, a, b));
+        try t.expect(m.isPath(64, 9) and m.isPath(a, b));
+        try t.expectError(error.GateAlreadyExists, s.submit(.{ .survival = .{ .build = .gate } }));
+    }
+    try t.expectEqual(20, s.survival.life.pack.wood);
+}
+
+test "field parity sleep borrows 4x only until waking and honors subsequent pause" {
+    const bytes = try island();
+    defer t.allocator.free(bytes);
+    for ([_]u8{ 0, 1, 2, 4 }) |rate| {
+        defer park.world.shutdown();
+        var s = try load(bytes);
+        defer s.deinit();
+        try s.time.setSpeed(2);
+        try s.time.setSpeed(rate);
+        try t.expectError(error.NotTired, s.submit(.{ .survival = .rest }));
+        s.owner.energy = 0.5;
+        s.owner.swimming = true;
+        try t.expectError(error.FindDryGround, s.submit(.{ .survival = .rest }));
+        s.owner.swimming = false;
+        s.survival.life.hunter = 1;
+        try t.expectError(error.HunterNearby, s.submit(.{ .survival = .rest }));
+        s.survival.life.hunter = 0;
+        try s.submit(.{ .survival = .rest });
+        const before = s.time.tick;
+        const hunger = s.owner.hunger;
+        try s.playerFrame(100_000_000);
+        try t.expectEqual(before + 6, s.time.tick);
+        try t.expectApproxEqAbs(hunger + 0.2 / 960.0, s.owner.hunger, 1e-9);
+        try t.expectApproxEqAbs(0.5 + 0.4 / 220.0, s.owner.energy, 1e-9);
+        try t.expect(s.survival.life.asleep and s.owner.stance == .prone);
+        s.time.pause();
+        try s.playerFrame(100_000_000);
+        try t.expectEqual(before + 6, s.time.tick);
+        s.time.unpause();
+        try s.submit(.{ .survival = .wake });
+        try t.expectEqual(@max(1, rate), s.time.speed);
+        try t.expect(!s.survival.life.asleep and s.owner.stance == .stand);
+        try s.submit(.{ .survival = .rest });
+        try owner.steer(&s, .{ .forward = 1, .ticks = 4 });
+        try s.playerFrame(16_666_667);
+        try t.expect(!s.survival.life.asleep);
+    }
+}
+
+test {
+    _ = @import("field_life_test.zig");
 }

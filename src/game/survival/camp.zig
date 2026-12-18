@@ -25,7 +25,9 @@ fn building(s: *const Sim, lot: u32) ?Build {
 pub fn cabin(s: *const Sim, lot: u32) bool {
     return building(s, lot) == .cabin;
 }
-pub fn homePosition(s: *const Sim) ?park.map.Point {
+/// The last cabin built or slept in takes priority over the newest
+/// remaining one. Recover a usable lot after dismantling that cabin.
+pub fn homeLot(s: *const Sim) u32 {
     var id = s.survival.life.home;
     if (!cabin(s, id)) {
         id = 0;
@@ -33,7 +35,10 @@ pub fn homePosition(s: *const Sim) ?park.map.Point {
             id = e.id;
         };
     }
-    const b = s.buildings.get(id) orelse return null;
+    return id;
+}
+pub fn homePosition(s: *const Sim) ?park.map.Point {
+    const b = s.buildings.get(homeLot(s)) orelse return null;
     const m = &park.world.get().map;
     const front = @import("../buildings/building_site.zig").front(@intCast(m.n), b.definition(s.catalog.?.data()), b.site);
     if (front < 0) return null;
@@ -155,7 +160,7 @@ fn retireLockers(s: *Sim) void {
         }
         i += 1;
     }
-    if (st.life.home != 0 and !cabin(s, st.life.home)) st.life.home = 0;
+    if (st.life.home != 0 and !cabin(s, st.life.home)) st.life.home = homeLot(s);
 }
 
 const scared = 12;
@@ -319,7 +324,9 @@ pub fn check(s: *const Sim, kind: Build, site: Preview) !void {
             if (m.isWater(a, b) or m.isWater(x, z) or m.isBridge(a, b) or m.isBridge(x, z) or m.isBuilt(a, b) or m.isBuilt(x, z)) return error.BlockedGate;
         } else if (fence(site)) return error.FenceAlreadyHere;
         if (m.isBuilt(a, b) and m.isBuilt(x, z)) return error.FenceThroughBuilding;
-        if (m.isPath(a, b) and m.isPath(x, z)) return error.FenceAcrossPath;
+        // Paving remains on both sides. The standing edge, not the
+        // presence of a path, decides whether the owner can cross.
+        if (m.isBridge(a, b) or m.isBridge(x, z)) return error.FenceOnBridge;
         return;
     }
     const at = m.cellOf(s.owner.x, s.owner.z);
@@ -358,7 +365,7 @@ pub fn build(s: *Sim, kind: Build, event: *Event) !void {
         .cabin, .tower => {
             const id = try construction.build(s, .{ .type = if (kind == .cabin) "camp_cabin" else "camp_tower", .x = site.x, .z = site.z, .rotation = site.rotation });
             event.value = id;
-            if (kind == .cabin and st.life.home == 0) st.life.home = id;
+            if (kind == .cabin) st.life.home = id;
         },
         .fire, .snare => {
             try st.sites.append(alloc, .{ .kind = if (kind == .fire) .fire else .snare, .cell = site.cell(), .remaining = 360 });
