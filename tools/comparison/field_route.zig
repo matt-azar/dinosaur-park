@@ -8,6 +8,8 @@ const mission = @import("src/game/missions/mission.zig");
 const island = @import("src/world/island.zig");
 const owner = @import("src/game/player/owner.zig");
 const target = @import("src/game/wildlife/wild_target.zig");
+const camp = @import("src/game/survival/camp.zig");
+const station = @import("src/game/survival/survival_outpost.zig");
 const Capture = @import("src/saves/format.zig").Capture;
 const Catalog = @import("src/integration/catalog.zig").Catalog;
 
@@ -145,6 +147,94 @@ fn reserve(a: std.mem.Allocator, io: std.Io, dir: []const u8, catalog: *const Ca
     try s.step();
     report(&s);
     if (!goat.has(park.animals.SF.SF_DEAD)) return error.MissedGoat;
+    try trek(&s, io, dir);
+}
+
+// Reposition only between activity sites. Carry the same inventory, timers,
+// injuries and score through the swing, woodcutting, swim and relay visit.
+fn trek(s: *Sim, io: std.Io, dir: []const u8) !void {
+    const m = &park.world.get().map;
+    const p = &s.owner;
+    const g = &s.survival.gear;
+    const bag = &s.survival.life.pack;
+    p.pitch = 0;
+    s.time.pause();
+    try s.playerFrame(1_000_000_000);
+    const down = g.current.stock;
+    try s.submit(.{ .survival = .harvest });
+    try s.playerFrame(720_000_000);
+    if (g.current.stock != down or bag.wood != 0) return error.AxeNotClear;
+    try s.submit(.{ .wildlife = .{ .livestock = .{ .kind = .goat, .x = 64, .z = 12 } } });
+    const goat = s.population.?.herd.kernel.stockRow(1);
+    try s.submit(.{ .survival = .harvest });
+    try s.playerFrame(100_000_000);
+    goat.x = p.x;
+    goat.z = p.z + 1.25;
+    goat.y = p.y;
+    try s.playerFrame(319_000_000);
+    if (goat.has(park.animals.SF.SF_DEAD)) return error.EarlyContact;
+    try s.playerFrame(1_000_000);
+    if (!goat.has(park.animals.SF.SF_DEAD) or g.current.stock != down + 1) return error.MissedGoat;
+    try s.playerFrame(300_000_000);
+    std.debug.print("FIELD AXE miss then moving goat at 420 ms, {d} game down\n", .{g.current.stock});
+
+    var blows: usize = 0;
+    var trees: usize = 0;
+    // Find untouched trees with a dry approach on this island.
+    for (2..126) |j| {
+        const z: i64 = @intCast(j);
+        for (2..126) |i| {
+            const x: i64 = @intCast(i);
+            if (m.treeAt(x, z) == 0 or !m.isWalkable(x, z - 1) or m.treeAt(x, z - 1) != 0) continue;
+            const at = m.cellCenter(x, z - 1);
+            try owner.place(s, at.x, at.z, 0);
+            const tree = (try camp.chopTarget(s)) orelse continue;
+            if (tree.kind != .tree or tree.cell != m.index(x, z)) continue;
+            const count = camp.workLeft(s).?;
+            for (0..count) |_| {
+                try s.submit(.{ .survival = .harvest });
+                try s.playerFrame(720_000_000);
+            }
+            if (m.treeAt(x, z) != 0) return error.TreeStillStanding;
+            blows += count;
+            trees += 1;
+            if (bag.wood >= 30) break;
+        }
+        if (bag.wood >= 30) break;
+    }
+    if (bag.wood < 30) return error.NoWood;
+    std.debug.print("FIELD TIMBER {d} trees, {d} swings, wood {d}, fiber {d}\n", .{ trees, blows, bag.wood, bag.fiber });
+
+    s.time.unpause();
+    const yaw = std.math.pi * 0.5;
+    try owner.place(s, 69, 155, yaw);
+    try owner.steer(s, .{ .forward = 1, .yaw = yaw, .running = true, .ticks = 600 });
+    var water: usize = 0;
+    const start = s.time.tick;
+    while (p.x < 91 and s.time.tick - start < 600) {
+        try s.step();
+        if (p.swimming) water += 1;
+    }
+    if (water == 0 or p.swimming or p.x < 91 or p.dead) return error.InvalidSwim;
+    std.debug.print("FIELD SWIM {d} of {d} ticks, x {d:.2}, health {d:.3}\n", .{ water, s.time.tick - start, p.x, p.health });
+
+    const at = m.cellCenter(64, 9);
+    try owner.place(s, at.x, at.z, 0);
+    const wood = bag.wood;
+    try camp.check(s, .cabin, camp.preview(s, .cabin).?);
+    try s.submit(.{ .survival = .{ .build = .cabin } });
+    if (bag.wood != wood - 30 or camp.homeLot(s) == 0) return error.NoCabin;
+    try save(s, io, dir, "cabin");
+    const st = &s.survival.outpost;
+    const relay = s.buildings.get(st.sites[0].lot).?;
+    const gate = @import("src/game/buildings/building_site.zig").front(128, relay.definition(s.catalog.?.data()), relay.site);
+    const front = station.point(@intCast(gate));
+    const center = station.center(s, relay);
+    try owner.place(s, front.x, front.z, std.math.atan2(center.x - front.x, center.z - front.z));
+    try s.submit(.{ .survival = .use });
+    if (st.card == null) return error.NoRelay;
+    try save(s, io, dir, "station");
+    std.debug.print("FIELD RELAY cabin {d}, wood {d}, note {d}, health {d:.3}\n", .{ camp.homeLot(s), bag.wood, st.written, p.health });
 }
 
 pub fn main(init: std.process.Init) !void {

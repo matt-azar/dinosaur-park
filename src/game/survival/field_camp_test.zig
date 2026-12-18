@@ -366,3 +366,66 @@ fn crossing(bytes: []const u8, gated: bool) !void {
     try t.expect(map.regionOf(64, 9) != map.regionOf(64, 10));
     try t.expect(predator.health > 0 and !predator.has(park.spatial.DEAD));
 }
+
+test "field parity a kill under a cabin still supplies meat and exactly one trophy after reload" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    const saved = blk: {
+        defer park.world.shutdown();
+        var s = try field.load(bytes);
+        defer s.deinit();
+        try startLane(&s);
+        s.time.pause();
+        const st = &s.survival;
+        st.life.pack.wood = 32;
+        try s.submit(.{ .wildlife = .{ .livestock = .{ .kind = .goat, .x = 64, .z = 10 } } });
+        const goat = s.population.?.herd.kernel.stockRow(0);
+        goat.x = s.owner.x;
+        goat.y = s.owner.y;
+        goat.z = s.owner.z + 1.25;
+        try chop(&s);
+        try t.expect(goat.has(park.animals.SF.SF_DEAD));
+        const site = camp.preview(&s, .cabin).?;
+        try camp.check(&s, .cabin, site);
+        try s.submit(.{ .survival = .{ .build = .cabin } });
+        try t.expectEqual(2, st.life.pack.wood);
+        try t.expect(camp.homeLot(&s) != 0);
+        try t.expectEqual(1, st.gear.current.stock);
+        try s.step();
+        break :blk try s.checkpoint(t.allocator);
+    };
+    defer t.allocator.free(saved);
+    defer park.world.shutdown();
+    var s = try field.load(saved);
+    defer s.deinit();
+    const st = &s.survival;
+    const forage = @import("../wildlife/forage.zig");
+    const kg = &s.population.?.herd.stock.extra[0].meat_kg;
+    const before = kg.*;
+    try t.expect(forage.target(&s) == .cut);
+    try s.submit(.{ .survival = .use });
+    try t.expectEqual(2, st.life.pack.raw);
+    try t.expectApproxEqAbs(before - 3, kg.*, 1e-6);
+    try t.expectEqual(1, st.gear.current.stock);
+    const list = st.trophies.list();
+    try t.expectEqual(1, list.len);
+    try t.expectEqual(@import("reserve.zig").goat, list[0].kind);
+    try t.expectEqual(1, list[0].count);
+}
+
+test "field parity a live animal still has room to leave a shelter site before construction" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    try startLane(&s);
+    s.survival.life.pack.wood = 32;
+    try s.submit(.{ .wildlife = .{ .livestock = .{ .kind = .goat, .x = 64, .z = 10 } } });
+    try t.expectError(error.OccupiedByResident, s.submit(.{ .survival = .{ .build = .cabin } }));
+    try t.expectEqual(32, s.survival.life.pack.wood);
+    const goat = s.population.?.herd.kernel.stockRow(0);
+    goat.z = s.owner.z + 8;
+    try s.submit(.{ .survival = .{ .build = .cabin } });
+    try t.expectEqual(2, s.survival.life.pack.wood);
+}

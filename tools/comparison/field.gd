@@ -167,6 +167,25 @@
 	pl.build_pick = "gate"
 	var gate_ok := Camp.build(pl)
 	print("FIELD path fence=", fence_ok, " duplicate=", repeat, " gate=", gate_ok, " wood=", pl.pack.wood)
+	# Test shelter eligibility both before and after a kill in its near tile.
+	pl.position = map.cell_center(row + Vector2i(12, 0))
+	pl.build_pick = "hut"
+	pl.pack.wood = 32
+	var anchor := Camp.hut_origin(pl)
+	var goat: Stock = Game.livestock.release_grown("goat", anchor + Vector2i(0, 1))
+	var live_site := Camp.build_problem(pl, "hut")
+	var target_mid := goat.position + Vector3.UP * 0.45 * goat.size()
+	assert(gun._segment(pl.position + Vector3.UP * 1.5, target_mid + Vector3.RIGHT))
+	assert(goat.dead)
+	var dead_site := Camp.build_problem(pl, "hut")
+	var raised := Camp.build(pl)
+	var body := Survival.target(pl)
+	if body.get("survival", "") == "cut":
+		Survival.use(pl, body)
+	print("FIELD shelter live=", live_site, " dead=", dead_site, " built=", raised, " wood=", pl.pack.wood, " cut=", body.get("survival", ""), " raw=", pl.pack.raw, " kills=", pl.life_kills)
+	assert(raised and pl.life_kills.get("goat", 0) == 1 and pl.pack.raw == 2)
+	pl.life_kills.clear()
+	pl.pack.raw = 0
 	var spot := map.cell_center(row + Vector2i(6, 0))
 	pl.position = spot
 	var trap := Snare.make(Game.entities, spot)

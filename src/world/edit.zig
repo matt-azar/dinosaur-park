@@ -385,6 +385,9 @@ pub fn visitResidents(s: *Simulation, include_dinosaurs: bool, context: anytype,
     for (k.s_live, 0..) |active, i| {
         if (active == 0) continue;
         const stock = k.stockRow(i);
+        // A fallen goat or pig keeps its row while there is meat to cut.
+        // It cannot walk away, and must not reserve a construction site.
+        if (stock.has(park.animals.SF.SF_DEAD | park.animals.SF.SF_GONE)) continue;
         try visit(context, stock.x, stock.z);
     }
 }
