@@ -104,18 +104,18 @@ pub const History = struct {
         };
     }
     pub fn duration(self: *const History, line: Line, from: usize, to: usize) f64 {
-        var seconds = line.times[to] - line.times[from] + (if (to <= from) line.lap else 0);
-        var i = self.lower(line.id, 0);
-        while (i < self.samples.items.len) : (i += 1) {
-            const row = &self.samples.items[i];
-            if (row.line != line.id) break;
-            if (row.next == 0) continue;
-            const pos = line.index(row.stop) orelse continue;
-            if (line.stops[(pos + 1) % line.stops.len] != row.next) continue;
-            if (if (to > from) (pos < from or pos >= to) else (pos >= to and pos < from)) continue;
-            seconds += row.seconds - baseline(line, pos);
+        const first = self.lower(line.id, 0);
+        if (first == self.samples.items.len or self.samples.items[first].line != line.id)
+            return line.times[to] - line.times[from] + (if (to <= from) line.lap else 0);
+        var seconds: f64 = 0;
+        var i = from;
+        while (true) {
+            const next = (i + 1) % line.stops.len;
+            const row = self.get(line.id, line.stops[i]);
+            seconds += if (row != null and row.?.next == line.stops[next]) row.?.seconds else baseline(line, i);
+            if (next == to) return seconds;
+            i = next;
         }
-        return @max(0, seconds);
     }
     pub fn gap(self: *const History, line: Line) f64 {
         return self.duration(line, 0, 0) / @as(f64, @floatFromInt(line.buses));
@@ -141,14 +141,18 @@ pub const History = struct {
         if (n > limit) return error.InvalidBusMeasurements;
         for (0..n) |i| {
             const row = try codec.take(Sample, r);
-            if (row.line == 0 or row.stop == 0 or row.line >= after or row.stop >= after or row.next >= after or row.stop == row.next or row.free < 0 or row.free > capacity or row.waited < 0 or row.seconds < 0 or (row.next == 0) != (row.seconds == 0) or (i != 0 and !self.samples.items[i - 1].before(row.line, row.stop))) return error.InvalidBusMeasurements;
+            if (row.line == 0 or row.stop == 0 or row.line >= after or row.stop >= after or row.next >= after or row.stop == row.next or row.free < 0 or row.free > capacity or row.waited < 0 or row.waited > 86400 or row.seconds < 0 or row.seconds > 86400 or (row.next == 0) != (row.seconds == 0) or (i != 0 and !self.samples.items[i - 1].before(row.line, row.stop))) return error.InvalidBusMeasurements;
             try self.samples.append(a, row);
         }
         const m = try codec.take(u16, r);
         if (m > limit or (m == 0 and n == 0)) return error.InvalidBusMeasurements;
+        var seen = std.AutoHashMapUnmanaged(u64, void).empty;
+        defer seen.deinit(a);
         for (0..m) |_| {
             const d = try codec.take(Departure, r);
             if (d.lot == 0 or d.line == 0 or d.stop == 0 or d.next == 0 or d.lot >= after or d.line >= after or d.stop >= after or d.next >= after or d.stop == d.next or d.tick > now) return error.InvalidBusMeasurements;
+            const key = (@as(u64, d.lot) << 8) | d.slot;
+            if ((try seen.getOrPut(a, key)).found_existing) return error.InvalidBusMeasurements;
             try self.last.append(a, d);
         }
     }

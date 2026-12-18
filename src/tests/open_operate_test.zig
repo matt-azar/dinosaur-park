@@ -202,3 +202,86 @@ test "open-operate admission credit fills every tick, a whole family waits for s
     try t.expect(s.visits.stats.sequence > sent);
     try t.expectEqual(count + 4, s.visits.count());
 }
+
+test "open-operate bus estimates learn seats, queues, waits and travel across a saved lap" {
+    const History = @import("../game/visitors/visitor_transit.zig").History;
+    const line = @import("../game/vehicles/bus_map.zig").Line{
+        .id = 1,
+        .stops = &.{ 2, 3 },
+        .depots = &.{1},
+        .buses = 1,
+        .times = &.{ 0, 20 },
+        .lap = 40,
+        .parent = null,
+        .hub = 0,
+        .depth = 0,
+    };
+    var h = History{};
+    defer h.deinit(t.allocator);
+    try t.expectEqual(20, h.wait(line, 2, 4));
+    for (0..4) |_| h.room(t.allocator, 1, 2, 0);
+    try t.expectEqual(60, h.wait(line, 2, 4));
+    try t.expectEqual(100, h.wait(line, 2, 8));
+    h.learnWait(t.allocator, line, 2, 100);
+    try t.expectEqual(40, h.wait(line, 2, 1));
+    h.depart(t.allocator, 1, 0, line, 2, 3, 1);
+    var bytes = std.Io.Writer.Allocating.init(t.allocator);
+    defer bytes.deinit();
+    try h.write(&bytes.writer);
+    try t.expectEqualStrings("BUS1", bytes.written()[0..4]);
+    var reader = std.Io.Reader.fixed(bytes.written());
+    var restored = History{};
+    defer restored.deinit(t.allocator);
+    try restored.read(t.allocator, &reader, 1, 5);
+    try t.expectEqual(0, reader.bufferedLen());
+    for ([_]*History{ &h, &restored }) |state| {
+        state.depart(t.allocator, 1, 0, line, 3, 2, 1 + 40 * HZ);
+        try t.expectEqual(25, state.duration(line, 0, 1));
+        try t.expectEqual(20, state.duration(line, 1, 0));
+        try t.expectEqual(45, state.gap(line));
+        try t.expectEqual(67.5, state.wait(line, 2, 4));
+        try t.expectEqual(112.5, state.wait(line, 2, 8));
+        var changed = line;
+        changed.stops = &.{ 2, 4 };
+        try t.expectEqual(20, state.duration(changed, 0, 1));
+        state.forget(1, 0);
+        state.depart(t.allocator, 1, 0, line, 2, 3, 1 + 80 * HZ);
+        try t.expectEqual(20, state.duration(line, 1, 0));
+    }
+    var malformed = std.Io.Reader.fixed(bytes.written());
+    var too_early = History{};
+    defer too_early.deinit(t.allocator);
+    try t.expectError(error.InvalidBusMeasurements, too_early.read(t.allocator, &malformed, 0, 5));
+}
+
+test "open-operate the same family walks instead once the queue costs another lap" {
+    var p = try operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const m = &park.world.get().map;
+    const depot = try lotOf(s, "bus_depot");
+    var net = try @import("../game/vehicles/bus_map.zig").Network.init(s.allocator, m, s.catalog.?.data(), s.buildings.rows.items, s.time.tick, &.{depot});
+    defer net.deinit(s.allocator);
+    const line = net.line(depot) orelse return error.NoBus;
+    const from = net.stop(line.stops[0]).?.walk;
+    const to = net.stop(line.stops[1]).?.walk;
+    const graph = &s.visits.graph;
+    try graph.ensure(s.allocator, m, s.input.graph_version);
+    graph.search(from, .guest);
+    const walk = graph.distance(to) orelse return error.NoFootpath;
+    try t.expect(walk > 60);
+    const trip = net.transfer(line.stops[0], line.stops[1]).?;
+    const threshold = net.cell * @as(f64, @floatFromInt(walk)) / trip.cost;
+    s.visits.transit.deinit(s.allocator);
+    for (0..2) |_| s.visits.transit.room(s.allocator, line.id, trip.board, 0);
+    try t.expectEqual(null, net.planFor(graph, to, threshold * 1.01, s, 4, 1));
+    const alone = net.planFor(graph, to, threshold * 0.99, s, 4, 1).?;
+    try t.expectEqualDeep(trip, alone);
+    try admitFamily(s);
+    const party = s.visits.parties.items[s.visits.parties.items.len - 1];
+    try t.expectEqual(4, party.size);
+    try s.ops.rides.append(s.allocator, .{ .party = party.id, .line = line.id, .board = trip.board, .alight = trip.alight, .final = trip.final, .phase = .waiting, .from = s.time.tick, .version = s.input.graph_version });
+    try t.expectEqual(null, net.planFor(graph, to, threshold * 0.99, s, 4, 1));
+    try t.expect(net.planFor(graph, to, threshold * 0.99, s, 1, 1) != null);
+    try t.expectEqual(from, graph.origin);
+}

@@ -153,14 +153,14 @@ pub fn transit(s: *const Sim, list: *advice.List, stats: *const Summary, bill: *
     var worst: ?usize = null;
     for (s.network.lines, 0..) |line, i| {
         if (line.stops.len == 0 or line.buses == 0) continue;
-        if (worst == null or line.gap() > s.network.lines[worst.?].gap()) worst = i;
+        if (worst == null or s.visits.transit.gap(line) > s.visits.transit.gap(s.network.lines[worst.?])) worst = i;
     }
     var at = advice.Target{};
     var trouble = advice.Buffer(180){};
     if (worst) |i| {
         const line = s.network.lines[i];
         at = .{ .kind = .building, .id = line.stops[line.stops.len / 2] };
-        trouble.formatInto(" The longest gap is {d:.0} seconds on the line with {d} stops and {d} {s}.", .{ line.gap(), line.stops.len, line.buses, if (line.buses == 1) @as(Text, "bus") else "buses" });
+        trouble.formatInto(" The longest gap is {d:.0} seconds on the line with {d} stops and {d} {s}.", .{ s.visits.transit.gap(line), line.stops.len, line.buses, if (line.buses == 1) @as(Text, "bus") else "buses" });
     } else {
         // Missing path/road access needs fixing before a depot can help.
         list.scored(.needs, key, 2, percent * 10, .{}, .{ .panel = .staff }, 0, "{d:.0}% of guests waited for a bus that never came. Check roads and path access at each stop. There is no active line.", .{percent * 100});
