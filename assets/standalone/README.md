@@ -9,6 +9,7 @@ From the project root, run `tools/models.sh NEW_PACK.dp` with a fresh destinatio
 - The [catalog](../../data/game.json) selects original rigged dinosaur GLBs from [assets/models](../models/). Their clips, skin weights, color, normal and material maps remain together.
 - Every building ID selects its GLB from `buildings/`. The catalog gives the lot size. `models.json` lists additional themed venues. The build checks roof heights against the mesh vertices. The same height supplies the viewer’s building index and the simulation’s [generated lookup](../../data/roof_heights.zig).
 - `models.json` lists the people and environment assets, including terrain props, livestock, fences, gates and vehicles. Keep separate bus doors, rotors and wheels in their authored order. Preserve the people's second UV set, vertex alpha and material extras. Twelve original clothing masks come from [assets/people](../people/). The three ranger variants share a skin mask.
+- The right pane in [the bus shelter](buildings/bus_stop.glb) uses colored glass shapes and dark seams in the original frame. The sunset and sauropod are original geometry by Codex, December 18, 2026. Keep the left wall clear for the live route map.
 - The map files in `shared/` serve more than one collection. The two furniture atlas sizes are intentional. Keep the 512-pixel building version beside the buildings and the 1024-pixel version with the shared maps.
 
 ## Embedded art

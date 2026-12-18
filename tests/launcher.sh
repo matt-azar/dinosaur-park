@@ -65,6 +65,19 @@ My Park.save
 --quality
 high
 EOF
+# Updating an older model cache must not trigger a second compiler mode.
+touch "$out/models-owner.dp"
+cat > tools/models.sh <<'EOF'
+#!/bin/sh
+echo "$PARK_EXE" > "$HOME/writer"
+touch "$1"
+EOF
+chmod +x tools/models.sh
+env -i PATH="$work/bin:$PATH" HOME="$work" DINOPARK_GPU=integrated \
+    PARK_BUILD_DIR="$out" PARK_CREDITS=none ./play --debug >/dev/null
+grep -Fxq "$out/Debug/bin/park" "$work/writer"
+[[ -f $out/models-shelter.dp ]]
+
 cd "$work"
 check_launch ReleaseSafe dinopark --title <<EOF
 $out/bin/park

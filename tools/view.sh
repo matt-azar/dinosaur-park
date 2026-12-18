@@ -80,14 +80,17 @@ for arg in "$@"; do
     if [[ $arg == --models ]]; then explicit=true; fi
 done
 if ! $explicit && [[ -z ${PARK_MODELS:-} ]]; then
-    # Caches predating the rigged owner have no player meshes.
-    pack="$out/models-owner.dp"
+    # Refresh older packs that still have the printed diagram in the shelter.
+    pack="$out/models-shelter.dp"
     if [[ -n ${PARK_MESHOPT_SRC:-} ]]; then
         key=$(python3 -B "$here/standalone/art/meshopt.py" --source "$PARK_MESHOPT_SRC" --cache-key)
-        pack="$out/models-owner-meshopt-$key.dp"
+        pack="$out/models-shelter-meshopt-$key.dp"
     fi
     if [[ ! -f $pack ]]; then
-        "$here/models.sh" "$pack" >&2 || {
+        # Reuse the title's freshly built pack writer, including in Debug.
+        writer=${PARK_EXE:-}
+        if (( ${#steps[@]} > 1 )); then writer=${writer:-$prefix/bin/park}; fi
+        PARK_EXE="$writer" "$here/models.sh" "$pack" >&2 || {
             # A second launcher may have published the same pack first.
             [[ -f $pack ]] || exit 1
         }
