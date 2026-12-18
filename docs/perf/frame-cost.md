@@ -23,6 +23,8 @@ On a graph with 3,465 paved cells, 603 trees fit in 4,188,134 bytes. Each row us
 
 The 1,000-guest park started at tick 4,196. After 240 warm-up ticks, the following 720 ticks issued 4,660 valid guest searches after consecutive repeats were excluded. A 512-row FIFO trial reused 3,157. The bounded clock policy reused 3,663 (78.6%) and expanded 3,454,605 guest nodes. Replaying the same graph and all 4,823 timed calls, including staff and repeat origins, gave identical reachability, distances and predecessor choices across 16,711,695 destination checks. All 16,674 sampled complete paths agreed.
 
+The isolated native ReleaseFast replay rebuilt the warm state before each timed pass, then issued one distance query per search. Across twelve alternating pairs the median time fell from 142.74 to 38.58 ms (3.70×). This measures search reuse in the recorded workload, excluding graph setup and the rest of the simulation.
+
 ### Whole simulation
 
 The following isolates the route cache on 6289f05e. The fixture writer came from 5ba088be. On a shared Linux VM with a four-CPU quota, each result is the median across seven alternating ReleaseFast process pairs. The headless benchmark uses 240 warm-up and 720 timed ticks per run, four workers, and the same checkpoint on both sides. A reserve has no guests. Its timing provides a control for unrelated variation.
@@ -36,8 +38,23 @@ The following isolates the route cache on 6289f05e. The fixture writer came from
 
 Peak park RSS rose about 4 MiB. The park had three ticks over 33 ms across the cached runs and zero in the control. The reserve had eight and fourteen respectively. The longest reserve interruption was 433 ms. Check frame tails on dedicated hardware. All 56 runs and eight additional single-worker controls agreed on a single final digest per workload. An uninterrupted 960-tick control and a cached 480 + 480 tick restart with different worker counts produced identical saves for each island.
 
+### Combined CPU changes
+
+For a fixed gameplay comparison, use e3364627 and apply only the CPU changes from items 145 and 147. The variant takes guest_kernel.zig, jobs.zig, map.zig, spatial.zig, route.zig, route_cache.zig and standalone.zig from src/kernels at 845ace43, plus src/game/visitors/visitor_path.zig. Both builds use the original data. This captures dispatch, spatial queries, collision broad phase and route caching. The same four-worker protocol ran after the builds and frame captures finished. Each row covers seven pairs.
+
+| Scene | Mean tick before → after, ms | Speedup | p99 before → after, ms |
+| --- | ---: | ---: | ---: |
+| Park | 1.629 → 1.029 | 1.58× | 5.009 → 4.044 |
+| Park walk | 1.643 → 1.001 | 1.64× | 5.355 → 3.770 |
+| Reserve | 1.232 → 1.087 | 1.13× | 3.641 → 3.321 |
+| Reserve walk | 1.531 → 1.469 | 1.04× | 3.825 → 4.648 |
+
+All 56 ending digests matched within each scene. The reserve walk has a small mean gain and a worse p99. Six control ticks and eight optimized ticks exceeded 33 ms across the four scenes. Keep the slower tails visible when assessing hardware frame pacing. An earlier batch overlapping software rendering is excluded from this table.
+
 ## Graphics checks
 
 All 295,270 source dinosaur vertices across twelve rigs have four nonzero weights. Preserve all four weights and their order. The desktop renderer packs the three rows used by position and normal as full floats. The storage stride drops from 64 to 48 bytes per joint, including translation. WebGL retains the four-column texture format. The depth stage shares the pose code, passes six varying inputs instead of fifteen, and drops the inverse normal transform. Tree cutouts, shadow-map sizes, bias, sample positions and all nine weighted High and Ultra comparisons remain unchanged. Fixed indices remove two dynamic loops from the compiled receiver shader.
 
 On the 6289f05e source, compare the original shaders, the palette and depth stage alone, and both plus the filter change. The seven corresponding offscreen Vulkan reserve PNGs are byte-identical at 932 × 1005. These include Low, High and Ultra, a close tyrannosaur view and a five-tick advance. The High overview retains 2,262 visible instances, 2,798,544 model triangles and a 3,072-pixel shadow map. Ultra retains 3,298,284 triangles and a 4,096-pixel map. These comparisons use the software rasterizer for image verification. Only the hardware runs can establish the effect on desktop FPS.
+
+Four additional park captures covering High, Ultra and Medium matched on 6289f05e. After integrating the independent weather work in e92f7f18, three more views matched a control with the same weather, tree and clothing code. The resulting 14 pairs cover afternoon shadows, tree cutouts, an animated herd, guests, buildings and close dinosaur skinning. This verifies the changes since 6289f05e. The [earlier geometry comparisons](../handoffs/item-145.md#dinosaur-geometry) have separate outline error measurements.

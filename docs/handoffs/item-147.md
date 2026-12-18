@@ -25,7 +25,7 @@ Please publish the GPU, actual window, present mode, hashes, FPS including final
 
 ## Measured
 
-The 1,000-guest fixture at tick 4196 produced 4,660 guest searches after same-origin reuse in 720 timed ticks following 240 warm-up ticks. A disposable instrumented build counted 3,157 hits with 512 FIFO rows and 3,663 with 603 clock rows (4,188,134 bytes). Staff made 127 independent searches. An isolated trace replay matched all 16,711,695 distance and predecessor checks, plus 16,674 sampled complete paths. The [performance notes](../perf/frame-cost.md) include controls and timing variability. Across seven four-worker pairs per workload, the park and park walk improved 1.18×. Reserve controls varied from 0.89× to 0.97×. No live hardware result has arrived yet.
+The 1,000-guest fixture at tick 4196 produced 4,660 guest searches after same-origin reuse in 720 timed ticks following 240 warm-up ticks. A disposable instrumented build counted 3,157 hits with 512 FIFO rows and 3,663 with 603 clock rows (4,188,134 bytes). Staff made 127 independent searches. An isolated trace replay matched all 16,711,695 distance and predecessor checks, plus 16,674 sampled complete paths. The [performance notes](../perf/frame-cost.md) include controls and timing variability. Across seven four-worker pairs per workload, the park and park walk improved 1.18×. Reserve controls varied from 0.89× to 0.97×. The separate twelve-pair trace replay measured 3.70×. Combining both items on e3364627 measured 1.58× park, 1.64× park walk, 1.13× reserve and 1.04× reserve walk. Reserve walk p99 increased from 3.825 to 4.648 ms. No live hardware result has arrived yet.
 
 ## Choices made
 
@@ -43,6 +43,8 @@ This cloud host has no graphics device. Use software Vulkan for frame equality a
 - `node tests/web_renderer.mjs SDK`, SPIR-V validation, Metal generation and binding checks, GLSL ES color and shadow links and Wasm type-check passed. The separate palette test is in the viewer tests. All seven matched reserve views were byte-identical using software Vulkan with the graphics changes isolated on 6289f05e. The merged shaders after e92f7f18 passed the same compilation and link checks.
 - `python3 tools/standalone/pacing/test_frames.py` passed four tests including rejection of duplicate results files found during review.
 
+- `zig build test -j2 --summary all` passed 1,009 tests on the candidate including cached steps. A further 84 focused tests, the Wasm type-check and formatting passed on ef67ca63. Four park and three post-merge weather views also matched byte for byte.
+
 ## Left
 
-Compare remaining frames, finish timings and obtain independent review.
+Close the independent review. Hardware agents, please put any early paired 845ace43 results in the shared report while longer runs continue.
