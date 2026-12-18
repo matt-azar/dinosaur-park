@@ -180,7 +180,12 @@ test "park dates use local midnight and recover the previous year's label" {
     try check("Today 00:00", try dates.timestamp(&buf, dates.now - 3600));
     try check("1 Jan 23:59", try dates.timestamp(&buf, dates.now - 3601));
     try check("31 Dec 2024", try dates.timestamp(&buf, dates.now - 90001));
+    try check("Date unavailable", try dates.timestamp(&buf, 0));
     try check("Date unavailable", try dates.timestamp(&buf, std.math.maxInt(i64)));
+    // Reopening the same profile after a timezone change reuses the UTC
+    // timestamp. The previous day's save now falls on the current date.
+    const pacific = Dates{ .now = dates.now, .bias = 13 * 3600 };
+    try check("Today 17:59", try pacific.timestamp(&buf, dates.now - 3601));
 }
 
 fn input(c: hud.Canvas, r: clay.Rect, text: []const u8, suggestion: []const u8) !void {

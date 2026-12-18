@@ -298,6 +298,21 @@ pub const Scene = struct {
 
     const exit_warning = "Save failed. Choose again to leave unsaved.";
 
+    fn saveOnExit(self: *Scene) bool {
+        files.save(self, .exit, null, "") catch |err| {
+            if (self.failed_exit == self.returning and self.ui.remaining > 0 and
+                std.mem.eql(u8, self.ui.notice[0..self.ui.notice_len], exit_warning)) return true;
+            self.failed_exit = self.returning;
+            self.returning = false;
+            files.report(self, err);
+            self.ui.message(exit_warning);
+            self.ui.menu = .game;
+            self.overlay = true;
+            return false;
+        };
+        return true;
+    }
+
     fn randomSeed(self: *Scene) u64 {
         var seed: u64 = undefined;
         self.io.random(std.mem.asBytes(&seed));
@@ -4445,6 +4460,14 @@ fn distinct(pixels: []const u8) usize {
 
 const LoadResult = enum { current, earlier, backup };
 
+test "save parity failed exit protects Last visit until another explicit choice" {
+    try @import("tests/save_comparison_test.zig").blockedExit(startSession, LoadResult, Scene.saveOnExit);
+}
+
+test "save parity two parks from first Save As through Continue, export, import and damage recovery" {
+    try @import("tests/save_comparison_test.zig").roundTrip(startSession, LoadResult, Scene.saveOnExit);
+}
+
 test "save parity Continue advertises the same intact visit it actually opens" {
     try @import("tests/save_comparison_test.zig").continueVisit(startSession, LoadResult);
 }
@@ -4658,18 +4681,7 @@ fn run(init: std.process.Init) !void {
                         return play_error;
                     };
                     if (!opts.save_exit and !scene.returning) break;
-                    files.save(&scene, .exit, null, "") catch |err| {
-                        if (scene.failed_exit == scene.returning and scene.ui.remaining > 0 and
-                            std.mem.eql(u8, scene.ui.notice[0..scene.ui.notice_len], Scene.exit_warning)) break;
-                        scene.failed_exit = scene.returning;
-                        scene.returning = false;
-                        files.report(&scene, err);
-                        scene.ui.message(Scene.exit_warning);
-                        scene.ui.menu = .game;
-                        scene.overlay = true;
-                        continue;
-                    };
-                    break;
+                    if (scene.saveOnExit()) break;
                 }
             },
             .benchmark => try @import("presentation/benchmark.zig").run(&scene, window.?, opts.benchmark, start),
