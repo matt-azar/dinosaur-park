@@ -278,3 +278,155 @@ test "open-operate the viewing deck credits the whole family only during the sta
     }
     try t.expectEqual(views, s.visits.stats.views);
 }
+
+const openPark = @import("../game/missions/story_comparison_test.zig").opened;
+const build = @import("../game/buildings/construction.zig");
+
+test "open-operate a loose hatchling cannot open a bare island and an exhibit earns the first ticket" {
+    var p = try @import("../game/research/program_test.zig").Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const map = &park.world.get().map;
+    const gate = build.Build{ .type = "entrance", .x = 62, .z = 6 };
+    try t.expectError(error.HeadquartersRequired, s.submit(.{ .build = gate }));
+    try t.expectError(error.EntranceRequired, s.submit(.{ .open = true }));
+    @memset(s.research.?.r.unlocked, true);
+    s.research.?.r.species[1].genome = 1;
+    s.research.?.r.species[2].genome = 1;
+    s.research.?.r.studied[3] = true;
+    s.research.?.r.studied[4] = true;
+    try @import("../game/simulation/command.zig").load(s, @import("content").file("examples/open.json"));
+    while (s.time.tick < 45) try s.step();
+    try t.expectError(error.ExhibitDinosaurRequired, s.submit(.{ .build = gate }));
+    const extra = try @import("../game/dinosaurs/hatch.zig").spawn(&s.population.?, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = 61, .z = 34 });
+    const d = s.population.?.herd.kernel.dinoRow(extra.index);
+    const saved = d.*;
+    const loose = map.cellCenter(63, 22);
+    d.x = loose.x;
+    d.y = loose.y;
+    d.z = loose.z;
+    try t.expect(!build.exhibited(s, extra.index));
+    try t.expectError(error.ExhibitDinosaurRequired, s.submit(.{ .build = gate }));
+    d.* = saved;
+    try t.expect(build.exhibited(s, extra.index));
+    _ = try build.planBuild(s, gate, false);
+    while (s.time.tick < 614) try s.step();
+    try t.expectEqual(0, s.visits.count());
+    try t.expect(!s.buildings.open and map.gate[0] < 0);
+    try s.step();
+    try t.expect(s.buildings.open and map.gate[0] >= 0);
+    s.visits.stats.credit = 100;
+    while (s.visits.count() == 0 and s.time.tick < 920) try s.step();
+    try t.expect(s.visits.count() != 0 and s.economy.?.today.get(.tickets) > 0);
+    try t.expectEqual(map.gate[0], s.visits.parties.items[0].entrance);
+}
+
+test "open-operate a paid second gate doubles draw and moving it reroutes live departing families" {
+    var p = try openPark();
+    defer p.deinit();
+    const s = &p.sim;
+    const map = &park.world.get().map;
+    const payroll = @import("../game/economy/economy_payroll.zig");
+    const data = s.catalog.?.data();
+    const old = map.gate[0];
+    const initial = payroll.estimate(data, s.buildings.rows.items, s.time.tick, 2, 0);
+    const book = &s.economy.?;
+    book.record(.{ .category = .rewards, .amount = 250000 }, &s.events, s.time.tick, 0);
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .level, .x = 84, .z = 5, .width = 26, .depth = 10, .amount = 2 },
+        .{ .tool = .path, .x = 65, .z = 12, .width = 40 },
+    } });
+    const id = s.buildings.next_id;
+    const cash = book.cash;
+    try t.expectError(error.EntrancesTooClose, s.submit(.{ .build = .{ .type = "entrance", .x = 70, .z = 6 } }));
+    try t.expectEqual(cash, book.cash);
+    try s.submit(.{ .build = .{ .type = "entrance", .x = 94, .z = 6 } });
+    try t.expectEqual(200000, cash - book.cash);
+    try t.expectEqual(-1, map.gate[1]);
+    const when = s.buildings.get(id).?.ready;
+    while (s.time.tick < when) try s.step();
+    const other = map.gate[1];
+    try t.expect(other >= 0 and old != other);
+    const final = payroll.estimate(data, s.buildings.rows.items, s.time.tick, 2, 0);
+    try t.expectEqual(2000, final.upkeep - initial.upkeep);
+    const two = people.report(s);
+    map.gate[1] = -1;
+    const one = people.report(s);
+    map.gate[1] = other;
+    try t.expect(one.cap > 0);
+    try t.expectApproxEqAbs(one.rate * 2, two.rate, 1e-6);
+    try t.expect(two.cap == one.cap * 2 or two.cap == one.cap * 2 + 1);
+    try t.expectError(error.EntranceLimit, s.submit(.{ .build = .{ .type = "entrance", .x = 102, .z = 6 } }));
+    const start = s.visits.parties.items.len;
+    var entered = [_]u32{ 0, 0 };
+    for (0..10) |_| {
+        try reference.admitFamily(s);
+        const group = &s.visits.parties.items[s.visits.parties.items.len - 1];
+        try t.expect(group.entrance == old or group.entrance == other);
+        entered[@intFromBool(group.entrance == other)] += 1;
+        try t.expectEqual(group.entrance, people.cell(s, group));
+        try move(s, group, @intCast(map.index(64, 25)));
+    }
+    try t.expect(entered[0] > 0 and entered[1] > 0);
+    try s.submit(.{ .open = false });
+    for (0..4) |_| try s.step();
+    for (s.visits.parties.items[start..]) |*group| try t.expect(group.exiting());
+    const before = book.cash;
+    try s.submit(.{ .relocate = .{ .id = id, .x = 102, .z = 6 } });
+    try t.expectEqual(data.settings.entrance_move_cost, before - book.cash);
+    try t.expect(map.gate[1] != other);
+    try s.step();
+    for (s.visits.parties.items) |*group| if (group.exiting()) {
+        try t.expect(group.goal.cell != other);
+    };
+    try p.restart();
+    const until = s.time.tick + 1200;
+    while (s.visits.count() != 0 and s.time.tick < until) try s.step();
+    try t.expectEqual(0, s.visits.count());
+    try t.expectEqual(0, s.visits.stats.escorted);
+    try t.expect(s.visits.feedback.count >= 40);
+}
+
+test "open-operate closing at mealtime finishes the paid meal and keeps a resort family through the night" {
+    var p = try reference.operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const food = try reference.lotOf(s, "food_stand");
+    const resort = try reference.lotOf(s, "resort");
+    const start = s.visits.parties.items.len;
+    try reference.admitFamily(s);
+    try reference.admitFamily(s);
+    const meal = &s.visits.parties.items[start];
+    const resident = &s.visits.parties.items[start + 1];
+    const diner = meal.id;
+    const tourist = resident.id;
+    for (meal.people()) |member| member.row(&s.visitors)[g.HUNGER] = 0.95;
+    for (resident.people()) |*member| member.rating = 1;
+    try reference.purchase(s, start, food, .hunger);
+    try reference.purchase(s, start + 1, resort, .room);
+    const paid = meal.purse;
+    const until = meal.due;
+    const admissions = s.visits.stats.admissions;
+    try t.expect(resident.lodging == resort and resident.through > s.time.tick + 7200);
+    try s.submit(.{ .open = false });
+    try p.restart();
+    while (s.time.tick + 1 < until) try s.step();
+    try t.expectEqual(.serving, s.visits.party(diner).?.phase);
+    try t.expectEqual(paid, s.visits.party(diner).?.purse);
+    try s.step();
+    const exiting = s.visits.party(diner).?;
+    try t.expect(exiting.sent_home and exiting.exiting());
+    for (exiting.people()) |*member| {
+        try t.expect(member.mood.used(.hunger));
+        try t.expect(member.row(&s.visitors)[g.HUNGER] < 0.01);
+    }
+    const day = s.economy.?.day;
+    const deadline = s.time.tick + 7300;
+    while (s.economy.?.day == day and s.time.tick < deadline) try s.step();
+    try t.expect(s.economy.?.day > day);
+    try t.expect(s.visits.party(diner) == null);
+    const still = s.visits.party(tourist).?;
+    try t.expect(!still.sent_home and !still.exiting() and still.lodging == resort);
+    try t.expect(s.visits.feedback.summary().said(.sent_home) >= 4);
+    try t.expectEqual(admissions, s.visits.stats.admissions);
+}

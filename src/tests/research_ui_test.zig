@@ -694,3 +694,64 @@ test "research-story rapid duty and shift replies keep the current speaker and j
     try expectSpeech(host, false, false, false);
     try t.expectEqual(0, host.missing());
 }
+
+test "research-story the park gate panel explains an investigation and restores admission after access returns" {
+    const t = std.testing;
+    const advice = @import("../game/advisers/advisers.zig");
+    const p = try @import("../game/missions/story_comparison_test.zig").opened();
+    defer park.world.shutdown();
+    var session = @import("../presentation/platform/session.zig").Session{ .source = p.bytes, .world = p.sim };
+    defer session.deinit();
+    const s = &session.world;
+    var scene = @import("../view.zig").Scene{
+        .active = true,
+        .world = s,
+        .session = &session,
+        .window = null,
+        .io = t.io,
+        .orbit = @import("../presentation/rendering/camera.zig").Orbit.home(s, 256),
+        .renderer = undefined,
+        .width = 1280,
+        .height = 720,
+        .mesh = @import("../presentation/rendering/mesh.zig").Mesh.init(t.allocator),
+    };
+    defer scene.mesh.deinit();
+    _ = try scene.activate(.gate);
+    try t.expect(!s.buildings.open);
+    const ui = &scene.ui;
+    try t.expectEqualStrings("Park now closed", ui.notice[0..ui.notice_len]);
+    const limit = s.time.tick + 2400;
+    while (s.visits.count() > 0 and s.time.tick < limit) try s.step();
+    try t.expectEqual(0, s.visits.count());
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 64, .z = 13 }} });
+    const behind = advice.list(s, .dave);
+    const warning = for (behind.items()) |card| {
+        if (card.issue == .open) break card;
+    } else return error.MissingClosedGateAdvice;
+    try t.expectEqual(.open, warning.action);
+    _ = try scene.activate(.gate);
+    const isolated = advice.list(s, .dave);
+    const path = for (isolated.items()) |card| {
+        if (card.issue == .viewing) break card;
+    } else return error.NoPathGuidance;
+    try t.expectEqual(.paths, path.action);
+    try t.expectEqual(@as(u32, @intCast(park.world.get().map.gate[0])), path.target.id);
+    try t.expect(std.mem.indexOf(u8, path.line.text(), "Connect") != null);
+    _ = try scene.activate(.gate);
+    s.story.stage = 4;
+    s.story.flags.rachel = true;
+    const blocked = advice.list(s, .dave);
+    for (blocked.items()) |card| try t.expect(card.issue != .open);
+    _ = try scene.activate(.gate);
+    try t.expect(!s.buildings.open);
+    try t.expectEqualStrings("Wait for the investigation to finish before reopening.", ui.notice[0..ui.notice_len]);
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 64, .z = 13 }} });
+    s.story.stage = 5;
+    _ = try scene.activate(.gate);
+    try t.expect(s.buildings.open);
+    try t.expectEqualStrings("Park now open", ui.notice[0..ui.notice_len]);
+    const before = s.visits.stats.admissions;
+    s.visits.stats.credit = 100;
+    for (0..180) |_| try s.step();
+    try t.expect(s.visits.stats.admissions > before);
+}

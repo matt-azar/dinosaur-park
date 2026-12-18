@@ -103,12 +103,32 @@ fn housing(s: *const Simulation, l: *List, bill: *const payroll.Bill) void {
     l.scored(.staff_housing, i, if (days > 0 and days <= 10) 1 else 0, 0.6, where, .{ .build = i }, @intCast(cost), "{s}", .{note.text()});
 }
 
+// A path on the far side of the island can still count toward an
+// exhibit's sight lines. Check that guests can first step off the gate.
+fn isolatedEntrance() ?u32 {
+    const m = &park.world.get().map;
+    const directions = [_][2]i64{ .{ -1, 0 }, .{ 1, 0 }, .{ 0, -1 }, .{ 0, 1 } };
+    for (m.gate) |gate| {
+        if (gate < 0) continue;
+        const x = @mod(gate, m.n);
+        const z = @divTrunc(gate, m.n);
+        for (directions) |step| {
+            const next = x + step[0];
+            const row = z + step[1];
+            if (m.isVisitorCell(next, row) and m.fenceBetween(x, z, next, row) == 0) break;
+        } else return @intCast(gate);
+    }
+    return null;
+}
+
 fn demand(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     const data = s.catalog.?.data();
     const book = &s.economy.?;
     const totals = &s.visits.stats;
     const draw = @import("../visitors/visitor_people.zig").withCards(s, table, null);
-    if (draw.displayed == 0 and table.cards.items.len != 0)
+    if (isolatedEntrance()) |gate| {
+        l.add(.viewing, gate, 2, .{ .kind = .cell, .id = gate }, .paths, 0, "Guests cannot walk out of the Welcome Center. Connect its gate to the exhibits with a path.", .{});
+    } else if (draw.displayed == 0 and table.cards.items.len != 0)
         l.add(.viewing, @intCast(table.cards.items[0].region), 2, .{}, .{ .panel = .dinosaurs }, 0, "Visitors have no view of our animals at the moment. A path along another side of the fence can keep them in sight.", .{});
     const history = book.history.rows();
     if (history.len != 0) {

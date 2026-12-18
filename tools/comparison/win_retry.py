@@ -153,6 +153,13 @@ def main():
             end = play(args.park.resolve(), scratch, name, True)
             if name == "five_star":
                 check(improved > rating and end > start, "review improvements at the deadline")
+                repairs = args.reference / "five_star-repairs.log"
+                if repairs.exists():
+                    recovered, score = original(repairs, name)
+                    paid = re.findall(r"^EXERCISE paid contractors (\d+) at tick (\d+)", repairs.read_text(), re.M)
+                    check(recovered == "won" and score > rating and any(int(n) > 0 for n, _ in paid),
+                          "original contractor recovery")
+                    print("Godot contractors", paid)
         print("EXERCISE PAIRS PASS")
 
 

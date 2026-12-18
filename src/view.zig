@@ -1259,7 +1259,7 @@ pub const Scene = struct {
             sdl.SDLK_O => if (self.tools) |*tools| {
                 tools.due = null;
                 self.editor.feedback = .applied;
-                w.submit(.{ .open = !w.buildings.open }) catch |err| self.refuse(err);
+                _ = try self.activate(.gate);
             },
             sdl.SDLK_L => if (self.editor.active) self.editor.landing(&park.world.get().map, &self.orbit),
             sdl.SDLK_RETURN, sdl.SDLK_KP_ENTER => if (self.editor.active) self.applyBrush(),
@@ -1955,7 +1955,8 @@ pub const Scene = struct {
                         error.EntranceRequired => "Finish an entrance before opening.",
                         error.HeadquartersRequired => "Finish your headquarters first.",
                         error.ExhibitDinosaurRequired => "Put a dinosaur on exhibit before opening.",
-                        else => @errorName(err),
+                        error.ClosedForInvestigation => "Wait for the investigation to finish before reopening.",
+                        else => "The park gates could not change. Check the Park report.",
                     });
                     return true;
                 };
