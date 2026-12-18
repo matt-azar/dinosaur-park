@@ -15,6 +15,7 @@
     "docs/parity-recovery.md",
     "docs/engine-parity.md",
     "docs/parity-inventory.md",
-    "docs/handoffs/parity-inventory.md"
+    "docs/handoffs/parity-inventory.md",
+    "tools/standalone/parity_report.html"
   ]
 }
