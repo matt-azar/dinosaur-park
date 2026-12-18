@@ -66,7 +66,7 @@ pub fn pilot(s: *const Sim) ?*const @import("../simulation/entities.zig").Entity
 }
 
 pub fn ready(s: *const Sim) bool {
-    return pilot(s) != null and s.time.tick -| s.owner.entered >= @import("../player/owner_motor.zig").spool;
+    return pilot(s) != null and s.owner.rotor_wait == 0;
 }
 
 pub fn safe(g: *Gun) void {

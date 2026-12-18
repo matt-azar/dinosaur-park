@@ -82,7 +82,7 @@ pub fn pick(s: *const Sim, a: *const Actor) Job {
         .ranger, .medic, .helicopter => {
             const flying = d.post.role == .helicopter;
             const height = e.y - @max(m.water_level, m.groundY(e.x, e.z));
-            const landed = if (flying) height <= 1.0 else stopped;
+            const landed = if (flying) @import("../player/owner_motor.zig").landed(s, e) else stopped;
             if (d.phase == .delivering) {
                 const drop = landing(e);
                 if (drop == null or (if (flying) height > 14 else !stopped))

@@ -34,7 +34,7 @@ pub fn chaseClearance(role: Role) f32 {
 
 pub fn eye(role: Role, passenger: bool) Vec {
     return switch (role) {
-        .helicopter => .{ 0, 1.72, 1.35 },
+        .helicopter => @as(@Vector(3, f32), @floatCast(@import("../game/player/owner_motor.zig").pilot_eye)),
         .maintenance => .{ 0.34, 1.975, 0.31 },
         .old_truck => .{ 0.34, 1.785, 0.09 },
         .ranger => .{ 0.4, 1.82, 0.05 },
@@ -180,6 +180,8 @@ fn attitude(mesh: *geo.Mesh, face: Vec, tilt: Tilt) !void {
     }
 }
 
+const flight_dial: Vec = .{ 0, 1.398, 2.175 };
+
 pub fn flight(mesh: *geo.Mesh, base: Vec, yaw: f32, tilt: Tilt, speed: f32, height: f32) !void {
     const first = mesh.vertices.items.len;
     const trim = 0x344842;
@@ -206,18 +208,20 @@ pub fn flight(mesh: *geo.Mesh, base: Vec, yaw: f32, tilt: Tilt, speed: f32, heig
         try mesh.box(.{ sign * 0.52, 0.816, 1.01 }, .{ 0.42, 0.31, 0.73 }, 0, seal);
         try mesh.box(.{ sign * 0.52, 1.276, 0.683 }, .{ 0.42, 0.82, 0.134 }, 0, seal);
     }
-    try mesh.box(.{ 0, 1.117, 2.166 }, .{ 0.87, 0.507, 0.214 }, 0, trim);
-    try mesh.box(.{ 0, 1.361, 2.115 }, .{ 0.91, 0.04, 0.32 }, 0, seal);
-    try mesh.box(.{ 0, 1.116, 2.054 }, .{ 0.84, 0.417, 0.02 }, 0, 0x303737);
-    try mesh.box(.{ 0, 1.109, 2.040 }, .{ 0.81, 0.009, 0.015 }, 0, brass);
-    try gauge(mesh, .{ 0.225, 1.245, 2.002 }, speed / 32);
-    try attitude(mesh, .{ 0, 1.245, 2.002 }, tilt);
-    try gauge(mesh, .{ -0.225, 1.245, 2.002 }, height / 140);
+    // The centre dial sits in the lower third of the default 70° view.
+    // Leave the foot of the screen for the driving readout.
+    try mesh.box(.{ 0, 1.198, 2.339 }, .{ 0.87, 0.625, 0.214 }, 0, trim);
+    try mesh.box(.{ 0, 1.514, 2.318 }, .{ 0.91, 0.030, 0.238 }, 0, seal);
+    try mesh.box(.{ 0, 1.258, 2.227 }, .{ 0.84, 0.417, 0.02 }, 0, 0x303737);
+    try mesh.box(.{ 0, 1.251, 2.213 }, .{ 0.81, 0.009, 0.015 }, 0, brass);
+    try gauge(mesh, geo.add(flight_dial, .{ 0.225, 0, 0 }), speed / 32);
+    try attitude(mesh, flight_dial, tilt);
+    try gauge(mesh, geo.add(flight_dial, .{ -0.225, 0, 0 }), height / 140);
     for (0..6) |i| {
         const x = @as(f32, @floatFromInt(i)) * 0.124 - 0.31;
-        try mesh.tube(.{ x, 1.047, 2.045 }, .{ x, 1.047, 2.021 }, 0.028, 0.023, 8, seal);
-        const tip: Vec = .{ x, 1.067, 1.99 };
-        try mesh.tube(.{ x, 1.047, 2.02 }, tip, 0.006, 0.005, 6, 0xc3b9a9);
+        try mesh.tube(.{ x, 1.189, 2.218 }, .{ x, 1.189, 2.194 }, 0.028, 0.023, 8, seal);
+        const tip: Vec = .{ x, 1.209, 2.163 };
+        try mesh.tube(.{ x, 1.189, 2.193 }, tip, 0.006, 0.005, 6, 0xc3b9a9);
         try mesh.tube(tip, geo.add(tip, .{ 0, 0.006, -0.01 }), 0.011, 0.01, 6, if (i == 0) 0xba4c2b else 0xb8bda3);
     }
     place(mesh, first, tilt.matrix(base, yaw));
@@ -297,6 +301,11 @@ test "cockpit pilot sees through the canopy and the instruments move with the ai
     try t.expect(mesh.vertices.items.len < 12_000);
     for ([_]f32{ 0, 0.72, -0.72, 1.46, -1.46 }) |bearing|
         try t.expect(!hitsCab(&mesh, start, .{ @sin(bearing), -0.10, @cos(bearing) }));
+    const to_face = geo.sub(flight_dial, start);
+    const half_height = to_face[2] * @tan(@as(f32, 35 * std.math.pi / 180.0));
+    try t.expect((0.1 - to_face[1]) / half_height < 0.74);
+    for ([_]f32{ -0.225, 0, 0.225 }) |x|
+        try t.expect(hitsCab(&mesh, start, geo.add(to_face, .{ x, 0, 0 })));
     try t.expect(hitsCab(&mesh, start, .{ 0, -0.72, 1 }));
     try t.expect(hitsCab(&mesh, start, .{ 0, 1, 0 }));
     for (mesh.vertices.items) |v| {

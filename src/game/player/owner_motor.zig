@@ -10,6 +10,7 @@ const motion = @import("../vehicles/vehicle_motion.zig");
 const Input = @import("owner.zig").Input;
 pub const substeps = 4;
 pub const dt = @import("../../integration/clock.zig").TICK / substeps;
+pub const pilot_eye = @Vector(3, f64){ 0, 1.72, 1.35 };
 pub const spool = 3 * @import("../../integration/clock.zig").HZ;
 const pi = std.math.pi;
 
@@ -126,7 +127,9 @@ pub fn drive(s: *Sim, e: *Entity, i: Input) void {
     const braking = i.forward * v < 0;
     const target = i.forward * fast * if (i.forward < 0) @as(f64, 0.4) else 1;
     const power = if (braking) car.brake else if (i.forward < 0) car.accel * 0.6 else if (i.forward > 0) car.accel else 2.5;
-    var wanted = toward(v, if (braking) 0 else target, power * dt);
+    // A sustained brake can cross zero during a substep. Keep that small
+    // reversal so it does not turn into an extra frame of standing still.
+    var wanted = toward(v, target, power * dt);
     if (v > fast) wanted = @min(wanted, @max(fast, v - car.brake * dt));
     wanted = speedLimit(s, e, wanted, car.brake);
     const bay = inBay(s, e);
@@ -167,18 +170,30 @@ fn ground(s: *const Sim, x: f64, z: f64) Ground {
     if (m.isWater(c.x, c.z)) return .{ .y = @max(m.water_level, y) + 1 };
     return .{ .y = y, .landing = true };
 }
+// Reaching a patient or handing them over requires a stationary aircraft
+// at its local floor. Stepping out also requires firm, accessible ground.
+pub fn landed(s: *const Sim, e: *const Entity) bool {
+    return e.y <= ground(s, e.x, e.z).y + 0.1 and std.math.hypot(e.vx, e.vz) < 0.5;
+}
 pub fn canLand(s: *const Sim, e: *const Entity) bool {
     const site = ground(s, e.x, e.z);
-    return site.landing and e.y <= site.y + 0.1 and std.math.hypot(e.vx, e.vz) <= 0.5 and @abs(s.owner.climb) < 0.5;
+    return site.landing and e.y <= site.y + 0.1 and std.math.hypot(e.vx, e.vz) < 0.5 and @abs(s.owner.climb) < 0.5;
 }
-pub fn fly(s: *Sim, e: *Entity, i: Input, duration: f64) void {
+pub fn fly(s: *Sim, e: *Entity, i: Input) void {
+    const duration = dt;
     const m = &park.world.get().map;
     const p = &s.owner;
-    if (s.time.tick - p.entered < spool) return;
+    if (p.rotor_wait != 0) {
+        p.rotor_wait -= 1;
+        return;
+    }
+    const sling = if (s.ops.find(p.vehicle.?)) |a| a.duty.phase == .delivering else false;
+    const hang: f64 = if (sling) 8.5 else 0;
     const site = ground(s, e.x, e.z);
-    const air = e.y > site.y + 0.4;
+    const air = e.y > site.y + hang + 0.4;
     if (air) p.driver_yaw = park.map.wrapPi(p.driver_yaw - 1.5 * i.side * duration);
-    p.steering = toward(p.steering, if (air) -i.side * 0.25 else 0, duration);
+    const bank = if (air) i.side * 0.25 else 0;
+    p.steering += (bank - p.steering) * 4 * duration;
     const speed = if (!air) 0 else i.forward * if (i.forward < 0) @as(f64, 12.8) else 32;
     const dx = speed * @sin(p.driver_yaw) - e.vx;
     const dz = speed * @cos(p.driver_yaw) - e.vz;
@@ -190,7 +205,7 @@ pub fn fly(s: *Sim, e: *Entity, i: Input, duration: f64) void {
     const x = std.math.clamp(e.x + duration * e.vx, -120, edge + 120);
     const z = std.math.clamp(e.z + duration * e.vz, -120, edge + 120);
     var next = ground(s, x, z);
-    if (next.obstacle and next.y > e.y + 0.6 and next.y > site.y + 1) {
+    if ((next.obstacle or sling) and next.y + hang > e.y + 0.6 and next.y > site.y + 1) {
         next = site;
         e.vx = 0;
         e.vz = 0;
@@ -201,9 +216,11 @@ pub fn fly(s: *Sim, e: *Entity, i: Input, duration: f64) void {
         e.z = z;
     }
     const y = e.y + p.climb * duration;
-    const sling = if (s.ops.find(p.vehicle.?)) |a| a.duty.phase == .delivering else false;
-    e.y = std.math.clamp(y, next.y + if (sling) @as(f64, 8.5) else 0, m.water_level + 140);
-    if (y != e.y) p.climb = 0;
+    const floor = next.y + hang;
+    const ceiling = m.water_level + 140;
+    e.y = std.math.clamp(y, floor, ceiling);
+    if (y <= floor) p.climb = @max(0, p.climb);
+    if (y >= ceiling) p.climb = @min(0, p.climb);
     p.velocity = std.math.hypot(e.vx, e.vz);
 }
 

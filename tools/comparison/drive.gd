@@ -112,6 +112,41 @@
 		print("DRIVE curve ",type,"=",curve)
 	map.road[ci] = paving
 	spec.free()
+	# Rotor start, climb, bank, drift, reverse and approach to a roof.
+	heli.position = base
+	heli.position.y = heli._floor(base.x,base.z)
+	heli._heading = 0.0
+	heli._vel = Vector3.ZERO
+	heli._roll = 0.0
+	heli.rotor = 0.99
+	var height := heli.position.y
+	heli.steer(1,1,1,1.0/60.0)
+	print("DRIVE cold height=",heli.position.y-height," yaw=",heli._heading)
+	heli.rotor = 1
+	for step in 60:
+		heli.steer(0,0,1,1.0/60.0)
+	print("DRIVE climb=",heli.position.y-height," vertical=",heli._vel.y)
+	for step in 30:
+		heli.steer(0,1,0,1.0/60.0)
+	print("DRIVE bank=",heli._roll," yaw=",heli._heading)
+	heli.position.y += 40
+	heli._heading = 0.0
+	for rate: int in [1,0,-1]:
+		for step in 210:
+			heli.position.x = base.x
+			heli.position.z = base.z
+			heli.steer(rate,0,0,1.0/60.0)
+		print("DRIVE flight rate=",rate," forward=",heli._vel.z," tilt=",heli._vel.z/Helicopter.CRUISE_SPEED*0.22," roll=",heli._roll)
+	heli.position = clinic.center()
+	heli.position.y = heli._floor(heli.position.x,heli.position.z)
+	heli._vel = Vector3(0,0,0.5)
+	print("DRIVE over clinic=",heli.position.y-heli._ground(heli.position.x,heli.position.z)," landed moving=",heli.landed())
+	heli._vel = Vector3.ZERO
+	print("DRIVE landed stopped=",heli.landed()," sea=",heli._floor(-5,-5)-Game.WATER_LEVEL)
+	heli.position = Vector3(-10,Game.WATER_LEVEL+1,-10)
+	for step in 120:
+		heli.steer(0,0,-1,1.0/60.0)
+	print("DRIVE sea clearance=",heli.position.y-Game.WATER_LEVEL," vertical=",heli._vel.y)
 	Game.security.scenes.clear()
 	for c in Game.medical.cases:
 		c.guest.free()

@@ -103,8 +103,7 @@ pub const Controls = struct {
             eye = tilt.offset(centre, @floatCast(body.yaw), cab.eye(e.role, p.mode == .ride));
             // Keep the horizon stable when banking. Follow the road in
             // the direction the player is looking, even through a side window.
-            const glance: f32 = @floatCast(p.yaw - p.driver_yaw);
-            slope = tilt.pitch * @cos(glance) - tilt.roll * @sin(glance);
+            slope = @floatCast(body.slope(p.yaw - p.driver_yaw));
             look_yaw += body.yaw - p.driver_yaw;
         };
         const first_eye = eye;
@@ -326,7 +325,7 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
         try c.shade(0, 0, c.width, c.height, 0, 0xbf0d05, @max(flash, red_edge));
     if (!survival) {
         try @import("../ui/hud/hit_marker.zig").bite(c, @floatCast(p.yaw - fx.source), fx.danger);
-        try needs(c, p);
+        if (p.vehicle == null or vehicleNeeds(p)) try needs(c, p);
         if (p.first and p.until_morning == 0 and !(p.mode == .fly and w.story.gun.armed)) try crosshair(c, 0);
     }
     if (p.vehicle) |h| {
@@ -502,6 +501,59 @@ fn busRequests(buf: []u8, r: manual.Requests, unit: prefs.Distance) ![]const u8 
     return out.buffered();
 }
 
+fn vehicleNeeds(p: *const owner.State) bool {
+    return p.health < 0.995 or p.hunger >= 0.7 or p.thirst >= 0.7 or p.bladder >= 0.7 or p.energy <= 0.3;
+}
+
+const VehicleStrip = struct {
+    box: Rect,
+    size: f32,
+    cells: [3]Rect = @splat(.{ .w = 0, .h = 0 }),
+
+    // Role and speed, actual call, context keys. Wrap whole groups so a
+    // binding always stays with its action and an exit is never clipped off.
+    fn layout(c: hud.Canvas, p: *const owner.State, words: [3][]const u8) VehicleStrip {
+        const bottom: f32 = if (vehicleNeeds(p)) 54 else 10;
+        const padding: f32 = if (c.width < 700) 8 else 12;
+        const max_width = @max(1, footStrip(c, c.width, 71, bottom).w - padding * 2);
+        const size: f32 = if (max_width < 400) 11.5 else 13;
+        var lengths: [3]f32 = @splat(0);
+        var line: [3]usize = @splat(0);
+        var widths: [3]f32 = @splat(0);
+        var count: usize = 1;
+        const gap = 16;
+        for (words, 0..) |word, index| {
+            if (word.len == 0) continue;
+            const length = @ceil(c.bodyWidth(word, size)) + 4;
+            if (lengths[count - 1] != 0 and lengths[count - 1] + gap + length > max_width) count += 1;
+            line[index] = count - 1;
+            widths[index] = @min(length, max_width);
+            if (lengths[count - 1] != 0) lengths[count - 1] += gap;
+            lengths[count - 1] += widths[index];
+        }
+        const height: f32 = 14 + @as(f32, @floatFromInt(count)) * 19;
+        var result = VehicleStrip{ .box = footStrip(c, @max(lengths[0], lengths[1], lengths[2]) + padding * 2, height, bottom), .size = size };
+        var rows: [3]Rect = undefined;
+        const equal = [_]f32{ 0, 0, 0 };
+        clay.column(result.box.inset(padding, 7), 0, equal[0..count], rows[0..count]);
+        for (rows[0..count], 0..) |row, index| {
+            var slots: [3]usize = undefined;
+            var sizes: [3]f32 = undefined;
+            var n: usize = 0;
+            for (words, 0..) |word, i| {
+                if (word.len == 0 or line[i] != index) continue;
+                slots[n] = i;
+                sizes[n] = widths[i];
+                n += 1;
+            }
+            var cells: [3]Rect = undefined;
+            clay.flow(row, false, .center, .center, gap, sizes[0..n], -1, cells[0..n]);
+            for (slots[0..n], cells[0..n]) |slot, cell| result.cells[slot] = cell;
+        }
+        return result;
+    }
+};
+
 fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     if (c.ui.panel != .none) return;
     const p = &w.owner;
@@ -512,11 +564,7 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     const passenger = p.mode == .ride;
     const stopped = if (passenger) ride.boardable(w, h) else manual.stopped(w);
     const shuttle = e.role == .bus and !passenger;
-    const box = footStrip(c, if (shuttle) 732 else 652, 58, 54);
-    var rows: [2]Rect = undefined;
-    clay.column(box.inset(10, 8), 3, &.{ 0, 0 }, &rows);
     const print = std.fmt.bufPrint;
-    var line: [280]u8 = undefined;
     var altitude: [32]u8 = undefined;
     var speed: [32]u8 = undefined;
     var details: [128]u8 = undefined;
@@ -525,40 +573,53 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
         try print(&details, "{s} above ground", .{prefs.length(&altitude, @max(0, e.y - @max(m.water_level, m.groundY(e.x, e.z))), c.ui.settings.height_unit)})
     else if (shuttle)
         try busRequests(&details, manual.requests(w, h), c.ui.settings.dist_unit)
-    else if (ride.canRide(e.role)) try print(&details, "Crew seat   •   {d} passenger{s}", .{ a.duty.seats, if (a.duty.seats == 1) @as([]const u8, "") else "s" }) else if (a.duty.job.order != 0) try print(&details, "Job #{d}", .{a.duty.job.order}) else "On duty";
-    try c.plate(box.x, box.y, box.w, box.h);
-    try c.centered(rows[0].x, rows[0].y + 3, rows[0].w, try print(&line, "{s}   •   {s}/s   •   {s}", .{ ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit), where }), 13, ink);
+    else if (ride.canRide(e.role)) try print(&details, "{d} aboard", .{a.duty.seats}) else "";
+    var title: [232]u8 = undefined;
+    const metrics = try print(&title, "{s}   •   {s}/s{s}{s}", .{
+        ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit),
+        if (where.len == 0) @as([]const u8, "") else "   •   ",
+        where,
+    });
+    var line: [280]u8 = undefined;
     var guided: [320]u8 = undefined;
     const job = driverJob(&guided, manual.notice(w, h, &line), c.ui.settings.dist_unit);
     var reverse: [128]u8 = undefined;
     const note: []const u8 = if (passenger)
-        (if (pilot) "The pilot has control until the rescue is complete." else if (stopped) "The driver is waiting at the stop." else if (e.role == .tour) "The guide will bring you back to the station." else "Get off at the next stop.")
-    else if (pilot and w.time.tick - p.entered < motor.spool) "Starting the rotor …" else if (job.len != 0) job else if (pilot) if (motor.canLand(w, e)) "Ready to lift off" else "Land on open ground or a pad to step out" else if (motor.backingOut(w, e))
-        try print(&reverse, "Hold {s} to back out of the bay.", .{key(c, .back)})
-    else if (stopped) "Stopped    •    Crew ready to take over" else "Stop to get out.";
-    var remap: [320]u8 = undefined;
-    const message = if (note.len >= 3 and (note[0] == 'H' or note[0] == 'E') and note[1] == ' ' and note[2] == ' ')
-        try print(&remap, "{s}  {s}", .{ key(c, if (note[0] == 'H') .hand_call else .drive), note[3..] })
+        (if (pilot) "Pilot in control" else if (stopped) "" else if (e.role == .tour) "Exit at the station" else "Exit at the next stop")
+    else if (pilot and p.rotor_wait != 0) "Starting the rotor …" else if (job.len != 0) job else if (!pilot and motor.backingOut(w, e))
+        try print(&reverse, "Hold {s} to back out of the bay", .{key(c, .back)})
     else
-        note;
-    var control: [112]u8 = undefined;
-    const hint_text: []const u8 = if (passenger and e.role == .bus)
-        try print(&control, "{s} map    {s} view", .{ key(c, .walk_mode), key(c, .view) })
-    else if (passenger)
-        try print(&control, "{s} view", .{key(c, .view)})
-    else if (pilot and a.duty.job.order != 0 and !std.mem.startsWith(u8, job, "H  "))
-        try print(&control, "{s} pilot    {s} climb    {s} descend", .{ key(c, .hand_call), key(c, .climb), key(c, .descend) })
-    else if (pilot)
-        try print(&control, "{s} climb    {s} descend", .{ key(c, .climb), key(c, .descend) })
-    else
-        try print(&control, "{s} forward    {s} brake/reverse    {s}/{s} turn", .{ key(c, .forward), key(c, .back), key(c, .left), key(c, .right) });
-    var full: [512]u8 = undefined;
+        "";
+    var remap: [340]u8 = undefined;
+    const message = try vehicleNote(c, note, &remap);
+    var controls: [240]u8 = undefined;
+    var out = std.Io.Writer.fixed(&controls);
+    if (passenger) {
+        if (e.role == .bus) try out.print("{s}  Map    ", .{key(c, .walk_mode)});
+        try out.print("{s}  View", .{key(c, .view)});
+    } else if (pilot) {
+        var gun: [112]u8 = undefined;
+        try out.writeAll(try @import("story_gun.zig").status(c, w, &gun));
+        if (a.duty.job.order != 0 and !std.mem.startsWith(u8, note, "H  ")) try out.print("    {s}  Pilot", .{key(c, .hand_call)});
+    }
     const exit = if (pilot) !passenger and motor.canLand(w, e) else stopped;
-    const instruction = if (exit)
-        try print(&full, "{s}    {s}    {s} get out", .{ message, hint_text, key(c, .use) })
-    else
-        try print(&full, "{s}    {s}", .{ message, hint_text });
-    try c.centered(rows[1].x, rows[1].y + 4, rows[1].w, instruction, 12, ink);
+    if (exit) {
+        if (out.buffered().len != 0) try out.writeAll("    ");
+        try out.print("{s}  Get out", .{key(c, .use)});
+    }
+    const words = [3][]const u8{ metrics, message, out.buffered() };
+    const strip = VehicleStrip.layout(c, p, words);
+    try c.plate(strip.box.x, strip.box.y, strip.box.w, strip.box.h);
+    const colors = [_]u32{ ink, 0x1e4a48, if (pilot and w.story.gun.armed) red else 0x1e4a48 };
+    for (words, strip.cells, colors) |word, cell, color| {
+        if (word.len != 0) try c.centered(cell.x, cell.y + (cell.h - strip.size) / 2, cell.w, word, strip.size, color);
+    }
+}
+
+fn vehicleNote(c: hud.Canvas, note: []const u8, buf: []u8) ![]const u8 {
+    if (note.len >= 3 and (note[0] == 'H' or note[0] == 'E') and note[1] == ' ' and note[2] == ' ')
+        return std.fmt.bufPrint(buf, "{s}  {s}", .{ key(c, if (note[0] == 'H') .hand_call else .drive), note[3..] });
+    return note;
 }
 
 // Both landmarks come from the same story state as the interaction prompt.
@@ -658,4 +719,44 @@ test "Walk mode shows encouragement with a spoken reply, on refresh and when ref
     event.subject = .{ .kind = .guest, .index = 0, .generation = 1 };
     event.detail = "guest_first";
     try t.expect(note.speaker(&w, event).?.kind == .guest and note.recent == null);
+}
+
+test "drive parity cockpit readout wraps service actions and leaves healthy instruments clear" {
+    const t = std.testing;
+    var ui = hud.Ui{};
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var c = hud.Canvas{ .ui = &ui, .mesh = &mesh, .width = 1280, .height = 720 };
+    var p = owner.State{ .mode = .drive };
+    try t.expect(!vehicleNeeds(&p));
+    var buf: [128]u8 = undefined;
+    try ui.settings.shortcuts.bind(.drive, 'v');
+    try ui.settings.shortcuts.bind(.hand_call, 'p');
+    try t.expectEqualStrings("V  Fix the fence", try vehicleNote(c, "E  Fix the fence", &buf));
+    try t.expectEqualStrings("P  Ask the pilot", try vehicleNote(c, "H  Ask the pilot", &buf));
+    const normal = VehicleStrip.layout(c, &p, .{ "Maintenance truck   •   12 m/s", "", "" });
+    try t.expect(normal.box.h == 33 and normal.box.y == c.height - 43);
+    const content = [3][]const u8{ "Helicopter   •   12 m/s   •   55 m above ground", "P  Ask the pilot to collect Robert Jones   180 m NE", "G  Arm gun    F  Get out" };
+    for ([_]f32{ 1280, 960, 720, 640 }) |width| {
+        c.width = width;
+        const strip = VehicleStrip.layout(c, &p, content);
+        try t.expect(strip.box.x >= 9);
+        for (strip.cells, content, 0..) |cell, word, i| {
+            try t.expect(cell.x >= strip.box.x and cell.x + cell.w <= strip.box.x + strip.box.w);
+            try t.expect(cell.y > strip.box.y and cell.y + cell.h < strip.box.y + strip.box.h);
+            errdefer std.debug.print("display {d} cell {d} needs {d} got {d} box {d}\n", .{ width, i, c.bodyWidth(word, strip.size), cell.w, strip.box.w });
+            try t.expect(cell.w - 4 >= c.bodyWidth(word, strip.size));
+            if (i != 0) {
+                const before = strip.cells[i - 1];
+                try t.expect(cell.y >= before.y + before.h or cell.x >= before.x + before.w);
+            }
+        }
+        if (width == 640) try t.expect(strip.box.h > 33);
+    }
+    for ([_]owner.State{ .{ .health = 0.97 }, .{ .thirst = 0.71 }, .{ .hunger = 0.7 }, .{ .bladder = 0.7 }, .{ .energy = 0.29 } }) |low| {
+        p = low;
+        try t.expect(vehicleNeeds(&p));
+        const strip = VehicleStrip.layout(c, &p, content);
+        try t.expect(strip.box.y + strip.box.h <= c.height - 54);
+    }
 }

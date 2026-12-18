@@ -13,7 +13,6 @@ const Canvas = @import("../ui/hud/hud.zig").Canvas;
 const HZ = @import("../integration/clock.zig").HZ;
 const Text = []const u8;
 const print = std.fmt.bufPrint;
-const paper = 0xfff3d8;
 const pi: f32 = std.math.pi;
 
 fn vector(v: aim.Vec) Vec {
@@ -87,18 +86,15 @@ pub fn pilot(c: Canvas, s: *const Sim) !void {
     if (gunner.pilot(s) == null or c.ui.panel != .none) return;
     const g = &s.story.gun;
     if (g.armed and !c.ui.survival.free_pointer) try marker(c, s);
-    var buf: [196]u8 = undefined;
+}
+
+pub fn status(c: Canvas, s: *const Sim, buf: []u8) !Text {
+    if (gunner.pilot(s) == null) return "";
+    const g = &s.story.gun;
     const key = c.ui.settings.label(.gun);
-    const view = c.ui.settings.label(.view);
-    const words: Text = if (!g.armed)
-        try print(&buf, "{s}  Arm helicopter gun    •    {d} livestock taken today", .{ key, g.shot_today })
-    else if (!gunner.ready(s))
-        try print(&buf, "Gun armed    •    Waiting for the rotor    •    {s}  Safe", .{key})
-    else if (s.owner.first)
-        try print(&buf, "Gun live    •    Aim with the mouse and hold left to fire    •    {s}  Safe", .{key})
-    else
-        try print(&buf, "Gun live    •    Hold left to fire    •    {s}  Cockpit view    •    {s}  Safe", .{ view, key });
-    const box = @import("walk.zig").footStrip(c, c.bodyWidth(words, 12) + 30, 32, 116);
-    try c.box(box.x, box.y, box.w, box.h, 6, if (g.armed) 0x853221 else 0x1e4a48);
-    try c.centered(box.x, box.y + 10, box.w, words, 12, paper);
+    if (!g.armed) {
+        if (g.shot_today == 0) return print(buf, "{s}  Arm gun", .{key});
+        return print(buf, "{s}  Arm gun   •   {d} livestock taken today", .{ key, g.shot_today });
+    }
+    return print(buf, "{s}   •   {s}  Safe", .{ if (gunner.ready(s)) @as(Text, "Gun live") else "Armed, waiting for rotor", key });
 }

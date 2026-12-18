@@ -144,6 +144,7 @@ pub fn enter(s: *Sim, h: Handle, ride: bool, event: *Event) !void {
     p.entrance_z = p.z;
     // An airborne rotor is already at speed.
     p.entered = if (flying) s.time.tick -| motor.spool else s.time.tick;
+    p.rotor_wait = if (p.mode == .fly and !flying) motor.spool * motor.substeps else 0;
     p.yaw = heading;
     p.driver_yaw = heading;
     p.pitch = -0.04;
@@ -227,6 +228,7 @@ pub fn pilot(s: *Sim, event: *Event) !void {
     try manual.yieldCall(s, h);
     s.previous_vehicle = null;
     p.mode = .ride;
+    p.rotor_wait = 0;
     p.stop();
     p.climb = 0;
     p.steering = 0;
@@ -268,7 +270,28 @@ pub const Pose = struct {
     pitch: f64 = 0,
     roll: f64 = 0,
 
+    pub fn point(self: Pose, local: Point) Point {
+        // Roll about the nose, then pitch and yaw, as in vehicle_wheels.body.
+        const x = local[0] * @cos(self.roll) - local[1] * @sin(self.roll);
+        const y = local[0] * @sin(self.roll) + local[1] * @cos(self.roll);
+        const z = local[2] * @cos(self.pitch) + y * @sin(self.pitch);
+        return self.base + Point{
+            x * @cos(self.yaw) + z * @sin(self.yaw),
+            y * @cos(self.pitch) - local[2] * @sin(self.pitch),
+            z * @cos(self.yaw) - x * @sin(self.yaw),
+        };
+    }
+
+    pub fn slope(self: Pose, glance: f64) f64 {
+        return self.pitch * @cos(glance) - self.roll * @sin(glance);
+    }
+
     fn current(s: *const Sim, e: *const Entity) Pose {
+        if (e.role == .helicopter) {
+            const heading = s.owner.driver_yaw;
+            const forward = e.vx * @sin(heading) + e.vz * @cos(heading);
+            return .{ .base = .{ e.x, e.y, e.z }, .yaw = heading, .pitch = forward / 32 * 0.22, .roll = s.owner.steering };
+        }
         return .{
             .base = .{ e.x, e.y + s.suspension.rise, e.z },
             .yaw = s.owner.driver_yaw,
@@ -306,12 +329,15 @@ fn move(s: *Sim, h: Handle, e: *Entity, steps: u8) void {
     const duration = motor.dt * @as(f64, @floatFromInt(steps));
     var distance: f64 = 0;
     if (p.mode == .fly) {
-        const x = e.x;
-        const y = e.y;
-        const z = e.z;
-        motor.fly(s, e, i, duration);
-        distance = std.math.hypot(e.x - x, e.z - z);
-        p.flown += std.math.hypot(distance, e.y - y);
+        for (0..steps) |_| {
+            const x = e.x;
+            const y = e.y;
+            const z = e.z;
+            motor.fly(s, e, i);
+            const flat = std.math.hypot(e.x - x, e.z - z);
+            distance += flat;
+            p.flown += std.math.hypot(flat, e.y - y);
+        }
     } else {
         s.gates.driving(s, e, p.driver_yaw, if (p.velocity != 0) p.velocity else i.forward);
         for (0..steps) |_| {
@@ -344,7 +370,7 @@ pub const PausedDrive = struct {
 
     pub fn update(self: *PausedDrive, s: *Sim, elapsed: u64, controls: bool) !void {
         const p = &s.owner;
-        if (!controls or !s.time.paused or p.mode != .drive or p.dead or
+        if (!controls or !s.time.paused or (p.mode != .drive and p.mode != .fly) or p.dead or
             s.story.talk != null or s.scenario.locked() or p.vehicle == null)
         {
             self.* = .{};
@@ -352,7 +378,7 @@ pub const PausedDrive = struct {
         }
         const h = p.vehicle.?;
         if (self.armed == null or !self.armed.?.eql(h)) {
-            if (p.input.ticks == 0 or (p.input.forward == 0 and p.input.side == 0)) return;
+            if (p.input.ticks == 0 or (p.input.forward == 0 and p.input.side == 0 and (p.mode != .fly or p.input.lift == 0))) return;
             self.* = .{ .armed = h };
         }
         self.phase += @as(u64, @min(elapsed, std.time.ns_per_s / 10)) * HZ * motor.substeps;

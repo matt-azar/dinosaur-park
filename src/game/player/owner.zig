@@ -116,6 +116,9 @@ pub const State = struct {
     spared_until: u64 = 0,
     maulings: u32 = 0,
     talks: u32 = 0,
+    // Rotor start runs in real control steps, including deliberate flight
+    // during pause. The boarding tick remains a stable identity for the gun.
+    rotor_wait: u8 = 0,
     const Boost = struct { person: ?Handle = null, expires: u64 = 0 };
     pub fn encourage(p: *State, h: Handle, now: u64) void {
         var chosen: usize = 0;
@@ -197,12 +200,36 @@ pub const State = struct {
         p.speed = 0;
     }
     pub fn write(p: *const State, w: *std.Io.Writer) !void {
-        if (!std.meta.eql(p.*, State{})) try codec.put(w, p.*);
+        if (std.meta.eql(p.*, State{})) return;
+        inline for (@typeInfo(State).@"struct".field_names) |field| {
+            if (comptime std.mem.eql(u8, field, "rotor_wait")) continue;
+            try codec.put(w, @field(p, field));
+        }
+        if (p.mode == .fly) {
+            try w.writeAll("ROTR");
+            try w.writeByte(p.rotor_wait);
+        }
     }
     pub fn restore(bytes: []const u8, s: *const Simulation) !State {
         if (bytes.len == 0) return .{};
         var reader = std.Io.Reader.fixed(bytes);
-        var p = try codec.take(State, &reader);
+        var p = State{};
+        inline for (@typeInfo(State).@"struct".field_names) |field| {
+            if (comptime std.mem.eql(u8, field, "rotor_wait")) continue;
+            @field(p, field) = try codec.take(@TypeOf(@field(p, field)), &reader);
+        }
+        if (p.mode == .fly) {
+            const motor = @import("owner_motor.zig");
+            if (reader.bufferedLen() == 0) {
+                // Earlier saves measured spin-up from the boarding tick.
+                const elapsed = s.time.tick -| p.entered;
+                p.rotor_wait = @intCast((motor.spool -| elapsed) * motor.substeps);
+            } else {
+                if (!std.mem.eql(u8, try reader.take(4), "ROTR")) return error.InvalidOwner;
+                p.rotor_wait = try reader.takeByte();
+                if (p.rotor_wait > motor.spool * motor.substeps) return error.InvalidOwner;
+            }
+        }
         const m = &park.world.get().map;
         const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
         if (reader.bufferedLen() != 0 or !p.input.valid() or @abs(p.yaw) > 100000 or @abs(p.pitch) > 1.571 or p.entered > s.time.tick or p.hurt > s.time.tick) return error.InvalidOwner;
@@ -315,6 +342,7 @@ fn standAt(p: *State, pos: Point, yaw: f64, tick: u64) void {
     p.stride = 0;
     p.stance = .stand;
     p.entered = tick;
+    p.rotor_wait = 0;
     p.stop();
     p.sync();
 }
