@@ -97,19 +97,25 @@ pub fn thunder(turn: *ai.Turn, now: u64) !void {
             n += 1;
         }
     }
-    for (sources[0..n]) |at| {
-        const d = k.dinoRow(at.id);
-        var near = k.index.near(d.x, d.z, 12);
-        while (near.next()) |e| {
-            if (turn.searches == 0) return;
-            if (e.kind() != sp.DINO or e.row() == at.id) continue;
-            const i = e.row();
-            if (b.plans[i].wild.species != b.plans[at.id].wild.species or b.plans[i].wild.airborne) continue;
-            const other = k.dinoRow(i);
-            if (!autonomous(other) or !canStartle(other) or park.animals.hyp(d.x - other.x, d.z - other.z) >= 12) continue;
-            if (k.dino_region.items[i] != k.dino_region.items[at.id]) continue;
-            var r = ai.Routine.init(turn, i, k.dino_region.items[i], now);
-            if (try herd.warned(&r, at.x, at.z)) other.lease = 0;
-        }
+    for (sources[0..n]) |at| try warnHerd(turn, at.id, at.x, at.z, 12);
+}
+
+/// Only a direct sighting or startle can issue an alarm. A neighbor
+/// hearing it may shelter or flee but does not start a second wave.
+pub fn warnHerd(turn: *ai.Turn, source: usize, x: f64, z: f64, reach: f64) !void {
+    const b = turn.batch;
+    const k = b.kernel;
+    const d = k.dinoRow(source);
+    var near = k.index.near(d.x, d.z, reach);
+    while (near.next()) |e| {
+        if (turn.searches == 0) return;
+        if (e.kind() != sp.DINO or e.row() == source) continue;
+        const i = e.row();
+        if (b.plans[i].wild.species != b.plans[source].wild.species or b.plans[i].wild.airborne) continue;
+        const other = k.dinoRow(i);
+        if (!autonomous(other) or !canStartle(other) or park.animals.hyp(d.x - other.x, d.z - other.z) >= reach) continue;
+        if (k.dino_region.items[i] != k.dino_region.items[source]) continue;
+        var r = ai.Routine.init(turn, i, k.dino_region.items[i], park.world.get().tick);
+        if (try herd.warned(&r, x, z)) other.lease = 0;
     }
 }

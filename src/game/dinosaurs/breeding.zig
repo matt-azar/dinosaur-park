@@ -398,4 +398,9 @@ pub fn advance(s: *Simulation) !void {
         w.comfort = comfort(b, i, pen);
         w.breeding = try lay(s, i, band, pen, &counts, days);
     }
+    if (k.env.reserve and s.time.tick % (2 * Hz) == 0) {
+        for (k.d_live, 0..) |live, i| {
+            if (live != 0) @import("rivalry.zig").challenge(b, i);
+        }
+    }
 }

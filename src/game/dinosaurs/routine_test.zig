@@ -408,3 +408,317 @@ test "herd routine: a pack wins a shared carcass, yields to a rex and returns af
     _ = try run(b, 240);
     try expect(b.kernel.dinoRow(1).hunger < before and b.kernel.dinoRow(1).shun_t == 0);
 }
+
+fn clutch(pen: *Pen, mom: usize, cell: u32) !void {
+    try pen.b.ecology.nests.append(park.storage.host.allocator, .{
+        .id = 1,
+        .cell = cell,
+        .species = pen.b.plans[mom].wild.species,
+        .count = 3,
+        .days = 1,
+        .band = 1,
+        .mother = 1,
+        .sire = 2,
+        .genes = @splat(.{}),
+    });
+    pen.b.ecology.next_nest = 2;
+    pen.b.kernel.env.reserve = true;
+}
+
+test "herd routine: a hunter returns to an unattended nest, its mate stands guard and drives off a raider" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(51);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const mom = try pen.add(.allosaurus, 12, 15);
+    const dad = try pen.add(.allosaurus, 4, 15);
+    const thief = try pen.add(.deinonychus, 28, 15);
+    const b = &pen.b;
+    const father = b.kernel.dinoRow(dad);
+    const mother = b.kernel.dinoRow(mom);
+    const raptor = b.kernel.dinoRow(thief);
+    father.flags = sp.CARNIVORE | sp.MALE;
+    raptor.hunger = 0.8;
+    try clutch(&pen, mom, 15 * 51 + 27);
+    var turn: ai.Turn = undefined;
+    var raider = pen.actor(&turn, thief);
+    try expect(!try herd.raid(&raider));
+    var hen = pen.actor(&turn, mom);
+    try expect(try @import("brood.zig").tend(&hen));
+    try equal(.patrol, ai.state(mother));
+    try equal(15 * 51 + 27, hen.plan.goal);
+    ai.pause(hen.plan, mother, .idle, 0);
+    father.x = 31;
+    hen = pen.actor(&turn, mom);
+    try expect(!try @import("brood.zig").tend(&hen));
+    mother.x = 1;
+    raider = pen.actor(&turn, thief);
+    try expect(!try herd.raid(&raider));
+    father.x = 5;
+    raider = pen.actor(&turn, thief);
+    raptor.growth = 0.49;
+    try expect(!try herd.raid(&raider));
+    raptor.growth = 1;
+    try expect(try herd.raid(&raider));
+    try equal(.eggs, raider.plan.wild.food);
+    // A father arriving during a raid sees the thief at once, even
+    // outside the ordinary 14 m charge radius.
+    father.x = 31;
+    var guard = pen.actor(&turn, dad);
+    try expect(try herd.live(&guard, clock.TICK, true));
+    try equal(.defend, ai.state(father));
+    try expect(try herd.live(&guard, clock.TICK, true));
+    try expect(!guard.plan.route.empty());
+    father.x = raptor.x - 2;
+    try expect(try herd.live(&guard, clock.TICK, true));
+    try expect(raptor.health < 1 and raptor.raid_rest == 480 and raptor.hunt_rest == 25);
+    try expect(ai.state(raptor) == .flee);
+    try equal(3, b.ecology.nests.items[0].count);
+    try expect(!try herd.raid(&raider));
+}
+
+test "herd routine: an unattended nest loses a single egg after three seconds, including a checkpoint" {
+    defer park.world.shutdown();
+    _ = try fixture.exhibit();
+    var pen = try Pen.init();
+    defer pen.deinit();
+    // An unarmed parent cannot drive off a thief.
+    const mom = try pen.add(.edmontosaurus, 7, 7);
+    const thief = try pen.add(.deinonychus, 9, 7);
+    try clutch(&pen, mom, 7 * side + 9);
+    var turn: ai.Turn = undefined;
+    var r = pen.actor(&turn, thief);
+    r.d.hunger = 0.8;
+    r.d.meal = 4;
+    try expect(try herd.raid(&r));
+    _ = try run(&pen.b, 25);
+    try equal(.eat, ai.state(r.d));
+    try equal(3, pen.b.ecology.nests.items[0].count);
+    var saved = std.Io.Writer.Allocating.init(t.allocator);
+    defer saved.deinit();
+    try pen.b.writeState(&saved.writer);
+    try pen.restore(saved.written(), park.world.get().tick);
+    const stats = try run(&pen.b, 25);
+    try equal(1, stats.meat_meals);
+    try equal(2, pen.b.ecology.nests.items[0].count);
+    const d = pen.b.kernel.dinoRow(thief);
+    try expect(d.hunger > 0.46 and d.hunger < 0.48);
+    pen.b.ecology.nests.items[0].cell += 1;
+    _ = try run(&pen.b, 1);
+    try expect(ai.state(d) != .eat);
+}
+
+test "herd routine: a young grazer takes shelter, its guard intercepts the hunter and a raptor breaks off" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const adult = try pen.add(.triceratops, 8, 15);
+    const young = try pen.add(.triceratops, 15, 15);
+    const hunter = try pen.add(.deinonychus, 19, 15);
+    const b = &pen.b;
+    const mom = b.kernel.dinoRow(adult);
+    const child = b.kernel.dinoRow(young);
+    const enemy = b.kernel.dinoRow(hunter);
+    child.growth = 0.45;
+    enemy.state = an.DS.DS_HUNT;
+    enemy.skip = @floatFromInt(young);
+    var turn: ai.Turn = undefined;
+    var calf = pen.actor(&turn, young);
+    try expect(try herd.live(&calf, clock.TICK, true));
+    try equal(.flee, ai.state(child));
+    try expect(calf.center(calf.plan.goal).x < mom.x);
+    var guard = pen.actor(&turn, adult);
+    try expect(try herd.live(&guard, clock.TICK, true));
+    try equal(.defend, ai.state(mom));
+    try expect(try herd.live(&guard, clock.TICK, true));
+    const between = guard.center(guard.plan.goal).x;
+    try expect(between > child.x and between < enemy.x);
+    enemy.x = mom.x + 3;
+    try expect(try herd.live(&guard, clock.TICK, false));
+    try equal(.flee, ai.state(enemy));
+    try expect(enemy.health < 1 and enemy.hunt_rest == 90 and enemy.skip < 0);
+    try expect(try herd.live(&guard, clock.TICK, false));
+    try equal(.watch, ai.state(mom));
+    _ = try run(b, 30);
+    try expect(enemy.hunt_rest < 90 and enemy.hunt_rest > 87 and ai.state(enemy) != .hunt);
+}
+
+test "herd routine: one sentinel calls 28 meters, with no echo and no alarm through a sealed fence" {
+    defer park.world.shutdown();
+    const m = try fixture.habitat(61);
+    for (0..61) |x| try expect(m.setEdge(0, @intCast(61 * 20 + x), park.map.FENCE_HIGH));
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const watch = try pen.add(.edmontosaurus, 18, 18);
+    const close = try pen.add(.edmontosaurus, 30, 18);
+    const far = try pen.add(.edmontosaurus, 32, 18);
+    const sealed = try pen.add(.edmontosaurus, 18, 21);
+    const hunter = try pen.add(.allosaurus, 7, 18);
+    const b = &pen.b;
+    b.kernel.dinoRow(hunter).state = an.DS.DS_HUNT;
+    b.kernel.dinoRow(hunter).skip = @floatFromInt(watch);
+    ai.pause(&b.plans[watch], b.kernel.dinoRow(watch), .watch, 5);
+    var turn: ai.Turn = undefined;
+    var sentry = pen.actor(&turn, watch);
+    try expect(try herd.live(&sentry, clock.TICK, true));
+    try equal(.flee, ai.state(sentry.d));
+    try equal(.flee, ai.state(b.kernel.dinoRow(close)));
+    try equal(.idle, ai.state(b.kernel.dinoRow(far)));
+    try equal(.idle, ai.state(b.kernel.dinoRow(sealed)));
+    try equal(park.world.get().tick, b.plans[watch].wild.called);
+}
+
+test "herd routine: only mature armed grazers spar, alternating pressure without wounds" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(31);
+    const rivalry = @import("rivalry.zig");
+    for ([_]Kind{ .allosaurus, .edmontosaurus, .triceratops }) |kind| {
+        var pen = try Pen.init();
+        defer pen.deinit();
+        const male = try pen.add(kind, 12, 12);
+        const female = try pen.add(kind, 15, 12);
+        var turn: ai.Turn = undefined;
+        var r = pen.actor(&turn, male);
+        const b = &pen.b;
+        const other = b.kernel.dinoRow(female);
+        r.d.flags = @floatFromInt(@as(u32, @intFromFloat(r.d.flags)) | sp.MALE);
+        if (kind != .triceratops) {
+            for (0..64) |_| try expect(!rivalry.spar(&r, female));
+            continue;
+        }
+        b.kernel.env.reserve = true;
+        for (0..64) |_| try expect(!rivalry.spar(&r, female));
+        b.kernel.env.reserve = false;
+        other.growth = 0.8;
+        for (0..64) |_| try expect(!rivalry.spar(&r, female));
+        other.growth = 1;
+        r.plan.growth.build = 1.4;
+        b.plans[female].growth.build = 0.7;
+        for (0..64) |_| if (rivalry.spar(&r, female)) break;
+        try equal(.spar, ai.state(other));
+        try expect(r.plan.timer >= 11 and r.plan.timer <= 16);
+        try expect(r.plan.routine.available >= 90 + 60 * clock.HZ and r.plan.routine.available <= 90 + 100 * clock.HZ);
+        _ = try run(b, 60);
+        const close = other.x - r.d.x;
+        _ = try run(b, 24);
+        const apart = other.x - r.d.x;
+        try expect(close < 3.0 and apart > close + 1.0);
+        for (0..170) |_| {
+            if (ai.state(r.d) != .spar) break;
+            _ = try run(b, 1);
+        }
+        try equal(1, r.plan.wild.wins);
+        try expect(r.plan.wild.called == park.world.get().tick and r.plan.wild.ease > 0.99);
+        try equal(.wander, ai.state(other));
+        try expect(r.d.health == 1 and other.health == 1 and other.beaten == 0);
+    }
+}
+
+test "herd routine: a territorial winner takes over the rival band and the loser retreats for two days" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const a = try pen.add(.allosaurus, 13, 15);
+    const f = try pen.add(.allosaurus, 15, 15);
+    const mate = try pen.add(.allosaurus, 17, 15);
+    const b = &pen.b;
+    b.kernel.env.reserve = true;
+    const first = b.kernel.dinoRow(a);
+    const second = b.kernel.dinoRow(f);
+    first.flags = sp.CARNIVORE | sp.MALE;
+    second.flags = sp.CARNIVORE | sp.MALE;
+    second.health = 0.86;
+    b.plans[a].wild.band = 1;
+    b.plans[f].wild.band = 2;
+    b.plans[mate].wild.band = 2;
+    const species: u64 = b.plans[a].wild.species;
+    try b.ecology.bands.put(park.storage.host.allocator, 1 << 8 | species, .{ .adults = 1, .males = 1, .size = 1 });
+    try b.ecology.bands.put(park.storage.host.allocator, 2 << 8 | species, .{ .adults = 2, .males = 1, .size = 2 });
+    var turn: ai.Turn = undefined;
+    _ = pen.actor(&turn, a);
+    @import("rivalry.zig").challenge(b, a);
+    try equal(.fight, ai.state(first));
+    try equal(.fight, ai.state(second));
+    _ = try run(b, 60);
+    try expect(first.health < 1 and second.health < 0.86);
+    second.health = first.health - 0.23;
+    _ = try run(b, 1);
+    try equal(1, b.plans[a].wild.wins);
+    try equal(2, b.plans[a].wild.band);
+    try equal(0, b.plans[f].wild.band);
+    try equal(2, second.beaten);
+    try equal(60, first.fight_cool);
+    try equal(.flee, ai.state(second));
+    try expect(!b.plans[f].route.empty() and second.health > 0);
+}
+
+test "herd routine: the young follow their mother at a distance, even when she stops for food" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const mom = try pen.add(.edmontosaurus, 20, 15);
+    _ = try pen.add(.edmontosaurus, 10, 15);
+    const young = try pen.add(.edmontosaurus, 7, 15);
+    const b = &pen.b;
+    b.plans[young].wild.mother = 1;
+    var turn: ai.Turn = undefined;
+    var calf = pen.actor(&turn, young);
+    calf.d.growth = 0.45;
+    const mother = b.kernel.dinoRow(mom);
+    mother.state = an.DS.DS_EAT;
+    try expect(try @import("companions.zig").choose(&calf));
+    try equal(.follow, ai.state(calf.d));
+    try equal(@as(f64, @floatFromInt(mom)), calf.d.skip);
+    try expect(calf.center(calf.plan.goal).x == mother.x - 4);
+    try equal(.eat, ai.state(mother));
+    // She moves, and the follower rechecks her destination 1.5 s later.
+    mother.x += 4;
+    try expect(try herd.live(&calf, 1.48, false));
+    try expect(calf.center(calf.plan.goal).x == mother.x - 8);
+    try expect(try herd.live(&calf, 0.05, false));
+    try expect(calf.center(calf.plan.goal).x == mother.x - 4);
+    calf.d.x = mother.x - 4;
+    calf.plan.route.clear();
+    try expect(try herd.live(&calf, clock.TICK, true));
+    try equal(.watch, ai.state(calf.d));
+    try equal(.eat, ai.state(mother));
+}
+
+test "herd routine: a familiar partner answers with eye contact after loading, never after removal" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(31);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const first = try pen.add(.edmontosaurus, 16, 15);
+    _ = try pen.add(.edmontosaurus, 16, 13);
+    const friend = try pen.add(.edmontosaurus, 19, 15);
+    var turn: ai.Turn = undefined;
+    var r = pen.actor(&turn, first);
+    r.plan.familiar = 3;
+    try expect(try @import("companions.zig").choose(&r));
+    try equal(.greet, ai.state(pen.b.kernel.dinoRow(friend)));
+    try equal(116, pen.b.plans[friend].reply_at);
+    _ = try run(&pen.b, 15);
+    var saved = std.Io.Writer.Allocating.init(t.allocator);
+    defer saved.deinit();
+    try pen.b.writeState(&saved.writer);
+    try pen.restore(saved.written(), 105);
+    _ = try run(&pen.b, 10);
+    try equal(0, pen.b.plans[friend].wild.called);
+    _ = try run(&pen.b, 1);
+    try equal(116, pen.b.plans[friend].wild.called);
+    try expect(@abs(pen.b.kernel.dinoRow(first).heading - std.math.pi / 2.0) < 0.01);
+    try expect(@abs(pen.b.kernel.dinoRow(friend).heading + std.math.pi / 2.0) < 0.01);
+    try expect(pen.b.plans[friend].routine.available > 90 + 17 * clock.HZ);
+    try pen.restore(saved.written(), 105);
+    try pen.b.remove(first);
+    const reused = try pen.add(.edmontosaurus, 16, 15);
+    try equal(first, reused);
+    _ = try run(&pen.b, 15);
+    try equal(0, pen.b.plans[friend].wild.called);
+    try equal(0, pen.b.plans[friend].reply_at);
+    try expect(ai.state(pen.b.kernel.dinoRow(friend)) != .greet);
+}

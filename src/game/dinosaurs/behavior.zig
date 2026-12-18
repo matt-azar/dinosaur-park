@@ -270,7 +270,7 @@ pub const Routine = struct {
         }
         if (flight.step(self, dt) or try @import("hunting_owner.zig").live(self, dt) or try water.live(self, dt)) return;
         if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) return;
-        if (state(d) != .fight and state(d) != .spar and state(d) != .defend and state(d) != .play and state(d) != .yield and state(d) != .greet and
+        if (state(d) != .fight and state(d) != .spar and state(d) != .defend and state(d) != .play and state(d) != .yield and state(d) != .greet and state(d) != .follow and
             (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
         if (self.region < 0) {
             try self.returnToBank(dt);
@@ -569,7 +569,9 @@ pub const Routine = struct {
     }
 
     fn goHunt(self: *Routine) !bool {
-        const prey = hunting.nearest(self.turn.batch, self.d, self.plan, self.region) orelse return false;
+        const choice = hunting.nearest(self.turn.batch, self.d, self.plan, self.region);
+        if ((choice == null or choice.?.living()) and try @import("brood.zig").tend(self)) return true;
+        const prey = choice orelse return false;
         // A peckish raptor follows a distant Thescelosaurus before it
         // settles for livestock. A carcass or a local dinosaur still wins.
         if (prey.kind == .alive and self.d.hunger <= 0.5 and try @import("hunting_select.zig").prowl(self)) return true;

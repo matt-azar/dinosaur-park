@@ -4,6 +4,9 @@ const std = @import("std");
 const park = @import("park");
 const ai = @import("behavior.zig");
 const Routine = ai.Routine;
+const companions = @import("companions.zig");
+const rivalry = @import("rivalry.zig");
+const brood = @import("brood.zig");
 const damage = @import("dino_damage.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -73,7 +76,7 @@ pub fn fleeFrom(self: *Routine, x0: f64, z0: f64) !bool {
 pub fn warned(self: *Routine, x: f64, z: f64) !bool {
     const d = self.d;
     if (d.armed != 0 and d.growth > 0.7) return false;
-    if (d.armed != 0 and try shelter(self, x, z)) return true;
+    if ((d.armed != 0 or (d.has(sp.CARNIVORE) and d.growth < 0.6 and self.plan.wild.mother != 0)) and try shelter(self, x, z)) return true;
     return fleeFrom(self, x, z);
 }
 
@@ -82,10 +85,16 @@ fn shelter(self: *Routine, x: f64, z: f64) !bool {
     const b = self.turn.batch;
     var guard: ?*const an.Dino = null;
     var near: f64 = 30;
-    for (b.kernel.d_live, 0..) |present, i| {
-        if (present == 0 or i == self.id or b.plans[i].wild.species != self.plan.wild.species) continue;
+    var adults = b.kernel.index.near(d.x, d.z, near);
+    while (adults.next()) |entry| {
+        if (entry.kind() != sp.DINO) continue;
+        const i = entry.row();
+        if (i == self.id or b.plans[i].wild.species != self.plan.wild.species) continue;
         const candidate = b.kernel.dinoRow(i);
-        if (candidate.armed == 0 or candidate.growth <= 0.7 or candidate.has(sp.DEAD | sp.CARRIED | sp.GONE) or
+        if (d.has(sp.CARNIVORE)) {
+            if (candidate.number != @as(f64, @floatFromInt(self.plan.wild.mother))) continue;
+        } else if (candidate.armed == 0) continue;
+        if (candidate.growth <= 0.7 or candidate.has(sp.DEAD | sp.CARRIED | sp.GONE) or
             state(candidate) == .sleep or b.plans[i].wild.airborne) continue;
         const gap = distance(d, candidate);
         if (gap >= near or self.g.regionOf(candidate.x, candidate.z) != self.region) continue;
@@ -119,92 +128,69 @@ fn alert(self: *Routine) !bool {
     const d = self.d;
     const b = self.turn.batch;
     const w = &self.plan.wild;
-    if (state(d) == .hunt or state(d) == .fight or state(d) == .defend or state(d) == .flee) return false;
-    const reach: f64 = if (state(d) == .watch) 46 else 36;
-    const dark: f64 = if (b.kernel.env.dark and !w.kind.profile().night) b.kernel.tune.Dinosaur_NIGHT_SIGHT else 1;
-    const nerve: f64 = if (d.hunger > 0.85 or d.thirst > 0.85) 0.6 else 1;
-    var near = b.kernel.index.near(d.x, d.z, reach);
+    if (state(d) == .fight or state(d) == .defend or state(d) == .flee) return false;
+    const guard = d.armed != 0 and d.growth > 0.7;
+    const watch = guard or state(d) == .watch or w.temperament(d.number) == .watchful;
+    const reserve = b.kernel.env.reserve;
+    const reach: f64 = if (reserve) (if (watch) @as(f64, 46) else 36) else if (watch) 25 else 16;
+    const dark: f64 = if (reserve and b.kernel.env.dark) b.kernel.tune.Dinosaur_NIGHT_SIGHT else 1;
+    const nerve: f64 = if (reserve and d.growth > 0.3 and (d.hunger > 0.85 or d.thirst > 0.85)) 0.6 else 1;
+    const radius = reach * dark * nerve;
+    // A parent can see a raider farther than an ordinary prowler. Keep
+    // the wide query for grown animals when an actual clutch is present.
+    const brood_range: f64 = if (d.growth >= 1 and b.ecology.nests.items.len != 0) 53 else 24;
+    var near = b.kernel.index.near(d.x, d.z, @max(radius, brood_range));
+    var nearest: ?usize = null;
+    var best = radius;
+    var defend = false;
     while (near.next()) |entry| {
         if (entry.kind() != sp.DINO or entry.row() == self.id or entry.flags & (sp.CARNIVORE | sp.DEAD | sp.CARRIED) != sp.CARNIVORE) continue;
         const fi = entry.row();
         const f = b.kernel.dinoRow(fi);
-        if (f.has(sp.DEAD | sp.CARRIED) or b.plans[fi].wild.airborne or self.g.regionOf(f.x, f.z) != self.region) continue;
-        const raiding = b.plans[fi].wild.food == .eggs;
-        if ((f.state != DS.DS_HUNT and !raiding) or f.has(sp.AFTER_STOCK)) continue;
-        const stalk: f64 = if (f.has(sp.STALKING)) b.kernel.tune.Dinosaur_STALK_SEEN else 1;
+        const other = &b.plans[fi];
+        const raiding = other.wild.food == .eggs and (state(f) == .to_food or state(f) == .eat);
+        const prowl = reserve and state(f) == .patrol and f.growth > 0.5;
+        if (!raiding and !prowl and state(f) != .hunt) continue;
+        if (f.has(sp.DEAD | sp.CARRIED | sp.GONE) or other.wild.airborne or self.g.regionOf(f.x, f.z) != self.region) continue;
         const gap = distance(d, f);
-        if (gap > reach * dark * stalk * nerve) continue;
-        var guard = false;
-        if (raiding) {
-            const n = b.ecology.nests.items[b.ecology.index(b.plans[fi].wild.raid) orelse continue];
-            if (d.number != @as(f64, @floatFromInt(n.mother)) and !(d.has(sp.CARNIVORE) and d.number == @as(f64, @floatFromInt(n.sire)))) continue;
-            guard = d.growth >= 1 and damage.bodyMass(b, fi) < 2.5 * damage.bodyMass(b, self.id);
-        } else if (f.skip >= 0) {
-            const prey: usize = @intFromFloat(f.skip);
-            const victim = b.kernel.dinoAt(@intCast(prey)) orelse continue;
-            if (victim != d and b.plans[prey].wild.species != w.species) continue;
-            guard = d.armed != 0 and d.growth > 0.7 and (victim == d or distance(d, victim) < 24 or b.plans[prey].wild.mother == @as(u32, @intFromFloat(d.number)));
-        } else continue;
-        if (guard and d.health >= 0.35) {
-            pause(self.plan, d, .defend, 14);
-            d.skip = @floatFromInt(fi);
-            return true;
+        const victim: ?usize = if (state(f) == .hunt and f.skip >= 0 and !f.has(sp.AFTER_STOCK)) @intFromFloat(f.skip) else null;
+        if (raiding or (victim != null and !guard)) {
+            if (w.species != other.wild.species and gap <= brood_range and brood.protects(self, fi, victim)) {
+                nearest = fi;
+                defend = true;
+                break;
+            }
         }
-        if (try flee(self, f)) return true;
+        if (raiding or (d.has(sp.CARNIVORE) and !(victim == self.id and d.growth < 0.6))) continue;
+        const notice: f64 = if (prowl) 0.6 else if (f.has(sp.STALKING)) b.kernel.tune.Dinosaur_STALK_SEEN else 1;
+        if (gap >= best or gap >= radius * notice) continue;
+        nearest = fi;
+        best = gap;
+        defend = false;
+        if (guard and d.health >= 0.35) if (victim) |i| {
+            const q = b.kernel.dinoRow(i);
+            defend = i == self.id or (b.plans[i].wild.species == w.species and
+                (distance(d, q) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number))));
+        };
     }
-    return false;
-}
-
-fn challenge(self: *Routine) bool {
-    const d = self.d;
-    if (!d.has(sp.MALE) or d.growth < 1 or d.beaten > 0 or d.fight_cool > 0 or d.health < 0.6 or d.hunger > 0.7 or d.thirst > 0.7) return false;
-    const b = self.turn.batch;
-    const w = &self.plan.wild;
-    const territorial = b.kernel.env.reserve and w.kind.profile().territory > 0;
-    const reach: f64 = if (territorial) 45 else 9;
-    if (self.rng.float() > @as(f64, if (territorial) 0.16 else 0.018)) return false;
-    var near = b.kernel.index.near(d.x, d.z, reach);
-    while (near.next()) |entry| {
-        if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED | sp.MALE | sp.ASLEEP) != sp.MALE or entry.row() == self.id) continue;
-        const f = b.kernel.dinoRow(entry.row());
-        const other = &b.plans[entry.row()];
-        if (other.wild.species != w.species or other.wild.airborne or f.growth < 1 or f.beaten > 0 or f.fight_cool > 0 or f.health < 0.6) continue;
-        if (territorial and (w.band == other.wild.band or w.band == 0 or other.wild.band == 0)) continue;
-        if (!territorial and w.group_size < 2) continue;
-        if (f.has(sp.DEAD | sp.CARRIED) or @as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0) continue;
-        if (f.state != DS.DS_IDLE and f.state != DS.DS_WATCH and f.state != 1) continue;
-        if (distance(d, f) > reach or self.g.regionOf(f.x, f.z) != self.region) continue;
-        const next: ai.State = if (territorial) .fight else .spar;
-        const duration: f64 = if (territorial) 30 else 9;
-        pause(self.plan, d, next, duration);
-        pause(other, f, next, duration);
-        d.skip = @floatFromInt(entry.row());
-        f.skip = @floatFromInt(self.id);
-        w.challenged = park.world.get().tick;
+    const foe = nearest orelse return false;
+    const f = b.kernel.dinoRow(foe);
+    if (defend) {
+        pause(self.plan, d, .defend, 14);
+        d.skip = @floatFromInt(foe);
         return true;
     }
-    return false;
-}
-
-fn resolve(self: *Routine, i: usize) void {
-    const b = self.turn.batch;
-    const d = self.d;
-    const f = b.kernel.dinoRow(i);
-    const hard = state(d) == .fight;
-    const lose = d.health * damage.bodyMass(b, self.id) < f.health * damage.bodyMass(b, i);
-    const winner = if (lose) i else self.id;
-    const loser = if (lose) self.id else i;
-    b.plans[winner].wild.wins +|= 1;
-    const defeated = b.kernel.dinoRow(loser);
-    if (hard) {
-        defeated.beaten = 2;
-        b.plans[loser].wild.band = 0;
+    if (guard) {
+        pause(self.plan, d, .watch, 2);
+        self.facePoint(f.x, f.z);
+        return true;
     }
-    for ([_]usize{ winner, loser }) |id| {
-        const rival = b.kernel.dinoRow(id);
-        rival.fight_cool = b.kernel.tune.Game_DAY_LENGTH * @as(f64, if (hard) 1 else 0.25);
-        if (!rival.has(sp.DEAD)) pause(&b.plans[id], rival, .watch, 3);
+    if (!try warned(self, f.x, f.z)) return false;
+    if (state(d) == .flee and !d.has(sp.CARNIVORE)) {
+        try @import("signals.zig").warnHerd(self.turn, self.id, f.x, f.z, if (watch) 28 else 12);
+        if (watch) w.called = park.world.get().tick;
     }
+    return true;
 }
 
 fn contest(self: *Routine, dt: f64, thinking: bool) !void {
@@ -220,18 +206,32 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
         if ((!eggs and f.state != DS.DS_HUNT) or p.timer <= 0 or d.health < 0.3) return pause(p, d, .watch, 3);
     } else {
         if (f.state != d.state or f.skip != @as(f64, @floatFromInt(self.id))) return pause(p, d, .watch, 3);
-        if (@min(d.health, f.health) < 0.4 or p.timer <= 0) return resolve(self, i);
+        if (p.timer <= 0 or (state(d) == .fight and (@min(d.health, f.health) < 0.3 or @abs(d.health - f.health) > 0.22)))
+            return rivalry.resolve(self, i);
     }
     const gap = distance(d, f);
+    if (state(d) == .spar) {
+        if (!self.g.clear(d.x, d.z, f.x, f.z)) return pause(p, d, .idle, 0);
+        return rivalry.press(self, f, gap, dt);
+    }
     if (gap > d.girth + f.girth + 2 or !self.g.clear(d.x, d.z, f.x, f.z)) {
-        if (guard and gap > 14) {
-            p.route.clear();
-            self.facePoint(f.x, f.z);
-            return;
+        var x = f.x;
+        var z = f.z;
+        if (guard and !eggs and gap > 14) {
+            // A threatened adult stands its ground. A guard protecting
+            // another animal runs to intercept between it and the hunter.
+            if (f.skip < 0 or f.skip == @as(f64, @floatFromInt(self.id))) {
+                p.route.clear();
+                self.facePoint(f.x, f.z);
+                return;
+            }
+            const quarry = b.kernel.dinoRow(@intFromFloat(f.skip));
+            x = std.math.lerp(quarry.x, f.x, 0.35);
+            z = std.math.lerp(quarry.z, f.z, 0.35);
         }
         if (thinking or p.route.empty()) {
             const saved = p.timer;
-            if (try to(self, f.x, f.z, state(d))) {
+            if (try to(self, x, z, state(d))) {
                 p.timer = saved;
                 d.skip = @floatFromInt(i);
             }
@@ -240,10 +240,10 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
     }
     p.route.clear();
     self.facePoint(f.x, f.z);
-    if (state(d) == .spar) return;
-    const def = &b.ecology.species[p.wild.species];
-    const strength = if (guard) 0.6 * @max(@as(f64, def.defense), 0.6 * p.attack) else 0.12 * p.attack;
+    const power = brood.power(b, self.id);
+    const strength = if (guard) 0.6 * power else rivalry.strength(b, self.id);
     if (damage.hurt(b, i, strength * dt, self.id)) {
+        if (!guard) return rivalry.resolve(self, i);
         p.wild.wins +|= 1;
         return pause(p, d, .watch, 3);
     }
@@ -251,9 +251,13 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
         f.struck_t = 0;
         if (eggs) f.raid_rest = 480;
         const threshold = 0.6 - 0.3 * std.math.clamp((f.hunger - 0.5) / 0.45, 0, 1);
-        if (eggs or f.health < threshold) {
-            f.hunt_rest = 25;
+        const outmatched = !eggs and damage.health(b, i) < 16 * power;
+        if (eggs or outmatched or f.health < threshold) {
+            f.hunt_rest = @max(f.hunt_rest, @as(f64, if (outmatched) 90 else 25));
+            if (@as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0) return;
             pause(&b.plans[i], f, .watch, 3);
+            var defeated = Routine.init(self.turn, i, self.region, park.world.get().tick);
+            _ = try flee(&defeated, d);
         }
     }
 }
@@ -279,13 +283,7 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
             return true;
         },
         .greet, .follow => {
-            const now = park.world.get().tick;
-            if (state(d) == .greet and p.reply_at != 0 and now >= p.reply_at) {
-                p.wild.called = now;
-                p.reply_at = 0;
-            }
-            p.timer -= dt;
-            if (p.timer <= 0 or d.hunger >= 0.75 or d.thirst >= 0.75 or (state(d) != .greet and p.route.empty())) pause(p, d, .idle, 0);
+            try companions.step(self, dt);
             return true;
         },
         else => {},
@@ -299,22 +297,10 @@ pub fn leisure(self: *Routine) !bool {
     const d = self.d;
     const w = &self.plan.wild;
     const profile = w.kind.profile();
-    if (@import("play.zig").start(self) or challenge(self)) return true;
+    if (@import("play.zig").start(self)) return true;
+    if (d.growth < 0.6 and w.mother != 0 and try companions.choose(self)) return true;
     if (w.group_size < 2) return false;
     const center = an.hyp(w.center_x - d.x, w.center_z - d.z);
-    if (d.growth < 0.75 and w.mother != 0) {
-        var near = b.kernel.index.near(d.x, d.z, 64);
-        while (near.next()) |entry| {
-            if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
-            const mother = b.kernel.dinoRow(entry.row());
-            if (mother.number != @as(f64, @floatFromInt(w.mother))) continue;
-            if (distance(d, mother) > 6 and try to(self, mother.x, mother.z, .follow)) {
-                self.plan.timer = 10;
-                return true;
-            }
-            break;
-        }
-    }
     if (b.kernel.env.reserve and center > @as(f64, @floatFromInt(profile.spread)) * self.g.cell() * 1.5 and w.leader != @as(u32, @intFromFloat(d.number))) {
         if (try to(self, w.center_x + self.rng.range(-3, 3), w.center_z + self.rng.range(-3, 3), .follow)) {
             self.plan.timer = 15;
@@ -325,87 +311,15 @@ pub fn leisure(self: *Routine) !bool {
     const chance: f64 = if (species.social[0] > 1) 0.58 else if (d.has(sp.CARNIVORE)) 0.09 else 0.28;
     const bonus: f64 = if (w.temperament(d.number) == .sociable) 0.24 else 0;
     if (d.growth >= 0.6 and self.rng.float() >= chance + bonus) return false;
-    return companion(self);
-}
-
-const hz = @import("../../integration/clock.zig").HZ;
-
-fn ready(p: *const @import("dinos.zig").Plan, d: *const an.Dino, now: u64) bool {
-    if (p.reply_at != 0 or p.routine.available > now or p.routine.errand == .ranger or p.wild.airborne or d.hunger > 0.5 or d.thirst > 0.5) return false;
-    if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
-    if (p.wild.called == 0) return true;
-    // Derive the cooldown from this call, so rechecking it doesn't roll
-    // a new wait and resuming a park doesn't reset the social clock.
-    var rng = park.rng.at(park.world.get().seed, @intFromFloat(d.number), p.wild.called, 0x6772656574);
-    const delay = if (p.wild.temperament(d.number) == .sociable) 18 + rng.below(13) else 30 + rng.below(19);
-    return now -| p.wild.called >= delay * hz;
-}
-
-// Follow the shipping DinoRoutine's companion scoring within a single region.
-// Search the local index. Don't drag an animal out of a meal or a hunt.
-fn companion(self: *Routine) !bool {
-    const b = self.turn.batch;
-    const d = self.d;
-    const w = &self.plan.wild;
-    const now = park.world.get().tick;
-    if (!ready(self.plan, d, now)) return false;
-    var near = b.kernel.index.near(d.x, d.z, 40);
-    var best: ?usize = null;
-    var closest = std.math.inf(f64);
-    while (near.next()) |entry| {
-        if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
-        const i = entry.row();
-        if (i == self.id or b.plans[i].wild.species != w.species) continue;
-        if (b.kernel.env.reserve and w.band != b.plans[i].wild.band) continue;
-        const other = b.kernel.dinoRow(i);
-        if (other.number <= 0 or other.number > std.math.maxInt(u32)) continue;
-        switch (state(other)) {
-            .to_water, .drink => if (d.thirst <= 0.26 or b.plans[i].goal < 0) continue,
-            .idle, .wander, .patrol, .watch, .investigate => if (!ready(&b.plans[i], other, now)) continue,
-            else => continue,
-        }
-        var score = distance(d, other);
-        if (score > 40 or self.g.regionOf(other.x, other.z) != self.region) continue;
-        if (d.growth < 0.6 and other.growth >= 0.8) score -= 30;
-        const number: u32 = @intFromFloat(other.number);
-        if (number == self.plan.familiar) score -= 6;
-        if (number == w.mother) score -= 40;
-        if (best == null or score < closest or (score == closest and i < best.?)) {
-            best = i;
-            closest = score;
-        }
-    }
-    const slot = best orelse return false;
-    const other = b.kernel.dinoRow(slot);
-    if (state(other) == .to_water or state(other) == .drink) return self.goDrink(b.plans[slot].goal);
-    const gap = distance(d, other);
-    const space = 2.0 + d.girth + other.girth;
-    if (gap > space + 3) {
-        const portion = space / gap;
-        if (!try to(self, std.math.lerp(other.x, d.x, portion), std.math.lerp(other.z, d.z, portion), .follow)) return false;
-        self.plan.timer = 10;
-        return true;
-    }
-    if (gap < 0.8 * space or !self.g.clear(d.x, d.z, other.x, other.z)) return false;
-    if (d.number <= 0 or d.number > std.math.maxInt(u32)) return false;
-    var reply = Routine.init(self.turn, slot, self.region, now);
-    for ([_]*Routine{ self, &reply }, [_]*const an.Dino{ other, d }) |actor, partner| {
-        pause(actor.plan, actor.d, .greet, 4);
-        actor.facePoint(partner.x, partner.z);
-        actor.d.skip = @floatFromInt(if (actor == self) slot else self.id);
-        actor.plan.familiar = @intFromFloat(partner.number);
-        actor.plan.wild.ease = @min(1, actor.plan.wild.ease + 0.15);
-    }
-    w.called = now;
-    reply.plan.reply_at = now + 26; // 1.7 s at 15 Hz
-    return true;
+    return companions.choose(self);
 }
 
 pub fn raid(self: *Routine) !bool {
     const b = self.turn.batch;
     const d = self.d;
     const p = self.plan;
-    if (!b.kernel.env.reserve or d.raid_rest > 0 or d.hunger < 0.25 or p.food_kg * d.meal > 60) return false;
+    if (!b.kernel.env.reserve or d.raid_rest > 0 or d.hunger <= 0.25 or d.growth < 0.5 or
+        p.food_kg * (0.25 + 0.75 * d.growth) * d.meal >= 60) return false;
     var reach: f64 = if (d.hunger > 0.5) 70 else 30;
     var best: ?usize = null;
     const g = self.g;
@@ -413,7 +327,7 @@ pub fn raid(self: *Routine) !bool {
         if (n.species == p.wild.species or g.m.region[n.cell] != self.region) continue;
         const at = self.center(@intCast(n.cell));
         const gap = an.hyp(at.x - d.x, at.z - d.z);
-        if (gap >= reach) continue;
+        if (gap >= reach or brood.guarded(self, &n)) continue;
         reach = gap;
         best = i;
     }
@@ -448,7 +362,7 @@ pub fn eatEgg(self: *Routine, dt: f64) void {
         _ = e.nests.orderedRemove(i);
         return pause(p, d, .idle, 0);
     }
-    if (d.hunger < 0.1) return pause(p, d, .idle, 0);
+    if (d.hunger <= 0.05) return pause(p, d, .idle, 0);
     p.timer = 3;
 }
 
@@ -544,7 +458,7 @@ test "a pair answers across a checkpoint and remembers permanent hatch numbers" 
         b.begin(world.tick, @import("../../integration/clock.zig").TICK);
         var turn = ai.Turn{ .batch = &b };
         var actor = Routine.init(&turn, i, b.kernel.dino_region.items[i], world.tick);
-        try t.expect(try companion(&actor));
+        try t.expect(try companions.choose(&actor));
         try t.expectEqual(106, actor.plan.familiar);
         try t.expectEqual(13, b.plans[j].familiar);
         try t.expectEqual(116, b.plans[j].reply_at);
