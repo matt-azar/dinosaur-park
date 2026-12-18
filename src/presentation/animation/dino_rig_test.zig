@@ -760,3 +760,40 @@ test "dinosaur rigs keep the knee and elbow pole when a ledge pushes the ankle t
         }
     }
 }
+
+test "sedated pterosaur rests its bill above both banks while the folded wrists support its weight" {
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(t.io, "assets/models/pterosaur.glb", a, .limited(16 * 1024 * 1024));
+    var model = try @import("../../core/assets/glb.zig").parse(a, bytes);
+    const rig = try Rig.init(a, &model, "pterosaur");
+    try rig.fitSkin(a, &model);
+    var scratch: [data.max_bones]data.Mat4 = undefined;
+    const palette = scratch[0..model.bones.len];
+    var map: park.map.Map = undefined;
+    map.init();
+    defer map.deinit();
+    var row = park.animals.defaultDino();
+    row.number = 12;
+    row.walk = 2.2;
+    row.state = @floatFromInt(@backingInt(@import("../../game/dinosaurs/behavior.zig").State.sleep));
+    const input = dino.Input{ .position = .{ 32, 0, 32 }, .dino = &row, .map = &map, .near = true };
+    var low: f64 = 100;
+    var high: f64 = -100;
+    for ([_]f32{ 0, -8, 8, -14.4, 14.4 }) |grade| {
+        map.field = .{ .n = 1, .cell = 64, .heights = &.{ grade, grade, -grade, -grade } };
+        var state = dino.State{};
+        rig.sample(&state, input, palette);
+        try checkBends(&rig, palette, input);
+        const bill = clearance(&model, input, palette, rig.tracks.bones[3], rig.tracks.bones[4]);
+        std.debug.print("SLEEP grade={d:.2} head floor={d:.3}\n", .{ grade / 32, bill });
+        for (rig.legs) |leg| {
+            const touch = clearance(&model, input, palette, leg.foot, leg.foot);
+            try t.expect(@abs(touch) <= 0.08);
+        }
+        low = @min(low, bill);
+        high = @max(high, bill);
+    }
+    try t.expect(low >= 0 and high < 0.8);
+}

@@ -567,6 +567,14 @@ pub const Rig = struct {
                 p.head[0] -= amount * 0.065 * @cos(phase * 2);
             }
         }
+        if (self.profile.feet == .rear_toes and !carried and p.crouch > 0) {
+            // The long forward bill needs a counter-rotation as the neck
+            // folds. Let the chest settle before bringing the beak down.
+            const rest = smooth(0.10, 1, p.crouch);
+            p.neck1[0] += 0.56 * rest;
+            p.neck2[0] += 0.13 * rest;
+            p.head[0] -= 0.95 * rest;
+        }
         bend(state, in, &p, dt + settle);
 
         @memcpy(joints, self.local);
@@ -782,12 +790,11 @@ pub const Rig = struct {
             j.position[1] -= drop;
         }
 
-        if (amount > 0) {
-            const weight = amount * @as(f32, @floatCast(fade));
-            const b = &self.tracks.bones;
-            self.clearGround(in, joints, weight, b[5..], b[8], self.tail_tip);
-            self.clearGround(in, joints, weight, b[1..5], b[3], self.muzzle);
-        }
+        const b = &self.tracks.bones;
+        if (amount > 0) self.clearGround(in, joints, amount * @as(f32, @floatCast(fade)), b[5..], b[8], self.tail_tip);
+        const rest: f32 = if (self.profile.feet == .rear_toes) @floatCast(p.crouch) else 0;
+        const head_weight = @max(amount, rest) * @as(f32, @floatCast(fade));
+        if (head_weight > 0) self.clearGround(in, joints, head_weight, b[1..5], b[3], self.muzzle);
 
         // On a steep descent the footprint on the horizontal plane is
         // shorter. Project the ankle before anchoring so a planted foot
