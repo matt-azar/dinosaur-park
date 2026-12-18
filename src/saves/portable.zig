@@ -14,9 +14,11 @@ pub fn exportStem(row: slots.Info, buf: *[32]u8) []const u8 {
         .manual => {},
     }
     var n: usize = 0;
-    for (row.name()) |ch| {
-        if (std.ascii.isAlphanumeric(ch)) {
-            buf[n] = std.ascii.toLower(ch);
+    var name = std.unicode.Utf8View.initUnchecked(row.name()).iterator();
+    while (name.nextCodepoint()) |rune| {
+        const ch = @import("name_order.zig").lower(rune);
+        if (ch < 128 and std.ascii.isAlphanumeric(@intCast(ch))) {
+            buf[n] = @intCast(ch);
         } else if (n > 0 and buf[n - 1] != '-') {
             buf[n] = '-';
         } else continue;

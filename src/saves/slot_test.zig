@@ -281,3 +281,33 @@ test "slot cards match the shipping duplicate names and park and reserve summari
     try t.expectEqualStrings("Day 1, $120,000, 3 dinosaurs, 1 guest", try browser.population(&buf, &first));
     try t.expectEqualStrings("Nature reserve, day 1, 3 dinosaurs", try browser.population(&buf, &other));
 }
+
+test "0.3.1 save names keep punctuation and spacing while only the export uses a stem" {
+    const portable = @import("portable.zig");
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const store = slots.Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
+    var data = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const island = try @import("../world/island.zig").create(t.allocator, &data, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    const summary = slots.Summary{ .cells = 128, .guests = 0, .animals = 0 };
+    const id = store.newId();
+    const original = try store.put(id, 0, .manual, null, "  Fern  Bay / Río!   ", summary, island.bytes);
+    try t.expectEqualStrings("Fern  Bay / Río!", original.name());
+    const key = "fern  bay / RÍO!";
+    try t.expectEqual(0, slots.namedSlot(&.{original}, key).?);
+    try t.expectEqual(null, slots.namedSlot(&.{original}, "Fern Bay / Río!"));
+    const copy = try store.put(id, original.id, .manual, null, key, summary, island.bytes);
+    try t.expectEqualStrings("fern  bay / RÍO! 2", copy.name());
+    var stem: [32]u8 = undefined;
+    try t.expectEqualStrings("fern-bay-r-o", portable.exportStem(original, &stem));
+    try t.expectEqualStrings("fern-bay-r-o-2", portable.exportStem(copy, &stem));
+    const back = try store.put(id, 0, .manual, null, "A\\B / C", summary, island.bytes);
+    try t.expectEqualStrings("A\\B / C", back.name());
+    try t.expectEqualStrings("a-b-c", portable.exportStem(back, &stem));
+    const long = try store.put(id, 0, .manual, null, "0123456789012345678901234567890123456789" ++ "overflow", summary, island.bytes);
+    try t.expectEqualStrings("0123456789012345678901234567890123456789", long.name());
+    try t.expectEqualStrings("01234567890123456789012345678901", portable.exportStem(long, &stem));
+}

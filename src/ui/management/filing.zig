@@ -412,6 +412,10 @@ test "Save As asks before overwrite, keeps the selected name and opens the old p
     try t.expectEqualSlices(u8, initial.bytes, saved);
 
     typeName(b, " fern  BAY ");
+    try t.expectEqual(null, b.typedSlot());
+    b.len = 0;
+    typeName(b, " fern BAY ");
+    try t.expectEqual(0, b.typedSlot().?);
     try act(&scene, .create);
     try act(&scene, .create);
     try t.expectEqual(0, b.current);

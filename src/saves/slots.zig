@@ -5,6 +5,7 @@ const std = @import("std");
 const format = @import("format.zig");
 const Io = std.Io;
 const Sha = std.crypto.hash.sha2.Sha256;
+const titles = @import("name_order.zig");
 const Text = []const u8;
 
 pub const Id = u128;
@@ -109,11 +110,11 @@ pub const Info = struct {
     }
 
     fn byName(_: void, a: Info, b: Info) bool {
-        return std.ascii.lessThanIgnoreCase(a.nameKey(), b.nameKey());
+        return titles.order(a.nameKey(), b.nameKey()) == .lt;
     }
 
     fn compareName(key: Text, row: Info) std.math.Order {
-        return std.ascii.orderIgnoreCase(key, row.nameKey());
+        return titles.order(key, row.nameKey());
     }
 
     pub fn newerThan(a: Info, b: Info) bool {
@@ -209,23 +210,14 @@ fn decode(bytes: *const Header, id: Id) !Info {
 fn makeName(info: *Info, raw: Text, rows: []const Info) !void {
     var buf: [name_limit]u8 = undefined;
     var n: usize = 0;
-    var space = false;
     var chars: usize = 0;
-    var it = (try std.unicode.Utf8View.init(raw)).iterator();
+    var it = (try std.unicode.Utf8View.init(std.mem.trim(u8, raw, &std.ascii.whitespace))).iterator();
     while (it.nextCodepointSlice()) |part| {
-        const ch = part[0];
-        if (std.ascii.isControl(ch) or ch == ' ' or ch == '/' or ch == '\\') {
-            space = n != 0;
-            continue;
-        }
-        const gap: usize = @intFromBool(space);
-        if (n + gap + part.len > buf.len or chars + gap + 1 > title_chars) break;
-        chars += gap + 1;
-        if (space) {
-            buf[n] = ' ';
-            n += 1;
-            space = false;
-        }
+        if (std.ascii.isControl(part[0])) continue;
+        // Neither the private slot ID nor the portable filename is made
+        // from this display string verbatim. Slashes are safe here.
+        if (n + part.len > buf.len or chars >= title_chars) break;
+        chars += 1;
         @memcpy(buf[n..][0..part.len], part);
         n += part.len;
     }
@@ -253,7 +245,7 @@ pub fn namedSlot(rows: []const Info, raw: Text) ?usize {
     makeName(&requested, raw, &.{}) catch return null;
     for (rows, 0..) |*row, i| {
         if (row.kind == .manual and !row.backup and !row.damaged and
-            std.ascii.eqlIgnoreCase(row.name(), requested.name())) return i;
+            titles.order(row.name(), requested.name()) == .eq) return i;
     }
     return null;
 }
@@ -661,8 +653,8 @@ test "slot names survive UTF-8 truncation and protected or stale slots cannot be
     const title = "  Isla/\t Verde " ++ herd ++ herd ++ herd ++ "éabc";
     const first = try store.put(park, 0, .manual, null, title, summary, &bytes);
     const second = try store.put(park, 0, .manual, null, title, summary, &bytes);
-    try t.expect(std.mem.startsWith(u8, first.name(), "Isla Verde "));
-    try t.expectEqual(name_limit - 1, first.name().len);
+    try t.expect(std.mem.startsWith(u8, first.name(), "Isla/ Verde "));
+    try t.expectEqual(name_limit, first.name().len);
     try t.expect(std.unicode.utf8ValidateSlice(second.name()));
     try t.expect(std.mem.endsWith(u8, second.name(), " 2"));
     const suffix = herd ++ herd ++ herd ++ "🦕🦕aa 2";
