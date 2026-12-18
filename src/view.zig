@@ -227,6 +227,7 @@ pub const Scene = struct {
     active: bool = false,
     io: std.Io,
     profile: ?std.Io.Dir = null,
+    export_folder: ?[]const u8 = null, // automatic picker response for --ui-test
     audio: @import("presentation/audio/audio.zig").Audio = .{},
     walk: walking.Controls = .{},
     animal_keys: mission.Controls = .{},
@@ -2654,10 +2655,7 @@ pub const Scene = struct {
                 sdl.SDL_EVENT_DROP_FILE => if (ev.drop.data != null) {
                     files.importSave(self, std.mem.span(ev.drop.data)) catch |err| files.report(self, err);
                 },
-                sdl.SDL_EVENT_USER => if (ev.user.data1) |path| {
-                    defer sdl.SDL_free(path);
-                    files.importSave(self, std.mem.span(@as([*:0]const u8, @ptrCast(path)))) catch |err| files.report(self, err);
-                } else ui.message("Drop a .save file here to import it."),
+                sdl.SDL_EVENT_USER => files.selectedFile(self, &ev) catch |err| files.report(self, err),
                 sdl.SDL_EVENT_MOUSE_WHEEL => {
                     const y = ev.wheel.y * @as(f32, if (ev.wheel.direction == sdl.SDL_MOUSEWHEEL_FLIPPED) -1 else 1);
                     if (self.anchor != null or ui.welcome or ui.scroll_drag != null or y == 0) continue;
@@ -3920,6 +3918,11 @@ pub const Scene = struct {
             self.profile.?.close(self.io);
             self.profile = null;
         }
+        try self.profile.?.createDir(self.io, "exports", .default_dir);
+        const export_folder = try self.profile.?.realPathFileAlloc(self.io, "exports", alloc);
+        defer alloc.free(export_folder);
+        self.export_folder = export_folder;
+        defer self.export_folder = null;
         self.ui.browser.park = 1;
         const shown = self.ui.settings.minimap;
         _ = try self.keyboard(sdl.SDLK_M);
@@ -4007,10 +4010,15 @@ pub const Scene = struct {
                 if (b.rows.len != 2 or !std.mem.eql(u8, b.rows[1].name(), "Fern Bay")) return error.SaveFailed;
             }
             if (step.action == .file and step.action.file == .export_save) {
+                var event: sdl.SDL_Event = undefined;
+                if (sdl.SDL_PeepEvents(&event, 1, sdl.SDL_GETEVENT, sdl.SDL_EVENT_USER, sdl.SDL_EVENT_USER) != 1 or
+                    event.user.code != @import("ui/management/save_dialog.zig").code) return error.NoExportResponse;
+                try files.selectedFile(self, &event);
                 const dir = try self.profile.?.openDir(self.io, "exports", .{ .iterate = true });
                 defer dir.close(self.io);
                 var it = dir.iterate();
                 const file = try it.next(self.io) orelse return error.ExportFailed;
+                if (!std.mem.eql(u8, file.name, "fern-bay.dinopark.save")) return error.WrongExportName;
                 var path: [256]u8 = undefined;
                 try files.importSave(self, try std.fmt.bufPrint(&path, "{s}/exports/{s}", .{ unique, file.name }));
                 if (self.ui.browser.rows.len != 3) return error.ImportFailed;

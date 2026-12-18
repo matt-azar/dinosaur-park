@@ -29,6 +29,12 @@ pub fn exportStem(row: slots.Info, buf: *[32]u8) []const u8 {
     return if (n == 0) "save" else buf[0..n];
 }
 
+pub fn suggestedFile(row: slots.Info, buf: []u8) ![]const u8 {
+    var temp: [32]u8 = undefined;
+    const base = exportStem(row, &temp);
+    return std.fmt.bufPrint(buf, "{s}{s}.dinopark.save", .{ base, if (row.kind == .manual and reserved(base)) @as([]const u8, "-2") else "" });
+}
+
 pub fn reserved(stem: []const u8) bool {
     for ([_][]const u8{ "quick", "autosave", "auto1", "auto2", "auto3", "last-visit", "con", "prn", "aux", "nul" }) |name| {
         if (std.mem.eql(u8, stem, name)) return true;

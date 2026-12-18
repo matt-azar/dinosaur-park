@@ -251,6 +251,31 @@ test "player save exports use unique portable park names and import without chan
     try t.expectEqualStrings("Isla Del R O", (try Session.importSave(store, source)).name());
     const unsafe = try store.put(row.park, row.id, .manual, null, "../Quick", summary, island.bytes);
     try t.expectEqualStrings("quick-2.dinopark.save", try Session.exportSave(store, unsafe, &buf));
+    const portable = @import("portable.zig");
+    try t.expectEqualStrings("quick-2.dinopark.save", try portable.suggestedFile(unsafe, &buf));
+    try t.expectEqualStrings("quick.dinopark.save", try portable.suggestedFile(quick, &buf));
+    try t.expectEqualStrings("fern-bay.dinopark.save", try portable.suggestedFile(row, &buf));
+
+    // A real selected file can be outside the profile's exports directory.
+    // A suffix added by the game has no overwrite confirmation.
+    const folder = try tmp.dir.realPathFileAlloc(t.io, ".", t.allocator);
+    defer t.allocator.free(folder);
+    const pick = try std.fs.path.join(t.allocator, &.{ folder, "Player's copy" });
+    defer t.allocator.free(pick);
+    try Session.exportSelected(store, row, pick);
+    try t.expectError(error.PathAlreadyExists, Session.exportSelected(store, row, pick));
+    const full = try tmp.dir.realPathFileAlloc(t.io, "Player's copy.dinopark.save", t.allocator);
+    defer t.allocator.free(full);
+    try Session.exportSelected(store, row, full);
+    var stale = row;
+    stale.tick += 1;
+    try t.expectError(error.StaleSlot, Session.exportSelected(store, stale, full));
+    const raw = try tmp.dir.readFileAlloc(t.io, "Player's copy.dinopark.save", t.allocator, .limited(island.bytes.len + 1));
+    defer t.allocator.free(raw);
+    try t.expectEqualSlices(u8, island.bytes, raw);
+    const bad = try std.fs.path.join(t.allocator, &.{ folder, "absent", "file.save" });
+    defer t.allocator.free(bad);
+    try t.expectError(error.FileNotFound, Session.exportSelected(store, row, bad));
 }
 
 test "slot cards match the shipping duplicate names and park and reserve summaries" {

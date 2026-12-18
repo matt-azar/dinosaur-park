@@ -208,17 +208,43 @@ pub fn act(scene: anytype, action: Action) !void {
                     scene.ui.message("Save deleted");
                 },
                 .export_save => {
-                    var path: [80]u8 = undefined;
-                    var note: [128]u8 = undefined;
-                    const file = try Session.exportSave(store, row, &path);
-                    const message = if (@import("../../web/edition.zig").browser) "Downloading {s}" else "Saved to exports/{s}";
-                    scene.ui.message(try std.fmt.bufPrint(&note, message, .{file}));
+                    if (comptime @hasDecl(sdl, "SDL_ShowSaveFileDialog")) {
+                        try @import("save_dialog.zig").begin(scene.window, row, scene.export_folder);
+                    } else try fallbackExport(scene, store, row);
                 },
                 else => unreachable,
             }
         },
         .import_save => sdl.SDL_ShowOpenFileDialog(chosen, null, scene.window, &filters, 1, null, false),
     }
+}
+
+fn fallbackExport(scene: anytype, store: slots.Store, row: slots.Info) !void {
+    var path: [80]u8 = undefined;
+    var note: [160]u8 = undefined;
+    const file = try Session.exportSave(store, row, &path);
+    const message = if (@import("../../web/edition.zig").browser) "Downloading {s}" else "No file picker available. Saved to exports/{s}";
+    scene.ui.message(try std.fmt.bufPrint(&note, message, .{file}));
+}
+
+pub fn selectedFile(scene: anytype, event: *const sdl.SDL_Event) !void {
+    if (comptime @hasDecl(sdl, "SDL_ShowSaveFileDialog")) {
+        const dialog = @import("save_dialog.zig");
+        if (event.user.code == dialog.code) {
+            const request: *dialog.Pending = @ptrCast(@alignCast(event.user.data1 orelse return error.InvalidArguments));
+            defer request.release();
+            const store = try getStore(scene);
+            const path = request.selected orelse return fallbackExport(scene, store, request.row);
+            try Session.exportSelected(store, request.row, path);
+            var message: [slots.name_limit + 36]u8 = undefined;
+            scene.ui.message(try std.fmt.bufPrint(&message, "Exported “{s}”.", .{request.row.name()}));
+            return;
+        }
+    }
+    if (event.user.data1) |path| {
+        defer sdl.SDL_free(path);
+        try importSave(scene, std.mem.span(@as([*:0]const u8, @ptrCast(path))));
+    } else scene.ui.message("Drop a .save file here to import it.");
 }
 
 pub fn importSave(scene: anytype, path: []const u8) !void {
@@ -247,6 +273,7 @@ pub fn report(scene: anytype, err: anyerror) void {
         error.ProtectedSlot => "Choose a different save name.",
         error.CorruptPark, error.DamagedSlot => "Damaged save. Try Load, then Backups.",
         error.FileNotFound => "File missing. Reopen the list.",
+        error.PathAlreadyExists => "That export already exists. Choose another file name.",
         else => "Could not use this save. Check the file.",
     });
 }

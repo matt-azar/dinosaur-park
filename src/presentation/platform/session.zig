@@ -74,6 +74,27 @@ pub const Session = struct {
         return store.putImported(path, candidate.summary(), bytes);
     }
 
+    /// The desktop file chooser has already asked about replacing the exact
+    /// path it returned. Never overwrite a different, auto-suffixed path.
+    /// Reading by generation here also rejects a stale selection.
+    pub fn exportSelected(store: slots.Store, row: slots.Info, selected: []const u8) !void {
+        if (selected.len == 0) return error.InvalidArguments;
+        const bytes = try store.read(row);
+        defer store.alloc.free(bytes);
+        const dir = std.Io.Dir.cwd();
+        if (!std.ascii.endsWithIgnoreCase(selected, ".save")) {
+            const suffix = if (std.ascii.endsWithIgnoreCase(selected, ".dinopark")) @as([]const u8, ".save") else ".dinopark.save";
+            const path = try std.mem.concat(store.alloc, u8, &.{ selected, suffix });
+            defer store.alloc.free(path);
+            return @import("../../saves/save.zig").create(dir, store.io, path, bytes);
+        }
+        var file = try dir.createFileAtomic(store.io, selected, .{ .replace = true });
+        defer file.deinit(store.io);
+        try file.file.writeStreamingAll(store.io, bytes);
+        try file.file.sync(store.io);
+        try file.replace(store.io);
+    }
+
     pub fn exportSave(store: slots.Store, row: slots.Info, path: []u8) ![]const u8 {
         const bytes = try store.read(row);
         defer store.alloc.free(bytes);
