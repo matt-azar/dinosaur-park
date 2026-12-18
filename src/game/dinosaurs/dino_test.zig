@@ -397,7 +397,15 @@ test "herd routine: long shoulders steer clear of a walking neighbor before hip 
     // An unrelated lane, a dead animal and one being carried must not
     // push the moving animal sideways.
     const neighbor = k.dinoRow(ahead);
+    // A worker may have moved and turned its neighbor already. Its
+    // frozen position and facing must give exactly the serial response.
+    k.dinoMove(0);
     neighbor.x += 3;
+    neighbor.heading += 0.75;
+    k.walking = true;
+    try testing.expectEqualDeep(p, k.dinoShy(behind, large.x, large.z, large.girth, -1));
+    k.walking = false;
+    neighbor.heading = slow.heading;
     batch.begin(2, dt);
     try testing.expectEqualDeep(release, k.dinoShy(behind, large.x, large.z, large.girth, -1));
     neighbor.x = slow.x;

@@ -1,6 +1,7 @@
 //! Inspect ground contacts and save comparable natural, injured, dozing,
 //! tranquilized and dead poses at the same position on an existing map.
-//! herd_life <save> [<directory> <row> ...]. Use "-" to inspect without saving.
+//! herd_life <save> [<directory> [--isolate] <row> ...]. Use "-" to inspect.
+//! --isolate removes nearby unselected animals only in the generated copies.
 const std = @import("std");
 const park = @import("park");
 const sim = @import("src/game/simulation/simulation.zig");
@@ -78,6 +79,30 @@ fn apply(s: *Sim, row: usize, stage: Stage) !void {
     }
 }
 
+fn isolate(s: *Sim, rows: []const [:0]const u8) !void {
+    const pop = &s.population.?;
+    const k = pop.herd.kernel;
+    var removed: usize = 0;
+    neighbors: for (0..pop.registry.slots(.dinosaur)) |i| {
+        const h = pop.registry.handle(.dinosaur, i) orelse continue;
+        const d = k.dinoRow(i);
+        var close = false;
+        for (rows) |arg| {
+            const row = try std.fmt.parseInt(usize, arg, 10);
+            if (i == row) continue :neighbors;
+            _ = pop.registry.handle(.dinosaur, row) orelse return error.NoDinosaur;
+            const focus = k.dinoRow(row);
+            if (park.animals.hyp(d.x - focus.x, d.z - focus.z) < 24) close = true;
+        }
+        if (!close) continue;
+        if (!try pop.remove(&s.visitors, h)) return error.LostNeighbor;
+        removed += 1;
+    }
+    k.buildIndex();
+    try @import("src/game/staff/dispatch.zig").lostTargets(s);
+    out("ISOLATED {d} nearby animals removed\n", .{removed});
+}
+
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len < 2 or args.len == 3) return error.ExpectedSaveOrSaveDirectoryRows;
@@ -98,12 +123,16 @@ pub fn main(init: std.process.Init) !void {
             }
             return;
         }
-        for (args[3..]) |arg| {
+        const separate = std.mem.eql(u8, args[3], "--isolate");
+        const rows = if (separate) args[4..] else args[3..];
+        if (rows.len == 0) return error.ExpectedRows;
+        if (separate) try isolate(&s, rows);
+        for (rows) |arg| {
             const row = try std.fmt.parseInt(usize, arg, 10);
             try apply(&s, row, stage);
         }
         if (stage != .natural) try s.step();
-        for (args[3..]) |arg| try report(&s, try std.fmt.parseInt(usize, arg, 10), stage);
+        for (rows) |arg| try report(&s, try std.fmt.parseInt(usize, arg, 10), stage);
         if (std.mem.eql(u8, args[2], "-")) return;
         try wildlife.validate(&s);
         var path: [2048]u8 = undefined;

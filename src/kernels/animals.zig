@@ -788,7 +788,7 @@ pub const Animals = struct {
     said: jobs.Lists(i32),
     /// Every dinosaur's (x, z) as `dinoMove` began, two a row: whom
     /// `dinoShy` steers round while chunks on other threads move the rows.
-    d_was: List(f64),
+    d_was: List(@import("body_spacing.zig").Snapshot),
     walking: bool, // inside `dinoMove`'s job: `dinoShy` reads `d_was`
     wild: usize, // living goats and pigs outside any exhibit, as of the index
 
@@ -2094,28 +2094,47 @@ pub const Animals = struct {
     /// asks this from many threads while their rows move (workstream H).
     /// Outside it (a test stepping one by hand, the script) where they stand.
     pub fn dinoShy(self: *Animals, row: usize, x: f64, z: f64, girth: f64, skip: i64) [2]f64 {
+        if (self.walking) return self.steerPastNeighbors(true, row, x, z, girth, skip);
+        return self.steerPastNeighbors(false, row, x, z, girth, skip);
+    }
+
+    fn steerPastNeighbors(self: *Animals, comptime walking: bool, row: usize, x: f64, z: f64, girth: f64, skip: i64) [2]f64 {
         var sx: f64 = 0;
         var sz: f64 = 0;
         const spacing = @import("body_spacing.zig");
         const actor = self.dinoRow(row);
-        var trunk: ?spacing.Trunk = null;
+        var current: spacing.Snapshot = .{};
+        if (!walking) current.update(actor, actor.heading);
+        const prev = if (walking) &self.d_was.items[row] else &current;
+        const trunk = prev.facing(actor);
         var it = self.index.near(x, z, (girth + 6.0) * 1.1);
         while (it.next()) |e| {
             if (e.kind() != sp.DINO or e.row() == row or @as(i64, @intCast(e.row())) == skip) continue;
             if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
-            const o = self.dinoRow(e.row());
             const r = e.row();
-            var dx = x - (if (self.walking) self.d_was.items[2 * r] else o.x);
-            var dz = z - (if (self.walking) self.d_was.items[2 * r + 1] else o.z);
+            var live: spacing.Snapshot = .{};
+            if (!walking) {
+                const d = self.dinoRow(r);
+                live.update(d, d.heading);
+            }
+            const o = if (walking) &self.d_was.items[r] else &live;
+            var dx = x - o.x;
+            var dz = z - o.z;
             // Girth protects the hips. In a single-file queue or walking
             // past a feeder, the shoulders may already overlap another
             // trunk before the hips come within that radius.
             const room = (girth + o.girth) * 1.1;
-            const push = spacing.steer(&trunk, actor, o, dx, dz, if (self.walking) o.pheading else o.heading, row < r);
-            sx += push[0];
-            sz += push[1];
-            if (@abs(dx) > room or @abs(dz) > room) continue;
-            var d = hyp(dx, dz);
+            const widths = trunk.half + o.trunk.half;
+            const margin = if (prev.margin < o.margin) prev.margin else o.margin;
+            const reach = prev.reach + o.reach + margin;
+            const dist_sq = dx * dx + dz * dz;
+            if (dist_sq <= reach * reach + widths * widths and margin > 0) {
+                const push = spacing.steer(trunk, o.trunk, dx, dz, row < r, widths, margin);
+                sx += push[0];
+                sz += push[1];
+            }
+            if (dist_sq >= room * room) continue;
+            var d = @sqrt(dist_sq);
             if (d >= room) continue;
             if (d < 0.05) {
                 const a = @as(f64, @floatFromInt(row % 628)) * 0.01;
@@ -2328,13 +2347,11 @@ pub const Animals = struct {
             }
         };
         self.said.ready(self.dinos.slots);
-        self.d_was.clear();
-        self.d_was.reserve(2 * self.dinos.slots);
-        var i: usize = 0;
-        while (i < self.dinos.slots) : (i += 1) {
-            const live = self.d_live[i] != 0;
-            self.d_was.push(if (live) self.dinoRow(i).x else 0.0);
-            self.d_was.push(if (live) self.dinoRow(i).z else 0.0);
+        self.d_was.grow(self.dinos.slots, .{});
+        for (self.d_live[0..self.dinos.slots], 0..) |live, i| {
+            if (live == 0) continue;
+            const d = self.dinoRow(i);
+            self.d_was.items[i].update(d, d.pheading);
         }
         self.walking = true;
         defer self.walking = false;
