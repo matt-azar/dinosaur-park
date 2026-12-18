@@ -50,7 +50,8 @@
     "src/ui/palette.zig",
     "src/ui/management/range.zig",
     "src/ui/hud/adviser_cards.zig",
-    "src/tests/park_play_test.zig"
+    "src/tests/park_play_test.zig",
+    "src/tests/view_test.zig"
   ],
   "risk": "graphics"
 }
