@@ -78,9 +78,11 @@ def build(park, check):
         sources += sorted((models.ART / "people").glob("*.glb"))
         errors = {"buildings": 0.08, "environment": 0.04, "people": 0.055}
         # Leave animated gates, animals, vehicles and plant sheets alone.
-        extras = ("basic_panel", "tall_panel", "bench", "bin", "bollard", "lamp",
-                  "parasol", "planter", "table")
+        extras = ("basic_panel", "tall_panel", "bollard")
         sources += [models.ART / "environment" / f"{name}.glb" for name in extras]
+        # Thin raised structures lose their continuous supports under
+        # aggressive simplification. Preserve painted landing circles too.
+        keep_secondary = {"helipad", "balloon_field", "viewing_platform", "viewing_tower", "camp_tower"}
         before = after = written = distant = 0
         for path in sources:
             group = path.parent.name
@@ -90,8 +92,7 @@ def build(park, check):
             payload, full, reduced = bake(blob, errors[group], person=group == "people")
             if (group == "environment" and path.stem in extras) or reduced * 4 >= full * 3:
                 reduced = full
-            # Preserve the painted landing circles on the two pads.
-            if group != "people" and path.stem not in ("helipad", "balloon_field"):
+            if group != "people" and path.stem not in keep_secondary:
                 error = 0.18 if group == "buildings" else 0.11
                 far, _, count = bake(blob, error, far=True, panel=path.stem.endswith("_panel"))
                 if count * 4 < reduced * 3:

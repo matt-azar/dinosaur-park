@@ -609,14 +609,18 @@ const Desktop = struct {
             // Draw the lakes after the bed and the animals, but before the HUD.
             if (self.park.count > self.water_start) {
                 self.bindGround(pass, cmd, &camera, mode);
-                self.park.drawTerrain(pass, self.ranges[split..], &terrain_view, self.water_start, self.park.count);
+                // Keep the full reflection pass in a single draw. Splitting
+                // water on Intel UHD changed pixels between paused MSAA
+                // frames in the street view. Low uses the simpler shader.
+                const water = if (mode == .low_ground) self.ranges[split..] else &.{};
+                self.park.drawTerrain(pass, water, &terrain_view, self.water_start, self.park.count);
             }
             sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
             sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
             self.bindLandscape(pass, cmd);
             sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
             sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
-        } else self.park.drawTerrain(pass, self.ranges[split..], &terrain_view, self.water_start, self.park.count);
+        } else self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
         if (frame.color) |image| {
             self.moving.drawRange(pass, 0, hud_start);
             sdl.SDL_EndGPURenderPass(pass);

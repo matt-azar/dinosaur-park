@@ -28,9 +28,9 @@
     "src/viewer/shaders/build.py"
   ],
   "risk": "graphics",
-  "next": "Check the final bake and incremental terrain across stills, edits, overview and walk. Review the integrated commit.",
+  "next": "Verify the corrected assets and single reflection draw, repeat the integrated suite with the parity fix and recheck the review.",
   "checkpoint": {
-    "revision": "d0c084a7a8d8785be20e846a23f0f3506d271391",
-    "checks": "Stage 3. Reproducible 68-mesh bake, 72 focused tests and shader checks passed. Initial 31 views led to preserving rails and painted pads. Native viewer compiles with item-142 at d0c084a7."
+    "revision": "ba47f0015e8e1b8d888c92b1b1b5418f2c8d6429",
+    "checks": "Opening terrain 106129 to 45285 triangles. Live edit matched simulator. Initial independent review identified lost supports and a paused High readback varied with the water pass."
   }
 }
