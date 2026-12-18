@@ -1,0 +1,31 @@
+{
+  "title": "Low rigid scenery LOD and terrain chunk culling on mjapc",
+  "goal": "Reduce Showcase Park GPU cost at 75% with conservative chunk updates and distant rigid meshes. Coordinate with item-142 by keeping out of src/view.zig, src/world, gameplay and comparison files.",
+  "accept": "Check captures, edited terrain, frame times and model and terrain triangle counts on Intel UHD. Preserve all parity edits.",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [
+    "mjapc"
+  ],
+  "handoff": "docs/handoffs/item-143.md",
+  "mode": "manual",
+  "owner": "Codex@mjapc",
+  "paths": [
+    "src/presentation/models.zig",
+    "src/presentation/distant_scenery.zig",
+    "src/presentation/terrain.zig",
+    "src/presentation/rendering/terrain_chunks.zig",
+    "src/presentation/rendering/gpu.zig",
+    "src/presentation/rendering/mesh.zig",
+    "src/presentation/rendering/model_gpu.zig",
+    "src/presentation/rendering/gpu_buffer.zig",
+    "tools/standalone/art/scenery_lods.py",
+    "tools/environment/simplify.py",
+    "data/scenery.dpz",
+    "docs/perf/mjapc-scenery.md",
+    "docs/perf/standalone.md",
+    "src/viewer/shaders/model.frag",
+    "src/viewer/shaders/build.py"
+  ],
+  "risk": "graphics"
+}
