@@ -18,7 +18,8 @@
     "src/game/vehicles/vehicle_route.zig",
     "src/game/vehicles/vehicle_travel.zig",
     "src/game/wildlife/wildlife.zig",
-    "docs/engine-changes.md"
+    "docs/engine-changes.md",
+    "src/game/vehicles/vehicle_garage.zig"
   ],
   "risk": "simulation"
 }
