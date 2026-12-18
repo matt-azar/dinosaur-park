@@ -52,7 +52,10 @@
     "src/ui/hud/adviser_cards.zig",
     "src/tests/park_play_test.zig",
     "src/tests/view_test.zig",
-    "src/presentation/wild_pose.zig"
+    "src/presentation/wild_pose.zig",
+    "src/game/staff/operation_fence.zig",
+    "src/game/visitors/visitor_test.zig",
+    "src/game/visitors/visitor_service.zig"
   ],
   "risk": "graphics"
 }
