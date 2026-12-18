@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def build(probe, binary, optimize="ReleaseSafe"):
+def build(probe, binary, optimize="ReleaseSafe", *, audio=False):
     """Link a probe with the game's normal simulator dependencies."""
     binary = Path(binary).resolve()
     source = Path(probe).resolve(strict=True)
@@ -22,8 +22,9 @@ def build(probe, binary, optimize="ReleaseSafe"):
         root = Path(scratch)
         (root / "src").symlink_to(ROOT / "src", target_is_directory=True)
         (root / source.name).symlink_to(source)
+        extra = ["-lc", "-lSDL3"] if audio else []
         subprocess.run([
-            "zig", "build-exe", "-j3", "-O", optimize, "--dep", "park",
+            "zig", "build-exe", "-j3", *extra, "-O", optimize, "--dep", "park",
             "--dep", "content", f"-Mroot={root / source.name}",
             "-O", optimize, "-Mpark=src/kernels/standalone.zig",
             "-O", optimize, "-Mcontent=data/root.zig",
@@ -37,8 +38,9 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("-O", choices=["Debug", "ReleaseSafe", "ReleaseFast", "ReleaseSmall"],
                         default="ReleaseSafe")
+    parser.add_argument("--audio", action="store_true", help="Link the SDL3 host and Vorbis loader for listen.zig")
     args = parser.parse_args()
-    build(args.source, args.binary, args.O)
+    build(args.source, args.binary, args.O, audio=args.audio)
 
 
 if __name__ == "__main__":
