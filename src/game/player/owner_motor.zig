@@ -206,3 +206,7 @@ pub fn fly(s: *Sim, e: *Entity, i: Input, duration: f64) void {
     if (y != e.y) p.climb = 0;
     p.velocity = std.math.hypot(e.vx, e.vz);
 }
+
+test {
+    _ = @import("drive_test.zig");
+}

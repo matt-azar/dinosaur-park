@@ -480,6 +480,16 @@ fn key(c: hud.Canvas, code: @import("../ui/bindings.zig").Id) []const u8 {
     return c.ui.settings.label(code);
 }
 
+pub fn driverJob(buf: []u8, notice: manual.Notice, unit: prefs.Distance) []const u8 {
+    const target = notice.destination orelse return notice.text;
+    var distance: [32]u8 = undefined;
+    return std.fmt.bufPrint(buf, "{s}   {s} {s}", .{
+        notice.text,
+        prefs.steppedDistance(&distance, target.meters, unit, target.step),
+        target.direction,
+    }) catch notice.text;
+}
+
 fn busRequests(buf: []u8, r: manual.Requests, unit: prefs.Distance) ![]const u8 {
     var out = std.Io.Writer.fixed(buf);
     var distance: [32]u8 = undefined;
@@ -518,7 +528,8 @@ fn vehiclePanel(c: hud.Canvas, w: *const Simulation) !void {
     else if (ride.canRide(e.role)) try print(&details, "Crew seat   •   {d} passenger{s}", .{ a.duty.seats, if (a.duty.seats == 1) @as([]const u8, "") else "s" }) else if (a.duty.job.order != 0) try print(&details, "Job #{d}", .{a.duty.job.order}) else "On duty";
     try c.plate(box.x, box.y, box.w, box.h);
     try c.centered(rows[0].x, rows[0].y + 3, rows[0].w, try print(&line, "{s}   •   {s}/s   •   {s}", .{ ride.label(e.role), prefs.length(&speed, p.velocity, c.ui.settings.dist_unit), where }), 13, ink);
-    const job = manual.prompt(w, h, &line);
+    var guided: [320]u8 = undefined;
+    const job = driverJob(&guided, manual.notice(w, h, &line), c.ui.settings.dist_unit);
     var reverse: [128]u8 = undefined;
     const note: []const u8 = if (passenger)
         (if (pilot) "The pilot has control until the rescue is complete." else if (stopped) "The driver is waiting at the stop." else if (e.role == .tour) "The guide will bring you back to the station." else "Get off at the next stop.")

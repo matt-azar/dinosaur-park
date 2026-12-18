@@ -8,11 +8,11 @@ const Scenario = @import("../simulation/command.zig");
 const Catalog = @import("../../integration/catalog.zig").Catalog;
 const Capture = @import("../../saves/format.zig").Capture;
 
-const Park = struct {
+pub const Park = struct {
     input: []u8,
     s: sim.Simulation,
 
-    fn init() !Park {
+    pub fn init() !Park {
         errdefer park.world.shutdown();
         var data = try Catalog.defaults(t.allocator);
         defer data.deinit();
@@ -25,7 +25,7 @@ const Park = struct {
         try ops.validate(&s);
         return .{ .input = island.bytes, .s = s };
     }
-    fn deinit(self: *Park) void {
+    pub fn deinit(self: *Park) void {
         self.s.deinit();
         t.allocator.free(self.input);
         park.world.shutdown();
@@ -34,7 +34,7 @@ const Park = struct {
 
 // Simulations borrow the native world. Load it again as the real host
 // does, so a second run cannot read the first run's later grass cuts.
-fn resumePark(s: *sim.Simulation, saved: []const u8) !void {
+pub fn resumePark(s: *sim.Simulation, saved: []const u8) !void {
     const input = try Capture.parse(saved);
     s.deinit();
     park.world.reset();
@@ -546,7 +546,7 @@ test "a minor case walks to the clinic with witnesses and resumes without occupy
     try ops.validate(s);
 }
 
-fn firstCouple(s: *sim.Simulation) !@import("../simulation/entities.zig").Handle {
+pub fn firstCouple(s: *sim.Simulation) !@import("../simulation/entities.zig").Handle {
     while (s.time.tick < 1200) try s.step();
     s.visits.stats.credit = 100;
     try @import("../visitors/visitor_people.zig").arrivals(s);
@@ -555,7 +555,7 @@ fn firstCouple(s: *sim.Simulation) !@import("../simulation/entities.zig").Handle
     return p.leader();
 }
 
-fn helipad(s: *sim.Simulation) !u32 {
+pub fn helipad(s: *sim.Simulation) !u32 {
     const id = s.buildings.next_id;
     try s.submit(.{ .grant = 100000 });
     try s.submit(.{ .build = .{ .type = "helipad", .x = 45, .z = 6 } });

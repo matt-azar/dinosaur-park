@@ -169,21 +169,45 @@ pub fn requests(s: *const Sim, h: Handle) Requests {
     return result;
 }
 
-pub fn prompt(s: *const Sim, h: Handle, buf: []u8) []const u8 {
-    if (!active(s, h)) return "";
-    const a = s.ops.find(h) orelse return "";
+pub const Destination = struct {
+    meters: f64,
+    direction: []const u8,
+    step: u16,
+    pub fn to(e: *const @import("../simulation/entities.zig").Entity, x: f64, z: f64, step: u16) Destination {
+        return .{ .meters = std.math.hypot(x - e.x, z - e.z), .direction = compass(x - e.x, z - e.z), .step = step };
+    }
+};
+
+pub const Notice = struct {
+    text: []const u8 = "",
+    destination: ?Destination = null,
+};
+
+pub fn notice(s: *const Sim, h: Handle, buf: []u8) Notice {
+    if (!active(s, h)) return .{};
+    const a = s.ops.find(h) orelse return .{};
     const job = @import("vehicle_jobs.zig").pick(s, a);
     if (job.text.len == 0 and a.duty.post.role == .helicopter) {
-        if (a.duty.job.order != 0) return "H  Return this call to the pilot";
+        if (a.duty.job.order != 0) return .{ .text = "H  Return this call to the pilot" };
         if (dispatch.waitingCall(s)) |o| {
-            const subject = s.population.?.registry.read(o.work.subject.?) orelse return "";
+            const id = o.work.subject.?;
+            const subject = s.population.?.registry.read(id) orelse return .{};
             const e = s.population.?.registry.read(h).?;
-            const direction = compass(subject.x - e.x, subject.z - e.z);
-            return std.fmt.bufPrint(buf, "H  Ask the pilot to collect {s} #{d} ({s})", .{ if (o.work.task == .medical) "guest" else "animal", subject.number, direction }) catch "H  Pass the call to the pilot";
+            const destination = Destination.to(e, subject.x, subject.z, 10);
+            const label = if (@import("../simulation/people_names.zig").visitor(s, id)) |name|
+                std.fmt.bufPrint(buf, "H  Ask the pilot to collect {s} {s}", .{ name.first, name.last })
+            else
+                std.fmt.bufPrint(buf, "H  Ask the pilot to collect {s} #{d}", .{ if (o.work.task == .medical) "guest" else "animal", subject.number });
+            return .{ .text = label catch "H  Pass the call to the pilot", .destination = destination };
         }
     }
-    return job.label(buf);
+    return .{ .text = job.label(s, buf), .destination = job.destination };
 }
+
+pub fn prompt(s: *const Sim, h: Handle, buf: []u8) []const u8 {
+    return notice(s, h, buf).text;
+}
+
 pub fn work(s: *Sim, h: Handle) !void {
     const a = try current(s, h);
     const job = @import("vehicle_jobs.zig").pick(s, a);

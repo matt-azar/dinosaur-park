@@ -15,6 +15,14 @@ const wildlife = @import("../wildlife/wildlife.zig");
 const ranger = @import("../staff/dispatch_ranger.zig");
 const Entity = @import("../simulation/entities.zig").Entity;
 
+// A boarder remains the same guest while their whole party rides. Use
+// that guest's saved identity, including after a pilot or driver takes over.
+fn patient(s: *const Sim, subject: ?records.Handle) []const u8 {
+    const h = subject orelse return "the patient";
+    const identity = @import("../simulation/people_names.zig").visitor(s, h) orelse return "the patient";
+    return identity.first;
+}
+
 const Job = struct {
     text: []const u8 = "",
     action: enum { none, disembark, board, finish, complete, help, hand_over, load, unload } = .none,
@@ -26,11 +34,20 @@ const Job = struct {
     on: u32 = 0,
     crossing: bool = false,
     cell: i32 = -1,
-    pub fn label(job: Job, buf: []u8) []const u8 {
+    detail: []const u8 = "",
+    destination: ?manual.Destination = null,
+    pub fn label(job: Job, s: *const Sim, buf: []u8) []const u8 {
         var out = std.Io.Writer.fixed(buf);
         if (job.action != .none) out.writeAll("E  ") catch return job.text;
         out.writeAll(job.text) catch return job.text;
+        if (job.order.task == .security) {
+            const lot = s.buildings.get(job.order.lot) orelse return job.text;
+            var title: [128]u8 = undefined;
+            const name = lot.displayName(s.catalog.?.data(), &title) catch lot.definition(s.catalog.?.data()).name;
+            out.print(" {s}", .{name}) catch return job.text;
+        }
         if (job.name.len != 0) out.print(" {s}", .{job.name}) catch return job.text;
+        if (job.detail.len != 0) out.writeAll(job.detail) catch return job.text;
         if (job.number != 0) out.print(" #{d}", .{job.number}) catch return job.text;
         if (job.crossing) {
             out.print("   {d} getting off, {d} getting on", .{ job.off, job.on }) catch return job.text;
@@ -77,25 +94,33 @@ pub fn pick(s: *const Sim, a: *const Actor) Job {
                 return .{ .text = "Set down", .name = animalName(s, d.job.subject.?), .action = .unload, .cell = drop.? };
             }
             if (d.seats != 0) {
+                const name = patient(s, d.job.subject);
                 if (flying) {
                     const size = f(m.n) * m.cellSize();
                     if (@max(-e.x, -e.z, e.x - size, e.z - size) > 40)
-                        return .{ .action = .hand_over, .text = "Hand over to the mainland hospital" };
+                        return .{ .action = .hand_over, .text = "Fly", .name = name, .detail = " on to the mainland hospital" };
                 }
                 if (air.nearestClinic(s, e)) |id| {
                     const p = air.pad(s, id);
                     const range: f64 = if (flying) 22 else 13.2;
                     if (landed and gap(e, p.x, p.z) < range * range)
-                        return .{ .action = .hand_over, .text = "Hand over at clinic", .number = id };
-                    return .{ .text = if (flying) "Land by clinic" else "Drive to clinic", .number = id };
+                        return .{ .action = .hand_over, .text = "Hand", .name = name, .detail = " over at the clinic" };
+                    return .{ .text = name, .detail = if (flying) " is aboard. Land by a First Aid Clinic" else " is aboard. Drive to the clinic" };
                 }
-                return .{ .text = if (flying) "Fly out to sea for the mainland hospital" else "A First Aid Clinic is needed" };
+                return .{ .text = name, .detail = if (flying) " is aboard. Fly out to sea for the mainland hospital" else " needs a First Aid Clinic" };
             }
             if (d.post.role != .ranger) {
                 if (nearCase(s, e, if (flying) 12 else 7)) |o| {
-                    const guest = s.population.?.registry.read(o.work.subject.?).?;
-                    if (!landed) return .{ .text = if (flying) "Land beside guest" else "Stop beside guest", .number = guest.number };
-                    return .{ .action = .help, .text = if (flying or medical.critical(s, o)) "Take aboard guest" else "Treat guest", .number = guest.number, .order = o.work };
+                    const name = patient(s, o.work.subject);
+                    if (!landed) return .{ .text = if (flying) "Land beside" else "Stop beside", .name = name };
+                    if (flying or medical.critical(s, o)) return .{
+                        .action = .help,
+                        .text = "Take",
+                        .name = name,
+                        .detail = if (flying) " aboard" else " aboard for the clinic",
+                        .order = o.work,
+                    };
+                    return .{ .action = .help, .text = "Treat", .name = name, .order = o.work };
                 }
                 if (!flying) return .{};
             }
@@ -109,8 +134,13 @@ pub fn pick(s: *const Sim, a: *const Actor) Job {
                 const p = air.pad(s, lot.id);
                 const dims = lot.size(s.catalog.?.data());
                 const limit = 14 + @sqrt(f(dims[0]) * f(dims[0]) + f(dims[1]) * f(dims[1]));
-                const here = stopped and gap(e, p.x, p.z) < limit * limit;
-                return .{ .action = if (here) .complete else .none, .text = if (here) "Calm the guest at" else "Stop near the disturbance at", .name = lot.definition(s.catalog.?.data()).name, .number = lot.id, .order = o.work };
+                if (gap(e, p.x, p.z) >= limit * limit) return .{
+                    .text = "Disturbance at",
+                    .destination = manual.Destination.to(e, p.x, p.z, 1),
+                    .order = o.work,
+                };
+                if (!stopped) return .{ .text = "Stop at", .order = o.work };
+                return .{ .action = .complete, .text = "Calm the guest in", .order = o.work };
             }
             return .{};
         },

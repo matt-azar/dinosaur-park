@@ -1,0 +1,125 @@
+# Measure owner actions from the original main scene with reference.py
+# --probe tools/comparison/drive.gd --marker "DRIVE PROBE PASS"
+# -- --brushtest --cells=128 --speed=0
+	if _frame != 10:
+		return
+	var clinic := BuildTool.spawn_building("first_aid", _dry_spot(4, 25, 4, 20, 1.5))
+	var target := BuildTool.spawn_building("restaurant", _dry_spot(30, 52, 14, 44, 1.5))
+	var base := map.cell_center(Game.terrain.landing_cell())
+	var medic := Medic.new()
+	medic.drive = Drive.new(medic)
+	medic.position = base
+	var cart := SecurityCart.new()
+	cart.drive = Drive.new(cart)
+	var heli := Helicopter.new()
+	heli.position = base
+	for i in 2:
+		var v := Visitor.new()
+		v.profile = NpcProfile.new(i)
+		v.profile.first_name = ["Paul", "Robert"][i]
+		v.display_name = v.first_name + " Smith"
+		v.position = base + Vector3(0, 0, 5 - 3 * i)
+		Game.medical.cases.append({"guest":v, "by":null, "critical":i == 1})
+	medic.drive.speed = 1.0
+	print("DRIVE medic moving=",OwnerJobs.action(medic).prompt)
+	medic.drive.speed = 0.0
+	print("DRIVE medic nearby=",OwnerJobs.action(medic).prompt," air nearby=",OwnerJobs.action(heli).prompt)
+	var guest: Visitor = Game.medical.cases[1].guest
+	medic.cargo = guest
+	heli.cargo = guest
+	medic.position = clinic.center() + Vector3(50,0,0)
+	heli.position = medic.position
+	print("DRIVE carried=",OwnerJobs.action(medic).prompt," air=",OwnerJobs.action(heli).prompt)
+	medic.position = clinic.center()
+	heli.position = medic.position
+	print("DRIVE clinic=",OwnerJobs.action(medic).prompt," air=",OwnerJobs.action(heli).prompt)
+	heli.position = base + Vector3(-64,0,-64)
+	print("DRIVE pilot=",heli.waiting_call().text)
+	heli.position.x = -41
+	print("DRIVE mainland=",OwnerJobs.action(heli).prompt)
+	medic.cargo = null
+	heli.cargo = null
+	guest.hidden = true
+	medic.position = base
+	print("DRIVE minor=",OwnerJobs.action(medic).prompt)
+	Game.security.scenes.append({"building":target})
+	for offset: Vector3 in [Vector3(30,0,-40), Vector3(-56,0,0), Vector3(0,0,2)]:
+		cart.position = target.center() + offset
+		cart.drive.speed = 1.0
+		print("DRIVE scene=",OwnerJobs.action(cart).prompt)
+	cart.drive.speed = 0.0
+	print("DRIVE calm=",OwnerJobs.action(cart).prompt)
+	var drive := medic.drive
+	var nose := drive.length * 0.5
+	var width := drive.width * 0.5 + 0.4
+	var line := PackedVector2Array([Vector2.ZERO,Vector2(0,6)])
+	for at: Vector3 in [Vector3(0,0,nose+0.7),Vector3(0,0,nose-0.51),Vector3(width-0.01,0,4),Vector3(width+0.01,0,4),Vector3(0,0,-3)]:
+		drive._gap = INF
+		drive._person_on(guest,at,line,width,nose+0.3,true)
+		print("DRIVE strip=",at," gap=",drive._gap)
+	# Recenter between substeps. Exercise Drive.manual on an unoccupied
+	# surface without letting scenery or the length of the strip end the run.
+	var spec := Vehicle.new()
+	drive.fences = false
+	var ci := map.idx_v(map.world_to_cell(base))
+	var paving := map.road[ci]
+	for type: String in ["ranger", "maintenance", "tour", "bus", "medic", "security", "old_truck"]:
+		spec.kind = type
+		var buggy := type in ["medic", "security"]
+		var top := medic.top_speed() if buggy else spec.top_speed()
+		drive.wheelbase = 1.9 if buggy else spec._wheelbase()
+		drive.brake = 14.0 if buggy else spec._brake_rate()
+		drive.accel = 6.0 if buggy else spec._accel_rate()
+		drive.lock = 0.85 if type == "bus" else (0.9 if type == "tour" else 0.8)
+		drive.offroad_factor = 1.0 if type in ["tour","old_truck"] else (Medic.OFFROAD_FACTOR if buggy else Vehicle.OFFROAD_FACTOR)
+		var curve := []
+		for road: int in [1,0]:
+			map.road[ci] = road
+			drive.speed = 0
+			drive.heading = 0
+			drive.steer = 0
+			drive.traveled = 0
+			for i in 360:
+				medic.position = base
+				drive.manual(1,0,1.0/60.0,top)
+				if i == 119:
+					curve.append([drive.speed,drive.traveled])
+			curve.append(drive.speed)
+			drive.speed = 0
+			for i in 360:
+				medic.position = base
+				drive.manual(-1,0,1.0/60.0,top)
+			curve.append(drive.speed)
+		map.road[ci] = 1
+		for pedal: int in [0,-1]:
+			drive.speed = drive.accel * 2
+			drive.traveled = 0
+			var step := 0
+			while drive.speed > 1e-6 and step < 360:
+				medic.position = base
+				drive.manual(pedal,0,1.0/60.0,top)
+				step += 1
+			curve.append([step,drive.traveled,drive.speed])
+		for rate: float in [0.0,3.0,top,-top * 0.4]:
+			drive.speed = rate
+			drive.heading = 0
+			drive.steer = 0
+			for i in 60:
+				medic.position = base
+				drive.speed = rate
+				drive.manual(0,1,1.0/60.0,top)
+			curve.append([drive.steer,drive.heading])
+		print("DRIVE curve ",type,"=",curve)
+	map.road[ci] = paving
+	spec.free()
+	Game.security.scenes.clear()
+	for c in Game.medical.cases:
+		c.guest.free()
+	Game.medical.cases.clear()
+	medic.drive.retire()
+	cart.drive.retire()
+	medic.free()
+	cart.free()
+	heli.free()
+	print("DRIVE PROBE PASS")
+	get_tree().quit()
