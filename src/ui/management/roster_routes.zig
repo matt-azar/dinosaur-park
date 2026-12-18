@@ -53,8 +53,8 @@ fn arrival(b: *Body, s: *const Sim, route: *const Line, id: u32, i: usize) !void
     }
     try ro.cell(b.*, cols[1].x, y + 9, cols[1].w, try print(&buf, "{d} waiting", .{waiting}), 11.5, ro.dim);
     try ro.cell(b.*, cols[2].x, y + 9, cols[2].w, try print(&buf, "{d} getting off", .{leaving}), 11.5, ro.dim);
-    const link = for (s.network.lines) |*other| {
-        if (other.id != route.id and (other.hub == id or (route.hub == id and other.index(id) != null))) break other.id;
+    const link = for (s.network.lines, 1..) |*other, number| {
+        if (other.id != route.id and other.index(id) != null) break number;
     } else null;
     if (link) |line| {
         try ro.cell(b.*, cols[3].x, y + 9, cols[3].w, try print(&buf, "Transfer to line {d}", .{line}), 11.5, ro.teal);
@@ -83,11 +83,12 @@ pub fn draw(b: *Body, s: *const Sim) !void {
     }
     try ro.heading(b, "SHUTTLE BUSES");
     try ro.note(b, try print(&buf, "{d} walking to a stop, {d} waiting, {d} at the doors and {d} aboard. Each bus has 16 seats and 6 standing places.", .{ walking, waiting, doorway, aboard }));
-    for (s.network.lines) |*route| {
+    // BusLines assigns public numbers in map order. Route IDs refer to depots.
+    for (s.network.lines, 1..) |*route, number| {
         if (ro.row(b, 32)) |y| {
             try b.c.?.box(b.x, y, b.w, 30, 5, ro.teal);
             try ro.cell(b.*, 10, y + 8, b.w - 22, try print(&buf, "Line {d}    •    {d} stops    •    {d} {s}    •    {d:.0}s circuit    •    {d:.0}s apart", .{
-                route.id, route.stops.len, route.buses, if (route.buses == 1) "bus" else "buses", route.lap, route.gap(),
+                number, route.stops.len, route.buses, if (route.buses == 1) "bus" else "buses", route.lap, route.gap(),
             }), 11.5, ro.bone);
         }
         for (route.stops, 0..) |id, i| try arrival(b, s, route, id, i);
@@ -146,4 +147,23 @@ pub fn draw(b: *Body, s: *const Sim) !void {
     }
     if (stations == 0) try ro.note(b, "Build a station and a continuous track loop for a safari jeep.");
     try ro.note(b, try print(&buf, "{d} tours completed with {d} guests. Across the park, {d} vehicle trips were blocked and {d} rerouted.", .{ stats.tours, stats.safari_guests, stats.blocked, stats.reroutes }));
+}
+
+test "open-operate a transfer roster displays public line numbers in both directions" {
+    const t = std.testing;
+    const hud = @import("../hud/hud.zig");
+    const label = @import("../../tests/hud_text.zig");
+    var routes = try bus.Fixture.interchange();
+    defer routes.deinit();
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var ui = hud.Ui{};
+    var body = Body{ .c = .{ .ui = &ui, .mesh = &mesh, .width = 960, .height = 600 }, .w = 560, .hi = 600 };
+    try draw(&body, &routes.s);
+    try label.expectText(&mesh, "Line 1");
+    try label.expectText(&mesh, "Line 2");
+    try label.expectText(&mesh, "Transfer to line 2");
+    try label.expectText(&mesh, "Transfer to line 1");
+    try t.expect(!try label.has(&mesh, "Line 7"));
+    try t.expect(!try label.has(&mesh, "Transfer to line 7"));
 }

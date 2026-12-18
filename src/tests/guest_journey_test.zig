@@ -672,3 +672,7 @@ test "open-operate all visitor compositions keep their family names speech appea
         }
     }
 }
+
+test {
+    _ = @import("../ui/management/roster_routes.zig");
+}

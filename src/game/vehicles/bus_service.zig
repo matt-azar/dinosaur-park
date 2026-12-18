@@ -494,7 +494,7 @@ fn exchange(s: *Simulation, d: *records.Duty, stop: ?map.Stop, call: Call) !void
 const t = std.testing;
 const roster = @import("../staff/staff_roster.zig");
 const driver = @import("bus_driver.zig");
-const Fixture = struct {
+pub const Fixture = struct {
     s: Simulation,
     bytes: []u8,
 
@@ -531,7 +531,26 @@ const Fixture = struct {
         return .{ .bytes = island.bytes, .s = s };
     }
 
-    fn deinit(f: *Fixture) void {
+    pub fn interchange() !Fixture {
+        var park_pair = try Fixture.init();
+        errdefer park_pair.deinit();
+        const s = &park_pair.s;
+        const m = &park.world.get().map;
+        // Four isolated stretches. Neither endpoint can be reached by
+        // walking from the other, or even from the transfer platform.
+        for ([_]usize{ 21, 70, 94 }) |x| _ = m.setCell(@intCast(12 * 128 + x), 0, 0, 0, 0, false);
+        s.input.graph_version += 1;
+        s.visitors.version = @floatFromInt(s.input.graph_version);
+        try roster.employ(s, .{ .role = .bus_depot, .count = 2 });
+        try roster.synchronize(s);
+        try s.visits.graph.ensure(s.allocator, m, s.input.graph_version);
+        try t.expectEqual(2, s.network.lines.len);
+        try t.expectEqual(1, s.network.lines[0].id);
+        try t.expectEqual(7, s.network.lines[1].id);
+        return park_pair;
+    }
+
+    pub fn deinit(f: *Fixture) void {
         f.s.deinit();
         park.world.shutdown();
         t.allocator.free(f.bytes);
@@ -729,4 +748,62 @@ test "a stranded commuter gets off at the next open doors even with the line int
     try t.expectEqual(0, a.duty.seats);
     try t.expectEqual(0, s.ops.rides.items.len);
     try t.expectEqual(1, s.ops.stats.missed);
+}
+
+test "open-operate four guests change at one shared stop and reach a disconnected path in both directions" {
+    for ([_][2]u32{ .{ 2, 6 }, .{ 6, 2 } }) |pair| {
+        var f = try Fixture.interchange();
+        defer f.deinit();
+        const s = &f.s;
+        const m = &park.world.get().map;
+        const from = s.network.stop(pair[0]).?.walk;
+        const target = s.network.stop(pair[1]).?.walk + 4;
+        const via = s.network.transfer(pair[0], pair[1]).?.alight;
+        try t.expectEqual(4, via);
+        const hub = s.network.stop(via).?.walk;
+        try @import("../../tests/open_operate_test.zig").admitFamily(s);
+        const p = &s.visits.parties.items[0];
+        const leader = p.leader();
+        try t.expectEqual(4, p.size);
+        travel.place(s, p, walk.center(m, from), null);
+        try s.population.?.sync(&s.visitors);
+        s.visits.graph.search(from, .guest);
+        try t.expect(s.visits.graph.distance(target) == null and s.visits.graph.distance(hub) == null);
+        try t.expect(try takeGuest(s, p, .{ .cell = target }, false));
+        try tick(s);
+        for ([_][2]u32{ .{ pair[0], via }, .{ via, pair[1] } }, 0..) |leg, i| {
+            const trip = s.ops.inTransit(p.id).?.*;
+            try t.expectEqual(.waiting, trip.phase);
+            try t.expectEqual(leg[0], trip.board);
+            try t.expectEqual(leg[1], trip.alight);
+            try t.expectEqual(pair[1], trip.final);
+            try t.expectEqual(i, trip.transfers);
+            const coach = f.call(trip.line, trip.board);
+            embark(s, &coach.duty, trip.line);
+            try t.expectEqual(p.size, coach.duty.seats);
+            try f.throughDoor(coach);
+            try t.expectEqual(.aboard, s.ops.inTransit(p.id).?.phase);
+            for (p.people()) |person| try t.expect(s.population.?.registry.read(person.handle).?.vehicle.?.eql(coach.duty.person));
+            _ = f.call(trip.line, trip.alight);
+            try unload(s, &coach.duty, s.network.stop(trip.alight), false);
+            try f.throughDoor(coach);
+            try t.expectEqual(0, coach.duty.seats);
+            try t.expectEqual(s.network.stop(trip.alight).?.walk, people.cell(s, p));
+            try t.expect(p.leader().eql(leader) and p.size == 4);
+            for (p.people()) |person| {
+                const e = s.population.?.registry.read(person.handle).?;
+                try t.expect(e.vehicle == null and e.visible);
+            }
+        }
+        try t.expect(s.ops.inTransit(p.id) == null);
+        try t.expectEqual(4, s.ops.stats.transfers);
+        try t.expectEqual(0, s.ops.stats.missed);
+        try t.expectEqual(.walking, p.phase);
+        try t.expectEqual(target, p.goal.cell);
+        for (0..400) |_| {
+            for (p.people()) |person| _ = s.visitors.kernel.stepOne(person.handle.index, @import("../../integration/clock.zig").TICK, @floatFromInt(s.input.graph_version));
+            if (people.cell(s, p) == target) break;
+        }
+        try t.expectEqual(target, people.cell(s, p));
+    }
 }

@@ -5,6 +5,42 @@
 	var check := func(key: String, result: bool) -> void:
 		if not result:
 			failures.append(key)
+	# Same road geometry as bus_service.Fixture. The two admissions
+	# sides have no connecting path and must change at the shared platform.
+	var roads := BusLines.new()
+	var stops := {}
+	var fleet := {}
+	var graph := AStar2D.new()
+	for x in [112,4]:
+		var depot := Building.new()
+		depot.origin = Vector2i(x,10)
+		fleet[depot] = [Vehicle.new()]
+	for x in [12,30,48,86,102]:
+		var stop := Building.new()
+		stop.origin = Vector2i(x,13)
+		stops[stop] = Vector2i(x,12)
+		for dx in 5:
+			var cell := Vector2i(x+dx,12)
+			graph.add_point(map.idx_v(cell),Vector2(cell))
+			if dx != 0:
+				graph.connect_points(map.idx_v(cell)-1,map.idx_v(cell))
+	roads.update(stops,fleet)
+	check.call("lines",roads.lines.size() == 2)
+	for pair in [[12,102],[102,12]]:
+		var plan := roads.plan(Vector2i(pair[0],12),Vector2i(pair[1]+4,12),-1,graph,1.55,4,1.05,60)
+		check.call("legs",plan.has("legs") and plan.legs.size() == 2)
+		if plan.has("legs") and plan.legs.size() == 2:
+			var start: Building = plan.from
+			var via: Building = plan.to
+			var last: Building = plan.legs[1][2]
+			check.call("hub",roads.names_at(via) == "Lines 1 and 2" and via == plan.legs[1][1])
+			check.call("direction",start.origin.x == pair[0] and last.origin.x == pair[1])
+			print("RIDES transfer ",[start.origin.x,via.origin.x,last.origin.x,roads.names_at(start),roads.names_at(via),roads.names_at(last)])
+	for depot: Building in fleet:
+		fleet[depot][0].free()
+		depot.free()
+	for stop: Building in stops:
+		stop.free()
 	var field := BuildTool.spawn_building("balloon_field",Vector2i(55,31))
 	var station := BuildTool.spawn_building("tour_station",Vector2i(65,33))
 	var balloon := field.get_node("Balloon") as Balloon
@@ -65,7 +101,10 @@
 		for v in group.members:
 			check.call("memory",v._viewed and v.thoughts.has("balloon") and is_equal_approx(v.amenity,0.04))
 	print("RIDES balloon ",[field.customers, field.revenue, waiting, height, arc, bounds, changes, groups[1].leader.amenity])
+	groups[3].leader.cash = 149
+	check.call("tour short",not groups[3].leader._accepts_price(station))
 	groups[3].leader.cash = 50000
+	check.call("tour affordable",groups[3].leader._accepts_price(station))
 	groups[3].leader.board_tour(station)
 	check.call("tour board", station.customers == 3 and station.revenue == 3 * station.price)
 	groups[3].leader.finish_tour(map.entrance_cell)
