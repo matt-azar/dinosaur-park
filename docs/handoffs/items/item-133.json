@@ -1,0 +1,19 @@
+{
+  "title": "Reduce distant building and fence cost on Low and Medium",
+  "goal": "Cut model geometry in the live park after the Intel UHD Low map report",
+  "accept": "Measure matched showcase cameras and check near detail and first person, with hardware qualification left to the laptop",
+  "rank": 15,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-133.md",
+  "mode": "manual",
+  "owner": "Codex@cloud-b024",
+  "paths": [
+    "data/scenery.dpz",
+    "tools/environment/simplify.py",
+    "tools/standalone/art/scenery_lods.py",
+    "src/presentation/distant_scenery.zig",
+    "docs/perf/standalone.md"
+  ],
+  "risk": "graphics"
+}
