@@ -156,9 +156,9 @@
     "src/tests/win_retry_test.zig"
   ],
   "risk": "graphics",
-  "next": "Finish independent graphics and input, survival, operations and art probes. Close each ledger row with paired observations, then rerun the integrated twelve routes and review.",
+  "next": "Close remaining lead cases, verify challenge and staff journeys and compare fixed cameras, effects, audio and soak behavior",
   "checkpoint": {
-    "revision": "75722eb9f91ca39b3c917ba67da54b88861eb3a3",
-    "checks": "Original runner 130/130. All 8 build leads measured, 124 staged visitor, bus and survey tests passed. Eight older saves verified plus a resumed checkpoint at 1350. Staged viewer builds, 1280x720 GTX 1660 Ti flight and driver captures."
+    "revision": "6e3ed3b9af0e01698b2c307d948c99a44d6a4d30",
+    "checks": "Both SDL window runs, 60 input checks, Wasm, paired deterministic staff routing and live walk capture"
   }
 }

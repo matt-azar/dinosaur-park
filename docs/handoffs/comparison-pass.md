@@ -16,6 +16,9 @@ Status: open
 
 - 0092012e and 54dbe679 restore the desktop picker and original slot labels. 14aad9ec and 05c734b2 restore seed editing, previews and the loading screen. f2597e0e restores all eleven grade prices. e67c319b and 740629b1 correct vehicle headings and cabins. d63fe2f5 checks shift handoffs and rescue deadlines. c7c3bd3e adds individual receipts, booking decisions, bus expectations and the arrival forecast.
 
+- 87292ab7 restores separate water, surface and effects choices. 45712af6 and 39ed6a44 restore F3 detail, the sustained low-frame-rate hint and pinch input. d43f76cf adds the live timed input replay used for camera, walk and pointer comparisons.
+- 0b54e3e4 accelerates staff clearance searches. Item-146 is separately qualifying maintenance performance. Item-145 completed skinned level-of-detail work and map checks independently. 5ba088be, 0b5ff79d, 740629b1, 0dc01fb7 and b3d4e996 cover staff shifts, rescue, vehicle interiors, helicopter flight, safe returns and dart targeting.
+
 ## Measured
 
 - The complete 0.3.1 runner passed 130 of 130 checks in 28 minutes 47 seconds with rotating seed 142731. These results establish the original behavior only.
@@ -31,6 +34,9 @@ Status: open
 
 - 0.3.1 and the new game generated identical 384-cell preview pixels for seed 142731. Original generation took 3828 ms with a longest frame interval of 1236 ms. Three ReleaseFast runs at a895be79 took 503–545 ms with 210–244 ms maximum intervals. Development loads were concurrent so use this as a stall check only. On a normal island the desktop title exercise covered both damaged saves, sandbox independence, reserve and park return.
 - The 21,600-tick Showcase rerun after the ecology changes had 570,146 grounded observations and no stalls or fence intrusions. The three-worker digest began 1651dd6f069c. All 124 visitor, bus and survey tests passed at c7c3bd3e. Eight older drive scenes passed checkpoint verification with the new receipt reader. A maintenance save resumed through tick 1350 then round-tripped with digest aa96560c6536.
+
+- Native windows with SDL 3.4 and the bundled 3.2.10 both passed a queued pinch in and out (20 to 10 to 20), loss of focus, safe release and resize. No physical touch screen was available. The input replay passed 60 native checks and a web type check. A live X11 park recorded F3, map pan, a foot transition, pointer release with Alt and a change to first person.
+- Four busy staff route ticks, isolated from downstream changes to the park, took median 9.65, 4.82, 10.99 and 4.40 ms before optimization and 2.24, 1.17, 2.52 and 1.43 ms afterwards in LLVM ReleaseFast. The same work was scheduled and the route hashes and simulation digest agreed. See the [staff notes](comparison/staff-emergency.md).
 
 ## Choices made
 
