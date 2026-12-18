@@ -254,6 +254,7 @@ pub fn detour(s: *Simulation, actor: *Actor) bool {
 
 const Leg = struct {
     home: bool = false,
+    outside: bool = false,
     budget: usize = max_expansions,
     gaps: []const u32,
     obstacle: ?*const entities.Entity = null,
@@ -289,6 +290,7 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
     defer walls.deinit(a);
     var expanded: usize = 0;
     var rejected: ?i32 = null;
+    var turnout: ?u32 = null;
     var guide = Guide{};
     defer a.free(guide.storage);
     while (frontier.pop()) |here| {
@@ -332,6 +334,11 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
         } else {
             const dx = target.x - p.x;
             const dz = target.z - p.z;
+            // Some legacy stations park outside. Their access tile can be
+            // reached from one side only. Remember an adjacent clear stop
+            // for the empty vehicle, while still seeking the exact tile.
+            if (leg.outside and turnout == null and id != to and @abs(c.x - goal.x) + @abs(c.z - goal.z) == 1 and
+                atJob(m, c, goal) and clearOfGaps(m, p, shape.reach() + 0.25, leg.gaps)) turnout = here.id;
             const at_site = if (leg.pen) |region| m.regionAt(c.x, c.z) == region else dx * dx + dz * dz <= reach * reach and atJob(m, c, goal);
             if (if (leg.home) id == to else at_site and clearOfGaps(m, p, shape.reach() + 0.25, leg.gaps)) {
                 try rebuild(a, &seen, origin, here.id, path);
@@ -385,6 +392,10 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
             if (existing) |prior| prior.* = visit else try seen.putNoClobber(a, arrival, visit);
             try frontier.push(a, .{ .id = arrival, .cost = cost, .estimate = cost + guide.priority(dest, next, goal) });
         }
+    }
+    if (turnout) |stop| {
+        try rebuild(a, &seen, origin, stop, path);
+        return true;
     }
     if (leg.parking) |stops| {
         for (stops.ranked[0..stops.count]) |stop| {
@@ -464,6 +475,9 @@ fn planLeg(s: *Simulation, a: *Actor, e: *const entities.Entity, to: i32, home: 
     if (parking) stops = .init(s, a, m, cell(m, to));
     return solveAround(s.allocator, m, e, to, &a.path, .{
         .home = home,
+        .outside = home and a.duty.phase != .idle and a.duty.job.order == 0 and a.duty.seats == 0 and
+            (a.duty.post.role == .maintenance or a.duty.post.role == .ranger) and
+            @import("vehicle_garage.zig").forPost(s, a.duty.post) == null,
         .gaps = s.ops.fences.gaps.items,
         .obstacle = obstacle,
         .pen = pen,
@@ -734,4 +748,26 @@ test "service crews park on the nearest connected curb and stay on roads in both
     try t.expect(roadside.allows(m, road, drive_cell, apron, true));
     try t.expect(roadside.allows(m, drive_cell, apron, apron, true));
     try t.expect(!roadside.allows(m, road, drive_cell, apron, false));
+}
+
+test "empty crews returning to outside parking keep an adjacent stop only when the exact tile fails" {
+    defer park.world.shutdown();
+    const m = try emptyMap(side);
+    const base = 7 * side + 10;
+    const e = driver(m, base - 2);
+    var path = walk.Path{};
+    defer path.deinit(t.allocator);
+    var leg = Leg{ .home = true, .gaps = &.{}, .budget = 2 };
+    // Exhaust the search after reaching the tile beside the post.
+    try t.expect(!try solveAround(t.allocator, m, &e, base, &path, leg));
+    leg.outside = true;
+    try t.expect(try solveAround(t.allocator, m, &e, base, &path, leg));
+    try t.expectEqualSlices(i32, &.{base - 1}, path.cells.items);
+    // With a clear approach and time to reach it, still finish on the
+    // original parking cell. A fence across the approach invalidates both.
+    leg.budget = max_expansions;
+    try t.expect(try solveAround(t.allocator, m, &e, base, &path, leg));
+    try t.expectEqualSlices(i32, &.{ base - 1, base }, path.cells.items);
+    for (0..side) |z| _ = m.setEdge(1, @intCast(z * (side + 1) + 10), park.map.FENCE_HIGH);
+    try t.expect(!try solveAround(t.allocator, m, &e, base, &path, leg));
 }

@@ -255,6 +255,11 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
             p.entrance_x = p.x;
             p.entrance_z = p.z;
             p.mode = .balloon;
+            // Face over the front rail instead of preserving the approach
+            // from the path, which can leave the pilot blocking the view.
+            p.yaw = 0;
+            p.pitch = -0.20;
+            p.stance = .stand;
             p.lot = t.lot;
             p.entered = s.time.tick;
             p.stop();

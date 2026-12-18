@@ -210,6 +210,20 @@ fn returnHome(s: *Simulation, a: *Actor) !void {
         return walkBack(s, a);
     }
     if (a.crew.stage == .driving) a.crew.stage = .home;
+    // A driver handing back a truck in the yard may already be lined up
+    // with the bay. A zero-cell route resets the heading, then tries to
+    // turn the truck around in the doorway. Start the swept maneuver
+    // directly from the real pose, before clearing the driver's heading.
+    if (manual.active(s, d.person)) {
+        if (@import("../vehicles/vehicle_garage.zig").forPost(s, d.post)) |bay| {
+            if (bay.parked(e)) return idle(s, a);
+            const phase = d.phase;
+            d.phase = .returning;
+            d.motor.yaw = s.owner.driver_yaw;
+            if (garage.dock(s, a)) return;
+            d.phase = phase;
+        }
+    }
     a.stop();
     if (try path(s, a, d.base)) {
         d.phase = .returning;
