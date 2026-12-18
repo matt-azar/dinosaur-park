@@ -493,6 +493,10 @@ pub const GuestKernel = struct {
         return if (g.int(r[g.FLAGS]) & g.FROZEN != 0) null else r;
     }
 
+    // Five short phases per tick. Size dispatch by population even after
+    // admissions have doubled table capacity or guests have left.
+    const parallel_guests = 8 * jobs.CHUNK;
+
     /// Every guest's time in the park, needs and timers (`dt` game-seconds on;
     /// `every`: seconds between thoughts at this game speed). Answers who is to
     /// drop a wrapper (LITTERED) and who is due a thought (THINKS, TDT in the row).
@@ -508,7 +512,7 @@ pub const GuestKernel = struct {
             }
         };
         var ctx = Ctx{ .k = self, .dt = dt, .every = every };
-        jobs.each(&ctx, self.table.slots, Ctx.body);
+        jobs.eachActive(&ctx, self.table.slots, self.table.used, parallel_guests, Ctx.body);
         return self.answers(.thoughts, budget, every);
     }
     pub fn needsOne(self: *GuestKernel, id: i64, dt: f64, every: f64) i64 {
@@ -586,10 +590,10 @@ pub const GuestKernel = struct {
         };
         var ctx = Ctx{ .k = self, .map = &world.get().map, .t = g.Tick.of(dt, version, &self.traffic) };
         const slots = self.table.slots;
-        jobs.each(&ctx, slots, Ctx.prepare);
-        jobs.each(&ctx, slots, Ctx.solo);
-        jobs.each(&ctx, slots, Ctx.by);
-        jobs.each(&ctx, slots, Ctx.follow);
+        jobs.eachActive(&ctx, slots, self.table.used, parallel_guests, Ctx.prepare);
+        jobs.eachActive(&ctx, slots, self.table.used, parallel_guests, Ctx.solo);
+        jobs.eachActive(&ctx, slots, self.table.used, parallel_guests, Ctx.by);
+        jobs.eachActive(&ctx, slots, self.table.used, parallel_guests, Ctx.follow);
         return self.answers(.starts, starts, 0);
     }
     /// One guest's step, whichever it is (`Visitor._simulate`).

@@ -73,6 +73,14 @@ pub fn each(ctx: anytype, n: usize, comptime body: fn (@TypeOf(ctx), usize, usiz
     jobs_run +%= 1;
 }
 
+/// Sparse tables still visit every slot. Only wake helpers when enough
+/// rows have useful work to justify a barrier.
+pub fn eachActive(ctx: anytype, slots: usize, active: usize, minimum: usize, comptime body: fn (@TypeOf(ctx), usize, usize, usize) void) void {
+    std.debug.assert(active <= slots);
+    if (active < minimum) return inOrder(ctx, slots, body);
+    each(ctx, slots, body);
+}
+
 /// Every chunk in order on the calling thread: what one thread does, and the
 /// reference the many-thread runs are held to.
 pub fn inOrder(ctx: anytype, n: usize, comptime body: fn (@TypeOf(ctx), usize, usize, usize) void) void {
@@ -369,4 +377,24 @@ test "standalone partial startup joins spawned workers and permits restart" {
     halt();
     try std.testing.expectEqual(0, Workers.started);
     try std.testing.expectEqual(1, threads);
+}
+
+test "sparse jobs use live counts for dispatch and retain all chunk boundaries" {
+    const Probe = struct {
+        ends: [9]usize = @splat(0),
+        fn visit(self: *@This(), c: usize, from: usize, to: usize) void {
+            if (from == c * CHUNK) self.ends[c] = to;
+        }
+    };
+    if (comptime can_thread) try start(std.testing.io, 2);
+    defer halt();
+    const minimum = 8 * CHUNK;
+    const slots = minimum + 3;
+    for ([_]usize{ 0, minimum - 1, minimum, slots }) |active| {
+        var ctx: Probe = .{};
+        const before = jobs_run;
+        eachActive(&ctx, slots, active, minimum, Probe.visit);
+        for (ctx.ends, 1..) |end, i| try std.testing.expectEqual(@min(i * CHUNK, slots), end);
+        try std.testing.expectEqual(@as(u64, @intFromBool(can_thread and active >= minimum)), jobs_run -% before);
+    }
 }

@@ -12,7 +12,7 @@ For item-142, the small independent hooks under assignment rule 13 touch only di
 
 ## Measured
 
-The project fixture produced 1,000 guests, 174 dinosaurs and 46 livestock in the park and 1,104 dinosaurs and 396 livestock in the reserve. Use identical saves and alternate process order for each timed pair.
+The project fixture produced 1,000 guests, 174 dinosaurs and 46 livestock in the park and 1,104 dinosaurs and 396 livestock in the reserve. On this four-CPU-quota Linux VM I alternated the process order for six pairs per scene, 240 warm-up ticks and 720 timed ticks per process, four workers, 4×, native ReleaseFast. On 5ba088be with only the guest dispatch change, the median of mean park tick times fell from 1.559 to 1.156 ms (1.35×) and median p99 from 5.76 to 3.85 ms. Reserve controls without guests varied from 1.212 to 1.140 ms. All final digests matched within each scene. VM stalls occurred in both builds.
 
 ## Choices made
 
@@ -25,7 +25,7 @@ Cloud measurements are CPU and geometry checks. Hardware frame times and on-scre
 
 ## Tests
 
-Nine standalone kernel tests passed with Zig ReleaseSafe, including sparse dispatch at the worker threshold. The unmodified scenery pack rebuilt byte for byte with meshoptimizer a225a57.
+Nine standalone kernel tests passed with Zig ReleaseSafe, including sparse dispatch at the worker threshold. On e3364627 both fixtures gave byte-identical saves after 960 control ticks on one worker versus 480 changed ticks on four workers then 480 resumed on one. The unmodified scenery pack rebuilt byte for byte with meshoptimizer a225a57.
 
 ## Left
 
