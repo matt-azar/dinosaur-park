@@ -257,6 +257,7 @@ fn releaseImage(device: *Device, atlas: Binding) void {
 }
 
 const bounds = @import("bounds.zig");
+const chunks = @import("terrain_chunks.zig");
 const geo = @import("mesh.zig");
 
 /// Sequential groups share the static upload. Reject whole patches outside
@@ -310,6 +311,13 @@ const Mesh = struct {
         self.drawRange(pass, 0, self.count);
     }
 
+    fn drawTerrain(self: Mesh, pass: *sdl.SDL_GPURenderPass, ranges: []const chunks.Range, view: *const bounds.View, start: u32, end: u32) void {
+        var runs = chunks.Runs{ .ranges = ranges, .cursor = start, .end = end };
+        const first = runs.next(view) orelse return;
+        self.drawRange(pass, first.first, first.count);
+        while (runs.next(view)) |run| sdl.SDL_DrawGPUPrimitives(pass, run.count, 1, run.first, 0);
+    }
+
     fn drawRange(self: Mesh, pass: *sdl.SDL_GPURenderPass, first: u32, count: u32) void {
         if (count == 0) return;
         sdl.SDL_BindGPUVertexBuffers(pass, 0, &.{ .buffer = self.vertices.gpu }, 1);
@@ -342,6 +350,7 @@ const Desktop = struct {
     pasture: @import("../wild_cover.zig").Pasture = .{},
     water_start: u32 = 0,
     cover_start: u32 = 0,
+    ranges: []const chunks.Range = &.{},
     patches: []const Patch = &.{},
     moving: Mesh = .{},
     rendered: bool = false,
@@ -384,6 +393,7 @@ const Desktop = struct {
         releaseImage(self.device, self.landscape);
         if (self.shore) |tex| sdl.SDL_ReleaseGPUTexture(self.device, tex);
         std.heap.page_allocator.free(self.patches);
+        std.heap.page_allocator.free(self.ranges);
         self.pasture.deinit(self.device);
         self.park.deinit(self.device);
         self.moving.deinit(self.device);
@@ -455,21 +465,39 @@ const Desktop = struct {
         const patches = try Patch.scan(vertices, cover_start, water_start);
         errdefer std.heap.page_allocator.free(patches);
         std.debug.assert(water_start <= vertices.len and water_start % 3 == 0);
-        const cmd = try begin(self.device);
-        var park: Mesh = .{};
-        errdefer park.deinit(self.device);
-        park.upload(self.device, cmd, vertices) catch |err| {
-            _ = sdl.SDL_CancelGPUCommandBuffer(cmd);
-            return err;
-        };
-        try submit(cmd);
-        park.vertices.releaseStage(self.device);
-        self.park.deinit(self.device);
-        self.park = park;
+        const a = std.heap.page_allocator;
+        const ranges = if (self.models) |batch| try batch.terrain.snapshot(a, cover_start, water_start, vertices.len) else &.{};
+        errdefer a.free(ranges);
+        if (ranges.len != 0 and ranges.len == self.ranges.len and vertices.len <= self.park.vertices.capacity / @sizeOf(Vertex)) {
+            const scratch = try a.alloc(chunks.Span, ranges.len + 1);
+            defer a.free(scratch);
+            const spans = chunks.changes(scratch, self.ranges, ranges, @intCast(vertices.len));
+            const cmd = try begin(self.device);
+            self.park.vertices.patchVertices(self.device, cmd, vertices, spans) catch |err| {
+                _ = sdl.SDL_CancelGPUCommandBuffer(cmd);
+                return err;
+            };
+            try submit(cmd);
+            self.park.count = @intCast(vertices.len);
+        } else {
+            const cmd = try begin(self.device);
+            var park: Mesh = .{};
+            errdefer park.deinit(self.device);
+            park.upload(self.device, cmd, vertices) catch |err| {
+                _ = sdl.SDL_CancelGPUCommandBuffer(cmd);
+                return err;
+            };
+            try submit(cmd);
+            park.vertices.releaseStage(self.device);
+            self.park.deinit(self.device);
+            self.park = park;
+        }
         self.water_start = water_start;
         self.cover_start = cover_start;
         std.heap.page_allocator.free(self.patches);
+        std.heap.page_allocator.free(self.ranges);
         self.patches = patches;
+        self.ranges = ranges;
     }
 
     fn configure(self: *Renderer, settings: *const Preference) !Targets {
@@ -556,9 +584,12 @@ const Desktop = struct {
             .cycle = true,
         }) orelse return failure("Render pass failed");
         self.bindGround(pass, cmd, &camera, mode);
-        self.park.drawRange(pass, 0, self.cover_start);
+        var terrain_view = bounds.View.from(camera);
+        if (camera.fog_start >= camera.fog_end) terrain_view.fog_end = 0;
+        const split = self.ranges.len / 2;
+        self.park.drawTerrain(pass, self.ranges[0..split], &terrain_view, 0, self.cover_start);
         if (camera.graphics[1] > 0) {
-            var view = bounds.View.from(camera);
+            var view = terrain_view;
             view.fog_end = 24 + 24 * camera.graphics[1];
             var first: u32 = 0;
             var count: u32 = 0;
@@ -578,14 +609,14 @@ const Desktop = struct {
             // Draw the lakes after the bed and the animals, but before the HUD.
             if (self.park.count > self.water_start) {
                 self.bindGround(pass, cmd, &camera, mode);
-                self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
+                self.park.drawTerrain(pass, self.ranges[split..], &terrain_view, self.water_start, self.park.count);
             }
             sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
             sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
             self.bindLandscape(pass, cmd);
             sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
             sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
-        } else self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
+        } else self.park.drawTerrain(pass, self.ranges[split..], &terrain_view, self.water_start, self.park.count);
         if (frame.color) |image| {
             self.moving.drawRange(pass, 0, hud_start);
             sdl.SDL_EndGPURenderPass(pass);

@@ -183,6 +183,7 @@ pub const Group = struct {
 };
 
 pub const Batch = struct {
+    terrain: @import("../terrain.zig").Cache = .{ .allocator = std.heap.page_allocator },
     allocator: Allocator,
     device: *Device,
     solid: *Pipeline,
@@ -247,6 +248,7 @@ pub const Batch = struct {
         const compare = sdl.SDL_CreateGPUSampler(device, &sampling) orelse return failure("Shadow sampler allocation failed");
         errdefer sdl.SDL_ReleaseGPUSampler(device, compare);
         var b = Batch{
+            .terrain = .{ .allocator = a },
             .allocator = a,
             .device = device,
             .solid = solid,
@@ -268,6 +270,7 @@ pub const Batch = struct {
         _ = sdl.SDL_WaitForGPUIdle(self.device);
         for (self.groups.items) |mesh| mesh.deinit(a, self.device);
         self.groups.deinit(a);
+        self.terrain.deinit();
         for (self.textures.items) |image| sdl.SDL_ReleaseGPUTexture(self.device, image);
         self.textures.deinit(a);
         self.matrices.deinit(self.device);

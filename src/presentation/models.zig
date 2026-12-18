@@ -686,6 +686,10 @@ pub const Library = struct {
     /// Rebuild only placements when the world changes. Return true when the
     /// terrain mesh needs to provide fallback fence sections and gates.
     pub fn rebuild(self: *Library, mesh: *geo.Mesh, sim: *const Simulation) !bool {
+        if (!@import("builtin").cpu.arch.isWasm()) {
+            self.batch.terrain.pending = false;
+            mesh.terrain_cache = &self.batch.terrain;
+        }
         self.bridges.ready = false;
         self.fixed.clearRetainingCapacity();
         self.sliding.clearRetainingCapacity();

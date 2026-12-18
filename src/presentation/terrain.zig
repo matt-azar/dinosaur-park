@@ -39,6 +39,106 @@ pub const Counts = struct {
     gates: usize = 0,
 };
 
+const chunks = @import("rendering/terrain_chunks.zig");
+const Vertex = @import("rendering/types.zig").Vertex;
+const tile_size = 16;
+
+const Layer = struct {
+    vertices: []const Vertex = &.{},
+    box: chunks.Box = undefined,
+
+    fn copy(a: std.mem.Allocator, vertices: []const Vertex) !Layer {
+        return .{ .vertices = try a.dupe(Vertex, vertices), .box = chunks.Box.scan(vertices) };
+    }
+
+    fn range(self: Layer, first: *u32, key: u64) chunks.Range {
+        const begin = first.*;
+        const count: u32 = @intCast(self.vertices.len);
+        first.* += count;
+        return .{ .first = begin, .count = count, .box = self.box, .key = key };
+    }
+};
+
+const Tile = struct {
+    key: ?u64 = null,
+    land: Layer = .{},
+    water: Layer = .{},
+    counts: Counts = .{},
+
+    fn deinit(self: *Tile, a: std.mem.Allocator) void {
+        a.free(self.land.vertices);
+        a.free(self.water.vertices);
+    }
+};
+
+/// Lives with the desktop park's model batch. Keep the previous vertices
+/// so even a topology change can repack untouched chunks without remeshing.
+pub const Cache = struct {
+    allocator: std.mem.Allocator,
+    tiles: []Tile = &.{},
+    tint: []const f32 = &.{},
+    pending: bool = false,
+    land_start: u32 = 0,
+
+    pub fn deinit(self: *Cache) void {
+        for (self.tiles) |*tile| tile.deinit(self.allocator);
+        self.allocator.free(self.tiles);
+        self.allocator.free(self.tint);
+        self.* = .{ .allocator = self.allocator };
+    }
+
+    fn prepare(self: *Cache, n: usize, start: usize) !void {
+        self.pending = false;
+        if (self.tint.len != (n + 1) * (n + 1)) {
+            self.deinit();
+            const side = (n + tile_size - 1) / tile_size;
+            self.tiles = try self.allocator.alloc(Tile, side * side);
+            @memset(self.tiles, .{});
+            self.tint = try makeTint(self.allocator, n);
+        }
+        self.land_start = @intCast(start);
+    }
+
+    /// Snapshot exactly once. The title screen also replaces the static
+    /// buffer and has no terrain ranges.
+    pub fn snapshot(self: *Cache, a: std.mem.Allocator, cover_start: u32, water_start: u32, end: usize) ![]const chunks.Range {
+        if (!self.pending) return &.{};
+        self.pending = false;
+        const ranges = try a.alloc(chunks.Range, self.tiles.len * 2);
+        var land = self.land_start;
+        var water = water_start;
+        for (self.tiles, 0..) |tile, i| {
+            ranges[i] = tile.land.range(&land, tile.key.?);
+            ranges[self.tiles.len + i] = tile.water.range(&water, tile.key.?);
+        }
+        if (land > cover_start or water != end) {
+            a.free(ranges);
+            return &.{};
+        }
+        return ranges;
+    }
+};
+
+// Include the one-corner halo for smooth normals and all eight cells
+// consulted by lane markings. The same halo covers bends and bridge joins.
+fn tileKey(m: *const Map, x: usize, z: usize) u64 {
+    const n: usize = @intCast(m.n);
+    const cell_size = m.cellSize();
+    var h = std.hash.Wyhash.init(0);
+    inline for (.{ n, x, z, cell_size, m.water_level }) |v| h.update(std.mem.asBytes(&v));
+    for (z -| 1..@min(n + 1, z + tile_size + 2)) |row| {
+        const heights = m.field.heights[row * (n + 1) ..][0 .. n + 1];
+        h.update(std.mem.sliceAsBytes(heights[x -| 1..@min(n + 1, x + tile_size + 2)]));
+    }
+    for (z -| 8..@min(n, z + tile_size + 8)) |row| {
+        const start = row * n + (x -| 8);
+        const end = row * n + @min(n, x + tile_size + 8);
+        inline for (.{ m.flags, m.tree, m.hole, m.bridge, m.deck }) |field|
+            h.update(std.mem.sliceAsBytes(field[start..end]));
+    }
+    return h.final();
+}
+
 const Chunk = struct {
     scratch: ground.Scratch = .{},
     positions: [limit]gd.Vector3 = undefined,
@@ -514,14 +614,8 @@ pub fn addWithFences(mesh: *Mesh, m: *const Map, draw_fences: bool) !Counts {
     return addLayers(mesh, mesh, m, draw_fences);
 }
 
-pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !Counts {
-    const n = m.n;
-    if (n <= 0 or n > 1024) return error.InvalidMapSize;
-    const chunk = try mesh.allocator.create(Chunk);
-    defer mesh.allocator.destroy(chunk);
-    chunk.* = .{};
-    const tint = try mesh.allocator.alloc(f32, @intCast((n + 1) * (n + 1)));
-    defer mesh.allocator.free(tint);
+fn makeTint(a: std.mem.Allocator, n: usize) ![]const f32 {
+    const tint = try a.alloc(f32, (n + 1) * (n + 1));
     // A gentle broad variation replaces the game's optional FastNoiseLite tint.
     for (tint, 0..) |*t, i| {
         const stride: usize = @intCast(n + 1);
@@ -529,37 +623,84 @@ pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !C
         const z: f32 = @floatFromInt(i / stride);
         t.* = 0.27 * @sin(x * 0.124 + z * 0.07) + 0.19 * @cos(z * 0.17 - x * 0.054);
     }
+    return tint;
+}
+
+fn buildTile(mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, tint: []const f32, x0: i64, z0: i64, size: i64) !Counts {
+    const n = m.n;
+    const width = @min(n - x0, size);
+    const depth = @min(n - z0, size);
     var counts: Counts = .{};
+    const out = chunk.slice(@intCast(width * depth * 6));
+    if (!ground.build(m, &chunk.scratch, n, m.cellSize(), x0, z0, width, depth, tint, m.water_level, ground.USE_SURFACE | ground.USE_BENDS, out))
+        return error.TerrainBuild;
+    for (0..@intCast(width * depth)) |at| {
+        const w: usize = @intCast(width);
+        const x = x0 + @as(i64, @intCast(at % w));
+        const z = z0 + @as(i64, @intCast(at / w));
+        const i = m.index(x, z);
+        const surface = ground.surface(m, x, z);
+        const curve = curveTag(chunk, at * 6, surface, m, x, z);
+        try cell(mesh, lakes, chunk, at * 6, surface, @floatCast(m.water_level), curve, &counts);
+        if (m.flags[i] & cells.PATH != 0) counts.paths += 1;
+        if (m.flags[i] & cells.ROAD != 0) counts.roads += 1;
+        if (m.flags[i] & cells.TRACK != 0) counts.tracks += 1;
+        if (m.bridge[i] != 0) {
+            counts.bridges += 1;
+            try bridge(.{ .paint = mesh }, m, x, z, m.bridge[i]);
+        }
+    }
+    return counts;
+}
+
+fn cachedTile(cache: *Cache, tile: *Tile, mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, x0: i64, z0: i64) !Counts {
+    const key = tileKey(m, @intCast(x0), @intCast(z0));
+    if (tile.key == key) {
+        try mesh.vertices.appendSlice(mesh.allocator, tile.land.vertices);
+        try lakes.vertices.appendSlice(lakes.allocator, tile.water.vertices);
+        return tile.counts;
+    }
+    const start = mesh.vertices.items.len;
+    const wet = lakes.vertices.items.len;
+    const counts = try buildTile(mesh, lakes, m, chunk, cache.tint, x0, z0, tile_size);
+    const land = try Layer.copy(cache.allocator, mesh.vertices.items[start..]);
+    errdefer cache.allocator.free(land.vertices);
+    const water = try Layer.copy(cache.allocator, lakes.vertices.items[wet..]);
+    tile.deinit(cache.allocator);
+    tile.* = .{ .key = key, .land = land, .water = water, .counts = counts };
+    return counts;
+}
+
+pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !Counts {
+    const n = m.n;
+    if (n <= 0 or n > 1024) return error.InvalidMapSize;
+    const chunk = try mesh.allocator.create(Chunk);
+    defer mesh.allocator.destroy(chunk);
+    chunk.* = .{};
+    if (m.field.n != n) return error.TerrainBuild;
+    const cache = if (mesh != lakes) mesh.terrain_cache else null;
+    if (cache) |c| try c.prepare(@intCast(n), mesh.vertices.items.len);
+    const tint = if (cache) |c| c.tint else try makeTint(mesh.allocator, @intCast(n));
+    defer if (cache == null) mesh.allocator.free(tint);
+    const size: i64 = if (cache != null) tile_size else ground.CHUNK;
+    var counts: Counts = .{};
+    var index: usize = 0;
     var z0: i64 = 0;
-    while (z0 < n) : (z0 += ground.CHUNK) {
+    while (z0 < n) : (z0 += size) {
         var x0: i64 = 0;
-        while (x0 < n) : (x0 += ground.CHUNK) {
-            const width = @min(n - x0, ground.CHUNK);
-            const depth = @min(n - z0, ground.CHUNK);
-            const out = chunk.slice(@intCast(width * depth * 6));
-            if (!ground.build(m, &chunk.scratch, n, m.cellSize(), x0, z0, width, depth, tint, m.water_level, ground.USE_SURFACE | ground.USE_BENDS, out))
-                return error.TerrainBuild;
-            for (0..@intCast(width * depth)) |at| {
-                const w: usize = @intCast(width);
-                const x = x0 + @as(i64, @intCast(at % w));
-                const z = z0 + @as(i64, @intCast(at / w));
-                const i = m.index(x, z);
-                const surface = ground.surface(m, x, z);
-                const curve = curveTag(chunk, at * 6, surface, m, x, z);
-                try cell(mesh, lakes, chunk, at * 6, surface, @floatCast(m.water_level), curve, &counts);
-                if (m.flags[i] & cells.PATH != 0) counts.paths += 1;
-                if (m.flags[i] & cells.ROAD != 0) counts.roads += 1;
-                if (m.flags[i] & cells.TRACK != 0) counts.tracks += 1;
-                if (m.bridge[i] != 0) {
-                    counts.bridges += 1;
-                    try bridge(.{ .paint = mesh }, m, x, z, m.bridge[i]);
-                }
-            }
+        while (x0 < n) : (x0 += size) {
+            const part = if (cache) |c|
+                try cachedTile(c, &c.tiles[index], mesh, lakes, m, chunk, x0, z0)
+            else
+                try buildTile(mesh, lakes, m, chunk, tint, x0, z0, size);
+            inline for (@typeInfo(Counts).@"struct".field_names) |name| @field(counts, name) += @field(part, name);
+            index += 1;
         }
     }
     const rails = if (draw_fences) mesh else null;
     for (m.fence_h, 0..) |kind, i| if (kind != cells.FENCE_NONE) try fence(rails, m, i, false, kind, m.open_h[i] != 0, &counts);
     for (m.fence_v, 0..) |kind, i| if (kind != cells.FENCE_NONE) try fence(rails, m, i, true, kind, m.open_v[i] != 0, &counts);
+    if (cache) |c| c.pending = true;
     return counts;
 }
 
@@ -800,4 +941,67 @@ test "route tags retain cross-chunk curves, inner notches and both diagonal trac
             if (s.axis != 0) try t.expectEqual(s.axis, (route >> 7) & 15);
         }
     }
+}
+
+test "terrain chunks rebuild edited borders and match a cold shoreline and bridge" {
+    const t = std.testing;
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    const n = 2 * tile_size + 1;
+    var heights = gd.PackedFloat32Array.init();
+    defer heights.deinit();
+    heights.resize((n + 1) * (n + 1));
+    @memset(heights.itemsMut(), 1);
+    try t.expect(m.setHeights(&heights, n, 2));
+    const empty: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    try t.expect(m.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    m.water_level = 0;
+    var cache = Cache{ .allocator = t.allocator };
+    defer cache.deinit();
+    var land = Mesh.init(t.allocator);
+    defer land.deinit();
+    land.terrain_cache = &cache;
+    var lakes = Mesh.init(t.allocator);
+    defer lakes.deinit();
+    const first = try addLayers(&land, &lakes, m, false);
+    try t.expectEqual(n * n, first.cells);
+    try t.expectEqual(9, cache.tiles.len);
+    const distant = cache.tiles[8].land.vertices.ptr;
+    const before: u32 = @intCast(land.vertices.items.len);
+    const old = try cache.snapshot(t.allocator, before, before, before);
+    defer t.allocator.free(old);
+    try t.expectEqual(18, old.len);
+    try t.expectEqual(0, (try cache.snapshot(t.allocator, 9, 9, 9)).len);
+    // A corner on the first four tiles. Include a nearby deck and the
+    // furthest cell that can affect a lane mark in the first column.
+    const e = tile_size;
+    heights.itemsMut()[e * (n + 1) + e] = -1;
+    try t.expect(m.patchHeights(&heights, n, 2, e, e, e, e));
+    try t.expect(m.setCell(n * e + e, cells.PATH, cells.BRIDGE_FOOT, 0, 1.5, false));
+    const key = tileKey(m, 0, 0);
+    _ = m.setCell(e + 7, cells.ROAD, 0, 0, 0, false);
+    try t.expect(tileKey(m, 0, 0) != key);
+    land.clear();
+    lakes.clear();
+    const edited = try addLayers(&land, &lakes, m, false);
+    try t.expectEqual(4, edited.water);
+    try t.expectEqual(1, edited.bridges);
+    try t.expect(distant == cache.tiles[8].land.vertices.ptr);
+    for (old[0..9], cache.tiles, 0..) |r, tile, i| {
+        try t.expectEqual(i % 3 < 2 and i / 3 < 2, tile.key.? != r.key);
+    }
+    var cold = Cache{ .allocator = t.allocator };
+    defer cold.deinit();
+    var other = Mesh.init(t.allocator);
+    defer other.deinit();
+    other.terrain_cache = &cold;
+    var water = Mesh.init(t.allocator);
+    defer water.deinit();
+    try t.expectEqual(edited, try addLayers(&other, &water, m, false));
+    try t.expectEqualSlices(Vertex, other.vertices.items, land.vertices.items);
+    try t.expectEqualSlices(Vertex, water.vertices.items, lakes.vertices.items);
+    const old_key = cache.tiles[8].key;
+    m.water_level = 2;
+    try t.expect(old_key.? != tileKey(m, 2 * e, 2 * e));
 }

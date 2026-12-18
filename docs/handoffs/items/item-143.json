@@ -27,5 +27,10 @@
     "src/viewer/shaders/model.frag",
     "src/viewer/shaders/build.py"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Check the final bake and incremental terrain across stills, edits, overview and walk. Review the integrated commit.",
+  "checkpoint": {
+    "revision": "d0c084a7a8d8785be20e846a23f0f3506d271391",
+    "checks": "Stage 3. Reproducible 68-mesh bake, 72 focused tests and shader checks passed. Initial 31 views led to preserving rails and painted pads. Native viewer compiles with item-142 at d0c084a7."
+  }
 }

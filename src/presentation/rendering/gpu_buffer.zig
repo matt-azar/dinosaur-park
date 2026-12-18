@@ -45,6 +45,38 @@ pub const Buffer = struct {
         self.* = .{ .gpu = gpu, .transfer = transfer, .capacity = capacity };
     }
 
+    /// A static park edit retains unchanged ranges. Pack only the dirty
+    /// spans into staging and do not cycle the destination between copies.
+    pub fn patchVertices(self: *Buffer, device: *Device, cmd: *Commands, vertices: []const @import("types.zig").Vertex, spans: []const @import("terrain_chunks.zig").Span) !void {
+        const stride = @sizeOf(@import("types.zig").Vertex);
+        std.debug.assert(vertices.len * stride <= self.capacity);
+        var bytes: u32 = 0;
+        for (spans) |s| bytes += s.count * stride;
+        if (bytes == 0) return;
+        const transfer = sdl.SDL_CreateGPUTransferBuffer(device, &.{
+            .usage = sdl.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
+            .size = bytes,
+        }) orelse return failure("Park patch allocation failed");
+        defer sdl.SDL_ReleaseGPUTransferBuffer(device, transfer);
+        const data = sdl.SDL_MapGPUTransferBuffer(device, transfer, false) orelse return failure("Mapping park patch failed");
+        const dst: [*]u8 = @ptrCast(data);
+        var offset: u32 = 0;
+        for (spans) |s| {
+            const len = s.count * stride;
+            @memcpy(dst[offset..][0..len], std.mem.sliceAsBytes(vertices[s.first..][0..s.count]));
+            offset += len;
+        }
+        sdl.SDL_UnmapGPUTransferBuffer(device, transfer);
+        const copy = sdl.SDL_BeginGPUCopyPass(cmd) orelse return failure("Park patch copy pass failed");
+        offset = 0;
+        for (spans) |s| {
+            const len = s.count * stride;
+            sdl.SDL_UploadToGPUBuffer(copy, &.{ .transfer_buffer = transfer, .offset = offset }, &.{ .buffer = self.gpu, .offset = s.first * stride, .size = len }, false);
+            offset += len;
+        }
+        sdl.SDL_EndGPUCopyPass(copy);
+    }
+
     pub fn upload(self: *Buffer, device: *Device, cmd: *Commands, usage: sdl.SDL_GPUBufferUsageFlags, bytes: []const u8) !void {
         if (bytes.len == 0) return;
         if (bytes.len > std.math.maxInt(u32)) return error.MeshTooLarge;

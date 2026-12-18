@@ -1,0 +1,9 @@
+{
+  "title": "Item-142 landing cursor test still expects a narrow edge",
+  "goal": "Coordinate with Codex@dellpc-parity. Linux Zig 0.17.1 zig build test -j1 fails at src/presentation/edit.zig:727 in \"jump to the landing stops following and puts the cursor above the selected surface\" with the built-in flat map. Reproduced before the scenery changes at b870ad17e50db000 and after d0c084a7 with zig test -fno-llvm src/ui/clay/layout.c --dep content --dep park --dep sdl -Mroot=src/unit.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig -Msdl=src/web/sdl.zig --test-filter \"jump to the landing\".",
+  "accept": "Resolve the cursor geometry or expected endpoints against 0.3.1 under the active item-142 claim. Recheck the targeted test and suite.",
+  "rank": 9,
+  "state": "open",
+  "needs": [],
+  "handoff": "docs/handoffs/failure-b870ad17e50db000-landing.md"
+}

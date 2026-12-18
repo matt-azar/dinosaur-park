@@ -15,7 +15,17 @@ Run the examples below in one Bash session. The temporary copy gives each benchm
 
 On Low and Medium the renderer can select a second triangle list for each visible building, fence post, guest and staff member. For people it scales the error by the largest axis of the body and keeps the original animation, textures and clothing masks. It projects the simplifier's error at the nearest edge of the model's bounding sphere. The switch is at 0.16% of screen height on Low and 0.10% on Medium, with 10% hysteresis on approach. This keeps detail under zoom. High and Ultra use the original geometry. Both levels share vertices, materials and textures. When the same model appears near and far, each level gets a separate instanced draw per surface.
 
+Desktop Low adds a third list for distant rigid buildings, fence parts and props. It shares the same vertices. The error budget is 0.18 m on building assets and 0.11 m on smaller objects, scaled conservatively by the placement transform. Switch below 0.20% of frame height and switch back above 0.22%. On the single-sample Low pass the far surfaces use albedo, local lighting and haze. Glass uses the original pass. The landing pad markings keep the previous levels. Fence panels may lose only the caps inside posts. The browser retains the first two lists.
+
+## Static terrain
+
+The desktop viewer with models enabled partitions the park into 16 × 16 cells. Each chunk has separate bounds for ground including bridges and for water. Draw adjoining visible chunks together. Skip a chunk only when all of its bounds lie outside one frustum plane or beyond opaque fog. Keep the sky and open sea, landmark stand-ins, fallback rails and meadow on their existing paths.
+
+On a map refresh, check the inputs to each chunk, including adjacent heights and the eight cells that can affect road markings. Reuse unchanged mesh data. When the new static mesh fits the buffer, copy only changed or moved ranges and the unpartitioned sections to the GPU. A larger mesh needs a fresh buffer. The `PARK static_triangles` count still describes the entire upload. The [Showcase Park measurements](mjapc-scenery.md) count the triangles actually drawn.
+
 The `[frames]` line from `./play --release-fast` averages `model_triangles` and `model_calls` over the same frames as the timing. As in the benchmark, triangles count visible models in the color pass and calls include model shadow draws. The `PARK static_triangles` line counts a separate mesh. The window size includes the native-resolution HUD. The final `scene` field shows the last 3D target size. Low uses 75% of the window width and height, so 1365 × 1030 becomes 1024 × 773. Use 50% only as an explicit Custom setting. Medium keeps the native size. To isolate the effect of model detail, hold the 3D resolution fixed in the Graphics menu.
+
+## Regenerating scenery meshes
 
 For a model edit, regenerate the offline lists from the standalone GLBs with `tools/setup.sh --meshopt`, NumPy and Zig 0.17.1. From the project root run
 
@@ -25,7 +35,7 @@ python3 tools/standalone/art/scenery_lods.py
 python3 tools/standalone/art/scenery_lods.py --check
 ```
 
-The [bake](../../tools/standalone/art/scenery_lods.py) targets one fifth of the triangles per opaque surface with meshoptimizer error limits of 0.08 m for buildings, 0.04 m for posts and 0.055 m for people in their rest pose. The simplifier weights the limb and bending attributes and checks that all limb IDs survive. It preserves small and transparent surfaces. A model needs at least 25% savings to qualify. Each list includes a SHA-256 digest of the staged GLB. A missing list or changed GLB, including a reordered custom model, falls back to the full mesh. The clean source export includes `data/scenery.dpz` as an art input so ordinary builds need no meshoptimizer.
+The [bake](../../tools/standalone/art/scenery_lods.py) targets one twentieth of the original triangles for the smallest rigid meshes. For the second level it targets one fifth of the triangles per opaque surface with meshoptimizer error limits of 0.08 m for buildings, 0.04 m for posts and 0.055 m for people in their rest pose. The simplifier weights the limb and bending attributes and checks that all limb IDs survive. It preserves small and transparent surfaces. A model needs at least 25% savings to qualify. Each list includes a SHA-256 digest of the staged GLB. A missing list or changed GLB, including a reordered custom model, falls back to the full mesh. The clean source export includes `data/scenery.dpz` as an art input so ordinary builds need no meshoptimizer.
 
 ## Live populations
 
