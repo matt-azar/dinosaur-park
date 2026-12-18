@@ -3,27 +3,18 @@
   "goal": "Pick a helicopter in flight from park view, fly it manually and keep rescues intact",
   "accept": "Verify picking above terrain, passenger and job continuity, restart and handback",
   "rank": 10,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-138.md",
-  "mode": "manual",
-  "owner": "Codex@cloud-42dc",
-  "paths": [
-    "src/view.zig",
-    "src/game/player/owner_ride.zig",
-    "src/presentation/staff.zig",
-    "src/ui/hud/minimap.zig",
-    "src/presentation/walk.zig",
-    "src/game/vehicles/vehicle_manual.zig",
-    "src/game/staff/operation_test.zig",
-    "src/game/staff/dispatch.zig",
-    "docs/engine-changes.md",
-    "docs/game-guide.md"
-  ],
   "risk": "simulation",
-  "next": "Record review and full suite results, update controls in the guide",
   "checkpoint": {
-    "revision": "062307a58d55c8a884b86d11204bb929dfc83b79",
-    "checks": "44 focused tests and web type check passed, including medical flight replay and the sling deadline"
-  }
+    "revision": "56b56eb9aae55dd9b3248d014e9a3b26393756c9",
+    "checks": "All 725 main tests passed and all nine build steps succeeded. 44 focused checks, web type check, native build and byte-identical one/eight thread flight replay passed."
+  },
+  "review": {
+    "by": "Codex@cloud-42dc-flight-reviewer",
+    "summary": "Confirmed selection, live duty, cargo, manual save validity and pilot handback, controls guide and deterministic flight replay. No blocking findings.",
+    "revision": "56b56eb9aae55dd9b3248d014e9a3b26393756c9"
+  },
+  "completed_by": "Codex@cloud-42dc"
 }

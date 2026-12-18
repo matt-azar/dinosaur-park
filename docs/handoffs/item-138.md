@@ -1,6 +1,6 @@
 # Helicopter controls in flight
 
-Status: open
+Status: done
 
 ## Done
 
@@ -24,6 +24,7 @@ None.
 
 ## Tests
 
+- `zig build test --summary all -j3` passed all nine steps with 725 tests in the main suite.
 - Filtered `zig test` on `src/unit.zig` with the helicopter, airborne takeover, air rescue, airlift, staff panel, cursor, owner handback and passenger tests.
 - `zig build -j2` and CLI `commands` from tick 1100 with `--threads 1` for 2200 ticks. Repeat with `--threads 8` for 1291 ticks, `verify`, then `events` for 909 ticks. Check both pairs using `cmp`.
 - Browser compilation of `src/web.zig` for `wasm32-wasi` with `-fno-emit-bin`.
@@ -31,4 +32,4 @@ None.
 
 ## Left
 
-Full test suite and closure. Live graphical input was not exercised.
+No outstanding changes. Manual verification in the graphical viewer remains untested.
