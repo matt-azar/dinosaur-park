@@ -1,5 +1,6 @@
 //! Saved game rules and one-time objectives. The same progress values feed
 //! the management screens, the CLI and the decision to issue each reward.
+const flags = @import("../simulation/saved_flags.zig");
 const std = @import("std");
 const park = @import("park");
 const Simulation = @import("../simulation/simulation.zig").Simulation;
@@ -10,7 +11,7 @@ const Line = @import("../economy/finance.zig").Line;
 
 pub const Mode = enum { park, sandbox, reserve, survival, exercise, mission };
 pub const Goal = enum { open, first_dino, guests30, guests100, expedition, tech1, species3, species6, species_all, rating3, rating45, profit5k };
-const mask = (1 << std.enums.values(Goal).len) - 1;
+const mask = flags.mask(Goal, u16);
 
 pub const State = struct {
     mode: Mode = .sandbox,
@@ -135,4 +136,9 @@ pub fn inspect(s: *const Simulation, w: *Writer) !void {
         const row = report.measure(s, goal);
         try w.print("GOAL id={s} done={} reward={d} value={d:.2} target={d:.2} raters_missing={d}\n", .{ o.id, s.progress.done(goal), o.reward, row.value, row.target, row.raters_missing });
     }
+}
+
+test "saved Goal ordinals" {
+    try flags.expectOrder(Goal, "open first_dino guests30 guests100 expedition tech1 species3 species6 species_all" ++
+        " rating3 rating45 profit5k");
 }

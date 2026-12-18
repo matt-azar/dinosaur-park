@@ -1,6 +1,7 @@
 //! The last hundred exit interviews, including reasons and spending.
 //! A separate per-slot record follows the active guest even if the party
 //! changes leaders. It is removed before the native slot can be reused.
+const flags = @import("../simulation/saved_flags.zig");
 const std = @import("std");
 const codec = @import("visitor_codec.zig");
 const arrival = @import("visitor_arrivals.zig");
@@ -10,6 +11,8 @@ const Allocator = std.mem.Allocator;
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 
 pub const Incident = enum { rowdy, robbed, mauled, unsafe, ill, death, met_owner, saw_guard, treated, no_help, sick_dino, dead_dino, saw_wild, unhappy_dino };
+
+const incident_mask = flags.mask(Incident, u16);
 
 pub const Memory = struct {
     incidents: u16 = 0,
@@ -58,7 +61,7 @@ pub const Memory = struct {
     }
 
     fn validate(self: *const Memory, tick: u64) !void {
-        if (self.incidents >> std.enums.values(Incident).len != 0 or self.reach < 0 or self.reach > 1e6 or self.complaints >> std.enums.values(mood.Thought).len != 0 or self.play > 3 or self.shows > 15 or
+        if (self.incidents & ~incident_mask != 0 or self.reach < 0 or self.reach > 1e6 or self.complaints & ~mood.thought_mask != 0 or self.play > 3 or self.shows > 15 or
             self.obscured < 0 or self.clear < 0 or self.fear < 0 or self.fear > 1 or self.dirt < 0 or self.dirt > 1 or self.scruff < 0 or self.scruff > 1 or self.pests < 0 or self.pests > 1)
             return error.InvalidGuestMemory;
         if (self.show) |visit| try visit.validate(tick);
@@ -290,7 +293,7 @@ pub const Feedback = struct {
         for (self.reviews[0..self.count]) |*rev| {
             rev.* = try codec.take(Review, r);
             if (rev.safety_weight and (rev.primary != .death or rev.rating != 0 or rev.ticket != 0 or rev.spent != 0)) return error.InvalidFeedback;
-            if (rev.reach < 0 or rev.reach > 1e6 or rev.rating < 0 or rev.rating > 1 or rev.parts.reasons >> std.enums.values(mood.Thought).len != 0 or rev.parts.reasons & mood.flag(rev.primary) == 0) return error.InvalidFeedback;
+            if (rev.reach < 0 or rev.reach > 1e6 or rev.rating < 0 or rev.rating > 1 or rev.parts.reasons & ~mood.thought_mask != 0 or rev.parts.reasons & mood.flag(rev.primary) == 0) return error.InvalidFeedback;
             inline for (@typeInfo(mood.Parts).@"struct".field_names) |key| if (!std.mem.eql(u8, key, "reasons") and @abs(@field(rev.parts, key)) > 4) return error.InvalidFeedback;
         }
     }
@@ -455,4 +458,9 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
             report.tick, report.staff, @tagName(tip.problem), tip.stars, tip.problem.remedy(),
         });
     }
+}
+
+test "saved Incident ordinals" {
+    try flags.expectOrder(Incident, "rowdy robbed mauled unsafe ill death met_owner saw_guard treated" ++
+        " no_help sick_dino dead_dino saw_wild unhappy_dino");
 }

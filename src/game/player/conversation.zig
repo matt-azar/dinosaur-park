@@ -303,3 +303,25 @@ pub const Memory = struct {
         }
     }
 };
+
+comptime {
+    const Heard = std.meta.Child(@FieldType(Memory, "heard"));
+    if (max_lines > @bitSizeOf(Heard) or max_lines > std.math.maxInt(@FieldType(Character, "len")))
+        @compileError("conversation exceeds heard mask or line count");
+    if (max_cast - 1 > std.math.maxInt(@FieldType(Talk, "person")))
+        @compileError("cast exceeds saved character index");
+}
+
+test "last conversation line survives a save and a further line is rejected" {
+    var memory: Memory = .{};
+    try std.testing.expect(memory.record(max_cast - 1, max_lines - 1, 7));
+    const a = std.testing.allocator;
+    const bytes = try std.json.Stringify.valueAlloc(a, memory, .{});
+    defer a.free(bytes);
+    const restored = try std.json.parseFromSlice(Memory, a, bytes, .{});
+    defer restored.deinit();
+    try std.testing.expect(restored.value.knows(max_cast - 1, max_lines - 1));
+    var full: Character = undefined;
+    full.len = max_lines;
+    try std.testing.expectError(error.InvalidConversation, full.insert(a, "extra", .{ .say = "x" }, .topic, 0));
+}

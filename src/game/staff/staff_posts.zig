@@ -109,6 +109,27 @@ const Group = enum {
     }
 };
 
+// The counting pass reserves a single run per job, except security.
+// Verify that the later per-slot assignment always lands inside that run.
+comptime {
+    const Slot = @FieldType(Post, "slot");
+    std.debug.assert(@bitSizeOf(Slot) == 8);
+    std.debug.assert(guards_on_foot <= payroll.Role.security.crewSize());
+    for (std.enums.values(payroll.Role)) |job| {
+        const count = job.crewSize();
+        std.debug.assert(count > 0 and count - 1 <= std.math.maxInt(Slot));
+        for (0..count) |slot| {
+            const group: Group = if (job == .security)
+                (if (slot < guards_on_foot) .guards else .carts)
+            else
+                Group.of(worker(job, 0));
+            std.debug.assert(group != .medics and Group.of(worker(job, @intCast(slot))) == group);
+        }
+    }
+    std.debug.assert(Group.of(.medic) == .medics);
+    std.debug.assert(Group.of(.helicopter) == .medics);
+}
+
 /// Return a caller-owned slice in housing order. Guest room counts are
 /// aligned with the building table, or empty for a park with no guests.
 /// Use payroll's capacity and vacancy rules so the roster and bill agree.

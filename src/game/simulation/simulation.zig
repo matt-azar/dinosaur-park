@@ -430,20 +430,35 @@ pub const Simulation = struct {
         }
         hash.update(snapshot.commands);
         hash.update(snapshot.catalog);
-        hash.update(snapshot.buildings);
-        hash.update(snapshot.finance);
-        hash.update(snapshot.visits);
-        hash.update(snapshot.operations);
-        hash.update(snapshot.research);
-        hash.update(snapshot.progress);
-        hash.update(snapshot.advisers);
-        hash.update(snapshot.owner);
-        hash.update(snapshot.story);
-        hash.update(snapshot.survival);
-        hash.update(snapshot.scenario);
-        hash.update(snapshot.park_log);
-        hash.update(snapshot.gates);
+        digestOptional(&hash, &snapshot);
         hash.final(&output);
         return output;
     }
 };
+
+// Save order differs after progress. Digest order is part of replay identity.
+const digest_fields = [_][]const u8{
+    "buildings", "finance", "visits", "operations", "research", "progress", "advisers", "owner", "story", "survival", "scenario", "park_log", "gates",
+};
+comptime {
+    if (digest_fields.len != format.optional_fields.len) @compileError("incomplete digest");
+    for (format.optional_fields) |name| {
+        var count: usize = 0;
+        for (digest_fields) |field| count += @intFromBool(std.mem.eql(u8, field, name));
+        if (count != 1) @compileError("expected one digest field for " ++ name);
+    }
+}
+
+fn digestOptional(hash: *Sha256, snapshot: *const format.Capture) void {
+    inline for (digest_fields) |field| hash.update(@field(snapshot, field));
+}
+
+test "populated optional sections retain the historical replay digest" {
+    var snapshot: format.Capture = undefined;
+    inline for (format.optional_fields) |field| @field(snapshot, field) = field;
+    var hash = Sha256.init(.{});
+    digestOptional(&hash, &snapshot);
+    var bytes: [32]u8 = undefined;
+    hash.final(&bytes);
+    try std.testing.expectEqualStrings("295efbde97cf0f88acac4046984cc7b09dbf95b1e22e870098ba4914aa961b00", &std.fmt.bytesToHex(bytes, .lower));
+}

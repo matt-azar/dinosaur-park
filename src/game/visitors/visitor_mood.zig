@@ -1,5 +1,6 @@
 //! Each visitor keeps a record of the visit. The needs kernel supplies the
 //! current condition, so inspecting or rating a visitor never advances time.
+const flags = @import("../simulation/saved_flags.zig");
 const std = @import("std");
 const Service = @import("../../integration/catalog.zig").Service;
 
@@ -101,7 +102,8 @@ fn bit(which: Service) u16 {
     return @as(u16, 1) << @backingInt(which);
 }
 
-const service_mask: u16 = (1 << std.enums.values(Service).len) - 1;
+pub const thought_mask = flags.mask(Thought, u64);
+const service_mask = flags.mask(Service, u16);
 
 // Record the largest penalty for the inspector. Every unmet need still
 // counts toward happiness. Equal penalties keep the first thought.
@@ -438,4 +440,16 @@ test "rating the same visit is stable, play scales with age and needs relief is 
     try t.expectEqual(service_mask, m.served);
     try t.expectEqual(service_mask, m.refused);
     try m.validate();
+}
+
+test "saved Thought ordinals" {
+    try flags.expectOrder(Thought, "welcome dinosaurs few_dinos tour museum souvenir value expensive too_dear" ++
+        " no_food no_drink no_restroom no_seat dirty crowded queue sent_home storm" ++
+        " launch_flop saw_guard rowdy_guest unsafe no_help death met_owner neglected_garden long_grass" ++
+        " saw_wild wild_pests sick_dino dead_dino saw_kill kill_upset saw_hunt saw_swim saw_giant" ++
+        " saw_newborn scenery played treated robbed hidden_dino unhappy_dino escape far_food" ++
+        " far_drink far_restroom far_seat broken pricey_food pricey_drink pricey_souvenir pricey_tour pricey_museum" ++
+        " pricey_room");
+    try flags.expectOrder(Service, "hunger thirst meal bladder souvenir rest first_aid play museum" ++
+        " room view tour shelter");
 }
