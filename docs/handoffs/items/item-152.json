@@ -17,5 +17,10 @@
     "src/godot/",
     "tools/godot.sh"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Fix draw_start instance uniform overflow, wire ground/water uniforms, port crowd/livestock/fish shaders, and add tools/godot.sh",
+  "checkpoint": {
+    "revision": "3a00631ca173066cab0a4c159681ed32e922da84",
+    "checks": "zig build test-core, zig build test (INPUTDIFF 1380 cases, 0 unexplained), zig build godot, tools/web.sh build --jobs 2, and ./play --check all pass on b8d4462a"
+  }
 }
