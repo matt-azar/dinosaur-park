@@ -3,22 +3,20 @@
   "goal": "Use the desktop benchmark to measure late frames, presentation, queue depth, sync and transfers, shared-memory sensitivity, and a reversible 30 FPS pacing experiment. Keep out of the parity agent files.",
   "accept": "Provide reproducible timing evidence and a recommendation with real presentation and slow-frame measurements where available.",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [
     "mjapc"
   ],
   "handoff": "docs/handoffs/item-144.md",
-  "mode": "manual",
-  "owner": "Codex@mjapc",
-  "paths": [
-    "docs/perf/mjapc-pacing.md",
-    "docs/perf/standalone.md",
-    "tools/standalone/pacing"
-  ],
   "risk": "graphics",
-  "next": "Review final measurements and reproducibility after the analyzer groups only matching camera durations.",
   "checkpoint": {
-    "revision": "8fca73d2f4f918b5e206dabc377d2f58723b6d8f",
-    "checks": "Repeated both refresh offsets, four pressure runs, two queue sweeps, walking, 4x and larger window. No missing presentation results. Matched the route replay digest to baseline."
-  }
+    "revision": "21aed1bd9137a92c205e623e68a3113bda5c4c8f",
+    "checks": "Dinosaur Park v0.4.0-beta.1 on mjapc, 24 traced Low processes and two controls, no dropped ticks or missing feedback. Python join tests passed. Clean and instrumented route digests matched at 91,678. All report links verified. No changes to runtime or the parity work."
+  },
+  "review": {
+    "by": "Codex@mjapc-pacing-review",
+    "summary": "No blockers. Independently recomputed 23,282 intervals, 23,201 presentations and 81 discards. Queue, pacing, pressure, 4x, walk, larger output and controls reproduced. Verified maintenance route evidence, four matching digests, separate duration groups and the limits of latency, controls and shipping comparisons.",
+    "revision": "21aed1bd9137a92c205e623e68a3113bda5c4c8f"
+  },
+  "completed_by": "Codex@mjapc"
 }

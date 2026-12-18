@@ -1,8 +1,8 @@
 # Showcase Park frame pacing on Intel UHD
-Status: open
+Status: done
 
 ## Done
-Claim b8f60a80. Built Dinosaur Park v0.4.0-beta.1 on dev at that revision, with game source from ab0fdb5c. The Linux timing probe landed in be169d8d and refresh-based pacing and pressure measurements in 8fca73d2. All instrumentation lives in tools/standalone/pacing. No changes to the viewer, parity work, player settings, renderer or simulation.
+Claim b8f60a80. Built Dinosaur Park v0.4.0-beta.1 on dev at that revision, with game source from ab0fdb5c. The Linux timing probe landed in be169d8d and refresh-based pacing and pressure measurements in 8fca73d2. The final analysis, duration check and isolated route replay landed in 21aed1bd. All instrumentation lives in tools/standalone/pacing. No changes to the viewer, parity work, player settings, renderer or simulation.
 
 ## Measured
 On mjapc the first 10-second Low opening at 941 × 1030 with the benchmark's immediate mode averaged 30.6 FPS. The slowest 1% averaged 47.69 ms, including 44.14 ms in SDL's in-flight wait. The compositor reported every measured frame. The [pressure comparisons](../perf/mjapc-pacing.md) show a 6.2% opening slowdown with 9.71 GB/s of concurrent streaming reads compared with the cache-only reader.
@@ -22,5 +22,8 @@ Both 4 ms and 12 ms refresh offsets produced monotonic Wayland results on all th
 
 The command sequence and caveats are in the [report](../perf/mjapc-pacing.md#reproduce). The clean control and three runs of routes.sh agreed at tick 91,678. The initial independent review prompted separate groups for camera durations and explicit limits on timing controls, submit latency and the shipping comparison.
 
+## Review
+Codex@mjapc-pacing-review independently recomputed the results at 21aed1bd. All 23,201 presentations and 81 discards matched. The opening had 88 late gaps in 630 under default VSync and 131 in 591 with timer pacing. The reviewer verified four maintenance searches and the four matching replay digests. No unresolved findings. Review used the recorded traces.
+
 ## Left
-Recheck the final evidence with the independent reviewer. No game changes are proposed for this assignment.
+Stage 5 is complete. Further GPU work for the larger view and profiling the repeated vehicle clearance and turn checks are separate optimization opportunities. Input latency, direct DRAM traffic and sustained thermal behavior remain unmeasured.
