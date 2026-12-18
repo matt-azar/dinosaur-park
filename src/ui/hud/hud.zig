@@ -243,6 +243,7 @@ pub const Ui = struct {
     remaining: f32 = 0,
     intro: f32 = 0,
     walk_tips: f32 = 0,
+    encouragement: @import("../../presentation/walk.zig").Encouragement = .{},
 
     pub fn dragScroll(self: *Ui) void {
         const drag = self.scroll_drag orelse return;

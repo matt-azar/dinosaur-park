@@ -670,13 +670,13 @@ pub const Scene = struct {
             self.console.event(event);
             self.audio.event(event, self.world.isReserve());
             camp_ui.notify(&self.ui, self.world, event);
-            if (event.kind == .owner and event.subject != null and (event.subject.?.kind != .vehicle or std.mem.eql(u8, event.detail, "crew_talk") or std.mem.eql(u8, event.detail, "crew_fresh"))) {
-                if (self.audio.reply(self.world, event.subject.?, event.detail)) |line| {
+            if (self.ui.encouragement.speaker(self.world, event)) |person| {
+                if (self.audio.reply(self.world, person, event.detail)) |line| {
                     self.ui.message(line);
                     self.ui.remaining = 6;
-                } else if (event.subject.?.kind == .guest) {
+                } else if (person.kind == .guest) {
                     self.ui.message("The party is happy to have met you.");
-                } else self.ui.message("Encouraged • working 30% faster for two minutes");
+                }
             }
             if (event.kind == .rejected) {
                 std.debug.print("Command {d} at tick {d} failed with {s}\n", .{ event.id, event.tick, event.detail });
@@ -2597,6 +2597,7 @@ pub const Scene = struct {
         const ui = &self.ui;
         ui.remaining -= seconds;
         ui.news.advance(seconds);
+        ui.encouragement.life = @max(0, ui.encouragement.life - seconds);
         ui.counsel.inbox.advance(seconds);
         if (ui.menu == null and !ui.welcome) {
             ui.intro = @max(0, ui.intro - seconds);

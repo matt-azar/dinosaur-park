@@ -272,6 +272,49 @@ pub fn moveKey(code: u32) bool {
     };
 }
 
+const Handle = @import("../game/simulation/entities.zig").Handle;
+const effort = @import("../game/staff/staff_effort.zig");
+
+/// Keep the confirmation visible when a worker moves out of reach during
+/// their reply. Only this grace period runs in real time. The displayed
+/// work bonus always comes from the same simulation clock as the roster.
+pub const Encouragement = struct {
+    recent: ?Handle = null,
+    life: f32 = 0,
+    refreshed: bool = false,
+
+    pub fn speaker(self: *Encouragement, w: *const Simulation, event: @import("../game/simulation/events.zig").Event) ?Handle {
+        if (event.kind != .owner) return null;
+        const h = event.subject orelse return null;
+        const eq = std.mem.eql;
+        const crew = eq(u8, event.detail, "crew_fresh") or eq(u8, event.detail, "crew_talk");
+        if (h.kind == .vehicle and !crew) return null;
+        const worker = eq(u8, event.detail, "worker_fresh") or eq(u8, event.detail, "worker");
+        self.* = .{};
+        if ((crew or worker) and w.owner.boosted(h, w.time.tick)) {
+            self.* = .{ .recent = h, .life = 6, .refreshed = eq(u8, event.detail, "worker") or eq(u8, event.detail, "crew_talk") };
+        }
+        return h;
+    }
+
+    fn label(self: Encouragement, w: *const Simulation, target: ?interaction.Target, buf: []u8) ?[]const u8 {
+        const recent = if (self.life > 0) self.recent else null;
+        const focused = if (target) |t| switch (t.kind) {
+            .worker, .drive, .fly => t.h,
+            else => null,
+        } else null;
+        const h = recent orelse focused orelse return null;
+        const left = effort.remaining(w, h);
+        if (left == 0) return null;
+        const name = @import("../game/simulation/people_names.zig").staff(w, h) orelse return null;
+        const percent = @as(u32, @intFromFloat(@round((effort.bonus - 1) * 100)));
+        const refresh: []const u8 = if (recent != null and self.refreshed) "    •    Boost refreshed" else "";
+        return std.fmt.bufPrint(buf, "{s} {s}    •    +{d}% productivity    •    {d}:{d:0>2} left{s}", .{
+            name.first, name.last, percent, left / 60, left % 60, refresh,
+        }) catch null;
+    }
+};
+
 pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     const p = &w.owner;
     const survival = w.isReserve() and !w.scenario.mission();
@@ -292,7 +335,9 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     // A single prompt directly above the need meters. Outdoors in a reserve
     // the equipped tool and the nearby object share the survival prompt.
     const outdoor = survival and (p.mode == .foot or p.mode == .deck);
+    var tracks_bottom: f32 = 96;
     if (!outdoor and c.ui.panel == .none and w.story.talk == null and !w.survival.life.asleep) {
+        const target = interaction.target(w);
         var buf: [180]u8 = undefined;
         const text: ?[]const u8 = if (p.until_morning != 0)
             try std.fmt.bufPrint(&buf, "Sleeping until morning    •    {s} to wake", .{key(c, .use)})
@@ -300,13 +345,21 @@ pub fn panel(c: hud.Canvas, w: *Simulation) !void {
             try std.fmt.bufPrint(&buf, "{s} to climb    •    {s} to descend    •    {s} to leave", .{ key(c, .forward), key(c, .back), key(c, .use) })
         else if (p.mode == .balloon)
             "Balloon ride    •    Returning after the circuit"
-        else if (interaction.target(w)) |action|
+        else if (target) |action|
             action.promptKeys(&buf, key(c, .use), key(c, .drive))
         else
             null;
         if (text) |label| try prompt(c, if (survival) 143 else 54, label);
+        if (p.mode == .foot and !p.dead) {
+            if (c.ui.encouragement.label(w, target, &buf)) |boost| {
+                const r = footStrip(c, c.bodyWidth(boost, 13) + 28, 30, tracks_bottom);
+                try c.box(r.x, r.y, r.w, r.h, 6, 0x205644);
+                try c.centered(r.x + 6, r.y + 8, r.w - 12, boost, 13, paper);
+                tracks_bottom += r.h + 6;
+            }
+        }
     }
-    if (!survival) try @import("animal_tracks.zig").hint(c, w, 96);
+    if (!survival) try @import("animal_tracks.zig").hint(c, w, tracks_bottom);
     if (survival) try @import("survival.zig").draw(c, w);
 }
 
@@ -517,4 +570,74 @@ fn clues(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation) !void {
             radius = top;
         }
     }
+}
+
+test "Walk mode shows encouragement with a spoken reply, on refresh and when refocusing a crew" {
+    const t = std.testing;
+    const hz = @import("../integration/clock.zig").HZ;
+    var catalog = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const island = try @import("../world/island.zig").create(t.allocator, &catalog, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    var w = try Simulation.init(try @import("../saves/format.zig").Capture.parse(island.bytes), t.allocator);
+    defer w.deinit();
+    const registry = &w.population.?.registry;
+    const worker = try registry.create(.staff, .{ .role = .cleaner, .number = 17, .x = 129, .z = 15 });
+    w.owner = .{ .mode = .foot, .x = 129, .z = 15 };
+    var ui = hud.Ui{};
+    const note = &ui.encouragement;
+    var event = @import("../game/simulation/events.zig").Event{ .tick = 0, .kind = .owner };
+    var buf: [180]u8 = undefined;
+    const target = interaction.target(&w).?;
+    try t.expect(note.label(&w, target, &buf) == null);
+    try owner.apply(&w, .use, 1, &event);
+    try t.expect(note.speaker(&w, event).?.eql(worker));
+    ui.message("Thanks, boss!");
+    try t.expect(std.mem.find(u8, note.label(&w, null, &buf).?, "+30% productivity    •    2:00 left") != null);
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = hud.Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
+    registry.get(worker).?.x += 12;
+    try panel(c, &w);
+    const confirmed = mesh.vertices.items.len;
+    try t.expectEqualStrings("Thanks, boss!", ui.notice[0..ui.notice_len]);
+    note.life = 0;
+    mesh.clear();
+    try panel(c, &w);
+    try t.expect(mesh.vertices.items.len < confirmed);
+    w.time.tick = 67 * hz;
+    try t.expect(std.mem.find(u8, note.label(&w, target, &buf).?, "0:53 left") != null);
+    registry.get(worker).?.x -= 12;
+    try owner.apply(&w, .use, 2, &event);
+    try t.expect(note.speaker(&w, event).?.eql(worker));
+    try t.expect(std.mem.find(u8, note.label(&w, target, &buf).?, "2:00 left    •    Boost refreshed") != null);
+
+    const crew = try registry.create(.vehicle, .{ .role = .maintenance, .number = 18 });
+    w.owner.encourage(crew, w.time.tick);
+    event.subject = crew;
+    event.detail = "crew_fresh";
+    try t.expect(note.speaker(&w, event).?.eql(crew));
+    try t.expect(!note.refreshed);
+    event.detail = "crew_talk";
+    try t.expect(note.speaker(&w, event).?.eql(crew) and note.refreshed);
+    note.life = 0;
+    for ([_]interaction.Kind{ .drive, .fly, .worker }) |kind| {
+        try t.expect(note.label(&w, .{ .kind = kind, .h = crew }, &buf) != null);
+    }
+    w.time.tick += 120 * hz;
+    try t.expect(note.label(&w, .{ .kind = .drive, .h = crew }, &buf) == null);
+    event.detail = "drive";
+    try t.expect(note.speaker(&w, event) == null);
+    event.subject = null;
+    event.detail = "counter";
+    try t.expect(note.speaker(&w, event) == null);
+    event.subject = worker;
+    event.detail = "worker_fresh";
+    try t.expect(note.speaker(&w, event).?.eql(worker) and note.recent == null);
+    event.detail = "adviser";
+    try t.expect(note.speaker(&w, event).?.eql(worker) and note.recent == null);
+    event.subject = .{ .kind = .guest, .index = 0, .generation = 1 };
+    event.detail = "guest_first";
+    try t.expect(note.speaker(&w, event).?.kind == .guest and note.recent == null);
 }
