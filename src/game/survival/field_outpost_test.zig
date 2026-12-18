@@ -173,8 +173,37 @@ test "field parity garage parts persist before repair, drive out of the open bay
     try t.expect(s.owner.mode == .drive);
     const h = st.truck.?;
     const before = s.population.?.registry.read(h).?.*;
-    try owner.steer(&s, .{ .forward = 1, .yaw = s.owner.yaw, .ticks = 4 * HZ });
-    for (0..4 * HZ) |_| try owner.advance(&s, 1);
+    const bay = truck.Bay.init(truck.garage(&s).?.site);
+    const ground = park.world.get().map.groundY(bay.x, bay.z);
+    const yaw = s.owner.driver_yaw;
+    s.owner.first = false;
+    var controls = @import("../../presentation/walk.zig").Controls{};
+    var view = @import("../../presentation/rendering/camera.zig").Orbit{ .target = @splat(0), .distance = 25, .extent = 256 };
+    try owner.steer(&s, .{ .forward = 1, .yaw = yaw, .ticks = 4 * HZ });
+    var passed = false;
+    for (0..4 * HZ) |_| {
+        const center = s.population.?.registry.read(h).?.*;
+        const forward = (center.x - bay.x) * bay.cs - (center.z - bay.z) * bay.sn;
+        if (forward < 7.7) {
+            for ([_]f64{ -1.46, -0.72, 0, 0.72, 1.46 }) |angle| {
+                s.owner.yaw = yaw + angle;
+                controls.orient(&s, &view);
+                const eye = view.camera(16.0 / 9.0).eye;
+                const x = (eye[0] - bay.x) * bay.cs - (eye[2] - bay.z) * bay.sn;
+                const side = (eye[0] - bay.x) * bay.sn + (eye[2] - bay.z) * bay.cs;
+                try t.expect(x > -1.9 and x < forward - 1.8 and @abs(side) < 2.25);
+                try t.expect(eye[1] > ground + 2.25 and eye[1] < ground + 2.68);
+                try t.expect(view.distance > 2);
+            }
+            s.owner.yaw = yaw;
+        } else if (forward > 9) {
+            controls.orient(&s, &view);
+            try t.expect(view.distance >= 3.9);
+            passed = true;
+        }
+        try owner.advance(&s, 1);
+    }
+    try t.expect(passed);
     const after = s.population.?.registry.read(h).?.*;
     try t.expect(std.math.hypot(after.x - before.x, after.z - before.z) > 5);
     try owner.steer(&s, .{ .ticks = 0, .yaw = s.owner.yaw });

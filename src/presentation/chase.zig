@@ -28,8 +28,39 @@ fn crewDoor(s: *const Sim, orbit: *Orbit) void {
     orbit.pitch = @floatCast(std.math.clamp(@as(f64, orbit.pitch), -pitch, pitch));
 }
 
+// The reserve pickup faces the open end. The inner wall of this model
+// is at local X = -2.02, only 22 cm behind its bumper. Look over the
+// bed, between the 2.15 m cab roof and the 2.78 m garage lintel. The
+// ordinary chase is clear once its minimum boom fits beyond the door.
+fn overBed(s: *const Sim, orbit: *Orbit, clearance: f32) bool {
+    const h = s.survival.outpost.truck orelse return false;
+    if (!h.eql(s.owner.vehicle orelse return false)) return false;
+    const truck = @import("../game/survival/survival_truck.zig");
+    const lot = truck.garage(s) orelse return false;
+    const bay = truck.Bay.init(lot.site);
+    const dx = orbit.target[0] - bay.x;
+    const dz = orbit.target[2] - bay.z;
+    const x = dx * bay.cs - dz * bay.sn;
+    const side = dx * bay.sn + dz * bay.cs;
+    if (x < -1 or x > 4.25 + clearance or @abs(side) > 2.25) return false;
+
+    const back = std.math.atan2(-bay.cs, bay.sn);
+    const yaw = std.math.clamp(park.map.wrapPi(orbit.yaw - back), -0.47, 0.47);
+    const depth = @min(clearance, x + 1.67);
+    const offset = std.math.clamp(depth * @tan(yaw), -2.12 - side, 2.12 - side);
+    const rise = park.world.get().map.groundY(bay.x, bay.z) + 2.58 - orbit.target[1];
+    const length = std.math.hypot(depth, offset);
+    orbit.yaw = @floatCast(back + std.math.atan2(offset, depth));
+    orbit.pitch = @floatCast(std.math.atan2(rise, length));
+    orbit.distance = @floatCast(std.math.hypot(length, rise));
+    return true;
+}
+
 pub fn follow(s: *const Sim, orbit: *Orbit, requested: f32, clearance: f32) void {
-    if (s.owner.mode == .drive) crewDoor(s, orbit);
+    if (s.owner.mode == .drive) {
+        if (overBed(s, orbit, clearance)) return;
+        crewDoor(s, orbit);
+    }
     const head = orbit.target;
     const m = &park.world.get().map;
     const p = &s.owner;

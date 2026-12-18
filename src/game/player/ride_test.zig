@@ -488,3 +488,40 @@ test "drive parity chase stays outside the vehicle on rear and side looks, in th
         }
     }
 }
+
+test "drive parity taking a truck in the road leaves both side glances free of its garage" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const snapshot = try s.checkpoint(t.allocator);
+    defer t.allocator.free(snapshot);
+    for ([_]entities.Role{ .ranger, .maintenance }) |role| {
+        try fixture.resumePark(s, snapshot);
+        const h = for (s.ops.actors.items) |*a| {
+            if (a.duty.post.role != role or !manual.canTake(s, a.duty.person)) continue;
+            a.duty.motor.yaw = 0;
+            a.duty.motor.oriented = true;
+            break a.duty.person;
+        } else return error.NoVehicle;
+        const vehicle = s.population.?.registry.get(h).?;
+        put(vehicle, 164, 75);
+        try owner.place(s, 162, 75, std.math.pi / 2.0);
+        try t.expect(ride.nearby(s).?.h.eql(h));
+        s.owner.first = false;
+        try s.submit(.{ .owner = .{ .take = h } });
+        try t.expect(!@import("owner_motor.zig").backingOut(s, vehicle));
+        var controls = walk.Controls{};
+        var view = @import("../../presentation/rendering/camera.zig").Orbit{ .target = @splat(0), .distance = 25, .extent = 256 };
+        for ([_]f64{ -1.46, -0.72, 0, 0.72, 1.46 }) |angle| {
+            s.owner.yaw = angle;
+            controls.orient(s, &view);
+            try t.expectApproxEqAbs(angle, park.map.wrapPi(walk.facing(view)), 0.0001);
+            try t.expect(view.distance >= 3.9);
+            try s.submit(.{ .owner = .view });
+            controls.orient(s, &view);
+            try t.expectEqual(0, view.distance);
+            try t.expectApproxEqAbs(angle, park.map.wrapPi(walk.facing(view)), 0.0001);
+            try s.submit(.{ .owner = .view });
+        }
+    }
+}

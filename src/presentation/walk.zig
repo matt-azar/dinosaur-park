@@ -170,7 +170,7 @@ pub const Controls = struct {
         @import("chase.zig").follow(s, orbit, boom, clearance);
         // Restore the lens as well as the position. Otherwise squeezing
         // past a corner briefly zooms in while looking through the eyes.
-        if (orbit.distance < clearance) orbit.* = eyes;
+        if (p.vehicle == null and orbit.distance < clearance) orbit.* = eyes;
     }
 };
 
