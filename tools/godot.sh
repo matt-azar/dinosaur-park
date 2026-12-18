@@ -44,6 +44,7 @@ width=1280
 height=720
 xvfb=0
 rebuild=0
+fixed_size=0
 save=""
 models=""
 profile=""
@@ -70,6 +71,8 @@ while [ $# -gt 0 ]; do
 		--) after_dash=1; shift ;;
 		-h|--help) usage; exit 0 ;;
 		--xvfb) xvfb=1; shift ;;
+		--fixed-size|--fixed_size) fixed_size=1; shift ;;
+		--benchmark|--shots) fixed_size=1; host_args+=("$1" "$2"); shift 2 ;;
 		--rebuild) rebuild=1; shift ;;
 		--morning) host_args+=(--light_time 0.08); shift ;;
 		--noon) host_args+=(--light_time 0.30); shift ;;
@@ -149,9 +152,16 @@ fi
 stamp="$root/godot/.godot/play_imported"
 if [ $rebuild -eq 1 ] || [ ! -f "$stamp" ] || [ -n "$(find "$root/godot" \( -path "$root/godot/.godot" -o -path "$root/godot/bin" \) -prune -o -type f -newer "$stamp" -print -quit)" ]; then
 	echo "tools/godot.sh: importing Godot project..." >&2
-	godot --headless --path "$root/godot" --import
+	if ! env -u __NV_PRIME_RENDER_OFFLOAD -u __GLX_VENDOR_LIBRARY_NAME godot --headless --path "$root/godot" --import; then
+		echo "tools/godot.sh: retrying Godot import after initial cache bootstrap..." >&2
+		env -u __NV_PRIME_RENDER_OFFLOAD -u __GLX_VENDOR_LIBRARY_NAME godot --headless --path "$root/godot" --import
+	fi
 	mkdir -p "$root/godot/.godot"
 	touch "$stamp"
+fi
+
+if [ $fixed_size -eq 1 ]; then
+	host_args+=(--fixed_size "${width}x${height}")
 fi
 
 cmd=(godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" --

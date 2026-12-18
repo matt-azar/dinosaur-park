@@ -84,6 +84,14 @@ var bench_startup_max_ms := 0.0
 
 func _ready() -> void:
 	args = _parse(OS.get_cmdline_user_args())
+	if args.has("fixed_size") and DisplayServer.get_name() != "headless":
+		var wh: PackedStringArray = String(args.fixed_size).split("x")
+		if wh.size() == 2:
+			var want := Vector2i(int(wh[0]), int(wh[1]))
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, true)
+			DisplayServer.window_set_min_size(want)
+			DisplayServer.window_set_max_size(want)
+			DisplayServer.window_set_size(want)
 	if not ClassDB.class_exists("ParkHost"):
 		_quit("The host library is missing. Run `zig build godot` first.")
 		return
@@ -149,6 +157,15 @@ func _quit(message: String) -> void:
 	push_error(message)
 	printerr(message)
 	get_tree().quit(1)
+
+
+func _exit_tree() -> void:
+	for slot in slots.values():
+		if slot.has("inst"):
+			RenderingServer.free_rid(slot.inst)
+		if slot.has("mm"):
+			RenderingServer.free_rid(slot.mm)
+	slots.clear()
 
 
 func _resized() -> void:
