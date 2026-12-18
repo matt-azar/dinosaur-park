@@ -117,9 +117,19 @@ pub const Controls = struct {
             orbit.vertical_fov = 70.0 / 1.35;
             return;
         }
+        var boom = ctrl.width;
+        if (p.mode == .deck) {
+            if (@import("../game/buildings/decks.zig").route(s, p.lot)) |way| {
+                // Keep switchbacks from obscuring the owner in chase view.
+                if (p.deck_dist < way.total) boom = @min(boom, 2.2);
+                if (@import("../game/player/owner_deck.zig").enclosedPitch(&way, p)) |angle| {
+                    orbit.pitch = std.math.clamp(pitch - @as(f32, @floatCast(angle)), -1.47, 1.47);
+                    return;
+                }
+            }
+        }
         if (p.first) return;
         eye[1] -= @floatCast(p.chaseDrop());
-        var boom = ctrl.width;
         var clearance: f32 = 0.64;
         var airborne = p.mode == .balloon;
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {

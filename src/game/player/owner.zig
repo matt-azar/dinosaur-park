@@ -425,20 +425,7 @@ pub fn enterDeck(s: *Simulation, id: u32) !void {
 fn deck(s: *Simulation, forward: f64, dx: f64, dz: f64) void {
     const p = &s.owner;
     const way = decks.route(s, p.lot) orelse return leaveLot(s);
-    if (p.deck_dist >= way.total and forward >= 0) {
-        if (way.canStand(.{ p.x + dx, p.y, p.z + dz })) {
-            p.x += dx;
-            p.z += dz;
-        }
-    } else {
-        const dist = p.deck_dist + forward;
-        if (dist < 0) return leaveLot(s);
-        p.deck_dist = std.math.clamp(dist, 0, way.total);
-        const pose = way.sample(p.deck_dist, false);
-        p.x = pose.pos[0];
-        p.y = pose.pos[1];
-        p.z = pose.pos[2];
-    }
+    if (!@import("owner_deck.zig").move(p, &way, forward, dx, dz)) return leaveLot(s);
     stride(p, std.math.hypot(p.x - p.px, p.z - p.pz));
 }
 

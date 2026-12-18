@@ -182,3 +182,185 @@ test "field parity public venues allow walking inside and back out, including th
     try t.expect(desk);
     try t.expectEqual(23, count);
 }
+
+const deck = @import("../buildings/decks.zig");
+const fixture = @import("../staff/operation_test.zig");
+const interaction = @import("../player/interaction.zig");
+
+fn climb(s: *Sim, lot: u32) !deck.Way {
+    const way = deck.route(s, lot) orelse return error.NoDeck;
+    const p = &s.owner;
+    const start = way.sample(0, false);
+    try owner.place(s, start.pos[0], start.pos[2], start.yaw);
+    try owner.enterDeck(s, lot);
+    try owner.steer(s, .{ .running = false, .forward = 1, .ticks = 600 });
+    var height = start.pos[1];
+    for (0..600) |_| {
+        try owner.advance(s, 1);
+        try t.expect(p.mode == .deck and @abs(p.y - height) < 0.11);
+        height = p.y;
+        if (p.deck_dist >= way.total) break;
+    }
+    try t.expectEqual(way.total, p.deck_dist);
+    try t.expect(way.canStand(.{ p.x, p.y, p.z }));
+    try t.expectApproxEqAbs(way.frame.origin[1] + deck.level(way.kind).?, p.y, 1e-6);
+    return way;
+}
+
+test "field parity platform and tower rails let the owner back up without skipping to the stairhead" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const p = &s.owner;
+    for ([_]u32{ 4, 13 }) |lot| {
+        const way = try climb(s, lot);
+        const landing = way.points[way.size - 1];
+        // Follow the long edge to its limit without crossing the rail.
+        const step = if (way.kind == .viewing) deck.Point{ 1, 0, 0 } else deck.Point{ 0, 0, 1 };
+        const across = way.frame.world(step) - way.frame.origin;
+        const yaw = std.math.atan2(across[0], across[2]);
+        try owner.steer(s, .{ .running = false, .forward = 1, .yaw = yaw, .ticks = 40 });
+        for (0..40) |_| try owner.advance(s, 1);
+        try t.expect(way.canStand(.{ p.x, p.y, p.z }));
+        try t.expect(std.math.hypot(p.x - landing[0], p.z - landing[2]) > 0.55);
+        try owner.steer(s, .{ .running = false, .forward = -1, .yaw = yaw, .ticks = 600 });
+        for (0..600) |i| {
+            try owner.advance(s, 1);
+            if (p.mode == .foot) break;
+            if (i == 0) try t.expectEqual(way.total, p.deck_dist);
+            try t.expect(std.math.hypot(p.x - p.px, p.z - p.pz) <= 0.11);
+        }
+        try t.expect(p.mode == .foot);
+    }
+}
+
+test "field parity the deck prompt and greeting follow a named visitor at the rail" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const h = try fixture.firstCouple(s);
+    const way = try climb(s, 4);
+    const p = &s.owner;
+    const party = &s.visits.parties.items[0];
+    party.phase = .serving;
+    party.goal = .{ .lot = 4, .service = .view };
+    party.due = s.time.tick + deck.visitTicks(s, 4, 10, party.size) / 2;
+    const g = park.guests;
+    const k = &s.visitors.kernel;
+    k.setF(h.index, g.FLAGS, g.USED | g.IN_PARK | g.HIDDEN);
+    s.population.?.registry.get(h).?.visible = false;
+    const at = way.rail(0);
+    p.yaw = std.math.atan2(at.pos[0] - p.x, at.pos[2] - p.z);
+    const target = interaction.target(s).?;
+    try t.expect(target.kind == .guest and target.h.?.eql(h));
+    var buf: [160]u8 = undefined;
+    const prompt = target.promptKeys(&buf, "J", "Q");
+    try t.expect(std.mem.startsWith(u8, prompt, "J"));
+    try t.expect(std.mem.indexOf(u8, prompt, target.person.?.first) != null and std.mem.indexOf(u8, prompt, target.person.?.last) != null);
+    try s.submit(.{ .owner = .use });
+    try t.expect(p.mode == .deck and s.visits.feedback.note(h.index).saw(.met_owner));
+    p.yaw += std.math.pi;
+    try t.expectEqual(.back, interaction.target(s).?.kind);
+    k.setF(h.index, g.FLAGS, g.USED | g.HIDDEN | g.DEAD);
+    p.yaw -= std.math.pi;
+    try t.expectEqual(.back, interaction.target(s).?.kind);
+}
+
+fn walkTicks(s: *Sim, yaw: f64, count: u16) !void {
+    try owner.steer(s, .{ .running = false, .yaw = yaw, .ticks = count, .forward = 1 });
+    for (0..count) |_| try owner.advance(s, 1);
+}
+
+test "field parity footbridge junction keeps pedestrians on their own level and behind the rails" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const m = &park.world.get().map;
+    const p = &s.owner;
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .level, .x = 95, .z = 60, .width = 11, .depth = 11, .amount = 2 },
+        .{ .tool = .clear, .x = 95, .z = 60, .width = 11, .depth = 11 },
+    } });
+    const bits = park.map.BRIDGE_OVER | park.map.BRIDGE_FOOT | park.map.BRIDGE_ALONG_Z;
+    for (96..105) |x| _ = m.setCell(@intCast(65 * 128 + x), park.map.ROAD, 0, 0, 0, false);
+    for (62..69) |z| {
+        const path = park.map.PATH | if (z == 65) park.map.ROAD else @as(u8, 0);
+        _ = m.setCell(@intCast(z * 128 + 100), path, bits, 0, 7, false);
+    }
+    // The road goes east, and never gains the five metres to the path.
+    const east = std.math.pi / 2.0;
+    try field.place(s, 99, 65, east);
+    try walkTicks(s, east, 30);
+    try t.expect(p.under_deck);
+    try t.expectApproxEqAbs(m.heightAt(p.x, p.z), p.y, 1e-6);
+    try walkTicks(s, 0, 21);
+    try t.expect(p.under_deck and p.z < 132);
+    try walkTicks(s, east, 19);
+    try t.expect(!p.under_deck and p.x > 202);
+    // The path goes south. Turning toward the road meets its handrail.
+    try field.place(s, 100, 64, 0);
+    try walkTicks(s, 0, 19);
+    try t.expect(!p.under_deck);
+    try t.expectApproxEqAbs(7.0, p.y, 1e-6);
+    try walkTicks(s, east, 21);
+    try t.expect(!p.under_deck and p.x < 202);
+    try walkTicks(s, std.math.pi, 25);
+    try t.expect(p.z < 130);
+    try t.expectApproxEqAbs(7.0, p.y, 1e-6);
+}
+
+test "field parity tunnel holds the enclosed eye on both stairs before restoring the open camera" {
+    const Catalog = @import("../../integration/catalog.zig").Catalog;
+    const Capture = @import("../../saves/format.zig").Capture;
+    var catalog = try Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const island = try @import("../../world/island.zig").create(t.allocator, &catalog, 12345, 128);
+    defer t.allocator.free(island.bytes);
+    var s = try Sim.init(try Capture.parse(island.bytes), t.allocator);
+    defer s.deinit();
+    try @import("../simulation/command.zig").load(&s, @import("content").file("examples/open.json"));
+    try s.flush();
+    while (s.time.tick < 615) try s.step();
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 52, .z = 25 }} });
+    const lot = s.buildings.next_id;
+    try s.submit(.{ .build = .{ .type = "viewing_dome", .x = 51, .z = 47, .door = .{ .x = 52, .z = 26, .rotation = 2 } } });
+    try s.flush();
+    while (s.time.tick < s.buildings.get(lot).?.ready or s.time.tick < s.buildings.get(lot + 1).?.ready) try s.step();
+    const way = deck.route(&s, lot + 1).?;
+    const p = &s.owner;
+    const start = way.sample(0, false);
+    try owner.place(&s, start.pos[0], start.pos[2], start.yaw);
+    try owner.enterDeck(&s, lot + 1);
+    p.first = false;
+    var control = @import("../../presentation/walk.zig").Controls{};
+    var camera = @import("../../presentation/rendering/camera.zig").Orbit{ .target = @splat(0), .distance = 26, .extent = 256 };
+    for ([_]bool{ false, true }) |back| {
+        var down = false;
+        var up = false;
+        var inside: usize = 0;
+        for (0..900) |_| {
+            if (p.mode == .foot or (!back and p.deck_dist >= way.total)) break;
+            try owner.steer(&s, .{ .running = false, .yaw = way.sample(p.deck_dist, back).yaw, .forward = if (back) -1 else 1 });
+            try owner.advance(&s, 1);
+            control.orient(&s, &camera);
+            try t.expect(!p.first);
+            if (p.mode == .foot or p.deck_dist < way.lengths[1] or p.deck_dist > way.lengths[way.size - 2]) continue;
+            try t.expectEqual(0, camera.distance);
+            inside += 1;
+            if (camera.pitch > 0.40) down = true;
+            if (camera.pitch < -0.40) up = true;
+            if (@abs(camera.pitch) > 0.4) {
+                p.yaw += std.math.pi * 0.5;
+                control.orient(&s, &camera);
+                try t.expect(@abs(camera.pitch) < 0.08);
+            }
+        }
+        try t.expect(down and up and inside > 180);
+        if (!back) {
+            try t.expectEqual(way.total, p.deck_dist);
+            try t.expect(camera.distance > 0);
+        }
+    }
+    try t.expect(p.mode == .foot);
+}

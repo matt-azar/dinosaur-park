@@ -73,6 +73,42 @@ fn distance(p: *const owner.State, x: f64, z: f64) f64 {
     return if (d < 1.05 or a * @sin(p.yaw) + b * @cos(p.yaw) > 0.15 * d) d else 999;
 }
 
+// Serving guests are absent from the path grid. Use the rendered rail
+// positions and member order, excluding people still on the stairs.
+fn deckGuest(s: *const Sim) ?Target {
+    const p = &s.owner;
+    const way = decks.route(s, p.lot) orelse return null;
+    if (p.deck_dist < way.total) return null;
+    const pair = s.buildings.get(p.lot).?.pair;
+    var occupied = [_]usize{ 0, 0 };
+    var best: f64 = 1.6;
+    var found: ?Handle = null;
+    const g = park.guests;
+    for (s.visits.parties.items) |*party| {
+        if (party.phase != .serving or party.goal.service != .view or party.goal.lot == 0) continue;
+        if (party.goal.lot != p.lot and party.goal.lot != pair) continue;
+        const count = &occupied[@intFromBool(party.goal.lot != p.lot)];
+        const first = count.*;
+        count.* += party.size;
+        for (party.members[0..party.size], 0..) |member, i| {
+            const h = member.handle;
+            if (!s.population.?.registry.contains(h)) continue;
+            const flags = g.int(s.visitors.kernel.d[h.index * g.ROW + g.FLAGS]);
+            if (flags & (g.HIDDEN | g.DEAD) != g.HIDDEN) continue;
+            const at = decks.pose(s, party, first + i, i) orelse continue;
+            if (at.speed != 0 or @abs(at.pos[1] - p.y) >= 1.0) continue;
+            const dx = at.pos[0] - p.x;
+            const dz = at.pos[2] - p.z;
+            const d = std.math.hypot(dx, dz);
+            if (d >= best or (d >= 0.6 and dx * @sin(p.yaw) + dz * @cos(p.yaw) <= 0.3 * d)) continue;
+            best = d;
+            found = h;
+        }
+    }
+    const h = found orelse return null;
+    return .{ .kind = .guest, .h = h, .person = names.visitor(s, h), .distance = best };
+}
+
 pub fn target(s: *const Sim) ?Target {
     const p = &s.owner;
     if (!p.active() or p.dead or p.until_morning != 0 or s.catalog == null) return null;
@@ -81,7 +117,7 @@ pub fn target(s: *const Sim) ?Target {
         return .{ .kind = .room, .label = t.label, .action = t.use, .lot = p.lot };
     }
     if (p.mode == .sitting) return .{ .kind = .stand_up };
-    if (p.mode == .deck) return .{ .kind = .back };
+    if (p.mode == .deck) return deckGuest(s) orelse .{ .kind = .back };
     if (p.mode != .foot) return null;
     if (p.lot != 0) return .{ .kind = .waiting, .lot = p.lot };
     if (story.nearTooth(s)) return .{ .kind = .tooth };
@@ -215,7 +251,7 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
                 if (!s.visits.feedback.note(t.h.?.index).saw(.met_owner)) event.detail = "guest_first";
                 for (party.people()) |person| {
                     const e = s.population.?.registry.get(person.handle) orelse continue;
-                    if (e.visible) @import("../visitors/visitor_people.zig").incident(s, person.handle, .met_owner);
+                    if (e.visible or person.handle.eql(t.h.?)) @import("../visitors/visitor_people.zig").incident(s, person.handle, .met_owner);
                 }
                 break;
             }

@@ -361,3 +361,66 @@ test "a workshop dispatch follows a moving repair target instead of completing a
     try t.expectEqual(0, s.ops.stats.expired);
     try ops.validate(s);
 }
+
+test "pond passage follows the measured grade and carries guests in both directions" {
+    const decks = @import("decks.zig");
+    var f = try Fixture.init();
+    defer f.deinit();
+    const s = &f.s;
+    try open(s);
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 52, .z = 25 }} });
+    const id = s.buildings.next_id;
+    try s.submit(.{ .build = .{ .type = "viewing_dome", .x = 51, .z = 47, .door = .{ .x = 52, .z = 26, .rotation = 2 } } });
+    for (0..8) |_| try s.submit(.{ .sculpt = .{ .mode = .pond, .x = 52.5, .z = 38, .size = 3 } });
+    const hut = id + 1;
+    try reach(s, @max(s.buildings.get(id).?.ready, s.buildings.get(hut).?.ready));
+    const original = decks.route(s, hut).?;
+    // 0.3.1, tools/comparison/tunnel.gd on the same flat pad and pond.
+    try t.expectEqual(34, original.size);
+    try t.expectApproxEqAbs(@as(f64, 49.31172), original.total, 0.001);
+    const at = original.sample(original.total / 2, false);
+    inline for ([_]f64{ 105, -4.439186, 74.63674 }, 0..) |want, i| try t.expectApproxEqAbs(want, at.pos[i], 0.001);
+    const duration = decks.visitTicks(s, hut, 20, 1);
+    const halfway = (duration - 300) / 4;
+    var party = @import("../visitors/visitor_records.zig").Party{
+        .id = 1,
+        .kind = .alone,
+        .tourist = false,
+        .joined = s.time.tick,
+        .through = s.time.tick + duration,
+        .entrance = 0,
+        .purse = 0,
+        .budget = 0,
+        .size = 1,
+        .goal = .{ .lot = hut },
+        .due = s.time.tick + duration - halfway,
+    };
+    const outbound = decks.pose(s, &party, 0, 0).?;
+    try t.expect(!decks.watching(s, &party));
+    party.due = s.time.tick + duration / 2;
+    try t.expect(decks.watching(s, &party));
+    party.due = s.time.tick + halfway;
+    const back = decks.pose(s, &party, 0, 0).?;
+    try t.expectApproxEqAbs(@as(f64, std.math.pi), back.yaw - outbound.yaw, 0.0001);
+    inline for (0..3) |i| {
+        try t.expectApproxEqAbs(outbound.pos[i], back.pos[i], 0.0001);
+        try t.expectApproxEqAbs(outbound.pos[i], at.pos[i], 0.06);
+    }
+    // Rotate both shells without changing the ground. Check every
+    // landing and turn including pairs that face away from one another.
+    const a = &s.buildings.rows.items[s.buildings.index(hut).?];
+    const b = &s.buildings.rows.items[s.buildings.index(id).?];
+    for (0..4) |near| for (0..4) |far| {
+        a.site.rotation = @intCast(near);
+        b.site.rotation = @intCast(far);
+        const path = decks.route(s, hut).?;
+        try t.expectEqualDeep(path.points[path.size - 1], path.frame.world(.{ 0, 0.16, 0.72 }));
+        for (4..path.size - 2) |i| {
+            const gap = path.points[i] - path.points[i - 1];
+            const d = std.math.hypot(gap[0], gap[2]);
+            try t.expect(d > 0.0001 and d <= 1.50001);
+            try t.expect(@abs(gap[1]) <= d * 0.30001);
+            try t.expectApproxEqAbs(std.math.hypot(d, gap[1]), path.lengths[i] - path.lengths[i - 1], 0.00001);
+        }
+    };
+}

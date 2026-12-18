@@ -70,8 +70,8 @@ fn mix(a: Point, b: Point, t: f64) Point {
 }
 
 pub const Way = struct {
-    points: [48]Point = undefined,
-    lengths: [48]f64 = undefined,
+    points: [64]Point = undefined,
+    lengths: [64]f64 = undefined,
     size: usize = 0,
     total: f64 = 0,
     kind: Kind,
@@ -98,7 +98,28 @@ pub const Way = struct {
         const p = w.points[i - 1];
         const q = w.points[i];
         const t = (dist - w.lengths[i - 1]) / (w.lengths[i] - w.lengths[i - 1]);
-        return .{ .pos = mix(p, q, t), .yaw = std.math.atan2(q[0] - p[0], q[2] - p[2]) + (if (returning) @as(f64, pi) else 0), .speed = pace };
+        // Start looking through a turn before taking the corner. Keep
+        // the feet on the centreline even on the narrowest landing.
+        const turn = 0.45;
+        const yaw = w.heading(i);
+        const into = dist - w.lengths[i - 1];
+        const left = w.lengths[i] - dist;
+        const eased = if (i > 1 and into < turn)
+            blendYaw(yaw, w.heading(i - 1), 0.5 - 0.5 * into / turn)
+        else if (i + 1 < w.size and left < turn)
+            blendYaw(yaw, w.heading(i + 1), 0.5 - 0.5 * left / turn)
+        else
+            yaw;
+        return .{ .pos = mix(p, q, t), .yaw = eased + (if (returning) @as(f64, pi) else 0), .speed = pace };
+    }
+
+    fn heading(w: *const Way, i: usize) f64 {
+        const d = w.points[i] - w.points[i - 1];
+        return std.math.atan2(d[0], d[2]);
+    }
+
+    fn blendYaw(a: f64, b: f64, t: f64) f64 {
+        return a + (@mod(b - a + pi, 2 * pi) - pi) * t;
     }
 
     fn tower(w: *Way, side: Point) void {
@@ -119,24 +140,81 @@ pub const Way = struct {
     }
 
     fn passage(w: *Way, hut: Frame) void {
-        w.push(hut.world(.{ 0, 0, 2.3 }));
-        w.push(hut.world(.{ 0, 0.15, 1 }));
-        w.push(hut.world(.{ 0, -2.60, -2.08 }));
-        const a = hut.world(.{ 0, -2.60, -4.08 });
-        const b = w.frame.world(.{ 0, -2.60, -4.68 });
-        w.push(a);
-        const m = &park.world.get().map;
-        const count: usize = @intFromFloat(@min(32, @ceil(length(b - a) / m.cellSize())));
-        var i: usize = 1;
-        while (i < count) : (i += 1) {
-            var p = mix(a, b, number(i) / number(count));
-            p[1] = @min(p[1], m.heightAt(p[0], p[2]) - 2.6);
-            w.push(p);
+        const near = hut.world(.{ 0, -2.60, -2.08 });
+        const far = w.frame.world(.{ 0, -2.60, -2.68 });
+        const lead = hut.world(.{ 0, -2.60, -3.68 });
+        const tail = w.frame.world(.{ 0, -2.60, -4.28 });
+        w.push(hut.world(.{ 0, 0.03, 2.45 }));
+        w.push(hut.world(.{ 0, 0.15, 1.15 }));
+        w.push(hut.world(.{ 0, 0.15, 1.0 }));
+        w.push(near);
+
+        // Leave both stairs straight. When a door faces away from the other
+        // end, step aside before doubling back so we miss the stair shaft.
+        var plan: [6]Point = undefined;
+        plan[0] = near;
+        plan[1] = lead;
+        var n: usize = 2;
+        if (jog(near, lead, tail)) |turn| {
+            plan[n] = turn;
+            n += 1;
         }
-        w.push(b);
-        w.add(.{ 0, -2.60, -2.68 });
+        if (jog(far, tail, plan[n - 1])) |turn| {
+            plan[n] = turn;
+            n += 1;
+        }
+        plan[n] = tail;
+        plan[n + 1] = far;
+        n += 2;
+
+        // Cross sections at each corner and every 1.5 metres. Reserve room
+        // for all remaining corners on imported maps with larger cells.
+        var first: usize = undefined;
+        var last: usize = undefined;
+        for (1..n) |k| {
+            const a = plan[k - 1];
+            const b = plan[k];
+            const left = w.points.len - w.size - (n - 1 - k) - 2;
+            const steps: usize = @intFromFloat(@min(number(left), @max(1, @ceil(gap(a, b) / 1.5))));
+            for (1..steps + 1) |j| w.push(mix(a, b, number(j) / number(steps)));
+            if (k == 1) first = w.size - 1;
+            if (k == n - 2) last = w.size - 1;
+        }
+        const m = &park.world.get().map;
+        // The approaches need level landings. Lower the floor below ponds
+        // and spread each dip along the ramp instead of following the bank.
+        if (last > first + 1) {
+            for (first + 1..last) |i| {
+                const p = &w.points[i];
+                const t = number(i - first) / number(last - first);
+                p[1] = @min(std.math.lerp(near[1], far[1], t), m.heightAt(p[0], p[2]) - 2.9);
+                p[1] = @min(p[1], w.points[i - 1][1] + 0.3 * gap(p.*, w.points[i - 1]));
+            }
+            var i = last;
+            while (i > first + 1) {
+                i -= 1;
+                const p = &w.points[i];
+                p[1] = @min(p[1], w.points[i + 1][1] + 0.3 * gap(p.*, w.points[i + 1]));
+            }
+            for (first + 1..w.size) |j| w.lengths[j] = w.lengths[j - 1] + length(w.points[j] - w.points[j - 1]);
+            w.total = w.lengths[w.size - 1];
+        }
         w.add(.{ 0, 0.16, 0.40 });
         w.add(.{ 0, 0.16, 0.72 });
+    }
+
+    fn gap(a: Point, b: Point) f64 {
+        const d = a - b;
+        return @sqrt(d[0] * d[0] + d[2] * d[2]);
+    }
+
+    fn jog(foot: Point, lead: Point, other: Point) ?Point {
+        const dir = (lead - foot) / @as(Point, @splat(1.6));
+        const to = other - lead;
+        if (dir[0] * to[0] + dir[2] * to[2] >= -0.3 * gap(other, lead)) return null;
+        const side = Point{ -dir[2], 0, dir[0] };
+        const sign: f64 = if (side[0] * to[0] + side[2] * to[2] >= 0) 1 else -1;
+        return lead + side * @as(Point, @splat(2.6 * sign));
     }
 
     pub fn canStand(w: *const Way, world: Point) bool {

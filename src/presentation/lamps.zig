@@ -12,7 +12,7 @@ fn v(p: [3]f64) Vec {
     return .{ @floatCast(p[0]), @floatCast(p[1]), @floatCast(p[2]) };
 }
 
-fn lamp(camera: *Camera, at: Vec, color: Vec, energy: f32, radius: f32, falloff: f32) void {
+pub fn lamp(camera: *Camera, at: Vec, color: Vec, energy: f32, radius: f32, falloff: f32) void {
     const p = geo.sub(at, camera.eye);
     const distance = geo.dot(p, p);
     const end = camera.fog_end + radius;
