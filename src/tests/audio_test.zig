@@ -79,6 +79,12 @@ test "sound: priorities, reach, stereo, phase continuity and independent speech"
     mixer.say(.adviser, bank.cues[0], null, 1);
     try t.expect(mixer.speaking(.adviser) and mixer.speaking(.conversation));
     try t.expect(!mixer.speaking(.remark));
+    var switching = mixer;
+    switching.leavePark();
+    try t.expect(!switching.speaking(.conversation) and !switching.speaking(.adviser));
+    try t.expectEqual(mixer.music.index, switching.music.index);
+    for (switching.engines) |channel| try t.expect(channel.owner == null);
+    for (switching.spatial) |channel| try t.expect(channel.clip.samples.len == 0);
     frame.settings.manager_voice = false;
     frame.settings.mute = true;
     mixer.apply(&bank, frame, &.{});
@@ -236,6 +242,26 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
     try t.expectEqual(1.8, models.herd.get(0).?.state.clock.roar);
     try t.expectEqual(1, host.ctx.?.observer.animals[0].phase.?);
     host.hush();
+    // Loading a save before the lightning strike must cancel its timer.
+    // The previous simulation may even use the same seed and handles.
+    host.event(.{ .kind = .lightning, .tick = s.time.tick }, false);
+    try t.expect(host.ctx.?.observer.thunder > 0);
+    host.ctx.?.observer.tick += 1;
+    host.frame(.{}, &s, orbit);
+    try t.expectEqual(0, host.ctx.?.observer.thunder);
+    host.event(.{ .kind = .animal_call, .tick = s.time.tick, .subject = h }, false);
+    host.event(.{ .kind = .lightning, .tick = s.time.tick }, false);
+    host.advice("escape", 1);
+    host.ui(.alert);
+    try t.expect(host.ctx.?.observer.n_contact > 0 and host.ctx.?.queue.ui != null);
+    host.leavePark();
+    host.frame(.{}, &s, orbit);
+    try t.expect(host.ctx.?.queue.ui == null);
+    try t.expectEqual(0, host.ctx.?.observer.thunder);
+    try t.expectEqual(0, host.ctx.?.observer.n_contact);
+    try t.expectEqual(0, host.ctx.?.advice_count);
+    captions.leavePark();
+    try t.expectEqual(0, captions.ctx.?.turns.count());
     try t.expectEqual(0, host.missing());
     try t.expectEqual(saved, try s.digest(t.allocator));
 }

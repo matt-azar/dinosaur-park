@@ -195,16 +195,25 @@ const Context = struct {
         if (self.play(.remark, line, speakerPosition(s, h), h)) self.next_remark = self.observer.varying(22, 45);
     }
 
+    fn leavePark(self: *Context) void {
+        self.turns.clearRetainingCapacity();
+        self.last = @splat(null);
+        self.reviewed = null;
+        self.next_message = @splat(0);
+        self.next_remark = 3;
+        self.next_advice = 0;
+        self.advice_count = 0;
+        self.hello = @splat(false);
+        self.speakers = @splat(null);
+        self.queue = .{};
+        self.observer.leavePark();
+        if (!self.active or !self.device.lock()) return;
+        defer self.device.unlock();
+        self.device.mixer.leavePark();
+    }
+
     fn advance(self: *Context, settings: sound.Settings, sim: ?*Simulation, orbit: anytype) void {
-        if (self.observer.park_id != null and (sim == null or self.observer.park_id != sim.?.input.seed or self.observer.tick > sim.?.time.tick)) {
-            self.turns.clearRetainingCapacity();
-            self.last = @splat(null);
-            self.reviewed = null;
-            self.next_message = @splat(0);
-            self.next_remark = 3;
-            self.next_advice = 0;
-            self.advice_count = 0;
-        }
+        if (self.observer.park_id != null and (sim == null or self.observer.park_id != sim.?.input.seed or self.observer.tick > sim.?.time.tick)) self.leavePark();
         if (!self.active) {
             // Text still has per-person turns when no stream exists.
             self.observer.park_id = if (sim) |s| s.input.seed else null;
@@ -368,6 +377,12 @@ pub const Audio = struct {
         const line = index.reply(s, h, ctx.turn(h, e.number), detail) orelse return null;
         _ = ctx.playReply(.conversation, line, Context.speakerPosition(s, h), h);
         return line.subtitle(&ctx.subtitle);
+    }
+
+    /// Call after a successful replacement, even if both saves have
+    /// identical seeds, ticks and entity handles.
+    pub fn leavePark(self: Audio) void {
+        if (self.ctx) |ctx| ctx.leavePark();
     }
 
     pub fn hush(self: Audio) void {

@@ -82,6 +82,7 @@ fn load(scene: anytype, row: slots.Info) !void {
     }
     const store = try getStore(scene);
     try scene.session.load(store, row);
+    scene.audio.leavePark();
     const b = &scene.ui.browser;
     b.resumePark(store, row, b.rows);
     close(scene);

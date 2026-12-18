@@ -257,6 +257,20 @@ pub const Observer = struct {
     animals: [8192]Resident = @splat(.{}),
     motors: [8192]Motor = @splat(.{}),
 
+    pub fn leavePark(self: *Observer) void {
+        // Invalidating park_id refreshes animals, vehicles, the listener
+        // and the terrain scan together on the next in-world frame.
+        self.park_id = null;
+        self.on_foot = false;
+        self.n_contact = 0;
+        self.thunder = 0;
+        self.idle = 0;
+        self.coins_in = 0;
+        self.coins_out = 0;
+        self.drive_until = 0;
+        self.equipment = .{};
+    }
+
     pub fn varying(self: *Observer, low: f32, high: f32) f32 {
         return low + (high - low) * self.random.random().float(f32);
     }
@@ -538,15 +552,11 @@ pub const Observer = struct {
         var f = mix.Frame{ .settings = settings };
         if (q.ui == .ui_click) q.clicks = self.varying(0.97, 1.03);
         const s = sim orelse {
-            self.park_id = null;
-            self.on_foot = false;
-            self.n_contact = 0;
-            self.thunder = 0;
-            self.equipment = .{};
+            self.leavePark();
             return f;
         };
         if (self.park_id != s.input.seed or self.tick > s.time.tick) {
-            if (self.park_id != null) self.equipment = .{};
+            if (self.park_id != null) self.leavePark();
             self.park_id = s.input.seed;
             self.riding = null;
             self.last_motion = self.now;

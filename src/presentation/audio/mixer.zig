@@ -351,11 +351,18 @@ pub const Mixer = struct {
         }
     }
 
+    /// Drop entity-owned sounds immediately. Keep the music phase and
+    /// let the ambient beds fade while the next island loads.
+    pub fn leavePark(self: *Mixer) void {
+        self.engines = @splat(.{});
+        self.voices = @splat(.{});
+        self.spatial = @splat(.{});
+        self.roars = @splat(null);
+        for (&self.ambient) |*layer| layer.want = 0;
+    }
+
     pub fn apply(self: *Mixer, bank: *const Bank, frame: Frame, queue: *const Queue) void {
-        if (frame.menu and !self.frame.menu) {
-            self.voices = @splat(.{});
-            self.spatial = @splat(.{});
-        }
+        if (frame.menu and !self.frame.menu) self.leavePark();
         self.roars = @splat(null);
         self.frame = frame;
         self.loops(bank);

@@ -640,6 +640,7 @@ pub const Scene = struct {
     }
 
     pub fn leave(self: *Scene) !void {
+        self.audio.leavePark();
         files.close(self);
         self.walk = .{};
         if (self.window) |window| _ = sdl.SDL_SetWindowRelativeMouseMode(window, false);
