@@ -307,3 +307,94 @@ test "field parity live recoil, muzzle flash and hit versus kill durations" {
         try t.expectEqual(0, fx.contact.left);
     }
 }
+
+test "field parity dart chamber keeps ordinary rounds, spares stock and accumulates a heavy dose" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    try s.submit(.{ .wildlife = .{ .livestock = .{ .kind = .goat, .x = 64, .z = 9 } } });
+    const hatch = @import("../dinosaurs/hatch.zig");
+    const ai = @import("../dinosaurs/behavior.zig");
+    const h = try hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "allosaurus", .x = 64, .z = 11 }, true);
+    const jessica = try hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "thescelosaurus", .x = 64, .z = 13 }, false);
+    const b = &s.population.?.herd;
+    const animal = b.kernel.dinoRow(h.index);
+    b.plans[h.index].mass_kg = 1800;
+    animal.growth = 1;
+    s.scenario.id = .stray;
+    s.scenario.status = .running;
+    s.scenario.phase = .find;
+    s.scenario.subject = jessica;
+    s.scenario.attempts = s.scenario.darts();
+    s.time.pause();
+    const g = &s.survival.gear;
+    try s.submit(.{ .survival = .{ .chamber = true } });
+    try t.expectEqual(4, s.scenario.attempts);
+    try t.expectError(error.GearBusy, s.submit(.{ .survival = .{ .dart = .sights } }));
+    try s.playerFrame(2_500_000_000);
+    try s.submit(.{ .survival = .{ .dart = .sights } });
+    const goat = b.kernel.stockRow(0);
+    const shot = g.air[1].?;
+    goat.x = shot.position[0] + shot.velocity[0] * 0.03;
+    goat.y = shot.position[1] + shot.velocity[1] * 0.03 - 0.4;
+    goat.z = shot.position[2] + shot.velocity[2] * 0.03;
+    gear.advance(&s);
+    try t.expect(g.air[1] == null and !goat.has(park.animals.SF.SF_DEAD) and goat.scare_t > 0);
+    try s.submit(.{ .survival = .{ .chamber = false } });
+    try t.expectEqual(3, s.scenario.attempts);
+    try t.expect(!g.dart_mode and g.dart_cycle == 0 and g.cycle > 0);
+    try s.submit(.{ .survival = .{ .chamber = true } });
+    try s.playerFrame(2_500_000_000);
+    try t.expect(g.dart_mode and g.dart_cycle == 0 and g.cycle == 0);
+    try t.expectEqual(5, g.loaded);
+    try t.expectEqual(10, g.spare);
+    var e: events.Event = .{ .kind = .survival_action, .tick = 1 };
+    const at = [3]f64{ s.owner.x, s.owner.y, s.owner.z };
+    gear.dartHit(&s, h, at, &e);
+    try t.expect(g.darts[0].wait == 0 and g.darts[0].dose < 1);
+    gear.dartHit(&s, h, at, &e);
+    try t.expectEqual(90, g.darts[0].wait);
+    for (0..89) |_| gear.advance(&s);
+    try t.expect(ai.state(animal) != .sleep);
+    gear.advance(&s);
+    try t.expect(ai.state(animal) == .sleep);
+    try t.expectEqual(240, b.plans[h.index].timer);
+    s.scenario = .{};
+    g.dart_mode = false;
+    b.plans[h.index].timer = 1.0 / 15.0;
+    for (0..3) |_| try s.step();
+    try t.expect(ai.state(animal) != .sleep);
+}
+
+test "field parity a missed rifle shot alarms only the nearby stock and interested hunter" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    const b = &s.population.?.herd;
+    const p = &s.owner;
+    const hatch = @import("../dinosaurs/hatch.zig");
+    var hunters: [2]usize = undefined;
+    for (0..2) |i| {
+        try s.submit(.{ .wildlife = .{ .livestock = .{ .kind = .goat, .x = 64, .z = @intCast(9 + i) } } });
+        const goat = b.kernel.stockRow(i);
+        goat.z = p.z + (if (i == 0) @as(f64, 97) else 99);
+        goat.y = p.y;
+        goat.scare_t = 0;
+        const h = try hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "allosaurus", .x = 64, .z = @intCast(12 + i) }, true);
+        hunters[i] = h.index;
+        const d = b.kernel.dinoRow(h.index);
+        d.hunger = 0.6;
+        d.growth = 1;
+        if (i == 1) d.z = p.z + 156;
+    }
+    p.pitch = 1.5;
+    try s.submit(.{ .survival = .{ .fire = .eye } });
+    try t.expectEqual(6, b.kernel.stockRow(0).scare_t);
+    try t.expectEqual(0, b.kernel.stockRow(1).scare_t);
+    try t.expect(b.plans[hunters[0]].wild.pursuit >= 0);
+    try t.expect(b.plans[hunters[1]].wild.pursuit < 0);
+}

@@ -127,3 +127,144 @@ test "field parity shallow water forbids rough sleep, deep water stows weapons a
     try owner.advance(&s, 1);
     try t.expect(!p.swimming);
 }
+
+test "field parity click a blocked lot, prefer a nearby path, reject open sea and cancel the marker" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    try field.place(&s, 64, 9, 0);
+    s.survival.life.pack.wood = 40;
+    try s.submit(.{ .survival = .{ .build = .cabin } });
+    {
+        var draft = try @import("../../world/edit.zig").Draft.init(&s);
+        defer draft.deinit();
+        try draft.paint(.{ .tool = .path, .x = 65, .z = 9 });
+        try draft.publish(&s);
+    }
+    const blocked = m.cellCenter(64, 10);
+    try t.expect(m.isBuilt(64, 10));
+    const spot = owner.startSpot(blocked.x, blocked.z, false).?;
+    const fallback = m.cellOf(spot[0], spot[2]);
+    try t.expect(!m.isBuilt(fallback.x, fallback.z));
+    const near = owner.startSpot(blocked.x, blocked.z, true).?;
+    const path = m.cellOf(near[0], near[2]);
+    try t.expect(m.isVisitorCell(path.x, path.z));
+    var camera = rig();
+    camera.yaw = 0.36;
+    try owner.place(&s, near[0], near[2], walk.facing(camera));
+    try eq(near[0], s.owner.x);
+    try eq(std.math.pi + 0.36, s.owner.yaw);
+    const ocean = m.cellCenter(0, 0);
+    try t.expect(owner.startSpot(ocean.x, ocean.z, false) == null);
+    try t.expectError(error.FindOpenGround, owner.place(&s, ocean.x, ocean.z, 0));
+    // The optional player preview imports the native model renderer.
+    if (!@hasDecl(@import("sdl"), "SDL_CreateGPUTexture")) return;
+    var ui = @import("../../ui/hud/hud.zig").Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    try walk.marker(&ui, &mesh, null, &s, camera, .{ @floatCast(blocked.x), 0, @floatCast(blocked.z) });
+    try t.expect(ui.walk_valid and mesh.vertices.items.len > 0);
+    mesh.clear();
+    try walk.marker(&ui, &mesh, null, &s, camera, null);
+    try t.expect(!ui.walk_valid and mesh.vertices.items.len == 0);
+}
+
+test "field parity one real second of walking follows fixed ticks and slows uphill" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    const p = &s.owner;
+    for ([_]u8{ 0, 1, 2, 4 }) |rate| {
+        try field.place(&s, 64, 7, 0);
+        try s.time.setSpeed(rate);
+        const before = p.walked;
+        try owner.steer(&s, .{ .forward = 1, .running = false, .ticks = 60 });
+        for (0..100) |_| try s.playerFrame(10_000_000);
+        try eq(1.6 * @as(f64, @floatFromInt(rate)), p.walked - before);
+    }
+    const m = &park.world.get().map;
+    var slope = false;
+    search: for (2..126) |x| {
+        for (2..126) |z| {
+            const site = m.cellCenter(@intCast(x), @intCast(z));
+            if (m.isWater(@intCast(x), @intCast(z)) or m.isBuilt(@intCast(x), @intCast(z))) continue;
+            const grade = (m.groundY(site.x, site.z + 0.6) - m.groundY(site.x, site.z)) / 0.6;
+            if (grade < 0.4 or grade > 1.1) continue;
+            const to = terrain.walk(&s, .{ .x = site.x, .z = site.z }, 0, 0.1, false);
+            if (to.z == site.z) continue;
+            try eq(0.1 / (1 + 2.2 * (grade - 0.2)), to.z - site.z);
+            slope = true;
+            break :search;
+        }
+    }
+    try t.expect(slope);
+}
+
+test "field parity jump stops at a fence and a pedestrian can cross the replacement gate" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    try field.place(&s, 64, 9, 0);
+    s.survival.life.pack.wood = 12;
+    try s.submit(.{ .survival = .{ .build = .fence } });
+    const p = &s.owner;
+    const before = p.z;
+    try owner.steer(&s, .{ .ticks = HZ, .forward = 1, .jump = true });
+    for (0..HZ) |_| try s.step();
+    try t.expect(p.z < before + 1 and p.z >= before);
+    try s.submit(.{ .survival = .{ .build = .gate } });
+    try owner.steer(&s, .{ .ticks = 4 * HZ, .forward = 1, .running = false });
+    for (0..4 * HZ) |_| try s.step();
+    try t.expect(p.z > before + 1.5);
+    for (0..6 * HZ) |_| try s.step();
+    try t.expectEqual(0, s.gates.amount(64, 10, false));
+    try field.place(&s, 64, 9, 0);
+    try s.submit(.{ .survival = .harvest });
+    try s.playerFrame(720_000_000);
+    try s.submit(.{ .survival = .harvest });
+    try s.playerFrame(720_000_000);
+    try t.expectEqual(8, s.survival.life.pack.wood);
+    try t.expectEqual(park.map.FENCE_NONE, park.world.get().map.fenceBetween(64, 9, 64, 10));
+}
+
+test "field parity trunks, giants and boulders slide the same way in Summit Run" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .tree, .x = 62, .z = 10 },
+        .{ .tool = .giant_tree, .x = 65, .z = 10 },
+        .{ .tool = .rock, .x = 68, .z = 10, .size = 5 },
+    } });
+    const m = &park.world.get().map;
+    var tested: u8 = 0;
+    for (s.scenery.rows) |r| {
+        const cell = m.cellOf(r.x, r.z);
+        if (cell.z != 10 or (cell.x != 62 and cell.x != 65 and cell.x != 68)) continue;
+        const radius: f64 = switch (r.kind) {
+            .rock => @import("../../world/generation/forest.zig").rockWidth(r) * 0.4 + 0.2,
+            .giant => 1.1,
+            .conifer, .cycad, .broadleaf => 0.4,
+            else => continue,
+        };
+        for ([_]bool{ false, true }) |summit| {
+            s.scenario.id = if (summit) .summit else .none;
+            s.progress.mode = if (summit) .mission else .reserve;
+            const from = terrain.Position{ .x = r.x - radius - 0.04, .z = r.z };
+            const to = terrain.walk(&s, from, 0.15, 0.1, false);
+            try t.expect(std.math.hypot(to.x - r.x, to.z - r.z) >= radius - 0.0001);
+            try t.expect(to.z > from.z);
+            tested += 1;
+        }
+    }
+    try t.expectEqual(6, tested);
+}

@@ -901,3 +901,46 @@ test "Clay death card wraps the species list above the return action" {
         }
     }
 }
+
+test "field parity inventory key, wheel, project selection, note binding and quiet mission hints" {
+    const t = std.testing;
+    const field = @import("../game/survival/field_test.zig");
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    var ui = hud.Ui{};
+    const q = &ui.survival;
+    _ = try key(&ui, &s, sdl.SDLK_2);
+    try t.expect(q.held == .timber);
+    _ = try key(&ui, &s, sdl.SDLK_1);
+    q.aiming = true;
+    try t.expect(wheel(&ui, &s, -1) and q.held == .rifle);
+    q.aiming = false;
+    try t.expect(wheel(&ui, &s, -0.5) and q.held == .rifle);
+    try t.expect(wheel(&ui, &s, -0.5) and q.held == .timber);
+    _ = try key(&ui, &s, sdl.SDLK_E);
+    try t.expect(ui.panel == .inventory);
+    s.survival.outpost.count = 1;
+    try t.expect(!handles(&ui, &s, sdl.SDLK_J));
+    _ = try key(&ui, &s, sdl.SDLK_7);
+    try t.expect(q.held == .build and q.build == .tower and ui.panel == .none);
+    _ = try click(&ui, &s, .inventory);
+    _ = try click(&ui, &s, .{ .select = .cabin });
+    try t.expect(q.build == .cabin and ui.panel == .none);
+    _ = try click(&ui, &s, .{ .equip = .rifle });
+    try t.expect(q.held == .rifle);
+    try t.expect((try key(&ui, &s, sdl.SDLK_J)).? == .notes);
+    s.survival.outpost.count = 0;
+    var buf: [256]u8 = undefined;
+    s.progress.mode = .mission;
+    s.scenario.status = .running;
+    for ([_]@TypeOf(s.scenario.id){ .stray, .cull, .summit }) |id| {
+        s.scenario.id = id;
+        s.survival.gear.reload = 30;
+        try t.expectEqualStrings("", try fieldHint(&ui, &s, &buf));
+        notify(&ui, &s, .{ .kind = .survival_action, .detail = "reload", .tick = 1 });
+        try t.expect(!ui.fresh_notice);
+    }
+}
