@@ -21,9 +21,9 @@
     "src/kernels/map.zig"
   ],
   "risk": "graphics",
-  "next": "Finish exact collision, spatial, saved-state and timing checks, then independent review.",
+  "next": "Verify the out-of-range fallback, repeat guarded timings and record final independent review.",
   "checkpoint": {
-    "revision": "a1b6ab17edb9809a9bd6c00dc0867c98299bcd4d",
-    "checks": "Baked 24 levels, 139 other entries unchanged. Compared 864 silhouettes and High and Ultra offscreen reserve overviews with identical visibility and zero model failures."
+    "revision": "855723b08665e3d30cf45ddee16d465a9d8ea3f5",
+    "checks": "11 kernel checks, 72 total paired-process runs with matching scenario digests and matching split saves. Independent review flagged out-of-range collision windows."
   }
 }

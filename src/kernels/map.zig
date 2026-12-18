@@ -1081,7 +1081,9 @@ pub const Map = struct {
     }
 
     inline fn mayHit(self: *const Map, x0: i64, z0: i64, x1: i64, z1: i64) bool {
-        if (self.regions_dirty or self.n > self.obstacles.len * 8) return true;
+        // toInt maps unrepresentable coordinates to minInt. Let the
+        // original scan handle any inverted range after clipping.
+        if (self.regions_dirty or self.n > self.obstacles.len * 8 or x0 > x1 or z0 > z1) return true;
         const all = ~@as(u64, 0);
         const mask = (all << @intCast(x0 >> 3)) & (all >> @intCast(63 - (x1 >> 3)));
         for (self.obstacles[@intCast(z0 >> 3)..@intCast((z1 >> 3) + 1)]) |row| {
@@ -2018,6 +2020,11 @@ test "empty blocks can only skip a fence query when the exact scan is empty" {
     m.resize(n);
     m.settle();
     try t.expect(!m.mayHit(0, 0, n - 1, n - 1));
+    var extreme: Fences = .{};
+    m.gatherFences(1, 40, 1, 1e30, 0, BODY_ALL, &extreme);
+    try t.expectEqual(0, extreme.n);
+    m.gatherFences(40, 1, 1e30, 1, 0, BODY_ALL, &extreme);
+    try t.expectEqual(0, extreme.n);
     // Both orientations on a block boundary and on the last grid line.
     for ([_]usize{ 0, 8, 16, 24, n }) |k| {
         try t.expect(m.setEdge(0, @intCast(k * n + 9), FENCE_BASIC));
