@@ -1,5 +1,5 @@
 # Compile-time checks, records, rendering and profiles
-Status: open
+Status: done
 
 ## Done
 
@@ -17,6 +17,8 @@ The [audit](../comptime-audit.md) gives the numbering. The baseline is `83879a3c
 | D5–D9 audio, scenario rules, camp projects, unlocks and livestock | `a9e0b140`, `dc26030d`, `9d512c06` |
 | D10 positional arguments and usage | `f8fd3b59`, `71555fc2` |
 | E4 staff questions | `8db86ce8` |
+
+The independent review approved `c0ecc477`, including the housing correction in `469a1778`, all seven save comparisons, visual evidence and profile decisions.
 
 ## Measured
 
@@ -75,4 +77,4 @@ The campaign and reserve prototypes reproduced the original checkpoints and outp
 
 ## Left
 
-Independent review of the final measurements and housing assertion.
+No outstanding implementation or verification work for this assignment. E1, E2, E3, E5 and E6 remain unchanged based on the measurements above.
