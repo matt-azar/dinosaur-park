@@ -1,0 +1,17 @@
+{
+  "title": "Use consistent font sizes for matching controls and labels",
+  "goal": "Keep peer UI text at the same size when label lengths and available widths differ.",
+  "accept": "Check matching buttons, headings, tables and HUD text, including small windows, long labels and the office.",
+  "rank": 10,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/item-140.md",
+  "mode": "manual",
+  "owner": "Codex@cloud-42dc",
+  "paths": [
+    "src/ui/",
+    "src/presentation/livestock.zig",
+    "docs/engine-changes.md"
+  ],
+  "risk": "graphics"
+}
