@@ -4714,6 +4714,10 @@ fn run(init: std.process.Init) !void {
                         lib.resetView();
                     } else {
                         for (0..view.advance_ticks) |_| try scene.world.step();
+                        // An advancing shot continues the previous visit. Give
+                        // indoor customers and staff the elapsed 1x interval
+                        // once, independent of shader warmup and redraw count.
+                        scene.room_elapsed = @floatCast(@as(f64, @floatFromInt(view.advance_ticks)) * @import("integration/clock.zig").TICK);
                     }
                     std.debug.print("CAPTURE {d}/{d} quality={s}\n", .{ index + 1, views.len, @import("ui/management/preferences.zig").presets[view.quality] });
                     try scene.photograph(init.gpa, init.io, view.shot, begin, true);
