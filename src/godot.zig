@@ -281,6 +281,15 @@ const ParkHost = struct {
             .light_time = if (v[7] >= 0) v[7] else null,
         };
     }
+    pub fn setLightTime(_: *ParkHost, phase: f64) void {
+        const lt: ?f32 = if (phase >= 0) @floatCast(phase) else null;
+        if (scene.capture) |*shot| {
+            shot.light_time = lt;
+            if (shot.camera == null and shot.fov == null and shot.light_time == null) scene.capture = null;
+        } else if (lt != null) {
+            scene.capture = .{ .light_time = lt };
+        }
+    }
     pub fn setQuality(_: *ParkHost, quality: i64) void {
         scene.ui.settings.preset(@intCast(std.math.clamp(quality, 0, 3)));
         scene.ui.settings.rematch();
@@ -478,7 +487,7 @@ const ParkHost = struct {
             f[i * 16 ..][0..4].* = inst.gait;
             f[i * 16 + 4 ..][0..4].* = inst.look;
             f[i * 16 + 8 ..][0..4].* = inst.tint;
-            f[i * 16 + 12 ..][0..4].* = .{ @floatFromInt(@backingInt(inst.kind)), @floatFromInt(inst.first_joint), @bitCast(inst.spare[0]), @bitCast(inst.spare[1]) };
+            f[i * 16 + 12 ..][0..4].* = .{ @floatFromInt(@backingInt(inst.kind)), @floatFromInt(inst.first_joint), @floatFromInt(inst.spare[0]), @bitCast(inst.spare[1]) };
         }
         return out;
     }
@@ -513,6 +522,7 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "input", input);
         gd.registerMethod(ParkHost, n, "captured", captured);
         gd.registerMethod(ParkHost, n, "set_view", setView);
+        gd.registerMethod(ParkHost, n, "set_light_time", setLightTime);
         gd.registerMethod(ParkHost, n, "set_quality", setQuality);
         gd.registerMethod(ParkHost, n, "new_meshes", newMeshes);
         gd.registerMethod(ParkHost, n, "released_meshes", releasedMeshes);

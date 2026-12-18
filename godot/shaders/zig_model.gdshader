@@ -1,7 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/zig_model.gdshaderinc"
-uniform int debug_view = 0;
 
 void fragment() {
 	vec3 albedo;
@@ -19,8 +18,4 @@ void fragment() {
 	NORMAL = n;
 	ALPHA = cutoff > 0.0 ? alpha : 1.0;
 	ALPHA_SCISSOR_THRESHOLD = max(cutoff, 0.001);
-	if (debug_view == 1) { ALBEDO = vec3(0.0); EMISSION = texture(albedo_tex, UV).rgb; }
-	if (debug_view == 2) { ALBEDO = vec3(0.0); EMISSION = lin(paint.rgb); }
-	if (debug_view == 4) { ALBEDO = vec3(0.0); EMISSION = dbg.xyz; }
-	if (debug_view == 3) { ALBEDO = vec3(0.0); EMISSION = vec3(fract(UV), 0.0); }
 }

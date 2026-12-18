@@ -23,7 +23,7 @@ uniform int finish = 0;
 // Simulation seconds (wind and breathing clocks).
 uniform float seconds = 0.0;
 // The draw's first instance in Zig's visible list (one per MultiMesh).
-instance uniform int draw_start = 0;
+uniform int draw_start = 0;
 
 varying flat int kind;
 varying flat vec4 look;
@@ -31,7 +31,6 @@ varying vec4 paint;
 varying vec3 mask;
 varying vec3 wpos;
 varying vec3 wnrm;
-varying flat vec4 dbg;
 
 vec4 inst_texel(int index, int lane) {
 	int t = index * 4 + lane;
@@ -46,7 +45,6 @@ vec4 joint_row(int joint, int row) {
 void vertex() {
 	int index = draw_start + INSTANCE_ID;
 	vec4 info = inst_texel(index, 3);
-	dbg = vec4(float(index % 64) / 64.0, float(index / 1024) / 4.0, info.x / 8.0, 0.0);
 	kind = int(info.x + 0.5);
 	int first_joint = int(info.y + 0.5);
 	vec4 gait = inst_texel(index, 0);

@@ -45,6 +45,7 @@ var noise_tex: Texture2D
 var model_shader: Shader
 var glass_shader: Shader
 var ground_shader: Shader
+var ground_solid_shader: Shader
 var water_shader: Shader
 var scenario: RID
 
@@ -60,8 +61,12 @@ var bones_size := Vector2i.ZERO
 var terrain_serial := -1
 var shore_serial := -1
 var terrain: MeshInstance3D
+var cover_mesh: MeshInstance3D
+var water_mesh: MeshInstance3D
 var ground_mat: ShaderMaterial
+var cover_mat: ShaderMaterial
 var water_mat: ShaderMaterial
+var last_surface_detail := -1.0
 var land_tex: ImageTexture
 var shore_tex: ImageTexture
 var shadow_level := -1
@@ -71,6 +76,10 @@ var cloud_offset := Vector2.ZERO
 var frames := 0
 var stats_time := 0.0
 var bench: Array[float] = []
+var bench_last_us := 0
+var bench_elapsed := 0.0
+var bench_warmup := 2.0
+var bench_startup_max_ms := 0.0
 
 
 func _ready() -> void:
@@ -92,12 +101,29 @@ func _ready() -> void:
 	model_shader = load("res://shaders/zig_model.gdshader")
 	glass_shader = load("res://shaders/zig_glass.gdshader")
 	ground_shader = load("res://shaders/zig_ground.gdshader")
+	ground_solid_shader = Shader.new()
+	assert("render_mode cull_disabled;" in ground_shader.code)
+	ground_solid_shader.code = ground_shader.code.replace("render_mode cull_disabled;", "render_mode cull_back;")
 	water_shader = load("res://shaders/zig_water.gdshader")
 	noise_tex = _clouds()
 	cam = Camera3D.new()
 	add_child(cam)
 	cam.current = true
 	_setup_environment()
+	if args.has("camera"):
+		var parts_cam: PackedStringArray = String(args.camera).split(",")
+		if parts_cam.size() == 6:
+			var lt := float(args.get("light_time", "-1.0"))
+			var fv := float(args.get("fov", "0.0"))
+			host.set_view(PackedFloat32Array([float(parts_cam[0]), float(parts_cam[1]), float(parts_cam[2]), float(parts_cam[3]), float(parts_cam[4]), float(parts_cam[5]), fv, lt]))
+	elif args.has("light_time"):
+		host.set_light_time(float(args.light_time))
+	if args.has("benchmark"):
+		bench_warmup = float(args.get("warmup", "2.0"))
+		if DisplayServer.get_name() != "headless":
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+		bench_last_us = Time.get_ticks_usec()
 	get_viewport().size_changed.connect(_resized)
 	if args.has("shots"):
 		_shots.call_deferred()
@@ -138,12 +164,19 @@ func _process(delta: float) -> void:
 		return
 	_step(delta)
 	if args.has("benchmark"):
-		bench.append(delta)
-		var total := 0.0
-		for d in bench:
-			total += d
-		if total >= float(args.benchmark):
-			_report_benchmark()
+		var now_us := Time.get_ticks_usec()
+		var wall := (now_us - bench_last_us) / 1000000.0 if bench_last_us > 0 else delta
+		bench_last_us = now_us
+		bench_elapsed += wall
+		if bench_elapsed <= bench_warmup:
+			bench_startup_max_ms = maxf(bench_startup_max_ms, wall * 1000.0)
+		else:
+			bench.append(wall)
+			var total := 0.0
+			for d in bench:
+				total += d
+			if total >= float(args.benchmark):
+				_report_benchmark()
 	stats_time += delta
 	if stats_time >= 2.0 and args.has("verbose"):
 		stats_time = 0.0
@@ -163,8 +196,9 @@ func _step(delta: float) -> void:
 	_take_textures()
 	var c: PackedFloat32Array = host.camera()
 	_place_camera(c)
-	_light(c, delta)
 	_take_terrain()
+	_light(c, delta)
+	_update_terrain(c)
 	_draw_models(c)
 
 
@@ -178,8 +212,15 @@ func _report_benchmark() -> void:
 	var worst_total := 0.0
 	for d in worst:
 		worst_total += d
-	print("BENCHMARK frames=%d average_fps=%.1f one_percent_low_fps=%.1f longest_ms=%.1f" % [
-		bench.size(), bench.size() / total, worst.size() / maxf(worst_total, 0.0001), sorted[-1] * 1000.0])
+	var vp_size := get_viewport().get_visible_rect().size
+	var s: PackedInt32Array = host.stats()
+	var c: PackedFloat32Array = host.camera()
+	print("BENCHMARK adapter=\"%s\" size=%dx%d quality=%d frames=%d average_fps=%.1f one_percent_low_fps=%.1f longest_ms=%.1f startup_max_ms=%.1f zig_draws=%d instances=%d godot_draws=%d primitives=%d" % [
+		RenderingServer.get_video_adapter_name(), int(vp_size.x), int(vp_size.y), int(c[59]),
+		bench.size(), bench.size() / maxf(total, 0.0001), worst.size() / maxf(worst_total, 0.0001),
+		sorted[-1] * 1000.0, bench_startup_max_ms, s[2], s[3],
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
 
 
@@ -424,6 +465,13 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 	sky_mat.set_shader_parameter("cloud_dark", dark)
 	sky_mat.set_shader_parameter("sun_col", sun.light_color)
 	sky_mat.set_shader_parameter("cover", cover)
+	if water_mat != null:
+		water_mat.set_shader_parameter("top_col", Vector3(top.r, top.g, top.b))
+		water_mat.set_shader_parameter("mid_col", Vector3(mid.r, mid.g, mid.b))
+		water_mat.set_shader_parameter("horizon_col", Vector3(horizon.r, horizon.g, horizon.b))
+		water_mat.set_shader_parameter("cloud_lit", Vector3(lit.r, lit.g, lit.b))
+		water_mat.set_shader_parameter("cloud_dark", Vector3(dark.r, dark.g, dark.b))
+		water_mat.set_shader_parameter("cover", cover)
 	env.background_color = horizon
 	env.fog_light_color = Color(0.64, 0.66, 0.78).lerp(Color(0.86, 0.70, 0.52), golden * 0.25).lerp(gray, mix).lerp(Color(0.28, 0.28, 0.40), night * 0.7).lerp(Color(0.07, 0.08, 0.14), deep)
 
@@ -522,8 +570,6 @@ func _material(surface: int, d: PackedInt32Array, at: int) -> ShaderMaterial:
 	mat.set_shader_parameter("noise_tex", noise_tex)
 	mat.set_shader_parameter("inst_tex", inst_tex)
 	mat.set_shader_parameter("bones_tex", bones_tex)
-	if args.has("debug_view"):
-		mat.set_shader_parameter("debug_view", int(args.debug_view))
 	materials[surface] = mat
 	return mat
 
@@ -545,12 +591,6 @@ func _draw_models(c: PackedFloat32Array) -> void:
 	bones_size = _upload_float_image(bones_tex, 768, host.bones(), bones_size)
 	var seconds := c[54]
 	var used := {}
-	if args.has("debug") and frames == 3:
-		print("textures ", textures.size(), " draws ", d.size() / 10, " params ", host.params().size() / 8)
-		for at in range(0, mini(d.size(), 200), 10):
-			var sid := d[at + 5]
-			var pp: PackedFloat32Array = host.params()
-			print(d.slice(at, at + 10), " ", pp.slice(sid * 8, sid * 8 + 8), " tex ", textures.get(d[at + 6]))
 	for at in range(0, d.size(), 10):
 		var count := d[at + 4]
 		if count <= 0:
@@ -560,7 +600,7 @@ func _draw_models(c: PackedFloat32Array) -> void:
 		if part.get_surface_count() == 0:
 			continue
 		var shadow_only := (flags & 4) != 0
-		var key := "%d:%d:%d:%d" % [d[at], d[at + 1], d[at + 2], 1 if shadow_only else 0]
+		var key := "%d:%d:%d:%d:%d" % [d[at], d[at + 1], d[at + 2], d[at + 5], 1 if shadow_only else 0]
 		var slot: Dictionary = slots.get(key, {})
 		if slot.is_empty():
 			slot = {mm = RenderingServer.multimesh_create(), inst = RenderingServer.instance_create(), n = -1}
@@ -572,16 +612,22 @@ func _draw_models(c: PackedFloat32Array) -> void:
 				cast = RenderingServer.SHADOW_CASTING_SETTING_OFF
 			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, cast)
 			slots[key] = slot
-		var mat := _material(d[at + 5], d, at)
+		var base_mat := _material(d[at + 5], d, at)
+		var mat: ShaderMaterial = slot.get("mat")
+		if mat == null or slot.get("base_mat") != base_mat:
+			mat = base_mat.duplicate()
+			slot.mat = mat
+			slot.base_mat = base_mat
+			slot.start = -1
+			RenderingServer.instance_geometry_set_material_override(slot.inst, mat.get_rid())
 		mat.set_shader_parameter("seconds", seconds)
-		RenderingServer.instance_geometry_set_material_override(slot.inst, mat.get_rid())
 		if slot.n != count:
 			RenderingServer.multimesh_allocate_data(slot.mm, count, RenderingServer.MULTIMESH_TRANSFORM_3D, false, false)
 			slot.n = count
 		var start := d[at + 3]
 		RenderingServer.multimesh_set_buffer(slot.mm, inst.slice(start * 12, (start + count) * 12))
 		if slot.get("start", -1) != start:
-			RenderingServer.instance_geometry_set_shader_parameter(slot.inst, "draw_start", start)
+			mat.set_shader_parameter("draw_start", start)
 			slot.start = start
 		if not slot.get("shown", false):
 			RenderingServer.instance_set_visible(slot.inst, true)
@@ -597,41 +643,79 @@ func _draw_models(c: PackedFloat32Array) -> void:
 
 func _take_terrain() -> void:
 	var r: PackedInt32Array = host.terrain_ranges()
+	var tex_changed := false
 	if r[5] > 0 and land_tex == null:
 		var img := Image.create_from_data(r[5], r[5], false, Image.FORMAT_RGBA8, host.land_paint())
 		img.generate_mipmaps()
 		land_tex = ImageTexture.create_from_image(img)
+		tex_changed = true
 	if r[4] != shore_serial and r[3] > 0:
 		shore_serial = r[4]
 		shore_tex = ImageTexture.create_from_image(Image.create_from_data(r[3], r[3], false, Image.FORMAT_RGBA8, host.shore_pixels()))
+		tex_changed = true
 	var serial: int = host.terrain_serial()
+	var created := false
+	if terrain == null:
+		terrain = MeshInstance3D.new()
+		terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(terrain)
+		cover_mesh = MeshInstance3D.new()
+		cover_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(cover_mesh)
+		water_mesh = MeshInstance3D.new()
+		water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(water_mesh)
+		ground_mat = ShaderMaterial.new()
+		ground_mat.shader = ground_solid_shader
+		cover_mat = ShaderMaterial.new()
+		cover_mat.shader = ground_shader
+		water_mat = ShaderMaterial.new()
+		water_mat.shader = water_shader
+		created = true
+		sky_key = Vector4(-1, -1, -1, -1)
+	if created or tex_changed:
+		for mat in [ground_mat, cover_mat, water_mat]:
+			mat.set_shader_parameter("noise_tex", noise_tex)
+			mat.set_shader_parameter("land_tex", land_tex)
+			mat.set_shader_parameter("shore_tex", shore_tex)
 	if serial == terrain_serial:
 		return
 	terrain_serial = serial
-	if terrain == null:
-		terrain = MeshInstance3D.new()
-		add_child(terrain)
-		ground_mat = ShaderMaterial.new()
-		ground_mat.shader = ground_shader
-		water_mat = ShaderMaterial.new()
-		water_mat.shader = water_shader
-	for mat in [ground_mat, water_mat]:
-		mat.set_shader_parameter("noise_tex", noise_tex)
-		mat.set_shader_parameter("land_tex", land_tex)
-		mat.set_shader_parameter("shore_tex", shore_tex)
-	var m := ArrayMesh.new()
-	# Ground, then the low cover (meadow blades and flowers), then lakes.
-	for range_ in [[0, r[0], ground_mat], [r[0], r[1] - r[0], ground_mat], [r[1], r[2] - r[1], water_mat]]:
-		if range_[1] <= 0:
+	# Ground (cull_back), low cover (cull_disabled, no shadow), then lakes (no shadow).
+	for entry in [[terrain, 0, r[0], ground_mat], [cover_mesh, r[0], r[1] - r[0], cover_mat], [water_mesh, r[1], r[2] - r[1], water_mat]]:
+		var node: MeshInstance3D = entry[0]
+		var count: int = entry[2]
+		if count <= 0:
+			node.mesh = null
 			continue
+		var m := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = host.terrain_vec3(range_[0], range_[1], 0)
-		arrays[Mesh.ARRAY_NORMAL] = host.terrain_vec3(range_[0], range_[1], 1)
-		arrays[Mesh.ARRAY_CUSTOM0] = host.terrain_colors(range_[0], range_[1])
+		arrays[Mesh.ARRAY_VERTEX] = host.terrain_vec3(entry[1], count, 0)
+		arrays[Mesh.ARRAY_NORMAL] = host.terrain_vec3(entry[1], count, 1)
+		arrays[Mesh.ARRAY_CUSTOM0] = host.terrain_colors(entry[1], count)
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-		m.surface_set_material(m.get_surface_count() - 1, range_[2])
-	terrain.mesh = m
+		m.surface_set_material(0, entry[3])
+		node.mesh = m
+
+
+func _update_terrain(c: PackedFloat32Array) -> void:
+	if ground_mat == null:
+		return
+	var detail := 0.0 if int(c[59]) == 0 else 1.0
+	if detail != last_surface_detail:
+		last_surface_detail = detail
+		RenderingServer.global_shader_parameter_set("surface_detail", detail)
+	RenderingServer.global_shader_parameter_set("dry_season", clampf(c[38], 0.0, 1.0))
+	var seconds := c[54]
+	var cell_size := c[26]
+	var blade_limit := maxf(1.0, 24.0 + 24.0 * c[33])
+	for mat in [ground_mat, cover_mat, water_mat]:
+		mat.set_shader_parameter("seconds", seconds)
+		mat.set_shader_parameter("cell_size", cell_size)
+	for mat in [ground_mat, cover_mat]:
+		mat.set_shader_parameter("blade_limit", blade_limit)
+	cover_mesh.visible = c[33] > 0.0
 
 
 # --- Comparison pictures ------------------------------------------------------
@@ -651,15 +735,21 @@ func _shots() -> void:
 		if v.has("quality"):
 			host.set_quality(int(v.quality))
 			materials.clear()
+			for slot in slots.values():
+				slot.erase("mat")
+				slot.erase("base_mat")
+				slot.erase("start")
 		var settle := int(v.get("frames", 4))
+		var dt := 0.0 if v.get("freeze", false) else 1.0 / 60.0
 		for i in settle:
-			_step(1.0 / 60.0)
+			_step(dt)
 			await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
 		var path := dir.path_join("%s.png" % v.name)
 		img.save_png(path)
 		var s: PackedInt32Array = host.stats()
-		print("SHOT %s zig_draws=%d instances=%d godot_draws=%d primitives=%d" % [path, s[2], s[3],
+		print("SHOT %s adapter=\"%s\" zig_draws=%d zig_tris=%d instances=%d godot_draws=%d primitives=%d" % [path,
+			RenderingServer.get_video_adapter_name(), s[2], s[1], s[3],
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
