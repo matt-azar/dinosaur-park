@@ -475,6 +475,19 @@ pub const Scene = struct {
         return true;
     }
 
+    pub fn packProgress(self: *Scene, checked: usize, total: usize) !void {
+        const window = self.window orelse return;
+        sdl.SDL_PumpEvents();
+        if (sdl.SDL_HasEvent(sdl.SDL_EVENT_QUIT) or sdl.SDL_HasEvent(sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED)) return error.StartupClosed;
+        if (sdl.SDL_GetTicksNS() - self.lobby.clock.previous < 100 * std.time.ns_per_ms) return;
+        // fitWindow sleeps on minimized windows. Avoid adding that delay
+        // to every chunk while the game starts in the background.
+        if (sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_MINIMIZED != 0) return;
+        if (!(self.fitWindow(window) catch return error.StartupDisplayFailed)) return;
+        const fraction = @as(f32, @floatFromInt(checked)) / @as(f32, @floatFromInt(total));
+        title.loading(self, 0.08 + 0.8 * fraction, "Preparing the collection") catch return error.StartupDisplayFailed;
+    }
+
     fn choose(self: *Scene, window: *sdl.SDL_Window) !bool {
         var prev = sdl.SDL_GetTicksNS();
         while (self.lobby.pending == null) {
@@ -4593,8 +4606,9 @@ fn run(init: std.process.Init) !void {
     }
     if (!scene.ui.at_title) scene.lobby.pending = .{ .path = opts.file };
     const source = opts.models orelse init.environ_map.get("PARK_MODELS") orelse "none";
-    const models = if (std.mem.eql(u8, source, "none")) null else Library.open(init.gpa, init.io, source, &renderer) catch |err| blk: {
-        if (opts.mode == .shot_list) return err;
+    const models = if (std.mem.eql(u8, source, "none")) null else Library.openWithProgress(init.gpa, init.io, source, &renderer, if (opts.mode == .interactive) &scene else null) catch |err| blk: {
+        if (err == error.StartupClosed) return;
+        if (err == error.StartupDisplayFailed or opts.mode == .shot_list) return err;
         std.log.warn("model pack {s} ({s}), using stand-ins", .{ source, @errorName(err) });
         break :blk null;
     };

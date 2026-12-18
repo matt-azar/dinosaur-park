@@ -368,7 +368,11 @@ pub const Library = struct {
     const Leaf = struct { asset: *Asset, x: u16, z: u16, vertical: bool, shut: Mat, raised: Mat };
 
     pub fn open(a: Allocator, io: std.Io, path: Text, renderer: *gpu.Renderer) !*Library {
-        var store = try resources.Store.open(a, io, path);
+        return openWithProgress(a, io, path, renderer, null);
+    }
+
+    pub fn openWithProgress(a: Allocator, io: std.Io, path: Text, renderer: *gpu.Renderer, progress: anytype) !*Library {
+        var store = try resources.Store.openWithProgress(a, io, path, progress);
         errdefer store.deinit();
         const lib = try a.create(Library);
         errdefer a.destroy(lib);
@@ -445,6 +449,9 @@ pub const Library = struct {
         if (self.textures.get(name)) |tex| return tex;
         const entry = try (try self.files(name)).lookup(name);
         if (entry.kind != .image) return error.InvalidTexture;
+        // The first title dinosaur may need several large PNGs before the
+        // next frame. Leave queued input for the normal event loop.
+        if (@hasDecl(gpu.sdl, "SDL_PumpEvents")) gpu.sdl.SDL_PumpEvents();
         var raw = try png.decode(self.a, entry.data);
         defer raw.deinit(self.a);
         // Preserve the authored hide painting on desktop. Keep the browser

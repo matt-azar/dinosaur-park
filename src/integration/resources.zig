@@ -67,18 +67,39 @@ pub const Store = struct {
     entries: []const Entry,
 
     pub fn open(allocator: Allocator, io: std.Io, path: []const u8) !Store {
+        return openWithProgress(allocator, io, path, null);
+    }
+
+    pub fn openWithProgress(allocator: Allocator, io: std.Io, path: []const u8, progress: anytype) !Store {
         const bytes = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(max_bytes));
-        return initOwned(allocator, bytes);
+        return verifyOwned(allocator, bytes, progress);
     }
 
     /// Takes ownership on both success and failure.
     pub fn initOwned(allocator: Allocator, bytes: []u8) !Store {
+        return verifyOwned(allocator, bytes, null);
+    }
+
+    fn verifyOwned(allocator: Allocator, bytes: []u8, progress: anytype) !Store {
         errdefer allocator.free(bytes);
         if (bytes.len < header_bytes + Sha256.digest_length or bytes.len > max_bytes) return error.InvalidPackSize;
         if (!std.mem.eql(u8, bytes[0..magic.len], magic)) return error.UnknownPackVersion;
         const end = bytes.len - Sha256.digest_length;
         var actual: [Sha256.digest_length]u8 = undefined;
-        Sha256.hash(bytes[0..end], &actual, .{});
+        if (progress == null) {
+            Sha256.hash(bytes[0..end], &actual, .{});
+        } else {
+            // Bound the time between window updates even in unoptimized builds.
+            var hash = Sha256.init(.{});
+            var offset: usize = 0;
+            while (offset < end) {
+                const next = @min(end, offset + 512 * 1024);
+                hash.update(bytes[offset..next]);
+                offset = next;
+                try progress.?.packProgress(offset, end);
+            }
+            hash.final(&actual);
+        }
         if (!std.mem.eql(u8, &actual, bytes[end..])) return error.CorruptPack;
         var in = std.Io.Reader.fixed(bytes[magic.len..end]);
         const count = try in.takeInt(Count, .little);
@@ -141,4 +162,47 @@ pub const Store = struct {
 
 test {
     _ = @import("resource_test.zig");
+}
+
+test "interactive pack verification reports partial progress, preserves the digest and releases canceled reads" {
+    const t = std.testing;
+    const Probe = struct {
+        last: usize = 0,
+        calls: usize = 0,
+        cancel: bool = false,
+
+        pub fn packProgress(self: *@This(), checked: usize, total: usize) !void {
+            try t.expect(checked > self.last and checked <= total);
+            self.last = checked;
+            self.calls += 1;
+            if (self.cancel) return error.StartupClosed;
+        }
+    };
+    const size = 600000;
+    const end = header_bytes + entry_bytes + 1 + size;
+    const bytes = try t.allocator.alloc(u8, end + Sha256.digest_length);
+    defer t.allocator.free(bytes);
+    var w = std.Io.Writer.fixed(bytes);
+    try w.writeAll(magic);
+    try w.writeInt(Count, 1, .little);
+    try w.writeInt(NameLength, 1, .little);
+    try w.writeByte(@backingInt(Kind.binary));
+    try w.writeByte(0);
+    try w.writeInt(DataLength, size, .little);
+    try w.writeByte('a');
+    @memset(try w.writableSlice(size), 42);
+    Sha256.hash(bytes[0..end], bytes[end..][0..Sha256.digest_length], .{});
+
+    var probe = Probe{};
+    const progress: ?*Probe = &probe;
+    var store = try Store.verifyOwned(t.allocator, try t.allocator.dupe(u8, bytes), progress);
+    defer store.deinit();
+    try t.expect(probe.calls > 1 and probe.last == end);
+    try t.expectEqual(size, (try store.get("a", .binary)).len);
+    probe = .{ .cancel = true };
+    try t.expectError(error.StartupClosed, Store.verifyOwned(t.allocator, try t.allocator.dupe(u8, bytes), progress));
+    try t.expect(probe.last < end);
+    probe = .{};
+    bytes[end - 1] ^= 1;
+    try t.expectError(error.CorruptPack, Store.verifyOwned(t.allocator, try t.allocator.dupe(u8, bytes), progress));
 }

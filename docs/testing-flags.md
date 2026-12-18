@@ -50,6 +50,8 @@ For a downgrade rehearsal, work on copies. Keep the older executable and its com
 
 ## Viewer
 
+To check desktop startup with the full model pack, run `./play --debug --title --inputbot='0.3:mark;1:quit'` in the isolated profile. During “Preparing the collection” the window should stay responsive and the progress indicator should advance. The viewer checks the same SHA-256 digest in 512 KiB chunks, pumps window events between chunks and refreshes the loading screen at most ten times per second. On Wayland, prefix the command with `WAYLAND_DEBUG=client` and filter stderr for `xdg_wm_base` ping and pong pairs. Run `zig test src/integration/resources.zig` to check cancellation and corrupt input.
+
 Use the same isolated environment. `./play` opens the title. To exercise a saved park and take a repeatable picture, run
 
 ```bash
