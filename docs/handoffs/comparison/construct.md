@@ -1,0 +1,31 @@
+# Building and shaping a park
+
+## Island survey
+
+The [survey table](../../../tests/fixtures/comparison/islands.csv) compares Godot 0.3.1 at `0ac406c5` with Dinosaur Park 0.4.0-beta.1 at `c6431052`. Each row comes from a playable island. The survey covers 128, 192, 256 and 384 cells, each with seeds 7, 1234 and 1235. The menus show widths of 256, 384, 512 and 768 m. The numerical seed selects different worlds in the two generators. Compare the distributions across seeds.
+
+The two programs sample the actual terrain query at a grid of vertices five cells apart. All 24 maps returned the stored height there. For every map the reader also independently flooded the ocean, checked all four borders for a continuous submerged rim, checked the landing for dry ground and compared the flood to the game's sea flags. No disagreements. The landing column is the row of the starting tile. The peak is the highest vertex. The lower and upper deciles use the mean corner height on land. A gentle tile has at most 0.6 m between its four corners. A cliff exceeds 2.5 m. These are measures of relief, not placement rules.
+
+Across all twelve maps each, the old and new engines produced 474,930 and 498,478 dry tiles, with 285,654 and 305,752 gentle tiles. The newer generator raised the average upper decile from 12.81 m to 30.22 m while narrowing the peak range from 6.53–57 m to 46.67–54.40 m. Freshwater fell from 27,109 to 13,418 tiles despite every new map having a pond.
+
+The old and new forests contained 53,408 and 62,004 trees. For each tree the survey counts other trees in its five-by-five neighborhood. The means across the twelve maps were 6.97 and 8.73. Unobstructed five-by-five patches of dry land increased from 148,149 to 154,817 despite the addition of 4,454 rocks. There were 675 and 763 giants. Godot's direct map writes left 28 pairs of giants within two cells of each other along both axes. The standalone generator updates spacing during the pass and had zero such pairs.
+
+## Reproduce the survey
+
+Use an imported Godot checkout with its compiled extension for `reference` and an empty scratch directory for `out`. The intermediate dumps use identical little-endian height and tag records in both engines.
+
+```sh
+set -eu
+python3 tools/comparison/probe.py tools/comparison/island.zig "$out/island" -O ReleaseSmall
+for n in 128 192 256 384; do
+  for seed in 7 1234 1235; do
+    old="$out/old-$n-$seed"
+    new="$out/new-$n-$seed"
+    PARK_SURVEY_PATH="$old.bin" python3 tools/comparison/reference.py "$reference" \
+      --probe tools/comparison/island.gd --method _brush_test --marker 'ISLAND PASS' \
+      --timeout 90 -- --brushtest --cells="$n" --seed="$seed" --speed=0 > "$old.log" 2>&1
+    "$out/island" "$seed" "$n" "$new.bin" > "$new.log" 2>&1
+  done
+done
+uv run --with numpy python tools/comparison/island.py "$out" > "$out/metrics.csv"
+```
