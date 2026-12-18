@@ -192,7 +192,7 @@ It also saves a picture of the interface alone: the 3D world hidden and a flat g
 
 **5. Known and accepted lists** (`tests/fixtures/uidiff/`), as in the key comparison: `DIFF` fails, `FIXED` means a `known.tsv` line no longer differs (remove it), `STALE` names a view no longer recorded, `UNSTABLE` lines (different between two 0.3.1 recordings) are skipped. `known.tsv` holds open differences with a note. `accepted.tsv` holds only what Matt approved, each line naming its `docs/engine-changes.md` entry: the 0.4.0-only features listed above appear as EXTRA elements in their views, and the three approved key behaviors' hints.
 
-**6. Matt's notes check the tool first.** Each of his manual notes becomes a `known.tsv` line, citing the note. Before the tool is trusted, every one of them must come out as a DIFF line. A note the tool misses names a field or a view the recorders lack, and it gets added. Then the tool finds the rest, and Matt reviews results instead of hunting for them. **Where his notes live: not found yet.** They are not on dev (docs, handoffs, item files, commit messages since 2026-12-16) or in the project files (the uploads are patches, pictures and a thread export). Matt is asked for them.
+**6. Past fixes check the tool first.** Matt keeps no notes file (23:08 UTC): he fed the discrepancies he found to agents one at a time, and those are fixed, but they are only a small part. So the check uses dev's history: replay the recorders on the revisions just before those interface fixes. Each fixed discrepancy must come out as a DIFF line there and be gone after the fix. A fix the tool misses names a field or a view the recorders lack, and it gets added. Then the tool finds the rest, and Matt reviews results instead of hunting for them.
 
 **7. Pictures for review** (`tools/uidiff/sheet.py`, outside the test). One page per window in project files `ui-diff/<date>/`: 0.3.1 and Zig side by side, a pixel difference image, both sets of boxes outlined over each other (0.3.1 green, Zig magenta), and a crop pair at 3x for each DIFF line, largest first. In the Zig viewer and browser the text is the baked atlas, so text pixels differ a little by design. The numbers gate, the pictures are for Matt's eye. Through the Godot host the text is Godot's, as in 0.3.1.
 
@@ -228,7 +228,7 @@ Settled in the Claude project's main channel. The list he answered had six items
 9. **Keep the standalone Zig viewer on `dev`:** The standalone Zig engine is a long-term project, so do not retire or delete `src/view.zig`, `src/viewer/`, or the SDL GPU backend at M5. Keep it compiling on `dev` as a secondary native frontend while Godot is the primary 0.5.0 desktop frontend.
 10. **Keep `shipping/godot` frozen at `0ac406c5`:** Leave it in place as the frozen 0.3.1 GDScript reference (never push 0.5.0 commits there).
 11. **Tags created and pushed:** `v0.3.0` (`4ab3e652`), `v0.3.1` (`0ac406c5`) and `v0.4.0-beta.1` (`b792b853`).
-12. **Interface (23:01 UTC):** keep the Zig interface and bring it to 0.3.1's look (option 2), found systematically rather than by his manual notes. See [Interface comparison](#interface-comparison).
+12. **Interface (23:01 UTC):** keep the Zig interface and bring it to 0.3.1's look (option 2), found systematically rather than by him one discrepancy at a time. See [Interface comparison](#interface-comparison).
 
 ## Decisions for Matt (as first proposed)
 
@@ -313,5 +313,5 @@ sed -n 1,30p src/web/gpu.zig                                                    
 
 1. M0 is complete on `dev` and folded into [standalone-roadmap.md](../standalone-roadmap.md) (tags pushed, `godot-showcase-trial` merged, version set to `0.5.0-dev`, items `77, 84, 97, 100, 119, 148, 149` paused, docs updated).
 2. Finish M1 on `dev` (see [godot-trial.md](godot-trial.md)) and report screenshots and laptop timings to Matt.
-3. Build the [interface comparison](#interface-comparison) (MU) once Matt says where his manual interface notes are, then fix what it finds.
+3. Build the [interface comparison](#interface-comparison) (MU, in its own thread), then fix what it finds.
 4. Confirm the G6 simulation release bar with Matt, proceed through M2–M7, and delete this handoff when 0.5.0 ships.
