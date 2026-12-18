@@ -32,7 +32,20 @@
     "tools/comparison/",
     "docs/engine-changes.md",
     "docs/parity-results.md",
-    "docs/handoffs/comparison/"
+    "docs/handoffs/comparison/",
+    "src/presentation/story.zig",
+    "src/game/player/conversation.zig",
+    "src/ui/management/paleo.zig",
+    "src/game/progression/",
+    "src/presentation/animation/dino_rig.zig",
+    "src/ui/management/animal_card.zig",
+    "src/ui/management/hatchery.zig",
+    "src/presentation/wild_splash.zig",
+    "src/game/simulation/simulation.zig",
+    "src/tests/audio_test.zig",
+    "src/ui/management/camp_gear.zig",
+    "src/presentation/gear_model.zig",
+    "src/saves/format.zig"
   ],
   "risk": "graphics"
 }
