@@ -178,7 +178,8 @@
     "tools/models.sh",
     "src/tests/construct_comparison_test.zig",
     "src/ui/hud/ruler.zig",
-    "src/presentation/chase.zig"
+    "src/presentation/chase.zig",
+    "src/game/player/owner_chase.zig"
   ],
   "risk": "graphics",
   "next": "Finish remaining field and herd variants, construction controls, title returns, audio and host comparisons. Recheck the twelve journeys at the integrated build.",
