@@ -6,6 +6,7 @@ const Data = catalog.Data;
 const Building = catalog.Building;
 const Kind = @import("content").building.Kind;
 const venue = @import("venue_design.zig");
+const codec = @import("../visitors/visitor_codec.zig");
 const Allocator = std.mem.Allocator;
 const HZ = @import("../../integration/clock.zig").HZ;
 
@@ -89,6 +90,11 @@ pub fn typeIndex(data: *const Data, id: []const u8) !u16 {
     return error.UnknownBuilding;
 }
 
+// The codec writes each integer separately, including the Site rotation
+// byte. An absent egg target uses two sentinel coordinates on disk.
+const lot_fields = .{ "id", "kind", "site", "started", "ready", "pair" };
+const EggPayload = struct { species: u16, target: Target, due: u64 };
+
 pub const Table = struct {
     rows: std.ArrayList(Entry) = .empty,
     next_id: u32 = 1,
@@ -168,24 +174,17 @@ pub const Table = struct {
         try w.writeByte(@intFromBool(self.open));
         try w.writeInt(u16, @intCast(self.rows.items.len), .little);
         for (self.rows.items) |e| {
-            try w.writeInt(u32, e.id, .little);
-            try w.writeInt(u16, e.kind, .little);
-            try w.writeInt(u16, e.site.x, .little);
-            try w.writeInt(u16, e.site.z, .little);
-            try w.writeByte(e.site.rotation);
-            try w.writeInt(u64, e.started, .little);
-            try w.writeInt(u64, e.ready, .little);
-            try w.writeInt(u32, e.pair, .little);
+            inline for (lot_fields) |field| try codec.put(w, @field(e, field));
             var used: u8 = 0;
             while (used < e.eggs.len and e.eggs[used] != null) used += 1;
             try w.writeByte(used);
             for (e.eggs[0..used]) |slot| {
                 const egg = slot.?;
-                const spot = egg.target orelse Target{ .x = no_target, .z = no_target };
-                try w.writeInt(u16, egg.species, .little);
-                try w.writeInt(u16, spot.x, .little);
-                try w.writeInt(u16, spot.z, .little);
-                try w.writeInt(u64, egg.due, .little);
+                try codec.put(w, EggPayload{
+                    .species = egg.species,
+                    .target = egg.target orelse .{ .x = no_target, .z = no_target },
+                    .due = egg.due,
+                });
             }
         }
         var kinds: u16 = 0;
@@ -206,7 +205,7 @@ pub const Table = struct {
             try w.writeInt(u16, journeys, .little);
             for (self.rows.items) |e| if (e.flight) |f| {
                 try w.writeInt(u32, e.id, .little);
-                try @import("../visitors/visitor_codec.zig").put(w, f);
+                try codec.put(w, f);
             };
         }
         var disabled: u16 = 0;
@@ -254,14 +253,8 @@ pub const Table = struct {
         var last: u32 = 0;
         var seen: [512]bool = @splat(false);
         for (0..len) |_| {
-            var e = Entry{
-                .id = try in.takeInt(u32, .little),
-                .kind = try in.takeInt(u16, .little),
-                .site = .{ .x = try in.takeInt(u16, .little), .z = try in.takeInt(u16, .little), .rotation = try in.takeByte() },
-                .started = try in.takeInt(u64, .little),
-                .ready = try in.takeInt(u64, .little),
-                .pair = try in.takeInt(u32, .little),
-            };
+            var e = std.mem.zeroInit(Entry, .{});
+            inline for (lot_fields) |field| @field(e, field) = try codec.take(@FieldType(Entry, field), &in);
             if (e.id <= last or e.id >= result.next_id or e.kind >= data.buildings.len or
                 e.site.rotation >= 4 or e.started > now or e.ready > std.math.maxInt(i64)) return error.InvalidBuilding;
             const b = e.definition(data);
@@ -279,16 +272,14 @@ pub const Table = struct {
             if (used > e.eggs.len) return error.InvalidEgg;
             var earliest = e.ready + incubation(data);
             for (e.eggs[0..used]) |*slot| {
-                const species = try in.takeInt(u16, .little);
-                const x = try in.takeInt(u16, .little);
-                const z = try in.takeInt(u16, .little);
-                const due = try in.takeInt(u64, .little);
-                const deferred = x == no_target and z == no_target;
-                if (b.kind != .hatchery or e.ready > now or (!deferred and (x >= n or z >= n)) or species >= data.species.len or
-                    due <= now or due > std.math.maxInt(i64) or due - now > incubation(data) or due < earliest)
+                const egg = try codec.take(EggPayload, &in);
+                const spot = egg.target;
+                const deferred = spot.x == no_target and spot.z == no_target;
+                if (b.kind != .hatchery or e.ready > now or (!deferred and (spot.x >= n or spot.z >= n)) or egg.species >= data.species.len or
+                    egg.due <= now or egg.due > std.math.maxInt(i64) or egg.due - now > incubation(data) or egg.due < earliest)
                     return error.InvalidEgg;
-                slot.* = .{ .species = species, .target = if (deferred) null else .{ .x = x, .z = z }, .due = due };
-                earliest = due;
+                slot.* = .{ .species = egg.species, .target = if (deferred) null else spot, .due = egg.due };
+                earliest = egg.due;
             }
             result.rows.appendAssumeCapacity(e);
             last = e.id;
@@ -315,7 +306,7 @@ pub const Table = struct {
                 const id = try in.takeInt(u32, .little);
                 const e = &result.rows.items[result.index(id) orelse return error.InvalidFlight];
                 const balloon = e.definition(data).balloon orelse return error.InvalidFlight;
-                const f = try @import("../visitors/visitor_codec.zig").take(@import("../visitors/attractions.zig").Flight, &in);
+                const f = try codec.take(@import("../visitors/attractions.zig").Flight, &in);
                 if (id <= last or e.ready > now or f.start < e.ready + 8 * HZ) return error.InvalidFlight;
                 try f.validate(now, balloon.altitude);
                 e.flight = f;
@@ -387,17 +378,25 @@ test "stable IDs, rotated footprint, timed construction and incubation survive g
     try t.expectEqual(2, try table.add(t.allocator, data, shop, .{ .x = 17, .z = 30, .rotation = 1 }, 0));
     try t.expectEqual(2, table.at(data, 18, 32).?);
     try t.expectEqual(null, table.at(data, 19, 31));
-    try t.expectEqual(3, try table.add(t.allocator, data, lab, .{ .x = 11, .z = 30 }, 0));
+    try t.expectEqual(3, try table.add(t.allocator, data, lab, .{ .x = 11, .z = 30, .rotation = 2 }, 0));
     _ = table.rows.orderedRemove(1);
     const now = 100;
     const due = now + incubation(data);
-    table.rows.items[1].eggs[0] = .{ .species = 0, .target = .{ .x = 25, .z = 25 }, .due = due };
+    table.rows.items[1].eggs[0] = .{ .species = 3, .target = .{ .x = 25, .z = 23 }, .due = due };
+    table.rows.items[1].eggs[1] = .{ .species = 1, .target = null, .due = due };
     table.reschedule(now);
     try t.expectEqual(due, table.next_due);
     var out = std.Io.Writer.Allocating.init(t.allocator);
     defer out.deinit();
     try table.writeState(&out.writer);
     const bytes = out.written();
+    // Original writer: two lots with a gap, rotated site and both egg forms.
+    const hex = "04000000000200" ++
+        "010000003700060020000000000000000000002d000000000000000000000000" ++
+        "0300000020000b001e000200000000000000001e000000000000000000000002" ++
+        "03001900170026020000000000000100ffffffff2602000000000000";
+    var expected: [hex.len / 2]u8 = undefined;
+    try t.expectEqualSlices(u8, try std.fmt.hexToBytes(&expected, hex), bytes);
     var loaded = try Table.restore(t.allocator, data, bytes, now, 128);
     defer loaded.deinit(t.allocator);
     try t.expectEqualSlices(Entry, table.rows.items, loaded.rows.items);
@@ -413,6 +412,20 @@ test "stable IDs, rotated footprint, timed construction and incubation survive g
             return error.TruncatedAccepted;
         } else |_| {}
     }
+    bytes[17] = 4; // rotation
+    try t.expectError(error.InvalidBuilding, Table.restore(t.allocator, data, bytes, now, 128));
+    bytes[17] = 0;
+    bytes[18] = now + 1; // future construction
+    try t.expectError(error.InvalidBuilding, Table.restore(t.allocator, data, bytes, now, 128));
+    bytes[18] = 0;
+    bytes[bytes.len - 1] = 0x80; // due beyond the tick limit
+    try t.expectError(error.InvalidEgg, Table.restore(t.allocator, data, bytes, now, 128));
+    bytes[bytes.len - 1] = 0;
+    bytes[34] = 2; // removed lot, validated when projecting the restored table
+    var missing = try Table.restore(t.allocator, data, bytes, now, 128);
+    defer missing.deinit(t.allocator);
+    try t.expectError(error.InvalidDomePair, @import("dome.zig").validate(&missing, data, missing.get(1).?));
+    bytes[34] = 0;
     bytes[4] = 1;
     try t.expectError(error.InvalidBuildingTable, Table.restore(t.allocator, data, bytes, now, 128));
     bytes[4] = 0;
