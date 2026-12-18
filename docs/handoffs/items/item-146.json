@@ -17,9 +17,9 @@
     "tools/standalone/pacing/truck_clearance.zig"
   ],
   "risk": "simulation",
-  "next": "Review performance and correctness evidence at the integrated commit.",
+  "next": "Finish matched viewer trials, document findings and review at final revision.",
   "checkpoint": {
-    "revision": "05a190bc34bbd59a7c8389ef984d175a09a21744",
-    "checks": "Four modes agreed across 46 maintenance calls on 21,600 ticks. Clean native control, LLVM 32 timing replays, fresh matrix and native replay checks at 05a190bc agree on short final state. Built Low viewer. Personal game active, deferring isolated GPU check."
+    "revision": "93cd6d73a8662db7ff1dc1e53c26c14ff03ce629",
+    "checks": "Initial review confirmed results. Repeated 32 headless comparisons after the GPU became free. One- and four-worker replays agree. CLI restart in flight with a worker change produces byte-identical saves."
   }
 }

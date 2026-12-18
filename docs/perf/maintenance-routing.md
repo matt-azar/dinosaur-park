@@ -2,7 +2,7 @@
 
 Dinosaur Park v0.4.0-beta.1, dev, December 18, 2026. Intel Core i7-10510U with Intel UHD Graphics (CML GT2).
 
-**Keep the full-precision planner in `0b54e3e4`.** The four maintenance searches together cost 12.72 ms instead of 52.44 ms in the median replay, a 75.7% reduction. Halving or cutting the sampling frequency to a third saved only 0.34 or 0.70 ms more across those four events, while admitting some moves the original planner rejects. This is a fix for occasional CPU spikes. The test cannot establish an improvement in displayed FPS.
+**Keep the full-precision planner in `0b54e3e4`.** After the other game closed, the four maintenance searches together took 6.37 ms instead of 30.13 ms in the median replay, a 78.9% reduction. Neither coarser sampling interval was consistently faster. Both admitted some moves the original planner rejects.
 
 ## Time spent on the CPU
 
@@ -10,16 +10,16 @@ Each entry is the median wall time in milliseconds of eight one-worker replays w
 
 | Tick and event | States | Old | Exact, 0.4 m | Trial, 0.8 m | Trial, 1.2 m |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 90,330 dispatch | 2,550 | 16.060 | 3.807 | 3.800 | 3.387 |
-| 90,681 return | 1,473 | 8.614 | 2.191 | 2.117 | 2.131 |
-| 91,200 dispatch | 3,114 | 19.913 | 4.468 | 4.310 | 4.386 |
-| 91,231 return | 1,435 | 8.027 | 2.190 | 1.983 | 2.070 |
-| All four searches | | 52.436 | 12.721 | 12.382 | 12.025 |
-| Slowest whole simulation tick | | 21.462 | 6.107 | 6.005 | 5.872 |
+| 90,330 dispatch | 2,550 | 9.081 | 1.968 | 1.758 | 1.942 |
+| 90,681 return | 1,473 | 4.667 | 1.179 | 1.239 | 1.302 |
+| 91,200 dispatch | 3,114 | 11.503 | 2.142 | 2.452 | 2.424 |
+| 91,231 return | 1,435 | 4.513 | 0.999 | 1.185 | 1.149 |
+| All four searches | | 30.129 | 6.365 | 7.095 | 7.031 |
+| Slowest whole simulation tick | | 12.410 | 2.892 | 3.340 | 3.442 |
 
-The old solver took 49.82–53.84 ms in total across each replay. Exact took 11.92–13.78 ms. Coarser sampling did not consistently beat exact in all eight blocks. Four searches represent only 0.28% of the 1,450 ticks. The median of each run's p99 tick time moved only from 2.33 to 2.25 ms. Simulation ticks include the probe's output. These are neither GPU nor presentation times.
+The old solver took 24.55–45.96 ms in total per replay. Exact took 5.67–9.01 ms. The ranges for the three optimized variants overlapped. The 0.8 m and 1.2 m trials beat exact in four and three of eight blocks respectively. Four searches represent only 0.28% of 1,450 ticks. The median p99 tick time moved from 1.33 to 1.13 ms. Simulation tick times include the probe's output.
 
-The 32 replays used two balanced four-block sequences in reverse order, with one run of every mode per block. Compilation finished before measurement. A separate interactive game remained open. Its i915 render counter advanced at 86.4% of wall time across the surrounding 39.1 seconds. CPU and integrated graphics share resources, so use these as matched results under load. The comparison viewer built successfully, but a concurrent GPU benchmark would compete with the active game. No fresh, isolated live frame rate is reported.
+These 32 replays used a balanced four-block sequence followed by its reverse, with one run of every mode per block. A separate 32-replay comparison used the same ordering with another interactive game open. Its i915 render counter advanced at 86.4% of wall time across the surrounding 39.1 seconds. Under that load the median total fell from 52.436 to 12.721 ms, saving 75.7%. The two coarser planners took 12.382 and 12.025 ms. The median maximum tick fell from 21.462 to 6.107 ms with exact. CPU and integrated graphics share resources, so keep these workloads separate.
 
 ## What changed
 
@@ -31,11 +31,13 @@ The main comparisons use the game at `d54316e0` unless specified. The comparison
 
 ## Does a faster search choose the same route?
 
-The Stage 5 Showcase checkpoint loads at tick 90,226 with 212 guests, 65 staff and 13 vehicles. After two warm-up ticks the 1,450-tick replay contains two dispatches and two garage returns. A clean build and three separately instrumented controls finished at tick 91,678 with SHA-256 prefix `15e073668e83ba9f`.
+The Stage 5 Showcase checkpoint loads at tick 90,226 with 212 guests, 65 staff and 13 vehicles. After two warm-up ticks the 1,450-tick replay contains two dispatch searches and two garage return searches confirmed by the dispatcher trace. A clean build and three separately instrumented controls finished at tick 91,678 with SHA-256 prefix `15e073668e83ba9f`.
 
-A longer replay compared **46 maintenance searches per solver** over 21,600 simulation ticks with one worker. All 25 dispatches and 21 returns succeeded. Eight searches expanded the entire 4,096-state budget. The timing probe recorded the tick, goal, trip direction, success, parking cell, expanded states, number of path cells and SHA-256 hash of all path cells in order. All four modes agreed on every field and ended at tick 111,828 with digest `4950bdf0a68f2667b79e0cc3ea11169653a758140ed3d5f3d69020a3c5abd6f6`. Use this longer run for correctness only because other builds were active. The [separate dellpc check](../handoffs/comparison/staff-emergency.md#showcase-maintenance-route-cost) used a different simulation revision.
+A longer replay compared **46 maintenance searches per solver** over 21,600 simulation ticks with one worker. Each of the 25 outbound and 21 homebound searches found a route. These counts can include reroutes and do not measure completed trips. Eight searches expanded the entire 4,096-state budget. The timing probe recorded the tick, goal, trip direction, success, parking cell, expanded states, number of path cells and SHA-256 hash of all path cells in order. All four modes agreed on every field and ended at tick 111,828 with digest `4950bdf0a68f2667b79e0cc3ea11169653a758140ed3d5f3d69020a3c5abd6f6`. Use this longer run for correctness only because other builds were active. The [separate dellpc check](../handoffs/comparison/staff-emergency.md#showcase-maintenance-route-cost) used a different simulation revision.
 
-A second correctness check on integrated dev at `05a190bc` repeated the matrix and the four native-backend short replays after further parity and guest routing changes. The results matched, including the digest at tick 91,678. All 32 timed replays also matched that digest.
+A second correctness check on integrated dev at `05a190bc` repeated the matrix and the four native-backend short replays after further parity and guest routing changes. The results matched, including the digest at tick 91,678. All 64 timed replays and another four replays with four workers matched that digest and the four route records.
+
+A separate native CLI test saved at tick 90,376 between the first dispatch search and the first return search. Restarting with four workers produced byte-identical final saves at tick 91,678 for both the old and the exact planners, also identical to uninterrupted one-worker runs (file SHA-256 prefix `947d956db1cb7cfa`). The CLI keeps the save's game speed. The benchmark sets 4× speed, so compare digests within each test.
 
 ## How much accuracy would we lose?
 
@@ -86,7 +88,7 @@ python3 "$p/trucks.py" "$out/runs" --check
 
 Compare the clean control digest with the replay digest. The control uses Zig's native backend and is for correctness only. The comparison command rejects inconsistent route records or final digests, including changed parking choices and expansion counts. If a new checkpoint yields different paths for a coarse planner, inspect the individual logs before comparing timings. The [clearance test](../../tools/standalone/pacing/truck_clearance.zig) fails on any disagreement between full-precision cached and uncached results. Coarse variants are diagnostic.
 
-For an isolated follow-up, the [live probe](mjapc-pacing.md#reproduce) requires SDL3 and Wayland. Run on an idle GPU. The runner takes the lock and isolates player settings. Keep each solver in its own group when pooling results.
+The [live probe](mjapc-pacing.md#reproduce) requires SDL3 and Wayland. Run on an idle GPU. The runner takes the lock and isolates player settings. Keep each solver in its own group when pooling results.
 
 ```bash
 for run in old1 exact1 exact2 old2; do
@@ -109,4 +111,23 @@ for mode in old exact double triple; do
         >"$out/long/$mode.log" 2>&1 || exit 1
 done
 python3 "$p/trucks.py" "$out/long" --check
+```
+
+To exercise save and reload across a worker-count change, build the instrumented CLI in the same disposable snapshot.
+
+```bash
+(
+    cd "$out/src"
+    zig build-exe -O ReleaseFast -fno-llvm --dep park --dep content \
+        -Mroot=src/main.zig -Mpark=src/kernels/standalone.zig \
+        -Mcontent=data/root.zig -femit-bin="$out/park"
+)
+for mode in old exact; do
+    TRUCK_MODE=$mode "$out/park" run "$save" 1452 --threads 1 --save "$out/$mode-full.save"
+    TRUCK_MODE=$mode "$out/park" run "$save" 150 --threads 1 --save "$out/$mode-mid.save"
+    TRUCK_MODE=$mode "$out/park" run "$out/$mode-mid.save" 1302 --threads 4 --save "$out/$mode-resume.save"
+    cmp "$out/$mode-full.save" "$out/$mode-resume.save"
+done
+cmp "$out/old-mid.save" "$out/exact-mid.save"
+cmp "$out/old-full.save" "$out/exact-full.save"
 ```

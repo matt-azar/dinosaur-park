@@ -120,10 +120,11 @@ def prepare(dest, revision):
         'pub const truck_probe = @import("truck_probe.zig");\n'
         'pub fn main(init: @import("std").process.Init) !void {\n'
         '    truck_probe.init(init);\n    try @import("tests/benchmark.zig").main(init);\n}\n')
-    view = dest / "src/view.zig"
     main = "pub fn main(init: std.process.Init) u8 {"
-    view.write_text(replace(view.read_text(), main, 'pub const truck_probe = @import("truck_probe.zig");\n'
-                            + main + "\n    truck_probe.init(init);"))
+    for name in ("view.zig", "main.zig"):
+        entry = dest / "src" / name
+        entry.write_text(replace(entry.read_text(), main, 'pub const truck_probe = @import("truck_probe.zig");\n'
+                                 + main + "\n    truck_probe.init(init);"))
 
 
 def replay(dest, exe, save):
@@ -174,7 +175,7 @@ def check(dest):
     print("Median search time in ms")
     print("tick leg expanded", *MODES)
     for i, event in enumerate(reference[0]):
-        leg = "return" if event["home"] == "true" else "dispatch"
+        leg = "homebound" if event["home"] == "true" else "outbound"
         print(event["tick"], leg, event["expanded"],
               *(f"{median(row[i] for row in runs):.3f}" for runs in samples.values()))
     print("Median sum per replay", *(f"{median(map(sum, runs)):.3f}" for runs in samples.values()))
