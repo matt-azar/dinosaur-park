@@ -4,7 +4,7 @@ Status: open
 
 ## Hardware coordination
 
-For [dellpc host-frames](comparison/frame-cost.md) and mjapc when authorized, please start baselines now. Use the [live population fixture writer](../perf/standalone.md#live-populations) once on 6289f05e (or reuse an existing pair). Preserve the exact same saves and full models.dp across runs. Keep each revision's own embedded scenery lists. Start with the **1,104-dinosaur reserve overview**, then reserve walk, park overview and park walk. Use the built-in cameras without overrides. Use a separate process per route, isolated profile, normal GPU lock, real foreground window, ReleaseFast. Compare e3364627, 6289f05e and the graphics candidate to follow. Prioritize High, then Ultra on dellpc. Use Low on mjapc. A single pass each is helpful, then repeat in reverse order where possible.
+For [dellpc host-frames](comparison/frame-cost.md) and mjapc when authorized, **the full hardware candidate is 845ace43**. Please include it now. Use the [live population fixture writer](../perf/standalone.md#live-populations) once on 6289f05e (or reuse an existing pair). Preserve the exact same saves and full models.dp across runs. Keep each revision's own embedded scenery lists. Start with the **1,104-dinosaur reserve overview**, then reserve walk, park overview and park walk. Use the built-in cameras without overrides. Use a separate process per route, isolated profile, normal GPU lock, real foreground window, ReleaseFast. Compare e3364627, 6289f05e and 845ace43. If needed adbba72f isolates the palette and shadow stage without the unrolled filter. Prioritize High, then Ultra on dellpc. Use Low on mjapc. A single pass each is helpful, then repeat in reverse order where possible.
 
 ```sh
 timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
@@ -19,6 +19,8 @@ Please publish the GPU, actual window, present mode, hashes, FPS including final
 
 - Started on Dinosaur Park v0.4.0-beta.1+g6289f05e, Zig 0.17.1. Requested GPU runs in items 148 and 149.
 - a9f7edcd caches four-neighbor searches. The visitor graph owns lifetime and invalidation. The shared visitor_path hook preserves item-142's guest and staff behavior under rule 13.
+
+- c82bddb8 includes cache tests in the standard build. adbba72f packs the desktop skin palette and removes unused shadow outputs. 845ace43 keeps the nine weighted taps and removes dynamic indexing. The shared model and shader hooks leave the weather, tree movement and tint work with item-142. The renderer test now checks the existing 176-byte camera and lamp offset on both vertex stages.
 
 ## Measured
 
@@ -37,6 +39,8 @@ This cloud host has no graphics device. Use software Vulkan for frame equality a
 - `zig test src/kernels/route_cache.zig` and 83 focused Zig tests passed, including every reachable path on a network with ties, a staff interruption and edits.
 - On both saves the uncached 960-tick one-worker run matched a cached four-worker 480-tick run resumed for 480 ticks with one worker, byte for byte. Commands used the `run SAVE TICKS --threads N --stats --save FILE` simulator interface.
 
+- `node tests/web_renderer.mjs SDK`, SPIR-V validation, Metal generation and binding checks, GLSL ES color and shadow links and Wasm type-check passed. The separate palette test is in the viewer tests. Software Vulkan High overview already matches 6289f05e byte for byte with all three graphics changes.
+
 ## Left
 
-Publish the graphics revision, compare frames, finish timings and obtain independent review.
+Compare remaining frames, finish timings and obtain independent review.

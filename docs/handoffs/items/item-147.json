@@ -21,9 +21,9 @@
     "tools/standalone/pacing/test_frames.py"
   ],
   "risk": "graphics",
-  "next": "dellpc and mjapc see item-147.md for exact paired route commands. Graphics validation in progress.",
+  "next": "dellpc and mjapc please run 845ace43 now, see item-147.md. Complete replay, cross-preset frames, timings and review.",
   "checkpoint": {
-    "revision": "a9f7edcdcefa967f16493bd6b06763e0e8bb0a17",
-    "checks": "83 focused tests and two cache tests. Park and reserve 960-tick saves identical across restart and worker switches."
+    "revision": "845ace43f083a834e54e70f79f6fa4102d910459",
+    "checks": "Palette packing, 14 kernel tests, SPIR-V checks, Metal generation, WebGL links and High frame equality."
   }
 }
