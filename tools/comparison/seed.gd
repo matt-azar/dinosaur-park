@@ -21,5 +21,23 @@
 			push_error("Out of bounds")
 			get_tree().quit()
 			return
+	# The earlier requests can already be on the worker when we change
+	# both controls. Wait for the last one, then check the painted relief.
+	for i: int in 3:
+		Settings.set_value("map_size", 2-i)
+		_set_seed(142729+i)
+	while _preview.busy:
+		await get_tree().process_frame
+	assert(_preview._result_seed == 142731 and _preview._result_cells == 128)
+	var generated := Terrain.new()
+	generated.generate(128,142731)
+	assert(_preview._result == generated.heights)
+	var pixels := _preview.texture
+	assert(pixels != null and pixels.get_width()==128 and pixels.get_height()==128)
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update(_preview._result.to_byte_array())
+	print("PROBE PREVIEW vertices=",_preview._result.size()," pixels=",pixels.get_width()*pixels.get_height()," heights=",digest.finish().hex_encode())
+	generated.free()
 	print("SEED PROBE PASS")
 	get_tree().quit()
