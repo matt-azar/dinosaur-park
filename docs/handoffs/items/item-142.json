@@ -160,7 +160,8 @@
     "src/tests/weather_view_test.zig",
     "src/presentation/storm_light.zig",
     "src/presentation/animation/owner_rig.zig",
-    "src/model_test.zig"
+    "src/model_test.zig",
+    "src/presentation/animal_world.zig"
   ],
   "risk": "graphics",
   "next": "Close remaining lead cases, verify challenge and staff journeys and compare fixed cameras, effects, audio and soak behavior",
