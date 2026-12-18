@@ -78,6 +78,8 @@ pub const Simulation = struct {
     buildings: Buildings = .{},
     advisers: @import("../advisers/advisers.zig").State = .{},
     owner: @import("../player/owner.zig").State = .{},
+    // Cosmetic dirt, independent of saves and gameplay state.
+    clothing: @import("../player/owner.zig").Clothing = .{},
     // Render interpolation only. A restored vehicle starts at its saved pose.
     previous_vehicle: ?@import("../player/owner_ride.zig").Pose = null,
     suspension: @import("../player/owner_suspension.zig").Suspension = .{},

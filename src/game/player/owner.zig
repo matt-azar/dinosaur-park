@@ -364,6 +364,21 @@ fn stride(p: *State, d: f64) void {
     if (p.swimming) p.swum += d else p.walked += d;
 }
 
+// OwnerBody.update used the same crawl blend as the rig. Sample it
+// even in first person so changing camera cannot clean the clothes.
+pub const Clothing = struct {
+    mud: f64 = 0,
+    prone: f64 = 0,
+
+    fn update(c: *Clothing, p: *const State, depth: f64) void {
+        c.prone = std.math.clamp(c.prone + if (p.stance == .prone) dt * 2.2 else -dt * 2.2, 0, 1);
+        const crawling: f64 = if (c.prone > 0.5 and p.speed > 0.1) 0.08 else 0;
+        const wading: f64 = if (depth > 0.05 and !p.swimming) 0.15 else 0;
+        c.mud = std.math.clamp(c.mud + dt * (crawling + wading) - dt / 600, 0, 1);
+        if (p.swimming) c.mud = @max(0, c.mud - dt * 0.2);
+    }
+};
+
 fn foot(s: *Simulation, dx: f64, dz: f64) void {
     const p = &s.owner;
     const m = &park.world.get().map;
@@ -386,6 +401,7 @@ fn foot(s: *Simulation, dx: f64, dz: f64) void {
     }
     p.y = if (p.swimming) m.water_level - 1.12 else floor + p.jump;
     stride(p, std.math.hypot(p.x - p.px, p.z - p.pz));
+    s.clothing.update(p, water);
 }
 
 pub fn enterDeck(s: *Simulation, id: u32) !void {
@@ -549,6 +565,7 @@ pub fn advance(s: *Simulation, drive_rate: u8) !void {
         .deck => deck(s, f * delta, dx, dz),
         else => {},
     }
+    if (p.mode == .room or p.mode == .deck) s.clothing.update(p, 0);
 }
 
 pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {

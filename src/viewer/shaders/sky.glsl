@@ -1,4 +1,7 @@
 layout(location = 12) flat in float eyeHeight;
+// x controls cloud shadows. Keep the strike in a separate lane so it
+// lights both hemispheres without changing time of day or cloud cover.
+layout(location = 14) flat in vec2 atmosphere;
 
 float hashPoint(vec2 p) {
     vec3 q = fract(p.xyx * vec3(0.1031,0.1030,0.0973));
@@ -38,13 +41,13 @@ vec3 hemisphere(vec3 n) {
     vec2 away = -solar.xz/max(0.01,length(solar.xz));
     vec3 light = mix(bounce,skyFill(),0.5+0.5*n.y);
     light += bounce*max(dot(n.xz,away),0.0)*solar.w;
-    return light*(1.0-0.25*climate.y)*(1.0-0.16*warmth*solar.w);
+    return light*((1.0-0.25*climate.y)*(1.0-0.16*warmth*solar.w) + 1.2*atmosphere.y);
 }
 
 vec3 sunlight() {
     vec3 key = mix(vec3(1,0.941,0.847),vec3(1,0.761,0.478),warmth);
     key = mix(key,vec3(0.78,0.76,0.84),climate.x);
-    return linearTint(key)*solar.w*mix(1.45,1.02,warmth);
+    return linearTint(key)*(solar.w*mix(1.45,1.02,warmth) + 1.5*atmosphere.y);
 }
 
 float cloudShade(vec2 p, float seconds, float detail) {
@@ -132,7 +135,8 @@ vec3 daylightSky(vec3 ray, vec3 horizon, float seconds) {
     vec3 belly = mix(vec3(157,154,179)/255.0,vec3(0.52,0.43,0.58),warmth);
     vec3 cloud = mix(crown,belly,shade);
     cloud = mix(cloud, mix(vec3(0.82,0.84,0.87),vec3(0.44,0.45,0.56),density),climate.x);
-    // The weather attenuates the sun but never supplies its own light.
+    // Diffuse sheet lightning lights the low cloud bank, including at night.
+    cloud += vec3(0.25,0.28,0.33)*atmosphere.y;
     cloud *= mix(vec3(0.40,0.46,0.63)*mix(0.33,1.0,warmth), vec3(1), day);
     return mix(sky, cloud + sun * (0.23*pow(s,8.0)*(1.0-shade)), coverage);
 }

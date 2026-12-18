@@ -37,6 +37,7 @@ const InputBot = @import("presentation/input_bot.zig").Bot;
 
 test {
     _ = gestures;
+    _ = mission;
     _ = InputBot;
 }
 const slots = @import("saves/slots.zig");
@@ -245,6 +246,7 @@ pub const Scene = struct {
     session: *Session,
     window: ?*sdl.SDL_Window,
     just_loaded: bool = false,
+    storm: @import("presentation/storm_light.zig").Weather = .{},
     console: @import("presentation/dev_console.zig").Console = .{},
     drive_clock: @import("game/player/owner_ride.zig").PausedDrive = .{},
     ui: hud.Ui = .{},
@@ -654,6 +656,7 @@ pub const Scene = struct {
     }
 
     pub fn load(self: *Scene) !void {
+        self.storm = .{};
         const m = &park.world.get().map;
         var land = Mesh.init(self.mesh.allocator);
         defer land.deinit();
@@ -772,6 +775,7 @@ pub const Scene = struct {
         if (stream.dropped != 0) std.debug.print("Viewer missed {d} events\n", .{stream.dropped});
         while (stream.pop()) |event| {
             self.console.event(event);
+            if (event.kind == .lightning) self.storm.flash = 1;
             self.audio.event(event, self.world.isReserve());
             camp_ui.notify(&self.ui, self.world, event);
             if (self.ui.encouragement.speaker(self.world, event)) |person| {
@@ -840,7 +844,7 @@ pub const Scene = struct {
         const settings = &self.ui.settings;
         const quality = settings.quality;
         self.mesh.effects = settings.effects;
-        camera.environment = .{ @floatFromInt(settings.water), @floatFromInt(@intFromBool(settings.effects)), 0, 0 };
+        camera.environment = .{ @floatFromInt(settings.water), @floatFromInt(@intFromBool(settings.effects)), 0.7, 0 };
         camera.graphics = .{ @floatFromInt(settings.shadow), @floatFromInt(settings.clutter), @floatFromInt(settings.surface), @floatFromInt(settings.night) };
         const sim_time = self.world.time;
         const seconds = (@as(f64, @floatFromInt(sim_time.tick % (4096 * 15))) + sim_time.alpha()) / 15;
@@ -850,6 +854,7 @@ pub const Scene = struct {
         const fixed_sun = if (self.capture) |shot| shot.light_time else null;
         if (fixed_sun) |phase| {
             @import("presentation/sun.zig").illuminate(&camera, phase);
+            if (self.capture.?.weather) |pose| pose.pose(&camera);
         } else if (self.world.catalog) |*cat| {
             const day = @import("game/economy/economy.zig").dayTicks(cat.data());
             const reserve = @import("game/survival/reserve.zig");
@@ -859,10 +864,13 @@ pub const Scene = struct {
             if (t >= day) @import("presentation/sun.zig").night(&camera, @floatCast((phase - 1) * 2)) else @import("presentation/sun.zig").illuminate(&camera, @floatCast(phase));
             const state = if (wild) reserve.season(self.world) else @import("game/missions/scenario.zig").forecast(self.world, sim_time.tick, sim_time.alpha());
             @import("presentation/sun.zig").weather(&camera, state);
+            self.storm.outdoor(&camera);
         }
         if (indoors != null) {
             camera.graphics[0] = 0;
             camera.weather = @splat(0);
+            camera.environment[2] = 0;
+            camera.environment[3] = 0;
             camera.sunlight = .{ 0.24, 0.92, 0.27, 0.85 };
             camera.sky = .{ 0.96, 0.9, 0.8 };
             camera.fog_start = 34;
@@ -888,7 +896,7 @@ pub const Scene = struct {
             if (indoors) |frame| try walking.interior(&self.mesh, self.models, self.world, frame) else try residents.addWithModels(&self.mesh, self.world, self.models);
             if (self.models) |models| self.audio.poses(models);
             if (self.ui.placing_owner and self.overlay) try walking.marker(&self.ui, &self.mesh, self.models, self.world, self.orbit, if (self.underMouse() == null) self.terrainPoint() else null);
-            if (self.world.scenario.mission()) try mission.world(&self.mesh, self.world, self.models);
+            if (self.world.scenario.mission()) try mission.world(&self.mesh, self.world, self.models, camera.environment[2]);
             if (indoors == null and self.world.catalog != null) try @import("presentation/animal.zig").world(&self.mesh, self.world);
             if (indoors == null and self.world.isReserve() and !self.world.scenario.playingAnimal()) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
@@ -922,7 +930,7 @@ pub const Scene = struct {
             }
         }
         self.ui.has_cursor = self.cursor != null;
-        try @import("presentation/rain.zig").draw(&self.mesh, camera);
+        if (!sim_time.paused or self.capture != null) try @import("presentation/rain.zig").around(&self.mesh, camera, self.orbit.target);
         const hud_start: u32 = @intCast(self.mesh.vertices.items.len);
         if (!self.overlay) self.ui.used = 0;
         if (self.overlay) try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);
@@ -2766,6 +2774,7 @@ pub const Scene = struct {
                     continue;
                 }
                 const p = self.world.owner;
+                std.debug.print("focus={} slow_hint={} ", .{ if (self.window) |win| sdl.SDL_GetWindowFlags(win) & sdl.SDL_WINDOW_INPUT_FOCUS != 0 else false, self.ui.performance.advised });
                 std.debug.print("tick={d} paused={} panel={s} mode={s} first={} capture={} position={d:.2},{d:.2},{d:.2} speed={d:.2} camera={d:.2},{d:.2},{d:.2},{d:.2},{d:.3},{d:.3}\n", .{
                     self.world.time.tick, self.world.time.paused, @tagName(self.ui.panel), @tagName(p.mode),    p.first,
                     !self.freePointer(),  p.x,                    p.y,                     p.z,                 p.speed,
@@ -3131,6 +3140,7 @@ pub const Scene = struct {
     /// Shared by the desktop loop and the browser frame callback. Reset
     /// the host clock after a load to skip time spent rebuilding the scene.
     pub fn advance(self: *Scene, dt: f32, elapsed: u64, mode: Mode, frames: usize) !bool {
+        self.storm.advance(dt);
         if (mode == .interactive and !self.just_loaded and !self.ui.performance.advised) {
             const focused = if (self.window) |window| sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_INPUT_FOCUS != 0 else false;
             const playing = !self.world.time.paused and !self.ui.modal(self.world) and self.overlay and
@@ -4666,7 +4676,7 @@ pub fn main(init: std.process.Init) u8 {
     run(init) catch |err| {
         std.debug.print("park-view: {s}\n", .{@errorName(err)});
         if (err == error.InvalidArguments)
-            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --inputbot=SECONDS:EVENT[;SECONDS:EVENT...] replays keys and mouse in a window (title or saved game).\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n  --shot-list requires --views VIEWS.json --output DIRECTORY. Each view has a name and optional camera, fov, light_time, quality, hud and advance_ticks (0..15).\n", .{});
+            std.debug.print("park-view [--title | --title-test | --play-test | --challenge-test] or [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] FILE|--continue [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]\n  --inputbot=SECONDS:EVENT[;SECONDS:EVENT...] replays keys and mouse in a window (title or saved game).\n  --benchmark accepts [--route showcase|overview|walk] [--speed 1|2|4] [--warmup S] [--seconds S] [--output NEW.csv]\n  --shot requires --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG (5..120)] [--light-time DAY_FRACTION (0..1)] [--ticks N] [--size WxH] [--frames N]\n  --shot-list requires --views VIEWS.json --output DIRECTORY. Each view has a name and optional camera, fov, light_time, weather (cloud, rain, flash with light_time), quality, water, surface, effects, hud and advance_ticks (0..15).\n", .{});
         if (err == error.VideoFailed or err == error.WindowFailed) std.debug.print("{s}\n", .{sdl.SDL_GetError()});
         return 1;
     };

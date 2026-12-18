@@ -4,6 +4,7 @@
 const std = @import("std");
 const Orbit = @import("rendering/camera.zig").Orbit;
 const Text = []const u8;
+const Sky = @import("storm_light.zig").Sky;
 
 pub fn qualityIndex(name: Text) !u8 {
     for (@import("../ui/management/preferences.zig").presets, 0..) |preset, index| {
@@ -21,7 +22,8 @@ pub const Shot = struct {
     output: ?[]const u8 = null,
     camera: ?[6]f32 = null,
     fov: ?f32 = null,
-    light_time: ?f32 = null, // Clear outdoor light at this fraction of a trading day.
+    light_time: ?f32 = null, // Outdoor light at this fraction of a trading day.
+    weather: ?Sky = null,
     width: u32 = 1440,
     height: u32 = 810,
     ticks: u32 = 0,
@@ -96,6 +98,7 @@ pub fn parseList(arena: std.mem.Allocator, json: Text, defaults: Shot, quality: 
         camera: ?[6]f32 = null,
         fov: ?f32 = null,
         light_time: ?f32 = null,
+        weather: ?Sky = null,
         hud: ?bool = null,
         quality: ?Text = null,
         water: ?Text = null,
@@ -129,6 +132,10 @@ pub fn parseList(arena: std.mem.Allocator, json: Text, defaults: Shot, quality: 
         if (entry.light_time) |light| {
             if (!(light >= 0 and light <= 1)) return error.InvalidArguments;
             shot.light_time = light;
+        }
+        if (entry.weather) |weather| {
+            if (shot.light_time == null or !weather.valid()) return error.InvalidArguments;
+            shot.weather = weather;
         }
         if (entry.hud) |hud| shot.hud = hud;
         const file = try std.fmt.allocPrint(arena, "{s}.png", .{entry.name});
@@ -227,4 +234,23 @@ test "shot options hold the lens and outdoor light independently" {
     try t.expectEqual(@as(f32, 70), orbit.vertical_fov);
     try t.expectEqual(@as(f32, 0.79), shot.light_time.?);
     try t.expectEqual(@as(f32, 50), orbit.distance);
+}
+
+test "shot list isolates weather and rejects invalid storm controls" {
+    const t = std.testing;
+    var a = std.heap.ArenaAllocator.init(t.allocator);
+    defer a.deinit();
+    const shot = Shot{ .output = "photos" };
+    const views = try parseList(a.allocator(),
+        \\[{"name":"wet","light_time":0.5,"weather":{"cloud":1,"rain":0.8,"flash":0.6}},
+        \\ {"name":"clear","light_time":0.5}]
+    , shot, 2);
+    try t.expectEqual(@as(f32, 0.6), views[0].shot.weather.?.flash);
+    try t.expect(views[1].shot.weather == null);
+    try t.expectError(error.InvalidArguments, parseList(a.allocator(),
+        \\[{"name":"wet","weather":{"rain":1}}]
+    , shot, 2));
+    try t.expectError(error.InvalidArguments, parseList(a.allocator(),
+        \\[{"name":"wet","light_time":0.3,"weather":{"flash":1.1}}]
+    , shot, 2));
 }

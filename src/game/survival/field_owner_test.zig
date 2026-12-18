@@ -268,3 +268,53 @@ test "field parity trunks, giants and boulders slide the same way in Summit Run"
     }
     try t.expectEqual(6, tested);
 }
+
+test "field parity crawling soils clothing, shallow water adds mud and swimming washes it off" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    const p = &s.owner;
+    try field.place(&s, 64, 9, 0);
+    p.first = true;
+    try owner.steer(&s, .{ .ticks = 4 * HZ, .stance = .prone, .forward = 1 });
+    for (0..4 * HZ) |_| try owner.advance(&s, 1);
+    try eq(0.29766666666667, s.clothing.mud);
+    p.first = false;
+    try owner.steer(&s, .{ .ticks = 2 * HZ });
+    for (0..2 * HZ) |_| try owner.advance(&s, 1);
+    try eq(0.29433333333333, s.clothing.mud);
+
+    for ([_]bool{ false, true }) |deep| {
+        for (0..@intCast(m.n * m.n)) |i| {
+            const flat: i64 = @intCast(i);
+            const at = m.cellCenter(@mod(flat, m.n), @divTrunc(flat, m.n));
+            const depth = terrain.depth(m, .{ .x = at.x, .z = at.z });
+            if (depth <= 0.05 or (depth > terrain.swim_depth) != deep) continue;
+            p.x = at.x;
+            p.z = at.z;
+            break;
+        } else return error.MissingWater;
+        if (!deep) {
+            for (0..3 * HZ) |_| try owner.advance(&s, 1);
+            try t.expect(!p.swimming);
+            try eq(0.73933333333333, s.clothing.mud);
+            const dirty = try s.checkpoint(t.allocator);
+            defer t.allocator.free(dirty);
+            const before = s.clothing;
+            s.clothing = .{};
+            const clean = try s.checkpoint(t.allocator);
+            defer t.allocator.free(clean);
+            try t.expectEqualSlices(u8, dirty, clean);
+            s.clothing = before;
+        } else {
+            for (0..2 * HZ) |_| try owner.advance(&s, 1);
+            try t.expect(p.swimming);
+            try eq(0.336, s.clothing.mud);
+            for (0..2 * HZ) |_| try owner.advance(&s, 1);
+            try eq(0, s.clothing.mud);
+        }
+    }
+}

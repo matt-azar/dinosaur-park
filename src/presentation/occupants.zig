@@ -49,6 +49,12 @@ pub fn draw(lib: anytype, s: *const Sim, e: *const entities.Entity, a: *const Ac
             seat.offset[2] -= 0.38;
         }
         const beside = s.owner.vehicle != null and s.owner.vehicle.?.eql(d.person) and (s.owner.first or lib.in_cab);
+        if (beside and e.role == .helicopter) {
+            // The open cockpit is forward of the exterior cabin seats.
+            seat.offset[2] = 1.01;
+            // Keep the pilot clear of a centered gun sight.
+            if (crew) seat.offset[0] = -0.48;
+        }
         try person(lib, driverHandle(d.person), people.worker(e.role, e.number), base, yaw, tilt, seat, beside);
     }
     if (!ride.canRide(e.role)) return;

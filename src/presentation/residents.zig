@@ -1019,6 +1019,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
                 const terrain = &park.world.get().map;
                 const height = e.y - @max(terrain.water_level, terrain.groundY(e.x, e.z));
                 try @import("cockpit.zig").flight(mesh, p.base, p.yaw, tilt, f(std.math.hypot(e.vx, e.vz)), f(height));
+                if (models) |lib| try occupants.draw(lib, sim, e, actor, p.base, p.yaw, tilt);
                 continue;
             }
             if (models) |lib| {

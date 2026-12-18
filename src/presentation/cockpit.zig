@@ -34,7 +34,10 @@ pub fn chaseClearance(role: Role) f32 {
 
 pub fn eye(role: Role, passenger: bool) Vec {
     return switch (role) {
-        .helicopter => @as(@Vector(3, f32), @floatCast(@import("../game/player/owner_motor.zig").pilot_eye)),
+        .helicopter => if (passenger)
+            .{ -0.31, 1.72, 1.10 }
+        else
+            @as(@Vector(3, f32), @floatCast(@import("../game/player/owner_motor.zig").pilot_eye)),
         .maintenance => .{ 0.34, 1.975, 0.31 },
         .old_truck => .{ 0.34, 1.785, 0.09 },
         .ranger => .{ 0.4, 1.82, 0.05 },

@@ -25,7 +25,6 @@ layout(location = 11) flat in vec4 climate;
 #include "sky.glsl"
 #include "surfaces.glsl"
 
-layout(location = 14) flat in float effects;
 layout(location = 13) in vec4 field;
 layout(location = 0) in vec3 toEye;
 layout(location = 1) in vec3 worldNormal;
@@ -158,6 +157,13 @@ void main() {
             base = treePaint(base, mask, dot(toEye,toEye), dye.g > max(dye.r,dye.b)+0.01);
     }
     if (kind == 2u) base = paintPerson(base, mask, detail.rga, look);
+    if (kind == 1u && look.y > 0.0) {
+        float soil = look.y * (1.0-smoothstep(0.1,0.6,mask.x));
+        base *= mix(vec3(1),vec3(0.42,0.34,0.26),soil);
+#ifndef LOW_MATERIAL
+        orm.g = min(1.0,orm.g + 0.2*soil);
+#endif
+    }
     bool indoors = eyeHeight <= -60.0;
     vec3 pigment = paint.rgb * material.base.rgb;
     int layer = kind == 0u ? int(mask.x+0.5) : 0;
@@ -196,7 +202,7 @@ void main() {
     if (exterior) {
         bounce = hemisphere(n);
         key = sunlight()*facing*exposure;
-        passing = cloudShade(field.xy,field.z,effects);
+        passing = cloudShade(field.xy,field.z,atmosphere.x);
         if (kind == 3u && dye.g > max(dye.r,dye.b)+0.01) {
             // Hold the crown together even when two intersecting sprays
             // face opposite ways. Let low branches keep their cool shade.

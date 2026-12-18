@@ -121,9 +121,11 @@ pub const Controls = struct {
         eye[1] -= @floatCast(p.chaseDrop());
         var boom = ctrl.width;
         var clearance: f32 = 0.64;
+        var airborne = p.mode == .balloon;
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
             // Follow the chassis, independent of seat offset and body lean.
             eye = geo.add(centre, .{ 0, if (e.role == .helicopter) 2.2 else 1.9, 0 });
+            airborne = e.role == .helicopter;
             clearance = cab.chaseClearance(e.role);
             boom *= switch (e.role) {
                 .bus => @as(f32, 2.75),
@@ -135,6 +137,13 @@ pub const Controls = struct {
         };
         orbit.target = eye;
         orbit.pitch = @floatCast(-p.chasePitch());
+        if (p.mode == .balloon) {
+            // The envelope starts just above the burner's suspension
+            // cables. Stay below its taper when looking down at the herd.
+            orbit.pitch = @min(orbit.pitch, 0.56);
+            boom = @max(5.5, boom * 1.85);
+            clearance = 2.4;
+        }
         orbit.vertical_fov = 58;
         // Shorten the boom against the ground, walls and slopes. Never
         // show the inside of the head when backed into a corner.
@@ -154,8 +163,8 @@ pub const Controls = struct {
             if (m.inBounds(cell.x, cell.z)) {
                 if (@max(m.groundY(at[0], at[2]), m.water_level) + 0.16 > at[1]) break;
                 if ((p.vehicle != null or (p.mode == .foot and !cell.eql(start))) and m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) {
-                    // Above a roof the helicopter can still use its boom.
-                    if (p.mode != .fly or at[1] < m.heightAt(at[0], at[2]) + 9) break;
+                    // Both pilot and passenger can see over a low roof.
+                    if (!airborne or at[1] < m.heightAt(at[0], at[2]) + 9) break;
                 }
             }
         }
@@ -202,7 +211,7 @@ pub fn marker(ui: *hud.Ui, mesh: *geo.Mesh, models: ?*Library, w: *const Simulat
 }
 
 pub fn figure(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, at: Vec, yaw: f32, p: *const owner.State) !void {
-    if (models) |lib| if (try lib.owner(at, yaw, p, w.isReserve())) return;
+    if (models) |lib| if (try lib.owner(at, yaw, p, w.isReserve(), if (p.active()) @floatCast(w.clothing.mud) else 0)) return;
     const hip = geo.local(at, yaw, .{ 0, 0.91, 0 });
     const neck = geo.local(at, yaw, .{ 0, 1.48, 0 });
     try mesh.tube(hip, neck, 0.19, 0.225, 8, 0xb87534);

@@ -54,10 +54,16 @@ def run(reference, probe, method, args, marker, timeout, title=False):
         for key in ("DATA", "CONFIG", "CACHE"):
             (base / key).mkdir()
             env[f"XDG_{key}_HOME"] = str(base / key)
-        run = subprocess.run(
-            ["godot", "--headless", "--fixed-fps", "60", "--path", str(project), "--", *args],
-            env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, timeout=timeout)
+        try:
+            run = subprocess.run(
+                ["godot", "--headless", "--fixed-fps", "60", "--path", str(project), "--", *args],
+                env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            # A failed assertion can leave the headless scene running.
+            # Print the first script errors before its temporary copy goes away.
+            print((exc.stdout or b"")[:8192].decode(errors="replace"))
+            raise SystemExit(f"Reference measurement exceeded {timeout:g} seconds") from exc
         print(run.stdout, end="")
         if (run.returncode or marker not in run.stdout or
                 re.search(r"ERROR:|FAIL|SCRIPT ERROR|leaked at exit|still in use at exit", run.stdout)):

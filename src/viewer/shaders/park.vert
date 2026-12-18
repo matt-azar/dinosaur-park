@@ -36,7 +36,7 @@ layout(location = 10) out vec3 surfaceNormal;
 layout(location = 11) out float worn;
 
 layout(location = 12) flat out float eyeHeight;
-layout(location = 14) flat out float effects;
+layout(location = 14) flat out vec2 atmosphere;
 layout(location = 13) out vec4 land; // height above water, dryness, road neighbors, cell size
 
 void main() {
@@ -44,7 +44,7 @@ void main() {
     surfaceNormal = normal;
     worn = 0.0;
     climate = camera.weather;
-    effects = camera.environment.y;
+    atmosphere = camera.environment.yw;
     solar = camera.sunlight;
     warmth = camera.details.w;
     worldXZ = position.xz;

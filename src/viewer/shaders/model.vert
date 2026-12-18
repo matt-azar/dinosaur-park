@@ -68,7 +68,7 @@ layout(location = 9) flat out vec4 solar;
 layout(location = 10) flat out float warmth;
 layout(location = 11) flat out vec4 climate;
 layout(location = 12) flat out float eyeHeight;
-layout(location = 14) flat out float effects;
+layout(location = 14) flat out vec2 atmosphere;
 #endif
 
 // The stock meshes encode diagonal pairs in the sign of UV2.x. Recover
@@ -183,7 +183,7 @@ void main() {
     climate = camera.weather;
 #ifndef SHADOW_PASS
     eyeHeight = camera.eye_start.y;
-    effects = camera.environment.y;
+    atmosphere = camera.environment.yw;
     solar = camera.sunlight;
     warmth = camera.details.w;
 #endif
@@ -219,6 +219,8 @@ void main() {
     paint.rgb *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w + climate.w);
 #endif
     vec4 world = item.world * vec4(p, 1.0);
+    // Rest-space height keeps mud on the boots while crawling or seated.
+    if (kind == 1u && look.y > 0.0) mask.x = position.y;
     if (kind == 7u) mask = position;
     if (kind == 0u) mask.x = floor(rig.x+0.5);
     if (kind == 3u) {
@@ -230,9 +232,9 @@ void main() {
         world.xz += crown * (world.xz - item.world[3].xz) * item.gait.z;
         world.xz += mask.y * crown * item.gait.xy * (0.054*item.gait.w);
         paint.rgb *= vec3(1.0+item.gait.z,1.0+0.3*item.gait.z,1.0-0.8*item.gait.z);
-        float flex = max(0.0,mask.y-0.9) * (0.34+0.66*climate.y);
+        float flex = max(0.0,mask.y-0.9) * camera.environment.z;
         vec2 phase = camera.details.x*(6.2831853/4096.0)*vec2(652,587);
-        vec2 gust = sin(phase + item.world[3].xz*vec2(0.21,0.17));
+        vec2 gust = sin(phase + item.world[3].xz*vec2(0.21,0.17) + vec2(0.0,1.5707963));
         world.xz += flex * vec2(0.030,0.018)*gust;
     }
     field = vec4(world.xz,camera.details.x,camera.graphics.z);

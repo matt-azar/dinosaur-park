@@ -854,14 +854,14 @@ pub const Library = struct {
         return gear;
     }
 
-    pub fn owner(self: *Library, base: Vec, yaw: f32, p: *const Owner, reserve: bool) !bool {
+    pub fn owner(self: *Library, base: Vec, yaw: f32, p: *const Owner, reserve: bool, mud: f32) !bool {
         defer self.owner_frame = null;
         const sphere = bounds.Sphere{ .center = base, .radius = 3 };
         if (!self.view.sees(sphere)) return true;
         _ = try self.prepareOwner(base, yaw, p, reserve, .{}) orelse return false;
         const frame = self.owner_frame.?;
         const skin = self.owner_palette[0..frame.asset.owner_rig.?.bones.len];
-        try self.batch.pose(frame.asset.group, .{ .world = frame.transform }, skin, sphere, false);
+        try self.batch.pose(frame.asset.group, .{ .world = frame.transform, .look = .{ 0, mud, 0, 0 } }, skin, sphere, false);
         return true;
     }
 

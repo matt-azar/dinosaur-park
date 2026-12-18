@@ -77,6 +77,44 @@
 	pl._swim = 0.0
 	assert(Survival.active(pl))
 	print("FIELD owner=", row, " held=", pl.held, " pack=", pl.pack)
+	# Use the original body update outside the scene tree. It samples
+	# mud before the visibility check, without requiring a GPU rig.
+	var clothes := OwnerBody.new()
+	clothes.visible = false
+	clothes.player = pl
+	var mud_samples := []
+	var saved_pace := pl._gait.pace
+	pl.stance = Player.Stance.PRONE
+	pl._gait.pace = 0.45
+	for tick in range(60):
+		clothes.update(1.0 / 15.0)
+	mud_samples.append(clothes.mud)
+	pl.stance = Player.Stance.STAND
+	pl._gait.pace = 0.0
+	for tick in range(30):
+		clothes.update(1.0 / 15.0)
+	mud_samples.append(clothes.mud)
+	for flat in range(map.n * map.n):
+		var wet_cell := Vector2i(flat % map.n, floori(float(flat) / map.n))
+		if not map.is_water(wet_cell):
+			continue
+		pl.position = map.cell_center(wet_cell)
+		if pl.water_depth() > 0.05 and pl.water_depth() < 1.15:
+			break
+	assert(pl.water_depth() > 0.05 and pl.water_depth() < 1.15)
+	for tick in range(45):
+		clothes.update(1.0 / 15.0)
+	mud_samples.append(clothes.mud)
+	pl.swimming = true
+	for tick in range(60):
+		clothes.update(1.0 / 15.0)
+		if tick == 29 or tick == 59:
+			mud_samples.append(clothes.mud)
+	print("FIELD mud=", mud_samples)
+	clothes.free()
+	pl.position = map.cell_center(row)
+	pl.swimming = false
+	pl._gait.pace = saved_pace
 	var gun := pl.rifle
 	gun.aim_k = 0.5
 	print("FIELD half spread=", gun.spread_now(), " ready=", gun.ready_to_fire(), " rounds=", gun.rounds, " spare=", gun.spare)

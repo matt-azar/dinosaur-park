@@ -24,7 +24,6 @@ layout(set = 2, binding = 0) uniform sampler2D hudAtlas;
 layout(set = 2, binding = 1) uniform sampler2D landTex;
 #endif
 layout(set = 2, binding = 2) uniform sampler2D shoreTex;
-layout(location = 14) flat in float effects;
 layout(location = 10) in vec3 surfaceNormal;
 layout(location = 11) in float worn;
 
@@ -78,7 +77,7 @@ void main() {
             // the same world-space shoals, independent of the map bounds.
             vec2 seaXZ = worldXZ + delta.xz;
             vec3 sea = lake(seaXZ, 4.0, -delta, haze.rgb, material.y, quality).rgb;
-            sea *= cloudShade(seaXZ, material.y, effects);
+            sea *= cloudShade(seaXZ, material.y, atmosphere.x);
             pixel = vec4(applyHaze(sea, -delta, haze, cover.y, material.y), 1.0);
             return;
         }
@@ -123,7 +122,7 @@ void main() {
         // Only the sun disappears in a cast shadow. Skylight and
         // illumination from nearby slopes still reach the surface.
         vec3 n = dot(normal,normal)>0.001 ? normalize(normal) : vec3(0,1,0);
-        float passing = cloudShade(worldXZ, material.y, effects);
+        float passing = cloudShade(worldXZ, material.y, atmosphere.x);
         if (material.x == -3.0) {
             surface *= passing * mix(vec3(0.54,0.58,0.78),vec3(1.0),mix(1.0,exposure,solar.w));
         } else if (dot(normal,normal)>0.001) {
