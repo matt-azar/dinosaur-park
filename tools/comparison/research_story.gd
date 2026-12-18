@@ -330,5 +330,17 @@
 	print("PROBE tickets 640=",dear," 555=",reduced)
 	check.call("fare",dear.x==1 and reduced.x==0)
 	print("PROBE lodges ",Manager.lodge_payback(0)," ",Manager.lodge_payback(1)," ",Manager.lodge_payback(8)," ",Manager.lodge_payback(99))
+	var publicity := Game.marketing
+	publicity.reputation=34
+	publicity.press.assign([{"text":"Older report","delta":-5},{"text":"Visitor hurt in dinosaur attack","delta":-10},{"text":"New exhibit","delta":3}])
+	var response: Array[Dictionary]=[]
+	mgr._marketing(response)
+	var reactions := response.filter(func(card): return card["id"]=="market:rep")
+	check.call("recent negative publicity",reactions.size()==1 and reactions[0]["score"]==3 and reactions[0]["text"].contains("Visitor hurt in dinosaur attack") and reactions[0]["action"]["days"]==7)
+	print("PROBE reputation ",reactions)
+	publicity.reputation=35
+	response.clear()
+	mgr._marketing(response)
+	check.call("reputation threshold",not response.any(func(card): return card["id"]=="market:rep"))
 	print("RESEARCH STORY PROBE ", "PASS" if failures.is_empty() else failures)
 	get_tree().quit()

@@ -348,3 +348,90 @@ test "research-story vacant posts, missed buses and a full lodge switch between 
     reviews(s, .bus_slow, 0);
     try t.expect(known(&advice.list(s, .dave), 300) == null);
 }
+
+fn publicity(s: *const Sim) advice.List {
+    var offers = advice.List{ .role = .dave, .state = &s.advisers, .tick = s.time.tick };
+    _ = @import("adviser_market.zig").survey(s, &offers);
+    return offers;
+}
+
+test "research-story a recent bad headline outranks ordinary ads and the accepted campaign suppresses repeats" {
+    const market = @import("../economy/marketing.zig");
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    const state = &s.visits.market;
+    state.press[0] = .{ .day = 1, .event = .death, .item = null };
+    state.press[1] = .{ .day = 1, .event = .mauled, .item = null };
+    state.press[2] = .{ .day = 1, .event = .giant_down, .item = null };
+    state.reputation = 35;
+    try t.expect(find(&publicity(s), .campaign) == null);
+    state.reputation = 34;
+    const card = find(&publicity(s), .campaign) orelse return error.MissingCampaign;
+    try t.expectEqual(2, card.priority);
+    try t.expectEqual(3, card.score);
+    try includes(card.line.text(), "Visitor hurt in dinosaur attack");
+    try t.expect(std.mem.find(u8, card.line.text(), "Guest killed") == null);
+    try t.expectEqual(market.audiences[@backingInt(card.action.campaign)].cost, card.cost);
+    const cash = s.economy.?.cash;
+    try s.submit(.{ .adviser = .{ .accept = card.id() } });
+    try t.expectEqual(cash - card.cost, s.economy.?.cash);
+    const active = state.campaigns[@backingInt(card.action.campaign)].?;
+    try t.expectEqual(7 * @import("../economy/economy.zig").dayTicks(s.catalog.?.data()), active.end - s.time.tick);
+    try t.expect(find(&publicity(s), .campaign) == null);
+    try t.expectError(error.AdviceExpired, s.submit(.{ .adviser = .{ .accept = card.id() } }));
+    try t.expectEqual(cash - card.cost, s.economy.?.cash);
+}
+
+test "research-story Dave weighs the day crowd, discounted senior fare, launch funds and displayed species" {
+    const market = @import("../economy/marketing.zig");
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    try p.place("playground");
+    try p.place("resort");
+    s.economy.?.prices.senior = 0.5;
+    while (s.visits.count() < 30) {
+        const id = s.visits.stats.sequence + 1;
+        const next = @import("../visitors/visitor_arrivals.zig").rollSelected(data, &s.economy.?.prices, id, 2, .{});
+        try @import("../visitors/visitor_people.zig").admit(s, &next, id);
+        s.visits.stats.sequence = id;
+    }
+    for (s.visits.parties.items) |*party| {
+        for (party.members[0..party.size]) |*member| member.age = .adult;
+    }
+    var cards = publicity(s);
+    for ([_]market.Audience{ .families, .wealthy, .seniors }, [_]f64{ 0.5, 0.45, 0.3 }) |which, score| {
+        for (cards.items()) |offer| {
+            if (offer.issue != .campaign or offer.action.campaign != which) continue;
+            try t.expectEqual(score, offer.score);
+            try t.expectEqual(market.audiences[@backingInt(which)].cost, offer.cost);
+            break;
+        } else return error.MissingAudience;
+    }
+    s.visits.market.reputation = 34;
+    try t.expectEqual(.wealthy, find(&publicity(s), .campaign).?.action.campaign);
+    s.visits.market.reputation = 35;
+    for (s.visits.parties.items) |*party| {
+        party.lodging = 1;
+    }
+    try t.expect(find(&publicity(s), .campaign) == null);
+    for (s.visits.parties.items) |*party| party.lodging = 0;
+    const species = try @import("../dinosaurs/hatch.zig").speciesIndex(data, "tyrannosaurus");
+    s.research.?.r.species[species].genome = 1;
+    s.buildings.waiting[species] = 1;
+    try t.expectError(error.EmbryologyRequired, s.research.?.canHatch(data, species));
+    @memset(s.research.?.r.studied, true);
+    try s.research.?.canHatch(data, species);
+    s.economy.?.cash = market.launch_cost - 1;
+    try t.expect(find(&publicity(s), .launch) == null);
+    s.economy.?.cash = market.launch_cost;
+    cards = publicity(s);
+    const offer = find(&cards, .launch) orelse return error.MissingRelease;
+    try t.expectEqual(species, offer.action.launch);
+    try t.expectEqual(0.8, offer.score);
+    try t.expectEqual(market.launch_cost, offer.cost);
+    _ = @import("../visitors/visitor_viewing.zig").mark(&s.visits.market.shown, @intCast(species));
+    try t.expect(find(&publicity(s), .launch) == null);
+}

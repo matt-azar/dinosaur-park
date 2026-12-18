@@ -464,3 +464,27 @@ test "adviser cards use exhibit labels and keep the location in the action" {
     }
     return error.MissingExhibitAdvice;
 }
+
+test "research-story Dave counts only commuters the next lodge can house" {
+    const t = std.testing;
+    var p = try @import("../research/program_test.zig").Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    @memset(s.research.?.r.unlocked, true);
+    for ([_]u32{ 0, 1, 8, 99 }, [_]u32{ 0, 160, 7, 5 }) |commuters, days| {
+        var list = List{ .role = .dave, .state = &s.advisers, .tick = s.time.tick };
+        const bill = payroll.Bill{ .commuters = commuters, .transport = commuters * payroll.commute_cost, .hotel = 2, .rooms = 1 };
+        housing(s, &list, &bill);
+        try t.expectEqual(1, list.len);
+        const item = list.cards[0];
+        try t.expectEqual(.staff_housing, item.issue);
+        try t.expectEqual(@as(u8, @intFromBool(days > 0 and days <= 10)), item.priority);
+        if (days == 0) {
+            try t.expect(std.mem.find(u8, item.line.text(), "pays for itself") == null);
+        } else {
+            var buf: [64]u8 = undefined;
+            const text = try std.fmt.bufPrint(&buf, "about {d} days", .{days});
+            try t.expect(std.mem.find(u8, item.line.text(), text) != null);
+        }
+    }
+}

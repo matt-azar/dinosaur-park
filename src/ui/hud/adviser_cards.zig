@@ -389,3 +389,31 @@ test "moving into a raised adviser card keeps its actions live over the park too
         try t.expectEqual(3, found);
     }
 }
+
+test "research-story Paula retracts a hovered release offer on selling the last hatchling" {
+    const t = std.testing;
+    var p = try @import("../../game/research/program_test.zig").Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    try p.place("hatchery");
+    try p.place("entrance");
+    s.buildings.open = true;
+    s.buildings.waiting[0] = 2;
+    const cards = advice.list(s, .paula);
+    const card = for (cards.items()) |item| {
+        if (item.action == .release and item.action.release == 0) break item;
+    } else return error.MissingRelease;
+    var box = Inbox{};
+    try t.expect(box.post(card, s.time.tick, 7200));
+    box.hovered = card.id();
+    const sell = @import("../../game/simulation/command.zig").Action{ .sell_hatchling = .{ .species = "edmontosaurus" } };
+    try s.submit(sell);
+    box.refresh(s);
+    try t.expectEqual(1, box.count);
+    try t.expectEqual(card.id(), box.hovered);
+    try s.submit(sell);
+    box.refresh(s);
+    try t.expectEqual(0, box.count);
+    try t.expectEqual(0, box.hovered);
+    try t.expectEqual(0, s.buildings.waiting[0]);
+}

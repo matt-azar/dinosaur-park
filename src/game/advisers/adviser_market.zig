@@ -57,7 +57,14 @@ const List = @import("advisers.zig").List;
 
 fn campaign(l: *List, audience: market.Audience, priority: u8, comptime reason: Text, args: anytype) void {
     const offer = market.audiences[@backingInt(audience)];
-    l.add(.campaign, @backingInt(audience), priority, .{}, .{ .campaign = audience }, offer.cost, reason ++ " Run a seven-day {s} campaign at ${d} a day, starting now.", args ++ .{ offer.name, offer.cost });
+    const score: f64 = if (priority == 2) 3 else switch (audience) {
+        .families => 0.5,
+        .wealthy => 0.45,
+        .thrill => 0.35,
+        .seniors => 0.3,
+        else => unreachable,
+    };
+    l.scored(.campaign, @backingInt(audience), priority, score, .{}, .{ .campaign = audience }, offer.cost, reason ++ " Run a seven-day {s} campaign at ${d} a day, starting now.", args ++ .{ offer.name, offer.cost });
 }
 
 fn announce(s: *const Sim, l: *List, i: u16) bool {
@@ -65,7 +72,7 @@ fn announce(s: *const Sim, l: *List, i: u16) bool {
     if (@import("../visitors/visitor_viewing.zig").has(state.shown, i)) return false;
     const target = market.Item{ .kind = .species, .index = i };
     market.checkOption(s, target) catch return false;
-    l.add(.launch, i, 1, .{}, .{ .launch = i }, market.launch_cost, "The first {s} is on the way. Announce its launch for ${d}. Expect 50% more guests on day {d} if it's on display that morning. Missing the date costs ten reputation points.", .{ target.name(s.catalog.?.data()), market.launch_cost, s.economy.?.day + market.launch_lead });
+    l.scored(.launch, i, 1, 0.8, .{}, .{ .launch = i }, market.launch_cost, "The first {s} is on the way. Announce its launch for ${d}. Expect 50% more guests on day {d} if it's on display that morning. Missing the date costs ten reputation points.", .{ target.name(s.catalog.?.data()), market.launch_cost, s.economy.?.day + market.launch_lead });
     return true;
 }
 
@@ -116,7 +123,18 @@ pub fn survey(s: *const Sim, l: *List) bool {
     }
     if (low) {
         const fit: market.Audience = if (empty) .wealthy else if (play or hunters == 0) .families else .thrill;
-        campaign(l, fit, 2, "Reputation is down to {d:.0} and costing us {d:.0}% of our usual visitors. Advertising helps recover it.", .{ state.reputation, 100 * (1 - state.repFactor()) });
+        var recent: ?market.News = null;
+        for (state.press) |entry| {
+            const news = entry orelse break;
+            if (news.event.delta() < 0) recent = news;
+        }
+        var copy: [196]u8 = undefined;
+        const loss = 100 * (1 - state.repFactor());
+        if (recent) |news| {
+            campaign(l, fit, 2, "Reputation fell to {d:.0} after “{s}”. That costs us {d:.0}% of our usual visitors.", .{ state.reputation, headline(s, news, &copy) catch "Bad press", loss });
+        } else {
+            campaign(l, fit, 2, "Reputation is down to {d:.0} and costing us {d:.0}% of our usual visitors. Advertising helps recover it.", .{ state.reputation, loss });
+        }
     }
     if (guests.visitors >= 30) {
         if (play and !state.running(.families, now) and 100 * guests.kids < 22 * guests.visitors)
@@ -130,7 +148,7 @@ pub fn survey(s: *const Sim, l: *List) bool {
     }
     if (state.launch == null and book.cash >= market.launch_cost) launch(s, l);
     if (state.mascot == null and book.cash >= 2 * market.mascot_cost and @import("adviser_review.zig").building(s, "souvenir_shop") != null) {
-        if (mostPopular(s)) |i| l.add(.mascot, i, 0, .{}, .{ .mascot = i }, market.mascot_cost, "{s} is our most watched species. Make it our mascot for ${d} to boost souvenir sales and word of mouth.", .{ data.species[i].name, market.mascot_cost });
+        if (mostPopular(s)) |i| l.scored(.mascot, i, 0, 0.3, .{}, .{ .mascot = i }, market.mascot_cost, "{s} is our most watched species. Make it our mascot for ${d} to boost souvenir sales and word of mouth.", .{ data.species[i].name, market.mascot_cost });
     }
     for (l.items()) |*row| switch (row.issue) {
         .campaign, .mascot, .launch => return true,
