@@ -129,6 +129,7 @@ pub const State = struct {
             try c.box(x, c.height - 38, 470, 32, 6, 0x923e2f);
             try c.centered(x, c.height - 29, 470, ui.notice[0..ui.notice_len], 13, bone);
         }
+        try @import("development.zig").tooltip(c);
         try submit(scene, cam);
     }
 
@@ -243,18 +244,7 @@ fn wordmark(c: hud.Canvas, x: f32, y: f32, comptime line: Text) !void {
 }
 
 fn about(c: hud.Canvas, right: f32, y: f32, description: Text) !void {
-    const size = 10.2;
-    const color = 0xe9dcc0;
-    var text = description;
-    const clipped = c.bodyWidth(text, size) > 250;
-    const dots = if (clipped) c.bodyWidth("…", size) else 0;
-    while (text.len > 0 and c.bodyWidth(text, size) + dots > 250) {
-        var n = text.len - 1;
-        while (n > 0 and text[n] & 0xc0 == 0x80) n -= 1;
-        text = text[0..n];
-    }
-    try c.text(right - dots - c.bodyWidth(text, size), y, text, size, color);
-    if (clipped) try c.text(right - dots, y, "…", size, color);
+    try c.right(right - 250, y, 250, description, 10.2, 0xe9dcc0);
 }
 
 fn row(c: hud.Canvas, x: f32, y: f32, w: f32, name: Text, action: hud.Action) !void {
@@ -282,6 +272,7 @@ fn canvas(scene: anytype) hud.Canvas {
     const ui = &scene.ui;
     const w: f32 = @floatFromInt(scene.width);
     const h: f32 = @floatFromInt(scene.height);
+    ui.tip_len = 0;
     ui.used = 0;
     ui.max_scroll = null;
     ui.scroll_area = null;

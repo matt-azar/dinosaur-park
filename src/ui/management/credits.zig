@@ -145,7 +145,7 @@ pub const Credits = struct {
         }
         const end = @min(self.first + visible, count);
         for (self.lines.items[s.begin + self.first .. s.begin + end], 0..) |line, i| {
-            try c.text(x, y + 45 + 21 * @as(f32, @floatFromInt(i)), line, @min(11.5, cap * (body.w - 24) / text_width), ink);
+            try c.text(x, y + 45 + 21 * @as(f32, @floatFromInt(i)), line, cap, ink);
         }
         if (open) {
             if (!self.picking) c.ui.scroll = self.selected;
@@ -159,7 +159,7 @@ pub const Credits = struct {
                 const top = y + 31 + 30 * @as(f32, @floatFromInt(i - first));
                 const hot = c.area(picker.x + 1, top, picker.w - 14, 30, .{ .credit = .{ .section = i } });
                 if (hot or i == self.selected) try c.rect(picker.x + 1, top, picker.w - 14, 30, if (hot) teal else frame.sand);
-                try c.text(picker.x + 9, top + 9, section.title, @min(11.5, (picker.w - 30) / @max(1, c.bodyWidth(section.title, 1))), if (hot) frame.paper else ink);
+                try c.line(picker.x + 9, top + 9, picker.w - 30, section.title, 11.5, if (hot) frame.paper else ink);
             }
         }
         self.picking = open;

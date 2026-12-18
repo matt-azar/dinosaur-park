@@ -117,7 +117,7 @@ fn control(b: *Body, label: Text, a: hud.Action, enabled: bool) !void {
         const width = b.w;
         if (enabled) try c.button(b.x, b.y, width, 30, label, a, false) else {
             try c.box(b.x, b.y, width, 30, 4, sand);
-            try c.centered(b.x, b.y + 8, width, label, 10, dim);
+            try c.buttonLabel(b.x, b.y, width, 30, label, dim);
         }
     }
     b.y += 35;

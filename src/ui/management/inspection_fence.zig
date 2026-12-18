@@ -76,7 +76,7 @@ fn button(b: *Body, label: Text, action: hud.Action, enabled: bool) !void {
             try dev.disabled(c, b.x, b.y, width, label, "There isn't enough cash for this upgrade.");
         } else {
             try c.box(b.x, b.y, b.w, 30, 4, 0xe5d6b4);
-            try c.centered(b.x, b.y + 8, b.w, label, 10, dim);
+            try c.buttonLabel(b.x, b.y, b.w, 30, label, dim);
         }
     }
     b.y += 35;

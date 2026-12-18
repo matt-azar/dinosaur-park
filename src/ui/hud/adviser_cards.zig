@@ -209,8 +209,7 @@ fn paint(c: hud.Canvas, item: *const Card, box: Rect, open: bool) !void {
     _ = c.area(box.x, box.y, box.w, 52, if (dave) .advice else .paleo);
     const who: Text = if (dave) "Dave  •  Park manager" else "Paula  •  Head paleontologist";
     const title = headline(item.issue);
-    const size = @min(13, (text.w - 2) / @max(1, c.bodyWidth(title, 1)));
-    try c.text(text.x, text.y + (if (open) @as(f32, 19) else (38 - size) * 0.5), title, size, tone);
+    try c.line(text.x, text.y + @as(f32, if (open) 19 else 12.5), text.w - 2, title, 13, tone);
     if (!open) return;
     try c.text(text.x, text.y + 1, who, 10, 0x5d5548);
     var b = @import("../management/counsel.zig").Body{ .c = c, .x = box.x + 13, .y = box.y + 54, .w = box.w - 26, .hi = box.y + box.h };

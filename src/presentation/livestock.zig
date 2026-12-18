@@ -149,9 +149,7 @@ fn breeding(s: *const Sim, i: usize, v: Herd, buf: []u8) !Text {
 }
 
 fn line(c: hud.Canvas, x: f32, y: f32, text: Text, color: u32) !void {
-    const measured = @import("../ui/font.zig").measure(text, 12, .sans);
-    const size = @min(12, 12 * 318 / @max(1, measured));
-    try c.text(x, y + (12 - size) / 2, text, size, color);
+    try c.line(x, y, 318, text, 12, color);
 }
 fn bar(c: hud.Canvas, x: f32, y: f32, name: Text, amount: f64) !void {
     const v = std.math.clamp(amount, 0, 1);

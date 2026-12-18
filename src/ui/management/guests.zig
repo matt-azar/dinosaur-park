@@ -61,9 +61,7 @@ pub fn frame(c: Canvas, x: f32, y: f32, w: f32, h: f32, name: Text) !void {
     var head: [2]clay.Rect = undefined;
     clay.row(.{ .x = x + 8, .y = y + 8, .w = w - 16, .h = 30 }, 8, &.{ 0, 34 }, &head);
     const font = @import("../font.zig");
-    const width = font.measure(name, 16, if (c.window != null) .sans else if (c.ui.at_desk) .serif else .heading);
-    const cap = 16 * @min(1, head[0].w / @max(1, width));
-    try c.title(head[0].x + 2, head[0].y + (head[0].h - cap) / 2, name, cap, teal);
+    try c.titleLine(head[0].x + 2, head[0].y + (head[0].h - 16) / 2, head[0].w - 2, name, 16, teal);
     try c.control(head[1], "", .close, false);
     const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
     const pressed = hot and c.ui.pressed != null and c.ui.pressed.? == .close;

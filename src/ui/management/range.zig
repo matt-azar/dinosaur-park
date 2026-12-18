@@ -173,8 +173,7 @@ fn card(c: Canvas, s: *const Sim, entry: Entry, center: f32, above: f32) !void {
     c.ui.used = used;
     var id: [136]u8 = undefined;
     try c.picture(x + 8, y + (h - 112) / 2, 112, try entry.icon(data, &id));
-    const cap = @min(12, 300 / @max(1, @import("../font.zig").measure(entry.name, 1, .heading)));
-    try c.title(x + 132, y + 13, entry.name, cap, dev.teal);
+    try c.titleLine(x + 132, y + 13, 300, entry.name, 12, dev.teal);
     if (free) {
         try dev.chip(c, x + 132, y + 36, 44, "Free", dev.teal);
         if (entry.action == .select) {

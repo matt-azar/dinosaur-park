@@ -97,12 +97,14 @@ pub fn button(c: Canvas, x: f32, y: f32, w: f32, h: f32, text: Text, on: bool, h
         try c.rect(x + 3, y + h - 3, w - 6, 1, 0xcdc7b7);
     }
     const shift: f32 = if (down) 1 else 0;
-    try c.centered(x + shift, y + (h - 12) / 2 + shift, w, text, 12, if (hot or on) white else ink);
+    try c.buttonLabel(x + shift, y + shift, w, h, text, if (hot or on) white else ink);
 }
 
+const shortcut_size = 13;
+
 fn label(c: Canvas, mid: f32, y: f32, s: Text, hot: bool) !void {
-    const size = @min(13, 13 * 108 / font.measure(s, 13, .sans));
-    const w = font.measure(s, size, .sans);
+    const size = shortcut_size;
+    const w = c.bodyWidth(s, size);
     const x = @round(mid - w / 2);
     if (hot) {
         try c.rect(x - 3, y - 3, w + 6, 20, 0x164dae);
@@ -132,7 +134,7 @@ pub fn workArea(c: Canvas) Rect {
 fn shortcuts(c: Canvas) !void {
     const work = workArea(c).inset(9, 12);
     var cols: [3]Rect = undefined;
-    clay.row(clay.anchor(work, 342, work.h, .start, .start), 6, &.{ 0, 0, 0 }, &cols);
+    clay.row(clay.anchor(work, 408, work.h, .start, .start), 6, &.{ 0, 0, 0 }, &cols);
     for (cols, 0..) |col, j| {
         var rows: [windows.len / cols.len]Rect = undefined;
         clay.column(col, 13, &(@as([rows.len]f32, @splat(0))), &rows);
@@ -162,10 +164,9 @@ fn shortcuts(c: Canvas) !void {
 
 fn row(c: Canvas, box: Rect, name: Text, value: Text, color: u32) !void {
     const r = box.inset(10, 0);
-    const available = r.w - font.measure(name, 14, .sans) - 10;
-    const size = @min(15, 15 * available / font.measure(value, 15, .sans));
-    try c.text(r.x, r.y + (r.h - 14) / 2, name, 14, ink);
-    try c.text(r.x + r.w - font.measure(value, size, .sans), r.y + (r.h - size) / 2, value, size, color);
+    const amount = @min(r.w * 0.65, c.bodyWidth(value, 15) + 1);
+    try c.line(r.x, r.y + (r.h - 14) / 2, r.w - amount - 10, name, 14, ink);
+    try c.right(r.x + r.w - amount, r.y + (r.h - 15) / 2, amount, value, 15, color);
 }
 
 fn overview(c: Canvas, s: *Simulation) !void {
@@ -235,14 +236,14 @@ fn startMenu(c: Canvas) !void {
         const hot = c.area(item.x, item.y, item.w, item.h, entry[1]);
         if (hot) try c.rect(item.x, item.y, item.w, item.h, 0x236bcd);
         try appIcon(c, i, item.x + 7, item.y, item.h);
-        try c.text(item.x + 48, item.y + (item.h - 15) / 2, entry[0], 15, if (hot) white else ink);
+        try c.text(item.x + 48, item.y + (item.h - Canvas.button_size) / 2, entry[0], Canvas.button_size, if (hot) white else ink);
     }
     const footer = sections[2].inset(2, 0);
     try shade(c, footer.x, footer.y, footer.w, footer.h, 0x4399f6, 0x0751bc);
     const back = footer.inset(2, 2);
     if (c.area(back.x, back.y, back.w, back.h, .walk)) try c.rect(back.x, back.y, back.w, back.h, 0x154598);
     try icon(c, 0, back.x + 7, back.y + 3, 33);
-    try caption(c, back.x + 48, back.y + 13, "Return to park view", 14);
+    try caption(c, back.x + 48, back.y + (back.h - Canvas.button_size) / 2, "Return to park view", Canvas.button_size);
 }
 
 fn tab(c: Canvas, r: Rect, name: Text, index: ?usize, action: hud.Action, selected: bool) !void {
@@ -250,14 +251,14 @@ fn tab(c: Canvas, r: Rect, name: Text, index: ?usize, action: hud.Action, select
     try c.box(r.x, r.y, r.w, r.h, 4, if (selected) 0x0b3388 else 0x8ebcfc);
     try shade(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, if (selected) 0x0d3e9d else if (hot) 0x6cacff else 0x4d96f9, if (selected) 0x215ab7 else 0x1e60c7);
     if (index) |i| try appIcon(c, i, r.x + 6, r.y + 3, 26) else try icon(c, 13, r.x + 6, r.y + 3, 26);
-    try caption(c, r.x + 37, r.y + 10, name, 13);
+    try caption(c, r.x + 37, r.y + (r.h - Canvas.button_size) / 2, name, Canvas.button_size);
 }
 
 fn taskbar(c: Canvas, s: *Simulation, home: bool) !void {
     const state = c.ui.desktop;
     const rail = clay.anchor(.{ .w = c.width, .h = c.height }, c.width, 40, .start, .end);
     var cells: [5]Rect = undefined;
-    clay.row(rail, 7, &.{ 116, 180, 0, 139, 105 }, &cells);
+    clay.row(rail, 7, &.{ 108, 150, 0, 132, 105 }, &cells);
     const y = rail.y;
     try shade(c, 0, y, rail.w, 7, 0x94c9ff, 0x2465dc);
     try shade(c, 0, y + 7, rail.w, 28, 0x2465dc, 0x1045b9);
@@ -273,13 +274,13 @@ fn taskbar(c: Canvas, s: *Simulation, home: bool) !void {
     try shade(c, 0, y + 30, start.w - 10, 10, if (hot) 0x63c94b else 0x399937, 0x195c27);
     if (state.start) try c.box(0, y + 2, start.w - 1, 36, 12, 0x277c2d);
     try icon(c, 13, 6, y + 1, 37);
-    try caption(c, 47, y + 11, "Start", 18);
+    try caption(c, 47, y + (start.h - Canvas.button_size) / 2, "Start", Canvas.button_size);
 
     try tab(c, cells[1].inset(0, 4), if (home) "Park Monitor" else "Desktop", null, if (home) .{ .desktop = .overview } else .office, home and !state.minimized);
     var buf: [48]u8 = undefined;
     const now = @import("../management/report.zig").Calendar.read(s);
     const weather = now.sky.warning orelse now.sky.kind;
-    const status = try print(&buf, "{s} season   •   {s}{s}", .{ if (now.sky.wet) @as(Text, "Wet") else "Dry", weather.label(), if (now.sky.warning == null) @as(Text, "") else " soon" });
+    const status = try print(&buf, "{s} season • {s}{s}", .{ if (now.sky.wet) @as(Text, "Wet") else "Dry", weather.label(), if (now.sky.warning == null) @as(Text, "") else " soon" });
     const cards = c.ui.panel == .solitaire or c.ui.cards.minimized;
     const table = c.ui.panel == .pinball or c.ui.pinball.minimized;
     const area = cells[2].inset(0, 4);
@@ -288,19 +289,19 @@ fn taskbar(c: Canvas, s: *Simulation, home: bool) !void {
     const one = clay.anchor(area, 176, area.h, .start, .center);
     if (cards) try tab(c, if (table) apps[0] else one, "Solitaire", 13, if (c.ui.panel == .solitaire) .{ .cards = .minimize } else .solitaire, c.ui.panel == .solitaire);
     if (table) try tab(c, if (cards) apps[1] else one, "Pinball", 14, if (c.ui.panel == .pinball) .{ .pin = .minimize } else .pinball, c.ui.panel == .pinball);
-    if (!table and !cards) try c.centered(area.x, area.y + 10, area.w, status, 13, white);
+    if (!table and !cards) try c.centered(area.x, area.y + 10, area.w, status, 12, white);
 
     const stand = cells[3];
     if (c.area(stand.x, stand.y, stand.w, stand.h, if (home) .close else .{ .desktop = .stand }))
         try c.box(stand.x, stand.y + 4, stand.w, stand.h - 8, 4, 0x0a3a99);
     try icon(c, 14, stand.x + 10, stand.y + 4, 32);
-    try caption(c, stand.x + 49, stand.y + 14, "Stand up", 13);
+    try caption(c, stand.x + 49, stand.y + (stand.h - Canvas.button_size) / 2, "Stand up", Canvas.button_size);
     const tray = cells[4];
     try c.rect(tray.x, tray.y, tray.w, tray.h, 0x043c91);
     try shade(c, tray.x + 2, tray.y + 1, tray.w - 2, 6, 0x6ae4ff, 0x159edf);
     try shade(c, tray.x + 2, tray.y + 7, tray.w - 2, 33, 0x159edf, 0x0484d2);
     try c.rect(tray.x + 2, tray.y + 1, 1, 39, 0x70c8fc);
-    try c.centered(tray.x + 3, tray.y + 13, tray.w - 3, try print(&buf, "{d:0>2}:{d:0>2}", .{ now.minutes / 60, now.minutes % 60 }), 14, white);
+    try c.centered(tray.x + 3, tray.y + 14, tray.w - 3, try print(&buf, "{d:0>2}:{d:0>2}", .{ now.minutes / 60, now.minutes % 60 }), 12, white);
 }
 
 pub fn draw(c: Canvas, s: *Simulation, info: hud.Info) !void {
@@ -331,8 +332,12 @@ pub fn draw(c: Canvas, s: *Simulation, info: hud.Info) !void {
         try c.box(notice.x + 1, notice.y + 1, notice.w - 2, notice.h - 2, 4, 0xffffdd);
         try c.centered(notice.x + 8, notice.y + 12, notice.w - 16, ui.notice[0..ui.notice_len], 13, ink);
     }
-    if (ui.desktop.start) try startMenu(c);
+    if (ui.desktop.start) {
+        ui.tip_len = 0;
+        try startMenu(c);
+    }
     try taskbar(c, s, home);
+    try @import("../management/development.zig").tooltip(c);
     // The raster rounds into the glass at each corner. Keep all
     // controls on the flat portion so their hit areas need no clipping.
     for ([_]f32{ -1, 1 }) |dx| for ([_]f32{ -1, 1 }) |dy| {
@@ -374,12 +379,12 @@ pub fn gameBar(c: Canvas, title: Text, toolbar: Rect, minimize: hud.Action) !voi
 pub fn gameMenu(c: Canvas, r: Rect, name: Text, action: ?hud.Action) !void {
     const hot = if (action) |a| c.area(r.x, r.y, r.w, r.h, a) else false;
     if (hot) try c.rect(r.x, r.y, r.w, r.h, 0x145ec7);
-    try c.centered(r.x, r.y + (r.h - 14) / 2, r.w, name, 14, if (hot) white else if (action == null) 0x797a76 else ink);
+    try c.buttonLabel(r.x, r.y, r.w, r.h, name, if (hot) white else if (action == null) 0x797a76 else ink);
 }
 
 pub fn gameDialog(c: Canvas, bounds: Rect, title: Text, lines: []const Text, accept: ?struct { Text, hud.Action }, cancel: Text, dismiss: hud.Action, won: bool) !void {
     _ = c.area(bounds.x, bounds.y, bounds.w, bounds.h, .block);
-    const r = clay.anchor(bounds, 520, 132 + f(lines.len) * 30, .center, .center);
+    const r = clay.anchor(bounds, 560, 132 + f(lines.len) * 30, .center, .center);
     var parts: [3]Rect = undefined;
     clay.column(r, 0, &.{ 39, 0, 55 }, &parts);
     try c.box(r.x + 3, r.y + 4, r.w, r.h, 7, 0x142747);
@@ -393,7 +398,7 @@ pub fn gameDialog(c: Canvas, bounds: Rect, title: Text, lines: []const Text, acc
     const heights: [rows.len]f32 = @splat(30);
     clay.flow(parts[1].inset(22, 0), true, .start, .center, 0, heights[0..lines.len], -1, rows[0..lines.len]);
     for (lines, rows[0..lines.len]) |line, box| {
-        if (lines.len == 1) try c.centered(box.x, box.y + 7, box.w, line, 16, ink) else try c.text(box.x, box.y + 8, line, 14, ink);
+        if (lines.len == 1) try c.centered(box.x, box.y + 8, box.w, line, 14, ink) else try c.line(box.x, box.y + 8, box.w, line, 14, ink);
     }
     var buttons: [2]Rect = undefined;
     const offset: usize = if (accept == null) 1 else 0;
@@ -419,6 +424,9 @@ test "office Clay shortcuts and Start point to the same apps and game dialogs ca
     for (windows, ui.hits[0..ui.used]) |entry, h| {
         const r = h.rect;
         try t.expect(r.y + r.h <= workArea(c).h);
+        try t.expect(r.x + r.w <= c.width - 24 - 344);
+        var words = std.mem.splitScalar(u8, entry[0], ' ');
+        while (words.next()) |word| try t.expect(c.bodyWidth(word, shortcut_size) + 6 <= r.w);
         try t.expect(std.meta.eql(entry[1], ui.hit(r.x + r.w / 2, r.y + r.h / 2).?.action));
     }
     try startMenu(c);

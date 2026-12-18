@@ -225,10 +225,18 @@ fn legend(c: Canvas, box: Layout, mode: Mode) !void {
     var slots: [3]Rect = undefined;
     clay.column(.{ .x = box.left + 8, .y = box.top + box.side + 15, .w = box.side, .h = box.footer - 7 }, 2, (&[_]f32{ 0, 0, 0 })[0 .. 1 + rows], slots[0 .. 1 + rows]);
     const heading = slots[0];
-    try c.centered(heading.x, heading.y + 1, heading.w, title, 11, teal);
+    const compact: Text = switch (mode) {
+        .terrain => "",
+        .guests => if (layer.drawn != 0) "Guests per square" else "No guests on paths",
+        .needs => if (layer.drawn != 0) "Needs in last day" else "No unmet needs",
+        .takings => if (layer.drawn != 0) "Two-day income" else "No paid venues",
+        .staff => if (layer.drawn != 0) "Staff coverage" else "No staff posts",
+        .viewing => if (layer.drawn != 0) "Views from paths" else if (!layer.views.surveyed) "Checking views" else "No nearby paths",
+    };
+    try c.centered(heading.x, heading.y + 1, heading.w, if (c.bodyWidth(title, 11) <= heading.w - 4) title else compact, 11, teal);
     for (0..rows) |row| {
         var keys: [2]Rect = undefined;
-        clay.row(slots[1 + row], 4, &.{ 0, 0 }, &keys);
+        clay.row(slots[1 + row], 2, &.{ 0, 0 }, &keys);
         for (keys, 0..) |key, col| {
             const i = row * 2 + col;
             if (i >= mode.legend().len) break;
@@ -243,8 +251,14 @@ fn legend(c: Canvas, box: Layout, mode: Mode) !void {
                 try c.rect(x, y, 11, 11, ink);
                 try c.rect(x + 1, y + 1, 9, 9, item[0]);
             }
-            const size = @min(10.5, (key.w - 21) / c.bodyWidth(item[1], 1));
-            try c.text(x + 16, y + (11 - size) / 2, item[1], size, ink);
+            const label: Text = if (c.bodyWidth(item[1], 10) <= key.w - 16) item[1] else switch (mode) {
+                .guests => "Busy",
+                .needs => "Toilet",
+                .staff => if (i == 1) "Grounds" else "Guards",
+                .takings => if (i == 0) "Sales" else "None",
+                else => item[1],
+            };
+            try c.line(x + 13, y + 0.5, key.w - 16, label, 10, ink);
         }
     }
 }
@@ -258,14 +272,15 @@ pub fn controls(c: Canvas, box: Layout, can_manage: bool) !void {
     if (box.footer > 0) try legend(c, box, a.mode);
     if (!box.hasHeader(c)) return;
     var head: [2]Rect = undefined;
-    clay.row(.{ .x = box.left + 8, .y = box.top + 8 - head_height, .w = box.side, .h = 30 }, gap, &.{ 0, @min(85, box.side * 0.37) }, &head);
+    clay.row(.{ .x = box.left + 8, .y = box.top + 8 - head_height, .w = box.side, .h = 30 }, gap, &.{ 0, std.math.clamp(box.side - 108, 62, 85) }, &head);
     if (!can_manage) {
         try button(c, head[0], "Home", .home, false);
     } else {
         const selector = head[0];
-        try button(c, selector, a.mode.label(), .{ .map_control = .toggle }, a.menu);
+        const label = if (a.mode == .needs and selector.w < 101) "Needs" else a.mode.label();
+        try button(c, selector, label, .{ .map_control = .toggle }, a.menu);
         const arrow = Point{ selector.x + selector.w - 10, selector.y + selector.h / 2 };
-        if (selector.w >= c.bodyWidth(a.mode.label(), 11) + 31) {
+        if (selector.w >= c.bodyWidth(label, Canvas.button_size) + 31) {
             const dy: f32 = if (a.menu) -1 else 1;
             try c.tri(arrow - Point{ 4, 2 * dy }, arrow + Point{ 4, -2 * dy }, arrow + Point{ 0, 3 * dy }, if (a.menu) shapes.white else teal);
         }

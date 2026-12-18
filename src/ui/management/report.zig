@@ -35,11 +35,13 @@ pub fn clock(c: hud.Canvas, w: *Simulation, x: f32, y: f32, width: f32) !void {
     const now = Calendar.read(w);
     const sky = now.sky;
     var buf: [120]u8 = undefined;
-    try c.centered(x, y + 6, width, try print(&buf, "Day {d}, {s} season  {d:0>2}:{d:0>2}  {s}{s}", .{
-        if (w.isReserve()) @import("../../game/survival/reserve.zig").day(w) else w.economy.?.day, if (sky.wet) @as(Text, "wet") else "dry",
-        now.minutes / 60,                                                                          now.minutes % 60,
-        (sky.warning orelse sky.kind).label(),                                                     if (sky.warning != null) " soon" else "",
-    }), 12, if (sky.warning != null or sky.kind == .severe) rust else ink);
+    const day = if (w.isReserve()) @import("../../game/survival/reserve.zig").day(w) else w.economy.?.day;
+    const season: Text = if (sky.wet) "Wet" else "Dry";
+    const color: u32 = if (sky.warning != null or sky.kind == .severe) rust else ink;
+    // Give the forecast its own line so even a severe storm warning fits
+    // alongside the cash, attendance and rating controls.
+    try c.centered(x, y - 2, width, try print(&buf, "Day {d}   {s}   {d:0>2}:{d:0>2}", .{ day, season, now.minutes / 60, now.minutes % 60 }), 11, ink);
+    try c.centered(x, y + 14, width, try print(&buf, "{s}{s}", .{ (sky.warning orelse sky.kind).label(), if (sky.warning != null) " soon" else "" }), 11, color);
 }
 
 pub fn feedback(c: hud.Canvas, w: *Simulation) !void {
@@ -130,7 +132,7 @@ fn gate(b: *Body, w: *Simulation, guide: advice.Survey) !void {
         try dev.line(c, b.x, b.y + 10, cols[0].w, if (open) "The park is open" else "The park is closed", 11, if (open) teal else rust);
         if (open or ready) try c.control(cols[1], if (open) "Close the park" else "Open the park", .gate, false) else {
             try c.box(cols[1].x, b.y, cols[1].w, 32, 5, sand);
-            try c.centered(cols[1].x, b.y + 10, cols[1].w, "Open the park", 11, dim);
+            try c.buttonLabel(cols[1].x, b.y, cols[1].w, 32, "Open the park", dim);
         }
         if (!compact) try c.control(cols[2], "Guest list", .{ .key = 'g' }, false);
     }

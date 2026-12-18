@@ -90,16 +90,11 @@ pub fn band(b: *Body, y: f32, h: f32, index: usize) !void {
     if (c.window == null) try c.shade(b.x, y, b.w, h - 1, 4, teal, 0.06) else try c.rect(b.x, y, b.w, h, stripe);
 }
 pub fn cell(b: Body, x: f32, y: f32, width: f32, text: Text, size: f32, rgb: u32) !void {
-    const len = b.c.?.bodyWidth(text, size);
-    const scaled = size * @min(1, (width - 2) / @max(1, len));
-    try b.c.?.text(b.x + x, y + (size - scaled) * 0.45, text, scaled, rgb);
+    try b.c.?.line(b.x + x, y, width - 2, text, size, rgb);
 }
 pub fn cash(b: Body, right: f32, y: f32, w: f32, value: u64, rgb: u32) !void {
     var tmp: [28]u8 = undefined;
-    const text = hud.dollars(&tmp, @intCast(value));
-    const size = @min(11.5, 11.5 * w / @max(1, b.c.?.bodyWidth(text, 11.5)));
-    const x = right - b.c.?.bodyWidth(text, size);
-    try b.c.?.text(b.x + x, y + (11.5 - size) * 0.5, text, size, rgb);
+    try b.c.?.right(b.x + right - w, y, w, hud.dollars(&tmp, @intCast(value)), 11.5, rgb);
 }
 pub fn button(b: Body, x: f32, y: f32, w: f32, label: Text, a: staff.Action, on: bool) !void {
     try b.c.?.button(b.x + x, y, w, 28, label, .{ .staff = a }, on);
@@ -145,7 +140,7 @@ fn housing(b: *Body, bill: payroll.Bill) !void {
             try b.c.?.rect(b.x + k, y + 21, 10, 10, rgb);
             try cell(b.*, k + 14, y + 19, 144, label, 11, dim);
             left += width;
-            k += font.measure(label, 11, .sans) + 31;
+            k += b.c.?.bodyWidth(label, 11) + 31;
         }
     }
     var buf: [180]u8 = undefined;
@@ -161,13 +156,13 @@ fn housing(b: *Body, bill: payroll.Bill) !void {
 fn table(b: *Body, s: *const Simulation, r: staff.Report) !void {
     const bill = r.bill;
     var cols: [5]clay.Rect = undefined;
-    clay.row(.{ .x = 8, .w = b.w - 16, .h = 30 }, 8, &.{ 0, 128, 58, 60, 74 }, &cols);
+    clay.row(.{ .x = 8, .w = b.w - 16, .h = 30 }, 8, &.{ 0, 146, 46, 58, 84 }, &cols);
     const job_name, const staffing, const capacity, const wage_col, const cost_col = cols;
     if (row(b, 26)) |y| {
         try cell(b.*, job_name.x, y + 6, job_name.w, "Role", 10.5, teal);
         try b.c.?.centered(b.x + staffing.x, y + 6, staffing.w, "Employed", 10.5, teal);
         try cell(b.*, capacity.x, y + 6, capacity.w, "Crew", 10.5, teal);
-        for (cols[3..], [_]Text{ "Wage", "Daily cost" }) |col, label| try cell(b.*, col.x + @max(0, col.w - b.c.?.bodyWidth(label, 10.5)), y + 6, col.w, label, 10.5, teal);
+        for (cols[3..], [_]Text{ "Wage", "Daily cost" }) |col, label| try b.c.?.right(b.x + col.x, y + 6, col.w, label, 10.5, teal);
     }
     var control_slots: [3]clay.Rect = undefined;
     clay.row(staffing, 3, &.{ 30, 0, 30 }, &control_slots);
@@ -203,10 +198,10 @@ fn table(b: *Body, s: *const Simulation, r: staff.Report) !void {
                 if (enabled) try canvas.button(b.x + slot.x, y + 4, slot.w, slot.h, label, .{ .staff = .{ .change = .{ .role = job, .hire = hire } } }, false) else {
                     _ = canvas.area(b.x + slot.x, y + 4, slot.w, slot.h, .block);
                     try canvas.box(b.x + slot.x, y + 4, slot.w, slot.h, 4, 0xe9dfc8);
-                    try canvas.centered(b.x + slot.x, y + 13, slot.w, label, 11, dim);
+                    try canvas.buttonLabel(b.x + slot.x, y + 4, slot.w, slot.h, label, dim);
                 }
             }
-            try canvas.centered(b.x + control_slots[1].x, textY, control_slots[1].w, try print(&buf, "{d} / {d}", .{ n, cap }), 11, rgb);
+            try canvas.centered(b.x + control_slots[1].x, textY, control_slots[1].w, try print(&buf, "{d}/{d}", .{ n, cap }), 11, rgb);
             try @import("development.zig").progress(canvas, b.x + capacity.x, y + 15, capacity.w, 8, f(n) / f(cap), rgb);
         }
         try cash(b.*, wage_col.x + wage_col.w, textY, wage_col.w, wage, ink);
@@ -256,5 +251,41 @@ fn contents(b: *Body, s: *Simulation, r: staff.Report) !void {
         .dispatch => try @import("roster_work.zig").dispatch(b, s, r),
         .repairs => try @import("roster_work.zig").repairs(b, s, r),
         .transport => try @import("roster_routes.zig").draw(b, s),
+    }
+}
+
+test "roster labels give employee names their own line in staff and map cards" {
+    const t = std.testing;
+    var cat = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer cat.deinit();
+    defer @import("park").world.shutdown();
+    const bytes = (try @import("../../world/island.zig").create(t.allocator, &cat, 12345, 128)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Simulation.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    try @import("../../game/simulation/command.zig").load(&s, @import("content").file("examples/operations.json"));
+    while (s.time.tick < 1100) try s.step();
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var ui = hud.Ui{};
+    const c = hud.Canvas{ .mesh = &mesh, .ui = &ui, .width = 900, .height = 640 };
+    ui.settings.minimap = false;
+    try t.expect(s.ops.actors.items.len > 0);
+    for ([_]bool{ true, false }) |desk| {
+        ui.at_desk = desk;
+        for (s.ops.actors.items) |*actor| {
+            const d = &actor.duty;
+            var panel = staff.Panel{ .return_to = undefined, .page = .shifts, .selected = d.person, .role = d.post.job };
+            for ([_]bool{ false, true }) |on_map| {
+                if (desk and on_map) continue;
+                ui.used = 0;
+                mesh.clear();
+                panel.on_map = on_map;
+                // Point at the heading. A truncated name activates the full-text tip.
+                ui.mouse = if (on_map) .{ 690, 84 } else .{ c.besideDock().inset + 170, 159 };
+                try draw(c, panel.report(&s), &s);
+                try t.expectEqual(0, ui.tip_len);
+            }
+        }
     }
 }

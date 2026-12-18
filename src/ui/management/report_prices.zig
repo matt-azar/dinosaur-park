@@ -31,7 +31,7 @@ fn button(c: hud.Canvas, slot: clay.Rect, choice: Choice, raise: bool, w: *const
     var key: [129]u8 = undefined;
     _ = choice.change(w.catalog.?.data(), &w.economy.?.prices, raise, &key) catch {
         try c.box(slot.x, slot.y, slot.w, slot.h, 5, 0xe7dcbd);
-        try c.centered(slot.x, slot.y + 10, slot.w, label, 12, dim);
+        try c.buttonLabel(slot.x, slot.y, slot.w, slot.h, label, dim);
         return;
     };
     try c.control(slot, label, .{ .park_control = .{ .price = .{ .choice = choice, .raise = raise } } }, false);

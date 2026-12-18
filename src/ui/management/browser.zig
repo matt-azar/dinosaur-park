@@ -3,7 +3,6 @@
 const std = @import("std");
 const clay = @import("../clay.zig");
 const slots = @import("../../saves/slots.zig");
-const font = @import("../font.zig");
 const edition = @import("../../web/edition.zig");
 
 pub const Action = union(enum) {
@@ -192,15 +191,11 @@ fn input(c: hud.Canvas, r: clay.Rect, text: []const u8, suggestion: []const u8) 
     const w = boxes[0].w;
     try c.box(x, y, w, 30, 4, teal);
     try c.box(x + 1, y + 1, w - 2, 28, 3, 0xfff7e6);
-    var shown = text;
-    while (c.bodyWidth(shown, 11) > w - 23) {
-        shown = shown[1..];
-        while (shown.len != 0 and shown[0] & 0xc0 == 0x80) shown = shown[1..];
-    }
+    const shown = c.editTail(text, w - 23, 11);
     if (shown.len == 0) {
         var buf: [slots.name_limit + 32]u8 = undefined;
         const hint = try std.fmt.bufPrint(&buf, "Name for a new save ({s})", .{suggestion});
-        try c.text(x + 12, y + 10, hint, @min(11, (w - 23) / c.bodyWidth(hint, 1)), frame.dim);
+        try c.line(x + 12, y + 10, w - 23, hint, 11, frame.dim);
     }
     try c.text(x + 8, y + 9, shown, 11, frame.ink);
     try c.rect(x + 9 + c.bodyWidth(shown, 11), y + 7, 1, 16, teal);
@@ -214,13 +209,13 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     // Move confirmation away from the original button so an ordinary
     // double click on Overwrite cannot replace a park.
     if (b.canOverwrite(row) and b.pending(.{ .overwrite = i })) {
-        try c.button(right - 124, y + 13, 124, 30, "Confirm overwrite", .{ .file = .{ .confirm_overwrite = i } }, true);
+        try c.button(right - 124, y + 8, 124, 40, "Confirm overwrite", .{ .file = .{ .confirm_overwrite = i } }, true);
         try c.button(right - 221, y + 13, 91, 30, "Cancel", .{ .file = .cancel_overwrite }, false);
         const duplicate = b.typedSlot() == i;
         if (duplicate) try c.button(right - 311, y + 13, 84, 30, "New copy", .{ .file = .{ .new_copy = i } }, false);
         const available = w - @as(f32, if (duplicate) 337 else 247);
         const warning: []const u8 = if (row.park == b.park) "Replace this save?" else "Replace a different park?";
-        try c.title(x + 8, y + 6, row.name(), @min(11, available / @max(1, font.measure(row.name(), 1, .heading))), madder);
+        try c.titleLine(x + 8, y + 6, available, row.name(), 12, madder);
         try c.text(x + 8, y + 23, warning, 9, madder);
         try c.text(x + 8, y + 38, "The old save will be in Backups.", 9, frame.dim);
         return;
@@ -239,7 +234,7 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
             }
         } else if (edition.playable(row.cells)) {
             const open = Action{ .load = i };
-            const lw: f32 = if (b.pending(open)) 190 else 50;
+            const lw: f32 = if (b.pending(open)) 218 else 50;
             right -= lw + 6;
             try c.button(right, y + 13, lw, 30, if (b.pending(open)) "Click again to leave this park" else "Load", .{ .file = open }, b.pending(open));
         }
@@ -249,12 +244,11 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     var buf: [slots.name_limit + 192]u8 = undefined;
     var display: [slots.name_limit + 32]u8 = undefined;
     const name = try std.fmt.bufPrint(&buf, "{s}{s}", .{ try row.displayName(&display), if (current and !c.ui.at_title) @as([]const u8, "  (this park)") else "" });
-    const cap = @min(12, room / @max(1, font.measure(name, 1, .heading)));
-    try c.title(x + 8, y + 6, name, cap, teal);
+    try c.titleLine(x + 8, y + 6, room, name, 12, teal);
     if (row.damaged) {
         try c.text(x + 8, y + 33, "Damaged save", 9, madder);
     } else if (!edition.playable(row.cells)) {
-        try c.text(x + 8, y + 33, "Large and Huge parks need the desktop version.", 9, madder);
+        try c.line(x + 8, y + 33, room, "Large and Huge parks need the desktop version.", 9, madder);
     } else {
         var stamp: [48]u8 = undefined;
         var counts: [128]u8 = undefined;
@@ -262,11 +256,11 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
         // the park in the summary when more than one slot has that title.
         const park_name = if (row.kind == .quick) manualName(b.rows, row.park, row.current) orelse "" else "";
         const summary = try population(&counts, row);
-        try c.text(x + 8, y + 23, summary, @min(10, room / c.bodyWidth(summary, 1)), frame.ink);
+        try c.line(x + 8, y + 23, room, summary, 10, frame.ink);
         const when = try std.fmt.bufPrint(&buf, "{s}  -  {d} cells{s}{s}", .{
             try b.dates.timestamp(&stamp, row.saved_at), row.cells, if (park_name.len > 0) @as([]const u8, "  -  ") else "", park_name,
         });
-        try c.text(x + 8, y + 38, when, @min(9.5, room / c.bodyWidth(when, 1)), frame.dim);
+        try c.line(x + 8, y + 38, room, when, 9.5, frame.dim);
     }
 }
 
@@ -281,7 +275,7 @@ pub fn draw(c: hud.Canvas) !void {
         clay.column(body.rect(), 10, &.{ 25, 0, 30 }, &bands);
         list = bands[1];
         const message = if (b.backups) "Previous versions open as new parks." else if (b.unsupported) "Incompatible saves are hidden and kept intact." else try std.fmt.bufPrint(&buf, "Saved parks, the newest first  ({s} quick-saves and {s} quick-loads)", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
-        try c.text(body.x, body.y + 5, message, @min(11, body.w / c.bodyWidth(message, 1)), frame.dim);
+        try c.line(body.x, body.y + 5, body.w, message, 11, frame.dim);
         var footer: [3]clay.Rect = undefined;
         clay.row(bands[2], 10, &.{ 178, 125, 0 }, &footer);
         try c.control(footer[0], "Import a save file…", .{ .file = .import_save }, false);

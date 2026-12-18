@@ -441,25 +441,104 @@ pub const Canvas = struct {
         return r.contains(u.mouse[0], u.mouse[1]);
     }
 
+    fn bodyFace(c: Canvas) font.Face {
+        return if (c.window != null or c.ui.at_desk) .sans else .body;
+    }
+
+    fn titleFace(c: Canvas) font.Face {
+        return if (c.window != null) .sans else if (c.ui.at_desk) .serif else .heading;
+    }
+
     pub fn bodyWidth(c: Canvas, s: Text, size: f32) f32 {
-        return font.measure(s, size, if (c.window != null or c.ui.at_desk) .sans else .body);
+        return font.measure(s, size, c.bodyFace());
     }
     pub fn text(c: Canvas, x: f32, y: f32, s: Text, size: f32, rgb: u32) !void {
-        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, if (c.window != null or c.ui.at_desk) .sans else .body);
+        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, c.bodyFace());
     }
     pub fn title(c: Canvas, x: f32, y: f32, s: Text, size: f32, rgb: u32) !void {
-        if (c.window != null) return c.text(x, y, s, size, rgb);
-        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, if (c.ui.at_desk) .serif else .heading);
+        try font.draw(c.mesh, c.width, c.height, x + c.inset, y, s, rgb, size, c.titleFace());
     }
     pub fn picture(c: Canvas, x: f32, y: f32, side: f32, id: Text) !void {
         try font.picture(c.mesh, c.width, c.height, x + c.inset, y, side, id);
     }
+
+    // Width affects line breaks and elision only. The caller chooses the
+    // text style for the entire row, column or set of controls.
+    fn bounded(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32, face: font.Face, alignment: enum { left, center, right }) !void {
+        if (s.len == 0 or w <= 0) return;
+        var shown = font.prefix(s, w, size, face);
+        const cut = shown.text.len < s.len;
+        var suffix: f32 = 0;
+        if (cut) {
+            const slot = Rect{ .x = x + c.inset, .y = y - 3, .w = w, .h = size + 7 };
+            if (c.ui.tip_len == 0 and slot.contains(c.ui.mouse[0], c.ui.mouse[1]))
+                @import("../management/development.zig").hint(c, s);
+            suffix = font.measure("…", size, face);
+            if (suffix > w) return;
+            shown = font.prefix(shown.text, w - suffix, size, face);
+        }
+        const gap = w - shown.width - suffix;
+        const left = x + c.inset + switch (alignment) {
+            .left => @as(f32, 0),
+            .center => gap / 2,
+            .right => gap,
+        };
+        try font.draw(c.mesh, c.width, c.height, left, y, shown.text, rgb, size, face);
+        if (cut) try font.draw(c.mesh, c.width, c.height, left + shown.width, y, "…", rgb, size, face);
+    }
+
+    pub fn line(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32) !void {
+        try c.bounded(x, y, w, s, size, rgb, c.bodyFace(), .left);
+    }
+
+    pub fn titleLine(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32) !void {
+        try c.bounded(x, y, w, s, size, rgb, c.titleFace(), .left);
+    }
+
+    pub fn right(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32) !void {
+        try c.bounded(x, y, w, s, size, rgb, c.bodyFace(), .right);
+    }
+
     pub fn centered(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32) !void {
-        if (s.len == 0 or w <= 4) return;
-        const pixels = c.bodyWidth(s, size);
-        const scale = @min(1, (w - 4) / @max(1, pixels));
-        const label_box = clay.anchor(.{ .x = x, .y = y, .w = w, .h = size }, pixels * scale, size * scale, .center, .center);
-        try c.text(label_box.x, label_box.y, s, label_box.h, rgb);
+        try c.bounded(x + 2, y, w - 4, s, size, rgb, c.bodyFace(), .center);
+    }
+
+    // A field edited at its end must keep the caret and newest character
+    // together. Shrink the visible range by complete UTF-8 characters.
+    pub fn editTail(c: Canvas, s: Text, w: f32, size: f32) Text {
+        var visible = s;
+        while (visible.len != 0 and c.bodyWidth(visible, size) > w) {
+            const n = std.unicode.utf8ByteSequenceLength(visible[0]) catch 1;
+            visible = visible[@min(visible.len, n)..];
+        }
+        return visible;
+    }
+
+    pub fn wrap(c: Canvas, rest: *Text, w: f32, size: f32) Text {
+        const s = rest.*;
+        var n = font.prefix(s, w, size, c.bodyFace()).text.len;
+        if (n < s.len and s[n] != ' ') {
+            if (std.mem.lastIndexOfScalar(u8, s[0..n], ' ')) |space| n = space;
+            // Always consume a code point, even in a sub-glyph column.
+            if (n == 0) n = @min(s.len, std.unicode.utf8ByteSequenceLength(s[0]) catch 1);
+        }
+        rest.* = std.mem.trimStart(u8, s[n..], " ");
+        return std.mem.trimEnd(u8, s[0..n], " ");
+    }
+
+    pub const button_size: f32 = 11;
+
+    pub fn buttonLabel(c: Canvas, x: f32, y: f32, w: f32, h: f32, s: Text, rgb: u32) !void {
+        const y0 = y + (h - button_size) / 2;
+        if (h >= 34 and c.bodyWidth(s, button_size) > w - 4) {
+            var rest = s;
+            const first = c.wrap(&rest, w - 4, button_size);
+            if (first.len < s.len and s[first.len] == ' ' and c.bodyWidth(rest, button_size) <= w - 4) {
+                try c.centered(x, y0 - 8, w, first, button_size, rgb);
+                return c.centered(x, y0 + 8, w, rest, button_size, rgb);
+            }
+        }
+        try c.centered(x, y0, w, s, button_size, rgb);
     }
 
     pub fn control(c: Canvas, rect_: Rect, s: Text, action: Action, on: bool) !void {
@@ -474,27 +553,14 @@ pub const Canvas = struct {
         const edge: u32 = if (down) 0x123d38 else if (on) 0x194741 else if (hot) 0x347568 else 0xbda477;
         try c.box(x, y, w, h, 5, edge);
         try c.box(x + 1, y + 1, w - 2, h - 2, 4, if (down) 0x133831 else if (on) 0x225850 else if (hot) 0xe0ecda else 0xfff9e9);
-        if (s.len == 0) return;
-        const pad = @min(7, w * 0.085);
-        const size = @min(if (h >= 31) @as(f32, 12) else 10.75, (w - 2 * pad) / @max(1, c.bodyWidth(s, 1)));
-        const content = clay.anchor(.{ .x = x, .y = y, .w = w, .h = h }, c.bodyWidth(s, size), size, .center, .center);
-        try c.text(content.x, content.y, s, size, if (solid) 0xfff9e9 else 0x173e38);
+        try c.buttonLabel(x, y, w, h, s, if (solid) 0xfff9e9 else 0x173e38);
     }
 
     pub fn paragraph(c: Canvas, x: f32, y: f32, w: f32, s: Text, max_lines: usize) !void {
         var rest = s;
         for (0..max_lines) |i| {
             if (rest.len == 0) break;
-            var n: usize = 0;
-            var it = std.mem.tokenizeScalar(u8, rest, ' ');
-            while (it.next()) |word| {
-                const end = @intFromPtr(word.ptr) - @intFromPtr(rest.ptr) + word.len;
-                if (c.bodyWidth(rest[0..end], 12) > w) break;
-                n = end;
-            }
-            if (n == 0) break;
-            try c.text(x, y + f(i) * 21, rest[0..n], 12, ink);
-            rest = std.mem.trimStart(u8, rest[n..], " ");
+            try c.line(x, y + f(i) * 21, w, c.wrap(&rest, w, 12), 12, ink);
         }
     }
 };
@@ -560,7 +626,7 @@ fn caption(buf: []u8, name: []const u8, room: f32) []const u8 {
 }
 
 // Whole dollars. A signed 64-bit balance takes at most 27 characters
-// including separators. The canvas fits each figure to its available space.
+// including separators.
 pub fn dollars(buf: *[28]u8, value: i64) []const u8 {
     var n = @abs(value);
     var pos = buf.len;
@@ -1025,6 +1091,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try park_hud.dock(c, info, world);
         try park_hud.navigation(c, world.?, orbit, info.editing != null);
         try constructionBar(c, info, world.?, tools);
+        ui.tip_len = 0;
         ui.used = 0;
         ui.max_scroll = null;
         ui.scroll_area = null;
@@ -1117,7 +1184,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try c.box(x, y, 400, 34, 8, teal);
         try c.centered(x, y + 10, 400, ui.notice[0..ui.notice_len], 13, paper);
     }
-    if (!ui.welcome and ui.menu == null and !ui.show_awards and (world == null or world.?.story.talk == null))
+    if (menu or (!ui.welcome and (world == null or world.?.story.talk == null)))
         try @import("../management/development.zig").tooltip(c);
 }
 
@@ -1247,4 +1314,54 @@ test "park notices wait behind conversations, ignore read entries and preserve s
     notify(&ui, &w);
     try t.expectEqualStrings("A fence has broken.", ui.notice[0..ui.notice_len]);
     try t.expectEqual(0, ui.news.lines[6].life);
+}
+
+test "buttons keep the same glyph height across widths, heights and states" {
+    const t = std.testing;
+    var ui = Ui{};
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
+    var layer = workstation.Layer.begin(c);
+    for ([_]bool{ false, true }) |desk| {
+        ui.at_desk = desk;
+        c.window = if (desk) &layer else null;
+        ui.mouse = .{ 114, 26 };
+        ui.pressed = .close;
+        mesh.clear();
+        try c.text(0, 0, "M", Canvas.button_size, ink);
+        try c.button(0, 16, 100, 24, "M", .menu, false);
+        try c.button(104, 16, 48, 30, "MMMMMMM", .close, false);
+        try c.button(156, 16, 60, 40, "MM MM", .menu, true);
+        try @import("../management/development.zig").disabled(c, 220, 16, 95, "MM", "");
+        if (desk) try t.expectEqualStrings("MMMMMMM", ui.notice[0..ui.notice_len]) else try t.expectEqualStrings("MMMMMMM", ui.tip[0..ui.tip_len]);
+        ui.tip_len = 0;
+        const v = mesh.vertices.items;
+        const height = v[0].pos[1] - v[2].pos[1];
+        var glyphs: usize = 0;
+        for (v, 0..) |vertex, i| {
+            if (vertex.normal[2] != 2 or i % 6 != 0 or vertex.normal[0] != v[0].normal[0] or vertex.normal[1] != v[0].normal[1]) continue;
+            try t.expectApproxEqAbs(height, vertex.pos[1] - v[i + 2].pos[1], 0.000001);
+            glyphs += 1;
+        }
+        try t.expectEqual(10, glyphs);
+    }
+}
+
+test "narrow fixed-size labels preserve UTF-8, full hover text and the editing tail" {
+    const t = std.testing;
+    var ui = Ui{ .mouse = .{ 42, 42 } };
+    var mesh = geo.Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = Canvas{ .ui = &ui, .mesh = &mesh, .inset = 30, .width = 900, .height = 580 };
+    const s = "ÉtéÉté";
+    const room = c.bodyWidth("É…", 11);
+    try c.line(10, 40, room, s, 11, ink);
+    try t.expectEqual(12, mesh.vertices.items.len);
+    try t.expectEqualStrings(s, ui.tip[0..ui.tip_len]);
+    try t.expectEqualStrings("té", c.editTail(s, c.bodyWidth("té", 11), 11));
+    var rest: Text = s;
+    try t.expectEqualStrings("Été", c.wrap(&rest, c.bodyWidth("Été", 11), 11));
+    try t.expectEqualStrings("É", c.wrap(&rest, 0, 11));
+    try t.expectEqualStrings("té", rest);
 }

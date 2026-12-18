@@ -232,7 +232,7 @@ const Inspector = struct {
             const box = boxes[1].w;
             try c.box(x, y, box, 28, 4, teal);
             try c.box(x + 1, y + 1, box - 2, 26, 3, dev.paper);
-            const title = if (entered.len == 0) usual else entered;
+            const title = if (entered.len == 0) usual else c.editTail(entered, box - 14, 11);
             const text_w = @min(box - 14, c.bodyWidth(title, 11));
             if (a.all_selected) try c.box(x + 5, y + 4, text_w + 2, 20, 1, teal);
             try dev.line(c, x + 6, y + 8, box - 14, title, 11, if (a.all_selected) dev.bone else if (entered.len == 0) dim else ink);
@@ -241,8 +241,7 @@ const Inspector = struct {
             self.hover(x, y, box, 28, "Enter to save. Esc to cancel. Clear the name to restore the species name.");
         } else {
             const title = if (w.name_len > 0) w.label() else usual;
-            const size = @min(16, boxes[0].w * 16 / @max(1, font.measure(title, 16, .heading)));
-            try c.title(x, y + (strip.h - size) / 2, title, size, teal);
+            try c.titleLine(x, y + (strip.h - 16) / 2, boxes[0].w, title, 16, teal);
             try c.control(boxes[1], "Rename", .{ .animal_action = .{ .rename = h } }, false);
             self.hover(boxes[1].x, y, boxes[1].w, boxes[1].h, "Give this dinosaur a name. Leave it empty to restore the species name.");
         }
@@ -334,7 +333,7 @@ const Inspector = struct {
             try self.c.control(r, label, click, on);
         } else {
             try self.c.shade(r.x, r.y, r.w, r.h, 3, ink, 0.09);
-            try self.c.centered(r.x, r.y + (r.h - 11) / 2, r.w, label, 11, dim);
+            try self.c.buttonLabel(r.x, r.y, r.w, r.h, label, dim);
         }
         self.hover(r.x, r.y, r.w, r.h, tip);
     }

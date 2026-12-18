@@ -4,7 +4,6 @@ const std = @import("std");
 const clay = @import("../clay.zig");
 const print = std.fmt.bufPrint;
 const hud = @import("../hud/hud.zig");
-const font = @import("../font.zig");
 const finance = @import("finance.zig");
 const book = @import("../../game/economy/finance.zig");
 const economy = @import("../../game/economy/economy.zig");
@@ -62,11 +61,10 @@ fn card(c: hud.Canvas, x: f32, y: f32, label: Text, value: i64, primary: bool) !
 
 fn row(c: hud.Canvas, x: f32, y: f32, w: f32, name: Text, value: i64) !void {
     var buf: [28]u8 = undefined;
-    const room = w - font.measure(name, 12, .sans) - 8;
     const amount = hud.dollars(&buf, value);
-    const size = @min(12, 12 * room / font.measure(amount, 12, .sans));
-    try c.text(x, y, name, 12, ink);
-    try c.text(x + w - font.measure(amount, size, .sans), y, amount, size, if (value < 0) rust else teal);
+    const room = @min(w * 0.6, c.bodyWidth(amount, 12) + 1);
+    try c.line(x, y, w - room - 8, name, 12, ink);
+    try c.right(x + w - room, y, room, amount, 12, if (value < 0) rust else teal);
 }
 
 fn overview(c: hud.Canvas, x: f32, y: f32, r: finance.Report, bill: Bill, has_previous: bool) !void {
@@ -112,14 +110,16 @@ fn controls(c: hud.Canvas, x: f32, y: f32, r: finance.Report) !void {
     try c.button(x + 202, y + 142, 91, 30, "Previous", .previous, false);
     try c.button(x + 301, y + 142, 75, 30, "Next", .next, false);
     try c.box(x, y + 182, 376, 47, 6, teal);
-    try c.centered(x + 5, y + 198, 230, q.name, 15, sheet);
-    try c.rect(x + 240, y + 192, 1, 27, sand);
     const price = hud.dollars(&amount, q.price);
     const current = if (q.share) |share|
         try print(&buf, "{d}%  •  {s}", .{ @as(u8, @intFromFloat(@round(share * 100))), price })
     else
         price;
-    try c.centered(x + 245, y + 198, 126, current, 15, sheet);
+    // Keep the exact price and ticket share visible, including custom fees.
+    const divider = @min(240, 376 - 16 - c.bodyWidth(current, 15));
+    try c.centered(x + 5, y + 198, divider - 10, q.name, 15, sheet);
+    try c.rect(x + divider, y + 192, 1, 27, sand);
+    try c.centered(x + divider + 5, y + 198, 366 - divider, current, 15, sheet);
     try c.button(x, y + 238, 182, 34, "−   Decrease", .{ .key = '-' }, false);
     try c.button(x + 194, y + 238, 182, 34, "+   Increase", .{ .key = '=' }, false);
 
@@ -436,7 +436,7 @@ fn categoryColor(field: book.Category) u32 {
 }
 
 fn right(c: Canvas, x: f32, y: f32, w: f32, text: Text, size: f32, color: u32) !void {
-    try dev.line(c, x - @min(w, c.bodyWidth(text, size)), y, w, text, size, color);
+    try c.right(x - w, y, w, text, size, color);
 }
 
 fn signed(c: Canvas, x: f32, y: f32, w: f32, n: i64) !void {
@@ -663,10 +663,8 @@ fn summary(c: Canvas, s: *const Simulation, r: finance.Report) !void {
     try balances(c, &b, r);
     if (price) {
         if (b.take(26)) |y| {
-            var buf: [130]u8 = undefined;
-            var m: [28]u8 = undefined;
             _ = c.area(24, y, b.w, 26, .report);
-            try c.text(24, y + 6, try print(&buf, "{s}  {s}", .{ r.quote.name, hud.dollars(&m, r.quote.price) }), 10, teal);
+            try row(c, 24, y + 6, b.w, r.quote.name, r.quote.price);
         }
     }
     if (showProfit) try operating(c, &b, previous);
@@ -787,5 +785,33 @@ test "finance navigation remains visible above both empty and scrolling accounts
             count += 1;
         }
         try t.expectEqual(actions.len, count);
+    }
+}
+
+test "office prices keep the complete ticket percentage and dollar amount" {
+    const t = std.testing;
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var ui = hud.Ui{ .mouse = .{ 340, 202 } };
+    const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 640 };
+    for ([_]bool{ false, true }) |desk| {
+        ui.at_desk = desk;
+        for ([_]u32{ 1000, 4_000_000, std.math.maxInt(u32) }) |price| {
+            mesh.clear();
+            ui.used = 0;
+            try controls(c, 0, 0, .{
+                .day = 1,
+                .cash = 0,
+                .debt = 0,
+                .income = 0,
+                .expenses = 0,
+                .profit = 0,
+                .last_profit = 0,
+                .quote = .{ .name = "Child ticket", .share = 1, .price = price },
+                .feedback = .ready,
+            });
+            // Hovering an elided quote would expose the full value as a tip.
+            try t.expectEqual(0, ui.tip_len);
+        }
     }
 }

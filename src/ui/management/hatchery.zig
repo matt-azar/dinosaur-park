@@ -141,7 +141,7 @@ fn order(c: Canvas, s: *Simulation, counts: []const u16) !void {
         try c.button(500, 133, 153, 28, button, .{ .dev = .{ .incubate = idx } }, true);
     } else |err| {
         problem = err;
-        try c.centered(500, 141, 153, button, 13, 0x786039);
+        try c.buttonLabel(500, 133, 153, 28, button, 0x786039);
     }
     if (ready > 0) {
         try c.text(35, 175, try print(&buf, "{d} ready for release", .{ready}), 13, teal);

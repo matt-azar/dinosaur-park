@@ -83,7 +83,10 @@ fn item(b: *Body, s: *Sim, p: *const records.Party, m: *const records.Person, od
 fn filters(c: Canvas, area: clay.Rect) !void {
     const tabs = [_]Text{ "All", "Under 2 stars", "Tourists", "Resort", "Leaving" };
     var slots: [tabs.len]clay.Rect = undefined;
-    clay.row(area, 5, &.{ area.w * 0.12, area.w * 0.28, 0, 0, 0 }, &slots);
+    if (area.w < 340)
+        clay.row(area, 3, &.{ 30, 54, 63, 52, 0 }, &slots)
+    else
+        clay.row(area, 5, &.{ area.w * 0.12, area.w * 0.28, 0, 0, 0 }, &slots);
     for (std.enums.values(guest.Filter), tabs, slots) |filter, name, slot|
         try c.control(slot, name, .{ .guests = .{ .filter = filter } }, c.ui.guests.filter == filter);
 }

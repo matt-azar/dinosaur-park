@@ -4,7 +4,6 @@ const std = @import("std");
 const clay = @import("../clay.zig");
 const Rect = clay.Rect;
 const Canvas = @import("../hud/hud.zig").Canvas;
-const font = @import("../font.zig");
 const designs = @import("designs.zig");
 const edit = @import("designs_form.zig");
 const sections = @import("designs_data.zig");
@@ -26,67 +25,44 @@ fn button(c: Canvas, r: Rect, label: Text, a: edit.Action, active: bool) !void {
     try c.control(r, label, .{ .challenge = .{ .design = a } }, active);
 }
 
-pub fn fit(c: Canvas, x: f32, y: f32, w: f32, text: Text, size: f32, color: u32, face: font.Face) !void {
-    const heading = face == .serif or face == .heading;
-    const measured = if (heading) font.measure(text, size, if (c.ui.at_desk) .serif else .heading) else c.bodyWidth(text, size);
-    const scale = @min(1, w / @max(1, measured));
-    const top = y + (1 - scale) * size / 2;
-    if (heading) try c.title(x, top, text, size * scale, color) else try c.text(x, top, text, size * scale, color);
-}
-
-// A long pasted word or a narrow title panel must still show the content.
-// Split only at code point boundaries and use the same font as rendering.
-fn split(c: Canvas, rest: Text, w: f32, size: f32) usize {
-    var count: usize = 0;
-    var it = std.mem.tokenizeScalar(u8, rest, ' ');
-    while (it.next()) |word| {
-        const end = @intFromPtr(word.ptr) - @intFromPtr(rest.ptr) + word.len;
-        if (c.bodyWidth(rest[0..end], size) > w) break;
-        count = end;
-    }
-    if (count > 0) return count;
-    var i: usize = 0;
-    while (i < rest.len) {
-        i += std.unicode.utf8ByteSequenceLength(rest[i]) catch 1;
-        if (count != 0 and c.bodyWidth(rest[0..i], size) > w) break;
-        count = i;
-    }
-    return count;
-}
-
 pub fn wrap(c: Canvas, x: f32, y: f32, w: f32, text: Text, rows: usize, spacing: f32, size: f32, color: u32) !void {
-    var lines: [14]Text = undefined;
-    var current = size;
-    var used: usize = 0;
-    while (true) {
-        var rest = text;
-        used = 0;
-        while (used < rows and rest.len != 0) : (used += 1) {
-            const end = split(c, rest, w, current);
-            lines[used] = rest[0..end];
-            rest = std.mem.trimStart(u8, rest[end..], " ");
-        }
+    var rest = text;
+    for (0..rows) |i| {
         if (rest.len == 0) break;
-        if (current <= 8) {
-            // Very wide text still fits by balancing code points over rows.
-            const count = std.unicode.utf8CountCodepoints(text) catch return;
-            const block = (count + rows - 1) / rows;
-            rest = text;
-            used = 0;
-            while (used < rows and rest.len != 0) : (used += 1) {
-                var i: usize = 0;
-                for (0..block) |_| {
-                    if (i == rest.len) break;
-                    i += std.unicode.utf8ByteSequenceLength(rest[i]) catch 1;
-                }
-                lines[used] = rest[0..i];
-                rest = rest[i..];
-            }
-            break;
-        }
-        current -= 0.5;
+        // Leave all remaining text available to the last row's hover hint.
+        const line = if (i + 1 == rows) rest else c.wrap(&rest, w, size);
+        try c.line(x, y + spacing * n(i), w, line, size, color);
     }
-    for (lines[0..used], 0..) |line, i| try fit(c, x, y + spacing * n(i), w, line, current, color, .sans);
+}
+
+// The inserted caret occupies one byte. Scroll a short field horizontally
+// and a paragraph by wrapped rows so it never disappears behind an ellipsis.
+fn editingLines(c: Canvas, value: Text, caret: usize, w: f32, rows: []Text) []Text {
+    if (rows.len == 1) {
+        var first: usize = 0;
+        var end = caret + 1;
+        while (first < caret and c.bodyWidth(value[first..end], 12) > w) first = text_lines.advance(value, first);
+        while (end < value.len) {
+            const next = text_lines.advance(value, end);
+            if (c.bodyWidth(value[first..next], 12) > w) break;
+            end = next;
+        }
+        rows[0] = value[first..end];
+        return rows;
+    }
+
+    var rest = value;
+    var used: usize = 0;
+    while (rest.len != 0) {
+        rows[used] = c.wrap(&rest, w, 12);
+        used += 1;
+        if (used == rows.len) {
+            if (value.len - rest.len > caret) break;
+            std.mem.copyForwards(Text, rows[0 .. used - 1], rows[1..used]);
+            used -= 1;
+        }
+    }
+    return rows[0..used];
 }
 
 fn input(c: Canvas, rect: Rect, action: edit.Action, text: Text, lines: usize) !void {
@@ -106,8 +82,16 @@ fn input(c: Canvas, rect: Rect, action: edit.Action, text: Text, lines: usize) !
     try c.box(x + inset, y + inset, width - 2 * inset, height - 2 * inset, 3, if (focused and form.replace) 0xcfdfcf else 0xfff6df);
     var buf: [641]u8 = undefined;
     const value: Text = if (focused) if (form.replace) form.buffer[0..form.used] else try print(&buf, "{s}|{s}", .{ form.buffer[0..form.cursor], form.buffer[form.cursor..form.used] }) else text;
-    if (action == .number) return c.centered(x, y + 9, width, value, 12, teal);
-    try wrap(c, x + 8, y + 9, width - 16, value, lines, 16, 12, ink);
+    if (action == .number) {
+        var row: [1]Text = undefined;
+        const visible = if (focused and !form.replace) editingLines(c, value, form.cursor, width - 8, &row)[0] else value;
+        return c.centered(x, y + 9, width, visible, 12, teal);
+    }
+    if (!focused or form.replace) return wrap(c, x + 8, y + 9, width - 16, value, lines, 16, 12, ink);
+    var rows: [8]Text = undefined;
+    for (editingLines(c, value, form.cursor, width - 16, rows[0..lines]), 0..) |line, i| {
+        try c.text(x + 8, y + 9 + 16 * n(i), line, 12, ink);
+    }
 }
 
 fn briefing(c: Canvas, body: Rect) !void {
@@ -137,7 +121,7 @@ fn rules(c: Canvas, body: Rect) !void {
         var boxes: [5]Rect = undefined;
         clay.row(item, 5, &.{ 0, 115, 32, 96, 32 }, &boxes);
         const range = r.range();
-        try fit(c, body.x, item.y + 9, boxes[0].w, r.label(), 12, ink, .sans);
+        try c.line(body.x, item.y + 9, boxes[0].w, r.label(), 12, ink);
         if (form.draft.spec.overridden(r)) {
             try button(c, clay.anchor(item, 170, 30, .end, .center), "Edit in Data", .{ .section = .objectives }, false);
             continue;
@@ -150,7 +134,7 @@ fn rules(c: Canvas, body: Rect) !void {
     const top = rows[list.len].y + 3;
     try c.rect(body.x, top, body.w, 1, edge);
     const note: Text = if (id == .pig) "Set zero for the original challenge of surviving a full day." else if (id.mission()) "A time limit of zero lets you finish at your own pace." else "Set a debt, death or escape limit to zero to switch it off.";
-    try fit(c, body.x, top + 11, body.w, note, 12, teal, .sans);
+    try c.line(body.x, top + 11, body.w, note, 12, teal);
     try wrap(c, body.x, top + 37, body.w, try form.draft.spec.summary(id, &buf), 2, 16, 12, ink);
     if (id.mission()) {
         const hint: Text = switch (id) {
@@ -172,7 +156,7 @@ fn notes(c: Canvas, body: Rect) !void {
     try c.title(body.x, lines[0].y + 2, "Author notes", 15, teal);
     try c.text(body.x, lines[1].y, "These stay in the design file. Players never see them.", 12, ink);
     try input(c, lines[2], .{ .field = .notes }, custom.read(&form.draft.notes), 8);
-    try c.title(body.x, lines[3].y + 2, "Local profile files", 14, teal);
+    try c.title(body.x, lines[3].y + 2, "Local profile files", 15, teal);
     try c.text(body.x, lines[4].y, try print(&buf, "designs/{s}", .{try form.key.?.name(.json, &path)}), 12, ink);
     try c.text(body.x, lines[5].y, if (form.island) try print(&buf, "designs/{s}", .{try form.key.?.name(.island, &path)}) else "Builds from this design's island settings.", 12, ink);
     try wrap(c, body.x, lines[6].y, body.w, "Save as new copies the brief, conditions and any saved island. The original design stays in the list.", 3, 17, 12, teal);
@@ -186,18 +170,18 @@ pub fn draw(c: Canvas, x: f32, y: f32, w: f32) !void {
     clay.column(.{ .x = x, .y = y + 10, .w = w, .h = 524 }, 10, &.{ 29, 31, 0, 13, 32 }, &bands);
     var heading: [2]Rect = undefined;
     clay.row(bands[0], 12, &.{ 0, 127 }, &heading);
-    try fit(c, x, heading[0].y + 5, heading[0].w, try print(&buf, "Edit  {s}", .{key.id.definition().title}), 21, teal, .serif);
+    try c.titleLine(x, heading[0].y + 5, heading[0].w, try print(&buf, "Edit  {s}", .{key.id.definition().title}), 21, teal);
     if (form.ask == null and (!files.web or !form.broken)) try button(c, heading[1], if (files.web) "Copy design" else "Open folder", .files, false);
     const body = bands[2];
     if (form.ask) |question| {
         const warning: Text = if (question == .discard) "Discard your unsaved changes?" else if (key.variant == 0) "Restore the original challenge?" else "Delete this practice?";
-        try fit(c, x, body.y + 50, w, warning, 23, teal, .serif);
+        try c.titleLine(x, body.y + 50, w, warning, 23, teal);
         try wrap(c, x, body.y + 108, w, if (question == .discard) "Your last save will stay on disk." else "The saved briefing, notes, conditions and island for this practice will be removed. Other copies will stay in the list.", 3, 19, 13, ink);
         var confirm: [2]Rect = undefined;
         clay.row(.{ .x = x, .y = body.y + 214, .w = w, .h = 37 }, 12, &.{ 0, 0 }, &confirm);
         try button(c, confirm[0], "Cancel", .cancel, true);
         try button(c, confirm[1], if (question == .discard) "Discard" else if (key.variant == 0) "Restore" else "Delete", .confirm, false);
-        if (form.notice.len > 0) try fit(c, x, body.y + 275, w, form.notice, 12, error_color, .sans);
+        if (form.notice.len > 0) try c.line(x, body.y + 275, w, form.notice, 12, error_color);
         return;
     }
     if (!form.broken) {
@@ -214,7 +198,7 @@ pub fn draw(c: Canvas, x: f32, y: f32, w: f32) !void {
         }
     } else try wrap(c, x, body.y + 22, w, "The design could not be read. Check the file in your profile or remove this edit to start over.", 4, 18, 13, ink);
     const msg = if (form.notice.len > 0) form.notice else if (form.tab == .data) "Enter adds a line. Ctrl+A selects all. Ctrl+V pastes. Esc cancels this edit." else if (form.typing()) "Type to replace. Arrows move the cursor. Enter accepts. Esc cancels." else if (form.changed) "There are unsaved changes." else "Save, then choose Play edit or Edit island.";
-    try fit(c, x, bands[3].y, w, msg, 11, if (form.notice.len > 0) error_color else teal, .sans);
+    try c.line(x, bands[3].y, w, msg, 11, if (form.notice.len > 0) error_color else teal);
     var footer: [4]Rect = undefined;
     clay.row(bands[4], 6, &.{ 0, 0, 0, 0 }, &footer);
     try button(c, footer[0], "Back", .back, false);
@@ -280,7 +264,7 @@ fn structured(c: Canvas, body: Rect) !void {
         try button(c, r, tag.title(), .{ .section = tag }, sec == tag);
         if (tag.changed(&form.draft)) try c.box(r.x + r.w - 10, r.y + 4, 6, 6, 3, 0xd29325);
     }
-    try fit(c, x + 2, bands[1].y + 2, w - 4, sec.hint(id), 12, teal, .sans);
+    try c.line(x + 2, bands[1].y + 2, w - 4, sec.hint(id), 12, teal);
     const sheet = bands[2];
     const bytes = form.buffer[0..form.used];
     const top = text_lines.first(bytes, form.cursor);
@@ -307,7 +291,7 @@ fn structured(c: Canvas, body: Rect) !void {
     const row = text_lines.row(bytes, form.cursor) + 1;
     var actions: [4]Rect = undefined;
     clay.row(bands[3], 6, &.{ 0, 74, 92, 77 }, &actions);
-    try fit(c, x + 2, bands[3].y + 9, actions[0].w - 4, try print(&buf, "Line {d} of {d}{s}", .{ row, count, if (form.dirty) @as(Text, " • edited") else "" }), 11, ink, .sans);
+    try c.line(x + 2, bands[3].y + 9, actions[0].w - 4, try print(&buf, "Line {d} of {d}{s}", .{ row, count, if (form.dirty) @as(Text, " • edited") else "" }), 11, ink);
     try button(c, actions[1], "Reset", .reset, false);
     try button(c, actions[2], "Copy text", .copy_text, false);
     try button(c, actions[3], "Apply", .apply, true);
@@ -328,6 +312,34 @@ fn structured(c: Canvas, body: Rect) !void {
             .island => "Save as new to try another seed. Author a custom layout in Data or choose Edit island to work directly on the terrain.",
         };
         try wrap(c, x + 2, bands[4].y + 2, w - 4, help, 2, 15, 11, teal);
+    }
+}
+
+test "challenge fields keep the same font size and show the caret in long UTF-8 edits" {
+    const t = std.testing;
+    var ui: @import("../hud/hud.zig").Ui = .{ .at_title = true };
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 716, .height = 660 };
+    const w = c.bodyWidth("WWWW", 12);
+    try c.text(8, 9, "W", 12, ink);
+    const glyph = mesh.vertices.items[0..6].*;
+    mesh.clear();
+    try wrap(c, 8, 9, w, "WWWWWWWWWWWWWWWW", 2, 16, 12, ink);
+    try t.expectEqualDeep(glyph, mesh.vertices.items[0..6].*);
+
+    var rows: [3]Text = undefined;
+    for ([_]Text{ "|Überlange Wörter ohne Ende", "Wörter ohne |Ende", "ÜberlangeWörterOhneEnde|", "               |" }) |value| {
+        const caret = std.mem.findScalar(u8, value, '|').?;
+        for (1..rows.len + 1) |count| {
+            var found = false;
+            for (editingLines(c, value, caret, w, rows[0..count])) |line| {
+                try t.expect(std.unicode.utf8ValidateSlice(line));
+                try t.expect(c.bodyWidth(line, 12) <= w);
+                if (std.mem.findScalar(u8, line, '|') != null) found = true;
+            }
+            try t.expect(found);
+        }
     }
 }
 

@@ -330,7 +330,7 @@ fn inventory(c: Canvas, s: *const Sim, lot: ?u32) !void {
         if (try tile(c, box, slot, shortcut, label, .{ .select = kind }, controls.held == .build and controls.build == kind)) {
             hint = try projectHint(&hintbuf, kind);
         }
-        try c.centered(box.x, sections[6].y, box.w, kind.name(), 10.5, if (bag.canBuild(kind)) dev.teal else dim);
+        try c.centered(box.x - 3, sections[6].y, box.w + 6, kind.name(), 10.5, if (bag.canBuild(kind)) dev.teal else dim);
     }
     try c.centered(left, sections[7].y, body.w, hint, 11, dim);
     var actions: [3]Rect = undefined;

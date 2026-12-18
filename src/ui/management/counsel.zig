@@ -186,7 +186,7 @@ pub const Body = struct {
         if (!b.visible(y, 30)) return;
         const c = b.c.?;
         try c.box(b.x + left, y, width, 30, 5, sand);
-        try c.centered(b.x + left, y + 8, width, t, 12, dim);
+        try c.buttonLabel(b.x + left, y, width, 30, t, dim);
     }
     fn picture(b: Body, y: f32, side: f32, name: Text) !void {
         if (b.visible(y, side)) try b.c.?.picture(b.x, y, side, name);
@@ -374,15 +374,10 @@ fn input(c: Canvas, w: f32) !void {
     try c.box(25, 107, width - 2, 28, 4, 0xf7ecd3);
     _ = c.area(24, 106, width, 30, .{ .counsel = .field });
     if (ui.used == 0 and !ui.typing) {
-        const hint = "Ask Dave about the park... (Dave is an AI chatbot and can make mistakes)";
-        const size = @min(10, (width - 14) * 14 / c.bodyWidth(hint, 14));
-        try c.text(30, 116, hint, size, dim);
+        const hint = "Ask Dave about the park. Dave is an AI and can make mistakes.";
+        try c.line(30, 116, width - 14, hint, 10, dim);
     } else {
-        var shown = ui.buffer[0..ui.used];
-        while (shown.len > 0 and c.bodyWidth(shown, 11) > width - 18) {
-            shown = shown[1..];
-            while (shown.len > 0 and shown[0] & 0xc0 == 0x80) shown = shown[1..];
-        }
+        const shown = c.editTail(ui.buffer[0..ui.used], width - 18, 11);
         try c.text(30, 115, shown, 11, ink);
         if (ui.typing) try c.rect(31 + c.bodyWidth(shown, 11), 112, 1, 17, teal);
     }

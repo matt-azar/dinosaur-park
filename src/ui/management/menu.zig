@@ -45,7 +45,10 @@ pub fn draw(c: Canvas, world: ?*const Sim) !void {
         .sound => try sound(&options),
     }
     try options.popup();
-    if (ui.browser.mode != .closed) try @import("browser.zig").draw(c);
+    if (ui.browser.mode != .closed) {
+        ui.tip_len = 0;
+        try @import("browser.zig").draw(c);
+    }
 }
 
 const toggles = &[_]Text{ "Off", "On" };
@@ -90,6 +93,7 @@ const Options = struct {
         const c = o.c;
         const h = f(p.names.len) * 32 + 2;
         const top = if (p.box.y + p.box.h + h > c.height) p.box.y - h else p.box.y + p.box.h;
+        c.ui.tip_len = 0;
         _ = c.area(0, 0, c.width, c.height, .{ .menu_action = .cancel });
         try c.box(p.box.x, top, p.box.w, h, 4, teal);
         try c.box(p.box.x + 1, top + 1, p.box.w - 2, h - 2, 3, paper);
@@ -147,7 +151,7 @@ fn game(o: *Options) !void {
         const browser = &ui.browser;
         const status = if (browser.current == 0) "This park has not been saved yet." else try print(&buf, "Saving to {s}", .{browser.title[0..browser.title_len]});
         clay.row(o.next(), 12, &.{ 0, 100 }, &pair);
-        try c.text(pair[0].x, pair[0].y + 9, status, @min(11.5, pair[0].w / c.bodyWidth(status, 1)), ink);
+        try c.line(pair[0].x, pair[0].y + 9, pair[0].w, status, 11.5, ink);
         try c.control(pair[1], "Save", .{ .file = .save }, false);
         clay.row(o.next(), 8, &.{ 0, 0 }, &pair);
         try c.control(pair[0], "Save as or overwrite…", .{ .file = .save_as }, false);
@@ -269,7 +273,7 @@ fn slider(o: *Options, label: Text, tag: hud.Level, saved: u8) !void {
             held.volume.value = value;
         }
     }
-    try c.text(r.x, r.y + 9, label, @min(11.5, parts[0].w / c.bodyWidth(label, 1)), ink);
+    try c.line(r.x, r.y + 9, parts[0].w, label, 11.5, ink);
     try c.box(track.x, r.y + 11, track.w, 8, 4, sand);
     const pos = f(value) * track.w / 100;
     if (value > 0) try c.box(track.x, r.y + 11, pos, 8, 4, teal);

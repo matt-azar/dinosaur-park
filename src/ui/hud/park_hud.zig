@@ -38,8 +38,7 @@ fn icon(c: Canvas, x: f32, y: f32, w: f32, h: f32, id: Text, label: Text, action
     const left = if (label.len == 0) (w - side) / 2 else 6;
     if (id.len != 0) try font.symbol(c.mesh, c.width, c.height, x + left, y + (h - side) / 2, side, id, if (!on and !hot and list) teal else fg);
     if (label.len != 0) {
-        const size = @min(11.5, (w - 40) / c.bodyWidth(label, 1));
-        try c.text(x + 32, y + (h - size) / 2, label, size, fg);
+        try c.line(x + 32, y + (h - Canvas.button_size) / 2, w - 35, label, Canvas.button_size, fg);
     }
     return hot;
 }
@@ -146,7 +145,7 @@ const Column = struct {
             const line = @import("../management/development.zig").wrap(c, &rest, r.w, 10.25);
             col.y += r.h;
             const color = outline orelse continue;
-            const size = @min(10.25, 10.25 * r.w / @max(1, c.bodyWidth(line, 10.25)));
+            const size = 10.25;
             for ([_]Point{ .{ -1.25, -1 }, .{ 1.25, -1 }, .{ -1.25, 1 }, .{ 1.25, 1 }, .{ -1.6, 0 }, .{ 1.6, 0 }, .{ 0, -1.6 }, .{ 0, 1.6 } }) |d|
                 try c.text(r.x + d[0], r.y + d[1], line, size, color);
             try c.text(r.x, r.y, line, size, paper);
@@ -254,7 +253,7 @@ fn ratingButton(c: Canvas, w: *const Simulation, x: f32) !void {
     try c.button(x, 18, width, 32, "", .feedback, false);
     const pressed = c.ui.pressed != null and c.ui.pressed.? == .feedback and c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
     var label: [24]u8 = undefined;
-    try c.centered(x, 28.5, 80, try print(&label, "Rating {d:.1}", .{5 * live}), 11, if (pressed) paper else ratingColor(live));
+    try c.buttonLabel(x, 18, 80, 32, try print(&label, "Rating {d:.1}", .{5 * live}), if (pressed) paper else ratingColor(live));
 
     const days = w.economy.?.history.rows();
     const recent = days[days.len -| 13..];
@@ -351,14 +350,14 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     const balance = hud.dollars(&money, info.cash orelse 0);
     const funds = @max(100, @ceil(c.bodyWidth(balance, 12)) + 22);
     const available = right.x - 24 - @as(f32, if (c.ui.settings.stats and c.ui.fps != 0) 80 else 0);
-    const left = flow.anchor(top, if (reserve) 356 else if (info.can_build) @min(available, 456 + funds + extra + trend) else 337, 48, .start, .start);
+    const left = flow.anchor(top, if (reserve) 390 else if (info.can_build) @min(available, 456 + funds + extra + trend) else 384, 48, .start, .start);
     try c.plate(left.x, left.y, left.w, left.h);
     _ = try icon(c, 18, 18, 34, 32, "ui_menu", "", .menu, false);
     if (reserve) {
         const s = world.?;
         const n = @import("../../game/wildlife/stock_birth.zig").census(&s.population.?.herd);
         var fields: [3]flow.Rect = undefined;
-        flow.row(left.inset(8, 8), 6, &.{ 34, 0, 98 }, &fields);
+        flow.row(left.inset(8, 8), 6, &.{ 34, 0, 132 }, &fields);
         try @import("../management/report.zig").clock(c, s, fields[1].x, 21, fields[1].w);
         try c.control(fields[2], try print(&buf, "Dinosaurs {d}", .{n.dinosaurs}), .census, c.ui.panel == .reserve);
     } else if (info.can_build) {
@@ -366,7 +365,7 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
         const compact = left.w < 456 + funds + extra + trend;
         const guests = try print(&buf, "Guests {d}{s}", .{ info.guests, if (closed) @as(Text, "  (closed)") else "" });
         const field_width = @min(funds, @max(88, left.w - 408 - extra - trend));
-        flow.row(left.inset(8, 8), if (compact) 3 else 6, &.{ 34, field_width, 0, if (compact) 80 + extra else 93 + extra, 80 + trend }, &fields);
+        flow.row(left.inset(8, 8), if (compact) 3 else 6, &.{ 34, field_width, 0, 104 + extra, 80 + trend }, &fields);
         try c.control(fields[1], balance, .{ .key = 'f' }, false);
         if (world) |w| {
             try @import("../management/report.zig").clock(c, w, fields[2].x, 21, fields[2].w);
@@ -379,8 +378,8 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
         };
     } else {
         try c.centered(54, 28, 101, "Field study", 12, ink);
-        try c.button(158, 18, 91, 32, try print(&buf, "Animals {d}", .{info.dinos}), .animals, false);
-        try c.centered(252, 28, 85, try print(&buf, "Guests {d}", .{info.guests}), 12, ink);
+        try c.button(158, 18, 112, 32, try print(&buf, "Animals {d}", .{info.dinos}), .animals, false);
+        try c.centered(273, 28, 112, try print(&buf, "Guests {d}", .{info.guests}), 12, ink);
     }
     if (c.ui.settings.stats and c.ui.fps != 0) {
         const fps = try print(&buf, "{d} FPS", .{c.ui.fps});
@@ -422,8 +421,10 @@ const windows = [_]Window{
 fn badge(c: Canvas, w: f32, top: f32, count: usize) !void {
     if (count == 0) return;
     var buf: [8]u8 = undefined;
-    try c.box(w + 7, top - 3, 18, 18, 9, rust);
-    try c.centered(w + 7, top + 1, 18, if (count > 99) "99+" else try print(&buf, "{d}", .{count}), 10, paper);
+    const value = if (count > 99) "99+" else try print(&buf, "{d}", .{count});
+    const width = @max(18, @ceil(c.bodyWidth(value, 10)) + 6);
+    try c.box(w + 25 - width, top - 3, width, 18, 9, rust);
+    try c.centered(w + 25 - width, top + 1, width, value, 10, paper);
 }
 
 pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {

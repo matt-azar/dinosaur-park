@@ -5,6 +5,7 @@ const clay = @import("../clay.zig");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const rec = @import("../../game/staff/operation_records.zig");
 const entities = @import("../../game/simulation/entities.zig");
+const names = @import("../../game/simulation/people_names.zig");
 const manual = @import("../../game/vehicles/vehicle_manual.zig");
 const HZ = @import("../../integration/clock.zig").HZ;
 const staff = @import("../../presentation/staff.zig");
@@ -106,11 +107,6 @@ fn commutePhase(s: *const Sim, h: rec.Handle) ?Text {
 // roster and dispatch tables stay in the Staff window.
 // The worker keeps the same name as the walking prompt, including
 // during a shift change when the relief is walking to or from the post.
-fn personLabel(s: *const Sim, h: entities.Handle, job: Text, buf: []u8) !Text {
-    const who = @import("../../game/simulation/people_names.zig").staff(s, h) orelse return job;
-    return print(buf, "{s} {s}  •  {s}", .{ who.first, who.last, job });
-}
-
 pub fn onMap(c: @import("../hud/hud.zig").Canvas, s: *const Sim, r: staff.Report) !void {
     const h = r.selected orelse return;
     const a = s.ops.find(h) orelse return;
@@ -122,18 +118,20 @@ pub fn onMap(c: @import("../hud/hud.zig").Canvas, s: *const Sim, r: staff.Report
     var buf: [224]u8 = undefined;
     const overlay = @import("../hud/overlay.zig");
     const layout = overlay.bounds(c, false);
-    const height: f32 = 121 + @as(f32, if (boost > 0) 23 else 0) + @as(f32, if (take) 35 else 0);
+    const who = names.staff(s, subject);
+    const job_row: f32 = if (who != null) 22 else 0;
+    const height: f32 = 121 + job_row + @as(f32, if (boost > 0) 23 else 0) + @as(f32, if (take) 35 else 0);
     const right = if (c.ui.settings.minimap and layout.top < height + 108) layout.left else c.width;
     const x = clay.anchor(.{ .w = right - 10, .h = c.height }, 336, height, .end, .start).x;
-    const dev = @import("development.zig");
     const name = if (r.commuter != null) relief(a) else role(d.post.role);
-    try @import("guests.zig").frame(c, x, 64, 336, height, try personLabel(s, subject, name, &buf));
+    try @import("guests.zig").frame(c, x, 64, 336, height, if (who) |person| try person.full(&buf) else name);
+    if (who != null) try c.line(x + 8, 114, 320, name, 11, ro.teal);
     const source = if (r.commuter != null)
         try print(&buf, "{s}, off duty. {s}", .{ role(d.post.role), if (d.post.home == 0) "Lives on the mainland" else site(s, d.post.home) })
     else if (d.post.lot != 0) try print(&buf, "From the {s}", .{site(s, d.post.lot)}) else "Park staff";
-    try dev.line(c, x + 8, 114, 320, source, 10, ro.dim);
+    try c.line(x + 8, 114 + job_row, 320, source, 10, ro.dim);
     const phase = if (r.commuter != null) (commutePhase(s, subject) orelse if (a.outing.until > s.time.tick) "Inside" else "Walking") else activity(s, a);
-    try dev.line(c, x + 8, 138, 320, phase, 11, if (d.blocked_since != 0) ro.bad else ro.ink);
+    try c.line(x + 8, 138 + job_row, 320, phase, 11, if (d.blocked_since != 0) ro.bad else ro.ink);
     const progress = if (r.commuter != null)
         try print(&buf, "Assigned to the {s}", .{site(s, d.post.lot)})
     else if (vehicle and (d.post.role == .bus or d.post.role == .tour))
@@ -142,8 +140,8 @@ pub fn onMap(c: @import("../hud/hud.zig").Canvas, s: *const Sim, r: staff.Report
         try print(&buf, "{s}    •    Order #{d}", .{ task(d.job.task), d.job.order })
     else
         try print(&buf, "Tasks finished   {d}", .{d.finished});
-    try dev.line(c, x + 8, 161, 320, progress, 10, ro.ink);
-    if (boost > 0) try dev.line(c, x + 8, 184, 320, try print(&buf, "Working 30% faster for {d}:{d:0>2}", .{ boost / 60, boost % 60 }), 10, ro.good);
+    try c.line(x + 8, 161 + job_row, 320, progress, 10, ro.ink);
+    if (boost > 0) try c.line(x + 8, 184 + job_row, 320, try print(&buf, "Working 30% faster for {d}:{d:0>2}", .{ boost / 60, boost % 60 }), 10, ro.good);
     if (take) try c.button(x + 8, 64 + height - 37, 156, 29, if (d.post.role == .helicopter) "Fly it yourself" else "Drive it yourself", .{ .take_vehicle = subject }, true);
 }
 
@@ -152,17 +150,22 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     const h = r.commuter orelse d.person;
     const driving = h.kind == .vehicle;
     if (s.population.?.registry.read(h) == null) return;
-    const y = ro.row(b, 112) orelse return;
+    const y = ro.row(b, 132) orelse return;
     const c = b.c.?;
     var text: [224]u8 = undefined;
     var distance: [32]u8 = undefined;
     const x: f32 = 114;
-    try c.box(b.x, y, b.w, 109, 6, ro.stripe);
+    try c.box(b.x, y, b.w, 129, 6, ro.stripe);
     try @import("roster_map.zig").draw(c, b.x + 8, y + 7, s, a, h);
     const w = b.w - x - 10;
     const name = if (r.commuter != null) relief(a) else role(d.post.role);
-    var person: [112]u8 = undefined;
-    try ro.cell(b.*, x, y + 9, w - 100, try print(&text, "{s}    •    {s} #{d}", .{ try personLabel(s, h, name, &person), site(s, d.post.lot), d.post.lot }), 13, ro.teal);
+    const who = names.staff(s, h);
+    try ro.cell(b.*, x, y + 9, w - 100, if (who) |person| try person.full(&text) else name, 13, ro.teal);
+    const post = if (who != null)
+        try print(&text, "{s}  •  {s} #{d}", .{ name, site(s, d.post.lot), d.post.lot })
+    else
+        try print(&text, "{s} #{d}", .{ site(s, d.post.lot), d.post.lot });
+    try ro.cell(b.*, x, y + 34, w, post, 11.5, ro.dim);
     if (r.page == .vehicles or r.filled > 1) try ro.button(b.*, b.w - 91, y + 5, 84, "Next", .next, false);
     const phase = if (r.commuter != null) (commutePhase(s, h) orelse if (a.outing.until > s.time.tick) "Inside" else "Walking") else activity(s, a);
     const tone: u32 = if (d.base < 0 or d.blocked_since > 0) ro.bad else ro.ink;
@@ -173,12 +176,12 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     else if (driving and d.post.role == .tour)
         try print(&text, "{s}    •    {d} / 6 aboard    •    {d} tours", .{ phase, d.seats, d.trips })
     else if (r.commuter == null)
-        try print(&text, "{s}    •    {d} tasks finished    •    {s} travelled", .{ phase, d.finished, @import("preferences.zig").length(&distance, d.distance, c.ui.settings.dist_unit) })
+        try print(&text, "{s} • {d} task{s} done • {s}", .{ phase, d.finished, if (d.finished == 1) "" else "s", @import("preferences.zig").length(&distance, d.distance, c.ui.settings.dist_unit) })
     else if (a.outing.venue != 0)
         try print(&text, "{s}    •    {s} #{d}", .{ phase, site(s, a.outing.venue), a.outing.venue })
     else
         phase;
-    try ro.cell(b.*, x, y + 36, w, live, 11.5, tone);
+    try ro.cell(b.*, x, y + 54, w, live, 11.5, tone);
     const bonus = @import("../../game/staff/staff_effort.zig").remaining(s, h);
     var boost_text: [52]u8 = undefined;
     const boosted = if (bonus > 0) try print(&boost_text, "    •    +30% for {d}:{d:0>2}", .{ bonus / 60, bonus % 60 }) else "";
@@ -190,20 +193,29 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
         })
     else if (d.post.job == null) "Fixed crew salary" else "Permanent adviser";
     var info: [288]u8 = undefined;
-    try ro.cell(b.*, x, y + 56, w, try print(&info, "{s}{s}", .{ timing, boosted }), 11.5, ro.dim);
-    try ro.button(b.*, x, y + 76, 90, "Follow", .{ .inspect = h }, false);
+    try ro.cell(b.*, x, y + 74, w, try print(&info, "{s}{s}", .{ timing, boosted }), 11.5, ro.dim);
+    try ro.button(b.*, x, y + 96, 90, "Follow", .{ .inspect = h }, false);
     if (driving and manual.canTake(s, h)) {
-        try c.button(b.x + x + 97, y + 76, 144, 28, if (d.post.role == .helicopter) "Fly it yourself" else "Drive it yourself", .{ .take_vehicle = h }, true);
+        try c.button(b.x + x + 97, y + 96, 144, 28, if (d.post.role == .helicopter) "Fly it yourself" else "Drive it yourself", .{ .take_vehicle = h }, true);
     } else if (r.commuter != null) {
-        try ro.button(b.*, x + 97, y + 76, 144, "On-duty crew", .{ .inspect = d.person }, false);
+        try ro.button(b.*, x + 97, y + 96, 144, "On-duty crew", .{ .inspect = d.person }, false);
     } else if (d.change) |change| {
-        try ro.button(b.*, x + 97, y + 76, 144, "Follow relief", .{ .inspect = change.person }, false);
+        try ro.button(b.*, x + 97, y + 96, 144, "Follow relief", .{ .inspect = change.person }, false);
     }
     if (d.post.rotates()) {
         const sec = (d.next_shift -| s.time.tick + HZ - 1) / HZ;
         const caption = if (sec != 0) try print(&text, "Change in {d}:{d:0>2}", .{ sec / 60, sec % 60 }) else "Change due";
-        try ro.cell(b.*, x + 251, y + 84, w - 251, caption, 11, ro.dim);
+        try ro.cell(b.*, x + 251, y + 104, w - 251, caption, 11, ro.dim);
     }
+}
+
+// A row already has space for the employee and their role. Use both
+// lines for a long activity or station name at the same size as its peers.
+fn rowText(b: Body, slot: clay.Rect, y: f32, text: Text, size: f32, color: u32) !void {
+    var rest = text;
+    const first = b.c.?.wrap(&rest, slot.w - 2, size);
+    try ro.cell(b, slot.x, y + @as(f32, if (rest.len == 0) 15 else 5), slot.w, first, size, color);
+    if (rest.len != 0) try ro.cell(b, slot.x, y + 24, slot.w, rest, size, color);
 }
 
 fn rosterRow(b: *Body, s: *const Sim, a: *const rec.Actor, r: staff.Report, n: usize, h: rec.Handle) !void {
@@ -219,26 +231,26 @@ fn rosterRow(b: *Body, s: *const Sim, a: *const rec.Actor, r: staff.Report, n: u
     const hover = c.area(b.x, y, slots[3].x - 2, 44, .{ .staff = .{ .inspect = h } });
     if (hover or highlighted) try c.box(b.x, y, b.w, 43, 4, 0xdce6d3) else try ro.band(b, y, 44, n);
     var buf: [128]u8 = undefined;
-    const who = @import("../../game/simulation/people_names.zig").staff(s, h);
+    const who = names.staff(s, h);
     if (who) |person| {
-        try ro.cell(b.*, slots[0].x, y + 5, slots[0].w, try print(&buf, "{s} {s}", .{ person.first, person.last }), 11, ro.ink);
+        try ro.cell(b.*, slots[0].x, y + 5, slots[0].w, try person.full(&buf), 11, ro.ink);
         try ro.cell(b.*, slots[0].x, y + 24, slots[0].w, label, 9.5, ro.dim);
-    } else try ro.cell(b.*, slots[0].x, y + 15, slots[0].w, label, 11.5, ro.ink);
+    } else try ro.cell(b.*, slots[0].x, y + 15, slots[0].w, label, 11, ro.ink);
     const state = if (r.page == .vehicles and d.post.role == .bus and d.next_stop != 0)
         try print(&buf, "Stop #{d} next", .{d.next_stop})
     else if (r.page == .vehicles and d.job.order != 0)
         try print(&buf, "{s} #{d}", .{ task(d.job.task), d.job.order })
     else
         status;
-    try ro.cell(b.*, slots[1].x, y + 15, slots[1].w, state, 11, if (d.blocked_since != 0 or d.base < 0) ro.bad else ro.dim);
+    try rowText(b.*, slots[1], y, state, 11, if (d.blocked_since != 0 or d.base < 0) ro.bad else ro.dim);
     const seat = @as(u16, d.post.slot) + 1;
     const holder = if (r.page == .vehicles and d.post.job != null and d.post.job.?.crewSize() > 1)
         try print(&buf, "{s} #{d} / {d}", .{ site(s, d.post.lot), d.post.lot, seat })
     else if (r.page == .vehicles or !d.post.rotates())
         try print(&buf, "{s} #{d}", .{ site(s, d.post.lot), d.post.lot })
     else
-        try print(&buf, "{s}    •    Post #{d} / {d}", .{ if ((d.shift ^ @as(u8, @intFromBool(second))) == 0) "Early" else "Late", d.post.lot, seat });
-    try ro.cell(b.*, slots[2].x, y + 15, slots[2].w, holder, 10.5, ro.dim);
+        try print(&buf, "{s} • Post #{d} / {d}", .{ if ((d.shift ^ @as(u8, @intFromBool(second))) == 0) "Early" else "Late", d.post.lot, seat });
+    try rowText(b.*, slots[2], y, holder, 10.5, ro.dim);
     try c.button(b.x + slots[3].x, y + 6, slots[3].w, slots[3].h, "Inspect", .{ .staff = .{ .inspect = h } }, highlighted);
 }
 

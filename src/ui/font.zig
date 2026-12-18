@@ -69,6 +69,22 @@ pub fn measure(text: []const u8, size: f32, face: Face) f32 {
     return run.pen * run.scale;
 }
 
+// Keep the requested cap height. The slice and its advance always end at
+// the same glyph boundary, including kerning for the last pair.
+pub const Prefix = struct { text: []const u8, width: f32 };
+
+pub fn prefix(text: []const u8, room: f32, size: f32, face: Face) Prefix {
+    var run = Run.init(text, size, face);
+    var result = Prefix{ .text = "", .width = 0 };
+    while (run.next()) |_| {
+        const pixels = run.pen * run.scale;
+        // Reserving an ellipsis subtracts separately rounded advances.
+        if (pixels > room + 0.001) break;
+        result = .{ .text = text[0 .. text.len - run.text.len], .width = pixels };
+    }
+    return result;
+}
+
 // Put the desktop artwork beside the live map below the museum icons.
 pub const map_y = atlas.height + 8;
 pub const max_cells = 1024;
@@ -159,5 +175,18 @@ test "HUD faces, kerning, clear spaces and named artwork" {
     for (mesh.vertices.items, 0..) |v, i| {
         try t.expectEqual(@as(f32, if (i < 12) 2 else 1), v.normal[2]);
         for (v.normal[0..2]) |uv| try t.expect(uv >= 0 and uv <= 1);
+    }
+}
+
+test "a line keeps kerning and ends at a complete glyph" {
+    const t = std.testing;
+    for (std.enums.values(Face)) |face| {
+        const sample = "AVé…";
+        for ([_][]const u8{ "", "A", "AV", "AVé", sample }) |s| {
+            const width_px = measure(s, 11, face);
+            const visible = prefix(sample, width_px, 11, face);
+            try t.expectEqualStrings(s, visible.text);
+            try t.expectEqual(width_px, visible.width);
+        }
     }
 }

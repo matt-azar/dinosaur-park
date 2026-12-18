@@ -2,7 +2,6 @@
 const std = @import("std");
 const clay = @import("clay.zig");
 const print = std.fmt.bufPrint;
-const font = @import("font.zig");
 const edit = @import("../presentation/edit.zig");
 const brushes = edit.brushes;
 const Rock = @import("../world/edit_scenery.zig").Rock;
@@ -73,17 +72,6 @@ fn item(data: ?*const Data, tools: ?*const Tools, i: usize, buf: *[72]u8) !Item 
     }
     const b = terrain(i);
     return .{ .name = b.name, .icon = b.icon, .remove = b.remove };
-}
-
-// Keep a readable size for custom names. Never split a UTF-8 character.
-fn fit(buf: *[136]u8, name: Text, room: f32, size: f32, face: font.Face) Text {
-    if (font.measure(name, size, face) <= room) return name;
-    var end = @min(name.len, buf.len - 3);
-    while (end != 0 and font.measure(name[0..end], size, face) > room - font.measure("…", size, face)) {
-        end -= 1;
-        while (end != 0 and (name[end] & 0xc0) == 0x80) end -= 1;
-    }
-    return print(buf, "{s}…", .{name[0..end]}) catch unreachable;
 }
 
 const tile_h = 104;
@@ -187,17 +175,13 @@ fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: 
     try c.box(x, y, 336, 111, 8, ochre);
     try c.box(x + 1, y + 1, 334, 109, 7, paper);
     try c.picture(x + 6, y + 10, 90, it.icon);
-    var short: [136]u8 = undefined;
-    try c.title(x + 101, y + 10, fit(&short, it.name, 226, 14, .heading), 14, teal);
+    try c.titleLine(x + 101, y + 10, 226, it.name, 14, teal);
     try c.centered(x + 97, y + 35, 236, price, 9.5, ink);
     var rest = detail;
     for (0..3) |line| {
         if (rest.len == 0) break;
-        const shown = fit(&short, rest, 221, 9.5, .body);
-        var n = rest.len;
-        if (shown.ptr != rest.ptr and line != 2) n = std.mem.findScalarLast(u8, shown, ' ') orelse (shown.len -| 3);
-        try c.text(x + 101, y + 53 + 17 * @as(f32, @floatFromInt(line)), if (line == 2) shown else rest[0..n], 9.5, if (problem != null) madder else ink);
-        rest = std.mem.trimStart(u8, rest[n..], " ");
+        const shown = if (line == 2) rest else c.wrap(&rest, 221, 9.5);
+        try c.line(x + 101, y + 53 + 17 * @as(f32, @floatFromInt(line)), 221, shown, 9.5, if (problem != null) madder else ink);
     }
 }
 
@@ -428,25 +412,51 @@ test "Clay terrain brushes use one strip or balanced rows" {
     }
 }
 
+const tab_names = [_]Text{ "Inspect", "Terrain", "Paths", "Roads", "Amenities", "Attractions", "Operations", "Staff", "Bulldoze" };
+
 fn tabs(c: anytype, active: Group, can_build: bool) !void {
-    const names = [_]Text{ "Inspect", "Terrain", "Paths", "Roads", "Amenities", "Attractions", "Operations", "Staff", "Bulldoze" };
-    const bar = clay.anchor(c.bounds().inset(10, 10), @min(786, c.width - 364), 49, .center, .end);
+    // Grow the shelf into the empty space at bottom left on small screens.
+    // The navigation strip occupies the last 166 pixels on the right.
+    const names = tab_names;
+    var widths: [names.len]f32 = undefined;
+    var minimum: f32 = 16 + 4 * (names.len - 1);
+    for (names, &widths) |name, *w| {
+        w.* = @ceil(c.bodyWidth(name, @import("hud/hud.zig").Canvas.button_size)) + 8;
+        minimum += w.*;
+    }
+    var bar = clay.anchor(c.bounds().inset(10, 10), std.math.clamp(c.width - 364, minimum, 786), 49, .center, .end);
+    bar.x = @min(bar.x, c.width - 174 - bar.w);
     try c.plate(bar.x, bar.y, bar.w, bar.h);
     var cells: [names.len]clay.Rect = undefined;
-    var widths: [names.len]f32 = undefined;
-    const room = bar.w - 16 - 4 * (names.len - 1);
-    var sum: f32 = 0;
-    for (names, &widths) |name, *w| {
-        w.* = @ceil(c.bodyWidth(name, 12)) + 24;
-        sum += w.*;
-    }
-    for (&widths) |*w| w.* *= room / sum;
+    for (&widths) |*w| w.* += (bar.w - minimum) / names.len;
     clay.row(bar.inset(8, 7), 4, &widths, &cells);
     for (names, cells, 0..) |name, slot, i| {
         const category: Group = @fromBackingInt(@intCast(i));
         if (!can_build and (category == .amenities or category == .operations or category == .staff)) {
-            try c.centered(slot.x, slot.y + 12, slot.w, name, 11, 0x897960);
+            try c.buttonLabel(slot.x, slot.y, slot.w, slot.h, name, 0x897960);
         } else try c.control(slot, name, .{ .category = category }, active == category);
+    }
+}
+
+test "construction tabs keep every caption between the screen edge and navigation" {
+    const hud = @import("hud/hud.zig");
+    const t = std.testing;
+    var ui = hud.Ui{};
+    var mesh = @import("../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for ([_]f32{ 900, 1024, 1440 }) |width| {
+        const c = hud.Canvas{ .ui = &ui, .mesh = &mesh, .width = width, .height = 580 };
+        ui.used = 0;
+        mesh.clear();
+        try tabs(c, .inspect, true);
+        var end: f32 = 0;
+        for (tab_names, ui.hits[1..ui.used]) |name, hit| {
+            const rect = hit.rect;
+            try t.expect(rect.x >= end);
+            try t.expect(c.bodyWidth(name, hud.Canvas.button_size) <= rect.w - 4);
+            end = rect.x + rect.w;
+        }
+        try t.expect(end <= width - 174);
     }
 }
 

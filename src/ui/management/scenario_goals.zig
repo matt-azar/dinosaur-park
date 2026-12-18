@@ -4,7 +4,6 @@ const std = @import("std");
 const clay = @import("../clay.zig");
 const hud = @import("../hud/hud.zig");
 const exercise = @import("../../game/missions/exercise.zig");
-const details = @import("designs_ui.zig");
 const Sim = @import("../../game/simulation/simulation.zig").Simulation;
 const Condition = @import("../../game/missions/scenarios/criteria.zig").Condition;
 const hz = @import("../../integration/clock.zig").HZ;
@@ -75,6 +74,6 @@ pub fn draw(c: hud.Canvas, w: *const Sim, x: f32, y: f32, width: f32) !void {
         const top = rows[i - start].y;
         const color: u32 = if (fail) danger else if (met) green else ink;
         try c.text(x, top, if (fail) "Lose if" else if (met) "Met" else "Goal", 11, color);
-        try details.fit(c, x + 59, top, width - 59, try line(w, &p, goal, &buf), 12, color, .sans);
+        try c.line(x + 59, top, width - 59, try line(w, &p, goal, &buf), 12, color);
     }
 }

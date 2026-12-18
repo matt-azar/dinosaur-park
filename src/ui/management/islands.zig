@@ -294,7 +294,7 @@ pub const Picker = struct {
         const hot = c.area(field, rows[2].y, 177, 30, .{ .island = .edit });
         try fieldBox(c, field, rows[2].y, 177, if (hot or self.editing) 0xc68a2e else teal, if (self.selected) teal else 0xf8edd3);
         const number = try print(&buf, "{d}", .{self.seed});
-        const cap = @min(10, 158 / c.bodyWidth(number, 1));
+        const cap = 10;
         try c.text(field + 7, rows[2].y + 15 - cap / 2, number, cap, if (self.selected) paper else ink);
         if (self.editing and !self.selected) try c.rect(field + 9 + c.bodyWidth(number, cap), rows[2].y + 7, 1.5, 16, teal);
         var actions: [3]clay.Rect = undefined;
@@ -303,7 +303,7 @@ pub const Picker = struct {
         try button(c, actions[1].x, actions[1].y, actions[1].w, "Next", .next);
         try button(c, actions[2].x, actions[2].y, actions[2].w, "Random", .random);
         try button(c, left, rows[4].y, rows[4].w, "Start", .start);
-        if (self.overflow) try c.centered(left, rows[5].y + 2, rows[5].w, "Maximum seed is 18446744073709551615.", 10, 0xa8432f);
+        if (self.overflow) try c.centered(left, rows[5].y + 2, rows[5].w, "Max 18446744073709551615", 10, 0xa8432f);
         const map = columns[1].x;
         const over_map = c.area(map, top, side, side, .{ .island = .preview });
         const target: @TypeOf(self.hint) = if (self.menu != .none) .none else if (over_map) .preview else if (over_mode) .mode else if (hot and !self.editing) .seed else .none;

@@ -34,8 +34,7 @@ pub fn slot(c: Canvas, box: Rect, active: bool, key: Text, title: Text, sub: Tex
     var fields: [3]Rect = undefined;
     clay.column(box.inset(5, 5), 1, &.{ 11, 0, if (sub.len == 0) 11 else 17 }, &fields);
     const k = fields[0];
-    const key_size = @min(10, 10 * k.w / @max(1, c.bodyWidth(key, 10)));
-    try c.text(k.x + 1, k.y, key, key_size, if (active) gold else dim);
+    try c.line(k.x + 1, k.y, k.w - 1, key, 10, if (active) gold else dim);
     const name = fields[1];
     try label(c, name.x, name.y + (name.h - 12) / 2, name.w, title, 12, if (active) ink else dim);
     if (sub.len != 0) try label(c, fields[2].x, fields[2].y + 1, fields[2].w, sub, 11, if (low) 0xff9973 else ink);

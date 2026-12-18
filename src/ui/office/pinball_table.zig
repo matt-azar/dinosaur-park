@@ -233,7 +233,7 @@ fn keycap(c: Canvas, r: Rect, name: Text, action: Action, active: bool) !void {
     try c.box(r.x, r.y, r.w, r.h, 5, 0x020615);
     try c.box(r.x + 1, r.y + 1 + offset, r.w - 2, r.h - 3 - offset, 4, if (active or hot) lamp else 0x6c829f);
     try c.box(r.x + 3, r.y + 3 + offset, r.w - 6, r.h - 8, 3, if (active) 0x9f3b1a else if (hot) 0x446493 else 0x263c60);
-    try c.centered(r.x + 1, r.y + 11 + offset, r.w - 2, name, 14, paper);
+    try c.buttonLabel(r.x + 1, r.y + offset, r.w - 2, r.h - 4, name, paper);
 }
 fn meter(c: Canvas, g: *const Game) !void {
     const x = console_x;

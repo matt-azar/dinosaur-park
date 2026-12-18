@@ -238,7 +238,7 @@ pub fn order(c: Canvas, s: *const Simulation, kind: research.Action, i: usize, i
             return @as(?anyerror, err);
         }
         try c.box(x, y, w, 28, 4, sand);
-        try c.centered(x, y + 7, w, label, 13, 0x62553a);
+        try c.buttonLabel(x, y, w, 28, label, 0x62553a);
         return @as(?anyerror, err);
     };
     try c.button(x, y, w, if (c.window == null) 30 else 28, label, .{ .dev = .{ .order = .{ .kind = kind, .index = @intCast(i) } } }, c.window != null);
@@ -375,7 +375,7 @@ pub const Sheet = struct {
 pub fn disabled(c: Canvas, x: f32, y: f32, w: f32, label: Text, why: Text) !void {
     const hot = c.area(x, y, w, 30, .block);
     try c.shade(x, y, w, 30, 3, ink, 0.09);
-    try c.centered(x, y + 10, w, label, 10, dim);
+    try c.buttonLabel(x, y, w, 30, label, dim);
     if (hot) hint(c, why);
 }
 
@@ -386,23 +386,8 @@ pub fn duration(buf: []u8, days: f64) !Text {
     return print(buf, "{d:.0} h", .{@round(hours)});
 }
 
-pub fn line(c: Canvas, x: f32, y: f32, w: f32, s: Text, size: f32, rgb: u32) !void {
-    const scale = @min(1, w / @max(1, c.bodyWidth(s, size)));
-    try c.text(x, y + size * (1 - scale) / 2, s, size * scale, rgb);
-}
-
-pub fn wrap(c: Canvas, rest: *Text, w: f32, size: f32) Text {
-    var n: usize = 0;
-    var it = std.mem.tokenizeScalar(u8, rest.*, ' ');
-    while (it.next()) |word| {
-        const end = @intFromPtr(word.ptr) - @intFromPtr(rest.ptr) + word.len;
-        if (n != 0 and c.bodyWidth(rest.*[0..end], size) > w) break;
-        n = end;
-    }
-    const row = rest.*[0..n];
-    rest.* = std.mem.trimStart(u8, rest.*[n..], " ");
-    return row;
-}
+pub const line = Canvas.line;
+pub const wrap = Canvas.wrap;
 
 fn projectDescription(buf: []u8, data: *const Data, project: anytype) !Text {
     var out = std.Io.Writer.fixed(buf);

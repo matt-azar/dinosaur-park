@@ -138,7 +138,7 @@ pub fn begin(c: Canvas, active: Tab, allow_sandbox: bool, close: hud.Action) !Bo
         const hot = c.area(r.x, r.y, r.w, r.h, tabAction(tab));
         const selected = active == tab;
         try c.box(r.x, r.y, r.w, r.h, 5, if (selected) 0xf6d591 else if (hot) 0x477864 else 0x285347);
-        try c.centered(r.x, r.y + (r.h - 11.5) / 2, r.w, tabTitle(tab), 11.5, if (selected) 0x102f28 else 0xfff5dd);
+        try c.buttonLabel(r.x, r.y, r.w, r.h, tabTitle(tab), if (selected) 0x102f28 else 0xfff5dd);
     }
     const sheet = layout.paper_area;
     try c.box(sheet.x, sheet.y, sheet.w, sheet.h, 6, 0xf7eed9);
@@ -170,7 +170,7 @@ pub fn selectBox(c: Canvas, x: f32, y: f32, w: f32, label: Text, action: hud.Act
     const hot = c.area(x, y, w, 30, action);
     try c.box(x, y, w, 30, 4, teal);
     try c.box(x + 1, y + 1, w - 2, 28, 3, if (hot or open) 0xe6d6b2 else paper);
-    try c.text(x + 8, y + 9, label, @min(11.5, (w - 28) / @max(1, c.bodyWidth(label, 1))), teal);
+    try c.line(x + 8, y + 9, w - 28, label, 11.5, teal);
     const tip = x + w - 10;
     try c.quad(.{ tip - 5, y + 12 }, .{ tip, y + 16 }, .{ tip, y + 19 }, .{ tip - 5, y + 15 }, teal);
     try c.quad(.{ tip, y + 16 }, .{ tip + 5, y + 12 }, .{ tip + 5, y + 15 }, .{ tip, y + 19 }, teal);
