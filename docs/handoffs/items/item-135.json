@@ -16,7 +16,9 @@
     "data/scenery.dpz",
     "docs/game-guide.md",
     "docs/perf/standalone.md",
-    "docs/engine-changes.md"
+    "docs/engine-changes.md",
+    "tools/environment/simplify.py",
+    "src/presentation/dev_console.zig"
   ],
   "risk": "graphics"
 }
