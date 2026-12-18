@@ -14,7 +14,9 @@
     "src/presentation/sun.zig",
     "src/presentation/rendering/bounds.zig",
     "tools/standalone/pacing/frames.py",
-    "docs/perf/frame-cost.md"
+    "docs/perf/frame-cost.md",
+    "src/presentation/rendering/skin_palette.zig",
+    "tests/web_renderer.mjs"
   ],
   "risk": "graphics"
 }
