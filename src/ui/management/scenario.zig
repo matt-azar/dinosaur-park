@@ -538,14 +538,26 @@ pub fn dialog(c: Canvas, w: *const Sim) !void {
 pub fn objective(c: Canvas, w: *const Sim) !void {
     const st = &w.scenario;
     if (st.id == .none or st.mission() or st.status == .editing or c.ui.panel != .none) return;
-    const width = @min(c.width - 215, 624);
-    const plate = clay.anchor(.{ .w = c.width, .y = 69, .h = 39 }, width, 39, .center, .start);
-    const x = plate.x;
-    const y = plate.y;
     var buf: [192]u8 = undefined;
-    try c.plate(x, y, width, 39);
-    try c.centered(x + 8, y + 13, width - 109, levels.line(w, &buf), 13, ink);
-    try c.button(x + width - 97, y + 5, 91, 29, "Objective", .{ .challenge = .summary }, false);
+    var amount_buf: [240]u8 = undefined;
+    const line = @import("counsel.zig").amounts(levels.line(w, &buf), &amount_buf);
+    const width = @min(c.width - 215, 780);
+    const body = width - 109;
+    // Keep the summary button in the same spot as the figures change.
+    // At compact sizes put the exercise name and day above the objective.
+    const title_end = std.mem.find(u8, line, "   ");
+    const day_at = std.mem.findLast(u8, line, "   (");
+    const wrap = c.bodyWidth(line, 13) > body - 4 and title_end != null and day_at != null and day_at.? > title_end.?;
+    const height: f32 = if (wrap) 59 else 39;
+    const plate = clay.anchor(.{ .w = c.width, .y = 69, .h = height }, width, height, .center, .start);
+    try c.plate(plate.x, plate.y, width, height);
+    if (wrap) {
+        var header: [192]u8 = undefined;
+        const title = try print(&header, "{s}{s}", .{ line[0..title_end.?], line[day_at.?..] });
+        try c.centered(plate.x + 8, plate.y + 9, body, title, 13, green);
+        try c.centered(plate.x + 8, plate.y + 33, body, line[title_end.? + 3 .. day_at.?], 13, ink);
+    } else try c.centered(plate.x + 8, plate.y + 13, body, line, 13, ink);
+    try c.button(plate.x + width - 97, plate.y + (height - 29) / 2, 91, 29, "Objective", .{ .challenge = .summary }, false);
 }
 
 test "mission briefings follow active keys, pickup time and island population" {

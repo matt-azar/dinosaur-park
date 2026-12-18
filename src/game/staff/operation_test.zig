@@ -1616,7 +1616,7 @@ test "a commuter crosses a shuttle doorway through a save with guests and can ha
     try ops.validate(s);
 }
 
-fn waitingGroup(s: *sim.Simulation, i: usize, from: u32, to: u32) !u32 {
+pub fn waitingGroup(s: *sim.Simulation, i: usize, from: u32, to: u32) !u32 {
     const p = &s.visits.parties.items[i];
     const route = s.network.transfer(from, to).?;
     const platform = s.network.stop(from).?.walk;

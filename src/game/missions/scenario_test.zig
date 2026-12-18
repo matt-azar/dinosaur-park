@@ -50,11 +50,11 @@ const mission = @import("mission.zig");
 const exercise = @import("exercise.zig");
 const owner = @import("../player/owner.zig");
 
-const Fixture = struct {
+pub const Fixture = struct {
     bytes: []const u8,
     s: Simulation,
     loaded: bool = true,
-    fn init(id: scene.Id, editor: bool) !Fixture {
+    pub fn init(id: scene.Id, editor: bool) !Fixture {
         var catalog = try Catalog.defaults(t.allocator);
         defer catalog.deinit();
         const island = try scene.start(t.allocator, &catalog, id, editor);
@@ -62,12 +62,12 @@ const Fixture = struct {
         const s = try Simulation.init(try Capture.parse(island.bytes), t.allocator);
         return .{ .bytes = island.bytes, .s = s };
     }
-    fn deinit(self: *Fixture) void {
+    pub fn deinit(self: *Fixture) void {
         if (self.loaded) self.s.deinit();
         t.allocator.free(self.bytes);
         park.world.shutdown();
     }
-    fn restart(self: *Fixture) !void {
+    pub fn restart(self: *Fixture) !void {
         const bytes = try self.s.checkpoint(t.allocator);
         self.s.deinit();
         t.allocator.free(self.bytes);
@@ -277,7 +277,7 @@ test "scenario exercises use the actual fences, forecasts, balance sheet and vis
 
 // Set only the test camera from the visible skull. A real shot still
 // has to clear the terrain and intersect the pose using the game controls.
-fn placeForShot(s: *Simulation, i: usize) !void {
+pub fn placeForShot(s: *Simulation, i: usize) !void {
     const actor = try @import("../../presentation/wild_pose.zig").sample(s, i);
     const d = s.population.?.herd.kernel.dinoRow(i);
     var total: @Vector(3, f64) = @splat(0);
@@ -582,4 +582,8 @@ test "mission replay returns to briefing with fresh ammunition after a named att
     try t.expectEqual(55, s.survival.gear.spare);
     try t.expectEqual(12, mission.hunters(s).count);
     try t.expect(!s.owner.dead and s.owner.health == 1);
+}
+
+test {
+    _ = @import("../../tests/win_retry_test.zig");
 }

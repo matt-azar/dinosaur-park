@@ -658,6 +658,10 @@ pub fn draw(c: anytype, world: anytype) !void {
 
 fn present(s: *const Sim, entry: *const Entry) bool {
     if (entry.display().minor) return false;
+    // The result dialog already names the outcome and offers the next
+    // action. Keep its history entry without repeating it over the title.
+    if ((entry.kind == .scenario_won or entry.kind == .scenario_lost) and
+        (s.scenario.status == .won or s.scenario.status == .lost)) return false;
     if (entry.kind == .death and entry.subject == null and s.isReserve()) return false;
     if (entry.kind == .litter) return @import("../../game/staff/overflow.zig").relevant(s, entry.detail());
     if (entry.kind == .animal_sick) return @import("../../game/staff/dispatch_ranger.zig").needsAttention(s, entry.subject orelse return false);

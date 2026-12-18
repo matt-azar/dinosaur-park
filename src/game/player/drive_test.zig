@@ -915,3 +915,138 @@ test "drive parity dismount uses the clear side and completes a critical case on
     try t.expect(s.ops.request(order) == null);
     try ops.validate(s);
 }
+
+test "drive parity balloon shares the family flight, stays outside the fabric and returns the owner on foot" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    _ = try fixture.firstCouple(s);
+    const rides = @import("../visitors/attractions.zig");
+    const service = @import("../visitors/visitor_service.zig");
+    const prep = @import("../visitors/visitor_decisions.zig");
+    try prep.prepare(s);
+    const i = s.buildings.index(14).?;
+    const door = s.visits.loads.items[i].door;
+    const family = &s.visits.parties.items[0];
+    family.goal = .{ .service = .view, .lot = 14, .cell = door };
+    const purse = family.purse;
+    try service.arrived(s, family);
+    try prep.prepare(s);
+    try service.serve(s, family, 0);
+    try t.expectEqual(.riding, family.phase);
+    try t.expectEqual(120, purse - family.purse);
+    const end = family.due;
+    const from = @import("../staff/staff_walk.zig").center(&park.world.get().map, door);
+    const to = station.pad(s, 14);
+    try owner.place(s, from.x, from.z, std.math.atan2(to.x - from.x, to.z - from.z));
+    const pad = rides.balloonPosition(s, 14).?;
+    try s.submit(.{ .owner = .use });
+    try t.expectEqual(.balloon, s.owner.mode);
+    try t.expectEqual(end, s.buildings.get(14).?.flight.?.end);
+    const takeoff = s.buildings.get(14).?.flight.?.start;
+    try t.expectEqual(s.time.tick + 120, takeoff);
+    while (s.time.tick < takeoff + 380) try s.step();
+    try t.expect(!rides.canBoard(s, 14));
+    try t.expect(s.owner.y > pad[1] + 25);
+    try t.expectError(error.WaitUntilLanding, s.submit(.{ .owner = .use }));
+    try t.expectError(error.ExitFirst, s.submit(.{ .owner = .map }));
+    const save = try s.checkpoint(t.allocator);
+    defer t.allocator.free(save);
+    try fixture.resumePark(s, save);
+    try t.expectEqual(.balloon, s.owner.mode);
+    try t.expectEqual(end, s.buildings.get(14).?.flight.?.end);
+    var control = walk.Controls{};
+    var camera = @import("../../presentation/rendering/camera.zig").Orbit{ .target = @splat(0), .distance = 25, .extent = 256 };
+    for ([_]f32{ 2, 4.6, 11 }) |width| {
+        control.width = width;
+        for ([_]f64{ -1.47, -0.90, -0.30, 0 }) |pitch| {
+            s.owner.first = false;
+            s.owner.pitch = pitch;
+            control.orient(s, &camera);
+            try t.expect(camera.pitch <= 0.56 and camera.distance >= 5.4);
+            s.owner.first = true;
+            control.orient(s, &camera);
+            try close(0, camera.distance);
+            try close(-pitch, camera.pitch);
+        }
+    }
+    while (s.time.tick < end + 2) try s.step();
+    try t.expectEqual(.foot, s.owner.mode);
+    try close(s.owner.x, from.x);
+    try close(s.owner.z, from.z);
+    try t.expectEqual(pad, rides.balloonPosition(s, 14).?);
+    try t.expect(s.visits.parties.items[0].phase != .riding);
+    try s.submit(.{ .owner = .map });
+}
+
+test "drive parity pilot takes the loaded sling without losing the passenger seat above roofs" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try fixture.helipad(s);
+    const h = try take(s, id, 0);
+    const e = s.population.?.registry.get(h).?;
+    const animal = positionAnimal(s, 0, 131, 88);
+    _ = positionAnimal(s, 1, 153, 70);
+    try t.expect(wildlife.sedate(s, animal));
+    put(e, 131, 88);
+    e.y += 9;
+    try manual.work(s, h);
+    const order = s.ops.find(h).?.duty.job.order;
+    try t.expect(s.population.?.herd.kernel.dinoRow(animal.index).has(park.spatial.CARRIED));
+    const over = station.pad(s, 12);
+    put(e, over.x, over.z);
+    e.y += 27;
+    manual.follow(s, h);
+    try s.submit(.{ .owner = .pilot });
+    try t.expectEqual(.ride, s.owner.mode);
+    try t.expectError(error.PilotBusy, ride.leave(s));
+    try t.expectEqual(order, s.ops.find(h).?.duty.job.order);
+    s.owner.first = false;
+    var control = walk.Controls{};
+    var camera = @import("../../presentation/rendering/camera.zig").Orbit{ .target = @splat(0), .distance = 25, .extent = 256 };
+    control.orient(s, &camera);
+    try t.expect(camera.distance >= 15);
+    const save = try s.checkpoint(t.allocator);
+    defer t.allocator.free(save);
+    try fixture.resumePark(s, save);
+    try t.expectEqual(.ride, s.owner.mode);
+    while (s.time.tick < 2950 and s.owner.mode == .ride) try s.step();
+    try t.expectEqual(.fly, s.owner.mode);
+    try t.expect(!s.population.?.herd.kernel.dinoRow(animal.index).has(park.spatial.CARRIED));
+    try t.expect(s.ops.request(order) == null);
+    try t.expectEqual(1, s.ops.services.totals.rescued);
+    try ops.validate(s);
+}
+
+test "drive parity cold gun waits for power, cuts off on release and stays safe on foot" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const id = try fixture.helipad(s);
+    const h = s.ops.at(id, 0).?.duty.person;
+    const g = &s.story.gun;
+    try t.expectError(error.FlyHelicopter, gun.toggle(s));
+    try s.submit(.{ .owner = .{ .take = h } });
+    try t.expectError(error.GunSafe, gun.trigger(s, 1));
+    try gun.toggle(s);
+    try t.expect(!gun.ready(s));
+    try gun.trigger(s, 80);
+    for (0..44) |_| {
+        try s.step();
+        try t.expect(!g.firing);
+    }
+    for (0..3) |_| try s.step();
+    try t.expect(g.firing and g.held > 0);
+    try t.expect(g.strike[0] != 0 or g.strike[2] != 0);
+    gun.controls(s, false, 0);
+    try t.expect(!g.firing and g.held == 0);
+    gun.controls(s, true, 0);
+    try s.step();
+    try t.expect(g.firing);
+    try gun.toggle(s);
+    try t.expect(!g.armed and !g.firing and g.held == 0);
+    try ride.leave(s);
+    try t.expectEqual(.foot, s.owner.mode);
+    try t.expectError(error.GunSafe, gun.trigger(s, 1));
+}

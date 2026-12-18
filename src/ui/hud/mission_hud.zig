@@ -54,13 +54,17 @@ fn rangeByClock(st: *const scenario.State) bool {
     return st.id == .summit or st.id == .rex or (st.id == .stray and st.phase == .find);
 }
 
+fn clockWidth(c: Canvas, st: *const scenario.State) f32 {
+    // Leave room for the menu, both insets and the compass readout.
+    return @min(@max(218, @ceil(c.bodyWidth(st.definition().title, 14)) + 88), @max(218, c.width - 170));
+}
 fn clock(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void {
     var buf: [128]u8 = undefined;
     const st = &s.scenario;
     const best = c.ui.mission_best;
     const deadline = st.rules().deadline;
     const detail = best > 0 or deadline != 0;
-    const panel = clay.anchor(c.bounds().inset(10, 10), 218, if (detail) 138 else 116, .start, .start);
+    const panel = clay.anchor(c.bounds().inset(10, 10), clockWidth(c, st), if (detail) 138 else 116, .start, .start);
     var stack: [2]Rect = undefined;
     clay.column(panel, 6, &.{ 46, 0 }, &stack);
     const top = stack[0];
@@ -90,7 +94,7 @@ fn clock(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !voi
     }
 }
 fn compass(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void {
-    const strip = try field.compass(c, heading(s), 238, c.width - 10) orelse return;
+    const strip = try field.compass(c, heading(s), clockWidth(c, &s.scenario) + 20, c.width - 10) orelse return;
     const span = field.Compass.span;
     const head = strip.bearing;
     const mid = strip.mid;
@@ -198,6 +202,12 @@ test "Clay mission compass, objective and timer fit beside the menu at compact a
     defer mesh.deinit();
     for ([_]f32{ 900, 1440 }) |width| {
         const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = width, .height = 580 };
+        for (scenario.list) |definition| {
+            if (!definition.id.mission()) continue;
+            s.scenario.id = definition.id;
+            try t.expect(c.bodyWidth(definition.title, 14) <= clockWidth(c, &s.scenario) - 85);
+        }
+        s.scenario.id = .summit;
         mesh.clear();
         ui.used = 0;
         try clock(c, &s, d, target);
@@ -205,6 +215,6 @@ test "Clay mission compass, objective and timer fit beside the menu at compact a
         const start = mesh.vertices.items.len;
         try compass(c, &s, d, target);
         try t.expect(mesh.vertices.items.len > start);
-        for (mesh.vertices.items[start..]) |v| try t.expect((v.pos[0] + 1) * width / 2 >= 228);
+        for (mesh.vertices.items[start..]) |v| try t.expect((v.pos[0] + 1) * width / 2 >= clockWidth(c, &s.scenario) + 10);
     }
 }

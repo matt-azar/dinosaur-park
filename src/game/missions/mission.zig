@@ -389,10 +389,44 @@ pub fn timeText(buf: []u8, ticks: u64) []const u8 {
     if (secs >= 3600) return std.fmt.bufPrint(buf, "{d}:{d:0>2}:{d:0>2}", .{ secs / 3600, secs / 60 % 60, secs % 60 }) catch "";
     return std.fmt.bufPrint(buf, "{d}:{d:0>2}.{d}", .{ secs / 60, secs % 60, ticks % HZ * 10 / HZ }) catch "";
 }
+// A mission freezes on the fatal tick. Use the recorded kill location
+// and tick, not the nearest living carnivore, to name Jessica's attacker.
+fn strayDeath(s: *const Simulation, buf: []u8) []const u8 {
+    const st = &s.scenario;
+    var storage: [192]u8 = undefined;
+    const cause: []const u8 = why: {
+        const h = st.subject orelse break :why "unknown";
+        const population = &s.population.?;
+        if (!population.registry.contains(h)) break :why "unknown";
+        const herd = &population.herd;
+        const victim = herd.kernel.dinoRow(h.index);
+        if (!victim.has(sp.DEAD)) break :why "unknown";
+        for (herd.kernel.d_live, 0..) |live, i| {
+            if (live == 0 or i == h.index) continue;
+            const animal = &herd.plans[i].wild;
+            if (animal.kills == 0 or animal.killed_tick != s.time.tick or
+                animal.kill_x != victim.x or animal.kill_z != victim.z) continue;
+            if (animal.name_len != 0) break :why std.fmt.bufPrint(&storage, "killed by {s}", .{animal.label()}) catch "killed by a predator";
+            const name = s.catalog.?.data().species[animal.species].name;
+            break :why std.fmt.bufPrint(&storage, "killed by {s} #{d:.0}", .{ name, herd.kernel.dinoRow(i).number }) catch "killed by a predator";
+        }
+        if (victim.health > 0 and victim.age >= victim.life) break :why "old age";
+        if (victim.hunger >= 1) break :why "starvation";
+        if (victim.thirst >= 1) break :why "dehydration";
+        if (@as(u32, @intFromFloat(victim.dflags)) & park.animals.DF.DF_SICK != 0) break :why "illness";
+        break :why "its injuries";
+    };
+    return std.fmt.bufPrint(buf, "{s} is dead ({s}).", .{ st.strayName(), cause }) catch st.result(buf);
+}
+
 pub fn line(s: *const Simulation, buf: []u8) []const u8 {
     const st = &s.scenario;
     var tmp: [40]u8 = undefined;
-    if (st.status == .lost) return if (st.reason == .owner_died) @import("../survival/survival.zig").deathText(s, buf) else st.result(buf);
+    if (st.status == .lost) return switch (st.reason) {
+        .owner_died => @import("../survival/survival.zig").deathText(s, buf),
+        .stray_died => strayDeath(s, buf),
+        else => st.result(buf),
+    };
     switch (st.id) {
         .cull => return std.fmt.bufPrint(buf, "{d} left", .{hunters(s).count}) catch "",
         .pig => return std.fmt.bufPrint(buf, "{s} left", .{timeText(&tmp, st.survivalTicks(s) -| st.elapsed)}) catch "",

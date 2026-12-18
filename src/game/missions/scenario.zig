@@ -188,6 +188,12 @@ pub const State = struct {
     pub fn mission(self: *const State) bool {
         return self.id.mission();
     }
+    /// Scored exercises have a fixed starting budget and a cash floor.
+    /// Existing debt can still be paid off when resuming an older save.
+    pub fn canBorrow(self: *const State) bool {
+        return self.id == .none or (self.practice and !self.mission());
+    }
+
     pub fn playingAnimal(self: *const State) bool {
         return (self.id == .rex or self.id == .pig) and self.status != .editing;
     }
@@ -338,6 +344,7 @@ pub fn restrict(s: *const Simulation, action: @import("../simulation/command.zig
         return error.EditorRestricted;
     }
     if (st.locked()) return error.ScenarioPaused;
+    if (action == .borrow and !st.mission() and !st.canBorrow()) return error.FixedExerciseBudget;
     if (!st.mission()) return;
     if (action == .owner and !st.playingAnimal()) switch (action.owner) {
         .move, .view, .use => return,

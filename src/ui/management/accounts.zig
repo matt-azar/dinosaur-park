@@ -44,7 +44,7 @@ pub fn draw(c: anytype, report: finance.Report, world: ?*Simulation) !void {
     const accounts = if (world) |w| &w.economy.? else null;
     const days: []const book.Day = if (accounts) |a| a.history.rows() else &.{};
     switch (page) {
-        .overview => try overview(c, x, y, report, if (world) |w| economy.projected(w) else .{}, days.len > 0),
+        .overview => try overview(c, x, y, report, if (world) |w| economy.projected(w) else .{}, days.len > 0, world == null or world.?.scenario.canBorrow()),
         .ledger => try ledger(c, x, y, report.view.period, accounts, days),
         .history => try history(c, x, y, report.view.pair, days),
         else => unreachable,
@@ -67,7 +67,7 @@ fn row(c: hud.Canvas, x: f32, y: f32, w: f32, name: Text, value: i64) !void {
     try c.right(x + w - room, y, room, amount, 12, if (value < 0) rust else teal);
 }
 
-fn overview(c: hud.Canvas, x: f32, y: f32, r: finance.Report, bill: Bill, has_previous: bool) !void {
+fn overview(c: hud.Canvas, x: f32, y: f32, r: finance.Report, bill: Bill, has_previous: bool, credit: bool) !void {
     const interest = book.interest(r.debt);
     const closing = r.cash -| @as(i64, @intCast(bill.upkeep + bill.salaries + bill.transport)) -| interest +| @as(i64, @intCast(bill.rent));
     try card(c, x, y + 64, "Cash on hand", r.cash, true);
@@ -90,10 +90,13 @@ fn overview(c: hud.Canvas, x: f32, y: f32, r: finance.Report, bill: Bill, has_pr
     try row(c, x, y + 388, 376, "Loan interest  •  1% daily", -@as(i64, interest));
     try c.centered(x, y + 424, 376, if (closing < 0) "Shortfall before any further sales." else "Estimate assumes no further sales or changes.", 12, if (closing < 0) rust else ink);
     try c.rect(x + 400, y + 152, 1, 289, sand);
-    try controls(c, x + 424, y, r);
+    try controls(c, x + 424, y, r, credit);
 }
 
+const fixed_budget = "Loans are unavailable in scored exercises.";
+
 fn rejection(reason: Text) Text {
+    if (std.mem.eql(u8, reason, "FixedExerciseBudget")) return fixed_budget;
     if (std.mem.eql(u8, reason, "NoDebt")) return "The loan is already paid off.";
     if (std.mem.eql(u8, reason, "CreditLimit")) return "The bank won’t lend above the limit.";
     if (std.mem.eql(u8, reason, "InsufficientFunds")) return "You need more cash to repay the loan.";
@@ -102,7 +105,7 @@ fn rejection(reason: Text) Text {
     return reason;
 }
 
-fn controls(c: hud.Canvas, x: f32, y: f32, r: finance.Report) !void {
+fn controls(c: hud.Canvas, x: f32, y: f32, r: finance.Report, credit: bool) !void {
     var amount: [28]u8 = undefined;
     var buf: [96]u8 = undefined;
     const q = r.quote;
@@ -125,11 +128,11 @@ fn controls(c: hud.Canvas, x: f32, y: f32, r: finance.Report) !void {
 
     try c.rect(x, y + 289, 376, 1, sand);
     try c.title(x, y + 303, "Bank", 16, teal);
-    try row(c, x, y + 331, 376, "Available credit", book.credit_limit -| r.debt);
+    if (credit) try row(c, x, y + 331, 376, "Available credit", book.credit_limit -| r.debt) else try c.text(x, y + 331, fixed_budget, 11, dim);
     const loan = try print(&buf, "Borrow {s}", .{hud.dollars(&amount, finance.installment)});
-    try c.button(x, y + 357, 182, 36, loan, .{ .key = 'l' }, false);
+    if (credit) try c.button(x, y + 357, 182, 36, loan, .{ .key = 'l' }, false);
     const repay = if (r.debt == 0) "Repay loan" else try print(&buf, "Repay {s}", .{hud.dollars(&amount, @min(r.debt, finance.installment))});
-    try c.button(x + 194, y + 357, 182, 36, repay, .{ .key = 'p' }, false);
+    if (credit or r.debt > 0) try c.button(x + 194, y + 357, 182, 36, repay, .{ .key = 'p' }, false);
     const message = switch (r.feedback) {
         .ready => if (q.share != null) "Percentage of the adult ticket price." else "Price changes take effect immediately.",
         .applied => if (r.last_action) |input| switch (input) {
@@ -725,17 +728,18 @@ fn details(c: Canvas, s: *const Simulation, r: finance.Report, page: Action) !vo
     }
     var buf: [144]u8 = undefined;
     var money: [28]u8 = undefined;
+    const credit = s.scenario.canBorrow();
     if (b.take(24)) |y| try c.text(24, y + 6, "Bank", 11, teal);
     if (b.take(34)) |y| {
         var slots: [3]clay.Rect = undefined;
         clay.row(.{ .x = 24, .y = y, .w = b.w, .h = 31 }, 6, &.{ 0, 150, 150 }, &slots);
         try dev.line(c, slots[0].x, y + 10, slots[0].w, try print(&buf, "Loan balance   {s}", .{hud.dollars(&money, r.debt)}), 11, ink);
-        try c.control(slots[1], try print(&buf, "Borrow {s}", .{hud.dollars(&money, finance.installment)}), .{ .key = 'l' }, false);
+        if (credit) try c.control(slots[1], try print(&buf, "Borrow {s}", .{hud.dollars(&money, finance.installment)}), .{ .key = 'l' }, false);
         const repay = if (r.debt == 0) "Repay loan" else try print(&buf, "Repay {s}", .{hud.dollars(&money, @min(r.debt, finance.installment))});
-        try c.control(slots[2], repay, .{ .key = 'p' }, false);
+        if (credit or r.debt > 0) try c.control(slots[2], repay, .{ .key = 'p' }, false);
     }
     if (b.take(26)) |y| {
-        if (r.feedback == .rejected) try c.text(24, y + 5, rejection(r.feedback.rejected), 9, rust) else try c.text(24, y + 5, try print(&buf, "Available credit {s}. The bank charges 1% interest daily.", .{hud.dollars(&money, book.credit_limit -| r.debt)}), 9, dim);
+        if (r.feedback == .rejected) try c.text(24, y + 5, rejection(r.feedback.rejected), 9, rust) else if (!credit) try c.text(24, y + 5, fixed_budget, 10, dim) else try c.text(24, y + 5, try print(&buf, "Available credit {s}. The bank charges 1% interest daily.", .{hud.dollars(&money, book.credit_limit -| r.debt)}), 9, dim);
     }
     const bill = economy.projected(s);
     const interest = book.interest(r.debt);
