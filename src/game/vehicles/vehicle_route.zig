@@ -13,15 +13,14 @@ const Cell = park.map.Cell;
 const Actor = @import("../staff/operation_records.zig").Actor;
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 const Allocator = std.mem.Allocator;
-const mode = park.map.BODY_GATES | park.map.BODY_WALLS;
-const pi: f64 = std.math.pi;
+const clearance = @import("vehicle_clearance.zig");
 
 // A disconnected garage or animal must not turn a single dispatch into an
 // exhaustive search of every heading on a large island. Failed calls leave
 // the actor untouched. The dispatcher backs off and can try a different crew.
 const max_expansions = 4096;
-const start_dir = 8;
-const headings = [8]f64{ pi / 2, -pi / 2, 0, pi, pi / 4, -pi / 4, pi * 3 / 4, -pi * 3 / 4 };
+const start_dir = clearance.start_dir;
+const headings = clearance.headings;
 
 fn key(id: i32, dir: u8) u32 {
     return (@as(u32, @intCast(id)) << 4) | dir;
@@ -31,6 +30,12 @@ fn tile(k: u32) i32 {
 }
 fn cell(m: *const Map, id: i32) Cell {
     return .{ .x = @mod(id, m.n), .z = @divTrunc(id, m.n) };
+}
+
+// Route clearance is entirely in the XZ plane. Sampling the terrain or
+// bridge deck height for every arrival is unnecessary.
+fn center(m: *const Map, c: Cell) Point {
+    return .{ .x = (@as(f64, @floatFromInt(c.x)) + 0.5) * m.cellSize(), .y = 0, .z = (@as(f64, @floatFromInt(c.z)) + 0.5) * m.cellSize() };
 }
 
 const Entry = struct {
@@ -49,7 +54,17 @@ const Seen = struct {
     cost: u32,
     closed: bool = false,
 };
-const Visited = std.AutoHashMapUnmanaged(u32, Seen);
+// Integer keys include the low heading bits. Mix these directly
+// instead of hashing a byte slice at every neighbor and queue pop.
+const TileKey = struct {
+    pub fn hash(_: TileKey, value: u32) u64 {
+        return std.hash.int(@as(u64, value));
+    }
+    pub fn eql(_: TileKey, a: u32, b: u32) bool {
+        return a == b;
+    }
+};
+const Visited = std.HashMapUnmanaged(u32, Seen, TileKey, 80);
 
 // Weighted octile distance. Roads have an advantage even when they take
 // a few extra steps. A nearby open service point beats a parking detour.
@@ -94,27 +109,6 @@ fn rebuild(a: Allocator, seen: *const Visited, first: u32, last: u32, path: *wal
         path.cells.items[count] = tile(at);
         at = seen.get(at).?.parent;
     }
-}
-
-/// Gather the nearby obstacles once for all eight candidate edges.
-/// First check the whole turn, then sweep to the next cell. The driver
-/// will repeat the body test on its rounded trajectory each tick.
-fn clear(m: *const Map, f: *const park.map.Fences, p: Point, q: Point, prev: u8, dir: u8, shape: park.map.Shape) bool {
-    if (f.full) return false;
-    if (f.n == 0) return true;
-    const yaw = headings[dir];
-    if (prev == start_dir) {
-        if (m.depthAmong(f, p.x, p.z, @sin(yaw), @cos(yaw), &.{shape}) > 0) return false;
-    } else if (prev != dir) {
-        // The rounded trajectory starts turning just before this tile and
-        // finishes a short distance beyond its center. Reserve room for both
-        // the nose and the tail throughout that transition.
-        var turning = shape;
-        turning.round = 0.8;
-        if (m.depthAmong(f, p.x, p.z, @sin(headings[prev]), @cos(headings[prev]), &.{turning}) > 0 or
-            m.sweepAmong(f, p.x, p.z, headings[prev], p.x, p.z, yaw, &.{turning}, null) < 1) return false;
-    }
-    return m.sweepAmong(f, p.x, p.z, yaw, q.x, q.z, yaw, &.{shape}, null) >= 1;
 }
 
 // Drive._lane_for counts up to three adjoining cells. A cross street
@@ -285,8 +279,14 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
     defer frontier.deinit(a);
     var seen = Visited.empty;
     defer seen.deinit(a);
+    try seen.ensureTotalCapacity(a, @intCast(@min(leg.budget, @max(24, estimate(cell(m, from), goal) / 5))));
     try frontier.push(a, .{ .id = origin, .cost = 0, .estimate = 0 });
     try seen.put(a, origin, .{ .parent = origin, .cost = 0 });
+    var memo = clearance.Turns{};
+    var edges = std.HashMapUnmanaged(u32, clearance.Edges, TileKey, 80).empty;
+    defer edges.deinit(a);
+    var walls: std.ArrayList(u32) = .empty;
+    defer walls.deinit(a);
     var expanded: usize = 0;
     var rejected: ?i32 = null;
     var guide = Guide{};
@@ -316,7 +316,7 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
         const id = tile(here.id);
         const c = cell(m, id);
         const prev: u8 = @truncate(here.id & 15);
-        const p = if (here.id == origin) Point{ .x = e.x, .y = e.y, .z = e.z } else walk.center(m, id);
+        const p = if (here.id == origin) Point{ .x = e.x, .y = e.y, .z = e.z } else center(m, c);
         if (leg.parking) |stops| {
             const yaw = if (prev == start_dir) stops.actor.duty.motor.yaw else headings[prev];
             if (stops.offer(m, c, prev, here.cost, yaw) and rejected == null) {
@@ -339,39 +339,50 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
             }
         }
 
-        const flags = park.route.vehicleSteps(m, @intCast(c.x), @intCast(c.z));
-        var near = park.map.Fences{};
-        const obstacles = if (e.role == .bus) park.map.BODY_ALL | park.map.BODY_WALLS else mode;
-        m.gatherFences(p.x, p.z, p.x, p.z, shape.reach() + m.cellSize() * 2.2, obstacles, &near);
-        for (0..8) |k| {
+        // The first position may be off center. A route that later
+        // revisits this same tile must sweep from the cell center.
+        const cache = try edges.getOrPut(a, if (here.id == origin) std.math.maxInt(u32) else @intCast(id));
+        const exits = cache.value_ptr;
+        if (!cache.found_existing) {
+            exits.* = .{};
+            const flags = park.route.vehicleSteps(m, @intCast(c.x), @intCast(c.z));
+            for (0..8) |k| {
+                if (flags & (@as(u8, 1) << @intCast(k)) == 0) continue;
+                const next = Cell{ .x = c.x + park.route.STEP_X[k], .z = c.z + park.route.STEP_Z[k] };
+                if (leg.roads) {
+                    if (!roadside.allows(m, c, next, apron, leg.home)) continue;
+                } else if (!motion.pathStep(m, c, next, e.role)) continue;
+                const road = m.isRoad(next.x, next.z);
+                var cost: u32 = if (road) 10 else 15;
+                if (road) cost += laneCost(m, next, k);
+                if (k >= 4) cost += if (road) @as(u32, 4) else 6;
+                exits.cost[k] = @intCast(cost);
+            }
+            try exits.gather(a, m, p, e.role, shape, &walls, here.id == origin);
+        }
+        for (exits.cost, 0..) |base, k| {
+            if (base == 0) continue;
             const dir: u8 = @intCast(k);
-            if (flags & (@as(u8, 1) << @intCast(k)) == 0) continue;
+            const penalty = clearance.turns[prev][dir];
+            if (penalty == clearance.prohibited) continue;
             const next = Cell{ .x = c.x + park.route.STEP_X[k], .z = c.z + park.route.STEP_Z[k] };
-            if (leg.roads) {
-                if (!roadside.allows(m, c, next, apron, leg.home)) continue;
-            } else if (!motion.pathStep(m, c, next, e.role)) continue;
             const dest: i32 = @intCast(m.index(next.x, next.z));
             const arrival = key(dest, dir);
-            const bend = prev != start_dir and dir != prev;
-            const turn = if (bend) @abs(park.map.wrapPi(headings[prev] - headings[dir])) else 0;
-            if (turn > pi * 0.55) continue;
-            const road = m.isRoad(next.x, next.z);
-            var cost = here.cost + @as(u32, if (road) 10 else 15);
-            if (road) cost += laneCost(m, next, k);
-            if (k >= 4) cost += if (road) @as(u32, 4) else 6;
-            if (bend) cost += if (turn > pi / 3) @as(u32, 22) else 10;
-            if (seen.get(arrival)) |prior| {
+            const cost = here.cost + @as(u32, base) + penalty;
+            const existing = seen.getPtr(arrival);
+            if (existing) |prior| {
                 if (prior.closed or prior.cost <= cost) continue;
             }
-            const q = walk.center(m, dest);
+            const q = center(m, next);
             if (leg.obstacle) |other| {
                 const gap = 0.5 * (motion.bodyLength(e.role) + motion.bodyLength(other.role)) + 0.5;
                 const ox = q.x - other.x;
                 const oz = q.z - other.z;
                 if (ox * ox + oz * oz < gap * gap) continue;
             }
-            if (!clear(m, &near, p, q, prev, dir, shape)) continue;
-            try seen.put(a, arrival, .{ .parent = here.id, .cost = cost });
+            if (!exits.clear(m, &memo, walls.items, p, q, prev, dir, shape)) continue;
+            const visit = Seen{ .parent = here.id, .cost = cost };
+            if (existing) |prior| prior.* = visit else try seen.putNoClobber(a, arrival, visit);
             try frontier.push(a, .{ .id = arrival, .cost = cost, .estimate = cost + guide.priority(dest, next, goal) });
         }
     }
