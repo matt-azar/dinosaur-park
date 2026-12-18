@@ -305,7 +305,7 @@ const Layout = struct {
             count += 1;
         }
         if (count < station.parts.len) return false;
-        for (order[0..@min(count, station.garage_note)], 0..) |index, i| self.station.sites[index].story = @intCast(i);
+        for (order[0..@min(count, station.ordinary_notes.len)], 0..) |index, i| self.station.sites[index].story = station.ordinary_notes[i];
         for (station.parts, 0..) |part, k| {
             const lo = k * count / station.parts.len;
             const hi = (k + 1) * count / station.parts.len;

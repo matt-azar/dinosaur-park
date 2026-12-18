@@ -35,8 +35,9 @@ pub const Part = enum {
     }
 };
 pub const parts = std.enums.values(Part);
-pub const garage_note = note_count - 2;
-pub const relay_note = note_count - 1;
+pub const garage_note = text.sites.garage;
+pub const relay_note = text.sites.relay;
+pub const ordinary_notes = text.sites.ordinary;
 pub const Kind = enum {
     relay,
     lab,

@@ -48,13 +48,23 @@ fn color(a: u32, b: u32, blend: f64, light: f64) u32 {
 
 // Approximate unscaled dimensions in meters by family and silhouette,
 // measured from the game's SCN1 demo capture. See ParkVisuals.TREE_KEYS.
-const trees_by_family = [_][]const [3]f32{
-    &.{ .{ 4.8, 6.5, 4.3 }, .{ 1.8, 6.5, 1.8 }, .{ 4.4, 6.1, 4.45 } },
-    &.{ .{ 3.4, 3, 3.4 }, .{ 3.74, 3.1, 2.64 } },
-    &.{ .{ 6.43, 6.3, 5.37 }, .{ 4.8, 5.8, 4.6 }, .{ 3.88, 5.7, 4.49 } },
-    &.{ .{ 9.2, 16, 8.9 }, .{ 8.4, 18.3, 7.9 }, .{ 4.55, 19, 4.6 } },
+const Family = struct { kind: scenery.Kind, tint: u32, variants: []const [3]f32 };
+const families = [_]Family{
+    .{ .kind = .conifer, .tint = 0x3e5d3a, .variants = &.{ .{ 4.8, 6.5, 4.3 }, .{ 1.8, 6.5, 1.8 }, .{ 4.4, 6.1, 4.45 } } },
+    .{ .kind = .cycad, .tint = 0x6d8f45, .variants = &.{ .{ 3.4, 3, 3.4 }, .{ 3.74, 3.1, 2.64 } } },
+    .{ .kind = .broadleaf, .tint = 0x3f7f6d, .variants = &.{ .{ 6.43, 6.3, 5.37 }, .{ 4.8, 5.8, 4.6 }, .{ 3.88, 5.7, 4.49 } } },
+    .{ .kind = .giant, .tint = 0x1e4a48, .variants = &.{ .{ 9.2, 16, 8.9 }, .{ 8.4, 18.3, 7.9 }, .{ 4.55, 19, 4.6 } } },
 };
-const foliage = [_]u32{ 0x3e5d3a, 0x6d8f45, 0x3f7f6d, 0x1e4a48 };
+comptime {
+    std.debug.assert(families.len == @backingInt(scenery.Kind.rock));
+    for (families, 0..) |family, i| {
+        std.debug.assert(@backingInt(family.kind) == i);
+        std.debug.assert(family.variants.len > 0 and family.variants.len - 1 <= std.math.maxInt(@FieldType(Row, "variant")));
+        for (family.variants) |dimensions| {
+            for (dimensions) |size| std.debug.assert(size > 0 and std.math.isFinite(size));
+        }
+    }
+}
 const stones = [_][3]f32{
     .{ 1, 0.6, 0.88 }, .{ 1.22, 0.2, 0.82 }, .{ 0.43, 1.27, 0.36 }, .{ 1.08, 0.52, 0.8 }, .{ 0.81, 0.87, 0.65 },
 };
@@ -100,12 +110,12 @@ pub fn treeRow(seed: u64, n: usize, cell: f64, corners: []const f32, index: usiz
         .broadleaf
     else
         .conifer;
-    const family = @backingInt(kind);
-    const variant: u8 = @intCast(rng.below(trees_by_family[family].len));
+    const family = families[@backingInt(kind)];
+    const variant: u8 = @intCast(rng.below(family.variants.len));
     const shade = rng.float();
-    const tint = color(foliage[family], 0x6d8f45, shade * 0.4, 0.88 + 0.12 * shade);
+    const tint = color(family.tint, 0x6d8f45, shade * 0.4, 0.88 + 0.12 * shade);
     const grow: f32 = @floatCast(if (giant) 0.92 + r * 0.2 else 0.8 + r * 0.6);
-    return place(.{ .n = @intCast(n), .cell = cell, .heights = corners }, x, z, &rng, kind, variant, tint, trees_by_family[family][variant], grow);
+    return place(.{ .n = @intCast(n), .cell = cell, .heights = corners }, x, z, &rng, kind, variant, tint, family.variants[variant], grow);
 }
 
 /// Rocks.shape_of and Rocks.size_of are zero-based. Width grows by 40%
