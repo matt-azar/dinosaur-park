@@ -40,7 +40,7 @@ pub const Session = struct {
             .guests = @intCast(self.world.visitors.kernel.table.used),
             .animals = @intCast(self.world.population.?.registry.count(.dinosaur)),
             .details = if (self.world.economy) |*books| .{
-                .day = books.day,
+                .day = if (self.world.isReserve()) @import("../../game/survival/reserve.zig").day(&self.world) else books.day,
                 .cash = books.cash,
                 .reserve = self.world.isReserve(),
             } else null,

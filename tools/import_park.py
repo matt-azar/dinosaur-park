@@ -24,8 +24,16 @@ def normalize(src):
     require(not src.get("exercise") and not src.get("mission"), "scenario save")
     require(1 <= game["day"] <= 1000000 and 0 <= game["day_time"] <= 1, "invalid day")
     require(abs(game["money"]) < 10**14, "invalid balance")
-    day = 7200
-    tick = (game["day"] - 1) * day + min(day - 1, round(day * game["day_time"]))
+    # The original stores daylight as a fraction and holds it just below
+    # one during the reserve's separate four-minute night.
+    hz, daylight = 15, 7200
+    night = 240 * hz if game.get("reserve", False) else 0
+    left = game.get("night_left", 0)
+    require(0 <= left <= 240, "invalid night")
+    elapsed = min(daylight - 1, round(daylight * game["day_time"]))
+    if night and left > 0:
+        elapsed = daylight + min(night - 1, round((240 - left) * hz))
+    tick = (game["day"] - 1) * (daylight + night) + elapsed
     fee = game.get("entrance_fee", 100 if v <= 3 else 200 if v <= 7 else 300)
     if v <= 3:
         fee *= 2

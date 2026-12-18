@@ -16,6 +16,7 @@ test {
     _ = @import("../world/weather.zig");
     _ = @import("../saves/slot_test.zig");
     _ = @import("save_comparison_test.zig");
+    _ = @import("save_progress_test.zig");
     _ = @import("open_operate_test.zig");
     _ = @import("../ui/management/filing.zig");
     _ = @import("../ui/management/islands.zig");

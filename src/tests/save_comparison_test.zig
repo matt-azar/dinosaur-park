@@ -88,7 +88,7 @@ const Mesh = @import("../presentation/rendering/mesh.zig").Mesh;
 const keys = @import("../presentation/rendering/gpu.zig").sdl;
 const economy = @import("../game/economy/economy.zig");
 
-fn sessionAt(seed: u64, before_midnight: bool) !Session {
+pub fn sessionAt(seed: u64, before_midnight: bool) !Session {
     var catalog = try Catalog.defaults(t.allocator);
     defer catalog.deinit();
     const tick = if (before_midnight) economy.dayTicks(catalog.data()) - 1 else 0;
@@ -100,7 +100,7 @@ fn sessionAt(seed: u64, before_midnight: bool) !Session {
     };
 }
 
-fn open(store: slots.Store, session: *Session, identity: ?browser.Browser) !*Scene {
+pub fn open(store: slots.Store, session: *Session, identity: ?browser.Browser) !*Scene {
     const scene = try t.allocator.create(Scene);
     scene.* = .{
         .world = &session.world,
@@ -118,7 +118,7 @@ fn open(store: slots.Store, session: *Session, identity: ?browser.Browser) !*Sce
     return scene;
 }
 
-fn close(scene: *Scene) void {
+pub fn close(scene: *Scene) void {
     files.close(scene);
     scene.ui.map.deinit();
     scene.lobby.deinit(t.allocator);
@@ -332,11 +332,11 @@ pub fn blockedExit(comptime launch: anytype, comptime LoadResult: type, comptime
     try t.expectEqual(original, try fresh_visit.world.digest(t.allocator));
 }
 
-fn parkStore(tmp: *t.TmpDir) slots.Store {
+pub fn parkStore(tmp: *t.TmpDir) slots.Store {
     return .{ .io = t.io, .alloc = t.allocator, .dir = tmp.dir };
 }
 
-fn indexOf(rows: []const slots.Info, slot: slots.Id) !usize {
+pub fn indexOf(rows: []const slots.Info, slot: slots.Id) !usize {
     for (rows, 0..) |r, i| if (r.id == slot) return i;
     return error.MissingSlot;
 }

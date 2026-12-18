@@ -405,7 +405,11 @@ pub fn main(init: std.process.Init) !void {
         .cells = in.n,
         .guests = 0,
         .animals = @intCast(in.dinos.len),
-        .details = .{ .day = check.economy.?.day, .cash = in.money, .reserve = in.reserve },
+        .details = .{
+            .day = if (in.reserve) @import("game/survival/reserve.zig").day(&check) else check.economy.?.day,
+            .cash = in.money,
+            .reserve = in.reserve,
+        },
     };
     try check.step();
     if (args.len == 4) {

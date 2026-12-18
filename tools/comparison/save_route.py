@@ -85,6 +85,27 @@ def convert(args, work):
     require(not list(store.glob('*.bak')), "First saves must not overwrite anything")
 
 
+def reserve(args, work):
+    log = output(sys.executable, 'tools/comparison/reference.py', args.reference.resolve(),
+                 '--probe', 'tools/comparison/save_reserve.gd', '--method', '_slot_test',
+                 '--marker', 'RESERVE SAVE PASS', '--', '--slottest', '--reserve', '--cells=128', '--seed=33')
+    line = next(row for row in log.splitlines() if row.startswith('SAVE NIGHT '))
+    print(line)
+    require('day 4' in line and 'clock 240' in line, "Reference reserve clock changed")
+    source = work / 'night.json'
+    source.write_text(next(row[len('RESERVE_JSON '):] for row in log.splitlines() if row.startswith('RESERVE_JSON ')))
+    store = work / 'reserve'
+    store.mkdir()
+    print(output(sys.executable, 'tools/import_park.py', '--helper', args.helper, source, store, '--slot', 'Night walk'), end='')
+    title, summary, data = inspect_slot(next(store.glob('*.dps')))
+    require(title == 'Night walk' and summary[:3] == (4, 250000, 1), "Reserve summary changed")
+    converted = work / 'night.save'
+    converted.write_bytes(data)
+    verified = output(args.park, 'verify', converted)
+    print(verified, end='')
+    require("tick=42300 " in verified and "dark true" in output(args.park, 'reserve', converted), "Reserve lost its night")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path, help="Isolated imported 0.3.1 checkout")
@@ -102,6 +123,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='save-comparison-') as directory:
         work = Path(directory)
         convert(args, work)
+        reserve(args, work)
         if args.web:
             args.shots.mkdir()
             large = work / 'large.save'
