@@ -7,7 +7,7 @@ import os
 import numpy as np
 
 
-def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None):
+def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None, rig=None):
     lib = ct.CDLL(
         os.environ.get("MESHOPT_LIBRARY")
         or ctypes.util.find_library("meshoptimizer")
@@ -37,6 +37,11 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, m
     pos = np.ascontiguousarray(positions, dtype=np.float32)
     attributes = np.ascontiguousarray(np.column_stack((normals, uv)), dtype=np.float32)
     weights = np.array([0.04, 0.04, 0.04, 1, 1], np.float32)
+    if rig is not None:
+        # Person UV2 encodes the weighted limb ID and bend height. Include
+        # both in the error metric so the reduced mesh can use the same gait.
+        attributes = np.ascontiguousarray(np.column_stack((attributes, rig)), dtype=np.float32)
+        weights = np.append(weights, np.array([0.4, 0.2], np.float32))
     out = np.empty_like(indices)
     # meshopt_SimplifyErrorAbsolute, Prune and Permissive respectively.
     absolute, prune, permissive = 1 << 2, 1 << 3, 1 << 5

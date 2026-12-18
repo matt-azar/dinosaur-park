@@ -74,7 +74,7 @@ pub const Console = struct {
         const settings = &scene.ui.settings;
         const ms = @as(f64, @floatFromInt(self.elapsed)) * 1e-6 / @as(f64, @floatFromInt(self.frames));
         const worst = @as(f64, @floatFromInt(self.slowest)) * 1e-6;
-        print("[frames] {s} {d}x{d}  {d:.1} fps  {d:.1} ms average  {d:.1} ms longest  tick {d}  {d}x  {s}  model_triangles={d} model_calls={d}\n", .{
+        print("[frames] {s} {d}x{d}  {d:.1} fps  {d:.1} ms average  {d:.1} ms longest  tick {d}  {d}x  {s}  model_triangles={d} model_calls={d} scene={d}x{d}\n", .{
             if (settings.custom) "Custom" else @import("../ui/management/preferences.zig").presets[settings.quality],
             scene.renderer.width,
             scene.renderer.height,
@@ -86,6 +86,8 @@ pub const Console = struct {
             @tagName(w.owner.mode),
             self.model_triangles / self.frames,
             self.model_calls / self.frames,
+            if (scene.renderer.targets) |t| t.view.width else 0,
+            if (scene.renderer.targets) |t| t.view.height else 0,
         });
         if (self.last_tick != w.time.tick) self.herd(w);
         self.interval = 10 * second;

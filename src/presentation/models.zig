@@ -133,6 +133,7 @@ const Person = struct {
     generation: u32,
     base: Vec,
     motion: people.Motion = .{},
+    distant: bool = false,
 };
 // The original engine refreshed distant skeletons every third frame.
 // Limit tiny silhouettes by elapsed simulation time and stagger by animal.
@@ -453,7 +454,8 @@ pub const Library = struct {
     }
 
     fn sceneryLevel(self: *Library, arena: Allocator, key: Text, blob: Text, model: *const data.Model) !?distant_scenery.Level {
-        if (!std.mem.startsWith(u8, key, "buildings/") and !std.mem.startsWith(u8, key, "environment/")) return null;
+        if (!std.mem.startsWith(u8, key, "buildings/") and !std.mem.startsWith(u8, key, "environment/") and
+            !std.mem.startsWith(u8, key, "people/")) return null;
         const levels = try self.embedded(&self.scenery_levels, @import("content").file("scenery.dpz"));
         const payload = levels.get(key, .binary) catch |err| switch (err) {
             error.AssetNotFound => return null,
@@ -750,11 +752,11 @@ pub const Library = struct {
         if (fixed or self.seconds - p.motion.last_s > 0.5) p.motion = .{};
         const gait = p.motion.gait(asset.person, style, speed, if (fixed) 0 else moved, @floatCast(self.seconds));
         p.base = base;
-        try self.placePerson(asset, style, base, bounds.world(base, yaw, style.scale), gait);
+        try self.placePerson(asset, style, base, bounds.world(base, yaw, style.scale), gait, &p.distant);
         return true;
     }
 
-    fn placePerson(self: *Library, asset: *const Asset, style: people.Style, base: Vec, transform: Mat, gait: data.Vec4) !void {
+    fn placePerson(self: *Library, asset: *const Asset, style: people.Style, base: Vec, transform: Mat, gait: data.Vec4, distant: ?*bool) !void {
         // A guest can step right into a ground-level camera. Exclude
         // the whole body at that range, including the hands and hat.
         const eye = self.view.eye;
@@ -763,12 +765,18 @@ pub const Library = struct {
         if (dx * dx + dz * dz < 0.85 * 0.85 and eye[1] >= base[1] - 0.15 and eye[1] < base[1] + 2.15 * style.scale[1]) return;
         const sphere = bounds.Sphere{ .center = base, .radius = 3 };
         if (self.view.sees(sphere)) {
+            // Indoor visitors have no distance cache and keep full detail.
+            // Scale the rest-pose error for the visitor's height and build.
+            if (distant) |far| {
+                const scale = @max(style.scale[0], style.scale[1], style.scale[2]);
+                far.* = asset.scenery_error_m > 0 and distant_scenery.distant(&self.view, sphere, asset.scenery_error_m * scale, far.*);
+            }
             try self.batch.place(asset.group, .{
                 .world = transform,
                 .kind = .person,
                 .gait = gait,
                 .look = style.look,
-            }, sphere, false);
+            }, sphere, if (distant) |far| far.* else false);
         }
     }
 
@@ -857,7 +865,7 @@ pub const Library = struct {
                     transform[4 + i] = -z;
                 }
             }
-            try self.placePerson(asset, style, base, transform, .{ guy.gait[0], guy.gait[1], asset.person.mid_z, asset.person.arm_x });
+            try self.placePerson(asset, style, base, transform, .{ guy.gait[0], guy.gait[1], asset.person.mid_z, asset.person.arm_x }, null);
         }
         return true;
     }

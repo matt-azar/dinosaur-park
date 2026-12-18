@@ -19,7 +19,7 @@ from simplify import simplify
 TARGET = ROOT / "data" / "scenery.dpz"
 
 
-def bake(blob, error_m):
+def bake(blob, error_m, *, person=False):
     meta, binary = models.glb(blob)
 
     def read(index, shape):
@@ -48,7 +48,10 @@ def bake(blob, error_m):
         if len(order) >= 200 and material.get("alphaMode", "OPAQUE") == "OPAQUE":
             normals = read(attributes["NORMAL"], "VEC3")
             uv = read(attributes["TEXCOORD_0"], "VEC2")
-            order = simplify(positions, normals, uv, order, len(order) // 5, max_error=error_m)
+            rig = read(attributes["TEXCOORD_1"], "VEC2") if person else None
+            order = simplify(positions, normals, uv, order, len(order) // 5, max_error=error_m, rig=rig)
+            if person and set(np.floor(rig[order.ravel(), 0])) != set(np.floor(rig[:, 0])):
+                raise ValueError("Missing limb in distant crowd mesh")
         if not len(order) or order.max() >= len(positions) or base + len(positions) > 65536:
             raise ValueError("Invalid distant surface or model too large for 16-bit indices")
         counts.append(order.size)
@@ -63,12 +66,14 @@ def build(park, check):
         stage = Path(tmp) / "lods"
         sources = sorted((models.ART / "buildings").glob("*.glb"))
         sources += [models.ART / "environment" / f"{kind}_post.glb" for kind in ("basic", "tall")]
+        sources += sorted((models.ART / "people").glob("*.glb"))
+        errors = {"buildings": 0.08, "environment": 0.04, "people": 0.055}
         before = after = written = 0
         for path in sources:
             group = path.parent.name
             files = {}
             models.add_model(files, group, path)
-            payload, full, reduced = bake(files[f"{group}/{path.name}"], 0.08 if group == "buildings" else 0.04)
+            payload, full, reduced = bake(files[f"{group}/{path.name}"], errors[group], person=group == "people")
             if reduced * 4 >= full * 3:
                 continue
             dest = stage / group / path.stem
