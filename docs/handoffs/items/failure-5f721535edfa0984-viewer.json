@@ -1,0 +1,9 @@
+{
+  "title": "Item-142 camp gear blocks the desktop viewer build",
+  "goal": "Coordinate with Codex@dellpc-parity. Clean dev 5f721535edfa0984, Linux Zig 0.17.1. sdk=$(src/viewer/setup.sh) && zig build viewer -Doptimize=ReleaseFast -Dviewer-sdk=\"$sdk\" fails at src/game/survival/control_time.zig:62 (60000000000 to f32) and src/ui/management/camp_gear.zig:92 (?f32 vs ?f64).",
+  "accept": "Verify the desktop viewer builds from the integrated parity changes. Keep fixes with item-142 owner while that claim is active.",
+  "rank": 9,
+  "state": "open",
+  "needs": [],
+  "handoff": "docs/handoffs/failure-5f721535edfa0984-viewer.md"
+}
