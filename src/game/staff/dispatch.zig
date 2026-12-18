@@ -206,7 +206,8 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
         if (o.work.task == .rescue and o.worker != null) {
             const a = s.ops.find(o.worker.?).?;
             if (a.duty.phase == .delivering) {
-                if (success and wildlife.returnHome(s, o.work.subject.?)) {
+                if (success) {
+                    if (!wildlife.returnHome(s, o.work.subject.?)) return guardAtDrop(s, a);
                     s.ops.services.totals.recovered += 1;
                 } else {
                     try ranger.drop(s, a);
@@ -357,6 +358,21 @@ fn transportPatient(s: *Simulation, a: *Actor) !void {
     try conclude(s, o.id, true);
 }
 
+// The way home can close after pickup. Set the patient down safely
+// and keep the same guard and reservation while the route is restored.
+fn guardAtDrop(s: *Simulation, a: *Actor) !void {
+    try ranger.drop(s, a);
+    const d = &a.duty;
+    const p = &s.population.?.registry;
+    a.stop();
+    walk.halt(p.get(d.person).?);
+    d.phase = .working;
+    d.until = s.time.tick + HZ;
+    d.job.cell = walk.cell(&park.world.get().map, p.get(d.job.subject.?).?);
+    if (d.post.role == .helicopter)
+        a.flight = .{ .stage = .waiting, .landing = .animal, .goal = d.job.cell };
+}
+
 // If a road is cut after the paramedic reached the guest, the crew
 // completes treatment where they stand. Never strand a family in a cart.
 fn interrupted(s: *Simulation, a: *Actor) !void {
@@ -365,6 +381,7 @@ fn interrupted(s: *Simulation, a: *Actor) !void {
         const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
         return workOffRoad(s, a, o);
     }
+    if (d.phase == .delivering and d.job.task == .rescue) return guardAtDrop(s, a);
     if (d.phase == .delivering) return conclude(s, d.job.order, false);
     if (d.post.role == .medic and d.job.order != 0) {
         const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
@@ -887,8 +904,7 @@ pub fn rejoin(s: *Simulation, a: *Actor) !void {
                 a.flight = .{ .stage = .rising, .landing = .home, .goal = home };
                 return;
             }
-            try conclude(s, o.id, false);
-            return returnHome(s, a);
+            return guardAtDrop(s, a);
         }
         air.begin(s, a, o, o.work.cell);
         assign(s, o, a, o.work.cell);
@@ -903,8 +919,7 @@ pub fn rejoin(s: *Simulation, a: *Actor) !void {
             d.job.cell = home;
             if (try path(s, a, home)) return;
         }
-        try conclude(s, o.id, false);
-        return returnHome(s, a);
+        return guardAtDrop(s, a);
     }
     if (d.seats != 0) {
         if (!try path(s, a, d.base)) {

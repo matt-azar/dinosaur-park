@@ -183,18 +183,74 @@ fn dry(x: i64, z: i64) bool {
 const Landing = struct { cell: i32, heading: f64 };
 
 fn landing(d: *const an.Dino, x: i64, z: i64) ?Landing {
+    return clearLanding(d, x, z, &.{});
+}
+
+fn clearLanding(d: *const an.Dino, x: i64, z: i64, repairs: []const u32) ?Landing {
     if (!dry(x, z)) return null;
     const m = &park.world.get().map;
     const point = m.cellCenter(x, z);
     if (point.y < m.water_level) return null;
     var shapes: [3]park.map.Shape = undefined;
     const body = an.Animals.bodyOf(d, &shapes);
-    for (0..16) |i| {
+    headings: for (0..16) |i| {
         const heading = @mod(d.heading + @as(f64, @floatFromInt(i)) * std.math.tau / 16, std.math.tau);
+        // Test the whole body against future fence sections too. Allow
+        // room for a high fence even if the original was a low one.
+        var pending: park.map.Fences = .{};
+        var rest = repairs;
+        while (rest.len != 0) {
+            pending.n = @min(rest.len, pending.edges.len);
+            for (rest[0..pending.n], 0..) |id, j| pending.edges[j] = id | (1 << 25);
+            if (m.depthAmong(&pending, point.x, point.z, @sin(heading), @cos(heading), body) > 0) continue :headings;
+            rest = rest[pending.n..];
+        }
         if (m.bodyFence(point.x, point.z, heading, body, park.map.BODY_WALLS) == 0)
             return .{ .cell = @intCast(m.index(x, z)), .heading = heading };
     }
     return null;
+}
+
+fn besideGap(tile: usize, gaps: []const u32) bool {
+    const n = park.world.get().map.n;
+    for (gaps) |id| {
+        const sides = @import("../../world/edit_fence.zig").Edge.decode(id).cells(@intCast(n));
+        if (tile == sides[0] or tile == sides[1]) return true;
+    }
+    return false;
+}
+
+/// A sedated animal cannot walk off the site itself. Let its guard
+/// move it a few steps over open ground, preferring the home side.
+pub fn clearBreach(s: *Simulation, h: Handle, gaps: []const u32) void {
+    if (gaps.len == 0) return;
+    const d = living(s, h) orelse return;
+    const m = &park.world.get().map;
+    const at = m.cellOf(d.x, d.z);
+    if (d.state != DS.DS_SLEEP or !m.inBounds(at.x, at.z) or !besideGap(m.index(at.x, at.z), gaps)) return;
+    const home = s.population.?.herd.plans[h.index].home;
+    var best: ?Landing = null;
+    var score: i64 = std.math.maxInt(i64);
+    for ([_][2]i64{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } }) |dir| {
+        var x = at.x;
+        var z = at.z;
+        for (1..4) |_| {
+            if (!m.mayStep(x, z, x + dir[0], z + dir[1])) break;
+            x += dir[0];
+            z += dir[1];
+            if (!dry(x, z)) break;
+            if (besideGap(m.index(x, z), gaps)) continue;
+            const spot = clearLanding(d, x, z, gaps) orelse continue;
+            const dx = x - @rem(home, m.n);
+            const dz = z - @divTrunc(home, m.n);
+            if (dx * dx + dz * dz < score) {
+                score = dx * dx + dz * dz;
+                best = spot;
+            }
+            break;
+        }
+    }
+    if (best) |spot| place(s, h, spot);
 }
 
 fn recovery(s: *const Simulation, h: Handle) ?Landing {

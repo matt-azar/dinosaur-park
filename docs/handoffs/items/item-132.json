@@ -21,5 +21,10 @@
     "docs/engine-changes.md",
     "src/game/vehicles/vehicle_garage.zig"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Verify the full replay, suite, delivery and focused independent review.",
+  "checkpoint": {
+    "revision": "2999e17aed1a16af779dc0cb76635faa641a7b20",
+    "checks": "45 focused Zig checks pass including replay, billing and previously unstaffed orders. Showcase Park extended incident closed all 64 gaps in the trial."
+  }
 }

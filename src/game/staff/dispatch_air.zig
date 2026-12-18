@@ -281,6 +281,14 @@ pub fn tick(s: *Simulation, a: *Actor) !Result {
         return .moving;
     }
     if (d.phase == .working) {
+        // Follow a sleeper moved clear of the breach. A hovering craft
+        // still occupies its ground cell for construction.
+        if (a.flight.landing == .animal) {
+            const above = target(s, a);
+            e.x = approach(e.x, above.x, 4.0 / @as(f64, HZ));
+            e.z = approach(e.z, above.z, 4.0 / @as(f64, HZ));
+            e.y = approach(e.y, above.y, climb / @as(f64, HZ));
+        }
         if (s.time.tick < d.until) return .moving;
         if (o.work.task == .medical) {
             try carryPatient(s, a, o, e);

@@ -635,6 +635,39 @@ test "a rescue guard holds the animal through a save and finishes when the breac
     try ops.validate(s);
 }
 
+test "a rescue crew clears a sleeper from the breach before waiting for repairs" {
+    for ([_]bool{ false, true }) |by_air| {
+        var f = try Park.init();
+        defer f.deinit();
+        const s = &f.s;
+        if (by_air) {
+            _ = try helipad(s);
+            try s.submit(.{ .staff = .{ .role = .ranger, .count = 0 } });
+        }
+        const wildlife = @import("../wildlife/wildlife.zig");
+        const edge = @import("../../world/edit_fence.zig").Edge{ .axis = .x, .x = 62, .z = 52 };
+        const h = s.population.?.registry.handle(.dinosaur, 0).?;
+        try @import("../../world/edit.zig").damageFence(s, edge, 3000);
+        try t.expect(wildlife.sedate(s, h) and wildlife.load(s, h));
+        const tile = 51 * 128 + 62;
+        try t.expect(wildlife.unload(s, h, tile));
+        try t.expectEqual(tile, @import("staff_walk.zig").cell(&park.world.get().map, s.population.?.registry.get(h).?));
+        try t.expect(wildlife.escaped(s, h) and !wildlife.canReturnHome(s, h));
+        const id = try ops.request(s, .{ .task = .rescue, .subject = h });
+        while (s.time.tick < 3500 and (s.ops.request(id) != null or s.ops.mended == 0)) try s.step();
+        try t.expectEqual(1, s.ops.mended);
+        try t.expect(!wildlife.escaped(s, h));
+        // The same breach may have exposed other dinosaurs too.
+        var completed: u32 = 0;
+        while (s.events.pop()) |event| {
+            if (event.kind == .work_done and event.value == id) completed += 1;
+        }
+        try t.expectEqual(1, completed);
+        try t.expectEqual(0, s.ops.stats.expired);
+        try ops.validate(s);
+    }
+}
+
 test "an unanswered rescue still expires without a crew" {
     var f = try Park.init();
     defer f.deinit();
@@ -670,6 +703,40 @@ test "only an empty parked safari jeep leaves the station clear for fence repair
     e.x -= 2;
     e.vx = 1;
     try t.expect(!garage.parkedAtPost(s, h, e));
+}
+
+test "a rescue crew losing its destination after pickup keeps the same call" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const pad = try helipad(s);
+    try s.submit(.{ .staff = .{ .role = .ranger, .count = 0 } });
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } });
+    const wildlife = @import("../wildlife/wildlife.zig");
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    try t.expect(wildlife.sedate(s, h) and wildlife.load(s, h));
+    try t.expect(wildlife.unload(s, h, 12 * 128 + 48));
+    const id = try ops.request(s, .{ .task = .rescue, .subject = h });
+    while (s.time.tick < 2500 and s.ops.at(pad, 0).?.duty.phase != .delivering) try s.step();
+    const pilot = s.ops.at(pad, 0).?;
+    try t.expectEqual(.delivering, pilot.duty.phase);
+    const edge = @import("../../world/edit_fence.zig").Edge{ .axis = .x, .x = 62, .z = 52 };
+    try @import("../../world/edit.zig").damageFence(s, edge, 3000);
+    try t.expect(!wildlife.canReturnHome(s, h));
+    try @import("dispatch.zig").rejoin(s, pilot);
+    try t.expectEqual(.working, pilot.duty.phase);
+    try t.expect(wildlife.escaped(s, h));
+    try t.expectEqual(id, pilot.duty.job.order);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    try t.expect(try @import("operation_fence.zig").mend(s, @intCast(edge.id())));
+    while (s.time.tick < 3500 and s.ops.request(id) != null) try s.step();
+    try t.expect(s.ops.request(id) == null);
+    try t.expect(!wildlife.escaped(s, h));
+    try t.expectEqual(1, s.ops.services.totals.recovered);
+    try t.expectEqual(0, s.ops.stats.expired);
+    try ops.validate(s);
 }
 
 test "air rescue returns a sleeping escapee through a save without a ground vehicle" {

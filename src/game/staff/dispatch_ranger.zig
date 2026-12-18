@@ -199,6 +199,10 @@ pub fn targetCell(s: *Simulation, work: records.Assignment) ?i32 {
 pub fn settle(s: *Simulation, a: *Actor) !bool {
     const d = &a.duty;
     if (!try sleep(s, d.job.subject.?, d.job.order, d.job.task == .settle)) return false;
+    if (d.job.task == .rescue) {
+        try s.ops.fences.refresh(s);
+        wildlife.clearBreach(s, d.job.subject.?, s.ops.fences.gaps.items);
+    }
     d.until = s.time.tick + HZ;
     return true;
 }
