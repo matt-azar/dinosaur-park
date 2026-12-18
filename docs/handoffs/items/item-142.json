@@ -135,7 +135,10 @@
     "src/presentation/animal.zig",
     "src/presentation/visits.zig",
     "src/web/game.mjs",
-    "src/web/input.mjs"
+    "src/web/input.mjs",
+    "src/presentation/input_bot.zig",
+    "tools/view.sh",
+    "docs/testing-flags.md"
   ],
   "risk": "graphics",
   "next": "Finish independent graphics and input, survival, operations and art probes. Close each ledger row with paired observations, then rerun the integrated twelve routes and review.",
