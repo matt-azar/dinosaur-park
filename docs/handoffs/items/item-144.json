@@ -1,0 +1,19 @@
+{
+  "title": "Profile Showcase frame pacing, queues, uploads and bandwidth on Intel UHD",
+  "goal": "Use the desktop benchmark to measure late frames, presentation, queue depth, sync and transfers, shared-memory sensitivity, and a reversible 30 FPS pacing experiment. Keep out of the parity agent files.",
+  "accept": "Provide reproducible timing evidence and a recommendation with real presentation and slow-frame measurements where available.",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [
+    "mjapc"
+  ],
+  "handoff": "docs/handoffs/item-144.md",
+  "mode": "manual",
+  "owner": "Codex@mjapc",
+  "paths": [
+    "docs/perf/mjapc-pacing.md",
+    "docs/perf/standalone.md",
+    "tools/standalone/pacing"
+  ],
+  "risk": "graphics"
+}
