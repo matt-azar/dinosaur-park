@@ -37,11 +37,16 @@ fn familyIndex(seed: u64, id: u64) usize {
 
 fn friendSurname(seed: u64, id: u64, original: usize) usize {
     var used: [families.len]bool = @splat(false);
-    for (id -| (friend_limit - 1)..id) |n| used[familyIndex(seed, n)] = true;
+    // Only the small window offsets are array indices. Keep admission
+    // numbers wide when the host uses 32-bit indices (including Wasm).
+    for (1..friend_limit) |offset| {
+        if (offset > id) break;
+        used[familyIndex(seed, id - offset)] = true;
+    }
     if (!used[original]) return original;
     // Keep every neighbor's original choice available. Assign replacements to
     // separate subsets so colliding friends cannot pick alike.
-    for (id + 1..id + friend_limit) |n| used[familyIndex(seed, n)] = true;
+    for (1..friend_limit) |offset| used[familyIndex(seed, id +| offset)] = true;
     const lane: usize = @intCast(id % friend_limit);
     const count = (families.len - lane + friend_limit - 1) / friend_limit;
     for (0..count) |i| {
@@ -64,6 +69,15 @@ test "open-operate friends never share a surname, including colliding admission 
         previous[id % friend_limit] = actual;
     }
     try t.expect(collisions > 0 and collisions < 300);
+    for ([_]u64{ 0, std.math.maxInt(u32) - 1, std.math.maxInt(u64) - friend_limit + 1 }) |start| {
+        var taken: [families.len]bool = @splat(false);
+        for (0..friend_limit) |offset| {
+            const id = start + offset;
+            const index = friendSurname(seed, id, familyIndex(seed, id));
+            try t.expect(!taken[index]);
+            taken[index] = true;
+        }
+    }
 }
 
 pub fn guest(s: *const Sim, p: *const records.Party, m: *const records.Person) Name {
