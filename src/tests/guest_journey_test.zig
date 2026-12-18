@@ -676,3 +676,507 @@ test "open-operate all visitor compositions keep their family names speech appea
 test {
     _ = @import("../ui/management/roster_routes.zig");
 }
+
+fn verifyCrowds(s: *Sim, minimum: usize) !void {
+    const m = &park.world.get().map;
+    const k = &s.visitors.kernel;
+    const side = outings.blocksPerSide();
+    k.index(m.n, m.cellSize(), 0.5, 0.12);
+    var total: usize = 0;
+    for (k.keys[0..k.keys_len]) |cell| {
+        var ids = k.cellIds(cell);
+        defer ids.deinit();
+        try t.expectEqual(k.cellCount(cell), @as(i64, @intCast(ids.items().len)));
+        for (ids.items()) |i| {
+            const row = k.d[@as(usize, @intCast(i)) * g.ROW ..][0..g.ROW];
+            const at = m.cellOf(row[g.SX], row[g.SZ]);
+            try t.expectEqual(@as(usize, @intCast(cell)), m.index(at.x, at.z));
+            total += 1;
+        }
+    }
+    try t.expect(total >= minimum);
+    var expected = k.blocks(@intCast(side), m.cellSize() * outings.block_side);
+    defer expected.deinit();
+    const grid = try t.allocator.alloc(u16, side * side);
+    defer t.allocator.free(grid);
+    outings.countBlocks(s, side, grid);
+    var occupied: usize = 0;
+    for (grid, expected.items()) |a, b| {
+        try t.expectEqual(a, b);
+        if (a != 0) occupied += 1;
+    }
+    const hud = @import("../ui/hud/hud.zig");
+    const overlay = @import("../ui/hud/overlay_data.zig");
+    const Sheet = @import("../ui/hud/overlay_shapes.zig").Sheet;
+    var panel = hud.Ui{};
+    panel.map.cells = @intCast(m.n);
+    var mesh = @import("../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const sheet = Sheet.viewport(.{ .ui = &panel, .mesh = &mesh, .width = 960, .height = 600 }, 24, 24, 512, @floatFromInt(m.n * 2), .{ 0, 0 }, 1);
+    try t.expectEqual(occupied, try overlay.crowds(s, sheet));
+}
+
+fn watchedShows(s: *Sim, p: *visitors.Party) void {
+    // A passing spectacle can legitimately replace a destination. Start
+    // from the ordinary 90 second cool-down after watching the animals.
+    const herd = &s.population.?.herd;
+    const memory = s.visits.feedback.note(p.leader().index);
+    for (0..herd.slots) |slot| {
+        if (herd.kernel.d_live[slot] != 0) memory.remember(@intFromFloat(herd.kernel.dinoRow(slot).number), s.time.tick);
+    }
+}
+
+test "open-operate removing a path and bus stop reroutes a walking family and three more at the curb" {
+    var park_fixture = try reference.operations();
+    defer park_fixture.deinit();
+    const s = &park_fixture.sim;
+    const ops = @import("../game/staff/operation_test.zig");
+    const start = s.visits.parties.items.len;
+    for (0..4) |_| try reference.admitFamily(s);
+    var ids: [4]u32 = undefined;
+    const from = 28 * 128 + 57;
+    const cut = 28 * 128 + 60;
+    const to = 28 * 128 + 72;
+    const passing = &s.visits.parties.items[start];
+    ids[0] = passing.id;
+    try move(s, passing, from);
+    try decisions.prepare(s);
+    s.visits.graph.search(from, .guest);
+    try t.expect(@import("../game/visitors/visitors.zig").walkDirect(s, passing, .{ .cell = to }, false));
+    for (ids[1..], 1..) |*id, i| id.* = try ops.waitingGroup(s, start + i, 32, 33);
+    for (ids) |id| watchedShows(s, s.visits.party(id).?);
+    const platform = s.network.stop(32).?.walk;
+    const target = s.network.stop(33).?.walk;
+    try s.population.?.sync(&s.visitors);
+    try verifyCrowds(s, 16);
+    try t.expectEqual(12, s.visitors.kernel.cellCount(platform));
+    const old_route = s.visitors.kernel.routes[passing.leader().index].left();
+    try s.submit(.{ .demolish = 32 });
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_path, .x = 60, .z = 28 }} });
+    try park_fixture.restart();
+    for (0..3) |_| try s.step();
+    try t.expect(!park.world.get().map.isPath(60, 28));
+    try t.expect(s.network.stop(32) == null);
+    const routed = s.visits.party(ids[0]).?;
+    try t.expectEqual(to, routed.goal.cell);
+    try t.expect(s.visitors.kernel.routes[routed.leader().index].left() > old_route);
+    for (ids[1..]) |id| {
+        const p = s.visits.party(id).?;
+        try t.expect(s.ops.inTransit(id) == null);
+        try t.expectEqual(.walking, p.phase);
+        try t.expectEqual(target, p.goal.cell);
+        try t.expect(s.visitors.kernel.routes[p.leader().index].left() > 0);
+    }
+    try verifyCrowds(s, 16);
+    const replacement = s.buildings.next_id;
+    try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 60, .z = 28 }} });
+    try s.submit(.{ .build = .{ .type = "bus_stop", .x = 79, .z = 10, .rotation = 1 } });
+    try park_fixture.restart();
+    for (0..5) |_| try s.step();
+    const walker = s.visits.party(ids[0]).?;
+    try t.expectEqual(to, walker.goal.cell);
+    try t.expect(s.visitors.kernel.routes[walker.leader().index].left() <= old_route);
+    try t.expect(s.visits.graph.accepts(cut, .guest));
+    try verifyCrowds(s, 16);
+    const due = s.buildings.get(replacement).?.ready;
+    while (s.time.tick <= due + 15) try s.step();
+    try t.expectEqual(platform, s.network.stop(replacement).?.walk);
+    for (ids[1..]) |id| {
+        const p = s.visits.party(id).?;
+        try t.expectEqual(target, p.goal.cell);
+        const ride = s.ops.inTransit(id) orelse return error.NoTransferAfterRebuild;
+        try t.expect(ride.board == replacement and ride.final == 33);
+    }
+}
+
+fn setNeeds(p: *visitors.Party, s: *Sim, hunger: f64, thirst: f64) void {
+    for (p.people()) |m| {
+        const r = m.row(&s.visitors);
+        r[g.HUNGER] = hunger;
+        r[g.THIRST] = thirst;
+        r[g.BLADDER] = 0;
+        r[g.ENERGY] = 1;
+    }
+}
+
+test "open-operate an impulse stop is more likely for families and pays only for the guest who wants it" {
+    var f = try reference.operations();
+    defer f.deinit();
+    const s = &f.sim;
+    const index = s.visits.parties.items.len;
+    try reference.admitFamily(s);
+    const p = &s.visits.parties.items[index];
+    try decisions.prepare(s);
+    const food = try reference.lotOf(s, "food_stand");
+    const door = s.visits.loads.items[s.buildings.index(food).?].door;
+    const price = s.economy.?.prices.price(s.catalog.?.data(), s.buildings.get(food).?.kind);
+    try move(s, p, door);
+    setNeeds(p, s, 0.3, 0);
+    s.visits.graph.search(door, .guest);
+    const target = visitors.Plan{ .cell = 28 * 128 + 70 };
+    try t.expect(@import("../game/visitors/visitors.zig").walkDirect(s, p, target, false));
+    const seed = park.world.get().seed;
+    defer park.world.get().seed = seed;
+    const trial_count = 1024;
+    var stops: [4]usize = @splat(0);
+    var chosen: ?visitors.Plan = null;
+    for (0..4) |case| {
+        for (p.people()) |*m| m.taste = if (case == 0) .nature else .family;
+        p.through = s.time.tick + if (case == 2) @as(u64, 47 * HZ) else @as(u64, 120 * HZ);
+        p.purse = if (case == 3) 50 * @as(u32, p.size) + price - 1 else p.budget;
+        for (0..trial_count) |i| {
+            park.world.get().seed = 30000 + i;
+            p.next_impulse = 0;
+            p.next_detour = 0;
+            s.visits.passing.forget(s.allocator, p.id);
+            if (try decisions.detour(s, p)) |offer| {
+                try t.expectEqual(food, offer.lot);
+                try t.expectEqual(s.time.tick + 60 * HZ, p.next_impulse);
+                try t.expectEqual(s.time.tick + 3 * HZ, p.next_detour);
+                try t.expectEqual(null, try decisions.detour(s, p));
+                stops[case] += 1;
+                chosen = offer;
+            }
+        }
+    }
+    for (stops, [_]f64{ 0.14, 0.21, 0.105, 0 }) |n, rate| try t.expectApproxEqAbs(rate, @as(f64, @floatFromInt(n)) / trial_count, 0.035);
+    try t.expectEqual(0, stops[3]);
+    try t.expect(stops[1] > stops[0] and stops[0] > stops[2]);
+    park.world.get().seed = seed;
+    p.purse = p.budget;
+    p.interrupted = p.goal;
+    p.goal = chosen.?;
+    try service.arrived(s, p);
+    try decisions.prepare(s);
+    try service.serve(s, p, index);
+    try t.expectEqual(.serving, p.phase);
+    try t.expectEqual(1, p.served);
+    try t.expectEqual(p.budget - price, p.purse);
+    const id = p.id;
+    const due = p.due;
+    try f.restart();
+    while (s.time.tick <= due + 1) try s.step();
+    const back = s.visits.party(id).?;
+    try t.expectEqualDeep(target, back.goal);
+    try t.expectEqual(.walking, back.phase);
+    try t.expectEqual(back.budget - price, back.purse);
+}
+
+test "open-operate impatient safari riders give up their place for a restroom and later pay once" {
+    var f = try reference.operations();
+    defer f.deinit();
+    const s = &f.sim;
+    const index = s.visits.parties.items.len;
+    try reference.admitFamily(s);
+    try reference.admitFamily(s);
+    try decisions.prepare(s);
+    const station = try reference.lotOf(s, "tour_station");
+    const door = s.visits.loads.items[s.buildings.index(station).?].door;
+    const price = s.economy.?.prices.price(s.catalog.?.data(), s.buildings.get(station).?.kind);
+    const first = s.visits.parties.items[index].id;
+    const second = first + 1;
+    for ([_]u32{ first, second }) |id| {
+        const p = s.visits.party(id).?;
+        p.through = s.time.tick + 300 * HZ;
+        try move(s, p, door);
+        setNeeds(p, s, 0, 0);
+        p.goal = .{ .cell = door, .service = .tour, .lot = station };
+        try service.arrived(s, p);
+    }
+    // Keep the comparison to the queue and the restroom. The operations
+    // fixture otherwise hatches a new animal beside this path mid-return.
+    while (s.commands.front() != null) s.commands.discard(s.allocator);
+    s.visits.party(first).?.next_impulse = s.visits.party(first).?.through;
+    watchedShows(s, s.visits.party(first).?);
+    s.visits.party(first).?.members[3].row(&s.visitors)[g.BLADDER] = 0.96;
+    try s.step();
+    const break_time = s.visits.party(first).?;
+    try t.expectEqual(.walking, break_time.phase);
+    try t.expectEqual(.bladder, break_time.goal.service);
+    try t.expectEqual(station, break_time.interrupted.?.lot);
+    try t.expectEqual(break_time.budget, break_time.purse);
+    try t.expectEqual(s.time.tick + 8 * HZ, break_time.next_detour);
+    try s.step();
+    try t.expectEqual(.riding, s.visits.party(second).?.phase);
+    try f.restart();
+    var resumed = false;
+    var waited = false;
+    const limit = s.time.tick + 180 * HZ;
+    while (s.time.tick < limit) {
+        const p = s.visits.party(first).?;
+        if (p.goal.lot == station and p.interrupted == null) {
+            if (p.phase == .walking) resumed = true;
+            if (p.phase == .queuing) waited = true;
+            if (p.phase == .riding) break;
+        }
+        try s.step();
+    }
+    const back = s.visits.party(first).?;
+    try t.expect(resumed and waited);
+    try t.expectEqual(.riding, back.phase);
+    try t.expectEqual(back.budget - price * back.size, back.purse);
+    try t.expect(back.members[3].row(&s.visitors)[g.BLADDER] < 0.4);
+}
+
+test "open-operate a crowded near rail loses a long choice and each visitor keeps a different maximum reach" {
+    var f = try reference.operations();
+    defer f.deinit();
+    const s = &f.sim;
+    const index = s.visits.parties.items.len;
+    try reference.admitFamily(s);
+    try decisions.prepare(s);
+    const walk = 28 * 128 + 52;
+    const near = 28 * 128 + 55;
+    const far = 28 * 128 + 74;
+    const id = s.visits.parties.items[index].id;
+    try move(s, s.visits.party(id).?, walk);
+    setNeeds(s.visits.party(id).?, s, 0, 0);
+    const limit = s.time.tick + 200 * HZ;
+    s.visits.party(id).?.through = limit;
+    // Hold sixteen destination samples and proposals fixed. Suppress indoor
+    // services so the only tradeoff is between the two stretches of rail.
+    const old = s.visits.reachable;
+    s.visits.reachable = .empty;
+    defer {
+        s.visits.reachable.deinit(s.allocator);
+        s.visits.reachable = old;
+    }
+    for (0..8) |_| try s.visits.reachable.appendSlice(s.allocator, &.{ near, far });
+    @memset(s.visits.loads.items, .{});
+    s.visits.exhibits.cards.clearRetainingCapacity();
+    var quiet: usize = 0;
+    for (0..64) |_| {
+        const first = decisions.choose(s, s.visits.party(id).?).?;
+        if (first.cell == near) quiet += 1;
+    }
+    try t.expect(quiet >= 52);
+    const before = people.opinion(s, s.visits.party(id).?, &s.visits.party(id).?.members[0]);
+    try t.expectEqual(0, before.parts.crowding);
+    // Twelve more groups use the same short reach. The penalty for
+    // congestion and the penalty for a busy destination are independent.
+    for (0..12) |_| try reference.admitFamily(s);
+    for (s.visits.parties.items[index + 1 ..]) |*group| {
+        try move(s, group, near);
+        setNeeds(group, s, 0, 0);
+        service.idle(s, group, 180 * HZ);
+    }
+    try decisions.prepare(s);
+    @memset(s.visits.loads.items, .{});
+    const p = s.visits.party(id).?;
+    const after = people.opinion(s, p, &p.members[0]);
+    try t.expectApproxEqAbs(-0.045, after.parts.crowding, 1e-8);
+    try t.expectApproxEqAbs(before.rating - 0.045, after.rating, 1e-8);
+    try t.expect(after.parts.reasons & @import("../game/visitors/visitor_mood.zig").flag(.crowded) != 0);
+    try t.expectApproxEqAbs(1.2, s.visits.outings.cost(near), 1e-8);
+    try t.expectEqual(0, s.visits.outings.cost(far));
+    p.choice = 0;
+    for (0..64) |_| try t.expectEqual(far, decisions.choose(s, p).?.cell);
+    try t.expect(@import("../game/visitors/visitors.zig").walkDirect(s, p, .{ .cell = far }, false));
+    p.next_detour = limit;
+    const map = &park.world.get().map;
+    const entry = map.cellCenter(@mod(p.entrance, 128), @divTrunc(p.entrance, 128));
+    var greatest: [4]f64 = @splat(0);
+    for (0..700) |_| {
+        for (p.people(), 0..) |m, i| {
+            _ = s.visitors.kernel.stepOne(m.handle.index, @import("../integration/clock.zig").TICK, @floatFromInt(s.input.graph_version));
+            const row = m.row(&s.visitors);
+            greatest[i] = @max(greatest[i], @sqrt((row[g.SX] - entry.x) * (row[g.SX] - entry.x) + (row[g.SZ] - entry.z) * (row[g.SZ] - entry.z)));
+        }
+        _ = outings.notice(s, p);
+        if (people.cell(s, p) == far) break;
+    }
+    try t.expectEqual(far, people.cell(s, p));
+    try t.expect(@abs(greatest[1] - greatest[2]) > 0.1);
+    try move(s, p, p.entrance);
+    _ = outings.notice(s, p);
+    for (p.people(), 0..) |m, i| try t.expectApproxEqAbs(greatest[i], s.visits.feedback.note(m.handle.index).reach, 1e-6);
+    try people.depart(s, p, false);
+    for (greatest, 0..) |distance, i| try t.expectApproxEqAbs(distance, s.visits.feedback.previous(3 - i).reach, 1e-6);
+}
+
+fn settleApart(s: *Sim, p: *visitors.Party) !void {
+    const first = p.members[0].row(&s.visitors);
+    for (p.people()[1..]) |m| {
+        const slot = m.row(&s.visitors);
+        const dx = slot[g.SX] - first[g.SX];
+        const dz = slot[g.SZ] - first[g.SZ];
+        const c = @cos(first[g.HEAD]);
+        const sn = @sin(first[g.HEAD]);
+        try t.expectApproxEqAbs(slot[g.SLOTX], dx * c - dz * sn, 0.07);
+        try t.expectApproxEqAbs(slot[g.SLOTZ], dx * sn + dz * c, 0.07);
+        if (p.size == 2) try t.expectApproxEqAbs(0.62, slot[g.SLOTX], 0.001);
+        if (m.age == .child) try t.expect(slot[g.SLOTZ] <= -0.55);
+    }
+}
+
+test "open-operate a rail walk passes the opposite family, turns and rejoins companions in line" {
+    var f = try reference.operations();
+    defer f.deinit();
+    const s = &f.sim;
+    const start = s.visits.parties.items.len;
+    const arrivals = @import("../game/visitors/visitor_arrivals.zig");
+    const seq = s.visits.stats.sequence + 1;
+    const couple = arrivals.rollSelected(s.catalog.?.data(), &s.economy.?.prices, seq, 0, .{});
+    try people.admit(s, &couple, seq);
+    s.visits.stats.sequence = seq;
+    try reference.admitFamily(s);
+    const m = &park.world.get().map;
+    const dt = @import("../integration/clock.zig").TICK;
+    const k = &s.visitors.kernel;
+    const groups = s.visits.parties.items[start..];
+    try t.expect(groups[0].size == 2 and groups[1].size == 4);
+    try decisions.prepare(s);
+    for (groups, [_]i32{ 28 * 128 + 50, 28 * 128 + 75 }, [_]i32{ 18 * 128 + 77, 18 * 128 + 49 }) |*group, at, target| {
+        try move(s, group, at);
+        s.visits.graph.search(at, .guest);
+        try t.expect(@import("../game/visitors/visitors.zig").walkDirect(s, group, .{ .cell = target }, false));
+        // Staying on z=28 until the corner is intentional for this route.
+        try t.expect(k.routes[group.leader().index].left() >= 30);
+    }
+    var near = false;
+    var pushed = false;
+    var arrived: [2]bool = @splat(false);
+    var moved: [2]bool = @splat(false);
+    var visual_steps: usize = 0;
+    var resting: usize = 0;
+    for (0..1500) |i| {
+        for (groups, 0..) |*group, j| {
+            for (group.people(), 0..) |person, l| {
+                const event = k.stepOne(person.handle.index, dt, @floatFromInt(s.input.graph_version));
+                const row = person.row(&s.visitors);
+                try t.expectApproxEqAbs(m.groundY(row[g.SX], row[g.SZ]), row[g.SY], 0.001);
+                if (l == 0 and event == g.ARRIVED and !arrived[j]) {
+                    arrived[j] = true;
+                    people.mode(s, group, if (j == 0) g.S_QUEUE else g.S_PAUSE, 30, false);
+                }
+                if (l > 0 and row[g.SZ] < 27 * m.cellSize()) moved[j] = true;
+            }
+        }
+        k.index(m.n, m.cellSize(), 0.52, 0.24);
+        const one = groups[0].members[0].row(&s.visitors);
+        const two = groups[1].members[0].row(&s.visitors);
+        if (@abs(one[g.SX] - two[g.SX]) < 0.6 and @abs(one[g.SZ] - two[g.SZ]) < 0.6) near = true;
+        for (groups) |*group| {
+            for (group.people()) |person| {
+                const row = person.row(&s.visitors);
+                const visual = @import("../presentation/residents.zig").guestPosition(row, 1).?;
+                if (i > 30 and (@abs(row[g.PTX]) > 0.001 or @abs(row[g.PTZ]) > 0.001)) pushed = true;
+                try t.expect(@abs(visual[0] - row[g.SX]) <= 0.361 and @abs(visual[2] - row[g.SZ]) <= 0.361);
+                visual_steps += 1;
+            }
+        }
+        if (arrived[0] and arrived[1]) resting += 1;
+        if (resting >= 60) break;
+    }
+    try t.expect(near and pushed and moved[0] and moved[1] and resting == 60 and visual_steps > 600);
+    try settleApart(s, &groups[0]);
+    try settleApart(s, &groups[1]);
+}
+
+test "open-operate a guest returning twice to the same room finds only diners, museum visitors or private hotel guests" {
+    const rooms = @import("../game/buildings/rooms.zig");
+    const owner = @import("../game/player/owner.zig");
+    const guest = @import("../presentation/room_guests.zig");
+    const residents = @import("../presentation/residents.zig");
+    const Service = @import("../integration/catalog.zig").Service;
+    const Case = struct { venue: []const u8, service: Service, served: u8 };
+    for ([_]Case{
+        .{ .venue = "restaurant", .service = .meal, .served = 0b0101 },
+        .{ .venue = "resort", .service = .meal, .served = 0b0101 },
+        .{ .venue = "resort", .service = .room, .served = 0b1111 },
+        .{ .venue = "fossil_museum", .service = .museum, .served = 0b1111 },
+    }) |case| {
+        var f = try reference.operations();
+        defer f.deinit();
+        const s = &f.sim;
+        const id = try reference.lotOf(s, case.venue);
+        const index = s.visits.parties.items.len;
+        try reference.admitFamily(s);
+        const p = &s.visits.parties.items[index];
+        setNeeds(p, s, 0, 0);
+        for (p.people(), 0..) |*m, i| {
+            m.rating = 1;
+            if (i == 0 or i == 2) m.row(&s.visitors)[g.HUNGER] = 0.9;
+        }
+        try decisions.prepare(s);
+        const map = &park.world.get().map;
+        const door = s.visits.loads.items[s.buildings.index(id).?].door;
+        const pos = map.cellCenter(@mod(door, map.n), @divTrunc(door, map.n));
+        try owner.place(s, pos.x, pos.z, 0);
+        try rooms.enter(s, id);
+        const layout = rooms.current(s).?.layout;
+        var state = guest.State{};
+        s.time.paused = false;
+        try t.expectEqual(0, state.frame(s, layout, 0).len);
+        const before = s.economy.?.cash;
+        try reference.purchase(s, index, id, case.service);
+        try t.expectEqual(case.served, p.served);
+        const staying = case.service == .room;
+        const price = s.economy.?.cash - before;
+        const purse = p.purse;
+        const cash = s.economy.?.cash;
+        try t.expect(price > 0);
+        try t.expectEqual(p.budget - purse, price);
+        const paid = s.visits.purchases.at(p.leader().index);
+        const arriving = state.frame(s, layout, 0.25);
+        try t.expect(arriving.len > 0 and arriving[0].gait[1] > 0);
+        if (staying) try t.expect(layout.lift != null);
+        for (0..3) |visit| {
+            if (visit != 0) try rooms.enter(s, id);
+            if (visit == 1) {
+                // Emulate an older checkpoint that hid the whole family.
+                for (p.people()) |person| {
+                    const row = person.row(&s.visitors);
+                    row[g.FLAGS] = @floatFromInt(g.int(row[g.FLAGS]) | g.HIDDEN);
+                    s.population.?.registry.get(person.handle).?.visible = false;
+                }
+                try f.restart();
+                const migrated = try s.checkpoint(t.allocator);
+                defer t.allocator.free(migrated);
+                try f.restart();
+                const stable = try s.checkpoint(t.allocator);
+                defer t.allocator.free(stable);
+                try t.expectEqualSlices(u8, migrated, stable);
+                state = .{};
+            }
+            const back = &s.visits.parties.items[index];
+            const figures = state.frame(s, rooms.current(s).?.layout, if (visit == 0) 20 else 0);
+            try t.expectEqual(@popCount(case.served), state.len);
+            try t.expectEqual(if (staying) 0 else state.len, figures.len);
+            var mask: u8 = 0;
+            for (state.bodies[0..state.len], 0..) |body, seat| {
+                try t.expectEqual(case.service, body.service);
+                try t.expectEqual(.staying, body.stage);
+                for (back.people(), 0..) |member, i| {
+                    if (member.handle.eql(body.guest)) mask |= @as(u8, 1) << @intCast(i);
+                }
+                if (staying) {
+                    try t.expectEqual(null, body.slot);
+                    try t.expectEqual(state.grid.lift, body.stop);
+                } else {
+                    for (state.bodies[0..seat]) |previous| try t.expect(previous.slot != body.slot);
+                    try t.expectEqual(case.service == .meal, figures[seat].style.look[1] >= 8 * 64);
+                    try t.expectEqual(case.service, layout.places[body.slot.?].service);
+                }
+            }
+            try t.expectEqual(case.served, mask);
+            for (back.people(), 0..) |member, i| {
+                const indoors = case.served & (@as(u8, 1) << @intCast(i)) != 0;
+                try t.expectEqual(indoors, residents.guestPosition(member.row(&s.visitors), 1) == null);
+                try t.expectEqual(!indoors, s.population.?.registry.get(member.handle).?.visible);
+            }
+            owner.leaveLot(s);
+            try t.expectEqual(0, state.frame(s, layout, 0).len);
+            try t.expectEqual(.foot, s.owner.mode);
+            try t.expectEqual(purse, back.purse);
+            try t.expectEqual(cash, s.economy.?.cash);
+            try t.expectEqualDeep(paid, s.visits.purchases.at(back.leader().index));
+        }
+        const back = &s.visits.parties.items[index];
+        service.finish(s, back);
+        if (staying) try reference.purchase(s, index, id, .room);
+        try t.expectEqual(cash, s.economy.?.cash);
+        try t.expectEqual(purse, back.purse);
+        try t.expectEqualDeep(paid, s.visits.purchases.at(back.leader().index));
+    }
+}

@@ -92,6 +92,11 @@ pub const Party = struct {
         for (p.members[0..p.size], 0..) |member, i| if (member.handle.eql(person)) return i;
         return null;
     }
+    pub fn servedAt(p: *const Party, member: usize) bool {
+        comptime std.debug.assert(max_party < @bitSizeOf(@FieldType(Party, "served")));
+        std.debug.assert(member < p.size);
+        return p.served & (@as(u8, 1) << @intCast(member)) != 0;
+    }
     pub fn observed(p: *const Party) u16 {
         var count: u16 = 0;
         for (p.seen) |v| count += @popCount(v);
@@ -366,7 +371,7 @@ pub const Visits = struct {
         try self.exposure.write(w);
     }
 
-    pub fn restore(a: Allocator, bytes: []const u8, reg: *entities.Registry, batch: *const GuestBatch, table: *const Table, ledger: *const Economy, data: *const Data, now: u64, revision: u64) !Visits {
+    pub fn restore(a: Allocator, bytes: []const u8, reg: *entities.Registry, batch: *GuestBatch, table: *const Table, ledger: *const Economy, data: *const Data, now: u64, revision: u64) !Visits {
         var result = Visits{};
         errdefer result.deinit(a);
         const active = reg.count(.guest);
@@ -443,6 +448,20 @@ pub const Visits = struct {
         try result.passing.read(a, &r, result.parties.items, table, now);
         try result.glances.read(a, &r, result.parties.items, data.species.len);
         try result.exposure.read(a, &r, used);
+        // Earlier checkpoints hid the whole party, including companions
+        // waiting outside. Only repair an active sale after validating all
+        // records. Vehicles and assisted clinic visits use their own rules.
+        for (result.parties.items) |*p| {
+            if (p.phase != .serving or p.goal.lot == 0 or p.served == 0) continue;
+            for (p.people(), 0..) |person, i| {
+                if (p.servedAt(i)) continue;
+                const row = person.row(batch);
+                const flags = g.int(row[g.FLAGS]);
+                if (g.int(row[g.STATE]) != g.S_USE or flags & (g.IN_PARK | g.HIDDEN | g.DEAD) != g.IN_PARK | g.HIDDEN) continue;
+                row[g.FLAGS] = @floatFromInt(flags & ~g.HIDDEN);
+                reg.get(person.handle).?.visible = true;
+            }
+        }
         return result;
     }
 };

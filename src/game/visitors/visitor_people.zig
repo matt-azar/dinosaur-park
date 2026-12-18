@@ -180,18 +180,21 @@ pub fn cell(s: *Simulation, p: *const Party) i32 {
 /// visibility and the registry consistent even on a save between commands.
 pub fn mode(s: *Simulation, p: *Party, state: i64, seconds: f64, hidden: bool) void {
     const reg = &s.population.?.registry;
-    for (p.people()) |person| {
+    for (p.people(), 0..) |person, i| {
+        // Only the guests who ordered enter the venue. Companions wait
+        // outside during the same service, still visible from the path.
+        const inside = hidden and (state != g.S_USE or p.phase != .serving or p.servedAt(i));
         const row = person.row(&s.visitors);
         const flags = g.int(row[g.FLAGS]) & ~(g.HIDDEN | g.NO_NEEDS | g.FIRM | g.STAYING | g.BUS_WALK);
         var set = flags;
-        if (hidden) set |= g.HIDDEN;
+        if (inside) set |= g.HIDDEN;
         if (p.exiting()) set |= g.NO_NEEDS;
         if (p.lodging != 0) set |= g.STAYING;
         if (state == g.S_QUEUE) set |= g.FIRM;
         row[g.FLAGS] = @floatFromInt(set);
         row[g.STATE] = @floatFromInt(state);
         row[g.WAIT] = seconds;
-        reg.get(person.handle).?.visible = !hidden;
+        reg.get(person.handle).?.visible = !inside;
         if (state != g.S_WALK and state != g.S_LEAVE and state != g.S_FLEE) s.visitors.kernel.clearRoute(person.handle.index);
     }
 }
