@@ -41,29 +41,56 @@ fn serial(d: *const Dino) u32 {
     return @intFromFloat(d.number);
 }
 
-fn words(q: Text, key: Text) bool {
+fn nicknameAt(q: Text, key: Text) ?usize {
     var rest = q;
     while (std.ascii.findIgnoreCase(rest, key)) |i| {
         const after = i + key.len;
-        if ((i == 0 or !std.ascii.isAlphanumeric(rest[i - 1])) and (after == rest.len or !std.ascii.isAlphanumeric(rest[after]))) return true;
+        if ((i == 0 or !std.ascii.isAlphanumeric(rest[i - 1])) and (after == rest.len or !std.ascii.isAlphanumeric(rest[after]))) return q.len - rest.len + i;
         rest = rest[after..];
     }
-    return false;
+    return null;
 }
 
-fn numbered(text: Text) ?u32 {
-    const index = std.mem.findScalar(u8, text, '#') orelse return null;
-    const body = std.mem.trimStart(u8, text[index + 1 ..], " ");
-    var len: usize = 0;
-    while (len < body.len and std.ascii.isDigit(body[len])) len += 1;
-    return std.fmt.parseInt(u32, body[0..len], 10) catch null;
+// Dave._animal_query distinguishes a serial from a quantity or a route
+// number. Keep the digits in "#7's pen" separate from the possessive.
+fn numbered(a: *const Analysis, text: Text) ?u32 {
+    const animal = a.any("dino dinosaur animal");
+    if (std.mem.findScalar(u8, text, '#')) |index| {
+        if (std.mem.findScalar(u8, text[index + 1 ..], '#') != null) return null;
+        var before = Analysis{};
+        before.split(text[0..index]);
+        if (before.count != 0) {
+            const last = before.all()[before.count - 1];
+            for ([_]Text{ "bus", "line", "route", "guest", "visitor", "gate", "exhibit", "mission", "room", "slot", "pen" }) |other| {
+                if (eq(u8, last, other)) return null;
+            }
+        }
+        if (!animal) for (a.names()) |name| {
+            if (name.kind != .species) return null;
+        };
+        const body = std.mem.trimStart(u8, text[index + 1 ..], " ");
+        var len: usize = 0;
+        while (len < body.len and std.ascii.isDigit(body[len])) len += 1;
+        if (len == 0 or len > 9 or (len < body.len and std.ascii.isAlphanumeric(body[len]))) return null;
+        return std.fmt.parseInt(u32, body[0..len], 10) catch null;
+    }
+    if (!animal or std.mem.findScalar(u8, text, '%') != null) return null;
+    var found: ?u32 = null;
+    for (a.all(), 0..) |word, i| {
+        if (word.len > 9 or word.len == 0 or !std.ascii.isDigit(word[0])) continue;
+        const n = std.fmt.parseInt(u32, word, 10) catch continue;
+        if (i == 0 or found != null) return null;
+        const prev = a.all()[i - 1];
+        if (!eq(u8, prev, "dinosaur") and !eq(u8, prev, "dino") and !eq(u8, prev, "animal") and !eq(u8, prev, "number")) return null;
+        found = n;
+    }
+    return found;
 }
 
 pub fn identify(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
     const named = a.any("named called");
     const text = e.question.text();
-    const number = numbered(text) orelse if ((a.any("dino dinosaur animal number") and e.topic(.species) == null and !a.any("price days food hatch")) or a.has("number")) a.firstNumber() else null;
-    if (number) |n| {
+    if (numbered(a, text)) |n| {
         e.animal = n;
         e.topics = @splat(null);
         return individual(s, a, e);
@@ -71,26 +98,38 @@ pub fn identify(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
     const herd = &s.population.?.herd;
     if (named or e.topics[0] == null) {
         var match: ?u32 = null;
-        var ambiguous: bool = false;
+        var second: ?u32 = null;
+        var offset: usize = 0;
         var longest: usize = 0;
         for (herd.kernel.d_live, 0..) |live, i| {
             if (live == 0) continue;
             const d = herd.kernel.dinoRow(i);
             const label = herd.plans[i].wild.label();
-            if (label.len == 0 or label.len < longest or !words(text, label) or d.has(sp.DEAD)) continue;
-            ambiguous = match != null and label.len == longest;
+            if (label.len == 0 or label.len < longest or d.has(sp.DEAD | sp.GONE)) continue;
+            const at = nicknameAt(text, label) orelse continue;
+            if (label.len == longest) {
+                if (second == null) second = serial(d);
+                continue;
+            }
             match = serial(d);
+            second = null;
+            offset = at;
             longest = label.len;
         }
-        if (ambiguous) {
-            e.add("More than one dinosaur has that name. Use the number shown in Dinosaurs, for example #12.", .{});
+        if (second) |other| {
+            e.add("More than one dinosaur has that name. Ask by number, like “Show me #{d}” or “Show me #{d}”.", .{ match.?, other });
             e.panel = .dinosaurs;
             return true;
         }
         if (match) |n| {
             e.animal = n;
             e.topics = @splat(null);
-            return individual(s, a, e);
+            // “Old Blue” by itself is not an age question.
+            var line = e.question;
+            @memset(line.bytes[offset..][0..longest], ' ');
+            var request = Analysis{};
+            request.read(line.text());
+            return individual(s, &request, e);
         }
         if (named and a.any("dino dinosaur animal")) {
             e.add("I couldn't find a dinosaur by that name. Try the number in Dinosaurs.", .{});
@@ -201,6 +240,12 @@ fn individual(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
         const p = &herd.plans[i];
         const w = &p.wild;
         const species = &data.species[w.species];
+        for (a.names()) |topic| {
+            if (topic.kind != .species or eq(u8, topic.key, species.id)) continue;
+            e.add("Dinosaur #{d} is a {s}. Check the number in Dinosaurs.", .{ e.animal, species.name });
+            e.animal = 0;
+            return true;
+        }
         e.include(.species, species.id, 1);
         point(e, d);
         animalLabel(e, species, d, w);

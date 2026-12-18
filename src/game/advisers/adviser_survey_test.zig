@@ -266,7 +266,7 @@ test "research-story greet a named guest twice and remember meeting the owner" {
     }
 }
 
-fn reviews(s: *Sim, reason: Thought, count: u32) void {
+pub fn reviews(s: *Sim, reason: Thought, count: u32) void {
     const f = &s.visits.feedback;
     const mood = @import("../visitors/visitor_mood.zig");
     f.count = 50;

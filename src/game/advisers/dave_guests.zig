@@ -178,6 +178,18 @@ fn safety(s: *const Sim, e: *Exchange) void {
         linkService(s, e, true);
     } else {
         const bill = economy.projected(s);
+        if (totals.lost == 0) e.add("No guest has been killed since we opened. ", .{}) else if (totals.lost == 1) e.add("One guest has died since we opened. ", .{}) else e.add("{d} guests have died since we opened. ", .{totals.lost});
+        var loose: usize = 0;
+        const pop = &s.population.?;
+        for (pop.herd.kernel.d_live, 0..) |live, i| {
+            if (live == 0) continue;
+            const handle = pop.registry.handle(.dinosaur, i) orelse continue;
+            loose += @intFromBool(@import("../wildlife/wildlife.zig").escaped(s, handle));
+        }
+        if (loose > 0) e.add("{d} {s} loose. ", .{ loose, if (loose == 1) @as([]const u8, "dinosaur is") else "dinosaurs are" });
+        e.add("Treated by paramedics: {d}. Airlifted: {d}. ", .{ stats.treated, totals.evacuated });
+        const open = s.ops.cases.rows.items.len;
+        if (open == 1) e.add("There is 1 open case. ", .{}) else e.add("There are {d} open cases. ", .{open});
         e.add("We have {d} guards, {d} rangers and {d} First Aid clinics. {d} incidents recorded, {d} resolved, {d} expired. {d} recent reviews mention safety.", .{ bill.filled.get(.security), bill.filled.get(.ranger), s.buildings.count(data, .clinic, s.time.tick), stats.incidents, stats.resolved, stats.expired, s.visits.feedback.summary().said(.unsafe) });
         const cards = advice.list(s, .dave);
         for (cards.items()) |*item| if (item.issue == .close or item.issue == .escape or item.issue == .illness or item.issue == .safety) {

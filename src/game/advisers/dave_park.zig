@@ -178,7 +178,11 @@ fn prices(s: *const Sim, e: *Exchange, i: u16) void {
         e.add("{s} charges ${d}. The usual price is ${d}. ", .{ b.name, current, b.price });
     } else if (b.items.len == 0) e.add("{s} has no separate admission charge. ", .{b.name});
     if (b.meal_price > 0) e.add("A meal is ${d}. ", .{p.meal(data, i)});
-    for (b.items, 0..) |item, j| e.add("{s} ${d}. ", .{ item.name, p.item(data, i, j) });
+    for (b.items, 0..) |item, j| {
+        const item_price = p.item(data, i, j);
+        e.add("{s} ${d}", .{ item.name, item_price });
+        if (item_price == item.price) e.add(" (fair). ", .{}) else e.add(" (fair ${d}). ", .{item.price});
+    }
     var uses: u64 = 0;
     var sales: u64 = 0;
     for (s.visits.venues.items) |venue| {

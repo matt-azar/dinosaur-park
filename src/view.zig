@@ -2213,6 +2213,7 @@ pub const Scene = struct {
                     .feedback => .feedback,
                     .dinosaurs => .dinosaurs,
                     .research => .engineering,
+                    .goals => .goals,
                     .staff => .{ .key = 'j' },
                 };
                 self.overviewMode();

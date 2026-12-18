@@ -11,12 +11,27 @@ pub const quip = @import("dave_asides.zig").quip;
 
 fn objective(s: *const Sim, e: *Exchange) void {
     const data = s.catalog.?.data();
+    if (s.scenario.id != .none) {
+        var buf: [256]u8 = undefined;
+        const st = &s.scenario;
+        const def = st.definition();
+        return e.add("{s}. {s} {s}", .{ def.title, def.goal, @import("../missions/scenario.zig").line(s, &buf) });
+    }
     if (s.progress.mode != .park) return e.add("Regular parks earn cash for objectives. This {s} has its own goals.", .{@tagName(s.progress.mode)});
+    e.panel = .goals;
     const i = s.progress.next(data) orelse return e.add("All the park objectives are complete.", .{});
     const goal = &data.objectives[i];
     const measure = pg.Report.collect(s).measure(s, std.meta.stringToEnum(pg.Goal, goal.id).?);
     e.add("You've completed {d} of {d} objectives. Next, {s} The reward is ${d}. Progress is {d:.1} of {d:.1} {s}.", .{ @popCount(s.progress.completed), data.objectives.len, goal.text, goal.reward, measure.value, measure.target, measure.unit });
     if (measure.raters_missing != 0) e.add(" We need {d} more reviews.", .{measure.raters_missing});
+    var extra: u8 = 0;
+    for (data.objectives[i + 1 ..]) |row| {
+        const key = std.meta.stringToEnum(pg.Goal, row.id) orelse continue;
+        if (s.progress.done(key)) continue;
+        e.add(" {s} Reward ${d}.", .{ row.text, row.reward });
+        extra += 1;
+        if (extra == 2) break;
+    }
 }
 
 fn weather(s: *const Sim, e: *Exchange) void {
@@ -28,7 +43,13 @@ fn weather(s: *const Sim, e: *Exchange) void {
         e.add("The wet and dry seasons each last 12 days. The wet season favors grass and the dry season slows its growth. Today's growth rate is {d:.0}% of normal.", .{w.rate * 100});
         return;
     }
-    if (w.stormy()) e.add("Arrivals are at {d:.0}% of normal. ", .{100 * w.arrivalFactor()});
+    if (w.stormy()) {
+        e.add("Guests in the open get soaked. Arrivals are at {d:.0}% of normal. ", .{100 * w.arrivalFactor()});
+    } else if (w.warning == null and s.scenario.id == .none and s.economy.?.day < @import("content").rules.first_storm_day) {
+        e.add("No storms before day {d}. ", .{@import("content").rules.first_storm_day});
+    } else if (w.kind == .cloudy and w.warning == null) {
+        e.add("Cloud can turn to rain. Watch for a storm warning. ", .{});
+    }
     e.add("The park has {d} storm shelters. Put them along guest paths and check fences and animal welfare after strong winds.", .{s.buildings.count(data, .shelter, s.time.tick)});
 }
 

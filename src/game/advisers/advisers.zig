@@ -16,7 +16,7 @@ pub const unload = questions.unload;
 pub const loaded = questions.loaded;
 
 pub const Role = enum { dave, paula };
-pub const Panel = enum { manager, marketing, paleo, finance, feedback, dinosaurs, research, staff, report };
+pub const Panel = enum { manager, marketing, paleo, finance, feedback, dinosaurs, research, staff, report, goals };
 // The viewer supplies the bindings at the time of the question. The
 // simulator can replay the same answer without reading a player's profile.
 pub const Labels = struct {
@@ -277,6 +277,7 @@ pub const Recommendation = union(enum) {
                 .feedback => "Feedback",
                 .dinosaurs => "Dinosaurs",
                 .staff => "Staff",
+                .goals => "Goals",
             },
             .build => "Build",
             .open => "Open park",

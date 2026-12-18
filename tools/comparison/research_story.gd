@@ -42,6 +42,9 @@
 	for q: String in ["What's 2+2?", "How much is 13 × 12?", "Dave, what’s 54 divided by 6?", "1/0", "8 ÷ 3", "Tell me a joke about trikes", "Another one, please", "Are the ticket prices a joke?", "Does a food stand have an interior?"]:
 		var reply := mgr.ask(q)
 		print("PROBE Dave ",q," -> ",reply["intent"]," ",reply["text"])
+	for q: String in ["What are my objectives?","Is there a storm on the way?","Has anyone been killed?","Is the gift shop overpriced?"]:
+		var reply := mgr.ask(q)
+		print("PROBE guide ",q," -> ",reply["text"]," ",reply.get("show",{}))
 	var controls := {"walk_mode": KEY_J,"use": KEY_G,"quick_save": KEY_U,"quick_load": KEY_I,"map": KEY_K,"pause": KEY_P}
 	for key: String in controls:
 		check.call("bind "+key, Keys.bind(key,controls[key]))
@@ -178,6 +181,10 @@
 			check.call("study",route.start_study(studies[tick]))
 		if tick==53000:
 			check.call("egg",route.hatch("stegosaurus"))
+		if tick in [61,53001,53455]:
+			for q: String in ["When is the dig team due back?","What are the labs working on at the moment?","How many Stegosaurus eggs are waiting?","How far along is the Stegosaurus genome?"]:
+				var reply := mgr.ask(q)
+				print("PROBE Paula ",tick," ",q," -> ",reply["text"])
 		if tick in [1100,9419,12001,25120,25767,41001,52519,53449,53455]:
 			var saved_route: Dictionary=JSON.parse_string(JSON.stringify(route.to_dict(),"",true,true))
 			route.from_dict(saved_route)
@@ -259,6 +266,17 @@
 		sample.pen_hidden=false
 		var count_shown := Game.species_on_show(true).size()
 		check.call("visible "+spec_id,ev._is_met("species3")== (count_shown>=3) and ev._is_met("species6")== (count_shown>=6))
+	var friend: Dinosaur = Game.dinosaurs[-1]
+	specimen.rename("Old Blue")
+	for q: String in ["Show me Old Blue","What does Old Blue eat?","What is Old Blue's pen like?", "Show me dinosaur #"+str(specimen.number),"Show me bus #"+str(specimen.number)]:
+		var reply := mgr.ask(q)
+		print("PROBE animal ",q," -> ",reply["text"]," ",reply.get("show",{}))
+	friend.rename("Old Blue")
+	var duplicate_reply := mgr.ask("Show me Old Blue")
+	print("PROBE duplicate ",duplicate_reply["text"])
+	check.call("duplicate names",str(duplicate_reply["text"]).contains("#"+str(specimen.number)) and str(duplicate_reply["text"]).contains("#"+str(friend.number)))
+	friend.rename("")
+	specimen.rename("")
 	specimen.loose=true
 	check.call("loose",not ev._is_met("species_all") and not r.sell_problem(specimen).is_empty())
 	specimen.loose=false

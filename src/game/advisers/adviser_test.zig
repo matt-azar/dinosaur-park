@@ -312,3 +312,155 @@ test "research-story Dave distinguishes company, security, guest closure and eme
 test {
     _ = @import("adviser_survey_test.zig");
 }
+
+fn running() !Park {
+    var dir = try std.Io.Dir.cwd().openDir(t.io, "assets/dave", .{});
+    defer dir.close(t.io);
+    try advice.load(t.allocator, t.io, dir);
+    errdefer advice.unload();
+    const p = try @import("../missions/story_comparison_test.zig").opened();
+    return .{ .bytes = p.bytes, .sim = p.sim };
+}
+
+test "research-story Dave separates nicknames, animal numbers and bus numbers" {
+    var p = try running();
+    defer p.deinit();
+    const herd = &p.sim.population.?.herd;
+    const w = &herd.plans[0].wild;
+    @memcpy(w.name[0..8], "Old Blue");
+    w.name_len = 8;
+    try t.expectEqual(1, herd.kernel.dinoRow(0).number);
+    const reply = try p.ask("Show me Old Blue");
+    try contains(reply.answer.text(), "health");
+    try t.expectEqual(1, reply.animal);
+    try t.expect(reply.target.kind == .animal and reply.target.id == 1);
+    try contains((try p.ask("What does Old Blue eat?")).answer.text(), "kg a day");
+    try contains((try p.ask("Show me dinosaur #1")).answer.text(), "Old Blue");
+    try contains((try p.ask("How is #1's pen?")).answer.text(), "Cover is");
+    w.from_nest = true;
+    w.mother = 72;
+    w.sire = 104;
+    w.breeding = .hungry;
+    const facts = (try p.ask("Why can't #1 breed?")).answer.text();
+    try contains(facts, "Improve the food");
+    try contains(facts, "mother is #72 and sire #104");
+    try contains(facts, "No active nest");
+    const second = &herd.plans[1].wild;
+    @memcpy(second.name[0..8], w.label());
+    second.name_len = 8;
+    const both = try p.ask("Show me Old Blue");
+    try t.expect(both.target.kind == .none and both.animal == 0);
+    try contains(both.answer.text(), "Show me #1");
+    try contains(both.answer.text(), "Show me #2");
+    for ([_]Text{ "Show me bus #1", "Show me guest #1", "Show me 2 dinosaur eggs" }) |q| {
+        try t.expectEqual(0, (try p.ask(q)).animal);
+    }
+    try contains((try p.ask("Show me Tyrannosaurus #1")).answer.text(), "Check the number");
+}
+
+test "research-story Dave reads reviews, live casualties, and the open clinic list" {
+    var p = try running();
+    defer p.deinit();
+    const s = &p.sim;
+    @import("adviser_survey_test.zig").reviews(s, .expensive, 8);
+    try contains((try p.ask("Why is our rating only 3.4 stars?")).answer.text(), "2.50 stars");
+    try contains((try p.ask("What do the visitors love most about the place?")).answer.text(), "42 praised dinosaurs");
+    try contains((try p.ask("What are people moaning about?")).answer.text(), "8 mention the ticket price");
+    try contains((try p.ask("How is our reputation?")).answer.text(), "Reputation is");
+    try contains((try p.ask("Has anyone been killed?")).answer.text(), "No guest has been killed");
+    const medical = @import("../staff/dispatch_medical.zig");
+    const first = s.visits.parties.items[0].members[0].handle;
+    const second = s.visits.parties.items[1].members[0].handle;
+    try t.expect(try medical.emergency(s, first, .fall));
+    try t.expect(try medical.fatality(s, second));
+    const danger = (try p.ask("Has anyone been killed?")).answer.text();
+    try contains(danger, "One guest has died");
+    try contains(danger, "1 open case.");
+}
+
+test "research-story Dave shows three outstanding objectives and reports the actual weather" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const objectives = s.catalog.?.data().objectives;
+    const reply = try p.ask("What are my objectives?");
+    try contains(reply.answer.text(), "0 of 12 objectives");
+    try t.expectEqual(.goals, reply.panel.?);
+    for (objectives[0..3]) |row| try contains(reply.answer.text(), row.text);
+    try t.expect(std.mem.find(u8, reply.answer.text(), objectives[3].text) == null);
+    const storm = "Is there a storm on the way?";
+    try contains((try p.ask(storm)).answer.text(), "No storms before day 2");
+    const weather = @import("../../world/weather.zig");
+    s.economy.?.day = 5;
+    s.forecast = weather.at(12345, 2020 * HZ, 0, 480 * HZ);
+    try contains((try p.ask(storm)).answer.text(), "forecast warns");
+    s.forecast = weather.at(12345, 2040 * HZ, 0, 480 * HZ);
+    try contains((try p.ask(storm)).answer.text(), "soaked");
+    try contains((try p.ask(storm)).answer.text(), "55%");
+    s.scenario = .{ .id = .transit, .status = .running };
+    try contains((try p.ask("What are my objectives?")).answer.text(), "40");
+}
+
+test "research-story Paula reports departures, working labs, DNA and moving egg counts" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    _ = try p.place("fossil_lab", 32, 38);
+    _ = try p.place("hatchery", 48, 38);
+    try s.submit(.{ .expedition = "ashfall" });
+    try s.submit(.{ .study = "survey_kestrel" });
+    const team = try p.ask("When is the dig team due back?");
+    try t.expectEqual(.paula, team.role);
+    try contains(team.answer.text(), "Ashfall Badlands");
+    try contains(team.answer.text(), "1 of 2 dig teams are free");
+    try contains(team.answer.text(), "Completed expeditions: 0. Fossils waiting: 0.");
+    try contains((try p.ask("What are the labs working on at the moment?")).answer.text(), "Survey Kestrel Ridge");
+    try s.submit(.{ .incubate = .{ .species = "edmontosaurus" } });
+    const q = "How many Edmontosaurus eggs are waiting?";
+    const egg = try p.ask(q);
+    try t.expect(egg.role == .paula and egg.panel == .dinosaurs);
+    try contains(egg.answer.text(), "1 egg incubating and 0 hatchlings waiting");
+    s.time.tick += 450;
+    try @import("../buildings/construction.zig").tick(s);
+    try contains((try p.ask(q)).answer.text(), "0 eggs incubating and 1 hatchling waiting");
+    s.research.?.r.species[4].genome = 0.5004;
+    try contains((try p.ask("How far along is the Stegosaurus genome?")).answer.text(), "50%");
+}
+
+test "research-story Dave follows live receipts and the moved outlet, and quotes a second gate" {
+    var p = try running();
+    defer p.deinit();
+    const s = &p.sim;
+    const client = @import("../../tests/open_operate_test.zig");
+    const index = s.visits.parties.items.len;
+    const food = try client.lotOf(s, "food_stand");
+    try client.admitFamily(s);
+    const party = &s.visits.parties.items[index];
+    for (party.people()) |member| member.row(&s.visitors)[park.guests.HUNGER] = 0.9;
+    try client.purchase(s, index, food, .hunger);
+    @import("../visitors/visitor_service.zig").finish(s, party);
+    const amount = s.visits.receipts(food).?.today().income;
+    try t.expect(amount > 0);
+    var number: [64]u8 = undefined;
+    const receipt = try std.fmt.bufPrint(&number, "sales totaled ${d}", .{amount});
+    const takings = "How much did the food stand make today?";
+    try contains((try p.ask(takings)).answer.text(), receipt);
+    const where = advice.Ask{ .text = "Where is the nearest food stand?", .x = 101, .z = 54 };
+    const before = try answer(s, where);
+    try t.expect(before.target.kind == .building and before.target.id == food);
+    const old = before.target.position(s).?;
+    try s.submit(.{ .relocate = .{ .id = food, .x = 62, .z = 17, .rotation = 1 } });
+    const after = try answer(s, where);
+    try t.expectEqual(before.target, after.target);
+    try t.expect(!std.meta.eql(old, after.target.position(s).?));
+    try contains((try p.ask(takings)).answer.text(), receipt);
+    try contains((try p.ask("How much does a second entrance cost?")).answer.text(), "$200000");
+    const data = s.catalog.?.data();
+    const def = data.buildings[try buildings.typeIndex(data, "souvenir_shop")];
+    const check = "Is the gift shop overpriced?";
+    try contains((try p.ask(check)).answer.text(), "Postcards $8 (fair)");
+    var key: [128]u8 = undefined;
+    const book = &s.economy.?;
+    try book.prices.apply(data, .{ .key = try std.fmt.bufPrint(&key, "{s}/{s}", .{ def.id, def.items[0].id }), .value = 4 }, book.day);
+    try contains((try p.ask(check)).answer.text(), "Postcards $4 (fair $8)");
+}

@@ -298,3 +298,85 @@ test "research-story the secret appears in the menu and office, announces once a
         try t.expectEqual(day, ui.awards.earned(.moby));
     }
 }
+
+test "research-story Show me and panel choices work in the office and Park Manager" {
+    const t = std.testing;
+    const advice = @import("../game/advisers/advisers.zig");
+    var dir = try std.Io.Dir.cwd().openDir(t.io, "assets/dave", .{});
+    defer dir.close(t.io);
+    try advice.load(t.allocator, t.io, dir);
+    defer advice.unload();
+    const p = try @import("../game/missions/story_comparison_test.zig").opened();
+    defer park.world.shutdown();
+    var session = @import("../presentation/platform/session.zig").Session{ .source = p.bytes, .world = p.sim };
+    defer session.deinit();
+    const s = &session.world;
+    const rooms = @import("../game/buildings/rooms.zig");
+    const workstation = @import("../ui/office/workstation.zig");
+    const hud = @import("../ui/hud/hud.zig");
+    const geo = @import("../presentation/rendering/mesh.zig");
+    const counsel = @import("../ui/management/counsel.zig");
+    const info = hud.Info{ .guests = s.visits.count(), .dinos = s.population.?.registry.count(.dinosaur), .tick = s.time.tick, .paused = false, .speed = 1, .following = null, .cash = s.economy.?.cash };
+    var scene = @import("../view.zig").Scene{
+        .active = true,
+        .world = s,
+        .session = &session,
+        .window = null,
+        .io = t.io,
+        .orbit = @import("../presentation/rendering/camera.zig").Orbit.home(s, 256),
+        .renderer = undefined,
+        .width = 1280,
+        .height = 720,
+        .mesh = geo.Mesh.init(t.allocator),
+    };
+    defer scene.mesh.deinit();
+    const ui = &scene.ui;
+    const c = hud.Canvas{ .mesh = &scene.mesh, .width = 1280, .height = 720, .ui = ui };
+    try counsel.ask(&ui.counsel, s, "How far along is the Stegosaurus genome?", 0, 0, &ui.settings.shortcuts);
+    try t.expectEqual(.paula, s.advisers.replies[0].?.role);
+    try counsel.ask(&ui.counsel, s, "Where is the nearest food stand?", 0, 0, &ui.settings.shortcuts);
+    const e = s.advisers.replies[0].?;
+    try t.expect(e.target.kind == .building and e.role == .dave);
+    const location = e.target.position(s).?;
+    for ([_]bool{ false, true }) |at_desk| {
+        if (at_desk) {
+            const hq = try @import("open_operate_test.zig").lotOf(s, "park_hq");
+            try rooms.enter(s, hq);
+            ui.at_desk = true;
+            _ = try scene.activate(.office);
+            workstation.focus(&scene.orbit, s, c.width / c.height);
+        }
+        _ = try scene.activate(.advice);
+        scene.mesh.clear();
+        ui.used = 0;
+        if (at_desk) try workstation.draw(c, s, info, scene.orbit) else try counsel.draw(c, s);
+        const tint = geo.color(if (at_desk) 0x114cb5 else 0x27685d);
+        var letters: usize = 0;
+        for (scene.mesh.vertices.items) |v| {
+            if (std.mem.eql(f32, v.color[0..3], tint[0..3])) letters += 1;
+        }
+        try t.expect(letters >= 6 * 4);
+        const locate = hud.Action{ .counsel = .{ .show = e.target } };
+        const r = for (ui.hits[0..ui.used]) |area| {
+            if (std.meta.eql(area.action, locate)) break area.rect;
+        } else return error.MissingShowMe;
+        const hit = ui.hit(r.x + r.w / 2, r.y + r.h / 2).?;
+        try t.expect(std.meta.eql(hit.action, locate));
+        _ = try scene.activate(hit.action);
+        try t.expect(ui.panel == .none and !ui.at_desk and !s.owner.active());
+        try t.expectEqual(34, scene.orbit.distance);
+        try t.expectApproxEqAbs(location[0], scene.orbit.target[0], 0.0001);
+        try t.expectApproxEqAbs(location[1], scene.orbit.target[2], 0.0001);
+    }
+    for (std.enums.values(advice.Panel)) |choice| {
+        _ = try scene.activate(.{ .counsel = .{ .panel = choice } });
+        switch (choice) {
+            .finance => try t.expect(scene.finances != null),
+            .staff => try t.expect(scene.roster != null),
+            .manager => try t.expectEqual(.advice, ui.panel),
+            .research => try t.expectEqual(.engineering, ui.panel),
+            else => try t.expectEqualStrings(@tagName(choice), @tagName(ui.panel)),
+        }
+        _ = try scene.activate(.close);
+    }
+}

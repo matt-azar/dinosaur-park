@@ -41,8 +41,9 @@ fn report(s: *const Sim, e: *Exchange, sp: ?usize) void {
         }
     }
     e.panel = .dinosaurs;
-    if (sp) |i| e.add("{s} has {d} eggs incubating", .{ data.species[i].name, running }) else e.add("We have {d} eggs incubating", .{running});
-    e.add(" and {d} hatchlings waiting for release. {d} incubators are free.", .{ ready, spare });
+    if (sp) |i| e.add("{s} has ", .{data.species[i].name}) else e.add("We have ", .{});
+    e.add("{d} egg{s} incubating and {d} hatchling{s} waiting for release. ", .{ running, if (running == 1) @as(Text, "") else "s", ready, if (ready == 1) @as(Text, "") else "s" });
+    if (spare == 1) e.add("1 incubator is free.", .{}) else e.add("{d} incubators are free.", .{spare});
     if (running > 0) e.add(" The next {s} is due in about {d} game seconds.", .{ data.species[kind].name, (next - s.time.tick + HZ - 1) / HZ });
     if (ready > 0 or running > 0) e.add(" Choose Release in Dinosaurs and pick dry land inside a fenced pen with drinking water.", .{});
 }
@@ -221,7 +222,9 @@ fn digs(s: *const Sim, e: *Exchange, site_key: ?Text, species: ?Text) void {
         e.add("The {s} team returns in {d:.0} game seconds. ", .{ data.dig_sites[job.index].name, job.left });
     };
     const available = r.teams(data);
-    e.add("{d} of {d} dig teams are free.", .{ available - busy, available });
+    var queued: u64 = 0;
+    for (r.species) |sp| queued += sp.fossils;
+    e.add("{d} of {d} dig teams are free. Completed expeditions: {d}. Fossils waiting: {d}.", .{ available - busy, available, r.completed, queued });
     for (data.dig_sites) |site| {
         if (!r.siteOpen(data, site.id)) continue;
         e.add(" {s} costs ${d} over {d:.2} days.", .{ site.name, site.cost, site.days });
