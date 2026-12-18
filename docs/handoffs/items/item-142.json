@@ -45,7 +45,8 @@
     "src/tests/audio_test.zig",
     "src/ui/management/camp_gear.zig",
     "src/presentation/gear_model.zig",
-    "src/saves/format.zig"
+    "src/saves/format.zig",
+    "src/ui/management/accounts.zig"
   ],
   "risk": "graphics"
 }
