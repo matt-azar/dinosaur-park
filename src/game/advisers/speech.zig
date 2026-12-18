@@ -177,7 +177,7 @@ pub const Index = struct {
             const voice: Text = switch (e.role) {
                 .manager => "dave",
                 .paleontologist => "paula",
-                else => if (e.number % 2 == 0) "m2" else "f1",
+                else => if (@import("../simulation/people_names.zig").staffFemale(s, e)) "f1" else "m2",
             };
             const hello = staff(s, h, e.role);
             const n = if (@import("../staff/staff_adviser.zig").role(e.role) != null) turn else @as(u64, turn) + e.number % 5;

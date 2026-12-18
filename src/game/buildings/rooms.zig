@@ -14,14 +14,17 @@ pub const Layout = data.Layout;
 pub const Use = enum { leave, speak, cot, locker, computer, advice, journal, awards, rest, sleep, bladder };
 pub const Target = struct { use: Use, label: Text, post: ?usize = null };
 
-// The room renderer and greeting voice use a permanent lot and post.
-// Keep the same employee after moving a building or reloading the park.
-fn employeeName(s: *const Sim, layout: *const Layout, slot: u32) Text {
-    const lot = s.owner.lot;
-    if (slot == 0) if (@import("../missions/story.zig").speaker(s, lot)) |name| return name;
+// Indoor posts and kiosk counters keep their employee after a move or reload.
+pub fn employee(s: *const Sim, lot: u32, slot: u32, person: u8) struct { name: Text, female: bool } {
+    if (slot == 0) {
+        if (s.story.memory.at(lot)) |id| {
+            if (@import("../player/conversation.zig").get(id)) |actor| return .{ .name = actor.name, .female = actor.female };
+        }
+    }
     const identity = (@as(u64, lot) << 32) | slot;
-    const male = !data.employeeFemale(lot, slot, layout.person);
-    return @import("../simulation/people_names.zig").employee(s.input.seed, identity, male).first;
+    const female = data.employeeFemale(lot, slot, person);
+    const name = @import("../simulation/people_names.zig").employee(s.input.seed, identity, !female);
+    return .{ .name = name.first, .female = female };
 }
 
 pub const Frame = struct {
@@ -72,7 +75,7 @@ pub const Frame = struct {
             const d = std.math.hypot(dx, dz);
             if (d >= distance or (d >= 1 and dx * @sin(p.yaw) + dz * @cos(p.yaw) < d * 0.2)) continue;
             distance = d;
-            best = .{ .use = .speak, .post = i, .label = employeeName(s, f.layout, @intCast(i)) };
+            best = .{ .use = .speak, .post = i, .label = employee(s, s.owner.lot, @intCast(i), f.layout.person).name };
         }
         for (f.layout.uses) |u| {
             const d = std.math.hypot(u.x - a, u.z - b);
@@ -142,25 +145,26 @@ pub fn attendant(s: *const Sim, event: @import("../simulation/events.zig").Event
     if (current(s)) |f| {
         if (index >= f.layout.posts.len) return null;
         const post = f.layout.posts[index];
-        const female = data.employeeFemale(s.owner.lot, index, f.layout.person);
+        const who = employee(s, s.owner.lot, index, f.layout.person);
         return .{
             .lot = s.owner.lot,
             .slot = index,
-            .female = female,
+            .female = who.female,
             .role = if (hotelDining(f.layout, index)) "restaurant" else f.layout.key,
-            .title = employeeName(s, f.layout, index),
+            .title = who.name,
             .pos = .{ @floatCast(f.origin[0] + post.x), @floatCast(f.origin[1] + 1.5), @floatCast(f.origin[2] + post.z) },
         };
     }
     const entry = s.buildings.get(index) orelse return null;
     const def = entry.definition(s.catalog.?.data());
     const at = @import("decks.zig").Frame.init(s, entry).origin;
+    const vendor = employee(s, entry.id, 0, 0);
     return .{
         .lot = entry.id,
         .slot = 0,
-        .female = data.employeeFemale(entry.id, 0, 0),
+        .female = vendor.female,
         .role = if (def.serves == .thirst) "drinks" else "food",
-        .title = def.name,
+        .title = vendor.name,
         .pos = .{ @floatCast(at[0]), @floatCast(at[1] + 1.5), @floatCast(at[2]) },
     };
 }
@@ -264,8 +268,42 @@ test "room prompts and greetings use stable employee names without replacing the
         const person = room.target(&s).?;
         try t.expectEqual(Use.speak, person.use);
         try t.expectEqual(i, person.post.?);
+        if (i == 0) try t.expect(worker.female);
         const expected = if (i == 0) "Winifred" else @import("../simulation/people_names.zig").employee(s.input.seed, (@as(u64, lot) << 32) | i, !worker.female).first;
         try t.expectEqualStrings(expected, person.label);
         try t.expectEqualStrings(expected, worker.title);
+    }
+}
+
+test "food and drink counter prompts and greetings identify the same employee" {
+    const t = std.testing;
+    const interaction = @import("../player/interaction.zig");
+    var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer catalog.deinit();
+    defer park.world.shutdown();
+    const bytes = (try @import("../../world/island.zig").createMode(t.allocator, &catalog, 12345, 128, .park)).bytes;
+    defer t.allocator.free(bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
+    defer s.deinit();
+    const defs = s.catalog.?.data();
+    const cell = park.world.get().map.cellSize();
+    for ([_]Text{ "food_stand", "drinks_stand" }, 0..) |stand, i| {
+        const kind = try @import("building_records.zig").typeIndex(defs, stand);
+        const lot = try s.buildings.add(t.allocator, defs, kind, .{ .x = @intCast(32 + 12 * i), .z = 32 }, 0);
+        const entry = s.buildings.get(lot).?;
+        s.time.tick = entry.ready;
+        s.owner = .{ .mode = .foot, .x = cell * @as(f64, @floatFromInt(entry.site.x)) + 0.5, .z = 32 * cell - 0.5 };
+        const counter = interaction.target(&s).?;
+        try t.expectEqual(.counter, counter.kind);
+        const female = data.employeeFemale(lot, 0, 0);
+        const name = @import("../simulation/people_names.zig").employee(s.input.seed, @as(u64, lot) << 32, !female).first;
+        var line: [112]u8 = undefined;
+        try t.expect(std.mem.endsWith(u8, counter.prompt(&line), name));
+        var event = @import("../simulation/events.zig").Event{ .tick = s.time.tick, .kind = .owner };
+        try interaction.apply(&s, 0, &event);
+        const worker = attendant(&s, event).?;
+        try t.expectEqualStrings(name, worker.title);
+        try t.expectEqual(female, worker.female);
+        try t.expectEqualStrings(if (i == 0) "food" else "drinks", worker.role);
     }
 }

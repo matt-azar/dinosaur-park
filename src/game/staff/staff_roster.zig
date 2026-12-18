@@ -147,6 +147,14 @@ pub fn number(post: posts.Post, shift: u8) u32 {
     return @truncate(post.key() * 2 + shift);
 }
 
+/// A commuter keeps the uniform of the post encoded in the roster number.
+/// The low bit identifies the shift, the next byte the position at the lot.
+pub fn uniformRole(s: *const Simulation, e: *const entities.Entity) entities.Role {
+    if (e.role != .commuter) return e.role;
+    const actor = s.ops.at(e.number >> 9, @truncate(e.number >> 1)) orelse return .commuter;
+    return actor.duty.post.role;
+}
+
 fn hire(s: *Simulation, p: posts.Post, at: i32) !records.Actor {
     const day = @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
     const shift = p.shiftAt(s.time.tick, day);

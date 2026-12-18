@@ -93,14 +93,8 @@ pub fn worker(role: Role, id: u32) Style {
     const type_id: u8 = switch (role) {
         .manager => return .{ .type_id = 0, .look = .{ 9 | (2 << 4), 1 | (1 << 3), 0, 0 } },
         .paleontologist => return .{ .type_id = 4, .look = .{ 10 | (2 << 4), 1 | (2 << 3), 0, 0 } },
-        .cleaner => 12,
-        .gardener, .ranger => 13,
-        .maintenance => 14,
-        .surveyor, .bus, .tour, .old_truck => 15,
-        .guard, .security => 16,
-        .medic, .helicopter => if (rng.below(2) == 0) 12 else 15,
-        .commuter => @intCast(12 + rng.below(5)),
         .none => 0,
+        else => @import("../game/simulation/people_names.zig").uniform(role, &rng),
     };
     const za = rng.below(14) | (rng.below(8) << 4);
     const hair = if (rng.float() < 0.08) 6 else rng.below(6);
@@ -226,4 +220,41 @@ test "viewer steps match the guest kernel through a shuffle, walk, run, stop and
 
 test {
     _ = @import("room_guests.zig");
+}
+
+test "employee names and greetings match each uniform on both shifts" {
+    const t = std.testing;
+    const names = @import("../game/simulation/people_names.zig");
+    const entities = @import("../game/simulation/entities.zig");
+    var decoder = try @import("audio/library.zig").Decoder.textOnly(t.allocator, t.io, "assets");
+    defer decoder.deinit();
+    var speech = @import("../game/advisers/speech.zig").Index.init(&decoder) catch |err| switch (err) {
+        error.FileNotFound => return error.SkipZigTest,
+        else => return err,
+    };
+    defer speech.deinit();
+    var s = Simulation{
+        .allocator = t.allocator,
+        .input = undefined,
+        .time = undefined,
+        .visitors = undefined,
+        .population = .{ .registry = entities.Registry.init(t.allocator), .herd = undefined },
+        .scenery = undefined,
+    };
+    s.input.seed = 12345;
+    const reg = &s.population.?.registry;
+    defer reg.deinit();
+    for (std.enums.values(Role)) |role| {
+        if (role == .none or role == .manager or role == .paleontologist) continue;
+        const kind: entities.Kind = if (@backingInt(role) > @backingInt(Role.commuter)) .vehicle else .staff;
+        for (420..436) |id| {
+            const number: u32 = @intCast(id);
+            const h = try reg.create(kind, .{ .role = role, .number = number });
+            const female = worker(role, number).type_id == 15;
+            const expected = names.employee(s.input.seed, number, !female);
+            try t.expectEqualStrings(expected.first, names.staff(&s, h).?.first);
+            try t.expectEqualStrings(if (female) "f1" else "m2", speech.talk(&s, h, 0, false).?.voice);
+            try t.expect(reg.remove(h));
+        }
+    }
 }

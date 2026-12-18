@@ -41,10 +41,16 @@ pub const Layout = struct {
     lights: []const [4]f32,
 };
 
+/// Of the five staff meshes, only the driver uses the female body.
+pub fn uniformFemale(person: u8) bool {
+    std.debug.assert(person >= 12);
+    return person == 15;
+}
+
 /// Keep each counter's recorded greeting and its employee in agreement.
 /// Uniform models use a specific body. Other posts use a stable variation.
 pub fn employeeFemale(lot: u32, slot: u32, person: u8) bool {
-    return if (person >= 12) person == 15 else (@as(u64, lot) + slot) % 2 == 1;
+    return if (person >= 12) uniformFemale(person) else (@as(u64, lot) + slot) % 2 == 1;
 }
 
 pub fn find(id: Text) ?*const Layout {

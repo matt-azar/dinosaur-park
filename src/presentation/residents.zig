@@ -942,8 +942,11 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     const r = &population.registry;
     for (0..r.slots(.staff)) |i| {
         const h = r.handle(.staff, i) orelse continue;
-        const e = r.get(h).?;
-        if (!e.visible or e.vehicle != null) continue;
+        const row = r.get(h).?;
+        if (!row.visible or row.vehicle != null) continue;
+        var employee = row.*;
+        employee.role = @import("../game/staff/staff_roster.zig").uniformRole(sim, row);
+        const e = &employee;
         const id: f64 = @floatFromInt(i);
         var yaw = if (e.vx == 0 and e.vz == 0) f(id * 2.4) else f(std.math.atan2(e.vx, e.vz));
         if (sim.catalog != null and (e.role == .manager or e.role == .paleontologist)) {

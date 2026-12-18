@@ -55,7 +55,10 @@ fn drawCabin(lib: anytype, s: *const Sim, e: *const entities.Entity, cabin: *con
     for (cabin.places, 0..) |item, i| {
         const h = item orelse continue;
         const place = ride.passenger(e.role, i) orelse continue;
-        const style = if (h.kind == .staff) people.worker(.commuter, h.index) else people.guest(s, h.index);
+        const style = if (h.kind == .staff) blk: {
+            const employee = s.population.?.registry.read(h) orelse continue;
+            break :blk people.worker(@import("../game/staff/staff_roster.zig").uniformRole(s, employee), employee.number);
+        } else people.guest(s, h.index);
         if (cabin.crossing[i]) |walk| {
             const p = walk.at(i, s.time.tick, s.time.alpha());
             if (!p.done or walk.exiting) {

@@ -38,13 +38,33 @@ pub fn employee(seed: u64, identity: u64, male: bool) Name {
     return .{ .first = choices[@intCast(rng.below(choices.len))], .last = families[@intCast(rng.below(families.len))] };
 }
 
-// A shift keeps its roster number when the person leaves a vehicle or
-// walks home. Use the same voice assignment as the speech index.
+/// Keep the uniform selection in one place for drawing, naming and speech.
+/// The first draw for a medic or pilot decides which of the two bodies to use.
+pub fn uniform(role: entities.Role, rng: *park.rng.Rng) u8 {
+    return switch (role) {
+        .cleaner => 12,
+        .gardener, .ranger => 13,
+        .maintenance => 14,
+        .surveyor, .bus, .tour, .old_truck => 15,
+        .guard, .security => 16,
+        .medic, .helicopter => if (rng.below(2) == 0) 12 else 15,
+        .commuter => @intCast(12 + rng.below(5)),
+        .none, .manager, .paleontologist => unreachable,
+    };
+}
+
+pub fn staffFemale(s: *const Sim, e: *const entities.Entity) bool {
+    const role = @import("../staff/staff_roster.zig").uniformRole(s, e);
+    if (role == .none or role == .manager or role == .paleontologist) return role == .paleontologist;
+    var rng = park.rng.at(0, e.number, 0, 0);
+    return @import("content").rooms.uniformFemale(uniform(role, &rng));
+}
+
 pub fn staff(s: *const Sim, h: entities.Handle) ?Name {
     if (h.kind != .staff and h.kind != .vehicle) return null;
     const e = s.population.?.registry.read(h) orelse return null;
     if (@import("../staff/staff_adviser.zig").role(e.role) != null) return null;
-    return employee(s.input.seed, e.number, e.number % 2 == 0);
+    return employee(s.input.seed, e.number, !staffFemale(s, e));
 }
 
 pub fn visitor(s: *const Sim, h: entities.Handle) ?Name {

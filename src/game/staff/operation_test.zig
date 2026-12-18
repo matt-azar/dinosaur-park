@@ -1928,11 +1928,15 @@ test "a worker keeps the same talk prompt on the walk home" {
     const names = @import("../simulation/people_names.zig");
     const pos = park.world.get().map.cellCenter(64, 64);
     s.owner = .{ .mode = .foot, .x = pos.x, .z = pos.y };
-    const who = names.employee(s.input.seed, 421, false);
+    const roster = @import("staff_roster.zig");
+    const post = s.ops.at(18, 0).?.duty.post;
+    const number = roster.number(post, 1);
+    const who = names.employee(s.input.seed, number, true);
     var expected: [112]u8 = undefined;
     const prompt = try std.fmt.bufPrint(&expected, "F   Talk to {s} {s}", .{ who.first, who.last });
     for ([_]@import("../simulation/entities.zig").Role{ .cleaner, .commuter }) |role| {
-        const h = try reg.create(.staff, .{ .role = role, .number = 421, .x = pos.x, .z = pos.y });
+        const h = try reg.create(.staff, .{ .role = role, .number = number, .x = pos.x, .z = pos.y });
+        try t.expectEqual(.cleaner, roster.uniformRole(s, reg.read(h).?));
         const target = interaction.target(s).?;
         var line: [112]u8 = undefined;
         try t.expectEqual(.worker, target.kind);

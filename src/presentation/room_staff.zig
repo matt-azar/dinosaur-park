@@ -46,7 +46,7 @@ fn appearance(layout: Uniform, lot: u32, slot: u32, actor: ?*const dialogue.Char
     var body = layout.person;
     if (senior) {
         body = if (female) 11 else 10;
-    } else if (body < 12 or (actor != null and female != (body == 15))) {
+    } else if (body < 12 or (actor != null and female != rooms.uniformFemale(body))) {
         body = if (female) @intCast(6 + (bits & 1)) else 0;
     }
     const outfit = clothes.get(layout.key) orelse Clothes{};

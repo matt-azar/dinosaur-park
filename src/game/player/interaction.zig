@@ -135,7 +135,7 @@ pub fn target(s: *const Sim) ?Target {
         t = .{
             .kind = kind,
             .lot = e.id,
-            .label = if (kind == .counter) story.speaker(s, e.id) orelse b.name else if (kind == .shelter) "" else b.name,
+            .label = if (kind == .counter) rooms.employee(s, e.id, 0, 0).name else if (kind == .shelter) "" else b.name,
             .distance = d,
             .order = if (needs.counter(b.id)) (if (b.serves == .thirst) "a drink" else "food") else null,
         };
