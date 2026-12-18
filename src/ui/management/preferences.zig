@@ -131,7 +131,7 @@ pub const Preferences = struct {
         std.debug.assert(index < presets.len);
         self.quality = index;
         self.custom = false;
-        self.render_scale = if (index == 0) 0 else 2;
+        self.render_scale = if (index == 0) 1 else 2;
         self.msaa = index -| 1;
         self.glow = index >= 2;
         self.shadow = index;
@@ -309,9 +309,16 @@ test "older presets populate detail controls and custom graphics survive restart
     p.msaa = 3;
     try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
     p.preset(0);
-    try t.expect(p.render_scale == 0 and p.msaa == 0 and !p.glow);
-    try p.save(t.io, tmp.dir);
+    try t.expect(p.render_scale == 1 and p.msaa == 0 and !p.glow);
+    // A saved Low preset follows the restored scale. Keep an explicit
+    // 50% choice when the player has customized their graphics.
+    var previous_low = p;
+    previous_low.render_scale = 0;
+    try previous_low.save(t.io, tmp.dir);
     try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+    previous_low.custom = true;
+    try previous_low.save(t.io, tmp.dir);
+    try t.expectEqualDeep(previous_low, try Preferences.load(t.io, tmp.dir));
     p.preset(1);
     try t.expect(p.render_scale == 2 and p.msaa == 0 and !p.glow);
     p.render_scale = 4;

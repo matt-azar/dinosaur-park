@@ -1,6 +1,10 @@
 # Frame cost in busy parks
 Status: done
 
+**Low resolution correction, 2026-12-17.** Low again uses the shipping 75% scale after Matt rejected the image quality at 50%. The distant crowd meshes remain in use. Only the item-135 entry in the shared [change log](../engine-changes.md) was amended. The measurements below describe the original experiment. Only the fixed 75% comparison isolates the crowd change at the restored resolution.
+
+The correction passed 30 focused tests and the web renderer checks. Six Showcase captures with software Vulkan at 1365 × 1030 confirmed 1024 × 773 on Low and native resolution on Medium. The Low close-up matched the original 75% image exactly. The on-foot view includes new staff uniforms from a separate change.
+
 ## Done
 
 Codex@cloud-f136 on Dinosaur Park 0.4.0-beta.1. Claims 677cf22e and cd399f6c. Commit ba1e2a3e changes Low resolution, crowd rendering and the diagnostic line. Checked the Low settings, crowd motion and person shader in Godot 0.3.1 at 0ac406c5. The earlier [scenery work](item-133.md) was already present in the reported build.
@@ -51,7 +55,7 @@ Both Low map trials were faster. The street and Medium differences reversed with
 
 ## Workarounds if any
 
-Low makes the world softer. Set 3D resolution to 75% after selecting Low to keep the previous scale and the lighter crowd. Saved Custom settings retain their values.
+Saved Low settings now use 75% automatically. Saved Custom settings retain their values.
 
 ## Tests
 
