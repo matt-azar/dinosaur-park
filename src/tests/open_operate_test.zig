@@ -536,7 +536,6 @@ test "open-operate the tooltip and Park and Tickets read the same storm, tariff,
     defer p.deinit();
     const s = &p.sim;
     const data = s.catalog.?.data();
-    const weather = @import("../world/weather.zig");
     s.forecast = weather.at(12345, 2040 * HZ, 0, 480 * HZ);
     const base = attendance.Forecast.read(s);
     try t.expectEqual(0.55, base.demand.storm_factor);
@@ -997,4 +996,261 @@ test "open-operate a favorite follows the longest watch per member and survives 
     try t.expectEqual(2, glances.count(after, after.idAt(child).?));
     try p.restart();
     try t.expectEqual(2, glances.count(s.visits.party(id).?, 1));
+}
+
+test "open-operate close the same books with wages rent a refund and a reward across a save" {
+    const finance = @import("../game/economy/finance.zig");
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const book = &s.economy.?;
+    @memset(s.research.?.r.unlocked, true);
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .level, .x = 30, .z = 30, .width = 50, .depth = 25, .amount = 2 },
+        .{ .tool = .clear, .x = 30, .z = 30, .width = 50, .depth = 25 },
+        .{ .tool = .path, .x = 30, .z = 40, .width = 50 },
+    } });
+    for ([_]u16{ 34, 42, 50, 58, 66 }) |x| try s.submit(.{ .build = .{ .type = "security_post", .x = x, .z = 38 } });
+    try s.submit(.{ .build = .{ .type = "staff_lodge", .x = 34, .z = 45 } });
+    const fence = @import("../world/edit.zig").Action{ .tool = .fence, .x = 40, .z = 47 };
+    try s.submit(.{ .edit = &.{fence} });
+    const day = economy.dayTicks(s.catalog.?.data());
+    while (s.time.tick < day) try s.step();
+    const before = book.cash;
+    const bill = economy.projected(s);
+    try t.expectEqual(15, bill.employees);
+    try t.expectEqual(12, bill.lodged);
+    try t.expectEqual(3, bill.commuters);
+    // Feed the same receipts as open_operate_year.gd without depending on
+    // the unrelated choices of random guests. Leave payroll to the game.
+    const receipts = [_]finance.Line{
+        .{ .category = .tickets, .amount = 753 },
+        .{ .category = .food, .amount = 187 },
+        .{ .category = .souvenirs, .amount = 62 },
+        .{ .category = .rewards, .amount = 5000 },
+        .{ .category = .refunds, .amount = 100 },
+        .{ .category = .marketing, .amount = 100 },
+    };
+    for (receipts) |line| {
+        try book.check(line);
+        book.record(line, &s.events, s.time.tick, 0);
+    }
+    s.visits.stats.tickets += 753;
+    s.visits.stats.spent += 187 + 62;
+    var rng = park.rng.at(42, 1, 0, 0);
+    for (0..2) |_| {
+        try @import("../world/edit.zig").strike(s, &rng, 50);
+        try s.submit(.{ .edit = &.{fence} });
+    }
+    try t.expectEqual(60, book.today.get(.staff_work));
+    while (s.time.tick < 2 * day - 1) try s.step();
+    const edge = try s.checkpoint(t.allocator);
+    defer t.allocator.free(edge);
+    try s.step();
+    const result = book.history.rows()[1];
+    try t.expectEqual(2, result.day);
+    const totals = result.totals;
+    try t.expectEqual(1242, totals.income());
+    try t.expectEqual(3330, totals.expenses());
+    try t.expectEqual(240, totals.get(.staff_rent));
+    try t.expectEqual(450, totals.get(.staff_transport));
+    try t.expectEqual(920, totals.get(.upkeep));
+    try t.expectEqual(1800, totals.get(.salaries));
+    try t.expectEqual(-2088, totals.profit());
+    try t.expectEqual(3012, book.cash - before);
+    try t.expectEqual(book.cash, result.cash);
+    try t.expect(book.today.empty());
+    s.deinit();
+    p.loaded = false;
+    p.sim = try Sim.init(try @import("../saves/format.zig").Capture.parse(edge), t.allocator);
+    p.loaded = true;
+    try s.step();
+    try t.expectEqualDeep(result, book.history.rows()[1]);
+}
+
+const weather = @import("../world/weather.zig");
+const notice = @import("../ui/management/advice.zig");
+test "open-operate weather follows wet and dry notices, vegetation and yearly odds" {
+    const services = @import("../game/visitors/services.zig");
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const day = economy.dayTicks(s.catalog.?.data());
+    const initial = services.growingClock(s);
+    const dates = [_]struct { elapsed: u32, rate: f64, dry: f32, grown: f64 }{
+        .{ .elapsed = 0, .rate = 1, .dry = 0, .grown = 0 },            .{ .elapsed = 6, .rate = 1.6, .dry = 0, .grown = 8.29183118 },
+        .{ .elapsed = 12, .rate = 1, .dry = 0, .grown = 16.58366236 }, .{ .elapsed = 18, .rate = 0.4, .dry = 1, .grown = 20.29183118 },
+        .{ .elapsed = 24, .rate = 1, .dry = 0, .grown = 24 },
+    };
+    for (dates) |sample| {
+        s.time.tick = sample.elapsed * day;
+        const state = weather.at(12345, s.time.tick, 0, day);
+        try t.expectEqual(sample.elapsed % 24 < 12, state.wet);
+        try t.expectEqual(sample.elapsed % 12 + 1, state.day);
+        try t.expectApproxEqAbs(sample.dry, state.dryness, 0.00001);
+        try t.expectApproxEqAbs(sample.rate, weather.growthRate(s.time.tick, day), 0.00001);
+        try t.expectApproxEqAbs(sample.grown, services.growingClock(s) - initial, 0.00001);
+        if (sample.elapsed == 12 or sample.elapsed == 24) {
+            s.forecast = null;
+            try weather.advance(s);
+            const log = &s.events.log;
+            const item = log.find(log.total).?;
+            try t.expectEqual(.season, item.kind);
+            var text: [256]u8 = undefined;
+            const message = try notice.entryText(item, s.catalog.?.data(), &text);
+            if (sample.elapsed == 12) try t.expectEqualStrings("The dry season has begun. Grass grows slowly and turns brown. Storms are rare.", message) else try t.expectEqualStrings("The wet season has begun. Grass grows fast, so there is more mowing, and storms come more often.", message);
+        }
+    }
+    // A rainy interval lasts at least 40 seconds. Sampling every 30 seconds
+    // catches all starts without walking all 22 million simulation ticks.
+    var total: [6]u32 = @splat(0);
+    var cloudy: [2]u32 = @splat(0);
+    for (12345..12345 + 128) |seed| {
+        var previous: weather.Kind = .clear;
+        var tick: u64 = 0;
+        while (tick < 24 * day) : (tick += 30 * HZ) {
+            const state = weather.at(seed, tick, 0, day);
+            defer previous = state.kind;
+            if (state.kind == previous or state.kind == .clear) continue;
+            const half: usize = if (state.wet) 0 else 1;
+            if (state.kind == .cloudy) {
+                cloudy[half] += 1;
+                continue;
+            }
+            total[half * 3 + @backingInt(state.kind) - @backingInt(weather.Kind.shower)] += 1;
+        }
+    }
+    std.debug.print("YEAR schedule {any} cloudy {any}\n", .{ total, cloudy });
+    try t.expect(total[0] + total[1] + total[2] > total[3] + total[4]);
+    try t.expect(total[2] > 0 and total[5] == 0);
+    try t.expect(cloudy[0] > cloudy[1]);
+}
+
+const StormVisit = struct {
+    warnings: u32 = 0,
+    storms: u32 = 0,
+    showers: u32 = 0,
+    passes: u32 = 0,
+    bolts: u32 = 0,
+    hits: u32 = 0,
+    bolt_trace: u64 = 0,
+    mend: u32 = 0,
+    completed: u64 = 0,
+};
+
+fn replayWeather(intensity: f32, checkpoints: bool) !StormVisit {
+    // Use the Red Ink layout for its maintenance team and complete fence.
+    const scenario = @import("../game/missions/scenario.zig");
+    const settings = @import("../game/missions/scenarios/settings.zig");
+    var fixture = try @import("../game/missions/scenario_test.zig").Fixture.init(.turnaround, false);
+    defer fixture.deinit();
+    const s = &fixture.s;
+    var spec = scenario.custom.Spec.init(.turnaround);
+    var schedule = settings.Storms{ .count = 1 };
+    schedule.rows[0] = .{ .day = 1, .pct = 12, .fraction = 0.125, .intensity = intensity, .seconds = 60 };
+    spec.extra.storms = schedule;
+    s.scenario.practice = true;
+    s.scenario.spec = spec;
+    try s.submit(.{ .scenario = .begin });
+    const start = economy.dayTicks(s.catalog.?.data()) / 8;
+    const peak = start + 12 * HZ;
+    const stop = start + 60 * HZ;
+    const end = stop + 9 * HZ;
+    var result = StormVisit{};
+    while (s.time.tick < end) {
+        try t.expect(!s.scenario.locked());
+        try s.step();
+        const now = s.time.tick;
+        while (s.events.pop()) |event| switch (event.kind) {
+            .storm_warning => {
+                try t.expectEqual(start - 25 * HZ, now);
+                const log = &s.events.log;
+                const item = for (0..log.count()) |j| {
+                    const candidate = log.find(log.total - j).?;
+                    if (candidate.kind == .storm_warning) break candidate;
+                } else return error.LostWarning;
+                var text: [256]u8 = undefined;
+                const warning = try notice.entryText(item, s.catalog.?.data(), &text);
+                try t.expectEqualStrings(if (intensity < 0.85) "A storm is approaching. Guests will want shelter." else "A severe storm is approaching. Guests will want shelter.", warning);
+                result.warnings += 1;
+            },
+            .storm_started => {
+                try t.expectEqual(start, now);
+                result.storms += 1;
+            },
+            .rain_shower => {
+                try t.expectEqual(start, now);
+                try t.expect(event.history_only);
+                result.showers += 1;
+            },
+            .storm_passed => {
+                try t.expectEqual(stop, now);
+                result.passes += 1;
+            },
+            .lightning => {
+                result.bolts += 1;
+                result.bolt_trace = result.bolt_trace *% 31337 +% now;
+            },
+            .fence_damaged, .fence_broken => result.hits += 1,
+            else => {},
+        };
+        for (s.ops.orders.items) |o| if (o.work.task == .mend) {
+            result.mend = o.id;
+            break;
+        };
+        if (now == peak) {
+            try t.expectApproxEqAbs(intensity, s.forecast.?.rain, 0.0001);
+            const want: f64 = if (intensity < 0.5) 1 else if (intensity < 0.85) 0.55 else 0.30;
+            try t.expectApproxEqAbs(want, s.forecast.?.arrivalFactor(), 0.0001);
+            try t.expectApproxEqAbs(want, @import("../game/visitors/visitor_people.zig").report(s).storm_factor, 0.0001);
+        }
+        if (checkpoints and (now == start or now == peak or now == stop)) {
+            const before = s.forecast.?;
+            const unread = s.events.log.unread;
+            try fixture.restart();
+            try t.expectEqualDeep(before, scenario.forecast(s, now, 0));
+            try t.expectEqual(unread, s.events.log.unread);
+            if (now == start and intensity < 0.5) {
+                const log = &s.events.log;
+                const item = for (0..log.count()) |j| {
+                    const candidate = log.find(log.total - j).?;
+                    if (candidate.kind == .rain_shower) break candidate;
+                } else return error.LostShower;
+                try t.expect(item.display().minor);
+                var text: [128]u8 = undefined;
+                try t.expectEqualStrings("A rain shower is passing over the park.", try notice.entryText(item, s.catalog.?.data(), &text));
+            }
+        }
+    }
+    try t.expectEqual(0, s.forecast.?.rain);
+    if (result.hits > 0) {
+        const expired = s.ops.stats.expired;
+        while (s.time.tick < end + 120 * HZ) {
+            try s.ops.fences.refresh(s);
+            if (s.ops.fences.damaged.items.len == 0 and s.ops.fences.gaps.items.len == 0) break;
+            try t.expect(!s.scenario.locked());
+            try s.step();
+        } else return error.UnrepairedAfterStorm;
+        try t.expectEqual(expired, s.ops.stats.expired);
+    }
+    result.completed = s.ops.mended;
+    return result;
+}
+
+test "open-operate weather resumes showers storms and severe damage without repeating warnings or repairs" {
+    for ([_]f32{ 0.4, 0.7, 0.9 }) |intensity| {
+        const storm = try replayWeather(intensity, false);
+        std.debug.print("YEAR weather {d} {any}\n", .{ intensity, storm });
+        try t.expectEqualDeep(storm, try replayWeather(intensity, true));
+        if (intensity < 0.5) {
+            try t.expectEqualDeep(StormVisit{ .showers = 1 }, storm);
+        } else {
+            try t.expectEqual(1, storm.warnings);
+            try t.expectEqual(1, storm.storms);
+            try t.expectEqual(1, storm.passes);
+            try t.expectEqual(0, storm.showers);
+            try t.expect(storm.bolts > 0);
+            if (intensity >= 0.85) try t.expect(storm.hits > 0 and storm.mend > 0 and storm.completed > 0);
+        }
+    }
 }

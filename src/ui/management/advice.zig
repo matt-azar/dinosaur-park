@@ -240,7 +240,7 @@ fn destination(s: *const Sim, id: u64) ?Destination {
         .story => if (same(entry.detail(), "kitchen_rebate")) go("Finances", .{ .key = 'f' }) else if (s.progress.mode == .park) go("Journal", .journal) else null,
         .death => if (entry.subject != null and entry.subject.?.kind == .staff) go("Staff", .{ .key = 'j' }) else if (entry.subject != null and entry.subject.?.kind == .guest) go("Guest Feedback", .feedback) else go("Dinosaurs", .dinosaurs),
         .escorted => go("Guest Feedback", .feedback),
-        .storm_started, .storm_warning, .lightning, .season, .storm_passed => go("Park & Tickets", .report),
+        .rain_shower, .storm_started, .storm_warning, .lightning, .season, .storm_passed => go("Park & Tickets", .report),
         else => null,
     };
 }
@@ -430,7 +430,10 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
             try print(buf, "The cleaning crews are at capacity with {d} guests. Build another Cleaning Hut.", .{n})
         else
             try print(buf, "Bins are overflowing. Build a Cleaning Hut to serve {d} guests.", .{n}),
-        .season => try print(buf, "{s} season has begun.", .{label}),
+        .season => if (same(raw, "Wet"))
+            (if (n == 1) "The wet season has begun. Grass and leaves grow back fast and storms come more often." else "The wet season has begun. Grass grows fast, so there is more mowing, and storms come more often.")
+        else
+            (if (n == 1) "The dry season has begun. Grass and leaves grow back slowly and the grass turns brown. Storms are rare." else "The dry season has begun. Grass grows slowly and turns brown. Storms are rare."),
         .building_started => try print(buf, "Construction started on {s}.", .{label}),
         .completed => try print(buf, "{s} is ready.", .{label}),
         .feeder_changed => try print(buf, "Livestock feeder switched {s}.", .{raw}),
@@ -484,8 +487,9 @@ pub fn entryText(entry: *const Entry, data: ?*const Data, buf: []u8) !Text {
         else
             "A staff route is blocked. Check the paths and roads near the building.",
         .tour_refunded => try print(buf, "An interrupted tour was refunded. Guests received ${d}.", .{n}),
-        .storm_warning => try print(buf, "Storm warning. {s} weather is approaching. Check shelters and fences.", .{label}),
-        .storm_started => try print(buf, "The storm has arrived. Conditions are now {s}.", .{raw}),
+        .rain_shower => "A rain shower is passing over the park.",
+        .storm_warning => try print(buf, "A {s}storm is approaching.{s}", .{ if (same(raw, "severe")) @as(Text, "severe ") else "", if (entry.history_only) @as(Text, "") else " Guests will want shelter." }),
+        .storm_started => if (same(raw, "severe")) "A severe storm has hit the park! Expect lightning damage to fences." else "A storm has hit the park!",
         .storm_passed => "The storm has passed.",
         .lightning => "Lightning struck the island.",
         .fence_damaged => if (entry.history_only) "A mechanic will patch a damaged fence." else "A fence was damaged. Repair the section or hire a mechanic.",

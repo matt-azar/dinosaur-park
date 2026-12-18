@@ -30,6 +30,7 @@ fn storyStyle(detail: Text) ?Style {
 /// handover, meal or guest step into an alert.
 pub fn style(kind: Kind, detail: Text) ?Style {
     return switch (kind) {
+        .rain_shower => .{ .minor = true },
         .litter => if (same(detail, "build_hut") or same(detail, "hire_cleaners") or same(detail, "more_huts")) .{ .level = .warning } else null,
         .overdrawn, .death, .fence_broken, .animal_sick, .theft, .emergency, .survival_death, .scenario_lost, .expired => .{ .level = .alert },
         // A medical call has its own detailed notice. Automatic ranger
@@ -293,4 +294,35 @@ test "LOG1 keeps UTF-8 and rejects unstyled notices and invalid handles" {
         bad[at] = 0; // unstylable event, zero generation, split UTF-8 sequence
         try t.expectError(error.InvalidParkLog, Log.restore(&bad, 9));
     }
+}
+
+test "open-operate LOG1 keeps old weather tags and showers stay out of the unread count" {
+    const t = std.testing;
+    // LOG1 payload from before rain_shower was appended. Two entries at
+    // ticks 5 and 6, no subject, zero value, one length and detail each.
+    const old = "\x02\x00\x00\x00\x00\x00\x00\x00\x02" ++
+        "\x05\x00\x00\x00\x00\x00\x00\x00\x48\x00" ++
+        "\x00\x00\x00\x00\x00\x00\x00\x00\x03Dry" ++
+        "\x06\x00\x00\x00\x00\x00\x00\x00\x4a\x00" ++
+        "\x00\x00\x00\x00\x00\x00\x00\x00\x06severe";
+    var log = try Log.restore(old, 6);
+    try t.expectEqual(.season, log.find(1).?.kind);
+    try t.expectEqual(.storm_started, log.find(2).?.kind);
+    try t.expectEqual(2, log.unread);
+    var out = std.Io.Writer.Allocating.init(t.allocator);
+    defer out.deinit();
+    try log.write(&out.writer);
+    try t.expectEqualSlices(u8, old, out.written());
+    log.read();
+    log.record(.{ .kind = .rain_shower, .tick = 8, .history_only = true });
+    try t.expectEqual(0, log.unread);
+    var second = std.Io.Writer.Allocating.init(t.allocator);
+    defer second.deinit();
+    try log.write(&second.writer);
+    const restored = try Log.restore(second.written(), 8);
+    try t.expectEqual(0, restored.unread);
+    const latest = restored.find(3).?;
+    try t.expectEqual(.rain_shower, latest.kind);
+    try t.expect(latest.history_only and latest.display().minor);
+    try t.expectEqual(.info, latest.display().level);
 }

@@ -127,6 +127,8 @@ pub const Kind = enum {
     landed,
     fossil_lab_needed,
     fossils_sold,
+    // Append only. LOG1 persists these numeric tags.
+    rain_shower,
 };
 
 pub const Event = struct {
