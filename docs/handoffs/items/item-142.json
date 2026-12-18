@@ -133,7 +133,9 @@
     "src/web/gpu.zig",
     "src/ui/hud/frame_stats.zig",
     "src/presentation/animal.zig",
-    "src/presentation/visits.zig"
+    "src/presentation/visits.zig",
+    "src/web/game.mjs",
+    "src/web/input.mjs"
   ],
   "risk": "graphics",
   "next": "Finish independent graphics and input, survival, operations and art probes. Close each ledger row with paired observations, then rerun the integrated twelve routes and review.",
