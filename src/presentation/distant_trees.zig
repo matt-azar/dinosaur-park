@@ -197,6 +197,7 @@ pub fn cluster(arena: std.mem.Allocator, reduced: data.Model, atlas: Image) !?Cl
         const inner = if (row == 2) 1 else 1 - col;
         const index = if (sheets[2 * pair + inner] != null) 2 * pair + inner else 2 * pair + 1 - inner;
         const sheet = sheets[index] orelse continue;
+        const paired = sheets[index ^ 1] != null;
         var left: usize = side;
         var right: usize = 0;
         var top: usize = side;
@@ -208,9 +209,16 @@ pub fn cluster(arena: std.mem.Allocator, reduced: data.Model, atlas: Image) !?Cl
             for (0..side) |x| {
                 const a = atlas.pixels[src + x * 4 ..][0..4];
                 const b = atlas.pixels[src + (side + x) * 4 ..][0..4];
-                // Prefer the outside paint on ties. Keep RGB in the
-                // transparent gutter for mipmaps and filtered edges.
-                const pixel = if (a[3] > b[3] or (a[3] == b[3] and col == 0)) a else b;
+                // A missing sheet has no paint. Keep the surviving
+                // sheet's full gutter, including zero-alpha colors.
+                const outside = if (col == 0) a else b;
+                const inside = if (col == 0) b else a;
+                const pixel = if (!paired)
+                    (if (index % 2 == 0) a else b)
+                else if (inside[3] > outside[3] or std.mem.allEqual(u8, outside, 0))
+                    inside
+                else
+                    outside;
                 pixels[dst + x * 4 ..][0..4].* = pixel.*;
                 if (pixel[3] == 0) continue;
                 left = @min(left, x);
@@ -318,6 +326,8 @@ test "merging adjacent layers retains thin cutouts and crops both index levels" 
     pixels[a..][0..4].* = .{ 12, 80, 14, 255 };
     pixels[a + 32 * 4 ..][0..4].* = .{ 60, 14, 12, 96 };
     pixels[b + 32 * 4 ..][0..4].* = .{ 22, 83, 13, 164 };
+    const rim = (18 * 128 + 22 + 32) * 4;
+    pixels[rim..][0..4].* = .{ 22, 83, 13, 0 };
     const image = Image{ .width = 128, .height = 96, .pixels = &pixels };
     const result = (try cluster(arena.allocator(), model, image)).?;
     try std.testing.expectEqual(@as(u32, 64), result.image.width);
@@ -332,6 +342,15 @@ test "merging adjacent layers retains thin cutouts and crops both index levels" 
     try std.testing.expectEqual(@as(f32, 6.0 / 32.0), first.position[0]);
     try std.testing.expectEqual(@as(f32, 6.0 / 64.0), first.uv[0]);
     try std.testing.expectEqual(@as(f32, 1), first.position[2]);
+    // Filtered mip levels use the RGB of transparent neighbors even
+    // when one of the two source tiles has no corresponding sheet.
+    const gutter = (18 * 64 + 22) * 4;
+    try std.testing.expectEqual(pixels[rim..][0..4].*, result.image.pixels[gutter..][0..4].*);
+    var singleton = model;
+    singleton.vertices = sheets[9..];
+    const unpaired = (try cluster(arena.allocator(), singleton, image)).?;
+    try std.testing.expectEqual(pixels[rim..][0..4].*, unpaired.image.pixels[gutter..][0..4].*);
+    try std.testing.expectEqual(pixels[a + 32 * 4 ..][0..4].*, unpaired.image.pixels[(12 * 64 + 10) * 4 ..][0..4].*);
     sheets[0].uv[0] = 0.4;
     try std.testing.expect(try cluster(arena.allocator(), model, image) == null);
 }

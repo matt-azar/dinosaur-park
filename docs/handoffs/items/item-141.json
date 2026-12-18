@@ -20,9 +20,9 @@
     "docs/perf/mjapc-showcase.md"
   ],
   "risk": "graphics",
-  "next": "Verify canopy layers, compare shader bindings, captures and repeated timing, independent review.",
+  "next": "Complete repeated timings, integrated tests and independent review.",
   "checkpoint": {
-    "revision": "a1bc6f6b90eb416b474036f5ea6ac4da40452313",
-    "checks": "Low terrain on Intel UHD at 941x1030, 706x773 scene. Two 10s opening runs 27.0/27.7 FPS vs 21.3 control. Seven matched Low images within 0.000003 normalized RMS. Preset switch lake sequence matched. 1x and 4x live sweeps and walks."
+    "revision": "d3f18cad8f50db1eb26b1f9f5fa5c550df5a9215",
+    "checks": "Desktop ReleaseFast on Intel UHD. Combined Low 31.9 FPS opening at 1x, 32.3 at 4x. About 24.8 and 24.4 ms game GPU time. 30 repeat captures passed, 7 matching higher-preset views. Shader validations and canopy tests passed. Renderer sources unchanged in UI rebase."
   }
 }

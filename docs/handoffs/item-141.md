@@ -2,7 +2,7 @@
 Status: open
 
 ## Done
-Claim 96443c3b. First stage a1bc6f6b specializes the single-sample static terrain pass with surface detail and shadows off. The second stage shares a tree-only fragment variant between reduced meshes and cropped canopy layers. Both use the standard desktop shader builder.
+Claim 96443c3b. First stage a1bc6f6b specializes the single-sample static terrain pass with surface detail and shadows off. The second stage d3f18cad shares a tree-only fragment variant between reduced meshes and cropped canopy layers. Both use the standard desktop shader builder.
 
 ## Measured
 Dinosaur Park v0.4.0-beta.1. The starting source was 093948d9. The [Showcase Park profile](../perf/mjapc-showcase.md) used 425b21e5 with the same renderer and save at tick 90226. The ReleaseFast repeat on mjapc opened at 21.3 FPS. The first stage reached 27.0 and 27.7 FPS in ten-second runs. Five of seven Low stills matched exactly after the ground change. Lake and shops differed by less than 0.000003 normalized RMS. Medium, High and Ultra lakeside, High and Ultra town and street, and both subsequent Low captures matched.
@@ -16,6 +16,9 @@ Keep original close trees and their motion. After the usual switch to the reduce
 
 ## Workarounds
 Two concurrent large builds ended with SIGTERM. Used Zig's native backend for early visual iteration and sequential LLVM builds for live measurements. At the Medium overview camera (201,7.46342,121,120,3.3,0.85) with 50° FOV and light time 0.30, the repeat readback failed PausedPoseChanged even before these changes, including on 093948d9. Reproduced at a single preset and in the longer preset sequence. The lakeside switch passed.
+
+## Review
+Codex@mjapc-canopy-review found that a lone top-down layer could lose RGB padding to an empty neighbor, visible under mip filtering. Preserve all four channels when only one layer exists. For paired tiles prefer a painted gutter to black on a transparent tie. Added checks for both, including stale data in an absent tile. The 27 focused Zig checks passed.
 
 ## Tests
 Used the full model pack, 941×1030 output and 706×773 Low scene on Intel UHD Vulkan. Ran park-view --shot-list with two repeat frames, park-view --benchmark on the showcase and walk routes at 1× and 4×, focused Zig tests for foliage and zoom thresholds, zig fmt --check, spirv-val, the shader builder with --metal and glslangValidator on the WebGL output. No macOS runtime or dellpc on this machine.
