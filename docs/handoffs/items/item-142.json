@@ -162,7 +162,10 @@
     "src/presentation/animation/owner_rig.zig",
     "src/model_test.zig",
     "src/presentation/animal_world.zig",
-    "src/game/player/ride_test.zig"
+    "src/game/player/ride_test.zig",
+    "src/tests/win_retry_ui_test.zig",
+    "src/presentation/landmarks.zig",
+    "src/presentation/lamps.zig"
   ],
   "risk": "graphics",
   "next": "Finish pond tunnel, remaining inventory checks, paired journeys, timing runs and review",
