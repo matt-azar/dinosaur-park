@@ -9,6 +9,7 @@ const Buffer = buffer.Buffer;
 const failure = buffer.failure;
 const data = @import("../../core/assets/model_data.zig");
 const bounds = @import("bounds.zig");
+const scenery = @import("../distant_scenery.zig");
 const sun = @import("../sun.zig");
 const layout = @import("vertex_layout.zig");
 const types = @import("types.zig");
@@ -141,8 +142,8 @@ pub const Material = struct {
     skin: ?*Texture = null,
 };
 const Surface = struct {
-    first: u32,
-    count: u32,
+    first: [2]u32,
+    count: [2]u32,
     params: Params,
     textures: [3]sdl.SDL_GPUTextureSamplerBinding,
 };
@@ -323,6 +324,10 @@ pub const Batch = struct {
     }
 
     pub fn model(self: *Batch, mesh: *const data.Model, maps: []const Material) !*Group {
+        return self.modelWithLevel(mesh, maps, null);
+    }
+
+    pub fn modelWithLevel(self: *Batch, mesh: *const data.Model, maps: []const Material, level: ?scenery.Level) !*Group {
         if (mesh.surfaces.len != maps.len or mesh.indices.len % 3 != 0) return error.InvalidSurface;
         const a = self.allocator;
         try self.groups.ensureUnusedCapacity(a, 1);
@@ -335,11 +340,15 @@ pub const Batch = struct {
             .triangles = @intCast(mesh.indices.len / 3),
         };
         errdefer g.deinit(a, self.device);
-        for (g.surfaces, mesh.surfaces, maps) |*dst, src, images| {
+        // Both levels share the same material slots. In the second index
+        // buffer range each surface has its own offset, including glass.
+        var first: u32 = @intCast(mesh.indices.len);
+        for (g.surfaces, mesh.surfaces, maps, 0..) |*dst, src, images, i| {
             const sampler = if (src.repeat) self.sampler else self.clamped;
+            const count = if (level) |far| far.counts[i] else 0;
             dst.* = .{
-                .first = src.first,
-                .count = src.count,
+                .first = .{ src.first, first },
+                .count = .{ src.count, count },
                 .params = .{
                     .base = src.factor,
                     .cutoff = if (src.alpha_mode == .MASK) src.cutoff else 0,
@@ -353,14 +362,19 @@ pub const Batch = struct {
                     .{ .texture = images.orm orelse self.white, .sampler = sampler },
                 },
             };
+            first += count;
         }
         var scratch = std.heap.ArenaAllocator.init(a);
         defer scratch.deinit();
         var indices = mesh.indices;
-        if (mesh.bones.len != 0 and mesh.surfaces.len == 1 and g.triangles > 4000) {
+        if (level) |far| {
+            g.coarse = @intCast(far.indices.len);
+            indices = try std.mem.concat(scratch.allocator(), u32, &.{ indices, far.indices });
+        } else if (mesh.bones.len != 0 and mesh.surfaces.len == 1 and g.triangles > 4000) {
             const reduced = try bounds.reducedIndices(scratch.allocator(), mesh);
             if (reduced.len != 0 and reduced.len < indices.len * 3 / 4) {
                 g.coarse = @intCast(reduced.len);
+                g.surfaces[0].count[1] = g.coarse;
                 indices = try std.mem.concat(scratch.allocator(), u32, &.{ indices, reduced });
             }
         }
@@ -510,7 +524,7 @@ pub const Batch = struct {
                 }
                 sdl.SDL_BindGPUFragmentSamplers(pass, 0, &surface.textures, if (shadow) 1 else surface.textures.len);
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &surface.params, @sizeOf(Params));
-                sdl.SDL_DrawGPUIndexedPrimitives(pass, if (lod == 0) surface.count else g.coarse, count, if (lod == 0) surface.first else g.triangles * 3, 0, 0);
+                sdl.SDL_DrawGPUIndexedPrimitives(pass, surface.count[lod], count, surface.first[lod], 0, 0);
                 self.calls += 1;
             }
         };

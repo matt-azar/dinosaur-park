@@ -7,7 +7,7 @@ import os
 import numpy as np
 
 
-def simplify(positions, normals, uv, indices, target, preserve_parts=False):
+def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None):
     lib = ct.CDLL(
         os.environ.get("MESHOPT_LIBRARY")
         or ctypes.util.find_library("meshoptimizer")
@@ -38,7 +38,12 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False):
     attributes = np.ascontiguousarray(np.column_stack((normals, uv)), dtype=np.float32)
     weights = np.array([0.04, 0.04, 0.04, 1, 1], np.float32)
     out = np.empty_like(indices)
-    options = 0 if preserve_parts else (1 << 3) | (1 << 5)
+    # meshopt_SimplifyErrorAbsolute, Prune and Permissive respectively.
+    absolute, prune, permissive = 1 << 2, 1 << 3, 1 << 5
+    options = 0 if preserve_parts else prune | permissive
+    if max_error is not None:
+        # Work in meters without pruning disconnected details.
+        options = (options & ~prune) | absolute
     count = fn(
         out.ctypes.data,
         indices.ctypes.data,
@@ -52,7 +57,7 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False):
         len(weights),
         None,
         min(3 * target, len(indices)),
-        1,
+        1 if max_error is None else max_error,
         options,
         None,
     )

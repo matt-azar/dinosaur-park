@@ -96,7 +96,7 @@ fn objects(b: *gpu.Batch, pass: Pass) void {
         for (g.surfaces) |*surface| {
             if ((surface.params.finish == .glass) != (pass == .glass)) continue;
             const tex = surface.textures;
-            drawModel(g.vertices.gpu.?, if (lod == 0) surface.first else g.triangles * 3, if (lod == 0) surface.count else g.coarse, range.start - extra, count, &surface.params, tex[0].texture.?, tex[1].texture.?, tex[2].texture.?, tex[0].sampler.clamp);
+            drawModel(g.vertices.gpu.?, surface.first[lod], surface.count[lod], range.start - extra, count, &surface.params, tex[0].texture.?, tex[1].texture.?, tex[2].texture.?, tex[0].sampler.clamp);
             b.calls += 1;
         }
     };

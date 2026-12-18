@@ -14,6 +14,7 @@ const places = @import("places.zig");
 const TreeBake = @import("near_trees.zig").Bake;
 const wheels = @import("vehicle_wheels.zig");
 const scenery = @import("scenery.zig");
+const distant_scenery = @import("distant_scenery.zig");
 const landmarks = @import("landmarks.zig");
 const geo = @import("rendering/mesh.zig");
 const gpu = @import("rendering/gpu.zig");
@@ -30,6 +31,7 @@ const dinosaur_dir = "assets/models/";
 
 test {
     _ = wheels;
+    _ = distant_scenery;
 }
 
 // DinoModel's per-animal value steps and species warmth are linear
@@ -96,6 +98,7 @@ const Asset = struct {
     chassis: ?wheels.Fit = null,
     close_tree: ?*draw.Group = null,
     distant_tree: ?*draw.Group = null,
+    scenery_error_m: f32 = 0,
     rig: ?*const dino.Rig = null,
     owner_rig: ?*const player.Rig = null,
     person: people.Rig = .{},
@@ -312,6 +315,7 @@ pub const Library = struct {
     wildlife: ?resources.Store = null,
     outpost: ?resources.Store = null,
     camp_pack: ?resources.Store = null,
+    scenery_levels: ?resources.Store = null,
     batch: draw.Batch,
     shoals: @import("shoals.zig").Shoals = .{},
     index: places.Index = .{},
@@ -385,6 +389,7 @@ pub const Library = struct {
         if (self.wildlife) |*store| store.deinit();
         if (self.outpost) |*store| store.deinit();
         if (self.camp_pack) |*store| store.deinit();
+        if (self.scenery_levels) |*store| store.deinit();
         self.store.deinit();
         a.destroy(self);
     }
@@ -447,6 +452,16 @@ pub const Library = struct {
         return try self.image(try std.fmt.bufPrint(&temp, "{s}/{s}", .{ dir, path }), tree);
     }
 
+    fn sceneryLevel(self: *Library, arena: Allocator, key: Text, blob: Text, model: *const data.Model) !?distant_scenery.Level {
+        if (!std.mem.startsWith(u8, key, "buildings/") and !std.mem.startsWith(u8, key, "environment/")) return null;
+        const levels = try self.embedded(&self.scenery_levels, @import("content").file("scenery.dpz"));
+        const payload = levels.get(key, .binary) catch |err| switch (err) {
+            error.AssetNotFound => return null,
+            else => return err,
+        };
+        return distant_scenery.decode(arena, blob, model, payload);
+    }
+
     fn load(self: *Library, key: Text) !*Asset {
         var buf: [resources.max_name]u8 = undefined;
         const path = try std.fmt.bufPrint(&buf, "{s}.glb", .{key});
@@ -489,9 +504,11 @@ pub const Library = struct {
                 .skin = skin,
             };
         }
+        const level = try self.sceneryLevel(upload.allocator(), key, blob, &model);
         const asset = try arena.create(Asset);
         asset.* = .{
-            .group = try self.batch.model(&model, maps),
+            .group = try self.batch.modelWithLevel(&model, maps, level),
+            .scenery_error_m = if (level) |low| low.error_m else 0,
             .extent = .{ .min = model.min, .max = model.max },
             .chassis = chassis,
             .rig = rig,
@@ -696,7 +713,9 @@ pub const Library = struct {
                 const radius = std.math.clamp(fo.height * 0.105, 0.28, 1.2);
                 try self.groundContact(fo.base, radius, 0.48 * (1 - instance.look[3]));
             }
-            try self.batch.place(group, instance, obj.sphere, false);
+            const error_m = obj.asset.scenery_error_m;
+            if (error_m > 0) obj.distant = distant_scenery.distant(&self.view, obj.sphere, error_m, obj.distant);
+            try self.batch.place(group, instance, obj.sphere, error_m > 0 and obj.distant);
         }
         self.actor_start = self.batch.triangles;
     }

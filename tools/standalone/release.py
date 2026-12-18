@@ -30,7 +30,10 @@ ASSETS = {
     "standalone": {"glb", "png", "svg", "md", "json"},
 }
 CODE = ("src", "data", "tests", "tools/standalone", "tools/desktop")
+# The second index lists are offline art inputs. Rebuilding them from GLBs
+# requires meshoptimizer, which is optional for ordinary source builds.
 EXTRA = ("play", "build.zig", "build.zig.zon", "assets/boot.png",
+         "data/scenery.dpz", "tools/environment/simplify.py",
          "src/ui/clay/layout.c", "src/ui/clay/LICENSE",
          "tools/sound/park_vorbis.c", "tools/sound/prepare.py",
          "tools/standalone.sh", "tools/models.sh", "tools/run.sh", "tools/view.sh", "tools/import_park.py",

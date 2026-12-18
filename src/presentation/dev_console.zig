@@ -13,6 +13,8 @@ pub const Console = struct {
     elapsed: u64 = 0,
     slowest: u64 = 0,
     frames: usize = 0,
+    model_triangles: u64 = 0,
+    model_calls: u64 = 0,
     warming: bool = true,
     last_tick: u64 = 0,
     blocked: u64 = 0,
@@ -62,12 +64,17 @@ pub const Console = struct {
         self.frames += 1;
         self.elapsed += ns;
         self.slowest = @max(self.slowest, ns);
+        // Like the benchmark, pair each interval with the preceding draw.
+        if (scene.models) |models| {
+            self.model_triangles += models.batch.triangles;
+            self.model_calls += models.batch.calls;
+        }
         if (self.elapsed < self.interval) return;
         const w = scene.world;
         const settings = &scene.ui.settings;
         const ms = @as(f64, @floatFromInt(self.elapsed)) * 1e-6 / @as(f64, @floatFromInt(self.frames));
         const worst = @as(f64, @floatFromInt(self.slowest)) * 1e-6;
-        print("[frames] {s} {d}x{d}  {d:.1} fps  {d:.1} ms average  {d:.1} ms longest  tick {d}  {d}x  {s}\n", .{
+        print("[frames] {s} {d}x{d}  {d:.1} fps  {d:.1} ms average  {d:.1} ms longest  tick {d}  {d}x  {s}  model_triangles={d} model_calls={d}\n", .{
             if (settings.custom) "Custom" else @import("../ui/management/preferences.zig").presets[settings.quality],
             scene.renderer.width,
             scene.renderer.height,
@@ -77,12 +84,16 @@ pub const Console = struct {
             w.time.tick,
             if (w.time.paused) 0 else w.time.speed,
             @tagName(w.owner.mode),
+            self.model_triangles / self.frames,
+            self.model_calls / self.frames,
         });
         if (self.last_tick != w.time.tick) self.herd(w);
         self.interval = 10 * second;
         self.elapsed = 0;
         self.slowest = 0;
         self.frames = 0;
+        self.model_triangles = 0;
+        self.model_calls = 0;
     }
 
     // The longest active wait by a fence is much more useful than a
