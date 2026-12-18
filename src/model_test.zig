@@ -176,6 +176,20 @@ test "both owner outfits have articulated walking, crouching, crawling, sitting 
         try t.expect(surface.albedo != null and surface.orm != null and surface.normal != null);
         var palette: [data.max_bones]data.Mat4 = undefined;
         const skin = palette[0..model.bones.len];
+        // Idle free look turns the head while retaining the feet and sling.
+        const idle = @import("game/player/owner.zig").State{ .mode = .foot };
+        var resting = owner.State{};
+        _ = rig.sample(&resting, &idle, @splat(0), 0, 0, .{}, null, skin);
+        var looking = resting;
+        const front = rig.sample(&resting, &idle, @splat(0), 0, 0.25, .{}, null, skin);
+        const head = skin[rig.index.get(.Head)];
+        const foot = skin[rig.index.get(.foot_l)];
+        const side = rig.sample(&looking, &idle, @splat(0), 0.8, 0.25, .{}, null, skin);
+        try t.expect(looking.glance > 0.4 and looking.heading == 0);
+        try t.expect(!std.meta.eql(head, skin[rig.index.get(.Head)]));
+        try t.expectEqual(foot, skin[rig.index.get(.foot_l)]);
+        try t.expectEqualDeep(front.back, side.back);
+
         for ([_]@import("game/player/owner.zig").State{
             .{ .mode = .foot },
             .{ .mode = .foot, .speed = 1.6 },

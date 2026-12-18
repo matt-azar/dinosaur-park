@@ -44,7 +44,9 @@ const Contact = struct {
         }
         const fl, const fr, const bl, const br = heights;
         return .{
-            .rise = std.math.clamp((fl + fr + bl + br) * 0.25 - e.y, -0.15, 0.2),
+            // A crest can be much higher than both axles. Limit only
+            // discontinuities steeper than the bank the chassis can follow.
+            .rise = std.math.clamp((fl + fr + bl + br) * 0.25 - e.y, -wheelbase * 0.25, wheelbase * 0.25),
             .pitch = std.math.atan2((bl + br) - (fl + fr), 2 * wheelbase),
             .roll = std.math.atan2((fr + br) - (fl + bl), 2 * track),
         };
@@ -72,10 +74,13 @@ pub const Suspension = struct {
             pitch += (@sin(travelled * 1.9) + 0.6 * @sin(travelled * 4.3 + 1)) * rough;
             roll += (@sin(travelled * 1.3 + 2) + 0.6 * @sin(travelled * 3.7)) * rough;
         }
+        // Pose.current already interpolates world elevation between
+        // ticks. Filtering the difference from center height a second
+        // time lifts all four wheels as the center crosses a ridge.
+        self.rise = contact.rise;
         for (0..steps) |_| {
             self.pitch.approach(pitch, 0.42);
             self.roll.approach(roll, 0.28);
-            self.rise += (contact.rise - self.rise) * 0.25;
         }
     }
 };
@@ -110,4 +115,74 @@ test "vehicle springs follow a banked road and lean under braking and turning" {
     springs = .{};
     springs.settle(&e, 0, 0.04, 10, -0.4, 0, 4);
     try t.expectEqual(Suspension{}, springs);
+}
+
+test "drive parity four tire heights, braking dive and spring rebound over a side sloped crest" {
+    const t = std.testing;
+    defer park.world.shutdown();
+    const m = &park.world.get().map;
+    const n = 16;
+    const cells: [n * n]u8 = @splat(0);
+    const road: [n * n]u8 = @splat(1);
+    const deck: [n * n]f32 = @splat(0);
+    var hill: [(n + 1) * (n + 1)]f32 = undefined;
+    for (&hill, 0..) |*h, i| {
+        const x = @as(f32, @floatFromInt(i % (n + 1))) - 8;
+        const z = @as(f32, @floatFromInt(i / (n + 1))) - 8;
+        h.* = 10 + 0.24 * x - 0.40 * @abs(z);
+    }
+    var heights = park.storage.host.PackedFloat32Array.fromSlice(&hill);
+    defer heights.deinit();
+    try t.expect(m.setHeights(&heights, n, 2));
+    try t.expect(m.setCells(n, &cells, &cells, &road, &cells, &cells, &cells, &cells, &cells, &cells, &deck));
+    // tools/comparison/drive.gd samples [chassis height, pitch, roll]
+    // every 200 ms, for a whole simulation step and for each substep.
+    const poses = [2][10][3]f64{
+        .{
+            .{ 9.3599997, -0.1592048, 0.0963229 },
+            .{ 9.6800003, -0.2150706, 0.1301232 },
+            .{ 9.6999998, -0.1043560, 0.1213784 },
+            .{ 9.6999998, 0.1695972, 0.0761022 },
+            .{ 9.5199995, 0.2957443, 0.0756258 },
+            .{ 9.3999996, 0.2812585, 0.0967106 },
+            .{ 9.3599997, 0.2702706, 0.1136822 },
+            .{ 9.3599997, 0.2111429, 0.1208321 },
+            .{ 9.3599997, 0.1908731, 0.1199241 },
+            .{ 9.3599997, 0.1962373, 0.1193020 },
+        },
+        .{
+            .{ 9.3599997, -0.1592048, 0.0963229 },
+            .{ 9.6800003, -0.2150706, 0.1301232 },
+            .{ 9.6999998, -0.1265839, 0.1213784 },
+            .{ 9.6999998, 0.1443581, 0.0744576 },
+            .{ 9.5199995, 0.2928948, 0.0735284 },
+            .{ 9.3999996, 0.2835023, 0.0947615 },
+            .{ 9.3599997, 0.2705037, 0.1117718 },
+            .{ 9.3599997, 0.2109436, 0.1205529 },
+            .{ 9.3599997, 0.1908542, 0.1200944 },
+            .{ 9.3599997, 0.1962550, 0.1193252 },
+        },
+    };
+    for ([_]usize{ 15, 60 }, poses) |fps, series| {
+        var e = Entity{ .x = 16, .role = .maintenance };
+        var springs = Suspension{};
+        var previous: f64 = 8;
+        for (1..2 * fps + 1) |tick| {
+            const hz: f64 = @floatFromInt(fps);
+            const seconds = @as(f64, @floatFromInt(tick)) / hz;
+            const brake = std.math.clamp(seconds - 0.6, 0.0, 0.8);
+            const speed = 8 - 10 * brake;
+            const turn = if (brake > 0) 0.65 / hz else 0;
+            e.z = 16 + 8 * @min(seconds - 0.6, 0.8) - 5 * brake * brake;
+            e.y = m.roadY(e.x, e.z);
+            springs.settle(&e, 0, turn, speed, speed - previous, 0, @intCast(60 / fps));
+            previous = speed;
+            if (tick * 5 % fps != 0) continue;
+            const elevation, const pitch, const roll = series[tick * 5 / fps - 1];
+            errdefer std.debug.print("At {d} Hz after {d} steps\n", .{ fps, tick });
+            try t.expectApproxEqAbs(elevation, e.y + springs.rise, 0.0001);
+            try t.expectApproxEqAbs(pitch, springs.pitch.angle, 0.0001);
+            try t.expectApproxEqAbs(roll, springs.roll.angle, 0.0001);
+        }
+    }
 }

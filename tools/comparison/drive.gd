@@ -176,6 +176,13 @@
 	jeep.drive.speed = 1.0
 	print("DRIVE safari moving ",OwnerJobs.action(jeep).get("prompt","none"))
 	jeep.riders.clear()
+	var spur: Array[Vector2i] = []
+	for i in 5:
+		spur.append(edge_cell + Vector2i.DOWN * (i + 1))
+	map.add_tracks(spur)
+	var retrace := map.tour_route(edge_cell)
+	map.remove_track(edge_cell)
+	print("DRIVE safari interrupted line ",retrace.size()," retraces ",retrace.size() > 3 and retrace[1] == retrace[-2]," missing station ",map.tour_route(edge_cell).size())
 	jeep.drive.speed = 0.0
 	jeep.home = null
 	jeep.kind = "ranger"
@@ -214,6 +221,19 @@
 	heli.sling = null
 	loose.position = base + Vector3(6,0,0)
 	print("DRIVE ranger load=",OwnerJobs.action(jeep).get("prompt","none"))
+	Jobs.pick_up(loose,jeep)
+	print("DRIVE jeep cargo carried=",loose.carried," visible=",loose.visible," passenger=",jeep.carrying == loose)
+	Jobs.set_down(loose,map.world_to_cell(base),jeep,true)
+	Jobs.pick_up(loose,heli)
+	print("DRIVE air cargo carried=",loose.carried," visible=",loose.visible," passenger=",heli.sling == loose)
+	heli.position = target.center() + Vector3(0,27,0)
+	Game.medical.helis.append(heli)
+	var sight := heli.position + Vector3(0,1.5,0)
+	var eye := sight + Vector3(45,52,-37)
+	print("DRIVE air pick above roof=",build_tool.pick_at(eye,eye.direction_to(sight)) == heli," across sky=",build_tool.pick_at(sight + Vector3.LEFT * 82,Vector3.RIGHT) == heli)
+	Game.medical.helis.erase(heli)
+	Jobs.set_down(loose,map.world_to_cell(base),heli,true)
+	print("DRIVE landed carried=",loose.carried," visible=",loose.visible)
 	jeep.kind = "maintenance"
 	jeep.position = target.center()
 	target.broken = true
@@ -225,6 +245,35 @@
 		jeep.position = map.edge_midpoint(seam) + Vector3(reach,0,0)
 		print("DRIVE maintenance fence=",reach," ",OwnerJobs.action(jeep).get("prompt","none"))
 	map.damaged.erase(seam)
+	# Use a separate 16 m strip. All four tires cross a 20 percent
+	# crest pitched sideways by 12 percent. Brake on the downhill side.
+	var rim := _dry_spot(-5, 6, -5, 6, 1.5)
+	for z in range(-4, 5):
+		for x in range(-4, 5):
+			terrain.heights[terrain._vi(rim.x + x, rim.y + z)] = 10.0 + 0.24 * x - 0.40 * absi(z)
+			map.road[map.idx(rim.x + x, rim.y + z)] = 1
+	terrain._after_edit(rim.x - 4, rim.y - 4, rim.x + 4, rim.y + 4)
+	map.touch()
+	jeep.drive.wheelbase = jeep._wheelbase()
+	jeep.drive.track = jeep._track()
+	for fps: int in [15, 60]:
+		jeep._heading = 0.0
+		jeep._speed_prev = 8.0
+		jeep._pitch = 0.0
+		jeep._roll = 0.0
+		jeep._pitch_v = 0.0
+		jeep._roll_v = 0.0
+		var poses := []
+		for frame in range(1, 2 * fps + 1):
+			var sec := float(frame) / fps
+			var brake := clampf(sec - 0.6, 0.0, 0.8)
+			jeep._speed = 8.0 - 10.0 * brake
+			jeep._yaw_rate = 0.65 if brake > 0 else 0.0
+			jeep.position = Vector3(rim.x * Game.CELL, 10.0, rim.y * Game.CELL + 8.0 * minf(sec - 0.6, 0.8) - 5.0 * brake * brake)
+			jeep._settle(1.0 / fps)
+			if frame * 5 % fps == 0:
+				poses.append([jeep.position.y,jeep._pitch,jeep._roll])
+		print("DRIVE bank ",fps," ",poses)
 	jeep.drive.retire()
 	jeep.free()
 	Game.security.scenes.clear()

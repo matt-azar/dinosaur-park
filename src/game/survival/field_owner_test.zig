@@ -318,3 +318,86 @@ test "field parity crawling soils clothing, shallow water adds mud and swimming 
         }
     }
 }
+
+test "field parity climbing owner changes stance while moving and fires from the same sight line" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    const p = &s.owner;
+    // Select a dry triangle that keeps a constant uphill grade through
+    // all three short steps and their 60 cm look-ahead probes.
+    search: for (3..125) |x| {
+        for (3..125) |z| {
+            if (m.isWater(@intCast(x), @intCast(z)) or m.isBuilt(@intCast(x), @intCast(z))) continue;
+            const site = m.cellCenter(@intCast(x), @intCast(z));
+            const rise = m.groundY(site.x, site.z + 0.6) - m.groundY(site.x, site.z);
+            if (rise < 0.25 or rise > 0.44) continue;
+            const clear = terrain.walk(&s, .{ .x = site.x, .z = site.z }, 0, 0.5, false);
+            if (clear.x != site.x or clear.z <= site.z + 0.20) continue;
+            try owner.place(&s, site.x, site.z, 0);
+            if (p.x == site.x and p.z == site.z) break :search;
+        }
+    } else return error.NoSlope;
+    s.time.pause();
+    p.first = true;
+    var camera = rig();
+    var controls = walk.Controls{};
+    for ([_]owner.Stance{ .stand, .crouch, .prone }, [_]f64{ 1.6, 1.1, 0.45 }, [_]f64{ 1.65, 1.05, 0.38 }, 0..) |stance, speed, height, n| {
+        const before = p.z;
+        const grade = (m.groundY(p.x, p.z + 0.6) - m.groundY(p.x, p.z)) / 0.6;
+        try owner.steer(&s, .{ .forward = 1, .stance = stance, .running = false, .pitch = 0.6, .jump = stance != .stand });
+        try owner.advance(&s, 1);
+        try t.expectEqual(stance, p.stance);
+        try eq(0, p.jump);
+        try eq(speed / HZ / (1 + 2.2 * (grade - 0.2)), p.z - before);
+        try eq(p.y, m.groundY(p.x, p.z));
+        // A paused frame can clear the sub-tick remainder.
+        s.time.phase = std.time.ns_per_s - 1;
+        controls.orient(&s, &camera);
+        try eq(p.y + height, camera.target[1]);
+        const ray = target.Line.from(p, 0, 0);
+        inline for (0..3) |axis| try eq(ray.origin[axis], camera.target[axis]);
+        if (stance == .prone) try t.expect(ray.origin[2] - p.z < 1.3);
+        try s.submit(.{ .survival = .{ .fire = .eye } });
+        try t.expectEqual(4 - n, s.survival.gear.loaded);
+        try s.playerFrame(1_150_000_000);
+    }
+}
+
+test "field parity the owner cannot squeeze a closed gap between a building corner and a giant tree in Summit Run" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    try s.submit(.{ .edit = &.{.{ .tool = .giant_tree, .x = 64, .z = 10 }} });
+    const m = &park.world.get().map;
+    const tree = for (s.scenery.rows) |row| {
+        const c = m.cellOf(row.x, row.z);
+        if (c.x == 64 and c.z == 10 and row.kind == .giant) break row;
+    } else return error.NoTree;
+    const sign: f64 = if (tree.x < 129) -1 else 1;
+    const wall: f64 = if (sign < 0) 128 else 130;
+    const at: i32 = if (sign < 0) 63 else 65;
+    _ = m.setCell(10 * 128 + at, park.map.BUILT, 0, 0, 0, false);
+    for ([_]bool{ false, true }) |summit| {
+        s.scenario.id = if (summit) .summit else .none;
+        s.progress.mode = if (summit) .mission else .reserve;
+        var here = terrain.Position{ .x = wall - sign * 0.02, .z = tree.z - 1.6 };
+        for (0..60) |_| {
+            here = terrain.walk(&s, here, 0, 0.10, summit);
+            const c = m.cellOf(here.x, here.z);
+            try t.expect(!m.isBuilt(c.x, c.z));
+            try t.expect(std.math.hypot(here.x - tree.x, here.z - tree.z) >= 1.0999);
+        }
+        try t.expect(here.z < tree.z and here.z > tree.z - 1.6);
+        // The path remains passable around the opposite side.
+        for (0..18) |_| here = terrain.walk(&s, here, 0, -0.1, summit);
+        for (0..27) |_| here = terrain.walk(&s, here, -sign * 0.1, 0, summit);
+        for (0..45) |_| here = terrain.walk(&s, here, 0, 0.1, summit);
+        try t.expect(here.z > tree.z + 1);
+    }
+}
