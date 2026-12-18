@@ -100,6 +100,39 @@ pub const Footing = struct {
         return row != 0 and s.scenery.rows[row - 1].kind == .rock;
     }
 
+    /// First trunk intersecting a short axe stroke. Use the same tree
+    /// positions and radii as the vehicle sweep, including off-centre trees.
+    pub fn bladeTrunk(self: *Footing, s: *const Sim, start: [3]f64, span: [3]f64) ?f64 {
+        const m = &park.world.get().map;
+        const at = m.cellOf(start[0], start[2]);
+        self.fill(m, s, at);
+        const run = span[0] * span[0] + span[2] * span[2];
+        const length = @sqrt(run + span[1] * span[1]);
+        var best: ?f64 = null;
+        for (0..5) |j| for (0..5) |i| {
+            const cx = at.x + @as(i64, @intCast(i)) - 2;
+            const cz = at.z + @as(i64, @intCast(j)) - 2;
+            if (!m.inBounds(cx, cz)) continue;
+            const id = self.rows[self.index(cx, cz)];
+            if (id == 0) continue;
+            const tree = s.scenery.rows[id - 1];
+            if (tree.kind == .rock) continue;
+            const x = start[0] - tree.x;
+            const z = start[2] - tree.z;
+            const radius: f64 = if (tree.kind == .giant) 0.95 else 0.32;
+            const offset = x * x + z * z - radius * radius;
+            const along = x * span[0] + z * span[2];
+            const disc = along * along - run * offset;
+            if (disc < 0 or (run < 1e-12 and offset > 0)) continue;
+            const t = if (offset <= 0) 0 else (-along - @sqrt(disc)) / run;
+            if (t < 0 or t > 1) continue;
+            const y = start[1] + span[1] * t;
+            if (y < tree.y or y > tree.y + tree.height) continue;
+            best = @min(best orelse length, t * length);
+        };
+        return best;
+    }
+
     // The reserve truck stops at the visible trunk or boulder, which can
     // be offset from the cell centre. Small loose stones are passable.
     pub fn truckClear(self: *Footing, s: *const Sim, from: Position, x: f64, z: f64, sn: f64, cs: f64, half: f64) bool {

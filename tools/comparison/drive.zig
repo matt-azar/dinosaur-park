@@ -1,6 +1,7 @@
 //! Build with tools/comparison/probe.py and pass an empty output directory.
 //! Each checkpoint queues a repeatable scan of the driver's windows.
 //! Optional --grade stages two trucks for a downhill shot after 15 ticks.
+//! --play starts outside each normal berth and saves checkpoints without queued inputs.
 //! --rides boards crew seats and the balloon and backs a jeep out of its bay.
 //! Capture at 0, 2, 4, 6, 8 and 10 ticks for the complete passenger scan.
 const std = @import("std");
@@ -291,10 +292,18 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const grade = args.len == 3 and std.mem.eql(u8, args[2], "--grade");
     const rides = args.len == 3 and std.mem.eql(u8, args[2], "--rides");
-    if (args.len != 2 and !grade and !rides) return error.ExpectedOutputDirectory;
+    const play = args.len == 3 and std.mem.eql(u8, args[2], "--play");
+    if (args.len != 2 and !grade and !rides and !play) return error.ExpectedOutputDirectory;
     const a = init.gpa;
     var data = try @import("src/integration/catalog.zig").Catalog.defaults(a);
     defer data.deinit();
+    if (play) {
+        const snapshot = try start(a, &data);
+        defer a.free(snapshot);
+        for ([_]Role{ .maintenance, .ranger, .helicopter, .tour, .bus, .medic, .security }) |role| try yard(a, init.io, snapshot, args[1], role);
+        std.debug.print("DRIVE YARD PASS\n", .{});
+        return;
+    }
     if (rides) {
         const snapshot = try start(a, &data);
         defer a.free(snapshot);
@@ -314,4 +323,84 @@ pub fn main(init: std.process.Init) !void {
         try fleet(a, init.io, bytes, args[1], role, grade);
         try check(a, init.io, args[1], @tagName(role), grade);
     }
+}
+
+// Native input and audio checkpoints have no queued camera commands.
+fn ready(s: *Sim, io: std.Io, dir: []const u8, mode: []const u8, role: Role) !void {
+    var buf: [4096]u8 = undefined;
+    const path = try std.fmt.bufPrint(&buf, "{s}/{s}-{s}.save", .{ dir, mode, @tagName(role) });
+    const p = &s.owner;
+    s.events.clear();
+    try s.saveTo(s.allocator, io, path);
+    std.debug.print("DRIVE INPUT {s} {s} at {d} xyz={d:.2},{d:.2},{d:.2} heading={d:.3} speed={d:.3}\n", .{ mode, @tagName(role), s.time.tick, p.x, p.y, p.z, p.yaw, p.velocity });
+}
+
+fn wheelInput(s: *Sim, forward: f64, side: f64, ticks: u16) !void {
+    try owner.steer(s, .{ .forward = forward, .side = side, .yaw = s.owner.yaw, .pitch = s.owner.pitch, .ticks = ticks });
+    for (0..ticks) |_| try s.step();
+}
+
+fn yard(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, role: Role) !void {
+    const manual = @import("src/game/vehicles/vehicle_manual.zig");
+    const ride = @import("src/game/player/owner_ride.zig");
+    defer park.world.shutdown();
+    const state = try Capture.parse(bytes);
+    try sim.loadMap(state, a);
+    var s = try Sim.init(state, a);
+    defer s.deinit();
+    const p = &s.owner;
+    errdefer std.debug.print("DRIVE failed {s} {s} at tick {d} xyz {d:.1},{d:.1},{d:.1}\n", .{ @tagName(role), @tagName(p.mode), s.time.tick, p.x, p.y, p.z });
+    for (s.ops.actors.items) |*actor| {
+        if (actor.duty.post.role != role) continue;
+        const h = actor.duty.person;
+        if (!manual.canTake(&s, h)) continue;
+        const e = s.population.?.registry.read(h).?;
+        const heading = ride.yaw(&s, h, e);
+        // Walk up to the original vehicle without moving it to a test pad.
+        var at_door = false;
+        for ([_]f64{ 2.2, 3.8, 5.0, 6.2 }) |range| {
+            for (0..16) |q| {
+                const angle = heading + @as(f64, @floatFromInt(q)) * std.math.pi / 8.0;
+                const x = e.x - @sin(angle) * range;
+                const z = e.z - @cos(angle) * range;
+                owner.place(&s, x, z, angle) catch continue;
+                const near = ride.nearby(&s) orelse continue;
+                if (near.h.eql(h)) {
+                    at_door = true;
+                    break;
+                }
+            }
+            if (at_door) break;
+        }
+        if (!at_door) continue;
+        p.first = true;
+        try ready(&s, io, dir, "walk", role);
+        try s.submit(.{ .owner = .{ .take = h } });
+        if (@abs(park.map.wrapPi(p.yaw - p.driver_yaw)) > 0.0001) return error.BadHeading;
+        try ready(&s, io, dir, "parked", role);
+        try s.submit(.{ .owner = .view });
+        if (p.first) return error.NoChase;
+        try s.submit(.{ .owner = .view });
+        if (!p.first) return error.NoCab;
+        if (role == .helicopter) {
+            try owner.steer(&s, .{ .lift = 1, .yaw = p.yaw, .ticks = 90 });
+            for (0..90) |_| try s.step();
+            try ready(&s, io, dir, "airborne", role);
+        }
+        if (role == .maintenance or role == .ranger) {
+            const begin = p.travelled;
+            try wheelInput(&s, -1, 0, 30);
+            if (p.velocity >= -1 or p.travelled - begin < 1) return error.StuckInBay;
+            try ready(&s, io, dir, "reverse", role);
+            try wheelInput(&s, 0, 0, 90);
+            try ready(&s, io, dir, "stopped", role);
+            try s.submit(.{ .owner = .use });
+            if (p.mode != .foot) return error.FailedExit;
+            try ready(&s, io, dir, "outside", role);
+            try s.submit(.{ .owner = .{ .take = h } });
+            if (p.mode != .drive) return error.FailedReentry;
+        }
+        return;
+    }
+    return error.NoAvailableCrew;
 }

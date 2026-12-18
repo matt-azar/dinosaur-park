@@ -116,7 +116,8 @@ fn nearest(s: *Sim, probes: []const Probe, spread: f64) Pick {
             const young = b.kernel.tune.Stock_YOUNG_SIZE;
             const size = young + (1 - young) * a.growth;
             const torso = Vec{ a.x, a.y + 0.4 * size, a.z };
-            if (bladeBlock(s, probe.line.origin, torso) != null) continue;
+            const span = torso - probe.line.origin;
+            if (dot(span, span) > axe_reach * axe_reach or bladeBlock(s, probe.line.origin, torso) != null) continue;
         }
         pick = stock;
     }
@@ -135,15 +136,19 @@ pub fn strike(s: *Sim, line: Line, reach: f64, tool: Tool, e: *Event) ?f64 {
     return p.distance;
 }
 
-// Stop the blade at a closed fence, building, or the ground. In particular,
+const axe_reach: f64 = 2.4;
+
+// Stop the blade at a trunk, closed fence, building or the ground. In particular,
 // chopping a pen should never kill a goat behind the section being removed.
-fn bladeBlock(s: *const Sim, origin: Vec, end: Vec) ?f64 {
+fn bladeBlock(s: *Sim, origin: Vec, end: Vec) ?f64 {
     const m = &park.world.get().map;
     var from = m.cellOf(origin[0], origin[2]);
     const span = end - origin;
     const length = @sqrt(dot(span, span));
+    const trunk = s.footing.bladeTrunk(s, origin, span);
     var t: f64 = 0;
     while (true) : (t = @min(t + 0.05, length)) {
+        if (trunk) |d| if (t >= d) return d;
         // Include the exact endpoint, even a fraction past the edge.
         const at = if (t >= length) end else origin + times(span, t / length);
         const c = m.cellOf(at[0], at[2]);
@@ -157,9 +162,8 @@ fn bladeBlock(s: *const Sim, origin: Vec, end: Vec) ?f64 {
     }
 }
 
-fn bladeProbe(s: *const Sim, line: Line) Probe {
-    const reach = 2.4;
-    return .{ .line = line, .limit = bladeBlock(s, line.origin, line.at(reach)) orelse reach, .blade = true };
+fn bladeProbe(s: *Sim, line: Line) Probe {
+    return .{ .line = line, .limit = bladeBlock(s, line.origin, line.at(axe_reach)) orelse axe_reach, .blade = true };
 }
 
 /// The axe sweeps from eye level past the shoulder and down. Keep the

@@ -292,3 +292,77 @@ test "field parity lookout climb protects the owner, permits a shot at the rail 
     try t.expect(p.exposed() and p.mode == .foot and !gear.lookout(&s));
     try t.expect(std.math.hypot(start[0] - p.x, start[2] - p.z) < 4);
 }
+
+test "field parity an opening camp gate passes the owner and holds back a following predator" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    for ([_]bool{ true, false }) |gated| {
+        try crossing(bytes, gated);
+    }
+}
+
+fn crossing(bytes: []const u8, gated: bool) !void {
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    try startLane(&s);
+    s.survival.life.pack.wood = 36;
+    s.progress.mode = .sandbox;
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .fence, .x = 59, .z = 10, .axis = .z, .length = 6 },
+        .{ .tool = .fence, .x = 70, .z = 10, .axis = .z, .length = 6 },
+        .{ .tool = .fence, .x = 59, .z = 16, .axis = .x, .length = 11 },
+    } });
+    s.progress.mode = .reserve;
+    for (59..70) |x| {
+        try field.place(&s, @intCast(x), 9, 0);
+        try s.submit(.{ .survival = .{ .build = .fence } });
+    }
+    try startLane(&s);
+    try s.submit(.{ .survival = .{ .build = .gate } });
+    const p = &s.owner;
+    if (!gated) {
+        for (0..2) |_| {
+            try s.submit(.{ .survival = .harvest });
+            try s.playerFrame(720_000_000);
+        }
+        try t.expectEqual(park.map.FENCE_NONE, park.world.get().map.fenceBetween(64, 9, 64, 10));
+    }
+    for (0..26) |_| try s.step();
+    try owner.steer(&s, .{ .forward = 1, .running = false, .ticks = 18 });
+    for (0..18) |_| try s.step();
+    try t.expect(p.z > 20 and p.z < 22);
+    if (gated) try t.expectEqual(1, s.gates.amount(64, 10, false));
+    const h = try @import("../dinosaurs/hatch.zig").founder(&s.population.?, s.catalog.?.data(), .{ .species = "deinonychus", .x = 64, .z = 7 }, true);
+    const b = &s.population.?.herd;
+    const predator = b.kernel.dinoRow(h.index);
+    predator.hunger = 0.6;
+    predator.growth = 1;
+    const start = predator.z;
+    const start_x = predator.x;
+    p.spared_until = 0;
+    p.pitch = 1.5;
+    try s.submit(.{ .survival = .{ .fire = .eye } });
+    try t.expectEqual(!gated, b.plans[h.index].wild.pursuit >= 0);
+    if (!gated) {
+        for (0..6 * HZ) |_| {
+            try s.step();
+            if (predator.z >= 20) return;
+        }
+        return error.DidNotCrossOpenGap;
+    }
+    var moved: f64 = 0;
+    errdefer std.debug.print("Gate at tick {d}: predator {d:.2},{d:.2}, owner {d:.2},{d:.2}, travelled {d:.2}\n", .{ s.time.tick, predator.x, predator.z, p.x, p.z, moved });
+    for (0..6 * HZ) |_| {
+        try s.step();
+        try t.expectEqual(1, s.gates.amount(64, 10, false));
+        try t.expect((predator.z < 20 or predator.z >= 32 or predator.x < 118 or predator.x >= 140) and p.z > 20);
+        moved = @max(moved, std.math.hypot(predator.x - start_x, predator.z - start));
+        try t.expect(!p.dead and p.health == 1);
+    }
+    // The closed perimeter hides the hunter's path to the owner. The
+    // same predator must pursue and enter after we dismantle the gate.
+    const map = &park.world.get().map;
+    try t.expect(map.regionOf(64, 9) != map.regionOf(64, 10));
+    try t.expect(predator.health > 0 and !predator.has(park.spatial.DEAD));
+}

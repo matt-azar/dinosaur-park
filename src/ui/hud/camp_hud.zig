@@ -50,6 +50,7 @@ pub const Compass = struct {
     mid: f32,
     width: f32,
     bearing: f32,
+    top: f32 = 10,
     labels: [8]struct { left: f32, right: f32 } = undefined,
     used: usize = 0,
     pub const span: f32 = pi * 2.0 / 3.0;
@@ -61,7 +62,7 @@ pub const Compass = struct {
         const off = @mod(heading - self.bearing + pi, 2 * pi) - pi;
         const x = self.mid + std.math.clamp(off / span, -0.5, 0.5) * self.width;
         const start = c.mesh.vertices.items.len;
-        try c.tri(.{ x, 40 }, .{ x - 5, 48 }, .{ x + 5, 48 }, color);
+        try c.tri(.{ x, self.top + 30 }, .{ x - 5, self.top + 38 }, .{ x + 5, self.top + 38 }, color);
         if (@abs(off) > 0.5 * span) {
             for (c.mesh.vertices.items[start..]) |*v| v.normal = .{ 0.5, 0, -1 };
             return;
@@ -76,12 +77,16 @@ pub const Compass = struct {
         for (self.labels[0..self.used]) |r| if (r.left < left + w and r.right > left) return;
         self.labels[self.used] = .{ .left = left, .right = left + w };
         self.used += 1;
-        try c.shade(left, 49, w, 19, 3, back, 0.64);
-        try label(c, left, 53, w, text, 10.5, color);
+        try c.shade(left, self.top + 39, w, 19, 3, back, 0.64);
+        try label(c, left, self.top + 43, w, text, 10.5, color);
     }
 };
 
 pub fn compass(c: Canvas, yaw: f64, min_left: f32, max_right: f32) !?Compass {
+    return compassAt(c, yaw, min_left, max_right, 10);
+}
+
+fn compassAt(c: Canvas, yaw: f64, min_left: f32, max_right: f32, top: f32) !?Compass {
     const readout_width = 48;
     const gap = 4;
     const total = @min(420 + gap + readout_width, max_right - min_left);
@@ -90,11 +95,11 @@ pub fn compass(c: Canvas, yaw: f64, min_left: f32, max_right: f32) !?Compass {
     // the scale and should only displace it when space runs out.
     const origin = std.math.clamp((c.width - (total - gap - readout_width)) / 2, min_left, max_right - total);
     var parts: [2]Rect = undefined;
-    clay.row(.{ .x = origin, .y = 10, .w = total, .h = 28 }, gap, &.{ 0, readout_width }, &parts);
+    clay.row(.{ .x = origin, .y = top, .w = total, .h = 28 }, gap, &.{ 0, readout_width }, &parts);
     const x = parts[0].x;
     const width = parts[0].w;
     const bearing = @mod(-@as(f32, @floatCast(yaw)), 2 * pi);
-    const strip = Compass{ .mid = x + width / 2, .width = width, .bearing = bearing };
+    const strip = Compass{ .mid = x + width / 2, .width = width, .bearing = bearing, .top = top };
     try plate(c, x, parts[0].y, width, parts[0].h);
     const names = [_]Text{ "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
     for (0..24) |k| {
@@ -106,13 +111,13 @@ pub fn compass(c: Canvas, yaw: f64, min_left: f32, max_right: f32) !?Compass {
             const title = names[k / 3];
             const size: f32 = if (k % 6 == 0) 12 else 10.5;
             if (@abs(offset) + c.bodyWidth(title, size) / 2 + 1 < width / 2) {
-                try label(c, u - 18, 18, 36, title, size, if (k == 0) gold else ink);
+                try label(c, u - 18, top + 8, 36, title, size, if (k == 0) gold else ink);
                 continue;
             }
         }
-        try c.rect(u, 29, 1, 5, dim);
+        try c.rect(u, top + 19, 1, 5, dim);
     }
-    try c.rect(strip.mid - 1, 8, 2, 6, gold);
+    try c.rect(strip.mid - 1, top - 2, 2, 6, gold);
     const readout = parts[1];
     try plate(c, readout.x, readout.y, readout.w, readout.h);
     var number: [4]u8 = undefined;
@@ -122,12 +127,27 @@ pub fn compass(c: Canvas, yaw: f64, min_left: f32, max_right: f32) !?Compass {
     return strip;
 }
 
-pub fn direction(c: Canvas, s: *const Sim) !void {
-    // Ten pixel gutters to the reserve clock, speed controls and FPS counter.
+fn compassEnd(c: Canvas) f32 {
     const fps: f32 = if (c.ui.settings.stats and c.ui.fps != 0) 80 else 0;
+    return c.width - 184 - fps;
+}
+
+pub fn secondRow(c: Canvas) bool {
+    return compassEnd(c) - 410 < 220;
+}
+
+fn reserveCompass(c: Canvas, yaw: f64) !?Compass {
+    if (!secondRow(c)) return compass(c, yaw, 410, compassEnd(c));
+    // The upper row belongs to the clock and speed controls. The lower
+    // left corner on a short screen is also used by condition warnings.
+    return compassAt(c, yaw, if (c.height < 460) 260 else 12, c.width - 12, 64);
+}
+
+pub fn direction(c: Canvas, s: *const Sim) !void {
+    if (c.ui.panel == .inventory or s.survival.outpost.card != null) return;
     const p = &s.owner;
-    var strip = try compass(c, p.yaw, 410, c.width - 184 - fps) orelse return;
-    if (c.ui.panel != .inventory) try @import("../../presentation/survival_outpost.zig").bearing(c, s, &strip);
+    var strip = try reserveCompass(c, p.yaw) orelse return;
+    try @import("../../presentation/survival_outpost.zig").bearing(c, s, &strip);
     if (s.survival.drop) |drop| try strip.mark(c, drop.x - p.x, drop.z - p.z, "Your pack", 0x99f2ff, false);
     const wind = @import("../../game/dinosaurs/hunting_owner.zig").wind(s);
     try strip.mark(c, wind.x, wind.z, "Scent", 0xbfe0ff, true);
@@ -210,6 +230,39 @@ test "Clay reserve meters show full 100 at both font faces and keep the maximum 
             try t.expect(cells[1].w > 95);
             try t.expect(cells[1].x + cells[1].w < cells[2].x);
             try t.expect(cells[2].x + cells[2].w <= panel.x + panel.w);
+        }
+    }
+}
+
+test "Clay reserve compass keeps the pack, camp, scent and relay visible without overlapping labels" {
+    const t = std.testing;
+    var ui = @import("hud.zig").Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    ui.fps = 60;
+    for ([_]bool{ true, false }) |stats| {
+        ui.settings.stats = stats;
+        for ([_]f32{ 640, 800, 960, 1280 }) |width| {
+            const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = width, .height = width * 9 / 16 };
+            mesh.clear();
+            var strip = (try reserveCompass(c, 0)) orelse return error.MissingCompass;
+            if (secondRow(c)) {
+                try t.expect(strip.top >= 62 and strip.top + 58 < 128);
+                if (c.height < 460) try t.expect(strip.mid - strip.width / 2 >= 260);
+            } else {
+                try t.expect(strip.top == 10 and strip.mid - strip.width / 2 >= 410);
+                try t.expect(strip.mid + strip.width / 2 + 52 <= compassEnd(c));
+            }
+            const start = mesh.vertices.items.len;
+            for ([_]Text{ "Your pack", "Radio relay", "Cabin", "Scent", "Fire", "Lookout", "Fire", "Fire" }, 0..) |name, i| {
+                const angle: f64 = if (i < 4) 0 else (@as(f64, @floatFromInt(i)) - 5.5) * 0.6;
+                try strip.mark(c, @sin(angle) * 60, @cos(angle) * 60, name, gold, i == 3);
+            }
+            try t.expect(mesh.vertices.items.len >= start + 8 * 3 and strip.used >= 1);
+            for (strip.labels[0..strip.used], 0..) |a, i| {
+                try t.expect(a.left >= strip.mid - strip.width / 2 - 0.01 and a.right <= strip.mid + strip.width / 2 + 0.01);
+                for (strip.labels[0..i]) |b| try t.expect(a.right <= b.left or a.left >= b.right);
+            }
         }
     }
 }

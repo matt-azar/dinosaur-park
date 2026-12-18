@@ -39,6 +39,7 @@ pub const Ui = struct {
     build: play.Build = .fence,
     locker: bool = false,
     scroll: f32 = 0,
+    reading: station.Reading = .{},
 };
 pub const Action = union(enum) {
     inventory,
@@ -263,6 +264,10 @@ fn belt(s: *const Sim) Belt {
 pub fn wheel(ui: *hud.Ui, s: *const Sim, y: f32) bool {
     if (!inHand(ui, s)) return false;
     const q = &ui.survival;
+    if (s.survival.outpost.card != null) {
+        q.reading.wheel(y);
+        return true;
+    }
     // Iron sights consume wheel input without changing the held tool.
     if (q.aiming) return true;
     const total = q.scroll + std.math.clamp(y, -16, 16);

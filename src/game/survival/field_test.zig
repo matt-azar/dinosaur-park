@@ -437,6 +437,7 @@ test {
     _ = @import("field_owner_test.zig");
     _ = @import("field_park_test.zig");
     _ = @import("field_weapons_test.zig");
+    _ = @import("field_contact_test.zig");
     _ = @import("field_camp_test.zig");
     _ = @import("field_outpost_test.zig");
 }
