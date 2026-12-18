@@ -55,7 +55,7 @@ fn stats(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue, bill: *const 
         const slots = chips(b, n);
         if (priced) {
             try chipAt(c, slots[0], "Sold today", try print(&buf, "{d}", .{today.customers}), ink);
-            try chipAt(c, slots[1], "Taken today", hud.dollars(&cash, @intCast(today.income)), ink);
+            try chipAt(c, slots[1], if (live(b)) "Takings" else "Taken today", hud.dollars(&cash, @intCast(today.income)), ink);
             try chipAt(c, slots[2], "Cost a day", hud.dollars(&cash, @intCast(daily)), ink);
             if (v.days[0]) |d| {
                 const profit = d.profit();
@@ -188,7 +188,13 @@ fn booksChart(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue, count: u
         try c.rect(left - 3, base - bars * f(row.cost) / f(high) - 1, bar + 6, 2, 0xfffbef);
         if (changed == day) try c.rect(x + 1, b.y + 2, 2, bars + 4, 0xc88b28);
         try c.centered(x, base + 4, slot, try print(&buf, "{d}", .{day}), 8, ink);
-        if (hover) dev.hint(c, try print(&buf, "Day {d}   Income ${d}   Cost ${d}   Profit ${d}   Sold {d}   Turned away {d}{s}", .{ day, row.total.income, row.cost, row.profit(), row.total.customers, row.total.refused, if (changed == day) @as(Text, "   Price changed") else "" }));
+        if (hover) {
+            var cash: [3][28]u8 = undefined;
+            dev.hint(c, try print(&buf, "Day {d}   Sold {d}   Turned away {d}{s}\nIncome {s}   Cost {s}   Profit {s}", .{
+                day,                                               row.total.customers,                       row.total.refused,                   if (changed == day) @as(Text, "   Price changed") else "",
+                hud.dollars(&cash[0], @intCast(row.total.income)), hud.dollars(&cash[1], @intCast(row.cost)), hud.dollars(&cash[2], row.profit()),
+            }));
+        }
     }
 }
 
@@ -285,7 +291,7 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
         if (can_move) try c.control(slots[0], moveLabel, .move, false) else try dev.disabled(c, slots[0].x, slots[0].y, slots[0].w, moveLabel, if (moving != null) "Step outside before moving this building." else "Not enough money to move this building.");
         if (remove) {
             const refund = money.refund(data, &s.buildings, e.id);
-            const label: Text = if (reserve or refund == 0) "Remove..." else try print(&buf, "Remove  +{s}...", .{hud.dollars(&cash, @intCast(refund))});
+            const label: Text = if (reserve or refund == 0) "Remove..." else try print(&buf, "Remove +{s}…", .{hud.dollars(&cash, @intCast(refund))});
             try c.control(slots[1], label, .remove, false);
         }
         return;
@@ -392,10 +398,43 @@ pub fn meter(c: Canvas, x: f32, y: f32, width: f32, label: Text, shown: Text, sh
     if (value > 0) try c.rect(x, y + 20, width * value, 5, @import("../hud/readout.zig").needColor(value));
 }
 
+fn buildingLayout(w: f32, h: f32, inset: f32, mapLeft: ?f32, above: f32) clay.Rect {
+    const width = @min(400, w - 32 - inset);
+    const beside = if (mapLeft) |left| above < 420 and left >= width + inset + 72 else false;
+    const right = if (beside) mapLeft.? else w;
+    return .{
+        .x = right - width - 10 - inset,
+        .y = 64,
+        .w = width,
+        .h = @min(570, if (beside) h - 134 else above),
+    };
+}
+
+test "short building inspectors keep the sales bars beside the map and clear of the dock" {
+    const t = std.testing;
+    for ([_]f32{ 600, 720, 800 }) |h| {
+        const panel = buildingLayout(960, h, 0, 720, h - 400);
+        try t.expect(panel.x + panel.w + 10 <= 720);
+        try t.expect(panel.h >= 420 and panel.h + panel.y <= h - 70);
+    }
+    const tall = buildingLayout(1600, 1080, 0, 1330, 640);
+    try t.expect(tall.x == 1190 and tall.h == 570);
+    const narrow = buildingLayout(640, 480, 0, 344, 168);
+    try t.expect(narrow.x > 0 and narrow.h == 168);
+    const hidden = buildingLayout(1280, 720, 0, null, 586);
+    try t.expect(hidden.x == 870 and hidden.h == 570);
+}
+
 fn liveBuilding(c: Canvas, s: *Sim, e: Entry, v: *const books.Venue, bill: *const payroll.Bill, expanded: bool) !void {
-    const width = @min(336, c.width - 32);
-    const x = c.width - width - 10;
-    const maxHeight = @min(570, @import("../hud/overlay.zig").inspectorHeight(c));
+    // Keep the full seven-day chart and the refund above the tools. Stay in
+    // the same column when the player expands the history or orders a repair.
+    const overlay = @import("../hud/overlay.zig");
+    const map = overlay.bounds(c, false);
+    const above = overlay.inspectorHeight(c);
+    const layout = buildingLayout(c.width, c.height, c.inset, if (c.ui.settings.minimap) map.left else null, above);
+    const width = layout.w;
+    const x = layout.x;
+    const maxHeight = layout.h;
     var contents = Body{ .c = c, .w = width - 16 };
     var footer = Body{ .c = c, .w = width - 16 };
     try content(&contents, s, e, v, bill, expanded, &footer);

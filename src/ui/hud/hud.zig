@@ -533,7 +533,12 @@ pub const Canvas = struct {
 
     pub fn wrap(c: Canvas, rest: *Text, w: f32, size: f32) Text {
         const s = rest.*;
-        var n = font.prefix(s, w, size, c.bodyFace()).text.len;
+        const line_end = std.mem.findScalar(u8, s, '\n') orelse s.len;
+        var n = font.prefix(s[0..line_end], w, size, c.bodyFace()).text.len;
+        if (n == line_end and n < s.len) {
+            rest.* = s[n + 1 ..];
+            return std.mem.trimEnd(u8, s[0..n], " \r");
+        }
         if (n < s.len and s[n] != ' ') {
             if (std.mem.lastIndexOfScalar(u8, s[0..n], ' ')) |space| n = space;
             // Always consume a code point, even in a sub-glyph column.
@@ -1409,4 +1414,10 @@ test "narrow fixed-size labels preserve UTF-8, full hover text and the editing t
     try t.expectEqualStrings("Été", c.wrap(&rest, c.bodyWidth("Été", 11), 11));
     try t.expectEqualStrings("É", c.wrap(&rest, 0, 11));
     try t.expectEqualStrings("té", rest);
+    rest = "Day 3  Sold 1\r\nIncome $60\n\nProfit -$240";
+    try t.expectEqualStrings("Day 3  Sold 1", c.wrap(&rest, 300, 10));
+    try t.expectEqualStrings("Income $60", c.wrap(&rest, 300, 10));
+    try t.expectEqualStrings("", c.wrap(&rest, 300, 10));
+    try t.expectEqualStrings("Profit -$240", c.wrap(&rest, 300, 10));
+    try t.expectEqualStrings("", rest);
 }
