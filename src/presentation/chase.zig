@@ -56,6 +56,47 @@ fn overBed(s: *const Sim, orbit: *Orbit, clearance: f32) bool {
     return true;
 }
 
+// Raise a chase view just enough to see the truck over a fence. Look up
+// the crossed edge, not the destination cell. The lens may be in clear
+// space well beyond the rails. The extra meter eases into the change
+// before the lens reaches the fence as the truck backs towards it.
+fn clearRails(m: *const park.map.Map, orbit: *Orbit) void {
+    const head = orbit.target;
+    const ray = geo.local(.{ 0, 0, 0 }, orbit.yaw, .{ 0, 0, 1 });
+    const span = orbit.distance * @cos(orbit.pitch);
+    const pitch = orbit.pitch;
+    const cell: f32 = @floatCast(m.cellSize());
+    inline for (.{ 0, 2 }) |axis| {
+        const dir = ray[axis];
+        if (@abs(dir) > 0.0001) {
+            const start: i64 = @intFromFloat(@floor(head[axis] / cell));
+            const sign: i64 = if (dir > 0) 1 else -1;
+            var edge = start + @as(i64, @intFromBool(dir > 0));
+            while (edge >= 0 and edge <= m.n) : (edge += sign) {
+                const reach = (@as(f32, @floatFromInt(edge)) * cell - head[axis]) / dir;
+                if (reach > span + 1) break;
+                const across = (head[2 - axis] + ray[2 - axis] * reach) / cell;
+                const row: i64 = @intFromFloat(@floor(across));
+                if (row < 0 or row >= m.n) continue;
+                const vertical = axis == 0;
+                const i: usize = @intCast(if (vertical) row * (m.n + 1) + edge else edge * m.n + row);
+                const kind = if (vertical) m.fence_v[i] else m.fence_h[i];
+                if (kind == park.map.FENCE_NONE or (if (vertical) m.open_v[i] else m.open_h[i]) != 0) continue;
+                // Panels follow their two corner heights, even over water.
+                const a = if (vertical) m.cornerHeight(edge, row) else m.cornerHeight(row, edge);
+                const b = if (vertical) m.cornerHeight(edge, row + 1) else m.cornerHeight(row + 1, edge);
+                const y = std.math.lerp(@max(a, m.water_level), @max(b, m.water_level), across - @floor(across));
+                // The two sets of posts rise 3.2 and 5.9 m respectively.
+                const height: f32 = if (kind == park.map.FENCE_HIGH) 5.9 else 3.2;
+                const rise = @as(f32, @floatCast(y)) + height + 0.55 - head[1];
+                const angle = @min(1.46, std.math.atan2(rise, @max(reach, 0.01)));
+                const t = std.math.clamp(span + 1 - reach, 0, 1);
+                orbit.pitch = @max(orbit.pitch, std.math.lerp(pitch, angle, t * t * (3 - 2 * t)));
+            }
+        }
+    }
+}
+
 pub fn follow(s: *const Sim, orbit: *Orbit, requested: f32, clearance: f32) void {
     if (s.owner.mode == .drive) {
         if (overBed(s, orbit, clearance)) return;
@@ -95,7 +136,9 @@ pub fn follow(s: *const Sim, orbit: *Orbit, requested: f32, clearance: f32) void
     // would put it below a ridge or inside a roof, raise the lens while
     // retaining its horizontal offset and the same vehicle pivot.
     orbit.distance = @max(orbit.distance, clearance);
-    const eye = geo.add(head, geo.mul(ray, orbit.distance));
+    if (p.mode == .drive and !m.isBuilt(start.x, start.z)) clearRails(m, orbit);
+    const raised = geo.local(.{ 0, 0, 0 }, orbit.yaw, .{ 0, @sin(orbit.pitch), @cos(orbit.pitch) });
+    const eye = geo.add(head, geo.mul(raised, orbit.distance));
     const cell = m.cellOf(eye[0], eye[2]);
     const ground = m.groundY(eye[0], eye[2]);
     const roof = if (m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) chase.roof(s, cell) else 0;

@@ -525,3 +525,50 @@ test "drive parity taking a truck in the road leaves both side glances free of i
         }
     }
 }
+
+test "drive parity the chase camera clears the exhibit beyond the ranger bay all the way out" {
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .grant = 100000 });
+    try s.submit(.{ .build = .{ .type = "helipad", .x = 45, .z = 6 } });
+    while (s.time.tick < 1200) try s.step();
+    const h = for (s.ops.actors.items) |actor| {
+        if (actor.duty.post.role == .ranger) break actor.duty.person;
+    } else return error.NoRanger;
+    try s.submit(.{ .owner = .{ .take = h } });
+    const p = &s.owner;
+    p.first = false;
+    try owner.steer(s, .{ .forward = -1, .yaw = p.driver_yaw, .pitch = -0.08, .ticks = 48 });
+    var controls = walk.Controls{};
+    var view = @import("../../presentation/rendering/camera.zig").Orbit{ .target = @splat(0), .distance = 25, .extent = 256 };
+    const m = &park.world.get().map;
+    const edge: f64 = 79 * m.cellSize();
+    var crossed: usize = 0;
+    var gate: ?i64 = null;
+    for (1..49) |step| {
+        try s.step();
+        controls.orient(s, &view);
+        const eye = view.camera(16.0 / 9.0).eye;
+        try t.expect(view.distance >= 3.9 and p.x > edge);
+        if (eye[0] > edge) continue;
+        // Intersect the rendered line with the actual east fence, not
+        // with the ground or a cell center half a panel away.
+        const ratio = (edge - view.target[0]) / (eye[0] - view.target[0]);
+        const y = view.target[1] + (eye[1] - view.target[1]) * ratio;
+        const z = view.target[2] + (eye[2] - view.target[2]) * ratio;
+        const row = m.cellOf(edge, z).z;
+        gate = row;
+        try t.expectEqual(park.map.FENCE_BASIC, m.fenceBetween(78, row, 79, row));
+        const height = y - m.heightAt(edge, z);
+        errdefer std.debug.print("Ranger departure tick {d}, sightline {d:.3} m above ground at fence\n", .{ step, height });
+        try t.expect(height >= 3.35);
+        crossed += 1;
+    }
+    try t.expect(crossed >= 9);
+    // The matching aperture lets the chase drop back to the player's angle.
+    const i: usize = @intCast(gate.? * (m.n + 1) + 79);
+    m.open_v[i] = 1;
+    controls.orient(s, &view);
+    try t.expectApproxEqAbs(-p.chasePitch(), @as(f64, view.pitch), 0.001);
+}
