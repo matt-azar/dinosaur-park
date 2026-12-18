@@ -181,7 +181,8 @@
     "src/presentation/chase.zig",
     "src/game/player/owner_chase.zig",
     "src/presentation/livestock.zig",
-    "tools/standalone/web/play.mjs"
+    "tools/standalone/web/play.mjs",
+    "src/import_park.zig"
   ],
   "risk": "graphics",
   "next": "Resolve remaining individual comparisons including inspection layout, rescue journeys, and field and browser saves. Finish twelve integrated playthroughs, review and rerun.",
