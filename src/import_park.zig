@@ -73,8 +73,27 @@ fn find(rows: anytype, id: Text) !usize {
     return error.UnknownIdentifier;
 }
 const Grid = @import("world/world_grid.zig").Grid;
+const imported_layers = [_]Text{
+    "path", "road",   "track",   "mid",  "tree", "bollard", "bridge",
+    "deck", "litter", "heights", "hp_h", "hp_v", "kind_h",  "kind_v",
+};
+comptime {
+    const world = @import("world/world.zig");
+    // Recompute water from heights, project buildings and start fresh grass.
+    const derived = [_]Text{ "water", "built", "cuts" };
+    var seen: [world.layer_names.len]bool = @splat(false);
+    for (imported_layers ++ derived) |name| {
+        const i = std.meta.fieldIndex(@TypeOf(world.layers), name) orelse @compileError("Unknown MAP1 layer: " ++ name);
+        if (seen[i]) @compileError("Duplicate MAP1 layer: " ++ name);
+        seen[i] = true;
+    }
+    for (seen, world.layer_names) |classified, name| {
+        if (!classified) @compileError("Missing MAP1 importer policy for " ++ name);
+    }
+}
+
 fn planes(g: *Grid, in: Input) !void {
-    inline for (.{ "path", "road", "track", "mid", "tree", "bollard", "bridge", "deck", "litter", "heights", "hp_h", "hp_v", "kind_h", "kind_v" }) |field| try decode(std.mem.sliceAsBytes(@field(g, field)), @field(in, field));
+    inline for (imported_layers) |field| try decode(std.mem.sliceAsBytes(@field(g, field)), @field(in, field));
     g.updateWater();
 }
 
@@ -170,8 +189,8 @@ fn terrain(s: *Simulation, in: Input) !void {
             }
             if (site.kind == .garage) site.story = station.garage_note;
             if (site.kind == .relay) site.story = station.relay_note;
-            if (site.kind.searchable() and next < station.garage_note) {
-                site.story = next;
+            if (site.kind.searchable() and next < station.ordinary_notes.len) {
+                site.story = station.ordinary_notes[next];
                 next += 1;
             }
         }
@@ -391,4 +410,34 @@ pub fn main(init: std.process.Init) !void {
         return;
     }
     try dir.writeFile(init.io, .{ .sub_path = args[2], .data = bytes, .flags = .{ .exclusive = true } });
+}
+
+test "offline planes require every array at its decoded size before a lot grows" {
+    const t = std.testing;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var catalog = try @import("integration/catalog.zig").Catalog.defaults(a);
+    defer catalog.deinit();
+    const data = catalog.data();
+    var lots = [_]layout.Lot{.{ .kind = "maintenance_small", .x = 3, .z = 3, .turn = 0 }};
+    var input = std.mem.zeroInit(Input, .{ .n = 8, .lots = &lots });
+    var grid = try Grid.init(a, input.n, data.settings.cell, data.settings.water_level);
+    defer grid.deinit();
+    const encoder = std.base64.standard.Encoder;
+    inline for (imported_layers) |name| {
+        const raw = std.mem.sliceAsBytes(@field(grid, name));
+        @field(input, name) = encoder.encode(try a.alloc(u8, encoder.calcSize(raw.len)), raw);
+    }
+    input.rock = input.path;
+    const heights = input.heights;
+    input.heights = "";
+    try t.expectError(error.InvalidPlane, grow(a, input, data));
+    input.heights = input.path;
+    try t.expectError(error.InvalidPlane, grow(a, input, data));
+    input.heights = heights;
+    try grow(a, input, data);
+    try t.expectEqualStrings("maintenance", lots[0].kind);
+    try t.expectEqual(2, lots[0].x);
+    try t.expectEqual(2, lots[0].z);
 }
