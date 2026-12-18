@@ -1,0 +1,19 @@
+{
+  "title": "Verify and tune maintenance truck pathfinding on mjapc",
+  "goal": "Integrate and verify request with item-142 implementation 0b54e3e4 on dev. Compare prior, exact and relaxed planning, headless and live. Keep vehicle and kernel ownership with items 142 and 145. Coordinate any small independent hooks with rule 13.",
+  "accept": "Verify actual search timings, clearance, replay and live frame results. Ship effective improvements without regressing maintenance trips.",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [
+    "mjapc"
+  ],
+  "handoff": "docs/handoffs/item-146.md",
+  "mode": "manual",
+  "owner": "Codex@mjapc",
+  "paths": [
+    "docs/perf/maintenance-routing.md",
+    "tools/standalone/pacing/routes.sh",
+    "tools/standalone/pacing/trucks.py"
+  ],
+  "risk": "simulation"
+}
