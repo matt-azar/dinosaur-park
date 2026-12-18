@@ -100,3 +100,39 @@ test "scenery level checks the source, material counts and index bounds" {
     bytes[36] = 2;
     try t.expectError(error.InvalidSceneryLevel, decode(a, "model", &mesh, &bytes));
 }
+
+/// Low can drop pieces below roughly 1.6 scene pixels at 773 lines.
+/// Use a conservative stretch for scaled landmarks and sloping panels.
+pub fn stretch(m: data.Mat4) f32 {
+    // The largest absolute row sum of MᵀM bounds its largest eigenvalue.
+    var limit: f32 = 0;
+    inline for (0..3) |i| {
+        var row: f32 = 0;
+        inline for (0..3) |j| row += @abs(geo.dot(m[i * 4 ..][0..3].*, m[j * 4 ..][0..3].*));
+        limit = @max(limit, row);
+    }
+    return @sqrt(limit);
+}
+
+pub fn smallest(view: *const bounds.View, sphere: bounds.Sphere, error_m: f32, active: bool) bool {
+    if (view.quality >= 1 or error_m <= 0) return false;
+    const depth = geo.dot(geo.sub(sphere.center, view.eye), view.forward) - sphere.radius;
+    const fraction: f32 = if (active) 0.0022 else 0.002;
+    return error_m * view.focal < 2 * depth * fraction;
+}
+
+test "Low rigid meshes protect nearby panels, scaled lots and higher presets" {
+    var view = bounds.View{ .planes = undefined, .eye = @splat(0), .forward = .{ 0, 0, 1 }, .quality = 0, .focal = 2, .fog_end = 500 };
+    const s = bounds.Sphere{ .center = .{ 0, 0, 125 }, .radius = 10 };
+    try std.testing.expect(!smallest(&view, s, 0.24, false));
+    try std.testing.expect(smallest(&view, s, 0.24, true));
+    try std.testing.expect(smallest(&view, s, 0.11, false));
+    try std.testing.expect(!smallest(&view, s, 0, true));
+    var m = bounds.world(@splat(0), 0.47, .{ 3, 1, 1 });
+    try std.testing.expectApproxEqAbs(@as(f32, 3), stretch(m), 0.0001);
+    m[1] = 1;
+    try std.testing.expect(stretch(m) >= @sqrt(@as(f32, 10)));
+    try std.testing.expect(!smallest(&view, s, 0.11 * stretch(m), true));
+    view.quality = 1;
+    try std.testing.expect(!smallest(&view, s, 0.11, true));
+}

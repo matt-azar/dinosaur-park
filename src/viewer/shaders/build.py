@@ -12,6 +12,7 @@ STAGES = (
     ("park_fragment", "park.frag", 1, 3),
     ("model_vertex", "model.vert", 4, 0),
     ("model_fragment", "model.frag", 3, 4),
+    ("rigid_fragment", "model.frag", 2, 1),
     ("canopy_fragment", "model.frag", 2, 1),
     ("post_vertex", "post.vert", 0, 0),
     ("post_fragment", "post.frag", 1, 1),
@@ -48,6 +49,8 @@ def main():
             defines.append("-DRECEIVE_SHADOWS")
         if name == "low_ground_fragment":
             defines.append("-DLOW_GROUND")
+        if name == "rigid_fragment":
+            defines.append("-DLOW_RIGID")
         if name == "canopy_fragment":
             defines.append("-DLOW_CANOPY")
         output = args.directory / f"{name}.spv"

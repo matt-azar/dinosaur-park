@@ -73,13 +73,15 @@ comptime {
     std.debug.assert(@sizeOf(Vec4) == 16 and @sizeOf(Mat4) == 4 * @sizeOf(Vec4));
 }
 
-const Pass = enum { solid, canopy, glass, shadow };
+const Pass = enum { solid, rigid, canopy, glass, shadow };
 fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: sdl.SDL_GPUSampleCount) !*Pipeline {
     const glass = pass == .glass;
     const depth_only = pass == .shadow;
+    const reduced = pass == .canopy or pass == .rigid;
     const fragment: []const u8 = switch (pass) {
         .shadow => &sdl.shadow_fragment,
         .canopy => &sdl.canopy_fragment,
+        .rigid => &sdl.rigid_fragment,
         .solid, .glass => &sdl.model_fragment,
     };
     const vs = sdl.SDL_CreateGPUShader(device, &.{
@@ -98,8 +100,8 @@ fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: 
         .entrypoint = platform.entrypoint,
         .format = platform.shader_format,
         .stage = sdl.SDL_GPU_SHADERSTAGE_FRAGMENT,
-        .num_samplers = if (depth_only or pass == .canopy) 1 else 4,
-        .num_uniform_buffers = if (depth_only) 1 else if (pass == .canopy) 2 else 3,
+        .num_samplers = if (depth_only or reduced) 1 else 4,
+        .num_uniform_buffers = if (depth_only) 1 else if (reduced) 2 else 3,
     }) orelse return failure("Model fragment shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, fs);
 
@@ -146,14 +148,14 @@ pub const Material = struct {
     skin: ?*Texture = null,
 };
 const Surface = struct {
-    first: [2]u32,
-    count: [2]u32,
+    first: [3]u32,
+    count: [3]u32,
     params: Params,
     textures: [3]sdl.SDL_GPUTextureSamplerBinding,
 };
 
 // The prefix of each instance range also draws into the shadow map.
-// Both levels share the same vertex buffer, binding and pose palette.
+// All levels share the same vertex buffer, binding and pose palette.
 const Range = struct {
     placements: std.ArrayList(Instance) = .empty,
     start: u32 = 0,
@@ -165,11 +167,10 @@ pub const Group = struct {
     indices: Buffer = .{},
     surfaces: []Surface,
     canopy: bool = false,
-    ranges: [2]Range = @splat(.{}),
+    ranges: [3]Range = @splat(.{}),
     // Only fixed scenery can extend into view from outside the frustum.
     offscreen: std.ArrayList(Instance) = .empty,
-    coarse: u32 = 0,
-    triangles: u32,
+    triangles: [3]u32,
 
     fn deinit(self: *Group, a: Allocator, device: *Device) void {
         self.vertices.deinit(device);
@@ -186,7 +187,8 @@ pub const Batch = struct {
     device: *Device,
     solid: *Pipeline,
     canopy: ?*Pipeline = null,
-    use_canopy: bool = false,
+    rigid: ?*Pipeline = null,
+    use_reduced: bool = false,
     glass: *Pipeline,
     caster: *Pipeline,
     samples: sdl.SDL_GPUSampleCount = sdl.SDL_GPU_SAMPLECOUNT_1,
@@ -274,6 +276,7 @@ pub const Batch = struct {
         self.bones.deinit(a);
         sdl.SDL_ReleaseGPUSampler(self.device, self.shadow.sampler);
         if (self.shadow.texture) |old| sdl.SDL_ReleaseGPUTexture(self.device, old);
+        if (self.rigid) |p| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, p);
         if (self.canopy) |p| sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, p);
         sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, self.caster);
         sdl.SDL_ReleaseGPUSampler(self.device, self.sampler);
@@ -284,12 +287,13 @@ pub const Batch = struct {
 
     /// Color and depth in the park pass must agree. The sun has its own
     /// single-sample depth target, independent of the view.
-    pub fn configure(self: *Batch, color: Format, depth: Format, samples: sdl.SDL_GPUSampleCount, low_canopy: bool) !void {
-        if (low_canopy and self.canopy == null) {
+    pub fn configure(self: *Batch, color: Format, depth: Format, samples: sdl.SDL_GPUSampleCount, low_reduced: bool) !void {
+        if (low_reduced and self.canopy == null) {
             std.debug.assert(samples == sdl.SDL_GPU_SAMPLECOUNT_1);
             self.canopy = try pipeline(self.device, color, depth, .canopy, samples);
         }
-        self.use_canopy = low_canopy;
+        if (low_reduced and self.rigid == null) self.rigid = try pipeline(self.device, color, depth, .rigid, samples);
+        self.use_reduced = low_reduced;
         if (self.samples == samples) return;
         const solid = try pipeline(self.device, color, depth, .solid, samples);
         errdefer sdl.SDL_ReleaseGPUGraphicsPipeline(self.device, solid);
@@ -341,6 +345,10 @@ pub const Batch = struct {
     }
 
     pub fn modelWithLevel(self: *Batch, mesh: *const data.Model, maps: []const Material, level: ?scenery.Level) !*Group {
+        return self.modelWithLevels(mesh, maps, level, null);
+    }
+
+    pub fn modelWithLevels(self: *Batch, mesh: *const data.Model, maps: []const Material, level: ?scenery.Level, smallest: ?scenery.Level) !*Group {
         if (mesh.surfaces.len != maps.len or mesh.indices.len % 3 != 0) return error.InvalidSurface;
         const a = self.allocator;
         try self.groups.ensureUnusedCapacity(a, 1);
@@ -350,18 +358,20 @@ pub const Batch = struct {
                 a.destroy(g);
                 return err;
             },
-            .triangles = @intCast(mesh.indices.len / 3),
+            .triangles = .{ @intCast(mesh.indices.len / 3), 0, 0 },
         };
         errdefer g.deinit(a, self.device);
-        // Both levels share the same material slots. In the second index
+        // All levels share the same material slots. In the second index
         // buffer range each surface has its own offset, including glass.
         var first: u32 = @intCast(mesh.indices.len);
+        var last: u32 = first + if (level) |mid| @as(u32, @intCast(mid.indices.len)) else 0;
         for (g.surfaces, mesh.surfaces, maps, 0..) |*dst, src, images, i| {
             const sampler = if (src.repeat) self.sampler else self.clamped;
             const count = if (level) |far| far.counts[i] else 0;
+            const far_count = if (smallest) |far| far.counts[i] else 0;
             dst.* = .{
-                .first = .{ src.first, first },
-                .count = .{ src.count, count },
+                .first = .{ src.first, first, last },
+                .count = .{ src.count, count, far_count },
                 .params = .{
                     .base = src.factor,
                     .cutoff = if (src.alpha_mode == .MASK) src.cutoff else 0,
@@ -376,18 +386,22 @@ pub const Batch = struct {
                 },
             };
             first += count;
+            last += far_count;
         }
         var scratch = std.heap.ArenaAllocator.init(a);
         defer scratch.deinit();
         var indices = mesh.indices;
-        if (level) |far| {
-            g.coarse = @intCast(far.indices.len);
-            indices = try std.mem.concat(scratch.allocator(), u32, &.{ indices, far.indices });
-        } else if (mesh.bones.len != 0 and mesh.surfaces.len == 1 and g.triangles > 4000) {
+        if (level != null or smallest != null) {
+            const mid = if (level) |l| l.indices else &.{};
+            const far = if (smallest) |l| l.indices else &.{};
+            g.triangles[1] = @intCast(mid.len / 3);
+            g.triangles[2] = @intCast(far.len / 3);
+            indices = try std.mem.concat(scratch.allocator(), u32, &.{ indices, mid, far });
+        } else if (mesh.bones.len != 0 and mesh.surfaces.len == 1 and g.triangles[0] > 4000) {
             const reduced = try bounds.reducedIndices(scratch.allocator(), mesh);
             if (reduced.len != 0 and reduced.len < indices.len * 3 / 4) {
-                g.coarse = @intCast(reduced.len);
-                g.surfaces[0].count[1] = g.coarse;
+                g.triangles[1] = @intCast(reduced.len / 3);
+                g.surfaces[0].count[1] = @intCast(reduced.len);
                 indices = try std.mem.concat(scratch.allocator(), u32, &.{ indices, reduced });
             }
         }
@@ -422,15 +436,19 @@ pub const Batch = struct {
     }
 
     pub fn place(self: *Batch, g: *Group, item: Instance, sphere: bounds.Sphere, distant: bool) !void {
-        const coarse = distant and g.coarse != 0;
-        const range = &g.ranges[@intFromBool(coarse)];
+        return self.placeLevel(g, item, sphere, @intFromBool(distant));
+    }
+
+    pub fn placeLevel(self: *Batch, g: *Group, item: Instance, sphere: bounds.Sphere, requested: u2) !void {
+        const lod = if (g.triangles[requested] != 0) requested else 0;
+        const range = &g.ranges[lod];
         try range.placements.append(self.allocator, item);
         if (item.kind != .contact and item.kind != .fish and self.light.covers(sphere)) {
             const items = range.placements.items;
             if (range.casters < items.len - 1) std.mem.swap(Instance, &items[range.casters], &items[items.len - 1]);
             range.casters += 1;
         }
-        self.triangles += if (coarse) g.coarse / 3 else g.triangles;
+        self.triangles += g.triangles[lod];
     }
 
     pub fn pose(self: *Batch, g: *Group, item: Instance, skin: []const Mat4, sphere: bounds.Sphere, distant: bool) !void {
@@ -502,7 +520,10 @@ pub const Batch = struct {
 
     pub fn draw(self: *Batch, cmd: *Commands, pass: *sdl.SDL_GPURenderPass, camera: Camera) void {
         self.drawPass(cmd, pass, camera, .solid);
-        if (self.use_canopy) self.drawPass(cmd, pass, camera, .canopy);
+        if (self.use_reduced) {
+            self.drawPass(cmd, pass, camera, .rigid);
+            self.drawPass(cmd, pass, camera, .canopy);
+        }
         self.drawPass(cmd, pass, camera, .glass);
     }
 
@@ -510,24 +531,28 @@ pub const Batch = struct {
         if (self.visible.items.len == 0) return;
         const storage = [_]?*sdl.SDL_GPUBuffer{ self.instances.gpu, self.matrices.gpu };
         const glass = mode == .glass;
-        const canopy = mode == .canopy;
+        const reduced = mode == .canopy or mode == .rigid;
         const shadow = mode == .shadow;
         sdl.SDL_BindGPUGraphicsPipeline(pass, switch (mode) {
             .solid => self.solid,
+            .rigid => self.rigid.?,
             .canopy => self.canopy.?,
             .glass => self.glass,
             .shadow => self.caster,
         });
         if (!shadow) {
-            if (!canopy) self.receive(cmd, pass, 3, 1);
-            sdl.SDL_PushGPUFragmentUniformData(cmd, if (canopy) 1 else 2, &camera.lights, @sizeOf(types.Lights));
+            if (!reduced) self.receive(cmd, pass, 3, 1);
+            sdl.SDL_PushGPUFragmentUniformData(cmd, if (reduced) 1 else 2, &camera.lights, @sizeOf(types.Lights));
         }
         sdl.SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, storage.len);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
         for (self.groups.items) |g| for (&g.ranges, 0..) |*range, lod| {
-            // Draw reduced crowns together, after opaque scenery has
-            // written depth and before any transparent surfaces.
-            if (!shadow and (self.use_canopy and g.canopy) != canopy) continue;
+            // Glass and depth always use their own pipelines. Only
+            // opaque colors can opt in to a cheaper fragment shader.
+            if (!shadow and !glass) {
+                const color_pass: Pass = if (!self.use_reduced) .solid else if (g.canopy) .canopy else if (lod == 2) .rigid else .solid;
+                if (mode != color_pass) continue;
+            }
             const extra: u32 = if (shadow and lod == 0) @intCast(g.offscreen.items.len) else 0;
             const count: u32 = if (shadow) range.casters + extra else @intCast(range.placements.items.len);
             if (count == 0) continue;
@@ -541,7 +566,7 @@ pub const Batch = struct {
                     sdl.SDL_BindGPUIndexBuffer(pass, &.{ .buffer = g.indices.gpu }, sdl.SDL_GPU_INDEXELEMENTSIZE_32BIT);
                     bound = true;
                 }
-                sdl.SDL_BindGPUFragmentSamplers(pass, 0, &surface.textures, if (shadow or canopy) 1 else surface.textures.len);
+                sdl.SDL_BindGPUFragmentSamplers(pass, 0, &surface.textures, if (shadow or reduced) 1 else surface.textures.len);
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &surface.params, @sizeOf(Params));
                 sdl.SDL_DrawGPUIndexedPrimitives(pass, surface.count[lod], count, surface.first[lod], 0, 0);
                 self.calls += 1;

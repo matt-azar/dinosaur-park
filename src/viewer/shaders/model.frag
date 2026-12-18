@@ -2,11 +2,15 @@
 #extension GL_GOOGLE_include_directive : require
 #include "people.frag.glsl"
 #include "browse.glsl"
-#ifdef LOW_CANOPY
-// Reduced tree groups share one masked albedo, with single-sample
-// coverage and no shadow map. Keep the same browse, wind and light.
+#if defined(LOW_CANOPY) || defined(LOW_RIGID)
+// Low single-sample passes need only albedo and local lights.
+#define LOW_MATERIAL
 #define LAMP_SLOT 1
+#ifdef LOW_CANOPY
 const uint kind = 3u;
+#else
+const uint kind = 0u;
+#endif
 #else
 layout(location = 8) flat in uint kind;
 #define SHADOW_TEXTURE 3
@@ -33,7 +37,7 @@ layout(location = 7) flat in float fogStart;
 layout(location = 0) out vec4 pixel;
 
 layout(set = 2, binding = 0) uniform sampler2D albedoTex;
-#ifndef LOW_CANOPY
+#ifndef LOW_MATERIAL
 layout(set = 2, binding = 1) uniform sampler2D detailTex;
 layout(set = 2, binding = 2) uniform sampler2D ormTex;
 #endif
@@ -60,14 +64,17 @@ vec3 relief(vec3 n, vec3 tangentNormal) {
 }
 
 void main() {
-#ifdef LOW_CANOPY
+#ifdef LOW_MATERIAL
     const float quality = 0.0;
-    const uint finish = 0u;
 #else
     float quality = field.w;
+#endif
+#ifdef LOW_CANOPY
+    const uint finish = 0u;
+#else
     uint finish = material.finish;
 #endif
-#if !defined(GL_ES) && !defined(LOW_CANOPY)
+#if !defined(GL_ES) && !defined(LOW_MATERIAL)
     gl_SampleMask[0] = -1;
 #endif
     // A walker can pass through the lens in a crowd. Clear only
@@ -99,7 +106,7 @@ void main() {
     }
     vec2 footprint = fwidth(uv);
     vec4 dye = texture(albedoTex, uv);
-#ifdef LOW_CANOPY
+#ifdef LOW_MATERIAL
     const vec4 detail = vec4(0);
     const vec3 orm = vec3(1.0, 0.84, 0.0);
 #else
@@ -110,7 +117,7 @@ void main() {
     // Carry weak leaf edges across the multisample thresholds below
     // instead of snapping all samples on and off at the cutout line.
     float edge = 0.0;
-#if !defined(GL_ES) && !defined(LOW_CANOPY)
+#if !defined(GL_ES) && !defined(LOW_MATERIAL)
     if (kind == 3u && quality >= 1.5) {
         float band = clamp(fwidth(alpha)*0.53,0.045,0.29);
         edge = 1.0-smoothstep(material.cutoff-band,material.cutoff+band,alpha);
@@ -127,7 +134,7 @@ void main() {
             fade = max(fade, 1.0 - keep);
         }
         float threshold = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-#if defined(GL_ES) || defined(LOW_CANOPY)
+#if defined(GL_ES) || defined(LOW_MATERIAL)
         if (threshold < fade) discard;
 #else
         // Thin the canopy a sample at a time. The first bit retains
@@ -163,7 +170,7 @@ void main() {
     vec3 n = normalize(worldNormal);
     vec3 v = normalize(toEye);
     if ((kind == 3u || kind == 6u) && dot(v,n) < 0.0) n = -n;
-#ifndef LOW_CANOPY
+#ifndef LOW_MATERIAL
     if (material.normalAmount > 0.0) {
         vec3 tangent = mix(vec3(0,0,1), detail.rgb * 2.0 - 1.0, material.normalAmount);
         if (kind == 1u && look.x > 0.0 && quality > 0.5)
@@ -173,7 +180,7 @@ void main() {
 #endif
     vec3 sun = solar.xyz;
     float facing = max(dot(n, sun), 0.0);
-#ifdef LOW_CANOPY
+#ifdef LOW_MATERIAL
     const float exposure = 1.0;
 #else
     float exposure = daylight(toEye, max(0.0, dot(normalize(worldNormal),sun)));
@@ -208,9 +215,8 @@ void main() {
         key *= 0.52;
     }
     float roughness = layer == 4 ? 0.46 : max(0.2, orm.g);
-#ifdef LOW_CANOPY
-    // The small crowns retain broad rim light and backlit leaves.
-    // A glossy highlight is narrower than a pixel at this scale.
+#ifdef LOW_MATERIAL
+    // Retain broad rim lighting and omit subpixel glossy highlights.
     const float spec = 0.0;
 #else
     float spec = pow(max(dot(n,normalize(v+sun)),0.0), mix(160.0, 8.0, roughness * roughness));

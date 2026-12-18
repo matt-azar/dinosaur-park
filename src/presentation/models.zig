@@ -105,6 +105,7 @@ const Asset = struct {
     distant_tree: ?*draw.Group = null,
     cluster: ?*draw.Group = null,
     scenery_error_m: f32 = 0,
+    far_error_m: f32 = 0,
     rig: ?*const dino.Rig = null,
     owner_rig: ?*const player.Rig = null,
     person: people.Rig = .{},
@@ -115,6 +116,8 @@ const Fixed = struct {
     distant: bool = false,
     close: bool = false,
     clustered: bool = false,
+    smallest: bool = false,
+    far_error_m: f32 = 0,
     flat: bool = false,
     instance: draw.Instance,
     sphere: bounds.Sphere,
@@ -471,7 +474,7 @@ pub const Library = struct {
 
     fn sceneryLevel(self: *Library, arena: Allocator, key: Text, blob: Text, model: *const data.Model) !?distant_scenery.Level {
         if (!std.mem.startsWith(u8, key, "buildings/") and !std.mem.startsWith(u8, key, "environment/") and
-            !std.mem.startsWith(u8, key, "people/")) return null;
+            !std.mem.startsWith(u8, key, "people/") and !std.mem.startsWith(u8, key, "far/")) return null;
         const levels = try self.embedded(&self.scenery_levels, @import("content").file("scenery.dpz"));
         const payload = levels.get(key, .binary) catch |err| switch (err) {
             error.AssetNotFound => return null,
@@ -526,9 +529,15 @@ pub const Library = struct {
             };
         }
         const level = try self.sceneryLevel(upload.allocator(), key, blob, &model);
+        const smallest = if (!@import("builtin").cpu.arch.isWasm() and
+            (std.mem.startsWith(u8, key, "buildings/") or std.mem.startsWith(u8, key, "environment/")))
+            try self.sceneryLevel(upload.allocator(), try std.fmt.bufPrint(&buf, "far/{s}", .{key}), blob, &model)
+        else
+            null;
         const asset = try arena.create(Asset);
         asset.* = .{
-            .group = try self.batch.modelWithLevel(&model, maps, level),
+            .group = try self.batch.modelWithLevels(&model, maps, level, smallest),
+            .far_error_m = if (smallest) |low| low.error_m else 0,
             .scenery_error_m = if (level) |low| low.error_m else 0,
             .extent = .{ .min = model.min, .max = model.max },
             .chassis = chassis,
@@ -574,6 +583,7 @@ pub const Library = struct {
             .asset = asset,
             .instance = instance,
             .sphere = bounds.Sphere.transformed(asset.extent, instance.world),
+            .far_error_m = if (asset.far_error_m > 0) asset.far_error_m * distant_scenery.stretch(instance.world) else 0,
             .foliage = foliage,
         });
     }
@@ -663,6 +673,7 @@ pub const Library = struct {
             obj.distant = false;
             obj.close = false;
             obj.clustered = false;
+            obj.smallest = false;
             obj.flat = false;
         }
         self.titan = .{ .generation = 0, .last = 0 };
@@ -754,7 +765,8 @@ pub const Library = struct {
             const error_m = obj.asset.scenery_error_m;
             if (error_m > 0) obj.distant = distant_scenery.distant(&self.view, obj.sphere, error_m, obj.distant);
             const coarse = if (group == obj.asset.cluster) obj.flat else error_m > 0 and obj.distant;
-            try self.batch.place(group, instance, obj.sphere, coarse);
+            if (obj.far_error_m > 0) obj.smallest = distant_scenery.smallest(&self.view, obj.sphere, obj.far_error_m, obj.smallest);
+            try self.batch.placeLevel(group, instance, obj.sphere, if (obj.smallest) 2 else @intFromBool(coarse));
         }
         self.actor_start = self.batch.triangles;
     }

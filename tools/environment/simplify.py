@@ -7,7 +7,7 @@ import os
 import numpy as np
 
 
-def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None, rig=None):
+def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None, rig=None, prune_small=False):
     lib = ct.CDLL(
         os.environ.get("MESHOPT_LIBRARY")
         or ctypes.util.find_library("meshoptimizer")
@@ -47,8 +47,11 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, m
     absolute, prune, permissive = 1 << 2, 1 << 3, 1 << 5
     options = 0 if preserve_parts else prune | permissive
     if max_error is not None:
-        # Work in meters without pruning disconnected details.
-        options = (options & ~prune) | absolute
+        # The smallest rigid tier can drop disconnected pieces within
+        # the same error budget. Keep every limb of animated models.
+        options |= absolute
+        if not prune_small:
+            options &= ~prune
     count = fn(
         out.ctypes.data,
         indices.ctypes.data,
@@ -66,6 +69,9 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, m
         options,
         None,
     )
+    if count == 0 and prune_small:
+        # Always retain at least one complete surface per material.
+        return indices.reshape(-1, 3)
     if count < 3:
         raise ValueError("Mesh simplification removed every triangle")
     return out[:count].reshape(-1, 3)
