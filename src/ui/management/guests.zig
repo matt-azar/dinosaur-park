@@ -313,7 +313,9 @@ fn caseSummary(buf: []u8, name: Text, cause: Cause, status: Response, ticks: u64
     return print(buf, "{s} {s}{s}. {d} s to get help. {s}", .{ name, event, severity, seconds, help });
 }
 
-fn activeCase(b: *Body, s: *Sim, o: Selection) !void {
+const MedicalText = struct { summary: Text, helped: bool };
+
+fn medicalText(s: *Sim, o: Selection, buf: []u8) !?MedicalText {
     for (s.ops.orders.items) |order| {
         if (order.work.task != .medical) continue;
         const handle = order.work.subject orelse continue;
@@ -324,11 +326,14 @@ fn activeCase(b: *Body, s: *Sim, o: Selection) !void {
             (if (a.duty.post.role == .helicopter) .air else .road)
         else
             .waiting;
-        var buf: [256]u8 = undefined;
-        const summary = try caseSummary(&buf, labels.name(s, o.party, o.person).first, case.visit.cause, status, order.deadline -| s.time.tick);
-        try b.paragraph(0, b.w, summary, 10, 21, if (order.helped) jade else alert);
-        break;
+        return .{ .summary = try caseSummary(buf, labels.name(s, o.party, o.person).first, case.visit.cause, status, order.deadline -| s.time.tick), .helped = order.helped };
     }
+    return null;
+}
+
+fn activeCase(b: *Body, s: *Sim, o: Selection) !void {
+    var buf: [256]u8 = undefined;
+    if (try medicalText(s, o, &buf)) |msg| try b.paragraph(0, b.w, msg.summary, 10, 21, if (msg.helped) jade else alert);
 }
 
 test "patient inspection counts up partial seconds and stops at arrival" {
@@ -408,11 +413,15 @@ fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
     const w = @min(336, c.width - 20);
     const overlay = @import("../hud/overlay.zig");
     const map = overlay.bounds(c, false);
-    const beside = c.ui.settings.minimap and map.top < 64 + 168 + 44;
-    const x = (if (beside) map.left else c.width) - w - 10 - c.inset;
     var measure = Body{ .c = c, .w = w - 16 };
     try inspectorBody(&measure, s, o, thoughts);
-    const maxH = @min(570, if (beside) c.height - 134 else overlay.inspectorHeight(c));
+    // Use the space beside the map when the needs and medical response
+    // would otherwise scroll off the first page on short displays.
+    const above = overlay.inspectorHeight(c);
+    const left: f32 = if (c.ui.settings.labels) 167 else 66;
+    const beside = c.ui.settings.minimap and above < @min(420, measure.y + 50) and map.left >= w + 10 + @max(c.inset, left);
+    const x = (if (beside) map.left else c.width) - w - 10 - c.inset;
+    const maxH = @min(570, if (beside) c.height - 134 else above);
     if (measure.y + 50 > maxH) {
         measure.y = 0;
         measure.w -= 16;
@@ -544,4 +553,96 @@ test "open-operate group captions name the leader without counting a couple twic
     p.kind = .family;
     p.size = 4;
     try std.testing.expectEqualStrings("Family of 4", try partyLine(&p, false, &buf));
+}
+
+test "open-operate a child keeps a personal countdown and live rating during treatment" {
+    const t = std.testing;
+    const reference = @import("../../tests/open_operate_test.zig");
+    var p = try reference.operations();
+    defer p.deinit();
+    const s = &p.sim;
+    try reference.admitFamily(s);
+    const party = &s.visits.parties.items[s.visits.parties.items.len - 1];
+    const h = party.members[2].handle;
+    var orbit = @import("../../presentation/rendering/camera.zig").Orbit.home(s, 256);
+    var inspection_owner = visits.Inspector.init(&orbit);
+    inspection_owner.party_id = party.id;
+    inspection_owner.handle = h;
+    const child = labels.name(s, party, &party.members[2]);
+    var buffer: [256]u8 = undefined;
+    const medical = @import("../../game/staff/dispatch_medical.zig");
+    try t.expect(try medical.emergency(s, h, .fall));
+    const started = Selection.capture(s, inspection_owner.report(s).guest.?).?;
+    const initial = (try medicalText(s, started, &buffer)).?;
+    try t.expect(!initial.helped);
+    try t.expect(std.mem.startsWith(u8, initial.summary, child.first));
+    try t.expect(std.mem.find(u8, initial.summary, "150 s to get help") != null);
+    inspection_owner.nextGuest(s.visits.parties.items);
+    const sibling = Selection.capture(s, inspection_owner.report(s).guest.?).?;
+    try t.expect(try medicalText(s, sibling, &buffer) == null);
+    inspection_owner.handle = h;
+    const until = s.time.tick + HZ;
+    while (s.time.tick < until) try s.step();
+    const here = Selection.capture(s, inspection_owner.report(s).guest.?).?;
+    const following = (try medicalText(s, here, &buffer)).?;
+    try t.expect(std.mem.find(u8, following.summary, "149 s to get help") != null);
+    try p.restart();
+    const readout = inspection_owner.report(s).guest.?;
+    try t.expectEqual(h, readout.handle.?);
+    const after = Selection.capture(s, readout).?;
+    try t.expectEqualDeep(child, labels.name(s, after.party, after.person));
+    try t.expectApproxEqAbs(here.opinion.rating, after.opinion.rating, 0.0001);
+    const reloaded = (try medicalText(s, after, &buffer)).?;
+    try t.expect(std.mem.find(u8, reloaded.summary, "149 s to get help") != null);
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var panel = hud.Ui{};
+    panel.guests.page = .guest;
+    const canvas = hud.Canvas{ .ui = &panel, .mesh = &mesh, .width = 960, .height = 600 };
+    try draw(canvas, s, inspection_owner.report(s));
+    const glyph = @import("../../tests/hud_text.zig");
+    try glyph.expectText(&mesh, child.first);
+    try glyph.expectText(&mesh, "149 s");
+    try glyph.expectText(&mesh, "Happiness");
+    try glyph.expectText(&mesh, "Energy");
+    panel.guests.page = .thoughts;
+    panel.used = 0;
+    mesh.clear();
+    try draw(canvas, s, inspection_owner.report(s));
+    try glyph.expectText(&mesh, "Where the");
+    try glyph.expectText(&mesh, "stars come from");
+    // The full-height guest and employee cards can share the short screen
+    // with the enlarged map. Their hits must not enter its interactive area.
+    panel.settings.labels = true;
+    panel.settings.minimap = true;
+    panel.large_map = true;
+    panel.guests.page = .guest;
+    const bounds = @import("../hud/overlay.zig").bounds(canvas, false);
+    for (0..2) |which| {
+        panel.used = 0;
+        mesh.clear();
+        if (which == 0) {
+            try draw(canvas, s, inspection_owner.report(s));
+            try glyph.expectText(&mesh, "149 s");
+            try glyph.expectText(&mesh, "Happiness");
+        } else {
+            const names = @import("../../game/simulation/people_names.zig");
+            const h_staff = for (s.ops.actors.items) |actor| {
+                if (names.staff(s, actor.duty.person) != null) break actor.duty.person;
+            } else return error.NoEmployee;
+            var roster = try @import("../../presentation/staff.zig").Panel.inspect(&orbit, s, h_staff);
+            try @import("roster_people.zig").onMap(canvas, s, roster.report(s));
+            try glyph.expectText(&mesh, names.staff(s, h_staff).?.first);
+        }
+        try t.expect(panel.used > 0);
+        for (panel.hits[0..panel.used]) |hit| {
+            const rect = hit.rect;
+            try t.expect(rect.x >= 167 and rect.x + rect.w <= bounds.left);
+        }
+    }
+    const treated = s.ops.stats.treated;
+    const limit = s.time.tick + 150 * HZ;
+    while (s.ops.stats.treated == treated and s.time.tick < limit) try s.step();
+    try t.expect(s.ops.stats.treated > treated);
+    try t.expect(s.ops.cases.rows.items.len == 0);
 }

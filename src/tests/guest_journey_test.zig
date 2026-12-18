@@ -216,6 +216,13 @@ test "open-operate companions around a corner remember their own sightings and m
     try service.watch(s, group, far, 0, 1);
     try t.expect(group.observed() > 0);
     try t.expectEqual(before + group.observed(), s.visits.stats.views);
+    var orbit = @import("../presentation/rendering/camera.zig").Orbit.home(s, 256);
+    var inspector = @import("../presentation/visits.zig").Inspector.init(&orbit);
+    inspector.party_id = group.id;
+    inspector.handle = group.leader();
+    try t.expectEqual(0, inspector.report(s).guest.?.species);
+    inspector.nextGuest(s.visits.parties.items);
+    try t.expectEqual(group.observed(), inspector.report(s).guest.?.species);
     const best = history.favorite(group, 1).?;
     const data = s.catalog.?.data();
     try t.expectEqualStrings(data.species[best].name, guests.favorite(s, group, 1).?);
@@ -594,4 +601,74 @@ test "open-operate company splits and variety change comfort advice and marginal
     d.dflags = @floatFromInt(park.animals.DF.DF_SICK);
     _ = try measurePen(s, true);
     try t.expectApproxEqAbs(12.8153125, people.report(s).attraction, 0.0001);
+}
+
+test "open-operate all visitor compositions keep their family names speech appearance and leader after reload" {
+    const names = @import("../game/simulation/people_names.zig");
+    const speech = @import("../game/advisers/speech.zig");
+    const labels = @import("../ui/management/guests_labels.zig");
+    const looks = @import("../presentation/people.zig");
+    const arrival = @import("../game/visitors/visitor_arrivals.zig");
+    const Member = struct {
+        identity: names.Name,
+        style: looks.Style,
+        handle: @import("../game/simulation/entities.zig").Handle,
+        tourist: bool,
+    };
+    var p = try reference.operations();
+    defer p.deinit();
+    const s = &p.sim;
+    var original: [arrival.kinds.len][5]Member = undefined;
+    var ids: [arrival.kinds.len]u32 = undefined;
+    for (arrival.kinds, 0..) |composition, i| {
+        const id = s.visits.stats.sequence + 1;
+        ids[i] = id;
+        const roll = arrival.rollSelected(s.catalog.?.data(), &s.economy.?.prices, id, @intCast(i), .{});
+        try people.admit(s, &roll, id);
+        s.visits.stats.sequence = id;
+        const party = s.visits.party(id).?;
+        try t.expectEqual(composition.kind, party.kind);
+        try t.expectEqual(composition.ages.len, party.size);
+        for (party.people(), 0..) |*person, j| {
+            const name = names.guest(s, party, person);
+            const style = looks.guest(s, person.handle.index);
+            original[i][j] = .{ .identity = name, .style = style, .handle = person.handle, .tourist = party.tourist };
+            try t.expectEqual(composition.ages[j], person.age);
+            try t.expectEqual(roll.members[j].variant, style.type_id);
+            const male = style.type_id < 4 or style.type_id == 8 or style.type_id == 10;
+            try t.expectEqual(roll.members[j].male, male);
+            try t.expect(name.first.len > 0 and name.last.len > 0);
+            try t.expectEqualDeep(name, speech.speakerName(s, person.handle).?);
+            try t.expectEqualDeep(name, labels.name(s, party, person));
+            if (j > 0 and party.kind != .friends) {
+                try t.expectEqualStrings(original[i][0].identity.last, name.last);
+                if (person.age != .child) try t.expect(male != roll.members[0].male);
+            } else if (party.kind == .friends) {
+                for (original[i][0..j]) |other| try t.expect(!std.mem.eql(u8, other.identity.last, name.last));
+            }
+        }
+    }
+    try s.population.?.sync(&s.visitors);
+    for (0..2) |pass| {
+        if (pass == 1) {
+            for (ids, 0..) |id, i| {
+                const party = s.visits.party(id).?;
+                if (party.size > 1 and party.members[1].age != .child) try s.submit(.{ .remove = original[i][0].handle });
+            }
+        }
+        try p.restart();
+        for (ids, 0..) |id, i| {
+            const party = s.visits.party(id).?;
+            const first: usize = @intFromBool(pass == 1 and arrival.kinds[i].ages.len > 1 and arrival.kinds[i].ages[1] != .child);
+            try t.expectEqual(original[i][first].handle, party.leader());
+            for (party.people(), 0..) |*person, j| {
+                const was = original[i][j + first];
+                try t.expectEqual(was.handle, person.handle);
+                try t.expectEqual(was.tourist, party.tourist);
+                try t.expectEqualDeep(was.identity, speech.speakerName(s, person.handle).?);
+                try t.expectEqualDeep(was.identity, labels.name(s, party, person));
+                try t.expectEqualDeep(was.style, looks.guest(s, person.handle.index));
+            }
+        }
+    }
 }

@@ -18,6 +18,54 @@ pub const Name = struct {
         return std.fmt.bufPrint(buf, "{s} {s}", .{ n.first, n.last });
     }
 };
+
+// A party is admitted with consecutive visitor numbers. A name must not
+// depend on who is still in the park after a companion leaves.
+const friend_limit = blk: {
+    var largest: usize = 0;
+    for (@import("../visitors/visitor_arrivals.zig").kinds) |kind| {
+        if (kind.kind == .friends) largest = @max(largest, kind.ages.len);
+    }
+    if (largest == 0 or families.len / largest <= 2 * (largest - 1)) @compileError("Too few surnames for a party of friends");
+    break :blk largest;
+};
+
+fn familyIndex(seed: u64, id: u64) usize {
+    var rng = park.rng.at(seed, id, 0, 0x66616d);
+    return @intCast(rng.below(families.len));
+}
+
+fn friendSurname(seed: u64, id: u64, original: usize) usize {
+    var used: [families.len]bool = @splat(false);
+    for (id -| (friend_limit - 1)..id) |n| used[familyIndex(seed, n)] = true;
+    if (!used[original]) return original;
+    // Keep every neighbor's original choice available. Assign replacements to
+    // separate subsets so colliding friends cannot pick alike.
+    for (id + 1..id + friend_limit) |n| used[familyIndex(seed, n)] = true;
+    const lane: usize = @intCast(id % friend_limit);
+    const count = (families.len - lane + friend_limit - 1) / friend_limit;
+    for (0..count) |i| {
+        const candidate = lane + ((original + i) % count) * friend_limit;
+        if (!used[candidate]) return candidate;
+    }
+    unreachable;
+}
+
+test "open-operate friends never share a surname, including colliding admission numbers" {
+    const t = std.testing;
+    const seed = 12345;
+    var previous: [friend_limit]usize = @splat(families.len);
+    var collisions: u32 = 0;
+    for (1..4097) |id| {
+        const original = familyIndex(seed, id);
+        const actual = friendSurname(seed, id, original);
+        if (original != actual) collisions += 1;
+        for (1..friend_limit) |i| try t.expect(actual != previous[(id + i) % friend_limit]);
+        previous[id % friend_limit] = actual;
+    }
+    try t.expect(collisions > 0 and collisions < 300);
+}
+
 pub fn guest(s: *const Sim, p: *const records.Party, m: *const records.Person) Name {
     const row = s.visitors.kernel.d[m.handle.index * park.guests.ROW ..][0..park.guests.ROW];
     const variant = park.guests.int(row[park.guests.VARIANT]);
@@ -26,7 +74,8 @@ pub fn guest(s: *const Sim, p: *const records.Party, m: *const records.Person) N
     const id = if (s.population.?.registry.read(m.handle)) |e| e.number else m.handle.index;
     const surname = if (p.kind == .friends or p.kind == .alone) id else p.id;
     var rng = park.rng.at(s.input.seed, surname, 0, 0x66616d);
-    const last = families[@intCast(rng.below(families.len))];
+    const original: usize = @intCast(rng.below(families.len));
+    const last = families[if (p.kind == .friends) friendSurname(s.input.seed, id, original) else original];
     // Adjacent admission numbers cannot give siblings duplicate names.
     const first = choices[@intCast((rng.below(choices.len) + id) % choices.len)];
     return .{ .first = first, .last = last };
