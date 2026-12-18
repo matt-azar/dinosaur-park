@@ -185,6 +185,22 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     const data = s.catalog.?.data();
     try @import("../economy/marketing.zig").inspect(s, d, out);
     try @import("visitor_feedback.zig").inspect(s, out);
+    // Chronological order lets a command replay identify the reviews
+    // produced by the last party to leave, including each member's spend.
+    for (0..v.feedback.count) |index| {
+        const review = v.feedback.previous(v.feedback.count - 1 - index);
+        try out.print("REVIEW age={s} taste={s} tourist={} rating={d:.4} primary={s} ticket={d} spent={d} reach={d:.1} satisfied={} safety_weight={}", .{
+            @tagName(review.age), @tagName(review.taste), review.tourist, review.rating, @tagName(review.primary),
+            review.ticket,        review.spent,           review.reach,   review.met,    review.safety_weight,
+        });
+        inline for (@typeInfo(@TypeOf(review.parts)).@"struct".field_names) |field| {
+            const value = @field(review.parts, field);
+            if (comptime std.mem.eql(u8, field, "reasons")) {
+                try out.print(" reasons={x}", .{value});
+            } else try out.print(" " ++ field ++ "={d:.4}", .{value});
+        }
+        try out.writeByte('\n');
+    }
     try v.exhibits.inspect(out);
     for (v.venues.items) |lot| {
         const e = s.buildings.get(lot.id) orelse return error.NoSuchBuilding;
@@ -198,8 +214,10 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
         });
         for (p.members[0..p.size]) |*m| {
             const n = v.feedback.note(m.handle.index);
-            try out.print("GUEST slot={d} generation={d} age={s} taste={s} ticket={d} spent={d} rating={d:.4} excitement={d:.4} feedback={s} soaked={d:.2} wealthy={} satisfied={} reach={d:.1} shows={d} fear={d:.2}\n", .{
-                m.handle.index, m.handle.generation, @tagName(m.age), @tagName(m.taste), m.ticket, m.spent, m.rating, m.mood.excitement, m.mood.primary(), v.exposure.soaked(m.handle.index), n.wealthy, n.satisfied(data, p, m), n.reach, @popCount(n.shows), n.fear,
+            const row = s.visitors.kernel.d[m.handle.index * g.ROW ..][0..g.ROW];
+            try out.print("GUEST slot={d} generation={d} age={s} taste={s} ticket={d} spent={d} rating={d:.4} excitement={d:.4} feedback={s} soaked={d:.2} wealthy={} satisfied={} reach={d:.1} shows={d} fear={d:.2} party={d} hunger={d:.3} thirst={d:.3} bladder={d:.3} energy={d:.3}\n", .{
+                m.handle.index, m.handle.generation, @tagName(m.age), @tagName(m.taste), m.ticket,      m.spent, m.rating, m.mood.excitement, m.mood.primary(), v.exposure.soaked(m.handle.index), n.wealthy, n.satisfied(data, p, m), n.reach, @popCount(n.shows), n.fear,
+                p.id,           row[g.HUNGER],       row[g.THIRST],   row[g.BLADDER],    row[g.ENERGY],
             });
         }
     }

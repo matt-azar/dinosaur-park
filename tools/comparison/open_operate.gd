@@ -30,7 +30,7 @@
 	for stop in line.stops:
 		stop.free()
 	Game.entrance_fee = 301
-	for share in [1.0, 0.5, 0.0]:
+	for share in [1.0, 0.75, 0.5, 0.0]:
 		for age in ["Child", "Senior"]:
 			Game.set_concession(age, share)
 			var fee := Game.ticket_for(age)
@@ -151,6 +151,8 @@
 			var old := Game.money
 			check.call("campaign "+key, mk.start_campaign(key,days))
 			check.call("bill "+key, old - Game.money == Marketing.AUDIENCES[key]["cost"] and mk.days_left(key)==days)
+			if days == 3:
+				print("OPEN launch ",key," ",old - Game.money)
 			check.call("duplicate "+key, not mk.campaign_problem(key, days).is_empty())
 			bought += 1
 			mk.campaigns.clear()

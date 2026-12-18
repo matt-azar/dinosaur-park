@@ -208,12 +208,20 @@ fn needs(b: *Body, o: Selection) !void {
         b.y += 21;
     }
 }
+fn partyLine(p: *const records.Party, lead: bool, buf: []u8) !Text {
+    const role: Text = if (lead) ", leading the way" else "";
+    return switch (p.kind) {
+        .couple => print(buf, "Couple{s}", .{role}),
+        .family => print(buf, "Family of {d}{s}", .{ p.size, role }),
+        else => print(buf, "{s} ({d}){s}", .{ labels.party(p), p.size, role }),
+    };
+}
+
 fn companions(b: *Body, s: *Sim, o: Selection) !void {
     const p = o.party;
     if (p.size <= 1) return;
     var buf: [92]u8 = undefined;
-    const leading: Text = if (p.leader().eql(o.person.handle)) ", leading the way" else "";
-    try b.paragraph(0, b.w, try print(&buf, "{s} of {d}{s}", .{ labels.party(p), p.size, leading }), 10, 21, dim);
+    try b.paragraph(0, b.w, try partyLine(p, p.leader().eql(o.person.handle), &buf), 10, 21, dim);
     const step = @min(100, (b.w + 4) / f(p.size - 1));
     var x = b.x;
     for (p.members[0..p.size]) |*m| {
@@ -460,8 +468,7 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     }
     b.y += 87;
     if (p.size > 1) {
-        const leader: Text = if (p.leader().eql(m.handle)) ", leading the way" else "";
-        try dev.bodyText(b, try print(&buf, "With {s} of {d}{s}", .{ labels.party(p), p.size, leader }), 9, 22, dev.dim);
+        try dev.bodyText(b, try partyLine(p, p.leader().eql(m.handle), &buf), 9, 22, dev.dim);
         var x = b.x;
         for (p.members[0..p.size]) |*member| {
             if (member.handle.eql(m.handle)) continue;
@@ -505,4 +512,16 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         const msg = labels.remark(key);
         try dev.bodyText(b, try print(&buf, "\"{s}\"", .{msg.text}), 10, 23, if (msg.good) jade else alert);
     }
+}
+
+test "open-operate group captions name the leader without counting a couple twice" {
+    var p = std.mem.zeroes(records.Party);
+    p.kind = .couple;
+    p.size = 2;
+    var buf: [92]u8 = undefined;
+    try std.testing.expectEqualStrings("Couple, leading the way", try partyLine(&p, true, &buf));
+    try std.testing.expectEqualStrings("Couple", try partyLine(&p, false, &buf));
+    p.kind = .family;
+    p.size = 4;
+    try std.testing.expectEqualStrings("Family of 4", try partyLine(&p, false, &buf));
 }
