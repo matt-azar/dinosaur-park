@@ -2272,7 +2272,13 @@ pub const Scene = struct {
             .fly => .flying,
             else => if (w.isReserve()) .reserve else .walking,
         };
-        return self.ui.settings.shortcuts.codeFor(context, physical, self.ui.panel == .inventory);
+        const code = self.ui.settings.shortcuts.codeFor(context, physical, self.ui.panel == .inventory);
+        if (code != 0 or (context != .driving and context != .flying)) return code;
+        // 0.3.1 read the game's own keys in every view, after the vehicle's
+        // controls: speed, the minimap and Dave's window work at the wheel.
+        for ([_]bindings.Id{ .speed_1, .speed_2, .speed_3, .map, .advice }) |id|
+            if (self.ui.settings.shortcuts.hit(id, physical)) return bindings.catalog.get(id).defaults[0];
+        return 0;
     }
 
     pub fn keyboard(self: *Scene, physical: u32) !bool {

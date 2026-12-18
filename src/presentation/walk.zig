@@ -45,7 +45,8 @@ pub const Controls = struct {
 
     pub fn press(ctrl: *Controls, p: *const owner.State, action: enum { run, crouch, prone, jump }) void {
         if (p.vehicle != null) return;
-        if (action != .run and (p.swimming or p.jump > 0)) return;
+        // 0.3.1 changed stance only on open ground, never in a room or on a deck.
+        if (action != .run and (p.mode != .foot or p.swimming or p.jump > 0)) return;
         const pose = if (ctrl.shift_crouch) owner.Stance.crouch else ctrl.stance;
         if (ctrl.shift_crouch) ctrl.shift_used = true;
         ctrl.shift_crouch = false;

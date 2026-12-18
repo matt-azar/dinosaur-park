@@ -1,0 +1,10 @@
+# Differences from Godot 0.3.1 that Matt approved. Columns: state, key, reason.
+# A state or key ending in * matches by prefix. Each reason names its entry in
+# docs/engine-changes.md. See tools/inputdiff/README.md.
+*	F4	item-109 Controls (engine-changes 2026-12-17): Dinosaurs window shortcut, new in the engine
+*	F6	item-109 Controls (engine-changes 2026-12-17): Finances window shortcut, new in the engine
+*	F7	item-109 Controls (engine-changes 2026-12-17): Staff window shortcut, new in the engine
+*	F8	item-109 Controls (engine-changes 2026-12-17): Guests window shortcut, new in the engine
+overview*	Y	item-109 Controls (engine-changes 2026-12-17): Next animal, new in the engine
+overview*	Enter	item-109 Controls (engine-changes 2026-12-17): Apply tool, new in the engine
+overview*	Backspace	item-109 Controls (engine-changes 2026-12-17): Previous selection, new in the engine

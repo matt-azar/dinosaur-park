@@ -54,10 +54,18 @@ pub fn build(b: *std.Build) void {
         },
     });
     unit.addCSourceFile(.{ .file = b.path("src/ui/clay/layout.c") });
+    // The key comparison with Godot 0.3.1 (tools/inputdiff/README.md).
+    for ([_][2][]const u8{
+        .{ "inputdiff_godot", "tests/fixtures/inputdiff/godot-0.3.1.tsv" },
+        .{ "inputdiff_accepted", "tests/fixtures/inputdiff/accepted.tsv" },
+        .{ "inputdiff_known", "tests/fixtures/inputdiff/known.tsv" },
+    }) |pair| unit.addAnonymousImport(pair[0], .{ .root_source_file = b.path(pair[1]) });
     for ([_]*std.Build.Module{ park, content, unit }) |mod| {
         const artifact = b.addTest(.{ .root_module = mod });
         tests.dependOn(&b.addRunArtifact(artifact).step);
     }
+    const keys = b.addTest(.{ .root_module = unit, .filters = &.{"input diff"} });
+    b.step("test-inputdiff", "Compare every key in every player state with Godot 0.3.1").dependOn(&b.addRunArtifact(keys).step);
 
     // view.sh prepares bindings and shaders under a content-addressed SDK
     // directory. Keep that optional dependency out of all headless builds.

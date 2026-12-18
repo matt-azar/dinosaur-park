@@ -195,7 +195,8 @@ pub fn SDL_GetWindowRelativeMouseMode(w: *SDL_Window) bool {
 }
 pub fn SDL_SetWindowRelativeMouseMode(w: *SDL_Window, value: bool) bool {
     w.relative = value;
-    capture(value);
+    // Native CPU tests run the frame loop without a page to capture the pointer.
+    if (!@import("builtin").is_test) capture(value);
     return true;
 }
 pub fn SDL_WarpMouseInWindow(_: *SDL_Window, _: f32, _: f32) void {}
