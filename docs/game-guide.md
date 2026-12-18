@@ -136,6 +136,8 @@ Closing the gates stops arrivals immediately. Day guests finish any service in p
 
 ## Run staff and vehicles
 
+Walk up to a bus shelter and look at the map above the left end of the bench. The red pin marks **You are here**. Colored lines connect stops in service order, with arrows on circuits. A gold bus shows progress between stops. The map updates when routes change and keeps north at the top, whichever way the shelter faces. If no lines are running, only the pin remains.
+
 Start again from the fresh island above. The [operations park](../data/examples/operations.json) includes staff housing, a bus depot, two stops, a tour station and a clinic. The [dispatch example](../data/examples/dispatch.json) applies to this layout after the first 1,100 ticks. The park keeps the remaining hatchery orders.
 
 ```bash

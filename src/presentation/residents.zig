@@ -736,13 +736,16 @@ fn dutyYaw(e: *const Entity, duty: *const Duty) f32 {
     return if (duty.motor.oriented) f(duty.motor.yaw) else heading(e);
 }
 
-fn rides(mesh: *Mesh, sim: *const @import("../game/simulation/simulation.zig").Simulation, models: anytype, frame: Frame, reduced: bool) !void {
+fn rides(mesh: *Mesh, sim: anytype, models: anytype, frame: Frame, reduced: bool) !void {
     if (models != null) try models.?.gates(sim);
     const air = @import("../game/visitors/attractions.zig");
     const decks = @import("../game/buildings/decks.zig");
     const data = sim.catalog.?.data();
     for (sim.buildings.rows.items, 0..) |e, index| {
         const def = e.definition(data);
+        if (def.kind == .bus_stop and sim.time.tick >= e.ready and models != null) {
+            try @import("bus_board.zig").draw(mesh, sim, e, &models.?.view);
+        }
         if (sim.time.tick >= e.ready and @import("../game/player/owner_needs.zig").counter(def.id)) {
             // Building._show_server places the employee in the open kiosk,
             // facing its rotated window. This is a permanent post, not a
@@ -1191,4 +1194,8 @@ test "a mechanic faces the shop during repairs and the direction of travel on fo
     try t.expectApproxEqAbs(@as(f32, pi * 0.5), crewYaw(&s, &duty, &employee), 1e-5);
     employee.vx = -1.8;
     try t.expectApproxEqAbs(@as(f32, -pi * 0.5), crewYaw(&s, &duty, &employee), 1e-5);
+}
+
+test {
+    _ = @import("bus_board.zig");
 }
