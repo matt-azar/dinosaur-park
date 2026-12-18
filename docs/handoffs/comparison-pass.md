@@ -1,6 +1,35 @@
 # Paired comparisons (item-142)
 Status: open
 
+## Resume here after the credit reset
+
+Paused at Matt's request on December 18. Last gameplay checkpoint `c0bb8cd2` is on `origin/dev`. No worker is expected to keep running. The user wants the entire 647-case audit, fixes as they surface, delegation where available and all twelve end-to-end comparisons. Push tested stages regularly.
+
+1. Resume in the isolated `~/Projects/dinosaur-park-codex-parity` clone. Fetch dev, run `tools/agents/work.py recover item-142` and review current assignments before rebasing. Use `work.py reopen item-142 --next "..."` after the reset, then claim only nonoverlapping paths for the next batch. The former scope is in `git show c0bb8cd2:docs/handoffs/items/item-142.json`. The pause releases those paths. Leave Matt's checkout and personal saves alone.
+2. On dellpc, source `~/.cache/dinopark-agents/shots/item-142/env` in a shell for the isolated profile. Below, `$D` is that item-142 directory. `$R` is the imported Godot 4.7 reference at `0ac406c5`. Use Zig 0.17.1. Rebuild from current dev. The saved ReleaseFast viewer `$D/fast51` predates the last changes. Serialize graphics with `flock "$GPU"` and heavy builds with `flock "$D/build.lock"`. Keep performance measurements separate from other load.
+3. Run `python3 -B tools/comparison/ledger.py --list-open`. The frozen definitions live in `tests/fixtures/parity/*.psv`, the observations in `tests/fixtures/comparison/*.psv`, and the play procedures in `tests/fixtures/parity.json`. Retain the original case IDs. At pause, 456 of 647 have observations, 407 resolved (198 matched, 181 fixed, 28 intentional), 49 partial and 191 unexamined. Initial leads are closed at 71/71. Save-return, drive-ride, hunt-survive, win-retry and research-story have complete case rows. All 12 final paired records still need sign-off.
+
+### Remaining work by route
+
+| Route | Outstanding | First work on resumption |
+| --- | ---: | --- |
+| construct | 48 unseen | Run `./play --play-test` on the updated terrain controls. Check 960 × 600 and 1280 × 720, remap Road, Rotate and Terrain brush shape, reload preferences, verify wheel and cancel, then test locked Engineering shortcuts versus clicking a disabled tile. Check building, bridge, gate, pricing and undo cases. |
+| herd | 22 partial | Repeat the 24-day reserve comparison on seeds 987, 718 and 12345 on the integrated build. Inspect fleeing, juvenile thirst and late predation. See `$D/herd/mother23-*.log`, `$D/herd/variants` and `tools/comparison/herd_island.gd`. Trial thirst losses fell from 140 to 21 versus 12 in Godot. Predation was still 278 versus 825. These are experimental counts. |
+| staff-emergency | 19 partial | Continue from the case notes in staff-emergency.md, including interruptions, blocked approaches and long-running orders. Medical diversion, distance and inspector coverage are in 33572d25 and 5526f52b. |
+| open-operate | 8 partial | Reconcile the 36-second family itinerary, including individual ratings, with `$D/logs/family-031` and `story-family3`. Verify companions and re-entry after a paid sale, then close evidence gaps. The controlled family test checks the itinerary and expenses. |
+| camera-hud | 43 unseen | Compare `tools/comparison/camera.gd`, `$D/logs/camera0.log`, `$D/bot-game1`, `bot-focus3`, `books40b`, `desk36` and `hist26c` against the current build. Check controls, map, prompts, focus and scrolling at both sizes. |
+| living-paleoart | 83 unseen | Start with the pending room captures below. Continue tree, water, people, weapons, light, effects and audio comparisons. Use the same views on High and Ultra. |
+| soak-platform | 17 unseen | Compare the original engine under like conditions. The 48-run frame-cost.md sample is a standalone before/after measurement. Retest native, browser, release and long sessions. Report unavailable hardware honestly. |
+
+### Latest evidence and unverified work
+
+- 8e0354e0 passed the 8,192-map sweep and six CLI integration suites. See construct.md and islands-current.csv. Future generated parks and reserves use the revised terrain. Existing saves and authored layouts are preserved.
+- 5d90bf00 restores waiting companions on partial sales, including imported checkpoints. 21e9805b fixes guest names on 32-bit hosts. e30185d1 restores the live interior displays, consistent staff and family spacing. 0d3a0255 restores maternal feeding. c0bb8cd2 adds the reserve escape changes, construction bindings, and grove, family and interior probes.
+- Run the viewer on each of `clinic`, `restaurant`, `lobby` in `$D/interior/pat8` with `--shot-list "$p/$c.save" --views "$p/$c.json" --output "$p/$c-views" --ticks 0 --quality high --size 1280x720 --threads 3`, where p is the pat8 directory and c is the basename. Use the current model pack. Compare against `$D/interior/rendered5` and `rendered-clinic`. Verify the employee stays the same from entry through tick 80 and companions wait outside. These final three galleries are pending.
+- The eleven-model grove has a baseline at `$D/copsey/ground51` and two shader trials in `look1` and `look2`. Both trials still exposed some flat foliage sheets. Keep the shipped shader as the baseline. The second trial source is local in `$D/runs/foliage/src/viewer/shaders`. Compare with `$D/fixed/godot-exact` and `$D/compare43`. Regenerate the grove with `tools/comparison/grove.zig` and pipe its GROVE lines through `grove.py`.
+- The 1,225-test full run was at 8e0354e0 with three other groups cached. Later runs covered 115 visitor checks, 56 transfers, 51 naming checks, 95 room checks and 77 final focused tests. Desktop and WASM compile checks passed. See `$D/logs/{tide52,companions53,transfer53,names53,interior53,pause-final,pause-native,pause-web}.log`. Rerun the full suite on the final integrated tree.
+- Finish with `zig build test`, `tests/run_all.sh -q`, desktop and web checks and the full release build. On one clean pinned revision use `python3 tools/standalone/parity.py --start "$D/pinned"` with an unused directory. Complete each record from actual observations, then run `--report "$D/pinned"` at the same revision. Check `ledger.py --require-complete --require-resolved`, get independent review via the assignment workflow, and deliver the final report and CSV.
+
 ## Done
 
 - Claimed in eaf844ca. Compare the game at Godot 0.3.1 (0ac406c5) to Dinosaur Park 0.4.0-beta.1 on dev. Keep the frozen 647-case [inventory](../parity-inventory.md) and the original 12 play procedures intact.
