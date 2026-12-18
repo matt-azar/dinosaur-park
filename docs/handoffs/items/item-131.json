@@ -109,7 +109,8 @@
     "src/game/survival/survival_sites.zig",
     "src/game/simulation/saved_flags.zig",
     "data/root.zig",
-    "data/model_index.zig"
+    "data/model_index.zig",
+    "tests/web_renderer.mjs"
   ],
   "risk": "architecture"
 }
