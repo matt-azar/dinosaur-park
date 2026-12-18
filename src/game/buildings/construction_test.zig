@@ -51,7 +51,9 @@ test "same-tick finishing, first admission gate, access loss and opening control
     try reach(s, 45);
     try t.expectError(error.ExhibitDinosaurRequired, s.submit(.{ .build = .{ .type = "entrance", .x = 62, .z = 6 } }));
     try t.expectError(error.HatcheryBusy, s.submit(.{ .demolish = 2 }));
-    try t.expectError(error.HatcheryBusy, s.submit(.{ .relocate = .{ .id = 2, .x = 54, .z = 17 } }));
+    const clutch = s.buildings.get(2).?.eggs;
+    try s.submit(.{ .relocate = .{ .id = 2, .x = 54, .z = 17 } });
+    try t.expectEqualDeep(clutch, s.buildings.get(2).?.eggs);
     try t.expectEqual(495, s.buildings.get(2).?.eggs[0].?.due);
     try reach(s, 495);
     try t.expectEqual(1, s.population.?.registry.count(.dinosaur));
@@ -79,6 +81,47 @@ test "same-tick finishing, first admission gate, access loss and opening control
     try s.submit(.{ .edit = &.{.{ .tool = .path, .x = 64, .z = 17 }} });
     try t.expect(lots.door(s.buildings.get(6).?, data, s.time.tick) >= 0);
     try t.expectError(error.HeadquartersRequired, s.submit(.{ .demolish = 1 }));
+}
+
+test "lot occupants stay during a preview and step outside a removed room or deck" {
+    const owner = @import("../player/owner.zig");
+    const rooms = @import("rooms.zig");
+    const decks = @import("decks.zig");
+    const economy = @import("../economy/economy.zig");
+    for ([_]u32{ 4, 8 }) |id| {
+        var f = try Fixture.init();
+        defer f.deinit();
+        const s = &f.s;
+        try open(s);
+        const data = s.catalog.?.data();
+        const map = &park.world.get().map;
+        const front = lots.door(s.buildings.get(id).?, data, s.time.tick);
+        try t.expect(front >= 0);
+        const at = map.cellCenter(@mod(front, map.n), @divTrunc(front, map.n));
+        if (id == 4) {
+            const way = decks.route(s, id).?;
+            try owner.place(s, way.points[0][0], way.points[0][2], 0);
+            try owner.enterDeck(s, id);
+        } else {
+            try owner.place(s, at.x, at.z, 0);
+            try rooms.enter(s, id);
+        }
+        const prior = s.owner;
+        const cash = s.economy.?.cash;
+        const credit = economy.refund(data, &s.buildings, id);
+        try t.expectError(error.BuildingInUse, lots.planMove(s, .{ .id = id, .x = 74, .z = 18 }, false));
+        try lots.checkRemoval(s, id);
+        try t.expectEqualDeep(prior, s.owner);
+        try t.expectEqual(cash, s.economy.?.cash);
+        try s.submit(.{ .demolish = id });
+        try t.expectEqual(.foot, s.owner.mode);
+        try t.expectEqual(0, s.owner.lot);
+        try t.expect(std.math.hypot(s.owner.x - prior.entrance_x, s.owner.z - prior.entrance_z) <= 3);
+        try t.expectEqual(cash + @as(i64, @intCast(credit)), s.economy.?.cash);
+        const bytes = try s.checkpoint(t.allocator);
+        defer t.allocator.free(bytes);
+        _ = try capture.parse(bytes);
+    }
 }
 
 test "failed moves preserve lots, feeder approaches, garden paths and gate reachability" {

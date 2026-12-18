@@ -85,42 +85,61 @@ fn moveTo(s: *sim.Simulation, p: *records.Party, at: i32) !void {
     try s.population.?.sync(&s.visitors);
 }
 
-test "paid meals persist, occupied lots cannot move, relief is applied once" {
-    var f = try Fixture.init();
-    defer f.deinit();
-    try f.firstOnly();
-    const s = &f.s;
-    const p = &s.visits.parties.items[0];
-    const cost = s.economy.?.prices.price(s.catalog.?.data(), s.buildings.get(6).?.kind);
-    const before = s.economy.?.cash;
-    const cash = p.purse;
-    for (p.people()) |m| m.row(&s.visitors)[g.HUNGER] = 0.85;
-    try decisions.prepare(s);
-    const goal = decisions.choose(s, p).?;
-    try t.expectEqual(6, goal.lot);
-    try t.expectEqual(.hunger, goal.service);
-    try moveTo(s, p, goal.cell);
-    p.goal = goal;
-    try service.arrived(s, p);
-    try s.step();
-    try t.expectEqual(.serving, p.phase);
-    const total = cost * p.size;
-    try t.expectEqual(total, s.visits.stats.spent);
-    try t.expectEqual(cash - total, p.purse);
-    try t.expectEqual(before + total, s.economy.?.cash);
-    try t.expectError(error.BuildingInUse, s.submit(.{ .demolish = 6 }));
-    try t.expectError(error.BuildingInUse, s.submit(.{ .relocate = .{ .id = 6, .x = 62, .z = 17, .rotation = 1 } }));
-    try f.check();
-    const when = p.due;
-    while (s.time.tick < when) try s.step();
-    for (p.people()) |m| {
-        try t.expectEqual(0, m.row(&s.visitors)[g.HUNGER]);
-        try t.expect(m.mood.used(.hunger) and m.row(&s.visitors)[g.LITTER] > 0);
+test "paid meals finish once on schedule, relocation or demolition" {
+    const lots = @import("../buildings/construction.zig");
+    const policy = enum { wait, move, remove };
+    for ([_]policy{ .wait, .move, .remove }) |change| {
+        var f = try Fixture.init();
+        defer f.deinit();
+        try f.firstOnly();
+        const s = &f.s;
+        const p = &s.visits.parties.items[0];
+        const cost = s.economy.?.prices.price(s.catalog.?.data(), s.buildings.get(6).?.kind);
+        const before = s.economy.?.cash;
+        const cash = p.purse;
+        for (p.people()) |m| m.row(&s.visitors)[g.HUNGER] = 0.85;
+        try decisions.prepare(s);
+        const goal = decisions.choose(s, p).?;
+        try t.expectEqual(6, goal.lot);
+        try t.expectEqual(.hunger, goal.service);
+        try moveTo(s, p, goal.cell);
+        p.goal = goal;
+        try service.arrived(s, p);
+        try s.step();
+        try t.expectEqual(.serving, p.phase);
+        const total = cost * p.size;
+        try t.expectEqual(total, s.visits.stats.spent);
+        try t.expectEqual(cash - total, p.purse);
+        try t.expectEqual(before + total, s.economy.?.cash);
+        const to = lots.Move{ .id = 6, .x = 62, .z = 17, .rotation = 1 };
+        try t.expectError(error.BuildingSiteBlocked, s.submit(.{ .relocate = .{ .id = 6, .x = 54, .z = 26 } }));
+        try lots.checkRemoval(s, 6);
+        try lots.planMove(s, to, false);
+        try t.expectEqual(.serving, p.phase);
+        try t.expectEqual(before + total, s.economy.?.cash);
+        try f.check();
+        const when = p.due;
+        switch (change) {
+            .wait => while (s.time.tick < when) try s.step(),
+            .move => try s.submit(.{ .relocate = to }),
+            .remove => try s.submit(.{ .demolish = 6 }),
+        }
+        if (change != .wait) {
+            try t.expectEqual(.choosing, p.phase);
+            try t.expectEqual(0, p.served);
+            try t.expectEqual(cash - total, p.purse);
+            try t.expectEqual(total, s.visits.stats.spent);
+            try f.check();
+        }
+        for (p.people()) |m| {
+            try t.expectEqual(0, m.row(&s.visitors)[g.HUNGER]);
+            try t.expect(m.mood.used(.hunger) and m.row(&s.visitors)[g.LITTER] > 0);
+        }
+        try t.expectEqual(1, s.visits.stats.purchases);
+        if (change != .remove) try s.submit(.{ .demolish = 6 });
+        try t.expectEqual(0, s.visits.venues.items.len);
+        try f.check();
     }
-    try t.expectEqual(1, s.visits.stats.purchases);
-    try s.submit(.{ .demolish = 6 });
-    try t.expectEqual(0, s.visits.venues.items.len);
-    try f.check();
 }
 
 test "queue order, price refusal and patience leave a party's remaining money untouched" {

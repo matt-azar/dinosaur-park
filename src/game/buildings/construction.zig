@@ -125,6 +125,34 @@ pub fn planBuild(s: *Simulation, req: Build, submit: bool) !u32 {
     return id;
 }
 
+pub const Hold = enum { owner, eggs, bookings, occupied };
+
+/// A move preserves the lot ID, reservations and unfinished incubation.
+/// Do not detach a vehicle on duty or destroy prepaid rooms and eggs.
+pub fn restriction(s: *const Simulation, e: records.Entry, removing: bool) ?Hold {
+    if (removing and e.eggs[0] != null) return .eggs;
+    if (tunnel.ownerInside(s, e) and (!removing or (s.owner.mode != .room and s.owner.mode != .deck) or
+        s.story.talk != null or s.owner.until_morning != 0 or s.survival.life.asleep)) return .owner;
+    if (e.flight != null or s.ops.held(e.id)) return .occupied;
+    const data = s.catalog.?.data();
+    for (s.visits.parties.items) |*p| {
+        if (removing and p.lodging == e.id) return .bookings;
+        if (p.phase == .riding and tunnel.includes(&s.buildings, data, e, p.goal.lot)) return .occupied;
+    }
+    return null;
+}
+
+/// Call only after the draft is installed. A failed placement or a hover
+/// cannot serve a guest. Keep their original entrance as the exit.
+fn vacate(s: *Simulation, previous: *const Table, e: records.Entry) void {
+    const data = s.catalog.?.data();
+    if (tunnel.includes(previous, data, e, s.owner.lot)) @import("../player/owner.zig").leaveLot(s);
+    for (s.visits.parties.items) |*party| {
+        if (party.phase == .serving and tunnel.includes(previous, data, e, party.goal.lot))
+            @import("../visitors/visitor_service.zig").finishAt(s, party, previous);
+    }
+}
+
 pub fn relocate(s: *Simulation, req: Move) !void {
     try planMove(s, req, true);
 }
@@ -137,10 +165,7 @@ pub fn planMove(s: *Simulation, req: Move, submit: bool) !void {
     if (b.kind == .ruin) return error.HiddenBuilding;
     const loc = Site{ .x = req.x, .z = req.z, .rotation = req.rotation };
     if (std.meta.eql(e.site, loc)) return error.NoChange;
-    if (e.eggs[0] != null) return error.HatcheryBusy;
-    if (tunnel.ownerInside(s, e)) return error.BuildingInUse;
-    if (s.ops.held(e.id)) return error.BuildingInUse;
-    if (e.flight != null or tunnel.guestsInside(s, e)) return error.BuildingInUse;
+    if (restriction(s, e, false) != null) return error.BuildingInUse;
     try tunnel.move(&s.buildings, data, e, loc);
     if (b.kind == .dome and !e.contains(data, loc.x, loc.z)) {
         const map = &park.world.get().map;
@@ -163,6 +188,7 @@ pub fn planMove(s: *Simulation, req: Move, submit: bool) !void {
     next.rows.items[i].site = loc;
     if (b.kind == .dome or b.kind == .dome_entrance) tunnel.reconnect(&next, data);
     try commit(s, &draft, &next);
+    vacate(s, &next, e);
 }
 
 pub fn demolish(s: *Simulation, id: u32) !void {
@@ -187,10 +213,8 @@ fn erase(s: *Simulation, id: u32, emergency: bool, submit: bool) !void {
     if (b.kind == .ruin) return error.HiddenBuilding;
     // BuildTool only allows the entrance to be relocated, even when closed.
     if (b.kind == .entrance) return error.MoveEntranceInstead;
-    if (e.eggs[0] != null) return error.HatcheryBusy;
-    if (tunnel.ownerInside(s, e)) return error.BuildingInUse;
-    if (s.ops.held(e.id)) return error.BuildingInUse;
-    if (e.flight != null or tunnel.guestsInside(s, e)) return error.BuildingInUse;
+    if (restriction(s, e, true)) |block|
+        return if (block == .eggs) error.HatcheryBusy else error.BuildingInUse;
     var draft = try Draft.init(s);
     defer draft.deinit();
     var next = try s.buildings.copy(s.allocator);
@@ -201,6 +225,7 @@ fn erase(s: *Simulation, id: u32, emergency: bool, submit: bool) !void {
     if (b.kind == .hq and (!emergency or next.open) and next.count(data, .entrance, records.never) != 0) return error.HeadquartersRequired;
     if (!submit) return;
     try commit(s, &draft, &next);
+    vacate(s, &next, e);
     if (e.ready <= s.time.tick) @import("../staff/staff_roster.zig").closed(s, e.id, b.kind);
     s.visits.eraseLot(e.id);
 }

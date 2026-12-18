@@ -15,7 +15,7 @@ const HZ = @import("../../integration/clock.zig").HZ;
 const fees = @import("report_prices.zig");
 const details = @import("inspection_detail.zig");
 const dev = @import("development.zig");
-const tunnel = @import("../../game/buildings/dome.zig");
+const construction = @import("../../game/buildings/construction.zig");
 const ink = 0x2b231d;
 const teal = 0x1e4a48;
 const rust = 0xa8432f;
@@ -257,13 +257,18 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
         if (s.isSurvival() and (def.kind == .hut or def.kind == .lookout)) try b.text("Use the camp controls to remove this building.", dim);
         return;
     }
-    if (e.eggs[0] != null) return b.text("Wait for the eggs to hatch before moving or removing the hatchery.", dim);
-    if (tunnel.ownerInside(s, e)) return b.text("Leave the building before moving or removing it.", dim);
-    if (e.flight != null or s.ops.held(e.id) or tunnel.guestsInside(s, e)) return b.text("This building is in use. Wait until it is free to move or remove it.", dim);
+    const moving = construction.restriction(s, e, false);
+    const removing = construction.restriction(s, e, true);
+    if (moving != null and removing != null) return b.text("This building is in use. Wait until it is free to move or remove it.", dim);
+    if (moving == .owner) try b.text("Step outside before moving this building.", dim);
+    if (removing == .eggs) try b.text("Wait for the eggs to hatch before removing the hatchery.", dim);
+    if (removing == .bookings) try b.text("Wait for guests to check out before removing the hotel.", dim);
     const entrance = def.kind == .entrance;
     const required = def.kind == .hq and s.buildings.count(data, .entrance, std.math.maxInt(u64)) != 0;
     const cost = if (reserve) 0 else money.moveCost(data, e.kind);
     const affordable = cost == 0 or s.economy.?.cash >= cost;
+    const can_move = moving == null and affordable;
+    const remove = !entrance and !required and removing == null;
     var buf: [100]u8 = undefined;
     if (!affordable) try b.text(try print(&buf, "Moving this building costs ${d}. There isn't enough cash.", .{cost}), rust);
     if (required) try b.text("An entrance requires Headquarters.", dim);
@@ -274,11 +279,10 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
         var cash: [28]u8 = undefined;
         const verb: Text = if (entrance) "Move entrance" else "Move";
         const moveLabel = if (reserve) verb else try print(&buf, "{s}  {s}", .{ verb, hud.dollars(&cash, @intCast(cost)) });
-        const remove = !entrance and !required;
         const n: usize = if (remove) 2 else 1;
         var slots: [2]clay.Rect = undefined;
         clay.row(.{ .x = bar.x, .y = bar.y, .w = bar.w, .h = 30 }, 6, (&[_]f32{ 0, 0 })[0..n], slots[0..n]);
-        if (affordable) try c.control(slots[0], moveLabel, .move, false) else try dev.disabled(c, slots[0].x, slots[0].y, slots[0].w, moveLabel, "Not enough money to move this building.");
+        if (can_move) try c.control(slots[0], moveLabel, .move, false) else try dev.disabled(c, slots[0].x, slots[0].y, slots[0].w, moveLabel, if (moving != null) "Step outside before moving this building." else "Not enough money to move this building.");
         if (remove) {
             const refund = money.refund(data, &s.buildings, e.id);
             const label: Text = if (reserve or refund == 0) "Remove..." else try print(&buf, "Remove  +{s}...", .{hud.dollars(&cash, @intCast(refund))});
@@ -287,14 +291,14 @@ fn removal(b: *Body, s: *const Sim, e: Entry, footer: ?*Body) !void {
         return;
     }
     if (b.visible(b.y, 30)) {
-        const half = if (entrance or required) b.w else (b.w - 6) / 2;
+        const half = if (!remove or !can_move) b.w else (b.w - 6) / 2;
         const c = b.c.?;
         const text: Text = if (reserve) "Move" else try print(&buf, "{s}   ${d}", .{ if (entrance) @as(Text, "Move entrance") else "Move", cost });
-        if (affordable) try c.button(b.x, b.y, half, 30, text, .move, false);
-        if (!entrance and !required) {
+        if (can_move) try c.button(b.x, b.y, half, 30, text, .move, false);
+        if (remove) {
             const refund = money.refund(data, &s.buildings, e.id);
             const label: Text = if (reserve or refund == 0) "Demolish..." else try print(&buf, "Demolish   +${d}...", .{refund});
-            try c.button(if (affordable) b.x + half + 6 else b.x, b.y, half, 30, label, .remove, false);
+            try c.button(if (can_move) b.x + half + 6 else b.x, b.y, half, 30, label, .remove, false);
         }
     }
     b.y += 34;

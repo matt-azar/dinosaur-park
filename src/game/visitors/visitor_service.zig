@@ -230,6 +230,12 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
 }
 
 pub fn finish(s: *Simulation, p: *Party) void {
+    finishAt(s, p, &s.buildings);
+}
+
+/// The old table still knows which playground the children just used
+/// even when a successful demolition has removed its lot.
+pub fn finishAt(s: *Simulation, p: *Party, table: *const @import("../buildings/building_records.zig").Table) void {
     if (p.goal.lot != 0) {
         for (p.people(), 0..) |*m, i| {
             if (p.served & bit(i) == 0) continue;
@@ -251,7 +257,7 @@ pub fn finish(s: *Simulation, p: *Party) void {
                 },
                 .bladder => r[g.BLADDER] = 0,
                 .play => {
-                    const b = s.buildings.get(p.goal.lot).?.definition(s.catalog.?.data());
+                    const b = table.get(p.goal.lot).?.definition(s.catalog.?.data());
                     if (b.play) |which| s.visits.feedback.note(m.handle.index).play |= @as(u8, 1) << @backingInt(which);
                 },
                 .souvenir => s.visits.market.soldSouvenir(),

@@ -82,21 +82,16 @@ pub fn move(table: *const Table, data: *const Data, e: Entry, site: records.Site
     }
 }
 
-pub fn ownerInside(s: *const Sim, e: Entry) bool {
-    const here = s.owner.lot;
+/// Read against the pre-edit links. Removing a door can reconnect the
+/// tunnel to a different building in the new table.
+pub fn includes(table: *const Table, data: *const Data, e: Entry, here: u32) bool {
     if (here == 0) return false;
     if (here == e.id or here == e.pair) return true;
-    if (e.definition(s.catalog.?.data()).kind != .dome) return false;
-    const hut = s.buildings.get(here) orelse return false;
+    if (e.definition(data).kind != .dome) return false;
+    const hut = table.get(here) orelse return false;
     return hut.pair == e.id;
 }
 
-pub fn guestsInside(s: *const Sim, e: Entry) bool {
-    if (s.visits.activeAt(e.id) or (e.pair != 0 and s.visits.activeAt(e.pair))) return true;
-    if (e.definition(s.catalog.?.data()).kind == .dome) {
-        for (s.buildings.rows.items) |hut| {
-            if (hut.pair == e.id and hut.id != e.pair and s.visits.activeAt(hut.id)) return true;
-        }
-    }
-    return false;
+pub fn ownerInside(s: *const Sim, e: Entry) bool {
+    return includes(&s.buildings, s.catalog.?.data(), e, s.owner.lot);
 }
