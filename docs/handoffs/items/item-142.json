@@ -124,7 +124,9 @@
     "src/ui/management/menu_controls.zig",
     "src/ui/hud/overlay_shapes.zig",
     "src/presentation/shot.zig",
-    "src/tests/living_art_test.zig"
+    "src/tests/living_art_test.zig",
+    "src/presentation/story_gun.zig",
+    "src/presentation/rendering/types.zig"
   ],
   "risk": "graphics",
   "next": "Check loading and island controls, remaining priority cases and reserve behavior. Continue all twelve playthroughs, record the case evidence and obtain independent review.",
