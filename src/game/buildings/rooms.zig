@@ -54,7 +54,9 @@ pub const Frame = struct {
     }
 
     pub fn passable(f: Frame, x: f64, z: f64) bool {
-        if (!f.contains(x, z, 0.32)) return false;
+        // Interior.can_stand leaves a 30 cm wall clearance. A grid sample
+        // on that boundary must stay usable after adding the world origin.
+        if (!f.contains(x, z, 0.30 - 1e-8)) return false;
         const a, const b = f.local(x, z);
         for (f.layout.blocks) |block| {
             if (a >= block[0] and a < block[2] and b >= block[1] and b < block[3]) return false;
@@ -97,6 +99,11 @@ pub fn enter(s: *Sim, id: u32) !void {
     const e = s.buildings.get(id) orelse return error.NoSuchBuilding;
     const f = Frame.init(s, e) orelse return error.NoInterior;
     if (e.ready > s.time.tick or e.broken) return error.ClosedBuilding;
+    // A newly opened or imported park may not have run its first one-
+    // second staff update yet. Cast the employee on successful entry,
+    // before a placeholder name or uniform can appear at the desk.
+    if (s.economy != null and !s.isReserve() and f.layout.posts.len != 0 and s.story.memory.at(id) == null)
+        s.story.memory.settle(s);
     const p = &s.owner;
     p.entrance_x = p.x;
     p.entrance_z = p.z;
@@ -258,9 +265,9 @@ test "room prompts and greetings use stable employee names without replacing the
         if (eq(u8, def.id, "entrance")) break try s.buildings.add(t.allocator, defs, @intCast(i), .{ .x = 32, .z = 64 }, 0);
     } else return error.NoEntrance;
     s.time.tick = s.buildings.get(lot).?.ready;
+    s.story.memory.working[dialog.index("winifred").?] = lot;
     try enter(&s, lot);
     const room = current(&s).?;
-    s.story.memory.working[dialog.index("winifred").?] = lot;
     for (room.layout.posts, 0..) |post, i| {
         s.owner.x = room.origin[0] + post.x;
         s.owner.z = room.origin[2] + post.z + 0.65;

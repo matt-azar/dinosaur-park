@@ -221,11 +221,15 @@ pub fn figure(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, at: Vec,
     }
 }
 
-pub fn interior(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation, f: rooms.Frame) !void {
+pub fn interior(mesh: *geo.Mesh, models: ?*Library, w: *Simulation, f: rooms.Frame) !void {
     const origin = point(f.origin);
     const furnished = if (models) |lib| try lib.room(w, f.layout, origin) else false;
     if (std.mem.eql(u8, f.layout.key, "hq")) try @import("../ui/office/workstation.zig").hardware(mesh, w, furnished);
-    if (furnished) return;
+    if (furnished) {
+        const contents = try @import("room_displays.zig").Contents.read(w, f.layout.key, w.owner.lot);
+        try contents.draw(mesh, f.layout.key, origin);
+        return;
+    }
     // Diagnostic rendering without the full art pack. Walls, props and
     // staff come from exactly the same layout as in normal play.
     const a: f32 = @floatCast(f.layout.width);

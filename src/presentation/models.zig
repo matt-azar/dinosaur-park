@@ -498,6 +498,7 @@ pub const Library = struct {
         var upload = std.heap.ArenaAllocator.init(self.a);
         defer upload.deinit();
         var model = try glb.parseForUpload(arena, upload.allocator(), blob);
+        try @import("room_displays.zig").prepare(upload.allocator(), key, &model);
         if (std.mem.startsWith(u8, key, "wildlife/")) try @import("wild_wings.zig").fit(upload.allocator(), &model);
         if (std.mem.eql(u8, key, "environment/helicopter")) try model.bindRigid(upload.allocator(), &.{ 0, 1, 2 });
         if (std.mem.eql(u8, key, "environment/bus")) try model.bindRigid(upload.allocator(), &.{ 0, 0, 0, 1, 1, 2, 2 });

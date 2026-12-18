@@ -65,9 +65,12 @@ fn duration(service: Service, number: u32) f32 {
 // All paths begin at the same door. Build one tree of walking distances
 // on entry and reuse it in both directions for each place in the room.
 const Grid = struct {
-    const cell = 0.4;
-    const pitch = 64;
-    const count = pitch * 40; // The resort's 60 x 35 tiles, plus a solid rim.
+    // A 40 cm grid missed the 13 cm strip of legal foot positions
+    // between the west restaurant tables and the wall. The 20 cm grid
+    // samples the wall clearance itself so diners can round the table.
+    const cell = 0.2;
+    const pitch = 128;
+    const count = pitch * 72; // The resort's 120 x 70 tiles, plus a solid rim.
     const Tile = struct { dist: f32 = -1, parent: u16 = 0 };
     tiles: [count]Tile,
     corner: [2]f32,
@@ -174,6 +177,7 @@ const Body = struct {
     stop: u16,
     stage: enum { entering, staying, leaving } = .entering,
     dist: f32 = 0,
+    delay: f32 = 0,
     stay: f32,
 
     // Spend part of a step turning into a marked spot or backing into a
@@ -192,7 +196,9 @@ const Body = struct {
         if (dt <= 0) return true;
         switch (b.stage) {
             .entering => {
-                b.dist = @min(length, b.dist + walk * dt);
+                const held = @min(b.delay, dt);
+                b.delay -= held;
+                b.dist = @min(length, b.dist + walk * (dt - held));
                 if (b.dist == length) b.stage = .staying;
             },
             .staying => {
@@ -267,6 +273,7 @@ const Body = struct {
     }
 
     fn draw(b: *const Body, grid: *const Grid, layout: *const Layout) ?Figure {
+        if (b.delay > 0) return null;
         if (b.stage == .staying) return b.atPlace(layout);
         const length = grid.tiles[b.stop].dist;
         const dist = @min(length, b.dist);
@@ -393,7 +400,18 @@ pub const State = struct {
         style.look[1] = @mod(style.look[1], 64);
         style.look[2] = 0;
         style.look[3] = 0;
+        // Parties are served together, but the narrow doorway only fits
+        // one walker. Queue the rest just outside so their bodies don't
+        // occupy identical positions for the whole shared aisle.
+        var delay: f32 = 0;
+        if (!seated) {
+            for (self.bodies[0..self.len]) |*b| {
+                if (b.stage != .entering) continue;
+                delay = @max(delay, b.delay + (0.72 - b.dist) / walk);
+            }
+        }
         self.bodies[self.len] = .{
+            .delay = delay,
             .guest = guest,
             .style = style,
             .service = service,

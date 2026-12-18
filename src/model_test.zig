@@ -141,6 +141,38 @@ fn checkFixtures(store: *const resources.Store, lots: []const @import("content")
         if (style == .juniper) continue;
         _ = try store.get(try std.fmt.bufPrint(&buf, "art/room_restaurant_{s}.glb", .{@tagName(style)}), .model);
     }
+    // The packed rooms have three sample trays, one egg, its lamp and
+    // indicator, and a blank journal. Compare every other index, including later
+    // surfaces, to guard the surrounding cabinets, frames and glass.
+    try checkRoomContents(store, "art/room_lab", &.{.{ 6414, 6612 }});
+    try checkRoomContents(store, "art/room_hatchery", &.{ .{ 5292, 5328 }, .{ 6228, 6456 } });
+    try checkRoomContents(store, "art/room_hq", &.{.{ 9762, 9852 }});
+    try checkRoomContents(store, "art/room_depot", &.{});
+}
+
+fn checkRoomContents(store: *const resources.Store, key: Text, removed: []const [2]usize) !void {
+    var storage = std.heap.ArenaAllocator.init(t.allocator);
+    defer storage.deinit();
+    const a = storage.allocator();
+    var path: [resources.max_name]u8 = undefined;
+    const bytes = try store.get(try std.fmt.bufPrint(&path, "{s}.glb", .{key}), .model);
+    var model = try @import("core/assets/glb.zig").parseForUpload(a, a, bytes);
+    const before = model;
+    try @import("presentation/room_displays.zig").prepare(a, key, &model);
+    try t.expect(before.vertices.ptr == model.vertices.ptr);
+    var i: usize = 0;
+    var j: usize = 0;
+    for (removed) |span| {
+        try t.expectEqualSlices(u32, before.indices[i..span[0]], model.indices[j..][0 .. span[0] - i]);
+        j += span[0] - i;
+        i = span[1];
+    }
+    try t.expectEqualSlices(u32, before.indices[i..], model.indices[j..]);
+    for (before.surfaces, model.surfaces, 0..) |old, new, slot| {
+        const dropped: u32 = @intCast(i - j);
+        try t.expectEqual(if (slot == 0) old.first else old.first - dropped, new.first);
+        try t.expectEqual(if (slot == 0) old.count - dropped else old.count, new.count);
+    }
 }
 
 test "both owner outfits have articulated walking, crouching, crawling, sitting and swimming poses" {
