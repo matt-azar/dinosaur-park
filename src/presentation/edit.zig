@@ -724,7 +724,16 @@ test "jump to the landing stops following and puts the cursor above the selected
             for (mesh.vertices.items) |v| {
                 try t.expect(v.pos[1] > 2.5);
                 if (current.brush.edge) {
-                    if (current.vertical) try t.expect(@abs(v.pos[0] - 16) < 0.1) else try t.expect(@abs(v.pos[2] - 14) < 0.1);
+                    // BuildTool rounds half cells toward the next vertex for
+                    // new panels. Gate and removal tools use the near edge.
+                    const snapped = current.brush.tool == .fence or current.brush.tool == .high_fence;
+                    const along: usize = if (current.vertical) 2 else 0;
+                    const across: usize = if (current.vertical) 0 else 2;
+                    const line = orbit.target[across] + @as(f32, if (snapped) 1 else -1);
+                    const start = orbit.target[along] - 1;
+                    const end = start + 2 * @as(f32, @floatFromInt(current.action().length));
+                    try t.expect(@abs(v.pos[across] - line) < 0.1);
+                    try t.expect(v.pos[along] > start - 0.1 and v.pos[along] < end + 0.1);
                 }
             }
         }
