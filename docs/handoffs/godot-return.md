@@ -78,12 +78,6 @@ Costs are rough agent-days. Each milestone ends at a gate. Gates marked Matt nee
 
 **Critical path:** M0, M1, M2, M3, M4, M5, M7, about 29 to 42 agent-days. M6 runs beside it. With two or three agents on M3 and one on M6, that is roughly 3 to 5 weeks of agent time. Matt's gates G1, G3, G4 and G7 set the real pace.
 
-**Who:**
-- Codex (graphics priority): M1, M3 and M4.
-- Grok Build: M0 bookkeeping, the M2 plumbing (GDExtension build, input, audio, the key comparison through the host) and M5.
-- Grok Build@cloud-e0b7 stays on item-142 (M6).
-- Claude: coordination, reviews and gate reports.
-
 ## How the comparisons gate the work
 
 - **Key comparison (item-150).** It joins the gates at M2: run through the Godot host, it must match the headless Zig result case for case. From then on it runs nightly. A new difference fails unless `tests/fixtures/inputdiff/accepted.tsv` lists it with Matt's approval. This guards the one place the frontend could change behavior: input reaching the game.
