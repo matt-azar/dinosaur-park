@@ -50,6 +50,13 @@ pub const State = struct {
         const rows = try store.browse(.both, null);
         defer store.alloc.free(rows);
         for (rows) |entry| if (!entry.damaged and @import("../../web/edition.zig").playable(entry.cells)) {
+            // The directory header can outlive a damaged payload. Match Continue's
+            // recovery order, checking only as far as the first intact candidate.
+            const bytes = store.read(entry) catch |err| switch (err) {
+                error.OutOfMemory => return err,
+                else => continue,
+            };
+            store.alloc.free(bytes);
             self.latest = entry;
             break;
         };

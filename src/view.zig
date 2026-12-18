@@ -4441,6 +4441,10 @@ fn distinct(pixels: []const u8) usize {
 
 const LoadResult = enum { current, earlier, backup };
 
+test "save parity Continue advertises the same intact visit it actually opens" {
+    try @import("tests/save_comparison_test.zig").continueVisit(startSession, LoadResult);
+}
+
 fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io.Dir, identity: *Browser, result: *LoadResult) !Session {
     const should_resume = request == .slot or (request == .path and std.mem.eql(u8, request.path, "--continue"));
     if (profile) |dir| {
