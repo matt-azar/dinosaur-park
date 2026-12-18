@@ -76,7 +76,8 @@ pub const Compass = struct {
         for (self.labels[0..self.used]) |r| if (r.left < left + w and r.right > left) return;
         self.labels[self.used] = .{ .left = left, .right = left + w };
         self.used += 1;
-        try label(c, left, 52, w, text, 10.5, color);
+        try c.shade(left, 49, w, 19, 3, back, 0.64);
+        try label(c, left, 53, w, text, 10.5, color);
     }
 };
 
@@ -125,7 +126,7 @@ pub fn direction(c: Canvas, s: *const Sim) !void {
     // Ten pixel gutters to the reserve clock, speed controls and FPS counter.
     const fps: f32 = if (c.ui.settings.stats and c.ui.fps != 0) 80 else 0;
     const p = &s.owner;
-    var strip = try compass(c, p.yaw, 376, c.width - 184 - fps) orelse return;
+    var strip = try compass(c, p.yaw, 410, c.width - 184 - fps) orelse return;
     if (c.ui.panel != .inventory) try @import("../../presentation/survival_outpost.zig").bearing(c, s, &strip);
     if (s.survival.drop) |drop| try strip.mark(c, drop.x - p.x, drop.z - p.z, "Your pack", 0x99f2ff, false);
     const wind = @import("../../game/dinosaurs/hunting_owner.zig").wind(s);
@@ -144,11 +145,21 @@ pub fn direction(c: Canvas, s: *const Sim) !void {
     }
 }
 
+fn meterColumns(c: Canvas, title_width: f32, row: Rect) [3]Rect {
+    var cells: [3]Rect = undefined;
+    // Include the numeric column's side bearings. The full percentage
+    // has to fit with either face and with Clay rounding to pixels.
+    const digits = @ceil(c.bodyWidth("100", 12)) + 6;
+    clay.row(row, 6, &.{ title_width, 0, digits }, &cells);
+    return cells;
+}
+
 pub fn meters(c: Canvas, s: *const Sim, rows: []const Rect, labels: []const Text, values: []const f64, colors: []const u32) !void {
     var buf: [28]u8 = undefined;
+    var title_width: f32 = 0;
+    for (labels) |title| title_width = @max(title_width, @ceil(c.bodyWidth(title, 12)));
     for (labels, values, colors, 0..) |title, value, color, i| {
-        var cells: [3]Rect = undefined;
-        clay.row(rows[i], 6, &.{ 56, 0, 32 }, &cells);
+        const cells = meterColumns(c, title_width, rows[i]);
         const v: f32 = @floatCast(std.math.clamp(value, 0, 1));
         const text_y = cells[0].y + (cells[0].h - 12) / 2;
         try c.text(cells[0].x, text_y, title, 12, if (v < 0.25) 0xffb399 else ink);
@@ -162,7 +173,7 @@ pub fn meters(c: Canvas, s: *const Sim, rows: []const Rect, labels: []const Text
             }
             try c.shade(bar.x, bar.y, bar.w * v, 3, 0, 0xffffff, 0.18);
         }
-        try c.centered(cells[2].x, text_y, cells[2].w, try print(&buf, "{d:.0}", .{v * 100}), 12, dim);
+        try c.right(cells[2].x, text_y, cells[2].w, try print(&buf, "{d:.0}", .{v * 100}), 12, dim);
     }
 }
 
@@ -176,10 +187,29 @@ test "Clay compass centers the camera bearing and keeps the degree readout clear
         const right = width - 264;
         for ([_]f64{ 0, pi / 6.0, -pi, 1.25 }) |yaw| {
             mesh.clear();
-            const strip = (try compass(c, yaw, 376, right)).?;
+            const strip = (try compass(c, yaw, 410, right)).?;
             if (width >= 1280) try t.expectEqual(width / 2, strip.mid);
-            try t.expect(strip.mid - strip.width / 2 >= 376);
+            try t.expect(strip.mid - strip.width / 2 >= 410);
             try t.expect(strip.mid + strip.width / 2 + 52 <= right);
+        }
+    }
+}
+
+test "Clay reserve meters show full 100 at both font faces and keep the maximum bar in bounds" {
+    const t = std.testing;
+    var ui = @import("hud.zig").Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for ([_]bool{ false, true }) |desk| {
+        ui.at_desk = desk;
+        for ([_]f32{ 800, 960, 1280, 1920 }) |width| {
+            const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = width, .height = 540 };
+            const panel = clay.anchor(c.bounds().inset(12, 12), 240, 132, .start, .end);
+            const cells = meterColumns(c, @ceil(c.bodyWidth("Health", 12)), panel.inset(10, 8));
+            try t.expect(cells[2].w >= c.bodyWidth("100", 12) + 4);
+            try t.expect(cells[1].w > 95);
+            try t.expect(cells[1].x + cells[1].w < cells[2].x);
+            try t.expect(cells[2].x + cells[2].w <= panel.x + panel.w);
         }
     }
 }

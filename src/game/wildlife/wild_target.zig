@@ -22,7 +22,7 @@ pub const Line = struct {
         const yaw = p.yaw + x;
         const pitch = p.pitch + y;
         return .{
-            .origin = .{ p.x, p.y + p.eye(), p.z },
+            .origin = p.eyeAt(.{ p.x, p.y, p.z }),
             .dir = .{ @sin(yaw) * @cos(pitch), @sin(pitch), @cos(yaw) * @cos(pitch) },
         };
     }

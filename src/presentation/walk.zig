@@ -90,8 +90,9 @@ pub const Controls = struct {
             ctrl.stance = p.stance;
             ctrl.run = p.input.running;
         }
-        const base = point(p.position(s.time.alpha()));
-        var eye = geo.add(base, .{ 0, @floatCast(p.eye()), 0 });
+        const position = p.position(s.time.alpha());
+        const base = point(position);
+        var eye = point(p.eyeAt(position));
         var look_yaw = p.yaw;
         var slope: f32 = 0;
         var centre = base;

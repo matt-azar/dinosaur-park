@@ -148,12 +148,42 @@ pub const State = struct {
     }
     pub fn eye(p: *const State) f64 {
         if (p.vehicle != null or p.mode == .sitting) return 1.27;
-        return if (p.swimming) 1.42 else switch (p.stance) {
+        // The swim rig floats 1.12 m below the surface. Its eyes clear it by 27 cm.
+        return if (p.swimming) 1.39 else switch (p.stance) {
             .stand => 1.65,
             .crouch => 1.05,
             .prone => 0.38,
         };
     }
+    /// On the ground or in the water the owner's head leads the hips.
+    /// Both camera and weapon use this origin. Stop the reach before
+    /// crossing a wall, a fence or rising ground when facing cover.
+    pub fn eyeAt(p: *const State, base: Point) Point {
+        const root = base + Point{ 0, p.eye(), 0 };
+        if (p.mode != .foot or (!p.swimming and p.stance != .prone)) return root;
+        const reach: f64 = if (p.swimming) 1.5 else 1.3;
+        const m = &park.world.get().map;
+        const dx = @sin(p.yaw);
+        const dz = @cos(p.yaw);
+        var cell = m.cellOf(root[0], root[2]);
+        var clear = root;
+        var i: usize = 1;
+        while (i <= 16) : (i += 1) {
+            const d = @as(f64, @floatFromInt(i)) * 0.1;
+            const x = root[0] + dx * d;
+            const z = root[2] + dz * d;
+            const next = m.cellOf(x, z);
+            if (!m.inBounds(next.x, next.z)) break;
+            if (!next.eql(cell) and (m.fenced(cell.x, cell.z, next.x, next.z) or m.isBuilt(next.x, next.z) or m.isGiant(next.x, next.z))) break;
+            const ground = if (p.under_deck) m.heightAt(x, z) else m.groundY(x, z);
+            if (ground + 0.12 > root[1]) break;
+            if (d > reach) return root + Point{ dx * reach, 0, dz * reach };
+            clear = root + Point{ dx * (d - 0.1), 0, dz * (d - 0.1) };
+            cell = next;
+        }
+        return clear;
+    }
+
     pub fn position(p: *const State, t: f64) Point {
         return .{ p.px + (p.x - p.px) * t, p.py + (p.y - p.py) * t, p.pz + (p.z - p.pz) * t };
     }
