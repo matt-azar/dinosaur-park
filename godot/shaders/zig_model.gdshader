@@ -9,6 +9,11 @@ void fragment() {
 	float rough;
 	float metal;
 	vec3 n;
+	vec3 to_eye = CAMERA_POSITION_WORLD - wpos;
+	if (kind == 2 && dot(to_eye, to_eye) < 1.21 && (int(look.y) & 1024) == 0) {
+		float keep = smoothstep(0.24, 1.21, dot(to_eye, to_eye));
+		if (fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) >= keep) discard;
+	}
 	shade(albedo, alpha, emission, rough, metal, n, UV, VIEW, INV_VIEW_MATRIX, VIEW_MATRIX, NORMAL, VERTEX);
 	ALBEDO = albedo;
 	EMISSION = emission;
