@@ -31,6 +31,10 @@ The standalone version retains more buildable slopes, a dry southern landing, a 
 
 Extended the terrain test locally by running `survey(n, seed, 0)` for each seed from 0 through 2,047 at each of the four sizes. Six of the first 2,048 maps had a coastal inlet that left too little inland water. After restoring the bank, six of the larger sample fell below the large-island ridge minimum. The final 8,192 passed the landing, slope, peak, water and coastline checks. The committed tests retain examples from both failures. Compared overhead and oblique captures for 128/7, 192/1234 and 384/1235. The island, editing, construction, visitor, economy and park integration runs also passed.
 
+## Cloud prices and the tour hint
+
+Headless pairs on December 18 matched ordinary and high fence prices, gate prices, road and track tile costs, road-over-path and road-over-track rules, and the 2.5 m foundation refusal. A restroom footprint at 2.611 m returned `BuildingSiteTooSteep`. Placing a tour station away from track now posts `Now lay tour track starting beside the station.` `--build-test` checks that hint. Loop closure, jeep centerline, remap and cancel still need play.
+
 ## Reproduce the survey
 
 Use an imported Godot checkout with its compiled extension for `reference` and an empty scratch directory for `out`. The intermediate dumps use identical little-endian height and tag records in both engines.

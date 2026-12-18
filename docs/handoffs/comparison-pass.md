@@ -7,17 +7,17 @@ Paused at Matt's request on December 18. Last gameplay checkpoint `c0bb8cd2` is 
 
 1. Resume in the isolated `~/Projects/dinosaur-park-codex-parity` clone. Fetch dev, run `tools/agents/work.py recover item-142` and review current assignments before rebasing. Use `work.py reopen item-142 --next "..."` after the reset, then claim only nonoverlapping paths for the next batch. The former scope is in `git show c0bb8cd2:docs/handoffs/items/item-142.json`. The pause releases those paths. Leave Matt's checkout and personal saves alone.
 2. On dellpc, source `~/.cache/dinopark-agents/shots/item-142/env` in a shell for the isolated profile. Below, `$D` is that item-142 directory. `$R` is the imported Godot 4.7 reference at `0ac406c5`. Use Zig 0.17.1. Rebuild from current dev. The saved ReleaseFast viewer `$D/fast51` predates the last changes. Serialize graphics with `flock "$GPU"` and heavy builds with `flock "$D/build.lock"`. Keep performance measurements separate from other load.
-3. Run `python3 -B tools/comparison/ledger.py --list-open`. The frozen definitions live in `tests/fixtures/parity/*.psv`, the observations in `tests/fixtures/comparison/*.psv`, and the play procedures in `tests/fixtures/parity.json`. Retain the original case IDs. At pause, 456 of 647 have observations, 407 resolved (198 matched, 181 fixed, 28 intentional), 49 partial and 191 unexamined. Initial leads are closed at 71/71. Save-return, drive-ride, hunt-survive, win-retry and research-story have complete case rows. All 12 final paired records still need sign-off.
+3. Run `python3 -B tools/comparison/ledger.py --list-open`. The frozen definitions live in `tests/fixtures/parity/*.psv`, the observations in `tests/fixtures/comparison/*.psv`, and the play procedures in `tests/fixtures/parity.json`. Retain the original case IDs. After the cloud continuation, 479 of 647 have observations, 413 resolved (202 matched, 181 fixed, 30 intentional), 65 partial, 1 regressed and 168 unexamined. Initial leads are closed at 71/71. Save-return, drive-ride, hunt-survive, win-retry and research-story have complete case rows. All 12 final paired records still need sign-off.
 
 ### Remaining work by route
 
 | Route | Outstanding | First work on resumption |
 | --- | ---: | --- |
-| construct | 48 unseen | Run `./play --play-test` on the updated terrain controls. Check 960 × 600 and 1280 × 720, remap Road, Rotate and Terrain brush shape, reload preferences, verify wheel and cancel, then test locked Engineering shortcuts versus clicking a disabled tile. Check building, bridge, gate, pricing and undo cases. |
-| herd | 22 partial | Repeat the 24-day reserve comparison on seeds 987, 718 and 12345 on the integrated build. Inspect fleeing, juvenile thirst and late predation. See `$D/herd/mother23-*.log`, `$D/herd/variants` and `tools/comparison/herd_island.gd`. Trial thirst losses fell from 140 to 21 versus 12 in Godot. Predation was still 278 versus 825. These are experimental counts. |
-| staff-emergency | 19 partial | Continue from the case notes in staff-emergency.md, including interruptions, blocked approaches and long-running orders. Medical diversion, distance and inspector coverage are in 33572d25 and 5526f52b. |
+| construct | 37 unseen, 7 partial | Finish the remaining play-test controls, remap, cancel, bridges, dome, second entrance and quote cases. The cloud pass recorded fence, road, track, foundation slope and the restored tour hint. |
+| herd | 21 partial, 1 regressed | Repeat the 24-day reserve comparison on seeds 718 and 12345. Seed 987 on current HEAD still ended at 395 grazers against Godot 125. Late hunting collapse remains. |
+| staff-emergency | 18 partial | Continue interruptions, blocked approaches and long-running orders. Gardens matched. Travel cap matched with a 3-tick leave offset. Cleaners still resume patrol at once. |
 | open-operate | 8 partial | Reconcile the 36-second family itinerary, including individual ratings, with `$D/logs/family-031` and `story-family3`. Verify companions and re-entry after a paid sale, then close evidence gaps. The controlled family test checks the itinerary and expenses. |
-| camera-hud | 43 unseen | Compare `tools/comparison/camera.gd`, `$D/logs/camera0.log`, `$D/bot-game1`, `bot-focus3`, `books40b`, `desk36` and `hist26c` against the current build. Check controls, map, prompts, focus and scrolling at both sizes. |
+| camera-hud | 31 unseen, 11 partial | Finish switch, pointer, menus, map and remaining HUD cases. Home matches on a fresh park. Zoom keeps the item-123 range. Pan, turn, wheel and units have headless pairs and stay partial. |
 | living-paleoart | 83 unseen | Start with the pending room captures below. Continue tree, water, people, weapons, light, effects and audio comparisons. Use the same views on High and Ultra. |
 | soak-platform | 17 unseen | Compare the original engine under like conditions. The 48-run frame-cost.md sample is a standalone before/after measurement. Retest native, browser, release and long sessions. Report unavailable hardware honestly. |
 
@@ -130,6 +130,15 @@ The two engines use separate profiles and scratch projects. The Godot probes run
 - From dev, run `python3 tools/comparison/reference.py "$R"` with R pointing at the imported archive.
 - Run the construction, visitor and repair cases in `zig build test`. Exercise the construction UI through `./play --play-test`.
 - Store per-route evidence outside Git in the item-142 capture directory. Keep reproducible probes and compact findings in Git.
+
+## Cloud continuation, December 18
+
+Matt's PCs were unavailable. This pass used headless Godot 0.3.1 and the Zig CLI and software viewer. GPU FPS, dellpc, mjapc and `~/.cache/dinopark-agents/shots/item-142` were skipped.
+
+- Restored the shipping tour construction hint in `src/view.zig`. `tools/view.sh --debug --build-test` on sandbox seed 12345 printed `PASS build ... tour_hint=1`.
+- Rechecked the 2.5 m foundation rule with cell heights. A 2.611 m restroom spread returned `BuildingSiteTooSteep`. The earlier 4.20 m figure sampled cell corners, not the footprint.
+- Current Godot day 24 still ended at 125, 86, 59 on seed 987 and 33, 95, 62 on seed 718. Current Zig ended at 395, 111, 4 and 342, 101, 3. `reserve-ecology` is marked regressed.
+- `tests/run_all.sh -q` printed `ENGINE PASS`.
 
 ## Left
 

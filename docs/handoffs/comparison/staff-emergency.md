@@ -100,3 +100,5 @@ All twenty runs agreed on each recorded route and final digest `2b9a3dcd1e0817ce
 ## Remaining comparisons
 
 The per-case record separates the full checks from remaining variations. A simulated callback does not establish the appearance of a live menu, patient label, camera target or sound. Tests of the accounting and worker handles are also separate from the original helicopter reticle and firing input.
+
+December 18 headless pairs: a distant lodge capped lead at 96 s on both engines, with Zig walkers leaving 1,440 ticks before due and Godot 1,437. Pathless garden reach, unsafe pens and wet/dry day gains matched. Cleaners still differ after the last scrap: Godot waited 22 probe ticks, Zig resumed patrol on the same tick.

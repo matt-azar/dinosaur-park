@@ -98,6 +98,8 @@ The original runs and the standalone comparison used a 192-cell island and the s
 | 718 | 33, 95, 62 | 483, 133, 80 | 415, 133, 49 | 419, 105, 2 |
 | 12345 | 75, 81, 0 | 255, 91, 15 | 424, 127, 38 | 328, 107, 8 |
 
+A December 18 cloud rerun kept the same gap. Current Godot 0.3.1 seed 987 day 24 ended at 125, 86, 59. Current Zig HEAD ended at 395, 111, 4. Day 8 herbivore counts still matched near 148. Zig stock stayed high (68 against Godot 13). From day 17 Zig hunting stayed at 0 while carcass meat reached 161,378 kg. Current Godot seed 718 day 24 ended at 33, 95, 62, matching the frozen baseline. Zig seeds 718 and 12345 on this HEAD ended at 342, 101, 3 and 375, 110, 3. The Godot 12345 rerun was still open when this note was written.
+
 The late population balance remains open. Time budgets on seed 987 showed the drop in hunting after dry-season deaths left large amounts of scavengable meat. On the foraging rerun, day 13 had four dinosaur carcasses with 3,958 kg left. By day 19 there were 41 with 69,876 kg. At day 24 the hunters spent 92,272 of 94,143 animal-seconds at or below 25% hunger. Combined hunt time was 95 seconds and carcass feeding was 3,640 seconds. These long runs preceded the steering and hunt score changes. This separates hunting opportunity from failure to engage nearby prey. A final census alone cannot determine which explanation fits.
 
 ## Choices made

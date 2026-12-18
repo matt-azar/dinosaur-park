@@ -1050,6 +1050,7 @@ pub const Scene = struct {
             // A successful move or demolition clears the held building.
             const mode = tools.mode;
             const picked = tools.selected;
+            const placed = tools.aim(self.world, sel.x, sel.z).site;
             const submitted = tools.apply(self.world, sel.x, sel.z) catch |err| return self.refuse(err);
             if (!submitted) {
                 self.editor.feedback = .ready;
@@ -1071,6 +1072,17 @@ pub const Scene = struct {
                     self.editor.index = palette.findTool(.path).index;
                     self.ui.message("Connect the gate to your park with a path.");
                     return;
+                }
+                // BuildTool posts this after a tour station that does not
+                // yet touch track. The later inspector line is separate.
+                if (mode == .build and b.kind == .tour) {
+                    if (self.world.buildings.at(data, placed.x, placed.z)) |id| {
+                        const lot = self.world.buildings.get(id).?;
+                        const sites = @import("game/buildings/building_site.zig");
+                        if (sites.trackAccess(&park.world.get().map, b, lot.site) < 0) {
+                            self.ui.message("Now lay tour track starting beside the station.");
+                        }
+                    }
                 }
                 if (picked) |row| return self.inspectLot(row.id);
                 if (b.unique) {
@@ -3437,7 +3449,41 @@ pub const Scene = struct {
         _ = try self.key(sdl.SDLK_ESCAPE);
         if (controls < 250 or self.editor.active or self.ui.inspected != row.id or w.buildings.get(row.id) == null) return error.BuildControlsFailed;
         self.dismiss();
-        std.debug.print("PASS build x={d} z={d} ready={d} turn_pixels={d} progress_pixels={d} control_pixels={d}\n", .{
+        self.toggleEditor(true);
+        if (self.tools == null) return error.ConstructionFailed;
+        const catalog = w.catalog.?.data();
+        var found_tour = false;
+        for (self.tools.?.choices[0..self.tools.?.count], 0..) |index, i| {
+            if (!std.mem.eql(u8, catalog.buildings[index].id, "tour_station")) continue;
+            self.tools.?.index = @intCast(i);
+            found_tour = true;
+            break;
+        }
+        if (!found_tour) return error.NoTourStation;
+        var placed_tour = false;
+        var tz: u16 = 16;
+        while (tz + 8 < map.n and !placed_tour) : (tz += 2) {
+            var tx: u16 = 16;
+            while (tx + 8 < map.n) : (tx += 2) {
+                if (map.isBuilt(tx, tz) or map.cellHeight(tx, tz) < map.water_level) continue;
+                w.submit(.{ .edit = &.{.{ .tool = .path, .x = tx, .z = tz + 2, .width = 2, .depth = 1 }} }) catch continue;
+                const c = map.cellCenter(tx, tz);
+                self.cursor = .{ @floatCast(c.x), @floatCast(c.y), @floatCast(c.z) };
+                const before = w.buildings.rows.items.len;
+                self.applyBrush();
+                if (w.buildings.rows.items.len > before) {
+                    placed_tour = true;
+                    break;
+                }
+            }
+        }
+        if (!placed_tour) return error.TourSiteMissing;
+        const hint = "Now lay tour track starting beside the station.";
+        if (!std.mem.eql(u8, self.ui.notice[0..self.ui.notice_len], hint)) {
+            std.debug.print("tour notice: {s}\n", .{self.ui.notice[0..self.ui.notice_len]});
+            return error.MissingTourHint;
+        }
+        std.debug.print("PASS build x={d} z={d} ready={d} turn_pixels={d} progress_pixels={d} control_pixels={d} tour_hint=1\n", .{
             row.site.x, row.site.z, row.ready, rotation, built, controls,
         });
     }
