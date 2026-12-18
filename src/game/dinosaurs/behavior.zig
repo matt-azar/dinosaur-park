@@ -93,7 +93,7 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
     var turn: Turn = .{ .batch = batch, .guests = guests };
     const kernel = batch.kernel;
     turn.stats.releases = try hunting.supply(batch, tick, dt);
-    @import("animal_control.zig").needs(batch, dt);
+    try @import("animal_control.zig").needs(batch, dt);
     batch.begin(tick, dt);
     if (batch.ecology.species.len != 0) @import("hunting_select.zig").count(batch);
     const needs = kernel.d_events.slice();

@@ -11,6 +11,19 @@ const ACT = an.ACT;
 const Herd = @import("../dinosaurs/hunting.zig").Herd;
 const damage = @import("../dinosaurs/dino_damage.zig");
 
+// Stock.gore counts as a defender's blow. The same tusks and retreat
+// threshold apply whether the player or the herd controls this pig.
+pub fn gore(self: *Herd, pig: *const an.Stock, foe: usize, dt: f64) !void {
+    const b = self.batch;
+    const d = b.kernel.dinoRow(foe);
+    const strength = 6.0;
+    if (damage.hurt(b, foe, strength * dt, null) or d.state != an.DS.DS_HUNT) return;
+    var turn = @import("../dinosaurs/behavior.zig").Turn{ .batch = b, .searches = self.searches };
+    const region = an.Ground.now().regionOf(d.x, d.z);
+    try @import("../dinosaurs/herd.zig").repel(&turn, foe, region, pig.x, pig.z, strength * 0.6, false);
+    self.searches = turn.searches;
+}
+
 pub fn defend(self: *Herd, i: usize, a: *an.Stock, rec: []const f64, dt: f64) !bool {
     if (a.kind != sp.PIG or a.growth < 1) return false;
     const b = self.batch;
@@ -20,7 +33,7 @@ pub fn defend(self: *Herd, i: usize, a: *an.Stock, rec: []const f64, dt: f64) !b
     if (data.defender < 0 and flags & RF.RF_HUNTER != 0 and a.health >= 0.45 and data.tussle_cool == 0) {
         const id: usize = @intFromFloat(rec[@backingInt(an.Rec.R_HUNTER)]);
         const hunter = k.dinoAt(@intCast(id)) orelse return false;
-        if (hunter.target < 0 or damage.bodyMass(b, id) > 250) return false;
+        if (hunter.target < 0 or !hunter.has(sp.AFTER_STOCK) or damage.bodyMass(b, id) > 250) return false;
         const prey = k.stockAt(@intFromFloat(hunter.target)) orelse return false;
         if (prey != a and (prey.band != a.band or prey.region != a.region)) return false;
         if (prey != a and !a.has(SF.SF_MALE) and prey.mother != @as(f64, @floatFromInt(i))) return false;
@@ -32,16 +45,24 @@ pub fn defend(self: *Herd, i: usize, a: *an.Stock, rec: []const f64, dt: f64) !b
     data.rest = @max(0, data.rest - dt);
     if (k.dinoAt(data.defender)) |foe| {
         const dist = an.hyp(a.x - foe.x, a.z - foe.z);
-        if (data.rest > 0 and dist < 30 and a.health >= 0.3 and foe.state == an.DS.DS_HUNT and !foe.has(sp.CARRIED | sp.DEAD)) {
+        const chasing = foe.state == an.DS.DS_HUNT and !foe.has(sp.CARRIED | sp.DEAD);
+        if (data.rest > 0 and dist * dist + (a.y - foe.y) * (a.y - foe.y) < 30 * 30 and a.health >= 0.3 and chasing) {
             a.state = ST.ST_DEFEND;
             if (dist < foe.girth + 1.5 and an.Ground.now().clear(a.x, a.z, foe.x, foe.z)) {
                 k.giveUp(i, a);
-                foe.struck_t = 0;
-                _ = damage.hurt(b, @intCast(data.defender), 6 * dt, null);
+                try gore(self, a, @intCast(data.defender), dt);
             } else _ = try self.go(i, a, foe.x, foe.z, true, ST.ST_DEFEND);
             return true;
         }
+        if (chasing) {
+            a.threat_x = foe.x;
+            a.threat_z = foe.z;
+            a.put(SF.SF_THREAT, true);
+            a.scare_t = 2;
+            a.hops = 0;
+        }
     }
+    a.state = ST.ST_GRAZE;
     data.defender = -1;
     data.tussle_cool = 15;
     data.rest = 0;

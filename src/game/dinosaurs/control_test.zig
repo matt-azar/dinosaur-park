@@ -104,7 +104,7 @@ test "herd control: rooting breaks on movement and pig tusks rise through one di
     pig.hunger = 0.8;
     try expect(try control.feedStock(&p.s, n));
     try equal(an.ST.ST_GRAZE, pig.state);
-    control.needs(b, 0.4);
+    try control.needs(b, 0.4);
     try expect(pig.hunger < 0.8);
     try control.steerStock(&p.s, n, 1, 0, false);
     try equal(.none, b.stock.social[0].manual.action);
@@ -116,11 +116,11 @@ test "herd control: rooting breaks on movement and pig tusks rise through one di
         pig.growth = if (sample == 1) 0 else 1;
         const before = d.health;
         try expect(try control.strikeStock(&p.s, n, if (sample == 0) 1 else -1, 0));
-        control.needs(b, Bite.pig * 0.33);
+        try control.needs(b, Bite.pig * 0.33);
         try equal(before, d.health);
-        control.needs(b, Bite.pig * 0.02);
+        try control.needs(b, Bite.pig * 0.02);
         try equal(sample == 2, d.health < before);
-        control.needs(b, Bite.pig);
+        try control.needs(b, Bite.pig);
     }
     try t.expectApproxEqAbs(@as(f64, 0.78), control.goreHead(Bite.pig * 0.78), 1e-8);
     try t.expectApproxEqAbs(@as(f64, -0.58), control.goreHead(Bite.pig * 0.54), 1e-8);
@@ -245,4 +245,95 @@ test "herd control: release a swimming pig far from the bank and restore its own
     try expect(an.Ground.now().walkable(@intCast(bank.x), @intCast(bank.z)));
     try equal(an.ST.ST_GRAZE, pig.state);
     try equal(0, pig.think);
+}
+
+test "herd control: a sow defends her own young, a boar covers the herd and a beaten hunter gives up" {
+    const hunting = @import("hunting.zig");
+    const routines = @import("../wildlife/stock_routine.zig");
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const h = try p.founder("deinonychus", 40, 40, false);
+    _ = try stock.grown(b, sp.PIG, 41, 40);
+    _ = try stock.grown(b, sp.PIG, 42, 40);
+    try p.census();
+    const d = b.kernel.dinoRow(h.index);
+    const parent = b.kernel.stockRow(0);
+    const child = b.kernel.stockRow(1);
+    parent.put(an.SF.SF_MALE, false);
+    parent.growth = 1;
+    parent.health = 1;
+    parent.x = d.x + 1;
+    parent.z = d.z;
+    parent.band = 1;
+    child.growth = 0.1;
+    child.mother = -1;
+    child.band = 1;
+    var turn = hunting.Herd{ .batch = b };
+    var rec: [an.REC_W]f64 = @splat(0);
+    rec[@backingInt(an.Rec.R_FLAGS)] = an.RF.RF_HUNTER;
+    rec[@backingInt(an.Rec.R_HUNTER)] = @floatFromInt(h.index);
+    d.state = an.DS.DS_HUNT;
+    d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.AFTER_STOCK);
+    d.target = 1;
+    d.hunger = 0.4;
+    d.health = 1;
+    d.growth = 0.1;
+    try expect(!try routines.defend(&turn, 0, parent, &rec, 0.1));
+    try expect(!try routines.defend(&turn, 1, child, &rec, 0.1));
+    child.mother = 0;
+    try expect(try routines.defend(&turn, 0, parent, &rec, 0.1));
+    try expect(d.health < 1);
+    try equal(90, d.hunt_rest);
+    try equal(-1, d.target);
+    try expect(ai.state(d) == .flee or ai.state(d) == .watch);
+    try expect(!try routines.defend(&turn, 0, parent, &rec, 0.1));
+    try equal(-1, b.stock.social[0].defender);
+
+    b.stock.social[0].tussle_cool = 0;
+    parent.put(an.SF.SF_MALE, true);
+    child.mother = -1;
+    d.growth = 1;
+    d.state = an.DS.DS_HUNT;
+    d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.AFTER_STOCK);
+    d.target = 1;
+    d.hunt_rest = 0;
+    d.health = 0.5;
+    d.hunger = 0.96;
+    child.band = 2;
+    try expect(!try routines.defend(&turn, 0, parent, &rec, 0.1));
+    child.band = 1;
+    try expect(try routines.defend(&turn, 0, parent, &rec, 0.1));
+    try equal(an.DS.DS_HUNT, d.state);
+    try equal(0, d.hunt_rest);
+    d.hunger = 0.4;
+    try expect(try routines.defend(&turn, 0, parent, &rec, 0.1));
+    try equal(25, d.hunt_rest);
+    try equal(-1, d.target);
+}
+
+test "herd control: a pig reverting to flight raises the alarm if the attacker persists" {
+    const hunting = @import("hunting.zig");
+    const routines = @import("../wildlife/stock_routine.zig");
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const h = try p.founder("deinonychus", 40, 40, false);
+    _ = try stock.grown(b, sp.PIG, 41, 40);
+    try p.census();
+    const d = b.kernel.dinoRow(h.index);
+    const pig = b.kernel.stockRow(0);
+    pig.health = 1;
+    pig.growth = 1;
+    b.stock.social[0].defender = @intCast(h.index);
+    b.stock.social[0].rest = 0.05;
+    var turn = hunting.Herd{ .batch = b };
+    const rec: [an.REC_W]f64 = @splat(0);
+    d.state = an.DS.DS_HUNT;
+    try expect(!try routines.defend(&turn, 0, pig, &rec, 0.1));
+    try equal(-1, b.stock.social[0].defender);
+    try equal(2, pig.scare_t);
+    try expect(pig.has(an.SF.SF_THREAT));
+    try equal(d.x, pig.threat_x);
+    try equal(d.z, pig.threat_z);
 }

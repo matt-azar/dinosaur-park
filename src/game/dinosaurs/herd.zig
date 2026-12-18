@@ -268,19 +268,24 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
         p.wild.wins +|= 1;
         return pause(p, d, .watch, 3);
     }
-    if (guard) {
-        f.struck_t = 0;
-        if (eggs) f.raid_rest = 480;
-        const threshold = 0.6 - 0.3 * std.math.clamp((f.hunger - 0.5) / 0.45, 0, 1);
-        const outmatched = !eggs and damage.health(b, i) < 16 * power;
-        if (eggs or outmatched or f.health < threshold) {
-            f.hunt_rest = @max(f.hunt_rest, @as(f64, if (outmatched) 90 else 25));
-            if (@as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0) return;
-            pause(&b.plans[i], f, .watch, 3);
-            var defeated = Routine.init(self.turn, i, self.region, park.world.get().tick);
-            _ = try flee(&defeated, d);
-        }
-    }
+    if (guard) try repel(self.turn, i, self.region, d.x, d.z, power, eggs);
+}
+
+// Dinosaur._driven_off applies to defending livestock too. A hunter can
+// be too small to survive a blow or too injured to keep up the chase.
+pub fn repel(turn: *ai.Turn, i: usize, region: i32, x: f64, z: f64, power: f64, eggs: bool) !void {
+    const b = turn.batch;
+    const f = b.kernel.dinoRow(i);
+    f.struck_t = 0;
+    if (eggs) f.raid_rest = 480;
+    const threshold = 0.6 - 0.3 * std.math.clamp((f.hunger - 0.5) / 0.45, 0, 1);
+    const outmatched = !eggs and damage.health(b, i) < 16 * power;
+    if (!eggs and !outmatched and f.health >= threshold) return;
+    f.hunt_rest = @max(f.hunt_rest, @as(f64, if (outmatched) 90 else 25));
+    if (@as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0) return;
+    pause(&b.plans[i], f, .watch, 3);
+    var defeated = Routine.init(turn, i, region, park.world.get().tick);
+    _ = try fleeFrom(&defeated, x, z);
 }
 
 // A guard can alternate between threats on opposite sides of the herd.

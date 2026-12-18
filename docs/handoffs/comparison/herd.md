@@ -26,9 +26,19 @@ The later movement comparison put the same Showcase save through 21,600 ticks wi
 
 In the 690-tick family replay, trunk overlap fell from 578 to 545 pair-ticks with the added steering. The longest overlap fell from 140 to 102 ticks. A second 120-tick replay in a crowded reserve fell from 7,912 to 6,776. Some grazing or sleeping animals can still intersect. Steering is a cue during voluntary movement. It never pushes an animal sideways through water or a fence.
 
+We measured the cost of this extra steering in isolated one-worker ReleaseSmall runs on the Dell. The figures are median wall seconds after one warm-up and five samples, alternating run order. The last two columns produced identical digests in every scene, including the 21,600-tick one- and three-worker Showcase replays. The hip-only build takes different paths.
+
+| Scene | Hip circles | Trunks | Cached bearings |
+| --- | ---: | ---: | ---: |
+| Showcase, 3,600 ticks | 1.4009 | 1.3985 | 1.4332 |
+| Dusk reserve, 1,125 ticks | 0.3076 | 0.3503 | 0.3376 |
+| Full reserve, 160 ticks | 0.4290 | 0.4905 | 0.4684 |
+
+The extra spacing still has a cost in dense reserves. In a separate fixed-position 1,104-dinosaur sample, caching bearings and testing the side axes first cut steering time from 265 to 157 microseconds per tick. The sampled turns summed to the same values. A sparse 30-dinosaur sample took about one microsecond either way.
+
 Ground checks use the real skinned feet at 60 Hz. On the live plated adult at over 160% grade, the number of planted sole gaps above ten centimeters fell from 319 to 62. Mean error fell from 13.33 to 2.47 cm and seven collinear elbows were eliminated. The two live pterosaurs had 679 misses before the correction and zero among 3,445 samples after. The extreme defensive pivot still slides up to 23 cm, down from 1.50 m. Separately the 12 rigs made 484 controlled contacts, retaining the horizontal root and the neutral poses.
 
-The first mud capture exposed a dry lip. The burst was 42.6 cm under the bank. A new Stegosaurus capture at tick 91,740 had its hips only three centimeters above water. Two splashes showed white droplets and spreading rings as the animal shifted its weight. A Quetzalcoatlus on dry ground shifted under folded wings and raised a small spray of grains. Another capture showed a tyrannosaur obstructed by saplings. At dusk the production Observer and Mixer played eight calls in 705,600 stereo frames. The Quetzalcoatlus at tick 92,617 was 7.2 m away at pitch 0.62. The near cry and more distant calls were audible at peak 0.300795.
+The first mud capture exposed a dry lip. The burst was 42.6 cm under the bank. A new Stegosaurus capture at tick 91,740 had its hips only three centimeters above water. Two splashes showed white droplets and spreading rings as the animal shifted its weight. A Quetzalcoatlus on dry ground shifted under folded wings and raised a small spray of grains. A follow-up capture showed a soft puff trailing the grains. A tyrannosaur had been brushing through saplings during a bath. The game now checks for a tree-free space under the shoulders before choosing a bath. The path through the woods stays open. At dusk the production Observer and Mixer played eight calls in 705,600 stereo frames. The Quetzalcoatlus at tick 92,617 was 7.2 m away at pitch 0.62. The near cry and more distant calls were audible at peak 0.300795.
 
 The 0.3.1 scene and the standalone hunt tests preferred a healthy animal ten meters away except when the more distant one at 14 m was young or hurt. A scarce target 46 m away became eligible when hurt. The park partner came from the nearest available hunter or a chase already underway. The opening behavior, emergency return and hunting decisions are directly exercised. The visual comparisons use selected subjects rather than every possible species and camera combination.
 

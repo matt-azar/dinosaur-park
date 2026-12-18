@@ -387,7 +387,7 @@ pub fn canCatch(s: *const Sim) bool {
     return inReach(an.Ground.now(), d.x, d.z, reach, @sin(st.input.yaw), @cos(st.input.yaw), st.runner.x, st.runner.z);
 }
 
-fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64) void {
+fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64) !void {
     const g = an.Ground.now();
     const k = b.kernel;
     const reach: f64 = if (stock)
@@ -436,7 +436,8 @@ fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64) v
     const i = hit.row();
     if (!stock and best > 0.1) orient(g, k.dinoRow(row), std.math.atan2(hit.x - x, hit.z - z));
     if (stock) {
-        _ = damage.hurt(b, i, 6 * period, null);
+        var herd = hunting.Herd{ .batch = b, .searches = 1 };
+        try stock_food.gore(&herd, k.stockRow(row), i, period);
     } else if (hit.kind() == sp.DINO) {
         _ = damage.bite(b, row, i, period * 0.6);
     } else {
@@ -476,7 +477,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
             const yaw = std.math.atan2(a.dx, a.dz);
             const diff = @mod(yaw - d.heading + std.math.pi, 2 * std.math.pi) - std.math.pi;
             orient(g, d, d.heading + std.math.clamp(diff, -1.6 * dt, 1.6 * dt));
-            if (atImpact(before, a.remaining, Bite.period(p.wild.kind))) contact(b, i, false, a.*, d.x, d.z);
+            if (atImpact(before, a.remaining, Bite.period(p.wild.kind))) try contact(b, i, false, a.*, d.x, d.z);
         },
     }
     if (a.action != .none and a.remaining <= 1e-8) {
@@ -503,7 +504,7 @@ pub fn goreHead(remaining: f64) f64 {
     return 0.78 * smooth(0, 0.22, t) - 1.36 * smooth(0.22, 0.44, t) + 0.58 * smooth(0.48, 0.92, t);
 }
 
-fn stockTick(b: *Batch, i: usize, dt: f64) void {
+fn stockTick(b: *Batch, i: usize, dt: f64) !void {
     const k = b.kernel;
     const a = k.stockRow(i);
     const manual = &b.stock.social[i].manual;
@@ -531,7 +532,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) void {
         },
         .strike => {
             a.heading = std.math.atan2(manual.dx, manual.dz);
-            if (atImpact(before, manual.remaining, Bite.pig)) contact(b, i, true, manual.*, a.x, a.z);
+            if (atImpact(before, manual.remaining, Bite.pig)) try contact(b, i, true, manual.*, a.x, a.z);
         },
     }
     if (manual.action != .none and manual.remaining <= 1e-8) {
@@ -543,7 +544,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) void {
 
 // The kernel leaves controlled hunger, thirst and ordinary recovery to
 // Survival.tick_animal. Age and illness are still ordinary kernel work.
-pub fn needs(b: *Batch, dt: f64) void {
+pub fn needs(b: *Batch, dt: f64) !void {
     if (!b.kernel.env.reserve) return;
     const k = b.kernel;
     const t = &k.tune;
@@ -572,7 +573,7 @@ pub fn needs(b: *Batch, dt: f64) void {
             continue;
         }
         if (a.hunger < 0.8 and a.thirst < 0.8) a.health = @min(1, a.health + days / t.Stock_HEAL_DAYS);
-        stockTick(b, i, dt);
+        try stockTick(b, i, dt);
     }
 }
 

@@ -144,7 +144,7 @@ pub fn next(s: *Simulation, a: *Actor) !?u32 {
     const b = &s.population.?.herd;
     const m = &park.world.get().map;
     const e = s.population.?.registry.get(a.duty.person).?;
-    const from = a.duty.base;
+    const from = if (a.duty.job.task == .collect) walk.cell(m, e) else a.duty.base;
     var preferred: ?Priority = null;
     var best: f64 = std.math.inf(f64);
     var target: ?Handle = null;
@@ -178,7 +178,10 @@ pub fn next(s: *Simulation, a: *Actor) !?u32 {
         s.events.emit(.{ .kind = .urgent, .tick = s.time.tick, .subject = h, .value = id, .detail = @tagName(task) });
         return id;
     }
-    if (air) return null;
+    return null;
+}
+
+pub fn nextStock(s: *Simulation, from: i32) !?u32 {
     const job = wildlife.catchJob(s, from) orelse return null;
     if (!reachable(from, job.pickup) or !reachable(from, job.destination)) return null;
     const now = s.time.tick;
@@ -241,6 +244,11 @@ pub fn sleep(s: *Simulation, h: Handle, order: u32, awake_only: bool) !bool {
 pub fn carry(s: *Simulation, a: *const Actor) void {
     const d = &a.duty;
     if (d.job.task == .collect) return; // A goat or pig rides inside the jeep.
+    if (d.post.role == .helicopter) {
+        // The pilot keeps at least 25 seconds on the dose in the sling.
+        const plan = &s.population.?.herd.plans[d.job.subject.?.index];
+        plan.timer = @max(plan.timer, 25);
+    }
     const e = s.population.?.registry.get(d.person).?;
     wildlife.convey(s, d.job.subject.?, .{ .x = e.x, .y = if (d.post.role == .helicopter) e.y - 8 else e.y + 1.2, .z = e.z });
 }

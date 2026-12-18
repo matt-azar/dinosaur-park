@@ -276,7 +276,15 @@ pub fn tick(s: *Simulation, a: *Actor) !Result {
             d.phase = .working;
             o.helped = true;
             d.until = s.time.tick + load * HZ;
-            if (o.work.task == .rescue and !try ranger.settle(s, a)) return .interrupted;
+            if (o.work.task == .rescue) {
+                // Helicopter._work_tranq aims for two seconds before
+                // firing. An already sleeping animal skips the shot.
+                const h = d.job.subject.?;
+                if (s.population.?.herd.kernel.dinoRow(h.index).state == park.animals.DS.DS_SLEEP) {
+                    if (!try ranger.settle(s, a)) return .interrupted;
+                    d.until = s.time.tick + 4 * HZ;
+                } else d.until = s.time.tick + 2 * HZ;
+            }
         }
         return .moving;
     }
@@ -294,8 +302,14 @@ pub fn tick(s: *Simulation, a: *Actor) !Result {
             try carryPatient(s, a, o, e);
         } else {
             const h = d.job.subject.?;
+            const awake = s.population.?.herd.kernel.dinoRow(h.index).state != park.animals.DS.DS_SLEEP;
             if (!try ranger.settle(s, a)) return .interrupted;
             if (s.population.?.herd.plans[h.index].home < 0) return .success;
+            // Lower and attach the sling before lifting the newly darted animal.
+            if (awake) {
+                d.until = s.time.tick + 4 * HZ;
+                return .moving;
+            }
             const dest = wildlife.homeCell(s, h) orelse return .moving;
             if (!wildlife.load(s, h)) return .interrupted;
             d.phase = .delivering;

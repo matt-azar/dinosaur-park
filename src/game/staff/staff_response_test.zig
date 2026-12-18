@@ -424,7 +424,8 @@ test "staff response: reports wait for an employed surveyor, refresh four times 
     try equal(previous, s.visits.feedback.report.?);
 }
 
-fn collectStock(s: *Sim) !struct { id: u32, number: u32 } {
+const Pickup = struct { id: u32, number: u32 };
+fn requestStock(s: *Sim) !Pickup {
     const stock = @import("../wildlife/stock_rescue.zig");
     const ops = @import("operations.zig");
     _ = try @import("../dinosaurs/hatch.zig").spawn(&s.population.?, s.catalog.?.data(), .{ .species = "deinonychus", .x = 65, .z = 37 });
@@ -433,11 +434,16 @@ fn collectStock(s: *Sim) !struct { id: u32, number: u32 } {
     try expect(stock.reachable(s, job));
     const id = try ops.request(s, .{ .task = .collect, .lot = number });
     try t.expectError(error.AlreadyDispatched, stock.request(s, number));
+    return .{ .id = id, .number = number };
+}
+
+fn collectStock(s: *Sim) !Pickup {
+    const pickup = try requestStock(s);
     while (s.time.tick < 3300) {
         try s.step();
-        const order = s.ops.request(id) orelse return error.GoneBeforeLoaded;
+        const order = s.ops.request(pickup.id) orelse return error.GoneBeforeLoaded;
         const worker = order.worker orelse continue;
-        if (s.ops.find(worker).?.duty.phase == .delivering) return .{ .id = id, .number = number };
+        if (s.ops.find(worker).?.duty.phase == .delivering) return pickup;
     }
     return error.MissedCollection;
 }
@@ -641,4 +647,167 @@ test "staff response: swimmer coverage follows the bank and a passenger or hunti
 
 test {
     _ = @import("staff_sequence_test.zig");
+}
+
+test "staff response: an escape interrupts a queued, outbound or loaded catch and the same goat is collected later" {
+    const ops = @import("operations.zig");
+    const wild = @import("../wildlife/wildlife.zig");
+    const control = @import("../dinosaurs/animal_control.zig");
+    const passenger = @import("../wildlife/stock_passenger.zig");
+    const Stage = enum { queued, outbound, loaded };
+    for (std.enums.values(Stage)) |step| {
+        var p = try fixture.Park.init();
+        defer p.deinit();
+        const s = &p.s;
+        try s.submit(.{ .staff = .{ .role = .ranger, .count = 1 } });
+        const pickup = if (step == .loaded) try collectStock(s) else try requestStock(s);
+        if (step == .outbound) {
+            while (s.time.tick < 3300) {
+                try s.step();
+                const order = s.ops.request(pickup.id) orelse return error.LostCatch;
+                const crew = s.ops.find(order.worker orelse continue).?;
+                if (crew.garage.stage == .none and crew.duty.phase == .outbound) break;
+            } else return error.MissingJeep;
+        }
+        const number = pickup.number;
+        try equal(step == .loaded, passenger.aboard(s, number) != null);
+        const h = s.population.?.registry.handle(.dinosaur, 0).?;
+        try expect(wild.sedate(s, h));
+        try expect(wild.load(s, h));
+        try expect(wild.unload(s, h, 42 * 128 + 82));
+        try expect(wild.escaped(s, h));
+        // Let the periodic scan discover the escape when already loaded.
+        if (step != .loaded) _ = try ops.request(s, .{ .task = .rescue, .subject = h });
+        const before = s.time.tick;
+        const missed = s.ops.stats.expired;
+        while (s.time.tick < before + (if (step == .queued) @as(u64, 8 * hz) else hz)) {
+            try s.step();
+            if (step == .queued) try expect(s.ops.request(pickup.id).?.worker == null);
+            for (s.ops.orders.items) |o| {
+                if (o.work.task == .rescue and o.worker != null) break;
+            } else continue;
+            break;
+        } else return error.EmergencyIgnored;
+        try expect(s.ops.request(pickup.id).?.worker == null);
+        try expect(control.stockAt(s, number) != null and passenger.aboard(s, number) == null);
+        try equal(0, s.ops.services.totals.collected);
+        try ops.validate(s);
+        const bytes = try s.checkpoint(t.allocator);
+        defer t.allocator.free(bytes);
+        try fixture.resumePark(s, bytes);
+        while (s.time.tick < before + 5100 and s.ops.request(pickup.id) != null) try s.step();
+        try equal(1, s.ops.services.totals.recovered);
+        try equal(1, s.ops.services.totals.collected);
+        try equal(missed, s.ops.stats.expired);
+        try expect(!s.ops.collecting(number));
+        try expect(control.stockAt(s, number) != null and passenger.aboard(s, number) == null);
+        try ops.validate(s);
+    }
+}
+
+test "staff response: a cardiac call diverts the only rescue helicopter until the crew can resume" {
+    const ops = @import("operations.zig");
+    const wild = @import("../wildlife/wildlife.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const id = try fixture.helipad(s);
+    try s.submit(.{ .staff = .{ .role = .ranger, .count = 0 } });
+    try s.submit(.{ .demolish = 19 });
+    const patient = try fixture.firstCouple(s);
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    try expect(wild.sedate(s, h) and wild.load(s, h) and wild.unload(s, h, 12 * 128 + 48));
+    const rescue = try ops.request(s, .{ .task = .rescue, .subject = h });
+    try s.step();
+    try equal(rescue, s.ops.at(id, 0).?.duty.job.order);
+    try expect(try ops.emergency(s, patient, .heart));
+    try s.step();
+    try equal(.medical, s.ops.at(id, 0).?.duty.job.task);
+    try expect(s.ops.request(rescue).?.worker == null);
+    try ops.validate(s);
+    const bytes = try s.checkpoint(t.allocator);
+    defer t.allocator.free(bytes);
+    try fixture.resumePark(s, bytes);
+    while (s.time.tick < 5500 and (s.ops.request(rescue) != null or s.ops.at(id, 0).?.duty.phase != .idle)) try s.step();
+    try equal(1, s.ops.stats.treated);
+    try equal(1, s.ops.services.totals.flown);
+    try equal(1, s.ops.services.totals.recovered);
+    try equal(0, s.ops.stats.expired);
+    try expect(!wild.escaped(s, h));
+    try equal(.idle, s.ops.at(id, 0).?.duty.phase);
+    try ops.validate(s);
+}
+
+test "staff response: the owner pays once for 90 seconds of sleep and a guard tops up below 20 for free" {
+    const ops = @import("operations.zig");
+    const ranger = @import("dispatch_ranger.zig");
+    const manual = @import("../vehicles/vehicle_manual.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    const row = s.population.?.herd.kernel.dinoRow(h.index);
+    const plan = &s.population.?.herd.plans[h.index];
+    const job = for (s.ops.actors.items) |*a| {
+        if (a.duty.post.role == .ranger) break a.duty;
+    } else return error.NoRangers;
+    try manual.take(s, job.person);
+    s.owner = .{ .mode = .drive, .lot = job.post.lot, .vehicle = job.person };
+    const e = s.population.?.registry.get(job.person).?;
+    e.x = row.x;
+    e.y = row.y;
+    e.z = row.z;
+    const before = s.ops.stats.work_cost;
+    const price = s.catalog.?.data().settings.tranq_cost;
+    try manual.work(s, job.person);
+    try equal(90, plan.timer);
+    try equal(before + price, s.ops.stats.work_cost);
+    try t.expectError(error.AlreadyAsleep, ops.request(s, .{ .task = .settle, .subject = h }));
+    try expect(!try ranger.sleep(s, h, 0, true));
+    const start = s.time.tick;
+    while (s.time.tick < start + 90 * hz - 1) try s.step();
+    try equal(park.animals.DS.DS_SLEEP, row.state);
+    while (s.time.tick < start + 90 * hz + 1) try s.step();
+    try expect(row.state != park.animals.DS.DS_SLEEP);
+    try equal(1, s.ops.services.rangers.billed);
+    try expect(try ranger.sleep(s, h, 0, true));
+    plan.timer = 20;
+    try expect(try ranger.sleep(s, h, 0, false));
+    try equal(20, plan.timer);
+    plan.timer -= @import("../../integration/clock.zig").TICK;
+    try expect(try ranger.sleep(s, h, 0, false));
+    try equal(60, plan.timer);
+    try equal(2, s.ops.services.rangers.billed);
+}
+
+test "staff response: the pilot aims for two seconds, attaches a sling for four and tops up during lift" {
+    const ops = @import("operations.zig");
+    const wild = @import("../wildlife/wildlife.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const id = try fixture.helipad(s);
+    try s.submit(.{ .staff = .{ .role = .ranger, .count = 0 } });
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    try expect(wild.sedate(s, h) and wild.load(s, h) and wild.unload(s, h, 12 * 128 + 48));
+    const row = s.population.?.herd.kernel.dinoRow(h.index);
+    const plan = &s.population.?.herd.plans[h.index];
+    @import("../dinosaurs/behavior.zig").pause(plan, row, .idle, 60);
+    const rescue = try ops.request(s, .{ .task = .rescue, .subject = h });
+    while (s.time.tick < 2750 and !s.ops.request(rescue).?.helped) try s.step();
+    const aim = s.time.tick;
+    try equal(aim + 2 * hz, s.ops.at(id, 0).?.duty.until);
+    while (s.time.tick < aim + 2 * hz - 1) try s.step();
+    try equal(0, s.ops.services.rangers.billed);
+    try s.step();
+    try equal(1, s.ops.services.rangers.billed);
+    try equal(aim + 6 * hz, s.ops.at(id, 0).?.duty.until);
+    while (s.time.tick < aim + 6 * hz - 1) try s.step();
+    try expect(!row.has(park.spatial.CARRIED));
+    plan.timer = 22;
+    try s.step();
+    try expect(row.has(park.spatial.CARRIED));
+    try equal(25, plan.timer);
+    try equal(1, s.ops.services.rangers.billed);
+    try ops.validate(s);
 }

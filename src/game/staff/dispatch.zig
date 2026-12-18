@@ -179,12 +179,56 @@ fn send(s: *Simulation, o: *Order) !void {
         assign(s, o, heli, tile);
         return;
     }
-    const a = nearest orelse return;
+    const a = nearest orelse {
+        if (ranger.animal(o.work.task)) try recallCollector(s, o, tile, at);
+        return;
+    };
     const d = &a.duty;
     if (!try respond(s, a, tile, o.work.task)) {
         d.until = s.time.tick + 5 * HZ;
         return;
     }
+    assign(s, o, a, tile);
+}
+
+// Staff._recall_catchers gives dinosaur work precedence over livestock.
+// Never interrupt a manual drive or a garage maneuver. Keep the original
+// reservation so that the same goat can be collected after the emergency.
+fn collecting(s: *const Simulation, a: *const Actor) bool {
+    const d = &a.duty;
+    return d.post.role == .ranger and d.job.task == .collect and a.garage.stage == .none and !manual.active(s, d.person);
+}
+
+fn recallCollector(s: *Simulation, o: *Order, tile: i32, at: park.map.Point) !void {
+    const m = &park.world.get().map;
+    var best = std.math.inf(f64);
+    var chosen: ?*Actor = null;
+    for (s.ops.actors.items) |*a| {
+        if (!collecting(s, a)) continue;
+        const e = s.population.?.registry.read(a.duty.person).?;
+        const gap = separation(e.x, e.z, at.x, at.z);
+        if (gap >= best or !ranger.reachable(walk.cell(m, e), tile)) continue;
+        best = gap;
+        chosen = a;
+    }
+    const a = chosen orelse return;
+    const d = &a.duty;
+    const old = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+    // Probe a separate route. A new fence or a blocked gate must not
+    // strand the original passenger or discard the journey under way.
+    var response = Actor{ .duty = d.* };
+    defer response.deinit(s.allocator);
+    const e = s.population.?.registry.read(d.person).?;
+    const pen = if (o.work.task == .care) ranger.exhibit(tile) else null;
+    if (!try @import("../vehicles/vehicle_route.zig").planFrom(s, &response, e, tile, pen)) return;
+    if (d.phase == .delivering) try passenger.release(s, a, null);
+    old.worker = null;
+    old.helped = false;
+    std.mem.swap(@TypeOf(a.path), &a.path, &response.path);
+    d.motor = .{ .yaw = d.motor.yaw };
+    d.blocked_since = 0;
+    d.until = 0;
+    d.version = s.input.graph_version;
     assign(s, o, a, tile);
 }
 
@@ -916,15 +960,34 @@ fn rangers(s: *Simulation) !void {
     for (office.actors.items) |*a| {
         const d = &a.duty;
         if (manual.active(s, d.person) or (d.post.role == .helicopter and manual.aboard(s, d.person))) continue;
-        if (d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
+        const catcher = collecting(s, a);
+        if (!catcher and (d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a))) continue;
         if (d.post.role == .security) {
             _ = try protect(s, a);
             continue;
         }
         if (d.post.role != .ranger and d.post.role != .helicopter) continue;
         if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) break;
-        if (!garage.canLeave(s, a)) continue;
+        if (!catcher and !garage.canLeave(s, a)) continue;
         const id = try ranger.next(s, a) orelse continue;
+        try send(s, office.request(id).?);
+    }
+}
+
+// Assign requested catches after the new dinosaur calls, and only then
+// send spare jeeps out to stock exhibits that are short of prey.
+fn collections(s: *Simulation, automatic: bool) !void {
+    const office = &s.ops;
+    for (office.orders.items) |*o| {
+        if (o.work.task == .collect and o.worker == null and (automatic or s.time.tick == o.opened + 1)) try send(s, o);
+    }
+    if (!automatic) return;
+    for (office.actors.items) |*a| {
+        const d = &a.duty;
+        if (d.post.role != .ranger or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a) or manual.active(s, d.person)) continue;
+        if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) return;
+        if (!garage.canLeave(s, a)) continue;
+        const id = try ranger.nextStock(s, d.base) orelse continue;
         try send(s, office.request(id).?);
     }
 }
@@ -945,7 +1008,7 @@ pub fn lostTargets(s: *Simulation) !void {
 // a repair already made by the player needs no second charge or timeout.
 fn retireTarget(s: *Simulation, i: usize) !void {
     const o = &s.ops.orders.items[i];
-    if (o.work.task == .mend) return cancel(s, i);
+    if (o.work.task == .mend or (o.work.task == .collect and o.worker == null)) return cancel(s, i);
     if (o.work.task == .rescue) {
         const h = o.work.subject.?;
         if (o.helped and ranger.careReady(s, h) and ranger.exhibit(walk.cell(&park.world.get().map, s.population.?.registry.get(h).?)) != null)
@@ -980,6 +1043,7 @@ fn reportResponse(s: *Simulation, id: u32) void {
 pub fn update(s: *Simulation) !void {
     const now = s.time.tick;
     if (now % HZ == 0) try monitor(s);
+    var pending_collection = false;
     var i: usize = 0;
     while (i < s.ops.orders.items.len) {
         const o = &s.ops.orders.items[i];
@@ -1020,10 +1084,14 @@ pub fn update(s: *Simulation) !void {
             try conclude(s, o.id, false);
             continue;
         }
-        if (o.work.task != .mend and o.worker == null and (now == o.opened + 1 or now % HZ == 0)) try send(s, o);
+        if (o.work.task != .mend and o.worker == null and (now == o.opened + 1 or now % HZ == 0)) {
+            if (o.work.task == .collect) pending_collection = true else try send(s, o);
+        }
         i += 1;
     }
-    if (now % HZ == 0) try rangers(s);
+    const periodic = now % HZ == 0;
+    if (periodic) try rangers(s);
+    if (periodic or pending_collection) try collections(s, periodic);
 }
 
 /// The crew resumes unfinished work where the owner left them. A missing

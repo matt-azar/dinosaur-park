@@ -8,6 +8,8 @@ The original staff, job, lodge, shift, cleaner, medical and security scenarios a
 
 The extra [staff probe](../../../tools/comparison/staff.gd) exercised the seven staffing rows present in the original demo from zero through their caps. It restored the same $1,640 payroll after each row. Two cleaners gave capacity for 190 guests. The permanent lab post could not be removed. The original map crossed the dirty path threshold on the eighth dirty tile of 59. Two checks produced one warning on that day. Two surveyors gave a 60-second reporting interval.
 
+[The off-duty probe](../../../tools/comparison/staff_outings.gd) sets up a path on row 28 with the lodge at x = 50, the food stand at 61 and work at 72 on both engines. In Godot a worker setting out from bed stayed 20.69 seconds at the stand and got home in 687 ticks. The employee setting out from the handover stayed 23.28 seconds and got home in 726 ticks. The till gained $94 from two visits. Godot allowed departure with exactly 90 seconds to go before work. Zig had blocked that last available tick. Each retested trip now reached the same stand, paid its $47 price once and returned before relief.
+
 ## Changes and decisions
 
 - Check over 12% dirty paths every ten game seconds. Require a persistent backlog beyond cleaning capacity before interrupting the player. Give the pertinent action for a missing hut, open positions or insufficient capacity. A cleanup or adequate replacement crew withdraws the warning.
@@ -17,11 +19,14 @@ The extra [staff probe](../../../tools/comparison/staff.gd) exercised the seven 
 - The original rebuilds orders from live needs. The standalone engine remembers assignment and pauses the response deadline after a crew reaches a rescue or guarded repair. The tests kept one patient alive through the daily cutoff by giving it ample food and water. Hiring a mechanic closed the gap and allowed delivery with the same rescue assignment. A separate unmodified patient died at tick 7,520 with no mechanic employed. The 0.3.1 native needs step also drains hunger and reduced thirst under sedation. A death cancels the assignment and cannot count as an expired rescue.
 - The original resets off-duty travel on load. Keep the current saved bus leg and handoff. An aboard relief worker produced the same state after replay and no duplicate salary or handoff.
 
+A herd emergency now takes precedence over a livestock pickup. The ordered, outbound and loaded cases each used one jeep. A successful response preserved the goat’s identity, released a passenger before changing assignments and completed both jobs after reloading. The previous code ignored a new escape while the jeep was collecting. The helicopter can still divert to a cardiac call until it has a sling load. A separate timed scene measured a 30-tick aim and a 60-tick hook with only one charge. A resting animal cannot be darted again by the owner.
+
 ## Reproduce
 
 Use Zig 0.17.1 and an isolated profile as in the [testing guide](../../testing-flags.md). Set `reference` to the prepared Godot tree. The selected test filters pull the shared operations fixture into the unit-test root.
 
 ```sh
+python3 tools/comparison/reference.py "$reference" --probe tools/comparison/staff_outings.gd --marker 'OUTINGS PROBE PASS' -- --brushtest --speed=0 --simtest=14
 python3 tools/comparison/reference.py "$reference" --probe tools/comparison/staff.gd --marker 'STAFF PROBE PASS' -- --brushtest --demo --speed=0 --simtest=14
 zig test -j3 -lc -lSDL3 src/ui/clay/layout.c --dep content --dep park --dep sdl -Mroot=src/unit.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig -Msdl=src/web/sdl.zig --test-filter 'staff response' --test-filter 'operations staff reductions' --test-filter 'retracting' --test-filter 'notice ring'
 ```
