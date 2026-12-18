@@ -64,15 +64,27 @@ The original curious goat approached to 3 m while another kept 10 m away. In the
 
 The lane timing probe compares a direct scan against the implemented query, including the cost of building its index. Each pass has 1,500 points over 384 m and 300 repetitions. All hit counts agreed. At 16 vehicles a grid took 34 µs versus 26 µs for a direct scan, so up to 24 now use direct checks. In the second ReleaseFast run, 32, 64 and 512 vehicles measured 39, 49 and 136 µs against direct scans of 49, 95 and 627 µs respectively. These are isolated query costs. Vehicle motion remains the responsibility of the driver.
 
+### Inspector, relocation and family
+
+Five `herd UI` tests render the actual controls using a disposable park session. They press and release in the center of the Clay hit boxes, issue keyboard commands and use a top-down map ray for placement. The new `src/tests/hud_text.zig` compares atlas coordinates and relative positions after layout. It catches truncated labels and missing spaces but cannot detect occlusion or inspect the final GPU image.
+
+- The name test follows Hazel and Oak separately, reads age, weight, sex, temperament, health and hatch time, then uses two quick saves to visit living and deceased family links.
+- The two-clutch test opens a nest on the map and visits both parents. An invalid water destination leaves relocation active. The next dry destination costs $500. Only the moved clutch hatches after cancelling and then confirming a sale of the other one.
+- Reopening an inspector previously preserved the sale confirmation until its four-second timeout. Cancelling, leaving and reopening now keep the animal. The final sale removes the selection and pays $600. A waiting Triceratops pays $2,200. The escaped animal has no sale control.
+- In Operations the player cancels an airlift, retries after aiming in water and moves a sleeping animal across a new fence. The camera follows the new site before it wakes. Dave quotes the fee and points out the need for a helipad.
+- The raid trial lets an unsupervised egg thief approach and reach a clutch, then brings a parent into range. Three inspector readings distinguish approach, eating eggs and guarding.
+
+The `herd life` tests also read rendered labels for 17 breeding states and ask Dave about the same changing exhibits. The original mate search uses a sphere. A male 44 m away and 10 m up no longer qualifies. He does at the same elevation, until the horizontal gap reaches 45 m. The revised welfare readout uses the same thresholds as scoring, including the distinction between lacking the minimum pool and preferring a larger one. The initial suite with `research-story Dave` passed 87 checks.
+
 ### Reserve population after 24 whole days
 
 The original runs and the standalone comparison used a 192-cell island and the same island and simulation seed. A Zig census at day 25 with 24 history entries corresponds to Godot’s day 24. Each tuple gives grazers, carnivores and livestock.
 
-| Seed | Godot 0.3.1 | Zig first pass | Zig after foraging changes |
-| ---: | --- | --- | --- |
-| 987 | 125, 86, 59 | 445, 127, 0 | 392, 134, 2 |
-| 718 | 33, 95, 62 | 483, 133, 80 | 415, 133, 49 |
-| 12345 | 75, 81, 0 | 255, 91, 15 | 424, 127, 38 |
+| Seed | Godot 0.3.1 | Zig first pass | Zig after foraging changes | Zig after daily stock routines |
+| ---: | --- | --- | --- | --- |
+| 987 | 125, 86, 59 | 445, 127, 0 | 392, 134, 2 | 314, 88, 0 |
+| 718 | 33, 95, 62 | 483, 133, 80 | 415, 133, 49 | 419, 105, 2 |
+| 12345 | 75, 81, 0 | 255, 91, 15 | 424, 127, 38 | 328, 107, 8 |
 
 The late population balance remains open. Time budgets on seed 987 showed the drop in hunting after dry-season deaths left large amounts of scavengable meat. On the foraging rerun, day 13 had four dinosaur carcasses with 3,958 kg left. By day 19 there were 41 with 69,876 kg. At day 24 the hunters spent 92,272 of 94,143 animal-seconds at or below 25% hunger. Combined hunt time was 95 seconds and carcass feeding was 3,640 seconds. These long runs preceded the steering and hunt score changes. This separates hunting opportunity from failure to engage nearby prey. A final census alone cannot determine which explanation fits.
 

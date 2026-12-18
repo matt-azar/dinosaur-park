@@ -215,32 +215,71 @@ fn survey(s: *Simulation) !Island {
     return counts;
 }
 
-fn comfort(b: *const Batch, i: usize, pen: ?*eco.Pen) f64 {
+/// Keep the score, inspector and adviser on the same thresholds. Room
+/// includes enclosed water only for animals that can actually swim.
+pub const Welfare = struct {
+    cover: f64,
+    need_cover: bool,
+    available: usize = 0,
+    needed: usize = 0,
+    weak: bool = false,
+    dry: bool = false,
+    predators: bool = false,
+    pool_target: usize = 0,
+    lonely: bool,
+    overfull: bool,
+    hungry: bool,
+    storm: bool,
+    beaten: bool,
+};
+
+pub fn welfare(b: *const Batch, i: usize, pen: ?*const eco.Pen) Welfare {
     const d = b.kernel.dinoRow(i);
     const w = &b.plans[i].wild;
     const def = &b.ecology.species[w.species];
     const m = &park.world.get().map;
     const c = m.cellOf(d.x, d.z);
-    var cover = m.treeFraction(c.x, c.z, 6);
+    const cover = @max(m.treeFraction(c.x, c.z, 6), if (pen) |r| r.forest else 0);
+    var needs = Welfare{
+        .cover = cover,
+        .need_cover = cover < 0.9 * @as(f64, def.forest),
+        .lonely = w.group_size < def.social[0],
+        .overfull = pen != null and w.group_size > def.social[1],
+        .hungry = d.hunger > 0.6 or d.thirst > 0.6,
+        .storm = b.ecology.storm,
+        .beaten = b.kernel.env.reserve and d.beaten > 0,
+    };
+    if (pen) |room| {
+        needs.needed = @as(usize, room.count) * def.space;
+        needs.available = room.cells + if (def.aquatic) room.pool else 0;
+        needs.weak = def.security == 1 and room.weak;
+        needs.predators = room.predators > 0 and !d.has(sp.CARNIVORE);
+        if (def.aquatic) {
+            if (room.pool < 120) needs.pool_target = if (room.pool < 48) 48 else 120;
+        } else needs.dry = !room.water;
+    }
+    return needs;
+}
+
+fn comfort(b: *const Batch, i: usize, pen: ?*eco.Pen) f64 {
+    const d = b.kernel.dinoRow(i);
+    const w = &b.plans[i].wild;
+    const def = &b.ecology.species[w.species];
+    const needs = welfare(b, i, pen);
     var value: f64 = 1;
     if (pen) |room| {
-        const need = @as(usize, room.count) * def.space;
-        const space = room.cells + if (def.aquatic) room.pool else 0;
-        if (space < need) value -= 0.45 * (1 - float(space) / float(need));
-        if (w.group_size > def.social[1]) value -= @min(0.3, 0.1 * float(w.group_size - def.social[1]));
-        cover = @max(cover, room.forest);
-        if (def.security == 1 and room.weak) value -= 0.15;
-        if (room.predators > 0 and !d.has(sp.CARNIVORE)) value -= 0.35;
-        if (def.aquatic) {
-            if (room.pool < 48) value -= 0.75 * (1 - float(room.pool) / 48) else if (room.pool < 120) value -= 0.15 * (1 - float(room.pool - 48) / 72);
-        } else if (!room.water) value -= 0.1;
+        if (needs.available < needs.needed) value -= 0.45 * (1 - float(needs.available) / float(needs.needed));
+        if (needs.overfull) value -= @min(0.3, 0.1 * float(w.group_size - def.social[1]));
+        if (needs.weak) value -= 0.15;
+        if (needs.predators) value -= 0.35;
+        if (needs.pool_target == 48) value -= 0.75 * (1 - float(room.pool) / 48) else if (needs.pool_target == 120) value -= 0.15 * (1 - float(room.pool - 48) / 72);
+        if (needs.dry) value -= 0.1;
         if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0) value -= 0.2;
-    } else if (d.beaten > 0) value -= 0.15;
-    if (w.group_size < def.social[0]) value -= @min(0.3, 0.15 * float(def.social[0] - w.group_size));
-    const want: f64 = def.forest;
-    if (cover < 0.9 * want) value -= @as(f64, if (pen == null) 0.2 else 0.3) * (1 - cover / want);
+    } else if (needs.beaten) value -= 0.15;
+    if (needs.lonely) value -= @min(0.3, 0.15 * float(def.social[0] - w.group_size));
+    if (needs.need_cover) value -= @as(f64, if (pen == null) 0.2 else 0.3) * (1 - needs.cover / def.forest);
     value -= 0.6 * (@max(0, d.hunger - 0.6) + @max(0, d.thirst - 0.6));
-    if (b.ecology.storm) value -= 0.15;
+    if (needs.storm) value -= 0.15;
     return std.math.clamp(value + 0.06 * w.ease, 0, 1);
 }
 
@@ -251,7 +290,11 @@ fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band) ?usize {
     while (cursor) |i| : (cursor = b.ecology.next.items[i]) {
         const d = b.kernel.dinoRow(i);
         const w = &b.plans[i].wild;
-        if (!d.has(sp.MALE) or d.growth < 1 or d.beaten > 0 or w.sterile or an.hyp(d.x - f.x, d.z - f.z) >= reach) continue;
+        if (!d.has(sp.MALE) or d.growth < 1 or d.beaten > 0 or w.sterile) continue;
+        const dx = d.x - f.x;
+        const dy = d.y - f.y;
+        const dz = d.z - f.z;
+        if (dx * dx + dy * dy + dz * dz >= reach * reach) continue;
         if (best == null or w.wins >= b.plans[best.?].wild.wins) best = i;
     }
     return best;

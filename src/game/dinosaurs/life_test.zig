@@ -275,6 +275,7 @@ test "herd life: an established male and the older females keep a pack as offspr
 fn checkBlock(p: *Scene, idx: usize, reason: eco.Block) !void {
     try p.census();
     try equal(reason, p.s.population.?.herd.plans[idx].wild.breeding);
+    try @import("../../ui/management/animal_parity_test.zig").breedingCard(&p.s, idx, reason);
 }
 
 test "herd life: a breeding decision distinguishes no mate, neutered, out of reach, asleep, pen room, age, health, hunger, sterility and island room" {
@@ -290,12 +291,24 @@ test "herd life: a breeding decision distinguishes no mate, neutered, out of rea
     const mate = b.kernel.dinoRow(father.index);
     try checkBlock(&p, i, .ready);
     try equal(.male, b.plans[father.index].wild.breeding);
+    try @import("../../ui/management/animal_parity_test.zig").breedingCard(&p.s, father.index, .male);
     b.plans[father.index].wild.sterile = true;
     try checkBlock(&p, i, .neutered);
     b.plans[father.index].wild.sterile = false;
-    mate.x += 60;
+    const previous = mate.*;
+    // A mate across the upper terrace is beyond the original 45 m
+    // spherical search, even when a plan view puts him in range.
+    mate.x = d.x + 44;
+    mate.z = d.z;
+    mate.y = d.y + 10;
     try checkBlock(&p, i, .mate_far);
-    mate.x -= 60;
+    mate.y = d.y;
+    try checkBlock(&p, i, .ready);
+    mate.x = d.x + 45;
+    try checkBlock(&p, i, .mate_far);
+    mate.x = previous.x;
+    mate.y = previous.y;
+    mate.z = previous.z;
     w.sterile = true;
     try checkBlock(&p, i, .sterile);
     w.sterile = false;
@@ -364,6 +377,7 @@ test "herd life: only the dominant pack female breeds and prey scarcity spares a
     b.ecology.next_band = 2;
     try checkBlock(&p, 0, .ready);
     try equal(.subordinate, b.plans[2].wild.breeding);
+    try @import("../../ui/management/animal_parity_test.zig").breedingCard(&p.s, 2, .subordinate);
     b.kernel.dinoRow(5).growth = 0.5;
     try checkBlock(&p, 0, .prey);
     b.kernel.dinoRow(5).growth = 1;
@@ -590,6 +604,10 @@ test "herd life: comfort responds separately to forest, company, predators, secu
     const alone = b.plans[grazer.index].wild.comfort;
     const dry = b.plans[fisher.index].wild.comfort;
     const secure = b.plans[predator.index].wild.comfort;
+    const checkCard = @import("../../ui/management/animal_parity_test.zig").welfareCard;
+    try checkCard(s, grazer, &.{ "Wants a group of 2", "Wants more trees", "No water to drink" }, &.{"Predators in its enclosure"}, "Add trees");
+    try checkCard(s, fisher, &.{ "Needs more swimming water", "0 / 192 m²" }, &.{}, "at least 192 m²");
+    try checkCard(s, predator, &.{}, &.{"Needs high-security fences"}, "fence meets");
     for (37..49) |z| for (37..45) |x| {
         if (z != 45) _ = m.setCell(@intCast(z * side + x), 0, 0, 1, 0, false);
     };
@@ -600,26 +618,36 @@ test "herd life: comfort responds separately to forest, company, predators, secu
     s.input.graph_version += 1;
     try p.census();
     const forest = b.plans[grazer.index].wild.comfort;
+    try checkCard(s, grazer, &.{"Wants a group of 2"}, &.{"Wants more trees"}, "Its group has 1");
+    try checkCard(s, fisher, &.{"Would like more swimming water"}, &.{"Needs more swimming water"}, "Aim for 480 m²");
+    try checkCard(s, predator, &.{"Needs high-security fences"}, &.{}, "Upgrade the weak sections");
     try expect(forest > alone and b.plans[fisher.index].wild.comfort > dry);
     try t.expectApproxEqAbs(secure - 0.15, b.plans[predator.index].wild.comfort, 0.001);
     _ = try hatch.spawnWithGenome(&s.population.?, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = 48, .z = 44 }, 1);
     try p.census();
     const company = b.plans[grazer.index].wild.comfort;
     try expect(company > forest);
+    try checkCard(s, grazer, &.{}, &.{ "Wants a group of 2", "Predators in its enclosure" }, "Its group has 2");
     const rex = b.kernel.dinoRow(predator.index);
     const at = m.cellCenter(51, 47);
     rex.x = at.x;
     rex.z = at.z;
     try p.census();
     const mixed = b.plans[grazer.index].wild.comfort;
+    try checkCard(s, grazer, &.{"Predators in its enclosure"}, &.{"Enclosure too small"}, "Move the predators");
     try t.expectApproxEqAbs(company - 0.35, mixed, 0.001);
     Scene.fence(41, 53);
     try p.census();
     const cramped = b.plans[grazer.index].wild.comfort;
     try expect(cramped < mixed);
+    try checkCard(s, grazer, &.{ "Predators in its enclosure", "Enclosure too small" }, &.{}, "Expand the enclosure");
     s.progress.mode = .reserve;
     try p.census();
     try expect(b.plans[grazer.index].wild.comfort > mixed);
+    try checkCard(s, grazer, &.{}, &.{ "Predators in its enclosure", "Enclosure too small", "No water to drink" }, "");
+    rex.beaten = 30;
+    try p.census();
+    try checkCard(s, predator, &.{"Beaten by a rival"}, &.{"Needs high-security fences"}, "");
 }
 
 test {

@@ -202,31 +202,27 @@ fn breeding(s: *const Sim, e: *Exchange, d: *const Dino, w: *const eco.Bio) void
 }
 
 fn pen(s: *const Sim, e: *Exchange, i: usize, species: *const Species) void {
+    const nursery = @import("../dinosaurs/breeding.zig");
     const herd = &s.population.?.herd;
-    const region = exhibits.regionOf(herd, i);
     const map = &park.world.get().map;
-    const info = if (region >= 0) map.regionInfo(region) else null;
-    const area = info orelse return e.add(" is outside a fenced exhibit.", .{});
-    var land: u32 = 0;
-    var trees: u32 = 0;
-    for (area.cells) |cell| {
-        const x = @mod(cell, map.n);
-        const z = @divTrunc(cell, map.n);
-        if (map.isWater(x, z)) continue;
-        land += 1;
-        trees += @intFromBool(map.treeAt(x, z) != 0);
+    const wild = s.isReserve();
+    if (!wild and !map.isExhibit(exhibits.regionOf(herd, i))) return e.add(" is outside a fenced exhibit.", .{});
+    const area = if (wild) null else nursery.currentPen(herd, i);
+    const needs = nursery.welfare(herd, i, if (area) |*r| r else null);
+    if (area) |r| {
+        e.add(" has {d} usable tiles. At this group size it needs {d} tiles for {d} animal{s}.", .{ needs.available, needs.needed, r.count, if (r.count == 1) @as(Text, "") else "s" });
+        if (needs.available < needs.needed) e.add(" Expand the enclosure or move some animals.", .{});
+    } else if (wild) e.add(" lives in the reserve.", .{}) else e.add(" is in an exhibit. I need a moment to check the enclosure.", .{});
+    e.add(" Its group has {d}, ideally {d} to {d}. Cover is {d:.0}% against a target of {d:.0}%.", .{ herd.plans[i].wild.group_size, species.social[0], species.social[1], 100 * needs.cover, 100 * species.forest });
+    if (needs.need_cover) e.add(" Add trees near its usual resting place.", .{});
+    if (area) |r| {
+        if (species.aquatic) {
+            e.add(" There are {d} m² of enclosed swimming water.", .{4 * r.pool});
+            if (needs.pool_target > 0) e.add(" {s} {d} m².", .{ if (needs.pool_target == 48) @as(Text, "Increase this to at least") else "Aim for", 4 * needs.pool_target });
+        } else if (needs.dry) e.add(" Provide a reachable pond.", .{}) else e.add(" Water is accessible.", .{});
+        if (needs.predators) e.add(" Move the predators to a separate enclosure.", .{});
+        if (needs.weak) e.add(" Upgrade the weak sections to high-security fencing.", .{}) else e.add(" The fence meets its security needs.", .{});
     }
-    var residents: u32 = 0;
-    var room: u64 = 0;
-    var needs_fence = false;
-    for (herd.kernel.d_live, 0..) |live, j| {
-        if (live == 0 or herd.kernel.dinoRow(j).has(sp.DEAD) or exhibits.regionOf(herd, j) != region) continue;
-        const def = &s.catalog.?.data().species[herd.plans[j].wild.species];
-        room += def.space;
-        residents += 1;
-        needs_fence = needs_fence or def.security == 1;
-    }
-    e.add(" lives in a {d}-tile pen. The space needed for {d} animal{s} is about {d} tiles. Its group has {d}, ideally {d} to {d}. Cover is {d}% against a target of {d:.0}%. {s} {s}", .{ area.cells.len, residents, if (residents == 1) @as(Text, "") else "s", room, herd.plans[i].wild.group_size, species.social[0], species.social[1], (trees * 100 + land / 2) / @max(1, land), 100 * species.forest, if (area.shore.len > 0) @as(Text, "Water is accessible.") else "Provide a reachable pond.", if (area.weak and needs_fence) @as(Text, "Upgrade the weak sections to high-security fencing.") else "The fence meets its security needs." });
 }
 
 fn individual(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
@@ -275,9 +271,23 @@ fn individual(s: *const Sim, a: *const Analysis, e: *Exchange) bool {
             e.add(" is {d:.1} days old and {d:.0}% grown, with a natural lifespan of about {d:.1} days at {d:.0}% DNA.", .{ d.age, d.growth * 100, d.life, w.genome * 100 });
         } else if (a.any("sell worth sale")) {
             e.intent = .how_sell;
-            e.add(" would bring ${d} at sale. Use the Dinosaurs window.", .{@import("../economy/economy.zig").salePrice(data, species.cost)});
+            if (s.isReserve()) {
+                e.add(" cannot be sold in a reserve.", .{});
+            } else if (s.population.?.registry.handle(.dinosaur, i)) |h| {
+                if (@import("../economy/economy.zig").sale(s, h)) |price| {
+                    e.add(" would bring ${d} at sale. Use the Dinosaurs window.", .{price});
+                } else |_| e.add(" must be back in an exhibit before you can sell it.", .{});
+            }
         } else if (a.any("move relocate return transport")) {
-            e.add(" needs a ranger, a reachable gate and a safe release site. A tranquilizer costs ${d}.", .{data.settings.tranq_cost});
+            if (s.isReserve()) {
+                e.add(" cannot be airlifted in a reserve.", .{});
+            } else if (d.has(sp.CARRIED)) {
+                e.add(" is already being transported.", .{});
+            } else {
+                if (d.state == park.animals.DS.DS_SLEEP) e.add(" is asleep.", .{}) else e.add(" must be asleep. A ranger can tranquilize it for ${d}.", .{data.settings.tranq_cost});
+                if (s.buildings.count(data, .helipad, s.time.tick) == 0) e.add(" Build a helipad for the airlift.", .{});
+                e.add(" Choose Move and right-click a clear spot in the new exhibit. The airlift costs ${d}.", .{data.settings.move_cost});
+            }
         } else {
             e.intent = .dino_health;
             e.add(" has {d:.0}% health, {d:.0}% hunger, {d:.0}% thirst and {d:.0}% comfort. Age {d:.1} days, food {d:.1} kg a day.", .{ 100 * d.health, 100 * d.hunger, 100 * d.thirst, 100 * w.comfort, d.age, daily(p, d) });

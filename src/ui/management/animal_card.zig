@@ -390,45 +390,41 @@ const Inspector = struct {
         }
         const who = animal.Sale{ .animal = h };
         const sure = self.c.ui.animal.confirming(who);
-        const sell = clay.anchor(lines[1], 154, lines[1].h, .start, .center);
-        if (economy.sale(s, h)) |price| {
-            const label = if (sure) "Click again to sell" else try dev.costLabel(&buf, "Sell", price);
-            try self.control(sell, label, .{ .animal_action = .{ .sell = who } }, "Sell this dinosaur for a tenth of its egg's price. It leaves the park for good.", sure);
-        } else |_| {
+        const price = economy.sale(s, h) catch {
             const label = try dev.costLabel(&buf, "Sell", economy.salePrice(data, data.species[w.species].cost));
-            try self.control(sell, label, null, "Only a dinosaur in an exhibit can be sold.", false);
-        }
+            try self.control(clay.anchor(lines[1], 154, lines[1].h, .start, .center), label, null, "Only a dinosaur in an exhibit can be sold.", false);
+            return;
+        };
+        var actions: [2]Rect = undefined;
+        if (sure) {
+            clay.row(lines[1], 5, &.{ 0, 82 }, &actions);
+            try self.control(actions[1], "Cancel", .{ .animal_action = .cancel }, "Keep this dinosaur.", false);
+        } else actions[0] = clay.anchor(lines[1], 154, lines[1].h, .start, .center);
+        const label = try dev.costLabel(&buf, if (sure) "Confirm sale" else "Sell", price);
+        try self.control(actions[0], label, .{ .animal_action = .{ .sell = who } }, "Sell this dinosaur for a tenth of its egg's price. It leaves the park for good.", sure);
     }
 
     fn comfort(self: *Inspector, s: *const Sim, h: Handle) !void {
         const b = &s.population.?.herd;
         const w = &b.plans[h.index].wild;
-        const d = b.kernel.dinoRow(h.index);
         const def = &s.catalog.?.data().species[w.species];
-        const pen = breeding.currentPen(b, h.index);
+        const pen = if (s.isReserve()) null else breeding.currentPen(b, h.index);
+        const needs = breeding.welfare(b, h.index, if (pen) |*r| r else null);
         var buf: [128]u8 = undefined;
-        if (!s.isReserve() and def.security == 1) {
-            try self.line("Needs high-security fences", if (pen != null and pen.?.weak) warn else dim, "Ordinary fence will not hold it.");
+        if (needs.weak) try self.line("- Needs high-security fences", warn, "Ordinary fences will not hold it.");
+        if (needs.available < needs.needed) try self.line("- Enclosure too small or crowded", warn, "");
+        if (needs.overfull) try self.line("- Too many of its own kind", warn, "");
+        if (needs.lonely) try self.line(try print(&buf, "- Wants a group of {d} or more", .{def.social[0]}), warn, "");
+        if (needs.need_cover) try self.line("- Wants more trees nearby", warn, "");
+        if (needs.predators) try self.line("- Predators in its enclosure", warn, "");
+        if (needs.pool_target > 0) {
+            const verb: Text = if (needs.pool_target == 48) "Needs" else "Would like";
+            try self.line(try print(&buf, "- {s} more swimming water ({d} / {d} m²)", .{ verb, pen.?.pool * 4, needs.pool_target * 4 }), warn, "");
         }
-        const m = &park.world.get().map;
-        const cell = m.cellOf(d.x, d.z);
-        var cover = m.treeFraction(cell.x, cell.z, 6);
-        if (pen) |r| {
-            if (r.cells + (if (def.aquatic) r.pool else 0) < @as(usize, r.count) * def.space) try self.line("- Enclosure too small or crowded", warn, "");
-            if (w.group_size > def.social[1]) try self.line("- Too many of its own kind", warn, "");
-            cover = @max(cover, r.forest);
-        }
-        if (w.group_size < def.social[0]) try self.line(try print(&buf, "- Wants a group of {d} or more", .{def.social[0]}), warn, "");
-        if (cover < 0.9 * def.forest) try self.line("- Wants more trees nearby", warn, "");
-        if (pen) |r| {
-            if (r.predators > 0 and !d.has(sp.CARNIVORE)) try self.line("- Predators in its enclosure", warn, "");
-            if (def.aquatic and r.pool < 120) {
-                const area: usize = if (r.pool < 48) 48 else 120;
-                try self.line(try print(&buf, "- Wants more swimming water ({d} / {d} m²)", .{ r.pool * 4, area * 4 }), warn, "");
-            } else if (!def.aquatic and !r.water) try self.line("- No water to drink in its enclosure", warn, "");
-        }
-        if (d.hunger > 0.6 or d.thirst > 0.6) try self.line("- Hungry or thirsty", warn, "");
-        if (b.ecology.storm) try self.line("- Frightened by the storm", warn, "");
+        if (needs.dry) try self.line("- No water to drink in its enclosure", warn, "");
+        if (needs.hungry) try self.line("- Hungry or thirsty", warn, "");
+        if (needs.beaten) try self.line("- Beaten by a rival", warn, "");
+        if (needs.storm) try self.line("- Frightened by the storm", warn, "");
     }
 
     fn family(self: *Inspector, s: *const Sim, h: Handle, number: u32) !void {
@@ -457,7 +453,7 @@ const Inspector = struct {
             }
         }
         const contests = s.isReserve() and d.has(sp.CARNIVORE) and (w.wins > 0 or d.beaten > 0);
-        if (w.sterile or w.spay_wanted or (d.growth >= 1 and (!d.has(sp.MALE) or contests))) {
+        if (w.sterile or w.spay_wanted or d.growth < 1 or !d.has(sp.MALE) or contests) {
             try self.line(try breedingNote(&buf, d, w), if (w.breeding == .ready) good else dim, "");
         }
         for (b.ecology.nests.items) |n| {
@@ -576,4 +572,8 @@ test "Clay keeps the animal close button fixed when renaming" {
         if (close) |prev| try t.expectEqualDeep(prev, hits[1].rect);
         close = hits[1].rect;
     }
+}
+
+test {
+    _ = @import("animal_parity_test.zig");
 }
