@@ -53,3 +53,46 @@ test "construct parity cut a pond through to the sea and restore the dam and the
         bytes = next;
     }
 }
+
+fn landing(catalog: *const Catalog, seed: u64, n: u16) !void {
+    const Search = @import("../world/routes.zig").Search;
+    defer park.world.shutdown();
+    const world = try island.create(t.allocator, catalog, seed, n);
+    defer t.allocator.free(world.bytes);
+    var s = try sim.Simulation.init(try Capture.parse(world.bytes), t.allocator);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    const x = n / 2;
+    var route = Search{};
+    defer route.deinit();
+    const goal = m.index(x, 24);
+    try t.expect((try route.find(m, .dinosaur, world.landing, @intCast(goal), 1)).len >= 18);
+    for (7..25) |z| try t.expect(!m.isWater(x, @intCast(z)));
+
+    // No grade or clear operation. Build an actual HQ and a pen, then
+    // satisfy the live entrance rule with a hatchling inside the fence.
+    try s.submit(.{ .build = .{ .type = "park_hq", .x = x - 8, .z = 11 } });
+    try edit.apply(&s, &.{
+        .{ .tool = .path, .x = x, .z = 12, .depth = 13 },
+        .{ .tool = .road, .x = x + 1, .z = 13, .width = 4, .depth = 11 },
+        .{ .tool = .fence, .x = x - 9, .z = 16, .axis = .x, .length = 8 },
+        .{ .tool = .fence, .x = x - 9, .z = 24, .axis = .x, .length = 8 },
+        .{ .tool = .fence, .x = x - 9, .z = 16, .axis = .z, .length = 8 },
+        .{ .tool = .fence, .x = x - 1, .z = 16, .axis = .z, .length = 8 },
+    });
+    while (s.time.tick < 60) try s.step();
+    _ = try @import("../game/dinosaurs/hatch.zig").spawn(&s.population.?, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = x - 4, .z = 19 });
+    try s.submit(.{ .build = .{ .type = "entrance", .x = x - 2, .z = 6 } });
+    while (s.time.tick < 181) try s.step();
+    try t.expect(m.gate[0] >= 0);
+    for (12..25) |z| try t.expect(m.isPath(x, @intCast(z)));
+    for (13..24) |z| {
+        for (1..5) |offset| try t.expect(m.isRoad(x + @as(i64, @intCast(offset)), @intCast(z)));
+    }
+}
+
+test "construct parity open a gate with a road, pen and park headquarters on the ungraded landing" {
+    var game = try Catalog.defaults(t.allocator);
+    defer game.deinit();
+    for ([_]u16{ 128, 192, 256, 384 }) |n| try landing(&game, 1234, n);
+}
