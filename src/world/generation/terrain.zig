@@ -55,6 +55,10 @@ fn noise(seed: u64, x: f64, z: f64) f64 {
     return blend(south, north, smooth(0, 1, dz));
 }
 
+// Authored parks and scenarios have roads, spawn points and buildings
+// at known coordinates. Preserve their survey when making a new copy.
+pub const Layout = enum { authored, generated };
+
 const Island = struct {
     seed: u64,
     size: f64,
@@ -64,13 +68,20 @@ const Island = struct {
     lake_x: f64,
     lake_z: f64,
     breadth: f64,
+    layout: Layout,
+    uplift: f64,
+    span: f64,
+    fold: f64,
+    lake_depth: f64,
 
-    fn init(seed: u64, n: usize) Island {
+    fn init(seed: u64, n: usize, layout: Layout) Island {
         const side: f64 = if (sample(seed, 1) < 0.5) -1 else 1;
         // On unusually small maps the landing occupies much of the
         // south. Keep the bottom of the basin beyond its gentle approach.
         const size: f64 = @floatFromInt(n);
         const latitude = sample(seed, 6);
+        const scale = smooth(96, 310, size);
+        const height = sample(seed, 8);
         return .{
             .seed = mix64(seed),
             .size = size,
@@ -80,7 +91,29 @@ const Island = struct {
             .lake_x = 0.5 - side * (0.135 + 0.093 * sample(seed, 5)),
             .lake_z = @max((42 + 3 * latitude) / size, 0.43 + 0.22 * latitude),
             .breadth = 0.061 + 0.041 * sample(seed, 7),
+            .layout = layout,
+            .uplift = blend(21, 39, scale) + (29 - 6 * scale) * height,
+            .span = 0.195 + 0.112 * sample(seed, 9),
+            .fold = 0.115 + 0.055 * sample(seed, 10),
+            .lake_depth = 0.092 + 0.065 * sample(seed, 11),
         };
+    }
+
+    // Bend the long axis around a spur and vary the banks independently.
+    // The outer rim stays continuous even when a cove opens into a valley.
+    fn basin(self: Island, u: f64, v: f64, wx: f64, wz: f64, detail: f64) f64 {
+        const a = (u - self.lake_x + 0.08 * wx) / (self.breadth * 1.24);
+        const b = (v - self.lake_z + 0.054 * wz) / self.lake_depth;
+        // Cull beyond the blended rim, in the *bent* coordinate frame.
+        // Culling straight across the island can leave a hard cut on a spur.
+        if (@abs(b) > 2.8) return 3;
+        const bend = self.strike * 0.61 * b + 0.56 * (b * b - 0.24);
+        if (@abs(a + bend) > 4.5) return 3;
+        const inlet = noise(self.seed ^ 47, 2.4 * a + 0.6 * b, 1.9 * b);
+        const x = a + bend + 0.25 * inlet;
+        const y = b + 0.14 * detail - 0.16 * inlet;
+        const waist = 1 + 0.42 * noise(self.seed ^ 59, b * 2, 0.33);
+        return sq(x * waist) + sq(y * 0.88);
     }
 
     fn elevation(self: Island, x: f64, z: f64) f64 {
@@ -94,7 +127,11 @@ const Island = struct {
         const detail = noise(s ^ 29, (x + z * 0.5) / 11, (z - x * 0.5) / 11);
         const relief = noise(s ^ 31, u * 4.5 + wx * 0.6, v * 4.5 + wz * 0.6);
         var h = 3.5 + 5.0 * ground + 1.1 * detail + 3.6 * relief;
-        h += 8 * smooth(0.13, 0.54, relief) - 6 * smooth(0.19, 0.56, -relief);
+        const authored = self.layout == .authored;
+        // Erode the broad saddles between hills before raising the main
+        // range. Neighboring depressions form coves and smaller ponds.
+        const wash = if (authored) 6 * smooth(0.19, 0.56, -relief) else 7.8 * smooth(0.154, 0.56, -relief);
+        h += 8 * smooth(0.13, 0.54, relief) - wash;
 
         // Keep the landing and its approaches free of mountains. Steep
         // crests appear where a warped ridge crosses the heart of the range.
@@ -104,18 +141,33 @@ const Island = struct {
         const dz = v - self.peak_z;
         const along = dx + self.strike * dz;
         const across = dz - self.strike * dx + 0.075 * wx;
-        const range = 1 - smooth(0, 1, sq(along / 0.285) + sq(across / 0.202));
+        const range = if (authored)
+            1 - smooth(0, 1, sq(along / 0.285) + sq(across / 0.202))
+        else
+            1 - smooth(0, 1, sq((along + 0.052 * wz) / self.span) + sq((across + 0.036 * relief) / self.fold));
         const highland = @max(range, 0.63 * smooth(0.33, 0.62, relief)) * smooth(reach, reach * 1.7, home);
         if (highland > 0) {
             const ridge = noise(s ^ 37, u * 7.6 + wx, v * 7.6 + wz);
             const crest = sq(@max(0, 1 - @abs(ridge) * 1.8));
-            h += highland * (35 + 14 * crest + 4 * detail);
+            if (authored) {
+                h += highland * (35 + 14 * crest + 4 * detail);
+            } else {
+                // A narrower range leaves room for valley floors. Fold
+                // the flanks into spurs and soften their foot on the plain.
+                const strata = noise(s ^ 53, (u + wx * 0.06) * 17, (v + 0.08 * wz) * 18);
+                const ribs = sq(@max(0, 1 - @abs(ridge + 0.23 * strata) * 2.1));
+                const cliff = highland * (0.55 + 0.45 * highland);
+                h += cliff * (self.uplift * (0.51 + 0.49 * ribs) + 7 * detail);
+            }
         }
 
         // A submerged floor with a continuous low rim makes a freshwater
         // lake, even when the rest of the seed has no low-lying valleys.
-        const radius = sq((u - self.lake_x + wx * 0.052) / self.breadth) +
-            sq((v - self.lake_z + wz * 0.038) / 0.079);
+        const radius = if (authored)
+            sq((u - self.lake_x + wx * 0.052) / self.breadth) +
+                sq((v - self.lake_z + wz * 0.038) / 0.079)
+        else
+            self.basin(u, v, wx, wz, detail);
         if (radius < 2.6) {
             const bed = -2.8 + 5.8 * smooth(0, 1.15, radius) + detail + 0.5 * ground;
             h = blend(bed, h, smooth(1.15, 2.6, radius));
@@ -125,7 +177,11 @@ const Island = struct {
         const round = 1 - @sqrt(@sqrt(sq(sq(2 * u - 1)) + sq(sq(2 * v - 1))));
         const bay = noise(s ^ 41, u * 4.7, v * 4.7);
         const edge = 0.5 * round - 0.044 + 0.155 * bay + 0.07 * wx + 0.038 * detail;
-        h = blend(-4, h, smooth(0, 0.077, edge));
+        // Keep the fresh side of the shallow divide dry where a bay
+        // would otherwise cut through it. Taper into the open sea near
+        // the map border, even on a tightly curved outer headland.
+        const rim = if (authored or radius >= 2.4) edge else @max(edge, 0.09 * (1 - smooth(1.1, 2.4, radius)) * smooth(0.04, 0.19, round));
+        h = blend(-4, h, smooth(0, 0.077, rim));
 
         // Approach the beach gradually. Slight undulations continue up
         // through the landing instead of leveling a rectangular plot.
@@ -141,11 +197,15 @@ const Island = struct {
 /// All heights are relative to the supplied water plane. Only one scratch
 /// grid is needed, allocated before the first change to the caller's memory.
 pub fn generate(allocator: std.mem.Allocator, seed: u64, n: usize, level: f64, corners: []f32) !void {
+    return generateLayout(allocator, seed, n, level, corners, .generated);
+}
+
+pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, level: f64, corners: []f32, layout: Layout) !void {
     if (n < 64 or n > 1024 or corners.len != (n + 1) * (n + 1)) return error.InvalidMapDimensions;
     if (!(@abs(level) <= 128)) return error.InvalidWaterLevel;
     const field = try allocator.alloc(f32, corners.len);
     defer allocator.free(field);
-    const island = Island.init(seed, n);
+    const island = Island.init(seed, n, layout);
     const w = n + 1;
     for (0..w) |z| {
         for (0..w) |x| field[z * w + x] = @floatCast(level + island.elevation(@floatFromInt(x), @floatFromInt(z)));
@@ -158,6 +218,21 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, n: usize, level: f64, c
         for (1..n) |x| {
             const at = z * w + x;
             corners[at] = (field[at] * 4 + field[at - w] + field[at - 1] + field[at + 1] + field[at + w]) * 0.125;
+        }
+    }
+
+    // On large islands a basin can overlap the high ridge. Restore a
+    // distinct alpine zone above 35 m, leaving the valleys, beaches and
+    // waterways alone. Blend the correction into the existing shoulders.
+    if (layout == .generated and n >= 256) {
+        var summit: f64 = level;
+        for (corners) |h| summit = @max(summit, h);
+        const peak = summit - level;
+        if (peak < 40) {
+            const lift = if (peak < 32) 36 - peak else sq(40 - peak) / 16;
+            for (corners) |*height| {
+                if (height.* > level + 16) height.* += @floatCast(lift * smooth(16, peak, height.* - level));
+            }
         }
     }
 }
@@ -265,4 +340,34 @@ test "game islands have a dry landing, playable slopes, freshwater, peaks and a 
         try survey(n, 1234, 0);
         try survey(n, std.math.maxInt(u64), -2);
     }
+}
+
+test "the sea does not breach a curving lake and a folded ridge keeps its summit" {
+    try survey(128, 272, 0);
+    try survey(192, 272, 0);
+    try survey(256, 911, 0);
+    try survey(384, 507, 0);
+}
+
+test "natural relief leaves low valleys and distinct peaks from seed to seed" {
+    const n = 128;
+    var field: [(n + 1) * (n + 1)]f32 = undefined;
+    var high: f32 = 0;
+    var low: f32 = 72;
+    for ([_]u64{ 7, 1234, 1235 }) |seed| {
+        try generate(testing.allocator, seed, n, 0, &field);
+        var peak: f32 = 0;
+        var dry: usize = 0;
+        var valley: usize = 0;
+        for (field) |h| {
+            peak = @max(peak, h);
+            if (h <= 0) continue;
+            dry += 1;
+            if (h < 18) valley += 1;
+        }
+        try testing.expect(valley * 10 >= 8 * dry);
+        high = @max(peak, high);
+        low = @min(peak, low);
+    }
+    try testing.expect(high - low > 10);
 }

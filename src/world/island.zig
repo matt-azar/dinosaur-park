@@ -90,15 +90,28 @@ pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, 
 }
 
 pub fn createAt(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, tick: u64) !Island {
+    const layout: terrain.Layout = switch (mode) {
+        .mission, .exercise => .authored,
+        else => .generated,
+    };
+    return generate(alloc, catalog, seed, size, mode, tick, layout);
+}
+
+/// The two built-in parks own fixed opening plans tied to this survey.
+pub fn showcase(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode) !Island {
+    return generate(alloc, catalog, seed, size, mode, 0, .authored);
+}
+
+fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, tick: u64, layout: terrain.Layout) !Island {
     const settings = &catalog.data().settings;
     if (!settings.supportsSize(size)) return error.UnsupportedIslandSize;
     const world = park.world.get();
     if (world.map.n != 0) return error.MapNotEmpty;
     var grid = try Grid.init(alloc, size, settings.cell, settings.water_level);
     defer grid.deinit();
-    try terrain.generate(alloc, seed, size, settings.water_level, grid.heights);
+    try terrain.generateLayout(alloc, seed, size, settings.water_level, grid.heights, layout);
     grid.updateWater();
-    const rows = try forest.generate(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree);
+    const rows = try forest.generateLayout(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree, layout);
     defer alloc.free(rows);
     const scenery = try Scenery.encode(alloc, rows);
     defer alloc.free(scenery);

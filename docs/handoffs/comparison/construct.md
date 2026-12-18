@@ -1,6 +1,6 @@
 # Building and shaping a park
 
-## Island survey
+## Island survey before the change
 
 The [survey table](../../../tests/fixtures/comparison/islands.csv) compares Godot 0.3.1 at `0ac406c5` with Dinosaur Park 0.4.0-beta.1 at `c6431052`. Each row comes from a playable island. The survey covers 128, 192, 256 and 384 cells, each with seeds 7, 1234 and 1235. The menus show widths of 256, 384, 512 and 768 m. The numerical seed selects different worlds in the two generators. Compare the distributions across seeds.
 
@@ -9,6 +9,27 @@ The two programs sample the actual terrain query at a grid of vertices five cell
 Across all twelve maps each, the old and new engines produced 474,930 and 498,478 dry tiles, with 285,654 and 305,752 gentle tiles. The newer generator raised the average upper decile from 12.81 m to 30.22 m while narrowing the peak range from 6.53–57 m to 46.67–54.40 m. Freshwater fell from 27,109 to 13,418 tiles despite every new map having a pond.
 
 The old and new forests contained 53,408 and 62,004 trees. For each tree the survey counts other trees in its five-by-five neighborhood. The means across the twelve maps were 6.97 and 8.73. Unobstructed five-by-five patches of dry land increased from 148,149 to 154,817 despite the addition of 4,454 rocks. There were 675 and 763 giants. Godot's direct map writes left 28 pairs of giants within two cells of each other along both axes. The standalone generator updates spacing during the pass and had zero such pairs.
+
+## Restoring the lowlands
+
+The [second survey](../../../tests/fixtures/comparison/islands-current.csv) uses the same twelve Godot maps, seeds, sizes and measurements. The generator for new games folds the main ridge into a narrower range. The basin bends around a spur. Where a coastal inlet cuts toward the pond, the bank now separates fresh water from salt water. The revised stands leave more light between neighboring trees.
+
+| Across twelve islands | Godot 0.3.1 | Earlier standalone | Revised |
+| --- | ---: | ---: | ---: |
+| Dry tiles | 474,930 | 498,478 | 476,135 |
+| Freshwater tiles | 27,109 | 13,418 | 25,247 |
+| Gentle tiles | 285,654 | 305,752 | 331,083 |
+| Cliff tiles | 32,781 | 23,313 | 16,150 |
+| Mean 90th percentile of dry height, m | 12.81 | 30.22 | 13.51 |
+| Peak range, m | 6.53–57.00 | 46.67–54.40 | 26.13–54.93 |
+| Trees including giants | 53,408 | 62,004 | 51,445 |
+| Giants | 675 | 763 | 664 |
+| Mean other trees in a five by five window | 6.97 | 8.73 | 6.84 |
+| Clear five by five windows | 148,149 | 154,817 | 147,087 |
+
+The standalone version retains more buildable slopes, a dry southern landing, a continuous ocean border, separated giants and a pond on each map. Godot could produce a very low island or one without fresh water. Neither generator loads again when opening a save. Buildings, vehicles, paths and scenario starts in the two prepared parks and missions rely on the earlier survey. Verified byte-identical Starter, Showcase, Stray and editable Stray saves against the previous generator.
+
+Extended the terrain test locally by running `survey(n, seed, 0)` for each seed from 0 through 2,047 at each of the four sizes. Six of the first 2,048 maps had a coastal inlet that left too little inland water. After restoring the bank, six of the larger sample fell below the large-island ridge minimum. The final 8,192 passed the landing, slope, peak, water and coastline checks. The committed tests retain examples from both failures. Compared overhead and oblique captures for 128/7, 192/1234 and 384/1235. The island, editing, construction, visitor, economy and park integration runs also passed.
 
 ## Reproduce the survey
 

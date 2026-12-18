@@ -144,8 +144,9 @@ fn giantNear(trees: []const u8, n: usize, x: usize, z: usize) bool {
 // Temporary value in the output grid during selection. Rocks live only
 // in SCN1 and leave their cells walkable after generation.
 const rock = 3;
+const Layout = @import("terrain.zig").Layout;
 
-fn cover(seed: u64, n: usize, level: f64, corners: []const f32, x: usize, z: usize) u8 {
+fn cover(seed: u64, n: usize, level: f64, corners: []const f32, x: usize, z: usize, layout: Layout) u8 {
     const a = z * (n + 1) + x;
     const b = a + n + 1;
     const lo = @min(corners[a], corners[a + 1], corners[b], corners[b + 1]);
@@ -162,7 +163,10 @@ fn cover(seed: u64, n: usize, level: f64, corners: []const f32, x: usize, z: usi
     var rng = random(seed, x, z, .cover);
     if (height >= 0.4 and height < 30 + 12 * rng.float()) {
         const grove = 0.72 * patch(seed, x, z, 17, .woodland) + 0.28 * patch(seed, x, z, 6, .gaps);
-        if (rng.float() < edge * (0.015 + 0.49 * smooth((grove - 0.55) / 0.15))) return map.TREE;
+        // In the new valleys leave gaps between crowns inside a stand.
+        // Authored layouts keep exact locations for paths and enclosures.
+        const density: f64 = if (layout == .authored) 0.49 else 0.383;
+        if (rng.float() < edge * (0.015 + density * smooth((grove - 0.55) / 0.15))) return map.TREE;
     }
     const exposed = @max(smooth(slope / 1.7), smooth(height / 35), smooth(1 - height / 2));
     return if (rng.float() < edge * (0.002 + 0.024 * exposed)) rock else 0;
@@ -170,12 +174,16 @@ fn cover(seed: u64, n: usize, level: f64, corners: []const f32, x: usize, z: usi
 
 /// Fill every grid slot and return caller-owned SCN1 rows in cell order.
 pub fn generate(allocator: std.mem.Allocator, seed: u64, n: usize, cell: f64, level: f64, corners: []const f32, water: []const u8, trees: []u8) ![]Row {
+    return generateLayout(allocator, seed, n, cell, level, corners, water, trees, .generated);
+}
+
+pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, cell: f64, level: f64, corners: []const f32, water: []const u8, trees: []u8, layout: Layout) ![]Row {
     if (n < 64 or n > 1024 or !(cell >= 1 and cell <= 4) or !(@abs(level) <= 128) or
         corners.len != (n + 1) * (n + 1) or water.len != n * n or trees.len != n * n) return error.InvalidForestGrid;
     for (corners) |h| if (!(@abs(h) < 255)) return error.InvalidForestHeight;
     var count: usize = 0;
     for (trees, water, 0..) |*tree, wet, i| {
-        tree.* = if (wet != 0) 0 else cover(seed, n, level, corners, i % n, i / n);
+        tree.* = if (wet != 0) 0 else cover(seed, n, level, corners, i % n, i / n, layout);
         count += @intFromBool(tree.* != 0);
     }
     errdefer @memset(trees, 0);
@@ -351,7 +359,9 @@ test "a full SCN1 allocation covers even the final rows of a large island" {
     @memset(water, 0);
     const trees = try t.allocator.alloc(u8, n * n);
     defer t.allocator.free(trees);
-    const rows = try generate(t.allocator, 12345, n, 2, 0, corners, water, trees);
+    // Use the denser authored survey to keep the input over capacity
+    // and exercise the trim pass right through to the final grid rows.
+    const rows = try generateLayout(t.allocator, 12345, n, 2, 0, corners, water, trees, .authored);
     defer t.allocator.free(rows);
     try t.expectEqual(scenery.max_rows, rows.len);
     try t.expect(rows[rows.len - 1].z > 2 * (n - 4));

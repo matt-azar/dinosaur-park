@@ -18,9 +18,9 @@ pub fn create(init: std.process.Init, args: []const [:0]const u8, out: *std.Io.W
     defer catalog.deinit();
     defer park.world.shutdown();
     const land = if (starter)
-        try island.start(a, &catalog, 12345, 128, .sandbox, .normal)
+        try island.showcase(a, &catalog, 12345, 128, .sandbox)
     else
-        try island.start(a, &catalog, 3, 192, .park, .normal);
+        try island.showcase(a, &catalog, 3, 192, .park);
     defer a.free(land.bytes);
     var s = try Simulation.init(try Capture.parse(land.bytes), a);
     defer s.deinit();
