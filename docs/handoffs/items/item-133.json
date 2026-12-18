@@ -18,7 +18,8 @@
     "src/presentation/rendering/model_gpu.zig",
     "src/web/gpu.zig",
     "tools/standalone/release.py",
-    "tools/standalone/test_release.py"
+    "tools/standalone/test_release.py",
+    "src/presentation/dev_console.zig"
   ],
   "risk": "graphics"
 }
