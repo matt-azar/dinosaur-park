@@ -2,7 +2,7 @@
 
 Dinosaur Park v0.4.0-beta.1, dev, December 18, 2026. Intel Core i7-10510U with Intel UHD Graphics (CML GT2).
 
-**Keep the full-precision planner in `0b54e3e4`.** After the other game closed, the four maintenance searches together took 6.37 ms instead of 30.13 ms in the median replay, a 78.9% reduction. Neither coarser sampling interval was consistently faster. Both admitted some moves the original planner rejects.
+**Keep the full-precision planner in `0b54e3e4`.** The four maintenance searches together took 6.365 ms instead of 30.129 ms in the median headless replay with the GPU free, a 78.9% reduction. Neither coarser sampling interval was consistently faster. Both admitted some moves the original planner rejects.
 
 ## Time spent on the CPU
 
@@ -21,6 +21,23 @@ The old solver took 24.55–45.96 ms in total per replay. Exact took 5.67–9.01
 
 These 32 replays used a balanced four-block sequence followed by its reverse, with one run of every mode per block. A separate 32-replay comparison used the same ordering with another interactive game open. Its i915 render counter advanced at 86.4% of wall time across the surrounding 39.1 seconds. Under that load the median total fell from 52.436 to 12.721 ms, saving 75.7%. The two coarser planners took 12.382 and 12.025 ms. The median maximum tick fell from 21.462 to 6.107 ms with exact. CPU and integrated graphics share resources, so keep these workloads separate.
 
+## Live Showcase Park on Intel UHD
+
+The same viewer executable ran Low at 941 × 1030, 1× simulation speed, one worker, VSync and two frames in flight. The benchmark spent two seconds warming up and ten seconds measuring each of overview, lakeside and shops. That covers the first dispatch at 90,330 and the first garage return at 90,681. Both searches agreed with the headless run on paths, parking and expanded states.
+
+We recorded nine viewer runs. The first four overlapped background work, including another viewer taking screenshots. Another optimized run overlapped compilation. The table covers the remaining four, with no other viewer or Zig compiler observed in the measured phases. It shows each search time and the full CPU simulation advance that contains it, in ms. No simulation ticks dropped.
+
+| Planner in run order | Dispatch search | Dispatch advance | Return search | Return advance | Opening FPS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Old | 14.820 | 16.474 | 7.352 | 7.973 | 28.52 |
+| Exact | 3.482 | 5.000 | 2.349 | 3.295 | 37.40 |
+| Old | 15.430 | 16.872 | 7.434 | 8.085 | 38.39 |
+| Exact | 3.024 | 4.574 | 1.807 | 2.960 | 38.08 |
+
+The dispatch search saved about **11.9 ms** and the return search **5.3 ms** on average. The full advance shrank by roughly the same amounts. Those savings affect individual ticks. There was only one dispatch search in each ten-second opening.
+
+The opening FPS varied substantially even between the two old runs. For example, the first optimized dispatch took 3.48 ms, yet its submission interval was 28.98 ms. The following baseline dispatch took 15.43 ms and had a shorter 24.98 ms interval. The in-flight GPU wait was 21.44 ms on the optimized frame and 5.73 ms on the baseline frame. These runs show a clear CPU saving, but do not establish a sustained FPS gain or a guaranteed 30 FPS.
+
 ## What changed
 
 The [Stage 5 traces](mjapc-pacing.md) showed spikes when maintenance trucks left for a job or returned to the garage. The [route search](../../src/game/vehicles/vehicle_route.zig) distinguishes arrivals from different headings. Several states can therefore ask about the same cell, road cost or obstacle.
@@ -37,7 +54,7 @@ A longer replay compared **46 maintenance searches per solver** over 21,600 simu
 
 A second correctness check on integrated dev at `05a190bc` repeated the matrix and the four native-backend short replays after further parity and guest routing changes. The results matched, including the digest at tick 91,678. All 64 timed replays and another four replays with four workers matched that digest and the four route records.
 
-A separate native CLI test saved at tick 90,376 between the first dispatch search and the first return search. Restarting with four workers produced byte-identical final saves at tick 91,678 for both the old and the exact planners, also identical to uninterrupted one-worker runs (file SHA-256 prefix `947d956db1cb7cfa`). The CLI keeps the save's game speed. The benchmark sets 4× speed, so compare digests within each test.
+A separate native CLI test saved at tick 90,376 between the first dispatch search and the first return search. Restarting with four workers produced byte-identical final saves at tick 91,678 for both the old and the exact planners, also identical to uninterrupted one-worker runs (file SHA-256 prefix `947d956db1cb7cfa`). The CLI's default state digest begins with `ba1a2e54`. It loads staff conversations, adding story data in the `STY1` section. The benchmark does not initialize those assets. Running the CLI with a missing staff directory reproduced the benchmark's `15e07366` exactly. Changing speed alone left the digest unchanged.
 
 ## How much accuracy would we lose?
 
@@ -91,7 +108,7 @@ Compare the clean control digest with the replay digest. The control uses Zig's 
 The [live probe](mjapc-pacing.md#reproduce) requires SDL3 and Wayland. Run on an idle GPU. The runner takes the lock and isolates player settings. Keep each solver in its own group when pooling results.
 
 ```bash
-for run in old1 exact1 exact2 old2; do
+for run in old1 exact1 old2 exact2; do
     TRUCK_MODE=${run%?} python3 "$p/run.py" "$out" "$out/live/bin/park-view" \
         "$save" "$out/$run" --vsync --seconds 10
     grep '^TRUCK' "$out/$run/log"
@@ -122,6 +139,8 @@ To exercise save and reload across a worker-count change, build the instrumented
         -Mroot=src/main.zig -Mpark=src/kernels/standalone.zig \
         -Mcontent=data/root.zig -femit-bin="$out/park"
 )
+export PARK_STAFF="$PWD/assets/staff"
+export PARK_ADVICE="$PWD/assets/dave"
 for mode in old exact; do
     TRUCK_MODE=$mode "$out/park" run "$save" 1452 --threads 1 --save "$out/$mode-full.save"
     TRUCK_MODE=$mode "$out/park" run "$save" 150 --threads 1 --save "$out/$mode-mid.save"
@@ -130,4 +149,5 @@ for mode in old exact; do
 done
 cmp "$out/old-mid.save" "$out/exact-mid.save"
 cmp "$out/old-full.save" "$out/exact-full.save"
+PARK_STAFF="$out/no-staff" TRUCK_MODE=exact "$out/park" run "$save" 1452 --threads 1
 ```

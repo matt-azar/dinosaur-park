@@ -17,9 +17,9 @@
     "tools/standalone/pacing/truck_clearance.zig"
   ],
   "risk": "simulation",
-  "next": "Finish matched viewer trials, document findings and review at final revision.",
+  "next": "Recheck the integrated measurements and close.",
   "checkpoint": {
-    "revision": "93cd6d73a8662db7ff1dc1e53c26c14ff03ce629",
-    "checks": "Initial review confirmed results. Repeated 32 headless comparisons after the GPU became free. One- and four-worker replays agree. CLI restart in flight with a worker change produces byte-identical saves."
+    "revision": "10679c4e4afe5debbd5a0a072e105044fdc0015e",
+    "checks": "Verified 64 headless replays and restart. CLI digest matches the benchmark with the same staff assets. Nine live runs with four free from observed compiler or viewer overlap. Dispatch search saved 11.9 ms and return saved 5.3 ms. Trace package rechecks all results."
   }
 }
