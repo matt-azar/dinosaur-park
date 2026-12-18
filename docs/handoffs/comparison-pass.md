@@ -31,6 +31,11 @@ Status: open
 
 - 1ee75fa0 lifts third-person cameras over the garage, keeps the helicopter gun and the visible camera pointed together and exercises a repair call that outlasts a blocked entrance. The new checks passed in a 68-check native run.
 
+- 4b3a5c53 closes the initial 71 potential regressions with 66 fixes and five intentional differences. This includes bank loans, braking, saved bus riders, protection for rescues in progress and brush safety beside water. Keep tracking the rest of the inventory separately.
+- d09d2d5a restores visible dust on rolling animals. db99de7f keeps bathers clear of trees and corrects the cost of outings. 38480fc7, 725d8dc2 and 830d9d92 address close wall and garage views. 6597685a replays held flipper keys.
+- d0e21eec and 80a00d5c restore sighting time, memory of nearby venues and personal reactions within a party. Older saves can omit the new sections. 1da450dc restores pilot aim, tranquilizer dose, emergency recall from livestock work and defense against weak hunters.
+- 78c6742d shares the direction calculation between steering terms. b2eec58b records the field and vehicle journeys, including motion out of the garage.
+
 ## Measured
 
 - The complete 0.3.1 runner passed 130 of 130 checks in 28 minutes 47 seconds with rotating seed 142731. These results establish the original behavior only.
@@ -60,6 +65,12 @@ Status: open
 
 - The compressed Stegosaurus limb sweep had seven reversals before e629cf5d and none after. The expanded model checks passed 32/32. A fresh pack processed 307 models. The 21,600-tick Showcase rerun after e64807da observed 559,278 grounded animal samples with no sustained hold or fence entry. The worker comparisons agreed on 15402b6c8aa9.
 - Passed 114 adviser checks, 127 construction and 50 ruler checks and 110 paired mission and herd checks. In the desktop mixer a park death played the alert at tick 1201. The patrol kill at tick 16 and reserve kill at tick 16 played the hit without the park alert. The patrol also played the objective cue. The restaurant recording included Peter’s greeting at tick 1209. A stale thunder cue used to survive a session change for 1.087 seconds. That reset is covered by the native and web checks.
+
+- The [hardware comparison](comparison/frame-cost.md) records 48 runs and 51,531 measured frames on the GTX 1660 Ti. No simulation ticks dropped. The reserve overview averaged 60.10 FPS on High and 48.65 on Ultra at 932 by 1005. These are desktop measurements of three Zig revisions. They do not establish a comparison against Godot.
+- The 21,600 tick steering replay retained digest 15402b6c8aa9 across worker counts. A 160 tick dense reserve run changed from 0.4905 to 0.4684 seconds while Showcase went from 1.3985 to 1.4332. Do not generalize a speedup across scenes.
+- In Critics Week, unattended and paid runs respectively scored 3.220 (63 reviews) and 5.000 (30) against 1.897 (68) and 4.527 (32) originally. Both engines lose unattended and win paid. Preserve the numerical difference. The original still wins after the broken food venue is repaired.
+- At 78c6742d the desktop replay raised and lowered each pinball flipper independently. All seven food stand hover readings matched the day 9 books, including the price marker on day 3 and the seven refusals on day 5. The short inspector needs a scroll before any bars appear at 1280 by 720.
+- Passed 59 staff checks, 118 including growth and livestock, 236 including visitor, economy, herd, vehicle and crowd behavior. Eight parked vehicles and three drive-outs have captures. In two frames a fence still obscures the ranger jeep.
 
 ## Choices made
 
