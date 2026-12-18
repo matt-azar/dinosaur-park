@@ -7,10 +7,10 @@
   "needs": [],
   "handoff": "docs/handoffs/comparison-pass.md",
   "risk": "graphics",
-  "next": "Cloud resume: continue the 647-case ledger with headless paired checks. Skip dellpc, mjapc, GPU captures and ~/.cache/dinopark-agents/shots/item-142.",
+  "next": "Continue unseen construct, camera, paleoart and soak cases. Finish Godot 12345 24-day rerun. Keep reserve-ecology open until Zig censuses approach Godot. Skip dellpc, mjapc and GPU captures.",
   "checkpoint": {
-    "revision": "c0bb8cd26adb3002d928c9418def79ae747de6c3",
-    "checks": "407 resolved of 647, 49 partial, 191 unseen. 71/71 leads closed. 77 focused tests plus desktop and WASM compilation passed at c0bb8cd2. Full 1225-test run was at 8e0354e0."
+    "revision": "3c544335ce506c755fb70aa96f140e2aeb6232af",
+    "checks": "479/647 observed, 413 resolved, 65 partial, 1 regressed. Tour hint restored. tests/run_all.sh -q ENGINE PASS. --build-test tour_hint=1."
   },
   "mode": "manual",
   "owner": "Grok Build@cloud-e0b7",
