@@ -25,7 +25,7 @@ extern "browser" fn prepareModels(light: *const sun.Light, side: u32, seconds: f
 extern "browser" fn modelPass(kind: u32) void;
 extern "browser" fn drawModel(mesh: *sdl.SDL_GPUBuffer, first: u32, count: u32, start: u32, instances: u32, params: *const anyopaque, albedo: *gpu.Texture, normal: *gpu.Texture, orm: *gpu.Texture, clamp: bool) void;
 extern "browser" fn landscape(first: u32, count: u32) void;
-extern "browser" fn endFrame(vertices: [*]const Vertex, count: usize, hud_start: u32) void;
+extern "browser" fn endFrame(vertices: [*]const Vertex, count: usize, hud_start: u32) bool;
 var device: sdl.SDL_GPUDevice = .{};
 var pipelines: sdl.SDL_GPUGraphicsPipeline = .{};
 var repeating: sdl.SDL_GPUSampler = .{};
@@ -97,12 +97,13 @@ fn objects(b: *gpu.Batch, pass: Pass) void {
             if ((surface.params.finish == .glass) != (pass == .glass)) continue;
             const tex = surface.textures;
             drawModel(g.vertices.gpu.?, surface.first[lod], surface.count[lod], range.start - extra, count, &surface.params, tex[0].texture.?, tex[1].texture.?, tex[2].texture.?, tex[0].sampler.clamp);
-            b.calls += 1;
+            b.countDraw(surface.count[lod], count);
         }
     };
 }
 
 pub const Renderer = struct {
+    stats: device_api.DrawStats = .{},
     device: *sdl.SDL_GPUDevice = &device,
     color_format: u32 = 0,
     depth_format: u32 = 0,
@@ -136,6 +137,11 @@ pub const Renderer = struct {
         self.water_start = water_start;
         self.total = vertices.len;
     }
+    fn ground(self: *Renderer, first: u32, count: u32) void {
+        landscape(first, count);
+        self.stats.add(count);
+    }
+
     pub fn draw(self: *Renderer, moving: []const Vertex, camera: Camera, hud_start: u32, settings: *const @import("../ui/management/preferences.zig").Preferences) !void {
         const p = &self.pasture;
         if (p.pending and p.pixels.len > 0) {
@@ -149,7 +155,8 @@ pub const Renderer = struct {
             prepareModels(&b.light, b.shadow_size, b.seconds, b.visible.items.ptr, b.visible.items.len, b.bones.items.ptr, b.bones.items.len);
             objects(b, .shadow);
         }
-        landscape(0, self.cover_start);
+        self.stats = .{};
+        self.ground(0, self.cover_start);
         if (camera.graphics[1] > 0) {
             var view = @import("../presentation/rendering/bounds.zig").View.from(camera);
             view.fog_end = 24 + 24 * camera.graphics[1];
@@ -160,17 +167,20 @@ pub const Renderer = struct {
                     if (count == 0) first = patch.first;
                     count += patch.count;
                 } else if (count != 0) {
-                    landscape(first, count);
+                    self.ground(first, count);
                     count = 0;
                 }
             }
-            if (count != 0) landscape(first, count);
+            if (count != 0) self.ground(first, count);
         }
         if (self.models) |b| {
             objects(b, .solid);
             objects(b, .glass);
+            self.stats.addModels(b);
         }
-        if (self.total > self.water_start) landscape(self.water_start, self.total - self.water_start);
-        endFrame(moving.ptr, moving.len, hud_start);
+        if (self.total > self.water_start) self.ground(self.water_start, self.total - self.water_start);
+        self.stats.add(hud_start);
+        if (endFrame(moving.ptr, moving.len, hud_start)) self.stats.add(3);
+        self.stats.add(@as(u32, @intCast(moving.len)) - hud_start);
     }
 };

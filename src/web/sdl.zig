@@ -86,6 +86,7 @@ pub const SDL_BUTTON_LMASK = 1;
 pub const SDL_SCANCODE_UNKNOWN = 0;
 pub const SDL_MOUSEWHEEL_FLIPPED = 1;
 pub const SDL_WINDOW_MINIMIZED = 1;
+pub const SDL_WINDOW_INPUT_FOCUS = 2;
 
 pub const SDL_EVENT_KEY_DOWN = 1;
 pub const SDL_EVENT_MOUSE_MOTION = 2;
@@ -149,6 +150,7 @@ var last: usize = 0;
 var clipboard: [4096:0]u8 = @splat(0);
 
 extern "browser" fn clock() f64;
+extern "browser" fn focused() bool;
 extern "browser" fn capture(value: bool) void;
 extern "browser" fn copy(text: [*]const u8, len: usize) bool;
 extern "browser" fn chooseFile() void;
@@ -158,7 +160,8 @@ pub fn SDL_GetTicksNS() u64 {
 }
 pub fn SDL_Delay(_: u32) void {}
 pub fn SDL_GetWindowFlags(_: *SDL_Window) u32 {
-    return 0;
+    if (@import("builtin").is_test) return SDL_WINDOW_INPUT_FOCUS;
+    return if (focused()) SDL_WINDOW_INPUT_FOCUS else 0;
 }
 pub fn SDL_GetWindowSize(w: *SDL_Window, width: *c_int, height: *c_int) bool {
     width.* = w.width;

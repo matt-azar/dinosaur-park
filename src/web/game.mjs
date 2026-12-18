@@ -87,7 +87,7 @@ async function run() {
   await Promise.all([profileReady, artReady, dataReady, audioReady])
   await advance('Starting the park…', 0.68)
   const { exports: game } = await WebAssembly.instantiate(await gameReady, {
-    browser: { ...graphics, ...input.imports, clock: () => performance.now(), problem: (p, n) => { fault = files.string(p, n) } },
+    browser: { ...graphics, ...input.imports, clock: () => performance.now(), focused: () => !document.hidden && document.hasFocus(), problem: (p, n) => { fault = files.string(p, n) } },
     wasi_snapshot_preview1: files.imports(),
   })
   files.memory = game.memory

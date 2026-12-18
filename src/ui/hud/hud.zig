@@ -182,6 +182,8 @@ pub const Ui = struct {
     browser: @import("../management/browser.zig").Browser = .{},
     settings: prefs.Preferences = .{},
     fps: u32 = 0,
+    submissions: @import("frame_stats.zig").Stats = .{},
+    performance: @import("frame_stats.zig").Watch = .{},
     scale: f32 = 1,
     mouse: Point = .{ -1, -1 },
     pressed: ?Action = null,
@@ -264,6 +266,16 @@ pub const Ui = struct {
     pub fn feedVisible(self: *const Ui, world: *const Simulation) bool {
         return self.menu == null and !self.welcome and !self.show_awards and world.story.talk == null and
             (self.attendant == null or self.remaining <= 0);
+    }
+
+    pub fn watchPerformance(self: *Ui, ns: u64, focused: bool, playing: bool) void {
+        const low = self.settings.quality == 0 and !self.settings.custom;
+        const active = playing and !self.at_title and !self.at_desk and !self.show_awards and self.menu == null;
+        if (self.performance.sample(ns, focused, active, low)) |rate| {
+            var buf: [100]u8 = undefined;
+            const hint = std.fmt.bufPrint(&buf, "Averaging {d} FPS. For smoother play, try a lower preset in Menu > Graphics.", .{rate}) catch unreachable;
+            self.news.post(hint, .info);
+        }
     }
 
     pub fn message(self: *Ui, text: Text) void {

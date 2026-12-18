@@ -210,6 +210,7 @@ pub const Batch = struct {
     seconds: f32 = 0,
     triangles: u64 = 0,
     calls: u32 = 0,
+    submitted_triangles: u64 = 0,
 
     pub fn init(a: Allocator, device: *Device, color: Format, depth: Format) !Batch {
         if (web) return @import("../../web/gpu.zig").batchInit(a);
@@ -422,10 +423,18 @@ pub const Batch = struct {
         return g;
     }
 
+    /// Unlike the visible mesh estimate, this includes off-camera shadow
+    /// casters, excludes culled surfaces and applies the chosen LOD.
+    pub fn countDraw(self: *Batch, indices: u32, instances: u32) void {
+        self.calls += 1;
+        self.submitted_triangles += @as(u64, indices / 3) * instances;
+    }
+
     pub fn reset(self: *Batch, seconds: f32) void {
         self.seconds = seconds;
         self.triangles = 0;
         self.calls = 0;
+        self.submitted_triangles = 0;
         self.bones.clearRetainingCapacity();
         self.visible.clearRetainingCapacity();
         self.shadow_only = 0;
@@ -572,7 +581,7 @@ pub const Batch = struct {
                 sdl.SDL_BindGPUFragmentSamplers(pass, 0, &surface.textures, if (shadow or reduced) 1 else surface.textures.len);
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &surface.params, @sizeOf(Params));
                 sdl.SDL_DrawGPUIndexedPrimitives(pass, surface.count[lod], count, surface.first[lod], 0, 0);
-                self.calls += 1;
+                self.countDraw(surface.count[lod], count);
             }
         };
     }

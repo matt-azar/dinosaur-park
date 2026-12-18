@@ -55,7 +55,7 @@ pub const Clock = struct {
     first_world: u8 = 0,
 
     pub fn reset(self: *Clock, now: u64, choice: u64) void {
-        self.* = .{ .start = now, .previous = now, .first = choice % entries.len };
+        self.* = .{ .start = now, .previous = now, .first = @intCast(choice % entries.len) };
     }
 
     pub fn frame(self: *Clock, now: u64, next: Text) void {
@@ -170,6 +170,8 @@ test "loading tips show every original entry on a seven-second wall clock at the
     defer mesh.deinit();
     const c = hud.Canvas{ .ui = &ui, .mesh = &mesh, .width = 716, .height = 660 };
     var clock = Clock{};
+    clock.reset(400, std.math.maxInt(u64));
+    try t.expectEqual(std.math.maxInt(u64) % entries.len, clock.index(0));
     clock.reset(400, 7);
     clock.frame(500, "Preparing terrain");
     clock.frame(800, "Opening");

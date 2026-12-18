@@ -336,6 +336,25 @@ test "park rating shows live stars and actual daily changes in one Feedback targ
     }
 }
 
+fn counter(c: Canvas, right: f32, y: f32, line: Text, size: f32) !void {
+    const x = right - c.bodyWidth(line, size);
+    for ([_]Point{ .{ -1, -1 }, .{ 1, -1 }, .{ -1, 1 }, .{ 1, 1 }, .{ 0, 1.5 } }) |d|
+        try c.text(x + d[0], y + d[1], line, size, 0x131817);
+    try c.text(x, y, line, size, paper);
+}
+
+fn diagnostics(c: Canvas, right: f32, available: f32) !void {
+    var buf: [100]u8 = undefined;
+    const frame = c.ui.submissions;
+    const tris = frame.triangles / 1000;
+    const line = try print(&buf, "{d} FPS    {d} draws    {d}k tris", .{ c.ui.fps, frame.calls, tris });
+    if (c.bodyWidth(line, 13) <= available) return counter(c, right, 27, line, 13);
+    // Leave room for the reserve clock, achievements and long balances.
+    try counter(c, right, 11, try print(&buf, "{d} FPS", .{c.ui.fps}), 12);
+    try counter(c, right, 28, try print(&buf, "{d} draws", .{frame.calls}), 11);
+    try counter(c, right, 44, try print(&buf, "{d}k tris", .{tris}), 11);
+}
+
 pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     var buf: [100]u8 = undefined;
     var money: [28]u8 = undefined;
@@ -382,13 +401,8 @@ pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
         try c.button(158, 18, 112, 32, try print(&buf, "Animals {d}", .{info.dinos}), .animals, false);
         try c.centered(273, 28, 112, try print(&buf, "Guests {d}", .{info.guests}), 12, ink);
     }
-    if (c.ui.settings.stats and c.ui.fps != 0) {
-        const fps = try print(&buf, "{d} FPS", .{c.ui.fps});
-        const fps_left = x - 13 - c.bodyWidth(fps, 14);
-        for ([_]Point{ .{ -1, -1 }, .{ 1, -1 }, .{ -1, 1 }, .{ 1, 1 }, .{ 0, 1.5 } }) |d|
-            try c.text(fps_left + d[0], 27 + d[1], fps, 14, 0x131817);
-        try c.text(fps_left, 27, fps, 14, paper);
-    }
+    if (c.ui.settings.stats and c.ui.fps != 0)
+        try diagnostics(c, x - 9, if (reserve or c.ui.news.medal_time > 0) 74 else x - left.x - left.w - 18);
     try c.plate(x, right.y, right.w, right.h);
     var times: [4]flow.Rect = undefined;
     flow.row(right.inset(8, 8), 4, &.{ 0, 0, 0, 0 }, &times);
@@ -569,4 +583,49 @@ test "retracting a covered illness in the middle of the feed removes its link to
     try col.feed(&ui.news);
     try t.expectEqual(2, ui.used);
     try t.expectEqual(120, col.y);
+}
+
+test "frame statistics fit beside the clock and one slow suggestion stays out of the park log" {
+    const t = std.testing;
+    var ui = hud.Ui{};
+    var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    ui.settings.preset(2);
+    ui.settings.stats = true;
+    ui.fps = 175;
+    ui.submissions = .{ .calls = 1567, .triangles = 8765432 };
+    const info = hud.Info{ .guests = 1200, .dinos = 430, .tick = 8, .paused = false, .speed = 1, .following = null, .can_build = true, .cash = 12345678 };
+    for ([_]f32{ 900, 1280, 1920 }) |width| {
+        const c = Canvas{ .mesh = &mesh, .width = width, .height = 620, .ui = &ui };
+        var areas: usize = 0;
+        var vertices: usize = 0;
+        for ([_]bool{ false, true }) |enabled| {
+            ui.used = 0;
+            mesh.clear();
+            ui.settings.stats = enabled;
+            try status(c, info, null);
+            if (enabled) {
+                try t.expectEqual(areas, ui.used);
+                try t.expect(mesh.vertices.items.len > vertices + 18 * 6);
+            } else {
+                areas = ui.used;
+                vertices = mesh.vertices.items.len;
+            }
+        }
+    }
+    const slow = std.time.ns_per_s / 20;
+    ui.menu = .graphics;
+    for (0..700) |_| ui.watchPerformance(slow, true, true);
+    ui.menu = null;
+    ui.settings.preset(0);
+    for (0..700) |_| ui.watchPerformance(slow, true, true);
+    try t.expect(!ui.performance.advised);
+    ui.settings.preset(2);
+    for (0..601) |_| ui.watchPerformance(slow, true, true);
+    const line = ui.news.lines[ui.news.lines.len - 1];
+    try t.expect(ui.performance.advised and line.level == .info);
+    try t.expect(std.mem.indexOf(u8, line.bytes[0..line.len], "20 FPS") != null);
+    ui.news.advance(12);
+    for (0..601) |_| ui.watchPerformance(slow, true, true);
+    for (ui.news.lines) |l| try t.expect(l.life == 0);
 }

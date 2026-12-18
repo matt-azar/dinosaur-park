@@ -2992,6 +2992,12 @@ pub const Scene = struct {
     /// Shared by the desktop loop and the browser frame callback. Reset
     /// the host clock after a load to skip time spent rebuilding the scene.
     pub fn advance(self: *Scene, dt: f32, elapsed: u64, mode: Mode, frames: usize) !bool {
+        if (mode == .interactive and !self.just_loaded and !self.ui.performance.advised) {
+            const focused = if (self.window) |window| sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_INPUT_FOCUS != 0 else false;
+            const playing = !self.world.time.paused and !self.ui.modal(self.world) and self.overlay and
+                self.world.scenario.status != .editing and self.world.story.talk == null;
+            self.ui.watchPerformance(elapsed, focused, playing);
+        }
         if (self.ui.at_desk) self.ui.desktop.approach = @min(1, self.ui.desktop.approach + dt * 3.6);
         self.room_elapsed = 0;
         if (self.ui.menu != .game or self.just_loaded or self.ui.remaining <= 0 or
@@ -3060,6 +3066,7 @@ pub const Scene = struct {
             if (try self.advance(dt, elapsed, mode, frames)) previous = sdl.SDL_GetTicksNS();
             if (!try self.fitWindow(window)) continue;
             if (now - sample_start >= std.time.ns_per_s / 2) {
+                self.ui.submissions = self.renderer.stats;
                 self.ui.fps = @intCast(@as(u64, sample_frames) * std.time.ns_per_s / (now - sample_start));
                 sample_start = now;
                 sample_frames = 0;

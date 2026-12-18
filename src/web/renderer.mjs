@@ -331,6 +331,7 @@ export function renderer(canvas, files, shaders) {
         gl.useProgram(programs.park)
       }
       if (count > hud) gl.drawArrays(gl.TRIANGLES, hud, count - hud)
+      return composite
     },
   }
 }

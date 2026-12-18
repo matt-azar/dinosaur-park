@@ -1,5 +1,23 @@
 //! Shared with the mesh builder. Neither layout needs SDL or a GPU.
 const std = @import("std");
+/// Submitted triangle primitives, including the depth pass and the HUD.
+/// A model instance contributes triangles for each surface actually drawn.
+pub const DrawStats = struct {
+    calls: u32 = 0,
+    triangles: u64 = 0,
+
+    pub fn add(self: *DrawStats, vertices: u32) void {
+        if (vertices == 0) return;
+        self.calls += 1;
+        self.triangles += vertices / 3;
+    }
+
+    pub fn addModels(self: *DrawStats, batch: anytype) void {
+        self.calls += batch.calls;
+        self.triangles += batch.submitted_triangles;
+    }
+};
+
 pub const Vertex = extern struct {
     pos: [3]f32,
     normal: [3]f32, // Zero for unlit colors, (u,v,1) for HUD atlas samples.

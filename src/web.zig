@@ -161,6 +161,7 @@ fn advance(now: f64) !void {
     if (try scene.advance(dt, elapsed, .interactive, 0)) resetClock();
     if (sample == 0) sample = now;
     if (now - sample >= 500) {
+        scene.ui.submissions = renderer.stats;
         scene.ui.fps = @intFromFloat(@as(f64, @floatFromInt(frames)) * 1000 / (now - sample));
         frames = 0;
         sample = now;

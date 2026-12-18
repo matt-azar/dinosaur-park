@@ -4,6 +4,7 @@ pub const sdl = @import("sdl");
 const layout = @import("vertex_layout.zig");
 const platform = @import("../platform/platform.zig");
 pub const Camera = @import("types.zig").Camera;
+pub const DrawStats = @import("types.zig").DrawStats;
 pub const Vertex = @import("types.zig").Vertex;
 
 const Device = sdl.SDL_GPUDevice;
@@ -307,27 +308,32 @@ const Mesh = struct {
         self.count = @intCast(vertices.len);
     }
 
-    fn draw(self: Mesh, pass: *sdl.SDL_GPURenderPass) void {
-        self.drawRange(pass, 0, self.count);
+    fn draw(self: Mesh, stats: *DrawStats, pass: *sdl.SDL_GPURenderPass) void {
+        self.drawRange(stats, pass, 0, self.count);
     }
 
-    fn drawTerrain(self: Mesh, pass: *sdl.SDL_GPURenderPass, ranges: []const chunks.Range, view: *const bounds.View, start: u32, end: u32) void {
+    fn drawTerrain(self: Mesh, stats: *DrawStats, pass: *sdl.SDL_GPURenderPass, ranges: []const chunks.Range, view: *const bounds.View, start: u32, end: u32) void {
         var runs = chunks.Runs{ .ranges = ranges, .cursor = start, .end = end };
         const first = runs.next(view) orelse return;
-        self.drawRange(pass, first.first, first.count);
-        while (runs.next(view)) |run| sdl.SDL_DrawGPUPrimitives(pass, run.count, 1, run.first, 0);
+        self.drawRange(stats, pass, first.first, first.count);
+        while (runs.next(view)) |run| {
+            sdl.SDL_DrawGPUPrimitives(pass, run.count, 1, run.first, 0);
+            stats.add(run.count);
+        }
     }
 
-    fn drawRange(self: Mesh, pass: *sdl.SDL_GPURenderPass, first: u32, count: u32) void {
+    fn drawRange(self: Mesh, stats: *DrawStats, pass: *sdl.SDL_GPURenderPass, first: u32, count: u32) void {
         if (count == 0) return;
         sdl.SDL_BindGPUVertexBuffers(pass, 0, &.{ .buffer = self.vertices.gpu }, 1);
         sdl.SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
+        stats.add(count);
     }
 };
 
 pub const Renderer = if (@import("builtin").cpu.arch.isWasm()) @import("../../web/gpu.zig").Renderer else Desktop;
 
 const Desktop = struct {
+    stats: DrawStats = .{},
     device: *Device,
     window: ?*sdl.SDL_Window,
     pipeline: *Pipeline,
@@ -552,6 +558,7 @@ const Desktop = struct {
         }
         const frame = try self.configure(settings);
         try self.pasture.upload(self.device, cmd);
+        self.stats = .{};
         try self.moving.upload(self.device, cmd, moving);
         var mode: ScenePass = .park;
         if (self.models) |batch| {
@@ -587,7 +594,7 @@ const Desktop = struct {
         var terrain_view = bounds.View.from(camera);
         if (camera.fog_start >= camera.fog_end) terrain_view.fog_end = 0;
         const split = self.ranges.len / 2;
-        self.park.drawTerrain(pass, self.ranges[0..split], &terrain_view, 0, self.cover_start);
+        self.park.drawTerrain(&self.stats, pass, self.ranges[0..split], &terrain_view, 0, self.cover_start);
         if (camera.graphics[1] > 0) {
             var view = terrain_view;
             view.fog_end = 24 + 24 * camera.graphics[1];
@@ -598,14 +605,15 @@ const Desktop = struct {
                     if (count == 0) first = patch.first;
                     count += patch.count;
                 } else if (count != 0) {
-                    self.park.drawRange(pass, first, count);
+                    self.park.drawRange(&self.stats, pass, first, count);
                     count = 0;
                 }
             }
-            self.park.drawRange(pass, first, count);
+            self.park.drawRange(&self.stats, pass, first, count);
         }
         if (self.models) |batch| {
             batch.draw(cmd, pass, camera);
+            self.stats.addModels(batch);
             // Draw the lakes after the bed and the animals, but before the HUD.
             if (self.park.count > self.water_start) {
                 self.bindGround(pass, cmd, &camera, mode);
@@ -613,16 +621,16 @@ const Desktop = struct {
                 // water on Intel UHD changed pixels between paused MSAA
                 // frames in the street view. Low uses the simpler shader.
                 const water = if (mode == .low_ground) self.ranges[split..] else &.{};
-                self.park.drawTerrain(pass, water, &terrain_view, self.water_start, self.park.count);
+                self.park.drawTerrain(&self.stats, pass, water, &terrain_view, self.water_start, self.park.count);
             }
             sdl.SDL_BindGPUGraphicsPipeline(pass, self.pipeline);
             sdl.SDL_BindGPUFragmentSamplers(pass, 0, &self.hud, 1);
             self.bindLandscape(pass, cmd);
             sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
             sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
-        } else self.park.drawRange(pass, self.water_start, self.park.count - self.water_start);
+        } else self.park.drawRange(&self.stats, pass, self.water_start, self.park.count - self.water_start);
         if (frame.color) |image| {
-            self.moving.drawRange(pass, 0, hud_start);
+            self.moving.drawRange(&self.stats, pass, 0, hud_start);
             sdl.SDL_EndGPURenderPass(pass);
             const final = sdl.SDL_BeginGPURenderPass(cmd, &.{
                 .texture = color,
@@ -630,17 +638,18 @@ const Desktop = struct {
                 .store_op = sdl.SDL_GPU_STOREOP_STORE,
             }, 1, null) orelse return failure("Compositing failed");
             self.post.?.draw(cmd, final, image, settings.glow, frame.view.fxaa);
+            self.stats.add(3);
             if (hud_start != self.moving.count) {
                 sdl.SDL_BindGPUGraphicsPipeline(final, self.overlay.?);
                 sdl.SDL_BindGPUFragmentSamplers(final, 0, &self.hud, 1);
                 self.bindLandscape(final, cmd);
                 sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));
                 sdl.SDL_PushGPUFragmentUniformData(cmd, 0, &camera.lights, @sizeOf(@import("types.zig").Lights));
-                self.moving.drawRange(final, hud_start, self.moving.count - hud_start);
+                self.moving.drawRange(&self.stats, final, hud_start, self.moving.count - hud_start);
             }
             sdl.SDL_EndGPURenderPass(final);
         } else {
-            self.moving.draw(pass);
+            self.moving.draw(&self.stats, pass);
             sdl.SDL_EndGPURenderPass(pass);
         }
     }
