@@ -52,6 +52,50 @@ const usage =
     \\
 ;
 const Command = enum { commands, events, edit, buildings, finance, research, advice, reserve, owner, story, survival, scenario, wildlife, goals, visitors, operations, prices, cell, verify, ground, route, run, pace, inspect, remove };
+
+// Only commands that read a park file pass through options(). Check the
+// synopsis separately so editing help can never loosen argument checks.
+const arities = blk: {
+    @setEvalBranchQuota(30_000);
+    var table: std.enums.EnumArray(Command, [5]bool) = undefined;
+    var documented: std.EnumSet(Command) = .empty;
+    var lines = std.mem.tokenizeScalar(u8, usage, '\n');
+    while (lines.next()) |line| {
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        if (!std.mem.eql(u8, words.next().?, "park")) continue;
+        const cmd = std.meta.stringToEnum(Command, words.next().?) orelse continue;
+        if (documented.contains(cmd) or !std.mem.eql(u8, words.next() orelse "", "FILE"))
+            @compileError("Invalid usage for " ++ @tagName(cmd));
+        documented.insert(cmd);
+        const accepted: []const usize = switch (cmd) {
+            .verify, .buildings, .finance, .research, .advice, .reserve, .owner, .story, .survival, .scenario, .wildlife, .goals, .visitors, .operations, .prices => &.{0},
+            .ground, .cell, .commands => &.{2},
+            .route => &.{ 3, 4 },
+            .run, .edit, .events => &.{1},
+            .pace, .remove => &.{3},
+            .inspect => &.{ 0, 2 },
+        };
+        // A single bracketed group is all or nothing. Stop at flags.
+        var required: usize = 0;
+        var total: usize = 0;
+        var optional = false;
+        while (words.next()) |word| {
+            if (std.mem.startsWith(u8, word, "--") or std.mem.startsWith(u8, word, "[--")) break;
+            if (word[0] == '[') optional = true;
+            if (!optional) required += 1;
+            total += 1;
+        }
+        if (accepted[0] != required or accepted[accepted.len - 1] != total or (optional and line[line.len - 1] != ']'))
+            @compileError("Wrong positional arguments in usage for " ++ @tagName(cmd));
+        var valid: [5]bool = @splat(false);
+        for (accepted) |count| valid[count] = true;
+        table.set(cmd, valid);
+    }
+    for (std.enums.values(Command)) |cmd| {
+        if (!documented.contains(cmd)) @compileError("Missing usage for " ++ @tagName(cmd));
+    }
+    break :blk table;
+};
 const Args = []const [:0]const u8;
 const Options = struct {
     args: Args,
@@ -73,15 +117,8 @@ fn coord(str: []const u8) !f64 {
 fn options(cmd: Command, args: Args) !Options {
     var pos: usize = 0;
     while (pos < args.len and !std.mem.startsWith(u8, args[pos], "--")) pos += 1;
-    const valid = switch (cmd) {
-        .verify, .buildings, .finance, .research, .advice, .reserve, .owner, .story, .survival, .scenario, .wildlife, .goals, .visitors, .operations, .prices => pos == 0,
-        .ground, .cell, .commands => pos == 2,
-        .route => pos == 3 or pos == 4,
-        .run, .edit, .events => pos == 1,
-        .pace, .remove => pos == 3,
-        .inspect => pos == 0 or pos == 2,
-    };
-    if (!valid) return error.InvalidArguments;
+    const valid = arities.get(cmd);
+    if (pos >= valid.len or !valid[pos]) return error.InvalidArguments;
     var opts = Options{ .args = args[0..pos] };
     var threads_set = false;
     while (pos < args.len) {
@@ -418,4 +455,19 @@ test {
     _ = @import("game/dinosaurs/behavior.zig");
     _ = @import("saves/save.zig");
     _ = @import("integration/clock_test.zig");
+}
+
+test "simulator positional groups are all or nothing before flags" {
+    const t = std.testing;
+    _ = try options(.inspect, &.{"--stats"});
+    _ = try options(.inspect, &.{ "guest", "4", "--threads", "1" });
+    try t.expectError(error.InvalidArguments, options(.inspect, &.{"guest"}));
+    try t.expectError(error.InvalidArguments, options(.inspect, &.{ "guest", "0", "1" }));
+    _ = try options(.route, &.{ "bus", "0", "1" });
+    _ = try options(.route, &.{ "bus", "0", "1", "5" });
+    try t.expectError(error.InvalidArguments, options(.route, &.{ "bus", "0" }));
+    try t.expectError(error.InvalidArguments, options(.route, &.{ "bus", "0", "1", "5", "6" }));
+    try t.expectError(error.InvalidArguments, options(.inspect, &.{ "--save", "new" }));
+    try t.expectError(error.InvalidArguments, options(.inspect, &.{ "--stats", "--stats" }));
+    try t.expectError(error.InvalidArguments, options(.run, &.{ "5", "--threads" }));
 }
