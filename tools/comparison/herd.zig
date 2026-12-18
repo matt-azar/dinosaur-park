@@ -1,0 +1,222 @@
+//! Opt-in simulation probe. See docs/handoffs/comparison/herd.md.
+//! The fence thresholds reproduce scripts/dino_stuck_test.gd, including
+//! disjoint attempts where an animal gives up and retries in the same spot.
+const std = @import("std");
+const park = @import("park");
+const ai = @import("src/game/dinosaurs/behavior.zig");
+const sim = @import("src/game/simulation/simulation.zig");
+const Simulation = sim.Simulation;
+const reserve = @import("src/game/survival/reserve.zig");
+const island = @import("src/world/island.zig");
+const format = @import("src/saves/format.zig");
+const clock = @import("src/integration/clock.zig");
+const sp = park.spatial;
+const out = std.debug.print;
+
+const Intent = struct {
+    number: f64 = -1,
+    x: f64 = 0,
+    y: f64 = 0,
+    z: f64 = 0,
+    still: u64 = 0,
+    near: u64 = 0,
+    episode: bool = false,
+
+    fn moved(self: Intent, d: *const park.animals.Dino) bool {
+        const x = d.x - self.x;
+        const y = d.y - self.y;
+        const z = d.z - self.z;
+        return self.number != d.number or x * x + y * y + z * z > 4;
+    }
+};
+
+const Totals = struct {
+    land: u64 = 0,
+    held: u64 = 0,
+    longest: u64 = 0,
+    episodes: u64 = 0,
+    reverse: u64 = 0,
+    turning: u64 = 0,
+    penetration: u64 = 0,
+    worst: f64 = 0,
+    mud: u64 = 0,
+    dust: u64 = 0,
+    crowd: u64 = 0,
+    calls: u64 = 0,
+    thunder: u64 = 0,
+    actions: [31]u64 = @splat(0),
+
+    fn observe(self: *Totals, s: *Simulation, previous: []Intent, step: usize) void {
+        const b = &s.population.?.herd;
+        const m = &park.world.get().map;
+        while (s.events.pop()) |e| switch (e.kind) {
+            .animal_call => self.calls += 1,
+            .lightning => self.thunder += 1,
+            else => {},
+        };
+        for (b.kernel.d_live, 0..) |live, id| {
+            if (live == 0) continue;
+            const d = b.kernel.dinoRow(id);
+            const p = &b.plans[id];
+            const q = &previous[id];
+            const cell = m.cellOf(d.x, d.z);
+            const action = ai.state(d);
+            if (d.has(sp.DEAD | sp.CARRIED)) {
+                q.* = .{};
+                continue;
+            }
+            self.actions[@intFromFloat(d.state)] += 1;
+            if (action == .wallow and p.routine.errand == .mud) self.mud += 1;
+            if (action == .wallow and p.routine.errand == .dust) self.dust += 1;
+            if (action == .watch and p.routine.errand == .crowd) self.crowd += 1;
+            if (p.wild.airborne or action == .sleep or m.isWater(cell.x, cell.z)) {
+                q.* = .{};
+                continue;
+            }
+            self.land += 1;
+            if (s.isReserve()) continue;
+            if (b.kernel.footwork.items[id].active()) self.turning += 1;
+            const along = (d.x - d.px) * @sin(d.pheading) + (d.z - d.pz) * @cos(d.pheading);
+            if (along < -0.001) self.reverse += 1;
+            var shapes: [3]park.map.Shape = undefined;
+            const body = park.animals.Animals.bodyOf(d, &shapes);
+            const depth = m.bodyFence(d.x, d.z, d.heading, body, park.map.BODY_ALL);
+            if (depth > 0.0001) {
+                self.penetration += 1;
+                self.worst = @max(self.worst, depth);
+            }
+            if (q.moved(d)) {
+                const reset = q.number == d.number;
+                q.* = .{ .number = d.number, .x = d.x, .y = d.y, .z = d.z };
+                if (reset) continue;
+            }
+            if (p.route.empty()) switch (action) {
+                .to_food, .to_water, .patrol, .to_rest, .hunt, .flee, .wander => {},
+                else => continue,
+            };
+            for (body) |*shape| {
+                if (shape.front > 0) shape.front += 0.6;
+                if (shape.back > 0) shape.back += 0.6;
+                if (shape.half > 0) shape.half += 0.6;
+            }
+            q.still += 1;
+            if (m.bodyFence(d.x, d.z, d.heading, body, park.map.BODY_ALL) > 0) q.near += 1;
+            if (q.still < 15 * clock.HZ or q.near * 2 < q.still) continue;
+            self.longest = @max(self.longest, q.still);
+            self.held += 1;
+            if (q.episode) continue;
+            q.episode = true;
+            self.episodes += 1;
+            out("STUCK step={d} {s} #{d:.0} cell={d},{d} state={s} goal={d} hunger={d:.3} thirst={d:.3}\n", .{
+                step, @tagName(p.wild.kind), d.number, cell.x, cell.z, @tagName(action), p.goal, d.hunger, d.thirst,
+            });
+        }
+    }
+};
+
+fn report(s: *Simulation) void {
+    const c = reserve.census(s);
+    const b = &s.population.?.herd;
+    const h = b.ecology.records.history.items;
+    out("CENSUS tick={d} day={d} history={d} herbivores={d} carnivores={d} stock={d} eggs={d} available={d} wet={} trees_lost={d}", .{
+        s.time.tick, b.ecology.day, h.len, c.herbivores, c.carnivores, c.livestock, c.eggs, c.room(), reserve.season(s).wet, b.ecology.lost_trees,
+    });
+    if (h.len > 0) {
+        const flow = &h[h.len - 1].flow;
+        out(" births={d} deaths={d} killed={d} hunger={d} thirst={d}", .{ flow.born, flow.died(), flow.causes[0], flow.causes[1], flow.causes[2] });
+    }
+    out("\n", .{});
+    for (s.catalog.?.data().species, 0..) |def, i| {
+        const a = c.animals[i];
+        out(" {s}={d}/{d}/{d}", .{ def.id, a.males, a.females, a.herds });
+    }
+    for ([_]usize{ reserve.goat, reserve.pig }) |i| {
+        const a = c.animals[i];
+        out(" {s}={d}/{d}/{d}", .{ if (i == reserve.goat) "goats" else "pigs", a.males, a.females, a.herds });
+    }
+    out("\n", .{});
+}
+
+fn capture(s: *Simulation, io: std.Io, directory: []const u8, seen: *[10]bool) !void {
+    const b = &s.population.?.herd;
+    for (b.kernel.d_live, 0..) |live, i| {
+        if (live == 0) continue;
+        const d = b.kernel.dinoRow(i);
+        if (d.has(sp.DEAD | sp.CARRIED)) continue;
+        const p = &b.plans[i];
+        const action = ai.state(d);
+        const names = [_][]const u8{ "mud", "dust", "bask", "crowd", "play", "swim", "turn", "chorus", "spar", "yield" };
+        const key: usize = if (b.kernel.footwork.items[i].active() and !seen[6]) 6 else if (p.routine.chorus_day != 0 and p.wild.called == s.time.tick and !seen[7]) 7 else switch (action) {
+            .wallow => if (p.routine.errand == .mud) 0 else 1,
+            .bask => 2,
+            .watch => if (p.routine.errand == .crowd) 3 else continue,
+            .play => 4,
+            .swim => 5,
+            .spar => 8,
+            .yield => 9,
+            else => continue,
+        };
+        if (seen[key]) continue;
+        var buf: [4096]u8 = undefined;
+        const path = try std.fmt.bufPrint(&buf, "{s}/{s}.save", .{ directory, names[key] });
+        try s.saveTo(s.allocator, io, path);
+        seen[key] = true;
+        out("CAPTURE {s} {s} #{d:.0} tick={d} xyz={d:.2},{d:.2},{d:.2} heading={d:.3} size={d:.2} time={d:.2}\n", .{
+            names[key], @tagName(p.wild.kind), d.number, s.time.tick, d.x, d.y, d.z, d.heading, p.growth.scale, p.timer,
+        });
+    }
+}
+
+pub fn main(init: std.process.Init) !void {
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    const alloc = init.gpa;
+    if (args.len == 3 and std.mem.eql(u8, args[1], "showcase")) {
+        var buf: [4096]u8 = undefined;
+        var writer = std.Io.File.stdout().writerStreaming(init.io, &buf);
+        try @import("src/game/openings/showcase.zig").create(init, &.{ args[0], "showcase", "--save", args[2] }, &writer.interface);
+        return writer.interface.flush();
+    }
+    if (args.len < 4 or args.len > 6) return error.ExpectedSaveTicksWorkers;
+    const count = try std.fmt.parseInt(usize, args[2], 10);
+    const workers = try std.fmt.parseInt(usize, args[3], 10);
+    const stock = std.meta.stringToEnum(island.Stock, args[1]);
+    const bytes = if (stock) |setting| blk: {
+        var catalog = try @import("src/integration/catalog.zig").Catalog.defaults(alloc);
+        defer catalog.deinit();
+        const seed = if (args.len > 4) try std.fmt.parseInt(u64, args[4], 10) else 987;
+        const land = try island.start(alloc, &catalog, seed, 192, .reserve, setting);
+        break :blk land.bytes;
+    } else try std.Io.Dir.cwd().readFileAlloc(init.io, args[1], alloc, .limited(format.max_bytes));
+    defer alloc.free(bytes);
+    defer park.world.shutdown();
+    const input = try format.Capture.parse(bytes);
+    if (stock == null) try sim.loadMap(input, alloc);
+    try park.jobs.start(init.io, workers);
+    var s = try Simulation.init(input, alloc);
+    defer s.deinit();
+    try @import("src/game/wildlife/wildlife.zig").validate(&s);
+    const cycle = if (s.isReserve()) reserve.dayTicks(&s) else @import("src/game/economy/economy.zig").dayTicks(s.catalog.?.data());
+    out("START seed={d} cycle={d} tick={d} threads={d}\n", .{ input.seed, cycle, input.tick, workers });
+    report(&s);
+    var totals = Totals{};
+    const memory = try alloc.alloc(Intent, @import("src/game/dinosaurs/dinos.zig").max_slots);
+    defer alloc.free(memory);
+    @memset(memory, .{});
+    var seen: [10]bool = @splat(false);
+    for (0..count) |step| {
+        try s.step();
+        totals.observe(&s, memory, step + 1);
+        if (args.len == 6) try capture(&s, init.io, args[5], &seen);
+        if (s.time.tick % cycle == 0) report(&s);
+    }
+    if (s.time.tick % cycle != 0) report(&s);
+    const hash = try s.digest(alloc);
+    out("RESULT ticks={d} hash={x} episodes={d} land_ticks={d} held_ticks={d} longest_ticks={d} reverse_ticks={d} turns={d} penetration_ticks={d} worst_m={d:.4} mud={d} dust={d} crowd={d} calls={d} lightning={d}\n", .{
+        count, hash, totals.episodes, totals.land, totals.held, totals.longest, totals.reverse, totals.turning, totals.penetration, totals.worst, totals.mud, totals.dust, totals.crowd, totals.calls, totals.thunder,
+    });
+    for (totals.actions, 0..) |ticks, i| {
+        if (ticks > 0) out(" {s}={d}", .{ @tagName(@as(ai.State, @fromBackingInt(@intCast(i)))), ticks });
+    }
+    out("\n", .{});
+    if (totals.longest >= 60 * clock.HZ) return error.Stuck;
+}

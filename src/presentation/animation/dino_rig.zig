@@ -125,7 +125,7 @@ pub const Input = struct {
         if (d.has(park.spatial.CARRIED)) return .sleep;
         const action: Behavior = @fromBackingInt(@intFromFloat(d.state));
         return switch (action) {
-            .sleep, .doze, .bask => .sleep,
+            .sleep, .doze, .bask, .wallow => .sleep,
             .drink => .drink,
             .fish => if (self.afloat) .swim else .drink,
             // The route and the lunge both include a stretch on the bank.
@@ -548,6 +548,21 @@ pub const Rig = struct {
         }
         if (action != .dead and swim.weight < 1) motion.articulate(self, &state.clock, &p, factor, weights);
         if (swim.weight > 0) swim.apply(self, &state.clock, &p, weights);
+        if (in.dino) |d| {
+            // Shift the animal's weight over its folded legs. Roll the
+            // shoulder first, then rub the cheek against the ground.
+            if (d.state == @backingInt(Behavior.wallow) and !carried) {
+                const phase = 2.4 * p.time;
+                const amount = p.crouch * (if (in.plan) |plan| @min(1, @max(0, plan.timer * 1.5)) else 1);
+                const roll = amount * (0.26 * @sin(phase) + 0.053 * @sin(phase * 2));
+                p.body[2] += roll;
+                p.sway += self.hip * 0.24 * roll;
+                p.body_y += self.hip * 0.22 * @abs(roll);
+                p.neck1[2] += amount * 0.095 * @sin(phase - 0.3);
+                p.head[2] += amount * 0.14 * @sin(phase - 0.6);
+                p.head[0] -= amount * 0.065 * @cos(phase * 2);
+            }
+        }
         bend(state, in, &p, dt + settle);
 
         @memcpy(joints, self.local);

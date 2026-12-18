@@ -102,20 +102,6 @@ fn fed(b: *const Batch, r: i32) bool {
     return false;
 }
 
-// A large hunter at a kill gets first choice. A pack shares its kill.
-fn claimed(b: *Batch, p: *const dinos.Plan, t: Target) bool {
-    var near = b.kernel.index.near(t.x, t.z, 6);
-    while (near.next()) |entry| {
-        if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED) != 0) continue;
-        const d = b.kernel.dinoRow(entry.row());
-        if (d.state != DS.DS_EAT or !d.has(sp.CARNIVORE)) continue;
-        const owner = &b.plans[entry.row()];
-        if (owner.wild.species == p.wild.species or owner.mass_kg < p.mass_kg * 1.25) continue;
-        if (an.hyp(t.x - d.x, t.z - d.z) <= 6) return true;
-    }
-    return false;
-}
-
 fn stockAvailable(b: *const Batch, a: *const an.Stock, desperate: bool) bool {
     if (desperate or a.has(an.SF.SF_CONTROLLED)) return true;
     // The original ten-animal respite pools both kinds. Also protect the
@@ -213,7 +199,7 @@ pub fn pick(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, r: i32) ?Target 
         var score = dist;
         var rank: u8 = 2;
         if (!t.living()) {
-            if (!desperate and claimed(b, p, t)) continue;
+            if (@import("carcass_rank.zig").shuns(b, d, p, t)) continue;
             rank = if (t.kind == .dinosaur) 0 else 1;
         } else {
             const easy = reserve and d.hunger <= 0.5;

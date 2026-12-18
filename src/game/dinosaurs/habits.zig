@@ -5,7 +5,7 @@ const Routine = @import("behavior.zig").Routine;
 const sp = park.spatial;
 const Cell = park.map.Cell;
 
-fn localTime(r: *Routine) f64 {
+pub fn localTime(r: *Routine) f64 {
     const d = r.d;
     // Derive the offset from the hatch number so a restart or rename can't
     // synchronize the entire herd. Keep it out of the movement stream.

@@ -75,6 +75,8 @@ pub const Growth = extern struct {
 
 pub const Plan = struct {
     wild: ecology_data.Bio = .{},
+    routine: ecology_data.Routine = .{},
+    ranger_tick: u64 = 0, // derived from assigned orders before each step
     familiar: u32 = 0, // Permanent hatch number of the last animal to answer a greeting.
     reply_at: u64 = 0,
     bed: i32 = -1,
@@ -557,7 +559,7 @@ pub const DinoBatch = struct {
         try self.checkTargets(true);
         var wild: u32 = if (self.ecology.next_nest != 1 or self.ecology.next_band != 1 or self.stock.next_band != 1 or self.ecology.plants.items.len > 0 or self.ecology.lost_trees > 0 or self.ecology.fish.items.len > 0 or self.ecology.records.active()) has_ecology else 0;
         for (k.d_live, 0..) |live, id| {
-            if (live != 0 and (self.plans[id].hasPlaces() or self.plans[id].familiar != 0 or !std.meta.eql(self.plans[id].wild, ecology_data.Bio{}))) {
+            if (live != 0 and (self.plans[id].routine.active() or self.plans[id].hasPlaces() or self.plans[id].familiar != 0 or !std.meta.eql(self.plans[id].wild, ecology_data.Bio{}))) {
                 wild = has_ecology;
                 break;
             }

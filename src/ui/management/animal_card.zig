@@ -115,8 +115,18 @@ fn activity(buf: []u8, s: *const Sim, h: Handle) !Text {
             }
         }
     }
+    if (state == .wander or state == .watch) switch (p.routine.errand) {
+        .ranger => return if (state == .watch) "Waiting for a ranger" else "Making room for a ranger",
+        .crowd => return if (state == .watch) "Watching visitors" else "Approaching visitors",
+        .bask => return "Going to bask",
+        .mud => return "Going for a mud bath",
+        else => {},
+    };
     return switch (state) {
         .wander => "Exploring",
+        .wallow => if (p.routine.errand == .dust) "Taking a dust bath" else "Wallowing in the mud",
+        .play => if (d.target >= 0) "Practicing hunting" else "Playing",
+        .yield => "Waiting its turn at a kill",
         .to_food => if (w.food == .eggs) "Going for a nest's eggs" else "Going to eat",
         .eat => switch (w.food) {
             .eggs => "Raiding a nest",

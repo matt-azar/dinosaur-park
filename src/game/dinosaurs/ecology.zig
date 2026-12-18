@@ -179,6 +179,30 @@ pub const Temperament = enum(u2) {
     }
 };
 
+/// The reason for a walk remains valid only for that route. The social
+/// clock, by contrast, survives a change of plans (including an alarm).
+pub const Routine = struct {
+    pub const Errand = enum(u8) { none, mud, dust, bask, crowd, ranger };
+    errand: Errand = .none,
+    focus: i32 = -1, // guest or mud splash cell
+    lead: bool = false,
+    available: u64 = 0,
+    chorus_day: u64 = 0,
+    answer_at: u64 = 0,
+    shunned: u64 = 0,
+    shunned_stock: bool = false,
+
+    pub fn active(self: Routine) bool {
+        return !std.meta.eql(self, Routine{});
+    }
+
+    pub fn check(self: Routine, limit: usize) !void {
+        if (self.focus < -1 or self.focus >= limit or self.shunned > 1 << 53 or
+            self.available > std.math.maxInt(i64) or self.answer_at > std.math.maxInt(i64) or
+            self.chorus_day > std.math.maxInt(i64)) return error.InvalidAnimalRecord;
+    }
+};
+
 pub const Bio = struct {
     species: u8 = 0,
     kind: SpeciesId = .other,
@@ -327,6 +351,8 @@ pub const State = struct {
     kills: u64 = 0,
     traveler: @import("hunting_owner.zig").Traveler = .{},
     tracks: ?*@import("animal_tracks.zig").State = null,
+    lightning: bool = false,
+    day: u64 = 1,
     day_fraction: f64 = 0,
     storm: bool = false,
     severe: bool = false,
@@ -361,6 +387,7 @@ const tag = "ECO1";
 const feeder_tag = "ECO2";
 const familiar_tag = "ECO3";
 const places_tag = "ECO4";
+const routine_tag = "ECO5";
 const social_fields = std.meta.fieldNames(@import("../wildlife/stock.zig").Social);
 pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     const wild = &batch.ecology;
@@ -368,13 +395,16 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
     const sources = for (k.s_live, 0..) |live, id| {
         if (live != 0 and batch.stock.social[id].source_lot != 0) break true;
     } else false;
-    const places = for (k.d_live, 0..) |live, id| {
+    const routines = for (k.d_live, 0..) |live, id| {
+        if (live != 0 and batch.plans[id].routine.active()) break true;
+    } else false;
+    const places = routines or for (k.d_live, 0..) |live, id| {
         if (live != 0 and batch.plans[id].hasPlaces()) break true;
     } else false;
     const companions = places or for (k.d_live, 0..) |live, id| {
         if (live != 0 and batch.plans[id].familiar != 0) break true;
     } else false;
-    try out.writeAll(if (places) places_tag else if (companions) familiar_tag else if (sources) feeder_tag else tag);
+    try out.writeAll(if (routines) routine_tag else if (places) places_tag else if (companions) familiar_tag else if (sources) feeder_tag else tag);
     const limit = park.world.get().map.flags.len;
     for (k.d_live, 0..) |live, id| {
         if (live == 0) continue;
@@ -389,6 +419,10 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
             try batch.plans[id].checkPlaces(limit);
             try encode(out, batch.plans[id].bed);
             try encode(out, batch.plans[id].patrol_post);
+        }
+        if (routines) {
+            try batch.plans[id].routine.check(limit);
+            try encode(out, batch.plans[id].routine);
         }
     }
     try encode(out, batch.stock.next_band);
@@ -414,7 +448,8 @@ pub fn write(batch: *const @import("dinos.zig").DinoBatch, out: *Writer) !void {
 }
 pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
     const fmt = try in.take(tag.len);
-    const places = std.mem.eql(u8, fmt, places_tag);
+    const routines = std.mem.eql(u8, fmt, routine_tag);
+    const places = routines or std.mem.eql(u8, fmt, places_tag);
     const companions = places or std.mem.eql(u8, fmt, familiar_tag);
     const sources = companions or std.mem.eql(u8, fmt, feeder_tag);
     if (!sources and !std.mem.eql(u8, fmt, tag)) return error.InvalidDinoLength;
@@ -432,6 +467,10 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
             try decode(in, &batch.plans[id].bed);
             try decode(in, &batch.plans[id].patrol_post);
             try batch.plans[id].checkPlaces(limit);
+        }
+        if (routines) {
+            try decode(in, &batch.plans[id].routine);
+            try batch.plans[id].routine.check(limit);
         }
         try row.check(limit);
     }

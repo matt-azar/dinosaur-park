@@ -263,6 +263,7 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
     const d = self.d;
     const p = self.plan;
     if (thinking and self.turn.searches > 0 and try alert(self)) return true;
+    if (try @import("carcass_rank.zig").live(self, dt, thinking)) return true;
     switch (state(d)) {
         .fight, .spar, .defend => {
             try contest(self, dt, thinking);
@@ -273,7 +274,11 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
             if (p.timer <= 0 or p.route.empty()) pause(p, d, .watch, 2);
             return true;
         },
-        .greet, .play, .follow => {
+        .play => {
+            try @import("play.zig").step(self, dt, thinking);
+            return true;
+        },
+        .greet, .follow => {
             const now = park.world.get().tick;
             if (state(d) == .greet and p.reply_at != 0 and now >= p.reply_at) {
                 p.wild.called = now;
@@ -294,7 +299,7 @@ pub fn leisure(self: *Routine) !bool {
     const d = self.d;
     const w = &self.plan.wild;
     const profile = w.kind.profile();
-    if (challenge(self)) return true;
+    if (@import("play.zig").start(self) or challenge(self)) return true;
     if (w.group_size < 2) return false;
     const center = an.hyp(w.center_x - d.x, w.center_z - d.z);
     if (d.growth < 0.75 and w.mother != 0) {
@@ -316,11 +321,6 @@ pub fn leisure(self: *Routine) !bool {
             return true;
         }
     }
-    if (d.growth < 0.8 and self.rng.float() < 0.2 and try to(self, d.x + self.rng.range(-7, 7), d.z + self.rng.range(-7, 7), .play)) {
-        self.plan.timer = 4;
-        w.ease = @min(1, w.ease + 0.2);
-        return true;
-    }
     const species = b.ecology.species[w.species];
     const chance: f64 = if (species.social[0] > 1) 0.58 else if (d.has(sp.CARNIVORE)) 0.09 else 0.28;
     const bonus: f64 = if (w.temperament(d.number) == .sociable) 0.24 else 0;
@@ -331,7 +331,7 @@ pub fn leisure(self: *Routine) !bool {
 const hz = @import("../../integration/clock.zig").HZ;
 
 fn ready(p: *const @import("dinos.zig").Plan, d: *const an.Dino, now: u64) bool {
-    if (p.reply_at != 0 or p.wild.airborne or d.hunger > 0.5 or d.thirst > 0.5) return false;
+    if (p.reply_at != 0 or p.routine.available > now or p.routine.errand == .ranger or p.wild.airborne or d.hunger > 0.5 or d.thirst > 0.5) return false;
     if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) return false;
     if (p.wild.called == 0) return true;
     // Derive the cooldown from this call, so rechecking it doesn't roll
@@ -358,9 +358,10 @@ fn companion(self: *Routine) !bool {
         if (i == self.id or b.plans[i].wild.species != w.species) continue;
         if (b.kernel.env.reserve and w.band != b.plans[i].wild.band) continue;
         const other = b.kernel.dinoRow(i);
-        if (other.number <= 0 or other.number > std.math.maxInt(u32) or !ready(&b.plans[i], other, now)) continue;
+        if (other.number <= 0 or other.number > std.math.maxInt(u32)) continue;
         switch (state(other)) {
-            .idle, .wander, .patrol, .watch, .investigate => {},
+            .to_water, .drink => if (d.thirst <= 0.26 or b.plans[i].goal < 0) continue,
+            .idle, .wander, .patrol, .watch, .investigate => if (!ready(&b.plans[i], other, now)) continue,
             else => continue,
         }
         var score = distance(d, other);
@@ -376,6 +377,7 @@ fn companion(self: *Routine) !bool {
     }
     const slot = best orelse return false;
     const other = b.kernel.dinoRow(slot);
+    if (state(other) == .to_water or state(other) == .drink) return self.goDrink(b.plans[slot].goal);
     const gap = distance(d, other);
     const space = 2.0 + d.girth + other.girth;
     if (gap > space + 3) {
@@ -390,6 +392,7 @@ fn companion(self: *Routine) !bool {
     for ([_]*Routine{ self, &reply }, [_]*const an.Dino{ other, d }) |actor, partner| {
         pause(actor.plan, actor.d, .greet, 4);
         actor.facePoint(partner.x, partner.z);
+        actor.d.skip = @floatFromInt(if (actor == self) slot else self.id);
         actor.plan.familiar = @intFromFloat(partner.number);
         actor.plan.wild.ease = @min(1, actor.plan.wild.ease + 0.15);
     }
@@ -477,10 +480,7 @@ pub fn gunfire(s: *@import("../simulation/simulation.zig").Simulation, at: [3]f6
                 @as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED != 0) continue;
             const dist = an.hyp(d.x - at[0], d.z - at[2]);
             if (dist >= dinosaurs + 12 or (dist < dinosaurs) != (pass == 0)) continue;
-            switch (state(d)) {
-                .sleep, .rampage, .fight, .hunt, .defend, .ambush, .to_swim, .swim, .fish, .return_bank, .wade, .flee => continue,
-                else => {},
-            }
+            if (!@import("signals.zig").canStartle(d)) continue;
             const r = land.regionOf(d.x, d.z);
             if (r < 0) continue;
             var routine = ai.Routine.init(&turn, i, r, s.time.tick);

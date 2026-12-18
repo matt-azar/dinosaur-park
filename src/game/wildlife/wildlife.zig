@@ -56,6 +56,12 @@ pub fn prepare(s: *Simulation) void {
     b.kernel.env.dark = dark(s);
     const day = economy.dayTicks(s.catalog.?.data());
     const cycle = if (b.kernel.env.reserve) day + 240 * clock.HZ else day;
+    b.ecology.day = 1 + s.time.tick / cycle;
+    for (s.ops.orders.items) |order| {
+        if (order.worker == null or order.helped or (order.work.task != .care and order.work.task != .spay)) continue;
+        const h = order.work.subject orelse continue;
+        if (h.kind == .dinosaur and s.population.?.registry.contains(h)) b.plans[h.index].ranger_tick = s.time.tick;
+    }
     b.ecology.day_fraction = @as(f64, @floatFromInt(@min(s.time.tick % cycle, day))) / @as(f64, @floatFromInt(day));
     b.ecology.species = s.catalog.?.data().species;
     b.ecology.survey.update(s.input.graph_version, b.kernel.env.reserve);

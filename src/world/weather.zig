@@ -228,6 +228,8 @@ pub fn advance(s: *@import("../game/simulation/simulation.zig").Simulation) !voi
     }
     if (!bolt(seed, now, state)) return;
     s.events.emit(.{ .tick = now, .kind = .lightning, .detail = @tagName(state.kind), .history_only = true });
+    // Use the fresh spatial index and common routing budget in the herd turn.
+    if (s.population) |*pop| pop.herd.ecology.lightning = true;
     var rng = park.rng.at(seed, state.rain_start, now, 0x66656e6365);
     const chance: f64 = if (state.severe) 0.5 else 0.25;
     if (rng.float() <= chance) {

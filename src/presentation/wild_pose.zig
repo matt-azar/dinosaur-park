@@ -130,9 +130,14 @@ fn focus(s: *const Sim, i: usize, base: art.Vec, near: bool) ?art.Vec {
     if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) return null;
     const action = @import("../game/dinosaurs/behavior.zig").state(d);
     const p = &s.owner;
+    const routine = &pop.herd.plans[i].routine;
+    if ((action == .watch or action == .wander) and routine.errand == .crowd and routine.focus >= 0) {
+        const m = &park.world.get().map;
+        return eyes(m.cellCenter(@rem(routine.focus, m.n), @divTrunc(routine.focus, m.n)), 1.6);
+    }
     switch (action) {
-        .hunt, .spar, .fight, .defend, .greet, .follow => {
-            if (action == .hunt and d.target >= 0) {
+        .hunt, .spar, .fight, .defend, .greet, .follow, .play, .yield => {
+            if (d.target >= 0) {
                 if (k.stockAt(@intFromFloat(d.target))) |animal| return eyes(animal, 1);
             }
             if (d.skip >= 0) {

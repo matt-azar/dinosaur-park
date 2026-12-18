@@ -188,7 +188,7 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
     const state = ai.state(d);
     const last = w.water.catch_tick;
     const caught = w.water.catch_kg > 0 and last <= s.time.tick and s.time.tick - last < 18;
-    if (!caught and state != .drink and state != .spar and !@import("../game/wildlife/wild_water.zig").moving(d)) return;
+    if (!caught and state != .drink and state != .spar and state != .wallow and !@import("../game/wildlife/wild_water.zig").moving(d)) return;
     if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) return;
     const m = &park.world.get().map;
     const species = &s.catalog.?.data().species[w.species];
@@ -211,7 +211,21 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
         return;
     }
     const offset = @mod(d.number * 0.378, 0.55);
-    if (state == .spar) {
+    if (state == .wallow) {
+        const age = f(@mod(seconds + offset, 1.31));
+        const splash = p.routine.focus;
+        if (p.routine.errand == .mud and splash >= 0) {
+            const x = @rem(splash, m.n);
+            const z = @divTrunc(splash, m.n);
+            if (!m.isWater(x, z)) return;
+            const point = m.cellCenter(x, z);
+            const edge = geo.add(geo.mul(base, 0.35), geo.mul(.{ f(point.x), f(point.y), f(point.z) }, 0.65));
+            try spray(mesh, edge, age, bulk, false);
+        } else {
+            const side: f32 = if (@mod(seconds + offset, 2.62) < 1.31) 1 else -1;
+            try spray(mesh, geo.local(base, yaw, .{ side * bulk * 0.72, 0.06, 0.2 * bulk }), age, bulk * 0.8, true);
+        }
+    } else if (state == .spar) {
         const contact = geo.local(base, yaw, .{ 0, 0.08, reach });
         try spray(mesh, contact, f(@mod(seconds + offset, 0.72)), bulk * 0.72, true);
     } else if (state == .drink) {

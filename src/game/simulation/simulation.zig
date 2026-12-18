@@ -279,7 +279,7 @@ pub const Simulation = struct {
             else
                 walks.continueWalks(&self.visitors, events.steps.items());
             @import("../wildlife/wildlife.zig").prepare(self);
-            const stats = try behavior.step(&p.herd, tick, clock.TICK);
+            const stats = try behavior.stepWithGuests(&p.herd, tick, clock.TICK, &p.registry);
             self.guest_routes += routes;
             self.dinosaur_stats.add(stats);
             if (self.catalog != null) try @import("../wildlife/wildlife.zig").advance(self);

@@ -9,6 +9,8 @@ const hunting = @import("hunting.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const water = @import("../wildlife/wild_water.zig");
 const habits = @import("habits.zig");
+const Registry = @import("../simulation/entities.zig").Registry;
+const leisure = @import("leisure.zig");
 const social = @import("herd.zig");
 const plants = @import("../wildlife/wild_plants.zig");
 const animal = park.animals;
@@ -48,6 +50,8 @@ pub const State = enum(u8) {
     wade = 22,
     ambush = DS.DS_AMBUSH,
     return_bank = DS.DS_RETURN_BANK,
+    yield = 26,
+    wallow = 29,
     bask = DS.DS_BASK,
     _,
 };
@@ -73,6 +77,7 @@ pub const Stats = struct {
 
 pub const Turn = struct {
     batch: *dinos.DinoBatch,
+    guests: ?*const Registry = null,
     stats: Stats = .{},
     // Spread a simultaneous release over several ticks. The animals whose
     // searches wait keep walking and look again on their next decision.
@@ -81,7 +86,11 @@ pub const Turn = struct {
 
 /// Needs, decisions, then movement for the entire herd, as in Dinosaur.Herd.
 pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
-    var turn: Turn = .{ .batch = batch };
+    return stepWithGuests(batch, tick, dt, null);
+}
+
+pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*const Registry) !Stats {
+    var turn: Turn = .{ .batch = batch, .guests = guests };
     const kernel = batch.kernel;
     turn.stats.releases = try hunting.supply(batch, tick, dt);
     @import("animal_control.zig").needs(batch, dt);
@@ -95,6 +104,10 @@ pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
         @import("../survival/reserve_records.zig").natural(batch, kernel.dinoRow(id));
         hunting.fallen(kernel.dinoRow(id), &batch.plans[id]);
         turn.stats.deaths += 1;
+    }
+    if (batch.ecology.lightning) {
+        batch.ecology.lightning = false;
+        try @import("signals.zig").thunder(&turn, tick);
     }
     const due = kernel.d_due.slice();
     const start = dinos.firstDue(tick, due.len / 2) * 2;
@@ -173,6 +186,9 @@ pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
     // with its waypoints so movement cannot pop a now-empty list.
     d.lease = 0;
     p.reply_at = 0;
+    p.routine.errand = .none;
+    p.routine.focus = -1;
+    p.routine.lead = false;
     p.wild.edge = -1;
     p.wild.water.bank = -1;
     p.wild.water.target = -1;
@@ -246,6 +262,7 @@ pub const Routine = struct {
                 p.fatigue = @min(1, p.fatigue + dt * effort / self.turn.batch.kernel.tune.Game_DAY_LENGTH);
             },
         }
+        p.wild.ease = @max(0, p.wild.ease - dt * 2 / self.turn.batch.kernel.tune.Game_DAY_LENGTH);
         if (state(d) == .sleep) {
             p.timer -= dt;
             if (p.timer <= 0) pause(p, d, .idle, 0);
@@ -253,9 +270,8 @@ pub const Routine = struct {
         }
         if (flight.step(self, dt) or try @import("hunting_owner.zig").live(self, dt) or try water.live(self, dt)) return;
         if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) return;
-        if (state(d) != .fight and state(d) != .spar and state(d) != .defend and
+        if (state(d) != .fight and state(d) != .spar and state(d) != .defend and state(d) != .play and state(d) != .yield and state(d) != .greet and
             (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
-        p.wild.ease = @max(0, p.wild.ease - dt / 120);
         if (self.region < 0) {
             try self.returnToBank(dt);
             return;
@@ -270,7 +286,8 @@ pub const Routine = struct {
             if (!p.wild.airborne) try self.act(dt, thinking);
             return;
         }
-        if (try social.live(self, dt, thinking)) return;
+        @import("signals.zig").dusk(self, thinking);
+        if (try social.live(self, dt, thinking) or try leisure.patient(self, thinking)) return;
         if (thinking) try self.decide();
         if (self.plan.wild.airborne or state(d) == .to_swim or self.plan.wild.food == .fish) return;
         try self.act(dt, thinking);
@@ -292,26 +309,26 @@ pub const Routine = struct {
             .to_food, .hunt => {
                 // Hunger saturates at one. Waiting for thirst to overtake it
                 // would prevent a starving animal from ever stopping for water.
-                if (d.thirst > 0.85) _ = try self.goDrink();
+                if (d.thirst > 0.85) _ = try self.goDrink(-1);
                 return;
             },
             else => {},
         }
         const dry = d.thirst > @as(f64, if (habits.nightRest(self)) 0.8 else 0.55);
         const first = dry and (d.thirst >= d.hunger or d.thirst > 0.8);
-        if (first and try self.goDrink()) return;
+        if (first and try self.goDrink(-1)) return;
         const hungry = habits.wantsFood(self);
         if (hungry) {
             if (d.has(sp.CARNIVORE)) {
                 if (try water.meal(self) or try self.goHunt() or flight.venture(self) or try social.raid(self)) return;
             } else if (try self.goPlants()) return;
         }
-        if (dry and !first and try self.goDrink()) return;
+        if (dry and !first and try self.goDrink(-1)) return;
         if (try @import("../wildlife/wild_fence.zig").testFence(self)) return;
         if (state(d) != .idle) return;
         if (hungry and d.has(sp.CARNIVORE) and try @import("hunting_select.zig").prowl(self)) return;
         if (habits.timeToRest(self)) return habits.seekBed(self);
-        if (try water.idle(self) or try social.leisure(self)) return;
+        if (try water.idle(self) or try social.leisure(self) or try leisure.choose(self)) return;
         const trait = self.plan.wild.temperament(d.number);
         const curious = trait == .curious;
         const lookout: f64 = if (trait == .watchful) 0.52 else 0.2;
@@ -352,7 +369,7 @@ pub const Routine = struct {
     // neither end of the animal will fit. For a casual walk, prefer a
     // place it can approach facing forward, without folding either end.
     // A sideways stance is still useful in a narrow pen or beside water.
-    fn stance(self: *Routine, goal: i32) enum { forward, sideways, none } {
+    pub fn stance(self: *Routine, goal: i32) enum { forward, sideways, none } {
         const d = self.d;
         const dest = self.center(goal);
         var shapes: [3]Shape = undefined;
@@ -401,6 +418,8 @@ pub const Routine = struct {
             });
         }
         p.goal = goal;
+        p.routine.errand = .none;
+        p.routine.focus = -1;
         p.wild.food = .none;
         p.wild.food_cell = -1;
         p.feeder = -1;
@@ -428,7 +447,7 @@ pub const Routine = struct {
         self.turn.stats.rests += 1;
     }
 
-    fn goDrink(self: *Routine) !bool {
+    pub fn goDrink(self: *Routine, companion: i32) !bool {
         const kernel = self.turn.batch.kernel;
         const d = self.d;
         // Account for nearby drinkers without a scan over the entire herd
@@ -454,6 +473,7 @@ pub const Routine = struct {
             .body = straightBody(d, &shapes),
             .refused = &refused,
             .busy = busy[0..count],
+            .near = companion,
         });
         return bank >= 0 and try self.routeTo(@intCast(bank), .to_water);
     }
@@ -542,7 +562,7 @@ pub const Routine = struct {
         orient(self.g, d, std.math.atan2(x - d.x, z - d.z));
     }
 
-    fn drinkingEdge(self: *Routine) i64 {
+    pub fn drinkingEdge(self: *Routine) i64 {
         const d = self.d;
         var shapes: [3]Shape = undefined;
         return self.g.drinkEdge(self.g.cellOf(d.x), self.g.cellOf(d.z), self.turn.batch.kernel.env.reserve, straightBody(d, &shapes));
@@ -704,16 +724,21 @@ pub const Routine = struct {
                 if (d.thirst <= 0.02 or p.timer <= 0) pause(p, d, .idle, 0);
             },
             .wander, .patrol => if (p.route.empty()) {
-                if (d.has(sp.CARNIVORE)) {
+                if (leisure.arrive(self)) return;
+                if (d.has(sp.CARNIVORE) or p.wild.temperament(d.number) == .curious) {
                     pause(p, d, .investigate, self.rng.range(3, 7));
                 } else pause(p, d, .watch, self.rng.range(2, 5));
             },
             .to_rest => if (p.route.empty()) self.rest(),
-            .watch, .doze, .investigate, .bask => {
+            .watch, .doze, .investigate, .bask, .wallow => {
+                if (action == .bask or action == .wallow) p.wild.ease = @min(1, p.wild.ease + dt / 8);
                 p.timer -= dt;
                 if (p.timer <= 0) pause(p, d, .idle, 0);
             },
-            .idle => {},
+            // A fresh decision can involve another animal. Let both actors
+            // run the shared handler next turn rather than canceling the
+            // initiator as soon as the partner has accepted.
+            .idle, .play, .follow, .greet, .fight, .spar, .defend, .flee => {},
             else => pause(p, d, .idle, 0),
         }
     }
@@ -762,6 +787,7 @@ pub const Routine = struct {
 
 test {
     _ = @import("behavior_test.zig");
+    _ = @import("routine_test.zig");
     _ = social;
     _ = habits;
     _ = @import("hunting.zig");
