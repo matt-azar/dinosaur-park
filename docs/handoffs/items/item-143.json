@@ -28,9 +28,9 @@
     "src/viewer/shaders/build.py"
   ],
   "risk": "graphics",
-  "next": "Verify the corrected assets and single reflection draw, repeat the integrated suite with the parity fix and recheck the review.",
+  "next": "Record independent review and close the two resolved parity diagnostics.",
   "checkpoint": {
-    "revision": "ba47f0015e8e1b8d888c92b1b1b5418f2c8d6429",
-    "checks": "Opening terrain 106129 to 45285 triangles. Live edit matched simulator. Initial independent review identified lost supports and a paused High readback varied with the water pass."
+    "revision": "9e4a173e9d72949062ffefe37789763ef9907458",
+    "checks": "841 integrated tests passed with three cached targets. 30 focused checks, Linux viewer, WASM compile, pack, edit, shaders and 31 stills passed. Verified 25,851 live intervals, 36.3 FPS opening at 941x1030, 19.9 FPS at 1412x1545. Review corrections rechecked."
   }
 }
