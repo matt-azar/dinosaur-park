@@ -16,18 +16,25 @@ pub fn frightDelay(seed: u64, index: usize, tick: u64) ?u64 {
     return 3 * Hz + rng.below(7 * Hz + 1);
 }
 
+/// Visitor._roll_emergency defers ordinary illnesses until a scheduled
+/// collapse has been handled. Only an eligible direct sighting can reserve
+/// that interval. A bystander who heard an alarm remains at normal risk.
+pub fn frightDue(s: *const Sim, index: usize) ?u64 {
+    const memory = s.visits.feedback.note(index);
+    const seen = memory.alarm orelse return null;
+    if (seen.hops != 0 or !memory.saw(.fright_eligible)) return null;
+    const elapsed = s.time.tick - seen.tick;
+    if (elapsed > 10 * Hz) return null;
+    const delay = frightDelay(park.world.get().seed, index, seen.tick) orelse return null;
+    return if (elapsed <= delay) seen.tick +| delay else null;
+}
+
 pub fn alarm(s: *Sim) !void {
     if (s.isReserve()) return;
     for (s.visits.parties.items) |*p| {
         if (p.phase == .serving or p.phase == .riding or p.phase == .assisted) continue;
         for (p.people()) |person| {
-            const memory = s.visits.feedback.note(person.handle.index);
-            const seen = memory.alarm orelse continue;
-            if (seen.hops != 0 or !memory.saw(.fright_eligible)) continue;
-            const elapsed = s.time.tick - seen.tick;
-            if (elapsed < 3 * Hz or elapsed > 10 * Hz) continue;
-            const delay = frightDelay(park.world.get().seed, person.handle.index, seen.tick) orelse continue;
-            if (elapsed != delay) continue;
+            if (frightDue(s, person.handle.index) != s.time.tick) continue;
             var rng = park.world.get().random(person.handle.index, 0x66616c6c);
             const row = person.row(&s.visitors);
             const fall = row[g.STATE] == g.S_FLEE and rng.float() < 0.5;

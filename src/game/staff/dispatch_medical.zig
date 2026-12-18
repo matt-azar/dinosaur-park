@@ -197,6 +197,30 @@ pub fn emergency(s: *Simulation, h: Handle, cause: Cause) !bool {
     return true;
 }
 
+fn riskFactor(age: @import("../economy/prices.zig").Age, hot: bool, energy: f64, thirst: f64) f64 {
+    var risk: f64 = switch (age) {
+        .senior => 2.5,
+        .adult => 1,
+        .child => 0.6,
+    };
+    if (hot) risk *= 1.5;
+    if (energy < 0.15) risk *= 2;
+    if (thirst > 0.85) risk *= 2;
+    return risk;
+}
+
+test "staff response: illness risk scales with age, clear afternoon heat, exhaustion and thirst" {
+    const t = std.testing;
+    const rate: f64 = 1;
+    try t.expectEqual(rate, riskFactor(.adult, false, 0.15, 0.85));
+    try t.expectApproxEqAbs(0.6 * rate, riskFactor(.child, false, 1, 0), 1e-15);
+    try t.expectApproxEqAbs(2.5 * rate, riskFactor(.senior, false, 1, 0), 1e-15);
+    try t.expectApproxEqAbs(1.5 * rate, riskFactor(.adult, true, 1, 0), 1e-15);
+    try t.expectEqual(2 * rate, riskFactor(.adult, false, 0.1499, 0.85));
+    try t.expectEqual(2 * rate, riskFactor(.adult, false, 0.15, 0.8501));
+    try t.expectApproxEqAbs(15 * rate, riskFactor(.senior, true, 0.01, 1), 1e-15);
+}
+
 // Visitor._roll_emergency. One independent decision per guest and second.
 // A child has lower risk. Heat, fatigue and thirst each add to the risk.
 pub fn monitor(s: *Simulation) !void {
@@ -208,16 +232,12 @@ pub fn monitor(s: *Simulation) !void {
         if (!reachable(s, p)) continue;
         for (p.people()) |member| {
             const row = member.row(&s.visitors);
+            if (@import("../wildlife/wild_incidents.zig").frightDue(s, member.handle.index) != null) continue;
             const thirsty = row[park.guests.THIRST] > 0.85;
-            var risk: f64 = switch (member.age) {
-                .senior => 2.5,
-                .adult => 1,
-                .child => 0.6,
-            };
-            if (hot) risk *= 1.5;
-            if (row[park.guests.ENERGY] < 0.15) risk *= 2;
-            if (thirsty) risk *= 2;
+            const risk = riskFactor(member.age, hot, row[park.guests.ENERGY], row[park.guests.THIRST]);
             var draw = park.world.get().random(member.handle.index, 0x656d657267);
+            // Medical.base_rate uses a measured mean multiplier of 1.2 to
+            // produce one ordinary emergency per thousand guest-days.
             if (draw.float() >= risk / (1200 * data.settings.day_length)) continue;
             var kinds = [_]Cause{ .fall, .allergy, .asthma, .faint, .faint, .heart, .fall };
             var n: usize = if (hot or thirsty) 5 else 3;

@@ -143,6 +143,7 @@ test "staff response: a direct fright rolls once at sighting, collapses three to
     defer t.allocator.free(bytes);
     try fixture.resumePark(s, bytes);
     const started = s.ops.cases.rows.items.len;
+    try equal(tick + delay, incidents.frightDue(s, h.index).?);
     try expect(s.visits.feedback.note(h.index).saw(.fright_eligible));
     while (s.time.tick < tick + delay - 1) {
         s.time.tick += 1;
@@ -152,6 +153,7 @@ test "staff response: a direct fright rolls once at sighting, collapses three to
     s.time.tick += 1;
     const note = s.visits.feedback.note(h.index);
     note.alarm.?.hops = 1;
+    try expect(incidents.frightDue(s, h.index) == null);
     try incidents.alarm(s);
     try equal(started, s.ops.cases.rows.items.len);
     note.alarm.?.hops = 0;
@@ -164,6 +166,8 @@ test "staff response: a direct fright rolls once at sighting, collapses three to
     try equal(s.time.tick + 150 * hz, order.deadline);
     try incidents.alarm(s);
     try equal(started + 1, s.ops.cases.rows.items.len);
+    s.time.tick += 1;
+    try expect(incidents.frightDue(s, h.index) == null);
 }
 
 test "staff response: every staffing level owns one wage per post, keeps fixed salaries and closes once" {
@@ -341,4 +345,192 @@ test "staff response: an unattended patient can die while sedated and a guarded 
         if (event.kind == .expired and event.value == id) return error.FatalityReportedAsExpiry;
     }
     try ops.validate(s);
+}
+
+test "staff response: adviser immunity, staff loss, transferred post and replacement reconcile once" {
+    const roster = @import("staff_roster.zig");
+    const economy = @import("../economy/economy.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const before = economy.projected(s);
+    const compensated = s.ops.stats.compensation;
+    const paid = s.economy.?.lifetime.get(.compensation);
+    var advisers: usize = 0;
+    for (s.ops.actors.items) |a| switch (a.duty.post.role) {
+        .manager, .paleontologist => {
+            try expect(!try roster.loss(s, a.duty.person));
+            advisers += 1;
+        },
+        else => {},
+    };
+    try expect(advisers > 0);
+    try equal(compensated, s.ops.stats.compensation);
+    const lost = s.ops.at(18, 0).?.duty.person;
+    const kept = s.ops.at(18, 1).?.duty.person;
+    try expect(try roster.loss(s, lost));
+    try expect(!try roster.loss(s, lost));
+    const charge = s.catalog.?.data().settings.death_compensation;
+    try equal(compensated + charge, s.ops.stats.compensation);
+    try equal(paid + charge, s.economy.?.lifetime.get(.compensation));
+    try expect(!s.population.?.registry.contains(lost));
+    try expect(s.ops.find(lost) == null);
+    try equal(kept, s.ops.at(18, 0).?.duty.person);
+    try expect(s.ops.at(18, 1) == null);
+    try equal(before.employees - 1, economy.projected(s).employees);
+    try @import("operations.zig").validate(s);
+    const bytes = try s.checkpoint(t.allocator);
+    defer t.allocator.free(bytes);
+    try fixture.resumePark(s, bytes);
+    try s.submit(.{ .staff = .{ .role = .cleaning, .count = 2 } });
+    const replacement = s.ops.at(18, 1).?.duty.person;
+    try expect(!replacement.eql(lost) and !replacement.eql(kept));
+    try equal(before.salaries, economy.projected(s).salaries);
+    try equal(paid + charge, s.economy.?.lifetime.get(.compensation));
+    try @import("operations.zig").validate(s);
+}
+
+test "staff response: reports wait for an employed surveyor, refresh four times per worker and retain the last interview" {
+    const feedback = @import("../visitors/visitor_feedback.zig");
+    const services = @import("../visitors/services.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const day = @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
+    try equal(2, services.surveyors(s));
+    try s.submit(.{ .staff = .{ .role = .guest_services, .count = 0 } });
+    s.visits.feedback.report = null;
+    feedback.survey(s);
+    try expect(s.visits.feedback.report == null);
+    for ([_]u32{ 1, 2 }) |count| {
+        try s.submit(.{ .staff = .{ .role = .guest_services, .count = count } });
+        feedback.survey(s);
+        const report = s.visits.feedback.report.?;
+        try equal(count, report.staff);
+        try equal(s.time.tick, report.tick);
+        try equal(day / (4 * count), report.due - report.tick);
+        // Check both ends of the reporting interval without running a new
+        // visitor day. An old report is retained after layoffs.
+        s.time.tick = report.due - 1;
+        feedback.survey(s);
+        try equal(report.tick, s.visits.feedback.report.?.tick);
+        s.time.tick += 1;
+    }
+    const previous = s.visits.feedback.report.?;
+    try s.submit(.{ .staff = .{ .role = .guest_services, .count = 0 } });
+    feedback.survey(s);
+    try equal(previous, s.visits.feedback.report.?);
+}
+
+fn collectStock(s: *Sim) !struct { id: u32, number: u32 } {
+    const stock = @import("../wildlife/stock_rescue.zig");
+    const ops = @import("operations.zig");
+    _ = try @import("../dinosaurs/hatch.zig").spawn(&s.population.?, s.catalog.?.data(), .{ .species = "deinonychus", .x = 65, .z = 37 });
+    const number = try @import("../wildlife/stock_birth.zig").grown(&s.population.?.herd, park.spatial.GOAT, 82, 43);
+    const job = try stock.request(s, number);
+    try expect(stock.reachable(s, job));
+    const id = try ops.request(s, .{ .task = .collect, .lot = number });
+    try t.expectError(error.AlreadyDispatched, stock.request(s, number));
+    while (s.time.tick < 3300) {
+        try s.step();
+        const order = s.ops.request(id) orelse return error.GoneBeforeLoaded;
+        const worker = order.worker orelse continue;
+        if (s.ops.find(worker).?.duty.phase == .delivering) return .{ .id = id, .number = number };
+    }
+    return error.MissedCollection;
+}
+
+test "staff response: stock collection carries one wild goat through a checkpoint and releases inside a predator pen" {
+    const stock = @import("../wildlife/stock_rescue.zig");
+    const control = @import("../dinosaurs/animal_control.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const original = s.ops.services.totals.collected;
+    const pickup = try collectStock(s);
+    const bytes = try s.checkpoint(t.allocator);
+    defer t.allocator.free(bytes);
+    try fixture.resumePark(s, bytes);
+    try expect(s.ops.collecting(pickup.number));
+    while (s.time.tick < 5200 and s.ops.request(pickup.id) != null) try s.step();
+    try equal(original + 1, s.ops.services.totals.collected);
+    const live = control.stockAt(s, pickup.number) orelse return error.LostGoat;
+    try expect(stock.wild(live) == null);
+    try t.expectError(error.NotWildStock, stock.request(s, pickup.number));
+    try @import("operations.zig").validate(s);
+}
+
+test "staff response: losing a predator pen during collection releases living stock and drops the invalid job" {
+    const stock = @import("../wildlife/stock_rescue.zig");
+    const control = @import("../dinosaurs/animal_control.zig");
+    var p = try fixture.Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const original = s.ops.services.totals.collected;
+    const pickup = try collectStock(s);
+    const edge = @import("../../world/edit_fence.zig").Edge{ .axis = .x, .x = 62, .z = 52 };
+    try @import("../../world/edit.zig").damageFence(s, edge, 3000);
+    while (s.time.tick < 5200 and s.ops.request(pickup.id) != null) try s.step();
+    try expect(s.ops.request(pickup.id) == null);
+    try equal(original, s.ops.services.totals.collected);
+    const live = control.stockAt(s, pickup.number) orelse return error.LostGoat;
+    try expect(stock.wild(live) != null);
+    try expect(!s.ops.collecting(pickup.number));
+    try @import("operations.zig").validate(s);
+}
+
+test "staff response: unanswered medical calls distinguish an evacuation from a fatal mauling" {
+    const ops = @import("operations.zig");
+    const medical = @import("dispatch_medical.zig");
+    const dispatch = @import("dispatch.zig");
+    const causes = [_]medical.Cause{ .fall, .heart, .mauled };
+    for (causes) |cause| {
+        var p = try fixture.Park.init();
+        defer p.deinit();
+        const s = &p.s;
+        const patient = try fixture.firstCouple(s);
+        const party = &s.visits.parties.items[0];
+        const witness = party.members[1].handle;
+        const fees = s.ops.stats.compensation;
+        const original = s.ops.stats.expired;
+        const totals = &s.ops.services.totals;
+        const lost = totals.lost;
+        const evacuated = totals.evacuated;
+        try expect(try ops.emergency(s, patient, cause));
+        try expect(!try ops.emergency(s, witness, .fall));
+        const case = s.ops.cases.rows.items[0];
+        try equal(cause, case.visit.cause);
+        try expect(case.witnesses.items.len >= 1);
+        try equal(.assisted, party.phase);
+        const order = s.ops.request(case.visit.id).?;
+        const seconds: u64 = if (cause == .fall) 150 else 90;
+        try equal(seconds * hz, order.deadline - order.opened);
+        // Advance just the response clock so that every route misses this
+        // call, regardless of the clinic or patrol position in the fixture.
+        s.time.tick = order.deadline + 1;
+        try dispatch.update(s);
+        try equal(original + 1, s.ops.stats.expired);
+        try expect(s.ops.request(case.visit.id) == null);
+        try equal(0, s.ops.cases.rows.items.len);
+        try expect(s.visits.feedback.note(witness.index).saw(.no_help));
+        if (cause == .mauled) {
+            try equal(lost + 1, totals.lost);
+            try equal(evacuated, totals.evacuated);
+            try equal(fees + s.catalog.?.data().settings.death_compensation, s.ops.stats.compensation);
+            try expect(!s.population.?.registry.contains(patient));
+            try equal(witness, party.leader());
+            try expect(s.population.?.registry.get(witness).?.leader == null);
+        } else {
+            try equal(lost, totals.lost);
+            try equal(evacuated + 1, totals.evacuated);
+            try equal(fees, s.ops.stats.compensation);
+            try equal(patient, party.leader());
+            try expect(party.through <= s.time.tick);
+        }
+        const billed = s.ops.stats.compensation;
+        s.time.tick += 1;
+        try dispatch.update(s);
+        try equal(billed, s.ops.stats.compensation);
+        try equal(original + 1, s.ops.stats.expired);
+    }
 }
