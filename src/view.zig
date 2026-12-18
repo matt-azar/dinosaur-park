@@ -470,15 +470,73 @@ pub const Scene = struct {
         }
     }
 
+    // The render thread keeps the title and SDL events moving during island
+    // generation and decoding. Only the worker owns the world until join.
+    // There are no simulation jobs running yet.
+    const Opening = struct {
+        done: std.atomic.Value(bool) = .init(false),
+        failure: ?anyerror = null,
+        destination: *Session,
+        identity: *Browser,
+        result: *LoadResult,
+
+        fn work(self: *Opening, init: std.process.Init, request: title.Request, profile: ?std.Io.Dir) void {
+            defer self.done.store(true, .release);
+            self.destination.* = startSession(init, request, profile, self.identity, self.result) catch |err| {
+                self.failure = err;
+                return;
+            };
+        }
+    };
+
+    fn drawOpening(self: *Scene, request: title.Request) !void {
+        if (request == .fresh) try title.loading(self, 0.16, "Surveying land and water") else try title.loading(self, 0.16, "Reading park records");
+    }
+
+    fn openPark(self: *Scene, init: std.process.Init, request: title.Request, staged: bool, identity: *Browser, result: *LoadResult) !void {
+        if (staged) {
+            self.lobby.clock.reset(sdl.SDL_GetTicksNS(), self.randomSeed());
+            try self.drawOpening(request);
+        }
+        if (staged and !@import("builtin").single_threaded) {
+            var opening = Opening{ .destination = self.session, .identity = identity, .result = result };
+            if (std.Thread.spawn(.{}, Opening.work, .{ &opening, init, request, self.profile })) |thread| {
+                var paint_error: ?anyerror = null;
+                var painted = sdl.SDL_GetTicksNS();
+                while (!opening.done.load(.acquire)) {
+                    sdl.SDL_Delay(4);
+                    const now = sdl.SDL_GetTicksNS();
+                    if (now - painted < 33 * std.time.ns_per_ms) continue;
+                    painted = now;
+                    if (self.window) |window| {
+                        if (@hasDecl(sdl, "SDL_PumpEvents")) sdl.SDL_PumpEvents();
+                        if (!(self.fitWindow(window) catch false)) continue;
+                    }
+                    self.drawOpening(request) catch |err| {
+                        paint_error = err;
+                        break;
+                    };
+                }
+                thread.join();
+                if (opening.failure) |err| return err;
+                if (paint_error) |err| {
+                    self.session.deinit();
+                    return err;
+                }
+                return;
+            } else |_| {} // A platform without spare threads still loads a park.
+        }
+        self.session.* = try startSession(init, request, self.profile, identity, result);
+    }
+
     pub fn enter(self: *Scene, init: std.process.Init, opts: Options) !void {
         const request = self.lobby.pending.?;
         self.lobby.pending = null;
         const staged = self.ui.at_title or opts.mode == .interactive;
-        if (staged) try title.loading(self, 0.16, if (request == .fresh) "Surveying land and water" else "Reading park records");
         var identity = Browser{};
         var result: LoadResult = .current;
         errdefer park.world.shutdown();
-        self.session.* = try startSession(init, request, self.profile, &identity, &result);
+        try self.openPark(init, request, staged, &identity, &result);
         errdefer self.session.deinit();
         try park.jobs.start(init.io, opts.threads);
         if (request == .fresh and request.fresh.staffed) {
@@ -499,6 +557,7 @@ pub const Scene = struct {
             .map = self.ui.map,
         };
         self.active = true;
+        if (staged and (self.console.enabled or (opts.mode == .title_test and init.environ_map.get("PARK_TEST_HUGE") != null))) self.lobby.clock.first_world = 3;
         self.syncChallenge();
         self.overlay = true;
         self.lobby.page = .home;
@@ -831,6 +890,14 @@ pub const Scene = struct {
         if (self.overlay) try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);
         self.audio.frame(settings.audio, self.world, self.orbit);
         try self.renderer.draw(self.mesh.vertices.items, camera, hud_start, settings);
+        const clock = &self.lobby.clock;
+        if (clock.first_world != 0) {
+            clock.frame(sdl.SDL_GetTicksNS(), "First park frames");
+            clock.first_world -= 1;
+            if (clock.first_world == 0) {
+                std.debug.print("[loading] {d} cells, {d} frames incl. 3 in park, {d} ms, longest {d} ms ({s})\n", .{ park.world.get().map.n, clock.frames, (clock.previous - clock.start) / std.time.ns_per_ms, clock.gap / std.time.ns_per_ms, clock.slowest });
+            }
+        }
     }
 
     fn toggleEditor(self: *Scene, construction: bool) void {
@@ -3497,8 +3564,23 @@ pub const Scene = struct {
         const shot = opts.shot;
         const l = &self.lobby;
         if (l.latest != null) return error.ExpectedCleanProfile;
-        try title.loading(self, 0.4, "Preparing the collection");
+        l.clock.reset(0, 7);
+        try title.loadingAt(self, 1450 * std.time.ns_per_ms, 0.4, "Preparing the collection");
         try self.screen(shot, "opening");
+        try title.loadingAt(self, 8 * std.time.ns_per_s, 0.65, "Opening the gate and welcoming guests");
+        try self.screen(shot, "next-tip");
+        try title.loadingAt(self, 15 * std.time.ns_per_s, 0.92, "Drawing the shoreline");
+        try self.screen(shot, "fact");
+        if (init.environ_map.get("PARK_TEST_HUGE") != null) {
+            l.pending = .{ .fresh = .{ .seed = 142731, .size = 384 } };
+            try self.enter(init, opts);
+            if (self.world.input.seed != 142731 or self.session.summary().cells != 384) return error.WrongIsland;
+            for (0..3) |_| try self.draw(true);
+            try self.screen(shot, "huge");
+            if (l.clock.frames < 6 or l.clock.first_world != 0) return error.LoadingFailed;
+            std.debug.print("PASS huge island survey and first three frames\n", .{});
+            return;
+        }
         try l.draw(self, 0);
         try self.screen(shot, "title");
         if (self.models != null) {
@@ -4293,6 +4375,7 @@ fn run(init: std.process.Init) !void {
     if (scene.ui.at_title or opts.mode == .interactive) {
         if (window) |w| _ = try scene.fitWindow(w);
         try title.stage(&renderer, &scene.mesh);
+        scene.lobby.clock.reset(sdl.SDL_GetTicksNS(), scene.randomSeed());
         try title.loading(&scene, 0.08, "Preparing the collection");
     }
     if (!scene.ui.at_title) scene.lobby.pending = .{ .path = opts.file };

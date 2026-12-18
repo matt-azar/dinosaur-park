@@ -4,6 +4,7 @@ const clay = @import("../clay.zig");
 const slots = @import("../../saves/slots.zig");
 const models = @import("../../presentation/models.zig");
 const islands = @import("islands.zig");
+const tips = @import("loading_tips.zig");
 const credits = @import("credits.zig");
 const hud = @import("../hud/hud.zig");
 const font = @import("../font.zig");
@@ -37,6 +38,7 @@ pub const State = struct {
     frame_time: f32 = 1.0 / 60.0,
     moved_at: f32 = 0,
     picker_ready: bool = false,
+    clock: tips.Clock = .{},
 
     pub fn deinit(self: *State, alloc: std.mem.Allocator) void {
         self.picker.deinit(alloc);
@@ -289,21 +291,26 @@ fn submit(scene: anytype, cam: ?gpu.Camera) !void {
     try scene.renderer.draw(scene.mesh.vertices.items, cam orelse backdrop.camera(1), 0, &scene.ui.settings);
 }
 
-pub fn loading(scene: anytype, progress: f32, message: Text) !void {
+pub fn loading(scene: anytype, progress: f32, comptime message: Text) !void {
+    try loadingAt(scene, gpu.sdl.SDL_GetTicksNS(), progress, message);
+    scene.lobby.clock.frame(gpu.sdl.SDL_GetTicksNS(), message);
+}
+
+pub fn loadingAt(scene: anytype, now: u64, progress: f32, message: Text) !void {
     const c = canvas(scene);
     const art = @import("../../viewer/atlas.zig").boot;
-    const ratio = @min(c.width / art[2], c.height / art[3]);
+    // The illustration already includes its wordmark. Leave the lower
+    // strip of the canvas for an animated trail, the current stage and tip.
+    const ratio = @min(c.width / art[2], (c.height - 240) / (art[3] * 0.83));
     const w = art[2] * ratio;
     const h = art[3] * ratio;
-    const plate = clay.anchor(.{ .w = c.width, .h = c.height }, w, h, .center, .center);
-    const x = plate.x + w * 0.5;
-    const top = plate.y;
+    const plate = clay.anchor(.{ .w = c.width, .h = c.height - 240 }, w, h * 0.83, .center, .center);
     try c.box(0, 0, c.width, c.height, 0, 0x090d0b);
-    try font.quad(c.mesh, c.width, c.height, .{ plate.x, top, w, h }, art, 0xffffff);
-    const y = top + h * 0.87;
-    const bar = @min(420, w * 0.54);
-    try c.box(x - bar / 2, y, bar, 5, 2, 0x34625a);
-    try c.box(x - bar / 2, y, bar * progress, 5, 2, gold);
-    try c.centered(x - 300, y + 21, 600, message, 13, mint);
+    try font.quad(c.mesh, c.width, c.height, .{ plate.x, plate.y, w, h }, art, 0xffffff);
+    try tips.draw(c, scene.lobby.clock, now, progress, message);
     try submit(scene, null);
+}
+
+test {
+    _ = tips;
 }
