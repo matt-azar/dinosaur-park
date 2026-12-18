@@ -19,6 +19,9 @@ Status: open
 - 87292ab7 restores separate water, surface and effects choices. 45712af6 and 39ed6a44 restore F3 detail, the sustained low-frame-rate hint and pinch input. d43f76cf adds the live timed input replay used for camera, walk and pointer comparisons.
 - 0b54e3e4 accelerates staff clearance searches. Item-146 is separately qualifying maintenance performance. Item-145 completed skinned level-of-detail work and map checks independently. 5ba088be, 0b5ff79d, 740629b1, 0dc01fb7 and b3d4e996 cover staff shifts, rescue, vehicle interiors, helicopter flight, safe returns and dart targeting.
 
+- 7b2de4d1, 6289f05e, dd6f6808 and c1d6b9f0 restore limited panic, timed hunting, starvation, safe exits and the shoreline ambush. 8adecf60 and 69be0989 cover loans, Jessica and paid operation.
+- e92f7f18 restores downpours, wind, the flash on surfaces and mission flags. d37f87d8 adds distant birds and corrects the performance hint. a987c702 restores visible, cleanable litter. 9e750a44 and a1018eb9 cover balloon boarding, slope posture and nests.
+
 ## Measured
 
 - The complete 0.3.1 runner passed 130 of 130 checks in 28 minutes 47 seconds with rotating seed 142731. These results establish the original behavior only.
@@ -37,6 +40,10 @@ Status: open
 
 - Native windows with SDL 3.4 and the bundled 3.2.10 both passed a queued pinch in and out (20 to 10 to 20), loss of focus, safe release and resize. No physical touch screen was available. The input replay passed 60 native checks and a web type check. A live X11 park recorded F3, map pan, a foot transition, pointer release with Alt and a change to first person.
 - Four busy staff route ticks, isolated from downstream changes to the park, took median 9.65, 4.82, 10.99 and 4.40 ms before optimization and 2.24, 1.17, 2.52 and 1.43 ms afterwards in LLVM ReleaseFast. The same work was scheduled and the route hashes and simulation digest agreed. See the [staff notes](comparison/staff-emergency.md).
+
+- The edited challenge, retry and victory flows ran twice across all eleven missions after correcting duplicate messages and clipped headings. The paid park ran twelve days with 68 resume points. Both field approaches to the bank, the balloon pilot and the ranger's route through the gate were checked in the native renderer.
+- On a three-worker, 21,600-tick rerun and a one-tick restart the new herd digest was 93cf5bab84ec314d. No sustained holds or fence crossings were observed. The updated doorway return takes 915 ticks for the measured walk.
+- On the controlled Showcase path, the same litter save restarted byte for byte. The visible packet count fell with 3.0, 1.8 and 0 units. The native seed-12345 island ran for 62 seconds with flocks, with an additional fixed-camera pair to isolate the Effects switch. Four lighting states across five angles exposed the flash on hardscape and foliage.
 
 ## Choices made
 

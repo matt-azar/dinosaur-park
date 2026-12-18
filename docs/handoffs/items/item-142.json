@@ -165,9 +165,9 @@
     "src/game/player/ride_test.zig"
   ],
   "risk": "graphics",
-  "next": "Close remaining lead cases, verify challenge and staff journeys and compare fixed cameras, effects, audio and soak behavior",
+  "next": "Finish pond tunnel, remaining inventory checks, paired journeys, timing runs and review",
   "checkpoint": {
-    "revision": "6e3ed3b9af0e01698b2c307d948c99a44d6a4d30",
-    "checks": "Both SDL window runs, 60 input checks, Wasm, paired deterministic staff routing and live walk capture"
+    "revision": "670d3505bd397bde8d8ba0c3f42e8c93f21646d1",
+    "checks": "Original 130 tests, paid park 68 resume points, field and challenge desktop checks, 21600 tick herd replay, 20 lighting frames and litter restart"
   }
 }
