@@ -1,0 +1,10 @@
+{
+  "title": "Dock windows and build tools work together as in 0.3.1",
+  "goal": "The key comparison (item-150, docs/handoffs/input-diff.md) lists 96 cases in tests/fixtures/inputdiff/known.tsv: in 0.3.1 a dock window (Finances, Staff, Dinosaurs, Paleontology, Manager) stayed open while tool keys, Tab, F1 and N did what they do, and opening a window kept the build tool. The engine closes one for the other (Scene.overviewMode) and sends every key to the legacy Scene.key layer while Finances, Staff or the inspector is open (F, G and J switch windows there).",
+  "accept": "Every 'Windows and tools' line is gone from tests/fixtures/inputdiff/known.tsv and zig build test-inputdiff passes. Clicking the world with a window open still builds and inspects. Checked in the viewer.",
+  "rank": 60,
+  "state": "open",
+  "needs": [],
+  "handoff": "docs/handoffs/item-151.md",
+  "suits": "UI, src/view.zig"
+}

@@ -3,20 +3,12 @@
   "goal": "Matt (2026-12-18): basic control regressions like Tab in a vehicle kept slipping past the parity ledger. Record 0.3.1 by pressing every bound key in every player state, replay on the engine, diff, and fix until the diff is empty. Differences stay bugs unless docs/engine-changes.md lists them.",
   "accept": "zig build test-inputdiff passes with known.tsv empty or each remaining entry explained, accepted.tsv entries approved by Matt and listed in docs/engine-changes.md, the diff runs in the test suite, reserve, survival and missions states recorded.",
   "rank": 100,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/input-diff.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-ttlkt8",
-  "paths": [
-    "tools/inputdiff/",
-    "tests/fixtures/inputdiff/",
-    "src/integration/input_diff_test.zig",
-    "docs/handoffs/input-diff.md"
-  ],
-  "next": "Ask Matt the three debatable groups. Add bus, tour, moving vehicle, balloon and deck states. Then windows and tools coexisting (96 known lines).",
+  "next": "Reserve, survival and missions runs (RUNS in tools/inputdiff/godot.py), playing as an animal, then the bus, balloon, decks, desk and conversations. Windows and tools fix is item-151. Simulation comparisons are a separate stage (handoff Left 5).",
   "checkpoint": {
-    "revision": "b233332b28bde70052ba873807e6c2dd57bd6a56",
-    "checks": "zig build test-inputdiff: 1260 park cases, 0 unexplained, 132 known, 7 accepted. tests/run_all.sh -q ENGINE PASS."
+    "revision": "2e4be00f74170a779de8eedc604d6560b5e83d01",
+    "checks": "zig build test-inputdiff: 1380 park cases (23 states), 0 unexplained, 97 known, 44 accepted. tests/run_all.sh -q ENGINE PASS."
   }
 }

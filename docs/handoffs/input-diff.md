@@ -37,7 +37,7 @@ think of the case.
 
 ## Left
 
-1. Windows and build tools (96 `known.tsv` lines, "Windows and tools"). In
+1. Windows and build tools, now item-151 (96 `known.tsv` lines). In
    0.3.1 a dock window (Finances, Staff, Dinosaurs, Paleontology, Manager)
    stayed open while a tool key picked a tool, and opening a window kept the
    tool. The engine treats them as exclusive (`overviewMode` closes both), and
@@ -46,7 +46,7 @@ think of the case.
    coexist, route tool keys, Tab, F1 and N past those windows.
 2. Quick save behind the Esc menu (1 line): 0.3.1 ignored F5 and F9 there. The
    save round trip test presses F5 with the menu open, so change both.
-3. More states: the bus (0.3.1's showcase has none, so build a depot in the
+3. item-150 is open again for the next stage. More states: the bus (0.3.1's showcase has none, so build a depot in the
    recorder), the balloon, decks, the desk, conversations, the inspector. Then reserve, survival and missions as their
    own runs (`RUNS` in `godot.py`), and playing as an animal.
 4. Mouse buttons and held keys (camera, movement) are not compared yet.
