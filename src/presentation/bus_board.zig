@@ -29,7 +29,7 @@ const Chart = struct {
 
     fn project(c: Chart, p: P) P {
         const span = @max(c.max - c.min, P{ 1, 1 });
-        return (p - (c.min + c.max) * @as(P, @splat(0.5))) / span * P{ 1.04, 0.40 } + P{ 0, 0.04 };
+        return (p - (c.min + c.max) * @as(P, @splat(0.5))) / span * P{ 1.04, 0.52 } + P{ 0, -0.045 };
     }
 };
 
@@ -67,25 +67,6 @@ const Board = struct {
             try b.mesh.tri(b.at(mid - tip - wing, 3), b.at(mid + tip, 3), b.at(mid - tip + wing, 3), color);
         }
     }
-
-    fn label(b: Board) !void {
-        // Three-column stencil. Merge adjacent ink within each row.
-        const letters = [_][5]u3{
-            .{ 5, 5, 2, 2, 2 }, .{ 7, 5, 5, 5, 7 }, .{ 5, 5, 5, 5, 7 }, @splat(0),
-            .{ 2, 5, 7, 5, 5 }, .{ 6, 5, 6, 5, 5 }, .{ 7, 4, 6, 4, 7 }, @splat(0),
-            .{ 5, 5, 7, 5, 5 }, .{ 7, 4, 6, 4, 7 }, .{ 6, 5, 6, 5, 5 }, .{ 7, 4, 6, 4, 7 },
-        };
-        for (letters, 0..) |glyph, i| for (glyph, 0..) |row, j| {
-            const p = P{ (@as(f32, @floatFromInt(i)) * 4 - 23) * 0.022, -0.326 + (@as(f32, 2) - @as(f32, @floatFromInt(j))) * 0.022 };
-            if (row == 5) {
-                try b.rect(p, .{ 0.011, 0.0111 }, 2, paper);
-                try b.rect(p + P{ 0.044, 0 }, .{ 0.011, 0.0111 }, 2, paper);
-            } else if (row != 0) {
-                const width = @as(f32, @floatFromInt(@popCount(row))) * 0.011;
-                try b.rect(p + P{ if (row == 2) 0.022 else width - 0.011, 0 }, .{ width, 0.0111 }, 2, paper);
-            }
-        };
-    }
 };
 
 pub fn draw(mesh: *geo.Mesh, s: *Simulation, lot: Entry, view: *const View) !void {
@@ -100,7 +81,7 @@ pub fn draw(mesh: *geo.Mesh, s: *Simulation, lot: Entry, view: *const View) !voi
     var chart = Chart{ .min = here, .max = here };
     for (s.network.stops) |stop| chart.include(position(s, stop.id));
     try b.rect(.{ 0, 0 }, .{ 0.65, 0.42 }, 0, ink);
-    try b.rect(.{ 0, 0.073 }, .{ 0.62, 0.317 }, 1, paper);
+    try b.rect(.{ 0, 0 }, .{ 0.62, 0.39 }, 1, paper);
     for (s.network.lines, 0..) |line, i| {
         const color = colors[i % colors.len];
         for (line.stops, 0..) |id, j| {
@@ -140,12 +121,11 @@ pub fn draw(mesh: *geo.Mesh, s: *Simulation, lot: Entry, view: *const View) !voi
     try b.mesh.tri(b.at(p, 10), b.at(head + P{ 0.05, -0.025 }, 10), b.at(head - P{ 0.05, 0.025 }, 10), red);
     try b.dot(head, 0.057, 10, red);
     try b.dot(head, 0.024, 11, paper);
-    try b.label();
 }
 
 test "diagram includes the local stop and stays centered for a single north-south route" {
     var chart = Chart{ .min = .{ 42, 8 }, .max = .{ 42, 8 } };
-    try std.testing.expectEqual(P{ 0, 0.04 }, chart.project(.{ 42, 8 }));
+    try std.testing.expectEqual(P{ 0, -0.045 }, chart.project(.{ 42, 8 }));
     chart.include(.{ 42, -30 });
     const north = chart.project(.{ 42, 8 });
     const south = chart.project(.{ 42, -30 });
