@@ -200,6 +200,12 @@ pub fn tick(s: *Simulation) !void {
         }
         const lost = s.ops.rides.orderedRemove(i);
         s.ops.stats.missed += 1;
+        if (lost.phase == .waiting and lost.commuter == null) {
+            if (s.visits.party(lost.party)) |party| {
+                const mood = @import("../visitors/visitor_mood.zig");
+                for (party.people()) |person| s.visits.feedback.note(person.handle.index).complaints |= mood.flag(.bus_slow);
+            }
+        }
         try resumeWalk(s, lost);
     }
 }

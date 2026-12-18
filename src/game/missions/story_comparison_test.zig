@@ -406,3 +406,103 @@ test "research-story Moby health floors, final charge or escape, HQ reconstructi
         }
     }
 }
+
+fn clue(s: *Sim, id: Text, key: Text) !void {
+    const person = cast.index(id) orelse return error.MissingCast;
+    const character = cast.get(person).?;
+    const node = character.node(key) orelse return error.MissingLine;
+    const first = s.story.memory.record(person, node, 1);
+    try plot.heard(s, character.rows[node], person, first);
+}
+
+test "research-story witness order, repeated clue pages and tooth pickup on foot" {
+    try load();
+    defer story.unload();
+    for ([_]bool{ true, false }) |early| {
+        var p = try Park.init();
+        defer p.deinit();
+        const s = &p.sim;
+        const st = &s.story;
+        const a: Text = if (early) "horatio" else "silas";
+        const b: Text = if (early) "silas" else "horatio";
+        try t.expectEqual(0, st.quests.items().len);
+        if (early) {
+            try clue(s, a, "z");
+            try clue(s, b, "z");
+        } else {
+            try clue(s, "elijah", "z");
+            try clue(s, "rupert", "a1");
+        }
+        const where = story.tooth(s) orelse return error.MissingTooth;
+        try t.expectEqualSlices(story.Quest, &.{.noises}, st.quests.items());
+        try t.expect(!st.quests.done(.seen));
+        try t.expectError(error.OutOfReach, story.apply(s, .tooth, 1));
+        s.owner = .{ .mode = .foot, .x = where[0], .z = where[1] };
+        _ = try story.apply(s, .tooth, 2);
+        try t.expectError(error.OutOfReach, story.apply(s, .tooth, 3));
+        try t.expect(story.tooth(s) == null and st.quests.done(.noises));
+        try t.expectEqualSlices(story.Quest, &.{ .noises, .read, .seen }, st.quests.items());
+        try t.expectEqual(early, st.quests.done(.seen));
+        if (!early) {
+            try clue(s, a, "z");
+            try t.expect(!st.quests.done(.seen));
+            try clue(s, b, "z");
+        } else {
+            try clue(s, "rupert", "a1");
+            try clue(s, "elijah", "z");
+        }
+        try clue(s, "jericho", "z");
+        try t.expect(st.quests.done(.seen) and st.recorded(.seen) and st.recorded(.water));
+        const count = st.written;
+        try clue(s, "rupert", "a1");
+        for ([_]Text{ "elijah", "jericho", "horatio", "silas" }) |name| try clue(s, name, "z");
+        try t.expectEqual(count, st.written);
+        try clue(s, "ansel", "m1");
+        try t.expect(st.quests.done(.read) and st.recorded(.tooth_read));
+        try t.expect(!st.flags.warned);
+        try clue(s, "starbuck", "m4");
+        try t.expect(st.flags.warned and st.quests.has(.nights));
+    }
+}
+
+test "research-story the third real overnight loss opens the log once and leaves no carcass" {
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    const st = &s.story;
+    const hatch = @import("../dinosaurs/hatch.zig");
+    for ([_]u16{ 54, 60, 71 }) |x| _ = try hatch.spawn(&s.population.?, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = x, .z = 39 });
+    st.stage = 1;
+    st.grew = true;
+    st.quests.add(.nights);
+    const world = park.world.get();
+    const before = s.population.?.registry.count(.dinosaur);
+    for (0..32) |_| {
+        world.tick += 1;
+        try incident.roll(s);
+    }
+    try t.expectEqual(0, st.incidents);
+    st.flags.warned = true;
+    s.events.clear();
+    for (0..1024) |_| {
+        world.tick += 1;
+        // Pick an eligible night on the same stream, leaving the actual
+        // resident selection and incident sequencing to the live code.
+        var rng = world.random(0, 0x6e69676874);
+        if (rng.float() >= incident.chance(st) or rng.float() >= 0.5) continue;
+        try incident.roll(s);
+        try t.expectEqual(st.incidents >= 3, st.quests.has(.log));
+        if (st.incidents == 3) break;
+    }
+    try t.expectEqual(3, st.incidents);
+    try t.expectEqual(2, st.stage);
+    try t.expect(st.quests.done(.nights) and st.quests.has(.log) and st.recorded(.closer));
+    try t.expectEqual(before - 3, s.population.?.registry.count(.dinosaur));
+    var removed: u8 = 0;
+    while (s.events.pop()) |event| if (event.kind == .removed) {
+        try t.expectEqualStrings("gone_in_the_night", event.detail);
+        try t.expect(!s.population.?.registry.contains(event.subject.?));
+        removed += 1;
+    };
+    try t.expectEqual(3, removed);
+}

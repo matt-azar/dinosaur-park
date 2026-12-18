@@ -10,7 +10,7 @@ const records = @import("visitor_records.zig");
 const Allocator = std.mem.Allocator;
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 
-pub const Incident = enum { rowdy, robbed, mauled, unsafe, ill, death, met_owner, saw_guard, treated, no_help, sick_dino, dead_dino, saw_wild, unhappy_dino };
+pub const Incident = enum { rowdy, robbed, mauled, unsafe, ill, death, met_owner, saw_guard, treated, no_help, sick_dino, dead_dino, saw_wild, unhappy_dino, fright_eligible };
 
 const incident_mask = flags.mask(Incident, u16);
 
@@ -140,6 +140,42 @@ pub const Summary = struct {
     }
 };
 
+// Only a survey snapshot stores one counter per thought. Guest memories
+// and individual exit reviews already reserve 64 bits for complaint flags.
+// Preserve the REV1 byte stream unless the extra counter is actually used.
+const old_thoughts = @backingInt(mood.Thought.bus_slow);
+
+fn writeReport(w: *std.Io.Writer, report: ?Report) !void {
+    if (report) |*row| {
+        if (row.summary.said(.bus_slow) != 0) {
+            try w.writeAll("REV2");
+            return codec.put(w, report);
+        }
+    }
+    try w.writeAll("REV1");
+    try codec.put(w, report != null);
+    const row = report orelse return;
+    try codec.put(w, row.tick);
+    try codec.put(w, row.due);
+    try codec.put(w, row.staff);
+    inline for (@typeInfo(Summary).@"struct".field_names) |key| {
+        if (comptime std.mem.eql(u8, key, "thoughts")) {
+            try codec.put(w, row.summary.thoughts[0..old_thoughts].*);
+        } else try codec.put(w, @field(row.summary, key));
+    }
+}
+
+fn readOldReport(r: *std.Io.Reader) !?Report {
+    if (!try codec.take(bool, r)) return null;
+    var row = Report{ .tick = try codec.take(u64, r), .due = try codec.take(u64, r), .staff = try codec.take(u32, r), .summary = .{} };
+    inline for (@typeInfo(Summary).@"struct".field_names) |key| {
+        if (comptime std.mem.eql(u8, key, "thoughts")) {
+            row.summary.thoughts[0..old_thoughts].* = try codec.take([old_thoughts]u32, r);
+        } else @field(row.summary, key) = try codec.take(@TypeOf(@field(row.summary, key)), r);
+    }
+    return row;
+}
+
 pub const Feedback = struct {
     notes: std.ArrayList(Memory) = .empty,
     reviews: [100]Review = undefined,
@@ -163,7 +199,7 @@ pub const Feedback = struct {
         return &self.notes.items[id];
     }
 
-    fn previous(self: *const Feedback, i: usize) *const Review {
+    pub fn previous(self: *const Feedback, i: usize) *const Review {
         return &self.reviews[(self.next + self.reviews.len - 1 - i) % self.reviews.len];
     }
 
@@ -253,8 +289,7 @@ pub const Feedback = struct {
             modified += 1;
         };
         if (modified == 0 and self.count == 0 and self.report == null) return;
-        try w.writeAll("REV1");
-        try codec.put(w, self.report);
+        try writeReport(w, self.report);
         try codec.put(w, modified);
         for (self.notes.items, 0..) |n, i| {
             if (std.meta.eql(n, Memory{})) continue;
@@ -271,9 +306,12 @@ pub const Feedback = struct {
 
     pub fn read(self: *Feedback, a: Allocator, r: *std.Io.Reader, active: []const bool, now: u64, departures: u32) !void {
         try self.grow(a, active.len);
-        if (r.bufferedLen() < 4 or !std.mem.eql(u8, try r.peek(4), "REV1")) return;
+        if (r.bufferedLen() < 4) return;
+        const tag = try r.peek(4);
+        const legacy = std.mem.eql(u8, tag, "REV1");
+        if (!legacy and !std.mem.eql(u8, tag, "REV2")) return;
         r.toss(4);
-        self.report = try codec.take(?Report, r);
+        self.report = if (legacy) try readOldReport(r) else try codec.take(?Report, r);
         if (self.report) |*rep| try rep.validate(now, departures);
         const modified = try codec.take(u32, r);
         if (modified > active.len) return error.InvalidGuestMemory;
@@ -462,5 +500,5 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
 
 test "saved Incident ordinals" {
     try flags.expectOrder(Incident, "rowdy robbed mauled unsafe ill death met_owner saw_guard treated" ++
-        " no_help sick_dino dead_dino saw_wild unhappy_dino");
+        " no_help sick_dino dead_dino saw_wild unhappy_dino fright_eligible");
 }

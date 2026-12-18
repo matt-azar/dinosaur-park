@@ -64,6 +64,7 @@ pub fn remark(tag: mood.Thought) Remark {
         .pricey_souvenir => .{ .text = "The souvenirs were overpriced", .good = false },
         .pricey_tour => .{ .text = "The safari tour cost too much", .good = false },
         .pricey_museum => .{ .text = "The museum charged too much", .good = false },
+        .bus_slow => .{ .text = "I waited for a bus that never came", .good = false },
         .pricey_room => .{ .text = "The resort rooms were too expensive", .good = false },
     };
 }

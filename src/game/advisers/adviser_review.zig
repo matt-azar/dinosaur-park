@@ -74,6 +74,35 @@ fn setup(s: *const Simulation, l: *List, table: *const exhibits.State, safe: boo
     }
 }
 
+fn housing(s: *const Simulation, l: *List, bill: *const payroll.Bill) void {
+    const data = s.catalog.?.data();
+    const i = buildings.typeIndex(data, "staff_lodge") catch return;
+    const lodge = &data.buildings[i];
+    const cost = economy.buildCost(data, &s.buildings, i);
+    for (s.buildings.rows.items) |lot| {
+        if (lot.kind == i and lot.ready > s.time.tick) return;
+    }
+    if (s.research) |*r| r.checkUnlock(data, lodge.id) catch return;
+    // Only count the commuters displaced by the new beds. A hotel room
+    // freed for sale is an opportunity, not guaranteed daily income.
+    const income: u64 = @as(u64, @min(bill.commuters, lodge.beds)) * (payroll.lodge_rent + payroll.commute_cost);
+    const net = income -| lodge.upkeep;
+    const days = if (net != 0) std.math.divCeil(u64, cost, net) catch return else 0;
+    var where = Target{};
+    var note = advice.Buffer(384){};
+    if (bill.hotel > 0) {
+        note.formatInto("{d} staff occupy {d} hotel rooms. ", .{ bill.hotel, bill.rooms });
+        if (building(s, "resort")) |hotel| where = .{ .kind = .building, .id = hotel.id };
+    }
+    if (where.kind == .none) {
+        if (building(s, "entrance")) |gate| where = .{ .kind = .building, .id = gate.id };
+    }
+    if (bill.commuters > 0) note.formatInto("Transport for {d} staff costs ${d} a day. ", .{ bill.commuters, bill.transport });
+    note.formatInto("An Employee Lodge costs ${d} and has {d} beds at ${d} rent per day.", .{ cost, lodge.beds, payroll.lodge_rent });
+    if (days != 0) note.formatInto(" After upkeep it pays for itself in about {d} {s}.", .{ days, if (days == 1) @as(Text, "day") else "days" });
+    l.scored(.staff_housing, i, if (days > 0 and days <= 10) 1 else 0, 0.6, where, .{ .build = i }, @intCast(cost), "{s}", .{note.text()});
+}
+
 fn demand(s: *const Simulation, l: *List, table: *const exhibits.State) void {
     const data = s.catalog.?.data();
     const book = &s.economy.?;
@@ -88,28 +117,21 @@ fn demand(s: *const Simulation, l: *List, table: *const exhibits.State) void {
         if (profit < 0) l.add(.losing, 0, if (book.cash < 10000) 3 else 2, .{}, .{ .panel = .finance }, 0, "Yesterday the park lost ${d} on operations. Income was ${d}. Check payroll and upkeep before expanding.", .{ -profit, last.totals.income() });
     }
     @import("adviser_business.zig").survey(s, l);
-    const anchor: u32 = @intFromFloat(data.settings.fee_anchor);
-    if (totals.departures >= 10 and book.prices.fee > anchor and draw.price_factor < 0.7 and s.visits.count() * 4 < draw.cap * 3) {
-        const price = @max(anchor, book.prices.fee * 9 / 10);
-        l.add(.fee, price, 2, .{}, .{ .price = .{ .value = price } }, 0, "The ${d} ticket holds back demand. Try ${d} while there is space at the gate.", .{ book.prices.fee, price });
-    }
+    const stats = s.visits.feedback.summary();
+    @import("adviser_business.zig").admission(s, l, &stats, draw.cap);
     if (!@import("adviser_market.zig").survey(s, l) and draw.displayed > 0 and totals.admissions >= 10 and s.visits.count() < draw.cap and book.cash >= 4500 and s.visits.market.cost(s.time.tick) == 0)
         l.add(.demand, 0, 0, .{}, .{ .panel = .marketing }, 0, "We have {d} guests with room for about {d}. Consider a campaign once the exhibits are ready.", .{ s.visits.count(), draw.cap });
     const bill = economy.projected(s);
+    @import("adviser_services.zig").transit(s, l, &stats, &bill);
     for (std.enums.values(payroll.Role)) |role| {
-        if (role.permanent()) continue;
+        if (role.permanent() or role == .bus_depot) continue;
         const count = bill.filled.get(role);
         if (count >= bill.capacity.get(role)) continue;
         l.add(.staffing, @backingInt(role), if (count == 0) 2 else 1, .{}, .{ .staff = .{ .role = role, .count = count + 1 } }, 0, "{s} has {d} of {d} positions filled. One more worker costs ${d} a day before transport.", .{ @tagName(role), count, bill.capacity.get(role), role.wage(data) });
     }
-    if (bill.commuters > 0 and bill.transport > 0 and building(s, "staff_lodge") == null) {
-        const i = buildings.typeIndex(data, "staff_lodge") catch return;
-        const cost = economy.buildCost(data, &s.buildings, i);
-        const saving = @min(bill.commuters, data.buildings[i].beds) * bill.transport / bill.commuters;
-        if (saving > 0) l.add(.staff_housing, i, if (cost <= 10 * saving) 2 else 0, .{}, .{ .build = i }, @intCast(cost), "Commuting costs ${d} a day for {d} staff. A lodge could save up to ${d} daily in fares.", .{ bill.transport, bill.commuters, saving });
-    }
+    if (bill.commuters > 0 or bill.hotel > 0) housing(s, l, &bill);
+    @import("adviser_services.zig").survey(s, l, &stats);
     if (totals.recent_count >= 10) {
-        const stats = s.visits.feedback.summary();
         const Report = @import("../visitors/visitor_feedback.zig").Report;
         const hints = (Report{ .tick = s.time.tick, .due = s.time.tick + 1, .staff = 2, .summary = stats }).advice();
         for (hints.rows[0..hints.len]) |hint| {

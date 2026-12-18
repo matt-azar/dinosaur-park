@@ -80,11 +80,13 @@ pub const Venue = struct {
     }
 };
 
+const OldItem = struct { lot: u32, item: u16, units: u64, start: u64 };
 const Item = struct {
     lot: u32,
     item: u16,
     units: u64 = 0,
     start: u64 = 0,
+    yesterday: u64 = 0,
 
     fn less(a: Item, b: Item) bool {
         return a.lot < b.lot or (a.lot == b.lot and a.item < b.item);
@@ -137,6 +139,12 @@ pub const State = struct {
         const row = self.items.items[i];
         return if (today) row.units - row.start else row.units;
     }
+    pub fn lastSold(self: *const State, lot: u32, item: u16) u64 {
+        const key = Item{ .lot = lot, .item = item };
+        const i = self.index(key);
+        if (i == self.items.items.len or key.less(self.items.items[i])) return 0;
+        return self.items.items[i].yesterday;
+    }
     pub fn erase(self: *State, lot: u32) void {
         const i = self.index(.{ .lot = lot, .item = 0 });
         var j = i;
@@ -169,10 +177,15 @@ pub const State = struct {
             try codec.put(w, self.rating_sum);
         }
         if (self.items.items.len == 0 and std.mem.allEqual(u16, &self.ratings, 0)) return;
-        try w.writeAll("DAY1");
+        const detailed = for (self.items.items) |row| {
+            if (row.yesterday != 0) break true;
+        } else false;
+        try w.writeAll(if (detailed) "DAY2" else "DAY1");
         try codec.put(w, self.ratings);
         try codec.put(w, @as(u32, @intCast(self.items.items.len)));
-        for (self.items.items) |row| try codec.put(w, row);
+        for (self.items.items) |row| {
+            if (detailed) try codec.put(w, row) else try codec.put(w, OldItem{ .lot = row.lot, .item = row.item, .units = row.units, .start = row.start });
+        }
     }
     pub fn read(self: *State, a: Allocator, r: *std.Io.Reader, venues: []const Venue, table: *const records.Table, data: *const Data, now: u64) !void {
         if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "AVG1")) {
@@ -184,7 +197,8 @@ pub const State = struct {
                 self.rating_sum > @as(f64, @floatFromInt(self.rated_ticks))) return error.InvalidVenueTotals;
         }
         var count: u32 = 0;
-        if (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "DAY1")) {
+        const detailed = r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "DAY2");
+        if (detailed or (r.bufferedLen() >= 4 and std.mem.eql(u8, try r.peek(4), "DAY1"))) {
             r.toss(4);
             self.ratings = try codec.take(@TypeOf(self.ratings), r);
             for (self.ratings) |n| if (n > 10_001) return error.InvalidVenueTotals;
@@ -194,8 +208,11 @@ pub const State = struct {
         var vi: usize = 0;
         var units: u128 = 0;
         for (0..count) |i| {
-            const row = try codec.take(Item, r);
-            if (row.units == 0 or row.start > row.units or (i != 0 and !self.items.items[i - 1].less(row))) return error.InvalidVenueTotals;
+            const row = if (detailed) try codec.take(Item, r) else blk: {
+                const old = try codec.take(OldItem, r);
+                break :blk Item{ .lot = old.lot, .item = old.item, .units = old.units, .start = old.start };
+            };
+            if (row.units == 0 or row.yesterday > row.start or row.start > row.units or (i != 0 and !self.items.items[i - 1].less(row))) return error.InvalidVenueTotals;
             while (vi < venues.len and venues[vi].id < row.lot) : (vi += 1) {
                 if (units != venues[vi].sold) return error.InvalidVenueTotals;
                 units = 0;
@@ -277,7 +294,10 @@ pub fn close(s: *Sim) !void {
         const venue = try v.venue(s.allocator, lot.id);
         venue.close(dailyCost(s, lot, &bill));
     }
-    for (v.books.items.items) |*item| item.start = item.units;
+    for (v.books.items.items) |*item| {
+        item.yesterday = item.units - item.start;
+        item.start = item.units;
+    }
     const gun = &s.story.gun;
     gun.rebate = kitchen(s, 0).rebate;
     if (gun.shot_today > 0) s.events.emit(.{ .kind = .story, .tick = s.time.tick, .detail = "kitchen_rebate", .value = @intCast(gun.rebate) });

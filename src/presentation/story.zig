@@ -205,9 +205,9 @@ fn toothHint(s: *const Sim, unit: prefs.Distance, buf: []u8) !Text {
     const from = tale.pos(map.gate[0]) orelse [2]f64{ centre.x, centre.z };
     const dx = to[0] - from[0];
     const dz = to[1] - from[1];
-    const metres = 50 * @max(1, @round(std.math.hypot(dx, dz) / 50));
+    const metres = @max(50, std.math.hypot(dx, dz));
     var d: [32]u8 = undefined;
-    return print(buf, "Search on foot about {s} {s} of {s}.", .{ prefs.length(&d, metres, unit), direction(dx, dz), if (map.gate[0] < 0) @as(Text, "the middle of the island") else "the gate" });
+    return print(buf, "Search on foot about {s} {s} of {s}.", .{ prefs.steppedDistance(&d, metres, unit, 50), direction(dx, dz), if (map.gate[0] < 0) @as(Text, "the middle of the island") else "the gate" });
 }
 fn lineGoal(s: *const Sim, buf: []u8) !Text {
     const st = &s.story;
@@ -538,5 +538,63 @@ test "research-story hunt confirmation expires after four real seconds at pause 
         _ = try click(&ui, &s, .confirm);
         try t.expectEqual(4, s.story.stage);
         try t.expect(!ui.story_ui.armed(stage));
+    }
+}
+
+test "research-story compass, distance rounding and quest destinations follow moved employees" {
+    const t = std.testing;
+    const source = @import("../game/research/program_test.zig");
+    var dir = try std.Io.Dir.cwd().openDir(t.io, "assets/staff", .{});
+    defer dir.close(t.io);
+    try tale.load(t.allocator, t.io, dir);
+    defer tale.unload();
+    var p = try source.Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    var ui = hud.Ui{};
+    var mesh = @import("rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    const c = Canvas{ .mesh = &mesh, .ui = &ui, .width = 900, .height = 640 };
+    var buf: [320]u8 = undefined;
+    const m = &park.world.get().map;
+    for ([_][2]i64{ .{ 0, 1 }, .{ -1, 1 }, .{ -1, 0 }, .{ -1, -1 }, .{ 0, -1 }, .{ 1, -1 }, .{ 1, 0 }, .{ 1, 1 } }, [_]Text{ "north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest" }) |step, compass| {
+        s.story.fang = @intCast(m.index(64 + 44 * step[0], 64 + 44 * step[1]));
+        const hint = try questText(s, .noises, .meters, &buf);
+        try t.expect(std.mem.find(u8, hint, compass) != null);
+        try t.expect(std.mem.find(u8, hint, "100 m") != null);
+        const diagonal = step[0] != 0 and step[1] != 0;
+        const yd = try questText(s, .noises, .yards, &buf);
+        try t.expect(std.mem.find(u8, yd, if (diagonal) "150 yd" else "100 yd") != null);
+        const ft = try questText(s, .noises, .feet, &buf);
+        try t.expect(std.mem.find(u8, ft, if (diagonal) "400 ft" else "300 ft") != null);
+    }
+    for ([_]Text{ "resort", "fossil_lab", "ranger_station", "ranger_station" }) |id| try p.place(id);
+    s.story.memory.settle(s);
+    s.owner.mode = .foot;
+    for ([_]tale.Quest{ .sea, .read, .log, .starbuck, .counsel }) |quest| {
+        const id: Text = switch (quest) {
+            .sea, .log => "rupert",
+            .read => "ansel",
+            else => "starbuck",
+        };
+        const lot = s.story.memory.job(id) orelse return error.MissingCast;
+        const number = s.buildings.index(lot).?;
+        var last: ?[2]f64 = null;
+        for (0..2) |_| {
+            ui.used = 0;
+            var b = Body{ .c = c, .hi = 520, .y = 82 };
+            try marks(&b, s, quest);
+            try t.expectEqual(1, ui.used);
+            const pos = (try click(&ui, s, ui.hits[0].action.story_ui)).?;
+            try t.expectEqualDeep(at(s, lot).?, pos);
+            if (last) |old| try t.expect(pos[0] > old[0]);
+            last = pos;
+            s.buildings.rows.items[number].site.x += 1;
+        }
+        s.story.quests.add(quest);
+        const before = try t.allocator.dupe(u8, try questText(s, quest, .meters, &buf));
+        defer t.allocator.free(before);
+        s.story.quests.finish(quest);
+        try t.expect(!std.mem.eql(u8, before, try questText(s, quest, .meters, &buf)));
     }
 }

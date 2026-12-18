@@ -101,6 +101,19 @@ fn reviews(s: *const Sim, e: *Exchange) void {
     if (e.intent == .complaints) e.add("Of {d} reviews, {d} mention the ticket price and {d} mention queues.", .{ stats.count, stats.said(.expensive), stats.said(.queue) });
 }
 
+fn linkService(s: *const Sim, e: *Exchange, medical: bool) void {
+    const cards = advice.list(s, .dave);
+    for (cards.items()) |*item| {
+        if (item.issue != .needs or item.action != .build or item.key == 300) continue;
+        const def = &s.catalog.?.data().buildings[item.action.build];
+        if ((def.kind == .clinic) != medical) continue;
+        e.advice = item.id();
+        e.target = item.target;
+        e.add(" {s}", .{item.line.text()});
+        break;
+    }
+}
+
 fn needs(s: *const Sim, e: *Exchange) void {
     var hungry: u32 = 0;
     var thirsty: u32 = 0;
@@ -130,6 +143,7 @@ fn needs(s: *const Sim, e: *Exchange) void {
         return;
     }
     e.add("Among {d} guests, {d} are hungry, {d} thirsty, {d} tired and {d} need a restroom. Place stalls, benches and toilets along busy paths so nobody has to walk more than 90 m for service.", .{ s.visits.count(), hungry, thirsty, tired, restroom });
+    linkService(s, e, false);
     if (e.intent == .how_needs) e.add(" Check the Unmet needs map for gaps in service.", .{});
 }
 
@@ -160,6 +174,7 @@ fn safety(s: *const Sim, e: *Exchange) void {
     const totals = &s.ops.services.totals;
     if (e.intent == .how_medical) {
         e.add("{d} First Aid clinics and {d} helipads are ready. A nearby paramedic can treat a visitor. Keep an unobstructed path to the clinic. A helicopter can reach distant patients. {d} cases have been treated and {d} evacuated.", .{ s.buildings.count(data, .clinic, s.time.tick), s.buildings.count(data, .helipad, s.time.tick), stats.treated, totals.evacuated });
+        linkService(s, e, true);
     } else {
         const bill = economy.projected(s);
         e.add("We have {d} guards, {d} rangers and {d} First Aid clinics. {d} incidents recorded, {d} resolved, {d} expired. {d} recent reviews mention safety.", .{ bill.filled.get(.security), bill.filled.get(.ranger), s.buildings.count(data, .clinic, s.time.tick), stats.incidents, stats.resolved, stats.expired, s.visits.feedback.summary().said(.unsafe) });

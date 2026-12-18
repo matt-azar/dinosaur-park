@@ -156,3 +156,33 @@ test "research-story a seated owner opens every desktop, minimizes the overview 
     _ = try scene.activate(.{ .desktop = .stand });
     try t.expect(!ui.at_desk and ui.panel == .none and s.owner.mode == .room);
 }
+
+test "research-story dismissing Dave and Paula's welcome leaves placement inactive and the first recommendations ready" {
+    const t = std.testing;
+    const p = try @import("../game/research/program_test.zig").Park.init();
+    defer park.world.shutdown();
+    var session = @import("../presentation/platform/session.zig").Session{ .source = p.bytes, .world = p.sim };
+    defer session.deinit();
+    const s = &session.world;
+    var scene = @import("../view.zig").Scene{
+        .active = true,
+        .world = s,
+        .session = &session,
+        .window = null,
+        .io = t.io,
+        .orbit = @import("../presentation/rendering/camera.zig").Orbit.home(s, 256),
+        .renderer = undefined,
+        .width = 1280,
+        .height = 720,
+        .mesh = @import("../presentation/rendering/mesh.zig").Mesh.init(t.allocator),
+    };
+    defer scene.mesh.deinit();
+    scene.ui.welcome = true;
+    _ = try scene.activate(.{ .welcome = .park });
+    try t.expect(!scene.ui.welcome and scene.tools == null);
+    const advice = @import("../game/advisers/advisers.zig");
+    try t.expectEqual(.headquarters, advice.list(s, .dave).cards[0].issue);
+    try t.expectEqual(.lab, advice.list(s, .paula).cards[0].issue);
+    try t.expectEqual(0, s.buildings.rows.items.len);
+    try t.expectEqual(250000, s.economy.?.cash);
+}

@@ -15,6 +15,7 @@ test {
     _ = @import("../game/advisers/advisers.zig");
     _ = @import("../world/weather.zig");
     _ = @import("../saves/slot_test.zig");
+    _ = @import("open_operate_test.zig");
     _ = @import("../ui/management/filing.zig");
     _ = @import("../ui/management/islands.zig");
     _ = @import("../ui/management/credits.zig");

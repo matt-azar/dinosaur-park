@@ -238,7 +238,30 @@ pub fn clear(s: *const Sim, r: i32) Plan {
     return plan;
 }
 
+// A snag carries its original death time across saves. Weight each loss
+// by 1/2 per park day and forget trees already removed or replanted.
+fn grazing(s: *const Sim, l: *advice.List, r: i32) void {
+    const m = &park.world.get().map;
+    const herd = &s.population.?.herd;
+    const now = herd.kernel.pasture.clock;
+    const day = herd.kernel.tune.Game_DAY_LENGTH;
+    var count: u32 = 0;
+    var first: u32 = 0;
+    var weight: f64 = 0;
+    for (herd.ecology.plants.items) |row| {
+        if (row.stage != .snag or m.region[@intCast(row.cell)] != r) continue;
+        if (count == 0) first = @intCast(row.cell);
+        count += 1;
+        weight += @exp2(-@floor(@max(0, now - row.last) / day));
+    }
+    if (weight < 1.5) return;
+    const c = Cover.measure(s, r);
+    var buf: [220]u8 = undefined;
+    l.scored(.cover, first | 0x8000_0000, 1, 3.2, .{ .kind = .cell, .id = first }, .{ .panel = .dinosaurs }, 0, "The {s} is overgrazed. Animals ate leaves faster than they grew back and {d} trees died. Plant more trees, enlarge the exhibit or move some of the animals.", .{ c.name.text(s, &buf), count });
+}
+
 pub fn coverAdvice(s: *const Sim, l: *advice.List, r: i32) void {
+    grazing(s, l, r);
     const p = plant(s, r);
     if (p.len == 0) return;
     const cost = s.catalog.?.data().settings.cost_tree * @as(u32, @intCast(p.len));

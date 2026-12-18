@@ -80,6 +80,7 @@ pub const Thought = enum(u8) {
     pricey_tour,
     pricey_museum,
     pricey_room,
+    bus_slow,
 };
 
 pub fn flag(thought: Thought) u64 {
@@ -121,6 +122,20 @@ const Review = struct {
             r.largest = loss;
             r.thought = thought;
         }
+    }
+};
+
+pub const Ticket = struct {
+    worth: f64,
+    scale: f64,
+    bonus: f64,
+    penalty: f64,
+
+    /// Compare offers against the same worth and penalty used by exit reviews.
+    pub fn value(fair: f64, excitement: f64, tour: bool, paid: f64) Ticket {
+        const worth = fair * 0.4 + fair * 1.4 * excitement + (if (tour) fair * 0.24 else 0);
+        const scale = fair * 2.4;
+        return .{ .worth = worth, .scale = scale, .bonus = std.math.clamp((worth - fair) / scale, 0, 0.1), .penalty = std.math.clamp((paid - worth * 1.5) / scale, 0, 0.0625) };
     }
 };
 
@@ -225,12 +240,11 @@ pub const Mood = struct {
         // increasing the score. Compare the visit to the fair ticket.
         if (input.elapsed_s > 45 and input.fair > 0 and input.fair <= 1e6) {
             const paid: f64 = @floatFromInt(input.paid);
-            const worth = input.fair * 0.4 + input.fair * 1.4 * e + (if (tour) input.fair * 0.24 else 0);
-            const scale = input.fair * 2.4;
-            r.score += std.math.clamp((worth - input.fair) / scale, 0, 0.1);
+            const ticket = Ticket.value(input.fair, e, tour, paid);
+            r.score += ticket.bonus;
             if (e < 0.25 and !tour) r.thought = .few_dinos;
-            if (e > 0.5 and worth - paid >= scale * 0.08) r.thought = .value;
-            r.deduct(@min(0.0625, (paid - worth * 1.5) / scale), .expensive);
+            if (e > 0.5 and ticket.worth - paid >= ticket.scale * 0.08) r.thought = .value;
+            r.deduct(ticket.penalty, .expensive);
         }
         const complaints: f64 = @floatFromInt(@popCount(self.refused));
         r.deduct(@min(0.03, complaints * 0.01), .too_dear);
@@ -449,7 +463,7 @@ test "saved Thought ordinals" {
         " saw_wild wild_pests sick_dino dead_dino saw_kill kill_upset saw_hunt saw_swim saw_giant" ++
         " saw_newborn scenery played treated robbed hidden_dino unhappy_dino escape far_food" ++
         " far_drink far_restroom far_seat broken pricey_food pricey_drink pricey_souvenir pricey_tour pricey_museum" ++
-        " pricey_room");
+        " pricey_room bus_slow");
     try flags.expectOrder(Service, "hunger thirst meal bladder souvenir rest first_aid play museum" ++
         " room view tour shelter");
 }

@@ -308,3 +308,7 @@ test "research-story Dave distinguishes company, security, guest closure and eme
     p.sim.story.stage = 4;
     try contains((try p.ask("How do I reopen the park?")).answer.text(), "Moby");
 }
+
+test {
+    _ = @import("adviser_survey_test.zig");
+}

@@ -20,6 +20,65 @@ fn f(n: anytype) f64 {
     return @floatFromInt(n);
 }
 
+const Projection = struct { n: u32 = 0, dear: f64 = 0, value: f64 = 0 };
+
+fn forecast(s: *const Sim, price_tag: u32) Projection {
+    const mood = @import("../visitors/visitor_mood.zig");
+    const history = &s.visits.feedback;
+    const fair = s.catalog.?.data().settings.fee_anchor;
+    var report = Projection{};
+    for (0..@min(50, history.count)) |i| {
+        const row = history.previous(i);
+        if (row.parts.reasons & mood.flag(.death) != 0) continue;
+        const excitement = std.math.clamp(row.parts.dinosaurs / 0.45, 0, 1);
+        const ticket = mood.Ticket.value(fair, excitement, row.parts.reasons & mood.flag(.tour) != 0, f(price_tag));
+        report.n += 1;
+        report.dear += @floatFromInt(@intFromBool(ticket.penalty > 0));
+        report.value += ticket.bonus - ticket.penalty;
+    }
+    report.dear /= f(@max(1, report.n));
+    report.value /= f(@max(1, report.n));
+    return report;
+}
+
+pub fn admission(s: *const Sim, list: *advice.List, stats: *const feedback.Summary, capacity: u32) void {
+    if (!s.buildings.open or stats.count < 20 or s.catalog.?.data().settings.fee_anchor <= 0) return;
+    const current = s.economy.?.prices.fee;
+    const now = forecast(s, current);
+    if (now.n < 20) return;
+    const dear = f(stats.said(.expensive)) / f(stats.count);
+    // Keep the same ID even when the estimate changes. Accepting a ticket
+    // adjustment must silence further offers for a day and a half.
+    if (dear >= 0.15 and now.dear >= 0.15) {
+        var target = current;
+        while (target >= 5) {
+            target -= 5;
+            if (target < current * 3 / 4) break;
+            const next = forecast(s, target);
+            if (next.dear > 0.08) continue;
+            list.scored(.fee, 0, 2, dear * 10, .{}, .{ .price = .{ .value = target } }, 0, "{d:.0}% of guests found the ${d} ticket poor value. At ${d}, about {d:.0}% would. That would lift the average value score by {d:.1} stars.", .{ dear * 100, current, target, next.dear * 100, 5 * (next.value - now.value) });
+            return;
+        }
+        return;
+    }
+    if (capacity <= 20 or dear >= 0.05 or now.dear > 0.05) return;
+    var day_guests = s.visits.count();
+    for (s.visits.parties.items) |party| if (party.lodging != 0) {
+        day_guests -= party.size;
+    };
+    if (f(day_guests) < f(capacity) * 0.9) return;
+    var best = current;
+    var projected = now;
+    const ceiling = @min(current * 5 / 4, prices.maxFee(s.catalog.?.data()));
+    while (best + 5 <= ceiling) {
+        const next = forecast(s, best + 5);
+        if (next.dear > 0.08 or 5 * (now.value - next.value) > 0.15) break;
+        best += 5;
+        projected = next;
+    }
+    if (best > current) list.scored(.fee, 0, 1, 2, .{}, .{ .price = .{ .value = best } }, 0, "There are {d} day visitors against a capacity of {d}. Raise the ticket from ${d} to ${d} to ease crowding. About {d:.0}% would still find it poor value.", .{ day_guests, capacity, current, best, projected.dear * 100 });
+}
+
 fn complaints(stats: *const feedback.Summary, def: *const catalog.Building) f64 {
     if (stats.count < 10) return 0;
     const thought: @import("../visitors/visitor_mood.zig").Thought = switch (def.serves orelse return 0) {
@@ -78,6 +137,7 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
     var dear = advice.Buffer(190){};
     var cheap = advice.Buffer(190){};
     var worst: f64 = 1;
+    var item_gain: f64 = 0;
     if (def.items.len != 0) {
         for (def.items, 0..) |it, i| {
             const current = book.item(data, kind, i);
@@ -86,6 +146,12 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
                 .cheap => &cheap,
                 .close => continue,
             };
+            if (current < it.price) {
+                for (s.buildings.rows.items) |lot| {
+                    if (lot.kind != kind or lot.ready > s.time.tick) continue;
+                    item_gain += f(it.price - current) * f(s.visits.books.lastSold(lot.id, @intCast(i)));
+                }
+            }
             worst = @max(worst, f(current) / f(it.price));
             if (list.len < 145) list.formatInto("{s}{s} ${d} (fair ${d})", .{ if (list.len == 0) @as(Text, "") else ", ", it.name, current, it.price });
         }
@@ -107,9 +173,9 @@ fn price(s: *const Sim, l: *advice.List, stats: *const feedback.Summary, kind: u
         l.scored(.price, kind, if (share >= 0.15) 2 else 1, 1 + share * 10, target, action, 0, "High prices at the {s} can put guests off buying. {s}.{s} {s}", .{ name, dear.text(), rate, restore });
     } else if (dear.len == 0 and cheap.len != 0 and (s.visits.rating() orelse 0) * 5 >= 1.6 and share < 0.03) {
         const current = book.price(data, kind);
-        const extra = if (def.items.len == 0 and def.serves != .room and def.meal_price == 0) sites.customers * f(def.price -| current) else 0;
+        const extra = if (def.items.len == 0 and def.serves != .room and def.meal_price == 0) sites.customers * f(def.price -| current) else item_gain;
         var gain: [95]u8 = undefined;
-        const estimate = if (extra > 0) print(&gain, " At yesterday's customer count that could add about ${d:.0} per day.", .{extra}) catch "" else "";
+        const estimate = if (extra > 0) print(&gain, " At yesterday's sales that could add about ${d:.0} per day.", .{extra}) catch "" else "";
         l.scored(.price, kind, if (extra >= 1500) 2 else 1, 1 + extra / 1000, target, action, 0, "The {s} charges less than guests expect. {s}. Consider raising prices to fair.{s}", .{ name, cheap.text(), estimate });
     }
 }
