@@ -207,6 +207,14 @@ pub fn parkedAtPost(s: *const Simulation, h: records.Handle, e: *const Entity) b
         const pad = @import("../staff/dispatch_air.zig").pad(s, d.post.lot);
         return @abs(e.x - pad.x) < 1e-5 and @abs(e.z - pad.z) < 1e-5;
     }
+    // A safari jeep parks on its station track, not in a garage bay.
+    // Match staff_roster.parkAt so a fence beside the station can close.
+    if (d.post.role == .tour and d.base >= 0) {
+        const m = &park.world.get().map;
+        if (d.base >= m.n * m.n) return false;
+        const station = motion.trackPoint(m, d.base) orelse walk.center(m, d.base);
+        return @abs(e.x - station.x) < 1e-5 and @abs(e.z - station.z) < 1e-5;
+    }
     const bay = forPost(s, d.post) orelse return false;
     return bay.parked(e);
 }

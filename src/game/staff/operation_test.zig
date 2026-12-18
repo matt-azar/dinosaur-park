@@ -259,6 +259,103 @@ test "a workshop closes a breach before a shop repair, across a save, and bills 
     try ops.validate(s);
 }
 
+test "a workshop resumes a waiting breach before new work and chains adjacent repairs" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const edit = @import("../../world/edit.zig");
+    const Edge = @import("../../world/edit_fence.zig").Edge;
+    const fences = @import("operation_fence.zig");
+    const hz = @import("../../integration/clock.zig").HZ;
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 1 } });
+    // Use a freestanding fence to isolate the workshop from ranger calls.
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 68, .z = 66, .length = 2 }} });
+    const waiting = Edge{ .axis = .x, .x = 68, .z = 66 };
+    const fresh = Edge{ .axis = .x, .x = 69, .z = 66 };
+    try edit.damageFence(s, waiting, 3000);
+    const id = try ops.request(s, .{ .task = .mend, .lot = @intCast(waiting.id()) });
+    // As after a traffic interruption, the truck is unavailable during
+    // the initial dispatch. Fresh work appears before it can leave.
+    const truck = s.ops.at(30, 0).?;
+    truck.duty.until = s.time.tick + 2;
+    try s.step();
+    try t.expect(s.ops.request(id).?.worker == null);
+    try edit.damageFence(s, fresh, 3000);
+    while (s.time.tick < 1500 and s.ops.at(30, 0).?.duty.job.order == 0) try s.step();
+    try t.expectEqual(id, s.ops.at(30, 0).?.duty.job.order);
+    while (s.time.tick < 2400 and s.ops.mended == 0) try s.step();
+    try t.expectEqual(1, s.ops.mended);
+    try t.expect(!fences.needed(s, @intCast(waiting.id())));
+    // Returning to the workshop and back takes much longer than two seconds.
+    const by = s.time.tick + 2 * hz;
+    while (s.time.tick < by and s.ops.at(30, 0).?.duty.job.order == 0) try s.step();
+    const next = s.ops.at(30, 0).?.duty.job;
+    try t.expectEqual(.mend, next.task);
+    try t.expectEqual(@as(u32, @intCast(fresh.id())), next.lot);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    while (s.time.tick < 2900 and s.ops.mended < 2) try s.step();
+    try t.expectEqual(2, s.ops.mended);
+    try t.expect(!fences.needed(s, next.lot));
+    try t.expectEqual(0, s.ops.stats.expired);
+    try t.expectEqual(2 * @as(u64, s.catalog.?.data().settings.repair_cost), s.ops.stats.work_cost);
+    try ops.validate(s);
+}
+
+test "manually patching a dispatched fence cancels the order without another charge or alert" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const edit = @import("../../world/edit.zig");
+    const edge = @import("../../world/edit_fence.zig").Edge{ .axis = .x, .x = 62, .z = 52 };
+    try edit.damageFence(s, edge, 40);
+    const id = try ops.request(s, .{ .task = .mend, .lot = @intCast(edge.id()) });
+    while (s.time.tick < 1500 and s.ops.request(id).?.worker == null) try s.step();
+    try t.expect(s.ops.request(id).?.worker != null);
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 62, .z = 52 }} });
+    try s.step();
+    try t.expect(s.ops.request(id) == null);
+    try t.expectEqual(1, s.ops.stats.canceled);
+    try t.expectEqual(0, s.ops.stats.expired);
+    try t.expectEqual(0, s.ops.mended);
+    try t.expectEqual(1, s.ops.billed.patches);
+    try t.expectEqual(s.catalog.?.data().settings.repair_cost, s.ops.stats.work_cost);
+    while (s.events.pop()) |event| try t.expect(event.kind != .expired or event.value != id);
+    try ops.validate(s);
+}
+
+test "a resident on a breach delays the same repair without billing for a failed attempt" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const edit = @import("../../world/edit.zig");
+    const edge = @import("../../world/edit_fence.zig").Edge{ .axis = .x, .x = 68, .z = 66 };
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 68, .z = 66 }} });
+    try edit.damageFence(s, edge, 3000);
+    const id = try ops.request(s, .{ .task = .mend, .lot = @intCast(edge.id()) });
+    while (s.time.tick < 2400 and !s.ops.request(id).?.helped) try s.step();
+    const o = s.ops.request(id).?;
+    try t.expect(o.helped);
+    const truck = s.ops.find(o.worker.?).?;
+    const cleaner = s.population.?.registry.get(s.ops.at(18, 0).?.duty.person).?;
+    const before = cleaner.*;
+    @import("staff_walk.zig").place(cleaner, park.world.get().map.cellCenter(68, 66));
+    cleaner.visible = true;
+    truck.duty.until = s.time.tick;
+    try @import("dispatch.zig").tick(s, truck);
+    cleaner.* = before;
+    try t.expect(s.ops.request(id) != null);
+    try t.expectEqual(0, s.ops.mended);
+    try t.expectEqual(0, s.ops.stats.work_cost);
+    while (s.time.tick < 3600 and s.ops.request(id) != null) try s.step();
+    try t.expect(s.ops.request(id) == null);
+    try t.expectEqual(1, s.ops.mended);
+    try t.expectEqual(0, s.ops.stats.expired);
+    try t.expectEqual(s.catalog.?.data().settings.repair_cost, s.ops.stats.work_cost);
+    try ops.validate(s);
+}
+
 test "security prevents theft on a staffed round and books each uncovered loss once" {
     var f = try Park.init();
     defer f.deinit();
@@ -498,6 +595,83 @@ test "a helicopter carries a critical case to the mainland and resumes in the ai
     try ops.validate(s);
 }
 
+test "a rescue guard holds the animal through a save and finishes when the breach closes" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const wildlife = @import("../wildlife/wildlife.zig");
+    const edit = @import("../../world/edit.zig");
+    const edge = @import("../../world/edit_fence.zig").Edge{ .axis = .x, .x = 62, .z = 52 };
+    try s.submit(.{ .staff = .{ .role = .maintenance, .count = 0 } });
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    try t.expect(wildlife.sedate(s, h));
+    try edit.damageFence(s, edge, 3000);
+    try t.expect(wildlife.escaped(s, h));
+    const id = try ops.request(s, .{ .task = .rescue, .subject = h });
+    while (s.time.tick < 2300 and !s.ops.request(id).?.helped) try s.step();
+    const prior = s.ops.request(id).?;
+    try t.expect(prior.helped);
+    const worker = prior.worker.?;
+    const deadline = s.time.tick + 2;
+    prior.deadline = deadline;
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try resumePark(s, saved);
+    while (s.time.tick < deadline + 45) try s.step();
+    const active = s.ops.request(id) orelse return error.GuardAbandonedPatient;
+    try t.expect(active.worker.?.eql(worker) and active.deadline > s.time.tick);
+    try t.expectEqual(@as(u64, 0), s.ops.stats.expired);
+    const rescued = s.ops.services.totals.rescued;
+    const transfers = s.ops.services.totals.recovered;
+    const billed = s.ops.services.rangers.billed;
+    try t.expect(try @import("operation_fence.zig").mend(s, @intCast(edge.id())));
+    try t.expect(!wildlife.escaped(s, h));
+    try s.step();
+    try t.expect(s.ops.request(id) == null);
+    try t.expect(s.ops.services.totals.rescued > rescued);
+    try t.expectEqual(transfers, s.ops.services.totals.recovered);
+    try t.expectEqual(billed, s.ops.services.rangers.billed);
+    try t.expectEqual(0, s.ops.stats.expired);
+    try ops.validate(s);
+}
+
+test "an unanswered rescue still expires without a crew" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .staff = .{ .role = .ranger, .count = 0 } });
+    const wildlife = @import("../wildlife/wildlife.zig");
+    const h = s.population.?.registry.handle(.dinosaur, 0).?;
+    try t.expect(wildlife.sedate(s, h) and wildlife.load(s, h));
+    try t.expect(wildlife.unload(s, h, 12 * 128 + 48));
+    const id = try ops.request(s, .{ .task = .rescue, .subject = h });
+    s.ops.request(id).?.deadline = s.time.tick + 2;
+    for (0..4) |_| try s.step();
+    try t.expect(s.ops.request(id) == null);
+    try t.expectEqual(1, s.ops.stats.expired);
+    try t.expectEqual(0, s.ops.services.totals.rescued);
+    try ops.validate(s);
+}
+
+test "only an empty parked safari jeep leaves the station clear for fence repairs" {
+    var f = try Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const garage = @import("../vehicles/vehicle_garage.zig");
+    const a = s.ops.at(s.ops.stations.items[0].lot, 0).?;
+    const h = a.duty.person;
+    const e = s.population.?.registry.get(h).?;
+    try t.expect(garage.parkedAtPost(s, h, e));
+    a.duty.seats = 1;
+    try t.expect(!garage.parkedAtPost(s, h, e));
+    a.duty.seats = 0;
+    e.x += 2;
+    try t.expect(!garage.parkedAtPost(s, h, e));
+    e.x -= 2;
+    e.vx = 1;
+    try t.expect(!garage.parkedAtPost(s, h, e));
+}
+
 test "air rescue returns a sleeping escapee through a save without a ground vehicle" {
     var f = try Park.init();
     defer f.deinit();
@@ -514,6 +688,7 @@ test "air rescue returns a sleeping escapee through a save without a ground vehi
     while (s.time.tick < 2500 and s.ops.at(id, 0).?.duty.phase != .delivering) try s.step();
     try t.expectEqual(.delivering, s.ops.at(id, 0).?.duty.phase);
     try t.expect(s.population.?.herd.kernel.dinoRow(h.index).has(park.spatial.CARRIED));
+    s.ops.request(s.ops.at(id, 0).?.duty.job.order).?.deadline = s.time.tick + 1;
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
     try resumePark(s, saved);

@@ -23,6 +23,8 @@ const air = @import("dispatch_air.zig");
 const medical = @import("dispatch_medical.zig");
 const security = @import("staff_security.zig");
 const manual = @import("../vehicles/vehicle_manual.zig");
+const fences = @import("operation_fence.zig");
+const Edge = @import("../../world/edit_fence.zig").Edge;
 const HZ = @import("../../integration/clock.zig").HZ;
 
 pub fn team(task: records.Task) ?Role {
@@ -56,6 +58,10 @@ fn patient(s: *Simulation, o: *const Order) ?*@import("../visitors/visitor_recor
 }
 
 fn target(s: *Simulation, o: *const Order) ?i32 {
+    if (o.work.task == .rescue) {
+        const h = o.work.subject.?;
+        if (!s.population.?.registry.contains(h) or s.population.?.herd.kernel.dinoRow(h.index).has(park.spatial.DEAD | park.spatial.GONE)) return null;
+    }
     if (o.work.task == .collect and o.worker != null) {
         const actor = s.ops.find(o.worker.?) orelse return null;
         if (actor.duty.phase == .delivering) return if (stock.validDrop(s, o.work.cell)) o.work.cell else null;
@@ -66,7 +72,7 @@ fn target(s: *Simulation, o: *const Order) ?i32 {
         if (d.phase == .delivering or d.seats != 0) return d.job.cell;
     }
     if (ranger.animal(o.work.task) or o.work.task == .collect) return ranger.targetCell(s, o.work);
-    if (o.work.task == .mend and !@import("operation_fence.zig").needed(s, o.work.lot)) return null;
+    if (o.work.task == .mend and !fences.needed(s, o.work.lot)) return null;
     if (o.work.subject) |h| {
         const e = s.population.?.registry.get(h) orelse return null;
         if (h.kind == .dinosaur and s.population.?.herd.kernel.dinoRow(h.index).has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) return null;
@@ -160,6 +166,7 @@ fn assign(s: *Simulation, o: *Order, a: *Actor, tile: i32) void {
     d.job = o.work;
     d.job.cell = tile;
     d.phase = .outbound;
+    o.helped = false;
     o.worker = d.person;
     s.population.?.registry.get(d.person).?.target = o.work.subject;
     s.events.emit(.{ .kind = .dispatched, .tick = s.time.tick, .subject = d.person, .value = o.id, .detail = @tagName(d.job.task) });
@@ -217,7 +224,18 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
             };
             if (o.work.task == .mend) {
                 try s.economy.?.lifetime.check(.{ .category = .staff_work, .amount = amount });
-                if (!try @import("operation_fence.zig").mend(s, o.work.lot)) return concludeAs(s, id, false, null);
+                if (!try fences.mend(s, o.work.lot)) {
+                    // A resident may have arrived while we worked. Keep
+                    // the same request and bill only a published repair.
+                    if (!fences.needed(s, o.work.lot)) return cancel(s, i);
+                    if (guard != null) return;
+                    if (o.worker) |worker| {
+                        o.worker = null;
+                        o.helped = false;
+                        try returnHome(s, s.ops.find(worker).?);
+                    }
+                    return;
+                }
             }
             if (o.work.task == .spay and !wildlife.canSpay(s, o.work.subject.?)) return concludeAs(s, id, false, null);
             try charge(s, amount, false);
@@ -268,22 +286,29 @@ fn concludeAs(s: *Simulation, id: u32, success: bool, guard: ?records.Handle) !v
         // after landing. A missed deadline with a patient still matters.
         const lost_patient = !success and o.work.task == .care and !ranger.careReady(s, o.work.subject.?);
         s.events.emit(.{ .kind = if (success) .work_done else .expired, .tick = s.time.tick, .subject = guard orelse o.worker, .value = o.id, .detail = @tagName(o.work.task), .history_only = lost_patient });
-        const h = o.worker;
-        _ = s.ops.orders.orderedRemove(i);
-        if (h) |worker| {
-            const a = s.ops.find(worker).?;
-            if (success and (guard == null or guard.?.eql(worker))) a.duty.finished +|= 1;
-            a.duty.seats = 0;
-            if (manual.active(s, worker)) {
-                // The owner keeps the wheel wherever the job finished.
-                a.duty.phase = .idle;
-                a.duty.job = .{};
-                a.duty.until = 0;
-                a.flight = .{};
-                s.population.?.registry.get(worker).?.target = null;
-            } else if (a.duty.post.role == .medic and success and a.duty.phase == .returning) idle(s, a) else try returnHome(s, a);
-        }
-        return;
+        return releaseOrder(s, i, success, guard);
+    }
+}
+
+fn cancel(s: *Simulation, i: usize) !void {
+    s.ops.stats.canceled += 1;
+    try releaseOrder(s, i, false, null);
+}
+
+fn releaseOrder(s: *Simulation, i: usize, success: bool, guard: ?records.Handle) !void {
+    const order = s.ops.orders.orderedRemove(i);
+    if (order.worker) |worker| {
+        const a = s.ops.find(worker).?;
+        if (success and (guard == null or guard.?.eql(worker))) a.duty.finished +|= 1;
+        a.duty.seats = 0;
+        if (manual.active(s, worker)) {
+            // The owner keeps the wheel wherever the job finished.
+            a.duty.phase = .idle;
+            a.duty.job = .{};
+            a.duty.until = 0;
+            a.flight = .{};
+            s.population.?.registry.get(worker).?.target = null;
+        } else if (a.duty.post.role == .medic and success and a.duty.phase == .returning) idle(s, a) else try returnHome(s, a);
     }
 }
 
@@ -336,6 +361,10 @@ fn transportPatient(s: *Simulation, a: *Actor) !void {
 // completes treatment where they stand. Never strand a family in a cart.
 fn interrupted(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
+    if (d.job.task == .mend and d.phase == .outbound) {
+        const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
+        return workOffRoad(s, a, o);
+    }
     if (d.phase == .delivering) return conclude(s, d.job.order, false);
     if (d.post.role == .medic and d.job.order != 0) {
         const o = s.ops.request(d.job.order) orelse return error.InvalidDispatch;
@@ -435,6 +464,7 @@ fn arrive(s: *Simulation, a: *Actor) !void {
         } else separation(e.x, e.z, live.x, live.z);
         const here = switch (o.work.task) {
             .care => ranger.canTreatFrom(s, o.work.subject.?, at, distance <= 9.01),
+            .rescue => distance <= 14,
             .collect => distance <= 7,
             else => distance <= 9.01,
         };
@@ -485,6 +515,9 @@ fn protect(s: *Simulation, a: *Actor) !bool {
 
 pub fn tick(s: *Simulation, a: *Actor) !void {
     const d = &a.duty;
+    // Maintenance may have just sealed the pen earlier in this tick.
+    // Let lostTargets retire the call before a ranger tries to load it.
+    if (d.job.task == .rescue and d.phase != .delivering and !wildlife.escaped(s, d.job.subject.?)) return;
     if (d.post.role == .helicopter) {
         switch (try air.tick(s, a)) {
             .moving => {},
@@ -602,51 +635,102 @@ fn breakdowns(s: *Simulation) !void {
     }
 }
 
-// Staff._maintenance_jobs. An existing work order claims an edge until
-// completion or cancellation. A manual repair while en route costs only once.
-fn nextFence(s: *Simulation, ids: []const u32) ?operations.Dispatch {
+// Use the same two cells that a fence edit protects. A resident can
+// vacate a failed repair site while the crew works on another section.
+const RepairSite = struct {
+    sides: [2]?usize,
+
+    fn check(self: RepairSite, x: f64, z: f64) !void {
+        const m = &park.world.get().map;
+        const c = m.cellOf(x, z);
+        if (!m.inBounds(c.x, c.z)) return;
+        const id = m.index(c.x, c.z);
+        if (id == self.sides[0] or id == self.sides[1]) return error.OccupiedByResident;
+    }
+
+    fn clear(s: *Simulation, id: u32) bool {
+        const sides = Edge.decode(id).cells(@intCast(park.world.get().map.n));
+        @import("../../world/edit.zig").visitResidents(s, true, RepairSite{ .sides = sides }, check) catch return false;
+        return true;
+    }
+};
+
+// Reclaim interrupted repairs before creating new orders of the same
+// priority. Contiguous gaps are usually closest to the last stop.
+fn nextFence(s: *Simulation, a: *Actor, ids: []const u32, gap: bool) ?u32 {
+    if (ids.len == 0) return null;
+    const office = &s.ops;
+    for (office.orders.items) |o| {
+        if (o.work.task != .mend or o.worker != null or o.deadline <= s.time.tick) continue;
+        if (std.mem.indexOfScalar(u32, ids, o.work.lot) == null) continue;
+        if (!gap or RepairSite.clear(s, o.work.lot)) return o.work.lot;
+    }
+    const e = s.population.?.registry.get(a.duty.person).?;
+    const unit = park.world.get().map.cellSize();
+    var best = std.math.inf(f64);
+    var chosen: ?u32 = null;
     outer: for (ids) |id| {
-        for (s.ops.orders.items) |o| {
+        const edge = Edge.decode(id);
+        const dx = (@as(f64, @floatFromInt(edge.x)) + @as(f64, if (edge.axis == .x) 0.5 else 0)) * unit - e.x;
+        const dz = (@as(f64, @floatFromInt(edge.z)) + @as(f64, if (edge.axis == .z) 0.5 else 0)) * unit - e.z;
+        const distance = dx * dx + dz * dz;
+        if (distance >= best) continue;
+        for (office.orders.items) |o| {
             if (o.work.task == .mend and o.work.lot == id) continue :outer;
         }
-        return .{ .task = .mend, .lot = id };
+        chosen = id;
+        best = distance;
     }
-    return null;
+    return chosen;
 }
 
-fn nextRepair(s: *Simulation) !?operations.Dispatch {
+fn nextRepair(s: *Simulation, a: *Actor) !?operations.Dispatch {
     const office = &s.ops;
     try office.fences.refresh(s);
-    if (nextFence(s, office.fences.gaps.items)) |urgent| return urgent;
+    if (nextFence(s, a, office.fences.gaps.items, true)) |id| return .{ .task = .mend, .lot = id };
+    if (a.duty.phase == .returning) return null;
     for (s.buildings.rows.items) |e| {
         if (!e.broken or office.repairing(e.id)) continue;
         if (@import("../buildings/building_site.zig").workAccess(&park.world.get().map, e.definition(s.catalog.?.data()), e.site) >= 0)
             return .{ .task = .repair, .lot = e.id };
     }
-    return nextFence(s, office.fences.damaged.items);
+    if (nextFence(s, a, office.fences.damaged.items, false)) |id| return .{ .task = .mend, .lot = id };
+    return null;
+}
+
+// Vehicle._process_ranger sends the crew by boat when a truck cannot
+// reach the edge. Keep the truck at its last legal position.
+fn workOffRoad(s: *Simulation, a: *Actor, o: *Order) void {
+    a.stop();
+    walk.halt(s.population.?.registry.get(a.duty.person).?);
+    a.duty.phase = .working;
+    a.duty.until = s.time.tick + @as(u64, if (o.work.task == .mend) 8 else 6) * HZ;
+    o.helped = true;
 }
 
 fn maintenance(s: *Simulation) !void {
     const office = &s.ops;
     for (office.actors.items) |*a| {
         const d = &a.duty;
-        if (d.post.role != .maintenance or d.phase != .idle or d.base < 0 or d.until > s.time.tick or shifts.reliefDue(s, a)) continue;
-        if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) break;
-        const req = try nextRepair(s) orelse break;
-        if (!garage.canLeave(s, a)) continue;
-        const id = try operations.request(s, req);
-        const o = office.request(id).?;
+        if (d.post.role != .maintenance or d.base < 0 or manual.active(s, d.person) or shifts.reliefDue(s, a)) continue;
+        switch (d.phase) {
+            .idle => if (d.until > s.time.tick) continue,
+            .returning => if (a.garage.stage != .none or d.job.order != 0) continue,
+            else => continue,
+        }
+        const req = try nextRepair(s, a) orelse continue;
+        if (d.phase == .idle and !garage.canLeave(s, a)) continue;
+        const o = for (office.orders.items) |*o| {
+            if (o.work.task == req.task and o.work.lot == req.lot) break o;
+        } else blk: {
+            if (office.orders.items.len >= records.max_orders or office.stats.next_order == std.math.maxInt(u32)) continue;
+            const id = try operations.request(s, req);
+            break :blk office.request(id).?;
+        };
         const tile = o.work.cell;
         const driving = try path(s, a, tile);
         assign(s, o, a, tile);
-        if (!driving) {
-            // Vehicle._process_ranger sends the crew by boat for isolated
-            // fences. They work beside inaccessible venues. Leave the truck
-            // parked rather than relocating it through walls.
-            d.phase = .working;
-            d.until = s.time.tick + @as(u64, if (req.task == .mend) 8 else 6) * HZ;
-            o.helped = true;
-        }
+        if (!driving) workOffRoad(s, a, o);
     }
 }
 
@@ -698,9 +782,30 @@ pub fn lostTargets(s: *Simulation) !void {
     while (i < s.ops.orders.items.len) {
         const o = &s.ops.orders.items[i];
         if ((ranger.animal(o.work.task) or o.work.task == .collect) and target(s, o) == null) {
-            try conclude(s, o.id, false);
+            try retireTarget(s, i);
         } else i += 1;
     }
+}
+
+// A repaired pen can enclose an animal in place. A death, removal, or
+// a repair already made by the player needs no second charge or timeout.
+fn retireTarget(s: *Simulation, i: usize) !void {
+    const o = &s.ops.orders.items[i];
+    if (o.work.task == .mend) return cancel(s, i);
+    if (o.work.task == .rescue) {
+        const h = o.work.subject.?;
+        if (o.helped and ranger.careReady(s, h) and ranger.exhibit(walk.cell(&park.world.get().map, s.population.?.registry.get(h).?)) != null)
+            return conclude(s, o.id, true);
+        return cancel(s, i);
+    }
+    try conclude(s, o.id, false);
+}
+
+fn onScene(s: *Simulation, o: *const Order) bool {
+    if (!o.helped or (o.work.task != .rescue and o.work.task != .mend)) return false;
+    const h = o.worker orelse return false;
+    const a = s.ops.find(h) orelse return false;
+    return !manual.active(s, h) and (a.duty.phase == .working or a.duty.phase == .delivering);
 }
 
 // Wait for the first dispatch pass. A walk-in, foot patrol or assigned
@@ -747,11 +852,19 @@ pub fn update(s: *Simulation) !void {
                 }
             }
         }
-        if (target(s, o) == null or (now >= o.deadline and (!o.urgent() or !o.helped))) {
+        if (target(s, o) == null) {
+            try retireTarget(s, i);
+            continue;
+        }
+        // Only the response clock pauses. A guard waiting for a breach
+        // to close may have to hand off to a fresh crew after a medevac.
+        if (onScene(s, o)) {
+            o.deadline +|= 1;
+        } else if (now >= o.deadline and (!o.urgent() or !o.helped)) {
             try conclude(s, o.id, false);
             continue;
         }
-        if (o.worker == null and (now == o.opened + 1 or now % HZ == 0)) try send(s, o);
+        if (o.work.task != .mend and o.worker == null and (now == o.opened + 1 or now % HZ == 0)) try send(s, o);
         i += 1;
     }
     if (now % HZ == 0) try rangers(s);
@@ -852,8 +965,9 @@ pub fn finishHere(s: *Simulation, a: *Actor, work: records.Assignment) !void {
     const own = if (o.worker) |h| h.eql(a.duty.person) else false;
     if (work.task == .settle and !try ranger.sleep(s, work.subject.?, o.id, true))
         return conclude(s, o.id, false);
+    const mended = s.ops.mended;
     try concludeAs(s, o.id, true, a.duty.person);
-    if (!own) a.duty.finished +|= 1;
+    if (!own and (work.task != .mend or s.ops.mended != mended)) a.duty.finished +|= 1;
 }
 
 // Take over a call from another crew without duplicating a patient, a

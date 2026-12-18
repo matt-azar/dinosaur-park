@@ -80,8 +80,9 @@ pub fn drive(s: *Simulation, a: *Actor) motor.Outcome {
 
 fn needsRouteAlert(d: *const records.Duty, status: motor.Outcome) bool {
     if (status != .blocked) return false; // Traffic timeouts retry automatically.
-    // dispatch.interrupted finishes a medical call on foot and parks
-    // empty crews that couldn't get back to the station on their own.
+    // dispatch.interrupted can finish treatment on foot or reach a
+    // breach by boat. Neither detour requires a player intervention.
+    if (d.post.role == .maintenance and d.job.task == .mend and d.job.order != 0 and d.phase == .outbound) return false;
     if (d.post.role == .medic and d.job.task == .medical and d.job.order != 0 and d.phase != .delivering) return false;
     if (d.phase != .returning or d.job.order != 0 or d.seats != 0) return true;
     return switch (d.post.role) {
@@ -100,6 +101,11 @@ test "route alerts distinguish failed work from on-foot treatment and empty retu
     };
     const expect = std.testing.expect;
     try expect(!needsRouteAlert(&d, .blocked));
+    d.post.role = .maintenance;
+    d.job.task = .mend;
+    try expect(!needsRouteAlert(&d, .blocked));
+    d.job.task = .repair;
+    try expect(needsRouteAlert(&d, .blocked));
     d.post.role = .ranger;
     d.job.task = .care;
     try expect(needsRouteAlert(&d, .blocked));
