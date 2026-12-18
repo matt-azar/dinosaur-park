@@ -195,7 +195,11 @@
     "src/world/weather.zig",
     "src/game/simulation/events.zig",
     "src/world/generation/terrain.zig",
-    "src/world/generation/forest.zig"
+    "src/world/generation/forest.zig",
+    "src/game/simulation/people_names.zig",
+    "src/world/island.zig",
+    "src/game/openings/showcase.zig",
+    "src/world/island_test.zig"
   ],
   "risk": "graphics",
   "next": "Resolve remaining individual comparisons including inspection layout, rescue journeys, and field and browser saves. Finish twelve integrated playthroughs, review and rerun.",
