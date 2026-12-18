@@ -25,6 +25,12 @@ Status: open
 - 956dc544 and a35917d8 correct storm presentation and overlapping finish flags. 36c21d1, f9b0f8bd, 21d2130 and 3bee989c cover garage returns, balloons, office games, nests on slopes and retry screens.
 - 8a9fd81d, 7d7b3bc4, 627f49ad and 2b35b218 cover admission decisions, suspension and yielding, campaign advice and hidden awards. c5d9a7d0 restores the walk through the viewing tunnel. 615b2a32 corrects the pursuit reload delay and ae7b4b06 checks the complete emergency response and pterosaur wing clearance.
 
+- e629cf5d preserves the knee or elbow bend when a steep slope compresses the limb. e4c15493 adds contact and wing checks to the art suite. e64807da smooths guard turns, improves body clearance and throws spray from the water or soil surface during a bath. b62a1f71 restores prey selection.
+- 00d44a2a and b428c8a6 address the axe hitting through trunks, the cabin placement veto at a carcass and harvested meat on reload. 9cbb13ce and 662fae25 exercise remapped controls and compact displays. 6aeaffb0 restores planting on a hillside, scattering and the ruler readout.
+- bedacb6f and 1565d149 restore adviser choices and shortcuts. efd29613 closes voices and pending thunder from the previous park on successful load. 77912590 and f3dca872 add a real mixer capture and paired construction evidence.
+
+- 1ee75fa0 lifts third-person cameras over the garage, keeps the helicopter gun and the visible camera pointed together and exercises a repair call that outlasts a blocked entrance. The new checks passed in a 68-check native run.
+
 ## Measured
 
 - The complete 0.3.1 runner passed 130 of 130 checks in 28 minutes 47 seconds with rotating seed 142731. These results establish the original behavior only.
@@ -51,6 +57,9 @@ Status: open
 - Both tunnel probes found 34 stations, eight wet segments and a 49.312 m walk. Checked the entrance, corridor, stairs, rail and view back into the tunnel in the renderer. The original Zig route had shown open terrain. The pursuit rifle now waits 76 ticks between shots. The earlier 63-tick delay was too short.
 - A truck met six visitors on the path. Measured over a metre of clearance and checked a detour and a genuine cutoff. All twenty wheel support checks were within 0.0001 m. After the shift change and two reloads, treatment, rider pickup, release, containment and fence repair finished without an expired order.
 - Checked the original version’s Effects switch with the fixed camera, moving flocks, a garden fountain and a bathing Ankylosaurus. Compared the 30 visible pieces of litter on a path with a cleaned copy at tick 2600. All 100 native checks in the research and history rerun at 2b35b218 passed.
+
+- The compressed Stegosaurus limb sweep had seven reversals before e629cf5d and none after. The expanded model checks passed 32/32. A fresh pack processed 307 models. The 21,600-tick Showcase rerun after e64807da observed 559,278 grounded animal samples with no sustained hold or fence entry. The worker comparisons agreed on 15402b6c8aa9.
+- Passed 114 adviser checks, 127 construction and 50 ruler checks and 110 paired mission and herd checks. In the desktop mixer a park death played the alert at tick 1201. The patrol kill at tick 16 and reserve kill at tick 16 played the hit without the park alert. The patrol also played the objective cue. The restaurant recording included Peter’s greeting at tick 1209. A stale thunder cue used to survive a session change for 1.087 seconds. That reset is covered by the native and web checks.
 
 ## Choices made
 
