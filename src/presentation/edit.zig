@@ -302,7 +302,9 @@ pub const Selection = struct {
                 a.z = if (vertical) first else @min(anchor.z, anchor.extent - lanes);
             }
         } else {
-            const area = b.sizing() == .area;
+            // A radius-zero bulldozer still clears a rectangular drag. Its
+            // wheel adjusts a circle, but a drag must reach both corners.
+            const area = b.sizing() == .area or b.extra == .bulldoze;
             const x = if (area or !vertical) @min(self.x, anchor.extent - a.width) else a.x;
             const z = if (area or vertical) @min(self.z, anchor.extent - a.depth) else a.z;
             a.width += @max(x, a.x) - @min(x, a.x);
@@ -871,6 +873,13 @@ test "paint radius follows the pointer along a clipped shoreline" {
     for (brushes, 0..) |b, index| {
         if (b.extra != .grass and b.extra != .bulldoze) continue;
         var editor = Editor{ .index = index };
+        if (b.extra == .bulldoze) {
+            const a = editor.selection(&map, .{ 98.5, 0, 60.5 });
+            const z = editor.selection(&map, .{ 156.5, 0, 102.5 });
+            const cleared = z.withDrag(a).action();
+            try t.expect(cleared.x == 49 and cleared.z == 30 and cleared.width == 30 and cleared.depth == 22);
+            try t.expectEqualDeep(cleared, a.withDrag(z).action());
+        }
         editor.adjust(4);
         const selected = editor.selection(&map, .{ 0.5, 0, 255 });
         const a = selected.action();

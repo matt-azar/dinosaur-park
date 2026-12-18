@@ -121,6 +121,9 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     for ([_]Cell{ .{ 44, 5 }, .{ 83, 5 }, .{ 44, 53 }, .{ 83, 53 } }) |corner| try stroke(s, .{ 64, 10 }, corner);
     try choose(s, palette.extraChoice(.bulldoze));
     try stroke(s, .{ 49, 30 }, .{ 78, 51 });
+    for (30..52) |z| for (49..79) |x| {
+        if (park.world.get().map.treeAt(@intCast(x), @intCast(z)) != 0) return error.IncompleteClear;
+    };
     try choose(s, palette.findTool(.path));
     for ([_][4]u16{ .{ 64, 12, 64, 27 }, .{ 49, 28, 78, 28 }, .{ 54, 12, 63, 12 }, .{ 58, 16, 58, 17 }, .{ 49, 18, 77, 27 }, .{ 49, 19, 49, 27 }, .{ 65, 13, 67, 13 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
     try choose(s, palette.findTool(.fence));
