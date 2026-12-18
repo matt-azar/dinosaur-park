@@ -68,7 +68,8 @@ echo "PASS two independent model builds matched ($(wc -l < "$work/list") files)"
 PARK_TEST_MODELS="$work/a.dp" zig test -O ReleaseSafe --cache-dir "${PARK_BUILD_DIR:-$work}/cache" --dep content --dep park \
     -Mroot=src/model_test.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig \
     --test-filter 'model_test.' --test-filter 'viewer.' --test-filter 'building_visual.' \
-    --test-filter 'wild_skin.' --test-filter 'resource_test.' --test-filter 'pack.'
+    --test-filter 'wild_skin.' --test-filter 'wild_wings.' --test-filter 'dino_rig_test.' \
+    --test-filter 'resource_test.' --test-filter 'pack.'
 
 if [[ -n $demo ]]; then
     # Deliberately damage only the second disposable build. Repack with a
