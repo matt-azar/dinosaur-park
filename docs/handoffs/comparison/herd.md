@@ -76,6 +76,18 @@ Five `herd UI` tests render the actual controls using a disposable park session.
 
 The `herd life` tests also read rendered labels for 17 breeding states and ask Dave about the same changing exhibits. The original mate search uses a sphere. A male 44 m away and 10 m up no longer qualifies. He does at the same elevation, until the horizontal gap reaches 45 m. The revised welfare readout uses the same thresholds as scoring, including the distinction between lacking the minimum pool and preferring a larger one. The initial suite with `research-story Dave` passed 87 checks.
 
+### Opening and reading a reserve
+
+The original skips modal dialogs on its headless driver. The software run below uses Xvfb to press both original welcome buttons while the clock is paused. The Zig `herd reserve:` checks use the live welcome and report controls, including their scrolled positions. Both games held tick zero until the choice. An empty start had no animals. Normal stocking on seed 987 had the same counts for males and females of all 14 species. The heaviest founder was #29 at 44.0 t. Oldest was #27 at 15 days in Godot and #32 at 12.37 days in Zig.
+
+| Opening at 192 cells | Animals | Nearest other centre in metres, minimum / median / p90 / maximum | Animals sharing centres |
+| --- | ---: | --- | ---: |
+| Original normal | 130 | 0 / 2.83 / 7.21 / 16.12 | 6 |
+| Zig normal | 130 | 2 / 4 / 6.32 / 12 | 0 |
+| Zig full | 1,500 | 2 / 2 / 4 / 10 | 0 |
+
+Both reports closed eight days with controlled births and deaths. The last day showed eight births and two deaths. The hunter had eight kills and the family had three living descendants. The rolling report retained seven goat kills by Deinonychus. Each of the four individual buttons selected its subject, both default graph lines could be turned off and the Edmontosaurus series could be turned on. Zig also saved and reopened the report at dusk. The heaviest label now uses one decimal place in tonnes from 1,000 kg.
+
 ### Reserve population after 24 whole days
 
 The original runs and the standalone comparison used a 192-cell island and the same island and simulation seed. A Zig census at day 25 with 24 history entries corresponds to Godot’s day 24. Each tuple gives grazers, carnivores and livestock.
@@ -99,6 +111,7 @@ Use `python3 tools/comparison/probe.py tools/comparison/herd_traffic.zig "$out/l
 Use the isolated profile and Zig 0.17.1 from the [testing guide](../../testing-flags.md). The standalone probe accepts a fresh output path for the recipe and an empty directory for optional first-occurrence scenes. The second form accepts either an isolated save or a reserve stocking choice. The seed applies to fresh reserves.
 
 ```sh
+python3 tools/comparison/reference.py "$reference" --software --probe tools/comparison/herd_island.gd --marker 'ISLAND PROBE PASS' --timeout 150 -- --reserve --seed=987 --rng=987 --cells=192 --brushtest --speed=0 --simtest=40
 python3 tools/comparison/reference.py "$reference" --probe tools/comparison/herd.gd --marker 'HERD PROBE PASS' -- --brushtest --demo --speed=0 --simtest=14
 python3 tools/comparison/reference.py "$reference" --probe tools/comparison/herd_stock.gd --marker 'STOCK PROBE PASS' -- --brushtest --demo --speed=0 --simtest=14
 zig test -j3 -lc -lSDL3 src/ui/clay/layout.c --dep content --dep park --dep sdl -Mroot=src/unit.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig -Msdl=src/web/sdl.zig --test-filter 'herd routine' --test-filter 'herd habitat' --test-filter 'herd life' --test-filter 'game.dinosaurs'
@@ -109,6 +122,9 @@ mkdir "$out/scenes"
 "$out/herd" "$out/scenes/turn.save" 21599 3
 "$out/herd" empty 900 1 987
 "$out/herd" full 450 1 987
+for choice in empty normal full; do
+  "$out/herd" "$choice" 0 1 987
+done
 for seed in 987 718 12345
 do
   mkdir "$out/reserve-$seed"

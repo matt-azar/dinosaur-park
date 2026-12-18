@@ -183,6 +183,45 @@ const Totals = struct {
     }
 };
 
+// Only for a zero-tick opening probe. Count every pair once, including
+// different species and animals sharing the same starting cell.
+fn spacing(s: *Simulation) void {
+    const cap = @import("content").rules.ceiling;
+    const k = s.population.?.herd.kernel;
+    var centers: [cap][2]f64 = undefined;
+    var n: usize = 0;
+    for (k.d_live, 0..) |present, i| {
+        if (present == 0) continue;
+        const d = k.dinoRow(i);
+        if (d.has(sp.DEAD | sp.GONE | sp.CARRIED)) continue;
+        centers[n] = .{ d.x, d.z };
+        n += 1;
+    }
+    for (k.s_live, 0..) |present, i| {
+        if (present == 0) continue;
+        const a = k.stockRow(i);
+        if (a.has(park.animals.SF.SF_DEAD | park.animals.SF.SF_GONE)) continue;
+        centers[n] = .{ a.x, a.z };
+        n += 1;
+    }
+    if (n < 2) return;
+    var gap: [cap]f64 = @splat(std.math.inf(f64));
+    for (centers[0..n], 0..) |p, i| {
+        for (centers[0..i], 0..) |q, j| {
+            const dx = p[0] - q[0];
+            const dz = p[1] - q[1];
+            const r = dx * dx + dz * dz;
+            gap[i] = @min(gap[i], r);
+            gap[j] = @min(gap[j], r);
+        }
+    }
+    std.mem.sort(f64, gap[0..n], {}, std.sort.asc(f64));
+    out("ISLAND count={d} nearest metres min/50/90/max={d:.2}/{d:.2}/{d:.2}/{d:.2} coincident={d}\n", .{ n, @sqrt(gap[0]), @sqrt(gap[n / 2]), @sqrt(gap[n * 9 / 10]), @sqrt(gap[n - 1]), std.mem.countScalar(f64, gap[0..n], 0) });
+    for (reserve.notables(s)) |entry| if (entry) |who| {
+        out("ISLAND {s} #{d} value={d:.2}\n", .{ @tagName(who.honor), who.number, who.value });
+    };
+}
+
 fn report(s: *Simulation) void {
     const c = reserve.census(s);
     const b = &s.population.?.herd;
@@ -349,6 +388,7 @@ pub fn main(init: std.process.Init) !void {
     const cycle = if (s.isReserve()) reserve.dayTicks(&s) else @import("src/game/economy/economy.zig").dayTicks(s.catalog.?.data());
     out("START seed={d} cycle={d} tick={d} threads={d}\n", .{ input.seed, cycle, input.tick, workers });
     report(&s);
+    if (stock != null and count == 0) spacing(&s);
     if (focus) |id| trace(&s, id);
     var totals = Totals{};
     const memory = try alloc.alloc(Intent, @import("src/game/dinosaurs/dinos.zig").max_slots);

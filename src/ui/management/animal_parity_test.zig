@@ -21,7 +21,7 @@ const Mesh = @import("../../presentation/rendering/mesh.zig").Mesh;
 const files = @import("filing.zig");
 const wild = @import("../../game/wildlife/wildlife.zig");
 
-fn open(tmp: *t.TmpDir, session: *Session) !*Scene {
+pub fn open(tmp: *t.TmpDir, session: *Session) !*Scene {
     const store = Store{ .io = t.io, .dir = tmp.dir, .alloc = t.allocator };
     const scene = try fixture.open(store, session, null);
     scene.width = 1280;
@@ -32,7 +32,7 @@ fn open(tmp: *t.TmpDir, session: *Session) !*Scene {
     return scene;
 }
 
-fn canvas(scene: *Scene) hud.Canvas {
+pub fn canvas(scene: *Scene) hud.Canvas {
     scene.ui.used = 0;
     scene.ui.mouse = .{ -1, -1 };
     scene.mesh.clear();
@@ -69,7 +69,7 @@ fn click(scene: *Scene, action: animal.Action) !void {
     try press(scene, button(scene, action) orelse return error.MissingAnimalControl);
 }
 
-fn press(scene: *Scene, hit: hud.Hit) !void {
+pub fn press(scene: *Scene, hit: hud.Hit) !void {
     const r = hit.rect;
     try expect(r.x >= 0 and r.y >= 0 and r.x + r.w <= @as(f32, @floatFromInt(scene.width)) and r.y + r.h <= @as(f32, @floatFromInt(scene.height)));
     scene.ui.mouse = .{ r.x + 0.5 * r.w, r.y + 0.5 * r.h };
@@ -94,7 +94,7 @@ fn name(scene: *Scene, h: Handle, text: []const u8) !void {
     try inspect(scene, h);
 }
 
-fn checkpoint(scene: *Scene) !void {
+pub fn checkpoint(scene: *Scene) !void {
     try files.save(scene, .quick, null, "");
     try files.quickLoad(scene);
     try files.quickLoad(scene);

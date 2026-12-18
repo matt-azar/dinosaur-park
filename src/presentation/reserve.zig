@@ -268,7 +268,11 @@ fn animals(body: *Body, s: *const Simulation, summary: *const reserve.Census, no
             .hunter => if (who.value == 1) "kill" else "kills",
             .family => if (who.value == 1) "living descendant" else "living descendants",
         };
-        try dev.line(c, honor[2].x, honor[2].y + 9, honor[2].w, try print(&buf, "{d:.0} {s}", .{ who.value, unit }), 12, dev.ink);
+        const detail = if (who.honor == .heaviest and who.value >= 1000)
+            try print(&buf, "{d:.1} t", .{who.value / 1000})
+        else
+            try print(&buf, "{d:.0} {s}", .{ who.value, unit });
+        try dev.line(c, honor[2].x, honor[2].y + 9, honor[2].w, detail, 12, dev.ink);
     };
     body.y += 25;
     if (body.visible(body.y, 30)) {
@@ -458,4 +462,8 @@ fn chart(body: *Body, s: *const Simulation) !void {
         try c.text(tx, baseline, text, 10, colorOf(i));
         tx += len + 16;
     }
+}
+
+test {
+    _ = @import("../ui/management/reserve_parity_test.zig");
 }
