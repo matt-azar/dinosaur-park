@@ -60,6 +60,8 @@ const File = struct {
     clutter: u8 = 1,
     view_range: u8 = 1,
     surface: u8 = 1,
+    water: u8 = 1,
+    effects: bool = true,
     night: u8 = 1,
     first: bool = false,
     audio: @import("../../presentation/audio/sound.zig").Settings = .{},
@@ -72,10 +74,11 @@ const File = struct {
 
 // The version and both binding formats need explicit migration logic.
 const settings = [_][]const u8{
-    "scale",   "minimap", "autosave",     "labels",      "island_size",
-    "quality", "custom",  "render_scale", "msaa",        "glow",
-    "shadow",  "clutter", "view_range",   "surface",     "night",
-    "first",   "audio",   "dist_unit",    "height_unit", "stats",
+    "scale",       "minimap", "autosave",     "labels",  "island_size",
+    "quality",     "custom",  "render_scale", "msaa",    "glow",
+    "shadow",      "clutter", "view_range",   "surface", "night",
+    "water",       "effects", "first",        "audio",   "dist_unit",
+    "height_unit", "stats",
 };
 comptime {
     const special = [_][]const u8{ "version", "bindings", "shortcuts" };
@@ -107,6 +110,8 @@ pub const Preferences = struct {
     clutter: u8 = 1,
     view_range: u8 = 1,
     surface: u8 = 1,
+    water: u8 = 1,
+    effects: bool = true,
     night: u8 = 1,
     first: bool = false,
     audio: @import("../../presentation/audio/sound.zig").Settings = .{},
@@ -138,11 +143,27 @@ pub const Preferences = struct {
         self.clutter = index;
         self.view_range = index;
         self.surface = index;
+        self.water = index;
+        self.effects = index != 0;
+    }
+
+    /// Model detail uniquely identifies the only preset that can match.
+    /// Changing an option back clears Custom without resetting other choices.
+    pub fn rematch(self: *Preferences) void {
+        var candidate = Preferences{};
+        candidate.preset(self.quality);
+        inline for (.{ "render_scale", "msaa", "glow", "shadow", "clutter", "view_range", "surface", "water", "effects" }) |name| {
+            if (@field(self, name) != @field(candidate, name)) {
+                self.custom = true;
+                return;
+            }
+        }
+        self.custom = false;
     }
 
     fn validate(self: *const Preferences) !void {
         if (!self.audio.valid()) return error.InvalidVolume;
-        if (@max(self.quality, self.shadow, self.clutter, self.view_range, self.surface, self.night) >= presets.len)
+        if (@max(self.quality, self.shadow, self.clutter, self.view_range, self.surface, self.water, self.night) >= presets.len)
             return error.InvalidQuality;
         if (self.render_scale > 3 or self.msaa > 2) return error.InvalidQuality;
         switch (self.island_size) {
@@ -178,7 +199,7 @@ pub const Preferences = struct {
         var scratch: [32768]u8 = undefined;
         var allocator = std.heap.FixedBufferAllocator.init(&scratch);
         const file = try std.json.parseFromSliceLeaky(File, allocator.allocator(), src, .{});
-        if (file.version != 1 and file.version != 2) return error.UnknownPreferencesVersion;
+        if (file.version < 1 or file.version > 3) return error.UnknownPreferencesVersion;
         var result: Preferences = .{};
         inline for (settings) |name| @field(result, name) = @field(file, name);
         if (file.version == 1) {
@@ -192,9 +213,18 @@ pub const Preferences = struct {
                 result.shortcuts.entries[i] = entry.keys;
             }
         }
+        if (file.version < 3) {
+            // The old Grass and water control set both shader levels.
+            result.water = result.surface;
+            result.effects = result.quality != 0;
+        }
         try result.validate();
-        // Profiles saved before individual controls stored only quality.
-        if (!result.custom) result.preset(result.quality);
+        if (result.custom) {
+            result.rematch();
+        } else {
+            // Profiles saved before individual controls stored only quality.
+            result.preset(result.quality);
+        }
         return result;
     }
 
@@ -209,7 +239,7 @@ pub const Preferences = struct {
         }
         var bytes: [max_bytes]u8 = undefined;
         var out: std.Io.Writer = .fixed(&bytes);
-        var record = std.mem.zeroInit(File, .{ .version = 2, .shortcuts = changed[0..n] });
+        var record = std.mem.zeroInit(File, .{ .version = 3, .shortcuts = changed[0..n] });
         inline for (settings) |name| @field(record, name) = @field(self, name);
         try std.json.Stringify.value(record, .{}, &out);
         var file = try dir.createFileAtomic(io, filename, .{ .replace = true });
@@ -293,6 +323,7 @@ test "older presets populate detail controls and custom graphics survive restart
         .clutter = 2,
         .view_range = 2,
         .surface = 2,
+        .water = 2,
         .stats = true,
         .labels = true,
     }, p);
@@ -345,7 +376,7 @@ test "a known gaming GPU gets High once and always respects a saved preset" {
     try t.expectEqualDeep(p, try Preferences.loadForDevice(t.io, tmp.dir, gpu));
 }
 
-test "version two keeps its original JSON and rejects duplicate shortcuts" {
+test "version two migrates only graphics and rejects duplicate shortcuts" {
     const t = std.testing;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -356,10 +387,16 @@ test "version two keeps its original JSON and rejects duplicate shortcuts" {
     try tmp.dir.writeFile(t.io, .{ .sub_path = filename, .data = original });
     const p = try Preferences.loadForDevice(t.io, tmp.dir, "GeForce RTX");
     try t.expect(p.custom and p.audio.vol_music == 25 and p.view_range == 3);
+    try t.expectEqual(p.surface, p.water);
+    try t.expect(!p.effects);
     try t.expect(p.dist_unit == .yards and p.height_unit == .feet);
     try p.save(t.io, tmp.dir);
     var bytes: [max_bytes]u8 = undefined;
-    try t.expectEqualStrings(original, try tmp.dir.readFile(t.io, filename, &bytes));
+    const expected = try std.mem.replaceOwned(u8, t.allocator, original, "\"surface\":2,", "\"surface\":2,\"water\":2,\"effects\":false,");
+    defer t.allocator.free(expected);
+    expected["{\"version\":".len] = '3';
+    try t.expectEqualStrings(expected, try tmp.dir.readFile(t.io, filename, &bytes));
+    try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
     try tmp.dir.writeFile(t.io, .{
         .sub_path = filename,
         .data =
@@ -367,4 +404,64 @@ test "version two keeps its original JSON and rejects duplicate shortcuts" {
         ,
     });
     try t.expectError(error.DuplicateAction, Preferences.load(t.io, tmp.dir));
+}
+
+test "water and effects are independent and reverting one choice rematches every preset" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    for (0..presets.len) |index| {
+        var p = Preferences{};
+        p.preset(@intCast(index));
+        const target = p;
+        p.night = 3;
+        p.stats = true;
+        p.water = if (index == 0) 3 else 0;
+        p.rematch();
+        try t.expect(p.custom and p.effects == target.effects and p.surface == target.surface);
+        p.effects = !p.effects;
+        p.water = target.water;
+        p.rematch();
+        try t.expect(p.custom and p.shadow == target.shadow and p.clutter == target.clutter);
+        try p.save(t.io, tmp.dir);
+        try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+        p.effects = target.effects;
+        p.shadow = if (index == 0) 1 else 0;
+        p.rematch();
+        try t.expect(p.custom);
+        p.shadow = target.shadow;
+        p.rematch();
+        try t.expect(!p.custom and p.night == 3 and p.stats);
+        try p.save(t.io, tmp.dir);
+        try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
+        p.water = 4;
+        try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
+    }
+}
+
+test "rebinding use, walk, stats and quick save survives reopening and dispatches in the field" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    var p = Preferences{};
+    const scan = 1 << 30;
+    const remap = [_]struct { keys.Id, u32, []const u8 }{
+        .{ .use, scan + 63, "F6" },
+        .{ .walk_mode, scan + 64, "F7" },
+        .{ .stats, scan + 65, "F8" },
+        .{ .quick_save, scan + 67, "F10" },
+    };
+    for (remap) |entry| try p.shortcuts.bind(entry[0], entry[1]);
+    try p.save(t.io, tmp.dir);
+    const restored = try Preferences.load(t.io, tmp.dir);
+    const original = Preferences{};
+    for (remap) |entry| {
+        const id = entry[0];
+        try t.expectEqualStrings(entry[2], restored.label(id));
+        const code = original.shortcuts.entries[@backingInt(id)][0];
+        try t.expectEqual(code, restored.shortcuts.codeFor(.walking, entry[1], false));
+        try t.expect(!restored.shortcuts.hit(id, code));
+    }
+    var buf: [96]u8 = undefined;
+    try t.expectEqualStrings("F6   Talk to Maria Diaz", restored.useHint(&buf, "F   Talk to Maria Diaz"));
 }

@@ -56,14 +56,15 @@ const scales = [_]f32{ 0.85, 1, 1.15, 1.3 };
 
 const Options = struct {
     c: Canvas,
-    rows: [10]Rect = undefined,
+    rows: [12]Rect = undefined,
     index: usize = 0,
     open: ?struct { box: Rect, key: Choice, names: []const Text, selected: usize } = null,
 
     fn init(c: Canvas, body: frame.Body) Options {
         var result = Options{ .c = c };
-        const heights: [10]f32 = @splat(30);
-        clay.column(body.rect(), 10, &heights, &result.rows);
+        const count: usize = if (c.ui.menu == .graphics) result.rows.len else 10;
+        const heights: [result.rows.len]f32 = @splat(30);
+        clay.column(body.rect(), if (count == 12) 7 else 10, heights[0..count], result.rows[0..count]);
         return result;
     }
 
@@ -104,7 +105,7 @@ const Options = struct {
         for (p.names, rows[0..p.names.len], 0..) |name, box, i| {
             const active = i == p.selected;
             const toggle_only = switch (p.key) {
-                .autosave, .labels, .minimap, .glow, .stats, .mute, .music, .manager_voice, .guest_remarks => true,
+                .autosave, .labels, .minimap, .glow, .effects, .stats, .mute, .music, .manager_voice, .guest_remarks => true,
                 else => false,
             };
             const a: hud.Action = if (active and (toggle_only or (p.key == .quality and i == 4))) .{ .menu_action = .cancel } else optionAction(p.key, @intCast(i));
@@ -120,8 +121,8 @@ fn optionAction(key: Choice, i: u8) hud.Action {
         .scale => .{ .scale = scales[i] },
         .dist_unit => .{ .dist_unit = @fromBackingInt(@intCast(i)) },
         .height_unit => .{ .height_unit = @fromBackingInt(@intCast(i)) },
-        inline .quality, .view_range, .model_detail, .shadow, .clutter, .surface, .night, .msaa, .render_scale => |tag| @unionInit(hud.Action, @tagName(tag), i),
-        inline .autosave, .labels, .minimap, .glow, .stats => |tag| @unionInit(hud.Action, @tagName(tag), {}),
+        inline .quality, .view_range, .model_detail, .shadow, .clutter, .surface, .water, .night, .msaa, .render_scale => |tag| @unionInit(hud.Action, @tagName(tag), i),
+        inline .autosave, .labels, .minimap, .glow, .effects, .stats => |tag| @unionInit(hud.Action, @tagName(tag), {}),
         inline .mute, .music, .manager_voice, .guest_remarks => |tag| .{ .sound = @field(@FieldType(hud.Action, "sound"), @tagName(tag)) },
         .licenses => unreachable,
     };
@@ -190,7 +191,9 @@ fn graphics(o: *Options) !void {
     try o.row("Model detail", .model_detail, &.{ "Low", "Medium", "High", "Very high" }, p.quality);
     try o.row("Shadows", .shadow, &.{ "Off", "Low", "Medium", "High" }, p.shadow);
     try o.row("Ground detail (grass, flowers)", .clutter, &.{ "Off", "Low", "Medium", "Dense" }, p.clutter);
-    try o.row("Grass and water", .surface, &prefs.presets, p.surface);
+    try o.row("Surface detail", .surface, &prefs.presets, p.surface);
+    try o.row("Water", .water, &prefs.presets, p.water);
+    try o.toggle("Effects (dust, birds, cloud shadows)", .effects, p.effects);
     try o.toggle("Glow", .glow, p.glow);
     try o.row("Nights in a reserve", .night, &.{ "Dark", "Moonlit", "Bright", "Very bright" }, p.night);
     try o.row("Anti-aliasing", .msaa, &.{ "Off", "2x", "4x" }, p.msaa);
@@ -203,7 +206,8 @@ fn settings(o: *Options) !void {
     try o.row("Interface size", .scale, &.{ "Small", "Normal", "Large", "Larger" }, selected);
     try o.row("Distances", .dist_unit, &.{ "Meters", "Yards", "Feet" }, @backingInt(p.dist_unit));
     try o.row("Elevations", .height_unit, &.{ "Meters", "Feet" }, @backingInt(p.height_unit));
-    try o.row("Frame rate (F3)", .stats, &.{ "Hidden", "Shown" }, @intFromBool(p.stats));
+    var caption: [64]u8 = undefined;
+    try o.row(try print(&caption, "Frame statistics ({s})", .{p.label(.stats)}), .stats, &.{ "Hidden", "Shown" }, @intFromBool(p.stats));
     try o.row("Management dock", .labels, &.{ "Icons", "Icons and names" }, @intFromBool(p.labels));
     try o.toggle("Show minimap", .minimap, p.minimap);
 }
@@ -328,7 +332,7 @@ fn sandbox(c: Canvas, w: *const Sim, b: frame.Body) !void {
 }
 pub fn choiceFor(a: @import("../hud/hud.zig").Action) ?@import("menu_frame.zig").Choice {
     return switch (a) {
-        inline .quality, .render_scale, .msaa, .model_detail, .shadow, .clutter, .view_range, .surface, .night, .glow, .scale, .stats, .labels, .minimap, .autosave, .dist_unit, .height_unit => |_, tag| @field(Choice, @tagName(tag)),
+        inline .quality, .render_scale, .msaa, .model_detail, .shadow, .clutter, .view_range, .surface, .water, .night, .glow, .effects, .scale, .stats, .labels, .minimap, .autosave, .dist_unit, .height_unit => |_, tag| @field(Choice, @tagName(tag)),
         .sound => |key| switch (key) {
             inline else => |tag| @field(Choice, @tagName(tag)),
         },

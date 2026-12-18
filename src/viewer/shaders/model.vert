@@ -27,6 +27,7 @@ layout(std140, set = 1, binding = 0) uniform Camera {
     vec4 sunlight;
     vec4 graphics;
     vec4 weather;
+    vec4 environment;
 } camera;
 layout(std140, set = 1, binding = 1) uniform Draw {
     uint start;
@@ -166,11 +167,13 @@ layout(location = 10) flat out float warmth;
 layout(location = 11) flat out vec4 climate;
 
 layout(location = 12) flat out float eyeHeight;
+layout(location = 14) flat out float effects;
 layout(location = 13) out vec4 field;
 
 void main() {
     eyeHeight = camera.eye_start.y;
     climate = camera.weather;
+    effects = camera.environment.y;
     solar = camera.sunlight;
     warmth = camera.details.w;
     Placed item = items[drawInfo.start + gl_InstanceIndex];

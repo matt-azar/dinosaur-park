@@ -25,6 +25,7 @@ layout(location = 11) flat in vec4 climate;
 #include "sky.glsl"
 #include "surfaces.glsl"
 
+layout(location = 14) flat in float effects;
 layout(location = 13) in vec4 field;
 layout(location = 0) in vec3 toEye;
 layout(location = 1) in vec3 worldNormal;
@@ -195,7 +196,7 @@ void main() {
     if (exterior) {
         bounce = hemisphere(n);
         key = sunlight()*facing*exposure;
-        passing = cloudShade(field.xy,field.z,quality);
+        passing = cloudShade(field.xy,field.z,effects);
         if (kind == 3u && dye.g > max(dye.r,dye.b)+0.01) {
             // Hold the crown together even when two intersecting sprays
             // face opposite ways. Let low branches keep their cool shade.

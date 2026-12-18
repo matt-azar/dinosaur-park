@@ -87,6 +87,8 @@ pub fn tint(rgb: u32, factor: f32) u32 {
 }
 
 pub const Mesh = struct {
+    // Optional outdoor details on the dynamic mesh. Keep gameplay markers.
+    effects: bool = true,
     terrain_cache: ?*@import("../terrain.zig").Cache = null,
     vertices: std.ArrayList(Vertex) = .empty,
     allocator: std.mem.Allocator,

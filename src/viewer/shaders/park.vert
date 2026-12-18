@@ -10,6 +10,7 @@ layout(set = 1, binding = 0, std140) uniform Camera {
     vec4 sunlight;
     vec4 graphics;
     vec4 weather;
+    vec4 environment;
 } camera;
 
 layout(location = 0) in vec3 position;
@@ -35,6 +36,7 @@ layout(location = 10) out vec3 surfaceNormal;
 layout(location = 11) out float worn;
 
 layout(location = 12) flat out float eyeHeight;
+layout(location = 14) flat out float effects;
 layout(location = 13) out vec4 land; // height above water, dryness, road neighbors, cell size
 
 void main() {
@@ -42,6 +44,7 @@ void main() {
     surfaceNormal = normal;
     worn = 0.0;
     climate = camera.weather;
+    effects = camera.environment.y;
     solar = camera.sunlight;
     warmth = camera.details.w;
     worldXZ = position.xz;
@@ -85,6 +88,7 @@ void main() {
     }
     if (color.a == -7.0 || color.a == -8.0 || color.a == -11.0 || color.a == -12.0) material.x = color.a;
     if (color.a == -2.0) {
+        material.z = camera.environment.x;
         // Camera rows are scaled right, scaled up and unit forward.
         mat4 rows = transpose(camera.mvp);
         vec3 x = rows[0].xyz, y = rows[1].xyz;
@@ -153,6 +157,7 @@ void main() {
         paint = normal.z > 1.5 ? vec3(0.42,0.02,0.02) : vec3(0.08,0.06,0.04);
     } else if (color.a == -3.0) {
         material.x = -3.0;
+        material.z = camera.environment.x;
         land.w = camera.details.z;
     } else if (!hud && dot(surfaceNormal, surfaceNormal) > 0.0) {
         if (eyeHeight <= -60.0) {

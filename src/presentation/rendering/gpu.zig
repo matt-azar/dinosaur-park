@@ -555,9 +555,9 @@ const Desktop = struct {
         try self.moving.upload(self.device, cmd, moving);
         var mode: ScenePass = .park;
         if (self.models) |batch| {
-            // Custom can change surface or shadows without resizing. The
+            // Custom can change detail or shadows without resizing. The
             // specialized pipeline is single-sample and survives MSAA changes.
-            const low = settings.surface == 0 and settings.shadow == 0 and frame.view.samples == single;
+            const low = settings.surface == 0 and settings.water == 0 and !settings.effects and settings.shadow == 0 and frame.view.samples == single;
             mode = if (low) .low_ground else .ground;
             const slot = if (low) &self.low_ground else &self.ground;
             if (slot.* == null) slot.* = try makePipeline(self.device, self.color_format, self.depth_format, mode, frame.view.samples);

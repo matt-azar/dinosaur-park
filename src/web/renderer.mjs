@@ -8,7 +8,7 @@ export function renderer(canvas, files, shaders) {
     hudAtlas: 0, albedoTex: 0, detailTex: 1, ormTex: 2, shadowMap: 3,
     placementBytes: 4, poseBytes: 5, pastureTex: 6, scene: 7, landTex: 8, shoreTex: 9,
   }
-  const sizes = { Camera: 160, Lamps: 288, Pasture: 16, Material: 32, Sun: 80, Draw: 16, Options: 16 }
+  const sizes = { Camera: 176, Lamps: 288, Pasture: 16, Material: 32, Sun: 80, Draw: 16, Options: 16 }
   const blocks = Object.keys(sizes)
   const buffers = {}
   blocks.forEach((name, slot) => {
@@ -201,7 +201,7 @@ export function renderer(canvas, files, shaders) {
     if (rows) gl.texSubImage2D(target, 0, 0, 0, 1024, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, words)
     if (last) gl.texSubImage2D(target, 0, 0, rows, last, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, words, rows * 4096)
   }
-  const camera = new Float32Array(40)
+  const camera = new Float32Array(sizes.Camera / Float32Array.BYTES_PER_ELEMENT)
   const draw = new Uint32Array(4), time = new Float32Array(draw.buffer)
   const turf = new Float32Array(4)
   let started = false, ground = false, withModels = false
@@ -259,9 +259,9 @@ export function renderer(canvas, files, shaders) {
     },
     startFrame(ptr, grazing, msaa, scale, glow) {
       configure(scale, msaa, glow)
-      camera.set(new Float32Array(files.memory.buffer, ptr, 40))
+      camera.set(new Float32Array(files.memory.buffer, ptr, camera.length))
       write('Camera', camera)
-      write('Lamps', files.array(ptr + 160, 288))
+      write('Lamps', files.array(ptr + sizes.Camera, sizes.Lamps))
       turf[0] = grazing
       write('Pasture', turf)
       gl.enable(gl.DEPTH_TEST)

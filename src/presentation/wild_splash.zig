@@ -108,6 +108,7 @@ fn fountain(mesh: *Mesh, frame: Frame, eye: Vec, grand: bool, seconds: f64, seed
 }
 
 pub fn outdoor(mesh: *Mesh, s: *const Sim, eye: Vec) !void {
+    if (!mesh.effects) return;
     const alpha = s.time.alpha();
     const seconds = (@as(f64, @floatFromInt(s.time.tick)) + alpha) * clock.TICK;
     try ownerWake(mesh, &s.owner, alpha, seconds);
@@ -188,6 +189,7 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
     const state = ai.state(d);
     const last = w.water.catch_tick;
     const caught = w.water.catch_kg > 0 and last <= s.time.tick and s.time.tick - last < 18;
+    if (!mesh.effects and !caught) return;
     if (!caught and state != .drink and state != .spar and state != .wallow and !@import("../game/wildlife/wild_water.zig").moving(d)) return;
     if (d.has(park.spatial.DEAD | park.spatial.CARRIED)) return;
     const m = &park.world.get().map;
@@ -206,7 +208,7 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
             const pt = m.cellCenter(@rem(cell, m.n), @divTrunc(cell, m.n));
             break :blk Vec{ f(pt.x), f(pt.y), f(pt.z) };
         } else jaw;
-        try spray(mesh, pos, age, size * @as(f32, if (wet) 1 else 0.6), false);
+        if (mesh.effects) try spray(mesh, pos, age, size * @as(f32, if (wet) 1 else 0.6), false);
         if (age < 1.1) try fish(mesh, jaw, yaw, size, age);
         return;
     }

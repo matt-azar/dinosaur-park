@@ -18,7 +18,7 @@ pub const Lights = extern struct {
     padding: [2]u32 = @splat(0),
 };
 
-/// The vertex prefix matches six vec4s after a column-major mat4.
+/// The vertex prefix matches seven vec4s after a column-major mat4.
 /// SDL clip space has +Y up and depth 0..1.
 pub const Camera = extern struct {
     mvp: [16]f32,
@@ -34,6 +34,8 @@ pub const Camera = extern struct {
     graphics: [4]f32 = @splat(1),
     // Cloud cover, rain intensity, grass dryness and sunlight lost to cloud.
     weather: [4]f32 = @splat(0),
+    // Water detail, optional effects, wind and lightning.
+    environment: [4]f32 = .{ 1, 1, 0, 0 },
     lights: Lights = .{},
 };
 
@@ -52,7 +54,7 @@ pub fn checkBlock(comptime T: type, comptime size: usize, comptime fields: anyty
 comptime {
     // Camera.eye_start and sky_end each combine a vec3 and a scalar.
     // The Lamps block begins immediately after the vertex uniform prefix.
-    checkBlock(Camera, 448, .{
+    checkBlock(Camera, 464, .{
         .{ "mvp", [16]f32, 0 },
         .{ "eye", [3]f32, 64 },
         .{ "fog_start", f32, 76 },
@@ -62,7 +64,8 @@ comptime {
         .{ "sunlight", [4]f32, 112 },
         .{ "graphics", [4]f32, 128 },
         .{ "weather", [4]f32, 144 },
-        .{ "lights", Lights, 160 },
+        .{ "environment", [4]f32, 160 },
+        .{ "lights", Lights, 176 },
     });
     checkBlock(Lights, 288, .{
         .{ "sources", [8][4]f32, 0 },

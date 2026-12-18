@@ -81,6 +81,9 @@ pub const Shot = struct {
 pub const View = struct {
     shot: Shot,
     quality: u8,
+    water: ?u8 = null,
+    surface: ?u8 = null,
+    effects: ?bool = null,
     /// Advance the simulation, carrying pose history from the prior frame.
     advance_ticks: u8,
 };
@@ -95,6 +98,9 @@ pub fn parseList(arena: std.mem.Allocator, json: Text, defaults: Shot, quality: 
         light_time: ?f32 = null,
         hud: ?bool = null,
         quality: ?Text = null,
+        water: ?Text = null,
+        surface: ?Text = null,
+        effects: ?bool = null,
         advance_ticks: u8 = 0,
     };
     const directory = defaults.output orelse return error.InvalidArguments;
@@ -130,6 +136,9 @@ pub fn parseList(arena: std.mem.Allocator, json: Text, defaults: Shot, quality: 
         view.* = .{
             .shot = shot,
             .quality = if (entry.quality) |q| try qualityIndex(q) else quality,
+            .water = if (entry.water) |q| try qualityIndex(q) else null,
+            .surface = if (entry.surface) |q| try qualityIndex(q) else null,
+            .effects = entry.effects,
             .advance_ticks = entry.advance_ticks,
         };
     }
@@ -142,10 +151,14 @@ test "shot list resets lens, light and quality between cameras" {
     defer arena.deinit();
     const defaults = Shot{ .output = "shots", .fov = 60, .hud = true };
     const views = try parseList(arena.allocator(),
-        \\[{"name":"dusk-1","camera":[1,2,3,4,-1,0.4],"fov":35,"light_time":0.91,"quality":"ultra","hud":false},
+        \\[{"name":"dusk-1","camera":[1,2,3,4,-1,0.4],"fov":35,"light_time":0.91,"quality":"ultra","hud":false,"water":"low","surface":"medium","effects":false},
         \\ {"name":"park_2","advance_ticks":1}]
     , defaults, 2);
     try t.expectEqual(3, views[0].quality);
+    try t.expectEqual(0, views[0].water.?);
+    try t.expectEqual(1, views[0].surface.?);
+    try t.expect(!views[0].effects.?);
+    try t.expect(views[1].water == null and views[1].surface == null and views[1].effects == null);
     try t.expectEqual(35, views[0].shot.fov.?);
     try t.expect(!views[0].shot.hud);
     try t.expectEqual(2, views[1].quality);

@@ -803,6 +803,8 @@ pub const Scene = struct {
         var camera = self.orbit.camera(aspect);
         const settings = &self.ui.settings;
         const quality = settings.quality;
+        self.mesh.effects = settings.effects;
+        camera.environment = .{ @floatFromInt(settings.water), @floatFromInt(@intFromBool(settings.effects)), 0, 0 };
         camera.graphics = .{ @floatFromInt(settings.shadow), @floatFromInt(settings.clutter), @floatFromInt(settings.surface), @floatFromInt(settings.night) };
         const sim_time = self.world.time;
         const seconds = (@as(f64, @floatFromInt(sim_time.tick % (4096 * 15))) + sim_time.alpha()) / 15;
@@ -1802,18 +1804,18 @@ pub const Scene = struct {
                 self.persist();
             },
             .model_detail => |value| {
-                settings.custom = true;
                 settings.quality = value;
+                settings.rematch();
                 self.persist();
             },
-            .glow => {
-                settings.custom = true;
-                settings.glow = !settings.glow;
+            inline .glow, .effects => |_, tag| {
+                @field(settings, @tagName(tag)) = !@field(settings, @tagName(tag));
+                settings.rematch();
                 self.persist();
             },
-            inline .view_range, .clutter, .shadow, .surface, .night, .render_scale, .msaa => |value, tag| {
+            inline .view_range, .clutter, .shadow, .surface, .water, .night, .render_scale, .msaa => |value, tag| {
                 @field(settings, @tagName(tag)) = value;
-                if (tag != .night) settings.custom = true;
+                if (tag != .night) settings.rematch();
                 self.persist();
             },
             .stats => {
@@ -4449,7 +4451,12 @@ fn run(init: std.process.Init) !void {
                 for (views, 0..) |view, index| {
                     const begin = if (index == 0) start else sdl.SDL_GetTicksNS();
                     scene.orbit = home;
-                    scene.ui.settings.preset(view.quality);
+                    const settings = &scene.ui.settings;
+                    settings.preset(view.quality);
+                    if (view.water) |value| settings.water = value;
+                    if (view.surface) |value| settings.surface = value;
+                    if (view.effects) |enabled| settings.effects = enabled;
+                    settings.rematch();
                     if (view.advance_ticks == 0) {
                         lib.resetView();
                     } else {

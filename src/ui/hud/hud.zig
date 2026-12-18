@@ -85,6 +85,8 @@ pub const Action = union(enum) {
     clutter: u8,
     view_range: u8,
     surface: u8,
+    water: u8,
+    effects,
     night: u8,
     stats,
     autosave,
@@ -1312,7 +1314,7 @@ test "park notices wait behind conversations, ignore read entries and preserve s
     try t.expectEqualStrings("Walking.", ui.notice[0..ui.notice_len]);
     ui.remaining = 0;
     notify(&ui, &w);
-    try t.expectEqualStrings("A fence has broken.", ui.notice[0..ui.notice_len]);
+    try t.expectEqualStrings("Fence down.", ui.notice[0..ui.notice_len]);
     try t.expectEqual(0, ui.news.lines[6].life);
 }
 
