@@ -631,3 +631,166 @@ test "research-story Dave sends crowds, storms and long queues to the right publ
     s.time.tick = @max(s.time.tick, s.buildings.get(shelter).?.ready);
     if (surveyor.busiest(s, true)) |other| try t.expect(other.target.id != peak.target.id);
 }
+
+// These are the six exact requests made by research_story.gd in 0.3.1.
+pub const Speaker = struct {
+    number: u32,
+    model: u8,
+    voice: Text,
+    pitch: f32,
+    suffix: Text,
+    next: Text,
+};
+pub const speakers = [_]Speaker{
+    .{ .number = 17, .model = 0, .voice = "m3", .pitch = 0.976, .suffix = "_v3", .next = "" },
+    .{ .number = 16, .model = 4, .voice = "f3", .pitch = 0.964, .suffix = "_v2", .next = "_v3" },
+    .{ .number = 19, .model = 8, .voice = "boy", .pitch = 0.976, .suffix = "_v2", .next = "_v3" },
+    .{ .number = 20, .model = 9, .voice = "girl", .pitch = 0.976, .suffix = "_v3", .next = "" },
+    .{ .number = 24, .model = 11, .voice = "old_f", .pitch = 0.936, .suffix = "", .next = "_v2" },
+    .{ .number = 23, .model = 10, .voice = "m3", .pitch = 0.936, .suffix = "_v3", .next = "" },
+};
+
+pub fn stageSpeakers(s: *Sim) ![speakers.len]@import("../simulation/entities.zig").Handle {
+    const g = park.guests;
+    const index = s.visits.parties.items.len;
+    for ([_]u8{ 1, 6 }) |kind| {
+        const seq = s.visits.stats.sequence + 1;
+        const group = @import("../visitors/visitor_arrivals.zig").rollSelected(s.catalog.?.data(), &s.economy.?.prices, seq, kind, .{});
+        try @import("../visitors/visitor_people.zig").admit(s, &group, seq);
+        s.visits.stats.sequence = seq;
+    }
+    try s.population.?.sync(&s.visitors);
+    const pos = park.world.get().map.cellCenter(50, 28);
+    s.owner = .{ .mode = .foot, .x = pos.x, .z = pos.z + 0.3 };
+    for (s.visits.parties.items) |*p| for (p.people()) |member| {
+        s.population.?.registry.get(member.handle).?.visible = false;
+    };
+    var guests: [speakers.len]@import("../simulation/entities.zig").Handle = undefined;
+    for (speakers, 0..) |speaker, i| {
+        const p = &s.visits.parties.items[index + i / 4];
+        const m = &p.members[i % 4];
+        const handle = m.handle;
+        guests[i] = handle;
+        const e = s.population.?.registry.get(handle).?;
+        e.number = speaker.number;
+        e.x = pos.x;
+        e.z = pos.z;
+        const row = m.row(&s.visitors);
+        row[g.VARIANT] = speaker.model;
+        row[g.HUNGER] = 0.86;
+        row[g.THIRST] = 0.84;
+        row[g.BLADDER] = 0;
+        row[g.ENERGY] = 1;
+    }
+    return guests;
+}
+
+fn compareLine(phrase: @import("speech.zig").Phrase, id: Text, suffix: Text, speaker: Speaker) !void {
+    var text: [128]u8 = undefined;
+    try t.expectEqualStrings(try std.fmt.bufPrint(&text, "{s}{s}", .{ id, suffix }), phrase.id);
+    try t.expectEqualStrings(speaker.voice, phrase.voice);
+    try t.expectApproxEqAbs(speaker.pitch, phrase.pitch, 1e-6);
+    try t.expect(phrase.text.len > 5);
+}
+
+test "research-story six speakers keep their own greetings needs favorite and exact Godot wordings" {
+    const g = park.guests;
+    var decoder = try @import("../../presentation/audio/library.zig").Decoder.textOnly(t.allocator, t.io, "assets");
+    defer decoder.deinit();
+    var index = @import("speech.zig").Index.init(&decoder) catch |err| switch (err) {
+        error.FileNotFound => return error.SkipZigTest,
+        else => return err,
+    };
+    defer index.deinit();
+    var park_data = try @import("../../tests/open_operate_test.zig").operations();
+    defer park_data.deinit();
+    const s = &park_data.sim;
+    const at = s.visits.parties.items.len;
+    const guests = try stageSpeakers(s);
+    const species = @import("../dinosaurs/hatch.zig").speciesIndex;
+    const stego: u16 = @intCast(try species(s.catalog.?.data(), "stegosaurus"));
+    const ed: u16 = @intCast(try species(s.catalog.?.data(), "edmontosaurus"));
+    for (guests, speakers, 0..) |handle, speaker, i| {
+        const e = s.population.?.registry.get(handle).?;
+        e.visible = true;
+        defer e.visible = false;
+        const p = &s.visits.parties.items[at + i / 4];
+        const member = i % 4;
+        const m = &p.members[member];
+        const row = m.row(&s.visitors);
+        const interaction = @import("../player/interaction.zig");
+        var event = @import("../simulation/events.zig").Event{ .tick = s.time.tick, .kind = .owner };
+        try interaction.apply(s, 0, &event);
+        try t.expectEqualStrings("guest_first", event.detail);
+        try t.expectEqual(handle, event.subject.?);
+        const first = index.reply(s, handle, 0, event.detail).?;
+        try compareLine(first.first, "meet_owner", speaker.suffix, speaker);
+        try compareLine(first.then.?, "hungry", speaker.suffix, speaker);
+        var subtitle: [256]u8 = undefined;
+        const greeting = first.subtitle(&subtitle);
+        try includes(greeting, first.first.text);
+        try includes(greeting, first.then.?.text);
+        try interaction.apply(s, 0, &event);
+        try t.expectEqualStrings("guest", event.detail);
+        const second = index.reply(s, handle, 1, event.detail).?;
+        try t.expectEqual(null, second.then);
+        try compareLine(second.first, "hungry", speaker.next, speaker);
+        row[g.HUNGER] = 0;
+        try compareLine(index.talk(s, handle, 1, false).?, "thirsty", speaker.next, speaker);
+        row[g.THIRST] = 0;
+        const history = &s.visits.glances;
+        const bit = @as(u8, 1) << @intCast(member);
+        _ = try history.credit(s.allocator, p, stego, 5, bit);
+        try t.expectEqual(null, history.favorite(p, member));
+        _ = try history.credit(s.allocator, p, stego, 1, bit);
+        _ = try history.credit(s.allocator, p, ed, 6, bit);
+        try t.expectEqual(stego, history.favorite(p, member).?);
+        _ = try history.credit(s.allocator, p, ed, 1, bit);
+        try t.expectEqual(ed, history.favorite(p, member).?);
+        m.mood.feedback = @backingInt(Thought.dinosaurs);
+        try compareLine(index.talk(s, handle, 0, false).?, "saw_edmontosaurus", speaker.suffix, speaker);
+    }
+}
+
+test "research-story a seated driver keeps a name and a separate drive key before takeover" {
+    const speech = @import("speech.zig");
+    const interaction = @import("../player/interaction.zig");
+    const ride = @import("../player/owner_ride.zig");
+    var p = try @import("../../tests/open_operate_test.zig").operations();
+    defer p.deinit();
+    const s = &p.sim;
+    const actor = for (s.ops.actors.items) |*a| {
+        if (a.duty.post.role == .maintenance) break a;
+    } else return error.MissingMaintenance;
+    const h = actor.duty.person;
+    const e = s.population.?.registry.get(h).?;
+    const pos = park.world.get().map.cellCenter(50, 28);
+    actor.crew = .{};
+    e.visible = true;
+    e.x = pos.x;
+    e.y = pos.y;
+    e.z = pos.z;
+    s.owner = .{ .mode = .foot, .x = e.x, .y = e.y, .z = e.z + 1.3 };
+    const target = interaction.target(s).?;
+    try t.expectEqual(.drive, target.kind);
+    try t.expectEqual(h, target.h.?);
+    const who = speech.speakerName(s, h).?;
+    try t.expectEqualStrings(who.first, target.person.?.first);
+    try t.expectEqualStrings(who.last, target.person.?.last);
+    var buf: [256]u8 = undefined;
+    const prompt = target.promptKeys(&buf, "Use", "Take");
+    try includes(prompt, "Use  Talk to");
+    try includes(prompt, "Take  Drive");
+    try includes(prompt, who.first);
+    try includes(prompt, who.last);
+    var event = @import("../simulation/events.zig").Event{ .tick = s.time.tick, .kind = .owner };
+    for ([_]Text{ "crew_fresh", "crew_talk" }) |detail| {
+        try interaction.apply(s, 0, &event);
+        try t.expectEqual(.foot, s.owner.mode);
+        try t.expectEqual(h, event.subject.?);
+        try t.expectEqualStrings(detail, event.detail);
+    }
+    try ride.use(s, true, &event);
+    try t.expectEqual(.drive, s.owner.mode);
+    try t.expectEqual(h, s.owner.vehicle.?);
+}

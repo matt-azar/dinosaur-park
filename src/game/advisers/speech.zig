@@ -8,6 +8,20 @@ const files = @import("../../presentation/audio/library.zig");
 const Text = []const u8;
 const Line = struct { text: Text, voices: []const Text };
 const Script = struct { lines: std.json.ArrayHashMap(Line) };
+const names = @import("../simulation/people_names.zig");
+
+/// The interaction prompt, voice and six-second caption refer to the
+/// same registry handle, even when a shift changes during playback.
+pub fn speakerName(s: *const Simulation, h: entities.Handle) ?names.Name {
+    if (h.kind == .guest) return names.visitor(s, h);
+    const e = s.population.?.registry.read(h) orelse return null;
+    return switch (e.role) {
+        .manager => .{ .first = "Dave", .last = "" },
+        .paleontologist => .{ .first = "Paula", .last = "" },
+        else => names.staff(s, h),
+    };
+}
+
 const g = park.guests;
 const HZ = @import("../../integration/clock.zig").HZ;
 

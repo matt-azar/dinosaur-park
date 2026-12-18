@@ -242,6 +242,7 @@ pub const Ui = struct {
     tip: [512]u8 = undefined,
     tip_len: usize = 0,
     attendant: ?Text = null,
+    speaker_surname: Text = "",
     observation: [176]u8 = undefined,
     observation_len: usize = 0,
     remaining: f32 = 0,
@@ -280,6 +281,8 @@ pub const Ui = struct {
 
     pub fn message(self: *Ui, text: Text) void {
         self.attendant = null;
+        self.speaker_surname = "";
+        self.observation_len = 0;
         const n = @min(self.notice.len, text.len);
         @memcpy(self.notice[0..n], text[0..n]);
         self.notice_len = n;
@@ -1185,12 +1188,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     }
     if (ui.welcome) if (world) |w| try @import("../management/welcome.zig").draw(c, w);
     if (ui.remaining > 0 and ui.attendant != null and ui.panel == .none and ui.menu == null) {
-        const message_width = 654;
-        const x = clay.anchor(c.bounds(), message_width, 84, .center, .start).x;
-        try c.plate(x, 68, message_width, if (ui.observation_len != 0) 84 else 61);
-        try c.title(x + 15, 78, ui.attendant.?, 15, teal);
-        try c.text(x + 15, 103, ui.notice[0..ui.notice_len], 12, ink);
-        if (ui.observation_len != 0) try c.text(x + 15, 126, ui.observation[0..ui.observation_len], 11, teal);
+        try replyCaption(c);
     } else if (ui.remaining > 0 and ui.attendant == null and (!use_feed or ui.menu != null or ui.show_awards)) {
         const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
         // Keep the minimap and the reports' scroll tracks clear.
@@ -1200,6 +1198,39 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     }
     if (menu or (!ui.welcome and (world == null or world.?.story.talk == null)))
         try @import("../management/development.zig").tooltip(c);
+}
+
+fn captionLines(c: Canvas, words: Text, width: f32, size: f32, color: u32, pos: ?[2]f32) !f32 {
+    var rest = words;
+    var height: f32 = 0;
+    while (rest.len != 0) {
+        const line = c.wrap(&rest, width, size);
+        if (pos) |at| try c.text(at[0], at[1] + height, line, size, color);
+        height += size + 6;
+    }
+    return height;
+}
+
+/// Fit a two-part greeting and the employee's optional park observation
+/// without clipping either sentence or obscuring the use prompt below.
+pub fn replyCaption(c: Canvas) !void {
+    const ui = c.ui;
+    const first = ui.attendant orelse return;
+    var buf: [128]u8 = undefined;
+    const title = if (ui.speaker_surname.len == 0) first else try std.fmt.bufPrint(&buf, "{s} {s}", .{ first, ui.speaker_surname });
+    const words = ui.notice[0..ui.notice_len];
+    const fact = ui.observation[0..ui.observation_len];
+    const width = @min(654, @max(1, c.bounds().w - 28));
+    const inner = @max(1, width - 30);
+    const body = try captionLines(c, words, inner, 13, ink, null);
+    const extra = if (fact.len == 0) 0 else 5 + try captionLines(c, fact, inner, 12, teal, null);
+    const panel = clay.anchor(c.bounds(), width, 43 + body + extra, .center, .start);
+    const x = panel.x + 15;
+    const y: f32 = 68;
+    try c.plate(panel.x, y, panel.w, panel.h);
+    try c.title(x, y + 10, title, 15, teal);
+    _ = try captionLines(c, words, inner, 13, ink, .{ x, y + 35 });
+    if (fact.len != 0) _ = try captionLines(c, fact, inner, 12, teal, .{ x, y + 40 + body });
 }
 
 fn add(mesh: *geo.Mesh, width: u32, height: u32, info: Info) !void {

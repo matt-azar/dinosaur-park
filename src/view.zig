@@ -799,6 +799,10 @@ pub const Scene = struct {
             if (self.ui.encouragement.speaker(self.world, event)) |person| {
                 if (self.audio.reply(self.world, person, event.detail)) |line| {
                     self.ui.message(line);
+                    if (@import("game/advisers/speech.zig").speakerName(self.world, person)) |who| {
+                        self.ui.attendant = who.first;
+                        self.ui.speaker_surname = who.last;
+                    }
                     self.ui.remaining = 6;
                 } else if (person.kind == .guest) {
                     self.ui.message("The party is happy to have met you.");
