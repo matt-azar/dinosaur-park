@@ -1,0 +1,20 @@
+{
+  "title": "Re-inventory the full 0.3.1 game against the standalone engine",
+  "goal": "Rebuild the feature and evidence inventory from both trees, including untested interactions and earlier unresolved comparisons.",
+  "accept": "Ship an auditable per-feature checklist with precise source pointers, gaps, replay criteria and repeatable coverage checks beyond the 66 test scripts. Keep play verification open.",
+  "rank": 10,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/parity-inventory.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-parity",
+  "paths": [
+    "tests/fixtures/parity/",
+    "tools/standalone/parity_inventory.py",
+    "tools/standalone/test_parity_inventory.py",
+    "docs/parity-recovery.md",
+    "docs/engine-parity.md",
+    "docs/parity-inventory.md",
+    "docs/handoffs/parity-inventory.md"
+  ]
+}
