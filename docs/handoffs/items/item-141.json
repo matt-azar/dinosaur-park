@@ -1,0 +1,23 @@
+{
+  "title": "Optimize Low terrain shading and distant foliage on Intel UHD",
+  "goal": "Reduce Showcase Park GPU time at the existing 75% Low resolution",
+  "accept": "Verify Low shaders and canopy LOD with matched captures, live frame times and an independent review",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [
+    "mjapc"
+  ],
+  "handoff": "docs/handoffs/item-141.md",
+  "mode": "manual",
+  "owner": "Codex@mjapc",
+  "paths": [
+    "src/viewer/shaders/",
+    "src/presentation/rendering/gpu.zig",
+    "src/presentation/rendering/model_gpu.zig",
+    "src/presentation/rendering/bounds.zig",
+    "src/presentation/distant_trees.zig",
+    "src/presentation/models.zig",
+    "docs/perf/mjapc-showcase.md"
+  ],
+  "risk": "graphics"
+}
