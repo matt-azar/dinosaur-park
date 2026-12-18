@@ -48,6 +48,64 @@ fn spray(mesh: *Mesh, position: Vec, age: f32, power: f32, dust: bool) !void {
     }
 }
 
+// The cell marked as water can begin well above the rendered waterline.
+// Find the near edge on the wet side, including on saved, older banks.
+fn bankSplash(base: Vec, cx: i64, cz: i64) ?Vec {
+    const m = &park.world.get().map;
+    if (!m.isWater(cx, cz) or m.isBridge(cx, cz)) return null;
+    const point = m.cellCenter(cx, cz);
+    const dx = point.x - base[0];
+    const dz = point.z - base[2];
+    const span = @max(0.01, park.animals.hyp(dx, dz));
+    const end = 1 + 0.4 * m.cellSize() / span;
+    for (1..13) |i| {
+        const t = @as(f64, @floatFromInt(i)) * end / 12;
+        const x = base[0] + dx * t;
+        const z = base[2] + dz * t;
+        const cell = m.cellOf(x, z);
+        if (cell.x == cx and cell.z == cz and m.heightAt(x, z) <= m.water_level)
+            return .{ f(x), f(m.water_level) + 0.035, f(z) };
+    }
+    return null;
+}
+
+// The animal's origin is at its hips. Throw dust from the near shoulder,
+// where a rolling torso meets the slope, instead of inside a folded wing.
+fn shoulder(base: Vec, yaw: f32, side: f32, girth: f32, bulk: f32) Vec {
+    const p = geo.local(base, yaw, .{ side * @max(0.94 * girth, 0.82 * bulk), 0, 0.24 * bulk });
+    const y = park.world.get().map.roadY(p[0], p[2]);
+    return .{ p[0], f(y) + 0.035, p[2] };
+}
+
+fn dustBath(mesh: *Mesh, at: Vec, age: f32, bulk: f32) !void {
+    if (age >= 0.93) return;
+    const hues = [_]u32{ 0x896542, 0xcda371, 0xae804c, 0xd8b882 };
+    const scale = std.math.clamp(bulk, 0.72, 1.5);
+    for (0..16) |i| {
+        const n: f32 = @floatFromInt(i);
+        const t = age - 0.016 * n;
+        if (t < 0) break;
+        const span = 0.49 + 0.21 * @sin(3.1 + 1.4 * n);
+        if (t >= span) continue;
+        const phase = t / span;
+        const height = scale * (0.8 + 0.85 * span) * phase * (1 - phase);
+        const reach = scale * (0.08 + t * (1.2 + 0.54 * @cos(n)));
+        const pos = geo.local(at, n * 2.39996, .{ 0, height, reach });
+        const r = scale * (0.055 + 0.02 * @sin(n * 1.6)) * (1 - phase * phase);
+        // Four faces give the small grains a broken silhouette as they turn.
+        const turn = n * 0.61 + 6 * t;
+        const a = geo.local(pos, turn, .{ -r, 0, -0.6 * r });
+        const b = geo.local(pos, turn, .{ r, 0, -0.6 * r });
+        const c = geo.local(pos, turn, .{ 0, -0.65 * r, r });
+        const d = geo.local(pos, turn, .{ 0, r, 0 });
+        const tint = hues[i % hues.len];
+        try mesh.tri(a, d, b, tint);
+        try mesh.tri(b, d, c, tint);
+        try mesh.tri(c, d, a, tint);
+        try mesh.tri(a, b, c, tint);
+    }
+}
+
 // Reconstruct the last footfall or stroke along the actual direction of
 // travel, including strafing. Keep an old ring behind as the next begins.
 fn ownerWake(mesh: *Mesh, p: *const Owner, alpha: f64, seconds: f64) !void {
@@ -219,13 +277,13 @@ pub fn animal(mesh: *Mesh, s: *const Sim, i: usize, base: Vec, yaw: f32, muzzle:
         if (p.routine.errand == .mud and splash >= 0) {
             const x = @rem(splash, m.n);
             const z = @divTrunc(splash, m.n);
-            if (!m.isWater(x, z)) return;
-            const point = m.cellCenter(x, z);
-            const edge = geo.add(geo.mul(base, 0.35), geo.mul(.{ f(point.x), f(point.y), f(point.z) }, 0.65));
-            try spray(mesh, edge, age, bulk, false);
+            if (age < 0.8) {
+                const edge = bankSplash(base, x, z) orelse return;
+                try spray(mesh, edge, age, bulk, false);
+            }
         } else {
             const side: f32 = if (@mod(seconds + offset, 2.62) < 1.31) 1 else -1;
-            try spray(mesh, geo.local(base, yaw, .{ side * bulk * 0.72, 0.06, 0.2 * bulk }), age, bulk * 0.8, true);
+            try dustBath(mesh, shoulder(base, yaw, side, f(d.girth), bulk), age, bulk);
         }
     } else if (state == .spar) {
         const contact = geo.local(base, yaw, .{ 0, 0.08, reach });
@@ -340,5 +398,45 @@ test "a swimmer leaves the same wake on pause and sheds it on the bank" {
     try bowWake(&mesh, .{ 8, 0.1, 8 }, 0, 1, 2, 12.5);
     @memset(m.bridge[0..64], park.map.BRIDGE_FOOT);
     try bowWake(&mesh, at, 0, 1, 2, 12.5);
+    try t.expectEqual(0, mesh.vertices.items.len);
+}
+
+test "wallow effects reach open water over a dry bank and throw dust from the uphill shoulder" {
+    const t = std.testing;
+    const m = &park.world.get().map;
+    defer park.world.shutdown();
+    var grid: [81]f32 = @splat(0);
+    for (0..9) |z| {
+        grid[z * 9 + 2] = 1;
+        grid[z * 9 + 3] = 0.7;
+        grid[z * 9 + 4] = -1;
+    }
+    var heights = park.storage.host.PackedFloat32Array.fromSlice(&grid);
+    defer heights.deinit();
+    try t.expect(m.setHeights(&heights, 8, 2));
+    const empty: [64]u8 = @splat(0);
+    var water = empty;
+    water[3 * 8 + 3] = park.map.WATER;
+    const deck: [64]f32 = @splat(0);
+    try t.expect(m.setCells(8, &water, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    const base = Vec{ 5, 0.85, 7 };
+    try t.expect(m.heightAt(6.3, 7) > 0.4);
+    const ripple = bankSplash(base, 3, 3).?;
+    try t.expect(ripple[0] > 6.8 and ripple[0] < 7.2 and m.heightAt(ripple[0], ripple[2]) < ripple[1]);
+    m.bridge[m.index(3, 3)] = park.map.BRIDGE_FOOT;
+    try t.expect(bankSplash(base, 3, 3) == null);
+    const uphill = shoulder(base, 0, -1, 1.07, 0.855);
+    const downhill = shoulder(base, 0, 1, 1.07, 0.855);
+    try t.expect(uphill[1] > base[1] and downhill[1] < base[1]);
+    try t.expectApproxEqAbs(m.roadY(uphill[0], uphill[2]) + 0.035, @as(f64, uphill[1]), 0.0001);
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    try dustBath(&mesh, uphill, 0.28, 0.855);
+    const count = mesh.vertices.items.len;
+    try t.expect(count > 0 and count <= 192);
+    try dustBath(&mesh, uphill, 0.28, 0.855);
+    try t.expectEqualSlices(@import("rendering/types.zig").Vertex, mesh.vertices.items[0..count], mesh.vertices.items[count..]);
+    mesh.clear();
+    try dustBath(&mesh, uphill, 0.95, 0.855);
     try t.expectEqual(0, mesh.vertices.items.len);
 }

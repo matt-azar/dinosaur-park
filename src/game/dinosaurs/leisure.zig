@@ -60,8 +60,6 @@ fn stop(r: *Routine, errand: Errand, at: i32) void {
         .bask => ai.pause(p, r.d, .bask, r.rng.range(25, 45)),
         .crowd => {
             ai.pause(p, r.d, .watch, r.rng.range(7, 13));
-            const point = r.center(at);
-            r.facePoint(point.x, point.z);
         },
         else => unreachable,
     }
@@ -69,12 +67,35 @@ fn stop(r: *Routine, errand: Errand, at: i32) void {
     p.routine.focus = at;
 }
 
+// An animal can reach water here without having room to lie down.
+// Check the ground at the feet before folding the forelimbs. Dust baths
+// need dry ground on both sides, while the mud bath can touch the water.
+const bank_grade = 0.42;
+fn footing(r: *Routine, dust: bool) bool {
+    const d = r.d;
+    const m = r.g.m;
+    const c = m.cellOf(d.x, d.z);
+    const grade = if (dust) @as(f64, 0.32) else bank_grade;
+    if (!m.inBounds(c.x, c.z) or m.cellSlope(c.x, c.z) > grade * m.cellSize()) return false;
+    const radius = std.math.clamp(d.girth, 0.5, 2.5);
+    const y = m.roadY(d.x, d.z);
+    for ([_][2]f64{ .{ -1, 0 }, .{ 1, 0 }, .{ 0, -1 }, .{ 0, 1 } }) |axis| {
+        const x = d.x + axis[0] * radius;
+        const z = d.z + axis[1] * radius;
+        const cell = m.cellOf(x, z);
+        if (!m.inBounds(cell.x, cell.z) or (dust and m.isWater(cell.x, cell.z)) or
+            @abs(m.roadY(x, z) - y) > grade * radius) return false;
+    }
+    return !dust or !m.isWater(c.x, c.z);
+}
+
 pub fn arrive(r: *Routine) bool {
     const activity = r.plan.routine.errand;
     switch (activity) {
         .mud, .bask => {
             const edge = r.drinkingEdge();
-            if (edge < 0) return false;
+            if (edge < 0 or !footing(r, false)) return false;
+            if (activity == .mud and !r.g.mudBank(r.d.x, r.d.z, edge)) return false;
             stop(r, activity, @intCast(edge));
         },
         .crowd => {
@@ -87,7 +108,8 @@ pub fn arrive(r: *Routine) bool {
 }
 
 fn bank(r: *Routine, errand: Errand) !bool {
-    if (r.drinkingEdge() >= 0) {
+    const edge = r.drinkingEdge();
+    if (edge >= 0 and footing(r, false) and (errand != .mud or r.g.mudBank(r.d.x, r.d.z, edge))) {
         r.plan.routine.errand = errand;
         return arrive(r);
     }
@@ -100,6 +122,8 @@ fn bank(r: *Routine, errand: Errand) !bool {
         .region = r.region,
         .body = ai.straightBody(r.d, &shapes),
         .refused = &refused,
+        .rest_grade = bank_grade,
+        .mud = errand == .mud,
         .reach = r.g.cell() * @as(f64, if (errand == .bask) 24 else 18),
     });
     if (goal < 0 or !try r.routeTo(@intCast(goal), .wander)) return false;
@@ -114,7 +138,7 @@ fn bath(r: *Routine) !bool {
     const m = r.g.m;
     const here = m.cellOf(d.x, d.z);
     if (bulk * (0.4 + 0.6 * d.growth) >= 2 or m.isVisitorCell(here.x, here.z) or
-        m.isTrack(here.x, here.z) or m.isRoad(here.x, here.z)) return false;
+        m.isTrack(here.x, here.z) or m.isRoad(here.x, here.z) or !footing(r, true)) return false;
     stop(r, .dust, -1);
     return true;
 }

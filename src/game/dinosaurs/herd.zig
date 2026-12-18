@@ -103,8 +103,7 @@ fn shelter(self: *Routine, x: f64, z: f64) !bool {
     }
     const adult = guard orelse return false;
     if (near < 5 + adult.girth) {
-        pause(self.plan, d, .watch, 2);
-        self.facePoint(x, z);
+        watchAt(self, x, z);
         return true;
     }
     const heading = std.math.atan2(adult.x - x, adult.z - z);
@@ -203,8 +202,7 @@ fn alert(self: *Routine) !bool {
         return true;
     }
     if (guard) {
-        pause(self.plan, d, .watch, 2);
-        self.facePoint(f.x, f.z);
+        watchAt(self, f.x, f.z);
         return true;
     }
     if (!try warned(self, f.x, f.z)) return false;
@@ -285,10 +283,31 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
     }
 }
 
+// A guard can alternate between threats on opposite sides of the herd.
+// Keep the last point of interest for the watch instead of swinging the
+// entire animal through half a turn in a single simulation tick.
+fn watchAt(self: *Routine, x: f64, z: f64) void {
+    pause(self.plan, self.d, .watch, 2);
+    const c = self.g.m.cellOf(x, z);
+    if (self.g.m.inBounds(c.x, c.z)) self.plan.routine.focus = @intCast(self.g.m.index(c.x, c.z));
+}
+
+fn turnTowards(self: *Routine, dt: f64) void {
+    const d = self.d;
+    const focus = self.plan.routine.focus;
+    if (state(d) != .watch or focus < 0) return;
+    const point = self.center(focus);
+    if (an.hyp(point.x - d.x, point.z - d.z) < 0.1) return;
+    const angle = park.map.wrapPi(std.math.atan2(point.x - d.x, point.z - d.z) - d.heading);
+    const step = @min(1.6 * dt, 0.24);
+    if (@abs(angle) > 0.001) ai.orient(self.g, d, d.heading + std.math.clamp(angle, -step, step));
+}
+
 pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
     if (self.turn.batch.ecology.species.len == 0) return false;
     const d = self.d;
     const p = self.plan;
+    turnTowards(self, dt);
     if (thinking and self.turn.searches > 0 and try alert(self)) return true;
     if (try @import("carcass_rank.zig").live(self, dt, thinking)) return true;
     switch (state(d)) {

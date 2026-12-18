@@ -131,7 +131,7 @@ fn focus(s: *const Sim, i: usize, base: art.Vec, near: bool) ?art.Vec {
     const action = @import("../game/dinosaurs/behavior.zig").state(d);
     const p = &s.owner;
     const routine = &pop.herd.plans[i].routine;
-    if ((action == .watch or action == .wander) and routine.errand == .crowd and routine.focus >= 0) {
+    if ((action == .watch or (action == .wander and routine.errand == .crowd)) and routine.focus >= 0) {
         const m = &park.world.get().map;
         return eyes(m.cellCenter(@rem(routine.focus, m.n), @divTrunc(routine.focus, m.n)), 1.6);
     }

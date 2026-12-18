@@ -585,6 +585,17 @@ pub const Ground = struct {
         }
         return -1;
     }
+    /// A grazer folding into a mud bath needs soft ground at the flank.
+    /// A water cell next door can still be separated by a dry lip more
+    /// than a meter high. Keep ordinary drinking and basking available.
+    pub fn mudBank(self: Ground, x: f64, z: f64, water: i64) bool {
+        if (water < 0 or self.m.heightAt(x, z) - self.m.water_level > 0.38) return false;
+        const target = self.m.cellCenter(@rem(water, self.m.n), @divTrunc(water, self.m.n));
+        const reach = @min(1, 1 / @max(0.01, hyp(target.x - x, target.z - z)));
+        const edge = self.m.heightAt(std.math.lerp(x, target.x, reach), std.math.lerp(z, target.z, reach));
+        return edge - self.m.water_level <= 0.18;
+    }
+
     /// Whether an animal can drink standing on the cell (`drinkEdge`).
     pub fn byWater(self: Ground, cx: i32, cz: i32, reserve: bool) bool {
         return self.drinkEdge(cx, cz, reserve, &.{}) >= 0;
@@ -1850,6 +1861,8 @@ pub const Animals = struct {
         refused: []const i64 = &.{}, // cells it will not route to from here
         any: bool = false, // checking for drinking water only: stop at the first usable bank
         spread: i64 = -1, // its number: 0-120 m² more for some banks than others, so a herd spreads; -1 none
+        rest_grade: ?f64 = null, // only voluntary rests need a level stance
+        mud: bool = false,
         near: i64 = -1, // a companion's bank: two cells² further a cell² away from it; -1 none
         busy: []const i64 = &.{}, // banks others drink at or make for: 100 m² further
     };
@@ -1898,7 +1911,11 @@ pub const Animals = struct {
             // Check only contenders. The ordinary herd preferences
             // apply to every usable bank, even if the nearest is barred.
             if (dist >= best_d or std.mem.findScalar(i64, ask.refused, i) != null) continue;
-            if (g.drinkEdge(cx, cz, self.env.reserve, ask.body) < 0) continue;
+            if (ask.rest_grade) |grade| {
+                if (g.m.cellSlope(cx, cz) > grade * g.cell()) continue;
+            }
+            const water = g.drinkEdge(cx, cz, self.env.reserve, ask.body);
+            if (water < 0 or (ask.mud and !g.mudBank(g.center(cx), g.center(cz), water))) continue;
             if (ask.any) return i;
             best_d = dist;
             best = i;
@@ -2079,6 +2096,9 @@ pub const Animals = struct {
     pub fn dinoShy(self: *Animals, row: usize, x: f64, z: f64, girth: f64, skip: i64) [2]f64 {
         var sx: f64 = 0;
         var sz: f64 = 0;
+        const spacing = @import("body_spacing.zig");
+        const actor = self.dinoRow(row);
+        var trunk: ?spacing.Trunk = null;
         var it = self.index.near(x, z, (girth + 6.0) * 1.1);
         while (it.next()) |e| {
             if (e.kind() != sp.DINO or e.row() == row or @as(i64, @intCast(e.row())) == skip) continue;
@@ -2087,7 +2107,13 @@ pub const Animals = struct {
             const r = e.row();
             var dx = x - (if (self.walking) self.d_was.items[2 * r] else o.x);
             var dz = z - (if (self.walking) self.d_was.items[2 * r + 1] else o.z);
+            // Girth protects the hips. In a single-file queue or walking
+            // past a feeder, the shoulders may already overlap another
+            // trunk before the hips come within that radius.
             const room = (girth + o.girth) * 1.1;
+            const push = spacing.steer(&trunk, actor, o, dx, dz, if (self.walking) o.pheading else o.heading, row < r);
+            sx += push[0];
+            sz += push[1];
             if (@abs(dx) > room or @abs(dz) > room) continue;
             var d = hyp(dx, dz);
             if (d >= room) continue;

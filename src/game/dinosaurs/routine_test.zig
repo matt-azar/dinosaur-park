@@ -804,3 +804,95 @@ test "herd routine: a stalker triggers a shared rush at 45 seconds, later hunter
     _ = try run(b, 1);
     try expect(victim.health < 1 and a.plan.timer == 0 and d.hunt_rest == 0);
 }
+
+test "herd routine: a guard turns to watch a threat behind it without snapping, including across a save" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const i = try pen.add(.triceratops, 20, 20);
+    const j = try pen.add(.deinonychus, 21, 12);
+    const b = &pen.b;
+    b.kernel.env.reserve = true;
+    b.kernel.dinoRow(j).state = @backingInt(ai.State.patrol);
+    var turn: ai.Turn = undefined;
+    var guard = pen.actor(&turn, i);
+    guard.d.heading = 0;
+    try expect(try herd.live(&guard, clock.TICK, true));
+    try equal(ai.State.watch, ai.state(guard.d));
+    try equal(0, guard.d.heading);
+    try equal(41 * 12 + 21, guard.plan.routine.focus);
+    for (0..40) |frame| {
+        if (frame == 10) {
+            var saved = std.Io.Writer.Allocating.init(t.allocator);
+            defer saved.deinit();
+            try b.writeState(&saved.writer);
+            try pen.restore(saved.written(), 90);
+            guard = pen.actor(&turn, i);
+            try equal(41 * 12 + 21, guard.plan.routine.focus);
+        }
+        const before = guard.d.heading;
+        _ = try herd.live(&guard, clock.TICK, false);
+        const turn_angle = park.map.wrapPi(guard.d.heading - before);
+        try expect(turn_angle >= 0 and turn_angle <= 1.61 * clock.TICK);
+        try equal(41, guard.d.x);
+        try equal(41, guard.d.z);
+    }
+    try t.expectApproxEqAbs(std.math.atan2(@as(f64, 2), @as(f64, -16)), guard.d.heading, 0.001);
+}
+
+test "herd routine: a steep drinking edge is still usable for a sip but never for a mud bath" {
+    defer park.world.shutdown();
+    const m = try fixture.exhibit();
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const i = try pen.add(.triceratops, 12, 8);
+    var turn: ai.Turn = undefined;
+    var grazer = pen.actor(&turn, i);
+    try expect(grazer.drinkingEdge() >= 0);
+    var heights = park.storage.host.PackedFloat32Array.init();
+    defer heights.deinit();
+    heights.resize((side + 1) * (side + 1));
+    heights.itemsMut()[8 * (side + 1) + 12] = 1.4;
+    try expect(m.setHeights(&heights, side, 2));
+    grazer.plan.routine.errand = .mud;
+    try expect(!leisure.arrive(&grazer));
+    try expect(grazer.drinkingEdge() >= 0);
+    var goal = park.animals.Animals.BankAsk{ .x = grazer.d.x, .z = grazer.d.z, .region = grazer.region };
+    const steep = grazer.turn.batch.kernel.bank(goal);
+    try equal(8 * side + 12, steep);
+    goal.rest_grade = 0.42;
+    const stable = grazer.turn.batch.kernel.bank(goal);
+    try expect(stable >= 0 and stable != steep);
+    const at = grazer.center(@intCast(stable));
+    grazer.d.x = at.x;
+    grazer.d.z = at.z;
+    try expect(leisure.arrive(&grazer));
+    try equal(ai.State.wallow, ai.state(grazer.d));
+}
+
+test "herd routine: a dry lip above a pond permits drinking and basking but a wallow needs wet ground" {
+    defer park.world.shutdown();
+    const m = try fixture.exhibit();
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const i = try pen.add(.triceratops, 12, 8);
+    var turn: ai.Turn = undefined;
+    var a = pen.actor(&turn, i);
+    const edge = a.drinkingEdge();
+    try expect(edge >= 0);
+    var ask = park.animals.Animals.BankAsk{ .x = a.d.x, .z = a.d.z, .region = a.region, .rest_grade = 0.42 };
+    m.water_level = -0.26;
+    try expect(!a.g.mudBank(a.d.x, a.d.z, edge));
+    try expect(a.turn.batch.kernel.bank(ask) >= 0);
+    ask.mud = true;
+    try equal(-1, a.turn.batch.kernel.bank(ask));
+    a.plan.routine.errand = .mud;
+    try expect(!leisure.arrive(&a));
+    a.plan.routine.errand = .bask;
+    try expect(leisure.arrive(&a));
+    m.water_level = -0.09;
+    try expect(a.turn.batch.kernel.bank(ask) >= 0);
+    a.plan.routine.errand = .mud;
+    try expect(leisure.arrive(&a));
+}

@@ -362,3 +362,49 @@ test "detached replay checks event order, due times, turns, cursors and every ph
     try testing.expectEqual(-1, batch.kernel.dinoRow(0).target);
     try testing.expectEqual(2, batch.plans[0].route.left());
 }
+
+test "herd routine: long shoulders steer clear of a walking neighbor before hip circles touch" {
+    defer park.world.shutdown();
+    try plainMap();
+    var batch = try sim.DinoBatch.empty(&.{});
+    defer batch.deinit();
+    var large = animal(19);
+    large.x = 16;
+    large.z = 9;
+    large.girth = 1.68;
+    large.trunk_front = 6.20;
+    large.trunk_back = 2.43;
+    large.trunk_half = 0.75;
+    large.walk = 2;
+    var slow = animal(20);
+    slow.x = 16;
+    slow.z = 13.85;
+    slow.girth = 1.09;
+    slow.trunk_front = 2.86;
+    slow.trunk_back = 1.36;
+    slow.trunk_half = 0.75;
+    slow.walk = 1.8;
+    const behind = try batch.add(large, .{});
+    const ahead = try batch.add(slow, .{});
+    batch.begin(1, dt);
+    const k = batch.kernel;
+    const release = k.dinoShy(behind, large.x, large.z, large.girth, @intCast(ahead));
+    try testing.expectEqualDeep([2]f64{ 0, 0 }, release);
+    const p = k.dinoShy(behind, large.x, large.z, large.girth, -1);
+    const q = k.dinoShy(ahead, slow.x, slow.z, slow.girth, -1);
+    try testing.expect(p[1] < -0.5 and @abs(p[0]) < 0.2);
+    try testing.expectEqualDeep(release, q);
+    // An unrelated lane, a dead animal and one being carried must not
+    // push the moving animal sideways.
+    const neighbor = k.dinoRow(ahead);
+    neighbor.x += 3;
+    batch.begin(2, dt);
+    try testing.expectEqualDeep(release, k.dinoShy(behind, large.x, large.z, large.girth, -1));
+    neighbor.x = slow.x;
+    neighbor.flags = sp.CARRIED;
+    batch.begin(3, dt);
+    try testing.expectEqualDeep(release, k.dinoShy(behind, large.x, large.z, large.girth, -1));
+    neighbor.flags = sp.DEAD;
+    batch.begin(4, dt);
+    try testing.expectEqualDeep(release, k.dinoShy(behind, large.x, large.z, large.girth, -1));
+}
