@@ -136,16 +136,29 @@ pub fn rejoin(self: *Herd, i: usize, a: *an.Stock, flags: u32, dt: f64) !bool {
     if (a.kind == sp.PIG and a.mother < 0 and (a.hunger > 0.3 or a.state == ST.ST_SCAVENGE) and try scavenge(self, i, a, dt)) return true;
     if (a.has(SF.SF_GOAL) or a.hunger > 0.75 or a.thirst > 0.55) return false;
     if (a.herd <= 1 and a.band != 0 and a.state != ST.ST_REJOIN) {
-        const act = k.rejoin(i, a, 60);
+        const act = k.rejoin(i, a, 80);
         if (act & ACT.ACT_PLAN != 0) try self.plan(i, a);
         if (act & ACT.ACT_MASK == ACT.ACT_MOVED) return true;
     }
-    var spread: f64 = if (a.kind == sp.GOAT) 9 else 5.5;
+    var spread = @import("stock_bands.zig").spread(a);
     if (self.batch.ecology.storm) spread *= 0.6;
     if (flags & RF.RF_KIN_FULL != 0) spread *= 2.2;
     const gap = an.hyp(a.x - a.center_x, a.z - a.center_z);
-    if (a.herd > 1 and gap > spread * 1.6 and flags & RF.RF_LEAD == 0)
-        return self.go(i, a, a.center_x, a.center_z, gap > spread * 2, ST.ST_REJOIN);
+    if (a.herd > 1 and gap > spread * 1.3 and flags & RF.RF_KIN_FULL == 0 and
+        try self.go(i, a, a.center_x, a.center_z, gap > spread * 2.2, ST.ST_REJOIN)) return true;
+    if (a.has(SF.SF_ANCHOR) and an.hyp(a.x - a.anchor_x, a.z - a.anchor_z) > spread * 1.6) {
+        // Each member has its own place on the grazing ground. If the pen
+        // changed underfoot, give up the old ground and graze where we are.
+        const angle = a.number * 2.4;
+        const x = a.anchor_x + @sin(angle) * spread * 0.7;
+        const z = a.anchor_z + @cos(angle) * spread * 0.7;
+        if (try self.go(i, a, x, z, false, ST.ST_MOVE) or
+            try self.go(i, a, a.anchor_x, a.anchor_z, false, ST.ST_MOVE)) return true;
+        if (!k.ok(a, a.anchor_x, a.anchor_z)) {
+            a.anchor_x = a.x;
+            a.anchor_z = a.z;
+        }
+    }
     return false;
 }
 

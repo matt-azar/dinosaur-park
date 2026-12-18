@@ -66,7 +66,6 @@ pub fn grown(batch: *Batch, kind: usize, x: u16, z: u16) !u32 {
     return n;
 }
 
-const alloc = park.storage.host.allocator;
 const Sim = @import("../simulation/simulation.zig").Simulation;
 const Hz = @import("../../integration/clock.zig").HZ;
 fn asFloat(n: anytype) f64 {
@@ -74,58 +73,6 @@ fn asFloat(n: anytype) f64 {
 }
 fn kindName(a: *const an.Stock) []const u8 {
     return if (a.kind == sp.GOAT) "goat" else "pig";
-}
-
-fn sizeFor(a: *const an.Stock) u16 {
-    return if (a.kind == sp.GOAT) 16 else 10;
-}
-
-// StockSense does the expensive social and threat observations. It
-// deliberately ignores unassigned stock, so form their bands first.
-fn gather(batch: *Batch) !void {
-    const k = batch.kernel;
-    const stock = &batch.stock;
-    const m = &park.world.get().map;
-    m.settle();
-    stock.bands.clearRetainingCapacity();
-    try stock.bands.ensureTotalCapacity(alloc, @intCast(k.stock.used));
-    for (k.s_live, 0..) |live, i| {
-        if (live == 0) continue;
-        const a = k.stockRow(i);
-        if (a.has(SF.SF_DEAD | SF.SF_GONE)) continue;
-        const c = m.cellOf(a.x, a.z);
-        const r = m.regionAt(c.x, c.z);
-        if (r < 0) continue;
-        a.region = asFloat(r);
-        var band: u32 = if (a.band > 0 and a.band < std.math.maxInt(u32)) @intFromFloat(a.band) else 0;
-        if (band != 0 and (stock.bands.get(band) orelse 0) >= sizeFor(a)) band = 0;
-        if (band == 0) {
-            var near = k.index.near(a.x, a.z, 32);
-            var best: f64 = 32;
-            while (near.next()) |other| {
-                if (other.kind() != @as(u32, @intFromFloat(a.kind)) or other.row() == i or other.flags & sp.DEAD != 0) continue;
-                const o = k.stockRow(other.row());
-                if (o.band <= 0 or o.band >= std.math.maxInt(u32) or o.region != a.region or o.has(SF.SF_DEAD)) continue;
-                const candidate: u32 = @intFromFloat(o.band);
-                if ((stock.bands.get(candidate) orelse 0) >= sizeFor(a)) continue;
-                const dist = an.hyp(o.x - a.x, o.z - a.z);
-                if (dist >= best) continue;
-                best = dist;
-                band = candidate;
-            }
-            if (band == 0) {
-                band = stock.next_band;
-                stock.next_band = try std.math.add(u32, stock.next_band, 1);
-            }
-            a.band = asFloat(band);
-            a.anchor_x = a.x;
-            a.anchor_z = a.z;
-            a.put(SF.SF_ANCHOR, true);
-        }
-        const count = stock.bands.getOrPutAssumeCapacity(band);
-        if (!count.found_existing) count.value_ptr.* = 0;
-        count.value_ptr.* += 1;
-    }
 }
 
 pub fn pace(population: usize) f64 {
@@ -188,7 +135,7 @@ pub fn advance(s: *Sim) !void {
     const k = b.kernel;
     if (k.stock.used == 0) return;
     const st = &b.stock;
-    if (s.time.tick % Hz == 0) try gather(b);
+    if (s.time.tick % Hz == 0) try st.bands.gather(k, &st.next_band);
     for (k.s_live, 0..) |live, i| {
         if (live == 0) continue;
         const a = k.stockRow(i);

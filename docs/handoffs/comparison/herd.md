@@ -42,6 +42,12 @@ The first mud capture exposed a dry lip. The burst was 42.6 cm under the bank. A
 
 The 0.3.1 scene and the standalone hunt tests preferred a healthy animal ten meters away except when the more distant one at 14 m was young or hurt. A scarce target 46 m away became eligible when hurt. The park partner came from the nearest available hunter or a chase already underway. The opening behavior, emergency return and hunting decisions are directly exercised. The visual comparisons use selected subjects rather than every possible species and camera combination.
 
+### Livestock families
+
+The original `DINOTEST` let 15 goats share a herd, introduced number 16 and reported two groups of eight at 55 m after 150 seconds. The standalone engine had a head count cap. It now splits the far half along the longest axis, keeps the young with their mothers, assigns new grazing ground and lets groups smaller than four find neighbors with room within 80 m. Membership is rebuilt each second from persisted band numbers, kind and current enclosure. It uses the same spatial index as movement. The grazing ground and band numbers already had save fields.
+
+Five `stock family` checks passed. The Zig run repeated the introduction and duration with goats and pigs. The split groups grazed 35.8 m and 27.0 m apart respectively, above the original threshold of 1.5 times species spread. A lone animal joined, a fence blocked an adjacent merge and 1,000 newcomers stayed within the herd size limit. A hungry mother deferred birth. Feeding restored each kind's original litter range. The children nursed through reload until they grew up or lost their mother. Both stock inspectors were drawn and their nursing links followed the correct parent while she lived. Weaned and orphaned young show their own food and water needs.
+
 ### Reserve population after 24 whole days
 
 The original runs and the standalone comparison used a 192-cell island and the same island and simulation seed. A Zig census at day 25 with 24 history entries corresponds to Godot’s day 24. Each tuple gives grazers, carnivores and livestock.

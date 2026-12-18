@@ -222,8 +222,13 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     const origin: Text = if (bio.born) "Born here" else if (bio.source_lot != 0) "Released by a Livestock Feeder" else if (s.isReserve()) "Released on the reserve" else "Wild stock";
     const young = kin.mother != null;
     var family: [160]u8 = undefined;
-    const reproduction = if (young) "" else try breeding(s, i, kin, &family);
-    const warning = if (young) null else need(s, a);
+    const reproduction = if (kin.mother != null)
+        "No grass or water needed while nursing."
+    else if (young)
+        ""
+    else
+        try breeding(s, i, kin, &family);
+    const warning = if (kin.mother != null) null else need(s, a);
     const outside = !s.isReserve() and rescue.wild(a) != null;
     const extra: f32 = (if (reproduction.len > 0) @as(f32, 23) else 0) + (if (warning != null) @as(f32, 23) else 0) + (if (outside) @as(f32, 25) else 0);
     const x = try heading(c, n, goat, 218 + extra);
@@ -275,4 +280,44 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     }
     try trace(c, s, x, y + 7);
     if (offer) |label| try c.control(actions(x, y + 7)[1], label, .{ .livestock = .{ .collect = n } }, false);
+}
+
+test "stock family: clicking a nursing kid or piglet leads to its mother until she dies" {
+    const t = std.testing;
+    var world = try @import("../game/dinosaurs/life_test.zig").Scene.init(true);
+    defer world.deinit();
+    const s = &world.s;
+    const b = &s.population.?.herd;
+    var mesh = @import("rendering/mesh.zig").Mesh.init(t.allocator);
+    defer mesh.deinit();
+    for ([_]usize{ park.spatial.GOAT, park.spatial.PIG }, 0..) |kind, pair| {
+        const mother = try birth.grown(b, kind, 58, 43);
+        const child = try birth.grown(b, kind, 59, 43);
+        const baby = b.kernel.stockRow(pair * 2 + 1);
+        baby.age = 0;
+        baby.growth = 0.1;
+        baby.mother = @floatFromInt(pair * 2);
+        b.stock.social[pair * 2 + 1].born = true;
+        for ([_]bool{ true, false }) |living| {
+            b.kernel.stockRow(pair * 2).put(SF.SF_DEAD, !living);
+            var ui = hud.Ui{};
+            ui.range.tracking = child;
+            const c = hud.Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
+            var orbit = struct { pitch: f32 = 0, distance: f32 = 0, target: [3]f32 = @splat(0) }{};
+            try draw(c, s, child);
+            try t.expect(mesh.vertices.items.len > 0);
+            for (ui.hits[0..ui.used]) |hit| {
+                try t.expect(hit.rect.x >= 0 and hit.rect.y >= 0 and hit.rect.x + hit.rect.w <= c.width and hit.rect.y + hit.rect.h <= c.height);
+                if (hit.action != .livestock or hit.action.livestock != .mother) continue;
+                click(&ui, s, hit.action.livestock, &orbit);
+            }
+            try t.expectEqual(living, ui.range.following);
+            try t.expectEqual(if (living) mother else child, ui.range.tracking.?);
+            if (living) {
+                try t.expectEqual(position(s, mother).?, orbit.target);
+                try draw(c, s, mother);
+            }
+            mesh.clear();
+        }
+    }
 }

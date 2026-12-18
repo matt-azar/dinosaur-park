@@ -202,3 +202,159 @@ test "invalid livestock, diet and pasture records cannot leave a partial park" {
     defer restored.deinit();
     try testing.expectEqual(1, restored.kernel.stock.used);
 }
+
+const Scene = @import("../dinosaurs/life_test.zig").Scene;
+const birth = @import("stock_birth.zig");
+const Hz = @import("../../integration/clock.zig").HZ;
+const SF = an.SF;
+
+fn advanceBands(b: *Batch, start: u64, seconds: u64) !void {
+    const k = b.kernel;
+    for (start * Hz..(start + seconds) * Hz) |tick| {
+        park.world.get().tick = tick;
+        k.buildIndex();
+        if (tick % Hz == 0) try b.stock.bands.gather(k, &b.stock.next_band);
+        try @import("../dinosaurs/hunting.zig").move(b, tick, dt);
+    }
+}
+
+test "stock family: full goat and pig herds part, keep grazing apart and admit an isolated neighbor" {
+    for ([_]usize{ sp.GOAT, sp.PIG }) |kind| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const b = &p.s.population.?.herd;
+        const k = b.kernel;
+        const n: usize = if (kind == sp.GOAT) 16 else 10;
+        for (0..n - 1) |i| _ = try birth.grown(b, kind, @intCast(56 + i % 4), @intCast(56 + i / 4));
+        try advanceBands(b, 0, 4);
+        const first = k.stockRow(0).band;
+        try testing.expect(first > 0);
+        for (0..n - 1) |i| try testing.expectEqual(first, k.stockRow(i).band);
+        _ = try birth.grown(b, kind, 57, 57);
+        try advanceBands(b, 4, 4);
+        var second: f64 = 0;
+        for (0..n) |i| {
+            const a = k.stockRow(i);
+            if (a.band != first) second = a.band;
+        }
+        try testing.expect(second > 0);
+        try advanceBands(b, 8, 150);
+        var same: usize = 0;
+        var dx: f64 = 0;
+        var dz: f64 = 0;
+        for (0..n) |i| {
+            const a = k.stockRow(i);
+            try testing.expect(!a.has(SF.SF_DEAD) and (a.band == first or a.band == second));
+            const sign: f64 = if (a.band == first) 1 else -1;
+            same += @intFromBool(a.band == first);
+            dx += sign * a.x;
+            dz += sign * a.z;
+        }
+        try testing.expectEqual(n / 2, same);
+        const gap = an.hyp(dx, dz) / @as(f64, @floatFromInt(n / 2));
+        const spread = @import("stock_bands.zig").spread(k.stockRow(0));
+        try testing.expect(gap > spread * 1.5);
+        const at = park.world.get().map.cellOf(k.stockRow(0).x, k.stockRow(0).z);
+        _ = try birth.grown(b, kind, @intCast(at.x), @intCast(at.z));
+        k.stockRow(n).band = 9999;
+        try advanceBands(b, 158, 3);
+        try testing.expect(k.stockRow(n).band == k.stockRow(0).band);
+    }
+}
+
+test "stock family: preserve a litter through a split and do not merge across a fence" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    Scene.fence(40, 68);
+    const b = &p.s.population.?.herd;
+    const k = b.kernel;
+    for (0..11) |i| {
+        _ = try birth.grown(b, sp.PIG, @intCast(42 + i), 53);
+        k.stockRow(i).band = 15;
+    }
+    for (8..11) |i| {
+        const young = k.stockRow(i);
+        young.mother = 0;
+        young.age = 0;
+        young.growth = 0;
+    }
+    _ = try birth.grown(b, sp.PIG, 39, 53);
+    k.stockRow(11).band = 27;
+    try advanceBands(b, 0, 8);
+    try testing.expect(k.stockRow(11).band == 27);
+    try testing.expect(k.stockRow(0).band != k.stockRow(7).band);
+    for (8..11) |i| {
+        const young = k.stockRow(i);
+        try testing.expect(young.band == k.stockRow(0).band and young.mother == 0);
+        try testing.expect(an.hyp(young.x - k.stockRow(0).x, young.z - k.stockRow(0).z) < 5);
+    }
+}
+
+test "stock family: a crowded feeder parts a thousand newcomers without mixing their living bands" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const k = b.kernel;
+    const n = 1000;
+    for (0..n) |i| {
+        var row = goat(@floatFromInt(i + 1));
+        row.x = 101;
+        row.z = 107;
+        _ = try b.stock.add(row, .{});
+    }
+    k.buildIndex();
+    try b.stock.bands.gather(k, &b.stock.next_band);
+    var counts: [n + 1]usize = @splat(0);
+    var total: usize = 0;
+    for (0..n) |i| {
+        const band: usize = @intFromFloat(k.stockRow(i).band);
+        try testing.expect(band > 0 and band <= n);
+        total += @intFromBool(counts[band] == 0);
+        counts[band] += 1;
+        try testing.expect(counts[band] <= 16);
+    }
+    try testing.expect(total >= 15);
+}
+
+test "stock family: both litters need food, nurse, resume after reload and wean or lose their mother" {
+    for ([_]usize{ sp.GOAT, sp.PIG }) |kind| {
+        var p = try Scene.init(false);
+        defer p.deinit();
+        const s = &p.s;
+        const b = &s.population.?.herd;
+        _ = try birth.grown(b, kind, 64, 7);
+        _ = try birth.grown(b, kind, 64, 9);
+        for (0..Hz) |_| try s.step();
+        const band = b.kernel.stockRow(0).band;
+        try testing.expect(band > 0 and b.kernel.stockRow(1).band == band);
+        b.stock.social[0].breed_days = 2.99999;
+        for (0..Hz * 2) |_| {
+            b.kernel.stockRow(0).hunger = 0.81;
+            try s.step();
+        }
+        try testing.expectEqual(2, b.kernel.stock.used);
+        b.kernel.stockRow(0).hunger = 0;
+        for (0..Hz * 2) |_| try s.step();
+        const young = b.kernel.stock.used - 2;
+        if (kind == sp.GOAT) try testing.expect(young >= 1 and young <= 3) else try testing.expect(young >= 2 and young <= 5);
+        try p.reload();
+        const k = b.kernel;
+        for (2..2 + young) |i| {
+            const baby = k.stockRow(i);
+            try testing.expect(baby.band == band and baby.mother == 0 and baby.growth < 1);
+            try testing.expect(baby.hunger == 0 and baby.thirst == 0);
+        }
+        const kid = k.stockRow(2);
+        kid.age = k.kinds[kind].mature;
+        kid.growth = 0.999999;
+        for (0..Hz * 2) |_| try s.step();
+        try testing.expect(kid.growth == 1 and kid.mother == -1 and kid.thirst > 0);
+        if (young > 1) {
+            k.stockRow(0).age = k.stockRow(0).life;
+            for (0..Hz * 2) |_| try s.step();
+            try testing.expect(k.stockRow(0).has(SF.SF_DEAD));
+            const orphan = k.stockRow(3);
+            try testing.expect(orphan.growth < 1 and orphan.mother == -1 and orphan.thirst > 0);
+        }
+    }
+}
