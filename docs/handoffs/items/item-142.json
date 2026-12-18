@@ -176,7 +176,8 @@
     "src/kernels/body_spacing.zig",
     "src/presentation/audio/",
     "tools/models.sh",
-    "src/tests/construct_comparison_test.zig"
+    "src/tests/construct_comparison_test.zig",
+    "src/ui/hud/ruler.zig"
   ],
   "risk": "graphics",
   "next": "Finish remaining field and herd variants, construction controls, title returns, audio and host comparisons. Recheck the twelve journeys at the integrated build.",
