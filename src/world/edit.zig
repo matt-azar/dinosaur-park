@@ -353,7 +353,7 @@ pub const Draft = struct {
         inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
             @field(next, name) = @field(old, name) + 1;
         @import("../game/wildlife/wild_trees.zig").edited(s, self.changed, self.natural);
-        if (self.guards != null) routes.reground(&s.population.?, &s.visitors, old, &next);
+        if (self.guards != null or g.bank_grades.count() > 0) routes.reground(&s.population.?, &s.visitors, old, &next);
         old.deinit();
         old.* = next;
         s.gates.reapply(old);

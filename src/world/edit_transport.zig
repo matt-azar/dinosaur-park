@@ -291,7 +291,6 @@ pub const Span = struct {
     }
 
     // Sample the shared edge at lane centers, matching ParkMap._bank_edge_y.
-    // Keep the original shore relief intact when laying a new deck.
     fn edgeHeight(self: Span, grid: *const Grid, at: usize, end: bool) f64 {
         const stride = grid.h.n + 1;
         const increment: usize = if (self.along_z) 1 else stride;
@@ -308,6 +307,11 @@ pub const Span = struct {
     pub fn build(self: Span, grid: *Grid) !void {
         const start = self.first - self.extra() * self.step;
         const end = self.first + (self.length + self.extra() - 1) * self.step;
+        if (!self.over) {
+            const bank = @import("edit_bank.zig");
+            try bank.level(grid, start, self.along_z, self.lanes, false);
+            try bank.level(grid, end, self.along_z, self.lanes, true);
+        }
         const ha = self.edgeHeight(grid, if (self.over) start else self.first, false);
         const hb = self.edgeHeight(grid, if (self.over) end else end - self.step, true);
         var decks: [bridge_max]f64 = undefined;

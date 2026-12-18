@@ -28,6 +28,9 @@ pub const Grid = struct {
     hand: []const i64 = &.{},
     opened: []const i64 = &.{},
     links: []const i32 = &.{},
+    // Draft-only record of grading included in the price of a bridge.
+    // Explicit sculpting before or after it must still be billed.
+    bank_grades: std.AutoHashMapUnmanaged(usize, struct { before: f32, after: f32 }) = .empty,
 
     comptime {
         for (std.meta.fieldNames(Grid)) |name| {

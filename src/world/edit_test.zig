@@ -125,20 +125,27 @@ test "drag charges a road deck and the dry approach once, with no work on a decl
     try edit.apply(&s, &.{
         .{ .tool = .level, .x = 40, .z = 5, .width = 40, .depth = 14, .amount = 1 },
         .{ .tool = .level, .x = 55, .z = 7, .width = 3, .depth = 9, .amount = -4 },
+        .{ .tool = .raise, .x = 53, .z = 10, .amount = 0.7 },
     });
     const req = @import("edit_line.zig").fromDrag(.{ .tool = .road, .x = 46, .z = 10, .width = 26, .depth = 4 }).?;
     const e = &s.economy.?;
     const cash = e.cash;
     const version = s.input.graph_version;
+    const m = &park.world.get().map;
+    const price = 4 * (5 * 200 + (26 - 5 - 2) * 25);
+    try t.expectEqual(price, (try edit.quoteLine(&s, req)).invoice.construction);
     e.cash = 100;
     try t.expectError(error.InsufficientFunds, s.submit(.{ .line = req }));
+    try t.expectApproxEqAbs(1.7, m.cornerHeight(54, 10), 0.00001);
+    try t.expectEqual(1, m.cornerHeight(54, 14));
     try t.expectEqual(version, s.input.graph_version);
     try t.expectEqual(0, park.world.get().map.bridge[11 * 128 + 56]);
     e.cash = cash;
     try s.submit(.{ .line = req });
     try t.expectEqual(version + 1, s.input.graph_version);
     try t.expectEqual(park.map.BRIDGE_ROAD, park.world.get().map.bridge[11 * 128 + 56]);
-    try t.expectEqual(4 * (5 * 200 + (26 - 5 - 2) * 25), cash - e.cash);
+    try t.expectEqual(price, cash - e.cash);
+    for (10..15) |z| try t.expectApproxEqAbs(1.28, m.cornerHeight(54, @intCast(z)), 0.00001);
 }
 
 test "bulldozer removes bollards first, protects a road below a bridge and drops manual gates" {

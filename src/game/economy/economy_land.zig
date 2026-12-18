@@ -114,8 +114,12 @@ pub fn invoice(before: *const Grid, after: *const Grid, changes: []const decor.C
     total += try gateCost(before, after);
     // Rectangular sculpting has no brush radius. Count changed vertices
     // directly so an arbitrary batch cannot pay for a single brush stroke.
-    for (before.heights, after.heights) |a, b| {
-        if (a != b) total += settings.cost_terrain;
+    for (before.heights, after.heights, 0..) |a, b, index| {
+        if (a == b) continue;
+        if (after.bank_grades.get(index)) |bank| {
+            if (bank.before == a and bank.after == b) continue;
+        }
+        total += settings.cost_terrain;
     }
 
     var old_rocks: ?std.DynamicBitSet = null;
