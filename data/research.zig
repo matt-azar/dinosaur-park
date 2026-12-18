@@ -153,15 +153,20 @@ fn checkPaleo(sites: []const Site, studies: []const Paleo, species: []const Id, 
     try checkReachable(gates);
 }
 
+/// Building IDs are catalog-specific. These fixed IDs also name edit tools.
+pub const ToolUnlock = enum { track, road, bridge_foot, bridge_road, high_fence };
+
 fn checkTech(projects: []const Tech, buildings: []const Id, gates: []Gate) !void {
     try prerequisites(projects, gates);
-    const tools = [_]Id{ "track", "road", "bridge_foot", "bridge_road", "high_fence" };
+    const tools = std.enums.values(ToolUnlock);
     var unlocked: std.StaticBitSet(building_limit + tools.len) = .empty;
     for (projects) |project| {
         if (project.unlocks.len == 0 or project.unlocks.len > buildings.len + tools.len) return error.InvalidUnlockCount;
         for (project.unlocks) |id| {
-            const slot = index(buildings, id) orelse
-                buildings.len + (index(&tools, id) orelse return error.UnknownUnlock);
+            const slot = index(buildings, id) orelse blk: {
+                const tool = std.meta.stringToEnum(ToolUnlock, id) orelse return error.UnknownUnlock;
+                break :blk buildings.len + @as(usize, @backingInt(tool));
+            };
             if (unlocked.isSet(slot)) return error.DuplicateUnlock;
             unlocked.set(slot);
         }
@@ -261,6 +266,11 @@ test "development projects have unambiguous prerequisites and unlocks" {
     ex.tech[1].needs = &.{"roads"};
     ex.tech[1].unlocks = &.{"high_fence"};
     try testing.expectError(error.DuplicateUnlock, ex.check());
+    ex.tech[1].unlocks = &.{"bridge_track"};
+    try testing.expectError(error.UnknownUnlock, ex.check());
+    ex.tech[0].unlocks = &.{"road"};
+    ex.tech[1].unlocks = &.{ "station", "bridge_road" };
+    try ex.check();
     ex.tech[1].unlocks = &.{"unlisted"};
     try testing.expectError(error.UnknownUnlock, ex.check());
 }

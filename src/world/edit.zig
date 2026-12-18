@@ -23,6 +23,7 @@ pub const Invoice = @import("../game/economy/economy_land.zig").Invoice;
 pub const Line = @import("edit_line.zig").Line;
 pub const Bulldoze = @import("edit_bulldoze.zig").Bulldoze;
 pub const Axis = fence.Axis;
+const ToolUnlock = @import("content").research.ToolUnlock;
 pub const Tool = enum {
     raise,
     lower,
@@ -51,7 +52,27 @@ pub const Tool = enum {
     close_gate,
     ungate,
     remove_fence,
+
+    fn unlockId(tool: Tool) []const u8 {
+        // Track bridges share the rail project. Ordinary tool names can
+        // also match custom building IDs, so preserve the fallback.
+        return if (tool == .bridge_track) @tagName(ToolUnlock.track) else @tagName(tool);
+    }
 };
+
+comptime {
+    for (std.enums.values(ToolUnlock)) |id| {
+        const tool: Tool = @field(Tool, @tagName(id));
+        if (!std.mem.eql(u8, tool.unlockId(), @tagName(id)))
+            @compileError("Unreachable tool unlock " ++ @tagName(id));
+    }
+}
+
+test "research checks distinguish the two bridge permits and the track alias" {
+    try std.testing.expectEqualStrings("bridge_foot", Tool.bridge_foot.unlockId());
+    try std.testing.expectEqualStrings("bridge_road", Tool.bridge_road.unlockId());
+    try std.testing.expectEqualStrings("track", Tool.bridge_track.unlockId());
+}
 
 pub const Action = struct {
     tool: Tool,
@@ -99,7 +120,7 @@ fn batch(s: *Simulation, actions: []const Action, submit: bool) !Invoice {
         }
     } else try draft.grading(s);
     for (actions) |action| {
-        if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), if (action.tool == .bridge_track) "track" else @tagName(action.tool));
+        if (s.research) |*state| try state.checkUnlock(s.catalog.?.data(), action.tool.unlockId());
         try draft.paint(action);
     }
     return finish(s, &draft, 0, submit);
@@ -125,7 +146,7 @@ fn stroke(s: *Simulation, req: Line, submit: bool) !LineQuote {
     if (s.research) |*state| {
         const data = s.catalog.?.data();
         try state.checkUnlock(data, @tagName(req.tool));
-        bridges = state.required(data, if (req.tool == .path) "bridge_foot" else "bridge_road") == null;
+        bridges = state.required(data, @tagName(if (req.tool == .path) ToolUnlock.bridge_foot else ToolUnlock.bridge_road)) == null;
     }
     const plan = try req.plan(&draft.grid, bridges);
     if (!plan.changed) return plan.warning orelse error.NoChange;
