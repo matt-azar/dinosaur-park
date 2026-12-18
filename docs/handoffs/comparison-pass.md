@@ -22,6 +22,9 @@ Status: open
 - 7b2de4d1, 6289f05e, dd6f6808 and c1d6b9f0 restore limited panic, timed hunting, starvation, safe exits and the shoreline ambush. 8adecf60 and 69be0989 cover loans, Jessica and paid operation.
 - e92f7f18 restores downpours, wind, the flash on surfaces and mission flags. d37f87d8 adds distant birds and corrects the performance hint. a987c702 restores visible, cleanable litter. 9e750a44 and a1018eb9 cover balloon boarding, slope posture and nests.
 
+- 956dc544 and a35917d8 correct storm presentation and overlapping finish flags. 36c21d1, f9b0f8bd, 21d2130 and 3bee989c cover garage returns, balloons, office games, nests on slopes and retry screens.
+- 8a9fd81d, 7d7b3bc4, 627f49ad and 2b35b218 cover admission decisions, suspension and yielding, campaign advice and hidden awards. c5d9a7d0 restores the walk through the viewing tunnel. 615b2a32 corrects the pursuit reload delay and ae7b4b06 checks the complete emergency response and pterosaur wing clearance.
+
 ## Measured
 
 - The complete 0.3.1 runner passed 130 of 130 checks in 28 minutes 47 seconds with rotating seed 142731. These results establish the original behavior only.
@@ -44,6 +47,10 @@ Status: open
 - The edited challenge, retry and victory flows ran twice across all eleven missions after correcting duplicate messages and clipped headings. The paid park ran twelve days with 68 resume points. Both field approaches to the bank, the balloon pilot and the ranger's route through the gate were checked in the native renderer.
 - On a three-worker, 21,600-tick rerun and a one-tick restart the new herd digest was 93cf5bab84ec314d. No sustained holds or fence crossings were observed. The updated doorway return takes 915 ticks for the measured walk.
 - On the controlled Showcase path, the same litter save restarted byte for byte. The visible packet count fell with 3.0, 1.8 and 0 units. The native seed-12345 island ran for 62 seconds with flocks, with an additional fixed-camera pair to isolate the Effects switch. Four lighting states across five angles exposed the flash on hardscape and foliage.
+
+- Both tunnel probes found 34 stations, eight wet segments and a 49.312 m walk. Checked the entrance, corridor, stairs, rail and view back into the tunnel in the renderer. The original Zig route had shown open terrain. The pursuit rifle now waits 76 ticks between shots. The earlier 63-tick delay was too short.
+- A truck met six visitors on the path. Measured over a metre of clearance and checked a detour and a genuine cutoff. All twenty wheel support checks were within 0.0001 m. After the shift change and two reloads, treatment, rider pickup, release, containment and fence repair finished without an expired order.
+- Checked the original version’s Effects switch with the fixed camera, moving flocks, a garden fountain and a bathing Ankylosaurus. Compared the 30 visible pieces of litter on a path with a cleaned copy at tick 2600. All 100 native checks in the research and history rerun at 2b35b218 passed.
 
 ## Choices made
 

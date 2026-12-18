@@ -177,9 +177,9 @@
     "src/presentation/audio/"
   ],
   "risk": "graphics",
-  "next": "Finish pond tunnel, remaining inventory checks, paired journeys, timing runs and review",
+  "next": "Finish remaining field and herd variants, construction controls, title returns, audio and host comparisons. Recheck the twelve journeys at the integrated build.",
   "checkpoint": {
-    "revision": "670d3505bd397bde8d8ba0c3f42e8c93f21646d1",
-    "checks": "Original 130 tests, paid park 68 resume points, field and challenge desktop checks, 21600 tick herd replay, 20 lighting frames and litter restart"
+    "revision": "2b35b218746a27215e0a7df379aacf2bc380d314",
+    "checks": "0.3.1 tunnel and native walk 49.312 m, motion and operations probes, 100 native research checks, effects on and off"
   }
 }
