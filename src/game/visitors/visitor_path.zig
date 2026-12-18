@@ -30,11 +30,13 @@ pub const Graph = struct {
     nodes: []Node = &.{},
     queue: []i32 = &.{}, // also path scratch once the search finishes
     cells: park.storage.host.PackedInt64Array = .init(),
+    cache: park.route.SearchCache = .{},
     serial: u32 = 0,
     origin: i32 = -1,
     mode: Mode = .guest,
 
     pub fn deinit(self: *Graph, a: Allocator) void {
+        self.cache.deinit(a);
         a.free(self.refs);
         a.free(self.nodes);
         a.free(self.queue);
@@ -73,6 +75,7 @@ pub const Graph = struct {
         // its own resident route. Keep this conversion buffer on the graph.
         try next.cells.buffer.ensureTotalCapacityPrecise(a, points.count);
         m.graphLinks(&next, 0, n);
+        next.cache = .init(a, next.nodes.len);
         self.deinit(a);
         self.* = next;
     }
@@ -112,7 +115,7 @@ pub const Graph = struct {
         return if (mode == .guest) ref.guest else ref.index != 0;
     }
 
-    /// O(size of the connected component). No per-search grid clear or
+    /// O(1) on a hit, otherwise O(size of the connected component + row). No per-search grid clear or
     /// allocation. Deterministic tie order also applies after a save/load.
     pub fn search(self: *Graph, start: i32, mode: Mode) void {
         if (self.origin == start and self.mode == mode) return;
@@ -120,6 +123,7 @@ pub const Graph = struct {
         if (!self.accepts(start, mode)) return;
         self.origin = start;
         self.mode = mode;
+        if (self.cache.select(if (mode == .guest) self.refs[@intCast(start)].index else 0)) return;
         self.serial +%= 1;
         if (self.serial == 0) {
             for (self.nodes) |*v| v.seen = 0;
@@ -140,11 +144,13 @@ pub const Graph = struct {
             inline for ([_]i32{ 1, -1, self.n, -self.n }, 0..) |delta, i| {
                 if (edges & (1 << i) != 0) {
                     const to = cell + delta;
-                    const v = &self.nodes[self.refs[@intCast(to)].index];
+                    const index = self.refs[@intCast(to)].index;
+                    const v = &self.nodes[index];
                     if (v.seen != self.serial) {
                         v.seen = self.serial;
                         v.previous = cell;
                         v.steps = here.steps + 1;
+                        self.cache.discover(index, v.steps, i);
                         self.queue[tail] = to;
                         tail += 1;
                     }
@@ -155,7 +161,9 @@ pub const Graph = struct {
 
     pub fn distance(self: *const Graph, target: i32) ?u32 {
         if (self.origin < 0 or target < 0 or target >= self.refs.len) return null;
-        const v = self.nodes[self.refs[@intCast(target)].index];
+        const index = self.refs[@intCast(target)].index;
+        if (self.cache.active.len != 0) return self.cache.distance(index);
+        const v = self.nodes[index];
         return if (v.seen == self.serial) v.steps else null;
     }
 
@@ -194,7 +202,8 @@ pub const Graph = struct {
         while (i > 0) {
             i -= 1;
             self.queue[i] = at;
-            at = self.nodes[self.refs[@intCast(at)].index].previous;
+            const index = self.refs[@intCast(at)].index;
+            at = if (self.cache.active.len != 0) self.cache.previous(index, at, self.n) else self.nodes[index].previous;
         }
         return self.queue[0..count];
     }
@@ -288,6 +297,46 @@ test "multi-target search follows a winding path beyond the former local window"
     try t.expectEqual(half * width + half - 2, graph.distance(0).?);
     graph.search(-1, .staff);
     try t.expectEqual(null, graph.path(end));
+}
+
+test "guest cache reproduces every path and tie across staff searches and edits" {
+    defer park.world.shutdown();
+    const m = try fixture();
+    for (0..12) |z| for (0..12) |x| {
+        if (x != 6) pave(m, z * width + x);
+    };
+    var cached: Graph = .{};
+    defer cached.deinit(t.allocator);
+    var reference: Graph = .{};
+    defer reference.deinit(t.allocator);
+    try cached.ensure(t.allocator, m, 7);
+    try reference.ensure(t.allocator, m, 7);
+    reference.cache.deinit(t.allocator);
+    const start = 4 * width + 3;
+    cached.search(start, .guest);
+    cached.search(0, .guest);
+    cached.search(start, .staff);
+    const serial = cached.serial;
+    cached.search(start, .guest);
+    try t.expectEqual(serial, cached.serial);
+    reference.search(start, .guest);
+    for (0..12 * width) |cell| {
+        const at: i32 = @intCast(cell);
+        try t.expectEqual(reference.distance(at), cached.distance(at));
+        try t.expectEqual(reference.nearest(at, 3), cached.nearest(at, 3));
+        if (reference.path(at)) |expected| {
+            try t.expectEqualSlices(i32, expected, cached.path(at).?);
+        } else try t.expectEqual(null, cached.path(at));
+    }
+    try t.expectEqual(null, cached.distance(start + 4));
+    pave(m, start + 3);
+    try cached.ensure(t.allocator, m, 7);
+    cached.search(start, .guest);
+    try t.expectEqual(4, cached.distance(start + 4).?);
+    try t.expect(m.setEdge(1, 4 * (width + 1) + 6, park.map.FENCE_BASIC));
+    try cached.ensure(t.allocator, m, 7);
+    cached.search(start, .guest);
+    try t.expectEqual(null, cached.distance(start + 4));
 }
 
 test "bollards separate guest and staff reach while both respect barriers and bridge ends" {

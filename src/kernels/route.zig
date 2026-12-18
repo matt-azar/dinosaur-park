@@ -44,6 +44,8 @@ const List = map_zig.List;
 
 const SQRT2: f64 = 1.4142135623730951;
 
+pub const SearchCache = @import("route_cache.zig");
+
 pub const Kind = enum { dinosaur, vehicle, bus };
 
 /// The eight steps: east, west, south, north, then the diagonals.
