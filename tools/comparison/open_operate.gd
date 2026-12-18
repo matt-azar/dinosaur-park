@@ -44,6 +44,33 @@
 			check.call("rating%d" % i, is_equal_approx(Game.rating, 5.0 if i < 50 else 4.9 if i == 50 else 0.0) and Game.feedback.size() == mini(i+1,100))
 	Game.feedback.clear()
 	Game._update_rating()
+	var stats: Dictionary = {"Dinosaurs":0.45,"Amenities":0.2,"Value":0.1}
+	for kind in ["unhappy_dino","far_seat","combo","expensive","pricey_drink","weak","clear"]:
+		Game.feedback.clear()
+		for i in 22:
+			var parts := stats.duplicate()
+			var issues := []
+			if kind == "unhappy_dino":
+				parts["Dinosaurs"]=0.2
+				if i==0:
+					issues.append(kind)
+			if kind in ["far_seat","combo"]:
+				parts["Amenities"]=0.1
+				if i==0:
+					issues.append("far_seat")
+					if kind=="combo":
+						issues.append("no_food")
+			if kind in ["expensive","pricey_drink"]:
+				parts["Value"]=0
+				if i<3:
+					issues.append(kind)
+			var weak: bool = kind=="weak" and i<3
+			Game.record_feedback(0.4 if weak else 0.9,parts,issues,"family" if weak else "nature")
+		var tips:=Game.rating_advice()
+		print("OPEN remedy ",kind," ",tips)
+		check.call("remedy "+kind,tips.size()==(2 if kind in ["unhappy_dino","combo"] else 0 if kind=="clear" else 1))
+	Game.feedback.clear()
+	Game._update_rating()
 	var saved_gate := map.entrance_cell
 	map.entrance_cell = LANDING
 	map.add_paths([LANDING])

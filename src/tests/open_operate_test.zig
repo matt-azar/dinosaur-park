@@ -2,7 +2,6 @@
 const std = @import("std");
 const t = std.testing;
 const park = @import("park");
-const content = @import("content");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const visits = @import("../game/visitors/visitor_records.zig");
 const books = @import("../game/visitors/visitor_books.zig");
@@ -71,16 +70,8 @@ const ui = @import("../ui/management/guests.zig");
 const HZ = @import("../integration/clock.zig").HZ;
 
 fn operations() !Park {
-    var data = try @import("../integration/catalog.zig").Catalog.defaults(t.allocator);
-    defer data.deinit();
-    errdefer park.world.shutdown();
-    const island = try @import("../world/island.zig").create(t.allocator, &data, 12345, 128);
-    errdefer t.allocator.free(island.bytes);
-    var s = try Sim.init(try @import("../saves/format.zig").Capture.parse(island.bytes), t.allocator);
-    errdefer s.deinit();
-    try @import("../game/simulation/command.zig").load(&s, content.file("examples/operations.json"));
-    while (s.time.tick < 1100) try s.step();
-    return .{ .bytes = island.bytes, .sim = s };
+    const f = try @import("../game/staff/operation_test.zig").Park.init();
+    return .{ .bytes = f.input, .sim = f.s };
 }
 
 fn lotOf(s: *const Sim, name: []const u8) !u32 {
@@ -579,4 +570,105 @@ test "open-operate the tooltip and Park and Tickets read the same storm, tariff,
     const closed = attendance.Forecast.read(s);
     try t.expectEqual(0, closed.rows.entrances);
     try t.expectEqual(0, closed.arrivals);
+}
+
+test "open-operate poor care, distant services, high prices and a weak taste have distinct remedies" {
+    const ideal = mood.Parts{ .dinosaurs = 0.45, .amenities = 0.2, .value = 0.1 };
+    var rep = feedback.Report{ .tick = 0, .due = 1, .staff = 2, .summary = .{ .count = 22, .parts = ideal } };
+    var buf: [128]u8 = undefined;
+    const stats = &rep.summary;
+    try t.expectEqual(0, rep.advice().len);
+    stats.parts.dinosaurs = 0.20;
+    stats.thoughts[@backingInt(mood.Thought.unhappy_dino)] = 1;
+    const care = rep.advice();
+    try t.expectEqual(2, care.len);
+    try t.expectEqual(.unhappy, care.rows[1].problem);
+    try t.expectApproxEqAbs(0.5, care.rows[1].stars, 0.00001);
+    try t.expect(std.mem.startsWith(u8, stats.remedy(.unhappy, &buf), "5% saw unhappy"));
+    stats.count = 23;
+    try t.expectEqual(1, rep.advice().len);
+    stats.* = .{ .count = 22, .parts = ideal };
+    stats.parts.amenities = 0.1;
+    stats.thoughts[@backingInt(mood.Thought.far_seat)] = 1;
+    const distance = rep.advice();
+    try t.expectEqual(1, distance.len);
+    try t.expectEqual(.distance, distance.rows[0].problem);
+    try t.expectEqual(0.5, distance.rows[0].stars);
+    stats.thoughts[@backingInt(mood.Thought.no_food)] = 1;
+    const both = rep.advice();
+    try t.expectEqual(2, both.len);
+    try t.expectEqual(.amenities, both.rows[1].problem);
+    try t.expectEqual(0.25, both.rows[0].stars);
+    try t.expectEqual(0.25, both.rows[1].stars);
+    try t.expect(std.mem.find(u8, stats.remedy(.distance, &buf), "seat") != null);
+    try t.expect(std.mem.find(u8, stats.remedy(.amenities, &buf), "food stands") != null);
+    stats.* = .{ .count = 22, .parts = ideal };
+    stats.parts.value = 0;
+    stats.thoughts[@backingInt(mood.Thought.pricey_drink)] = 3;
+    try t.expectEqual(.value, rep.advice().rows[0].problem);
+    try t.expect(std.mem.find(u8, stats.remedy(.value, &buf), "drink prices") != null);
+    stats.thoughts[@backingInt(mood.Thought.expensive)] = 3;
+    try t.expect(std.mem.find(u8, stats.remedy(.value, &buf), "Lower admission") != null);
+    stats.* = .{ .count = 22, .parts = ideal };
+    stats.tastes[@backingInt(arrival.Taste.family)] = .{ .count = 3, .total = 1.2 };
+    stats.tastes[@backingInt(arrival.Taste.nature)] = .{ .count = 19, .total = 17.1 };
+    const weak = rep.advice();
+    try t.expectEqual(1, weak.len);
+    try t.expectEqual(.family, weak.rows[0].problem);
+    try t.expectApproxEqAbs(2.5 * 3.0 / 22.0, weak.rows[0].stars, 0.000001);
+    // Extra safety weighting cannot dilute a taste group that was actually interviewed.
+    stats.count = 40;
+    try t.expectEqual(1, rep.advice().len);
+    stats.tastes[@backingInt(arrival.Taste.family)].total = 2.7;
+    try t.expectEqual(0, rep.advice().len);
+}
+
+test "open-operate restaurant rebates close once, split across kitchens and stop at daily upkeep" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const gun = &s.story.gun;
+    for (0..3) |n| {
+        if (n > 0) try p.place("restaurant");
+        gun.shot_today = 5;
+        const expected: u64 = if (n == 0) 0 else 500;
+        try t.expectEqual(expected, books.kitchen(s, 0).rebate);
+        for (s.buildings.rows.items) |lot| try t.expectEqual(@divExact(expected, n), books.kitchen(s, lot.id).share);
+        s.economy.?.day += 1;
+        try books.close(s);
+        try t.expectEqual(expected, gun.rebate);
+        try t.expectEqual(0, gun.shot_today);
+        try t.expectEqual(0, books.kitchen(s, 0).rebate);
+    }
+    gun.shot_today = 1000;
+    try t.expectEqual(2400, books.kitchen(s, 0).rebate);
+}
+
+test "open-operate soft guest cap and increasing billboard draw use the reference curve" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    for ([_]f64{ 199, 200, 201, 600, 1200 }, [_]f64{ 199, 200, 200.998005317384, 438.877861256859, 602.359478108525 }) |plain, eased| {
+        const d = arrival.scale(data, &s.economy.?.prices, 1, null, 1, .{ .attraction = (plain - 1.5) / 1.4 });
+        try t.expectApproxEqAbs(eased, d.ease * d.plain, 0.0001);
+    }
+    var prior: f64 = 1;
+    for (0..6) |i| {
+        try p.place("billboard");
+        const add = market.billboardDraw(i + 1) - market.billboardDraw(i);
+        try t.expect(add > 0 and add < prior);
+        prior = add;
+        s.time.tick += HZ - s.time.tick % HZ;
+        try market.advance(s);
+        try t.expectEqual(50 + @as(f64, @floatFromInt(@min(i + 1, 5))), s.visits.market.target);
+    }
+    try t.expectApproxEqAbs(0.11571912079833, market.billboardDraw(10), 0.000001);
+    try t.expect(s.visits.market.reputation > 50 and s.visits.market.reputation < 55);
+    const last = s.visits.market.reputation;
+    s.buildings.rows.clearRetainingCapacity();
+    s.time.tick += HZ;
+    try market.advance(s);
+    try t.expectEqual(50, s.visits.market.target);
+    try t.expect(s.visits.market.reputation > 50 and s.visits.market.reputation < last);
 }

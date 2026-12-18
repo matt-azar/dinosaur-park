@@ -137,6 +137,58 @@ pub const Summary = struct {
     parts: mood.Parts = .{},
     stars: [5]u32 = @splat(0),
 
+    fn percent(s: *const Summary, which: mood.Thought) u32 {
+        if (s.count == 0) return 0;
+        return (s.said(which) * 100 + s.count / 2) / s.count;
+    }
+
+    fn common(s: *const Summary, keys: []const mood.Thought) ?mood.Thought {
+        var best: ?mood.Thought = null;
+        for (keys) |key| {
+            if (s.percent(key) < 5) continue;
+            if (best == null or s.said(key) > s.said(best.?)) best = key;
+        }
+        return best;
+    }
+
+    const distant = [_]mood.Thought{ .far_food, .far_drink, .far_restroom, .far_seat };
+    const missing = [_]mood.Thought{ .no_food, .no_drink, .no_restroom, .no_seat, .broken };
+    const prices = [_]mood.Thought{ .pricey_food, .pricey_drink, .pricey_souvenir, .pricey_tour, .pricey_museum, .pricey_room };
+
+    /// Keep advice specific to this survey, including after newer reviews arrive.
+    pub fn remedy(s: *const Summary, problem: Problem, buf: []u8) []const u8 {
+        const which = (switch (problem) {
+            .value => if (s.percent(.expensive) >= 10) mood.Thought.expensive else s.common(&prices),
+            .distance => s.common(&distant),
+            .amenities => s.common(&missing),
+            .unhappy => mood.Thought.unhappy_dino,
+            .hidden => mood.Thought.hidden_dino,
+            else => null,
+        }) orelse return problem.remedy();
+        const action: []const u8 = switch (which) {
+            .pricey_food => "found food too expensive. Lower food prices.",
+            .pricey_drink => "found drinks too expensive. Lower drink prices.",
+            .pricey_souvenir => "balked at souvenir prices. Check the shop.",
+            .pricey_tour => "found tours too expensive. Lower the fare.",
+            .pricey_museum => "found the museum too expensive. Lower entry prices.",
+            .pricey_room => "found rooms too expensive. Lower resort rates.",
+            .expensive => "felt overcharged at the gate. Lower admission.",
+            .far_food => "found food too far away. Add a closer food stand.",
+            .far_drink => "walked too far for drinks. Add a closer stand.",
+            .far_restroom => "walked too far for a restroom. Add one nearby.",
+            .far_seat => "could not reach a seat. Add benches on long paths.",
+            .no_food => "went hungry. Add food stands on busy paths.",
+            .no_drink => "went thirsty. Add drink stands on busy paths.",
+            .no_restroom => "needed a restroom. Add one on a busy path.",
+            .no_seat => "needed a rest. Add seats on busy paths.",
+            .broken => "found a breakdown. Check maintenance coverage.",
+            .unhappy_dino => "saw unhappy animals. Check food, space and company.",
+            .hidden_dino => "could hardly see animals. Thin trees near paths.",
+            else => return problem.remedy(),
+        };
+        return std.fmt.bufPrint(buf, "{d}% {s}", .{ s.percent(which), action }) catch problem.remedy();
+    }
+
     pub fn persons(self: *const Summary) u32 {
         return self.ages[0] + self.ages[1] + self.ages[2];
     }
@@ -359,33 +411,45 @@ pub const Report = struct {
         const p = s.parts;
         list.add(.dinosaurs, 5 * (0.45 - p.dinosaurs), 0.2);
         const loss = 5 * (0.45 - p.dinosaurs);
-        if (loss > 0.2 and 20 * s.said(.hidden_dino) >= s.count) list.add(.hidden, 0.6 * loss, 0);
-        if (loss > 0.2 and 20 * s.said(.unhappy_dino) >= s.count) list.add(.unhappy, 0.4 * loss, 0);
-        list.add(.amenities, 5 * (0.2 - p.amenities), 0.2);
+        if (loss > 0.2 and s.percent(.hidden_dino) >= 5) list.add(.hidden, 0.6 * loss, 0);
+        if (loss > 0.2 and s.percent(.unhappy_dino) >= 5) list.add(.unhappy, 0.4 * loss, 0);
+        const needs = 5 * (0.2 - p.amenities);
+        if (needs > 0.2) {
+            const far = s.common(&Summary.distant) != null;
+            const missing = s.common(&Summary.missing) != null;
+            const split = if (far and missing) needs / 2 else needs;
+            if (far) list.add(.distance, split, 0);
+            if (!far or missing) list.add(.amenities, split, 0);
+        }
         list.add(.value, 5 * (0.1 - p.value), 0.2);
         list.add(.safety, -5 * p.safety, 0.1);
         list.add(.rain, -5 * p.weather, 0.1);
         list.add(.crowds, -5 * p.crowding, 0.1);
         list.add(.litter, -5 * p.cleanliness, 0.1);
         list.add(.scenery, -5 * p.scenery, 0.1);
-        const special = [_]struct { mood.Thought, Problem, f64, f64 }{
-            .{ .kill_upset, .kill, 0.75, 0.03 },
-            .{ .rowdy_guest, .rowdy, 0.30, 0.03 },
-            .{ .launch_flop, .launch, 0.30, 0.05 },
-            .{ .sent_home, .closed, 0.25, 0.05 },
+        const special = [_]struct { mood.Thought, Problem, f64, u32 }{
+            .{ .kill_upset, .kill, 0.75, 3 },
+            .{ .rowdy_guest, .rowdy, 0.30, 3 },
+            .{ .launch_flop, .launch, 0.30, 5 },
+            .{ .sent_home, .closed, 0.25, 5 },
         };
         for (special) |case| {
             const share = @as(f64, @floatFromInt(s.said(case[0]))) / count;
-            if (share >= case[3]) list.add(case[1], case[2] * share, 0);
+            if (s.percent(case[0]) >= case[3]) list.add(case[1], case[2] * share, 0);
         }
-        if (s.count >= 10) {
+        // Only real guests have a taste. A death contributes four reviews
+        // to the rating, but neither its weight nor older untyped entries
+        // can be counted as other diners when comparing preferences.
+        var asked: f64 = 0;
+        for (s.tastes) |group| asked += @floatFromInt(group.count);
+        if (asked >= 10) {
             var total: f64 = 0;
             for (s.tastes) |group| total += group.total;
             for (s.tastes, [_]Problem{ .nature, .thrill, .family, .learner }) |group, problem| {
                 const n: f64 = @floatFromInt(group.count);
-                const share = n / count;
-                if (share < 0.1 or n >= count) continue;
-                const gap = 5 * (total - group.total) / (count - n) - group.stars();
+                const share = n / asked;
+                if (share < 0.1 or n >= asked) continue;
+                const gap = 5 * (total - group.total) / (asked - n) - group.stars();
                 if (gap >= 0.3) list.add(problem, share * gap, 0);
             }
         }
@@ -427,6 +491,7 @@ pub const Problem = enum {
     thrill,
     family,
     learner,
+    distance,
 
     pub fn remedy(p: Problem) []const u8 {
         return switch (p) {
@@ -434,6 +499,7 @@ pub const Problem = enum {
             .unhappy => "Check which animals lack room, food or company.",
             .dinosaurs => "Run paths within 40 m of more species and add viewing platforms.",
             .amenities => "Space food, drinks, toilets and seats every 60 to 80 m.",
+            .distance => "Add services along the longer walks between exhibits.",
             .value => "Check admission and shop prices against what guests see.",
             .safety => "Check escaped or sick animals, rangers and first aid.",
             .rain => "Add covered stops and storm shelters near paths.",
@@ -497,8 +563,9 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     if (staff == 0) return;
     if (f.report) |*report| {
         const tips = report.advice();
+        var buf: [128]u8 = undefined;
         for (tips.rows[0..tips.len]) |tip| try out.print("ADVICE tick={d} workers={d} problem={s} lost={d:.3} fix=\"{s}\"\n", .{
-            report.tick, report.staff, @tagName(tip.problem), tip.stars, tip.problem.remedy(),
+            report.tick, report.staff, @tagName(tip.problem), tip.stars, report.summary.remedy(tip.problem, &buf),
         });
     }
 }

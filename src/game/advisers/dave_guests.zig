@@ -96,7 +96,8 @@ fn reviews(s: *const Sim, e: *Exchange) void {
     }
     const hints = (feedback.Report{ .tick = s.time.tick, .due = s.time.tick + 1, .staff = services.surveyors(s), .summary = stats }).advice();
     if (hints.len == 0) e.add("No strong pattern of complaints. Keep paths close to exhibits and space amenities around the park.", .{}) else {
-        for (hints.rows[0..@min(3, hints.len)]) |h| e.add("About {d:.2} stars lost. {s} ", .{ h.stars, h.problem.remedy() });
+        var detail: [128]u8 = undefined;
+        for (hints.rows[0..@min(3, hints.len)]) |h| e.add("About {d:.2} stars lost. {s} ", .{ h.stars, stats.remedy(h.problem, &detail) });
     }
     if (e.intent == .complaints) e.add("Of {d} reviews, {d} mention the ticket price and {d} mention queues.", .{ stats.count, stats.said(.expensive), stats.said(.queue) });
 }

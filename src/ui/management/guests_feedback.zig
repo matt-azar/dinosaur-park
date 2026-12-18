@@ -155,7 +155,8 @@ fn advice(b: *Body, rep: *const report.Report) !void {
     const maximum = list.rows[0].stars;
     for (list.rows[0..count]) |item| {
         var buf: [32]u8 = undefined;
-        try bar(b, item.problem.remedy(), b.w - @min(145, b.w * 0.36), item.stars / maximum, try print(&buf, "-{d:.1}", .{item.stars}), if (item.stars >= 0.4) red else ochre);
+        var detail: [128]u8 = undefined;
+        try bar(b, rep.summary.remedy(item.problem, &detail), b.w - @min(145, b.w * 0.36), item.stars / maximum, try print(&buf, "-{d:.1}", .{item.stars}), if (item.stars >= 0.4) red else ochre);
     }
 }
 

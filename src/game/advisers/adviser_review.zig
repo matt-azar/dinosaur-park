@@ -136,7 +136,8 @@ fn demand(s: *const Simulation, l: *List, table: *const exhibits.State) void {
         const hints = (Report{ .tick = s.time.tick, .due = s.time.tick + 1, .staff = 2, .summary = stats }).advice();
         for (hints.rows[0..hints.len]) |hint| {
             if (hint.stars < 0.1) continue;
-            l.add(.needs, @backingInt(hint.problem), if (hint.stars >= 0.4) 2 else 1, .{}, .{ .panel = .feedback }, 0, "Guests lose about {d:.1} stars here. {s}", .{ hint.stars, hint.problem.remedy() });
+            var detail: [128]u8 = undefined;
+            l.add(.needs, @backingInt(hint.problem), if (hint.stars >= 0.4) 2 else 1, .{}, .{ .panel = .feedback }, 0, "Guests lose about {d:.1} stars here. {s}", .{ hint.stars, stats.remedy(hint.problem, &detail) });
         }
     }
 }

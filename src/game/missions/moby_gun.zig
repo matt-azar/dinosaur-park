@@ -224,3 +224,111 @@ pub fn advance(s: *Sim) !void {
         @import("../dinosaurs/herd.zig").gunfire(s, g.strike, 45, 45);
     }
 }
+
+test "research-story helicopter trace respects terrain, range, civilians, nearest stock and the kitchen" {
+    const t = std.testing;
+    const park = @import("park");
+    const shots = @import("../visitors/visitor_books.zig");
+    const g = park.guests;
+    var p = try @import("../staff/operation_test.zig").Park.init();
+    defer p.deinit();
+    const s = &p.s;
+    const pop = &s.population.?;
+    const herd = &pop.herd;
+    const data = s.catalog.?.data();
+    const group = @import("../visitors/visitor_arrivals.zig").rollSelected(data, &s.economy.?.prices, s.visits.stats.sequence + 1, 1, .{});
+    try @import("../visitors/visitor_people.zig").admit(s, &group, s.visits.stats.sequence + 1);
+    s.visits.stats.sequence += 1;
+    try pop.sync(&s.visitors);
+    const party = &s.visits.parties.items[s.visits.parties.items.len - 1];
+    const visitor = party.members[1];
+    const cleaner = s.ops.at(18, 0).?.duty.person;
+    const heli = try pop.registry.create(.vehicle, .{ .role = .helicopter });
+    const origin = park.world.get().map.cellCenter(30, 10);
+    const craft = pop.registry.get(heli).?;
+    craft.x = origin.x;
+    craft.y = origin.y + 60;
+    craft.z = origin.z;
+    s.owner.mode = .fly;
+    s.owner.vehicle = heli;
+    s.owner.first = true;
+    s.owner.yaw = 0;
+    s.owner.pitch = 0;
+    s.owner.entered = s.time.tick;
+    const gun = &s.story.gun;
+    try t.expectError(error.GunSafe, trigger(s, 1));
+    try toggle(s);
+    try t.expectError(error.InvalidTrigger, trigger(s, 901));
+    const ray = aim.sight(s, craft, gun.boom).muzzle;
+    const worker = pop.registry.get(cleaner).?;
+    worker.visible = true;
+    const behind = ray.at(181);
+    worker.x = behind[0];
+    worker.y = behind[1] - 0.9;
+    worker.z = behind[2];
+    const limit = aim.trace(s, ray);
+    try t.expectEqual(.ground, limit.kind);
+    try t.expectEqual(180, limit.distance);
+    const last = ray.at(179);
+    worker.x = last[0];
+    worker.y = last[1] - 0.9;
+    worker.z = last[2];
+    try t.expectEqual(.staff, aim.trace(s, ray).kind);
+    const down = aim.Ray{ .origin = ray.origin, .dir = .{ 0, -1, 0 } };
+    const covered = down.at(90);
+    worker.x = covered[0];
+    worker.y = covered[1] - 0.9;
+    worker.z = covered[2];
+    const floor = aim.trace(s, down);
+    try t.expect(floor.kind == .ground and floor.distance < 90);
+    const mid = ray.at(32);
+    worker.x = mid[0];
+    worker.y = mid[1] - 0.9;
+    worker.z = mid[2];
+    var goat = park.animals.defaultStock();
+    goat.number = 7000;
+    goat.life = 28;
+    const near = ray.at(12);
+    goat.x = near[0];
+    goat.y = near[1] - 0.4;
+    goat.z = near[2];
+    const stock = try herd.stock.add(goat, .{});
+    const human = ray.at(24);
+    const row = visitor.row(&s.visitors);
+    row[g.SX] = human[0] - std.math.clamp(row[g.PTX], -0.36, 0.36);
+    row[g.SY] = human[1] - 0.9 * row[g.SCALE];
+    row[g.SZ] = human[2] - std.math.clamp(row[g.PTZ], -0.36, 0.36);
+    const cash = s.economy.?.cash;
+    try trigger(s, 13);
+    for (0..3) |i| {
+        try advance(s);
+        try t.expectEqual(.stock, gun.last);
+        try t.expectEqual(i == 2, gun.heavy_mark);
+    }
+    try t.expect(herd.kernel.stockRow(stock).has(park.animals.SF.SF_DEAD));
+    try t.expectEqual(1, gun.shot_today);
+    try t.expectEqual(100, shots.kitchen(s, 0).rebate);
+    try t.expectEqual(cash, s.economy.?.cash);
+    row[g.FLAGS] = @floatFromInt(g.int(row[g.FLAGS]) | g.HIDDEN);
+    try t.expectEqual(.staff, aim.trace(s, ray).kind);
+    row[g.FLAGS] = @floatFromInt(g.int(row[g.FLAGS]) & ~g.HIDDEN);
+    try t.expectEqual(.guest, aim.trace(s, ray).kind);
+    for ([_]Handle{ visitor.handle, cleaner }, 0..) |person, i| {
+        for (0..5) |round| {
+            try advance(s);
+            try t.expectEqual(if (i == 0) aim.Kind.guest else aim.Kind.staff, gun.last);
+            try t.expectEqual(round < 4, pop.registry.contains(person));
+        }
+        try t.expectEqual(cash - 5000 * @as(i64, @intCast(i + 1)), s.economy.?.cash);
+    }
+    try t.expectEqual(10000, s.economy.?.today.get(.compensation));
+    try t.expectEqual(1, gun.staff_deaths);
+    try t.expectEqual(3, party.size);
+    try t.expectEqual(3, gun.downs);
+    try t.expectEqual(13, gun.hits);
+    try t.expectEqual(0, gun.held);
+    try t.expect(gun.heavy and gun.marked > s.time.tick);
+    try advance(s);
+    try t.expect(!gun.firing);
+    try gun.validate(s.time.tick);
+}
