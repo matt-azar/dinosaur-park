@@ -10,7 +10,9 @@ const failure = buffer.failure;
 const data = @import("../../core/assets/model_data.zig");
 const bounds = @import("bounds.zig");
 const sun = @import("../sun.zig");
-const Camera = @import("types.zig").Camera;
+const layout = @import("vertex_layout.zig");
+const types = @import("types.zig");
+const Camera = types.Camera;
 const Allocator = std.mem.Allocator;
 const Vertex = data.Vertex;
 const Mat4 = data.Mat4;
@@ -31,17 +33,43 @@ pub const Instance = extern struct {
     first_joint: u32 = 0,
     spare: [2]u32 = .{ 0, 0 },
 };
+const Finish = enum(u32) { plain, glass, mineral };
 const Params = extern struct {
     base: Vec4,
     cutoff: f32,
     normal_amount: f32,
     orm_amount: f32,
-    finish: enum(u32) { plain, glass, mineral },
+    finish: Finish,
 };
 const Draw = extern struct { start: u32, seconds: f32, spare: [2]f32 = .{ 0, 0 } };
 comptime {
-    std.debug.assert(@sizeOf(Instance) == 128 and @offsetOf(Instance, "kind") == 112);
-    std.debug.assert(@sizeOf(Params) == 32 and @sizeOf(Draw) == 16);
+    layout.model.check(Vertex);
+    // std430 Placed.info packs kind and first_joint into its first two lanes.
+    std.debug.assert(@typeInfo(Kind).@"enum".tag_type == u32 and @typeInfo(Finish).@"enum".tag_type == u32);
+    types.checkBlock(Instance, 128, .{
+        .{ "world", [16]f32, 0 },
+        .{ "tint", [4]f32, 64 },
+        .{ "gait", [4]f32, 80 },
+        .{ "look", [4]f32, 96 },
+        .{ "kind", Kind, 112 },
+        .{ "first_joint", u32, 116 },
+        .{ "spare", [2]u32, 120 },
+    });
+    types.checkBlock(Params, 32, .{
+        .{ "base", [4]f32, 0 },
+        .{ "cutoff", f32, 16 },
+        .{ "normal_amount", f32, 20 },
+        .{ "orm_amount", f32, 24 },
+        .{ "finish", Finish, 28 },
+    });
+    types.checkBlock(Draw, 16, .{
+        .{ "start", u32, 0 },
+        .{ "seconds", f32, 4 },
+        .{ "spare", [2]f32, 8 },
+    });
+    // Each column occupies one RGBA32UI texel in WebGL, with four
+    // consecutive columns per joint in both browser and SDL storage.
+    std.debug.assert(@sizeOf(Vec4) == 16 and @sizeOf(Mat4) == 4 * @sizeOf(Vec4));
 }
 
 const Pass = enum { solid, glass, shadow };
@@ -70,15 +98,7 @@ fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: 
     }) orelse return failure("Model fragment shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, fs);
 
-    const attrs = [_]sdl.SDL_GPUVertexAttribute{
-        .{ .location = 0, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = @offsetOf(Vertex, "position") },
-        .{ .location = 1, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = @offsetOf(Vertex, "normal") },
-        .{ .location = 2, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = @offsetOf(Vertex, "uv") },
-        .{ .location = 3, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = @offsetOf(Vertex, "uv2") },
-        .{ .location = 4, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = @offsetOf(Vertex, "color") },
-        .{ .location = 5, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_USHORT4, .offset = @offsetOf(Vertex, "joints") },
-        .{ .location = 6, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = @offsetOf(Vertex, "weights") },
-    };
+    const attrs = comptime layout.model.sdlAttributes(sdl);
     const blend = sdl.SDL_GPUColorTargetBlendState{
         .enable_blend = glass,
         .src_color_blendfactor = sdl.SDL_GPU_BLENDFACTOR_SRC_ALPHA,
@@ -92,7 +112,7 @@ fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: 
         .vertex_shader = vs,
         .fragment_shader = fs,
         .vertex_input_state = .{
-            .vertex_buffer_descriptions = &.{ .pitch = @sizeOf(Vertex) },
+            .vertex_buffer_descriptions = &.{ .pitch = layout.model.stride },
             .num_vertex_buffers = 1,
             .vertex_attributes = &attrs,
             .num_vertex_attributes = attrs.len,
@@ -470,7 +490,7 @@ pub const Batch = struct {
         });
         if (!shadow) {
             self.receive(cmd, pass, 3, 1);
-            sdl.SDL_PushGPUFragmentUniformData(cmd, 2, &camera.lights, @sizeOf(@import("types.zig").Lights));
+            sdl.SDL_PushGPUFragmentUniformData(cmd, 2, &camera.lights, @sizeOf(types.Lights));
         }
         sdl.SDL_BindGPUVertexStorageBuffers(pass, 0, &storage, storage.len);
         sdl.SDL_PushGPUVertexUniformData(cmd, 0, &camera, @offsetOf(Camera, "lights"));

@@ -168,7 +168,7 @@ export function renderer(canvas, files, shaders) {
     gl.useProgram(programs.post)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
-  // Keep these shader locations in sync with the compile-time checks in gpu.zig.
+  // Keep these shader locations in sync with the declarations in vertex_layout.zig.
   const terrainFormat = { stride: 40, attributes: [[3, 0], [3, 12], [4, 24]] }
   const modelFormat = {
     stride: 80,

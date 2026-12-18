@@ -1,4 +1,5 @@
 //! Shared with the mesh builder. Neither layout needs SDL or a GPU.
+const std = @import("std");
 pub const Vertex = extern struct {
     pos: [3]f32,
     normal: [3]f32, // Zero for unlit colors, (u,v,1) for HUD atlas samples.
@@ -35,3 +36,40 @@ pub const Camera = extern struct {
     weather: [4]f32 = @splat(0),
     lights: Lights = .{},
 };
+
+// The names are part of the contract. A same-sized field swap would
+// otherwise leave valid bytes in the wrong shader lanes.
+pub fn checkBlock(comptime T: type, comptime size: usize, comptime fields: anytype) void {
+    if (@sizeOf(T) != size or std.meta.fieldNames(T).len != fields.len)
+        @compileError("Shader block size or field count changed for " ++ @typeName(T));
+    for (fields, std.meta.fieldNames(T)) |field, actual| {
+        const name, const Field, const offset = field;
+        if (!std.mem.eql(u8, actual, name) or @FieldType(T, name) != Field or @offsetOf(T, name) != offset)
+            @compileError("Shader layout changed at " ++ @typeName(T) ++ "." ++ name);
+    }
+}
+
+comptime {
+    // Camera.eye_start and sky_end each combine a vec3 and a scalar.
+    // The Lamps block begins immediately after the vertex uniform prefix.
+    checkBlock(Camera, 448, .{
+        .{ "mvp", [16]f32, 0 },
+        .{ "eye", [3]f32, 64 },
+        .{ "fog_start", f32, 76 },
+        .{ "sky", [3]f32, 80 },
+        .{ "fog_end", f32, 92 },
+        .{ "details", [4]f32, 96 },
+        .{ "sunlight", [4]f32, 112 },
+        .{ "graphics", [4]f32, 128 },
+        .{ "weather", [4]f32, 144 },
+        .{ "lights", Lights, 160 },
+    });
+    checkBlock(Lights, 288, .{
+        .{ "sources", [8][4]f32, 0 },
+        .{ "colors", [8][4]f32, 128 },
+        .{ "axis", [4]f32, 256 },
+        .{ "count", u32, 272 },
+        .{ "spot", u32, 276 },
+        .{ "padding", [2]u32, 280 },
+    });
+}

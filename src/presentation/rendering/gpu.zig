@@ -1,6 +1,7 @@
 //! Persistent park geometry, instanced models, streamed overlays and HUD. The screen and the readback test share the same frame path.
 const std = @import("std");
 pub const sdl = @import("sdl");
+const layout = @import("vertex_layout.zig");
 const platform = @import("../platform/platform.zig");
 pub const Camera = @import("types.zig").Camera;
 pub const Vertex = @import("types.zig").Vertex;
@@ -14,7 +15,7 @@ const color_format: Format = sdl.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 const depth_usage = sdl.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
 
 comptime {
-    std.debug.assert(@offsetOf(Camera, "lights") == 160 and @sizeOf(@import("types.zig").Lights) == 288 and @offsetOf(Camera, "sky") == 80);
+    layout.terrain.check(Vertex);
 }
 
 const buffer = @import("gpu_buffer.zig");
@@ -44,16 +45,12 @@ fn makePipeline(device: *Device, color: Format, depth: ?Format, shadows: bool, s
     }) orelse return failure("Fragment shader creation failed");
     defer sdl.SDL_ReleaseGPUShader(device, fs);
 
-    const attributes = [_]sdl.SDL_GPUVertexAttribute{
-        .{ .location = 0, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = @offsetOf(Vertex, "pos") },
-        .{ .location = 1, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = @offsetOf(Vertex, "normal") },
-        .{ .location = 2, .format = sdl.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = @offsetOf(Vertex, "color") },
-    };
+    const attributes = comptime layout.terrain.sdlAttributes(sdl);
     return sdl.SDL_CreateGPUGraphicsPipeline(device, &.{
         .vertex_shader = vs,
         .fragment_shader = fs,
         .vertex_input_state = .{
-            .vertex_buffer_descriptions = &.{ .pitch = @sizeOf(Vertex) },
+            .vertex_buffer_descriptions = &.{ .pitch = layout.terrain.stride },
             .num_vertex_buffers = 1,
             .vertex_attributes = &attributes,
             .num_vertex_attributes = attributes.len,

@@ -31,34 +31,11 @@ var pipelines: sdl.SDL_GPUGraphicsPipeline = .{};
 var repeating: sdl.SDL_GPUSampler = .{};
 var clamped: sdl.SDL_GPUSampler = .{ .clamp = true };
 
-// Match renderer.mjs in shader location order. The stride alone cannot
-// detect a swap of the two UV sets or a change of component type.
-fn checkVertex(comptime T: type, comptime stride: usize, comptime attributes: anytype) void {
-    if (@sizeOf(T) != stride or std.meta.fieldNames(T).len != attributes.len)
-        @compileError("WebGL vertex size or attribute count changed for " ++ @typeName(T));
-    for (attributes) |attribute| {
-        const name, const Field, const offset = attribute;
-        if (@FieldType(T, name) != Field or @offsetOf(T, name) != offset)
-            @compileError("WebGL vertex layout changed at " ++ @typeName(T) ++ "." ++ name);
-    }
-}
-
+// Validate the actual pointer types sent to renderer.mjs.
 comptime {
-    checkVertex(Vertex, 40, .{
-        .{ "pos", [3]f32, 0 },
-        .{ "normal", [3]f32, 12 },
-        .{ "color", [4]f32, 24 },
-    });
-    checkVertex(types.Vertex, 80, .{
-        .{ "position", [3]f32, 0 },
-        .{ "normal", [3]f32, 12 },
-        .{ "uv", [2]f32, 24 },
-        .{ "uv2", [2]f32, 32 },
-        .{ "color", [4]f32, 40 },
-        .{ "joints", [4]u16, 56 },
-        .{ "weights", [4]f32, 64 },
-    });
-    std.debug.assert(@sizeOf(Camera) == 448 and @sizeOf(gpu.Instance) == 128);
+    const layout = @import("../presentation/rendering/vertex_layout.zig");
+    layout.terrain.check(Vertex);
+    layout.model.check(types.Vertex);
 }
 
 pub fn uploadAtlas() !void {
