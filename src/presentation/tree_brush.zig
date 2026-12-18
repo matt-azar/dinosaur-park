@@ -100,7 +100,7 @@ pub fn plan(m: *const Map, s: *Simulation, a: edit.Action, radius: u8, stroke: u
             if (!m.inBounds(x, z) or !keep(x, z, stroke, radius)) continue;
             const slot: usize = @intCast((dz + r) * side + dx + r);
             if (footprint.blocked.isSet(slot)) continue;
-            if (!@import("../world/edit_scenery.zig").plantable(m, x, z)) continue;
+            if (!@import("../world/edit_scenery.zig").openForTree(m, x, z)) continue;
             if (a.tool == .giant_tree and (m.giantNear(x, z, gap) or p.close(x, z, gap))) continue;
             if (p.count == budget) {
                 p.limited = true;

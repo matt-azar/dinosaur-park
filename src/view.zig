@@ -2750,13 +2750,11 @@ pub const Scene = struct {
             }
             return true;
         }
-        if (ui.measuring) {
-            if (button == sdl.SDL_BUTTON_RIGHT or button == sdl.SDL_BUTTON_LEFT) {
-                if (ui.from == null or ui.to != null) {
-                    ui.from = pos;
-                    ui.to = null;
-                } else ui.to = pos;
-            }
+        if (ui.measuring and button == sdl.SDL_BUTTON_RIGHT) {
+            if (ui.from == null or ui.to != null) {
+                ui.from = pos;
+                ui.to = null;
+            } else ui.to = pos;
             return true;
         }
         if (self.editor.active) {

@@ -199,7 +199,6 @@ const messages = std.StaticStringMap(Text).initComptime(.{
     .{ "BlockedGate", "Leave open ground on both sides of the gate." },
     .{ "GateUnchanged", "The gate is already in that position." },
     .{ "GiantTooClose", "Leave two clear tiles between giant trees." },
-    .{ "TreeSlope", "Choose flatter ground for trees." },
     .{ "SceneryBlocked", "Choose an open spot away from buildings and paths." },
     .{ "InvalidRock", "Choose a different rock size or shape." },
     .{ "InvalidRoadWidth", "Leave room for a four-tile road." },

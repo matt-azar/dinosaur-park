@@ -13,6 +13,7 @@ const ink = 0x213830;
 const paper = 0xfff1d6;
 const red = 0xb44730;
 const print = std.fmt.bufPrint;
+const points = [_][]const u8{ "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
 const compass = [_][]const u8{ "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 
 fn screen(c: Canvas, cam: Camera, v: Vec) ?Point {
@@ -131,13 +132,21 @@ fn elevation(c: Canvas, cam: Camera, at: Vec) !void {
     if (p[0] < -36 or p[1] < 18 or p[0] > c.width + 36 or p[1] > c.height + 32) return;
     var buf: [32]u8 = undefined;
     const meters = @max(0, @as(f64, at[1]) - park.world.get().map.water_level);
-    const label = prefs.length(&buf, meters, c.ui.settings.height_unit);
+    const label = prefs.surveyLength(&buf, meters, c.ui.settings.height_unit);
     const w = @import("../font.zig").measure(label, 13, .sans) + 32;
-    const x = p[0] - w / 2;
-    const y = p[1] - 32;
+    const x = std.math.clamp(p[0] - w / 2, 4, @max(4, c.width - w - 4));
+    const y = @max(4, p[1] - 32);
     try c.box(x, y, w, 21, 7, ink);
     try c.tri(.{ x + 6, y + 15 }, .{ x + 17, y + 15 }, .{ x + 12, y + 5 }, 0xfcc161);
     try c.text(x + 21, y + 4, label, 13, paper);
+}
+
+fn bearingLabel(buf: []u8, dx: f32, dz: f32) ![]const u8 {
+    // North is +Z. Use the unrounded bearing to resolve sector boundaries.
+    const angle = std.math.radiansToDegrees(std.math.atan2(-dx, dz));
+    const degrees = @mod(@as(i32, @intFromFloat(@round(angle))), 360);
+    const sector = @mod(@as(i32, @intFromFloat(@round(angle / 45))), 8);
+    return print(buf, "{d:0>3}° {s}", .{ @as(u16, @intCast(degrees)), points[@intCast(sector)] });
 }
 
 pub fn draw(c: Canvas, orbit: Orbit) !void {
@@ -159,8 +168,6 @@ pub fn draw(c: Canvas, orbit: Orbit) !void {
         if (std.math.hypot(p[0] - b[0], p[2] - b[2]) > 2) try elevation(c, cam, p);
     };
     if (run <= 0.5) return;
-    const bearing = @mod(std.math.radiansToDegrees(std.math.atan2(-dx, dz)), 360);
-    const degrees = @as(u16, @intFromFloat(@round(bearing))) % 360;
     if (screen(c, cam, a)) |first| if (screen(c, cam, b)) |last| {
         try line(c, first, last, 4, ink);
         try line(c, first, last, 2, 0xffdf81);
@@ -170,13 +177,36 @@ pub fn draw(c: Canvas, orbit: Orbit) !void {
     const map = &park.world.get().map;
     mid[1] = @floatCast(@max(map.groundY(mid[0], mid[2]), map.water_level));
     const spot = screen(c, cam, mid) orelse return;
-    const x = std.math.clamp(spot[0] - 60, 8, c.width - 128);
-    const y = std.math.clamp(spot[1] + 9, 65, c.height - 167);
-    var buf: [48]u8 = undefined;
+    var distance_buf: [32]u8 = undefined;
+    var bearing_buf: [32]u8 = undefined;
+    const distance = prefs.surveyLength(&distance_buf, run, c.ui.settings.dist_unit);
+    const bearing = try bearingLabel(&bearing_buf, dx, dz);
+    const font = @import("../font.zig");
+    const width = @max(112, font.measure(distance, 20, .sans) + 22, font.measure(bearing, 13, .sans) + 22);
+    const x = std.math.clamp(spot[0] - width / 2, 8, @max(8, c.width - width - 8));
+    const y = std.math.clamp(if (spot[1] >= 130) spot[1] - 63 else spot[1] + 12, 65, @max(65, c.height - 167));
     const clay = @import("../clay.zig");
     var lines: [2]clay.Rect = undefined;
-    clay.column(.{ .x = x, .y = y + 7, .w = 120, .h = 37 }, 5, &.{ 17, 0 }, &lines);
-    try c.plate(x, y, 120, 51);
-    try c.centered(lines[0].x, lines[0].y, lines[0].w, prefs.length(&buf, run, c.ui.settings.dist_unit), 17, ink);
-    try c.centered(lines[1].x, lines[1].y, lines[1].w, try print(&buf, "{d}°   {s}", .{ degrees, compass[((degrees + 22) / 45) % 8] }), 13, red);
+    clay.column(.{ .x = x, .y = y + 5, .w = width, .h = 41 }, 4, &.{ 21, 0 }, &lines);
+    try c.box(x, y, width, 51, 10, ink);
+    try c.centered(lines[0].x, lines[0].y, lines[0].w, distance, 20, 0xffdf81);
+    try c.centered(lines[1].x, lines[1].y, lines[1].w, bearing, 13, paper);
+}
+
+test "construct survey line follows Godot measuretest for bearings, elevation and distance units" {
+    const t = std.testing;
+    var buf: [32]u8 = undefined;
+    try t.expectEqualStrings("307° north-west", try bearingLabel(&buf, 40, 30));
+    try t.expectEqualStrings("000° north", try bearingLabel(&buf, 0, 10));
+    try t.expectEqualStrings("090° east", try bearingLabel(&buf, -1, 0));
+    try t.expectEqualStrings("180° south", try bearingLabel(&buf, 0, -1));
+    try t.expectEqualStrings("023° north-east", try bearingLabel(&buf, -0.42, 1));
+    try t.expectEqualStrings("000° north", try bearingLabel(&buf, 0.001, 1));
+    try t.expectEqualStrings("86.4 m", prefs.surveyLength(&buf, 86.44, prefs.Distance.meters));
+    try t.expectEqualStrings("1,240 m", prefs.surveyLength(&buf, 1240.2, prefs.Distance.meters));
+    try t.expectEqualStrings("109 yd", prefs.surveyLength(&buf, 100, prefs.Distance.yards));
+    try t.expectEqualStrings("3,281 ft", prefs.surveyLength(&buf, 1000, prefs.Distance.feet));
+    try t.expectEqualStrings("328 ft", prefs.surveyLength(&buf, 100, prefs.Height.feet));
+    try t.expectEqualStrings("6.6 ft", prefs.surveyLength(&buf, 2, prefs.Height.feet));
+    try t.expectEqualStrings("100 m", prefs.surveyLength(&buf, 100, prefs.Height.meters));
 }

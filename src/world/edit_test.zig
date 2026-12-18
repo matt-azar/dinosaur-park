@@ -586,3 +586,151 @@ test "a one-patch budget buys the first cell reached by the circle" {
     try t.expectEqual(0.5, grass.at(g, 63, 10));
     try t.expectEqual(1, grass.at(g, 66, 9));
 }
+
+test "construct tree previews match both shipping scatter sequences and charge exactly the marked trunks" {
+    const grove = @import("../presentation/tree_brush.zig");
+    const input = try make();
+    defer t.allocator.free(input);
+    defer park.world.shutdown();
+    var s = try load(input);
+    defer s.deinit();
+    try edit.apply(&s, &.{
+        .{ .tool = .clear, .x = 33, .z = 28, .width = 25, .depth = 25 },
+        .{ .tool = .level, .x = 33, .z = 28, .width = 25, .depth = 25, .amount = 2 },
+    });
+    const m = &park.world.get().map;
+    // Exact number and ordered cell signature from gardener.gd. Changing a
+    // single position also changes which trunk an almost empty wallet buys.
+    const samples = [_][14]usize{
+        .{ 1, 5165, 9, 711781986, 11, 1223037713, 12, 1300101637, 16, 2034679189, 16, 1527516912, 15, 1361040848 },
+        .{ 1, 5165, 9, 711781986, 10, 25585385, 10, 539559309, 15, 829498112, 10, 447801408, 13, 830527699 },
+        .{ 1, 5165, 1, 5036, 1, 4909, 1, 4909, 3, 316948868, 4, 1981962320, 4, 1957060311 },
+        .{ 1, 5165, 1, 5036, 1, 4908, 2, 1266904, 3, 308494854, 3, 308494854, 4, 1914855895 },
+    };
+    var a = edit.Action{ .tool = .tree, .x = 45, .z = 40 };
+    const cash = s.economy.?.cash;
+    for (samples, 0..) |expected, index| {
+        a.tool = if (index < 2) .tree else .giant_tree;
+        for (0..grove.max_radius + 1) |r| {
+            const plan = grove.plan(m, &s, a, @intCast(r), @intCast(index % 2));
+            var checksum: usize = 0;
+            for (plan.trees[0..plan.count]) |c| {
+                checksum = @intCast((@as(u64, checksum) * 257 + c.x + @as(u64, 128) * c.z) % 2147483647);
+                const dx = @as(f64, @floatFromInt(@abs(@as(i64, c.x) - 45))) + 0.5;
+                const dz = @as(f64, @floatFromInt(@abs(@as(i64, c.z) - 40))) + 0.5;
+                try t.expect(std.math.hypot(dx, dz) < grove.outlineRadius(@intCast(r)));
+            }
+            try t.expectEqual(expected[2 * r], plan.count);
+            try t.expectEqual(plan.count, plan.marked.count());
+            try t.expectEqual(expected[2 * r + 1], checksum);
+        }
+    }
+    try t.expectEqual(cash, s.economy.?.cash);
+    a.tool = .tree;
+    const first = grove.plan(m, &s, a, 4, 0);
+    var batch: grove.Batch = undefined;
+    try s.submit(.{ .edit = try first.actions(.tree, &batch) });
+    try t.expectEqual(cash - 400, s.economy.?.cash);
+    try t.expectEqual(0, grove.plan(m, &s, a, 4, 0).count);
+    try t.expectEqual(12, grove.plan(m, &s, a, 4, 1).count);
+    for (first.trees[0..first.count]) |c| try t.expectEqual(park.map.TREE, m.tree[m.index(c.x, c.z)]);
+}
+
+fn mixedRockSave() ![]u8 {
+    const Rock = @import("edit_scenery.zig").Rock;
+    const input = try make();
+    defer t.allocator.free(input);
+    defer park.world.shutdown();
+    var s = try load(input);
+    defer s.deinit();
+    try edit.apply(&s, &.{
+        .{ .tool = .clear, .x = 61, .z = 36, .width = 12, .depth = 3 },
+        .{ .tool = .level, .x = 61, .z = 36, .width = 12, .depth = 3, .amount = 2 },
+    });
+    const cash = s.economy.?.cash;
+    const widths = [_]f32{ 0.6, 0.84, 1.176, 1.6464, 2.30496, 3.226944, 4.5177216, 6.32481024 };
+    const kinds = [_]u8{ 4, 4, 3, 2, 0, 2, 0, 0 };
+    var moves: [8]edit.Action = undefined;
+    for (&moves, kinds, widths, 0..) |*move, kind, width, i| {
+        const size: u8 = @intCast(i);
+        const x: u16 = 63 + size;
+        const preview = Rock.shapeAt(Rock.mixed, x, 37);
+        try t.expectEqual(kind, preview);
+        try t.expectApproxEqAbs(width, Rock.width(size), 0.00001);
+        try t.expectEqual((i + 1) * 20, Rock.cost(size));
+        for (0..Rock.names.len) |shape| try t.expectEqual(shape, Rock.shapeAt(@intCast(shape), x, 37));
+        move.* = .{ .tool = .rock, .x = x, .z = 37, .shape = preview, .size = size };
+    }
+    try t.expectEqual(720, (try edit.quoteBatch(&s, &moves)).construction);
+    try s.submit(.{ .edit = &moves });
+    try t.expectEqual(cash - 720, s.economy.?.cash);
+    var seen: [8]bool = @splat(false);
+    for (s.scenery.rows) |row| {
+        if (row.kind != .rock) continue;
+        const where = park.world.get().map.cellOf(row.x, row.z);
+        if (where.z != 37 or where.x < 63 or where.x > 70) continue;
+        const i: usize = @intCast(where.x - 63);
+        try t.expectEqual(kinds[i], row.variant);
+        try t.expect(!seen[i]);
+        seen[i] = true;
+    }
+    try t.expectEqual(8, std.mem.countScalar(bool, &seen, true));
+    return s.checkpoint(t.allocator);
+}
+
+test "construct mixed rocks keep the same eight quotes, shapes and widths as the preview" {
+    const bytes = try mixedRockSave();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const copy = try s.checkpoint(t.allocator);
+    defer t.allocator.free(copy);
+    try t.expectEqualSlices(u8, bytes, copy);
+}
+
+test "construct hand planting follows open slopes, respecting the same dry ground, obstacles and giant spacing" {
+    const grove = @import("../presentation/tree_brush.zig");
+    const input = try make();
+    defer t.allocator.free(input);
+    defer park.world.shutdown();
+    var s = try load(input);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    try edit.apply(&s, &.{
+        .{ .tool = .clear, .x = 52, .z = 52, .width = 38, .depth = 20 },
+        .{ .tool = .level, .x = 52, .z = 52, .width = 38, .depth = 20, .amount = 2 },
+        .{ .tool = .giant_tree, .x = 76, .z = 60 },
+        .{ .tool = .path, .x = 69, .z = 68 },
+        .{ .tool = .rock, .x = 70, .z = 68 },
+        .{ .tool = .level, .x = 72, .z = 68, .amount = -5 },
+    });
+    for ([_]u16{ 69, 70, 72, 76 }) |x| {
+        const a = edit.Action{ .tool = .tree, .x = x, .z = if (x == 76) 60 else 68 };
+        try t.expectEqual(0, grove.plan(m, &s, a, 0, 0).count);
+    }
+    var giant = edit.Action{ .tool = .giant_tree, .x = 76, .z = 60 };
+    for (1..7) |offset| {
+        giant.x = @intCast(76 + offset);
+        try t.expectEqual(offset > 2, grove.plan(m, &s, giant, 0, 0).count > 0);
+        // At radius one the first possible x is one cell before the cursor.
+        // Every tree, including the outer lane, must clear four cells.
+        const patch = grove.plan(m, &s, giant, 1, 0);
+        try t.expectEqual(offset >= 4, patch.count > 0);
+        for (patch.trees[0..patch.count]) |site| try t.expect(site.x >= 81);
+    }
+    var batch: grove.Batch = undefined;
+    for ([_]f64{ 2.49, 2.5, 2.51, 5 }, 0..) |slope, i| {
+        const x: u16 = @intCast(54 + 3 * i);
+        try edit.apply(&s, &.{.{ .tool = .level, .x = x + 1, .z = 65, .amount = 2 + slope }});
+        try t.expectApproxEqAbs(slope, m.cellSlope(x, 64), 0.00001);
+        const a = edit.Action{ .tool = .tree, .x = x, .z = 64 };
+        const plan = grove.plan(m, &s, a, 0, 0);
+        try t.expectEqual(1, plan.count);
+        try t.expectEqual(slope <= 2.5, @import("edit_scenery.zig").plantable(m, x, 64));
+        const cash = s.economy.?.cash;
+        try s.submit(.{ .edit = try plan.actions(.tree, &batch) });
+        try t.expectEqual(cash - 25, s.economy.?.cash);
+        try t.expectEqual(park.map.TREE, m.tree[m.index(x, 64)]);
+    }
+}

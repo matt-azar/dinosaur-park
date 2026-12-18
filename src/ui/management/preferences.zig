@@ -18,15 +18,27 @@ pub fn length(buf: []u8, meters: f64, unit: anytype) []const u8 {
     return std.fmt.bufPrint(buf, "{d:.1} {s}", .{ d.value, d.label }) catch "";
 }
 
+/// The survey tool keeps tenths below 100 displayed units, then
+/// uses the same rounded and grouped value as the rest of the HUD.
+pub fn surveyLength(buf: []u8, meters: f64, unit: anytype) []const u8 {
+    const d = distance(meters, unit);
+    if (@abs(d.value) < 100) return length(buf, meters, unit);
+    return roundedDistance(buf, d.value, d.label, 1);
+}
+
 /// Units.dist rounds to the selected display unit. This matters for the
 /// collar signal, which deliberately gives only a rough distance.
 pub fn steppedDistance(buf: []u8, meters: f64, unit: Distance, step: u16) []const u8 {
     const d = distance(meters, unit);
+    return roundedDistance(buf, d.value, d.label, step);
+}
+
+fn roundedDistance(buf: []u8, value: f64, label: []const u8, step: u16) []const u8 {
     const size: f64 = @floatFromInt(@max(step, 1));
-    const n: u64 = @intFromFloat(@round(@abs(d.value) / size) * size);
-    const sign: []const u8 = if (d.value < 0 and n != 0) "-" else "";
-    if (n >= 1000) return std.fmt.bufPrint(buf, "{s}{d},{d:0>3} {s}", .{ sign, n / 1000, n % 1000, d.label }) catch "";
-    return std.fmt.bufPrint(buf, "{s}{d} {s}", .{ sign, n, d.label }) catch "";
+    const n: u64 = @intFromFloat(@round(@abs(value) / size) * size);
+    const sign: []const u8 = if (value < 0 and n != 0) "-" else "";
+    if (n >= 1000) return std.fmt.bufPrint(buf, "{s}{d},{d:0>3} {s}", .{ sign, n / 1000, n % 1000, label }) catch "";
+    return std.fmt.bufPrint(buf, "{s}{d} {s}", .{ sign, n, label }) catch "";
 }
 
 test "collar distance rounds after converting to the selected units" {

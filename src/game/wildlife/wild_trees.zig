@@ -103,7 +103,7 @@ pub fn advance(s: *Sim) !void {
             .x = @intCast(x),
             .z = @intCast(z),
         }) catch |err| switch (err) {
-            error.SceneryBlocked, error.GiantTooClose, error.TreeSlope => continue,
+            error.SceneryBlocked, error.GiantTooClose => continue,
             else => return err,
         };
         painted = true;

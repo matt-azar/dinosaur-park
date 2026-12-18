@@ -73,6 +73,7 @@ test {
     _ = @import("../ui/hud/mission_hud.zig");
     _ = @import("../ui/hud/camp_hud.zig");
     _ = @import("../ui/hud/park_hud.zig");
+    _ = @import("../ui/hud/ruler.zig");
     _ = @import("../ui/hud/overlay.zig");
     _ = @import("../ui/hud/overlay_shapes.zig");
     _ = @import("../ui/office/office.zig");

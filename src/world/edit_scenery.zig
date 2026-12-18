@@ -62,13 +62,17 @@ pub fn covered(g: *const Grid, i: usize) bool {
     return g.built[i] | g.bridge[i] | g.path[i] | g.road[i] | g.track[i] != 0;
 }
 
-/// Terrain shared by the tree tool and the exhibit adviser's planting
-/// plan. Scenery rocks and the gap around giant crowns are checked separately.
+/// Keep automated planting on gentle slopes. The player's brush can
+/// plant any dry, open cell, just like ParkMap.can_place_tree.
 pub fn plantable(m: *const park.map.Map, x: i64, z: i64) bool {
+    return openForTree(m, x, z) and m.cellSlope(x, z) <= 2.5;
+}
+
+pub fn openForTree(m: *const park.map.Map, x: i64, z: i64) bool {
     const i = m.index(x, z);
     return m.tree[i] == 0 and m.bridge[i] == 0 and
         m.flags[i] & (park.map.BUILT | park.map.PATH | park.map.TRACK | park.map.ROAD | park.map.WATER) == 0 and
-        m.isWalkable(x, z) and m.cellSlope(x, z) <= 2.5;
+        m.isWalkable(x, z);
 }
 
 pub fn apply(g: *Grid, changed: []Change, tool: Tool, x: usize, z: usize, width: usize, depth: usize, shape: u8, size: u8) !void {
@@ -89,11 +93,6 @@ pub fn apply(g: *Grid, changed: []Change, tool: Tool, x: usize, z: usize, width:
                 continue;
             }
             if (g.water[i] != 0) return error.SceneryBlocked;
-            const p = row * (n + 1) + col;
-            const h = g.heights;
-            const hi = @max(h[p], h[p + 1], h[p + n + 1], h[p + n + 2]);
-            const lo = @min(h[p], h[p + 1], h[p + n + 1], h[p + n + 2]);
-            if (hi - lo > 2.5) return error.TreeSlope;
             if (tool == .giant_tree) {
                 for (row -| 2..@min(row + 3, n)) |nz| {
                     for (col -| 2..@min(col + 3, n)) |nx| {
@@ -182,7 +181,8 @@ test "rocks and trees need separate cells and an explicit clear permits replanti
     try apply(&g, &changes, .rock, 0, 0, 1, 1, 3, 7);
     try t.expectEqual(.rock, changes[0].op);
     g.heights[2] = 5;
-    try t.expectError(error.TreeSlope, apply(&g, &changes, .tree, 2, 0, 1, 1, 0, 0));
+    try apply(&g, &changes, .tree, 2, 0, 1, 1, 0, 0);
+    try t.expectEqual(park.map.TREE, g.tree[2]);
     try apply(&g, &changes, .clear, 0, 0, 16, 16, 0, 0);
     try t.expectEqual(.clear, changes[3 * 16 + 3].op);
 }

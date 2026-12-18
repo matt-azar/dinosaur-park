@@ -303,3 +303,35 @@ test "line stairs when clear, level crossing at a building, and no corner over w
     try t.expectEqual(0, g.path[3 * 24 + 16]);
     try t.expectEqual(1, g.path[3 * 24 + 15] & g.path[4 * 24 + 16]);
 }
+
+test "construct the eight horizontal first path turns agree with gardener.gd including their filled corners" {
+    const expected = [_][3]usize{ .{ 11, 64749, 67416 }, .{ 24, 143061, 148395 }, .{ 39, 230292, 238293 }, .{ 56, 334698, 345366 } };
+    var g = try Grid.init(t.allocator, 128, 2, 0);
+    defer g.deinit();
+    @memset(g.heights, 2);
+    for (expected, 1..) |row, width| {
+        var line = Line{ .tool = .path, .x = 52, .z = 45, .to_x = 59, .to_z = 48, .width = @intCast(width) };
+        for (row[1..]) |checksum| {
+            @memset(g.path, 0);
+            try t.expect((try line.plan(&g, true)).changed);
+            try t.expect(!(try line.plan(&g, true)).changed);
+            var count: usize = 0;
+            var sum: usize = 0;
+            for (g.path, 0..) |v, i| {
+                if (v == 0) continue;
+                count += 1;
+                sum += i;
+                const x = i % 128;
+                const z = i / 128;
+                const lo = (width - 1) / 2;
+                const hi = width - 1 - lo;
+                try t.expect(x >= 52 - lo and x <= 59 + hi and z >= 45 - lo and z <= 48 + hi);
+                try t.expect((x >= line.to_x - lo and x <= line.to_x + hi) or (z >= line.z - lo and z <= line.z + hi));
+            }
+            try t.expectEqual(row[0], count);
+            try t.expectEqual(checksum, sum);
+            std.mem.swap(u16, &line.x, &line.to_x);
+            std.mem.swap(u16, &line.z, &line.to_z);
+        }
+    }
+}
