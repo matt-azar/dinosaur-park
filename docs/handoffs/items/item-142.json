@@ -202,9 +202,9 @@
     "src/world/island_test.zig"
   ],
   "risk": "graphics",
-  "next": "Resolve remaining individual comparisons including inspection layout, rescue journeys, and field and browser saves. Finish twelve integrated playthroughs, review and rerun.",
+  "next": "Broaden relief and freshwater tests, keep authored parks pinned, verify storm repairs and complete the remaining comparisons.",
   "checkpoint": {
-    "revision": "a136293fd23af6387ccbeee70f034c8b754dca9c",
-    "checks": "Recorded 71/71 original leads. All 130 Godot runners passed. Reran 236 visitor and related tests, 118 animal and 59 staff checks. Verified 7 sale days and real pinball inputs. Compared 48 desktop timing runs."
+    "revision": "75d72b2b8671f8fecbaf6b3d297c94529bdb0228",
+    "checks": "All 71 initial leads closed. The 21600 tick Showcase replay matched with one and three workers. Passed 73 save and listener checks and 24 island surveys."
   }
 }

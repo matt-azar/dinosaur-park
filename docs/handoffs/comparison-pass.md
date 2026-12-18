@@ -36,6 +36,10 @@ Status: open
 - d0e21eec and 80a00d5c restore sighting time, memory of nearby venues and personal reactions within a party. Older saves can omit the new sections. 1da450dc restores pilot aim, tranquilizer dose, emergency recall from livestock work and defense against weak hunters.
 - 78c6742d shares the direction calculation between steering terms. b2eec58b records the field and vehicle journeys, including motion out of the garage.
 
+- f1f0f8d8 and b7473125 address a pterosaur's falling pose and splitting livestock. 32301eb4 and aa11ce4b restore prey deliveries through two gates and guidance for disconnected gates and investigations. f7494d79 and 1a2c278e restore spontaneous contests, grazing watches, shelter and wallowing.
+- 667b4997, 3b924c8e, 1e9da438, c6431052 and 17b0ac48 cover Continue fallback, exiting, imported and browser save headers, reserve night clocks, a 4× exercise autosave and resetting the listener on confirmation.
+- d23f0a7d, a7a2273b and b0c1dc4f restore individual dialogue, building inspector space and welfare guidance by species and pen. 74e1802e and 48ee214b cover the title without models and native and portable sound adapters. ed6ebd1b stops stale dart sound. b07618b6 reduces the cost of moving truck avoidance. dce9737e adds the missing bridge surface detail. de9b18fd and 099e4573 preserve the observations and island survey.
+
 ## Measured
 
 - The complete 0.3.1 runner passed 130 of 130 checks in 28 minutes 47 seconds with rotating seed 142731. These results establish the original behavior only.
@@ -71,6 +75,10 @@ Status: open
 - In Critics Week, unattended and paid runs respectively scored 3.220 (63 reviews) and 5.000 (30) against 1.897 (68) and 4.527 (32) originally. Both engines lose unattended and win paid. Preserve the numerical difference. The original still wins after the broken food venue is repaired.
 - At 78c6742d the desktop replay raised and lowered each pinball flipper independently. All seven food stand hover readings matched the day 9 books, including the price marker on day 3 and the seven refusals on day 5. The short inspector needs a scroll before any bars appear at 1280 by 720.
 - Passed 59 staff checks, 118 including growth and livestock, 236 including visitor, economy, herd, vehicle and crowd behavior. Eight parked vehicles and three drive-outs have captures. In two frames a fence still obscures the ranger jeep.
+
+- In the falling pterosaur sweep the count of wrists below the ground dropped from 561 of 1,476 to zero. Sleeping bill clearance ranged from 6.8 to 10.1 cm. Livestock work left the 21,600 tick Showcase replay identical on one and three workers with zero held or penetrating positions in 557,108 grounded observations (digest 4046793f).
+- The moving obstacle microbenchmark preserved 243,156 hits in a 1,500 by 512 workload. Time fell from 627 to 136 microseconds. This measures just that query. The 14-stage welfare comparison agreed within 0.0001. The reserve at tick 42,300 now reads day four at 04:00 through both desktop and imported saves.
+- Checked a guest's name and captions on foot, food stand history at 960 × 600 and 1280 × 720, seven bridge views and the desktop credits copy action (553 bytes). Passed 62 sound checks, 58 on the portable adapter and 69 on native SDL, then 73 save and listener checks. The [island survey](comparison/construct.md) samples all four sizes with two consecutive seeds and one unrelated seed. Its independent flood agreed with every sea flag across all 24 maps.
 
 ## Choices made
 
