@@ -61,6 +61,8 @@ test "check borrowing, repayments, compulsory bills, overdraft and reconciliatio
     try t.expectError(error.UnbalancedLedger, Economy.restore(data, now, bytes));
     bytes[8] ^= 1;
     try t.expectError(error.EndOfStream, Economy.restore(data, now, bytes[0 .. bytes.len - 1]));
+    try out.writer.writeByte(0);
+    try t.expectError(error.UnbalancedLedger, Economy.restore(data, now, out.written()));
 }
 
 test "a declined construction, edit or duplicate sale leaves the balance and land alone" {

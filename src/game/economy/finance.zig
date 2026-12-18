@@ -109,61 +109,76 @@ pub const Totals = struct {
         }
     }
 
-    // Old FIN1 totals start with ticket income, bounded by max_amount.
-    // The high byte of this tag is nonzero, so no valid amount can alias it.
-    // Only extend days with activity in the optional categories.
-    const incident_tag = "INCIDENT";
-    const research_tag = "SCIENCE1";
-    const grant_tag = "GRANTS01";
-    const legacy_len = @backingInt(Category.grants);
+    // An old FIN1 record begins with ticket income. Optional tags must
+    // never be mistaken for an amount in that fixed prefix.
+    const legacy = [_]Category{
+        .tickets,    .food,     .souvenirs,  .tours,           .museum,       .resort,    .staff_rent,
+        .upkeep,     .salaries, .staff_work, .staff_transport, .compensation, .marketing, .construction,
+        .incubation, .refunds,  .sales,      .interest,        .borrowed,     .repaid,
+    };
+    const Group = struct { tag: *const [8]u8, fields: []const Category };
+    const groups = [_]Group{
+        .{ .tag = "INCIDENT", .fields = &.{ .rewards, .theft } },
+        .{ .tag = "SCIENCE1", .fields = &.{ .research, .fossil_sales } },
+        .{ .tag = "GRANTS01", .fields = &.{.grants} },
+    };
+
+    comptime {
+        var seen: [categories.len]bool = @splat(false);
+        for (legacy, 0..) |c, i| {
+            if (@backingInt(c) != i) @compileError("Changed FIN1 legacy category order");
+            seen[i] = true;
+        }
+        for (groups, 0..) |group, i| {
+            if (std.mem.readInt(u64, group.tag, .little) <= max_amount) @compileError("FIN1 tag overlaps an amount");
+            for (groups[0..i]) |prev| {
+                if (std.mem.eql(u8, prev.tag, group.tag)) @compileError("Duplicate FIN1 tag");
+            }
+            if (group.fields.len == 0) @compileError("Empty FIN1 group");
+            for (group.fields) |c| {
+                if (seen[@backingInt(c)]) @compileError("Duplicate FIN1 category: " ++ @tagName(c));
+                seen[@backingInt(c)] = true;
+            }
+        }
+        for (seen) |included| if (!included) @compileError("Missing FIN1 category");
+    }
 
     pub fn write(self: *const Totals, w: *Writer) !void {
-        if (self.get(.rewards) != 0 or self.get(.theft) != 0) {
-            try w.writeAll(incident_tag);
-            try w.writeInt(u64, self.get(.rewards), .little);
-            try w.writeInt(u64, self.get(.theft), .little);
+        inline for (groups) |group| {
+            var active = false;
+            inline for (group.fields) |c| active = active or self.get(c) != 0;
+            if (active) {
+                try w.writeAll(group.tag);
+                inline for (group.fields) |c| try w.writeInt(u64, self.get(c), .little);
+            }
         }
-        if (self.get(.research) != 0 or self.get(.fossil_sales) != 0) {
-            try w.writeAll(research_tag);
-            try w.writeInt(u64, self.get(.research), .little);
-            try w.writeInt(u64, self.get(.fossil_sales), .little);
-        }
-        if (self.get(.grants) != 0) {
-            try w.writeAll(grant_tag);
-            try w.writeInt(u64, self.get(.grants), .little);
-        }
-        for (self.values[0..legacy_len]) |v| try w.writeInt(u64, v, .little);
+        for (self.values[0..legacy.len]) |v| try w.writeInt(u64, v, .little);
     }
+
     pub fn read(r: *Reader) !Totals {
         var result: Totals = .{};
-        if (std.mem.eql(u8, try r.peek(incident_tag.len), incident_tag)) {
-            r.toss(incident_tag.len);
-            const rewards = try r.takeInt(u64, .little);
-            const theft = try r.takeInt(u64, .little);
-            if ((rewards == 0 and theft == 0) or rewards > max_amount or theft > max_amount) return error.AccountLimit;
-            result.values[@backingInt(Category.rewards)] = rewards;
-            result.values[@backingInt(Category.theft)] = theft;
+        inline for (groups) |group| {
+            if (std.mem.eql(u8, try r.peek(group.tag.len), group.tag)) {
+                r.toss(group.tag.len);
+                var active = false;
+                var excessive = false;
+                // Consume the whole group first so truncation takes precedence.
+                inline for (group.fields) |c| {
+                    const value = try r.takeInt(u64, .little);
+                    result.values[@backingInt(c)] = value;
+                    active = active or value != 0;
+                    excessive = excessive or value > max_amount;
+                }
+                if (!active or excessive) return error.AccountLimit;
+            }
         }
-        if (std.mem.eql(u8, try r.peek(research_tag.len), research_tag)) {
-            r.toss(research_tag.len);
-            const spending = try r.takeInt(u64, .little);
-            const sales = try r.takeInt(u64, .little);
-            if ((spending == 0 and sales == 0) or spending > max_amount or sales > max_amount) return error.AccountLimit;
-            result.values[@backingInt(Category.research)] = spending;
-            result.values[@backingInt(Category.fossil_sales)] = sales;
-        }
-        if (std.mem.eql(u8, try r.peek(grant_tag.len), grant_tag)) {
-            r.toss(grant_tag.len);
-            const amount = try r.takeInt(u64, .little);
-            if (amount == 0 or amount > max_amount) return error.AccountLimit;
-            result.values[@backingInt(Category.grants)] = amount;
-        }
-        for (result.values[0..legacy_len]) |*v| {
+        for (result.values[0..legacy.len]) |*v| {
             v.* = try r.takeInt(u64, .little);
             if (v.* > max_amount) return error.AccountLimit;
         }
         return result;
     }
+
     pub fn inspect(self: *const Totals, w: *Writer) !void {
         try w.print(" income={d} expenses={d} profit={d} net={d}", .{ self.income(), self.expenses(), self.profit(), self.net() });
         for (categories) |c| {
@@ -299,4 +314,51 @@ test "a rolling history reconciles all 60 days with the current and lifetime boo
     try t.expectError(error.UnbalancedLedger, loaded.validate(start, 1, 67, &.{}, &all));
     var short = Reader.fixed(buf.written()[0 .. buf.written().len - 1]);
     try t.expectError(error.EndOfStream, History.read(&short));
+}
+
+test "FIN1 preserves the old prefix with every subset of optional groups" {
+    const t = std.testing;
+    for (0..8) |mask| {
+        var totals: Totals = .{};
+        for (totals.values[0..20], 1..) |*v, amount| v.* = amount;
+        var expected: [224]u8 = undefined;
+        var old = Writer.fixed(&expected);
+        if (mask & 1 != 0) {
+            totals.record(.{ .category = .rewards, .amount = 21 });
+            totals.record(.{ .category = .theft, .amount = 22 });
+            try old.writeAll("INCIDENT");
+            try old.writeInt(u64, 21, .little);
+            try old.writeInt(u64, 22, .little);
+        }
+        if (mask & 2 != 0) {
+            totals.record(.{ .category = .fossil_sales, .amount = 23 });
+            try old.writeAll("SCIENCE1");
+            try old.writeInt(u64, 0, .little);
+            try old.writeInt(u64, 23, .little);
+        }
+        if (mask & 4 != 0) {
+            totals.record(.{ .category = .grants, .amount = max_amount });
+            try old.writeAll("GRANTS01");
+            try old.writeInt(u64, max_amount, .little);
+        }
+        for (1..21) |v| try old.writeInt(u64, v, .little);
+        var actual: [224]u8 = undefined;
+        var out = Writer.fixed(&actual);
+        try totals.write(&out);
+        try t.expectEqualSlices(u8, old.buffered(), out.buffered());
+        var in = Reader.fixed(old.buffered());
+        try t.expectEqualDeep(totals, try Totals.read(&in));
+        try t.expectEqual(0, in.bufferedLen());
+    }
+    for ([_][]const u8{ "INCIDENT", "SCIENCE1", "GRANTS01", "" }) |tag| {
+        var bytes: [160]u8 = @splat(0);
+        @memcpy(bytes[0..tag.len], tag);
+        var in = Reader.fixed(&bytes);
+        if (tag.len != 0) try t.expectError(error.AccountLimit, Totals.read(&in));
+        std.mem.writeInt(u64, bytes[tag.len..][0..8], max_amount + 1, .little);
+        in = Reader.fixed(&bytes);
+        try t.expectError(error.AccountLimit, Totals.read(&in));
+        in = Reader.fixed(bytes[0..16]);
+        if (std.mem.eql(u8, tag, "INCIDENT")) try t.expectError(error.EndOfStream, Totals.read(&in));
+    }
 }
