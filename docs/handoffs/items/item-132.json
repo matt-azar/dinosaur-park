@@ -3,28 +3,18 @@
   "goal": "Identify and fix the causes of dropped or expired rescue and mend assignments in the 64,000 tick Showcase run.",
   "accept": "Compare the same emergency by event, check permanent obstruction and deadlines, exercise live route, charge, save, and worker behavior.",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/emergency-dispatch.md",
-  "mode": "manual",
-  "owner": "Codex@dellpc-parity",
-  "paths": [
-    "src/game/staff/dispatch.zig",
-    "src/game/staff/dispatch_ranger.zig",
-    "src/game/staff/dispatch_air.zig",
-    "src/game/staff/operations.zig",
-    "src/game/staff/operation_test.zig",
-    "src/game/staff/operation_validation.zig",
-    "src/game/vehicles/vehicle_route.zig",
-    "src/game/vehicles/vehicle_travel.zig",
-    "src/game/wildlife/wildlife.zig",
-    "docs/engine-changes.md",
-    "src/game/vehicles/vehicle_garage.zig"
-  ],
   "risk": "simulation",
-  "next": "Verify the full replay, suite, delivery and focused independent review.",
   "checkpoint": {
-    "revision": "2999e17aed1a16af779dc0cb76635faa641a7b20",
-    "checks": "45 focused Zig checks pass including replay, billing and previously unstaffed orders. Showcase Park extended incident closed all 64 gaps in the trial."
-  }
+    "revision": "714f84fb8e51e19c1103ba8e32c4ca5c6d66e204",
+    "checks": "Headless suite passed. After review, 706 application tests, 47 focused checks and staff/visitor viewer scenarios passed. One worker continuous and four workers restarted yielded identical saves. Verified zero rescue and mend expirations in the 64 and 69 gap Showcase incidents, with matching simulator event counts and visuals of the last section closing."
+  },
+  "review": {
+    "by": "Codex@dellpc-dispatch-review",
+    "summary": "Independent read-only review flagged sleepers obstructing a repair and interrupted deliveries ending early. Verified both fixes and the matching 64-gap replay in 714f84fb. No further blockers. A guard stays if no safe nearby landing exists.",
+    "revision": "714f84fb8e51e19c1103ba8e32c4ca5c6d66e204"
+  },
+  "completed_by": "Codex@dellpc-parity"
 }
