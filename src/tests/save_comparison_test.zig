@@ -501,3 +501,183 @@ test "save parity quick keys select only this park and recover a driving backup 
     try t.expectEqualDeep(h, s.owner.vehicle.?);
     try t.expect(b.park != id and b.current == 0);
 }
+
+test "save parity a replaced parent cannot take a returning driver's one-click Save" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const store = parkStore(&tmp);
+    const other_input = try fresh(777, .park);
+    defer t.allocator.free(other_input);
+    defer park.world.shutdown();
+    var session = try sessionAt(6502, false);
+    defer session.deinit();
+    const scene = try open(store, &session, null);
+    defer close(scene);
+    const b = &scene.ui.browser;
+    try namePark(scene, "Pines");
+    try session.world.step();
+    try files.save(scene, .quick, null, "");
+    const entrance = b.park;
+    const parent = b.current;
+    try files.quickLoad(scene);
+    try files.quickLoad(scene);
+    try t.expectEqual(parent, b.current);
+    try files.act(scene, .save);
+    const first = try store.browse(.current, null);
+    defer t.allocator.free(first);
+    const before = try rowIn(first, entrance, .manual);
+    try t.expectEqual(parent, before.id);
+    try t.expectEqual(1, before.tick);
+    // Another visit has explicitly acquired the same named slot.
+    var handle = try tmp.dir.openDir(t.io, ".", .{ .iterate = true });
+    defer handle.close(t.io);
+    const other = slots.Store{ .io = t.io, .alloc = t.allocator, .dir = handle };
+    const later = try other.overwriteManual(other.newId(), before, session.summary(), other_input);
+    try t.expectEqual(parent, later.id);
+    try t.expectError(error.StaleSlot, store.overwriteManual(entrance, before, session.summary(), session.source));
+    try session.world.step();
+    try files.act(scene, .save);
+    try t.expectEqualStrings("The original save changed. Saved as a separate park.", scene.ui.notice[0..scene.ui.notice_len]);
+    try t.expect(b.park != later.park and b.park != entrance and b.current != parent);
+    const rows = try store.browse(.both, null);
+    defer t.allocator.free(rows);
+    const mine = try rowIn(rows, b.park, .manual);
+    try t.expectEqual(b.current, mine.id);
+    try t.expectEqual(2, mine.tick);
+    try t.expectEqualStrings("Recovered visit", mine.name());
+    const saved = try other.read(later);
+    defer t.allocator.free(saved);
+    try t.expectEqualSlices(u8, other_input, saved);
+    const backup = try rowIn(rows, entrance, .manual);
+    try t.expect(backup.backup);
+    try t.expectEqual(before.digest, backup.digest);
+    const bytes = try store.read(backup);
+    defer t.allocator.free(bytes);
+}
+
+test "save parity three pages, switched load confirmations and title single click" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const store = parkStore(&tmp);
+    const reserve = try fresh(778, .reserve);
+    defer t.allocator.free(reserve);
+    defer park.world.shutdown();
+    var session = try sessionAt(863, false);
+    defer session.deinit();
+    const scene = try open(store, &session, null);
+    defer close(scene);
+    const b = &scene.ui.browser;
+    try namePark(scene, "Anchor");
+    const manual = b.current;
+    for (0..2 * browser.page_size - 1) |_| _ = try store.put(store.newId(), 0, .manual, null, "List", session.summary(), session.source);
+    const newest = try store.put(store.newId(), 0, .manual, null, "Reserve", .{
+        .cells = 128, .guests = 0, .animals = 0, .details = .{ .day = 1, .cash = 0, .reserve = true },
+    }, reserve);
+    try files.act(scene, .open);
+    try t.expectEqual(13, b.rows.len);
+    try t.expectEqual(manual, b.rows[12].id);
+    try t.expectEqual(newest.id, b.rows[0].id);
+    var text: [128]u8 = undefined;
+    try t.expectEqualStrings("Nature reserve, day 1, 0 dinosaurs", try browser.population(&text, &b.rows[0]));
+    try t.expectEqualStrings("Day 1, $250,000, 0 dinosaurs, 0 guests", try browser.population(&text, &b.rows[12]));
+    for (b.rows[1..], b.rows[0..12]) |older, newer| try t.expect(newer.newerThan(older));
+    try files.act(scene, .next);
+    try files.act(scene, .{ .delete = 6 });
+    try files.act(scene, .next);
+    try t.expectEqual(12, b.first);
+    try t.expectEqual(null, b.armed);
+    try files.act(scene, .next);
+    try t.expectEqual(12, b.first);
+    try files.act(scene, .previous);
+    try t.expectEqual(6, b.first);
+    const deleted = b.rows[8].id;
+    try files.act(scene, .{ .delete = 8 });
+    try files.act(scene, .{ .delete = 8 });
+    try t.expectEqual(6, b.first);
+    try t.expectEqual(12, b.rows.len);
+    try t.expectError(error.MissingSlot, indexOf(b.rows, deleted));
+    for (b.rows[1..], b.rows[0..11]) |older, newer| try t.expect(newer.newerThan(older));
+    try files.act(scene, .previous);
+    try files.act(scene, .{ .load = 0 });
+    try files.act(scene, .{ .load = 1 });
+    try t.expectEqual(863, scene.world.input.seed);
+    try t.expectEqual(manual, b.current);
+    try t.expectEqual(1, b.armed.?.load);
+    scene.orbit.yaw = 2.75;
+    scene.ui.panel = .solitaire;
+    try files.act(scene, .{ .load = 0 });
+    try t.expectEqual(2.75, scene.orbit.yaw);
+    try files.act(scene, .{ .load = 0 });
+    try t.expectEqual(newest.park, b.park);
+    try t.expectEqual(778, scene.world.input.seed);
+    try t.expect(scene.world.isReserve() and scene.ui.menu == null and scene.ui.panel == .none and b.mode == .closed);
+    try t.expect(scene.orbit.yaw != 2.75);
+    scene.ui.at_title = true;
+    try files.act(scene, .open);
+    try files.act(scene, .{ .load = try indexOf(b.rows, manual) });
+    try t.expectEqual(manual, scene.lobby.pending.?.slot.id);
+    try t.expectEqual(778, scene.world.input.seed);
+}
+
+test "save parity damaged bodies, short headers, future saves and protected recovery choices" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const store = parkStore(&tmp);
+    defer park.world.shutdown();
+    var session = try sessionAt(651, false);
+    defer session.deinit();
+    const scene = try open(store, &session, null);
+    defer close(scene);
+    const b = &scene.ui.browser;
+    try namePark(scene, "Harbor");
+    const parent = b.current;
+    const visit = b.park;
+    for ([_]slots.Kind{ .quick, .auto, .exit }) |kind| try files.save(scene, kind, null, "");
+    const healthy = try store.browse(.current, null);
+    defer t.allocator.free(healthy);
+    for (healthy) |row| if (row.kind != .manual) {
+        try t.expectError(error.ProtectedSlot, store.overwriteManual(visit, row, session.summary(), session.source));
+    };
+    const damaged = try store.put(store.newId(), 0, .manual, null, "Drift", session.summary(), session.source);
+    try damage(tmp.dir, damaged);
+    const truncated = store.newId();
+    try tmp.dir.writeFile(t.io, .{ .sub_path = &slots.filename(truncated), .data = "DPS" });
+    const unknown = try store.put(store.newId(), 0, .manual, null, "Future", session.summary(), session.source);
+    {
+        const f = try tmp.dir.openFile(t.io, &slots.filename(unknown.id), .{ .mode = .write_only });
+        defer f.close(t.io);
+        try f.writePositionalAll(t.io, "DPSLOT99", 0);
+    }
+    try files.act(scene, .open);
+    try t.expect(b.unsupported);
+    try t.expectError(error.MissingSlot, indexOf(b.rows, unknown.id));
+    const original = try session.world.digest(t.allocator);
+    const initial = session.summary();
+    for ([_]slots.Id{ truncated, damaged.id }) |id| {
+        const index = try indexOf(b.rows, id);
+        const action = browser.Action{ .load = index };
+        try files.act(scene, action);
+        try t.expectError(if (id == truncated) error.DamagedSlot else error.CorruptPark, files.act(scene, action));
+        try t.expectEqual(original, try session.world.digest(t.allocator));
+        try t.expectEqualDeep(initial, session.summary());
+        try t.expectEqual(parent, b.current);
+        try t.expectEqual(visit, b.park);
+    }
+    try files.act(scene, .save_as);
+    try t.expectError(error.ProtectedSlot, files.act(scene, .{ .overwrite = try indexOf(b.rows, truncated) }));
+    for (b.rows, 0..) |row, i| {
+        try t.expect(row.kind != .auto and row.kind != .exit);
+        if (row.kind == .quick) try t.expectError(error.ProtectedSlot, files.act(scene, .{ .overwrite = i }));
+    }
+    try namePark(scene, "Drift");
+    try t.expectError(error.DamagedSlot, files.act(scene, .{ .confirm_overwrite = b.armed.?.overwrite }));
+    try namePark(scene, "Quick save");
+    try t.expectEqualStrings("Quick save 2", b.title[0..b.title_len]);
+    try namePark(scene, "Autosave: Harbor");
+    for (healthy) |row| {
+        const bytes = try store.read(row);
+        defer t.allocator.free(bytes);
+    }
+    try t.expectError(error.CorruptPark, store.read(damaged));
+    try tmp.dir.access(t.io, &slots.filename(unknown.id), .{});
+}

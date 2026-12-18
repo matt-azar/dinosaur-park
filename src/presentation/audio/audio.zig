@@ -6,7 +6,11 @@ const speech = @import("../../game/advisers/speech.zig");
 const files = @import("library.zig");
 const scene = @import("scene.zig");
 const mix = @import("mixer.zig");
-const sdl = if (@import("builtin").cpu.arch.isWasm()) @import("../../web/audio.zig") else @import("../platform/audio_device.zig");
+const builtin = @import("builtin");
+// Unit tests drive the full scene with the portable input adapter. Use its
+// clock and single-threaded mixer too, unless the test linked native SDL.
+const portable = builtin.cpu.arch.isWasm() or (builtin.is_test and !@hasDecl(@import("sdl"), "SDL_InitSubSystem"));
+const sdl = if (portable) @import("../../web/audio.zig") else @import("../platform/audio_device.zig");
 const events = @import("../../game/simulation/events.zig");
 const tips = @import("../../game/advisers/advisers.zig");
 const notices = @import("../../game/simulation/park_log.zig");
