@@ -1,0 +1,58 @@
+//! Camera clearance for the owner's third-person view. A short boom may
+//! fall back to the owner's eyes indoors, but must stay outside a vehicle.
+const std = @import("std");
+const park = @import("park");
+const Sim = @import("../game/simulation/simulation.zig").Simulation;
+const rooms = @import("../game/buildings/rooms.zig");
+const chase = @import("../game/player/owner_chase.zig");
+const Orbit = @import("rendering/camera.zig").Orbit;
+const geo = @import("rendering/mesh.zig");
+const Vec = geo.Vec;
+
+pub fn follow(s: *const Sim, orbit: *Orbit, requested: f32, clearance: f32) void {
+    const head = orbit.target;
+    const m = &park.world.get().map;
+    const p = &s.owner;
+    const mounted = p.vehicle != null;
+    const start = m.cellOf(head[0], head[2]);
+    const inside = rooms.current(s);
+    const ray = geo.local(.{ 0, 0, 0 }, orbit.yaw, .{ 0, @sin(orbit.pitch), @cos(orbit.pitch) });
+    // A parked truck starts inside its own building footprint. Follow
+    // the ray through the open bay until it first reaches the street.
+    var bay = mounted and m.isBuilt(start.x, start.z);
+    var d: f32 = 0.2;
+    while (d <= requested + 0.125) : (d += 0.125) {
+        const at = geo.add(head, geo.mul(ray, d));
+        if (inside) |room| {
+            if (!room.contains(at[0], at[2], 0.24) or at[1] < room.origin[1] + 0.2 or at[1] > room.origin[1] + room.layout.height - 0.23) break;
+            if (at[1] - room.origin[1] < 1.05 and !room.passable(at[0], at[2])) break;
+            continue;
+        }
+        const cell = m.cellOf(at[0], at[2]);
+        if (!m.inBounds(cell.x, cell.z)) continue;
+        const ground = m.groundY(at[0], at[2]);
+        if (@max(ground, m.water_level) + 0.16 > at[1]) break;
+        if (cell.eql(start)) continue;
+        if (!m.isBuilt(cell.x, cell.z)) bay = false;
+        if (p.mode == .balloon) continue;
+        if (at[1] < ground + 9 and m.treeAt(cell.x, cell.z) != 0) break;
+        if (!bay and (mounted or p.mode == .foot) and m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z) and at[1] < ground + chase.roof(s, cell)) break;
+    }
+    orbit.distance = @min(d - 0.2, requested);
+    if (!mounted) return;
+    // The minimum distance keeps the lens out of the body. If that
+    // would put it below a ridge or inside a roof, raise the lens while
+    // retaining its horizontal offset and the same vehicle pivot.
+    orbit.distance = @max(orbit.distance, clearance);
+    const eye = geo.add(head, geo.mul(ray, orbit.distance));
+    const cell = m.cellOf(eye[0], eye[2]);
+    const ground = m.groundY(eye[0], eye[2]);
+    const roof = if (m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) chase.roof(s, cell) else 0;
+    const floor: f32 = @floatCast(@max(ground + roof + 0.4, @max(ground, m.water_level) + 1));
+    if (eye[1] < floor) {
+        const rise = floor - head[1];
+        const horizontal = orbit.distance * @cos(orbit.pitch);
+        orbit.distance = @max(clearance, std.math.hypot(horizontal, rise));
+        orbit.pitch = std.math.atan2(rise, horizontal);
+    }
+}

@@ -401,3 +401,33 @@ test "field parity the owner cannot squeeze a closed gap between a building corn
         try t.expect(here.z > tree.z + 1);
     }
 }
+
+test "field parity a chase view comes in before a trunk and recovers in the clear" {
+    const bytes = try field.island();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try field.load(bytes);
+    defer s.deinit();
+    try s.submit(.{ .edit = &.{.{ .tool = .tree, .x = 64, .z = 10 }} });
+    const m = &park.world.get().map;
+    const tree = for (s.scenery.rows) |row| {
+        const cell = m.cellOf(row.x, row.z);
+        if (cell.x == 64 and cell.z == 10 and row.kind != .rock) break row;
+    } else return error.NoTree;
+    try owner.place(&s, tree.x, tree.z - 3.2, std.math.pi);
+    s.owner.first = false;
+    var controls = walk.Controls{};
+    var view = rig();
+    controls.orient(&s, &view);
+    try t.expect(view.distance > 0.6 and view.distance < 3.2);
+    const shortened = view;
+    try s.submit(.{ .owner = .view });
+    controls.orient(&s, &view);
+    try t.expectEqual(0, view.distance);
+    try s.submit(.{ .owner = .view });
+    controls.orient(&s, &view);
+    try t.expectEqual(shortened, view);
+    s.owner.yaw = std.math.pi / 2.0;
+    controls.orient(&s, &view);
+    try t.expectEqual(controls.width, view.distance);
+}

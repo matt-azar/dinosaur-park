@@ -411,3 +411,60 @@ test "drive parity cutting the safari track returns riders and blocks further bo
     try t.expectError(error.NoTourRoute, s.submit(.{ .owner = .use }));
     try ops.validate(s);
 }
+
+test "drive parity chase stays outside the vehicle on rear and side looks, in the bay and on the pad" {
+    const cab = @import("../../presentation/cockpit.zig");
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    _ = try fixture.helipad(s);
+    const snapshot = try s.checkpoint(t.allocator);
+    defer t.allocator.free(snapshot);
+    for ([_]entities.Role{ .ranger, .maintenance, .bus, .tour, .helicopter, .medic, .security }) |role| {
+        try fixture.resumePark(s, snapshot);
+        const h = for (s.ops.actors.items) |actor| {
+            if (actor.duty.post.role == role and manual.canTake(s, actor.duty.person)) break actor.duty.person;
+        } else return error.NoVehicle;
+        const p = &s.owner;
+        p.yaw = 2.6;
+        p.first = true;
+        try s.submit(.{ .owner = .{ .take = h } });
+        try close(p.driver_yaw, p.yaw);
+        var controls = walk.Controls{};
+        var view = @import("../../presentation/rendering/camera.zig").Orbit{ .target = @splat(0), .distance = 25, .extent = 256 };
+        const m = &park.world.get().map;
+        for ([_]f32{ 2, 4.6, 11 }) |width| {
+            controls.width = width;
+            for (0..16) |i| {
+                const yaw = p.driver_yaw + @as(f64, @floatFromInt(i)) * std.math.pi / 8.0;
+                p.yaw = yaw;
+                controls.orient(s, &view);
+                try t.expectEqual(0, view.distance);
+                const original = view.target;
+                try s.submit(.{ .owner = .view });
+                controls.orient(s, &view);
+                const eye = view.camera(16.0 / 9.0).eye;
+                errdefer std.debug.print("Chase {s} width {d} step {d} eye {any} reach {d}\n", .{ @tagName(role), width, i, eye, view.distance });
+                try t.expect(!p.first and view.distance >= cab.chaseClearance(role));
+                if (role == .helicopter) {
+                    const e = s.population.?.registry.read(h).?;
+                    const line = @import("../missions/moby_aim.zig").sight(s, e, view.distance).eye;
+                    inline for (0..3) |axis| try t.expectApproxEqAbs(line.origin[axis], @as(f64, eye[axis]), 0.0001);
+                    try close(@sin(0.2 - @as(f64, view.pitch)), line.dir[1]);
+                }
+                const floor = @max(m.groundY(eye[0], eye[2]), m.water_level);
+                try t.expect(eye[1] >= floor + 0.75);
+                const cell = m.cellOf(eye[0], eye[2]);
+                if (m.inBounds(cell.x, cell.z) and m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) {
+                    const data = s.catalog.?.data();
+                    const lot = s.buildings.at(data, @intCast(cell.x), @intCast(cell.z));
+                    if (lot == null or s.buildings.get(lot.?).?.definition(data).kind != .helipad) try t.expect(eye[1] >= floor + 7);
+                }
+                try s.submit(.{ .owner = .view });
+                controls.orient(s, &view);
+                try t.expectEqual(original, view.target);
+                try close(yaw, p.yaw);
+            }
+        }
+    }
+}

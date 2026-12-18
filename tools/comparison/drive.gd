@@ -285,5 +285,44 @@
 	medic.free()
 	cart.free()
 	heli.free()
+	# Keep the reference's listener, loop allocator and actual imported
+	# clips, supplying only three controlled vehicle positions.
+	Audio.start()
+	var motors: Array[Node3D] = []
+	Audio._listener.global_position = base
+	for dist: float in [1.0, 9.0, 69.9]:
+		var emitter := Node3D.new()
+		add_child(emitter)
+		emitter.global_position = base + Vector3.RIGHT * dist
+		Audio.attach_loop(emitter, "engine_truck")
+		Audio._emitters[emitter]["vehicle"] = true
+		motors.append(emitter)
+	Game.speed = 1
+	var counts := []
+	for scan in 12:
+		Audio._assign_loops()
+		if scan in [0,8,9,10,11]:
+			var audible := 0
+			for node in motors:
+				if Audio._loop_owner.has(node):
+					audible += 1
+			counts.append(audible)
+	var truck := motors[1]
+	truck.position.x -= 1.0
+	Audio._assign_loops()
+	var slot := Audio._loop_owner.find(truck)
+	assert(slot >= 0)
+	Game.speed = 0
+	for i in 6:
+		truck.position.x -= 0.2
+		Audio._update_loops(0.05)
+	var backing := Audio._loops[slot].pitch_scale
+	truck.global_position = base + Vector3.RIGHT * 70.1
+	Audio._assign_loops()
+	var remote := Audio._loop_owner.has(truck)
+	Audio._hush(0.1)
+	print("DRIVE loops=", counts, " reverse=", backing, " at70.1=", remote, " after switch=", Audio._emitters.size())
+	for node in motors:
+		node.free()
 	print("DRIVE PROBE PASS")
 	get_tree().quit()

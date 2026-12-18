@@ -35,12 +35,15 @@ pub fn sight(s: *const Sim, e: *const Entity, boom: f64) Sight {
     const nose = aircraft.point(.{ 0, 0.66, 1.75 });
     const muzzle = aircraft.point(.{ 0, 0.44, 2.85 });
     const cockpit = aircraft.point(@import("../player/owner_motor.zig").pilot_eye);
-    const elevation = std.math.clamp(p.pitch - 0.22, -1.47, 1.32);
-    const chase = body + Vec{ 0, 1.5, 0 } - scale(direction(p.yaw, elevation), boom);
     const eye: Ray = if (p.first or boom < 0.64)
         .{ .origin = cockpit, .dir = direction(p.yaw, p.pitch - aircraft.slope(p.yaw - p.driver_yaw)) }
-    else
-        .{ .origin = chase, .dir = direction(p.yaw, elevation + 0.2) };
+    else blk: {
+        const view = @import("../player/owner_chase.zig");
+        const head = body + Vec{ 0, view.flight_height, 0 };
+        const elevation = -view.flight(s, head, p.yaw, -p.chasePitch(), boom);
+        const chase = head - scale(direction(p.yaw, elevation), boom);
+        break :blk .{ .origin = chase, .dir = direction(p.yaw, elevation + 0.2) };
+    };
     const delta = eye.at(eye.surface(reach, 1.5, 2)) - muzzle;
     const d = @sqrt(dot(delta, delta));
     return .{ .eye = eye, .muzzle = .{ .origin = muzzle, .dir = if (d < 0.0001) eye.dir else scale(delta, 1 / d) }, .nose = nose };

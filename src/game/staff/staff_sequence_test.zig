@@ -137,3 +137,119 @@ test "staff response: same incident draw at 39, 40 and 41 guests, lost after 45 
     try expect(s.visits.feedback.note(h.index).saw(.rowdy));
     try expect(!s.visits.feedback.note(companion.index).saw(.rowdy));
 }
+
+test "staff response: a mechanic keeps the call through a blocked perimeter and resumes at the new entrance after reload" {
+    const ops = @import("operations.zig");
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    try s.submit(.{ .dispatch = .{ .task = .repair, .lot = 6 } });
+    const id = s.ops.orders.items[0].id;
+    while (s.time.tick < 1700 and s.ops.request(id).?.worker == null) try s.step();
+    const worker = s.ops.request(id).?.worker orelse return error.NoMechanic;
+    while (s.time.tick < 2200 and s.ops.find(worker).?.crew.stage != .working) try s.step();
+    try equal(.working, s.ops.find(worker).?.crew.stage);
+    const first = s.ops.find(worker).?.duty.job.cell;
+    // The two-tile front is the guest door. A mechanic can also walk to
+    // any free exterior wall. Close those before the last front tile.
+    try s.submit(.{ .edit = &.{
+        .{ .tool = .fence, .x = 59, .z = 28 },
+        .{ .tool = .fence, .x = 58, .z = 26, .length = 2 },
+        .{ .tool = .fence, .x = 58, .z = 26, .length = 2, .axis = .z },
+        .{ .tool = .fence, .x = 60, .z = 26, .length = 2, .axis = .z },
+    } });
+    try s.step();
+    const alternate = s.ops.request(id).?.work.cell;
+    try expect(alternate != first);
+    try equal(.walking, s.ops.find(worker).?.crew.stage);
+    try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 58, .z = 28 }} });
+    const expired = s.ops.stats.expired;
+    for (0..90) |_| {
+        try s.step();
+        const order = s.ops.request(id) orelse return error.LostRepair;
+        try expect(order.worker == null and !order.helped);
+        try equal(0, s.ops.stats.work_cost);
+        try equal(0, s.ops.stats.repaired);
+    }
+    try ops.validate(s);
+    const saved = try s.checkpoint(t.allocator);
+    defer t.allocator.free(saved);
+    try fixture.resumePark(s, saved);
+    try expect(s.ops.request(id).?.worker == null);
+    try s.submit(.{ .edit = &.{.{ .tool = .remove_fence, .x = 58, .z = 28 }} });
+    const limit = s.time.tick + 2400;
+    var visited = false;
+    while (s.time.tick < limit and s.ops.request(id) != null) {
+        try s.step();
+        const order = s.ops.request(id) orelse break;
+        if (order.helped) {
+            try equal(alternate, order.work.cell);
+            const a = s.ops.find(order.worker.?).?;
+            try equal(.working, a.crew.stage);
+            visited = true;
+        }
+    }
+    try expect(visited);
+    try equal(1, s.ops.stats.repaired);
+    try equal(100, s.ops.stats.work_cost);
+    try equal(expired, s.ops.stats.expired);
+    try ops.validate(s);
+}
+
+test "staff response: booked resort rooms displace pairs after lodge demolition, daily rent and commuting update once" {
+    const economy = @import("../economy/economy.zig");
+    const payroll = @import("../economy/economy_payroll.zig");
+    const roster = @import("staff_roster.zig");
+    var f = try fixture.Park.init();
+    defer f.deinit();
+    const s = &f.s;
+    const data = s.catalog.?.data();
+    var lodge: u32 = 0;
+    var hotel: u32 = 0;
+    for (s.buildings.rows.items) |entry| {
+        const b = entry.definition(data);
+        if (b.rooms == 48) hotel = entry.id;
+        if (b.beds == 12) lodge = entry.id;
+    }
+    try expect(lodge > 0 and hotel > 0);
+    const people = @import("../visitors/visitor_people.zig");
+    for (0..20) |_| {
+        if (s.visits.parties.items.len >= 45) break;
+        for (s.visits.parties.items) |*guest| guest.lodging = hotel;
+        s.visits.stats.credit = 24;
+        try people.arrivals(s);
+    }
+    try expect(s.visits.parties.items.len >= 45);
+    // One room per visiting party. Set the bookings on real parties and
+    // rebuild staff housing before computing each production statement.
+    for (s.visits.parties.items, 0..) |*guest, i| guest.lodging = if (i < 45) hotel else 0;
+    try roster.synchronize(s);
+    const before = economy.projected(s);
+    try equal(45, s.visits.rooms());
+    try equal(12, before.lodged);
+    try equal(3, before.rooms);
+    try equal(6, before.hotel);
+    try equal(240, before.rent);
+    try equal(0, before.transport);
+    try s.submit(.{ .demolish = lodge });
+    const e = &s.economy.?;
+    const rent = e.lifetime.get(.staff_rent);
+    const transport = e.lifetime.get(.staff_transport);
+    for (0..2) |day| {
+        if (day == 1) {
+            for (s.visits.parties.items[39..45]) |*guest| guest.lodging = 0;
+            try roster.synchronize(s);
+        }
+        const bill = economy.projected(s);
+        try equal(0, bill.lodged);
+        try equal(0, bill.rent);
+        try equal(18, bill.employees);
+        try equal(@as(u32, if (day == 0) 6 else 18), bill.hotel);
+        try equal(@as(u32, if (day == 0) 12 else 0), bill.commuters);
+        try equal(@as(u64, if (day == 0) 12 * payroll.commute_cost else 0), bill.transport);
+        try e.close(bill, s.visits.count(), &s.events, s.time.tick);
+        try equal(rent, e.lifetime.get(.staff_rent));
+        try equal(transport + 12 * payroll.commute_cost, e.lifetime.get(.staff_transport));
+        try equal(0, e.today.get(.staff_transport));
+    }
+}

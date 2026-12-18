@@ -96,9 +96,11 @@ pub const Controls = struct {
         var look_yaw = p.yaw;
         var slope: f32 = 0;
         var centre = base;
+        var flight_head: ?[3]f64 = null;
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
             const body = ride.pose(s, e, s.time.alpha());
             centre = point(body.base);
+            if (e.role == .helicopter) flight_head = .{ body.base[0], body.base[1] + @import("../game/player/owner_chase.zig").flight_height, body.base[2] };
             const tilt = cab.Tilt.of(body);
             eye = tilt.offset(centre, @floatCast(body.yaw), cab.eye(e.role, p.mode == .ride));
             // Keep the horizon stable when banking. Follow the road in
@@ -131,11 +133,9 @@ pub const Controls = struct {
         if (p.first) return;
         eye[1] -= @floatCast(p.chaseDrop());
         var clearance: f32 = 0.64;
-        var airborne = p.mode == .balloon;
         if (p.vehicle) |h| if (s.population.?.registry.read(h)) |e| {
             // Follow the chassis, independent of seat offset and body lean.
-            eye = geo.add(centre, .{ 0, if (e.role == .helicopter) 2.2 else 1.9, 0 });
-            airborne = e.role == .helicopter;
+            eye = if (flight_head) |v| point(v) else geo.add(centre, .{ 0, 1.9, 0 });
             clearance = cab.chaseClearance(e.role);
             boom *= switch (e.role) {
                 .bus => @as(f32, 2.75),
@@ -155,30 +155,13 @@ pub const Controls = struct {
             clearance = 2.4;
         }
         orbit.vertical_fov = 58;
-        // Shorten the boom against the ground, walls and slopes. Never
-        // show the inside of the head when backed into a corner.
-        const ray = geo.local(.{ 0, 0, 0 }, yaw, .{ 0, @sin(orbit.pitch), @cos(orbit.pitch) });
-        const m = &park.world.get().map;
-        const start = m.cellOf(eye[0], eye[2]);
-        const inside = rooms.current(s);
-        var d: f32 = 0.2;
-        while (d <= boom + 0.125) : (d += 0.125) {
-            const at = geo.add(eye, geo.mul(ray, d));
-            if (inside) |room| {
-                if (!room.contains(at[0], at[2], 0.24) or at[1] < room.origin[1] + 0.2 or at[1] > room.origin[1] + room.layout.height - 0.23) break;
-                if (at[1] - room.origin[1] < 1.05 and !room.passable(at[0], at[2])) break;
-                continue;
-            }
-            const cell = m.cellOf(at[0], at[2]);
-            if (m.inBounds(cell.x, cell.z)) {
-                if (@max(m.groundY(at[0], at[2]), m.water_level) + 0.16 > at[1]) break;
-                if ((p.vehicle != null or (p.mode == .foot and !cell.eql(start))) and m.isBuilt(cell.x, cell.z) and !m.isVisitorCell(cell.x, cell.z)) {
-                    // Both pilot and passenger can see over a low roof.
-                    if (!airborne or at[1] < m.heightAt(at[0], at[2]) + 9) break;
-                }
-            }
+        if (flight_head) |head| {
+            // Keep the same precision as the reticle at cell boundaries.
+            orbit.pitch = @floatCast(@import("../game/player/owner_chase.zig").flight(s, head, look_yaw, -p.chasePitch(), boom));
+            orbit.distance = boom;
+            return;
         }
-        orbit.distance = @min(d - 0.2, boom);
+        @import("chase.zig").follow(s, orbit, boom, clearance);
         if (orbit.distance < clearance) {
             orbit.target = first_eye;
             orbit.distance = 0;
