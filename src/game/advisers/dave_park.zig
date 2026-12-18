@@ -216,16 +216,57 @@ fn lodges(s: *const Sim, e: *Exchange) void {
     e.add("A ${d} lodge could save ${d} a day after upkeep and recover its cost in about {d} days.", .{ lodge.cost, net, (lodge.cost + net - 1) / net });
 }
 
+const StaffWords = struct { name: Text, tokens: []const Text };
+const staff_words = std.enums.EnumArray(Role, StaffWords).init(.{
+    .ranger = .{ .name = "rangers", .tokens = &.{ "ranger", "rangers" } },
+    .maintenance = .{ .name = "mechanics", .tokens = &.{ "mechanics", "mechanic", "maintenance", "engineers", "engineer" } },
+    .tour = .{ .name = "tour drivers", .tokens = &.{ "tour", "tours", "guides", "driver" } },
+    .bus_depot = .{ .name = "bus drivers", .tokens = &.{ "bus", "buses", "depot" } },
+    .cleaning = .{ .name = "cleaners", .tokens = &.{ "cleaning", "cleaners", "cleaner", "janitors" } },
+    .landscaping = .{ .name = "gardeners", .tokens = &.{ "gardeners", "gardener", "landscaping" } },
+    .guest_services = .{ .name = "surveyors", .tokens = &.{ "surveyors", "surveyor", "feedback" } },
+    .security = .{ .name = "guards", .tokens = &.{ "security", "guards", "guard" } },
+    .hq = .{ .name = "managers", .tokens = &.{ "manager", "dave" } },
+    .lab = .{ .name = "paleontologists", .tokens = &.{ "lab", "paula", "scientists", "paleontologist" } },
+});
+
+// The first matching payroll role wins even when a question names several.
+fn staffRole(post: ?Role, key: Text, a: *const Analysis) ?Role {
+    for (std.enums.values(Role)) |role| {
+        const words = staff_words.get(role);
+        if (role != post) {
+            for (words.tokens) |token| {
+                if (eq(u8, token, key) or a.has(token)) break;
+            } else continue;
+        }
+        return role;
+    }
+    return null;
+}
+
+test "staff questions preserve payroll order across topics, words and posts" {
+    var a: Analysis = .{};
+    for (std.enums.values(Role)) |role| {
+        const words = staff_words.get(role);
+        try std.testing.expect(words.name.len > 0 and words.tokens.len > 0);
+        for (words.tokens) |token| try std.testing.expectEqual(role, staffRole(null, token, &a).?);
+    }
+    try std.testing.expect(staffRole(null, "unknown", &a) == null);
+    a.words[0..2].* = .{ "guards", "mechanic" };
+    a.count = 2;
+    try std.testing.expectEqual(.maintenance, staffRole(.lab, "manager", &a).?);
+    try std.testing.expectEqual(.ranger, staffRole(.ranger, "", &a).?);
+    try std.testing.expectEqual(.ranger, staffRole(null, "rangers", &a).?);
+}
+
 fn staff(s: *const Sim, a: *const Analysis, e: *Exchange) void {
     const data = s.catalog.?.data();
     const bill = economy.projected(s);
     e.panel = .staff;
     const post = if (kind(s, e)) |i| Role.fromKind(data.buildings[i].kind) else null;
-    const people = [_]Text{ "rangers", "mechanics", "tour drivers", "bus drivers", "cleaners", "gardeners", "surveyors", "guards", "managers", "paleontologists" };
-    const aliases = [_]Text{ "ranger rangers", "mechanics mechanic maintenance engineers engineer", "tour tours guides driver", "bus buses depot", "cleaning cleaners cleaner janitors", "gardeners gardener landscaping", "surveyors surveyor feedback", "security guards guard", "manager dave", "lab paula scientists paleontologist" };
     const key = if (e.topic(.staff)) |t| t.key.text() else "";
-    for (std.enums.values(Role), people, aliases) |role, name, synonyms| {
-        if (role != post and !contains(synonyms, key) and !a.any(synonyms)) continue;
+    if (staffRole(post, key, a)) |role| {
+        const name = staff_words.get(role).name;
         const active = bill.filled.get(role);
         const total = bill.capacity.get(role);
         e.add("We have {d} {s} in {d} positions. Each earns ${d} a day. ", .{ active, name, total, role.wage(data) });
@@ -236,7 +277,6 @@ fn staff(s: *const Sim, a: *const Analysis, e: *Exchange) void {
             };
         } else if (active < total) e.add("There are {d} vacancies. ", .{total - active});
         if (role.permanent()) e.add("This is a permanent post. ", .{});
-        break;
     }
     if (e.answer.len == 0) e.add("We employ {d} people at ${d} a day plus ${d} in transport. ", .{ bill.employees, bill.salaries, bill.transport });
     if (a.any("shift working break off")) e.add("Staff work in shifts. A replacement still needs time to reach the post. {d} shift changes and {d} late arrivals so far.", .{ s.ops.stats.changes, s.ops.stats.late }) else if (e.intent == .how_staff or a.any("more hire employ fire dismiss")) e.add("Build the workplace first, then fill vacancies or change staffing in Staff. An Employee Lodge cuts transport costs.", .{});
