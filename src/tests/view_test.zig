@@ -47,6 +47,10 @@ test {
     _ = @import("../presentation/wild_splash.zig");
     _ = @import("../presentation/cockpit.zig");
     _ = @import("../presentation/survival.zig");
+    _ = @import("../game/survival/survival.zig");
+    _ = @import("../game/survival/control_time.zig");
+    _ = @import("../game/wildlife/wildlife.zig");
+    _ = @import("../ui/management/camp_gear.zig");
     _ = @import("../presentation/aim_fx.zig");
     _ = @import("../presentation/vehicle_wheels.zig");
     _ = @import("../presentation/landmarks.zig");

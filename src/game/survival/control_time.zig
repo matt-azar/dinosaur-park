@@ -56,10 +56,10 @@ pub const State = struct {
         return @as(f64, @floatFromInt(c.weapon)) / @as(f64, tick);
     }
 
-    pub fn chop(c: *const State, left: u8) ?f32 {
+    pub fn chop(c: *const State, left: u8) ?f64 {
         if (left == 0) return null;
-        const t: f32 = @floatFromInt(elapsed(left, gear.axe_ticks, c.blade));
-        return t / @as(f32, tick * HZ);
+        const t: f64 = @floatFromInt(elapsed(left, gear.axe_ticks, c.blade));
+        return t / @as(f64, tick * HZ);
     }
 };
 
@@ -158,4 +158,11 @@ pub fn advance(s: *Sim, units: u64) !void {
     weapon(s, units);
     try blade(s, units);
     read(s, units);
+}
+
+test "the drawn axe reaches contact at the same elapsed time as the strike" {
+    const controls = State{ .blade = contact % tick };
+    const seconds: ?f64 = controls.chop(gear.axe_ticks - contact / tick);
+    try std.testing.expectApproxEqAbs(0.420, seconds.?, 0.000001);
+    try std.testing.expectEqual(null, controls.chop(0));
 }

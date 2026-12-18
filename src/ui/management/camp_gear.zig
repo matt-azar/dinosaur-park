@@ -46,8 +46,8 @@ fn fraction(left: u8, total: u8, alpha: f64) f32 {
     return @floatCast((@as(f64, @floatFromInt(left)) - alpha) / @as(f64, @floatFromInt(total)));
 }
 
-fn chopAngle(elapsed: ?f32) f32 {
-    const t = elapsed orelse return 2.7;
+fn chopAngle(elapsed: ?f64) f32 {
+    const t: f32 = @floatCast(elapsed orelse return 2.7);
     if (t < 0.28) {
         const k = t / 0.28;
         return 2.7 - 3.4 * k * k * (3 - 2 * k);
@@ -143,4 +143,12 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("../hud/hud.zig")
         },
         .build => {},
     }
+}
+
+test "first person axe reaches the chopping angle at impact" {
+    const t = std.testing;
+    try t.expectEqual(@as(f32, 2.7), chopAngle(null));
+    try t.expectApproxEqAbs(-0.7, chopAngle(0.28), 0.0001);
+    try t.expectApproxEqAbs(1.75, chopAngle(0.42), 0.0001);
+    try t.expectApproxEqAbs(2.7, chopAngle(0.72), 0.0001);
 }
