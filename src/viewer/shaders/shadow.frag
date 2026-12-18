@@ -1,7 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "browse.glsl"
-// Same vertex stage as the color pass, including all skinning and joint
+// Shared deformation with the color pass, including all skinning and joint
 // controls. A tree casts the shape of its leaves, not their entire card.
 layout(location = 0) in vec3 toEye;
 layout(location = 13) in vec4 field;

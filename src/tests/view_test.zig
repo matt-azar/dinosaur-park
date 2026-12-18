@@ -37,6 +37,7 @@ test {
     _ = @import("../core/assets/png.zig");
     _ = @import("../core/assets/glb.zig");
     _ = @import("../presentation/rendering/bounds.zig");
+    _ = @import("../presentation/rendering/skin_palette.zig");
     _ = @import("../presentation/distant_trees.zig");
     _ = @import("../presentation/near_trees.zig");
     _ = @import("../presentation/sun.zig");

@@ -11,6 +11,7 @@ const data = @import("../../core/assets/model_data.zig");
 const bounds = @import("bounds.zig");
 const scenery = @import("../distant_scenery.zig");
 const sun = @import("../sun.zig");
+const palette = @import("skin_palette.zig");
 const layout = @import("vertex_layout.zig");
 const types = @import("types.zig");
 const Camera = types.Camera;
@@ -68,8 +69,9 @@ comptime {
         .{ "seconds", f32, 4 },
         .{ "spare", [2]f32, 8 },
     });
-    // Each column occupies one RGBA32UI texel in WebGL, with four
-    // consecutive columns per joint in both browser and SDL storage.
+    // WebGL takes four RGBA32UI texels per joint. The SDL storage
+    // buffer takes three rows without the unused homogeneous result.
+    std.debug.assert(@sizeOf(palette.Joint) == if (web) 64 else 48);
     std.debug.assert(@sizeOf(Vec4) == 16 and @sizeOf(Mat4) == 4 * @sizeOf(Vec4));
 }
 
@@ -84,9 +86,10 @@ fn pipeline(device: *Device, color: Format, depth: Format, pass: Pass, samples: 
         .rigid => &sdl.rigid_fragment,
         .solid, .glass => &sdl.model_fragment,
     };
+    const vertex: []const u8 = if (depth_only) &sdl.shadow_vertex else &sdl.model_vertex;
     const vs = sdl.SDL_CreateGPUShader(device, &.{
-        .code = &sdl.model_vertex,
-        .code_size = sdl.model_vertex.len,
+        .code = vertex.ptr,
+        .code_size = vertex.len,
         .entrypoint = platform.entrypoint,
         .format = platform.shader_format,
         .stage = sdl.SDL_GPU_SHADERSTAGE_VERTEX,
@@ -205,7 +208,7 @@ pub const Batch = struct {
     textures: std.ArrayList(*Texture) = .empty,
     groups: std.ArrayList(*Group) = .empty,
     visible: std.ArrayList(Instance) = .empty,
-    bones: std.ArrayList(Mat4) = .empty,
+    bones: std.ArrayList(palette.Joint) = .empty,
     instances: Buffer = .{},
     matrices: Buffer = .{},
     seconds: f32 = 0,
@@ -473,7 +476,7 @@ pub const Batch = struct {
         var skinned = item;
         skinned.kind = .dinosaur;
         skinned.first_joint = @intCast(self.bones.items.len);
-        try self.bones.appendSlice(self.allocator, skin);
+        try palette.append(&self.bones, self.allocator, skin);
         try self.placeLevel(g, skinned, sphere, level);
     }
 
@@ -495,7 +498,7 @@ pub const Batch = struct {
         try self.collect();
         if (self.visible.items.len == 0) return;
         const usage = sdl.SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ;
-        if (self.bones.items.len == 0) try self.bones.append(self.allocator, data.identity);
+        if (self.bones.items.len == 0) try self.bones.append(self.allocator, palette.pack(data.identity));
         try self.instances.upload(self.device, cmd, usage, std.mem.sliceAsBytes(self.visible.items));
         try self.matrices.upload(self.device, cmd, usage, std.mem.sliceAsBytes(self.bones.items));
     }

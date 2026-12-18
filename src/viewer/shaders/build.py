@@ -18,6 +18,7 @@ STAGES = (
     ("post_fragment", "post.frag", 1, 1),
     ("ground_fragment", "park.frag", 2, 3),
     ("low_ground_fragment", "park.frag", 1, 1),
+    ("shadow_vertex", "model.vert", 4, 0),
     ("shadow_fragment", "shadow.frag", 1, 1),
 )
 
@@ -45,6 +46,10 @@ def main():
     args = parser.parse_args()
     for name, filename, buffers, samplers in STAGES:
         defines = ["-DPARK_METAL"] if args.metal else []
+        if filename == "model.vert":
+            defines.append("-DPACKED_JOINTS")
+        if name == "shadow_vertex":
+            defines.append("-DSHADOW_PASS")
         if name == "ground_fragment":
             defines.append("-DRECEIVE_SHADOWS")
         if name == "low_ground_fragment":

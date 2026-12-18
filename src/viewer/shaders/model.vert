@@ -17,8 +17,13 @@ struct Placed {
 #else
 #define STORAGE_BASE 0
 #endif
+#ifdef PACKED_JOINTS
+#define JOINT_MATRIX mat3x4
+#else
+#define JOINT_MATRIX mat4
+#endif
 layout(std430, set = 0, binding = STORAGE_BASE) readonly buffer Placements { Placed items[]; };
-layout(std430, set = 0, binding = STORAGE_BASE + 1) readonly buffer Poses { mat4 joints[]; };
+layout(std430, set = 0, binding = STORAGE_BASE + 1) readonly buffer Poses { JOINT_MATRIX joints[]; };
 layout(std140, set = 1, binding = 0) uniform Camera {
     mat4 mvp;
     vec4 eye_start;
@@ -44,14 +49,27 @@ layout(location = 5) in uvec4 joint;
 layout(location = 6) in vec4 weights;
 
 layout(location = 0) out vec3 toEye;
-layout(location = 1) out vec3 worldNormal;
 layout(location = 2) out vec2 uv;
-layout(location = 3) out vec4 paint;
 layout(location = 4) out vec3 mask;
 layout(location = 5) flat out vec4 look;
+layout(location = 8) flat out uint kind;
+layout(location = 13) out vec4 field;
+#ifdef SHADOW_PASS
+// Keep the same deformation code. Its color and normal work is dead
+// in this variant, which exports only the six leaf and cutout inputs.
+vec4 paint;
+vec4 climate;
+#else
+layout(location = 1) out vec3 worldNormal;
+layout(location = 3) out vec4 paint;
 layout(location = 6) flat out vec4 haze;
 layout(location = 7) flat out float fogStart;
-layout(location = 8) flat out uint kind;
+layout(location = 9) flat out vec4 solar;
+layout(location = 10) flat out float warmth;
+layout(location = 11) flat out vec4 climate;
+layout(location = 12) flat out float eyeHeight;
+layout(location = 14) flat out float effects;
+#endif
 
 // The stock meshes encode diagonal pairs in the sign of UV2.x. Recover
 // height from the exporter's pow(height, 0.8). Exclude the soft underside
@@ -161,21 +179,14 @@ void poseLivestock(inout vec3 p, inout vec3 n, vec4 motion, vec4 frame, uint num
     }
 }
 
-layout(location = 9) flat out vec4 solar;
-layout(location = 10) flat out float warmth;
-
-layout(location = 11) flat out vec4 climate;
-
-layout(location = 12) flat out float eyeHeight;
-layout(location = 14) flat out float effects;
-layout(location = 13) out vec4 field;
-
 void main() {
-    eyeHeight = camera.eye_start.y;
     climate = camera.weather;
+#ifndef SHADOW_PASS
+    eyeHeight = camera.eye_start.y;
     effects = camera.environment.y;
     solar = camera.sunlight;
     warmth = camera.details.w;
+#endif
     Placed item = items[drawInfo.start + gl_InstanceIndex];
     kind = item.info.x;
     vec3 p = position;
@@ -186,8 +197,13 @@ void main() {
     look = item.look;
     if (kind == 1u) {
         uvec4 bone = joint + uvec4(item.info.y);
-        mat4 skin = joints[bone.x] * weights.x + joints[bone.y] * weights.y
-                  + joints[bone.z] * weights.z + joints[bone.w] * weights.w;
+        JOINT_MATRIX blend = joints[bone.x] * weights.x + joints[bone.y] * weights.y
+                           + joints[bone.z] * weights.z + joints[bone.w] * weights.w;
+#ifdef PACKED_JOINTS
+        mat4x3 skin = transpose(blend);
+#else
+        mat4 skin = blend;
+#endif
         p = (skin * vec4(p, 1.0)).xyz;
         n = mat3(skin) * n;
     } else if (kind == 2u) {
@@ -199,7 +215,9 @@ void main() {
     } else if (kind == 6u) {
         poseFish(p, n, paint.rgb, item.gait, camera.details.x);
     }
+#ifndef SHADOW_PASS
     paint.rgb *= mix(0.80 + 0.20*camera.graphics.w, 1.0, solar.w + climate.w);
+#endif
     vec4 world = item.world * vec4(p, 1.0);
     if (kind == 7u) mask = position;
     if (kind == 0u) mask.x = floor(rig.x+0.5);
@@ -219,8 +237,10 @@ void main() {
     }
     field = vec4(world.xz,camera.details.x,camera.graphics.z);
     gl_Position = camera.mvp * world;
-    worldNormal = normalize(transpose(inverse(mat3(item.world))) * n);
     toEye = camera.eye_start.xyz - world.xyz;
+#ifndef SHADOW_PASS
+    worldNormal = normalize(transpose(inverse(mat3(item.world))) * n);
     haze = camera.sky_end;
     fogStart = camera.eye_start.w;
+#endif
 }

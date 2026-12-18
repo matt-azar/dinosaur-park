@@ -93,9 +93,9 @@ assert.deepEqual(storage, [
   [4, 16, 1, 1200, 256, 'RGBA_INTEGER', 'UNSIGNED_INT'],
   [5, 12, 1, 1504, 192, 'RGBA_INTEGER', 'UNSIGNED_INT'],
 ])
-assert.deepEqual(blocks.map(b => b.size), [160, 288, 16, 32, 80, 16, 16])
-assert.deepEqual(blocks[0].bytes, array(640, 160))
-assert.deepEqual(blocks[1].bytes, array(800, 288))
+assert.deepEqual(blocks.map(b => b.size), [176, 288, 16, 32, 80, 16, 16])
+assert.deepEqual(blocks[0].bytes, array(640, 176))
+assert.deepEqual(blocks[1].bytes, array(816, 288))
 assert.deepEqual(blocks[3].bytes, array(1712, 32))
 assert.deepEqual(blocks[4].bytes, array(1104, 80))
 assert.equal(new Uint32Array(blocks[5].bytes.buffer)[0], 1)
@@ -126,13 +126,15 @@ if (process.argv[2]) {
     assert.doesNotMatch(source, /RowMajor/)
     return source
   }
-  const camera = [0, 64, 80, 96, 112, 128, 144]
+  const camera = [0, 64, 80, 96, 112, 128, 144, 160]
   stage('park_vertex', ['v3float', 'v3float', 'v4float'], [camera])
   const model = stage('model_vertex',
     ['v3float', 'v3float', 'v2float', 'v2float', 'v4float', 'v4uint', 'v4float'],
     [camera, [0, 64, 80, 96, 112], [0, 4, 8]])
   assert.match(model, /ArrayStride 128\b/)
-  assert.match(model, /ArrayStride 64\b/)
+  const shadow = stage('shadow_vertex', null, [camera, [0, 64, 80, 96, 112], [0, 4, 8]])
+  for (const vertex of [model, shadow]) assert.match(vertex, /ArrayStride 48\b/)
+  assert.doesNotMatch(shadow, /MatrixInverse/)
   stage('model_fragment', null, [[0, 128, 256, 272, 276], [0, 16, 20, 24, 28]])
   console.log('PASS compiled SPIR-V input types, shader block offsets and matrix strides')
 }
