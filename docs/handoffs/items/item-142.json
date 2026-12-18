@@ -166,7 +166,8 @@
     "src/tests/win_retry_ui_test.zig",
     "src/presentation/landmarks.zig",
     "src/presentation/lamps.zig",
-    "src/game/player/owner_deck.zig"
+    "src/game/player/owner_deck.zig",
+    "src/model_contacts.zig"
   ],
   "risk": "graphics",
   "next": "Finish pond tunnel, remaining inventory checks, paired journeys, timing runs and review",
