@@ -2,8 +2,9 @@
 //! Build with probe.py --audio. Pass assets, a save, output .f32le,
 //! lead-in ticks, recorded ticks, X Y Z distance yaw pitch and mode.
 //! An active owner takes precedence over the camera as in normal play.
-//! The SDL device is silent. This omits speech and model-pose callbacks,
-//! which are checked in the real window separately.
+//! The SDL device is paused. The driver handles counter greetings like
+//! a use action in the live scene. Scheduled adviser speech and animated
+//! footfall callbacks still need the real window.
 const std = @import("std");
 const park = @import("park");
 const sim = @import("src/game/simulation/simulation.zig");
@@ -12,6 +13,7 @@ const Audio = @import("src/presentation/audio/audio.zig").Audio;
 const mix = @import("src/presentation/audio/mixer.zig");
 const sound = @import("src/presentation/audio/sound.zig");
 const Mode = enum { play, music, pause, stop, mute, effects, ambience, fire, dart };
+extern fn SDL_PauseAudioStreamDevice(stream: *anyopaque) bool;
 extern fn SDL_SetHintWithPriority(name: [*:0]const u8, value: [*:0]const u8, priority: c_int) bool;
 
 pub fn main(init: std.process.Init) !void {
@@ -41,13 +43,20 @@ pub fn main(init: std.process.Init) !void {
     audio.init(init.gpa, init.io, args[1]);
     if (!audio.enabled() or audio.missing() != 0) return error.IncompleteSoundBank;
     const ctx = audio.ctx.?;
-    var mixer = mix.Mixer{};
+    // Let speech use the same channels as the rest of the game. Wait
+    // for the dummy stream to quiesce before taking over the exact clock.
+    if (!SDL_PauseAudioStreamDevice(ctx.device.stream)) return error.PauseFailed;
+    if (!ctx.device.lock()) return error.LockFailed;
+    const mixer = &ctx.device.mixer;
+    mixer.* = .{};
+    ctx.device.unlock();
     var settings = sound.Settings{ .music = mode == .music, .mute = mode == .mute };
     if (mode == .effects) settings.vol_ambience = 0;
     if (mode == .ambience) {
         settings.vol_effects = 0;
         settings.vol_ui = 0;
     }
+    ctx.settings = settings;
     for (0..lead) |_| {
         try s.step();
         while (s.events.pop() != null) {}
@@ -80,6 +89,12 @@ pub fn main(init: std.process.Init) !void {
                 event_count += 1;
                 if (aiming or e.kind == .animal_call or e.kind == .lightning or e.kind == .death or e.kind == .scenario_won or e.kind == .scenario_lost) std.debug.print("EVENT {d} {s}\n", .{ e.tick, @tagName(e.kind) });
                 audio.event(e, s.isReserve());
+                if (std.mem.eql(u8, e.detail, "welcome")) {
+                    const who = @import("src/game/buildings/rooms.zig").attendant(&s, e) orelse return error.MissingCounter;
+                    const words = audio.greeting(who) orelse return error.MissingGreeting;
+                    std.debug.print("WELCOME {d} {s} speaking={} {s}\n", .{ e.tick, who.title, mixer.speaking(.conversation), words });
+                    if (!settings.mute and !mixer.speaking(.conversation)) return error.MissingVoice;
+                }
             }
         }
         const f = ctx.observer.observe(&ctx.queue, settings, &s, orbit, 1.0 / 60.0);

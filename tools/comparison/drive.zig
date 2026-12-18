@@ -399,8 +399,54 @@ fn yard(a: std.mem.Allocator, io: std.Io, bytes: []const u8, dir: []const u8, ro
             try ready(&s, io, dir, "outside", role);
             try s.submit(.{ .owner = .{ .take = h } });
             if (p.mode != .drive) return error.FailedReentry;
+            if (role == .ranger) try circuit(&s, io, dir);
         }
         return;
     }
     return error.NoAvailableCrew;
+}
+
+// From the outside of the ranger bay to the two-leaf gate on this
+// fixture's western side. Every turn uses the real manual vehicle driver.
+fn circuit(s: *Sim, io: std.Io, dir: []const u8) !void {
+    const p = &s.owner;
+    const h = p.vehicle.?;
+    const e = s.population.?.registry.read(h).?;
+    errdefer std.debug.print("CIRCUIT at {d} center {d:.2},{d:.2}, angle {d:.3}, speed {d:.3}, steering {d:.3}, gate {d:.3}\n", .{ s.time.tick, e.x, e.z, p.driver_yaw, p.velocity, p.steering, s.gates.amount(79, 43, true) });
+    const begin = p.travelled;
+    try wheelInput(s, 1, 1, 25);
+    try wheelInput(s, 1, 0, 5);
+    const moving = p.velocity;
+    const distance = p.travelled;
+    if (moving < 9.9 or @abs(p.steering) > 0.001) return error.BadAcceleration;
+    try ready(s, io, dir, "turn", .ranger);
+    try wheelInput(s, -1, 0, 15);
+    if (@abs(p.velocity) > 0.01) return error.BrakeDidNotStop;
+    std.debug.print("CIRCUIT 2s {d:.2} m/s over {d:.2} m, after braking {d:.2} m\n", .{ moving, distance - begin, p.travelled - distance });
+    var waited = false;
+    var reached = false;
+    for (0..90) |i| {
+        try wheelInput(s, 1, if (p.driver_yaw > -1.46) 1 else 0, 1);
+        const opening = s.gates.amount(79, 43, true);
+        if (i % 3 == 0) std.debug.print("CIRCUIT {d} center {d:.2},{d:.2}, angle {d:.3}, speed {d:.3}, steering {d:.3}, gate {d:.3}\n", .{ s.time.tick, e.x, e.z, p.driver_yaw, p.velocity, p.steering, opening });
+        if (opening != s.gates.amount(79, 44, true)) return error.DividedGate;
+        if (opening > 0 and opening < 0.92 and p.velocity == 0) waited = true;
+        if (e.x < 158 and opening < 0.92) return error.ClosedGate;
+        if (e.x < 155) {
+            reached = true;
+            break;
+        }
+    }
+    if (!reached or !waited) return error.FailedCrossing;
+    try ready(s, io, dir, "gate", .ranger);
+    std.debug.print("CIRCUIT crossed at {d:.2},{d:.2} opening={d:.2} waited={}\n", .{ e.x, e.z, s.gates.amount(79, 43, true), waited });
+    try wheelInput(s, 0, 0, 90);
+    if (s.gates.amount(79, 43, true) != 0) return error.GateNotShut;
+    // Move only for the slope. The park's garage and gate are on flat land.
+    try descend(s);
+    const y = e.y;
+    try wheelInput(s, 1, 0, 15);
+    if (e.y >= y - 0.1 or p.velocity <= 0) return error.NoDescent;
+    try ready(s, io, dir, "grade", .ranger);
+    std.debug.print("CIRCUIT descended {d:.2} m\n", .{y - e.y});
 }
