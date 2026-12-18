@@ -56,7 +56,13 @@
     "src/game/staff/operation_fence.zig",
     "src/game/visitors/visitor_test.zig",
     "src/game/visitors/visitor_service.zig",
-    "src/ui/management/filing.zig"
+    "src/ui/management/filing.zig",
+    "src/game/economy/economy_land.zig"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Finish occupied lots and bridge approaches, paired user journeys, remaining discrepancies and cross-platform evidence.",
+  "checkpoint": {
+    "revision": "5f721535edfa09843daf343232b78f77d720e094",
+    "checks": "0.3.1 measured circular brush, limited cash, fence drags and banks. Staged 55 construction, 47 herd and 91 gameplay tests passed. 21,600 ticks and three-worker restart match. All 38 native audio checks passed."
+  }
 }
