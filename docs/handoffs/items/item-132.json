@@ -1,0 +1,24 @@
+{
+  "title": "Complete ranger rescues and maintenance fence repairs during an escape",
+  "goal": "Identify and fix the causes of dropped or expired rescue and mend assignments in the 64,000 tick Showcase run.",
+  "accept": "Compare the same emergency by event, check permanent obstruction and deadlines, exercise live route, charge, save, and worker behavior.",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/emergency-dispatch.md",
+  "mode": "manual",
+  "owner": "Codex@dellpc-parity",
+  "paths": [
+    "src/game/staff/dispatch.zig",
+    "src/game/staff/dispatch_ranger.zig",
+    "src/game/staff/dispatch_air.zig",
+    "src/game/staff/operations.zig",
+    "src/game/staff/operation_test.zig",
+    "src/game/staff/operation_validation.zig",
+    "src/game/vehicles/vehicle_route.zig",
+    "src/game/vehicles/vehicle_travel.zig",
+    "src/game/wildlife/wildlife.zig",
+    "docs/engine-changes.md"
+  ],
+  "risk": "simulation"
+}
