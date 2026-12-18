@@ -672,3 +672,157 @@ test "open-operate soft guest cap and increasing billboard draw use the referenc
     try t.expectEqual(50, s.visits.market.target);
     try t.expect(s.visits.market.reputation > 50 and s.visits.market.reputation < last);
 }
+
+test "open-operate an unready launch disappoints arriving families, a completed launch rewards them" {
+    for ([_]bool{ false, true }) |ready| {
+        var p = try opened();
+        defer p.deinit();
+        const s = &p.sim;
+        const m = &s.visits.market;
+        const data = s.catalog.?.data();
+        const cash = s.economy.?.cash;
+        try t.expectError(error.AlreadyOnShow, market.apply(s, .{ .launch = .{ .kind = .species, .key = "edmontosaurus" } }, 0));
+        try t.expectError(error.AlreadyBuilt, market.apply(s, .{ .launch = .{ .kind = .building, .key = "viewing_platform" } }, 0));
+        _ = try market.apply(s, .{ .launch = .{ .kind = .building, .key = "viewing_tower" } }, 0);
+        try t.expectEqual(cash - 6000, s.economy.?.cash);
+        try t.expectEqual(s.economy.?.day + 3, m.launch.?.day);
+        const day = economy.dayTicks(data);
+        const tick = (m.launch.?.day - 1) * day;
+        const lot = try s.buildings.add(s.allocator, data, try buildings.typeIndex(data, "viewing_tower"), .{ .x = 31, .z = 28 }, tick);
+        s.buildings.rows.items[s.buildings.index(lot).?].ready = tick + @as(u64, @intFromBool(!ready));
+        s.economy.?.day = m.launch.?.day;
+        s.time.tick = tick;
+        try market.advance(s);
+        try t.expectEqual(if (ready) market.LaunchResult.on else market.LaunchResult.flop, m.launch.?.result);
+        try t.expectEqual(if (ready) @as(f64, 1.5) else 1.25, m.launchFactor());
+        var headline = false;
+        for (m.press) |row| if (row) |news| {
+            if (news.event == .launch or news.event == .flop) {
+                try t.expectEqual(if (ready) market.Headline.launch else market.Headline.flop, news.event);
+                headline = true;
+            }
+        };
+        try t.expect(headline);
+        try admitFamily(s);
+        const party = &s.visits.parties.items[s.visits.parties.items.len - 1];
+        for (party.people()) |member| try t.expectEqual(!ready, s.visits.feedback.note(member.handle.index).flop);
+        s.economy.?.day += 1;
+        s.time.tick += day;
+        try market.advance(s);
+        try t.expectEqual(null, m.launch);
+    }
+}
+
+test "open-operate promotion fades and the last thirty headlines survive a restart" {
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    const m = &s.visits.market;
+    const day = economy.dayTicks(s.catalog.?.data());
+    const ad = market.Request{ .campaign = .{ .audience = .seniors, .days = 7 } };
+    _ = try market.apply(s, ad, 0);
+    const tick = s.time.tick;
+    // The stop occurs midway through the booked run.
+    const stop = tick + day * 3 + day / 2;
+    s.time.tick = stop;
+    _ = try market.apply(s, .{ .stop = .seniors }, 0);
+    const run = m.campaigns[@backingInt(market.Audience.seniors)].?;
+    try t.expectEqual(0, m.cost(stop));
+    try t.expectEqual(1, run.strength(stop, day));
+    try t.expectApproxEqAbs(2.0 / 3.0, run.strength(stop + day, day), 0.000001);
+    try t.expectEqual(0, run.strength(stop + 3 * day, day));
+    // Exercise the same serialized state with a campaign that started
+    // and stopped this morning, without advancing other park systems.
+    s.time.tick = tick;
+    m.campaigns[@backingInt(market.Audience.seniors)] = .{ .start = 1, .end = tick - 1 };
+    const species: u16 = s.population.?.herd.plans[0].wild.species;
+    const item = market.Item{ .kind = .species, .index = species };
+    m.shown = @splat(0);
+    m.opened = @splat(0);
+    m.press = @splat(null);
+    try market.advance(s);
+    var first: usize = 0;
+    for (m.press) |row| if (row) |news| {
+        if (news.event == .species or news.event == .attraction) first += 1;
+    };
+    try t.expect(first > 1);
+    const before = m.press;
+    try market.advance(s);
+    try t.expectEqualDeep(before, m.press);
+    m.reputation = 50;
+    market.headline(s, .loose_carnivore, item);
+    try t.expectEqual(44, m.reputation);
+    market.headline(s, .death, null);
+    try t.expectEqual(29, m.reputation);
+    for (0..31) |i| market.headline(s, if (i == 1) .mauled else if (i == 30) .death else .loose, if (i == 1 or i == 30) null else item);
+    try t.expectEqual(.mauled, m.press[0].?.event);
+    try t.expectEqual(.death, m.press[29].?.event);
+    const saved = m.*;
+    try p.restart();
+    try t.expectEqualDeep(saved.press, m.press);
+    try t.expectEqualDeep(saved.campaigns, m.campaigns);
+    try t.expectEqual(saved.strength(.seniors, tick, day), m.strength(.seniors, tick, day));
+}
+
+test "open-operate mascot follows popularity, changes plush names and respects the daily cap" {
+    var p = try opened();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    const m = &s.visits.market;
+    const store = try buildings.typeIndex(data, "souvenir_shop");
+    const plush = for (data.buildings[store].items, 0..) |it, i| {
+        if (std.mem.eql(u8, it.id, "plush")) break i;
+    } else return error.MissingPlush;
+    const prices = &s.economy.?.prices;
+    const dollars = prices.item(data, store, plush);
+    const balance = s.economy.?.cash;
+    const first = s.population.?.herd.plans[0].wild.species;
+    const second = s.population.?.herd.plans[1].wild.species;
+    try t.expect(first != second);
+    m.watching = @splat(0);
+    m.watching[first] = 10;
+    m.watching[second] = 2;
+    _ = try market.apply(s, .{ .mascot = data.species[first].id }, 0);
+    try t.expectEqual(1, m.mascotPull());
+    const original = m.reputation;
+    for (0..60) |_| m.soldSouvenir();
+    try t.expectApproxEqAbs(original + 2, m.reputation, 0.00001);
+    try t.expectEqual(2, m.mascot_rep);
+    m.watching[second] = 50;
+    try t.expectEqual(0.2, m.mascotPull());
+    _ = try market.apply(s, .{ .mascot = data.species[second].id }, 0);
+    try t.expectEqual(balance - 15000, s.economy.?.cash);
+    try t.expectEqual(1, m.mascotPull());
+    const item = data.buildings[store].items[plush];
+    var buf: [100]u8 = undefined;
+    const label = try @import("../ui/management/finance.zig").itemName(&buf, data, m.mascot, item);
+    try t.expect(std.mem.find(u8, label, data.species[second].name) != null);
+    try t.expectEqual(dollars, prices.item(data, store, plush));
+}
+
+test "open-operate a price follows the shop type across outlets, fair reset and a new outlet" {
+    var p = try Park.init();
+    defer p.deinit();
+    const s = &p.sim;
+    const data = s.catalog.?.data();
+    const prices = &s.economy.?.prices;
+    try p.place("souvenir_shop");
+    try p.place("souvenir_shop");
+    const kind = try buildings.typeIndex(data, "souvenir_shop");
+    const fair = prices.item(data, kind, 0);
+    var buf: [100]u8 = undefined;
+    const key = try std.fmt.bufPrint(&buf, "souvenir_shop/{s}", .{data.buildings[kind].items[0].id});
+    try prices.apply(data, .{ .key = key, .value = @floatFromInt(fair * 4) }, 2);
+    try t.expectError(error.InvalidPrice, prices.apply(data, .{ .key = key, .value = @floatFromInt(fair * 4 + 1) }, 3));
+    try p.place("souvenir_shop");
+    for (s.buildings.rows.items) |lot| try t.expectEqual(4 * fair, prices.item(data, lot.kind, 0));
+    try t.expectEqual(2, prices.changed(data, kind).?);
+    try prices.apply(data, .{ .key = key, .value = @floatFromInt(fair) }, 5);
+    try t.expectEqual(5, prices.changed(data, kind).?);
+    for (s.buildings.rows.items) |lot| try t.expectEqual(fair, prices.item(data, lot.kind, 0));
+    try p.place("drinks_stand");
+    try prices.apply(data, .{ .key = "drinks_stand", .value = 15 }, 5);
+    try p.place("drinks_stand");
+    for (s.buildings.rows.items[3..]) |lot| try t.expectEqual(15, prices.price(data, lot.kind));
+}
