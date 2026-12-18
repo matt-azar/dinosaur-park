@@ -59,7 +59,8 @@
     "src/game/economy/economy_land.zig",
     "src/ui/management/inspection.zig",
     "src/presentation/walk.zig",
-    "src/game/player/owner.zig"
+    "src/game/player/owner.zig",
+    "src/game/player/interaction.zig"
   ],
   "risk": "graphics",
   "next": "Finish occupied lots and bridge approaches, paired user journeys, remaining discrepancies and cross-platform evidence.",
