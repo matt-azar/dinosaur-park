@@ -23,6 +23,7 @@ pub const Brush = struct {
     z: u16,
     width: u16 = 1,
     depth: u16 = 1,
+    disc: ?@import("paint.zig").Disc = null,
 
     pub fn lay(self: Brush, s: *Simulation) !u64 {
         return self.brush(s, true);
@@ -48,6 +49,7 @@ pub const Brush = struct {
         // Shipping spends per patch, in brush order, until funds run out.
         rows: for (z / patch..(z + self.depth - 1) / patch + 1) |bz| {
             for (x / patch..(x + self.width - 1) / patch + 1) |bx| {
+                if (self.disc) |circle| if (!circle.touches(bx * patch, bz * patch, patch, patch)) continue;
                 if (!worn(grass, g, bx, bz)) continue;
                 if (amount + cost > budget) {
                     if (selected.items.len == 0) return error.InsufficientFunds;

@@ -458,10 +458,9 @@ test "the welcome center lays a public path only after all site checks pass" {
     g.built[door] = 0;
     g.path[door + 1] = 1;
     g.hp_v[door + door / size + 1] = 100;
-    try t.expectError(error.FenceAcrossPath, place(&g, b, s));
-    try t.expectEqual(0, g.path[door]);
-    g.hp_v[door + door / size + 1] = 0;
+    // A fence along the side does not obstruct the actual door.
     try place(&g, b, s);
+    try t.expectEqual(100, g.hp_v[door + door / size + 1]);
     try t.expectEqual(1, g.path[door]);
     var m = try settle(&g);
     defer m.deinit();

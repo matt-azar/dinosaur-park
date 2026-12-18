@@ -87,6 +87,57 @@ pub const Action = struct {
     size: u8 = 0,
 };
 
+/// BuildTool._commit_fence collects usable sections on both sides of
+/// obstructions. Keep explicit, scripted edit batches strictly atomic.
+pub const FenceDrag = struct {
+    // MAP1 accepts at most 1024 cells on each side. Alternate usable and
+    // blocked edges to get the largest possible number of separate runs.
+    pub const Batch = [512]Action;
+    gaps: std.StaticBitSet(1024) = .empty,
+    reason: ?anyerror = null,
+
+    pub fn plan(s: *const Simulation, a: Action) FenceDrag {
+        var out = FenceDrag{};
+        if (a.tool != .fence and a.tool != .high_fence) return out;
+        const site = fence.Site.read(s.input.map);
+        const n = site.h.n;
+        if (a.x > n or a.z > n or a.length == 0 or a.length > n - (if (a.axis == .x) a.x else a.z))
+            return .{ .reason = error.InvalidFenceBounds };
+        const m = &park.world.get().map;
+        const plane = if (a.axis == .x) m.fence_h else m.fence_v;
+        for (0..a.length) |i| {
+            const edge = fence.Edge{ .axis = a.axis, .x = a.x + if (a.axis == .x) i else 0, .z = a.z + if (a.axis == .z) i else 0 };
+            if (plane[edge.index(n)] != 0) continue;
+            site.check(edge) catch |err| {
+                if (out.reason == null) out.reason = err;
+                out.gaps.set(i);
+            };
+        }
+        return out;
+    }
+
+    pub fn actions(self: *const FenceDrag, a: Action, storage: *Batch) ![]const Action {
+        if (self.reason) |why| if (why == error.InvalidFenceBounds) return why;
+        var count: usize = 0;
+        var i: u16 = 0;
+        while (i < a.length) {
+            if (self.gaps.isSet(i)) {
+                i += 1;
+                continue;
+            }
+            const start = i;
+            while (i < a.length and !self.gaps.isSet(i)) i += 1;
+            var segment = a;
+            if (a.axis == .x) segment.x += start else segment.z += start;
+            segment.length = i - start;
+            storage[count] = segment;
+            count += 1;
+        }
+        if (count == 0) return self.reason orelse error.NoChange;
+        return storage[0..count];
+    }
+};
+
 pub fn apply(s: *Simulation, actions: []const Action) !void {
     const cost = try purchase(s, actions);
     cost.pay(s, 0);

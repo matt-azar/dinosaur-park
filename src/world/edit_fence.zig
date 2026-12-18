@@ -84,7 +84,8 @@ pub const Edge = struct {
         const a = sides[0] orelse return;
         const b = sides[1] orelse return;
         if (g.built[a] != 0 and g.built[b] != 0) return error.FenceThroughBuilding;
-        if (g.path[a] != 0 and g.path[b] != 0) return error.FenceAcrossPath;
+        // ParkMap permits a fence across a paved path. Navigation uses
+        // the standing edge to sever the link, leaving both path tiles intact.
     }
 };
 
@@ -130,8 +131,12 @@ pub const Site = struct {
         return false;
     }
 
+    pub fn check(self: *const Site, edge: Edge) !void {
+        try edge.check(self, self.hand(edge.id()));
+    }
+
     pub fn repairable(self: *const Site, edge: Edge) bool {
-        edge.check(self, self.hand(edge.id())) catch return false;
+        self.check(edge) catch return false;
         return true;
     }
 };
@@ -176,17 +181,23 @@ pub fn pruneOpen(grid: *Grid) !void {
 
 /// Erase all four borders of each cell. Filter gate lists once for the
 /// whole brush, including broken sections and gates that were open.
-pub fn eraseArea(g: *Grid, x: usize, z: usize, w: usize, d: usize) !void {
+pub fn eraseArea(g: *Grid, x: usize, z: usize, w: usize, d: usize, disc: ?@import("paint.zig").Disc) !void {
     const n = g.h.n;
-    for (z..z + d + 1) |row| {
-        const start = row * n + x;
-        @memset(g.hp_h[start..][0..w], 0);
-        @memset(g.kind_h[start..][0..w], 0);
-    }
     for (z..z + d) |row| {
-        const start = row * (n + 1) + x;
-        @memset(g.hp_v[start..][0 .. w + 1], 0);
-        @memset(g.kind_v[start..][0 .. w + 1], 0);
+        var lo = x;
+        var hi = x + w;
+        if (disc) |circle| {
+            while (lo < hi and !circle.contains(lo, row)) lo += 1;
+            while (hi > lo and !circle.contains(hi - 1, row)) hi -= 1;
+            if (lo == hi) continue;
+        }
+        for (row..row + 2) |r| {
+            @memset(g.hp_h[r * n + lo .. r * n + hi], 0);
+            @memset(g.kind_h[r * n + lo .. r * n + hi], 0);
+        }
+        const start = row * (n + 1) + lo;
+        @memset(g.hp_v[start..][0 .. hi - lo + 1], 0);
+        @memset(g.kind_v[start..][0 .. hi - lo + 1], 0);
     }
     if (g.hand.len != 0) {
         const kept = try g.arena.allocator().alloc(i64, g.hand.len);
@@ -194,7 +205,7 @@ pub fn eraseArea(g: *Grid, x: usize, z: usize, w: usize, d: usize) !void {
         for (g.hand) |key| {
             const e = Edge.decode(key);
             if (e.x >= x and e.x < x + w + @as(usize, @intFromBool(e.axis == .z)) and
-                e.z >= z and e.z < z + d + @as(usize, @intFromBool(e.axis == .x))) continue;
+                e.z >= z and e.z < z + d + @as(usize, @intFromBool(e.axis == .x)) and e.hp(g).* == 0) continue;
             kept[count] = key;
             count += 1;
         }
@@ -449,12 +460,10 @@ test "validate new fences and newly occupied cells from both directions" {
     g.built[8] = 0;
     g.path[2] = 1;
     g.path[7] = 1;
-    try t.expectError(error.FenceAcrossPath, apply(&g, .fence, .x, 0, 1, 4));
-    g.path[7] = 0;
     try apply(&g, .fence, .x, 0, 1, 4);
+    try t.expectEqual(400, g.hp_h[7]);
     try apply(&g, .gate, .x, 0, 1, 2);
-    g.path[7] = 1;
-    try t.expectError(error.FenceAcrossPath, checkCell(&g, 2, 1));
+    try checkCell(&g, 2, 1);
     g.built[8] = 1;
     try t.expectError(error.FenceThroughBuilding, checkCell(&g, 3, 1));
     g.water[0] = 1;

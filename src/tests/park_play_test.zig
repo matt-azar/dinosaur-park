@@ -71,7 +71,7 @@ fn stroke(s: anytype, at: Cell, end: ?Cell) !void {
         print("Stopped at {any} on {s}\n", .{ at, s.editor.feedback.rejected });
         return error.ToolRejected;
     }
-    if ((preview.reason != null and preview.reason.? != error.GarageBlocked) or before - s.world.economy.?.cash != preview.cost) {
+    if (preview.reason != null or before - s.world.economy.?.cash != preview.cost) {
         print("Brush at {any} quote {any} paid {d}\n", .{ at, preview, before - s.world.economy.?.cash });
         return error.QuoteMismatch;
     }
@@ -124,7 +124,7 @@ pub fn run(s: anytype, init: std.process.Init, opts: anytype) !void {
     try choose(s, palette.findTool(.path));
     for ([_][4]u16{ .{ 64, 12, 64, 27 }, .{ 49, 28, 78, 28 }, .{ 54, 12, 63, 12 }, .{ 58, 16, 58, 17 }, .{ 49, 18, 77, 27 }, .{ 49, 19, 49, 27 }, .{ 65, 13, 67, 13 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
     try choose(s, palette.findTool(.fence));
-    for ([_][4]u16{ .{ 49, 30, 78, 30 }, .{ 49, 52, 78, 52 }, .{ 49, 30, 49, 51 }, .{ 79, 30, 79, 51 }, .{ 64, 30, 64, 51 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
+    for ([_][4]u16{ .{ 49, 30, 79, 30 }, .{ 49, 52, 79, 52 }, .{ 49, 30, 49, 52 }, .{ 79, 30, 79, 52 }, .{ 64, 30, 64, 52 } }) |p| try stroke(s, p[0..2].*, p[2..4].*);
     try choose(s, palette.extraChoice(.pond));
     try stroke(s, .{ 52, 42 }, .{ 57, 45 });
     try stroke(s, .{ 68, 42 }, .{ 73, 45 });

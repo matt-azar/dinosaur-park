@@ -16,6 +16,9 @@ const print = std.fmt.bufPrint;
 const Key = struct {
     version: u64,
     stroke: u32 = 0,
+    disc: ?@import("../../world/paint.zig").Disc = null,
+    turf_budget: u64 = 0,
+    limited: bool = false,
     marked: @import("../../presentation/tree_brush.zig").Mask = .empty,
     paint: u8 = 0,
     period: u64,
@@ -54,8 +57,13 @@ pub const Cache = struct {
 
     pub fn query(self: *Cache, s: *Sim, sel: Selection, tools: ?*const builds.Tools, p: ?builds.Preview) Estimate {
         var k = Key{ .version = s.input.graph_version, .period = s.time.tick / 15, .action = sel.action(), .extra = sel.brush.extra, .route = sel.route, .round = if (p == null) sel.round else null };
+        if (sel.brush.extra == .grass and p == null) {
+            k.disc = sel.disc();
+            k.turf_budget = @intCast(@max(0, s.economy.?.cash));
+        }
         if (sel.plants != null and p == null) {
             k.marked = sel.plants.?.marked;
+            k.limited = sel.plants.?.limited;
             k.paint = sel.settings.paint;
             k.stroke = sel.settings.stroke;
         }
@@ -114,7 +122,8 @@ fn estimate(s: *Sim, k: Key, selection: *const Selection) !Estimate {
             .build => {
                 const b = &data.buildings[k.lot];
                 _ = try construction.planBuild(s, builds.request(b, k.site, k.id, k.door, k.food_theme), false);
-                if (!@import("../../game/vehicles/vehicle_garage.zig").siteClear(&park.world.get().map, b, k.site)) return error.GarageBlocked;
+                if (!@import("../../game/vehicles/vehicle_garage.zig").siteClear(&park.world.get().map, b, k.site))
+                    return .{ .cost = k.cost, .warning = error.GarageBlocked };
             },
             .move => try construction.planMove(s, .{ .id = k.id, .x = k.site.x, .z = k.site.z, .rotation = k.site.rotation }, false),
             .demolish => try construction.checkRemoval(s, k.id),
@@ -126,12 +135,17 @@ fn estimate(s: *Sim, k: Key, selection: *const Selection) !Estimate {
         const invoice = try edit.quoteBatch(s, try p.actions(k.action.tool, &storage));
         return .{ .cost = invoice.construction };
     }
+    if (selection.fences) |*p| {
+        var storage: edit.FenceDrag.Batch = undefined;
+        const invoice = try edit.quoteBatch(s, try p.actions(k.action, &storage));
+        return .{ .cost = invoice.construction + invoice.repairs, .repairs = invoice.repairs, .warning = if (p.reason != null) error.FenceGap else null };
+    }
     if (k.round) |st| return .{ .cost = try st.apply(s, false) };
     const a = k.action;
     switch (k.extra) {
         .bulldoze => return .{},
         .grass => {
-            const brush = @import("../../world/edit_turf.zig").Brush{ .x = a.x, .z = a.z, .width = a.width, .depth = a.depth };
+            const brush = @import("../../world/edit_turf.zig").Brush{ .x = a.x, .z = a.z, .width = a.width, .depth = a.depth, .disc = k.disc };
             return .{ .cost = try brush.quote(s) };
         },
         else => {},
@@ -218,5 +232,7 @@ pub fn rejected(name: Text, removing: bool) Text {
 
 pub fn routeWarning(err: anyerror) Text {
     if (err == error.DevelopmentRequired) return "Dry sections only. Develop bridges in Engineering.";
+    if (err == error.GarageBlocked) return "Driveway blocked. Trucks may park outside.";
+    if (err == error.FenceGap) return "Only clear sections will be built. Check the gaps.";
     return reason(err, false);
 }

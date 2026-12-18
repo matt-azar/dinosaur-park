@@ -242,14 +242,15 @@ fn message(info: anytype, buf: []u8) !Text {
         .demolish => "Confirm removal of the marked building.",
         .build => if (p.existing != null) "Right-click this dome to add the entrance." else if (p.door != null) "Place the dome or click one within 30 tiles." else if (p.garden) "Right-click to build. Wheel changes garden size." else if (p.themed) "Right-click to build. Wheel changes style. Ctrl + wheel zooms." else "Right-click to build. The arrow marks the front.",
     };
-    if (sel.plants) |*p| return print(buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" });
+    if (sel.plants) |*p| return print(buf, "{d} {s} marked. {s}", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees", if (p.limited) @as(Text, "Limited by cash.") else "Hold to plant. Wheel changes size." });
     if (sel.round) |st| return if (st.mode == .level) try print(buf, "Hold to flatten to {d:.2} m. Wheel changes size.", .{st.target}) else if (st.mode == .pond) "Hold right to dig until you see water. Wheel changes size." else "Hold right to paint. Wheel changes size.";
     if (sel.drag != null and sel.route != null) {
         const r = sel.route.?;
         const length = @max(r.x, r.to_x) - @min(r.x, r.to_x) + @max(r.z, r.to_z) - @min(r.z, r.to_z) + 1;
         return print(buf, "{s}   •   {d} long, {d} wide", .{ if (r.x != r.to_x and r.z != r.to_z) @as(Text, "Corner") else "Straight", length, r.width });
     }
-    if (sel.brush.extra == .bulldoze and sel.removal == null) return if (sel.settings.area > 1 or sel.drag != null)
+    if (sel.brush.extra == .grass) return "Hold to lay fresh turf. Wheel changes size.";
+    if (sel.brush.extra == .bulldoze and sel.removal == null) return if (sel.settings.paint > 0 or sel.drag != null)
         "Clear the area and leave buildings intact."
     else
         "Right-click a fence or lot. Drag to clear around buildings.";

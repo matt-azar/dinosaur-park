@@ -13,6 +13,7 @@ pub const Bulldoze = struct {
     width: u16 = 1,
     depth: u16 = 1,
     edge: ?fence.Axis = null,
+    disc: ?@import("paint.zig").Disc = null,
 
     pub fn apply(self: Bulldoze, s: *Simulation) !void {
         var draft = try Draft.init(s);
@@ -29,7 +30,7 @@ pub const Bulldoze = struct {
         const x: usize = self.x;
         const z: usize = self.z;
         if (w == 0 or d == 0 or x + w > n or z + d > n) return error.InvalidEditBounds;
-        const area = w > 1 or d > 1;
+        const area = w > 1 or d > 1 or self.disc != null;
 
         // Public paths in the Grand Garden and a gate under construction
         // belong to their lots even before the entrances go live in MAP1.
@@ -51,14 +52,15 @@ pub const Bulldoze = struct {
             }
         }
         if (area) {
-            try fence.eraseArea(g, x, z, w, d);
+            try fence.eraseArea(g, x, z, w, d, self.disc);
             // Remove whole pieces before lifting any decks. In particular
             // an overpass protects the road underneath from this stroke.
-            try transport.removePieces(g, .remove_track, x, z, w, d, true);
-            try transport.removePieces(g, .remove_road, x, z, w, d, true);
+            try transport.removePieces(g, .remove_track, x, z, w, d, true, self.disc);
+            try transport.removePieces(g, .remove_road, x, z, w, d, true, self.disc);
         }
         for (z..z + d) |cz| {
             for (x..x + w) |cx| {
+                if (self.disc) |disc| if (!disc.contains(cx, cz)) continue;
                 const i = cz * n + cx;
                 if (g.built[i] != 0 or protected.isSet(i) or g.h.entrance == i or g.h.entrance2 == i) continue;
                 g.tree[i] = 0;

@@ -41,7 +41,7 @@ pub fn apply(grid: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: u
     switch (tool) {
         .road => if (@min(width, depth) != road_width) return error.InvalidRoadWidth,
         .track => if (@min(width, depth) != track_width) return error.InvalidTrackWidth,
-        .remove_track, .remove_road => return removePieces(grid, tool, x, z, width, depth, false),
+        .remove_track, .remove_road => return removePieces(grid, tool, x, z, width, depth, false, null),
         .bridge_foot, .bridge_road, .bridge_track => {
             // Prefer the longer axis. For a short or square span, the banks
             // may establish the opposite direction.
@@ -158,7 +158,7 @@ pub fn pave(grid: *Grid, i: usize, way: Tool, mid: bool) bool {
 /// Erasing a single lane should not strand a thinner road or a disconnected
 /// track shoulder. Drop each whole piece touched by the brush but keep cells
 /// shared with a surviving piece. Legacy narrow roads can still be erased.
-pub fn removePieces(g: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: usize, area: bool) !void {
+pub fn removePieces(g: *Grid, tool: Tool, x: usize, z: usize, width: usize, depth: usize, area: bool, disc: ?@import("paint.zig").Disc) !void {
     const n = g.h.n;
     const track = tool == .remove_track;
     const span: usize = if (track) track_width else road_width;
@@ -167,6 +167,7 @@ pub fn removePieces(g: *Grid, tool: Tool, x: usize, z: usize, width: usize, dept
     for (z..z + depth) |cz| {
         for (x..x + width) |cx| {
             const i = cz * n + cx;
+            if (disc) |circle| if (!circle.contains(cx, cz)) continue;
             if (g.built[i] != 0 or g.bridge[i] != 0) {
                 if (area) continue;
                 return error.InvalidTransportCell;
@@ -202,7 +203,8 @@ pub fn removePieces(g: *Grid, tool: Tool, x: usize, z: usize, width: usize, dept
                     if (std.mem.findScalar(u8, plane[i..][0..road_width], 0) != null) continue :anchor;
                 }
             }
-            const touched = ax < x + width and az < z + depth and ax + span > x and az + span > z and g.bridge[anchor_id] == 0;
+            const touched = ax < x + width and az < z + depth and ax + span > x and az + span > z and g.bridge[anchor_id] == 0 and
+                (disc == null or disc.?.touches(ax, az, span, span));
             if (track and touched) g.mid[anchor_id] = 0;
             for (@max(z0, az)..@min(z1, az + span)) |cz| {
                 for (@max(x0, ax)..@min(x1, ax + span)) |cx| {
@@ -214,7 +216,8 @@ pub fn removePieces(g: *Grid, tool: Tool, x: usize, z: usize, width: usize, dept
     for (z0..z1) |cz| {
         for (x0..x1) |cx| {
             const i = cz * n + cx;
-            const selected = cx >= x and cx < x + width and cz >= z and cz < z + depth;
+            const selected = cx >= x and cx < x + width and cz >= z and cz < z + depth and
+                (disc == null or disc.?.contains(cx, cz));
             if (g.bridge[i] == 0 and (selected or marks[(cz - z0) * stride + cx - x0] == drop)) {
                 plane[i] = 0;
                 if (track) g.mid[i] = 0;
@@ -441,7 +444,9 @@ test "transport rejects malformed rectangles, partial widths and collisions" {
     try t.expectError(error.InvalidBridgeSpan, apply(&g, .bridge_road, 0, 1, 4, 5));
     try t.expectError(error.MissingTransport, apply(&g, .remove_bridge, 0, 0, size, size));
     g.hp_h[size + 3] = 400;
-    try t.expectError(error.FenceAcrossPath, apply(&g, .path, 3, 0, 1, 2));
+    try apply(&g, .path, 3, 0, 1, 2);
+    try t.expectEqual(400, g.hp_h[size + 3]);
+    try t.expect(g.path[3] == 1 and g.path[size + 3] == 1);
 }
 
 test "road crossings retain both networks and bollards admit only staff" {

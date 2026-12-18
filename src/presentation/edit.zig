@@ -35,6 +35,7 @@ const Brush = struct {
     }
 
     pub fn sizing(b: Brush) enum { fixed, area, width, length, span, rock, grove } {
+        if (b.extra == .grass or b.extra == .bulldoze) return .grove;
         return switch (b.tool) {
             .path, .remove_path, .remove_bollard => .width,
             .tree, .giant_tree => .grove,
@@ -119,6 +120,7 @@ pub const Selection = struct {
     route: ?Route = null,
     round: ?sculpt.Stroke = null,
     plants: ?tree_brush.Plan = null,
+    fences: ?@import("../world/edit.zig").FenceDrag = null,
     contact: geo.Vec = .{ 0, 0, 0 },
     removal: ?@import("../ui/management/bulldozer.zig").Target = null,
     direct: ?Action = null,
@@ -144,8 +146,13 @@ pub const Selection = struct {
         return op.tool == .remove_bollard or op.tool == .ungate;
     }
 
+    pub fn disc(self: Selection) ?@import("../world/paint.zig").Disc {
+        if (self.brush.extra != .grass and (self.brush.extra != .bulldoze or self.settings.paint == 0)) return null;
+        return .{ .x = self.x, .z = self.z, .radius = self.settings.paint };
+    }
+
     pub fn paintable(self: Selection) bool {
-        return self.round != null or self.brush.planting() or self.brush.tool == .rock or self.brush.tool == .bollard;
+        return self.disc() != null or self.round != null or self.brush.planting() or self.brush.tool == .rock or self.brush.tool == .bollard;
     }
 
     // The closest parallel edge may be the outside of the last cell.
@@ -160,6 +167,13 @@ pub const Selection = struct {
         const b = self.brush;
         const s = self.settings;
         var a = Action{ .x = self.x, .z = self.z, .tool = b.tool };
+        if (self.disc()) |brush_area| {
+            a.x -|= brush_area.radius;
+            a.z -|= brush_area.radius;
+            a.width = @min(self.extent, self.x + brush_area.radius + 1) - a.x;
+            a.depth = @min(self.extent, self.z + brush_area.radius + 1) - a.z;
+            return a;
+        }
         if (b.edge) {
             a.axis = if (self.vertical) .z else .x;
             a.length = switch (b.tool) {
@@ -209,6 +223,7 @@ pub const Selection = struct {
     }
 
     pub fn draggable(self: Selection) bool {
+        if (self.disc() != null) return false;
         return switch (self.brush.tool) {
             .giant_tree, .rock, .tree, .bollard, .gate, .remove_bridge => false,
             else => true,
@@ -225,6 +240,28 @@ pub const Selection = struct {
             moved.round.?.target = anchor.round.?.target;
             moved.feedback = .ready;
             return moved;
+        }
+        // Fence endpoints are vertices. Using the two cells as inclusive
+        // endpoints adds an extra panel to every corner-to-corner drag.
+        if (anchor.brush.tool == .fence or anchor.brush.tool == .high_fence) {
+            const ax = anchor.line(true);
+            const az = anchor.line(false);
+            const bx = self.line(true);
+            const bz = self.line(false);
+            const span_x = @max(ax, bx) - @min(ax, bx);
+            const span_z = @max(az, bz) - @min(az, bz);
+            if (span_x == 0 and span_z == 0) return anchor;
+            var snapped = self;
+            snapped.vertical = span_z > span_x;
+            snapped.drag = .{
+                .tool = anchor.brush.tool,
+                .x = if (snapped.vertical) ax else @min(ax, bx),
+                .z = if (snapped.vertical) @min(az, bz) else az,
+                .axis = if (snapped.vertical) .z else .x,
+                .length = @max(span_x, span_z),
+            };
+            snapped.feedback = .ready;
+            return snapped;
         }
         const dx = @max(self.x, anchor.x) - @min(self.x, anchor.x);
         const dz = @max(self.z, anchor.z) - @min(self.z, anchor.z);
@@ -348,6 +385,7 @@ pub const Selection = struct {
             return;
         }
         if (self.round) |st| return ring(mesh, map, st.x, st.z, st.radius(), color);
+        if (self.disc()) |d| return ring(mesh, map, @as(f64, @floatFromInt(d.x)) + 0.5, @as(f64, @floatFromInt(d.z)) + 0.5, @as(f64, @floatFromInt(d.radius)) + 0.5, color);
         if (a.tool == .remove_bridge and map.bridge[map.index(a.x, a.z)] != 0) {
             return deckOutline(mesh, map, a.x, a.z, color);
         }
@@ -368,7 +406,10 @@ pub const Selection = struct {
             const z = a.z + @as(u16, if (a.axis == .z) @intCast(i) else 0);
             const y = @max(map.water_level, map.cornerHeight(x, z));
             const p: geo.Vec = .{ @as(f32, @floatFromInt(x)) * cell, @as(f32, @floatCast(y)) + radius * 2, @as(f32, @floatFromInt(z)) * cell };
-            if (i != 0) try mesh.tube(previous, p, radius, radius, 6, color);
+            if (i != 0) {
+                const blocked = self.fences != null and self.fences.?.gaps.isSet(i - 1);
+                try mesh.tube(previous, p, radius, radius, 6, if (blocked) 0xa8432f else color);
+            }
             if (i == 0 or i == a.length) try mesh.box(geo.add(p, .{ 0, cell * 0.2, 0 }), .{ radius * 2, cell * 0.4, radius * 2 }, 0, 0xc68a2e);
             previous = p;
         }
@@ -508,8 +549,8 @@ pub const Editor = struct {
             .z = z,
             .settings = self.settings,
             .extent = @intCast(map.n),
-            .right = target[0] > (@as(f64, @floatFromInt(x)) + 0.5) * map.cellSize(),
-            .bottom = target[2] > (@as(f64, @floatFromInt(z)) + 0.5) * map.cellSize(),
+            .right = if (b.tool == .fence or b.tool == .high_fence) @round(cx) > @as(f64, @floatFromInt(x)) else target[0] > (@as(f64, @floatFromInt(x)) + 0.5) * map.cellSize(),
+            .bottom = if (b.tool == .fence or b.tool == .high_fence) @round(cz) > @as(f64, @floatFromInt(z)) else target[2] > (@as(f64, @floatFromInt(z)) + 0.5) * map.cellSize(),
             .level = if (brushes[self.index].extra == .pond) map.water_level - 1.6 else if (brushes[self.index].tool == .level) map.cellHeight(x, z) else 0,
             .brush = brushes[self.index],
             .vertical = self.vertical,
@@ -578,8 +619,9 @@ test "brush selection clamps boundaries, rotates fences and wraps both ways" {
         const action = selected.action();
         try t.expectEqual(brush.tool, action.tool);
         // Four-cell roads start one tile before the cursor on each axis.
-        try t.expectEqual(if (brush.tool == .road) @as(u16, 63) else 64, action.x);
-        try t.expectEqual(if (brush.tool == .road) @as(u16, 6) else 7, action.z);
+        const snap = brush.tool == .fence or brush.tool == .high_fence;
+        try t.expectEqual(if (brush.tool == .road) @as(u16, 63) else if (snap and selected.vertical) @as(u16, 65) else 64, action.x);
+        try t.expectEqual(if (brush.tool == .road) @as(u16, 6) else if (snap and !selected.vertical) @as(u16, 8) else 7, action.z);
         editor.cycle(false);
     }
     try t.expectEqual(0, editor.index);
@@ -769,7 +811,8 @@ test "every landscape action is reachable and drags use the press, width and map
         switch (b.tool) {
             .road, .track => try t.expect(a.width == (if (b.width == 4) @as(u16, 128) else 127) and a.depth == b.width and drag.route != null),
             .bridge_road, .bridge_track, .bridge_foot => try t.expect(a.x == 68 and a.width == 60 and a.depth == b.width),
-            .fence, .high_fence, .remove_fence => try t.expect(a.length == 127 and a.axis == .x and a.x == 1 and a.z == 9),
+            .fence, .high_fence => try t.expect(a.length == 126 and a.axis == .x and a.x == 2 and a.z == 10),
+            .remove_fence => try t.expect(a.length == 127 and a.axis == .x and a.x == 1 and a.z == 9),
             .gate => try t.expect(!anchor.draggable() and click.x == 126 and click.length == 2),
             .level => try t.expect(a.width == 127 and a.depth == 19 and a.amount == 8.5),
             .rock => try t.expect(a.shape == 4 and a.size == 7),
@@ -780,7 +823,7 @@ test "every landscape action is reachable and drags use the press, width and map
         editor.rotate();
         const vertical = editor.selection(&map, .{ 249, 0, 43 }).withDrag(editor.selection(&map, far)).action();
         if (b.bridge()) try t.expect(vertical.x + vertical.width == map.n and vertical.depth == 13);
-        if (b.edge) try t.expect(vertical.axis == .z and vertical.length == (if (b.tool == .gate) @as(u16, 2) else 13));
+        if (b.edge) try t.expect(vertical.axis == .z and vertical.length == (if (b.tool == .gate) @as(u16, 2) else if (b.tool == .fence or b.tool == .high_fence) @as(u16, 12) else 13));
     }
     try t.expectEqual(@TypeOf(seen).len, seen.count());
 }
@@ -794,4 +837,46 @@ test "construction feedback keeps placement advice after a rejected click" {
     try t.expectEqualStrings("A park with an entrance needs its headquarters.", hints.rejected("HeadquartersRequired", true));
     try t.expectEqualStrings("Dry sections only. Develop bridges in Engineering.", hints.routeWarning(error.DevelopmentRequired));
     try t.expectEqualStrings("Drag to dry ground on the far side for a bridge.", hints.routeWarning(error.BridgeBankRequired));
+}
+
+test "fence drags use the nearest two vertices and the horizontal axis on ties" {
+    const t = std.testing;
+    var map: Map = undefined;
+    map.init();
+    defer map.deinit();
+    map.n = 128;
+    map.field.cell = 2;
+    var editor = Editor{ .vertical = true };
+    for (brushes, 0..) |b, index| {
+        if (b.tool != .fence and b.tool != .high_fence) continue;
+        editor.index = index;
+        const at = editor.selection(&map, .{ 4.2, 0, 6.2 });
+        const diag = editor.selection(&map, .{ 14, 0, 16 }).withDrag(at).action();
+        try t.expect(diag.axis == .x and diag.x == 2 and diag.z == 3 and diag.length == 5);
+        const one = editor.selection(&map, .{ 5.8, 0, 6.2 }).withDrag(at).action();
+        try t.expect(one.axis == .x and one.length == 1);
+        const edge = editor.selection(&map, .{ 256, 0, 256 });
+        const reverse = editor.selection(&map, .{ 255.8, 0, 252 }).withDrag(edge).action();
+        try t.expect(reverse.x == 128 and reverse.z == 126 and reverse.axis == .z and reverse.length == 2);
+    }
+}
+
+test "paint radius follows the pointer along a clipped shoreline" {
+    const t = std.testing;
+    var map: Map = undefined;
+    map.init();
+    defer map.deinit();
+    map.n = 128;
+    map.field.cell = 2;
+    for (brushes, 0..) |b, index| {
+        if (b.extra != .grass and b.extra != .bulldoze) continue;
+        var editor = Editor{ .index = index };
+        editor.adjust(4);
+        const selected = editor.selection(&map, .{ 0.5, 0, 255 });
+        const a = selected.action();
+        try t.expect(selected.paintable() and !selected.draggable());
+        try t.expect(a.x == 0 and a.z == 123 and a.width == 5 and a.depth == 5);
+        try t.expect(selected.disc().?.contains(0, 123));
+        try t.expect(!selected.disc().?.contains(4, 123));
+    }
 }

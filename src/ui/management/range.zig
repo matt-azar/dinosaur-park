@@ -262,6 +262,8 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
             try print(&buf, "{d} {s} marked. Hold to plant. Wheel changes size.", .{ p.count, if (p.count == 1) @as(Text, "tree") else "trees" })
         else if (sel.round) |stencil|
             try print(&buf, "{s}   •   Radius {d:.1} tiles. Hold to apply. Wheel changes size.", .{ sel.brush.title, stencil.radius() })
+        else if (sel.disc()) |d|
+            try print(&buf, "{s}   •   Radius {d} tiles. Hold to apply. Wheel changes size.", .{ sel.brush.title, d.radius })
         else if (sel.brush.tool == .rock)
             "Right-click to place a rock. Wheel changes size."
         else

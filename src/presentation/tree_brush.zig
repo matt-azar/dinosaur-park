@@ -31,9 +31,10 @@ pub const Plan = struct {
     marked: Mask = .empty,
     trees: [side * side]Cell = undefined,
     count: usize = 0,
+    limited: bool = false,
 
     pub fn actions(p: *const Plan, brush: edit.Tool, storage: *Batch) ![]const edit.Action {
-        if (p.count == 0) return error.NoTreeSites;
+        if (p.count == 0) return if (p.limited) error.InsufficientFunds else error.NoTreeSites;
         for (p.trees[0..p.count], 0..) |c, i| storage[i] = .{ .tool = brush, .x = c.x, .z = c.z };
         return storage[0..p.count];
     }
@@ -43,6 +44,15 @@ pub const Plan = struct {
         return false;
     }
 };
+
+fn affordable(s: *const Simulation, tool: edit.Tool) usize {
+    if (s.isReserve() or s.economy == null or s.catalog == null) return side * side;
+    const settings = &s.catalog.?.data().settings;
+    const price = if (tool == .giant_tree) settings.cost_giant_tree else settings.cost_tree;
+    if (price == 0) return side * side;
+    const cash: u64 = @intCast(@max(0, s.economy.?.cash));
+    return @intCast(@min(side * side, cash / price));
+}
 
 fn reachSquared(radius: i64) i64 {
     return radius * (radius + 1);
@@ -75,6 +85,10 @@ pub fn plan(m: *const Map, s: *Simulation, a: edit.Action, radius: u8, stroke: u
     var footprint = Footprint{ .map = m, .x0 = x0, .z0 = z0 };
     for (s.scenery.rows) |row| if (row.kind == .rock) footprint.block(row.x, row.z) catch unreachable;
     edit.visitResidents(s, true, &footprint, Footprint.block) catch unreachable;
+    // As in BuildTool._paint, buy the affordable prefix of the scatter.
+    // A single published edit preserves the preview order and avoids
+    // rebuilding the island once for every tree.
+    const budget = affordable(s, a.tool);
     var p = Plan{};
     var dz = -r;
     while (dz <= r) : (dz += 1) {
@@ -88,6 +102,10 @@ pub fn plan(m: *const Map, s: *Simulation, a: edit.Action, radius: u8, stroke: u
             if (footprint.blocked.isSet(slot)) continue;
             if (!@import("../world/edit_scenery.zig").plantable(m, x, z)) continue;
             if (a.tool == .giant_tree and (m.giantNear(x, z, gap) or p.close(x, z, gap))) continue;
+            if (p.count == budget) {
+                p.limited = true;
+                return p;
+            }
             p.marked.set(slot);
             p.trees[p.count] = .{ .x = @intCast(x), .z = @intCast(z) };
             p.count += 1;

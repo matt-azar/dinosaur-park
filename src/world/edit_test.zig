@@ -441,3 +441,122 @@ test "terrain follows a dinosaur through grading, pond excavation and filling wh
     try t.expectEqual(cash, s.economy.?.cash);
     try t.expectEqual(version, s.input.graph_version);
 }
+
+test "the grove preview marks only affordable trees and spends the same amount" {
+    const groves = @import("../presentation/tree_brush.zig");
+    const input = try make();
+    defer t.allocator.free(input);
+    defer park.world.shutdown();
+    var s = try load(input);
+    defer s.deinit();
+    const map = &park.world.get().map;
+    const center = edit.Action{ .tool = .tree, .x = 62, .z = 11 };
+    const full = groves.plan(map, &s, center, 1, 0);
+    try t.expect(full.count >= 5);
+    var batch: groves.Batch = undefined;
+    const before = s.input.graph_version;
+    s.economy.?.cash = 24;
+    const denied = groves.plan(map, &s, center, 1, 0);
+    try t.expectError(error.InsufficientFunds, denied.actions(.tree, &batch));
+    try t.expectEqual(0, denied.marked.count());
+    s.economy.?.cash = 50;
+    const partial = groves.plan(map, &s, center, 1, 0);
+    try t.expect(partial.limited);
+    try t.expectEqual(2, partial.marked.count());
+    const actions = try partial.actions(.tree, &batch);
+    try t.expectEqual(2, actions.len);
+    try t.expectEqual(50, (try edit.quoteBatch(&s, actions)).construction);
+    try t.expectEqual(50, s.economy.?.cash);
+    try t.expectEqual(before, s.input.graph_version);
+    try s.submit(.{ .edit = actions });
+    try t.expectEqual(0, s.economy.?.cash);
+    try t.expectEqual(before + 1, s.input.graph_version);
+    for (full.trees[0..full.count], 0..) |cell, i|
+        try t.expectEqual(i < 2, map.tree[map.index(cell.x, cell.z)] == park.map.TREE);
+}
+
+test "dragging a fence across a path blocks passage but skips only the bridge" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    try edit.apply(&s, &.{.{ .tool = .path, .x = 64, .z = 9, .depth = 3 }});
+    const a = edit.Action{ .tool = .fence, .x = 62, .z = 10, .length = 5 };
+    const path = edit.FenceDrag.plan(&s, a);
+    try t.expectEqual(null, path.reason);
+    var storage: edit.FenceDrag.Batch = undefined;
+    const path_actions = try path.actions(a, &storage);
+    const original = s.economy.?.cash;
+    try s.submit(.{ .edit = path_actions });
+    try t.expectEqual(300, original - s.economy.?.cash);
+    try t.expect(m.isPath(64, 9) and m.isPath(64, 10) and m.fenceBetween(64, 9, 64, 10) != 0);
+    try t.expect(!m.canStep(64, 9, 64, 10));
+    try edit.apply(&s, &.{
+        .{ .tool = .level, .x = 60, .z = 15, .width = 10, .depth = 9, .amount = 1 },
+        .{ .tool = .level, .x = 64, .z = 19, .amount = -0.5 },
+    });
+    try s.submit(.{ .line = .{ .tool = .path, .x = 64, .z = 16, .to_x = 64, .to_z = 22 } });
+    try t.expect(m.bridge[19 * 128 + 64] != 0);
+    const b = edit.Action{ .tool = .fence, .x = 62, .z = 19, .length = 5 };
+    const cash = s.economy.?.cash;
+    const drag = edit.FenceDrag.plan(&s, b);
+    try t.expectEqual(error.FenceOnBridge, drag.reason.?);
+    const actions = try drag.actions(b, &storage);
+    try t.expectEqual(2, actions.len);
+    const cost = (try edit.quoteBatch(&s, actions)).construction;
+    try t.expectEqual(s.catalog.?.data().settings.cost_fence * 4, cost);
+    try t.expectEqual(cash, s.economy.?.cash);
+    try t.expectError(error.FenceOnBridge, s.submit(.{ .edit = &.{b} }));
+    try s.submit(.{ .edit = actions });
+    try t.expectEqual(cash - @as(i64, @intCast(cost)), s.economy.?.cash);
+    for (62..67) |x| try t.expectEqual(x != 64, m.fence_h[19 * 128 + x] > 0);
+    const gap = edit.Action{ .tool = .fence, .x = 64, .z = 19 };
+    try t.expectError(error.FenceOnBridge, edit.FenceDrag.plan(&s, gap).actions(gap, &storage));
+}
+
+test "circular clearing preserves corner trees and paths and clips fence edges" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const m = &park.world.get().map;
+    try edit.apply(&s, &.{
+        .{ .tool = .tree, .x = 62, .z = 10 },
+        .{ .tool = .tree, .x = 64, .z = 10 },
+        .{ .tool = .path, .x = 62, .z = 14, .width = 5 },
+        .{ .tool = .fence, .x = 62, .z = 10, .length = 5 },
+    });
+    try s.submit(.{ .bulldoze = .{ .x = 62, .z = 10, .width = 5, .depth = 5, .disc = .{ .x = 64, .z = 12, .radius = 2 } } });
+    try t.expect(m.tree[m.index(62, 10)] != 0 and m.tree[m.index(64, 10)] == 0);
+    for (62..67) |x| {
+        try t.expectEqual(x == 62 or x == 66, m.isPath(@intCast(x), 14));
+        try t.expectEqual(x == 62 or x == 66, m.fence_h[10 * 128 + x] != 0);
+    }
+}
+
+test "circular turf quotes and buys exactly the worn patches it touches" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    defer park.world.shutdown();
+    var s = try load(bytes);
+    defer s.deinit();
+    const grass = s.population.?.herd.kernel.grass();
+    const g = park.animals.Ground.now();
+    const patch = grass.patch;
+    try t.expectEqual(4, patch);
+    const brush = @import("edit_turf.zig").Brush{ .x = 59, .z = 7, .width = 11, .depth = 11, .disc = .{ .x = 64, .z = 12, .radius = 5 } };
+    _ = grass.graze(g, 59, 7, 0.5);
+    _ = grass.graze(g, 64, 7, 0.5);
+    _ = grass.graze(g, 64, 12, 0.5);
+    try t.expectEqual(40, try brush.quote(&s));
+    try t.expectEqual(0.5, grass.at(g, 64, 7));
+    const before = s.economy.?.cash;
+    try s.submit(.{ .grass = brush });
+    try t.expectEqual(40, before - s.economy.?.cash);
+    try t.expectEqual(0.5, grass.at(g, 59, 7));
+    try t.expectEqual(1, grass.at(g, 64, 7));
+    try t.expectEqual(1, grass.at(g, 64, 12));
+}

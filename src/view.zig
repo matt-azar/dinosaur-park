@@ -607,13 +607,21 @@ pub const Scene = struct {
             current.plants = @import("presentation/tree_brush.zig").plan(m, self.world, current.action(), current.settings.paint, current.settings.stroke);
             return current;
         }
+        if (self.tools == null and current.disc() != null) return current;
+        if (self.tools == null and (current.brush.tool == .fence or current.brush.tool == .high_fence)) {
+            if (self.anchor) |start| if (self.drag >= 5) {
+                current = current.withDrag(start);
+            };
+            current.fences = @import("world/edit.zig").FenceDrag.plan(self.world, current.action());
+            return current;
+        }
         if (self.anchor) |start| {
             if (self.drag >= 5 or start.round != null) return current.withDrag(start);
             // Use the initial contact for a click. Anchors remain bare so
             // even a drag ending in the same cell cannot demolish a lot.
             if (start.brush.extra == .bulldoze and current.brush.extra == .bulldoze) current = start;
         }
-        if (self.tools == null and current.brush.extra == .bulldoze and current.settings.area == 1)
+        if (self.tools == null and current.brush.extra == .bulldoze and current.settings.paint == 0)
             current.removal = @import("ui/management/bulldozer.zig").Target.pick(self.world, current.contact);
         return current;
     }
@@ -916,14 +924,18 @@ pub const Scene = struct {
                 if (self.anchor == null) self.editor.settings.stroke +%= 1;
                 const actions = plan.actions(action.tool, &batch) catch |err| return self.refuse(err);
                 self.world.submit(.{ .edit = actions }) catch |err| return self.refuse(err);
+            } else if (sel.fences) |*plan| {
+                var batch: @import("world/edit.zig").FenceDrag.Batch = undefined;
+                const actions = plan.actions(action, &batch) catch |err| return self.refuse(err);
+                self.world.submit(.{ .edit = actions }) catch |err| return self.refuse(err);
             } else if (sel.round) |st| {
                 self.world.submit(.{ .sculpt = st }) catch |err| return self.refuse(err);
             } else if (sel.brush.extra == .bulldoze) {
                 if (sel.removal) |target| {
                     target.submit(self.world) catch |err| return self.refuse(err);
-                } else self.world.submit(.{ .bulldoze = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
+                } else self.world.submit(.{ .bulldoze = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth, .disc = sel.disc() } }) catch |err| return self.refuse(err);
             } else if (sel.brush.extra == .grass) {
-                self.world.submit(.{ .grass = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth } }) catch |err| return self.refuse(err);
+                self.world.submit(.{ .grass = .{ .x = action.x, .z = action.z, .width = action.width, .depth = action.depth, .disc = sel.disc() } }) catch |err| return self.refuse(err);
                 self.renderer.pasture.invalidate();
             } else if (command) |line| {
                 self.world.submit(.{ .line = line }) catch |err| return self.refuse(err);
@@ -2472,14 +2484,14 @@ pub const Scene = struct {
             return;
         }
         self.stamp_delay = 0.08;
-        if (pick.brush.tool == .rock or pick.brush.tool == .bollard) {
+        if (pick.brush.tool == .rock or pick.brush.tool == .bollard or pick.disc() != null) {
             if (self.stamped and pick.x == start.x and pick.z == start.z) return;
             self.anchor = pick;
         }
         self.stamped = true;
         if (pick.brush.tool == .bollard and park.world.get().map.hasBollard(pick.x, pick.z) != pick.lifting()) return;
         // A filled patch remains empty for the rest of this drag.
-        if (pick.plants) |*trees| if (trees.count == 0) return;
+        if (pick.plants) |*trees| if (trees.count == 0 and !trees.limited) return;
         // Keep a held flatten over level ground silent and free.
         if (!self.world.isReserve() and self.world.economy != null and self.world.catalog != null) {
             const estimate = self.ui.quote.query(self.world, pick, null, null);

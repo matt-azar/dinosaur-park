@@ -100,7 +100,7 @@ pub fn mend(s: *Simulation, id: u32) !bool {
     const g = &draft.grid;
     const tool: fence.Tool = if (e.kind(g).* == 0) .fence else .high_fence;
     const usable = if (fence.apply(g, tool, e.axis, e.x, e.z, 1)) true else |err| switch (err) {
-        error.FenceThroughBuilding, error.BlockedGate, error.FenceOnBridge, error.FenceAcrossPath => blk: {
+        error.FenceThroughBuilding, error.BlockedGate, error.FenceOnBridge => blk: {
             try fence.apply(g, .remove_fence, e.axis, e.x, e.z, 1);
             break :blk false;
         },
