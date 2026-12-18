@@ -542,6 +542,27 @@ pub fn survey(s: *Simulation) void {
     f.report = .{ .tick = now, .due = now + @max(1, interval), .staff = n, .summary = f.summary() };
 }
 
+/// The admission report counts people now in the park. Survey groups
+/// below count departures and can have very different proportions.
+pub const Audience = struct {
+    total: u32 = 0,
+    counts: std.enums.EnumArray(arrival.Taste, u32) = .initFill(0),
+
+    pub fn share(self: *const Audience, taste: arrival.Taste) f64 {
+        if (self.total == 0) return 0;
+        return @as(f64, @floatFromInt(self.counts.get(taste))) / @as(f64, @floatFromInt(self.total));
+    }
+};
+
+pub fn liveAudience(s: *const Simulation) Audience {
+    var result = Audience{};
+    for (s.visits.parties.items) |*party| {
+        result.total += party.size;
+        for (party.members[0..party.size]) |*person| result.counts.getPtr(person.taste).* += 1;
+    }
+    return result;
+}
+
 pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     const f = &s.visits.feedback;
     const all = f.summary();
@@ -554,8 +575,9 @@ pub fn inspect(s: *const Simulation, out: *std.Io.Writer) !void {
     });
     // The headless report includes raw diagnostics even when the player
     // has no surveyors. In-game advice is staff-limited.
+    const audience = liveAudience(s);
     for (all.tastes, std.enums.values(arrival.Taste)) |group, taste| {
-        try out.print("TASTE name={s} guests={d} satisfied={d} stars={d:.3} spent={d}\n", .{ @tagName(taste), group.count, group.met, group.stars(), group.earned });
+        try out.print("TASTE name={s} guests={d} satisfied={d} stars={d:.3} spent={d} present={d} percent={d:.0}\n", .{ @tagName(taste), group.count, group.met, group.stars(), group.earned, audience.counts.get(taste), audience.share(taste) * 100 });
     }
     for (all.thoughts, std.enums.values(mood.Thought)) |n, thought| if (n != 0) {
         try out.print("THOUGHT reason={s} guests={d}\n", .{ @tagName(thought), n });

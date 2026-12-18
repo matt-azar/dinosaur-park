@@ -236,17 +236,13 @@ fn history(c: Canvas, x: f32, y: f32, width: f32, w: *const Simulation, room: f3
 
 fn tastes(b: *Body, w: *const Simulation) !void {
     const Taste = @import("../../game/visitors/visitor_arrivals.zig").Taste;
-    const count = w.visits.count();
-    if (count == 0) return;
-    var mix = std.enums.EnumArray(Taste, u32).initFill(0);
-    for (w.visits.parties.items) |*party| {
-        for (party.members[0..party.size]) |*person| mix.getPtr(person.taste).* += 1;
-    }
+    const audience = @import("../../game/visitors/visitor_feedback.zig").liveAudience(w);
+    if (audience.total == 0) return;
     b.y += 12;
     try b.text("What guests come for", teal);
     for (std.enums.values(Taste)) |kind| {
         var buf: [24]u8 = undefined;
-        const share = @as(f64, @floatFromInt(mix.get(kind))) / @as(f64, @floatFromInt(count));
+        const share = audience.share(kind);
         try review.bar(b, labels.many(kind), @min(130, b.w * 0.43), share, try print(&buf, "{d:.0}%", .{share * 100}), jade);
     }
     if (b.c != null and b.c.?.window == null) {
