@@ -19,25 +19,28 @@ const TAU: f64 = 2.0 * std.math.pi;
 /// How dinosaurs move a tick, for `park run --stats` (GAIT): ticks walking
 /// nose first, at an angle, sideways or backing, turning on the spot, and
 /// the turning maneuvers that start by backing away.
+/// The browser build is wasm32, which has no 64-bit atomics.
+const Count = if (@sizeOf(usize) >= 8) u64 else u32;
+
 pub const gait = struct {
-    pub var forward = std.atomic.Value(u64).init(0);
-    pub var angled = std.atomic.Value(u64).init(0);
-    pub var sideways = std.atomic.Value(u64).init(0);
-    pub var backing = std.atomic.Value(u64).init(0);
-    pub var spinning = std.atomic.Value(u64).init(0);
-    pub var retreats = std.atomic.Value(u64).init(0);
-    pub var planned = std.atomic.Value(u64).init(0); // of those not nose first, ticks in a body maneuver
+    pub var forward = std.atomic.Value(Count).init(0);
+    pub var angled = std.atomic.Value(Count).init(0);
+    pub var sideways = std.atomic.Value(Count).init(0);
+    pub var backing = std.atomic.Value(Count).init(0);
+    pub var spinning = std.atomic.Value(Count).init(0);
+    pub var retreats = std.atomic.Value(Count).init(0);
+    pub var planned = std.atomic.Value(Count).init(0); // of those not nose first, ticks in a body maneuver
     /// How smoothly they turn, for the SWAY line: ticks on their feet,
     /// ticks the turn swaps sides, ticks the nose swings sideways faster
     /// than `WHIP` m/s, ticks turning on the spot that fast, and the sums of
     /// the nose's sideways speed (mm/s) and of the change in turn rate
     /// (mrad/s a second).
-    pub var ticks = std.atomic.Value(u64).init(0);
-    pub var flips = std.atomic.Value(u64).init(0);
-    pub var whips = std.atomic.Value(u64).init(0);
-    pub var pivots = std.atomic.Value(u64).init(0);
-    pub var nose_sum = std.atomic.Value(u64).init(0);
-    pub var jerk_sum = std.atomic.Value(u64).init(0);
+    pub var ticks = std.atomic.Value(Count).init(0);
+    pub var flips = std.atomic.Value(Count).init(0);
+    pub var whips = std.atomic.Value(Count).init(0);
+    pub var pivots = std.atomic.Value(Count).init(0);
+    pub var nose_sum = std.atomic.Value(Count).init(0);
+    pub var jerk_sum = std.atomic.Value(Count).init(0);
     pub const WHIP: f64 = 2.5;
     fn sway(h0: f64, was: f64, d: *const Dino, dt: f64, len: f64) void {
         const rate = wrapPi(d.heading - h0) / dt;

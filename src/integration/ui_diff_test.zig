@@ -114,6 +114,27 @@ fn newScene(world: *World) Scene {
     };
 }
 
+/// A throwaway profile folder, so title views take the same path as a player
+/// whose saves folder opened (Load lists it instead of reporting an error).
+const TempProfile = struct {
+    name: [64]u8 = undefined,
+    len: usize = 0,
+
+    fn attach(self: *TempProfile, scene: *Scene) !void {
+        const unique = try std.fmt.bufPrint(&self.name, ".uidiff-profile-{x}", .{std.Io.Timestamp.now(t.io, .real).toNanoseconds()});
+        self.len = unique.len;
+        const cwd = std.Io.Dir.cwd();
+        try cwd.createDir(t.io, unique, .default_dir);
+        scene.profile = try cwd.openDir(t.io, unique, .{ .iterate = true });
+    }
+
+    fn detach(self: *TempProfile, scene: *Scene) void {
+        if (scene.profile) |*dir| dir.close(t.io);
+        scene.profile = null;
+        if (self.len > 0) std.Io.Dir.cwd().deleteTree(t.io, self.name[0..self.len]) catch {};
+    }
+};
+
 fn frame(scene: *Scene) !void {
     const dt: f32 = 1.0 / 60.0;
     _ = try scene.events(&sdl.window, dt);
@@ -471,6 +492,9 @@ test "interface diff: every element of every view against 0.3.1" {
         defer scene.ui.map.deinit();
         defer if (comptime @hasDecl(@TypeOf(scene.lobby), "deinit")) scene.lobby.deinit(t.allocator);
         defer if (comptime @hasDecl(@import("../ui/management/filing.zig"), "close")) @import("../ui/management/filing.zig").close(&scene);
+        var temp_profile: TempProfile = .{};
+        try temp_profile.attach(&scene);
+        defer temp_profile.detach(&scene);
         try frames(&scene, 2);
         const ok = try enter(&scene, name);
         scene.world.time.paused = true;
@@ -556,6 +580,9 @@ test "title menu tab switching clears sibling title modals" {
         defer scene.ui.map.deinit();
         defer scene.lobby.deinit(t.allocator);
         defer @import("../ui/management/filing.zig").close(&scene);
+        var temp_profile: TempProfile = .{};
+        try temp_profile.attach(&scene);
+        defer temp_profile.detach(&scene);
         scene.ui.at_title = true;
         scene.lobby.showcase = "showcase.save";
         scene.lobby.notices_path = "assets/licenses/credits.txt";

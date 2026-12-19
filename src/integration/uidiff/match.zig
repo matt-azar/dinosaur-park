@@ -296,6 +296,9 @@ pub fn normalizeZig(a: Allocator, raw: []const Element) ![]Element {
     while (i < raw.len) : (i += 1) {
         if (used[i]) continue;
         var cur = raw[i];
+        // A modal's full-screen input blocker draws nothing and has no 0.3.1
+        // counterpart: matched, it pairs with the window's first real button.
+        if (cur.kind == .button and std.mem.eql(u8, cur.action, "block")) continue;
         if (cur.kind == .rule) {
             // Try attaching to an immediately preceding box/plate.
             var attached = false;

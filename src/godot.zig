@@ -316,7 +316,11 @@ fn step(seconds: f64) !void {
     if (scene.lobby.pending != null) {
         if (boot_immediate == 0) {
             loading_pending = true;
-            try title.loading(&scene, 0.25, "Rebuilding the park");
+            // 0.3.1's stage label: a new island is sown, a saved park rebuilt.
+            if (scene.lobby.pending.? == .fresh)
+                try title.loading(&scene, 0.25, "Sowing the forests")
+            else
+                try title.loading(&scene, 0.25, "Rebuilding the park");
             return;
         }
         try enterPending();
