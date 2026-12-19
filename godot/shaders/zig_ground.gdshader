@@ -26,8 +26,10 @@ uniform float cell_size = 2.0;
 // Simulation seconds (camera.details.x). Below 0: Godot's TIME instead.
 uniform float seconds = -1.0;
 // Meters at which meadow blades and stones have sunk away
-// (24 + 24 * clutter setting in park.vert).
-uniform float blade_limit = 48.0;
+// (0.3.1 Settings.clutter_distance()).
+uniform float blade_limit = 70.0;
+uniform float clutter_dist = 70.0;
+uniform float clutter_share = 1.0;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -77,28 +79,34 @@ void vertex() {
 	vec3 rgb = color.rgb;
 	bool blade = color.a == -4.0 || color.a == -5.0;
 	if (blade || color.a == -13.0) {
-		// Blades and stones sink into the meadow at the clutter distance.
-		float fade = smoothstep(0.68 * blade_limit, blade_limit, distance(CAMERA_POSITION_WORLD, VERTEX));
-		world.y -= 1.65 * fade;
-		if (blade) {
-			wnrm = vec3(0.0, 1.0, 0.0);
-			vec2 cut = pasture_at(VERTEX.xz);
-			float blade_scale = 1.0 - 0.57 * cut.g;
-			world.y -= 0.75 * cut.r;
-			if (color.a == -4.0) {
-				// Zig keeps the clump root in NORMAL, but Godot packs normals
-				// to unit length. The tip's own position varies the phase.
-				float phase = clock_seconds(TIME) * (6.2831853 / 4096.0);
-				vec2 at = VERTEX.xz;
-				float wind = sin(dot(at, vec2(0.55, 0.37)) + phase * 1519.0)
-						+ 0.48 * sin(dot(at, vec2(1.46, -0.73)) - phase * 2371.0);
-				float gust = 1.0 + 0.33 * max(0.0, wind_strength - 0.7);
-				world.xz += wind * vec2(0.055, 0.024) * blade_scale * (1.0 - fade) * gust;
-			}
-			if (rgb.g > rgb.r && rgb.g > rgb.b) {
-				// Dry the blades and leave the flower heads intact.
-				float lum = dot(rgb, vec3(0.3, 0.5, 0.2));
-				rgb = mix(rgb, lum * vec3(1.45, 1.12, 0.58), 0.65 * dry_season);
+		float dist_m = distance(CAMERA_POSITION_WORLD, VERTEX);
+		float seed_h = fract(sin(dot(floor(VERTEX.xz * 4.0), vec2(127.1, 311.7))) * 43758.5453);
+		if (clutter_share <= 0.0 || seed_h > clutter_share || dist_m > clutter_dist) {
+			world.y = -500.0;
+		} else {
+			// Blades and stones sink into the meadow at the clutter distance.
+			float fade = smoothstep(0.68 * blade_limit, blade_limit, dist_m);
+			world.y -= 1.65 * fade;
+			if (blade) {
+				wnrm = vec3(0.0, 1.0, 0.0);
+				vec2 cut = pasture_at(VERTEX.xz);
+				float blade_scale = 1.0 - 0.57 * cut.g;
+				world.y -= 0.75 * cut.r;
+				if (color.a == -4.0) {
+					// Zig keeps the clump root in NORMAL, but Godot packs normals
+					// to unit length. The tip's own position varies the phase.
+					float phase = clock_seconds(TIME) * (6.2831853 / 4096.0);
+					vec2 at = VERTEX.xz;
+					float wind = sin(dot(at, vec2(0.55, 0.37)) + phase * 1519.0)
+							+ 0.48 * sin(dot(at, vec2(1.46, -0.73)) - phase * 2371.0);
+					float gust = 1.0 + 0.33 * max(0.0, wind_strength - 0.7);
+					world.xz += wind * vec2(0.055, 0.024) * blade_scale * (1.0 - fade) * gust;
+				}
+				if (rgb.g > rgb.r && rgb.g > rgb.b) {
+					// Dry the blades and leave the flower heads intact.
+					float lum = dot(rgb, vec3(0.3, 0.5, 0.2));
+					rgb = mix(rgb, lum * vec3(1.45, 1.12, 0.58), 0.65 * dry_season);
+				}
 			}
 		}
 	}

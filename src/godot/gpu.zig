@@ -77,6 +77,7 @@ pub const PolicyContext = struct {
     viewport_h: f32 = 720.0,
     night: f32 = 0.0,
     deep_night: f32 = 0.0,
+    focus: [3]f32 = .{ 0, 0, 0 },
 };
 
 /// Everything the scene handed the device. Uploads accumulate until the
@@ -476,12 +477,19 @@ fn record(b: *gpu.Batch) void {
                 if (ctx.active) {
                     const dist = instanceDist(inst, eye);
                     inst_dist = dist;
+                    const fx = inst.world[12] - ctx.focus[0];
+                    const fz = inst.world[14] - ctx.focus[2];
+                    const focus_dist = @sqrt(fx * fx + fz * fz);
                     const scale = instanceScale(inst);
                     const eff_dist = @max(0.0, dist - meta.extent * scale);
+                    // Far zoom (0.4.0 >260 m): horizontal focus distance keeps the
+                    // island visible around the camera target while 3D eye distance
+                    // drives LOD, far-tree billboards, clutter, and shadows.
+                    const vis_dist = @max(0.0, @min(dist, focus_dist) - meta.extent * scale);
                     switch (meta.role) {
                         .tree => {
                             if (meta.tree_index) |tidx| {
-                                if (eff_dist > vd) continue;
+                                if (vis_dist > vd) continue;
                                 if (dist > tree_lod and inst.look[1] < 0.99) {
                                     const giant_flag: u8 = if (tidx >= policy.merged_tree_kinds) 1 else 0;
                                     const browsed_flag: u8 = if (inst.look[0] > 0.01) 2 else 0;
@@ -507,13 +515,13 @@ fn record(b: *gpu.Batch) void {
                                     }) catch {};
                                     continue;
                                 }
-                            } else if (eff_dist > vd) {
+                            } else if (vis_dist > vd) {
                                 continue;
                             }
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         .building => {
-                            if (eff_dist > out_r) continue;
+                            if (vis_dist > out_r) continue;
                             if (eff_dist < near_r) {
                                 target_lod = pickLod(g, 0);
                             } else if (eff_dist < mid_r) {
@@ -525,12 +533,12 @@ fn record(b: *gpu.Batch) void {
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         .fence => {
-                            if (eff_dist > vd) continue;
+                            if (vis_dist > vd) continue;
                             if (eff_dist >= fence_full) target_lod = pickLod(g, @max(orig_lod, 1));
                             if (eff_dist > fence_shadow) no_shadow = true;
                         },
                         .creature => {
-                            if (eff_dist > out_r) continue;
+                            if (vis_dist > out_r) continue;
                             if (meta.far_error_m > 0 and policy.projectedErrorPx(meta.far_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
                                 target_lod = pickLod(g, 2);
                             } else if (meta.scenery_error_m > 0 and policy.projectedErrorPx(meta.scenery_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
@@ -539,14 +547,14 @@ fn record(b: *gpu.Batch) void {
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         .person => {
-                            if (eff_dist > out_r) continue;
+                            if (vis_dist > out_r) continue;
                             if (meta.scenery_error_m > 0 and policy.projectedErrorPx(meta.scenery_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
                                 target_lod = pickLod(g, @max(orig_lod, 1));
                             }
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         .scenery => {
-                            if (eff_dist > vd) continue;
+                            if (vis_dist > vd) continue;
                             if (meta.far_error_m > 0 and policy.projectedErrorPx(meta.far_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
                                 target_lod = pickLod(g, 2);
                             } else if (meta.scenery_error_m > 0 and policy.projectedErrorPx(meta.scenery_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {

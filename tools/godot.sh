@@ -32,7 +32,7 @@ Options:
   --rendercount                         Print kind_report() JSON and frame stats, then quit
   --room ID                             Enter interior room ID (e.g. park_hq, restaurant)
   --office                              Enter park_hq and sit at the office CRT computer
-  --quality low|medium|high|ultra|0..3  Graphics preset
+  --quality|--preset low|medium|high|ultra|0..3  Graphics preset
   --morning                             Fix light at 7:17 AM (0.08)
   --noon                                Fix light at 10:48 AM (0.30)
   --evening                             Fix light at 8:43 PM (0.92)
@@ -144,7 +144,7 @@ while [ $# -gt 0 ]; do
 		--evening) host_args+=(--light_time 0.92); shift ;;
 		--light-time|--light_time)
 			need_arg "$@"; host_args+=(--light_time "$2"); shift 2 ;;
-		--quality)
+		--quality|--preset)
 			need_arg "$@"; host_args+=(--quality "$(map_quality "$2")"); shift 2 ;;
 		--camera)
 			need_arg "$@"; host_args+=(--camera "$2"); shift 2 ;;

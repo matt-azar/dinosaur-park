@@ -507,6 +507,12 @@ fn syncPolicyAndMeta() void {
         (shot.fov orelse scene.orbit.vertical_fov)
     else
         scene.orbit.vertical_fov;
+    const focus: [3]f32 = if (scene.capture) |shot|
+        (if (shot.camera) |cam| .{ cam[0], cam[1], cam[2] } else scene.orbit.target)
+    else if (isWalking())
+        .{ @floatCast(scene.world.owner.x), 0.0, @floatCast(scene.world.owner.z) }
+    else
+        scene.orbit.target;
     gpu.frame.policy_ctx = .{
         .active = scene.active and !scene.ui.at_title and !loading_pending and eye_y > -60.0,
         .quality = s.quality,
@@ -517,6 +523,7 @@ fn syncPolicyAndMeta() void {
         .viewport_h = @floatFromInt(@max(1, sdl.window.height)),
         .night = nf.night,
         .deep_night = nf.deep,
+        .focus = focus,
     };
 }
 

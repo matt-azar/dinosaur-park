@@ -15,7 +15,8 @@ Work item: `item-158` (`Antigravity@dellpc`). Implements M4 of [godot-return.md]
 
 ## Done
 
-(In progress.)
+- `4db1f3f1` Claimed `item-158` and opened this handoff.
+- M4.2 (this commit): exact 10-knob 0.3.1 presets (`SHADOWS = [0, 1, 2, 3]`, `CLUTTER_DIST = [0.0, 45.0, 70.0, 100.0]`, `CLUTTER_DENSITY = [0.0, 1.5, 2.6, 4.0]`), `cover_chunks` AABB distance culling + Low `clutter == 0` hide + `zig_ground.gdshader` `clutter_dist`/`clutter_share` blade collapse, `--preset 0..3` alias, and far-zoom horizontal `focus_dist` `VIEW_M` visibility with 3D `eye` LOD/shadow/billboard distances. Verified `zig fmt --check`, `zig build godot`, `host.gd --check-only`, and `tests/godot_host.sh --skip-build --m3-only` (`M3_CHECK PASS`, zero errors/leaks).
 
 ## Measured
 

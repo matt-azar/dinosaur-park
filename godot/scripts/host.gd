@@ -45,8 +45,10 @@ const EV_BUTTON_UP := 4
 const EV_WHEEL := 5
 const EV_FOCUS_LOST := 6
 const EV_WINDOW_CLOSE := 11
-const SHADOWS: Array[int] = [1, 1, 2, 3] # 0.3.1's Shadows setting by preset
+const SHADOWS: Array[int] = [0, 1, 2, 3] # 0.3.1's Shadows setting by preset
 const VIEW_M: Array[float] = [240.0, 380.0, 560.0, 850.0] # 0.3.1's Settings.VIEW_M
+const CLUTTER_DIST: Array[float] = [0.0, 45.0, 70.0, 100.0] # 0.3.1's Settings.clutter_distance()
+const CLUTTER_DENSITY: Array[float] = [0.0, 1.5, 2.6, 4.0] # 0.3.1's Settings.clutter_density()
 const FLAG_CLAMP := 1
 const FLAG_GLASS := 2
 const FLAG_SHADOW_ONLY := 4
@@ -122,6 +124,7 @@ var terrain_serial := -1
 var shore_serial := -1
 var terrain_chunks: Array[MeshInstance3D] = []
 var cover_chunks: Array[MeshInstance3D] = []
+var cover_chunk_aabbs: Array[AABB] = []
 var water_chunks: Array[MeshInstance3D] = []
 var ground_mat: ShaderMaterial
 var cover_mat: ShaderMaterial
@@ -201,7 +204,9 @@ func _ready() -> void:
 		config += "showcase=%s\n" % String(args.showcase)
 	if args.has("starter"):
 		config += "starter=%s\n" % String(args.starter)
-	if args.has("quality"):
+	if args.has("preset"):
+		config += "quality=%d\n" % int(args.preset)
+	elif args.has("quality"):
 		config += "quality=%d\n" % int(args.quality)
 	if host.boot(config.to_utf8_buffer()) != 0:
 		_quit("The park did not open: " + host.error_text().get_string_from_utf8())
@@ -1340,6 +1345,7 @@ func _clear_terrain_chunks() -> void:
 					node.get_parent().remove_child(node)
 				node.free()
 		arr.clear()
+	cover_chunk_aabbs.clear()
 
 
 func _take_terrain() -> void:
@@ -1406,6 +1412,7 @@ func _take_terrain() -> void:
 			m.surface_set_material(0, cover_mat)
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cover_chunks.append(node)
+			cover_chunk_aabbs.append(m.get_aabb())
 		elif layer == 2:
 			m.surface_set_material(0, water_mat)
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1449,7 +1456,10 @@ func _update_terrain(c: PackedFloat32Array) -> void:
 	RenderingServer.global_shader_parameter_set("dry_season", clampf(c[38], 0.0, 1.0))
 	var seconds := c[54]
 	var cell_size := c[26]
-	var blade_limit := maxf(1.0, 24.0 + 24.0 * c[33])
+	var clutter_q := clampi(int(round(c[33])), 0, 3)
+	var clutter_dist: float = CLUTTER_DIST[clutter_q]
+	var clutter_share: float = CLUTTER_DENSITY[clutter_q] / 4.0
+	var blade_limit := maxf(1.0, clutter_dist)
 	var gq := clampi(surface_q, 0, 2)
 	var wd := 1 if water_q >= 1 else 0
 	for mat in [ground_mat, cover_mat, water_mat]:
@@ -1457,12 +1467,27 @@ func _update_terrain(c: PackedFloat32Array) -> void:
 		mat.set_shader_parameter("cell_size", cell_size)
 	for mat in [ground_mat, cover_mat]:
 		mat.set_shader_parameter("blade_limit", blade_limit)
+		mat.set_shader_parameter("clutter_dist", clutter_dist)
+		mat.set_shader_parameter("clutter_share", clutter_share)
 		mat.set_shader_parameter("ground_quality", gq)
 		mat.set_shader_parameter("ground_style", ground_style)
 	water_mat.set_shader_parameter("water_detail", wd)
-	var show_cover := c[33] > 0.0
-	for node in cover_chunks:
-		node.visible = show_cover
+	var show_cover := clutter_q > 0 and clutter_dist > 0.0
+	var eye := cam.global_position if cam != null else Vector3(c[16], c[17], c[18])
+	var max_d2 := clutter_dist * clutter_dist
+	for i in cover_chunks.size():
+		var node := cover_chunks[i]
+		if not show_cover:
+			node.visible = false
+		elif i < cover_chunk_aabbs.size():
+			var box: AABB = cover_chunk_aabbs[i]
+			var closest := Vector3(
+				clampf(eye.x, box.position.x, box.end.x),
+				clampf(eye.y, box.position.y, box.end.y),
+				clampf(eye.z, box.position.z, box.end.z))
+			node.visible = closest.distance_squared_to(eye) <= max_d2
+		else:
+			node.visible = true
 
 
 # --- Render count report ------------------------------------------------------
