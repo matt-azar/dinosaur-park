@@ -249,6 +249,10 @@ func _exit_tree() -> void:
 			RenderingServer.free_rid(slot.mm)
 	slots.clear()
 	audio_playback = null
+	if audio_player != null:
+		audio_player.stop()
+		audio_player.stream = null
+		audio_player = null
 	if host != null:
 		host.shutdown()
 		host = null
