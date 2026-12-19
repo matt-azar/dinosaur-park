@@ -10,7 +10,9 @@
   "owner": "Antigravity@cloud-6984",
   "paths": [
     "tests/fixtures/uidiff/",
-    "docs/handoffs/ui-fixes.md"
+    "docs/handoffs/ui-fixes.md",
+    "tools/uidiff/",
+    "src/integration/uidiff/"
   ],
   "risk": "graphics"
 }
