@@ -488,7 +488,7 @@ pub fn chip(c: Canvas, x: f32, y: f32, w: f32, label: Text, col: u32) !void {
     const em13 = Canvas.em(13);
     try c.shade(x, y, w, 24, 9, col, 0.07);
     try c.ruleAlpha(x, y, w, 24, 9, col, 0.45);
-    try line(c, x + 7, y + 16 - em13, w - 14, label, em13, col);
+    try line(c, x + 7, y + 16 - em13, w - 14, label, em13, @import("kit.zig").mix(col, ink, 0.25));
 }
 
 pub fn hint(c: Canvas, message: Text) void {

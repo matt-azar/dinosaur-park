@@ -603,7 +603,7 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     if (info.building) |p| if (p.themed and p.mode == .build) {
         const sw = hud.Canvas.labelWidth(p.food_theme.name(), em15) + 44;
         const sx = @floor((c.width - sw) / 2);
-        try @import("management/menu_frame.zig").selectBox(c, sx, top - 36, sw, p.food_theme.name(), .block, false);
+        try @import("management/menu_frame.zig").selectBox(c, sx, top - 36, sw, p.food_theme.name(), .{ .venue_style = p.food_theme.cycle(true) }, false);
         top -= 36;
     };
     var buf: [196]u8 = undefined;

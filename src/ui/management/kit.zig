@@ -161,7 +161,7 @@ pub fn needColor(v: f32) u32 {
     return mix(head, jade, (@min(v, 1) - 0.6) / 0.4);
 }
 
-fn mix(a: u32, b: u32, t: f32) u32 {
+pub fn mix(a: u32, b: u32, t: f32) u32 {
     var out: u32 = 0;
     inline for (.{ 16, 8, 0 }) |shift| {
         const x: f32 = @floatFromInt((a >> shift) & 0xff);

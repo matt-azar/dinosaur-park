@@ -208,14 +208,13 @@ fn game(o: *Options) !void {
     }
     if (!web) try o.button("Quit to desktop", .quit);
     if (ui.seed) |seed| {
-        const n = ui.map.cells;
-        const size: Text = switch (n) {
+        const size: Text = switch (ui.map.cells) {
             128 => "Small",
             192 => "Medium",
             256 => "Large",
             else => "Huge",
         };
-        try o.heading(try print(&buf, "Island seed {d} ({s} ({d} m))", .{ seed, size, n * 2 }));
+        try o.heading(try print(&buf, "Island seed {d} ({s})", .{ seed, size }));
     }
 }
 

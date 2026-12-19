@@ -450,13 +450,13 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     const survey = if (marketing) undefined else advice.list(s, .dave);
     var measure = Body{ .w = w - 32 };
     if (marketing) try promotion(&measure, s) else try history(&measure, s, &survey);
-    const need_scroll = measure.y > 440;
+    const max_h = @min(490, @max(120, c.height - 130));
+    const need_scroll = measure.y > max_h + 64 - y - 8;
     if (!need_scroll) {
         measure = Body{ .w = w - 16 };
         if (marketing) try promotion(&measure, s) else try history(&measure, s, &survey);
     }
-    const max_h = @max(120, c.height - 130);
-    const h = @min(490, max_h, @max(60, measure.y) + y - 64 + 8);
+    const h = @min(max_h, @max(60, measure.y) + y - 64 + 8);
     try @import("development.zig").frame(c, if (marketing) "Marketing" else "Park Manager", w, h);
     if (!marketing) try input(c, w - 16);
     var b = try Body.scroll(c, 24, y, w - 16, h + 64 - y - 8, measure.y);

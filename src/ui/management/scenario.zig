@@ -133,11 +133,12 @@ pub fn browse(c: Canvas) !void {
         var head: [2]clay.Rect = undefined;
         clay.row(.{ .x = 24, .y = 72, .w = w - 16, .h = 30 }, 8, &.{ 0, 34 }, &head);
         const size: f32 = 21.0 * 34.0 / 48.0;
-        try panel.titleLine(head[0].x, head[0].y + (head[0].h - size) / 2, head[0].w, "Achievements", size, dark);
+        const head_col = @import("kit.zig").head;
+        try panel.titleLine(head[0].x, head[0].y + (head[0].h - size) / 2, head[0].w, "Achievements", size, head_col);
         try panel.control(head[1], "", .{ .challenge = .back }, false);
         const hot = panel.ui.hits[panel.ui.used - 1].rect.contains(panel.ui.mouse[0], panel.ui.mouse[1]);
         const glyph = clay.anchor(head[1], 18, 18, .center, .center);
-        try @import("../font.zig").symbol(panel.mesh, panel.width, panel.height, panel.inset + glyph.x, glyph.y, glyph.w, "ui_close", if (hot) dark else frame.ink);
+        try @import("../font.zig").symbol(panel.mesh, panel.width, panel.height, panel.inset + glyph.x, glyph.y, glyph.w, "ui_close", if (hot) head_col else frame.ink);
         try achievements(panel, .{ .x = 24, .y = 106, .w = w - 16 }, true);
         return;
     }

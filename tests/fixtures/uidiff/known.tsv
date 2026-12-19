@@ -80,38 +80,27 @@ window.dinosaurs	button:scroll	extra	ref=- zig=715.0,106.0 12.0x111.6
 window.dinosaurs	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
 window.dinosaurs	box:ColorRect	missing	ref=77.0,149.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev	extra	ref=- zig=86.0,147.0 101.0x34.0
-window.dinosaurs	text:"herbivore"	color	ref=#23493a zig=#205644
 window.dinosaurs	box:ColorRect#2	missing	ref=77.0,184.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#2	extra	ref=- zig=86.0,182.0 101.0x34.0
-window.dinosaurs	text:"carnivore"	color	ref=#783122 zig=#913523
 window.dinosaurs	box:ColorRect#3	missing	ref=77.0,219.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#3	extra	ref=- zig=86.0,217.0 101.0x34.0
 window.dinosaurs	button:scroll#2	extra	ref=- zig=715.0,217.6 12.0x328.4
-window.dinosaurs	text:"herbivore"#2	color	ref=#23493a zig=#205644
 window.dinosaurs	box:ColorRect#4	missing	ref=77.0,254.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#4	extra	ref=- zig=86.0,252.0 101.0x34.0
-window.dinosaurs	text:"carnivore"#2	color	ref=#783122 zig=#913523
 window.dinosaurs	box:ColorRect#5	missing	ref=77.0,289.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#5	extra	ref=- zig=86.0,287.0 101.0x34.0
-window.dinosaurs	text:"herbivore"#3	color	ref=#23493a zig=#205644
 window.dinosaurs	box:ColorRect#6	missing	ref=77.0,324.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#6	extra	ref=- zig=86.0,322.0 101.0x34.0
-window.dinosaurs	text:"carnivore"#3	color	ref=#783122 zig=#913523
 window.dinosaurs	box:ColorRect#7	missing	ref=77.0,359.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#7	extra	ref=- zig=86.0,357.0 101.0x34.0
-window.dinosaurs	text:"herbivore"#4	color	ref=#23493a zig=#205644
 window.dinosaurs	box:ColorRect#8	missing	ref=77.0,394.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#8	extra	ref=- zig=86.0,392.0 101.0x34.0
-window.dinosaurs	text:"herbivore"#5	color	ref=#23493a zig=#205644
 window.dinosaurs	box:ColorRect#9	missing	ref=77.0,429.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#9	extra	ref=- zig=86.0,427.0 101.0x34.0
-window.dinosaurs	text:"carnivore"#4	color	ref=#783122 zig=#913523
 window.dinosaurs	box:ColorRect#10	missing	ref=77.0,464.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#10	extra	ref=- zig=86.0,462.0 101.0x34.0
-window.dinosaurs	text:"herbivore"#6	color	ref=#23493a zig=#205644
 window.dinosaurs	box:ColorRect#11	missing	ref=77.0,499.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#11	extra	ref=- zig=86.0,497.0 101.0x34.0
-window.dinosaurs	text:"carnivore"#5	color	ref=#783122 zig=#913523
 window.dinosaurs	box:ColorRect#12	missing	ref=77.0,534.0 3.0x30.0 zig=-
 window.dinosaurs	box:Button	missing	ref=337.0,534.0 132.0x30.0 zig=-
 window.dinosaurs	button:"Hatch  $#"	missing	ref=337.0,534.0 132.0x30.0 zig=-
@@ -298,7 +287,7 @@ window.paleontology.digs	box:Button#4	fill	ref=#f3e7cb zig=#205644
 window.paleontology.digs	box:Button	radius	ref=3.0 zig=9.0
 window.paleontology.digs	box:Button#4	rect	ref=515.0,437.0 99.0x30.0 zig=515.0,440.0 99.0x24.0
 window.paleontology.digs	button:"Send  $#"	missing	ref=515.0,437.0 99.0x30.0 zig=-
-window.paleontology.digs	text:"Send  $#"#4	color	ref=#1e4a48 zig=#205644
+window.paleontology.digs	text:"Send  $#"#4	color	ref=#1e4a48 zig=#23493a
 window.paleontology.digs	text:"Send  $#"	em	ref=15.00 zig=13.00
 window.paleontology.digs	text:"Send  $#"	pos	ref=524.0,457.0 zig=522.0,456.0
 window.paleontology.digs	text:"Send  $#"	text	ref=Send  $8,000 zig=Team out
@@ -583,27 +572,22 @@ window.goals.objectives	text:"Open the park: build the Park Entrance ("	text	ref
 window.goals.objectives	text:"Headquarters and a dinosaur in an exhibi"	text	ref=Headquarters and a dinosaur in an exhibit first) zig=dinosaur in an exhibit first)
 window.goals.objectives	box:ColorRect#2	missing	ref=77.0,194.0 3.0x24.0 zig=-
 window.goals.objectives	box#2	extra	ref=- zig=86.0,199.5 14.0x14.0
-window.goals.objectives	text:"$#"	color	ref=#23493a zig=#205644
 window.goals.objectives	box:ColorRect#3	missing	ref=77.0,223.0 3.0x24.0 zig=-
 window.goals.objectives	box#3	extra	ref=- zig=86.0,227.5 14.0x14.0
 window.goals.objectives	text:"Have # guests in the park at once"	pos	ref=112.0,240.0 zig=112.0,238.0
-window.goals.objectives	text:"$#"#2	color	ref=#23493a zig=#205644
 window.goals.objectives	box:ColorRect#4	missing	ref=77.0,252.0 3.0x24.0 zig=-
 window.goals.objectives	box#4	extra	ref=- zig=86.0,255.5 14.0x14.0
 window.goals.objectives	text:"Complete a fossil expedition"	pos	ref=112.0,269.0 zig=112.0,266.0
-window.goals.objectives	text:"$#"#3	color	ref=#23493a zig=#205644
 window.goals.objectives	box:PanelContainer	rect	ref=74.0,279.0 560.0x28.0 zig=74.0,277.0 560.0x27.0
 window.goals.objectives	box:ColorRect#5	missing	ref=77.0,281.0 3.0x24.0 zig=-
 window.goals.objectives	box:PanelContainer#2	rect	ref=544.0,281.0 84.0x24.0 zig=544.0,279.0 84.0x24.0
 window.goals.objectives	box#5	extra	ref=- zig=86.0,283.5 14.0x14.0
 window.goals.objectives	text:"Finish a park development project (Engin"	pos	ref=112.0,298.0 zig=112.0,294.0
-window.goals.objectives	text:"$#"#4	color	ref=#23493a zig=#205644
 window.goals.objectives	text:"$#"	pos	ref=551.0,297.0 zig=551.0,295.0
 window.goals.objectives	box:ColorRect#6	missing	ref=77.0,310.0 3.0x24.0 zig=-
 window.goals.objectives	box#6	extra	ref=- zig=86.0,311.5 14.0x14.0
 window.goals.objectives	box:PanelContainer#3	rect	ref=544.0,310.0 84.0x24.0 zig=544.0,307.0 84.0x24.0
 window.goals.objectives	text:"Exhibit # different species"	pos	ref=112.0,327.0 zig=112.0,322.0
-window.goals.objectives	text:"$#"#5	color	ref=#23493a zig=#205644
 window.goals.objectives	text:"$#"#2	pos	ref=551.0,326.0 zig=551.0,323.0
 window.goals.objectives	box:PanelContainer#4	rect	ref=74.0,337.0 560.0x28.0 zig=74.0,333.0 560.0x45.0
 window.goals.objectives	box:ColorRect	alpha	ref=0.000 zig=1.000
@@ -612,7 +596,6 @@ window.goals.objectives	box:ColorRect	rect	ref=77.0,339.0 3.0x24.0 zig=77.0,335.
 window.goals.objectives	box:PanelContainer#5	rect	ref=544.0,339.0 84.0x24.0 zig=544.0,335.0 84.0x24.0
 window.goals.objectives	text:"Reach a park rating of #"	color	ref=#554b3f zig=#6b5139
 window.goals.objectives	text:"Reach a park rating of #"	pos	ref=112.0,356.0 zig=112.0,350.0
-window.goals.objectives	text:"$#"#6	color	ref=#23493a zig=#205644
 window.goals.objectives	text:"$#"#3	pos	ref=551.0,355.0 zig=551.0,351.0
 window.goals.objectives	box#7	extra	ref=- zig=86.0,348.5 14.0x14.0
 window.goals.objectives	box#8	extra	ref=- zig=90.0,352.5 6.0x6.0
@@ -621,7 +604,6 @@ window.goals.objectives	text:"# more reviews"	extra	ref=- zig=20 more reviews
 window.goals.objectives	box:ColorRect#7	missing	ref=77.0,368.0 3.0x24.0 zig=-
 window.goals.objectives	box:PanelContainer	missing	ref=544.0,368.0 84.0x24.0 zig=-
 window.goals.objectives	text:"Have # guests in the park at once"#2	pos	ref=112.0,385.0 zig=112.0,396.0
-window.goals.objectives	text:"$#"#7	color	ref=#23493a zig=#205644
 window.goals.objectives	text:"$#"#4	pos	ref=551.0,384.0 zig=551.0,397.0
 window.goals.objectives	box#10	extra	ref=- zig=544.0,381.0 84.0x24.0
 window.goals.objectives	box#11	extra	ref=- zig=86.0,385.5 14.0x14.0
@@ -630,27 +612,23 @@ window.goals.objectives	box:ColorRect#8	missing	ref=77.0,397.0 3.0x24.0 zig=-
 window.goals.objectives	box:PanelContainer#7	rect	ref=544.0,397.0 84.0x24.0 zig=544.0,409.0 84.0x24.0
 window.goals.objectives	text:"Earn a daily operating profit of $#"	color	ref=#554b3f zig=#2b231d
 window.goals.objectives	text:"Earn a daily operating profit of $#"	pos	ref=112.0,414.0 zig=112.0,424.0
-window.goals.objectives	text:"$#"#8	color	ref=#23493a zig=#205644
 window.goals.objectives	text:"$#"#5	pos	ref=551.0,413.0 zig=551.0,425.0
 window.goals.objectives	box#12	extra	ref=- zig=86.0,413.5 14.0x14.0
 window.goals.objectives	box:ColorRect#9	missing	ref=77.0,426.0 3.0x24.0 zig=-
 window.goals.objectives	box:PanelContainer#8	rect	ref=544.0,426.0 84.0x24.0 zig=544.0,437.0 84.0x24.0
 window.goals.objectives	text:"Reach a park rating of #"#2	color	ref=#554b3f zig=#2b231d
 window.goals.objectives	text:"Reach a park rating of #"#2	pos	ref=112.0,443.0 zig=112.0,452.0
-window.goals.objectives	text:"$#"#9	color	ref=#23493a zig=#205644
 window.goals.objectives	text:"$#"#6	pos	ref=551.0,442.0 zig=551.0,453.0
 window.goals.objectives	box#13	extra	ref=- zig=86.0,441.5 14.0x14.0
 window.goals.objectives	box:PanelContainer#9	rect	ref=74.0,453.0 560.0x28.0 zig=74.0,463.0 560.0x27.0
 window.goals.objectives	box:ColorRect#10	missing	ref=77.0,455.0 3.0x24.0 zig=-
 window.goals.objectives	box:PanelContainer#10	rect	ref=544.0,455.0 84.0x24.0 zig=544.0,465.0 84.0x24.0
 window.goals.objectives	text:"Exhibit # different species"#2	pos	ref=112.0,472.0 zig=112.0,480.0
-window.goals.objectives	text:"$#"#10	color	ref=#23493a zig=#205644
 window.goals.objectives	text:"$#"#7	pos	ref=551.0,471.0 zig=551.0,481.0
 window.goals.objectives	box#14	extra	ref=- zig=86.0,469.5 14.0x14.0
 window.goals.objectives	box:ColorRect#11	missing	ref=77.0,484.0 3.0x24.0 zig=-
 window.goals.objectives	box:PanelContainer#11	rect	ref=544.0,484.0 84.0x24.0 zig=544.0,493.0 84.0x24.0
 window.goals.objectives	text:"Exhibit every species"	pos	ref=112.0,501.0 zig=112.0,508.0
-window.goals.objectives	text:"$#"#11	color	ref=#23493a zig=#205644
 window.goals.objectives	text:"$#"#8	pos	ref=551.0,500.0 zig=551.0,509.0
 window.goals.objectives	box#15	extra	ref=- zig=86.0,497.5 14.0x14.0
 window.goals.objectives	box#16	extra	ref=- zig=40.0,537.0 14.0x14.0
@@ -1031,7 +1009,6 @@ window.awards	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
 window.awards	text:"Rating #"	color	ref=#205644 zig=#2b231d
 window.awards	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.awards	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
-window.awards	text:"Achievements"	color	ref=#1e4a48 zig=#123f3e
 window.awards	text:"Park loaded."	missing	ref=Park loaded. zig=-
 window.awards	box#2	extra	ref=- zig=622.0,106.0 12.0x135.0
 window.awards	button:scroll	extra	ref=- zig=622.0,106.0 12.0x135.0

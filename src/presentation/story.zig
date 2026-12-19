@@ -375,9 +375,13 @@ pub fn goals(c: Canvas, s: *const Sim) !void {
     const w = width(c);
     const story_tab = c.ui.story_ui.tab == .story;
     const report = pg.Report.collect(s);
+    const max_vis = @max(120, @min(440, c.height - 116));
     var measure = Body{ .w = w - 16 };
     if (story_tab) try questRows(&measure, c, s) else try objectiveRows(&measure, s, report);
-    const max_vis = @max(120, @min(440, c.height - 116));
+    if (34 + measure.y > max_vis) {
+        measure = Body{ .w = w - 32 };
+        if (story_tab) try questRows(&measure, c, s) else try objectiveRows(&measure, s, report);
+    }
     const vis = std.math.clamp(34 + measure.y, @min(60, max_vis), max_vis);
     const h = 50 + vis;
     const r = try frame(c, w, h, "Objectives");
