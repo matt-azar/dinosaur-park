@@ -3,22 +3,18 @@
   "goal": "Match frozen Godot 0.3.1 (v0.3.1 / 0ac406c5) for the start menu, title sub-menus, and loading screen while keeping documented 0.4.0 additions, and expand uidiff from 38 to 48 views (loading, 7 title views, dead dinosaur and dead livestock inspectors).",
   "accept": "zig build test-uidiff passes with 48 views (0 unopened, diff=0, fixed=0, stale=0), contact sheets and godot_host.sh --flow-only inspected, tools/run.sh test and tests/run_all.sh -q pass, godot/viewer/wasm32-wasi build, independent graphics review approved",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/ui-title-loading.md",
   "risk": "graphics",
-  "next": "Run remaining verification suite (past_fixes.py, tools/run.sh test, tests/run_all.sh -q, godot_host.sh --flow-only, viewer, wasm), obtain independent graphics review, and finish item-161",
   "checkpoint": {
-    "revision": "6d8f8178b30efcaddd42dc76ff360ccee89911b5",
-    "checks": "48-view uidiff passing (0 unopened, diff=0, known=2352, accepted=45, fixed=0, stale=0, unstable=71) with 10 new contact sheets verified"
+    "revision": "35ef89f2f8c72b3d3be8b0200d7759a2dbc763c6",
+    "checks": "test-uidiff 48 views diff=0 known=2322; past_fixes 6/6; tools/run.sh test 1302/1302; run_all.sh full ENGINE PASS; godot flow PASS; G2a 3000 exact; wasm32 build"
   },
-  "mode": "manual",
-  "owner": "Claude@cloud-xnji7k",
-  "paths": [
-    "tools/uidiff/",
-    "src/integration/uidiff/",
-    "src/integration/ui_diff_test.zig",
-    "tests/fixtures/uidiff/",
-    "docs/handoffs/ui-title-loading.md"
-  ]
+  "review": {
+    "by": "independent subagent reviewer (fresh context, re-recorded 0.3.1 sheets)",
+    "summary": "Approve with fixes: profile-less Load branch, .block matcher pairing, new-island loading label fixed in 43f2a9c2; tab-bar engine-change entry and stock death cause left for Matt/follow-up",
+    "revision": "35ef89f2f8c72b3d3be8b0200d7759a2dbc763c6"
+  },
+  "completed_by": "Claude@cloud-xnji7k"
 }
