@@ -308,6 +308,14 @@ func _exec_op(op: Dictionary, t_sec: float) -> void:
 		_op_probe_grade_brushes()
 	elif kind == "setup_lab":
 		_op_setup_lab()
+	elif kind == "probe_economy":
+		_op_probe_economy()
+	elif kind == "probe_staff_fleet":
+		_op_probe_staff_fleet()
+	elif kind == "probe_rating_cases":
+		_op_probe_rating_cases()
+	elif kind == "probe_research":
+		_op_probe_research()
 	elif kind == "open":
 		Game.closed = not bool(op.get("value", true))
 	elif kind == "price":
@@ -548,3 +556,124 @@ func _op_probe_grade_brushes() -> void:
 		_emit(0.0, "case", "terrain.pond_wet", 1 if map.is_water(c) else 0, "occupant=%s" % names[row])
 		_emit(0.0, "case", "terrain.pond_h", "%.5f" % terrain.cell_height(c), "occupant=%s" % names[row])
 		_emit(0.0, "case", "terrain.pond_near_h", "%.5f" % terrain.cell_height(c + Vector2i(2, 0)), "occupant=%s" % names[row])
+
+
+func _op_probe_economy() -> void:
+	for exc in [0.0, 0.5, 1.0]:
+		for tour in [false, true]:
+			var tf := 1 if tour else 0
+			_emit(0.0, "case", "economy.felt_worth", "%.4f" % Game.felt_worth(exc, tour), "exc=%.1f,tour=%d" % [exc, tf])
+			for paid in [150, 300, 600, 900]:
+				_emit(0.0, "case", "economy.ticket_value", "%.6f" % Game.ticket_value(exc, tour, float(paid)), "exc=%.1f,paid=%d,tour=%d" % [exc, paid, tf])
+	var prev_fee := Game.entrance_fee
+	for fee in [300, 450]:
+		Game.entrance_fee = fee
+		for age in ["Child", "Adult", "Senior"]:
+			_emit(0.0, "case", "economy.ticket_for", Game.ticket_for(age), "age=%s,fee=%d" % [age.to_lower(), fee])
+	Game.entrance_fee = prev_fee
+
+
+func _op_probe_staff_fleet() -> void:
+	var upkeep := Game.alive_dinosaurs() * Game.DINO_UPKEEP
+	var salaries := 0
+	var bld_count := 0
+	for b in Game.buildings:
+		bld_count += 1
+		upkeep += b.daily_upkeep()
+		if Game.staff == null or not Game.staff.pays(b):
+			salaries += int(b.data.get("salaries", 0))
+	var employees := 0
+	if Game.staff != null:
+		salaries += Game.staff.payroll()
+		for k in Game.staff.kinds():
+			employees += Game.staff.employed(k)
+	_emit(0.0, "case", "staff.buildings", bld_count)
+	_emit(0.0, "case", "staff.employees", employees)
+	_emit(0.0, "case", "staff.bill_upkeep", upkeep)
+	_emit(0.0, "case", "staff.bill_salaries", salaries)
+	for kind in ["ranger", "maintenance", "tour", "bus", "helicopter"]:
+		var n := 0
+		if kind == "helicopter":
+			n = Game.medical.helis.size() if Game.medical != null else 0
+		elif Game.staff != null:
+			n = Game.staff.count(kind)
+		_emit(0.0, "case", "vehicles.fleet", n, "kind=%s" % kind)
+	var lines := 0
+	if Game.staff != null and Game.staff.bus != null:
+		lines = Game.staff.bus.lines.size()
+	_emit(0.0, "case", "vehicles.bus_lines", lines)
+
+
+func _make_probe_visitor(exc: float, tour: bool, paid: int, hunger: float, thirst: float, bladder: float, energy: float, dirt: float, soaked: float, crowd: float, saw_dead: bool, no_help: bool, museum: bool, saw_death: bool) -> Visitor:
+	var v := Visitor.new()
+	v.setup(Game.map.entrance_cell, Game.next_visitor_number(), "Adult")
+	Game.entities.add_child(v)
+	v.taste = "learner"
+	v.excitement = exc
+	v.rode_tour = tour
+	if tour:
+		v.amenity = 0.05
+	v.spent["Ticket"] = paid
+	v.time_in_park = 60.0
+	v.dirt = dirt
+	v._soaked = soaked
+	v._saw_dead = saw_dead
+	v._no_help = no_help
+	v._visited_museum = museum
+	if saw_death:
+		v.thoughts["death"] = true
+	var prev_crowd := Game.crowding
+	Game.crowding = crowd
+	GuestDraw.set_f(v._gid, GuestDraw.HUNGER, hunger)
+	GuestDraw.set_f(v._gid, GuestDraw.THIRST, thirst)
+	GuestDraw.set_f(v._gid, GuestDraw.BLADDER, bladder)
+	GuestDraw.set_f(v._gid, GuestDraw.ENERGY, energy)
+	v._update_happiness()
+	Game.crowding = prev_crowd
+	return v
+
+
+func _op_probe_rating_cases() -> void:
+	var specs := [
+		["baseline", 0.0, false, 300, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, false, false, false, false],
+		["happy_dinos", 1.0, true, 300, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, false, false, false, false],
+		["hungry_thirsty", 0.5, false, 300, 0.9, 0.9, 0.0, 1.0, 0.0, 0.0, 0.0, false, false, false, false],
+		["dirty_crowd", 0.5, false, 300, 0.0, 0.0, 0.0, 1.0, 0.8, 0.0, 4.0, false, false, false, false],
+		["storm_soaked", 0.5, false, 300, 0.0, 0.0, 0.0, 1.0, 0.0, 15.0, 0.0, false, false, false, false],
+		["saw_dead", 0.5, false, 300, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, true, false, false, false],
+		["no_help", 0.5, false, 300, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, false, true, false, false],
+		["overpriced", 0.5, false, 900, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, false, false, false, false],
+	]
+	for sp in specs:
+		var v := _make_probe_visitor(sp[1], sp[2], sp[3], sp[4], sp[5], sp[6], sp[7], sp[8], sp[9], sp[10], sp[11], sp[12], sp[13], sp[14])
+		_emit(0.0, "case", "rating.score", "%.6f" % v.happiness, "case=%s" % sp[0])
+		v.queue_free()
+	# Bug #9 probe: visit museum at exc=0.6 (1 species seen -> cap=0.66), then apply watch clamp as visitor.gd:1355 does.
+	var vm := _make_probe_visitor(0.6, false, 300, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, false, false, true, false)
+	vm.thoughts["saw:edmontosaurus"] = true
+	vm.excitement = minf(1.2, vm.excitement + 0.25)
+	var cap := vm.excitement_cap()
+	vm.excitement = minf(cap, vm.excitement + 0.01 * maxf(0.0, 1.0 - vm.excitement / cap))
+	_emit(0.0, "case", "rating.museum_exc", "%.6f" % vm.excitement, "species=1")
+	vm.queue_free()
+	var clinics := 0
+	for b in Game.buildings:
+		if String(b.data.get("kind", "")) == "clinic" and not b.broken:
+			clinics += 1
+	_emit(0.0, "case", "emergencies.clinics", clinics)
+
+
+func _op_probe_research() -> void:
+	for labs in [0, 1, 2, 3, 5, 6]:
+		_emit(0.0, "case", "research.study_rate", "%.4f" % Research.study_rate(labs), "labs=%d" % labs)
+	var sites := Game.DIG_SITES.keys()
+	sites.sort()
+	for site in sites:
+		_emit(0.0, "case", "research.dig_cost", int(Game.DIG_SITES[site]["cost"]), "site=%s" % site)
+	var studies := Game.PALEO.keys()
+	studies.sort()
+	for id in studies:
+		_emit(0.0, "case", "research.study_cost", int(Game.PALEO[id]["cost"]), "id=%s" % id)
+		_emit(0.0, "case", "research.study_days", "%.4f" % float(Game.PALEO[id]["days"]), "id=%s" % id)
+	_emit(0.0, "case", "research.max_teams", Research.MAX_EXPEDITIONS)
+	_emit(0.0, "case", "research.hatch_genome", "%.4f" % Game.HATCH_GENOME)

@@ -1,0 +1,23 @@
+{
+  "id": "payroll_and_fleet",
+  "mechanics": [
+    "staff.payroll",
+    "vehicles.fleet",
+    "vehicles.bus-lines"
+  ],
+  "park": "showcase",
+  "restart_transients": false,
+  "cases": [
+    { "op": "probe_staff_fleet" }
+  ],
+  "seeds": [101],
+  "metrics": [
+    "staff.buildings",
+    "staff.employees",
+    "staff.bill_upkeep",
+    "staff.bill_salaries",
+    "vehicles.fleet",
+    "vehicles.bus_lines"
+  ],
+  "stats": ["exact"]
+}

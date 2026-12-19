@@ -7,6 +7,10 @@ const clock = @import("../clock.zig");
 const commands = @import("../../game/simulation/command.zig");
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const economy = @import("../../game/economy/economy.zig");
+const payroll = @import("../../game/economy/economy_payroll.zig");
+const research = @import("../../game/research/research.zig");
+const mood = @import("../../game/visitors/visitor_mood.zig");
+const feedback = @import("../../game/visitors/visitor_feedback.zig");
 const reserve = @import("../../game/survival/reserve.zig");
 const edit = @import("../../world/edit.zig");
 const sculpt = @import("../../world/edit_sculpt.zig");
@@ -136,7 +140,7 @@ fn sampleMetrics(s: *const Simulation, out: *Writer, metrics: []const std.json.V
         } else if (std.mem.eql(u8, name, "reserve.kills")) {
             try emit(out, t_sec, "sample", name, c.kills, "");
         } else if (std.mem.eql(u8, name, "park.rating")) {
-            try emit(out, t_sec, "sample", name, s.visits.rating() orelse 0.0, "");
+            try emit(out, t_sec, "sample", name, (s.visits.rating() orelse 0.0) * 5.0, "");
         } else if (std.mem.eql(u8, name, "park.fin_tickets")) {
             try emit(out, t_sec, "sample", name, if (s.economy) |e| e.today.get(.tickets) else 0, "");
         } else if (std.mem.eql(u8, name, "park.fin_food")) {
@@ -371,12 +375,174 @@ fn opProbeGradeBrushes(s: *Simulation, out: *Writer) !void {
     }
 }
 
+fn opProbeEconomy(s: *Simulation, out: *Writer) !void {
+    const data = s.catalog.?.data();
+    const fair = data.settings.fee_anchor;
+    for ([_]f64{ 0.0, 0.5, 1.0 }) |exc| {
+        for ([_]bool{ false, true }) |tour| {
+            const tf: u8 = if (tour) 1 else 0;
+            var fbuf: [64]u8 = undefined;
+            const wf = try std.fmt.bufPrint(&fbuf, "exc={d:.1},tour={d}", .{ exc, tf });
+            const base = mood.Ticket.value(fair, exc, tour, fair);
+            try emit(out, 0, "case", "economy.felt_worth", base.worth, wf);
+            for ([_]u32{ 150, 300, 600, 900 }) |paid| {
+                const tv = mood.Ticket.value(fair, exc, tour, @floatFromInt(paid));
+                const net = tv.bonus - tv.penalty;
+                var vbuf: [64]u8 = undefined;
+                const vf = try std.fmt.bufPrint(&vbuf, "exc={d:.1},paid={d},tour={d}", .{ exc, paid, tf });
+                try out.print("0.0000\tcase\teconomy.ticket_value\t{d:.6}\t{s}\n", .{ net, vf });
+            }
+        }
+    }
+    const prev_fee = s.economy.?.prices.fee;
+    for ([_]u32{ 300, 450 }) |fee| {
+        s.economy.?.prices.fee = fee;
+        inline for (.{ .child, .adult, .senior }) |age| {
+            var abuf: [48]u8 = undefined;
+            const af = try std.fmt.bufPrint(&abuf, "age={s},fee={d}", .{ @tagName(age), fee });
+            try emit(out, 0, "case", "economy.ticket_for", s.economy.?.prices.ticket(age), af);
+        }
+    }
+    s.economy.?.prices.fee = prev_fee;
+}
+
+fn opProbeStaffFleet(s: *Simulation, out: *Writer) !void {
+    if (s.ops.actors.items.len == 0) try s.step();
+    const data = s.catalog.?.data();
+    var alive_dinos: usize = 0;
+    if (s.population) |*p| {
+        const k = p.herd.kernel;
+        for (k.d_live, 0..) |live, i| {
+            if (live != 0 and !k.dinoRow(i).has(park.spatial.DEAD | park.spatial.GONE)) alive_dinos += 1;
+        }
+    }
+    var occupied_rooms: usize = 0;
+    for (s.visits.parties.items) |*p| {
+        if (p.lodging != 0) occupied_rooms += 1;
+    }
+    const bill = payroll.estimateWith(data, s.buildings.rows.items, s.time.tick, alive_dinos, occupied_rooms, s.ops.vacancies);
+    try emit(out, 0, "case", "staff.buildings", s.buildings.rows.items.len, "");
+    try emit(out, 0, "case", "staff.employees", bill.employees, "");
+    try emit(out, 0, "case", "staff.bill_upkeep", bill.upkeep, "");
+    try emit(out, 0, "case", "staff.bill_salaries", bill.salaries, "");
+    var ranger: u32 = 0;
+    var maintenance: u32 = 0;
+    var tour: u32 = 0;
+    var bus: u32 = 0;
+    var helicopter: u32 = 0;
+    for (s.ops.actors.items) |a| {
+        switch (a.duty.post.role) {
+            .ranger => ranger += 1,
+            .maintenance => maintenance += 1,
+            .tour => tour += 1,
+            .bus => bus += 1,
+            .helicopter => helicopter += 1,
+            else => {},
+        }
+    }
+    try emit(out, 0, "case", "vehicles.fleet", ranger, "kind=ranger");
+    try emit(out, 0, "case", "vehicles.fleet", maintenance, "kind=maintenance");
+    try emit(out, 0, "case", "vehicles.fleet", tour, "kind=tour");
+    try emit(out, 0, "case", "vehicles.fleet", bus, "kind=bus");
+    try emit(out, 0, "case", "vehicles.fleet", helicopter, "kind=helicopter");
+    try emit(out, 0, "case", "vehicles.bus_lines", s.network.lines.len, "");
+}
+
+fn opProbeRatingCases(s: *Simulation, out: *Writer) !void {
+    const data = s.catalog.?.data();
+    const fair = data.settings.fee_anchor;
+    const Case = struct {
+        label: []const u8,
+        exc: f64,
+        tour: bool = false,
+        paid: u32 = 300,
+        hunger: f64 = 0,
+        thirst: f64 = 0,
+        bladder: f64 = 0,
+        energy: f64 = 1,
+        litter: f64 = 0,
+        soaked: f64 = 0,
+        crowding: f64 = 0,
+        saw_dead: bool = false,
+        no_help: bool = false,
+    };
+    const cases = [_]Case{
+        .{ .label = "baseline", .exc = 0.0 },
+        .{ .label = "happy_dinos", .exc = 1.0, .tour = true },
+        .{ .label = "hungry_thirsty", .exc = 0.5, .hunger = 0.9, .thirst = 0.9 },
+        .{ .label = "dirty_crowd", .exc = 0.5, .litter = 0.8, .crowding = 4.0 },
+        .{ .label = "storm_soaked", .exc = 0.5, .soaked = 15.0 },
+        .{ .label = "saw_dead", .exc = 0.5, .saw_dead = true },
+        .{ .label = "no_help", .exc = 0.5, .no_help = true },
+        .{ .label = "overpriced", .exc = 0.5, .paid = 900 },
+    };
+    for (cases) |c| {
+        var m = mood.Mood{ .excitement = c.exc };
+        if (c.tour) m.service(.tour);
+        var mem = feedback.Memory{};
+        if (c.saw_dead) mem.record(.dead_dino);
+        if (c.no_help) mem.record(.no_help);
+        const score = m.rate(.{
+            .hunger = c.hunger,
+            .thirst = c.thirst,
+            .bladder = c.bladder,
+            .energy = c.energy,
+            .paid = c.paid,
+            .fair = fair,
+            .elapsed_s = 60.0,
+            .crowding = c.crowding,
+            .litter = c.litter,
+            .soaked = c.soaked,
+            .taste = .learner,
+            .memory = mem,
+        });
+        var fbuf: [48]u8 = undefined;
+        const fields = try std.fmt.bufPrint(&fbuf, "case={s}", .{c.label});
+        try out.print("0.0000\tcase\trating.score\t{d:.6}\t{s}\n", .{ score, fields });
+    }
+    var m_mus = mood.Mood{ .excitement = 0.6 };
+    m_mus.service(.museum);
+    m_mus.watch(0.01, 1);
+    try out.print("0.0000\tcase\trating.museum_exc\t{d:.6}\tspecies=1\n", .{m_mus.excitement});
+    var clinics: u32 = 0;
+    for (s.buildings.rows.items) |row| {
+        if (row.definition(data).kind == .clinic and !row.broken and row.ready <= s.time.tick) clinics += 1;
+    }
+    try emit(out, 0, "case", "emergencies.clinics", clinics, "");
+}
+
+fn opProbeResearch(s: *Simulation, out: *Writer) !void {
+    const data = s.catalog.?.data();
+    for ([_]usize{ 0, 1, 2, 3, 5, 6 }) |labs| {
+        var fbuf: [24]u8 = undefined;
+        const fields = try std.fmt.bufPrint(&fbuf, "labs={d}", .{labs});
+        try emit(out, 0, "case", "research.study_rate", research.studyRate(labs), fields);
+    }
+    for (data.dig_sites) |site| {
+        var fbuf: [64]u8 = undefined;
+        const fields = try std.fmt.bufPrint(&fbuf, "site={s}", .{site.id});
+        try emit(out, 0, "case", "research.dig_cost", site.cost, fields);
+    }
+    for (data.paleo) |study| {
+        var fbuf: [64]u8 = undefined;
+        const fields = try std.fmt.bufPrint(&fbuf, "id={s}", .{study.id});
+        try emit(out, 0, "case", "research.study_cost", study.cost, fields);
+        try emit(out, 0, "case", "research.study_days", study.days, fields);
+    }
+    try emit(out, 0, "case", "research.max_teams", @import("content").rules.max_expeditions, "");
+    try emit(out, 0, "case", "research.hatch_genome", data.settings.hatch_genome, "");
+}
+
 fn execOp(s: *Simulation, value: std.json.Value, out: *Writer, t_sec: f64, lw: *LitterWatch) !void {
     const obj = value.object;
     const op_name = (obj.get("op") orelse return error.MissingOp).string;
     if (std.mem.eql(u8, op_name, "place_litter")) return opPlaceLitter(s, obj, out, t_sec, lw);
     if (std.mem.eql(u8, op_name, "stage_partial_meal")) return opStagePartialMeal(s, out, t_sec);
     if (std.mem.eql(u8, op_name, "probe_grade_brushes")) return opProbeGradeBrushes(s, out);
+    if (std.mem.eql(u8, op_name, "probe_economy")) return opProbeEconomy(s, out);
+    if (std.mem.eql(u8, op_name, "probe_staff_fleet")) return opProbeStaffFleet(s, out);
+    if (std.mem.eql(u8, op_name, "probe_rating_cases")) return opProbeRatingCases(s, out);
+    if (std.mem.eql(u8, op_name, "probe_research")) return opProbeResearch(s, out);
     if (std.mem.eql(u8, op_name, "open")) {
         const val = if (obj.get("value")) |v| v.bool else true;
         s.submit(.{ .open = val }) catch |err| if (err != error.NoChange) return err;

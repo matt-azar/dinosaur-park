@@ -1,0 +1,23 @@
+{
+  "id": "paleontology_lab",
+  "mechanics": [
+    "research.study-rate",
+    "research.dig-sites",
+    "research.paleo-studies"
+  ],
+  "park": "lab",
+  "restart_transients": false,
+  "cases": [
+    { "op": "probe_research" }
+  ],
+  "seeds": [101],
+  "metrics": [
+    "research.study_rate",
+    "research.dig_cost",
+    "research.study_cost",
+    "research.study_days",
+    "research.max_teams",
+    "research.hatch_genome"
+  ],
+  "stats": ["exact"]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "rating_and_clinics",
+  "mechanics": [
+    "guests.happiness-sum",
+    "guests.museum-excitement",
+    "emergencies.clinic-count"
+  ],
+  "park": "showcase",
+  "restart_transients": false,
+  "cases": [
+    { "op": "probe_rating_cases" }
+  ],
+  "seeds": [101],
+  "metrics": [
+    "rating.score",
+    "rating.museum_exc",
+    "emergencies.clinics"
+  ],
+  "stats": ["exact"]
+}

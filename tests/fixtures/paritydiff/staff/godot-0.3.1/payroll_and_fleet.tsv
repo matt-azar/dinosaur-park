@@ -1,0 +1,11 @@
+seed	kind	name	stat	value	fields
+101	case	staff.bill_salaries	exact	8030	
+101	case	staff.bill_upkeep	exact	43880	
+101	case	staff.buildings	exact	161	
+101	case	staff.employees	exact	39	
+101	case	vehicles.bus_lines	exact	1	
+101	case	vehicles.fleet	exact	1	kind=helicopter
+101	case	vehicles.fleet	exact	1	kind=tour
+101	case	vehicles.fleet	exact	2	kind=bus
+101	case	vehicles.fleet	exact	2	kind=maintenance
+101	case	vehicles.fleet	exact	4	kind=ranger

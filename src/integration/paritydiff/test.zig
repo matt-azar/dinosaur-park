@@ -285,6 +285,34 @@ test "parity diff deterministic scenarios match 0.3.1 fixtures" {
             .ref_path = "tests/fixtures/paritydiff/terrain/godot-0.3.1/grade_brushes.tsv",
             .stats = &.{"exact"},
         },
+        .{
+            .id = "economy/ticket_pricing",
+            .save_path = "tests/fixtures/paritydiff/parks/starter.save",
+            .scenario_path = "tests/fixtures/paritydiff/economy/scenarios/ticket_pricing.json",
+            .ref_path = "tests/fixtures/paritydiff/economy/godot-0.3.1/ticket_pricing.tsv",
+            .stats = &.{"exact"},
+        },
+        .{
+            .id = "staff/payroll_and_fleet",
+            .save_path = "tests/fixtures/paritydiff/parks/showcase.save",
+            .scenario_path = "tests/fixtures/paritydiff/staff/scenarios/payroll_and_fleet.json",
+            .ref_path = "tests/fixtures/paritydiff/staff/godot-0.3.1/payroll_and_fleet.tsv",
+            .stats = &.{"exact"},
+        },
+        .{
+            .id = "emergencies/rating_and_clinics",
+            .save_path = "tests/fixtures/paritydiff/parks/showcase.save",
+            .scenario_path = "tests/fixtures/paritydiff/emergencies/scenarios/rating_and_clinics.json",
+            .ref_path = "tests/fixtures/paritydiff/emergencies/godot-0.3.1/rating_and_clinics.tsv",
+            .stats = &.{"exact"},
+        },
+        .{
+            .id = "research/paleontology_lab",
+            .save_path = "tests/fixtures/paritydiff/parks/lab.save",
+            .scenario_path = "tests/fixtures/paritydiff/research/scenarios/paleontology_lab.json",
+            .ref_path = "tests/fixtures/paritydiff/research/godot-0.3.1/paleontology_lab.tsv",
+            .stats = &.{"exact"},
+        },
     };
 
     defer park.world.shutdown();

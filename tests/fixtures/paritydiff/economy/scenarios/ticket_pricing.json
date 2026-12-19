@@ -1,0 +1,19 @@
+{
+  "id": "ticket_pricing",
+  "mechanics": [
+    "economy.ticket-value",
+    "economy.concessions"
+  ],
+  "park": "starter",
+  "restart_transients": false,
+  "cases": [
+    { "op": "probe_economy" }
+  ],
+  "seeds": [101],
+  "metrics": [
+    "economy.felt_worth",
+    "economy.ticket_value",
+    "economy.ticket_for"
+  ],
+  "stats": ["exact"]
+}
