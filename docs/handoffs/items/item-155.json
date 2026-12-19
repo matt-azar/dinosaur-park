@@ -3,24 +3,10 @@
   "goal": "Build the shared 0.3.1 vs Zig paritydiff harness (PD-1 and PD-2), reconcile behavior-diff catalogs into mechanics.tsv, run A/A calibration and the 3 historical revert checks, and run the PD-3 constants and tables sweep",
   "accept": "tools/paritydiff/ records 0.3.1 and Zig on converted showcase/starter/reserve/lab start parks, 16-seed A/A calibration classifies noisy metrics, reverting a987c702/5d90bf00/b13398d7 each flags DIFF, PD-3 static sweep covers static constants and tables, and zig build test-paritydiff + tests/run_all.sh -q pass",
   "rank": 13,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/paritydiff-wave0.md",
-  "mode": "manual",
-  "owner": "Antigravity@cloud-6984",
-  "paths": [
-    "build.zig",
-    "src/main.zig",
-    "src/unit.zig",
-    "src/integration/paritydiff/",
-    "tools/paritydiff/",
-    "tools/standalone/release.py",
-    "tools/standalone/test_release.py",
-    "tests/fixtures/paritydiff/",
-    "docs/handoffs/parity-program.md",
-    "docs/handoffs/behavior-diff.md"
-  ],
-  "next": "Run 3 revert proofs, 16-seed A/A calibration, and 8-seed Showcase/Reserve baselines",
+  "next": "Finish seeds 109..116 of showcase_trace A/A, reserve_trace A/A, and 8-seed showcase/reserve baselines",
   "checkpoint": {
     "revision": "3d6a0a0828ce4b7d0b938bb79ffa51147b6eeb09",
     "checks": "test-paritydiff 51/51 pass, static_sweep 506 checks (501 match, 5 known), test_release 2/2, test_paritydiff 5/5"

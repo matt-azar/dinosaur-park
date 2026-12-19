@@ -3,8 +3,22 @@
   "goal": "Matt (2026-12-18): the Zig interface looks close to 0.3.1 but many details are slightly off and agents kept missing them. Record every element of each window and HUD view from 0.3.1's Godot UI and from the Zig UI on the same park and window size, diff them as numbers, make review pages for Matt, and run the comparison in zig build test (plan: docs/handoffs/godot-return.md, Interface comparison).",
   "accept": "zig build test-uidiff passes with every difference either fixed, in known.tsv or in accepted.tsv; the tool flags the past interface fixes from dev's history when run on their parent revisions; review pages for Matt in project files ui-diff/",
   "rank": 12,
-  "state": "open",
+  "state": "claimed",
   "needs": [],
   "handoff": "docs/handoffs/ui-diff.md",
-  "next": "Record 0.3.1 on --showcase for all 38 views, then build the diff in ui_diff_test.zig (docs/handoffs/ui-diff.md, Left 1-5)"
+  "next": "Record 0.3.1 on --showcase for all 38 views, then build the diff in ui_diff_test.zig (docs/handoffs/ui-diff.md, Left 1-5)",
+  "mode": "manual",
+  "owner": "Antigravity@cloud-6984",
+  "paths": [
+    "build.zig",
+    "src/integration/ui_diff_test.zig",
+    "src/integration/ui_record.zig",
+    "src/integration/uidiff/",
+    "tools/uidiff/",
+    "tools/standalone/release.py",
+    "tools/standalone/test_release.py",
+    "tests/fixtures/uidiff/",
+    "docs/handoffs/ui-diff.md",
+    "docs/handoffs/ui-diff-past-fixes.md"
+  ]
 }
