@@ -184,15 +184,17 @@ func _process(delta: float) -> void:
 		var now_us := Time.get_ticks_usec()
 		var wall := (now_us - bench_last_us) / 1000000.0 if bench_last_us > 0 else delta
 		bench_last_us = now_us
-		bench_elapsed += wall
-		if bench_elapsed <= bench_warmup:
+		if frames <= 2:
+			bench_startup_max_ms = maxf(bench_startup_max_ms, wall * 1000.0)
+		elif bench_elapsed < bench_warmup or frames < 30:
+			bench_elapsed += wall
 			bench_startup_max_ms = maxf(bench_startup_max_ms, wall * 1000.0)
 		else:
 			bench.append(wall)
 			var total := 0.0
 			for d in bench:
 				total += d
-			if total >= float(args.benchmark):
+			if total >= float(args.benchmark) and bench.size() >= 10:
 				_report_benchmark()
 	stats_time += delta
 	if stats_time >= 2.0 and args.has("verbose"):
