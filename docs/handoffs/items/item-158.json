@@ -18,5 +18,10 @@
     "tools/godot.sh",
     "tests/godot_host.sh"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Port shader_warm.gd (M4.3) and benchmark.gd (M4.4)",
+  "checkpoint": {
+    "revision": "73fba2ad9e82c7108eb23d0fa93e3850c83d1af4",
+    "checks": "M4.2 presets, clutter culling, and far-zoom fixed ranges verified (M3_CHECK PASS)"
+  }
 }
