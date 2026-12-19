@@ -1,0 +1,68 @@
+view	element	field	note
+window.park	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.park	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.dinosaurs	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.dinosaurs	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.paleontology.species	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.paleontology.species	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.paleontology.studies	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.paleontology.studies	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.paleontology.digs	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.paleontology.digs	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.paleontology.advice	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.paleontology.advice	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.engineering	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.engineering	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.finances	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.finances	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.feedback	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.feedback	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.goals.objectives	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.goals.objectives	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.goals.story	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.goals.story	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.journal	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.journal	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.notices	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.notices	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.staff	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.staff	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.manager	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.manager	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.marketing	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.marketing	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+window.awards	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+window.awards	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+menu.game	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+menu.game	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+menu.graphics	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+menu.graphics	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+menu.interface	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+menu.interface	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+menu.sound	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+menu.sound	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+menu.controls	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+menu.controls	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+menu.sandbox	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+menu.sandbox	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+menu.achievements	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+menu.achievements	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+build.terrain	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+build.terrain	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+build.paths	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+build.paths	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+build.roads	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+build.roads	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+build.amenities	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+build.amenities	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+build.attractions	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+build.attractions	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+build.operations	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+build.operations	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+build.staff	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing
+build.bulldoze	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing
+inspect.dinosaur	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing
+inspect.guest	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing
+inspect.building	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing
+inspect.fence	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing
+inspect.stock	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing

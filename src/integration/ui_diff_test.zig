@@ -121,6 +121,7 @@ pub fn drawInterface(scene: *Scene) !void {
     scene.updateAwards();
     if (scene.ui.modal(scene.world)) scene.overlay = true;
     scene.mesh.clear();
+    scene.ui.range.update(scene.world, &scene.orbit);
     const info = scene.hudInfo();
     try hud.render(&scene.ui, &scene.mesh, scene.width, scene.height, info, scene.world, scene.orbit, if (scene.tools) |*tools| tools else null);
 }
@@ -181,32 +182,110 @@ pub fn enter(scene: *Scene, name: Text) !bool {
     if (eq(u8, group, "inspect")) {
         if (eq(u8, what, "dinosaur")) {
             const reg = &w.population.?.registry;
-            var i: usize = 0;
-            while (i < 4096) : (i += 1) if (reg.handle(.dinosaur, i) != null) break;
-            if (i == 4096) return false;
-            try act(scene, .{ .animal = i });
+            const k = w.population.?.herd.kernel;
+            var best_slot: ?usize = null;
+            var best_num: u32 = std.math.maxInt(u32);
+            for (0..reg.slots(.dinosaur)) |i| {
+                if (reg.handle(.dinosaur, i) == null) continue;
+                const d = k.dinoRow(i);
+                if (d.has(park.spatial.DEAD | park.spatial.GONE)) continue;
+                const num: u32 = @intFromFloat(d.number);
+                if (num < best_num) {
+                    best_num = num;
+                    best_slot = i;
+                }
+            }
+            const slot = best_slot orelse return false;
+            try act(scene, .{ .animal = slot });
             return scene.orbit.follow != null;
         }
         if (eq(u8, what, "building")) {
             const data = w.catalog.?.data();
-            for (w.buildings.rows.items) |row| if (eq(u8, data.buildings[row.kind].id, "restaurant")) {
-                ui.inspected = row.id;
-                ui.inspected_fence = null;
-                ui.scroll = 0;
-                ui.panel = .inspection;
-                try frames(scene, 2);
-                return true;
-            };
-            return false;
+            var best_id: ?u32 = null;
+            var best_key: u32 = std.math.maxInt(u32);
+            for (w.buildings.rows.items) |row| {
+                if (!eq(u8, data.buildings[row.kind].id, "restaurant") or row.broken) continue;
+                const key: u32 = @as(u32, row.site.z) * 10000 + row.site.x;
+                if (key < best_key) {
+                    best_key = key;
+                    best_id = row.id;
+                }
+            }
+            const id = best_id orelse return false;
+            ui.inspected = id;
+            ui.inspected_fence = null;
+            ui.scroll = 0;
+            ui.panel = .inspection;
+            try frames(scene, 2);
+            return true;
         }
         if (eq(u8, what, "guest")) {
-            _ = try scene.keyboard(sdl.SDLK_G);
-            if (scene.inspector) |*panel| {
-                panel.nextGuest(w.visits.parties.items);
-                ui.guests.page = .guest;
+            const reg = &w.population.?.registry;
+            var best_party: u32 = std.math.maxInt(u32);
+            var best_handle: ?@import("../game/simulation/entities.zig").Handle = null;
+            for (w.visits.parties.items) |party| {
+                if (party.id >= best_party) continue;
+                for (party.members[0..party.size]) |member| {
+                    const e = reg.get(member.handle) orelse continue;
+                    if (!e.visible or e.vehicle != null) continue;
+                    best_party = party.id;
+                    best_handle = member.handle;
+                    break;
+                }
             }
+            const h = best_handle orelse return false;
+            scene.inspector = @import("../presentation/visits.zig").Inspector.init(&scene.orbit);
+            ui.guests.page = .guest;
+            ui.scroll = 0;
+            scene.inspector.?.in_place = true;
+            scene.inspector.?.party_id = best_party;
+            scene.inspector.?.handle = h;
             try frames(scene, 2);
             return scene.inspector != null;
+        }
+        if (eq(u8, what, "fence")) {
+            const planes = @import("../game/staff/operation_fence.zig").Planes.read(w.input.map);
+            for (0..planes.len) |idx| {
+                if (planes.health(idx) <= 0) continue;
+                const edge = @import("../world/edit_fence.zig").Edge{
+                    .axis = .x,
+                    .x = idx % planes.n,
+                    .z = idx / planes.n,
+                };
+                ui.inspected = null;
+                ui.inspected_fence = @intCast(edge.id());
+                ui.panel = .inspection;
+                ui.scroll = 0;
+                try frames(scene, 2);
+                return ui.inspected_fence != null;
+            }
+            return false;
+        }
+        if (eq(u8, what, "stock")) {
+            const k = w.population.?.herd.kernel;
+            var best_goat: ?u32 = null;
+            var best_goat_num: u32 = std.math.maxInt(u32);
+            var best_any: ?u32 = null;
+            var best_any_num: u32 = std.math.maxInt(u32);
+            for (k.s_live, 0..) |live, i| {
+                if (live == 0) continue;
+                const a = k.stockRow(i);
+                if (a.has(park.animals.SF.SF_DEAD | park.animals.SF.SF_GONE) or a.number <= 0) continue;
+                const num: u32 = @intFromFloat(a.number);
+                if (a.kind == park.spatial.GOAT and num < best_goat_num) {
+                    best_goat_num = num;
+                    best_goat = num;
+                }
+                if (num < best_any_num) {
+                    best_any_num = num;
+                    best_any = num;
+                }
+            }
+            const chosen = best_goat orelse best_any orelse return false;
+            scene.orbit.follow = null;
+            ui.range.tracking = chosen;
+            try frames(scene, 2);
+            return ui.range.tracking != null;
         }
         return false;
     }
@@ -214,13 +293,30 @@ pub fn enter(scene: *Scene, name: Text) !bool {
 }
 
 test "interface diff: every element of every view against 0.3.1" {
+    _ = @import("uidiff/match.zig");
+    const match = @import("uidiff/match.zig");
+    const raster = @import("uidiff/raster.zig");
     const alloc = t.allocator;
     var arena_state = std.heap.ArenaAllocator.init(alloc);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
+    const cwd = std.Io.Dir.cwd();
+    const shots_dir: ?[]const u8 = if (cwd.readFileAlloc(t.io, ".zig-cache/uidiff/want-shots", arena, .limited(4096))) |raw| blk: {
+        const s = std.mem.trim(u8, raw, " \r\n\t");
+        break :blk if (s.len > 0) s else ".zig-cache/uidiff/zig-shots";
+    } else |_| null;
+
     var world = try World.init();
     defer world.deinit();
+
+    var atlas: ?raster.Atlas = null;
+    defer if (atlas) |*at| at.deinit(alloc);
+    if (shots_dir != null) {
+        atlas = try raster.Atlas.init(alloc);
+        try atlas.?.uploadMap(alloc, &park.world.get().map);
+    }
+
     var out: std.Io.Writer.Allocating = .init(arena);
     var rec = Recorder{ .arena = arena };
     var failed: usize = 0;
@@ -246,8 +342,53 @@ test "interface diff: every element of every view against 0.3.1" {
         try drawInterface(&scene);
         rec.stop();
         try rec.write(&out.writer, name, scene.ui.scale);
+        if (shots_dir) |dir| {
+            try raster.writeShot(alloc, t.io, dir, name, &atlas.?, scene.mesh.vertices.items, width, height);
+        }
     }
-    std.Io.Dir.cwd().createDirPath(t.io, ".zig-cache/uidiff") catch {};
-    try std.Io.Dir.cwd().writeFile(t.io, .{ .sub_path = ".zig-cache/uidiff/zig.jsonl", .data = out.written() });
-    std.debug.print("UIDIFF {d} views, {d} could not be opened (.zig-cache/uidiff/zig.jsonl)\n", .{ views.len, failed });
+    cwd.createDirPath(t.io, ".zig-cache/uidiff") catch {};
+    try cwd.writeFile(t.io, .{ .sub_path = ".zig-cache/uidiff/zig.jsonl", .data = out.written() });
+
+    const ref_bytes = cwd.readFileAlloc(t.io, "tests/fixtures/uidiff/godot-0.3.1.jsonl", arena, .limited(32 * 1024 * 1024)) catch {
+        std.debug.print("UIDIFF {d} views, {d} could not be opened (.zig-cache/uidiff/zig.jsonl); no godot-0.3.1.jsonl yet\n", .{ views.len, failed });
+        return error.MissingReferenceFixture;
+    };
+    const known_bytes = cwd.readFileAlloc(t.io, "tests/fixtures/uidiff/known.tsv", arena, .limited(8 * 1024 * 1024)) catch "";
+    const accepted_bytes = cwd.readFileAlloc(t.io, "tests/fixtures/uidiff/accepted.tsv", arena, .limited(8 * 1024 * 1024)) catch "";
+    const unstable_bytes = cwd.readFileAlloc(t.io, "tests/fixtures/uidiff/unstable.tsv", arena, .limited(8 * 1024 * 1024)) catch "";
+
+    const ref_by_view = try match.parseJsonl(arena, ref_bytes);
+    const zig_by_view = try match.parseJsonl(arena, out.written());
+    const known = try match.loadTsvList(arena, known_bytes);
+    const accepted = try match.loadTsvList(arena, accepted_bytes);
+    const unstable = try match.loadTsvList(arena, unstable_bytes);
+
+    var recorded_views = std.StringHashMap(void).init(arena);
+    var all_findings: std.ArrayList(match.Finding) = .empty;
+    for (views) |name| {
+        const rv = if (ref_by_view.get(name)) |l| l.items else &.{};
+        const zv = if (zig_by_view.get(name)) |l| l.items else &.{};
+        if (rv.len > 0 or zv.len > 0) try recorded_views.put(name, {});
+        const view_findings = try match.diffView(arena, name, rv, zv);
+        try all_findings.appendSlice(arena, view_findings);
+    }
+    const applied = try match.applyLists(arena, &recorded_views, all_findings.items, known.items, accepted.items, unstable.items);
+    var rep_out: std.Io.Writer.Allocating = .init(arena);
+    try match.writeReportJsonl(&rep_out.writer, applied.findings);
+    try cwd.writeFile(t.io, .{ .sub_path = ".zig-cache/uidiff/report.jsonl", .data = rep_out.written() });
+
+    std.debug.print("UIDIFF {d} views ({d} unopened): diff={d} known={d} accepted={d} fixed={d} stale={d} unstable={d}\n", .{
+        views.len, failed, applied.diff_count, applied.known_count, applied.accepted_count, applied.fixed_count, applied.stale_count, applied.unstable_count,
+    });
+    var shown: usize = 0;
+    for (applied.findings) |f| {
+        if (f.status == .diff or f.status == .fixed or f.status == .stale) {
+            if (shown < 40) {
+                std.debug.print("  {s} {s} {s} {s}: ref={s} zig={s}\n", .{ @tagName(f.status), f.view, f.element, f.field, f.ref_val, f.zig_val });
+                shown += 1;
+            }
+        }
+    }
+    try t.expectEqual(@as(usize, 0), failed);
+    try t.expectEqual(@as(usize, 0), applied.diff_count + applied.fixed_count + applied.stale_count);
 }

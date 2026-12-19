@@ -13,7 +13,8 @@ class SourceSelectionTest(unittest.TestCase):
                      "tools/standalone/art/hud.py", "src/viewer/pinball.svg",
                      "src/ui/clay/layout.c", "src/ui/clay/clay.h", "src/ui/clay/LICENSE",
                      "assets/standalone/icons/atlas.json", "assets/fonts/sourcesans3/SourceSans3.ttf",
-                     "tests/fixtures/paritydiff/mechanics.tsv", "tests/fixtures/paritydiff/parks/showcase.save"):
+                     "tests/fixtures/paritydiff/mechanics.tsv", "tests/fixtures/paritydiff/parks/showcase.save",
+                     "tests/fixtures/uidiff/godot-0.3.1.jsonl"):
             with self.subTest(name=name):
                 self.assertTrue(any(PurePosixPath(name).is_relative_to(p) for p in release.PREFIXES))
                 self.assertTrue(release.source_file(name))

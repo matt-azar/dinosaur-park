@@ -59,8 +59,6 @@ func _run() -> void:
 	rig = main.rig
 	bt = main.build_tool
 	hud = main.hud
-	Game.research.unlock_all()
-	Game.money = 10_000_000
 	shots = String(main._args.get("uidiff-shots", ""))
 	# Only the interface: the world is not drawn, and pictures show it over flat gray.
 	get_viewport().disable_3d = true
@@ -159,26 +157,52 @@ func _enter(view: String) -> bool:
 func _pick(kind: String) -> Object:
 	match kind:
 		"dinosaur":
+			var best: Dinosaur = null
+			var best_num := 1 << 30
 			for d in Game.dinosaurs:
-				if is_instance_valid(d) and not d.dead:
-					return d
+				if is_instance_valid(d) and not d.dead and int(d.number) < best_num:
+					best_num = int(d.number)
+					best = d
+			return best
 		"guest":
+			var best: Visitor = null
+			var best_num := 1 << 30
 			for v in Game.visitors:
-				if is_instance_valid(v):
-					return v
+				if is_instance_valid(v) and not v.hidden and int(v._n) < best_num:
+					best_num = int(v._n)
+					best = v
+			return best
 		"building":
+			var best: Building = null
+			var best_key := 1 << 30
 			for b in Game.buildings:
-				if is_instance_valid(b) and b.type == "restaurant":
-					return b
+				if is_instance_valid(b) and b.type == "restaurant" and not b.broken:
+					var key := b.origin.y * 10000 + b.origin.x
+					if key < best_key:
+						best_key = key
+						best = b
+			return best
 		"fence":
 			var m: ParkMap = Game.map
 			for i in m.fence_h.size():
 				if m.fence_h[i] > 0.0:
 					return FencePart.new(Vector3i(i % m.n, i / m.n, 0))
 		"stock":
+			var best_goat: Stock = null
+			var best_goat_num := 1 << 30
+			var best_any: Stock = null
+			var best_any_num := 1 << 30
 			for a in Game.livestock.animals:
-				if is_instance_valid(a):
-					return a
+				if not is_instance_valid(a) or a.dead:
+					continue
+				var num := int(a.number)
+				if a.kind == "goat" and num < best_goat_num:
+					best_goat_num = num
+					best_goat = a
+				if num < best_any_num:
+					best_any_num = num
+					best_any = a
+			return best_goat if best_goat != null else best_any
 	return null
 
 

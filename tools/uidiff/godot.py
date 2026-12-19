@@ -104,7 +104,7 @@ def main() -> None:
         raise SystemExit(f"Expected 0.3.1 ({keys.REFERENCE_COMMIT[:8]}) at {reference}, found {head[:8] or 'no checkout'}")
     if not (reference / ".godot/global_script_class_cache.cfg").is_file():
         raise SystemExit("Import the 0.3.1 project first (its tools/setup.sh)")
-    rows = record(reference, keys.RUNS["park"], args.view, args.shots, args.timeout)
+    rows = record(reference, ["--showcase", "--speed=0"], args.view, args.shots, args.timeout)
     views = sorted({r["view"] for r in rows})
     earlier: list[str] = []
     if args.view and args.out.is_file():
