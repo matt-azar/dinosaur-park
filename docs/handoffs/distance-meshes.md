@@ -39,6 +39,10 @@ Godot primitives, same Showcase camera (before -> after): Low 120 m 430k -> 410k
 
 What still rises from 120 to 260 m on Medium: vehicles 28k -> 75k (no distance levels, no range), fences 150k -> 173k, buildings 122k -> 129k.
 
+Vehicles (second cause): the nine vehicle bodies (8-13k triangles) had no baked levels and fell through the host's policy with no range or level choice. `scenery_lods.py` now bakes a near and a distant level for each (per surface, so bus doors and the rotor keep their bones; the wheel recess only moves vertices, so the level indices still apply). The host culls vehicles at the render distance like scenery and picks levels by projected error. The SDL viewer also loads the distant level through its existing `rigid_far` path.
+
+Godot primitives with both fixes: Medium 60 / 120 / 180 / 260 / 768 m = 702k / 496k / 546k / 476k / 475k; Low 120 / 260 m = 391k / 121k; High 120 / 260 m = 860k / 582k. Vehicles at Medium 260 m 75k -> 17k. Close views of three vehicles at 8-60 m: under 0.3% of pixels differ by more than 15 levels (`distance-meshes/vehicle-*`).
+
 ## Choices made
 
 - Distance levels at a third and an eighth of the distant target, stored error twice what was reached (matches the existing budgets' margin; with the bare reached error the pterosaur switched visibly early at 12 m).
@@ -57,4 +61,4 @@ Review: independent subagent at afab3e0d found the offsets, level choice for lev
 
 1. Frame times on dellpc High and mjapc Low (not measured; the cloud renders in software).
 2. High and Ultra shadow pass: split shadow-casting batches by cascade or by chunk so a batch is not drawn in every split.
-3. Vehicles have no distance levels (75k at 260 m for 37 vehicles).
+3. Medium still rises from 120 to 180 m (496k -> 546k): fences (2,800 pieces at their distant level) and buildings entering the view. 0.3.1 merged far fences and buildings per chunk.

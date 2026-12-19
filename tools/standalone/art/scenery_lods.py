@@ -99,9 +99,13 @@ def build(park, check):
         sources += [models.ART / "environment" / f"{kind}_post.glb" for kind in ("basic", "tall")]
         sources += sorted((models.ART / "people").glob("*.glb"))
         errors = {"buildings": 0.08, "environment": 0.04, "people": 0.055}
-        # Leave animated gates, animals, vehicles and plant sheets alone.
+        # Leave animated gates, animals and plant sheets alone. Vehicle
+        # bodies reduce per surface, so doors and rotors keep their bones,
+        # and the wheel recess only moves vertices the levels still index.
         extras = ("basic_panel", "tall_panel", "bollard")
-        sources += [models.ART / "environment" / f"{name}.glb" for name in extras]
+        vehicles = ("tour", "bus", "ranger", "maintenance", "old_truck", "security_cart",
+                    "medic_buggy", "helicopter", "balloon")
+        sources += [models.ART / "environment" / f"{name}.glb" for name in extras + vehicles]
         # Thin raised structures lose their continuous supports under
         # aggressive simplification. Preserve painted landing circles too.
         keep_secondary = {"helipad", "balloon_field", "viewing_platform", "viewing_tower", "camp_tower"}

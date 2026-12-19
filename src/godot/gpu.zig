@@ -544,6 +544,11 @@ fn record(b: *gpu.Batch) void {
                             target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 1, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
+                        .vehicle => {
+                            if (vis_dist > vd) continue;
+                            target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 2, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
+                            if (eff_dist > shadow_max) no_shadow = true;
+                        },
                         .scenery => {
                             if (vis_dist > vd) continue;
                             target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 2, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
