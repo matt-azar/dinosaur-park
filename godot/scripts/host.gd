@@ -550,12 +550,7 @@ func _part(mesh: int, first: int, count: int) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = host.part_vec3(mesh, first, count, 1)
 	arrays[Mesh.ARRAY_TEX_UV] = host.part_vec2(mesh, first, count, 2)
 	arrays[Mesh.ARRAY_TEX_UV2] = host.part_vec2(mesh, first, count, 3)
-	var rgba: PackedFloat32Array = host.part_vec4(mesh, first, count, 4)
-	var colors := PackedColorArray()
-	colors.resize(rgba.size() / 4)
-	for i in colors.size():
-		colors[i] = Color(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3])
-	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_COLOR] = host.part_colors(mesh, first, count)
 	arrays[Mesh.ARRAY_CUSTOM0] = host.part_vec4(mesh, first, count, 5)
 	arrays[Mesh.ARRAY_CUSTOM1] = host.part_vec4(mesh, first, count, 6)
 	arrays[Mesh.ARRAY_INDEX] = host.part_indices(mesh, first, count)

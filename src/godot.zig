@@ -220,6 +220,11 @@ fn vec2s(n: usize) gd.PackedVector2Array {
     out.resize(n);
     return out;
 }
+fn colors(n: usize) gd.PackedColorArray {
+    var out = gd.PackedColorArray.init();
+    out.resize(n);
+    return out;
+}
 
 /// Which attribute of a part or of the terrain a call returns.
 const Attribute = enum(i64) { position, normal, uv, uv2, color, joints, weights };
@@ -332,6 +337,12 @@ const ParkHost = struct {
                 else => v.color,
             };
         }
+        return out;
+    }
+    pub fn partColors(_: *ParkHost, mesh: i64, first: i64, count: i64) gd.PackedColorArray {
+        const vs = Part.build(mesh, first, count) catch return colors(0);
+        var out = colors(vs.len);
+        for (out.itemsMut(), vs) |*o, v| o.* = .{ .r = v.color[0], .g = v.color[1], .b = v.color[2], .a = v.color[3] };
         return out;
     }
     pub fn partIndices(_: *ParkHost, mesh: i64, first: i64, count: i64) gd.PackedInt32Array {
@@ -529,6 +540,7 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "part_vec3", partVec3);
         gd.registerMethod(ParkHost, n, "part_vec2", partVec2);
         gd.registerMethod(ParkHost, n, "part_vec4", partVec4);
+        gd.registerMethod(ParkHost, n, "part_colors", partColors);
         gd.registerMethod(ParkHost, n, "part_indices", partIndices);
         gd.registerMethod(ParkHost, n, "new_textures", newTextures);
         gd.registerMethod(ParkHost, n, "texture_pixels", texturePixels);
