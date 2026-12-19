@@ -27,6 +27,41 @@ pub const SHADOW_ORBIT = [4]f32{ 110.0, 110.0, 170.0, 260.0 };
 /// Directional shadow reach in walk/first-person view (0.3.1 `main._apply_shadows`).
 pub const SHADOW_WALK = [4]f32{ 50.0, 50.0, 70.0, 90.0 };
 
+/// 0.3.1's farthest orbit zoom (`CameraRig`, `_want_distance` up to 260 m).
+pub const ORBIT_MAX: f32 = 260.0;
+
+/// Extra reach past people's draw distance (0.3.1 `ParkSim.DRAW_MARGIN`).
+pub const PERSON_MARGIN: f32 = 20.0;
+
+/// How far people are drawn from the camera: 0.3.1 `ParkSim.draw_frame`
+/// (`view_distance() * 0.6 + DRAW_MARGIN`).
+pub fn personReach(vd: f32) f32 {
+    return vd * 0.6 + PERSON_MARGIN;
+}
+
+/// The point draw distances are measured from. 0.3.1 measured every
+/// visibility range from the camera, so zooming out sheds what is drawn.
+/// Past 0.3.1's farthest zoom the ranges stay where that zoom put them, on
+/// the same line of sight, so the far zoom costs what the 260 m view costs.
+pub fn rangeEye(eye: [3]f32, focus: [3]f32, walking: bool) [3]f32 {
+    if (walking) return eye;
+    const d = [3]f32{ eye[0] - focus[0], eye[1] - focus[1], eye[2] - focus[2] };
+    const len = @sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (len <= ORBIT_MAX) return eye;
+    const k = ORBIT_MAX / len;
+    return .{ focus[0] + d[0] * k, focus[1] + d[1] * k, focus[2] + d[2] * k };
+}
+
+test "draw ranges are measured from the camera up to 0.3.1's farthest zoom" {
+    const focus = [3]f32{ 10, 5, 20 };
+    const near = [3]f32{ 10, 105, 20 };
+    try std.testing.expectEqual(near, rangeEye(near, focus, false));
+    const far = rangeEye(.{ 10, 605, 20 }, focus, false);
+    try std.testing.expectApproxEqAbs(@as(f32, 265), far[1], 0.01);
+    try std.testing.expectEqual([3]f32{ 10, 605, 20 }, rangeEye(.{ 10, 605, 20 }, focus, true));
+    try std.testing.expectApproxEqAbs(@as(f32, 248), personReach(380), 0.01);
+}
+
 /// Reference vertical FOV for NEAR_R scaling (0.3.1 `BuildingDraw.BASE_FOV`).
 pub const BASE_FOV: f32 = 60.0;
 

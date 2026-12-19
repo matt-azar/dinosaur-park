@@ -1,6 +1,6 @@
 # Dinosaur distance meshes and fences at distance (0.5.0)
 
-Status: done
+Status: open
 
 Item-160, Claude@cloud-ivb8, 2026-12-19. Matt's ask: the 0.4.0 analysis (godot-render-comparison.md) blamed the overview's extra triangles on sun shadows and dinosaurs without distance meshes, and he saw the same in 0.5.0.
 
@@ -28,6 +28,16 @@ By kind at Medium 120 m: dinosaurs 127k to 22k (38 animals), fences 214k to 150k
 Shadows: 0.5.0 already uses 0.3.1's reaches (110 m Medium, 170 m High, 260 m Ultra) and casts nothing past them, so the 0.4.0 finding no longer applies on Medium. High and Ultra cast heavily because each instanced batch is drawn whole in every shadow split it touches (Ultra 1.7 times its casters).
 
 Pictures (project files `distance-meshes/`): overview, 260 m and gates before and after (no visible change), and seven species at 12 to 80 m (`dinosaurs-before-after.jpg`, under 0.15% of pixels change by more than 15 levels).
+
+## Zoom-out trend (2026-12-19, second pass)
+
+Matt: 0.5.0 still drew more when zooming out, where 0.3.1 drew less. Cause: since 73fba2ad the Godot host measured visibility ranges from the camera's target (horizontal), not the camera, so everything within the render distance of the target stayed at every zoom. 0.3.1 measured every `visibility_range_end` from the camera. People also reached 0.9 x render distance instead of 0.3.1's 0.6 x + 20 m (`ParkSim.draw_frame`).
+
+Fix (`policy.rangeEye`, `policy.personReach`, `gpu.zig record`): ranges from the camera; past 0.3.1's 260 m zoom they stay where the 260 m view put them on the same line of sight, so the far zoom costs what 260 m costs. Detail levels and shadows still use the real eye distance. src/godot/ is claimed by item-159: small independent edit under rule 13.
+
+Godot primitives, same Showcase camera (before -> after): Low 120 m 430k -> 410k, Low 260 m 607k -> 196k (0.3.1 0.58M -> 0.27M); Medium 60 / 120 / 180 m unchanged (702k / 515k / 593k), Medium 260 m 609k -> 534k, 400 and 768 m 609k -> 534k (0.3.1 0.91M -> 0.62M); High 260 m 637k -> 635k (its 560 m range covers the screen). Pictures match 0.3.1's 260 m Low and Medium views (project files `distance-meshes/zoom-*`).
+
+What still rises from 120 to 260 m on Medium: vehicles 28k -> 75k (no distance levels, no range), fences 150k -> 173k, buildings 122k -> 129k.
 
 ## Choices made
 

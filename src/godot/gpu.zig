@@ -435,6 +435,8 @@ fn record(b: *gpu.Batch) void {
     const eye = frame.camera.eye;
     const vd = policy.viewDistance(ctx.view_range);
     const out_r = 0.9 * vd;
+    const person_r = policy.personReach(vd);
+    const range_eye = policy.rangeEye(eye, ctx.focus, ctx.walking);
     const tree_lod = policy.treeLodDist(vd);
     const lod_px = policy.lodPixels(ctx.quality);
     const shadow_max = policy.shadowMax(ctx.shadow, ctx.walking);
@@ -471,15 +473,12 @@ fn record(b: *gpu.Batch) void {
                 if (ctx.active) {
                     const dist = instanceDist(inst, eye);
                     inst_dist = dist;
-                    const fx = inst.world[12] - ctx.focus[0];
-                    const fz = inst.world[14] - ctx.focus[2];
-                    const focus_dist = @sqrt(fx * fx + fz * fz);
                     const scale = instanceScale(inst);
                     const eff_dist = @max(0.0, dist - meta.extent * scale);
-                    // Far zoom (0.4.0 >260 m): horizontal focus distance keeps the
-                    // island visible around the camera target while 3D eye distance
-                    // drives LOD, far-tree billboards, clutter, and shadows.
-                    const vis_dist = @max(0.0, @min(dist, focus_dist) - meta.extent * scale);
+                    // Visibility ranges from the camera as in 0.3.1 (fixed
+                    // past its 260 m zoom, `policy.rangeEye`). Detail levels,
+                    // tree pictures and shadows go by the real eye distance.
+                    const vis_dist = @max(0.0, instanceDist(inst, range_eye) - meta.extent * scale);
                     switch (meta.role) {
                         .tree => {
                             if (meta.tree_index) |tidx| {
@@ -541,7 +540,7 @@ fn record(b: *gpu.Batch) void {
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         .person => {
-                            if (vis_dist > out_r) continue;
+                            if (vis_dist > person_r) continue;
                             target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 1, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
