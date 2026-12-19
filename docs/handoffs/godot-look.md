@@ -113,3 +113,10 @@ None.
 None for M3. Follow-ups carried forward:
 - Optional deep-night moonlight brightness tuning in M4 if Matt wants brighter silhouettes on `m3-reserve-deep-night.png`.
 - Non-blocking shader cleanups (`zig_tree_far.gdshader` unused lighting uniforms, `Tex._cache` teardown helper).
+
+## Follow-up 2026-12-19: low-sun light (Matt: mornings and evenings worse than 0.3.1)
+
+- Models were lit from the side away from the sun. Model triangles are counter-clockwise and Godot's front faces are clockwise, so every outside face was a back face and `cull_disabled` turned its normal inward (shown by painting `FRONT_FACING`: all opaque models were back faces). Only trees and kind 6 undid it in the shader. `partIndices` in `src/godot.zig` now swaps two corners of each triangle. Buildings, fences, the balloon, vehicles, people and dinosaurs now take the sun on their sunlit side.
+- The water's mirrored sky was unlit emission, so at low sun the water stayed bright and cool and the sun's glint had little contrast. `zig_water.gdshader` mixes the sky into the albedo and lights it with the body, as 0.3.1's `water.gdshader` did. Waves, reflected banks and foam are kept.
+- Checked with matched 1280x720 shots of the showcase from 0.3.1 and 0.5.0 under xvfb (morning 0.08, evening 0.92, sunset 0.84, noon 0.30). Tests: `zig fmt --check src/godot.zig`, `zig build godot`, `tests/run_all.sh -q` (ENGINE PASS). Not measured on a real GPU.
+- Not changed: tree crowns still look a little darker on their sunlit side than in 0.3.1.

@@ -951,10 +951,18 @@ const ParkHost = struct {
         for (out.itemsMut(), vs) |*o, v| o.* = .{ .r = v.color[0], .g = v.color[1], .b = v.color[2], .a = v.color[3] };
         return out;
     }
+    /// Model triangles are counter-clockwise (mesh.zig, the model pack);
+    /// Godot's front faces are clockwise. Swap the last two corners so the
+    /// outside of a model is its front face. Left as they were, every
+    /// outside face was a back face, and with cull_disabled Godot turned
+    /// its normal inward: models were lit from the side away from the sun.
     pub fn partIndices(_: *ParkHost, mesh: i64, first: i64, count: i64) gd.PackedInt32Array {
         _ = Part.build(mesh, first, count) catch return ints(0);
         var out = ints(Part.indices.items.len);
-        @memcpy(out.itemsMut(), Part.indices.items);
+        const o = out.itemsMut();
+        @memcpy(o, Part.indices.items);
+        var i: usize = 0;
+        while (i + 2 < o.len) : (i += 3) std.mem.swap(i32, &o[i + 1], &o[i + 2]);
         return out;
     }
     /// Triples: id, width, height.

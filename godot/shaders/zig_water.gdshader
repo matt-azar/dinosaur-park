@@ -176,14 +176,16 @@ void fragment() {
 	float opacity = clamp(body_cover + mirror * 0.3 + foam * 0.4, 0.0, 1.0);
 	opacity = mix(opacity, 1.0, smoothstep(3.0, 4.0, depth));
 
-	// The water body and foam take the sun and the hemisphere. The mirrored
-	// sky is light already: emission, so the sun doesn't light it again.
-	float reflected = clamp(mirror, 0.0, 1.0) * (1.0 - foam);
-	vec3 body = to_output(clamp(mix(color, cream, foam), vec3(0.0), vec3(1.0)));
-	float shade = cloud_factor(p);
-	ALBEDO = body * (1.0 - reflected) * shade;
-	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0)) * 0.6
-			+ to_output(clamp(sky, vec3(0.0), vec3(1.0))) * (reflected + glance * (1.0 - foam)) * mix(1.0, shade, 0.5);
+	// 0.3.1's water: the mirrored sky is mixed into the albedo and lit with
+	// the body, so it takes the sun's color (gold at either end of the day)
+	// and stays darker than the sky itself, and the sun's glint (specular)
+	// stands out against it. Drawn as unlit emission, the reflection kept
+	// the water bright and cool at sunrise and sunset and drowned the glint.
+	float reflected = clamp(mirror + glance, 0.0, 1.0) * (1.0 - foam);
+	vec3 body = clamp(mix(color, cream, foam), vec3(0.0), vec3(1.0));
+	vec3 mirrored = mix(body, clamp(sky, vec3(0.0), vec3(1.0)), reflected);
+	ALBEDO = to_output(mirrored) * cloud_factor(p);
+	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0)) * 0.6;
 	ALPHA = opacity;
 	ROUGHNESS = mix(0.32, 0.50, foam);
 	SPECULAR = 0.20;
