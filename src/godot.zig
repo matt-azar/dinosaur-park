@@ -412,12 +412,15 @@ fn shutdownHost() void {
 /// The trading-day fraction the scene lit this frame with (0.3.1's
 /// Game.day_time: 6:00 + 16 h × phase). Above 1 during a reserve night.
 fn dayPhase() f32 {
+    if (!scene.active) return 0.3;
     if (scene.capture) |shot| if (shot.light_time) |t| return t;
     const cat = &(scene.world.catalog orelse return 0.3);
     const day = @import("game/economy/economy.zig").dayTicks(cat.data());
     const reserve = @import("game/survival/reserve.zig");
     const time = scene.world.time;
-    const t = time.tick % (if (scene.world.isReserve()) reserve.dayTicks(scene.world) else day);
+    const span = if (scene.world.isReserve()) reserve.dayTicks(scene.world) else day;
+    if (day == 0 or span == 0) return 0.3;
+    const t = time.tick % span;
     return @floatCast((@as(f64, @floatFromInt(t)) + time.alpha()) / @as(f64, @floatFromInt(day)));
 }
 

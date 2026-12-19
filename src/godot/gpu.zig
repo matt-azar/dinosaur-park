@@ -339,6 +339,9 @@ pub const Renderer = struct {
         self.cover_start = cover_start;
         self.water_start = water_start;
         self.total = @intCast(vertices.len);
+        frame.cover_start = cover_start;
+        frame.water_start = water_start;
+        frame.total = self.total;
     }
     fn ground(self: *Renderer, first: u32, count: u32) void {
         frame.ground.append(alloc, .{ first, count }) catch {};

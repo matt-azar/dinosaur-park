@@ -137,6 +137,10 @@ static func run_flow_check(node: Node3D) -> void:
 		node._quit("FLOW_CHECK FAIL expected title screen at boot")
 		return
 	await _pump(node, 2)
+	var capture_dir := String(node.args.get("capture_dir", ""))
+	if not capture_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(capture_dir)
+		node.get_viewport().get_texture().get_image().save_png(capture_dir.path_join("m2-title.png"))
 	if not node.click_ui("new"):
 		node._quit("FLOW_CHECK FAIL missing UI action 'new'")
 		return
@@ -152,6 +156,10 @@ static func run_flow_check(node: Node3D) -> void:
 	if not node.click_ui("island_start"):
 		node._quit("FLOW_CHECK FAIL missing UI action 'island_start'")
 		return
+	if not capture_dir.is_empty():
+		node._step(1.0 / 60.0)
+		await RenderingServer.frame_post_draw
+		node.get_viewport().get_texture().get_image().save_png(capture_dir.path_join("m2-loading.png"))
 	if not await _wait_title(node, 0, 600):
 		node._quit("FLOW_CHECK FAIL timed out waiting to enter park")
 		return

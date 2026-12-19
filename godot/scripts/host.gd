@@ -128,7 +128,7 @@ func _ready() -> void:
 		return
 	host = ClassDB.instantiate("ParkHost")
 	var size := get_viewport().get_visible_rect().size
-	var immediate := 1 if (args.has("shots") or args.has("benchmark") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check")) else 0
+	var immediate := 1 if ((args.has("shots") or args.has("benchmark") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check")) and not args.has("staged_loading")) else 0
 	var mute := 1 if args.has("mute") else 0
 	var utc_offset := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 	var config := "root=%s\nprofile=%s\nsave=%s\nmodels=%s\nwidth=%d\nheight=%d\nthreads=%d\nmute=%d\nimmediate=%d\nutc_offset=%d\n" % [
@@ -1052,10 +1052,14 @@ func _take_terrain() -> void:
 		if count <= 0:
 			node.mesh = null
 			continue
+		var verts: PackedVector3Array = host.terrain_vec3(entry[1], count, 0)
+		if verts.is_empty():
+			node.mesh = null
+			continue
 		var m := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = host.terrain_vec3(entry[1], count, 0)
+		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_NORMAL] = host.terrain_vec3(entry[1], count, 1)
 		arrays[Mesh.ARRAY_CUSTOM0] = host.terrain_colors(entry[1], count)
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
@@ -1113,6 +1117,8 @@ func _shots() -> void:
 				slot.erase("mat")
 				slot.erase("base_mat")
 				slot.erase("start")
+		if v.has("key"):
+			press_key(String(v.key))
 		var settle := int(v.get("frames", 4))
 		var dt := 0.0 if v.get("freeze", false) else 1.0 / 60.0
 		for i in settle:
