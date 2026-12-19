@@ -381,8 +381,7 @@ pub const Sheet = struct {
 
 pub fn disabled(c: Canvas, x: f32, y: f32, w: f32, label: Text, why: Text) !void {
     const hot = c.area(x, y, w, 30, .block);
-    try c.box(x, y, w, 30, 3, 0xb9a77a);
-    try c.box(x + 1, y + 1, w - 2, 28, 2, 0xe9dcc0);
+    try c.outlinedBox(x, y, w, 30, 3, 0xb9a77a, 0xe9dcc0);
     try c.buttonLabel(x, y, w, 30, label, 0x554b3f);
     if (hot) hint(c, why);
 }

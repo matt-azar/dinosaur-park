@@ -234,8 +234,7 @@ pub fn draw(c: Canvas, info: hud.Info, s: *Sim, tools: ?*const Tools) !void {
         const top = boxes[i].y;
         const hot = c.area(left, top, entry.width, tile_height, entry.action);
         const active = entry.selected(st, selection);
-        try c.box(left, top, entry.width, tile_height, 3, dev.teal);
-        if (!active) try c.box(left + 1, top + 1, entry.width - 2, tile_height - 2, 2, if (hot) 0xe6d6b2 else dev.bone);
+        try c.outlinedBox(left, top, entry.width, tile_height, 3, dev.teal, if (!active) (if (hot) 0xe6d6b2 else dev.bone) else null);
         var id: [136]u8 = undefined;
         try c.picture(left + (entry.width - 60) / 2, top + 4, 60, try entry.icon(data, &id));
         try c.centered(left, top + 70, entry.width, try entry.caption(c, &caption), 9.25, if (active) dev.bone else dev.teal);

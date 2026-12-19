@@ -192,8 +192,7 @@ pub const Body = struct {
     fn disabled(b: Body, left: f32, y: f32, width: f32, t: Text) !void {
         if (!b.visible(y, 30)) return;
         const c = b.c.?;
-        try c.box(b.x + left, y, width, 30, 3, 0xb9a77a);
-        try c.box(b.x + left + 1, y + 1, width - 2, 28, 2, 0xe9dcc0);
+        try c.outlinedBox(b.x + left, y, width, 30, 3, 0xb9a77a, 0xe9dcc0);
         try c.buttonLabel(b.x + left, y, width, 30, t, 0x554b3f);
     }
     fn picture(b: Body, y: f32, side: f32, name: Text) !void {

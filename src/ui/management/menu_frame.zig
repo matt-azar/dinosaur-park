@@ -169,8 +169,7 @@ pub fn begin(c: Canvas, active: Tab, allow_sandbox: bool, close: hud.Action) !Bo
         const hot = c.area(r.x, r.y, r.w, r.h, tabAction(tab));
         const selected = active == tab;
         // 0.3.1 tabs: solid teal when selected, muted plaster otherwise.
-        try c.box(r.x, r.y, r.w, r.h, 3, if (selected) teal else 0xb9a77a);
-        if (!selected) try c.box(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 2, if (hot) 0xe6d6b2 else 0xe9dcc0);
+        try c.outlinedBox(r.x, r.y, r.w, r.h, 3, if (selected) teal else 0xb9a77a, if (selected) null else if (hot) 0xe6d6b2 else 0xe9dcc0);
         try c.buttonLabel(r.x, r.y, r.w, r.h, tabTitle(tab), if (selected) paper else teal);
     }
     const back = layout.close;
@@ -199,8 +198,7 @@ test "every menu tab stays visible, in order and clear of the paper at every sca
 pub fn selectBox(c: Canvas, x: f32, y: f32, w: f32, label: Text, action: hud.Action, open: bool) !void {
     const hot = c.area(x, y, w, 30, action);
     // 0.3.1's OptionButton: the Button theme with an arrow at the right.
-    try c.box(x, y, w, 30, 3, teal);
-    try c.box(x + 1, y + 1, w - 2, 28, 2, if (hot or open) 0xe6d6b2 else paper);
+    try c.outlinedBox(x, y, w, 30, 3, teal, if (hot or open) 0xe6d6b2 else paper);
     try c.line(x + 9, y + (30 - Canvas.button_size) / 2, w - 28, label, Canvas.button_size, teal);
     const tip = x + w - 10;
     try c.quad(.{ tip - 5, y + 12 }, .{ tip, y + 16 }, .{ tip, y + 19 }, .{ tip - 5, y + 15 }, teal);

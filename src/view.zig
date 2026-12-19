@@ -2569,6 +2569,7 @@ pub const Scene = struct {
             if (!d.visible or d.vehicle != null) continue;
             const delta = std.math.hypot(d.x - pos[0], d.z - pos[2]);
             const body = p.herd.kernel.dinoRow(i);
+            if (body.has(park.spatial.GONE | park.spatial.CARRIED)) continue;
             if (delta < nearest and delta <= @max(self.orbit.distance * 0.02, body.trunk_front + body.trunk_back)) {
                 nearest = delta;
                 self.orbit.follow = i;

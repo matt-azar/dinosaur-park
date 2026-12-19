@@ -389,6 +389,43 @@ pub const Canvas = struct {
         for (c.mesh.vertices.items[first..]) |*v| v.normal = .{ alpha, 0, -1 };
     }
 
+    pub const Snapped = struct { x: f32, y: f32, w: f32, h: f32, edge: f32 };
+
+    pub fn snapRect(c: Canvas, x: f32, y: f32, w: f32, h: f32) Snapped {
+        const s = if (c.ui.scale > 0) c.ui.scale else 1.0;
+        const px0 = @round((x + c.inset) * s);
+        const py0 = @round(y * s);
+        const px1 = @round((x + c.inset + w) * s);
+        const py1 = @round((y + h) * s);
+        const bp = @max(1.0, @round(s));
+        return .{
+            .x = px0 / s - c.inset,
+            .y = py0 / s,
+            .w = @max(0, (px1 - px0) / s),
+            .h = @max(0, (py1 - py0) / s),
+            .edge = bp / s,
+        };
+    }
+
+    pub fn outlinedBox(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, border: u32, fill: ?u32) !void {
+        if (w <= 0 or h <= 0) return;
+        const sr = c.snapRect(x, y, w, h);
+        const s = if (c.ui.scale > 0) c.ui.scale else 1.0;
+        const r_out = @min(@min(sr.w, sr.h) * 0.5, @max(sr.edge, @round(r * s) / s));
+        {
+            record.begin(.{ .kind = .box, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = r, .rgb = border });
+            defer record.end();
+            try c.box(sr.x, sr.y, sr.w, sr.h, r_out, border);
+        }
+        if (fill) |inner_rgb| {
+            if (sr.w > sr.edge * 2 and sr.h > sr.edge * 2) {
+                record.begin(.{ .kind = .box, .x = x + 1 + c.inset, .y = y + 1, .w = @max(0, w - 2), .h = @max(0, h - 2), .radius = @max(0, r - 1), .rgb = inner_rgb });
+                defer record.end();
+                try c.box(sr.x + sr.edge, sr.y + sr.edge, sr.w - sr.edge * 2, sr.h - sr.edge * 2, @max(0, r_out - sr.edge), inner_rgb);
+            }
+        }
+    }
+
     pub fn rule(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32) !void {
         return c.ruleAlpha(x, y, w, h, r, rgb, 1.0);
     }
@@ -396,22 +433,30 @@ pub const Canvas = struct {
     pub fn ruleAlpha(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, alpha: f32) !void {
         record.begin(.{ .kind = .rule, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = r, .rgb = rgb, .alpha = alpha });
         defer record.end();
+        const sr = c.snapRect(x, y, w, h);
+        const s = if (c.ui.scale > 0) c.ui.scale else 1.0;
+        const e = sr.edge;
+        const r0 = @min(@min(sr.w, sr.h) * 0.5, @max(e, @round(r * s) / s));
+        const sx0 = sr.x;
+        const sy0 = sr.y;
+        const sw = sr.w;
+        const sh = sr.h;
         const first = c.mesh.vertices.items.len;
-        try c.rect(x + r, y, w - 2 * r, 1, rgb);
-        try c.rect(x + r, y + h - 1, w - 2 * r, 1, rgb);
-        try c.rect(x, y + r, 1, h - 2 * r, rgb);
-        try c.rect(x + w - 1, y + r, 1, h - 2 * r, rgb);
+        try c.rect(sx0 + r0, sy0, sw - 2 * r0, e, rgb);
+        try c.rect(sx0 + r0, sy0 + sh - e, sw - 2 * r0, e, rgb);
+        try c.rect(sx0, sy0 + r0, e, sh - 2 * r0, rgb);
+        try c.rect(sx0 + sw - e, sy0 + r0, e, sh - 2 * r0, rgb);
         for ([_]f32{ -1, 1 }) |sx| for ([_]f32{ -1, 1 }) |sy| {
-            const cx = if (sx < 0) x + r else x + w - r;
-            const cy = if (sy < 0) y + r else y + h - r;
-            var outer = Point{ cx + sx * r, cy };
-            var inner = Point{ cx + sx * (r - 1), cy };
+            const cx = if (sx < 0) sx0 + r0 else sx0 + sw - r0;
+            const cy = if (sy < 0) sy0 + r0 else sy0 + sh - r0;
+            var outer = Point{ cx + sx * r0, cy };
+            var inner = Point{ cx + sx * (r0 - e), cy };
             inline for (1..7) |i| {
                 const theta = std.math.pi * @as(f32, i) / 12;
                 const dx = sx * @cos(theta);
                 const dy = sy * @sin(theta);
-                const next = Point{ cx + dx * r, cy + dy * r };
-                const inset = Point{ cx + dx * (r - 1), cy + dy * (r - 1) };
+                const next = Point{ cx + dx * r0, cy + dy * r0 };
+                const inset = Point{ cx + dx * (r0 - e), cy + dy * (r0 - e) };
                 try c.quad(outer, next, inset, inner, rgb);
                 outer = next;
                 inner = inset;
@@ -445,8 +490,7 @@ pub const Canvas = struct {
         if (off > 0) _ = c.area(x, y, 12, off, .{ .scroll = -step });
         if (off < travel) _ = c.area(x, y + off + thumb, 12, travel - off, .{ .scroll = step });
         const hot = c.area(x, y + off, 12, thumb, .{ .scroll = 0 });
-        try c.box(x, y + off, 12, thumb, 3, teal);
-        if (!hot and ui.scroll_drag == null) try c.box(x + 1, y + off + 1, 10, thumb - 2, 2, jade);
+        try c.outlinedBox(x, y + off, 12, thumb, 3, teal, if (!hot and ui.scroll_drag == null) jade else null);
         ui.scroll_travel = travel;
         return ui.scroll;
     }
@@ -461,14 +505,19 @@ pub const Canvas = struct {
             _ = c.area(x, y, w, h, .block);
             return office.frame(c, x, y, w, h);
         }
+        const sr = c.snapRect(x, y, w, h);
         {
             record.begin(.{ .kind = .plate, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = 8, .rgb = paper, .alpha = 0.92 });
             defer record.end();
             _ = c.area(x, y, w, h, .block);
-            try c.shade(x + 1, y + 1, w - 2, h - 2, 7, paper, 0.92);
-            try c.rule(x + 1, y + 1, w - 2, h - 2, 7, sand);
+            try c.shade(sr.x + sr.edge, sr.y + sr.edge, sr.w - 2 * sr.edge, sr.h - 2 * sr.edge, 7, paper, 0.92);
+            try c.rule(sr.x + sr.edge, sr.y + sr.edge, sr.w - 2 * sr.edge, sr.h - 2 * sr.edge, 7, sand);
         }
-        try c.rule(x, y, w, h, 8, ochre);
+        {
+            record.begin(.{ .kind = .rule, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = 8, .rgb = ochre, .alpha = 1.0 });
+            defer record.end();
+            try c.rule(sr.x, sr.y, sr.w, sr.h, 8, ochre);
+        }
     }
 
     pub fn label(c: Canvas, x: f32, y: f32, s: []const u8, rgb: u32) !void {
@@ -612,8 +661,7 @@ pub const Canvas = struct {
         if (c.window != null) return office.button(c, x, y, w, h, s, on, hot, down);
         const solid = on or down;
         // 0.3.1's Button theme (hud.gd make_theme): outline, hover and solid.
-        try c.box(x, y, w, h, 3, teal);
-        if (!solid) try c.box(x + 1, y + 1, w - 2, h - 2, 2, if (hot) road_paint else paper);
+        try c.outlinedBox(x, y, w, h, 3, teal, if (solid) null else if (hot) road_paint else paper);
         try c.buttonLabel(x, y, w, h, s, if (solid) paper else teal);
     }
 
@@ -1460,4 +1508,93 @@ test "narrow fixed-size labels preserve UTF-8, full hover text and the editing t
     try t.expectEqualStrings("", c.wrap(&rest, 300, 10));
     try t.expectEqualStrings("Profit -$240", c.wrap(&rest, 300, 10));
     try t.expectEqualStrings("", rest);
+}
+
+test "button borders cover physical pixel centers on all four sides across fractional scales" {
+    const t = std.testing;
+    const scales = [_]f32{ 0.585, 0.75, 0.85, 0.868, 1.0, 1.15, 1.2, 1.3, 1.329, 1.5, 2.0 };
+    const offsets = [_]f32{ 0.0, 0.3, 0.5, 0.7 };
+    const phys_w: f32 = 1024;
+    const phys_h: f32 = 638;
+    const teal_rgb = geo.color(teal);
+    const paper_rgb = geo.color(paper);
+    for (scales) |s| {
+        const expected: usize = @max(1, @as(usize, @intFromFloat(@round(s))));
+        for (offsets) |ox| {
+            for (offsets) |oy| {
+                var ui = Ui{ .scale = s };
+                var mesh = geo.Mesh.init(t.allocator);
+                defer mesh.deinit();
+                const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = phys_w / s, .height = phys_h / s };
+                const bx: f32 = 18.0 + ox;
+                const by: f32 = 18.0 + oy;
+                const bw: f32 = 34.0;
+                const bh: f32 = 30.0;
+                try c.button(bx, by, bw, bh, "Test", .close, false);
+                const px0 = @round(bx * s);
+                const py0 = @round(by * s);
+                const px1 = @round((bx + bw) * s);
+                const py1 = @round((by + bh) * s);
+                const mid_x = @floor((px0 + px1) * 0.5) + 0.5;
+                const mid_y = @floor((py0 + py1) * 0.5) + 0.5;
+                const hit = struct {
+                    fn colorAt(verts: []const @import("../../presentation/rendering/types.zig").Vertex, w: f32, h: f32, px: f32, py: f32) ?[3]f32 {
+                        var last: ?[3]f32 = null;
+                        var i: usize = 0;
+                        while (i + 2 < verts.len) : (i += 3) {
+                            const a = verts[i];
+                            if (a.color[3] != -1 or a.normal[2] != 0) continue;
+                            const x0 = (a.pos[0] * 0.5 + 0.5) * w;
+                            const y0 = (0.5 - a.pos[1] * 0.5) * h;
+                            const x1 = (verts[i + 1].pos[0] * 0.5 + 0.5) * w;
+                            const y1 = (0.5 - verts[i + 1].pos[1] * 0.5) * h;
+                            const x2 = (verts[i + 2].pos[0] * 0.5 + 0.5) * w;
+                            const y2 = (0.5 - verts[i + 2].pos[1] * 0.5) * h;
+                            const d1 = (px - x1) * (y0 - y1) - (x0 - x1) * (py - y1);
+                            const d2 = (px - x2) * (y1 - y2) - (x1 - x2) * (py - y2);
+                            const d3 = (px - x0) * (y2 - y0) - (x2 - x0) * (py - y0);
+                            const has_neg = (d1 < 0) or (d2 < 0) or (d3 < 0);
+                            const has_pos = (d1 > 0) or (d2 > 0) or (d3 > 0);
+                            if (!(has_neg and has_pos)) last = .{ a.color[0], a.color[1], a.color[2] };
+                        }
+                        return last;
+                    }
+                    fn eq(col: ?[3]f32, target: [4]f32) bool {
+                        const val = col orelse return false;
+                        return @abs(val[0] - target[0]) < 0.002 and @abs(val[1] - target[1]) < 0.002 and @abs(val[2] - target[2]) < 0.002;
+                    }
+                };
+                var left_px: usize = 0;
+                var right_px: usize = 0;
+                var ix = @as(i32, @intFromFloat(px0));
+                const ix_mid = @as(i32, @intFromFloat(@floor((px0 + px1) * 0.5)));
+                while (ix < ix_mid) : (ix += 1) {
+                    const col = hit.colorAt(mesh.vertices.items, phys_w, phys_h, @as(f32, @floatFromInt(ix)) + 0.5, mid_y);
+                    if (hit.eq(col, teal_rgb)) left_px += 1 else if (hit.eq(col, paper_rgb)) break;
+                }
+                ix = @as(i32, @intFromFloat(px1)) - 1;
+                while (ix >= ix_mid) : (ix -= 1) {
+                    const col = hit.colorAt(mesh.vertices.items, phys_w, phys_h, @as(f32, @floatFromInt(ix)) + 0.5, mid_y);
+                    if (hit.eq(col, teal_rgb)) right_px += 1 else if (hit.eq(col, paper_rgb)) break;
+                }
+                var top_px: usize = 0;
+                var bot_px: usize = 0;
+                var iy = @as(i32, @intFromFloat(py0));
+                const iy_mid = @as(i32, @intFromFloat(@floor((py0 + py1) * 0.5)));
+                while (iy < iy_mid) : (iy += 1) {
+                    const col = hit.colorAt(mesh.vertices.items, phys_w, phys_h, mid_x, @as(f32, @floatFromInt(iy)) + 0.5);
+                    if (hit.eq(col, teal_rgb)) top_px += 1 else if (hit.eq(col, paper_rgb)) break;
+                }
+                iy = @as(i32, @intFromFloat(py1)) - 1;
+                while (iy >= iy_mid) : (iy -= 1) {
+                    const col = hit.colorAt(mesh.vertices.items, phys_w, phys_h, mid_x, @as(f32, @floatFromInt(iy)) + 0.5);
+                    if (hit.eq(col, teal_rgb)) bot_px += 1 else if (hit.eq(col, paper_rgb)) break;
+                }
+                try t.expectEqual(expected, left_px);
+                try t.expectEqual(expected, right_px);
+                try t.expectEqual(expected, top_px);
+                try t.expectEqual(expected, bot_px);
+            }
+        }
+    }
 }

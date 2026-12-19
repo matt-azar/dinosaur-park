@@ -229,15 +229,18 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     };
     const a = b.kernel.stockRow(i);
     const goat = a.kind == park.spatial.GOAT;
-    if (a.has(SF.SF_DEAD)) {
-        const x = try heading(c, n, goat, 108);
-        try line(c, x, 106, try print(&buf, "About {d:.0} kg of meat left.", .{@max(0, b.stock.extra[i].meat_kg)}), dim);
-        return;
-    }
     const bio = &b.stock.social[i];
-    const kin = Herd.observe(s, a);
     const title: Text = if (a.growth < 1) if (goat) "Kid" else "Piglet" else if (a.has(SF.SF_MALE)) if (goat) "Billy" else "Boar" else if (goat) "Nanny" else "Sow";
     const origin: Text = if (bio.born) "Born in the park" else if (bio.source_lot != 0) "Let out by a Livestock Feeder" else if (s.isReserve()) "Released by hand" else "Wild stock";
+    var sub_buf: [140]u8 = undefined;
+    if (a.has(SF.SF_DEAD)) {
+        const x = try heading(c, n, goat, 50 + 26 * 3);
+        try line(c, x, 106, try print(&sub_buf, "{s}. {s}.", .{ title, origin }), dim);
+        try line(c, x, 132, "Dead", kit.bad);
+        try line(c, x, 158, try print(&buf, "About {d:.0} kg of meat left.", .{@max(0, b.stock.extra[i].meat_kg)}), dim);
+        return;
+    }
+    const kin = Herd.observe(s, a);
     var age_buf: [32]u8 = undefined;
     var days_buf: [32]u8 = undefined;
     var herd_buf: [64]u8 = undefined;
@@ -292,7 +295,6 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     body_h += 30;
     const x = try heading(c, n, goat, 50 + body_h);
     var y: f32 = 106;
-    var sub_buf: [140]u8 = undefined;
     try line(c, x, y, try print(&sub_buf, "{s}. {s}.", .{ title, origin }), dim);
     y += 26;
     try line(c, x, y, activity(a), kit.text);

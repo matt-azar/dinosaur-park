@@ -274,8 +274,7 @@ fn about(c: hud.Canvas, right: f32, y: f32, description: Text) !void {
 fn row(c: hud.Canvas, x: f32, y: f32, w: f32, name: Text, action: hud.Action) !void {
     const hot = c.area(x, y, w, 46, action);
     const pressed = hot and c.ui.pressed != null and std.meta.eql(c.ui.pressed.?, action);
-    try c.box(x, y, w, 46, 5, if (hot) gold else 0x35604a);
-    try c.box(x + 1, y + 1, w - 2, 44, 4, if (pressed) 0x1e4a48 else if (hot) 0x356947 else 0x193e30);
+    try c.outlinedBox(x, y, w, 46, 5, if (hot) gold else 0x35604a, if (pressed) 0x1e4a48 else if (hot) 0x356947 else 0x193e30);
     if (hot) try c.box(x + 1, y + 5, 4, 36, 2, gold);
     try c.text(x + 16, y + 15, name, 14, if (hot) gold else 0xfff4db);
 }

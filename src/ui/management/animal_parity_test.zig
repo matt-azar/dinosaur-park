@@ -476,3 +476,48 @@ test "herd UI: approach, egg raid and guarding an unattended clutch change the i
     try select(scene, father);
     try labels.expectText(&scene.mesh, "Guarding its nest");
 }
+
+test "dead dinosaur carcass opens the 0.3.1 popup with cause of death and meat left" {
+    var p = try Life.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const pop = &s.population.?;
+    const b = &pop.herd;
+    const hatch = @import("../../game/dinosaurs/hatch.zig");
+    const victim = try hatch.founder(pop, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = 60, .z = 42 }, false);
+    const killer = try hatch.founder(pop, s.catalog.?.data(), .{ .species = "allosaurus", .x = 62, .z = 42 }, true);
+    const d = b.kernel.dinoRow(victim.index);
+    d.age = d.life + 1;
+    d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | park.spatial.DEAD);
+    d.health = 0;
+    d.state = 10;
+    b.plans[victim.index].meat_kg = 420;
+    const dino_name = "Bramble";
+    @memcpy(b.plans[victim.index].wild.name[0..dino_name.len], dino_name);
+    b.plans[victim.index].wild.name_len = dino_name.len;
+    var mesh = Mesh.init(t.allocator);
+    defer mesh.deinit();
+    var ui = hud.Ui{};
+    var orbit = @import("../../presentation/rendering/camera.zig").Orbit.home(s, 256);
+    orbit.follow = victim.index;
+    orbit.generation = victim.generation;
+    const info = hud.Info{ .tick = 0, .guests = 0, .dinos = 2, .paused = true, .speed = 1, .following = @intFromFloat(d.number) };
+    const c = hud.Canvas{ .mesh = &mesh, .ui = &ui, .width = 1600, .height = 900 };
+    try animal.draw(c, info, s, orbit);
+    try labels.expectText(&mesh, dino_name);
+    try labels.expectText(&mesh, "Dead: old age");
+    try labels.expectText(&mesh, "Meat left");
+    try labels.expectText(&mesh, "About 420 kg of meat left.");
+    try expect(!try labels.has(&mesh, "Rename"));
+    try expect(!try labels.has(&mesh, "Tranquilize"));
+
+    // Predator kill cause matching the killer's recorded kill position.
+    d.age = 1;
+    b.plans[killer.index].wild.killed_tick = 10;
+    b.plans[killer.index].wild.kill_x = d.x;
+    b.plans[killer.index].wild.kill_z = d.z;
+    mesh.clear();
+    ui.used = 0;
+    try animal.draw(c, info, s, orbit);
+    try labels.expectText(&mesh, "Dead: killed by");
+}

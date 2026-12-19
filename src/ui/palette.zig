@@ -91,8 +91,7 @@ fn tile(c: anytype, x: f32, y: f32, w: f32, h: f32, i: Choice, it: Item, label: 
     const fg: u32 = if (locked) 0x554b3f else if (active) paper else teal;
     const border: u32 = if (locked) 0xb9a77a else teal;
     const fill: u32 = if (locked) 0xe9dcc0 else if (active) teal else if (hot) 0xe6d6b2 else paper;
-    try c.box(x, y, w, h, 3, border);
-    if (!active or locked) try c.box(x + 1, y + 1, w - 2, h - 2, 2, fill);
+    try c.outlinedBox(x, y, w, h, 3, border, if (!active or locked) fill else null);
     const icon = for (@import("../viewer/atlas.zig").icons) |id| {
         if (std.mem.eql(u8, id, it.icon)) break id;
     } else "g_select";
@@ -484,8 +483,7 @@ fn tabs(c: anytype, active: Group, can_build: bool) !void {
         const category: Group = @fromBackingInt(@intCast(i));
         if (!can_build and (category == .amenities or category == .operations or category == .staff)) {
             // 0.3.1's disabled button: cream plaster with a khaki edge.
-            try c.box(slot.x, slot.y, slot.w, slot.h, 3, 0xb9a77a);
-            try c.box(slot.x + 1, slot.y + 1, slot.w - 2, slot.h - 2, 2, 0xe9dcc0);
+            try c.outlinedBox(slot.x, slot.y, slot.w, slot.h, 3, 0xb9a77a, 0xe9dcc0);
             try c.buttonLabel(slot.x, slot.y, slot.w, slot.h, name, 0x554b3f);
         } else try c.control(slot, name, .{ .category = category }, active == category);
     }

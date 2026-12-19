@@ -69,11 +69,17 @@ pub const Ui = struct {
     }
 };
 
-fn living(s: *const Sim, h: Handle) !*const park.animals.Dino {
+fn present(s: *const Sim, h: Handle) !*const park.animals.Dino {
     const p = &s.population.?;
     if (h.kind != .dinosaur or !p.registry.contains(h)) return error.StaleHandle;
     const d = p.herd.kernel.dinoRow(h.index);
-    if (d.has(park.spatial.DEAD | park.spatial.GONE | park.spatial.CARRIED)) return error.StaleHandle;
+    if (d.has(park.spatial.GONE | park.spatial.CARRIED)) return error.StaleHandle;
+    return d;
+}
+
+fn living(s: *const Sim, h: Handle) !*const park.animals.Dino {
+    const d = try present(s, h);
+    if (d.has(park.spatial.DEAD)) return error.StaleHandle;
     return d;
 }
 
@@ -99,7 +105,7 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !Effect {
     if (action != .confirm_name and action != .name_field) a.typing = false;
     switch (action) {
         .follow => |h| {
-            _ = try living(s, h);
+            _ = try present(s, h);
             a.list = false;
             return .{ .follow = h.index };
         },
@@ -201,13 +207,17 @@ pub fn draw(c: Canvas, info: hud.Info, s: *const Sim, orbit: Orbit) !void {
     const i = orbit.follow orelse return;
     const h = s.population.?.registry.handle(.dinosaur, i) orelse return;
     if (h.generation != orbit.generation) return;
-    const d = living(s, h) catch return;
+    const d = present(s, h) catch return;
     const number: u32 = @intFromFloat(d.number);
     if (info.following != number) return;
     const a = &c.ui.animal;
     if (a.subject == null or !a.subject.?.eql(h)) {
         a.* = .{ .subject = h };
         c.ui.scroll = 0;
+    }
+    if (d.has(park.spatial.DEAD)) {
+        a.typing = false;
+        a.sale = null;
     }
     try @import("../ui/management/animal_card.zig").draw(c, s, h, number);
 }

@@ -194,8 +194,7 @@ fn input(c: hud.Canvas, r: clay.Rect, text: []const u8, suggestion: []const u8) 
     const x = boxes[0].x;
     const y = boxes[0].y;
     const w = boxes[0].w;
-    try c.box(x, y, w, 30, 4, teal);
-    try c.box(x + 1, y + 1, w - 2, 28, 3, 0xfff7e6);
+    try c.outlinedBox(x, y, w, 30, 4, teal, 0xfff7e6);
     const shown = c.editTail(text, w - 23, 11);
     if (shown.len == 0) {
         var buf: [slots.name_limit + 32]u8 = undefined;

@@ -31,8 +31,7 @@ fn button(c: hud.Canvas, slot: clay.Rect, choice: Choice, raise: bool, w: *const
     const label: Text = if (raise) "+" else "-";
     var key: [129]u8 = undefined;
     _ = choice.change(w.catalog.?.data(), &w.economy.?.prices, raise, &key) catch {
-        try c.box(slot.x, slot.y, slot.w, slot.h, 3, 0xb9a77a);
-        try c.box(slot.x + 1, slot.y + 1, slot.w - 2, slot.h - 2, 2, 0xe9dcc0);
+        try c.outlinedBox(slot.x, slot.y, slot.w, slot.h, 3, 0xb9a77a, 0xe9dcc0);
         try c.buttonLabel(slot.x, slot.y, slot.w, slot.h, label, 0x554b3f);
         return;
     };

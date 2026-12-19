@@ -144,8 +144,7 @@ fn species(c: Canvas, s: *const Sim) !void {
         const x = 27 + 93 * f((i - start) % 6);
         const y = 204 + 91 * f((i - start) / 6);
         const hot = c.area(x, y, 89, 87, .{ .dev = .{ .select = @intCast(i) } });
-        try c.box(x, y, 89, 87, 7, if (idx == i) teal else if (hot) dev.jade else dev.tan);
-        try c.box(x + 1, y + 1, 87, 85, 6, if (idx == i or hot) dev.paper else dev.tan);
+        try c.outlinedBox(x, y, 89, 87, 7, if (idx == i) teal else if (hot) dev.jade else dev.tan, if (idx == i or hot) dev.paper else dev.tan);
         const genome = if (r) |record| record.species[i].genome else 1;
         const step = try Step.get(s, @intCast(i), counts[i], eggs[i], &buf);
         try ring(c, x + 44.5, y + 26, genome, data.settings.hatch_genome, if (step.color == good) good else if (item.diet == .carnivore) 0xa8432f else teal);

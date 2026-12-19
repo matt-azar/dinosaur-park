@@ -30,11 +30,9 @@ fn icon(c: Canvas, x: f32, y: f32, w: f32, h: f32, id: Text, label: Text, action
     const hot = c.area(x, y, w, h, action orelse .block);
     const fg: u32 = if (action == null) dim else if (on) paper else ink;
     if (action == null) {
-        try c.box(x, y, w, h, 3, 0xb9a77a);
-        try c.box(x + 1, y + 1, w - 2, h - 2, 2, 0xe9dcc0);
+        try c.outlinedBox(x, y, w, h, 3, 0xb9a77a, 0xe9dcc0);
     } else {
-        try c.box(x, y, w, h, 3, teal);
-        if (!on) try c.box(x + 1, y + 1, w - 2, h - 2, 2, if (hot) road_paint else paper);
+        try c.outlinedBox(x, y, w, h, 3, teal, if (on) null else if (hot) road_paint else paper);
     }
     const side = 18;
     const left = if (label.len == 0) (w - side) / 2 else 7;

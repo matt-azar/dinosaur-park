@@ -258,8 +258,7 @@ fn table(b: *Body, s: *const Simulation, r: staff.Report) !void {
                     const label: Text = if (hire) "+" else "-";
                     if (enabled) try canvas.button(slot.x, y + 2, slot.w, 30, label, .{ .staff = .{ .change = .{ .role = job, .hire = hire } } }, false) else {
                         _ = canvas.area(slot.x, y + 2, slot.w, 30, .block);
-                        try canvas.box(slot.x, y + 2, slot.w, 30, 3, 0xb9a77a);
-                        try canvas.box(slot.x + 1, y + 3, slot.w - 2, 28, 2, 0xe9dcc0);
+                        try canvas.outlinedBox(slot.x, y + 2, slot.w, 30, 3, 0xb9a77a, 0xe9dcc0);
                         try canvas.buttonLabel(slot.x, y + 2, slot.w, 30, label, kit.dim);
                     }
                 }

@@ -124,8 +124,7 @@ const Options = struct {
         const left = p.box.x + p.box.w - w;
         c.ui.tip_len = 0;
         _ = c.area(0, 0, c.width, c.height, .{ .menu_action = .cancel });
-        try c.box(left, top, w, h, 3, teal);
-        try c.box(left + 1, top + 1, w - 2, h - 2, 2, paper);
+        try c.outlinedBox(left, top, w, h, 3, teal, paper);
         var rows: [5]Rect = undefined;
         const heights: [rows.len]f32 = @splat(32);
         const menu: Rect = .{ .x = left, .y = top, .w = w, .h = h };
@@ -263,8 +262,7 @@ fn controls(o: *Options) !void {
     if (any) try c.control(reset, "Reset all keys", .reset, false) else {
         // 0.3.1 disables the button while every key is the default.
         _ = c.area(reset.x, reset.y, reset.w, reset.h, .block);
-        try c.box(reset.x, reset.y, reset.w, reset.h, 3, 0xb9a77a);
-        try c.box(reset.x + 1, reset.y + 1, reset.w - 2, reset.h - 2, 2, 0xe9dcc0);
+        try c.outlinedBox(reset.x, reset.y, reset.w, reset.h, 3, 0xb9a77a, 0xe9dcc0);
         try c.buttonLabel(reset.x, reset.y, reset.w, reset.h, "Reset all keys", dim);
     }
     const labels = [_]Text{ "Park view", "Walking", "Driving", "Helicopter", "Nature reserve", "Missions" };

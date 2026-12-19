@@ -374,8 +374,7 @@ fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practic
     if (end - start >= 16) {
         const before: f32 = if (start == y) 0 else 8;
         const after: f32 = if (end == bottom) 0 else 8;
-        try c.box(b.x, start - before, width, end - start + before + after, 8, frame.ochre);
-        try c.box(b.x + 1, start - before + 1, width - 2, end - start + before + after - 2, 7, frame.paper);
+        try c.outlinedBox(b.x, start - before, width, end - start + before + after, 8, frame.ochre, frame.paper);
         if (before > 0) try c.rect(b.x, start - before, width, before, frame.paper);
         if (after > 0) try c.rect(b.x, end, width, after, frame.paper);
     }

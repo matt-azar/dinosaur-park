@@ -151,8 +151,7 @@ pub const Credits = struct {
             if (!self.picking) c.ui.scroll = self.selected;
             _ = c.area(0, 0, c.width, c.height, .{ .menu_action = .cancel });
             const h = 30 * @as(f32, @floatFromInt(@min(chapters.len, section_count)));
-            try c.box(picker.x, y + 30, picker.w, h + 2, 4, teal);
-            try c.box(picker.x + 1, y + 31, picker.w - 2, h, 3, frame.paper);
+            try c.outlinedBox(picker.x, y + 30, picker.w, h + 2, 4, teal, frame.paper);
             _ = c.area(picker.x + 1, y + 31, picker.w - 2, h, .block);
             const first = try c.scrollbar(picker.x + picker.w - 13, y + 31, h, section_count, chapters.len);
             for (chapters[first..@min(chapters.len, first + section_count)], first..) |section, i| {
