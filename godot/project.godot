@@ -59,6 +59,10 @@ surface_detail={
 "type": "float",
 "value": 1.0
 }
+model_seconds={
+"type": "float",
+"value": 0.0
+}
 dry_season={
 "type": "float",
 "value": 0.0

@@ -120,6 +120,7 @@ var textures := {} # Zig texture id -> ImageTexture
 var parts := {} # "mesh:first:count" -> ArrayMesh
 var materials := {} # surface id -> ShaderMaterial
 var slots := {} # part key and shadow flag -> {mm, inst, n}
+var model_uploads := 0 # multimesh buffers sent in the last frame
 var params := PackedFloat32Array()
 var inst_tex := ImageTexture.new()
 var bones_tex := ImageTexture.new()
@@ -1286,7 +1287,8 @@ func _draw_models(c: PackedFloat32Array) -> void:
 	var inst: PackedFloat32Array = host.instances()
 	inst_size = _upload_float_image(inst_tex, 2048, host.instance_data(), inst_size)
 	bones_size = _upload_float_image(bones_tex, 768, host.bones(), bones_size)
-	var seconds := c[54]
+	RenderingServer.global_shader_parameter_set("model_seconds", c[54])
+	model_uploads = 0
 	var used := {}
 	for at in range(0, d.size(), 10):
 		var count := d[at + 4]
@@ -1322,12 +1324,18 @@ func _draw_models(c: PackedFloat32Array) -> void:
 			slot.base_mat = base_mat
 			slot.start = -1
 			RenderingServer.instance_geometry_set_material_override(slot.inst, mat.get_rid())
-		mat.set_shader_parameter("seconds", seconds)
 		if slot.n != count:
 			RenderingServer.multimesh_allocate_data(slot.mm, count, RenderingServer.MULTIMESH_TRANSFORM_3D, false, false)
 			slot.n = count
+			slot.erase("rows")
 		var start := d[at + 3]
-		RenderingServer.multimesh_set_buffer(slot.mm, inst.slice(start * 12, (start + count) * 12))
+		# Fixed scenery keeps its rows while the camera rests. Comparing them
+		# is cheaper than a buffer upload per slot per frame.
+		var rows := inst.slice(start * 12, (start + count) * 12)
+		if slot.get("rows") != rows:
+			RenderingServer.multimesh_set_buffer(slot.mm, rows)
+			slot.rows = rows
+			model_uploads += 1
 		if slot.get("start", -1) != start:
 			mat.set_shader_parameter("draw_start", start)
 			slot.start = start
@@ -1639,8 +1647,8 @@ func _shots() -> void:
 		var path := dir.path_join("%s.png" % v.name)
 		img.save_png(path)
 		var s: PackedInt32Array = host.stats()
-		print("SHOT %s adapter=\"%s\" zig_draws=%d zig_tris=%d instances=%d godot_draws=%d primitives=%d" % [path,
+		print("SHOT %s adapter=\"%s\" zig_draws=%d zig_tris=%d instances=%d godot_draws=%d primitives=%d uploads=%d" % [path,
 			RenderingServer.get_video_adapter_name(), s[2], s[1], s[3],
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), model_uploads])
 	get_tree().quit()

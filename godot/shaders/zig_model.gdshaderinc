@@ -26,8 +26,9 @@ uniform float cutoff = 0.0;
 uniform float normal_amount = 0.0;
 uniform float orm_amount = 0.0;
 uniform int finish = 0;
-// Simulation seconds (wind and breathing clocks).
-uniform float seconds = 0.0;
+// Simulation seconds (wind and breathing clocks). One global write a frame
+// instead of one per material.
+global uniform float model_seconds;
 // The draw's first instance in Zig's visible list (one per MultiMesh).
 uniform int draw_start = 0;
 
@@ -378,11 +379,11 @@ void vertex() {
 	} else if (kind == 2) {
 		paint = tint;
 		mask = vec3(COLOR.rg, float(UV2.y < 0.0));
-		posePerson(p, n, UV2, COLOR, gait, look, seconds);
+		posePerson(p, n, UV2, COLOR, gait, look, model_seconds);
 	} else if (kind == 4) {
-		poseLivestock(p, n, paint.rgb, UV2, gait, look, uint(max(0.0, info.z) + 0.5), info.w, seconds);
+		poseLivestock(p, n, paint.rgb, UV2, gait, look, uint(max(0.0, info.z) + 0.5), info.w, model_seconds);
 	} else if (kind == 6) {
-		poseFish(p, n, paint.rgb, gait, seconds);
+		poseFish(p, n, paint.rgb, gait, model_seconds);
 	} else if (kind == 7) {
 		mask = p;
 	} else if (kind == 0) {
@@ -404,7 +405,7 @@ void vertex() {
 		moved.xz += mask.y * crown * gait.xy * (0.054 * gait.w);
 		paint.rgb *= vec3(1.0 + gait.z, 1.0 + 0.3 * gait.z, 1.0 - 0.8 * gait.z);
 		float flex = max(0.0, mask.y - 0.9) * wind_strength;
-		vec2 phase = mod(seconds, 4096.0) * (6.2831853 / 4096.0) * vec2(652.0, 587.0);
+		vec2 phase = mod(model_seconds, 4096.0) * (6.2831853 / 4096.0) * vec2(652.0, 587.0);
 		vec2 gust = sin(phase + root.xz * vec2(0.21, 0.17) + vec2(0.0, 1.5707963));
 		moved.xz += flex * vec2(0.030, 0.018) * gust;
 		VERTEX = (inverse(MODEL_MATRIX) * vec4(moved, 1.0)).xyz;
