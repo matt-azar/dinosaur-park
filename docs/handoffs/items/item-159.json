@@ -1,0 +1,23 @@
+{
+  "title": "0.5.0 M5: cross-platform GDExtensions, desktop exports and G5 verification",
+  "goal": "Cross-compile Linux/Linux-ARM/Windows/macOS GDExtensions, add packaged-asset auto-discovery, export_presets.cfg and tools/godot-desktop.sh, and verify Gate G5 with tests/godot_platforms.sh while keeping ./play and tools/web.sh intact.",
+  "accept": "All 5 GDExtensions build and export dinopark_host_init; Linux/Windows/macOS zips <900 MB unpacked with no upload path; unpacked Linux zip passes --flow_check outside repo; save passes park verify and ./play --check; ./play --check and tools/web.sh build pass; independent architecture review approved.",
+  "rank": 14,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/godot-platforms.md",
+  "mode": "manual",
+  "owner": "Antigravity@dellpc",
+  "paths": [
+    "godot/",
+    "src/godot.zig",
+    "src/godot/",
+    "tools/godot.sh",
+    "tools/godot-native.sh",
+    "tools/godot-desktop.sh",
+    "tests/godot_host.sh",
+    "tests/godot_platforms.sh",
+    "docs/handoffs/godot-platforms.md"
+  ],
+  "risk": "architecture"
+}
