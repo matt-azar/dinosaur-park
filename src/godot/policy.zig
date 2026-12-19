@@ -5,12 +5,14 @@ const std = @import("std");
 const data = @import("../core/assets/model_data.zig");
 const level_count = @import("../presentation/rendering/model_gpu.zig").level_count;
 
-/// Render distance tiers in meters (Short, Medium, High, Ultra).
-/// Matches 0.3.1 `Settings.VIEW_M`.
-pub const VIEW_M = [4]f32{ 240.0, 380.0, 560.0, 850.0 };
+/// Render distance tiers in meters (Short, Normal, Far, Very far).
+/// 0.3.1 `Settings.VIEW_M`, except Normal (380 m there): Medium sits between
+/// Low and High (Matt, 2026-12-19, performance audit choice 3).
+pub const VIEW_M = [4]f32{ 240.0, 320.0, 560.0, 850.0 };
 
 /// Screen-space mesh LOD pixel error threshold (0.3.1 `Settings.lod_pixels`).
-pub const LOD_PIXELS = [4]f32{ 3.0, 1.5, 1.0, 0.75 };
+/// Medium is 2.0 (1.5 in 0.3.1), between Low and High (Matt, 2026-12-19).
+pub const LOD_PIXELS = [4]f32{ 3.0, 2.0, 1.0, 0.75 };
 
 /// Max distance for fence shadow casting (0.3.1 `ParkVisuals.FENCE_SHADOW_REACH`).
 pub const FENCE_SHADOW_REACH = [4]f32{ 0.0, 50.0, 130.0, 1.0e9 };
@@ -19,7 +21,8 @@ pub const FENCE_SHADOW_REACH = [4]f32{ 0.0, 50.0, 130.0, 1.0e9 };
 pub const FENCE_FULL_R = [4]f32{ 12.0, 24.0, 34.0, 50.0 };
 
 /// Building full-detail radius at BASE_FOV (0.3.1 `BuildingDraw.NEAR_R`).
-pub const NEAR_R = [4]f32{ 30.0, 60.0, 80.0, 110.0 };
+/// Medium is 45 m (60 m in 0.3.1), between Low and High (Matt, 2026-12-19).
+pub const NEAR_R = [4]f32{ 30.0, 45.0, 80.0, 110.0 };
 
 /// Directional shadow reach in orbit view (0.3.1 `main._apply_shadows`).
 pub const SHADOW_ORBIT = [4]f32{ 110.0, 110.0, 170.0, 260.0 };
@@ -59,7 +62,7 @@ test "draw ranges are measured from the camera up to 0.3.1's farthest zoom" {
     const far = rangeEye(.{ 10, 605, 20 }, focus, false);
     try std.testing.expectApproxEqAbs(@as(f32, 265), far[1], 0.01);
     try std.testing.expectEqual([3]f32{ 10, 605, 20 }, rangeEye(.{ 10, 605, 20 }, focus, true));
-    try std.testing.expectApproxEqAbs(@as(f32, 248), personReach(380), 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 212), personReach(320), 0.01);
 }
 
 /// Reference vertical FOV for NEAR_R scaling (0.3.1 `BuildingDraw.BASE_FOV`).

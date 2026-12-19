@@ -46,7 +46,8 @@ const EV_WHEEL := 5
 const EV_FOCUS_LOST := 6
 const EV_WINDOW_CLOSE := 11
 const SHADOWS: Array[int] = [0, 1, 2, 3] # 0.3.1's Shadows setting by preset
-const VIEW_M: Array[float] = [240.0, 380.0, 560.0, 850.0] # 0.3.1's Settings.VIEW_M
+# 0.3.1's Settings.VIEW_M, with Normal between Short and Far (Matt, 2026-12-19).
+const VIEW_M: Array[float] = [240.0, 320.0, 560.0, 850.0]
 const CLUTTER_DIST: Array[float] = [0.0, 45.0, 70.0, 100.0] # 0.3.1's Settings.clutter_distance()
 const CLUTTER_DENSITY: Array[float] = [0.0, 1.5, 2.6, 4.0] # 0.3.1's Settings.clutter_density()
 const FLAG_CLAMP := 1
@@ -709,9 +710,20 @@ func _place_camera(c: PackedFloat32Array) -> void:
 			shader_warm.reset(self)
 
 
+## Medium keeps sun shadows but the ground stops casting them: the terrain
+## is the largest caster in both cascades (Matt, 2026-12-19, audit choice 5).
+func _terrain_cast() -> GeometryInstance3D.ShadowCastingSetting:
+	if shadow_level == 1:
+		return GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
 ## 0.3.1's _apply_shadows (scripts/main.gd:3697-3705).
 func _apply_shadows(sh: int, walking: bool) -> void:
 	sun.shadow_enabled = sh > 0
+	var cast := _terrain_cast()
+	for node in terrain_chunks:
+		node.cast_shadow = cast
 	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(sh, 0, 3)], true)
 	if walking:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -1506,7 +1518,7 @@ func _take_terrain() -> void:
 			water_chunks.append(node)
 		else:
 			m.surface_set_material(0, ground_mat)
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			node.cast_shadow = _terrain_cast()
 			terrain_chunks.append(node)
 		node.mesh = m
 		if unbounded:
@@ -1548,7 +1560,8 @@ func _update_terrain(c: PackedFloat32Array) -> void:
 	var clutter_share: float = CLUTTER_DENSITY[clutter_q] / 4.0
 	var blade_limit := maxf(1.0, clutter_dist)
 	var gq := clampi(surface_q, 0, 2)
-	var wd := 1 if water_q >= 1 else 0
+	# Ripples from Medium, the reflected bank from High (Matt, 2026-12-19).
+	var wd := clampi(water_q, 0, 2)
 	for mat in [ground_mat, cover_mat, water_mat]:
 		mat.set_shader_parameter("seconds", seconds)
 		mat.set_shader_parameter("cell_size", cell_size)

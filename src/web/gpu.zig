@@ -1,6 +1,7 @@
 //! WebGL2 receives the desktop camera, terrain, animated instances, light
 //! matrices and HUD. The browser owns GL names and synchronous GPU uploads.
 const std = @import("std");
+const prefs = @import("../ui/management/preferences.zig");
 const park = @import("park");
 const sdl = @import("sdl");
 const device_api = @import("../presentation/rendering/gpu.zig");
@@ -148,7 +149,7 @@ pub const Renderer = struct {
             graze(p.side, p.pixels.ptr);
             p.pending = false;
         }
-        startFrame(&camera, p.uv_scale, settings.msaa, @as(f32, @floatFromInt(settings.render_scale + 2)) / 4, settings.glow);
+        startFrame(&camera, p.uv_scale, settings.msaa, prefs.renderScale(settings.render_scale), settings.glow);
         if (self.models) |b| {
             try b.collect();
             b.shadow_size = sun.mapSize(camera.graphics[0]);

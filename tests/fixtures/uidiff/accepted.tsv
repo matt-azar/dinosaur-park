@@ -91,3 +91,6 @@ inspect.stock	button:livestock	extra	engine-changes.md item-165 play as any anim
 inspect.stock	text:"Follow"	pos	engine-changes.md item-165 play as any animal
 inspect.stock	text:"Play"	extra	engine-changes.md item-165 play as any animal
 inspect.stock	box#7	extra	engine-changes.md item-165 play as any animal
+menu.graphics	box:OptionButton#2	rect	engine-changes.md item-163 Medium renders at 87.5%
+menu.graphics	button:"#%"	rect	engine-changes.md item-163 Medium renders at 87.5%
+menu.graphics	text:"#%"	pos	engine-changes.md item-163 Medium renders at 87.5%

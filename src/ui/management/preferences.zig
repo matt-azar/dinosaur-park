@@ -56,6 +56,16 @@ const max_bytes = 8192;
 
 pub const presets = [_][]const u8{ "Low", "Medium", "High", "Ultra" };
 
+/// 3D resolution steps in eighths of the window: 50%, 75%, 87.5%, 100%,
+/// 125%. Medium renders at 87.5% (Matt, 2026-12-19, performance audit
+/// choice 2). Profiles before version 4 stored quarters without 87.5%.
+pub const render_eighths = [_]u32{ 4, 6, 7, 8, 10 };
+pub const render_labels = [render_eighths.len][]const u8{ "50%", "75%", "87.5%", "100%", "125%" };
+
+pub fn renderScale(index: u8) f32 {
+    return @as(f32, @floatFromInt(render_eighths[@min(index, render_eighths.len - 1)])) / 8;
+}
+
 const File = struct {
     version: u8,
     scale: f32,
@@ -148,7 +158,11 @@ pub const Preferences = struct {
         std.debug.assert(index < presets.len);
         self.quality = index;
         self.custom = false;
-        self.render_scale = if (index == 0) 1 else 2;
+        self.render_scale = switch (index) {
+            0 => 1,
+            1 => 2,
+            else => 3,
+        };
         self.msaa = index -| 1;
         self.glow = index >= 2;
         self.shadow = index;
@@ -177,7 +191,7 @@ pub const Preferences = struct {
         if (!self.audio.valid()) return error.InvalidVolume;
         if (@max(self.quality, self.shadow, self.clutter, self.view_range, self.surface, self.water, self.night) >= presets.len)
             return error.InvalidQuality;
-        if (self.render_scale > 3 or self.msaa > 2) return error.InvalidQuality;
+        if (self.render_scale >= render_eighths.len or self.msaa > 2) return error.InvalidQuality;
         switch (self.island_size) {
             128, 192, 256, 384 => {},
             else => return error.InvalidIslandSize,
@@ -211,7 +225,7 @@ pub const Preferences = struct {
         var scratch: [32768]u8 = undefined;
         var allocator = std.heap.FixedBufferAllocator.init(&scratch);
         const file = try std.json.parseFromSliceLeaky(File, allocator.allocator(), src, .{});
-        if (file.version < 1 or file.version > 3) return error.UnknownPreferencesVersion;
+        if (file.version < 1 or file.version > 4) return error.UnknownPreferencesVersion;
         var result: Preferences = .{};
         inline for (settings) |name| @field(result, name) = @field(file, name);
         if (file.version == 1) {
@@ -230,6 +244,8 @@ pub const Preferences = struct {
             result.water = result.surface;
             result.effects = result.quality != 0;
         }
+        // Version 4 put 87.5% between 75% and 100%.
+        if (file.version < 4 and result.render_scale >= 2) result.render_scale += 1;
         try result.validate();
         if (result.custom) {
             result.rematch();
@@ -251,7 +267,7 @@ pub const Preferences = struct {
         }
         var bytes: [max_bytes]u8 = undefined;
         var out: std.Io.Writer = .fixed(&bytes);
-        var record = std.mem.zeroInit(File, .{ .version = 3, .shortcuts = changed[0..n] });
+        var record = std.mem.zeroInit(File, .{ .version = 4, .shortcuts = changed[0..n] });
         inline for (settings) |name| @field(record, name) = @field(self, name);
         try std.json.Stringify.value(record, .{}, &out);
         var file = try dir.createFileAtomic(io, filename, .{ .replace = true });
@@ -329,6 +345,7 @@ test "older presets populate detail controls and custom graphics survive restart
     var p = try Preferences.load(t.io, tmp.dir);
     try t.expectEqualDeep(Preferences{
         .quality = 2,
+        .render_scale = 3,
         .glow = true,
         .msaa = 1,
         .shadow = 2,
@@ -364,10 +381,10 @@ test "older presets populate detail controls and custom graphics survive restart
     try t.expectEqualDeep(previous_low, try Preferences.load(t.io, tmp.dir));
     p.preset(1);
     try t.expect(p.render_scale == 2 and p.msaa == 0 and !p.glow);
-    p.render_scale = 4;
+    p.render_scale = 5;
     try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
     p.preset(3);
-    try t.expect(p.render_scale == 2 and p.msaa == 2 and p.glow);
+    try t.expect(p.render_scale == 3 and p.msaa == 2 and p.glow);
     p.surface = 4;
     try t.expectError(error.InvalidQuality, p.save(t.io, tmp.dir));
     p.preset(1);
@@ -399,14 +416,18 @@ test "version two migrates only graphics and rejects duplicate shortcuts" {
     try tmp.dir.writeFile(t.io, .{ .sub_path = filename, .data = original });
     const p = try Preferences.loadForDevice(t.io, tmp.dir, "GeForce RTX");
     try t.expect(p.custom and p.audio.vol_music == 25 and p.view_range == 3);
+    // 125% was step 3 before 87.5% joined the list.
+    try t.expect(p.render_scale == 4 and renderScale(p.render_scale) == 1.25);
     try t.expectEqual(p.surface, p.water);
     try t.expect(!p.effects);
     try t.expect(p.dist_unit == .yards and p.height_unit == .feet);
     try p.save(t.io, tmp.dir);
     var bytes: [max_bytes]u8 = undefined;
-    const expected = try std.mem.replaceOwned(u8, t.allocator, original, "\"surface\":2,", "\"surface\":2,\"water\":2,\"effects\":false,");
+    const watered = try std.mem.replaceOwned(u8, t.allocator, original, "\"surface\":2,", "\"surface\":2,\"water\":2,\"effects\":false,");
+    defer t.allocator.free(watered);
+    const expected = try std.mem.replaceOwned(u8, t.allocator, watered, "\"render_scale\":3,", "\"render_scale\":4,");
     defer t.allocator.free(expected);
-    expected["{\"version\":".len] = '3';
+    expected["{\"version\":".len] = '4';
     try t.expectEqualStrings(expected, try tmp.dir.readFile(t.io, filename, &bytes));
     try t.expectEqualDeep(p, try Preferences.load(t.io, tmp.dir));
     try tmp.dir.writeFile(t.io, .{

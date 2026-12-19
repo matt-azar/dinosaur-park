@@ -518,7 +518,8 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 		vec3 dt = vec3(dy, alongY);
 		vec4 face;
 		float chip = 0.18 * bristle;
-		if (quality >= 1.0) {
+		// The six-tap triplanar rock is High and up (Matt, 2026-12-19).
+		if (quality >= 2.0) {
 			face = textureGrad(land_tex, 0.022 * p, 0.022 * dx, 0.022 * dy) * axes.y;
 			face += textureGrad(land_tex, 0.022 * point.yz, 0.022 * ds.yz, 0.022 * dt.yz) * axes.x;
 			face += textureGrad(land_tex, 0.022 * point.xz, 0.022 * ds.xz, 0.022 * dt.xz) * axes.z;
@@ -527,7 +528,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 			skin += textureGrad(land_tex, 0.10 * point.xz, 0.10 * ds.xz, 0.10 * dt.xz).ba * axes.z;
 			chip += dot(skin - 0.5, vec2(0.26, 0.48));
 		} else {
-			// Low: one planar sample stands in for all three.
+			// Low and Medium: one planar sample stands in for all three.
 			face = textureGrad(land_tex, 0.022 * p, 0.022 * dx, 0.022 * dy);
 		}
 		face -= 0.5;

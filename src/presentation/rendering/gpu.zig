@@ -90,6 +90,7 @@ fn makePipeline(device: *Device, color: Format, depth: ?Format, mode: ScenePass,
 const Samples = sdl.SDL_GPUSampleCount;
 const single = sdl.SDL_GPU_SAMPLECOUNT_1;
 const Preference = @import("../../ui/management/preferences.zig").Preferences;
+const prefs = @import("../../ui/management/preferences.zig");
 const Post = @import("post.zig").Post;
 
 fn target(device: *Device, width: u32, height: u32, format: Format, usage: sdl.SDL_GPUTextureUsageFlags, samples: Samples) !*Texture {
@@ -113,14 +114,14 @@ const Viewport = struct {
     composite: bool,
 
     fn select(renderer: *const Renderer, pref: *const Preference) Viewport {
-        const scale: u32 = @as(u32, pref.render_scale) + 2;
+        const eighths = prefs.render_eighths[@min(pref.render_scale, prefs.render_eighths.len - 1)];
         const samples = renderer.sample_modes[pref.msaa];
         return .{
-            .width = @max(1, (renderer.width * scale + 2) / 4),
-            .height = @max(1, (renderer.height * scale + 2) / 4),
+            .width = @max(1, (renderer.width * eighths + 4) / 8),
+            .height = @max(1, (renderer.height * eighths + 4) / 8),
             .samples = samples,
             .fxaa = pref.msaa != 0 and samples == single,
-            .composite = scale != 4 or pref.glow or pref.msaa != 0,
+            .composite = eighths != 8 or pref.glow or pref.msaa != 0,
         };
     }
 };

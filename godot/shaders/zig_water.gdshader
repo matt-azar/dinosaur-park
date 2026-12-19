@@ -143,7 +143,7 @@ void fragment() {
 	vec3 color = mix(shallows, deep, sqrt(d)) * (1.0 + 0.23 * wash + 0.15 * primary.b);
 	vec3 sky = dome(reflection, detailed);
 	float mirror = 0.085 + fresnel * 0.58;
-	if (detailed && v.y < 0.82) {
+	if (detailed && water_detail >= 2 && v.y < 0.82) {
 		vec3 ray = mix(vec3(-v.x, v.y, -v.z), reflection, 0.41);
 		vec4 bank = reflectedBank(p, ray, 6.0, 1.43 * primary.g + 1.28 * secondary.r);
 		float strength = 1.0 - smoothstep(0.48, 0.82, v.y);

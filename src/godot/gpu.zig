@@ -8,6 +8,7 @@
 //! only draws. Zig's own shadow pass is not recorded: Godot's sun casts
 //! shadows from the same instances, plus the offscreen casters Zig keeps.
 const std = @import("std");
+const prefs = @import("../ui/management/preferences.zig");
 const park = @import("park");
 const sdl = @import("sdl");
 const device_api = @import("../presentation/rendering/gpu.zig");
@@ -840,7 +841,7 @@ pub const Renderer = struct {
         frame.instances = &.{};
         frame.bones = &.{};
         frame.has_models = false;
-        frame.render_scale = @as(f32, @floatFromInt(settings.render_scale + 2)) / 4;
+        frame.render_scale = prefs.renderScale(settings.render_scale);
         frame.msaa = settings.msaa;
         frame.glow = settings.glow;
         self.stats = .{};

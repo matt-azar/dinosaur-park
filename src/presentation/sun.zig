@@ -4,7 +4,9 @@ const std = @import("std");
 const geo = @import("rendering/mesh.zig");
 const data = @import("../core/assets/model_data.zig");
 const Vec = data.Vec;
-const resolution = 2048;
+/// Medium's map. 1536² is 44% fewer texels than 2048² for 0.0 to 0.3% of
+/// pixels changed (Matt, 2026-12-19, performance audit choice 1).
+const resolution = 1536;
 
 /// A one-texel depth texture keeps the sampler binding valid when the
 /// fragment shader bypasses shadows. It needs only an initial clear.

@@ -396,7 +396,9 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover, float distance
         face += textureGrad(landTex,0.022*point.xz,0.022*ds.xz,0.022*dt.xz)*axes.z;
         face -= 0.5;
         float chip = 0.18*bristle;
-        if (quality >= 1.0) {
+        // The three chip taps are High and up. Low and Medium keep the faces
+        // alone (Matt, 2026-12-19).
+        if (quality >= 2.0) {
             vec2 skin = textureGrad(landTex,0.10*p,0.10*dx,0.10*dy).ba*axes.y;
             skin += textureGrad(landTex,0.10*point.yz,0.10*ds.yz,0.10*dt.yz).ba*axes.x;
             skin += textureGrad(landTex,0.10*point.xz,0.10*ds.xz,0.10*dt.xz).ba*axes.z;

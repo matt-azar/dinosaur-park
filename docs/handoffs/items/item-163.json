@@ -3,13 +3,24 @@
   "goal": "Audit performance across simulation, presentation and both renderers, and flatten the Low to Medium frame rate cliff",
   "accept": "docs/performance-audit.md ranks findings with evidence. Look-neutral renderer savings land with image and count checks. Preset changes that alter the look are listed for Matt",
   "rank": 40,
-  "state": "waiting",
+  "state": "claimed",
   "needs": [],
   "handoff": "docs/handoffs/item-163.md",
   "risk": "graphics",
-  "next": "Matt chooses among the Medium options in docs/performance-audit.md. Time the Godot host change on mjapc and dellpc. Merge claude/intelligent-ride-gv19x5 into dev",
+  "next": "Apply Matt's five Medium choices",
   "checkpoint": {
     "revision": "06733b8871575615d00004d856a86e4a8ff1606e",
     "checks": "12 Godot shots byte-identical on llvmpipe, resting-frame uploads 68-206 to 0-2, live benchmark run clean"
-  }
+  },
+  "mode": "manual",
+  "owner": "Claude@cloud-cqalk8",
+  "paths": [
+    "docs/performance-audit.md",
+    "docs/handoffs/item-163.md",
+    "src/godot/policy.zig",
+    "godot/scripts/host.gd",
+    "godot/shaders/zig_ground.gdshader",
+    "godot/shaders/zig_water.gdshader",
+    "src/viewer/shaders/ground.glsl"
+  ]
 }

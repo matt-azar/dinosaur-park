@@ -185,6 +185,8 @@ All 12 shots (Low, Medium and High at four cameras) are byte-identical to the ba
 
 ## Choices for Matt
 
+Matt chose all five on December 19, 2026. They are on `dev`, see [item-163](handoffs/item-163.md) for what changed and the before and after counts.
+
 Each of these flattens the Low to Medium step and each changes how Medium looks, so none was applied. They are independent and listed by expected gain.
 
 1. **Shrink the viewer's Medium shadow map from 2048² to 1536².** 44% fewer texels, about 8 to 12% less software frame time, and 0.0 to 0.3% of pixels differ by more than 16/255. This moves the viewer toward the 1024 atlas that 0.3.1 used at Medium. Lowest risk of the five.

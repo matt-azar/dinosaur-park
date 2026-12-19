@@ -232,7 +232,7 @@ fn graphics(o: *Options) !void {
     try o.toggle("Glow", .glow, p.glow);
     try o.row("Nights in a reserve", .night, &.{ "Dark", "Moonlit", "Bright", "Very bright" }, p.night);
     try o.row("Anti-aliasing", .msaa, &.{ "Off", "2x", "4x" }, p.msaa);
-    try o.row("3D resolution", .render_scale, &.{ "50%", "75%", "100%", "125%" }, p.render_scale);
+    try o.row("3D resolution", .render_scale, &prefs.render_labels, p.render_scale);
 }
 
 fn settings(o: *Options) !void {
