@@ -1,6 +1,6 @@
 # 0.5.0 M5: cross-platform GDExtensions, desktop exports, and G5 verification
 
-Status: open
+Status: done
 
 Work item: `item-159` (`Antigravity@dellpc`). Implements M5 of [godot-return.md](godot-return.md) on `dev` following M4 (`item-158`, closed at `22ebd0a5`). Keeps the standalone Zig SDL3 viewer (`src/view.zig`, `./play`, `tools/desktop.sh`) and Zig WebGL browser build (`src/web.zig`, `tools/web.sh`) compiling and untouched (Matt's decisions 5 & 9).
 
@@ -57,17 +57,22 @@ With WAV audio (`526.5 MB`), macOS hit `971,270,545 B` (`926 MiB`, over the `900
 - `wine` is not installed on `dellpc`; Windows verification covers PE32+ headers, DLL export, and zip layout.
 - macOS runtime testing requires a Mac; macOS verification covers Mach-O headers, dylib exports, and universal `.app` zip layout.
 
+- `66bba63b` Fixed all 3 Medium findings (plus Low polish) from independent architecture review `f72b2289`: normalized relative `--out`, `mktemp` + error cleanup for template `.tpz`, logged `godot --import`, eliminated `readarray` process-substitution masking for `vorbis.prepare()`, added Mach-O `LC_SYMTAB` export verification, narrowed Windows `objdump -p` check to `[Ordinal/Name Pointer] Table`, verified both `sounds/*.ogg` and `speech/*.ogg` + `index.json` + Xiph `LICENSES.txt`, added signal traps and `zig build run -- verify` fallback.
+
 ## Tests
 
 - `zig fmt --check src/godot.zig src/godot/` — PASS.
 - `zig build godot` (non-compact dev build) — PASS (`DEV_BUILD OK`).
 - `bash tools/godot-native.sh desktop` (compact Ogg Vorbis, 5 targets) — PASS.
-- `bash tools/godot-desktop.sh --out /tmp/dinopark-m5-pkgs --skip-native all` — PASS.
+- `bash tools/godot-desktop.sh --out /tmp/dinopark-m5-pkgs --skip-native all` — PASS (Linux `368.7 MiB`, Windows `403.1 MiB`, macOS `500.7 MiB` unpacked; relative `--out` re-verified at `66bba63b`).
 - `bash tests/godot_platforms.sh --packages-dir /tmp/dinopark-m5-pkgs --skip-package` — **`G5 ALL CHECKS PASSED`** (`G5.1`, `G5.3`, `G5.4` unpacked Linux zip outside repo `FLOW_CHECK PASS` digest `75344768…` zero errors/leaks, `G5.5` `.dps` slot + `park verify` + `park-view --check` + `park verify` round trip).
-- Remaining gates (`tools/web.sh build`, `tests/godot_host.sh --skip-build`, `test_release.py`, `test-core`, `test-inputdiff`, `test-uidiff`, `test-paritydiff`) and independent `--risk architecture` review pending below.
+- `bash tools/web.sh build --output /tmp/dinopark-web-check` — PASS (`180,827,912` bytes).
+- `bash tests/godot_host.sh --skip-build` — PASS (`G2A PASS 1380 exact`, `G2B PASS 65b037a4… / 86918e04…`, `FLOW_CHECK PASS`, `M3_CHECK PASS chunks=105 far_trees=1439`, zero errors/leaks).
+- `PYTHONPATH=tools/standalone python3 -B -m unittest discover -s tools/standalone -p 'test_release.py'` — `2/2 OK`.
+- `zig build test-core && zig build test-inputdiff && zig build test-uidiff && zig build test-paritydiff` — PASS.
+- Independent `--risk architecture` review (`f72b2289-1455-4723-9951-0b317e9d5b24`) — **`Verdict: Approve`** at `66bba63b` (non-blocking Low notes: optional `!N_PEXT` check in `LC_SYMTAB`, optional SHA-256 pin for Godot 4.7 template `.tpz`).
 
 ## Left
 
-1. Run `tools/web.sh build`, `tests/godot_host.sh --skip-build`, `test_release.py`, and core/diff tests.
-2. Obtain independent `--risk architecture` review, resolve any findings, set `Status: done`, record `work.py review` + `work.py finish`, push, and ff-pull Matt's checkout.
-3. Optional hardware verification when available: Windows runtime (on Windows or Wine) and macOS runtime (on a Mac).
+- Optional hardware/runtime verification when available: Windows runtime (on Windows or Wine) and macOS runtime (on a Mac).
+- Optional non-blocking polish: `!N_PEXT` flag check in `tests/godot_platforms.sh` and pinned SHA-256 for the Godot 4.7 export templates `.tpz`.

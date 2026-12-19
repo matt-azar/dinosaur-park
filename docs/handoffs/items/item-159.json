@@ -24,5 +24,10 @@
   "checkpoint": {
     "revision": "8aecc5b1390e3093d5b5b77a7a4a20cfa99c75f5",
     "checks": "G5 ALL CHECKS PASSED: 5 compact-audio GDExtensions, Linux 368.7 MiB/Windows 403.1 MiB/macOS 500.7 MiB (<900 MB), unpacked Linux FLOW_CHECK PASS outside repo, save round-trip verified via park verify and park-view --check"
+  },
+  "review": {
+    "by": "M5 Platform & Architecture Reviewer (f72b2289-1455-4723-9951-0b317e9d5b24)",
+    "summary": "Verdict: Approve at 66bba63b after resolving all 3 Medium findings (relative --out, vorbis.prepare() exit check, Mach-O LC_SYMTAB + Windows Export Table + audio/Xiph LICENSES.txt assertions) plus Low script safety polish.",
+    "revision": "66bba63be10350b11e4ce56aad816325cf4ff38c"
   }
 }
