@@ -19,9 +19,9 @@
     "tests/godot_host.sh"
   ],
   "risk": "graphics",
-  "next": "Port shader_warm.gd (M4.3) and benchmark.gd (M4.4)",
+  "next": "Run zig build test, tests/godot_host.sh, tests/run_all.sh -q, and independent --risk graphics review",
   "checkpoint": {
-    "revision": "73fba2ad9e82c7108eb23d0fa93e3850c83d1af4",
-    "checks": "M4.2 presets, clutter culling, and far-zoom fixed ranges verified (M3_CHECK PASS)"
+    "revision": "c2cfca35af20f10bf188b707e0f656727f6292ef",
+    "checks": "GTX 1660 Ti: High cold-start first_person_entry_ms=46.6ms, High walk 183.5 fps (1%low 84.5, max 25.2ms), all 4 presets >=66 fps on all 6 shots, 500m 95.0 fps/804k tris vs 150m 84.5 fps/1145k tris"
   }
 }
