@@ -19,5 +19,10 @@
     "tests/godot_platforms.sh",
     "docs/handoffs/godot-platforms.md"
   ],
-  "risk": "architecture"
+  "risk": "architecture",
+  "next": "Export Linux/Windows/macOS desktop zips and run tests/godot_platforms.sh",
+  "checkpoint": {
+    "revision": "bdb4b9340f7f762d86292e1fd203f94d6a5449c6",
+    "checks": "5 ReleaseFast GDExtensions built and dinopark_host_init verified; ReleaseFast FLOW_CHECK PASS"
+  }
 }
