@@ -3,24 +3,21 @@
   "goal": "Complete the remaining M1 Godot trial items, verify merged bridge tests, capture matched 0.3.1 vs 0.5.0 shots, and measure dellpc High and Ultra",
   "accept": "zig build test and browser build pass, zero shader instance uniform overflow, ground and water uniforms wired with surface-0 backface culling, dinosaurs/people/livestock animate, 9 matched morning/noon/evening shots and dellpc High/Ultra benchmarks recorded with tools/godot.sh ready",
   "rank": 15,
-  "state": "claimed",
+  "state": "done",
   "needs": [
     "dellpc",
     "gpu"
   ],
   "handoff": "docs/handoffs/godot-trial.md",
-  "mode": "manual",
-  "owner": "Antigravity@dellpc",
-  "paths": [
-    "godot/",
-    "src/godot.zig",
-    "src/godot/",
-    "tools/godot.sh"
-  ],
   "risk": "graphics",
-  "next": "Finish 0.3.1 1280x720 reference shots and dellpc High/Ultra/Medium/Low GPU benchmarks, update godot-trial.md, and run graphics review",
   "checkpoint": {
-    "revision": "994a645d8ee84736d836158fb44b40018df3f1db",
-    "checks": "0.5.0 GTX 1660 Ti capture passed with zero errors/warnings/leaks. All 21 1280x720 shots and 5 animation pairs rendered cleanly (feeder3 16.02% delta, street 15.14% delta, trex 4.55% delta)."
-  }
+    "revision": "2893a5395e6986e8de305e4044636eee3e56d411",
+    "checks": "All 1243 tests passed (zig build test, INPUTDIFF 1380 cases 0 unexplained), zig build test-core, zig build godot, tools/web.sh build, ./play --check, zig fmt --check src/godot.zig. Clean dellpc GTX 1660 Ti shots/benchmarks (High 109-120 fps, Ultra 85-101 fps, 0 errors/warnings/leaks), 1280x720 0.3.1 vs 0.5.0 comparisons, animation proof, and foliage normal flip verified. mjapc Low run pending Matt (rule 5)."
+  },
+  "review": {
+    "by": "Antigravity-Reviewer@dellpc",
+    "summary": "Approved with notes (no blockers). Verified per-slot draw_start material copies, 3 terrain nodes, ground/water uniform wiring, _exit_tree RID cleanup, !FRONT_FACING normal flips, posePerson/paintPerson/poseLivestock/poseFish shader ports, native part_colors, cold-start benchmark split, tools/godot.sh, and 9 comparison/animation PNGs. Minor non-blocking notes logged (xvfb pre-set PRIME env, missing-arg bash set -u, interactive fixed light_time orbit clearTerrain skip, released_meshes slot retention, doc nit fixed in godot-trial.md).",
+    "revision": "2893a5395e6986e8de305e4044636eee3e56d411"
+  },
+  "completed_by": "Antigravity@dellpc"
 }
