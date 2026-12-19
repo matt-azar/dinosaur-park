@@ -388,7 +388,9 @@ func _exit_tree() -> void:
 	noise_tex = null
 	inst_tex = null
 	bones_tex = null
-	shader_warm = null
+	if shader_warm != null:
+		shader_warm.cleanup(self)
+		shader_warm = null
 	route_bench = null
 	if fixed_vp != null and is_instance_valid(fixed_vp):
 		if fixed_vp.get_parent() != null:
@@ -489,11 +491,11 @@ func _render_current(delta: float = 0.0) -> void:
 	var at_title := c.size() > 60 and c[60] > 0.5
 	if at_title:
 		if not was_at_title:
-			shader_warm.reset()
+			shader_warm.reset(self)
 		was_at_title = true
 	else:
 		if was_at_title:
-			shader_warm.reset()
+			shader_warm.reset(self)
 			was_at_title = false
 		if not args.has("shots") and not args.has("inputdiff") and not args.has("session_check"):
 			shader_warm.step(self)
@@ -662,9 +664,12 @@ func _place_camera(c: PackedFloat32Array) -> void:
 	var walking := (c[69] > 0.5) if c.size() > 69 else false
 	var level: int = 0 if c[32] < 0.5 else clampi(sh_setting, 0, 3)
 	if level != shadow_level or walking != shadow_walking:
+		var quality_changed := shadow_level != -1 and level != shadow_level
 		shadow_level = level
 		shadow_walking = walking
 		_apply_shadows(level, walking)
+		if quality_changed and shader_warm != null and not args.has("shots") and not args.has("inputdiff") and not args.has("session_check"):
+			shader_warm.reset(self)
 
 
 ## 0.3.1's _apply_shadows (scripts/main.gd:3697-3705).
