@@ -529,7 +529,11 @@ fn record(b: *gpu.Batch) void {
                             if (vis_dist > vd) continue;
                             // 0.3.1 drew posts and panels past the full-detail
                             // radius at their distant level (`_fence_far`).
-                            if (eff_dist >= fence_full) target_lod = pickLod(g, 2);
+                            // Further out, once its error is under the
+                            // preset's pixel limit, a post is its bare shaft
+                            // and a panel's rails are sheets (`far2/`), so
+                            // zooming out does not add fence triangles.
+                            if (eff_dist >= fence_full) target_lod = pickLod(g, @max(2, policy.levelByError(meta, 3, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
                             if (eff_dist > fence_shadow) no_shadow = true;
                         },
                         .creature => {

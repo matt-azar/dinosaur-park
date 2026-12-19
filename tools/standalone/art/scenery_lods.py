@@ -19,13 +19,101 @@ from simplify import simplify
 TARGET = ROOT / "data" / "scenery.dpz"
 
 
-def bake(blob, error_m, *, person=False, far=False, panel=False, skin_target=None, measured=False):
+SHEET_DEPTH = 0.3
+FENCE_PIECES = ("basic_post", "tall_post", "basic_panel", "tall_panel")
+
+
+def sheet(positions, normals, order):
+    """A panel's distance level: of two opposite faces of a rail, brace or
+    footing at most `SHEET_DEPTH` apart, keep the one facing up (or +Z) and
+    drop the other, with the end caps. Model shaders draw both sides
+    (`cull_disabled`), so the kept face also stands in for the far side.
+    Returns the kept triangles and the farthest pair dropped, in meters."""
+    tri = positions[order]
+    n = normals[order].mean(axis=1)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    caps = np.abs(n[:, 0]) > 0.99
+    # Group triangles into flat faces by normal and plane offset.
+    keys = np.round(np.column_stack((n, np.einsum("ij,ij->i", n, tri[:, 0]))), 2)
+    faces = {}
+    for i, key in enumerate(map(tuple, keys)):
+        if not caps[i]:
+            faces.setdefault(key, []).append(i)
+    boxes = {key: (tri[ids].reshape(-1, 3).min(0), tri[ids].reshape(-1, 3).max(0)) for key, ids in faces.items()}
+    drop = np.array(caps)
+    reached = 0.0
+    for key, ids in faces.items():
+        normal = np.array(key[:3])
+        # Drop the face that looks down, or away along -Z when level.
+        if normal[1] > 0.05 or (abs(normal[1]) <= 0.05 and normal[2] > -0.99):
+            continue
+        lo, hi = boxes[key]
+        for other, (olo, ohi) in boxes.items():
+            if np.dot(np.array(other[:3]), normal) > -0.99:
+                continue
+            depth = key[3] + other[3]
+            if not 0 < depth <= SHEET_DEPTH:
+                continue
+            if np.all(lo <= ohi + SHEET_DEPTH) and np.all(olo <= hi + SHEET_DEPTH):
+                drop[ids] = True
+                reached = max(reached, depth)
+                break
+    return order[~drop], reached
+
+
+def shaft(positions, order, tolerance):
+    """A post's distance level: the largest part (its shaft) and any part
+    larger than `tolerance` meters every way. Collars and bolt heads wrapped
+    close around the shaft go. Returns the kept triangles and the error in
+    meters: the size of the largest dropped part (a collar's color band
+    shows as long as it is tall on screen), or how far it stood out."""
+    tri = order.reshape(-1, 3)
+    # Join triangles that share a position, whatever their normals or UVs.
+    _, weld = np.unique(np.round(positions, 4), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    parent = np.arange(weld.max() + 1)
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a, b, c in weld[tri]:
+        ra, rb, rc = root(a), root(b), root(c)
+        parent[rb] = ra
+        parent[root(rc)] = ra
+    part = np.array([root(weld[t[0]]) for t in tri])
+    boxes = {}
+    for key in np.unique(part):
+        points = positions[tri[part == key].ravel()]
+        boxes[key] = (points.min(0), points.max(0))
+    main = max(boxes, key=lambda k: np.prod(boxes[k][1] - boxes[k][0] + 1e-3))
+    lo, hi = boxes[main]
+    keep = np.zeros(len(tri), bool)
+    reached = 0.0
+    for key, (plo, phi) in boxes.items():
+        out = max(np.max(lo - plo), np.max(phi - hi), 0.0)
+        size = float(np.min(phi - plo))
+        if key == main or max(out, size) > tolerance:
+            keep |= part == key
+        else:
+            reached = max(reached, out, size)
+    return tri[keep].ravel(), reached
+
+
+def bake(blob, error_m, *, person=False, far=False, panel=False, post=False, skin_target=None, measured=False, target=None):
     """With `measured`, the payload records twice the error the simplifier
     reached instead of the `error_m` budget it was given. The near and far
     dinosaur budgets sit about twice above what they reach, so every level
-    switches in with the same margin."""
+    switches in with the same margin. `panel` with `measured` bakes a panel's
+    `sheet`, and `post` a post's `shaft`, recording the depth they flattened
+    or the parts they dropped. `target` sets the triangle count of each
+    simplified surface."""
+    budget = error_m
     meta, binary = models.glb(blob)
     reached = []
+    flattened = 0.0
 
     def read(index, shape):
         accessor = meta["accessors"][index]
@@ -63,6 +151,13 @@ def bake(blob, error_m, *, person=False, far=False, panel=False, skin_target=Non
             order = simplify(positions, normals, uv, order, skin_target, max_error=error_m, skin=skin, reached=reached)
             if not np.array_equal(active, np.any(skin[order.ravel()] > 0, axis=0)):
                 raise ValueError("Missing bone influence in reduced dinosaur")
+        elif post and len(order) >= 36 and material.get("alphaMode", "OPAQUE") == "OPAQUE":
+            order, out = shaft(positions, order.ravel(), error_m)
+            flattened = max(flattened, out)
+        elif panel and measured and material.get("alphaMode", "OPAQUE") == "OPAQUE":
+            normals = read(attributes["NORMAL"], "VEC3")
+            order, depth = sheet(positions, normals, order)
+            flattened = max(flattened, depth)
         elif panel and material.get("alphaMode", "OPAQUE") == "OPAQUE":
             # End caps sit inside the posts. Collapsing the other faces
             # can break a whole row of thin horizontal rails at once.
@@ -74,9 +169,9 @@ def bake(blob, error_m, *, person=False, far=False, panel=False, skin_target=Non
             normals = read(attributes["NORMAL"], "VEC3")
             uv = read(attributes["TEXCOORD_0"], "VEC2")
             rig = read(attributes["TEXCOORD_1"], "VEC2") if person else None
-            target = max(12, len(order) // (20 if far else 5))
-            order = simplify(positions, normals, uv, order, target, max_error=error_m,
-                             rig=rig, prune_small=far)
+            goal = target or max(12, len(order) // (20 if far else 5))
+            order = simplify(positions, normals, uv, order, goal, max_error=error_m,
+                             rig=rig, prune_small=far, reached=reached)
             if person and set(np.floor(rig[order.ravel(), 0])) != set(np.floor(rig[:, 0])):
                 raise ValueError("Missing limb in distant crowd mesh")
         if not len(order) or order.max() >= len(positions) or base + len(positions) > 65536:
@@ -85,9 +180,12 @@ def bake(blob, error_m, *, person=False, far=False, panel=False, skin_target=Non
         indices.append((order.astype("<u4") + base).astype("<u2").tobytes())
         base += len(positions)
     if measured:
-        if len(reached) != 1 or not 0 < reached[0] <= error_m:
+        if skin_target is not None and len(reached) != 1:
             raise ValueError("Expected one measured dinosaur surface")
-        error_m = 2 * reached[0]
+        # A flattened sheet's depth is its whole error, not an estimate.
+        error_m = max(2 * max(reached, default=0.0), flattened)
+        if not 0 < error_m <= 2 * budget:
+            raise ValueError("Expected a measured surface within the budget")
     payload = hashlib.sha256(blob).digest() + struct.pack(f"<f{len(counts)}I", error_m, *counts) + b"".join(indices)
     return payload, original, sum(counts) // 3
 
@@ -126,6 +224,15 @@ def build(park, check):
                     dest.parent.mkdir(exist_ok=True, parents=True)
                     dest.write_bytes(far)
                     distant += 1
+            if path.stem in FENCE_PIECES:
+                # Coarser again past about 100 m on Medium, by projected
+                # error: a post's bare shaft, a panel's rails as sheets.
+                far2, _, _ = bake(blob, 0.25, far=True, panel=path.stem.endswith("_panel"),
+                                  post=path.stem.endswith("_post"), measured=True)
+                dest = stage / "far2" / group / path.stem
+                dest.parent.mkdir(exist_ok=True, parents=True)
+                dest.write_bytes(far2)
+                distant += 1
             if reduced == full:
                 continue
             dest = stage / group / path.stem

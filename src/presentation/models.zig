@@ -547,9 +547,10 @@ pub const Library = struct {
         else
             null;
         // Dinosaurs keep two more levels for distance, as 0.3.1's imported
-        // meshes did. Only the Godot host picks them, by projected error.
+        // meshes did, and fence posts and panels one (`far2/`). Only the
+        // Godot host picks them, by projected error.
         var distance: [draw.level_count - 3]?distant_scenery.Level = @splat(null);
-        if (@import("rendering/host.zig").godot and rig != null and smallest != null) for (&distance, 2..) |*low, k| {
+        if (@import("rendering/host.zig").godot and (rig != null and smallest != null or rigid_far)) for (&distance, 2..) |*low, k| {
             low.* = try self.sceneryLevel(upload.allocator(), try std.fmt.bufPrint(&buf, "far{d}/{s}", .{ k, key }), blob, &model);
         };
         const chain = [draw.level_count - 1]?distant_scenery.Level{ if (rig != null and smallest == null) null else level, smallest, distance[0], distance[1] };
