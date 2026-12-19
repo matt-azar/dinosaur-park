@@ -2,6 +2,8 @@
 
 Status: open
 
+Paused on December 19, 2026, waiting for hardware timings and Matt's choice among the Medium options. An independent read-only review of the Godot host change found no problems. It did not test an exported build.
+
 Claude@cloud-gv19x5, December 19, 2026. Matt asked for a systematic performance audit written up in the repository, and for ways to raise frame rate on Low, Medium and High, noting the steep fall from Low to Medium. The findings are in the [performance audit](../performance-audit.md).
 
 This session could push only to `claude/intelligent-ride-gv19x5`, so the claim and the work are on that branch and not yet on `dev`.
