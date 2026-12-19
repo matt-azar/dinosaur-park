@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# Cross-compiles the Dinosaur Park 0.5.0 Godot GDExtension (src/godot.zig)
+# for desktop platforms into godot/bin/. Modeled on 0.3.1 native/build.sh.
+#
+#   tools/godot-native.sh [--safe DIR] [linux|linux-arm|windows|macos|desktop]...
+#                                                                (default: linux)
+#
+#   linux      libdinopark_host.linux.x86_64.so      (x86_64-linux-gnu.2.31)
+#   linux-arm  libdinopark_host.linux.arm64.so       (aarch64-linux-gnu.2.31)
+#   windows    dinopark_host.windows.x86_64.dll      (x86_64-windows-gnu)
+#   macos      libdinopark_host.macos.x86_64.dylib   (x86_64-macos.11.0)
+#              libdinopark_host.macos.arm64.dylib    (aarch64-macos.11.0)
+#   desktop    linux, linux-arm, windows, macos
+#
+# Without --safe, builds -O ReleaseFast -fstrip into godot/bin/.
+# With --safe DIR, builds -O ReleaseSafe into DIR (refusing godot/bin/).
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$PATH"
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+ZIG_VERSION=0.17.1
+
+if [ -n "${ZIG:-}" ]; then
+	:
+elif command -v zig >/dev/null 2>&1 && [ "$(zig version)" = "$ZIG_VERSION" ]; then
+	ZIG=zig
+elif [ -x "$HOME/.local/opt/zig-$ZIG_VERSION/zig" ]; then
+	ZIG="$HOME/.local/opt/zig-$ZIG_VERSION/zig"
+else
+	echo "tools/godot-native.sh: Zig $ZIG_VERSION is required (run tools/setup.sh)" >&2
+	exit 1
+fi
+
+SAFE_DIR=""
+ARGS=()
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--safe)
+			[ $# -ge 2 ] || { echo "tools/godot-native.sh: --safe needs a directory" >&2; exit 64; }
+			SAFE_DIR="$2"
+			shift 2
+			;;
+		-h|--help)
+			sed -n '2,18p' "$0"
+			exit 0
+			;;
+		--)
+			shift
+			break
+			;;
+		*)
+			ARGS+=("$1")
+			shift
+			;;
+	esac
+done
+ARGS+=("$@")
+
+if [ -n "$SAFE_DIR" ]; then
+	DEST="$(realpath -m -- "$SAFE_DIR")"
+	BIN="$(realpath -m -- "$ROOT/godot/bin")"
+	if [ "$DEST" = "$BIN" ]; then
+		echo "tools/godot-native.sh: --safe refuses to overwrite godot/bin/" >&2
+		exit 64
+	fi
+	OPT=(-O ReleaseSafe)
+else
+	DEST="$ROOT/godot/bin"
+	OPT=(-O ReleaseFast -fstrip)
+fi
+
+targets=("${ARGS[@]}")
+[ ${#targets[@]} -eq 0 ] && targets=(linux)
+want=()
+for t in "${targets[@]}"; do
+	case "$t" in
+		linux|linux-arm|windows|macos) want+=("$t") ;;
+		desktop|all) want+=(linux linux-arm windows macos) ;;
+		*) echo "tools/godot-native.sh: unknown target $t" >&2; exit 64 ;;
+	esac
+done
+
+mkdir -p "$DEST"
+stage="$(mktemp -d "$DEST/.build.XXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+build_lib() {
+	local triple="$1" out="$2" work="$ROOT"
+	[ ! -e "$stage/$out" ] || return 0
+	# Keep Windows linker .lib/.pdb side effects inside $stage.
+	if [ "$triple" = "x86_64-windows-gnu" ]; then
+		work="$stage"
+	fi
+	echo "godot-native: building $out ($triple)..."
+	(
+		cd "$work" && "$ZIG" build-lib -dynamic -fPIC "${OPT[@]}" -target "$triple" \
+			"$ROOT/src/ui/clay/layout.c" \
+			--dep content --dep park --dep sdl \
+			-Mroot="$ROOT/src/godot.zig" \
+			-Mcontent="$ROOT/data/root.zig" \
+			-Mpark="$ROOT/src/kernels/standalone.zig" \
+			-Msdl="$ROOT/src/web/sdl.zig" \
+			-lc \
+			-femit-bin="$stage/$out"
+	)
+	[ -s "$stage/$out" ] || { echo "tools/godot-native.sh: $out was not built" >&2; exit 1; }
+}
+
+for t in "${want[@]}"; do
+	case "$t" in
+		linux)
+			build_lib x86_64-linux-gnu.2.31 libdinopark_host.linux.x86_64.so
+			;;
+		linux-arm)
+			build_lib aarch64-linux-gnu.2.31 libdinopark_host.linux.arm64.so
+			;;
+		windows)
+			build_lib x86_64-windows-gnu dinopark_host.windows.x86_64.dll
+			;;
+		macos)
+			build_lib x86_64-macos.11.0 libdinopark_host.macos.x86_64.dylib
+			build_lib aarch64-macos.11.0 libdinopark_host.macos.arm64.dylib
+			;;
+	esac
+done
+
+exec 9<"$DEST"
+if command -v flock >/dev/null 2>&1; then
+	flock 9
+else
+	python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+fi
+
+for out in \
+	libdinopark_host.linux.x86_64.so \
+	libdinopark_host.linux.arm64.so \
+	dinopark_host.windows.x86_64.dll \
+	libdinopark_host.macos.x86_64.dylib \
+	libdinopark_host.macos.arm64.dylib; do
+	if [ -s "$stage/$out" ]; then
+		mv -f "$stage/$out" "$DEST/$out"
+		printf 'godot-native: %-40s %8d bytes\n' "$DEST/$out" "$(stat -c %s "$DEST/$out" 2>/dev/null || stat -f %z "$DEST/$out")"
+	fi
+done

@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# Gate G5 verification for Dinosaur Park 0.5.0 Godot desktop builds.
+#
+#   tests/godot_platforms.sh [--packages-dir DIR] [--skip-package]
+#
+# 1. Verifies all 5 GDExtension binaries in godot/bin/ have valid binary
+#    headers (ELF x86_64/aarch64, PE32+ x86_64 DLL, Mach-O x86_64/arm64 dylib)
+#    and export `dinopark_host_init`.
+# 2. Verifies exported Linux, Windows, and macOS zip packages (< 900 MB unpacked)
+#    contain executable, .pck, GDExtension library, models.dp, starter.save,
+#    showcase.save, LICENSES.txt, environment textures, audio, dave, and staff.
+# 3. Unpacks DinosaurPark-godot-linux.zip into a clean directory OUTSIDE the
+#    repo and runs `./DinosaurPark.sh -- --mute --flow_check` under Xvfb with
+#    NO checkout flags (proving auto-discovery, New Park, play, save, quit,
+#    relaunch, Continue, digest match, zero errors/leaks).
+# 4. Verifies cross-frontend save portability: the save written by the packaged
+#    Linux Godot app passes `park verify` and `./play --check`.
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$PATH"
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+W="${DINOPARK_TRIAL_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/dinopark/trial}"
+PKG_DIR=""
+SKIP_PACKAGE=0
+TEMP_PKG_DIR=""
+RUN_DIR=""
+
+cleanup() {
+	[ -n "$TEMP_PKG_DIR" ] && rm -rf -- "$TEMP_PKG_DIR"
+	[ -n "$RUN_DIR" ] && rm -rf -- "$RUN_DIR"
+}
+trap cleanup EXIT
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--packages-dir)
+			PKG_DIR="$2"
+			shift 2
+			;;
+		--skip-package)
+			SKIP_PACKAGE=1
+			shift
+			;;
+		-h|--help)
+			sed -n '2,16p' "$0"
+			exit 0
+			;;
+		*)
+			echo "tests/godot_platforms.sh: unknown option $1" >&2
+			exit 2
+			;;
+	esac
+done
+
+echo "==> G5.1: verifying 5 GDExtension binaries and dinopark_host_init exports"
+python3 - "$ROOT/godot/bin" <<'PY'
+import pathlib, struct, sys
+
+bin_dir = pathlib.Path(sys.argv[1])
+specs = [
+    ("libdinopark_host.linux.x86_64.so", "elf64_x86_64"),
+    ("libdinopark_host.linux.arm64.so", "elf64_aarch64"),
+    ("dinopark_host.windows.x86_64.dll", "pe32+_x86_64"),
+    ("libdinopark_host.macos.x86_64.dylib", "macho64_x86_64"),
+    ("libdinopark_host.macos.arm64.dylib", "macho64_arm64"),
+]
+
+for name, kind in specs:
+    path = bin_dir / name
+    if not path.is_file() or path.stat().st_size == 0:
+        sys.exit(f"FAIL: missing {path}")
+    data = path.read_bytes()
+    if kind.startswith("elf64_"):
+        assert data[:4] == b"\x7fELF" and data[4] == 2 and data[5] == 1, f"{name}: bad ELF64 header"
+        e_machine = struct.unpack_from("<H", data, 18)[0]
+        want = 62 if kind == "elf64_x86_64" else 183
+        assert e_machine == want, f"{name}: expected e_machine {want}, got {e_machine}"
+    elif kind == "pe32+_x86_64":
+        assert data[:2] == b"MZ", f"{name}: bad MZ header"
+        pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+        assert data[pe_off:pe_off+4] == b"PE\0\0", f"{name}: bad PE signature"
+        machine = struct.unpack_from("<H", data, pe_off + 4)[0]
+        opt_magic = struct.unpack_from("<H", data, pe_off + 24)[0]
+        assert machine == 0x8664 and opt_magic == 0x20B, f"{name}: expected PE32+ x86_64"
+    elif kind.startswith("macho64_"):
+        magic, cputype = struct.unpack_from("<II", data, 0)
+        assert magic == 0xFEEDFACF, f"{name}: bad Mach-O 64 magic {magic:#x}"
+        want = 0x01000007 if kind == "macho64_x86_64" else 0x0100000C
+        assert cputype == want, f"{name}: expected cputype {want:#x}, got {cputype:#x}"
+    assert b"dinopark_host_init" in data, f"{name}: missing dinopark_host_init symbol string"
+    print(f"OK {name:38s} {kind:14s} {len(data):8d} bytes (dinopark_host_init present)")
+PY
+
+for so in libdinopark_host.linux.x86_64.so; do
+	nm -D "$ROOT/godot/bin/$so" | grep -q ' T dinopark_host_init$' || { echo "FAIL: $so missing exported dinopark_host_init" >&2; exit 1; }
+done
+objdump -p "$ROOT/godot/bin/dinopark_host.windows.x86_64.dll" | grep -q 'dinopark_host_init' || { echo "FAIL: Windows DLL missing exported dinopark_host_init" >&2; exit 1; }
+echo "G5.1 PASS (5 GDExtensions verified)"
+
+if [ -z "$PKG_DIR" ]; then
+	TEMP_PKG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-g5-pkgs.XXXXXX")"
+	PKG_DIR="$TEMP_PKG_DIR"
+fi
+
+if [ "$SKIP_PACKAGE" -eq 0 ]; then
+	echo "==> G5.2: exporting Linux, Windows, and macOS desktop packages"
+	bash "$ROOT/tools/godot-desktop.sh" --out "$PKG_DIR" --skip-native all
+fi
+
+echo "==> G5.3: inspecting exported desktop zip layouts and sizes (< 900 MB unpacked)"
+python3 - "$PKG_DIR" <<'PY'
+import pathlib, sys, zipfile
+
+pkg_dir = pathlib.Path(sys.argv[1])
+limit = 900_000_000
+common = [
+    "models.dp",
+    "showcase.save",
+    "starter.save",
+    "LICENSES.txt",
+    "BUILD.txt",
+    "assets/environment/forest_views.png",
+    "assets/environment/forest_normals.jpg",
+]
+checks = {
+    "DinosaurPark-godot-linux.zip": ["DinosaurPark.x86_64", "DinosaurPark.pck", "DinosaurPark.sh", "pick_gpu.sh", "libdinopark_host.linux.x86_64.so"],
+    "DinosaurPark-godot-windows.zip": ["DinosaurPark.exe", "DinosaurPark.pck", "dinopark_host.windows.x86_64.dll"],
+    "DinosaurPark-godot-macos.zip": ["macos_dylib_x86_64", "macos_dylib_arm64", "macos_app"],
+}
+
+for name, reqs in checks.items():
+    zp = pkg_dir / name
+    if not zp.is_file():
+        sys.exit(f"FAIL: missing {zp}")
+    with zipfile.ZipFile(zp) as zf:
+        infos = zf.infolist()
+        names = {i.filename.lstrip("./") for i in infos}
+        unpacked = sum(i.file_size for i in infos)
+        if unpacked > limit:
+            sys.exit(f"FAIL: {name} unpacked {unpacked} > {limit}")
+        for c in common:
+            assert c in names, f"{name}: missing {c}"
+        assert any(n.startswith("assets/dave/") and n.endswith(".bin") for n in names), f"{name}: missing dave bin"
+        assert any(n.startswith("assets/staff/") and n.endswith(".json") for n in names), f"{name}: missing staff json"
+        assert any(n.startswith("assets/sounds/") or n.startswith("assets/speech/") for n in names), f"{name}: missing audio"
+        if name.endswith("macos.zip"):
+            assert any(n.endswith(".app/Contents/MacOS/Dinosaur Park") or n.endswith(".app/Contents/MacOS/DinosaurPark") for n in names), f"{name}: missing macOS app binary"
+            assert any("libdinopark_host.macos.x86_64.dylib" in n for n in names), f"{name}: missing macOS x86_64 dylib"
+            assert any("libdinopark_host.macos.arm64.dylib" in n for n in names), f"{name}: missing macOS arm64 dylib"
+        else:
+            for r in reqs:
+                assert r in names, f"{name}: missing {r}"
+        print(f"OK {name:34s} zip={zp.stat().st_size:9d}  unpacked={unpacked:9d} ({unpacked/1048576:.1f} MiB)")
+PY
+
+if ! command -v wine >/dev/null 2>&1 && ! command -v wine64 >/dev/null 2>&1; then
+	echo "NOTE: wine is not installed on $(hostname); Windows package verified by PE32+ header, DLL export, and zip layout."
+fi
+echo "NOTE: macOS runtime execution requires a Mac; macOS package verified by Mach-O headers, dylib exports, and universal .app zip layout."
+
+echo "==> G5.4: unpacking Linux zip outside repo and running --flow_check (auto-discovery)"
+RUN_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-g5-run.XXXXXX")"
+unzip -q "$PKG_DIR/DinosaurPark-godot-linux.zip" -d "$RUN_DIR/app"
+chmod +x "$RUN_DIR/app/DinosaurPark.x86_64" "$RUN_DIR/app/DinosaurPark.sh"
+mkdir -p "$RUN_DIR/home" "$RUN_DIR/data" "$RUN_DIR/config" "$RUN_DIR/cache" "$RUN_DIR/profile" "$RUN_DIR/tmp"
+FLOW_LOG="$RUN_DIR/flow.log"
+
+(
+	cd "$RUN_DIR/app"
+	env -i \
+		PATH="$PATH" \
+		HOME="$RUN_DIR/home" \
+		DISPLAY="${DISPLAY:-}" \
+		XDG_DATA_HOME="$RUN_DIR/data" \
+		XDG_CONFIG_HOME="$RUN_DIR/config" \
+		XDG_CACHE_HOME="$RUN_DIR/cache" \
+		PARK_PROFILE="$RUN_DIR/profile" \
+		TMPDIR="$RUN_DIR/tmp" \
+		timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" \
+		./DinosaurPark.sh -- --mute --flow_check --profile "$RUN_DIR/profile"
+) >"$FLOW_LOG" 2>&1 || { cat "$FLOW_LOG" >&2; exit 1; }
+
+cat "$FLOW_LOG"
+grep -q '^FLOW_CHECK PASS ' "$FLOW_LOG" || { echo "FAIL: packaged Linux app did not report FLOW_CHECK PASS" >&2; exit 1; }
+if grep -E '^(ERROR:|SCRIPT ERROR:)|ObjectDB instances leaked|resources still in use at exit|Failed to load' "$FLOW_LOG"; then
+	echo "FAIL: packaged Linux app logged errors or leaks" >&2
+	exit 1
+fi
+echo "G5.4 PASS (packaged Linux app outside repo, zero errors/leaks)"
+
+echo "==> G5.5: verifying save portability across packaged Godot, park CLI, and ./play --check"
+SAVE_FILE="$(find "$RUN_DIR/profile" -name '*.save' -type f | head -n 1)"
+if [ -z "$SAVE_FILE" ] || [ ! -s "$SAVE_FILE" ]; then
+	echo "FAIL: no .save file produced in $RUN_DIR/profile" >&2
+	exit 1
+fi
+echo "Using packaged save: $SAVE_FILE"
+if [ -x "$W/bin/park" ]; then
+	"$W/bin/park" verify "$SAVE_FILE"
+else
+	zig build run -- verify "$SAVE_FILE"
+fi
+env XDG_DATA_HOME="$RUN_DIR/data" XDG_CONFIG_HOME="$RUN_DIR/config" XDG_CACHE_HOME="$RUN_DIR/cache" \
+	PARK_PROFILE="$RUN_DIR/profile" TMPDIR="$RUN_DIR/tmp" \
+	timeout 120 bash "$ROOT/play" --save "$SAVE_FILE" --check
+echo "G5.5 PASS (save moves cleanly between packaged Godot, park verify, and ./play --check)"
+echo "G5 ALL CHECKS PASSED"

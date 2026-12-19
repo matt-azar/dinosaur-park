@@ -51,9 +51,11 @@ func cleanup(host_node: Node = null) -> void:
 	_dummy_far = null
 
 
-func reset(host_node: Node = null) -> void:
+func reset(host_node: Node = null, clear_parts: bool = false) -> void:
 	_restore_saved(host_node)
 	_free_specks()
+	if clear_parts:
+		_parts_warmed = false
 	_done = false
 	_frame = 0
 	_unshadowed = false

@@ -156,6 +156,18 @@ func _viewport() -> Viewport:
 	return fixed_vp if fixed_vp != null else get_viewport()
 
 
+func _resolve_base_dir() -> String:
+	if args.has("root"):
+		return String(args.root)
+	if OS.has_feature("template"):
+		var exe_dir := OS.get_executable_path().get_base_dir()
+		for cand: String in [exe_dir, exe_dir.path_join("../Resources"), exe_dir.path_join("../../..")]:
+			if FileAccess.file_exists(cand.path_join("models.dp")) or DirAccess.dir_exists_absolute(cand.path_join("assets")):
+				return cand.simplify_path()
+		return exe_dir
+	return ProjectSettings.globalize_path("res://..")
+
+
 func _ready() -> void:
 	args = _parse(OS.get_cmdline_user_args())
 	get_tree().set_auto_accept_quit(false)
@@ -194,21 +206,31 @@ func _ready() -> void:
 	ground_style = 1 if (ground_arg == "031" or ground_arg == "1") else 0
 	var mute := 1 if args.has("mute") else 0
 	var utc_offset := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	var base_dir := _resolve_base_dir()
+	var models_path := String(args.get("models", ""))
+	if models_path.is_empty() and FileAccess.file_exists(base_dir.path_join("models.dp")):
+		models_path = base_dir.path_join("models.dp")
+	var showcase_path := String(args.get("showcase", ""))
+	if showcase_path.is_empty() and FileAccess.file_exists(base_dir.path_join("showcase.save")):
+		showcase_path = base_dir.path_join("showcase.save")
+	var starter_path := String(args.get("starter", ""))
+	if starter_path.is_empty() and FileAccess.file_exists(base_dir.path_join("starter.save")):
+		starter_path = base_dir.path_join("starter.save")
 	var config := "root=%s\nprofile=%s\nsave=%s\nmodels=%s\nwidth=%d\nheight=%d\nthreads=%d\nmute=%d\nimmediate=%d\nutc_offset=%d\n" % [
-		args.get("root", ProjectSettings.globalize_path("res://..")),
+		base_dir,
 		args.get("profile", OS.get_user_data_dir() + "/profile"),
 		args.get("save", ""),
-		args.get("models", ""),
+		models_path,
 		int(size.x),
 		int(size.y),
 		int(args.get("threads", OS.get_processor_count())),
 		mute,
 		immediate,
 		utc_offset]
-	if args.has("showcase"):
-		config += "showcase=%s\n" % String(args.showcase)
-	if args.has("starter"):
-		config += "starter=%s\n" % String(args.starter)
+	if not showcase_path.is_empty():
+		config += "showcase=%s\n" % showcase_path
+	if not starter_path.is_empty():
+		config += "starter=%s\n" % starter_path
 	if args.has("preset"):
 		config += "quality=%d\n" % _parse_preset(String(args.preset))
 	elif args.has("quality"):
@@ -505,7 +527,7 @@ func _render_current(delta: float = 0.0) -> void:
 	var at_title := c.size() > 60 and c[60] > 0.5
 	if at_title:
 		if not was_at_title:
-			shader_warm.reset(self)
+			shader_warm.reset(self, true)
 		was_at_title = true
 	else:
 		if was_at_title:
@@ -1322,11 +1344,14 @@ func _draw_models(c: PackedFloat32Array) -> void:
 # --- Far trees ----------------------------------------------------------------
 
 func _load_env_texture(filename: String) -> ImageTexture:
-	var root_dir := String(args.get("root", ProjectSettings.globalize_path("res://..")))
+	var base_dir := _resolve_base_dir()
+	var exe_dir := OS.get_executable_path().get_base_dir()
 	var candidates := [
-		root_dir.path_join("assets/environment").path_join(filename),
+		base_dir.path_join("assets/environment").path_join(filename),
+		exe_dir.path_join("assets/environment").path_join(filename),
+		exe_dir.path_join("../Resources/assets/environment").path_join(filename),
+		exe_dir.path_join("../../../assets/environment").path_join(filename),
 		ProjectSettings.globalize_path("res://..").path_join("assets/environment").path_join(filename),
-		OS.get_executable_path().get_base_dir().path_join("assets/environment").path_join(filename),
 	]
 	for path: String in candidates:
 		if FileAccess.file_exists(path):
