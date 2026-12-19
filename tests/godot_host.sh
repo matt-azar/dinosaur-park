@@ -153,21 +153,23 @@ if [[ $run_g2a -eq 1 ]]; then
 		echo "G2A FAIL: missing .zig-cache/inputdiff/zig.tsv" >&2
 		exit 1
 	fi
-	env "${godot_env[@]}" \
+	# Staging the reserve, camp and mission states builds a second simulation
+	# on the main thread, which overflows the default 8 MB stack (item-150).
+	(ulimit -s 262144 && env "${godot_env[@]}" \
 		"$root/tools/godot.sh" --headless --no-build --mute \
-		--inputdiff "$WORK/godot-inputdiff.tsv" 2>&1 | tee "$WORK/g2a.log"
+		--inputdiff "$WORK/godot-inputdiff.tsv") 2>&1 | tee "$WORK/g2a.log"
 	if [[ ! -s "$WORK/godot-inputdiff.tsv" ]]; then
 		echo "G2A FAIL: missing $WORK/godot-inputdiff.tsv" >&2
 		exit 1
 	fi
 	zig_lines=$(wc -l < .zig-cache/inputdiff/zig.tsv)
 	godot_lines=$(wc -l < "$WORK/godot-inputdiff.tsv")
-	if [[ $zig_lines -lt 1380 ]]; then
-		echo "G2A FAIL: expected >= 1380 lines in .zig-cache/inputdiff/zig.tsv, got $zig_lines" >&2
+	if [[ $zig_lines -lt 3000 ]]; then
+		echo "G2A FAIL: expected >= 3000 lines in .zig-cache/inputdiff/zig.tsv, got $zig_lines" >&2
 		exit 1
 	fi
-	if [[ $godot_lines -lt 1380 ]]; then
-		echo "G2A FAIL: expected >= 1380 lines in godot-inputdiff.tsv, got $godot_lines" >&2
+	if [[ $godot_lines -lt 3000 ]]; then
+		echo "G2A FAIL: expected >= 3000 lines in godot-inputdiff.tsv, got $godot_lines" >&2
 		exit 1
 	fi
 	if ! diff -u .zig-cache/inputdiff/zig.tsv "$WORK/godot-inputdiff.tsv" > "$WORK/g2a.diff"; then
