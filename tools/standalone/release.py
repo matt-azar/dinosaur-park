@@ -39,7 +39,7 @@ EXTRA = ("play", "build.zig", "build.zig.zon", "assets/boot.png",
          "tools/standalone.sh", "tools/models.sh", "tools/run.sh", "tools/view.sh", "tools/import_park.py",
          "tools/standalone-starts.sh", "tools/web.sh", "tools/desktop.sh")
 PREFIXES = (*CODE, *EXTRA, *(f"assets/{name}" for name in ASSETS))
-SOURCE_EXT = frozenset("""zig sh py h html mjs md vert frag glsl svg json csv txt land""".split())
+SOURCE_EXT = frozenset("""zig sh py h html mjs md vert frag glsl svg json csv tsv save txt land""".split())
 CHANNELS = ("linux", "windows", "macos", "web")
 
 

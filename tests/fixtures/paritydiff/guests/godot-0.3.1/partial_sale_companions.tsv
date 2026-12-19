@@ -1,0 +1,4 @@
+seed	kind	name	stat	value	fields
+101	case	companion.hidden_inside	exact	2	venue=restaurant
+101	case	companion.served_count	exact	2	venue=restaurant
+101	case	companion.visible_outside	exact	2	venue=restaurant

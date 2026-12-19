@@ -1,0 +1,10 @@
+scenario	metric	stat	class	effect_pct	note
+static/constants	static.value[item=sound.db.engine_jeep,mech=sound.engine-levels]	exact	question	-80.0	0.3.1 -5.0 dB vs Zig -9.0 dB (-4 dB) in src/presentation/audio/sound.zig
+static/constants	static.value[item=sound.db.engine_truck,mech=sound.engine-levels]	exact	question	-80.0	0.3.1 -5.0 dB vs Zig -9.0 dB (-4 dB) in src/presentation/audio/sound.zig
+static/constants	static.value[item=sound.db.rotor,mech=sound.engine-levels]	exact	question	-300.0	0.3.1 -2.0 dB vs Zig -8.0 dB (-6 dB) in src/presentation/audio/sound.zig
+static/constants	static.value[item=sound.db.amb_crowd,mech=sound.amb-levels]	exact	question	-800.0	0.3.1 -1.0 dB vs Zig -9.0 dB (-8 dB) in src/presentation/audio/sound.zig
+static/constants	static.value[item=sound.db.amb_fountain,mech=sound.amb-levels]	exact	question	-100.0	0.3.1 0.0 dB vs Zig -3.0 dB (-3 dB) in src/presentation/audio/sound.zig
+terrain/grade_brushes	terrain.pond_h[occupant=goat]	exact	improvement	123.0	b13398d7 (docs/engine-changes.md:144) keeps livestock on dry ground (0.3614 m vs 0.3.1 -1.57205 m) while grading neighboring bank
+terrain/grade_brushes	terrain.pond_h[occupant=guest]	exact	improvement	123.0	b13398d7 (docs/engine-changes.md:144) keeps guests on dry ground (0.3614 m vs 0.3.1 -1.57205 m) while grading neighboring bank
+terrain/grade_brushes	terrain.pond_wet[occupant=goat]	exact	improvement	-100.0	b13398d7 (docs/engine-changes.md:144) prevents pond brush from flooding occupied livestock cell
+terrain/grade_brushes	terrain.pond_wet[occupant=guest]	exact	improvement	-100.0	b13398d7 (docs/engine-changes.md:144) prevents pond brush from flooding occupied guest cell

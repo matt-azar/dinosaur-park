@@ -1,0 +1,18 @@
+{
+  "id": "partial_sale_companions",
+  "mechanics": [
+    "guests.crowd-party-service-share"
+  ],
+  "park": "showcase",
+  "restart_transients": false,
+  "cases": [
+    { "op": "stage_partial_meal" }
+  ],
+  "seeds": [101],
+  "metrics": [
+    "companion.served_count",
+    "companion.visible_outside",
+    "companion.hidden_inside"
+  ],
+  "stats": ["exact"]
+}

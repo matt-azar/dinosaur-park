@@ -68,6 +68,8 @@ pub fn build(b: *std.Build) void {
     b.step("test-inputdiff", "Compare every key in every player state with Godot 0.3.1").dependOn(&b.addRunArtifact(keys).step);
     const looks = b.addTest(.{ .root_module = unit, .filters = &.{"interface diff"} });
     b.step("test-uidiff", "Compare every interface element of every view with Godot 0.3.1").dependOn(&b.addRunArtifact(looks).step);
+    const parity = b.addTest(.{ .root_module = unit, .filters = &.{"parity diff"} });
+    b.step("test-paritydiff", "Compare deterministic paritydiff scenarios with Godot 0.3.1").dependOn(&b.addRunArtifact(parity).step);
 
     // The 0.5.0 trial: the game as a Godot GDExtension drawn by godot/.
     // No SDL: the browser's event bridge stands in (src/web/sdl.zig).

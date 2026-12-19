@@ -47,11 +47,12 @@ const usage =
     \\park run FILE TICKS [--save NEW_FILE]
     \\park pace FILE FPS SECONDS SPEED [--save NEW_FILE]
     \\park inspect FILE [guest|dinosaur|staff|vehicle SLOT]
+    \\park trace FILE SCENARIO.json [--save NEW_FILE]
     \\park remove FILE KIND SLOT GENERATION --save NEW_FILE
-    \\Options after arguments: --threads N, --stats
+    \\Options after arguments: --threads N, --seed N, --stats
     \\
 ;
-const Command = enum { commands, events, edit, buildings, finance, research, advice, reserve, owner, story, survival, scenario, wildlife, goals, visitors, operations, prices, cell, verify, ground, route, run, pace, inspect, remove };
+const Command = enum { commands, events, trace, edit, buildings, finance, research, advice, reserve, owner, story, survival, scenario, wildlife, goals, visitors, operations, prices, cell, verify, ground, route, run, pace, inspect, remove };
 
 // Only commands that read a park file pass through options(). Check the
 // synopsis separately so editing help can never loosen argument checks.
@@ -71,7 +72,7 @@ const arities = blk: {
             .verify, .buildings, .finance, .research, .advice, .reserve, .owner, .story, .survival, .scenario, .wildlife, .goals, .visitors, .operations, .prices => &.{0},
             .ground, .cell, .commands => &.{2},
             .route => &.{ 3, 4 },
-            .run, .edit, .events => &.{1},
+            .run, .edit, .events, .trace => &.{1},
             .pace, .remove => &.{3},
             .inspect => &.{ 0, 2 },
         };
@@ -105,6 +106,7 @@ const Options = struct {
     args: Args,
     dest: ?[]const u8 = null,
     threads: usize = 1,
+    seed: ?u64 = null,
     stats: bool = false,
 };
 
@@ -137,13 +139,15 @@ fn options(cmd: Command, args: Args) !Options {
             opts.threads = try int(usize, args[pos]);
             if (opts.threads == 0 or opts.threads > park.jobs.MOST) return error.InvalidThreadCount;
             threads_set = true;
-        } else if (std.mem.eql(u8, name, "--save") and opts.dest == null and (cmd == .run or cmd == .pace or cmd == .remove or cmd == .edit or cmd == .commands or cmd == .events)) {
+        } else if (std.mem.eql(u8, name, "--seed") and opts.seed == null and (cmd == .trace or cmd == .run or cmd == .commands or cmd == .events)) {
+            opts.seed = try int(u64, args[pos]);
+        } else if (std.mem.eql(u8, name, "--save") and opts.dest == null and (cmd == .run or cmd == .pace or cmd == .remove or cmd == .edit or cmd == .commands or cmd == .events or cmd == .trace)) {
             opts.dest = args[pos];
         } else return error.InvalidArguments;
         pos += 1;
     }
     if ((cmd == .remove or cmd == .edit) and opts.dest == null) return error.InvalidArguments;
-    if (opts.stats and (cmd == .commands or cmd == .events)) return error.InvalidArguments;
+    if (opts.stats and (cmd == .commands or cmd == .events or cmd == .trace)) return error.InvalidArguments;
     return opts;
 }
 
@@ -343,13 +347,19 @@ fn run(init: std.process.Init, out: *Writer) !void {
             for (path) |id| try out.print(" {d}", .{id});
             try out.writeByte('\n');
         },
-        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events, .buildings, .finance, .research, .advice, .reserve, .owner, .story, .survival, .scenario, .wildlife, .goals, .visitors, .operations, .prices => {
+        .verify, .run, .pace, .inspect, .remove, .edit, .commands, .events, .trace, .buildings, .finance, .research, .advice, .reserve, .owner, .story, .survival, .scenario, .wildlife, .goals, .visitors, .operations, .prices => {
             if (cmd == .verify and input.kind != .save) {
                 try verify(input, out, init.gpa);
             } else {
                 var s = try Simulation.init(input, init.gpa);
                 defer s.deinit();
+                if (opts.seed) |seed| @import("integration/paritydiff/reseed.zig").apply(&s, seed);
                 switch (cmd) {
+                    .trace => {
+                        try @import("integration/paritydiff/trace.zig").runFile(&s, init.io, rest[0], out);
+                        if (opts.dest) |path| try s.saveTo(init.gpa, init.io, path);
+                        return;
+                    },
                     .goals => return @import("game/progression/progress.zig").inspect(&s, out),
                     .advice => return @import("game/advisers/advisers.zig").inspect(&s, out),
                     .reserve => return @import("game/survival/reserve.zig").inspect(&s, out),
