@@ -1054,12 +1054,14 @@ pub const Map = struct {
         const n: usize = @intCast(self.n);
         return self.water_level - self.cellHeight(@intCast(i % n), @intCast(i / n)) <= w.wade;
     }
-    /// A cell an animal with reach `w` can stand in: dry walkable ground or
-    /// water it can wade or swim (`wetOpen`).
+    /// A cell an animal with reach `w` can stand in: dry walkable ground
+    /// (of its region `w.region` only, while it can cross water) or water it
+    /// can wade or swim (`wetOpen`). Water joins no two regions.
     pub inline fn wetCell(self: *const Map, w: Wet, cx: i64, cz: i64) bool {
         if (!self.inBounds(cx, cz)) return false;
         const i = self.index(cx, cz);
-        return (self.flags[i] & WALK) != 0 or (w.any() and self.wetOpen(w, i));
+        if ((self.flags[i] & WALK) != 0) return !w.any() or w.region < 0 or self.regions_dirty or self.region[i] == w.region;
+        return w.any() and self.wetOpen(w, i);
     }
     /// `canStep` for an animal with reach `w`: the same rule, with the water
     /// it can enter counted as open. With no reach it is `canStep`.

@@ -44,8 +44,10 @@ pub fn head(p: *const Plan, d: *const an.Dino) f64 {
 /// of its head's height), any depth if its species swims (`aquatic`), the
 /// depth it swims at, and the region it set out from, kept while it is in
 /// the water on its way. None for the dead, the carried, a flyer in the air
-/// and a park with no species data. An animal on a water errand (`moving`)
-/// keeps no region: the errand brings it back to its bank, as before.
+/// and a park with no species data. Its region is the one it stands in, or
+/// in the water the region of its route's goal (saved, and read with the
+/// region ids of now). An animal on a water errand (`moving`) or in the
+/// water with no route keeps none: it heads back to its bank, as before.
 pub fn crossing(b: *const Batch, id: usize) park.map.Wet {
     const p = &b.plans[id];
     const k = b.kernel;
@@ -56,7 +58,13 @@ pub fn crossing(b: *const Batch, id: usize) park.map.Wet {
         .wade = 0.8 * head(p, d),
         .swims = def.aquatic,
         .float = def.float * size(p, d),
-        .region = if (moving(d) or id >= k.dino_region.len) -1 else k.dino_region.items[id],
+        .region = region: {
+            const m = &park.world.get().map;
+            const c = m.cellOf(d.x, d.z);
+            const here = m.regionOf(c.x, c.z);
+            if (here >= 0 or moving(d) or p.route.empty() or p.goal < 0) break :region here;
+            break :region m.regionOf(@rem(p.goal, m.n), @divTrunc(p.goal, m.n));
+        },
     };
 }
 fn distance(self: *Routine, cell: i32) f64 {
@@ -295,7 +303,11 @@ fn findBank(self: *Routine, home: i32, nearby: []const Swimmer) !bool {
     const m = g.m;
     const here = m.cellOf(d.x, d.z);
     const fresh = self.turn.batch.kernel.env.reserve and !m.isSea(here.x, here.z);
-    const limit = if (p.wild.water.wading) 0.8 * head(p, d) else std.math.inf(f64);
+    // A non-swimmer caught in the water (a crossing cut short) wades out.
+    const species = self.turn.batch.ecology.species;
+    const swims = species.len == 0 or species[p.wild.species].aquatic;
+    const wading = p.wild.water.wading or !swims;
+    const limit = if (wading) 0.8 * head(p, d) else std.math.inf(f64);
     var shapes: [3]park.map.Shape = undefined;
     const body = Behavior.straightBody(d, &shapes);
     var current: [3]park.map.Shape = undefined;
@@ -331,7 +343,7 @@ fn findBank(self: *Routine, home: i32, nearby: []const Swimmer) !bool {
             }
             if (m.isWater(nx, nz)) {
                 if (fresh and m.isSea(nx, nz)) continue;
-                if (p.wild.water.wading and m.water_level - m.cellHeight(nx, nz) > limit and
+                if (wading and m.water_level - m.cellHeight(nx, nz) > limit and
                     m.cellHeight(nx, nz) < m.cellHeight(x, z)) continue;
                 try pool.put(alloc, next, i);
                 continue;

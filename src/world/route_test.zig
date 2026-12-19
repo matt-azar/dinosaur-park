@@ -144,3 +144,29 @@ test "replay rejects malformed records and changes to a captured answer" {
     std.mem.writeInt(u64, bytes[28..36], @bitCast(std.math.nan(f64)), .little);
     try testing.expectError(error.InvalidRouteCost, routes.verify(&m, valid, alloc));
 }
+
+test "a wader crosses water inside its region but never lands on another" {
+    var m = try plainMap();
+    defer m.deinit();
+    var search: routes.Search = .{};
+    defer search.deinit();
+    // Water down the middle column splits the map into two regions.
+    for (0..5) |z| try testing.expect(m.setCell(@intCast(z * 5 + 2), map.WATER, 0, 0, 0, false));
+    m.settle();
+    const left = m.regionOf(0, 2);
+    try testing.expect(left >= 0 and left != m.regionOf(4, 2));
+    const wet: map.Wet = .{ .wade = 1, .region = left };
+    // Dry only, the water is no route at all.
+    try testing.expectEqual(0, (try search.find(&m, .dinosaur, 10, 12, 1)).len);
+    try testing.expectEqualSlices(i32, &.{ 10, 11, 12 }, try search.findWet(&m, .dinosaur, 10, 12, 1, wet));
+    try testing.expectEqual(0, (try search.findWet(&m, .dinosaur, 10, 14, 1, wet)).len);
+    // The walker steps into the water and back, never onto the far bank.
+    try testing.expect(m.wetStep(wet, 1, 2, 2, 2));
+    try testing.expect(m.wetStep(wet, 2, 2, 1, 2));
+    try testing.expect(!m.wetStep(wet, 2, 2, 3, 2));
+    try testing.expect(!m.wetStep(wet, 2, 2, 3, 3));
+    // Too deep for it: water above its reach is shut.
+    m.water_level = 2;
+    try testing.expect(!m.wetStep(wet, 1, 2, 2, 2));
+    try testing.expect(m.wetStep(.{ .swims = true, .region = left }, 1, 2, 2, 2));
+}
