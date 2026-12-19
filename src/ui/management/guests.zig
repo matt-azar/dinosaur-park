@@ -414,23 +414,20 @@ pub fn draw(c: Canvas, s: *Sim, r: visits.Report) !void {
 
 fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
     const thoughts = c.ui.guests.page == .thoughts;
-    const w = @min(336, c.width - 20);
+    const w = @min(336, @max(180, c.width - 20 - c.inset));
     const overlay = @import("../hud/overlay.zig");
     const map = overlay.bounds(c, false);
+    var max_scroll: f32 = @max(110, c.height - 200);
+    if (c.ui.settings.minimap) max_scroll = @min(max_scroll, @max(110, map.top - 64 - 58));
+    const maxH = 50 + max_scroll;
     var measure = Body{ .c = c, .w = w - 16 };
     try inspectorBody(&measure, s, o, thoughts);
-    // Use the space beside the map when the needs and medical response
-    // would otherwise scroll off the first page on short displays.
-    const above = overlay.inspectorHeight(c);
-    const left: f32 = if (c.ui.settings.labels) 167 else 66;
-    const beside = c.ui.settings.minimap and above < @min(420, measure.y + 50) and map.left >= w + 10 + @max(c.inset, left);
-    const x = (if (beside) map.left else c.width) - w - 10 - c.inset;
-    const maxH = @min(570, if (beside) c.height - 134 else above);
     if (measure.y + 50 > maxH) {
         measure.y = 0;
         measure.w -= 16;
         try inspectorBody(&measure, s, o, thoughts);
     }
+    const x = c.width - w - 10 - c.inset;
     const h = @min(maxH, measure.y + 50);
     var buf: [112]u8 = undefined;
     const name = try labels.name(s, o.party, o.person).full(&buf);
@@ -443,10 +440,11 @@ fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
 
 fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     const c = b.c.?;
+    const kit = @import("kit.zig");
     if (thoughts) {
         if (b.visible(b.y, 26)) {
             const hot = c.area(b.x, b.y, b.w, 26, .{ .guests = .guest });
-            try c.text(b.x, b.y + 5, "Return to guest", 10, if (hot) ink else teal);
+            try c.text(b.x, kit.capTop(b.y, 15), "Return to guest", kit.body, if (hot) kit.text else kit.head);
         }
         b.y += 26;
         return body(b, s, o, true);
@@ -456,39 +454,40 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     var buf: [700]u8 = undefined;
     if (b.visible(b.y, 26)) {
         const origin: Text = if (s.visits.feedback.note(m.handle.index).tourist(p)) "tourist" else "local";
-        try dev.line(c, b.x, b.y + 5, b.w - 16, try print(&buf, "{s}, {s}, {s}", .{ labels.age(m), origin, labels.taste(m.taste) }), 10, dev.dim);
-        try dev.info(c, b.x + b.w - 12, b.y + 1, labels.aim(m.taste));
+        try dev.line(c, b.x, kit.capTop(b.y, 15), b.w - 18, try print(&buf, "{s}, {s}, {s}", .{ labels.age(m), origin, labels.taste(m.taste) }), kit.body, kit.dim);
+        try dev.info(c, b.x + b.w - 13, b.y, labels.aim(m.taste));
     }
     b.y += 26;
     if (b.visible(b.y, 44)) {
         const slots = inspection.chips(b, 4);
         var amount: [28]u8 = undefined;
         const stars = o.opinion.rating * 5;
+        const star_color: u32 = if (stars >= 3.5) kit.good else if (stars >= 2.0) kit.warn else kit.bad;
         const active = c.area(slots[0].x, b.y, slots[0].w, 42, .{ .guests = .thoughts });
         if (active) dev.hint(c, "See how this guest rated the park.");
-        try inspection.chipAt(c, slots[0], "Stars", try print(&buf, "{d:.1}", .{stars}), review.color(o.opinion.rating));
-        if (active) try c.shade(slots[0].x, b.y, slots[0].w, 42, 4, teal, 0.09);
-        try inspection.chipAt(c, slots[1], "Cash", hud.dollars(&amount, p.purse), ink);
+        try inspection.chipAt(c, slots[0], "Stars", try print(&buf, "{d:.1}", .{stars}), star_color);
+        if (active) try c.shade(slots[0].x, b.y, slots[0].w, 42, 4, kit.head, 0.09);
+        try inspection.chipAt(c, slots[1], "Cash", hud.dollars(&amount, p.purse), kit.text);
         if (c.area(slots[1].x, b.y, slots[1].w, 42, .block)) dev.hint(c, try print(&buf, "${d} left of ${d} brought.", .{ p.purse, p.budget }));
-        try inspection.chipAt(c, slots[2], "Spent", hud.dollars(&amount, @as(i64, m.ticket) + m.spent), ink);
+        try inspection.chipAt(c, slots[2], "Spent", hud.dollars(&amount, @as(i64, m.ticket) + m.spent), kit.text);
         if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try spending(s, m, &buf));
-        try inspection.chipAt(c, slots[3], "Leaves in", try duration(s, p, &buf), ink);
+        try inspection.chipAt(c, slots[3], "Leaves in", try duration(s, p, &buf), kit.text);
         if (c.area(slots[3].x, b.y, slots[3].w, 42, .block)) {
             if (p.lodging != 0) try hoverStay(c, s, m) else dev.hint(c, "When this guest plans to head home.");
         }
     }
     b.y += 46;
     if (b.visible(b.y, 26)) {
-        try dev.line(c, b.x, b.y + 6, b.w, try labels.state(s, p, &buf), 10, ink);
+        try dev.line(c, b.x, kit.capTop(b.y, 15), b.w, try labels.state(s, p, &buf), kit.body, kit.text);
     }
     b.y += 26;
     try activeCase(b, s, o);
-    if (s.visits.feedback.note(m.handle.index).saw(.met_owner)) try dev.bodyText(b, "Has met you, the park owner.", 10, 24, jade);
+    if (s.visits.feedback.note(m.handle.index).saw(.met_owner)) try dev.bodyText(b, "Has met you, the park owner.", kit.body, 26, kit.good);
     const g = o.readout;
     const tags = [_]Text{ "Happiness", "Excitement", "Fed", "Hydrated", "Energy", "Comfort" };
     const levels = [_]f64{ o.opinion.rating, m.mood.excitement, 1 - g.hunger, 1 - g.thirst, g.energy, 1 - g.bladder };
     var cols: [2]clay.Rect = undefined;
-    clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 25 }, 8, &.{ 0, 0 }, &cols);
+    clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 25 }, 4, &.{ 0, 0 }, &cols);
     for (tags, levels, 0..) |tag, v, i| {
         const y = b.y + f(i / 2) * 29;
         if (!b.visible(y, 25)) continue;
@@ -499,12 +498,12 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     }
     b.y += 87;
     if (p.size > 1) {
-        try dev.bodyText(b, try partyLine(p, p.leader().eql(m.handle), &buf), 9, 22, dev.dim);
+        try dev.bodyText(b, try partyLine(p, p.leader().eql(m.handle), &buf), kit.small, 24, kit.dim);
         var x = b.x;
         for (p.members[0..p.size]) |*member| {
             if (member.handle.eql(m.handle)) continue;
             const name = labels.name(s, p, member).first;
-            const bw = c.bodyWidth(name, 10) + 18;
+            const bw = Canvas.labelWidth(name, kit.body) + 18;
             if (x + bw > b.x + b.w) {
                 x = b.x;
                 b.y += 34;
@@ -516,7 +515,7 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     }
     if (p.lodging != 0) if (s.buildings.get(p.lodging)) |lot| {
         const top = b.y;
-        try dev.bodyText(b, try stayLine(s, m, lot.definition(s.catalog.?.data()).name, &buf), 9, 22, jade);
+        try dev.bodyText(b, try stayLine(s, m, lot.definition(s.catalog.?.data()).name, &buf), kit.small, 24, kit.good);
         if (b.visible(top, b.y - top) and c.area(b.x, top, b.w, b.y - top, .block)) try hoverStay(c, s, m);
     };
     const seen_top = b.y;
@@ -525,26 +524,46 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
     for (s.catalog.?.data().species, 0..) |sp, i| {
         if (!s.visits.glances.seen(p, o.readout.member, @intCast(i))) continue;
         if (seen.end + sp.name.len + 2 > buf.len) {
-            try dev.bodyText(b, seen.buffered(), 9, 22, dev.dim);
+            var part: Text = seen.buffered();
+            while (part.len > 0) {
+                const one = dev.wrap(c, &part, b.w, kit.small);
+                if (b.visible(b.y, 20)) try dev.line(c, b.x, kit.capTop(b.y, 13), b.w, one, kit.small, kit.dim);
+                b.y += 24;
+            }
             seen = std.Io.Writer.fixed(&buf);
         }
         if (seen.end > "Seen: ".len) try seen.writeAll(", ");
         try seen.writeAll(sp.name);
     }
     if (s.visits.glances.count(p, o.readout.member) == 0) try seen.writeAll("no dinosaurs yet");
-    try dev.bodyText(b, seen.buffered(), 9, 19, dev.dim);
+    {
+        var part: Text = seen.buffered();
+        while (part.len > 0) {
+            const one = dev.wrap(c, &part, b.w, kit.small);
+            if (b.visible(b.y, 20)) try dev.line(c, b.x, kit.capTop(b.y, 13), b.w, one, kit.small, kit.dim);
+            b.y += 24;
+        }
+    }
     try favoriteHint(b, s, o, seen_top);
     var first = true;
+    var thought_count: usize = 0;
     for (std.enums.values(mood.Thought)) |key| {
         if (key == .welcome or (o.opinion.parts.reasons & mood.flag(key) == 0 and key != o.opinion.primary)) continue;
+        thought_count += 1;
         if (first) {
-            if (b.visible(b.y, 22)) try c.text(b.x, b.y + 6, "Thoughts", 11, teal);
-            b.y += 22;
+            if (b.visible(b.y, 26)) _ = try kit.section(c, b.x, b.y, b.w, "Thinking", false, kit.head);
+            b.y += 30;
             first = false;
         }
         const msg = labels.remark(key);
-        try dev.bodyText(b, try print(&buf, "\"{s}\"", .{msg.text}), 10, 23, if (msg.good) jade else alert);
+        var rest: Text = try print(&buf, "\"{s}\"", .{msg.text});
+        while (rest.len > 0) {
+            const one = dev.wrap(c, &rest, b.w, kit.small);
+            if (b.visible(b.y, 20)) try dev.line(c, b.x, kit.capTop(b.y, 13), b.w, one, kit.small, if (msg.good) kit.good else kit.bad);
+            b.y += 24;
+        }
     }
+    if (thought_count > 0) b.y -= 4;
 }
 
 test "open-operate group captions name the leader without counting a couple twice" {

@@ -5,7 +5,6 @@ const clay = @import("../ui/clay.zig");
 const park = @import("park");
 const hud = @import("../ui/hud/hud.zig");
 const dev = @import("../ui/management/development.zig");
-const overlay = @import("../ui/hud/overlay.zig");
 const control = @import("../game/dinosaurs/animal_control.zig");
 const birth = @import("../game/wildlife/stock_birth.zig");
 const rescue = @import("../game/wildlife/stock_rescue.zig");
@@ -16,8 +15,10 @@ const SF = an.SF;
 const ST = an.ST;
 const Text = []const u8;
 const print = std.fmt.bufPrint;
-const dim = 0x68523c;
-const width = 338;
+const kit = @import("../ui/management/kit.zig");
+const inspector = @import("../ui/management/inspection.zig");
+const dim = kit.dim;
+const width = 336;
 
 pub const Action = union(enum) { follow, collect: u32, mother: u32 };
 
@@ -137,54 +138,71 @@ fn breeding(s: *const Sim, i: usize, v: Herd, buf: []u8) !Text {
     if (a.has(SF.SF_MALE)) return "";
     const mature = b.kernel.kinds[@intFromFloat(a.kind)].mature;
     const wait = @max(mature - a.age, (1 - a.growth) * mature);
-    if (wait > 0) return print(buf, "Can breed in about {d:.1} days.", .{wait});
-    if (!v.partner) return "No grown male in her herd.";
-    if (a.hunger > 0.7 or a.thirst > 0.7) return if (a.thirst > a.hunger) "Too thirsty to breed." else "Too hungry to breed.";
+    if (wait > 0) return print(buf, "Will breed in about {d:.1} days.", .{wait});
+    if (!v.partner) return "Will not breed: no grown male in her herd.";
+    if (a.hunger > 0.7 or a.thirst > 0.7) return if (a.thirst > a.hunger) "Will not breed: too thirsty." else "Will not breed: too hungry.";
     const all = birth.census(b);
-    if (all.room() == 0 or (!s.isReserve() and all.stock >= 1000)) return "No room for more livestock.";
+    if (all.room() == 0 or (!s.isReserve() and all.stock >= 1000)) return "Will not breed: no room for more livestock.";
     const rate = if (s.isReserve()) birth.pace(all.stock) else @as(f64, 1);
-    if (rate <= 0) return "The reserve's grazing land cannot feed more young.";
+    if (rate <= 0) return "Will not breed: grazing land cannot feed more young.";
     const left = (3 - b.stock.social[i].breed_days) / rate;
-    return print(buf, "Expect {s} in about {d:.1} days.", .{ if (a.kind == park.spatial.GOAT) @as(Text, "kids") else "piglets", left });
+    return print(buf, "Will have {s} in about {d:.1} days.", .{ if (a.kind == park.spatial.GOAT) @as(Text, "kids") else "piglets", left });
 }
 
 fn line(c: hud.Canvas, x: f32, y: f32, text: Text, color: u32) !void {
-    try c.line(x, y, 318, text, 12, color);
+    try dev.line(c, x, kit.capTop(y, 15), 320, text, kit.body, color);
 }
+
+fn wrappedHeight(c: hud.Canvas, text: Text) f32 {
+    var rest = text;
+    var h: f32 = 0;
+    while (rest.len > 0) {
+        _ = dev.wrap(c, &rest, 320, kit.body);
+        h += 25;
+    }
+    return if (h > 0) h + 1 else 0;
+}
+
+fn wrapped(c: hud.Canvas, x: f32, y: *f32, text: Text, color: u32) !void {
+    var rest = text;
+    while (rest.len > 0) {
+        const part = dev.wrap(c, &rest, 320, kit.body);
+        try dev.line(c, x, kit.capTop(y.*, 15), 320, part, kit.body, color);
+        y.* += 25;
+    }
+    y.* += 1;
+}
+
 fn bar(c: hud.Canvas, x: f32, y: f32, name: Text, amount: f64) !void {
-    const v = std.math.clamp(amount, 0, 1);
-    const color: u32 = if (v < 0.25) dev.red else dev.jade;
-    var tmp: [18]u8 = undefined;
-    try c.text(x + 1, y, name, 11, dev.ink);
-    try c.centered(x + 61, y, 40, try print(&tmp, "{d:.0}%", .{v * 100}), 10.5, color);
-    try dev.progress(c, x, y + 17, 100, 5, v, color);
+    const v: f32 = @floatCast(std.math.clamp(amount, 0, 1));
+    try dev.line(c, x, kit.capTop(y, 15), 96, name, kit.body, kit.text);
+    try kit.miniBar(c, x + 100, y + 5, 220, 12, v, kit.needColor(v));
 }
 
-fn placement(c: hud.Canvas, height: f32) f32 {
-    const beside = c.ui.settings.minimap and overlay.inspectorHeight(c) < height;
-    const edge = if (beside) overlay.bounds(c, false).left else c.width;
-    const dock: f32 = if (c.ui.settings.labels) 167 else 66;
-    const available = clay.Rect{ .x = dock, .y = 64, .w = @max(width, edge - dock - 10), .h = height };
-    return clay.anchor(available, width, height, .end, .start).x - c.inset;
+fn placement(c: hud.Canvas) f32 {
+    return @max(10, c.width - width - 10 - c.inset);
 }
+
 fn heading(c: hud.Canvas, n: u32, goat: bool, height: f32) !f32 {
-    const x = placement(c, height) + 10;
+    const px = placement(c);
     var buf: [64]u8 = undefined;
-    try c.plate(x - 10, 64, width, height);
-    var headCells: [2]clay.Rect = undefined;
-    clay.row(.{ .x = x, .y = 71, .w = width - 20, .h = 30 }, 6, &.{ 0, 40 }, &headCells);
-    try c.title(headCells[0].x, headCells[0].y + 6, try print(&buf, "{s} #{d}", .{ if (goat) @as(Text, "Goat") else "Pig", n }), 18, dev.teal);
-    try c.control(headCells[1], "×", .close, false);
-    return x;
+    try inspector.inspectorFrame(c, px, width, height, try print(&buf, "{s} {d}", .{ if (goat) @as(Text, "Goat") else "Pig", n }));
+    return px + 8;
 }
 
-fn actions(x: f32, y: f32) [2]clay.Rect {
+fn actions(x: f32, y: f32, reserve: bool) [2]clay.Rect {
     var cells: [2]clay.Rect = undefined;
-    clay.row(.{ .x = x, .y = y, .w = width - 20, .h = 30 }, 5, &.{ 126, 0 }, &cells);
+    if (reserve) {
+        clay.row(.{ .x = x, .y = y, .w = 320, .h = 30 }, 4, &.{ 126, 0 }, &cells);
+    } else {
+        cells[0] = .{ .x = x, .y = y, .w = 320, .h = 30 };
+        cells[1] = .{ .x = x, .y = y, .w = 320, .h = 30 };
+    }
     return cells;
 }
+
 fn trace(c: hud.Canvas, s: *const Sim, x: f32, y: f32) !void {
-    const cells = actions(x, y);
+    const cells = actions(x, y, s.isReserve());
     try c.control(cells[0], if (c.ui.range.following) "Stop following" else "Follow", .{ .livestock = .follow }, c.ui.range.following);
     if (s.isReserve()) try c.control(cells[1], "Return to reserve", .census, false);
 }
@@ -195,91 +213,116 @@ fn need(s: *const Sim, a: *const an.Stock) ?Text {
     const r = map.regionOf(tile.x, tile.z);
     if (r < 0) return null;
     const area = map.regionInfo(r) orelse return null;
-    if (area.fresh.len == 0) return "No fresh water here. Dig a pond within reach.";
-    if (a.hunger > 0.4 and s.population.?.herd.kernel.pasture.at(an.Ground.now(), @intCast(tile.x), @intCast(tile.z)) < 0.08) return "The ground here is eaten bare. Lay fresh grass.";
+    if (area.fresh.len == 0) return "No water it can walk to: it drinks from ponds and lakes.";
+    if (a.hunger > 0.4 and s.population.?.herd.kernel.pasture.at(an.Ground.now(), @intCast(tile.x), @intCast(tile.z)) < 0.08) return "The ground here is eaten bare.";
     return null;
 }
 
 pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
-    var buf: [180]u8 = undefined;
+    var buf: [220]u8 = undefined;
     const b = &s.population.?.herd;
     const i = control.stockRow(s, n) orelse {
         const driver = cargo.aboard(s, n) orelse return;
         const x = try heading(c, n, driver.passenger.kind == park.spatial.GOAT, 130);
-        try line(c, x, 118, "In a ranger jeep on the way to a carnivore exhibit.", dev.teal);
-        return trace(c, s, x, 155);
+        try line(c, x, 106, "In a ranger jeep on the way to a carnivore exhibit.", kit.good);
+        return trace(c, s, x, 140);
     };
     const a = b.kernel.stockRow(i);
     const goat = a.kind == park.spatial.GOAT;
     if (a.has(SF.SF_DEAD)) {
-        const x = try heading(c, n, goat, 100);
-        try line(c, x, 118, try print(&buf, "Carcass with {d:.0} kg of meat left.", .{b.stock.extra[i].meat_kg}), dim);
+        const x = try heading(c, n, goat, 108);
+        try line(c, x, 106, try print(&buf, "About {d:.0} kg of meat left.", .{@max(0, b.stock.extra[i].meat_kg)}), dim);
         return;
     }
     const bio = &b.stock.social[i];
     const kin = Herd.observe(s, a);
     const title: Text = if (a.growth < 1) if (goat) "Kid" else "Piglet" else if (a.has(SF.SF_MALE)) if (goat) "Billy" else "Boar" else if (goat) "Nanny" else "Sow";
-    const origin: Text = if (bio.born) "Born here" else if (bio.source_lot != 0) "Released by a Livestock Feeder" else if (s.isReserve()) "Released on the reserve" else "Wild stock";
-    const young = kin.mother != null;
+    const origin: Text = if (bio.born) "Born in the park" else if (bio.source_lot != 0) "Let out by a Livestock Feeder" else if (s.isReserve()) "Released by hand" else "Wild stock";
+    var age_buf: [32]u8 = undefined;
+    var days_buf: [32]u8 = undefined;
+    var herd_buf: [64]u8 = undefined;
+    var meat_buf: [140]u8 = undefined;
     var family: [160]u8 = undefined;
-    const reproduction = if (kin.mother != null)
-        "No grass or water needed while nursing."
-    else if (young)
-        ""
+    const plural: Text = if (goat) "goats" else "pigs";
+    const days: u32 = @intFromFloat(@max(0, @floor(a.age)));
+    const stay: Text = if (days == 0) "Less than a day" else try print(&days_buf, "{d} day{s}", .{ days, if (days == 1) @as(Text, "") else "s" });
+    const size: Text = if (a.age > a.life - 1.5) "Old." else if (a.growth >= 1) "Full grown." else try print(&age_buf, "{d:.0}% grown.", .{@floor(100 * a.growth)});
+    const age_text = try print(&buf, "{s} in the park. {s}", .{ stay, size });
+    var count_buf: [32]u8 = undefined;
+    const herd_text = if (a.herd <= 1)
+        try print(&herd_buf, "Alone: no other {s} nearby.", .{plural})
     else
-        try breeding(s, i, kin, &family);
+        try print(&herd_buf, "In a herd of {s} {s}.", .{ if (a.herd > b.kernel.tune.Stock_HERD_SEEN) try print(&count_buf, "{d:.0} or more", .{a.herd}) else try print(&count_buf, "{d:.0}", .{a.herd}), plural });
+    const kg = b.stock.kinds[@intFromFloat(a.kind)].meat_kg * (0.2 + 0.8 * a.growth);
+    const meat_text = try print(&meat_buf, "A carnivore gets {d:.0} kg of meat from it. The park has {d} {s}.", .{ kg, kin.count, plural });
+    const reproduction = if (kin.mother != null) "" else try breeding(s, i, kin, &family);
     const warning = if (kin.mother != null) null else need(s, a);
     const outside = !s.isReserve() and rescue.wild(a) != null;
-    const extra: f32 = (if (reproduction.len > 0) @as(f32, 23) else 0) + (if (warning != null) @as(f32, 23) else 0) + (if (outside) @as(f32, 25) else 0);
-    const x = try heading(c, n, goat, 218 + extra);
-    try line(c, x, 110, try print(&buf, "{s}   •   {s}", .{ title, origin }), dim);
-    try line(c, x, 133, activity(a), dev.ink);
-    try bar(c, x, 156, "Health", a.health);
-    if (kin.mother) |mother| {
-        try c.button(x + 109, 152, 209, 30, try print(&buf, "Suckled by #{d}", .{mother}), .{ .livestock = .{ .mother = mother } }, false);
-    } else {
-        try bar(c, x + 109, 156, "Food", 1 - a.hunger);
-        try bar(c, x + 218, 156, "Water", 1 - a.thirst);
-    }
-    var age: [32]u8 = undefined;
-    var group: [32]u8 = undefined;
-    const size: Text = if (a.age > a.life - 1.5) "Old" else if (a.growth >= 1) "Full grown" else try print(&age, "{d:.0}% grown", .{@floor(100 * a.growth)});
-    const herd_size: Text = if (a.herd <= 1) "Alone" else try print(&group, "Herd of {d:.0}{s}", .{ a.herd, if (a.herd > b.kernel.tune.Stock_HERD_SEEN) @as(Text, "+") else "" });
-    try line(c, x, 190, try print(&buf, "{d:.1} days old   •   {s}   •   {s}", .{ a.age, size, herd_size }), dim);
-    const kg = b.stock.kinds[@intFromFloat(a.kind)].meat_kg * (0.2 + 0.8 * a.growth);
-    try line(c, x, 213, try print(&buf, "{d:.0} kg of meat   •   {s} in the park   {d}", .{ kg, if (goat) @as(Text, "Goats") else "Pigs", kin.count }), dim);
-    var y: f32 = 236;
-    if (warning) |text| {
-        try line(c, x, y, text, dev.red);
-        y += 23;
-    }
-    if (reproduction.len > 0) {
-        try line(c, x, y, reproduction, dim);
-        y += 23;
-    }
+    var outside_msg: Text = "";
+    var outside_color: u32 = dim;
     var offer: ?Text = null;
     if (outside) {
         if (rescue.request(s, n)) |job| {
             const connected = rescue.reachable(s, job);
-            try line(c, x, y, if (connected) "Wild. Rangers can take it to a carnivore pen for free." else "Wild. Connect a ranger route through a gate.", if (connected) dev.teal else dev.red);
+            outside_msg = if (connected) "Wild: it lives outside any enclosure." else "Wild. Connect a ranger route through a gate.";
+            outside_color = if (connected) dim else kit.bad;
             offer = if (connected) "Have rangers catch it" else "Queue a ranger catch";
         } else |err| {
-            var message = reason(err);
-            var color: u32 = if (err == error.AlreadyDispatched) dev.teal else dim;
+            outside_msg = reason(err);
+            outside_color = if (err == error.AlreadyDispatched) kit.good else dim;
             if (err == error.AlreadyDispatched) for (s.ops.orders.items) |order| {
                 if (order.work.task != .collect or order.work.lot != n or order.worker != null) continue;
                 if (!rescue.reachable(s, .{ .number = n, .pickup = rescue.wild(a).?, .destination = order.work.cell })) {
-                    message = "Waiting for a ranger route. Add a gate or road.";
-                    color = dev.red;
+                    outside_msg = "Waiting for a ranger route. Add a gate or road.";
+                    outside_color = kit.bad;
                 }
                 break;
             };
-            try line(c, x, y, message, color);
         }
-        y += 25;
     }
-    try trace(c, s, x, y + 7);
-    if (offer) |label| try c.control(actions(x, y + 7)[1], label, .{ .livestock = .{ .collect = n } }, false);
+    var body_h: f32 = 26 + 26 + 26;
+    if (kin.mother != null) body_h += 34 else body_h += 26 + 26;
+    if (warning) |text| body_h += wrappedHeight(c, text);
+    body_h += wrappedHeight(c, age_text);
+    body_h += wrappedHeight(c, herd_text);
+    if (reproduction.len > 0) body_h += wrappedHeight(c, reproduction);
+    body_h += wrappedHeight(c, meat_text);
+    if (outside) body_h += wrappedHeight(c, outside_msg);
+    if (offer != null) body_h += 34;
+    body_h += 30;
+    const x = try heading(c, n, goat, 50 + body_h);
+    var y: f32 = 106;
+    var sub_buf: [140]u8 = undefined;
+    try line(c, x, y, try print(&sub_buf, "{s}. {s}.", .{ title, origin }), dim);
+    y += 26;
+    try line(c, x, y, activity(a), kit.text);
+    y += 26;
+    try bar(c, x, y, "Health", a.health);
+    y += 26;
+    if (kin.mother) |mother| {
+        var mom_buf: [64]u8 = undefined;
+        try c.button(x, y, 320, 30, try print(&mom_buf, "Suckled by {s} {d}", .{ if (goat) @as(Text, "Goat") else "Pig", mother }), .{ .livestock = .{ .mother = mother } }, false);
+        y += 34;
+    } else {
+        try bar(c, x, y, "Food", 1 - a.hunger);
+        y += 26;
+        try bar(c, x, y, "Water", 1 - a.thirst);
+        y += 26;
+    }
+    if (warning) |text| try wrapped(c, x, &y, text, if (a.hunger > 0.4) kit.warn else kit.bad);
+    try wrapped(c, x, &y, age_text, dim);
+    try wrapped(c, x, &y, herd_text, dim);
+    if (reproduction.len > 0) {
+        const rep_color: u32 = if (std.mem.startsWith(u8, reproduction, "Will have")) dim else kit.warn;
+        try wrapped(c, x, &y, reproduction, rep_color);
+    }
+    try wrapped(c, x, &y, meat_text, dim);
+    if (outside) try wrapped(c, x, &y, outside_msg, outside_color);
+    if (offer) |label| {
+        try c.control(.{ .x = x, .y = y, .w = 320, .h = 30 }, label, .{ .livestock = .{ .collect = n } }, false);
+        y += 34;
+    }
+    try trace(c, s, x, y);
 }
 
 test "stock family: clicking a nursing kid or piglet leads to its mother until she dies" {

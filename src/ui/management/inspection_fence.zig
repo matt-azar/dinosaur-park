@@ -14,11 +14,12 @@ const live = inspector.live;
 const dev = @import("development.zig");
 const print = std.fmt.bufPrint;
 const Text = []const u8;
-const ink = 0x2b231d;
-const teal = 0x1e4a48;
-const rust = 0xa8432f;
-const dim = 0x63584a;
-const ochre = 0xa06417;
+const kit = @import("kit.zig");
+const ink = kit.text;
+const teal = kit.good;
+const rust = kit.bad;
+const dim = kit.dim;
+const ochre = kit.warn;
 pub const pick = fences.pick;
 
 pub const Action = union(enum) {
@@ -63,7 +64,17 @@ pub fn click(ui: *hud.Ui, s: *Sim, a: Action) !?hud.Action {
 }
 
 fn note(b: *Body, text: Text, color: u32) !void {
-    if (live(b)) return dev.bodyText(b, text, 10, 25, color);
+    if (live(b)) {
+        const c = b.c.?;
+        var rest = text;
+        while (rest.len > 0) {
+            const part = dev.wrap(c, &rest, b.w, kit.body);
+            if (b.visible(b.y, 25)) try dev.line(c, b.x, kit.capTop(b.y, 15), b.w, part, kit.body, color);
+            b.y += 25;
+        }
+        b.y += 1;
+        return;
+    }
     try b.paragraph(0, b.w, text, 10, 20, color);
     b.y += 3;
 }
@@ -79,21 +90,24 @@ fn button(b: *Body, label: Text, action: hud.Action, enabled: bool) !void {
             try c.buttonLabel(b.x, b.y, b.w, 30, label, dim);
         }
     }
-    b.y += 35;
+    b.y += if (live(b)) @as(f32, 34) else 35;
 }
 
 fn link(b: *Body, t: Text, color: u32, action: hud.Action, hint: Text) !void {
     const c = b.c.?;
     var rest = t;
+    const size = if (live(b)) kit.body else 10;
     while (rest.len > 0) {
-        const part = dev.wrap(c, &rest, b.w, 10);
+        const part = dev.wrap(c, &rest, b.w, size);
         if (b.visible(b.y, 25)) {
             const hot = c.area(b.x, b.y, b.w, 25, action);
-            try dev.line(c, b.x, b.y + 5.5, b.w, part, 10, if (hot) teal else color);
+            const ty = if (live(b)) kit.capTop(b.y, 15) else b.y + 5.5;
+            try dev.line(c, b.x, ty, b.w, part, size, if (hot) kit.head else color);
             if (hot) dev.hint(c, hint);
         }
         b.y += 25;
     }
+    if (live(b)) b.y += 1;
 }
 
 fn status(b: *Body, s: *const Sim, id: u32, part: fences.Section) !void {
@@ -224,17 +238,15 @@ const Herd = struct {
 };
 
 fn meter(b: *Body, label: Text, value: f64, tip: Text) !void {
-    defer b.y += 24;
-    if (!b.visible(b.y, 24)) return;
+    defer b.y += 26;
+    if (!b.visible(b.y, 26)) return;
     const c = b.c.?;
     const fraction: f32 = @floatCast(std.math.clamp(value, 0, 1));
     var cols: [2]clay.Rect = undefined;
-    clay.row(.{ .x = b.x, .y = b.y + 6, .w = b.w, .h = 12 }, 6, &.{ @min(120, b.w * 0.40), 0 }, &cols);
-    try dev.line(c, cols[0].x, cols[0].y, cols[0].w, label, 10, ink);
-    const track = cols[1];
-    try c.box(track.x, track.y, track.w, track.h, 4, 0xd3c4a2);
-    if (fraction > 0) try c.box(track.x, track.y, track.w * fraction, track.h, @min(4, track.w * fraction / 2), @import("../hud/readout.zig").needColor(fraction));
-    if (c.area(b.x, b.y, b.w, 24, .block)) dev.hint(c, tip);
+    clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 26 }, 4, &.{ @min(96, b.w * 0.35), 0 }, &cols);
+    try dev.line(c, cols[0].x, kit.capTop(b.y, 15), cols[0].w, label, kit.body, ink);
+    try kit.miniBar(c, cols[1].x, b.y + 5, cols[1].w, 12, fraction, kit.needColor(fraction));
+    if (c.area(b.x, b.y, b.w, 26, .block)) dev.hint(c, tip);
 }
 
 fn score(b: *Body, label: Text, value: f64) !void {
@@ -247,7 +259,7 @@ fn card(b: *Body, c: *const exhibits.Card) !void {
     var buf: [140]u8 = undefined;
     if (!c.on_display) {
         if (live(b)) {
-            try note(b, "A holding pen: out of the guests’ sight", dim);
+            try note(b, "A holding pen: out of the guests' sight", dim);
             try link(b, "Guests have no view from their paths or rides. The animals draw no guests while out of sight but still need food, water and company.", dim, .{ .map_control = .{ .choose = .viewing } }, "Check the viewing map.");
             return score(b, "Welfare", c.welfare);
         }
@@ -297,12 +309,22 @@ fn report(b: *Body, s: *const Sim, pic: *const fences.Snapshot, area: fences.Exh
         var names: [220]u8 = undefined;
         const name = residents.name(s, &names);
         const start = b.y;
-        try dev.bodyText(b, try print(&buf, "{s}, {d} tiles", .{ name, area.tiles }), 11, 26, ink);
-        if (b.visible(start, 26)) {
-            const c = b.c.?;
-            if (c.area(b.x, start, b.w, 26, .block)) dev.hint(c, try print(&buf, "{d} animal{s} in the exhibit.", .{ residents.count, if (residents.count == 1) @as(Text, "") else "s" }));
+        const em16 = hud.Canvas.em(16);
+        var rest: Text = try print(&buf, "{s}, {d} tiles", .{ name, area.tiles });
+        while (rest.len > 0) {
+            const part = dev.wrap(b.c.?, &rest, b.w, em16);
+            if (b.visible(b.y, 26)) try dev.line(b.c.?, b.x, kit.capTop(b.y, 16), b.w, part, em16, ink);
+            b.y += 27;
         }
+        if (b.visible(start, b.y - start)) {
+            const c = b.c.?;
+            if (c.area(b.x, start, b.w, b.y - start, .block)) dev.hint(c, try print(&buf, "{d} animal{s} in the exhibit.", .{ residents.count, if (residents.count == 1) @as(Text, "") else "s" }));
+        }
+        b.x += 6;
+        b.w -= 6;
         try summary(b, area.survey, true);
+        b.x -= 6;
+        b.w += 6;
     } else {
         const name = residents.name(s, &buf);
         if (@import("../font.zig").measure(name, 10, .sans) <= b.w - 15) try chart.heading(b, name) else {
@@ -322,8 +344,8 @@ fn content(b: *Body, s: *const Sim, pic: *const fences.Snapshot, part: fences.Se
     const first = pic.exhibits[0];
     if (part.hp > 0) {
         if (live(b)) {
-            if (pic.exhibits[1] != null) try note(b, "Divides two exhibits: it is part of both fences.", teal) else if (first != null) try note(b, "Part of an exhibit’s fence.", teal) else if (part.regions[0] < 0 or part.regions[1] < 0) try note(b, "Stands in water or against a building, where no animal can walk: it does not close off an exhibit by itself.", dim) else if (part.regions[0] == part.regions[1]) try note(b, "Incomplete: the ground is open on both sides, so animals can walk around it. Close the gap to make an exhibit.", ochre) else try note(b, "Separates two open areas: it does not close off an exhibit.", dim);
-        } else if (pic.exhibits[1] != null) try note(b, "This divider belongs to both exhibits. Shared upgrades are paid for once.", teal) else if (first != null) try note(b, "Part of an exhibit’s fence.", teal) else if (part.regions[0] < 0 or part.regions[1] < 0) try note(b, "Water or a building blocks one side. This section alone cannot enclose an exhibit.", dim) else if (part.regions[0] == part.regions[1]) try note(b, "Incomplete. Animals can walk around this fence. Close the gap to make an exhibit.", ochre) else try note(b, "Separates two open areas.", dim);
+            if (pic.exhibits[1] != null) try note(b, "Divides two exhibits: it is part of both fences.", teal) else if (first != null) try note(b, "Part of an exhibit's fence.", teal) else if (part.regions[0] < 0 or part.regions[1] < 0) try note(b, "Stands in water or against a building, where no animal can walk: it does not close off an exhibit by itself.", dim) else if (part.regions[0] == part.regions[1]) try note(b, "Incomplete: the ground is open on both sides, so animals can walk around it. Close the gap to make an exhibit.", ochre) else try note(b, "Separates two open areas: it does not close off an exhibit.", dim);
+        } else if (pic.exhibits[1] != null) try note(b, "This divider belongs to both exhibits. Shared upgrades are paid for once.", teal) else if (first != null) try note(b, "Part of an exhibit's fence.", teal) else if (part.regions[0] < 0 or part.regions[1] < 0) try note(b, "Water or a building blocks one side. This section alone cannot enclose an exhibit.", dim) else if (part.regions[0] == part.regions[1]) try note(b, "Incomplete. Animals can walk around this fence. Close the gap to make an exhibit.", ochre) else try note(b, "Separates two open areas.", dim);
     }
     for (pic.exhibits, animals) |maybe, residents| if (maybe) |area| try report(b, s, pic, area, residents);
     if (live(b)) try summary(b, pic.run, false) else {
@@ -356,9 +378,13 @@ pub fn draw(c: hud.Canvas, s: *Sim) !void {
         if (preview.table().card(area.id)) |v| animals[i].scorecard = v.*;
     };
     if (c.window == null) {
-        const width = @min(336, c.width - 32);
-        const x = clay.anchor(.{ .w = c.width - 10, .h = c.height }, width, 1, .end, .start).x;
-        const maxHeight = @min(570, @import("../hud/overlay.zig").inspectorHeight(c));
+        const width = @min(336, @max(180, c.width - 20 - c.inset));
+        const x = c.width - width - 10 - c.inset;
+        const overlay = @import("../hud/overlay.zig");
+        const map = overlay.bounds(c, false);
+        var max_scroll: f32 = @max(110, c.height - 200);
+        if (c.ui.settings.minimap) max_scroll = @min(max_scroll, @max(110, map.top - 64 - 58));
+        const maxHeight = 50 + max_scroll;
         var measure = Body{ .c = c, .w = width - 16 };
         try content(&measure, s, pic, part, animals);
         if (measure.y + 50 > maxHeight) {

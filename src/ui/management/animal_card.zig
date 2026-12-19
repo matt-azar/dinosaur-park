@@ -28,10 +28,12 @@ const good = 0x205644;
 const bad = 0x913523;
 const dim = 0x554b3f;
 const f = dev.f;
+const kit = @import("kit.zig");
+const inspection = @import("inspection.zig");
 const width = 336;
 const inner = width - 16;
 const header_height = 30;
-const row = 22;
+const row = 26;
 
 fn trait(buf: []u8, v: f64, low: Text, high: Text) !Text {
     const pct = @round((v - 1) * 100);
@@ -213,20 +215,22 @@ const Inspector = struct {
         if (self.tip_len == 0) return;
         const c = self.c;
         var text: Text = self.tip[0..self.tip_len];
-        const w = @min(298, c.bodyWidth(text, 10) + 22);
+        const em14 = Canvas.em(14);
+        const w = @min(340, c.bodyWidth(text, em14) + 16);
         var measured = text;
         var height: f32 = 16;
         while (measured.len != 0) {
-            _ = dev.wrap(c, &measured, w - 20, 10);
-            height += 18;
+            _ = dev.wrap(c, &measured, w - 16, em14);
+            height += 20;
         }
-        const x = if (self.x > w + 26) self.x - w - 18 else self.x + inner + 18;
-        const top = @min(c.height - height - 12, c.ui.mouse[1] + 8);
-        try c.shade(x + 2, top + 3, w, height, 5, ink, 0.18);
-        try c.box(x, top, w, height, 5, teal);
-        var y = top + 9;
-        while (text.len != 0) : (y += 18) {
-            try dev.line(c, x + 10, y, w - 20, dev.wrap(c, &text, w - 20, 10), 10, dev.bone);
+        const x = std.math.clamp(c.ui.mouse[0] + 12, 8, c.width - 8 - w);
+        const top = if (c.ui.mouse[1] + 24 + height < c.height - 8) c.ui.mouse[1] + 24 else @max(8, c.ui.mouse[1] - 10 - height);
+        try c.box(x, top, w, height, 8, 0xc68a2e);
+        try c.box(x + 1, top + 1, w - 2, height - 2, 7, dev.sand);
+        try c.box(x + 2, top + 2, w - 4, height - 4, 6, dev.bone);
+        var y = top + 8 + 15 - em14;
+        while (text.len != 0) : (y += 20) {
+            try dev.line(c, x + 8, y, w - 16, dev.wrap(c, &text, w - 16, em14), em14, ink);
         }
     }
 
@@ -234,33 +238,36 @@ const Inspector = struct {
         const c = self.c;
         const a = &c.ui.animal;
         var boxes: [3]Rect = undefined;
+        const rename_w = Canvas.labelWidth("Rename", kit.body) + 18;
         if (a.typing) {
-            clay.row(strip, 5, &.{ 0, 34 }, boxes[1..]);
-        } else clay.row(strip, 5, &.{ 0, 76, 34 }, &boxes);
+            clay.row(strip, 4, &.{ 0, 34 }, boxes[1..]);
+        } else clay.row(strip, 4, &.{ 0, rename_w, 34 }, &boxes);
         const x = strip.x;
         const y = strip.y;
         if (a.typing) {
             const entered = a.buffer[0..a.used];
             const box = boxes[1].w;
-            try c.box(x, y, box, 28, 4, teal);
-            try c.box(x + 1, y + 1, box - 2, 26, 3, dev.paper);
-            const title = if (entered.len == 0) usual else c.editTail(entered, box - 14, 11);
-            const text_w = @min(box - 14, c.bodyWidth(title, 11));
+            try c.box(x, y, box, 28, 3, teal);
+            try c.box(x + 1, y + 1, box - 2, 26, 2, dev.paper);
+            const title = if (entered.len == 0) usual else c.editTail(entered, box - 14, kit.body);
+            const text_w = @min(box - 14, c.bodyWidth(title, kit.body));
             if (a.all_selected) try c.box(x + 5, y + 4, text_w + 2, 20, 1, teal);
-            try dev.line(c, x + 6, y + 8, box - 14, title, 11, if (a.all_selected) dev.bone else if (entered.len == 0) dim else ink);
+            try dev.line(c, x + 6, y + 19 - kit.body, box - 14, title, kit.body, if (a.all_selected) dev.bone else if (entered.len == 0) dim else ink);
             if (!a.all_selected) try c.rect(x + 6 + if (entered.len != 0) text_w else 0, y + 5, 1, 18, ink);
             _ = c.area(x, y, box, 28, .{ .animal_action = .name_field });
             self.hover(x, y, box, 28, "Enter to save. Esc to cancel. Clear the name to restore the species name.");
         } else {
             const title = if (w.name_len > 0) w.label() else usual;
-            try c.titleLine(x, y + (strip.h - 16) / 2, boxes[0].w, title, 16, teal);
+            const size: f32 = 18.0 * 34.0 / 48.0;
+            try c.titleLine(x, 93.0 - size, boxes[0].w, title, size, kit.head);
             try c.control(boxes[1], "Rename", .{ .animal_action = .{ .rename = h } }, false);
             self.hover(boxes[1].x, y, boxes[1].w, boxes[1].h, "Give this dinosaur a name. Leave it empty to restore the species name.");
         }
         const close = boxes[2];
         try c.control(close, "", .close, false);
-        const down = c.ui.pressed != null and c.ui.pressed.? == .close and c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
-        try font.symbol(c.mesh, c.width, c.height, c.inset + close.x + (close.w - 18) / 2, y + (close.h - 18) / 2, 18, "ui_close", if (down) dev.bone else ink);
+        const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+        const down = hot and c.ui.pressed != null and c.ui.pressed.? == .close;
+        try font.symbol(c.mesh, c.width, c.height, c.inset + close.x + (close.w - 18) / 2, y + (close.h - 18) / 2, 18, "ui_close", if (down) kit.paper else if (hot) kit.head else kit.text);
         self.hover(close.x, y, close.w, close.h, "Close (Esc)");
     }
 
@@ -271,21 +278,19 @@ const Inspector = struct {
         var first = true;
         var remaining = text;
         while (remaining.len != 0) : (first = false) {
-            const part = dev.wrap(c, &remaining, room, 11);
+            const part = dev.wrap(c, &remaining, room, kit.body);
             const y = self.sheet.take(row) orelse continue;
-            try dev.line(c, self.x, y + 5, room, part, 11, color);
+            try dev.line(c, self.x, kit.capTop(y, 15), room, part, kit.body, color);
             if (first and note.len != 0) {
-                try c.box(self.x + w - 13, y + 5, 12, 12, 6, dim);
-                try c.centered(self.x + w - 13, y + 7, 12, "i", 8, dev.bone);
+                try c.box(self.x + w - 13, y, 11, 11, 5.5, dim);
+                try c.centered(self.x + w - 13, y + 2, 11, "i", 7, dev.bone);
             }
             self.hover(self.x, y, w, row, note);
         }
     }
 
     fn field(self: *Inspector, r: Rect, caption: Text, value: Text, color: u32, tip: Text) !void {
-        try self.c.shade(r.x, r.y, r.w, r.h, 4, ink, 0.05);
-        try self.c.text(r.x + 6, r.y + 5, caption, 9.5, teal);
-        try dev.line(self.c, r.x + 6, r.y + 23, r.w - 10, value, 11.5, color);
+        try dev.statColor(self.c, r.x, r.y, r.w, caption, value, color);
         self.hover(r.x, r.y, r.w, r.h, tip);
     }
 
@@ -321,21 +326,15 @@ const Inspector = struct {
     fn meters(self: *Inspector, d: *const an.Dino, w: *const ecology.Bio) !void {
         const names = [_]Text{ "Health", "Fed", "Watered", "Comfort" };
         const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, w.comfort };
-        const c = self.c;
         for (0..2) |i| {
             const y = self.sheet.take(29) orelse continue;
             var bars: [2]Rect = undefined;
-            clay.row(.{ .x = self.x, .y = y, .w = self.sheet.w, .h = 25 }, 8, &.{ 0, 0 }, &bars);
+            clay.row(.{ .x = self.x, .y = y, .w = self.sheet.w, .h = 25 }, 4, &.{ 0, 0 }, &bars);
             for (bars, 0..) |bar, j| {
-                const x = bar.x;
-                const width_col = bar.w;
-                const v: f32 = @floatCast(std.math.clamp(values[i * 2 + j], 0, 1));
+                const v = std.math.clamp(values[i * 2 + j], 0, 1);
                 var buf: [20]u8 = undefined;
-                const pct = try print(&buf, "{d:.0}%", .{v * 100});
-                try c.text(x + 6, y + 4, names[i * 2 + j], 11, ink);
-                try c.text(x + width_col - 6 - c.bodyWidth(pct, 11), y + 4, pct, 11, ink);
-                try c.rect(x, y + 20, width_col, 5, 0xd3c4a2);
-                if (v > 0) try c.rect(x, y + 20, width_col * v, 5, @import("../hud/readout.zig").needColor(v));
+                const pct = try print(&buf, "{d:.0}%", .{@round(v * 100)});
+                try inspection.meter(self.c, bar.x, y, bar.w, names[i * 2 + j], pct, v);
             }
         }
     }
@@ -344,10 +343,15 @@ const Inspector = struct {
         if (action) |click| {
             try self.c.control(r, label, click, on);
         } else {
-            try self.c.shade(r.x, r.y, r.w, r.h, 3, ink, 0.09);
+            try self.c.box(r.x, r.y, r.w, r.h, 3, 0xb9a77a);
+            try self.c.box(r.x + 1, r.y + 1, r.w - 2, r.h - 2, 2, 0xe9dcc0);
             try self.c.buttonLabel(r.x, r.y, r.w, r.h, label, dim);
         }
         self.hover(r.x, r.y, r.w, r.h, tip);
+    }
+
+    fn fit(label: Text) f32 {
+        return Canvas.labelWidth(label, kit.body) + 18;
     }
 
     fn orders(self: *Inspector, s: *const Sim, h: Handle, footer: Rect) !void {
@@ -356,52 +360,63 @@ const Inspector = struct {
         const d = b.kernel.dinoRow(h.index);
         const data = s.catalog.?.data();
         var buf: [136]u8 = undefined;
+        var spay_buf: [64]u8 = undefined;
         var lines: [2]Rect = undefined;
         const reserve = s.isReserve();
         const spay = !w.sterile and !w.spay_wanted;
-        if (reserve) lines[0] = footer else clay.column(footer, 5, &.{ 0, 0 }, &lines);
-        var buttons: [3]Rect = undefined;
-        if (reserve) {
-            buttons[0] = clay.anchor(lines[0], 80, lines[0].h, .start, .center);
-        } else if (spay) {
-            clay.row(lines[0], 5, &.{ 65, 0, 105 }, &buttons);
-        } else clay.row(lines[0], 5, &.{ 75, 0 }, buttons[0..2]);
-        try self.control(buttons[0], "Follow", .{ .animal_action = .{ .follow = h } }, "Keep the camera on this dinosaur. Y follows the next one.", false);
+        if (reserve) lines[0] = footer else clay.column(footer, 4, &.{ 30, 30 }, &lines);
+        const follow_w = fit("Follow");
+        try self.control(.{ .x = lines[0].x, .y = lines[0].y, .w = follow_w, .h = 30 }, "Follow", .{ .animal_action = .{ .follow = h } }, "Keep the camera on this dinosaur. Y follows the next one.", false);
         if (reserve) return;
         const helicopter = s.buildings.count(data, .helipad, s.time.tick) > 0;
+        var second_label: Text = "Tranquilize";
+        var second_action: ?hud.Action = null;
+        var second_tip: Text = "";
         if (ranger.reserved(s, h)) {
-            try self.control(buttons[1], "Ranger assigned", null, "A ranger is on the way.", false);
+            second_label = "Ranger assigned";
+            second_tip = "A ranger is on the way.";
         } else if (d.state == an.DS.DS_SLEEP) {
-            const move: ?hud.Action = if (helicopter) .{ .animal_action = .{ .move = .{ .move = h } } } else null;
-            try self.control(buttons[1], try dev.costLabel(&buf, "Move", data.settings.move_cost), move, if (helicopter) "Airlift this sleeping dinosaur to a spot you right-click." else "Build a helipad to move a sleeping dinosaur.", false);
+            second_label = try dev.costLabel(&buf, "Move ", data.settings.move_cost);
+            second_action = if (helicopter) .{ .animal_action = .{ .move = .{ .move = h } } } else null;
+            second_tip = if (helicopter) "Airlift this sleeping dinosaur to a spot you right-click." else "Build a helipad to move a sleeping dinosaur.";
         } else if (w.airborne) {
-            try self.control(buttons[1], "In flight", null, "Wait for the dinosaur to land.", false);
+            second_label = "In flight";
+            second_tip = "Wait for the dinosaur to land.";
         } else if (wildlife.escaped(s, h)) {
-            try self.control(buttons[1], "Call a ranger", .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .rescue } } }, "Send a ranger to recover this escaped dinosaur.", false);
+            second_label = "Call a ranger";
+            second_action = .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .rescue } } };
+            second_tip = "Send a ranger to recover this escaped dinosaur.";
         } else if (sick(d)) {
-            try self.control(buttons[1], try dev.costLabel(&buf, "Treat", data.settings.treat_cost), .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .care } } }, "Send a ranger to treat this sick dinosaur.", false);
+            second_label = try dev.costLabel(&buf, "Treat ", data.settings.treat_cost);
+            second_action = .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .care } } };
+            second_tip = "Send a ranger to treat this sick dinosaur.";
         } else {
-            const tip = try print(&buf, "Send a ranger to put it to sleep for ${d}, so it can be moved.", .{data.settings.tranq_cost});
-            try self.control(buttons[1], "Tranquilize", .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .settle } } }, tip, false);
+            second_action = .{ .animal_action = .{ .ranger = .{ .subject = h, .task = .settle } } };
+            second_tip = try print(&buf, "Send a ranger to put it to sleep for ${d}, so it can be moved.", .{data.settings.tranq_cost});
         }
+        var x = lines[0].x + follow_w + 4;
+        const second_w = @min(lines[0].x + lines[0].w - x, fit(second_label));
+        try self.control(.{ .x = x, .y = lines[0].y, .w = second_w, .h = 30 }, second_label, second_action, second_tip, false);
+        x += second_w + 4;
         if (spay) {
-            const label = try dev.costLabel(&buf, if (d.has(sp.MALE)) "Neuter" else "Spay", wildlife.spayCost(s, h));
-            try self.control(buttons[2], label, .{ .animal_action = .{ .spay = h } }, "Send a ranger to prevent breeding permanently. This cannot be undone.", false);
+            const label = try dev.costLabel(&spay_buf, if (d.has(sp.MALE)) "Neuter " else "Spay ", wildlife.spayCost(s, h));
+            const spay_w = @min(lines[0].x + lines[0].w - x, fit(label));
+            try self.control(.{ .x = x, .y = lines[0].y, .w = spay_w, .h = 30 }, label, .{ .animal_action = .{ .spay = h } }, "Send a ranger to prevent breeding permanently. This cannot be undone.", false);
         }
         const who = animal.Sale{ .animal = h };
         const sure = self.c.ui.animal.confirming(who);
         const price = economy.sale(s, h) catch {
-            const label = try dev.costLabel(&buf, "Sell", economy.salePrice(data, data.species[w.species].cost));
-            try self.control(clay.anchor(lines[1], 154, lines[1].h, .start, .center), label, null, "Only a dinosaur in an exhibit can be sold.", false);
+            const label = try dev.costLabel(&buf, "Sell ", economy.salePrice(data, data.species[w.species].cost));
+            try self.control(.{ .x = lines[1].x, .y = lines[1].y, .w = fit(label), .h = 30 }, label, null, "Only a dinosaur in an exhibit can be sold.", false);
             return;
         };
-        var actions: [2]Rect = undefined;
+        const label = try dev.costLabel(&buf, if (sure) "Confirm sale " else "Sell ", price);
+        const sell_w = @min(lines[1].w, fit(label));
+        try self.control(.{ .x = lines[1].x, .y = lines[1].y, .w = sell_w, .h = 30 }, label, .{ .animal_action = .{ .sell = who } }, "Sell this dinosaur for a tenth of its egg's price. It leaves the park for good.", sure);
         if (sure) {
-            clay.row(lines[1], 5, &.{ 0, 82 }, &actions);
-            try self.control(actions[1], "Cancel", .{ .animal_action = .cancel }, "Keep this dinosaur.", false);
-        } else actions[0] = clay.anchor(lines[1], 154, lines[1].h, .start, .center);
-        const label = try dev.costLabel(&buf, if (sure) "Confirm sale" else "Sell", price);
-        try self.control(actions[0], label, .{ .animal_action = .{ .sell = who } }, "Sell this dinosaur for a tenth of its egg's price. It leaves the park for good.", sure);
+            const cancel_w = fit("Cancel");
+            try self.control(.{ .x = lines[1].x + sell_w + 4, .y = lines[1].y, .w = cancel_w, .h = 30 }, "Cancel", .{ .animal_action = .cancel }, "Keep this dinosaur.", false);
+        }
     }
 
     fn comfort(self: *Inspector, s: *const Sim, h: Handle) !void {
@@ -444,10 +459,10 @@ const Inspector = struct {
                         const name = b.plans[parent.index].wild.label();
                         const title = if (name.len == 0) try print(&buf, "{s} #{d}", .{ label, id }) else try print(&buf, "{s} {s}", .{ label, name });
                         const hot = self.c.area(x, y, span, row, .{ .animal_action = .{ .follow = parent } });
-                        try dev.line(self.c, x, y + 5, span, title, 11, if (hot) ink else teal);
+                        try dev.line(self.c, x, kit.capTop(y, 15), span, title, kit.body, if (hot) ink else teal);
                         self.hover(x, y, span, row, "Hatched here. Click to follow this parent.");
                     } else {
-                        try dev.line(self.c, x, y + 5, span, try print(&buf, "{s} {s}", .{ label, if (id == 0) @as(Text, "unknown") else "dead" }), 11, dim);
+                        try dev.line(self.c, x, kit.capTop(y, 15), span, try print(&buf, "{s} {s}", .{ label, if (id == 0) @as(Text, "unknown") else "dead" }), kit.body, dim);
                     }
                 }
             }
@@ -462,7 +477,7 @@ const Inspector = struct {
             const eggs: Text = if (n.count == 1) "egg" else "eggs";
             const text = if (n.days < 1) try print(&buf, "Nest of {d} {s} hatches in under a day.", .{ n.count, eggs }) else try print(&buf, "Nest of {d} {s} hatches in {d:.1} days.", .{ n.count, eggs, n.days });
             const hot = self.c.area(self.x, y, self.sheet.w, row, .{ .animal_action = .{ .open_nests = n.id } });
-            try dev.line(self.c, self.x, y + 5, self.sheet.w, text, 11, if (hot) ink else good);
+            try dev.line(self.c, self.x, kit.capTop(y, 15), self.sheet.w, text, kit.body, if (hot) ink else good);
             self.hover(self.x, y, self.sheet.w, row, "Click to inspect this nest.");
             break;
         }
@@ -505,15 +520,13 @@ const Inspector = struct {
 pub fn draw(c: Canvas, s: *const Sim, h: Handle, number: u32) !void {
     const overlay = @import("../hud/overlay.zig");
     const map = overlay.bounds(c, false);
-    const beside = c.ui.settings.minimap and map.top < 64 + 168 + 44;
-    const right = (if (beside) map.left else c.width) - c.inset - 10;
-    const available = if (beside) c.height - 134 else overlay.inspectorHeight(c);
-    // Keep both rows of commands reachable on a short screen. Only the
-    // readings scroll, and a button never straddles a scroll boundary.
-    const footer: f32 = if (s.isReserve()) 31 else 67;
-    const frame = 16 + header_height + 2 * 5 + footer;
-    const limit = available - frame;
-    const area = Rect{ .y = 64, .w = right, .h = available };
+    const right = c.width - c.inset - 10;
+    var max_scroll: f32 = @max(110, c.height - 200);
+    if (c.ui.settings.minimap) max_scroll = @min(max_scroll, @max(110, map.top - 64 - 58));
+    const footer: f32 = if (s.isReserve()) 30 else 64;
+    const frame = 50 + footer;
+    const limit = @max(0, max_scroll - footer);
+    const area = Rect{ .y = 64, .w = right, .h = 50 + max_scroll };
     var panel = Inspector{
         .c = c,
         .x = right - width + 8,
@@ -536,10 +549,9 @@ pub fn draw(c: Canvas, s: *const Sim, h: Handle, number: u32) !void {
     const visible = @min(content, limit);
     const card = clay.anchor(area, width, frame + visible, .end, .start);
     try c.plate(card.x, card.y, card.w, card.h);
-    var sections: [3]Rect = undefined;
-    clay.column(card.inset(8, 8), 5, &.{ header_height, 0, footer }, &sections);
-    try panel.header(sections[0], h, w, usual);
-    const body_y = sections[1].y;
+    const head_rect = Rect{ .x = card.x + 8, .y = card.y + 8, .w = inner, .h = header_height };
+    try panel.header(head_rect, h, w, usual);
+    const body_y = card.y + 42;
     const page: usize = @intFromFloat(@ceil(visible / row));
     const extra: usize = @intFromFloat(@ceil((content - visible) / row));
     const offset = try c.scrollbar(panel.x + inner - 12, body_y, visible, page, page + extra);
@@ -547,7 +559,7 @@ pub fn draw(c: Canvas, s: *const Sim, h: Handle, number: u32) !void {
     panel.sheet.y = body_y - @min(content - visible, f(offset) * row);
     panel.sheet.bottom = body_y + visible;
     try panel.body(s, h, number, usual, exhibit);
-    try panel.orders(s, h, sections[2]);
+    try panel.orders(s, h, .{ .x = card.x + 8, .y = body_y + visible, .w = inner, .h = footer });
     try panel.tooltip();
 }
 

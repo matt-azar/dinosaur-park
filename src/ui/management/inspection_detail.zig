@@ -13,10 +13,11 @@ const dev = @import("development.zig");
 const inspector = @import("inspection.zig");
 const HZ = @import("../../integration/clock.zig").HZ;
 const print = std.fmt.bufPrint;
-const ink = 0x2b231d;
-const teal = 0x1e4a48;
-const rust = 0xa8432f;
-const dim = 0x63584a;
+const kit = @import("kit.zig");
+const ink = kit.text;
+const teal = kit.good;
+const rust = kit.bad;
+const dim = kit.dim;
 
 const services = @import("../../game/visitors/services.zig");
 const site = @import("../../game/buildings/building_site.zig");
@@ -24,17 +25,18 @@ const activity = @import("../../game/staff/operation_records.zig");
 const feed = @import("../../game/buildings/building_feed.zig");
 
 fn line(b: *Body, t: Text, col: u32) !void {
-    if (inspector.live(b)) return dev.bodyText(b, t, 10, 25, col);
+    if (inspector.live(b)) return dev.bodyText(b, t, kit.body, 26, col);
     try b.paragraph(0, b.w, t, 10, 20, col);
     b.y += 4;
 }
 fn button(b: *Body, t: Text, a: hud.Action) !void {
     if (b.visible(b.y, 30)) {
         const c = b.c.?;
-        const slot = clay.anchor(.{ .x = b.x, .y = b.y, .w = b.w, .h = 30 }, @min(b.w, 240), 30, .start, .start);
+        const bw = if (inspector.live(b)) @min(b.w, hud.Canvas.labelWidth(t, kit.body) + 18) else @min(b.w, 240);
+        const slot = clay.anchor(.{ .x = b.x, .y = b.y, .w = b.w, .h = 30 }, bw, 30, .start, .start);
         try c.control(slot, t, a, false);
     }
-    b.y += 35;
+    b.y += if (inspector.live(b)) @as(f32, 34) else 35;
 }
 
 fn feeder(b: *Body, s: *const Sim, e: Entry) !void {
