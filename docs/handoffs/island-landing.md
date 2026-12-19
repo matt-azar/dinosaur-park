@@ -31,6 +31,14 @@ The Zig generator (item-67, `2f18cfea`, 2026-12-16) was written fresh, not porte
 
 `zig build test`, `tests/run_all.sh`, and each `tests/*.sh` scenario with `PARK_EXE`.
 
+## Second shape removed (2026-12-19, Matt: "Yes")
+
+- The built-in parks no longer regenerate their ground. The `authored` shape's output for every seed and size they use was saved once into `data/islands/<seed>-<size>.ground` (10 files, 1.6 MB): starter 12345/128, showcase base 3/192, missions and exercises 3/128, 5/128, 8/128, 7/192, 9/192, 21/192, 24/192, 7/256. Format: u32 plain length, then zlib of "GRD1", seed u64, size u32, height corners as f32, tree grid, SCN1 scenery. Written from `e4a32ce4`'s generator.
+- `island.zig` loads them (`storedGround`, `hasStoredGround`) through an island-local `Ground` enum: `stored`, `generated`, `leveled`. A mission or exercise given another seed or size by a custom spec uses `leveled` (a scripted layout levels its landing).
+- `terrain.Layout` is now only `generated` and `leveled`. The authored range, wash, basin, rim, crest and forest density branches are gone. One generator.
+- Byte-identical saves before and after: `park starter`, `park showcase`, and `park challenge ID [--edit]` for all 11 missions and exercises.
+- To change a built-in park's ground, edit its `.ground` file (or regenerate it with a probe that writes the same format). The generator can change freely without moving them.
+
 ## Left
 
-The `authored` survey is a second shape of the generator, kept byte for byte for the built-in parks' layouts by `8e0354e0`. Matt's 2026-12-13 rule says one island generator. Merging needs those layouts re-surveyed or their ground stored. Not started.
+Nothing.

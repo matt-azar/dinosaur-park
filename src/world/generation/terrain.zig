@@ -55,21 +55,19 @@ fn noise(seed: u64, x: f64, z: f64) f64 {
     return blend(south, north, smooth(0, 1, dz));
 }
 
-// Authored parks and scenarios have roads, spawn points and buildings
-// at known coordinates. Preserve their survey when making a new copy.
-// A new island (`generated`) keeps its own ground at the landing, with no
-// flat square (Matt, 2026-12-13). Layouts scripted at the landing of a
-// new island's survey (tests) level it as the authored parks do:
-// `leveled` is `generated` with the landing of the islands made before
-// 2026-12-19, to the bit.
+// There is one island generator (Matt, 2026-12-13). A new island
+// (`generated`) keeps its own ground at the landing, with no flat square.
+// Tests and scripts that build at the nominal landing ask for `leveled`:
+// the same island with a calm plain, a beach and a clearing there.
+// The built-in parks keep the ground they were made on, stored in
+// data/islands, so this generator can change without moving them.
 pub const Layout = enum {
-    authored,
     generated,
     leveled,
 
     /// The calm, dry plain at the landing and the clearing behind it.
     pub fn levels(self: Layout) bool {
-        return self != .generated;
+        return self == .leveled;
     }
 };
 
@@ -141,10 +139,9 @@ const Island = struct {
         const detail = noise(s ^ 29, (x + z * 0.5) / 11, (z - x * 0.5) / 11);
         const relief = noise(s ^ 31, u * 4.5 + wx * 0.6, v * 4.5 + wz * 0.6);
         var h = 3.5 + 5.0 * ground + 1.1 * detail + 3.6 * relief;
-        const authored = self.layout == .authored;
         // Erode the broad saddles between hills before raising the main
         // range. Neighboring depressions form coves and smaller ponds.
-        const wash = if (authored) 6 * smooth(0.19, 0.56, -relief) else 7.8 * smooth(0.154, 0.56, -relief);
+        const wash = 7.8 * smooth(0.154, 0.56, -relief);
         h += 8 * smooth(0.13, 0.54, relief) - wash;
 
         // Keep the landing and its approaches free of mountains. Steep
@@ -155,33 +152,21 @@ const Island = struct {
         const dz = v - self.peak_z;
         const along = dx + self.strike * dz;
         const across = dz - self.strike * dx + 0.075 * wx;
-        const range = if (authored)
-            1 - smooth(0, 1, sq(along / 0.285) + sq(across / 0.202))
-        else
-            1 - smooth(0, 1, sq((along + 0.052 * wz) / self.span) + sq((across + 0.036 * relief) / self.fold));
+        const range = 1 - smooth(0, 1, sq((along + 0.052 * wz) / self.span) + sq((across + 0.036 * relief) / self.fold));
         const highland = @max(range, 0.63 * smooth(0.33, 0.62, relief)) * smooth(reach, reach * 1.7, home);
         if (highland > 0) {
             const ridge = noise(s ^ 37, u * 7.6 + wx, v * 7.6 + wz);
-            const crest = sq(@max(0, 1 - @abs(ridge) * 1.8));
-            if (authored) {
-                h += highland * (35 + 14 * crest + 4 * detail);
-            } else {
-                // A narrower range leaves room for valley floors. Fold
-                // the flanks into spurs and soften their foot on the plain.
-                const strata = noise(s ^ 53, (u + wx * 0.06) * 17, (v + 0.08 * wz) * 18);
-                const ribs = sq(@max(0, 1 - @abs(ridge + 0.23 * strata) * 2.1));
-                const cliff = highland * (0.55 + 0.45 * highland);
-                h += cliff * (self.uplift * (0.51 + 0.49 * ribs) + 7 * detail);
-            }
+            // A narrower range leaves room for valley floors. Fold
+            // the flanks into spurs and soften their foot on the plain.
+            const strata = noise(s ^ 53, (u + wx * 0.06) * 17, (v + 0.08 * wz) * 18);
+            const ribs = sq(@max(0, 1 - @abs(ridge + 0.23 * strata) * 2.1));
+            const cliff = highland * (0.55 + 0.45 * highland);
+            h += cliff * (self.uplift * (0.51 + 0.49 * ribs) + 7 * detail);
         }
 
         // A submerged floor with a continuous low rim makes a freshwater
         // lake, even when the rest of the seed has no low-lying valleys.
-        const radius = if (authored)
-            sq((u - self.lake_x + wx * 0.052) / self.breadth) +
-                sq((v - self.lake_z + wz * 0.038) / 0.079)
-        else
-            self.basin(u, v, wx, wz, detail);
+        const radius = self.basin(u, v, wx, wz, detail);
         if (radius < 2.6) {
             const bed = -2.8 + 5.8 * smooth(0, 1.15, radius) + detail + 0.5 * ground;
             h = blend(bed, h, smooth(1.15, 2.6, radius));
@@ -194,7 +179,7 @@ const Island = struct {
         // Keep the fresh side of the shallow divide dry where a bay
         // would otherwise cut through it. Taper into the open sea near
         // the map border, even on a tightly curved outer headland.
-        const rim = if (authored or radius >= 2.4) edge else @max(edge, 0.09 * (1 - smooth(1.1, 2.4, radius)) * smooth(0.04, 0.19, round));
+        const rim = if (radius >= 2.4) edge else @max(edge, 0.09 * (1 - smooth(1.1, 2.4, radius)) * smooth(0.04, 0.19, round));
         h = blend(-4, h, smooth(0, 0.077, rim));
 
         // Only layouts scripted at the landing lower a calm plain and a
@@ -243,7 +228,7 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, level: 
     // On large islands a basin can overlap the high ridge. Restore a
     // distinct alpine zone above 35 m, leaving the valleys, beaches and
     // waterways alone. Blend the correction into the existing shoulders.
-    if (layout != .authored and n >= 256) {
+    if (n >= 256) {
         var summit: f64 = level;
         for (corners) |h| summit = @max(summit, h);
         const peak = summit - level;
@@ -370,10 +355,9 @@ test "new islands keep their own ground at the landing, playable slopes, freshwa
     }
 }
 
-test "scripted layouts keep their level landing" {
+test "a leveled layout keeps a level landing" {
     for ([_]usize{ 128, 192, 256, 384 }) |n| {
-        try surveyLayout(n, 12345, 0, .authored);
-        try surveyLayout(n, 3, 0, .authored);
+        try surveyLayout(n, 3, 0, .leveled);
         try surveyLayout(n, 987, 0, .leveled);
         try surveyLayout(n, 12345, 0, .leveled);
     }

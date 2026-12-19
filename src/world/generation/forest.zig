@@ -160,8 +160,8 @@ fn cover(seed: u64, n: usize, level: f64, corners: []const f32, x: usize, z: usi
     const slope = hi - lo;
     if (lo <= level or slope > 2.5) return 0;
     const height = (@as(f64, corners[a]) + corners[a + 1] + corners[b] + corners[b + 1]) * 0.25 - level;
-    // Scripted layouts keep a gently feathered clearing inland from the
-    // southern landing for their buildings. On a new island the trees
+    // A leveled layout keeps a gently feathered clearing inland from the
+    // southern landing for scripted buildings. On a new island the trees
     // grow to the shore there as everywhere else (Matt, 2026-12-13).
     const edge = if (layout.levels()) clearing(n, x, z) else 1;
     if (edge == 0) return 0;
@@ -169,10 +169,8 @@ fn cover(seed: u64, n: usize, level: f64, corners: []const f32, x: usize, z: usi
     var rng = random(seed, x, z, .cover);
     if (height >= 0.4 and height < 30 + 12 * rng.float()) {
         const grove = 0.72 * patch(seed, x, z, 17, .woodland) + 0.28 * patch(seed, x, z, 6, .gaps);
-        // In the new valleys leave gaps between crowns inside a stand.
-        // Authored layouts keep exact locations for paths and enclosures.
-        const density: f64 = if (layout == .authored) 0.49 else 0.383;
-        if (rng.float() < edge * (0.015 + density * smooth((grove - 0.55) / 0.15))) return map.TREE;
+        // Leave gaps between crowns inside a stand.
+        if (rng.float() < edge * (0.015 + 0.383 * smooth((grove - 0.55) / 0.15))) return map.TREE;
     }
     const exposed = @max(smooth(slope / 1.7), smooth(height / 35), smooth(1 - height / 2));
     return if (rng.float() < edge * (0.002 + 0.024 * exposed)) rock else 0;
@@ -326,13 +324,13 @@ test "each generated placement is deterministic, grounded and backed by its own 
     try t.expect(!std.mem.eql(u8, &trees, &again));
 }
 
-test "only scripted layouts keep a clearing at the landing" {
+test "only a leveled layout keeps a clearing at the landing" {
     const n = 128;
     var corners: [(n + 1) * (n + 1)]f32 = undefined;
     for (&corners, 0..) |*h, i| h.* = if (i % 2 == 0) 1.2 else 2.3;
     const land: [n * n]u8 = @splat(0);
     var trees: [n * n]u8 = undefined;
-    for ([_]Layout{ .authored, .leveled, .generated }) |layout| {
+    for ([_]Layout{ .leveled, .generated }) |layout| {
         const rows = try generateLayout(t.allocator, 12345, n, 2, 0, &corners, &land, &trees, layout);
         defer t.allocator.free(rows);
         var near: usize = 0;
@@ -379,15 +377,16 @@ test "a full SCN1 allocation covers even the final rows of a large island" {
     const n = 1024;
     const corners = try t.allocator.alloc(f32, (n + 1) * (n + 1));
     defer t.allocator.free(corners);
-    @memset(corners, 2);
+    // Rough ground adds rocks between the stands.
+    for (corners, 0..) |*h, i| h.* = if (i % 2 == 0) 2 else 3.1;
     const water = try t.allocator.alloc(u8, n * n);
     defer t.allocator.free(water);
     @memset(water, 0);
     const trees = try t.allocator.alloc(u8, n * n);
     defer t.allocator.free(trees);
-    // Use the denser authored survey to keep the input over capacity
-    // and exercise the trim pass right through to the final grid rows.
-    const rows = try generateLayout(t.allocator, 12345, n, 2, 0, corners, water, trees, .authored);
+    // Keep the input over capacity and exercise the trim pass right
+    // through to the final grid rows.
+    const rows = try generateLayout(t.allocator, 12345, n, 2, 0, corners, water, trees, .generated);
     defer t.allocator.free(rows);
     try t.expectEqual(scenery.max_rows, rows.len);
     try t.expect(rows[rows.len - 1].z > 2 * (n - 4));

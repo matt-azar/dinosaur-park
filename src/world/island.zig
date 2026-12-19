@@ -43,7 +43,7 @@ pub const Island = struct {
 };
 
 /// The middle of the south shore of an island of `size` cells. The
-/// authored parks level their ground there. A new island keeps its own
+/// built-in parks and scripted layouts level their ground there. A new island keeps its own
 /// ground (Matt, 2026-12-13), so the sea often covers this cell. Ask
 /// `landing` or `shore` for where the island's landing actually is.
 pub fn landingCell(size: u32) u32 {
@@ -176,7 +176,7 @@ pub fn startLeveled(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64
     return startLayout(alloc, catalog, seed, size, mode, stock, 0, levelFor(mode));
 }
 
-fn startLayout(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, stock: Stock, tick: u64, layout: terrain.Layout) !Island {
+fn startLayout(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, stock: Stock, tick: u64, layout: Ground) !Island {
     if (stock != .normal and mode != .reserve) return error.ReserveRequired;
     var land = try generate(alloc, catalog, seed, size, mode, tick, layout);
     if (mode == .reserve or mode == .survival) {
@@ -211,35 +211,99 @@ pub fn leveled(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, siz
     return generate(alloc, catalog, seed, size, mode, 0, levelFor(mode));
 }
 
-fn layoutFor(mode: Mode) terrain.Layout {
+/// Where an island's ground comes from. There is one generator
+/// (Matt, 2026-12-13): `generated` is a new island, `leveled` the same
+/// island with its landing leveled for a layout scripted there. `stored`
+/// is a built-in park's ground, saved in data/islands.
+const Ground = enum { stored, generated, leveled };
+
+fn layoutFor(mode: Mode) Ground {
     return switch (mode) {
-        .mission, .exercise => .authored,
+        .mission, .exercise => .stored,
         else => .generated,
     };
 }
 
-fn levelFor(mode: Mode) terrain.Layout {
-    return if (layoutFor(mode) == .authored) .authored else .leveled;
+fn levelFor(mode: Mode) Ground {
+    return if (layoutFor(mode) == .stored) .stored else .leveled;
 }
 
-/// The two built-in parks own fixed opening plans tied to this survey.
+/// The two built-in parks own fixed opening plans tied to their ground.
 pub fn showcase(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode) !Island {
-    return generate(alloc, catalog, seed, size, mode, 0, .authored);
+    return generate(alloc, catalog, seed, size, mode, 0, .stored);
 }
 
-fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, tick: u64, layout: terrain.Layout) !Island {
+/// The ground of the built-in parks (starter, showcase base, missions and
+/// exercises), saved once from the island shape they were made on. Each
+/// file is a u32 plain length and a zlib stream of "GRD1", seed u64,
+/// size u32, the height corners as f32, the tree grid and the scenery.
+const stored_grounds = [_]struct { seed: u64, size: u32, bytes: []const u8 }{
+    .{ .seed = 3, .size = 128, .bytes = @import("content").file("islands/3-128.ground") },
+    .{ .seed = 5, .size = 128, .bytes = @import("content").file("islands/5-128.ground") },
+    .{ .seed = 8, .size = 128, .bytes = @import("content").file("islands/8-128.ground") },
+    .{ .seed = 12345, .size = 128, .bytes = @import("content").file("islands/12345-128.ground") },
+    .{ .seed = 3, .size = 192, .bytes = @import("content").file("islands/3-192.ground") },
+    .{ .seed = 7, .size = 192, .bytes = @import("content").file("islands/7-192.ground") },
+    .{ .seed = 9, .size = 192, .bytes = @import("content").file("islands/9-192.ground") },
+    .{ .seed = 21, .size = 192, .bytes = @import("content").file("islands/21-192.ground") },
+    .{ .seed = 24, .size = 192, .bytes = @import("content").file("islands/24-192.ground") },
+    .{ .seed = 7, .size = 256, .bytes = @import("content").file("islands/7-256.ground") },
+};
+
+/// Whether a built-in park's ground is stored for this seed and size.
+pub fn hasStoredGround(seed: u64, size: u32) bool {
+    for (stored_grounds) |g| if (g.seed == seed and g.size == size) return true;
+    return false;
+}
+
+/// Fill `grid` with a stored ground and return its scenery section.
+fn storedGround(alloc: std.mem.Allocator, seed: u64, size: u32, grid: *Grid) ![]u8 {
+    const packed_bytes = for (stored_grounds) |g| {
+        if (g.seed == seed and g.size == size) break g.bytes;
+    } else return error.NoStoredGround;
+    const plain_len = std.mem.readInt(u32, packed_bytes[0..4], .little);
+    const plain = try alloc.alloc(u8, plain_len);
+    defer alloc.free(plain);
+    var stream = std.Io.Reader.fixed(packed_bytes[4..]);
+    var window: [std.compress.flate.max_window_len]u8 = undefined;
+    var inflate = std.compress.flate.Decompress.init(&stream, .zlib, &window);
+    inflate.reader.readSliceAll(plain) catch return error.CorruptStoredGround;
+    var in = std.Io.Reader.fixed(plain);
+    if (!std.mem.eql(u8, try in.takeArray(4), "GRD1")) return error.CorruptStoredGround;
+    if (try in.takeInt(u64, .little) != seed or try in.takeInt(u32, .little) != size) return error.CorruptStoredGround;
+    if (grid.heights.len != (size + 1) * (size + 1) or grid.tree.len != size * size) return error.CorruptStoredGround;
+    for (grid.heights) |*h| h.* = @bitCast(try in.takeInt(u32, .little));
+    @memcpy(grid.tree, try in.take(grid.tree.len));
+    grid.updateWater();
+    return alloc.dupe(u8, try in.take(in.bufferedLen()));
+}
+
+fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, tick: u64, ground: Ground) !Island {
     const settings = &catalog.data().settings;
     if (!settings.supportsSize(size)) return error.UnsupportedIslandSize;
     const world = park.world.get();
     if (world.map.n != 0) return error.MapNotEmpty;
     var grid = try Grid.init(alloc, size, settings.cell, settings.water_level);
     defer grid.deinit();
-    try terrain.generateLayout(alloc, seed, size, settings.water_level, grid.heights, layout);
-    grid.updateWater();
-    const rows = try forest.generateLayout(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree, layout);
-    defer alloc.free(rows);
-    const scenery = try Scenery.encode(alloc, rows);
+    // The built-in parks keep the ground they were made on. A mission or
+    // exercise given another seed or size levels its landing instead,
+    // as every layout scripted there does.
+    const stored = ground == .stored and hasStoredGround(seed, size);
+    const layout: terrain.Layout = if (ground == .generated) .generated else .leveled;
+    const scenery = if (stored) stored: {
+        if (settings.cell != 2 or settings.water_level != 0) return error.StoredGroundSettings;
+        break :stored try storedGround(alloc, seed, size, &grid);
+    } else made: {
+        try terrain.generateLayout(alloc, seed, size, settings.water_level, grid.heights, layout);
+        grid.updateWater();
+        const made = try forest.generateLayout(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree, layout);
+        defer alloc.free(made);
+        break :made try Scenery.encode(alloc, made);
+    };
     defer alloc.free(scenery);
+    var decoded = try Scenery.init(alloc, scenery);
+    defer decoded.deinit();
+    const rows = decoded.rows;
     const map = try grid.bake(alloc, &world.map);
     defer alloc.free(map);
     errdefer {
@@ -286,6 +350,23 @@ fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: 
     population.herd.kernel.tune.Game_DAY_LENGTH = settings.day_length;
     result.bytes = try save.encode(alloc, input, input.time, &population.registry, &visitors, &population.herd);
     return result;
+}
+
+test "every stored ground unpacks whole" {
+    const a = std.testing.allocator;
+    for (stored_grounds) |g| {
+        var grid = try Grid.init(a, g.size, 2, 0);
+        defer grid.deinit();
+        const scenery = try storedGround(a, g.seed, g.size, &grid);
+        defer a.free(scenery);
+        var rows = try Scenery.init(a, scenery);
+        defer rows.deinit();
+        try std.testing.expect(rows.rows.len > 500);
+        try std.testing.expect(std.mem.indexOfScalar(u8, grid.tree, 0) != null);
+    }
+    var grid = try Grid.init(a, 128, 2, 0);
+    defer grid.deinit();
+    try std.testing.expectError(error.NoStoredGround, storedGround(a, 4, 128, &grid));
 }
 
 test {
