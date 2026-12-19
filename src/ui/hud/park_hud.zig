@@ -92,33 +92,32 @@ pub const Feed = struct {
 
 const Column = struct {
     c: Canvas,
-    y: f32 = 70,
+    y: f32 = 92,
     obstacles: []const hud.Hit,
 
-    // Only inset rows that actually touch the dock or an open panel. The
-    // plate hitboxes already account for UI scale, labels and reserve mode.
-    fn row(col: *Column) ?hud.Rect {
-        while (col.y + 16 <= col.c.height - 125) : (col.y += 22) {
-            var left: f32 = 8;
-            var right = col.c.width - 8;
-            for (col.obstacles) |hit| {
-                if (hit.action != .block) continue;
-                const r = hit.rect;
-                if (r.y >= col.y + 20 or r.y + r.h <= col.y - 6) continue;
-                if (r.x < 195) {
-                    left = @max(left, r.x + r.w + 8);
-                } else {
-                    right = @min(right, r.x - 8);
-                }
+    // 0.3.1's _fit_messages (hud.gd): right of the dock when the dock sits
+    // near the top, right of an open window, otherwise x 14. Clear of the
+    // inspector when one is open.
+    fn bounds(col: *const Column) struct { x: f32, w: f32 } {
+        const c = col.c;
+        var left: f32 = 14;
+        var right: f32 = c.width;
+        for (col.obstacles) |hit| {
+            if (hit.action != .block) continue;
+            const r = hit.rect;
+            if (r.y < 55 or r.y >= 150) continue;
+            if (r.x == 10 or (r.x >= 50 and r.x < 250)) {
+                left = @max(left, r.x + r.w + 8);
+            } else if (r.x > c.width / 2) {
+                right = @min(right, r.x);
             }
-            if (right - left >= 120) return .{ .x = left, .y = col.y, .w = @min(700, right - left), .h = 22 };
         }
-        return null;
+        return .{ .x = left, .w = std.math.clamp(right - left - 10, 140, 700) };
     }
 
     fn feed(col: *Column, news: *const Feed) !void {
-        // Width can change within a message. Measure in reading order and
-        // drop the oldest report until the newest reports fit together.
+        // Measure in reading order and drop the oldest report until the
+        // newest reports fit together.
         var start: usize = 0;
         while (start < news.lines.len and news.lines[start].life <= 0) start += 1;
         while (start + 1 < news.lines.len) : (start += 1) {
@@ -145,22 +144,25 @@ const Column = struct {
 
     fn layout(col: *Column, text: Text, outline: ?u32, link: bool) !bool {
         const c = col.c;
+        const size = Canvas.button_size;
+        const b = col.bounds();
         var rest = text;
         while (rest.len > 0) {
-            const r = col.row() orelse return false;
-            const line = @import("../management/development.zig").wrap(c, &rest, r.w, 10.25);
-            col.y += r.h;
+            if (col.y + 16 > c.height - 125) return false;
+            const line = @import("../management/development.zig").wrap(c, &rest, b.w, size);
+            const y = col.y;
+            col.y += 22;
             const color = outline orelse continue;
-            const size = 10.25;
+            const cap_y = y + 16 - size;
             for ([_]Point{ .{ -1.25, -1 }, .{ 1.25, -1 }, .{ -1.25, 1 }, .{ 1.25, 1 }, .{ -1.6, 0 }, .{ 1.6, 0 }, .{ 0, -1.6 }, .{ 0, 1.6 } }) |d|
-                try c.text(r.x + d[0], r.y + d[1], line, size, color);
-            try c.text(r.x, r.y, line, size, paper);
+                try c.text(b.x + d[0], cap_y + d[1], line, size, color);
+            try c.text(b.x, cap_y, line, size, paper);
             // Clickable text only. Instructions and action feedback must
             // never intercept a click on the park.
             if (link and c.ui.used < c.ui.hits.len)
-                _ = c.area(r.x, r.y - 3, @min(r.w, c.bodyWidth(line, size)) + 2, 20, .notices);
+                _ = c.area(b.x, y, @min(b.w, c.bodyWidth(line, size)) + 2, 20, .notices);
         }
-        col.y += 3;
+        col.y += 2;
         return true;
     }
 };
@@ -223,13 +225,12 @@ test "alert layout follows the left edge and avoids park and reserve docks" {
                 try messages(c, &world);
                 try t.expect(ui.used >= start + 7);
                 var bottom: f32 = 0;
+                const want_x: f32 = if (plate.y < 150) plate.x + plate.w + 8 else 14;
                 for (ui.hits[start..ui.used]) |hit| {
                     const r = hit.rect;
                     try t.expect(r.y >= bottom and r.x + r.w <= c.width);
                     try t.expect(ui.hit(r.x + 1, r.y + 5).?.action == .notices);
-                    if (r.y + r.h + 3 <= plate.y or r.y >= plate.y + plate.h + 3) {
-                        try t.expectEqual(8, r.x);
-                    } else try t.expect(r.x >= plate.x + plate.w);
+                    try t.expectEqual(want_x, r.x);
                     bottom = r.y + r.h;
                 }
                 try t.expect(ui.hit(plate.x + 10, plate.y + 11).?.action == .labels);
@@ -627,7 +628,7 @@ test "retracting a covered illness in the middle of the feed removes its link to
     var col = Column{ .c = c, .obstacles = &.{} };
     try col.feed(&ui.news);
     try t.expectEqual(2, ui.used);
-    try t.expectEqual(120, col.y);
+    try t.expectEqual(140, col.y);
 }
 
 test "frame statistics fit beside the clock and one slow suggestion stays out of the park log" {

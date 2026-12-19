@@ -2524,98 +2524,18 @@ build.terrain	box#4	extra	ref=- zig=798.0,453.0 4.0x9.0
 build.terrain	box#5	extra	ref=- zig=40.0,537.0 14.0x14.0
 build.terrain	text:"#"	extra	ref=- zig=9
 build.terrain	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-build.terrain	plate:PanelContainer#2	rect	ref=530.5,675.0 538.0x37.0 zig=590.0,674.0 299.0x35.0
-build.terrain	box#6	extra	ref=- zig=894.0,674.0 116.0x35.0
+build.terrain	plate:PanelContainer#2	rect	ref=530.5,675.0 538.0x37.0 zig=608.0,675.0 275.0x37.0
+build.terrain	box#6	extra	ref=- zig=888.0,678.0 104.0x30.0
 build.terrain	text:"Raise terrain: hold the right button. $#"	missing	ref=Raise terrain: hold the right button. $10 per step. Mouse wheel: size (Ctrl + wheel zooms). zig=-
-build.terrain	plate:PanelContainer#3	rect	ref=0.0,0.0 795.0x120.0 zig=0.0,0.0 842.0x120.0
-build.terrain	window	rect	ref=402.5,718.0 795.0x120.0 zig=379.0,715.0 842.0x120.0
-build.terrain	box#7	extra	ref=- zig=9.0,9.0 96.0x102.0
-build.terrain	box:Button	radius	ref=3.0 zig=5.0
-build.terrain	box:Button#3	rect	ref=8.0,8.0 92.0x104.0 zig=8.0,8.0 98.0x104.0
-build.terrain	button:"Raise (U) $#"	rect	ref=8.0,8.0 92.0x104.0 zig=8.0,8.0 98.0x104.0
-build.terrain	box:Button	border_color	ref=#1e4a48 zig=#cab88f
-build.terrain	box:Button#2	radius	ref=3.0 zig=5.0
-build.terrain	box:Button#4	rect	ref=106.0,8.0 92.0x104.0 zig=112.0,8.0 98.0x104.0
-build.terrain	button:"Lower (J) $#"	rect	ref=106.0,8.0 92.0x104.0 zig=112.0,8.0 98.0x104.0
-build.terrain	box:Button#2	border_color	ref=#1e4a48 zig=#cab88f
-build.terrain	box:Button#3	radius	ref=3.0 zig=5.0
-build.terrain	box:Button#5	rect	ref=204.0,8.0 92.0x104.0 zig=216.0,8.0 98.0x104.0
-build.terrain	button:"Flatten (L) $#"	rect	ref=204.0,8.0 92.0x104.0 zig=216.0,8.0 98.0x104.0
-build.terrain	box:Button#3	border_color	ref=#1e4a48 zig=#cab88f
-build.terrain	box:Button#4	radius	ref=3.0 zig=5.0
-build.terrain	box:Button#6	rect	ref=302.0,8.0 93.0x104.0 zig=320.0,8.0 98.0x104.0
-build.terrain	button:"Dig Pond (O) $#"	rect	ref=302.0,8.0 93.0x104.0 zig=320.0,8.0 98.0x104.0
-build.terrain	box:Button#4	border_color	ref=#1e4a48 zig=#cab88f
-build.terrain	box:Button#5	radius	ref=3.0 zig=5.0
-build.terrain	box:Button#7	rect	ref=401.0,8.0 92.0x104.0 zig=424.0,8.0 98.0x104.0
-build.terrain	button:"Grass $#"	rect	ref=401.0,8.0 92.0x104.0 zig=424.0,8.0 98.0x104.0
-build.terrain	box:Button#5	border_color	ref=#1e4a48 zig=#cab88f
-build.terrain	box:Button#6	radius	ref=3.0 zig=5.0
-build.terrain	box:Button#8	rect	ref=499.0,8.0 92.0x104.0 zig=528.0,8.0 98.0x104.0
-build.terrain	button:"Trees (T) $#"	rect	ref=499.0,8.0 92.0x104.0 zig=528.0,8.0 98.0x104.0
-build.terrain	box:Button#6	border_color	ref=#1e4a48 zig=#cab88f
-build.terrain	box:Button#7	radius	ref=3.0 zig=5.0
-build.terrain	box:Button#9	rect	ref=597.0,8.0 92.0x104.0 zig=632.0,8.0 98.0x104.0
-build.terrain	button:"Giant Trees $#"	rect	ref=597.0,8.0 92.0x104.0 zig=632.0,8.0 98.0x104.0
-build.terrain	box:Button#7	border_color	ref=#1e4a48 zig=#cab88f
-build.terrain	box:Button#8	radius	ref=3.0 zig=5.0
-build.terrain	box:Button#10	rect	ref=695.0,8.0 92.0x104.0 zig=736.0,8.0 98.0x104.0
-build.terrain	button:"Rocks (G) $#"	rect	ref=695.0,8.0 92.0x104.0 zig=736.0,8.0 98.0x104.0
-build.terrain	icon:g_raise	rect	ref=27.0,12.0 54.0x54.0 zig=27.0,12.0 60.0x60.0
-build.terrain	icon:g_lower	rect	ref=125.0,12.0 54.0x54.0 zig=131.0,12.0 60.0x60.0
-build.terrain	icon:g_flatten	rect	ref=223.0,12.0 54.0x54.0 zig=235.0,12.0 60.0x60.0
-build.terrain	icon:g_pond	rect	ref=321.5,12.0 54.0x54.0 zig=339.0,12.0 60.0x60.0
-build.terrain	icon:g_grass	rect	ref=420.0,12.0 54.0x54.0 zig=443.0,12.0 60.0x60.0
-build.terrain	icon:tree	rect	ref=518.0,12.0 54.0x54.0 zig=547.0,12.0 60.0x60.0
-build.terrain	icon:tree_giant	rect	ref=616.0,12.0 54.0x54.0 zig=651.0,12.0 60.0x60.0
-build.terrain	icon:rock	rect	ref=714.0,12.0 54.0x54.0 zig=755.0,12.0 60.0x60.0
 build.terrain	button:advice	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.terrain	plate	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.terrain	icon:dave	extra	ref=- zig=20.0,785.0 38.0x38.0
-build.terrain	text:"Raise (U)"	em	ref=14.00 zig=16.26
-build.terrain	text:"Raise (U)"	pos	ref=27.5,83.0 zig=38.6,88.5
-build.terrain	text:"Raise (U)"	text	ref=Raise (U) zig=Raise
-build.terrain	text:"Lower (J)"	em	ref=14.00 zig=16.26
-build.terrain	text:"Lower (J)"	pos	ref=124.5,83.0 zig=139.8,88.5
-build.terrain	text:"Lower (J)"	text	ref=Lower (J) zig=Lower
-build.terrain	text:"Flatten (L)"	em	ref=14.00 zig=16.26
-build.terrain	text:"Flatten (L)"	pos	ref=219.5,83.0 zig=240.8,88.5
-build.terrain	text:"Flatten (L)"	text	ref=Flatten (L) zig=Flatten
-build.terrain	text:"Dig Pond (O)"	em	ref=14.00 zig=16.26
-build.terrain	text:"Dig Pond (O)"	pos	ref=311.0,83.0 zig=338.2,88.5
-build.terrain	text:"Dig Pond (O)"	text	ref=Dig Pond (O) zig=Dig Pond
-build.terrain	text:"Grass"	em	ref=14.00 zig=16.26
-build.terrain	text:"Grass"	pos	ref=430.5,83.0 zig=454.2,88.5
-build.terrain	text:"Trees (T)"	em	ref=14.00 zig=16.26
-build.terrain	text:"Trees (T)"	pos	ref=519.5,83.0 zig=558.5,88.5
-build.terrain	text:"Trees (T)"	text	ref=Trees (T) zig=Trees
-build.terrain	text:"Giant Trees"	em	ref=14.00 zig=16.26
-build.terrain	text:"Giant Trees"	pos	ref=609.5,83.0 zig=642.3,88.5
-build.terrain	text:"Rocks (G)"	em	ref=14.00 zig=16.26
-build.terrain	text:"Rocks (G)"	pos	ref=713.0,83.0 zig=764.6,88.5
-build.terrain	text:"Rocks (G)"	text	ref=Rocks (G) zig=Rocks
 build.terrain	text:"Open up the view"	extra	ref=- zig=Open up the view
-build.terrain	text:"$#"	em	ref=14.00 zig=15.48
-build.terrain	text:"$#"	pos	ref=43.0,104.0 zig=45.3,105.0
-build.terrain	text:"$#"#2	em	ref=14.00 zig=15.48
-build.terrain	text:"$#"#2	pos	ref=141.0,104.0 zig=149.3,105.0
-build.terrain	text:"$#"#3	em	ref=14.00 zig=15.48
-build.terrain	text:"$#"#3	pos	ref=239.0,104.0 zig=253.3,105.0
-build.terrain	text:"$#"#4	em	ref=14.00 zig=15.48
-build.terrain	text:"$#"#4	pos	ref=337.5,104.0 zig=357.3,105.0
-build.terrain	text:"$#"#5	em	ref=14.00 zig=15.48
-build.terrain	text:"$#"#5	pos	ref=436.0,104.0 zig=461.3,105.0
-build.terrain	text:"$#"#6	em	ref=14.00 zig=15.48
-build.terrain	text:"$#"#6	pos	ref=534.0,104.0 zig=565.3,105.0
-build.terrain	text:"$#"#7	em	ref=14.00 zig=15.48
-build.terrain	text:"$#"#7	pos	ref=628.5,104.0 zig=665.4,105.0
-build.terrain	text:"$#"#8	em	ref=14.00 zig=15.48
-build.terrain	text:"$#"#8	pos	ref=730.0,104.0 zig=773.3,105.0
 build.terrain	button:paleo	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.terrain	plate#2	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.terrain	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
 build.terrain	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
-build.terrain	box#9	extra	ref=- zig=1455.8,865.8 2.5x2.5
+build.terrain	box#7	extra	ref=- zig=1445.0,855.0 24.0x24.0
 build.paths	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 build.paths	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 build.paths	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -2634,66 +2554,19 @@ build.paths	box#4	extra	ref=- zig=798.0,453.0 4.0x9.0
 build.paths	box#5	extra	ref=- zig=40.0,537.0 14.0x14.0
 build.paths	text:"#"	extra	ref=- zig=9
 build.paths	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-build.paths	plate:PanelContainer#2	rect	ref=150.5,675.0 1299.0x37.0 zig=0.0,674.0 312.0x35.0
-build.paths	text:"Path already here. Drag from here to ext"	extra	ref=- zig=Path already here. Drag from here to extend it.
+build.paths	plate:PanelContainer#2	rect	ref=150.5,675.0 1299.0x37.0 zig=656.0,675.0 288.0x37.0
 build.paths	text:"Path, # wide: right-drag to lay it. Drag"	missing	ref=Path, 1 wide: right-drag to lay it. Dragged across water it builds a footbridge as wide as the path, and across a road one over the traffic ($120 per tile of bridge). Mouse wheel: width, 1 to 4 (Ctrl + wheel zooms). $15 per tile zig=-
-build.paths	plate:PanelContainer#3	rect	ref=0.0,0.0 588.0x120.0 zig=0.0,0.0 593.0x120.0
-build.paths	window	rect	ref=505.5,718.0 588.0x120.0 zig=503.5,715.0 593.0x120.0
-build.paths	box#6	extra	ref=- zig=9.0,9.0 90.0x102.0
-build.paths	box:Button	radius	ref=3.0 zig=5.0
-build.paths	box:Button	border_color	ref=#1e4a48 zig=#cab88f
-build.paths	box:Button#2	radius	ref=3.0 zig=5.0
-build.paths	box:Button#3	rect	ref=106.0,8.0 114.0x104.0 zig=106.0,8.0 125.0x104.0
-build.paths	button:"Employees Only $#"	rect	ref=106.0,8.0 114.0x104.0 zig=106.0,8.0 125.0x104.0
-build.paths	box:Button#2	border_color	ref=#1e4a48 zig=#cab88f
-build.paths	box:Button#3	radius	ref=3.0 zig=5.0
-build.paths	box:Button#4	rect	ref=226.0,8.0 92.0x104.0 zig=237.0,8.0 92.0x104.0
-build.paths	button:"Fence (F) $#"	rect	ref=226.0,8.0 92.0x104.0 zig=237.0,8.0 92.0x104.0
-build.paths	box:Button#3	border_color	ref=#1e4a48 zig=#cab88f
-build.paths	box:Button#4	radius	ref=3.0 zig=5.0
-build.paths	box:Button#5	rect	ref=324.0,8.0 158.0x104.0 zig=335.0,8.0 152.0x104.0
-build.paths	button:"High-Security Fence (H) $#"	rect	ref=324.0,8.0 158.0x104.0 zig=335.0,8.0 152.0x104.0
-build.paths	box:Button#4	border_color	ref=#1e4a48 zig=#cab88f
-build.paths	box:Button#5	radius	ref=3.0 zig=5.0
-build.paths	box:Button#6	rect	ref=488.0,8.0 92.0x104.0 zig=493.0,8.0 92.0x104.0
-build.paths	button:"Gate $#"	rect	ref=488.0,8.0 92.0x104.0 zig=493.0,8.0 92.0x104.0
-build.paths	icon:g_path	rect	ref=27.0,12.0 54.0x54.0 zig=24.0,12.0 60.0x60.0
-build.paths	icon:bollard	rect	ref=136.0,12.0 54.0x54.0 zig=138.5,12.0 60.0x60.0
-build.paths	icon:fence	rect	ref=245.0,12.0 54.0x54.0 zig=253.0,12.0 60.0x60.0
-build.paths	icon:fence_high	rect	ref=376.0,12.0 54.0x54.0 zig=381.0,12.0 60.0x60.0
-build.paths	icon:gate	rect	ref=507.0,12.0 54.0x54.0 zig=509.0,12.0 60.0x60.0
+build.paths	text:"Path already here. Drag from here to ext"	extra	ref=- zig=Path already here. Drag from here to extend it.
 build.paths	button:advice	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.paths	plate	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.paths	icon:dave	extra	ref=- zig=20.0,785.0 38.0x38.0
-build.paths	text:"Path (P)"	em	ref=14.00 zig=16.26
-build.paths	text:"Path (P)"	pos	ref=30.5,83.0 zig=38.3,88.5
-build.paths	text:"Path (P)"	text	ref=Path (P) zig=Path
-build.paths	text:"Employees Only"	em	ref=14.00 zig=16.26
-build.paths	text:"Employees Only"	pos	ref=115.0,83.0 zig=113.2,88.5
-build.paths	text:"Fence (F)"	em	ref=14.00 zig=16.26
-build.paths	text:"Fence (F)"	pos	ref=245.0,83.0 zig=262.9,88.5
-build.paths	text:"Fence (F)"	text	ref=Fence (F) zig=Fence
-build.paths	text:"High-Security Fence (H)"	em	ref=14.00 zig=16.26
-build.paths	text:"High-Security Fence (H)"	pos	ref=333.0,83.0 zig=342.4,88.5
-build.paths	text:"High-Security Fence (H)"	text	ref=High-Security Fence (H) zig=High-Security Fence
-build.paths	text:"Gate"	em	ref=14.00 zig=16.26
-build.paths	text:"Gate"	pos	ref=520.0,83.0 zig=523.1,88.5
 build.paths	text:"Open up the view"	extra	ref=- zig=Open up the view
-build.paths	text:"$#"	em	ref=14.00 zig=15.48
-build.paths	text:"$#"#2	em	ref=14.00 zig=15.48
-build.paths	text:"$#"	pos	ref=148.5,104.0 zig=152.9,105.0
-build.paths	text:"$#"#3	em	ref=14.00 zig=15.48
-build.paths	text:"$#"#2	pos	ref=261.0,104.0 zig=271.3,105.0
-build.paths	text:"$#"#4	em	ref=14.00 zig=15.48
-build.paths	text:"$#"#3	pos	ref=388.5,104.0 zig=395.4,105.0
-build.paths	text:"$#"#5	em	ref=14.00 zig=15.48
-build.paths	text:"$#"#4	pos	ref=519.5,104.0 zig=523.4,105.0
 build.paths	button:paleo	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.paths	plate#2	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.paths	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
 build.paths	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
-build.paths	box#7	extra	ref=- zig=1445.0,855.0 24.0x24.0
-build.paths	box#8	extra	ref=- zig=1455.8,865.8 2.5x2.5
+build.paths	box#6	extra	ref=- zig=1445.0,855.0 24.0x24.0
+build.paths	box#7	extra	ref=- zig=1455.8,865.8 2.5x2.5
 build.roads	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 build.roads	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 build.roads	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -2712,41 +2585,19 @@ build.roads	box#4	extra	ref=- zig=798.0,453.0 4.0x9.0
 build.roads	box#5	extra	ref=- zig=40.0,537.0 14.0x14.0
 build.roads	text:"#"	extra	ref=- zig=9
 build.roads	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-build.roads	plate:PanelContainer#2	rect	ref=146.0,675.0 1308.0x37.0 zig=0.0,674.0 349.0x35.0
-build.roads	text:"$#  Right-drag to build. Routes run east"	extra	ref=- zig=$400  Right-drag to build. Routes run east–west first.
+build.roads	plate:PanelContainer#2	rect	ref=146.0,675.0 1308.0x37.0 zig=638.0,675.0 324.0x37.0
 build.roads	text:"Road: right-drag to lay a two-lane road "	missing	ref=Road: right-drag to lay a two-lane road in pieces four tiles wide. Dragged across water it builds a bridge ($200 per tile of deck). Roads may cross paths and fences (a gate is added), but buses never cross a fence. $25 per tile zig=-
-build.roads	window	rect	ref=648.0,718.0 304.0x120.0 zig=648.0,715.0 304.0x120.0
-build.roads	box#6	extra	ref=- zig=9.0,9.0 90.0x102.0
-build.roads	box:Button	radius	ref=3.0 zig=5.0
-build.roads	box:Button	border_color	ref=#1e4a48 zig=#cab88f
-build.roads	box:Button#2	radius	ref=3.0 zig=5.0
-build.roads	box:Button#2	border_color	ref=#1e4a48 zig=#cab88f
-build.roads	box:Button#3	radius	ref=3.0 zig=5.0
-build.roads	icon:g_road	rect	ref=27.0,12.0 54.0x54.0 zig=24.0,12.0 60.0x60.0
-build.roads	icon:bus_depot	rect	ref=125.0,12.0 54.0x54.0 zig=122.0,12.0 60.0x60.0
-build.roads	icon:bus_stop	rect	ref=223.0,12.0 54.0x54.0 zig=220.0,12.0 60.0x60.0
+build.roads	text:"$#  Right-drag to build. Routes run east"	extra	ref=- zig=$400  Right-drag to build. Routes run east–west first.
 build.roads	button:advice	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.roads	plate	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.roads	icon:dave	extra	ref=- zig=20.0,785.0 38.0x38.0
-build.roads	text:"Road (R)"	em	ref=14.00 zig=16.26
-build.roads	text:"Road (R)"	pos	ref=28.5,83.0 zig=36.3,88.5
-build.roads	text:"Road (R)"	text	ref=Road (R) zig=Road
-build.roads	text:"Bus Depot"	em	ref=14.00 zig=16.26
-build.roads	text:"Bus Depot"	pos	ref=121.5,83.0 zig=116.8,88.5
-build.roads	text:"Bus Stop"	em	ref=14.00 zig=16.26
-build.roads	text:"Bus Stop"	pos	ref=223.5,83.0 zig=219.8,88.5
 build.roads	text:"Open up the view"	extra	ref=- zig=Open up the view
-build.roads	text:"$#"	em	ref=14.00 zig=15.48
-build.roads	text:"$#"#2	em	ref=14.00 zig=15.48
-build.roads	text:"$#"	pos	ref=132.5,104.0 zig=130.4,105.0
-build.roads	text:"$#"#3	em	ref=14.00 zig=15.48
-build.roads	text:"$#"#2	pos	ref=235.5,104.0 zig=234.4,105.0
 build.roads	button:paleo	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.roads	plate#2	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.roads	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
 build.roads	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
-build.roads	box#7	extra	ref=- zig=1445.0,855.0 24.0x24.0
-build.roads	box#8	extra	ref=- zig=1455.8,865.8 2.5x2.5
+build.roads	box#6	extra	ref=- zig=1445.0,855.0 24.0x24.0
+build.roads	box#7	extra	ref=- zig=1455.8,865.8 2.5x2.5
 build.amenities	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 build.amenities	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 build.amenities	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -2762,192 +2613,25 @@ build.amenities	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc 
 build.amenities	box#2	extra	ref=- zig=788.0,448.0 9.0x4.0
 build.amenities	box#3	extra	ref=- zig=803.0,448.0 9.0x4.0
 build.amenities	box#4	extra	ref=- zig=798.0,453.0 4.0x9.0
-build.amenities	plate:PanelContainer#2	missing	ref=210.0,529.0 1180.0x37.0 zig=-
-build.amenities	box#5	extra	ref=- zig=40.0,537.0 14.0x14.0
+build.amenities	plate:PanelContainer#2	rect	ref=210.0,529.0 1180.0x37.0 zig=526.0,529.0 459.0x37.0
+build.amenities	box#5	extra	ref=- zig=990.0,532.0 84.0x30.0
+build.amenities	button:rotate	extra	ref=- zig=990.0,532.0 84.0x30.0
+build.amenities	box#6	extra	ref=- zig=40.0,537.0 14.0x14.0
 build.amenities	text:"#"	extra	ref=- zig=9
 build.amenities	text:"Food Stand: $#, upkeep $#/day. R rotates"	missing	ref=Food Stand: $2500, upkeep $300/day. R rotates. Its front (yellow) must face a path. Mouse wheel: style, now Brassclaw Grill (Ctrl + wheel zooms). Can't build there: needs clear, dry, fairly level ground. zig=-
-build.amenities	box#6	extra	ref=- zig=1002.0,564.0 93.0x35.0
-build.amenities	button:rotate	extra	ref=- zig=1002.0,564.0 93.0x35.0
 build.amenities	text:"Food Stand  $#  Choose open land away fr"	extra	ref=- zig=Food Stand  $2500  Choose open land away from paths and other buildings.
-build.amenities	box:OptionButton	alpha	ref=1.000 zig=0.920
-build.amenities	box:OptionButton	border_color	ref=#1e4a48 zig=#c68a2e
-build.amenities	box:OptionButton	fill	ref=#f3e7cb zig=#f3e7cb
-build.amenities	box:OptionButton	radius	ref=3.0 zig=8.0
-build.amenities	box:OptionButton	rect	ref=731.0,572.0 138.0x30.0 zig=505.0,564.0 492.0x35.0
-build.amenities	button:"Brassclaw Grill"	missing	ref=731.0,572.0 138.0x30.0 zig=-
 build.amenities	text:"Rotate  (R)"	extra	ref=- zig=Rotate  (R)
-build.amenities	text:"Brassclaw Grill"	missing	ref=Brassclaw Grill zig=-
-build.amenities	plate:PanelContainer#2	rect	ref=0.0,0.0 1088.0x230.0 zig=0.0,0.0 1096.0x230.0
-build.amenities	window	rect	ref=256.0,608.0 1088.0x230.0 zig=252.0,605.0 1096.0x230.0
-build.amenities	box:Button	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#3	rect	ref=8.0,8.0 92.0x104.0 zig=53.5,8.0 93.0x104.0
-build.amenities	box#7	extra	ref=- zig=54.5,9.0 91.0x102.0
-build.amenities	box#8	extra	ref=- zig=152.5,8.0 92.0x104.0
-build.amenities	button:select	extra	ref=- zig=152.5,8.0 92.0x104.0
-build.amenities	button:"Food Stand $#"	rect	ref=8.0,8.0 92.0x104.0 zig=53.5,8.0 93.0x104.0
-build.amenities	box:Button	missing	ref=106.0,8.0 92.0x104.0 zig=-
-build.amenities	button:"Restrooms $#"	missing	ref=106.0,8.0 92.0x104.0 zig=-
-build.amenities	box:Button	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#2	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#4	rect	ref=204.0,8.0 105.0x104.0 zig=250.5,8.0 115.0x104.0
-build.amenities	button:"Souvenir Shop $#"	rect	ref=204.0,8.0 105.0x104.0 zig=250.5,8.0 115.0x104.0
-build.amenities	box:Button#2	missing	ref=315.0,8.0 94.0x104.0 zig=-
-build.amenities	button:"Drinks Stand $#"	missing	ref=315.0,8.0 94.0x104.0 zig=-
-build.amenities	box:Button#2	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#3	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#5	rect	ref=415.0,8.0 92.0x104.0 zig=371.5,8.0 102.0x104.0
-build.amenities	button:"Restaurant $#"	rect	ref=415.0,8.0 92.0x104.0 zig=371.5,8.0 102.0x104.0
-build.amenities	box:Button#3	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#4	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#6	rect	ref=513.0,8.0 92.0x104.0 zig=479.5,8.0 92.0x104.0
-build.amenities	button:"Picnic Area $#"	rect	ref=513.0,8.0 92.0x104.0 zig=479.5,8.0 92.0x104.0
-build.amenities	box:Button#4	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#5	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#7	rect	ref=611.0,8.0 118.0x104.0 zig=577.5,8.0 92.0x104.0
-build.amenities	button:"Fountain Garden $#"	rect	ref=611.0,8.0 118.0x104.0 zig=577.5,8.0 92.0x104.0
-build.amenities	box:Button#5	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#6	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#8	rect	ref=735.0,8.0 101.0x104.0 zig=675.5,8.0 130.0x104.0
-build.amenities	button:"Grand Garden $#"	rect	ref=735.0,8.0 101.0x104.0 zig=675.5,8.0 130.0x104.0
-build.amenities	box:Button#6	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#7	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#9	rect	ref=842.0,8.0 105.0x104.0 zig=811.5,8.0 110.0x104.0
-build.amenities	button:"Flower Garden $#"	rect	ref=842.0,8.0 105.0x104.0 zig=811.5,8.0 110.0x104.0
-build.amenities	box:Button#7	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#8	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#10	rect	ref=953.0,8.0 109.0x104.0 zig=927.5,8.0 115.0x104.0
-build.amenities	button:"Topiary Garden $#"	rect	ref=953.0,8.0 109.0x104.0 zig=927.5,8.0 115.0x104.0
-build.amenities	icon:food_stand	rect	ref=27.0,12.0 54.0x54.0 zig=70.0,12.0 60.0x60.0
-build.amenities	icon:restroom	rect	ref=125.0,12.0 54.0x54.0 zig=168.5,12.0 60.0x60.0
-build.amenities	icon:souvenir_shop	rect	ref=229.5,12.0 54.0x54.0 zig=278.0,12.0 60.0x60.0
-build.amenities	icon:drinks_stand	rect	ref=335.0,12.0 54.0x54.0 zig=392.5,12.0 60.0x60.0
-build.amenities	icon:restaurant	rect	ref=434.0,12.0 54.0x54.0 zig=495.5,12.0 60.0x60.0
-build.amenities	icon:picnic_area	rect	ref=532.0,12.0 54.0x54.0 zig=593.5,12.0 60.0x60.0
-build.amenities	icon:garden	rect	ref=643.0,12.0 54.0x54.0 zig=710.5,12.0 60.0x60.0
-build.amenities	icon:grand_garden	rect	ref=758.5,12.0 54.0x54.0 zig=836.5,12.0 60.0x60.0
-build.amenities	icon:flower_garden	rect	ref=867.5,12.0 54.0x54.0 zig=955.0,12.0 60.0x60.0
-build.amenities	icon:topiary	missing	ref=980.5,12.0 54.0x54.0 zig=-
 build.amenities	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-build.amenities	text:"Food Stand"	em	ref=14.00 zig=16.26
-build.amenities	text:"Food Stand"	pos	ref=20.0,83.0 zig=61.0,88.5
-build.amenities	text:"Restrooms"	em	ref=14.00 zig=16.26
-build.amenities	text:"Restrooms"	pos	ref=120.0,83.0 zig=161.7,88.5
-build.amenities	text:"Souvenir Shop"	em	ref=14.00 zig=16.26
-build.amenities	text:"Souvenir Shop"	pos	ref=213.0,83.0 zig=257.8,88.5
-build.amenities	text:"Drinks Stand"	em	ref=14.00 zig=16.26
-build.amenities	text:"Drinks Stand"	pos	ref=324.0,83.0 zig=378.7,88.5
-build.amenities	text:"Restaurant"	em	ref=14.00 zig=16.26
-build.amenities	text:"Restaurant"	pos	ref=428.5,83.0 zig=488.0,88.5
-build.amenities	text:"Picnic Area"	em	ref=14.00 zig=16.26
-build.amenities	text:"Picnic Area"	pos	ref=526.0,83.0 zig=585.7,88.5
-build.amenities	text:"Fountain Garden"	em	ref=14.00 zig=16.26
-build.amenities	text:"Fountain Garden"	pos	ref=620.0,83.0 zig=683.0,88.5
-build.amenities	text:"Grand Garden"	em	ref=14.00 zig=16.26
-build.amenities	text:"Grand Garden"	pos	ref=744.0,83.0 zig=818.8,88.5
-build.amenities	text:"Flower Garden"	em	ref=14.00 zig=16.26
-build.amenities	text:"Flower Garden"	pos	ref=851.0,83.0 zig=934.7,88.5
-build.amenities	text:"Topiary Garden"	missing	ref=Topiary Garden zig=-
-build.amenities	text:"$#"	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"	pos	ref=34.5,104.0 zig=78.4,105.0
-build.amenities	text:"$#"#2	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#2	pos	ref=132.5,104.0 zig=176.9,105.0
-build.amenities	text:"$#"#3	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#3	pos	ref=237.0,104.0 zig=286.4,105.0
-build.amenities	text:"$#"#4	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#4	pos	ref=342.5,104.0 zig=400.9,105.0
-build.amenities	text:"$#"#5	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#5	pos	ref=441.5,104.0 zig=503.9,105.0
-build.amenities	text:"$#"#6	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#6	pos	ref=544.5,104.0 zig=607.9,105.0
-build.amenities	text:"$#"#7	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#7	pos	ref=650.5,104.0 zig=718.9,105.0
-build.amenities	text:"$#"#8	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#8	pos	ref=766.0,104.0 zig=844.9,105.0
-build.amenities	text:"$#"#9	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#9	pos	ref=875.0,104.0 zig=963.4,105.0
-build.amenities	text:"$#"#10	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#10	pos	ref=988.0,104.0 zig=942.4,215.0
-build.amenities	box#9	extra	ref=- zig=803.5,118.0 100.0x104.0
-build.amenities	button:select#2	extra	ref=- zig=803.5,118.0 100.0x104.0
-build.amenities	box#10	extra	ref=- zig=909.5,118.0 109.0x104.0
-build.amenities	button:select#3	extra	ref=- zig=909.5,118.0 109.0x104.0
-build.amenities	box:Button#3	missing	ref=8.0,118.0 101.0x104.0 zig=-
-build.amenities	button:"Bronze Statue $#"	missing	ref=8.0,118.0 101.0x104.0 zig=-
-build.amenities	box:Button#8	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#9	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#11	rect	ref=115.0,118.0 98.0x104.0 zig=77.5,118.0 120.0x104.0
-build.amenities	button:"Fossil Display $#"	rect	ref=115.0,118.0 98.0x104.0 zig=77.5,118.0 120.0x104.0
-build.amenities	box:Button#9	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#10	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#12	rect	ref=219.0,118.0 92.0x104.0 zig=203.5,118.0 110.0x104.0
-build.amenities	button:"Gazebo $#"	rect	ref=219.0,118.0 92.0x104.0 zig=203.5,118.0 110.0x104.0
-build.amenities	box:Button#10	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#11	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#13	rect	ref=317.0,118.0 94.0x104.0 zig=319.5,118.0 107.0x104.0
-build.amenities	button:"Fossil Dig Pit $#"	rect	ref=317.0,118.0 94.0x104.0 zig=319.5,118.0 107.0x104.0
-build.amenities	box:Button#11	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#12	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#14	rect	ref=417.0,118.0 143.0x104.0 zig=432.5,118.0 92.0x104.0
-build.amenities	button:"Dinosaur Playground $#"	rect	ref=417.0,118.0 143.0x104.0 zig=432.5,118.0 92.0x104.0
-build.amenities	icon:dig_pit	extra	ref=- zig=551.5,122.0 60.0x60.0
-build.amenities	box:Button#12	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#13	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#15	rect	ref=566.0,118.0 92.0x104.0 zig=530.5,118.0 102.0x104.0
-build.amenities	button:"Resort Hotel $#"	rect	ref=566.0,118.0 92.0x104.0 zig=530.5,118.0 102.0x104.0
-build.amenities	box:Button#13	border_color	ref=#1e4a48 zig=#cab88f
-build.amenities	box:Button#14	radius	ref=3.0 zig=5.0
-build.amenities	box:Button#16	rect	ref=664.0,118.0 100.0x104.0 zig=638.5,118.0 159.0x104.0
-build.amenities	button:"Storm Shelter $#"	rect	ref=664.0,118.0 100.0x104.0 zig=638.5,118.0 159.0x104.0
-build.amenities	icon:resort	extra	ref=- zig=823.5,122.0 60.0x60.0
-build.amenities	icon:shelter	extra	ref=- zig=934.0,122.0 60.0x60.0
-build.amenities	icon:statue	missing	ref=31.5,122.0 54.0x54.0 zig=-
-build.amenities	icon:fossil_display	rect	ref=137.0,122.0 54.0x54.0 zig=107.5,122.0 60.0x60.0
-build.amenities	icon:gazebo	rect	ref=238.0,122.0 54.0x54.0 zig=228.5,122.0 60.0x60.0
-build.amenities	icon:dig_pit	rect	ref=337.0,122.0 54.0x54.0 zig=343.0,122.0 60.0x60.0
-build.amenities	icon:playground	rect	ref=461.5,122.0 54.0x54.0 zig=448.5,122.0 60.0x60.0
-build.amenities	icon:resort	missing	ref=585.0,122.0 54.0x54.0 zig=-
-build.amenities	icon:shelter	rect	ref=687.0,122.0 54.0x54.0 zig=688.0,122.0 60.0x60.0
 build.amenities	button:advice	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.amenities	plate	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.amenities	icon:dave	extra	ref=- zig=20.0,785.0 38.0x38.0
-build.amenities	text:"Bronze Statue"	missing	ref=Bronze Statue zig=-
-build.amenities	text:"Topiary Garden"	extra	ref=- zig=Topiary Garden
-build.amenities	text:"Fossil Display"	missing	ref=Fossil Display zig=-
-build.amenities	text:"Bronze Statue"	extra	ref=- zig=Bronze Statue
-build.amenities	text:"Gazebo"	missing	ref=Gazebo zig=-
-build.amenities	text:"Fossil Dig Pit"	em	ref=14.00 zig=16.26
-build.amenities	text:"Fossil Dig Pit"	pos	ref=326.0,193.0 zig=326.6,198.5
-build.amenities	text:"Fossil Dig Pit"	text	ref=Fossil Dig Pit zig=Fossil Display
-build.amenities	text:"Dinosaur Playground"	em	ref=14.00 zig=16.26
-build.amenities	text:"Dinosaur Playground"	pos	ref=426.0,193.0 zig=452.8,198.5
-build.amenities	text:"Dinosaur Playground"	text	ref=Dinosaur Playground zig=Gazebo
-build.amenities	text:"Fossil Dig Pit"	extra	ref=- zig=Fossil Dig Pit
-build.amenities	text:"Resort Hotel"	missing	ref=Resort Hotel zig=-
-build.amenities	text:"Dinosaur Playground"	extra	ref=- zig=Dinosaur Playground
-build.amenities	text:"Storm Shelter"	missing	ref=Storm Shelter zig=-
-build.amenities	text:"Resort Hotel"	extra	ref=- zig=Resort Hotel
-build.amenities	text:"Storm Shelter"	extra	ref=- zig=Storm Shelter
 build.amenities	text:"Open up the view"	extra	ref=- zig=Open up the view
-build.amenities	text:"$#"#11	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#11	pos	ref=39.0,214.0 zig=115.9,215.0
-build.amenities	text:"$#"#12	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#12	pos	ref=144.5,214.0 zig=236.9,215.0
-build.amenities	text:"$#"#13	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#13	pos	ref=245.5,214.0 zig=351.4,215.0
-build.amenities	text:"$#"#14	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#14	pos	ref=344.5,214.0 zig=456.9,215.0
-build.amenities	text:"$#"#15	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#15	pos	ref=469.0,214.0 zig=559.9,215.0
-build.amenities	text:"$#"#16	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#16	pos	ref=588.5,214.0 zig=696.4,215.0
-build.amenities	text:"$#"#17	em	ref=14.00 zig=15.48
-build.amenities	text:"$#"#17	pos	ref=694.5,214.0 zig=828.0,215.0
 build.amenities	button:paleo	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.amenities	plate#2	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.amenities	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
 build.amenities	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
-build.amenities	box#11	extra	ref=- zig=1445.0,855.0 24.0x24.0
-build.amenities	box#12	extra	ref=- zig=1455.8,865.8 2.5x2.5
+build.amenities	box#7	extra	ref=- zig=1445.0,855.0 24.0x24.0
+build.amenities	box#8	extra	ref=- zig=1455.8,865.8 2.5x2.5
 build.attractions	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 build.attractions	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 build.attractions	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -2966,88 +2650,22 @@ build.attractions	box#4	extra	ref=- zig=798.0,453.0 4.0x9.0
 build.attractions	box#5	extra	ref=- zig=40.0,537.0 14.0x14.0
 build.attractions	text:"#"	extra	ref=- zig=9
 build.attractions	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-build.attractions	plate:PanelContainer#2	rect	ref=378.5,675.0 843.0x37.0 zig=491.0,674.0 520.0x35.0
-build.attractions	box#6	extra	ref=- zig=1016.0,674.0 93.0x35.0
-build.attractions	button:rotate	extra	ref=- zig=1016.0,674.0 93.0x35.0
+build.attractions	plate:PanelContainer#2	rect	ref=378.5,675.0 843.0x37.0 zig=512.5,675.0 486.0x37.0
+build.attractions	box#6	extra	ref=- zig=1003.5,678.0 84.0x30.0
+build.attractions	button:rotate	extra	ref=- zig=1003.5,678.0 84.0x30.0
+build.attractions	text:"Fossil Museum: $#, upkeep $#/day. R rota"	missing	ref=Fossil Museum: $12000, upkeep $450/day. R rotates. Its front (yellow) must face a path. Can't build there: needs clear, dry, fairly level ground. zig=-
 build.attractions	text:"Fossil Museum  $#  Choose open land away"	extra	ref=- zig=Fossil Museum  $12000  Choose open land away from paths and other buildings.
 build.attractions	text:"Rotate  (R)"	extra	ref=- zig=Rotate  (R)
-build.attractions	text:"Fossil Museum: $#, upkeep $#/day. R rota"	missing	ref=Fossil Museum: $12000, upkeep $450/day. R rotates. Its front (yellow) must face a path. Can't build there: needs clear, dry, fairly level ground. zig=-
-build.attractions	plate:PanelContainer#3	rect	ref=0.0,0.0 806.0x120.0 zig=0.0,0.0 862.0x120.0
-build.attractions	window	rect	ref=396.5,718.0 806.0x120.0 zig=369.0,715.0 862.0x120.0
-build.attractions	box#7	extra	ref=- zig=9.0,9.0 113.0x102.0
-build.attractions	box#8	extra	ref=- zig=762.0,8.0 92.0x104.0
-build.attractions	button:select	extra	ref=- zig=762.0,8.0 92.0x104.0
-build.attractions	box:Button	radius	ref=3.0 zig=5.0
-build.attractions	box:Button#3	rect	ref=8.0,8.0 105.0x104.0 zig=8.0,8.0 115.0x104.0
-build.attractions	button:"Fossil Museum $#"	rect	ref=8.0,8.0 105.0x104.0 zig=8.0,8.0 115.0x104.0
-build.attractions	box:Button	border_color	ref=#1e4a48 zig=#cab88f
-build.attractions	box:Button#2	radius	ref=3.0 zig=5.0
-build.attractions	box:Button#4	rect	ref=119.0,8.0 120.0x104.0 zig=129.0,8.0 132.0x104.0
-build.attractions	button:"Viewing Platform $#"	rect	ref=119.0,8.0 120.0x104.0 zig=129.0,8.0 132.0x104.0
-build.attractions	box:Button#2	border_color	ref=#1e4a48 zig=#cab88f
-build.attractions	box:Button#3	radius	ref=3.0 zig=5.0
-build.attractions	box:Button#5	rect	ref=245.0,8.0 104.0x104.0 zig=267.0,8.0 114.0x104.0
-build.attractions	button:"Viewing Tower $#"	rect	ref=245.0,8.0 104.0x104.0 zig=267.0,8.0 114.0x104.0
-build.attractions	box:Button#3	border_color	ref=#1e4a48 zig=#cab88f
-build.attractions	box:Button#4	radius	ref=3.0 zig=5.0
-build.attractions	box:Button#6	rect	ref=355.0,8.0 103.0x104.0 zig=387.0,8.0 113.0x104.0
-build.attractions	button:"Viewing Dome $#"	rect	ref=355.0,8.0 103.0x104.0 zig=387.0,8.0 113.0x104.0
-build.attractions	box:Button#4	border_color	ref=#1e4a48 zig=#cab88f
-build.attractions	box:Button#5	radius	ref=3.0 zig=5.0
-build.attractions	box:Button#7	rect	ref=464.0,8.0 128.0x104.0 zig=506.0,8.0 142.0x104.0
-build.attractions	button:"Safari Tour Station $#"	rect	ref=464.0,8.0 128.0x104.0 zig=506.0,8.0 142.0x104.0
-build.attractions	box:Button	missing	ref=598.0,8.0 94.0x104.0 zig=-
-build.attractions	button:"Balloon Ride $#"	missing	ref=598.0,8.0 94.0x104.0 zig=-
-build.attractions	box:Button#5	border_color	ref=#1e4a48 zig=#cab88f
-build.attractions	box:Button#6	radius	ref=3.0 zig=5.0
-build.attractions	box:Button#8	rect	ref=698.0,8.0 100.0x104.0 zig=654.0,8.0 102.0x104.0
-build.attractions	button:"Tour Track (K) $#"	rect	ref=698.0,8.0 100.0x104.0 zig=654.0,8.0 102.0x104.0
-build.attractions	icon:fossil_museum	rect	ref=33.5,12.0 54.0x54.0 zig=35.5,12.0 60.0x60.0
-build.attractions	icon:viewing_platform	rect	ref=152.0,12.0 54.0x54.0 zig=165.0,12.0 60.0x60.0
-build.attractions	icon:viewing_tower	rect	ref=270.0,12.0 54.0x54.0 zig=294.0,12.0 60.0x60.0
-build.attractions	icon:viewing_dome	rect	ref=379.5,12.0 54.0x54.0 zig=413.5,12.0 60.0x60.0
-build.attractions	icon:tour_station	rect	ref=501.0,12.0 54.0x54.0 zig=547.0,12.0 60.0x60.0
-build.attractions	icon:balloon_field	rect	ref=618.0,12.0 54.0x54.0 zig=675.0,12.0 60.0x60.0
-build.attractions	icon:g_track	rect	ref=721.0,12.0 54.0x54.0 zig=778.0,12.0 60.0x60.0
 build.attractions	button:advice	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.attractions	plate	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.attractions	icon:dave	extra	ref=- zig=20.0,785.0 38.0x38.0
-build.attractions	text:"Fossil Museum"	em	ref=14.00 zig=16.26
-build.attractions	text:"Fossil Museum"	pos	ref=17.0,83.0 zig=15.1,88.5
-build.attractions	text:"Viewing Platform"	em	ref=14.00 zig=16.26
-build.attractions	text:"Viewing Platform"	pos	ref=128.0,83.0 zig=136.1,88.5
-build.attractions	text:"Viewing Tower"	em	ref=14.00 zig=16.26
-build.attractions	text:"Viewing Tower"	pos	ref=254.0,83.0 zig=274.1,88.5
-build.attractions	text:"Viewing Dome"	em	ref=14.00 zig=16.26
-build.attractions	text:"Viewing Dome"	pos	ref=364.0,83.0 zig=394.4,88.5
-build.attractions	text:"Safari Tour Station"	em	ref=14.00 zig=16.26
-build.attractions	text:"Safari Tour Station"	pos	ref=473.0,83.0 zig=513.4,88.5
-build.attractions	text:"Balloon Ride"	em	ref=14.00 zig=16.26
-build.attractions	text:"Balloon Ride"	pos	ref=607.0,83.0 zig=661.4,88.5
-build.attractions	text:"Tour Track (K)"	em	ref=14.00 zig=16.26
-build.attractions	text:"Tour Track (K)"	pos	ref=707.0,83.0 zig=771.9,88.5
-build.attractions	text:"Tour Track (K)"	text	ref=Tour Track (K) zig=Tour Track
 build.attractions	text:"Open up the view"	extra	ref=- zig=Open up the view
-build.attractions	text:"$#"	em	ref=14.00 zig=15.48
-build.attractions	text:"$#"	pos	ref=37.0,104.0 zig=40.0,105.0
-build.attractions	text:"$#"#2	em	ref=14.00 zig=15.48
-build.attractions	text:"$#"#2	pos	ref=159.5,104.0 zig=173.4,105.0
-build.attractions	text:"$#"#3	em	ref=14.00 zig=15.48
-build.attractions	text:"$#"#3	pos	ref=277.5,104.0 zig=302.4,105.0
-build.attractions	text:"$#"#4	em	ref=14.00 zig=15.48
-build.attractions	text:"$#"#4	pos	ref=383.0,104.0 zig=418.0,105.0
-build.attractions	text:"$#"#5	em	ref=14.00 zig=15.48
-build.attractions	text:"$#"#5	pos	ref=508.5,104.0 zig=555.4,105.0
-build.attractions	text:"$#"#6	em	ref=14.00 zig=15.48
-build.attractions	text:"$#"#6	pos	ref=621.5,104.0 zig=679.5,105.0
-build.attractions	text:"$#"#7	em	ref=14.00 zig=15.48
-build.attractions	text:"$#"#7	pos	ref=737.0,104.0 zig=796.3,105.0
 build.attractions	button:paleo	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.attractions	plate#2	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.attractions	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
 build.attractions	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
-build.attractions	box#9	extra	ref=- zig=1445.0,855.0 24.0x24.0
-build.attractions	box#10	extra	ref=- zig=1455.8,865.8 2.5x2.5
+build.attractions	box#7	extra	ref=- zig=1445.0,855.0 24.0x24.0
+build.attractions	box#8	extra	ref=- zig=1455.8,865.8 2.5x2.5
 build.operations	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 build.operations	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 build.operations	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -3065,109 +2683,30 @@ build.operations	box#3	extra	ref=- zig=803.0,448.0 9.0x4.0
 build.operations	box#4	extra	ref=- zig=798.0,453.0 4.0x9.0
 build.operations	box#5	extra	ref=- zig=40.0,537.0 14.0x14.0
 build.operations	text:"#"	extra	ref=- zig=9
-build.operations	plate	extra	ref=- zig=486.5,564.0 529.0x35.0
-build.operations	box#6	extra	ref=- zig=1020.5,564.0 93.0x35.0
-build.operations	button:rotate	extra	ref=- zig=1020.5,564.0 93.0x35.0
+build.operations	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
+build.operations	plate:PanelContainer#2	rect	ref=429.0,675.0 742.0x37.0 zig=508.0,675.0 495.0x37.0
+build.operations	box#6	extra	ref=- zig=1008.0,678.0 84.0x30.0
+build.operations	button:rotate	extra	ref=- zig=1008.0,678.0 84.0x30.0
+build.operations	text:"Park entrance (Welcome Center): $# to mo"	missing	ref=Park entrance (Welcome Center): $1000 to move. Guests arrive at the yellow gate square. R rotates. Something is in the way. zig=-
 build.operations	text:"Herbivore Feeder  $#  Choose open land a"	extra	ref=- zig=Herbivore Feeder  $1500  Choose open land away from paths and other buildings.
 build.operations	text:"Rotate  (R)"	extra	ref=- zig=Rotate  (R)
-build.operations	box#7	extra	ref=- zig=332.0,9.0 131.0x102.0
-build.operations	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-build.operations	plate:PanelContainer#2	missing	ref=429.0,675.0 742.0x37.0 zig=-
-build.operations	text:"Park entrance (Welcome Center): $# to mo"	missing	ref=Park entrance (Welcome Center): $1000 to move. Guests arrive at the yellow gate square. R rotates. Something is in the way. zig=-
-build.operations	plate:PanelContainer#2	rect	ref=0.0,0.0 1034.0x120.0 zig=0.0,0.0 1096.0x230.0
-build.operations	window	rect	ref=283.0,718.0 1034.0x120.0 zig=252.0,605.0 1096.0x230.0
-build.operations	box#8	extra	ref=- zig=476.5,118.0 143.0x104.0
-build.operations	button:select	extra	ref=- zig=476.5,118.0 143.0x104.0
-build.operations	box:Button	missing	ref=8.0,8.0 101.0x104.0 zig=-
-build.operations	button:"Park Entrance"	missing	ref=8.0,8.0 101.0x104.0 zig=-
-build.operations	box:Button	border_color	ref=#1e4a48 zig=#cab88f
-build.operations	box:Button	radius	ref=3.0 zig=5.0
-build.operations	box:Button#3	rect	ref=115.0,8.0 118.0x104.0 zig=79.0,8.0 110.0x104.0
-build.operations	button:"Second Entrance $#"	rect	ref=115.0,8.0 118.0x104.0 zig=79.0,8.0 110.0x104.0
-build.operations	box:Button#2	border_color	ref=#1e4a48 zig=#cab88f
-build.operations	box:Button#2	radius	ref=3.0 zig=5.0
-build.operations	box:Button#4	rect	ref=239.0,8.0 121.0x104.0 zig=195.0,8.0 130.0x104.0
-build.operations	button:"Herbivore Feeder $#"	rect	ref=239.0,8.0 121.0x104.0 zig=195.0,8.0 130.0x104.0
-build.operations	box:Button	border_width	ref=1.0 zig=0.0
-build.operations	box:Button	fill	ref=#f3e7cb zig=#1e4a48
-build.operations	box:Button#3	radius	ref=3.0 zig=5.0
-build.operations	box:Button#5	rect	ref=366.0,8.0 118.0x104.0 zig=331.0,8.0 133.0x104.0
-build.operations	button:"Livestock Feeder $#"	rect	ref=366.0,8.0 118.0x104.0 zig=331.0,8.0 133.0x104.0
-build.operations	icon:park_hq	extra	ref=- zig=518.0,122.0 60.0x60.0
-build.operations	box:Button#3	border_color	ref=#1e4a48 zig=#cab88f
-build.operations	box:Button#4	radius	ref=3.0 zig=5.0
-build.operations	box:Button#6	rect	ref=490.0,8.0 92.0x104.0 zig=470.0,8.0 130.0x104.0
-build.operations	button:"Fossil Lab $#"	rect	ref=490.0,8.0 92.0x104.0 zig=470.0,8.0 130.0x104.0
-build.operations	box:Button#4	border_color	ref=#1e4a48 zig=#cab88f
-build.operations	box:Button#5	radius	ref=3.0 zig=5.0
-build.operations	box:Button#7	rect	ref=588.0,8.0 92.0x104.0 zig=606.0,8.0 92.0x104.0
-build.operations	button:"Hatchery $#"	rect	ref=588.0,8.0 92.0x104.0 zig=606.0,8.0 92.0x104.0
-build.operations	box:Button#5	border_color	ref=#1e4a48 zig=#cab88f
-build.operations	box:Button#6	radius	ref=3.0 zig=5.0
-build.operations	box:Button#8	rect	ref=686.0,8.0 107.0x104.0 zig=704.0,8.0 92.0x104.0
-build.operations	button:"R&D Workshop $#"	rect	ref=686.0,8.0 107.0x104.0 zig=704.0,8.0 92.0x104.0
-build.operations	box:Button#6	border_color	ref=#1e4a48 zig=#cab88f
-build.operations	box:Button#7	radius	ref=3.0 zig=5.0
-build.operations	box:Button#9	rect	ref=799.0,8.0 92.0x104.0 zig=802.0,8.0 117.0x104.0
-build.operations	button:"Billboard $#"	rect	ref=799.0,8.0 92.0x104.0 zig=802.0,8.0 117.0x104.0
-build.operations	box:Button#7	border_color	ref=#1e4a48 zig=#cab88f
-build.operations	box:Button#8	radius	ref=3.0 zig=5.0
-build.operations	box:Button#10	rect	ref=897.0,8.0 129.0x104.0 zig=925.0,8.0 92.0x104.0
-build.operations	button:"Park Headquarters"	rect	ref=897.0,8.0 129.0x104.0 zig=925.0,8.0 92.0x104.0
-build.operations	icon:entrance	rect	ref=28.5,12.0 60.0x60.0 zig=104.0,12.0 60.0x60.0
-build.operations	icon:entrance#2	rect	ref=147.0,12.0 54.0x54.0 zig=230.0,12.0 60.0x60.0
-build.operations	icon:herbivore_feeder	rect	ref=272.5,12.0 54.0x54.0 zig=367.5,12.0 60.0x60.0
-build.operations	icon:carnivore_feeder	rect	ref=398.0,12.0 54.0x54.0 zig=505.0,12.0 60.0x60.0
-build.operations	icon:fossil_lab	rect	ref=509.0,12.0 54.0x54.0 zig=622.0,12.0 60.0x60.0
-build.operations	icon:hatchery	rect	ref=607.0,12.0 54.0x54.0 zig=720.0,12.0 60.0x60.0
-build.operations	icon:rd_workshop	rect	ref=712.5,12.0 54.0x54.0 zig=830.5,12.0 60.0x60.0
-build.operations	icon:billboard	rect	ref=818.0,12.0 54.0x54.0 zig=941.0,12.0 60.0x60.0
-build.operations	icon:park_hq	missing	ref=931.5,12.0 60.0x60.0 zig=-
+build.operations	box:Button	border_width	ref=0.0 zig=1.0
+build.operations	box:Button	fill	ref=#1e4a48 zig=#f3e7cb
+build.operations	box:Button#2	border_width	ref=1.0 zig=0.0
+build.operations	box:Button#2	fill	ref=#f3e7cb zig=#1e4a48
 build.operations	button:advice	extra	ref=- zig=12.0,778.0 227.0x52.0
-build.operations	plate#2	extra	ref=- zig=12.0,778.0 227.0x52.0
+build.operations	plate	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.operations	icon:dave	extra	ref=- zig=20.0,785.0 38.0x38.0
-build.operations	text:"Second Entrance"	em	ref=14.00 zig=16.26
-build.operations	text:"Second Entrance"	pos	ref=124.0,83.0 zig=202.3,88.5
 build.operations	text:"Herbivore Feeder"	color	ref=#1e4a48 zig=#f3e7cb
-build.operations	text:"Herbivore Feeder"	em	ref=14.00 zig=16.26
-build.operations	text:"Herbivore Feeder"	pos	ref=248.0,83.0 zig=338.1,88.5
-build.operations	text:"Livestock Feeder"	em	ref=14.00 zig=16.26
-build.operations	text:"Livestock Feeder"	pos	ref=375.0,83.0 zig=477.4,88.5
-build.operations	text:"Park Headquarters"	extra	ref=- zig=Park Headquarters
-build.operations	text:"Fossil Lab"	em	ref=14.00 zig=16.26
-build.operations	text:"Fossil Lab"	pos	ref=506.5,83.0 zig=618.2,88.5
-build.operations	text:"Hatchery"	em	ref=14.00 zig=16.26
-build.operations	text:"Hatchery"	pos	ref=606.5,83.0 zig=718.6,88.5
-build.operations	text:"R&D Workshop"	em	ref=14.00 zig=16.26
-build.operations	text:"R&D Workshop"	pos	ref=695.0,83.0 zig=809.2,88.5
-build.operations	text:"Billboard"	em	ref=14.00 zig=16.26
-build.operations	text:"Billboard"	pos	ref=817.5,83.0 zig=939.4,88.5
 build.operations	text:"Open up the view"	extra	ref=- zig=Open up the view
 build.operations	text:"Park Entrance"	color	ref=#f3e7cb zig=#1e4a48
-build.operations	text:"Park Entrance"	em	ref=14.00 zig=16.26
-build.operations	text:"Park Entrance"	pos	ref=17.0,96.5 zig=86.2,88.5
-build.operations	text:"Park Headquarters"	missing	ref=Park Headquarters zig=-
-build.operations	text:"$#"	em	ref=14.00 zig=15.48
-build.operations	text:"$#"	pos	ref=147.0,104.0 zig=230.6,105.0
 build.operations	text:"$#"	color	ref=#1e4a48 zig=#f3e7cb
-build.operations	text:"$#"#2	em	ref=14.00 zig=15.48
-build.operations	text:"$#"#2	pos	ref=280.0,104.0 zig=375.9,105.0
-build.operations	text:"$#"#3	em	ref=14.00 zig=15.48
-build.operations	text:"$#"#3	pos	ref=405.5,104.0 zig=513.4,105.0
-build.operations	text:"$#"#4	em	ref=14.00 zig=15.48
-build.operations	text:"$#"#4	pos	ref=512.5,104.0 zig=626.5,105.0
-build.operations	text:"$#"#5	em	ref=14.00 zig=15.48
-build.operations	text:"$#"#5	pos	ref=610.5,104.0 zig=724.5,105.0
-build.operations	text:"$#"#6	em	ref=14.00 zig=15.48
-build.operations	text:"$#"#6	pos	ref=716.0,104.0 zig=835.0,105.0
-build.operations	text:"$#"#7	em	ref=14.00 zig=15.48
-build.operations	text:"$#"#7	pos	ref=825.5,104.0 zig=949.4,105.0
 build.operations	button:paleo	extra	ref=- zig=12.0,836.0 221.0x52.0
-build.operations	plate#3	extra	ref=- zig=12.0,836.0 221.0x52.0
+build.operations	plate#2	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.operations	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
 build.operations	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
-build.operations	box#9	extra	ref=- zig=1445.0,855.0 24.0x24.0
-build.operations	box#10	extra	ref=- zig=1455.8,865.8 2.5x2.5
+build.operations	box#7	extra	ref=- zig=1445.0,855.0 24.0x24.0
+build.operations	box#8	extra	ref=- zig=1455.8,865.8 2.5x2.5
 build.staff	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 build.staff	plate:PanelContainer	missing	ref=690.5,10.0 219.0x42.0 zig=-
 build.staff	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -3186,107 +2725,23 @@ build.staff	box#3	extra	ref=- zig=803.0,448.0 9.0x4.0
 build.staff	box#4	extra	ref=- zig=798.0,453.0 4.0x9.0
 build.staff	box#5	extra	ref=- zig=40.0,537.0 14.0x14.0
 build.staff	text:"#"	extra	ref=- zig=9
-build.staff	plate:PanelContainer#2	rect	ref=333.0,565.0 934.0x37.0 zig=496.5,564.0 509.0x35.0
-build.staff	box#6	extra	ref=- zig=1010.5,564.0 93.0x35.0
-build.staff	button:rotate	extra	ref=- zig=1010.5,564.0 93.0x35.0
+build.staff	plate:PanelContainer#2	rect	ref=333.0,565.0 934.0x37.0 zig=517.5,565.0 476.0x37.0
+build.staff	box#6	extra	ref=- zig=998.5,568.0 84.0x30.0
+build.staff	button:rotate	extra	ref=- zig=998.5,568.0 84.0x30.0
+build.staff	text:"First Aid Clinic: $#, upkeep $#/day, wag"	missing	ref=First Aid Clinic: $4000, upkeep $200/day, wages $350/day. R rotates. Its front (yellow) must face a path. Can't build there: needs clear, dry, fairly level ground. zig=-
 build.staff	text:"First Aid Clinic  $#  Choose open land a"	extra	ref=- zig=First Aid Clinic  $4000  Choose open land away from paths and other buildings.
 build.staff	text:"Rotate  (R)"	extra	ref=- zig=Rotate  (R)
-build.staff	text:"First Aid Clinic: $#, upkeep $#/day, wag"	missing	ref=First Aid Clinic: $4000, upkeep $200/day, wages $350/day. R rotates. Its front (yellow) must face a path. Can't build there: needs clear, dry, fairly level ground. zig=-
-build.staff	plate:PanelContainer#3	rect	ref=0.0,0.0 1088.0x230.0 zig=0.0,0.0 1096.0x230.0
-build.staff	window	rect	ref=256.0,608.0 1088.0x230.0 zig=252.0,605.0 1096.0x230.0
-build.staff	box:Button	radius	ref=3.0 zig=5.0
-build.staff	box:Button#3	rect	ref=8.0,8.0 102.0x104.0 zig=26.0,8.0 112.0x104.0
-build.staff	box#7	extra	ref=- zig=27.0,9.0 110.0x102.0
-build.staff	box#8	extra	ref=- zig=965.0,8.0 105.0x104.0
-build.staff	button:select	extra	ref=- zig=965.0,8.0 105.0x104.0
-build.staff	button:"First Aid Clinic $#"	rect	ref=8.0,8.0 102.0x104.0 zig=26.0,8.0 112.0x104.0
-build.staff	box:Button	border_color	ref=#1e4a48 zig=#cab88f
-build.staff	box:Button#2	radius	ref=3.0 zig=5.0
-build.staff	box:Button#4	rect	ref=116.0,8.0 92.0x104.0 zig=144.0,8.0 92.0x104.0
-build.staff	button:"Helipad $#"	rect	ref=116.0,8.0 92.0x104.0 zig=144.0,8.0 92.0x104.0
-build.staff	box:Button#2	border_color	ref=#1e4a48 zig=#cab88f
-build.staff	box:Button#3	radius	ref=3.0 zig=5.0
-build.staff	box:Button#5	rect	ref=214.0,8.0 106.0x104.0 zig=242.0,8.0 116.0x104.0
-build.staff	button:"Ranger Station $#"	rect	ref=214.0,8.0 106.0x104.0 zig=242.0,8.0 116.0x104.0
-build.staff	box:Button#3	border_color	ref=#1e4a48 zig=#cab88f
-build.staff	box:Button#4	radius	ref=3.0 zig=5.0
-build.staff	box:Button#6	rect	ref=326.0,8.0 95.0x104.0 zig=364.0,8.0 103.0x104.0
-build.staff	button:"Cleaning Hut $#"	rect	ref=326.0,8.0 95.0x104.0 zig=364.0,8.0 103.0x104.0
-build.staff	box:Button#4	border_color	ref=#1e4a48 zig=#cab88f
-build.staff	box:Button#5	radius	ref=3.0 zig=5.0
-build.staff	box:Button#7	rect	ref=427.0,8.0 158.0x104.0 zig=473.0,8.0 176.0x104.0
-build.staff	button:"Maintenance Workshop $#"	rect	ref=427.0,8.0 158.0x104.0 zig=473.0,8.0 176.0x104.0
-build.staff	box:Button	missing	ref=591.0,8.0 127.0x104.0 zig=-
-build.staff	button:"Landscaping Shed $#"	missing	ref=591.0,8.0 127.0x104.0 zig=-
-build.staff	box:Button#5	border_color	ref=#1e4a48 zig=#cab88f
-build.staff	box:Button#6	radius	ref=3.0 zig=5.0
-build.staff	box:Button#8	rect	ref=724.0,8.0 142.0x104.0 zig=655.0,8.0 140.0x104.0
-build.staff	button:"Guest Services Office $#"	rect	ref=724.0,8.0 142.0x104.0 zig=655.0,8.0 140.0x104.0
-build.staff	box:Button#6	border_color	ref=#1e4a48 zig=#cab88f
-build.staff	box:Button#7	radius	ref=3.0 zig=5.0
-build.staff	box:Button#9	rect	ref=872.0,8.0 96.0x104.0 zig=801.0,8.0 158.0x104.0
-build.staff	button:"Security Post $#"	rect	ref=872.0,8.0 96.0x104.0 zig=801.0,8.0 158.0x104.0
-build.staff	icon:first_aid	rect	ref=32.0,12.0 54.0x54.0 zig=52.0,12.0 60.0x60.0
-build.staff	icon:helipad	rect	ref=135.0,12.0 54.0x54.0 zig=160.0,12.0 60.0x60.0
-build.staff	icon:ranger_station	rect	ref=240.0,12.0 54.0x54.0 zig=270.0,12.0 60.0x60.0
-build.staff	icon:cleaning_hut	rect	ref=346.5,12.0 54.0x54.0 zig=385.5,12.0 60.0x60.0
-build.staff	icon:maintenance	rect	ref=479.0,12.0 54.0x54.0 zig=531.0,12.0 60.0x60.0
-build.staff	icon:landscaping_shed	rect	ref=627.5,12.0 54.0x54.0 zig=695.0,12.0 60.0x60.0
-build.staff	icon:guest_office	rect	ref=768.0,12.0 54.0x54.0 zig=850.0,12.0 60.0x60.0
-build.staff	icon:security_post	rect	ref=893.0,12.0 54.0x54.0 zig=987.5,12.0 60.0x60.0
 build.staff	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-build.staff	text:"First Aid Clinic"	em	ref=14.00 zig=16.26
-build.staff	text:"First Aid Clinic"	pos	ref=17.0,83.0 zig=33.3,88.5
-build.staff	text:"Helipad"	em	ref=14.00 zig=16.26
-build.staff	text:"Helipad"	pos	ref=138.5,83.0 zig=163.3,88.5
-build.staff	text:"Ranger Station"	em	ref=14.00 zig=16.26
-build.staff	text:"Ranger Station"	pos	ref=223.0,83.0 zig=249.3,88.5
-build.staff	text:"Cleaning Hut"	em	ref=14.00 zig=16.26
-build.staff	text:"Cleaning Hut"	pos	ref=335.0,83.0 zig=371.1,88.5
-build.staff	text:"Maintenance Workshop"	em	ref=14.00 zig=16.26
-build.staff	text:"Maintenance Workshop"	pos	ref=436.0,83.0 zig=480.3,88.5
-build.staff	text:"Landscaping Shed"	em	ref=14.00 zig=16.26
-build.staff	text:"Landscaping Shed"	pos	ref=600.0,83.0 zig=662.2,88.5
-build.staff	text:"Guest Services Office"	em	ref=14.00 zig=16.26
-build.staff	text:"Guest Services Office"	pos	ref=733.0,83.0 zig=808.4,88.5
-build.staff	text:"Security Post"	em	ref=14.00 zig=16.26
-build.staff	text:"Security Post"	pos	ref=881.0,83.0 zig=972.4,88.5
-build.staff	text:"$#"	em	ref=14.00 zig=15.48
-build.staff	text:"$#"	pos	ref=39.5,104.0 zig=60.4,105.0
-build.staff	text:"$#"#2	em	ref=14.00 zig=15.48
-build.staff	text:"$#"#2	pos	ref=138.5,104.0 zig=164.5,105.0
-build.staff	text:"$#"#3	em	ref=14.00 zig=15.48
-build.staff	text:"$#"#3	pos	ref=247.5,104.0 zig=278.4,105.0
-build.staff	text:"$#"#4	em	ref=14.00 zig=15.48
-build.staff	text:"$#"#4	pos	ref=354.0,104.0 zig=393.9,105.0
-build.staff	text:"$#"#5	em	ref=14.00 zig=15.48
-build.staff	text:"$#"#5	pos	ref=486.5,104.0 zig=539.4,105.0
-build.staff	text:"$#"#6	em	ref=14.00 zig=15.48
-build.staff	text:"$#"#6	pos	ref=635.0,104.0 zig=703.4,105.0
-build.staff	text:"$#"#7	em	ref=14.00 zig=15.48
-build.staff	text:"$#"#7	pos	ref=775.5,104.0 zig=858.4,105.0
-build.staff	text:"$#"#8	em	ref=14.00 zig=15.48
-build.staff	text:"$#"#8	pos	ref=900.5,104.0 zig=995.9,105.0
-build.staff	box#9	extra	ref=- zig=484.0,118.0 128.0x104.0
-build.staff	button:select#2	extra	ref=- zig=484.0,118.0 128.0x104.0
-build.staff	box:Button#2	missing	ref=8.0,118.0 116.0x104.0 zig=-
-build.staff	button:"Employee Lodge $#"	missing	ref=8.0,118.0 116.0x104.0 zig=-
-build.staff	icon:staff_lodge	extra	ref=- zig=518.0,122.0 60.0x60.0
-build.staff	icon:staff_lodge	missing	ref=39.0,122.0 54.0x54.0 zig=-
 build.staff	button:advice	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.staff	plate	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.staff	icon:dave	extra	ref=- zig=20.0,785.0 38.0x38.0
-build.staff	text:"Employee Lodge"	missing	ref=Employee Lodge zig=-
-build.staff	text:"Employee Lodge"	extra	ref=- zig=Employee Lodge
 build.staff	text:"Open up the view"	extra	ref=- zig=Open up the view
-build.staff	text:"$#"	extra	ref=- zig=$8,000
-build.staff	text:"$#"	missing	ref=$8,000 zig=-
 build.staff	button:paleo	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.staff	plate#2	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.staff	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
 build.staff	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
-build.staff	box#10	extra	ref=- zig=1445.0,855.0 24.0x24.0
-build.staff	box#11	extra	ref=- zig=1455.8,865.8 2.5x2.5
+build.staff	box#7	extra	ref=- zig=1445.0,855.0 24.0x24.0
+build.staff	box#8	extra	ref=- zig=1455.8,865.8 2.5x2.5
 build.bulldoze	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 build.bulldoze	plate:PanelContainer	missing	ref=690.5,10.0 219.0x42.0 zig=-
 build.bulldoze	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -3306,29 +2761,19 @@ build.bulldoze	box#4	extra	ref=- zig=798.0,453.0 4.0x9.0
 build.bulldoze	box#5	extra	ref=- zig=40.0,537.0 14.0x14.0
 build.bulldoze	text:"#"	extra	ref=- zig=9
 build.bulldoze	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-build.bulldoze	plate	extra	ref=- zig=0.0,674.0 373.0x35.0
-build.bulldoze	text:"Right-click a fence or lot. Drag to clea"	extra	ref=- zig=Right-click a fence or lot. Drag to clear around buildings.
-build.bulldoze	plate:PanelContainer#2	missing	ref=338.0,693.0 924.0x37.0 zig=-
+build.bulldoze	plate:PanelContainer#2	rect	ref=338.0,693.0 924.0x37.0 zig=626.0,693.0 347.0x37.0
 build.bulldoze	text:"Bulldoze: right-click or right-drag to r"	missing	ref=Bulldoze: right-click or right-drag to remove fences, trees, rocks, track, roads and paths. A building takes a click of its own (50% refund). Mouse wheel: size. zig=-
-build.bulldoze	box#6	extra	ref=- zig=755.0,724.0 90.0x102.0
-build.bulldoze	plate:PanelContainer#2	rect	ref=746.0,736.0 108.0x102.0 zig=746.0,715.0 108.0x120.0
-build.bulldoze	box:Button	radius	ref=3.0 zig=5.0
-build.bulldoze	box:Button#3	rect	ref=754.0,744.0 92.0x86.0 zig=754.0,723.0 92.0x104.0
-build.bulldoze	button:"Bulldoze (X)"	rect	ref=754.0,744.0 92.0x86.0 zig=754.0,723.0 92.0x104.0
-build.bulldoze	icon:g_bulldoze	rect	ref=771.5,748.0 57.0x57.0 zig=770.0,727.0 60.0x60.0
+build.bulldoze	text:"Right-click a fence or lot. Drag to clea"	extra	ref=- zig=Right-click a fence or lot. Drag to clear around buildings.
 build.bulldoze	button:advice	extra	ref=- zig=12.0,778.0 227.0x52.0
-build.bulldoze	plate#2	extra	ref=- zig=12.0,778.0 227.0x52.0
+build.bulldoze	plate	extra	ref=- zig=12.0,778.0 227.0x52.0
 build.bulldoze	icon:dave	extra	ref=- zig=20.0,785.0 38.0x38.0
 build.bulldoze	text:"Open up the view"	extra	ref=- zig=Open up the view
-build.bulldoze	text:"Bulldoze (X)"	em	ref=14.00 zig=16.26
-build.bulldoze	text:"Bulldoze (X)"	pos	ref=764.5,822.0 zig=770.0,803.5
-build.bulldoze	text:"Bulldoze (X)"	text	ref=Bulldoze (X) zig=Bulldoze
 build.bulldoze	button:paleo	extra	ref=- zig=12.0,836.0 221.0x52.0
-build.bulldoze	plate#3	extra	ref=- zig=12.0,836.0 221.0x52.0
+build.bulldoze	plate#2	extra	ref=- zig=12.0,836.0 221.0x52.0
 build.bulldoze	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
 build.bulldoze	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
-build.bulldoze	box#7	extra	ref=- zig=1445.0,855.0 24.0x24.0
-build.bulldoze	box#8	extra	ref=- zig=1455.8,865.8 2.5x2.5
+build.bulldoze	box#6	extra	ref=- zig=1445.0,855.0 24.0x24.0
+build.bulldoze	box#7	extra	ref=- zig=1455.8,865.8 2.5x2.5
 inspect.dinosaur	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 inspect.dinosaur	plate:PanelContainer	missing	ref=690.5,10.0 219.0x42.0 zig=-
 inspect.dinosaur	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0

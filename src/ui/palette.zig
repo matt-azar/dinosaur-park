@@ -77,21 +77,33 @@ fn item(data: ?*const Data, tools: ?*const Tools, i: usize, buf: *[72]u8) !Item 
 
 const tile_h = 104;
 
-// Size each shipping flyout button from its caption, with a 60px icon.
-fn tile(c: anytype, x: f32, y: f32, w: f32, i: Choice, it: Item, cost: u64, active: bool, locked: bool) !bool {
-    const hot = c.area(x, y, w, tile_h, if (locked) .block else .{ .select = i });
-    const fg: u32 = if (locked) 0x766c58 else if (active) paper else teal;
-    const fill: u32 = if (locked) 0xe2d7bc else if (active) teal else if (hot) 0xe6d6b2 else paper;
-    try c.box(x, y, w, tile_h, 5, if (active or hot) teal else 0xcab88f);
-    try c.box(x + 1, y + 1, w - 2, tile_h - 2, 4, fill);
+fn formatTileLabel(buf: []u8, name: Text, key: Text) Text {
+    if (key.len == 0) return name;
+    return print(buf, "{s} ({s})", .{ name, key }) catch name;
+}
+
+// 0.3.1's flyout Button (hud.gd _show_category): radius 3, em 14 label with
+// its hotkey, 54 px icon (57 when no price line leaves 86 px total height).
+fn tile(c: anytype, x: f32, y: f32, w: f32, h: f32, i: Choice, it: Item, label: Text, cost: u64, active: bool, locked: bool) !bool {
+    const hud = @import("hud/hud.zig");
+    const em14 = hud.Canvas.em(14);
+    const hot = c.area(x, y, w, h, if (locked) .block else .{ .select = i });
+    const fg: u32 = if (locked) 0x554b3f else if (active) paper else teal;
+    const border: u32 = if (locked) 0xb9a77a else teal;
+    const fill: u32 = if (locked) 0xe9dcc0 else if (active) teal else if (hot) 0xe6d6b2 else paper;
+    try c.box(x, y, w, h, 3, border);
+    if (!active or locked) try c.box(x + 1, y + 1, w - 2, h - 2, 2, fill);
     const icon = for (@import("../viewer/atlas.zig").icons) |id| {
         if (std.mem.eql(u8, id, it.icon)) break id;
     } else "g_select";
-    try c.picture(x + (w - 60) / 2, y + 4, 60, icon);
-    try c.centered(x, y + 70, w, it.name, 10.5, fg);
+    const side: f32 = if (cost == 0) (if (h <= 86) 57 else 60) else 54;
+    try c.picture(x + (w - side) / 2, y + 4, side, icon);
+    const name_base: f32 = if (cost == 0) (if (h <= 86) 78 else 88.5) else 75;
+    try c.text(x + (w - c.bodyWidth(label, em14)) / 2, y + name_base - em14, label, em14, fg);
     if (cost != 0) {
         var money: [28]u8 = undefined;
-        try c.centered(x, y + 87, w, @import("hud/hud.zig").dollars(&money, @intCast(cost)), 10, fg);
+        const price = hud.dollars(&money, @intCast(cost));
+        try c.text(x + (w - c.bodyWidth(price, em14)) / 2, y + 96 - em14, price, em14, fg);
     }
     return hot;
 }
@@ -173,19 +185,20 @@ fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: 
     const problem = blocked(world, choice, tools, &why);
     if (problem) |text| detail = text;
     // A hover never covers a different row of the flyout.
-    try c.box(x, y, 336, 111, 8, ochre);
-    try c.box(x + 1, y + 1, 334, 109, 7, paper);
+    const hud = @import("hud/hud.zig");
+    const em14 = hud.Canvas.em(14);
+    try c.plate(x, y, 336, 111);
     try c.picture(x + 6, y + 10, 90, it.icon);
     const key = shortcut(choice, &c.ui.settings.shortcuts);
     var legend: [120]u8 = undefined;
     const title = if (key.len == 0) it.name else try print(&legend, "{s}  ({s})", .{ it.name, key });
-    try c.titleLine(x + 101, y + 10, 226, title, 14, teal);
-    try c.centered(x + 97, y + 35, 236, price, 9.5, ink);
+    try c.titleLine(x + 101, y + 10, 226, title, 18.0 * 34.0 / 48.0, teal);
+    try c.centered(x + 97, y + 35, 236, price, em14, ink);
     var rest = detail;
     for (0..3) |line| {
         if (rest.len == 0) break;
-        const shown = if (line == 2) rest else c.wrap(&rest, 221, 9.5);
-        try c.line(x + 101, y + 53 + 17 * @as(f32, @floatFromInt(line)), 221, shown, 9.5, if (problem != null) madder else ink);
+        const shown = if (line == 2) rest else c.wrap(&rest, 221, em14);
+        try c.line(x + 101, y + 53 + 17 * @as(f32, @floatFromInt(line)), 221, shown, em14, if (problem != null) madder else ink);
     }
 }
 
@@ -511,48 +524,72 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     const catalog = if (tools) |t| t else if (choices) |*t| t else null;
     var list = List{};
     if (!holding and !(tools != null and tools.?.release_only)) list.collect(data, catalog, group);
-    var top = c.height - 65;
+    const hud = @import("hud/hud.zig");
+    const em14 = hud.Canvas.em(14);
+    const em15 = hud.Canvas.button_size;
+    var top = c.height - 62;
     if (list.len != 0) {
-        const margin = if (c.ui.settings.minimap) @max(260, @import("hud/overlay.zig").bounds(c, true).side + 52) else 260;
+        const margin = if (c.ui.settings.minimap) @max(260, @import("hud/overlay.zig").bounds(c, true).side + 56) else 260;
         const room = @max(364, c.width - 2 * margin);
-        const max_rows: usize = @max(@as(usize, if (group == .terrain) 2 else 1), @as(usize, @intFromFloat(@max(0, c.height / 2 - 125) / (tile_h + 6))));
         var widths: [brushes.len + 513]f32 = undefined;
-        var boxes: [brushes.len + 513]clay.Rect = undefined;
+        var costs: [brushes.len + 513]u64 = undefined;
+        var row_of: [brushes.len + 513]usize = undefined;
+        var x_of: [brushes.len + 513]f32 = undefined;
         var used: f32 = 0;
+        var has_cost = false;
         for (list.items[0..list.len], 0..) |entry, i| {
             var id: [72]u8 = undefined;
+            var label_buf: [104]u8 = undefined;
             const it = try entry.itemFor(data, catalog, &id);
-            const w = if (group == .terrain) terrainWidth(room, list.len) else @min(room, @max(92, @ceil(c.bodyWidth(it.name, 10.5)) + 14));
+            const key = shortcut(entry, &c.ui.settings.shortcuts);
+            const label = formatTileLabel(&label_buf, it.name, key);
+            const w = if (group == .terrain and room < 618) terrainWidth(room, list.len) else @min(room, @max(92, hud.Canvas.labelWidth(label, em14) + 18));
             widths[i] = w;
             used += w + 6;
-        }
-        const sizes = widths[0..list.len];
-        const cells = boxes[0..list.len];
-        const count = clay.wrap(.{ .w = room, .h = 0 }, 6, tile_h, sizes, 0, 0, cells);
-        const visible = @min(count, max_rows);
-        const content = @min(used - 6, room);
-        const width = content + 16 + @as(f32, if (count > visible) 16 else 0);
-        const height = 10 + @as(f32, @floatFromInt(visible)) * (tile_h + 6);
-        const sheet = clay.anchor(.{ .w = c.width, .h = top }, width, height, .center, .end);
-        top = sheet.y;
-        try c.plate(sheet.x, top, width, height);
-        const first = if (count > visible) try c.scrollbar(sheet.x + width - 20, top + 8, height - 16, visible, count) else 0;
-        _ = clay.wrap(.{ .x = sheet.x + 8, .y = top + 8, .w = content, .h = height - 16 }, 6, tile_h, sizes, first, visible, cells);
-        var hover: ?usize = null;
-        var middle: f32 = 0;
-        for (list.items[0..list.len], 0..) |entry, i| {
-            if (cells[i].w == 0) continue;
-            const left = cells[i].x;
-            const y = cells[i].y;
-            var id: [72]u8 = undefined;
-            const it = try entry.itemFor(data, catalog, &id);
             const cost = if (data) |d| switch (entry.kind) {
                 .land => landCost(d, entry.index, sel),
                 .building => if (entry.isGate(catalog.?, d)) if (entry.second) d.settings.second_entrance_cost else 0 else economy.buildCost(d, &world.buildings, catalog.?.choices[entry.index]),
                 .egg => if (world.buildings.waiting[entry.index] > 0) 0 else d.species[entry.index].cost,
             } else 0;
+            costs[i] = cost;
+            if (cost != 0) has_cost = true;
+        }
+        const th: f32 = if (has_cost) tile_h else 86;
+        // 0.3.1's HFlowContainer left-aligns each row inside `room` when wrapped.
+        var count: usize = 0;
+        var run: f32 = 0;
+        for (widths[0..list.len], 0..) |w, i| {
+            if (run > 0 and run + 6 + w > room) {
+                count += 1;
+                run = 0;
+            }
+            row_of[i] = count;
+            x_of[i] = if (run == 0) 0 else run + 6;
+            run = x_of[i] + w;
+        }
+        count += 1;
+        const max_rows: usize = @max(@as(usize, if (group == .terrain) 2 else 1), @as(usize, @intFromFloat(@max(0, c.height / 2 - 125) / (th + 6))));
+        const visible = @min(count, max_rows);
+        const content = if (count > 1) room else @min(used - 6, room);
+        const width = content + 16 + @as(f32, if (count > visible) 16 else 0);
+        const height = 16 + @as(f32, @floatFromInt(visible)) * th + @as(f32, @floatFromInt(visible -| 1)) * 6;
+        const sheet = clay.anchor(.{ .w = c.width, .h = top }, width, height, .center, .end);
+        top = sheet.y;
+        try c.plate(sheet.x, top, width, height);
+        const first = if (count > visible) try c.scrollbar(sheet.x + width - 20, top + 8, height - 16, visible, count) else 0;
+        var hover: ?usize = null;
+        var middle: f32 = 0;
+        for (list.items[0..list.len], 0..) |entry, i| {
+            if (row_of[i] < first or row_of[i] >= first + visible) continue;
+            const left = sheet.x + 8 + x_of[i];
+            const y = top + 8 + @as(f32, @floatFromInt(row_of[i] - first)) * (th + 6);
+            var id: [72]u8 = undefined;
+            var label_buf: [104]u8 = undefined;
+            const it = try entry.itemFor(data, catalog, &id);
+            const key = shortcut(entry, &c.ui.settings.shortcuts);
+            const label = formatTileLabel(&label_buf, it.name, key);
             const locked = entry.locked(world, catalog);
-            if (try tile(c, left, y, widths[i], entry, it, cost, std.meta.eql(entry, choice), locked)) {
+            if (try tile(c, left, y, widths[i], th, entry, it, label, costs[i], std.meta.eql(entry, choice), locked)) {
                 hover = i;
                 middle = left + widths[i] / 2;
             }
@@ -563,6 +600,12 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
             return;
         }
     }
+    if (info.building) |p| if (p.themed and p.mode == .build) {
+        const sw = hud.Canvas.labelWidth(p.food_theme.name(), em15) + 44;
+        const sx = @floor((c.width - sw) / 2);
+        try @import("management/menu_frame.zig").selectBox(c, sx, top - 36, sw, p.food_theme.name(), .block, false);
+        top -= 36;
+    };
     var buf: [196]u8 = undefined;
     const why = if (holding) null else blocked(world, choice, tools, &buf);
     const preview = if (sel.feedback == .ready or sel.drag != null or sel.removal != null) info.estimate else null;
@@ -600,18 +643,24 @@ pub fn draw(c: anytype, info: anytype, world: anytype, tools: ?*const Tools) !vo
     const caption: Text = if (grading) (if (sel.settings.rectangular) "Rectangle" else "Round") else if (rock) "Shape" else "Rotate";
     const button = if (key.len == 0) caption else try print(&action_text, "{s}  ({s})", .{ caption, key });
     const btn = if (grading or rotate)
-        @ceil(c.bodyWidth(button, 11) + (if (grading) @max(0, c.bodyWidth("Rectangle", 11) - c.bodyWidth(caption, 11)) else 0)) + 18
+        hud.Canvas.labelWidth(button, em15) + (if (grading) @max(0, hud.Canvas.labelWidth("Rectangle", em15) - hud.Canvas.labelWidth(caption, em15)) else 0) + 18
     else
         0;
-    const room = @max(300, c.width - 364);
+    const room = @max(300, c.width - 36);
     const gap: u16 = if (btn > 0) 5 else 0;
-    const width = @min(room - btn - @as(f32, @floatFromInt(gap)), @ceil(c.bodyWidth(text, 9.5)) + 26);
-    const y = top - 41;
-    var boxes: [2]clay.Rect = undefined;
-    clay.flow(.{ .w = c.width, .h = 35, .y = y }, false, .center, .center, gap, &.{ width, btn }, 35, &boxes);
-    try c.plate(boxes[0].x, y, width, 35);
-    try c.centered(boxes[0].x + 7, y + 12, width - 14, text, 9.5, if (warn or removing) madder else ink);
-    if (btn > 0) try c.control(boxes[1], button, if (grading) .brush_shape else .rotate, false);
+    const width = @min(room - btn - @as(f32, @floatFromInt(gap)), hud.Canvas.labelWidth(text, em14) + 16);
+    const y = top - 43;
+    if (btn > 0) {
+        var boxes: [2]clay.Rect = undefined;
+        clay.flow(.{ .w = c.width, .h = 37, .y = y }, false, .center, .center, gap, &.{ width, btn }, 37, &boxes);
+        try c.plate(boxes[0].x, y, width, 37);
+        try c.text(boxes[0].x + (width - c.bodyWidth(text, em14)) / 2, y + 23 - em14, text, em14, if (warn or removing) madder else ink);
+        try c.button(boxes[1].x, y + 3, boxes[1].w, 30, button, if (grading) .brush_shape else .rotate, false);
+    } else {
+        const hx = @floor((c.width - width) / 2);
+        try c.plate(hx, y, width, 37);
+        try c.text(hx + (width - c.bodyWidth(text, em14)) / 2, y + 23 - em14, text, em14, if (warn or removing) madder else ink);
+    }
     if (info.building) |p| if (p.mode == .demolish) {
         try c.button((c.width - 136) / 2, y - 36, 136, 30, "Demolish", .apply, true);
     };
