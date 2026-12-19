@@ -20,9 +20,9 @@
     "docs/handoffs/godot-platforms.md"
   ],
   "risk": "architecture",
-  "next": "Export Linux/Windows/macOS desktop zips and run tests/godot_platforms.sh",
+  "next": "Run web.sh build, godot_host.sh, core/diff tests, and independent --risk architecture review",
   "checkpoint": {
-    "revision": "bdb4b9340f7f762d86292e1fd203f94d6a5449c6",
-    "checks": "5 ReleaseFast GDExtensions built and dinopark_host_init verified; ReleaseFast FLOW_CHECK PASS"
+    "revision": "8aecc5b1390e3093d5b5b77a7a4a20cfa99c75f5",
+    "checks": "G5 ALL CHECKS PASSED: 5 compact-audio GDExtensions, Linux 368.7 MiB/Windows 403.1 MiB/macOS 500.7 MiB (<900 MB), unpacked Linux FLOW_CHECK PASS outside repo, save round-trip verified via park verify and park-view --check"
   }
 }
