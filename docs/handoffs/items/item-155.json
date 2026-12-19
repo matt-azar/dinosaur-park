@@ -3,12 +3,24 @@
   "goal": "Build the shared 0.3.1 vs Zig paritydiff harness (PD-1 and PD-2), reconcile behavior-diff catalogs into mechanics.tsv, run A/A calibration and the 3 historical revert checks, and run the PD-3 constants and tables sweep",
   "accept": "tools/paritydiff/ records 0.3.1 and Zig on converted showcase/starter/reserve/lab start parks, 16-seed A/A calibration classifies noisy metrics, reverting a987c702/5d90bf00/b13398d7 each flags DIFF, PD-3 static sweep covers static constants and tables, and zig build test-paritydiff + tests/run_all.sh -q pass",
   "rank": 13,
-  "state": "open",
+  "state": "claimed",
   "needs": [],
   "handoff": "docs/handoffs/paritydiff-wave0.md",
   "next": "Run 16-seed showcase_trace A/A calibration into noisy.tsv, compare Zig showcase_trace against committed 8-seed baseline, update parity-program.md/behavior-diff.md; complete 0.3.1 Day-24 reserve seeds 718 and 12345 in paritydiff-g6.md",
   "checkpoint": {
     "revision": "3d6a0a0828ce4b7d0b938bb79ffa51147b6eeb09",
     "checks": "test-paritydiff 51/51 pass, static_sweep 506 checks (501 match, 5 known), test_release 2/2, test_paritydiff 5/5"
-  }
+  },
+  "mode": "manual",
+  "owner": "Claude@cloud-xnji7k-3",
+  "paths": [
+    "tools/paritydiff/",
+    "tests/fixtures/paritydiff/",
+    "src/integration/paritydiff/",
+    "docs/handoffs/paritydiff-wave0.md",
+    "docs/handoffs/paritydiff-g6.md",
+    "docs/handoffs/parity-program.md",
+    "docs/handoffs/behavior-diff.md",
+    "docs/handoffs/behavior-diff/"
+  ]
 }
