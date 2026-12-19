@@ -419,15 +419,20 @@ fn inspectGuest(c: Canvas, s: *Sim, o: Selection) !void {
     const map = overlay.bounds(c, false);
     var max_scroll: f32 = @max(110, c.height - 200);
     if (c.ui.settings.minimap) max_scroll = @min(max_scroll, @max(110, map.top - 64 - 58));
-    const maxH = 50 + max_scroll;
     var measure = Body{ .c = c, .w = w - 16 };
     try inspectorBody(&measure, s, o, thoughts);
+    // Use the space beside the map when the needs and medical response
+    // would otherwise scroll off the first page on short displays.
+    const above = overlay.inspectorHeight(c);
+    const left: f32 = if (c.ui.settings.labels) 167 else 66;
+    const beside = c.ui.settings.minimap and above < @min(420, measure.y + 50) and map.left >= w + 10 + @max(c.inset, left);
+    const x = (if (beside) map.left else c.width) - w - 10 - c.inset;
+    const maxH = if (beside) @min(570, c.height - 134) else 50 + max_scroll;
     if (measure.y + 50 > maxH) {
         measure.y = 0;
         measure.w -= 16;
         try inspectorBody(&measure, s, o, thoughts);
     }
-    const x = c.width - w - 10 - c.inset;
     const h = @min(maxH, measure.y + 50);
     var buf: [112]u8 = undefined;
     const name = try labels.name(s, o.party, o.person).full(&buf);
@@ -632,8 +637,8 @@ test "open-operate a child keeps a personal countdown and live rating during tre
     panel.used = 0;
     mesh.clear();
     try draw(canvas, s, inspection_owner.report(s));
-    try glyph.expectText(&mesh, "Where the");
-    try glyph.expectText(&mesh, "stars come from");
+    try glyph.expectText(&mesh, "WHERE THE");
+    try glyph.expectText(&mesh, "STARS COME FROM");
     // The full-height guest and employee cards can share the short screen
     // with the enlarged map. Their hits must not enter its interactive area.
     panel.settings.labels = true;
