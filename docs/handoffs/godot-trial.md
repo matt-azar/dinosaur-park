@@ -1,6 +1,6 @@
 # 0.5.0 trial: Godot draws the Zig game
 
-Status: open (M1 complete on `dellpc`; waiting on Matt's `mjapc` Low run and G1 decision)
+Status: done (M1 complete on `dellpc`; Matt proceeded to M2 in [godot-host.md](godot-host.md))
 
 Started on branch `godot-showcase-trial` off `dev` at `b792b85`, then fast-forward merged into `dev` at M0 (2026-12-18). Stage M1 of the [0.5.0 plan](godot-return.md), with Matt's decisions recorded there. The trial has no pass bar: it runs, Matt sees the result and decides the next step.
 
