@@ -321,6 +321,13 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
     if (payment) |line| s.economy.?.record(line, &s.events, s.time.tick, record.id);
 }
 
+/// The dinosaur a death notice points at, while its row is still in use.
+fn deadDinosaur(s: *const Simulation, row: u64) ?entities.Handle {
+    if (row == 0) return null;
+    const pop = if (s.population) |*p| p else return null;
+    return pop.registry.handle(.dinosaur, @intCast(row - 1));
+}
+
 /// Counters for a single completed step, emitted in a fixed order. The
 /// cumulative profiling counters are never an input to the simulation.
 pub fn activity(s: *Simulation, walks: u64, stats: @import("../dinosaurs/behavior.zig").Stats) void {
@@ -335,6 +342,7 @@ pub fn activity(s: *Simulation, walks: u64, stats: @import("../dinosaurs/behavio
             .tick = tick,
             .kind = kind,
             .value = @intCast(count),
+            .subject = if (kind == .death) deadDinosaur(s, stats.last_dead) else null,
             .history_only = kind == .death and s.isReserve(),
         });
     }

@@ -163,7 +163,10 @@ fn subject(s: *const Sim, h: @import("../../game/simulation/entities.zig").Handl
     const pop = if (s.population) |*p| p else return null;
     const e = pop.registry.read(h) orelse return null;
     if (h.kind == .dinosaur) {
-        if (pop.herd.kernel.dinoRow(h.index).has(park.spatial.DEAD | park.spatial.GONE)) return null;
+        const d = pop.herd.kernel.dinoRow(h.index);
+        if (d.has(park.spatial.GONE) or !e.visible) return null;
+        // The body stays until it is eaten or cleared. Its card gives the cause.
+        if (d.has(park.spatial.DEAD)) return go("Go to the body", .{ .animal = h.index });
         return go("Follow dinosaur", .{ .animal = h.index });
     }
     if (h.kind == .guest) return go("Find guest", .{ .counsel = .{ .show = .{ .kind = .guest, .id = h.index } } });
@@ -673,7 +676,7 @@ fn present(s: *const Sim, entry: *const Entry) bool {
     // action. Keep its history entry without repeating it over the title.
     if ((entry.kind == .scenario_won or entry.kind == .scenario_lost) and
         (s.scenario.status == .won or s.scenario.status == .lost)) return false;
-    if (entry.kind == .death and entry.subject == null and s.isReserve()) return false;
+    if (entry.kind == .death and (entry.subject == null or entry.subject.?.kind == .dinosaur) and s.isReserve()) return false;
     if (entry.kind == .litter) return @import("../../game/staff/overflow.zig").relevant(s, entry.detail());
     if (entry.kind == .animal_sick) return @import("../../game/staff/dispatch_ranger.zig").needsAttention(s, entry.subject orelse return false);
     // A modal dialog can hide the feed long enough for crews to arrive.
@@ -899,6 +902,35 @@ test "covered medical incidents and automatic work stay in history, untreated ca
     try t.expectEqual(1, log.unread);
     notify(&ui, &s);
     try t.expect(ui.news.lines[6].level == .alert and ui.news.lines[6].life > 0);
+}
+
+test "a dinosaur death notice offers a button to the body while it lasts" {
+    const t = std.testing;
+    var p = try @import("../../game/dinosaurs/life_test.zig").Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const pop = &s.population.?;
+    const victim = try @import("../../game/dinosaurs/hatch.zig").founder(pop, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = 60, .z = 42 }, false);
+    const d = pop.herd.kernel.dinoRow(victim.index);
+    d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | park.spatial.DEAD);
+    d.health = 0;
+    const log = &s.events.log;
+    log.clear();
+    s.progress.mode = .park;
+    @import("../../game/simulation/command.zig").activity(s, 0, .{ .deaths = 1, .last_dead = victim.index + 1 });
+    // A day line can follow the death on the same tick. Find the notice.
+    var id = log.total;
+    while (log.find(id).?.kind != .death) id -= 1;
+    const entry = log.find(id).?;
+    try t.expect(entry.subject.?.eql(victim));
+    var buf: [128]u8 = undefined;
+    try t.expectEqualStrings("A dinosaur has died.", try entryText(entry, s.catalog.?.data(), &buf));
+    const target = destination(s, id).?;
+    try t.expectEqualStrings("Go to the body", target.label);
+    try t.expectEqual(victim.index, target.action.animal);
+    // Once the body is gone the notice falls back to the Dinosaurs window.
+    d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | park.spatial.GONE);
+    try t.expectEqualStrings("Dinosaurs", destination(s, id).?.label);
 }
 
 test "a changed adviser quote cannot charge the park" {

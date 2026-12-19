@@ -297,7 +297,7 @@ pub const Audio = struct {
         // Hunting already has an impact cue. The per-tick death counter
         // belongs to park management, including deaths with no shooter.
         // Keep real casualties, a lost mission and the player's own death.
-        if (reserve and e.kind == .death and e.subject == null) return;
+        if (reserve and e.kind == .death and (e.subject == null or e.subject.?.kind == .dinosaur)) return;
         if (e.kind == .hired) {
             if (std.mem.eql(u8, e.detail, "manager")) ctx.hello[0] = true;
             if (std.mem.eql(u8, e.detail, "paleontologist")) ctx.hello[1] = true;

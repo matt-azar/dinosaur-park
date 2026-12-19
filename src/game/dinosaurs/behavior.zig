@@ -69,9 +69,16 @@ pub const Stats = struct {
     blocked: u64 = 0,
     rests: u64 = 0,
     deaths: u64 = 0,
+    /// The row of the last dinosaur that died, plus one (0 = none). The
+    /// death notice points at it so the player can go to the body.
+    last_dead: u64 = 0,
 
     pub fn add(self: *Stats, tick: Stats) void {
-        inline for (comptime std.meta.fieldNames(Stats)) |field| @field(self, field) += @field(tick, field);
+        inline for (comptime std.meta.fieldNames(Stats)) |field| {
+            if (comptime std.mem.eql(u8, field, "last_dead")) {
+                if (tick.last_dead != 0) self.last_dead = tick.last_dead;
+            } else @field(self, field) += @field(tick, field);
+        }
     }
 };
 
@@ -104,6 +111,7 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
         @import("../survival/reserve_records.zig").natural(batch, kernel.dinoRow(id));
         hunting.fallen(kernel.dinoRow(id), &batch.plans[id]);
         turn.stats.deaths += 1;
+        turn.stats.last_dead = id + 1;
     }
     if (batch.ecology.lightning) {
         batch.ecology.lightning = false;
@@ -168,8 +176,10 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
     try hunting.move(batch, tick, dt);
     turn.stats.kills += batch.ecology.kills;
     turn.stats.deaths += batch.ecology.deaths;
+    if (batch.ecology.last_dead != 0) turn.stats.last_dead = batch.ecology.last_dead;
     batch.ecology.kills = 0;
     batch.ecology.deaths = 0;
+    batch.ecology.last_dead = 0;
     return turn.stats;
 }
 

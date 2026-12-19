@@ -54,6 +54,7 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
     hunting.fallen(d, p);
     d.speed = 0;
     b.ecology.deaths += 1;
+    b.ecology.last_dead = i + 1;
     if (by) |predator| {
         const w = &b.plans[predator].wild;
         @import("../survival/reserve_records.zig").prey(b, w.species, p.wild.species);
