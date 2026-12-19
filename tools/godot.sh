@@ -158,6 +158,8 @@ while [ $# -gt 0 ]; do
 			need_arg "$@"; host_args+=(--threads "$2"); shift 2 ;;
 		--benchmark)
 			need_arg "$@"; fixed_size=1; has_benchmark=1; host_args+=(--benchmark "$2"); shift 2 ;;
+		--benchmark-quick|--benchmark_quick)
+			fixed_size=1; has_benchmark=1; host_args+=(--benchmark_quick --benchmark 1); shift ;;
 		--shots)
 			need_arg "$@"; fixed_size=1; has_shots=1; host_args+=(--shots "$2"); shift 2 ;;
 		--inputdiff)

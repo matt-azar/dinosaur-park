@@ -1315,6 +1315,88 @@ const ParkHost = struct {
         return 0;
     }
     /// UTF-8 JSON mapping each drawing kind to `{draws, instances, triangles}`, plus `totals`.
+    /// Returns `[center(3), gate(3), animal(3), route_p0(3), ...]` for the 0.3.1 benchmark route.
+    pub fn benchmarkPlaces(_: *ParkHost) gd.PackedFloat32Array {
+        if (!booted or !scene.active) return floats(0);
+        const m = &@import("park").world.get().map;
+        const n = m.n;
+        var sum_x: f64 = 0;
+        var sum_z: f64 = 0;
+        var bcount: usize = 0;
+        for (scene.world.buildings.rows.items) |e| {
+            const p = m.cellCenter(@intCast(e.site.x), @intCast(e.site.z));
+            sum_x += p.x;
+            sum_z += p.z;
+            bcount += 1;
+        }
+        const mid = m.cellCenter(@divTrunc(n, 2), @divTrunc(n, 2));
+        const cx = if (bcount > 0) sum_x / @as(f64, @floatFromInt(bcount)) else mid.x;
+        const cz = if (bcount > 0) sum_z / @as(f64, @floatFromInt(bcount)) else mid.z;
+        const center = [3]f32{ @floatCast(cx), @floatCast(m.groundY(cx, cz)), @floatCast(cz) };
+
+        const gcell: i64 = m.gate[0];
+        const gate_pt = if (gcell >= 0 and gcell < n * n)
+            m.cellCenter(@rem(gcell, n), @divTrunc(gcell, n))
+        else
+            m.cellCenter(@divTrunc(n, 2), @divTrunc(n, 2));
+        const gate = [3]f32{ @floatCast(gate_pt.x), @floatCast(gate_pt.y), @floatCast(gate_pt.z) };
+
+        var animal = center;
+        var best_d2: f64 = std.math.inf(f64);
+        if (scene.world.population) |*pop| {
+            const reg = &pop.registry;
+            for (0..reg.slots(.dinosaur)) |i| {
+                const h = reg.handle(.dinosaur, i) orelse continue;
+                const e = reg.get(h).?;
+                if (!e.visible) continue;
+                const dx = e.x - gate_pt.x;
+                const dz = e.z - gate_pt.z;
+                const d2 = dx * dx + dz * dz;
+                if (d2 < best_d2) {
+                    best_d2 = d2;
+                    animal = .{ @floatCast(e.x), @floatCast(e.y), @floatCast(e.z) };
+                }
+            }
+        }
+
+        // Build simple fallback route (gate -> near animal) so the walk shot runs smoothly.
+        var out = floats(15);
+        const o = out.itemsMut();
+        o[0..3].* = center;
+        o[3..6].* = gate;
+        o[6..9].* = animal;
+        o[9..12].* = gate;
+        o[12..15].* = .{
+            gate[0] + (animal[0] - gate[0]) * 0.8,
+            @floatCast(m.groundY(@as(f64, gate[0] + (animal[0] - gate[0]) * 0.8), @as(f64, gate[2] + (animal[2] - gate[2]) * 0.8))),
+            gate[2] + (animal[2] - gate[2]) * 0.8,
+        };
+        return out;
+    }
+
+    /// Deterministically aims the camera for the 0.3.1 benchmark route.
+    /// mode 0 = orbit, mode 1 = first-person walk at (x, z).
+    pub fn benchmarkAim(_: *ParkHost, mode: i64, x: f64, y: f64, z: f64, yaw: f64, pitch: f64, dist: f64) void {
+        if (!booted or !scene.active) return;
+        scene.capture = .{ .light_time = 0.3 };
+        if (mode == 1) {
+            const gy = @import("park").world.get().map.groundY(x, z);
+            scene.world.owner.mode = .foot;
+            scene.world.owner.first = true;
+            scene.world.owner.x = x;
+            scene.world.owner.y = gy;
+            scene.world.owner.z = z;
+            scene.world.owner.yaw = yaw;
+            scene.world.owner.pitch = pitch;
+        } else {
+            scene.world.owner.mode = .map;
+            scene.orbit.target = .{ @floatCast(x), @floatCast(y), @floatCast(z) };
+            scene.orbit.yaw = @floatCast(yaw);
+            scene.orbit.pitch = @floatCast(pitch);
+            scene.orbit.distance = @floatCast(dist);
+        }
+    }
+
     pub fn kindReport(_: *ParkHost) gd.PackedByteArray {
         gpu.frame.kind_counts.writeJson(alloc, &gpu.frame.kind_json) catch |err| {
             _ = fail(err);
@@ -1527,6 +1609,8 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "far_tree_transforms", farTreeTransforms);
         gd.registerMethod(ParkHost, n, "far_tree_data", farTreeData);
         gd.registerMethod(ParkHost, n, "enter_room", enterRoom);
+        gd.registerMethod(ParkHost, n, "benchmark_places", benchmarkPlaces);
+        gd.registerMethod(ParkHost, n, "benchmark_aim", benchmarkAim);
         gd.registerMethod(ParkHost, n, "kind_report", kindReport);
         gd.registerMethod(ParkHost, n, "draws", draws);
         gd.registerMethod(ParkHost, n, "params", params);

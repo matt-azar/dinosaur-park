@@ -24,6 +24,7 @@ Options:
   --g2b-only    Run only G2b (SDL vs Godot session checkpoint hashes)
   --flow-only   Run only the interactive flow check
   --m3-only     Run only the M3 check (kind_report, far trees, lights, rooms)
+  --m4-only     Run only the M4 quick 6-shot benchmark smoke check
   -h, --help    Show this help
 HELP
 }
@@ -33,6 +34,7 @@ g2a_only=0
 g2b_only=0
 flow_only=0
 m3_only=0
+m4_only=0
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -41,6 +43,7 @@ while [[ $# -gt 0 ]]; do
 		--g2b-only) g2b_only=1; shift ;;
 		--flow-only) flow_only=1; shift ;;
 		--m3-only) m3_only=1; shift ;;
+		--m4-only) m4_only=1; shift ;;
 		-h|--help) usage; exit 0 ;;
 		*) echo "tests/godot_host.sh: unknown option: $1" >&2; exit 2 ;;
 	esac
@@ -50,11 +53,13 @@ run_g2a=1
 run_g2b=1
 run_flow=1
 run_m3=1
-if [[ $g2a_only -eq 1 || $g2b_only -eq 1 || $flow_only -eq 1 || $m3_only -eq 1 ]]; then
+run_m4=0
+if [[ $g2a_only -eq 1 || $g2b_only -eq 1 || $flow_only -eq 1 || $m3_only -eq 1 || $m4_only -eq 1 ]]; then
 	run_g2a=$g2a_only
 	run_g2b=$g2b_only
 	run_flow=$flow_only
 	run_m3=$m3_only
+	run_m4=$m4_only
 fi
 
 CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
@@ -91,7 +96,7 @@ if [[ $skip_build -eq 0 ]]; then
 	echo "==> Building Godot host library (zig build godot)"
 	zig build godot
 
-	if [[ $run_g2b -eq 1 || $run_flow -eq 1 || $run_m3 -eq 1 ]]; then
+	if [[ $run_g2b -eq 1 || $run_flow -eq 1 || $run_m3 -eq 1 || $run_m4 -eq 1 ]]; then
 		need_cli=0
 		if [[ ! -x "$W/bin/park" ]]; then
 			need_cli=1
@@ -112,7 +117,7 @@ if [[ $skip_build -eq 0 ]]; then
 			PARK_EXE="$W/bin/park" "$root/tools/models.sh" "$MODELS"
 		fi
 	fi
-elif [[ $run_g2b -eq 1 || $run_flow -eq 1 || $run_m3 -eq 1 ]]; then
+elif [[ $run_g2b -eq 1 || $run_flow -eq 1 || $run_m3 -eq 1 || $run_m4 -eq 1 ]]; then
 	if [[ ! -s "$SAVE" ]]; then
 		echo "tests/godot_host.sh: missing $SAVE (omit --skip-build)" >&2
 		exit 1
@@ -267,4 +272,23 @@ if [[ $run_m3 -eq 1 ]]; then
 	fi
 	assert_no_godot_errors "$WORK/m3.log" "M3_CHECK"
 	echo "M3_CHECK PASS (no errors or leaks)"
+fi
+
+if [[ $run_m4 -eq 1 ]]; then
+	echo "==> M4 check: 6-shot benchmark route (quick)"
+	if ! command -v xvfb-run >/dev/null 2>&1; then
+		echo "M4_BENCH FAIL: xvfb-run not found on PATH" >&2
+		exit 1
+	fi
+	env "${godot_env[@]}" \
+		"$root/tools/godot.sh" --xvfb --no-build --mute \
+		--save "$SAVE" --models "$MODELS" \
+		--profile "$WORK/m3-profile" --benchmark-quick -- --nohud 2>&1 | tee "$WORK/m4.log"
+
+	if ! grep -q "M4_BENCH_PASS" "$WORK/m4.log"; then
+		echo "M4_BENCH FAIL: 'M4_BENCH_PASS' not found in M4 log" >&2
+		exit 1
+	fi
+	assert_no_godot_errors "$WORK/m4.log" "M4_BENCH"
+	echo "M4_BENCH PASS (no errors or leaks)"
 fi

@@ -56,10 +56,12 @@ const FLAG_NO_SHADOW := 8
 const FLAG_CUTOUT := 16
 const FLAG_HAS_ALBEDO := 32
 const ShaderWarmLib = preload("res://scripts/shader_warm.gd")
+const BenchmarkLib = preload("res://scripts/benchmark.gd")
 const OMNI_LIGHT_SLOTS := 7
 
 var host: Object
 var shader_warm = ShaderWarmLib.new()
+var route_bench = null
 var was_at_title := true
 var args := {}
 var cam: Camera3D
@@ -271,7 +273,11 @@ func _ready() -> void:
 			host.set_view(PackedFloat32Array([float(parts_cam[0]), float(parts_cam[1]), float(parts_cam[2]), float(parts_cam[3]), float(parts_cam[4]), float(parts_cam[5]), fv, lt]))
 	elif args.has("light_time"):
 		host.set_light_time(float(args.light_time))
-	if args.has("benchmark"):
+	if args.has("benchmark_quick") or (args.has("benchmark") and (String(args.benchmark) in ["all", "current", "0", "1", "2", "3"] and not args.has("camera"))):
+		route_bench = BenchmarkLib.new()
+		var b_arg := String(args.get("benchmark", "1"))
+		route_bench.setup(self, b_arg, args.has("benchmark_quick"))
+	elif args.has("benchmark"):
 		bench_warmup = float(args.get("warmup", "2.0"))
 		if DisplayServer.get_name() != "headless":
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -383,6 +389,7 @@ func _exit_tree() -> void:
 	inst_tex = null
 	bones_tex = null
 	shader_warm = null
+	route_bench = null
 	if fixed_vp != null and is_instance_valid(fixed_vp):
 		if fixed_vp.get_parent() != null:
 			fixed_vp.get_parent().remove_child(fixed_vp)
@@ -423,6 +430,9 @@ func _process(delta: float) -> void:
 	if host == null or args.has("shots") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check") or args.has("m3_check") or args.has("rendercount"):
 		return
 	_step(delta)
+	if route_bench != null:
+		route_bench.step()
+		return
 	if args.has("benchmark"):
 		var now_us := Time.get_ticks_usec()
 		var wall := (now_us - bench_last_us) / 1000000.0 if bench_last_us > 0 else delta
