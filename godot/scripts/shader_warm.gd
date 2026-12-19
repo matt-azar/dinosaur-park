@@ -22,7 +22,7 @@ var _dummy_inst: ImageTexture
 var _dummy_bones: ImageTexture
 var _dummy_far: ImageTexture
 var _speck_mesh: QuadMesh
-var _speck_mats: Array[ShaderMaterial] = []
+var _speck_mats: Array[Dictionary] = []
 
 
 func is_done() -> bool:
@@ -106,7 +106,12 @@ func _ensure_dummy_resources(host_node: Node) -> void:
 	_dummy_far = ImageTexture.create_from_image(fimg)
 
 	_speck_mats.clear()
-	for sh: Shader in [host_node.model_shader, host_node.cutout_shader, host_node.glass_shader]:
+	for entry: Dictionary in [
+		{"shader": host_node.model_shader, "shadow": true},
+		{"shader": host_node.cutout_shader, "shadow": true},
+		{"shader": host_node.glass_shader, "shadow": false},
+	]:
+		var sh: Shader = entry.shader
 		if sh == null:
 			continue
 		var m := ShaderMaterial.new()
@@ -119,12 +124,12 @@ func _ensure_dummy_resources(host_node: Node) -> void:
 		m.set_shader_parameter("surface_tex", host_node.surface_tex)
 		m.set_shader_parameter("scale_tex", host_node.scale_tex)
 		m.set_shader_parameter("scale_normal", host_node.scale_normal_tex)
-		_speck_mats.append(m)
+		_speck_mats.append({"mat": m, "shadow": bool(entry.shadow)})
 
 	if host_node.far_tree_shader != null and host_node.far_tree_mat != null:
 		var fm: ShaderMaterial = host_node.far_tree_mat.duplicate()
 		fm.set_shader_parameter("far_tree_tex", _dummy_far)
-		_speck_mats.append(fm)
+		_speck_mats.append({"mat": fm, "shadow": false})
 
 
 func _spawn_specks(host_node: Node) -> void:
@@ -134,17 +139,22 @@ func _spawn_specks(host_node: Node) -> void:
 	if cam == null or parent == null:
 		return
 	_ensure_dummy_resources(host_node)
-	var mats: Array[Material] = []
-	for m: Material in [host_node.ground_mat, host_node.cover_mat, host_node.water_mat]:
-		if m != null:
-			mats.append(m)
-	for m: ShaderMaterial in _speck_mats:
-		mats.append(m)
-	for m: Material in mats:
+	var entries: Array[Dictionary] = []
+	if host_node.ground_mat != null:
+		entries.append({"mat": host_node.ground_mat, "shadow": true})
+	if host_node.cover_mat != null:
+		entries.append({"mat": host_node.cover_mat, "shadow": false})
+	if host_node.water_mat != null:
+		entries.append({"mat": host_node.water_mat, "shadow": false})
+	if host_node.overlay_mat != null:
+		entries.append({"mat": host_node.overlay_mat, "shadow": false})
+	for e: Dictionary in _speck_mats:
+		entries.append(e)
+	for e: Dictionary in entries:
 		var s := MeshInstance3D.new()
 		s.mesh = _speck_mesh
-		s.material_override = m
-		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		s.material_override = e.mat
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(e.shadow) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		s.extra_cull_margin = 16000.0
 		parent.add_child(s)
 		_specks.append(s)
@@ -206,10 +216,13 @@ func step(host_node: Node) -> bool:
 			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		return true
 	if _frame == 2:
-		# Frame 2: restore active shadow mode and chunk visibility while keeping
-		# specks drawn for one more frame so every shader compiles active mode too.
+		# Frame 2: restore active shadow mode while keeping specks drawn for one
+		# more frame. host.gd recomputes chunk/far_tree/overlay visibility each
+		# frame before step(), so drop saved booleans instead of overwriting it.
 		host_node._apply_shadows(host_node.shadow_level, host_node.shadow_walking)
-		_restore_saved(host_node)
+		_saved_cover.clear()
+		_saved_water.clear()
+		_has_saved = false
 		_place_specks(host_node)
 		return true
 	# Frame 3: remove warm-up specks and finish.

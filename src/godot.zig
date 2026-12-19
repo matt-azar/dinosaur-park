@@ -507,9 +507,11 @@ fn syncPolicyAndMeta() void {
         (shot.fov orelse scene.orbit.vertical_fov)
     else
         scene.orbit.vertical_fov;
-    const focus: [3]f32 = if (scene.capture) |shot|
-        (if (shot.camera) |cam| .{ cam[0], cam[1], cam[2] } else scene.orbit.target)
-    else if (isWalking())
+    const shot_cam: ?[3]f32 = if (scene.capture) |shot|
+        (if (shot.camera) |cam| .{ cam[0], cam[1], cam[2] } else null)
+    else
+        null;
+    const focus: [3]f32 = shot_cam orelse if (isWalking())
         .{ @floatCast(scene.world.owner.x), 0.0, @floatCast(scene.world.owner.z) }
     else
         scene.orbit.target;
@@ -1388,8 +1390,10 @@ const ParkHost = struct {
             scene.world.owner.z = z;
             scene.world.owner.yaw = yaw;
             scene.world.owner.pitch = pitch;
+            scene.world.owner.sync();
         } else {
             scene.world.owner.mode = .map;
+            scene.walk = .{};
             scene.orbit.target = .{ @floatCast(x), @floatCast(y), @floatCast(z) };
             scene.orbit.yaw = @floatCast(yaw);
             scene.orbit.pitch = @floatCast(pitch);

@@ -39,6 +39,7 @@ varying vec3 cover;
 varying vec4 land;
 varying flat float kind;
 varying float worn;
+varying flat float clutter_drop;
 
 float clock_seconds(float t) {
 	return seconds >= 0.0 ? seconds : t;
@@ -52,6 +53,7 @@ void vertex() {
 	cover = vec3(0.0);
 	land = vec4(0.0);
 	worn = 0.0;
+	clutter_drop = 0.0;
 	if (color.a <= -16.0) {
 		// terrain.curveTag: route and meadow corner weights in one cell.
 		kind = -color.a;
@@ -82,7 +84,7 @@ void vertex() {
 		float dist_m = distance(CAMERA_POSITION_WORLD, VERTEX);
 		float seed_h = fract(sin(dot(floor(VERTEX.xz * 4.0), vec2(127.1, 311.7))) * 43758.5453);
 		if (clutter_share <= 0.0 || seed_h > clutter_share || dist_m > clutter_dist) {
-			world.y = -500.0;
+			clutter_drop = 1.0;
 		} else {
 			// Blades and stones sink into the meadow at the clutter distance.
 			float fade = smoothstep(0.68 * blade_limit, blade_limit, dist_m);
@@ -703,8 +705,8 @@ vec3 ground031(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, float
 }
 
 void fragment() {
-	if (kind == -6.0) {
-		// Title backdrop at infinity: let env.background_color show through.
+	if (kind == -6.0 || clutter_drop > 0.5) {
+		// Title backdrop at infinity, or clutter culled cleanly per triangle without spikes.
 		discard;
 	}
 	vec3 n = dot(wnrm, wnrm) > 0.001 ? normalize(wnrm) : vec3(0.0, 1.0, 0.0);

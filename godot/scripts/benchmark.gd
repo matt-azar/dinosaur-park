@@ -116,7 +116,7 @@ func _aim_walk(meters: float) -> void:
 		ahead = _along(meters + 8.0)
 	if Vector2(ahead.x - at.x, ahead.z - at.z).length() < 0.5:
 		ahead = at + (_route[_route.size() - 1] - _route[0]).normalized()
-	var yaw := atan2(at.x - ahead.x, at.z - ahead.z)
+	var yaw := atan2(ahead.x - at.x, ahead.z - at.z)
 	host.benchmark_aim(1, at.x, at.y, at.z, yaw, 0.0, 0.0)
 
 
@@ -132,10 +132,7 @@ func _next_pass() -> void:
 	_warm = warm_up_s
 	_prewalk = 0.0
 	_last_us = 0
-	if _pass == 0 and not _prewalked:
-		_aim(0, 0.0)
-	else:
-		_aim(0, 0.0)
+	_aim(0, 0.0)
 	print("BENCHMARK pass %d of %d: %s" % [_pass + 1, presets.size(), PRESET_NAMES[q]])
 
 

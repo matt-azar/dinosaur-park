@@ -210,9 +210,9 @@ func _ready() -> void:
 	if args.has("starter"):
 		config += "starter=%s\n" % String(args.starter)
 	if args.has("preset"):
-		config += "quality=%d\n" % int(args.preset)
+		config += "quality=%d\n" % _parse_preset(String(args.preset))
 	elif args.has("quality"):
-		config += "quality=%d\n" % int(args.quality)
+		config += "quality=%d\n" % _parse_preset(String(args.quality))
 	if host.boot(config.to_utf8_buffer()) != 0:
 		_quit("The park did not open: " + host.error_text().get_string_from_utf8())
 		return
@@ -239,7 +239,7 @@ func _ready() -> void:
 	scene_root.add_child(world_overlay)
 	hud_layer = CanvasLayer.new()
 	hud_layer.layer = 10
-	hud_layer.visible = not args.has("shots") or args.has("hud")
+	hud_layer.visible = not args.has("nohud") and (not args.has("shots") or args.has("hud"))
 	scene_root.add_child(hud_layer)
 	hud_node = MeshInstance2D.new()
 	hud_mat = ShaderMaterial.new()
@@ -297,6 +297,20 @@ func _ready() -> void:
 		_rendercount.call_deferred()
 	elif args.has("shots"):
 		_shots.call_deferred()
+
+
+func _parse_preset(value: String) -> int:
+	match value.to_lower():
+		"low", "0":
+			return 0
+		"medium", "1":
+			return 1
+		"high", "2":
+			return 2
+		"ultra", "3":
+			return 3
+		_:
+			return clampi(int(value), 0, 3)
 
 
 func _parse(list: PackedStringArray) -> Dictionary:
