@@ -1,44 +1,88 @@
 # 0.5.0 M2: Godot host foundation
 
-Status: open
+Status: done
 
-Stage M2 of the [0.5.0 plan](godot-return.md). Implements the remaining Godot host calls and flows so the entire Zig game runs through Godot (`godot/`, GL Compatibility) on `dev` without touching `item-142`'s claimed paths (`src/world/`, `src/game/`, `src/presentation/`, `src/ui/`, `src/saves/`, `src/tests/`, `src/kernels/`, `src/view.zig`, `src/web/`, `src/web.zig`).
-
-## Goals
-
-- Wire all remaining host calls: HUD and management windows, 3D world overlays (cursors, walk marker, rain, tracks, dust, seabirds, litter, rooms, camp items), minimap, pasture texture, `AudioStreamGenerator` audio output, pointer capture/input edge cases, clipboard, file dialogs, `SDL_TimeToDateTime` (local UTC offset), and `SDL_OpenURL`.
-- Implement full lifecycle: title screen (wordmark, rotating exhibit dinosaur on studio floor, buttons), staged loading screen, new park, play, save, load, Continue, quit, and clean RID/session shutdown.
-- Fix minor M1 review notes in `tools/godot.sh` (`--xvfb`/`--headless` unsetting pre-set PRIME vars, missing-argument handling under `set -u`).
-
-## Gates
-
-- **G2a:** The key comparison run through the Godot host (`tools/godot.sh --headless --mute --inputdiff`, all 23 states, 1,380 cases) matches `.zig-cache/inputdiff/zig.tsv` from `zig build test-inputdiff` exactly (`diff -u` empty).
-- **G2b:** Deterministic scripted sessions (`--check` and `--window-test`) produce identical 64-hex SHA-256 `Simulation.digest` checkpoint hashes in both the SDL viewer (`./play`) and the Godot host (`tools/godot.sh`).
-- **Flow check:** Title -> New park (seed 12345, size 128) -> play/HUD/audio -> Quick Save -> Title -> Continue (matching digest) -> Quit, with zero Godot errors, warnings, or leaked RIDs.
-- **Suite:** `zig build test-core`, `zig build test`, `tests/run_all.sh -q`, `./play --check`, and `tools/web.sh build` pass.
+Stage M2 of the [0.5.0 plan](godot-return.md). Implements all remaining Godot host calls and lifecycle flows so the full Zig game runs through Godot (`godot/`, GL Compatibility) on `dev` without touching `item-142`'s claimed paths (`src/world/`, `src/game/`, `src/presentation/`, `src/ui/`, `src/saves/`, `src/tests/`, `src/kernels/`, `src/view.zig`, `src/web/`, `src/web.zig`).
 
 ## Done
 
-(pending)
+- `e947c3b2` Claimed `item-154`, closed `docs/handoffs/godot-trial.md`, opened this handoff.
+- `99876e62` **Core M2 host foundation** (built across 4 disjoint parallel subagents):
+  - `src/godot/gpu.zig`: packed UI + office atlas (`2048 × font.texture_height` RGBA8), live minimap (`image_data.detail` RGBA8), RG8 pasture texture (`pasture_scale`), immediate `releaseForShutdown()` cleanup.
+  - `src/godot/inputdiff.zig`: runtime mirror of `src/integration/input_diff_test.zig` using `std.heap.smp_allocator` and runtime `std.Io` (zero `std.testing` imports).
+  - `src/godot.zig`: empty-`save` Title Screen boot, staged loading plate (`immediate == 0`), exit-save retry mirroring `Scene.saveOnExit`, `shutdown()` cleanup, 500 ms FPS/submission sampling, real `SDL_TimeToDateTime` (Gregorian conversion with Godot's local UTC offset), real `SDL_OpenURL` (`file://`/`https://`/`http://` queued to `OS.shell_open`), clipboard, file dialog (`drop_file`), focus tracking, `AudioStreamGenerator` stereo `PackedVector2Array` pull, HUD/overlay/atlas/minimap/pasture getters, G2a/G2b/UI-hit helpers, and `camera()` expanded to 62 floats (`[60]` `at_title`/loading, `[61]` `pasture_scale`).
+  - `godot/shaders/zig_hud.gdshader`: unshaded `canvas_item` shader with `blend_premul_alpha`, UV-encoded mode (`UV.x < -1.0` solid/shade, `[0, 1]` premultiplied art/minimap, `UV.x >= 1.5` text glyph with `-0.38` mip bias and edge sharpening).
+  - `godot/shaders/zig_world_overlay.gdshader`: 3D dynamic overlay shader (`rain`, `tracks`, `dust`, cursors, walk marker, measure tubes, seabirds, litter, rooms, camp items).
+  - `godot/shaders/zig_ground.gdshader` & `common.gdshaderinc`: title stage markers (`-6.0` discard, `-7.0` studio floor fading into `rgb(10, 15, 13)`), RG8 pasture convention documented.
+  - `godot/project.godot`: renamed to `"Dinosaur Park"`.
+  - `godot/scripts/host.gd` & `godot/scripts/host_checks.gd`: `CanvasLayer` HUD + `MeshInstance3D` world overlay, `AudioStreamGenerator` (`44100 Hz`, `0.1 s` buffer), full `KEY_MAP` + `physical_keycode` fallback, text input, clipboard, `FileDialog`, per-frame mouse capture sync, title studio lighting (keeping `terrain` visible for the studio floor), released-mesh slot RID freeing, `noise_tex` bound on `overlay_mat`, and automated `--inputdiff` / `--session_check` / `--flow_check` runners.
+  - `tools/godot.sh` & `tests/godot_host.sh`: default Title Screen launch with `--showcase` wired, `--showcase`/`--headless`/`--mute`/`--inputdiff`/`--session-check`/`--flow-check`, missing-arg `need_arg()` check, PRIME env stripping on `--xvfb`/`--headless`, and automated M2 gate harness.
+- `f9d75ae4` **Gate fixes and unpacked overlay normals:**
+  - Switched `ParkHost.input` / `host.gd:_send` from `PackedFloat32Array` to **`PackedFloat64Array`** — fixed a latent M1 bug where IEEE-754 float32 (24-bit mantissa) truncated 32-bit SDL extended keycodes (`0x400000xx`: `F1`–`F8`, `Ctrl`, `CapsLock`, arrows, etc.).
+  - Matched `runWindowTestStep()` to `src/view.zig:3325-3331` and `Scene.key` (`nextAnimal`, `pause + step`, `setSpeed(4)`, `overview`).
+  - Added `world_overlay_normals4` (`ARRAY_CUSTOM1`) so Godot does not normalize track (`-10.0`, blood `normal.z > 1.5`) or dust (`-14.0`) UV/shape/age attributes.
+- `d49637cf` Guarded `dayPhase()` when `!scene.active` (title screen before a park opens), synced `frame.cover_start`/`water_start`/`total` immediately in `uploadStatic()` (preventing stale previous-park ranges on return to title), guarded empty terrain slices in `host.gd`, and added `--capture_dir` / `--staged_loading` / `"key"` capture hooks.
+- `ac2450c1` Stopped `AudioStreamPlayer` and cleared `stream` in `host.gd:_exit_tree()`, eliminating the `1 ObjectDB instance was leaked at exit` warning on real-GPU runs with audio enabled.
 
 ## Measured
 
-(pending)
+- **G2a (Input diff parity):** `G2A PASS (1380 cases, exact match)` — `diff -u .zig-cache/inputdiff/zig.tsv godot-inputdiff.tsv` is empty across all 23 states and 59 keys through Godot's real `InputEventKey -> push_input -> _input -> ParkHost.input -> sdl.event -> Scene` pipeline.
+- **G2b (SDL vs Godot deterministic session checkpoint hashes, `showcase.save`):**
+  - `--check`: `65b037a48cd93181c773da95912e2814ad397999bdfac5c707e00dbe48f20852` (exact match).
+  - `--window-test`: `86918e041f16d39c4c9e13262b1e687769f4a39c4ad6caddb98dc1aef3c5293d` (exact match).
+- **Flow check (Title -> New park 128 -> Welcome -> 30 frames -> HUD/minimap -> Pause -> Quick Save -> Title -> Continue -> digest match -> Title -> Quit):**
+  - `xvfb-run` (`llvmpipe`, `1280×720`, muted, staged loading): `FLOW_CHECK PASS pre=403e8299… post=403e8299…`, zero errors/warnings/leaks.
+  - `dellpc` real GPU (`NVIDIA GeForce GTX 1660 Ti`, OpenGL 3.3.0 NVIDIA 620.85.02 Compatibility, **audio enabled**): `FLOW_CHECK PASS pre=2000331e… post=2000331e…`, zero errors, zero warnings, zero leaked RIDs or ObjectDB instances.
+- **Visual captures (`1280×720`, `llvmpipe`, zero errors/warnings/leaks):**
+  - `m2-title.png`: gold `DINOSAUR PARK` wordmark, museum buttons (`New park`, `Showcase park`, `Load park`, `Exercises`, `Missions`, `Settings`, `Credits`, `Quit`), studio-lit Ankylosaurus exhibit on dark floor.
+  - `m2-loading.png`: Triceratops & calf boot illustration, gold wordmark, animated footprint trail, `Opening the park` / `25%`, rounded TIP card.
+  - `m2-showcase-hud.png`: Showcase park at noon (`High`) with crisp top bar, left dock icons + `29` badge, Dave/Paula cards, build category bar, and live minimap with camera frustum cone (`zig_draws=166`, `godot_draws=275`, `primitives=3,842,546`).
+  - `m2-finances-window.png`: Finances (`F6`) management window with Fraunces serif title, tabs, summary cards, signed currency rows, rounded parchment sheet, and scrollbar over the active park (`zig_draws=166`, `godot_draws=275`, `primitives=3,843,256`).
+  - *(Also confirmed during testing: `F` opens the `Paths` flyout with all 5 crisp icons, fence warning toast, and 3D placement crosshair.)*
 
 ## Choices made
 
-- **2D HUD color precision:** Godot 2D `ArrayMesh` `ARRAY_COLOR` stores unorm RGBA8 `[0, 1]`. Overlay mode is carried in `ARRAY_TEX_UV` (`UV.x = -2.0` solid/shade with coverage in `COLOR.a`, `UV in [0, 1]` premultiplied atlas art, `UV.x >= 1.5` text glyphs) rather than packing `-1.0`/`2.0` into color channels.
-- **Runtime `inputdiff.zig`:** Mirrors `src/integration/input_diff_test.zig` using `std.heap.smp_allocator` and runtime `std.Io` so `zig build godot` does not depend on `std.testing`.
+- **2D HUD color precision:** Godot 2D `ArrayMesh` `ARRAY_COLOR` stores unorm RGBA8 `[0, 1]`. Mode is carried in `ARRAY_TEX_UV` (`UV.x = -2.0` solid/shade with coverage in `COLOR.a`, `[0, 1]` premultiplied atlas art, `UV.x >= 1.5` text glyphs with `-0.38` mip bias).
+- **Unpacked 3D overlay normals (`ARRAY_CUSTOM1`):** Preserves track UV/shape/blood-flag (`normal.z > 1.5`) and dust UV/age data without Godot normalizing `ARRAY_NORMAL`.
+- **Float64 input bridge:** `ParkHost.input` uses `PackedFloat64Array` so 32-bit SDL extended keycodes (`0x400000xx`) pass lossless.
+- **Runtime `inputdiff.zig`:** Mirrors `src/integration/input_diff_test.zig` using `std.heap.smp_allocator` and runtime `std.Io` so `zig build godot` has no `std.testing` dependency.
+- **Separate G2b Godot invocations:** `tests/godot_host.sh` runs `check` and `window` in two clean Godot processes matching `./play --check` and `./play --window-test`.
 
 ## Workarounds
 
-(none yet)
+- **`deinitModels()` in `src/godot.zig`:** `models.Library.deinit()` calls `sdl.SDL_WaitForGPUIdle` / `SDL_ReleaseGPU*`, which are absent from `src/web/sdl.zig` (currently claimed by `item-142`), and `FarPose.reset` is private in `models.zig`. `deinitModels()` frees all CPU resources and calls `gpu.releaseMesh` cleanly inside `src/godot.zig`. Can fold into `model_gpu.zig` / `src/web/sdl.zig` once `item-142` merges.
+- **Private `Scene` helpers mirrored:** `Scene.pinballRecord(false)` and `Scene.saveOnExit()` are private in `src/view.zig`, so their small bodies are mirrored inline in `src/godot.zig`.
 
 ## Tests
 
-(pending)
+- `zig fmt --check src/godot.zig src/godot/gpu.zig src/godot/inputdiff.zig`: PASS.
+- `zig build godot`: PASS.
+- `zig build test-core`: PASS.
+- `zig build test`: PASS (`9/9 steps succeeded; 1243/1243 tests passed`; `INPUTDIFF 1380 cases, 0 unexplained differences, 25 wording differences`).
+- `tests/godot_host.sh`:
+  - G2a: `G2A PASS (1380 cases, exact match)` (on `f9d75ae4`).
+  - G2b: `G2B PASS` (`check` `65b037a4…`, `window` `86918e04…`, exact match on `f9d75ae4`).
+  - Flow check: `FLOW_CHECK PASS` on both `xvfb` (`llvmpipe`, `d49637cf`) and `dellpc` GTX 1660 Ti with audio enabled (`ac2450c1`, zero errors, zero warnings, zero leaks).
+- `flock suite.lock tests/run_all.sh -q`: PASS (`ENGINE PASS`).
+- `./play --check "$U/trial/showcase.save" --models "$U/trial/models.dp" --mute`: PASS (`offscreen 800x450 tick=90241`).
+- `tools/web.sh build --output "$U/tmp/web-check-m2" --showcase "$U/trial/showcase.save" --jobs 2`: PASS (`DinosaurPark-web.zip`, 173M).
+- Unverified: `mjapc` Low run (waits for Matt per rule 5), macOS/Windows exports (M5), audible speaker listening test on `dellpc` (automated check verified stream init, frame pull, and leak-free shutdown).
+
+## How Matt tries it
+
+```sh
+# Launch full game at the Title Screen (HUD, audio, New park, Showcase, Continue, Load)
+./tools/godot.sh
+
+# Jump straight into the Showcase park at High noon
+./tools/godot.sh --showcase --quality high --noon
+
+# Re-run the M2 automated gates (G2a, G2b, flow check)
+./tests/godot_host.sh
+```
 
 ## Left
 
-- Execute parallel implementation across Zig bridge, shaders, launcher/harness, and Godot scripts.
-- Verify G2a, G2b, flow check, visual captures, real-GPU GTX 1660 Ti run, regression suite, independent architecture review, and push.
+- **M3:** Port 0.3.1's look across all material families (`surfaces.glsl` gate deck/garden beds, lagoon aqua glint, foliage crown translucency, shaded guest fill, effects/interiors/office) and move drawing policy (fixed draw ranges, far tree billboards, dinosaur screen-error LODs) to 0.3.1's.
+- **M4:** Presets/speed tuning and loading-screen shader warm-up (~31.4 s cold start).
+- **Follow-up after `item-142`:** Fold `deinitModels()` back into `model_gpu.zig` / `src/web/sdl.zig` and expose `saveOnExit` / `pinballRecord` if desired.
