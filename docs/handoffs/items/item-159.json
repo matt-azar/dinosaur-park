@@ -3,31 +3,18 @@
   "goal": "Cross-compile Linux/Linux-ARM/Windows/macOS GDExtensions, add packaged-asset auto-discovery, export_presets.cfg and tools/godot-desktop.sh, and verify Gate G5 with tests/godot_platforms.sh while keeping ./play and tools/web.sh intact.",
   "accept": "All 5 GDExtensions build and export dinopark_host_init; Linux/Windows/macOS zips <900 MB unpacked with no upload path; unpacked Linux zip passes --flow_check outside repo; save passes park verify and ./play --check; ./play --check and tools/web.sh build pass; independent architecture review approved.",
   "rank": 14,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/godot-platforms.md",
-  "mode": "manual",
-  "owner": "Antigravity@dellpc",
-  "paths": [
-    "godot/",
-    "src/godot.zig",
-    "src/godot/",
-    "tools/godot.sh",
-    "tools/godot-native.sh",
-    "tools/godot-desktop.sh",
-    "tests/godot_host.sh",
-    "tests/godot_platforms.sh",
-    "docs/handoffs/godot-platforms.md"
-  ],
   "risk": "architecture",
-  "next": "Run web.sh build, godot_host.sh, core/diff tests, and independent --risk architecture review",
   "checkpoint": {
-    "revision": "8aecc5b1390e3093d5b5b77a7a4a20cfa99c75f5",
-    "checks": "G5 ALL CHECKS PASSED: 5 compact-audio GDExtensions, Linux 368.7 MiB/Windows 403.1 MiB/macOS 500.7 MiB (<900 MB), unpacked Linux FLOW_CHECK PASS outside repo, save round-trip verified via park verify and park-view --check"
+    "revision": "61ffee6f602eb765be02965d15b4907d662e247a",
+    "checks": "G5 ALL CHECKS PASSED (5 compact-audio GDExtensions, Linux 368.7 MiB/Windows 403.1 MiB/macOS 500.7 MiB, unpacked Linux FLOW_CHECK PASS outside repo, .dps+park verify+park-view --check round trip); web.sh build, godot_host.sh, test_release.py, test-core/inputdiff/uidiff/paritydiff PASS; architecture review approved."
   },
   "review": {
     "by": "M5 Platform & Architecture Reviewer (f72b2289-1455-4723-9951-0b317e9d5b24)",
-    "summary": "Verdict: Approve at 66bba63b after resolving all 3 Medium findings (relative --out, vorbis.prepare() exit check, Mach-O LC_SYMTAB + Windows Export Table + audio/Xiph LICENSES.txt assertions) plus Low script safety polish.",
-    "revision": "66bba63be10350b11e4ce56aad816325cf4ff38c"
-  }
+    "summary": "Verdict: Approve at 66bba63b (code unchanged in docs-only 61ffee6f) after resolving all 3 Medium findings plus Low script safety polish.",
+    "revision": "61ffee6f602eb765be02965d15b4907d662e247a"
+  },
+  "completed_by": "Antigravity@dellpc"
 }
