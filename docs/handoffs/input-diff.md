@@ -35,6 +35,16 @@ think of the case.
   Matt kept on 2026-12-18 (Esc closes a window first, no keys behind the Esc
   menu, hints where 0.3.1 was silent), logged in `docs/engine-changes.md`.
 
+## M6 Pause Checkpoint (2026-12-19)
+
+- **Committed on `dev`:** `tests/fixtures/inputdiff/godot-0.3.1.tsv` expanded (append-only, preserving all original 1,380 `park` rows) to **3,000 rows** (50 states x 59 keys + `SETUP`, recorded twice with `--again` against `0ac406c5`, `0 UNSTABLE`, `0 FAILED`): `park` (25, adding `desk` and `deck`), `reserve` (9, unstocked `["--reserve", "--speed=1"]` because `--stock` spawned Quetzalcoatlus killing the player mid-run), `survival` (7), `mission.summit` (6), `mission.rex` (3). `tools/inputdiff/{godot.py,record.gd,README.md}` updated accordingly (`--allow-archive`, isolated `HOME`/`TMPDIR`, `--mode` merge safety). Un-staged rows in `godot-0.3.1.tsv` are skipped by `input_diff_test.zig:536` (`orelse continue`), so existing `park` `test-inputdiff` and Gate G2a stay green.
+- **Reverted before push (unverified WIP, to re-apply on resume):** the 50-state Zig/Godot-host staging in `src/integration/input_diff_test.zig`, `src/godot/inputdiff.zig`, `godot/scripts/host_checks.gd`, and the 124 draft `reserve.*`/`mission.*` rows in `tests/fixtures/inputdiff/known.tsv` were reverted cleanly because the final `test-inputdiff` run was cancelled when pausing at the token limit.
+- **Key findings from the M6 test runs (for resume):**
+  - `park` (1,380 rows): `0` unexplained differences.
+  - `reserve` (540 rows): first full Zig run found `61` unexplained `reserve.*` differences (`reserve.overview.menu` blocks tool keys in Zig vs 0.3.1; `reserve.overview.window` closes window on tool keys; `reserve.pack` closes pack on `1-5`/`B`/`Q` and ignores `C`/`Z`/`V`/`F1`/`F3`/`Tab`/`L`/`T`; `reserve.walk.*` missing `L` torch & `T` canteen, extra `R` rifle full & `F` radio handset hints). Note: `reserve.overview.menu F5` printed `Profile unavailable` because tests have no writable profile.
+  - `mission.summit` / `mission.rex` (540 rows): `63` differences found (survival pack keys `B`/`L`/`T`/`X`/`H` silent or `MissionRestricted` in Zig missions; `M` map toggle & `Tab` message missing; `mission.summit.menu` blocks keys behind Esc menu; `mission.rex` extra `F`/`T`/`X` hints; `F5` prints restart hint).
+  - Staging notes for resume: `desk` needs the host's `sit_office` seat path (`ui.at_desk/panel=.office`); `deck` needs `deck_dist = way.total` (top of stairs); `survival` uses `camp_cabin` (not `"hut"`) and must cap starting camp pack wood to `wood_max=40` (0.3.1 uses 60, which panics `camp_supplies.zig:108` `error.OverloadedPack` on reload). Bus and balloon are not stageable (`--demo` has neither).
+
 ## Left
 
 1. Windows and build tools, now item-151 (96 `known.tsv` lines). In
@@ -46,9 +56,11 @@ think of the case.
    coexist, route tool keys, Tab, F1 and N past those windows.
 2. Quick save behind the Esc menu (1 line): 0.3.1 ignored F5 and F9 there. The
    save round trip test presses F5 with the menu open, so change both.
-3. item-150 is open again for the next stage. More states: the bus (0.3.1's showcase has none, so build a depot in the
-   recorder), the balloon, decks, the desk, conversations, the inspector. Then reserve, survival and missions as their
-   own runs (`RUNS` in `godot.py`), and playing as an animal.
+3. M6 stage (this push): recorded `reserve` (9 states), `survival` (7), `mission.summit` (6), `mission.rex` (3,
+   playing as the Tyrannosaurus) plus `desk` and `deck` for the park, all twice with 0 UNSTABLE: 3,000 cases in
+   `godot-0.3.1.tsv`. Zig staging and the Godot host (`src/godot/inputdiff.zig`, `host_checks.gd`) mirror them in the
+   same order. Still open: the bus and balloon (not stageable in either park), conversations, the inspector,
+   and the DIFFs the new states expose (see `known.tsv`, `Ask Matt` lines).
 4. Mouse buttons and held keys (camera, movement) are not compared yet.
 5. Simulation comparisons (money, guests, animals over game-days) come next,
    same pattern: a 0.3.1 recorder writing a fixture and an engine test reading

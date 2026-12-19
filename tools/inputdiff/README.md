@@ -57,9 +57,31 @@ Add it to `STATES` or `KEYS` in `record.gd` and to `park_states` or `keys` in
 the Zig test, with the same name, then record that state. The fields each
 side reports are in `_snap` (GDScript) and `snap` (Zig): add a field to both.
 
+## Runs and states
+
+`RUNS` in `godot.py` is one 0.3.1 start per mode, `STATES` and friends in
+`record.gd` name the states of each. 3,000 recorded cases (50 states x 59 keys + SETUP):
+
+| run (`--mode`) | 0.3.1 flags | states | rows |
+| --- | --- | --- | --- |
+| `park` | `--demo` | 25 (23 + `desk`, `deck`) | 1,500 |
+| `reserve` | `--reserve` | 9 `reserve.*` | 540 |
+| `survival` | `--reserve --camp` | 7 `survival.*` (hut, fire, stocked pack) | 420 |
+| `mission_summit` | `--mission=summit` | 6 `mission.summit.*` | 360 |
+| `mission_rex` | `--mission=rex` | 3 `mission.rex.*` (view `animal`) | 180 |
+
+The reserve starts empty: a stocked island put a pack of Quetzalcoatlus on the
+player. Missions clear the summit's wildlife for the same reason. Not stageable:
+the bus (0.3.1's `--demo` has no route, the Zig park no bus) and the balloon (no
+balloon ride in either park), so they stay unrecorded. Add the state to
+`STATES`, `park_states` and `host_checks.gd` together, in the same order.
+
+`godot.py` needs an exported 0.3.1 tree without `.git` to take `--allow-archive`.
+Record with `TMPDIR=/tmp/...` to keep the scratch copy off `/home`.
+
 ## Next
 
-Reserve, survival and missions get their own runs in `RUNS` (`godot.py`) with
-their own state prefixes. Simulation comparisons (money, guests, animals over
-game-days) should follow the same pattern: a 0.3.1 recorder writing a fixture
-and an engine test reading it, comparing ranges rather than exact values.
+Simulation comparisons (money, guests, animals over game-days) should follow the
+same pattern: a 0.3.1 recorder writing a fixture and an engine test reading it,
+comparing ranges rather than exact values. Mouse buttons and held keys are not
+compared yet.

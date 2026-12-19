@@ -1,4 +1,124 @@
 # Godot 0.3.1 (0ac406c5) recorded by tools/inputdiff/godot.py. Columns: state, key, the fields the key changed (field=value, '-' for none), the message shown.
+deck	0	-	
+deck	1	-	
+deck	2	speed=2	
+deck	3	speed=4	
+deck	4	-	
+deck	5	-	
+deck	A	-	
+deck	Alt	-	
+deck	B	-	
+deck	Backspace	-	
+deck	C	-	
+deck	CapsLock	-	
+deck	Ctrl	-	
+deck	D	-	
+deck	Delete	-	
+deck	Down	-	
+deck	E	-	
+deck	Enter	-	
+deck	Equal	-	
+deck	Escape	window=menu speed=0	
+deck	F	-	
+deck	F1	ui=off	
+deck	F2	-	
+deck	F3	stats=on	
+deck	F4	-	
+deck	F5	-	Park saved.
+deck	F6	-	
+deck	F7	-	
+deck	F8	-	
+deck	G	-	
+deck	H	-	
+deck	Home	-	
+deck	I	-	
+deck	J	-	
+deck	K	-	
+deck	L	-	
+deck	Left	-	
+deck	M	map=off	
+deck	Minus	-	
+deck	N	window=advice	
+deck	O	-	
+deck	P	-	
+deck	PageDown	-	
+deck	PageUp	-	
+deck	Q	-	
+deck	R	-	
+deck	Right	-	
+deck	S	-	
+deck	SETUP	view=deck person=third window=none tool=- speed=1 map=on ui=on stats=off stance=stand	
+deck	Shift	-	
+deck	Space	-	
+deck	T	-	
+deck	Tab	view=overview person=- tool=select stance=-	
+deck	U	-	
+deck	Up	-	
+deck	V	person=first	
+deck	W	-	
+deck	X	-	
+deck	Y	-	
+deck	Z	-	
+desk	0	-	
+desk	1	-	
+desk	2	speed=2	
+desk	3	speed=4	
+desk	4	-	
+desk	5	-	
+desk	A	window=none	
+desk	Alt	-	
+desk	B	-	
+desk	Backspace	-	
+desk	C	-	
+desk	CapsLock	-	
+desk	Ctrl	-	
+desk	D	window=none	
+desk	Delete	-	
+desk	Down	window=none	
+desk	E	-	
+desk	Enter	-	
+desk	Equal	-	
+desk	Escape	window=menu speed=0	
+desk	F	-	
+desk	F1	ui=off	
+desk	F2	-	
+desk	F3	stats=on	
+desk	F4	-	
+desk	F5	-	Park saved.
+desk	F6	-	
+desk	F7	-	
+desk	F8	-	
+desk	G	-	
+desk	H	-	
+desk	Home	-	
+desk	I	-	
+desk	J	-	
+desk	K	-	
+desk	L	-	
+desk	Left	window=none	
+desk	M	map=off	
+desk	Minus	-	
+desk	N	window=advice	
+desk	O	-	
+desk	P	-	
+desk	PageDown	-	
+desk	PageUp	-	
+desk	Q	-	
+desk	R	-	
+desk	Right	window=none	
+desk	S	window=none	
+desk	SETUP	view=room person=third window=desk tool=- speed=1 map=on ui=on stats=off stance=stand	
+desk	Shift	-	
+desk	Space	-	
+desk	T	-	
+desk	Tab	view=overview person=- window=none tool=select stance=-	
+desk	U	-	
+desk	Up	window=none	
+desk	V	person=first	
+desk	W	window=none	
+desk	X	-	
+desk	Y	-	
+desk	Z	-	
 drive.maintenance	0	-	
 drive.maintenance	1	-	
 drive.maintenance	2	speed=2	
@@ -359,6 +479,546 @@ fly.ground	W	-
 fly.ground	X	-	
 fly.ground	Y	-	
 fly.ground	Z	-	
+mission.rex.first	0	-	
+mission.rex.first	1	-	
+mission.rex.first	2	-	
+mission.rex.first	3	-	
+mission.rex.first	4	-	
+mission.rex.first	5	-	
+mission.rex.first	A	-	
+mission.rex.first	Alt	-	
+mission.rex.first	B	-	
+mission.rex.first	Backspace	-	
+mission.rex.first	C	-	
+mission.rex.first	CapsLock	-	
+mission.rex.first	Ctrl	-	
+mission.rex.first	D	-	
+mission.rex.first	Delete	-	
+mission.rex.first	Down	-	
+mission.rex.first	E	-	
+mission.rex.first	Enter	-	
+mission.rex.first	Equal	-	
+mission.rex.first	Escape	window=menu speed=0	
+mission.rex.first	F	-	
+mission.rex.first	F1	ui=off	
+mission.rex.first	F2	-	
+mission.rex.first	F3	stats=on	
+mission.rex.first	F4	-	
+mission.rex.first	F5	-	A mission cannot be saved.
+mission.rex.first	F6	-	
+mission.rex.first	F7	-	
+mission.rex.first	F8	-	
+mission.rex.first	G	-	
+mission.rex.first	H	-	
+mission.rex.first	Home	-	
+mission.rex.first	I	-	
+mission.rex.first	J	-	
+mission.rex.first	K	-	
+mission.rex.first	L	-	
+mission.rex.first	Left	-	
+mission.rex.first	M	map=off	
+mission.rex.first	Minus	-	
+mission.rex.first	N	-	
+mission.rex.first	O	-	
+mission.rex.first	P	-	
+mission.rex.first	PageDown	-	
+mission.rex.first	PageUp	-	
+mission.rex.first	Q	-	
+mission.rex.first	R	-	
+mission.rex.first	Right	-	
+mission.rex.first	S	-	
+mission.rex.first	SETUP	view=animal person=first window=none tool=- speed=1 map=on ui=on stats=off stance=-	
+mission.rex.first	Shift	-	
+mission.rex.first	Space	-	
+mission.rex.first	T	-	
+mission.rex.first	Tab	-	
+mission.rex.first	U	-	
+mission.rex.first	Up	-	
+mission.rex.first	V	person=third	
+mission.rex.first	W	-	
+mission.rex.first	X	-	
+mission.rex.first	Y	-	
+mission.rex.first	Z	-	
+mission.rex.menu	0	-	
+mission.rex.menu	1	-	
+mission.rex.menu	2	-	
+mission.rex.menu	3	-	
+mission.rex.menu	4	-	
+mission.rex.menu	5	-	
+mission.rex.menu	A	-	
+mission.rex.menu	Alt	-	
+mission.rex.menu	B	-	
+mission.rex.menu	Backspace	-	
+mission.rex.menu	C	-	
+mission.rex.menu	CapsLock	-	
+mission.rex.menu	Ctrl	-	
+mission.rex.menu	D	-	
+mission.rex.menu	Delete	-	
+mission.rex.menu	Down	-	
+mission.rex.menu	E	-	
+mission.rex.menu	Enter	-	
+mission.rex.menu	Equal	-	
+mission.rex.menu	Escape	window=none speed=1	
+mission.rex.menu	F	-	
+mission.rex.menu	F1	-	
+mission.rex.menu	F2	-	
+mission.rex.menu	F3	-	
+mission.rex.menu	F4	-	
+mission.rex.menu	F5	-	
+mission.rex.menu	F6	-	
+mission.rex.menu	F7	-	
+mission.rex.menu	F8	-	
+mission.rex.menu	G	-	
+mission.rex.menu	H	-	
+mission.rex.menu	Home	-	
+mission.rex.menu	I	-	
+mission.rex.menu	J	-	
+mission.rex.menu	K	-	
+mission.rex.menu	L	-	
+mission.rex.menu	Left	-	
+mission.rex.menu	M	-	
+mission.rex.menu	Minus	-	
+mission.rex.menu	N	-	
+mission.rex.menu	O	-	
+mission.rex.menu	P	-	
+mission.rex.menu	PageDown	-	
+mission.rex.menu	PageUp	-	
+mission.rex.menu	Q	-	
+mission.rex.menu	R	-	
+mission.rex.menu	Right	-	
+mission.rex.menu	S	-	
+mission.rex.menu	SETUP	view=animal person=third window=menu tool=- speed=0 map=on ui=on stats=off stance=-	
+mission.rex.menu	Shift	-	
+mission.rex.menu	Space	-	
+mission.rex.menu	T	-	
+mission.rex.menu	Tab	-	
+mission.rex.menu	U	-	
+mission.rex.menu	Up	-	
+mission.rex.menu	V	-	
+mission.rex.menu	W	-	
+mission.rex.menu	X	-	
+mission.rex.menu	Y	-	
+mission.rex.menu	Z	-	
+mission.rex.third	0	-	
+mission.rex.third	1	-	
+mission.rex.third	2	-	
+mission.rex.third	3	-	
+mission.rex.third	4	-	
+mission.rex.third	5	-	
+mission.rex.third	A	-	
+mission.rex.third	Alt	-	
+mission.rex.third	B	-	
+mission.rex.third	Backspace	-	
+mission.rex.third	C	-	
+mission.rex.third	CapsLock	-	
+mission.rex.third	Ctrl	-	
+mission.rex.third	D	-	
+mission.rex.third	Delete	-	
+mission.rex.third	Down	-	
+mission.rex.third	E	-	
+mission.rex.third	Enter	-	
+mission.rex.third	Equal	-	
+mission.rex.third	Escape	window=menu speed=0	
+mission.rex.third	F	-	
+mission.rex.third	F1	ui=off	
+mission.rex.third	F2	-	
+mission.rex.third	F3	stats=on	
+mission.rex.third	F4	-	
+mission.rex.third	F5	-	A mission cannot be saved.
+mission.rex.third	F6	-	
+mission.rex.third	F7	-	
+mission.rex.third	F8	-	
+mission.rex.third	G	-	
+mission.rex.third	H	-	
+mission.rex.third	Home	-	
+mission.rex.third	I	-	
+mission.rex.third	J	-	
+mission.rex.third	K	-	
+mission.rex.third	L	-	
+mission.rex.third	Left	-	
+mission.rex.third	M	map=off	
+mission.rex.third	Minus	-	
+mission.rex.third	N	-	
+mission.rex.third	O	-	
+mission.rex.third	P	-	
+mission.rex.third	PageDown	-	
+mission.rex.third	PageUp	-	
+mission.rex.third	Q	-	
+mission.rex.third	R	-	
+mission.rex.third	Right	-	
+mission.rex.third	S	-	
+mission.rex.third	SETUP	view=animal person=third window=none tool=- speed=1 map=on ui=on stats=off stance=-	
+mission.rex.third	Shift	-	
+mission.rex.third	Space	-	
+mission.rex.third	T	-	
+mission.rex.third	Tab	-	
+mission.rex.third	U	-	
+mission.rex.third	Up	-	
+mission.rex.third	V	person=first	
+mission.rex.third	W	-	
+mission.rex.third	X	-	
+mission.rex.third	Y	-	
+mission.rex.third	Z	-	
+mission.summit.menu	0	-	
+mission.summit.menu	1	-	
+mission.summit.menu	2	-	
+mission.summit.menu	3	-	
+mission.summit.menu	4	-	
+mission.summit.menu	5	-	
+mission.summit.menu	A	-	
+mission.summit.menu	Alt	-	
+mission.summit.menu	B	-	Not tired enough to sleep.
+mission.summit.menu	Backspace	-	
+mission.summit.menu	C	stance=crouch	
+mission.summit.menu	CapsLock	-	
+mission.summit.menu	Ctrl	-	
+mission.summit.menu	D	-	
+mission.summit.menu	Delete	-	
+mission.summit.menu	Down	-	
+mission.summit.menu	E	-	
+mission.summit.menu	Enter	-	
+mission.summit.menu	Equal	-	
+mission.summit.menu	Escape	window=none speed=1	
+mission.summit.menu	F	-	
+mission.summit.menu	F1	-	
+mission.summit.menu	F2	-	
+mission.summit.menu	F3	-	
+mission.summit.menu	F4	-	
+mission.summit.menu	F5	-	
+mission.summit.menu	F6	-	
+mission.summit.menu	F7	-	
+mission.summit.menu	F8	-	
+mission.summit.menu	G	-	
+mission.summit.menu	H	-	Nothing to bandage.
+mission.summit.menu	Home	-	
+mission.summit.menu	I	-	
+mission.summit.menu	J	-	
+mission.summit.menu	K	-	
+mission.summit.menu	L	-	Torch on. Animals see it.
+mission.summit.menu	Left	-	
+mission.summit.menu	M	-	
+mission.summit.menu	Minus	-	
+mission.summit.menu	N	-	
+mission.summit.menu	O	-	
+mission.summit.menu	P	-	
+mission.summit.menu	PageDown	-	
+mission.summit.menu	PageUp	-	
+mission.summit.menu	Q	-	
+mission.summit.menu	R	-	
+mission.summit.menu	Right	-	
+mission.summit.menu	S	-	
+mission.summit.menu	SETUP	view=foot person=third window=menu tool=- speed=0 map=on ui=on stats=off stance=stand	
+mission.summit.menu	Shift	-	
+mission.summit.menu	Space	-	
+mission.summit.menu	T	-	Not thirsty.
+mission.summit.menu	Tab	-	
+mission.summit.menu	U	-	
+mission.summit.menu	Up	-	
+mission.summit.menu	V	-	
+mission.summit.menu	W	-	
+mission.summit.menu	X	-	Nothing to eat.
+mission.summit.menu	Y	-	
+mission.summit.menu	Z	stance=prone	
+mission.summit.pack	0	-	
+mission.summit.pack	1	-	
+mission.summit.pack	2	-	
+mission.summit.pack	3	-	
+mission.summit.pack	4	-	
+mission.summit.pack	5	-	
+mission.summit.pack	A	-	
+mission.summit.pack	Alt	-	
+mission.summit.pack	B	-	Not tired enough to sleep.
+mission.summit.pack	Backspace	-	
+mission.summit.pack	C	stance=crouch	
+mission.summit.pack	CapsLock	-	
+mission.summit.pack	Ctrl	-	
+mission.summit.pack	D	-	
+mission.summit.pack	Delete	-	
+mission.summit.pack	Down	-	
+mission.summit.pack	E	window=none	
+mission.summit.pack	Enter	-	
+mission.summit.pack	Equal	-	
+mission.summit.pack	Escape	window=menu speed=0	
+mission.summit.pack	F	-	
+mission.summit.pack	F1	ui=off	
+mission.summit.pack	F2	-	
+mission.summit.pack	F3	stats=on	
+mission.summit.pack	F4	-	
+mission.summit.pack	F5	-	A mission cannot be saved.
+mission.summit.pack	F6	-	
+mission.summit.pack	F7	-	
+mission.summit.pack	F8	-	
+mission.summit.pack	G	-	
+mission.summit.pack	H	-	Nothing to bandage.
+mission.summit.pack	Home	-	
+mission.summit.pack	I	window=none	
+mission.summit.pack	J	-	
+mission.summit.pack	K	-	
+mission.summit.pack	L	-	Torch on. Animals see it.
+mission.summit.pack	Left	-	
+mission.summit.pack	M	map=off	
+mission.summit.pack	Minus	-	
+mission.summit.pack	N	-	
+mission.summit.pack	O	-	
+mission.summit.pack	P	-	
+mission.summit.pack	PageDown	-	
+mission.summit.pack	PageUp	-	
+mission.summit.pack	Q	-	
+mission.summit.pack	R	-	
+mission.summit.pack	Right	-	
+mission.summit.pack	S	-	
+mission.summit.pack	SETUP	view=foot person=third window=inventory tool=- speed=1 map=on ui=on stats=off stance=stand	
+mission.summit.pack	Shift	-	
+mission.summit.pack	Space	-	
+mission.summit.pack	T	-	Drank from the canteen. 1 sip left.
+mission.summit.pack	Tab	-	No park view in a mission. Reach the flag.
+mission.summit.pack	U	-	
+mission.summit.pack	Up	-	
+mission.summit.pack	V	person=first	
+mission.summit.pack	W	-	
+mission.summit.pack	X	-	Nothing to eat.
+mission.summit.pack	Y	-	
+mission.summit.pack	Z	stance=prone	
+mission.summit.walk.crouch	0	-	
+mission.summit.walk.crouch	1	-	
+mission.summit.walk.crouch	2	-	
+mission.summit.walk.crouch	3	-	
+mission.summit.walk.crouch	4	-	
+mission.summit.walk.crouch	5	-	
+mission.summit.walk.crouch	A	-	
+mission.summit.walk.crouch	Alt	-	
+mission.summit.walk.crouch	B	-	Not tired enough to sleep.
+mission.summit.walk.crouch	Backspace	-	
+mission.summit.walk.crouch	C	stance=stand	
+mission.summit.walk.crouch	CapsLock	stance=stand	
+mission.summit.walk.crouch	Ctrl	stance=stand	
+mission.summit.walk.crouch	D	-	
+mission.summit.walk.crouch	Delete	-	
+mission.summit.walk.crouch	Down	-	
+mission.summit.walk.crouch	E	window=inventory	
+mission.summit.walk.crouch	Enter	-	
+mission.summit.walk.crouch	Equal	-	
+mission.summit.walk.crouch	Escape	window=menu speed=0	
+mission.summit.walk.crouch	F	-	
+mission.summit.walk.crouch	F1	ui=off	
+mission.summit.walk.crouch	F2	-	
+mission.summit.walk.crouch	F3	stats=on	
+mission.summit.walk.crouch	F4	-	
+mission.summit.walk.crouch	F5	-	A mission cannot be saved.
+mission.summit.walk.crouch	F6	-	
+mission.summit.walk.crouch	F7	-	
+mission.summit.walk.crouch	F8	-	
+mission.summit.walk.crouch	G	-	
+mission.summit.walk.crouch	H	-	Nothing to bandage.
+mission.summit.walk.crouch	Home	-	
+mission.summit.walk.crouch	I	window=inventory	
+mission.summit.walk.crouch	J	-	
+mission.summit.walk.crouch	K	-	
+mission.summit.walk.crouch	L	-	Torch on. Animals see it.
+mission.summit.walk.crouch	Left	-	
+mission.summit.walk.crouch	M	map=off	
+mission.summit.walk.crouch	Minus	-	
+mission.summit.walk.crouch	N	-	
+mission.summit.walk.crouch	O	-	
+mission.summit.walk.crouch	P	-	
+mission.summit.walk.crouch	PageDown	-	
+mission.summit.walk.crouch	PageUp	-	
+mission.summit.walk.crouch	Q	-	
+mission.summit.walk.crouch	R	-	
+mission.summit.walk.crouch	Right	-	
+mission.summit.walk.crouch	S	-	
+mission.summit.walk.crouch	SETUP	view=foot person=third window=none tool=- speed=1 map=on ui=on stats=off stance=crouch	
+mission.summit.walk.crouch	Shift	-	
+mission.summit.walk.crouch	Space	stance=stand	
+mission.summit.walk.crouch	T	-	Drank from the canteen. 2 sips left.
+mission.summit.walk.crouch	Tab	-	No park view in a mission. Reach the flag.
+mission.summit.walk.crouch	U	-	
+mission.summit.walk.crouch	Up	-	
+mission.summit.walk.crouch	V	person=first	
+mission.summit.walk.crouch	W	-	
+mission.summit.walk.crouch	X	-	Nothing to eat.
+mission.summit.walk.crouch	Y	-	
+mission.summit.walk.crouch	Z	stance=prone	
+mission.summit.walk.first	0	-	
+mission.summit.walk.first	1	-	
+mission.summit.walk.first	2	-	
+mission.summit.walk.first	3	-	
+mission.summit.walk.first	4	-	
+mission.summit.walk.first	5	-	
+mission.summit.walk.first	A	-	
+mission.summit.walk.first	Alt	-	
+mission.summit.walk.first	B	-	Not tired enough to sleep.
+mission.summit.walk.first	Backspace	-	
+mission.summit.walk.first	C	stance=crouch	
+mission.summit.walk.first	CapsLock	-	
+mission.summit.walk.first	Ctrl	-	
+mission.summit.walk.first	D	-	
+mission.summit.walk.first	Delete	-	
+mission.summit.walk.first	Down	-	
+mission.summit.walk.first	E	window=inventory	
+mission.summit.walk.first	Enter	-	
+mission.summit.walk.first	Equal	-	
+mission.summit.walk.first	Escape	window=menu speed=0	
+mission.summit.walk.first	F	-	
+mission.summit.walk.first	F1	ui=off	
+mission.summit.walk.first	F2	-	
+mission.summit.walk.first	F3	stats=on	
+mission.summit.walk.first	F4	-	
+mission.summit.walk.first	F5	-	A mission cannot be saved.
+mission.summit.walk.first	F6	-	
+mission.summit.walk.first	F7	-	
+mission.summit.walk.first	F8	-	
+mission.summit.walk.first	G	-	
+mission.summit.walk.first	H	-	Nothing to bandage.
+mission.summit.walk.first	Home	-	
+mission.summit.walk.first	I	window=inventory	
+mission.summit.walk.first	J	-	
+mission.summit.walk.first	K	-	
+mission.summit.walk.first	L	-	Torch on. Animals see it.
+mission.summit.walk.first	Left	-	
+mission.summit.walk.first	M	map=off	
+mission.summit.walk.first	Minus	-	
+mission.summit.walk.first	N	-	
+mission.summit.walk.first	O	-	
+mission.summit.walk.first	P	-	
+mission.summit.walk.first	PageDown	-	
+mission.summit.walk.first	PageUp	-	
+mission.summit.walk.first	Q	-	
+mission.summit.walk.first	R	-	
+mission.summit.walk.first	Right	-	
+mission.summit.walk.first	S	-	
+mission.summit.walk.first	SETUP	view=foot person=first window=none tool=- speed=1 map=on ui=on stats=off stance=stand	
+mission.summit.walk.first	Shift	-	
+mission.summit.walk.first	Space	-	
+mission.summit.walk.first	T	-	Not thirsty.
+mission.summit.walk.first	Tab	-	No park view in a mission. Reach the flag.
+mission.summit.walk.first	U	-	
+mission.summit.walk.first	Up	-	
+mission.summit.walk.first	V	person=third	
+mission.summit.walk.first	W	-	
+mission.summit.walk.first	X	-	Nothing to eat.
+mission.summit.walk.first	Y	-	
+mission.summit.walk.first	Z	stance=prone	
+mission.summit.walk.prone	0	-	
+mission.summit.walk.prone	1	-	
+mission.summit.walk.prone	2	-	
+mission.summit.walk.prone	3	-	
+mission.summit.walk.prone	4	-	
+mission.summit.walk.prone	5	-	
+mission.summit.walk.prone	A	-	
+mission.summit.walk.prone	Alt	-	
+mission.summit.walk.prone	B	-	Not tired enough to sleep.
+mission.summit.walk.prone	Backspace	-	
+mission.summit.walk.prone	C	stance=crouch	
+mission.summit.walk.prone	CapsLock	stance=stand	
+mission.summit.walk.prone	Ctrl	stance=stand	
+mission.summit.walk.prone	D	-	
+mission.summit.walk.prone	Delete	-	
+mission.summit.walk.prone	Down	-	
+mission.summit.walk.prone	E	window=inventory	
+mission.summit.walk.prone	Enter	-	
+mission.summit.walk.prone	Equal	-	
+mission.summit.walk.prone	Escape	window=menu speed=0	
+mission.summit.walk.prone	F	-	
+mission.summit.walk.prone	F1	ui=off	
+mission.summit.walk.prone	F2	-	
+mission.summit.walk.prone	F3	stats=on	
+mission.summit.walk.prone	F4	-	
+mission.summit.walk.prone	F5	-	A mission cannot be saved.
+mission.summit.walk.prone	F6	-	
+mission.summit.walk.prone	F7	-	
+mission.summit.walk.prone	F8	-	
+mission.summit.walk.prone	G	-	
+mission.summit.walk.prone	H	-	Nothing to bandage.
+mission.summit.walk.prone	Home	-	
+mission.summit.walk.prone	I	window=inventory	
+mission.summit.walk.prone	J	-	
+mission.summit.walk.prone	K	-	
+mission.summit.walk.prone	L	-	Torch on. Animals see it.
+mission.summit.walk.prone	Left	-	
+mission.summit.walk.prone	M	map=off	
+mission.summit.walk.prone	Minus	-	
+mission.summit.walk.prone	N	-	
+mission.summit.walk.prone	O	-	
+mission.summit.walk.prone	P	-	
+mission.summit.walk.prone	PageDown	-	
+mission.summit.walk.prone	PageUp	-	
+mission.summit.walk.prone	Q	-	
+mission.summit.walk.prone	R	-	
+mission.summit.walk.prone	Right	-	
+mission.summit.walk.prone	S	-	
+mission.summit.walk.prone	SETUP	view=foot person=third window=none tool=- speed=1 map=on ui=on stats=off stance=prone	
+mission.summit.walk.prone	Shift	-	
+mission.summit.walk.prone	Space	stance=stand	
+mission.summit.walk.prone	T	-	Not thirsty.
+mission.summit.walk.prone	Tab	-	No park view in a mission. Reach the flag.
+mission.summit.walk.prone	U	-	
+mission.summit.walk.prone	Up	-	
+mission.summit.walk.prone	V	person=first	
+mission.summit.walk.prone	W	-	
+mission.summit.walk.prone	X	-	Nothing to eat.
+mission.summit.walk.prone	Y	-	
+mission.summit.walk.prone	Z	stance=stand	
+mission.summit.walk.third	0	-	
+mission.summit.walk.third	1	-	
+mission.summit.walk.third	2	-	
+mission.summit.walk.third	3	-	
+mission.summit.walk.third	4	-	
+mission.summit.walk.third	5	-	
+mission.summit.walk.third	A	-	
+mission.summit.walk.third	Alt	-	
+mission.summit.walk.third	B	-	Not tired enough to sleep.
+mission.summit.walk.third	Backspace	-	
+mission.summit.walk.third	C	stance=crouch	
+mission.summit.walk.third	CapsLock	-	
+mission.summit.walk.third	Ctrl	-	
+mission.summit.walk.third	D	-	
+mission.summit.walk.third	Delete	-	
+mission.summit.walk.third	Down	-	
+mission.summit.walk.third	E	window=inventory	
+mission.summit.walk.third	Enter	-	
+mission.summit.walk.third	Equal	-	
+mission.summit.walk.third	Escape	window=menu speed=0	
+mission.summit.walk.third	F	-	
+mission.summit.walk.third	F1	ui=off	
+mission.summit.walk.third	F2	-	
+mission.summit.walk.third	F3	stats=on	
+mission.summit.walk.third	F4	-	
+mission.summit.walk.third	F5	-	A mission cannot be saved.
+mission.summit.walk.third	F6	-	
+mission.summit.walk.third	F7	-	
+mission.summit.walk.third	F8	-	
+mission.summit.walk.third	G	-	
+mission.summit.walk.third	H	-	Nothing to bandage.
+mission.summit.walk.third	Home	-	
+mission.summit.walk.third	I	window=inventory	
+mission.summit.walk.third	J	-	
+mission.summit.walk.third	K	-	
+mission.summit.walk.third	L	-	Torch on. Animals see it.
+mission.summit.walk.third	Left	-	
+mission.summit.walk.third	M	map=off	
+mission.summit.walk.third	Minus	-	
+mission.summit.walk.third	N	-	
+mission.summit.walk.third	O	-	
+mission.summit.walk.third	P	-	
+mission.summit.walk.third	PageDown	-	
+mission.summit.walk.third	PageUp	-	
+mission.summit.walk.third	Q	-	
+mission.summit.walk.third	R	-	
+mission.summit.walk.third	Right	-	
+mission.summit.walk.third	S	-	
+mission.summit.walk.third	SETUP	view=foot person=third window=none tool=- speed=1 map=on ui=on stats=off stance=stand	
+mission.summit.walk.third	Shift	-	
+mission.summit.walk.third	Space	-	
+mission.summit.walk.third	T	-	Drank from the canteen. 3 sips left.
+mission.summit.walk.third	Tab	-	No park view in a mission. Reach the flag.
+mission.summit.walk.third	U	-	
+mission.summit.walk.third	Up	-	
+mission.summit.walk.third	V	person=first	
+mission.summit.walk.third	W	-	
+mission.summit.walk.third	X	-	Nothing to eat.
+mission.summit.walk.third	Y	-	
+mission.summit.walk.third	Z	stance=prone	
 overview	0	-	
 overview	1	-	
 overview	2	speed=2	
@@ -1019,6 +1679,546 @@ overview.walk_tool	W	-
 overview.walk_tool	X	tool=bulldoze	
 overview.walk_tool	Y	-	
 overview.walk_tool	Z	-	
+reserve.overview	0	-	
+reserve.overview	1	-	
+reserve.overview	2	speed=2	
+reserve.overview	3	speed=4	
+reserve.overview	4	-	
+reserve.overview	5	-	
+reserve.overview	A	-	
+reserve.overview	Alt	-	
+reserve.overview	B	tool=measure	
+reserve.overview	Backspace	-	
+reserve.overview	C	-	
+reserve.overview	CapsLock	-	
+reserve.overview	Ctrl	-	
+reserve.overview	D	-	
+reserve.overview	Delete	tool=bulldoze	
+reserve.overview	Down	-	
+reserve.overview	E	-	
+reserve.overview	Enter	-	
+reserve.overview	Equal	-	
+reserve.overview	Escape	window=menu speed=0	
+reserve.overview	F	-	
+reserve.overview	F1	ui=off	
+reserve.overview	F2	-	
+reserve.overview	F3	stats=on	
+reserve.overview	F4	-	
+reserve.overview	F5	-	Park saved.
+reserve.overview	F6	-	
+reserve.overview	F7	-	
+reserve.overview	F8	-	
+reserve.overview	G	tool=rock	
+reserve.overview	H	-	
+reserve.overview	Home	-	
+reserve.overview	I	-	
+reserve.overview	J	tool=lower	
+reserve.overview	K	-	
+reserve.overview	L	tool=flatten	
+reserve.overview	Left	-	
+reserve.overview	M	map=off	
+reserve.overview	Minus	-	
+reserve.overview	N	-	
+reserve.overview	O	tool=pond	
+reserve.overview	P	-	
+reserve.overview	PageDown	-	
+reserve.overview	PageUp	-	
+reserve.overview	Q	-	
+reserve.overview	R	-	
+reserve.overview	Right	-	
+reserve.overview	S	-	
+reserve.overview	SETUP	view=overview person=- window=none tool=select speed=1 map=on ui=on stats=off stance=-	
+reserve.overview	Shift	-	
+reserve.overview	Space	speed=0	
+reserve.overview	T	tool=tree	
+reserve.overview	Tab	tool=walk	
+reserve.overview	U	tool=raise	
+reserve.overview	Up	-	
+reserve.overview	V	-	
+reserve.overview	W	-	
+reserve.overview	X	tool=bulldoze	
+reserve.overview	Y	-	
+reserve.overview	Z	-	
+reserve.overview.menu	0	-	
+reserve.overview.menu	1	-	
+reserve.overview.menu	2	-	
+reserve.overview.menu	3	-	
+reserve.overview.menu	4	-	
+reserve.overview.menu	5	-	
+reserve.overview.menu	A	-	
+reserve.overview.menu	Alt	-	
+reserve.overview.menu	B	tool=measure	
+reserve.overview.menu	Backspace	-	
+reserve.overview.menu	C	-	
+reserve.overview.menu	CapsLock	-	
+reserve.overview.menu	Ctrl	-	
+reserve.overview.menu	D	-	
+reserve.overview.menu	Delete	tool=bulldoze	
+reserve.overview.menu	Down	-	
+reserve.overview.menu	E	-	
+reserve.overview.menu	Enter	-	
+reserve.overview.menu	Equal	-	
+reserve.overview.menu	Escape	window=none speed=1	
+reserve.overview.menu	F	-	
+reserve.overview.menu	F1	-	
+reserve.overview.menu	F2	-	
+reserve.overview.menu	F3	-	
+reserve.overview.menu	F4	-	
+reserve.overview.menu	F5	-	
+reserve.overview.menu	F6	-	
+reserve.overview.menu	F7	-	
+reserve.overview.menu	F8	-	
+reserve.overview.menu	G	tool=rock	
+reserve.overview.menu	H	-	
+reserve.overview.menu	Home	-	
+reserve.overview.menu	I	-	
+reserve.overview.menu	J	tool=lower	
+reserve.overview.menu	K	-	
+reserve.overview.menu	L	tool=flatten	
+reserve.overview.menu	Left	-	
+reserve.overview.menu	M	-	
+reserve.overview.menu	Minus	-	
+reserve.overview.menu	N	-	
+reserve.overview.menu	O	tool=pond	
+reserve.overview.menu	P	-	
+reserve.overview.menu	PageDown	-	
+reserve.overview.menu	PageUp	-	
+reserve.overview.menu	Q	-	
+reserve.overview.menu	R	-	
+reserve.overview.menu	Right	-	
+reserve.overview.menu	S	-	
+reserve.overview.menu	SETUP	view=overview person=- window=menu tool=select speed=0 map=on ui=on stats=off stance=-	
+reserve.overview.menu	Shift	-	
+reserve.overview.menu	Space	-	
+reserve.overview.menu	T	tool=tree	
+reserve.overview.menu	Tab	-	
+reserve.overview.menu	U	tool=raise	
+reserve.overview.menu	Up	-	
+reserve.overview.menu	V	-	
+reserve.overview.menu	W	-	
+reserve.overview.menu	X	tool=bulldoze	
+reserve.overview.menu	Y	-	
+reserve.overview.menu	Z	-	
+reserve.overview.window	0	-	
+reserve.overview.window	1	-	
+reserve.overview.window	2	speed=2	
+reserve.overview.window	3	speed=4	
+reserve.overview.window	4	-	
+reserve.overview.window	5	-	
+reserve.overview.window	A	-	
+reserve.overview.window	Alt	-	
+reserve.overview.window	B	tool=measure	
+reserve.overview.window	Backspace	-	
+reserve.overview.window	C	-	
+reserve.overview.window	CapsLock	-	
+reserve.overview.window	Ctrl	-	
+reserve.overview.window	D	-	
+reserve.overview.window	Delete	tool=bulldoze	
+reserve.overview.window	Down	-	
+reserve.overview.window	E	-	
+reserve.overview.window	Enter	-	
+reserve.overview.window	Equal	-	
+reserve.overview.window	Escape	window=menu speed=0	
+reserve.overview.window	F	-	
+reserve.overview.window	F1	ui=off	
+reserve.overview.window	F2	-	
+reserve.overview.window	F3	stats=on	
+reserve.overview.window	F4	-	
+reserve.overview.window	F5	-	Park saved.
+reserve.overview.window	F6	-	
+reserve.overview.window	F7	-	
+reserve.overview.window	F8	-	
+reserve.overview.window	G	tool=rock	
+reserve.overview.window	H	-	
+reserve.overview.window	Home	-	
+reserve.overview.window	I	-	
+reserve.overview.window	J	tool=lower	
+reserve.overview.window	K	-	
+reserve.overview.window	L	tool=flatten	
+reserve.overview.window	Left	-	
+reserve.overview.window	M	map=off	
+reserve.overview.window	Minus	-	
+reserve.overview.window	N	-	
+reserve.overview.window	O	tool=pond	
+reserve.overview.window	P	-	
+reserve.overview.window	PageDown	-	
+reserve.overview.window	PageUp	-	
+reserve.overview.window	Q	-	
+reserve.overview.window	R	-	
+reserve.overview.window	Right	-	
+reserve.overview.window	S	-	
+reserve.overview.window	SETUP	view=overview person=- window=reserve tool=select speed=1 map=on ui=on stats=off stance=-	
+reserve.overview.window	Shift	-	
+reserve.overview.window	Space	speed=0	
+reserve.overview.window	T	tool=tree	
+reserve.overview.window	Tab	tool=walk	
+reserve.overview.window	U	tool=raise	
+reserve.overview.window	Up	-	
+reserve.overview.window	V	-	
+reserve.overview.window	W	-	
+reserve.overview.window	X	tool=bulldoze	
+reserve.overview.window	Y	-	
+reserve.overview.window	Z	-	
+reserve.pack	0	-	
+reserve.pack	1	-	
+reserve.pack	2	-	
+reserve.pack	3	-	
+reserve.pack	4	-	
+reserve.pack	5	-	
+reserve.pack	A	-	
+reserve.pack	Alt	-	
+reserve.pack	B	-	Not tired enough to sleep.
+reserve.pack	Backspace	-	
+reserve.pack	C	stance=crouch	
+reserve.pack	CapsLock	-	
+reserve.pack	Ctrl	-	
+reserve.pack	D	-	
+reserve.pack	Delete	-	
+reserve.pack	Down	-	
+reserve.pack	E	window=none	
+reserve.pack	Enter	-	
+reserve.pack	Equal	-	
+reserve.pack	Escape	window=menu speed=0	
+reserve.pack	F	-	
+reserve.pack	F1	ui=off	
+reserve.pack	F2	-	
+reserve.pack	F3	stats=on	
+reserve.pack	F4	-	
+reserve.pack	F5	-	Park saved.
+reserve.pack	F6	-	
+reserve.pack	F7	-	
+reserve.pack	F8	-	
+reserve.pack	G	-	
+reserve.pack	H	-	Nothing to bandage.
+reserve.pack	Home	-	
+reserve.pack	I	window=none	
+reserve.pack	J	-	
+reserve.pack	K	-	
+reserve.pack	L	-	Torch on. Animals see it.
+reserve.pack	Left	-	
+reserve.pack	M	map=off	
+reserve.pack	Minus	-	
+reserve.pack	N	-	
+reserve.pack	O	-	
+reserve.pack	P	-	
+reserve.pack	PageDown	-	
+reserve.pack	PageUp	-	
+reserve.pack	Q	-	
+reserve.pack	R	-	
+reserve.pack	Right	-	
+reserve.pack	S	-	
+reserve.pack	SETUP	view=foot person=third window=inventory tool=- speed=1 map=on ui=on stats=off stance=stand	
+reserve.pack	Shift	-	
+reserve.pack	Space	-	
+reserve.pack	T	-	Drank from the canteen. 1 sip left.
+reserve.pack	Tab	view=overview person=- window=none tool=select stance=-	
+reserve.pack	U	-	
+reserve.pack	Up	-	
+reserve.pack	V	person=first	
+reserve.pack	W	-	
+reserve.pack	X	-	Nothing to eat.
+reserve.pack	Y	-	
+reserve.pack	Z	stance=prone	
+reserve.swim	0	-	
+reserve.swim	1	-	
+reserve.swim	2	-	
+reserve.swim	3	-	
+reserve.swim	4	-	
+reserve.swim	5	-	
+reserve.swim	A	-	
+reserve.swim	Alt	-	
+reserve.swim	B	-	Not in the water.
+reserve.swim	Backspace	-	
+reserve.swim	C	-	
+reserve.swim	CapsLock	-	
+reserve.swim	Ctrl	-	
+reserve.swim	D	-	
+reserve.swim	Delete	-	
+reserve.swim	Down	-	
+reserve.swim	E	window=inventory	
+reserve.swim	Enter	-	
+reserve.swim	Equal	-	
+reserve.swim	Escape	window=menu speed=0	
+reserve.swim	F	-	
+reserve.swim	F1	ui=off	
+reserve.swim	F2	-	
+reserve.swim	F3	stats=on	
+reserve.swim	F4	-	
+reserve.swim	F5	-	Park saved.
+reserve.swim	F6	-	
+reserve.swim	F7	-	
+reserve.swim	F8	-	
+reserve.swim	G	-	
+reserve.swim	H	-	Nothing to bandage.
+reserve.swim	Home	-	
+reserve.swim	I	window=inventory	
+reserve.swim	J	-	You have found no notes yet.
+reserve.swim	K	-	
+reserve.swim	L	-	Torch on. Animals see it.
+reserve.swim	Left	-	
+reserve.swim	M	map=off	
+reserve.swim	Minus	-	
+reserve.swim	N	-	
+reserve.swim	O	-	
+reserve.swim	P	-	
+reserve.swim	PageDown	-	
+reserve.swim	PageUp	-	
+reserve.swim	Q	-	
+reserve.swim	R	-	
+reserve.swim	Right	-	
+reserve.swim	S	-	
+reserve.swim	SETUP	view=swim person=third window=none tool=- speed=1 map=on ui=on stats=off stance=stand	
+reserve.swim	Shift	-	
+reserve.swim	Space	-	
+reserve.swim	T	-	Not thirsty.
+reserve.swim	Tab	view=overview person=- tool=select stance=-	
+reserve.swim	U	-	
+reserve.swim	Up	-	
+reserve.swim	V	person=first	
+reserve.swim	W	-	
+reserve.swim	X	-	Nothing to eat.
+reserve.swim	Y	-	
+reserve.swim	Z	-	
+reserve.walk.crouch	0	-	
+reserve.walk.crouch	1	-	
+reserve.walk.crouch	2	-	
+reserve.walk.crouch	3	-	
+reserve.walk.crouch	4	-	
+reserve.walk.crouch	5	-	
+reserve.walk.crouch	A	-	
+reserve.walk.crouch	Alt	-	
+reserve.walk.crouch	B	-	Not tired enough to sleep.
+reserve.walk.crouch	Backspace	-	
+reserve.walk.crouch	C	stance=stand	
+reserve.walk.crouch	CapsLock	stance=stand	
+reserve.walk.crouch	Ctrl	stance=stand	
+reserve.walk.crouch	D	-	
+reserve.walk.crouch	Delete	-	
+reserve.walk.crouch	Down	-	
+reserve.walk.crouch	E	window=inventory	
+reserve.walk.crouch	Enter	-	
+reserve.walk.crouch	Equal	-	
+reserve.walk.crouch	Escape	window=menu speed=0	
+reserve.walk.crouch	F	-	
+reserve.walk.crouch	F1	ui=off	
+reserve.walk.crouch	F2	-	
+reserve.walk.crouch	F3	stats=on	
+reserve.walk.crouch	F4	-	
+reserve.walk.crouch	F5	-	Park saved.
+reserve.walk.crouch	F6	-	
+reserve.walk.crouch	F7	-	
+reserve.walk.crouch	F8	-	
+reserve.walk.crouch	G	-	
+reserve.walk.crouch	H	-	Nothing to bandage.
+reserve.walk.crouch	Home	-	
+reserve.walk.crouch	I	window=inventory	
+reserve.walk.crouch	J	-	You have found no notes yet.
+reserve.walk.crouch	K	-	
+reserve.walk.crouch	L	-	Torch on. Animals see it.
+reserve.walk.crouch	Left	-	
+reserve.walk.crouch	M	map=off	
+reserve.walk.crouch	Minus	-	
+reserve.walk.crouch	N	-	
+reserve.walk.crouch	O	-	
+reserve.walk.crouch	P	-	
+reserve.walk.crouch	PageDown	-	
+reserve.walk.crouch	PageUp	-	
+reserve.walk.crouch	Q	-	
+reserve.walk.crouch	R	-	
+reserve.walk.crouch	Right	-	
+reserve.walk.crouch	S	-	
+reserve.walk.crouch	SETUP	view=foot person=third window=none tool=- speed=1 map=on ui=on stats=off stance=crouch	
+reserve.walk.crouch	Shift	-	
+reserve.walk.crouch	Space	stance=stand	
+reserve.walk.crouch	T	-	Drank from the canteen. 2 sips left.
+reserve.walk.crouch	Tab	view=overview person=- tool=select stance=-	
+reserve.walk.crouch	U	-	
+reserve.walk.crouch	Up	-	
+reserve.walk.crouch	V	person=first	
+reserve.walk.crouch	W	-	
+reserve.walk.crouch	X	-	Nothing to eat.
+reserve.walk.crouch	Y	-	
+reserve.walk.crouch	Z	stance=prone	
+reserve.walk.first	0	-	
+reserve.walk.first	1	-	
+reserve.walk.first	2	-	
+reserve.walk.first	3	-	
+reserve.walk.first	4	-	
+reserve.walk.first	5	-	
+reserve.walk.first	A	-	
+reserve.walk.first	Alt	-	
+reserve.walk.first	B	-	Not tired enough to sleep.
+reserve.walk.first	Backspace	-	
+reserve.walk.first	C	stance=crouch	
+reserve.walk.first	CapsLock	-	
+reserve.walk.first	Ctrl	-	
+reserve.walk.first	D	-	
+reserve.walk.first	Delete	-	
+reserve.walk.first	Down	-	
+reserve.walk.first	E	window=inventory	
+reserve.walk.first	Enter	-	
+reserve.walk.first	Equal	-	
+reserve.walk.first	Escape	window=menu speed=0	
+reserve.walk.first	F	-	
+reserve.walk.first	F1	ui=off	
+reserve.walk.first	F2	-	
+reserve.walk.first	F3	stats=on	
+reserve.walk.first	F4	-	
+reserve.walk.first	F5	-	Park saved.
+reserve.walk.first	F6	-	
+reserve.walk.first	F7	-	
+reserve.walk.first	F8	-	
+reserve.walk.first	G	-	
+reserve.walk.first	H	-	Nothing to bandage.
+reserve.walk.first	Home	-	
+reserve.walk.first	I	window=inventory	
+reserve.walk.first	J	-	You have found no notes yet.
+reserve.walk.first	K	-	
+reserve.walk.first	L	-	Torch on. Animals see it.
+reserve.walk.first	Left	-	
+reserve.walk.first	M	map=off	
+reserve.walk.first	Minus	-	
+reserve.walk.first	N	-	
+reserve.walk.first	O	-	
+reserve.walk.first	P	-	
+reserve.walk.first	PageDown	-	
+reserve.walk.first	PageUp	-	
+reserve.walk.first	Q	-	
+reserve.walk.first	R	-	
+reserve.walk.first	Right	-	
+reserve.walk.first	S	-	
+reserve.walk.first	SETUP	view=foot person=first window=none tool=- speed=1 map=on ui=on stats=off stance=stand	
+reserve.walk.first	Shift	-	
+reserve.walk.first	Space	-	
+reserve.walk.first	T	-	Not thirsty.
+reserve.walk.first	Tab	view=overview person=- tool=select stance=-	
+reserve.walk.first	U	-	
+reserve.walk.first	Up	-	
+reserve.walk.first	V	person=third	
+reserve.walk.first	W	-	
+reserve.walk.first	X	-	Nothing to eat.
+reserve.walk.first	Y	-	
+reserve.walk.first	Z	stance=prone	
+reserve.walk.prone	0	-	
+reserve.walk.prone	1	-	
+reserve.walk.prone	2	-	
+reserve.walk.prone	3	-	
+reserve.walk.prone	4	-	
+reserve.walk.prone	5	-	
+reserve.walk.prone	A	-	
+reserve.walk.prone	Alt	-	
+reserve.walk.prone	B	-	Not tired enough to sleep.
+reserve.walk.prone	Backspace	-	
+reserve.walk.prone	C	stance=crouch	
+reserve.walk.prone	CapsLock	stance=stand	
+reserve.walk.prone	Ctrl	stance=stand	
+reserve.walk.prone	D	-	
+reserve.walk.prone	Delete	-	
+reserve.walk.prone	Down	-	
+reserve.walk.prone	E	window=inventory	
+reserve.walk.prone	Enter	-	
+reserve.walk.prone	Equal	-	
+reserve.walk.prone	Escape	window=menu speed=0	
+reserve.walk.prone	F	-	
+reserve.walk.prone	F1	ui=off	
+reserve.walk.prone	F2	-	
+reserve.walk.prone	F3	stats=on	
+reserve.walk.prone	F4	-	
+reserve.walk.prone	F5	-	Park saved.
+reserve.walk.prone	F6	-	
+reserve.walk.prone	F7	-	
+reserve.walk.prone	F8	-	
+reserve.walk.prone	G	-	
+reserve.walk.prone	H	-	Nothing to bandage.
+reserve.walk.prone	Home	-	
+reserve.walk.prone	I	window=inventory	
+reserve.walk.prone	J	-	You have found no notes yet.
+reserve.walk.prone	K	-	
+reserve.walk.prone	L	-	Torch on. Animals see it.
+reserve.walk.prone	Left	-	
+reserve.walk.prone	M	map=off	
+reserve.walk.prone	Minus	-	
+reserve.walk.prone	N	-	
+reserve.walk.prone	O	-	
+reserve.walk.prone	P	-	
+reserve.walk.prone	PageDown	-	
+reserve.walk.prone	PageUp	-	
+reserve.walk.prone	Q	-	
+reserve.walk.prone	R	-	
+reserve.walk.prone	Right	-	
+reserve.walk.prone	S	-	
+reserve.walk.prone	SETUP	view=foot person=third window=none tool=- speed=1 map=on ui=on stats=off stance=prone	
+reserve.walk.prone	Shift	-	
+reserve.walk.prone	Space	stance=stand	
+reserve.walk.prone	T	-	Not thirsty.
+reserve.walk.prone	Tab	view=overview person=- tool=select stance=-	
+reserve.walk.prone	U	-	
+reserve.walk.prone	Up	-	
+reserve.walk.prone	V	person=first	
+reserve.walk.prone	W	-	
+reserve.walk.prone	X	-	Nothing to eat.
+reserve.walk.prone	Y	-	
+reserve.walk.prone	Z	stance=stand	
+reserve.walk.third	0	-	
+reserve.walk.third	1	-	
+reserve.walk.third	2	-	
+reserve.walk.third	3	-	
+reserve.walk.third	4	-	
+reserve.walk.third	5	-	
+reserve.walk.third	A	-	
+reserve.walk.third	Alt	-	
+reserve.walk.third	B	-	Not tired enough to sleep.
+reserve.walk.third	Backspace	-	
+reserve.walk.third	C	stance=crouch	
+reserve.walk.third	CapsLock	-	
+reserve.walk.third	Ctrl	-	
+reserve.walk.third	D	-	
+reserve.walk.third	Delete	-	
+reserve.walk.third	Down	-	
+reserve.walk.third	E	window=inventory	
+reserve.walk.third	Enter	-	
+reserve.walk.third	Equal	-	
+reserve.walk.third	Escape	window=menu speed=0	
+reserve.walk.third	F	-	
+reserve.walk.third	F1	ui=off	
+reserve.walk.third	F2	-	
+reserve.walk.third	F3	stats=on	
+reserve.walk.third	F4	-	
+reserve.walk.third	F5	-	Park saved.
+reserve.walk.third	F6	-	
+reserve.walk.third	F7	-	
+reserve.walk.third	F8	-	
+reserve.walk.third	G	-	
+reserve.walk.third	H	-	Nothing to bandage.
+reserve.walk.third	Home	-	
+reserve.walk.third	I	window=inventory	
+reserve.walk.third	J	-	You have found no notes yet.
+reserve.walk.third	K	-	
+reserve.walk.third	L	-	Torch on. Animals see it.
+reserve.walk.third	Left	-	
+reserve.walk.third	M	map=off	
+reserve.walk.third	Minus	-	
+reserve.walk.third	N	-	
+reserve.walk.third	O	-	
+reserve.walk.third	P	-	
+reserve.walk.third	PageDown	-	
+reserve.walk.third	PageUp	-	
+reserve.walk.third	Q	-	
+reserve.walk.third	R	-	
+reserve.walk.third	Right	-	
+reserve.walk.third	S	-	
+reserve.walk.third	SETUP	view=foot person=third window=none tool=- speed=1 map=on ui=on stats=off stance=stand	
+reserve.walk.third	Shift	-	
+reserve.walk.third	Space	-	
+reserve.walk.third	T	-	Drank from the canteen. 3 sips left.
+reserve.walk.third	Tab	view=overview person=- tool=select stance=-	
+reserve.walk.third	U	-	
+reserve.walk.third	Up	-	
+reserve.walk.third	V	person=first	
+reserve.walk.third	W	-	
+reserve.walk.third	X	-	Nothing to eat.
+reserve.walk.third	Y	-	
+reserve.walk.third	Z	stance=prone	
 ride.tour	0	-	
 ride.tour	1	-	
 ride.tour	2	speed=2	
@@ -1139,6 +2339,426 @@ room	W	-
 room	X	-	
 room	Y	-	
 room	Z	-	
+survival.menu	0	-	
+survival.menu	1	-	
+survival.menu	2	-	
+survival.menu	3	-	
+survival.menu	4	-	
+survival.menu	5	-	
+survival.menu	A	-	
+survival.menu	Alt	-	
+survival.menu	B	view=rest speed=4 stance=prone	You sleep in the open.
+survival.menu	Backspace	-	
+survival.menu	C	stance=crouch	
+survival.menu	CapsLock	-	
+survival.menu	Ctrl	-	
+survival.menu	D	-	
+survival.menu	Delete	-	
+survival.menu	Down	-	
+survival.menu	E	-	
+survival.menu	Enter	-	
+survival.menu	Equal	-	
+survival.menu	Escape	window=none speed=1	
+survival.menu	F	-	Wood on the fire.
+survival.menu	F1	-	
+survival.menu	F2	-	
+survival.menu	F3	-	
+survival.menu	F4	-	
+survival.menu	F5	-	
+survival.menu	F6	-	
+survival.menu	F7	-	
+survival.menu	F8	-	
+survival.menu	G	-	
+survival.menu	H	-	Nothing to bandage.
+survival.menu	Home	-	
+survival.menu	I	-	
+survival.menu	J	-	
+survival.menu	K	-	
+survival.menu	L	-	Torch on. Animals see it.
+survival.menu	Left	-	
+survival.menu	M	-	
+survival.menu	Minus	-	
+survival.menu	N	-	
+survival.menu	O	-	
+survival.menu	P	-	
+survival.menu	PageDown	-	
+survival.menu	PageUp	-	
+survival.menu	Q	-	
+survival.menu	R	-	
+survival.menu	Right	-	
+survival.menu	S	-	
+survival.menu	SETUP	view=foot person=third window=menu tool=- speed=0 map=on ui=on stats=off stance=stand	
+survival.menu	Shift	-	
+survival.menu	Space	-	
+survival.menu	T	-	Drank from the canteen. 0 sips left.
+survival.menu	Tab	-	
+survival.menu	U	-	
+survival.menu	Up	-	
+survival.menu	V	-	
+survival.menu	W	-	
+survival.menu	X	-	Nothing to eat.
+survival.menu	Y	-	
+survival.menu	Z	stance=prone	
+survival.pack	0	-	
+survival.pack	1	-	
+survival.pack	2	-	
+survival.pack	3	-	
+survival.pack	4	-	
+survival.pack	5	-	
+survival.pack	A	-	
+survival.pack	Alt	-	
+survival.pack	B	view=rest window=none speed=4 stance=prone	You sleep in the open.
+survival.pack	Backspace	-	
+survival.pack	C	stance=crouch	
+survival.pack	CapsLock	-	
+survival.pack	Ctrl	-	
+survival.pack	D	-	
+survival.pack	Delete	-	
+survival.pack	Down	-	
+survival.pack	E	window=none	
+survival.pack	Enter	-	
+survival.pack	Equal	-	
+survival.pack	Escape	window=menu speed=0	
+survival.pack	F	-	Wood on the fire.
+survival.pack	F1	ui=off	
+survival.pack	F2	-	
+survival.pack	F3	stats=on	
+survival.pack	F4	-	
+survival.pack	F5	-	Park saved.
+survival.pack	F6	-	
+survival.pack	F7	-	
+survival.pack	F8	-	
+survival.pack	G	-	
+survival.pack	H	-	Nothing to bandage.
+survival.pack	Home	-	
+survival.pack	I	window=none	
+survival.pack	J	-	
+survival.pack	K	-	
+survival.pack	L	-	Torch on. Animals see it.
+survival.pack	Left	-	
+survival.pack	M	map=off	
+survival.pack	Minus	-	
+survival.pack	N	-	
+survival.pack	O	-	
+survival.pack	P	-	
+survival.pack	PageDown	-	
+survival.pack	PageUp	-	
+survival.pack	Q	-	
+survival.pack	R	-	
+survival.pack	Right	-	
+survival.pack	S	-	
+survival.pack	SETUP	view=foot person=third window=inventory tool=- speed=1 map=on ui=on stats=off stance=stand	
+survival.pack	Shift	-	
+survival.pack	Space	-	
+survival.pack	T	-	Drank from the canteen. 1 sip left.
+survival.pack	Tab	view=overview person=- window=none tool=select stance=-	
+survival.pack	U	-	
+survival.pack	Up	-	
+survival.pack	V	person=first	
+survival.pack	W	-	
+survival.pack	X	-	Ate cooked meat.
+survival.pack	Y	-	
+survival.pack	Z	stance=prone	
+survival.room	0	-	
+survival.room	1	-	
+survival.room	2	speed=2	
+survival.room	3	speed=4	
+survival.room	4	-	
+survival.room	5	-	
+survival.room	A	-	
+survival.room	Alt	-	
+survival.room	B	-	
+survival.room	Backspace	-	
+survival.room	C	-	
+survival.room	CapsLock	-	
+survival.room	Ctrl	-	
+survival.room	D	-	
+survival.room	Delete	-	
+survival.room	Down	-	
+survival.room	E	window=inventory	
+survival.room	Enter	-	
+survival.room	Equal	-	
+survival.room	Escape	window=menu speed=0	
+survival.room	F	-	
+survival.room	F1	ui=off	
+survival.room	F2	-	
+survival.room	F3	stats=on	
+survival.room	F4	-	
+survival.room	F5	-	Park saved.
+survival.room	F6	-	
+survival.room	F7	-	
+survival.room	F8	-	
+survival.room	G	-	
+survival.room	H	-	Nothing to bandage.
+survival.room	Home	-	
+survival.room	I	window=inventory	
+survival.room	J	-	You have found no notes yet.
+survival.room	K	-	
+survival.room	L	-	Torch on. Animals see it.
+survival.room	Left	-	
+survival.room	M	map=off	
+survival.room	Minus	-	
+survival.room	N	-	
+survival.room	O	-	
+survival.room	P	-	
+survival.room	PageDown	-	
+survival.room	PageUp	-	
+survival.room	Q	-	
+survival.room	R	-	
+survival.room	Right	-	
+survival.room	S	-	
+survival.room	SETUP	view=room person=third window=none tool=- speed=1 map=on ui=on stats=off stance=stand	
+survival.room	Shift	-	
+survival.room	Space	-	
+survival.room	T	-	
+survival.room	Tab	view=overview person=- tool=select stance=-	
+survival.room	U	-	
+survival.room	Up	-	
+survival.room	V	person=first	
+survival.room	W	-	
+survival.room	X	-	
+survival.room	Y	-	
+survival.room	Z	-	
+survival.walk.crouch	0	-	
+survival.walk.crouch	1	-	
+survival.walk.crouch	2	-	
+survival.walk.crouch	3	-	
+survival.walk.crouch	4	-	
+survival.walk.crouch	5	-	
+survival.walk.crouch	A	-	
+survival.walk.crouch	Alt	-	
+survival.walk.crouch	B	view=rest speed=4 stance=prone	You sleep in the open.
+survival.walk.crouch	Backspace	-	
+survival.walk.crouch	C	stance=stand	
+survival.walk.crouch	CapsLock	stance=stand	
+survival.walk.crouch	Ctrl	stance=stand	
+survival.walk.crouch	D	-	
+survival.walk.crouch	Delete	-	
+survival.walk.crouch	Down	-	
+survival.walk.crouch	E	window=inventory	
+survival.walk.crouch	Enter	-	
+survival.walk.crouch	Equal	-	
+survival.walk.crouch	Escape	window=menu speed=0	
+survival.walk.crouch	F	-	Wood on the fire.
+survival.walk.crouch	F1	ui=off	
+survival.walk.crouch	F2	-	
+survival.walk.crouch	F3	stats=on	
+survival.walk.crouch	F4	-	
+survival.walk.crouch	F5	-	Park saved.
+survival.walk.crouch	F6	-	
+survival.walk.crouch	F7	-	
+survival.walk.crouch	F8	-	
+survival.walk.crouch	G	-	
+survival.walk.crouch	H	-	Nothing to bandage.
+survival.walk.crouch	Home	-	
+survival.walk.crouch	I	window=inventory	
+survival.walk.crouch	J	-	You have found no notes yet.
+survival.walk.crouch	K	-	
+survival.walk.crouch	L	-	Torch on. Animals see it.
+survival.walk.crouch	Left	-	
+survival.walk.crouch	M	map=off	
+survival.walk.crouch	Minus	-	
+survival.walk.crouch	N	-	
+survival.walk.crouch	O	-	
+survival.walk.crouch	P	-	
+survival.walk.crouch	PageDown	-	
+survival.walk.crouch	PageUp	-	
+survival.walk.crouch	Q	-	
+survival.walk.crouch	R	-	
+survival.walk.crouch	Right	-	
+survival.walk.crouch	S	-	
+survival.walk.crouch	SETUP	view=foot person=third window=none tool=- speed=1 map=on ui=on stats=off stance=crouch	
+survival.walk.crouch	Shift	-	
+survival.walk.crouch	Space	stance=stand	
+survival.walk.crouch	T	-	Drank from the canteen. 2 sips left.
+survival.walk.crouch	Tab	view=overview person=- tool=select stance=-	
+survival.walk.crouch	U	-	
+survival.walk.crouch	Up	-	
+survival.walk.crouch	V	person=first	
+survival.walk.crouch	W	-	
+survival.walk.crouch	X	-	Ate cooked meat.
+survival.walk.crouch	Y	-	
+survival.walk.crouch	Z	stance=prone	
+survival.walk.first	0	-	
+survival.walk.first	1	-	
+survival.walk.first	2	-	
+survival.walk.first	3	-	
+survival.walk.first	4	-	
+survival.walk.first	5	-	
+survival.walk.first	A	-	
+survival.walk.first	Alt	-	
+survival.walk.first	B	view=rest speed=4 stance=prone	You sleep in the open.
+survival.walk.first	Backspace	-	
+survival.walk.first	C	stance=crouch	
+survival.walk.first	CapsLock	-	
+survival.walk.first	Ctrl	-	
+survival.walk.first	D	-	
+survival.walk.first	Delete	-	
+survival.walk.first	Down	-	
+survival.walk.first	E	window=inventory	
+survival.walk.first	Enter	-	
+survival.walk.first	Equal	-	
+survival.walk.first	Escape	window=menu speed=0	
+survival.walk.first	F	-	Wood on the fire.
+survival.walk.first	F1	ui=off	
+survival.walk.first	F2	-	
+survival.walk.first	F3	stats=on	
+survival.walk.first	F4	-	
+survival.walk.first	F5	-	Park saved.
+survival.walk.first	F6	-	
+survival.walk.first	F7	-	
+survival.walk.first	F8	-	
+survival.walk.first	G	-	
+survival.walk.first	H	-	Nothing to bandage.
+survival.walk.first	Home	-	
+survival.walk.first	I	window=inventory	
+survival.walk.first	J	-	You have found no notes yet.
+survival.walk.first	K	-	
+survival.walk.first	L	-	Torch on. Animals see it.
+survival.walk.first	Left	-	
+survival.walk.first	M	map=off	
+survival.walk.first	Minus	-	
+survival.walk.first	N	-	
+survival.walk.first	O	-	
+survival.walk.first	P	-	
+survival.walk.first	PageDown	-	
+survival.walk.first	PageUp	-	
+survival.walk.first	Q	-	
+survival.walk.first	R	-	
+survival.walk.first	Right	-	
+survival.walk.first	S	-	
+survival.walk.first	SETUP	view=foot person=first window=none tool=- speed=1 map=on ui=on stats=off stance=stand	
+survival.walk.first	Shift	-	
+survival.walk.first	Space	-	
+survival.walk.first	T	-	Not thirsty.
+survival.walk.first	Tab	view=overview person=- tool=select stance=-	
+survival.walk.first	U	-	
+survival.walk.first	Up	-	
+survival.walk.first	V	person=third	
+survival.walk.first	W	-	
+survival.walk.first	X	-	Ate cooked meat.
+survival.walk.first	Y	-	
+survival.walk.first	Z	stance=prone	
+survival.walk.prone	0	-	
+survival.walk.prone	1	-	
+survival.walk.prone	2	-	
+survival.walk.prone	3	-	
+survival.walk.prone	4	-	
+survival.walk.prone	5	-	
+survival.walk.prone	A	-	
+survival.walk.prone	Alt	-	
+survival.walk.prone	B	view=rest speed=4	You sleep in the open.
+survival.walk.prone	Backspace	-	
+survival.walk.prone	C	stance=crouch	
+survival.walk.prone	CapsLock	stance=stand	
+survival.walk.prone	Ctrl	stance=stand	
+survival.walk.prone	D	-	
+survival.walk.prone	Delete	-	
+survival.walk.prone	Down	-	
+survival.walk.prone	E	window=inventory	
+survival.walk.prone	Enter	-	
+survival.walk.prone	Equal	-	
+survival.walk.prone	Escape	window=menu speed=0	
+survival.walk.prone	F	-	Wood on the fire.
+survival.walk.prone	F1	ui=off	
+survival.walk.prone	F2	-	
+survival.walk.prone	F3	stats=on	
+survival.walk.prone	F4	-	
+survival.walk.prone	F5	-	Park saved.
+survival.walk.prone	F6	-	
+survival.walk.prone	F7	-	
+survival.walk.prone	F8	-	
+survival.walk.prone	G	-	
+survival.walk.prone	H	-	Nothing to bandage.
+survival.walk.prone	Home	-	
+survival.walk.prone	I	window=inventory	
+survival.walk.prone	J	-	You have found no notes yet.
+survival.walk.prone	K	-	
+survival.walk.prone	L	-	Torch on. Animals see it.
+survival.walk.prone	Left	-	
+survival.walk.prone	M	map=off	
+survival.walk.prone	Minus	-	
+survival.walk.prone	N	-	
+survival.walk.prone	O	-	
+survival.walk.prone	P	-	
+survival.walk.prone	PageDown	-	
+survival.walk.prone	PageUp	-	
+survival.walk.prone	Q	-	
+survival.walk.prone	R	-	
+survival.walk.prone	Right	-	
+survival.walk.prone	S	-	
+survival.walk.prone	SETUP	view=foot person=third window=none tool=- speed=1 map=on ui=on stats=off stance=prone	
+survival.walk.prone	Shift	-	
+survival.walk.prone	Space	stance=stand	
+survival.walk.prone	T	-	Not thirsty.
+survival.walk.prone	Tab	view=overview person=- tool=select stance=-	
+survival.walk.prone	U	-	
+survival.walk.prone	Up	-	
+survival.walk.prone	V	person=first	
+survival.walk.prone	W	-	
+survival.walk.prone	X	-	Ate cooked meat.
+survival.walk.prone	Y	-	
+survival.walk.prone	Z	stance=stand	
+survival.walk.third	0	-	
+survival.walk.third	1	-	
+survival.walk.third	2	-	
+survival.walk.third	3	-	
+survival.walk.third	4	-	
+survival.walk.third	5	-	
+survival.walk.third	A	-	
+survival.walk.third	Alt	-	
+survival.walk.third	B	view=rest speed=4 stance=prone	You sleep in the open.
+survival.walk.third	Backspace	-	
+survival.walk.third	C	stance=crouch	
+survival.walk.third	CapsLock	-	
+survival.walk.third	Ctrl	-	
+survival.walk.third	D	-	
+survival.walk.third	Delete	-	
+survival.walk.third	Down	-	
+survival.walk.third	E	window=inventory	
+survival.walk.third	Enter	-	
+survival.walk.third	Equal	-	
+survival.walk.third	Escape	window=menu speed=0	
+survival.walk.third	F	-	Cooked 3 meat.
+survival.walk.third	F1	ui=off	
+survival.walk.third	F2	-	
+survival.walk.third	F3	stats=on	
+survival.walk.third	F4	-	
+survival.walk.third	F5	-	Park saved.
+survival.walk.third	F6	-	
+survival.walk.third	F7	-	
+survival.walk.third	F8	-	
+survival.walk.third	G	-	
+survival.walk.third	H	-	Nothing to bandage.
+survival.walk.third	Home	-	
+survival.walk.third	I	window=inventory	
+survival.walk.third	J	-	You have found no notes yet.
+survival.walk.third	K	-	
+survival.walk.third	L	-	Torch on. Animals see it.
+survival.walk.third	Left	-	
+survival.walk.third	M	map=off	
+survival.walk.third	Minus	-	
+survival.walk.third	N	-	
+survival.walk.third	O	-	
+survival.walk.third	P	-	
+survival.walk.third	PageDown	-	
+survival.walk.third	PageUp	-	
+survival.walk.third	Q	-	
+survival.walk.third	R	-	
+survival.walk.third	Right	-	
+survival.walk.third	S	-	
+survival.walk.third	SETUP	view=foot person=third window=none tool=- speed=1 map=on ui=on stats=off stance=stand	
+survival.walk.third	Shift	-	
+survival.walk.third	Space	-	
+survival.walk.third	T	-	Drank from the canteen. 3 sips left.
+survival.walk.third	Tab	view=overview person=- tool=select stance=-	
+survival.walk.third	U	-	
+survival.walk.third	Up	-	
+survival.walk.third	V	person=first	
+survival.walk.third	W	-	
+survival.walk.third	X	-	Ate cooked meat.
+survival.walk.third	Y	-	
+survival.walk.third	Z	stance=prone	
 swim	0	-	
 swim	1	-	
 swim	2	speed=2	

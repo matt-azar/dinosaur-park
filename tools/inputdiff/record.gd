@@ -43,7 +43,27 @@ const STATES := [
 	"overview.dinosaurs", "overview.staff", "overview.paleontology",
 	"walk.third", "walk.first", "walk.crouch", "swim",
 	"drive.ranger", "drive.maintenance", "drive.medic", "fly.air", "fly.ground",
-	"room", "drive.moving", "ride.tour",
+	"room", "drive.moving", "ride.tour", "desk", "deck",
+]
+
+const RESERVE_STATES := [
+	"reserve.overview", "reserve.overview.window", "reserve.overview.menu",
+	"reserve.walk.third", "reserve.walk.first", "reserve.walk.crouch", "reserve.walk.prone",
+	"reserve.pack", "reserve.swim",
+]
+
+const SURVIVAL_STATES := [
+	"survival.walk.third", "survival.walk.first", "survival.walk.crouch", "survival.walk.prone",
+	"survival.pack", "survival.room", "survival.menu",
+]
+
+const MISSION_SUMMIT_STATES := [
+	"mission.summit.walk.third", "mission.summit.walk.first", "mission.summit.walk.crouch", "mission.summit.walk.prone",
+	"mission.summit.pack", "mission.summit.menu",
+]
+
+const MISSION_REX_STATES := [
+	"mission.rex.third", "mission.rex.first", "mission.rex.menu",
 ]
 
 const FIELDS := ["view", "person", "window", "tool", "speed", "map", "ui", "stats", "stance", "spent", "msg"]
@@ -67,18 +87,31 @@ func _frames(n: int) -> void:
 		await get_tree().process_frame
 
 
+func _active_states() -> Array:
+	if Game.in_mission():
+		if Game.mission.id == "rex":
+			return MISSION_REX_STATES
+		return MISSION_SUMMIT_STATES
+	if Game.reserve and main._args.has("camp"):
+		return SURVIVAL_STATES
+	if Game.reserve:
+		return RESERVE_STATES
+	return STATES
+
+
 func _run() -> void:
 	await _frames(20)
 	rig = main.rig
 	pl = Game.player
 	bt = main.build_tool
 	hud = main.hud
-	Game.research.unlock_all()
-	Game.money = 10_000_000
+	if not Game.reserve:
+		Game.research.unlock_all()
+		Game.money = 10_000_000
 	_map_default = hud._map_button.button_pressed
-	_prepare()
+	await _prepare()
 	var only := String(main._args.get("inputdiff", ""))
-	for st: String in STATES:
+	for st: String in _active_states():
 		if only not in ["", "true"] and not Array(only.split(",")).any(func(o: String) -> bool: return st.begins_with(o)):
 			continue
 		var setup := true
@@ -164,8 +197,11 @@ func _line(now: Dictionary, before: Dictionary) -> String:
 
 
 func _snap() -> Dictionary:
+	var as_animal: bool = Game.in_mission() and Game.mission.control != null
 	var view := "overview"
-	if rig.walking():
+	if as_animal:
+		view = "animal"
+	elif rig.walking():
 		match String(pl.busy):
 			"drive": view = "drive"
 			"fly": view = "fly"
@@ -180,7 +216,7 @@ func _snap() -> Dictionary:
 	if main.menu != null and main.menu.is_open():
 		window = "menu"
 	elif String(hud._window_kind) != "":
-		window = {"dinos": "dinosaurs", "research": "paleontology", "manager": "advice"}.get(hud._window_kind, hud._window_kind)
+		window = {"dinos": "dinosaurs", "research": "paleontology", "manager": "advice", "office": "desk"}.get(hud._window_kind, hud._window_kind)
 	elif pl.pack_open:
 		window = "inventory"
 	elif pl.at_desk:
@@ -188,14 +224,14 @@ func _snap() -> Dictionary:
 	var speed: float = Game.speed
 	return {
 		"view": view,
-		"person": "-" if not rig.walking() else String(rig.mode),
+		"person": "-" if not (as_animal or rig.walking()) else String(rig.mode),
 		"window": window,
-		"tool": _tool_name() if not rig.walking() else "-",
+		"tool": _tool_name() if not (as_animal or rig.walking()) else "-",
 		"speed": "%d" % int(speed),
 		"map": "on" if hud._map_button.button_pressed else "off",
 		"ui": "on" if hud._root.visible else "off",
 		"stats": "on" if Settings.show_stats else "off",
-		"stance": ["stand", "crouch", "prone"][int(pl.stance)] if rig.walking() else "-",
+		"stance": "-" if as_animal else (["stand", "crouch", "prone"][int(pl.stance)] if rig.walking() else "-"),
 	}
 
 
@@ -205,9 +241,20 @@ func _reset() -> void:
 		main.menu.close()
 	if String(hud._window_kind) != "":
 		hud._toggle_window(hud._window_kind)
-	if rig.walking():
+	if Game.in_mission():
+		if Game.mission.id == "rex":
+			# Keep animal control active; only reset UI/speed/menu.
+			pass
+		elif not rig.walking():
+			await _walk(_spot, "first")
+	elif rig.walking():
 		rig._set_mode("orbit")
 	pl.pack_open = false
+	pl.at_desk = false
+	pl.torch_on = false
+	pl.bleed = 0.0
+	pl.health = 1.0
+	pl.cancel_busy()
 	pl._set_stance(Player.Stance.STAND)
 	pl.reply = ""
 	Game.select(null)
@@ -335,6 +382,128 @@ func _enter(st: String) -> bool:
 			pl.enter(b)
 			await _frames(3)
 			return pl.busy == "inside"
+		"reserve.overview":
+			return Game.reserve
+		"reserve.overview.window":
+			hud.open_window("reserve")
+			await _frames(2)
+			return hud._window_kind == "reserve"
+		"reserve.overview.menu":
+			main.menu.open(0)
+			await _frames(2)
+			return main.menu.is_open()
+		"reserve.walk.third", "reserve.walk.first":
+			await _walk(_spot, st.get_slice(".", 2))
+			return rig.walking() and pl.busy == ""
+		"reserve.walk.crouch":
+			await _walk(_spot, "third")
+			pl._set_stance(Player.Stance.CROUCH)
+			return rig.walking() and int(pl.stance) == 1
+		"reserve.walk.prone":
+			await _walk(_spot, "third")
+			pl._set_stance(Player.Stance.PRONE)
+			return rig.walking() and int(pl.stance) == 2
+		"reserve.pack":
+			await _walk(_spot, "third")
+			pl.pack_open = true
+			await _frames(2)
+			return rig.walking() and pl.pack_open
+		"reserve.swim":
+			if _swim_spot == Vector3.INF:
+				return false
+			await _walk(_swim_spot, "third")
+			pl.position = _swim_spot
+			await _frames(4)
+			return rig.walking() and pl.swimming
+		"survival.walk.third", "survival.walk.first":
+			await _walk(_spot, st.get_slice(".", 2))
+			return rig.walking() and pl.busy == ""
+		"survival.walk.crouch":
+			await _walk(_spot, "third")
+			pl._set_stance(Player.Stance.CROUCH)
+			return rig.walking() and int(pl.stance) == 1
+		"survival.walk.prone":
+			await _walk(_spot, "third")
+			pl._set_stance(Player.Stance.PRONE)
+			return rig.walking() and int(pl.stance) == 2
+		"survival.pack":
+			await _walk(_spot, "third")
+			pl.pack_open = true
+			await _frames(2)
+			return rig.walking() and pl.pack_open
+		"survival.room":
+			var hut := _building(Camp.HUT)
+			if hut == null:
+				return false
+			await _walk(hut.center(), "third")
+			pl.enter(hut)
+			await _frames(3)
+			return pl.busy == "inside"
+		"survival.menu":
+			await _walk(_spot, "third")
+			main.menu.open(0)
+			await _frames(2)
+			return main.menu.is_open()
+		"mission.summit.walk.third", "mission.summit.walk.first":
+			pl.position = _spot
+			rig.target = _spot
+			rig._set_mode(st.get_slice(".", 3))
+			await _frames(3)
+			return rig.walking() and pl.busy == ""
+		"mission.summit.walk.crouch":
+			pl.position = _spot
+			rig.target = _spot
+			rig._set_mode("third")
+			pl._set_stance(Player.Stance.CROUCH)
+			await _frames(3)
+			return rig.walking() and int(pl.stance) == 1
+		"mission.summit.walk.prone":
+			pl.position = _spot
+			rig.target = _spot
+			rig._set_mode("third")
+			pl._set_stance(Player.Stance.PRONE)
+			await _frames(3)
+			return rig.walking() and int(pl.stance) == 2
+		"mission.summit.pack":
+			pl.position = _spot
+			rig.target = _spot
+			rig._set_mode("third")
+			pl.pack_open = true
+			await _frames(2)
+			return rig.walking() and pl.pack_open
+		"mission.summit.menu":
+			pl.position = _spot
+			rig.target = _spot
+			rig._set_mode("third")
+			main.menu.open(0)
+			await _frames(2)
+			return main.menu.is_open()
+		"mission.rex.third", "mission.rex.first":
+			rig._set_mode(st.get_slice(".", 2))
+			await _frames(3)
+			return rig.walking()
+		"mission.rex.menu":
+			rig._set_mode("third")
+			main.menu.open(0)
+			await _frames(2)
+			return main.menu.is_open()
+		"desk":
+			var hq := _building("park_hq")
+			if hq == null:
+				return false
+			await _walk(hq.center(), "third")
+			pl.enter(hq)
+			pl.use_desk()
+			await _frames(3)
+			return pl.at_desk
+		"deck":
+			var vp := _building("viewing_platform")
+			if vp == null:
+				return false
+			await _walk(vp.center(), "third")
+			pl.walk_deck(vp)
+			await _frames(3)
+			return pl.busy == "deck"
 	return false
 
 
@@ -349,12 +518,37 @@ func _building(type: String) -> Node:
 ## park, the nearest deep water, a helipad with its helicopter.
 func _prepare() -> void:
 	var map: ParkMap = Game.map
-	if Game.medical.helis.is_empty():
-		BuildTool.spawn_building("helipad", main._dry_spot(0, 5, 0, 5, 1.0))
-		Game.medical._sync()
-	if Game.medical.medics.is_empty():
-		main._place_with_road("first_aid", Vector2i(Game.map_cells / 2 - 3, 18), true)
-		Game.medical._sync()
+	if Game.reserve:
+		if hud._welcome != null:
+			hud._close_reserve_welcome()
+		if main._args.has("camp"):
+			await _frames(4)
+			_spot = pl.position
+			print("INPUTDIFF prepared survival spot %s" % [_spot])
+			return
+		elif Game.in_mission():
+			# Clear non-subject wild predators during key recording so the player stays alive.
+			if Game.mission.id == "summit":
+				for d in Game.dinosaurs.duplicate():
+					if is_instance_valid(d):
+						d.queue_free()
+				Game.dinosaurs.clear()
+			_spot = Game.map.cell_center(Game.mission.spawn)
+			await _frames(3)
+			print("INPUTDIFF prepared mission %s spot %s" % [Game.mission.id, _spot])
+			return
+	else:
+		if Game.medical.helis.is_empty():
+			BuildTool.spawn_building("helipad", main._dry_spot(0, 5, 0, 5, 1.0))
+			Game.medical._sync()
+		if Game.medical.medics.is_empty():
+			main._place_with_road("first_aid", Vector2i(Game.map_cells / 2 - 3, 18), true)
+			Game.medical._sync()
+		if _building("park_hq") == null:
+			BuildTool.spawn_building("park_hq", main._dry_spot(-10, -4, 6, 12, 1.0))
+		if _building("viewing_platform") == null:
+			BuildTool.spawn_building("viewing_platform", main._dry_spot(-4, 4, 22, 28, 1.0))
+		await _frames(3)
 	var here: Vector2i = map.world_to_cell(rig.target)
 	var path: Vector2i = map.nearest_walkable(here, 40)
 	_spot = map.cell_center(path)

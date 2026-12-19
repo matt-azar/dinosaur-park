@@ -27,6 +27,10 @@ HOOK = ('\tif _frame == 2 and _args.has("inputdiff"):\n'
 # Each mode starts the game with its own flags. The prefix names its states.
 RUNS = {
     "park": ["--demo", "--speed=1"],
+    "reserve": ["--reserve", "--speed=1"],
+    "survival": ["--reserve", "--camp", "--speed=1"],
+    "mission_summit": ["--mission=summit", "--speed=1"],
+    "mission_rex": ["--mission=rex", "--speed=1"],
 }
 
 
@@ -56,13 +60,17 @@ def scratch(reference: Path, base: Path) -> Path:
 
 
 def record(reference: Path, flags: list[str], state: str, timeout: float) -> list[str]:
-    with tempfile.TemporaryDirectory(prefix="inputdiff-") as temp:
+    with tempfile.TemporaryDirectory(prefix="inputdiff-", dir=os.environ.get("TMPDIR") or None) as temp:
         base = Path(temp)
         project = scratch(reference, base)
         env = os.environ.copy()
         for key in ("DATA", "CONFIG", "CACHE"):
             (base / key).mkdir()
             env[f"XDG_{key}_HOME"] = str(base / key)
+        home = base / "home"
+        home.mkdir()
+        env["HOME"] = str(home)
+        env["TMPDIR"] = str(base)
         command = ["godot", "--headless", "--fixed-fps", "60", "--path", str(project), "--",
                    *flags, f"--inputdiff={state or 'true'}", "--mute"]
         rows: list[str] = []
@@ -104,11 +112,14 @@ def main() -> None:
     parser.add_argument("--again", action="store_true",
                         help="mark lines that differ from the last recording UNSTABLE (the test skips them)")
     parser.add_argument("--fresh", action="store_true", help="drop earlier UNSTABLE marks")
+    parser.add_argument("--allow-archive", action="store_true",
+                        help="allow an exported 0.3.1 archive directory without .git metadata")
     args = parser.parse_args()
     reference = args.reference.resolve()
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=reference, capture_output=True, text=True).stdout.strip()
-    if head != REFERENCE_COMMIT:
-        raise SystemExit(f"Expected 0.3.1 ({REFERENCE_COMMIT[:8]}) at {reference}, found {head[:8] or 'no checkout'}")
+    if not args.allow_archive:
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=reference, capture_output=True, text=True).stdout.strip()
+        if head != REFERENCE_COMMIT:
+            raise SystemExit(f"Expected 0.3.1 ({REFERENCE_COMMIT[:8]}) at {reference}, found {head[:8] or 'no checkout'}")
     if not (reference / ".godot/global_script_class_cache.cfg").is_file():
         raise SystemExit("Import the 0.3.1 project first (its tools/setup.sh)")
     rows: list[str] = []
@@ -138,6 +149,9 @@ def main() -> None:
         # Keep the other states' lines when recording a few again.
         prefixes = tuple(args.state.split(","))
         body = sorted([line for line in earlier if not line.startswith(prefixes)] + body)
+    elif args.mode:
+        recorded_states = {line.split("\t", 1)[0] for line in body}
+        body = sorted([line for line in earlier if line.split("\t", 1)[0] not in recorded_states] + body)
     args.out.write_text(header + "\n".join(body) + "\n")
     print(f"{len(rows)} lines from 0.3.1 in {args.out}")
 

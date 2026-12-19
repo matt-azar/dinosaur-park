@@ -59,6 +59,11 @@ Stage Wave 0 (PD-1, PD-2, PD-3) of [parity-program.md](parity-program.md), incor
 
 ## Left
 
-1. Finish seeds `109..116` of `showcase_trace` 16-seed A/A calibration (`101..108` already cached in `.zig-cache/paritydiff/`), run `reserve_trace` 16-seed A/A calibration, and record any noisy stats in `tests/fixtures/paritydiff/noisy.tsv`.
-2. Commit the 8-seed (`101..108`) 0.3.1 summary baselines for `showcase_trace` and `reserve_trace`, run Zig 8-seed comparisons, and log open differences in `tests/fixtures/paritydiff/known.tsv`.
-3. Update `parity-program.md` / `behavior-diff.md`, run `tests/run_all.sh -q`, remove `/home/antigravity/ref031`, and finish `item-155`.
+1. **Paused at Matt's request (2026-12-19, token limit).** Completed and pushed on `dev`:
+   - `f9ddb2e5`: `reserve_trace` 16-seed (`101..116`) A/A calibration (`0 noisy stats`), 8-seed (`101..108`) baseline at `tests/fixtures/paritydiff/reserve/godot-0.3.1/reserve_trace.tsv` (`144` rows), and Zig comparison (`COMPARE reserve/reserve_trace: {'MATCH': 18}`).
+   - `c163d570`: `src/integration/paritydiff/trace.zig` `park.rating` scaled `* 5.0` (stars 0..5) to match 0.3.1 `Game.rating`, plus Wave 1 scenarios (`economy/ticket_pricing`, `staff/payroll_and_fleet`, `emergencies/rating_and_clinics`, `research/paleontology_lab`) passing `zig build test-paritydiff` (`51/51`) with Bug #9 (`rating.museum_exc[species=1]`) logged as `improvement`.
+   - `showcase_trace` 8-seed (`101..108`) baseline summarized from seeds `101..113` (`360` summary rows, `stats=mean,p50,final`) at `tests/fixtures/paritydiff/guests/godot-0.3.1/showcase_trace.tsv`.
+2. Remaining to finish `item-155`:
+   - Run `showcase_trace` A/A calibration across all 16 seeds (`101..116`; seeds `101..113` completed before pause in ephemeral `/tmp/m6-wave0/cache/`, since cleaned), run `compare.py aa`, and update `tests/fixtures/paritydiff/noisy.tsv`.
+   - Run Zig 8-seed (`101..108`) `showcase_trace` comparison against `tests/fixtures/paritydiff/guests/godot-0.3.1/showcase_trace.tsv` using the rebuilt `park` binary (with `park.rating * 5.0`), log any genuine open diffs in `tests/fixtures/paritydiff/known.tsv`.
+   - Update `parity-program.md` / `behavior-diff.md` and run `tests/run_all.sh -q`, then finish `item-155`.

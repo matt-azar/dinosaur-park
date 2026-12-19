@@ -47,6 +47,32 @@ M6 audit of the G6 simulation parity bar from [godot-return.md](godot-return.md#
 
 Note: `0.3.1` Day 11 (`rng987`): `herb=217, carn=64, stock=83, born=27, died=23 (killed=20, old_age=3), eggs=38` (Days 8–11 kills: `22, 17, 13, 20`).
 
+**Seed 987 against 0.3.1, day by day** (0.3.1 `rng987.log` from `reserve_runs.py`, Zig from `reserve.save` and a fresh `park new 7 --mode reserve --stock normal`; columns are herbivores/carnivores/livestock/kills; 0.3.1 Day 24 is still running):
+
+| Day | 0.3.1 | Zig `reserve.save` | Zig `new7` |
+|---:|---|---|---|
+| 1 | 72/19/35/4 | 69/19/36/6 | 67/19/35/9 |
+| 3 | 104/19/48/15 | 59/19/53/7 | 85/25/38/6 |
+| 5 | 148/41/54/10 | 95/30/67/9 | 111/39/59/14 |
+| 8 | 186/52/68/22 | 103/44/118/9 | 135/58/85/3 |
+| 11 | 217/64/83/20 | 137/61/147/8 | 152/70/117/7 |
+| 14 | 264/90/73/18 | 173/72/172/7 | 179/70/132/7 |
+| 16 | 277/122/61/18 | 199/72/148/17 | 185/67/141/3 |
+| 17 | 308/122/52/27 | 210/80/130/4 | 192/67/130/2 |
+| 18 | 279/119/57/17 | 213/87/113/1 | 200/67/143/0 |
+| 19 | 235/119/42/27 | 215/87/104/4 | 203/74/137/1 |
+| 20 | 217/115/22/18 | 222/84/103/2 | 204/84/132/0 |
+| 21 | 205/121/24/20 | 225/81/118/0 | 207/84/142/0 |
+| 22 | 202/125/26/19 | 232/95/145/0 | 203/87/135/0 |
+| 23 | 194/121/22/13 | 245/102/149/1 | 219/102/128/0 |
+
+Findings against the G6 bar (*inside 0.3.1's spread, with hunting never stopping while hunters and prey live*):
+- **Hunting stops in Zig and never stops in 0.3.1.** 0.3.1 kills 13 to 27 animals on every day through Day 23. Zig has 0 to 4 kills a day from Day 17 on in all six runs, with 67 to 125 carnivores and 100 to 150 livestock alive.
+- **Livestock is the tell.** 0.3.1 hunters eat the goats and pigs down from 86 (Day 10) to 22 (Day 20). Zig livestock keeps rising to 130–150.
+- **Herbivores grow too slowly early in Zig and end too high.** Zig `reserve.save` has 59 herbivores on Day 3 where 0.3.1 has 104, then ends at 268 where 0.3.1 falls to 194 as the hunters feed.
+- Zig mortality shifts from kills to `old_age`, `starved` and `thirst` (`food_web` week: starved 40–76, old_age 92–115).
+- Verdict: **G6 reserve bar not met.** The 0.3.1 spread for seeds 718 and 12345 is not yet available (runs queued).
+
 **Root-cause diagnosis (read-only against `item-142` paths):**
 - **Potential G6 blocker (pending 0.3.1 Days 18–24 confirmation):** Hunting collapses to `0–1` kills/day across Days 18–24 in Zig while `100–122` carnivores, `246–305` herbivores, and `133–138` livestock remain alive. During the same window, `old_age` (`8–19`/day) and `starved` (`4–31`/day) produce ~`14–25` fresh carcasses/day.
   - `src/game/dinosaurs/hunting_select.zig:248,263-266` ranks **all** carcasses (`rank 0` dino, `rank 1` stock) strictly ahead of **all** living prey (`rank 2/3`) within `70 m` (`140 m` when `hunger > 0.8`).
