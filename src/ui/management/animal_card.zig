@@ -368,6 +368,16 @@ const Inspector = struct {
         if (reserve) lines[0] = footer else clay.column(footer, 4, &.{ 30, 30 }, &lines);
         const follow_w = fit("Follow");
         try self.control(.{ .x = lines[0].x, .y = lines[0].y, .w = follow_w, .h = 30 }, "Follow", .{ .animal_action = .{ .follow = h } }, "Keep the camera on this dinosaur. Y follows the next one.", false);
+        {
+            // Reserve: beside Follow. Park: at the end of the sale row.
+            const play_w = fit("Play");
+            const spot = if (reserve) lines[0] else lines[1];
+            const px = if (reserve) spot.x + follow_w + 4 else spot.x + spot.w - play_w;
+            var tip_buf: [96]u8 = undefined;
+            const tip = print(&tip_buf, "Play as this dinosaur. {s} hands it back.", .{self.c.ui.settings.label(.walk_mode)}) catch "Play as this dinosaur.";
+            const asleep = d.state == an.DS.DS_SLEEP or w.airborne;
+            try self.control(.{ .x = px, .y = spot.y, .w = play_w, .h = 30 }, "Play", if (asleep) null else .{ .animal_action = .{ .play = h } }, if (asleep) "Wait until it is awake and on the ground." else tip, false);
+        }
         if (reserve) return;
         const helicopter = s.buildings.count(data, .helipad, s.time.tick) > 0;
         var second_label: Text = "Tranquilize";

@@ -23,11 +23,13 @@ const ochre = 0xc68a2e;
 
 fn hidden(s: *const @import("../game/simulation/simulation.zig").Simulation, h: @import("../game/simulation/entities.zig").Handle) bool {
     const st = &s.scenario;
-    return st.subject != null and st.subject.?.eql(h) and ((st.id == .rex and st.playingAnimal() and st.first) or (st.id == .stray and st.status == .won));
+    const played = @import("../game/player/played_animal.zig");
+    if (played.isDinosaur(s, h) and played.first(s)) return true;
+    return st.subject != null and st.subject.?.eql(h) and st.id == .stray and st.status == .won;
 }
 fn hiddenStock(s: *const @import("../game/simulation/simulation.zig").Simulation, number: u32) bool {
-    const st = &s.scenario;
-    return st.id == .pig and st.playingAnimal() and st.first and st.stock == number;
+    const played = @import("../game/player/played_animal.zig");
+    return played.isStock(s, number) and played.first(s);
 }
 
 fn f(x: f64) f32 {

@@ -34,6 +34,7 @@ pub const Action = union(enum) {
     story: @import("../missions/story.zig").Request,
     survival: @import("../survival/survival.zig").Action,
     scenario: @import("../missions/scenario.zig").Action,
+    animal: @import("../player/played_animal.zig").Action,
     marketing: @import("../economy/marketing.zig").Request,
     release_hatchling: @import("../dinosaurs/hatch.zig").Request,
     sell_hatchling: BySpecies,
@@ -68,6 +69,7 @@ pub const Action = union(enum) {
             .story => |req| try req.validate(),
             .survival => |req| try req.validate(),
             .scenario => |req| try req.validate(),
+            .animal => |req| try req.validate(),
             .marketing => |req| try req.validate(),
             .price => |change| try change.validate(),
             .grant => |amount| switch (amount) {
@@ -134,6 +136,8 @@ fn quote(s: *const Simulation, action: Action) !?economy.Line {
 pub fn apply(s: *Simulation, record: Queue.Record) !void {
     const action = record.action;
     try @import("../missions/scenario.zig").restrict(s, action);
+    // The owner stays off the map while the player is an animal.
+    if (s.owner.animal.kind != .none and (action == .owner or action == .survival)) return error.LeaveTheAnimalFirst;
     if (action == .grant and s.progress.mode != .sandbox) return error.SandboxRequired;
     if (s.isSurvival()) {
         const lot = switch (action) {
@@ -156,7 +160,7 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
         // scenario.restrict already protects the mission animal and
         // rejects general removal while the time trial is running.
         .remove => if (s.scenario.status != .editing) return error.ParkRequired,
-        .bulldoze, .grass, .sculpt, .demolish, .relocate, .read_notices, .feeder, .scenario, .owner, .survival, .wildlife, .marker => {},
+        .bulldoze, .grass, .sculpt, .demolish, .relocate, .read_notices, .feeder, .scenario, .animal, .owner, .survival, .wildlife, .marker => {},
         else => return error.ParkRequired,
     };
     const payment = if (s.isReserve()) null else try quote(s, action);
@@ -262,6 +266,15 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
         .scenario => |req| {
             try @import("../missions/scenario.zig").apply(s, req, record.id, &event);
         },
+        .animal => |req| {
+            try @import("../player/played_animal.zig").apply(s, req);
+            event.kind = .owner;
+            event.detail = @tagName(req);
+            if (req == .take) event.subject = switch (req.take) {
+                .dinosaur => |h| h,
+                .stock => null,
+            };
+        },
         .marketing => |req| {
             event.kind = .marketing;
             event.detail = try @import("../economy/marketing.zig").apply(s, req, record.id);
@@ -353,4 +366,5 @@ pub fn activity(s: *Simulation, walks: u64, stats: @import("../dinosaurs/behavio
 
 test {
     _ = @import("command_test.zig");
+    _ = @import("../player/played_animal.zig");
 }

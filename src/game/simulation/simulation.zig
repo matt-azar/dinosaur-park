@@ -174,6 +174,7 @@ pub const Simulation = struct {
         @import("../wildlife/wildlife.zig").prepare(&instance);
         try @import("../wildlife/wildlife.zig").validate(&instance);
         try @import("../missions/scenario.zig").validate(&instance);
+        try @import("../player/played_animal.zig").validate(&instance);
         if (instance.research) |*state| {
             if (state.r.sponsored != null and instance.scenario.id != .apex) return error.InvalidSponsoredStudy;
         }
@@ -287,6 +288,7 @@ pub const Simulation = struct {
             self.guest_routes += routes;
             self.dinosaur_stats.add(stats);
             if (self.catalog != null) try @import("../wildlife/wildlife.zig").advance(self);
+            try @import("../player/played_animal.zig").step(self);
             try p.sync(&self.visitors);
 
             if (stats.deaths != 0 or tick % (15 * clock.HZ) == 0) @import("../buildings/construction.zig").refreshStock(self);
@@ -317,7 +319,7 @@ pub const Simulation = struct {
     /// Live controls stay in real seconds at every park speed. Scripted inputs
     /// keep their documented duration in simulation ticks, including replays.
     pub fn playerFrame(self: *Simulation, ns: u64) !void {
-        if (!self.isReserve() or self.scenario.playingAnimal()) return self.runFrame(ns, self.time.speed);
+        if (!self.isReserve() or @import("../player/played_animal.zig").active(self)) return self.runFrame(ns, self.time.speed);
         if (self.scenario.locked()) return;
         const controls = @import("../survival/control_time.zig");
         // Sleep borrows 4x without changing the selected speed saved in

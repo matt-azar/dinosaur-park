@@ -20,7 +20,7 @@ const inspector = @import("../ui/management/inspection.zig");
 const dim = kit.dim;
 const width = 336;
 
-pub const Action = union(enum) { follow, collect: u32, mother: u32 };
+pub const Action = union(enum) { follow, collect: u32, mother: u32, play: u32 };
 
 fn reason(err: anyerror) Text {
     return switch (err) {
@@ -50,6 +50,7 @@ pub fn click(ui: *hud.Ui, s: *Sim, a: Action, orbit: anytype) void {
             state.following = true;
         },
         .follow => state.following = !state.following,
+        .play => return,
     }
     if (state.following) {
         orbit.pitch = 0.38;
@@ -190,21 +191,24 @@ fn heading(c: hud.Canvas, n: u32, goat: bool, height: f32) !f32 {
     return px + 8;
 }
 
-fn actions(x: f32, y: f32, reserve: bool) [2]clay.Rect {
-    var cells: [2]clay.Rect = undefined;
-    if (reserve) {
-        clay.row(.{ .x = x, .y = y, .w = 320, .h = 30 }, 4, &.{ 126, 0 }, &cells);
-    } else {
-        cells[0] = .{ .x = x, .y = y, .w = 320, .h = 30 };
-        cells[1] = .{ .x = x, .y = y, .w = 320, .h = 30 };
-    }
-    return cells;
+// Follow, Play and, in a reserve, the way back to its census.
+fn actions(x: f32, y: f32, reserve: bool, playable: bool) [3]clay.Rect {
+    const play: f32 = if (playable) 64 else 0;
+    const gap: f32 = if (playable) 4 else 0;
+    const follow: f32 = if (reserve) 120 else 320 - play - gap;
+    const back = x + follow + gap + play + 4;
+    return .{
+        .{ .x = x, .y = y, .w = follow, .h = 30 },
+        .{ .x = x + follow + gap, .y = y, .w = play, .h = 30 },
+        .{ .x = back, .y = y, .w = x + 320 - back, .h = 30 },
+    };
 }
 
-fn trace(c: hud.Canvas, s: *const Sim, x: f32, y: f32) !void {
-    const cells = actions(x, y, s.isReserve());
+fn trace(c: hud.Canvas, s: *const Sim, x: f32, y: f32, n: ?u32) !void {
+    const cells = actions(x, y, s.isReserve(), n != null);
     try c.control(cells[0], if (c.ui.range.following) "Stop following" else "Follow", .{ .livestock = .follow }, c.ui.range.following);
-    if (s.isReserve()) try c.control(cells[1], "Return to reserve", .census, false);
+    if (n) |number| try c.control(cells[1], "Play", .{ .livestock = .{ .play = number } }, false);
+    if (s.isReserve()) try c.control(cells[2], "Return to reserve", .census, false);
 }
 
 fn need(s: *const Sim, a: *const an.Stock) ?Text {
@@ -225,7 +229,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
         const driver = cargo.aboard(s, n) orelse return;
         const x = try heading(c, n, driver.passenger.kind == park.spatial.GOAT, 130);
         try line(c, x, 106, "In a ranger jeep on the way to a carnivore exhibit.", kit.good);
-        return trace(c, s, x, 140);
+        return trace(c, s, x, 140, null);
     };
     const a = b.kernel.stockRow(i);
     const goat = a.kind == park.spatial.GOAT;
@@ -325,7 +329,7 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
         try c.control(.{ .x = x, .y = y, .w = 320, .h = 30 }, label, .{ .livestock = .{ .collect = n } }, false);
         y += 34;
     }
-    try trace(c, s, x, y);
+    try trace(c, s, x, y, if (a.has(SF.SF_DEAD)) null else n);
 }
 
 test "stock family: clicking a nursing kid or piglet leads to its mother until she dies" {

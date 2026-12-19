@@ -5,6 +5,7 @@ const park = @import("park");
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 const Handle = @import("../simulation/entities.zig").Handle;
 const wildlife = @import("../wildlife/wildlife.zig");
+const played = @import("../player/played_animal.zig");
 const scenario = @import("scenario.zig");
 const HZ = @import("../../integration/clock.zig").HZ;
 const terrain = @import("../player/owner_terrain.zig");
@@ -92,20 +93,8 @@ pub fn enter(s: *Simulation) !void {
 }
 
 fn move(s: *Simulation, i: scenario.Input) !void {
-    const st = &s.scenario;
-    if (!st.playingAnimal()) return @import("../player/owner.zig").steer(s, i);
-    const length = @max(1, std.math.hypot(i.forward, i.side));
-    const x = (@sin(i.yaw) * i.forward - @cos(i.yaw) * i.side) / length;
-    const z = (@cos(i.yaw) * i.forward + @sin(i.yaw) * i.side) / length;
-    if (st.id == .pig) try wildlife.steerStock(s, st.stock, x, z, i.running) else try wildlife.steer(s, st.subject.?, x, z, i.running);
-    st.input = i;
-    if (st.id == .rex) {
-        const action = &s.population.?.herd.plans[st.subject.?.index].wild.manual;
-        if (action.action == .strike) {
-            action.dx = @sin(i.yaw);
-            action.dz = @cos(i.yaw);
-        }
-    }
+    if (!s.scenario.playingAnimal()) return @import("../player/owner.zig").steer(s, i);
+    try played.steer(s, i);
 }
 
 // Keep primary-click actions tied to the player's view. The compass leads
@@ -121,26 +110,16 @@ pub fn facing(s: *const Simulation, x: f64, z: f64) bool {
 pub fn control(s: *Simulation, action: scenario.Action) !void {
     const st = &s.scenario;
     switch (action) {
-        .view => {
-            if (!st.playingAnimal()) return error.PlayableAnimalRequired;
-            st.first = !st.first;
-        },
         .input => |i| try move(s, i),
-        .feed, .drink => {
-            if (!st.playingAnimal()) return error.PlayableAnimalRequired;
-            const ok = if (st.id == .pig) (if (action == .feed) try wildlife.feedStock(s, st.stock) else try wildlife.drinkStock(s, st.stock)) else (if (action == .feed) try wildlife.feed(s, st.subject.?) else try wildlife.drink(s, st.subject.?));
-            if (!ok) return error.NoFoodOrWater;
-        },
-        .interact, .catch_owner => {
+        .view, .feed, .drink, .interact, .catch_owner => {
             if (action == .catch_owner and st.id != .rex) return error.PlayableAnimalRequired;
             if (!st.playingAnimal()) return error.PlayableAnimalRequired;
-            const x = @sin(st.input.yaw);
-            const z = @cos(st.input.yaw);
-            if (st.id == .pig) {
-                if (!try wildlife.strikeStock(s, st.stock, x, z)) return error.AnimalBusy;
-            } else {
-                if (!try wildlife.strike(s, st.subject.?, x, z)) return error.AnimalBusy;
-            }
+            try played.act(s, switch (action) {
+                .view => .view,
+                .feed => .feed,
+                .drink => .drink,
+                else => .interact,
+            });
         },
         else => return error.InvalidMissionAction,
     }
@@ -217,10 +196,7 @@ pub fn step(s: *Simulation) !void {
                 if (st.runner.caught) return finish(s, .none);
                 evade(s, d);
             }
-            if (st.input.ticks > 0) {
-                st.input.ticks -= 1;
-                if (st.input.ticks == 0) try move(s, .{ .yaw = st.input.yaw, .pitch = st.input.pitch, .ticks = 0 });
-            }
+            try played.hold(s);
         },
         else => unreachable,
     }
@@ -284,33 +260,11 @@ fn evade(s: *Simulation, d: *const park.animals.Dino) void {
     r.z = to.z;
 }
 
-pub const Body = struct {
-    x: f64,
-    y: f64,
-    z: f64,
-    px: f64,
-    py: f64,
-    pz: f64,
-    heading: f64,
-    health: f64,
-    hunger: f64,
-    thirst: f64,
-    energy: f64 = 1,
-    size: f64 = 1,
-    speed: f64,
-};
-fn rowBody(d: anytype, size: f64) Body {
-    return .{ .x = d.x, .y = d.y, .z = d.z, .px = d.px, .py = d.py, .pz = d.pz, .heading = d.heading, .health = d.health, .hunger = d.hunger, .thirst = d.thirst, .speed = d.speed, .size = size };
-}
+pub const Body = played.Body;
 pub fn body(s: *const Simulation) ?Body {
     const st = &s.scenario;
-    if (st.id == .pig) return rowBody(wildlife.stockAt(s, st.stock) orelse return null, 0.7);
-    if (st.id == .rex) {
-        const h = st.subject orelse return null;
-        const d = subject(s, h) orelse return null;
-        const g = s.population.?.herd.plans[h.index].growth;
-        return rowBody(d, g.scale * g.build * (0.4 + 0.6 * d.growth));
-    }
+    if (st.id == .pig) return played.bodyOf(s, .{ .stock = st.stock });
+    if (st.id == .rex) return played.bodyOf(s, .{ .dinosaur = st.subject orelse return null });
     const p = &s.owner;
     return .{ .x = p.x, .y = p.y, .z = p.z, .px = p.px, .py = p.py, .pz = p.pz, .heading = p.yaw, .health = p.health, .hunger = p.hunger, .thirst = p.thirst, .speed = p.speed, .energy = p.energy };
 }

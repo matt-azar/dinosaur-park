@@ -58,11 +58,10 @@ fn smooth(start: f64, end: f64, t: f64) f64 {
 }
 
 pub fn current(s: *const Sim) ?View {
-    const st = &s.scenario;
-    if (!st.playingAnimal()) return null;
+    const t = @import("../game/player/played_animal.zig").target(s) orelse return null;
     const b = &s.population.?.herd;
-    if (st.id == .pig) {
-        const i = controls.stockRow(s, st.stock) orelse return null;
+    if (t == .stock) {
+        const i = controls.stockRow(s, t.stock) orelse return null;
         const a = b.kernel.stockRow(i);
         return .{
             .input = b.stock.social[i].manual,
@@ -77,7 +76,7 @@ pub fn current(s: *const Sim) ?View {
             .scavenging = a.state == park.animals.ST.ST_SCAVENGE,
         };
     }
-    const h = st.subject orelse return null;
+    const h = t.dinosaur;
     if (!s.population.?.registry.contains(h)) return null;
     const p = &b.plans[h.index];
     const d = b.kernel.dinoRow(h.index);

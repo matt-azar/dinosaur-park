@@ -241,7 +241,7 @@ pub fn key(ui: *hud.Ui, s: *Sim, code: u32) !?play.Action {
 }
 
 fn inHand(ui: *const hud.Ui, s: *const Sim) bool {
-    return s.isReserve() and !s.scenario.playingAnimal() and !s.scenario.locked() and ui.panel == .none and (s.owner.exposed() or play.gear.lookout(s)) and !s.survival.life.asleep;
+    return s.isReserve() and !@import("../game/player/played_animal.zig").active(s) and !s.scenario.locked() and ui.panel == .none and (s.owner.exposed() or play.gear.lookout(s)) and !s.survival.life.asleep;
 }
 
 const Belt = struct {
@@ -329,7 +329,7 @@ pub fn sight(ui: *hud.Ui, s: *const Sim, orbit: *@import("rendering/camera.zig")
     const fx = &ui.survival.fx;
     if (s.owner.mode == .fly) {
         fx.helicopter(s);
-    } else if (s.isReserve() and !s.scenario.playingAnimal() and (s.owner.mode == .foot or play.gear.lookout(s))) {
+    } else if (s.isReserve() and !@import("../game/player/played_animal.zig").active(s) and (s.owner.mode == .foot or play.gear.lookout(s))) {
         fx.sight(orbit);
         if (!fx.chasing and fx.raised > 0) {
             // walk.orient applies full sway on aim. Scale it to the same
@@ -352,7 +352,7 @@ pub fn sight(ui: *hud.Ui, s: *const Sim, orbit: *@import("rendering/camera.zig")
 pub fn notify(ui: *hud.Ui, s: *const Sim, e: @import("../game/simulation/events.zig").Event) void {
     if (!s.isReserve() and e.kind != .survival_hurt) return;
     ui.survival.fx.onEvent(s, e);
-    if (s.scenario.playingAnimal() or e.kind != .survival_action) return;
+    if (@import("../game/player/played_animal.zig").active(s) or e.kind != .survival_action) return;
     // Hit markers already distinguish hits, kills and head shots. Reserve
     // text for a change of objective that the player might not see.
     var note: [160]u8 = undefined;

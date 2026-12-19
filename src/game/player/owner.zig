@@ -119,6 +119,9 @@ pub const State = struct {
     // Rotor start runs in real control steps, including deliberate flight
     // during pause. The boarding tick remains a stable identity for the gun.
     rotor_wait: u8 = 0,
+    // A park or reserve animal the player has taken over. Written after
+    // the other fields so older saves still read.
+    animal: @import("played_animal.zig").State = .{},
     const Boost = struct { person: ?Handle = null, expires: u64 = 0 };
     pub fn encourage(p: *State, h: Handle, now: u64) void {
         var chosen: usize = 0;
@@ -203,12 +206,16 @@ pub const State = struct {
     pub fn write(p: *const State, w: *std.Io.Writer) !void {
         if (std.meta.eql(p.*, State{})) return;
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime std.mem.eql(u8, field, "rotor_wait")) continue;
+            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal")) continue;
             try codec.put(w, @field(p, field));
         }
         if (p.mode == .fly) {
             try w.writeAll("ROTR");
             try w.writeByte(p.rotor_wait);
+        }
+        if (p.animal.kind != .none) {
+            try w.writeAll("ANML");
+            try codec.put(w, p.animal);
         }
     }
     pub fn restore(bytes: []const u8, s: *const Simulation) !State {
@@ -216,7 +223,7 @@ pub const State = struct {
         var reader = std.Io.Reader.fixed(bytes);
         var p = State{};
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime std.mem.eql(u8, field, "rotor_wait")) continue;
+            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal")) continue;
             @field(p, field) = try codec.take(@TypeOf(@field(p, field)), &reader);
         }
         if (p.mode == .fly) {
@@ -230,6 +237,11 @@ pub const State = struct {
                 p.rotor_wait = try reader.takeByte();
                 if (p.rotor_wait > motor.spool * motor.substeps) return error.InvalidOwner;
             }
+        }
+        if (reader.bufferedLen() >= 4 and std.mem.eql(u8, try reader.peek(4), "ANML")) {
+            reader.toss(4);
+            p.animal = try codec.take(@TypeOf(p.animal), &reader);
+            if (p.animal.kind == .none) return error.InvalidOwner;
         }
         const m = &park.world.get().map;
         const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();

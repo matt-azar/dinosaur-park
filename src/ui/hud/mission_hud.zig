@@ -8,6 +8,7 @@ const Rect = clay.Rect;
 const Canvas = @import("hud.zig").Canvas;
 const scenario = @import("../../game/missions/scenario.zig");
 const play = @import("../../game/missions/mission.zig");
+const played = @import("../../game/player/played_animal.zig");
 const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const pi = std.math.pi;
 const Text = []const u8;
@@ -33,7 +34,7 @@ fn f32of(v: f64) f32 {
     return @floatCast(v);
 }
 fn heading(s: *const Simulation) f64 {
-    return if (s.scenario.playingAnimal()) s.scenario.input.yaw else s.owner.yaw;
+    return if (played.active(s)) played.input(s).yaw else s.owner.yaw;
 }
 fn caption(buf: []u8, unit: prefs.Distance, st: *const scenario.State, d: play.Body, mark: play.Mark, where: enum { clock, compass }) !Text {
     // The CLI marker's meters are already rounded. Use the actual positions
@@ -158,7 +159,8 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
     clay.column(box.inset(10, 8), 3, &.{ 20, 0, 0, 0 }, &rows);
     var header: [2]Rect = undefined;
     clay.row(rows[0], 4, &.{ 116, 0 }, &header);
-    try c.text(header[0].x, header[0].y + 3, if (s.scenario.id == .pig) "Feral pig" else "Tyrannosaurus", 12, gold);
+    var name: [64]u8 = undefined;
+    try c.text(header[0].x, header[0].y + 3, played.title(s, &name), 12, gold);
     if (@import("../../presentation/animal_play.zig").current(s)) |view| {
         const status = view.status();
         if (status.len > 0) try c.centered(header[1].x, header[1].y + 3, header[1].w, status, 12, if (view.water) 0x8fd1ef else sage);
@@ -173,6 +175,17 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
     const cy = point.y;
     try c.box(cx - 3, cy - 3, 6, 6, 3, dark);
     try c.box(cx - 2, cy - 2, 4, 4, 2, if (interactive) signal else warm);
+}
+
+/// A park or reserve takeover: the animal's plate and crosshair, with the
+/// key that hands the player back to the park.
+pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
+    const d = played.body(s) orelse return;
+    try animal(c, s, d);
+    const box = clay.anchor(c.bounds().inset(12, 12), 240, 109, .start, .end);
+    var hint: [48]u8 = undefined;
+    const text = print(&hint, "{s}: leave the animal", .{c.ui.settings.label(.walk_mode)}) catch "Tab: leave the animal";
+    try c.text(box.x + 2, box.y - 18, text, 12, warm);
 }
 
 pub fn draw(c: Canvas, s: *const Simulation) !void {

@@ -24,7 +24,7 @@ pub const mouthful: f64 = 2.0;
 pub const impact: f64 = 0.34;
 
 pub fn controllable(s: *const Sim, h: Handle) bool {
-    if (!s.isReserve() or s.population == null or h.kind != .dinosaur) return false;
+    if (s.population == null or h.kind != .dinosaur) return false;
     const p = &s.population.?;
     if (!p.registry.contains(h)) return false;
     const d = p.herd.kernel.dinoRow(h.index);
@@ -45,7 +45,7 @@ pub fn stockAt(s: *const Sim, number: u32) ?*an.Stock {
 }
 pub fn stockControllable(s: *const Sim, number: u32) bool {
     const a = stockAt(s, number) orelse return false;
-    return s.isReserve() and !a.has(SF.SF_DEAD | SF.SF_GONE);
+    return !a.has(SF.SF_DEAD | SF.SF_GONE);
 }
 
 fn bits(d: *const an.Dino) u32 {
@@ -76,7 +76,6 @@ fn take(s: *Sim, h: Handle) !*Batch {
 }
 
 fn takeStock(s: *Sim, n: u32) !usize {
-    if (!s.isReserve()) return error.ReserveRequired;
     const i = stockRow(s, n) orelse return error.AnimalUnavailable;
     const b = &s.population.?.herd;
     const k = b.kernel;
@@ -209,7 +208,7 @@ pub fn swimming(a: *const an.Stock) bool {
 /// the player's actual displacement and stride after that pass, including
 /// the slower stroke and body height in water.
 pub fn moveStock(s: *Sim, dt: f64) void {
-    if (!s.isReserve()) return;
+    if (s.population == null) return;
     const b = &s.population.?.herd;
     const k = b.kernel;
     const m = &park.world.get().map;
@@ -317,7 +316,7 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
     if (swimming(a)) return false;
     var state: u32 = ST.ST_GRAZE;
     if (a.kind == sp.PIG) {
-        const yaw = if (s.scenario.id == .pig) s.scenario.input.yaw else a.heading;
+        const yaw = if (@import("../player/played_animal.zig").isStock(s, n)) @import("../player/played_animal.zig").input(s).yaw else a.heading;
         if (forage.tree(a.x, a.z, yaw)) |cell| {
             if (plants.forageLeft(s, cell) >= 0.199) {
                 a.hunger = @max(0, a.hunger - try forage.handful(s, cell));
@@ -545,7 +544,6 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
 // The kernel leaves controlled hunger, thirst and ordinary recovery to
 // Survival.tick_animal. Age and illness are still ordinary kernel work.
 pub fn needs(b: *Batch, dt: f64) !void {
-    if (!b.kernel.env.reserve) return;
     const k = b.kernel;
     const t = &k.tune;
     const days = dt / t.Game_DAY_LENGTH;

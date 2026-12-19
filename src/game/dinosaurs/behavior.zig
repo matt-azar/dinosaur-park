@@ -138,7 +138,7 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
             continue;
         }
         if (@as(u32, @intFromFloat(d.dflags)) & animal.DF.DF_CONTROLLED != 0) {
-            if (kernel.env.reserve) try @import("animal_control.zig").dinoTick(batch, id, dt) else d.lease = 0;
+            try @import("animal_control.zig").dinoTick(batch, id, dt);
             continue;
         }
         var routine = Routine.init(&turn, id, kernel.dino_region.items[id], tick);

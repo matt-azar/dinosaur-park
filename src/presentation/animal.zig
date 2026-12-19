@@ -32,6 +32,7 @@ pub const Choice = union(enum) {
 pub const Effect = union(enum) {
     none,
     follow: usize,
+    play: @import("../game/player/played_animal.zig").Target,
     command: Command,
     place: Choice,
     locate: u32,
@@ -39,6 +40,7 @@ pub const Effect = union(enum) {
 pub const Sale = union(enum) { animal: Handle, nest: u32 };
 pub const Action = union(enum) {
     follow: Handle,
+    play: Handle,
     rename: Handle,
     name_field,
     confirm_name,
@@ -108,6 +110,12 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !Effect {
             _ = try present(s, h);
             a.list = false;
             return .{ .follow = h.index };
+        },
+        .play => |h| {
+            _ = try living(s, h);
+            if (s.owner.active()) return error.LeaveWalkModeFirst;
+            a.list = false;
+            return .{ .play = .{ .dinosaur = h } };
         },
         .rename => |h| {
             _ = try living(s, h);

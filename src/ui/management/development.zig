@@ -56,6 +56,9 @@ pub fn nameOf(rows: anytype, id: Text) ?u8 {
 pub fn reason(err: anyerror) Text {
     return switch (err) {
         error.DuplicateBuilding => "You already have one. Inspect it to move it.",
+        error.LeaveWalkModeFirst => "Leave walk mode first.",
+        error.LeaveTheAnimalFirst => "Leave the animal first.",
+        error.AnimalUnavailable => "This animal can't be played now.",
         error.HeadquartersRequired => "Finish Park HQ before placing the entrance.",
         error.ExhibitDinosaurRequired => "Exhibit a living animal before placing the entrance.",
         error.EntranceLimit => "This park already has two entrances.",

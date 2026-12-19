@@ -1,4 +1,5 @@
 //! SDL3 GPU client for the same standalone world used by the park CLI.
+const played = @import("game/player/played_animal.zig");
 const std = @import("std");
 const park = @import("park");
 const sim = @import("game/simulation/simulation.zig");
@@ -269,6 +270,9 @@ pub const Scene = struct {
     audio: @import("presentation/audio/audio.zig").Audio = .{},
     walk: walking.Controls = .{},
     animal_keys: mission.Controls = .{},
+    // The park or reserve animal the player is, to notice its loss.
+    played_last: ?played.Target = null,
+    played_leaving: bool = false,
     down: u8 = 0,
     touch: gestures.Gesture = .{},
     bot: ?InputBot = null,
@@ -429,22 +433,22 @@ pub const Scene = struct {
 
     fn missionKey(self: *Scene, code: u32) !bool {
         const w = self.world;
-        if (!w.scenario.playingAnimal() and (self.ui.panel == .inventory or
+        if (!played.active(w) and (self.ui.panel == .inventory or
             (code != sdl.SDLK_B and (code == sdl.SDLK_F or camp_ui.handles(&self.ui, w, code))))) return self.ownerKey(code);
         switch (code) {
             sdl.SDLK_ESCAPE => return self.activate(.menu),
             sdl.SDLK_F1 => self.overlay = !self.overlay,
             sdl.SDLK_F3 => return self.activate(.stats),
-            sdl.SDLK_V => if (w.scenario.playingAnimal()) {
-                try w.submit(.{ .scenario = .view });
+            sdl.SDLK_V => if (played.active(w)) {
+                try mission.submit(w, .view);
             } else {
                 _ = self.issueOwner(.view);
             },
             sdl.SDLK_LCTRL, sdl.SDLK_RCTRL, sdl.SDLK_CAPSLOCK => {
-                if (!w.scenario.playingAnimal()) return self.ownerKey(code);
+                if (!played.active(w)) return self.ownerKey(code);
                 self.walk.run = !self.walk.run;
             },
-            sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE => if (!w.scenario.playingAnimal()) return self.ownerKey(code),
+            sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE => if (!played.active(w)) return self.ownerKey(code),
             else => if (!self.freePointer()) try self.animal_keys.key(w, &self.ui, code),
         }
         return true;
@@ -879,7 +883,10 @@ pub const Scene = struct {
         self.walk.aim = camp_ui.ready(&self.ui, self.world);
         self.walk.orient(self.world, &self.orbit);
         camp_ui.sight(&self.ui, self.world, &self.orbit);
-        if (self.world.scenario.playingAnimal()) mission.camera(&self.orbit, self.world);
+        if (played.active(self.world)) {
+            mission.camera(&self.orbit, self.world);
+            if (!self.world.scenario.mission()) self.played_last = played.target(self.world);
+        } else if (self.played_last) |last| self.leftAnimal(last);
         const indoors = @import("game/buildings/rooms.zig").current(self.world);
         if (self.ui.at_desk and indoors != null) {
             workstation.focus(&self.orbit, self.world, aspect);
@@ -888,7 +895,7 @@ pub const Scene = struct {
         }
         if (self.capture) |shot| {
             shot.apply(&self.orbit);
-        } else if (!self.world.owner.active() and !self.world.scenario.playingAnimal()) {
+        } else if (!self.world.owner.active() and !played.active(self.world)) {
             self.orbit.clearTerrain(&park.world.get().map);
         }
         var camera = self.orbit.camera(aspect);
@@ -958,9 +965,9 @@ pub const Scene = struct {
                 const clock = if (self.capture != null) @as(f64, @floatFromInt(sim_time.tick)) / 15 else self.flock_time;
                 try @import("presentation/seabirds.zig").draw(&self.mesh, camera, self.world.input.seed, self.orbit.extent, clock);
             }
-            if (self.world.scenario.mission()) try mission.world(&self.mesh, self.world, self.models, camera.environment[2]);
+            if (self.world.scenario.mission() or @import("game/player/played_animal.zig").active(self.world)) try mission.world(&self.mesh, self.world, self.models, camera.environment[2]);
             if (indoors == null and self.world.catalog != null) try @import("presentation/animal.zig").world(&self.mesh, self.world, camera);
-            if (indoors == null and self.world.isReserve() and !self.world.scenario.playingAnimal()) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
+            if (indoors == null and self.world.isReserve() and !played.active(self.world)) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
             if (self.world.owner.mode == .fly) try @import("presentation/story_gun.zig").world(&self.mesh, self.world, self.orbit);
         }
@@ -1395,6 +1402,43 @@ pub const Scene = struct {
         self.overviewMode();
     }
 
+    /// Take over an animal from its inspector. The pointer is captured as
+    /// in walk mode, and the walk key hands the animal back.
+    fn playAnimal(self: *Scene, t: played.Target) void {
+        self.overviewMode();
+        self.world.submit(.{ .animal = .{ .take = t } }) catch |err| {
+            self.ui.message(@import("ui/management/development.zig").reason(err));
+            return;
+        };
+        self.walk.run = false;
+        self.played_leaving = false;
+        self.animal_keys = .{};
+        var buf: [64]u8 = undefined;
+        self.ui.message(std.fmt.bufPrint(&buf, "You are the animal now. {s} to leave.", .{self.ui.settings.label(.walk_mode)}) catch "You are the animal now.");
+    }
+
+    /// Back to the park view above where the animal was.
+    fn leftAnimal(self: *Scene, last: played.Target) void {
+        self.played_last = null;
+        const o = &self.orbit;
+        o.distance = 30;
+        o.pitch = 0.72;
+        o.vertical_fov = 48;
+        o.follow = null;
+        if (self.played_leaving) return;
+        const dead = switch (last) {
+            .dinosaur => |h| blk: {
+                const p = &(self.world.population orelse break :blk true);
+                break :blk !p.registry.contains(h) or p.herd.kernel.dinoRow(h.index).has(park.spatial.DEAD);
+            },
+            .stock => |n| blk: {
+                const a = @import("game/dinosaurs/animal_control.zig").stockAt(self.world, n) orelse break :blk true;
+                break :blk a.has(park.animals.SF.SF_DEAD);
+            },
+        };
+        self.ui.message(if (dead) "Your animal died." else "Your animal was taken away.");
+    }
+
     fn overviewMode(self: *Scene) void {
         self.ui.placing_owner = false;
         self.ui.relocating = null;
@@ -1546,7 +1590,7 @@ pub const Scene = struct {
             _ = self.issueOwner(.use);
             return true;
         }
-        if (!self.world.scenario.playingAnimal() and camp_ui.handles(&self.ui, self.world, code)) {
+        if (!played.active(self.world) and camp_ui.handles(&self.ui, self.world, code)) {
             self.campCommand(camp_ui.key(&self.ui, self.world, code) catch |err| {
                 self.ui.message(camp_ui.problem(err));
                 return true;
@@ -1581,7 +1625,7 @@ pub const Scene = struct {
     }
 
     fn freePointer(self: *Scene) bool {
-        return self.ui.at_title or !self.active or self.ui.modal(self.world) or (!self.world.owner.active() and !self.world.scenario.playingAnimal()) or self.world.story.talk != null or self.world.owner.dead or self.managementOpen() or self.world.survival.life.asleep or self.ui.menu != null or self.held(.free_mouse);
+        return self.ui.at_title or !self.active or self.ui.modal(self.world) or (!self.world.owner.active() and !played.active(self.world)) or self.world.story.talk != null or self.world.owner.dead or self.managementOpen() or self.world.survival.life.asleep or self.ui.menu != null or self.held(.free_mouse);
     }
 
     fn pressedWalk(self: *Scene, button: u8, mod: u32) bool {
@@ -1749,7 +1793,10 @@ pub const Scene = struct {
                 if (open) ui.panel = .reserve;
                 ui.scroll = 0;
             },
-            .livestock => |action| @import("presentation/livestock.zig").click(ui, w, action, &self.orbit),
+            .livestock => |action| switch (action) {
+                .play => |n| self.playAnimal(.{ .stock = n }),
+                else => @import("presentation/livestock.zig").click(ui, w, action, &self.orbit),
+            },
             .reserve => |action| {
                 const selected: @import("presentation/reserve.zig").Action = if (action == .stock and self.modifiers() & sdl.SDL_KMOD_SHIFT != 0) .full else action;
                 const result = @import("presentation/reserve.zig").click(&ui.reserve, w, selected) catch |err| {
@@ -2149,6 +2196,7 @@ pub const Scene = struct {
                 switch (effect) {
                     .none => {},
                     .follow => |i| return self.activate(.{ .animal = i }),
+                    .play => |t| self.playAnimal(t),
                     .command => |action| w.submit(action) catch |err| ui.message(@import("ui/management/development.zig").reason(err)),
                     .place => |which| {
                         self.overviewMode();
@@ -2286,7 +2334,7 @@ pub const Scene = struct {
 
     fn bound(self: *const Scene, physical: u32) u32 {
         const w = self.world;
-        const context: bindings.Context = if (w.scenario.playingAnimal()) .reserve else switch (w.owner.mode) {
+        const context: bindings.Context = if (played.active(w)) .reserve else switch (w.owner.mode) {
             .map => .park_view,
             .drive => .driving,
             .fly => .flying,
@@ -2467,6 +2515,15 @@ pub const Scene = struct {
         // Ctrl toggles running except while the same key steadies the rifle.
         if (code == sdl.SDLK_LCTRL and physical != sdl.SDLK_CAPSLOCK and ui.survival.aiming and ui.settings.shortcuts.hit(.breath, physical)) return true;
         if (st.mission() and st.status == .running) return self.missionKey(code);
+        if (played.active(self.world)) {
+            if (code == sdl.SDLK_TAB) {
+                self.played_leaving = true;
+                self.world.submit(.{ .animal = .release }) catch {};
+                return true;
+            }
+            if (code == sdl.SDLK_M) return self.activate(.minimap);
+            return self.missionKey(code);
+        }
         if (self.world.owner.active()) return self.ownerKey(code);
         if (self.world.catalog != null) {
             if (code == sdl.SDLK_M) return self.activate(.minimap);
@@ -2868,7 +2925,7 @@ pub const Scene = struct {
         const ui = &self.ui;
         return self.active and !ui.at_title and ui.menu == null and !ui.show_awards and
             self.down == 0 and self.anchor == null and ui.scroll_drag == null and
-            !self.world.owner.active() and !self.world.scenario.playingAnimal() and
+            !self.world.owner.active() and !played.active(self.world) and
             self.inspector == null and self.roster == null and self.finances == null and
             !ui.modal(self.world) and self.world.story.talk == null and self.underMouse() == null;
     }
@@ -3010,7 +3067,7 @@ pub const Scene = struct {
                 sdl.SDL_EVENT_MOUSE_BUTTON_DOWN => {
                     if (ev.button.which == sdl.SDL_TOUCH_MOUSEID) continue;
                     if (!self.freePointer()) {
-                        if (self.world.scenario.playingAnimal()) {
+                        if (played.active(self.world)) {
                             if (ev.button.button == sdl.SDL_BUTTON_LEFT) _ = try self.missionKey(sdl.SDLK_G);
                         } else if (ev.button.button == sdl.SDL_BUTTON_LEFT or ev.button.button == sdl.SDL_BUTTON_RIGHT) {
                             self.campCommand(camp_ui.use(ui, self.world, ev.button.button == sdl.SDL_BUTTON_RIGHT));
@@ -3097,8 +3154,8 @@ pub const Scene = struct {
                 sdl.SDL_EVENT_MOUSE_MOTION => {
                     if (ev.motion.which == sdl.SDL_TOUCH_MOUSEID) continue;
                     if (!self.freePointer()) {
-                        if (self.world.scenario.playingAnimal()) {
-                            const view = &self.world.scenario.input;
+                        if (played.active(self.world)) {
+                            const view = played.inputOf(self.world);
                             view.yaw = @mod(view.yaw - ev.motion.xrel * 0.0031, 2 * std.math.pi);
                             view.pitch = std.math.clamp(view.pitch - ev.motion.yrel * 0.0027, -1.47, 1.47);
                         } else self.walk.look(&self.world.owner, ev.motion.xrel, ev.motion.yrel);
@@ -3160,17 +3217,17 @@ pub const Scene = struct {
         const dx = signed(self.held(.right), self.held(.left));
         const dz = signed(self.held(.back), self.held(.forward));
         if (ui.show_awards or ui.panel == .solitaire or ui.panel == .pinball or ui.modal(self.world)) return true;
-        if (self.world.scenario.playingAnimal()) {
+        if (played.active(self.world)) {
             const free = self.freePointer();
-            const view = self.world.scenario.input;
-            try self.world.submit(.{ .scenario = .{ .input = .{
+            const view = played.input(self.world);
+            try mission.steer(self.world, .{
                 .forward = if (free) 0 else -dz,
                 .side = if (free) 0 else dx,
                 .yaw = view.yaw,
                 .pitch = view.pitch,
                 .ticks = 8,
                 .running = self.walk.run,
-            } } });
+            });
             if (!free and dx == 0 and dz == 0 and self.held(.eat))
                 try self.animal_keys.holdEat(self.world, &self.ui);
             return true;
@@ -3283,7 +3340,7 @@ pub const Scene = struct {
     }
 
     fn checkGestures(self: *Scene, window: *sdl.SDL_Window) !void {
-        if (self.world.owner.active() or self.world.scenario.playingAnimal()) return;
+        if (self.world.owner.active() or played.active(self.world)) return;
         const old = self.orbit;
         const editor = self.editor;
         const welcome = self.ui.welcome;
@@ -3752,7 +3809,7 @@ pub const Scene = struct {
             if (self.world.scenario.status != .running) return error.BeginFailed;
             if (is_mission) {
                 files.save(self, .quick, null, "") catch |err| if (err != error.ScenarioSaveDisabled) return err;
-                if (self.world.scenario.playingAnimal()) {
+                if (played.active(self.world)) {
                     try self.world.submit(.{ .scenario = .{ .input = .{ .forward = 1, .ticks = 6, .yaw = self.world.scenario.input.yaw } } });
                     _ = try self.keyboard(sdl.SDLK_V);
                     if (!self.world.scenario.first) return error.CouldNotUseAnimal;

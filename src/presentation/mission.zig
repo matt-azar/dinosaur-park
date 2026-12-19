@@ -14,6 +14,7 @@ const gold = 0xf4c764;
 pub const draw = @import("../ui/hud/mission_hud.zig").draw;
 const Ui = @import("../ui/hud/hud.zig").Ui;
 const animal = @import("animal_play.zig");
+const played = @import("../game/player/played_animal.zig");
 
 // The first key press is immediate. Only Eat repeats, and only between
 // mouthfuls. A failed attempt waits out AnimalControl's 1.6 s message.
@@ -21,14 +22,14 @@ pub const Controls = struct {
     retry_at: u64 = 0,
 
     pub fn key(self: *Controls, s: *Simulation, ui: *Ui, code: u32) !void {
-        if (!s.scenario.playingAnimal() or s.scenario.status != .running or s.time.paused) return;
-        const action: scenario.Action = switch (code) {
+        if (!played.active(s) or (s.scenario.mission() and s.scenario.status != .running) or s.time.paused) return;
+        const action: played.Act = switch (code) {
             sdl.SDLK_G => .interact,
             sdl.SDLK_X => .feed,
             sdl.SDLK_F, sdl.SDLK_T => .drink,
             else => return,
         };
-        s.submit(.{ .scenario = action }) catch |err| switch (err) {
+        submit(s, action) catch |err| switch (err) {
             error.AnimalBusy => return,
             error.NoFoodOrWater => {
                 self.retry_at = s.time.tick + 8 * @import("../integration/clock.zig").HZ / 5;
@@ -48,9 +49,9 @@ pub const Controls = struct {
             try self.key(s, ui, sdl.SDLK_X);
     }
 
-    fn reason(s: *const Simulation, action: scenario.Action) []const u8 {
+    fn reason(s: *const Simulation, action: played.Act) []const u8 {
         const v = animal.current(s) orelse return "Animal unavailable";
-        const d = scenario.body(s) orelse return "Animal unavailable";
+        const d = played.body(s) orelse return "Animal unavailable";
         if (v.input.action != .none) return v.status();
         if (v.input.dx != 0 or v.input.dz != 0) return "Stand still to eat or drink";
         if (action == .drink) return if (@import("../game/wildlife/forage.zig").water(d.x, d.z) == .sea)
@@ -58,10 +59,36 @@ pub const Controls = struct {
         else
             "Move closer to fresh water";
         if (d.hunger < 0.001) return "Full";
-        if (!v.pig) return "Move closer to a carcass";
+        if (!v.pig) {
+            const t = played.target(s) orelse return "Animal unavailable";
+            const p = &s.population.?.herd;
+            const meat = p.kernel.dinoRow(t.dinosaur.index).has(park.spatial.CARNIVORE);
+            return if (meat) "Move closer to a carcass" else "Nothing to eat here. Find grass or trees.";
+        }
         return if (v.water) "Go ashore to eat" else "Bare ground. Find fresh grass.";
     }
 };
+
+/// A mission keeps its own commands. A park or reserve takeover sends the
+/// same acts through the owner's animal.
+pub fn submit(s: *Simulation, action: played.Act) !void {
+    if (s.scenario.playingAnimal()) return s.submit(.{ .scenario = switch (action) {
+        .view => .view,
+        .feed => .feed,
+        .drink => .drink,
+        .interact => .interact,
+    } });
+    return s.submit(.{ .animal = switch (action) {
+        .view => .view,
+        .feed => .feed,
+        .drink => .drink,
+        .interact => .interact,
+    } });
+}
+pub fn steer(s: *Simulation, i: owner.Input) !void {
+    if (s.scenario.playingAnimal()) return s.submit(.{ .scenario = .{ .input = i } });
+    return s.submit(.{ .animal = .{ .input = i } });
+}
 
 fn as32(x: f64) f32 {
     return @floatCast(x);
@@ -70,18 +97,19 @@ fn f(n: anytype) f32 {
     return @floatFromInt(n);
 }
 pub fn camera(orbit: *Orbit, s: *Simulation) void {
-    const st = &s.scenario;
-    if (!st.playingAnimal()) return;
-    const d = scenario.body(s) orelse return;
+    if (!played.active(s)) return;
+    const d = played.body(s) orelse return;
+    const look = played.input(s);
+    const first = played.first(s);
     const base = geo.between(.{ d.px, d.py, d.pz }, .{ d.x, d.y, d.z }, s.time.alpha());
-    const yaw = as32(st.input.yaw + pi);
-    const pitch = as32(-st.input.pitch);
+    const yaw = as32(look.yaw + pi);
+    const pitch = as32(-look.pitch);
     const actor = animal.current(s) orelse return;
     const m = &park.world.get().map;
-    var eye = actor.eye(base, st.input.yaw, st.first, s.time.alpha());
+    var eye = actor.eye(base, look.yaw, first, s.time.alpha());
     eye[1] = @max(eye[1], as32(m.water_level) + 0.23);
     orbit.* = .{ .target = eye, .distance = 0, .extent = orbit.extent, .yaw = yaw, .pitch = pitch, .vertical_fov = 70 };
-    if (st.first) return;
+    if (first) return;
     orbit.vertical_fov = 58;
     orbit.pitch = std.math.clamp(pitch + 0.22, -1.3, 1.47);
     const ray = geo.local(.{ 0, 0, 0 }, yaw, .{ 0, @sin(orbit.pitch), @cos(orbit.pitch) });
@@ -172,10 +200,11 @@ test "mission flag fixes its hem to the seven metre pole and waves on both faces
 
 pub fn world(mesh: *geo.Mesh, s: *const Simulation, models: ?*Library, wind: f32) !void {
     const st = &s.scenario;
-    if (st.id == .pig and !st.first and st.status == .running) {
-        const a = @import("../game/dinosaurs/animal_control.zig").stockAt(s, st.stock) orelse return;
+    if (played.target(s)) |t| if (t == .stock and !played.first(s) and (!st.mission() or st.status == .running)) {
+        const a = @import("../game/dinosaurs/animal_control.zig").stockAt(s, t.stock) orelse return;
         return @import("wild_splash.zig").swimmer(mesh, s, a);
-    }
+    };
+    if (!st.mission()) return;
     // Jessica's release point uses the same flag as Summit in the editor.
     // Remove it on Begin so finding her still depends on the collar.
     if (st.id == .stray and st.status == .editing) {

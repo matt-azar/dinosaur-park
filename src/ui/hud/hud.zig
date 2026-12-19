@@ -1216,6 +1216,9 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try @import("../management/scenario.zig").dialog(c, world.?);
     } else if (world != null and world.?.scenario.mission() and world.?.scenario.status == .running) {
         try @import("../../presentation/mission.zig").draw(c, world.?);
+    } else if (world != null and @import("../../game/player/played_animal.zig").active(world.?)) {
+        try park_hud.status(c, info, world);
+        try @import("mission_hud.zig").animalOnly(c, world.?);
     } else if (world != null and world.?.owner.active()) {
         const w = world.?;
         try park_hud.status(c, info, world);
