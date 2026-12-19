@@ -426,7 +426,7 @@ func press_key(key_name: String) -> void:
 
 
 func _send(values: Array) -> void:
-	host.input(PackedFloat32Array(values))
+	host.input(PackedFloat64Array(values))
 
 
 func _mods(event: InputEvent) -> int:
@@ -784,14 +784,16 @@ func _draw_overlays() -> void:
 		var wv: PackedVector3Array = host.world_overlay_vec3(0)
 		var wn: PackedVector3Array = host.world_overlay_vec3(1)
 		var wc: PackedFloat32Array = host.world_overlay_colors()
-		if wv.size() > 0 and wn.size() == wv.size() and wc.size() == wv.size() * 4:
+		var wn4: PackedFloat32Array = host.world_overlay_normals4()
+		if wv.size() > 0 and wn.size() == wv.size() and wc.size() == wv.size() * 4 and wn4.size() == wv.size() * 4:
 			var wm := ArrayMesh.new()
 			var warr := []
 			warr.resize(Mesh.ARRAY_MAX)
 			warr[Mesh.ARRAY_VERTEX] = wv
 			warr[Mesh.ARRAY_NORMAL] = wn
 			warr[Mesh.ARRAY_CUSTOM0] = wc
-			var flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+			warr[Mesh.ARRAY_CUSTOM1] = wn4
+			var flags := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 			wm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, warr, [], {}, flags)
 			wm.surface_set_material(0, overlay_mat)
 			world_overlay.mesh = wm

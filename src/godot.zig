@@ -489,10 +489,14 @@ fn runWindowTestStep() !void {
                 sdl.window.width = 736;
                 sdl.window.height = 464;
             },
-            2 => _ = try scene.keyboard(sdl.SDLK_TAB),
-            3 => _ = try scene.keyboard(sdl.SDLK_PERIOD),
-            4 => _ = try scene.keyboard(sdl.SDLK_4),
-            5 => _ = try scene.keyboard(sdl.SDLK_M),
+            // Mirror src/view.zig:3325-3331 and Scene.key (lines 1256, 1279).
+            2 => scene.orbit.nextAnimal(scene.world),
+            3 => {
+                scene.world.time.pause();
+                try scene.world.step();
+            },
+            4 => try scene.world.time.setSpeed(4),
+            5 => scene.orbit.overview(),
             6 => {},
             else => unreachable,
         }
@@ -663,10 +667,21 @@ const ParkHost = struct {
     }
     /// One event in the browser bridge's form: kind, SDL key or button,
     /// modifiers, x, y, dx, dy, repeat (src/web/sdl.zig `event`).
-    pub fn input(_: *ParkHost, ev: *const gd.PackedFloat32Array) void {
+    /// Float64 preserves all 32 bits of SDL keycodes (e.g. 0x4000003a).
+    pub fn input(_: *ParkHost, ev: *const gd.PackedFloat64Array) void {
         const e = ev.items();
         if (e.len < 8) return;
-        sdl.event(@intFromFloat(e[0]), @intFromFloat(e[1]), @intFromFloat(e[2]), e[3], e[4], e[5], e[6], e[7] != 0, "");
+        sdl.event(
+            @intFromFloat(e[0]),
+            @intFromFloat(e[1]),
+            @intFromFloat(e[2]),
+            @floatCast(e[3]),
+            @floatCast(e[4]),
+            @floatCast(e[5]),
+            @floatCast(e[6]),
+            e[7] != 0,
+            "",
+        );
     }
     pub fn captured(_: *ParkHost) i64 {
         return @intFromBool(pointer_captured);
@@ -909,6 +924,14 @@ const ParkHost = struct {
         var out = floats(vs.len * 4);
         const o = out.itemsMut();
         for (vs, 0..) |v, i| o[i * 4 ..][0..4].* = v.color;
+        return out;
+    }
+    /// Unpacked vertex normals (tracks/dust store UV, shape, and age here).
+    pub fn worldOverlayNormals4(_: *ParkHost) gd.PackedFloat32Array {
+        const vs = worldOverlaySlice();
+        var out = floats(vs.len * 4);
+        const o = out.itemsMut();
+        for (vs, 0..) |v, i| o[i * 4 ..][0..4].* = .{ v.normal[0], v.normal[1], v.normal[2], 0.0 };
         return out;
     }
     pub fn hudVertices(_: *ParkHost, vp_w: f64, vp_h: f64) gd.PackedVector2Array {
@@ -1202,6 +1225,7 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "overlay_counts", overlayCounts);
         gd.registerMethod(ParkHost, n, "world_overlay_vec3", worldOverlayVec3);
         gd.registerMethod(ParkHost, n, "world_overlay_colors", worldOverlayColors);
+        gd.registerMethod(ParkHost, n, "world_overlay_normals4", worldOverlayNormals4);
         gd.registerMethod(ParkHost, n, "hud_vertices", hudVertices);
         gd.registerMethod(ParkHost, n, "hud_uvs", hudUvs);
         gd.registerMethod(ParkHost, n, "hud_colors", hudColors);

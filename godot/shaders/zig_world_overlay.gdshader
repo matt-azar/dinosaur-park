@@ -1,12 +1,9 @@
 // Zig 3D dynamic overlay mesh (build/brush cursors, walk marker, measure
 // tubes, seabirds, litter, room interiors/props, camp items, rain, tracks
-// and drifting dust). Raw vertex colors travel in CUSTOM0 (RGBA_FLOAT).
-//
-// Note: Godot packs ARRAY_NORMAL to unit length when building an ArrayMesh.
-// Lit 3D overlays only need the direction, while tracks (color.a == -10.0)
-// and drifting dust (color.a == -14.0) pack non-unit UV/shape/age data in
-// Zig's vertex normal (see src/viewer/shaders/park.vert:151-162). Supplying
-// those unpacked values via CUSTOM1 will be needed for full-fidelity decals.
+// and drifting dust). Raw vertex colors travel in CUSTOM0 (RGBA_FLOAT), and
+// unpacked vertex normals (carrying track/dust UV, shape and age data per
+// src/viewer/shaders/park.vert:151-162) travel in CUSTOM1 (RGBA_FLOAT) so
+// Godot does not normalize them.
 shader_type spatial;
 render_mode blend_mix, cull_disabled, shadows_disabled;
 #include "res://shaders/common.gdshaderinc"
@@ -20,7 +17,8 @@ void vertex() {
 	raw_color = CUSTOM0;
 	marker = CUSTOM0.a;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wnrm = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	// Preserve raw packed track/dust values; default lit overlays normalize wnrm.
+	wnrm = (marker == -10.0 || marker == -14.0) ? CUSTOM1.xyz : (MODEL_MATRIX * vec4(CUSTOM1.xyz, 0.0)).xyz;
 }
 
 float hashPoint(vec2 p) {
