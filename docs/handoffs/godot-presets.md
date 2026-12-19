@@ -33,7 +33,7 @@ None.
 
 ## Tests
 
-(Pending.)
+- M4.3 (this commit): added `godot/scripts/shader_warm.gd` (pre-compiles orbit `SHADOW_PARALLEL_*` and walk `SHADOW_ORTHOGONAL` variants + `cover`/`water`/`far_tree`/`world_overlay` visibility during the park's first two frames, calling `Tex.warm_up()`), wired into `host.gd`. Verified `--check-only` and `tests/godot_host.sh --skip-build --flow-only` (`FLOW_CHECK PASS`, zero errors/leaks).
 
 ## Left
 

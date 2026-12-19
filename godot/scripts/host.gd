@@ -55,9 +55,12 @@ const FLAG_SHADOW_ONLY := 4
 const FLAG_NO_SHADOW := 8
 const FLAG_CUTOUT := 16
 const FLAG_HAS_ALBEDO := 32
+const ShaderWarmLib = preload("res://scripts/shader_warm.gd")
 const OMNI_LIGHT_SLOTS := 7
 
 var host: Object
+var shader_warm = ShaderWarmLib.new()
+var was_at_title := true
 var args := {}
 var cam: Camera3D
 var env: Environment
@@ -379,6 +382,7 @@ func _exit_tree() -> void:
 	noise_tex = null
 	inst_tex = null
 	bones_tex = null
+	shader_warm = null
 	if fixed_vp != null and is_instance_valid(fixed_vp):
 		if fixed_vp.get_parent() != null:
 			fixed_vp.get_parent().remove_child(fixed_vp)
@@ -472,6 +476,17 @@ func _render_current(delta: float = 0.0) -> void:
 	_draw_models(c)
 	_draw_far_trees(c)
 	_draw_overlays()
+	var at_title := c.size() > 60 and c[60] > 0.5
+	if at_title:
+		if not was_at_title:
+			shader_warm.reset()
+		was_at_title = true
+	else:
+		if was_at_title:
+			shader_warm.reset()
+			was_at_title = false
+		if not args.has("shots") and not args.has("inputdiff") and not args.has("session_check"):
+			shader_warm.step(self)
 
 
 func _report_benchmark() -> void:
