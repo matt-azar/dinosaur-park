@@ -17,7 +17,8 @@ pub fn island() ![]u8 {
     var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer data.deinit();
     defer park.world.shutdown();
-    return (try @import("../../world/island.zig").create(t.allocator, &data, 987, 128)).bytes;
+    // The probes stand the owner at the landing: level it.
+    return (try @import("../../world/island.zig").leveled(t.allocator, &data, 987, 128, .sandbox)).bytes;
 }
 
 pub fn load(bytes: []const u8) !Sim {

@@ -57,7 +57,21 @@ fn noise(seed: u64, x: f64, z: f64) f64 {
 
 // Authored parks and scenarios have roads, spawn points and buildings
 // at known coordinates. Preserve their survey when making a new copy.
-pub const Layout = enum { authored, generated };
+// A new island (`generated`) keeps its own ground at the landing, with no
+// flat square (Matt, 2026-12-13). Layouts scripted at the landing of a
+// new island's survey (tests) level it as the authored parks do:
+// `leveled` is `generated` with the landing of the islands made before
+// 2026-12-19, to the bit.
+pub const Layout = enum {
+    authored,
+    generated,
+    leveled,
+
+    /// The calm, dry plain at the landing and the clearing behind it.
+    pub fn levels(self: Layout) bool {
+        return self != .generated;
+    }
+};
 
 const Island = struct {
     seed: u64,
@@ -183,12 +197,17 @@ const Island = struct {
         const rim = if (authored or radius >= 2.4) edge else @max(edge, 0.09 * (1 - smooth(1.1, 2.4, radius)) * smooth(0.04, 0.19, round));
         h = blend(-4, h, smooth(0, 0.077, rim));
 
-        // Approach the beach gradually. Slight undulations continue up
-        // through the landing instead of leveling a rectangular plot.
-        const safe = sq((x - n / 2) / @min(20, n * 0.17)) + sq((z - 16) / 20);
-        const landing = 1.9 + 0.042 * (z - 7) + 0.75 * ground + 0.21 * detail;
-        const beach = blend(-4, landing, smooth(0, 7, z + 0.7 * bay));
-        h = blend(beach, h, smooth(1, 3.1, safe));
+        // Only layouts scripted at the landing lower a calm plain and a
+        // beach there, because their roads and buildings stand on it. A
+        // new island keeps its own ground (Matt, 2026-12-13: no flat
+        // square, the player has the terrain tools). island.landing finds
+        // where the island's shore meets it.
+        if (self.layout.levels()) {
+            const safe = sq((x - n / 2) / @min(20, n * 0.17)) + sq((z - 16) / 20);
+            const landing = 1.9 + 0.042 * (z - 7) + 0.75 * ground + 0.21 * detail;
+            const beach = blend(-4, landing, smooth(0, 7, z + 0.7 * bay));
+            h = blend(beach, h, smooth(1, 3.1, safe));
+        }
         const border = @min(x, z, n - x, n - z);
         return std.math.clamp(blend(-4, h, smooth(1, 6, border)), -6, 72);
     }
@@ -224,7 +243,7 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, level: 
     // On large islands a basin can overlap the high ridge. Restore a
     // distinct alpine zone above 35 m, leaving the valleys, beaches and
     // waterways alone. Blend the correction into the existing shoulders.
-    if (layout == .generated and n >= 256) {
+    if (layout != .authored and n >= 256) {
         var summit: f64 = level;
         for (corners) |h| summit = @max(summit, h);
         const peak = summit - level;
@@ -266,10 +285,14 @@ test "terrain uses all seed bits and repeats independently of previous output" {
 // Use cell centers, like the park's water mask. Flood from the submerged
 // border to distinguish the ocean from inland fresh water.
 fn survey(n: usize, seed: u64, level: f32) !void {
+    return surveyLayout(n, seed, level, .generated);
+}
+
+fn surveyLayout(n: usize, seed: u64, level: f32, layout: Layout) !void {
     const w = n + 1;
     const field = try testing.allocator.alloc(f32, w * w);
     defer testing.allocator.free(field);
-    try generate(testing.allocator, seed, n, level, field);
+    try generateLayout(testing.allocator, seed, n, level, field, layout);
     const wet = try testing.allocator.alloc(bool, n * n);
     defer testing.allocator.free(wet);
     const queue = try testing.allocator.alloc(usize, n * n);
@@ -280,6 +303,7 @@ fn survey(n: usize, seed: u64, level: f32) !void {
     var gentle: usize = 0;
     var beach_min: f32 = 72;
     var beach_max: f32 = -6;
+    var leveled = true;
     const reach = @min(55, @as(f64, @floatFromInt(n)) * 0.30);
     for (field, 0..) |value, i| {
         const h = value - level;
@@ -302,8 +326,8 @@ fn survey(n: usize, seed: u64, level: f32) !void {
         const water = (h + b + c + d) < 0;
         wet[z * n + x] = water;
         if (x == 0 or z == 0 or x + 1 == n or z + 1 == n) try testing.expect(water);
-        if (x >= n / 2 - 5 and x <= n / 2 + 5 and z >= 7 and z <= 24)
-            try testing.expect(@min(h, b, c, d) > 0.3 and slope < 0.5);
+        if (x >= n / 2 - 5 and x <= n / 2 + 5 and z >= 7 and z <= 24 and (@min(h, b, c, d) <= 0.3 or slope >= 0.5))
+            leveled = false;
         if (!water) {
             land += 1;
             if (slope < 0.75) gentle += 1;
@@ -325,14 +349,18 @@ fn survey(n: usize, seed: u64, level: f32) !void {
         }
     }
     const fresh = n * n - land - sea;
-    try testing.expect(near < 30 and beach_max - beach_min > 1.5);
+    // Scripted layouts stand on a dry, level landing. A new island keeps
+    // its own ground there, with no flat square (Matt, 2026-12-13).
+    try testing.expectEqual(layout.levels(), leveled);
+    try testing.expect(near < 30);
+    if (layout.levels()) try testing.expect(beach_max - beach_min > 1.5);
     try testing.expect(land > n * n * 3 / 10 and land < n * n * 95 / 100);
     try testing.expect(gentle > land / 3);
     try testing.expect(fresh > n * n / 500);
     if (n >= 256) try testing.expect(peak > 35);
 }
 
-test "game islands have a dry landing, playable slopes, freshwater, peaks and a water border" {
+test "new islands keep their own ground at the landing, playable slopes, freshwater, peaks and a water border" {
     try survey(64, 0, 128);
     try survey(127, 101, -128);
     for ([_]usize{ 64, 128, 192, 256, 384 }) |n| {
@@ -340,6 +368,33 @@ test "game islands have a dry landing, playable slopes, freshwater, peaks and a 
         try survey(n, 1234, 0);
         try survey(n, std.math.maxInt(u64), -2);
     }
+}
+
+test "scripted layouts keep their level landing" {
+    for ([_]usize{ 128, 192, 256, 384 }) |n| {
+        try surveyLayout(n, 12345, 0, .authored);
+        try surveyLayout(n, 3, 0, .authored);
+        try surveyLayout(n, 987, 0, .leveled);
+        try surveyLayout(n, 12345, 0, .leveled);
+    }
+}
+
+test "a leveled layout is a new island with the landing leveled and nothing else" {
+    const n = 128;
+    var natural: [(n + 1) * (n + 1)]f32 = undefined;
+    var level: [natural.len]f32 = undefined;
+    try generateLayout(testing.allocator, 987, n, 0, &natural, .generated);
+    try generateLayout(testing.allocator, 987, n, 0, &level, .leveled);
+    var changed: usize = 0;
+    for (natural, level, 0..) |a, b, i| {
+        if (a == b) continue;
+        changed += 1;
+        // The plain and its blend, and the smoothing pass beside them.
+        const x: f64 = @floatFromInt(i % (n + 1));
+        const z: f64 = @floatFromInt(i / (n + 1));
+        try testing.expect(sq((x - n / 2) / 20) + sq((z - 16) / 20) < sq(@sqrt(3.1) + 0.1));
+    }
+    try testing.expect(changed > 1000);
 }
 
 test "the sea does not breach a curving lake and a folded ridge keeps its summit" {

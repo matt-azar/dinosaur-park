@@ -15,7 +15,7 @@ fn island() ![]u8 {
     var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer data.deinit();
     defer park.world.shutdown();
-    return (try @import("../../world/island.zig").start(t.allocator, &data, 1002, 128, .reserve, .empty)).bytes;
+    return (try @import("../../world/island.zig").startLeveled(t.allocator, &data, 1002, 128, .reserve, .empty)).bytes;
 }
 
 fn approach(s: *Sim, site: station.Site) !Point {

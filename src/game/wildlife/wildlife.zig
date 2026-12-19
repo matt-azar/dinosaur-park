@@ -640,7 +640,7 @@ fn testIsland() ![]u8 {
     var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer data.deinit();
     defer park.world.shutdown();
-    return (try @import("../../world/island.zig").create(t.allocator, &data, 987, 128)).bytes;
+    return (try @import("../../world/island.zig").leveled(t.allocator, &data, 987, 128, .sandbox)).bytes;
 }
 
 fn testOpen(bytes: []const u8) !Simulation {
@@ -1306,7 +1306,7 @@ test "survival reserve searches, saves a radio call, retries a missed pickup and
         var catalog = try data.Catalog.defaults(t.allocator);
         defer catalog.deinit();
         defer park.world.shutdown();
-        break :blk (try @import("../../world/island.zig").start(t.allocator, &catalog, 1002, 128, .reserve, .empty)).bytes;
+        break :blk (try @import("../../world/island.zig").startLeveled(t.allocator, &catalog, 1002, 128, .reserve, .empty)).bytes;
     };
     defer t.allocator.free(archive);
     const called = blk: {

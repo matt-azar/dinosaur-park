@@ -37,7 +37,7 @@ const usage =
     \\park prices FILE
     \\park buildings FILE
     \\park cell FILE X Z
-    \\park new SEED [SIZE] [--mode park|sandbox|reserve] [--stock normal|empty|full] [--catalog FILE.json|PACK] --save NEW_FILE
+    \\park new SEED [SIZE] [--mode park|sandbox|reserve] [--stock normal|empty|full] [--landing natural|level] [--catalog FILE.json|PACK] --save NEW_FILE
     \\park catalog default|FILE.json|PACK [settings|TABLE ID]
     \\park pack NEW_FILE ROOT NAME...
     \\park assets FILE [NAME]
@@ -264,6 +264,9 @@ fn newPark(init: std.process.Init, args: Args, out: *Writer) !void {
     var mode: ?island.Mode = null;
     var founders: ?island.Stock = null;
     var content: ?[]const u8 = null;
+    // A plan scripted at the landing levels it. A player's island never is.
+    const Landing = enum { natural, level };
+    var landing: ?Landing = null;
     while (i < args.len) : (i += 2) {
         if (i + 1 == args.len or args[i + 1].len == 0 or std.mem.startsWith(u8, args[i + 1], "--")) return error.InvalidArguments;
         if (std.mem.eql(u8, args[i], "--save") and path == null) {
@@ -275,13 +278,18 @@ fn newPark(init: std.process.Init, args: Args, out: *Writer) !void {
             founders = std.meta.stringToEnum(island.Stock, args[i + 1]) orelse return error.InvalidArguments;
         } else if (std.mem.eql(u8, args[i], "--catalog") and content == null) {
             content = args[i + 1];
+        } else if (std.mem.eql(u8, args[i], "--landing") and landing == null) {
+            landing = std.meta.stringToEnum(Landing, args[i + 1]) orelse return error.InvalidArguments;
         } else return error.InvalidArguments;
     }
     const dest = path orelse return error.InvalidArguments;
     var game = try catalog.Catalog.open(init.gpa, init.io, content orelse "default");
     defer game.deinit();
     defer park.world.shutdown();
-    const created = try island.start(init.gpa, &game, seed, size, mode orelse .park, founders orelse .normal);
+    const created = if (landing == .level)
+        try island.startLeveled(init.gpa, &game, seed, size, mode orelse .park, founders orelse .normal)
+    else
+        try island.start(init.gpa, &game, seed, size, mode orelse .park, founders orelse .normal);
     defer init.gpa.free(created.bytes);
     try @import("saves/save.zig").create(.cwd(), init.io, dest, created.bytes);
     try out.print("ISLAND seed={d} size={d} landing={d} land={d} freshwater={d} ocean={d} peak={d:.2} trees={d} rocks={d} sha256={x}\n", .{

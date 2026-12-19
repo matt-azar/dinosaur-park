@@ -641,7 +641,7 @@ pub const Scene = struct {
         if (starting or (self.world.catalog != null and self.world.progress.mode == .park and self.world.population.?.registry.count(.dinosaur) == 0)) {
             self.editor.landing(m, &self.orbit);
             // CameraRig starts sixteen cells inland from the landing.
-            const shore = @import("world/island.zig").landingCell(@intCast(m.n));
+            const shore = @import("world/island.zig").landing(m);
             const target = m.cellCenter(@mod(shore, m.n), @min(m.n - 1, @divTrunc(shore, m.n) + 16));
             self.orbit.target = .{ @floatCast(target.x), @floatCast(target.y), @floatCast(target.z) };
             self.orbit.distance = 70;

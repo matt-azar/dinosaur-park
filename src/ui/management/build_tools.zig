@@ -433,7 +433,7 @@ test "construction cursor submits the selected site once and refuses a stale dem
     const sim = @import("../../game/simulation/simulation.zig");
     var cat = try catalog.Catalog.defaults(t.allocator);
     defer cat.deinit();
-    const bytes = (try @import("../../world/island.zig").create(t.allocator, &cat, 12345, 128)).bytes;
+    const bytes = (try @import("../../world/island.zig").leveled(t.allocator, &cat, 12345, 128, .sandbox)).bytes;
     defer t.allocator.free(bytes);
     park.world.shutdown();
     defer park.world.shutdown();

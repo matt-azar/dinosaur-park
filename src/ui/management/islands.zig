@@ -53,6 +53,7 @@ const Survey = struct {
     failure: ?anyerror = null,
     land: usize = 0,
     peak: f32 = 0,
+    landing: u32 = 0,
     pixels: [samples][samples]u32 = undefined,
 
     fn run(self: *Survey) void {
@@ -71,6 +72,7 @@ const Survey = struct {
         defer a.free(heights);
         try terrain.generate(a, self.seed, n, self.level, heights);
         for (heights) |h| self.peak = @max(self.peak, h - @as(f32, @floatCast(self.level)));
+        self.landing = try @import("../../world/island.zig").shore(a, heights, self.size, self.level);
         // Count every cell for the summary, using the game's four-corner
         // water boundary. For display sample the center of each pixel.
         for (0..n) |z| {
@@ -128,7 +130,7 @@ const Survey = struct {
                 first = end;
             }
         }
-        const landing = @import("../../world/island.zig").landingCell(self.size);
+        const landing = self.landing;
         const dx = side - (f(landing % self.size) + 0.5) * side / f(self.size);
         const dy = side - (f(landing / self.size) + 0.5) * side / f(self.size);
         const mark = 5 * side / f(self.size);
@@ -537,6 +539,7 @@ test "title coalesces repeated seed and size edits into the actual island shorel
     const made = try island.create(t.allocator, &game, picker.seed, picker.size);
     defer t.allocator.free(made.bytes);
     try t.expectEqual(made.land, survey.land);
+    try t.expectEqual(made.landing, survey.landing);
     try t.expectApproxEqAbs(made.peak - @as(f32, @floatCast(survey.level)), survey.peak, 0.001);
     const map = &park.world.get().map;
     const n: usize = picker.size;

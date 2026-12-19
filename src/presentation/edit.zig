@@ -568,10 +568,13 @@ pub const Editor = struct {
         self.feedback = .ready;
     }
 
-    pub fn landing(self: *Editor, map: *const Map, orbit: *Orbit) void {
+    pub fn landing(self: *Editor, map: *Map, orbit: *Orbit) void {
         const cell: f32 = @floatCast(map.cellSize());
-        orbit.target[0] = (@as(f32, @floatFromInt(@divFloor(map.n, 2))) + 0.5) * cell;
-        orbit.target[2] = (@as(f32, @floatFromInt(@min(7, map.n - 1))) + 0.5) * cell;
+        const n: u32 = @intCast(map.n);
+        map.settle();
+        const at = if (n > 7) @import("../world/island.zig").landing(map) else (n -| 1) * n + n / 2;
+        orbit.target[0] = (@as(f32, @floatFromInt(at % n)) + 0.5) * cell;
+        orbit.target[2] = (@as(f32, @floatFromInt(at / n)) + 0.5) * cell;
         orbit.pitch = 1.12;
         // The landing is on the south shore. Face inland, as on the minimap.
         orbit.yaw = std.math.pi;

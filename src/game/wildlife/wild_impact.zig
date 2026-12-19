@@ -209,7 +209,7 @@ fn fixture() ![]u8 {
     var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer catalog.deinit();
     defer park.world.shutdown();
-    return (try @import("../../world/island.zig").create(t.allocator, &catalog, 987, 128)).bytes;
+    return (try @import("../../world/island.zig").leveled(t.allocator, &catalog, 987, 128, .sandbox)).bytes;
 }
 
 fn game(bytes: []const u8) !Sim {

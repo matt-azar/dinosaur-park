@@ -369,7 +369,7 @@ pub fn recover(s: *Sim) void {
     // Before the first clinic, HQ or gate exists, the paramedics use
     // the original landing. Keep the walk live if the site is usable.
     if (where == null) {
-        const landing: i64 = @import("../../world/island.zig").landingCell(@intCast(m.n));
+        const landing: i64 = @import("../../world/island.zig").landing(m);
         const at = m.cellCenter(@rem(landing, m.n), @divTrunc(landing, m.n));
         where = owner.startSpot(at.x, at.z, true);
     }

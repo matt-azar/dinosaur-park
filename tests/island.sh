@@ -17,11 +17,13 @@ trap 'rm -rf -- "$tmp"' EXIT
 
 for n in 128 192 256 384; do
     park="$tmp/$n"
-    "$exe" new 12345 "$n" --save "$park"
+    "$exe" new 12345 "$n" --save "$park" | tee "$park.log"
     "$exe" new 12345 "$n" --catalog "$here/../data/game.json" --save "$park.copy" >/dev/null
     cmp "$park" "$park.copy"
     "$exe" verify "$park"
-    start=$((7*n + n/2))
+    # The landing is the first dry cell inland from row 7 (no flat square).
+    start=$(sed -n 's/^ISLAND .* landing=\([0-9]*\) .*/\1/p' "$park.log")
+    (( start % n == n / 2 && start / n >= 7 ))
     "$exe" route "$park" dinosaur "$start" "$((start + 12*n))" | grep -E '^ROUTE cells=[1-9][0-9]+ '
     "$exe" run "$park" 7200 --threads 1 --save "$park.day"
     "$exe" run "$park" 1337 --threads 8 --save "$park.mid" >/dev/null

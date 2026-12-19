@@ -42,8 +42,108 @@ pub const Island = struct {
     }
 };
 
+/// The middle of the south shore of an island of `size` cells. The
+/// authored parks level their ground there. A new island keeps its own
+/// ground (Matt, 2026-12-13), so the sea often covers this cell. Ask
+/// `landing` or `shore` for where the island's landing actually is.
 pub fn landingCell(size: u32) u32 {
     return 7 * size + size / 2;
+}
+
+/// Meters above the sea that a cell stands to hold the landing.
+const landing_dry = 0.3;
+
+/// The landing on this ground: `landingCell`, or where the island's shore
+/// is when the sea covers it. Walk inland up the middle column to the
+/// first cell that stands `landing_dry` above the sea on the island's open
+/// land, past any islet or sandbar offshore. `open(context, cell)` says
+/// which land that is. `landingCell` if the column never reaches it.
+fn walkInland(heights: []const f32, size: u32, level: f64, context: anytype, comptime open: fn (@TypeOf(context), u32) bool) u32 {
+    const n: usize = size;
+    const w = n + 1;
+    if (n <= 7 or heights.len != w * w) return landingCell(size);
+    for (7..n) |z| {
+        const i = z * w + n / 2;
+        const mean = (@as(f64, heights[i]) + heights[i + 1] + heights[i + w] + heights[i + w + 1]) * 0.25;
+        const cell: u32 = @intCast(z * n + n / 2);
+        if (mean > level + landing_dry and open(context, cell)) return cell;
+    }
+    return landingCell(size);
+}
+
+fn onOpenLand(map: *const park.map.Map, cell: u32) bool {
+    const n: u32 = @intCast(map.n);
+    return map.largest >= 0 and map.regionAt(cell % n, cell / n) == map.largest;
+}
+
+/// Where a park begins on the loaded map: the island's open land is its
+/// largest region. Reads the regions, so they must be settled.
+pub fn landing(map: *const park.map.Map) u32 {
+    return walkInland(map.field.heights, @intCast(map.n), map.water_level, map, onOpenLand);
+}
+
+/// `landing` on a new island's corner heights, before there is a map (the
+/// title's island preview). The island's open land is then its largest
+/// stretch of dry cells, as the map's regions find it on a fresh island.
+pub fn shore(allocator: std.mem.Allocator, heights: []const f32, size: u32, level: f64) !u32 {
+    const n: usize = size;
+    const w = n + 1;
+    if (n <= 7 or heights.len != w * w) return landingCell(size);
+    const label = try allocator.alloc(i32, n * n);
+    defer allocator.free(label);
+    const queue = try allocator.alloc(u32, n * n);
+    defer allocator.free(queue);
+    // Number the stretches of land in cell order, like Map.flood, so a tie
+    // between two of the same size keeps the same one.
+    @memset(label, -1);
+    var count: i32 = 0;
+    var largest: i32 = -1;
+    var largest_size: usize = 0;
+    for (0..n * n) |first| {
+        if (label[first] != -1 or !dryCell(heights, n, level, first)) continue;
+        label[first] = count;
+        queue[0] = @intCast(first);
+        var head: usize = 0;
+        var tail: usize = 1;
+        while (head < tail) : (head += 1) {
+            const i: usize = queue[head];
+            const x = i % n;
+            const z = i / n;
+            const near = [4]?usize{
+                if (x + 1 < n) i + 1 else null,
+                if (x > 0) i - 1 else null,
+                if (z + 1 < n) i + n else null,
+                if (z > 0) i - n else null,
+            };
+            for (near) |maybe| {
+                const j = maybe orelse continue;
+                if (label[j] != -1 or !dryCell(heights, n, level, j)) continue;
+                label[j] = count;
+                queue[tail] = @intCast(j);
+                tail += 1;
+            }
+        }
+        if (tail > largest_size) {
+            largest_size = tail;
+            largest = count;
+        }
+        count += 1;
+    }
+    const Open = struct {
+        label: []const i32,
+        largest: i32,
+        fn on(self: @This(), cell: u32) bool {
+            return self.largest >= 0 and self.label[cell] == self.largest;
+        }
+    };
+    return walkInland(heights, size, level, Open{ .label = label, .largest = largest }, Open.on);
+}
+
+/// Above the sea by the map's own rule (Grid.updateWater).
+fn dryCell(heights: []const f32, n: usize, level: f64, cell: usize) bool {
+    const w = n + 1;
+    const i = cell + cell / n;
+    return (@as(f64, heights[i]) + heights[i + 1] + heights[i + w] + heights[i + w + 1]) * 0.25 >= level;
 }
 
 /// Requires a free world. As for a loaded simulation, the caller shuts
@@ -68,8 +168,17 @@ pub fn openingTick(catalog: *const Catalog) u64 {
 }
 
 pub fn startAt(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, stock: Stock, tick: u64) !Island {
+    return startLayout(alloc, catalog, seed, size, mode, stock, tick, layoutFor(mode));
+}
+
+/// `start` for a layout scripted at the landing: see `leveled`.
+pub fn startLeveled(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, stock: Stock) !Island {
+    return startLayout(alloc, catalog, seed, size, mode, stock, 0, levelFor(mode));
+}
+
+fn startLayout(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, stock: Stock, tick: u64, layout: terrain.Layout) !Island {
     if (stock != .normal and mode != .reserve) return error.ReserveRequired;
-    var land = try createAt(alloc, catalog, seed, size, mode, tick);
+    var land = try generate(alloc, catalog, seed, size, mode, tick, layout);
     if (mode == .reserve or mode == .survival) {
         const bytes = land.bytes;
         defer alloc.free(bytes);
@@ -90,11 +199,27 @@ pub fn createMode(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, 
 }
 
 pub fn createAt(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode, tick: u64) !Island {
-    const layout: terrain.Layout = switch (mode) {
+    return generate(alloc, catalog, seed, size, mode, tick, layoutFor(mode));
+}
+
+/// A new island for a layout scripted at its landing, such as a test
+/// that builds or stands there: the landing is leveled and cleared as on
+/// the islands made before 2026-12-19. A player's new island never is
+/// (Matt, 2026-12-13: "Stop generating islands with a flat square at the
+/// bottom. The player has terrain development tools.").
+pub fn leveled(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32, mode: Mode) !Island {
+    return generate(alloc, catalog, seed, size, mode, 0, levelFor(mode));
+}
+
+fn layoutFor(mode: Mode) terrain.Layout {
+    return switch (mode) {
         .mission, .exercise => .authored,
         else => .generated,
     };
-    return generate(alloc, catalog, seed, size, mode, tick, layout);
+}
+
+fn levelFor(mode: Mode) terrain.Layout {
+    return if (layoutFor(mode) == .authored) .authored else .leveled;
 }
 
 /// The two built-in parks own fixed opening plans tied to this survey.
@@ -121,10 +246,11 @@ fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: 
         world.map.deinit();
         world.map.init();
     }
-    var result: Island = .{ .bytes = undefined, .landing = landingCell(size), .peak = undefined };
+    // Settle the regions, then begin on the island's open land.
+    const open = world.map.regionLargest();
+    var result: Island = .{ .bytes = undefined, .landing = landing(&world.map), .peak = undefined };
     result.measure(rows);
-    const beginning = world.map.regionAt(size / 2, 7);
-    if (beginning < 0 or beginning != world.map.regionAt(size / 2, 19) or grid.tree[result.landing] != 0)
+    if (open < 0 or world.map.regionAt(result.landing % size, result.landing / size) != open)
         return error.UnusableLanding;
 
     var research = std.Io.Writer.Allocating.init(alloc);

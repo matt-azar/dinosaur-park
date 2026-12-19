@@ -325,13 +325,16 @@ pub fn place(s: *Sim) !void {
     defer draft.deinit();
     var rows = try s.buildings.copy(s.allocator);
     defer rows.deinit(s.allocator);
+    // Measure from where the island's shore meets the landing.
+    m.settle();
+    const start = @import("../../world/island.zig").landing(m);
     var layout = Layout{
         .sim = s,
         .draft = &draft,
         .rows = &rows,
         .n = n,
-        .home = m.regionAt(n / 2, 7),
-        .landing = .{ .x = n / 2, .z = 7 },
+        .home = m.regionAt(start % n, start / n),
+        .landing = .{ .x = narrow(start % n), .z = narrow(start / n) },
         .rng = park.rng.at(s.input.seed, n, 0, 0x6f7574706f7374),
     };
     const data = s.catalog.?.data();

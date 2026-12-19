@@ -146,6 +146,12 @@ fn giantNear(trees: []const u8, n: usize, x: usize, z: usize) bool {
 const rock = 3;
 const Layout = @import("terrain.zig").Layout;
 
+fn clearing(n: usize, x: usize, z: usize) f64 {
+    const dx: f64 = @floatFromInt(@max(x, n / 2) - @min(x, n / 2));
+    const dz: f64 = @floatFromInt(z -| 19);
+    return smooth((dx * dx + dz * dz - 16) / 105);
+}
+
 fn cover(seed: u64, n: usize, level: f64, corners: []const f32, x: usize, z: usize, layout: Layout) u8 {
     const a = z * (n + 1) + x;
     const b = a + n + 1;
@@ -154,10 +160,10 @@ fn cover(seed: u64, n: usize, level: f64, corners: []const f32, x: usize, z: usi
     const slope = hi - lo;
     if (lo <= level or slope > 2.5) return 0;
     const height = (@as(f64, corners[a]) + corners[a + 1] + corners[b] + corners[b + 1]) * 0.25 - level;
-    // A gently feathered clearing runs inland from the southern landing.
-    const dx: f64 = @floatFromInt(@max(x, n / 2) - @min(x, n / 2));
-    const dz: f64 = @floatFromInt(z -| 19);
-    const edge = smooth((dx * dx + dz * dz - 16) / 105);
+    // Scripted layouts keep a gently feathered clearing inland from the
+    // southern landing for their buildings. On a new island the trees
+    // grow to the shore there as everywhere else (Matt, 2026-12-13).
+    const edge = if (layout.levels()) clearing(n, x, z) else 1;
     if (edge == 0) return 0;
 
     var rng = random(seed, x, z, .cover);
@@ -288,7 +294,6 @@ test "each generated placement is deterministic, grounded and backed by its own 
         if (prior) |p| try t.expect(i > p);
         prior = i;
         kinds[@backingInt(r.kind)] += 1;
-        try t.expect(z > 19 or x < n / 2 - 4 or x > n / 2 + 4);
         const y = field.heightAt(r.x, r.z);
         if (r.kind == .rock) {
             try t.expectEqual(0, trees[i]);
@@ -319,6 +324,27 @@ test "each generated placement is deterministic, grounded and backed by its own 
     const other = try generate(t.allocator, seed + 1, n, 2, 0, &corners, &land, &again);
     defer t.allocator.free(other);
     try t.expect(!std.mem.eql(u8, &trees, &again));
+}
+
+test "only scripted layouts keep a clearing at the landing" {
+    const n = 128;
+    var corners: [(n + 1) * (n + 1)]f32 = undefined;
+    for (&corners, 0..) |*h, i| h.* = if (i % 2 == 0) 1.2 else 2.3;
+    const land: [n * n]u8 = @splat(0);
+    var trees: [n * n]u8 = undefined;
+    for ([_]Layout{ .authored, .leveled, .generated }) |layout| {
+        const rows = try generateLayout(t.allocator, 12345, n, 2, 0, &corners, &land, &trees, layout);
+        defer t.allocator.free(rows);
+        var near: usize = 0;
+        for (rows) |r| {
+            const x: usize = @intFromFloat(r.x / 2);
+            const z: usize = @intFromFloat(r.z / 2);
+            if (z > 19 or x + 10 < n / 2 or x > n / 2 + 10) continue;
+            near += 1;
+            if (layout.levels()) try t.expect(x < n / 2 - 4 or x > n / 2 + 4);
+        }
+        if (layout == .generated) try t.expect(near > 10);
+    }
 }
 
 test "exclude water and steep slopes and keep mountain tops bare of trees" {

@@ -29,6 +29,8 @@ The [second survey](../../../tests/fixtures/comparison/islands-current.csv) uses
 
 The standalone version retains more buildable slopes, a dry southern landing, a continuous ocean border, separated giants and a pond on each map. Godot could produce a very low island or one without fresh water. Neither generator loads again when opening a save. Buildings, vehicles, paths and scenario starts in the two prepared parks and missions rely on the earlier survey. Verified byte-identical Starter, Showcase, Stray and editable Stray saves against the previous generator.
 
+Since 2026-12-19 a new island's landing is no longer leveled or cleared, as in 0.3.1 since `fe139ae` ([island landing](../island-landing.md)). Only the authored parks and layouts scripted at the landing level it.
+
 Extended the terrain test locally by running `survey(n, seed, 0)` for each seed from 0 through 2,047 at each of the four sizes. Six of the first 2,048 maps had a coastal inlet that left too little inland water. After restoring the bank, six of the larger sample fell below the large-island ridge minimum. The final 8,192 passed the landing, slope, peak, water and coastline checks. The committed tests retain examples from both failures. Compared overhead and oblique captures for 128/7, 192/1234 and 384/1235. The island, editing, construction, visitor, economy and park integration runs also passed.
 
 ## Cloud prices and the tour hint

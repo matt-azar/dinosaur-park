@@ -14,7 +14,8 @@ if [[ $# != 0 ]]; then
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-"$exe" new 12345 128 --mode sandbox --save "$tmp/empty" >/dev/null
+# The orders build at the landing: level it, as a player's island never is.
+"$exe" new 12345 128 --mode sandbox --landing level --save "$tmp/empty" >/dev/null
 cat >"$tmp/orders" <<'JSON'
 [
   {"tick":0,"action":{"build":{"type":"park_hq","x":63,"z":6}}},

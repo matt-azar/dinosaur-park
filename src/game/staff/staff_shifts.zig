@@ -35,7 +35,7 @@ fn home(s: *const Simulation, d: *const Duty) i32 {
     const at = paths.door(s, d.post.home);
     if (at >= 0 or d.post.home != 0) return at;
     const m = &park.world.get().map;
-    const landing = @import("../../world/island.zig").landingCell(@intCast(m.n));
+    const landing = @import("../../world/island.zig").landing(m);
     return walk.access(m, @intCast(landing), 8);
 }
 

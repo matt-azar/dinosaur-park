@@ -4,7 +4,7 @@ A headless park simulator and an optional SDL3 GPU viewer share one world, one 1
 
 ## Start an island
 
-From the project root, choose a 64-bit unsigned seed and a size in cells. Use 128, 192, 256 (the default) or 384. The park starts at tick zero with no buildings or residents. The landing is near the middle of the south shore, at column half the map size and row 7.
+From the project root, choose a 64-bit unsigned seed and a size in cells. Use 128, 192, 256 (the default) or 384. The park starts at tick zero with no buildings or residents. The landing is near the middle of the south shore, at column half the map size: row 7, or the first dry cell inland on the island's open land where the sea covers row 7. A new island's ground is not leveled there.
 
 ```bash
 tools/run.sh new 12345 128 --mode sandbox --save island.save

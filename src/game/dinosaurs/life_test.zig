@@ -29,7 +29,8 @@ pub const Scene = struct {
         errdefer park.world.shutdown();
         var catalog = try Catalog.defaults(t.allocator);
         defer catalog.deinit();
-        const land = try island.create(t.allocator, &catalog, 987, side);
+        // Scenes are laid out from the landing: level it.
+        const land = try island.leveled(t.allocator, &catalog, 987, side, .sandbox);
         errdefer t.allocator.free(land.bytes);
         var s = try sim.Simulation.init(try Capture.parse(land.bytes), t.allocator);
         errdefer s.deinit();

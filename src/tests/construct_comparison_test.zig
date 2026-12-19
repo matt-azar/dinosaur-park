@@ -57,7 +57,9 @@ test "construct parity cut a pond through to the sea and restore the dam and the
 fn landing(catalog: *const Catalog, seed: u64, n: u16) !void {
     const Search = @import("../world/routes.zig").Search;
     defer park.world.shutdown();
-    const world = try island.create(t.allocator, catalog, seed, n);
+    // The reference builds on the demo's leveled landing. A player's new
+    // island keeps its own ground there (Matt, 2026-12-13).
+    const world = try island.leveled(t.allocator, catalog, seed, n, .sandbox);
     defer t.allocator.free(world.bytes);
     var s = try sim.Simulation.init(try Capture.parse(world.bytes), t.allocator);
     defer s.deinit();
@@ -91,7 +93,7 @@ fn landing(catalog: *const Catalog, seed: u64, n: u16) !void {
     }
 }
 
-test "construct parity open a gate with a road, pen and park headquarters on the ungraded landing" {
+test "construct parity open a gate with a road, pen and park headquarters on a leveled landing" {
     var game = try Catalog.defaults(t.allocator);
     defer game.deinit();
     for ([_]u16{ 128, 192, 256, 384 }) |n| try landing(&game, 1234, n);
