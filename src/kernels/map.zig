@@ -334,6 +334,26 @@ inline fn toInt(v: f64) i64 {
     return @intFromFloat(v);
 }
 
+/// The water an animal can cross: how deep it wades, whether it swims, how
+/// low a swimmer rides, and the region whose dry ground its route may use.
+/// The default is none: dry ground only, as before.
+pub const Wet = struct {
+    /// The deepest water it walks through, meters (0: none).
+    wade: f64 = 0,
+    /// It swims, so any depth will do.
+    swims: bool = false,
+    /// How far below the surface a swimmer's body rides, meters.
+    float: f64 = 0,
+    /// The only region whose dry cells a route may step on (-1: any). An
+    /// animal that crosses water stays in its own exhibit: water joins no
+    /// two regions.
+    region: i32 = -1,
+
+    pub inline fn any(w: Wet) bool {
+        return w.wade > 0 or w.swims;
+    }
+};
+
 pub const Map = struct {
     // --- The ground ---
     heights: gd.PackedFloat32Array, // terrain height snapshot until either writes
@@ -1022,6 +1042,40 @@ pub const Map = struct {
         if (dx > 1 or dz > 1) return true;
         if (dx + dz == 1) return self.fenceBetween(ax, az, bx, bz) != FENCE_NONE;
         return self.fenceBetween(ax, az, bx, az) != FENCE_NONE or self.fenceBetween(bx, az, bx, bz) != FENCE_NONE or self.fenceBetween(ax, az, ax, bz) != FENCE_NONE or self.fenceBetween(ax, bz, bx, bz) != FENCE_NONE;
+    }
+    /// Water an animal with reach `w` can be in (Matt, 2026-12-19: animals
+    /// route through water they can wade, and swimmers through any): water
+    /// with nothing built on it and no bridge over it, no deeper than it
+    /// wades unless it swims. Depth is the water level less the cell's
+    /// middle height, as the wading errand measures it.
+    pub inline fn wetOpen(self: *const Map, w: Wet, i: usize) bool {
+        if ((self.flags[i] & (WATER | BUILT | WALK)) != WATER or self.bridge[i] != 0) return false;
+        if (w.swims) return true;
+        const n: usize = @intCast(self.n);
+        return self.water_level - self.cellHeight(@intCast(i % n), @intCast(i / n)) <= w.wade;
+    }
+    /// A cell an animal with reach `w` can stand in: dry walkable ground or
+    /// water it can wade or swim (`wetOpen`).
+    pub inline fn wetCell(self: *const Map, w: Wet, cx: i64, cz: i64) bool {
+        if (!self.inBounds(cx, cz)) return false;
+        const i = self.index(cx, cz);
+        return (self.flags[i] & WALK) != 0 or (w.any() and self.wetOpen(w, i));
+    }
+    /// `canStep` for an animal with reach `w`: the same rule, with the water
+    /// it can enter counted as open. With no reach it is `canStep`.
+    pub fn wetCanStep(self: *const Map, w: Wet, ax: i64, az: i64, bx: i64, bz: i64) bool {
+        if (!w.any()) return self.canStep(ax, az, bx, bz);
+        if (@abs(ax - bx) > 1 or @abs(az - bz) > 1) return false;
+        if (ax == bx or az == bz) return self.wetCell(w, ax, az) and self.wetCell(w, bx, bz) and self.fenceBetween(ax, az, bx, bz) == FENCE_NONE;
+        return self.wetCanStep(w, ax, az, bx, az) and self.wetCanStep(w, bx, az, bx, bz) and self.wetCanStep(w, ax, az, ax, bz) and self.wetCanStep(w, ax, bz, bx, bz);
+    }
+    /// `mayStep` for an animal with reach `w`. With no reach it is `mayStep`.
+    pub fn wetStep(self: *const Map, w: Wet, ax: i64, az: i64, bx: i64, bz: i64) bool {
+        if (!w.any()) return self.mayStep(ax, az, bx, bz);
+        if (ax == bx and az == bz) return true;
+        if (!self.inBounds(bx, bz)) return false;
+        if (self.wetCell(w, ax, az)) return self.wetCanStep(w, ax, az, bx, bz);
+        return !self.fenced(ax, az, bx, bz);
     }
     /// ParkMap.may_step: an animal on ground that has become unwalkable
     /// may leave it. A recovery step must stay on the map and clear fences.

@@ -200,7 +200,7 @@ pub const Plan = struct {
         const finish = d.route_n == @as(f64, @floatFromInt(self.pops));
         const stride = motion.toward(a, b, self.retreat != null or finish);
         const end = stride.end;
-        if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(end.p.x), g.cellOf(end.p.z)) or !a.sweep(end, g, fences, body)) {
+        if (!g.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(end.p.x), g.cellOf(end.p.z)) or !a.sweep(end, g, fences, body)) {
             self.* = .{};
             d.speed = 0;
             return 0;
@@ -245,7 +245,7 @@ const Search = struct {
         const stride = self.motion.toward(a, b, stop);
         const g = self.g;
         const p = stride.end.p;
-        return g.m.mayStep(g.cellOf(a.p.x), g.cellOf(a.p.z), g.cellOf(p.x), g.cellOf(p.z)) and
+        return g.mayStep(g.cellOf(a.p.x), g.cellOf(a.p.z), g.cellOf(p.x), g.cellOf(p.z)) and
             (stride.done or a.sweep(stride.end, g, &self.fences, self.body));
     }
 

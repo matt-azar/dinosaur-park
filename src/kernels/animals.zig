@@ -543,6 +543,25 @@ pub const Env = struct {
 /// current), asked in the terms the animal code uses. A cell is two `i32`.
 pub const Ground = struct {
     m: *map_zig.Map,
+    /// The water the animal it is asked for can cross (map.zig `Wet`). None
+    /// unless `crossing` says: dry ground only.
+    wet: map_zig.Wet = .{},
+
+    /// The same ground for an animal that can cross the water `wet`.
+    pub inline fn crossing(self: Ground, wet: map_zig.Wet) Ground {
+        return .{ .m = self.m, .wet = wet };
+    }
+    /// ParkMap.may_step, with the water it can cross open (`Map.wetStep`).
+    pub inline fn mayStep(self: Ground, ax: i64, az: i64, bx: i64, bz: i64) bool {
+        return self.m.wetStep(self.wet, ax, az, bx, bz);
+    }
+    /// Where its feet are: `roadY`, or for a swimmer in water deeper than it
+    /// stands in, its body held `Wet.float` below the surface.
+    pub inline fn standY(self: Ground, x: f64, z: f64) f64 {
+        const y = self.m.roadY(x, z);
+        if (!self.wet.swims or !self.m.isWater(self.cellOf(x), self.cellOf(z))) return y;
+        return @max(y, self.m.water_level - self.wet.float);
+    }
 
     pub inline fn now() Ground {
         return .{ .m = &world.get().map };
@@ -638,7 +657,7 @@ pub const Ground = struct {
         return false;
     }
     /// Stock._clear: whether the straight line from a to b crosses no fence,
-    /// water or building.
+    /// water or building (only the water it can cross, `wet`).
     pub fn clear(self: Ground, ax: f64, az: f64, bx: f64, bz: f64) bool {
         var cx = self.cellOf(ax);
         var cz = self.cellOf(az);
@@ -649,7 +668,7 @@ pub const Ground = struct {
             const x1 = self.cellOf(ax + (bx - ax) * t);
             const z1 = self.cellOf(az + (bz - az) * t);
             if (x1 != cx or z1 != cz) {
-                if (!self.m.canStep(cx, cz, x1, z1)) return false;
+                if (!self.m.wetCanStep(self.wet, cx, cz, x1, z1)) return false;
                 cx = x1;
                 cz = z1;
             }
@@ -864,6 +883,10 @@ pub const Animals = struct {
     stock_freed: List(u32),
     dino_freed: List(u32),
     dino_region: List(i32), // the region under each dinosaur, as of the index
+    /// The water each dinosaur can cross (map.zig `Wet`), by row. Its script
+    /// sets it every tick before the index (`DinoBatch.begin`); nothing is
+    /// saved. None (the default) keeps it on dry ground as before.
+    dino_wet: List(map_zig.Wet),
     index: sp.SpatialIndex,
     pasture: Pasture,
     tune: Tune,
@@ -906,6 +929,7 @@ pub const Animals = struct {
         self.stock_freed = .{};
         self.dino_freed = .{};
         self.dino_region = .{};
+        self.dino_wet = .{};
         self.index.init();
         self.pasture = .{};
         self.tune = .{};
@@ -942,6 +966,7 @@ pub const Animals = struct {
         self.stock_freed.deinit();
         self.dino_freed.deinit();
         self.dino_region.deinit();
+        self.dino_wet.deinit();
         self.index.deinit();
         self.pasture.deinit();
         self.vehicles.deinit();
@@ -1022,9 +1047,10 @@ pub const Animals = struct {
         self.dino_ids.grow(self.dinos.slots, 0);
         self.dino_sent.grow(self.dinos.slots, .{ 0, 0, 0 });
         self.dino_region.grow(self.dinos.slots, -1);
+        self.dino_wet.grow(self.dinos.slots, .{});
         self.watches.grow(self.dinos.slots, .{});
         self.footwork.grow(self.dinos.slots, .{});
-        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots) {
+        if (self.watches.len < self.dinos.slots or self.footwork.len < self.dinos.slots or self.dino_ids.len < self.dinos.slots or self.dino_sent.len < self.dinos.slots or self.dino_region.len < self.dinos.slots or self.dino_wet.len < self.dinos.slots) {
             self.dinos.remove(i);
             return -1;
         }
@@ -1032,6 +1058,7 @@ pub const Animals = struct {
         self.watches.items[i] = .{};
         self.footwork.items[i] = .{};
         self.dino_region.items[i] = -1;
+        self.dino_wet.items[i] = .{};
         self.dinoRow(i).* = defaultDino();
         return @intCast(i);
     }
@@ -1097,6 +1124,7 @@ pub const Animals = struct {
         self.stock_freed.clear();
         self.dino_freed.clear();
         self.dino_region.clear();
+        self.dino_wet.clear();
         self.index.begin();
         self.index.build();
         self.pasture.wipe();
@@ -1166,7 +1194,11 @@ pub const Animals = struct {
             const d = self.dinoRow(i);
             const f = bits(d.flags);
             if (f & sp.GONE != 0) continue;
-            self.dino_region.items[i] = g.regionOf(d.x, d.z);
+            // Crossing water on its way, an animal still belongs to the
+            // region it set out in (`Wet.region`, which its script keeps).
+            var region = g.regionOf(d.x, d.z);
+            if (region < 0 and self.dino_wet.items[i].region >= 0 and g.m.isWater(g.cellOf(d.x), g.cellOf(d.z))) region = self.dino_wet.items[i].region;
+            self.dino_region.items[i] = region;
             self.index.add(d.x, d.z, sp.DINO, i, self.dinoBits(d, g));
         }
         var wild: usize = 0;
@@ -2463,10 +2495,11 @@ pub const Animals = struct {
         const h0 = d.heading;
         const planned = self.footwork.items[row].active();
         defer gait.note(x0, z0, h0, d, dt, planned or self.footwork.items[row].active());
+        const wg = if (row < self.dino_wet.len) g.crossing(self.dino_wet.items[row]) else g;
         while (left > 0.0) {
             const h = @min(left, self.tune.Dinosaur_STEER / @max(d.speed, 3.0));
             left -= h;
-            what = self.walkStep(d, row, h, g, what);
+            what = self.walkStep(d, row, h, wg, what);
         }
         return what;
     }
@@ -2557,7 +2590,7 @@ pub const Animals = struct {
             const s = @min(most, 0.5);
             const nx = d.x + fx * s;
             const nz = d.z + fz * s;
-            if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz))) continue;
+            if (!g.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz))) continue;
             _ = bodyTo(g, d, body, fences, d.x, d.z, h);
             const went = hyp(nx - d.x, nz - d.z);
             _ = bodyTo(g, d, body, fences, nx, nz, h);
@@ -2572,7 +2605,7 @@ pub const Animals = struct {
         d.wn = 0;
         d.held = 0;
         freshWay(d);
-        d.y = g.m.roadY(d.x, d.z);
+        d.y = g.standY(d.x, d.z);
         return what | DE.DE_BLOCKED;
     }
 
@@ -2696,13 +2729,13 @@ pub const Animals = struct {
                 if (plan.active()) {
                     const pops = plan.step(d, g, body, &fences, motion);
                     for (0..pops) |_| popWaypoint(d);
-                    d.y = g.m.roadY(d.x, d.z);
+                    d.y = g.standY(d.x, d.z);
                     return what + pops;
                 }
                 const by = clamp(diff, -most, most);
                 const turned = turnBy(d, g, body, &fences, by);
                 if (near and turned < 1.0 and !constrained and plan.find(d, g, body, motion)) {
-                    d.y = g.m.roadY(d.x, d.z);
+                    d.y = g.standY(d.x, d.z);
                     return what;
                 }
                 const face = (@sin(d.heading) * tx + @cos(d.heading) * tz) / @max(1.0e-9, dist);
@@ -2735,7 +2768,7 @@ pub const Animals = struct {
                 left -= stride;
                 const nx = d.x + fx * stride;
                 const nz = d.z + fz * stride;
-                const dry = g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz));
+                const dry = g.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz));
                 if (dry and bodyTo(g, d, body, &fences, nx, nz, d.heading) == 1.0) continue;
                 d.speed = 0;
                 if (d.route_n <= 0 or d.wn <= 0 or body.len == 0) break;
@@ -2756,7 +2789,7 @@ pub const Animals = struct {
                 break;
             }
         }
-        d.y = g.m.roadY(d.x, d.z);
+        d.y = g.standY(d.x, d.z);
         return what;
     }
     const HOLD_MOST: f64 = 15.0;

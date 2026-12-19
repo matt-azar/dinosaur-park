@@ -20,6 +20,12 @@ pub const Search = struct {
     /// Both ends included, empty when unreachable. IDs are z * n + x.
     /// Copy before the next search or deinit to keep the result.
     pub fn find(self: *Search, m: *Map, kind: route.Kind, from: i64, to: i64, off_road: u32) ![]const i32 {
+        return self.findWet(m, kind, from, to, off_road, .{});
+    }
+
+    /// `find` for a dinosaur that can cross water (`park.map.Wet`): through
+    /// the water it can wade or swim, over dry ground of `wet.region` only.
+    pub fn findWet(self: *Search, m: *Map, kind: route.Kind, from: i64, to: i64, off_road: u32, wet: park.map.Wet) ![]const i32 {
         if (m.n <= 0 or m.n > std.math.sqrt(route.CELLS_MOST)) return error.InvalidRouteMap;
         if (from < 0 or to < 0 or from >= m.n * m.n or to >= m.n * m.n) return error.InvalidEndpoint;
         if (off_road < 1 or off_road > route.OFF_ROAD_MAX or (kind == .dinosaur and off_road != 1))
@@ -29,7 +35,7 @@ pub const Search = struct {
         // When searching in parallel settle the map before dispatch.
         if (kind == .dinosaur) m.settle();
         switch (kind) {
-            inline else => |k| route.find(m, &self.scratch, k, from, to, off_road, &self.path),
+            inline else => |k| route.find(m, &self.scratch, k, from, to, off_road, wet, &self.path),
         }
         return self.path.items();
     }

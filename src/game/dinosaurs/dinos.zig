@@ -636,6 +636,14 @@ pub const DinoBatch = struct {
             const p = &self.plans[id];
             if ((p.wild.airborne or p.impact.active()) and impact_data.advance(self, id, dt)) d.owed = 0;
         }
+        // The water each can cross this tick, before the index keeps a
+        // crosser's region (`Animals.dino_wet`).
+        if (self.ecology.species.len != 0) {
+            const wild_water = @import("../wildlife/wild_water.zig");
+            for (k.d_live, 0..) |live, id| {
+                if (live != 0) k.dino_wet.items[id] = wild_water.crossing(self, id);
+            }
+        }
         k.buildIndex();
         k.dinoNeeds(dt);
         const needs = k.d_events.slice();

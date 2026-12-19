@@ -124,6 +124,11 @@ pub const Input = struct {
         if (d.has(park.spatial.DEAD)) return .dead;
         if (d.has(park.spatial.CARRIED)) return .sleep;
         const action: Behavior = @fromBackingInt(@intFromFloat(d.state));
+        // Swimming across deep water on its way, whatever it is about.
+        if (self.afloat) switch (action) {
+            .fish, .swim, .return_bank, .ambush, .sleep, .doze, .bask, .wallow => {},
+            else => return .swim,
+        };
         return switch (action) {
             .sleep, .doze, .bask, .wallow => .sleep,
             .drink => .drink,

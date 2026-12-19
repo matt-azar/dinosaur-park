@@ -82,5 +82,5 @@
   {"tick":2295,"action":{"hatch":{"species":"brachiosaurus","x":60,"z":44}}},
   {"tick":2745,"action":{"hatch":{"species":"edmontosaurus","x":65,"z":39}}},
   {"tick":3195,"action":{"hatch":{"species":"thescelosaurus","x":69,"z":40}}},
-  {"tick":3645,"action":{"hatch":{"species":"thescelosaurus","x":73,"z":36}}}
+  {"tick":3645,"action":{"hatch":{"species":"thescelosaurus","x":72,"z":36}}}
 ]

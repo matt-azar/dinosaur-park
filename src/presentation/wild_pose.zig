@@ -167,8 +167,18 @@ pub fn afloat(d: *const park.animals.Dino, wading: bool, depth: f64) bool {
     if (wading or depth <= 0 or d.has(park.spatial.DEAD | park.spatial.CARRIED)) return false;
     return switch (@import("../game/dinosaurs/behavior.zig").state(d)) {
         .swim, .return_bank, .fish, .ambush => true,
-        else => false,
+        else => swimming(d),
     };
+}
+
+// A swimmer crossing deep water on an ordinary route rides above the bed
+// (`Ground.standY`), where a walker or wader keeps its feet on it.
+fn swimming(d: *const park.animals.Dino) bool {
+    const m = &park.world.get().map;
+    if (m.n <= 0) return false;
+    const c = m.cellOf(d.x, d.z);
+    if (!m.inBounds(c.x, c.z) or !m.isWater(c.x, c.z) or m.isBridge(c.x, c.z)) return false;
+    return d.y > m.roadY(d.x, d.z) + 0.05;
 }
 
 test "a return stroke survives losing the fishing bank and stops on land" {

@@ -756,3 +756,88 @@ test "herd habitat: only a young hunter near its own mother shares the catch thr
     try equal(0.9, orphan.d.hunger);
     try equal(before, s.economy.?.cash);
 }
+
+// Fed, watered and content: nothing but the walk on its mind.
+fn content(b: *@import("dinos.zig").DinoBatch, ids: []const usize) void {
+    for (ids) |i| {
+        const d = b.kernel.dinoRow(i);
+        d.hunger = 0;
+        d.thirst = 0;
+        b.plans[i].wild.comfort = 1;
+    }
+}
+
+// Matt (2026-12-19): an animal crosses water it can wade, and a swimmer any
+// water, instead of squeezing along a strip of land beside a pond.
+test "herd habitat: swimmers cross a deep pond, a wader goes round by the strip and only shallow water is waded" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const m = &park.world.get().map;
+    Scene.fence(26, 82);
+    p.s.progress.mode = .park;
+    // A pond fills the exhibit from west to east but for one cell of land
+    // along its north fence. Flat ground at 0 m: the water level is its depth.
+    for (27..82) |z| for (40..61) |x| {
+        _ = m.setCell(@intCast(z * side + x), park.map.WATER, 0, 0, 0, false);
+    };
+    const spino = try p.founder("spinosaurus", 34, 60, false);
+    const croc = try p.founder("deinosuchus", 34, 66, false);
+    const duck = try p.founder("edmontosaurus", 34, 72, false);
+    m.water_level = 3;
+    try p.census();
+    const all = [_]usize{ spino.index, croc.index, duck.index };
+    const goals = [_]i32{ 60 * side + 68, 66 * side + 68, 72 * side + 68 };
+    var turn = ai.Turn{ .batch = b };
+    for (all, goals) |i, goal| {
+        const d = b.kernel.dinoRow(i);
+        d.hunger = 0;
+        d.thirst = 0;
+        b.kernel.dino_wet.items[i] = water.crossing(b, i);
+        var r = at(&turn, i);
+        try expect(try r.routeTo(goal, .wander));
+    }
+    var wet: [3]usize = @splat(0);
+    var north: [3]bool = @splat(false);
+    var home: [3]bool = @splat(false);
+    var blocked: u64 = 0;
+    for (0..240 * clock.HZ) |_| {
+        content(b, &all);
+        blocked += (try run(b, 1)).blocked;
+        for (all, goals, 0..) |i, goal, k| {
+            if (home[k]) continue;
+            const d = b.kernel.dinoRow(i);
+            const c = m.cellOf(d.x, d.z);
+            if (m.isWater(c.x, c.z)) wet[k] += 1;
+            if (c.z <= 27) north[k] = true;
+            if (c.x == @rem(goal, side) and c.z == @divTrunc(goal, side)) home[k] = true;
+            // Never counted out of its exhibit while it crosses.
+            try equal(m.regionOf(30, 30), b.kernel.dino_region.items[i]);
+        }
+        if (home[0] and home[1] and home[2]) break;
+    }
+    try expect(home[0] and home[1] and home[2] and blocked == 0);
+    // Both swimmers went straight across, the wader (3 m is over its head)
+    // round by the strip, dry.
+    try expect(wet[0] > 0 and !north[0]);
+    try expect(wet[1] > 0 and !north[1]);
+    try expect(wet[2] == 0 and north[2]);
+    // At 1 m the same wader walks through the water instead.
+    m.water_level = 1;
+    const d = b.kernel.dinoRow(duck.index);
+    d.x = 2 * 34 + 1;
+    d.z = 2 * 72 + 1;
+    try p.census();
+    b.kernel.dino_wet.items[duck.index] = water.crossing(b, duck.index);
+    var r = at(&turn, duck.index);
+    try expect(try r.routeTo(goals[2], .wander));
+    var waded = false;
+    for (0..240 * clock.HZ) |_| {
+        content(b, &.{duck.index});
+        _ = try run(b, 1);
+        const c = m.cellOf(d.x, d.z);
+        if (m.isWater(c.x, c.z)) waded = true;
+        if (c.x == 68 and c.z == 72) break;
+    } else return error.NeverArrived;
+    try expect(waded);
+}

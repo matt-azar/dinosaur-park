@@ -280,7 +280,7 @@ pub const Routine = struct {
         if (state(d) == .rampage and self.turn.batch.ecology.species.len != 0) return;
         if (state(d) != .fight and state(d) != .spar and state(d) != .defend and state(d) != .play and state(d) != .yield and state(d) != .greet and state(d) != .follow and
             (!d.has(sp.CARNIVORE) or (state(d) != .hunt and state(d) != .to_food and state(d) != .eat))) hunting.forget(d);
-        if (self.region < 0) {
+        if (self.region < 0 or self.stranded()) {
             try self.returnToBank(dt);
             return;
         }
@@ -421,7 +421,7 @@ pub const Routine = struct {
         const here = g.m.cellOf(self.d.x, self.d.z);
         const from: i64 = @intCast(g.m.index(here.x, here.z));
         self.turn.searches -= 1;
-        const path = try self.turn.batch.search.find(g.m, .dinosaur, from, goal, 1);
+        const path = try self.turn.batch.search.findWet(g.m, .dinosaur, from, goal, 1, self.crossing());
         if (path.len == 0) return false;
         const way = path[@intFromBool(path.len > 1)..];
         p.route.pts.reserve(way.len);
@@ -447,6 +447,16 @@ pub const Routine = struct {
         self.turn.stats.routes += 1;
         flight.route(self, goal);
         return true;
+    }
+
+    /// The water its routes may cross (`water.crossing`), over dry ground of
+    /// its own region only. Out of every region (swimming home) none.
+    pub fn crossing(self: *const Routine) park.map.Wet {
+        const k = self.turn.batch.kernel;
+        if (self.region < 0 or self.id >= k.dino_wet.len) return .{};
+        var wet = k.dino_wet.items[self.id];
+        wet.region = self.region;
+        return wet;
     }
 
     pub fn refuses(self: *Routine, goal: i32) bool {
@@ -767,6 +777,15 @@ pub const Routine = struct {
             .idle, .play, .follow, .greet, .fight, .spar, .defend, .flee => {},
             else => pause(p, d, .idle, 0),
         }
+    }
+
+    /// In the water with no route on (a crossing cut short, a blocked
+    /// stride): it heads for the bank before anything else.
+    fn stranded(self: *const Routine) bool {
+        if (!self.plan.route.empty() or water.moving(self.d) or state(self.d) == .to_swim) return false;
+        const m = self.g.m;
+        const here = m.cellOf(self.d.x, self.d.z);
+        return m.isWater(here.x, here.z) and !m.isBridge(here.x, here.z);
     }
 
     // A capture can start mid-swim. Head back to an open bank of the

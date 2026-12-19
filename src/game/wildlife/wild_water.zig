@@ -38,6 +38,27 @@ pub fn head(p: *const Plan, d: *const an.Dino) f64 {
     };
     return size(p, d) * height;
 }
+/// The water animal `id` can cross on an ordinary route (Matt, 2026-12-19:
+/// "all animals should be able to route themselves through water they can
+/// wade through or swim through"): what it wades on an errand (four fifths
+/// of its head's height), any depth if its species swims (`aquatic`), the
+/// depth it swims at, and the region it set out from, kept while it is in
+/// the water on its way. None for the dead, the carried, a flyer in the air
+/// and a park with no species data. An animal on a water errand (`moving`)
+/// keeps no region: the errand brings it back to its bank, as before.
+pub fn crossing(b: *const Batch, id: usize) park.map.Wet {
+    const p = &b.plans[id];
+    const k = b.kernel;
+    const d = k.dinoRow(id);
+    if (b.ecology.species.len == 0 or p.wild.airborne or d.has(park.spatial.DEAD | park.spatial.CARRIED)) return .{};
+    const def = &b.ecology.species[p.wild.species];
+    return .{
+        .wade = 0.8 * head(p, d),
+        .swims = def.aquatic,
+        .float = def.float * size(p, d),
+        .region = if (moving(d) or id >= k.dino_region.len) -1 else k.dino_region.items[id],
+    };
+}
 fn distance(self: *Routine, cell: i32) f64 {
     const pt = self.center(cell);
     return an.hyp(self.d.x - pt.x, self.d.z - pt.z) / self.g.cell();

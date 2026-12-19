@@ -307,6 +307,59 @@ pub fn dinosaurSteps(m: *const Map, x: usize, z: usize) u8 {
     return steps;
 }
 
+/// How many times dearer a step into water is than one on dry ground, for
+/// an animal that wades but does not swim: it walks round a pond where that
+/// is not much further, and through it where it is (a strip of land beside
+/// a pond, a long way round). A swimmer's water costs what land does.
+pub const WADE_COST: u32 = 2;
+
+/// Whether a dinosaur with reach `wet` may stand in cell `i` on a route:
+/// dry ground of its own region (`Wet.region`) or water it can enter
+/// (`Map.wetOpen`).
+inline fn wetOpen(m: *const Map, wet: map_zig.Wet, i: usize) bool {
+    if ((m.flags[i] & map_zig.WALK) != 0) return wet.region < 0 or m.regions_dirty or m.region[i] == wet.region;
+    return m.wetOpen(wet, i);
+}
+
+/// `dinosaurSteps` for a dinosaur that can cross water (`wet`): the same
+/// rule, with the water it can enter open and dry ground only in its region.
+pub fn wetSteps(m: *const Map, wet: map_zig.Wet, x: usize, z: usize) u8 {
+    const n: usize = @intCast(m.n);
+    if (x >= n or z >= n) return 0;
+    const i = z * n + x;
+    if (!wetOpen(m, wet, i)) return 0;
+    const n1 = n + 1;
+    // Open cells beside this one, and the edges to them clear of fences.
+    const ce = x + 1 < n and wetOpen(m, wet, i + 1);
+    const cw = x > 0 and wetOpen(m, wet, i - 1);
+    const cs = z + 1 < n and wetOpen(m, wet, i + n);
+    const cn = z > 0 and wetOpen(m, wet, i - n);
+    const e = ce and m.fence_v[z * n1 + x + 1] == map_zig.FENCE_NONE;
+    const w = cw and m.fence_v[z * n1 + x] == map_zig.FENCE_NONE;
+    const s = cs and m.fence_h[(z + 1) * n + x] == map_zig.FENCE_NONE;
+    const nn = cn and m.fence_h[z * n + x] == map_zig.FENCE_NONE;
+    var steps: u8 = 0;
+    if (e) steps |= EAST;
+    if (w) steps |= WEST;
+    if (s) steps |= SOUTH;
+    if (nn) steps |= NORTH;
+    // A diagonal: the cell it enters open, and the two edges of that cell
+    // facing the two side cells clear (as `dinosaurSteps`).
+    if (e and s and wetOpen(m, wet, i + n + 1) and m.fence_h[(z + 1) * n + x + 1] == map_zig.FENCE_NONE and m.fence_v[(z + 1) * n1 + x + 1] == map_zig.FENCE_NONE) steps |= SOUTH_EAST;
+    if (w and s and wetOpen(m, wet, i + n - 1) and m.fence_h[(z + 1) * n + x - 1] == map_zig.FENCE_NONE and m.fence_v[(z + 1) * n1 + x] == map_zig.FENCE_NONE) steps |= SOUTH_WEST;
+    if (e and nn and wetOpen(m, wet, i - n + 1) and m.fence_h[z * n + x + 1] == map_zig.FENCE_NONE and m.fence_v[(z - 1) * n1 + x + 1] == map_zig.FENCE_NONE) steps |= NORTH_EAST;
+    if (w and nn and wetOpen(m, wet, i - n - 1) and m.fence_h[z * n + x - 1] == map_zig.FENCE_NONE and m.fence_v[(z - 1) * n1 + x] == map_zig.FENCE_NONE) steps |= NORTH_WEST;
+    return steps;
+}
+
+/// What a step onto cell `j` weighs for a dinosaur with reach `wet`: 1 on
+/// dry ground (and on a track bridge's deck), `WADE_COST` in water for one
+/// that does not swim, 1 for one that does.
+inline fn wetWeight(m: *const Map, wet: map_zig.Wet, j: usize) u32 {
+    if (wet.swims or (m.flags[j] & map_zig.WALK) != 0) return 1;
+    return WADE_COST;
+}
+
 /// The steps a vehicle may take from cell (x, z): onto a drivable neighbor,
 /// diagonally only past two drivable cells (the vehicles' grid had the
 /// engine's "only if no obstacles" rule), across a fence only through a gate.
@@ -419,7 +472,12 @@ fn floodZones(m: *Map) void {
 /// For a dinosaur, when the regions are flooded (`Map.settle()`, which the
 /// caller does before a job), two cells in different regions are answered at
 /// once: a region is exactly what a dinosaur can reach.
-pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64, off_road: u32, out: *List(i32)) void {
+///
+/// `wet` lets a dinosaur cross the water it can wade or swim (`Map.Wet`):
+/// its route may go through such water and over dry ground of its own
+/// region only, so water never joins two regions. With no reach (`.{}`) a
+/// route is exactly as it always was.
+pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64, off_road: u32, wet: map_zig.Wet, out: *List(i32)) void {
     out.clear();
     s.expanded = 0;
     if (m.n <= 0) return;
@@ -434,13 +492,16 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
         return;
     }
     switch (kind) {
-        .dinosaur => {
+        .dinosaur => if (wet.any()) {
+            if (!wetOpen(m, wet, start) or !wetOpen(m, wet, goal)) return;
+        } else {
             if ((m.flags[start] & m.flags[goal] & map_zig.WALK) == 0) return;
             if (!m.regions_dirty and m.region[start] != m.region[goal]) return;
         },
         .vehicle, .bus => if (!drivable(m, goal)) return,
     }
     const wheels = kind != .dinosaur;
+    const wetting = kind == .dinosaur and wet.any();
     const heavy: u32 = if (wheels) std.math.clamp(off_road, 1, OFF_ROAD_MAX) else 1;
     const sx: i64 = @intCast(start % n);
     const sz: i64 = @intCast(start / n);
@@ -476,7 +537,7 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
         const x = i % n;
         const z = i / n;
         const steps = switch (kind) {
-            .dinosaur => dinosaurSteps(m, x, z),
+            .dinosaur => if (wetting) wetSteps(m, wet, x, z) else dinosaurSteps(m, x, z),
             .vehicle => vehicleSteps(m, x, z),
             .bus => busSteps(m, x, z),
         };
@@ -485,7 +546,7 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
         inline for (0..8) |d| {
             if ((steps & (@as(u8, 1) << d)) != 0) step: {
                 const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
-                const w: u32 = if (wheels) weight(m, j, heavy) else 1;
+                const w: u32 = if (wheels) weight(m, j, heavy) else if (wetting) wetWeight(m, wet, j) else 1;
                 const candidate = here + w * (if (d < 4) Q else P);
                 const node = &nodes[j];
                 if (node.mark == round) {
