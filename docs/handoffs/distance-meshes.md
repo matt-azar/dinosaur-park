@@ -1,6 +1,6 @@
 # Dinosaur distance meshes and fences at distance (0.5.0)
 
-Status: open
+Status: done
 
 Item-160, Claude@cloud-ivb8, 2026-12-19. Matt's ask: the 0.4.0 analysis (godot-render-comparison.md) blamed the overview's extra triangles on sun shadows and dinosaurs without distance meshes, and he saw the same in 0.5.0.
 
@@ -42,6 +42,8 @@ What still rises from 120 to 260 m on Medium: vehicles 28k -> 75k (no distance l
 Vehicles (second cause): the nine vehicle bodies (8-13k triangles) had no baked levels and fell through the host's policy with no range or level choice. `scenery_lods.py` now bakes a near and a distant level for each (per surface, so bus doors and the rotor keep their bones; the wheel recess only moves vertices, so the level indices still apply). The host culls vehicles at the render distance like scenery and picks levels by projected error. The SDL viewer also loads the distant level through its existing `rigid_far` path.
 
 Godot primitives with both fixes: Medium 60 / 120 / 180 / 260 / 768 m = 702k / 496k / 546k / 476k / 475k; Low 120 / 260 m = 391k / 121k; High 120 / 260 m = 860k / 582k. Vehicles at Medium 260 m 75k -> 17k. Close views of three vehicles at 8-60 m: under 0.3% of pixels differ by more than 15 levels (`distance-meshes/vehicle-*`).
+
+Far zoom (review finding): in the home overview (pitch 1.39, distance extent x 1.24) on Low, the strict rule leaves buildings, fences and people out (109k primitives, before 607k), Medium 491k (before 609k). A variant that slid the range point toward the target past 260 m kept them (Low 497k, Medium 555k) but made the count rise again from 260 m; the pictures differ little in the Low haze, so the strict rule stays (engine-changes 2026-12-19). Tires now drop with their vehicle (center distance).
 
 ## Choices made
 

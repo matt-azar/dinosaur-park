@@ -545,7 +545,9 @@ fn record(b: *gpu.Batch) void {
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         .vehicle => {
-                            if (vis_dist > vd) continue;
+                            // By the center, so tires (0.5 m) and bodies
+                            // (3-6 m) drop at the same distance.
+                            if (instanceDist(inst, range_eye) > vd) continue;
                             target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 2, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
