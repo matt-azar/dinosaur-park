@@ -1282,6 +1282,7 @@ const ParkHost = struct {
         scene.ui.counsel.typing = false;
         scene.ui.used = 0;
         scene.overlay = false;
+        scene.capture = null;
         if (sit_office != 0) {
             const rf = rooms.current(scene.world) orelse return -5;
             const p = &scene.world.owner;

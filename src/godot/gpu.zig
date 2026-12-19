@@ -663,18 +663,20 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32)
             const v0 = verts[i];
             const v1 = verts[i + 1];
             const v2 = verts[i + 2];
+            const is_open_sea = range.layer == 0 and @abs(v0.color[3] - (-3.0)) < 0.1;
+            const layer: u8 = if (is_open_sea) 2 else range.layer;
             const min_x = @min(v0.pos[0], @min(v1.pos[0], v2.pos[0]));
             const max_x = @max(v0.pos[0], @max(v1.pos[0], v2.pos[0]));
             const min_z = @min(v0.pos[2], @min(v1.pos[2], v2.pos[2]));
             const max_z = @max(v0.pos[2], @max(v1.pos[2], v2.pos[2]));
             const span = @max(max_x - min_x, max_z - min_z);
-            const key: ChunkKey = if (span > policy.UNBOUNDED_SPAN)
-                .{ .layer = range.layer, .unbounded = 1, .cx = 0, .cz = 0 }
+            const key: ChunkKey = if (is_open_sea or span > policy.UNBOUNDED_SPAN)
+                .{ .layer = layer, .unbounded = 1, .cx = 0, .cz = 0 }
             else blk: {
                 const mid_x = (v0.pos[0] + v1.pos[0] + v2.pos[0]) / 3.0;
                 const mid_z = (v0.pos[2] + v1.pos[2] + v2.pos[2]) / 3.0;
                 break :blk .{
-                    .layer = range.layer,
+                    .layer = layer,
                     .unbounded = 0,
                     .cx = @intFromFloat(@floor(mid_x / policy.CHUNK_SIZE)),
                     .cz = @intFromFloat(@floor(mid_z / policy.CHUNK_SIZE)),

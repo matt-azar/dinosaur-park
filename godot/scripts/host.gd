@@ -91,6 +91,10 @@ var scenario: RID
 
 var world_overlay: MeshInstance3D
 var overlay_mat: ShaderMaterial
+var fixed_layer: CanvasLayer
+var fixed_vpc: SubViewportContainer
+var fixed_vp: SubViewport
+var scene_root: Node
 var hud_layer: CanvasLayer
 var hud_node: MeshInstance2D
 var hud_mat: ShaderMaterial
@@ -140,9 +144,14 @@ var bench_warmup := 2.0
 var bench_startup_max_ms := 0.0
 
 
+func _viewport() -> Viewport:
+	return fixed_vp if fixed_vp != null else get_viewport()
+
+
 func _ready() -> void:
 	args = _parse(OS.get_cmdline_user_args())
 	get_tree().set_auto_accept_quit(false)
+	scene_root = self
 	if args.has("fixed_size") and DisplayServer.get_name() != "headless":
 		var wh: PackedStringArray = String(args.fixed_size).split("x")
 		if wh.size() == 2:
@@ -151,11 +160,27 @@ func _ready() -> void:
 			DisplayServer.window_set_min_size(want)
 			DisplayServer.window_set_max_size(want)
 			DisplayServer.window_set_size(want)
+			fixed_layer = CanvasLayer.new()
+			fixed_layer.layer = 0
+			add_child(fixed_layer)
+			fixed_vpc = SubViewportContainer.new()
+			fixed_vpc.stretch = false
+			fixed_vpc.position = Vector2.ZERO
+			fixed_vpc.size = Vector2(want.x, want.y)
+			fixed_vpc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			fixed_layer.add_child(fixed_vpc)
+			fixed_vp = SubViewport.new()
+			fixed_vp.size = want
+			fixed_vp.own_world_3d = true
+			fixed_vp.handle_input_locally = false
+			fixed_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			fixed_vpc.add_child(fixed_vp)
+			scene_root = fixed_vp
 	if not ClassDB.class_exists("ParkHost"):
 		_quit("The host library is missing. Run `zig build godot` first.")
 		return
 	host = ClassDB.instantiate("ParkHost")
-	var size := get_viewport().get_visible_rect().size
+	var size := _viewport().get_visible_rect().size
 	var immediate := 1 if ((args.has("shots") or args.has("benchmark") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check") or args.has("m3_check") or args.has("rendercount")) and not args.has("staged_loading")) else 0
 	var ground_arg := String(args.get("ground", OS.get_environment("DINOPARK_GROUND"))).to_lower()
 	ground_style = 1 if (ground_arg == "031" or ground_arg == "1") else 0
@@ -181,7 +206,6 @@ func _ready() -> void:
 	if host.boot(config.to_utf8_buffer()) != 0:
 		_quit("The park did not open: " + host.error_text().get_string_from_utf8())
 		return
-	scenario = get_world_3d().scenario
 	model_shader = load("res://shaders/zig_model.gdshader")
 	cutout_shader = load("res://shaders/zig_model_cutout.gdshader")
 	glass_shader = load("res://shaders/zig_glass.gdshader")
@@ -202,11 +226,11 @@ func _ready() -> void:
 	world_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	overlay_mat = ShaderMaterial.new()
 	overlay_mat.shader = overlay_shader
-	add_child(world_overlay)
+	scene_root.add_child(world_overlay)
 	hud_layer = CanvasLayer.new()
 	hud_layer.layer = 10
 	hud_layer.visible = not args.has("shots") or args.has("hud")
-	add_child(hud_layer)
+	scene_root.add_child(hud_layer)
 	hud_node = MeshInstance2D.new()
 	hud_mat = ShaderMaterial.new()
 	hud_mat.shader = hud_shader
@@ -217,8 +241,9 @@ func _ready() -> void:
 	overlay_mat.set_shader_parameter("noise_tex", noise_tex)
 	_setup_far_trees()
 	cam = Camera3D.new()
-	add_child(cam)
+	scene_root.add_child(cam)
 	cam.current = true
+	scenario = cam.get_world_3d().scenario
 	_setup_environment()
 	_setup_lights()
 	if args.has("office"):
@@ -244,7 +269,8 @@ func _ready() -> void:
 			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = 0
 		bench_last_us = Time.get_ticks_usec()
-	get_viewport().size_changed.connect(_resized)
+	if fixed_vp == null:
+		get_viewport().size_changed.connect(_resized)
 	if args.has("inputdiff"):
 		Checks.run_inputdiff.call_deferred(self, String(args.inputdiff))
 	elif args.has("session_check"):
@@ -348,6 +374,22 @@ func _exit_tree() -> void:
 	noise_tex = null
 	inst_tex = null
 	bones_tex = null
+	if fixed_vp != null and is_instance_valid(fixed_vp):
+		if fixed_vp.get_parent() != null:
+			fixed_vp.get_parent().remove_child(fixed_vp)
+		fixed_vp.free()
+	fixed_vp = null
+	if fixed_vpc != null and is_instance_valid(fixed_vpc):
+		if fixed_vpc.get_parent() != null:
+			fixed_vpc.get_parent().remove_child(fixed_vpc)
+		fixed_vpc.free()
+	fixed_vpc = null
+	if fixed_layer != null and is_instance_valid(fixed_layer):
+		if fixed_layer.get_parent() != null:
+			fixed_layer.get_parent().remove_child(fixed_layer)
+		fixed_layer.free()
+	fixed_layer = null
+	scene_root = self
 	atlas_tex = null
 	pasture_tex = null
 	audio_playback = null
@@ -361,7 +403,7 @@ func _exit_tree() -> void:
 
 
 func _resized() -> void:
-	var size := get_viewport().get_visible_rect().size
+	var size := _viewport().get_visible_rect().size
 	if host != null:
 		host.resize(int(size.x), int(size.y))
 
@@ -437,7 +479,7 @@ func _report_benchmark() -> void:
 	var worst_total := 0.0
 	for d in worst:
 		worst_total += d
-	var vp_size := get_viewport().get_visible_rect().size
+	var vp_size := _viewport().get_visible_rect().size
 	var s: PackedInt32Array = host.stats()
 	var c: PackedFloat32Array = host.camera()
 	print("BENCHMARK adapter=\"%s\" size=%dx%d quality=%d frames=%d average_fps=%.1f one_percent_low_fps=%.1f longest_ms=%.1f startup_max_ms=%.1f zig_draws=%d instances=%d godot_draws=%d primitives=%d" % [
@@ -580,7 +622,7 @@ func _place_camera(c: PackedFloat32Array) -> void:
 	if sky_dome != null:
 		sky_dome.position = eye
 		sky_dome.scale = Vector3.ONE * cam.far * 0.9
-	var vp := get_viewport()
+	var vp := _viewport()
 	vp.scaling_3d_scale = clampf(c[55], 0.5, 1.0)
 	var msaa := int(c[56])
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(msaa, 0, 2)]
@@ -616,12 +658,12 @@ func _setup_lights() -> void:
 	spot_light.spot_angle = 24.0
 	spot_light.spot_attenuation = 0.8
 	spot_light.visible = false
-	add_child(spot_light)
+	scene_root.add_child(spot_light)
 	for i in OMNI_LIGHT_SLOTS:
 		var ol := OmniLight3D.new()
 		ol.shadow_enabled = false
 		ol.visible = false
-		add_child(ol)
+		scene_root.add_child(ol)
 		omni_lights.append(ol)
 
 
@@ -697,12 +739,12 @@ func _setup_environment() -> void:
 	env.fog_sun_scatter = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
-	add_child(we)
+	scene_root.add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.2
-	add_child(sun)
+	scene_root.add_child(sun)
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
@@ -716,7 +758,7 @@ func _setup_environment() -> void:
 	sky_dome.material_override = sky_mat
 	sky_dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sky_dome.extra_cull_margin = 16000.0
-	add_child(sky_dome)
+	scene_root.add_child(sky_dome)
 
 
 static func night_at(t: float) -> float:
@@ -998,7 +1040,7 @@ func _draw_overlays() -> void:
 		world_overlay.mesh = null
 		world_overlay.visible = false
 	if total > hud_start:
-		var vp_size := get_viewport().get_visible_rect().size
+		var vp_size := _viewport().get_visible_rect().size
 		var hv: PackedVector2Array = host.hud_vertices(vp_size.x, vp_size.y)
 		var hu: PackedVector2Array = host.hud_uvs()
 		var hc: PackedColorArray = host.hud_colors()
@@ -1261,7 +1303,7 @@ func _setup_far_trees() -> void:
 	far_tree_inst.custom_aabb = AABB(Vector3(-8000.0, -500.0, -8000.0), Vector3(16000.0, 1000.0, 16000.0))
 	far_tree_inst.extra_cull_margin = 16000.0
 	far_tree_inst.visible = false
-	add_child(far_tree_inst)
+	scene_root.add_child(far_tree_inst)
 
 
 func _draw_far_trees(c: PackedFloat32Array) -> void:
@@ -1376,7 +1418,7 @@ func _take_terrain() -> void:
 		if unbounded:
 			node.custom_aabb = AABB(Vector3(-8000.0, -500.0, -8000.0), Vector3(16000.0, 1000.0, 16000.0))
 			node.extra_cull_margin = 16000.0
-		add_child(node)
+		scene_root.add_child(node)
 
 
 func _update_terrain(c: PackedFloat32Array) -> void:
@@ -1463,10 +1505,12 @@ func _shots() -> void:
 				slot.erase("base_mat")
 				slot.erase("start")
 		if v.get("office", false):
+			host.set_view(PackedFloat32Array())
 			var rc: int = host.enter_room("park_hq".to_utf8_buffer(), 1)
 			if rc != 0:
 				push_warning("Shot %s: enter_room('park_hq', 1) returned %d" % [String(v.name), rc])
 		elif v.has("room"):
+			host.set_view(PackedFloat32Array())
 			var room_id := String(v.room)
 			var sit := 1 if v.get("sit_office", false) else 0
 			var rc: int = host.enter_room(room_id.to_utf8_buffer(), sit)
@@ -1487,7 +1531,7 @@ func _shots() -> void:
 		for i in settle:
 			_step(dt)
 			await RenderingServer.frame_post_draw
-		var img := get_viewport().get_texture().get_image()
+		var img := _viewport().get_texture().get_image()
 		var path := dir.path_join("%s.png" % v.name)
 		img.save_png(path)
 		var s: PackedInt32Array = host.stats()
