@@ -1,0 +1,15 @@
+{
+  "title": "Play as any animal in park and reserve",
+  "goal": "Take over any dinosaur or livestock animal in park or reserve mode with the mission animal HUD and controls, one implementation shared with the rex and pig missions",
+  "accept": "Take over and release a dinosaur and a pig in a park and a reserve; steer, eat, drink, bite; save and restore while playing; rex and pig missions unchanged",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/played-animal.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-2999sb",
+  "paths": [
+    "docs/handoffs/played-animal.md"
+  ],
+  "risk": "simulation"
+}
