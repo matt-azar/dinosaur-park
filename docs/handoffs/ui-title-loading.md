@@ -69,7 +69,7 @@ Gemini (Antigravity) paused this at `799b3f91`. Resumed and finished by Claude@c
   - The 24 new known rows: check that each 0.3.1 button exists in Zig with a label the recorder can read.
   - `Scene.clearTitleModals` duplicates the reset at `view.zig` around line 1611.
 
-Final checks (`43f2a9c2` and after): `zig build test-uidiff` `UIDIFF 48 views (0 unopened): diff=0 known=2322 accepted=45 fixed=0 stale=0 unstable=71`, the tab-switching test passes, `past_fixes.py` 6/6 CAUGHT, `tools/run.sh test` 1,302/1,302, `tests/run_all.sh -q` ENGINE PASS, `zig build godot` and `tests/godot_host.sh --flow-only` FLOW_CHECK PASS (the container needed a null ALSA device), `wasm32-wasi` build passes. The SDL viewer build was not checked: its SDK download is refused in the cloud container.
+Final checks (`43f2a9c2` and after): `zig build test-uidiff` `UIDIFF 48 views (0 unopened): diff=0 known=2312 accepted=45 (after rebasing onto 75ba69a1) fixed=0 stale=0 unstable=71`, the tab-switching test passes, `past_fixes.py` 6/6 CAUGHT, `tools/run.sh test` 1,302/1,302, `tests/run_all.sh -q` ENGINE PASS, `zig build godot` and `tests/godot_host.sh --flow-only` FLOW_CHECK PASS (the container needed a null ALSA device), `wasm32-wasi` build passes. The SDL viewer build was not checked: its SDK download is refused in the cloud container.
 
 ## Left
 
