@@ -199,7 +199,7 @@ pub const State = struct {
     rng: park.rng.Rng = .{ .s = 0 },
     glance: [2]f32 = @splat(0),
     glance_s: f64 = 0,
-    fence: [2]f32 = @splat(0),
+    fence: [5]f32 = @splat(0), // the neck's turn, then each tail joint's, to keep clear of fences
     planted: f64 = 0,
     /// World-space prop socket after slope, head and jaw animation.
     jaw: Vec = @splat(0),
@@ -580,7 +580,7 @@ pub const Rig = struct {
         @memcpy(joints, self.local);
         const walk_frame = math.Frame.at(self.walk, p.cycle);
         const run_frame = math.Frame.at(self.run, p.cycle);
-        self.tracks.apply(math, joints, walk_frame, run_frame, &p, state.fence[0], state.fence[1]);
+        self.tracks.apply(math, joints, walk_frame, run_frame, &p, state.fence[0], state.fence[1..5].*);
         if (swim.weight > 0) {
             // Fold the forearms toward the ribs, with a short alternating
             // steering stroke rather than letting them follow the walk.
@@ -670,33 +670,81 @@ pub const Rig = struct {
     }
 
     fn bend(state: *State, in: Input, p: *const pose.Pose, dt: f64) void {
-        var want: [2]f32 = @splat(0);
+        var want: [1 + tail_bones]f32 = @splat(0);
         if (in.dino) |d| {
             if (d.fence_seen != 1 and d.trunk_front > 0) {
                 var buf: [3]park.map.Shape = undefined;
                 const shapes = park.animals.Animals.bodyOf(d, &buf);
-                for (&want, [_]f64{ p.neck_at, p.tail_at }, 1..) |*v, aim, i| {
-                    // As in Dinosaur._drawn_bend, the route already
-                    // supplies safe bends for the distant silhouette.
-                    const clear = if (in.distant and d.fence_seen > 1)
-                        shapes[i].angle
-                    else if (in.map) |m|
-                        m.bodyBend(in.position[0], in.position[2], in.heading, shapes, i, aim, park.map.BODY_ALL)
-                    else
-                        shapes[i].angle;
-                    v.* = @floatCast(clear - aim);
+                // As in Dinosaur._drawn_bend, the route already supplies a
+                // safe neck bend for the distant silhouette.
+                const clear = if (in.distant and d.fence_seen > 1)
+                    shapes[1].angle
+                else if (in.map) |m|
+                    m.bodyBend(in.position[0], in.position[2], in.heading, shapes, 1, p.neck_at, park.map.BODY_ALL)
+                else
+                    shapes[1].angle;
+                want[0] = @floatCast(clear - p.neck_at);
+                if (!in.distant) {
+                    if (in.map) |m| curl(m, d, in, p.tail_at, want[1..]);
                 }
             }
         }
-        const x = want[0] - state.fence[0];
-        const y = want[1] - state.fence[1];
-        const distance = @sqrt(x * x + y * y);
+        var distance: f32 = 0;
+        for (want, state.fence) |w, f| distance += (w - f) * (w - f);
+        distance = @sqrt(distance);
         const step: f32 = @floatCast(dt * 12);
         if (distance <= step) {
             state.fence = want;
         } else {
-            state.fence[0] += x * step / distance;
-            state.fence[1] += y * step / distance;
+            for (&state.fence, want) |*f, w| f.* += (w - f.*) * step / distance;
+        }
+    }
+
+    const tail_bones = 4;
+    /// The tail is flexible (Matt, 2026-12-19). The simulation lets an
+    /// animal turn wherever its trunk and neck fit, so here the tail finds
+    /// room for itself, piece by piece from the hips: each of its four
+    /// pieces carries on the line of the one before, turning at its joint
+    /// only as far as it must to stay clear of the fences. The per-joint
+    /// turns, relative to the animated tail (`aim`), go in `out`.
+    fn curl(m: *const park.map.Map, d: *const Dino, in: Input, aim: f64, out: []f32) void {
+        const length = d.tail_back - d.tail_at;
+        if (length <= 0) return;
+        const piece = length / tail_bones;
+        const fx = @sin(in.heading);
+        const fz = @cos(in.heading);
+        var x = in.position[0] - fx * d.tail_at;
+        var z = in.position[2] - fz * d.tail_at;
+        var fences: park.map.Fences = .{};
+        m.gatherFences(x, z, x, z, length + d.tail_half, park.map.BODY_ALL, &fences);
+        if (fences.n == 0 or fences.full) return;
+        var angle = aim;
+        for (out, 0..) |*turn, k| {
+            // Thinner toward the tip.
+            const half = d.tail_half * (1.0 - 0.5 * @as(f64, @floatFromInt(k)) / tail_bones);
+            var best = angle;
+            var least = std.math.inf(f64);
+            // Straight on first, then up to 0.6 rad either way, the way
+            // the tail already curls first.
+            const way: f64 = if (angle - aim < 0) -1 else 1;
+            for ([_]f64{ 0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45, 0.6, -0.6 }) |by| {
+                const a = angle + way * by;
+                const shape = [1]park.map.Shape{.{ .front = 0, .back = piece, .half = half, .round = 0, .pivot = 0, .angle = a, .most = 0 }};
+                const depth = m.depthAmong(&fences, x, z, fx, fz, &shape);
+                if (depth < least) {
+                    least = depth;
+                    best = a;
+                }
+                if (depth <= 0) break;
+            }
+            turn.* = @floatCast(best - angle);
+            angle = best;
+            // The next joint: back along this piece (in the body's frame,
+            // u ahead and v to its right, a piece at angle a points to -(cos a, sin a)).
+            const u = -@cos(angle) * piece;
+            const v = -@sin(angle) * piece;
+            x += u * fx + v * fz;
+            z += u * fz - v * fx;
         }
     }
 
@@ -1022,14 +1070,73 @@ test "dinosaur rigs keep safe neck and tail bends past the full pose range" {
     p.tail_at = -0.17;
     Rig.bend(&state, input, &p, 1);
     try std.testing.expectApproxEqAbs(@as(f32, -0.59), state.fence[0], 1e-5);
-    try std.testing.expectApproxEqAbs(@as(f32, 0.43), state.fence[1], 1e-5);
+    // A distant tail is not curled (the simulation leaves it no bend).
+    try std.testing.expectEqual(@as(f32, 0), state.fence[1]);
     row.fence_seen = 1;
     Rig.bend(&state, input, &p, 0.01);
     try std.testing.expect(state.fence[0] < -0.4);
     Rig.bend(&state, input, &p, 1);
-    try std.testing.expectEqual([2]f32{ 0, 0 }, state.fence);
+    try std.testing.expectEqual(@as([5]f32, @splat(0)), state.fence);
     input.distant = false;
     row.fence_seen = 2;
     Rig.bend(&state, input, &p, 1);
-    try std.testing.expectEqual([2]f32{ 0, 0 }, state.fence);
+    try std.testing.expectEqual(@as([5]f32, @splat(0)), state.fence);
+}
+
+test "a tail curls clear of a fence piece by piece" {
+    const world = park.world.get();
+    defer park.world.shutdown();
+    const m = &world.map;
+    const width = 12;
+    var heights = park.storage.host.PackedFloat32Array.init();
+    defer heights.deinit();
+    heights.resize((width + 1) * (width + 1));
+    try std.testing.expect(m.setHeights(&heights, width, 2));
+    const empty: [width * width]u8 = @splat(0);
+    const deck: [width * width]f32 = @splat(0);
+    try std.testing.expect(m.setCells(width, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    // A fence along x = 10 m, from z = 0 to 24 m.
+    for (0..width) |z| try std.testing.expect(m.setEdge(1, @intCast(z * (width + 1) + 5), park.map.FENCE_HIGH));
+    var row = park.animals.defaultDino();
+    row.fence_seen = 2;
+    row.trunk_front = 1.5;
+    row.trunk_back = 1.5;
+    row.trunk_half = 0.5;
+    row.head_front = 2.5;
+    row.head_half = 0.2;
+    row.tail_at = 1.4;
+    row.tail_back = 6;
+    row.tail_half = 0.25;
+    // Standing 2 m from the fence, facing away from it at an angle: a
+    // straight tail would reach 3 m through it.
+    const heading: f64 = -2.2;
+    const input: Input = .{ .map = m, .dino = &row, .position = .{ 8, 0, 12 }, .heading = heading };
+    var p: pose.Pose = undefined;
+    p.neck_at = 0;
+    p.tail_at = 0;
+    var straight: [3]park.map.Shape = undefined;
+    const body = park.animals.Animals.bodyOf(&row, &straight);
+    var whole = body[2];
+    whole.back = row.tail_back - row.tail_at;
+    whole.half = row.tail_half;
+    try std.testing.expect(m.bodyFence(8, 12, heading, &.{whole}, park.map.BODY_ALL) > 0);
+    var state: State = .{};
+    Rig.bend(&state, input, &p, 1);
+    // Every piece, at the angles the joints now take, is clear.
+    var angle: f64 = 0;
+    var x: f64 = 8 - @sin(heading) * row.tail_at;
+    var z: f64 = 12 - @cos(heading) * row.tail_at;
+    var turned = false;
+    for (state.fence[1..]) |turn| {
+        turned = turned or turn != 0;
+        angle += turn;
+        const piece = (row.tail_back - row.tail_at) / 4;
+        const shape = park.map.Shape{ .front = 0, .back = piece, .half = 0.1, .round = 0, .pivot = 0, .angle = angle, .most = 0 };
+        try std.testing.expect(m.bodyFence(x, z, heading, &.{shape}, park.map.BODY_ALL) <= 0);
+        const u = -@cos(angle) * piece;
+        const v = -@sin(angle) * piece;
+        x += u * @sin(heading) + v * @cos(heading);
+        z += u * @cos(heading) - v * @sin(heading);
+    }
+    try std.testing.expect(turned);
 }

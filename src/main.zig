@@ -433,6 +433,10 @@ fn run(init: std.process.Init, out: *Writer) !void {
                     try out.print("ACTIVITY guest_routes={d} decisions={d} dinosaur_routes={d} meals={d} meat_meals={d} hunts={d} kills={d} releases={d} drinks={d} rests={d} blocked={d} deaths={d}\n", .{
                         s.guest_routes, a.decisions, a.routes, a.meals, a.meat_meals, a.hunts, a.kills, a.releases, a.drinks, a.rests, a.blocked, a.deaths,
                     });
+                    const g = park.animals.gait;
+                    try out.print("GAIT forward={d} angled={d} sideways={d} backing={d} spinning={d} retreats={d} planned={d}\n", .{
+                        g.forward.load(.monotonic), g.angled.load(.monotonic), g.sideways.load(.monotonic), g.backing.load(.monotonic), g.spinning.load(.monotonic), g.retreats.load(.monotonic), g.planned.load(.monotonic),
+                    });
                 }
             }
         },

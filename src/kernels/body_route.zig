@@ -374,6 +374,7 @@ const Search = struct {
                 if (cost >= best) break;
                 if (!g.clear(a.p.x, a.p.z, back.p.x, back.p.z) or !g.clear(back.p.x, back.p.z, dest.x, dest.z)) continue;
                 if (!self.canStart(back, true) or !back.sweep(turn, g, f, self.body) or !turn.sweep(end, g, f, &turned)) continue;
+                if (plan.retreat == null) _ = animals.gait.retreats.fetchAdd(1, .monotonic);
                 plan.retreat = back;
                 plan.turn = turn;
                 plan.to = end;

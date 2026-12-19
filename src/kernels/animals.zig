@@ -16,6 +16,32 @@ const List = sp.List;
 
 const PI: f64 = std.math.pi;
 const TAU: f64 = 2.0 * std.math.pi;
+/// How dinosaurs move a tick, for `park run --stats` (GAIT): ticks walking
+/// nose first, at an angle, sideways or backing, turning on the spot, and
+/// the turning maneuvers that start by backing away.
+pub const gait = struct {
+    pub var forward = std.atomic.Value(u64).init(0);
+    pub var angled = std.atomic.Value(u64).init(0);
+    pub var sideways = std.atomic.Value(u64).init(0);
+    pub var backing = std.atomic.Value(u64).init(0);
+    pub var spinning = std.atomic.Value(u64).init(0);
+    pub var retreats = std.atomic.Value(u64).init(0);
+    pub var planned = std.atomic.Value(u64).init(0); // of those not nose first, ticks in a body maneuver
+    fn note(x0: f64, z0: f64, h0: f64, d: *const Dino, dt: f64, plan: bool) void {
+        const dx = d.x - x0;
+        const dz = d.z - z0;
+        const len = @sqrt(dx * dx + dz * dz);
+        if (len < 0.05 * dt) {
+            if (@abs(wrapPi(d.heading - h0)) > 0.02 * dt * 15.0) _ = spinning.fetchAdd(1, .monotonic);
+            return;
+        }
+        const h = h0 + wrapPi(d.heading - h0) * 0.5;
+        const c = (@sin(h) * dx + @cos(h) * dz) / len;
+        const which = if (c >= 0.9) &forward else if (c >= 0.4) &angled else if (c >= -0.4) &sideways else &backing;
+        _ = which.fetchAdd(1, .monotonic);
+        if (c < 0.4 and plan) _ = planned.fetchAdd(1, .monotonic);
+    }
+};
 
 // Scalar math for the motion kernels.
 
@@ -116,7 +142,7 @@ pub const Stock = extern struct {
     scare_t: f64,
     hops: f64, // how many animals the alarm passed through
     stuck: f64,
-    side: f64, // the way round a fence it is trying, 1 or -1
+    side: f64, // the way around a fence it is trying, 1 or -1
     think: f64, // game-seconds to its next decision
     company: f64, // how much further it sees with a plant-eating dinosaur near
     bolter_x: f64, // where a dinosaur bolting close by runs from (SF_BOLTER)
@@ -2432,6 +2458,11 @@ pub const Animals = struct {
         if (@as(i32, @intFromFloat(d.state)) == DS.DS_SLEEP) return 0;
         var what: i32 = 0;
         var left = dt;
+        const x0 = d.x;
+        const z0 = d.z;
+        const h0 = d.heading;
+        const planned = self.footwork.items[row].active();
+        defer gait.note(x0, z0, h0, d, dt, planned or self.footwork.items[row].active());
         while (left > 0.0) {
             const h = @min(left, self.tune.Dinosaur_STEER / @max(d.speed, 3.0));
             left -= h;
@@ -2442,13 +2473,20 @@ pub const Animals = struct {
     /// The most a neck or tail bends at its joint to keep off a fence, radians
     /// either way (Dinosaur.BODY_BEND).
     const BODY_BEND: f64 = 1.0;
+    /// The half width of the tail's root, the only part of it that meets
+    /// fences in the simulation, meters.
+    const TAIL_ROOT: f64 = 0.05;
     /// A dinosaur's body as map.zig `Shape`s in `out`, its neck and tail at
     /// their bends, or none before its script has sized it.
     pub fn bodyOf(d: *const Dino, out: *[3]map_zig.Shape) []map_zig.Shape {
         if (d.trunk_front <= 0.0) return out[0..0];
         out[0] = .{ .front = d.trunk_front, .back = d.trunk_back, .half = d.trunk_half, .round = 0.0, .pivot = 0.0, .angle = 0.0, .most = 0.0 };
         out[1] = .{ .front = d.head_front - d.neck_at, .back = 0.0, .half = d.head_half, .round = 0.0, .pivot = d.neck_at, .angle = d.neck_bend, .most = BODY_BEND };
-        out[2] = .{ .front = 0.0, .back = d.tail_back - d.tail_at, .half = d.tail_half, .round = 0.0, .pivot = -d.tail_at, .angle = d.tail_bend, .most = BODY_BEND };
+        // The tail is flexible (Matt, 2026-12-19): it curls around a fence
+        // in the drawing (dino_rig.zig `curl`) instead of blocking a turn
+        // as a stiff lever. Only its root at the hips counts here. A stiff
+        // tail, even a third of it, made animals back and crab out of jams.
+        out[2] = .{ .front = 0.0, .back = 0.0, .half = TAIL_ROOT, .round = 0.0, .pivot = -d.tail_at, .angle = 0.0, .most = 0.0 };
         return out[0..3];
     }
     /// Moves it to (x, z) facing `h` as far as its body lets it

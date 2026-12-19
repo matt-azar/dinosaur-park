@@ -43,7 +43,7 @@ pub const Rig = struct {
         Host.write(sk, .rotation, bone, Host.mul(local, Host.mul(Host.mul(inverse, q), g)));
     }
 
-    pub fn apply(self: *const Rig, comptime Host: type, sk: anytype, walk: anytype, run: @TypeOf(walk), p: *const Pose, neck: f64, tail: f64) void {
+    pub fn apply(self: *const Rig, comptime Host: type, sk: anytype, walk: anytype, run: @TypeOf(walk), p: *const Pose, neck: f64, tail: [4]f32) void {
         const walk_s = p.cycle * self.lengths[0];
         const run_s = p.cycle * self.lengths[1];
         const unlean = Host.pitch(-p.body_pitch);
@@ -81,7 +81,7 @@ pub const Rig = struct {
         self.turn(Host, sk, b[2], Host.euler(p.neck2, 0));
         self.turn(Host, sk, b[3], Host.euler(p.head, 0));
         self.turn(Host, sk, b[4], Host.pitch(p.jaw_open));
-        for (p.tail, 0..) |angles, k| self.turn(Host, sk, b[5 + k], Host.euler(angles, if (k == 0) tail else 0));
+        for (p.tail, 0..) |angles, k| self.turn(Host, sk, b[5 + k], Host.euler(angles, tail[k]));
         for (self.arms, 0..) |arm, k| self.turn(Host, sk, @intFromFloat(arm[0]), Host.pitch(p.arm(k, arm[1])));
     }
 };
