@@ -1,6 +1,6 @@
 # Dinosaur distance meshes and fences at distance (0.5.0)
 
-Status: open
+Status: done
 
 Item-160, Claude@cloud-ivb8, 2026-12-19. Matt's ask: the 0.4.0 analysis (godot-render-comparison.md) blamed the overview's extra triangles on sun shadows and dinosaurs without distance meshes, and he saw the same in 0.5.0.
 
@@ -43,7 +43,8 @@ Pictures (project files `distance-meshes/`): overview, 260 m and gates before an
 
 ## Left
 
-1. Review (risk graphics).
-2. Frame times on dellpc High and mjapc Low (not measured; the cloud renders in software).
-3. High and Ultra shadow pass: split shadow-casting batches by cascade or by chunk so a batch is not drawn in every split.
-4. Vehicles have no distance levels (75k at 260 m for 37 vehicles).
+Review: independent subagent at afab3e0d found the offsets, level choice for levels 0 to 2, other users of the levels and the bake correct; one latent difference (a dinosaur with a near list but no far list lost its error-based level 1) is fixed in the follow-up commit.
+
+1. Frame times on dellpc High and mjapc Low (not measured; the cloud renders in software).
+2. High and Ultra shadow pass: split shadow-casting batches by cascade or by chunk so a batch is not drawn in every split.
+3. Vehicles have no distance levels (75k at 260 m for 37 vehicles).

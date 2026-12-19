@@ -555,6 +555,9 @@ pub const Library = struct {
         const chain = [draw.level_count - 1]?distant_scenery.Level{ if (rig != null and smallest == null) null else level, smallest, distance[0], distance[1] };
         var level_error_m: [draw.level_count]f32 = @splat(0);
         for (chain, 1..) |maybe, k| level_error_m[k] = if (maybe) |low| low.error_m else 0;
+        // A dinosaur without its far list draws the runtime reduction as level
+        // 1, still chosen by the baked list's error.
+        if (level) |low| level_error_m[1] = low.error_m;
         const asset = try arena.create(Asset);
         asset.* = .{
             .group = try self.batch.modelWithChain(&model, maps, &chain),
