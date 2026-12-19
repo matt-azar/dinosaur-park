@@ -16,5 +16,10 @@
     "src/godot.zig",
     "docs/handoffs/ui-title-loading.md"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Run full verification suite, update uidiff README and handoff, obtain graphics review, finish item-161",
+  "checkpoint": {
+    "revision": "6d8f8178b30efcaddd42dc76ff360ccee89911b5",
+    "checks": "48-view uidiff passing (0 unopened, diff=0, known=2352, accepted=45, fixed=0, stale=0, unstable=71) with 10 new contact sheets verified"
+  }
 }
