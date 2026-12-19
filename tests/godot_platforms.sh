@@ -30,10 +30,14 @@ cleanup() {
 	[ -n "$RUN_DIR" ] && rm -rf -- "$RUN_DIR"
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--packages-dir)
+			[ $# -ge 2 ] && [ -n "$2" ] || { echo "tests/godot_platforms.sh: --packages-dir needs a directory" >&2; exit 2; }
 			PKG_DIR="$2"
 			shift 2
 			;;
@@ -83,18 +87,34 @@ for name, kind in specs:
         opt_magic = struct.unpack_from("<H", data, pe_off + 24)[0]
         assert machine == 0x8664 and opt_magic == 0x20B, f"{name}: expected PE32+ x86_64"
     elif kind.startswith("macho64_"):
-        magic, cputype = struct.unpack_from("<II", data, 0)
+        magic, cputype, _, _, ncmds = struct.unpack_from("<IIIII", data, 0)
         assert magic == 0xFEEDFACF, f"{name}: bad Mach-O 64 magic {magic:#x}"
-        want = 0x01000007 if kind == "macho64_x86_64" else 0x0100000C
+        want = 0x01000007 if "x86_64" in kind else 0x0100000C
         assert cputype == want, f"{name}: expected cputype {want:#x}, got {cputype:#x}"
-    assert b"dinopark_host_init" in data, f"{name}: missing dinopark_host_init symbol string"
-    print(f"OK {name:38s} {kind:14s} {len(data):8d} bytes (dinopark_host_init present)")
+        off = 32
+        found_export = False
+        for _ in range(ncmds):
+            cmd, cmdsize = struct.unpack_from("<II", data, off)
+            if cmd == 0x2:  # LC_SYMTAB
+                symoff, nsyms, stroff, _ = struct.unpack_from("<IIII", data, off + 8)
+                for i in range(nsyms):
+                    n_strx, n_type = struct.unpack_from("<IB", data, symoff + i * 16)
+                    if (n_type & 0x01) != 0 and (n_type & 0x0E) == 0x0E:  # N_EXT | N_SECT
+                        end = data.index(b"\0", stroff + n_strx)
+                        if data[stroff + n_strx:end] == b"_dinopark_host_init":
+                            found_export = True
+                            break
+            off += cmdsize
+        assert found_export, f"{name}: _dinopark_host_init not exported in LC_SYMTAB"
+    else:
+        assert b"dinopark_host_init" in data, f"{name}: missing dinopark_host_init"
+    print(f"OK {name:38s} {kind:14s} {len(data):8d} bytes (dinopark_host_init exported)")
 PY
 
 for so in libdinopark_host.linux.x86_64.so libdinopark_host.linux.arm64.so; do
 	nm -D "$ROOT/godot/bin/$so" | grep ' T dinopark_host_init$' >/dev/null || { echo "FAIL: $so missing exported dinopark_host_init" >&2; exit 1; }
 done
-objdump -p "$ROOT/godot/bin/dinopark_host.windows.x86_64.dll" | grep 'dinopark_host_init' >/dev/null || { echo "FAIL: Windows DLL missing exported dinopark_host_init" >&2; exit 1; }
+objdump -p "$ROOT/godot/bin/dinopark_host.windows.x86_64.dll" | awk '/\[Ordinal\/Name Pointer\] Table/,/^$/' | grep 'dinopark_host_init$' >/dev/null || { echo "FAIL: Windows DLL missing Export Table entry dinopark_host_init" >&2; exit 1; }
 echo "G5.1 PASS (5 GDExtensions verified)"
 
 if [ -z "$PKG_DIR" ]; then
@@ -125,7 +145,7 @@ common = [
 checks = {
     "DinosaurPark-godot-linux.zip": ["DinosaurPark.x86_64", "DinosaurPark.pck", "DinosaurPark.sh", "pick_gpu.sh", "libdinopark_host.linux.x86_64.so"],
     "DinosaurPark-godot-windows.zip": ["DinosaurPark.exe", "DinosaurPark.pck", "dinopark_host.windows.x86_64.dll"],
-    "DinosaurPark-godot-macos.zip": ["macos_dylib_x86_64", "macos_dylib_arm64", "macos_app"],
+    "DinosaurPark-godot-macos.zip": [],
 }
 
 for name, reqs in checks.items():
@@ -142,7 +162,12 @@ for name, reqs in checks.items():
             assert c in names, f"{name}: missing {c}"
         assert any(n.startswith("assets/dave/") and n.endswith(".bin") for n in names), f"{name}: missing dave bin"
         assert any(n.startswith("assets/staff/") and n.endswith(".json") for n in names), f"{name}: missing staff json"
-        assert any(n.startswith("assets/sounds/") or n.startswith("assets/speech/") for n in names), f"{name}: missing audio"
+        assert any(n.startswith("assets/sounds/") and n.endswith(".ogg") for n in names), f"{name}: missing sounds .ogg"
+        assert any(n.startswith("assets/speech/") and n.endswith(".ogg") for n in names), f"{name}: missing speech .ogg"
+        assert "assets/speech/index.json" in names, f"{name}: missing assets/speech/index.json"
+        lic = zf.read("LICENSES.txt").decode("utf-8", errors="replace")
+        for needle in ("## libogg-", "## libvorbis-"):
+            assert needle in lic, f"{name}: LICENSES.txt missing {needle}"
         if name.endswith("macos.zip"):
             assert any(n.endswith(".app/Contents/MacOS/Dinosaur Park") or n.endswith(".app/Contents/MacOS/DinosaurPark") for n in names), f"{name}: missing macOS app binary"
             assert any("libdinopark_host.macos.x86_64.dylib" in n for n in names), f"{name}: missing macOS x86_64 dylib"
@@ -246,6 +271,8 @@ else
 fi
 if [ -x "$W/bin/park" ]; then
 	"$W/bin/park" verify "$RUN_DIR/sdl-roundtrip.save"
+else
+	zig build run -- verify "$RUN_DIR/sdl-roundtrip.save"
 fi
 echo "G5.5 PASS (save moves cleanly between packaged Godot, park verify, and ./play --check)"
 echo "G5 ALL CHECKS PASSED"

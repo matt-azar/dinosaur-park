@@ -65,15 +65,21 @@ ensure_templates() {
 		return 0
 	fi
 	mkdir -p "$TMPL_DIR"
-	local tpz="/tmp/godot-4.7-templates.$$.tpz"
+	local tpz
+	tpz="$(mktemp "${TMPDIR:-/tmp}/godot-4.7-templates.XXXXXX.tpz")"
 	echo "godot-desktop: downloading Godot 4.7 desktop templates..."
-	curl --proto '=https' --fail --location --retry 2 --connect-timeout 15 --max-time 600 -o "$tpz" "$TMPL_URL"
-	unzip -oj "$tpz" \
-		"templates/linux_release.x86_64" \
-		"templates/windows_release_x86_64.exe" \
-		"templates/macos.zip" \
-		"templates/version.txt" \
-		-d "$TMPL_DIR"
+	if ! (
+		curl --proto '=https' --fail --location --retry 2 --connect-timeout 15 --max-time 600 -o "$tpz" "$TMPL_URL" &&
+		unzip -oj "$tpz" \
+			"templates/linux_release.x86_64" \
+			"templates/windows_release_x86_64.exe" \
+			"templates/macos.zip" \
+			"templates/version.txt" \
+			-d "$TMPL_DIR"
+	); then
+		rm -f -- "$tpz"
+		exit 1
+	fi
 	rm -f -- "$tpz"
 	chmod +x "$TMPL_DIR/linux_release.x86_64"
 }
@@ -94,11 +100,20 @@ if [ "$SKIP_NATIVE" -eq 0 ]; then
 fi
 
 mkdir -p "$OUT" "$ROOT/godot/export"
+OUT="$(cd "$OUT" && pwd)"
 touch "$ROOT/godot/export/.gdignore"
-"$GODOT" --headless --path "$ROOT/godot" --import >/dev/null 2>&1 || true
 
 stage_root="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-godot-desktop.XXXXXX")"
 trap 'rm -rf -- "$stage_root"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if ! "$GODOT" --headless --path "$ROOT/godot" --import >"$stage_root/import.log" 2>&1; then
+	tail -n 40 "$stage_root/import.log" >&2
+	echo "tools/godot-desktop.sh: godot --import failed ($stage_root/import.log)" >&2
+	exit 1
+fi
 
 shared="$stage_root/shared"
 mkdir -p "$shared/assets/dave" "$shared/assets/staff" "$shared/assets/environment"

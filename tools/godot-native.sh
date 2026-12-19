@@ -2,7 +2,7 @@
 # Cross-compiles the Dinosaur Park 0.5.0 Godot GDExtension (src/godot.zig)
 # for desktop platforms into godot/bin/. Modeled on 0.3.1 native/build.sh.
 #
-#   tools/godot-native.sh [--safe DIR] [linux|linux-arm|windows|macos|desktop]...
+#   tools/godot-native.sh [--safe DIR] [linux|linux-arm|windows|macos|desktop|all]...
 #                                                                (default: linux)
 #
 #   linux      libdinopark_host.linux.x86_64.so      (x86_64-linux-gnu.2.31)
@@ -36,7 +36,7 @@ ARGS=()
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--safe)
-			[ $# -ge 2 ] || { echo "tools/godot-native.sh: --safe needs a directory" >&2; exit 64; }
+			[ $# -ge 2 ] && [ -n "$2" ] || { echo "tools/godot-native.sh: --safe needs a non-empty directory" >&2; exit 64; }
 			SAFE_DIR="$2"
 			shift 2
 			;;
@@ -94,16 +94,17 @@ printf '\npub const park_compact_audio = true;\n' >> "$SDL_COMPACT"
 
 VORBIS_DIR="$stage/vorbis"
 mkdir -p "$VORBIS_DIR"
-readarray -d '' VORBIS_ARGS < <(python3 - "$ROOT/tools/desktop" "$VORBIS_DIR" "$stage/vorbis_licenses.txt" <<'PY'
+python3 - "$ROOT/tools/desktop" "$VORBIS_DIR" "$stage/vorbis_licenses.txt" "$stage/vorbis_args.nul" <<'PY'
 from pathlib import Path
 import sys
 sys.path.insert(0, sys.argv[1])
 import vorbis
 args = vorbis.prepare(Path(sys.argv[2]), Path(sys.argv[3]))
-for a in args:
-    sys.stdout.buffer.write(str(a).encode("utf-8") + b"\0")
+with open(sys.argv[4], "wb") as out:
+    for a in args:
+        out.write(str(a).encode("utf-8") + b"\0")
 PY
-)
+readarray -d '' VORBIS_ARGS < "$stage/vorbis_args.nul"
 
 build_lib() {
 	local triple="$1" out="$2" work="$ROOT"
