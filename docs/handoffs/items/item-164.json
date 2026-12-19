@@ -1,0 +1,15 @@
+{
+  "title": "Guests hold short conversations within their party",
+  "goal": "Guests near the owner on foot sometimes talk with each other in voiced back-and-forth exchanges, mostly within their party, chosen by what they are doing",
+  "accept": "Conversations play turn by turn with distinct voices, sparingly, chosen from context; speech build check passes; zig build test passes",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/guest-conversations.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-talk7q",
+  "paths": [
+    "tools/speech/",
+    "assets/speech/"
+  ]
+}
