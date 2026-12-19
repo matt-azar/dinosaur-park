@@ -19,6 +19,7 @@ const title = @import("ui/management/title.zig");
 const files = @import("ui/management/filing.zig");
 const models = @import("presentation/models.zig");
 const gpu = @import("godot/gpu.zig");
+const policy = @import("godot/policy.zig");
 const inputdiff = @import("godot/inputdiff.zig");
 const web_audio = @import("web/audio.zig");
 const types = @import("core/assets/model_data.zig");
@@ -82,6 +83,8 @@ var starter_buf: [1024]u8 = undefined;
 
 var fps_sample_ns: i128 = 0;
 var fps_frames: u32 = 0;
+var last_group_count: usize = 0;
+var last_cache_count: usize = 0;
 
 var failure: [128]u8 = undefined;
 var failure_len: usize = 0;
@@ -220,6 +223,7 @@ fn boot(text: []const u8) !void {
         io_.random(std.mem.asBytes(&seed));
         for (0..@as(usize, @intCast(seed % models.Exhibit.count))) |_| scene.lobby.exhibit.cycle(true);
         scene.lobby.clock.reset(sdl.SDL_GetTicksNS(), seed);
+        syncPolicyAndMeta();
         try scene.lobby.draw(&scene, 0);
     } else if (boot_immediate == 1) {
         scene.lobby.pending = .{ .path = save_buf[0..save_len] };
@@ -253,6 +257,8 @@ fn enterPending() !void {
         return;
     };
     save_len = 0;
+    last_group_count = 0;
+    last_cache_count = 0;
     resetFps();
 }
 
@@ -316,6 +322,7 @@ fn step(seconds: f64) !void {
 
     if (scene.ui.at_title) {
         scene.audio.frame(scene.ui.settings.audio, null, scene.orbit);
+        syncPolicyAndMeta();
         try scene.lobby.draw(&scene, dt);
         return;
     }
@@ -331,6 +338,7 @@ fn step(seconds: f64) !void {
         fps_sample_ns = now;
     }
     fps_frames += 1;
+    syncPolicyAndMeta();
     try scene.draw(true);
 }
 
@@ -417,6 +425,8 @@ fn shutdownHost() void {
     pending_close = false;
     loading_pending = false;
     save_len = 0;
+    last_group_count = 0;
+    last_cache_count = 0;
     resetFps();
 }
 
@@ -433,6 +443,81 @@ fn dayPhase() f32 {
     if (day == 0 or span == 0) return 0.3;
     const t = time.tick % span;
     return @floatCast((@as(f64, @floatFromInt(t)) + time.alpha()) / @as(f64, @floatFromInt(day)));
+}
+
+fn nightFactors(phase: f32) struct { night: f32, deep: f32 } {
+    if (phase < 1.0) return .{ .night = policy.nightAt(phase), .deep = 0.0 };
+    const night_length: f32 = 240.0;
+    const day_secs: f32 = if (scene.active) blk: {
+        const cat = &(scene.world.catalog orelse break :blk 480.0);
+        const day = @import("game/economy/economy.zig").dayTicks(cat.data());
+        const hz = @import("integration/clock.zig").HZ;
+        break :blk @as(f32, @floatFromInt(day)) / @as(f32, @floatFromInt(hz));
+    } else 480.0;
+    const elapsed_night = (phase - 1.0) * day_secs;
+    const night_left = night_length - elapsed_night;
+    return .{ .night = 1.0, .deep = policy.deepNight(night_left, night_length) };
+}
+
+fn isWalking() bool {
+    if (!scene.active) return false;
+    return switch (scene.world.owner.mode) {
+        .foot, .deck, .room, .sitting => true,
+        else => false,
+    };
+}
+
+fn syncGroupMeta() void {
+    const lib = scene.models orelse return;
+    const group_count = lib.batch.groups.items.len;
+    const cache_count = lib.cache.count();
+    if (group_count == last_group_count and cache_count == last_cache_count) return;
+    last_group_count = group_count;
+    last_cache_count = cache_count;
+    var it = lib.cache.iterator();
+    while (it.next()) |entry| {
+        const asset = entry.value_ptr.* orelse continue;
+        const meta = policy.classify(entry.key_ptr.*, asset.extent, asset.scenery_error_m, asset.far_error_m);
+        gpu.frame.setGroupMeta(asset.group, meta);
+        if (asset.close_tree) |g| gpu.frame.setGroupMeta(g, meta);
+        if (asset.distant_tree) |g| gpu.frame.setGroupMeta(g, meta);
+        if (asset.cluster) |g| gpu.frame.setGroupMeta(g, meta);
+    }
+    if (lib.snag) |g| gpu.frame.setGroupMeta(g, .{ .role = .tree, .tree_index = null, .world_mode = 0, .extent = 2.0 });
+    if (lib.beam) |g| gpu.frame.setGroupMeta(g, .{ .role = .road_bridge, .world_mode = 2, .extent = 1.0 });
+    if (lib.foot_shadow) |g| gpu.frame.setGroupMeta(g, .{ .role = .effect, .world_mode = 0, .extent = 1.0 });
+    for (lib.tires) |maybe_tire| {
+        if (maybe_tire) |g| gpu.frame.setGroupMeta(g, .{ .role = .vehicle, .world_mode = 1, .extent = 0.5 });
+    }
+}
+
+fn syncPolicyAndMeta() void {
+    syncGroupMeta();
+    const s = &scene.ui.settings;
+    const phase = dayPhase();
+    const nf = nightFactors(phase);
+    const in_room = scene.active and scene.world.owner.mode == .room;
+    const eye_y: f32 = if (scene.capture) |shot|
+        (if (shot.camera) |cam| cam[1] else if (in_room) -90.0 else 0.0)
+    else if (in_room)
+        -90.0
+    else
+        0.0;
+    const fov_deg: f32 = if (scene.capture) |shot|
+        (shot.fov orelse scene.orbit.vertical_fov)
+    else
+        scene.orbit.vertical_fov;
+    gpu.frame.policy_ctx = .{
+        .active = scene.active and !scene.ui.at_title and !loading_pending and eye_y > -60.0,
+        .quality = s.quality,
+        .shadow = s.shadow,
+        .view_range = s.view_range,
+        .walking = isWalking(),
+        .fov_deg = @max(20.0, fov_deg),
+        .viewport_h = @floatFromInt(@max(1, sdl.window.height)),
+        .night = nf.night,
+        .deep_night = nf.deep,
+    };
 }
 
 const digest_fields = [_][]const u8{
@@ -469,11 +554,14 @@ fn runCheckStep() !void {
     if (!scene.active) return error.NoActivePark;
     const initial = try scene.world.digest(alloc);
     scene.overlay = false;
+    syncPolicyAndMeta();
     try scene.draw(false);
+    syncPolicyAndMeta();
     try scene.draw(true);
     const after = try scene.world.digest(alloc);
     if (!std.mem.eql(u8, &initial, &after)) return error.DrawingChangedSimulation;
     _ = try scene.keyboard(sdl.SDLK_H);
+    syncPolicyAndMeta();
     try scene.draw(true);
     _ = try scene.keyboard(sdl.SDLK_H);
     _ = try scene.keyboard(sdl.SDLK_1);
@@ -481,11 +569,14 @@ fn runCheckStep() !void {
     const phase = scene.world.time.phase;
     for (0..60) |i| try scene.world.frame(sim.frameDuration(i, 60));
     if (scene.world.time.tick != tick + 15 or scene.world.time.phase != phase) return error.ClockMismatch;
+    syncPolicyAndMeta();
     try scene.draw(true);
     _ = try scene.keyboard(sdl.SDLK_TAB);
     _ = try scene.keyboard(sdl.SDLK_H);
+    syncPolicyAndMeta();
     try scene.draw(true);
     _ = try scene.keyboard(sdl.SDLK_M);
+    syncPolicyAndMeta();
     try scene.draw(true);
 }
 
@@ -497,6 +588,7 @@ fn runWindowTestStep() !void {
         _ = try scene.events(&sdl.window, dt);
         _ = try scene.advance(dt, elapsed, .window_test, i);
         _ = try scene.fitWindow(&sdl.window);
+        syncPolicyAndMeta();
         try scene.draw(true);
         switch (i + 1) {
             1 => {
@@ -890,6 +982,42 @@ const ParkHost = struct {
         };
         return out;
     }
+    pub fn terrainChunkCount(_: *ParkHost) i64 {
+        return @intCast(gpu.frame.terrain_chunks.items.len);
+    }
+    /// `[layer, vertex_count, unbounded]` for chunk `idx`.
+    pub fn terrainChunkInfo(_: *ParkHost, idx: i64) gd.PackedInt32Array {
+        const list = gpu.frame.terrain_chunks.items;
+        if (idx < 0 or @as(usize, @intCast(idx)) >= list.len) return ints(0);
+        const chunk = &list[@intCast(idx)];
+        var out = ints(3);
+        out.itemsMut()[0..3].* = .{
+            @intCast(chunk.layer),
+            @intCast(chunk.vertices.items.len),
+            @intCast(chunk.unbounded),
+        };
+        return out;
+    }
+    pub fn terrainChunkVec3(_: *ParkHost, idx: i64, what: i64) gd.PackedVector3Array {
+        const list = gpu.frame.terrain_chunks.items;
+        if (idx < 0 or @as(usize, @intCast(idx)) >= list.len) return vec3s(0);
+        const vs = list[@intCast(idx)].vertices.items;
+        var out = vec3s(vs.len);
+        for (out.itemsMut(), vs) |*o, v| {
+            const p = if (what == @backingInt(Attribute.normal)) v.normal else v.pos;
+            o.* = .{ .x = p[0], .y = p[1], .z = p[2] };
+        }
+        return out;
+    }
+    pub fn terrainChunkColors(_: *ParkHost, idx: i64) gd.PackedFloat32Array {
+        const list = gpu.frame.terrain_chunks.items;
+        if (idx < 0 or @as(usize, @intCast(idx)) >= list.len) return floats(0);
+        const vs = list[@intCast(idx)].vertices.items;
+        var out = floats(vs.len * 4);
+        const o = out.itemsMut();
+        for (vs, 0..) |v, i| o[i * 4 ..][0..4].* = v.color;
+        return out;
+    }
     pub fn shorePixels(_: *ParkHost) gd.PackedByteArray {
         return bytesOf(if (gpu.frame.shore) |s| s.pixels else &.{});
     }
@@ -1009,12 +1137,13 @@ const ParkHost = struct {
         return out;
     }
     /// The Camera block (44 floats), then the view taken apart for Godot:
-    /// forward 3, up 3, vertical fov in degrees, near, far, then the day
-    /// phase, simulation seconds, render scale, msaa, glow, a flag for
-    /// models this frame, quality, at_title/loading flag, and pasture scale.
+    /// forward 3, up 3, vertical fov in degrees, near, far, day phase,
+    /// simulation seconds, render scale, msaa, glow, has_models, quality,
+    /// at_title/loading flag, pasture scale, then 0.3.1 policy lanes:
+    /// shadow, view_range, surface, water, effects, night, deep_night, walking.
     pub fn camera(_: *ParkHost) gd.PackedFloat32Array {
         const c = gpu.frame.camera;
-        var out = floats(62);
+        var out = floats(70);
         const o = out.itemsMut();
         const head: *const [44]f32 = @ptrCast(&c);
         @memcpy(o[0..44], head);
@@ -1037,21 +1166,153 @@ const ParkHost = struct {
         const eye_z = c.eye[0] * z[0] + c.eye[1] * z[1] + c.eye[2] * z[2];
         const near = (-m[14] - eye_z) / depth;
         const far = if (depth > 1.0001) depth * near / (depth - 1) else 4000;
+        const phase = dayPhase();
+        const nf = nightFactors(phase);
+        const s = &scene.ui.settings;
         o[44..47].* = fwd;
         o[47..50].* = .{ y[0] / f, y[1] / f, y[2] / f };
         o[50] = 2 * std.math.radiansToDegrees(std.math.atan(1 / f));
         o[51] = near;
         o[52] = far;
-        o[53] = dayPhase();
+        o[53] = phase;
         o[54] = gpu.frame.seconds;
         o[55] = gpu.frame.render_scale;
         o[56] = @floatFromInt(gpu.frame.msaa);
         o[57] = @floatFromInt(@intFromBool(gpu.frame.glow));
         o[58] = @floatFromInt(@intFromBool(gpu.frame.has_models));
-        o[59] = @floatFromInt(scene.ui.settings.quality);
+        o[59] = @floatFromInt(s.quality);
         o[60] = if (scene.ui.at_title or loading_pending) 1.0 else 0.0;
         o[61] = gpu.frame.pasture_scale;
+        o[62] = @floatFromInt(s.shadow);
+        o[63] = @floatFromInt(s.view_range);
+        o[64] = @floatFromInt(s.surface);
+        o[65] = @floatFromInt(s.water);
+        o[66] = @floatFromInt(@intFromBool(s.effects));
+        o[67] = nf.night;
+        o[68] = nf.deep;
+        o[69] = if (isWalking()) 1.0 else 0.0;
         return out;
+    }
+    /// 12 floats per light: `[kind, px, py, pz, dx, dy, dz, r, g, b, energy, range]`.
+    /// `kind`: `0.0` omni, `1.0` spot (max 1 spot + 7 omni, matching lamps.zig).
+    pub fn lights(_: *ParkHost) gd.PackedFloat32Array {
+        const c = &gpu.frame.camera;
+        const l = &c.lights;
+        const count = @min(l.count, @as(u32, @intCast(l.sources.len)));
+        if (count == 0) return floats(0);
+        var out = floats(@as(usize, count) * 12);
+        const o = out.itemsMut();
+        for (0..count) |i| {
+            const src = l.sources[i];
+            const col = l.colors[i];
+            const is_spot = i < l.spot;
+            const kind: f32 = if (is_spot) 1.0 else 0.0;
+            const px = c.eye[0] + src[0];
+            const py = c.eye[1] + src[1];
+            const pz = c.eye[2] + src[2];
+            const range: f32 = if (src[3] > 1.0e-6) 1.0 / src[3] else 0.0;
+            const energy = @max(col[0], @max(col[1], col[2]));
+            const r = if (energy > 1.0e-6) col[0] / energy else 0.0;
+            const g = if (energy > 1.0e-6) col[1] / energy else 0.0;
+            const b = if (energy > 1.0e-6) col[2] / energy else 0.0;
+            const ax = l.axis;
+            const ax_len = @sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
+            const dx: f32 = if (is_spot and ax_len > 1.0e-6) ax[0] / ax_len else 0.0;
+            const dy: f32 = if (is_spot and ax_len > 1.0e-6) ax[1] / ax_len else -1.0;
+            const dz: f32 = if (is_spot and ax_len > 1.0e-6) ax[2] / ax_len else 0.0;
+            o[i * 12 ..][0..12].* = .{ kind, px, py, pz, dx, dy, dz, r, g, b, energy, range };
+        }
+        return out;
+    }
+    /// 12 floats per distant tree billboard (Godot 3×4 row-major transform).
+    pub fn farTreeTransforms(_: *ParkHost) gd.PackedFloat32Array {
+        const list = gpu.frame.far_trees.items;
+        var out = floats(list.len * 12);
+        const o = out.itemsMut();
+        for (list, 0..) |t, i| {
+            const w = t.world;
+            o[i * 12 ..][0..12].* = .{ w[0], w[4], w[8], w[12], w[1], w[5], w[9], w[13], w[2], w[6], w[10], w[14] };
+        }
+        return out;
+    }
+    /// RGBAF bytes, width 1024, height max(1, ceil(count / 512)), 2 texels per tree:
+    /// texel `2*i`:   (tree_index, variant_flags, sway_phase, height_m)
+    /// texel `2*i+1`: (tint.r, tint.g, tint.b, alpha)
+    pub fn farTreeData(_: *ParkHost) gd.PackedByteArray {
+        const list = gpu.frame.far_trees.items;
+        const rows = @max(1, std.math.divCeil(usize, list.len, 512) catch 1);
+        var out = gd.PackedByteArray.init();
+        out.resize(rows * 1024 * 16);
+        const f: []f32 = @alignCast(std.mem.bytesAsSlice(f32, out.itemsMut()));
+        @memset(f, 0);
+        for (list, 0..) |t, i| {
+            f[i * 8 ..][0..4].* = .{ @floatFromInt(t.tree_index), @floatFromInt(t.variant_flags), t.sway_phase, t.height_m };
+            f[i * 8 + 4 ..][0..4].* = .{ t.tint[0], t.tint[1], t.tint[2], t.alpha };
+        }
+        return out;
+    }
+    /// Enters the first ready, non-broken building matching `building_id_utf8`
+    /// (e.g. "park_hq", "restaurant"). When `sit_office != 0`, seats the owner
+    /// at the HQ office computer so the CRT screen is visible.
+    /// Returns 0 on success, negative error code on failure.
+    pub fn enterRoom(_: *ParkHost, building_id_utf8: *const gd.PackedByteArray, sit_office: i64) i64 {
+        if (!booted or !scene.active) return -1;
+        const cat = &(scene.world.catalog orelse return -2);
+        const target_id = building_id_utf8.items();
+        if (target_id.len == 0) return -3;
+        const rooms = @import("game/buildings/rooms.zig");
+        const now = scene.world.time.tick;
+        var found_id: ?u32 = null;
+        for (scene.world.buildings.rows.items) |e| {
+            if (e.ready > now or e.broken) continue;
+            const def = e.definition(cat.data());
+            if (!std.mem.eql(u8, def.id, target_id)) continue;
+            if (rooms.Frame.init(scene.world, e) == null) continue;
+            found_id = e.id;
+            break;
+        }
+        const bid = found_id orelse return -3;
+        rooms.enter(scene.world, bid) catch |err| {
+            _ = fail(err);
+            return -4;
+        };
+        scene.ui.at_desk = false;
+        scene.ui.panel = .none;
+        scene.ui.show_awards = false;
+        scene.ui.counsel.typing = false;
+        scene.ui.used = 0;
+        scene.overlay = false;
+        if (sit_office != 0) {
+            const rf = rooms.current(scene.world) orelse return -5;
+            const p = &scene.world.owner;
+            for (rf.layout.uses) |seat| {
+                if (std.mem.eql(u8, seat.action, "computer")) {
+                    p.x = rf.origin[0] + seat.x;
+                    p.z = rf.origin[2] + seat.z;
+                    p.yaw = 1.5 * std.math.pi;
+                    p.pitch = if (p.first) -0.5 else -0.18;
+                    p.sync();
+                    p.stop();
+                    break;
+                }
+            }
+            scene.ui.desktop = .{};
+            scene.ui.desktop.start = false;
+            scene.ui.at_desk = true;
+            scene.ui.panel = .office;
+            scene.ui.scroll = 0;
+            scene.overlay = true;
+        }
+        syncPolicyAndMeta();
+        return 0;
+    }
+    /// UTF-8 JSON mapping each drawing kind to `{draws, instances, triangles}`, plus `totals`.
+    pub fn kindReport(_: *ParkHost) gd.PackedByteArray {
+        gpu.frame.kind_counts.writeJson(alloc, &gpu.frame.kind_json) catch |err| {
+            _ = fail(err);
+            return bytesOf("{}");
+        };
+        return bytesOf(gpu.frame.kind_json.items);
     }
     /// Ten lanes per draw (src/godot/gpu.zig Draw).
     pub fn draws(_: *ParkHost) gd.PackedInt32Array {
@@ -1235,6 +1496,10 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "terrain_vec3", terrainVec3);
         gd.registerMethod(ParkHost, n, "terrain_colors", terrainColors);
         gd.registerMethod(ParkHost, n, "terrain_ranges", terrainRanges);
+        gd.registerMethod(ParkHost, n, "terrain_chunk_count", terrainChunkCount);
+        gd.registerMethod(ParkHost, n, "terrain_chunk_info", terrainChunkInfo);
+        gd.registerMethod(ParkHost, n, "terrain_chunk_vec3", terrainChunkVec3);
+        gd.registerMethod(ParkHost, n, "terrain_chunk_colors", terrainChunkColors);
         gd.registerMethod(ParkHost, n, "shore_pixels", shorePixels);
         gd.registerMethod(ParkHost, n, "land_paint", landPaint);
         gd.registerMethod(ParkHost, n, "atlas_info", atlasInfo);
@@ -1250,6 +1515,11 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "hud_colors", hudColors);
         gd.registerMethod(ParkHost, n, "audio", audio);
         gd.registerMethod(ParkHost, n, "camera", camera);
+        gd.registerMethod(ParkHost, n, "lights", lights);
+        gd.registerMethod(ParkHost, n, "far_tree_transforms", farTreeTransforms);
+        gd.registerMethod(ParkHost, n, "far_tree_data", farTreeData);
+        gd.registerMethod(ParkHost, n, "enter_room", enterRoom);
+        gd.registerMethod(ParkHost, n, "kind_report", kindReport);
         gd.registerMethod(ParkHost, n, "draws", draws);
         gd.registerMethod(ParkHost, n, "params", params);
         gd.registerMethod(ParkHost, n, "instances", instances);

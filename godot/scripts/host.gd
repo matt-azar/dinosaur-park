@@ -17,6 +17,7 @@ extends Node3D
 ##   --benchmark SECONDS        print frame times and quit
 
 const Checks = preload("res://scripts/host_checks.gd")
+const Tex = preload("res://scripts/tex.gd")
 
 const KEY_MAP := {
 	KEY_ESCAPE: 0x1b, KEY_TAB: 0x09, KEY_BACKSPACE: 0x08, KEY_ENTER: 0x0d, KEY_KP_ENTER: 0x40000058,
@@ -44,18 +45,43 @@ const EV_BUTTON_UP := 4
 const EV_WHEEL := 5
 const EV_FOCUS_LOST := 6
 const EV_WINDOW_CLOSE := 11
-const SHADOWS := [1, 1, 2, 3] # 0.3.1's Shadows setting by preset
+const SHADOWS: Array[int] = [1, 1, 2, 3] # 0.3.1's Shadows setting by preset
+const VIEW_M: Array[float] = [240.0, 380.0, 560.0, 850.0] # 0.3.1's Settings.VIEW_M
+const FLAG_CLAMP := 1
+const FLAG_GLASS := 2
+const FLAG_SHADOW_ONLY := 4
+const FLAG_NO_SHADOW := 8
+const FLAG_CUTOUT := 16
+const FLAG_HAS_ALBEDO := 32
+const OMNI_LIGHT_SLOTS := 7
 
 var host: Object
 var args := {}
 var cam: Camera3D
 var env: Environment
 var sun: DirectionalLight3D
+var spot_light: SpotLight3D
+var omni_lights: Array[OmniLight3D] = []
 var sky_dome: MeshInstance3D
 var sky_mat: ShaderMaterial
 var noise_tex: Texture2D
+var surface_tex: Texture2DArray
+var scale_tex: ImageTexture
+var scale_normal_tex: ImageTexture
+var water_normal_tex: ImageTexture
+var ground_tex: Texture2DArray
+var far_views_tex: ImageTexture
+var far_normals_tex: ImageTexture
+var far_tree_tex := ImageTexture.new()
+var far_tree_size := Vector2i.ZERO
+var far_tree_mm: MultiMesh
+var far_tree_mesh: QuadMesh
+var far_tree_mat: ShaderMaterial
+var far_tree_inst: MultiMeshInstance3D
 var model_shader: Shader
+var cutout_shader: Shader
 var glass_shader: Shader
+var far_tree_shader: Shader
 var ground_shader: Shader
 var ground_solid_shader: Shader
 var water_shader: Shader
@@ -90,16 +116,18 @@ var inst_size := Vector2i.ZERO
 var bones_size := Vector2i.ZERO
 var terrain_serial := -1
 var shore_serial := -1
-var terrain: MeshInstance3D
-var cover_mesh: MeshInstance3D
-var water_mesh: MeshInstance3D
+var terrain_chunks: Array[MeshInstance3D] = []
+var cover_chunks: Array[MeshInstance3D] = []
+var water_chunks: Array[MeshInstance3D] = []
 var ground_mat: ShaderMaterial
 var cover_mat: ShaderMaterial
 var water_mat: ShaderMaterial
+var ground_style := 0 # 0 = 0.4.0, 1 = 0.3.1
 var last_surface_detail := -1.0
 var land_tex: ImageTexture
 var shore_tex: ImageTexture
 var shadow_level := -1
+var shadow_walking := false
 var sky_key := Vector4(-1, -1, -1, -1)
 var wind := 0.7
 var cloud_offset := Vector2.ZERO
@@ -128,7 +156,9 @@ func _ready() -> void:
 		return
 	host = ClassDB.instantiate("ParkHost")
 	var size := get_viewport().get_visible_rect().size
-	var immediate := 1 if ((args.has("shots") or args.has("benchmark") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check")) and not args.has("staged_loading")) else 0
+	var immediate := 1 if ((args.has("shots") or args.has("benchmark") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check") or args.has("m3_check") or args.has("rendercount")) and not args.has("staged_loading")) else 0
+	var ground_arg := String(args.get("ground", OS.get_environment("DINOPARK_GROUND"))).to_lower()
+	ground_style = 1 if (ground_arg == "031" or ground_arg == "1") else 0
 	var mute := 1 if args.has("mute") else 0
 	var utc_offset := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 	var config := "root=%s\nprofile=%s\nsave=%s\nmodels=%s\nwidth=%d\nheight=%d\nthreads=%d\nmute=%d\nimmediate=%d\nutc_offset=%d\n" % [
@@ -153,7 +183,9 @@ func _ready() -> void:
 		return
 	scenario = get_world_3d().scenario
 	model_shader = load("res://shaders/zig_model.gdshader")
+	cutout_shader = load("res://shaders/zig_model_cutout.gdshader")
 	glass_shader = load("res://shaders/zig_glass.gdshader")
+	far_tree_shader = load("res://shaders/zig_tree_far.gdshader")
 	ground_shader = load("res://shaders/zig_ground.gdshader")
 	ground_solid_shader = Shader.new()
 	assert("render_mode cull_disabled;" in ground_shader.code)
@@ -161,6 +193,11 @@ func _ready() -> void:
 	water_shader = load("res://shaders/zig_water.gdshader")
 	hud_shader = load("res://shaders/zig_hud.gdshader")
 	overlay_shader = load("res://shaders/zig_world_overlay.gdshader")
+	surface_tex = Tex.surface()
+	scale_tex = Tex.scales()
+	scale_normal_tex = Tex.scales_normal()
+	water_normal_tex = Tex.water_normal()
+	ground_tex = Tex.ground()
 	world_overlay = MeshInstance3D.new()
 	world_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	overlay_mat = ShaderMaterial.new()
@@ -178,11 +215,22 @@ func _ready() -> void:
 	_setup_audio()
 	noise_tex = _clouds()
 	overlay_mat.set_shader_parameter("noise_tex", noise_tex)
+	_setup_far_trees()
 	cam = Camera3D.new()
 	add_child(cam)
 	cam.current = true
 	_setup_environment()
-	if args.has("camera"):
+	_setup_lights()
+	if args.has("office"):
+		var rc: int = host.enter_room("park_hq".to_utf8_buffer(), 1)
+		if rc != 0:
+			push_warning("enter_room('park_hq', 1) returned %d" % rc)
+	elif args.has("room"):
+		var room_id := String(args.room)
+		var rc: int = host.enter_room(room_id.to_utf8_buffer(), 0)
+		if rc != 0:
+			push_warning("enter_room('%s', 0) returned %d" % [room_id, rc])
+	elif args.has("camera"):
 		var parts_cam: PackedStringArray = String(args.camera).split(",")
 		if parts_cam.size() == 6:
 			var lt := float(args.get("light_time", "-1.0"))
@@ -203,6 +251,10 @@ func _ready() -> void:
 		Checks.run_session_check.call_deferred(self, String(args.session_check))
 	elif args.has("flow_check"):
 		Checks.run_flow_check.call_deferred(self)
+	elif args.has("m3_check"):
+		Checks.run_m3_check.call_deferred(self)
+	elif args.has("rendercount"):
+		_rendercount.call_deferred()
 	elif args.has("shots"):
 		_shots.call_deferred()
 
@@ -248,6 +300,56 @@ func _exit_tree() -> void:
 		if slot.has("mm"):
 			RenderingServer.free_rid(slot.mm)
 	slots.clear()
+	_clear_terrain_chunks()
+	if far_tree_inst != null and is_instance_valid(far_tree_inst):
+		far_tree_inst.multimesh = null
+		far_tree_inst.material_override = null
+		if far_tree_inst.get_parent() != null:
+			far_tree_inst.get_parent().remove_child(far_tree_inst)
+		far_tree_inst.free()
+	far_tree_inst = null
+	if far_tree_mm != null:
+		far_tree_mm.mesh = null
+	far_tree_mm = null
+	if far_tree_mesh != null:
+		far_tree_mesh.material = null
+	far_tree_mesh = null
+	far_tree_mat = null
+	far_views_tex = null
+	far_normals_tex = null
+	far_tree_tex = null
+	if spot_light != null and is_instance_valid(spot_light):
+		if spot_light.get_parent() != null:
+			spot_light.get_parent().remove_child(spot_light)
+		spot_light.free()
+	spot_light = null
+	for ol in omni_lights:
+		if ol != null and is_instance_valid(ol):
+			if ol.get_parent() != null:
+				ol.get_parent().remove_child(ol)
+			ol.free()
+	omni_lights.clear()
+	materials.clear()
+	parts.clear()
+	textures.clear()
+	ground_mat = null
+	cover_mat = null
+	water_mat = null
+	sky_mat = null
+	hud_mat = null
+	overlay_mat = null
+	surface_tex = null
+	scale_tex = null
+	scale_normal_tex = null
+	water_normal_tex = null
+	ground_tex = null
+	land_tex = null
+	shore_tex = null
+	noise_tex = null
+	inst_tex = null
+	bones_tex = null
+	atlas_tex = null
+	pasture_tex = null
 	audio_playback = null
 	if audio_player != null:
 		audio_player.stop()
@@ -267,7 +369,7 @@ func _resized() -> void:
 # --- Each frame ---------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if host == null or args.has("shots") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check"):
+	if host == null or args.has("shots") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check") or args.has("m3_check") or args.has("rendercount"):
 		return
 	_step(delta)
 	if args.has("benchmark"):
@@ -318,8 +420,10 @@ func _render_current(delta: float = 0.0) -> void:
 	_place_camera(c)
 	_take_terrain()
 	_light(c, delta)
+	_update_lights()
 	_update_terrain(c)
 	_draw_models(c)
+	_draw_far_trees(c)
 	_draw_overlays()
 
 
@@ -470,7 +574,9 @@ func _place_camera(c: PackedFloat32Array) -> void:
 	cam.global_transform = Transform3D(Basis(right, up, -fwd), eye)
 	cam.fov = c[50]
 	cam.near = maxf(0.05, c[51])
-	cam.far = maxf(cam.near + 1.0, c[52])
+	var vr_setting := clampi(int(c[63]), 0, 3) if c.size() > 63 else clampi(int(c[59]), 0, 3)
+	var vd := VIEW_M[vr_setting]
+	cam.far = maxf(cam.near + 1.0, maxf(c[52], vd * 2.0 + 300.0))
 	if sky_dome != null:
 		sky_dome.position = eye
 		sky_dome.scale = Vector3.ONE * cam.far * 0.9
@@ -480,20 +586,86 @@ func _place_camera(c: PackedFloat32Array) -> void:
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(msaa, 0, 2)]
 	env.glow_enabled = c[57] > 0.5
 	var quality := int(c[59])
-	var level: int = 0 if c[32] < 0.5 else SHADOWS[clampi(quality, 0, 3)]
-	if level != shadow_level:
+	var sh_setting := int(c[62]) if c.size() > 62 else SHADOWS[clampi(quality, 0, 3)]
+	var walking := (c[69] > 0.5) if c.size() > 69 else false
+	var level: int = 0 if c[32] < 0.5 else clampi(sh_setting, 0, 3)
+	if level != shadow_level or walking != shadow_walking:
 		shadow_level = level
-		_apply_shadows(level)
+		shadow_walking = walking
+		_apply_shadows(level, walking)
 
 
-## 0.3.1's _apply_shadows (scripts/main.gd), with Zig's preset as the setting.
-func _apply_shadows(sh: int) -> void:
+## 0.3.1's _apply_shadows (scripts/main.gd:3697-3705).
+func _apply_shadows(sh: int, walking: bool) -> void:
 	sun.shadow_enabled = sh > 0
 	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(sh, 0, 3)], true)
-	sun.directional_shadow_max_distance = [110.0, 110.0, 170.0, 260.0][clampi(sh, 0, 3)]
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if sh >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	if walking:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = [50.0, 50.0, 70.0, 90.0][clampi(sh, 0, 3)]
+	else:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if sh >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = [110.0, 110.0, 170.0, 260.0][clampi(sh, 0, 3)]
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(sh, 0, 3)])
+
+
+func _setup_lights() -> void:
+	spot_light = SpotLight3D.new()
+	spot_light.top_level = true
+	spot_light.shadow_enabled = false
+	spot_light.spot_angle = 24.0
+	spot_light.spot_attenuation = 0.8
+	spot_light.visible = false
+	add_child(spot_light)
+	for i in OMNI_LIGHT_SLOTS:
+		var ol := OmniLight3D.new()
+		ol.shadow_enabled = false
+		ol.visible = false
+		add_child(ol)
+		omni_lights.append(ol)
+
+
+func _update_lights() -> void:
+	if spot_light == null or host == null:
+		return
+	var data: PackedFloat32Array = host.lights()
+	var spot_used := false
+	var omni_idx := 0
+	var count := data.size() / 12
+	for i in count:
+		var base := i * 12
+		var kind := data[base]
+		var pos := Vector3(data[base + 1], data[base + 2], data[base + 3])
+		var ldir := Vector3(data[base + 4], data[base + 5], data[base + 6])
+		var col := Color(data[base + 7], data[base + 8], data[base + 9])
+		var energy := data[base + 10]
+		var lrange := maxf(0.1, data[base + 11])
+		if kind >= 0.5:
+			if not spot_used:
+				spot_used = true
+				spot_light.visible = true
+				if ldir.length_squared() > 0.0001:
+					var nd := ldir.normalized()
+					var up := Vector3.UP if absf(nd.y) < 0.98 else Vector3.FORWARD
+					spot_light.global_transform = Transform3D(Basis.looking_at(nd, up), pos)
+				else:
+					spot_light.global_position = pos
+				spot_light.light_color = col
+				spot_light.light_energy = energy
+				spot_light.spot_range = lrange
+		elif omni_idx < omni_lights.size():
+			var ol := omni_lights[omni_idx]
+			omni_idx += 1
+			ol.visible = true
+			ol.global_position = pos
+			ol.light_color = col
+			ol.light_energy = energy
+			ol.omni_range = lrange
+	if not spot_used:
+		spot_light.visible = false
+	while omni_idx < omni_lights.size():
+		omni_lights[omni_idx].visible = false
+		omni_idx += 1
 
 
 ## 0.3.1's _setup_environment and _add_sky (scripts/main.gd).
@@ -564,6 +736,7 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 	if at_title:
 		sky_dome.visible = false
 		env.fog_enabled = false
+		env.tonemap_exposure = 1.0
 		env.background_color = Color(10.0 / 255.0, 15.0 / 255.0, 13.0 / 255.0)
 		var studio_dir := Vector3(0.45, 0.78, 0.44).normalized()
 		sun.global_transform = Transform3D(Basis.looking_at(-studio_dir, Vector3.UP), Vector3.ZERO)
@@ -578,16 +751,17 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 		sky_key = Vector4(-1, -1, -1, -1)
 		return
 	var t := clampf(c[53], 0.0, 1.0)
-	var deep := 0.0
-	if c[53] > 1.0:
-		deep = 1.0
+	var deep := clampf(c[68], 0.0, 1.0) if c.size() > 68 else (1.0 if c[53] > 1.0 else 0.0)
+	var night_in := clampf(c[67], 0.0, 1.0) if c.size() > 67 else night_at(t)
 	var cloud := clampf(c[36], 0.0, 1.0)
 	var storm := clampf(c[37], 0.0, 1.0)
 	var flash := clampf(c[43], 0.0, 1.0)
+	var effects_q := int(c[66]) if c.size() > 66 else int(c[59])
+	var vr_setting := clampi(int(c[63]), 0, 3) if c.size() > 63 else clampi(int(c[59]), 0, 3)
 	var indoors := c[17] <= -60.0
 	sky_dome.visible = not indoors
 	env.fog_enabled = true
-	var night := maxf(night_at(t), deep)
+	var night := maxf(night_in, deep)
 	var sun_k := 1.0 - night
 	var dir := Vector3(c[28], c[29], c[30])
 	if dir.length() < 0.01:
@@ -607,33 +781,48 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 		amb_sky = amb_sky.lerp(Color(0.46, 0.56, 0.74), night * 0.8)
 		amb_ground = amb_ground.lerp(Color(0.40, 0.38, 0.46), night * 0.8)
 	if deep > 0.0:
-		amb *= lerpf(1.0, 0.35, deep)
+		# 0.3.1's Settings.night_share() default (Moonlit = 0.78).
+		amb *= lerpf(1.0, 0.78, deep)
 		amb_sky = amb_sky.lerp(Color(0.42, 0.55, 0.76), deep)
 		amb_ground = amb_ground.lerp(Color(0.34, 0.38, 0.48), deep)
-	RenderingServer.global_shader_parameter_set("amb_sky", _lin(amb_sky) * 1.15 * amb)
-	RenderingServer.global_shader_parameter_set("amb_ground", _lin(amb_ground) * 1.45 * amb)
+	var amb_top := _lin(amb_sky) * 1.15 * amb
+	var amb_bot := _lin(amb_ground) * 1.45 * amb
+	RenderingServer.global_shader_parameter_set("amb_sky", amb_top)
+	RenderingServer.global_shader_parameter_set("amb_ground", amb_bot)
 	var away := -sun.global_basis.z
 	away.y = 0.0
 	RenderingServer.global_shader_parameter_set("fill_dir", (away.normalized() if away.length() > 0.01 else Vector3.FORWARD) * sun_k)
 	sun.visible = not indoors
+	env.tonemap_exposure = 1.0 if indoors else lerpf(1.0, 0.90, deep)
 	if indoors:
-		RenderingServer.global_shader_parameter_set("amb_sky", _lin(Color(0.86, 0.78, 0.66)))
-		RenderingServer.global_shader_parameter_set("amb_ground", _lin(Color(0.72, 0.62, 0.48)))
+		amb_top = _lin(Color(0.86, 0.78, 0.66))
+		amb_bot = _lin(Color(0.72, 0.62, 0.48))
+		RenderingServer.global_shader_parameter_set("amb_sky", amb_top)
+		RenderingServer.global_shader_parameter_set("amb_ground", amb_bot)
 		RenderingServer.global_shader_parameter_set("fill_dir", Vector3(0.3, 0.0, 0.95).normalized() * 0.5)
-	# 0.3.1's density is 0.35 / view distance. Zig's own fog end stands in for it.
-	var view := maxf(240.0, c[23])
+	if far_tree_mat != null:
+		far_tree_mat.set_shader_parameter("sun_dir", dir)
+		far_tree_mat.set_shader_parameter("sun_color", Vector3.ZERO if indoors else _lin(sun.light_color) * sun.light_energy)
+		far_tree_mat.set_shader_parameter("ambient_top", amb_top)
+		far_tree_mat.set_shader_parameter("ambient_bot", amb_bot)
+		far_tree_mat.set_shader_parameter("night_amt", 0.0 if indoors else night)
+	# 0.3.1's density is 0.35 / view distance (Settings.VIEW_M).
+	var view := VIEW_M[vr_setting]
 	env.fog_density = 0.35 / view * (1.0 + 4.0 * storm)
 	env.fog_height_density = 0.0 if indoors else 0.005 * (1.0 + 2.0 * storm)
 	env.fog_sun_scatter = 0.0 if indoors or sun_k < 0.05 else 0.22
 	wind = lerpf(wind, 0.7 + 0.8 * cloud + 2.2 * storm, minf(1.0, delta * 0.5))
 	RenderingServer.global_shader_parameter_set("wind_strength", wind)
-	RenderingServer.global_shader_parameter_set("cloud_shadow", clampf(0.18 + 0.25 * cloud - 0.4 * storm, 0.0, 0.5))
+	var cloud_k := 0.0 if effects_q <= 0 else clampf(0.18 + 0.25 * cloud - 0.4 * storm, 0.0, 0.5)
+	RenderingServer.global_shader_parameter_set("cloud_shadow", cloud_k)
 	cloud_offset += Vector2(0.004, 0.0025) * delta * (1.0 + wind)
 	RenderingServer.global_shader_parameter_set("cloud_offset", cloud_offset)
 	sky_mat.set_shader_parameter("sun_dir", sun.global_basis.z)
 	sky_mat.set_shader_parameter("sun_glow", sun_k)
 	var mix := cloud * 0.6 + storm * 0.4
-	var key := Vector4(mix, golden, night, deep)
+	# 0.3.1's dsky = deep * (1.0 - 0.12 * night_light) with default Moonlit (1).
+	var dsky := deep * 0.88
+	var key := Vector4(mix, golden, night, dsky)
 	if key.distance_to(sky_key) < 0.01:
 		return
 	sky_key = key
@@ -653,12 +842,12 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 		horizon = horizon.lerp(Color(0.34, 0.30, 0.44), night * 0.7)
 		lit = lit.lerp(Color(0.38, 0.38, 0.50), night * 0.75)
 		dark = dark.lerp(Color(0.18, 0.18, 0.28), night * 0.75)
-	if deep > 0.0:
-		top = top.lerp(Color(0.03, 0.045, 0.09), deep)
-		mid = mid.lerp(Color(0.04, 0.05, 0.10), deep)
-		horizon = horizon.lerp(Color(0.07, 0.08, 0.14), deep)
-		lit = lit.lerp(Color(0.14, 0.15, 0.22), deep)
-		dark = dark.lerp(Color(0.05, 0.055, 0.09), deep)
+	if dsky > 0.0:
+		top = top.lerp(Color(0.03, 0.045, 0.09), dsky)
+		mid = mid.lerp(Color(0.04, 0.05, 0.10), dsky)
+		horizon = horizon.lerp(Color(0.07, 0.08, 0.14), dsky)
+		lit = lit.lerp(Color(0.14, 0.15, 0.22), dsky)
+		dark = dark.lerp(Color(0.05, 0.055, 0.09), dsky)
 	sky_mat.set_shader_parameter("top_col", top)
 	sky_mat.set_shader_parameter("mid_col", mid)
 	sky_mat.set_shader_parameter("horizon_col", horizon)
@@ -674,7 +863,7 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 		water_mat.set_shader_parameter("cloud_dark", Vector3(dark.r, dark.g, dark.b))
 		water_mat.set_shader_parameter("cover", cover)
 	env.background_color = horizon
-	env.fog_light_color = Color(0.64, 0.66, 0.78).lerp(Color(0.86, 0.70, 0.52), golden * 0.25).lerp(gray, mix).lerp(Color(0.28, 0.28, 0.40), night * 0.7).lerp(Color(0.07, 0.08, 0.14), deep)
+	env.fog_light_color = Color(0.64, 0.66, 0.78).lerp(Color(0.86, 0.70, 0.52), golden * 0.25).lerp(gray, mix).lerp(Color(0.28, 0.28, 0.40), night * 0.7).lerp(Color(0.07, 0.08, 0.14), dsky)
 
 
 ## 0.3.1's Tex.clouds: soft tiling noise for cloud shadows and the sky.
@@ -913,31 +1102,48 @@ func _part(mesh: int, first: int, count: int) -> ArrayMesh:
 
 
 func _material(surface: int, d: PackedInt32Array, at: int) -> ShaderMaterial:
-	if materials.has(surface):
-		return materials[surface]
+	var flags := d[at + 9]
+	var style_bits := flags & (FLAG_GLASS | FLAG_CUTOUT | FLAG_HAS_ALBEDO | (3 << 8) | (3 << 10))
+	var mat_key := "%d:%d" % [surface, style_bits]
+	if materials.has(mat_key):
+		return materials[mat_key]
 	if params.size() < (surface + 1) * 8:
 		params = host.params()
-	var glass := (d[at + 9] & 2) != 0
+	var glass := (flags & FLAG_GLASS) != 0
+	var cutout := (flags & FLAG_CUTOUT) != 0
 	var mat := ShaderMaterial.new()
-	mat.shader = glass_shader if glass else model_shader
+	if glass:
+		mat.shader = glass_shader
+	elif cutout:
+		mat.shader = cutout_shader
+	else:
+		mat.shader = model_shader
 	var p := surface * 8
 	mat.set_shader_parameter("base_color", Color(params[p], params[p + 1], params[p + 2], params[p + 3]))
 	mat.set_shader_parameter("cutoff", params[p + 4])
 	mat.set_shader_parameter("normal_amount", params[p + 5])
 	mat.set_shader_parameter("orm_amount", params[p + 6])
-	mat.set_shader_parameter("finish", d[at + 9] >> 8)
+	mat.set_shader_parameter("finish", (flags >> 8) & 3)
+	mat.set_shader_parameter("world_mode", (flags >> 10) & 3)
+	mat.set_shader_parameter("has_albedo", (flags & FLAG_HAS_ALBEDO) != 0)
 	mat.set_shader_parameter("albedo_tex", textures.get(d[at + 6]))
 	mat.set_shader_parameter("normal_tex", textures.get(d[at + 7]))
 	mat.set_shader_parameter("orm_tex", textures.get(d[at + 8]))
 	mat.set_shader_parameter("noise_tex", noise_tex)
 	mat.set_shader_parameter("inst_tex", inst_tex)
 	mat.set_shader_parameter("bones_tex", bones_tex)
-	materials[surface] = mat
+	if not glass:
+		mat.set_shader_parameter("surface_tex", surface_tex)
+		mat.set_shader_parameter("scale_tex", scale_tex)
+		mat.set_shader_parameter("scale_normal", scale_normal_tex)
+	materials[mat_key] = mat
 	return mat
 
 
 func _upload_float_image(tex: ImageTexture, width: int, bytes: PackedByteArray, size: Vector2i) -> Vector2i:
 	var rows := bytes.size() / (width * 16)
+	if rows <= 0:
+		return size
 	var img := Image.create_from_data(width, rows, false, Image.FORMAT_RGBAF, bytes)
 	if size != Vector2i(width, rows):
 		tex.set_image(img)
@@ -967,16 +1173,21 @@ func _draw_models(c: PackedFloat32Array) -> void:
 		var part := _part(d[at], d[at + 1], d[at + 2])
 		if part.get_surface_count() == 0:
 			continue
-		var shadow_only := (flags & 4) != 0
-		var key := "%d:%d:%d:%d:%d" % [d[at], d[at + 1], d[at + 2], d[at + 5], 1 if shadow_only else 0]
+		var shadow_only := (flags & FLAG_SHADOW_ONLY) != 0
+		var no_shadow := (flags & FLAG_NO_SHADOW) != 0 or (flags & FLAG_GLASS) != 0
+		var shadow_tag := 2 if shadow_only else (1 if no_shadow else 0)
+		var style_bits := flags & (FLAG_GLASS | FLAG_CUTOUT | FLAG_HAS_ALBEDO | (3 << 8) | (3 << 10))
+		var key := "%d:%d:%d:%d:%d:%d" % [d[at], d[at + 1], d[at + 2], d[at + 5], shadow_tag, style_bits]
 		var slot: Dictionary = slots.get(key, {})
 		if slot.is_empty():
 			slot = {mm = RenderingServer.multimesh_create(), inst = RenderingServer.instance_create(), n = -1}
 			RenderingServer.multimesh_set_mesh(slot.mm, part.get_rid())
 			RenderingServer.instance_set_base(slot.inst, slot.mm)
 			RenderingServer.instance_set_scenario(slot.inst, scenario)
-			var cast := RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shadow_only else RenderingServer.SHADOW_CASTING_SETTING_ON
-			if (flags & 2) != 0:
+			var cast := RenderingServer.SHADOW_CASTING_SETTING_ON
+			if shadow_only:
+				cast = RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			elif no_shadow:
 				cast = RenderingServer.SHADOW_CASTING_SETTING_OFF
 			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, cast)
 			slots[key] = slot
@@ -1007,38 +1218,114 @@ func _draw_models(c: PackedFloat32Array) -> void:
 			slots[key].shown = false
 
 
+# --- Far trees ----------------------------------------------------------------
+
+func _load_env_texture(filename: String) -> ImageTexture:
+	var root_dir := String(args.get("root", ProjectSettings.globalize_path("res://..")))
+	var candidates := [
+		root_dir.path_join("assets/environment").path_join(filename),
+		ProjectSettings.globalize_path("res://..").path_join("assets/environment").path_join(filename),
+		OS.get_executable_path().get_base_dir().path_join("assets/environment").path_join(filename),
+	]
+	for path: String in candidates:
+		if FileAccess.file_exists(path):
+			var img := Image.load_from_file(path)
+			if img != null and not img.is_empty():
+				if not img.is_compressed():
+					img.generate_mipmaps()
+				return ImageTexture.create_from_image(img)
+	push_warning("Missing environment texture: " + filename)
+	return null
+
+
+func _setup_far_trees() -> void:
+	far_views_tex = _load_env_texture("forest_views.png")
+	far_normals_tex = _load_env_texture("forest_normals.jpg")
+	far_tree_mesh = QuadMesh.new()
+	far_tree_mat = ShaderMaterial.new()
+	far_tree_mat.shader = far_tree_shader
+	far_tree_mat.set_shader_parameter("views_tex", far_views_tex)
+	far_tree_mat.set_shader_parameter("normals_tex", far_normals_tex)
+	far_tree_mat.set_shader_parameter("far_tree_tex", far_tree_tex)
+	far_tree_mat.set_shader_parameter("noise_tex", noise_tex)
+	far_tree_mesh.material = far_tree_mat
+	far_tree_mm = MultiMesh.new()
+	far_tree_mm.transform_format = MultiMesh.TRANSFORM_3D
+	far_tree_mm.use_colors = false
+	far_tree_mm.use_custom_data = false
+	far_tree_mm.mesh = far_tree_mesh
+	far_tree_inst = MultiMeshInstance3D.new()
+	far_tree_inst.multimesh = far_tree_mm
+	far_tree_inst.material_override = far_tree_mat
+	far_tree_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far_tree_inst.custom_aabb = AABB(Vector3(-8000.0, -500.0, -8000.0), Vector3(16000.0, 1000.0, 16000.0))
+	far_tree_inst.extra_cull_margin = 16000.0
+	far_tree_inst.visible = false
+	add_child(far_tree_inst)
+
+
+func _draw_far_trees(c: PackedFloat32Array) -> void:
+	if far_tree_inst == null or far_tree_mm == null:
+		return
+	var at_title := c.size() > 60 and c[60] > 0.5
+	if c[58] < 0.5 or at_title:
+		far_tree_inst.visible = false
+		return
+	var xforms: PackedFloat32Array = host.far_tree_transforms()
+	var count := xforms.size() / 12
+	if count <= 0:
+		far_tree_inst.visible = false
+		return
+	var fbytes: PackedByteArray = host.far_tree_data()
+	if fbytes.size() > 0:
+		far_tree_size = _upload_float_image(far_tree_tex, 1024, fbytes, far_tree_size)
+		far_tree_mat.set_shader_parameter("far_tree_tex", far_tree_tex)
+	if far_tree_mm.instance_count != count:
+		far_tree_mm.instance_count = count
+	far_tree_mm.buffer = xforms
+	far_tree_mat.set_shader_parameter("wind_time", c[54])
+	far_tree_inst.visible = true
+
+
 # --- Terrain ------------------------------------------------------------------
+
+func _clear_terrain_chunks() -> void:
+	for arr in [terrain_chunks, cover_chunks, water_chunks]:
+		for node: MeshInstance3D in arr:
+			if node != null and is_instance_valid(node):
+				node.mesh = null
+				if node.get_parent() != null:
+					node.get_parent().remove_child(node)
+				node.free()
+		arr.clear()
+
 
 func _take_terrain() -> void:
 	var r: PackedInt32Array = host.terrain_ranges()
 	var tex_changed := false
-	if r[5] > 0 and land_tex == null:
+	if r.size() >= 6 and r[5] > 0 and land_tex == null:
 		var img := Image.create_from_data(r[5], r[5], false, Image.FORMAT_RGBA8, host.land_paint())
 		img.generate_mipmaps()
 		land_tex = ImageTexture.create_from_image(img)
 		tex_changed = true
-	if r[4] != shore_serial and r[3] > 0:
+	if r.size() >= 5 and r[4] != shore_serial and r[3] > 0:
 		shore_serial = r[4]
 		shore_tex = ImageTexture.create_from_image(Image.create_from_data(r[3], r[3], false, Image.FORMAT_RGBA8, host.shore_pixels()))
 		tex_changed = true
 	var serial: int = host.terrain_serial()
 	var created := false
-	if terrain == null:
-		terrain = MeshInstance3D.new()
-		terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(terrain)
-		cover_mesh = MeshInstance3D.new()
-		cover_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(cover_mesh)
-		water_mesh = MeshInstance3D.new()
-		water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(water_mesh)
+	if ground_mat == null:
 		ground_mat = ShaderMaterial.new()
 		ground_mat.shader = ground_solid_shader
 		cover_mat = ShaderMaterial.new()
 		cover_mat.shader = ground_shader
 		water_mat = ShaderMaterial.new()
 		water_mat.shader = water_shader
+		ground_mat.set_shader_parameter("ground_tex", ground_tex)
+		cover_mat.set_shader_parameter("ground_tex", ground_tex)
+		ground_mat.set_shader_parameter("ground_style", ground_style)
+		cover_mat.set_shader_parameter("ground_style", ground_style)
+		water_mat.set_shader_parameter("water_normal_tex", water_normal_tex)
 		created = true
 		sky_key = Vector4(-1, -1, -1, -1)
 	if created or tex_changed:
@@ -1049,26 +1336,47 @@ func _take_terrain() -> void:
 	if serial == terrain_serial:
 		return
 	terrain_serial = serial
-	# Ground (cull_back), low cover (cull_disabled, no shadow), then lakes (no shadow).
-	for entry in [[terrain, 0, r[0], ground_mat], [cover_mesh, r[0], r[1] - r[0], cover_mat], [water_mesh, r[1], r[2] - r[1], water_mat]]:
-		var node: MeshInstance3D = entry[0]
-		var count: int = entry[2]
-		if count <= 0:
-			node.mesh = null
+	_clear_terrain_chunks()
+	var chunk_count: int = host.terrain_chunk_count()
+	var attr_flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	for i in chunk_count:
+		var info: PackedInt32Array = host.terrain_chunk_info(i)
+		if info.size() < 3 or info[1] <= 0:
 			continue
-		var verts: PackedVector3Array = host.terrain_vec3(entry[1], count, 0)
+		var layer := info[0]
+		var unbounded := info[2] == 1
+		var verts: PackedVector3Array = host.terrain_chunk_vec3(i, 0)
 		if verts.is_empty():
-			node.mesh = null
+			continue
+		var normals: PackedVector3Array = host.terrain_chunk_vec3(i, 1)
+		var colors: PackedFloat32Array = host.terrain_chunk_colors(i)
+		if normals.size() != verts.size() or colors.size() != verts.size() * 4:
 			continue
 		var m := ArrayMesh.new()
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = verts
-		arrays[Mesh.ARRAY_NORMAL] = host.terrain_vec3(entry[1], count, 1)
-		arrays[Mesh.ARRAY_CUSTOM0] = host.terrain_colors(entry[1], count)
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-		m.surface_set_material(0, entry[3])
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_CUSTOM0] = colors
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, attr_flags)
+		var node := MeshInstance3D.new()
+		if layer == 1:
+			m.surface_set_material(0, cover_mat)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cover_chunks.append(node)
+		elif layer == 2:
+			m.surface_set_material(0, water_mat)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			water_chunks.append(node)
+		else:
+			m.surface_set_material(0, ground_mat)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			terrain_chunks.append(node)
 		node.mesh = m
+		if unbounded:
+			node.custom_aabb = AABB(Vector3(-8000.0, -500.0, -8000.0), Vector3(16000.0, 1000.0, 16000.0))
+			node.extra_cull_margin = 16000.0
+		add_child(node)
 
 
 func _update_terrain(c: PackedFloat32Array) -> void:
@@ -1076,15 +1384,23 @@ func _update_terrain(c: PackedFloat32Array) -> void:
 		return
 	var graze_scale := c[61] if c.size() > 61 else 0.0
 	RenderingServer.global_shader_parameter_set("graze_world", (1.0 / graze_scale) if graze_scale > 0.0 else 0.0)
-	if c.size() > 60 and c[60] > 0.5:
+	var at_title := c.size() > 60 and c[60] > 0.5
+	if at_title:
 		# Keep terrain visible so the title studio floor (color.a == -7.0) draws.
-		terrain.visible = true
-		cover_mesh.visible = false
-		water_mesh.visible = false
+		for node in terrain_chunks:
+			node.visible = true
+		for node in cover_chunks:
+			node.visible = false
+		for node in water_chunks:
+			node.visible = false
 		return
-	terrain.visible = true
-	water_mesh.visible = true
-	var detail := 0.0 if int(c[59]) == 0 else 1.0
+	for node in terrain_chunks:
+		node.visible = true
+	for node in water_chunks:
+		node.visible = true
+	var surface_q := int(c[64]) if c.size() > 64 else int(c[59])
+	var water_q := int(c[65]) if c.size() > 65 else int(c[59])
+	var detail := 0.0 if surface_q <= 0 else 1.0
 	if detail != last_surface_detail:
 		last_surface_detail = detail
 		RenderingServer.global_shader_parameter_set("surface_detail", detail)
@@ -1092,28 +1408,53 @@ func _update_terrain(c: PackedFloat32Array) -> void:
 	var seconds := c[54]
 	var cell_size := c[26]
 	var blade_limit := maxf(1.0, 24.0 + 24.0 * c[33])
+	var gq := clampi(surface_q, 0, 2)
+	var wd := 1 if water_q >= 1 else 0
 	for mat in [ground_mat, cover_mat, water_mat]:
 		mat.set_shader_parameter("seconds", seconds)
 		mat.set_shader_parameter("cell_size", cell_size)
 	for mat in [ground_mat, cover_mat]:
 		mat.set_shader_parameter("blade_limit", blade_limit)
-	cover_mesh.visible = c[33] > 0.0
+		mat.set_shader_parameter("ground_quality", gq)
+		mat.set_shader_parameter("ground_style", ground_style)
+	water_mat.set_shader_parameter("water_detail", wd)
+	var show_cover := c[33] > 0.0
+	for node in cover_chunks:
+		node.visible = show_cover
+
+
+# --- Render count report ------------------------------------------------------
+
+func _rendercount() -> void:
+	for i in 4:
+		_step(1.0 / 60.0)
+		await RenderingServer.frame_post_draw
+	var report := (host.kind_report() as PackedByteArray).get_string_from_utf8()
+	var s: PackedInt32Array = host.stats()
+	var far_n := far_tree_mm.instance_count if far_tree_mm != null and far_tree_inst != null and far_tree_inst.visible else 0
+	var chunks := terrain_chunks.size() + cover_chunks.size() + water_chunks.size()
+	print("RENDERCOUNT_JSON %s" % report)
+	print("RENDERCOUNT_STATS adapter=\"%s\" zig_draws=%d zig_tris=%d instances=%d godot_draws=%d primitives=%d far_trees=%d chunks=%d" % [
+		RenderingServer.get_video_adapter_name(), s[2], s[1], s[3],
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		far_n, chunks])
+	get_tree().quit(0)
 
 
 # --- Comparison pictures ------------------------------------------------------
 
 ## Each view: name, camera [x, y, z, distance, yaw, pitch] (radians, as
-## the viewer's --camera and tests/fixtures/parity.json), fov, light_time, quality.
+## the viewer's --camera and tests/fixtures/parity.json), fov, light_time,
+## quality, ground, room, office.
 func _shots() -> void:
 	var views: Array = JSON.parse_string(FileAccess.get_file_as_string(args.views))
 	var dir: String = args.shots
 	DirAccess.make_dir_recursive_absolute(dir)
 	for v in views:
-		var cam6: Array = v.get("camera", [])
-		var view := PackedFloat32Array()
-		if cam6.size() == 6:
-			view = PackedFloat32Array([cam6[0], cam6[1], cam6[2], cam6[3], cam6[4], cam6[5], v.get("fov", 0.0), v.get("light_time", -1.0)])
-		host.set_view(view)
+		if v.has("ground"):
+			var g_str := String(v.ground).to_lower()
+			ground_style = 1 if (g_str == "031" or g_str == "1") else 0
 		if v.has("quality"):
 			host.set_quality(int(v.quality))
 			materials.clear()
@@ -1121,6 +1462,24 @@ func _shots() -> void:
 				slot.erase("mat")
 				slot.erase("base_mat")
 				slot.erase("start")
+		if v.get("office", false):
+			var rc: int = host.enter_room("park_hq".to_utf8_buffer(), 1)
+			if rc != 0:
+				push_warning("Shot %s: enter_room('park_hq', 1) returned %d" % [String(v.name), rc])
+		elif v.has("room"):
+			var room_id := String(v.room)
+			var sit := 1 if v.get("sit_office", false) else 0
+			var rc: int = host.enter_room(room_id.to_utf8_buffer(), sit)
+			if rc != 0:
+				push_warning("Shot %s: enter_room('%s', %d) returned %d" % [String(v.name), room_id, sit, rc])
+		else:
+			var cam6: Array = v.get("camera", [])
+			var view := PackedFloat32Array()
+			if cam6.size() == 6:
+				view = PackedFloat32Array([cam6[0], cam6[1], cam6[2], cam6[3], cam6[4], cam6[5], v.get("fov", 0.0), v.get("light_time", -1.0)])
+			host.set_view(view)
+		if v.has("light_time") and (v.get("office", false) or v.has("room")):
+			host.set_light_time(float(v.light_time))
 		if v.has("key"):
 			press_key(String(v.key))
 		var settle := int(v.get("frames", 4))

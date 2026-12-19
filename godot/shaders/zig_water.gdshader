@@ -11,6 +11,8 @@ render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
 #include "res://shaders/common.gdshaderinc"
 
 uniform sampler2D land_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D water_normal_tex : filter_linear_mipmap, repeat_enable;
+uniform int water_detail = 1;
 // Minimap colors (RGB, sRGB) and terrain height (A: 8 * (y - water + 3)),
 // one texel per cell, reversed (shoreHeights in terrain.zig).
 uniform sampler2D shore_tex : filter_linear, repeat_disable;
@@ -107,7 +109,8 @@ void fragment() {
 	float bankWidth = min(fwidth(bed), 0.5);
 	float waves = 1.0 - smoothstep(0.26, 1.20, footprint);
 	float fine = 1.0 - smoothstep(0.06, 0.30, footprint);
-	float clock = (seconds >= 0.0 ? seconds : TIME) / 4096.0;
+	float t_sec = seconds >= 0.0 ? seconds : TIME;
+	float clock = t_sec / 4096.0;
 
 	// Two sheets slide past one another, the larger along the wind.
 	mat2 wind = mat2(vec2(0.049, -0.029), vec2(0.015, 0.093));
@@ -116,15 +119,22 @@ void fragment() {
 	vec4 secondary = textureGrad(land_tex, crosswind * p + clock * vec2(-107.0, 127.0), crosswind * dx, crosswind * dy) - 0.5;
 	vec2 slope = (transpose(wind) * primary.rg) / 0.084 + (transpose(crosswind) * secondary.rg) / 0.21;
 	float storm = clamp((wind_strength - 1.5) / 2.2, 0.0, 1.0);
-	if (detailed && fine > 0.0) {
+	if (water_detail > 0 && detailed && fine > 0.0) {
 		// Small capillaries bent by the larger waves.
 		vec2 uv = p * vec2(0.29, 0.49) + clock * vec2(219.0, -188.0) + 0.044 * slope;
 		vec2 ripple = textureGrad(land_tex, uv, dx * 0.46, dy * 0.46).rg - 0.5;
 		slope += ripple * fine * (0.27 + storm * 0.58);
 	}
+	if (water_detail > 0) {
+		// Blend 0.3.1 scrolling normal-map ripples for crisp aqua sun glints.
+		vec2 rn = texture(water_normal_tex, p * 0.07 + vec2(t_sec * 0.021, t_sec * 0.013)).xy
+				+ texture(water_normal_tex, p * 0.19 + vec2(-t_sec * 0.026, t_sec * 0.031)).xy - 1.0;
+		slope = mix(slope, rn * (0.45 + 0.55 * d), 0.35);
+	}
 	float wash = cloudNoise(p * vec2(0.14, 0.21) + primary.rg * 0.24) - 0.5;
 	slope *= (0.36 + 0.35 * d) * (1.0 + 0.40 * wash + 0.48 * storm) * waves;
 	vec3 n = normalize(vec3(slope.x, 1.0, slope.y));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 reflection = reflect(-v, n);
 	float fresnel = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
 	float daylight = length(fill_dir);
@@ -169,12 +179,12 @@ void fragment() {
 	// The water body and foam take the sun and the hemisphere. The mirrored
 	// sky is light already: emission, so the sun doesn't light it again.
 	float reflected = clamp(mirror, 0.0, 1.0) * (1.0 - foam);
-	vec3 body = srgb_to_lin(clamp(mix(color, cream, foam), vec3(0.0), vec3(1.0)));
+	vec3 body = to_output(clamp(mix(color, cream, foam), vec3(0.0), vec3(1.0)));
 	float shade = cloud_factor(p);
 	ALBEDO = body * (1.0 - reflected) * shade;
 	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0)) * 0.6
-			+ srgb_to_lin(clamp(sky, vec3(0.0), vec3(1.0))) * (reflected + glance * (1.0 - foam)) * mix(1.0, shade, 0.5);
+			+ to_output(clamp(sky, vec3(0.0), vec3(1.0))) * (reflected + glance * (1.0 - foam)) * mix(1.0, shade, 0.5);
 	ALPHA = opacity;
-	ROUGHNESS = mix(0.14, 0.55, foam);
-	SPECULAR = 0.15 * (1.0 - foam);
+	ROUGHNESS = mix(0.32, 0.50, foam);
+	SPECULAR = 0.20;
 }

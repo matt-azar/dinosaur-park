@@ -7,9 +7,15 @@
 // the Compatibility renderer keeps MultiMesh custom data too coarsely.
 #include "res://shaders/common.gdshaderinc"
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D normal_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D albedo_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D orm_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray surface_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D scale_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D scale_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+// 0 = non-world, 1 = world, 2 = architecture, 3 = interior.
+uniform int world_mode = 0;
+uniform bool has_albedo = true;
 // 2048 wide: four texels per instance (gait, look, tint, kind and first
 // joint), 512 a row.
 uniform sampler2D inst_tex : filter_nearest, repeat_disable;
@@ -31,6 +37,9 @@ varying vec4 paint;
 varying vec3 mask;
 varying vec3 wpos;
 varying vec3 wnrm;
+varying vec3 lpos;
+varying flat vec3 lnrm;
+varying vec2 surf_uv2;
 
 vec4 inst_texel(int index, int lane) {
 	int t = index * 4 + lane;
@@ -374,9 +383,14 @@ void vertex() {
 		poseLivestock(p, n, paint.rgb, UV2, gait, look, uint(max(0.0, info.z) + 0.5), info.w, seconds);
 	} else if (kind == 6) {
 		poseFish(p, n, paint.rgb, gait, seconds);
+	} else if (kind == 7) {
+		mask = p;
 	} else if (kind == 0) {
 		mask.x = floor(UV2.x + 0.5);
 	}
+	lpos = p;
+	lnrm = n;
+	surf_uv2 = UV2;
 	VERTEX = p;
 	NORMAL = n;
 	wpos = (MODEL_MATRIX * vec4(p, 1.0)).xyz;
@@ -399,41 +413,140 @@ void vertex() {
 	wnrm = normalize(mat3(MODEL_MATRIX) * n);
 }
 
-vec3 lin(vec3 c) {
-	return srgb_to_lin(clamp(c, 0.0, 1.0));
-}
-
-void shade(out vec3 albedo, out float alpha, out vec3 emission, out float rough, out float metal, out vec3 view_normal,
+void shade(out vec3 albedo, out float alpha, out vec3 emission, out float rough, out float metal, out float spec, out vec3 view_normal,
 		vec2 uv, vec3 view_dir, mat4 inv_view, mat4 view, vec3 vnormal, vec3 vertex) {
-	vec4 dye = texture(albedo_tex, uv);
+	vec4 dye = has_albedo ? texture(albedo_tex, uv) : vec4(1.0);
 	vec3 orm = mix(vec3(1.0, 0.84, 0.0), texture(orm_tex, uv).rgb, orm_amount);
 	alpha = dye.a * paint.a * base_color.a;
-	// The albedo texture is linear here (source_color). Paint is sRGB.
-	vec3 pigment = lin(paint.rgb * base_color.rgb);
-	vec3 base = dye.rgb;
+	spec = 0.3;
+	bool is_world_surface = kind == 0 && (world_mode > 0 || !has_albedo);
+	bool is_arch = world_mode == 2 || world_mode == 3;
+	bool is_interior = world_mode == 3;
+	vec3 raw_pigment = clamp(paint.rgb * base_color.rgb, vec3(0.0), vec3(1.0));
+	vec3 raw_base = dye.rgb;
 	if (kind == 2) {
-		base = lin(paintPerson(lin_to_srgb(dye.rgb), mask, texture(normal_tex, uv).rga, look));
+		vec3 person_in = OUTPUT_IS_SRGB ? raw_base : lin_to_srgb(raw_base);
+		raw_base = paintPerson(person_in, mask, texture(normal_tex, uv).rga, look);
 	}
-	vec3 c = base * pigment;
-	int layer = kind == 0 ? int(mask.x + 0.5) : 0;
-	if (layer == 14 || layer == 15) {
+	if (kind == 1 && look.y > 0.0) {
+		float soil = look.y * (1.0 - smoothstep(0.1, 0.6, mask.x));
+		raw_base *= mix(vec3(1.0), vec3(0.42, 0.34, 0.26), soil);
+		orm.g = min(1.0, orm.g + 0.2 * soil);
+	}
+	bool green_leaf = kind == 3 && dye.g > max(dye.r, dye.b) + 0.01;
+	if (kind == 3) {
+		if (look.x > 0.01 && green_leaf) {
+			raw_base *= mix(vec3(1.0), vec3(1.05, 0.92, 0.70), look.x * 0.6);
+		}
+		if (look.y > 0.005 && green_leaf) {
+			raw_base *= mix(vec3(1.0), vec3(1.12, 0.98, 0.55), look.y * 0.75);
+		}
+	}
+	float layer_f = kind == 0 ? floor(surf_uv2.x + 0.5) : 0.0;
+	int layer = int(layer_f);
+	vec3 c = to_output(clamp(raw_base * raw_pigment, vec3(0.0), vec3(1.0)));
+	vec3 n = normalize(vnormal);
+	vec3 glow = vec3(0.0);
+	rough = layer == 4 ? 0.46 : max(0.2, orm.g);
+	metal = orm.b;
+	if (is_world_surface) {
+		// Ported from 0.3.1 world_surface.gdshaderinc.
+		vec3 wc = to_output(raw_pigment);
+		if (has_albedo && layer != 14 && layer != 15) {
+			wc = to_output(clamp(raw_base * raw_pigment, vec3(0.0), vec3(1.0)));
+		}
+		rough = 0.85;
+		spec = 0.25;
+		bool is_paint = layer_f > 12.5 && layer_f < 15.5;
+		bool is_sign = abs(layer_f - 14.0) < 0.5 || abs(layer_f - 15.0) < 0.5;
+		vec3 an = abs(lnrm);
+		vec2 puv = an.y > 0.55 ? lpos.zx : (an.x > an.z ? lpos.zy : lpos.xy);
+		puv = (surf_uv2.y > 0.5 && !is_sign) ? puv.yx : puv;
+		float sign_frac = surf_uv2.x - layer_f;
+		vec2 tuv = is_sign
+				? (abs(sign_frac) > 0.001 ? vec2(sign_frac / 0.98 + 0.5, surf_uv2.y) : uv)
+				: puv * 0.5;
+		float d = (is_sign && has_albedo)
+				? texture(albedo_tex, uv).r
+				: texture(surface_tex, vec3(tuv, clamp(layer_f, 0.0, 17.0))).r;
+		if (is_interior && abs(layer_f - 9.0) < 0.5) {
+			// Honed indoor tile floor with shallow grout.
+			vec2 tile = puv * 2.0;
+			vec2 edge = min(fract(tile), 1.0 - fract(tile));
+			vec2 grout = 1.0 - smoothstep(vec2(0.004), vec2(0.014) + fwidth(tile), edge);
+			float fade = 1.0 - smoothstep(0.08, 0.4, max(fwidth(tile.x), fwidth(tile.y)));
+			d = 0.51 - 0.055 * max(grout.x, grout.y) * fade;
+		} else if (is_arch && (abs(layer_f - 8.0) < 0.5 || abs(layer_f - 5.0) < 0.5)) {
+			// Softened plaster and stone indoors and on architecture.
+			d = mix(0.5, d, 0.32);
+		}
+		if (is_interior && abs(layer_f - 11.0) < 0.5 && surface_detail > 0.5) {
+			// Over-under willow/reed weave filtered back to a uniform tone.
+			vec2 reed = puv * vec2(16.0, 40.0);
+			vec2 crown = 1.0 - abs(fract(reed) * 2.0 - 1.0);
+			float over = mod(floor(reed.x) + floor(reed.y), 2.0);
+			float strand = mix(sqrt(crown.y), sqrt(crown.x), over * smoothstep(0.32, 0.68, crown.x));
+			float fade = smoothstep(0.30, 1.0, max(fwidth(reed.x), fwidth(reed.y)));
+			d = mix(0.33 + 0.26 * strand + 0.08 * d, 0.53, fade);
+		}
+		if (is_paint) {
+			vec3 white_paint = to_output(vec3(0.86, 0.85, 0.80));
+			wc = d > 0.5 ? mix(wc, white_paint, d * 2.0 - 1.0) : wc * d * 2.0;
+		} else if (abs(layer_f - 7.0) < 0.5) {
+			// Glass: dark, glossy, reflecting sky with faint streaks.
+			vec3 wn_g = normalize((inv_view * vec4(n, 0.0)).xyz);
+			vec3 view_w = (inv_view * vec4(view_dir, 0.0)).xyz;
+			vec3 r = reflect(-view_w, wn_g);
+			float sky_r = smoothstep(-0.25, 0.7, r.y);
+			float streak = smoothstep(0.75, 1.0, sin((lpos.x + lpos.z) * 2.2 + lpos.y * 2.8) * 0.5 + 0.5);
+			glow = amb_sky * (0.25 + 1.3 * sky_r + 0.5 * streak * sky_r);
+			wc *= 0.35;
+			rough = 0.08;
+			spec = 0.9;
+		} else if (surface_detail > 0.5) {
+			wc *= d * 2.0;
+			if (layer_f > 3.5 && layer_f < 4.5) {
+				rough = 0.45;
+				spec = 0.6;
+			}
+			rough = min(1.0, rough + (0.5 - d) * 0.3);
+			vec3 dpx = dFdx(vertex);
+			vec3 dpy = dFdy(vertex);
+			vec3 r1 = cross(dpy, n);
+			vec3 r2 = cross(n, dpx);
+			float det = dot(dpx, r1);
+			float bump = is_interior ? 0.002 : (layer_f < 0.5 ? 0.004 : 0.012);
+			vec3 grad = sign(det) * (dFdx(d) * r1 + dFdy(d) * r2) * bump;
+			n = normalize(abs(det) * n - grad);
+		}
+		c = wc;
+	} else if (layer == 14 || layer == 15) {
 		// Sign masks: the midpoint is the board color.
-		float d = texture(albedo_tex, uv).r;
-		c = mix(pigment * min(1.0, 2.0 * d), lin(vec3(0.86, 0.85, 0.80)), max(0.0, 2.0 * d - 1.0));
+		float d = has_albedo ? texture(albedo_tex, uv).r : texture(surface_tex, vec3(uv, clamp(layer_f, 0.0, 17.0))).r;
+		vec3 board = to_output(raw_pigment);
+		vec3 white_paint = to_output(vec3(0.86, 0.85, 0.80));
+		c = mix(board * min(1.0, 2.0 * d), white_paint, max(0.0, 2.0 * d - 1.0));
 	}
 	if (finish == 2) {
 		float value = dot(c, vec3(0.299, 0.587, 0.114));
 		c = mix(vec3(value), c, 0.78) * vec3(1.02, 1.0, 0.95);
 	}
-	if (kind == 1 && look.y > 0.0) {
-		float soil = look.y * (1.0 - smoothstep(0.1, 0.6, mask.x));
-		c *= mix(vec3(1.0), lin(vec3(0.42, 0.34, 0.26)), soil);
-	}
-	bool leaf = kind == 3 && dye.g > max(dye.r, dye.b) + 0.01;
-	vec3 n = normalize(vnormal);
-	if (normal_amount > 0.0) {
+	bool apply_scales = kind == 1 && surface_detail > 0.5;
+	if (normal_amount > 0.0 || apply_scales) {
+		vec3 tn = normal_amount > 0.0
+				? mix(vec3(0.0, 0.0, 1.0), texture(normal_tex, uv).rgb * 2.0 - 1.0, normal_amount)
+				: vec3(0.0, 0.0, 1.0);
+		if (apply_scales) {
+			float dscale = look.x > 0.0 ? look.x : 20.0;
+			vec2 duv = uv * dscale;
+			float sd = texture(scale_tex, duv).r;
+			vec3 sn = texture(scale_normal, duv).rgb * 2.0 - 1.0;
+			float sw = orm.g * surface_detail;
+			c *= mix(1.0, 0.7 + sd * 0.6, sw);
+			tn.xy += sn.xy * sw * 0.35;
+		}
+		tn = normalize(tn);
 		// Tangent frame from screen derivatives, as model.frag's relief().
-		vec3 tn = mix(vec3(0.0, 0.0, 1.0), texture(normal_tex, uv).rgb * 2.0 - 1.0, normal_amount);
 		vec3 dx = dFdx(vertex), dy = dFdy(vertex);
 		vec2 du = dFdx(uv), dv = dFdy(uv);
 		float det = du.x * dv.y - du.y * dv.x;
@@ -449,18 +562,29 @@ void shade(out vec3 albedo, out float alpha, out vec3 emission, out float rough,
 	vec3 wn = normalize((inv_view * vec4(n, 0.0)).xyz);
 	float cf = cloud_factor(wpos.xz);
 	albedo = c * cf;
-	float occlusion = mix(0.35, 1.0, orm.r);
-	emission = albedo * hemi(wn) * occlusion;
-	// 0.4.0's fill and rim on creatures keep them readable against foliage.
-	if (kind == 1 || kind == 2) {
-		float rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0);
-		emission += amb_sky * rim * (0.5 + 0.5 * wn.y) * orm.g * (kind == 1 ? 0.35 : 0.2);
-		emission += albedo * amb_ground * (kind == 1 ? 0.45 : 0.25) * max(0.0, -dot(wn, normalize(fill_dir + vec3(0.0, 0.2, 0.0))) + 0.3);
+	if (kind == 2) {
+		// Match 0.3.1 person_surface.gdshaderinc.
+		emission = albedo * hemi(wn);
+		rough = 0.82;
+		spec = 0.25;
+		metal = 0.0;
+	} else {
+		float occlusion = is_world_surface ? 1.0 : mix(0.35, 1.0, orm.r);
+		vec3 ambient = hemi(wn);
+		if (is_interior && OUTPUT_IS_SRGB) {
+			ambient = sqrt(ambient);
+		}
+		emission = albedo * ambient * occlusion + glow * cf;
+		if (kind == 1) {
+			float rim = pow(1.0 - clamp(dot(n, view_dir), 0.0, 1.0), 3.0);
+			emission += amb_sky * rim * (0.5 + 0.5 * wn.y) * orm.g * 0.35;
+			vec3 fdir = normalize(fill_dir + vec3(0.0, 0.2, 0.0));
+			emission += albedo * amb_ground * 0.28 * max(0.0, dot(wn, fdir) + 0.3);
+		}
 	}
-	rough = layer == 4 ? 0.46 : max(0.2, orm.g);
-	metal = orm.b;
-	if (leaf) {
+	if (green_leaf) {
 		rough = 0.86;
 		metal = 0.0;
+		spec = 0.22;
 	}
 }

@@ -3,15 +3,16 @@
 //! GDScript host (godot/scripts/host.gd) reads the record through `ParkHost`
 //! and draws it with Godot's RenderingServer, lights and shadows.
 //!
-//! Zig still decides what is drawn: culling, level of detail, instances,
-//! bone matrices and the terrain mesh. Godot only draws. Zig's own shadow
-//! pass is not recorded: Godot's sun casts shadows from the same instances,
-//! plus the offscreen casters Zig keeps for its shadow map.
+//! Zig still decides what is drawn: culling, 0.3.1 LOD policy, instances,
+//! distant tree billboards, bone matrices and chunked terrain meshes. Godot
+//! only draws. Zig's own shadow pass is not recorded: Godot's sun casts
+//! shadows from the same instances, plus the offscreen casters Zig keeps.
 const std = @import("std");
 const park = @import("park");
 const sdl = @import("sdl");
 const device_api = @import("../presentation/rendering/gpu.zig");
 const gpu = @import("../presentation/rendering/model_gpu.zig");
+const policy = @import("policy.zig");
 const Patch = device_api.Patch;
 const Camera = device_api.Camera;
 const Vertex = device_api.Vertex;
@@ -31,11 +32,18 @@ pub const Draw = extern struct {
     albedo: u32,
     normal: u32,
     orm: u32,
-    flags: u32, // bit 0 clamp, bit 1 glass, bit 2 shadow only, bits 8.. Finish
+    /// bit 0 clamp, bit 1 glass, bit 2 shadow only, bit 3 no shadow,
+    /// bit 4 cutout, bit 5 has non-placeholder albedo,
+    /// bits 8..9 Finish, bits 10..11 world_mode.
+    flags: u32,
 };
 pub const flag_clamp = 1;
 pub const flag_glass = 2;
 pub const flag_shadow_only = 4;
+pub const flag_no_shadow = 8;
+pub const flag_cutout = 16;
+pub const flag_has_albedo = 32;
+pub const world_mode_shift = 10;
 
 pub const Mesh = struct {
     vertices: []types.Vertex,
@@ -47,6 +55,28 @@ pub const Image = struct {
     pixels: []u8,
 };
 
+pub const TerrainChunk = struct {
+    layer: u8, // 0 = terrain, 1 = cover, 2 = water
+    unbounded: u8, // 1 if triangle XZ span > 96.0 m
+    vertices: std.ArrayList(Vertex) = .empty,
+
+    fn deinit(self: *TerrainChunk) void {
+        self.vertices.deinit(alloc);
+    }
+};
+
+pub const PolicyContext = struct {
+    active: bool = false, // true outdoors (!at_title and eye[1] > -60.0)
+    quality: u8 = 1,
+    shadow: u8 = 1,
+    view_range: u8 = 1,
+    walking: bool = false,
+    fov_deg: f32 = 60.0,
+    viewport_h: f32 = 720.0,
+    night: f32 = 0.0,
+    deep_night: f32 = 0.0,
+};
+
 /// Everything the scene handed the device. Uploads accumulate until the
 /// host takes them. The per-frame part is replaced on every `startFrame`.
 pub const Record = struct {
@@ -54,8 +84,10 @@ pub const Record = struct {
     new_meshes: std.ArrayList(u32) = .empty,
     released_meshes: std.ArrayList(u32) = .empty,
     textures: std.ArrayList(?Image) = .empty,
+    texture_sizes: std.ArrayList([2]u32) = .empty,
     new_textures: std.ArrayList(u32) = .empty,
     terrain: std.ArrayList(Vertex) = .empty,
+    terrain_chunks: std.ArrayList(TerrainChunk) = .empty,
     terrain_serial: u32 = 0,
     shore: ?Image = null,
     shore_serial: u32 = 0,
@@ -72,15 +104,21 @@ pub const Record = struct {
     pasture_scale: f32 = 0,
     surfaces: std.AutoHashMapUnmanaged(usize, u32) = .empty,
     params: std.ArrayList([8]f32) = .empty,
+    group_meta: std.AutoHashMapUnmanaged(u32, policy.GroupMeta) = .empty,
 
     // This frame.
     camera: Camera = undefined,
     light: sun.Light = undefined,
+    policy_ctx: PolicyContext = .{},
     seconds: f32 = 0,
     has_models: bool = false,
     draws: std.ArrayList(Draw) = .empty,
+    instances_out: std.ArrayList(gpu.Instance) = .empty,
     instances: []const gpu.Instance = &.{},
     bones: []const palette.Joint = &.{},
+    far_trees: std.ArrayList(policy.FarTree) = .empty,
+    kind_counts: policy.KindCounters = .{},
+    kind_json: std.ArrayList(u8) = .empty,
     ground: std.ArrayList([2]u32) = .empty,
     cover_start: u32 = 0,
     water_start: u32 = 0,
@@ -90,6 +128,10 @@ pub const Record = struct {
     render_scale: f32 = 1,
     msaa: u32 = 0,
     glow: bool = false,
+
+    // Reusable per-group sorting buckets: [lod][no_shadow][is_cab].
+    buckets: [3][2][2]std.ArrayList(gpu.Instance) = @splat(@splat(@splat(.empty))),
+    off_buckets: [2]std.ArrayList(gpu.Instance) = @splat(.empty),
 
     /// By content, not address: the library rebuilds its groups when a
     /// park opens, and a freed surface's address can return for another.
@@ -104,6 +146,28 @@ pub const Record = struct {
         self.params.append(alloc, raw.*) catch return 0;
         self.surfaces.put(alloc, key, id) catch {};
         return id;
+    }
+
+    pub fn setGroupMeta(self: *Record, group_ptr: *const gpu.Group, meta: policy.GroupMeta) void {
+        const buf = group_ptr.vertices.gpu orelse return;
+        const id = idOf(buf);
+        if (id == 0) return;
+        self.group_meta.put(alloc, id, meta) catch {};
+    }
+
+    fn getGroupMeta(self: *const Record, mesh_id: u32) policy.GroupMeta {
+        return self.group_meta.get(mesh_id) orelse .{};
+    }
+
+    fn hasRealAlbedo(self: *const Record, albedo_id: u32) bool {
+        if (albedo_id == 0 or albedo_id > self.texture_sizes.items.len) return false;
+        const sz = self.texture_sizes.items[albedo_id - 1];
+        return !(sz[0] <= 1 and sz[1] <= 1);
+    }
+
+    fn clearTerrainChunks(self: *Record) void {
+        for (self.terrain_chunks.items) |*chunk| chunk.deinit();
+        self.terrain_chunks.clearRetainingCapacity();
     }
 };
 pub var frame: Record = .{};
@@ -130,6 +194,7 @@ pub fn releaseMesh(value: *sdl.SDL_GPUBuffer) void {
         alloc.free(m.indices);
     }
     frame.meshes.items[id - 1] = null;
+    _ = frame.group_meta.remove(id);
     frame.released_meshes.append(alloc, id) catch {};
 }
 
@@ -148,8 +213,11 @@ pub fn releaseForShutdown() void {
         if (slot) |img| alloc.free(img.pixels);
     }
     frame.textures.deinit(alloc);
+    frame.texture_sizes.deinit(alloc);
     frame.new_textures.deinit(alloc);
     frame.terrain.deinit(alloc);
+    frame.clearTerrainChunks();
+    frame.terrain_chunks.deinit(alloc);
     if (frame.shore) |old| alloc.free(old.pixels);
     if (frame.land_paint) |old| alloc.free(old.pixels);
     if (frame.atlas_pixels.len > 0) alloc.free(frame.atlas_pixels);
@@ -157,9 +225,19 @@ pub fn releaseForShutdown() void {
     if (frame.pasture) |old| alloc.free(old.pixels);
     frame.surfaces.deinit(alloc);
     frame.params.deinit(alloc);
+    frame.group_meta.deinit(alloc);
     frame.draws.deinit(alloc);
+    frame.instances_out.deinit(alloc);
+    frame.far_trees.deinit(alloc);
+    frame.kind_json.deinit(alloc);
     frame.ground.deinit(alloc);
     frame.overlay.deinit(alloc);
+    for (&frame.buckets) |*by_shadow| {
+        for (by_shadow) |*by_cab| {
+            for (by_cab) |*list| list.deinit(alloc);
+        }
+    }
+    for (&frame.off_buckets) |*list| list.deinit(alloc);
     frame = .{};
 }
 
@@ -185,6 +263,7 @@ pub fn texture(b: *gpu.Batch, w: u32, h: u32, pixels: []const u8) !*gpu.Texture 
     const copy = try alloc.dupe(u8, pixels);
     errdefer alloc.free(copy);
     try frame.textures.append(alloc, .{ .width = w, .height = h, .pixels = copy });
+    try frame.texture_sizes.append(alloc, .{ w, h });
     const id = frame.textures.items.len;
     try frame.new_textures.append(alloc, @intCast(id));
     const image = handle(gpu.Texture, id);
@@ -245,42 +324,379 @@ pub fn uploadAtlas() !void {
     frame.land_paint = .{ .width = tile.side, .height = tile.side, .pixels = land };
 }
 
-fn record(b: *gpu.Batch) void {
-    for (b.groups.items) |g| for (&g.ranges, 0..) |*range, lod| {
-        const mesh = idOf(g.vertices.gpu.?);
-        const extra: u32 = if (lod == 0) @intCast(g.offscreen.items.len) else 0;
-        const visible: u32 = @intCast(range.placements.items.len);
-        for (g.surfaces) |*surface| {
-            const tex = surface.textures;
-            var flags: u32 = @intFromBool(tex[0].sampler.clamp);
-            if (surface.params.finish == .glass) flags |= flag_glass;
-            flags |= @as(u32, @backingInt(surface.params.finish)) << 8;
-            const base: Draw = .{
-                .mesh = mesh,
-                .first = surface.first[lod],
-                .count = surface.count[lod],
-                .start = range.start,
-                .instances = visible,
-                .surface = frame.surfaceId(&surface.params, .{ idOf(tex[0].texture.?), idOf(tex[1].texture.?), idOf(tex[2].texture.?) }),
-                .albedo = idOf(tex[0].texture.?),
-                .normal = idOf(tex[1].texture.?),
-                .orm = idOf(tex[2].texture.?),
-                .flags = flags,
-            };
-            if (visible > 0) {
-                frame.draws.append(alloc, base) catch return;
-                b.countDraw(base.count, visible);
-            }
-            // Casters outside the view still shade what is in it.
-            if (extra > 0 and surface.params.finish != .glass) {
-                var shade = base;
-                shade.start = range.start - extra;
-                shade.instances = extra;
-                shade.flags |= flag_shadow_only;
-                frame.draws.append(alloc, shade) catch return;
+fn instanceDist(inst: gpu.Instance, eye: [3]f32) f32 {
+    const dx = inst.world[12] - eye[0];
+    const dy = inst.world[13] - eye[1];
+    const dz = inst.world[14] - eye[2];
+    return @sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+fn instanceScale(inst: gpu.Instance) f32 {
+    const w = inst.world;
+    const s0 = @sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+    const s1 = @sqrt(w[4] * w[4] + w[5] * w[5] + w[6] * w[6]);
+    const s2 = @sqrt(w[8] * w[8] + w[9] * w[9] + w[10] * w[10]);
+    return @max(s0, @max(s1, s2));
+}
+
+fn pickLod(g: *const gpu.Group, requested: u2) u2 {
+    if (requested == 2) {
+        if (g.triangles[2] != 0) return 2;
+        if (g.triangles[1] != 0) return 1;
+        return 0;
+    }
+    if (requested == 1) {
+        if (g.triangles[1] != 0) return 1;
+        return 0;
+    }
+    return 0;
+}
+
+fn appendSurfaceDraws(
+    b: *gpu.Batch,
+    g: *const gpu.Group,
+    mesh: u32,
+    meta: policy.GroupMeta,
+    lod: u2,
+    start: u32,
+    count: u32,
+    no_shadow: bool,
+    shadow_only: bool,
+    is_cab: bool,
+) void {
+    if (count == 0) return;
+    const world_bits: u32 = @as(u32, meta.world_mode & 3) << world_mode_shift;
+    const report_kind = policy.roleToReportKind(meta.role);
+    for (g.surfaces) |*surface| {
+        const tri_indices = surface.count[lod];
+        if (tri_indices == 0) continue;
+        const is_glass = surface.params.finish == .glass;
+        if (shadow_only and is_glass) continue;
+        const tex = surface.textures;
+        const albedo_id = idOf(tex[0].texture.?);
+        const normal_id = idOf(tex[1].texture.?);
+        const orm_id = idOf(tex[2].texture.?);
+        var flags: u32 = @intFromBool(tex[0].sampler.clamp);
+        if (is_glass) flags |= flag_glass;
+        if (shadow_only) flags |= flag_shadow_only;
+        if (no_shadow or is_glass) flags |= flag_no_shadow;
+        if (surface.params.cutoff > 0.0 or is_cab) flags |= flag_cutout;
+        if (frame.hasRealAlbedo(albedo_id)) flags |= flag_has_albedo;
+        flags |= @as(u32, @backingInt(surface.params.finish)) << 8;
+        flags |= world_bits;
+        const draw_item: Draw = .{
+            .mesh = mesh,
+            .first = surface.first[lod],
+            .count = tri_indices,
+            .start = start,
+            .instances = count,
+            .surface = frame.surfaceId(&surface.params, .{ albedo_id, normal_id, orm_id }),
+            .albedo = albedo_id,
+            .normal = normal_id,
+            .orm = orm_id,
+            .flags = flags,
+        };
+        frame.draws.append(alloc, draw_item) catch return;
+        const tris: u64 = tri_indices / 3;
+        if (shadow_only) {
+            frame.kind_counts.add(.shadow_only, count, tris);
+        } else {
+            b.countDraw(tri_indices, count);
+            if (is_glass) {
+                frame.kind_counts.add(.glass, count, tris);
+            } else {
+                frame.kind_counts.add(report_kind, count, tris);
             }
         }
+    }
+}
+
+fn record(b: *gpu.Batch) void {
+    const ctx = frame.policy_ctx;
+    const eye = frame.camera.eye;
+    const vd = policy.viewDistance(ctx.view_range);
+    const out_r = 0.9 * vd;
+    const tree_lod = policy.treeLodDist(vd);
+    const lod_px = policy.lodPixels(ctx.quality);
+    const shadow_max = policy.shadowMax(ctx.shadow, ctx.walking);
+    const near_r = policy.nearR(ctx.quality, ctx.fov_deg);
+    const mid_r = @max(near_r, shadow_max);
+    const fence_full = policy.fenceFullR(ctx.quality);
+    const fence_shadow = policy.fenceShadowReach(ctx.shadow);
+    const shadows_on = ctx.shadow > 0;
+
+    frame.instances_out.clearRetainingCapacity();
+    frame.far_trees.clearRetainingCapacity();
+    b.calls = 0;
+    b.submitted_triangles = 0;
+
+    for (b.groups.items) |g| {
+        const gpu_buf = g.vertices.gpu orelse continue;
+        const mesh = idOf(gpu_buf);
+        const meta = frame.getGroupMeta(mesh);
+
+        for (&frame.buckets) |*by_shadow| {
+            for (by_shadow) |*by_cab| {
+                for (by_cab) |*list| list.clearRetainingCapacity();
+            }
+        }
+        frame.off_buckets[0].clearRetainingCapacity();
+        frame.off_buckets[1].clearRetainingCapacity();
+
+        for (&g.ranges, 0..) |*range, orig_lod_usize| {
+            const orig_lod: u2 = @intCast(orig_lod_usize);
+            for (range.placements.items) |inst| {
+                var target_lod: u2 = orig_lod;
+                var no_shadow: bool = !shadows_on or inst.kind == .contact or inst.kind == .fish;
+                if (ctx.active) {
+                    const dist = instanceDist(inst, eye);
+                    const scale = instanceScale(inst);
+                    const eff_dist = @max(0.0, dist - meta.extent * scale);
+                    switch (meta.role) {
+                        .tree => {
+                            if (meta.tree_index) |tidx| {
+                                if (eff_dist > vd) continue;
+                                if (dist > tree_lod and inst.look[1] < 0.99) {
+                                    const giant_flag: u8 = if (tidx >= policy.merged_tree_kinds) 1 else 0;
+                                    const browsed_flag: u8 = if (inst.look[0] > 0.01) 2 else 0;
+                                    const height_m: f32 = if (inst.look[2] > 1.0e-4) 1.0 / inst.look[2] else meta.extent * scale;
+                                    frame.far_trees.append(alloc, .{
+                                        .world = inst.world,
+                                        .tree_index = tidx,
+                                        .variant_flags = giant_flag | browsed_flag,
+                                        .sway_phase = std.math.atan2(inst.gait[0], inst.gait[1]),
+                                        .height_m = height_m,
+                                        .tint = inst.tint[0..3].*,
+                                        .alpha = std.math.clamp(1.0 - inst.look[3], 0.0, 1.0),
+                                    }) catch {};
+                                    continue;
+                                }
+                            } else if (eff_dist > vd) {
+                                continue;
+                            }
+                            if (eff_dist > shadow_max) no_shadow = true;
+                        },
+                        .building => {
+                            if (eff_dist > out_r) continue;
+                            if (eff_dist < near_r) {
+                                target_lod = pickLod(g, 0);
+                            } else if (eff_dist < mid_r) {
+                                target_lod = pickLod(g, 1);
+                            } else {
+                                target_lod = pickLod(g, 2);
+                                no_shadow = true;
+                            }
+                            if (eff_dist > shadow_max) no_shadow = true;
+                        },
+                        .fence => {
+                            if (eff_dist > vd) continue;
+                            if (eff_dist >= fence_full) target_lod = pickLod(g, @max(orig_lod, 1));
+                            if (eff_dist > fence_shadow) no_shadow = true;
+                        },
+                        .creature => {
+                            if (eff_dist > out_r) continue;
+                            if (meta.far_error_m > 0 and policy.projectedErrorPx(meta.far_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
+                                target_lod = pickLod(g, 2);
+                            } else if (meta.scenery_error_m > 0 and policy.projectedErrorPx(meta.scenery_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
+                                target_lod = pickLod(g, @max(orig_lod, 1));
+                            }
+                            if (eff_dist > shadow_max) no_shadow = true;
+                        },
+                        .person => {
+                            if (eff_dist > out_r) continue;
+                            if (meta.scenery_error_m > 0 and policy.projectedErrorPx(meta.scenery_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
+                                target_lod = pickLod(g, @max(orig_lod, 1));
+                            }
+                            if (eff_dist > shadow_max) no_shadow = true;
+                        },
+                        .scenery => {
+                            if (eff_dist > vd) continue;
+                            if (meta.far_error_m > 0 and policy.projectedErrorPx(meta.far_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
+                                target_lod = pickLod(g, 2);
+                            } else if (meta.scenery_error_m > 0 and policy.projectedErrorPx(meta.scenery_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
+                                target_lod = pickLod(g, @max(orig_lod, 1));
+                            }
+                            if (eff_dist > shadow_max) no_shadow = true;
+                        },
+                        else => {
+                            if (meta.world_mode != 3 and eff_dist > shadow_max) no_shadow = true;
+                        },
+                    }
+                } else {
+                    if (meta.world_mode == 3) no_shadow = !shadows_on or inst.kind == .contact;
+                }
+                const cab_idx: usize = @intFromBool(inst.kind == .cab);
+                frame.buckets[target_lod][@intFromBool(no_shadow)][cab_idx].append(alloc, inst) catch return;
+            }
+        }
+
+        if (shadows_on) {
+            for (g.offscreen.items) |inst| {
+                var off_lod: u2 = 0;
+                if (ctx.active) {
+                    const dist = instanceDist(inst, eye);
+                    const scale = instanceScale(inst);
+                    const eff_dist = @max(0.0, dist - meta.extent * scale);
+                    const limit = if (meta.role == .fence) fence_shadow else shadow_max;
+                    if (eff_dist > limit) continue;
+                    if (eff_dist > near_r) off_lod = pickLod(g, 1);
+                }
+                frame.off_buckets[off_lod].append(alloc, inst) catch return;
+            }
+        }
+
+        for (0..3) |lod_usize| {
+            const lod: u2 = @intCast(lod_usize);
+            for (0..2) |no_sh_idx| {
+                for (0..2) |cab_idx| {
+                    const list = &frame.buckets[lod_usize][no_sh_idx][cab_idx];
+                    if (list.items.len == 0) continue;
+                    const start: u32 = @intCast(frame.instances_out.items.len);
+                    frame.instances_out.appendSlice(alloc, list.items) catch return;
+                    appendSurfaceDraws(
+                        b,
+                        g,
+                        mesh,
+                        meta,
+                        lod,
+                        start,
+                        @intCast(list.items.len),
+                        no_sh_idx != 0,
+                        false,
+                        cab_idx != 0,
+                    );
+                }
+            }
+        }
+
+        for (0..2) |lod_usize| {
+            const list = &frame.off_buckets[lod_usize];
+            if (list.items.len == 0) continue;
+            const start: u32 = @intCast(frame.instances_out.items.len);
+            frame.instances_out.appendSlice(alloc, list.items) catch return;
+            appendSurfaceDraws(
+                b,
+                g,
+                mesh,
+                meta,
+                @intCast(lod_usize),
+                start,
+                @intCast(list.items.len),
+                false,
+                true,
+                false,
+            );
+        }
+    }
+
+    if (frame.far_trees.items.len > 0) {
+        const count: u32 = @intCast(frame.far_trees.items.len);
+        frame.kind_counts.add(.tree_far, count, 2);
+    }
+    frame.instances = frame.instances_out.items;
+}
+
+fn fixWindingRange(verts: []Vertex, start: u32, end: u32) void {
+    const a: usize = @min(@as(usize, start), verts.len);
+    const b: usize = @min(@as(usize, end), verts.len);
+    var i: usize = a;
+    while (i + 2 < b) : (i += 3) {
+        const v0 = verts[i];
+        const v1 = verts[i + 1];
+        const v2 = verts[i + 2];
+        const n = v0.normal;
+        const n2 = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+        if (n2 < 1.0e-8) continue;
+        const e1x = v1.pos[0] - v0.pos[0];
+        const e1y = v1.pos[1] - v0.pos[1];
+        const e1z = v1.pos[2] - v0.pos[2];
+        const e2x = v2.pos[0] - v0.pos[0];
+        const e2y = v2.pos[1] - v0.pos[1];
+        const e2z = v2.pos[2] - v0.pos[2];
+        const cx = e1y * e2z - e1z * e2y;
+        const cy = e1z * e2x - e1x * e2z;
+        const cz = e1x * e2y - e1y * e2x;
+        // Convert SDL CCW (dot > 0) to Godot CW (dot < 0).
+        if (cx * n[0] + cy * n[1] + cz * n[2] > 0.0) {
+            verts[i + 1] = v2;
+            verts[i + 2] = v1;
+        }
+    }
+}
+
+const ChunkKey = struct {
+    layer: u8,
+    unbounded: u8,
+    cx: i32,
+    cz: i32,
+};
+
+fn chunkKeyLess(_: void, a: ChunkKey, b: ChunkKey) bool {
+    if (a.layer != b.layer) return a.layer < b.layer;
+    if (a.unbounded != b.unbounded) return a.unbounded < b.unbounded;
+    if (a.cx != b.cx) return a.cx < b.cx;
+    return a.cz < b.cz;
+}
+
+fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32) !void {
+    frame.clearTerrainChunks();
+    const total: u32 = @intCast(verts.len);
+    const layers = [_]struct { layer: u8, start: u32, end: u32 }{
+        .{ .layer = 0, .start = 0, .end = @min(cover_start, total) },
+        .{ .layer = 1, .start = @min(cover_start, total), .end = @min(water_start, total) },
+        .{ .layer = 2, .start = @min(water_start, total), .end = total },
     };
+
+    var map: std.AutoHashMapUnmanaged(ChunkKey, usize) = .empty;
+    defer map.deinit(alloc);
+    var keys: std.ArrayList(ChunkKey) = .empty;
+    defer keys.deinit(alloc);
+    var lists: std.ArrayList(TerrainChunk) = .empty;
+    errdefer {
+        for (lists.items) |*c| c.deinit();
+        lists.deinit(alloc);
+    }
+
+    for (layers) |range| {
+        var i: usize = range.start;
+        while (i + 2 < range.end) : (i += 3) {
+            const v0 = verts[i];
+            const v1 = verts[i + 1];
+            const v2 = verts[i + 2];
+            const min_x = @min(v0.pos[0], @min(v1.pos[0], v2.pos[0]));
+            const max_x = @max(v0.pos[0], @max(v1.pos[0], v2.pos[0]));
+            const min_z = @min(v0.pos[2], @min(v1.pos[2], v2.pos[2]));
+            const max_z = @max(v0.pos[2], @max(v1.pos[2], v2.pos[2]));
+            const span = @max(max_x - min_x, max_z - min_z);
+            const key: ChunkKey = if (span > policy.UNBOUNDED_SPAN)
+                .{ .layer = range.layer, .unbounded = 1, .cx = 0, .cz = 0 }
+            else blk: {
+                const mid_x = (v0.pos[0] + v1.pos[0] + v2.pos[0]) / 3.0;
+                const mid_z = (v0.pos[2] + v1.pos[2] + v2.pos[2]) / 3.0;
+                break :blk .{
+                    .layer = range.layer,
+                    .unbounded = 0,
+                    .cx = @intFromFloat(@floor(mid_x / policy.CHUNK_SIZE)),
+                    .cz = @intFromFloat(@floor(mid_z / policy.CHUNK_SIZE)),
+                };
+            };
+            const got = try map.getOrPut(alloc, key);
+            if (!got.found_existing) {
+                got.value_ptr.* = lists.items.len;
+                try lists.append(alloc, .{ .layer = key.layer, .unbounded = key.unbounded });
+                try keys.append(alloc, key);
+            }
+            try lists.items[got.value_ptr.*].vertices.appendSlice(alloc, &.{ v0, v1, v2 });
+        }
+    }
+
+    std.mem.sort(ChunkKey, keys.items, {}, chunkKeyLess);
+    try frame.terrain_chunks.ensureTotalCapacity(alloc, keys.items.len);
+    for (keys.items) |k| {
+        const idx = map.get(k).?;
+        frame.terrain_chunks.appendAssumeCapacity(lists.items[idx]);
+    }
+    lists.deinit(alloc);
 }
 
 pub const Renderer = struct {
@@ -329,16 +745,22 @@ pub const Renderer = struct {
         self.pasture.invalidate();
     }
     pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, cover_start: u32, water_start: u32) !void {
-        const patches = try Patch.scan(vertices, cover_start, water_start);
-        errdefer std.heap.page_allocator.free(patches);
         frame.terrain.clearRetainingCapacity();
         try frame.terrain.appendSlice(alloc, vertices);
+        const total: u32 = @intCast(frame.terrain.items.len);
+        // Normalize SDL CCW triangles (mesh.zig) to Godot CW on terrain and water.
+        // Leave cover [cover_start..water_start] untouched.
+        fixWindingRange(frame.terrain.items, 0, cover_start);
+        fixWindingRange(frame.terrain.items, water_start, total);
+        const patches = try Patch.scan(frame.terrain.items, cover_start, water_start);
+        errdefer std.heap.page_allocator.free(patches);
+        try buildTerrainChunks(frame.terrain.items, cover_start, water_start);
         frame.terrain_serial +%= 1;
         std.heap.page_allocator.free(self.patches);
         self.patches = patches;
         self.cover_start = cover_start;
         self.water_start = water_start;
-        self.total = @intCast(vertices.len);
+        self.total = total;
         frame.cover_start = cover_start;
         frame.water_start = water_start;
         frame.total = self.total;
@@ -367,6 +789,9 @@ pub const Renderer = struct {
         frame.camera = camera;
         frame.draws.clearRetainingCapacity();
         frame.ground.clearRetainingCapacity();
+        frame.instances_out.clearRetainingCapacity();
+        frame.far_trees.clearRetainingCapacity();
+        frame.kind_counts.reset();
         frame.instances = &.{};
         frame.bones = &.{};
         frame.has_models = false;
@@ -379,13 +804,13 @@ pub const Renderer = struct {
             frame.light = b.light;
             frame.seconds = b.seconds;
             frame.has_models = true;
-            frame.instances = b.visible.items;
             frame.bones = b.bones.items;
             record(b);
         }
-        // Godot culls the ground by patch itself. Record the same ranges
+        // Godot culls the ground by chunk itself. Record the same ranges
         // the browser draws so the count by kind stays comparable.
         self.ground(0, self.cover_start);
+        if (self.cover_start > 0) frame.kind_counts.add(.terrain, 1, self.cover_start / 3);
         if (camera.graphics[1] > 0) {
             var view = @import("../presentation/rendering/bounds.zig").View.from(camera);
             view.fog_end = 24 + 24 * camera.graphics[1];
@@ -397,13 +822,21 @@ pub const Renderer = struct {
                     count += patch.count;
                 } else if (count != 0) {
                     self.ground(first, count);
+                    frame.kind_counts.add(.cover, 1, count / 3);
                     count = 0;
                 }
             }
-            if (count != 0) self.ground(first, count);
+            if (count != 0) {
+                self.ground(first, count);
+                frame.kind_counts.add(.cover, 1, count / 3);
+            }
         }
         if (self.models) |b| self.stats.addModels(b);
-        if (self.total > self.water_start) self.ground(self.water_start, self.total - self.water_start);
+        if (self.total > self.water_start) {
+            const wc = self.total - self.water_start;
+            self.ground(self.water_start, wc);
+            frame.kind_counts.add(.water, 1, wc / 3);
+        }
         frame.cover_start = self.cover_start;
         frame.water_start = self.water_start;
         frame.total = self.total;

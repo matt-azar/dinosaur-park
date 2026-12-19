@@ -13,8 +13,8 @@ void fragment() {
 		} else {
 			fade = 1.0 - smoothstep(0.0, 1.0, length(UV));
 		}
-		ALBEDO = vec3(0.0);
-		EMISSION = vec3(0.0);
+		ALBEDO = to_output(vec3(0.042, 0.055, 0.074));
+		EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0)) * 0.25;
 		ALPHA = paint.a * fade * 0.8;
 	} else {
 		vec3 albedo;
@@ -22,8 +22,9 @@ void fragment() {
 		vec3 emission;
 		float rough;
 		float metal;
+		float spec;
 		vec3 n;
-		shade(albedo, alpha, emission, rough, metal, n, UV, VIEW, INV_VIEW_MATRIX, VIEW_MATRIX, NORMAL, VERTEX);
+		shade(albedo, alpha, emission, rough, metal, spec, n, UV, VIEW, INV_VIEW_MATRIX, VIEW_MATRIX, NORMAL, VERTEX);
 		float fresnel = pow(1.0 - min(1.0, abs(dot(n, VIEW))), 3.0);
 		vec3 wn = normalize((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		vec3 r = reflect(-(INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz, wn);

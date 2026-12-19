@@ -3,6 +3,7 @@
 #   G2a:       Input diff parity (zig build test-inputdiff vs Godot host)
 #   G2b:       SDL vs Godot deterministic session checkpoint hashes
 #   Flow check: Interactive title, new park, play, save, Continue, quit
+#   M3 check:  kind_report, far trees, lights, chunked terrain, rooms, office CRT
 #
 # Never exports or overrides XDG_CONFIG_HOME outside game/Godot subprocesses.
 set -euo pipefail
@@ -22,6 +23,7 @@ Options:
   --g2a-only    Run only G2a (inputdiff parity)
   --g2b-only    Run only G2b (SDL vs Godot session checkpoint hashes)
   --flow-only   Run only the interactive flow check
+  --m3-only     Run only the M3 check (kind_report, far trees, lights, rooms)
   -h, --help    Show this help
 HELP
 }
@@ -30,6 +32,7 @@ skip_build=0
 g2a_only=0
 g2b_only=0
 flow_only=0
+m3_only=0
 
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -37,6 +40,7 @@ while [[ $# -gt 0 ]]; do
 		--g2a-only) g2a_only=1; shift ;;
 		--g2b-only) g2b_only=1; shift ;;
 		--flow-only) flow_only=1; shift ;;
+		--m3-only) m3_only=1; shift ;;
 		-h|--help) usage; exit 0 ;;
 		*) echo "tests/godot_host.sh: unknown option: $1" >&2; exit 2 ;;
 	esac
@@ -45,10 +49,12 @@ done
 run_g2a=1
 run_g2b=1
 run_flow=1
-if [[ $g2a_only -eq 1 || $g2b_only -eq 1 || $flow_only -eq 1 ]]; then
+run_m3=1
+if [[ $g2a_only -eq 1 || $g2b_only -eq 1 || $flow_only -eq 1 || $m3_only -eq 1 ]]; then
 	run_g2a=$g2a_only
 	run_g2b=$g2b_only
 	run_flow=$flow_only
+	run_m3=$m3_only
 fi
 
 CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
@@ -61,7 +67,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-godot-host.XXXXXX")"
 trap 'rm -rf -- "$WORK"' EXIT
 mkdir -p "$WORK/tmp" "$WORK/home" "$WORK/config" "$WORK/data" \
 	"$WORK/sdl-check-profile" "$WORK/sdl-window-profile" \
-	"$WORK/godot-profile" "$WORK/flow-profile"
+	"$WORK/godot-profile" "$WORK/flow-profile" "$WORK/m3-profile"
 
 if ! command -v godot >/dev/null 2>&1; then
 	echo "tests/godot_host.sh: godot not found on PATH" >&2
@@ -85,7 +91,7 @@ if [[ $skip_build -eq 0 ]]; then
 	echo "==> Building Godot host library (zig build godot)"
 	zig build godot
 
-	if [[ $run_g2b -eq 1 || $run_flow -eq 1 ]]; then
+	if [[ $run_g2b -eq 1 || $run_flow -eq 1 || $run_m3 -eq 1 ]]; then
 		need_cli=0
 		if [[ ! -x "$W/bin/park" ]]; then
 			need_cli=1
@@ -106,7 +112,7 @@ if [[ $skip_build -eq 0 ]]; then
 			PARK_EXE="$W/bin/park" "$root/tools/models.sh" "$MODELS"
 		fi
 	fi
-elif [[ $run_g2b -eq 1 || $run_flow -eq 1 ]]; then
+elif [[ $run_g2b -eq 1 || $run_flow -eq 1 || $run_m3 -eq 1 ]]; then
 	if [[ ! -s "$SAVE" ]]; then
 		echo "tests/godot_host.sh: missing $SAVE (omit --skip-build)" >&2
 		exit 1
@@ -242,4 +248,23 @@ if [[ $run_flow -eq 1 ]]; then
 	fi
 	assert_no_godot_errors "$WORK/flow.log" "FLOW_CHECK"
 	echo "FLOW_CHECK PASS (no errors or leaks)"
+fi
+
+if [[ $run_m3 -eq 1 ]]; then
+	echo "==> M3 check: kind_report, far trees, lights, chunked terrain, rooms, office CRT"
+	if ! command -v xvfb-run >/dev/null 2>&1; then
+		echo "M3_CHECK FAIL: xvfb-run not found on PATH" >&2
+		exit 1
+	fi
+	env "${godot_env[@]}" \
+		"$root/tools/godot.sh" --xvfb --no-build --mute \
+		--save "$SAVE" --models "$MODELS" \
+		--profile "$WORK/m3-profile" --m3-check 2>&1 | tee "$WORK/m3.log"
+
+	if ! grep -q "M3_CHECK PASS" "$WORK/m3.log"; then
+		echo "M3_CHECK FAIL: 'M3_CHECK PASS' not found in M3 log" >&2
+		exit 1
+	fi
+	assert_no_godot_errors "$WORK/m3.log" "M3_CHECK"
+	echo "M3_CHECK PASS (no errors or leaks)"
 fi

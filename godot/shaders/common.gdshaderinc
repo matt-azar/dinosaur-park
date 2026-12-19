@@ -23,12 +23,21 @@ global uniform float graze_world;
 global uniform sampler2D graze_tex;
 global uniform sampler2D browse_tex;
 
+// Pasture state at a place on the ground: r = eaten (0 untouched, 1 bare),
+// g = cut (0 unmown, 1 mown).
+vec2 pasture_at(vec2 xz) {
+	if (graze_world <= 0.0) {
+		return vec2(0.0);
+	}
+	return textureLod(graze_tex, xz / graze_world, 0.0).rg;
+}
+
 // Grass left at a place on the ground, 0..1 (smooth across patches).
 float grass_left(vec2 xz) {
 	if (graze_world <= 0.0) {
 		return 1.0;
 	}
-	return textureLod(graze_tex, xz / graze_world, 0.0).r;
+	return 1.0 - textureLod(graze_tex, xz / graze_world, 0.0).r;
 }
 
 // The tree standing at `xz` (its root) as browsing has left it: x the leaves
@@ -92,6 +101,12 @@ vec3 srgb_to_lin(vec3 c) {
 // The same, cheaper: for texture colors, where the small error doesn't show.
 vec3 tex_to_lin(vec3 c) {
 	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
+}
+
+// In GL Compatibility OUTPUT_IS_SRGB is true even with Filmic tone mapping,
+// and textures/colors/attributes arrive unmodified. Convert only when linear.
+vec3 to_output(vec3 c) {
+	return OUTPUT_IS_SRGB ? c : srgb_to_lin(c);
 }
 
 // 1 in sunlight, less under a drifting cloud shadow.

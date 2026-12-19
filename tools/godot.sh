@@ -27,6 +27,11 @@ the cached Showcase park.
 
 Options:
   --showcase                            Open the cached Showcase save directly
+  --reserve                             Open a cached Nature Reserve save directly
+  --ground 040|031                      Ground shader style (sets DINOPARK_GROUND and --ground)
+  --rendercount                         Print kind_report() JSON and frame stats, then quit
+  --room ID                             Enter interior room ID (e.g. park_hq, restaurant)
+  --office                              Enter park_hq and sit at the office CRT computer
   --quality low|medium|high|ultra|0..3  Graphics preset
   --morning                             Fix light at 7:17 AM (0.08)
   --noon                                Fix light at 10:48 AM (0.30)
@@ -43,6 +48,7 @@ Options:
   --inputdiff FILE                      Run G2a inputdiff check and write TSV
   --session-check DIR                   Run G2b session checkpoint check in DIR
   --flow-check                          Run interactive title/play/save/Continue/quit check
+  --m3-check                            Run M3 checks (kind_report, far trees, lights, rooms)
   --no-build                            Skip building ParkHost and park CLI
   --rebuild                             Rebuild CLI, showcase, models.dp, and import
   --verbose                             Enable periodic diagnostic output
@@ -80,12 +86,15 @@ rebuild=0
 fixed_size=0
 mute=0
 use_showcase=0
+use_reserve=0
 has_save=0
 has_shots=0
 has_benchmark=0
 has_inputdiff=0
 has_session_check=0
 has_flow_check=0
+has_m3_check=0
+has_rendercount=0
 save=""
 models=""
 profile=""
@@ -114,6 +123,19 @@ while [ $# -gt 0 ]; do
 		--no-build|--no_build) no_build=1; shift ;;
 		--rebuild) rebuild=1; shift ;;
 		--showcase) use_showcase=1; shift ;;
+		--reserve) use_reserve=1; shift ;;
+		--ground)
+			need_arg "$@"
+			case "${2,,}" in
+				040|0) host_args+=(--ground 040); export DINOPARK_GROUND=040 ;;
+				031|1) host_args+=(--ground 031); export DINOPARK_GROUND=031 ;;
+				*) echo "tools/godot.sh: expected 040 or 031 for --ground, got: $2" >&2; exit 2 ;;
+			esac
+			shift 2 ;;
+		--rendercount) has_rendercount=1; host_args+=(--rendercount); shift ;;
+		--room)
+			need_arg "$@"; host_args+=(--room "$2"); shift 2 ;;
+		--office) host_args+=(--office); shift ;;
 		--fixed-size|--fixed_size) fixed_size=1; shift ;;
 		--mute) mute=1; host_args+=(--mute); shift ;;
 		--verbose) host_args+=(--verbose); shift ;;
@@ -144,6 +166,8 @@ while [ $# -gt 0 ]; do
 			need_arg "$@"; has_session_check=1; host_args+=(--session_check "$2"); shift 2 ;;
 		--flow-check|--flow_check)
 			has_flow_check=1; host_args+=(--flow_check); shift ;;
+		--m3-check|--m3_check)
+			has_m3_check=1; host_args+=(--m3_check); shift ;;
 		--size)
 			need_arg "$@"
 			if [[ "$2" =~ ^([0-9]+)x([0-9]+)$ ]]; then
@@ -163,10 +187,15 @@ done
 
 mkdir -p "$W"
 showcase_path="$W/showcase.save"
+reserve_path="$W/reserve.save"
 need_showcase=0
+need_reserve=0
 
 if [ $has_save -eq 0 ]; then
-	if [ $use_showcase -eq 1 ] || [ $has_shots -eq 1 ] || [ $has_benchmark -eq 1 ] || [ $has_session_check -eq 1 ]; then
+	if [ $use_reserve -eq 1 ]; then
+		save="$reserve_path"
+		need_reserve=1
+	elif [ $use_showcase -eq 1 ] || [ $has_shots -eq 1 ] || [ $has_benchmark -eq 1 ] || [ $has_session_check -eq 1 ] || [ $has_m3_check -eq 1 ] || [ $has_rendercount -eq 1 ]; then
 		save="$showcase_path"
 		need_showcase=1
 	elif [ $has_inputdiff -eq 1 ]; then
@@ -178,6 +207,8 @@ if [ $has_save -eq 0 ]; then
 	fi
 elif [ "$save" = "$showcase_path" ]; then
 	need_showcase=1
+elif [ "$save" = "$reserve_path" ]; then
+	need_reserve=1
 fi
 
 if [ $has_inputdiff -eq 1 ] && [ $mute -eq 0 ]; then
@@ -251,6 +282,23 @@ if [ $need_showcase -eq 1 ]; then
 		fi
 		echo "tools/godot.sh: generating Showcase save..." >&2
 		rm -f "$showcase_path" && (cd "$root" && "$W/bin/park" showcase --save "$showcase_path")
+	fi
+fi
+
+if [ $need_reserve -eq 1 ]; then
+	regen_reserve=0
+	if [ $rebuild -eq 1 ] || [ ! -s "$reserve_path" ]; then
+		regen_reserve=1
+	elif [ $no_build -eq 0 ] && [ -x "$W/bin/park" ] && [ "$W/bin/park" -nt "$reserve_path" ]; then
+		regen_reserve=1
+	fi
+	if [ $regen_reserve -eq 1 ]; then
+		if [ ! -x "$W/bin/park" ]; then
+			echo "tools/godot.sh: missing $W/bin/park to generate $reserve_path (omit --no-build)" >&2
+			exit 1
+		fi
+		echo "tools/godot.sh: generating Reserve save..." >&2
+		rm -f "$reserve_path" && (cd "$root" && "$W/bin/park" new 12345 256 --mode reserve --save "$reserve_path")
 	fi
 fi
 

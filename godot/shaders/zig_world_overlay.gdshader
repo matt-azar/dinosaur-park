@@ -78,7 +78,7 @@ void fragment() {
 	if (marker == -8.0) {
 		// Rain streak: unlit, red channel holds streak opacity.
 		ALBEDO = vec3(0.0);
-		EMISSION = srgb_to_lin(vec3(0.77, 0.87, 0.94));
+		EMISSION = to_output(vec3(0.77, 0.87, 0.94));
 		ALPHA = clamp(raw_color.r, 0.0, 1.0);
 	} else if (marker == -10.0) {
 		// Footprint or blood trail decal (park.vert:156-162, park.frag:112-115).
@@ -86,9 +86,9 @@ void fragment() {
 		if (opacity < 0.01) {
 			discard;
 		}
-		vec3 tint = wnrm.z > 1.5 ? vec3(0.42, 0.02, 0.02) : vec3(0.08, 0.06, 0.04);
+		vec3 tint = wnrm.z > 1.5 ? vec3(0.42, 0.02, 0.02) : vec3(0.042, 0.055, 0.074);
 		ALBEDO = vec3(0.0);
-		EMISSION = srgb_to_lin(tint);
+		EMISSION = to_output(tint);
 		ALPHA = clamp(opacity, 0.0, 1.0);
 	} else if (marker == -14.0) {
 		// Drifting dust puff (park.frag:97-109).
@@ -105,12 +105,12 @@ void fragment() {
 			discard;
 		}
 		vec3 dust = mix(vec3(143.0, 110.0, 78.0), vec3(216.0, 196.0, 154.0), smoothstep(0.31, 0.91, n + uv.y * 0.32)) / 255.0;
-		ALBEDO = srgb_to_lin(dust) * cloud_factor(wpos.xz);
+		ALBEDO = to_output(dust) * cloud_factor(wpos.xz);
 		EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0));
 		ALPHA = clamp(opacity, 0.0, 1.0);
 	} else {
 		vec3 n = dot(wnrm, wnrm) > 0.001 ? normalize(wnrm) : vec3(0.0, 1.0, 0.0);
-		vec3 c = srgb_to_lin(clamp(raw_color.rgb, vec3(0.0), vec3(1.6)));
+		vec3 c = to_output(clamp(raw_color.rgb, vec3(0.0), vec3(1.6)));
 		ALBEDO = c * cloud_factor(wpos.xz);
 		EMISSION = ALBEDO * hemi(n);
 		ALPHA = raw_color.a < 0.0 ? 1.0 : clamp(raw_color.a, 0.0, 1.0);

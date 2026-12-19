@@ -16,6 +16,11 @@ render_mode cull_disabled;
 // strokes, A stone faces. Data, not color: no source_color.
 uniform sampler2D land_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D shore_tex : filter_linear, repeat_disable;
+uniform sampler2DArray ground_tex : filter_linear_mipmap, repeat_enable;
+// 0 = 0.4.0 Living Paleoart procedural ground, 1 = 0.3.1 Tex.ground() layers.
+uniform int ground_style = 0;
+// 0 = Low, 1 = Medium, 2 = High/Ultra.
+uniform int ground_quality = 2;
 // Map cell in meters (Zig camera.details.z, map.cellSize()).
 uniform float cell_size = 2.0;
 // Simulation seconds (camera.details.x). Below 0: Godot's TIME instead.
@@ -31,6 +36,7 @@ varying vec3 cover;
 // Height above water, dryness, road verge code, unused.
 varying vec4 land;
 varying flat float kind;
+varying float worn;
 
 float clock_seconds(float t) {
 	return seconds >= 0.0 ? seconds : t;
@@ -43,17 +49,22 @@ void vertex() {
 	kind = -1.0;
 	cover = vec3(0.0);
 	land = vec4(0.0);
+	worn = 0.0;
 	if (color.a <= -16.0) {
 		// terrain.curveTag: route and meadow corner weights in one cell.
 		kind = -color.a;
 		uint data = uint(color.r);
 		cover = vec3(float(data & 31u), float((data >> 5u) & 63u), float((data >> 11u) & 63u)) / vec3(31.0, 63.0, 63.0);
 		land = vec4(color.b, float(data >> 17u) / 127.0, 0.0, 0.0);
+		worn = pasture_at(VERTEX.xz).r;
 	} else if (color.a >= 2.0) {
 		uint data = uint(color.a) - 2u;
 		uint type = data & 7u;
 		data >>= 3u;
 		kind = float(type);
+		if (type == 0u || type == 3u) {
+			worn = pasture_at(VERTEX.xz).r;
+		}
 		if (type == 1u || type == 2u || type == 5u || type == 6u) {
 			cover = vec3(float(data), cell_size, 0.0);
 		} else {
@@ -71,6 +82,9 @@ void vertex() {
 		world.y -= 1.65 * fade;
 		if (blade) {
 			wnrm = vec3(0.0, 1.0, 0.0);
+			vec2 cut = pasture_at(VERTEX.xz);
+			float blade_scale = 1.0 - 0.57 * cut.g;
+			world.y -= 0.75 * cut.r;
 			if (color.a == -4.0) {
 				// Zig keeps the clump root in NORMAL, but Godot packs normals
 				// to unit length. The tip's own position varies the phase.
@@ -79,7 +93,7 @@ void vertex() {
 				float wind = sin(dot(at, vec2(0.55, 0.37)) + phase * 1519.0)
 						+ 0.48 * sin(dot(at, vec2(1.46, -0.73)) - phase * 2371.0);
 				float gust = 1.0 + 0.33 * max(0.0, wind_strength - 0.7);
-				world.xz += wind * vec2(0.055, 0.024) * (1.0 - fade) * gust;
+				world.xz += wind * vec2(0.055, 0.024) * blade_scale * (1.0 - fade) * gust;
 			}
 			if (rgb.g > rgb.r && rgb.g > rgb.b) {
 				// Dry the blades and leave the flower heads intact.
@@ -299,7 +313,7 @@ vec3 deckPlanks(vec3 base, vec2 p) {
 // ground.glsl paintedGround. `land_` is height above water, dryness, verge
 // code and cell size. Returns the sRGB paint; `normal` (world) is bent by
 // the paving, strokes and rock faces; `rocky` gets the exposed stone.
-vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, float distanceM, float quality, float secs, inout vec3 normal, out float rocky, out float wetness) {
+vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, float distanceM, float quality, float secs, float worn_, inout vec3 normal, out float rocky, out float wetness) {
 	int kind_ = int(material + 0.5);
 	rocky = 0.0;
 	wetness = 0.0;
@@ -440,6 +454,15 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 		}
 		tint += vec3(0.33, 0.27, 0.11) * blades * detail;
 	}
+	// GrazeMarks: thin grass first, then break through to trampled soil (ground.glsl:341-348).
+	if (worn_ > 0.02 && grass > 0.0) {
+		float ragged = meadow * 0.6 + 0.4 * cloudNoise(field * 0.43);
+		float bare = smoothstep(0.42, 0.78, worn_ + (ragged - 0.5) * 0.8);
+		vec3 dirt = earth * (0.91 + wash * 0.13 + 0.41 * aggregate.y);
+		vec3 thin = mix(base, mix(straw, dirt, 0.12), smoothstep(0.05, 0.55, worn_) * 0.7);
+		base = mix(base, mix(thin, dirt, bare), grass);
+		tint *= 1.0 - grass * bare * 0.68;
+	}
 	base *= 1.0 + tint;
 
 	// Moss on the fringe of a wood, litter at its center.
@@ -525,6 +548,152 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	return mix(turf, paving, coverage);
 }
 
+// --- 0.3.1 ground_tex comparison path (0ac406c5:shaders/terrain.gdshader) ---
+
+vec3 _bed_coords_031(vec3 p) {
+	return vec3(p.x, p.y + 0.12 * p.x - 0.07 * p.z, p.z) * 0.1;
+}
+
+vec3 _grass_color_031(vec3 c, float patch_v, float dryness) {
+	const vec3 leaf = vec3(109.0, 143.0, 69.0) / 255.0;
+	const vec3 dry_grass = vec3(169.0, 154.0, 91.0) / 255.0;
+	float season = dry_season * mix(0.35, 0.75, patch_v);
+	return mix(c, dry_grass * (c.g / leaf.g), mix(dryness, 1.0, season));
+}
+
+vec3 ground031(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, float quality, float worn_, inout vec3 normal, out float rocky, out float wetness) {
+	int kind_ = int(material + 0.5);
+	rocky = 0.0;
+	wetness = 0.0;
+	vec2 uv = p * 0.19;
+	vec3 world_dx = dFdx(wpos);
+	vec3 world_dy = dFdy(wpos);
+	vec2 dx = world_dx.xz * 0.19;
+	vec2 dy = world_dy.xz * 0.19;
+	float macro = 0.5;
+	float patch_v = 0.5;
+	if (quality >= 1.0) {
+		vec2 nz = texture(noise_tex, p * 0.031).rg;
+		macro = nz.r;
+		patch_v = nz.g;
+	}
+	float jag = (macro - 0.5) * 0.7;
+	float w_dirt = smoothstep(0.3, 0.7, cover_.x + jag);
+	float w_sand = smoothstep(0.3, 0.7, cover_.y + jag);
+	float w_rock = smoothstep(0.3, 0.7, cover_.z + jag);
+	vec3 c = textureGrad(ground_tex, vec3(uv, 0.0), dx, dy).rgb;
+	if (quality >= 1.0) {
+		c = mix(c, textureGrad(ground_tex, vec3(uv * 0.23 + 0.5, 0.0), dx * 0.23, dy * 0.23).rgb, 0.4);
+		c *= mix(0.9, 1.1, smoothstep(0.25, 0.75, patch_v));
+	}
+	c = _grass_color_031(c, patch_v, land_.y);
+	if (worn_ > 0.02) {
+		float ragged = texture(noise_tex, p * 0.11).r * 0.6 + texture(noise_tex, p * 0.43).g * 0.4;
+		float k = smoothstep(0.42, 0.78, worn_ + (ragged - 0.5) * 0.8);
+		vec3 dirt = textureGrad(ground_tex, vec3(uv, 1.0), dx, dy).rgb;
+		dirt = mix(dirt, vec3(dot(dirt, vec3(0.3, 0.5, 0.2))) * vec3(1.08, 1.0, 0.86), 0.35);
+		vec3 thin = mix(c, mix(_grass_color_031(c, patch_v, 1.0), dirt, 0.12), smoothstep(0.05, 0.55, worn_));
+		c = mix(thin, dirt, k);
+	}
+	vec3 grass = c;
+	if (w_dirt > 0.003) {
+		c = mix(c, textureGrad(ground_tex, vec3(uv, 1.0), dx, dy).rgb, w_dirt);
+	}
+	if (w_sand > 0.003) {
+		c = mix(c, textureGrad(ground_tex, vec3(uv, 2.0), dx, dy).rgb, w_sand);
+	}
+	if (w_rock > 0.003) {
+		if (quality >= 1.0) {
+			vec3 w = normal * normal;
+			w *= w;
+			w /= max(0.0001, dot(w, vec3(1.0)));
+			vec3 b = _bed_coords_031(wpos);
+			vec3 bx = _bed_coords_031(world_dx);
+			vec3 by = _bed_coords_031(world_dy);
+			vec3 stone = textureGrad(ground_tex, vec3(b.zy, 6.0), bx.zy, by.zy).rgb * w.x;
+			stone += textureGrad(ground_tex, vec3(b.xz, 6.0), bx.xz, by.xz).rgb * w.y;
+			stone += textureGrad(ground_tex, vec3(b.xy, 6.0), bx.xy, by.xy).rgb * w.z;
+			c = mix(c, stone, w_rock);
+		} else {
+			c = mix(c, textureGrad(ground_tex, vec3(uv, 6.0), dx, dy).rgb, w_rock);
+		}
+	}
+	if (kind_ == 1 || kind_ == 2 || kind_ == 5 || kind_ == 6 || kind_ >= 16) {
+		float cell = max(1.0, land_.w);
+		vec2 q = p / cell;
+		vec2 f = fract(q);
+		float aa = max(length(fwidth(q)), 0.004);
+		vec2 wuv = p * 0.25;
+		vec2 wdx = dx * (0.25 / 0.19);
+		vec2 wdy = dy * (0.25 / 0.19);
+		int route_kind = kind_;
+		int code = int(cover_.x + 0.5);
+		float coverage = 1.0;
+		float edge = 0.5;
+		if (kind_ >= 16) {
+			int route = kind_ - 16;
+			route_kind = route & 7;
+			code = (route >> 3) & 255;
+			int bend = route >> 11;
+			int other_r = code >> 4;
+			bool diagonal = (route_kind == 0 || route_kind == 2) && (other_r == 3 || other_r == 12);
+			bool track = diagonal || bend >= 401;
+			bool fillet = !diagonal && bend >= (track ? 601 : 201);
+			if (diagonal) {
+				float sep = other_r == 3 ? q.x - q.y : q.x + q.y;
+				edge = 1.05 - abs(sep - float(bend - 1024)) * 0.70710678;
+			} else {
+				int span = track ? 4 : 6;
+				int b = bend - (track ? 401 : 1) - (fillet ? 200 : 0);
+				int quadrant = b / (span * span);
+				ivec2 offset = ivec2((b / span) % span, b % span);
+				bool flipX = (quadrant & 1) != 0;
+				bool flipZ = (quadrant & 2) != 0;
+				vec2 local = vec2(offset) + vec2(flipX ? 1.0 - f.x : f.x, flipZ ? 1.0 - f.y : f.y);
+				float r = length(local);
+				float mid = track ? 2.0 : 3.0;
+				edge = fillet ? r - 1.0 : mid - 1.0 - abs(r - mid);
+			}
+			coverage = (route_kind == 5 || route_kind == 2 || land_.x > 0.05) ? smoothstep(-aa, aa, edge) : 0.0;
+			route_kind = track ? 2 : 5;
+		} else {
+			int joined = code & 15;
+			vec2 oe = openEdges(f, joined);
+			edge = min(oe.x, oe.y);
+		}
+		if (coverage > 0.0) {
+			vec3 way_c = c;
+			const vec3 gravel = vec3(140.0, 133.0, 119.0) / 255.0;
+			const vec3 road_paint = vec3(230.0, 214.0, 178.0) / 255.0;
+			if (route_kind == 5 || route_kind == 6) {
+				way_c = textureGrad(ground_tex, vec3(wuv, 5.0), wdx, wdy).rgb;
+				float curb = 1.0 - smoothstep(0.10 - aa, 0.10 + aa, edge);
+				way_c = mix(way_c, gravel * 1.15, curb * 0.85);
+				float el = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, abs(edge - 0.20));
+				way_c = mix(way_c, road_paint, el * (1.0 - curb));
+			} else if (route_kind == 2) {
+				vec3 grav = textureGrad(ground_tex, vec3(uv * 1.3, 1.0), dx * 1.3, dy * 1.3).rgb;
+				vec3 fine = textureGrad(ground_tex, vec3(uv * 1.7 + 0.3, 2.0), dx * 1.7, dy * 1.7).rgb;
+				way_c = mix(grav * 1.3, fine * vec3(0.86, 0.8, 0.7), 0.45);
+				float fringe = 1.0 - smoothstep(0.0, 0.07, edge + jag * 0.06);
+				way_c = mix(way_c, grass * 0.9, fringe * 0.75);
+			} else {
+				way_c = textureGrad(ground_tex, vec3(wuv, 4.0), wdx, wdy).rgb;
+				float rim = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, edge);
+				way_c = mix(way_c, gravel, rim * 0.78);
+			}
+			c = mix(c, way_c, coverage);
+		}
+	}
+	float wet = 1.0 - smoothstep(0.0, 0.35, land_.x);
+	c *= (0.9 + 0.2 * macro) * (1.0 - 0.3 * wet);
+	float deep = clamp(-land_.x * 0.35, 0.0, 1.0);
+	c = mix(c, c * vec3(0.45, 0.75, 0.8), deep);
+	rocky = w_rock;
+	wetness = wet;
+	return c;
+}
+
 void fragment() {
 	if (kind == -6.0) {
 		// Title backdrop at infinity: let env.background_color show through.
@@ -536,27 +705,32 @@ void fragment() {
 		vec3 to_eye = CAMERA_POSITION_WORLD - wpos;
 		float tilt = to_eye.y / max(0.001, length(to_eye.xz));
 		float fog = exp(-11.0 * max(0.0, tilt - 0.05));
-		vec3 floor_lin = srgb_to_lin(vec3(57.0, 66.0, 43.0) / 255.0);
-		vec3 bg_lin = srgb_to_lin(vec3(10.0, 15.0, 13.0) / 255.0);
-		vec3 shadow_lin = srgb_to_lin(vec3(0.345, 0.39, 0.54));
+		vec3 floor_lin = to_output(vec3(57.0, 66.0, 43.0) / 255.0);
+		vec3 bg_lin = to_output(vec3(10.0, 15.0, 13.0) / 255.0);
+		vec3 shadow_lin = to_output(vec3(0.345, 0.39, 0.54));
 		ALBEDO = floor_lin * (1.0 - fog) * (1.0 - shadow_lin);
 		EMISSION = bg_lin * fog + floor_lin * (1.0 - fog) * shadow_lin;
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		ROUGHNESS = 0.92;
 		SPECULAR = 0.08 * (1.0 - fog);
 	} else {
-		float quality = surface_detail > 0.5 ? 2.0 : 0.0;
+		float quality = surface_detail > 0.5 ? float(clamp(ground_quality, 0, 2)) : 0.0;
 		vec3 surface = paint;
 		float rocky = 0.0;
 		float wet = 0.0;
 		float rough = 0.92;
 		if (kind >= 0.0) {
 			vec4 l = vec4(land.xyz, cell_size);
-			float distanceM = length(CAMERA_POSITION_WORLD - wpos);
-			surface = paintedGround(paint, wpos.xz, kind, cover, l, distanceM, quality, clock_seconds(TIME), n, rocky, wet);
-			// 0.4.0 adds sky fill where the open ground carries rock weight.
-			if (kind < 0.5 || abs(kind - 3.0) < 0.5) rocky = max(rocky, cover.z * 0.5);
-			if (kind > 0.5 && kind < 6.5 && abs(kind - 3.0) > 0.5 && abs(kind - 4.0) > 0.5) rough = 0.82;
+			if (ground_style == 1) {
+				surface = ground031(paint, wpos.xz, kind, cover, l, quality, worn, n, rocky, wet);
+				rough = 0.95;
+			} else {
+				float distanceM = length(CAMERA_POSITION_WORLD - wpos);
+				surface = paintedGround(paint, wpos.xz, kind, cover, l, distanceM, quality, clock_seconds(TIME), worn, n, rocky, wet);
+				// 0.4.0 adds sky fill where the open ground carries rock weight.
+				if (kind < 0.5 || abs(kind - 3.0) < 0.5) rocky = max(rocky, cover.z * 0.5);
+				if (kind > 0.5 && kind < 6.5 && abs(kind - 3.0) > 0.5 && abs(kind - 4.0) > 0.5) rough = 0.82;
+			}
 		} else if (kind == -11.0) {
 			surface = deckPlanks(paint, wpos.xz);
 			rough = 0.8;
@@ -565,7 +739,7 @@ void fragment() {
 			rough = 0.8;
 		}
 		n = normalize(n);
-		vec3 c = srgb_to_lin(clamp(surface, vec3(0.0), vec3(1.6)));
+		vec3 c = to_output(clamp(surface, vec3(0.0), vec3(1.6)));
 		ALBEDO = c * cloud_factor(wpos.xz);
 		// Exposed stone catches cool skylight even on steep, shaded faces.
 		EMISSION = ALBEDO * (hemi(n) + amb_sky * (0.42 * rocky));

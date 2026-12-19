@@ -3,6 +3,7 @@ extends RefCounted
 ##   --inputdiff PATH        record inputdiff output through Godot's input pipeline
 ##   --session_check DIR     run deterministic session checks and compare save digests
 ##   --flow_check            verify Title -> New Island (seed text_input) -> Save -> Title -> Continue -> WM close
+##   --m3_check              verify M3 kind_report, far trees, lights, chunked terrain, rooms, and office CRT
 
 ## Keys by the names OS.find_keycode_from_string reads. Exact order from
 ## tools/inputdiff/record.gd:28-36.
@@ -227,6 +228,66 @@ static func run_flow_check(node: Node3D) -> void:
 		node._quit("FLOW_CHECK FAIL should_quit remained 0 after NOTIFICATION_WM_CLOSE_REQUEST")
 		return
 	print("FLOW_CHECK PASS pre=%s post=%s" % [pre_digest, post_digest])
+	node.get_tree().quit(0)
+
+
+static func run_m3_check(node: Node3D) -> void:
+	await _pump(node, 4)
+	var cam: PackedFloat32Array = node.host.camera()
+	if cam.size() < 70:
+		node._quit("M3_CHECK FAIL camera() returned %d floats, expected >= 70" % cam.size())
+		return
+	var chunk_count: int = node.host.terrain_chunk_count()
+	if chunk_count <= 0:
+		node._quit("M3_CHECK FAIL terrain_chunk_count() returned %d" % chunk_count)
+		return
+	var raw_report := (node.host.kind_report() as PackedByteArray).get_string_from_utf8()
+	if raw_report.is_empty():
+		node._quit("M3_CHECK FAIL kind_report() returned empty JSON")
+		return
+	var parsed: Variant = JSON.parse_string(raw_report)
+	if not (parsed is Dictionary):
+		node._quit("M3_CHECK FAIL kind_report() did not parse as a JSON Dictionary: %s" % raw_report)
+		return
+	var report: Dictionary = parsed
+	for key in ["terrain", "building", "fence", "creature"]:
+		if not report.has(key):
+			node._quit("M3_CHECK FAIL kind_report() missing expected key '%s': %s" % [key, raw_report])
+			return
+	if not report.has("tree_near") and not report.has("tree_far"):
+		node._quit("M3_CHECK FAIL kind_report() missing both 'tree_near' and 'tree_far': %s" % raw_report)
+		return
+	var far_xforms: PackedFloat32Array = node.host.far_tree_transforms()
+	if far_xforms.size() % 12 != 0:
+		node._quit("M3_CHECK FAIL far_tree_transforms() length %d not a multiple of 12" % far_xforms.size())
+		return
+	var far_count := far_xforms.size() / 12
+	var far_bytes: PackedByteArray = node.host.far_tree_data()
+	var min_rows := maxi(1, int(ceil(float(far_count) / 512.0)))
+	var expected_min_bytes := 1024 * min_rows * 16
+	if far_count > 0 and far_bytes.size() < expected_min_bytes:
+		node._quit("M3_CHECK FAIL far_tree_data() too small for %d far trees: got %d bytes, expected >= %d" % [far_count, far_bytes.size(), expected_min_bytes])
+		return
+	if far_bytes.size() % (1024 * 16) != 0:
+		node._quit("M3_CHECK FAIL far_tree_data() length %d not a multiple of row size %d" % [far_bytes.size(), 1024 * 16])
+		return
+	var light_data: PackedFloat32Array = node.host.lights()
+	if light_data.size() % 12 != 0:
+		node._quit("M3_CHECK FAIL lights() length %d not a multiple of 12" % light_data.size())
+		return
+	for room_spec in [["park_hq", 0], ["restaurant", 0], ["park_hq", 1]]:
+		var room_id: String = room_spec[0]
+		var sit_office: int = room_spec[1]
+		var rc: int = node.host.enter_room(room_id.to_utf8_buffer(), sit_office)
+		if rc != 0:
+			node._quit("M3_CHECK FAIL enter_room('%s', %d) returned %d" % [room_id, sit_office, rc])
+			return
+		await _pump(node, 3)
+		var draws: PackedInt32Array = node.host.draws()
+		if draws.is_empty():
+			node._quit("M3_CHECK FAIL enter_room('%s', %d) produced empty draws" % [room_id, sit_office])
+			return
+	print("M3_CHECK PASS chunks=%d far_trees=%d lights=%d report=%s" % [chunk_count, far_count, light_data.size() / 12, raw_report])
 	node.get_tree().quit(0)
 
 
