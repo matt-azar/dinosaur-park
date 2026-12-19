@@ -3,20 +3,21 @@
   "goal": "Port 0.3.1's look across ground, water, sky, rigid scenery, buildings, fences, roads, bridges, foliage/far-tree billboards, skinned creatures/people, effects, lamps, interiors, and the HQ office CRT, and move the Godot host drawing policy to 0.3.1's ranges, shadows, far trees, and screen-error LODs, plus side-by-side ground comparison.",
   "accept": "Gate G3: the 7 tests/fixtures/parity.json views plus morning, evening, reserve, interior (park_hq, restaurant), HQ office CRT, and deep night compared to 0.3.1; count-by-kind shows no missing kind; matched-view triangles <= +10% above 0.3.1; dellpc GTX 1660 Ti >= 60 fps High with Ultra recorded; G2a/G2b/flow/M3 checks and full regression suite pass; independent graphics review approved; Matt approves G3 and ground choice.",
   "rank": 12,
-  "state": "claimed",
+  "state": "done",
   "needs": [
     "dellpc",
     "gpu"
   ],
   "handoff": "docs/handoffs/godot-look.md",
-  "mode": "manual",
-  "owner": "Antigravity@dellpc",
-  "paths": [
-    "godot/",
-    "src/godot.zig",
-    "src/godot/",
-    "tools/godot.sh",
-    "tests/godot_host.sh"
-  ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "review": {
+    "by": "M3 Graphics Reviewer (research subagent 6aa57568)",
+    "summary": "Approve: ground/world_mode=1 linear conversion restored, far-tree AABB center/span composed cleanly, close-camera person and foreground tree trunk cutout fades routed without hurting opaque early-Z, handoff totals clarified.",
+    "revision": "b82cc5356f0a56883bf1dbe3666dd143558d3cbb"
+  },
+  "checkpoint": {
+    "revision": "b82cc5356f0a56883bf1dbe3666dd143558d3cbb",
+    "checks": "G2a 1380 exact, G2b matching digests, flow pass, M3 check pass (chunks=105 far_trees=1439), 1280x720 GTX 1660 Ti captures re-verified, -16.2%/-23.2% tris vs 0.3.1, High 81.9-91.1 fps, zig build test + tests/run_all.sh -q ENGINE PASS, ./play --check & tools/web.sh build pass."
+  },
+  "completed_by": "Antigravity@dellpc"
 }

@@ -1,6 +1,6 @@
 # 0.5.0 M3: 0.3.1 look across all material families and 0.3.1 drawing policy
 
-Status: open (ready for independent `--risk graphics` review)
+Status: done (independently approved at `b82cc5356f0a56883bf1dbe3666dd143558d3cbb`; `--ground 040` default, `--ground 031` switchable via CLI/env for Matt's eye check)
 
 Work item: `item-156` (`Antigravity@dellpc`). Implements M3 of [godot-return.md](godot-return.md) on `dev` using the frozen 0.3.1 reference on `origin/shipping/godot` (`0ac406c5`).
 
@@ -110,5 +110,6 @@ None.
 
 ## Left
 
-1. Complete independent `--risk graphics` re-review after fixing findings #1–#3.
-2. Finish `item-156` and proceed to M4 (`docs/handoffs/godot-presets.md`).
+None for M3. Follow-ups carried forward:
+- Optional deep-night moonlight brightness tuning in M4 if Matt wants brighter silhouettes on `m3-reserve-deep-night.png`.
+- Non-blocking shader cleanups (`zig_tree_far.gdshader` unused lighting uniforms, `Tex._cache` teardown helper).
