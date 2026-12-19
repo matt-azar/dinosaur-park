@@ -1,0 +1,16 @@
+{
+  "title": "Bring the Zig interface to 0.3.1 from the UI diff known list",
+  "goal": "Fix the 13,282 interface discrepancies cataloged by item-153 so the shared Zig interface matches Godot 0.3.1 look and layout. Matt chose (2026-12-18) to revert all 0.4.0 interface deviations to 0.3.1 while keeping 0.4.0-only features, and to edit src/ui/ alongside item-142 with coordination through the shared records (see docs/handoffs/ui-fixes.md).",
+  "accept": "zig build test-uidiff passes with known.tsv reduced to simulation-state and documented rows, sheets reviewed, zig build test and tests/run_all.sh -q pass, SDL viewer compiles",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/ui-fixes.md",
+  "mode": "manual",
+  "owner": "Antigravity@cloud-6984",
+  "paths": [
+    "tests/fixtures/uidiff/",
+    "docs/handoffs/ui-fixes.md"
+  ],
+  "risk": "graphics"
+}
