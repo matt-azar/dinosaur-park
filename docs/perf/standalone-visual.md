@@ -1,5 +1,7 @@
 # Dinosaur Park visual comparisons
 
+The commands and stills here use the **standalone SDL3 viewer** (`./play --shot`, `--shot-list`). For the Godot 0.5.0 frontend use `tools/godot.sh --shots DIR --views VIEWS.json` with `--camera`, `--fov` and `--light-time`, and compare it with the same save, camera and light.
+
 ## Reference views
 
 Use the [art direction](../art-direction.md) and the five views from the [shipping capture recipe](../../tools/store/art_direction.json). The archived art review on dellpc repeats each view at trading-day fractions 0.30 and 0.79, with 350 visitors, extra crowds near the street and exhibit, and two staged dinosaurs. The [standalone showcase](../../data/examples/showcase/README.md) starts with 215 paying visitors, 30 animals and 161 buildings at tick 90,226. No one is moved to fit the pictures. Compare the position of the eaves, shadow direction, materials, silhouettes and horizon. Expect different subjects in the foreground.

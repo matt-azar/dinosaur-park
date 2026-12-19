@@ -2,15 +2,72 @@
 
 Audit of `de1f9b2b` on dev, Dinosaur Park 0.4.0-beta.1, Zig 0.17.1, December 17, 2026.
 
-## Implementation and measurements
+Items 125 through 131 (December 17 and 18, 2026, all on dellpc with Zig 0.17.1) moved fixed work and assumptions into compile-time checks and tables. This page keeps what they decided, what they measured and how to check a change again. Their handoffs are listed in the [history index](history.md).
 
-[Item 131](handoffs/item-131.md) implemented all 33 findings in A through D and profiled all six experiments in E against the engine at `83879a3c`. E4 also landed. Resolving staff question aliases by payroll role cut the median for 40,000 complete answers from about 31 ms to 24 ms in three runs. The other experiments showed no consistent benefit in the calling code. See [the results](handoffs/item-131.md#six-additional-experiments) for timings, counters and decisions.
+## Status
 
-The engine preserved the original replay digest and save bytes across a four-worker restart. HUD, mesh and speech checks also matched. The [verification record](handoffs/item-131.md#tests) covers desktop and browser behavior, invalid input, and the offline importer.
+- All 33 findings in A through D are implemented (item 131, baseline `83879a3c`, reviewed at `c0ecc477`).
+- Of the six experiments in E only E4 landed: resolving staff question aliases by payroll role. E1, E2, E3, E5 and E6 stay unchanged (see [Experiment results](#experiment-results)).
+- Before the audit, items 125, 127, 129 and 130 had already covered slot headers, checkpoint capture fields, controller tags, scenarios and campaign offers, WebGL vertex layouts, overlay and mesh directions, landscape paint inputs, staff OPS1 fields, font metrics, default bindings, the controls lists, title lettering, the HUD icon map, arrival tickets, keyboard dispatch, model calls, hatch medals and the 17 fixed MAP1 layers.
+
+## Decisions
+
+These were the implementing agents' choices, reviewed independently but not confirmed by Matt.
+
+- **Pin the old writer.** Every shared field list (slot header, capture sections, OPS1, MAP1, A1 and C1 to C9) has a test that pins the checksum of a fully populated fixture from the previous writer. A reader and writer generated from one list can agree on the same mistake, such as two equal-size fields swapped.
+- **Saves.** Keep explicit tag, label and reserved-word validation in the slot reader. Keep the mandatory scenery section separate from the optional scenario section (both are SCN1 in their own position). Preserve the original OPS1 order whatever the field order in Actor. Preserve MAP1 validation order: check real bridge codes before the next layer, keep the gate, link and probe checks separate and keep variable-length lists outside the fixed layers. Digest order is independent of file order: the optional replay sections after progress run from advisers through gates. Preserve wire versions, custom content, guard vacancies, unique Showcase names and cast JSON validation.
+- **Enums.** Check the whole backing range of nonexhaustive enums and the declared values of exhaustive ones. Identify hatch medals explicitly so moving an unrelated award cannot turn it into a species award.
+- **Browser layouts.** Change the attribute list in `src/web/renderer.mjs` and the compile-time checks in `src/web/gpu.zig` together with the shaders.
+- **Controls.** Compile fixed page membership separately from rebindable keys. Check every default against the interactive binding rules on both targets (a browser Ctrl default for descent compiled natively but must fail the WebAssembly build). Use the same conflict scopes to select active keys, including the reserve inventory. Keep the original catalog order when two actions share a key.
+- **Geometry.** Preserve f32 operation order, exact seam and pole positions and the final endpoint. Keep a shared runtime path for uncommon subdivision counts and leave per-pixel brush blending in the startup pass. Tread variation, position, growth, lighting, camera and live simulation inputs stay dynamic.
+- **What stays live.** Campaign weights, key choices, content IDs and the learned question vocabulary. Unknown HUD icons stay blank. Staff questions keep first-match payroll order. The model index reads the generated profiles without changing the exporter.
+
+## Measured
+
+Disposable ReleaseFast comparisons on dellpc, medians of alternating trials. These are isolated CPU timings of the changed operation only, with no frame rate claim.
+
+| Operation | Before | After | Item |
+| --- | ---: | ---: | --- |
+| Arrival selector, 500,000 inputs | 11.02 ms | 2.82 ms | 130 |
+| Keyboard dispatch, 500,000 inputs | 37.82 ms | 19.33 ms | 130 |
+| Animal call lookup, 500,000 inputs | 15.22 ms | 7.40 ms | 130 |
+| Map overlays: needs, takings, staff coverage | 71, 136, 764 µs | 39, 71, 642 µs | 127 |
+| 256 tubes, 256 ellipsoids | 157, 221 µs | 154, 204 µs | 129 |
+| Landscape generation at startup | 8.18 ms | 4.74 ms | 129 |
+| 50,000 calls to Index.advice | 18.65 ms | 10.24 ms | 131 |
+| 1,000 trunk, bough, root and wheel mesh builds | 34.14 ms | 23.34 ms | 131 |
+| 1,000 selection and measurement ring draws | 25.38 ms | 24.92 ms | 131, no clear gain |
+| 40,000 staff answers (E4) | about 31 ms | about 24 ms | 131 |
+
+The HUD draws its 101 icons as 606 vertices (24,240 bytes). Item 131 grew the WebAssembly module by 5,796 bytes to 34,676,774 and the native non-LLVM ReleaseSafe CLI from 143,210,325 to 143,386,666 bytes.
+
+### Experiment results
+
+| ID | Result | Decision |
+| --- | --- | --- |
+| E1 | 1,103 hide tints a frame at High 1280×720 on a GTX 1660 Ti. The whole dinosaur loop moved between 1.9 and 2.3 ms either way, with the direction changing across runs. | Leave unchanged |
+| E2 | 40 weighted draws in 1,800 busy campaign ticks. No gain in the whole run (two wins in 11 pairs). | Leave unchanged |
+| E3 | 1,708 guest fallbacks in the campaign. The campaign got slightly slower and the reserve did not change. | Leave unchanged, not worth 10,048 bytes |
+| E4 | Faster in all 33 pairs. All answer text matched. | Kept |
+| E5 | 500,000 room targets at 135 positions. Small, inconsistent changes. | Leave unchanged |
+| E6 | 125 heading loops and 15 retreat loops in tight-pen sauropod runs. No reliable change, all position and heading hashes agreed. | Leave unchanged |
+
+The simulation trials used Showcase at tick 90226 with family and senior campaigns, the reserve (seed 12345, size 128, full stock) and the Fence Down challenge, each from one binary that picked the original or the prototype path at launch.
+
+## Checking a change again
+
+Use the [isolated profile](testing-flags.md) and the [deterministic run](testing-flags.md#deterministic-run).
+
+1. **Same bytes.** `park starter --save start.save`, then `park run start.save 900 --threads 1 --save one.save` with the old and the new ReleaseSafe build, each from the project root into separate files. Compare with two 450-tick runs using `--threads 4`, the second resuming the first. All saves must match with `cmp` and pass `park verify`. At the time, tick 4,220 hashed to SHA-256 `13972717b49dee24d19241bc3509d0a0a56d3a4a28e02344f3c90bfae1414cbf` (after the traffic change `f78ec4dd`); later simulation changes alter it, so compare builds, not this hash. Run from the project root: without the staff assets the simulator omits STY1.
+2. **Broken inputs fail to compile.** In a disposable copy, swap two equal-size fields, duplicate a key or tag, drop a list entry or widen a field and confirm the build fails at the intended check.
+3. **Old and new readers agree** on the same malformed inputs (truncations, duplicate, reordered and unknown sections, bad lengths), with recalculated checksums.
+4. **Browser.** `node tests/web_input.mjs "$(src/viewer/setup.sh)"` and `node tests/web_renderer.mjs "$(src/viewer/setup.sh)"`, then compile with the [web build flags](../tools/standalone/web/package.py) and validate the module with Node's `WebAssembly.validate`.
+5. **Pictures.** For drawing changes compare `./play --shot-list` captures at High and Ultra byte for byte between the two builds (see [Viewer](testing-flags.md#viewer)), and the Godot frontend where it draws the same thing.
+6. `zig build test-core`, `zig build test` and `tests/run_all.sh`.
 
 ## Original findings
 
-The tables below describe the code as audited, before item 131. Links point to the updated files. Use the revision at the top for the original implementations. Earlier proposals from [item 130](handoffs/item-130.md) are separate.
+The tables below describe the code as audited, before item 131. Links point to the updated files. Use the revision at the top for the original implementations.
 
 ### A. Prevent silent mistakes
 
@@ -36,7 +93,7 @@ The tables below describe the code as audited, before item 131. Links point to t
 | B5 | [Weathered trunks and limbs](../src/presentation/near_trees.zig), [stones](../src/presentation/meadow.zig) and [wheel meshes](../src/presentation/vehicle_wheels.zig) | Precompute the fixed 32-side trunk and six-side limb samples, stone rim and 10 or 36 wheel angles. Keep height variation, terrain sampling, local axes, tread phase, grooves and dynamic transforms live. Reuse existing directions only where the floating-point expression matches. Compare all vertex and index bytes, then time cold construction. |
 | B6 | [Showcase installation](../src/game/openings/showcase_animals.zig) | Build a static index into the species table for genome and first-name selection. Reuse the model index from A6 for life profiles. Keep the active catalog lookup and the runtime seen array. Compare missing, unknown and repeated residents as well as the saved Showcase. This is a startup simplification. |
 
-### What was measured
+### Prototype figures before implementation
 
 The following are disposable ReleaseFast experiments on dellpc. Each timing is the median of 11 alternating trials of 50,000 inputs. They measure the indicated operation alone. The renderer, audio decoder and simulation were outside the timed loops.
 
@@ -80,7 +137,7 @@ These are maintenance and compatibility improvements. Use a small ordered field 
 
 ### E. Experiments with a stop condition
 
-These were the six hypotheses and acceptance criteria for the follow-up profiles.
+These were the six hypotheses and acceptance criteria. See [Experiment results](#experiment-results) for the outcome.
 
 | ID | Hypothesis | Keep only if |
 | --- | --- | --- |
@@ -99,11 +156,10 @@ I also tested E1 and E2 with 200,000 calls per trial, 11 alternating ReleaseFast
 - **Floating-point shortcuts.** The [terrain gradient](../src/world/generation/terrain.zig) combines coordinates before diagonal scaling. Changing it to a dot product can change rounding. The [map clearance search](../src/kernels/map.zig) also depends on the starting heading. Avoid approximate rotations in deterministic code.
 - **Live data.** Research prerequisites, building prices, player dialogue files, edited islands, seeds, weather, animation clocks and camera projection are runtime inputs. If profiling identifies repeated string searches in a particular content pack, build an index when that pack loads. Preserve validation and invalidation when the pack changes.
 - **Already static.** Keep the [pinball rails](../src/ui/office/pinball.zig), [fish geometry](../src/presentation/shoals.zig), [hit circle](../src/ui/hud/hit_marker.zig), [route specializations](../src/kernels/route.zig), [worker callbacks](../src/kernels/jobs.zig), [owner rig name checks](../src/presentation/animation/owner_rig.zig) and [GLB accessor checks](../src/core/assets/glb.zig). Additional inline loops in these areas risk increasing code size.
-- **Earlier work.** [Item 125](handoffs/item-125.md), [item 127](handoffs/item-127.md), [item 129](handoffs/item-129.md) and [item 130](handoffs/item-130.md) cover slot headers, capture sections, icon and map geometry, meshes, landscape inputs, fonts, controls, staff details, tickets, calls, awards and map layers. The proposals above address remaining callers and independent assumptions.
 
-## Coverage and execution plan
+## Coverage
 
-At the audited commit, `git ls-files '*.zig'` returned 434 files and 137,272 lines. This included all 421 Zig files under src, seven content files, the build script, four experiment files and one benchmark under docs. I scanned the complete inventory for repeated name searches, loops over fixed sets, math with finite inputs, identical wire fields, enum strides, fixed capacities and existing compile-time code. I then inspected the relevant definitions, callers and tests. This is a source audit with selected experiments. It does not claim a line-by-line review or a performance trace of every file.
+At the audited commit, `git ls-files '*.zig'` returned 434 files and 137,272 lines. This included all 421 Zig files under src, seven content files, the build script, four experiment files and one benchmark under docs. I scanned the complete inventory for repeated name searches, loops over fixed sets, math with finite inputs, identical wire fields, enum strides, fixed capacities and existing compile-time code. I then inspected the relevant definitions, callers and tests. This is a source audit with selected experiments. It does not claim a line-by-line review or a performance trace of every file. The Godot 0.5.0 host (`src/godot.zig`, `godot/`) and later files came after the audit and were not covered: on December 19 `git ls-files '*.zig'` returned 573 files.
 
 | Area | Zig files | Result |
 | --- | ---: | --- |
@@ -121,12 +177,3 @@ At the audited commit, `git ls-files '*.zig'` returned 434 files and 137,272 lin
 | Test, benchmark and experiment sources | 11 | Use these as fixtures and comparative baselines. Keep their independent expectations. |
 
 The non-Zig review was limited to the C, shader, JavaScript, build and content boundaries relevant to the findings. Third-party library internals and binary assets were outside the search for Zig changes.
-
-### Original execution plan
-
-1. **Checks and lookups.** Run A1–A8 and B1–B6 under one coordinated assignment. Implement A6 before B6. Keep the B4 route probe change isolated within the batch for replay comparison. Start measurements with B1 and B2. Compare native and browser program size, clean build time and the complete caller before retaining a lookup solely for speed.
-2. **Records.** Group C1–C9 under one save review, with separately reversible commits per format. Keep C3 inside the portable core. Use the current MAP1 layout for C7 and C9. Compare the original writer with each replacement and feed the same invalid inputs to both readers. Include one-worker runs, four-worker restarts, old slots and interrupted writes. Preserve unknown-version and corruption errors.
-3. **Interfaces.** Pair D1 and D2 with desktop and WebGL checks, D3 and D4 with UI interaction tests, and D5–D10 with the owning systems. Test deliberately inconsistent inputs as well as the normal build. Keep platform-specific dependencies out of the local core.
-4. **Profile before extending scope.** Log invocation counts in busy parks, reserve play and an active mission for E1–E6. Drop a candidate if the full caller does not improve, or if a binary size, compile time or determinism regression outweighs the gain.
-
-Run the focused tests for each batch, then `zig build test-core`, `zig build test`, `tests/run_all.sh` and a [WebAssembly build](../tools/standalone/web/package.py) using the [isolated profile](testing-flags.md). For visible changes compare the same scenes at High and Ultra and inspect the on-foot view where relevant. For interface contracts, compare actual rendered output or decoded data as well as the Zig layout. Record results using the [assignment procedures](handoffs/assignments.md).

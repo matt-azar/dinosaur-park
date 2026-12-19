@@ -1,5 +1,7 @@
 # Showcase Park on Intel UHD · Frame pacing
 
+Renderer: the **standalone SDL3 viewer** (`src/view.zig`, SDL GPU on Vulkan and Wayland), 0.4.0-beta.1, item-144. The presentation choices below are for that viewer. The Godot 0.5.0 frontend sets its own presentation.
+
 Dinosaur Park v0.4.0-beta.1 on mjapc, December 17–18, 2026. Follow-up to [distant scenery and terrain](mjapc-scenery.md).
 
 **Keep VSync and the default two frames in flight. Leave the 30 FPS cap off.** The opening exceeded 30 FPS on average at 941 × 1030, but missed the goal of 25 FPS for the slowest 1%. All three pacing experiments increased the frequency of long visible frames. The largest repeatable CPU spikes came from routing the maintenance truck. The usual delay was waiting for earlier GPU work and presentation.
@@ -120,6 +122,10 @@ Use the [benchmark](../../src/presentation/benchmark.zig) on dev at b8f60a80, ga
 - The reported refresh period was 16.660 ms in the principal study and 16.667 ms for both larger sweeps and the second 4× run. Two refreshes is the 30 FPS target. Group actual display gaps at the midpoints of one, two and three refreshes, 25 and 41.67 ms. A gap at least 41.67 ms usually means the previous image stayed for 50 ms or more. The engine's `over33ms` counter also includes a perfectly steady 33.33 ms timer, making it unsuitable for judging a cap.
 
 - In a separate ten-second VSync control with frame tracing disabled, average FPS was 31.6, 49.9 and 50.3. The earlier eight-second control reached 31.8 in the opening. Controls keep the window and mode overrides and the inexpensive map and allocation hooks. They omit fence tracking, the extra wait call, feedback and frame logging. The close averages cannot rule out effects on individual frames. Live sound, autosaves, other parks, different drivers and long-term thermals remain untested.
+
+## Not yet measured
+
+Input latency, total DRAM traffic (the kernel refused the uncore counters) and sustained thermal behavior. More GPU work for the larger high-density view and the repeated vehicle clearance and turn checks remain separate opportunities.
 
 ## Reproduce
 

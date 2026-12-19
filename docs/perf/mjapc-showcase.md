@@ -1,5 +1,7 @@
 # Showcase Park on mjapc · December 17, 2026
 
+Renderer: the **standalone SDL3 viewer** (`src/view.zig`, Vulkan on Mesa), 0.4.0-beta.1. These figures do not describe the Godot 0.5.0 frontend. Items 139 (profile) and 141 (Low terrain and canopy shaders).
+
 [Low renderer follow-up](#low-renderer-follow-up) covers the implemented shaders, tree meshes and repeat measurements.
 
 **The opening is GPU-bound.** Model rendering and terrain shading dominate. The highest-value targets are distant foliage and a dedicated Low ground shader. A repeat with both ground and model surface quality compiled as Low improved the overview from 22–23 to 28 FPS.

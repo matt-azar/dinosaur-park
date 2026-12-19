@@ -1,6 +1,6 @@
 # Exact ordering for Dinosaur Park A*
 
-See `native/src/route.zig` (find, weight, entry, roads), `native/src/map_kernel.zig` (the API clamp) and `scripts/world/park_map.gd` (OFFROAD_WEIGHT). The public `route_cost` diagnostic still returns a double. Run `python3 bounds.py` to check the arithmetic.
+Written against the 0.3.1 native library (`native/src/route.zig`, `native/src/map_kernel.zig`, `scripts/world/park_map.gd`). The same constants and `find` now live in [src/kernels/route.zig](../../../src/kernels/route.zig), where the off-road weight is the `off_road` argument. The public `route_cost` diagnostic still returns a double. Run `python3 bounds.py` to check the arithmetic.
 
 ## A separating integer key
 

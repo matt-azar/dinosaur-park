@@ -4,7 +4,7 @@ Status: open
 
 ## Done
 
-Matt chose [Living Paleoart](../art-direction.md) on December 14, 2026. The style guide (`63345f7`), [dated production record](../art-direction.md#living-paleoart-production-record), [higher sequoia crown](../art-direction.md#foliage) and [reverse gait](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/models.md#backing-away-from-a-fence) now have permanent notes. Check [the backlog](assignments.md) for ownership before starting a pass.
+Matt chose [Living Paleoart](../art-direction.md) on December 14, 2026. The style guide (`63345f7`), [dated production record](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/art-direction.md#living-paleoart-production-record), [higher sequoia crown](../art-direction.md#foliage) and [reverse gait](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/models.md#backing-away-from-a-fence) now have permanent notes. Check [the backlog](assignments.md) for ownership before starting a pass.
 
 ## Measured
 
@@ -24,7 +24,7 @@ The room work and items 13, 16, 17, 19, 42 and 51 used existing assets. Matt con
 
 ## Choices made
 
-Awaiting Matt’s review are the expanded palette, saturation and value limits, ochre and ink hazard bands, cream road paint, khaki and deep teal uniforms, the lower sun, museum plates, green title buttons and the order of art passes. Check the individual [visual audit](../art-direction.md#where-the-look-stands) entries for the other choices.
+Awaiting Matt’s review are the expanded palette, saturation and value limits, ochre and ink hazard bands, cream road paint, khaki and deep teal uniforms, the lower sun, museum plates, green title buttons and the order of art passes. Check the individual [visual audit](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/art-direction.md#where-the-look-stands) entries for the other choices.
 
 ## Tests
 

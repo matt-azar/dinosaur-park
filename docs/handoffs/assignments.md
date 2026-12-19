@@ -121,7 +121,7 @@ Where you run decides what you may do.
 
   Setup shares the download cache (`~/.cache/dinopark`), so a second clone is quick, and it leaves the `dinopark` command pointing at Matt's checkout. If you are ever told to work in Matt's checkout instead, only do it while `git status` there is clean and no other agent is working in it.
 - **Commits from Matt's machines** carry the git identity he set up there. Your `Agent:` line says which agent wrote them.
-- **GPU runs.** On `dellpc` use `./play` to select the GPU, a separate profile, and `timeout 20m flock ~/.cache/dinopark-agents/gpu.lock` before the command. Run in the foreground. Keep comparison runs at the same size and preset, with other workloads idle. Record the actual device and resolution. Rule 5 covers `mjapc`. See [viewer checks](../testing-flags.md#viewer).
+- **GPU runs.** On `dellpc` use `tools/godot.sh` (the Godot 0.5.0 frontend) or `./play` (the SDL3 viewer), which both select the GPU, a separate profile, and `timeout 20m flock ~/.cache/dinopark-agents/gpu.lock` before the command. Run in the foreground. Keep comparison runs at the same size and preset, with other workloads idle. Record the actual device and resolution. Rule 5 covers `mjapc`. See [viewer checks](../testing-flags.md#viewer).
 
   ```sh
   U=~/.cache/dinopark/agent-user/codex  # your clone's suffix: codex, grok, codex-2
@@ -132,3 +132,7 @@ Where you run decides what you may do.
   Keep this environment active for all development runs. Save benchmark output beside the test build.
 - **Tests on dellpc.** Use an on-disk TMPDIR per clone. For a full headless suite run `flock ~/.cache/dinopark-agents/suite.lock tests/run_all.sh -q` in the foreground. Leave the lock free for focused checks.
 - **Cloud.** Choose code, headless checks and documentation. Leave GPU and specific hardware assignments to those machines. Use fal only within the authorized scope and budget. Software frame rates cannot qualify GPU performance.
+
+## Proposed, not adopted
+
+The December 17 coordination review (items 117 and 118) led to the records, claim validation, recovery binding and drift warning described above. One suggestion is still open: when trying a new way of dividing work (for example one lead per player-visible goal, a second lead only for a separately shippable result), compare coordination-only commits, merge conflicts, time to the first playable result and reopened defects over the next few assignments.

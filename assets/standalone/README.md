@@ -1,6 +1,6 @@
 # Editable park art
 
-These are the standalone game's glTF 2.0 models and textures. Open a GLB with its neighboring textures in place. Coordinates use meters, Y up and +Z forward. Keep the local origin, mesh orientation, triangle order where a rig depends on it, UV sets and vertex color channels. Store textures as external PNGs. The build follows relative references into `shared/` and places each required image under the name the viewer expects.
+These are the game's glTF 2.0 models and textures. The same model pack feeds the Godot 0.5.0 frontend (`tools/godot.sh --models PACK`), the standalone SDL3 viewer (`./play --models PACK`) and the browser build. Open a GLB with its neighboring textures in place. Coordinates use meters, Y up and +Z forward. Keep the local origin, mesh orientation, triangle order where a rig depends on it, UV sets and vertex color channels. Store textures as external PNGs. The build follows relative references into `shared/` and places each required image under the name the viewer expects.
 
 ## Main model pack
 

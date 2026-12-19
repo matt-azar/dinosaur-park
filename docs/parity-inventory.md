@@ -64,7 +64,7 @@ The 13 unlocated probes cover separate graphics effects control, trackpad gestur
 
 ## Where the old evidence stops
 
-The [previous handoff](handoffs/paired-recovery.md) describes bounded observations. The [runner map](../tests/fixtures/parity/commands.txt) covers 129 regular entries plus the conditional rotating seed. [Log digests](../tests/fixtures/parity/item-123.sha256) were checked against 115 archived originals. **15 runner entries lacked a corresponding log in that archive.** Some invoke packaging, shell or deterministic comparisons. This is not a count of failed tests.
+The [item-123 results](parity-recovery.md#results-of-the-three-batch-pass) describe bounded observations. The report's Journeys rows read that handoff's route table from the pinned revision, so they do not change when the docs do. The [runner map](../tests/fixtures/parity/commands.txt) covers 129 regular entries plus the conditional rotating seed. [Log digests](../tests/fixtures/parity/item-123.sha256) were checked against 115 archived originals. **15 runner entries lacked a corresponding log in that archive.** Some invoke packaging, shell or deterministic comparisons. This is not a count of failed tests.
 
 - Map and migration checks include `maptest` and `migratetest`.
 - Clock, threads and presets include `tickrates`, `tickreserve`, `tickrest`, `tickguests`, `threadguests`, `threadreserve`, `presetpark`, `presetreserve` and `seedcheck`.

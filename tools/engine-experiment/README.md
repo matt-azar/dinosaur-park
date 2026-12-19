@@ -8,7 +8,9 @@ Run the pinned [candidate comparison](compare-layout.sh) from the game checkout 
 tools/engine-experiment/compare-layout.sh /path/to/Geonomos 50d13b87b4bed0b45d2318e3c79fb0cc94d0091f
 ```
 
-See the [integration ledger](../../docs/handoffs/geonomos.md) for scope and exact results. This is an optional simulator comparison. Ordinary builds and tests require only the local provider.
+See the [integration ledger](../../docs/handoffs/geonomos.md) for scope and exact results. This is an optional simulator comparison. Ordinary builds and tests require only the local provider. Geonomos is paused until 0.5.0 ships (Matt, 2026-12-18).
+
+`rng-trial.sh GEONOMOS_CHECKOUT [GEONOMOS_REV [GAME_REV]]` and `rng-candidate.sh GEONOMOS_CHECKOUT GEONOMOS_REV GAME_REV NEW_DIRECTORY` compare the game's RNG (`src/kernels/rng.zig`) with the Geonomos candidate in disposable archives. `rng-trial.zig` and `rng-candidate-standalone.sh` are their helpers. `bake_atlas.py` only forwards to `tools/standalone/art/hud.py`.
 
 ## Standalone terrain replay
 
@@ -84,4 +86,4 @@ env -i "$walk/walk-replay"
 
 Build only from trusted captures made with the same game revision. The link lets Zig import the game's sources inside the temporary build directory. Both snapshots become part of the executable. To change them, rebuild. The test deliberately shortens a snapshot, changes a route cursor and changes a position.
 
-Return codes and remaining route lengths must match exactly. The executable counts fields with different bit patterns and applies the numeric tolerance from `--guesttest`. The smoke test now initializes and releases an owned map. Old fixtures record only heights, roads, water level and bridge data. Other layers are empty. It never constructs a Godot packed array or starts a worker. It does not simulate traffic, group decisions or the rest of a tick.
+Return codes and remaining route lengths must match exactly. The executable counts fields with different bit patterns and applies the numeric tolerance of 0.3.1's `--guesttest`. The smoke test now initializes and releases an owned map. Old fixtures record only heights, roads, water level and bridge data. Other layers are empty. It never constructs a Godot packed array or starts a worker. It does not simulate traffic, group decisions or the rest of a tick.

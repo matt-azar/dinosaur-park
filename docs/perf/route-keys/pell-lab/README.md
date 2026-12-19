@@ -1,4 +1,4 @@
-> In the repository since 2026-12-15 (Matt, 21:14 UTC: "Read and queue for testing/implementation if it seems promising"). Written in a cloud container: `run.sh` now finds the repository from its own place and Pell from `../pell.patch` (the same file), otherwise as sent. Backlog: `heap.patch` lands with pool-8, the move masks are item-30, pruning and the monotone queue are parked in `docs/perf/zig-todo.md`.
+> In the repository since 2026-12-15 (Matt, 21:14 UTC: "Read and queue for testing/implementation if it seems promising"). Written in a cloud container: `run.sh` now finds the repository from its own place and Pell from `../pell.patch` (the same file), otherwise as sent. Backlog: `heap.patch` lands with pool-8, the move masks are item-30, pruning and the monotone queue were parked in `docs/perf/zig-todo.md`, which no longer exists. This lab targets the removed `native/src` at 4ab3e65.
 
 # Exact A* experiments after Pell
 

@@ -1,5 +1,7 @@
 # Showcase Park on Intel UHD · Distant scenery and terrain
 
+Renderer: the **standalone SDL3 viewer** (`src/view.zig`, Vulkan on Mesa), 0.4.0-beta.1, item-143. These figures do not describe the Godot 0.5.0 frontend.
+
 Dinosaur Park v0.4.0-beta.1 on mjapc, December 17, 2026. This follows the [Low ground and canopy changes](mjapc-showcase.md#low-renderer-follow-up).
 
 ## Live results at 941 × 1030

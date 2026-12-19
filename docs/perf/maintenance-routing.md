@@ -1,5 +1,7 @@
 # Maintenance truck pathfinding on mjapc
 
+Item-146. The search times are simulation work and apply to both renderers. The live frame figures used the **standalone SDL3 viewer**.
+
 Dinosaur Park v0.4.0-beta.1, dev, December 18, 2026. Intel Core i7-10510U with Intel UHD Graphics (CML GT2).
 
 **Keep the full-precision planner in `0b54e3e4`.** The four maintenance searches together took 6.365 ms instead of 30.129 ms in the median headless replay with the GPU free, a 78.9% reduction. Neither coarser sampling interval was consistently faster. Both admitted some moves the original planner rejects.

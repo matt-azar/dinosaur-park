@@ -77,8 +77,10 @@ work=$(mktemp -d)
 tools/run.sh showcase --save "$work/showcase.save"
 tools/models.sh "$work/models.dp"
 PARK_MODELS="$work/models.dp" tools/models.sh --footing "$work/showcase.save" > "$work/feet.csv"
-timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" ./play "$work/showcase.save" --models "$work/models.dp" --quality high
+timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" tools/godot.sh --save "$work/showcase.save" --models "$work/models.dp" --quality high
 ```
+
+`tools/godot.sh` opens the Godot 0.5.0 frontend, the game players see. Use `./play` with the same save, `--models` and `--quality` flags to check the standalone SDL viewer as well.
 
 Inspect walk, run, turning, idle and grazing poses. Watch near feet on a slope, crease lines at knees, skin movement at UV seams and silhouettes at the detail transition. Compare [fixed views](perf/standalone-visual.md) before and after. Follow the [animation review](handoffs/animation-overhaul.md) for open checks.
 
@@ -118,8 +120,10 @@ python3 -B tools/standalone/art/scenery_lods.py --check
 
 The intermediate target is 8,000 triangles. Distant targets range from 3,600 to 6,500 based on animated outline checks. The simplifier compares influence per bone, UVs and normals and limits absolute error to 0.13% and 0.25% of the longest rest dimension. Both lists reuse the full vertex stream, hide materials, pose palette and skinned shader. The model pack must match both SHA-256 digests. A changed or missing pair uses the existing runtime clustering path, including packs built with a different source triangle order.
 
-[Projected diameter](../src/presentation/rendering/bounds.zig) selects intermediate detail below 18% of screen height (16% on Ultra), with 8% relative hysteresis on approach. The existing distant threshold still follows quality and herd size. A close animal keeps the original surface. Each shadow uses the same level as its color pass. Keep the distant skin on the normal material pipeline even on Low.
+In the SDL viewer and the browser build, [projected diameter](../src/presentation/rendering/bounds.zig) selects intermediate detail below 18% of screen height (16% on Ultra), with 8% relative hysteresis on approach. The existing distant threshold still follows quality and herd size. A close animal keeps the original surface. Each shadow uses the same level as its color pass. Keep the distant skin on the normal material pipeline even on Low.
 
 Two distance levels follow (item-160, Claude, 2026-12-19): `far2/` at a third and `far3/` at an eighth of the distant target (1,200 to 2,166 and 450 to 812 triangles). Their targets bind before the 5% budget, so each records twice the error the simplifier reached, the same margin the near and far budgets keep. Only the Godot host loads and picks them: `policy.levelByError` takes the coarsest level whose projected error stays under the preset's `lod_pixels`, as 0.3.1's imported mesh levels did. The SDL viewer and the browser keep three levels. Measurements in [distance meshes](handoffs/distance-meshes.md).
 
-See [item-145](handoffs/item-145.md) for measurements. Check all forms in motion, especially thin wings, plates, legs, ground contact and transitions. Compare near and far framing, the High and Ultra reserve overview and Low shadows before retuning a budget.
+**Measured (item-145, December 18, 2026).** Over the 12 rigs at eight stride phases plus eating, drinking, sleeping and death, from six directions (864 outline comparisons against full geometry), the mean outline error fell from 1.830% with the old runtime coarse list to 1.261% for the distant level and 0.628% for the intermediate one. Distant p95 fell from 2.865% to 1.775%. The pterosaur, ceratopsian, raptor and stegosaur keep extra triangles after those checks. In a headless camera replay of the 150 m overview, mean dinosaur triangles fell from 1,049,606 to 270,552 on the park at High and from 5,175,250 to 2,263,308 on the reserve at High (Ultra: 1,651,108 → 339,718 and 6,179,220 → 2,693,489). The SDL viewer on software Vulkan drew 5,678,289 → 2,798,544 model triangles in the reserve overview on High with the same 2,262 visible instances and two more draws. The pack grew from 929,395 to 1,534,123 bytes. Hardware frame rates were not measured.
+
+Check all forms in motion, especially thin wings, plates, legs, ground contact and transitions. Compare near and far framing, the High and Ultra reserve overview and Low shadows before retuning a budget.

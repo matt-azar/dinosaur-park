@@ -3,7 +3,7 @@ Status: done
 
 ## Done
 
-Compared three ReleaseFast builds of Dinosaur Park 0.4.0-beta.1 on the GTX 1660 Ti for the [paired comparison](../comparison-pass.md) and [item 147](../item-147.md). These measurements cover the specific builds below. The separate item-148 record can refer to these results.
+Compared three ReleaseFast builds of Dinosaur Park 0.4.0-beta.1 on the GTX 1660 Ti for the [paired comparison](../comparison-pass.md) and [item 147](https://github.com/matt-azar/dinosaur-park/blob/f1667818/docs/handoffs/item-147.md). These measurements cover the specific builds below. The separate item-148 record can refer to these results.
 
 ## Measured
 
@@ -24,7 +24,7 @@ Hyprland tiled an initial resizable window to 932 × 492. Excluded that trial. U
 
 ## Tests
 
-1. Make a fresh pair of [live populations](../../perf/standalone.md#live-populations) on 6289f05e, or use the same saves identified below. Build each listed revision with Zig 0.17.1 and use [the commands for item 147](../item-147.md#hardware-coordination). Use an isolated profile and a new process per route. Hold both locks through each timed run. Warm up for four seconds and measure twelve seconds. Repeat the route and build order in reverse.
+1. Make a fresh pair of [live populations](../../perf/standalone.md#live-populations) on 6289f05e, or use the same saves identified below. Build each listed revision with Zig 0.17.1 and use [the commands for item 147](https://github.com/matt-azar/dinosaur-park/blob/f1667818/docs/handoffs/item-147.md#hardware-coordination). Use an isolated profile and a new process per route. Hold both locks through each timed run. Warm up for four seconds and measure twelve seconds. Repeat the route and build order in reverse.
 2. Check every raw timing CSV and log with `tools/standalone/measure.py`'s `summarize`. Check the pairs with `tools/standalone/pacing/frames.py` separately for each preset. The [48 summarized receipts](hardware-frames.csv) include final drain in FPS, the mean duration of the slowest one percent converted to FPS, percentiles, memory and scene counts.
 3. Render reserve at tick 240 with four workers, light time 0.48, 48° FOV, size 932 × 1005 and the same pack. Use `218,23.277,193,150,0.3,0.95` for wide and `224.09,19.4,209.07,14,3.13,0.08` for close. Compare the PNG hashes at High and Ultra.
 

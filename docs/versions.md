@@ -41,9 +41,9 @@ The first command names the committed HEAD. Mention any uncommitted changes sepa
 ## Keep the numbers separate
 
 - **Game build** identifies which code was used. A historical commit can contain both the Godot game and the early Zig build.
-- **Compiler** is Zig 0.17.1 for the work above.
+- **Compiler and engine** are Zig 0.17.1 for the work above, and Godot 4.7 (GL Compatibility) for the 0.5.0 frontend.
 - **Save format** identifies how to decode a file, for example Godot JSON v8 or a DPSAVE02 checkpoint. The converter does not turn a game build number into a save format.
-- **Milestone** identifies project progress. Milestone 6 covers release qualification.
+- **Milestone** identifies project progress on the [0.5.0 roadmap](standalone-roadmap.md), M0 to M7. M7 is the 0.5.0 release.
 - **Geonomos candidate** identifies a separate comparison. See the [integration ledger](handoffs/geonomos.md) for the provider in production.
 
 New play reports, audits and handoffs should identify the build tested. When comparing editions give both labels and say which is the baseline. Historical handoffs retain the revisions and measurements they originally recorded.

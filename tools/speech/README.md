@@ -32,7 +32,7 @@ network.
 
 `--force` rebuilds even unchanged clips. A full build also removes unused
 clips and their manifest entries. After rebuilding, run `tools/run.sh test`
-and play the revised lines through `./play`. Check the clip selection, speaker
+and play the revised lines in the game (`tools/godot.sh` or `./play`). Check the clip selection, speaker
 and subtitle together.
 
 It runs on the CPU: about 550 MB of memory and 2 to 3 seconds a clip on an
@@ -114,7 +114,7 @@ reading of the published licenses, not legal advice):
 | `dave` | `bm_george` (British) | Dave, the park manager |
 | `paula` | `af_sarah` (American) | Paula, the head paleontologist |
 
-Staff use the voice bank for their body mesh. Dave has his own recordings.
+Staff speak with `f1` or `m2` by their body. Dave and Paula have their own recordings.
 Most seniors use American English guest recordings at a slightly slower pace.
 Each guest keeps their voice and pitch variation for the visit.
 
@@ -143,12 +143,14 @@ clips. These lines are several sentences long: about 8 clips a minute.
 
 Another wording of an existing line needs no code: add it as `<id>_v2`,
 `<id>_v3`... (same group) and rebuild. The game finds the wordings by that
-suffix and takes turns with them (`Speech.variants`, `Speech.pick`). The text
-shown on screen is read from the index, so it is always what is spoken.
-Guest lines are made in all ten guest voices: three wordings of a line are
-about 30 clips and 0.5 MB.
+suffix and takes turns with them (`Index.pick` in
+`src/game/advisers/speech.zig`). The text shown on screen is read from the
+index, so it is always what is spoken. Guest lines are made in all ten guest
+voices: three wordings of a line are about 30 clips and 0.5 MB.
 
-Add it to `lines.json` and rebuild. A guest line is chosen by `Speech.guest_id` (needs, thoughts through
-`Speech.THOUGHT_LINES`, and the topics of `Speech._context`); a manager headline through `Speech.ADVICE_LINES`;
-staff lines through `Speech.staff_lines`. `--speechtest` fails if a line has
-no clip in one of its voices.
+A new line needs `lines.json`, a rebuild and the code that asks for it, all in
+`src/game/advisers/speech.zig`: guest remarks through `Index.talk` (urgent
+needs, `thoughtFor` and the topics it adds), Dave's and Paula's advice through
+`Index.advice` and `dave_lines`, staff greetings through `staff`. Run
+`build.py --check` and `test_speech.py` afterward: a line missing a clip in
+one of its voices fails the check.

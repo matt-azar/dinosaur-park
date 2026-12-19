@@ -5,9 +5,19 @@ Use the [isolated profile](../testing-flags.md) and run `tools/standalone.sh ver
 | Hardware | What to measure |
 | --- | --- |
 | **dellpc** · gaming laptop, GeForce GTX 1660 Ti | Start on **High**, aiming for 60 fps. Repeat on **Ultra** to assess headroom. Compare both walking and overview scenes. |
-| **mjapc** · older laptop | Aim for 30 fps on **Low**. Matt runs this test or explicitly authorizes it. |
+| **mjapc** · older laptop, Intel UHD | Aim for 30 fps on **Low**. Matt runs this test or explicitly authorizes it. |
 
 Medium is the [initial graphics preset](../../src/ui/management/preferences.zig) and useful for comparisons with older runs. Results on Medium cannot qualify High or Ultra. Log actual resolution, driver, power and presentation mode, window size, pack, camera, worker count and game speed. Compare long frames and the slowest 1% as well as averages. Use [matched stills](standalone-visual.md) to catch quality regressions.
+
+## Which renderer a figure belongs to
+
+Dinosaur Park 0.5.0 has two desktop renderers over the same Zig simulation. Always name the one you measured.
+
+- **Godot frontend** (`godot/`, GL Compatibility, through `src/godot.zig`): the primary 0.5.0 desktop game. `tools/godot.sh --benchmark all` runs the six-shot route ported from 0.3.1 (`overview`, `exhibit`, `sweep`, `low`, `horizon`, `walk`) on Low, Medium, High and Ultra in one process, with 4 s of warm-up and 12 s a shot, vsync off and no frame cap. `--benchmark 0` to `3` runs one preset, `--benchmark current` the saved one and `--benchmark-quick` a short smoke run. The [benchmark script](../../godot/scripts/benchmark.gd) writes `.txt` and `.csv` reports (frame time, draws, triangles) to `benchmarks/` in the Godot user folder and prints the time to enter first person separately. `--rendercount` prints draws and triangles by kind. On mjapc Matt runs `tools/godot.sh --benchmark 0 -- --nohud`.
+- **Standalone SDL3 viewer** (`./play`, `src/view.zig`, Vulkan): kept compiling as a long-term native backend. **Every procedure and figure below, and in the other files in this folder, is for this viewer or the 0.4.0-beta.1 Linux package built from it, unless it says otherwise.** They do not describe the Godot frontend's frame rate.
+- **Headless simulator** (`src/tests/benchmark.zig`, `tools/run.sh`): tick times without drawing. These apply to both renderers.
+
+The other reports here: [mjapc Showcase profile and Low shaders](mjapc-showcase.md), [distant scenery and terrain chunks](mjapc-scenery.md), [frame pacing](mjapc-pacing.md), [maintenance truck routing](maintenance-routing.md), [guest searches and CPU changes](frame-cost.md), [worker rules](threads.md) and the [route key proof](route-keys/README.md).
 
 Run the examples below in one Bash session. The temporary copy gives each benchmark entry point access to the full source tree without creating files in the checkout.
 
@@ -16,6 +26,11 @@ Run the examples below in one Bash session. The temporary copy gives each benchm
 On Low and Medium the renderer can select a second triangle list for each visible building, fence post, guest and staff member. For people it scales the error by the largest axis of the body and keeps the original animation, textures and clothing masks. It projects the simplifier's error at the nearest edge of the model's bounding sphere. The switch is at 0.16% of screen height on Low and 0.10% on Medium, with 10% hysteresis on approach. This keeps detail under zoom. High and Ultra use the original geometry. Both levels share vertices, materials and textures. When the same model appears near and far, each level gets a separate instanced draw per surface.
 
 Desktop Low adds a third list for distant rigid buildings, fence parts and props. It shares the same vertices. The error budget is 0.18 m on building assets and 0.11 m on smaller objects, scaled conservatively by the placement transform. Switch below 0.20% of frame height and switch back above 0.22%. On the single-sample Low pass the far surfaces use albedo, local lighting and haze. Glass uses the original pass. The landing pads, viewing platform and both timber towers keep the previous levels. Fence panels may lose only the caps inside posts. The browser retains the first two lists.
+
+- **Low resolution** (Matt, 2026-12-17). Low renders the 3D scene at 75% of the window on each axis, as 0.3.1 did. A 50% trial (item-135) was vetoed for its image. The distant crowd meshes from that trial stay. 50% is only an explicit Custom setting.
+- **Second list, item-133** (SDL viewer, 2026-12-17). It covers 60 building models and both fence posts: 405,130 triangles at full detail and 131,330 in the distant lists, 617 KiB more in the compressed pack and up to 1.5 MiB of extra GPU indices. Offscreen shadow casters keep full detail. A color-weighted reducer was tried and dropped: it added 24,213 triangles to the Low overview for no visible gain. On the Showcase at tick 90,226, 1710 × 1030, the mean over seven views fell from 1,484,714 to 853,984 model triangles on Low (draws 111 → 116) and from 1,721,338 to 1,063,926 on Medium (213 → 228). Matt had seen 9.7 to 29.6 fps in a map view on Low on mjapc before the change.
+- **Crowd lists, item-135** (SDL viewer, 2026-12-17). The 18 person models go from 14,664 to 4,506 triangles in their distant lists, 19 KB more in the pack. At the 1365 × 1030 start camera, Low drew 1,152,289 → 1,006,755 model triangles in the same 151 calls. A mixed near and far crowd needs two draws per surface. The error bound is in the rest pose, so an extreme bend can still change a distant silhouette.
+- **Third list, item-143** (SDL viewer, 2026-12-17). The pack keeps the original 80 entries byte for byte and adds 59 far meshes (651,240 → 929,395 bytes compressed). Signs, lamps and transparent surfaces keep their meshes. There is no interior rule, because the packed models have no reliable interior flag. Figures are in [mjapc-scenery.md](mjapc-scenery.md).
 
 ## Static terrain
 
@@ -34,6 +49,8 @@ source ~/.config/dinopark/env
 python3 tools/standalone/art/scenery_lods.py
 python3 tools/standalone/art/scenery_lods.py --check
 ```
+
+`--park EXE` uses an existing `park` executable instead of building one through `tools/run.sh`.
 
 The [bake](../../tools/standalone/art/scenery_lods.py) targets one twentieth of the original triangles for the smallest rigid meshes. For the second level it targets one fifth of the triangles per opaque surface with meshoptimizer error limits of 0.08 m for buildings, 0.04 m for posts and 0.055 m for people in their rest pose. The simplifier weights the limb and bending attributes and checks that all limb IDs survive. It preserves small and transparent surfaces. A model needs at least 25% savings to qualify. Each list includes a SHA-256 digest of the staged GLB. A missing list or changed GLB, including a reordered custom model, falls back to the full mesh. The clean source export includes `data/scenery.dpz` as an art input so ordinary builds need no meshoptimizer.
 
@@ -122,7 +139,7 @@ The [Showcase Park frame pacing study](mjapc-pacing.md) compares actual Wayland 
 
 ## Historical results
 
-The tables below record specific December 17 builds and presets. Preserve the measured settings when citing them.
+The tables below record specific December 17 and 18 builds of the **standalone SDL3 viewer** and its 0.4.0-beta.1 Linux package. None of them measures the Godot 0.5.0 frontend. Preserve the measured settings when citing them.
 
 ## Initial Medium measurements on dellpc
 
@@ -163,7 +180,7 @@ One and four workers produced identical end digests per island at ticks 5,145 an
 
 [The distant skin change](https://github.com/matt-azar/dinosaur-park/commit/b5ef5e56) lowers detail for animals whose projected rest-pose diameter falls below 10% of the screen height at Medium. It restores full detail above 11% to avoid repeated switching. Both the main and the shadow pass use the same animated skin. Where an edge splits into two sets of texture coordinates, both sides now move together when the mesh is reduced.
 
-These measurements used the same December 17 machine, saves, commands and camera paths. To isolate the effect, the second executable used the original d90462da benchmark source with only the changes to `engine/src/presentation/rendering/bounds.zig` and `engine/src/presentation/models.zig`. All 8,624 measured frame intervals were checked against the four reports.
+These measurements used the same December 17 machine, saves, commands and camera paths. To isolate the effect, the second executable used the original d90462da benchmark source with only the changes to `bounds.zig` and `models.zig` (then under `engine/src/presentation/`, now [src/presentation/rendering/bounds.zig](../../src/presentation/rendering/bounds.zig) and [src/presentation/models.zig](../../src/presentation/models.zig)). All 8,624 measured frame intervals were checked against the four reports.
 
 | Scene | Frames | FPS | 1% low FPS | Mean ms | p50 ms | p95 ms | p99 ms | Worst ms | Over 33 ms |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -221,3 +238,31 @@ The simulator was compiled from the same exported game sources. Four workers, 24
 | Reserve walk | 21.79 | 800.18 | 3.24 | 16.21 |
 
 Low on mjapc remains unmeasured. Get Matt's authorization before using that host, or accept his own run with the same package and saves.
+
+## Living Paleoart package on dellpc
+
+December 17, 2026 · item-116 · Linux package at `29deff62` (0.4.0-beta.1) · GTX 1660 Ti · NVIDIA 620.85.02 · immediate presentation · four workers · 932 × 1005 (the compositor's answer to a 1920 × 1080 request). This pass restored surface paint, shadows and shoals, reworked the gait and added the lighter skin for dense herds. Frame times exclude the load. No route dropped a tick or had a frame over 33 ms.
+
+The normal-speed Showcase (day 13, tick 90,226, 30 dinosaurs, 11 livestock, 215 guests), ten seconds a route after three of warm-up:
+
+| Route | Quality | FPS | 1% low | p99 | Worst |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Walk | High | 160.7 | 83.16 | 11.66 ms | 13.34 ms |
+| Walk | Ultra | 152.8 | 75.75 | 12.24 ms | 14.93 ms |
+| Overview | High | 99.2 | 58.95 | 16.53 ms | 17.46 ms |
+| Overview | Ultra | 84.0 | 57.82 | 16.96 ms | 17.49 ms |
+
+The [live populations](#live-populations) at 4×, twelve seconds a route after four of warm-up:
+
+| Island | Route | High FPS | High 1% low | Ultra FPS | Ultra 1% low |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Park | overview | 91.2 | 56.50 | 73.3 | 50.85 |
+| Park | walk | 136.6 | 65.88 | 107.1 | 58.15 |
+| Reserve | overview | 59.4 | 46.19 | 42.3 | 34.40 |
+| Reserve | walk | 160.8 | 70.17 | 141.8 | 67.58 |
+
+The lighter skin for dense herds raised the reserve overview at 4× from 36.4 to 59.4 fps on High and from 23.3 to 42.3 on Ultra. In a fixed full-reserve overview at 1440 × 810 the model triangles fell from 18.25 to 7.90 million on High and from 26.45 to 9.92 million on Ultra, with the same 2,545 visible instances. Before that change, the restored painting cost 0.62 to 1.64 ms a frame on the Showcase routes. Peak process memory was 1.16 GiB.
+
+**Still open.** The dense reserve overview at 4× stays below 60 fps, on Ultra most of all, and overview 1% lows can dip below 60 in ordinary parks. These windows are not a full-screen 1080p result. Native Windows and macOS, a live Godot frame match and Low on mjapc were not measured in this pass.
+
+Rerun with the [installed game procedure](#run-an-installed-linux-build), `--size 932x1005`, once with `--quality high` and once with `--quality ultra`.

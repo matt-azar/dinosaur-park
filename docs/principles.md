@@ -65,7 +65,7 @@ The same seed and the same input give the same game, at any frame rate and any t
 
 - Write each mechanic once and share it across modes, with differences as parameters. Two copies drift when fixes land in only one.
 - Before writing a mechanic, look for one that does the job and extend it.
-- Break it for a good reason: sharing would cost measurable frame time or lose behavior, or the two only look alike and are meant to diverge. Write the reason in a comment at both places and in `docs/shared-mechanics.md`.
+- Break it for a good reason: sharing would cost measurable frame time or lose behavior, or the two only look alike and are meant to diverge. Write the reason in a comment at both places and in the area's note in `docs/` (the old `docs/shared-mechanics.md` audit is in the [history index](history.md)).
 
 ## 8. Simplicity, where it costs nothing
 

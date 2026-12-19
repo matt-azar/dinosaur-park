@@ -23,8 +23,11 @@ For embedded art run `python3 data/models.py rebuild`. For a fresh main pack cho
 ```sh
 out=$(mktemp -d)
 tools/models.sh "$out/review.dp"
+tools/godot.sh --models "$out/review.dp"
 PARK_MODELS="$out/review.dp" ./play
 ```
+
+The first command opens the Godot frontend and the second the standalone SDL3 viewer.
 
 Check a normal approach, a close view on foot and a far view. Review interactions and collision when props have moving pieces. Run `tools/models.sh --check` for the model checks.
 
