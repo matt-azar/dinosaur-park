@@ -17,14 +17,24 @@ const KEYS := [
 	"Ctrl", "CapsLock", "Shift", "Alt",
 ]
 
-## Player states in the exact order from tools/inputdiff/record.gd:40-47.
+## Player states in the order of tools/inputdiff/record.gd: the park, then
+## the reserve, the camp and the two missions (`states` in
+## src/integration/inputdiff_states.zig).
 const STATES := [
 	"overview", "overview.walk_tool", "overview.path_tool", "overview.fence_tool",
 	"overview.place", "overview.menu", "overview.manager", "overview.finances",
 	"overview.dinosaurs", "overview.staff", "overview.paleontology",
 	"walk.third", "walk.first", "walk.crouch", "swim",
 	"drive.ranger", "drive.maintenance", "drive.medic", "fly.air", "fly.ground",
-	"room", "drive.moving", "ride.tour",
+	"room", "drive.moving", "ride.tour", "desk", "deck",
+	"reserve.overview", "reserve.overview.window", "reserve.overview.menu",
+	"reserve.walk.third", "reserve.walk.first", "reserve.walk.crouch", "reserve.walk.prone",
+	"reserve.pack", "reserve.swim",
+	"survival.walk.third", "survival.walk.first", "survival.walk.crouch", "survival.walk.prone",
+	"survival.pack", "survival.room", "survival.menu",
+	"mission.summit.walk.third", "mission.summit.walk.first", "mission.summit.walk.crouch",
+	"mission.summit.walk.prone", "mission.summit.pack", "mission.summit.menu",
+	"mission.rex.third", "mission.rex.first", "mission.rex.menu",
 ]
 
 

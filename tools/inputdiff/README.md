@@ -16,7 +16,10 @@ the keys in both games and compares what changed.
 2. `godot.py` copies the 0.3.1 project to a scratch folder, adds the recorder
    and writes `tests/fixtures/inputdiff/godot-0.3.1.tsv`.
 3. `src/integration/input_diff_test.zig` does the same on the engine,
-   headless, with the same states and keys, and compares. It runs in
+   headless, with the same states and keys, and compares. How the engine
+   enters each state is in `src/integration/inputdiff_states.zig`, which the
+   Godot host's `--inputdiff` gate (G2a) uses too, so both tables match line
+   for line. It runs in
    `zig build test` (so in `tests/run_all.sh`) and alone as
    `zig build test-inputdiff` (about two minutes). Its own table is written to
    `.zig-cache/inputdiff/zig.tsv`.
@@ -53,8 +56,10 @@ could not enter is written `FAILED` and skipped too.
 
 ## Adding a state or a key
 
-Add it to `STATES` or `KEYS` in `record.gd` and to `park_states` or `keys` in
-the Zig test, with the same name, then record that state. The fields each
+Add it to `STATES` (or the run's list) or `KEYS` in `record.gd`, to the run's
+list in `src/integration/inputdiff_states.zig` (and `enter` there) or `keys` in
+the Zig test, and to `STATES` in `godot/scripts/host_checks.gd`, with the same
+name, then record that state. The fields each
 side reports are in `_snap` (GDScript) and `snap` (Zig): add a field to both.
 
 ## Runs and states
@@ -74,7 +79,15 @@ The reserve starts empty: a stocked island put a pack of Quetzalcoatlus on the
 player. Missions clear the summit's wildlife for the same reason. Not stageable:
 the bus (0.3.1's `--demo` has no route, the Zig park no bus) and the balloon (no
 balloon ride in either park), so they stay unrecorded. Add the state to
-`STATES`, `park_states` and `host_checks.gd` together, in the same order.
+`record.gd`, `inputdiff_states.zig` and `host_checks.gd` together, in the same order.
+
+The engine runs each mode as 0.3.1 did: the reserve is a new empty reserve
+(seed 12345, 128 cells), the camp is a survival island with a cabin
+(`camp_cabin`, 0.3.1's hut) and a lit fire put up by the owner, who is left
+beside the fire with 14 wood, 3 raw and 2 cooked meat, the axe in hand and
+0.3.1's needs. The pack starts at 40 wood (`wood_max`) to build them: 0.3.1
+started from 60, which the engine's pack refuses on reload (`OverloadedPack`).
+The missions are begun from their briefing, as Begin does.
 
 `godot.py` needs an exported 0.3.1 tree without `.git` to take `--allow-archive`.
 Record with `TMPDIR=/tmp/...` to keep the scratch copy off `/home`.
