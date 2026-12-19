@@ -66,6 +66,8 @@ tools/agents/work.py finish item-123 --owner "$agent" --revision HEAD \
 
 Use the **same verified commit** for review and completion. You can stage both commands together. If only coordination files have changed since review, pass the original commit explicitly. The command rejects self-review and mismatched revisions on flagged work. Commit the implementation first. Outstanding changes in the claimed paths, including untracked files, block completion. Set the handoff to done, commit the evidence and record, then push. Closing clears the claim. Dependent items become available automatically when their prerequisite reaches done.
 
+`finish` also prunes agent scratch under `~/.cache/dinopark/agent-user/`, `~/.cache/dinopark-agents/` and `~/.cache/dinopark-benchmark/`: any top-level entry with nothing written for 3 days is deleted, since per-agent Zig caches and screenshots are never removed otherwise. The shared `dinopark/engine` build is untouched. Pass `--keep-cache` to skip it. Keep long-lived data elsewhere.
+
 ### Pause or recover
 
 ```sh

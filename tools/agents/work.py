@@ -124,6 +124,9 @@ def parser():
             p.add_argument("--revision", default="HEAD", help="commit checked or reviewed")
         if name in ("progress", "finish"):
             p.add_argument("--checks", required=True)
+        if name == "finish":
+            p.add_argument("--keep-cache", action="store_true",
+                           help="skip pruning stale agent caches after finishing")
         if name in ("progress", "pause", "reopen"):
             p.add_argument("--next", required=True)
         if name == "review":
@@ -239,6 +242,57 @@ def main():
     os.replace(temp.name, dest)
     git(repo, "add", "--", path)
     print(f"Staged {path} · {tasks[item]['state']}. Check, commit and push on dev.")
+    if args.command == "finish" and not args.keep_cache:
+        prune_caches()
+
+
+# Agent scratch roots under ~/.cache. Each agent keeps its own Zig cache,
+# profiles and screenshots here and nothing else removes them, so they grew
+# past 180 GB on dellpc (2026-12-19). Finishing an item prunes every entry no
+# agent has written to for CACHE_DAYS days. The shared engine build and the
+# Godot trial folder are left alone.
+CACHE_ROOTS = ("dinopark/agent-user", "dinopark-agents", "dinopark-benchmark")
+CACHE_DAYS = 3
+
+
+def touched_since(path, cutoff):
+    """True if anything under path was modified after cutoff."""
+    try:
+        if path.lstat().st_mtime > cutoff:
+            return True
+        if path.is_symlink() or not path.is_dir():
+            return False
+        for dirpath, dirnames, filenames in os.walk(path):
+            for name in dirnames + filenames:
+                if os.lstat(os.path.join(dirpath, name)).st_mtime > cutoff:
+                    return True
+    except OSError:
+        return True  # unreadable or vanishing: leave it
+    return False
+
+
+def prune_caches(days=CACHE_DAYS):
+    import shutil
+    import time
+    base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    cutoff = time.time() - days * 86400
+    freed = 0
+    for root in CACHE_ROOTS:
+        top = base / root
+        if not top.is_dir() or top.is_symlink():
+            continue
+        for entry in sorted(top.iterdir()):
+            if touched_since(entry, cutoff):
+                continue
+            size = sum(f.lstat().st_size for f in entry.rglob("*") if not f.is_dir()) if entry.is_dir() else entry.lstat().st_size
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry, ignore_errors=True)
+            else:
+                entry.unlink(missing_ok=True)
+            freed += size
+            print(f"Pruned stale cache {entry} ({size / 1e9:.1f} GB)")
+    if freed:
+        print(f"Freed {freed / 1e9:.1f} GB of agent caches untouched for {days} days.")
 
 
 def revision_for_read(repo, ref):
