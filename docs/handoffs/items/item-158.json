@@ -19,9 +19,9 @@
     "tests/godot_host.sh"
   ],
   "risk": "graphics",
-  "next": "Run zig build test, tests/godot_host.sh, tests/run_all.sh -q, and independent --risk graphics review",
+  "next": "Run zig build test, tests/godot_host.sh, tests/run_all.sh -q, and re-review with f5fda344",
   "checkpoint": {
-    "revision": "c2cfca35af20f10bf188b707e0f656727f6292ef",
-    "checks": "GTX 1660 Ti: High cold-start first_person_entry_ms=46.6ms, High walk 183.5 fps (1%low 84.5, max 25.2ms), all 4 presets >=66 fps on all 6 shots, 500m 95.0 fps/804k tris vs 150m 84.5 fps/1145k tris"
+    "revision": "7b04c8c13876245f845dcd00ba69406ec0e7f5d6",
+    "checks": "GTX 1660 Ti forward-walk: High cold-start first_person_entry_ms=37.6ms (bar <=100ms), High walk 105.1 fps (bar >=60 fps), Low entry 13.0ms, Low/Medium/Ultra max <=34.8ms"
   }
 }
