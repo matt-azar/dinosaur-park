@@ -71,6 +71,7 @@ var session: Session = undefined;
 var renderer: gpu.Renderer = .{};
 var booted = false;
 var quitting = false;
+var pending_close = false;
 var loading_pending = false;
 var boot_threads: usize = 1;
 var boot_immediate: u8 = 0;
@@ -161,6 +162,7 @@ fn boot(text: []const u8) !void {
     boot_threads = @max(1, c.threads);
     boot_immediate = c.immediate;
     quitting = false;
+    pending_close = false;
     loading_pending = false;
     window_focused = true;
     pointer_captured = false;
@@ -275,6 +277,13 @@ fn step(seconds: f64) !void {
     const dt: f32 = @floatCast(@min(0.1, @max(0, seconds)));
     const elapsed: u64 = @intFromFloat(@min(0.25, @max(0, seconds)) * 1e9);
 
+    const close_requested = pending_close;
+    pending_close = false;
+    if (close_requested and loading_pending) {
+        loading_pending = false;
+        quitting = true;
+        return;
+    }
     if (loading_pending) {
         loading_pending = false;
         try enterPending();
@@ -282,7 +291,8 @@ fn step(seconds: f64) !void {
     }
 
     const keep_going = try scene.events(&sdl.window, dt);
-    if (!keep_going) {
+    if (!keep_going or close_requested) {
+        if (keep_going and close_requested) scene.returning = false;
         if (scene.active and !scene.ui.at_title) {
             if (!saveOnExit()) return;
             const was_returning = scene.returning;
@@ -404,6 +414,7 @@ fn shutdownHost() void {
     gpu.releaseForShutdown();
     booted = false;
     quitting = false;
+    pending_close = false;
     loading_pending = false;
     save_len = 0;
     resetFps();
@@ -674,8 +685,13 @@ const ParkHost = struct {
     pub fn input(_: *ParkHost, ev: *const gd.PackedFloat64Array) void {
         const e = ev.items();
         if (e.len < 8) return;
+        const kind: u32 = @intFromFloat(e[0]);
+        if (kind == sdl.SDL_EVENT_QUIT or kind == sdl.SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+            pending_close = true;
+            return;
+        }
         sdl.event(
-            @intFromFloat(e[0]),
+            kind,
             @intFromFloat(e[1]),
             @intFromFloat(e[2]),
             @floatCast(e[3]),

@@ -200,10 +200,12 @@ if [[ $run_g2b -eq 1 ]]; then
 		exit 1
 	fi
 
+	mkdir -p "$WORK/godot-check-profile" "$WORK/godot-window-profile"
+
 	env "${godot_env[@]}" \
 		"$root/tools/godot.sh" --xvfb --no-build --mute \
 		--save "$SAVE" --models "$MODELS" \
-		--profile "$WORK/godot-profile" --session-check "$WORK" -- --session_check_mode check 2>&1 | tee "$WORK/g2b-check.log"
+		--profile "$WORK/godot-check-profile" --session-check "$WORK" -- --session_check_mode check 2>&1 | tee "$WORK/g2b-check.log"
 
 	if ! grep -q "G2B PASS" "$WORK/g2b-check.log"; then
 		echo "G2B FAIL: 'G2B PASS' not found in G2b check log" >&2
@@ -214,7 +216,7 @@ if [[ $run_g2b -eq 1 ]]; then
 	env "${godot_env[@]}" \
 		"$root/tools/godot.sh" --xvfb --no-build --mute \
 		--save "$SAVE" --models "$MODELS" \
-		--profile "$WORK/godot-profile" --session-check "$WORK" -- --session_check_mode window 2>&1 | tee "$WORK/g2b-window.log"
+		--profile "$WORK/godot-window-profile" --session-check "$WORK" -- --session_check_mode window 2>&1 | tee "$WORK/g2b-window.log"
 
 	if ! grep -q "G2B PASS" "$WORK/g2b-window.log"; then
 		echo "G2B FAIL: 'G2B PASS' not found in G2b window log" >&2

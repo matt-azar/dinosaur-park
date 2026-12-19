@@ -23,14 +23,15 @@ Stage M2 of the [0.5.0 plan](godot-return.md). Implements all remaining Godot ho
   - Added `world_overlay_normals4` (`ARRAY_CUSTOM1`) so Godot does not normalize track (`-10.0`, blood `normal.z > 1.5`) or dust (`-14.0`) UV/shape/age attributes.
 - `d49637cf` Guarded `dayPhase()` when `!scene.active` (title screen before a park opens), synced `frame.cover_start`/`water_start`/`total` immediately in `uploadStatic()` (preventing stale previous-park ranges on return to title), guarded empty terrain slices in `host.gd`, and added `--capture_dir` / `--staged_loading` / `"key"` capture hooks.
 - `ac2450c1` Stopped `AudioStreamPlayer` and cleared `stream` in `host.gd:_exit_tree()`, eliminating the `1 ObjectDB instance was leaked at exit` warning on real-GPU runs with audio enabled.
+- Independent review fixes: dropped the extraneous `mods` argument from `host.text_input(...)` in `godot/scripts/host.gd`, handled `SDL_EVENT_QUIT` / `SDL_EVENT_WINDOW_CLOSE_REQUESTED` via `pending_close` in `src/godot.zig` (`src/web/sdl.zig` drops both and is claimed by `item-142`), added seed `text_input` typing and in-park `NOTIFICATION_WM_CLOSE_REQUEST` assertions in `godot/scripts/host_checks.gd`, and separated G2b Godot profile directories in `tests/godot_host.sh`.
 
 ## Measured
 
-- **G2a (Input diff parity):** `G2A PASS (1380 cases, exact match)` — `diff -u .zig-cache/inputdiff/zig.tsv godot-inputdiff.tsv` is empty across all 23 states and 59 keys through Godot's real `InputEventKey -> push_input -> _input -> ParkHost.input -> sdl.event -> Scene` pipeline.
+- **G2a (Input diff parity):** `G2A PASS (1380 cases, exact match)` — `diff -u .zig-cache/inputdiff/zig.tsv godot-inputdiff.tsv` is empty across all 23 states (SETUP + 59 keys = 1,380 cases) through Godot's real `InputEventKey -> push_input -> _input -> ParkHost.input -> sdl.event -> Scene` pipeline.
 - **G2b (SDL vs Godot deterministic session checkpoint hashes, `showcase.save`):**
   - `--check`: `65b037a48cd93181c773da95912e2814ad397999bdfac5c707e00dbe48f20852` (exact match).
   - `--window-test`: `86918e041f16d39c4c9e13262b1e687769f4a39c4ad6caddb98dc1aef3c5293d` (exact match).
-- **Flow check (Title -> New park 128 -> Welcome -> 30 frames -> HUD/minimap -> Pause -> Quick Save -> Title -> Continue -> digest match -> Title -> Quit):**
+- **Flow check (Title -> New park 128 -> Seed `text_input` -> Welcome -> 30 frames -> HUD/minimap -> Pause -> Quick Save -> Title -> Continue -> digest match -> WM close request):**
   - `xvfb-run` (`llvmpipe`, `1280×720`, muted, staged loading): `FLOW_CHECK PASS pre=403e8299… post=403e8299…`, zero errors/warnings/leaks.
   - `dellpc` real GPU (`NVIDIA GeForce GTX 1660 Ti`, OpenGL 3.3.0 NVIDIA 620.85.02 Compatibility, **audio enabled**): `FLOW_CHECK PASS pre=2000331e… post=2000331e…`, zero errors, zero warnings, zero leaked RIDs or ObjectDB instances.
 - **Visual captures (`1280×720`, `llvmpipe`, zero errors/warnings/leaks):**

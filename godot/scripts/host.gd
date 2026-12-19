@@ -358,7 +358,7 @@ func _input(event: InputEvent) -> void:
 		if code != 0:
 			_send([EV_KEY_DOWN if event.pressed else EV_KEY_UP, code, mods, 0, 0, 0, 0, 1 if event.echo else 0])
 		if event.pressed and host.typing() != 0 and event.unicode >= 32 and not (event.ctrl_pressed or event.meta_pressed):
-			host.text_input(String.chr(event.unicode).to_utf8_buffer(), mods)
+			host.text_input(String.chr(event.unicode).to_utf8_buffer())
 	elif event is InputEventMouseMotion:
 		_send([EV_MOTION, 0, mods, event.position.x, event.position.y, event.relative.x, event.relative.y, 0])
 	elif event is InputEventMouseButton:

@@ -2,7 +2,7 @@ extends RefCounted
 ## Automated host verification checks invoked by host.gd:
 ##   --inputdiff PATH        record inputdiff output through Godot's input pipeline
 ##   --session_check DIR     run deterministic session checks and compare save digests
-##   --flow_check            verify Title -> New Island -> Save -> Title -> Continue -> Quit
+##   --flow_check            verify Title -> New Island (seed text_input) -> Save -> Title -> Continue -> WM close
 
 ## Keys by the names OS.find_keycode_from_string reads. Exact order from
 ## tools/inputdiff/record.gd:28-36.
@@ -153,6 +153,29 @@ static func run_flow_check(node: Node3D) -> void:
 		node._quit("FLOW_CHECK FAIL missing UI action 'island_size_128'")
 		return
 	await _pump(node, 2)
+	if not node.click_ui("island_edit"):
+		node._quit("FLOW_CHECK FAIL missing UI action 'island_edit'")
+		return
+	await _pump(node, 2)
+	if node.host.typing() != 1:
+		node._quit("FLOW_CHECK FAIL expected typing() == 1 on island_edit")
+		return
+	var seed_text := "12345"
+	for idx in seed_text.length():
+		var ch := seed_text[idx]
+		var down := InputEventKey.new()
+		down.keycode = KEY_1 + idx
+		down.physical_keycode = down.keycode
+		down.unicode = ch.unicode_at(0)
+		down.pressed = true
+		node.get_viewport().push_input(down)
+		var up := InputEventKey.new()
+		up.keycode = down.keycode
+		up.physical_keycode = down.physical_keycode
+		up.pressed = false
+		node.get_viewport().push_input(up)
+	node.press_key("Enter")
+	await _pump(node, 2)
 	if not node.click_ui("island_start"):
 		node._quit("FLOW_CHECK FAIL missing UI action 'island_start'")
 		return
@@ -198,15 +221,10 @@ static func run_flow_check(node: Node3D) -> void:
 		node._quit("FLOW_CHECK FAIL digest mismatch after Continue: pre=%s post=%s" % [pre_digest, post_digest])
 		return
 	await _pump(node, 2)
-	if not await _return_to_title(node):
-		return
-	await _pump(node, 2)
-	if not node.click_ui("quit"):
-		node._quit("FLOW_CHECK FAIL missing UI action 'quit'")
-		return
+	node._notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	node.host.frame(1.0 / 60.0)
 	if node.host.should_quit() == 0:
-		node._quit("FLOW_CHECK FAIL should_quit remained 0 after clicking 'quit'")
+		node._quit("FLOW_CHECK FAIL should_quit remained 0 after NOTIFICATION_WM_CLOSE_REQUEST")
 		return
 	print("FLOW_CHECK PASS pre=%s post=%s" % [pre_digest, post_digest])
 	node.get_tree().quit(0)
