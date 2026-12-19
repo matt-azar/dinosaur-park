@@ -185,7 +185,7 @@ var clamped: sdl.SDL_GPUSampler = .{ .clamp = true };
 fn handle(comptime T: type, id: usize) *T {
     return @ptrFromInt(id);
 }
-fn idOf(ptr: anytype) u32 {
+pub fn idOf(ptr: anytype) u32 {
     return @intCast(@intFromPtr(ptr));
 }
 

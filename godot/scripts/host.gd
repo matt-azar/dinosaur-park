@@ -1168,6 +1168,16 @@ func _open_file_dialog() -> void:
 	file_dialog.popup_centered_ratio(0.6)
 
 
+func warm_all_parts() -> void:
+	if host == null or DisplayServer.get_name() == "headless":
+		return
+	if args.has("inputdiff") or args.has("session_check") or args.has("flow_check") or args.has("m3_check") or args.has("shots") or args.has("rendercount"):
+		return
+	var triples: PackedInt32Array = host.all_parts()
+	for i in range(0, triples.size() - 2, 3):
+		_part(triples[i], triples[i + 1], triples[i + 2])
+
+
 func _part(mesh: int, first: int, count: int) -> ArrayMesh:
 	var key := "%d:%d:%d" % [mesh, first, count]
 	if parts.has(key):

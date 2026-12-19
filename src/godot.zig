@@ -883,6 +883,27 @@ const ParkHost = struct {
         scene.ui.settings.rematch();
     }
 
+    pub fn allParts(_: *ParkHost) gd.PackedInt32Array {
+        if (!booted) return ints(0);
+        const batch = renderer.models orelse return ints(0);
+        var list: std.ArrayList(i32) = .empty;
+        defer list.deinit(alloc);
+        for (batch.groups.items) |g| {
+            const mesh_ptr = g.vertices.gpu orelse continue;
+            const mesh_id: i32 = @intCast(gpu.idOf(mesh_ptr));
+            for (g.surfaces) |*surface| {
+                for (surface.first, surface.count) |first, count| {
+                    if (count == 0) continue;
+                    list.append(alloc, mesh_id) catch break;
+                    list.append(alloc, @intCast(first)) catch break;
+                    list.append(alloc, @intCast(count)) catch break;
+                }
+            }
+        }
+        var out = ints(list.items.len);
+        if (list.items.len > 0) @memcpy(out.itemsMut(), list.items);
+        return out;
+    }
     pub fn newMeshes(_: *ParkHost) gd.PackedInt32Array {
         return idList(&gpu.frame.new_meshes);
     }
@@ -1577,6 +1598,7 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "set_view", setView);
         gd.registerMethod(ParkHost, n, "set_light_time", setLightTime);
         gd.registerMethod(ParkHost, n, "set_quality", setQuality);
+        gd.registerMethod(ParkHost, n, "all_parts", allParts);
         gd.registerMethod(ParkHost, n, "new_meshes", newMeshes);
         gd.registerMethod(ParkHost, n, "released_meshes", releasedMeshes);
         gd.registerMethod(ParkHost, n, "part_vec3", partVec3);
