@@ -3,18 +3,20 @@
   "goal": "Dinosaurs shed triangles with distance as in 0.3.1, and the zoomed-out park sheds rather than adds triangles",
   "accept": "Showcase overview and 260 m views on Medium and High measured by kind before and after; dinosaurs well under 0.3.1's 0.07M at the overview; matching pictures; quick tier and host checks pass",
   "rank": 20,
-  "state": "done",
+  "state": "claimed",
   "needs": [],
   "handoff": "docs/handoffs/distance-meshes.md",
   "risk": "graphics",
-  "review": {
-    "by": "independent-subagent",
-    "summary": "Independent review of distance levels, fence far level and bake: one latent finding (level-1 error without far list) fixed in this commit",
-    "revision": "5e5f571cd232d0403fcb3637d692108f12f3394f"
-  },
   "checkpoint": {
     "revision": "5e5f571cd232d0403fcb3637d692108f12f3394f",
     "checks": "zig build test; tests/run_all.sh -q; scenery_lods.py --check; godot host shots before/after"
   },
-  "completed_by": "Claude@cloud-ivb8"
+  "next": "Vehicle distance levels and camera-based ranges (Matt: zoom-out trend not reversed)",
+  "mode": "manual",
+  "owner": "Claude@cloud-ivb8",
+  "paths": [
+    "tools/standalone/art/scenery_lods.py",
+    "data/scenery.dpz",
+    "tools/environment/simplify.py"
+  ]
 }
