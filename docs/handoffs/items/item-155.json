@@ -19,5 +19,10 @@
     "tests/fixtures/paritydiff/",
     "docs/handoffs/parity-program.md",
     "docs/handoffs/behavior-diff.md"
-  ]
+  ],
+  "next": "Generate 4 shared 0.3.1 start parks, build godot.py/recorder.gd and verify checksum invariance",
+  "checkpoint": {
+    "revision": "bee15420394e4e4b7c130a6fa0deacf98fb9d646",
+    "checks": "check_inventory.py passed with 1172 mechanics and 0 broken zig/ref031 paths"
+  }
 }
