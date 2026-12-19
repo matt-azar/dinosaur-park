@@ -19,5 +19,10 @@
     "tests/godot_host.sh",
     "docs/handoffs/godot-trial.md"
   ],
-  "risk": "architecture"
+  "risk": "architecture",
+  "next": "Independent architecture review and close item-154",
+  "checkpoint": {
+    "revision": "84d2efe403fa4ef24bdc54edf7e1623fcdfe108b",
+    "checks": "G2a PASS (1380 cases exact match), G2b PASS (check 65b037a4, window 86918e04 exact match), Flow check PASS (llvmpipe & GTX 1660 Ti w/ audio, 0 errors/warnings/leaks), 4 M2 screenshots verified, test-core, zig build test (1243/1243), run_all.sh ENGINE PASS, ./play --check, tools/web.sh build pass"
+  }
 }
