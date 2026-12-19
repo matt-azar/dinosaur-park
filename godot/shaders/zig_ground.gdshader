@@ -705,9 +705,9 @@ void fragment() {
 		vec3 to_eye = CAMERA_POSITION_WORLD - wpos;
 		float tilt = to_eye.y / max(0.001, length(to_eye.xz));
 		float fog = exp(-11.0 * max(0.0, tilt - 0.05));
-		vec3 floor_lin = to_output(vec3(57.0, 66.0, 43.0) / 255.0);
-		vec3 bg_lin = to_output(vec3(10.0, 15.0, 13.0) / 255.0);
-		vec3 shadow_lin = to_output(vec3(0.345, 0.39, 0.54));
+		vec3 floor_lin = srgb_to_lin(vec3(57.0, 66.0, 43.0) / 255.0);
+		vec3 bg_lin = srgb_to_lin(vec3(10.0, 15.0, 13.0) / 255.0);
+		vec3 shadow_lin = srgb_to_lin(vec3(0.345, 0.39, 0.54));
 		ALBEDO = floor_lin * (1.0 - fog) * (1.0 - shadow_lin);
 		EMISSION = bg_lin * fog + floor_lin * (1.0 - fog) * shadow_lin;
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
@@ -739,7 +739,7 @@ void fragment() {
 			rough = 0.8;
 		}
 		n = normalize(n);
-		vec3 c = to_output(clamp(surface, vec3(0.0), vec3(1.6)));
+		vec3 c = srgb_to_lin(clamp(surface, vec3(0.0), vec3(1.6)));
 		ALBEDO = c * cloud_factor(wpos.xz);
 		// Exposed stone catches cool skylight even on steep, shaded faces.
 		EMISSION = ALBEDO * (hemi(n) + amb_sky * (0.42 * rocky));

@@ -48,6 +48,8 @@ pub const world_mode_shift = 10;
 pub const Mesh = struct {
     vertices: []types.Vertex,
     indices: []u32,
+    center: [3]f32 = .{ 0, 0, 0 },
+    span: f32 = 1.0,
 };
 pub const Image = struct {
     width: u32,
@@ -276,7 +278,29 @@ pub fn model(b: *gpu.Batch, g: *gpu.Group, vertices: []const types.Vertex, indic
     errdefer alloc.free(v);
     const i = try alloc.dupe(u32, indices);
     errdefer alloc.free(i);
-    try frame.meshes.append(alloc, .{ .vertices = v, .indices = i });
+    var min_p = [3]f32{ std.math.inf(f32), std.math.inf(f32), std.math.inf(f32) };
+    var max_p = [3]f32{ -std.math.inf(f32), -std.math.inf(f32), -std.math.inf(f32) };
+    if (v.len > 0) {
+        for (v) |vert| {
+            for (0..3) |a| {
+                min_p[a] = @min(min_p[a], vert.position[a]);
+                max_p[a] = @max(max_p[a], vert.position[a]);
+            }
+        }
+    } else {
+        min_p = .{ 0, 0, 0 };
+        max_p = .{ 0, 0, 0 };
+    }
+    const dx = max_p[0] - min_p[0];
+    const dy = max_p[1] - min_p[1];
+    const dz = max_p[2] - min_p[2];
+    const center = [3]f32{
+        (min_p[0] + max_p[0]) * 0.5,
+        (min_p[1] + max_p[1]) * 0.5,
+        (min_p[2] + max_p[2]) * 0.5,
+    };
+    const span = @max(1.0, @sqrt(dx * dx + dy * dy + dz * dz) * 1.035);
+    try frame.meshes.append(alloc, .{ .vertices = v, .indices = i, .center = center, .span = span });
     const id = frame.meshes.items.len;
     try frame.new_meshes.append(alloc, @intCast(id));
     g.vertices.gpu = handle(sdl.SDL_GPUBuffer, id);
@@ -448,8 +472,10 @@ fn record(b: *gpu.Batch) void {
             for (range.placements.items) |inst| {
                 var target_lod: u2 = orig_lod;
                 var no_shadow: bool = !shadows_on or inst.kind == .contact or inst.kind == .fish;
+                var inst_dist: f32 = 1.0e6;
                 if (ctx.active) {
                     const dist = instanceDist(inst, eye);
+                    inst_dist = dist;
                     const scale = instanceScale(inst);
                     const eff_dist = @max(0.0, dist - meta.extent * scale);
                     switch (meta.role) {
@@ -460,8 +486,18 @@ fn record(b: *gpu.Batch) void {
                                     const giant_flag: u8 = if (tidx >= policy.merged_tree_kinds) 1 else 0;
                                     const browsed_flag: u8 = if (inst.look[0] > 0.01) 2 else 0;
                                     const height_m: f32 = if (inst.look[2] > 1.0e-4) 1.0 / inst.look[2] else meta.extent * scale;
+                                    const bounds = if (mesh > 0 and mesh <= frame.meshes.items.len) frame.meshes.items[mesh - 1] else null;
+                                    const bc: [3]f32 = if (bounds) |bm| bm.center else .{ 0, 0, 0 };
+                                    const bspan: f32 = if (bounds) |bm| bm.span else @max(1.0, meta.extent * 2.0);
+                                    const w = inst.world;
+                                    const far_world = [16]f32{
+                                        w[0] * bspan,                                       w[1] * bspan,                                       w[2] * bspan,                                        w[3],
+                                        w[4] * bspan,                                       w[5] * bspan,                                       w[6] * bspan,                                        w[7],
+                                        w[8] * bspan,                                       w[9] * bspan,                                       w[10] * bspan,                                       w[11],
+                                        w[0] * bc[0] + w[4] * bc[1] + w[8] * bc[2] + w[12], w[1] * bc[0] + w[5] * bc[1] + w[9] * bc[2] + w[13], w[2] * bc[0] + w[6] * bc[1] + w[10] * bc[2] + w[14], w[15],
+                                    };
                                     frame.far_trees.append(alloc, .{
-                                        .world = inst.world,
+                                        .world = far_world,
                                         .tree_index = tidx,
                                         .variant_flags = giant_flag | browsed_flag,
                                         .sway_phase = std.math.atan2(inst.gait[0], inst.gait[1]),
@@ -525,7 +561,8 @@ fn record(b: *gpu.Batch) void {
                 } else {
                     if (meta.world_mode == 3) no_shadow = !shadows_on or inst.kind == .contact;
                 }
-                const cab_idx: usize = @intFromBool(inst.kind == .cab);
+                const needs_cutout = inst.kind == .cab or (inst.kind == .person and inst_dist < 1.25) or (inst.kind == .tree and inst.look[3] > 0.005);
+                const cab_idx: usize = @intFromBool(needs_cutout);
                 frame.buckets[target_lod][@intFromBool(no_shadow)][cab_idx].append(alloc, inst) catch return;
             }
         }

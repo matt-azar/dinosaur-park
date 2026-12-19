@@ -450,10 +450,13 @@ void shade(out vec3 albedo, out float alpha, out vec3 emission, out float rough,
 	rough = layer == 4 ? 0.46 : max(0.2, orm.g);
 	metal = orm.b;
 	if (is_world_surface) {
-		// Ported from 0.3.1 world_surface.gdshaderinc.
-		vec3 wc = to_output(raw_pigment);
+		// Ported from 0.3.1 world_surface.gdshaderinc: non-arch world mode
+		// (world_mode == 1) always converts sRGB to linear; arch/interior
+		// modes (2/3) honor OUTPUT_IS_SRGB.
+		vec3 wc = is_arch ? to_output(raw_pigment) : srgb_to_lin(raw_pigment);
 		if (has_albedo && layer != 14 && layer != 15) {
-			wc = to_output(clamp(raw_base * raw_pigment, vec3(0.0), vec3(1.0)));
+			vec3 tinted = clamp(raw_base * raw_pigment, vec3(0.0), vec3(1.0));
+			wc = is_arch ? to_output(tinted) : srgb_to_lin(tinted);
 		}
 		rough = 0.85;
 		spec = 0.25;

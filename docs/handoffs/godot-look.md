@@ -46,7 +46,7 @@ Work item: `item-156` (`Antigravity@dellpc`). Implements M3 of [godot-return.md]
 | `shadow_only` | 1 | 1 | 400 |
 | **totals** | **135** | **3,605** | **617,217** |
 
-Note: `road_bridge` draws inside static terrain (`-11`/`-12`), and `interior`/`office` draw inside rooms (`interior-park-hq`: 20 draws / 74,154 primitives; `interior-restaurant`: 14 draws / 63,470 primitives; `office-crt`: 18 draws / 52,300 primitives).
+Note: `kind_report` sums per-surface instances/triangles across multi-surface models (and includes `terrain`/`cover`/`water`/`tree_far`), while `host.stats()` counts unique `instances_out` placements and `Batch.submitted_triangles` + static triangles. `road_bridge` draws inside static terrain (`-11`/`-12`), and `interior`/`office` draw inside rooms (`interior-park-hq`: 20 draws / 74,154 primitives; `interior-restaurant`: 14 draws / 63,470 primitives; `office-crt`: 18 draws / 52,300 primitives).
 
 ### Matched-view triangles vs 0.3.1 Medium (`1280×720`)
 
@@ -110,6 +110,5 @@ None.
 
 ## Left
 
-1. Record final `tests/godot_host.sh`, `./play --check`, and `tests/run_all.sh -q` results.
-2. Complete independent `--risk graphics` review of the verified commit and resolve any findings.
-3. Finish `item-156` and proceed to M4 (`docs/handoffs/godot-presets.md`).
+1. Complete independent `--risk graphics` re-review after fixing findings #1–#3.
+2. Finish `item-156` and proceed to M4 (`docs/handoffs/godot-presets.md`).
