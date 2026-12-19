@@ -348,7 +348,7 @@ pub fn normalizeZig(a: Allocator, raw: []const Element) ![]Element {
 }
 
 fn isChrome(view: Text, e: Element) bool {
-    if (std.mem.eql(u8, view, "hud")) return false;
+    if (std.mem.eql(u8, view, "hud") or std.mem.eql(u8, view, "loading") or std.mem.startsWith(u8, view, "title")) return false;
     if (e.y < 65 and e.x < 700) return true; // top-left status plate
     if (e.y < 65 and e.x > 1300) return true; // top-right speed plate
     if (e.x < 70 and e.y >= 110 and e.y <= 650) return true; // left dock
@@ -358,7 +358,7 @@ fn isChrome(view: Text, e: Element) bool {
 }
 
 fn findPrimaryWindow(view: Text, elems: []const Element) ?usize {
-    if (std.mem.eql(u8, view, "hud")) return null;
+    if (std.mem.eql(u8, view, "hud") or std.mem.eql(u8, view, "loading") or std.mem.eql(u8, view, "title")) return null;
     var best_plate: ?usize = null;
     var best_plate_area: f32 = 0;
     var best_box: ?usize = null;

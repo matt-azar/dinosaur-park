@@ -499,7 +499,7 @@ func _record(c: Control, view: String, layer: int, r: Rect2, clip: Rect2) -> voi
 				d["fill_a"] = snappedf(col0.a * _alpha(c), 0.001)
 				d["src"] = "GradientTexture2D"
 				_emit(d)
-			else:
+			elif _cls(c) != "IslandPreview":
 				var d := _base(c, view, "icon", layer, r, clip)
 				d["texture"] = _texture_name(t.texture)
 				d["tint"] = _hex(_tint(c))

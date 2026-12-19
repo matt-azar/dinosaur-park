@@ -1971,3 +1971,383 @@ inspect.stock	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
 inspect.stock	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
 inspect.stock	box#6	extra	ref=- zig=1445.0,855.0 24.0x24.0
 inspect.stock	box#7	extra	ref=- zig=1455.8,865.8 2.5x2.5
+inspect.dinosaur_dead	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
+inspect.dinosaur_dead	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
+inspect.dinosaur_dead	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
+inspect.dinosaur_dead	box:Button#2	rect	ref=420.0,18.0 82.0x33.0 zig=447.0,18.0 67.0x33.0
+inspect.dinosaur_dead	button:"Rating #"	rect	ref=420.0,18.0 82.0x33.0 zig=447.0,18.0 67.0x33.0
+inspect.dinosaur_dead	text:"Day #, dry season  #:#  Clear"	text	ref=Day 13, dry season  18:46  Clear zig=Day 13, dry season  14:30  Cloudy
+inspect.dinosaur_dead	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
+inspect.dinosaur_dead	text:"Rating #"	color	ref=#205644 zig=#2b231d
+inspect.dinosaur_dead	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
+inspect.dinosaur_dead	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
+inspect.dinosaur_dead	plate:PanelContainer#2	rect	ref=0.0,0.0 336.0x150.0 zig=0.0,0.0 336.0x154.0
+inspect.dinosaur_dead	window	rect	ref=1254.0,64.0 336.0x150.0 zig=1254.0,64.0 336.0x154.0
+inspect.dinosaur_dead	box:Button	missing	ref=219.0,8.0 71.0x30.0 zig=-
+inspect.dinosaur_dead	button:"Rename"	missing	ref=219.0,8.0 71.0x30.0 zig=-
+inspect.dinosaur_dead	text:"Triceratops ##"	text	ref=Triceratops #2 zig=Bramble
+inspect.dinosaur_dead	text:"Rename"	missing	ref=Rename zig=-
+inspect.dinosaur_dead	text:"Park loaded."	missing	ref=Park loaded. zig=-
+inspect.dinosaur_dead	box	extra	ref=- zig=315.0,42.0 11.0x11.0
+inspect.dinosaur_dead	text:"i"	extra	ref=- zig=i
+inspect.dinosaur_dead	text:"Easygoing herbivore"	text	ref=Easygoing herbivore zig=Watchful herbivore, Triceratops #1
+inspect.dinosaur_dead	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
+inspect.dinosaur_dead	box#2	extra	ref=- zig=108.0,99.0 220.0x12.0
+inspect.dinosaur_dead	box:IconButton	border_width	ref=1.0 zig=0.0
+inspect.dinosaur_dead	box:IconButton	fill	ref=#f3e7cb zig=#1e4a48
+inspect.dinosaur_dead	box#3	extra	ref=- zig=40.0,537.0 14.0x14.0
+inspect.dinosaur_dead	text:"#"	extra	ref=- zig=9
+inspect.dinosaur_dead	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
+inspect.dinosaur_dead	box#4	extra	ref=- zig=1445.0,855.0 24.0x24.0
+inspect.dinosaur_dead	box#5	extra	ref=- zig=1455.8,865.8 2.5x2.5
+inspect.stock_dead	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
+inspect.stock_dead	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
+inspect.stock_dead	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
+inspect.stock_dead	box:Button#2	rect	ref=420.0,18.0 82.0x33.0 zig=447.0,18.0 67.0x33.0
+inspect.stock_dead	button:"Rating #"	rect	ref=420.0,18.0 82.0x33.0 zig=447.0,18.0 67.0x33.0
+inspect.stock_dead	text:"Day #, dry season  #:#  Clear"	text	ref=Day 13, dry season  18:46  Clear zig=Day 13, dry season  14:30  Cloudy
+inspect.stock_dead	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
+inspect.stock_dead	text:"Rating #"	color	ref=#205644 zig=#2b231d
+inspect.stock_dead	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
+inspect.stock_dead	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
+inspect.stock_dead	plate:PanelContainer#2	rect	ref=0.0,0.0 336.0x150.0 zig=0.0,0.0 336.0x128.0
+inspect.stock_dead	window	rect	ref=1254.0,64.0 336.0x150.0 zig=1254.0,64.0 336.0x128.0
+inspect.stock_dead	text:"Park loaded."	missing	ref=Park loaded. zig=-
+inspect.stock_dead	text:"Nanny. Let out by a Livestock Feeder."	text	ref=Nanny. Let out by a Livestock Feeder. zig=Billy. Let out by a Livestock Feeder.
+inspect.stock_dead	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
+inspect.stock_dead	text:"It starved."	missing	ref=It starved. zig=-
+inspect.stock_dead	box	extra	ref=- zig=40.0,537.0 14.0x14.0
+inspect.stock_dead	text:"#"	extra	ref=- zig=9
+inspect.stock_dead	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
+inspect.stock_dead	button:advice	extra	ref=- zig=12.0,778.0 227.0x52.0
+inspect.stock_dead	plate	extra	ref=- zig=12.0,778.0 227.0x52.0
+inspect.stock_dead	icon:dave	extra	ref=- zig=20.0,785.0 38.0x38.0
+inspect.stock_dead	text:"Open up the view"	extra	ref=- zig=Open up the view
+inspect.stock_dead	button:paleo	extra	ref=- zig=12.0,836.0 221.0x52.0
+inspect.stock_dead	plate#2	extra	ref=- zig=12.0,836.0 221.0x52.0
+inspect.stock_dead	icon:paula	extra	ref=- zig=20.0,843.0 38.0x38.0
+inspect.stock_dead	text:"Adjust tree cover"	extra	ref=- zig=Adjust tree cover
+inspect.stock_dead	box#2	extra	ref=- zig=1445.0,855.0 24.0x24.0
+inspect.stock_dead	box#3	extra	ref=- zig=1455.8,865.8 2.5x2.5
+loading	text:"DINOSAUR PARK"	font	ref=-400 zig=SourceSans3-500
+loading	text:"DINOSAUR PARK"	pos	ref=410.5,297.0 zig=448.9,297.0
+loading	box:Loading	rect	ref=605.3,319.0 389.5x2.0 zig=624.5,319.0 351.1x2.0
+loading	text:"Rebuilding the park..."	font	ref=-400 zig=SourceSans3-500
+loading	text:"#%"	font	ref=-400 zig=SourceSans3-500
+loading	text:"#%"	pos	ref=1209.0,631.5 zig=1213.0,631.5
+loading	text:"TIP"	font	ref=-400 zig=SourceSans3-500
+loading	text:"Guests walk only a few hundred meters in"	font	ref=-400 zig=SourceSans3-500
+title	text:"DINOSAUR"	font	ref=-400 zig=SourceSans3-500
+title	text:"PARK"	font	ref=-400 zig=SourceSans3-500
+title.new	text:"DINOSAUR"	font	ref=-400 zig=SourceSans3-500
+title.new	text:"PARK"	font	ref=-400 zig=SourceSans3-500
+title.new	button:island	extra	ref=- zig=233.0,8.0 196.0x196.0
+title.new	button:island#2	extra	ref=- zig=46.0,80.0 177.0x30.0
+title.load	box:ColorRect	rect	ref=-712.0,-153.0 1600.0x900.0 zig=-712.0,-138.0 1600.0x900.0
+title.load	text:"DINOSAUR"	font	ref=-400 zig=SourceSans3-500
+title.load	plate:PanelContainer	rect	ref=0.0,0.0 656.0x593.0 zig=0.0,0.0 656.0x623.0
+title.load	window	rect	ref=712.0,153.0 656.0x593.0 zig=712.0,138.0 656.0x623.0
+title.load	button:file	extra	ref=- zig=16.0,47.0 50.0x30.0
+title.load	button:challenge	extra	ref=- zig=66.0,47.0 76.0x30.0
+title.load	button:challenge#2	extra	ref=- zig=142.0,47.0 73.0x30.0
+title.load	button:page	extra	ref=- zig=215.0,47.0 74.0x30.0
+title.load	button:page#2	extra	ref=- zig=289.0,47.0 75.0x30.0
+title.load	button:page#3	extra	ref=- zig=364.0,47.0 60.0x30.0
+title.load	button:page#4	extra	ref=- zig=424.0,47.0 73.0x30.0
+title.load	button:challenge#3	extra	ref=- zig=497.0,47.0 108.0x30.0
+title.load	box:TabContainer	rect	ref=8.0,47.0 640.0x500.0 zig=8.0,47.0 640.0x530.0
+title.load	box:TabBar	missing	ref=16.0,47.0 64.0x30.0 zig=-
+title.load	box:TabBar#2	missing	ref=16.0,47.0 83.0x30.0 zig=-
+title.load	text:"Credits"	pos	ref=25.0,67.0 zig=25.5,96.8
+title.load	text:"Developer"	pos	ref=25.0,67.0 zig=89.0,96.8
+title.load	box	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.load	button:title	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.load	box#2	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.load	button:challenge#4	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.load	text:"PARK"	font	ref=-400 zig=SourceSans3-500
+title.load	text:"Saved parks, the newest first  (in the p"	pos	ref=18.0,103.0 zig=18.0,133.0
+title.load	text:"No saved parks yet."	pos	ref=18.0,133.0 zig=18.0,163.0
+title.load	box:Button	missing	ref=18.0,147.0 139.0x30.0 zig=-
+title.load	button:"Import a save file..."	rect	ref=18.0,147.0 139.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.load	text:"Import a save file..."	pos	ref=27.0,167.0 zig=27.1,196.8
+title.load	box#3	extra	ref=- zig=18.0,177.0 139.0x30.0
+title.load	button:file#2	extra	ref=- zig=18.0,177.0 139.0x30.0
+title.load	text:"Or drop a .save file here."	extra	ref=- zig=Or drop a .save file here.
+title.load	box:Button#2	missing	ref=8.0,555.0 640.0x30.0 zig=-
+title.load	button:"Back"	rect	ref=8.0,555.0 640.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.load	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8
+title.load	box#5	extra	ref=- zig=8.0,585.0 640.0x30.0
+title.load	button:file#4	extra	ref=- zig=8.0,585.0 640.0x30.0
+title.exercises	box:ColorRect	rect	ref=-712.0,-153.0 1600.0x900.0 zig=-712.0,-138.0 1600.0x900.0
+title.exercises	text:"DINOSAUR"	font	ref=-400 zig=SourceSans3-500
+title.exercises	plate:PanelContainer	rect	ref=0.0,0.0 656.0x593.0 zig=0.0,0.0 656.0x623.0
+title.exercises	window	rect	ref=712.0,153.0 656.0x593.0 zig=712.0,138.0 656.0x623.0
+title.exercises	button:file	extra	ref=- zig=16.0,47.0 50.0x30.0
+title.exercises	button:challenge	extra	ref=- zig=66.0,47.0 76.0x30.0
+title.exercises	button:challenge#2	extra	ref=- zig=142.0,47.0 73.0x30.0
+title.exercises	button:page	extra	ref=- zig=215.0,47.0 74.0x30.0
+title.exercises	button:page#2	extra	ref=- zig=289.0,47.0 75.0x30.0
+title.exercises	button:page#3	extra	ref=- zig=364.0,47.0 60.0x30.0
+title.exercises	button:page#4	extra	ref=- zig=424.0,47.0 73.0x30.0
+title.exercises	button:challenge#3	extra	ref=- zig=497.0,47.0 108.0x30.0
+title.exercises	box:TabContainer	rect	ref=8.0,47.0 640.0x500.0 zig=8.0,47.0 640.0x530.0
+title.exercises	box:TabBar	missing	ref=16.0,47.0 64.0x30.0 zig=-
+title.exercises	box:TabBar#2	missing	ref=16.0,47.0 83.0x30.0 zig=-
+title.exercises	text:"Credits"	pos	ref=25.0,67.0 zig=25.5,96.8
+title.exercises	text:"Developer"	pos	ref=25.0,67.0 zig=89.0,96.8
+title.exercises	box	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.exercises	button:title	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.exercises	box#2	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.exercises	button:challenge#4	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.exercises	text:"PARK"	font	ref=-400 zig=SourceSans3-500
+title.exercises	text:"Exercises are ready-made parks, each wit"	pos	ref=18.0,103.0 zig=18.0,133.0
+title.exercises	box#3	extra	ref=- zig=626.0,117.0 12.0x450.0
+title.exercises	box#4	extra	ref=- zig=626.0,117.0 12.0x162.0
+title.exercises	button:scroll	extra	ref=- zig=626.0,117.0 12.0x162.0
+title.exercises	plate:PanelContainer#2	rect	ref=18.0,117.0 608.0x200.0 zig=18.0,147.0 608.0x200.0
+title.exercises	text:"Red Ink"	pos	ref=26.0,143.0 zig=26.0,173.0
+title.exercises	text:"Finances, prices and running costs"	pos	ref=401.0,141.0 zig=401.5,171.0
+title.exercises	text:"Goal: Make a daily operating profit of $"	pos	ref=26.0,168.0 zig=26.0,198.0
+title.exercises	text:"The previous owners built big and priced"	pos	ref=26.0,194.0 zig=26.0,223.0
+title.exercises	text:"far more than guests think fair, the sta"	pos	ref=26.0,219.0 zig=26.0,248.0
+title.exercises	text:"than they bring in: two labs and two hat"	pos	ref=26.0,244.0 zig=26.0,273.0
+title.exercises	text:"for a herd of herbivores. The bank wants"	pos	ref=26.0,269.0 zig=26.0,298.0
+title.exercises	button:scroll#2	extra	ref=- zig=626.0,279.0 12.0x288.0
+title.exercises	box:Button	missing	ref=569.0,279.0 49.0x30.0 zig=-
+title.exercises	button:"Start"	rect	ref=569.0,279.0 49.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.exercises	text:"Small island, $# to start"	pos	ref=384.0,299.0 zig=382.1,328.8
+title.exercises	text:"Start"	pos	ref=578.0,299.0 zig=578.0,328.8
+title.exercises	box#5	extra	ref=- zig=569.0,309.0 49.0x30.0
+title.exercises	button:challenge#5	extra	ref=- zig=569.0,309.0 49.0x30.0
+title.exercises	plate:PanelContainer#3	rect	ref=18.0,325.0 608.0x200.0 zig=18.0,355.0 608.0x200.0
+title.exercises	text:"Fence Down"	pos	ref=26.0,351.0 zig=26.0,381.0
+title.exercises	text:"Rangers, fences and escapes"	pos	ref=438.0,349.0 zig=438.3,379.0
+title.exercises	text:"Goal: Get every dinosaur back behind a w"	pos	ref=26.0,376.0 zig=26.0,406.0
+title.exercises	text:"Goal: Get every dinosaur back behind a w"	text	ref=Goal: Get every dinosaur back behind a whole fence (and keep it so for 20 seconds) before zig=Goal: Get every dinosaur back behind a whole fence (and keep it so for 20 seconds) before day
+title.exercises	text:"day #."	missing	ref=day 2. zig=-
+title.exercises	text:"#."	extra	ref=- zig=2.
+title.exercises	text:"A truck has flattened the side of the pr"	pos	ref=26.0,427.0 zig=26.0,456.0
+title.exercises	text:"hungry Allosaurus behind them. One Range"	pos	ref=26.0,452.0 zig=26.0,481.0
+title.exercises	text:"animal back in, and keep the guests aliv"	pos	ref=26.0,477.0 zig=26.0,506.0
+title.exercises	box:Button#2	missing	ref=569.0,487.0 49.0x30.0 zig=-
+title.exercises	button:"Start"#2	rect	ref=569.0,487.0 49.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.exercises	text:"Small island, $# to start"#2	pos	ref=376.0,507.0 zig=374.6,536.8
+title.exercises	text:"Start"#2	pos	ref=578.0,507.0 zig=578.0,536.8
+title.exercises	box#6	extra	ref=- zig=569.0,517.0 49.0x30.0
+title.exercises	button:challenge#6	extra	ref=- zig=569.0,517.0 49.0x30.0
+title.exercises	plate:PanelContainer	missing	ref=730.0,686.0 608.0x175.0 zig=-
+title.exercises	box:Button#3	missing	ref=8.0,555.0 640.0x30.0 zig=-
+title.exercises	button:"Back"	missing	ref=8.0,555.0 640.0x30.0 zig=-
+title.exercises	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8
+title.exercises	box#7	extra	ref=- zig=8.0,585.0 640.0x30.0
+title.exercises	button:challenge#7	extra	ref=- zig=8.0,585.0 640.0x30.0
+title.missions	box:ColorRect	rect	ref=-712.0,-153.0 1600.0x900.0 zig=-712.0,-138.0 1600.0x900.0
+title.missions	text:"DINOSAUR"	font	ref=-400 zig=SourceSans3-500
+title.missions	plate:PanelContainer	rect	ref=0.0,0.0 656.0x593.0 zig=0.0,0.0 656.0x623.0
+title.missions	window	rect	ref=712.0,153.0 656.0x593.0 zig=712.0,138.0 656.0x623.0
+title.missions	button:file	extra	ref=- zig=16.0,47.0 50.0x30.0
+title.missions	button:challenge	extra	ref=- zig=66.0,47.0 76.0x30.0
+title.missions	button:challenge#2	extra	ref=- zig=142.0,47.0 73.0x30.0
+title.missions	button:page	extra	ref=- zig=215.0,47.0 74.0x30.0
+title.missions	button:page#2	extra	ref=- zig=289.0,47.0 75.0x30.0
+title.missions	button:page#3	extra	ref=- zig=364.0,47.0 60.0x30.0
+title.missions	button:page#4	extra	ref=- zig=424.0,47.0 73.0x30.0
+title.missions	button:challenge#3	extra	ref=- zig=497.0,47.0 108.0x30.0
+title.missions	box:TabContainer	rect	ref=8.0,47.0 640.0x500.0 zig=8.0,47.0 640.0x530.0
+title.missions	box:TabBar	missing	ref=16.0,47.0 64.0x30.0 zig=-
+title.missions	box:TabBar#2	missing	ref=16.0,47.0 83.0x30.0 zig=-
+title.missions	text:"Credits"	pos	ref=25.0,67.0 zig=25.5,96.8
+title.missions	text:"Developer"	pos	ref=25.0,67.0 zig=89.0,96.8
+title.missions	box	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.missions	button:title	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.missions	box#2	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.missions	button:challenge#4	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.missions	text:"PARK"	font	ref=-400 zig=SourceSans3-500
+title.missions	plate:PanelContainer#2	rect	ref=18.0,87.0 608.0x150.0 zig=18.0,117.0 608.0x150.0
+title.missions	text:"Summit Run"	pos	ref=26.0,113.0 zig=26.0,143.0
+title.missions	box#3	extra	ref=- zig=626.0,117.0 12.0x450.0
+title.missions	box#4	extra	ref=- zig=626.0,117.0 12.0x231.4
+title.missions	button:scroll	extra	ref=- zig=626.0,117.0 12.0x231.4
+title.missions	text:"Goal: Reach the flag on the far mountain"	pos	ref=26.0,138.0 zig=26.0,168.0
+title.missions	text:"A flag stands on a mountaintop on the ot"	pos	ref=26.0,164.0 zig=26.0,193.0
+title.missions	text:"full canteen."	pos	ref=26.0,189.0 zig=26.0,218.0
+title.missions	box:Button	missing	ref=569.0,199.0 49.0x30.0 zig=-
+title.missions	button:"Start"	rect	ref=569.0,199.0 49.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.missions	text:"Medium island   Best time: none yet"	pos	ref=335.0,219.0 zig=333.2,248.8
+title.missions	text:"Start"	pos	ref=578.0,219.0 zig=578.0,248.8
+title.missions	box#5	extra	ref=- zig=569.0,229.0 49.0x30.0
+title.missions	button:challenge#5	extra	ref=- zig=569.0,229.0 49.0x30.0
+title.missions	plate:PanelContainer#3	rect	ref=18.0,245.0 608.0x200.0 zig=18.0,275.0 608.0x200.0
+title.missions	text:"Bring Home the Stray"	pos	ref=26.0,271.0 zig=26.0,301.0
+title.missions	text:"Goal: Find the stray by its collar, dart"	pos	ref=26.0,296.0 zig=26.0,326.0
+title.missions	text:"Goal: Find the stray by its collar, dart"	text	ref=Goal: Find the stray by its collar, dart it, and keep it alive until the rangers come. zig=Goal: Find the stray by its collar, dart it and keep her alive until the rangers come.
+title.missions	text:"Jessica, a hand-reared Quetzalcoatlus fr"	pos	ref=26.0,322.0 zig=26.0,351.0
+title.missions	text:"Her collar gives a bearing and a rough d"	pos	ref=26.0,347.0 zig=26.0,376.0
+title.missions	button:scroll#2	extra	ref=- zig=626.0,348.4 12.0x218.6
+title.missions	text:"rifle, an axe, and a full canteen. Once "	pos	ref=26.0,372.0 zig=26.0,401.0
+title.missions	text:"Carnivores will go for an animal that is"	pos	ref=26.0,397.0 zig=26.0,426.0
+title.missions	box:Button#2	missing	ref=569.0,407.0 49.0x30.0 zig=-
+title.missions	button:"Start"#2	rect	ref=569.0,407.0 49.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.missions	text:"Medium island   Best time: none yet"#2	pos	ref=335.0,427.0 zig=333.2,456.8
+title.missions	text:"Start"#2	pos	ref=578.0,427.0 zig=578.0,456.8
+title.missions	box#6	extra	ref=- zig=569.0,437.0 49.0x30.0
+title.missions	button:challenge#6	extra	ref=- zig=569.0,437.0 49.0x30.0
+title.missions	plate:PanelContainer#4	rect	ref=18.0,453.0 608.0x150.0 zig=18.0,483.0 608.0x84.0
+title.missions	text:"Last Patrol"	pos	ref=26.0,479.0 zig=26.0,509.0
+title.missions	text:"Goal: Clear the island of carnivores and"	pos	ref=26.0,504.0 zig=26.0,534.0
+title.missions	text:"# carnivores roam this island. The clock"	pos	ref=26.0,530.0 zig=26.0,559.0
+title.missions	text:"# carnivores roam this island. The clock"	text	ref=12 carnivores roam this island. The clock shows how many remain. The compass and map zig=Twelve carnivores roam this island. The clock shows how many carnivores remain. The
+title.missions	box:Button#3	missing	ref=8.0,555.0 640.0x30.0 zig=-
+title.missions	button:"Back"	missing	ref=8.0,555.0 640.0x30.0 zig=-
+title.missions	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8
+title.missions	box#7	extra	ref=- zig=8.0,585.0 640.0x30.0
+title.missions	button:challenge#7	extra	ref=- zig=8.0,585.0 640.0x30.0
+title.settings	box:ColorRect	rect	ref=-712.0,-153.0 1600.0x900.0 zig=-712.0,-138.0 1600.0x900.0
+title.settings	text:"DINOSAUR"	font	ref=-400 zig=SourceSans3-500
+title.settings	plate:PanelContainer	rect	ref=0.0,0.0 656.0x593.0 zig=0.0,0.0 656.0x623.0
+title.settings	window	rect	ref=712.0,153.0 656.0x593.0 zig=712.0,138.0 656.0x623.0
+title.settings	button:file	extra	ref=- zig=16.0,47.0 50.0x30.0
+title.settings	button:challenge	extra	ref=- zig=66.0,47.0 76.0x30.0
+title.settings	button:challenge#2	extra	ref=- zig=142.0,47.0 73.0x30.0
+title.settings	button:page	extra	ref=- zig=215.0,47.0 74.0x30.0
+title.settings	button:page#2	extra	ref=- zig=289.0,47.0 75.0x30.0
+title.settings	button:page#3	extra	ref=- zig=364.0,47.0 60.0x30.0
+title.settings	button:page#4	extra	ref=- zig=424.0,47.0 73.0x30.0
+title.settings	button:challenge#3	extra	ref=- zig=497.0,47.0 108.0x30.0
+title.settings	box:TabContainer	rect	ref=8.0,47.0 640.0x500.0 zig=8.0,47.0 640.0x530.0
+title.settings	box:TabBar	missing	ref=16.0,47.0 64.0x30.0 zig=-
+title.settings	box:TabBar#2	missing	ref=16.0,47.0 83.0x30.0 zig=-
+title.settings	text:"Credits"	pos	ref=25.0,67.0 zig=25.5,96.8
+title.settings	text:"Developer"	pos	ref=25.0,67.0 zig=89.0,96.8
+title.settings	box	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.settings	button:title	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.settings	box#2	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.settings	button:challenge#4	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.settings	text:"PARK"	font	ref=-400 zig=SourceSans3-500
+title.settings	box:OptionButton	missing	ref=552.0,87.0 86.0x30.0 zig=-
+title.settings	button:"Medium"	rect	ref=552.0,87.0 86.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.settings	text:"Quality preset"	pos	ref=18.0,107.0 zig=18.0,136.8
+title.settings	text:"Medium"	pos	ref=561.0,107.0 zig=561.0,136.8
+title.settings	box:OptionButton	rect	ref=555.0,125.0 83.0x30.0 zig=552.0,117.0 86.0x30.0
+title.settings	button:"Normal"	rect	ref=555.0,125.0 83.0x30.0 zig=552.0,117.0 86.0x30.0
+title.settings	text:"Render distance"	pos	ref=18.0,145.0 zig=18.0,174.8
+title.settings	text:"Normal"	pos	ref=564.0,145.0 zig=564.0,174.8
+title.settings	box:OptionButton#2	rect	ref=544.0,163.0 94.0x30.0 zig=555.0,155.0 83.0x30.0
+title.settings	button:"Medium"#2	rect	ref=544.0,163.0 94.0x30.0 zig=555.0,155.0 83.0x30.0
+title.settings	text:"Model detail"	pos	ref=18.0,183.0 zig=18.0,212.8
+title.settings	text:"Medium"#2	pos	ref=553.0,183.0 zig=553.0,212.8
+title.settings	box:OptionButton#3	rect	ref=552.0,201.0 86.0x30.0 zig=544.0,193.0 94.0x30.0
+title.settings	button:"Low"	rect	ref=552.0,201.0 86.0x30.0 zig=544.0,193.0 94.0x30.0
+title.settings	text:"Shadows"	pos	ref=18.0,221.0 zig=18.0,250.8
+title.settings	text:"Low"	pos	ref=561.0,221.0 zig=561.0,250.8
+title.settings	box:OptionButton#4	rect	ref=552.0,239.0 86.0x30.0 zig=552.0,231.0 86.0x30.0
+title.settings	button:"Low"#2	rect	ref=552.0,239.0 86.0x30.0 zig=552.0,231.0 86.0x30.0
+title.settings	text:"Ground detail (grass, flowers)"	pos	ref=18.0,259.0 zig=18.0,288.8
+title.settings	text:"Low"#2	pos	ref=561.0,259.0 zig=561.0,288.8
+title.settings	box:OptionButton#5	rect	ref=551.0,277.0 87.0x30.0 zig=552.0,269.0 86.0x30.0
+title.settings	button:"Detailed"	rect	ref=551.0,277.0 87.0x30.0 zig=552.0,269.0 86.0x30.0
+title.settings	text:"Water"	pos	ref=18.0,297.0 zig=18.0,326.8
+title.settings	text:"Detailed"	missing	ref=Detailed zig=-
+title.settings	text:"Medium"	extra	ref=- zig=Medium
+title.settings	box:OptionButton#6	rect	ref=585.0,315.0 53.0x30.0 zig=552.0,307.0 86.0x30.0
+title.settings	button:"On"	rect	ref=585.0,315.0 53.0x30.0 zig=552.0,307.0 86.0x30.0
+title.settings	text:"Effects (dust, spray, birds, cloud shado"	pos	ref=18.0,335.0 zig=18.0,364.8
+title.settings	text:"On"	pos	ref=594.0,335.0 zig=593.0,364.8
+title.settings	box:OptionButton#7	rect	ref=548.0,353.0 90.0x30.0 zig=584.0,345.0 54.0x30.0
+title.settings	button:"Textured"	rect	ref=548.0,353.0 90.0x30.0 zig=584.0,345.0 54.0x30.0
+title.settings	text:"Surface detail"	pos	ref=18.0,373.0 zig=18.0,402.8
+title.settings	text:"Textured"	missing	ref=Textured zig=-
+title.settings	text:"Medium"#2	extra	ref=- zig=Medium
+title.settings	box:OptionButton#8	rect	ref=585.0,391.0 53.0x30.0 zig=552.0,383.0 86.0x30.0
+title.settings	button:"Off"	rect	ref=585.0,391.0 53.0x30.0 zig=552.0,383.0 86.0x30.0
+title.settings	text:"Glow"	pos	ref=18.0,411.0 zig=18.0,440.8
+title.settings	text:"Off"	pos	ref=594.0,411.0 zig=593.0,440.8
+title.settings	box:OptionButton#9	rect	ref=534.0,429.0 104.0x30.0 zig=584.0,421.0 54.0x30.0
+title.settings	button:"Moonlit"	rect	ref=534.0,429.0 104.0x30.0 zig=584.0,421.0 54.0x30.0
+title.settings	text:"Nights in a reserve"	pos	ref=18.0,449.0 zig=18.0,478.8
+title.settings	text:"Moonlit"	pos	ref=543.0,449.0 zig=543.0,478.8
+title.settings	box:OptionButton#10	rect	ref=585.0,467.0 53.0x30.0 zig=534.0,459.0 104.0x30.0
+title.settings	button:"Off"#2	rect	ref=585.0,467.0 53.0x30.0 zig=534.0,459.0 104.0x30.0
+title.settings	text:"Anti-aliasing"	pos	ref=18.0,487.0 zig=18.0,516.8
+title.settings	text:"Off"#2	pos	ref=594.0,487.0 zig=593.0,516.8
+title.settings	box:OptionButton#11	rect	ref=568.0,505.0 70.0x30.0 zig=584.0,497.0 54.0x30.0
+title.settings	button:"#%"	rect	ref=568.0,505.0 70.0x30.0 zig=584.0,497.0 54.0x30.0
+title.settings	text:"#D resolution"	pos	ref=18.0,525.0 zig=18.0,554.8
+title.settings	text:"#%"	pos	ref=577.0,525.0 zig=577.0,554.8
+title.settings	box#3	extra	ref=- zig=568.0,535.0 70.0x30.0
+title.settings	button:menu_action	extra	ref=- zig=568.0,535.0 70.0x30.0
+title.settings	box:Button	missing	ref=8.0,555.0 640.0x30.0 zig=-
+title.settings	button:"Back"	rect	ref=8.0,555.0 640.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.settings	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8
+title.settings	box#4	extra	ref=- zig=8.0,585.0 640.0x30.0
+title.settings	button:close	extra	ref=- zig=8.0,585.0 640.0x30.0
+title.credits	box:ColorRect	rect	ref=-712.0,-153.0 1600.0x900.0 zig=-712.0,-138.0 1600.0x900.0
+title.credits	text:"DINOSAUR"	font	ref=-400 zig=SourceSans3-500
+title.credits	plate:PanelContainer	rect	ref=0.0,0.0 656.0x593.0 zig=0.0,0.0 656.0x623.0
+title.credits	window	rect	ref=712.0,153.0 656.0x593.0 zig=712.0,138.0 656.0x623.0
+title.credits	button:file	extra	ref=- zig=16.0,47.0 50.0x30.0
+title.credits	button:challenge	extra	ref=- zig=66.0,47.0 76.0x30.0
+title.credits	button:challenge#2	extra	ref=- zig=142.0,47.0 73.0x30.0
+title.credits	button:page	extra	ref=- zig=215.0,47.0 74.0x30.0
+title.credits	button:page#2	extra	ref=- zig=289.0,47.0 75.0x30.0
+title.credits	button:page#3	extra	ref=- zig=364.0,47.0 60.0x30.0
+title.credits	box	extra	ref=- zig=424.0,47.0 73.0x30.0
+title.credits	button:page#4	extra	ref=- zig=424.0,47.0 73.0x30.0
+title.credits	button:challenge#3	extra	ref=- zig=497.0,47.0 108.0x30.0
+title.credits	box:TabContainer	rect	ref=8.0,47.0 640.0x500.0 zig=8.0,47.0 640.0x530.0
+title.credits	box:TabBar	missing	ref=16.0,47.0 76.0x30.0 zig=-
+title.credits	box:TabBar#2	missing	ref=16.0,47.0 73.0x30.0 zig=-
+title.credits	box:TabBar#3	missing	ref=16.0,47.0 83.0x30.0 zig=-
+title.credits	box:TabBar	rect	ref=89.0,47.0 74.0x30.0 zig=66.0,47.0 76.0x30.0
+title.credits	box:TabBar#2	rect	ref=163.0,47.0 75.0x30.0 zig=142.0,47.0 73.0x30.0
+title.credits	box:TabBar#3	rect	ref=238.0,47.0 60.0x30.0 zig=215.0,47.0 74.0x30.0
+title.credits	box:TabBar#4	rect	ref=298.0,47.0 73.0x30.0 zig=289.0,47.0 75.0x30.0
+title.credits	box:TabBar#5	rect	ref=371.0,47.0 108.0x30.0 zig=364.0,47.0 60.0x30.0
+title.credits	box:TabBar	border_width	ref=0.0 zig=1.0
+title.credits	box:TabBar	fill	ref=#1e4a48 zig=#e9dcc0
+title.credits	box:TabBar#6	rect	ref=479.0,47.0 64.0x30.0 zig=497.0,47.0 108.0x30.0
+title.credits	text:"Developer"	pos	ref=25.0,67.0 zig=89.0,96.8
+title.credits	text:"Exercises"	pos	ref=25.0,67.0 zig=75.1,66.8
+title.credits	text:"Missions"	pos	ref=25.0,67.0 zig=151.4,66.8
+title.credits	text:"Graphics"	pos	ref=98.0,67.0 zig=224.1,66.8
+title.credits	text:"Interface"	pos	ref=172.0,67.0 zig=298.4,66.8
+title.credits	text:"Sound"	pos	ref=247.0,67.0 zig=373.4,66.8
+title.credits	text:"Controls"	pos	ref=307.0,67.0 zig=433.5,66.8
+title.credits	text:"Achievements"	pos	ref=380.0,67.0 zig=506.4,66.8
+title.credits	text:"Credits"	missing	ref=Credits zig=-
+title.credits	box#2	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.credits	button:title	extra	ref=- zig=16.0,77.0 64.0x30.0
+title.credits	box#3	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.credits	button:challenge#4	extra	ref=- zig=80.0,77.0 83.0x30.0
+title.credits	text:"PARK"	font	ref=-400 zig=SourceSans3-500
+title.credits	text:"Credits"	extra	ref=- zig=Credits
+title.credits	box:OptionButton	missing	ref=120.0,87.0 518.0x30.0 zig=-
+title.credits	button:"Dinosaur Park"	rect	ref=120.0,87.0 518.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.credits	text:"Licenses"	pos	ref=18.0,110.0 zig=18.0,140.0
+title.credits	text:"Dinosaur Park"	pos	ref=129.0,107.0 zig=129.0,136.8
+title.credits	box#4	extra	ref=- zig=120.0,117.0 398.0x30.0
+title.credits	button:menu_action	extra	ref=- zig=120.0,117.0 398.0x30.0
+title.credits	box#5	extra	ref=- zig=526.0,117.0 112.0x30.0
+title.credits	button:credit	extra	ref=- zig=526.0,117.0 112.0x30.0
+title.credits	text:"Copy section"	extra	ref=- zig=Copy section
+title.credits	text:"We wrote the stories and music, made the"	pos	ref=18.0,159.0 zig=18.0,189.0
+title.credits	text:"We wrote the stories and music, made the"	text	ref=We wrote the stories and music, made the sound effects and built the park in Godot. zig=We wrote the stories and made the sound effects for Dinosaur Park.
+title.credits	text:""	extra	ref=- zig=
+title.credits	text:"We created the park scenery, the owner's"	pos	ref=18.0,203.0 zig=18.0,277.0
+title.credits	text:"Connor Ashbridge, Fred Wierum, Levi bern"	pos	ref=18.0,247.0 zig=18.0,233.0
+title.credits	text:"Connor Ashbridge, Fred Wierum, Levi bern"	text	ref=Connor Ashbridge, Fred Wierum, Levi bernardo and Paleo lazo yt created the seven illustrations zig=We created the music for Dinosaur Park with Riff.
+title.credits	text:"we turned into animated dinosaurs. Each "	pos	ref=18.0,269.0 zig=18.0,255.0
+title.credits	text:"we turned into animated dinosaurs. Each "	text	ref=we turned into animated dinosaurs. Each model keeps the license of its source. zig=
+title.credits	text:""#2	extra	ref=- zig=
+title.credits	text:"Quaternius made the animation libraries "	pos	ref=18.0,313.0 zig=18.0,321.0
+title.credits	text:"Quaternius made the animation libraries "	text	ref=Quaternius made the animation libraries we used for the owner. We used Kokoro for the voices zig=Connor Ashbridge, Fred Wierum, Levi bernardo and Paleo lazo yt created the seven 
+title.credits	text:"and word data from Mixedbread and Robyn "	pos	ref=18.0,335.0 zig=18.0,343.0
+title.credits	text:"and word data from Mixedbread and Robyn "	text	ref=and word data from Mixedbread and Robyn Speer for Dave's answers. zig=illustrations we turned into animated dinosaurs. Each model keeps the license of its source.
+title.credits	text:""#3	extra	ref=- zig=
+title.credits	text:"Quaternius made the animation libraries "	extra	ref=- zig=Quaternius made the animation libraries we used for the owner. We used Kokoro for the 
+title.credits	text:"voices and word data from Mixedbread and"	extra	ref=- zig=voices and word data from Mixedbread and Robyn Speer for Dave's answers.
+title.credits	box:Button	missing	ref=8.0,555.0 640.0x30.0 zig=-
+title.credits	button:"Back"	rect	ref=8.0,555.0 640.0x30.0 zig=-712.0,-138.0 1600.0x900.0
+title.credits	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8
+title.credits	box#6	extra	ref=- zig=8.0,585.0 640.0x30.0
+title.credits	button:credit#2	extra	ref=- zig=8.0,585.0 640.0x30.0

@@ -62,6 +62,16 @@ pub const views = [_]Text{
     "inspect.building",
     "inspect.fence",
     "inspect.stock",
+    "inspect.dinosaur_dead",
+    "inspect.stock_dead",
+    "loading",
+    "title",
+    "title.new",
+    "title.load",
+    "title.exercises",
+    "title.missions",
+    "title.settings",
+    "title.credits",
 };
 
 pub const World = struct {
@@ -126,6 +136,30 @@ pub fn drawInterface(scene: *Scene) !void {
     try hud.render(&scene.ui, &scene.mesh, scene.width, scene.height, info, scene.world, scene.orbit, if (scene.tools) |*tools| tools else null);
 }
 
+fn isTitleView(name: Text) bool {
+    return eq(u8, name, "title") or std.mem.startsWith(u8, name, "title.");
+}
+
+fn drawView(scene: *Scene, name: Text) !void {
+    const title_mod = @import("../ui/management/title.zig");
+    if (eq(u8, name, "loading")) {
+        if (comptime @hasDecl(title_mod, "loadingInterface")) {
+            try title_mod.loadingInterface(scene, 1 * std.time.ns_per_s, 0.5, "Rebuilding the park");
+        }
+        return;
+    }
+    if (isTitleView(name)) {
+        if (comptime @hasDecl(@TypeOf(scene.lobby), "drawOverlay")) {
+            scene.mesh.clear();
+            scene.ui.used = 0;
+            scene.ui.tip_len = 0;
+            try scene.lobby.drawOverlay(scene, 0, true);
+        }
+        return;
+    }
+    try drawInterface(scene);
+}
+
 fn act(scene: *Scene, a: hud.Action) !void {
     _ = try scene.activate(a);
     try frames(scene, 2);
@@ -138,6 +172,49 @@ pub fn enter(scene: *Scene, name: Text) !bool {
     const ui = &scene.ui;
     const w = scene.world;
     if (eq(u8, name, "hud")) return true;
+    if (eq(u8, name, "loading")) {
+        const title_mod = @import("../ui/management/title.zig");
+        if (comptime !@hasDecl(title_mod, "loadingInterface")) return false;
+        scene.lobby.clock.reset(0, 0);
+        return true;
+    }
+    if (isTitleView(name)) {
+        if (comptime @hasDecl(@TypeOf(scene.lobby), "drawOverlay")) {
+            ui.at_title = true;
+            scene.lobby.showcase = "showcase.save";
+            scene.lobby.notices_path = "assets/licenses/credits.txt";
+            if (eq(u8, name, "title")) return true;
+            var tparts = std.mem.splitScalar(u8, name, '.');
+            _ = tparts.next();
+            const sub = tparts.next() orelse return false;
+            if (eq(u8, sub, "new")) {
+                try act(scene, .{ .title = .new });
+                scene.lobby.picker.seed = 4242;
+                return scene.lobby.page == .islands;
+            }
+            if (eq(u8, sub, "load")) {
+                try act(scene, .{ .file = .open });
+                return ui.browser.mode == .open;
+            }
+            if (eq(u8, sub, "exercises")) {
+                try act(scene, .{ .challenge = .{ .browse = .exercises } });
+                return scene.lobby.page == .challenge;
+            }
+            if (eq(u8, sub, "missions")) {
+                try act(scene, .{ .challenge = .{ .browse = .missions } });
+                return scene.lobby.page == .challenge;
+            }
+            if (eq(u8, sub, "settings")) {
+                try act(scene, .{ .title = .settings });
+                return ui.menu == .graphics;
+            }
+            if (eq(u8, sub, "credits")) {
+                try act(scene, .{ .title = .credits });
+                return scene.lobby.page == .credits;
+            }
+            return false;
+        } else return false;
+    }
     var parts = std.mem.splitScalar(u8, name, '.');
     const group = parts.next().?;
     const what = parts.next() orelse return false;
@@ -287,6 +364,73 @@ pub fn enter(scene: *Scene, name: Text) !bool {
             try frames(scene, 2);
             return ui.range.tracking != null;
         }
+        if (eq(u8, what, "dinosaur_dead")) {
+            if (comptime @hasDecl(@TypeOf(scene.lobby), "drawOverlay")) {
+                const reg = &w.population.?.registry;
+                const b = &w.population.?.herd;
+                const k = b.kernel;
+                var best_slot: ?usize = null;
+                var best_num: u32 = std.math.maxInt(u32);
+                for (0..reg.slots(.dinosaur)) |i| {
+                    if (reg.handle(.dinosaur, i) == null) continue;
+                    const d = k.dinoRow(i);
+                    if (d.has(park.spatial.DEAD | park.spatial.GONE)) continue;
+                    const num: u32 = @intFromFloat(d.number);
+                    if (num < best_num) {
+                        best_num = num;
+                        best_slot = i;
+                    }
+                }
+                const slot = best_slot orelse return false;
+                const d = k.dinoRow(slot);
+                d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | park.spatial.DEAD);
+                d.age = d.life + 1;
+                d.health = 1;
+                d.hunger = 0;
+                d.thirst = 0;
+                const size = 0.4 + 0.6 * d.growth;
+                b.plans[slot].meat_kg = @max(0.01, 0.5 * b.plans[slot].mass_kg * size * size * size);
+                try act(scene, .{ .animal = slot });
+                return scene.orbit.follow != null;
+            } else return false;
+        }
+        if (eq(u8, what, "stock_dead")) {
+            if (comptime @hasDecl(@TypeOf(scene.lobby), "drawOverlay")) {
+                const b = &w.population.?.herd;
+                const k = b.kernel;
+                var best_goat: ?u32 = null;
+                var best_goat_idx: ?usize = null;
+                var best_goat_num: u32 = std.math.maxInt(u32);
+                var best_any: ?u32 = null;
+                var best_any_idx: ?usize = null;
+                var best_any_num: u32 = std.math.maxInt(u32);
+                for (k.s_live, 0..) |live, i| {
+                    if (live == 0) continue;
+                    const a = k.stockRow(i);
+                    if (a.has(park.animals.SF.SF_DEAD | park.animals.SF.SF_GONE) or a.number <= 0) continue;
+                    const num: u32 = @intFromFloat(a.number);
+                    if (a.kind == park.spatial.GOAT and num < best_goat_num) {
+                        best_goat_num = num;
+                        best_goat = num;
+                        best_goat_idx = i;
+                    }
+                    if (num < best_any_num) {
+                        best_any_num = num;
+                        best_any = num;
+                        best_any_idx = i;
+                    }
+                }
+                const chosen = best_goat orelse best_any orelse return false;
+                const idx = best_goat_idx orelse best_any_idx orelse return false;
+                const a = k.stockRow(idx);
+                a.put(park.animals.SF.SF_DEAD, true);
+                b.stock.extra[idx].meat_kg = b.stock.kinds[@intFromFloat(a.kind)].meat_kg;
+                scene.orbit.follow = null;
+                ui.range.tracking = chosen;
+                try frames(scene, 2);
+                return ui.range.tracking != null;
+            } else return false;
+        }
         return false;
     }
     return false;
@@ -325,6 +469,8 @@ test "interface diff: every element of every view against 0.3.1" {
         var scene = newScene(&world);
         defer scene.mesh.deinit();
         defer scene.ui.map.deinit();
+        defer if (comptime @hasDecl(@TypeOf(scene.lobby), "deinit")) scene.lobby.deinit(t.allocator);
+        defer if (comptime @hasDecl(@import("../ui/management/filing.zig"), "close")) @import("../ui/management/filing.zig").close(&scene);
         try frames(&scene, 2);
         const ok = try enter(&scene, name);
         scene.world.time.paused = true;
@@ -336,10 +482,18 @@ test "interface diff: every element of every view against 0.3.1" {
             continue;
         }
         // Once for hover and scroll limits, once to record.
-        try drawInterface(&scene);
+        try drawView(&scene, name);
+        if (comptime @hasDecl(@TypeOf(scene.lobby), "drawOverlay")) {
+            if (eq(u8, name, "title.new")) {
+                if (scene.lobby.picker.worker) |thread| {
+                    thread.join();
+                    scene.lobby.picker.worker = null;
+                }
+            }
+        }
         rec.start();
         defer rec.stop();
-        try drawInterface(&scene);
+        try drawView(&scene, name);
         rec.stop();
         try rec.write(&out.writer, name, scene.ui.scale);
         if (shots_dir) |dir| {
@@ -391,4 +545,54 @@ test "interface diff: every element of every view against 0.3.1" {
     }
     try t.expectEqual(@as(usize, 0), failed);
     try t.expectEqual(@as(usize, 0), applied.diff_count + applied.fixed_count + applied.stale_count);
+}
+
+test "title menu tab switching clears sibling title modals" {
+    if (comptime @hasDecl(@TypeOf(@as(Scene, undefined).lobby), "drawOverlay")) {
+        var world = try World.init();
+        defer world.deinit();
+        var scene = newScene(&world);
+        defer scene.mesh.deinit();
+        defer scene.ui.map.deinit();
+        defer scene.lobby.deinit(t.allocator);
+        defer @import("../ui/management/filing.zig").close(&scene);
+        scene.ui.at_title = true;
+        scene.lobby.showcase = "showcase.save";
+        scene.lobby.notices_path = "assets/licenses/credits.txt";
+
+        _ = try scene.activate(.{ .file = .open });
+        try t.expectEqual(.open, scene.ui.browser.mode);
+        try t.expectEqual(@as(?hud.Page, null), scene.ui.menu);
+        try t.expectEqual(.home, scene.lobby.page);
+
+        _ = try scene.activate(.{ .challenge = .{ .browse = .exercises } });
+        try t.expectEqual(.closed, scene.ui.browser.mode);
+        try t.expectEqual(@as(?hud.Page, null), scene.ui.menu);
+        try t.expectEqual(.challenge, scene.lobby.page);
+
+        _ = try scene.activate(.{ .challenge = .{ .browse = .missions } });
+        try t.expectEqual(.closed, scene.ui.browser.mode);
+        try t.expectEqual(@as(?hud.Page, null), scene.ui.menu);
+        try t.expectEqual(.challenge, scene.lobby.page);
+
+        _ = try scene.activate(.{ .page = .graphics });
+        try t.expectEqual(.closed, scene.ui.browser.mode);
+        try t.expectEqual(@as(?hud.Page, .graphics), scene.ui.menu);
+        try t.expectEqual(.home, scene.lobby.page);
+
+        _ = try scene.activate(.{ .title = .credits });
+        try t.expectEqual(.closed, scene.ui.browser.mode);
+        try t.expectEqual(@as(?hud.Page, null), scene.ui.menu);
+        try t.expectEqual(.credits, scene.lobby.page);
+
+        _ = try scene.activate(.{ .file = .open });
+        try t.expectEqual(.open, scene.ui.browser.mode);
+        try t.expectEqual(@as(?hud.Page, null), scene.ui.menu);
+        try t.expectEqual(.home, scene.lobby.page);
+
+        _ = try scene.activate(.close);
+        try t.expectEqual(.closed, scene.ui.browser.mode);
+        try t.expectEqual(@as(?hud.Page, null), scene.ui.menu);
+        try t.expectEqual(.home, scene.lobby.page);
+    }
 }

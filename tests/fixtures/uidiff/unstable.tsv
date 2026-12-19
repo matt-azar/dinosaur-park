@@ -66,3 +66,7 @@ inspect.guest	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achieve
 inspect.building	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing
 inspect.fence	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing
 inspect.stock	text:"Achievement:  First Exhibit"	missing	transient 0.3.1 achievement toast timing
+inspect.dinosaur_dead	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+inspect.dinosaur_dead	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
+inspect.stock_dead	plate:PanelContainer	missing	transient 0.3.1 achievement toast timing
+inspect.stock_dead	text:"Achievement:  Breaking Ground"	missing	transient 0.3.1 achievement toast timing
