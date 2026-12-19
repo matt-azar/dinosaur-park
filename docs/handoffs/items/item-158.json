@@ -1,0 +1,22 @@
+{
+  "title": "0.5.0 M4: 0.3.1 graphics presets, far zoom fixed ranges, shader warm-up and benchmark route",
+  "goal": "Map Low/Medium/High/Ultra presets to exact 0.3.1 settings.gd values, keep 0.4.0 far zoom (500 m) with fixed ranges, add 2-frame shader warm-up under loading screen (walk entry stall <= 100 ms), and port the 6-shot 0.3.1 benchmark route.",
+  "accept": "Gate G4: exact 10-knob 0.3.1 presets with --preset 0..3; far zoom 500 m keeps island visible at <= 150 m overview triangle/frame cost; shader_warm.gd pre-compiles walk & orbit shadow variants; dellpc GTX 1660 Ti High walk >= 60 fps and walk entry stall <= 100 ms; mjapc Low command documented; zig build test + tests/godot_host.sh + tests/run_all.sh -q pass; independent graphics review approved.",
+  "rank": 13,
+  "state": "claimed",
+  "needs": [
+    "dellpc",
+    "gpu"
+  ],
+  "handoff": "docs/handoffs/godot-presets.md",
+  "mode": "manual",
+  "owner": "Antigravity@dellpc",
+  "paths": [
+    "godot/",
+    "src/godot.zig",
+    "src/godot/",
+    "tools/godot.sh",
+    "tests/godot_host.sh"
+  ],
+  "risk": "graphics"
+}
