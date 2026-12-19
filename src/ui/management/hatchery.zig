@@ -16,7 +16,8 @@ const f = dev.f;
 const print = std.fmt.bufPrint;
 const teal = dev.teal;
 const ink = dev.ink;
-const width = 658;
+const width = 669;
+const kit = @import("kit.zig");
 
 /// Dinosaur.problems counts each living animal once. Use the same
 /// body clearance as drinking, even when someone else occupies a bank.
@@ -361,31 +362,32 @@ fn roster(c: Canvas, s: *const Simulation) !void {
                 incubating += @intFromBool(egg != null);
             };
         }
-        total += 76 + 35 * f(available);
-        if (incubating > 0) total += 24 + f(incubating) * 26;
+        total += 44 + 35 * f(available);
+        if (incubating > 0) total += 26 + f(incubating) * 26;
+        total += 26;
     }
     var sheet = try dev.Sheet.init(c, "Dinosaurs", width, 106, total);
     if (!reserve) try hatchRows(c, s, &sheet, have[0..available], &counts, incubating);
     if (count == 0) {
         if (sheet.take(49)) |y| {
-            try c.text(24, y + 6, if (reserve) "ON THE ISLAND" else "IN THE PARK", 8, teal);
-            try c.text(24, y + 30, "No dinosaurs yet.", 10, dev.dim);
+            _ = try kit.section(c, 24, y, sheet.w, if (reserve) "On the island" else "In the park", reserve, teal);
+            try c.text(24, y + 36 - kit.body, "No dinosaurs yet.", kit.body, kit.dim);
         }
         return;
     }
     var buf: [320]u8 = undefined;
-    const shift = 642 - sheet.w;
+    const shift = 653 - sheet.w;
     const bars = healthColumns(0, shift);
     for (groups.items) |*group| {
-        if (sheet.take(23)) |y| {
+        if (sheet.take(26)) |y| {
             const title = group.name[0..group.len];
             const text = if (group.eggs == 0) try print(&buf, "{s}  ({d})", .{ title, group.living }) else try print(&buf, "{s}  ({d}, {d} EGG{s})", .{ title, group.living, group.eggs, if (group.eggs == 1) @as(Text, "") else "S" });
-            try dev.line(c, 24, y + 6, sheet.w, text, 8, if (group.rows[0].region == Entry.loose) dev.red else teal);
+            _ = try kit.section(c, 24, y, sheet.w, text, false, if (group.rows[0].region == Entry.loose) kit.bad else teal);
         }
         if (sheet.take(19)) |y| {
-            try c.text(33, y + 5, "ANIMAL", 8, teal);
-            for ([_]Text{ "HEALTH", "FOOD", "WATER", "MOOD" }, 0..) |key, i| try c.centered(bars[i].x, y + 5, bars[i].w, key, 9, teal);
-            try c.text(407 - shift, y + 5, "DOING", 8, teal);
+            try c.text(33, kit.capTop(y, 12), "ANIMAL", kit.tiny, teal);
+            for ([_]Text{ "HEALTH", "FOOD", "WATER", "MOOD" }, 0..) |key, i| try c.centered(bars[i].x, kit.capTop(y, 12), bars[i].w, key, kit.tiny, teal);
+            try c.text(418 - shift, kit.capTop(y, 12), "DOING", kit.tiny, teal);
         }
         for (group.rows, 0..) |row, j| {
             const y = sheet.take(35) orelse continue;
@@ -399,30 +401,36 @@ fn roster(c: Canvas, s: *const Simulation) !void {
 fn hatchRows(c: Canvas, s: *const Simulation, sheet: *dev.Sheet, available: []const u8, counts: []const usize, incubating: usize) !void {
     const data = s.catalog.?.data();
     var buf: [128]u8 = undefined;
-    // Resolve once per table. A long species name gets the free space
-    // and the amounts stay aligned as the scroll thumb appears.
-    var cells: [6]clay.Rect = undefined;
-    clay.row(.{ .x = 30, .w = sheet.w - 13, .h = 30 }, 6, &.{ 0, 92, 40, 132, 104, 124 }, &cells);
-    if (sheet.take(22)) |y| try c.text(24, y + 5, "HATCHERY", 8, teal);
+    const cols = [_]kit.Col{
+        .{ .title = "Species" },
+        .{ .title = "Diet", .width = 92 },
+        .{ .title = "Here", .width = 40, .alignment = .center },
+        .{ .title = "", .width = 132 },
+        .{ .title = "", .width = 104 },
+        .{ .title = "", .width = 124 },
+    };
+    var cells: [cols.len]clay.Rect = undefined;
+    kit.cells(24, sheet.w, &cols, 9, &cells);
+    if (sheet.take(22)) |y| _ = try kit.section(c, 24, y, sheet.w, "Hatchery", true, teal);
     if (sheet.take(19)) |y| {
         if (available.len == 0) {
             _ = c.area(24, y, sheet.w, 20, .paleo);
-            try c.text(24, y + 5, "No species can be hatched yet. Paleontology shows how far each genome has come.", 10, dev.dim);
+            try c.text(24, kit.capTop(y, 15), "No species can be hatched yet. Paleontology shows how far each genome has come.", kit.body, kit.dim);
         } else {
-            try c.text(33, y + 5, "SPECIES", 8, teal);
-            try c.text(cells[1].x, y + 5, "DIET", 8, teal);
-            try c.centered(cells[2].x, y + 5, 40, "HERE", 8, teal);
+            _ = try kit.header(c, 24, y, sheet.w, &cols);
         }
     }
+    var row_cells: [cols.len]clay.Rect = undefined;
+    kit.rowCells(24, sheet.w, &cols, &row_cells);
     for (available, 0..) |i, j| {
         const y = sheet.take(35) orelse continue;
         const sp = data.species[i];
         const ready = s.buildings.waiting[i];
-        if (j % 2 == 0) try c.shade(24, y, sheet.w, 34, 4, ink, 0.05);
-        const hot = c.area(cells[0].x, y, cells[0].w, 34, .{ .dev = .{ .select = i } });
-        try dev.line(c, cells[0].x + 4, y + 11, cells[0].w - 6, sp.name, 10, if (hot) teal else ink);
-        try dev.chip(c, cells[1].x, y + 5, 92, @tagName(sp.diet), if (sp.diet == .carnivore) dev.red else teal);
-        try c.centered(cells[2].x, y + 12, 40, try print(&buf, "{d}", .{counts[i]}), 10, dev.dim);
+        const hot = c.area(row_cells[0].x, y, row_cells[0].w, 34, .{ .dev = .{ .select = i } });
+        try kit.row(c, 24, y, sheet.w, 34, j, hot, null);
+        try dev.line(c, row_cells[0].x, y + 22 - kit.body, row_cells[0].w, sp.name, kit.body, if (hot) teal else kit.text);
+        try dev.chip(c, cells[1].x, y + 5, 92, @tagName(sp.diet), if (sp.diet == .carnivore) kit.bad else kit.good);
+        try c.centered(cells[2].x, y + 22 - kit.body, 40, try print(&buf, "{d}", .{counts[i]}), kit.body, kit.dim);
         try hatch(c, s, i, cells[3].x, y + 2, cells[3].w, true);
         if (ready == 0) continue;
         const target = dev.Sale{ .baby = i };
@@ -430,7 +438,7 @@ fn hatchRows(c: Canvas, s: *const Simulation, sheet: *dev.Sheet, available: []co
         try sell(c, target, economy.salePrice(data, sp.cost), cells[5].x, y + 2, cells[5].w);
     }
     if (incubating > 0) {
-        if (sheet.take(24)) |y| try c.text(24, y + 7, "INCUBATING", 8, teal);
+        if (sheet.take(26)) |y| _ = try kit.section(c, 24, y, sheet.w, "Incubating", false, teal);
         for (s.buildings.rows.items) |*b| {
             if (b.definition(data).kind != .hatchery) continue;
             for (b.eggs) |maybe| {
@@ -438,20 +446,21 @@ fn hatchRows(c: Canvas, s: *const Simulation, sheet: *dev.Sheet, available: []co
                 const y = sheet.take(26) orelse continue;
                 const left = @as(f64, @floatFromInt(egg.due -| s.time.tick));
                 const full = @as(f64, @floatFromInt(@import("../../game/buildings/building_records.zig").incubation(data)));
-                try c.text(24, y + 6, try print(&buf, "{s} egg", .{data.species[egg.species].name}), 10, ink);
-                try dev.progress(c, 200, y + 7, 200, 8, 1 - left / full, teal);
-                try c.text(408, y + 6, try dev.duration(&buf, left / (15 * data.settings.day_length)), 10, dev.dim);
+                try c.text(24, y + 16 - kit.body, try print(&buf, "{s} egg", .{data.species[egg.species].name}), kit.body, kit.text);
+                try kit.miniBar(c, 200, y + 7, 200, 8, @floatCast(1 - left / full), teal);
+                try c.text(408, y + 16 - kit.body, try dev.duration(&buf, left / (15 * data.settings.day_length)), kit.body, kit.dim);
             }
         }
     }
-    sheet.y += 35;
+    sheet.y += 16;
 }
 
 pub fn hatch(c: Canvas, s: *const Simulation, i: u8, x: f32, y: f32, w: f32, primary: bool) !void {
     const data = s.catalog.?.data();
     const sp = data.species[i];
     var buf: [64]u8 = undefined;
-    const label = try dev.costLabel(&buf, "Hatch ", sp.cost);
+    var money: [28]u8 = undefined;
+    const label = try print(&buf, "Hatch  {s}", .{hud.dollars(&money, sp.cost)});
     _ = cons.incubator(s, sp.id) catch |err| {
         try dev.disabled(c, x, y, w, label, dev.reason(err));
         if (err == error.HatcheryRequired) {
@@ -477,7 +486,7 @@ fn sell(c: Canvas, target: dev.Sale, price: u64, x: f32, y: f32, w: f32) !void {
 
 fn healthColumns(y: f32, shift: f32) [4]clay.Rect {
     var bars: [4]clay.Rect = undefined;
-    clay.row(.{ .x = 183 - shift, .y = y, .w = 218, .h = 8 }, 6, &.{ 0, 0, 0, 0 }, &bars);
+    clay.row(.{ .x = 194 - shift, .y = y, .w = 218, .h = 8 }, 6, &.{ 0, 0, 0, 0 }, &bars);
     return bars;
 }
 
@@ -489,31 +498,32 @@ fn animalRow(c: Canvas, s: *const Simulation, i: usize, y: f32, shift: f32) !voi
     const dead = d.has(park.spatial.DEAD);
     const target = dev.Sale{ .animal = h };
     const confirm = confirming(c, target);
-    const hot = c.area(24, y, if (confirm) 437 - shift else 500 - shift, 34, .{ .animal = i });
-    if (hot) try c.shade(24, y, 642 - shift, 34, 4, teal, 0.09);
+    const hot = c.area(24, y, if (confirm) 448 - shift else 511 - shift, 34, .{ .animal = i });
+    if (hot) try c.shade(24, y, 653 - shift, 34, 4, 0xc68a2e, 0.18);
     const problem = if (dead or s.isReserve()) null else trouble(s, i);
-    const color: u32 = if (dead or bio.loose) dev.red else if (problem != null) 0x986419 else ink;
-    if (color != ink) try c.rect(24, y + 3, 3, 28, color);
+    const color: u32 = if (dead or bio.loose) kit.bad else if (problem != null) kit.warn else kit.text;
+    if (color != kit.text) try c.rect(27, y + 2, 3, 30, color);
     var buf: [160]u8 = undefined;
     var name_buf: [128]u8 = undefined;
     const name = if (bio.label().len > 0) bio.label() else try print(&name_buf, "{s} #{d:.0}", .{ s.catalog.?.data().species[bio.species].name, d.number });
-    try dev.line(c, 36, y + 12, 141 - shift, if (!dead and d.growth < 1) try print(&buf, "{s}  (young)", .{name}) else name, 10, color);
-    if (dead) return c.text(407 - shift, y + 12, "Dead", 10, dev.dim);
-    for ([_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, bio.comfort }, healthColumns(y + 13, shift), 0..) |v, bar, j| try dev.progress(c, bar.x, bar.y, bar.w, bar.h, v, if (v < 0.25) dev.red else if (j == 0) 0x3f7f6d else 0x2f685f);
-    if (!confirm) try dev.line(c, 407 - shift, y + 12, 116, if (hot and problem != null) problem.? else activity(d), 10, dev.dim);
-    if (s.isReserve()) return dev.line(c, 529 - shift, y + 12, 128, try print(&buf, "Group of {d}   •   {d} kills", .{ bio.group_size, bio.kills }), 10, teal);
+    try dev.line(c, 36, y + 22 - kit.body, 152 - shift, if (!dead and d.growth < 1) try print(&buf, "{s}  (young)", .{name}) else name, kit.body, color);
+    if (dead) return c.text(418 - shift, y + 22 - kit.body, "Dead", kit.body, kit.dim);
+    for ([_]f64{ d.health, 1 - d.hunger, 1 - d.thirst, bio.comfort }, healthColumns(y + 13, shift)) |v, bar| try kit.miniBar(c, bar.x, bar.y, bar.w, bar.h, @floatCast(v), kit.needColor(@floatCast(v)));
+    if (!confirm) try dev.line(c, 418 - shift, y + 22 - kit.body, 116, if (hot and problem != null) problem.? else activity(d), kit.body, kit.dim);
+    if (s.isReserve()) return dev.line(c, 540 - shift, y + 22 - kit.body, 128, try print(&buf, "Group of {d}   •   {d} kills", .{ bio.group_size, bio.kills }), kit.body, teal);
     if (!confirm) {
         const male = d.has(park.spatial.MALE);
         if (bio.sterile or bio.spay_wanted) {
             const text: Text = if (bio.sterile) (if (male) "Neutered" else "Spayed") else if (male) "Neutering" else "Spaying";
-            try c.text(529 - shift, y + 12, text, 10, dev.dim);
+            try c.text(540 - shift, y + 22 - kit.body, text, kit.body, kit.dim);
         } else {
             const verb: Text = if (male) "Neuter" else "Spay";
-            try c.button(529 - shift, y + 2, if (male) 62 else 50, 30, verb, .{ .dev = .{ .spay = h } }, false);
+            const bw = Canvas.labelWidth(verb, kit.body) + 18;
+            try c.button(540 - shift, y + 2, bw, 30, verb, .{ .dev = .{ .spay = h } }, false);
             if (c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1])) dev.hint(c, try dev.costLabel(&buf, verb, wildlife.spayCost(s, h)));
         }
     }
-    if (economy.sale(s, h)) |price| try sell(c, target, price, 607 - shift, y + 2, 42) else |_| try c.text(607 - shift, y + 12, "Held", 9, dev.dim);
+    if (economy.sale(s, h)) |price| try sell(c, target, price, 618 - shift, y + 2, 42) else |_| try c.text(618 - shift, y + 22 - kit.body, "Held", kit.small, kit.dim);
 }
 
 fn nestRow(c: Canvas, s: *const Simulation, i: usize, y: f32, shift: f32) !void {
@@ -521,16 +531,16 @@ fn nestRow(c: Canvas, s: *const Simulation, i: usize, y: f32, shift: f32) !void 
     const data = s.catalog.?.data();
     const sp = data.species[nest.species];
     var buf: [120]u8 = undefined;
-    const hot = c.area(24, y, 486 - shift, 34, .{ .animal_action = .{ .open_nests = nest.id } });
-    try c.text(36, y + 12, try print(&buf, "{s}, {d} egg{s}", .{ sp.name, nest.count, if (nest.count == 1) @as(Text, "") else "s" }), 10, if (hot) teal else ink);
+    const hot = c.area(24, y, 497 - shift, 34, .{ .animal_action = .{ .open_nests = nest.id } });
+    try c.text(36, y + 22 - kit.body, try print(&buf, "{s}, {d} egg{s}", .{ sp.name, nest.count, if (nest.count == 1) @as(Text, "") else "s" }), kit.body, if (hot) teal else kit.text);
     const when = if (nest.days < 1) @as(Text, "Hatches today") else try print(&buf, "{d:.0} days to hatch", .{@round(nest.days)});
-    try dev.line(c, 407 - shift, y + 12, 104, when, 10, dev.dim);
+    try dev.line(c, 418 - shift, y + 22 - kit.body, 104, when, kit.body, kit.dim);
     if (s.isReserve()) return;
     const target = @import("../../presentation/animal.zig").Sale{ .nest = nest.id };
     const sure = c.ui.animal.confirming(target);
     if (sure) {
-        try c.button(512 - shift, y + 2, 56, 30, "Cancel", .{ .animal_action = .cancel }, false);
-    } else try c.button(529 - shift, y + 2, 58, 30, "Move", .{ .animal_action = .{ .move = .{ .move_nest = nest.id } } }, false);
+        try c.button(523 - shift, y + 2, 56, 30, "Cancel", .{ .animal_action = .cancel }, false);
+    } else try c.button(540 - shift, y + 2, 58, 30, "Move", .{ .animal_action = .{ .move = .{ .move_nest = nest.id } } }, false);
     const label = if (sure) try dev.costLabel(&buf, "Sell", economy.salePrice(data, sp.cost) * nest.count) else "Sell";
-    try c.button(if (sure) 572 - shift else 607 - shift, y + 2, if (sure) 85 else 42, 30, label, .{ .animal_action = .{ .sell = target } }, sure);
+    try c.button(if (sure) 583 - shift else 618 - shift, y + 2, if (sure) 85 else 42, 30, label, .{ .animal_action = .{ .sell = target } }, sure);
 }
