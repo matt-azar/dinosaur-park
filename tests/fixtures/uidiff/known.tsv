@@ -33,108 +33,37 @@ window.park	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
 window.park	text:"Rating #"	color	ref=#205644 zig=#2b231d
 window.park	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.park	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
-window.park	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x490.0 zig=66.0,64.0 576.0x620.0
 window.park	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.park	box:Button	missing	ref=268.0,106.0 109.0x30.0 zig=-
-window.park	button:"Close the park"	missing	ref=268.0,106.0 109.0x30.0 zig=-
-window.park	button:gate	extra	ref=- zig=374.0,106.0 138.0x32.0
-window.park	box#2	extra	ref=- zig=518.0,106.0 100.0x32.0
-window.park	button:key	extra	ref=- zig=518.0,106.0 100.0x32.0
-window.park	box#3	extra	ref=- zig=622.0,106.0 12.0x570.0
-window.park	box#4	extra	ref=- zig=622.0,106.0 12.0x149.3
-window.park	button:scroll	extra	ref=- zig=622.0,106.0 12.0x149.3
-window.park	text:"The park is open"	color	ref=#205644 zig=#1e4a48
-window.park	text:"The park is open"	em	ref=15.00 zig=17.03
-window.park	text:"Close the park"	pos	ref=277.0,126.0 zig=397.8,126.8
-window.park	text:"Guest list"	extra	ref=- zig=Guest list
+window.park	box#2	extra	ref=- zig=622.0,106.0 12.0x87.0
+window.park	button:scroll	extra	ref=- zig=622.0,106.0 12.0x87.0
 window.park	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
-window.park	box#5	extra	ref=- zig=374.0,154.0 32.0x32.0
-window.park	button:park_control	extra	ref=- zig=374.0,154.0 32.0x32.0
-window.park	box#6	extra	ref=- zig=586.0,154.0 32.0x32.0
-window.park	button:park_control#2	extra	ref=- zig=586.0,154.0 32.0x32.0
-window.park	text:"-"	extra	ref=- zig=-
-window.park	text:"$#"	extra	ref=- zig=$300
-window.park	text:"+"	extra	ref=- zig=+
-window.park	box:Button#2	missing	ref=198.0,166.0 23.0x30.0 zig=-
-window.park	button:"-"	missing	ref=198.0,166.0 23.0x30.0 zig=-
-window.park	box:Button#3	missing	ref=293.0,166.0 26.0x30.0 zig=-
-window.park	button:"+"	missing	ref=293.0,166.0 26.0x30.0 zig=-
-window.park	text:"$#"	missing	ref=$300 zig=-
-window.park	text:"Ticket price"	em	ref=15.00 zig=17.03
-window.park	text:"Ticket price"	pos	ref=74.0,186.0 zig=74.0,175.0
-window.park	text:"Ticket price"	text	ref=Ticket price zig=Adult ticket
-window.park	text:"-"	missing	ref=- zig=-
-window.park	text:"+"	missing	ref=+ zig=-
-window.park	box#7	extra	ref=- zig=586.0,192.0 32.0x32.0
-window.park	button:park_control#3	extra	ref=- zig=586.0,192.0 32.0x32.0
-window.park	box:Button#4	missing	ref=198.0,200.0 23.0x30.0 zig=-
-window.park	button:"-"#2	missing	ref=198.0,200.0 23.0x30.0 zig=-
-window.park	box:Button#3	rect	ref=379.0,200.0 26.0x30.0 zig=374.0,192.0 32.0x32.0
-window.park	button:"+"	rect	ref=379.0,200.0 26.0x30.0 zig=374.0,192.0 32.0x32.0
-window.park	text:"Half ($#)"	extra	ref=- zig=Half ($150)
-window.park	text:"+"#2	extra	ref=- zig=+
-window.park	text:"Children pay"	em	ref=15.00 zig=17.03
-window.park	text:"Children pay"	pos	ref=74.0,220.0 zig=74.0,213.0
-window.park	text:"-"#2	missing	ref=- zig=-
-window.park	text:"Half ($#)"	missing	ref=Half ($150) zig=-
-window.park	text:"+"	pos	ref=388.0,220.0 zig=387.6,212.8
-window.park	text:"+"	text	ref=+ zig=-
-window.park	box#8	extra	ref=- zig=586.0,230.0 32.0x32.0
-window.park	button:park_control#4	extra	ref=- zig=586.0,230.0 32.0x32.0
-window.park	box:Button#5	missing	ref=198.0,234.0 23.0x30.0 zig=-
-window.park	button:"-"#3	missing	ref=198.0,234.0 23.0x30.0 zig=-
-window.park	box:Button#4	rect	ref=379.0,234.0 26.0x30.0 zig=374.0,230.0 32.0x32.0
-window.park	button:"+"#2	rect	ref=379.0,234.0 26.0x30.0 zig=374.0,230.0 32.0x32.0
-window.park	text:"Three quarters ($#)"	extra	ref=- zig=Three quarters ($225)
-window.park	text:"+"#3	extra	ref=- zig=+
-window.park	text:"Seniors pay"	em	ref=15.00 zig=17.03
-window.park	text:"Seniors pay"	pos	ref=74.0,254.0 zig=74.0,251.0
-window.park	text:"-"#3	missing	ref=- zig=-
-window.park	text:"Three quarters ($#)"	missing	ref=Three quarters ($225) zig=-
-window.park	text:"+"#2	pos	ref=388.0,254.0 zig=387.6,250.8
-window.park	text:"+"#2	text	ref=+ zig=-
-window.park	button:scroll#2	extra	ref=- zig=622.0,255.3 12.0x420.7
-window.park	text:"Guests think about $# is fair for an ave"	em	ref=15.00 zig=15.48
-window.park	text:"Guests think about $# is fair for an ave"	text	ref=Guests think about $300 is fair for an average visit. A higher ticket brings fewer guests. zig=Guests consider $300 fair for an average visit. Higher prices reduce attendance and
-window.park	text:"It nicks the rating only when the price "	em	ref=15.00 zig=15.48
-window.park	text:"It nicks the rating only when the price "	text	ref=It nicks the rating only when the price is well above what the visit gave them. Guests zig=may lower ratings. Discounts attract more families and seniors.
-window.park	text:"deciding whether to come count the cheap"	missing	ref=deciding whether to come count the cheaper tickets, so a discount brings more zig=-
-window.park	text:"families and seniors."	missing	ref=families and seniors. zig=-
+window.park	button:scroll#2	extra	ref=- zig=622.0,193.0 12.0x353.0
+window.park	text:"Guests think about $# is fair for an ave"	text	ref=Guests think about $300 is fair for an average visit. A higher ticket brings fewer guests. zig=Guests think about $300 is fair for an average visit. A higher ticket brings fewer
+window.park	text:"It nicks the rating only when the price "	text	ref=It nicks the rating only when the price is well above what the visit gave them. Guests zig=guests. It nicks the rating only when the price is well above what the visit gave them.
+window.park	text:"deciding whether to come count the cheap"	text	ref=deciding whether to come count the cheaper tickets, so a discount brings more zig=Guests deciding whether to come count the cheaper tickets, so a discount brings
+window.park	text:"families and seniors."	text	ref=families and seniors. zig=more families and seniors.
 window.park	text:"Most guests at once"	extra	ref=- zig=Most guests at once
 window.park	text:"Rating"	extra	ref=- zig=Rating
-window.park	box#9	extra	ref=- zig=80.0,377.0 10.0x10.0
-window.park	box#10	extra	ref=- zig=218.0,377.0 10.0x10.0
-window.park	box#11	extra	ref=- zig=74.0,389.0 544.0x118.0
+window.park	box#3	extra	ref=- zig=80.0,427.0 10.0x10.0
+window.park	box#4	extra	ref=- zig=218.0,427.0 10.0x10.0
+window.park	box#5	extra	ref=- zig=74.0,439.0 544.0x107.0
 window.park	text:"#"	extra	ref=- zig=20
 window.park	text:"#"#2	extra	ref=- zig=5
-window.park	text:"Guests and rating, day by day"	em	ref=15.00 zig=15.48
-window.park	text:"Guests and rating, day by day"	pos	ref=74.0,411.0 zig=74.0,360.0
-window.park	box#12	extra	ref=- zig=116.0,399.0 476.0x1.0
-window.park	box#13	extra	ref=- zig=353.0,399.0 2.0x64.0
+window.park	box#6	extra	ref=- zig=116.0,449.0 476.0x1.0
+window.park	box#7	extra	ref=- zig=353.0,449.0 2.0x64.0
 window.park	text:"#"#3	extra	ref=- zig=10
 window.park	text:"#"#4	extra	ref=- zig=2.5
-window.park	box#14	extra	ref=- zig=116.0,431.0 476.0x1.0
+window.park	box#8	extra	ref=- zig=116.0,481.0 476.0x1.0
 window.park	text:"#"#5	extra	ref=- zig=0
 window.park	text:"#"#6	extra	ref=- zig=0
-window.park	box#15	extra	ref=- zig=351.0,460.0 6.0x6.0
-window.park	box#16	extra	ref=- zig=116.0,463.0 476.0x1.0
+window.park	box#9	extra	ref=- zig=351.0,510.0 6.0x6.0
+window.park	box#10	extra	ref=- zig=116.0,513.0 476.0x1.0
 window.park	text:"Day #   •   # guests   •   No rating"	extra	ref=- zig=Day 12   •   0 guests   •   No ratings   •   Ticket $300
-window.park	text:"The left scale is guests, the right is s"	extra	ref=- zig=The left scale is guests, the right is stars. A tick along the bottom marks a day the
-window.park	box#17	extra	ref=- zig=40.0,537.0 14.0x14.0
+window.park	box#11	extra	ref=- zig=40.0,537.0 14.0x14.0
 window.park	text:"#"#7	extra	ref=- zig=9
-window.park	text:"ticket price changed. Point at a day for"	extra	ref=- zig=ticket price changed. Point at a day for its figures.
-window.park	text:"What guests come for"	extra	ref=- zig=What guests come for
-window.park	text:"Nature lovers"	extra	ref=- zig=Nature lovers
-window.park	text:"#%"	extra	ref=- zig=26%
-window.park	box#18	extra	ref=- zig=204.0,616.5 363.0x11.0
-window.park	box#19	extra	ref=- zig=204.0,616.5 95.9x11.0
 window.park	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-window.park	text:"Thrill-seekers"	extra	ref=- zig=Thrill-seekers
-window.park	text:"#%"#2	extra	ref=- zig=28%
-window.park	box#20	extra	ref=- zig=204.0,640.5 363.0x11.0
-window.park	box#21	extra	ref=- zig=204.0,640.5 102.7x11.0
-window.park	box#22	extra	ref=- zig=1445.0,855.0 24.0x24.0
-window.park	box#23	extra	ref=- zig=1455.8,865.8 2.5x2.5
+window.park	box#12	extra	ref=- zig=1445.0,855.0 24.0x24.0
+window.park	box#13	extra	ref=- zig=1455.8,865.8 2.5x2.5
 window.dinosaurs	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 window.dinosaurs	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 window.dinosaurs	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -150,9 +79,9 @@ window.dinosaurs	box:IconButton	rect	ref=693.0,72.0 34.0x30.0 zig=682.0,72.0 34.
 window.dinosaurs	button:IconButton	rect	ref=693.0,72.0 34.0x30.0 zig=682.0,72.0 34.0x30.0
 window.dinosaurs	icon:ImageTexture:18x18	rect	ref=701.0,78.0 18.0x18.0 zig=690.0,78.0 18.0x18.0
 window.dinosaurs	text:"Park loaded."	missing	ref=Park loaded. zig=-
+window.dinosaurs	box#2	extra	ref=- zig=704.0,106.0 12.0x110.0
+window.dinosaurs	button:scroll	extra	ref=- zig=704.0,106.0 12.0x110.0
 window.dinosaurs	text:"HATCHERY"	em	ref=12.00 zig=12.39
-window.dinosaurs	box#2	extra	ref=- zig=704.0,108.0 12.0x109.5
-window.dinosaurs	button:scroll	extra	ref=- zig=704.0,108.0 12.0x109.5
 window.dinosaurs	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
 window.dinosaurs	text:"SPECIES"	em	ref=12.00 zig=12.39
 window.dinosaurs	text:"DIET"	em	ref=12.00 zig=12.39
@@ -164,16 +93,12 @@ window.dinosaurs	box:ColorRect	missing	ref=77.0,149.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev	extra	ref=- zig=80.0,147.0 95.0x34.0
 window.dinosaurs	box:Button#3	rect	ref=337.0,149.0 132.0x30.0 zig=325.0,149.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"	rect	ref=337.0,149.0 132.0x30.0 zig=325.0,149.0 132.0x30.0
-window.dinosaurs	box:PanelContainer	alpha	ref=0.070 zig=0.730
 window.dinosaurs	box:PanelContainer	border_color	ref=#205644 zig=#1e4a48
-window.dinosaurs	box:PanelContainer	fill	ref=#205644 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer	radius	ref=9.0 zig=11.0
 window.dinosaurs	box:PanelContainer#2	rect	ref=193.0,152.0 92.0x24.0 zig=181.0,152.0 92.0x24.0
 window.dinosaurs	text:"Edmontosaurus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Edmontosaurus"	pos	ref=86.0,169.0 zig=84.0,168.0
 window.dinosaurs	text:"Edmontosaurus"	text	ref=Edmontosaurus zig=Edmontos…
 window.dinosaurs	text:"herbivore"	color	ref=#23493a zig=#1e4a48
-window.dinosaurs	text:"herbivore"	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"herbivore"	pos	ref=200.0,168.0 zig=188.0,168.0
 window.dinosaurs	text:"#"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"	pos	ref=307.0,169.0 zig=295.1,169.0
@@ -182,15 +107,10 @@ window.dinosaurs	box:ColorRect#2	missing	ref=77.0,184.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#2	extra	ref=- zig=80.0,182.0 95.0x34.0
 window.dinosaurs	box:Button#4	rect	ref=337.0,184.0 132.0x30.0 zig=325.0,184.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#2	rect	ref=337.0,184.0 132.0x30.0 zig=325.0,184.0 132.0x30.0
-window.dinosaurs	box:PanelContainer#2	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#2	border_color	ref=#913523 zig=#993f2c
-window.dinosaurs	box:PanelContainer#2	fill	ref=#913523 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#2	radius	ref=9.0 zig=11.0
 window.dinosaurs	box:PanelContainer#3	rect	ref=193.0,187.0 92.0x24.0 zig=181.0,187.0 92.0x24.0
 window.dinosaurs	text:"Deinonychus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Deinonychus"	pos	ref=86.0,204.0 zig=84.0,203.0
 window.dinosaurs	text:"carnivore"	color	ref=#783122 zig=#993f2c
-window.dinosaurs	text:"carnivore"	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"carnivore"	pos	ref=200.0,203.0 zig=188.0,203.0
 window.dinosaurs	text:"#"#2	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#2	pos	ref=307.0,204.0 zig=295.1,204.0
@@ -198,19 +118,15 @@ window.dinosaurs	text:"Hatch  $#"#2	pos	ref=360.0,204.0 zig=348.4,203.8
 window.dinosaurs	box:PanelContainer#4	rect	ref=74.0,217.0 641.0x34.0 zig=74.0,217.0 630.0x34.0
 window.dinosaurs	box:ColorRect#3	missing	ref=77.0,219.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#3	extra	ref=- zig=80.0,217.0 95.0x34.0
+window.dinosaurs	button:scroll#2	extra	ref=- zig=704.0,216.0 12.0x330.0
 window.dinosaurs	box:Button#5	rect	ref=337.0,219.0 132.0x30.0 zig=325.0,219.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#3	rect	ref=337.0,219.0 132.0x30.0 zig=325.0,219.0 132.0x30.0
-window.dinosaurs	button:scroll#2	extra	ref=- zig=704.0,217.5 12.0x328.5
-window.dinosaurs	box:PanelContainer#3	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#3	border_color	ref=#205644 zig=#1e4a48
-window.dinosaurs	box:PanelContainer#3	fill	ref=#205644 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#3	radius	ref=9.0 zig=11.0
+window.dinosaurs	box:PanelContainer#2	border_color	ref=#205644 zig=#1e4a48
 window.dinosaurs	box:PanelContainer#5	rect	ref=193.0,222.0 92.0x24.0 zig=181.0,222.0 92.0x24.0
 window.dinosaurs	text:"Thescelosaurus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Thescelosaurus"	pos	ref=86.0,239.0 zig=84.0,238.0
 window.dinosaurs	text:"Thescelosaurus"	text	ref=Thescelosaurus zig=Thescelosa…
 window.dinosaurs	text:"herbivore"#2	color	ref=#23493a zig=#1e4a48
-window.dinosaurs	text:"herbivore"#2	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"herbivore"#2	pos	ref=200.0,238.0 zig=188.0,238.0
 window.dinosaurs	text:"#"#3	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#3	pos	ref=307.0,239.0 zig=295.1,239.0
@@ -219,15 +135,10 @@ window.dinosaurs	box:ColorRect#4	missing	ref=77.0,254.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#4	extra	ref=- zig=80.0,252.0 95.0x34.0
 window.dinosaurs	box:Button#6	rect	ref=337.0,254.0 132.0x30.0 zig=325.0,254.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#4	rect	ref=337.0,254.0 132.0x30.0 zig=325.0,254.0 132.0x30.0
-window.dinosaurs	box:PanelContainer#4	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#4	border_color	ref=#913523 zig=#993f2c
-window.dinosaurs	box:PanelContainer#4	fill	ref=#913523 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#4	radius	ref=9.0 zig=11.0
 window.dinosaurs	box:PanelContainer#6	rect	ref=193.0,257.0 92.0x24.0 zig=181.0,257.0 92.0x24.0
 window.dinosaurs	text:"Deinosuchus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Deinosuchus"	pos	ref=86.0,274.0 zig=84.0,273.0
 window.dinosaurs	text:"carnivore"#2	color	ref=#783122 zig=#993f2c
-window.dinosaurs	text:"carnivore"#2	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"carnivore"#2	pos	ref=200.0,273.0 zig=188.0,273.0
 window.dinosaurs	text:"#"#4	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#4	pos	ref=307.0,274.0 zig=295.1,274.0
@@ -237,15 +148,11 @@ window.dinosaurs	box:ColorRect#5	missing	ref=77.0,289.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#5	extra	ref=- zig=80.0,287.0 95.0x34.0
 window.dinosaurs	box:Button#7	rect	ref=337.0,289.0 132.0x30.0 zig=325.0,289.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#5	rect	ref=337.0,289.0 132.0x30.0 zig=325.0,289.0 132.0x30.0
-window.dinosaurs	box:PanelContainer#5	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#5	border_color	ref=#205644 zig=#1e4a48
-window.dinosaurs	box:PanelContainer#5	fill	ref=#205644 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#5	radius	ref=9.0 zig=11.0
+window.dinosaurs	box:PanelContainer#3	border_color	ref=#205644 zig=#1e4a48
 window.dinosaurs	box:PanelContainer#8	rect	ref=193.0,292.0 92.0x24.0 zig=181.0,292.0 92.0x24.0
 window.dinosaurs	text:"Stegosaurus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Stegosaurus"	pos	ref=86.0,309.0 zig=84.0,308.0
 window.dinosaurs	text:"herbivore"#3	color	ref=#23493a zig=#1e4a48
-window.dinosaurs	text:"herbivore"#3	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"herbivore"#3	pos	ref=200.0,308.0 zig=188.0,308.0
 window.dinosaurs	text:"#"#5	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#5	pos	ref=307.0,309.0 zig=295.1,309.0
@@ -254,15 +161,10 @@ window.dinosaurs	box:ColorRect#6	missing	ref=77.0,324.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#6	extra	ref=- zig=80.0,322.0 95.0x34.0
 window.dinosaurs	box:Button#8	rect	ref=337.0,324.0 132.0x30.0 zig=325.0,324.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#6	rect	ref=337.0,324.0 132.0x30.0 zig=325.0,324.0 132.0x30.0
-window.dinosaurs	box:PanelContainer#6	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#6	border_color	ref=#913523 zig=#993f2c
-window.dinosaurs	box:PanelContainer#6	fill	ref=#913523 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#6	radius	ref=9.0 zig=11.0
 window.dinosaurs	box:PanelContainer#9	rect	ref=193.0,327.0 92.0x24.0 zig=181.0,327.0 92.0x24.0
 window.dinosaurs	text:"Allosaurus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Allosaurus"	pos	ref=86.0,344.0 zig=84.0,343.0
 window.dinosaurs	text:"carnivore"#3	color	ref=#783122 zig=#993f2c
-window.dinosaurs	text:"carnivore"#3	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"carnivore"#3	pos	ref=200.0,343.0 zig=188.0,343.0
 window.dinosaurs	text:"#"#6	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#6	pos	ref=307.0,344.0 zig=295.1,344.0
@@ -272,15 +174,11 @@ window.dinosaurs	box:ColorRect#7	missing	ref=77.0,359.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#7	extra	ref=- zig=80.0,357.0 95.0x34.0
 window.dinosaurs	box:Button#9	rect	ref=337.0,359.0 132.0x30.0 zig=325.0,359.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#7	rect	ref=337.0,359.0 132.0x30.0 zig=325.0,359.0 132.0x30.0
-window.dinosaurs	box:PanelContainer#7	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#7	border_color	ref=#205644 zig=#1e4a48
-window.dinosaurs	box:PanelContainer#7	fill	ref=#205644 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#7	radius	ref=9.0 zig=11.0
+window.dinosaurs	box:PanelContainer#4	border_color	ref=#205644 zig=#1e4a48
 window.dinosaurs	box:PanelContainer#11	rect	ref=193.0,362.0 92.0x24.0 zig=181.0,362.0 92.0x24.0
 window.dinosaurs	text:"Ankylosaurus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Ankylosaurus"	pos	ref=86.0,379.0 zig=84.0,378.0
 window.dinosaurs	text:"herbivore"#4	color	ref=#23493a zig=#1e4a48
-window.dinosaurs	text:"herbivore"#4	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"herbivore"#4	pos	ref=200.0,378.0 zig=188.0,378.0
 window.dinosaurs	text:"#"#7	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#7	pos	ref=307.0,379.0 zig=295.1,379.0
@@ -289,15 +187,11 @@ window.dinosaurs	box:ColorRect#8	missing	ref=77.0,394.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#8	extra	ref=- zig=80.0,392.0 95.0x34.0
 window.dinosaurs	box:Button#10	rect	ref=337.0,394.0 132.0x30.0 zig=325.0,394.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#8	rect	ref=337.0,394.0 132.0x30.0 zig=325.0,394.0 132.0x30.0
-window.dinosaurs	box:PanelContainer#8	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#8	border_color	ref=#205644 zig=#1e4a48
-window.dinosaurs	box:PanelContainer#8	fill	ref=#205644 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#8	radius	ref=9.0 zig=11.0
+window.dinosaurs	box:PanelContainer#5	border_color	ref=#205644 zig=#1e4a48
 window.dinosaurs	box:PanelContainer#12	rect	ref=193.0,397.0 92.0x24.0 zig=181.0,397.0 92.0x24.0
 window.dinosaurs	text:"Triceratops"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Triceratops"	pos	ref=86.0,414.0 zig=84.0,413.0
 window.dinosaurs	text:"herbivore"#5	color	ref=#23493a zig=#1e4a48
-window.dinosaurs	text:"herbivore"#5	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"herbivore"#5	pos	ref=200.0,413.0 zig=188.0,413.0
 window.dinosaurs	text:"#"#8	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#8	pos	ref=307.0,414.0 zig=295.1,414.0
@@ -307,16 +201,11 @@ window.dinosaurs	box:ColorRect#9	missing	ref=77.0,429.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#9	extra	ref=- zig=80.0,427.0 95.0x34.0
 window.dinosaurs	box:Button#11	rect	ref=337.0,429.0 132.0x30.0 zig=325.0,429.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#9	rect	ref=337.0,429.0 132.0x30.0 zig=325.0,429.0 132.0x30.0
-window.dinosaurs	box:PanelContainer#9	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#9	border_color	ref=#913523 zig=#993f2c
-window.dinosaurs	box:PanelContainer#9	fill	ref=#913523 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#9	radius	ref=9.0 zig=11.0
 window.dinosaurs	box:PanelContainer#14	rect	ref=193.0,432.0 92.0x24.0 zig=181.0,432.0 92.0x24.0
 window.dinosaurs	text:"Quetzalcoatlus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Quetzalcoatlus"	pos	ref=86.0,449.0 zig=84.0,448.0
 window.dinosaurs	text:"Quetzalcoatlus"	text	ref=Quetzalcoatlus zig=Quetzalcoa…
 window.dinosaurs	text:"carnivore"#4	color	ref=#783122 zig=#993f2c
-window.dinosaurs	text:"carnivore"#4	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"carnivore"#4	pos	ref=200.0,448.0 zig=188.0,448.0
 window.dinosaurs	text:"#"#9	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#9	pos	ref=307.0,449.0 zig=295.1,449.0
@@ -325,16 +214,12 @@ window.dinosaurs	box:ColorRect#10	missing	ref=77.0,464.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#10	extra	ref=- zig=80.0,462.0 95.0x34.0
 window.dinosaurs	box:Button#12	rect	ref=337.0,464.0 132.0x30.0 zig=325.0,464.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#10	rect	ref=337.0,464.0 132.0x30.0 zig=325.0,464.0 132.0x30.0
-window.dinosaurs	box:PanelContainer#10	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#10	border_color	ref=#205644 zig=#1e4a48
-window.dinosaurs	box:PanelContainer#10	fill	ref=#205644 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#10	radius	ref=9.0 zig=11.0
+window.dinosaurs	box:PanelContainer#6	border_color	ref=#205644 zig=#1e4a48
 window.dinosaurs	box:PanelContainer#15	rect	ref=193.0,467.0 92.0x24.0 zig=181.0,467.0 92.0x24.0
 window.dinosaurs	text:"Brachiosaurus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Brachiosaurus"	pos	ref=86.0,484.0 zig=84.0,483.0
 window.dinosaurs	text:"Brachiosaurus"	text	ref=Brachiosaurus zig=Brachiosau…
 window.dinosaurs	text:"herbivore"#6	color	ref=#23493a zig=#1e4a48
-window.dinosaurs	text:"herbivore"#6	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"herbivore"#6	pos	ref=200.0,483.0 zig=188.0,483.0
 window.dinosaurs	text:"#"#10	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#10	pos	ref=307.0,484.0 zig=295.1,484.0
@@ -344,15 +229,10 @@ window.dinosaurs	box:ColorRect#11	missing	ref=77.0,499.0 3.0x30.0 zig=-
 window.dinosaurs	button:dev#11	extra	ref=- zig=80.0,497.0 95.0x34.0
 window.dinosaurs	box:Button#13	rect	ref=337.0,499.0 132.0x30.0 zig=325.0,499.0 132.0x30.0
 window.dinosaurs	button:"Hatch  $#"#11	rect	ref=337.0,499.0 132.0x30.0 zig=325.0,499.0 132.0x30.0
-window.dinosaurs	box:PanelContainer#11	alpha	ref=0.070 zig=0.730
-window.dinosaurs	box:PanelContainer#11	border_color	ref=#913523 zig=#993f2c
-window.dinosaurs	box:PanelContainer#11	fill	ref=#913523 zig=#f3e7cb
-window.dinosaurs	box:PanelContainer#11	radius	ref=9.0 zig=11.0
 window.dinosaurs	box:PanelContainer#17	rect	ref=193.0,502.0 92.0x24.0 zig=181.0,502.0 92.0x24.0
 window.dinosaurs	text:"Spinosaurus"	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"Spinosaurus"	pos	ref=86.0,519.0 zig=84.0,518.0
 window.dinosaurs	text:"carnivore"#5	color	ref=#783122 zig=#993f2c
-window.dinosaurs	text:"carnivore"#5	em	ref=13.00 zig=13.94
 window.dinosaurs	text:"carnivore"#5	pos	ref=200.0,518.0 zig=188.0,518.0
 window.dinosaurs	text:"#"#11	em	ref=15.00 zig=15.48
 window.dinosaurs	text:"#"#11	pos	ref=307.0,519.0 zig=295.1,519.0
@@ -389,9 +269,9 @@ window.paleontology.species	button:"Advice"	missing	ref=290.0,106.0 60.0x30.0 zi
 window.paleontology.species	button:dev	extra	ref=- zig=347.5,106.0 130.8x30.0
 window.paleontology.species	box#2	extra	ref=- zig=483.3,106.0 130.8x30.0
 window.paleontology.species	button:dev#2	extra	ref=- zig=483.3,106.0 130.8x30.0
-window.paleontology.species	box#3	extra	ref=- zig=622.0,108.0 12.0x438.0
-window.paleontology.species	box#4	extra	ref=- zig=622.0,108.0 12.0x389.3
-window.paleontology.species	button:scroll	extra	ref=- zig=622.0,108.0 12.0x389.3
+window.paleontology.species	box#3	extra	ref=- zig=622.0,106.0 12.0x440.0
+window.paleontology.species	box#4	extra	ref=- zig=622.0,106.0 12.0x391.1
+window.paleontology.species	button:scroll	extra	ref=- zig=622.0,106.0 12.0x391.1
 window.paleontology.species	text:"Species"	pos	ref=83.0,126.0 zig=117.1,125.8
 window.paleontology.species	text:"Studies"	pos	ref=154.0,126.0 zig=253.5,125.8
 window.paleontology.species	text:"Dig sites"	missing	ref=Dig sites zig=-
@@ -505,27 +385,19 @@ window.paleontology.species	box:PanelContainer#2	rect	ref=82.0,440.0 133.0x42.0 
 window.paleontology.species	box:PanelContainer#3	rect	ref=219.0,440.0 133.0x42.0 zig=216.0,440.0 130.0x42.0
 window.paleontology.species	box:PanelContainer#4	rect	ref=356.0,440.0 133.0x42.0 zig=350.0,440.0 130.0x42.0
 window.paleontology.species	box:PanelContainer#5	rect	ref=493.0,440.0 133.0x42.0 zig=484.0,440.0 130.0x42.0
-window.paleontology.species	text:"GENOME"	em	ref=11.00 zig=15.48
-window.paleontology.species	text:"FOSSILS TO GO"	em	ref=11.00 zig=15.48
-window.paleontology.species	text:"FOSSILS TO GO"	pos	ref=225.0,454.0 zig=222.0,455.0
-window.paleontology.species	text:"IN THE LAB"	em	ref=11.00 zig=15.48
-window.paleontology.species	text:"IN THE LAB"	pos	ref=362.0,454.0 zig=356.0,455.0
-window.paleontology.species	text:"IN THE PARK"	em	ref=11.00 zig=15.48
-window.paleontology.species	text:"IN THE PARK"	pos	ref=499.0,454.0 zig=490.0,455.0
+window.paleontology.species	text:"FOSSILS TO GO"	pos	ref=225.0,454.0 zig=222.0,454.0
+window.paleontology.species	text:"IN THE LAB"	pos	ref=362.0,454.0 zig=356.0,454.0
+window.paleontology.species	text:"IN THE PARK"	pos	ref=499.0,454.0 zig=490.0,454.0
 window.paleontology.species	text:"#%"	color	ref=#205644 zig=#2b231d
-window.paleontology.species	text:"#%"	em	ref=15.00 zig=18.58
-window.paleontology.species	text:"none"	em	ref=15.00 zig=18.58
-window.paleontology.species	text:"none"	pos	ref=225.0,473.0 zig=222.0,472.0
-window.paleontology.species	text:"#"	em	ref=15.00 zig=18.58
-window.paleontology.species	text:"#"	pos	ref=362.0,473.0 zig=356.0,472.0
-window.paleontology.species	text:"#"#2	em	ref=15.00 zig=18.58
-window.paleontology.species	text:"#"#2	pos	ref=499.0,473.0 zig=490.0,472.0
+window.paleontology.species	text:"none"	pos	ref=225.0,473.0 zig=222.0,473.0
+window.paleontology.species	text:"#"	pos	ref=362.0,473.0 zig=356.0,473.0
+window.paleontology.species	text:"#"#2	pos	ref=499.0,473.0 zig=490.0,473.0
 window.paleontology.species	text:"Found at Ashfall #%, Amber #%, Coldwater"	em	ref=13.00 zig=13.94
 window.paleontology.species	text:"Found at Ashfall #%, Amber #%, Coldwater"	text	ref=Found at Ashfall 17%, Amber 20%, Coldwater 20%. zig=Found at Ashfall 50%, Kestrel 14%, Amber 20%.
 window.paleontology.species	box#8	extra	ref=- zig=602.0,486.0 11.0x11.0
 window.paleontology.species	button:block#2	extra	ref=- zig=600.0,484.0 15.0x15.0
 window.paleontology.species	text:"i"#2	extra	ref=- zig=i
-window.paleontology.species	button:scroll#2	extra	ref=- zig=622.0,497.3 12.0x48.7
+window.paleontology.species	button:scroll#2	extra	ref=- zig=622.0,497.1 12.0x48.9
 window.paleontology.species	text:"UNDER WAY"	extra	ref=- zig=UNDER WAY
 window.paleontology.species	box#9	extra	ref=- zig=40.0,537.0 14.0x14.0
 window.paleontology.species	text:"#"	extra	ref=- zig=9
@@ -601,9 +473,9 @@ window.paleontology.digs	button:"Advice"	missing	ref=290.0,106.0 60.0x30.0 zig=-
 window.paleontology.digs	button:dev	extra	ref=- zig=347.5,106.0 130.8x30.0
 window.paleontology.digs	box#2	extra	ref=- zig=483.3,106.0 130.8x30.0
 window.paleontology.digs	button:dev#2	extra	ref=- zig=483.3,106.0 130.8x30.0
-window.paleontology.digs	box#3	extra	ref=- zig=622.0,108.0 12.0x438.0
-window.paleontology.digs	box#4	extra	ref=- zig=622.0,108.0 12.0x269.5
-window.paleontology.digs	button:scroll	extra	ref=- zig=622.0,108.0 12.0x269.5
+window.paleontology.digs	box#3	extra	ref=- zig=622.0,106.0 12.0x440.0
+window.paleontology.digs	box#4	extra	ref=- zig=622.0,106.0 12.0x270.8
+window.paleontology.digs	button:scroll	extra	ref=- zig=622.0,106.0 12.0x270.8
 window.paleontology.digs	text:"Species"	pos	ref=83.0,126.0 zig=117.1,125.8
 window.paleontology.digs	text:"Studies"	pos	ref=154.0,126.0 zig=253.5,125.8
 window.paleontology.digs	text:"Dig sites"	missing	ref=Dig sites zig=-
@@ -611,26 +483,17 @@ window.paleontology.digs	text:"Advice"	missing	ref=Advice zig=-
 window.paleontology.digs	text:"Dig sites"	extra	ref=- zig=Dig sites
 window.paleontology.digs	text:"Advice (#)"	extra	ref=- zig=Advice (1)
 window.paleontology.digs	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
-window.paleontology.digs	text:"TEAMS OUT"	em	ref=11.00 zig=15.48
-window.paleontology.digs	text:"FOSSILS WAITING"	em	ref=11.00 zig=15.48
-window.paleontology.digs	text:"FOSSIL LABS"	em	ref=11.00 zig=15.48
-window.paleontology.digs	text:"DIGS DONE"	em	ref=11.00 zig=15.48
-window.paleontology.digs	text:"# of #"	em	ref=15.00 zig=18.58
-window.paleontology.digs	text:"#"	em	ref=15.00 zig=18.58
-window.paleontology.digs	text:"#"#2	em	ref=15.00 zig=18.58
-window.paleontology.digs	text:"#"#3	em	ref=15.00 zig=18.58
 window.paleontology.digs	box#5	extra	ref=- zig=74.0,187.0 3.0x76.0
 window.paleontology.digs	box:PanelContainer	border_width	ref=3.0 zig=0.0
 window.paleontology.digs	box:PanelContainer	radius	ref=6.0 zig=7.0
-window.paleontology.digs	box:Button	alpha	ref=1.000 zig=0.090
-window.paleontology.digs	box:Button#2	border_width	ref=1.0 zig=0.0
-window.paleontology.digs	box:Button#2	fill	ref=#f3e7cb zig=#2b231d
+window.paleontology.digs	box:Button	border_color	ref=#1e4a48 zig=#b9a77a
+window.paleontology.digs	box:Button#2	fill	ref=#f3e7cb zig=#e9dcc0
 window.paleontology.digs	box:Button#5	rect	ref=515.0,191.0 99.0x30.0 zig=513.3,191.0 100.7x30.0
 window.paleontology.digs	button:"Send  $#"	rect	ref=515.0,191.0 99.0x30.0 zig=513.3,191.0 100.7x30.0
 window.paleontology.digs	text:"Ashfall Badlands"	em	ref=15.00 zig=15.48
 window.paleontology.digs	text:"#-# fossils, # h"	em	ref=13.00 zig=13.94
 window.paleontology.digs	text:"#-# fossils, # h"	pos	ref=430.0,210.0 zig=423.5,210.0
-window.paleontology.digs	text:"Send  $#"	color	ref=#1e4a48 zig=#534b40
+window.paleontology.digs	text:"Send  $#"	color	ref=#1e4a48 zig=#554b3f
 window.paleontology.digs	box#6	extra	ref=- zig=82.0,224.0 266.0x10.0
 window.paleontology.digs	box#7	extra	ref=- zig=348.0,224.0 88.7x10.0
 window.paleontology.digs	box#8	extra	ref=- zig=436.7,224.0 88.7x10.0
@@ -654,15 +517,14 @@ window.paleontology.digs	box#11	extra	ref=- zig=403.9,243.0 10.0x10.0
 window.paleontology.digs	box#12	extra	ref=- zig=74.0,269.0 3.0x76.0
 window.paleontology.digs	box:PanelContainer#2	border_width	ref=3.0 zig=0.0
 window.paleontology.digs	box:PanelContainer#2	radius	ref=6.0 zig=7.0
-window.paleontology.digs	box:Button#2	alpha	ref=1.000 zig=0.090
-window.paleontology.digs	box:Button#3	border_width	ref=1.0 zig=0.0
-window.paleontology.digs	box:Button#3	fill	ref=#f3e7cb zig=#2b231d
+window.paleontology.digs	box:Button#2	border_color	ref=#1e4a48 zig=#b9a77a
+window.paleontology.digs	box:Button#3	fill	ref=#f3e7cb zig=#e9dcc0
 window.paleontology.digs	box:Button#6	rect	ref=515.0,273.0 99.0x30.0 zig=513.3,273.0 100.7x30.0
 window.paleontology.digs	button:"Send  $#"#2	rect	ref=515.0,273.0 99.0x30.0 zig=513.3,273.0 100.7x30.0
 window.paleontology.digs	text:"Kestrel Ridge Quarry"	em	ref=15.00 zig=15.48
 window.paleontology.digs	text:"#-# fossils, # h"#2	em	ref=13.00 zig=13.94
 window.paleontology.digs	text:"#-# fossils, # h"#2	pos	ref=424.0,292.0 zig=416.5,292.0
-window.paleontology.digs	text:"Send  $#"#2	color	ref=#1e4a48 zig=#534b40
+window.paleontology.digs	text:"Send  $#"#2	color	ref=#1e4a48 zig=#554b3f
 window.paleontology.digs	box#13	extra	ref=- zig=82.0,306.0 228.0x10.0
 window.paleontology.digs	box#14	extra	ref=- zig=310.0,306.0 152.0x10.0
 window.paleontology.digs	box#15	extra	ref=- zig=462.0,306.0 76.0x10.0
@@ -686,16 +548,15 @@ window.paleontology.digs	box#18	extra	ref=- zig=384.6,325.0 10.0x10.0
 window.paleontology.digs	box#19	extra	ref=- zig=74.0,351.0 3.0x76.0
 window.paleontology.digs	box:PanelContainer#3	border_width	ref=3.0 zig=0.0
 window.paleontology.digs	box:PanelContainer#3	radius	ref=6.0 zig=7.0
-window.paleontology.digs	box:Button#3	alpha	ref=1.000 zig=0.090
-window.paleontology.digs	box:Button#4	border_width	ref=1.0 zig=0.0
-window.paleontology.digs	box:Button#4	fill	ref=#f3e7cb zig=#2b231d
+window.paleontology.digs	box:Button#3	border_color	ref=#1e4a48 zig=#b9a77a
+window.paleontology.digs	box:Button#4	fill	ref=#f3e7cb zig=#e9dcc0
 window.paleontology.digs	box:Button#7	rect	ref=515.0,355.0 99.0x30.0 zig=513.3,355.0 100.7x30.0
 window.paleontology.digs	button:"Send  $#"#3	rect	ref=515.0,355.0 99.0x30.0 zig=513.3,355.0 100.7x30.0
 window.paleontology.digs	text:"Saltmarsh Flats"	em	ref=15.00 zig=15.48
 window.paleontology.digs	text:"#-# fossils, # h"#3	em	ref=13.00 zig=13.94
 window.paleontology.digs	text:"#-# fossils, # h"#3	pos	ref=424.0,374.0 zig=416.5,374.0
-window.paleontology.digs	text:"Send  $#"#3	color	ref=#1e4a48 zig=#534b40
-window.paleontology.digs	button:scroll#2	extra	ref=- zig=622.0,377.5 12.0x168.5
+window.paleontology.digs	text:"Send  $#"#3	color	ref=#1e4a48 zig=#554b3f
+window.paleontology.digs	button:scroll#2	extra	ref=- zig=622.0,376.8 12.0x169.2
 window.paleontology.digs	box#20	extra	ref=- zig=82.0,388.0 266.0x10.0
 window.paleontology.digs	box#21	extra	ref=- zig=348.0,388.0 177.3x10.0
 window.paleontology.digs	box#22	extra	ref=- zig=525.3,388.0 88.7x10.0
@@ -714,17 +575,17 @@ window.paleontology.digs	box#24	extra	ref=- zig=74.0,433.0 3.0x110.0
 window.paleontology.digs	box:PanelContainer#4	border_width	ref=3.0 zig=0.0
 window.paleontology.digs	box:PanelContainer#4	radius	ref=6.0 zig=7.0
 window.paleontology.digs	box:PanelContainer	rect	ref=74.0,432.0 548.0x78.0 zig=74.0,432.0 548.0x112.0
-window.paleontology.digs	box:Button#4	alpha	ref=1.000 zig=0.730
-window.paleontology.digs	box:Button	border_color	ref=#1e4a48 zig=#1d5946
-window.paleontology.digs	box:Button#5	fill	ref=#f3e7cb zig=#f3e7cb
-window.paleontology.digs	box:Button	radius	ref=3.0 zig=11.0
+window.paleontology.digs	box:Button	alpha	ref=1.000 zig=0.070
+window.paleontology.digs	box:Button#4	border_color	ref=#1e4a48 zig=#1d5946
+window.paleontology.digs	box:Button#5	fill	ref=#f3e7cb zig=#1d5946
+window.paleontology.digs	box:Button	radius	ref=3.0 zig=9.0
 window.paleontology.digs	box:Button#8	rect	ref=515.0,437.0 99.0x30.0 zig=513.3,440.0 100.7x24.0
 window.paleontology.digs	button:"Send  $#"	missing	ref=515.0,437.0 99.0x30.0 zig=-
 window.paleontology.digs	text:"Cypress Bend Clay Beds"	em	ref=15.00 zig=15.48
 window.paleontology.digs	text:"#-# fossils, # h"#4	em	ref=13.00 zig=13.94
 window.paleontology.digs	text:"#-# fossils, # h"#4	pos	ref=424.0,456.0 zig=416.5,456.0
 window.paleontology.digs	text:"Send  $#"#4	color	ref=#1e4a48 zig=#1d5946
-window.paleontology.digs	text:"Send  $#"	em	ref=15.00 zig=13.94
+window.paleontology.digs	text:"Send  $#"	em	ref=15.00 zig=13.00
 window.paleontology.digs	text:"Send  $#"	pos	ref=524.0,457.0 zig=520.3,456.0
 window.paleontology.digs	text:"Send  $#"	text	ref=Send  $8,000 zig=Team out
 window.paleontology.digs	box#25	extra	ref=- zig=82.0,470.0 177.3x10.0
@@ -800,15 +661,13 @@ window.paleontology.advice	icon:paula	extra	ref=- zig=74.0,140.0 56.0x56.0
 window.paleontology.advice	box#3	extra	ref=- zig=517.0,158.0 11.0x11.0
 window.paleontology.advice	button:block	extra	ref=- zig=515.0,156.0 15.0x15.0
 window.paleontology.advice	text:"i"	extra	ref=- zig=i
-window.paleontology.advice	text:"Paula, head paleontologist"	em	ref=15.00 zig=15.48
-window.paleontology.advice	text:"Paula, head paleontologist"	pos	ref=140.0,173.0 zig=140.0,171.0
 window.paleontology.advice	box#4	extra	ref=- zig=74.0,202.0 3.0x113.0
 window.paleontology.advice	text:"Nothing to suggest at the moment."	color	ref=#205644 zig=#6c5082
-window.paleontology.advice	text:"Nothing to suggest at the moment."	em	ref=15.00 zig=15.48
-window.paleontology.advice	text:"Nothing to suggest at the moment."	pos	ref=74.0,216.0 zig=84.0,221.0
+window.paleontology.advice	text:"Nothing to suggest at the moment."	em	ref=15.00 zig=13.00
+window.paleontology.advice	text:"Nothing to suggest at the moment."	pos	ref=74.0,216.0 zig=84.0,224.0
 window.paleontology.advice	text:"Nothing to suggest at the moment."	text	ref=Nothing to suggest at the moment. zig=Worth doing
-window.paleontology.advice	text:"Mixed exhibit  •  # trees on # land ti"	extra	ref=- zig=Mixed exhibit  •  142 trees on 1391 land tiles. The animals need 13% cover. Plant
-window.paleontology.advice	text:"# trees away from the guest paths for $#"	extra	ref=- zig=32 trees away from the guest paths for $800.
+window.paleontology.advice	text:"Mixed exhibit  •  # trees on # land ti"	extra	ref=- zig=Mixed exhibit  •  142 trees on 1391 land tiles. The animals need 13% cover. Plant 32
+window.paleontology.advice	text:"trees away from the guest paths for $#."	extra	ref=- zig=trees away from the guest paths for $800.
 window.paleontology.advice	box#5	extra	ref=- zig=84.0,279.0 101.4x30.0
 window.paleontology.advice	button:counsel	extra	ref=- zig=84.0,279.0 101.4x30.0
 window.paleontology.advice	box#6	extra	ref=- zig=190.4,279.0 89.2x30.0
@@ -834,12 +693,8 @@ window.engineering	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
 window.engineering	text:"Rating #"	color	ref=#205644 zig=#2b231d
 window.engineering	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.engineering	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
-window.engineering	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x110.0 zig=66.0,64.0 576.0x96.0
 window.engineering	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.engineering	text:"Park development (two projects at a time"	em	ref=15.00 zig=15.48
 window.engineering	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
-window.engineering	text:"Everything has been developed."	color	ref=#205644 zig=#1e4a48
-window.engineering	text:"Everything has been developed."	em	ref=15.00 zig=15.48
 window.engineering	text:"#"	extra	ref=- zig=9
 window.engineering	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
 window.engineering	box#2	extra	ref=- zig=1445.0,855.0 24.0x24.0
@@ -870,10 +725,10 @@ window.finances	text:"History"	extra	ref=- zig=History
 window.finances	icon:ui_close	extra	ref=- zig=608.0,78.0 18.0x18.0
 window.finances	icon:ImageTexture:18x18	missing	ref=747.0,78.0 18.0x18.0 zig=-
 window.finances	text:"Park loaded."	missing	ref=Park loaded. zig=-
+window.finances	box#5	extra	ref=- zig=622.0,106.0 12.0x440.0
+window.finances	box#6	extra	ref=- zig=622.0,106.0 12.0x287.7
+window.finances	button:scroll	extra	ref=- zig=622.0,106.0 12.0x287.7
 window.finances	text:"YESTERDAY'S OPERATING PROFIT"	missing	ref=YESTERDAY'S OPERATING PROFIT zig=-
-window.finances	box#5	extra	ref=- zig=622.0,108.0 12.0x438.0
-window.finances	box#6	extra	ref=- zig=622.0,108.0 12.0x286.4
-window.finances	button:scroll	extra	ref=- zig=622.0,108.0 12.0x286.4
 window.finances	box#7	extra	ref=- zig=74.0,111.0 178.7x54.0
 window.finances	box#8	extra	ref=- zig=258.7,111.0 178.7x54.0
 window.finances	box#9	extra	ref=- zig=443.3,111.0 178.7x54.0
@@ -952,7 +807,7 @@ window.finances	text:"-"#2	pos	ref=624.0,387.0 zig=609.1,390.0
 window.finances	text:"+$#"#2	missing	ref=+$780 zig=-
 window.finances	text:"-$#"	extra	ref=- zig=-$200
 window.finances	box#18	extra	ref=- zig=84.0,381.0 10.0x10.0
-window.finances	button:scroll#2	extra	ref=- zig=622.0,394.4 12.0x151.6
+window.finances	button:scroll#2	extra	ref=- zig=622.0,393.7 12.0x152.3
 window.finances	box:ColorRect#4	missing	ref=77.0,398.0 3.0x22.0 zig=-
 window.finances	button:account#11	extra	ref=- zig=74.0,401.0 548.0x28.0
 window.finances	text:"Food & drink"	em	ref=15.00 zig=16.26
@@ -1017,20 +872,17 @@ window.feedback	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.feedback	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
 window.feedback	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x490.0 zig=66.0,64.0 576.0x110.0
 window.feedback	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.feedback	text:"#"	color	ref=#1e4a48 zig=#635948
-window.feedback	text:"#"	em	ref=30.00 zig=17.03
-window.feedback	text:"#"	pos	ref=74.0,146.0 zig=74.0,122.0
-window.feedback	text:"#"	text	ref=4.0 zig=Ratings appear after the first guests leave.
+window.feedback	text:"Ratings appear after the first guests le"	extra	ref=- zig=Ratings appear after the first guests leave.
+window.feedback	text:"#"	em	ref=30.00 zig=15.00
+window.feedback	text:"#"	pos	ref=74.0,146.0 zig=83.2,155.8
+window.feedback	text:"#"	text	ref=4.0 zig=Guest list
 window.feedback	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
 window.feedback	text:"Park rating: the stars the last # guests"	missing	ref=Park rating: the stars the last 50 guests to zig=-
-window.feedback	button:key	extra	ref=- zig=74.0,136.0 106.0x30.0
-window.feedback	box#2	extra	ref=- zig=186.0,136.0 148.0x30.0
-window.feedback	button:map_control	extra	ref=- zig=186.0,136.0 148.0x30.0
+window.feedback	button:key	extra	ref=- zig=74.0,136.0 77.0x30.0
+window.feedback	box#2	extra	ref=- zig=172.0,136.0 134.0x30.0
+window.feedback	button:map_control	extra	ref=- zig=172.0,136.0 134.0x30.0
 window.feedback	text:"Unmet needs map"	extra	ref=- zig=Unmet needs map
-window.feedback	text:"leave would give."	color	ref=#554b3f zig=#1e4a48
-window.feedback	text:"leave would give."	em	ref=13.00 zig=15.00
-window.feedback	text:"leave would give."	pos	ref=122.0,161.0 zig=97.7,155.8
-window.feedback	text:"leave would give."	text	ref=leave would give. zig=Guest list
+window.feedback	text:"leave would give."	missing	ref=leave would give. zig=-
 window.feedback	box:PanelContainer	missing	ref=74.0,171.0 548.0x26.0 zig=-
 window.feedback	box:ColorRect	missing	ref=77.0,173.0 3.0x22.0 zig=-
 window.feedback	text:"# stars"	missing	ref=5 stars zig=-
@@ -1088,196 +940,89 @@ window.goals.objectives	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
 window.goals.objectives	text:"Rating #"	color	ref=#205644 zig=#2b231d
 window.goals.objectives	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.goals.objectives	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
-window.goals.objectives	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x454.0 zig=66.0,64.0 636.0x504.0
-window.goals.objectives	box:IconButton	missing	ref=600.0,72.0 34.0x30.0 zig=-
-window.goals.objectives	button:IconButton	missing	ref=600.0,72.0 34.0x30.0 zig=-
-window.goals.objectives	button:close	extra	ref=- zig=660.0,72.0 34.0x30.0
-window.goals.objectives	icon:ImageTexture:18x18	missing	ref=608.0,78.0 18.0x18.0 zig=-
-window.goals.objectives	icon:ui_close	extra	ref=- zig=668.0,78.0 18.0x18.0
+window.goals.objectives	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x454.0 zig=66.0,64.0 576.0x463.0
 window.goals.objectives	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.goals.objectives	box:Button#3	rect	ref=74.0,106.0 115.0x30.0 zig=78.0,110.0 144.0x33.0
-window.goals.objectives	button:"Park objectives"	rect	ref=74.0,106.0 115.0x30.0 zig=78.0,110.0 144.0x33.0
-window.goals.objectives	box:Button	missing	ref=193.0,106.0 52.0x30.0 zig=-
-window.goals.objectives	button:"Story"	missing	ref=193.0,106.0 52.0x30.0 zig=-
-window.goals.objectives	box#2	extra	ref=- zig=228.0,110.0 112.0x33.0
-window.goals.objectives	button:story_ui	extra	ref=- zig=228.0,110.0 112.0x33.0
-window.goals.objectives	text:"Park objectives"	pos	ref=83.0,126.0 zig=101.8,131.3
-window.goals.objectives	text:"Story"	pos	ref=202.0,126.0 zig=267.1,131.3
 window.goals.objectives	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
-window.goals.objectives	box:PanelContainer	alpha	ref=0.050 zig=1.000
-window.goals.objectives	box:PanelContainer	fill	ref=#2b231d zig=#e8d9b9
-window.goals.objectives	box:PanelContainer	radius	ref=4.0 zig=3.0
-window.goals.objectives	box:PanelContainer	rect	ref=74.0,140.0 560.0x51.0 zig=78.0,151.0 612.0x54.0
 window.goals.objectives	box:ColorRect	missing	ref=77.0,142.0 3.0x47.0 zig=-
-window.goals.objectives	text:"Open the park: build the Park Entrance ("	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Open the park: build the Park Entrance ("	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Open the park: build the Park Entrance ("	pos	ref=112.0,158.0 zig=116.0,169.0
-window.goals.objectives	text:"Open the park: build the Park Entrance ("	text	ref=Open the park: build the Park Entrance (it needs a Park zig=Open the park: build the Park Entrance (it needs a Park Headquarters
-window.goals.objectives	box#3	extra	ref=- zig=92.0,171.5 15.0x15.0
-window.goals.objectives	text:"Headquarters and a dinosaur in an exhibi"	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Headquarters and a dinosaur in an exhibi"	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Headquarters and a dinosaur in an exhibi"	pos	ref=112.0,183.0 zig=116.0,194.0
-window.goals.objectives	text:"Headquarters and a dinosaur in an exhibi"	text	ref=Headquarters and a dinosaur in an exhibit first) zig=and a dinosaur in an exhibit first)
+window.goals.objectives	text:"Open the park: build the Park Entrance ("	text	ref=Open the park: build the Park Entrance (it needs a Park zig=Open the park: build the Park Entrance (it needs a Park Headquarters and a
+window.goals.objectives	text:"Headquarters and a dinosaur in an exhibi"	text	ref=Headquarters and a dinosaur in an exhibit first) zig=dinosaur in an exhibit first)
 window.goals.objectives	box:ColorRect#2	missing	ref=77.0,194.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer	missing	ref=544.0,194.0 84.0x24.0 zig=-
-window.goals.objectives	text:"Release your first dinosaur"	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Release your first dinosaur"	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Release your first dinosaur"	pos	ref=112.0,211.0 zig=116.0,224.0
-window.goals.objectives	text:"$#"	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"	pos	ref=551.0,210.0 zig=610.3,227.0
-window.goals.objectives	box#4	extra	ref=- zig=584.0,209.0 100.0x24.0
-window.goals.objectives	box:PanelContainer#2	alpha	ref=0.050 zig=1.000
-window.goals.objectives	box:PanelContainer	border_width	ref=0.0 zig=1.5
-window.goals.objectives	box:PanelContainer#2	fill	ref=#2b231d zig=#f3e7cb
-window.goals.objectives	box:PanelContainer#2	radius	ref=4.0 zig=7.5
-window.goals.objectives	box:PanelContainer#2	rect	ref=74.0,221.0 560.0x28.0 zig=92.0,214.0 15.0x15.0
+window.goals.objectives	box#2	extra	ref=- zig=86.0,199.5 14.0x14.0
+window.goals.objectives	text:"$#"	color	ref=#23493a zig=#205644
 window.goals.objectives	box:ColorRect#3	missing	ref=77.0,223.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer#2	missing	ref=544.0,223.0 84.0x24.0 zig=-
-window.goals.objectives	text:"Have # guests in the park at once"	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Have # guests in the park at once"	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Have # guests in the park at once"	pos	ref=112.0,240.0 zig=116.0,254.0
-window.goals.objectives	text:"$#"#2	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#2	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#2	pos	ref=551.0,239.0 zig=610.3,257.0
-window.goals.objectives	box#5	extra	ref=- zig=584.0,239.0 100.0x24.0
-window.goals.objectives	box#6	extra	ref=- zig=92.0,244.0 15.0x15.0
+window.goals.objectives	box#3	extra	ref=- zig=86.0,227.5 14.0x14.0
+window.goals.objectives	text:"Have # guests in the park at once"	pos	ref=112.0,240.0 zig=112.0,238.0
+window.goals.objectives	text:"$#"#2	color	ref=#23493a zig=#205644
 window.goals.objectives	box:ColorRect#4	missing	ref=77.0,252.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer#3	alpha	ref=0.070 zig=1.000
-window.goals.objectives	box:PanelContainer#2	border_width	ref=1.0 zig=0.0
-window.goals.objectives	box:PanelContainer#3	fill	ref=#205644 zig=#e8d9b9
-window.goals.objectives	box:PanelContainer#3	radius	ref=9.0 zig=3.0
-window.goals.objectives	box:PanelContainer#3	rect	ref=544.0,252.0 84.0x24.0 zig=78.0,236.0 612.0x29.0
-window.goals.objectives	text:"Complete a fossil expedition"	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Complete a fossil expedition"	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Complete a fossil expedition"	pos	ref=112.0,269.0 zig=116.0,284.0
-window.goals.objectives	text:"$#"#3	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#3	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#3	pos	ref=551.0,268.0 zig=610.3,287.0
-window.goals.objectives	box#7	extra	ref=- zig=584.0,269.0 100.0x24.0
-window.goals.objectives	box:PanelContainer#4	alpha	ref=0.050 zig=1.000
-window.goals.objectives	box:PanelContainer#3	border_width	ref=0.0 zig=1.5
-window.goals.objectives	box:PanelContainer#4	fill	ref=#2b231d zig=#f3e7cb
-window.goals.objectives	box:PanelContainer#4	radius	ref=4.0 zig=7.5
-window.goals.objectives	box:PanelContainer#4	rect	ref=74.0,279.0 560.0x28.0 zig=92.0,274.0 15.0x15.0
+window.goals.objectives	box#4	extra	ref=- zig=86.0,255.5 14.0x14.0
+window.goals.objectives	text:"Complete a fossil expedition"	pos	ref=112.0,269.0 zig=112.0,266.0
+window.goals.objectives	text:"$#"#3	color	ref=#23493a zig=#205644
+window.goals.objectives	box:PanelContainer	rect	ref=74.0,279.0 560.0x28.0 zig=74.0,277.0 560.0x27.0
 window.goals.objectives	box:ColorRect#5	missing	ref=77.0,281.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer#3	missing	ref=544.0,281.0 84.0x24.0 zig=-
-window.goals.objectives	text:"Finish a park development project (Engin"	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Finish a park development project (Engin"	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Finish a park development project (Engin"	pos	ref=112.0,298.0 zig=116.0,314.0
-window.goals.objectives	text:"$#"#4	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#4	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#4	pos	ref=551.0,297.0 zig=610.3,317.0
-window.goals.objectives	box#8	extra	ref=- zig=584.0,299.0 100.0x24.0
-window.goals.objectives	box#9	extra	ref=- zig=92.0,304.0 15.0x15.0
+window.goals.objectives	box:PanelContainer#2	rect	ref=544.0,281.0 84.0x24.0 zig=544.0,279.0 84.0x24.0
+window.goals.objectives	box#5	extra	ref=- zig=86.0,283.5 14.0x14.0
+window.goals.objectives	text:"Finish a park development project (Engin"	pos	ref=112.0,298.0 zig=112.0,294.0
+window.goals.objectives	text:"$#"#4	color	ref=#23493a zig=#205644
+window.goals.objectives	text:"$#"	pos	ref=551.0,297.0 zig=551.0,295.0
 window.goals.objectives	box:ColorRect#6	missing	ref=77.0,310.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer#5	alpha	ref=0.070 zig=1.000
-window.goals.objectives	box:PanelContainer#4	border_width	ref=1.0 zig=0.0
-window.goals.objectives	box:PanelContainer#5	fill	ref=#205644 zig=#e8d9b9
-window.goals.objectives	box:PanelContainer#5	radius	ref=9.0 zig=3.0
-window.goals.objectives	box:PanelContainer#5	rect	ref=544.0,310.0 84.0x24.0 zig=78.0,296.0 612.0x29.0
-window.goals.objectives	text:"Exhibit # different species"	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Exhibit # different species"	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Exhibit # different species"	pos	ref=112.0,327.0 zig=116.0,344.0
-window.goals.objectives	text:"$#"#5	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#5	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#5	pos	ref=551.0,326.0 zig=610.3,347.0
-window.goals.objectives	box#10	extra	ref=- zig=584.0,329.0 100.0x24.0
-window.goals.objectives	box:PanelContainer#6	alpha	ref=0.050 zig=1.000
-window.goals.objectives	box:PanelContainer#5	border_width	ref=0.0 zig=1.5
-window.goals.objectives	box:PanelContainer#6	fill	ref=#2b231d zig=#f3e7cb
-window.goals.objectives	box:PanelContainer#6	radius	ref=4.0 zig=7.5
-window.goals.objectives	box:PanelContainer#6	rect	ref=74.0,337.0 560.0x28.0 zig=92.0,334.0 15.0x15.0
-window.goals.objectives	box:ColorRect#7	missing	ref=77.0,339.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer#4	missing	ref=544.0,339.0 84.0x24.0 zig=-
-window.goals.objectives	text:"Reach a park rating of #"	color	ref=#554b3f zig=#6b4932
-window.goals.objectives	text:"Reach a park rating of #"	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Reach a park rating of #"	pos	ref=112.0,356.0 zig=116.0,374.0
-window.goals.objectives	text:"$#"#6	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#6	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#6	pos	ref=551.0,355.0 zig=610.3,386.0
-window.goals.objectives	box#11	extra	ref=- zig=81.0,357.0 3.0x45.0
+window.goals.objectives	box#6	extra	ref=- zig=86.0,311.5 14.0x14.0
+window.goals.objectives	box:PanelContainer#3	rect	ref=544.0,310.0 84.0x24.0 zig=544.0,307.0 84.0x24.0
+window.goals.objectives	text:"Exhibit # different species"	pos	ref=112.0,327.0 zig=112.0,322.0
+window.goals.objectives	text:"$#"#5	color	ref=#23493a zig=#205644
+window.goals.objectives	text:"$#"#2	pos	ref=551.0,326.0 zig=551.0,323.0
+window.goals.objectives	box:PanelContainer#4	rect	ref=74.0,337.0 560.0x28.0 zig=74.0,333.0 560.0x45.0
 window.goals.objectives	box:ColorRect	alpha	ref=0.000 zig=1.000
-window.goals.objectives	box:ColorRect	fill	ref=#000000 zig=#e8d9b9
-window.goals.objectives	box:ColorRect	radius	ref=0.0 zig=3.0
-window.goals.objectives	box:ColorRect	rect	ref=77.0,368.0 3.0x24.0 zig=78.0,356.0 612.0x47.0
-window.goals.objectives	box:PanelContainer#7	alpha	ref=0.070 zig=1.000
-window.goals.objectives	box:PanelContainer	border_color	ref=#205644 zig=#a89b76
-window.goals.objectives	box:PanelContainer#7	fill	ref=#205644 zig=#dad4b9
-window.goals.objectives	box:PanelContainer#7	rect	ref=544.0,368.0 84.0x24.0 zig=584.0,368.0 100.0x24.0
-window.goals.objectives	box#12	extra	ref=- zig=92.0,373.0 15.0x15.0
-window.goals.objectives	text:"Have # guests in the park at once"#2	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Have # guests in the park at once"#2	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Have # guests in the park at once"#2	pos	ref=112.0,385.0 zig=116.0,422.0
-window.goals.objectives	text:"$#"#7	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#7	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#7	pos	ref=551.0,384.0 zig=606.0,425.0
-window.goals.objectives	box#13	extra	ref=- zig=96.0,377.0 7.0x7.0
+window.goals.objectives	box:ColorRect	fill	ref=#000000 zig=#6b5139
+window.goals.objectives	box:ColorRect	rect	ref=77.0,339.0 3.0x24.0 zig=77.0,335.0 3.0x41.0
+window.goals.objectives	box:PanelContainer#5	rect	ref=544.0,339.0 84.0x24.0 zig=544.0,335.0 84.0x24.0
+window.goals.objectives	text:"Reach a park rating of #"	color	ref=#554b3f zig=#6b5139
+window.goals.objectives	text:"Reach a park rating of #"	pos	ref=112.0,356.0 zig=112.0,350.0
+window.goals.objectives	text:"$#"#6	color	ref=#23493a zig=#205644
+window.goals.objectives	text:"$#"#3	pos	ref=551.0,355.0 zig=551.0,351.0
+window.goals.objectives	box#7	extra	ref=- zig=86.0,348.5 14.0x14.0
+window.goals.objectives	box#8	extra	ref=- zig=90.0,352.5 6.0x6.0
+window.goals.objectives	box#9	extra	ref=- zig=112.0,364.0 160.0x8.0
 window.goals.objectives	text:"# more reviews"	extra	ref=- zig=20 more reviews
-window.goals.objectives	box#14	extra	ref=- zig=116.0,389.0 160.0x8.0
-window.goals.objectives	box:PanelContainer#8	alpha	ref=0.050 zig=1.000
-window.goals.objectives	box:PanelContainer#6	border_width	ref=0.0 zig=1.5
-window.goals.objectives	box:PanelContainer#8	fill	ref=#2b231d zig=#f3e7cb
-window.goals.objectives	box:PanelContainer#7	radius	ref=4.0 zig=7.5
-window.goals.objectives	box:PanelContainer#8	rect	ref=74.0,395.0 560.0x28.0 zig=92.0,412.0 15.0x15.0
+window.goals.objectives	box:ColorRect#7	missing	ref=77.0,368.0 3.0x24.0 zig=-
+window.goals.objectives	box:PanelContainer	missing	ref=544.0,368.0 84.0x24.0 zig=-
+window.goals.objectives	text:"Have # guests in the park at once"#2	pos	ref=112.0,385.0 zig=112.0,396.0
+window.goals.objectives	text:"$#"#7	color	ref=#23493a zig=#205644
+window.goals.objectives	text:"$#"#4	pos	ref=551.0,384.0 zig=551.0,397.0
+window.goals.objectives	box#10	extra	ref=- zig=544.0,381.0 84.0x24.0
+window.goals.objectives	box#11	extra	ref=- zig=86.0,385.5 14.0x14.0
+window.goals.objectives	box:PanelContainer#6	rect	ref=74.0,395.0 560.0x28.0 zig=74.0,407.0 560.0x27.0
 window.goals.objectives	box:ColorRect#8	missing	ref=77.0,397.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer#5	missing	ref=544.0,397.0 84.0x24.0 zig=-
+window.goals.objectives	box:PanelContainer#7	rect	ref=544.0,397.0 84.0x24.0 zig=544.0,409.0 84.0x24.0
 window.goals.objectives	text:"Earn a daily operating profit of $#"	color	ref=#554b3f zig=#2b231d
-window.goals.objectives	text:"Earn a daily operating profit of $#"	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Earn a daily operating profit of $#"	pos	ref=112.0,414.0 zig=116.0,452.0
-window.goals.objectives	text:"$#"#8	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#8	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#8	pos	ref=551.0,413.0 zig=606.0,455.0
-window.goals.objectives	box#15	extra	ref=- zig=584.0,407.0 100.0x24.0
+window.goals.objectives	text:"Earn a daily operating profit of $#"	pos	ref=112.0,414.0 zig=112.0,424.0
+window.goals.objectives	text:"$#"#8	color	ref=#23493a zig=#205644
+window.goals.objectives	text:"$#"#5	pos	ref=551.0,413.0 zig=551.0,425.0
+window.goals.objectives	box#12	extra	ref=- zig=86.0,413.5 14.0x14.0
 window.goals.objectives	box:ColorRect#9	missing	ref=77.0,426.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer#9	alpha	ref=0.070 zig=1.000
-window.goals.objectives	box:PanelContainer#7	border_width	ref=1.0 zig=0.0
-window.goals.objectives	box:PanelContainer#9	fill	ref=#205644 zig=#e8d9b9
-window.goals.objectives	box:PanelContainer#8	radius	ref=9.0 zig=3.0
-window.goals.objectives	box:PanelContainer#9	rect	ref=544.0,426.0 84.0x24.0 zig=78.0,434.0 612.0x29.0
+window.goals.objectives	box:PanelContainer#8	rect	ref=544.0,426.0 84.0x24.0 zig=544.0,437.0 84.0x24.0
 window.goals.objectives	text:"Reach a park rating of #"#2	color	ref=#554b3f zig=#2b231d
-window.goals.objectives	text:"Reach a park rating of #"#2	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Reach a park rating of #"#2	pos	ref=112.0,443.0 zig=116.0,482.0
-window.goals.objectives	text:"$#"#9	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#9	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#9	pos	ref=551.0,442.0 zig=606.0,485.0
-window.goals.objectives	box#16	extra	ref=- zig=584.0,437.0 100.0x24.0
-window.goals.objectives	box#17	extra	ref=- zig=92.0,442.0 15.0x15.0
-window.goals.objectives	box:PanelContainer#10	alpha	ref=0.050 zig=1.000
-window.goals.objectives	box:PanelContainer#8	border_width	ref=0.0 zig=1.5
-window.goals.objectives	box:PanelContainer#10	fill	ref=#2b231d zig=#f3e7cb
-window.goals.objectives	box:PanelContainer#9	radius	ref=4.0 zig=7.5
-window.goals.objectives	box:PanelContainer#10	rect	ref=74.0,453.0 560.0x28.0 zig=92.0,472.0 15.0x15.0
+window.goals.objectives	text:"Reach a park rating of #"#2	pos	ref=112.0,443.0 zig=112.0,452.0
+window.goals.objectives	text:"$#"#9	color	ref=#23493a zig=#205644
+window.goals.objectives	text:"$#"#6	pos	ref=551.0,442.0 zig=551.0,453.0
+window.goals.objectives	box#13	extra	ref=- zig=86.0,441.5 14.0x14.0
+window.goals.objectives	box:PanelContainer#9	rect	ref=74.0,453.0 560.0x28.0 zig=74.0,463.0 560.0x27.0
 window.goals.objectives	box:ColorRect#10	missing	ref=77.0,455.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer#6	missing	ref=544.0,455.0 84.0x24.0 zig=-
-window.goals.objectives	text:"Exhibit # different species"#2	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Exhibit # different species"#2	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Exhibit # different species"#2	pos	ref=112.0,472.0 zig=116.0,512.0
-window.goals.objectives	text:"$#"#10	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#10	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#10	pos	ref=551.0,471.0 zig=606.0,515.0
-window.goals.objectives	box#18	extra	ref=- zig=584.0,467.0 100.0x24.0
+window.goals.objectives	box:PanelContainer#10	rect	ref=544.0,455.0 84.0x24.0 zig=544.0,465.0 84.0x24.0
+window.goals.objectives	text:"Exhibit # different species"#2	pos	ref=112.0,472.0 zig=112.0,480.0
+window.goals.objectives	text:"$#"#10	color	ref=#23493a zig=#205644
+window.goals.objectives	text:"$#"#7	pos	ref=551.0,471.0 zig=551.0,481.0
+window.goals.objectives	box#14	extra	ref=- zig=86.0,469.5 14.0x14.0
 window.goals.objectives	box:ColorRect#11	missing	ref=77.0,484.0 3.0x24.0 zig=-
-window.goals.objectives	box:PanelContainer#11	alpha	ref=0.070 zig=1.000
-window.goals.objectives	box:PanelContainer#9	border_width	ref=1.0 zig=0.0
-window.goals.objectives	box:PanelContainer#11	fill	ref=#205644 zig=#e8d9b9
-window.goals.objectives	box:PanelContainer#10	radius	ref=9.0 zig=3.0
-window.goals.objectives	box:PanelContainer#11	rect	ref=544.0,484.0 84.0x24.0 zig=78.0,494.0 612.0x29.0
-window.goals.objectives	text:"Exhibit every species"	color	ref=#554b3f zig=#347568
-window.goals.objectives	text:"Exhibit every species"	em	ref=15.00 zig=18.58
-window.goals.objectives	text:"Exhibit every species"	pos	ref=112.0,501.0 zig=116.0,542.0
-window.goals.objectives	text:"$#"#11	color	ref=#23493a zig=#1e4a48
-window.goals.objectives	text:"$#"#11	em	ref=13.00 zig=17.03
-window.goals.objectives	text:"$#"#11	pos	ref=551.0,500.0 zig=606.0,545.0
-window.goals.objectives	box#19	extra	ref=- zig=584.0,497.0 100.0x24.0
-window.goals.objectives	box#20	extra	ref=- zig=92.0,502.0 15.0x15.0
-window.goals.objectives	box#21	extra	ref=- zig=584.0,527.0 100.0x24.0
-window.goals.objectives	box#22	extra	ref=- zig=92.0,532.0 15.0x15.0
-window.goals.objectives	box#23	extra	ref=- zig=40.0,537.0 14.0x14.0
+window.goals.objectives	box:PanelContainer#11	rect	ref=544.0,484.0 84.0x24.0 zig=544.0,493.0 84.0x24.0
+window.goals.objectives	text:"Exhibit every species"	pos	ref=112.0,501.0 zig=112.0,508.0
+window.goals.objectives	text:"$#"#11	color	ref=#23493a zig=#205644
+window.goals.objectives	text:"$#"#8	pos	ref=551.0,500.0 zig=551.0,509.0
+window.goals.objectives	box#15	extra	ref=- zig=86.0,497.5 14.0x14.0
+window.goals.objectives	box#16	extra	ref=- zig=40.0,537.0 14.0x14.0
 window.goals.objectives	text:"#"	extra	ref=- zig=9
 window.goals.objectives	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-window.goals.objectives	box#24	extra	ref=- zig=1445.0,855.0 24.0x24.0
-window.goals.objectives	box#25	extra	ref=- zig=1455.8,865.8 2.5x2.5
+window.goals.objectives	box#17	extra	ref=- zig=1445.0,855.0 24.0x24.0
+window.goals.objectives	box#18	extra	ref=- zig=1455.8,865.8 2.5x2.5
 window.goals.story	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 window.goals.story	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 window.goals.story	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -1288,31 +1033,15 @@ window.goals.story	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
 window.goals.story	text:"Rating #"	color	ref=#205644 zig=#2b231d
 window.goals.story	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.goals.story	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
-window.goals.story	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x110.0 zig=66.0,64.0 636.0x127.0
-window.goals.story	box:IconButton	missing	ref=600.0,72.0 34.0x30.0 zig=-
-window.goals.story	button:IconButton	missing	ref=600.0,72.0 34.0x30.0 zig=-
-window.goals.story	button:close	extra	ref=- zig=660.0,72.0 34.0x30.0
-window.goals.story	icon:ImageTexture:18x18	missing	ref=608.0,78.0 18.0x18.0 zig=-
-window.goals.story	icon:ui_close	extra	ref=- zig=668.0,78.0 18.0x18.0
+window.goals.story	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x110.0 zig=66.0,64.0 576.0x134.0
 window.goals.story	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.goals.story	box:Button#3	rect	ref=74.0,106.0 115.0x30.0 zig=78.0,110.0 144.0x33.0
-window.goals.story	button:"Park objectives"	rect	ref=74.0,106.0 115.0x30.0 zig=78.0,110.0 144.0x33.0
-window.goals.story	box:Button	missing	ref=193.0,106.0 52.0x30.0 zig=-
-window.goals.story	button:"Story"	missing	ref=193.0,106.0 52.0x30.0 zig=-
-window.goals.story	box#2	extra	ref=- zig=228.0,110.0 112.0x33.0
-window.goals.story	button:story_ui	extra	ref=- zig=228.0,110.0 112.0x33.0
-window.goals.story	text:"Park objectives"	pos	ref=83.0,126.0 zig=101.8,131.3
-window.goals.story	text:"Story"	pos	ref=202.0,126.0 zig=267.1,131.3
 window.goals.story	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
-window.goals.story	text:"No story goals yet. Talk to the people w"	color	ref=#554b3f zig=#635948
-window.goals.story	text:"No story goals yet. Talk to the people w"	em	ref=15.00 zig=15.48
-window.goals.story	text:"No story goals yet. Talk to the people w"	pos	ref=74.0,156.0 zig=78.0,164.0
-window.goals.story	text:"No story goals yet. Talk to the people w"	text	ref=No story goals yet. Talk to the people who work in your buildings (Tab to walk, F to talk). zig=No story goals yet. Walk into a building to talk with the people who work there.
-window.goals.story	box#3	extra	ref=- zig=40.0,537.0 14.0x14.0
+window.goals.story	text:"No story goals yet. Talk to the people w"	text	ref=No story goals yet. Talk to the people who work in your buildings (Tab to walk, F to talk). zig=No story goals yet. Talk to the people who work in your buildings (Tab to walk, F to
+window.goals.story	text:"talk)."	extra	ref=- zig=talk).
 window.goals.story	text:"#"	extra	ref=- zig=9
 window.goals.story	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-window.goals.story	box#4	extra	ref=- zig=1445.0,855.0 24.0x24.0
-window.goals.story	box#5	extra	ref=- zig=1455.8,865.8 2.5x2.5
+window.goals.story	box#2	extra	ref=- zig=1445.0,855.0 24.0x24.0
+window.goals.story	box#3	extra	ref=- zig=1455.8,865.8 2.5x2.5
 window.journal	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 window.journal	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 window.journal	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -1323,24 +1052,12 @@ window.journal	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
 window.journal	text:"Rating #"	color	ref=#205644 zig=#2b231d
 window.journal	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.journal	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
-window.journal	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x110.0 zig=66.0,64.0 636.0x86.0
-window.journal	box:IconButton	missing	ref=600.0,72.0 34.0x30.0 zig=-
-window.journal	button:IconButton	missing	ref=600.0,72.0 34.0x30.0 zig=-
-window.journal	button:close	extra	ref=- zig=660.0,72.0 34.0x30.0
-window.journal	icon:ImageTexture:18x18	missing	ref=608.0,78.0 18.0x18.0 zig=-
-window.journal	icon:ui_close	extra	ref=- zig=668.0,78.0 18.0x18.0
 window.journal	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.journal	text:"Nothing written yet. Talk to the people "	color	ref=#554b3f zig=#635948
-window.journal	text:"Nothing written yet. Talk to the people "	em	ref=15.00 zig=15.48
-window.journal	text:"Nothing written yet. Talk to the people "	pos	ref=74.0,122.0 zig=78.0,123.0
-window.journal	text:"Nothing written yet. Talk to the people "	text	ref=Nothing written yet. Talk to the people who work in your buildings (Tab to walk, F to zig=Talk to the people working in your buildings to start your journal.
 window.journal	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
-window.journal	text:"talk)."	missing	ref=talk). zig=-
-window.journal	box#2	extra	ref=- zig=40.0,537.0 14.0x14.0
 window.journal	text:"#"	extra	ref=- zig=9
 window.journal	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-window.journal	box#3	extra	ref=- zig=1445.0,855.0 24.0x24.0
-window.journal	box#4	extra	ref=- zig=1455.8,865.8 2.5x2.5
+window.journal	box#2	extra	ref=- zig=1445.0,855.0 24.0x24.0
+window.journal	box#3	extra	ref=- zig=1455.8,865.8 2.5x2.5
 window.notices	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 window.notices	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 window.notices	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -1352,205 +1069,123 @@ window.notices	text:"Rating #"	color	ref=#205644 zig=#2b231d
 window.notices	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.notices	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
 window.notices	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.notices	box:PanelContainer	alpha	ref=0.050 zig=1.000
-window.notices	box:PanelContainer	fill	ref=#2b231d zig=#eadebf
-window.notices	box:PanelContainer	radius	ref=4.0 zig=0.0
-window.notices	box:PanelContainer	rect	ref=74.0,106.0 548.0x26.0 zig=74.0,108.0 544.0x32.0
-window.notices	button:notice_action	extra	ref=- zig=74.0,108.0 544.0x32.0
+window.notices	box:PanelContainer	rect	ref=74.0,106.0 548.0x26.0 zig=74.0,106.0 544.0x26.0
+window.notices	button:notice_action	extra	ref=- zig=74.0,106.0 544.0x26.0
 window.notices	box:ColorRect	missing	ref=77.0,108.0 3.0x22.0 zig=-
-window.notices	box#2	extra	ref=- zig=622.0,108.0 12.0x120.1
-window.notices	button:scroll	extra	ref=- zig=622.0,108.0 12.0x120.1
-window.notices	text:"Day #  #:#"	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Day #  #:#"	em	ref=15.00 zig=13.94
-window.notices	text:"Day #  #:#"	pos	ref=116.0,124.0 zig=119.7,127.0
-window.notices	text:"Achievement: Everything on the List.  .."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Everything on the List.  .."	em	ref=15.00 zig=15.48
+window.notices	box#2	extra	ref=- zig=622.0,106.0 12.0x141.1
+window.notices	button:scroll	extra	ref=- zig=622.0,106.0 12.0x141.1
+window.notices	box#3	extra	ref=- zig=86.0,112.0 14.0x14.0
 window.notices	text:"Achievement: Everything on the List.  .."	text	ref=Achievement: Everything on the List.  ... zig=Staff assigned    •    building repair.  ...
-window.notices	box#3	extra	ref=- zig=83.0,117.0 14.0x14.0
-window.notices	text:"i"	extra	ref=- zig=i
+window.notices	box#4	extra	ref=- zig=92.0,115.0 2.0x2.0
+window.notices	box#5	extra	ref=- zig=92.0,118.0 2.0x5.0
 window.notices	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
-window.notices	box:ColorRect#2	missing	ref=77.0,135.0 3.0x22.0 zig=-
-window.notices	box#4	extra	ref=- zig=74.0,140.0 3.0x32.0
-window.notices	button:notice_action#2	extra	ref=- zig=74.0,140.0 544.0x32.0
-window.notices	text:"#:#"	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"	pos	ref=116.0,151.0 zig=142.1,159.0
-window.notices	text:"Achievement: Four Stars.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Four Stars.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Four Stars.  ..."	pos	ref=220.0,151.0 zig=220.0,157.0
-window.notices	text:"Achievement: Four Stars.  ..."	text	ref=Achievement: Four Stars.  ... zig=Souvenir Shop has broken down.  ...
-window.notices	box#5	extra	ref=- zig=83.0,149.0 14.0x14.0
-window.notices	text:"!"	extra	ref=- zig=!
-window.notices	box:PanelContainer#2	alpha	ref=0.050 zig=1.000
-window.notices	box:PanelContainer#2	fill	ref=#2b231d zig=#eadebf
-window.notices	box:PanelContainer#2	radius	ref=4.0 zig=0.0
-window.notices	box:PanelContainer#2	rect	ref=74.0,160.0 548.0x26.0 zig=74.0,172.0 544.0x32.0
-window.notices	box:ColorRect#3	missing	ref=77.0,162.0 3.0x22.0 zig=-
-window.notices	text:"#:#"#2	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#2	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#2	pos	ref=116.0,178.0 zig=142.1,191.0
-window.notices	text:"Achievement: The Full Roster.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: The Full Roster.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: The Full Roster.  ..."	pos	ref=220.0,178.0 zig=220.0,189.0
-window.notices	text:"Achievement: The Full Roster.  ..."	text	ref=Achievement: The Full Roster.  ... zig=Staff finished the job    •    security incident.  ...
-window.notices	button:notice_action#3	extra	ref=- zig=74.0,172.0 544.0x32.0
-window.notices	box#6	extra	ref=- zig=83.0,181.0 14.0x14.0
-window.notices	box:ColorRect#4	missing	ref=77.0,189.0 3.0x22.0 zig=-
-window.notices	text:"#:#"#3	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#3	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#3	pos	ref=116.0,205.0 zig=142.1,223.0
-window.notices	text:"Achievement: Spinosaurus.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Spinosaurus.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Spinosaurus.  ..."	pos	ref=220.0,205.0 zig=220.0,221.0
-window.notices	text:"Achievement: Spinosaurus.  ..."	text	ref=Achievement: Spinosaurus.  ... zig=Security is responding to a disturbance.
-window.notices	box#7	extra	ref=- zig=74.0,204.0 3.0x32.0
-window.notices	button:notice_action#4	extra	ref=- zig=74.0,204.0 544.0x32.0
-window.notices	text:"!"#2	extra	ref=- zig=!
-window.notices	box:PanelContainer#3	alpha	ref=0.050 zig=1.000
-window.notices	box:PanelContainer#3	fill	ref=#2b231d zig=#675b4b
-window.notices	box:PanelContainer#3	radius	ref=4.0 zig=7.0
-window.notices	box:PanelContainer#3	rect	ref=74.0,214.0 548.0x26.0 zig=83.0,213.0 14.0x14.0
-window.notices	box:ColorRect#5	missing	ref=77.0,216.0 3.0x22.0 zig=-
-window.notices	text:"#:#"#4	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#4	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#4	pos	ref=116.0,232.0 zig=142.1,255.0
-window.notices	text:"Achievement: Brachiosaurus.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Brachiosaurus.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Brachiosaurus.  ..."	pos	ref=220.0,232.0 zig=220.0,253.0
-window.notices	text:"Achievement: Brachiosaurus.  ..."	text	ref=Achievement: Brachiosaurus.  ... zig=Staff assigned    •    security incident.  ...
-window.notices	button:scroll#2	extra	ref=- zig=622.0,228.1 12.0x317.9
-window.notices	button:notice_action#5	extra	ref=- zig=74.0,236.0 544.0x32.0
+window.notices	button:notice_action#2	extra	ref=- zig=74.0,133.0 544.0x26.0
 window.notices	box:ColorRect	alpha	ref=0.000 zig=1.000
-window.notices	box:ColorRect	fill	ref=#000000 zig=#eadebf
-window.notices	box:ColorRect	rect	ref=77.0,243.0 3.0x22.0 zig=74.0,236.0 544.0x32.0
-window.notices	box#8	extra	ref=- zig=83.0,245.0 14.0x14.0
-window.notices	text:"i"#2	extra	ref=- zig=i
-window.notices	text:"#:#"#5	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#5	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#5	pos	ref=116.0,259.0 zig=142.1,287.0
-window.notices	text:"Achievement: Triceratops.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Triceratops.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Triceratops.  ..."	pos	ref=220.0,259.0 zig=220.0,285.0
-window.notices	text:"Achievement: Triceratops.  ..."	text	ref=Achievement: Triceratops.  ... zig=Drinks Stand has broken down.  ...
-window.notices	box#9	extra	ref=- zig=74.0,268.0 3.0x32.0
-window.notices	box:PanelContainer#4	alpha	ref=0.050 zig=1.000
-window.notices	box:PanelContainer#4	fill	ref=#2b231d zig=#675b4b
-window.notices	box:PanelContainer#4	radius	ref=4.0 zig=7.0
-window.notices	box:PanelContainer#4	rect	ref=74.0,268.0 548.0x26.0 zig=83.0,277.0 14.0x14.0
-window.notices	button:notice_action#6	extra	ref=- zig=74.0,268.0 544.0x32.0
-window.notices	box:ColorRect#6	missing	ref=77.0,270.0 3.0x22.0 zig=-
-window.notices	text:"!"#3	extra	ref=- zig=!
-window.notices	text:"#:#"#6	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#6	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#6	pos	ref=116.0,286.0 zig=142.1,319.0
-window.notices	text:"Achievement: Allosaurus.  ..."	missing	ref=Achievement: Allosaurus.  ... zig=-
+window.notices	box:ColorRect	fill	ref=#000000 zig=#554b3f
+window.notices	box#6	extra	ref=- zig=86.0,139.0 14.0x14.0
+window.notices	text:"Achievement: Four Stars.  ..."	text	ref=Achievement: Four Stars.  ... zig=Souvenir Shop has broken down.  ...
+window.notices	box#7	extra	ref=- zig=92.0,141.5 2.0x5.5
+window.notices	box#8	extra	ref=- zig=92.0,148.5 2.0x2.0
+window.notices	box:PanelContainer#2	rect	ref=74.0,160.0 548.0x26.0 zig=74.0,160.0 544.0x26.0
+window.notices	button:notice_action#3	extra	ref=- zig=74.0,160.0 544.0x26.0
+window.notices	box:ColorRect#2	missing	ref=77.0,162.0 3.0x22.0 zig=-
+window.notices	text:"Achievement: The Full Roster.  ..."	text	ref=Achievement: The Full Roster.  ... zig=Staff finished the job    •    security incident.  ...
+window.notices	button:notice_action#4	extra	ref=- zig=74.0,187.0 544.0x26.0
 window.notices	box:ColorRect#2	alpha	ref=0.000 zig=1.000
-window.notices	box:ColorRect#2	fill	ref=#000000 zig=#eadebf
-window.notices	box:ColorRect#2	rect	ref=77.0,297.0 3.0x22.0 zig=74.0,300.0 544.0x32.0
-window.notices	box#10	extra	ref=- zig=74.0,300.0 3.0x32.0
-window.notices	button:notice_action#7	extra	ref=- zig=74.0,300.0 544.0x32.0
-window.notices	text:"#:#"#7	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#7	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#7	pos	ref=116.0,313.0 zig=142.1,351.0
-window.notices	text:"Achievement: Stegosaurus.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Stegosaurus.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Stegosaurus.  ..."	pos	ref=220.0,313.0 zig=220.0,317.0
-window.notices	text:"Achievement: Stegosaurus.  ..."	text	ref=Achievement: Stegosaurus.  ... zig=Restrooms has broken down.  ...
-window.notices	box#11	extra	ref=- zig=83.0,309.0 14.0x14.0
-window.notices	text:"!"#4	extra	ref=- zig=!
-window.notices	box:PanelContainer#5	alpha	ref=0.050 zig=1.000
-window.notices	box:PanelContainer#5	fill	ref=#2b231d zig=#675b4b
-window.notices	box:PanelContainer#5	radius	ref=4.0 zig=7.0
-window.notices	box:PanelContainer#5	rect	ref=74.0,322.0 548.0x26.0 zig=83.0,341.0 14.0x14.0
-window.notices	box:ColorRect#7	missing	ref=77.0,324.0 3.0x22.0 zig=-
-window.notices	text:"#:#"#8	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#8	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#8	pos	ref=116.0,340.0 zig=142.1,383.0
-window.notices	text:"Achievement: Deinosuchus.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Deinosuchus.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Deinosuchus.  ..."	pos	ref=220.0,340.0 zig=220.0,349.0
-window.notices	text:"Achievement: Deinosuchus.  ..."	text	ref=Achievement: Deinosuchus.  ... zig=Resort Hotel has broken down.  ...
-window.notices	box#12	extra	ref=- zig=74.0,332.0 3.0x32.0
-window.notices	button:notice_action#8	extra	ref=- zig=74.0,332.0 544.0x32.0
-window.notices	text:"!"#5	extra	ref=- zig=!
-window.notices	box:ColorRect#8	missing	ref=77.0,351.0 3.0x22.0 zig=-
-window.notices	text:"#:#"#9	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#9	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#9	pos	ref=116.0,367.0 zig=142.1,415.0
-window.notices	text:"Achievement: Thescelosaurus.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Thescelosaurus.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Thescelosaurus.  ..."	pos	ref=220.0,367.0 zig=220.0,381.0
-window.notices	text:"Achievement: Thescelosaurus.  ..."	text	ref=Achievement: Thescelosaurus.  ... zig=Food Stand has broken down.  ...
-window.notices	box#13	extra	ref=- zig=74.0,364.0 3.0x32.0
-window.notices	button:notice_action#9	extra	ref=- zig=74.0,364.0 544.0x32.0
-window.notices	box#14	extra	ref=- zig=83.0,373.0 14.0x14.0
-window.notices	text:"!"#6	extra	ref=- zig=!
-window.notices	box:PanelContainer#6	alpha	ref=0.050 zig=1.000
-window.notices	box:PanelContainer#6	fill	ref=#2b231d zig=#eadebf
-window.notices	box:PanelContainer#6	radius	ref=4.0 zig=0.0
-window.notices	box:PanelContainer#6	rect	ref=74.0,376.0 548.0x26.0 zig=74.0,364.0 544.0x32.0
-window.notices	box:ColorRect#9	missing	ref=77.0,378.0 3.0x22.0 zig=-
-window.notices	text:"#:#"#10	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#10	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#10	pos	ref=116.0,394.0 zig=142.1,447.0
-window.notices	text:"Achievement: Deinonychus.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Deinonychus.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Deinonychus.  ..."	pos	ref=220.0,394.0 zig=220.0,413.0
-window.notices	text:"Achievement: Deinonychus.  ..."	text	ref=Achievement: Deinonychus.  ... zig=Traffic delayed a staff vehicle.
-window.notices	box#15	extra	ref=- zig=74.0,396.0 3.0x32.0
-window.notices	button:notice_action#10	extra	ref=- zig=74.0,396.0 544.0x32.0
-window.notices	box:ColorRect#10	missing	ref=77.0,405.0 3.0x22.0 zig=-
-window.notices	box#16	extra	ref=- zig=83.0,405.0 14.0x14.0
-window.notices	text:"!"#7	extra	ref=- zig=!
-window.notices	text:"#:#"#11	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#11	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#11	pos	ref=116.0,421.0 zig=142.1,479.0
-window.notices	text:"Achievement: Open for Business.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Open for Business.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Open for Business.  ..."	pos	ref=220.0,421.0 zig=220.0,445.0
+window.notices	box:ColorRect#2	fill	ref=#000000 zig=#554b3f
+window.notices	box#9	extra	ref=- zig=86.0,193.0 14.0x14.0
+window.notices	text:"Achievement: Spinosaurus.  ..."	text	ref=Achievement: Spinosaurus.  ... zig=Security is responding to a disturbance.
+window.notices	box#10	extra	ref=- zig=92.0,195.5 2.0x5.5
+window.notices	box#11	extra	ref=- zig=92.0,202.5 2.0x2.0
+window.notices	box:PanelContainer#3	rect	ref=74.0,214.0 548.0x26.0 zig=74.0,214.0 544.0x26.0
+window.notices	button:notice_action#5	extra	ref=- zig=74.0,214.0 544.0x26.0
+window.notices	box:ColorRect#3	missing	ref=77.0,216.0 3.0x22.0 zig=-
+window.notices	box#12	extra	ref=- zig=86.0,220.0 14.0x14.0
+window.notices	text:"Achievement: Brachiosaurus.  ..."	text	ref=Achievement: Brachiosaurus.  ... zig=Staff assigned    •    security incident.  ...
+window.notices	box#13	extra	ref=- zig=92.0,223.0 2.0x2.0
+window.notices	box#14	extra	ref=- zig=92.0,226.0 2.0x5.0
+window.notices	button:notice_action#6	extra	ref=- zig=74.0,241.0 544.0x26.0
+window.notices	box:ColorRect#3	alpha	ref=0.000 zig=1.000
+window.notices	box:ColorRect#3	fill	ref=#000000 zig=#554b3f
+window.notices	box#15	extra	ref=- zig=86.0,247.0 14.0x14.0
+window.notices	text:"Achievement: Triceratops.  ..."	text	ref=Achievement: Triceratops.  ... zig=Drinks Stand has broken down.  ...
+window.notices	button:scroll#2	extra	ref=- zig=622.0,247.1 12.0x298.9
+window.notices	box#16	extra	ref=- zig=92.0,249.5 2.0x5.5
+window.notices	box#17	extra	ref=- zig=92.0,256.5 2.0x2.0
+window.notices	box:PanelContainer#4	rect	ref=74.0,268.0 548.0x26.0 zig=74.0,268.0 544.0x26.0
+window.notices	button:notice_action#7	extra	ref=- zig=74.0,268.0 544.0x26.0
+window.notices	box:ColorRect#4	alpha	ref=0.000 zig=1.000
+window.notices	box:ColorRect#4	fill	ref=#000000 zig=#554b3f
+window.notices	box#18	extra	ref=- zig=86.0,274.0 14.0x14.0
+window.notices	text:"Achievement: Allosaurus.  ..."	text	ref=Achievement: Allosaurus.  ... zig=Restrooms has broken down.  ...
+window.notices	box#19	extra	ref=- zig=92.0,276.5 2.0x5.5
+window.notices	box#20	extra	ref=- zig=92.0,283.5 2.0x2.0
+window.notices	button:notice_action#8	extra	ref=- zig=74.0,295.0 544.0x26.0
+window.notices	box:ColorRect#5	alpha	ref=0.000 zig=1.000
+window.notices	box:ColorRect#5	fill	ref=#000000 zig=#554b3f
+window.notices	box#21	extra	ref=- zig=86.0,301.0 14.0x14.0
+window.notices	text:"Achievement: Stegosaurus.  ..."	text	ref=Achievement: Stegosaurus.  ... zig=Resort Hotel has broken down.  ...
+window.notices	box#22	extra	ref=- zig=92.0,303.5 2.0x5.5
+window.notices	box#23	extra	ref=- zig=92.0,310.5 2.0x2.0
+window.notices	box:PanelContainer#5	rect	ref=74.0,322.0 548.0x26.0 zig=74.0,322.0 544.0x26.0
+window.notices	button:notice_action#9	extra	ref=- zig=74.0,322.0 544.0x26.0
+window.notices	box:ColorRect#6	alpha	ref=0.000 zig=1.000
+window.notices	box:ColorRect#6	fill	ref=#000000 zig=#554b3f
+window.notices	box#24	extra	ref=- zig=86.0,328.0 14.0x14.0
+window.notices	text:"Achievement: Deinosuchus.  ..."	text	ref=Achievement: Deinosuchus.  ... zig=Food Stand has broken down.  ...
+window.notices	box#25	extra	ref=- zig=92.0,330.5 2.0x5.5
+window.notices	box#26	extra	ref=- zig=92.0,337.5 2.0x2.0
+window.notices	button:notice_action#10	extra	ref=- zig=74.0,349.0 544.0x26.0
+window.notices	box:ColorRect#7	alpha	ref=0.000 zig=1.000
+window.notices	box:ColorRect#7	fill	ref=#000000 zig=#554b3f
+window.notices	box#27	extra	ref=- zig=86.0,355.0 14.0x14.0
+window.notices	text:"Achievement: Thescelosaurus.  ..."	text	ref=Achievement: Thescelosaurus.  ... zig=Traffic delayed a staff vehicle.
+window.notices	box#28	extra	ref=- zig=92.0,357.5 2.0x5.5
+window.notices	box#29	extra	ref=- zig=92.0,364.5 2.0x2.0
+window.notices	box:PanelContainer#6	rect	ref=74.0,376.0 548.0x26.0 zig=74.0,376.0 544.0x26.0
+window.notices	button:notice_action#11	extra	ref=- zig=74.0,376.0 544.0x26.0
+window.notices	box:ColorRect#4	missing	ref=77.0,378.0 3.0x22.0 zig=-
+window.notices	text:"Achievement: Deinonychus.  ..."	text	ref=Achievement: Deinonychus.  ... zig=Staff finished the job    •    building repair.  ...
+window.notices	button:notice_action#12	extra	ref=- zig=74.0,403.0 544.0x26.0
+window.notices	box:ColorRect#5	missing	ref=77.0,405.0 3.0x22.0 zig=-
 window.notices	text:"Achievement: Open for Business.  ..."	text	ref=Achievement: Open for Business.  ... zig=Staff finished the job    •    building repair.  ...
-window.notices	box:PanelContainer#7	alpha	ref=0.050 zig=1.000
-window.notices	box:PanelContainer#7	fill	ref=#2b231d zig=#eadebf
-window.notices	box:PanelContainer#7	radius	ref=4.0 zig=0.0
-window.notices	box:PanelContainer#7	rect	ref=74.0,430.0 548.0x26.0 zig=74.0,428.0 544.0x32.0
-window.notices	button:notice_action#11	extra	ref=- zig=74.0,428.0 544.0x32.0
-window.notices	box:ColorRect#11	missing	ref=77.0,432.0 3.0x22.0 zig=-
-window.notices	box#17	extra	ref=- zig=83.0,437.0 14.0x14.0
-window.notices	text:"#:#"#12	color	ref=#554b3f zig=#675b4b
-window.notices	text:"#:#"#12	em	ref=15.00 zig=13.94
-window.notices	text:"#:#"#12	pos	ref=116.0,448.0 zig=142.1,511.0
-window.notices	text:"Achievement: First Exhibit.  ..."	missing	ref=Achievement: First Exhibit.  ... zig=-
-window.notices	button:notice_action#12	extra	ref=- zig=74.0,460.0 544.0x32.0
-window.notices	box:ColorRect#12	missing	ref=77.0,459.0 3.0x22.0 zig=-
-window.notices	text:"#:#"	missing	ref=18:46 zig=-
-window.notices	text:"Achievement: Breaking Ground.  ..."	color	ref=#554b3f zig=#675b4b
-window.notices	text:"Achievement: Breaking Ground.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"Achievement: Breaking Ground.  ..."	pos	ref=220.0,475.0 zig=220.0,477.0
-window.notices	text:"Achievement: Breaking Ground.  ..."	text	ref=Achievement: Breaking Ground.  ... zig=Staff finished the job    •    building repair.  ...
-window.notices	box#18	extra	ref=- zig=83.0,469.0 14.0x14.0
-window.notices	box:PanelContainer#8	alpha	ref=0.050 zig=1.000
-window.notices	box:PanelContainer#8	fill	ref=#2b231d zig=#eadebf
-window.notices	box:PanelContainer#8	radius	ref=4.0 zig=0.0
-window.notices	box:PanelContainer#8	rect	ref=74.0,484.0 548.0x51.0 zig=74.0,492.0 544.0x32.0
-window.notices	box:ColorRect#13	missing	ref=77.0,486.0 3.0x47.0 zig=-
-window.notices	text:"Esc or the menu button (top left) saves,"	color	ref=#2b231d zig=#675b4b
-window.notices	text:"Esc or the menu button (top left) saves,"	em	ref=15.00 zig=15.48
-window.notices	text:"Esc or the menu button (top left) saves,"	pos	ref=220.0,502.0 zig=220.0,509.0
-window.notices	text:"Esc or the menu button (top left) saves,"	text	ref=Esc or the menu button (top left) saves, loads and changes zig=Restrooms has broken down.  ...
-window.notices	box#19	extra	ref=- zig=74.0,492.0 3.0x32.0
-window.notices	button:notice_action#13	extra	ref=- zig=74.0,492.0 544.0x32.0
-window.notices	box#20	extra	ref=- zig=83.0,501.0 14.0x14.0
-window.notices	text:"!"#8	extra	ref=- zig=!
-window.notices	text:"#:#"#2	missing	ref=18:46 zig=-
-window.notices	text:"settings.  ..."	color	ref=#2b231d zig=#27685d
-window.notices	text:"settings.  ..."	em	ref=15.00 zig=15.48
-window.notices	text:"settings.  ..."	pos	ref=220.0,527.0 zig=220.0,541.0
-window.notices	text:"settings.  ..."	text	ref=settings.  ... zig=Goal reached.  ...
-window.notices	button:notice_action#14	extra	ref=- zig=74.0,524.0 544.0x22.0
-window.notices	box:ColorRect#14	missing	ref=77.0,538.0 3.0x22.0 zig=-
+window.notices	box:PanelContainer#7	rect	ref=74.0,430.0 548.0x26.0 zig=74.0,430.0 544.0x26.0
+window.notices	button:notice_action#13	extra	ref=- zig=74.0,430.0 544.0x26.0
+window.notices	box:ColorRect#8	alpha	ref=0.000 zig=1.000
+window.notices	box:ColorRect#8	fill	ref=#000000 zig=#554b3f
+window.notices	box#30	extra	ref=- zig=86.0,436.0 14.0x14.0
+window.notices	text:"Achievement: First Exhibit.  ..."	text	ref=Achievement: First Exhibit.  ... zig=Restrooms has broken down.  ...
+window.notices	box#31	extra	ref=- zig=92.0,438.5 2.0x5.5
+window.notices	box#32	extra	ref=- zig=92.0,445.5 2.0x2.0
+window.notices	button:notice_action#14	extra	ref=- zig=74.0,457.0 544.0x26.0
+window.notices	box:ColorRect#6	missing	ref=77.0,459.0 3.0x22.0 zig=-
+window.notices	text:"Achievement: Breaking Ground.  ..."	color	ref=#554b3f zig=#205644
+window.notices	text:"Achievement: Breaking Ground.  ..."	text	ref=Achievement: Breaking Ground.  ... zig=Goal reached.  ...
+window.notices	box:PanelContainer#8	rect	ref=74.0,484.0 548.0x51.0 zig=74.0,484.0 544.0x26.0
+window.notices	button:notice_action#15	extra	ref=- zig=74.0,484.0 544.0x26.0
+window.notices	box:ColorRect#9	alpha	ref=0.000 zig=1.000
+window.notices	box:ColorRect#9	fill	ref=#000000 zig=#554b3f
+window.notices	box:ColorRect	rect	ref=77.0,486.0 3.0x47.0 zig=77.0,513.0 3.0x22.0
+window.notices	box#33	extra	ref=- zig=86.0,490.0 14.0x14.0
+window.notices	text:"Esc or the menu button (top left) saves,"	color	ref=#2b231d zig=#554b3f
+window.notices	text:"Esc or the menu button (top left) saves,"	text	ref=Esc or the menu button (top left) saves, loads and changes zig=Staff assigned    •    building repair.  ...
+window.notices	box#34	extra	ref=- zig=92.0,493.0 2.0x2.0
+window.notices	box#35	extra	ref=- zig=92.0,496.0 2.0x5.0
+window.notices	text:"#:#"	pos	ref=116.0,514.0 zig=116.0,502.0
+window.notices	button:notice_action#16	extra	ref=- zig=74.0,511.0 544.0x26.0
+window.notices	box#36	extra	ref=- zig=86.0,517.0 14.0x14.0
+window.notices	text:"#:#"	extra	ref=- zig=08:40
+window.notices	text:"settings.  ..."	color	ref=#2b231d zig=#554b3f
+window.notices	text:"settings.  ..."	pos	ref=220.0,527.0 zig=220.0,529.0
+window.notices	text:"settings.  ..."	text	ref=settings.  ... zig=Restrooms has broken down.  ...
+window.notices	box#37	extra	ref=- zig=92.0,519.5 2.0x5.5
+window.notices	box#38	extra	ref=- zig=92.0,526.5 2.0x2.0
+window.notices	box#39	extra	ref=- zig=74.0,538.0 544.0x8.0
+window.notices	button:notice_action#17	extra	ref=- zig=74.0,538.0 544.0x8.0
+window.notices	box:ColorRect#7	missing	ref=77.0,538.0 3.0x22.0 zig=-
 window.notices	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-window.notices	box#21	extra	ref=- zig=1445.0,855.0 24.0x24.0
-window.notices	box#22	extra	ref=- zig=1455.8,865.8 2.5x2.5
+window.notices	box#40	extra	ref=- zig=1445.0,855.0 24.0x24.0
+window.notices	box#41	extra	ref=- zig=1455.8,865.8 2.5x2.5
 window.staff	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
 window.staff	box:Button	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
 window.staff	button:"Guests #"	rect	ref=344.0,18.0 72.0x33.0 zig=356.0,18.0 87.0x33.0
@@ -1864,7 +1499,7 @@ window.staff	text:"$#"#21	em	ref=15.00 zig=17.81
 window.staff	text:"$#"#21	pos	ref=580.0,478.0 zig=563.4,529.5
 window.staff	button:staff#17	extra	ref=- zig=74.0,481.0 544.0x31.0
 window.staff	text:"HOUSING"	em	ref=12.00 zig=16.26
-window.staff	text:"HOUSING"	pos	ref=74.0,509.0 zig=74.0,614.5
+window.staff	text:"HOUSING"	pos	ref=74.0,509.0 zig=74.0,617.0
 window.staff	text:"Crew wages"	extra	ref=- zig=Crew wages
 window.staff	box#31	extra	ref=- zig=40.0,537.0 14.0x14.0
 window.staff	text:"#"	extra	ref=- zig=9
@@ -1892,43 +1527,28 @@ window.manager	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.manager	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
 window.manager	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x306.0 zig=66.0,64.0 576.0x490.0
 window.manager	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.manager	box:LineEdit	radius	ref=3.0 zig=5.0
-window.manager	box:LineEdit	rect	ref=74.0,106.0 515.0x30.0 zig=74.0,106.0 494.0x30.0
-window.manager	button:counsel	extra	ref=- zig=74.0,106.0 494.0x30.0
-window.manager	box:Button#3	rect	ref=593.0,106.0 41.0x30.0 zig=574.0,106.0 60.0x30.0
-window.manager	button:"Ask"	rect	ref=593.0,106.0 41.0x30.0 zig=574.0,106.0 60.0x30.0
-window.manager	text:"Ask Dave about the park... (Dave is an A"	em	ref=15.00 zig=15.48
-window.manager	text:"Ask Dave about the park... (Dave is an A"	text	ref=Ask Dave about the park... (Dave is an AI chatbot and can make mistakes) zig=Ask Dave about the park. Dave is an AI and can make mistakes.
-window.manager	text:"Ask"	pos	ref=602.0,126.0 zig=592.7,125.8
+window.manager	button:counsel	extra	ref=- zig=74.0,106.0 515.0x30.0
 window.manager	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
 window.manager	icon:dave	extra	ref=- zig=74.0,140.0 72.0x72.0
 window.manager	box#2	extra	ref=- zig=622.0,140.0 12.0x203.0
 window.manager	button:scroll	extra	ref=- zig=622.0,140.0 12.0x203.0
-window.manager	text:"Dave, park manager and chief adviser. He"	em	ref=15.00 zig=15.48
 window.manager	text:"Dave, park manager and chief adviser. He"	text	ref=Dave, park manager and chief adviser. He reviews the park zig=Dave, park manager and chief adviser. He reviews the
-window.manager	text:"every hour and a half and re-checks one-"	em	ref=15.00 zig=15.48
 window.manager	text:"every hour and a half and re-checks one-"	text	ref=every hour and a half and re-checks one-click changes zig=park every hour and a half and re-checks one-click
-window.manager	box:Button#4	rect	ref=539.0,173.0 95.0x30.0 zig=523.0,173.0 95.0x30.0
+window.manager	box:Button#3	rect	ref=539.0,173.0 95.0x30.0 zig=523.0,173.0 95.0x30.0
 window.manager	button:"Review now"	rect	ref=539.0,173.0 95.0x30.0 zig=523.0,173.0 95.0x30.0
 window.manager	text:"Review now"	pos	ref=548.0,193.0 zig=532.4,192.8
-window.manager	text:"before making them. Research questions g"	em	ref=15.00 zig=15.48
 window.manager	text:"before making them. Research questions g"	text	ref=before making them. Research questions go through him zig=changes before making them. Research questions go
-window.manager	text:"to Paula, the head paleontologist."	em	ref=15.00 zig=15.48
 window.manager	text:"to Paula, the head paleontologist."	text	ref=to Paula, the head paleontologist. zig=through him to Paula, the head paleontologist.
-window.manager	text:"Type a question above: "How much did we "	em	ref=13.00 zig=13.94
-window.manager	text:"Type a question above: "How much did we "	pos	ref=74.0,281.0 zig=74.0,279.0
-window.manager	text:"Type a question above: "How much did we "	text	ref=Type a question above: "How much did we make yesterday?", "Are any dinosaurs sick?", "How do I zig=Type a question above. Try "How much did we make yesterday?", "Are any dinosaurs sick?",
-window.manager	text:"unlock the viewing dome?""	em	ref=13.00 zig=13.94
-window.manager	text:"unlock the viewing dome?""	pos	ref=74.0,304.0 zig=74.0,302.0
-window.manager	text:"unlock the viewing dome?""	text	ref=unlock the viewing dome?" zig="How do I unlock the viewing dome?"
+window.manager	text:"Type a question above: "How much did we "	pos	ref=74.0,281.0 zig=74.0,283.0
+window.manager	text:"unlock the viewing dome?""	pos	ref=74.0,304.0 zig=74.0,306.0
 window.manager	box#3	extra	ref=- zig=74.0,340.0 3.0x113.0
 window.manager	text:"Nothing needs your attention at the mome"	color	ref=#205644 zig=#6c5082
-window.manager	text:"Nothing needs your attention at the mome"	em	ref=15.00 zig=15.48
-window.manager	text:"Nothing needs your attention at the mome"	pos	ref=74.0,356.0 zig=84.0,359.0
+window.manager	text:"Nothing needs your attention at the mome"	em	ref=15.00 zig=13.00
+window.manager	text:"Nothing needs your attention at the mome"	pos	ref=74.0,356.0 zig=84.0,362.0
 window.manager	text:"Nothing needs your attention at the mome"	text	ref=Nothing needs your attention at the moment. zig=Worth doing
 window.manager	button:scroll#2	extra	ref=- zig=622.0,343.0 12.0x203.0
-window.manager	text:"Guests see Deinosuchus clearly only #% o"	extra	ref=- zig=Guests see Deinosuchus clearly only 22% of the time. Run a path closer or add
-window.manager	text:"a viewing tower."	extra	ref=- zig=a viewing tower.
+window.manager	text:"Guests see Deinosuchus clearly only #% o"	extra	ref=- zig=Guests see Deinosuchus clearly only 22% of the time. Run a path closer or add a
+window.manager	text:"viewing tower."	extra	ref=- zig=viewing tower.
 window.manager	box#4	extra	ref=- zig=84.0,417.0 95.1x30.0
 window.manager	button:counsel#2	extra	ref=- zig=84.0,417.0 95.1x30.0
 window.manager	box#5	extra	ref=- zig=184.1,417.0 89.2x30.0
@@ -1944,8 +1564,8 @@ window.manager	text:"Dismiss"	extra	ref=- zig=Dismiss
 window.manager	box#8	extra	ref=- zig=74.0,453.0 544.0x1.0
 window.manager	box#9	extra	ref=- zig=74.0,461.0 3.0x85.0
 window.manager	text:"Worth doing"	extra	ref=- zig=Worth doing
-window.manager	text:"Guests see Thescelosaurus clearly only #"	extra	ref=- zig=Guests see Thescelosaurus clearly only 26% of the time. Clearing 24
-window.manager	text:"obstructing trees is free and keeps the "	extra	ref=- zig=obstructing trees is free and keeps the exhibit's required cover.
+window.manager	text:"Guests see Thescelosaurus clearly only #"	extra	ref=- zig=Guests see Thescelosaurus clearly only 26% of the time. Clearing 24 obstructing
+window.manager	text:"trees is free and keeps the exhibit's re"	extra	ref=- zig=trees is free and keeps the exhibit's required cover.
 window.manager	box#10	extra	ref=- zig=40.0,537.0 14.0x14.0
 window.manager	text:"#"	extra	ref=- zig=9
 window.manager	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
@@ -1962,67 +1582,52 @@ window.marketing	text:"Rating #"	color	ref=#205644 zig=#2b231d
 window.marketing	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.marketing	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
 window.marketing	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.marketing	text:"Reputation"	em	ref=15.00 zig=15.48
-window.marketing	text:"#"	em	ref=15.00 zig=15.48
-window.marketing	text:"#"	pos	ref=606.0,122.0 zig=592.0,121.0
-window.marketing	box#2	extra	ref=- zig=622.0,108.0 12.0x173.2
-window.marketing	button:scroll	extra	ref=- zig=622.0,108.0 12.0x173.2
-window.marketing	box#3	extra	ref=- zig=174.0,111.0 384.8x12.0
-window.marketing	box:ProgressBar	fill	ref=#d3c4a2 zig=#d8c49a
-window.marketing	box:ProgressBar	rect	ref=174.0,111.0 400.0x12.0 zig=174.0,111.0 398.0x12.0
+window.marketing	box#2	extra	ref=- zig=622.0,106.0 12.0x182.4
+window.marketing	button:scroll	extra	ref=- zig=622.0,106.0 12.0x182.4
+window.marketing	box#3	extra	ref=- zig=174.0,111.0 382.9x12.0
+window.marketing	box:ProgressBar	rect	ref=174.0,111.0 400.0x12.0 zig=174.0,111.0 396.0x12.0
+window.marketing	text:"#"	pos	ref=606.0,122.0 zig=602.9,122.0
 window.marketing	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
-window.marketing	text:"Fair. Marketing brings #% more guests th"	em	ref=15.00 zig=15.48
 window.marketing	text:"Fair. Marketing brings #% more guests th"	text	ref=Fair. Marketing brings 7% more guests than none would (Reputation (Fair) x1.01, zig=Excellent. Marketing brings 26% more guests than none would.
-window.marketing	text:"Billboards x#)."	em	ref=15.00 zig=15.48
 window.marketing	text:"Billboards x#)."	text	ref=Billboards x1.06). zig=It drifts toward 67, from the rating, the species on show and billboards. Bad news
-window.marketing	text:"It drifts toward #, from the rating, the"	em	ref=15.00 zig=15.48
 window.marketing	text:"It drifts toward #, from the rating, the"	text	ref=It drifts toward 73, from the rating, the species on show and billboards. Bad news pulls zig=pulls it down at once. Campaigns win it back.
 window.marketing	text:"it down at once. Campaigns win it back."	missing	ref=it down at once. Campaigns win it back. zig=-
-window.marketing	text:"Day #   "New Viewing Tower opens at the "	extra	ref=- zig=Day 13   "New Viewing Tower opens at the dinosaur park"   +3
-window.marketing	text:"In the papers"	em	ref=15.00 zig=15.48
+window.marketing	text:"Day #  "New Viewing Tower opens at the d"	extra	ref=- zig=Day 13  "New Viewing Tower opens at the dinosaur park"  +3
 window.marketing	text:"In the papers"	pos	ref=74.0,276.0 zig=74.0,250.0
-window.marketing	button:scroll#2	extra	ref=- zig=622.0,281.2 12.0x264.8
-window.marketing	text:"Day #  "A Deinonychus breaks out of its "	color	ref=#6b5139 zig=#347568
-window.marketing	text:"Day #  "A Deinonychus breaks out of its "	em	ref=15.00 zig=15.48
-window.marketing	text:"Day #  "A Deinonychus breaks out of its "	text	ref=Day 11  "A Deinonychus breaks out of its enclosure"  -6 zig=Day 13   "New Balloon Ride opens at the dinosaur park"   +3
-window.marketing	text:"Day #  "A Deinonychus breaks out of its "#2	color	ref=#6b5139 zig=#347568
-window.marketing	text:"Day #  "A Deinonychus breaks out of its "#2	em	ref=15.00 zig=15.48
-window.marketing	text:"Day #  "A Deinonychus breaks out of its "#2	text	ref=Day 11  "A Deinonychus breaks out of its enclosure"  -6 zig=Day 13   "New Fossil Dig Pit opens at the dinosaur park"   +3
-window.marketing	text:"Day #  "An Allosaurus breaks out of its "	color	ref=#6b5139 zig=#347568
-window.marketing	text:"Day #  "An Allosaurus breaks out of its "	em	ref=15.00 zig=15.48
-window.marketing	text:"Day #  "An Allosaurus breaks out of its "	text	ref=Day 11  "An Allosaurus breaks out of its enclosure"  -6 zig=Day 13   "New Dinosaur Playground opens at the dinosaur park"   +3
-window.marketing	text:"Day #  "An Allosaurus breaks out of its "#2	color	ref=#6b5139 zig=#347568
-window.marketing	text:"Day #  "An Allosaurus breaks out of its "#2	em	ref=15.00 zig=15.48
-window.marketing	text:"Day #  "An Allosaurus breaks out of its "#2	text	ref=Day 11  "An Allosaurus breaks out of its enclosure"  -6 zig=Day 13   "New Fossil Museum opens at the dinosaur park"   +3
-window.marketing	text:"Day #  "A Deinonychus breaks out of its "#3	color	ref=#6b5139 zig=#347568
-window.marketing	text:"Day #  "A Deinonychus breaks out of its "#3	em	ref=15.00 zig=15.48
-window.marketing	text:"Day #  "A Deinonychus breaks out of its "#3	text	ref=Day 11  "A Deinonychus breaks out of its enclosure"  -6 zig=Day 13   "New Viewing Dome opens at the dinosaur park"   +3
+window.marketing	text:"Day #  "A Deinonychus breaks out of its "	color	ref=#6b5139 zig=#205644
+window.marketing	text:"Day #  "A Deinonychus breaks out of its "	text	ref=Day 11  "A Deinonychus breaks out of its enclosure"  -6 zig=Day 13  "New Balloon Ride opens at the dinosaur park"  +3
+window.marketing	button:scroll#2	extra	ref=- zig=622.0,288.4 12.0x257.6
+window.marketing	text:"Day #  "A Deinonychus breaks out of its "#2	color	ref=#6b5139 zig=#205644
+window.marketing	text:"Day #  "A Deinonychus breaks out of its "#2	text	ref=Day 11  "A Deinonychus breaks out of its enclosure"  -6 zig=Day 13  "New Fossil Dig Pit opens at the dinosaur park"  +3
+window.marketing	text:"Day #  "An Allosaurus breaks out of its "	color	ref=#6b5139 zig=#205644
+window.marketing	text:"Day #  "An Allosaurus breaks out of its "	text	ref=Day 11  "An Allosaurus breaks out of its enclosure"  -6 zig=Day 13  "New Dinosaur Playground opens at the dinosaur park"  +3
+window.marketing	text:"Day #  "An Allosaurus breaks out of its "#2	color	ref=#6b5139 zig=#205644
+window.marketing	text:"Day #  "An Allosaurus breaks out of its "#2	text	ref=Day 11  "An Allosaurus breaks out of its enclosure"  -6 zig=Day 13  "New Fossil Museum opens at the dinosaur park"  +3
+window.marketing	text:"Day #  "A Deinonychus breaks out of its "#3	color	ref=#6b5139 zig=#205644
+window.marketing	text:"Day #  "A Deinonychus breaks out of its "#3	text	ref=Day 11  "A Deinonychus breaks out of its enclosure"  -6 zig=Day 13  "New Viewing Dome opens at the dinosaur park"  +3
 window.marketing	text:"Day #  "An Allosaurus breaks out of its "	missing	ref=Day 11  "An Allosaurus breaks out of its enclosure"  -6 zig=-
-window.marketing	text:"Campaigns"	em	ref=15.00 zig=15.48
+window.marketing	box#4	extra	ref=- zig=292.0,467.0 59.0x30.0
+window.marketing	button:counsel	extra	ref=- zig=292.0,467.0 59.0x30.0
+window.marketing	box#5	extra	ref=- zig=355.0,467.0 59.0x30.0
+window.marketing	button:counsel#2	extra	ref=- zig=355.0,467.0 59.0x30.0
+window.marketing	box#6	extra	ref=- zig=418.0,467.0 66.0x30.0
+window.marketing	button:counsel#3	extra	ref=- zig=418.0,467.0 66.0x30.0
 window.marketing	text:"Campaigns"	pos	ref=74.0,484.0 zig=74.0,458.0
-window.marketing	box#4	extra	ref=- zig=292.0,471.0 59.0x30.0
-window.marketing	button:counsel	extra	ref=- zig=292.0,471.0 59.0x30.0
-window.marketing	box#5	extra	ref=- zig=355.0,471.0 59.0x30.0
-window.marketing	button:counsel#2	extra	ref=- zig=355.0,471.0 59.0x30.0
-window.marketing	box#6	extra	ref=- zig=418.0,471.0 66.0x30.0
-window.marketing	button:counsel#3	extra	ref=- zig=418.0,471.0 66.0x30.0
 window.marketing	text:"$# a day"	extra	ref=- zig=$1,500 a day
 window.marketing	text:"# days"	extra	ref=- zig=3 days
 window.marketing	text:"# days"#2	extra	ref=- zig=7 days
 window.marketing	text:"# days"#3	extra	ref=- zig=14 days
-window.marketing	box:Button#3	rect	ref=292.0,494.0 59.0x30.0 zig=292.0,505.0 59.0x30.0
-window.marketing	button:"# days"	rect	ref=292.0,494.0 59.0x30.0 zig=292.0,505.0 59.0x30.0
-window.marketing	box:Button#4	rect	ref=355.0,494.0 59.0x30.0 zig=355.0,505.0 59.0x30.0
-window.marketing	button:"# days"#2	rect	ref=355.0,494.0 59.0x30.0 zig=355.0,505.0 59.0x30.0
-window.marketing	box:Button#5	rect	ref=418.0,494.0 66.0x30.0 zig=418.0,505.0 66.0x30.0
-window.marketing	button:"# days"#3	rect	ref=418.0,494.0 66.0x30.0 zig=418.0,505.0 66.0x30.0
-window.marketing	text:"Families"	em	ref=15.00 zig=15.48
-window.marketing	text:"Families"	pos	ref=74.0,514.0 zig=74.0,489.0
-window.marketing	text:"$# a day"	em	ref=15.00 zig=15.48
-window.marketing	text:"$# a day"	pos	ref=188.0,514.0 zig=188.0,523.0
-window.marketing	text:"# days"	pos	ref=301.0,514.0 zig=301.4,524.8
-window.marketing	text:"# days"#2	pos	ref=364.0,514.0 zig=364.4,524.8
-window.marketing	text:"# days"#3	pos	ref=427.0,514.0 zig=427.1,524.8
+window.marketing	box:Button#3	rect	ref=292.0,494.0 59.0x30.0 zig=292.0,501.0 59.0x30.0
+window.marketing	button:"# days"	rect	ref=292.0,494.0 59.0x30.0 zig=292.0,501.0 59.0x30.0
+window.marketing	box:Button#4	rect	ref=355.0,494.0 59.0x30.0 zig=355.0,501.0 59.0x30.0
+window.marketing	button:"# days"#2	rect	ref=355.0,494.0 59.0x30.0 zig=355.0,501.0 59.0x30.0
+window.marketing	box:Button#5	rect	ref=418.0,494.0 66.0x30.0 zig=418.0,501.0 66.0x30.0
+window.marketing	button:"# days"#3	rect	ref=418.0,494.0 66.0x30.0 zig=418.0,501.0 66.0x30.0
+window.marketing	text:"Families"	pos	ref=74.0,514.0 zig=74.0,487.0
+window.marketing	text:"$# a day"	pos	ref=188.0,514.0 zig=188.0,521.0
+window.marketing	text:"# days"	pos	ref=301.0,514.0 zig=301.4,520.8
+window.marketing	text:"# days"#2	pos	ref=364.0,514.0 zig=364.4,520.8
+window.marketing	text:"# days"#3	pos	ref=427.0,514.0 zig=427.1,520.8
 window.marketing	text:"Thrill-seekers"	extra	ref=- zig=Thrill-seekers
 window.marketing	box:Button	missing	ref=292.0,528.0 59.0x30.0 zig=-
 window.marketing	button:"# days"	missing	ref=292.0,528.0 59.0x30.0 zig=-
@@ -2045,98 +1650,36 @@ window.awards	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
 window.awards	text:"Rating #"	color	ref=#205644 zig=#2b231d
 window.awards	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 window.awards	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
-window.awards	plate:PanelContainer	alpha	ref=0.920 zig=0.450
-window.awards	plate:PanelContainer	border_width	ref=1.0 zig=0.0
-window.awards	plate:PanelContainer	fill	ref=#f3e7cb zig=#000000
-window.awards	plate:PanelContainer	radius	ref=8.0 zig=0.0
-window.awards	plate:PanelContainer#2	rect	ref=66.0,64.0 576.0x490.0 zig=0.0,0.0 1600.0x900.0
-window.awards	box:IconButton	missing	ref=600.0,72.0 34.0x30.0 zig=-
-window.awards	button:IconButton	rect	ref=600.0,72.0 34.0x30.0 zig=0.0,0.0 1600.0x900.0
-window.awards	text:"Achievements"	missing	ref=Achievements zig=-
-window.awards	icon:ImageTexture:18x18	missing	ref=608.0,78.0 18.0x18.0 zig=-
+window.awards	text:"Achievements"	color	ref=#1e4a48 zig=#123f3e
 window.awards	text:"Park loaded."	missing	ref=Park loaded. zig=-
-window.awards	text:"# of # earned."	missing	ref=14 of 30 earned. zig=-
+window.awards	box#2	extra	ref=- zig=622.0,106.0 12.0x135.0
+window.awards	button:scroll	extra	ref=- zig=622.0,106.0 12.0x135.0
 window.awards	text:"Esc or the menu button (top left) saves,"	missing	ref=Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key. zig=-
-window.awards	text:"Breaking Ground   #-#-#"	missing	ref=Breaking Ground   2026-12-19 zig=-
-window.awards	plate	extra	ref=- zig=472.0,153.0 656.0x593.0
-window.awards	text:"Build the Park Headquarters."	missing	ref=Build the Park Headquarters. zig=-
-window.awards	text:"Dinosaur Park"	extra	ref=- zig=Dinosaur Park
-window.awards	text:"First Exhibit   #-#-#"	missing	ref=First Exhibit   2026-12-19 zig=-
-window.awards	box#2	extra	ref=- zig=488.0,200.0 56.0x30.0
-window.awards	button:page	extra	ref=- zig=488.0,200.0 56.0x30.0
-window.awards	box#3	extra	ref=- zig=544.0,200.0 74.0x30.0
-window.awards	button:page#2	extra	ref=- zig=544.0,200.0 74.0x30.0
-window.awards	box#4	extra	ref=- zig=618.0,200.0 75.0x30.0
-window.awards	button:page#3	extra	ref=- zig=618.0,200.0 75.0x30.0
-window.awards	box#5	extra	ref=- zig=693.0,200.0 60.0x30.0
-window.awards	button:page#4	extra	ref=- zig=693.0,200.0 60.0x30.0
-window.awards	box#6	extra	ref=- zig=753.0,200.0 73.0x30.0
-window.awards	button:page#5	extra	ref=- zig=753.0,200.0 73.0x30.0
-window.awards	box#7	extra	ref=- zig=826.0,200.0 74.0x30.0
-window.awards	button:page#6	extra	ref=- zig=826.0,200.0 74.0x30.0
-window.awards	box#8	extra	ref=- zig=900.0,200.0 108.0x30.0
-window.awards	button:challenge	extra	ref=- zig=900.0,200.0 108.0x30.0
-window.awards	text:"Have a living dinosaur in a fenced exhib"	missing	ref=Have a living dinosaur in a fenced exhibit. zig=-
-window.awards	text:"Game"	extra	ref=- zig=Game
-window.awards	text:"Graphics"	extra	ref=- zig=Graphics
-window.awards	text:"Interface"	extra	ref=- zig=Interface
-window.awards	text:"Sound"	extra	ref=- zig=Sound
-window.awards	text:"Controls"	extra	ref=- zig=Controls
-window.awards	text:"Sandbox"	extra	ref=- zig=Sandbox
-window.awards	text:"Achievements"	extra	ref=- zig=Achievements
-window.awards	text:"Open for Business   #-#-#"	missing	ref=Open for Business   2026-12-19 zig=-
-window.awards	box#9	extra	ref=- zig=1098.0,240.0 12.0x450.0
-window.awards	box#10	extra	ref=- zig=1098.0,240.0 12.0x120.0
-window.awards	button:scroll	extra	ref=- zig=1098.0,240.0 12.0x120.0
-window.awards	text:"# of # earned."	extra	ref=- zig=0 of 30 earned.
-window.awards	text:"Open the park to guests."	missing	ref=Open the park to guests. zig=-
-window.awards	text:"Edmontosaurus"	missing	ref=Edmontosaurus zig=-
-window.awards	text:"Breaking Ground"	extra	ref=- zig=Breaking Ground
-window.awards	box#11	extra	ref=- zig=490.0,278.0 26.0x26.0
-window.awards	text:"Hatch an Edmontosaurus."	missing	ref=Hatch an Edmontosaurus. zig=-
-window.awards	text:"Build the Park Headquarters."	extra	ref=- zig=Build the Park Headquarters.
-window.awards	text:"Deinonychus   #-#-#"	missing	ref=Deinonychus   2026-12-19 zig=-
-window.awards	text:"First Exhibit"	extra	ref=- zig=First Exhibit
-window.awards	box#12	extra	ref=- zig=490.0,328.0 26.0x26.0
-window.awards	text:"Hatch a Deinonychus."	missing	ref=Hatch a Deinonychus. zig=-
-window.awards	text:"Have a living dinosaur in a fenced exhib"	extra	ref=- zig=Have a living dinosaur in a fenced exhibit.
-window.awards	button:scroll#2	extra	ref=- zig=1098.0,360.0 12.0x330.0
-window.awards	text:"Thescelosaurus   #-#-#"	missing	ref=Thescelosaurus   2026-12-19 zig=-
-window.awards	text:"Open for Business"	extra	ref=- zig=Open for Business
-window.awards	box#13	extra	ref=- zig=490.0,378.0 26.0x26.0
-window.awards	text:"Hatch a Thescelosaurus."	missing	ref=Hatch a Thescelosaurus. zig=-
-window.awards	text:"Open the park to guests."	extra	ref=- zig=Open the park to guests.
-window.awards	text:"Deinosuchus   #-#-#"	missing	ref=Deinosuchus   2026-12-19 zig=-
-window.awards	text:"Edmontosaurus"	extra	ref=- zig=Edmontosaurus
-window.awards	box#14	extra	ref=- zig=490.0,428.0 26.0x26.0
-window.awards	text:"Hatch a Deinosuchus."	missing	ref=Hatch a Deinosuchus. zig=-
-window.awards	text:"Hatch an Edmontosaurus."	extra	ref=- zig=Hatch an Edmontosaurus.
-window.awards	text:"Stegosaurus   #-#-#"	missing	ref=Stegosaurus   2026-12-19 zig=-
-window.awards	text:"Deinonychus"	extra	ref=- zig=Deinonychus
-window.awards	text:"Hatch a Stegosaurus."	missing	ref=Hatch a Stegosaurus. zig=-
-window.awards	box#15	extra	ref=- zig=490.0,478.0 26.0x26.0
-window.awards	text:"Hatch a Deinonychus."	extra	ref=- zig=Hatch a Deinonychus.
-window.awards	text:"Allosaurus   #-#-#"	missing	ref=Allosaurus   2026-12-19 zig=-
-window.awards	text:"Hatch an Allosaurus."	missing	ref=Hatch an Allosaurus. zig=-
-window.awards	text:"Thescelosaurus"	extra	ref=- zig=Thescelosaurus
-window.awards	box#16	extra	ref=- zig=490.0,528.0 26.0x26.0
-window.awards	box#17	extra	ref=- zig=40.0,537.0 14.0x14.0
+window.awards	text:"Breaking Ground   #-#-#"	text	ref=Breaking Ground   2026-12-19 zig=Breaking Ground
+window.awards	box#3	extra	ref=- zig=74.0,140.0 26.0x26.0
+window.awards	text:"First Exhibit   #-#-#"	text	ref=First Exhibit   2026-12-19 zig=First Exhibit
+window.awards	box#4	extra	ref=- zig=74.0,186.0 26.0x26.0
+window.awards	text:"Open for Business   #-#-#"	text	ref=Open for Business   2026-12-19 zig=Open for Business
+window.awards	box#5	extra	ref=- zig=74.0,232.0 26.0x26.0
+window.awards	button:scroll#2	extra	ref=- zig=622.0,241.0 12.0x315.0
+window.awards	box#6	extra	ref=- zig=74.0,278.0 26.0x26.0
+window.awards	text:"Deinonychus   #-#-#"	text	ref=Deinonychus   2026-12-19 zig=Deinonychus
+window.awards	box#7	extra	ref=- zig=74.0,324.0 26.0x26.0
+window.awards	text:"Thescelosaurus   #-#-#"	text	ref=Thescelosaurus   2026-12-19 zig=Thescelosaurus
+window.awards	box#8	extra	ref=- zig=74.0,370.0 26.0x26.0
+window.awards	text:"Deinosuchus   #-#-#"	text	ref=Deinosuchus   2026-12-19 zig=Deinosuchus
+window.awards	box#9	extra	ref=- zig=74.0,416.0 26.0x26.0
+window.awards	text:"Stegosaurus   #-#-#"	text	ref=Stegosaurus   2026-12-19 zig=Stegosaurus
+window.awards	box#10	extra	ref=- zig=74.0,462.0 26.0x26.0
+window.awards	text:"Allosaurus   #-#-#"	text	ref=Allosaurus   2026-12-19 zig=Allosaurus
+window.awards	box#11	extra	ref=- zig=74.0,508.0 26.0x26.0
+window.awards	box#12	extra	ref=- zig=40.0,537.0 14.0x14.0
 window.awards	text:"#"	extra	ref=- zig=9
-window.awards	text:"Hatch a Thescelosaurus."	extra	ref=- zig=Hatch a Thescelosaurus.
 window.awards	box:IconButton	border_width	ref=0.0 zig=1.0
 window.awards	box:IconButton	fill	ref=#1e4a48 zig=#f3e7cb
-window.awards	text:"Deinosuchus"	extra	ref=- zig=Deinosuchus
-window.awards	box#18	extra	ref=- zig=490.0,578.0 26.0x26.0
-window.awards	text:"Hatch a Deinosuchus."	extra	ref=- zig=Hatch a Deinosuchus.
-window.awards	text:"Stegosaurus"	extra	ref=- zig=Stegosaurus
 window.awards	button:jump	extra	ref=- zig=1374.0,624.0 208.0x208.0
-window.awards	box#19	extra	ref=- zig=490.0,628.0 26.0x26.0
-window.awards	text:"Hatch a Stegosaurus."	extra	ref=- zig=Hatch a Stegosaurus.
-window.awards	box#20	extra	ref=- zig=480.0,708.0 640.0x30.0
-window.awards	button:challenge#2	extra	ref=- zig=480.0,708.0 640.0x30.0
-window.awards	text:"Resume"	extra	ref=- zig=Resume
-window.awards	box#21	extra	ref=- zig=1445.0,855.0 24.0x24.0
-window.awards	box#22	extra	ref=- zig=1455.8,865.8 2.5x2.5
+window.awards	box#13	extra	ref=- zig=1445.0,855.0 24.0x24.0
+window.awards	box#14	extra	ref=- zig=1455.8,865.8 2.5x2.5
 menu.game	button:block	extra	ref=- zig=-472.0,-153.0 1600.0x900.0
 menu.game	button:block#2	extra	ref=- zig=-472.0,-153.0 1600.0x900.0
 menu.game	plate:PanelContainer	rect	ref=10.0,10.0 500.0x49.0 zig=10.0,10.0 512.0x49.0
@@ -2987,8 +2530,8 @@ inspect.building	text:"Guests #"	pos	ref=353.0,39.5 zig=365.3,39.3
 inspect.building	text:"Rating #"	color	ref=#205644 zig=#2b231d
 inspect.building	text:"Rating #"	pos	ref=429.0,39.5 zig=456.1,39.3
 inspect.building	text:"Rating #"	text	ref=Rating 4.0 zig=Rating -
-inspect.building	plate:PanelContainer#2	rect	ref=0.0,0.0 336.0x307.0 zig=0.0,0.0 400.0x426.0
-inspect.building	window	rect	ref=1254.0,64.0 336.0x307.0 zig=1190.0,64.0 400.0x426.0
+inspect.building	plate:PanelContainer#2	rect	ref=0.0,0.0 336.0x307.0 zig=0.0,0.0 400.0x425.0
+inspect.building	window	rect	ref=1254.0,64.0 336.0x307.0 zig=1190.0,64.0 400.0x425.0
 inspect.building	box:IconButton	missing	ref=294.0,8.0 34.0x30.0 zig=-
 inspect.building	button:IconButton	missing	ref=294.0,8.0 34.0x30.0 zig=-
 inspect.building	button:close	extra	ref=- zig=358.0,8.0 34.0x30.0
@@ -3032,49 +2575,48 @@ inspect.building	text:"$#"	pos	ref=95.0,122.0 zig=175.2,123.5
 inspect.building	text:"$#"#2	em	ref=15.00 zig=17.81
 inspect.building	text:"$#"#2	pos	ref=176.0,122.0 zig=304.5,123.5
 inspect.building	text:"$-#"	missing	ref=$-1,200 zig=-
-inspect.building	text:"Wear since last repair    #%"	extra	ref=- zig=Wear since last repair    30%
 inspect.building	box:Button	missing	ref=122.0,135.0 24.0x30.0 zig=-
 inspect.building	button:"-"	missing	ref=122.0,135.0 24.0x30.0 zig=-
 inspect.building	box:Button#2	missing	ref=208.0,135.0 26.0x30.0 zig=-
 inspect.building	button:"+"	missing	ref=208.0,135.0 26.0x30.0 zig=-
+inspect.building	text:"Wear since last repair    #%"	extra	ref=- zig=Wear since last repair    30%
 inspect.building	text:"Price"	em	ref=15.00 zig=16.26
-inspect.building	text:"Price"	pos	ref=8.0,155.0 zig=8.0,216.5
-inspect.building	text:"-"	pos	ref=131.5,155.0 zig=180.9,216.8
+inspect.building	text:"Price"	pos	ref=8.0,155.0 zig=8.0,215.5
+inspect.building	text:"-"	pos	ref=131.5,155.0 zig=176.4,215.8
 inspect.building	text:"$#"	color	ref=#205644 zig=#287064
-inspect.building	text:"$#"#3	em	ref=15.00 zig=17.81
-inspect.building	text:"$#"#3	pos	ref=165.0,155.0 zig=228.6,217.5
-inspect.building	text:"+"	pos	ref=217.0,155.0 zig=297.2,216.8
+inspect.building	text:"$#"#3	pos	ref=165.0,155.0 zig=229.3,215.0
+inspect.building	text:"+"	pos	ref=217.0,155.0 zig=300.2,215.8
 inspect.building	text:"fair $#"	color	ref=#554b3f zig=#63584a
 inspect.building	text:"fair $#"	em	ref=13.00 zig=15.48
-inspect.building	text:"fair $#"	pos	ref=287.0,154.0 zig=331.4,216.0
+inspect.building	text:"fair $#"	pos	ref=287.0,154.0 zig=331.4,215.0
 inspect.building	text:"fair $#"	text	ref=fair $60 zig=Fair $60
-inspect.building	box#3	extra	ref=- zig=8.0,161.0 384.0x30.0
-inspect.building	button:park_control	extra	ref=- zig=8.0,161.0 384.0x30.0
+inspect.building	box#3	extra	ref=- zig=8.0,160.0 384.0x30.0
+inspect.building	button:park_control	extra	ref=- zig=8.0,160.0 384.0x30.0
 inspect.building	text:"Request a mechanic   $#"	extra	ref=- zig=Request a mechanic   $100
 inspect.building	text:"Last # days"	missing	ref=Last 7 days zig=-
-inspect.building	box#4	extra	ref=- zig=167.2,196.0 32.0x32.0
-inspect.building	button:park_control#2	extra	ref=- zig=167.2,196.0 32.0x32.0
-inspect.building	box#5	extra	ref=- zig=285.0,196.0 32.0x32.0
-inspect.building	button:park_control#3	extra	ref=- zig=285.0,196.0 32.0x32.0
-inspect.building	button:park_control#4	extra	ref=- zig=8.0,233.0 364.0x22.0
+inspect.building	box#4	extra	ref=- zig=167.2,195.0 23.0x32.0
+inspect.building	button:park_control#2	extra	ref=- zig=167.2,195.0 23.0x32.0
+inspect.building	box#5	extra	ref=- zig=291.0,195.0 26.0x32.0
+inspect.building	button:park_control#3	extra	ref=- zig=291.0,195.0 26.0x32.0
+inspect.building	button:park_control#4	extra	ref=- zig=8.0,232.0 364.0x22.0
 inspect.building	text:"Sales history"	extra	ref=- zig=Sales history
-inspect.building	box#6	extra	ref=- zig=380.0,235.0 11.0x11.0
-inspect.building	button:block#5	extra	ref=- zig=378.0,233.0 15.0x15.0
+inspect.building	box#6	extra	ref=- zig=380.0,234.0 11.0x11.0
+inspect.building	button:block#5	extra	ref=- zig=378.0,232.0 15.0x15.0
 inspect.building	text:"i"#2	extra	ref=- zig=i
 inspect.building	box:Button	alpha	ref=1.000 zig=0.050
 inspect.building	box:Button	border_width	ref=1.0 zig=0.0
 inspect.building	box:Button	fill	ref=#f3e7cb zig=#2b231d
 inspect.building	box:Button	radius	ref=3.0 zig=0.0
-inspect.building	box:Button#3	rect	ref=8.0,269.0 96.0x30.0 zig=8.0,257.0 384.0x59.0
+inspect.building	box:Button#3	rect	ref=8.0,269.0 96.0x30.0 zig=8.0,256.0 384.0x59.0
 inspect.building	button:"Move  $#"	missing	ref=8.0,269.0 96.0x30.0 zig=-
-inspect.building	text:"Move  $#"	pos	ref=17.0,289.0 zig=61.7,407.8
+inspect.building	text:"Move  $#"	pos	ref=17.0,289.0 zig=61.7,406.8
 inspect.building	text:"Its days appear here after the first."	extra	ref=- zig=Its days appear here after the first.
 inspect.building	text:"Charcoal grill    •    Smoked brisket"	extra	ref=- zig=Charcoal grill    •    Smoked brisket
 inspect.building	text:"# using this building    •    # waitin"	extra	ref=- zig=0 using this building    •    0 waiting
-inspect.building	box#7	extra	ref=- zig=8.0,388.0 189.0x30.0
-inspect.building	button:move	extra	ref=- zig=8.0,388.0 189.0x30.0
-inspect.building	box#8	extra	ref=- zig=203.0,388.0 189.0x30.0
-inspect.building	button:remove	extra	ref=- zig=203.0,388.0 189.0x30.0
+inspect.building	box#7	extra	ref=- zig=8.0,387.0 189.0x30.0
+inspect.building	button:move	extra	ref=- zig=8.0,387.0 189.0x30.0
+inspect.building	box#8	extra	ref=- zig=203.0,387.0 189.0x30.0
+inspect.building	button:remove	extra	ref=- zig=203.0,387.0 189.0x30.0
 inspect.building	text:"Remove +$#…"	extra	ref=- zig=Remove +$3,500…
 inspect.building	box#9	extra	ref=- zig=40.0,537.0 14.0x14.0
 inspect.building	text:"#"	extra	ref=- zig=9

@@ -30,8 +30,9 @@ fn button(c: hud.Canvas, slot: clay.Rect, choice: Choice, raise: bool, w: *const
     const label: Text = if (raise) "+" else "-";
     var key: [129]u8 = undefined;
     _ = choice.change(w.catalog.?.data(), &w.economy.?.prices, raise, &key) catch {
-        try c.box(slot.x, slot.y, slot.w, slot.h, 5, 0xe7dcbd);
-        try c.buttonLabel(slot.x, slot.y, slot.w, slot.h, label, dim);
+        try c.box(slot.x, slot.y, slot.w, slot.h, 3, 0xb9a77a);
+        try c.box(slot.x + 1, slot.y + 1, slot.w - 2, slot.h - 2, 2, 0xe9dcc0);
+        try c.buttonLabel(slot.x, slot.y, slot.w, slot.h, label, 0x554b3f);
         return;
     };
     try c.control(slot, label, .{ .park_control = .{ .price = .{ .choice = choice, .raise = raise } } }, false);
@@ -41,26 +42,28 @@ fn stepper(c: hud.Canvas, w: *const Sim, slot: clay.Rect, choice: Choice, quote:
     var buf: [80]u8 = undefined;
     var part: [20]u8 = undefined;
     const value = if (quote.share) |share| try print(&buf, "{s} (${d})", .{ try shareWord(share, &part), quote.price }) else try print(&buf, "${d}", .{quote.price});
-    const side = @min(32, slot.w * 0.29);
+    const size = if (quote.share == null and slot.w <= 130) hud.Canvas.em(18) else hud.Canvas.button_size;
     var cols: [3]clay.Rect = undefined;
-    clay.row(slot, 2, &.{ side, 0, side }, &cols);
+    clay.row(slot, 4, &.{ 23, 0, 26 }, &cols);
     try button(c, cols[0], choice, false, w);
-    try c.centered(cols[1].x, cols[1].y + 10, cols[1].w, value, 11.5, color);
+    try c.centered(cols[1].x, cols[1].y + 20 - size, cols[1].w, value, size, color);
     try button(c, cols[2], choice, true, w);
 }
 
 pub fn tickets(b: *Body, w: *const Sim) !void {
     const data = w.catalog.?.data();
     const book = &w.economy.?.prices;
-    for ([_]Text{ "Adult ticket", "Children pay", "Seniors pay" }, 0..) |label, i| {
-        defer b.y += 38;
-        if (!b.visible(b.y, 32)) continue;
+    const em15 = hud.Canvas.button_size;
+    for ([_]Text{ "Ticket price", "Children pay", "Seniors pay" }, 0..) |label, i| {
+        defer b.y += 34;
+        if (!b.visible(b.y, 30)) continue;
         const c = b.c.?;
-        var slots: [2]clay.Rect = undefined;
-        clay.row(.{ .x = b.x, .y = b.y, .w = b.w, .h = 32 }, 8, &.{ 0, @min(244, b.w * 0.64) }, &slots);
         const choice = Choice.at(data, i);
-        try @import("development.zig").line(c, slots[0].x, b.y + 10, slots[0].w, label, 11, ink);
-        try stepper(c, w, slots[1], choice, choice.quote(data, book), ink);
+        const quote = choice.quote(data, book);
+        const ctrl_x = b.x + @min(124, b.w * 0.3);
+        const ctrl_w: f32 = if (i == 0) 121 else 207;
+        try @import("development.zig").line(c, b.x, b.y + 20 - em15, ctrl_x - b.x - 6, label, em15, ink);
+        try stepper(c, w, .{ .x = ctrl_x, .y = b.y, .w = @min(ctrl_w, b.x + b.w - ctrl_x), .h = 30 }, choice, quote, ink);
     }
 }
 

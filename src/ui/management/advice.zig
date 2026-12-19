@@ -542,31 +542,36 @@ fn when(s: *const Sim, tick: u64) Stamp {
 
 fn glyph(c: Canvas, x: f32, y: f32, color: u32, level: notices.Severity) !void {
     if (level == .good) {
-        try c.box(x, y, 14, 14, 7, 0xc8d3b5);
-        try c.quad(.{ x + 2, y + 7 }, .{ x + 4, y + 6 }, .{ x + 7, y + 10 }, .{ x + 6, y + 12 }, color);
-        try c.quad(.{ x + 5, y + 10 }, .{ x + 7, y + 12 }, .{ x + 13, y + 3 }, .{ x + 11, y + 2 }, color);
+        try c.quad(.{ x + 1, y + 8 }, .{ x + 3, y + 6 }, .{ x + 6, y + 10 }, .{ x + 5, y + 12 }, color);
+        try c.quad(.{ x + 4, y + 10 }, .{ x + 6, y + 12 }, .{ x + 13, y + 3 }, .{ x + 11, y + 2 }, color);
+    } else if (level == .info) {
+        try c.box(x, y + 1, 14, 14, 7, color);
+        try c.box(x + 6, y + 4, 2, 2, 1, 0xf3e7cb);
+        try c.rect(x + 6, y + 7, 2, 5, 0xf3e7cb);
     } else {
-        try c.box(x, y, 14, 14, 7, color);
-        try c.centered(x, y + 1, 14, if (level == .info) "i" else "!", 9, 0xf8edd5);
+        try c.box(x, y + 1, 14, 14, 7, color);
+        try c.rect(x + 6, y + 3.5, 2, 5.5, 0xf3e7cb);
+        try c.box(x + 6, y + 10.5, 2, 2, 1, 0xf3e7cb);
     }
 }
 fn notification(b: *Body, s: *const Sim, stamp: Stamp, serial: u64, index: usize, appearance: notices.Style, text: Text, day: *u64, expanded: ?u64) !void {
+    const em15 = Canvas.button_size;
     const open = expanded == serial;
     const next = if (open) destination(s, serial) else null;
     const level = appearance.level;
-    const color: u32 = if (appearance.minor) dim else switch (level) {
-        .good => green,
+    const color: u32 = if (appearance.minor) 0x554b3f else switch (level) {
+        .good => 0x205644,
         .info => ink,
-        .warning => gold,
-        .alert => madder,
+        .warning => 0x6b5139,
+        .alert => 0x913523,
     };
-    const split = @min(146, b.w * 0.39);
-    const view = b.w - split - 7;
+    const split: f32 = 146;
+    const view = b.w - split - 6;
     var buf: [1200]u8 = undefined;
     const shown = if (!open and std.mem.find(u8, text, ". ") != null) try print(&buf, "{s}  ...", .{text[0 .. std.mem.find(u8, text, ". ").? + 1]}) else text;
     var measure = Body{};
-    try measure.paragraph(split, view, shown, 10, 23, color);
-    const height = measure.y + 9;
+    try measure.paragraph(split, view, shown, em15, 25, color);
+    const height = @max(26, measure.y + 1);
     const new_day = day.* != stamp.day;
     day.* = stamp.day;
     if (b.c) |c| {
@@ -574,24 +579,26 @@ fn notification(b: *Body, s: *const Sim, stamp: Stamp, serial: u64, index: usize
         const bottom = @min(b.y + height, b.hi);
         if (top < bottom) {
             const hot = c.area(b.x, top, b.w, bottom - top, .{ .notice_action = .{ .toggle = serial } });
-            if (hot or open or index % 2 == 0) try c.rect(b.x, top, b.w, bottom - top, if (hot or open) 0xded0ac else 0xeadebf);
-            if (level == .warning or level == .alert) try c.rect(b.x, top, 3, bottom - top, color);
+            if (hot or open) {
+                try c.shade(b.x, top, b.w, bottom - top, 4, 0xc68a2e, 0.18);
+            } else if (index % 2 == 0) try c.shade(b.x, top, b.w, bottom - top, 4, ink, 0.05);
+            if (level == .warning or level == .alert) try c.rect(b.x + 3, top + 2, 3, @max(0, bottom - top - 4), color);
             const mid = b.y + height / 2;
-            if (b.visible(mid - 8, 17)) {
+            if (b.visible(mid - 9, 18)) {
                 var date: [65]u8 = undefined;
                 const clock = if (new_day) try print(&date, "Day {d}  {d:0>2}:{d:0>2}", .{ stamp.day, stamp.minutes / 60, stamp.minutes % 60 }) else try print(&date, "{d:0>2}:{d:0>2}", .{ stamp.minutes / 60, stamp.minutes % 60 });
-                try glyph(c, b.x + 9, mid - 7, if (level == .info) dim else color, level);
-                try c.centered(b.x + 26, mid - 6, split - 30, clock, 9, dim);
+                try glyph(c, b.x + 12, mid - 8, if (level == .info) 0x554b3f else color, level);
+                try c.line(b.x + 42, mid + 5 - em15, split - 48, clock, em15, 0x554b3f);
             }
             var words = b.*;
-            words.y += 4;
-            try words.paragraph(split, view, shown, 10, 23, color);
+            words.y += 2;
+            try words.paragraph(split, view, shown, em15, 25, color);
         }
     }
-    b.y += height;
+    b.y += height + 1;
     if (next) |dest| {
-        if (b.visible(b.y, 28)) try b.c.?.button(b.x + split, b.y, @min(175, view), 28, dest.label, .{ .notice_action = .{ .show = serial } }, false);
-        b.y += 33;
+        if (b.visible(b.y, 30)) try b.c.?.button(b.x + split, b.y, @min(175, view), 30, dest.label, .{ .notice_action = .{ .show = serial } }, false);
+        b.y += 34;
     }
 }
 
@@ -610,21 +617,21 @@ fn stream(b: *Body, s: *const Sim, expanded: ?u64) !void {
         index += 1;
     }
     if (data != null and !s.isReserve() and s.scenario.id == .none and index < notices.capacity) {
-        try notification(b, s, when(s, 0), intro_menu, index, .{}, "Esc or the menu at the top left opens saves, loading and settings. The Controls tab lists every key.", &day, expanded);
+        try notification(b, s, when(s, 0), intro_menu, index, .{}, "Esc or the menu button (top left) saves, loads and changes settings. The Controls tab lists every key.", &day, expanded);
         index += 1;
         if (index < notices.capacity) try notification(b, s, when(s, 0), intro_park, index, .{ .level = .good }, "Welcome! Fence an enclosure, then hatch your first dinosaurs in the Dinosaurs window.", &day, expanded);
-    } else if (index == 0) return b.text("Nothing has been reported yet.", dim);
+    } else if (index == 0) return b.text("Nothing has been reported yet.", 0x554b3f);
     b.y += 6;
-    try b.paragraph(0, b.w, "Newest first. Dimmed messages need no action. Click a row to read it in full.", 9, 19, dim);
+    try b.paragraph(0, b.w, "Newest first. Dimmed messages need no action. Click a row to read it in full.", Canvas.em(13), 20, 0x554b3f);
 }
 fn journal(c: Canvas, s: *Sim) !void {
     const width = @min(576, @max(326, c.width - c.inset - 32));
     const expanded = c.ui.notice_ui.expanded;
-    var measure = Body{ .w = width - 32 };
+    var measure = Body{ .w = width - 28 };
     try stream(&measure, s, expanded);
-    const height = @min(490, @max(172, c.height - 132), measure.y + 62);
+    const height = @min(490, @max(110, c.height - 132), measure.y + 50);
     try @import("guests.zig").frame(c, 16, 64, width, height, "Notifications");
-    var body = try Body.scroll(c, 24, 108, width - 16, height - 52, measure.y);
+    var body = try Body.scroll(c, 24, 106, width - 16, height - 50, measure.y);
     try stream(&body, s, expanded);
 }
 

@@ -390,8 +390,13 @@ pub const Canvas = struct {
     }
 
     pub fn rule(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32) !void {
-        record.begin(.{ .kind = .rule, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = r, .rgb = rgb });
+        return c.ruleAlpha(x, y, w, h, r, rgb, 1.0);
+    }
+
+    pub fn ruleAlpha(c: Canvas, x: f32, y: f32, w: f32, h: f32, r: f32, rgb: u32, alpha: f32) !void {
+        record.begin(.{ .kind = .rule, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = r, .rgb = rgb, .alpha = alpha });
         defer record.end();
+        const first = c.mesh.vertices.items.len;
         try c.rect(x + r, y, w - 2 * r, 1, rgb);
         try c.rect(x + r, y + h - 1, w - 2 * r, 1, rgb);
         try c.rect(x, y + r, 1, h - 2 * r, rgb);
@@ -412,6 +417,7 @@ pub const Canvas = struct {
                 inner = inset;
             }
         };
+        if (alpha < 1.0) c.opacity(first, alpha);
     }
 
     pub fn scrollbar(c: Canvas, x: f32, y: f32, h: f32, visible: usize, content_len: usize) !usize {

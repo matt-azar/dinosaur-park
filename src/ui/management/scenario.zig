@@ -125,13 +125,29 @@ pub fn browse(c: Canvas) !void {
         try c.plate(x, y, 656, 546);
         return design_ui.draw(c, x + 14, y, 628);
     }
+    if (u.page == .achievements and !c.ui.at_title and !c.ui.at_desk and c.ui.menu == null) {
+        const panel = c.besideDock();
+        const w: f32 = 576;
+        const h: f32 = 490;
+        try panel.plate(16, 64, w, h);
+        var head: [2]clay.Rect = undefined;
+        clay.row(.{ .x = 24, .y = 72, .w = w - 16, .h = 30 }, 8, &.{ 0, 34 }, &head);
+        const size: f32 = 21.0 * 34.0 / 48.0;
+        try panel.titleLine(head[0].x, head[0].y + (head[0].h - size) / 2, head[0].w, "Achievements", size, dark);
+        try panel.control(head[1], "", .{ .challenge = .back }, false);
+        const hot = panel.ui.hits[panel.ui.used - 1].rect.contains(panel.ui.mouse[0], panel.ui.mouse[1]);
+        const glyph = clay.anchor(head[1], 18, 18, .center, .center);
+        try @import("../font.zig").symbol(panel.mesh, panel.width, panel.height, panel.inset + glyph.x, glyph.y, glyph.w, "ui_close", if (hot) dark else frame.ink);
+        try achievements(panel, .{ .x = 24, .y = 106, .w = w - 16 }, true);
+        return;
+    }
     const active: frame.Tab = switch (u.page) {
         inline else => |tag| @field(frame.Tab, @tagName(tag)),
     };
     const allow = (c.ui.mode == .sandbox or c.ui.mode == .park) and u.id == .none;
     const body = try frame.begin(c, active, allow, if (c.ui.at_title or c.ui.menu == null) .{ .challenge = .back } else .close);
     switch (u.page) {
-        .achievements => try achievements(c, body),
+        .achievements => try achievements(c, body, false),
         .developer => try developer(c, body),
         .exercises, .missions => try challenges(c, body),
     }
@@ -214,22 +230,25 @@ fn displayMedal(item: records.Medal, days: u32) records.Medal {
 }
 
 // 0.3.1's Achievements.fill: a count, then a 26 px medal beside the
-// title and its date (15 px) over the requirement (13 px), 50 px a row.
-fn achievements(c: Canvas, b: frame.Body) !void {
+// title and its date (15 px) over the requirement (13 px), 46 px a row in dock.
+fn achievements(c: Canvas, b: frame.Body, dock: bool) !void {
     const em15 = Canvas.button_size;
     const em13 = Canvas.em(13);
-    const first = try b.scroll(c, records.catalog.len, 8);
+    const page: usize = if (dock) 9 else 8;
+    const step: f32 = if (dock) 46 else 50;
+    const first = try b.scroll(c, records.catalog.len, page);
     var buf: [80]u8 = undefined;
     try c.text(b.x, b.y + 16 - em15, try print(&buf, "{d} of {d} earned.", .{ c.ui.awards.count(), records.catalog.len }), em15, frame.ink);
-    for (records.catalog[first..@min(records.catalog.len, first + 8)], 0..) |item, i| {
-        const top = b.y + 30 + 50 * @as(f32, @floatFromInt(i));
+    for (records.catalog[first..@min(records.catalog.len, first + page)], 0..) |item, i| {
+        const top = b.y + (if (dock) @as(f32, 34) else 30) + step * @as(f32, @floatFromInt(i));
         const days = c.ui.awards.earned(item.id);
         const shown = displayMedal(item, days);
         const hidden = days == 0 and item.id == .moby;
-        try c.box(b.x, top + 8, 26, 26, 13, if (days > 0) 0x8c661f else 0x8c917f);
-        try c.box(b.x + 2, top + 10, 22, 22, 11, if (days > 0) 0xfac75c else frame.paper);
-        if (days > 0) try c.box(b.x + 7, top + 15, 12, 12, 6, 0xffe699);
-        if (hidden) try c.centered(b.x, top + 21 - em13 / 2, 26, "?", em13, frame.dim);
+        const my = top + if (dock) @as(f32, 0) else 8;
+        try c.box(b.x, my, 26, 26, 13, if (days > 0) 0x8c661f else 0x8c917f);
+        try c.box(b.x + 2, my + 2, 22, 22, 11, if (days > 0) 0xfac75c else frame.paper);
+        if (days > 0) try c.box(b.x + 7, my + 7, 12, 12, 6, 0xffe699);
+        if (hidden) try c.centered(b.x, my + 13 - em13 / 2, 26, "?", em13, frame.dim);
         var title: [96]u8 = undefined;
         const name = if (days == 0) shown.title else blk: {
             const epoch = std.time.epoch.EpochSeconds{ .secs = @as(u64, days) * 86400 };
@@ -237,8 +256,8 @@ fn achievements(c: Canvas, b: frame.Body) !void {
             const month = year.calculateMonthDay();
             break :blk try print(&title, "{s}   {d}-{d:0>2}-{d:0>2}", .{ shown.title, year.year, month.month.numeric(), month.day_index + 1 });
         };
-        try c.line(b.x + 36, top + 16 - em15, b.w - 48, name, em15, frame.ink);
-        try c.line(b.x + 36, top + 36 - em13, b.w - 48, shown.text, em13, frame.ink);
+        try c.line(b.x + 36, top + (if (dock) @as(f32, 8) else 16) - em15, b.w - 48, name, em15, frame.ink);
+        try c.line(b.x + 36, top + (if (dock) @as(f32, 28) else 36) - em13, b.w - 48, shown.text, em13, frame.ink);
     }
 }
 

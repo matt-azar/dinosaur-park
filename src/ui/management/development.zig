@@ -182,13 +182,25 @@ pub fn frame(c: Canvas, name: Text, width: f32, height: f32) !void {
     try @import("guests.zig").frame(c, 16, 64, width, height, name);
 }
 
-pub fn stat(c: Canvas, x: f32, y: f32, w: f32, title: Text, value: Text) !void {
-    const box = clay.Rect{ .x = x, .y = y, .w = w, .h = if (c.window == null) 42 else 39 };
-    if (c.window == null) try c.shade(x, y, w, box.h, 4, ink, 0.05) else try c.box(x, y, w, box.h, 4, tan);
+pub fn statColor(c: Canvas, x: f32, y: f32, w: f32, title: Text, value: Text, value_rgb: u32) !void {
+    const office = c.window != null;
+    const box = clay.Rect{ .x = x, .y = y, .w = w, .h = if (office) 39 else 42 };
+    if (!office) {
+        var upper: [64]u8 = undefined;
+        try c.shade(x, y, w, box.h, 4, ink, 0.05);
+        try line(c, x + 6, y + 14 - Canvas.em(11), w - 12, @import("kit.zig").upper(&upper, title), Canvas.em(11), teal);
+        try line(c, x + 6, y + 33 - Canvas.em(15), w - 12, value, Canvas.button_size, value_rgb);
+        return;
+    }
+    try c.box(x, y, w, box.h, 4, tan);
     var lines: [2]clay.Rect = undefined;
     clay.column(box.inset(6, 5), 3, &.{ 12, 0 }, &lines);
     try line(c, lines[0].x, lines[0].y, lines[0].w, title, 10, teal);
-    try line(c, lines[1].x, lines[1].y, lines[1].w, value, 12, ink);
+    try line(c, lines[1].x, lines[1].y, lines[1].w, value, 12, value_rgb);
+}
+
+pub fn stat(c: Canvas, x: f32, y: f32, w: f32, title: Text, value: Text) !void {
+    try statColor(c, x, y, w, title, value, ink);
 }
 
 pub fn progress(c: Canvas, x: f32, y: f32, w: f32, h: f32, p: f64, col: u32) !void {
@@ -344,15 +356,20 @@ pub const Sheet = struct {
     w: f32,
 
     pub fn init(c: Canvas, title: Text, width: f32, top: f32, content: f32) !Sheet {
-        const visible = @min(content, @max(145, @min(490, c.height - 130) - (top - 64) - 8));
-        try frame(c, title, width, top - 64 + visible + 8);
+        const chrome = top - 64 + 8;
+        const max_vis = @max(120, @min(490 - chrome, c.height - 130 - chrome));
+        const visible = std.math.clamp(content, @min(60, max_vis), max_vis);
+        try frame(c, title, width, chrome + visible);
+        const need_scroll = content > visible + 0.1;
         const page: usize = @intFromFloat(@ceil(visible / 26));
-        const extra: usize = @intFromFloat(@ceil((content - visible) / 26));
-        var fields: [2]clay.Rect = undefined;
-        clay.row(.{ .x = 24, .y = 108, .w = width - 16, .h = top + visible - 108 }, 4, &.{ 0, 12 }, &fields);
-        const track = fields[1];
-        const offset = try c.scrollbar(track.x, track.y, track.h, page, page + extra);
-        return .{ .top = top, .bottom = top + visible, .y = top - @min(content - visible, f(offset) * 26), .w = width - 16 - @as(f32, if (extra == 0) 0 else 12) };
+        const extra: usize = if (need_scroll) @intFromFloat(@ceil((content - visible) / 26)) else 0;
+        const offset: usize = if (need_scroll) blk: {
+            var fields: [2]clay.Rect = undefined;
+            clay.row(.{ .x = 24, .y = 106, .w = width - 16, .h = top + visible - 106 }, 4, &.{ 0, 12 }, &fields);
+            const track = fields[1];
+            break :blk try c.scrollbar(track.x, track.y, track.h, page, page + extra);
+        } else 0;
+        return .{ .top = top, .bottom = top + visible, .y = top - @min(@max(0, content - visible), f(offset) * 26), .w = width - 16 - @as(f32, if (need_scroll) 12 else 0) };
     }
 
     pub fn take(sheet: *Sheet, h: f32) ?f32 {
@@ -364,8 +381,9 @@ pub const Sheet = struct {
 
 pub fn disabled(c: Canvas, x: f32, y: f32, w: f32, label: Text, why: Text) !void {
     const hot = c.area(x, y, w, 30, .block);
-    try c.shade(x, y, w, 30, 3, ink, 0.09);
-    try c.buttonLabel(x, y, w, 30, label, dim);
+    try c.box(x, y, w, 30, 3, 0xb9a77a);
+    try c.box(x + 1, y + 1, w - 2, 28, 2, 0xe9dcc0);
+    try c.buttonLabel(x, y, w, 30, label, 0x554b3f);
     if (hot) hint(c, why);
 }
 
@@ -429,27 +447,28 @@ fn engineering(c: Canvas, s: *const Simulation) !void {
     }
     if (count == 0) total += 20;
     var sheet = try Sheet.init(c, "Engineering", 576, 106, total);
-    if (sheet.take(26)) |y| try c.text(24, y + 5, if (two) "Park development (two projects at a time)" else "Park development (one project at a time)", 10, teal);
+    const em15 = Canvas.button_size;
+    if (sheet.take(26)) |y| try c.text(24, y + 16 - em15, if (two) "Park development (two projects at a time)" else "Park development (one project at a time)", em15, teal);
     if (!two) if (sheet.take(52)) |y| {
         if (nameOf(data.buildings, "rd_workshop")) |i| {
             const b = data.buildings[i];
             var money: [28]u8 = undefined;
             var text: Text = try print(&buf, "An {s} (Operations, {s}) adds a second team, so two projects can run at once.", .{ b.name, hud.dollars(&money, b.cost) });
             const hot = c.area(24, y, sheet.w, 50, .{ .dev = .{ .show = i } });
-            const first = wrap(c, &text, sheet.w, 10);
-            try line(c, 24, y + 5, sheet.w, first, 10, if (hot) teal else dim);
-            if (text.len > 0) try line(c, 24, y + 30, sheet.w, text, 10, if (hot) teal else dim);
+            const first = wrap(c, &text, sheet.w, em15);
+            try line(c, 24, y + 16 - em15, sheet.w, first, em15, if (hot) teal else 0x554b3f);
+            if (text.len > 0) try line(c, 24, y + 41 - em15, sheet.w, text, em15, if (hot) teal else 0x554b3f);
         }
     };
-    if (count == 0) return c.text(24, sheet.y + 5, "Everything has been developed.", 10, teal);
+    if (count == 0) return c.text(24, sheet.y + 16 - em15, "Everything has been developed.", em15, 0x205644);
     for (r.?.projects, 0..) |maybe, n| {
         const job = maybe orelse continue;
         const project = data.tech[job.index];
         const y = sheet.take(26) orelse continue;
         const left = job.left / data.settings.day_length;
-        try line(c, 24, y + 5, 155, project.name, 10, ink);
+        try line(c, 24, y + 16 - em15, 155, project.name, em15, ink);
         try progress(c, 184, y + 6, 200, 9, 1 - left / project.days, teal);
-        try line(c, 392, y + 5, 178, if (n == 1 and !two) "waiting for an R&D Workshop" else try duration(&buf, left), 10, dim);
+        try line(c, 392, y + 16 - em15, 178, if (n == 1 and !two) "waiting for an R&D Workshop" else try duration(&buf, left), em15, 0x554b3f);
     }
     for (data.tech, 0..) |project, i| {
         const height = heights[i];
@@ -457,18 +476,19 @@ fn engineering(c: Canvas, s: *const Simulation) !void {
         const y = sheet.take(height) orelse continue;
         const problem = try order(c, s, .project, i, project.id, "Develop ", project.cost, 24, y + (height - 34) / 2, 130);
         var text = projectDescription(&buf, data, project) catch project.desc;
-        var offset: f32 = 5;
+        var offset: f32 = 16 - em15;
         while (text.len != 0) : (offset += 22) {
-            const row = wrap(c, &text, 412, 10);
-            try line(c, 158, y + offset, sheet.w - 134, row, 10, if (problem != null and problem.? == error.ResearchPrerequisite) dim else ink);
+            const row = wrap(c, &text, 412, em15);
+            try line(c, 158, y + offset, sheet.w - 134, row, em15, if (problem != null and problem.? == error.ResearchPrerequisite) 0x554b3f else ink);
         }
     }
 }
 
 pub fn chip(c: Canvas, x: f32, y: f32, w: f32, label: Text, col: u32) !void {
-    try c.shade(x, y, w, 24, 11, col, 0.24);
-    try c.shade(x + 1, y + 1, w - 2, 22, 10, bone, 0.73);
-    try line(c, x + 7, y + 7, w - 14, label, 9, col);
+    const em13 = Canvas.em(13);
+    try c.shade(x, y, w, 24, 9, col, 0.07);
+    try c.ruleAlpha(x, y, w, 24, 9, col, 0.45);
+    try line(c, x + 7, y + 16 - em13, w - 14, label, em13, col);
 }
 
 pub fn hint(c: Canvas, message: Text) void {
@@ -492,21 +512,23 @@ pub fn hint(c: Canvas, message: Text) void {
 pub fn tooltip(c: Canvas) !void {
     var rest: Text = c.ui.tip[0..c.ui.tip_len];
     if (rest.len == 0) return;
-    const w = @min(340, c.bodyWidth(rest, 10) + 22);
+    const em14 = Canvas.em(14);
+    const w = @min(340, c.bodyWidth(rest, em14) + 16);
     var copy = rest;
     var height: f32 = 16;
     while (copy.len != 0) {
-        _ = wrap(c, &copy, w - 20, 10);
-        height += 18;
+        _ = wrap(c, &copy, w - 16, em14);
+        height += 20;
     }
     const m = c.ui.mouse;
     const left = std.math.clamp(m[0] + 12, 8, c.width - 8 - w);
     const top = if (m[1] + 24 + height < c.height - 8) m[1] + 24 else @max(8, m[1] - 10 - height);
-    try c.shade(left + 2, top + 3, w, height, 5, ink, 0.18);
-    try c.box(left, top, w, height, 5, teal);
-    var y = top + 9;
-    while (rest.len > 0) : (y += 18)
-        try line(c, left + 10, y, w - 20, wrap(c, &rest, w - 20, 10), 10, bone);
+    try c.box(left, top, w, height, 8, 0xc68a2e);
+    try c.box(left + 1, top + 1, w - 2, height - 2, 7, sand);
+    try c.box(left + 2, top + 2, w - 4, height - 4, 6, bone);
+    var y = top + 8 + 15 - em14;
+    while (rest.len > 0) : (y += 20)
+        try line(c, left + 8, y, w - 16, wrap(c, &rest, w - 16, em14), em14, ink);
 }
 
 pub fn info(c: Canvas, x: f32, y: f32, message: Text) !void {

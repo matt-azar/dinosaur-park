@@ -173,7 +173,7 @@ pub const Body = struct {
         return b.c != null and y >= b.lo and y + h <= b.hi;
     }
     pub fn label(b: Body, x: f32, y: f32, t: Text, size: f32, color: u32) !void {
-        if (b.visible(y, size + 3)) try b.c.?.text(b.x + x, y + 3, t, size, color);
+        if (b.visible(y, size + 3)) try b.c.?.text(b.x + x, y + 16 - size, t, size, color);
     }
     pub fn paragraph(b: *Body, left: f32, width: f32, t: Text, size: f32, space: f32, color: u32) !void {
         var rest = t;
@@ -184,7 +184,7 @@ pub const Body = struct {
         }
     }
     pub fn text(b: *Body, t: Text, color: u32) !void {
-        try b.paragraph(0, b.w, t, 10, 26, color);
+        try b.paragraph(0, b.w, t, Canvas.button_size, 25, color);
     }
     fn button(b: Body, left: f32, y: f32, width: f32, t: Text, a: Action, on: bool) !void {
         if (b.visible(y, 30)) try b.c.?.button(b.x + left, y, width, 30, t, .{ .counsel = a }, on);
@@ -192,8 +192,9 @@ pub const Body = struct {
     fn disabled(b: Body, left: f32, y: f32, width: f32, t: Text) !void {
         if (!b.visible(y, 30)) return;
         const c = b.c.?;
-        try c.box(b.x + left, y, width, 30, 5, sand);
-        try c.buttonLabel(b.x + left, y, width, 30, t, dim);
+        try c.box(b.x + left, y, width, 30, 3, 0xb9a77a);
+        try c.box(b.x + left + 1, y + 1, width - 2, 28, 2, 0xe9dcc0);
+        try c.buttonLabel(b.x + left, y, width, 30, t, 0x554b3f);
     }
     fn picture(b: Body, y: f32, side: f32, name: Text) !void {
         if (b.visible(y, side)) try b.c.?.picture(b.x, y, side, name);
@@ -333,16 +334,17 @@ fn actions(b: *Body, intent: Intent, target: advice.Target, panel: ?advice.Panel
 }
 
 fn tips(b: *Body, survey: *const advice.List) !void {
-    if (survey.len == 0) return b.text(if (survey.role == .dave) "Nothing needs your attention at the moment." else "Nothing to suggest at the moment.", teal);
+    const em15 = Canvas.button_size;
+    if (survey.len == 0) return b.text(if (survey.role == .dave) "Nothing needs your attention at the moment." else "Nothing to suggest at the moment.", 0x205644);
     for (survey.items()) |*item| {
         const priority = ([_]Text{ "Suggestion", "Worth doing", "Important", "Urgent" })[item.priority];
-        const color = ([_]u32{ dim, violet, 0x986419, red })[item.priority];
+        const color = ([_]u32{ 0x554b3f, violet, 0x986419, red })[item.priority];
         const here = b.y;
         b.y += 6;
-        try b.label(10, b.y, priority, 10, color);
+        try b.label(10, b.y, priority, Canvas.em(13), color);
         b.y += 22;
         var message: [604]u8 = undefined;
-        try b.paragraph(10, b.w - 20, amounts(item.line.text(), &message), 10, 22, ink);
+        try b.paragraph(10, b.w - 20, amounts(item.line.text(), &message), em15, 22, ink);
         b.y += 5;
         try actions(b, .other, item.target, null, item, true);
         if (b.c) |c| {
@@ -356,31 +358,33 @@ fn tips(b: *Body, survey: *const advice.List) !void {
 }
 
 fn answer(b: *Body, e: *const advice.Exchange, color: u32) !void {
+    const em15 = Canvas.button_size;
     const speaker: Text = if (e.role == .dave) "Dave: " else "Paula: ";
-    const left = font.measure(speaker, 10, .sans);
+    const left = font.measure(speaker, em15, .body);
     var message: [2048]u8 = undefined;
     var rest = amounts(e.answer.text(), &message);
-    if (b.c) |c| try b.label(0, b.y, speaker, 10, if (c.window != null) office_blue else adviser_green);
-    try b.label(left, b.y, line(&rest, b.w - left, 10), 10, color);
+    if (b.c) |c| try b.label(0, b.y, speaker, em15, if (c.window != null) office_blue else adviser_green);
+    try b.label(left, b.y, line(&rest, b.w - left, em15), em15, color);
     b.y += 22;
-    try b.paragraph(0, b.w, rest, 10, 22, color);
+    try b.paragraph(0, b.w, rest, em15, 22, color);
 }
 
 fn history(b: *Body, s: *const Sim, survey: *const advice.List) !void {
+    const em15 = Canvas.button_size;
+    const em13 = Canvas.em(13);
     try b.picture(b.y, 72, "dave");
     const start = b.y;
-    b.y += 2;
-    try b.paragraph(82, b.w - 188, "Dave, park manager and chief adviser. He reviews the park every hour and a half and re-checks one-click changes before making them. Research questions go through him to Paula, the head paleontologist.", 10, 25, dim);
-    try b.button(b.w - 95, start + @max(21, (b.y - start) / 2 - 18), 95, "Review now", .review, false);
-    b.y = @max(b.y, start + 72) + 25;
+    try b.paragraph(82, b.w - 188, "Dave, park manager and chief adviser. He reviews the park every hour and a half and re-checks one-click changes before making them. Research questions go through him to Paula, the head paleontologist.", em15, 25, 0x554b3f);
+    try b.button(b.w - 95, start + 33, 95, "Review now", .review, false);
+    b.y = @max(b.y, start + 72) + 27;
     if (s.advisers.replies[0] == null) {
-        try b.paragraph(0, b.w, "Type a question above. Try \"How much did we make yesterday?\", \"Are any dinosaurs sick?\", \"How do I unlock the viewing dome?\"", 9, 23, dim);
+        try b.paragraph(0, b.w, "Type a question above: \"How much did we make yesterday?\", \"Are any dinosaurs sick?\", \"How do I unlock the viewing dome?\"", em13, 23, 0x554b3f);
         b.y += 27;
     }
     for (&s.advisers.replies, 0..) |*maybe, i| {
         const e = if (maybe.*) |*reply| reply else break;
-        try b.paragraph(0, b.w, e.question.text(), 10, 22, teal);
-        try answer(b, e, if (i == 0) ink else dim);
+        try b.paragraph(0, b.w, e.question.text(), em15, 22, teal);
+        try answer(b, e, if (i == 0) ink else 0x554b3f);
         if (i == 0) {
             var related: ?*const advice.Card = null;
             var extra: advice.List = undefined;
@@ -403,7 +407,7 @@ fn history(b: *Body, s: *const Sim, survey: *const advice.List) !void {
 
 fn paleo(b: *Body, survey: *const advice.List) !void {
     try b.picture(b.y, 56, "paula");
-    try b.label(66, b.y + 18, "Paula, head paleontologist", 10, teal);
+    try b.label(66, b.y + 18, "Paula, head paleontologist", Canvas.button_size, teal);
     try b.button(b.w - 95, b.y + 13, 95, "Review now", .review, false);
     b.y += 62;
     try tips(b, survey);
@@ -419,19 +423,21 @@ pub fn paula(c: Canvas, s: *const Sim, x: f32, y: f32, w: f32, h: f32) !void {
 
 fn input(c: Canvas, w: f32) !void {
     const ui = &c.ui.counsel;
+    const em15 = Canvas.button_size;
+    const ask_w = Canvas.labelWidth("Ask", em15) + 18;
     var parts: [2]clay.Rect = undefined;
-    clay.row(.{ .x = 24, .y = 106, .w = w, .h = 30 }, 6, &.{ 0, 60 }, &parts);
+    clay.row(.{ .x = 24, .y = 106, .w = w, .h = 30 }, 4, &.{ 0, ask_w }, &parts);
     const width = parts[0].w;
-    try c.box(24, 106, width, 30, 5, if (ui.typing) ochre else teal);
-    try c.box(25, 107, width - 2, 28, 4, 0xf7ecd3);
+    try c.box(24, 106, width, 30, 3, if (ui.typing) ochre else teal);
+    try c.box(25, 107, width - 2, 28, 2, 0xf6ead2);
     _ = c.area(24, 106, width, 30, .{ .counsel = .field });
     if (ui.used == 0 and !ui.typing) {
-        const hint = "Ask Dave about the park. Dave is an AI and can make mistakes.";
-        try c.line(30, 116, width - 14, hint, 10, dim);
+        const hint = "Ask Dave about the park... (Dave is an AI chatbot and can make mistakes)";
+        try c.line(31, 126 - em15, width - 14, hint, em15, 0x554b3f);
     } else {
-        const shown = c.editTail(ui.buffer[0..ui.used], width - 18, 11);
-        try c.text(30, 115, shown, 11, ink);
-        if (ui.typing) try c.rect(31 + c.bodyWidth(shown, 11), 112, 1, 17, teal);
+        const shown = c.editTail(ui.buffer[0..ui.used], width - 16, em15);
+        try c.text(31, 126 - em15, shown, em15, ink);
+        if (ui.typing) try c.rect(32 + c.bodyWidth(shown, em15), 112, 1, 17, teal);
     }
     try c.control(parts[1], "Ask", .{ .counsel = .question }, true);
 }
@@ -440,11 +446,17 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
     if (s.catalog == null) return;
     const marketing = c.ui.panel == .marketing;
     const w = @min(576, @max(360, c.width - c.inset - 32));
-    const y: f32 = if (marketing) 108 else 140;
+    const y: f32 = if (marketing) 106 else 140;
     const survey = if (marketing) undefined else advice.list(s, .dave);
     var measure = Body{ .w = w - 32 };
     if (marketing) try promotion(&measure, s) else try history(&measure, s, &survey);
-    const h = @min(490, @max(172, c.height - 130), measure.y + y - 64 + 8);
+    const need_scroll = measure.y > 440;
+    if (!need_scroll) {
+        measure = Body{ .w = w - 16 };
+        if (marketing) try promotion(&measure, s) else try history(&measure, s, &survey);
+    }
+    const max_h = @max(120, c.height - 130);
+    const h = @min(490, max_h, @max(60, measure.y) + y - 64 + 8);
     try @import("development.zig").frame(c, if (marketing) "Marketing" else "Park Manager", w, h);
     if (!marketing) try input(c, w - 16);
     var b = try Body.scroll(c, 24, y, w - 16, h + 64 - y - 8, measure.y);
@@ -454,32 +466,33 @@ pub fn draw(c: Canvas, s: *const Sim) !void {
 const info = @import("../../game/advisers/adviser_market.zig");
 
 fn campaigns(b: *Body, s: *const Sim) !void {
+    const em15 = Canvas.button_size;
     const m = &s.visits.market;
     const now = s.time.tick;
     const day = @import("../../game/economy/economy.zig").dayTicks(s.catalog.?.data());
     var buf: [240]u8 = undefined;
     var money: [28]u8 = undefined;
     try b.text("Campaigns", teal);
-    if (!s.buildings.open) try b.text("Open the park first.", dim);
+    if (!s.buildings.open) try b.text("Open the park first.", 0x554b3f);
     for (market.audiences) |a| {
         const narrow = b.w < 437;
         const power = m.strength(a.id, now, day);
         const running = m.running(a.id, now);
-        try b.label(0, b.y + 5, a.name, 10, ink);
-        try b.label(114, b.y + 5, try print(&buf, "{s} a day", .{hud.dollars(&money, a.cost)}), 10, ink);
+        try b.label(0, b.y + 4, a.name, em15, ink);
+        try b.label(114, b.y + 4, try print(&buf, "{s} a day", .{hud.dollars(&money, a.cost)}), em15, ink);
         if (narrow) b.y += 27;
         const offset: f32 = if (narrow) 0 else 218;
         if (running) {
             const left = m.daysLeft(a.id, now, day);
-            try b.label(offset, b.y + 5, try print(&buf, "{d} day{s} left, {d:.0}%", .{ left, if (left == 1) @as(Text, "") else "s", 100 * power }), 10, ink);
+            try b.label(offset, b.y + 4, try print(&buf, "{d} day{s} left, {d:.0}%", .{ left, if (left == 1) @as(Text, "") else "s", 100 * power }), em15, ink);
             try b.button(offset + 152, b.y, 55, "Stop", .{ .stop = a.id }, false);
         } else {
             const fade = power > 0 and b.w > offset + 295;
-            if (fade) try b.label(offset, b.y + 5, try print(&buf, "fading, {d:.0}%", .{power * 100}), 9, dim);
+            if (fade) try b.label(offset, b.y + 4, try print(&buf, "fading, {d:.0}%", .{power * 100}), Canvas.em(13), 0x554b3f);
             var x = offset + if (fade) @as(f32, 94) else 0;
             for (market.durations) |days| {
-                const width: f32 = if (days == 14) 66 else 59;
                 const label = try print(&buf, "{d} days", .{days});
+                const width = Canvas.labelWidth(label, em15) + 18;
                 const request = market.Campaign{ .audience = a.id, .days = days };
                 if (market.quote(s, .{ .campaign = request })) |_| {
                     try b.button(x, b.y, width, label, .{ .campaign = request }, false);
@@ -489,13 +502,13 @@ fn campaigns(b: *Body, s: *const Sim) !void {
         }
         b.y += 34;
     }
-    try b.text(try print(&buf, "Running now for {s} a day.", .{hud.dollars(&money, m.cost(now))}), dim);
+    try b.text(try print(&buf, "Running now for {s} a day.", .{hud.dollars(&money, m.cost(now))}), 0x554b3f);
     const mix = info.mix(s);
-    if (mix.visitors > 0) try b.text(try print(&buf, "Among today's guests, {d}% are children, {d}% seniors and {d}% wealthy.", .{ mix.share(mix.kids), mix.share(mix.seniors), mix.share(mix.wealthy) }), dim);
+    if (mix.visitors > 0) try b.text(try print(&buf, "Among today's guests, {d}% are children, {d}% seniors and {d}% wealthy.", .{ mix.share(mix.kids), mix.share(mix.seniors), mix.share(mix.wealthy) }), 0x554b3f);
 }
 
 fn flow(b: *Body, x: *f32, label: Text, action: Action, available: bool) !void {
-    const width = @min(b.w, font.measure(label, 11, .sans) + 18);
+    const width = @min(b.w, Canvas.labelWidth(label, Canvas.button_size) + 18);
     if (x.* + width > b.w) {
         b.y += 34;
         x.* = 0;
@@ -513,13 +526,13 @@ fn launch(b: *Body, s: *const Sim) !void {
         const name = l.item.name(data);
         const ready = l.item.ready(s);
         switch (l.result) {
-            .announced => try b.text(try print(&buf, "The {s} launch is on day {d}. {s}", .{ name, l.day, if (ready) @as(Text, "It's ready.") else "Have it ready by that morning." }), if (ready) jade else red),
-            .on => try b.text(try print(&buf, "Crowds have come for the {s} launch.", .{name}), jade),
-            .flop => try b.text(try print(&buf, "The {s} launch fell through. The guests noticed.", .{name}), red),
+            .announced => try b.text(try print(&buf, "The {s} launch is on day {d}. {s}", .{ name, l.day, if (ready) @as(Text, "It's ready.") else "Have it ready by that morning." }), if (ready) 0x205644 else 0x913523),
+            .on => try b.text(try print(&buf, "Crowds have come for the {s} launch.", .{name}), 0x205644),
+            .flop => try b.text(try print(&buf, "The {s} launch fell through. The guests noticed.", .{name}), 0x913523),
         }
         return;
     }
-    try b.text("Announce a new species or a new kind of attraction 3 days ahead for $6,000. On the day, 50% more guests come. If it isn't ready by that morning, the crowd goes home let down and the papers say so.", dim);
+    try b.text("Announce a new species or a new kind of attraction 3 days ahead for $6,000. On the day, 50% more guests come. If it isn't ready by that morning, the crowd goes home let down and the papers say so.", 0x554b3f);
     var x: f32 = 0;
     for (std.enums.values(market.Target)) |kind| {
         for (0..if (kind == .building) data.buildings.len else data.species.len) |i| {
@@ -528,7 +541,7 @@ fn launch(b: *Body, s: *const Sim) !void {
             try flow(b, &x, item.name(data), .{ .launch = item }, s.buildings.open and s.economy.?.cash >= market.launch_cost);
         }
     }
-    if (x > 0) b.y += 34 else try b.text("Nothing to launch now. Research a new species or unlock an attraction.", dim);
+    if (x > 0) b.y += 34 else try b.text("Nothing to launch now. Research a new species or unlock an attraction.", 0x554b3f);
 }
 
 fn mascot(b: *Body, s: *const Sim) !void {
@@ -538,7 +551,7 @@ fn mascot(b: *Body, s: *const Sim) !void {
     var money: [28]u8 = undefined;
     try b.text("Billboards and the mascot", teal);
     const n = s.buildings.count(data, .billboard, s.time.tick);
-    try b.text(try print(&buf, "{d} billboard{s} bring {d:.0}% more guests. Each one adds less. Build them from Operations.", .{ n, if (n == 1) @as(Text, "") else "s", market.billboardDraw(n) * 100 }), dim);
+    try b.text(try print(&buf, "{d} billboard{s} bring {d:.0}% more guests. Each one adds less. Build them from Operations.", .{ n, if (n == 1) @as(Text, "") else "s", market.billboardDraw(n) * 100 }), 0x554b3f);
     if (@import("../../game/buildings/building_records.zig").typeIndex(data, "billboard")) |kind| {
         const cost = @import("../../game/economy/economy.zig").buildCost(data, &s.buildings, kind);
         try b.button(0, b.y, 200, try print(&buf, "Build a billboard ({s})", .{hud.dollars(&money, @intCast(cost))}), .{ .build = kind }, false);
@@ -546,8 +559,8 @@ fn mascot(b: *Body, s: *const Sim) !void {
     } else |_| {}
     if (m.mascot) |sp| {
         try b.text(try print(&buf, "{s} is the mascot. Its pull is {d:.0}% of the most watched species. Guests buy more souvenirs and spread the word.", .{ data.species[sp].name, m.mascotPull() * 100 }), ink);
-    } else try b.text("No mascot. Souvenirs of one species sell best when it is the one guests watch most.", dim);
-    if (@import("../../game/advisers/adviser_review.zig").building(s, "souvenir_shop") == null) try b.text("A mascot needs a Souvenir Shop to sell it.", dim);
+    } else try b.text("No mascot. Souvenirs of one species sell best when it is the one guests watch most.", 0x554b3f);
+    if (@import("../../game/advisers/adviser_review.zig").building(s, "souvenir_shop") == null) try b.text("A mascot needs a Souvenir Shop to sell it.", 0x554b3f);
     const top = info.mostPopular(s);
     var x: f32 = 0;
     for (data.species, 0..) |sp, i| {
@@ -560,21 +573,26 @@ fn mascot(b: *Body, s: *const Sim) !void {
 }
 
 fn promotion(b: *Body, s: *const Sim) !void {
+    const em15 = Canvas.button_size;
     const m = &s.visits.market;
     const factor = market.drawFactor(s);
     var buf: [520]u8 = undefined;
-    try b.label(0, b.y, "Reputation", 10, ink);
-    try b.label(b.w - 26, b.y, try print(&buf, "{d:.0}", .{m.reputation}), 10, ink);
+    try b.label(0, b.y, "Reputation", em15, ink);
+    if (b.c) |c| {
+        var num: [16]u8 = undefined;
+        const txt = try print(&num, "{d:.0}", .{m.reputation});
+        if (b.visible(b.y, 18)) try c.right(b.x + b.w - 32, b.y + 16 - em15, 32, txt, em15, ink);
+    }
     if (b.visible(b.y, 18)) {
-        const w = b.w - 146;
+        const w = b.w - 148;
         const len = w * @as(f32, @floatCast(m.reputation / 100));
-        try b.c.?.box(b.x + 100, b.y + 3, w, 12, 3, sand);
-        if (len > 0) try b.c.?.box(b.x + 100, b.y + 3, len, 12, @min(3, len / 2), ochre);
+        try b.c.?.box(b.x + 100, b.y + 5, w, 12, 3, 0xd3c4a2);
+        if (len > 0) try b.c.?.box(b.x + 100, b.y + 5, len, 12, @min(3, len / 2), 0xc68a2e);
     }
     b.y += 26;
-    try b.text(try print(&buf, "{s}. Marketing brings {d:.0}% {s} guests than none would.", .{ m.ratingWord(), @abs(factor - 1) * 100, if (factor >= 1) @as(Text, "more") else "fewer" }), dim);
-    try b.text(try print(&buf, "It drifts toward {d:.0}, from the rating, the species on show and billboards. Bad news pulls it down at once. Campaigns win it back.", .{m.target}), dim);
-    b.y += 25;
+    try b.text(try print(&buf, "{s}. Marketing brings {d:.0}% {s} guests than none would.", .{ m.ratingWord(), @abs(factor - 1) * 100, if (factor >= 1) @as(Text, "more") else "fewer" }), 0x554b3f);
+    try b.text(try print(&buf, "It drifts toward {d:.0}, from the rating, the species on show and billboards. Bad news pulls it down at once. Campaigns win it back.", .{m.target}), 0x554b3f);
+    b.y += 27;
     try b.text("In the papers", teal);
     var printed: usize = 0;
     var i: usize = m.press.len;
@@ -583,11 +601,11 @@ fn promotion(b: *Body, s: *const Sim) !void {
         const news = m.press[i] orelse continue;
         const delta = news.event.delta();
         var headline: [320]u8 = undefined;
-        try b.text(try print(&buf, "Day {d}   \"{s}\"   {s}{d}", .{ news.day, try info.headline(s, news, &headline), if (delta > 0) @as(Text, "+") else "", delta }), if (delta > 0) jade else red);
+        try b.paragraph(0, b.w, try print(&buf, "Day {d}  \"{s}\"  {s}{d}", .{ news.day, try info.headline(s, news, &headline), if (delta > 0) @as(Text, "+") else "", delta }), em15, 26, if (delta > 0) 0x205644 else 0x6b5139);
         printed += 1;
     }
-    if (printed == 0) try b.text("Nothing yet.", dim);
-    b.y += 26;
+    if (printed == 0) try b.text("Nothing yet.", 0x554b3f);
+    b.y += 27;
     try campaigns(b, s);
     b.y += 24;
     try launch(b, s);

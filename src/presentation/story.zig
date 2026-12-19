@@ -76,21 +76,24 @@ fn f(n: anytype) f32 {
     return @floatFromInt(n);
 }
 fn width(c: Canvas) f32 {
-    return @min(636, @max(360, c.bounds().w - 32));
+    return @min(576, @max(360, c.bounds().w - 32));
 }
 fn frame(c: Canvas, w: f32, h: f32, name: Text) !Rect {
     try dev.frame(c, name, w, h);
-    var sections: [2]Rect = undefined;
-    clay.column(.{ .x = 28, .y = 64, .w = w - 24, .h = h - 12 }, 4, &.{ 42, 0 }, &sections);
-    return sections[1];
+    return .{ .x = 24, .y = 106, .w = w - 16, .h = h - 50 };
 }
 
 // Cap text measurement work per frame even in parks with years of notes.
 const pages_per_view = 48;
-fn entries(b: *Body, s: *const Sim, end: u32) !void {
+fn entries(b: *Body, c: Canvas, s: *const Sim, end: u32) !void {
     const st = &s.story;
     if (st.written == 0) {
-        try b.text(if (s.isReserve()) "Nothing found yet. Your notes from the old outpost will appear here." else "Talk to the people working in your buildings to start your journal.", dim);
+        var buf: [220]u8 = undefined;
+        const msg = if (s.isReserve())
+            "Nothing found yet. Notes in the old outpost's buildings are kept here."
+        else
+            try print(&buf, "Nothing written yet. Talk to the people who work in your buildings ({s} to walk, {s} to talk).", .{ c.ui.settings.label(.walk_mode), c.ui.settings.label(.use) });
+        try b.paragraph(0, b.w, msg, hud.Canvas.button_size, 25, 0x554b3f);
         return;
     }
     const day = @import("../game/economy/economy.zig").dayTicks(s.catalog.?.data());
@@ -101,21 +104,23 @@ fn entries(b: *Body, s: *const Sim, end: u32) !void {
         const minutes = 6 * 60 + e.tick % day * (16 * 60) / day;
         var buf: [256]u8 = undefined;
         const heading = try print(&buf, "Day {d}, {d:0>2}:{d:0>2}.  {s}", .{ 1 + e.tick / day, minutes / 60, minutes % 60, e.title() });
-        try b.paragraph(0, b.w, heading, 12, 23, teal);
+        try b.paragraph(0, b.w, heading, hud.Canvas.em(14), 23, teal);
         var note: [512]u8 = undefined;
-        try b.paragraph(0, b.w, try st.caption(i, &note), 13, 24, ink);
+        try b.paragraph(0, b.w, try st.caption(i, &note), hud.Canvas.button_size, 24, ink);
         b.y += 10;
     }
 }
 pub fn journal(c: Canvas, s: *const Sim) !void {
     const w = width(c);
-    var measure = Body{ .w = w - 40 };
+    var measure = Body{ .w = w - 16 };
     const total = s.story.written;
     const anchor = c.ui.story_ui.journal_end;
     const end = if (anchor == 0 or anchor >= total) total else anchor;
-    try entries(&measure, s, end);
+    try entries(&measure, c, s, end);
     const paged = total > pages_per_view;
-    const h = @min(540, @max(140, c.height - 130), measure.y + (if (paged) @as(f32, 96) else 60));
+    const max_vis = @max(120, @min(440, c.height - 116));
+    const vis = std.math.clamp(measure.y + (if (paged) @as(f32, 36) else 0), @min(60, max_vis), max_vis);
+    const h = 50 + vis;
     var r = try frame(c, w, h, "Journal");
     if (paged) {
         var sections: [2]Rect = undefined;
@@ -125,12 +130,12 @@ pub fn journal(c: Canvas, s: *const Sim) !void {
         const first = end -| pages_per_view;
         if (end < total) try c.control(nav[0], "Newer", .{ .story_ui = .{ .journal_end = if (end + pages_per_view >= total) 0 else end + pages_per_view } }, false);
         var label: [64]u8 = undefined;
-        try c.centered(nav[1].x, nav[1].y + 7, nav[1].w, try print(&label, "{d}–{d} of {d}", .{ first + 1, end, total }), 12, teal);
+        try c.centered(nav[1].x, nav[1].y + 7, nav[1].w, try print(&label, "{d}–{d} of {d}", .{ first + 1, end, total }), hud.Canvas.button_size, teal);
         if (first > 0) try c.control(nav[2], "Older", .{ .story_ui = .{ .journal_end = first } }, false);
         r = sections[1];
     }
     var b = try Body.scroll(c, r.x, r.y, r.w, r.h, measure.y);
-    try entries(&b, s, end);
+    try entries(&b, c, s, end);
 }
 
 const prefs = @import("../ui/management/preferences.zig");
@@ -144,51 +149,51 @@ fn progressRow(b: *Body, m: pg.Measure) !void {
         const caption = if (m.raters_missing > 0) try print(&buf, "{d} more reviews", .{m.raters_missing}) else if (std.mem.eql(u8, m.unit, "stars")) try print(&buf, "{d:.1} of {d:.1} stars", .{ m.value, m.target }) else if (std.mem.eql(u8, m.unit, "profit")) try print(&buf, "${d:.0} of ${d:.0}", .{ m.value, m.target }) else try print(&buf, "{d:.0} of {d:.0} {s}", .{ m.value, m.target, m.unit });
         const length = @min(160, b.w * 0.32);
         try dev.progress(c, b.x + 38, b.y + 5, length, 8, m.value / m.target, ochre);
-        try b.label(48 + length, b.y, caption, 11, dim);
+        try b.label(48 + length, b.y, caption, hud.Canvas.em(13), 0x554b3f);
     }
     b.y += 18;
 }
 fn objectiveRows(b: *Body, s: *const Sim, report: pg.Report) !void {
     const data = s.catalog.?.data();
     const current = s.progress.next(data);
+    const em15 = hud.Canvas.button_size;
     for (data.objectives, 0..) |o, i| {
         const goal = std.meta.stringToEnum(pg.Goal, o.id) orelse continue;
         const now = current == i;
         const done = s.progress.done(goal);
-        const tColor: u32 = if (done) jade else if (now) 0x6b4932 else ink;
+        const tColor: u32 = if (done) 0x554b3f else if (now) 0x6b5139 else ink;
         var row = Body{ .w = b.w };
         var cells: [3]Rect = undefined;
         const has_reward = o.reward != 0;
         const count: usize = if (has_reward) 3 else 2;
-        clay.row(.{ .x = b.x, .y = b.y, .w = b.w - 6, .h = 26 }, 6, (&[_]f32{ 32, 0, 100 })[0..count], cells[0..count]);
+        clay.row(.{ .x = b.x, .y = b.y, .w = b.w - 6, .h = 26 }, 6, (&[_]f32{ 32, 0, 84 })[0..count], cells[0..count]);
         const words = cells[1].w;
-        try row.paragraph(38, words, o.text, 12, 25, tColor);
+        try row.paragraph(38, words, o.text, em15, 25, tColor);
         const m = report.measure(s, goal);
         if (now) try progressRow(&row, m);
-        const height = row.y + 5;
+        const height = row.y + 3;
         const y = b.y;
         if (b.visible(y, height)) {
             const c = b.c.?;
-            if (i % 2 == 0) try c.box(b.x, y, b.w, height - 1, 3, faint);
-            if (now) try c.rect(b.x + 3, y + 1, 3, height - 3, tColor);
-            const mid = y + height / 2;
-            try c.box(b.x + 14, mid - 7, 15, 15, 7.5, tColor);
-            try c.box(b.x + 15.5, mid - 5.5, 12, 12, 6, if (i % 2 == 0) faint else paper);
-            if (now) try c.box(b.x + 18, mid - 3, 7, 7, 3.5, tColor);
+            if (i % 2 == 0) try c.shade(b.x, y, b.w, height - 1, 4, ink, 0.05);
+            if (now) try c.rect(b.x + 3, y + 2, 3, height - 5, 0x6b5139);
+            const mid = y + (height - 1) / 2;
+            const mark_col: u32 = if (done) 0x205644 else if (now) 0x6b5139 else 0x554b3f;
+            try c.box(b.x + 12, mid - 7, 14, 14, 7, mark_col);
+            try c.box(b.x + 13.5, mid - 5.5, 11, 11, 5.5, paper);
+            if (now) try c.box(b.x + 16, mid - 3, 6, 6, 3, mark_col);
             if (done) {
-                try c.quad(.{ b.x + 17, mid }, .{ b.x + 18, mid - 1 }, .{ b.x + 22, mid + 2 }, .{ b.x + 21, mid + 4 }, jade);
-                try c.quad(.{ b.x + 21, mid + 4 }, .{ b.x + 20, mid + 2 }, .{ b.x + 25, mid - 4 }, .{ b.x + 27, mid - 3 }, jade);
+                try c.quad(.{ b.x + 15, mid }, .{ b.x + 16, mid - 1 }, .{ b.x + 19, mid + 2 }, .{ b.x + 18, mid + 4 }, mark_col);
+                try c.quad(.{ b.x + 18, mid + 4 }, .{ b.x + 17, mid + 2 }, .{ b.x + 22, mid - 3 }, .{ b.x + 24, mid - 2 }, mark_col);
             }
             if (o.reward != 0) {
                 var money: [28]u8 = undefined;
                 const badge = cells[2];
-                try c.box(badge.x, mid - 12, badge.w, 24, 9, 0xa89b76);
-                try c.box(badge.x + 1, mid - 11, badge.w - 2, 22, 8, if (done) 0xb3c8a8 else 0xdad4b9);
-                try c.centered(badge.x + 2, mid - 5, badge.w - 4, hud.dollars(&money, o.reward), 11, teal);
+                try dev.chip(c, badge.x, y + 2, badge.w, hud.dollars(&money, o.reward), 0x205644);
             }
         }
-        b.y += 3;
-        try b.paragraph(38, words, o.text, 12, 25, tColor);
+        b.y += 1;
+        try b.paragraph(38, words, o.text, em15, 25, tColor);
         if (now) try progressRow(b, m);
         b.y = y + height;
     }
@@ -324,7 +329,9 @@ fn flightAdvice(b: *Body, s: *const Sim) !void {
 fn questRows(b: *Body, c: Canvas, s: *const Sim) !void {
     const st = &s.story;
     if (st.quests.len == 0) {
-        try b.text("No story goals yet. Walk into a building to talk with the people who work there.", dim);
+        var buf: [220]u8 = undefined;
+        const msg = try print(&buf, "No story goals yet. Talk to the people who work in your buildings ({s} to walk, {s} to talk).", .{ c.ui.settings.label(.walk_mode), c.ui.settings.label(.use) });
+        try b.paragraph(0, b.w, msg, Canvas.button_size, 25, 0x554b3f);
         return;
     }
     if (st.flags.shut and (st.stage == 5 or st.stage == 6)) {
@@ -343,7 +350,7 @@ fn questRows(b: *Body, c: Canvas, s: *const Sim) !void {
         var buf: [512]u8 = undefined;
         const message = try questText(s, q, c.ui.settings.dist_unit, &tmp);
         const text = try print(&buf, "[{s}]  {s}.  {s}", .{ if (done) @as(Text, "done") else "now", q.title(), message });
-        try b.paragraph(0, b.w, text, 12, 24, if (done) jade else 0x694327);
+        try b.paragraph(0, b.w, text, Canvas.button_size, 24, if (done) 0x205644 else 0x6b5139);
         if (!done) try marks(b, s, q);
         b.y += 7;
     }
@@ -368,20 +375,23 @@ pub fn goals(c: Canvas, s: *const Sim) !void {
     const w = width(c);
     const story_tab = c.ui.story_ui.tab == .story;
     const report = pg.Report.collect(s);
-    var measure = Body{ .w = w - 40 };
+    var measure = Body{ .w = w - 16 };
     if (story_tab) try questRows(&measure, c, s) else try objectiveRows(&measure, s, report);
-    const h = @min(540, @max(182, c.height - 130), measure.y + 101);
+    const max_vis = @max(120, @min(440, c.height - 116));
+    const vis = std.math.clamp(34 + measure.y, @min(60, max_vis), max_vis);
+    const h = 50 + vis;
     const r = try frame(c, w, h, "Objectives");
     var parts: [2]Rect = undefined;
-    clay.column(r, 8, &.{ 33, 0 }, &parts);
+    clay.column(r, 4, &.{ 30, 0 }, &parts);
     var open: usize = 0;
     for (s.story.quests.items()) |q| if (!s.story.quests.done(q)) {
         open += 1;
     };
     var buf: [32]u8 = undefined;
     const tab: Text = if (open == 0) "Story" else try print(&buf, "Story ({d})", .{open});
+    const em15 = Canvas.button_size;
     var tabs: [2]Rect = undefined;
-    clay.row(parts[0], 6, &.{ 144, 112 }, &tabs);
+    clay.row(parts[0], 4, &.{ Canvas.labelWidth("Park objectives", em15) + 18, Canvas.labelWidth(tab, em15) + 18 }, &tabs);
     try c.control(tabs[0], "Park objectives", .{ .story_ui = .{ .tab = false } }, !story_tab);
     try c.control(tabs[1], tab, .{ .story_ui = .{ .tab = true } }, story_tab);
     var b = try Body.scroll(c, parts[1].x, parts[1].y, parts[1].w, parts[1].h, measure.y);
