@@ -16,6 +16,9 @@ global uniform float dry_season;
 
 // Overgrazing (GrazeMarks): grass left per pasture patch and leaves left per
 // tree cell, 1 untouched. graze_world is the map's width in meters, 0 = none.
+// Note: Zig's pasture texture (src/presentation/wild_cover.zig) is RG8 with
+// r = eaten (0 untouched, 1 bare) and g = cut (0 unmown, 1 mown), matching
+// `worn` in src/viewer/shaders/park.vert:62,69,118.
 global uniform float graze_world;
 global uniform sampler2D graze_tex;
 global uniform sampler2D browse_tex;

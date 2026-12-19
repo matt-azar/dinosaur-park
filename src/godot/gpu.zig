@@ -1,7 +1,7 @@
-//! The Godot host's device (0.5.0 trial). The same calls as the browser
+//! The Godot host's device (0.5.0). The same calls as the browser
 //! bridge (src/web/gpu.zig), recorded into `frame` instead of drawn. The
-//! GDScript host (godot/host.gd) reads the record through `ParkHost` and
-//! draws it with Godot's RenderingServer, lights and shadows.
+//! GDScript host (godot/scripts/host.gd) reads the record through `ParkHost`
+//! and draws it with Godot's RenderingServer, lights and shadows.
 //!
 //! Zig still decides what is drawn: culling, level of detail, instances,
 //! bone matrices and the terrain mesh. Godot only draws. Zig's own shadow
@@ -60,6 +60,16 @@ pub const Record = struct {
     shore: ?Image = null,
     shore_serial: u32 = 0,
     land_paint: ?Image = null,
+    atlas_pixels: []u8 = &.{},
+    atlas_width: u32 = 0,
+    atlas_height: u32 = 0,
+    atlas_serial: u32 = 0,
+    minimap: ?Image = null,
+    minimap_y: u32 = 0,
+    minimap_serial: u32 = 0,
+    pasture: ?Image = null,
+    pasture_serial: u32 = 0,
+    pasture_scale: f32 = 0,
     surfaces: std.AutoHashMapUnmanaged(usize, u32) = .empty,
     params: std.ArrayList([8]f32) = .empty,
 
@@ -123,6 +133,36 @@ pub fn releaseMesh(value: *sdl.SDL_GPUBuffer) void {
     frame.released_meshes.append(alloc, id) catch {};
 }
 
+/// Frees all GPU-record allocations held by the host on shutdown.
+pub fn releaseForShutdown() void {
+    for (frame.meshes.items) |slot| {
+        if (slot) |m| {
+            alloc.free(m.vertices);
+            alloc.free(m.indices);
+        }
+    }
+    frame.meshes.deinit(alloc);
+    frame.new_meshes.deinit(alloc);
+    frame.released_meshes.deinit(alloc);
+    for (frame.textures.items) |slot| {
+        if (slot) |img| alloc.free(img.pixels);
+    }
+    frame.textures.deinit(alloc);
+    frame.new_textures.deinit(alloc);
+    frame.terrain.deinit(alloc);
+    if (frame.shore) |old| alloc.free(old.pixels);
+    if (frame.land_paint) |old| alloc.free(old.pixels);
+    if (frame.atlas_pixels.len > 0) alloc.free(frame.atlas_pixels);
+    if (frame.minimap) |old| alloc.free(old.pixels);
+    if (frame.pasture) |old| alloc.free(old.pixels);
+    frame.surfaces.deinit(alloc);
+    frame.params.deinit(alloc);
+    frame.draws.deinit(alloc);
+    frame.ground.deinit(alloc);
+    frame.overlay.deinit(alloc);
+    frame = .{};
+}
+
 pub fn batchInit(a: std.mem.Allocator) !gpu.Batch {
     var b = gpu.Batch{
         .allocator = a,
@@ -165,13 +205,44 @@ pub fn model(b: *gpu.Batch, g: *gpu.Group, vertices: []const types.Vertex, indic
     return g;
 }
 
-/// The atlas, office and land paint go to the HUD in a later stage (M2).
-/// The trial keeps only the land paint, which the ground shader samples.
+/// Decodes the shared HUD/office atlas and generates the land paint tile,
+/// mirroring src/web/gpu.zig:41-55.
 pub fn uploadAtlas() !void {
+    const font = @import("../ui/font.zig");
+    const atlas = @import("../viewer/atlas.zig");
+    const png = @import("../core/assets/png.zig");
+    var ui = try png.decode(alloc, @embedFile("../viewer/atlas.rgba"));
+    defer ui.deinit(alloc);
+    var office = try png.decode(alloc, @embedFile("../viewer/office.rgba"));
+    defer office.deinit(alloc);
+    if (ui.width != atlas.width or ui.height != atlas.height or office.width != 1024 or office.height != font.office_h) return error.InvalidAtlas;
+
+    const total_w: usize = ui.width;
+    const total_h: usize = font.texture_height;
+    const pixels = try alloc.alloc(u8, total_w * total_h * 4);
+    errdefer alloc.free(pixels);
+    @memset(pixels, 0);
+
+    const ui_bytes = @as(usize, ui.width) * ui.height * 4;
+    @memcpy(pixels[0..ui_bytes], ui.pixels[0..ui_bytes]);
+
+    const office_row_bytes: usize = 1024 * 4;
+    for (0..office.height) |row| {
+        const dst_off = (@as(usize, font.office_y) + row) * total_w * 4 + @as(usize, font.office_x) * 4;
+        const src_off = row * office_row_bytes;
+        @memcpy(pixels[dst_off .. dst_off + office_row_bytes], office.pixels[src_off .. src_off + office_row_bytes]);
+    }
+
+    if (frame.atlas_pixels.len > 0) alloc.free(frame.atlas_pixels);
+    frame.atlas_pixels = pixels;
+    frame.atlas_width = ui.width;
+    frame.atlas_height = font.texture_height;
+    frame.atlas_serial +%= 1;
+
     const tile = @import("../presentation/rendering/land_paint.zig");
-    const pixels = try tile.generate(alloc);
+    const land = try tile.generate(alloc);
     if (frame.land_paint) |old| alloc.free(old.pixels);
-    frame.land_paint = .{ .width = tile.side, .height = tile.side, .pixels = pixels };
+    frame.land_paint = .{ .width = tile.side, .height = tile.side, .pixels = land };
 }
 
 fn record(b: *gpu.Batch) void {
@@ -224,6 +295,13 @@ pub const Renderer = struct {
     cover_start: u32 = 0,
     water_start: u32 = 0,
 
+    pub fn deinit(self: *Renderer) void {
+        if (self.patches.len > 0) std.heap.page_allocator.free(self.patches);
+        self.patches = &.{};
+        if (self.pasture.pixels.len > 0) std.heap.page_allocator.free(self.pasture.pixels);
+        self.pasture = .{};
+    }
+
     pub fn uploadMap(self: *Renderer, m: *const park.map.Map) !void {
         const font = @import("../ui/font.zig");
         if (m.n <= 0 or m.n > font.max_cells) return error.InvalidMapSize;
@@ -231,10 +309,22 @@ pub const Renderer = struct {
         const chart = @import("../ui/hud/minimap.zig");
         const image_data = try chart.Texture.prepare(alloc, m);
         defer alloc.free(image_data.storage);
+
+        const detail_len = @as(usize, image_data.side) * image_data.side * 4;
+        const detail_copy = try alloc.dupe(u8, image_data.detail[0..detail_len]);
+        errdefer alloc.free(detail_copy);
+
         const pixels = image_data.shore;
         @import("../presentation/terrain.zig").shoreHeights(m, pixels);
+        const shore_copy = try alloc.dupe(u8, pixels[0 .. @as(usize, n) * n * 4]);
+
+        if (frame.minimap) |old| alloc.free(old.pixels);
+        frame.minimap = .{ .width = image_data.side, .height = image_data.side, .pixels = detail_copy };
+        frame.minimap_y = font.map_y;
+        frame.minimap_serial +%= 1;
+
         if (frame.shore) |old| alloc.free(old.pixels);
-        frame.shore = .{ .width = n, .height = n, .pixels = try alloc.dupe(u8, pixels[0 .. n * n * 4]) };
+        frame.shore = .{ .width = n, .height = n, .pixels = shore_copy };
         frame.shore_serial +%= 1;
         self.pasture.invalidate();
     }
@@ -256,6 +346,21 @@ pub const Renderer = struct {
     }
 
     pub fn draw(self: *Renderer, moving: []const Vertex, camera: Camera, hud_start: u32, settings: *const @import("../ui/management/preferences.zig").Preferences) !void {
+        const p = &self.pasture;
+        if (p.pending and p.pixels.len > 0) {
+            const expected = @as(usize, p.side) * p.side * 2;
+            if (p.pixels.len == expected) {
+                if (frame.pasture) |old| alloc.free(old.pixels);
+                if (alloc.dupe(u8, p.pixels)) |dup| {
+                    frame.pasture = .{ .width = p.side, .height = p.side, .pixels = dup };
+                    frame.pasture_serial +%= 1;
+                } else |_| {
+                    frame.pasture = null;
+                }
+                p.pending = false;
+            }
+        }
+        frame.pasture_scale = p.uv_scale;
         frame.camera = camera;
         frame.draws.clearRetainingCapacity();
         frame.ground.clearRetainingCapacity();

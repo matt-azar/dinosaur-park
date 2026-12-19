@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Build and launch the Dinosaur Park 0.5.0 Godot frontend trial (godot/).
-# See docs/handoffs/godot-trial.md.
+# Build and launch the Dinosaur Park 0.5.0 Godot frontend (godot/).
+# See docs/handoffs/godot-trial.md and docs/handoffs/godot-host.md.
 #
 # Examples:
-#   tools/godot.sh --quality high --noon
+#   tools/godot.sh                         # Open the Title Screen
+#   tools/godot.sh --showcase              # Open the cached Showcase park directly
+#   tools/godot.sh --quality high --noon --showcase
 #   tools/godot.sh --quality ultra --morning --benchmark 8 --warmup 2
-#   tools/godot.sh --quality low --benchmark 8 --warmup 2
 #   tools/godot.sh --xvfb --shots DIR --views VIEWS.json
+#   tools/godot.sh --headless --no-build --mute --inputdiff OUT.tsv
 set -euo pipefail
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -20,36 +22,44 @@ Usage: tools/godot.sh [OPTIONS] [-- HOST_ARGS...]
 Builds the Zig GDExtension host library (zig build godot), prepares the
 ReleaseSafe CLI, Showcase save, model pack, and Godot import cache under
 DINOPARK_TRIAL_DIR (default: ~/.cache/dinopark/trial), then launches godot/.
+With no save or mode flag, opens the Title Screen with --showcase pointing at
+the cached Showcase park.
 
 Options:
+  --showcase                            Open the cached Showcase save directly
   --quality low|medium|high|ultra|0..3  Graphics preset
   --morning                             Fix light at 7:17 AM (0.08)
   --noon                                Fix light at 10:48 AM (0.30)
   --evening                             Fix light at 8:43 PM (0.92)
   --light-time T                        Fix light at day fraction T (0..1)
   --size WxH                            Window resolution (default: 1280x720)
-  --save FILE                           Park save to open (default: trial showcase)
+  --fixed-size                          Lock the window to --size
+  --save FILE                           Park save to open (default: Title Screen)
   --models FILE                         Model pack to load (default: trial models.dp)
   --profile DIR                         Profile directory (default: trial profile)
   --xvfb                                Run under Xvfb with software OpenGL
+  --headless                            Run with godot --headless (no X11/Xvfb)
+  --mute                                Silence audio output
+  --inputdiff FILE                      Run G2a inputdiff check and write TSV
+  --session-check DIR                   Run G2b session checkpoint check in DIR
+  --flow-check                          Run interactive title/play/save/Continue/quit check
+  --no-build                            Skip building ParkHost and park CLI
   --rebuild                             Rebuild CLI, showcase, models.dp, and import
+  --verbose                             Enable periodic diagnostic output
   -h, --help                            Show this help
 
-Additional flags (such as --benchmark SECONDS, --warmup SECONDS, --camera X,Y,Z,D,YAW,PITCH,
---fov DEG, --shots DIR, --views FILE, --threads N, --verbose) are passed to host.gd.
+Additional flags (such as --benchmark SECONDS, --warmup SECONDS,
+--camera X,Y,Z,D,YAW,PITCH, --fov DEG, --shots DIR, --views FILE, --threads N)
+are passed to host.gd.
 HELP
 }
 
-width=1280
-height=720
-xvfb=0
-rebuild=0
-fixed_size=0
-save=""
-models=""
-profile=""
-host_args=()
-after_dash=0
+need_arg() {
+	if [[ $# -lt 2 ]]; then
+		echo "Missing value for $1" >&2
+		exit 2
+	fi
+}
 
 map_quality() {
 	case "${1,,}" in
@@ -61,6 +71,35 @@ map_quality() {
 	esac
 }
 
+width=1280
+height=720
+xvfb=0
+headless=0
+no_build=0
+rebuild=0
+fixed_size=0
+mute=0
+use_showcase=0
+has_save=0
+has_shots=0
+has_benchmark=0
+has_inputdiff=0
+has_session_check=0
+has_flow_check=0
+save=""
+models=""
+profile=""
+temp_profile=""
+host_args=()
+after_dash=0
+
+cleanup() {
+	if [[ -n "$temp_profile" ]]; then
+		rm -rf -- "$temp_profile"
+	fi
+}
+trap cleanup EXIT
+
 while [ $# -gt 0 ]; do
 	if [ $after_dash -eq 1 ]; then
 		host_args+=("$1")
@@ -71,17 +110,42 @@ while [ $# -gt 0 ]; do
 		--) after_dash=1; shift ;;
 		-h|--help) usage; exit 0 ;;
 		--xvfb) xvfb=1; shift ;;
-		--fixed-size|--fixed_size) fixed_size=1; shift ;;
-		--benchmark|--shots) fixed_size=1; host_args+=("$1" "$2"); shift 2 ;;
+		--headless) headless=1; shift ;;
+		--no-build|--no_build) no_build=1; shift ;;
 		--rebuild) rebuild=1; shift ;;
+		--showcase) use_showcase=1; shift ;;
+		--fixed-size|--fixed_size) fixed_size=1; shift ;;
+		--mute) mute=1; host_args+=(--mute); shift ;;
+		--verbose) host_args+=(--verbose); shift ;;
 		--morning) host_args+=(--light_time 0.08); shift ;;
 		--noon) host_args+=(--light_time 0.30); shift ;;
 		--evening) host_args+=(--light_time 0.92); shift ;;
 		--light-time|--light_time)
-			host_args+=(--light_time "$2"); shift 2 ;;
+			need_arg "$@"; host_args+=(--light_time "$2"); shift 2 ;;
 		--quality)
-			host_args+=(--quality "$(map_quality "$2")"); shift 2 ;;
+			need_arg "$@"; host_args+=(--quality "$(map_quality "$2")"); shift 2 ;;
+		--camera)
+			need_arg "$@"; host_args+=(--camera "$2"); shift 2 ;;
+		--fov)
+			need_arg "$@"; host_args+=(--fov "$2"); shift 2 ;;
+		--views)
+			need_arg "$@"; host_args+=(--views "$2"); shift 2 ;;
+		--warmup)
+			need_arg "$@"; host_args+=(--warmup "$2"); shift 2 ;;
+		--threads)
+			need_arg "$@"; host_args+=(--threads "$2"); shift 2 ;;
+		--benchmark)
+			need_arg "$@"; fixed_size=1; has_benchmark=1; host_args+=(--benchmark "$2"); shift 2 ;;
+		--shots)
+			need_arg "$@"; fixed_size=1; has_shots=1; host_args+=(--shots "$2"); shift 2 ;;
+		--inputdiff)
+			need_arg "$@"; has_inputdiff=1; host_args+=(--inputdiff "$2"); shift 2 ;;
+		--session-check|--session_check)
+			need_arg "$@"; has_session_check=1; host_args+=(--session_check "$2"); shift 2 ;;
+		--flow-check|--flow_check)
+			has_flow_check=1; host_args+=(--flow_check); shift ;;
 		--size)
+			need_arg "$@"
 			if [[ "$2" =~ ^([0-9]+)x([0-9]+)$ ]]; then
 				width="${BASH_REMATCH[1]}"
 				height="${BASH_REMATCH[2]}"
@@ -90,20 +154,56 @@ while [ $# -gt 0 ]; do
 				exit 2
 			fi
 			shift 2 ;;
-		--save) save="$2"; shift 2 ;;
-		--models) models="$2"; shift 2 ;;
-		--profile) profile="$2"; shift 2 ;;
+		--save) need_arg "$@"; save="$2"; has_save=1; shift 2 ;;
+		--models) need_arg "$@"; models="$2"; shift 2 ;;
+		--profile) need_arg "$@"; profile="$2"; shift 2 ;;
 		*) host_args+=("$1"); shift ;;
 	esac
 done
 
 mkdir -p "$W"
-[ -n "$save" ] || save="$W/showcase.save"
+showcase_path="$W/showcase.save"
+need_showcase=0
+
+if [ $has_save -eq 0 ]; then
+	if [ $use_showcase -eq 1 ] || [ $has_shots -eq 1 ] || [ $has_benchmark -eq 1 ] || [ $has_session_check -eq 1 ]; then
+		save="$showcase_path"
+		need_showcase=1
+	elif [ $has_inputdiff -eq 1 ]; then
+		save=""
+	else
+		# Default launch and --flow-check open the Title Screen with --showcase set.
+		save=""
+		need_showcase=1
+	fi
+elif [ "$save" = "$showcase_path" ]; then
+	need_showcase=1
+fi
+
+if [ $has_inputdiff -eq 1 ] && [ $mute -eq 0 ]; then
+	host_args+=(--mute)
+fi
+
+if [ $need_showcase -eq 1 ]; then
+	host_args+=(--showcase "$showcase_path")
+fi
+
 [ -n "$models" ] || models="$W/models.dp"
-[ -n "$profile" ] || profile="$W/profile"
+if [ -z "$profile" ]; then
+	if [ $has_flow_check -eq 1 ]; then
+		temp_profile="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-flow-profile.XXXXXX")"
+		profile="$temp_profile"
+	else
+		profile="$W/profile"
+	fi
+fi
 mkdir -p "$profile"
 
-if [ $xvfb -eq 1 ]; then
+# Strip caller-exported PRIME/software-GL overrides for --xvfb and --headless
+# so they cannot break headless startup or force NVIDIA GL under Xvfb.
+prime_unset=(-u __NV_PRIME_RENDER_OFFLOAD -u __NV_PRIME_RENDER_OFFLOAD_PROVIDER -u __GLX_VENDOR_LIBRARY_NAME -u __VK_LAYER_NV_optimus -u LIBGL_ALWAYS_SOFTWARE)
+if [ $xvfb -eq 1 ] || [ $headless -eq 1 ]; then
+	unset __NV_PRIME_RENDER_OFFLOAD __NV_PRIME_RENDER_OFFLOAD_PROVIDER __GLX_VENDOR_LIBRARY_NAME __VK_LAYER_NV_optimus LIBGL_ALWAYS_SOFTWARE
 	export DINOPARK_GPU=integrated
 	# shellcheck source=tools/desktop/pick_gpu.sh
 	source "$root/tools/desktop/pick_gpu.sh"
@@ -116,45 +216,64 @@ if ! command -v godot >/dev/null 2>&1; then
 	echo "tools/godot.sh: godot not found on PATH" >&2
 	exit 1
 fi
-if ! command -v zig >/dev/null 2>&1; then
+if [ $no_build -eq 0 ] && ! command -v zig >/dev/null 2>&1; then
 	echo "tools/godot.sh: zig not found on PATH" >&2
 	exit 1
 fi
 
-echo "tools/godot.sh: building Godot host library..." >&2
-(cd "$root" && zig build godot)
+if [ $no_build -eq 0 ]; then
+	echo "tools/godot.sh: building Godot host library..." >&2
+	(cd "$root" && zig build godot)
 
-need_cli=0
-if [ $rebuild -eq 1 ] || [ ! -x "$W/bin/park" ]; then
-	need_cli=1
-elif [ -n "$(find "$root/build.zig" "$root/build.zig.zon" "$root/src" "$root/data" -type f -newer "$W/bin/park" -print -quit)" ]; then
-	need_cli=1
-fi
-if [ $need_cli -eq 1 ]; then
-	echo "tools/godot.sh: installing ReleaseSafe park CLI into $W..." >&2
-	(cd "$root" && zig build install -Doptimize=ReleaseSafe --prefix "$W")
+	need_cli=0
+	if [ $rebuild -eq 1 ] || [ ! -x "$W/bin/park" ]; then
+		need_cli=1
+	elif [ -n "$(find "$root/build.zig" "$root/build.zig.zon" "$root/src" "$root/data" -type f -newer "$W/bin/park" -print -quit)" ]; then
+		need_cli=1
+	fi
+	if [ $need_cli -eq 1 ]; then
+		echo "tools/godot.sh: installing ReleaseSafe park CLI into $W..." >&2
+		(cd "$root" && zig build install -Doptimize=ReleaseSafe --prefix "$W")
+	fi
 fi
 
-if [ "$save" = "$W/showcase.save" ]; then
-	if [ $rebuild -eq 1 ] || [ ! -s "$save" ] || [ "$W/bin/park" -nt "$save" ]; then
+if [ $need_showcase -eq 1 ]; then
+	regen_showcase=0
+	if [ $rebuild -eq 1 ] || [ ! -s "$showcase_path" ]; then
+		regen_showcase=1
+	elif [ $no_build -eq 0 ] && [ -x "$W/bin/park" ] && [ "$W/bin/park" -nt "$showcase_path" ]; then
+		regen_showcase=1
+	fi
+	if [ $regen_showcase -eq 1 ]; then
+		if [ ! -x "$W/bin/park" ]; then
+			echo "tools/godot.sh: missing $W/bin/park to generate $showcase_path (omit --no-build)" >&2
+			exit 1
+		fi
 		echo "tools/godot.sh: generating Showcase save..." >&2
-		rm -f "$save" && (cd "$root" && "$W/bin/park" showcase --save "$save")
+		rm -f "$showcase_path" && (cd "$root" && "$W/bin/park" showcase --save "$showcase_path")
 	fi
 fi
 
 if [ "$models" = "$W/models.dp" ]; then
 	if [ $rebuild -eq 1 ] || [ ! -s "$models" ]; then
-		echo "tools/godot.sh: packing models.dp..." >&2
-		(cd "$root" && PARK_EXE="$W/bin/park" "$root/tools/models.sh" "$models")
+		if [ $has_inputdiff -eq 1 ] && [ $no_build -eq 1 ] && [ ! -s "$models" ]; then
+			models=""
+		elif [ ! -x "$W/bin/park" ]; then
+			echo "tools/godot.sh: missing $W/bin/park to pack $models (omit --no-build)" >&2
+			exit 1
+		else
+			echo "tools/godot.sh: packing models.dp..." >&2
+			(cd "$root" && PARK_EXE="$W/bin/park" "$root/tools/models.sh" "$models")
+		fi
 	fi
 fi
 
 stamp="$root/godot/.godot/play_imported"
 if [ $rebuild -eq 1 ] || [ ! -f "$stamp" ] || [ -n "$(find "$root/godot" \( -path "$root/godot/.godot" -o -path "$root/godot/bin" \) -prune -o -type f -newer "$stamp" -print -quit)" ]; then
 	echo "tools/godot.sh: importing Godot project..." >&2
-	if ! env -u __NV_PRIME_RENDER_OFFLOAD -u __GLX_VENDOR_LIBRARY_NAME godot --headless --path "$root/godot" --import; then
+	if ! env "${prime_unset[@]}" godot --headless --path "$root/godot" --import; then
 		echo "tools/godot.sh: retrying Godot import after initial cache bootstrap..." >&2
-		env -u __NV_PRIME_RENDER_OFFLOAD -u __GLX_VENDOR_LIBRARY_NAME godot --headless --path "$root/godot" --import
+		env "${prime_unset[@]}" godot --headless --path "$root/godot" --import
 	fi
 	mkdir -p "$root/godot/.godot"
 	touch "$stamp"
@@ -164,10 +283,27 @@ if [ $fixed_size -eq 1 ]; then
 	host_args+=(--fixed_size "${width}x${height}")
 fi
 
-cmd=(godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" --
-	--root "$root" --save "$save" --models "$models" --profile "$profile" "${host_args[@]}")
+if [ $headless -eq 1 ]; then
+	cmd=(env "${prime_unset[@]}" godot --headless --path "$root/godot" --
+		--root "$root" --save "$save" --models "$models" --profile "$profile" "${host_args[@]}")
+elif [ $xvfb -eq 1 ]; then
+	cmd=(env "${prime_unset[@]}" godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" --
+		--root "$root" --save "$save" --models "$models" --profile "$profile" "${host_args[@]}")
+else
+	cmd=(godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" --
+		--root "$root" --save "$save" --models "$models" --profile "$profile" "${host_args[@]}")
+fi
 
-if [ $xvfb -eq 1 ]; then
+if [ -n "$temp_profile" ]; then
+	if [ $headless -eq 0 ] && [ $xvfb -eq 1 ]; then
+		xvfb-run -a -s "-screen 0 ${width}x${height}x24" "${cmd[@]}"
+	else
+		"${cmd[@]}"
+	fi
+	exit $?
+fi
+
+if [ $headless -eq 0 ] && [ $xvfb -eq 1 ]; then
 	exec xvfb-run -a -s "-screen 0 ${width}x${height}x24" "${cmd[@]}"
 fi
 exec "${cmd[@]}"

@@ -60,7 +60,7 @@ void vertex() {
 			cover = vec3(float(data & 31u), float((data >> 5u) & 63u), float((data >> 11u) & 63u)) / vec3(31.0, 63.0, 63.0);
 			land = vec4(color.b, color.r, float(data >> 17u), 0.0);
 		}
-	} else if (color.a == -11.0 || color.a == -12.0) {
+	} else if (color.a == -6.0 || color.a == -7.0 || color.a == -11.0 || color.a == -12.0) {
 		kind = color.a;
 	}
 	vec3 rgb = color.rgb;
@@ -526,32 +526,51 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 }
 
 void fragment() {
-	float quality = surface_detail > 0.5 ? 2.0 : 0.0;
-	vec3 n = dot(wnrm, wnrm) > 0.001 ? normalize(wnrm) : vec3(0.0, 1.0, 0.0);
-	vec3 surface = paint;
-	float rocky = 0.0;
-	float wet = 0.0;
-	float rough = 0.92;
-	if (kind >= 0.0) {
-		vec4 l = vec4(land.xyz, cell_size);
-		float distanceM = length(CAMERA_POSITION_WORLD - wpos);
-		surface = paintedGround(paint, wpos.xz, kind, cover, l, distanceM, quality, clock_seconds(TIME), n, rocky, wet);
-		// 0.4.0 adds sky fill where the open ground carries rock weight.
-		if (kind < 0.5 || abs(kind - 3.0) < 0.5) rocky = max(rocky, cover.z * 0.5);
-		if (kind > 0.5 && kind < 6.5 && abs(kind - 3.0) > 0.5 && abs(kind - 4.0) > 0.5) rough = 0.82;
-	} else if (kind == -11.0) {
-		surface = deckPlanks(paint, wpos.xz);
-		rough = 0.8;
-	} else if (kind == -12.0) {
-		surface = deckPlanks(paint, wpos.zx);
-		rough = 0.8;
+	if (kind == -6.0) {
+		// Title backdrop at infinity: let env.background_color show through.
+		discard;
 	}
-	n = normalize(n);
-	vec3 c = srgb_to_lin(clamp(surface, vec3(0.0), vec3(1.6)));
-	ALBEDO = c * cloud_factor(wpos.xz);
-	// Exposed stone catches cool skylight even on steep, shaded faces.
-	EMISSION = ALBEDO * (hemi(n) + amb_sky * (0.42 * rocky));
-	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	ROUGHNESS = mix(rough, 0.45, wet);
-	SPECULAR = 0.12 + 0.3 * wet;
+	vec3 n = dot(wnrm, wnrm) > 0.001 ? normalize(wnrm) : vec3(0.0, 1.0, 0.0);
+	if (kind == -7.0) {
+		// On the title stage the ground recedes smoothly into the dark backdrop.
+		vec3 to_eye = CAMERA_POSITION_WORLD - wpos;
+		float tilt = to_eye.y / max(0.001, length(to_eye.xz));
+		float fog = exp(-11.0 * max(0.0, tilt - 0.05));
+		vec3 floor_lin = srgb_to_lin(vec3(57.0, 66.0, 43.0) / 255.0);
+		vec3 bg_lin = srgb_to_lin(vec3(10.0, 15.0, 13.0) / 255.0);
+		vec3 shadow_lin = srgb_to_lin(vec3(0.345, 0.39, 0.54));
+		ALBEDO = floor_lin * (1.0 - fog) * (1.0 - shadow_lin);
+		EMISSION = bg_lin * fog + floor_lin * (1.0 - fog) * shadow_lin;
+		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		ROUGHNESS = 0.92;
+		SPECULAR = 0.08 * (1.0 - fog);
+	} else {
+		float quality = surface_detail > 0.5 ? 2.0 : 0.0;
+		vec3 surface = paint;
+		float rocky = 0.0;
+		float wet = 0.0;
+		float rough = 0.92;
+		if (kind >= 0.0) {
+			vec4 l = vec4(land.xyz, cell_size);
+			float distanceM = length(CAMERA_POSITION_WORLD - wpos);
+			surface = paintedGround(paint, wpos.xz, kind, cover, l, distanceM, quality, clock_seconds(TIME), n, rocky, wet);
+			// 0.4.0 adds sky fill where the open ground carries rock weight.
+			if (kind < 0.5 || abs(kind - 3.0) < 0.5) rocky = max(rocky, cover.z * 0.5);
+			if (kind > 0.5 && kind < 6.5 && abs(kind - 3.0) > 0.5 && abs(kind - 4.0) > 0.5) rough = 0.82;
+		} else if (kind == -11.0) {
+			surface = deckPlanks(paint, wpos.xz);
+			rough = 0.8;
+		} else if (kind == -12.0) {
+			surface = deckPlanks(paint, wpos.zx);
+			rough = 0.8;
+		}
+		n = normalize(n);
+		vec3 c = srgb_to_lin(clamp(surface, vec3(0.0), vec3(1.6)));
+		ALBEDO = c * cloud_factor(wpos.xz);
+		// Exposed stone catches cool skylight even on steep, shaded faces.
+		EMISSION = ALBEDO * (hemi(n) + amb_sky * (0.42 * rocky));
+		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		ROUGHNESS = mix(rough, 0.45, wet);
+		SPECULAR = 0.12 + 0.3 * wet;
+	}
 }

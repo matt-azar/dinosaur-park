@@ -16,15 +16,25 @@ extends Node3D
 ##   --shots DIR --views FILE   write one PNG per view and quit
 ##   --benchmark SECONDS        print frame times and quit
 
+const Checks = preload("res://scripts/host_checks.gd")
+
 const KEY_MAP := {
 	KEY_ESCAPE: 0x1b, KEY_TAB: 0x09, KEY_BACKSPACE: 0x08, KEY_ENTER: 0x0d, KEY_KP_ENTER: 0x40000058,
 	KEY_DELETE: 0x7f, KEY_SPACE: 0x20, KEY_LEFT: 0x40000050, KEY_RIGHT: 0x4000004f,
 	KEY_UP: 0x40000052, KEY_DOWN: 0x40000051, KEY_HOME: 0x4000004a, KEY_END: 0x4000004d,
-	KEY_PAGEUP: 0x4000004b, KEY_PAGEDOWN: 0x4000004e, KEY_SHIFT: 0x400000e1, KEY_CTRL: 0x400000e0,
-	KEY_ALT: 0x400000e2, KEY_CAPSLOCK: 0x40000039, KEY_MINUS: 0x2d, KEY_EQUAL: 0x3d, KEY_PERIOD: 0x2e,
+	KEY_PAGEUP: 0x4000004b, KEY_PAGEDOWN: 0x4000004e, KEY_INSERT: 0x40000049, KEY_PAUSE: 0x40000048,
+	KEY_SHIFT: 0x400000e1, KEY_CTRL: 0x400000e0, KEY_ALT: 0x400000e2, KEY_META: 0x400000e3,
+	KEY_CAPSLOCK: 0x40000039, KEY_MINUS: 0x2d, KEY_EQUAL: 0x3d, KEY_PERIOD: 0x2e,
+	KEY_COMMA: 0x2c, KEY_SLASH: 0x2f, KEY_SEMICOLON: 0x3b, KEY_APOSTROPHE: 0x27,
+	KEY_BRACKETLEFT: 0x5b, KEY_BRACKETRIGHT: 0x5d, KEY_BACKSLASH: 0x5c, KEY_QUOTELEFT: 0x60,
 	KEY_PLUS: 0x2b, KEY_KP_ADD: 0x40000057, KEY_KP_SUBTRACT: 0x40000056,
+	KEY_KP_MULTIPLY: 0x40000055, KEY_KP_DIVIDE: 0x40000054, KEY_KP_PERIOD: 0x40000063,
+	KEY_KP_0: 0x40000062, KEY_KP_1: 0x40000059, KEY_KP_2: 0x4000005a, KEY_KP_3: 0x4000005b,
+	KEY_KP_4: 0x4000005c, KEY_KP_5: 0x4000005d, KEY_KP_6: 0x4000005e, KEY_KP_7: 0x4000005f,
+	KEY_KP_8: 0x40000060, KEY_KP_9: 0x40000061,
 	KEY_F1: 0x4000003a, KEY_F2: 0x4000003b, KEY_F3: 0x4000003c, KEY_F4: 0x4000003d, KEY_F5: 0x4000003e,
 	KEY_F6: 0x4000003f, KEY_F7: 0x40000040, KEY_F8: 0x40000041, KEY_F9: 0x40000042,
+	KEY_F10: 0x40000043, KEY_F11: 0x40000044, KEY_F12: 0x40000045,
 }
 const EV_KEY_UP := 0
 const EV_KEY_DOWN := 1
@@ -32,6 +42,8 @@ const EV_MOTION := 2
 const EV_BUTTON_DOWN := 3
 const EV_BUTTON_UP := 4
 const EV_WHEEL := 5
+const EV_FOCUS_LOST := 6
+const EV_WINDOW_CLOSE := 11
 const SHADOWS := [1, 1, 2, 3] # 0.3.1's Shadows setting by preset
 
 var host: Object
@@ -47,7 +59,25 @@ var glass_shader: Shader
 var ground_shader: Shader
 var ground_solid_shader: Shader
 var water_shader: Shader
+var hud_shader: Shader
+var overlay_shader: Shader
 var scenario: RID
+
+var world_overlay: MeshInstance3D
+var overlay_mat: ShaderMaterial
+var hud_layer: CanvasLayer
+var hud_node: MeshInstance2D
+var hud_mat: ShaderMaterial
+var atlas_serial := -1
+var minimap_serial := -1
+var pasture_serial := -1
+var atlas_img: Image
+var minimap_img: Image
+var atlas_tex: ImageTexture
+var pasture_tex: ImageTexture
+var audio_player: AudioStreamPlayer
+var audio_playback: AudioStreamGeneratorPlayback
+var file_dialog: FileDialog
 
 var textures := {} # Zig texture id -> ImageTexture
 var parts := {} # "mesh:first:count" -> ArrayMesh
@@ -84,6 +114,7 @@ var bench_startup_max_ms := 0.0
 
 func _ready() -> void:
 	args = _parse(OS.get_cmdline_user_args())
+	get_tree().set_auto_accept_quit(false)
 	if args.has("fixed_size") and DisplayServer.get_name() != "headless":
 		var wh: PackedStringArray = String(args.fixed_size).split("x")
 		if wh.size() == 2:
@@ -97,9 +128,24 @@ func _ready() -> void:
 		return
 	host = ClassDB.instantiate("ParkHost")
 	var size := get_viewport().get_visible_rect().size
-	var config := "root=%s\nprofile=%s\nsave=%s\nmodels=%s\nwidth=%d\nheight=%d\nthreads=%d\n" % [
-		args.get("root", ProjectSettings.globalize_path("res://..")), args.get("profile", OS.get_user_data_dir() + "/profile"),
-		args.get("save", ""), args.get("models", ""), int(size.x), int(size.y), int(args.get("threads", OS.get_processor_count()))]
+	var immediate := 1 if (args.has("shots") or args.has("benchmark") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check")) else 0
+	var mute := 1 if args.has("mute") else 0
+	var utc_offset := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	var config := "root=%s\nprofile=%s\nsave=%s\nmodels=%s\nwidth=%d\nheight=%d\nthreads=%d\nmute=%d\nimmediate=%d\nutc_offset=%d\n" % [
+		args.get("root", ProjectSettings.globalize_path("res://..")),
+		args.get("profile", OS.get_user_data_dir() + "/profile"),
+		args.get("save", ""),
+		args.get("models", ""),
+		int(size.x),
+		int(size.y),
+		int(args.get("threads", OS.get_processor_count())),
+		mute,
+		immediate,
+		utc_offset]
+	if args.has("showcase"):
+		config += "showcase=%s\n" % String(args.showcase)
+	if args.has("starter"):
+		config += "starter=%s\n" % String(args.starter)
 	if args.has("quality"):
 		config += "quality=%d\n" % int(args.quality)
 	if host.boot(config.to_utf8_buffer()) != 0:
@@ -113,7 +159,25 @@ func _ready() -> void:
 	assert("render_mode cull_disabled;" in ground_shader.code)
 	ground_solid_shader.code = ground_shader.code.replace("render_mode cull_disabled;", "render_mode cull_back;")
 	water_shader = load("res://shaders/zig_water.gdshader")
+	hud_shader = load("res://shaders/zig_hud.gdshader")
+	overlay_shader = load("res://shaders/zig_world_overlay.gdshader")
+	world_overlay = MeshInstance3D.new()
+	world_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	overlay_mat = ShaderMaterial.new()
+	overlay_mat.shader = overlay_shader
+	add_child(world_overlay)
+	hud_layer = CanvasLayer.new()
+	hud_layer.layer = 10
+	hud_layer.visible = not args.has("shots") or args.has("hud")
+	add_child(hud_layer)
+	hud_node = MeshInstance2D.new()
+	hud_mat = ShaderMaterial.new()
+	hud_mat.shader = hud_shader
+	hud_node.material = hud_mat
+	hud_layer.add_child(hud_node)
+	_setup_audio()
 	noise_tex = _clouds()
+	overlay_mat.set_shader_parameter("noise_tex", noise_tex)
 	cam = Camera3D.new()
 	add_child(cam)
 	cam.current = true
@@ -133,7 +197,13 @@ func _ready() -> void:
 		Engine.max_fps = 0
 		bench_last_us = Time.get_ticks_usec()
 	get_viewport().size_changed.connect(_resized)
-	if args.has("shots"):
+	if args.has("inputdiff"):
+		Checks.run_inputdiff.call_deferred(self, String(args.inputdiff))
+	elif args.has("session_check"):
+		Checks.run_session_check.call_deferred(self, String(args.session_check))
+	elif args.has("flow_check"):
+		Checks.run_flow_check.call_deferred(self)
+	elif args.has("shots"):
 		_shots.call_deferred()
 
 
@@ -159,6 +229,18 @@ func _quit(message: String) -> void:
 	get_tree().quit(1)
 
 
+func _notification(what: int) -> void:
+	if host == null:
+		return
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_send([EV_WINDOW_CLOSE, 0, 0, 0, 0, 0, 0, 0])
+	elif what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		host.set_focused(1)
+	elif what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		host.set_focused(0)
+		_send([EV_FOCUS_LOST, 0, 0, 0, 0, 0, 0, 0])
+
+
 func _exit_tree() -> void:
 	for slot in slots.values():
 		if slot.has("inst"):
@@ -166,6 +248,10 @@ func _exit_tree() -> void:
 		if slot.has("mm"):
 			RenderingServer.free_rid(slot.mm)
 	slots.clear()
+	audio_playback = null
+	if host != null:
+		host.shutdown()
+		host = null
 
 
 func _resized() -> void:
@@ -177,7 +263,7 @@ func _resized() -> void:
 # --- Each frame ---------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if host == null or args.has("shots"):
+	if host == null or args.has("shots") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check"):
 		return
 	_step(delta)
 	if args.has("benchmark"):
@@ -211,14 +297,26 @@ func _step(delta: float) -> void:
 		_quit("The game stopped: " + host.error_text().get_string_from_utf8())
 		host = null
 		return
+	if host.should_quit() != 0:
+		get_tree().quit()
+		return
 	frames += 1
+	_render_current(delta)
+	_pump_audio()
+	_poll_host_requests()
+	_sync_mouse_mode()
+
+
+func _render_current(delta: float = 0.0) -> void:
 	_take_textures()
+	_take_atlas()
 	var c: PackedFloat32Array = host.camera()
 	_place_camera(c)
 	_take_terrain()
 	_light(c, delta)
 	_update_terrain(c)
 	_draw_models(c)
+	_draw_overlays()
 
 
 func _report_benchmark() -> void:
@@ -251,8 +349,12 @@ func _input(event: InputEvent) -> void:
 	var mods := _mods(event)
 	if event is InputEventKey:
 		var code := _sdl_key(event)
+		if event.pressed and event.ctrl_pressed and event.keycode == KEY_V and DisplayServer.get_name() != "headless":
+			host.set_clipboard(DisplayServer.clipboard_get().to_utf8_buffer())
 		if code != 0:
 			_send([EV_KEY_DOWN if event.pressed else EV_KEY_UP, code, mods, 0, 0, 0, 0, 1 if event.echo else 0])
+		if event.pressed and host.typing() != 0 and event.unicode >= 32 and not (event.ctrl_pressed or event.meta_pressed):
+			host.text_input(String.chr(event.unicode).to_utf8_buffer(), mods)
 	elif event is InputEventMouseMotion:
 		_send([EV_MOTION, 0, mods, event.position.x, event.position.y, event.relative.x, event.relative.y, 0])
 	elif event is InputEventMouseButton:
@@ -260,12 +362,67 @@ func _input(event: InputEvent) -> void:
 		if b == MOUSE_BUTTON_WHEEL_UP or b == MOUSE_BUTTON_WHEEL_DOWN:
 			if event.pressed:
 				_send([EV_WHEEL, 0, mods, 0, 1.0 if b == MOUSE_BUTTON_WHEEL_UP else -1.0, 0, 0, 0])
-		elif b <= 3:
+		elif b == MOUSE_BUTTON_WHEEL_LEFT or b == MOUSE_BUTTON_WHEEL_RIGHT:
+			if event.pressed:
+				_send([EV_WHEEL, 0, mods, -1.0 if b == MOUSE_BUTTON_WHEEL_LEFT else 1.0, 0, 0, 0, 0])
+		elif b >= 1 and b <= 3:
 			var sdl_button: int = [0, 1, 3, 2][b] # Godot right is 2, SDL right is 3
 			_send([EV_BUTTON_DOWN if event.pressed else EV_BUTTON_UP, sdl_button, mods, event.position.x, event.position.y, 0, 0, 0])
+	if host.should_quit() != 0:
+		get_tree().quit()
+		return
+	_sync_mouse_mode()
+
+
+func _sync_mouse_mode() -> void:
+	if host == null or DisplayServer.get_name() == "headless":
+		return
 	var captured: bool = host.captured() != 0
 	if captured != (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
+
+
+func click_ui(tag: String) -> bool:
+	if host == null:
+		return false
+	var pt: PackedFloat32Array = host.ui_action_center(tag.to_utf8_buffer())
+	if pt.size() < 2:
+		return false
+	var pos := Vector2(pt[0], pt[1])
+	var motion := InputEventMouseMotion.new()
+	motion.position = pos
+	motion.global_position = pos
+	get_viewport().push_input(motion)
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.position = pos
+	down.global_position = pos
+	down.pressed = true
+	get_viewport().push_input(down)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = pos
+	up.global_position = pos
+	up.pressed = false
+	get_viewport().push_input(up)
+	return true
+
+
+func press_key(key_name: String) -> void:
+	var code := OS.find_keycode_from_string(key_name)
+	if code == KEY_NONE:
+		push_warning("Unknown key name: " + key_name)
+		return
+	var down := InputEventKey.new()
+	down.keycode = code
+	down.physical_keycode = code
+	down.pressed = true
+	get_viewport().push_input(down)
+	var up := InputEventKey.new()
+	up.keycode = code
+	up.physical_keycode = code
+	up.pressed = false
+	get_viewport().push_input(up)
 
 
 func _send(values: Array) -> void:
@@ -288,6 +445,8 @@ func _mods(event: InputEvent) -> int:
 
 func _sdl_key(event: InputEventKey) -> int:
 	var k: int = event.keycode
+	if k == 0:
+		k = event.physical_keycode
 	if KEY_MAP.has(k):
 		return KEY_MAP[k]
 	if k >= KEY_A and k <= KEY_Z:
@@ -397,6 +556,23 @@ static func _lin(col: Color) -> Vector3:
 ## day, ambient sky and ground tints, fog and the painted sky. The sun's
 ## direction is Zig's, so shadows fall where the Zig world puts them.
 func _light(c: PackedFloat32Array, delta: float) -> void:
+	var at_title := c.size() > 60 and c[60] > 0.5
+	if at_title:
+		sky_dome.visible = false
+		env.fog_enabled = false
+		env.background_color = Color(10.0 / 255.0, 15.0 / 255.0, 13.0 / 255.0)
+		var studio_dir := Vector3(0.45, 0.78, 0.44).normalized()
+		sun.global_transform = Transform3D(Basis.looking_at(-studio_dir, Vector3.UP), Vector3.ZERO)
+		sun.visible = true
+		sun.light_energy = 1.0
+		sun.light_color = Color("#fff0d8")
+		RenderingServer.global_shader_parameter_set("amb_sky", _lin(Color(0.86, 0.80, 0.70)) * 0.95)
+		RenderingServer.global_shader_parameter_set("amb_ground", _lin(Color(0.62, 0.56, 0.46)) * 0.85)
+		var studio_away := -sun.global_basis.z
+		studio_away.y = 0.0
+		RenderingServer.global_shader_parameter_set("fill_dir", studio_away.normalized() if studio_away.length() > 0.01 else Vector3.FORWARD)
+		sky_key = Vector4(-1, -1, -1, -1)
+		return
 	var t := clampf(c[53], 0.0, 1.0)
 	var deep := 0.0
 	if c[53] > 1.0:
@@ -405,6 +581,8 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 	var storm := clampf(c[37], 0.0, 1.0)
 	var flash := clampf(c[43], 0.0, 1.0)
 	var indoors := c[17] <= -60.0
+	sky_dome.visible = not indoors
+	env.fog_enabled = true
 	var night := maxf(night_at(t), deep)
 	var sun_k := 1.0 - night
 	var dir := Vector3(c[28], c[29], c[30])
@@ -535,9 +713,173 @@ func _take_textures() -> void:
 		img.generate_mipmaps()
 		textures[id] = ImageTexture.create_from_image(img)
 	for id in host.released_meshes():
+		var prefix := "%d:" % id
 		for key in parts.keys():
-			if key.begins_with("%d:" % id):
+			if key.begins_with(prefix):
 				parts.erase(key)
+		for key in slots.keys():
+			if key.begins_with(prefix):
+				var slot: Dictionary = slots[key]
+				if slot.has("inst"):
+					RenderingServer.free_rid(slot.inst)
+				if slot.has("mm"):
+					RenderingServer.free_rid(slot.mm)
+				slots.erase(key)
+
+
+func _take_atlas() -> void:
+	var info: PackedInt32Array = host.atlas_info()
+	if info.size() < 8:
+		return
+	if info[0] != atlas_serial and info[1] > 0 and info[2] > 0:
+		var apx: PackedByteArray = host.atlas_pixels()
+		if apx.size() == info[1] * info[2] * 4:
+			atlas_serial = info[0]
+			atlas_img = Image.create_from_data(info[1], info[2], false, Image.FORMAT_RGBA8, apx)
+			if minimap_img != null and info[5] > 0 and info[4] >= 0 and info[4] + info[5] <= info[2] and info[5] <= info[1]:
+				atlas_img.blit_rect(minimap_img, Rect2i(0, 0, minimap_img.get_width(), minimap_img.get_height()), Vector2i(0, info[4]))
+			atlas_img.generate_mipmaps()
+			if atlas_tex == null:
+				atlas_tex = ImageTexture.create_from_image(atlas_img)
+			else:
+				atlas_tex.set_image(atlas_img)
+			hud_mat.set_shader_parameter("atlas_tex", atlas_tex)
+	if info[3] != minimap_serial and info[5] > 0 and atlas_img != null:
+		var mpx: PackedByteArray = host.minimap_pixels()
+		if mpx.size() == info[5] * info[5] * 4 and info[4] >= 0 and info[4] + info[5] <= atlas_img.get_height() and info[5] <= atlas_img.get_width():
+			minimap_serial = info[3]
+			minimap_img = Image.create_from_data(info[5], info[5], false, Image.FORMAT_RGBA8, mpx)
+			if atlas_img.has_mipmaps():
+				atlas_img.clear_mipmaps()
+			atlas_img.blit_rect(minimap_img, Rect2i(0, 0, info[5], info[5]), Vector2i(0, info[4]))
+			atlas_img.generate_mipmaps()
+			if atlas_tex == null:
+				atlas_tex = ImageTexture.create_from_image(atlas_img)
+				hud_mat.set_shader_parameter("atlas_tex", atlas_tex)
+			elif atlas_tex.get_width() == atlas_img.get_width() and atlas_tex.get_height() == atlas_img.get_height():
+				atlas_tex.update(atlas_img)
+			else:
+				atlas_tex.set_image(atlas_img)
+	if info[6] != pasture_serial and info[7] > 0:
+		var ppx: PackedByteArray = host.pasture_pixels()
+		if ppx.size() == info[7] * info[7] * 2:
+			pasture_serial = info[6]
+			var p_img := Image.create_from_data(info[7], info[7], false, Image.FORMAT_RG8, ppx)
+			if pasture_tex == null:
+				pasture_tex = ImageTexture.create_from_image(p_img)
+			elif pasture_tex.get_width() == info[7] and pasture_tex.get_height() == info[7]:
+				pasture_tex.update(p_img)
+			else:
+				pasture_tex.set_image(p_img)
+			RenderingServer.global_shader_parameter_set("graze_tex", pasture_tex)
+
+
+func _draw_overlays() -> void:
+	var counts: PackedInt32Array = host.overlay_counts()
+	if counts.size() < 2:
+		return
+	var hud_start := counts[0]
+	var total := counts[1]
+	if hud_start > 0:
+		var wv: PackedVector3Array = host.world_overlay_vec3(0)
+		var wn: PackedVector3Array = host.world_overlay_vec3(1)
+		var wc: PackedFloat32Array = host.world_overlay_colors()
+		if wv.size() > 0 and wn.size() == wv.size() and wc.size() == wv.size() * 4:
+			var wm := ArrayMesh.new()
+			var warr := []
+			warr.resize(Mesh.ARRAY_MAX)
+			warr[Mesh.ARRAY_VERTEX] = wv
+			warr[Mesh.ARRAY_NORMAL] = wn
+			warr[Mesh.ARRAY_CUSTOM0] = wc
+			var flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+			wm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, warr, [], {}, flags)
+			wm.surface_set_material(0, overlay_mat)
+			world_overlay.mesh = wm
+			world_overlay.visible = true
+		else:
+			world_overlay.mesh = null
+			world_overlay.visible = false
+	else:
+		world_overlay.mesh = null
+		world_overlay.visible = false
+	if total > hud_start:
+		var vp_size := get_viewport().get_visible_rect().size
+		var hv: PackedVector2Array = host.hud_vertices(vp_size.x, vp_size.y)
+		var hu: PackedVector2Array = host.hud_uvs()
+		var hc: PackedColorArray = host.hud_colors()
+		if hv.size() > 0 and hu.size() == hv.size() and hc.size() == hv.size():
+			var hm := ArrayMesh.new()
+			var harr := []
+			harr.resize(Mesh.ARRAY_MAX)
+			harr[Mesh.ARRAY_VERTEX] = hv
+			harr[Mesh.ARRAY_TEX_UV] = hu
+			harr[Mesh.ARRAY_COLOR] = hc
+			hm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, harr)
+			hud_node.mesh = hm
+			hud_node.visible = true
+		else:
+			hud_node.mesh = null
+			hud_node.visible = false
+	else:
+		hud_node.mesh = null
+		hud_node.visible = false
+
+
+func _setup_audio() -> void:
+	if DisplayServer.get_name() == "headless" or args.has("mute"):
+		return
+	var stream := AudioStreamGenerator.new()
+	stream.mix_rate = 44100.0
+	stream.buffer_length = 0.1
+	audio_player = AudioStreamPlayer.new()
+	audio_player.stream = stream
+	audio_player.autoplay = true
+	add_child(audio_player)
+	audio_player.play()
+	audio_playback = audio_player.get_stream_playback()
+
+
+func _pump_audio() -> void:
+	if audio_player == null or host == null:
+		return
+	if audio_playback == null:
+		audio_playback = audio_player.get_stream_playback()
+	if audio_playback == null:
+		return
+	var avail := mini(audio_playback.get_frames_available(), 4096)
+	if avail > 0:
+		var pcm: PackedVector2Array = host.audio(avail)
+		if pcm.size() > 0:
+			audio_playback.push_buffer(pcm)
+
+
+func _poll_host_requests() -> void:
+	if host == null:
+		return
+	var headless := DisplayServer.get_name() == "headless"
+	var clip: PackedByteArray = host.take_clipboard()
+	if clip.size() > 0 and not headless:
+		DisplayServer.clipboard_set(clip.get_string_from_utf8())
+	var url: PackedByteArray = host.take_open_url()
+	if url.size() > 0 and not headless:
+		OS.shell_open(url.get_string_from_utf8())
+	if host.take_choose_file() != 0 and not headless:
+		_open_file_dialog()
+
+
+func _open_file_dialog() -> void:
+	if file_dialog != null:
+		file_dialog.popup_centered_ratio(0.6)
+		return
+	file_dialog = FileDialog.new()
+	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	file_dialog.add_filter("*.save ; Dinosaur Park Save")
+	file_dialog.file_selected.connect(func(path: String) -> void:
+		if host != null:
+			host.drop_file(path.to_utf8_buffer()))
+	add_child(file_dialog)
+	file_dialog.popup_centered_ratio(0.6)
 
 
 func _part(mesh: int, first: int, count: int) -> ArrayMesh:
@@ -599,6 +941,12 @@ func _upload_float_image(tex: ImageTexture, width: int, bytes: PackedByteArray, 
 
 
 func _draw_models(c: PackedFloat32Array) -> void:
+	if c[58] < 0.5:
+		for key in slots:
+			if slots[key].get("shown", false):
+				RenderingServer.instance_set_visible(slots[key].inst, false)
+				slots[key].shown = false
+		return
 	var d: PackedInt32Array = host.draws()
 	var inst: PackedFloat32Array = host.instances()
 	inst_size = _upload_float_image(inst_tex, 2048, host.instance_data(), inst_size)
@@ -716,6 +1064,16 @@ func _take_terrain() -> void:
 func _update_terrain(c: PackedFloat32Array) -> void:
 	if ground_mat == null:
 		return
+	var graze_scale := c[61] if c.size() > 61 else 0.0
+	RenderingServer.global_shader_parameter_set("graze_world", (1.0 / graze_scale) if graze_scale > 0.0 else 0.0)
+	if c.size() > 60 and c[60] > 0.5:
+		# Keep terrain visible so the title studio floor (color.a == -7.0) draws.
+		terrain.visible = true
+		cover_mesh.visible = false
+		water_mesh.visible = false
+		return
+	terrain.visible = true
+	water_mesh.visible = true
 	var detail := 0.0 if int(c[59]) == 0 else 1.0
 	if detail != last_surface_detail:
 		last_surface_detail = detail

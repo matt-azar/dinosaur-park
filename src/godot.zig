@@ -1,8 +1,8 @@
-//! The Zig game as a Godot GDExtension (0.5.0 trial, docs/handoffs/godot-trial.md).
+//! The Zig game as a Godot GDExtension (0.5.0, docs/handoffs/godot-host.md).
 //! One `ParkHost` object is one game. It runs the simulation, interface and
 //! presentation exactly as the SDL viewer and the browser do, and records
-//! what to draw (src/godot/gpu.zig). godot/host.gd reads the record and
-//! draws it with Godot in 0.3.1's look.
+//! what to draw (src/godot/gpu.zig). godot/scripts/host.gd reads the record
+//! and draws it with Godot in 0.3.1's look.
 //!
 //! The binding (src/godot/gdext.zig, gde.zig) is 0.3.1's, from
 //! `shipping/godot` native/src. Methods take and return numbers and packed
@@ -13,10 +13,14 @@ const sdl = @import("sdl");
 const park = @import("park");
 const Scene = @import("view.zig").Scene;
 const Session = @import("presentation/platform/session.zig").Session;
+const sim = @import("game/simulation/simulation.zig");
+const format = @import("saves/format.zig");
 const title = @import("ui/management/title.zig");
 const files = @import("ui/management/filing.zig");
 const models = @import("presentation/models.zig");
 const gpu = @import("godot/gpu.zig");
+const inputdiff = @import("godot/inputdiff.zig");
+const web_audio = @import("web/audio.zig");
 const types = @import("core/assets/model_data.zig");
 
 /// Read by src/presentation/rendering/host.zig and src/web/sdl.zig.
@@ -26,26 +30,58 @@ pub const sdl_host = struct {
         return @as(f64, @floatFromInt(std.Io.Clock.awake.now(io()).toNanoseconds())) / 1e6;
     }
     pub fn focused() bool {
-        return true;
+        return window_focused;
     }
     pub fn capture(value: bool) void {
         pointer_captured = value;
     }
-    pub fn copy(_: [*]const u8, _: usize) bool {
-        return false;
+    pub fn copy(ptr: [*]const u8, len: usize) bool {
+        if (suppress_copy) return true;
+        const n = @min(len, pending_clipboard.len);
+        if (n > 0) @memcpy(pending_clipboard[0..n], ptr[0..n]);
+        pending_clipboard_len = n;
+        has_pending_clipboard = true;
+        return n == len;
     }
-    pub fn chooseFile() void {}
+    pub fn chooseFile() void {
+        pending_choose_file = true;
+    }
     pub fn releaseMesh(value: *sdl.SDL_GPUBuffer) void {
         gpu.releaseMesh(value);
     }
 };
 
 const alloc = std.heap.smp_allocator;
+const exit_warning = "Save failed. Choose again to leave unsaved.";
+
 var pointer_captured = false;
+var window_focused = true;
+var suppress_copy = false;
+var pending_clipboard: [4096]u8 = undefined;
+var pending_clipboard_len: usize = 0;
+var has_pending_clipboard = false;
+var pending_choose_file = false;
+var pending_open_url: [2048]u8 = undefined;
+var pending_open_url_len: usize = 0;
+var has_pending_open_url = false;
+var local_utc_offset: i32 = 0;
+
 var scene: Scene = undefined;
 var session: Session = undefined;
 var renderer: gpu.Renderer = .{};
 var booted = false;
+var quitting = false;
+var loading_pending = false;
+var boot_threads: usize = 1;
+var boot_immediate: u8 = 0;
+var save_buf: [1024]u8 = undefined;
+var save_len: usize = 0;
+var showcase_buf: [1024]u8 = undefined;
+var starter_buf: [1024]u8 = undefined;
+
+var fps_sample_ns: i128 = 0;
+var fps_frames: u32 = 0;
+
 var failure: [128]u8 = undefined;
 var failure_len: usize = 0;
 var root_path: [1024:0]u8 = @splat(0);
@@ -61,16 +97,32 @@ fn fail(err: anyerror) i64 {
     return 1;
 }
 
+fn copyBuf(dst: []u8, src: []const u8) ![]const u8 {
+    if (src.len > dst.len) return error.NameTooLong;
+    @memcpy(dst[0..src.len], src);
+    return dst[0..src.len];
+}
+
+fn resetFps() void {
+    fps_sample_ns = 0;
+    fps_frames = 0;
+}
+
 /// `key=value` lines from host.gd.
 const Config = struct {
     root: []const u8 = ".",
     profile: []const u8 = "godot-profile",
     save: []const u8 = "",
+    showcase: []const u8 = "",
+    starter: []const u8 = "",
     models: []const u8 = "",
     width: u32 = 1280,
     height: u32 = 720,
     quality: ?u8 = null,
     threads: usize = 1,
+    mute: u8 = 0,
+    immediate: u8 = 0,
+    utc_offset: i32 = 0,
 
     fn parse(text: []const u8) !Config {
         var c: Config = .{};
@@ -82,11 +134,16 @@ const Config = struct {
             if (std.mem.eql(u8, key, "root")) c.root = value;
             if (std.mem.eql(u8, key, "profile")) c.profile = value;
             if (std.mem.eql(u8, key, "save")) c.save = value;
+            if (std.mem.eql(u8, key, "showcase")) c.showcase = value;
+            if (std.mem.eql(u8, key, "starter")) c.starter = value;
             if (std.mem.eql(u8, key, "models")) c.models = value;
             if (std.mem.eql(u8, key, "width")) c.width = try std.fmt.parseInt(u32, value, 10);
             if (std.mem.eql(u8, key, "height")) c.height = try std.fmt.parseInt(u32, value, 10);
             if (std.mem.eql(u8, key, "quality")) c.quality = try std.fmt.parseInt(u8, value, 10);
             if (std.mem.eql(u8, key, "threads")) c.threads = try std.fmt.parseInt(usize, value, 10);
+            if (std.mem.eql(u8, key, "mute")) c.mute = try std.fmt.parseInt(u8, value, 10);
+            if (std.mem.eql(u8, key, "immediate")) c.immediate = try std.fmt.parseInt(u8, value, 10);
+            if (std.mem.eql(u8, key, "utc_offset")) c.utc_offset = try std.fmt.parseInt(i32, value, 10);
         }
         return c;
     }
@@ -94,12 +151,29 @@ const Config = struct {
 
 fn boot(text: []const u8) !void {
     const c = try Config.parse(text);
-    if (c.save.len == 0) return error.NoSaveGiven;
     if (c.root.len >= root_path.len) return error.NameTooLong;
     @memcpy(root_path[0..c.root.len], c.root);
     root_path[c.root.len] = 0;
     // Assets, speech and the model pack are read relative to the repository.
     if (std.c.chdir(&root_path) != 0) return error.RootUnavailable;
+
+    local_utc_offset = c.utc_offset;
+    boot_threads = @max(1, c.threads);
+    boot_immediate = c.immediate;
+    quitting = false;
+    loading_pending = false;
+    window_focused = true;
+    pointer_captured = false;
+    has_pending_clipboard = false;
+    pending_clipboard_len = 0;
+    pending_choose_file = false;
+    has_pending_open_url = false;
+    pending_open_url_len = 0;
+    resetFps();
+
+    const save_slice = try copyBuf(&save_buf, c.save);
+    save_len = save_slice.len;
+
     const io_ = io();
     var staff = try std.Io.Dir.cwd().openDir(io_, "assets/staff", .{});
     defer staff.close(io_);
@@ -114,35 +188,225 @@ fn boot(text: []const u8) !void {
         .window = &sdl.window,
         .io = io_,
         .profile = profile,
-        .width = c.width,
-        .height = c.height,
+        .width = @max(1, c.width),
+        .height = @max(1, c.height),
         .mesh = @import("presentation/rendering/mesh.zig").Mesh.init(alloc),
         .orbit = .{ .target = @splat(0), .distance = 12, .extent = 32 },
         .renderer = &renderer,
     };
-    sdl.window.width = @intCast(c.width);
-    sdl.window.height = @intCast(c.height);
+    sdl.window = .{ .width = @intCast(scene.width), .height = @intCast(scene.height) };
     scene.ui.at_title = true;
+    if (c.showcase.len > 0) scene.lobby.showcase = try copyBuf(&showcase_buf, c.showcase);
+    if (c.starter.len > 0) scene.lobby.starter = try copyBuf(&starter_buf, c.starter);
     scene.ui.settings = @import("ui/management/preferences.zig").Preferences.load(io_, profile) catch .{};
     if (c.quality) |q| scene.ui.settings.preset(q);
+    scene.records_active = true;
+    scene.ui.awards = @import("game/progression/achievements.zig").State.load(alloc, io_, profile) catch |err| blk: {
+        scene.records_active = false;
+        std.log.warn("Profile records are unreadable ({s}). Preserving the original file.", .{@errorName(err)});
+        scene.ui.message("Achievement file unavailable. Records are read only.");
+        break :blk .{};
+    };
+    if (c.mute == 1) scene.audio.initText(alloc, io_, "assets") else scene.audio.init(alloc, io_, "assets");
     try gpu.uploadAtlas();
     try title.stage(&renderer, &scene.mesh);
     if (c.models.len > 0) scene.models = try models.Library.open(alloc, io_, c.models, &renderer);
-    scene.lobby.pending = .{ .path = c.save };
-    var init: std.process.Init = undefined;
-    init.io = io_;
-    init.gpa = alloc;
-    try scene.enter(init, .{ .file = c.save, .threads = c.threads });
+
+    if (save_len == 0) {
+        try scene.lobby.refresh(.{ .dir = profile, .alloc = alloc, .io = io_ });
+        var seed: u64 = undefined;
+        io_.random(std.mem.asBytes(&seed));
+        for (0..@as(usize, @intCast(seed % models.Exhibit.count))) |_| scene.lobby.exhibit.cycle(true);
+        scene.lobby.clock.reset(sdl.SDL_GetTicksNS(), seed);
+        try scene.lobby.draw(&scene, 0);
+    } else if (boot_immediate == 1) {
+        scene.lobby.pending = .{ .path = save_buf[0..save_len] };
+        var init: std.process.Init = undefined;
+        init.io = io_;
+        init.gpa = alloc;
+        try scene.enter(init, .{ .file = save_buf[0..save_len], .threads = boot_threads });
+        save_len = 0;
+    } else {
+        scene.lobby.pending = .{ .path = save_buf[0..save_len] };
+        var seed: u64 = undefined;
+        io_.random(std.mem.asBytes(&seed));
+        scene.lobby.clock.reset(sdl.SDL_GetTicksNS(), seed);
+        loading_pending = true;
+        try title.loading(&scene, 0.08, "Opening the park");
+    }
     booted = true;
 }
 
+fn enterPending() !void {
+    const file = save_buf[0..save_len];
+    var init: std.process.Init = undefined;
+    init.io = io();
+    init.gpa = alloc;
+    scene.enter(init, .{ .file = file, .threads = boot_threads }) catch |err| {
+        save_len = 0;
+        if (!scene.ui.at_title) return err;
+        files.report(&scene, err);
+        try title.stage(&renderer, &scene.mesh);
+        resetFps();
+        return;
+    };
+    save_len = 0;
+    resetFps();
+}
+
+fn saveOnExit() bool {
+    files.save(&scene, .exit, null, "") catch |err| {
+        if (scene.failed_exit == scene.returning and scene.ui.remaining > 0 and
+            std.mem.eql(u8, scene.ui.notice[0..scene.ui.notice_len], exit_warning)) return true;
+        scene.failed_exit = scene.returning;
+        scene.returning = false;
+        files.report(&scene, err);
+        scene.ui.message(exit_warning);
+        scene.ui.menu = .game;
+        scene.overlay = true;
+        return false;
+    };
+    return true;
+}
+
 fn step(seconds: f64) !void {
+    if (quitting) return;
     if (!try scene.fitWindow(&sdl.window)) return;
     const dt: f32 = @floatCast(@min(0.1, @max(0, seconds)));
     const elapsed: u64 = @intFromFloat(@min(0.25, @max(0, seconds)) * 1e9);
-    _ = try scene.events(&sdl.window, dt);
-    _ = try scene.advance(dt, elapsed, .interactive, 0);
+
+    if (loading_pending) {
+        loading_pending = false;
+        try enterPending();
+        return;
+    }
+
+    const keep_going = try scene.events(&sdl.window, dt);
+    if (!keep_going) {
+        if (scene.active and !scene.ui.at_title) {
+            if (!saveOnExit()) return;
+            const was_returning = scene.returning;
+            try scene.leave();
+            resetFps();
+            if (!was_returning) quitting = true;
+        } else {
+            quitting = true;
+        }
+        return;
+    }
+
+    if (scene.lobby.pending != null) {
+        if (boot_immediate == 0) {
+            loading_pending = true;
+            try title.loading(&scene, 0.25, "Opening the park");
+            return;
+        }
+        try enterPending();
+    }
+
+    if (scene.ui.at_title) {
+        scene.audio.frame(scene.ui.settings.audio, null, scene.orbit);
+        try scene.lobby.draw(&scene, dt);
+        return;
+    }
+
+    if (try scene.advance(dt, elapsed, .interactive, 0)) resetFps();
+    const now = std.Io.Clock.awake.now(io()).toNanoseconds();
+    if (fps_sample_ns == 0) fps_sample_ns = now;
+    if (now - fps_sample_ns >= 500_000_000) {
+        scene.ui.submissions = renderer.stats;
+        const span_ns = now - fps_sample_ns;
+        scene.ui.fps = @intCast(@as(u128, fps_frames) * 1_000_000_000 / @as(u128, @intCast(span_ns)));
+        fps_frames = 0;
+        fps_sample_ns = now;
+    }
+    fps_frames += 1;
     try scene.draw(true);
+}
+
+fn deinitModels(lib: *models.Library) void {
+    const a = lib.a;
+    const b = &lib.batch;
+    for (b.groups.items) |g| {
+        if (g.vertices.gpu) |buf| gpu.releaseMesh(buf);
+        a.free(g.surfaces);
+        for (&g.ranges) |*range| range.placements.deinit(a);
+        g.offscreen.deinit(a);
+        a.destroy(g);
+    }
+    b.groups.deinit(a);
+    b.terrain.deinit();
+    b.textures.deinit(a);
+    b.visible.deinit(a);
+    b.bones.deinit(a);
+    lib.stock.deinit(a);
+    var animals = lib.herd.valueIterator();
+    while (animals.next()) |animal| {
+        if (animal.far.skin.len > 0) a.free(animal.far.skin);
+        animal.far = .{};
+    }
+    lib.herd.deinit(a);
+    lib.crowd.deinit(a);
+    lib.cabins.deinit(a);
+    lib.axles.deinit(a);
+    lib.bridges.shapes.deinit(a);
+    lib.fixed.deinit(a);
+    lib.sliding.deinit(a);
+    lib.cache.deinit(a);
+    lib.textures.deinit(a);
+    lib.arena.deinit();
+    if (lib.interiors) |*store| store.deinit();
+    if (lib.wildlife) |*store| store.deinit();
+    if (lib.outpost) |*store| store.deinit();
+    if (lib.camp_pack) |*store| store.deinit();
+    if (lib.scenery_levels) |*store| store.deinit();
+    lib.store.deinit();
+    a.destroy(lib);
+}
+
+fn shutdownHost() void {
+    inputdiff.end();
+    if (!booted) {
+        Part.deinit();
+        renderer.deinit();
+        gpu.releaseForShutdown();
+        return;
+    }
+    // Mirror Scene.pinballRecord(false) (private in src/view.zig).
+    if (scene.ui.pinball.high > scene.ui.pinball.saved) {
+        if (scene.profile) |dir| {
+            @import("ui/office/pinball_scores.zig").sync(&scene.ui.pinball, scene.io, dir) catch {
+                scene.ui.pinball.save_failed = true;
+            };
+        }
+    }
+    scene.audio.deinit();
+    files.close(&scene);
+    scene.lobby.deinit(alloc);
+    if (scene.active) {
+        session.deinit();
+        scene.active = false;
+    }
+    scene.mesh.deinit();
+    scene.ui.map.deinit();
+    park.world.shutdown();
+    if (scene.models) |lib| {
+        renderer.models = null;
+        deinitModels(lib);
+        scene.models = null;
+    }
+    if (scene.profile) |dir| {
+        dir.close(io());
+        scene.profile = null;
+    }
+    Part.deinit();
+    renderer.deinit();
+    gpu.releaseForShutdown();
+    booted = false;
+    quitting = false;
+    loading_pending = false;
+    save_len = 0;
+    resetFps();
 }
 
 /// The trading-day fraction the scene lit this frame with (0.3.1's
@@ -155,6 +419,110 @@ fn dayPhase() f32 {
     const time = scene.world.time;
     const t = time.tick % (if (scene.world.isReserve()) reserve.dayTicks(scene.world) else day);
     return @floatCast((@as(f64, @floatFromInt(t)) + time.alpha()) / @as(f64, @floatFromInt(day)));
+}
+
+const digest_fields = [_][]const u8{
+    "buildings", "finance", "visits", "operations", "research", "progress", "advisers", "owner", "story", "survival", "scenario", "park_log", "gates",
+};
+comptime {
+    if (digest_fields.len != format.optional_fields.len) @compileError("incomplete digest");
+    for (format.optional_fields) |name| {
+        var count: usize = 0;
+        for (digest_fields) |field| count += @intFromBool(std.mem.eql(u8, field, name));
+        if (count != 1) @compileError("expected one digest field for " ++ name);
+    }
+}
+
+fn digestBytes(bytes: []const u8) ![32]u8 {
+    const snapshot = try format.Capture.parse(bytes);
+    var hash = std.crypto.hash.sha2.Sha256.init(.{});
+    hash.update(bytes[0..32]);
+    for ([_][]const u8{ snapshot.map, snapshot.scenery, snapshot.entities, snapshot.guests, snapshot.dinos }) |section| {
+        var size: [4]u8 = undefined;
+        std.mem.writeInt(u32, &size, @intCast(section.len), .little);
+        hash.update(&size);
+        hash.update(section);
+    }
+    hash.update(snapshot.commands);
+    hash.update(snapshot.catalog);
+    inline for (digest_fields) |field| hash.update(@field(snapshot, field));
+    var out: [32]u8 = undefined;
+    hash.final(&out);
+    return out;
+}
+
+fn runCheckStep() !void {
+    if (!scene.active) return error.NoActivePark;
+    const initial = try scene.world.digest(alloc);
+    scene.overlay = false;
+    try scene.draw(false);
+    try scene.draw(true);
+    const after = try scene.world.digest(alloc);
+    if (!std.mem.eql(u8, &initial, &after)) return error.DrawingChangedSimulation;
+    _ = try scene.keyboard(sdl.SDLK_H);
+    try scene.draw(true);
+    _ = try scene.keyboard(sdl.SDLK_H);
+    _ = try scene.keyboard(sdl.SDLK_1);
+    const tick = scene.world.time.tick;
+    const phase = scene.world.time.phase;
+    for (0..60) |i| try scene.world.frame(sim.frameDuration(i, 60));
+    if (scene.world.time.tick != tick + 15 or scene.world.time.phase != phase) return error.ClockMismatch;
+    try scene.draw(true);
+    _ = try scene.keyboard(sdl.SDLK_TAB);
+    _ = try scene.keyboard(sdl.SDLK_H);
+    try scene.draw(true);
+    _ = try scene.keyboard(sdl.SDLK_M);
+    try scene.draw(true);
+}
+
+fn runWindowTestStep() !void {
+    if (!scene.active) return error.NoActivePark;
+    for (0..6) |i| {
+        const dt: f32 = 1.0 / 30.0;
+        const elapsed = sim.frameDuration(i, 30);
+        _ = try scene.events(&sdl.window, dt);
+        _ = try scene.advance(dt, elapsed, .window_test, i);
+        _ = try scene.fitWindow(&sdl.window);
+        try scene.draw(true);
+        switch (i + 1) {
+            1 => {
+                sdl.window.width = 736;
+                sdl.window.height = 464;
+            },
+            2 => _ = try scene.keyboard(sdl.SDLK_TAB),
+            3 => _ = try scene.keyboard(sdl.SDLK_PERIOD),
+            4 => _ = try scene.keyboard(sdl.SDLK_4),
+            5 => _ = try scene.keyboard(sdl.SDLK_M),
+            6 => {},
+            else => unreachable,
+        }
+    }
+    if (scene.world.time.speed != 4 or scene.world.time.paused) return error.WindowCheckFailed;
+}
+
+fn matchesAction(action: @import("ui/hud/hud.zig").Action, tag: []const u8) bool {
+    const eq = std.mem.eql;
+    if (eq(u8, tag, "new")) return action == .title and action.title == .new;
+    if (eq(u8, tag, "continue")) return action == .title and action.title == .resume_park;
+    if (eq(u8, tag, "showcase")) return action == .title and action.title == .showcase;
+    if (eq(u8, tag, "starter")) return action == .title and action.title == .starter;
+    if (eq(u8, tag, "quit")) return action == .quit;
+    if (eq(u8, tag, "settings")) return action == .title and action.title == .settings;
+    if (eq(u8, tag, "credits")) return action == .title and action.title == .credits;
+    if (eq(u8, tag, "close")) return action == .close;
+    if (eq(u8, tag, "island_sizes")) return action == .island and action.island == .sizes;
+    if (eq(u8, tag, "island_size_128")) return action == .island and action.island == .size and action.island.size == 128;
+    if (eq(u8, tag, "island_edit")) return action == .island and action.island == .edit;
+    if (eq(u8, tag, "island_start")) return action == .island and action.island == .start;
+    if (eq(u8, tag, "welcome_park")) return action == .welcome and action.welcome == .park;
+    if (eq(u8, tag, "welcome_stock")) return action == .welcome and action.welcome == .stock;
+    if (eq(u8, tag, "menu")) return action == .menu;
+    if (eq(u8, tag, "confirm_quit")) return action == .menu_action and action.menu_action == .confirm_quit;
+    if (eq(u8, tag, "to_title")) return action == .to_title;
+    if (eq(u8, tag, "quicksave")) return action == .quicksave;
+    if (eq(u8, tag, "finances")) return action == .key and action.key == sdl.SDLK_F;
+    if (eq(u8, tag, "dinosaurs")) return action == .dinosaurs;
+    return false;
 }
 
 fn floats(n: usize) gd.PackedFloat32Array {
@@ -186,6 +554,16 @@ const Part = struct {
     var list: std.ArrayList(types.Vertex) = .empty;
     var indices: std.ArrayList(i32) = .empty;
     var remap: std.AutoHashMapUnmanaged(u32, i32) = .empty;
+
+    fn deinit() void {
+        list.deinit(alloc);
+        indices.deinit(alloc);
+        remap.deinit(alloc);
+        list = .empty;
+        indices = .empty;
+        remap = .empty;
+        key = .{ 0, 0, 0 };
+    }
 
     fn build(mesh: i64, first: i64, count: i64) ![]const types.Vertex {
         const k: [3]u32 = .{ @intCast(mesh), @intCast(first), @intCast(count) };
@@ -236,6 +614,18 @@ fn terrainSlice(first: i64, count: i64) []const @import("presentation/rendering/
     return all[a..b];
 }
 
+fn worldOverlaySlice() []const @import("presentation/rendering/types.zig").Vertex {
+    const all = gpu.frame.overlay.items;
+    const end = @min(@as(usize, gpu.frame.hud_start), all.len);
+    return all[0..end];
+}
+
+fn hudOverlaySlice() []const @import("presentation/rendering/types.zig").Vertex {
+    const all = gpu.frame.overlay.items;
+    const start = @min(@as(usize, gpu.frame.hud_start), all.len);
+    return all[start..];
+}
+
 const ParkHost = struct {
     pub const VERSION: i64 = 1;
     unused: u8 = 0,
@@ -243,7 +633,7 @@ const ParkHost = struct {
     pub fn init(_: *ParkHost) void {}
     pub fn deinit(_: *ParkHost) void {}
 
-    /// 0 when the park is open. Otherwise `error_text()` names the failure.
+    /// 0 when the park or title is open. Otherwise `error_text()` names the failure.
     pub fn boot_(_: *ParkHost, config: *const gd.PackedByteArray) i64 {
         if (booted) return 0;
         boot(config.items()) catch |err| return fail(err);
@@ -258,6 +648,15 @@ const ParkHost = struct {
         step(seconds) catch |err| return fail(err);
         return 0;
     }
+    pub fn shutdown(_: *ParkHost) void {
+        shutdownHost();
+    }
+    pub fn shouldQuit(_: *ParkHost) i64 {
+        return @intFromBool(quitting);
+    }
+    pub fn atTitle(_: *ParkHost) i64 {
+        return @intFromBool(booted and scene.ui.at_title);
+    }
     pub fn resize(_: *ParkHost, width: i64, height: i64) void {
         sdl.window.width = @intCast(@max(1, width));
         sdl.window.height = @intCast(@max(1, height));
@@ -271,6 +670,55 @@ const ParkHost = struct {
     }
     pub fn captured(_: *ParkHost) i64 {
         return @intFromBool(pointer_captured);
+    }
+    pub fn typing(_: *ParkHost) i64 {
+        return @intFromBool(sdl.window.typing);
+    }
+    pub fn multiline(_: *ParkHost) i64 {
+        if (!booted) return 0;
+        return @intFromBool(scene.ui.at_title and scene.lobby.page == .challenge and scene.ui.challenge.typing() and scene.ui.challenge.form.tab == .data);
+    }
+    pub fn textInput(_: *ParkHost, utf8: *const gd.PackedByteArray) void {
+        sdl.event(sdl.SDL_EVENT_TEXT_INPUT, 0, 0, 0, 0, 0, 0, false, utf8.items());
+    }
+    pub fn dropFile(_: *ParkHost, path: *const gd.PackedByteArray) void {
+        sdl.event(sdl.SDL_EVENT_DROP_FILE, 0, 0, 0, 0, 0, 0, false, path.items());
+    }
+    pub fn setFocused(_: *ParkHost, value: i64) void {
+        const now = value != 0;
+        if (window_focused and !now) {
+            sdl.event(sdl.SDL_EVENT_WINDOW_FOCUS_LOST, 0, 0, 0, 0, 0, 0, false, "");
+        }
+        window_focused = now;
+    }
+    pub fn setClipboard(_: *ParkHost, utf8: *const gd.PackedByteArray) void {
+        var buf: [4096:0]u8 = @splat(0);
+        const s = utf8.items();
+        const n = @min(s.len, buf.len);
+        if (n > 0) @memcpy(buf[0..n], s[0..n]);
+        buf[n] = 0;
+        suppress_copy = true;
+        defer suppress_copy = false;
+        _ = sdl.SDL_SetClipboardText(&buf);
+    }
+    pub fn takeClipboard(_: *ParkHost) gd.PackedByteArray {
+        if (!has_pending_clipboard) return bytesOf(&.{});
+        has_pending_clipboard = false;
+        const n = pending_clipboard_len;
+        pending_clipboard_len = 0;
+        return bytesOf(pending_clipboard[0..n]);
+    }
+    pub fn takeChooseFile(_: *ParkHost) i64 {
+        if (!pending_choose_file) return 0;
+        pending_choose_file = false;
+        return 1;
+    }
+    pub fn takeOpenUrl(_: *ParkHost) gd.PackedByteArray {
+        if (!has_pending_open_url) return bytesOf(&.{});
+        has_pending_open_url = false;
+        const n = pending_open_url_len;
+        pending_open_url_len = 0;
+        return bytesOf(pending_open_url[0..n]);
     }
     /// A fixed camera and light for comparison pictures (the viewer's
     /// --shot): x, y, z, distance, yaw, pitch, fov, light time. Empty clears.
@@ -414,13 +862,117 @@ const ParkHost = struct {
     pub fn landPaint(_: *ParkHost) gd.PackedByteArray {
         return bytesOf(if (gpu.frame.land_paint) |p| p.pixels else &.{});
     }
+    /// [atlas_serial, atlas_width, atlas_height, minimap_serial, minimap_y, minimap_side, pasture_serial, pasture_side]
+    pub fn atlasInfo(_: *ParkHost) gd.PackedInt32Array {
+        const f = &gpu.frame;
+        var out = ints(8);
+        out.itemsMut()[0..8].* = .{
+            @intCast(f.atlas_serial),
+            @intCast(f.atlas_width),
+            @intCast(f.atlas_height),
+            @intCast(f.minimap_serial),
+            @intCast(f.minimap_y),
+            if (f.minimap) |m| @intCast(m.width) else 0,
+            @intCast(f.pasture_serial),
+            if (f.pasture) |p| @intCast(p.width) else 0,
+        };
+        return out;
+    }
+    pub fn atlasPixels(_: *ParkHost) gd.PackedByteArray {
+        return bytesOf(gpu.frame.atlas_pixels);
+    }
+    pub fn minimapPixels(_: *ParkHost) gd.PackedByteArray {
+        return bytesOf(if (gpu.frame.minimap) |m| m.pixels else &.{});
+    }
+    pub fn pasturePixels(_: *ParkHost) gd.PackedByteArray {
+        return bytesOf(if (gpu.frame.pasture) |p| p.pixels else &.{});
+    }
+    /// [hud_start, total_overlay_vertices]
+    pub fn overlayCounts(_: *ParkHost) gd.PackedInt32Array {
+        const total = gpu.frame.overlay.items.len;
+        const hud_start = @min(@as(usize, gpu.frame.hud_start), total);
+        var out = ints(2);
+        out.itemsMut()[0..2].* = .{ @intCast(hud_start), @intCast(total) };
+        return out;
+    }
+    pub fn worldOverlayVec3(_: *ParkHost, what: i64) gd.PackedVector3Array {
+        const vs = worldOverlaySlice();
+        var out = vec3s(vs.len);
+        for (out.itemsMut(), vs) |*o, v| {
+            const p = if (what == @backingInt(Attribute.normal)) v.normal else v.pos;
+            o.* = .{ .x = p[0], .y = p[1], .z = p[2] };
+        }
+        return out;
+    }
+    pub fn worldOverlayColors(_: *ParkHost) gd.PackedFloat32Array {
+        const vs = worldOverlaySlice();
+        var out = floats(vs.len * 4);
+        const o = out.itemsMut();
+        for (vs, 0..) |v, i| o[i * 4 ..][0..4].* = v.color;
+        return out;
+    }
+    pub fn hudVertices(_: *ParkHost, vp_w: f64, vp_h: f64) gd.PackedVector2Array {
+        const vs = hudOverlaySlice();
+        const w: f32 = @floatCast(vp_w);
+        const h: f32 = @floatCast(vp_h);
+        var out = vec2s(vs.len);
+        for (out.itemsMut(), vs) |*o, v| {
+            o.* = .{
+                .x = (v.pos[0] * 0.5 + 0.5) * w,
+                .y = (0.5 - v.pos[1] * 0.5) * h,
+            };
+        }
+        return out;
+    }
+    /// Overlay mode encoded in UV (docs/handoffs/godot-host.md):
+    /// - UV.x == -2.0: solid/shade (coverage in COLOR.a)
+    /// - UV.x in [0, 1]: premultiplied atlas art
+    /// - UV.x >= 1.5: text glyphs (subtract 2.0 in shader)
+    pub fn hudUvs(_: *ParkHost) gd.PackedVector2Array {
+        const vs = hudOverlaySlice();
+        var out = vec2s(vs.len);
+        for (out.itemsMut(), vs) |*o, v| {
+            if (v.normal[2] == -1.0) {
+                o.* = .{ .x = -2.0, .y = 0.0 };
+            } else if (v.normal[2] == 2.0) {
+                o.* = .{ .x = v.normal[0] + 2.0, .y = v.normal[1] };
+            } else if (v.normal[2] == 1.0) {
+                o.* = .{ .x = v.normal[0], .y = v.normal[1] };
+            } else {
+                o.* = .{ .x = -2.0, .y = 0.0 };
+            }
+        }
+        return out;
+    }
+    pub fn hudColors(_: *ParkHost) gd.PackedColorArray {
+        const vs = hudOverlaySlice();
+        var out = colors(vs.len);
+        for (out.itemsMut(), vs) |*o, v| {
+            const a: f32 = if (v.normal[2] == -1.0) std.math.clamp(v.normal[0], 0.0, 1.0) else 1.0;
+            o.* = .{ .r = v.color[0], .g = v.color[1], .b = v.color[2], .a = a };
+        }
+        return out;
+    }
+    /// Stereo f32 frames (`Vector2(left, right)`) from the shared mixer.
+    pub fn audio(_: *ParkHost, frames_wanted: i64) gd.PackedVector2Array {
+        if (!booted or frames_wanted <= 0) return vec2s(0);
+        const n: usize = @min(@as(usize, @intCast(frames_wanted)), 4096);
+        const addr = web_audio.render(n);
+        if (addr == 0) return vec2s(0);
+        const src: [*]const f32 = @ptrFromInt(addr);
+        var out = vec2s(n);
+        for (out.itemsMut(), 0..) |*o, i| {
+            o.* = .{ .x = src[i * 2], .y = src[i * 2 + 1] };
+        }
+        return out;
+    }
     /// The Camera block (44 floats), then the view taken apart for Godot:
     /// forward 3, up 3, vertical fov in degrees, near, far, then the day
-    /// phase, simulation seconds, render scale, msaa, glow and a flag for
-    /// models this frame.
+    /// phase, simulation seconds, render scale, msaa, glow, a flag for
+    /// models this frame, quality, at_title/loading flag, and pasture scale.
     pub fn camera(_: *ParkHost) gd.PackedFloat32Array {
         const c = gpu.frame.camera;
-        var out = floats(60);
+        var out = floats(62);
         const o = out.itemsMut();
         const head: *const [44]f32 = @ptrCast(&c);
         @memcpy(o[0..44], head);
@@ -455,6 +1007,8 @@ const ParkHost = struct {
         o[57] = @floatFromInt(@intFromBool(gpu.frame.glow));
         o[58] = @floatFromInt(@intFromBool(gpu.frame.has_models));
         o[59] = @floatFromInt(scene.ui.settings.quality);
+        o[60] = if (scene.ui.at_title or loading_pending) 1.0 else 0.0;
+        o[61] = gpu.frame.pasture_scale;
         return out;
     }
     /// Ten lanes per draw (src/godot/gpu.zig Draw).
@@ -523,15 +1077,106 @@ const ParkHost = struct {
         return out;
     }
 
+    pub fn inputdiffBegin(_: *ParkHost) i64 {
+        inputdiff.begin(io()) catch |err| return fail(err);
+        return 0;
+    }
+    pub fn inputdiffPrepare(_: *ParkHost, state: *const gd.PackedByteArray, emit_setup: i64) gd.PackedByteArray {
+        const line = inputdiff.prepare(io(), state.items(), emit_setup != 0) catch |err| {
+            _ = fail(err);
+            return bytesOf("ERROR");
+        };
+        return bytesOf(line);
+    }
+    pub fn inputdiffFinish(_: *ParkHost, state: *const gd.PackedByteArray, key_name: *const gd.PackedByteArray) gd.PackedByteArray {
+        const line = inputdiff.finish(state.items(), key_name.items()) catch |err| {
+            _ = fail(err);
+            return bytesOf("ERROR");
+        };
+        return bytesOf(line);
+    }
+    pub fn inputdiffEnd(_: *ParkHost) void {
+        inputdiff.end();
+    }
+
+    pub fn worldDigest(_: *ParkHost) gd.PackedByteArray {
+        if (!booted or !scene.active) return bytesOf(&.{});
+        const hash = scene.world.digest(alloc) catch |err| {
+            _ = fail(err);
+            return bytesOf(&.{});
+        };
+        const hex = std.fmt.bytesToHex(hash, .lower);
+        return bytesOf(&hex);
+    }
+    pub fn digestFile(_: *ParkHost, path: *const gd.PackedByteArray) gd.PackedByteArray {
+        const bytes = std.Io.Dir.cwd().readFileAlloc(io(), path.items(), alloc, .limited(format.max_bytes)) catch |err| {
+            _ = fail(err);
+            return bytesOf(&.{});
+        };
+        defer alloc.free(bytes);
+        const hash = digestBytes(bytes) catch |err| {
+            _ = fail(err);
+            return bytesOf(&.{});
+        };
+        const hex = std.fmt.bytesToHex(hash, .lower);
+        return bytesOf(&hex);
+    }
+    pub fn saveWorld(_: *ParkHost, path: *const gd.PackedByteArray) i64 {
+        if (!booted or !scene.active) return fail(error.NoActivePark);
+        scene.world.saveTo(alloc, io(), path.items()) catch |err| return fail(err);
+        return 0;
+    }
+    /// mode 0 = --check sequence, mode 1 = --window-test sequence.
+    pub fn sessionRunStep(_: *ParkHost, mode: i64) i64 {
+        if (!booted) return fail(error.NotBooted);
+        switch (mode) {
+            0 => runCheckStep() catch |err| return fail(err),
+            1 => runWindowTestStep() catch |err| return fail(err),
+            else => return fail(error.InvalidMode),
+        }
+        return 0;
+    }
+    /// Returns `[px_x, px_y]` in window pixel coords for a named UI action, or empty.
+    pub fn uiActionCenter(_: *ParkHost, tag_bytes: *const gd.PackedByteArray) gd.PackedFloat32Array {
+        if (!booted) return floats(0);
+        const tag = tag_bytes.items();
+        if (tag.len == 0 or scene.width == 0 or scene.height == 0) return floats(0);
+        var i = scene.ui.used;
+        while (i > 0) {
+            i -= 1;
+            const h = scene.ui.hits[i];
+            if (!matchesAction(h.action, tag)) continue;
+            const r = h.rect;
+            const sx = scene.ui.scale * @as(f32, @floatFromInt(sdl.window.width)) / @as(f32, @floatFromInt(scene.width));
+            const sy = scene.ui.scale * @as(f32, @floatFromInt(sdl.window.height)) / @as(f32, @floatFromInt(scene.height));
+            var out = floats(2);
+            out.itemsMut()[0..2].* = .{ (r.x + r.w * 0.5) * sx, (r.y + r.h * 0.5) * sy };
+            return out;
+        }
+        return floats(0);
+    }
+
     fn register() void {
         const n = "ParkHost";
         gd.registerClass(ParkHost, n);
         gd.registerMethod(ParkHost, n, "boot", boot_);
         gd.registerMethod(ParkHost, n, "error_text", errorText);
         gd.registerMethod(ParkHost, n, "frame", frame);
+        gd.registerMethod(ParkHost, n, "shutdown", shutdown);
+        gd.registerMethod(ParkHost, n, "should_quit", shouldQuit);
+        gd.registerMethod(ParkHost, n, "at_title", atTitle);
         gd.registerMethod(ParkHost, n, "resize", resize);
         gd.registerMethod(ParkHost, n, "input", input);
         gd.registerMethod(ParkHost, n, "captured", captured);
+        gd.registerMethod(ParkHost, n, "typing", typing);
+        gd.registerMethod(ParkHost, n, "multiline", multiline);
+        gd.registerMethod(ParkHost, n, "text_input", textInput);
+        gd.registerMethod(ParkHost, n, "drop_file", dropFile);
+        gd.registerMethod(ParkHost, n, "set_focused", setFocused);
+        gd.registerMethod(ParkHost, n, "set_clipboard", setClipboard);
+        gd.registerMethod(ParkHost, n, "take_clipboard", takeClipboard);
+        gd.registerMethod(ParkHost, n, "take_choose_file", takeChooseFile);
+        gd.registerMethod(ParkHost, n, "take_open_url", takeOpenUrl);
         gd.registerMethod(ParkHost, n, "set_view", setView);
         gd.registerMethod(ParkHost, n, "set_light_time", setLightTime);
         gd.registerMethod(ParkHost, n, "set_quality", setQuality);
@@ -550,6 +1195,17 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "terrain_ranges", terrainRanges);
         gd.registerMethod(ParkHost, n, "shore_pixels", shorePixels);
         gd.registerMethod(ParkHost, n, "land_paint", landPaint);
+        gd.registerMethod(ParkHost, n, "atlas_info", atlasInfo);
+        gd.registerMethod(ParkHost, n, "atlas_pixels", atlasPixels);
+        gd.registerMethod(ParkHost, n, "minimap_pixels", minimapPixels);
+        gd.registerMethod(ParkHost, n, "pasture_pixels", pasturePixels);
+        gd.registerMethod(ParkHost, n, "overlay_counts", overlayCounts);
+        gd.registerMethod(ParkHost, n, "world_overlay_vec3", worldOverlayVec3);
+        gd.registerMethod(ParkHost, n, "world_overlay_colors", worldOverlayColors);
+        gd.registerMethod(ParkHost, n, "hud_vertices", hudVertices);
+        gd.registerMethod(ParkHost, n, "hud_uvs", hudUvs);
+        gd.registerMethod(ParkHost, n, "hud_colors", hudColors);
+        gd.registerMethod(ParkHost, n, "audio", audio);
         gd.registerMethod(ParkHost, n, "camera", camera);
         gd.registerMethod(ParkHost, n, "draws", draws);
         gd.registerMethod(ParkHost, n, "params", params);
@@ -557,6 +1213,15 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "instance_data", instanceData);
         gd.registerMethod(ParkHost, n, "bones", bones);
         gd.registerMethod(ParkHost, n, "stats", stats);
+        gd.registerMethod(ParkHost, n, "inputdiff_begin", inputdiffBegin);
+        gd.registerMethod(ParkHost, n, "inputdiff_prepare", inputdiffPrepare);
+        gd.registerMethod(ParkHost, n, "inputdiff_finish", inputdiffFinish);
+        gd.registerMethod(ParkHost, n, "inputdiff_end", inputdiffEnd);
+        gd.registerMethod(ParkHost, n, "world_digest", worldDigest);
+        gd.registerMethod(ParkHost, n, "digest_file", digestFile);
+        gd.registerMethod(ParkHost, n, "save_world", saveWorld);
+        gd.registerMethod(ParkHost, n, "session_run_step", sessionRunStep);
+        gd.registerMethod(ParkHost, n, "ui_action_center", uiActionCenter);
     }
 };
 
@@ -569,11 +1234,68 @@ export fn dinopark_host_init(get_proc: gd.c.GDExtensionInterfaceGetProcAddress, 
     return gd.start(get_proc, library, r_init, register, unregister);
 }
 
-// Two SDL functions the interface calls directly. Godot owns both jobs in
-// a later stage (M2): local time for save dates and opening a folder.
-export fn SDL_TimeToDateTime(_: i64, _: *anyopaque, _: bool) bool {
-    return false;
+const LocalDateTime = extern struct {
+    year: c_int,
+    month: c_int,
+    day: c_int,
+    hour: c_int,
+    minute: c_int,
+    second: c_int,
+    nanosecond: c_int,
+    weekday: c_int,
+    utc_offset: c_int,
+};
+
+export fn SDL_TimeToDateTime(ticks_ns: i64, out: *LocalDateTime, local: bool) bool {
+    const offset: i32 = if (local) local_utc_offset else 0;
+    const ns_per_s: i128 = 1_000_000_000;
+    const total_ns: i128 = @as(i128, ticks_ns) + @as(i128, offset) * ns_per_s;
+    const secs: i128 = @divFloor(total_ns, ns_per_s);
+    const nsec: i128 = @mod(total_ns, ns_per_s);
+    const days: i128 = @divFloor(secs, 86400);
+    const sod: i128 = @mod(secs, 86400);
+
+    // Howard Hinnant's civil-from-days Gregorian conversion.
+    const z: i128 = days + 719468;
+    const era: i128 = @divFloor(if (z >= 0) z else z - 146096, 146097);
+    const doe: i128 = z - era * 146097;
+    const yoe: i128 = @divFloor(doe - @divFloor(doe, 1460) + @divFloor(doe, 36524) - @divFloor(doe, 146096), 365);
+    const y: i128 = yoe + era * 400;
+    const doy: i128 = doe - (365 * yoe + @divFloor(yoe, 4) - @divFloor(yoe, 100));
+    const mp: i128 = @divFloor(5 * doy + 2, 153);
+    const d: i128 = doy - @divFloor(153 * mp + 2, 5) + 1;
+    const m: i128 = if (mp < 10) mp + 3 else mp - 9;
+    const year: i128 = y + @as(i128, if (m <= 2) 1 else 0);
+    if (year < -99999 or year > 99999) return false;
+
+    const hour: i128 = @divFloor(sod, 3600);
+    const minute: i128 = @divFloor(@mod(sod, 3600), 60);
+    const second: i128 = @mod(sod, 60);
+    const weekday: i128 = @mod(days + 4, 7);
+
+    out.* = .{
+        .year = @intCast(year),
+        .month = @intCast(m),
+        .day = @intCast(d),
+        .hour = @intCast(hour),
+        .minute = @intCast(minute),
+        .second = @intCast(second),
+        .nanosecond = @intCast(nsec),
+        .weekday = @intCast(weekday),
+        .utc_offset = offset,
+    };
+    return true;
 }
-export fn SDL_OpenURL(_: [*:0]const u8) bool {
-    return false;
+
+export fn SDL_OpenURL(url: [*:0]const u8) bool {
+    const s = std.mem.span(url);
+    if (s.len == 0 or s.len > pending_open_url.len) return false;
+    const allowed = std.mem.startsWith(u8, s, "file://") or
+        std.mem.startsWith(u8, s, "https://") or
+        std.mem.startsWith(u8, s, "http://");
+    if (!allowed) return false;
+    @memcpy(pending_open_url[0..s.len], s);
+    pending_open_url_len = s.len;
+    has_pending_open_url = true;
+    return true;
 }

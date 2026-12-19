@@ -1,0 +1,236 @@
+extends RefCounted
+## Automated host verification checks invoked by host.gd:
+##   --inputdiff PATH        record inputdiff output through Godot's input pipeline
+##   --session_check DIR     run deterministic session checks and compare save digests
+##   --flow_check            verify Title -> New Island -> Save -> Title -> Continue -> Quit
+
+## Keys by the names OS.find_keycode_from_string reads. Exact order from
+## tools/inputdiff/record.gd:28-36.
+const KEYS := [
+	"Escape", "Tab", "Space", "Enter", "Backspace",
+	"1", "2", "3", "4", "5", "0",
+	"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
+	"M", "N", "V", "Home", "Q", "E", "R", "F", "G", "H", "I", "P", "K", "T", "U", "J",
+	"L", "O", "X", "Delete", "B", "C", "Z", "Y", "PageUp", "PageDown", "Equal", "Minus",
+	"W", "A", "S", "D", "Up", "Down", "Left", "Right",
+	"Ctrl", "CapsLock", "Shift", "Alt",
+]
+
+## Player states in the exact order from tools/inputdiff/record.gd:40-47.
+const STATES := [
+	"overview", "overview.walk_tool", "overview.path_tool", "overview.fence_tool",
+	"overview.place", "overview.menu", "overview.manager", "overview.finances",
+	"overview.dinosaurs", "overview.staff", "overview.paleontology",
+	"walk.third", "walk.first", "walk.crouch", "swim",
+	"drive.ranger", "drive.maintenance", "drive.medic", "fly.air", "fly.ground",
+	"room", "drive.moving", "ride.tour",
+]
+
+
+static func run_inputdiff(node: Node3D, out_path: String) -> void:
+	if node.host.inputdiff_begin() != 0:
+		node._quit("inputdiff_begin failed")
+		return
+	var out_bytes := PackedByteArray()
+	for st: String in STATES:
+		var st_utf8 := st.to_utf8_buffer()
+		var first := true
+		for k: String in KEYS:
+			var head: PackedByteArray = node.host.inputdiff_prepare(st_utf8, 1 if first else 0)
+			first = false
+			out_bytes.append_array(head)
+			if head.get_string_from_utf8().contains("SETUP\tFAILED"):
+				break
+			var code := OS.find_keycode_from_string(k)
+			var down := InputEventKey.new()
+			down.keycode = code
+			down.physical_keycode = code
+			down.pressed = true
+			node.get_viewport().push_input(down)
+			var up := InputEventKey.new()
+			up.keycode = code
+			up.physical_keycode = code
+			up.pressed = false
+			node.get_viewport().push_input(up)
+			var tail: PackedByteArray = node.host.inputdiff_finish(st_utf8, k.to_utf8_buffer())
+			out_bytes.append_array(tail)
+	var dir := out_path.get_base_dir()
+	if not dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(dir)
+	var file := FileAccess.open(out_path, FileAccess.WRITE)
+	if file == null:
+		node.host.inputdiff_end()
+		node._quit("Failed to open inputdiff output: " + out_path)
+		return
+	file.store_buffer(out_bytes)
+	file.close()
+	node.host.inputdiff_end()
+	print("INPUTDIFF_GODOT wrote %d bytes to %s" % [out_bytes.size(), out_path])
+	node.get_tree().quit(0)
+
+
+static func run_session_check(node: Node3D, work_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(work_dir)
+	var mode_arg := String(node.args.get("session_check_mode", "both"))
+	var run_check := mode_arg == "both" or mode_arg == "check"
+	var run_window := mode_arg == "both" or mode_arg == "window"
+	var check_digest := ""
+	var window_digest := ""
+	if run_check:
+		check_digest = await _run_session_mode(
+			node,
+			0,
+			work_dir.path_join("godot-check.save"),
+			work_dir.path_join("sdl-check.save"),
+			"check"
+		)
+		if check_digest.is_empty():
+			return
+	if run_window:
+		window_digest = await _run_session_mode(
+			node,
+			1,
+			work_dir.path_join("godot-window.save"),
+			work_dir.path_join("sdl-window.save"),
+			"window"
+		)
+		if window_digest.is_empty():
+			return
+	if run_check:
+		print("G2B_CHECK_DIGEST=%s" % check_digest)
+	if run_window:
+		print("G2B_WINDOW_DIGEST=%s" % window_digest)
+	print("G2B PASS")
+	node.get_tree().quit(0)
+
+
+static func _run_session_mode(
+	node: Node3D,
+	mode: int,
+	out_save_path: String,
+	ref_save_path: String,
+	label: String
+) -> String:
+	var rc: int = node.host.session_run_step(mode)
+	if rc != 0:
+		node._quit("G2B FAIL session_run_step(%d) returned %d: %s" % [mode, rc, (node.host.error_text() as PackedByteArray).get_string_from_utf8()])
+		return ""
+	node._render_current(0.0)
+	await RenderingServer.frame_post_draw
+	if node.host.save_world(out_save_path.to_utf8_buffer()) != 0:
+		node._quit("G2B FAIL save_world failed for %s (%s)" % [label, out_save_path])
+		return ""
+	var digest := (node.host.world_digest() as PackedByteArray).get_string_from_utf8()
+	if digest.is_empty():
+		node._quit("G2B FAIL empty world_digest for %s" % label)
+		return ""
+	if FileAccess.file_exists(ref_save_path):
+		var ref_digest := (node.host.digest_file(ref_save_path.to_utf8_buffer()) as PackedByteArray).get_string_from_utf8()
+		if ref_digest != digest:
+			node._quit("G2B FAIL %s digest mismatch: godot=%s sdl=%s" % [label, digest, ref_digest])
+			return ""
+	return digest
+
+
+static func run_flow_check(node: Node3D) -> void:
+	if node.host.at_title() != 1:
+		node._quit("FLOW_CHECK FAIL expected title screen at boot")
+		return
+	await _pump(node, 2)
+	if not node.click_ui("new"):
+		node._quit("FLOW_CHECK FAIL missing UI action 'new'")
+		return
+	await _pump(node, 2)
+	if not node.click_ui("island_sizes"):
+		node._quit("FLOW_CHECK FAIL missing UI action 'island_sizes'")
+		return
+	await _pump(node, 2)
+	if not node.click_ui("island_size_128"):
+		node._quit("FLOW_CHECK FAIL missing UI action 'island_size_128'")
+		return
+	await _pump(node, 2)
+	if not node.click_ui("island_start"):
+		node._quit("FLOW_CHECK FAIL missing UI action 'island_start'")
+		return
+	if not await _wait_title(node, 0, 600):
+		node._quit("FLOW_CHECK FAIL timed out waiting to enter park")
+		return
+	await _pump(node, 2)
+	if not node.click_ui("welcome_park"):
+		node.press_key("Return")
+	await _pump(node, 30)
+	var counts: PackedInt32Array = node.host.overlay_counts()
+	if counts.size() < 2 or counts[1] <= counts[0]:
+		node._quit("FLOW_CHECK FAIL HUD overlay not drawn")
+		return
+	var ainfo: PackedInt32Array = node.host.atlas_info()
+	if ainfo.size() < 8 or ainfo[3] <= 0:
+		node._quit("FLOW_CHECK FAIL minimap not uploaded")
+		return
+	# Pause before Quick Save so the digest matches after Continue.
+	node.press_key("Space")
+	await _pump(node, 2)
+	node.press_key("F5")
+	await _pump(node, 2)
+	var pre_digest := (node.host.world_digest() as PackedByteArray).get_string_from_utf8()
+	if pre_digest.is_empty():
+		node._quit("FLOW_CHECK FAIL empty pre_digest")
+		return
+	if not await _return_to_title(node):
+		return
+	await _pump(node, 2)
+	if not node.click_ui("continue"):
+		node._quit("FLOW_CHECK FAIL missing UI action 'continue'")
+		return
+	if not await _wait_title(node, 0, 600):
+		node._quit("FLOW_CHECK FAIL timed out waiting for Continue")
+		return
+	var post_digest := (node.host.world_digest() as PackedByteArray).get_string_from_utf8()
+	if post_digest != pre_digest:
+		node._quit("FLOW_CHECK FAIL digest mismatch after Continue: pre=%s post=%s" % [pre_digest, post_digest])
+		return
+	await _pump(node, 2)
+	if not await _return_to_title(node):
+		return
+	await _pump(node, 2)
+	if not node.click_ui("quit"):
+		node._quit("FLOW_CHECK FAIL missing UI action 'quit'")
+		return
+	node.host.frame(1.0 / 60.0)
+	if node.host.should_quit() == 0:
+		node._quit("FLOW_CHECK FAIL should_quit remained 0 after clicking 'quit'")
+		return
+	print("FLOW_CHECK PASS pre=%s post=%s" % [pre_digest, post_digest])
+	node.get_tree().quit(0)
+
+
+static func _pump(node: Node3D, count: int) -> void:
+	for i in count:
+		node._step(1.0 / 60.0)
+		await RenderingServer.frame_post_draw
+
+
+static func _wait_title(node: Node3D, want: int, max_frames: int) -> bool:
+	for i in max_frames:
+		node._step(1.0 / 60.0)
+		await RenderingServer.frame_post_draw
+		if node.host == null:
+			return false
+		if node.host.at_title() == want:
+			return true
+	return false
+
+
+static func _return_to_title(node: Node3D) -> bool:
+	if not node.click_ui("menu"):
+		node.press_key("Escape")
+	await _pump(node, 2)
+	if node.click_ui("confirm_quit"):
+		await _pump(node, 2)
+	if not node.click_ui("to_title"):
+		node._quit("FLOW_CHECK FAIL missing UI action 'to_title'")
+		return false
+	if not await _wait_title(node, 1, 300):
+		node._quit("FLOW_CHECK FAIL timed out returning to title")
+		return false
+	return true
