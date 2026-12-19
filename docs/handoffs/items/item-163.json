@@ -14,5 +14,10 @@
     "godot/shaders/zig_model.gdshaderinc",
     "godot/project.godot"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Time the change on mjapc and dellpc, Matt chooses Medium options",
+  "checkpoint": {
+    "revision": "06733b8871575615d00004d856a86e4a8ff1606e",
+    "checks": "12 Godot shots byte-identical on llvmpipe, resting-frame uploads 68-206 to 0-2, live benchmark run clean"
+  }
 }
