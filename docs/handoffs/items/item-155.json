@@ -19,6 +19,7 @@
     "tests/fixtures/paritydiff/",
     "docs/handoffs/paritydiff-wave0.md",
     "docs/handoffs/parity-program.md",
-    "docs/handoffs/behavior-diff.md"
+    "docs/handoffs/behavior-diff.md",
+    "docs/handoffs/paritydiff-g6.md"
   ]
 }
