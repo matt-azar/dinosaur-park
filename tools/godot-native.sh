@@ -87,6 +87,24 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Prepare compact Ogg Vorbis C sources (pinned Xiph libogg/libvorbis) and sdl wrapper.
+SDL_COMPACT="$stage/sdl_compact.zig"
+cp "$ROOT/src/web/sdl.zig" "$SDL_COMPACT"
+printf '\npub const park_compact_audio = true;\n' >> "$SDL_COMPACT"
+
+VORBIS_DIR="$stage/vorbis"
+mkdir -p "$VORBIS_DIR"
+readarray -d '' VORBIS_ARGS < <(python3 - "$ROOT/tools/desktop" "$VORBIS_DIR" "$stage/vorbis_licenses.txt" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+import vorbis
+args = vorbis.prepare(Path(sys.argv[2]), Path(sys.argv[3]))
+for a in args:
+    sys.stdout.buffer.write(str(a).encode("utf-8") + b"\0")
+PY
+)
+
 build_lib() {
 	local triple="$1" out="$2" work="$ROOT"
 	[ ! -e "$stage/$out" ] || return 0
@@ -97,12 +115,12 @@ build_lib() {
 	echo "godot-native: building $out ($triple)..."
 	(
 		cd "$work" && "$ZIG" build-lib -dynamic -fPIC "${OPT[@]}" -target "$triple" \
-			"$ROOT/src/ui/clay/layout.c" \
+			"$ROOT/src/ui/clay/layout.c" "${VORBIS_ARGS[@]}" \
 			--dep content --dep park --dep sdl \
 			-Mroot="$ROOT/src/godot.zig" \
 			-Mcontent="$ROOT/data/root.zig" \
 			-Mpark="$ROOT/src/kernels/standalone.zig" \
-			-Msdl="$ROOT/src/web/sdl.zig" \
+			-Msdl="$SDL_COMPACT" \
 			-lc \
 			-femit-bin="$stage/$out"
 	)

@@ -132,8 +132,16 @@ if [ -f "$ROOT/src/ui/clay/LICENSE" ]; then
 	cat "$ROOT/src/ui/clay/LICENSE" >> "$shared/LICENSES.txt"
 fi
 
-echo "godot-desktop: preparing WAV audio..."
-python3 "$ROOT/tools/sound/prepare.py" "$ROOT/assets" "$shared/assets"
+echo "godot-desktop: preparing compact Ogg Vorbis audio..."
+python3 "$ROOT/tools/sound/prepare.py" "$ROOT/assets" "$shared/assets" --compact-audio
+mkdir -p "$stage_root/vorbis_lic"
+python3 - "$ROOT/tools/desktop" "$stage_root/vorbis_lic" "$shared/LICENSES.txt" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, sys.argv[1])
+import vorbis
+vorbis.prepare(Path(sys.argv[2]), Path(sys.argv[3]))
+PY
 
 version="$(bash "$ROOT/tools/standalone.sh" version 2>/dev/null || echo '0.5.0-dev')"
 date_iso="$(date -u +%Y-%m-%d)"
@@ -163,7 +171,7 @@ export_one() {
 name = "play"
 path = "DinosaurPark.sh"
 EOF
-			printf 'Dinosaur Park %s (Godot 0.5.0)\nlinux x86_64 %s\nKeep these files together. Start DinosaurPark.sh.\n' "$version" "$date_iso" > "$dir/BUILD.txt"
+			printf 'Dinosaur Park %s (Godot 0.5.0)\nlinux x86_64 %s\nAudio: Ogg Vorbis (libogg-1.3.6, libvorbis-1.3.7)\nKeep these files together. Start DinosaurPark.sh.\n' "$version" "$date_iso" > "$dir/BUILD.txt"
 			local bytes
 			bytes="$(du -sb "$dir" | cut -f1)"
 			check_size "$plat" "$bytes"
@@ -184,7 +192,7 @@ EOF
 name = "play"
 path = "DinosaurPark.exe"
 EOF
-			printf 'Dinosaur Park %s (Godot 0.5.0)\nwindows x86_64 %s\nKeep these files together. Start DinosaurPark.exe.\n' "$version" "$date_iso" > "$dir/BUILD.txt"
+			printf 'Dinosaur Park %s (Godot 0.5.0)\nwindows x86_64 %s\nAudio: Ogg Vorbis (libogg-1.3.6, libvorbis-1.3.7)\nKeep these files together. Start DinosaurPark.exe.\n' "$version" "$date_iso" > "$dir/BUILD.txt"
 			local bytes
 			bytes="$(du -sb "$dir" | cut -f1)"
 			check_size "$plat" "$bytes"
@@ -202,7 +210,7 @@ EOF
 			local mac_extra="$stage_root/macos_extra"
 			mkdir -p "$mac_extra"
 			copy_shared "$mac_extra"
-			printf 'Dinosaur Park %s (Godot 0.5.0)\nmacos universal %s\nKeep these files beside the app bundle.\n' "$version" "$date_iso" > "$mac_extra/BUILD.txt"
+			printf 'Dinosaur Park %s (Godot 0.5.0)\nmacos universal %s\nAudio: Ogg Vorbis (libogg-1.3.6, libvorbis-1.3.7)\nKeep these files beside the app bundle.\n' "$version" "$date_iso" > "$mac_extra/BUILD.txt"
 			(cd "$mac_extra" && zip -qry -1 "$mac_zip" .)
 			local bytes
 			bytes="$(python3 -c 'import sys, zipfile; print(sum(i.file_size for i in zipfile.ZipFile(sys.argv[1]).infolist()))' "$mac_zip")"

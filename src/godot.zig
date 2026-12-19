@@ -26,6 +26,8 @@ const types = @import("core/assets/model_data.zig");
 
 /// Read by src/presentation/rendering/host.zig and src/web/sdl.zig.
 pub const godot_host = true;
+/// Enabled by tools/godot-native.sh when linking libogg/libvorbis.
+pub const compact_audio = @hasDecl(sdl, "park_compact_audio");
 pub const sdl_host = struct {
     pub fn clock() f64 {
         return @as(f64, @floatFromInt(std.Io.Clock.awake.now(io()).toNanoseconds())) / 1e6;

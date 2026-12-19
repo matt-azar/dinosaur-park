@@ -91,10 +91,10 @@ for name, kind in specs:
     print(f"OK {name:38s} {kind:14s} {len(data):8d} bytes (dinopark_host_init present)")
 PY
 
-for so in libdinopark_host.linux.x86_64.so; do
-	nm -D "$ROOT/godot/bin/$so" | grep -q ' T dinopark_host_init$' || { echo "FAIL: $so missing exported dinopark_host_init" >&2; exit 1; }
+for so in libdinopark_host.linux.x86_64.so libdinopark_host.linux.arm64.so; do
+	nm -D "$ROOT/godot/bin/$so" | grep ' T dinopark_host_init$' >/dev/null || { echo "FAIL: $so missing exported dinopark_host_init" >&2; exit 1; }
 done
-objdump -p "$ROOT/godot/bin/dinopark_host.windows.x86_64.dll" | grep -q 'dinopark_host_init' || { echo "FAIL: Windows DLL missing exported dinopark_host_init" >&2; exit 1; }
+objdump -p "$ROOT/godot/bin/dinopark_host.windows.x86_64.dll" | grep 'dinopark_host_init' >/dev/null || { echo "FAIL: Windows DLL missing exported dinopark_host_init" >&2; exit 1; }
 echo "G5.1 PASS (5 GDExtensions verified)"
 
 if [ -z "$PKG_DIR" ]; then
@@ -177,7 +177,7 @@ FLOW_LOG="$RUN_DIR/flow.log"
 		PARK_PROFILE="$RUN_DIR/profile" \
 		TMPDIR="$RUN_DIR/tmp" \
 		timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" \
-		./DinosaurPark.sh -- --mute --flow_check --profile "$RUN_DIR/profile"
+		./DinosaurPark.sh --audio-driver Dummy -- --mute --flow_check --profile "$RUN_DIR/profile"
 ) >"$FLOW_LOG" 2>&1 || { cat "$FLOW_LOG" >&2; exit 1; }
 
 cat "$FLOW_LOG"
@@ -189,9 +189,34 @@ fi
 echo "G5.4 PASS (packaged Linux app outside repo, zero errors/leaks)"
 
 echo "==> G5.5: verifying save portability across packaged Godot, park CLI, and ./play --check"
-SAVE_FILE="$(find "$RUN_DIR/profile" -name '*.save' -type f | head -n 1)"
+DPS_FILE="$(find "$RUN_DIR/profile" -name '*.dps' -type f | head -n 1 || true)"
+if [ -z "$DPS_FILE" ] || [ ! -s "$DPS_FILE" ]; then
+	echo "FAIL: no .dps save slot produced in $RUN_DIR/profile during --flow_check" >&2
+	exit 1
+fi
+echo "Found interactive save slot: $DPS_FILE ($(stat -c %s "$DPS_FILE") bytes)"
+mkdir -p "$RUN_DIR/session"
+(
+	cd "$RUN_DIR/app"
+	env -i \
+		PATH="$PATH" \
+		HOME="$RUN_DIR/home" \
+		DISPLAY="${DISPLAY:-}" \
+		XDG_DATA_HOME="$RUN_DIR/data" \
+		XDG_CONFIG_HOME="$RUN_DIR/config" \
+		XDG_CACHE_HOME="$RUN_DIR/cache" \
+		PARK_PROFILE="$RUN_DIR/profile" \
+		TMPDIR="$RUN_DIR/tmp" \
+		timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" \
+		./DinosaurPark.sh --audio-driver Dummy -- --mute --save "$RUN_DIR/app/showcase.save" --session_check "$RUN_DIR/session" --profile "$RUN_DIR/profile"
+) >"$RUN_DIR/session.log" 2>&1 || { cat "$RUN_DIR/session.log" >&2; exit 1; }
+SAVE_FILE="$RUN_DIR/session/check.save"
+if [ ! -s "$SAVE_FILE" ]; then
+	SAVE_FILE="$(find "$RUN_DIR/session" -name '*.save' -type f | head -n 1 || true)"
+fi
 if [ -z "$SAVE_FILE" ] || [ ! -s "$SAVE_FILE" ]; then
-	echo "FAIL: no .save file produced in $RUN_DIR/profile" >&2
+	cat "$RUN_DIR/session.log" >&2
+	echo "FAIL: no .save file produced in $RUN_DIR/session" >&2
 	exit 1
 fi
 echo "Using packaged save: $SAVE_FILE"
@@ -200,8 +225,27 @@ if [ -x "$W/bin/park" ]; then
 else
 	zig build run -- verify "$SAVE_FILE"
 fi
-env XDG_DATA_HOME="$RUN_DIR/data" XDG_CONFIG_HOME="$RUN_DIR/config" XDG_CACHE_HOME="$RUN_DIR/cache" \
-	PARK_PROFILE="$RUN_DIR/profile" TMPDIR="$RUN_DIR/tmp" \
-	timeout 120 bash "$ROOT/play" --save "$SAVE_FILE" --check
+CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+ENGINE_DIR="${PARK_BUILD_DIR:-$CACHE_HOME/dinopark/engine}"
+mkdir -p "$RUN_DIR/sdl-profile"
+if [ -x "$ENGINE_DIR/bin/park-view" ]; then
+	SDK_DIR="$(bash "$ROOT/src/viewer/setup.sh" --software)"
+	(
+		# shellcheck source=/dev/null
+		source "$SDK_DIR/software.sh"
+		env -u __NV_PRIME_RENDER_OFFLOAD -u __NV_PRIME_RENDER_OFFLOAD_PROVIDER \
+			-u __GLX_VENDOR_LIBRARY_NAME -u __VK_LAYER_NV_optimus -u LIBGL_ALWAYS_SOFTWARE \
+			PARK_PROFILE="$RUN_DIR/sdl-profile" TMPDIR="$RUN_DIR/tmp" DINOPARK_GPU=integrated \
+			timeout 120 "$ENGINE_DIR/bin/park-view" --check "$SAVE_FILE" --models "$W/models.dp" --mute --save "$RUN_DIR/sdl-roundtrip.save"
+	)
+else
+	env -u __NV_PRIME_RENDER_OFFLOAD -u __NV_PRIME_RENDER_OFFLOAD_PROVIDER \
+		-u __GLX_VENDOR_LIBRARY_NAME -u __VK_LAYER_NV_optimus -u LIBGL_ALWAYS_SOFTWARE \
+		PARK_BUILD_DIR="$ENGINE_DIR" PARK_PROFILE="$RUN_DIR/sdl-profile" TMPDIR="$RUN_DIR/tmp" DINOPARK_GPU=integrated \
+		timeout 300 bash "$ROOT/play" --check "$SAVE_FILE" --models "$W/models.dp" --mute --save "$RUN_DIR/sdl-roundtrip.save"
+fi
+if [ -x "$W/bin/park" ]; then
+	"$W/bin/park" verify "$RUN_DIR/sdl-roundtrip.save"
+fi
 echo "G5.5 PASS (save moves cleanly between packaged Godot, park verify, and ./play --check)"
 echo "G5 ALL CHECKS PASSED"
