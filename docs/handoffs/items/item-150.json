@@ -3,22 +3,12 @@
   "goal": "Matt (2026-12-18): basic control regressions like Tab in a vehicle kept slipping past the parity ledger. Record 0.3.1 by pressing every bound key in every player state, replay on the engine, diff, and fix until the diff is empty. Differences stay bugs unless docs/engine-changes.md lists them.",
   "accept": "zig build test-inputdiff passes with known.tsv empty or each remaining entry explained, accepted.tsv entries approved by Matt and listed in docs/engine-changes.md, the diff runs in the test suite, reserve, survival and missions states recorded.",
   "rank": 100,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/input-diff.md",
-  "next": "Reserve, survival and missions runs (RUNS in tools/inputdiff/godot.py), playing as an animal, then the bus, balloon, decks, desk and conversations. Windows and tools fix is item-151. Simulation comparisons are a separate stage (handoff Left 5).",
+  "next": "Re-apply 50-state Zig/Godot-host staging (desk, deck, reserve, survival with wood_max=40 + camp_cabin, mission.summit, mission.rex) against committed 3,000-row godot-0.3.1.tsv, log reserve/mission diffs in known.tsv, verify test-inputdiff and Gate G2a",
   "checkpoint": {
     "revision": "2e4be00f74170a779de8eedc604d6560b5e83d01",
     "checks": "zig build test-inputdiff: 1380 park cases (23 states), 0 unexplained, 97 known, 44 accepted. tests/run_all.sh -q ENGINE PASS."
-  },
-  "mode": "manual",
-  "owner": "Antigravity-keys@dellpc",
-  "paths": [
-    "tools/inputdiff/",
-    "tests/fixtures/inputdiff/",
-    "src/integration/input_diff_test.zig",
-    "src/godot/inputdiff.zig",
-    "godot/scripts/host_checks.gd",
-    "docs/handoffs/input-diff.md"
-  ]
+  }
 }
