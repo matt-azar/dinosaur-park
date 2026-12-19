@@ -1,6 +1,6 @@
 # 0.5.0 M4: 0.3.1 graphics presets, far zoom fixed ranges, shader warm-up and benchmark route
 
-Status: open
+Status: done
 
 Work item: `item-158` (`Antigravity@dellpc`). Implements M4 of [godot-return.md](godot-return.md) on `dev` following M3 (`item-156`, closed at `03135d69`).
 
@@ -127,13 +127,13 @@ None.
 - `zig fmt --check src/godot.zig src/godot/` — PASS.
 - `zig build godot` — PASS.
 - `godot --headless --path godot --check-only --script res://scripts/{shader_warm,benchmark,host}.gd` — PASS.
-- `tests/godot_host.sh --skip-build --flow-only` — `FLOW_CHECK PASS` (no errors or leaks).
-- `tests/godot_host.sh --skip-build --m4-only` — `M4_BENCH PASS` (no errors or leaks).
+- `tests/godot_host.sh --skip-build` — PASS: `G2A PASS (1380 cases, exact match)`, `G2B PASS (SDL and Godot checkpoint digests match)`, `FLOW_CHECK PASS`, `M3_CHECK PASS chunks=105 far_trees=1439`, zero errors or leaks. (`--m4-only` verified `M4_BENCH PASS` at `7b04c8c1`.)
 - GTX 1660 Ti `--benchmark 2` and `--benchmark all` — PASS (tables above).
-- Full suite (`zig build test`, `tests/godot_host.sh --skip-build`, `tests/run_all.sh -q`) and re-review pending below.
+- `zig build test` and `flock ~/.cache/dinopark-agents/suite.lock tests/run_all.sh -q` — `1246/1248` pass (`INPUTDIFF 1380/0 unexplained`, `UIDIFF 38 views/diff=0`). The 2 failures (`ui.management.guests.test` expecting `"Energy"` and `staff_parity_test` expecting `"fainted"`) are pre-existing upstream regressions from `f6d33a0d` (`src/ui/management/guests.zig`, outside M4 scope and claimed by `item-142`).
+- Independent `--risk graphics` review (`f5fda344-c230-4b94-bca3-2c39e463aa5b`) — **`Verdict: Approve`** at `7b04c8c1` (non-blocking Low note: `_parts_warmed` is reset only on `cleanup()`, not on returning to title within the same session).
 
 ## Left
 
-1. Run `zig build test`, `tests/godot_host.sh --skip-build`, and `flock ~/.cache/dinopark-agents/suite.lock tests/run_all.sh -q`.
-2. Re-review `7b04c8c1` with `f5fda344` for `Verdict: Approve`, set `Status: done`, record `work.py review` + `work.py finish`, push, and ff-pull Matt's checkout.
-3. Matt's `mjapc` Low run (`tools/godot.sh --benchmark 0 -- --nohud`).
+- Matt's `mjapc` Low run (`tools/godot.sh --benchmark 0 -- --nohud`, Rule 5).
+- Unrelated upstream `f6d33a0d` test fixes in `src/ui/management/` (owned by `item-142` / `item-157`).
+- Non-blocking Low follow-up: reset `_parts_warmed` when leaving/re-entering a park via the title screen in `godot/scripts/shader_warm.gd`.

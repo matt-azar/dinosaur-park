@@ -3,25 +3,21 @@
   "goal": "Map Low/Medium/High/Ultra presets to exact 0.3.1 settings.gd values, keep 0.4.0 far zoom (500 m) with fixed ranges, add 2-frame shader warm-up under loading screen (walk entry stall <= 100 ms), and port the 6-shot 0.3.1 benchmark route.",
   "accept": "Gate G4: exact 10-knob 0.3.1 presets with --preset 0..3; far zoom 500 m keeps island visible at <= 150 m overview triangle/frame cost; shader_warm.gd pre-compiles walk & orbit shadow variants; dellpc GTX 1660 Ti High walk >= 60 fps and walk entry stall <= 100 ms; mjapc Low command documented; zig build test + tests/godot_host.sh + tests/run_all.sh -q pass; independent graphics review approved.",
   "rank": 13,
-  "state": "claimed",
+  "state": "done",
   "needs": [
     "dellpc",
     "gpu"
   ],
   "handoff": "docs/handoffs/godot-presets.md",
-  "mode": "manual",
-  "owner": "Antigravity@dellpc",
-  "paths": [
-    "godot/",
-    "src/godot.zig",
-    "src/godot/",
-    "tools/godot.sh",
-    "tests/godot_host.sh"
-  ],
   "risk": "graphics",
-  "next": "Run zig build test, tests/godot_host.sh, tests/run_all.sh -q, and re-review with f5fda344",
   "checkpoint": {
     "revision": "7b04c8c13876245f845dcd00ba69406ec0e7f5d6",
-    "checks": "GTX 1660 Ti forward-walk: High cold-start first_person_entry_ms=37.6ms (bar <=100ms), High walk 105.1 fps (bar >=60 fps), Low entry 13.0ms, Low/Medium/Ultra max <=34.8ms"
-  }
+    "checks": "GTX 1660 Ti: High cold entry 37.6ms (bar <=100ms), High walk 105.1 fps (bar >=60fps), Low entry 13.0ms, 500m 95.0 fps/804k vs 150m 84.5 fps/1145k; tests/godot_host.sh G2a/G2b/flow/M3/M4 PASS; zig build test & run_all.sh 1246/1248 pass (2 unrelated f6d33a0d ui/management regressions documented); graphics review approved."
+  },
+  "review": {
+    "by": "M4 Graphics Reviewer (f5fda344-c230-4b94-bca3-2c39e463aa5b)",
+    "summary": "Verdict: Approve at 7b04c8c1 after fixing all 8 first-review findings in 1b6248fc plus all_parts() pre-warm and exact MultiMesh/Omni/Spot ShaderWarm specks in 7b04c8c1. Non-blocking Low note: _parts_warmed reset only on cleanup().",
+    "revision": "7b04c8c13876245f845dcd00ba69406ec0e7f5d6"
+  },
+  "completed_by": "Antigravity@dellpc"
 }
