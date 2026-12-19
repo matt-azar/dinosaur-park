@@ -12,9 +12,18 @@ const gpu = @import("../../presentation/rendering/gpu.zig");
 const Mesh = @import("../../presentation/rendering/mesh.zig").Mesh;
 const Orbit = @import("../../presentation/rendering/camera.zig").Orbit;
 const Text = []const u8;
+const record = @import("../record.zig");
 const gold = 0xfac75c;
 const bone = 0xffefd4;
-const mint = 0xa4c7b2;
+const paper = 0xf3e7cb;
+const cream = 0xe9dcc0;
+const forest = 0x285638;
+const forest_hover = 0x356947;
+const ochre = 0xc68a2e;
+const teal = 0x1e4a48;
+const showcase_label = "Showcase park";
+const showcase_line1 = "A good place to start if you're trying the";
+const showcase_line2 = "game for the first time.";
 
 pub const Request = union(enum) {
     path: Text,
@@ -92,7 +101,7 @@ pub const State = struct {
 
     pub fn draw(self: *State, scene: anytype, dt: f32) !void {
         const ui = &scene.ui;
-        var c = canvas(scene);
+        const c = canvas(scene);
         self.time += dt;
         self.frame_time = @max(0.001, dt);
         if (scene.down == 0) {
@@ -103,16 +112,26 @@ pub const State = struct {
             try self.exhibit.draw(lib, c.width / c.height, self.time, ui.settings.shadow)
         else
             null;
+        try self.drawOverlay(scene, 0, cam != null);
+        try submit(scene, cam);
+    }
+
+    /// The title interface without the 3D stage or renderer submission.
+    pub fn drawOverlay(self: *State, scene: anytype, dt: f32, live: bool) !void {
+        const ui = &scene.ui;
+        var c = canvas(scene);
+        self.time += dt;
+        if (dt > 0) self.frame_time = @max(0.001, dt);
 
         // The shipping title fits a 1300 x 900 design. Dialogs keep their
         // usual scaling and take all input while the title stays behind them.
         const w: f32 = @floatFromInt(scene.width);
         const h: f32 = @floatFromInt(scene.height);
-        const scale = @min(w / 1300, h / 900, 3);
+        const scale = std.math.clamp(@min(w / 1300.0, h / 900.0), 0.5, 3.0);
         var front_canvas = c;
         front_canvas.width = w / scale;
         front_canvas.height = h / scale;
-        const modal = ui.menu != null or self.page == .challenge or self.page == .credits;
+        const modal = ui.menu != null or ui.browser.mode != .closed or self.page == .challenge or self.page == .credits;
         if (!modal) {
             c = front_canvas;
             ui.scale = scale;
@@ -121,13 +140,15 @@ pub const State = struct {
             const mouse = ui.mouse;
             defer ui.mouse = mouse;
             if (modal) ui.mouse = .{ -1, -1 };
-            try self.front(front_canvas, cam != null);
+            try self.front(front_canvas, live);
         }
         if (modal) {
             ui.used = 0;
             _ = c.area(0, 0, c.width, c.height, .block);
-            try c.shade(0, 0, c.width, c.height, 0, 0x04130b, 0.62);
-            if (ui.menu != null) {
+            try c.shade(0, 0, c.width, c.height, 0, 0x000000, 0.45);
+            if (ui.browser.mode != .closed) {
+                try @import("browser.zig").draw(c);
+            } else if (ui.menu != null) {
                 try @import("menu.zig").draw(c, null);
             } else if (self.page == .challenge) {
                 try @import("scenario.zig").browse(c);
@@ -139,7 +160,6 @@ pub const State = struct {
             try c.centered(x, c.height - 29, 470, ui.notice[0..ui.notice_len], 13, bone);
         }
         try @import("development.zig").tooltip(c);
-        try submit(scene, cam);
     }
 
     fn front(self: *State, c: hud.Canvas, live: bool) !void {
@@ -175,12 +195,13 @@ pub const State = struct {
         // Minimal browser builds can generate the staffed island without
         // bundling either of the example saves.
         const example = web or self.showcase != null or self.starter != null;
+        const example_label: Text = if (self.showcase != null) showcase_label else "Staffed park";
+        const width = frontWidth(c, self.latest != null, example, example_label, expanded);
         const stack = frontLayout(c.width, c.height, self.latest != null, example, expanded, web);
         const x = stack[0].x;
-        const width = stack[0].w;
         const y = stack[0].y;
-        try wordmark(c, x, y - 232, "DINOSAUR");
-        try wordmark(c, x, y - 139, "PARK");
+        try wordmark(c, x, y - 172, 84, 10, "DINOSAUR");
+        try wordmark(c, x, y - 79, 84, 10, "PARK");
         try c.shade(x, y - 44, 250, 2, 0, gold, 0.45);
 
         var at: usize = 0;
@@ -188,8 +209,8 @@ pub const State = struct {
             const box = stack[at];
             try row(c, x, box.y, width, "Continue", .{ .title = .resume_park });
             var buf: [slots.name_limit + 32]u8 = undefined;
-            try about(c, x + width - 14, box.y + 9, try save.displayName(&buf));
-            try about(c, x + width - 14, box.y + 28, try @import("browser.zig").population(&buf, &save));
+            try about(c, x + width - 14, box.y + 18, try save.displayName(&buf));
+            try about(c, x + width - 14, box.y + 37, try @import("browser.zig").population(&buf, &save));
             at += 1;
         }
         try row(c, x, stack[at].y, width, "New park", .{ .title = .new });
@@ -200,9 +221,9 @@ pub const State = struct {
             const box = stack[at];
             const both = self.showcase != null and self.starter != null;
             const alt = both and box.contains(c.ui.mouse[0], c.ui.mouse[1]);
-            try row(c, x, box.y, width, if (self.showcase != null) "Showcase park" else "Staffed park", .{ .title = if (self.showcase != null) .showcase else .starter });
-            try about(c, x + width - 14, box.y + 9, if (alt) "Click for the full showcase." else "Explore a working park");
-            try about(c, x + width - 14, box.y + 28, if (alt) "Shift-click for a smaller park." else "with guests and dinosaurs.");
+            try row(c, x, box.y, width, example_label, .{ .title = if (self.showcase != null) .showcase else .starter });
+            try about(c, x + width - 14, box.y + 18, if (alt) "Click for the full showcase." else showcase_line1);
+            try about(c, x + width - 14, box.y + 37, if (alt) "Shift-click for a smaller park." else showcase_line2);
             at += 1;
         }
         try row(c, x, stack[at].y, width, "Load park", .{ .file = .open });
@@ -216,16 +237,35 @@ pub const State = struct {
     }
 };
 
-// Leave the animal stage and the wordmark clear. All title choices
-// share a width, even before a save exists or with the picker open.
+fn frontWidth(c: hud.Canvas, latest: bool, example: bool, example_label: Text, expanded: bool) f32 {
+    var w: f32 = 320;
+    const em21 = hud.Canvas.em(21);
+    if (latest) w = @max(w, @ceil(9 + c.bodyWidth("Continue", em21) + 24 + 250 + 14));
+    if (example) w = @max(w, @ceil(9 + c.bodyWidth(example_label, em21) + 24 + 250 + 14));
+    if (expanded) w = @max(w, islands.width);
+    return w;
+}
+
+// Match 0.3.1's vertically centered left column at x=110 (scaled for narrow windows).
+// Shrink gap and clamp top when both Continue and the expanded picker are open on short heights.
 fn frontLayout(w: f32, h: f32, latest: bool, example: bool, expanded: bool, web: bool) [10]clay.Rect {
     const count = @as(usize, if (web) 6 else 7) + @as(usize, @intFromBool(latest)) + @as(usize, @intFromBool(example)) + @as(usize, @intFromBool(expanded));
     var heights: [10]f32 = @splat(46);
     if (expanded) heights[if (latest) 2 else 1] = islands.height;
     var occupied: f32 = 0;
     for (heights[0..count]) |height| occupied += height;
-    const parent: clay.Rect = .{ .x = @round(@min(160, w * 0.085)), .y = 236, .w = islands.width, .h = h - 248 };
-    const gap: u16 = @intFromFloat(std.math.clamp(@floor((parent.h - occupied) / @as(f32, @floatFromInt(count - 1))), 0, 8));
+    const header_h: f32 = 262;
+    const default_gap: f32 = 8;
+    const natural_stack = occupied + default_gap * @as(f32, @floatFromInt(count - 1));
+    const btn_y: f32 = if (expanded and latest and header_h + natural_stack > h) blk: {
+        const room = h - 248;
+        const top = @max(236.0, header_h - 26.0);
+        _ = room;
+        break :blk top;
+    } else @floor((h - (header_h + natural_stack)) * 0.5) + header_h;
+    const avail_h = if (expanded and latest and header_h + natural_stack > h) h - btn_y - 6 else natural_stack;
+    const gap: u16 = @intFromFloat(std.math.clamp(@floor((avail_h - occupied) / @as(f32, @floatFromInt(count - 1))), 0, default_gap));
+    const parent: clay.Rect = .{ .x = @round(@min(110.0, w * 0.085)), .y = btn_y, .w = islands.width, .h = @max(avail_h, occupied) };
     var boxes: [10]clay.Rect = undefined;
     clay.flow(parent, true, .start, .center, gap, heights[0..count], -1, boxes[0..count]);
     return boxes;
@@ -242,41 +282,71 @@ test "title choices fit the smallest design with an expanded island picker" {
     }
 }
 
-fn wordmark(c: hud.Canvas, x: f32, y: f32, comptime line: Text) !void {
+fn wordmarkWidth(comptime line: Text, em_size: f32, spacing: f32) f32 {
     const atlas = @import("../../viewer/atlas.zig");
-    const scale = 60 / @as(f32, atlas.title_cap);
-    const indices = comptime blk: {
-        var result: [line.len]usize = undefined;
-        for (line, &result) |letter, *i| {
-            i.* = std.mem.indexOfScalar(u8, atlas.title_letters, letter) orelse
-                @compileError("Missing title glyph " ++ &[1]u8{letter});
-        }
-        break :blk result;
-    };
+    const scale = em_size / 144.0;
+    const cap = hud.Canvas.em(em_size);
+    var total: f32 = 0;
+    for (line, 0..) |letter, idx| {
+        if (idx > 0) total += spacing;
+        if (letter == ' ') {
+            total += font.measure(" ", cap, .body);
+        } else if (std.mem.indexOfScalar(u8, atlas.title_letters, letter)) |i| {
+            total += atlas.title_glyphs[i][6] * (scale / 64.0);
+        } else unreachable;
+    }
+    return total;
+}
+
+fn wordmark(c: hud.Canvas, x: f32, baseline: f32, em_size: f32, spacing: f32, comptime line: Text) !void {
+    const atlas = @import("../../viewer/atlas.zig");
+    const scale = em_size / 144.0;
+    const cap = hud.Canvas.em(em_size);
+    const measured = wordmarkWidth(line, em_size, spacing);
+    record.begin(.{
+        .kind = .text,
+        .x = x + c.inset,
+        .y = baseline - cap,
+        .w = measured,
+        .h = cap,
+        .rgb = gold,
+        .text = line,
+        .size = cap,
+        .face = @backingInt(font.Face.body),
+    });
+    defer record.end();
     var pen = x;
-    for (indices) |i| {
-        const g = atlas.title_glyphs[i];
-        const tex = [4]f32{ g[0] - 2, g[1] - 2, g[2] + 4, g[3] + 4 };
-        const left = pen + (g[4] - 2) * scale;
-        const top = y + 60 + (g[5] - 2) * scale;
-        const w = tex[2] * scale;
-        const h = tex[3] * scale;
-        try font.quad(c.mesh, c.width, c.height, .{ left + 3, top + 4, w, h }, tex, 0x050705);
-        try font.quad(c.mesh, c.width, c.height, .{ left, top, w, h }, tex, gold);
-        pen += g[6] * (scale / 64) + 12;
+    inline for (line, 0..) |letter, idx| {
+        if (idx > 0) pen += spacing;
+        if (letter == ' ') {
+            pen += font.measure(" ", cap, .body);
+        } else {
+            const i = comptime std.mem.indexOfScalar(u8, atlas.title_letters, letter) orelse
+                @compileError("Missing title glyph " ++ &[1]u8{letter});
+            const g = atlas.title_glyphs[i];
+            const tex = [4]f32{ g[0] - 2, g[1] - 2, g[2] + 4, g[3] + 4 };
+            const left = pen + (g[4] - 2) * scale;
+            const top = baseline + (g[5] - 2) * scale;
+            const w = tex[2] * scale;
+            const h = tex[3] * scale;
+            try font.quad(c.mesh, c.width, c.height, .{ left + 3, top + 4, w, h }, tex, 0x050705);
+            try font.quad(c.mesh, c.width, c.height, .{ left, top, w, h }, tex, gold);
+            pen += g[6] * (scale / 64.0);
+        }
     }
 }
 
-fn about(c: hud.Canvas, right: f32, y: f32, description: Text) !void {
-    try c.right(right - 250, y, 250, description, 10.2, 0xe9dcc0);
+fn about(c: hud.Canvas, right: f32, baseline: f32, description: Text) !void {
+    const em14 = hud.Canvas.em(14);
+    try c.right(right - 250, baseline - em14, 250, description, em14, cream);
 }
 
 fn row(c: hud.Canvas, x: f32, y: f32, w: f32, name: Text, action: hud.Action) !void {
     const hot = c.area(x, y, w, 46, action);
     const pressed = hot and c.ui.pressed != null and std.meta.eql(c.ui.pressed.?, action);
-    try c.outlinedBox(x, y, w, 46, 5, if (hot) gold else 0x35604a, if (pressed) 0x1e4a48 else if (hot) 0x356947 else 0x193e30);
-    if (hot) try c.box(x + 1, y + 5, 4, 36, 2, gold);
-    try c.text(x + 16, y + 15, name, 14, if (hot) gold else 0xfff4db);
+    try c.outlinedBox(x, y, w, 46, 3, if (pressed) teal else if (hot) ochre else forest_hover, if (pressed) teal else if (hot) forest_hover else forest);
+    const em21 = hud.Canvas.em(21);
+    try c.text(x + 9, y + (46 - em21) * 0.5, name, em21, paper);
 }
 
 /// Install the stage once per visit, replacing any previous park's geometry.
@@ -300,7 +370,8 @@ fn canvas(scene: anytype) hud.Canvas {
     ui.max_scroll = null;
     ui.scroll_area = null;
     ui.scroll_travel = 0;
-    ui.scale = @min(@max(1, @min(1.65, h / 760)) * ui.settings.scale, w / 716, h / 660);
+    const density = @max(1.0, @min(2.0, h / 900.0));
+    ui.scale = @min(ui.settings.scale * density, w / 716.0, h / 660.0);
     return .{ .ui = ui, .mesh = &scene.mesh, .width = w / ui.scale, .height = h / ui.scale };
 }
 
@@ -328,18 +399,36 @@ pub fn loading(scene: anytype, progress: f32, comptime message: Text) !void {
 }
 
 pub fn loadingAt(scene: anytype, now: u64, progress: f32, message: Text) !void {
-    const c = canvas(scene);
-    const art = @import("../../viewer/atlas.zig").boot;
-    // The illustration already includes its wordmark. Leave the lower
-    // strip of the canvas for an animated trail, the current stage and tip.
-    const ratio = @min(c.width / art[2], (c.height - 240) / (art[3] * 0.83));
-    const w = art[2] * ratio;
-    const h = art[3] * ratio;
-    const plate = clay.anchor(.{ .w = c.width, .h = c.height - 240 }, w, h * 0.83, .center, .center);
-    try c.box(0, 0, c.width, c.height, 0, 0x090d0b);
-    try font.quad(c.mesh, c.width, c.height, .{ plate.x, plate.y, w, h }, art, 0xffffff);
-    try tips.draw(c, scene.lobby.clock, now, progress, message);
+    try loadingInterface(scene, now, progress, message);
     try submit(scene, null);
+}
+
+/// The loading screen interface without renderer submission (used by headless tests).
+pub fn loadingInterface(scene: anytype, now: u64, progress: f32, message: Text) !void {
+    scene.mesh.clear();
+    const ui = &scene.ui;
+    const w: f32 = @floatFromInt(scene.width);
+    const h: f32 = @floatFromInt(scene.height);
+    ui.tip_len = 0;
+    ui.used = 0;
+    ui.max_scroll = null;
+    ui.scroll_area = null;
+    ui.scroll_travel = 0;
+    const u = @max(0.25, @min(w / 1600.0, h / 900.0));
+    ui.scale = u;
+    const c = hud.Canvas{ .ui = ui, .mesh = &scene.mesh, .width = w / u, .height = h / u };
+    try c.box(0, 0, c.width, c.height, 0, 0x090d0b);
+    for (0..6) |i| {
+        const band_h = c.height * (0.5 - @as(f32, @floatFromInt(i)) * 0.07);
+        try c.shade(0, c.height * 0.36 - band_h * 0.5, c.width, band_h, 0, 0x4d6b5c, 0.022);
+    }
+    const cx = c.width * 0.5;
+    const ty = c.height * 0.33;
+    const title_text = "DINOSAUR PARK";
+    const tw = wordmarkWidth(title_text, 76, 14);
+    try wordmark(c, cx - tw * 0.5, ty, 76, 14, title_text);
+    try c.shade(cx - tw * 0.25, ty + 22, tw * 0.5, 2, 0, gold, 0.45);
+    try tips.draw(c, scene.lobby.clock, now, progress, message);
 }
 
 test "title fallback keeps a level studio horizon and no outdoor haze" {

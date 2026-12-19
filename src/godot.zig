@@ -240,7 +240,7 @@ fn boot(text: []const u8) !void {
         io_.random(std.mem.asBytes(&seed));
         scene.lobby.clock.reset(sdl.SDL_GetTicksNS(), seed);
         loading_pending = true;
-        try title.loading(&scene, 0.08, "Opening the park");
+        try title.loading(&scene, 0.08, "Painting textures");
     }
     booted = true;
 }
@@ -316,7 +316,7 @@ fn step(seconds: f64) !void {
     if (scene.lobby.pending != null) {
         if (boot_immediate == 0) {
             loading_pending = true;
-            try title.loading(&scene, 0.25, "Opening the park");
+            try title.loading(&scene, 0.25, "Rebuilding the park");
             return;
         }
         try enterPending();

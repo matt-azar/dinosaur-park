@@ -2,6 +2,7 @@
 //! island.create without loading a world or scattering the trees.
 const std = @import("std");
 const clay = @import("../clay.zig");
+const hud = @import("../hud/hud.zig");
 const terrain = @import("../../world/generation/terrain.zig");
 const edition = @import("../../web/edition.zig");
 const Catalog = @import("../../integration/catalog.zig").Catalog;
@@ -120,6 +121,9 @@ const Survey = struct {
     }
 
     fn draw(self: *const Survey, c: anytype, x: f32, y: f32) !void {
+        const record = @import("../record.zig");
+        record.begin(.{ .kind = .picture, .x = x + c.inset, .y = y, .w = side, .h = side, .rgb = 0xffffff, .text = "island_preview" });
+        defer record.end();
         // One rectangle per horizontal run, including the broad open sea.
         for (&self.pixels, 0..) |*row, r| {
             var first: usize = 0;
@@ -304,16 +308,17 @@ pub const Picker = struct {
         _ = try selectBox(c, left, top, try p.sizeName(&buf, p.index(self.size)), .sizes, self.menu == .sizes);
         const over_mode = try selectBox(c, left, rows[1].y, modeName(self.mode), .modes, self.menu == .modes);
 
-        try c.text(left, rows[2].y + 10, "Seed", 10, ink);
+        try c.text(left, rows[2].y + (30 - hud.Canvas.button_size) * 0.5, "Seed", hud.Canvas.button_size, ink);
         const field = left + 38;
         const hot = c.area(field, rows[2].y, 177, 30, .{ .island = .edit });
-        try fieldBox(c, field, rows[2].y, 177, if (hot or self.editing) 0xc68a2e else teal, if (self.selected) teal else 0xf8edd3);
+        try fieldBox(c, field, rows[2].y, 177, if (hot or self.editing) 0xc68a2e else teal, if (self.selected) teal else 0xf6ead2);
         const number = if (self.empty) "" else try print(&buf, "{d}", .{self.seed});
-        const cap: f32 = @min(10, 10 * 163 / @max(1, c.bodyWidth(number, 10)));
+        const em15 = hud.Canvas.button_size;
+        const cap: f32 = @min(em15, em15 * 163 / @max(1, c.bodyWidth(number, em15)));
         try c.text(field + 7, rows[2].y + 15 - cap / 2, number, cap, if (self.selected) paper else ink);
         if (self.editing and !self.selected) try c.rect(field + 9 + c.bodyWidth(number, cap), rows[2].y + 7, 1.5, 16, teal);
         var actions: [3]clay.Rect = undefined;
-        clay.row(rows[3], 6, &.{ 0, 57, 0 }, &actions);
+        clay.row(rows[3], 6, &.{ 74, 57, 72 }, &actions);
         try button(c, actions[0].x, actions[0].y, actions[0].w, "Previous", .previous);
         try button(c, actions[1].x, actions[1].y, actions[1].w, "Next", .next);
         try button(c, actions[2].x, actions[2].y, actions[2].w, "Random", .random);
@@ -363,7 +368,7 @@ pub const Picker = struct {
                 if (edition.playable(n)) {
                     try option(c, left, py, sw, label, .{ .island = .{ .size = n } }, self.size == n);
                 } else {
-                    try c.text(left + 8, py + 10, label, 10, 0x756c5a);
+                    try c.text(left + 8, py + (30 - em15) * 0.5, label, em15, 0x756c5a);
                 }
             }
         } else {
@@ -394,8 +399,8 @@ fn fieldBox(c: anytype, x: f32, y: f32, w: f32, border: u32, fill: u32) !void {
     const wide = snap(c, x + w) - left;
     const high = snap(c, y + 30) - top;
     const edge = @max(1, 1 / c.ui.scale);
-    try c.box(left, top, wide, high, 4, border);
-    try c.box(left + edge, top + edge, wide - edge * 2, high - edge * 2, 3, fill);
+    try c.box(left, top, wide, high, 3, border);
+    try c.box(left + edge, top + edge, wide - edge * 2, high - edge * 2, 2, fill);
 }
 
 fn button(c: anytype, x: f32, y: f32, w: f32, label: []const u8, action: Action) !void {
@@ -405,23 +410,24 @@ fn button(c: anytype, x: f32, y: f32, w: f32, label: []const u8, action: Action)
 }
 
 fn selectBox(c: anytype, x: f32, y: f32, text: []const u8, action: Action, open: bool) !bool {
+    const em15 = hud.Canvas.button_size;
     const hot = c.area(x, y, 215, 30, .{ .island = action });
     try fieldBox(c, x, y, 215, teal, if (hot or open) 0xe6d6b2 else paper);
-    try c.text(x + 8, y + 10, text, 10, teal);
+    try c.text(x + 9, y + (30 - em15) * 0.5, text, em15, teal);
     try c.quad(.{ x + 200, y + 12 }, .{ x + 205, y + 16 }, .{ x + 205, y + 19 }, .{ x + 200, y + 15 }, teal);
     try c.quad(.{ x + 205, y + 16 }, .{ x + 210, y + 12 }, .{ x + 210, y + 15 }, .{ x + 205, y + 19 }, teal);
     return hot;
 }
 
 fn option(c: anytype, x: f32, y: f32, w: f32, label: []const u8, action: @import("../hud/hud.zig").Action, selected: bool) !void {
+    const em15 = hud.Canvas.button_size;
     const hot = c.area(x + 1, y, w - 2, 30, action);
     if (hot or selected) try c.rect(x + 1, y, w - 2, 30, if (hot) teal else 0xe6d6b2);
-    try c.text(x + 8, y + 10, label, 10, if (hot) paper else teal);
+    try c.text(x + 9, y + (30 - em15) * 0.5, label, em15, if (hot) paper else teal);
 }
 
 test "new park edits the whole seed and reuses the matching survey" {
     const t = std.testing;
-    const hud = @import("../hud/hud.zig");
     var ui: hud.Ui = .{};
     var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
     defer mesh.deinit();

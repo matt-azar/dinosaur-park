@@ -275,17 +275,26 @@ pub fn draw(c: hud.Canvas) !void {
     var list: clay.Rect = undefined;
     var buf: [150]u8 = undefined;
     if (c.ui.at_title) {
+        const em15 = hud.Canvas.button_size;
         const body = try frame.begin(c, .load, false, .{ .file = .back });
         var bands: [3]clay.Rect = undefined;
-        clay.column(body.rect(), 10, &.{ 25, 0, 30 }, &bands);
+        clay.column(body.rect(), 8, &.{ 22, 0, 30 }, &bands);
         list = bands[1];
-        const message = if (b.backups) "Previous versions open as new parks." else if (b.unsupported) "Incompatible saves are hidden and kept intact." else try std.fmt.bufPrint(&buf, "Saved parks, the newest first  ({s} quick-saves and {s} quick-loads)", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
-        try c.line(body.x, body.y + 5, body.w, message, 11, frame.dim);
+        const message = if (b.backups) "Previous versions open as new parks." else if (b.unsupported) "Incompatible saves are hidden and kept intact." else try std.fmt.bufPrint(&buf, "Saved parks, the newest first  (in the park, {s} quick-saves and {s} quick-loads)", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
+        try c.line(body.x, body.y + 16 - em15, body.w, message, em15, frame.dim);
+        if (b.rows.len == 0) {
+            try c.text(list.x, list.y + 16 - em15, if (b.backups) "No previous versions yet." else "No saved parks yet.", em15, frame.dim);
+            const btn_y = list.y + 30;
+            try c.control(.{ .x = body.x, .y = btn_y, .w = 139, .h = 30 }, "Import a save file...", .{ .file = .import_save }, false);
+            try c.control(.{ .x = body.x + 149, .y = btn_y, .w = 125, .h = 30 }, if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
+            try c.text(body.x + 284, btn_y + (30 - em15) * 0.5, "Or drop a .save file here.", em15, frame.dim);
+            return;
+        }
         var footer: [3]clay.Rect = undefined;
-        clay.row(bands[2], 10, &.{ 178, 125, 0 }, &footer);
-        try c.control(footer[0], "Import a save file…", .{ .file = .import_save }, false);
+        clay.row(bands[2], 10, &.{ 139, 125, 0 }, &footer);
+        try c.control(footer[0], "Import a save file...", .{ .file = .import_save }, false);
         try c.control(footer[1], if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
-        try c.text(footer[2].x, footer[2].y + 9, "Or drop a .save file here.", 11, frame.dim);
+        try c.text(footer[2].x, footer[2].y + (30 - em15) * 0.5, "Or drop a .save file here.", em15, frame.dim);
     } else {
         c.ui.used = 0;
         _ = c.area(0, 0, c.width, c.height, .block);

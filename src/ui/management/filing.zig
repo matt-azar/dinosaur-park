@@ -158,10 +158,17 @@ pub fn act(scene: anytype, action: Action) !void {
             const previous = b.mode;
             b.mode = if (action == .open) .open else .save;
             errdefer b.mode = previous;
-            try refresh(scene, false);
+            if (scene.ui.at_title and action == .open and scene.profile == null) {
+                scene.mesh.allocator.free(b.rows);
+                b.rows = &.{};
+                b.dates = .init(scene.io);
+                b.backups = false;
+                b.unsupported = false;
+                b.armed = null;
+            } else try refresh(scene, false);
             b.first = 0;
             b.len = 0;
-            scene.ui.menu = .game;
+            if (!scene.ui.at_title) scene.ui.menu = .game;
             scene.overlay = true;
         },
         .cancel_overwrite => {},

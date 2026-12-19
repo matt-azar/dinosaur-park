@@ -32,6 +32,9 @@ const VIEWS := [
 	"build.terrain", "build.paths", "build.roads", "build.amenities", "build.attractions",
 	"build.operations", "build.staff", "build.bulldoze",
 	"inspect.dinosaur", "inspect.guest", "inspect.building", "inspect.fence", "inspect.stock",
+	"inspect.dinosaur_dead", "inspect.stock_dead",
+	"loading",
+	"title", "title.new", "title.load", "title.exercises", "title.missions", "title.settings", "title.credits",
 ]
 
 const WINDOWS := {"park": "park", "dinosaurs": "dinos", "paleontology": "research", "engineering": "engineering",
@@ -41,6 +44,11 @@ const PALEO_TABS := {"species": 0, "studies": 1, "digs": 2, "advice": 3}
 const GOALS_TABS := {"objectives": 0, "story": 1}
 const MENU_TABS := ["game", "graphics", "interface", "sound", "controls", "sandbox", "achievements"]
 const CATEGORIES := ["inspect", "terrain", "paths", "roads", "amenities", "attractions", "operations", "staff", "bulldoze"]
+
+var gray_layer: CanvasLayer = null
+var title_node: Node = null
+var saved_dead_dino: Array = []
+var saved_dead_stock: Array = []
 
 
 func _ready() -> void:
@@ -71,13 +79,61 @@ func _run() -> void:
 		gray.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		back.add_child(gray)
 		add_child(back)
+		gray_layer = back
 	var only := String(main._args.get("uidiff", ""))
 	var size := get_viewport().get_visible_rect().size
 	print("UIDIFF-INFO window %dx%d ui_scale %s" % [size.x, size.y, Settings.ui_scale])
 	for view: String in VIEWS:
 		if only not in ["", "true"] and not Array(only.split(",")).any(func(o: String) -> bool: return view.begins_with(o)):
 			continue
+		if view == "title" or view.begins_with("title."):
+			if title_node == null:
+				var ok_title := await _enter_title_scene()
+				if not ok_title:
+					print("UIDIFF\t" + JSON.stringify({"view": view, "kind": "FAILED"}))
+					continue
+			await _reset_title()
+			var ok_t: bool = await _enter_title(view)
+			_pointer_away()
+			await _frames(4)
+			if not ok_t:
+				print("UIDIFF\t" + JSON.stringify({"view": view, "kind": "FAILED"}))
+				continue
+			order = 0
+			for node in get_tree().root.get_children():
+				_walk(node, view, 0, Rect2(Vector2.ZERO, size))
+			if shots != "":
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png(shots.path_join(view + ".png"))
+			continue
 		await _reset()
+		if view == "loading":
+			if hud != null:
+				hud.visible = false
+			Loading._kind = 1
+			Loading._stage = 4
+			Loading._progress = 0.5
+			Loading._shown = 0.5
+			Loading._tip = 0
+			Loading._tip_t = 1.0
+			Loading._clock = 1.0
+			Loading._alpha = 1.0
+			Loading.visible = true
+			Loading._view.visible = true
+			Loading._view.modulate.a = 1.0
+			Loading._view.queue_redraw()
+			_pointer_away()
+			await _frames(4)
+			order = 0
+			_emit_loading(view, size)
+			if shots != "":
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png(shots.path_join(view + ".png"))
+			Loading._view.visible = false
+			Loading.visible = false
+			if hud != null:
+				hud.visible = true
+			continue
 		var ok: bool = await _enter(view)
 		Game.speed = 0.0
 		_pointer_away()
@@ -102,8 +158,29 @@ func _pointer_away() -> void:
 	get_viewport().push_input(ev)
 
 
+func _restore_dead() -> void:
+	if saved_dead_dino.size() == 4 and is_instance_valid(saved_dead_dino[0]):
+		var d: Dinosaur = saved_dead_dino[0]
+		d.dead = saved_dead_dino[1]
+		d.cause_of_death = saved_dead_dino[2]
+		d.meat = saved_dead_dino[3]
+	saved_dead_dino.clear()
+	if saved_dead_stock.size() == 4 and is_instance_valid(saved_dead_stock[0]):
+		var a: Stock = saved_dead_stock[0]
+		a.dead = saved_dead_stock[1]
+		a.meat = saved_dead_stock[2]
+		a.cause = saved_dead_stock[3]
+	saved_dead_stock.clear()
+
+
 ## Back to the plain park view: nothing open, the inspect tool, normal speed.
 func _reset() -> void:
+	_restore_dead()
+	if Loading.visible:
+		Loading._view.visible = false
+		Loading.visible = false
+	if hud != null:
+		hud.visible = true
 	if main.menu != null and main.menu.is_open():
 		main.menu.close()
 	if String(hud._window_kind) != "":
@@ -115,6 +192,70 @@ func _reset() -> void:
 	hud._show_category(0)
 	Game.set_speed(1.0)
 	await _frames(3)
+
+
+func _enter_title_scene() -> bool:
+	_restore_dead()
+	Loading._view.visible = false
+	Loading.visible = false
+	var root := get_tree().root
+	if get_parent() != root:
+		get_parent().remove_child(self)
+		root.add_child(self)
+	if gray_layer != null and gray_layer.get_parent() != root:
+		gray_layer.get_parent().remove_child(gray_layer)
+		root.add_child(gray_layer)
+	Title.open(get_tree())
+	for _i in 240:
+		await _frames(1)
+		var cur := get_tree().current_scene
+		if cur != null and cur.get_script() != null and "_buttons" in cur:
+			title_node = cur
+			get_viewport().disable_3d = true
+			await _frames(4)
+			return true
+	return false
+
+
+func _reset_title() -> void:
+	if title_node._menu != null and title_node._menu.is_open():
+		title_node._menu.close()
+	if title_node._new_row != null:
+		title_node._new_row.visible = false
+	await _frames(3)
+
+
+func _enter_title(view: String) -> bool:
+	if view == "title":
+		return true
+	var sub := view.trim_prefix("title.")
+	match sub:
+		"new":
+			title_node._new_row.visible = true
+			title_node._set_seed(4242)
+			await _frames(4)
+			return title_node._new_row.visible
+		"load":
+			title_node._menu.open(0)
+			await _frames(3)
+			return title_node._menu.is_open()
+		"exercises":
+			title_node._menu.open(1)
+			await _frames(3)
+			return title_node._menu.is_open()
+		"missions":
+			title_node._menu.open(2)
+			await _frames(3)
+			return title_node._menu.is_open()
+		"settings":
+			title_node._menu.open(3)
+			await _frames(3)
+			return title_node._menu.is_open()
+		"credits":
+			title_node._menu.open_named("Credits")
+			await _frames(3)
+			return title_node._menu.is_open()
+	return false
 
 
 func _enter(view: String) -> bool:
@@ -144,6 +285,30 @@ func _enter(view: String) -> bool:
 			await _frames(3)
 			return hud._shown_category == i
 		"inspect":
+			if parts[1] == "dinosaur_dead":
+				var d := _pick("dinosaur") as Dinosaur
+				if d == null:
+					return false
+				saved_dead_dino = [d, d.dead, d.cause_of_death, d.meat]
+				d.dead = true
+				d.cause_of_death = "old age"
+				d.meat = d.full_meat()
+				Game.select(d)
+				hud._update_info()
+				await _frames(3)
+				return hud._info.visible
+			if parts[1] == "stock_dead":
+				var a := _pick("stock") as Stock
+				if a == null:
+					return false
+				saved_dead_stock = [a, a.dead, a.meat, a.cause]
+				a.dead = true
+				a.meat = float(Stock.KINDS[a.kind]["meat"])
+				a.cause = "starved"
+				Game.select(a)
+				hud._update_info()
+				await _frames(3)
+				return hud._info.visible
 			var obj: Object = _pick(parts[1])
 			if obj == null:
 				return false
@@ -326,10 +491,19 @@ func _record(c: Control, view: String, layer: int, r: Rect2, clip: Rect2) -> voi
 	elif c is TextureRect:
 		var t := c as TextureRect
 		if t.texture != null:
-			var d := _base(c, view, "icon", layer, r, clip)
-			d["texture"] = _texture_name(t.texture)
-			d["tint"] = _hex(_tint(c))
-			_emit(d)
+			if t.texture is GradientTexture2D:
+				var gt := t.texture as GradientTexture2D
+				var col0 := gt.gradient.get_color(0) if gt.gradient != null else Color.BLACK
+				var d := _base(c, view, "box", layer, r, clip)
+				d["fill"] = _hex(col0)
+				d["fill_a"] = snappedf(col0.a * _alpha(c), 0.001)
+				d["src"] = "GradientTexture2D"
+				_emit(d)
+			else:
+				var d := _base(c, view, "icon", layer, r, clip)
+				d["texture"] = _texture_name(t.texture)
+				d["tint"] = _hex(_tint(c))
+				_emit(d)
 	elif c is ColorRect:
 		var d := _base(c, view, "box", layer, r, clip)
 		var col := (c as ColorRect).color * _tint(c)
@@ -345,6 +519,12 @@ func _record(c: Control, view: String, layer: int, r: Rect2, clip: Rect2) -> voi
 	# Anything that draws itself: the minimap, charts, portraits, meters.
 	var script: Script = c.get_script()
 	if script != null and c.has_method("_draw"):
+		if _cls(c) == "IslandPreview":
+			var d := _base(c, view, "icon", layer, r, clip)
+			d["texture"] = "island_preview"
+			d["tint"] = "#ffffff"
+			_emit(d)
+			return
 		var d := _base(c, view, "custom", layer, r, clip)
 		_emit(d)
 
@@ -659,3 +839,102 @@ func _texture_name(t: Texture2D) -> String:
 	if t.has_meta("uidiff_name"):
 		return String(t.get_meta("uidiff_name"))
 	return "%s:%dx%d" % [t.get_class(), t.get_width(), t.get_height()]
+
+
+func _emit_loading_box(view: String, x: float, y: float, w: float, h: float, fill: Color, fill_a: float, radius := 0, border_col := "", border_a := 0.0) -> void:
+	order += 1
+	var d := {
+		"view": view, "kind": "box", "path": "Loading/View", "cls": "Loading",
+		"x": snappedf(x, 0.01), "y": snappedf(y, 0.01), "w": snappedf(w, 0.01), "h": snappedf(h, 0.01),
+		"fill": _hex(fill), "fill_a": snappedf(fill_a, 0.001),
+		"radius": [radius, radius, radius, radius], "z": 10000000 + order,
+	}
+	if border_col != "" and border_a > 0.0:
+		d["border"] = [1, 1, 1, 1]
+		d["border_color"] = border_col
+		d["border_a"] = snappedf(border_a, 0.001)
+	_emit(d)
+
+
+func _emit_loading_text(view: String, text: String, x: float, base: float, em: float, font: Font, col: Color, w_override := -1.0) -> void:
+	if text.strip_edges() == "":
+		return
+	order += 1
+	var w := w_override if w_override >= 0.0 else font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(em))).x
+	var d := {
+		"view": view, "kind": "text", "path": "Loading/View", "cls": "Loading", "text": text,
+		"x": snappedf(x, 0.01), "base": snappedf(base, 0.01), "em": snappedf(em, 0.01),
+		"w": snappedf(w, 0.01), "font": _font_name(font), "color": _hex(col),
+		"alpha": snappedf(col.a, 0.001), "how": "draw", "z": 10000000 + order,
+	}
+	_emit(d)
+
+
+func _emit_loading(view: String, size: Vector2) -> void:
+	var u := minf(size.x / 1600.0, size.y / 900.0)
+	var font := ThemeDB.fallback_font
+	var cx := size.x * 0.5
+	# 1. Background
+	_emit_loading_box(view, 0.0, 0.0, size.x, size.y, Loading.BG, 1.0)
+	# 2. 6 soft horizontal light bands
+	for i in 6:
+		var bh := size.y * (0.5 - i * 0.07)
+		_emit_loading_box(view, 0.0, size.y * 0.36 - bh * 0.5, size.x, bh, Color(0.3, 0.42, 0.36), 0.022)
+	# 3. Title "DINOSAUR PARK"
+	var title := "DINOSAUR PARK"
+	var ts_em := roundi(76 * u)
+	var spacing := 14.0 * u
+	var tw := 0.0
+	for i in title.length():
+		tw += font.get_string_size(title[i], HORIZONTAL_ALIGNMENT_LEFT, -1, ts_em).x + spacing
+	tw -= spacing
+	var ty := size.y * 0.33
+	_emit_loading_text(view, title, cx - tw * 0.5, ty, float(ts_em), font, Loading.ACCENT, tw)
+	# 4. Half-width gold rule
+	_emit_loading_box(view, cx - tw * 0.25, ty + 22.0 * u, tw * 0.5, maxf(1.0, 2.0 * u), Loading.ACCENT, 0.45)
+	# 5. Footprint trail
+	var trail_w := minf(size.x * 0.56, 900.0 * u)
+	order += 1
+	_emit({
+		"view": view, "kind": "icon", "path": "Loading/View", "cls": "Loading",
+		"x": snappedf(cx - trail_w * 0.5, 0.01), "y": snappedf(size.y * 0.53 - 32.0 * u, 0.01),
+		"w": snappedf(trail_w, 0.01), "h": snappedf(64.0 * u, 0.01),
+		"texture": "footprint_trail", "tint": _hex(Loading.ACCENT), "z": 10000000 + order,
+	})
+	# 6-7. Progress bar track & fill
+	var bar_w := minf(size.x * 0.56, 900.0 * u)
+	var bar_h := 12.0 * u
+	var bar_x := cx - bar_w * 0.5
+	var bar_y := size.y * 0.655
+	var bar_r := roundi(bar_h * 0.5)
+	_emit_loading_box(view, bar_x, bar_y, bar_w, bar_h, Color.WHITE, 0.08, bar_r)
+	_emit_loading_box(view, bar_x, bar_y, maxf(bar_h, bar_w * clampf(Loading._shown, 0.0, 1.0)), bar_h, Loading.ACCENT, 1.0, bar_r)
+	# 8-9. Stage label and percentage
+	var ls := roundi(19 * u)
+	var label := String(Loading.STAGES[clampi(Loading._stage, 0, Loading.STAGES.size() - 1)][1 + Loading._kind])
+	var dots := ".".repeat(1 + int(Loading._clock * 2.5) % 3)
+	_emit_loading_text(view, label + dots, bar_x + 2.0 * u, bar_y + bar_h + 30.0 * u, float(ls), font, Loading.TEXT)
+	var pct := "%d%%" % roundi(Loading._shown * 100.0)
+	var pct_w := font.get_string_size(pct, HORIZONTAL_ALIGNMENT_LEFT, -1, ls).x
+	_emit_loading_text(view, pct, bar_x + bar_w - pct_w, bar_y + bar_h + 30.0 * u, float(ls), font, Loading.DIM, pct_w)
+	# 10-11. Tip panel and accent bar
+	var tip: Array = Loading.TIPS[Loading._tip]
+	var pw := minf(size.x * 0.62, 1000.0 * u)
+	var ph := 104.0 * u
+	var px := cx - pw * 0.5
+	var py := size.y * 0.8
+	_emit_loading_box(view, px, py, pw, ph, Loading.PANEL, 1.0, roundi(10 * u), "#ffffff", 0.07)
+	_emit_loading_box(view, px, py + 14.0 * u, maxf(2.0, 3.0 * u), ph - 28.0 * u, Loading.ACCENT, 1.0)
+	# 12-13. Tip header and wrapped body
+	_emit_loading_text(view, String(tip[0]).to_upper(), px + 24.0 * u, py + 32.0 * u, float(roundi(14 * u)), font, Loading.ACCENT)
+	var body := Keys.relabel(String(tip[1]), "park")
+	var body_em := roundi(18 * u)
+	var rid := ts.create_shaped_text()
+	ts.shaped_text_add_string(rid, body, font.get_rids(), body_em)
+	var breaks := ts.shaped_text_get_line_breaks(rid, pw - 48.0 * u, 0, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+	ts.free_rid(rid)
+	var line_h := font.get_height(body_em)
+	var lines_count := mini(2, breaks.size() / 2)
+	for li in lines_count:
+		var part := body.substr(breaks[li * 2], breaks[li * 2 + 1] - breaks[li * 2]).strip_edges()
+		_emit_loading_text(view, part, px + 24.0 * u, py + 60.0 * u + li * line_h, float(body_em), font, Loading.TEXT)

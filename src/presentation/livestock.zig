@@ -236,7 +236,8 @@ pub fn draw(c: hud.Canvas, s: *const Sim, n: u32) !void {
     if (a.has(SF.SF_DEAD)) {
         const x = try heading(c, n, goat, 50 + 26 * 3);
         try line(c, x, 106, try print(&sub_buf, "{s}. {s}.", .{ title, origin }), dim);
-        try line(c, x, 132, "Dead", kit.bad);
+        var state_buf: [64]u8 = undefined;
+        try line(c, x, 132, try print(&state_buf, "Carcass: {d:.0} kg of meat left", .{@max(0, b.stock.extra[i].meat_kg)}), kit.bad);
         try line(c, x, 158, try print(&buf, "About {d:.0} kg of meat left.", .{@max(0, b.stock.extra[i].meat_kg)}), dim);
         return;
     }

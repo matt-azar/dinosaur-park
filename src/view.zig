@@ -375,6 +375,7 @@ pub const Scene = struct {
     }
 
     fn levelList(self: *Scene, page: challenge.Page) void {
+        if (self.ui.at_title) self.clearTitleModals();
         var u = &self.ui.challenge;
         u.page = page;
         u.offset = 0;
@@ -449,6 +450,15 @@ pub const Scene = struct {
         return true;
     }
 
+    fn clearTitleModals(self: *Scene) void {
+        files.close(self);
+        self.ui.menu = null;
+        self.ui.rebinding = null;
+        self.ui.scroll = 0;
+        self.ui.menu_nav = .{};
+        self.lobby.page = .home;
+    }
+
     fn titleAction(self: *Scene, action: hud.TitleAction) !void {
         const l = &self.lobby;
         switch (action) {
@@ -461,9 +471,13 @@ pub const Scene = struct {
                 l.pending = .{ .path = if (alternate) l.starter orelse path else path };
             },
             .resume_park => l.pending = .{ .path = "--continue" },
-            .settings => self.ui.menu = .graphics,
+            .settings => {
+                self.clearTitleModals();
+                self.ui.menu = .graphics;
+            },
             .credits => {
-                if (!l.notices_loaded) {
+                self.clearTitleModals();
+                if (!l.notices_loaded or l.notices.sections.items.len == 0) {
                     l.notices.load(self.mesh.allocator, self.io, l.notices_path) catch |err| {
                         std.log.warn("credits: {s}", .{@errorName(err)});
                         l.page = .credits;
@@ -500,7 +514,7 @@ pub const Scene = struct {
         if (sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_MINIMIZED != 0) return;
         if (!(self.fitWindow(window) catch return error.StartupDisplayFailed)) return;
         const fraction = @as(f32, @floatFromInt(checked)) / @as(f32, @floatFromInt(total));
-        title.loading(self, 0.08 + 0.8 * fraction, "Preparing the collection") catch return error.StartupDisplayFailed;
+        title.loading(self, 0.08 + 0.8 * fraction, "Painting textures") catch return error.StartupDisplayFailed;
     }
 
     fn choose(self: *Scene, window: *sdl.SDL_Window) !bool {
@@ -526,7 +540,7 @@ pub const Scene = struct {
         // Use the command queue shared with the player and the headless examples.
         try @import("game/simulation/command.zig").load(self.world, @import("content").file("examples/operations.json"));
         for (0..3320) |i| {
-            if (i % 500 == 0) try title.loading(self, 0.3 + @as(f32, @floatFromInt(i)) * 0.00012, "Opening the gate and welcoming guests");
+            if (i % 500 == 0) try title.loading(self, 0.3 + @as(f32, @floatFromInt(i)) * 0.00012, "Opening the gates");
             try self.world.step();
             // Start the visit when guests arrive. Leave the original
             // construction notifications out of the player's journal.
@@ -559,7 +573,7 @@ pub const Scene = struct {
     };
 
     fn drawOpening(self: *Scene, request: title.Request) !void {
-        if (request == .fresh) try title.loading(self, 0.16, "Surveying land and water") else try title.loading(self, 0.16, "Reading park records");
+        if (request == .fresh) try title.loading(self, 0.16, "Raising the island") else try title.loading(self, 0.16, "Unrolling the park map");
     }
 
     fn openPark(self: *Scene, init: std.process.Init, request: title.Request, staged: bool, identity: *Browser, result: *LoadResult) !void {
@@ -615,7 +629,7 @@ pub const Scene = struct {
         if (opts.mode == .shot or opts.mode == .shot_list or opts.mode == .ui_test) for (0..opts.shot.ticks) |_| try self.world.step();
         const m = &park.world.get().map;
         self.orbit = Orbit.home(self.world, @floatCast(m.cellSize() * @as(f64, @floatFromInt(m.n))));
-        if (staged) try title.loading(self, 0.78, "Planting trees and placing buildings");
+        if (staged) try title.loading(self, 0.78, "Planting forests");
         try self.load();
         files.close(self);
         self.ui = .{
@@ -698,7 +712,7 @@ pub const Scene = struct {
         // reallocating copy while uploading a dense forest.
         try land.reserve(3 * n * n + self.world.scenery.rows.len * 85);
         const rails = if (self.models) |models| try models.rebuild(&land, self.world) else true;
-        if (self.ui.at_title) try title.loading(self, 0.92, "Drawing the shoreline");
+        if (self.ui.at_title) try title.loading(self, 0.92, "Laying the turf");
         var lakes = Mesh.init(self.mesh.allocator);
         defer lakes.deinit();
         const c = try terrain.addLayers(&land, &lakes, m, rails);
@@ -1771,6 +1785,7 @@ pub const Scene = struct {
             },
             .counsel => |action| self.counselAction(action) catch |err| ui.message(counsel.reason(err)),
             .file => |action| {
+                if (ui.at_title and action == .open) self.clearTitleModals();
                 files.act(self, action) catch |err| files.report(self, err);
                 if (ui.at_title and action == .back) try self.backToMenu();
             },
@@ -1834,6 +1849,7 @@ pub const Scene = struct {
                 ui.message("Grant received. Check the ledger in Finances.");
             },
             .page => |page| {
+                if (ui.at_title) self.clearTitleModals();
                 ui.show_awards = false;
                 ui.menu = page;
                 ui.scroll = 0;
@@ -1842,6 +1858,10 @@ pub const Scene = struct {
             .quit => return false,
             .quicksave => files.save(self, .quick, null, "") catch |err| files.report(self, err),
             .close => {
+                if (ui.at_title) {
+                    try self.backToMenu();
+                    return true;
+                }
                 if (ui.menu != null) ui.show_awards = false;
                 if (!ui.at_desk or ui.menu != null) {
                     self.dismiss();
@@ -3854,11 +3874,11 @@ pub const Scene = struct {
         const l = &self.lobby;
         if (l.latest != null) return error.ExpectedCleanProfile;
         l.clock.reset(0, 7);
-        try title.loadingAt(self, 1450 * std.time.ns_per_ms, 0.4, "Preparing the collection");
+        try title.loadingAt(self, 1450 * std.time.ns_per_ms, 0.4, "Painting textures");
         try self.screen(shot, "opening");
-        try title.loadingAt(self, 8 * std.time.ns_per_s, 0.65, "Opening the gate and welcoming guests");
+        try title.loadingAt(self, 8 * std.time.ns_per_s, 0.65, "Rebuilding the park");
         try self.screen(shot, "next-tip");
-        try title.loadingAt(self, 15 * std.time.ns_per_s, 0.92, "Drawing the shoreline");
+        try title.loadingAt(self, 15 * std.time.ns_per_s, 0.92, "Laying the turf");
         try self.screen(shot, "fact");
         if (init.environ_map.get("PARK_TEST_HUGE") != null) {
             l.pending = .{ .fresh = .{ .seed = 142731, .size = 384 } };
@@ -4679,7 +4699,7 @@ fn run(init: std.process.Init) !void {
         if (window) |w| _ = try scene.fitWindow(w);
         try title.stage(&renderer, &scene.mesh);
         scene.lobby.clock.reset(sdl.SDL_GetTicksNS(), scene.randomSeed());
-        try title.loading(&scene, 0.08, "Preparing the collection");
+        try title.loading(&scene, 0.08, "Painting textures");
     }
     if (!scene.ui.at_title) scene.lobby.pending = .{ .path = opts.file };
     const source = opts.models orelse init.environ_map.get("PARK_MODELS") orelse "none";

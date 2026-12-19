@@ -265,12 +265,13 @@ fn achievements(c: Canvas, b: frame.Body, dock: bool) !void {
 fn challenges(c: Canvas, b: frame.Body) !void {
     const u = &c.ui.challenge;
     const missions = u.page == .missions;
+    const em15 = Canvas.button_size;
     // A double pass keeps user-written goals and briefings intact. Only
     // visible lines produce geometry. A wheel step is a single line.
     for ([_]bool{ false, true }) |draw| {
         var y = if (draw) b.y - f(c.ui.scroll) * 25 else b.y;
         if (!missions) {
-            if (draw and b.inside(y, 20)) try c.text(b.x, y + 5, "Exercises are ready-made parks, each with one assignment.", 10, frame.dim);
+            if (draw and b.inside(y, 22)) try c.text(b.x, y + 16 - em15, "Exercises are ready-made parks, each with one assignment.", em15, frame.dim);
             y += 30;
         }
         for (&levels.list) |*def| {
@@ -343,17 +344,20 @@ fn practiceBrief(buf: []u8, def: *const levels.Definition, keys: *const Preferen
 // A line may contain one long unbroken word in a custom scenario. Walk
 // forward to a complete UTF-8 boundary before deciding where to break.
 fn paragraph(c: Canvas, b: frame.Body, y: f32, text: Text, rgb: u32, draw: bool) !f32 {
+    const em15 = Canvas.button_size;
     var top = y;
     var rest = text;
     while (rest.len != 0) {
-        const line = c.wrap(&rest, b.w - 44, 10.75);
-        if (draw and b.inside(top - 1, 15)) try c.text(b.x + 12, top, line, 10.75, rgb);
+        const line = c.wrap(&rest, b.w - 28, em15);
+        if (draw and b.inside(top - 1, 18)) try c.text(b.x + 8, top, line, em15, rgb);
         top += 25;
     }
     return top - y;
 }
 
 fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practice: ?*const designs.Entry, draw: bool) !f32 {
+    const em15 = Canvas.button_size;
+    const title_em: f32 = 18.0 * 34.0 / 48.0;
     const variant = if (practice) |entry| entry.key.variant else null;
     const pickup = if (practice) |entry| entry.spec.rules.pickup else levels.custom.Rules.init(def.id).pickup;
     const edited = if (practice) |entry| entry.island or entry.spec.custom_herd else false;
@@ -361,45 +365,38 @@ fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practic
     var goal_buf: [280]u8 = undefined;
     const goal = try print(&goal_buf, "Goal: {s}", .{def.goal});
     const brief = try practiceBrief(&body, def, &c.ui.settings, pickup, edited, null, if (practice) |v| v.spec.options else null);
-    const goal_h = try paragraph(c, b, y + 40, goal, frame.ink, false);
-    const brief_h = try paragraph(c, b, y + 40 + goal_h, brief, frame.dim, false);
+    const goal_h = try paragraph(c, b, y + 36, goal, frame.ink, false);
+    const brief_h = try paragraph(c, b, y + 36 + goal_h, brief, frame.dim, false);
     const h = 75 + goal_h + brief_h;
     const bottom = y + h;
-    const width = b.w - 20;
+    const width = b.w - 12;
     if (!draw or y >= b.y + frame.height or bottom <= b.y) return h + 8;
     const start = @max(y, b.y);
     const end = @min(bottom, b.y + frame.height);
-    // Each partially visible card keeps its side rules. The tab crops
-    // clipped edges and never exposes a button over another control.
     if (end - start >= 16) {
-        const before: f32 = if (start == y) 0 else 8;
-        const after: f32 = if (end == bottom) 0 else 8;
-        try c.outlinedBox(b.x, start - before, width, end - start + before + after, 8, frame.ochre, frame.paper);
-        if (before > 0) try c.rect(b.x, start - before, width, before, frame.paper);
-        if (after > 0) try c.rect(b.x, end, width, after, frame.paper);
+        try c.plate(b.x, start, width, end - start);
     }
-    if (b.inside(y + 10, 19)) {
+    if (b.inside(y + 8, 22)) {
         const lesson: Text = if (def.id.mission()) "" else def.lesson;
-        const lw = @min(280, c.bodyWidth(lesson, 10));
-        if (lw > 0) try c.line(b.x + width - 12 - lw, y + 14, lw, lesson, 10, frame.dim);
-        try c.titleLine(b.x + 12, y + 12, width - 34 - lw, def.title, 14, frame.teal);
+        const lw = @min(280, c.bodyWidth(lesson, em15));
+        if (lw > 0) try c.line(b.x + width - 8 - lw, y + 24 - em15, lw, lesson, em15, frame.dim);
+        try c.titleLine(b.x + 8, y + 26 - title_em, width - 24 - lw, def.title, title_em, frame.teal);
     }
-    _ = try paragraph(c, b, y + 40, goal, frame.ink, true);
-    _ = try paragraph(c, b, y + 40 + goal_h, brief, frame.dim, true);
+    _ = try paragraph(c, b, y + 36 + 15 - em15, goal, frame.ink, true);
+    _ = try paragraph(c, b, y + 36 + goal_h + 15 - em15, brief, frame.dim, true);
     if (b.inside(bottom - 38, 30)) {
         var buf: [160]u8 = undefined;
         var tmp: [48]u8 = undefined;
         const ticks = c.ui.awards.record(def.id);
         const size: Text = if (def.size <= 128) "Small" else if (def.size <= 192) "Medium" else if (def.size <= 256) "Large" else "Huge";
         const data = if (variant != null) try print(&buf, "{s} island   Practice", .{size}) else if (def.id.mission()) try print(&buf, "{s} island   Best time: {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island, {s} to start", .{ size, hud.dollars(tmp[0..28], def.money) });
-        var bar: [2]clay.Rect = undefined;
-        const bw: f32 = if (!edition.playable(def.size)) 166 else 102;
-        clay.row(.{ .x = b.x + 12, .y = bottom - 38, .w = width - 24, .h = 30 }, 10, &.{ 0, bw }, &bar);
-        const bx = bar[1].x;
-        try c.line(bar[0].x, bar[0].y + 10, bar[0].w, data, 10.5, frame.dim);
+        const bw: f32 = if (!edition.playable(def.size)) 166 else @ceil(c.bodyWidth(if (variant != null) "Practice" else "Start", em15) + 18);
+        const bx = b.x + width - 8 - bw;
+        const nw = c.bodyWidth(data, em15);
+        try c.line(bx - 12 - nw, bottom - 38 + (30 - em15) * 0.5, nw + 2, data, em15, frame.dim);
         if (edition.playable(def.size)) {
             try c.button(bx, bottom - 38, bw, 30, if (variant != null) "Practice" else "Start", .{ .challenge = .{ .launch = .{ .id = def.id, .custom = variant != null, .variant = variant orelse 0 } } }, false);
-        } else try c.centered(bx, bottom - 28, bw, edition.label, 10, frame.dim);
+        } else try c.centered(bx, bottom - 38 + (30 - em15) * 0.5, bw, edition.label, em15, frame.dim);
     }
     return h + 8;
 }

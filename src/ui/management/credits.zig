@@ -121,8 +121,9 @@ pub const Credits = struct {
         const body = try frame.begin(c, .credits, false, .{ .credit = .back });
         const x = body.x;
         const y = body.y;
+        const em15 = @import("../hud/hud.zig").Canvas.button_size;
         if (self.sections.items.len == 0) {
-            try c.text(x, y + 5, "Could not load the credits.", 10, ink);
+            try c.text(x, y + 16 - em15, "Could not load the credits.", em15, ink);
             return;
         }
         const chapters = self.sections.items;
@@ -131,9 +132,10 @@ pub const Credits = struct {
         var parts: [2]clay.Rect = undefined;
         clay.column(body.rect(), 10, &.{ 30, 0 }, &parts);
         var header: [3]clay.Rect = undefined;
-        clay.row(parts[0], 8, &.{ 104, 0, 120 }, &header);
+        clay.row(parts[0], 8, &.{ 94, 0, 112 }, &header);
         const picker = header[1];
-        try c.title(x, y + 6, "Licenses", 15, teal);
+        const h_em: f32 = 22.0 * 34.0 / 48.0;
+        try c.title(x, y + 23 - h_em, "Licenses", h_em, teal);
         try frame.selectBox(c, picker.x, picker.y, picker.w, s.title, .{ .menu_action = .{ .open = .licenses } }, open);
         try c.button(header[2].x, y, header[2].w, 30, "Copy section", .{ .credit = .copy }, false);
 
@@ -145,7 +147,7 @@ pub const Credits = struct {
         }
         const end = @min(self.first + visible, count);
         for (self.lines.items[s.begin + self.first .. s.begin + end], 0..) |line, i| {
-            try c.text(x, y + 45 + 21 * @as(f32, @floatFromInt(i)), line, cap, ink);
+            try c.text(x, y + 72 - em15 + 22 * @as(f32, @floatFromInt(i)), line, em15, ink);
         }
         if (open) {
             if (!self.picking) c.ui.scroll = self.selected;
@@ -158,7 +160,7 @@ pub const Credits = struct {
                 const top = y + 31 + 30 * @as(f32, @floatFromInt(i - first));
                 const hot = c.area(picker.x + 1, top, picker.w - 14, 30, .{ .credit = .{ .section = i } });
                 if (hot or i == self.selected) try c.rect(picker.x + 1, top, picker.w - 14, 30, if (hot) teal else frame.sand);
-                try c.line(picker.x + 9, top + 9, picker.w - 30, section.title, 11.5, if (hot) frame.paper else ink);
+                try c.line(picker.x + 9, top + (30 - em15) * 0.5, picker.w - 30, section.title, em15, if (hot) frame.paper else ink);
             }
         }
         self.picking = open;

@@ -3,7 +3,6 @@
 const std = @import("std");
 const Canvas = @import("../hud/hud.zig").Canvas;
 const Preferences = @import("preferences.zig").Preferences;
-const clay = @import("../clay.zig");
 const Text = []const u8;
 const Entry = struct {
     fact: bool = false,
@@ -86,38 +85,71 @@ fn message(entry: Entry, settings: *const Preferences, buffer: *[256]u8) Text {
     };
 }
 
+const record = @import("../record.zig");
 const Point = @Vector(2, f32);
+const bg_color = 0x090d0b;
+const panel_color = 0x121716;
+const accent_color = 0xfac75c;
+const text_color = 0xebf0eb;
+const dim_color = 0x9eaba3;
+
+fn blend(from: u32, to: u32, amount: f32) u32 {
+    const v = std.math.clamp(amount, 0, 1);
+    const fr: f32 = @floatFromInt((from >> 16) & 0xff);
+    const fg: f32 = @floatFromInt((from >> 8) & 0xff);
+    const fb: f32 = @floatFromInt(from & 0xff);
+    const tr: f32 = @floatFromInt((to >> 16) & 0xff);
+    const tg: f32 = @floatFromInt((to >> 8) & 0xff);
+    const tb: f32 = @floatFromInt(to & 0xff);
+    const r: u32 = @intFromFloat(fr + (tr - fr) * v);
+    const g: u32 = @intFromFloat(fg + (tg - fg) * v);
+    const b: u32 = @intFromFloat(fb + (tb - fb) * v);
+    return r << 16 | g << 8 | b;
+}
 
 fn ink(amount: f32) u32 {
-    const v = std.math.clamp(amount, 0, 1);
-    const r: u32 = @intFromFloat(9 + v * 241);
-    const g: u32 = @intFromFloat(13 + v * 186);
-    const b: u32 = @intFromFloat(11 + v * 81);
-    return r << 16 | g << 8 | b;
+    return blend(bg_color, accent_color, amount);
 }
 
 // Alternate sides. Each footprint lands over 0.18 s, then fades in place.
 // Drawing them here also provides feedback during a slow island survey.
 fn trail(c: Canvas, center: Point, width: f32, seconds: f32) !void {
-    const step = 0.42;
-    const scale = @min(0.66, width / 680);
+    record.begin(.{
+        .kind = .picture,
+        .x = center[0] - width * 0.5 + c.inset,
+        .y = center[1] - 32,
+        .w = width,
+        .h = 64,
+        .rgb = accent_color,
+        .text = "footprint_trail",
+    });
+    defer record.end();
+    const step: f32 = 0.42;
+    const scale: f32 = 1.75;
+    const head = seconds / step;
+    const cycle: f32 = 15.0;
     for (0..11) |i| {
         const n: f32 = @floatFromInt(i);
-        const age = @mod(seconds - n * step, 15 * step);
-        if (age >= 3.8) continue;
-        const a = @min(1, age / 0.18) * @min(1, (3.8 - age) / 2.2);
-        const color = ink(a * 0.74);
+        const age = @mod(head - n, cycle) * step;
+        if (age > cycle * step * 0.72) continue;
+        const a = std.math.clamp(age / 0.18, 0, 1) * std.math.clamp(1.0 - (age - 1.6) / 2.2, 0, 1);
+        if (a <= 0) continue;
+        const color = ink(a * 0.6);
         const side: f32 = if (i % 2 == 0) -1 else 1;
-        const heel = center + Point{ (n / 10 - 0.5) * (width - 18), side * 7 + @sin(n * 0.9) * 2 };
+        const heel = center + Point{ (n / 10 - 0.5) * width, side * 20 + @sin(n * 0.9) * 4 };
         for ([_]f32{ -0.62, 0, 0.62 }) |toe| {
-            const angle = toe + side * 0.14;
+            const angle = -std.math.pi * 0.5 + std.math.pi * 0.5 + side * 0.14 + toe;
             const axis = Point{ @cos(angle) * scale, @sin(angle) * scale };
             const across = Point{ -axis[1], axis[0] };
             const length: f32 = if (toe == 0) 27 else 21;
-            const joint = heel + axis * @as(Point, @splat(length * 0.48));
-            const spread = across * @as(Point, @splat(3.1));
-            try c.tri(heel, joint - spread, joint + spread, color);
-            try c.tri(joint + spread, joint - spread, heel + axis * @as(Point, @splat(length)), color);
+            const p0 = heel + axis * @as(Point, @splat(3)) - across * @as(Point, @splat(2.3));
+            const p1 = heel + axis * @as(Point, @splat(3)) + across * @as(Point, @splat(2.3));
+            const mid0 = heel + axis * @as(Point, @splat(length * 0.5)) - across * @as(Point, @splat(3.1));
+            const mid1 = heel + axis * @as(Point, @splat(length * 0.5)) + across * @as(Point, @splat(3.1));
+            const tip = heel + axis * @as(Point, @splat(length));
+            try c.tri(p0, mid0, mid1, color);
+            try c.tri(p0, mid1, p1, color);
+            try c.tri(mid0, tip, mid1, color);
         }
         const radius = 4.6 * scale;
         try c.box(heel[0] - radius, heel[1] - radius, radius * 2, radius * 2, radius, color);
@@ -136,29 +168,48 @@ fn lines(c: Canvas, body: Text, w: f32, size: f32, result: *[3]Text) !usize {
 pub fn draw(c: Canvas, clock: Clock, now: u64, progress: f32, stage: Text) !void {
     const elapsed = now -| clock.start;
     const entry = entries[clock.index(elapsed)];
-    const width = @min(780, c.width - 44);
-    const bounds = clay.Rect{ .w = c.width, .h = c.height };
-    const box = clay.anchor(bounds, width, 104, .center, .end);
-    const y = c.height - 110;
-    const bar = @min(570, width - 52);
-    const left = (c.width - bar) / 2;
-    try trail(c, .{ c.width / 2, y - 100 }, bar, @as(f32, @floatFromInt(elapsed % (63 * std.time.ns_per_s))) / std.time.ns_per_s);
-    try c.box(left, y - 63, bar, 7, 3, 0x31463f);
-    try c.box(left, y - 63, bar * std.math.clamp(progress, 0, 1), 7, 3, 0xfac75c);
+    const seconds = @as(f32, @floatFromInt(elapsed % (63 * std.time.ns_per_s))) / std.time.ns_per_s;
+    const cx = c.width * 0.5;
+    const bar_w = @min(c.width * 0.56, 900.0);
+    const bar_h: f32 = 12.0;
+    const bar_x = cx - bar_w * 0.5;
+    const bar_y = c.height * 0.655;
+    try trail(c, .{ cx, c.height * 0.53 }, bar_w, seconds);
+    try c.shade(bar_x, bar_y, bar_w, bar_h, 6, 0xffffff, 0.08);
+    try c.box(bar_x, bar_y, @max(bar_h, bar_w * std.math.clamp(progress, 0, 1)), bar_h, 6, accent_color);
+
+    const label_em = Canvas.em(19);
+    const dots_count = 1 + (@as(usize, @intFromFloat(@floor(seconds * 2.5))) % 3);
+    const dots: Text = switch (dots_count) {
+        1 => ".",
+        2 => "..",
+        else => "...",
+    };
+    var stage_buf: [192]u8 = undefined;
+    const stage_line = try std.fmt.bufPrint(&stage_buf, "{s}{s}", .{ stage, dots });
     var buf: [256]u8 = undefined;
-    const percent = try std.fmt.bufPrint(&buf, "{d}%", .{@as(u8, @intFromFloat(@round(progress * 100)))});
-    try c.text(left, y - 42, stage, 14, 0xc8dacf);
-    try c.right(left + bar - 70, y - 42, 70, percent, 14, 0xa4c7b2);
+    const percent = try std.fmt.bufPrint(&buf, "{d}%", .{@as(u8, @intFromFloat(@round(std.math.clamp(progress, 0, 1) * 100)))});
+    const label_y = bar_y + bar_h + 30.0 - label_em;
+    try c.text(bar_x + 2.0, label_y, stage_line, label_em, text_color);
+    try c.right(bar_x, label_y, bar_w, percent, label_em, dim_color);
+
+    const pw = if (c.width < 1100) @min(780.0, c.width - 44.0) else @min(c.width * 0.62, 1000.0);
+    const ph: f32 = 104.0;
+    const px = cx - pw * 0.5;
+    const py = c.height * 0.8;
     const body = message(entry, &c.ui.settings, &buf);
+    const head_em = Canvas.em(14);
+    const body_em = Canvas.em(18);
     var wrapped: [3]Text = undefined;
-    const count = try lines(c, body, width - 46, 14, &wrapped);
-    const top = y + 4;
-    const height: f32 = if (count == 3) 98 else 84;
-    try c.box(box.x, top, box.w, height, 8, 0x16251f);
-    try c.box(box.x, top + 12, 3, height - 24, 1, 0xd8a950);
-    try c.text(box.x + 22, top + 11, if (entry.fact) "DID YOU KNOW?" else "TIP", 11, 0xfac75c);
+    const count = try lines(c, body, pw - 48.0, body_em, &wrapped);
+    try c.box(px, py, pw, ph, 10, panel_color);
+    try c.ruleAlpha(px, py, pw, ph, 10, 0xffffff, 0.07);
+    try c.rect(px, py + 14.0, 3.0, ph - 28.0, accent_color);
+    const tip_t = @as(f32, @floatFromInt(elapsed % interval_ns)) / std.time.ns_per_s;
+    const a = std.math.clamp(@min(tip_t / 0.4, (7.0 - tip_t) / 0.4), 0, 1);
+    try c.text(px + 24.0, py + 32.0 - head_em, if (entry.fact) "DID YOU KNOW?" else "TIP", head_em, blend(panel_color, accent_color, a));
     for (wrapped[0..count], 0..) |line, i| {
-        try c.text(box.x + 22, top + 33 + @as(f32, @floatFromInt(i)) * 20, line, 14, 0xffefd4);
+        try c.text(px + 24.0, py + 60.0 + @as(f32, @floatFromInt(i)) * 22.0 - body_em, line, body_em, blend(panel_color, text_color, a));
     }
 }
 
