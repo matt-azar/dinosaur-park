@@ -92,6 +92,7 @@ test {
     _ = @import("../ui/management/guests_list.zig");
     _ = @import("../ui/management/menu.zig");
     _ = @import("../ui/management/menu_frame.zig");
+    _ = @import("../ui/management/controls_table.zig");
     _ = @import("../ui/management/mission_editor.zig");
     _ = @import("../ui/management/title.zig");
     _ = @import("../ui/management/welcome.zig");

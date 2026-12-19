@@ -5,6 +5,7 @@ const clay = @import("../clay.zig");
 const Rect = clay.Rect;
 const prefs = @import("preferences.zig");
 const bindings = @import("../bindings.zig");
+const table = @import("controls_table.zig");
 const web = @import("../../web/edition.zig").browser;
 const hud = @import("../hud/hud.zig");
 const frame = @import("menu_frame.zig");
@@ -38,10 +39,10 @@ pub fn draw(c: Canvas, world: ?*const Sim) !void {
     var options = Options.init(c, body);
     switch (page) {
         .game => try game(&options),
-        .sandbox => try sandbox(c, world.?, body),
+        .sandbox => try sandbox(&options, world.?),
         .graphics => try graphics(&options),
         .settings => try settings(&options),
-        .controls => try controls(c, body),
+        .controls => try controls(&options),
         .sound => try sound(&options),
     }
     try options.popup();
@@ -54,33 +55,58 @@ pub fn draw(c: Canvas, world: ?*const Sim) !void {
 const toggles = &[_]Text{ "Off", "On" };
 const scales = [_]f32{ 0.85, 1, 1.15, 1.3 };
 
+// 0.3.1's menu rows (menu.gd): a VBox with 8 px between rows. Labels
+// are 22 px tall, buttons and option rows 30. Option buttons fit their
+// longest choice and sit at the right edge.
+const label_height: f32 = 22;
+const wrap_step: f32 = 25;
+const control_height: f32 = 30;
+const em15 = Canvas.button_size;
+
+/// The cap top of a label in a row `h` tall: 0.3.1 centers the line.
+fn middle(top: f32, h: f32) f32 {
+    return top + (h - em15) / 2;
+}
+
 const Options = struct {
     c: Canvas,
-    rows: [12]Rect = undefined,
-    index: usize = 0,
+    body: frame.Body,
+    y: f32,
     open: ?struct { box: Rect, key: Choice, names: []const Text, selected: usize } = null,
 
     fn init(c: Canvas, body: frame.Body) Options {
-        var result = Options{ .c = c };
-        const count: usize = if (c.ui.menu == .graphics) result.rows.len else 10;
-        const heights: [result.rows.len]f32 = @splat(30);
-        clay.column(body.rect(), if (count == 12) 7 else 10, heights[0..count], result.rows[0..count]);
-        return result;
+        return .{ .c = c, .body = body, .y = body.y };
     }
 
-    fn next(o: *Options) Rect {
-        const box = o.rows[o.index];
-        o.index += 1;
+    fn next(o: *Options, h: f32) Rect {
+        const box = Rect{ .x = o.body.x, .y = o.y, .w = o.body.w, .h = h };
+        o.y += h + 8;
         return box;
+    }
+
+    /// A dim note that wraps across the tab like 0.3.1's _heading.
+    fn heading(o: *Options, s: Text) !void {
+        const c = o.c;
+        var rest = s;
+        var lines: f32 = 0;
+        while (rest.len != 0) : (lines += 1) {
+            const line = c.wrap(&rest, o.body.w, em15);
+            try c.text(o.body.x, o.y + lines * wrap_step + 16 - em15, line, em15, dim);
+        }
+        o.y += label_height + @max(0, lines - 1) * wrap_step + 8;
+    }
+
+    fn button(o: *Options, label: Text, action: hud.Action) !void {
+        try o.c.control(o.next(control_height), label, action, false);
     }
 
     fn row(o: *Options, label: Text, key: Choice, names: []const Text, selected: usize) !void {
         const c = o.c;
-        var parts: [2]Rect = undefined;
-        clay.row(o.next(), 12, &.{ 0, 178 }, &parts);
+        const r = o.next(control_height);
+        const w = optionWidth(names);
+        const box = Rect{ .x = r.x + r.w - w, .y = r.y, .w = w, .h = r.h };
         const open = c.ui.menu_nav.popup == key;
-        try c.text(parts[0].x, parts[0].y + 9, label, 11.5, ink);
-        const box = parts[1];
+        try c.line(r.x, middle(r.y, r.h), box.x - r.x - 4, label, em15, ink);
         try frame.selectBox(c, box.x, box.y, box.w, names[selected], .{ .menu_action = .{ .open = key } }, open);
         if (open) o.open = .{ .box = box, .key = key, .names = names, .selected = selected };
     }
@@ -94,13 +120,15 @@ const Options = struct {
         const c = o.c;
         const h = f(p.names.len) * 32 + 2;
         const top = if (p.box.y + p.box.h + h > c.height) p.box.y - h else p.box.y + p.box.h;
+        const w = @max(p.box.w, optionWidth(p.names) + 16);
+        const left = p.box.x + p.box.w - w;
         c.ui.tip_len = 0;
         _ = c.area(0, 0, c.width, c.height, .{ .menu_action = .cancel });
-        try c.box(p.box.x, top, p.box.w, h, 4, teal);
-        try c.box(p.box.x + 1, top + 1, p.box.w - 2, h - 2, 3, paper);
+        try c.box(left, top, w, h, 3, teal);
+        try c.box(left + 1, top + 1, w - 2, h - 2, 2, paper);
         var rows: [5]Rect = undefined;
         const heights: [rows.len]f32 = @splat(32);
-        const menu: Rect = .{ .x = p.box.x, .y = top, .w = p.box.w, .h = h };
+        const menu: Rect = .{ .x = left, .y = top, .w = w, .h = h };
         clay.column(menu.inset(1, 1), 0, heights[0..p.names.len], rows[0..p.names.len]);
         for (p.names, rows[0..p.names.len], 0..) |name, box, i| {
             const active = i == p.selected;
@@ -111,10 +139,23 @@ const Options = struct {
             const a: hud.Action = if (active and (toggle_only or (p.key == .quality and i == 4))) .{ .menu_action = .cancel } else optionAction(p.key, @intCast(i));
             const hot = c.area(box.x, box.y, box.w, box.h, a);
             if (hot or active) try c.rect(box.x, box.y, box.w, box.h, if (hot) teal else 0xe6d6b2);
-            try c.text(box.x + 8, box.y + 10, name, 11.5, if (hot) paper else teal);
+            try c.text(box.x + 9, middle(box.y, box.h), name, em15, if (hot) paper else teal);
         }
     }
 };
+
+/// 0.3.1's OptionButton: the widest choice, its margins and the arrow.
+fn optionWidth(names: []const Text) f32 {
+    var widest: f32 = 0;
+    for (names) |n| widest = @max(widest, Canvas.labelWidth(n, em15));
+    return widest + 34;
+}
+
+/// A button as wide as its caption plus 0.3.1's 9 px margins.
+fn fitted(c: Canvas, s: Text) f32 {
+    _ = c;
+    return Canvas.labelWidth(s, em15) + 18;
+}
 
 fn optionAction(key: Choice, i: u8) hud.Action {
     return switch (key) {
@@ -132,12 +173,12 @@ fn game(o: *Options) !void {
     const c = o.c;
     const ui = c.ui;
     const level = &ui.challenge;
-    const heading = o.next();
     var buf: [180]u8 = undefined;
     var pair: [2]Rect = undefined;
     if (level.id.mission() or level.editing) {
-        try c.title(heading.x, heading.y + 6, level.id.definition().title, 14, teal);
-        clay.row(o.next(), 8, &.{ 0, 0 }, &pair);
+        const heading = o.next(label_height);
+        try c.text(heading.x, heading.y + 16 - em15, level.id.definition().title, em15, dim);
+        clay.row(o.next(control_height), 4, &.{ 0, 0 }, &pair);
         if (level.editing) {
             try c.control(pair[0], "Save island", .{ .editor = .save }, false);
             try c.control(pair[1], "Save and play", .{ .editor = .save_play }, false);
@@ -146,29 +187,26 @@ fn game(o: *Options) !void {
             try c.control(pair[1], "Try another", .{ .challenge = .choose }, false);
         }
     } else {
-        const keys = try print(&buf, "{s} quick-saves, {s} quick-loads", .{ ui.settings.label(.quick_save), ui.settings.label(.quick_load) });
-        try c.title(heading.x, heading.y + 6, "Save and load", 14, teal);
-        try c.text(heading.x + heading.w - c.bodyWidth(keys, 10.5), heading.y + 9, keys, 10.5, dim);
+        try o.heading(try print(&buf, "Save and load  ({s} quick-saves, {s} quick-loads)", .{ ui.settings.label(.quick_save), ui.settings.label(.quick_load) }));
         const browser = &ui.browser;
         const status = if (browser.current == 0) "This park has not been saved yet." else try print(&buf, "Saving to {s}", .{browser.title[0..browser.title_len]});
-        clay.row(o.next(), 12, &.{ 0, 100 }, &pair);
-        try c.line(pair[0].x, pair[0].y + 9, pair[0].w, status, 11.5, ink);
-        try c.control(pair[1], "Save", .{ .file = .save }, false);
-        clay.row(o.next(), 8, &.{ 0, 0 }, &pair);
-        try c.control(pair[0], "Save as or overwrite…", .{ .file = .save_as }, false);
-        try c.control(pair[1], "Open…", .{ .file = .open }, false);
+        const r = o.next(control_height);
+        const save_w = fitted(c, "Save");
+        try c.line(r.x, middle(r.y, r.h), r.w - save_w - 4, status, em15, ink);
+        try c.button(r.x + r.w - save_w, r.y, save_w, r.h, "Save", .{ .file = .save }, false);
+        clay.row(o.next(control_height), 4, &.{ 0, 0 }, &pair);
+        try c.control(pair[0], "Save as...", .{ .file = .save_as }, false);
+        try c.control(pair[1], "Open...", .{ .file = .open }, false);
         try o.toggle("Autosave at the end of each day", .autosave, ui.settings.autosave);
-        if (level.id != .none) try c.control(o.next(), "Restart exercise", .{ .challenge = .retry }, false);
+        if (level.id != .none) try o.button("Restart exercise", .{ .challenge = .retry });
     }
-    const separator = o.next();
-    try c.rect(separator.x, separator.y + 15, separator.w, 1, sand);
     if (level.editing) {
-        try c.control(o.next(), "Developer tools", .{ .editor = .exit }, false);
+        try o.button("Developer tools", .{ .editor = .exit });
     } else {
         const confirm = ui.menu_nav.quitting;
-        try c.control(o.next(), if (confirm) "Are you sure?" else "Quit to main menu", if (confirm) .to_title else .{ .menu_action = .confirm_quit }, false);
+        try o.button(if (confirm) "Are you sure?" else "Quit to main menu", if (confirm) .to_title else .{ .menu_action = .confirm_quit });
     }
-    if (!web) try c.control(o.next(), "Quit to desktop", .quit, false);
+    if (!web) try o.button("Quit to desktop", .quit);
     if (ui.seed) |seed| {
         const n = ui.map.cells;
         const size: Text = switch (n) {
@@ -177,23 +215,22 @@ fn game(o: *Options) !void {
             256 => "Large",
             else => "Huge",
         };
-        const label = try print(&buf, "Island seed {d}   •   {s} ({d} m)", .{ seed, size, n * 2 });
-        const info = o.next();
-        try c.text(info.x, info.y + 9, label, 11, dim);
+        try o.heading(try print(&buf, "Island seed {d} ({s} ({d} m))", .{ seed, size, n * 2 }));
     }
 }
 
 fn graphics(o: *Options) !void {
     const p = &o.c.ui.settings;
     const custom = &[_]Text{ "Low", "Medium", "High", "Ultra", "Custom" };
+    // 0.3.1's order and captions. The Zig engine offers more steps.
     try o.row("Quality preset", .quality, if (p.custom) custom else &prefs.presets, if (p.custom) 4 else p.quality);
     try o.row("Render distance", .view_range, &.{ "Short", "Normal", "Far", "Very far" }, p.view_range);
     try o.row("Model detail", .model_detail, &.{ "Low", "Medium", "High", "Very high" }, p.quality);
     try o.row("Shadows", .shadow, &.{ "Off", "Low", "Medium", "High" }, p.shadow);
     try o.row("Ground detail (grass, flowers)", .clutter, &.{ "Off", "Low", "Medium", "Dense" }, p.clutter);
-    try o.row("Surface detail", .surface, &prefs.presets, p.surface);
     try o.row("Water", .water, &prefs.presets, p.water);
-    try o.toggle("Effects (dust, birds, cloud shadows)", .effects, p.effects);
+    try o.toggle("Effects (dust, spray, birds, cloud shadows)", .effects, p.effects);
+    try o.row("Surface detail", .surface, &prefs.presets, p.surface);
     try o.toggle("Glow", .glow, p.glow);
     try o.row("Nights in a reserve", .night, &.{ "Dark", "Moonlit", "Bright", "Very bright" }, p.night);
     try o.row("Anti-aliasing", .msaa, &.{ "Off", "2x", "4x" }, p.msaa);
@@ -207,65 +244,105 @@ fn settings(o: *Options) !void {
     try o.row("Distances", .dist_unit, &.{ "Meters", "Yards", "Feet" }, @backingInt(p.dist_unit));
     try o.row("Elevations", .height_unit, &.{ "Meters", "Feet" }, @backingInt(p.height_unit));
     var caption: [64]u8 = undefined;
-    try o.row(try print(&caption, "Frame statistics ({s})", .{p.label(.stats)}), .stats, &.{ "Hidden", "Shown" }, @intFromBool(p.stats));
+    try o.row(try print(&caption, "Frame rate and draw calls ({s})", .{p.label(.stats)}), .stats, &.{ "Hidden", "Shown" }, @intFromBool(p.stats));
     try o.row("Management dock", .labels, &.{ "Icons", "Icons and names" }, @intFromBool(p.labels));
     try o.toggle("Show minimap", .minimap, p.minimap);
 }
 
-fn controls(c: Canvas, body: frame.Body) !void {
-    const group = c.ui.control_group;
-    const x = body.x;
-    const y = body.y;
-    var heading: [2]Rect = undefined;
-    clay.row(.{ .x = x, .y = y, .w = body.w - 20, .h = 30 }, 8, &.{ 0, 125 }, &heading);
-    try c.text(x, y + 9, if (c.ui.rebinding != null) "Press the new key. Esc cancels." else "Click a key, then press the new one. Esc cancels.", 11, dim);
-    try c.control(heading[1], "Reset all keys", .reset, false);
-    const labels = [_]Text{ "Park view", "Walking", "Driving", "Helicopter", "Reserve", "Missions" };
-    var groups: [labels.len]Rect = undefined;
-    const widths: [labels.len]f32 = @splat(0);
-    clay.row(.{ .x = x, .y = y + 38, .w = body.w - 20, .h = 30 }, 5, &widths, &groups);
-    for (std.enums.values(bindings.Section), labels, groups) |section, label, r| {
-        try c.control(r, label, .{ .control_group = section }, group == section);
+fn controls(o: *Options) !void {
+    const c = o.c;
+    const ui = c.ui;
+    const group = ui.control_group;
+    const shortcuts = &ui.settings.shortcuts;
+    const top = o.next(control_height);
+    const reset_w = fitted(c, "Reset all keys");
+    try c.text(top.x, middle(top.y, top.h), if (ui.rebinding != null) "Press the new key. Esc cancels." else "Click a key, then press the new one. Esc cancels.", em15, dim);
+    const any = for (bindings.ids) |id| {
+        if (shortcuts.changed(id)) break true;
+    } else false;
+    const reset = Rect{ .x = top.x + top.w - 12 - reset_w, .y = top.y, .w = reset_w, .h = top.h };
+    if (any) try c.control(reset, "Reset all keys", .reset, false) else {
+        // 0.3.1 disables the button while every key is the default.
+        _ = c.area(reset.x, reset.y, reset.w, reset.h, .block);
+        try c.box(reset.x, reset.y, reset.w, reset.h, 3, 0xb9a77a);
+        try c.box(reset.x + 1, reset.y + 1, reset.w - 2, reset.h - 2, 2, 0xe9dcc0);
+        try c.buttonLabel(reset.x, reset.y, reset.w, reset.h, "Reset all keys", dim);
     }
-    const note = switch (group) {
-        .park_view => "Left click inspects. Right click builds. Middle drag turns. Esc goes back.",
-        .walking => "Move the mouse to look around. Pick a reply with 1 to 9.",
-        .driving => "Drive up to the job. Use the mouse to look around.",
-        .helicopter => "Move the mouse to look around. Hold left click to fire when armed.",
-        .reserve => "Right click to aim or build. Left click to use a tool. Wheel to switch tools.",
-        .missions => "Use the reserve keys on foot. Walk mode stays on in a mission.",
-    };
-    try c.text(x, y + 81, note, 10, teal);
-    const shortcuts = &c.ui.settings.shortcuts;
-    const rows = group.actions();
-    const first = try body.scroll(c, rows.len, page_size);
-    const end = @min(first + page_size, rows.len);
-    var boxes: [page_size]Rect = undefined;
-    const heights: [page_size]f32 = @splat(30);
-    clay.column(.{ .x = x, .y = y + 103, .w = body.w - 20, .h = 347 }, 5, &heights, &boxes);
-    for (rows[first..end], boxes[0 .. end - first]) |id, box| {
-        const top = box.y;
-        const waiting = c.ui.rebinding == id;
-        const changed = shortcuts.changed(id);
-        const clash = shortcuts.clash(id);
-        const label = bindings.catalog.get(id).title;
-        var key: [56]u8 = undefined;
-        try c.button(x, top, 166, 30, if (waiting) "Press a key" else shortcuts.names(id, &key), .{ .rebind = id }, waiting);
-        try c.text(x + 180, top + @as(f32, if (clash == null) 10 else 1), label, 10, if (changed) teal else ink);
-        if (clash) |other| {
-            var buf: [96]u8 = undefined;
-            try c.text(x + 180, top + 17, try print(&buf, "Also assigned to {s}", .{bindings.catalog.get(other).title}), 9, 0xa8432f);
+    const labels = [_]Text{ "Park view", "Walking", "Driving", "Helicopter", "Nature reserve", "Missions" };
+    const picks = o.next(control_height);
+    var px = picks.x;
+    for (std.enums.values(bindings.Section), labels) |section, label| {
+        const w = fitted(c, label);
+        try c.button(px, picks.y, w, picks.h, label, .{ .control_group = section }, group == section);
+        px += w + 4;
+    }
+    // Groups of 24 px rows 3 apart under TINY captions, 6 px between.
+    const groups = table.page(group);
+    var total: usize = 0;
+    for (groups) |g| total += 1 + g.rows.len;
+    const bottom = o.body.y + frame.height;
+    const area_top = o.y;
+    var fits: usize = 0;
+    var probe: f32 = area_top;
+    while (probe + 24 <= bottom) : (fits += 1) probe += 27;
+    const first = try (frame.Body{ .x = o.body.x, .y = area_top, .w = o.body.w }).scrollIn(c, bottom - area_top, total, fits);
+    var y = area_top;
+    var index: usize = 0;
+    const key_w: f32 = 170;
+    const what_x = o.body.x + key_w + 14;
+    for (groups) |g| {
+        if (index >= first) {
+            if (y + 18 > bottom) break;
+            try c.text(o.body.x, y + 13 - Canvas.em(12), g.title, Canvas.em(12), dim);
+            y += 18 + 6;
         }
-        if (changed) try c.button(x + box.w - 70, top, 70, 30, "Reset", .{ .reset_key = id }, false);
+        index += 1;
+        for (g.rows) |row| {
+            defer index += 1;
+            if (index < first) continue;
+            if (y + 24 > bottom) break;
+            const text_top = y + 17 - em15;
+            switch (row) {
+                .fixed => |fixed| {
+                    try c.shade(o.body.x, y, key_w, 24, 4, ink, 0.05);
+                    try c.text(o.body.x + key_w - 8 - c.bodyWidth(fixed.key, em15), text_top, fixed.key, em15, dim);
+                    try c.line(what_x, text_top, o.body.w - key_w - 30, fixed.what, em15, ink);
+                },
+                .key => |id| {
+                    const waiting = ui.rebinding == id;
+                    const changed = shortcuts.changed(id);
+                    const clash = shortcuts.clash(id);
+                    const hot = c.area(o.body.x, y, key_w, 24, .{ .rebind = id });
+                    if (waiting) try c.box(o.body.x, y, key_w, 24, 4, sand) else if (hot) try c.shade(o.body.x, y, key_w, 24, 4, 0xc68a2e, 0.18) else try c.shade(o.body.x, y, key_w, 24, 4, teal, 0.09);
+                    var key: [56]u8 = undefined;
+                    const name = if (waiting) "Press a key..." else shortcuts.names(id, &key);
+                    const color: u32 = if (waiting) 0x6b5139 else if (clash != null) 0x913523 else if (changed) 0x205644 else ink;
+                    try c.text(o.body.x + key_w - 8 - c.bodyWidth(name, em15), text_top, name, em15, color);
+                    try c.line(what_x, text_top, o.body.w - key_w - 30 - @as(f32, if (changed) 60 else 0), bindings.catalog.get(id).title, em15, ink);
+                    if (hot and ui.tip_len == 0) {
+                        var buf: [160]u8 = undefined;
+                        var def: [56]u8 = undefined;
+                        const also: Text = if (clash) |other| try print(&buf, "Also: {s}. ", .{bindings.catalog.get(other).title}) else "";
+                        var tip: [256]u8 = undefined;
+                        const fresh: bindings.Set = .{};
+                        var was_buf: [72]u8 = undefined;
+                        const was: Text = if (changed) try print(&was_buf, " Was {s}.", .{fresh.names(id, &def)}) else "";
+                        @import("development.zig").hint(c, try print(&tip, "{s}Click, then press the new key.{s}", .{ also, was }));
+                    }
+                    if (changed) try c.button(o.body.x + o.body.w - 12 - 56, y, 56, 24, "Reset", .{ .reset_key = id }, false);
+                },
+            }
+            y += 27;
+        }
+        y += 3;
     }
 }
 
 fn slider(o: *Options, label: Text, tag: hud.Level, saved: u8) !void {
     const c = o.c;
-    var parts: [3]Rect = undefined;
-    const r = o.next();
-    clay.row(r, 14, &.{ 0, @round(r.w * 0.31), 46 }, &parts);
-    const track = parts[1];
+    // 0.3.1: the label, a 190 px HSlider and a 48 px percentage.
+    const r = o.next(label_height);
+    const track = Rect{ .x = r.x + r.w - 48 - 4 - 190, .y = r.y + 3, .w = 190, .h = 16 };
     const step = track.w / 20;
     // The thumb follows the pointer while held. Commit and sample the
     // volume once on release, including outside the original hit target.
@@ -277,15 +354,16 @@ fn slider(o: *Options, label: Text, tag: hud.Level, saved: u8) !void {
             held.volume.value = value;
         }
     }
-    try c.line(r.x, r.y + 9, parts[0].w, label, 11.5, ink);
-    try c.box(track.x, r.y + 11, track.w, 8, 4, sand);
+    const top = r.y + 16 - em15;
+    try c.line(r.x, top, track.x - r.x - 4, label, em15, ink);
+    try c.box(track.x, track.y + 4, track.w, 8, 4, sand);
     const pos = f(value) * track.w / 100;
-    if (value > 0) try c.box(track.x, r.y + 11, pos, 8, 4, teal);
-    try c.box(track.x + pos - 6, r.y + 7, 12, 16, 5, teal);
+    if (value > 0) try c.box(track.x, track.y + 4, pos, 8, 4, teal);
+    try c.box(track.x + pos - 6, track.y, 12, 16, 5, teal);
     for (0..21) |j| _ = c.area(track.x + (f(j) - 0.5) * step, r.y, step, r.h, .{ .volume = .{ .which = tag, .value = @intCast(j * 5) } });
     var buf: [8]u8 = undefined;
     const percent = try print(&buf, "{d}%", .{value});
-    try c.text(r.x + r.w - c.bodyWidth(percent, 11), r.y + 9, percent, 11, ink);
+    try c.text(r.x + r.w - c.bodyWidth(percent, em15), top, percent, em15, ink);
 }
 
 fn sound(o: *Options) !void {
@@ -297,39 +375,38 @@ fn sound(o: *Options) !void {
     try slider(o, "Interface", .ui, p.vol_ui);
     try o.toggle("Background music", .music, p.music);
     try slider(o, "Music volume", .music, p.vol_music);
-    if (!web) {
-        try slider(o, "Voices (guests, staff, the manager)", .speech, p.vol_speech);
-        try o.toggle("Advisers speak their advice", .manager_voice, p.manager_voice);
-        try o.toggle("Guests remark as you walk past", .guest_remarks, p.guest_remarks);
-    }
-    const bottom = o.rows[o.index - 1];
-    try o.c.text(bottom.x, bottom.y + 43, "Every sound is synthesized for the game. Calls and engines are heard near the camera.", 10, dim);
-    try o.c.text(bottom.x, bottom.y + 65, if (web) "Voices are in the desktop version only." else "Walking brings the ambience closer. Voices use a text-to-speech model.", 10, dim);
+    var buf: [256]u8 = undefined;
+    const walk = o.c.ui.settings.label(.walk_mode);
+    if (web) return o.heading(try print(&buf, "Every sound is synthesized for the game. Calls and engines are heard near the camera. Walking ({s}) brings the ambience closer. Voices are in the desktop version only.", .{walk}));
+    try slider(o, "Voices (guests, staff, the manager)", .speech, p.vol_speech);
+    try o.toggle("Advisers speak their advice", .manager_voice, p.manager_voice);
+    try o.toggle("Guests remark as you walk past", .guest_remarks, p.guest_remarks);
+    try o.heading(try print(&buf, "Every sound is synthesized for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking ({s}) brings the ambience closer.", .{walk}));
 }
 
-fn sandbox(c: Canvas, w: *const Sim, b: frame.Body) !void {
-    const x = b.x;
-    const y = b.y;
+fn sandbox(o: *Options, w: *const Sim) !void {
+    const c = o.c;
     if (w.progress.mode == .park) {
-        try c.text(x, y + 5, "Sandbox grants and unlocks belong to a separate copy of this island.", 10, dim);
-        try c.text(x, y + 30, "Load the original park to continue its research, story and achievements.", 10, dim);
-        try c.button(x, y + 55, b.w, 30, "Save and open sandbox copy", .sandbox_copy, false);
-        return;
+        try o.heading("Sandbox grants and unlocks belong to a separate copy of this island. Load the original park to continue its research, story and achievements.");
+        return o.button("Save and open sandbox copy", .sandbox_copy);
     }
-    try c.text(x, y + 5, "Grants appear in Finances and do not count as profit.", 10, dim);
     var buf: [28]u8 = undefined;
-    const money = hud.dollars(&buf, w.economy.?.cash);
-    try c.text(x + b.w - c.bodyWidth(money, 10), y + 5, money, 10, ink);
-    var grants: [3]Rect = undefined;
-    clay.row(.{ .x = x, .y = y + 30, .w = b.w, .h = 30 }, 8, &.{ 0, 0, 0 }, &grants);
-    for ([_]u32{ 10000, 100000, 1000000 }, [_]Text{ "+$10,000", "+$100,000", "+$1,000,000" }, 0..) |amount, label, i| {
-        try c.control(grants[i], label, .{ .grant = amount }, false);
+    try o.heading("Sandbox  (for trying things out: grants show in Finances and do not count as profit)");
+    const r = o.next(control_height);
+    var x = r.x;
+    for ([_]u32{ 10000, 100000, 1000000 }, [_]Text{ "+$10,000", "+$100,000", "+$1,000,000" }) |amount, label| {
+        const bw = fitted(c, label);
+        try c.button(x, r.y, bw, r.h, label, .{ .grant = amount }, false);
+        x += bw + 4;
     }
-    try c.text(x, y + 73, "Every project and dinosaur species is unlocked. This copy has no achievements or story.", 10, dim);
+    const money = hud.dollars(&buf, w.economy.?.cash);
+    try c.text(r.x + r.w - c.bodyWidth(money, em15), middle(r.y, r.h), money, em15, ink);
+    try o.heading("Every project and dinosaur species is unlocked. This copy has no achievements or story.");
     if (w.story.moby.active()) {
-        try c.text(x, y + 105, "Moby is already on the island.", 10, teal);
-    } else try c.button(x, y + 98, b.w, 30, "Release Moby", .{ .story = .summon }, false);
+        try o.heading("Moby is already on the island.");
+    } else try o.button("Release Moby", .{ .story = .summon });
 }
+
 pub fn choiceFor(a: @import("../hud/hud.zig").Action) ?@import("menu_frame.zig").Choice {
     return switch (a) {
         inline .quality, .render_scale, .msaa, .model_detail, .shadow, .clutter, .view_range, .surface, .water, .night, .glow, .effects, .scale, .stats, .labels, .minimap, .autosave, .dist_unit, .height_unit => |_, tag| @field(Choice, @tagName(tag)),

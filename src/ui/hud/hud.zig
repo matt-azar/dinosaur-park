@@ -41,6 +41,7 @@ const ochre = 0xc68a2e;
 const sand = 0xd8c49a;
 const jade = 0x3f7f6d;
 const madder = 0xa8432f;
+const road_paint = 0xe6d6b2;
 const Point = @Vector(2, f32);
 const margin = 16;
 const bar_height = 64;
@@ -442,19 +443,24 @@ pub const Canvas = struct {
         return ui.scroll;
     }
 
+    /// 0.3.1's Plate (hud.gd): an ochre rule around a sand hairline and
+    /// paper the park shows through slightly (PANE_ALPHA).
     pub fn plate(c: Canvas, x: f32, y: f32, w: f32, h: f32) !void {
-        record.begin(.{ .kind = .plate, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = 8, .rgb = 0xf8efd9, .alpha = 0.975 });
-        defer record.end();
         if (c.window) |layer| {
+            record.begin(.{ .kind = .plate, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = 8, .rgb = paper, .alpha = 0.92 });
+            defer record.end();
             layer.window(c, x + c.inset, y, w, h);
             _ = c.area(x, y, w, h, .block);
             return office.frame(c, x, y, w, h);
         }
-        _ = c.area(x, y, w, h, .block);
-        try c.shade(x + 1, y + 3, w, h, 9, 0x132f29, 0.22);
-        try c.shade(x, y, w, h, 8, 0xf8efd9, 0.975);
-        try c.rule(x, y, w, h, 8, 0xb89051);
-        try c.rule(x + 1, y + 1, w - 2, h - 2, 7, 0xfff9e9);
+        {
+            record.begin(.{ .kind = .plate, .x = x + c.inset, .y = y, .w = w, .h = h, .radius = 8, .rgb = paper, .alpha = 0.92 });
+            defer record.end();
+            _ = c.area(x, y, w, h, .block);
+            try c.shade(x + 1, y + 1, w - 2, h - 2, 7, paper, 0.92);
+            try c.rule(x + 1, y + 1, w - 2, h - 2, 7, sand);
+        }
+        try c.rule(x, y, w, h, 8, ochre);
     }
 
     pub fn label(c: Canvas, x: f32, y: f32, s: []const u8, rgb: u32) !void {
@@ -560,7 +566,20 @@ pub const Canvas = struct {
         return std.mem.trimEnd(u8, s[0..n], " ");
     }
 
-    pub const button_size: f32 = 11;
+    /// The width Godot gives a label: its advances, rounded as 0.3.1's
+    /// text server does. Buttons add 9 px margins to it on both sides.
+    pub fn labelWidth(s: Text, size: f32) f32 {
+        return @ceil(font.measure(s, size, .body));
+    }
+
+    /// A 0.3.1 font size (Godot em pixels) as the capital height
+    /// `font.draw` takes. Source Sans 3 capitals are 31/48 of the em.
+    pub fn em(size: f32) f32 {
+        return size * 31.0 / 48.0;
+    }
+
+    /// 0.3.1's theme default_font_size.
+    pub const button_size: f32 = em(15);
 
     pub fn buttonLabel(c: Canvas, x: f32, y: f32, w: f32, h: f32, s: Text, rgb: u32) !void {
         const y0 = y + (h - button_size) / 2;
@@ -584,10 +603,10 @@ pub const Canvas = struct {
         const down = hot and c.ui.pressed != null and std.meta.eql(c.ui.pressed.?, action);
         if (c.window != null) return office.button(c, x, y, w, h, s, on, hot, down);
         const solid = on or down;
-        const edge: u32 = if (down) 0x123d38 else if (on) 0x194741 else if (hot) 0x347568 else 0xbda477;
-        try c.box(x, y, w, h, 5, edge);
-        try c.box(x + 1, y + 1, w - 2, h - 2, 4, if (down) 0x133831 else if (on) 0x225850 else if (hot) 0xe0ecda else 0xfff9e9);
-        try c.buttonLabel(x, y, w, h, s, if (solid) 0xfff9e9 else 0x173e38);
+        // 0.3.1's Button theme (hud.gd make_theme): outline, hover and solid.
+        try c.box(x, y, w, h, 3, teal);
+        if (!solid) try c.box(x + 1, y + 1, w - 2, h - 2, 2, if (hot) road_paint else paper);
+        try c.buttonLabel(x, y, w, h, s, if (solid) paper else teal);
     }
 
     pub fn paragraph(c: Canvas, x: f32, y: f32, w: f32, s: Text, max_lines: usize) !void {
@@ -1111,7 +1130,8 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     ui.tip_len = 0;
     if (width < 160 or height < 90) return;
     const menu = ui.show_awards or ui.menu != null;
-    const density = @max(1, @min(2, f(height) / 860));
+    // 1:1 at 0.3.1's 1600x900 viewport, larger only on taller screens.
+    const density = @max(1, @min(2, f(height) / 900));
     ui.scale = @min(ui.settings.scale * density, f(width) / 900, f(height) / @as(f32, if (menu) 622 else 580));
     const c = Canvas{ .mesh = mesh, .width = f(width) / ui.scale, .height = f(height) / ui.scale, .ui = ui };
     ui.map.layers.following = orbit.follow != null or ui.range.tracking != null or (info.roster != null and info.roster.?.on_map) or

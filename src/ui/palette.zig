@@ -448,26 +448,32 @@ test "Clay terrain brushes use one strip or balanced rows" {
 
 const tab_names = [_]Text{ "Inspect", "Terrain", "Paths", "Roads", "Amenities", "Attractions", "Operations", "Staff", "Bulldoze" };
 
-fn tabs(c: anytype, active: Group, can_build: bool) !void {
-    // Grow the shelf into the empty space at bottom left on small screens.
-    // The navigation strip occupies the last 166 pixels on the right.
-    const names = tab_names;
-    var widths: [names.len]f32 = undefined;
-    var minimum: f32 = 16 + 4 * (names.len - 1);
-    for (names, &widths) |name, *w| {
-        w.* = @ceil(c.bodyWidth(name, @import("hud/hud.zig").Canvas.button_size)) + 8;
-        minimum += w.*;
+/// The categories' row. 0.3.1 centers it on the screen and shifts it
+/// left only as far as the corner tools (158 px) require.
+pub fn tabBar(c: anytype, widths: *[tab_names.len]f32) clay.Rect {
+    var total: f32 = 16 + 4 * (tab_names.len - 1);
+    for (tab_names, widths) |name, *w| {
+        w.* = @import("hud/hud.zig").Canvas.labelWidth(name, @import("hud/hud.zig").Canvas.button_size) + 18;
+        total += w.*;
     }
-    var bar = clay.anchor(c.bounds().inset(10, 10), std.math.clamp(c.width - 364, minimum, 786), 49, .center, .end);
-    bar.x = @min(bar.x, c.width - 174 - bar.w);
+    const half = total / 2;
+    const center = @min(c.width / 2, @max(c.width - 158 - 18 - half, half + 10));
+    return .{ .x = center - half, .y = c.height - 10 - 46, .w = total, .h = 46 };
+}
+
+fn tabs(c: anytype, active: Group, can_build: bool) !void {
+    var widths: [tab_names.len]f32 = undefined;
+    const bar = tabBar(c, &widths);
     try c.plate(bar.x, bar.y, bar.w, bar.h);
-    var cells: [names.len]clay.Rect = undefined;
-    for (&widths) |*w| w.* += (bar.w - minimum) / names.len;
-    clay.row(bar.inset(8, 7), 4, &widths, &cells);
-    for (names, cells, 0..) |name, slot, i| {
+    var cells: [tab_names.len]clay.Rect = undefined;
+    clay.row(bar.inset(8, 8), 4, &widths, &cells);
+    for (tab_names, cells, 0..) |name, slot, i| {
         const category: Group = @fromBackingInt(@intCast(i));
         if (!can_build and (category == .amenities or category == .operations or category == .staff)) {
-            try c.buttonLabel(slot.x, slot.y, slot.w, slot.h, name, 0x897960);
+            // 0.3.1's disabled button: cream plaster with a khaki edge.
+            try c.box(slot.x, slot.y, slot.w, slot.h, 3, 0xb9a77a);
+            try c.box(slot.x + 1, slot.y + 1, slot.w - 2, slot.h - 2, 2, 0xe9dcc0);
+            try c.buttonLabel(slot.x, slot.y, slot.w, slot.h, name, 0x554b3f);
         } else try c.control(slot, name, .{ .category = category }, active == category);
     }
 }

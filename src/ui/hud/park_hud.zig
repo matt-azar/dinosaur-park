@@ -13,41 +13,47 @@ const paper = 0xf3e7cb;
 const teal = 0x1e4a48;
 const ink = 0x2b231d;
 const rust = 0xa8432f;
+const ochre = 0xc68a2e;
+const sand = 0xd8c49a;
 const Point = @Vector(2, f32);
 
 fn f(i: anytype) f32 {
     return @floatFromInt(i);
 }
 
+const dim = 0x554b3f;
+const road_paint = 0xe6d6b2;
+
+/// 0.3.1's IconButton (scripts/ui/icon_button.gd): the PlateIcon button
+/// style around an 18 px symbol, with an optional name beside it.
 fn icon(c: Canvas, x: f32, y: f32, w: f32, h: f32, id: Text, label: Text, action: ?hud.Action, on: bool) !bool {
     const hot = c.area(x, y, w, h, action orelse .block);
-    const fg: u32 = if (action == null) 0x887e69 else if (on or hot) paper else ink;
-    // Keep the management dock as one list. Only a selected or hovered
-    // row needs a filled background. Standalone tool buttons keep an edge.
-    const list = switch (action orelse hud.Action.block) {
-        .menu, .speed, .north, .ruler, .minimap, .walk => false,
-        else => true,
-    };
-    if (on or hot) {
-        try c.box(x, y, w, h, 5, if (on) teal else 0x35694e);
-    } else if (action != null and !list) {
-        try c.box(x, y, w, h, 4, 0xb79c65);
-        try c.box(x + 1, y + 1, w - 2, h - 2, 3, 0xfff5df);
+    const fg: u32 = if (action == null) dim else if (on) paper else ink;
+    if (action == null) {
+        try c.box(x, y, w, h, 3, 0xb9a77a);
+        try c.box(x + 1, y + 1, w - 2, h - 2, 2, 0xe9dcc0);
+    } else {
+        try c.box(x, y, w, h, 3, teal);
+        if (!on) try c.box(x + 1, y + 1, w - 2, h - 2, 2, if (hot) road_paint else paper);
     }
-    const side = @min(19, h - 5);
-    const left = if (label.len == 0) (w - side) / 2 else 6;
-    if (id.len != 0) try font.symbol(c.mesh, c.width, c.height, x + left, y + (h - side) / 2, side, id, if (!on and !hot and list) teal else fg);
+    const side = 18;
+    const left = if (label.len == 0) (w - side) / 2 else 7;
+    if (id.len != 0) try font.symbol(c.mesh, c.width, c.height, x + left, y + (h - side) / 2, side, id, fg);
     if (label.len != 0) {
-        try c.line(x + 32, y + (h - Canvas.button_size) / 2, w - 35, label, Canvas.button_size, fg);
+        try c.line(x + left + side + 4, y + (h - Canvas.button_size) / 2, w - left - side - 7, label, Canvas.button_size, fg);
     }
     return hot;
 }
 
+/// 0.3.1's tooltip: a solid plate with 14 px text.
 fn tip(c: Canvas, x: f32, y: f32, s: Text) !void {
-    const w = font.measure(s, 11, .sans) + 22;
+    const size = Canvas.em(14);
+    const w = font.measure(s, size, .sans) + 16;
     const left = @min(x, c.width - w - 8);
-    try c.box(left, y, w, 29, 6, teal);
-    try c.centered(left, y + 9, w, s, 11, paper);
+    try c.box(left, y, w, 29, 8, ochre);
+    try c.box(left + 1, y + 1, w - 2, 27, 7, sand);
+    try c.box(left + 2, y + 2, w - 4, 25, 6, paper);
+    try c.text(left + 8, y + (29 - size) / 2, s, size, ink);
 }
 
 pub const Feed = struct {
@@ -238,22 +244,34 @@ const rating_extra: f32 = 56;
 const feedback = @import("../management/guests_feedback.zig");
 
 fn ratingColor(score: f64) u32 {
-    // Keep Guest Feedback's 2 and 3.5 star bands, with darker inks for
-    // small type and thin lines on the cream and hover backgrounds.
+    // 0.3.1's GOOD, WARN and BAD at Guest Feedback's 2 and 3.5 star bands.
     return switch (feedback.color(score)) {
-        feedback.color(1) => 0x1e604c,
-        feedback.color(0) => 0x923624,
-        else => 0x824810,
+        feedback.color(1) => 0x205644,
+        feedback.color(0) => 0x913523,
+        else => 0x6b5139,
     };
 }
 
-fn ratingButton(c: Canvas, w: *const Simulation, x: f32) !void {
-    const live = w.visits.rating() orelse return c.button(x, 18, 80, 32, "Rating -", .feedback, false);
-    const width = 80 + rating_extra;
-    try c.button(x, 18, width, 32, "", .feedback, false);
-    const pressed = c.ui.pressed != null and c.ui.pressed.? == .feedback and c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+/// A status button as wide as its label plus the theme's 9 px margins.
+fn fit(c: Canvas, s: Text, size: f32) f32 {
+    _ = c;
+    return Canvas.labelWidth(s, size) + 18;
+}
+
+fn ratingButton(c: Canvas, w: *const Simulation, x: f32) !f32 {
+    const live = w.visits.rating() orelse {
+        const width = fit(c, "Rating -", Canvas.button_size);
+        try c.button(x, 18, width, 33, "", .feedback, false);
+        try c.buttonLabel(x, 18, width, 33, "Rating -", ink);
+        return width;
+    };
     var label: [24]u8 = undefined;
-    try c.buttonLabel(x, 18, 80, 32, try print(&label, "Rating {d:.1}", .{5 * live}), if (pressed) paper else ratingColor(live));
+    const text = try print(&label, "Rating {d:.1}", .{5 * live});
+    const base = fit(c, text, Canvas.button_size);
+    const width = base + rating_extra;
+    try c.button(x, 18, width, 33, "", .feedback, false);
+    const pressed = c.ui.pressed != null and c.ui.pressed.? == .feedback and c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
+    try c.buttonLabel(x, 18, base, 33, text, if (pressed) paper else ratingColor(live));
 
     const days = w.economy.?.history.rows();
     const recent = days[days.len -| 13..];
@@ -271,9 +289,9 @@ fn ratingButton(c: Canvas, w: *const Simulation, x: f32) !void {
     const span = @max(0.2, high - low);
     const floor = std.math.clamp((low + high - span) / 2, 0, 1 - span);
     const history = recent[first..];
-    const left = x + 83;
+    const left = x + base + 3;
     const right = x + width - 7;
-    try c.box(left - 4, 22, right - left + 8, 24, 3, 0xfff5df);
+    try c.box(left - 4, 22, right - left + 8, 25, 3, road_paint);
     var last: ?Point = null;
     for (0..history.len + 1) |i| {
         const now = i == history.len;
@@ -292,6 +310,7 @@ fn ratingButton(c: Canvas, w: *const Simulation, x: f32) !void {
         if (now) try c.box(px - 2.5, next[1] - 2.5, 5, 5, 2.5, color) else try c.rect(px - 1, next[1] - 1, 2, 2, color);
         last = next;
     }
+    return width;
 }
 
 test "park rating shows live stars and actual daily changes in one Feedback target" {
@@ -302,7 +321,7 @@ test "park rating shows live stars and actual daily changes in one Feedback targ
     var ui = hud.Ui{};
     const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
     var world = Simulation{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
-    try ratingButton(c, &world, 432);
+    _ = try ratingButton(c, &world, 432);
     try t.expect(ui.hit(442, 32).?.action == .feedback);
     try t.expect(ui.hit(515, 32) == null);
 
@@ -312,7 +331,7 @@ test "park rating shows live stars and actual daily changes in one Feedback targ
     world.visits.stats.recent_rating = 0.9;
     mesh.clear();
     ui.used = 0;
-    try ratingButton(c, &world, 432);
+    _ = try ratingButton(c, &world, 432);
     const one = mesh.vertices.items.len;
     try t.expect(ui.hit(442, 32).?.action == .feedback and ui.hit(562, 32).?.action == .feedback);
     try t.expectEqual(1, ui.used);
@@ -326,7 +345,7 @@ test "park rating shows live stars and actual daily changes in one Feedback targ
     world.visits.books.ratings[0] = 5001;
     mesh.clear();
     ui.used = 0;
-    try ratingButton(c, &world, 432);
+    _ = try ratingButton(c, &world, 432);
     try t.expectEqual(one + 18, mesh.vertices.items.len);
     for ([_]f64{ 0, 0.4, 0.7 }) |score| {
         const color = geo.color(ratingColor(score));
@@ -343,74 +362,90 @@ fn counter(c: Canvas, right: f32, y: f32, line: Text, size: f32) !void {
     try c.text(x, y, line, size, paper);
 }
 
-fn diagnostics(c: Canvas, right: f32, available: f32) !void {
+/// 0.3.1's frame statistics: one outlined line left of the speed panel.
+fn diagnostics(c: Canvas, right: f32) !void {
     var buf: [100]u8 = undefined;
     const frame = c.ui.submissions;
-    const tris = frame.triangles / 1000;
-    const line = try print(&buf, "{d} FPS    {d} draws    {d}k tris", .{ c.ui.fps, frame.calls, tris });
-    if (c.bodyWidth(line, 13) <= available) return counter(c, right, 27, line, 13);
-    // Leave room for the reserve clock, achievements and long balances.
-    try counter(c, right, 11, try print(&buf, "{d} FPS", .{c.ui.fps}), 12);
-    try counter(c, right, 28, try print(&buf, "{d} draws", .{frame.calls}), 11);
-    try counter(c, right, 44, try print(&buf, "{d}k tris", .{tris}), 11);
+    const line = try print(&buf, "{d} fps  {d} draws  {d}k tris", .{ c.ui.fps, frame.calls, frame.triangles / 1000 });
+    try counter(c, right - 7, 33 - Canvas.button_size / 2, line, Canvas.button_size);
 }
 
 pub fn status(c: Canvas, info: hud.Info, world: ?*Simulation) !void {
     var buf: [100]u8 = undefined;
     var money: [28]u8 = undefined;
-    const top = c.bounds().inset(10, 10);
-    const right = flow.anchor(top, 164, 48, .end, .start);
-    const x = right.x;
-    const closed = if (world) |s| info.can_build and !s.isReserve() and !s.buildings.open and s.catalog != null and
-        (s.buildings.count(s.catalog.?.data(), .entrance, s.time.tick) > 0 or @import("../../game/missions/story.zig").shut(s)) else false;
-    const gate: Text = if (closed) "  (closed)" else "";
-    const extra = @ceil(c.bodyWidth(gate, Canvas.button_size));
-    const trend: f32 = if (world != null and world.?.visits.rating() != null) rating_extra else 0;
+    const report = @import("../management/report.zig");
+    // 0.3.1: a panel at 10,10 with 8 px margins around one row, 4 px apart.
+    const gap = 4;
+    const row_h = 33;
+    var x: f32 = 18;
     const reserve = world != null and world.?.isReserve();
-    const balance = hud.dollars(&money, info.cash orelse 0);
-    const funds = @max(100, @ceil(c.bodyWidth(balance, 12)) + 22);
-    const available = right.x - 24 - @as(f32, if (c.ui.settings.stats and c.ui.fps != 0) 80 else 0);
-    const left = flow.anchor(top, if (reserve) 390 else if (info.can_build) @min(available, 456 + funds + extra + trend) else 384, 48, .start, .start);
-    try c.plate(left.x, left.y, left.w, left.h);
-    _ = try icon(c, 18, 18, 34, 32, "ui_menu", "", .menu, false);
+    x += 34 + gap;
+    // The plate goes under the row, so lay the row out before drawing.
+    var clock_buf: [120]u8 = undefined;
+    const clock = if (world) |w| report.clockLine(&clock_buf, w) else "";
+    const clock_text = @ceil(c.bodyWidth(clock, Canvas.button_size));
+    const clock_w = @max(170, clock_text);
+    const cash_size = Canvas.em(17);
     if (reserve) {
         const s = world.?;
         const n = @import("../../game/wildlife/stock_birth.zig").census(&s.population.?.herd);
-        var fields: [3]flow.Rect = undefined;
-        flow.row(left.inset(8, 8), 6, &.{ 34, 0, 132 }, &fields);
-        try @import("../management/report.zig").clock(c, s, fields[1].x, 21, fields[1].w);
-        try c.control(fields[2], try print(&buf, "Dinosaurs {d}", .{n.dinosaurs}), .census, c.ui.panel == .reserve);
+        const dinos = try print(&buf, "Dinosaurs {d}", .{n.dinosaurs});
+        const dinos_w = fit(c, dinos, Canvas.button_size);
+        try c.plate(10, 10, x + clock_w + gap + dinos_w + 8 - 10, row_h + 16);
+        _ = try icon(c, 18, 18, 34, row_h, "ui_menu", "", .menu, false);
+        try c.text(x + (clock_w - clock_text) / 2, 18 + (row_h - Canvas.button_size) / 2, clock, Canvas.button_size, report.clockColor(s));
+        x += clock_w + gap;
+        try c.button(x, 18, dinos_w, row_h, dinos, .census, c.ui.panel == .reserve);
     } else if (info.can_build) {
-        var fields: [5]flow.Rect = undefined;
-        const compact = left.w < 456 + funds + extra + trend;
-        const guests = try print(&buf, "Guests {d}{s}", .{ info.guests, gate });
-        const field_width = @min(funds, @max(88, left.w - 408 - extra - trend));
-        flow.row(left.inset(8, 8), if (compact) 3 else 6, &.{ 34, field_width, 0, 104 + extra, 80 + trend }, &fields);
-        try c.control(fields[1], balance, .{ .key = 'f' }, false);
-        if (world) |w| {
-            try @import("../management/report.zig").clock(c, w, fields[2].x, 21, fields[2].w);
-            try ratingButton(c, w, fields[4].x);
-        }
-        try c.control(fields[3], guests, .report, false);
+        const closed = if (world) |s| !s.buildings.open and s.catalog != null and
+            (s.buildings.count(s.catalog.?.data(), .entrance, s.time.tick) > 0 or @import("../../game/missions/story.zig").shut(s)) else false;
+        const balance = hud.dollars(&money, info.cash orelse 0);
+        const guests = try print(&buf, "Guests {d}{s}", .{ info.guests, if (closed) "  (closed)" else "" });
+        const cash_w = fit(c, balance, cash_size);
+        const guests_w = fit(c, guests, Canvas.button_size);
+        var rating_w = fit(c, "Rating -", Canvas.button_size);
+        if (world) |w| if (w.visits.rating()) |live| {
+            var label: [24]u8 = undefined;
+            rating_w = fit(c, try print(&label, "Rating {d:.1}", .{5 * live}), Canvas.button_size) + rating_extra;
+        };
+        try c.plate(10, 10, x + cash_w + clock_w + guests_w + rating_w + 3 * gap + 8 - 10, row_h + 16);
+        _ = try icon(c, 18, 18, 34, row_h, "ui_menu", "", .menu, false);
+        try c.button(x, 18, cash_w, row_h, "", .{ .key = 'f' }, false);
+        try c.centered(x, 18 + (row_h - cash_size) / 2, cash_w, balance, cash_size, ink);
+        x += cash_w + gap;
+        const clock_rect = hud.Rect{ .x = x, .y = 18, .w = clock_w, .h = row_h };
+        if (world) |w| try c.text(x + (clock_w - clock_text) / 2, 18 + (row_h - Canvas.button_size) / 2, clock, Canvas.button_size, report.clockColor(w));
+        x += clock_w + gap;
+        const guests_rect = hud.Rect{ .x = x, .y = 18, .w = guests_w, .h = row_h };
+        try c.button(x, 18, guests_w, row_h, guests, .report, false);
+        x += guests_w + gap;
+        if (world) |w| _ = try ratingButton(c, w, x);
         if (world) |s| if (c.ui.panel == .none and info.roster == null and info.visitors == null and info.finances == null and info.editing == null) {
             const mouse = c.ui.mouse;
-            if (fields[3].contains(mouse[0], mouse[1])) try @import("../management/report_attendance.zig").tip(c, s) else if (fields[2].contains(mouse[0], mouse[1])) try @import("../management/report.zig").seasonTip(c, s);
+            if (guests_rect.contains(mouse[0], mouse[1])) try @import("../management/report_attendance.zig").tip(c, s) else if (clock_rect.contains(mouse[0], mouse[1])) try report.seasonTip(c, s);
         };
     } else {
-        try c.centered(54, 28, 101, "Field study", 12, ink);
-        try c.button(158, 18, 112, 32, try print(&buf, "Animals {d}", .{info.dinos}), .animals, false);
-        try c.centered(273, 28, 112, try print(&buf, "Guests {d}", .{info.guests}), 12, ink);
+        try c.plate(10, 10, 384, row_h + 16);
+        _ = try icon(c, 18, 18, 34, row_h, "ui_menu", "", .menu, false);
+        try c.centered(54, 18 + (row_h - Canvas.button_size) / 2, 101, "Field study", Canvas.button_size, ink);
+        try c.button(158, 18, 112, row_h, try print(&buf, "Animals {d}", .{info.dinos}), .animals, false);
+        try c.centered(273, 18 + (row_h - Canvas.button_size) / 2, 112, try print(&buf, "Guests {d}", .{info.guests}), Canvas.button_size, ink);
     }
-    if (c.ui.settings.stats and c.ui.fps != 0)
-        try diagnostics(c, x - 9, if (reserve or c.ui.news.medal_time > 0) 74 else x - left.x - left.w - 18);
-    try c.plate(x, right.y, right.w, right.h);
-    var times: [4]flow.Rect = undefined;
-    flow.row(right.inset(8, 8), 4, &.{ 0, 0, 0, 0 }, &times);
+    // 0.3.1's speed panel at the top right: four 34x30 buttons, 2 px apart.
+    const right = c.width - 10 - 158;
+    if (c.ui.settings.stats and c.ui.fps != 0) try diagnostics(c, right);
+    try c.plate(right, 10, 158, 46);
+    const settings = &c.ui.settings;
     for ([_]u8{ 0, 1, 2, 4 }, [_]Text{ "ui_pause", "ui_play", "ui_fast", "ui_faster" }, 0..) |speed, id, i| {
-        const xx = times[i].x;
+        const xx = right + 8 + f(i) * 36;
         const active = if (speed == 0) info.paused else !info.paused and info.speed == speed;
-        if (try icon(c, xx, times[i].y, times[i].w, times[i].h, id, "", .{ .speed = speed }, active)) {
-            try tip(c, xx, 63, if (speed == 0) if (info.paused) "Resume" else "Pause" else try print(&buf, "{d}x speed", .{speed}));
+        if (try icon(c, xx, 18, 34, 30, id, "", .{ .speed = speed }, active)) {
+            try tip(c, xx, 63, switch (speed) {
+                0 => try print(&buf, "Pause ({s})", .{settings.label(.pause)}),
+                1 => try print(&buf, "Normal speed ({s})", .{settings.label(.speed_1)}),
+                2 => try print(&buf, "Fast ({s})", .{settings.label(.speed_2)}),
+                else => try print(&buf, "Fastest ({s})", .{settings.label(.speed_3)}),
+            });
         }
     }
 }
@@ -433,54 +468,63 @@ const windows = [_]Window{
     .{ "ui_awards", "Achievements", .{ .challenge = .{ .browse = .achievements } } },
 };
 
-fn badge(c: Canvas, w: f32, top: f32, count: usize) !void {
+/// IconButton.set_badge in 0.3.1: a madder dot at the top right corner
+/// with the count up to 9.
+fn badge(c: Canvas, right: f32, top: f32, count: usize) !void {
     if (count == 0) return;
-    var buf: [8]u8 = undefined;
-    const value = if (count > 99) "99+" else try print(&buf, "{d}", .{count});
-    const width = @max(18, @ceil(c.bodyWidth(value, 10)) + 6);
-    try c.box(w + 25 - width, top - 3, width, 18, 9, rust);
-    try c.centered(w + 25 - width, top + 1, width, value, 10, paper);
+    var buf: [2]u8 = undefined;
+    const value = try print(&buf, "{d}", .{@min(count, 9)});
+    const size = Canvas.em(12);
+    try c.box(right - 10, top - 1, 14, 14, 7, rust);
+    try c.centered(right - 12, top + 6 - size / 2, 18, value, size, paper);
+}
+
+/// 0.3.1's dock (hud.gd _build_dock): a plate a little above the middle
+/// of the left edge, a flat toggle and a 32 px IconButton per window.
+const dock_button = 32;
+const dock_wide = 124;
+const dock_raise = 80;
+
+fn dockToggle(c: Canvas, x: f32, y: f32, w: f32, labels: bool) !void {
+    const hot = c.area(x, y, w, 26, .labels);
+    const left = if (labels) x + w - dock_button else x;
+    try font.symbol(c.mesh, c.width, c.height, left + 7, y + 4, 18, if (labels) "ui_collapse" else "ui_expand", if (hot) teal else dim);
 }
 
 pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
     const ui = c.ui;
     const labels = ui.settings.labels;
-    const w: f32 = if (labels) 142 else 34;
-    const stride = @min(38, @floor((c.height - 208) / 14));
-    const h = stride * 14 + 12;
-    const y = @max(64, @floor((c.height - h) * 0.33));
+    const w: f32 = if (labels) dock_wide else dock_button;
     if (world != null and world.?.isReserve()) {
-        const start = @max(64, @floor((c.height - 148) * 0.36));
-        try c.plate(10, start, w + 16, 148);
-        _ = c.area(18, start + 6, w, 34, .labels);
-        try font.symbol(c.mesh, c.width, c.height, 18 + (w - 18) / 2, start + 14, 18, if (labels) "ui_collapse" else "ui_expand", ink);
-        for ([_]Window{ .{ "ui_reserve", "Reserve", .census }, .{ "ui_journal", "Journal", .journal }, .{ "ui_notices", "Notifications", .notices } }, 0..) |item, i| {
-            const top = start + 41 + f(i) * 34;
+        const items = [_]Window{ .{ "ui_reserve", "Reserve", .census }, .{ "ui_journal", "Journal", .journal }, .{ "ui_notices", "Notifications", .notices } };
+        const h = 8 + 26 + f(items.len) * (dock_button + 2) + 8;
+        const start = @max(64, (c.height - h) * 0.5 - dock_raise);
+        try c.plate(10, start, w + 16, h);
+        try dockToggle(c, 18, start + 8, w, labels);
+        for (items, 0..) |item, i| {
+            const top = start + 8 + 28 + f(i) * (dock_button + 2);
             const active = switch (item[2]) {
                 .census => ui.panel == .reserve,
                 .journal => ui.panel == .journal,
                 .notices => ui.panel == .notices,
                 else => false,
             };
-            if (try icon(c, 18, top, w, 30, item[0], if (labels) item[1] else "", item[2], active)) try tip(c, w + 34, top, item[1]);
-            if (item[2] == .journal) try badge(c, w, top, world.?.story.unread);
+            if (try icon(c, 18, top, w, dock_button, item[0], if (labels) item[1] else "", item[2], active) and !labels) try tip(c, w + 34, top, item[1]);
+            if (item[2] == .journal) try badge(c, 18 + w, top, world.?.story.unread);
         }
         return;
     }
     if (!info.can_build) {
-        try c.plate(10, 68, w + 16, 48);
-        _ = try icon(c, 18, 76, w, 32, "ui_journal", if (labels) "Journal" else "", .journal, ui.panel == .journal);
+        try c.plate(10, 68, w + 16, dock_button + 16);
+        _ = try icon(c, 18, 76, w, dock_button, "ui_journal", if (labels) "Journal" else "", .journal, ui.panel == .journal);
         return;
     }
-    const rail = flow.Rect{ .x = 10, .y = y, .w = w + 16, .h = h };
-    var cells: [windows.len + 1]flow.Rect = undefined;
-    flow.column(rail.inset(8, 6), 2, &@as([windows.len + 1]f32, @splat(0)), &cells);
-    try c.plate(rail.x, rail.y, rail.w, rail.h);
-    _ = c.area(cells[0].x, cells[0].y, w, cells[0].h, .labels);
-    try font.symbol(c.mesh, c.width, c.height, 18 + (w - 18) / 2, y + 6 + (stride - 18) / 2, 18, if (labels) "ui_collapse" else "ui_expand", ink);
-    for (windows, 1..) |item, i| {
-        const top = cells[i].y;
-        if (i == 1 or i == 6 or i == 10) try c.box(22, top - 1, w - 8, 1, 0, 0xcab88f);
+    const h = 8 + 26 + f(windows.len) * (dock_button + 2) + 8;
+    const y = @max(64, (c.height - h) * 0.5 - dock_raise);
+    try c.plate(10, y, w + 16, h);
+    try dockToggle(c, 18, y + 8, w, labels);
+    for (windows, 0..) |item, i| {
+        const top = y + 8 + 28 + f(i) * (dock_button + 2);
         const active = switch (item[2]) {
             .report => ui.panel == .report,
             .journal => ui.panel == .journal,
@@ -495,7 +539,7 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
             .key => |k| if (k == 'f') info.finances != null else k == 'j' and info.roster != null,
             else => false,
         };
-        const hot = try icon(c, cells[i].x, top, cells[i].w, cells[i].h, item[0], if (labels) item[1] else "", item[2], active);
+        const hot = try icon(c, 18, top, w, dock_button, item[0], if (labels) item[1] else "", item[2], active);
         if (hot and !labels and !active and ui.panel == .none and info.finances == null and info.visitors == null and info.roster == null) try tip(c, w + 34, top, item[1]);
         const count: usize = switch (item[2]) {
             .key => |k| @intFromBool(k == 'f' and (info.cash orelse 0) < 0),
@@ -506,7 +550,7 @@ pub fn dock(c: Canvas, info: hud.Info, world: ?*const Simulation) !void {
             .paleo => if (world) |s| s.advisers.unseen(.paula) else 0,
             else => 0,
         };
-        try badge(c, w, top, count);
+        try badge(c, 18 + w, top, count);
     }
 }
 
@@ -517,9 +561,10 @@ fn northNeedle(yaw: f32) Point {
 
 pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void {
     const layout = @import("../clay.zig");
-    const strip = layout.anchor(.{ .w = c.width - 10, .h = c.height - 10 }, 156, 46, .end, .end);
+    // 0.3.1: a 158 by 46 plate with four 34 by 30 buttons every 36 px.
+    const strip = layout.anchor(.{ .w = c.width - 10, .h = c.height - 10 }, 158, 46, .end, .end);
     var items: [4]layout.Rect = undefined;
-    layout.row(strip.inset(7, 8), 3, &.{ 0, 0, 0, 0 }, &items);
+    for (&items, 0..) |*r, i| r.* = .{ .x = strip.x + 8 + 36 * @as(f32, @floatFromInt(i)), .y = strip.y + 8, .w = 34, .h = 30 };
     try c.plate(strip.x, strip.y, strip.w, strip.h);
     var help: ?Text = null;
     var buf: [128]u8 = undefined;
@@ -547,7 +592,7 @@ pub fn navigation(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void 
     try c.tri(center - arrow * @as(Point, @splat(7)), center + side, center - side, ink);
     try c.box(center[0] - 1.25, center[1] - 1.25, 2.5, 2.5, 1.25, paper);
     if (!w.isReserve() or !w.owner.active()) try map(c, w, orbit, editing);
-    if (help) |text| try tip(c, strip.x - c.bodyWidth(text, 11) - 32, strip.y - 33, text);
+    if (help) |text| try tip(c, strip.x - c.bodyWidth(text, Canvas.em(14)) - 32, strip.y - 33, text);
 }
 
 pub fn map(c: Canvas, w: *Simulation, orbit: Orbit, editing: bool) !void {

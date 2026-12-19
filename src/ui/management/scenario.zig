@@ -213,27 +213,32 @@ fn displayMedal(item: records.Medal, days: u32) records.Medal {
     return .{ .id = .moby, .title = "???", .text = "A secret. Find out how to earn it." };
 }
 
+// 0.3.1's Achievements.fill: a count, then a 26 px medal beside the
+// title and its date (15 px) over the requirement (13 px), 50 px a row.
 fn achievements(c: Canvas, b: frame.Body) !void {
+    const em15 = Canvas.button_size;
+    const em13 = Canvas.em(13);
     const first = try b.scroll(c, records.catalog.len, 8);
     var buf: [80]u8 = undefined;
-    try c.text(b.x, b.y + 5, try print(&buf, "{d} of {d} earned.", .{ c.ui.awards.count(), records.catalog.len }), 10, frame.dim);
-    var items: [8]clay.Rect = undefined;
-    const heights: [items.len]f32 = @splat(0);
-    clay.column(.{ .x = b.x, .y = b.y + 30, .w = b.w - 20, .h = frame.height - 30 }, 4, &heights, &items);
+    try c.text(b.x, b.y + 16 - em15, try print(&buf, "{d} of {d} earned.", .{ c.ui.awards.count(), records.catalog.len }), em15, frame.ink);
     for (records.catalog[first..@min(records.catalog.len, first + 8)], 0..) |item, i| {
-        const top = items[i].y;
+        const top = b.y + 30 + 50 * @as(f32, @floatFromInt(i));
         const days = c.ui.awards.earned(item.id);
         const shown = displayMedal(item, days);
         const hidden = days == 0 and item.id == .moby;
-        try c.box(b.x + 2, top + 10, 22, 22, 11, if (days > 0) 0x8c661f else 0x8c917f);
-        try c.box(b.x + 4, top + 12, 18, 18, 9, if (days > 0) 0xfac75c else frame.paper);
-        if (days > 0) try c.box(b.x + 8, top + 16, 10, 10, 5, 0xffe699);
-        if (hidden) try c.centered(b.x, top + 15, 26, "?", 10, frame.dim);
-        const name = shown.title;
-        const date = try earnedDate(c, days, b.x + items[i].w, top + 5, 10, frame.dim);
-        try c.line(b.x + 36, top + 5, items[i].w - 36 - date, name, 11.5, if (days > 0) amber else frame.ink);
-        const text = shown.text;
-        try c.line(b.x + 36, top + 27, items[i].w - 36, text, 10.5, frame.dim);
+        try c.box(b.x, top + 8, 26, 26, 13, if (days > 0) 0x8c661f else 0x8c917f);
+        try c.box(b.x + 2, top + 10, 22, 22, 11, if (days > 0) 0xfac75c else frame.paper);
+        if (days > 0) try c.box(b.x + 7, top + 15, 12, 12, 6, 0xffe699);
+        if (hidden) try c.centered(b.x, top + 21 - em13 / 2, 26, "?", em13, frame.dim);
+        var title: [96]u8 = undefined;
+        const name = if (days == 0) shown.title else blk: {
+            const epoch = std.time.epoch.EpochSeconds{ .secs = @as(u64, days) * 86400 };
+            const year = epoch.getEpochDay().calculateYearDay();
+            const month = year.calculateMonthDay();
+            break :blk try print(&title, "{s}   {d}-{d:0>2}-{d:0>2}", .{ shown.title, year.year, month.month.numeric(), month.day_index + 1 });
+        };
+        try c.line(b.x + 36, top + 16 - em15, b.w - 48, name, em15, frame.ink);
+        try c.line(b.x + 36, top + 36 - em13, b.w - 48, shown.text, em13, frame.ink);
     }
 }
 

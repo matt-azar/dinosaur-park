@@ -31,17 +31,37 @@ pub const Calendar = struct {
     }
 };
 
-pub fn clock(c: hud.Canvas, w: *Simulation, x: f32, y: f32, width: f32) !void {
+/// Events.weather_name in 0.3.1: Godot's capitalize() of the storm name.
+fn weatherName(kind: weather.Kind) Text {
+    return switch (kind) {
+        .clear => "Clear",
+        .cloudy => "Cloudy",
+        .shower => "Rain Shower",
+        .storm => "Storm",
+        .severe => "Severe Storm",
+    };
+}
+
+/// 0.3.1's status clock (hud.gd): day, season, time and weather on one line.
+pub fn clockLine(buf: []u8, w: *Simulation) Text {
     const now = Calendar.read(w);
     const sky = now.sky;
-    var buf: [120]u8 = undefined;
     const day = if (w.isReserve()) @import("../../game/survival/reserve.zig").day(w) else w.economy.?.day;
-    const season: Text = if (sky.wet) "Wet" else "Dry";
-    const color: u32 = if (sky.warning != null or sky.kind == .severe) rust else ink;
-    // Give the forecast its own line so even a severe storm warning fits
-    // alongside the cash, attendance and rating controls.
-    try c.centered(x, y - 2, width, try print(&buf, "Day {d}   {s}   {d:0>2}:{d:0>2}", .{ day, season, now.minutes / 60, now.minutes % 60 }), 11, ink);
-    try c.centered(x, y + 14, width, try print(&buf, "{s}{s}", .{ (sky.warning orelse sky.kind).label(), if (sky.warning != null) " soon" else "" }), 11, color);
+    const line = print(buf, "Day {d}, {s} season  {d:0>2}:{d:0>2}  {s}", .{ day, if (sky.wet) "wet" else "dry", now.minutes / 60, now.minutes % 60, weatherName(sky.kind) }) catch return "";
+    const warning = sky.warning orelse return line;
+    const rest = print(buf[line.len..], "  {s} soon", .{weatherName(warning)}) catch return line;
+    return buf[0 .. line.len + rest.len];
+}
+
+/// 0.3.1 colors the clock WARN while a storm blows or is coming.
+pub fn clockColor(w: *Simulation) u32 {
+    const sky = Calendar.read(w).sky;
+    return if (sky.warning != null or sky.kind == .severe or sky.kind == .storm) 0x6b5139 else ink;
+}
+
+pub fn clock(c: hud.Canvas, w: *Simulation, x: f32, y: f32, width: f32) !void {
+    var buf: [120]u8 = undefined;
+    try c.centered(x, y, width, clockLine(&buf, w), hud.Canvas.button_size, clockColor(w));
 }
 
 pub fn feedback(c: hud.Canvas, w: *Simulation) !void {

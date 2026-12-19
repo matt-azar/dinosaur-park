@@ -235,6 +235,15 @@ pub fn deltaE(fg1: u32, a1: f32, fg2: u32, a2: f32, bg: u32) f32 {
     return @sqrt(dl * dl + da * da + db * db);
 }
 
+/// The border width a player can see: none when the border is the fill's
+/// own color, as on 0.3.1's solid buttons.
+fn visibleBorder(e: Element) f32 {
+    const edge = e.border_color orelse return 0;
+    const fill = e.fill orelse return e.border_w;
+    if (deltaE(edge, e.border_a, fill, e.fill_a, 0x808080) <= 2.0) return 0;
+    return e.border_w;
+}
+
 pub fn maskDigits(a: Allocator, s: Text) !Text {
     var out: std.ArrayList(u8) = .empty;
     var i: usize = 0;
@@ -621,9 +630,11 @@ pub fn diffView(a: Allocator, view: Text, ref_raw: []const Element, zig_raw: []c
             if (@abs(re.radius - ze.radius) > 0.5) {
                 try pushFinding(a, &findings, view, label, "radius", try std.fmt.allocPrint(a, "{d:.1}", .{re.radius}), try std.fmt.allocPrint(a, "{d:.1}", .{ze.radius}), @abs(re.radius - ze.radius) * 5.0, rb, zb);
             }
-            if (@abs(re.border_w - ze.border_w) > 0.5) {
-                try pushFinding(a, &findings, view, label, "border_width", try std.fmt.allocPrint(a, "{d:.1}", .{re.border_w}), try std.fmt.allocPrint(a, "{d:.1}", .{ze.border_w}), @abs(re.border_w - ze.border_w) * 10.0, rb, zb);
-            } else if (re.border_w > 0 and ze.border_w > 0 and re.border_color != null and ze.border_color != null) {
+            const rbw = visibleBorder(re);
+            const zbw = visibleBorder(ze);
+            if (@abs(rbw - zbw) > 0.5) {
+                try pushFinding(a, &findings, view, label, "border_width", try std.fmt.allocPrint(a, "{d:.1}", .{rbw}), try std.fmt.allocPrint(a, "{d:.1}", .{zbw}), @abs(rbw - zbw) * 10.0, rb, zb);
+            } else if (rbw > 0 and zbw > 0 and re.border_color != null and ze.border_color != null) {
                 const bde = deltaE(re.border_color.?, re.border_a, ze.border_color.?, ze.border_a, 0x808080);
                 if (bde > 2.0) {
                     try pushFinding(a, &findings, view, label, "border_color", try fmtHex(a, re.border_color), try fmtHex(a, ze.border_color), bde, rb, zb);
