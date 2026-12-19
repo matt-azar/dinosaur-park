@@ -117,8 +117,13 @@ const Layout = struct {
         const extra = (rows - 1) * tab_height;
         const w: f32 = 656;
         const h: f32 = 593 + extra;
-        const left: f32 = if (at_title) @round(screen.w * 0.3) else 0;
-        const panel = Rect{ .x = @floor(left + (screen.w - left - w) / 2), .y = @floor((screen.h - h) / 2), .w = w, .h = h };
+        const left: f32 = if (at_title) @min(@round(screen.w * 0.3), @max(0, screen.w - w)) else 0;
+        const panel = Rect{
+            .x = std.math.clamp(@floor(left + (screen.w - left - w) / 2), 0, @max(0, screen.w - w)),
+            .y = std.math.clamp(@floor((screen.h - h) / 2), 0, @max(0, screen.h - h)),
+            .w = w,
+            .h = h,
+        };
         const sheet = Rect{ .x = panel.x + 8, .y = panel.y + 47, .w = 640, .h = 500 + extra };
         var result: Layout = .{
             .panel = panel,
@@ -178,7 +183,7 @@ test "every menu tab stays visible, in order and clear of the paper at every sca
         for ([_]f32{ 716, 1070, 1440, 2560 }) |w| {
             const screen = Rect{ .w = w, .h = if (tabs.len == 10) 660 else 622 };
             const layout = Layout.init(screen, tabs, tabs.len == title_tabs.len);
-            try std.testing.expect(layout.panel.x >= 0 and layout.panel.y >= 0);
+            try std.testing.expect(layout.panel.x >= 0 and layout.panel.y >= 0 and layout.panel.x + layout.panel.w <= screen.w);
             try std.testing.expect(layout.content.w >= 620 and layout.content.h == height);
             try std.testing.expect(layout.close.y + layout.close.h <= screen.h);
             for (layout.tabs[0..tabs.len], 0..) |r, i| {

@@ -327,7 +327,9 @@ pub const Canvas = struct {
         if (c.window != null) return c;
         var panel = c;
         var panes: [2]Rect = undefined;
-        clay.row(c.bounds(), 8, &.{ if (c.ui.settings.labels) 152 else 50, 0 }, &panes);
+        // Windows open 8 px right of 0.3.1's dock plate (48 or 140 px
+        // wide at x 10), at 16 px inside this canvas.
+        clay.row(c.bounds(), 8, &.{ if (c.ui.settings.labels) 134 else 42, 0 }, &panes);
         panel.inset = panes[1].x;
         return panel;
     }

@@ -61,7 +61,9 @@ pub fn frame(c: Canvas, x: f32, y: f32, w: f32, h: f32, name: Text) !void {
     var head: [2]clay.Rect = undefined;
     clay.row(.{ .x = x + 8, .y = y + 8, .w = w - 16, .h = 30 }, 8, &.{ 0, 34 }, &head);
     const font = @import("../font.zig");
-    try c.titleLine(head[0].x + 2, head[0].y + (head[0].h - 16) / 2, head[0].w - 2, name, 16, teal);
+    // 0.3.1's PlateTitle: Fraunces Italic at 21 px.
+    const size: f32 = if (c.window != null) 16 else 21.0 * 34.0 / 48.0;
+    try c.titleLine(head[0].x, head[0].y + (head[0].h - size) / 2, head[0].w, name, size, teal);
     try c.control(head[1], "", .close, false);
     const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
     const pressed = hot and c.ui.pressed != null and c.ui.pressed.? == .close;

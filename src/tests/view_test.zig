@@ -90,6 +90,7 @@ test {
     _ = @import("../ui/management/designs_ui.zig");
     _ = @import("../ui/management/guests.zig");
     _ = @import("../ui/management/guests_list.zig");
+    _ = @import("../ui/management/kit.zig");
     _ = @import("../ui/management/menu.zig");
     _ = @import("../ui/management/menu_frame.zig");
     _ = @import("../ui/management/controls_table.zig");

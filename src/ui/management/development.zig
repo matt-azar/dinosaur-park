@@ -178,17 +178,8 @@ pub fn activate(scene: anytype, action: Action) !void {
 }
 
 pub fn frame(c: Canvas, name: Text, width: f32, height: f32) !void {
-    const panel = clay.Rect{ .x = 16, .y = 64, .w = width, .h = height };
-    try c.plate(panel.x, panel.y, panel.w, panel.h);
-    const office = c.window != null;
-    var head: [2]clay.Rect = undefined;
-    clay.row(.{ .x = 26, .y = 72, .w = width - 20, .h = 30 }, 8, &.{ 0, 34 }, &head);
-    const size: f32 = if (office) 20 else 16;
-    try c.title(head[0].x, head[0].y + (head[0].h - size) / 2, name, size, teal);
-    try c.control(head[1], "", .close, false);
-    const hot = c.ui.hits[c.ui.used - 1].rect.contains(c.ui.mouse[0], c.ui.mouse[1]);
-    const mark = clay.anchor(head[1], 18, 18, .center, .center);
-    try @import("../font.zig").symbol(c.mesh, c.width, c.height, c.inset + mark.x, mark.y, mark.w, "ui_close", if (hot) bone else teal);
+    // One window frame for every dock window (guests.zig).
+    try @import("guests.zig").frame(c, 16, 64, width, height, name);
 }
 
 pub fn stat(c: Canvas, x: f32, y: f32, w: f32, title: Text, value: Text) !void {
