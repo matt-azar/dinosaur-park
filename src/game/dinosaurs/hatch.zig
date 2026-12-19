@@ -59,6 +59,17 @@ fn nextNumber(reg: *const entities.Registry) !u32 {
     return std.math.cast(u32, n) orelse error.AnimalLimit;
 }
 
+// Each animal's own luck on top of its inherited life factor (Matt,
+// 2026-12-19): animals released together must not all die together.
+// Triangular, up to `life_luck` either way, from a stream of its own so
+// no other trait of the animal changes. Not inherited.
+pub const life_luck = 0.25;
+
+pub fn fate(number: u32) f64 {
+    var rng = park.world.get().random(number, 0x66617465);
+    return 1 + life_luck * (rng.float() + rng.float() - 1);
+}
+
 const Baby = struct { row: Dino, plan: dinos.Plan };
 
 const Origin = union(enum) { incubator, nest: eco.Nest, founder: ?bool };
@@ -167,7 +178,7 @@ fn prepare(p: *Population, data: *const Data, req: Request, origin: Origin) !Bab
     }
     wild.pace = pace;
     wild.life_factor = life_factor;
-    d.life = pr.life[0] + (pr.life[1] - pr.life[0]) * std.math.clamp((life_factor - 0.85) / 0.3, 0, 1);
+    d.life = (pr.life[0] + (pr.life[1] - pr.life[0]) * std.math.clamp((life_factor - 0.85) / 0.3, 0, 1)) * fate(number);
     d.grow = if (k.env.reserve) profile_eco.grow else data.settings.grow_days;
     if (origin == .founder) d.age = rng.range(d.grow, @max(d.grow + 1, d.life * 0.25));
     d.walk = s.walk_speed;
@@ -354,6 +365,29 @@ test "all twelve models get their own body, feeding and movement traits" {
         try t.expect(d.head_front > 0 and d.tail_back > 0 and d.girth > 0);
         try t.expect(try p.remove(&batch, h));
     }
+}
+
+test "animals released together do not share a lifespan" {
+    defer park.world.shutdown();
+    _ = try fixture.exhibit();
+    try pen(3, 14);
+    var book = try catalog.Catalog.defaults(t.allocator);
+    defer book.deinit();
+    const data = book.data();
+    var p = try Population.empty(t.allocator);
+    defer p.deinit();
+    const pr = try profile(data.species[0].model);
+    var low: f64 = std.math.inf(f64);
+    var high: f64 = 0;
+    for (0..8) |i| {
+        const h = try spawn(&p, data, .{ .species = data.species[0].id, .x = @intCast(5 + i), .z = 8 });
+        const life = p.herd.kernel.dinoRow(h.index).life;
+        try t.expect(life >= pr.life[0] * (1 - life_luck) and life <= pr.life[1] * (1 + life_luck));
+        low = @min(low, life);
+        high = @max(high, life);
+    }
+    // Eight lives within a day of each other would die together.
+    try t.expect(high - low > 0.2 * pr.life[0]);
 }
 
 test "a newborn herbivore and carnivore grow and resume in the same native rows" {

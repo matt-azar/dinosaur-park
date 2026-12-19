@@ -197,7 +197,7 @@ test "herd life: low genome shortens life but does not change a hatchling's inhe
             if (!std.mem.eql(u8, profile.model, def.model)) continue;
             expected = std.math.lerp(profile.life[0], profile.life[1], (plan.wild.life_factor - 0.85) / 0.3);
         }
-        try t.expectApproxEqAbs(expected * factor, d.life, 0.0001);
+        try t.expectApproxEqAbs(expected * factor * hatch.fate(@intFromFloat(d.number)), d.life, 0.0001);
         try t.expectApproxEqAbs(@as(f64, def.run_speed) * plan.wild.pace, d.run, 0.0001);
         try t.expectApproxEqAbs(@as(f64, def.mass) * build * build * build, plan.mass_kg, 0.0001);
         try t.expectApproxEqAbs(@as(f64, def.food) * build * build, plan.food_kg, 0.0001);
