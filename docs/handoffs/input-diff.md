@@ -35,15 +35,42 @@ think of the case.
   Matt kept on 2026-12-18 (Esc closes a window first, no keys behind the Esc
   menu, hints where 0.3.1 was silent), logged in `docs/engine-changes.md`.
 
-## M6 Pause Checkpoint (2026-12-19)
+- M6 (2026-12-19): `tests/fixtures/inputdiff/godot-0.3.1.tsv` holds 3,000
+  rows (50 states x 59 keys + SETUP, recorded twice against `0ac406c5`,
+  0 UNSTABLE, 0 FAILED; 22778c4b, by Gemini). 8545b28d replays every row:
+  the states are entered in `src/integration/inputdiff_states.zig`, shared
+  by the engine test and the Godot host's `--inputdiff` gate (G2a), so the
+  two tables match line for line. All 50 SETUP lines match 0.3.1 exactly.
+  - Park adds `desk` (in the headquarters office and seated at the computer,
+    as the host's `enterRoom(sit_office)`) and `deck` (on a viewing
+    platform with `deck_dist = way.total`, the top of the stairs).
+  - `reserve` (9): a new empty reserve, seed 12345, 128 cells.
+  - `survival` (7): a survival island. The owner puts up a `camp_cabin`
+    (0.3.1's hut) and a fire 12 cells inland of the landing, then stands
+    beside the lit fire with 14 wood, 3 raw and 2 cooked meat, the axe and
+    0.3.1's needs (hunger 0.38, thirst 0.22, health 0.92, energy 0.64). The
+    pack starts at `wood_max` (40) to build: 0.3.1's 60 is refused on reload
+    (`OverloadedPack`).
+  - `mission.summit` (6) and `mission.rex` (3, view `animal`): begun from
+    the briefing, as Begin does.
+  - 181 new differences logged in `known.tsv` (57 start "Ask Matt").
 
-- **Committed on `dev`:** `tests/fixtures/inputdiff/godot-0.3.1.tsv` expanded (append-only, preserving all original 1,380 `park` rows) to **3,000 rows** (50 states x 59 keys + `SETUP`, recorded twice with `--again` against `0ac406c5`, `0 UNSTABLE`, `0 FAILED`): `park` (25, adding `desk` and `deck`), `reserve` (9, unstocked `["--reserve", "--speed=1"]` because `--stock` spawned Quetzalcoatlus killing the player mid-run), `survival` (7), `mission.summit` (6), `mission.rex` (3). `tools/inputdiff/{godot.py,record.gd,README.md}` updated accordingly (`--allow-archive`, isolated `HOME`/`TMPDIR`, `--mode` merge safety). Un-staged rows in `godot-0.3.1.tsv` are skipped by `input_diff_test.zig:536` (`orelse continue`), so existing `park` `test-inputdiff` and Gate G2a stay green.
-- **Reverted before push (unverified WIP, to re-apply on resume):** the 50-state Zig/Godot-host staging in `src/integration/input_diff_test.zig`, `src/godot/inputdiff.zig`, `godot/scripts/host_checks.gd`, and the 124 draft `reserve.*`/`mission.*` rows in `tests/fixtures/inputdiff/known.tsv` were reverted cleanly because the final `test-inputdiff` run was cancelled when pausing at the token limit.
-- **Key findings from the M6 test runs (for resume):**
-  - `park` (1,380 rows): `0` unexplained differences.
-  - `reserve` (540 rows): first full Zig run found `61` unexplained `reserve.*` differences (`reserve.overview.menu` blocks tool keys in Zig vs 0.3.1; `reserve.overview.window` closes window on tool keys; `reserve.pack` closes pack on `1-5`/`B`/`Q` and ignores `C`/`Z`/`V`/`F1`/`F3`/`Tab`/`L`/`T`; `reserve.walk.*` missing `L` torch & `T` canteen, extra `R` rifle full & `F` radio handset hints). Note: `reserve.overview.menu F5` printed `Profile unavailable` because tests have no writable profile.
-  - `mission.summit` / `mission.rex` (540 rows): `63` differences found (survival pack keys `B`/`L`/`T`/`X`/`H` silent or `MissionRestricted` in Zig missions; `M` map toggle & `Tab` message missing; `mission.summit.menu` blocks keys behind Esc menu; `mission.rex` extra `F`/`T`/`X` hints; `F5` prints restart hint).
-  - Staging notes for resume: `desk` needs the host's `sit_office` seat path (`ui.at_desk/panel=.office`); `deck` needs `deck_dist = way.total` (top of stairs); `survival` uses `camp_cabin` (not `"hut"`) and must cap starting camp pack wood to `wood_max=40` (0.3.1 uses 60, which panics `camp_supplies.zig:108` `error.OverloadedPack` on reload). Bus and balloon are not stageable (`--demo` has neither).
+## Measured (2026-12-19, 8545b28d)
+
+`zig build test-inputdiff`: `INPUTDIFF 3000 cases, 0 unexplained differences,
+91 wording differences`. New `known.tsv` lines by mode: park 6 (desk 4, deck
+2), reserve 61, survival 51, mission.summit 54, mission.rex 9. The original
+1,380 park rows still give 0 unexplained. `known.tsv` now has 278 lines,
+`accepted.tsv` is unchanged (44).
+
+G2a: the host's `--inputdiff` run wrote 3,000 lines, identical to
+`.zig-cache/inputdiff/zig.tsv` (`diff` empty), run headless with a 256 MB
+stack. With the default 8 MB stack (`ulimit -s 8192`, the cloud container)
+the host overflows the stack in `Simulation.init` under
+`inputdiff.begin` before any case runs. That happens on the commit before
+8545b28d too, so `tests/godot_host.sh --g2a-only` fails there until the
+host gives the inputdiff world a bigger stack or keeps the simulation off
+the stack (not changed here: `src/godot.zig` is not in this item).
 
 ## Left
 
@@ -56,11 +83,35 @@ think of the case.
    coexist, route tool keys, Tab, F1 and N past those windows.
 2. Quick save behind the Esc menu (1 line): 0.3.1 ignored F5 and F9 there. The
    save round trip test presses F5 with the menu open, so change both.
-3. M6 stage (this push): recorded `reserve` (9 states), `survival` (7), `mission.summit` (6), `mission.rex` (3,
-   playing as the Tyrannosaurus) plus `desk` and `deck` for the park, all twice with 0 UNSTABLE: 3,000 cases in
-   `godot-0.3.1.tsv`. Zig staging and the Godot host (`src/godot/inputdiff.zig`, `host_checks.gd`) mirror them in the
-   same order. Still open: the bus and balloon (not stageable in either park), conversations, the inspector,
-   and the DIFFs the new states expose (see `known.tsv`, `Ask Matt` lines).
+3. Reserve, camp and missions (181 `known.tsv` lines, 8545b28d). Ranked by
+   how much play they break:
+   1. Pack open swallows keys (40 lines, every mode with a pack): 1-5, Q
+      and B close the pack, and C, Z, V, F1, F3, M and Tab do nothing. In
+      0.3.1 the pack stayed open and the keys still worked. In the summit
+      B also shows the raw error `MissionRestricted`.
+   2. Survival keys missing (38): L never lights the torch (17), T never
+      drinks from the canteen (16), X never eats cooked meat (5).
+   3. The camp fire (5): F beside a lit fire neither adds wood nor cooks.
+   4. Sleep (8): B in the open lies down but there is no rest view and the
+      speed stays 1 (prone: nothing). In the summit B is silent where 0.3.1
+      said "Not tired enough to sleep."
+   5. Missions (10): M does not toggle the minimap, Tab is silent where 0.3.1
+      said "No park view in a mission. Reach the flag."
+   6. The Reserve window (12): tool keys, I and Y close it (item-151, as the
+      park's windows).
+   7. Desk and deck (5): F1, F3 and V do nothing at the desk. F steps off a
+      deck and E there says "Stand beside a vehicle".
+   8. Speed 2 and 3 do nothing inside the camp cabin (2).
+   9. F5 behind the Esc menu (4): quick save in the reserve and camp (as
+      item 2), "Mission runs restart from the beginning." in missions.
+   10. Ask Matt (57): approved park changes reaching the new modes. Keys
+       behind the Esc menu in the reserve, camp and summit (24), hints where
+       0.3.1 was silent (F, R, and the animal's F, T and X: 27), Esc closing
+       the pack, the Reserve window and the desk first (5), Next animal (Y)
+       in the reserve view (1). Each needs Matt's yes before it can move to
+       `accepted.tsv` with an `engine-changes.md` line, or a fix.
+   Still not recorded: the bus and balloon (not stageable in either park),
+   conversations and the inspector.
 4. Mouse buttons and held keys (camera, movement) are not compared yet.
 5. Simulation comparisons (money, guests, animals over game-days) come next,
    same pattern: a 0.3.1 recorder writing a fixture and an engine test reading
@@ -76,4 +127,5 @@ think of the case.
 
 ## Tests
 
-`zig build test-inputdiff` (2 min), `tests/run_all.sh -q`.
+`zig build test-inputdiff` (about 3 minutes for 3,000 cases), `tests/run_all.sh -q`,
+`tests/godot_host.sh --g2a-only` (G2a, see Measured for the stack size).
