@@ -16,9 +16,15 @@ Read-only so far. No game code changed, no runner built.
 
 The thread "Map a full 0.3.1 parity check for every area" designed one harness for every area: [parity-program.md](parity-program.md), "The shared harness: `tools/paritydiff/`" (start states converted from 0.3.1 saves, one JSON scenario file read by both games, one TSV record format, A/A calibration on 0.3.1 against itself, `compare.py`, `zig build test-paritydiff`). Build the animal and crowd scenarios as pieces of it. Its inventory `tests/fixtures/paritydiff/mechanics.tsv` has rows for these areas: reconcile them with the two catalogs above (the catalogs carry the constants, metrics and staging notes the rows lack) and correct the rows first.
 
+## Measured with the shared harness (2026-12-19, item-155)
+
+- **Reserve census, seeds 987, 718 and 12345, 24 days, both versions** (0.3.1 `0ac406c5`, Zig 0.5.0-dev+g1b62ed01; full tables in [paritydiff-g6.md](paritydiff-g6.md) section 1): hunting collapse confirmed. 0.3.1 kills 6 to 32 animals on every day from Day 16 to 24 in all three seeds; all six Zig runs (`reserve.save` and a fresh `park new 7 --mode reserve`) have 1 to 7 zero-kill days in that window and average 0.1 to 2.3 kills a day over Days 18–24 against 0.3.1's 17 to 22. Day 24: 0.3.1 herbivores 193–533, carnivores 115–140, livestock 4–59; Zig herbivores 277–449 (inside), carnivores 93–137 (5 of 6 below), livestock 43–89 (2 of 6 above). Leads for the fix are the carcass-first ranking and the missing fallthrough to live prey (paritydiff-g6.md, "Root-cause diagnosis").
+- **`reserve_trace`** (one 480 s day from `reserve.save`, 8 seeds): 18/18 MATCH (`f9ddb2e5`). One day is too short to show the collapse, which starts around Day 16.
+- **`showcase_trace`** (guests, 8 seeds, after a 0-noisy 16-seed A/A): 36 MATCH, 9 known regressions, all from guests and food and hotel income (concurrent guests −19%, food −21 to −26%, hotel p50 −83%); see [paritydiff-wave0.md](paritydiff-wave0.md).
+
 ## Left
 
-1. Wait for (or take) the harness piece that builds `tools/paritydiff/` (parity-program.md, wave 0). Then write scenarios area by area from the catalogs, highest risk first: hunting and prey choice, fleeing and herd alarm, drinking and thirst, reserve census on seeds 987, 718, 12345 (already known regressed: hunting collapses, docs/handoffs/comparison/herd.md), livestock herds and breeding, guest destinations and needs, queues, panic, rain, staff on paths and buses, the owner hunted.
+1. Wait for (or take) the harness piece that builds `tools/paritydiff/` (parity-program.md, wave 0). Then write scenarios area by area from the catalogs, highest risk first: hunting and prey choice, fleeing and herd alarm, drinking and thirst, reserve census on seeds 987, 718, 12345 (measured 2026-12-19, above: hunting collapses in all six Zig runs), livestock herds and breeding, guest destinations and needs, queues, panic, rain, staff on paths and buses, the owner hunted.
 2. Seeded multi-day runs: reserve census by species per day, births, deaths by cause, kills, carcasses; park guests per day, spend per guest, rating, litter, emergencies, money by category.
 3. One ranked list for Matt, then fixes in batches grouped by owning `src/` folder, then the scenarios join `zig build test-paritydiff`.
 

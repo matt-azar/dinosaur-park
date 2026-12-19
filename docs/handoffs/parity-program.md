@@ -62,6 +62,16 @@ Probe kinds: **static** compares constants or tables from source, **enum** runs 
 
 Commands: `godot --headless --path ../ref031 --fixed-fps 60 -- --showcase --speed=4 --simtest=14400 --fin`; `zig build importer --prefix $w && python3 tools/import_park.py --helper $w/bin/import-park ../ref031/assets/parks/showcase.json $w/show.save && tools/run.sh run $w/show.save 14400 --threads 4 --save $w/out.save && tools/run.sh finance $w/out.save`.
 
+## Wave 0 results (2026-12-19)
+
+Harness built in item-155 ([paritydiff-wave0.md](paritydiff-wave0.md)); the G6 audit in [paritydiff-g6.md](paritydiff-g6.md). Zig 0.5.0-dev+g1b62ed01 against 0.3.1 `0ac406c5`.
+
+- **A/A calibration, 16 seeds of 0.3.1 split 8 and 8:** `reserve_trace` 0 noisy (`f9ddb2e5`), `showcase_trace` 0 noisy (largest median shift between halves: souvenirs +39%, inside the other half's range). Recording 0.3.1 again with the same seeds gives byte-identical summaries. 8 seeds a side and the 5% default tolerance hold for both traces.
+- **`showcase_trace`, 8 seeds:** 36 MATCH, 9 DIFF, logged in `known.tsv` as `regression`: concurrent guests −19%, food −21 to −26%, hotel p50 −83%, cash −7 to −9%. Visitors, rating, tickets, dinosaurs and livestock match. With only 8 seeds the 0.3.1 range is wide for hotel, souvenirs, rides and profit, so −30 to −80% effects there still read MATCH.
+- **`reserve_trace`, 8 seeds, one day:** 18/18 MATCH.
+- **Reserve census, seeds 987, 718, 12345, 24 days:** G6 bar not met. Hunting never stops in 0.3.1 (6–32 kills every day, Days 16–24); every Zig run has zero-kill days and 5 of 6 end with fewer carnivores than any 0.3.1 seed.
+- **Cost measured here:** 0.3.1 showcase trace about 2 min a seed; 0.3.1 reserve 36 to 57 s a game day with `--nodraw --speed=8` on a shared 4-core container (14.5 to 22.8 min for 24 days); Zig showcase trace 2 s a seed, Zig reserve 24 days in 29 s.
+
 ## The shared harness: `tools/paritydiff/`
 
 Same conventions as `tools/inputdiff`. The animal and crowd thread was sent this shape at 23:25 UTC so its runner becomes part of it, not a second one. Check its handoff before building.

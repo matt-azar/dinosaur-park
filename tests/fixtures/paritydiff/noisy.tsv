@@ -1,1 +1,4 @@
+# A/A calibration: 16 seeds of 0.3.1 (101..108 against 109..116), compare.py aa. A scenario listed here with no rows below was calibrated with 0 noisy stats.
+# reserve/reserve_trace: 0 noisy stats (f9ddb2e5).
+# guests/showcase_trace: 0 noisy stats (2026-12-19, item-155); largest A/A median shifts fin_souvenirs p50 +39%, fin_rides p50 +20%, fin_hotel p50 +16%, all inside the other half's range.
 scenario	metric	stat	aa_effect_pct	note
