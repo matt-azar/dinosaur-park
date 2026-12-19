@@ -138,7 +138,7 @@ fi
 if [ "$save" = "$W/showcase.save" ]; then
 	if [ $rebuild -eq 1 ] || [ ! -s "$save" ] || [ "$W/bin/park" -nt "$save" ]; then
 		echo "tools/godot.sh: generating Showcase save..." >&2
-		(cd "$root" && "$W/bin/park" showcase --save "$save")
+		rm -f "$save" && (cd "$root" && "$W/bin/park" showcase --save "$save")
 	fi
 fi
 
