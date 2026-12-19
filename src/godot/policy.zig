@@ -3,6 +3,7 @@
 //! ParkHost exports (src/godot.zig).
 const std = @import("std");
 const data = @import("../core/assets/model_data.zig");
+const level_count = @import("../presentation/rendering/model_gpu.zig").level_count;
 
 /// Render distance tiers in meters (Short, Medium, High, Ultra).
 /// Matches 0.3.1 `Settings.VIEW_M`.
@@ -115,8 +116,9 @@ pub const GroupMeta = struct {
     world_mode: u8 = 1,
     /// Bounding sphere radius in local model space.
     extent: f32 = 1.0,
-    scenery_error_m: f32 = 0,
-    far_error_m: f32 = 0,
+    /// The simplifier's error of each mesh level (0 for the full mesh and
+    /// for levels the model does not have), as `models.Asset.level_error_m`.
+    level_error_m: [level_count]f32 = @splat(0),
 };
 
 /// Exact row order of `assets/environment/forest_views.png` (11 × 3 rows, 8 views/row).
@@ -178,12 +180,11 @@ pub fn boundsRadius(b: data.Bounds) f32 {
     return 0.5 * @sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-pub fn classify(key: []const u8, extent: data.Bounds, scenery_error_m: f32, far_error_m: f32) GroupMeta {
+pub fn classify(key: []const u8, extent: data.Bounds, level_error_m: [level_count]f32) GroupMeta {
     const radius = @max(0.1, boundsRadius(extent));
     var meta = GroupMeta{
         .extent = radius,
-        .scenery_error_m = scenery_error_m,
-        .far_error_m = far_error_m,
+        .level_error_m = level_error_m,
     };
 
     if (std.mem.startsWith(u8, key, "art/")) {
@@ -367,4 +368,31 @@ pub fn projectedErrorPx(error_m: f32, dist: f32, fov_deg: f32, viewport_h: f32) 
     const fov_rad = std.math.degreesToRadians(@max(20.0, fov_deg));
     const focal = 0.5 * @max(1.0, viewport_h) / @tan(0.5 * fov_rad);
     return error_m * focal / @max(0.5, dist);
+}
+
+/// The coarsest mesh level, up to `coarsest`, whose error projects under
+/// `lod_px` pixels at `dist`, or 0 (0.3.1 chose Godot's mesh LODs so).
+pub fn levelByError(meta: GroupMeta, coarsest: usize, scale: f32, dist: f32, fov_deg: f32, viewport_h: f32, lod_px: f32) usize {
+    var k = @min(coarsest, level_count - 1);
+    while (k > 0) : (k -= 1) {
+        const error_m = meta.level_error_m[k];
+        if (error_m > 0 and projectedErrorPx(error_m * scale, dist, fov_deg, viewport_h) < lod_px) return k;
+    }
+    return 0;
+}
+
+test "distance levels follow projected error" {
+    var meta = GroupMeta{ .role = .creature };
+    meta.level_error_m = .{ 0, 0.013, 0.026, 0.029, 0.077 };
+    // 720 lines at 50 degrees: about 772 pixels per unit at 1 m.
+    try std.testing.expectEqual(@as(usize, 0), levelByError(meta, 4, 1, 5, 50, 720, 1.5));
+    try std.testing.expectEqual(@as(usize, 1), levelByError(meta, 4, 1, 8, 50, 720, 1.5));
+    try std.testing.expectEqual(@as(usize, 3), levelByError(meta, 4, 1, 20, 50, 720, 1.5));
+    try std.testing.expectEqual(@as(usize, 4), levelByError(meta, 4, 1, 120, 50, 720, 1.5));
+    try std.testing.expectEqual(@as(usize, 2), levelByError(meta, 2, 1, 120, 50, 720, 1.5));
+    // A bigger animal or a finer preset keeps detail longer.
+    try std.testing.expectEqual(@as(usize, 3), levelByError(meta, 4, 2, 60, 50, 720, 1.5));
+    try std.testing.expectEqual(@as(usize, 3), levelByError(meta, 4, 1, 60, 50, 720, 0.75));
+    meta.level_error_m[3] = 0;
+    try std.testing.expectEqual(@as(usize, 2), levelByError(meta, 3, 1, 120, 50, 720, 1.5));
 }

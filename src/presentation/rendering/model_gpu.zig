@@ -151,9 +151,15 @@ pub const Material = struct {
     orm: ?*Texture = null,
     skin: ?*Texture = null,
 };
+/// The full mesh, the near and far reduced levels, then the dinosaurs' two
+/// distance levels (`far2`, `far3` in data/scenery.dpz). The SDL viewer picks
+/// up to the far level. The Godot host picks any by projected error.
+pub const level_count = 5;
+pub const Lod = std.math.IntFittingRange(0, level_count - 1);
+
 const Surface = struct {
-    first: [3]u32,
-    count: [3]u32,
+    first: [level_count]u32,
+    count: [level_count]u32,
     params: Params,
     textures: [3]sdl.SDL_GPUTextureSamplerBinding,
 };
@@ -172,10 +178,10 @@ pub const Group = struct {
     surfaces: []Surface,
     canopy: bool = false,
     skinned: bool = false,
-    ranges: [3]Range = @splat(.{}),
+    ranges: [level_count]Range = @splat(.{}),
     // Only fixed scenery can extend into view from outside the frustum.
     offscreen: std.ArrayList(Instance) = .empty,
-    triangles: [3]u32,
+    triangles: [level_count]u32,
 
     fn deinit(self: *Group, a: Allocator, device: *Device) void {
         self.vertices.deinit(device);
@@ -358,7 +364,13 @@ pub const Batch = struct {
     }
 
     pub fn modelWithLevels(self: *Batch, mesh: *const data.Model, maps: []const Material, level: ?scenery.Level, smallest: ?scenery.Level) !*Group {
-        if (mesh.surfaces.len != maps.len or mesh.indices.len % 3 != 0) return error.InvalidSurface;
+        return self.modelWithChain(mesh, maps, &.{ level, smallest });
+    }
+
+    /// `levels[k]` is level k + 1, finest first. A missing level has no
+    /// triangles and placing an instance there falls back to the full mesh.
+    pub fn modelWithChain(self: *Batch, mesh: *const data.Model, maps: []const Material, levels: []const ?scenery.Level) !*Group {
+        if (mesh.surfaces.len != maps.len or mesh.indices.len % 3 != 0 or levels.len >= level_count) return error.InvalidSurface;
         const a = self.allocator;
         try self.groups.ensureUnusedCapacity(a, 1);
         const g = try a.create(Group);
@@ -367,21 +379,25 @@ pub const Batch = struct {
                 a.destroy(g);
                 return err;
             },
-            .triangles = .{ @intCast(mesh.indices.len / 3), 0, 0 },
+            .triangles = @splat(0),
             .skinned = mesh.bones.len != 0,
         };
+        g.triangles[0] = @intCast(mesh.indices.len / 3);
         errdefer g.deinit(a, self.device);
-        // All levels share the same material slots. In the second index
-        // buffer range each surface has its own offset, including glass.
-        var first: u32 = @intCast(mesh.indices.len);
-        var last: u32 = first + if (level) |mid| @as(u32, @intCast(mid.indices.len)) else 0;
+        // All levels share the same material slots. After the full mesh each
+        // level has its own index range, in which every surface, glass
+        // included, has its own offset.
+        var cursor: [level_count]u32 = @splat(0);
+        var next: u32 = @intCast(mesh.indices.len);
+        for (levels, 1..) |maybe, k| {
+            cursor[k] = next;
+            if (maybe) |l| next += @intCast(l.indices.len);
+        }
         for (g.surfaces, mesh.surfaces, maps, 0..) |*dst, src, images, i| {
             const sampler = if (src.repeat) self.sampler else self.clamped;
-            const count = if (level) |far| far.counts[i] else 0;
-            const far_count = if (smallest) |far| far.counts[i] else 0;
             dst.* = .{
-                .first = .{ src.first, first, last },
-                .count = .{ src.count, count, far_count },
+                .first = @splat(0),
+                .count = @splat(0),
                 .params = .{
                     .base = src.factor,
                     .cutoff = if (src.alpha_mode == .MASK) src.cutoff else 0,
@@ -395,22 +411,33 @@ pub const Batch = struct {
                     .{ .texture = images.orm orelse self.white, .sampler = sampler },
                 },
             };
-            first += count;
-            last += far_count;
+            dst.first[0] = src.first;
+            dst.count[0] = src.count;
+            for (levels, 1..) |maybe, k| {
+                const count = if (maybe) |l| l.counts[i] else 0;
+                dst.first[k] = cursor[k];
+                dst.count[k] = count;
+                cursor[k] += count;
+            }
         }
         var scratch = std.heap.ArenaAllocator.init(a);
         defer scratch.deinit();
         var indices = mesh.indices;
-        if (level != null or smallest != null) {
-            const mid = if (level) |l| l.indices else &.{};
-            const far = if (smallest) |l| l.indices else &.{};
-            g.triangles[1] = @intCast(mid.len / 3);
-            g.triangles[2] = @intCast(far.len / 3);
-            indices = try std.mem.concat(scratch.allocator(), u32, &.{ indices, mid, far });
+        var any = false;
+        for (levels) |maybe| any = any or maybe != null;
+        if (any) {
+            var parts: [level_count][]const u32 = undefined;
+            parts[0] = indices;
+            for (levels, 1..) |maybe, k| {
+                parts[k] = if (maybe) |l| l.indices else &.{};
+                g.triangles[k] = @intCast(parts[k].len / 3);
+            }
+            indices = try std.mem.concat(scratch.allocator(), u32, parts[0 .. levels.len + 1]);
         } else if (mesh.bones.len != 0 and mesh.surfaces.len == 1 and g.triangles[0] > 4000) {
             const reduced = try bounds.reducedIndices(scratch.allocator(), mesh);
             if (reduced.len != 0 and reduced.len < indices.len * 3 / 4) {
                 g.triangles[1] = @intCast(reduced.len / 3);
+                g.surfaces[0].first[1] = @intCast(mesh.indices.len);
                 g.surfaces[0].count[1] = @intCast(reduced.len);
                 indices = try std.mem.concat(scratch.allocator(), u32, &.{ indices, reduced });
             }
@@ -457,7 +484,7 @@ pub const Batch = struct {
         return self.placeLevel(g, item, sphere, @intFromBool(distant));
     }
 
-    pub fn placeLevel(self: *Batch, g: *Group, item: Instance, sphere: bounds.Sphere, requested: u2) !void {
+    pub fn placeLevel(self: *Batch, g: *Group, item: Instance, sphere: bounds.Sphere, requested: Lod) !void {
         const lod = if (g.triangles[requested] != 0) requested else 0;
         const range = &g.ranges[lod];
         try range.placements.append(self.allocator, item);
@@ -473,7 +500,7 @@ pub const Batch = struct {
         return self.poseLevel(g, item, skin, sphere, @intFromBool(distant));
     }
 
-    pub fn poseLevel(self: *Batch, g: *Group, item: Instance, skin: []const Mat4, sphere: bounds.Sphere, level: u2) !void {
+    pub fn poseLevel(self: *Batch, g: *Group, item: Instance, skin: []const Mat4, sphere: bounds.Sphere, level: Lod) !void {
         var skinned = item;
         skinned.kind = .dinosaur;
         skinned.first_joint = @intCast(self.bones.items.len);

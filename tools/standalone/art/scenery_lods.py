@@ -19,8 +19,13 @@ from simplify import simplify
 TARGET = ROOT / "data" / "scenery.dpz"
 
 
-def bake(blob, error_m, *, person=False, far=False, panel=False, skin_target=None):
+def bake(blob, error_m, *, person=False, far=False, panel=False, skin_target=None, measured=False):
+    """With `measured`, the payload records twice the error the simplifier
+    reached instead of the `error_m` budget it was given. The near and far
+    dinosaur budgets sit about twice above what they reach, so every level
+    switches in with the same margin."""
     meta, binary = models.glb(blob)
+    reached = []
 
     def read(index, shape):
         accessor = meta["accessors"][index]
@@ -55,7 +60,7 @@ def bake(blob, error_m, *, person=False, far=False, panel=False, skin_target=Non
             skin = np.zeros((len(positions), len(meta["skins"][0]["joints"])), dtype=np.float32)
             np.add.at(skin, (np.arange(len(positions))[:, None], joints), weights)
             active = np.any(skin[order.ravel()] > 0, axis=0)
-            order = simplify(positions, normals, uv, order, skin_target, max_error=error_m, skin=skin)
+            order = simplify(positions, normals, uv, order, skin_target, max_error=error_m, skin=skin, reached=reached)
             if not np.array_equal(active, np.any(skin[order.ravel()] > 0, axis=0)):
                 raise ValueError("Missing bone influence in reduced dinosaur")
         elif panel and material.get("alphaMode", "OPAQUE") == "OPAQUE":
@@ -79,6 +84,10 @@ def bake(blob, error_m, *, person=False, far=False, panel=False, skin_target=Non
         counts.append(order.size)
         indices.append((order.astype("<u4") + base).astype("<u2").tobytes())
         base += len(positions)
+    if measured:
+        if len(reached) != 1 or not 0 < reached[0] <= error_m:
+            raise ValueError("Expected one measured dinosaur surface")
+        error_m = 2 * reached[0]
     payload = hashlib.sha256(blob).digest() + struct.pack(f"<f{len(counts)}I", error_m, *counts) + b"".join(indices)
     return payload, original, sum(counts) // 3
 
@@ -133,14 +142,21 @@ def build(park, check):
             # their outline through a stride, even with a low quadric error.
             far_target = {"pterosaur": 6500, "ceratopsian": 4700,
                           "stegosaur": 4200, "raptor": 4200}.get(path.stem, 3600)
-            for prefix, target, fraction in (("", 8000, 0.0013), ("far", far_target, 0.0025)):
-                payload, full, reduced = bake(blob, span * fraction, skin_target=target)
+            # Two distance levels below the far one, as 0.3.1's imported
+            # meshes kept halving. The Godot host picks the coarsest level
+            # whose projected error stays under the preset's pixel limit.
+            # Their targets bind first, so they record the error reached.
+            levels = (("", 8000, 0.0013, False), ("far", far_target, 0.0025, False),
+                      ("far2", far_target // 3, 0.05, True), ("far3", far_target // 8, 0.05, True))
+            for prefix, target, fraction, measured in levels:
+                payload, full, reduced = bake(blob, span * fraction, skin_target=target, measured=measured)
                 if reduced >= full:
                     raise ValueError(f"No reduction for {path.name}")
                 dest = stage / prefix / "assets/models" / path.stem
                 dest.parent.mkdir(exist_ok=True, parents=True)
                 dest.write_bytes(payload)
-                print(f"{path.stem} {target} target, {full} -> {reduced} triangles")
+                error = struct.unpack_from("<f", payload, 32)[0]
+                print(f"{path.stem} {target} target, {full} -> {reduced} triangles, {error * 100:.1f} cm")
         bundle = Path(tmp) / TARGET.name
         models.pack(stage, bundle, park)
         if check:

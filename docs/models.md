@@ -120,4 +120,6 @@ The intermediate target is 8,000 triangles. Distant targets range from 3,600 to 
 
 [Projected diameter](../src/presentation/rendering/bounds.zig) selects intermediate detail below 18% of screen height (16% on Ultra), with 8% relative hysteresis on approach. The existing distant threshold still follows quality and herd size. A close animal keeps the original surface. Each shadow uses the same level as its color pass. Keep the distant skin on the normal material pipeline even on Low.
 
+Two distance levels follow (item-160, Claude, 2026-12-19): `far2/` at a third and `far3/` at an eighth of the distant target (1,200 to 2,166 and 450 to 812 triangles). Their targets bind before the 5% budget, so each records twice the error the simplifier reached, the same margin the near and far budgets keep. Only the Godot host loads and picks them: `policy.levelByError` takes the coarsest level whose projected error stays under the preset's `lod_pixels`, as 0.3.1's imported mesh levels did. The SDL viewer and the browser keep three levels. Measurements in [distance meshes](handoffs/distance-meshes.md).
+
 See [item-145](handoffs/item-145.md) for measurements. Check all forms in motion, especially thin wings, plates, legs, ground contact and transitions. Compare near and far framing, the High and Ultra reserve overview and Low shadows before retuning a budget.

@@ -479,7 +479,7 @@ fn syncGroupMeta() void {
     var it = lib.cache.iterator();
     while (it.next()) |entry| {
         const asset = entry.value_ptr.* orelse continue;
-        const meta = policy.classify(entry.key_ptr.*, asset.extent, asset.scenery_error_m, asset.far_error_m);
+        const meta = policy.classify(entry.key_ptr.*, asset.extent, asset.level_error_m);
         gpu.frame.setGroupMeta(asset.group, meta);
         if (asset.close_tree) |g| gpu.frame.setGroupMeta(g, meta);
         if (asset.distant_tree) |g| gpu.frame.setGroupMeta(g, meta);

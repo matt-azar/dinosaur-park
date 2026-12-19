@@ -106,6 +106,8 @@ const Asset = struct {
     cluster: ?*draw.Group = null,
     scenery_error_m: f32 = 0,
     far_error_m: f32 = 0,
+    /// Each level's simplifier error, 0 for the full mesh and missing levels.
+    level_error_m: [draw.level_count]f32 = @splat(0),
     rig: ?*const dino.Rig = null,
     owner_rig: ?*const player.Rig = null,
     person: people.Rig = .{},
@@ -481,7 +483,8 @@ pub const Library = struct {
 
     fn sceneryLevel(self: *Library, arena: Allocator, key: Text, blob: Text, model: *const data.Model) !?distant_scenery.Level {
         if (!std.mem.startsWith(u8, key, "buildings/") and !std.mem.startsWith(u8, key, "environment/") and
-            !std.mem.startsWith(u8, key, "people/") and !std.mem.startsWith(u8, key, dinosaur_dir) and !std.mem.startsWith(u8, key, "far/")) return null;
+            !std.mem.startsWith(u8, key, "people/") and !std.mem.startsWith(u8, key, dinosaur_dir) and !std.mem.startsWith(u8, key, "far/") and
+            !std.mem.startsWith(u8, key, "far2/") and !std.mem.startsWith(u8, key, "far3/")) return null;
         const levels = try self.embedded(&self.scenery_levels, @import("content").file("scenery.dpz"));
         const payload = levels.get(key, .binary) catch |err| switch (err) {
             error.AssetNotFound => return null,
@@ -543,11 +546,21 @@ pub const Library = struct {
             try self.sceneryLevel(upload.allocator(), try std.fmt.bufPrint(&buf, "far/{s}", .{key}), blob, &model)
         else
             null;
+        // Dinosaurs keep two more levels for distance, as 0.3.1's imported
+        // meshes did. Only the Godot host picks them, by projected error.
+        var distance: [draw.level_count - 3]?distant_scenery.Level = @splat(null);
+        if (@import("rendering/host.zig").godot and rig != null and smallest != null) for (&distance, 2..) |*low, k| {
+            low.* = try self.sceneryLevel(upload.allocator(), try std.fmt.bufPrint(&buf, "far{d}/{s}", .{ k, key }), blob, &model);
+        };
+        const chain = [draw.level_count - 1]?distant_scenery.Level{ if (rig != null and smallest == null) null else level, smallest, distance[0], distance[1] };
+        var level_error_m: [draw.level_count]f32 = @splat(0);
+        for (chain, 1..) |maybe, k| level_error_m[k] = if (maybe) |low| low.error_m else 0;
         const asset = try arena.create(Asset);
         asset.* = .{
-            .group = try self.batch.modelWithLevels(&model, maps, if (rig != null and smallest == null) null else level, smallest),
+            .group = try self.batch.modelWithChain(&model, maps, &chain),
             .far_error_m = if (smallest) |low| low.error_m else 0,
             .scenery_error_m = if (level) |low| low.error_m else 0,
+            .level_error_m = level_error_m,
             .extent = .{ .min = model.min, .max = model.max },
             .chassis = chassis,
             .rig = rig,

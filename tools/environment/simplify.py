@@ -7,7 +7,8 @@ import os
 import numpy as np
 
 
-def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None, rig=None, prune_small=False, skin=None):
+def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None, rig=None, prune_small=False, skin=None, reached=None):
+    """`reached`, a list, receives the error the simplifier reached."""
     lib = ct.CDLL(
         os.environ.get("MESHOPT_LIBRARY")
         or ctypes.util.find_library("meshoptimizer")
@@ -50,6 +51,7 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, m
         attributes = np.ascontiguousarray(np.column_stack((attributes, skin)), dtype=np.float32)
         weights = np.array([0.025] * 3 + [0.12] * (2 + skin.shape[1]), np.float32)
     out = np.empty_like(indices)
+    error = ct.c_float(0)
     # meshopt_SimplifyErrorAbsolute, Prune and Permissive respectively.
     absolute, prune, permissive = 1 << 2, 1 << 3, 1 << 5
     options = 0 if preserve_parts else prune | permissive
@@ -74,8 +76,10 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, m
         min(3 * target, len(indices)),
         1 if max_error is None else max_error,
         options,
-        None,
+        ct.byref(error),
     )
+    if reached is not None:
+        reached.append(error.value)
     if count == 0 and prune_small:
         # Always retain at least one complete surface per material.
         return indices.reshape(-1, 3)

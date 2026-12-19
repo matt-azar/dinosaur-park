@@ -133,7 +133,7 @@ pub const Record = struct {
     glow: bool = false,
 
     // Reusable per-group sorting buckets: [lod][no_shadow][is_cab].
-    buckets: [3][2][2]std.ArrayList(gpu.Instance) = @splat(@splat(@splat(.empty))),
+    buckets: [gpu.level_count][2][2]std.ArrayList(gpu.Instance) = @splat(@splat(@splat(.empty))),
     off_buckets: [2]std.ArrayList(gpu.Instance) = @splat(.empty),
 
     /// By content, not address: the library rebuilds its groups when a
@@ -364,17 +364,11 @@ fn instanceScale(inst: gpu.Instance) f32 {
     return @max(s0, @max(s1, s2));
 }
 
-fn pickLod(g: *const gpu.Group, requested: u2) u2 {
-    if (requested == 2) {
-        if (g.triangles[2] != 0) return 2;
-        if (g.triangles[1] != 0) return 1;
-        return 0;
-    }
-    if (requested == 1) {
-        if (g.triangles[1] != 0) return 1;
-        return 0;
-    }
-    return 0;
+/// The coarsest level the group has, no coarser than `requested`.
+fn pickLod(g: *const gpu.Group, requested: usize) gpu.Lod {
+    var k = @min(requested, gpu.level_count - 1);
+    while (k > 0 and g.triangles[k] == 0) k -= 1;
+    return @intCast(k);
 }
 
 fn appendSurfaceDraws(
@@ -382,7 +376,7 @@ fn appendSurfaceDraws(
     g: *const gpu.Group,
     mesh: u32,
     meta: policy.GroupMeta,
-    lod: u2,
+    lod: gpu.Lod,
     start: u32,
     count: u32,
     no_shadow: bool,
@@ -469,9 +463,9 @@ fn record(b: *gpu.Batch) void {
         frame.off_buckets[1].clearRetainingCapacity();
 
         for (&g.ranges, 0..) |*range, orig_lod_usize| {
-            const orig_lod: u2 = @intCast(orig_lod_usize);
+            const orig_lod: gpu.Lod = @intCast(orig_lod_usize);
             for (range.placements.items) |inst| {
-                var target_lod: u2 = orig_lod;
+                var target_lod: gpu.Lod = orig_lod;
                 var no_shadow: bool = !shadows_on or inst.kind == .contact or inst.kind == .fish;
                 var inst_dist: f32 = 1.0e6;
                 if (ctx.active) {
@@ -534,32 +528,26 @@ fn record(b: *gpu.Batch) void {
                         },
                         .fence => {
                             if (vis_dist > vd) continue;
-                            if (eff_dist >= fence_full) target_lod = pickLod(g, @max(orig_lod, 1));
+                            // 0.3.1 drew posts and panels past the full-detail
+                            // radius at their distant level (`_fence_far`).
+                            if (eff_dist >= fence_full) target_lod = pickLod(g, 2);
                             if (eff_dist > fence_shadow) no_shadow = true;
                         },
                         .creature => {
                             if (vis_dist > out_r) continue;
-                            if (meta.far_error_m > 0 and policy.projectedErrorPx(meta.far_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
-                                target_lod = pickLod(g, 2);
-                            } else if (meta.scenery_error_m > 0 and policy.projectedErrorPx(meta.scenery_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
-                                target_lod = pickLod(g, @max(orig_lod, 1));
-                            }
+                            // Every baked level, the dinosaurs' distance
+                            // levels included, by projected error.
+                            target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, gpu.level_count - 1, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         .person => {
                             if (vis_dist > out_r) continue;
-                            if (meta.scenery_error_m > 0 and policy.projectedErrorPx(meta.scenery_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
-                                target_lod = pickLod(g, @max(orig_lod, 1));
-                            }
+                            target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 1, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         .scenery => {
                             if (vis_dist > vd) continue;
-                            if (meta.far_error_m > 0 and policy.projectedErrorPx(meta.far_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
-                                target_lod = pickLod(g, 2);
-                            } else if (meta.scenery_error_m > 0 and policy.projectedErrorPx(meta.scenery_error_m * scale, dist, ctx.fov_deg, ctx.viewport_h) < lod_px) {
-                                target_lod = pickLod(g, @max(orig_lod, 1));
-                            }
+                            target_lod = pickLod(g, @max(orig_lod, policy.levelByError(meta, 2, scale, dist, ctx.fov_deg, ctx.viewport_h, lod_px)));
                             if (eff_dist > shadow_max) no_shadow = true;
                         },
                         else => {
@@ -577,7 +565,7 @@ fn record(b: *gpu.Batch) void {
 
         if (shadows_on) {
             for (g.offscreen.items) |inst| {
-                var off_lod: u2 = 0;
+                var off_lod: gpu.Lod = 0;
                 if (ctx.active) {
                     const dist = instanceDist(inst, eye);
                     const scale = instanceScale(inst);
@@ -590,8 +578,8 @@ fn record(b: *gpu.Batch) void {
             }
         }
 
-        for (0..3) |lod_usize| {
-            const lod: u2 = @intCast(lod_usize);
+        for (0..gpu.level_count) |lod_usize| {
+            const lod: gpu.Lod = @intCast(lod_usize);
             for (0..2) |no_sh_idx| {
                 for (0..2) |cab_idx| {
                     const list = &frame.buckets[lod_usize][no_sh_idx][cab_idx];
