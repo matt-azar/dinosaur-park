@@ -27,10 +27,35 @@ pub const gait = struct {
     pub var spinning = std.atomic.Value(u64).init(0);
     pub var retreats = std.atomic.Value(u64).init(0);
     pub var planned = std.atomic.Value(u64).init(0); // of those not nose first, ticks in a body maneuver
-    fn note(x0: f64, z0: f64, h0: f64, d: *const Dino, dt: f64, plan: bool) void {
+    /// How smoothly they turn, for the SWAY line: ticks on their feet,
+    /// ticks the turn swaps sides, ticks the nose swings sideways faster
+    /// than `WHIP` m/s, ticks turning on the spot that fast, and the sums of
+    /// the nose's sideways speed (mm/s) and of the change in turn rate
+    /// (mrad/s a second).
+    pub var ticks = std.atomic.Value(u64).init(0);
+    pub var flips = std.atomic.Value(u64).init(0);
+    pub var whips = std.atomic.Value(u64).init(0);
+    pub var pivots = std.atomic.Value(u64).init(0);
+    pub var nose_sum = std.atomic.Value(u64).init(0);
+    pub var jerk_sum = std.atomic.Value(u64).init(0);
+    pub const WHIP: f64 = 2.5;
+    fn sway(h0: f64, was: f64, d: *const Dino, dt: f64, len: f64) void {
+        const rate = wrapPi(d.heading - h0) / dt;
+        const nose = @abs(rate) * @max(d.head_front, 1.0);
+        _ = ticks.fetchAdd(1, .monotonic);
+        if (rate * was < 0.0 and @abs(rate) > 0.05 and @abs(was) > 0.05) _ = flips.fetchAdd(1, .monotonic);
+        if (nose > WHIP) {
+            _ = whips.fetchAdd(1, .monotonic);
+            if (len < 0.3 * dt) _ = pivots.fetchAdd(1, .monotonic);
+        }
+        _ = nose_sum.fetchAdd(@intFromFloat(@min(nose * 1000.0, 1.0e9)), .monotonic);
+        _ = jerk_sum.fetchAdd(@intFromFloat(@min(@abs(rate - was) / dt * 1000.0, 1.0e9)), .monotonic);
+    }
+    fn note(x0: f64, z0: f64, h0: f64, was: f64, d: *const Dino, dt: f64, plan: bool) void {
         const dx = d.x - x0;
         const dz = d.z - z0;
         const len = @sqrt(dx * dx + dz * dz);
+        if (dt > 0.0) sway(h0, was, d, dt, len);
         if (len < 0.05 * dt) {
             if (@abs(wrapPi(d.heading - h0)) > 0.02 * dt * 15.0) _ = spinning.fetchAdd(1, .monotonic);
             return;
@@ -2493,8 +2518,10 @@ pub const Animals = struct {
         const x0 = d.x;
         const z0 = d.z;
         const h0 = d.heading;
+        const was = d.turn;
         const planned = self.footwork.items[row].active();
-        defer gait.note(x0, z0, h0, d, dt, planned or self.footwork.items[row].active());
+        defer gait.note(x0, z0, h0, was, d, dt, planned or self.footwork.items[row].active());
+        defer d.turn = if (dt > 0.0) wrapPi(d.heading - h0) / dt else 0.0;
         const wg = if (row < self.dino_wet.len) g.crossing(self.dino_wet.items[row]) else g;
         while (left > 0.0) {
             const h = @min(left, self.tune.Dinosaur_STEER / @max(d.speed, 3.0));
@@ -2573,9 +2600,43 @@ pub const Animals = struct {
         if (by == 0.0) return 1.0;
         return bodyTo(g, d, body, fences, d.x, d.z, d.heading + by);
     }
+    /// How fast it may turn, radians a second. A long animal turns slowly
+    /// (Matt, 2026-12-19: bodies pivoted at their middle and heads swung
+    /// from side to side): its nose and tail tip may sweep sideways only so
+    /// fast, by how quick its species is on its feet, quicker in a hurry,
+    /// and faster as it walks on and the turn becomes a curve. Never more
+    /// than its agility.
+    pub fn turnCap(d: *const Dino, run: bool, speed: f64) f64 {
+        const agility = clamp(3.4 - d.girth * 0.55, 1.5, 3.2) * (if (run) @as(f64, 0.8) else 1.0);
+        const reach = @max(d.head_front, d.tail_back * TAIL_SWING, REACH_LEAST);
+        const still = @max(TIP_LEAST, TIP_QUICK * d.run) * (if (run) TIP_HURRY else 1.0);
+        return @min(agility, (still + TIP_PACE * @abs(speed)) / reach);
+    }
+    /// The nose's sideways speed in a turn on the spot, m/s: this share of
+    /// its running speed, at least TIP_LEAST, TIP_HURRY times that when it
+    /// runs; and what each m/s of pace adds to it.
+    const TIP_QUICK: f64 = 0.4;
+    const TIP_LEAST: f64 = 2.0;
+    const TIP_HURRY: f64 = 1.5;
+    const TIP_PACE: f64 = 0.8;
+    /// The tail lags and curls, so its tip counts for this much of its length.
+    const TAIL_SWING: f64 = 0.6;
+    const REACH_LEAST: f64 = 1.5;
+    /// A turn gathers and loses pace like a stride: full rate in a third of a
+    /// second (TURN_GAIN times its cap a second), and it eases off as the
+    /// heading comes round instead of stopping dead.
+    const TURN_GAIN: f64 = 3.0;
+    const TURN_AIM: f64 = 3.0;
+    /// The turn rate for this step toward a heading `diff` radians away.
+    pub fn steerRate(d: *const Dino, diff: f64, cap: f64, dt: f64) f64 {
+        const accel = cap * TURN_GAIN;
+        const most = @min(cap, @sqrt(2.0 * accel * @abs(diff)), @abs(diff) * TURN_AIM);
+        const want = if (diff < 0.0) -most else most;
+        return moveToward(clamp(d.turn, -cap, cap), want, accel * dt);
+    }
     /// Sliding round a shore on open ground. With a fence within reach,
     /// the body planner instead checks the whole step before it turns.
-    fn shoreStep(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, most: f64) f64 {
+    fn shoreStep(d: *Dino, g: Ground, body: []map_zig.Shape, fences: *const map_zig.Fences, most: f64, turn_most: f64) f64 {
         const ax = d.w0x - d.x;
         const az = d.w0z - d.z;
         const dist = hyp(ax, az);
@@ -2591,9 +2652,12 @@ pub const Animals = struct {
             const nx = d.x + fx * s;
             const nz = d.z + fz * s;
             if (!g.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz))) continue;
-            _ = bodyTo(g, d, body, fences, d.x, d.z, h);
+            // It slides along the shore and comes round to face that way
+            // at its own turning pace.
+            const face = d.heading + clamp(wrapPi(h - d.heading), -turn_most, turn_most);
+            _ = bodyTo(g, d, body, fences, d.x, d.z, face);
             const went = hyp(nx - d.x, nz - d.z);
-            _ = bodyTo(g, d, body, fences, nx, nz, h);
+            _ = bodyTo(g, d, body, fences, nx, nz, d.heading);
             return went;
         }
         return 0;
@@ -2648,13 +2712,36 @@ pub const Animals = struct {
         const brake = if (gain < t.Dinosaur_QUICK_MOST) @max(gain * t.Dinosaur_BRAKE, 2.0) else gain;
         const go = bits(d.go);
         const run = go & GO.GO_RUN != 0;
-        const agility = clamp(3.4 - d.girth * 0.55, 1.5, 3.2) * (if (run) @as(f64, 0.8) else 1.0);
-        var motion = body_route.Motion{ .dt = dt, .speed = d.speed, .pace = d.walk, .agility = agility, .gain = gain, .brake = brake };
+        const agility = turnCap(d, run, d.speed);
+        var motion = body_route.Motion{ .dt = dt, .speed = d.speed, .pace = d.walk, .agility = agility, .gain = gain, .brake = brake, .rate = d.turn, .accel = agility * TURN_GAIN };
         var dist: f64 = 0.0;
         if (known) {
-            const tx = d.w0x - d.x;
-            const tz = d.w0z - d.z;
-            dist = hyp(tx, tz);
+            dist = hyp(d.w0x - d.x, d.w0z - d.z);
+            // On open ground it looks a little way down its route and
+            // steers for that, so the bends between cells become one curve
+            // instead of a zigzag it swings its head along.
+            const lead = clamp(0.5 * @max(d.head_front, 2.0), LEAD_LEAST, LEAD_MOST);
+            var aim_x = d.w0x;
+            var aim_z = d.w0z;
+            var past = false;
+            if (fences.n == 0 and d.wn > 1.0 and !rampage and dist < lead) {
+                const sx = d.w1x - d.w0x;
+                const sz = d.w1z - d.w0z;
+                const seg = hyp(sx, sz);
+                if (seg > 1.0e-6) {
+                    const k = @min(seg, lead - dist) / seg;
+                    const cx = d.w0x + sx * k;
+                    const cz = d.w0z + sz * k;
+                    if (g.clear(d.x, d.z, cx, cz)) {
+                        aim_x = cx;
+                        aim_z = cz;
+                        past = hyp(d.w1x - d.x, d.w1z - d.z) < seg;
+                    }
+                }
+            }
+            const tx = aim_x - d.x;
+            const tz = aim_z - d.z;
+            const aim = hyp(tx, tz);
             // A scattered point can be within reach before the feet enter
             // its cell. Beside a fence that can cut the corner into water.
             const entered = g.cellOf(d.x) == g.cellOf(d.w0x) and g.cellOf(d.z) == g.cellOf(d.w0z);
@@ -2663,7 +2750,7 @@ pub const Animals = struct {
             // the opening. Walk to the planned point before turning.
             const opening = near and !plan.active() and
                 (body_route.byOpening(g, d.x, d.z) or body_route.byOpening(g, d.w0x, d.w0z));
-            if (dist < 0.8 and !plan.active() and !opening and (fences.n == 0 or entered)) {
+            if ((dist < 0.8 or past) and !plan.active() and !opening and (fences.n == 0 or entered)) {
                 popWaypoint(d);
                 what += 1;
             } else if (!plan.active() and wayThrough(d, g)) {
@@ -2674,8 +2761,8 @@ pub const Animals = struct {
                 if (d.stagger > 0.0) want *= 1.0 - t.Dinosaur_STAGGER_SLOW * clamp(d.stagger / 0.4, 0.0, 1.0);
                 // Steers round animals in its way instead of walking through
                 // them, and slows while it is close to one ahead.
-                var ax = tx / @max(1.0e-9, dist);
-                var az = tz / @max(1.0e-9, dist);
+                var ax = tx / @max(1.0e-9, aim);
+                var az = tz / @max(1.0e-9, aim);
                 if (shy and !run) {
                     const ahead = -(d.shy_x * ax + d.shy_z * az); // > 0: they are in front
                     ax += d.shy_x * 1.4;
@@ -2689,7 +2776,6 @@ pub const Animals = struct {
                 }
                 const diff = wrapPi(std.math.atan2(ax, az) - d.heading);
                 motion.pace = want;
-                const most = agility * dt;
                 // Headway: the distance to a moving target, otherwise
                 // actual displacement when pinned against a fence.
                 const chase = st == DS.DS_HUNT or st == DS.DS_FLEE or st == DS.DS_FIGHT or rampage;
@@ -2713,7 +2799,7 @@ pub const Animals = struct {
                         if (d.best == 0.0 or dist < d.best) d.best = dist;
                     }
                 }
-                if (d.held > HOLD_MOST) {
+                if (d.held > HOLD_MOST + PI / turnCap(d, run, 0.0)) {
                     plan.* = .{};
                     return blocked(d, g, what);
                 }
@@ -2724,7 +2810,7 @@ pub const Animals = struct {
                 // other animals has kept us here for a half turn, give
                 // the route priority as well.
                 const constrained = near and !plan.active() and (opening or @abs(diff) > PI / 2.0 or
-                    d.held >= PI / agility or g.m.depthAmong(&fences, d.w0x, d.w0z, ax, az, body) > 0);
+                    d.held >= PI / turnCap(d, run, 0.0) or g.m.depthAmong(&fences, d.w0x, d.w0z, ax, az, body) > 0);
                 if (constrained) _ = plan.find(d, g, body, motion);
                 if (plan.active()) {
                     const pops = plan.step(d, g, body, &fences, motion);
@@ -2732,19 +2818,28 @@ pub const Animals = struct {
                     d.y = g.standY(d.x, d.z);
                     return what + pops;
                 }
-                const by = clamp(diff, -most, most);
-                const turned = turnBy(d, g, body, &fences, by);
+                const rate = steerRate(d, diff, agility, dt);
+                const turned = turnBy(d, g, body, &fences, rate * dt);
+                d.turn = rate * turned;
                 if (near and turned < 1.0 and !constrained and plan.find(d, g, body, motion)) {
                     d.y = g.standY(d.x, d.z);
                     return what;
                 }
-                const face = (@sin(d.heading) * tx + @cos(d.heading) * tz) / @max(1.0e-9, dist);
+                const face = (@sin(d.heading) * tx + @cos(d.heading) * tz) / @max(1.0e-9, aim);
                 want *= @max(0.15, face);
+                // It slows to a pace whose curve reaches the point it
+                // steers for instead of circling it.
+                const bend = @abs(wrapPi(std.math.atan2(tx, tz) - d.heading));
+                if (bend > 1.0e-3 and bend < PI / 2.0) {
+                    const radius = aim / (2.0 * @sin(bend));
+                    want = @min(want, @max(turnCap(d, run, want) * radius, 0.15 * d.walk));
+                }
             }
         } else if (hyp(d.shy_x, d.shy_z) > 0.3 and (st == DS.DS_IDLE or st == DS.DS_WATCH or st == DS.DS_GREET)) {
             // Standing on top of another: turn away and take a few steps clear.
             const diff = wrapPi(std.math.atan2(d.shy_x, d.shy_z) - d.heading);
-            _ = turnBy(d, g, body, &fences, clamp(diff, -2.0 * dt, 2.0 * dt));
+            const rate = steerRate(d, diff, agility, dt);
+            d.turn = rate * turnBy(d, g, body, &fences, rate * dt);
             if (@abs(diff) < 1.0) want = d.walk * 0.5;
         }
         // Weight: gather way and pull up at the usual rates.
@@ -2780,7 +2875,7 @@ pub const Animals = struct {
                     if (!plan.find(d, g, body, motion)) return blocked(d, g, what);
                 } else {
                     const rest = stride + left;
-                    const by = shoreStep(d, g, body, &fences, rest);
+                    const by = shoreStep(d, g, body, &fences, rest, agility * dt);
                     if (by > 0.0) {
                         left = rest - by;
                         continue;
@@ -2793,6 +2888,9 @@ pub const Animals = struct {
         return what;
     }
     const HOLD_MOST: f64 = 15.0;
+    /// How far down its route it steers for on open ground, meters.
+    const LEAD_LEAST: f64 = 1.5;
+    const LEAD_MOST: f64 = 4.0;
     /// True when a fence lies on the straight cell walk from where it
     /// stands to its next waypoint. A pathfinder's next cell is a neighbor
     /// and is clear; a waypoint set through a fence is not. Water is not a

@@ -437,6 +437,10 @@ fn run(init: std.process.Init, out: *Writer) !void {
                     try out.print("GAIT forward={d} angled={d} sideways={d} backing={d} spinning={d} retreats={d} planned={d}\n", .{
                         g.forward.load(.monotonic), g.angled.load(.monotonic), g.sideways.load(.monotonic), g.backing.load(.monotonic), g.spinning.load(.monotonic), g.retreats.load(.monotonic), g.planned.load(.monotonic),
                     });
+                    const n = @max(g.ticks.load(.monotonic), 1);
+                    try out.print("SWAY ticks={d} flips={d} whips={d} pivots={d} nose_mean_mm_s={d} turn_change_mean_mrad_s2={d}\n", .{
+                        g.ticks.load(.monotonic), g.flips.load(.monotonic), g.whips.load(.monotonic), g.pivots.load(.monotonic), g.nose_sum.load(.monotonic) / n, g.jerk_sum.load(.monotonic) / n,
+                    });
                 }
             }
         },

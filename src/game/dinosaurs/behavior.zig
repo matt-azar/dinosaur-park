@@ -427,12 +427,18 @@ pub const Routine = struct {
         p.route.pts.reserve(way.len);
         if (p.route.pts.items.len < way.len) return error.OutOfMemory;
         p.route.clear();
+        // One offset for the whole way, so that animals on the same route
+        // walk apart, but no zigzag from cell to cell for it to sway along
+        // (Matt, 2026-12-19).
+        const jitter = @min(0.4, 0.2 * g.cell());
+        const off_x = self.rng.range(-jitter, jitter);
+        const off_z = self.rng.range(-jitter, jitter);
         for (way) |cell| {
             const point = self.center(cell);
-            const jitter = if (cell == goal) 0 else @min(0.4, 0.2 * g.cell());
+            const shift: f64 = if (cell == goal) 0 else 1;
             p.route.pts.push(.{
-                .x = @floatCast(point.x + self.rng.range(-jitter, jitter)),
-                .z = @floatCast(point.z + self.rng.range(-jitter, jitter)),
+                .x = @floatCast(point.x + off_x * shift),
+                .z = @floatCast(point.z + off_z * shift),
             });
         }
         p.goal = goal;

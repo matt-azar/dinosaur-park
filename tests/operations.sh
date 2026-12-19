@@ -99,6 +99,11 @@ def rows(name, tag):
 def events(name):
     result = [json.loads(line) for line in (root / name).read_text().splitlines()]
     for event in result:
+        # A release can find an animal walking over the spot at that tick
+        # (the player is told to wait). Where animals happen to be is not
+        # what this test checks.
+        if event["kind"] == "rejected" and event.get("detail") == "HatchSiteOccupied":
+            continue
         assert event["kind"] not in {"rejected", "overflow", "hatch_failed"}, event
     return result
 

@@ -83,6 +83,19 @@ pub const Motion = struct {
     agility: f64,
     gain: f64,
     brake: f64,
+    /// Its turn rate now (signed, radians a second) and how fast that may
+    /// change: a maneuver's turn gathers pace and never swaps sides at once.
+    rate: f64 = 0,
+    accel: f64 = std.math.inf(f64),
+
+    /// How fast it may turn this step toward a heading `by` radians away.
+    fn turnRate(self: Motion, by: f64) f64 {
+        const along = std.math.clamp(if (by < 0) -self.rate else self.rate, -self.agility, self.agility);
+        const gather = @min(self.agility, along + self.accel * self.dt);
+        // Easing off as the heading comes round, never to a crawl.
+        const ease = @sqrt(2.0 * self.accel * @abs(by)) + self.accel * self.dt;
+        return @max(0.0, @min(gather, ease));
+    }
 
     const Stride = struct { end: Pose, speed: f64, done: bool };
 
@@ -98,6 +111,7 @@ pub const Motion = struct {
         if (dist > 1e-6) t = @min(t, dt * speed / dist);
         const turn = @max(@abs(turn_by), @abs(b.neck - a.neck), @abs(b.tail - a.tail));
         if (turn > 1e-6) t = @min(t, dt * self.agility / turn);
+        if (@abs(turn_by) > 1e-6) t = @min(t, dt * self.turnRate(turn_by) / @abs(turn_by));
         const end = Pose{
             .p = .{ .x = a.p.x + (b.p.x - a.p.x) * t, .z = a.p.z + (b.p.z - a.p.z) * t },
             .h = a.h + turn_by * t,
@@ -209,6 +223,7 @@ pub const Plan = struct {
         d.speed = stride.speed;
         d.x = end.p.x;
         d.z = end.p.z;
+        d.turn = if (motion.dt > 0) map.wrapPi(end.h - a.h) / motion.dt else 0;
         d.heading = end.h;
         d.neck_bend = end.neck;
         d.tail_bend = end.tail;
