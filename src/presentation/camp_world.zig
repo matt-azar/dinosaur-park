@@ -7,6 +7,8 @@ const geo = @import("rendering/mesh.zig");
 const hud = @import("../ui/hud/hud.zig");
 const camp = @import("../game/survival/camp.zig");
 const wildlife = @import("../game/wildlife/wildlife.zig");
+const bounds = @import("rendering/bounds.zig");
+const Library = @import("models.zig").Library;
 const Mesh = geo.Mesh;
 const Vec = geo.Vec;
 const pi = std.math.pi;
@@ -35,8 +37,14 @@ fn flame(mesh: *Mesh, at: Vec, seconds: f32, strength: f32) !void {
         try mesh.box(spark, .{ 0.017, 0.043, 0.017 }, 0, 0xffdc71);
     }
 }
-fn campfire(mesh: *Mesh, at: Vec, seconds: f32, remaining: f64) !void {
+fn campfire(mesh: *Mesh, models: ?*Library, at: Vec, seconds: f32, remaining: f64) !void {
     const ashes = remaining <= 0;
+    // The stone ring, logs and bed are a Blender model (tools/blender/props).
+    // The flames and sparks stay here because they move.
+    if (models) |lib| if (try lib.furnishing(if (ashes) "camp/campfire_ashes" else "camp/campfire", bounds.world(at, 0, @splat(1)))) {
+        if (!ashes) try flame(mesh, at, seconds, std.math.clamp(@as(f32, @floatCast(remaining)) / 60, 0.35, 1));
+        return;
+    };
     try mesh.ellipsoid(geo.add(at, .{ 0, 0.025, 0 }), .{ 0.94, 0.08, 0.94 }, 0, 10, 3, if (ashes) 0x544943 else 0x893d22);
     for (0..10) |i| {
         const a = f(i) * pi / 5;
@@ -51,7 +59,8 @@ fn campfire(mesh: *Mesh, at: Vec, seconds: f32, remaining: f64) !void {
     }
     if (!ashes) try flame(mesh, at, seconds, std.math.clamp(@as(f32, @floatCast(remaining)) / 60, 0.35, 1));
 }
-fn pack(mesh: *Mesh, at: Vec, full: bool) !void {
+fn pack(mesh: *Mesh, models: ?*Library, at: Vec, full: bool) !void {
+    if (models) |lib| if (try lib.furnishing("camp/camp_pack", bounds.world(at, 0.22, @splat(1)))) return;
     const color: u32 = if (full) 0xa7653d else 0x655739;
     try mesh.box(geo.add(at, .{ 0, 0.144, 0 }), .{ 0.44, 0.27, 0.41 }, 0.22, color);
     try mesh.ellipsoid(geo.add(at, .{ 0, 0.262, 0 }), .{ 0.515, 0.118, 0.43 }, 0.22, 8, 4, 0xc5844d);
@@ -59,7 +68,7 @@ fn pack(mesh: *Mesh, at: Vec, full: bool) !void {
     try mesh.tube(geo.local(at, 0.22, .{ -0.33, 0.14, -0.31 }), geo.local(at, 0.22, .{ 0.33, 0.14, -0.31 }), 0.121, 0.121, 8, 0x749682);
 }
 
-fn fruit(mesh: *Mesh, s: *const Sim) !void {
+fn fruit(mesh: *Mesh, models: ?*Library, s: *const Sim) !void {
     const m = &park.world.get().map;
     const at = m.cellOf(s.owner.x, s.owner.z);
     var z = @max(0, at.z - 14);
@@ -74,6 +83,7 @@ fn fruit(mesh: *Mesh, s: *const Sim) !void {
             for (0..number) |i| {
                 const angle = f(@mod(id, 7)) + 2.413 * f(i);
                 const pt = geo.local(base, angle, .{ 0, 1.72 + 0.48 * @cos(angle), 0.27 + 0.046 * f(i) });
+                if (models) |lib| if (try lib.furnishing(if (i % 2 == 0) "camp/forage_fruit_a" else "camp/forage_fruit_b", bounds.world(pt, angle, @splat(1)))) continue;
                 try mesh.ellipsoid(pt, .{ 0.18, 0.198, 0.17 }, angle, 6, 4, if (i % 2 == 0) 0xe45c2f else 0xf6a72e);
                 try mesh.ellipsoid(geo.add(pt, .{ 0, 0.1, 0 }), .{ 0.07, 0.06, 0.144 }, angle, 5, 3, 0x79a73b);
             }
@@ -105,7 +115,7 @@ fn preview(mesh: *Mesh, ui: *const hud.Ui, s: *const Sim) !void {
     }
 }
 
-pub fn draw(mesh: *Mesh, models: ?*@import("models.zig").Library, ui: *const hud.Ui, s: *const Sim) !void {
+pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const hud.Ui, s: *const Sim) !void {
     const seconds = (f(s.time.tick % 10800) + @as(f32, @floatCast(s.time.alpha()))) / 15;
     const st = &s.survival;
     const p = &s.owner;
@@ -114,19 +124,19 @@ pub fn draw(mesh: *Mesh, models: ?*@import("models.zig").Library, ui: *const hud
         if (p.active() and park.animals.hyp(pos.x - p.x, pos.z - p.z) > 160) continue;
         const at = vec(pos);
         switch (site.kind) {
-            .fire => try campfire(mesh, at, seconds, site.remaining),
+            .fire => try campfire(mesh, models, at, seconds, site.remaining),
             .snare => {
-                if (models) |lib| if (try lib.furnishing("camp/camp_snare", @import("rendering/bounds.zig").world(at, 0, @splat(1)))) {
-                    if (site.full()) try pack(mesh, at, true);
+                if (models) |lib| if (try lib.furnishing("camp/camp_snare", bounds.world(at, 0, @splat(1)))) {
+                    if (site.full()) try pack(mesh, models, at, true);
                     continue;
                 };
                 try mesh.ellipsoid(geo.add(at, .{ 0, 0.05, 0 }), .{ 0.76, 0.089, 0.65 }, 0, 8, 3, 0x91754d);
-                if (site.full()) try pack(mesh, at, true) else try mesh.box(geo.add(at, .{ 0, 0.104, 0 }), .{ 0.36, 0.08, 0.34 }, 0.2, 0xb29459);
+                if (site.full()) try pack(mesh, models, at, true) else try mesh.box(geo.add(at, .{ 0, 0.104, 0 }), .{ 0.36, 0.08, 0.34 }, 0.2, 0xb29459);
             },
         }
     }
-    if (st.drop) |d| try pack(mesh, floor(d.x, d.z), true);
+    if (st.drop) |d| try pack(mesh, models, floor(d.x, d.z), true);
     if (!p.exposed()) return;
-    try fruit(mesh, s);
+    try fruit(mesh, models, s);
     if (!st.life.asleep and ui.panel == .none and ui.survival.held == .build) try preview(mesh, ui, s);
 }

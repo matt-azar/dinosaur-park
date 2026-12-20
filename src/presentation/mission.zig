@@ -151,14 +151,24 @@ fn clothPoint(at: geo.Vec, col: usize, row: usize, t: f32, wind: f32) geo.Vec {
     return geo.add(at, .{ 0.05 + u * 2.6, pole_height - 0.15 - 1.6 * f(row) / rows + lift, wave });
 }
 
-fn pole(mesh: *geo.Mesh, at: geo.Vec, t: f32, wind: f32) !void {
+/// The cairn, pole and finial as a Blender model (tools/blender/props).
+/// False when the model is missing, and `pole` draws its own.
+fn cairn(models: ?*Library, at: geo.Vec) !bool {
+    const lib = models orelse return false;
+    return lib.furnishing("camp/mission_cairn", @import("rendering/bounds.zig").world(at, 0, @splat(1)));
+}
+
+fn pole(mesh: *geo.Mesh, modeled: bool, at: geo.Vec, t: f32, wind: f32) !void {
     // A small cairn and a bright double-sided flag mark the actual finish.
-    for (0..7) |i| {
-        const a = f(i) * 2 * pi / 7;
-        try mesh.ellipsoid(geo.local(at, a, .{ 0, 0.12, 0.44 }), .{ 0.45, 0.4, 0.54 }, a, 7, 4, if (i % 2 == 0) 0x827e6b else 0xafa58f);
+    // The cloth stays in code because it waves.
+    if (!modeled) {
+        for (0..7) |i| {
+            const a = f(i) * 2 * pi / 7;
+            try mesh.ellipsoid(geo.local(at, a, .{ 0, 0.12, 0.44 }), .{ 0.45, 0.4, 0.54 }, a, 7, 4, if (i % 2 == 0) 0x827e6b else 0xafa58f);
+        }
+        try mesh.tube(at, geo.add(at, .{ 0, pole_height, 0 }), 0.067, 0.047, 8, 0xb8b8ad);
+        try mesh.ellipsoid(geo.add(at, .{ 0, pole_height + 0.08, 0 }), .{ 0.2, 0.16, 0.2 }, 0, 8, 4, gold);
     }
-    try mesh.tube(at, geo.add(at, .{ 0, pole_height, 0 }), 0.067, 0.047, 8, 0xb8b8ad);
-    try mesh.ellipsoid(geo.add(at, .{ 0, pole_height + 0.08, 0 }), .{ 0.2, 0.16, 0.2 }, 0, 8, 4, gold);
     // The park pipeline draws both faces. A second coplanar cloth with
     // opposite normals z-fights across the red field and the pale stripe.
     // Share the tangent at each fold so light moves smoothly as it waves.
@@ -201,7 +211,7 @@ test "mission flag fixes its hem to the seven metre pole and waves on both faces
     try t.expect(@abs(clothPoint(at, cols, rows, 0, 3.7)[2]) > @abs(last[2]));
     var mesh = geo.Mesh.init(t.allocator);
     defer mesh.deinit();
-    try pole(&mesh, at, 0, 0.7);
+    try pole(&mesh, false, at, 0, 0.7);
     const cloth = mesh.vertices.items[mesh.vertices.items.len - cols * rows * 6 ..];
     for (0..cols * rows) |i| {
         const face = cloth[i * 6 ..][0..6];
@@ -228,13 +238,14 @@ pub fn world(mesh: *geo.Mesh, s: *const Simulation, models: ?*Library, wind: f32
     if (st.id == .stray and st.status == .editing) {
         const m = &park.world.get().map;
         const at = m.cellCenter(@rem(st.goal, m.n), @divTrunc(st.goal, m.n));
-        return pole(mesh, .{ as32(at.x), as32(m.groundY(at.x, at.z)), as32(at.z) }, 0, wind);
+        const base: geo.Vec = .{ as32(at.x), as32(m.groundY(at.x, at.z)), as32(at.z) };
+        return pole(mesh, try cairn(models, base), base, 0, wind);
     }
     if (st.id != .rex and st.id != .summit) return;
     const target = scenario.marker(s) orelse return;
     const at = geo.Vec{ as32(target.x), as32(target.y), as32(target.z) };
     const t = (@as(f64, @floatFromInt(st.elapsed)) + s.time.alpha()) / @import("../integration/clock.zig").HZ;
-    if (st.id == .summit) return pole(mesh, at, as32(t), wind);
+    if (st.id == .summit) return pole(mesh, try cairn(models, at), at, as32(t), wind);
     if (st.runner.caught) return;
     const r = &st.runner;
     const person = owner.State{ .mode = .foot, .stance = if (r.speed > 0) .stand else .crouch, .x = r.x, .y = target.y, .z = r.z, .yaw = r.yaw, .stride = t * 11, .speed = r.speed };

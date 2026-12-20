@@ -47,8 +47,44 @@ Blender scripts in `tools/blender/props/` (bpy 5.3 through `uv run --python 3.13
 
 ## Done
 
-(filled in as batches land)
+Batch 1 (0.5.0-dev, first push after the claim): six Blender models in `assets/standalone/camp/`, built by `tools/blender/props/` and drawn through `lib.furnishing` with the old primitive code kept as the fallback.
+
+| Model | Triangles | Texture | Replaces |
+|---|---|---|---|
+| `forage_fruit_a`, `forage_fruit_b` | 260 each | 256 px color + normal | `camp_world.fruit` ellipsoids (56 a fruit). Two skins alternate on a tree |
+| `campfire` | 1,000 | 512 px | stone ring, teepee of five sticks, ash bed with embers. Flames and sparks stay code |
+| `campfire_ashes` | 900 | 512 px | the spent fire: charred stubs in pale ash |
+| `camp_pack` | 700 | 512 px | `camp_world.pack` (full snare and the death drop): canvas pack, flap, straps, brass buckles, striped bedroll |
+| `mission_cairn` | 1,000 | 512 px | `mission.pole` stones, 7 m pole, collar and gold finial. The waving cloth stays code |
+
+The embedded camp pack (`data/camp.dpz`) grew from 2.1 MB to 4.5 MB, mostly the PNGs.
+
+## Measured
+
+Godot frontend, llvmpipe in a cloud container, the Medium showcase with the models placed by a temporary hook (not committed): every model loads, is textured and lit, and casts shadows on High and Low. Pictures: project files `agent-shots/2026-12-20-standins/` (Blender previews `blender-*.png`, in-game `in-game-*.png`, `fruit-close.png`). Not seen on a real GPU, and not yet seen in an actual survival camp or on a forage tree in play.
+
+## Choices made (unconfirmed by Matt)
+
+- A mango-like fruit with a stalk and one leaf, two skins (red-orange and yellow-green). The leaf is a thin solid so a one-sided material shows it from below.
+- The lit fire is a teepee of five sticks so the code flames rise through it.
+- One pack model for both the full snare and the dropped pack (the code used two colors).
+- Normal maps on every prop (`normalTexture`, Blender tangent space). The renderer's `normal_amount` is 0.85 for any GLB with one.
+
+## Workarounds
+
+- `mission.pole` now takes `modeled: bool` and the caller asks `cairn(models, at)`: passing the model library into `pole` made its unit test analyze `models.zig`, which does not compile against the web SDL stub in `zig build test`.
+
+## Tests
+
+    uv run --python 3.13 --with bpy==5.3.0 --with numpy --with pillow python tools/blender/props/props.py [names] [--out DIR] [--preview DIR]
+    python3 data/models.py rebuild && python3 data/models.py rebuild --check
+    zig build test
+    tests/run_all.sh -q
 
 ## Left
 
-Batches 2 and 3 and the rest of the table.
+Batches 2 and 3 and the rest of the table. To add a prop: a builder in `tools/blender/props/shapes.py` (parts in game coordinates through `kit.blob`, `kit.tube`, `kit.rounded_box`, `kit.sheet`, paint through `kit.material`), an entry in `PROPS` with its triangle budget, then the steps above. Keep a Library argument out of functions that unit tests call (see Workarounds).
+
+## Overlap
+
+`src/presentation/camp_world.zig` and `src/presentation/mission.zig` are inside item-142's `src/presentation/` claim, so they are not in this item's claim. The edits there are small and independent (rule 13): each draw call tries the model first and keeps its old code as the fallback.

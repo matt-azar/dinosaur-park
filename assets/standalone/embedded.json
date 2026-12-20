@@ -48,10 +48,16 @@
   "camp": [
     "axe",
     "camp_gate",
+    "camp_pack",
     "camp_snare",
     "camp_spear",
+    "campfire",
+    "campfire_ashes",
     "dino_egg",
     "dino_nest",
+    "forage_fruit_a",
+    "forage_fruit_b",
+    "mission_cairn",
     "rifle",
     "rifle_iron"
   ]
