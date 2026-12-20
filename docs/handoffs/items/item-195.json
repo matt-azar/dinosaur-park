@@ -1,0 +1,20 @@
+{
+  "title": "Rigged people near the camera (two-model trial)",
+  "goal": "Skin the nearest guests and staff with a body skeleton like the owner's, starting with one guest and one ranger model",
+  "accept": "Near people of the two trial types are skinned and animated, far ones keep shader animation; cost measured; pictures for Matt",
+  "rank": 30,
+  "state": "claimed",
+  "needs": [
+    "fal"
+  ],
+  "handoff": "docs/handoffs/rigged-crowd.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-crowdrig",
+  "paths": [
+    "tools/people/crowd.py",
+    "assets/standalone/people/rigged/",
+    "tools/environment/prompts.json",
+    "tools/environment/generate.py"
+  ],
+  "risk": "graphics"
+}
