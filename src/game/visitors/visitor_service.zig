@@ -52,7 +52,9 @@ pub fn arrived(s: *Simulation, p: *Party) !void {
     p.phase = .queuing;
     p.queued = s.time.tick;
     const balloon = s.buildings.rows.items[i].definition(s.catalog.?.data()).balloon != null;
-    const wait: u32 = if (p.goal.service == .tour) 80 else if (balloon) 90 else 30;
+    // A line for shelter stands within the shelter's cover, and refuge()
+    // would only send a party that gave up back to the same door.
+    const wait: u32 = if (p.goal.service == .tour) 80 else if (balloon) 90 else if (p.goal.service == .shelter) 300 else 30;
     p.due = s.time.tick + wait * HZ;
     s.visits.stats.queued += 1;
     people.mode(s, p, g.S_QUEUE, @floatFromInt(wait), false);

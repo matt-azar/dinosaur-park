@@ -1,6 +1,6 @@
 # Storm Shelter interior
 
-Status: open
+Status: done
 
 Matt, 2026-12-20: "The weather shelter needs an interior." item-201.
 
@@ -15,14 +15,19 @@ Matt, 2026-12-20: "The weather shelter needs an interior." item-201.
 ## Choices made (not confirmed by Matt)
 
 - No attendant: the shelter is unstaffed, as before.
-- Capacity 14. A full shelter makes later parties queue in the rain and they may give up after 30 s like any queue.
+- Capacity 14. A line for shelter waits up to 300 s (other lines give up after 30 s): it stands within the shelter's 22 m cover, and `refuge()` would only send a party that gave up back to the same door (review finding).
 - The 0.3.1 reference had no shelter room (guests stood by it). This is a new feature, recorded in `docs/engine-changes.md`.
+
+## Review
+
+Independent read-only review by a Claude subagent at 8f1a6edd: no blockers. Medium: a full shelter's 30 s line timeout made parties loop back (fixed with the 300 s wait). Low, left: a shelter line timeout would show the shared "queue" complaint text, and the inspector shows the shelter as busy while guests are inside. Saves, determinism, free price and the room's walkable places checked fine.
 
 ## Tests
 
 - `zig build test`
 - `tests/run_all.sh -q`
-- Picture: `tools/godot.sh --showcase --rebuild --xvfb --size 1280x720 --shots DIR --views views.json` with a view `{"name": "shelter", "room": "shelter"}`.
+- Ran: `zig build test` and `tests/run_all.sh -q` (ENGINE PASS) at 8f1a6edd, `zig build test` again after the wait fix.
+- Picture (project files `agent-shots/2026-12-20-shelter-interior/inside.png`): `tools/godot.sh --showcase --rebuild --xvfb --size 1280x720 --shots DIR --views views.json` with a view `{"name": "shelter", "room": "shelter"}`.
 
 ## Left
 
