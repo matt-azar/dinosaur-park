@@ -156,7 +156,9 @@ void fragment() {
 		// Gradients from the nearest view, the same for the whole pixel quad:
 		// a neighbor on another view's plane would make them jump.
 		vec2 steady = view_uv(cell + floor(blend + 0.5), ro, rd);
-		sample_view(cell + pick, ro, rd, 1.0, 1.0, dFdx(steady), dFdy(steady), acc, nacc, total);
+		// One mip coarser than the four-view blend: on mjapc the sharper reads
+		// cost 3 ms of the 7 saved (2026-12-20). Far trees are small on screen.
+		sample_view(cell + pick, ro, rd, 1.0, 1.0, 2.0 * dFdx(steady), 2.0 * dFdy(steady), acc, nacc, total);
 	}
 	vec3 leaf_rgb = acc.rgb / max(acc.a, 1.0e-4);
 	float cover = acc.a / max(total, 1.0e-4);
