@@ -1941,6 +1941,9 @@ func _shots() -> void:
 			host.set_light_time(float(v.light_time))
 		if v.has("key"):
 			press_key(String(v.key))
+		# Test only: every Livestock Feeder lets its next animal out now.
+		if v.get("feeder", false):
+			host.feeder_bench(0)
 		# Test only: raise the ground under the focus this many stamps.
 		for k in int(v.get("sculpt", 0)):
 			host.sculpt_bench(0)

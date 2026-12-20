@@ -266,6 +266,10 @@ pub fn perish(batch: *Batch, id: usize, a: *an.Stock, starved: bool) void {
     batch.kernel.giveUp(id, a);
 }
 
+/// A released goat or pig stands still this long while the feeder's lift
+/// cage carries it up and opens (presentation/feeder_lift.zig).
+pub const lift_hold_s = 4.6;
+
 /// Livestock._step works its feeder timers about once a second. Clear
 /// expired rows before building the index so no animal can chase the next
 /// occupant of a reused row. Each feeder sees earlier releases this tick.
@@ -320,14 +324,20 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
         var a = an.defaultStock();
         a.kind = @floatFromInt(kind);
         a.put(SF.SF_MALE, rng.float() < 0.5);
-        const spread = @min(0.6, g.cell() * 0.45);
+        // Inside the lift cage, which is nearly a cell wide.
+        const spread = @min(0.25, g.cell() * 0.15);
         a.x = g.center(cx) + rng.range(-spread, spread);
         a.z = g.center(cz) + rng.range(-spread, spread);
         a.y = g.roadY(a.x, a.z);
         a.heading = rng.range(0, 2 * std.math.pi);
+        // Drawn standing where it is let out, not sliding in from the origin.
+        a.px = a.x;
+        a.py = a.y;
+        a.pz = a.z;
+        a.pheading = a.heading;
         a.life = rng.range(species.life_min, species.life_max);
         a.side = if (rng.float() < 0.5) 1 else -1;
-        a.think = rng.range(0, 0.5);
+        a.think = lift_hold_s + rng.range(0, 0.5);
         a.region = @floatFromInt(r);
         stock.counter = try std.math.add(u32, stock.counter, 1);
         a.number = @floatFromInt(stock.counter);

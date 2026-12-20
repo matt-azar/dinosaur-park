@@ -937,6 +937,10 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     }
     const population = if (sim.population) |*p| p else return;
     if (sim.catalog != null) try rides(mesh, sim, models, frame, reduced);
+    const lift = @import("feeder_lift.zig");
+    var lift_buf: [64]lift.Lift = undefined;
+    const lifts = lift.lifts(sim, alpha, &lift_buf);
+    try lift.draw(mesh, lifts, models, frame.seconds);
     try giant(mesh, frame, &sim.story.moby, models);
     const herd = &population.herd;
     const animals = herd.kernel;
@@ -974,9 +978,19 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     }
     for (animals.s_live, 0..) |live, i| {
         if (live == 0) continue;
-        const row = animals.stockRow(i);
-        if ((sim.scenario.stock != 0 or sim.owner.animal.kind == .stock) and hiddenStock(sim, @intFromFloat(row.number))) continue;
-        if (row.has(park.animals.SF.SF_GONE)) continue;
+        const shown = animals.stockRow(i);
+        if ((sim.scenario.stock != 0 or sim.owner.animal.kind == .stock) and hiddenStock(sim, @intFromFloat(shown.number))) continue;
+        if (shown.has(park.animals.SF.SF_GONE)) continue;
+        // A goat or pig let out by a feeder rides its lift cage up.
+        var riding: park.animals.Stock = undefined;
+        const row = for (lifts) |*l| {
+            const drop = l.sink(shown.x, shown.z);
+            if (drop <= 0) continue;
+            riding = shown.*;
+            riding.y -= drop;
+            riding.py -= drop;
+            break &riding;
+        } else shown;
         if (row.has(park.animals.SF.SF_DEAD) and herd.stock.social[i].vulture > 20) {
             const at = frame.place(row.x, row.y, row.z, row.px, row.py, row.pz);
             try wings.scavengers(mesh, models, &birds, at, herd.stock.social[i].vulture, row.number, .{ 0, 0.35, 0 }, 0.9, frame.seconds);
@@ -1210,4 +1224,8 @@ test "a mechanic faces the shop during repairs and the direction of travel on fo
 
 test {
     _ = @import("bus_board.zig");
+}
+
+test {
+    _ = @import("feeder_lift.zig");
 }

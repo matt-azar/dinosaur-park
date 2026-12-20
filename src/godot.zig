@@ -1489,6 +1489,25 @@ const ParkHost = struct {
         }
     }
 
+    /// Test only (a shot's `"feeder"`): every Livestock Feeder with a release
+    /// cell lets its next animal out within a second, to picture the lift.
+    pub fn feederBench(_: *ParkHost, _: i64) i64 {
+        if (!booted or !scene.active) return -1;
+        const pop = if (scene.world.population) |*p| p else return -2;
+        const m = &park.world.get().map;
+        var n: i64 = 0;
+        for (pop.herd.stock.feeders) |*f| {
+            if (f.cell < 0) continue;
+            f.left_s = 0.01;
+            f.paused = false;
+            f.high = 0;
+            const c = m.cellCenter(@rem(f.cell, @as(i32, @intCast(m.n))), @divTrunc(f.cell, @as(i32, @intCast(m.n))));
+            std.debug.print("FEEDER lot={d} at {d:.1},{d:.1},{d:.1}\n", .{ f.lot, c.x, c.y, c.z });
+            n += 1;
+        }
+        return n;
+    }
+
     /// Test only (`--sculpt_bench`): one raise or lower stamp, 4 x 4 cells,
     /// under the map view's focus, as a held terrain brush makes every 80 ms.
     pub fn sculptBench(_: *ParkHost, i: i64) i64 {
@@ -1878,6 +1897,7 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "benchmark_places", benchmarkPlaces);
         gd.registerMethod(ParkHost, n, "benchmark_aim", benchmarkAim);
         gd.registerMethod(ParkHost, n, "sculpt_bench", sculptBench);
+        gd.registerMethod(ParkHost, n, "feeder_bench", feederBench);
         gd.registerMethod(ParkHost, n, "edit_bench", editBench);
         gd.registerMethod(ParkHost, n, "autosave_bench", autosaveBench);
         gd.registerMethod(ParkHost, n, "kind_report", kindReport);
