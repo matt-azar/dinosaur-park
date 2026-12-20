@@ -136,6 +136,18 @@ pub fn airborne(b: *const Batch, i: usize, base: Vec, yaw: f32, alpha: f64) Flig
         const limp = fall.fall == .drop;
         return falling(&park.world.get().map, base, yaw, t, seconds, d.number, scale, limp);
     }
+    if (a.stray == .played) {
+        // The player's free flight: the span ends where the ground is, so
+        // the legs come down and the wings beat hard near it. Climbing
+        // beats them too, and the body banks into a turn.
+        var bird = takeoff(&park.world.get().map, base, yaw, a.span, t, d.number, scale);
+        const effort = std.math.clamp(a.top / 4, 0, 1);
+        const beat = @sin(0.9 * t + 1.4 * wingTime(t) + @mod(d.number, 7) + 4.2 * t);
+        bird.stroke += (f(beat * 2.2) - bird.stroke) * f(effort);
+        bird.pitch -= f(std.math.clamp(a.top * 0.035, -0.3, 0.25));
+        bird.roll += f(a.y);
+        return bird;
+    }
     return takeoff(&park.world.get().map, base, yaw, a.span, t, d.number, scale);
 }
 

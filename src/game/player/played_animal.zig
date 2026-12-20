@@ -9,6 +9,7 @@ const Simulation = @import("../simulation/simulation.zig").Simulation;
 const Handle = @import("../simulation/entities.zig").Handle;
 const Input = @import("owner.zig").Input;
 const control = @import("../dinosaurs/animal_control.zig");
+const flight = @import("played_flight.zig");
 const sp = park.spatial;
 const breeding = @import("../dinosaurs/breeding.zig");
 const stock_birth = @import("../wildlife/stock_birth.zig");
@@ -165,7 +166,9 @@ pub fn steer(s: *Simulation, i: Input) !void {
     const z = (@cos(i.yaw) * i.forward + @sin(i.yaw) * i.side) / length;
     switch (t) {
         .stock => |n| try control.steerStock(s, n, x, z, i.running),
-        .dinosaur => |h| try control.steer(s, h, x, z, i.running),
+        // A flyer in the air, or taking off, steers as the helicopter
+        // does on its next step (`played_flight.step`).
+        .dinosaur => |h| if (!flying(s) and !(i.lift > 0 and flight.canFly(s, h))) try control.steer(s, h, x, z, i.running),
     }
     inputOf(s).* = i;
     if (t == .dinosaur) {
@@ -175,6 +178,17 @@ pub fn steer(s: *Simulation, i: Input) !void {
             action.dz = @cos(i.yaw);
         }
     }
+}
+
+/// Whether the played animal is in the air under the player's control.
+pub fn flying(s: *const Simulation) bool {
+    const t = target(s) orelse return false;
+    return t == .dinosaur and flight.flying(s, t.dinosaur);
+}
+/// Whether it can take off now (a grown flyer on the ground).
+pub fn canFly(s: *const Simulation) bool {
+    const t = target(s) orelse return false;
+    return t == .dinosaur and !flight.flying(s, t.dinosaur) and flight.canFly(s, t.dinosaur);
 }
 
 /// A female the played male may mate with, by row.
@@ -256,6 +270,7 @@ fn mate(s: *Simulation) !void {
 pub const Act = enum { view, feed, drink, interact, mate };
 pub fn act(s: *Simulation, what: Act) !void {
     const t = target(s) orelse return error.PlayableAnimalRequired;
+    if (what != .view and flying(s)) return error.AnimalBusy;
     switch (what) {
         .view => firstOf(s).* = !firstOf(s).*,
         .feed, .drink => {
@@ -329,7 +344,10 @@ pub fn apply(s: *Simulation, action: Action) !void {
 
 fn release(s: *Simulation, t: Target) void {
     switch (t) {
-        .dinosaur => |h| control.releaseControl(s, h),
+        .dinosaur => |h| {
+            flight.release(s, h);
+            control.releaseControl(s, h);
+        },
         .stock => |n| control.releaseStock(s, n),
     }
     s.owner.animal = .{};
@@ -354,6 +372,8 @@ pub fn step(s: *Simulation) !void {
         return;
     }
     try hold(s);
+    // The view turns with the flyer, as it does with the helicopter.
+    if (t == .dinosaur) a.input.yaw = @mod(a.input.yaw + flight.step(s, t.dinosaur, a.input), 2 * std.math.pi);
 }
 
 /// A restored takeover must name an animal under control. One sold,

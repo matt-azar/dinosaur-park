@@ -3223,6 +3223,8 @@ pub const Scene = struct {
             mission.steer(self.world, .{
                 .forward = if (free) 0 else -dz,
                 .side = if (free) 0 else dx,
+                // A flyer takes off and flies with the helicopter's keys.
+                .lift = if (free or !(played.flying(self.world) or played.canFly(self.world))) 0 else signed(self.held(.climb), self.held(.descend)),
                 .yaw = view.yaw,
                 .pitch = view.pitch,
                 .ticks = 8,

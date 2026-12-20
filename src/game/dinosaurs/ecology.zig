@@ -210,7 +210,11 @@ pub const Water = struct {
             a.poor >= 0 and a.poor <= 90 and @abs(a.balance) <= 1e6 and a.misses <= 4 and a.catch_kg >= 0 and a.catch_kg <= 640 and a.rest >= 0 and a.rest <= 120;
     }
 };
-pub const Stray = enum(u8) { none, storm, fish };
+/// Why a flyer is aloft away from its route. `played`: the player flies it
+/// (`player/played_flight.zig`), and `Flight` holds the free flight's
+/// velocity instead of a route (x, z: horizontal velocity, y: bank,
+/// top: climb rate).
+pub const Stray = enum(u8) { none, storm, fish, played };
 pub const Flight = struct {
     x: f64 = 0,
     y: f64 = 0,

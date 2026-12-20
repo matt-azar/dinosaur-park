@@ -1,0 +1,158 @@
+//! A played Quetzalcoatlus flies (Matt, 2026-12-20) with the helicopter's
+//! controls and its flight model (`owner_motor.glide`): W/S airspeed, A/D
+//! turn and bank, Climb (Space) takes off and climbs, Descend (C) comes
+//! down, and it lands where the helicopter could set down. In the air it
+//! is airborne like the AI's flyers, so hunters, herds, fences and the
+//! exhibit's accounting treat it the same; its free flight is marked
+//! `Stray.played` and keeps its velocity in `Flight` (see `ecology.zig`).
+const std = @import("std");
+const park = @import("park");
+const Simulation = @import("../simulation/simulation.zig").Simulation;
+const Handle = @import("../simulation/entities.zig").Handle;
+const Input = @import("owner.zig").Input;
+const motor = @import("owner_motor.zig");
+const flight = @import("../wildlife/wild_flight.zig");
+const an = park.animals;
+const sp = park.spatial;
+const DS = an.DS;
+
+/// Slower and wider than the helicopter, and it cannot hover: with no
+/// input it glides on at `idle`, and full back only slows it.
+pub const wings = motor.Wings{
+    .turn = 1.1,
+    .bank = 0.45,
+    .idle = 9,
+    .fast = 24,
+    .slow = 5,
+    .accel = 6,
+    .rise = 5,
+    .sink = 8,
+    .climb_accel = 10,
+    .margin = -0.01,
+};
+/// A takeoff needs this much growth, as the AI's flights do.
+const grown = 0.5;
+/// Seconds of flight per meter of height, for the legs and wingbeat of
+/// the landing pose (`wild_wings.airborne`).
+const flare = 1.0 / 3.0;
+
+fn plan(s: *Simulation, h: Handle) *@import("../dinosaurs/dinos.zig").Plan {
+    return &s.population.?.herd.plans[h.index];
+}
+fn row(s: *Simulation, h: Handle) *an.Dino {
+    return s.population.?.herd.kernel.dinoRow(h.index);
+}
+
+/// Whether the dinosaur's species flies and it is grown enough to.
+pub fn canFly(s: *const Simulation, h: Handle) bool {
+    const b = &(s.population orelse return false).herd;
+    const defs = b.ecology.species;
+    const w = &b.plans[h.index].wild;
+    return defs.len != 0 and w.species < defs.len and defs[w.species].flies and b.kernel.dinoRow(h.index).growth >= grown;
+}
+pub fn flying(s: *const Simulation, h: Handle) bool {
+    const w = &(s.population orelse return false).herd.plans[h.index].wild;
+    return w.airborne and w.air.stray == .played;
+}
+
+fn cell(m: *const park.map.Map, x: f64, z: f64) i32 {
+    const c = m.cellOf(x, z);
+    const n: i64 = @intCast(m.n);
+    return @intCast(m.index(std.math.clamp(c.x, 0, n - 1), std.math.clamp(c.z, 0, n - 1)));
+}
+
+fn takeOff(s: *Simulation, h: Handle) void {
+    const b = &s.population.?.herd;
+    const d = row(s, h);
+    const p = plan(s, h);
+    const w = &p.wild;
+    const m = &park.world.get().map;
+    // Out of its own exhibit in a park it is on a foray, as the AI's
+    // hunting trips are: not loose, and handed back it flies home.
+    const here = m.cellOf(d.x, d.z);
+    const home = if (p.home >= 0) m.regionAt(@rem(p.home, m.n), @divTrunc(p.home, m.n)) else -1;
+    if (!b.kernel.env.reserve and !w.loose and w.foray < 0 and home >= 0 and m.isExhibit(home) and m.regionOf(here.x, here.z) == home)
+        w.foray = cell(m, d.x, d.z);
+    w.manual = .{};
+    w.food = .none;
+    w.food_cell = -1;
+    w.airborne = true;
+    w.air = .{ .stray = .played, .goal = cell(m, d.x, d.z), .span = 1 };
+    p.route.clear();
+    @import("../dinosaurs/hunting.zig").forget(d);
+    d.state = DS.DS_IDLE;
+    d.lease = 0;
+    d.speed = 0;
+    b.kernel.footwork.items[h.index] = .{};
+}
+
+fn land(s: *Simulation, h: Handle) void {
+    const d = row(s, h);
+    const p = plan(s, h);
+    const w = &p.wild;
+    const m = &park.world.get().map;
+    w.airborne = false;
+    w.air = .{};
+    d.speed = 0;
+    d.lease = 0;
+    d.state = DS.DS_IDLE;
+    d.y = m.roadY(d.x, d.z);
+    if (w.foray >= 0) {
+        const c = m.cellOf(d.x, d.z);
+        if (m.regionOf(c.x, c.z) == m.regionAt(@rem(w.foray, m.n), @divTrunc(w.foray, m.n))) w.foray = -1;
+    }
+}
+
+/// Each fixed step of a played flyer: Climb takes off from the ground,
+/// then the helicopter's substeps fly it until it settles on open ground.
+/// Returns how far it turned, for the view.
+pub fn step(s: *Simulation, h: Handle, i: Input) f64 {
+    if (!flying(s, h)) {
+        if (i.lift > 0 and canFly(s, h)) takeOff(s, h) else return 0;
+    }
+    const d = row(s, h);
+    const a = &plan(s, h).wild.air;
+    const old = d.heading;
+    var c = motor.Craft{ .x = d.x, .y = d.y, .z = d.z, .vx = a.x, .vz = a.z, .yaw = d.heading, .bank = a.y, .climb = a.top };
+    for (0..motor.substeps) |_| motor.glide(s, &c, i, wings, 0, false);
+    const m = &park.world.get().map;
+    const floor = motor.floorAt(s, c.x, c.z);
+    if (floor.landing and c.y <= floor.y + 0.05 and i.lift <= 0) {
+        d.x = c.x;
+        d.z = c.z;
+        d.heading = c.yaw;
+        land(s, h);
+        return park.map.wrapPi(c.yaw - old);
+    }
+    d.x = c.x;
+    d.y = c.y;
+    d.z = c.z;
+    d.heading = c.yaw;
+    d.speed = std.math.hypot(c.vx, c.vz);
+    d.state = DS.DS_IDLE;
+    d.lease = 0;
+    a.x = c.vx;
+    a.z = c.vz;
+    a.y = c.bank;
+    a.top = c.climb;
+    a.goal = cell(m, d.x, d.z);
+    // Keep the wingbeat's phase when the clock wraps (0.9 rad a second).
+    a.elapsed += @import("../../integration/clock.zig").TICK;
+    if (a.elapsed > 5e4) a.elapsed -= 2 * std.math.pi / 0.9 * 1000;
+    a.span = a.elapsed + @max(0.01, (c.y - floor.y) * flare);
+    return park.map.wrapPi(c.yaw - old);
+}
+
+/// Handed back in the air, it glides down as an interrupted flight does
+/// and the AI carries on from where it lands.
+pub fn release(s: *Simulation, h: Handle) void {
+    if (!flying(s, h)) return;
+    const w = &plan(s, h).wild;
+    // Away from its exhibit, it flies home once down.
+    if (w.foray >= 0) w.air.away = 120;
+    flight.comeDown(row(s, h), plan(s, h), false);
+}
+
+test {
+    _ = @import("played_flight_test.zig");
+}

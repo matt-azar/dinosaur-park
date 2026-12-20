@@ -388,7 +388,12 @@ pub fn comeDown(d: *an.Dino, p: *@import("../dinosaurs/dinos.zig").Plan, limp: b
     const w = &p.wild;
     const a = &p.impact;
     if (!w.airborne or a.fall == .drop or (a.fall == .dive and !limp)) return;
-    if (a.fall == .none) {
+    if (a.fall == .none and w.air.stray == .played) {
+        // The player's free flight: keep its velocity as it is.
+        const f = &w.air;
+        a.velocity = .{ f.x, std.math.clamp(f.top, -40, 40), f.z };
+        f.stray = .none;
+    } else if (a.fall == .none) {
         const f = &w.air;
         f.stray = .none;
         // Differentiate the take-off and approach curves from fly(). Keep

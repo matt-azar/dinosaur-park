@@ -96,6 +96,7 @@ fn activity(buf: []u8, s: *const Sim, h: Handle) !Text {
     const state = @import("../../game/dinosaurs/behavior.zig").state(d);
     if (w.airborne) {
         if (w.air.carry != 0) return "Flying its kill home";
+        if (w.air.stray == .played) return "Flying";
         if (w.foray >= 0) return if (w.air.goal == w.foray) "Flying home" else "Flying out to hunt";
         return "Flying";
     }

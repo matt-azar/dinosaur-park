@@ -28,7 +28,8 @@ pub fn controllable(s: *const Sim, h: Handle) bool {
     const p = &s.population.?;
     if (!p.registry.contains(h)) return false;
     const d = p.herd.kernel.dinoRow(h.index);
-    return !d.has(sp.CARRIED | sp.DEAD | sp.GONE) and d.state != DS.DS_SLEEP and !p.herd.plans[h.index].wild.airborne;
+    const w = &p.herd.plans[h.index].wild;
+    return !d.has(sp.CARRIED | sp.DEAD | sp.GONE) and d.state != DS.DS_SLEEP and (!w.airborne or w.air.stray == .played);
 }
 
 pub fn stockRow(s: *const Sim, number: u32) ?usize {
@@ -461,6 +462,12 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     // A dart puts a played animal to sleep. Leave it asleep until the
     // player is handed back on the next step.
     if (d.state == DS.DS_SLEEP) return;
+    // The player flies it (`player/played_flight.zig`). A dart or a
+    // wound brings it down through the flight's own fall.
+    if (p.wild.airborne) {
+        d.lease = 0;
+        return;
+    }
     const before = a.remaining;
     a.remaining = @max(0, before - dt);
     switch (a.action) {

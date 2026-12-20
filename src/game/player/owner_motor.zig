@@ -179,9 +179,80 @@ pub fn canLand(s: *const Sim, e: *const Entity) bool {
     const site = ground(s, e.x, e.z);
     return site.landing and e.y <= site.y + 0.1 and std.math.hypot(e.vx, e.vz) < 0.5 and @abs(s.owner.climb) < 0.5;
 }
-pub fn fly(s: *Sim, e: *Entity, i: Input) void {
+/// How a flyer answers the stick. The helicopter's figures are the
+/// defaults. A played Quetzalcoatlus uses the same flight with its own
+/// (`played_animal.zig`), so there is one free-flight model in the game.
+pub const Wings = struct {
+    /// Yaw rate at full stick (radians a second) and the bank it shows.
+    turn: f64 = 1.5,
+    bank: f64 = 0.25,
+    /// Forward speed with no input, at full forward and at full back.
+    idle: f64 = 0,
+    fast: f64 = 32,
+    slow: f64 = -12.8,
+    accel: f64 = 10.5,
+    ground_accel: f64 = 42,
+    rise: f64 = 7,
+    sink: f64 = 7,
+    climb_accel: f64 = 16,
+    /// How far past the map's edge it may fly.
+    margin: f64 = 120,
+};
+/// A flyer's state between steps: the vehicle's or the animal's.
+pub const Craft = struct {
+    x: f64,
+    y: f64,
+    z: f64,
+    vx: f64,
+    vz: f64,
+    yaw: f64,
+    bank: f64,
+    climb: f64,
+};
+/// The floor a flyer can come down to here and whether it may land.
+pub fn floorAt(s: *const Sim, x: f64, z: f64) struct { y: f64, landing: bool } {
+    const g = ground(s, x, z);
+    return .{ .y = g.y, .landing = g.landing };
+}
+/// One substep of free flight: turn, bank, airspeed, climb, the floor
+/// under it (trees, buildings, water) and the ceiling.
+pub fn glide(s: *const Sim, c: *Craft, i: Input, w: Wings, hang: f64, sling: bool) void {
     const duration = dt;
     const m = &park.world.get().map;
+    const site = ground(s, c.x, c.z);
+    const air = c.y > site.y + hang + 0.4;
+    if (air) c.yaw = park.map.wrapPi(c.yaw - w.turn * i.side * duration);
+    const bank = if (air) i.side * w.bank else 0;
+    c.bank += (bank - c.bank) * 4 * duration;
+    const speed = if (!air) 0 else if (i.forward < 0) w.idle + (w.idle - w.slow) * i.forward else w.idle + (w.fast - w.idle) * i.forward;
+    const dx = speed * @sin(c.yaw) - c.vx;
+    const dz = speed * @cos(c.yaw) - c.vz;
+    const adjust = @min(1, (if (air) w.accel else w.ground_accel) * duration / @max(0.001, std.math.hypot(dx, dz)));
+    c.vx += dx * adjust;
+    c.vz += dz * adjust;
+    c.climb = toward(c.climb, i.lift * if (i.lift > 0) w.rise else w.sink, w.climb_accel * duration);
+    const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
+    const x = std.math.clamp(c.x + duration * c.vx, -w.margin, edge + w.margin);
+    const z = std.math.clamp(c.z + duration * c.vz, -w.margin, edge + w.margin);
+    var next = ground(s, x, z);
+    if ((next.obstacle or sling) and next.y + hang > c.y + 0.6 and next.y > site.y + 1) {
+        next = site;
+        c.vx = 0;
+        c.vz = 0;
+    } else {
+        c.vx = (x - c.x) / duration;
+        c.vz = (z - c.z) / duration;
+        c.x = x;
+        c.z = z;
+    }
+    const y = c.y + c.climb * duration;
+    const floor = next.y + hang;
+    const ceiling = m.water_level + 140;
+    c.y = std.math.clamp(y, floor, ceiling);
+    if (y <= floor) c.climb = @max(0, c.climb);
+    if (y >= ceiling) c.climb = @min(0, c.climb);
+}
+pub fn fly(s: *Sim, e: *Entity, i: Input) void {
     const p = &s.owner;
     if (p.rotor_wait != 0) {
         p.rotor_wait -= 1;
@@ -189,38 +260,16 @@ pub fn fly(s: *Sim, e: *Entity, i: Input) void {
     }
     const sling = if (s.ops.find(p.vehicle.?)) |a| a.duty.phase == .delivering else false;
     const hang: f64 = if (sling) 8.5 else 0;
-    const site = ground(s, e.x, e.z);
-    const air = e.y > site.y + hang + 0.4;
-    if (air) p.driver_yaw = park.map.wrapPi(p.driver_yaw - 1.5 * i.side * duration);
-    const bank = if (air) i.side * 0.25 else 0;
-    p.steering += (bank - p.steering) * 4 * duration;
-    const speed = if (!air) 0 else i.forward * if (i.forward < 0) @as(f64, 12.8) else 32;
-    const dx = speed * @sin(p.driver_yaw) - e.vx;
-    const dz = speed * @cos(p.driver_yaw) - e.vz;
-    const adjust = @min(1, (if (air) @as(f64, 10.5) else 42) * duration / @max(0.001, std.math.hypot(dx, dz)));
-    e.vx += dx * adjust;
-    e.vz += dz * adjust;
-    p.climb = toward(p.climb, i.lift * 7, 16 * duration);
-    const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
-    const x = std.math.clamp(e.x + duration * e.vx, -120, edge + 120);
-    const z = std.math.clamp(e.z + duration * e.vz, -120, edge + 120);
-    var next = ground(s, x, z);
-    if ((next.obstacle or sling) and next.y + hang > e.y + 0.6 and next.y > site.y + 1) {
-        next = site;
-        e.vx = 0;
-        e.vz = 0;
-    } else {
-        e.vx = (x - e.x) / duration;
-        e.vz = (z - e.z) / duration;
-        e.x = x;
-        e.z = z;
-    }
-    const y = e.y + p.climb * duration;
-    const floor = next.y + hang;
-    const ceiling = m.water_level + 140;
-    e.y = std.math.clamp(y, floor, ceiling);
-    if (y <= floor) p.climb = @max(0, p.climb);
-    if (y >= ceiling) p.climb = @min(0, p.climb);
+    var c = Craft{ .x = e.x, .y = e.y, .z = e.z, .vx = e.vx, .vz = e.vz, .yaw = p.driver_yaw, .bank = p.steering, .climb = p.climb };
+    glide(s, &c, i, .{}, hang, sling);
+    e.x = c.x;
+    e.y = c.y;
+    e.z = c.z;
+    e.vx = c.vx;
+    e.vz = c.vz;
+    p.driver_yaw = c.yaw;
+    p.steering = c.bank;
+    p.climb = c.climb;
     p.velocity = std.math.hypot(e.vx, e.vz);
 }
 
