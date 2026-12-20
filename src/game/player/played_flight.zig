@@ -143,7 +143,10 @@ pub fn step(s: *Simulation, h: Handle, i: Input) f64 {
     // its rates (0.9 and 5.1 radians a second, `wild_wings.airborne`).
     a.elapsed += @import("../../integration/clock.zig").TICK;
     if (a.elapsed > 5e4) a.elapsed -= 2 * std.math.pi * 10.0 / 3.0 * 1000;
-    a.span = a.elapsed + @max(0.01, (c.y - floor.y) * flare);
+    // The drawn wings fold as the span runs out. Over water or anywhere
+    // else it cannot land, keep them spread however low it flies.
+    const least: f64 = if (standing) 0.01 else 1.5;
+    a.span = a.elapsed + @max(least, (c.y - floor.y) * flare);
     return park.map.wrapPi(c.yaw - old);
 }
 

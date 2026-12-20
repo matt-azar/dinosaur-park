@@ -16,6 +16,7 @@ item-178 claims `tools/environment/vulture.py`. This item only removed its old p
 - `src/presentation/wild_wings.zig`: `Flight.open` (0 folded, 1 spread) eases over 1.1 s on takeoff and over the last 3 m of a landing. The bill, feet and wing tips are kept off the ground on takeoff, landing and banks.
 - `src/presentation/models.zig`, `wild_pose.zig`, `wild_skin.zig`: AI and played flyers are drawn with the one rigged model, with their hide tint. The flight mesh is removed from `data/targets.py`, `data/targets.dpt`, `data/wildlife.dpz` and `assets/standalone/embedded.json`. The vulture is unchanged.
 - Review fixes (second commit): the `fly` clip's halfway key is now a true half turn for every bone (it held the full pose for all but the fingers). The hind legs trail early (`trail = smooth(0, 0.5, open)` in `Rig.fly`) so they never hang below the half-risen hips. A played animal's climb pitch and bank fade with `open`, and a landing ends level. The clearance tests now include the legs from half open.
+- Follow-up (from the screen recording): a played flyer over water or other ground it cannot land on keeps its wings spread however low it flies (`played_flight.step`: span at least 1.5 s there). Before, it folded them in the air.
 - `src/presentation/mission.zig`: the third-person camera frames a flying animal by twice its body length, since the spread wings are about twice as long as the body.
 - `data/rules.zig` rebuilt (`python3 -B data/export.py`): pterosaur hip 1.814 to 1.922 m.
 
@@ -41,6 +42,8 @@ item-178 claims `tools/environment/vulture.py`. This item only removed its old p
 
 ## Left
 
+- Seen in the recording, not investigated: holding Descend low over trees, where it cannot land, the played flyer seems to stop moving forward and hang in place.
+- Recordings: project files `agent-shots/2026-12-20-one-pterosaur/quetzalcoatlus_walk_fly.mp4` and `quetzalcoatlus_take2.mp4` (Godot movie mode `--write-movie` with real key presses through libXtst on the xvfb display).
 - `tools/environment/model.py`, `generate.py` and `prompts.json` still name the old `quetzalcoatlus_flight` generation. That folder is claimed by item-178, so they were left. Remove them once it is free.
 - Not flown by hand on a GPU.
 - `assets/models/pterosaur.hits` is an old Godot file and was not rebuilt.
