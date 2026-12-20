@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><body style="margin:0">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { build, SPECS } from '/trees.js';
+const q=new URLSearchParams(location.search); const W=+q.get('w')||1600,H=+q.get('h')||800;
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(W,H);document.body.appendChild(r.domElement);
+r.outputColorSpace=THREE.SRGBColorSpace; r.shadowMap.enabled=true;
+const s=new THREE.Scene();s.background=new THREE.Color(0xa9cbd6); s.fog=new THREE.Fog(0xb8d0d4,80,400);
+s.add(new THREE.HemisphereLight(0xd8e8ee,0x6a6a48,1.6));
+const sun=new THREE.DirectionalLight(0xffe7c4,3.0);sun.position.set(25,40,30);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-40,right:40,top:40,bottom:-40,far:150});s.add(sun);
+const g=new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshLambertMaterial({color:0x5f7d3c}));g.rotation.x=-Math.PI/2;g.receiveShadow=true;s.add(g);
+const names=(q.get('t')||'fig,podocarp,smallleaf,treefern').split(',');
+const info=[];let x=0;const placed=[];
+for(const n of names){const t=build(SPECS[n]);s.add(t);t.updateMatrixWorld(true);
+ t.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+ const b=new THREE.Box3().setFromObject(t);const sz=b.getSize(new THREE.Vector3());
+ t.position.x=x-b.min.x; x+=sz.x+2; placed.push(t);
+ info.push(`${n}: ${t.triangleCount} tris (branches ${t.branchesMesh.geometry.index.count/3}, leaves ${t.leavesMesh.geometry.index.count/3}), ${sz.y.toFixed(1)} m tall, ${sz.x.toFixed(1)} m wide`);}
+const cx=x/2; sun.target.position.set(cx,0,0); s.add(sun.target); sun.position.set(cx+25,40,30);
+const cam=new THREE.PerspectiveCamera(+q.get('fov')||40,W/H,0.1,1000);
+const view=q.get('view')||'row';
+if(view==='row'){cam.position.set(cx,6,x*0.95+10);cam.lookAt(cx,5,0);}
+else if(view==='above'){cam.position.set(cx,40,45);cam.lookAt(cx,2,0);}
+else { const t=placed[+q.get('i')||0]; const b=new THREE.Box3().setFromObject(t); const c=b.getCenter(new THREE.Vector3());
+  cam.position.set(c.x+4,1.65,c.z+7); cam.lookAt(c.x,4.2,c.z); }
+await new Promise(r=>setTimeout(r,2500));
+r.render(s,cam);window.INFO=info;window.DONE=true;
+</script></body></html>

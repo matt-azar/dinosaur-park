@@ -1,0 +1,19 @@
+{
+  "title": "Generated 3D trees",
+  "goal": "Replace the ordinary trees' flat layered crowns with generated 3D trees (branches plus painted leaf-cluster cards) that look good on foot and from the strategy camera, with detail levels and far impostors, within the frame targets",
+  "accept": "In-game before/after shots on foot and overhead approved by Matt; triangles and frame time measured on High and Low; no gray crowns overhead",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [
+    "fal"
+  ],
+  "handoff": "docs/handoffs/generated-trees.md",
+  "suits": "Claude",
+  "mode": "manual",
+  "owner": "Claude@cloud-trees",
+  "paths": [
+    "tools/trees/",
+    "docs/handoffs/generated-trees.md"
+  ],
+  "risk": "graphics"
+}
