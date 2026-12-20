@@ -9,13 +9,14 @@ Claude@cloud-fps (item-196), December 20, 2026. Matt's log from `mjapc` (Intel U
 - `5196765b` **`--gpucost [quit]`** (`godot/scripts/gpu_cost.gd`, hooked in `host.gd` `_process`): once a park is open and has settled 6 s, holds the view, turns vsync and the frame cap off, and times Godot's GPU timer with everything drawn, then with one part taken away at a time (sun shadows, ground, grass, water, solid models, cut-out models, far trees, sky, overlays), half 3D resolution, no 3D at all, and everything again (drift). Lines start with `[gpucost]`. `--gpucost_frames N` shortens it for software rendering. Run with `tools/godot.sh --showcase --size 1474x1030 --fixed-size --quality low -- --gpucost quit`.
 - `098a4691` **Far trees read one baked view a pixel below High** (`zig_tree_far.gdshader` uniform `views`, set from the surface detail level in `host.gd` `_draw_far_trees`): the four-view blend of item-183 read 8 textures a pixel. Below High each pixel reads one of the same four views, picked by its weight against an interleaved gradient dither. High and Ultra keep the blend. Pictures at Medium differ by about 2/255 on average; crowns are slightly grainier up close.
 - Review fixes (independent read of 098a4691): the one-view path takes its texture gradients from the nearest view, the same across a pixel quad (neighbors on different view planes made them jump, blurring crowns and thickening their cover), and picks x and y from two independent dithers so each view's share is its bilinear weight. Mean difference to the four-view picture at Medium is now 1.7/255. Crops in project files `agent-shots/2026-12-20-far-trees-one-view/`.
+- `7af1cf64` The steady gradients read sharper mips and cost about 3 ms back on mjapc Low (31.6 ms), so the one-view path reads one mip coarser (30.5 ms, 2.0/255 from the four-view picture).
 - `098a4691` **Frame report**: `diagnostics.gd` caps a frame's render CPU and GPU time at the frame's own length, so a timer glitch right after loading no longer reads "CPU-bound (render 3678 ms)".
 
 ## Measured (mjapc, Showcase map view, 1474x1030, GPU ms a frame)
 
 | | before (5196765b) | after (098a4691) |
 |---|---|---|
-| Low | 36.7 (27 fps) | 28.4 (35 fps) |
+| Low | 36.7 (27 fps) | 28.4 (35 fps); 7af1cf64: 30.5 (33 fps) |
 | Medium | 51.5 (19 fps) | 42.3 (24 fps) |
 | High | 79.2 (13 fps) | not rerun (unchanged path) |
 
@@ -25,6 +26,10 @@ Parts after the change, Low / Medium: ground 9.4 / 12.0, far trees 4.6 / 6.0, so
 
 - One view a pixel follows the Surface detail option (below High), not a new option.
 - The probe holds the view where the player left it: compare runs only from the same start (the Showcase opens at the same camera).
+
+## Noise
+
+mjapc runs drift by up to 6 ms when the laptop heats up after back-to-back runs (the `all_again` line). Trust a run only when the drift is under about 1 ms, and rest the laptop between runs.
 
 ## Tests
 

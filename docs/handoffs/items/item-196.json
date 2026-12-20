@@ -14,5 +14,10 @@
     "godot/scripts/gpu_cost.gd",
     "docs/handoffs/mjapc-frame-rate.md"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "review": {
+    "by": "Claude subagent (independent read)",
+    "summary": "Found jumping texture gradients and correlated picks in the one-view path; both fixed in 7f77c6a4, mip cost tuned in 7af1cf64",
+    "revision": "098a46915de1e0dd0dc2f9cb03278cc8bad15da6"
+  }
 }
