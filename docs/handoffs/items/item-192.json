@@ -1,0 +1,14 @@
+{
+  "title": "F uses, E drives every vehicle",
+  "goal": "Restore Matt's F (use) and E (drive) split in parks: every vehicle, bus and helicopter included, is taken with E and shows E beside it",
+  "accept": "Beside every vehicle kind the prompt shows F talk and E drive, and E takes the controls",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/key-split.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-keysplit",
+  "paths": [
+    "docs/handoffs/key-split.md"
+  ]
+}
