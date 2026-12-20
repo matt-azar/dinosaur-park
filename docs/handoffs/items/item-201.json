@@ -1,0 +1,17 @@
+{
+  "title": "Storm Shelter interior",
+  "goal": "The Storm Shelter has a walk-in room the owner can enter, and sheltering guests wait inside it",
+  "accept": "Enter a shelter in the Godot frontend, see a furnished room, leave by the door; guests sent to a shelter in a storm show inside it",
+  "rank": 30,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/shelter-interior.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-shelter",
+  "paths": [
+    "data/rooms.dpz",
+    "assets/standalone/rooms/room_shelter.glb",
+    "tools/environment/shelter_room.py"
+  ],
+  "risk": "simulation"
+}
