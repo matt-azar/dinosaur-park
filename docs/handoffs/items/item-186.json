@@ -11,5 +11,10 @@
   "paths": [
     "docs/handoffs/map-edits-local.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "Independent review",
+  "checkpoint": {
+    "revision": "dad9f65b8a2abf0abf9427ec6156a69eabecd225",
+    "checks": "zig build test 1300/1301 (ui_diff_test only, pre-existing); engine scenarios economy..island and park PASS; new random-edit test identical checkpoints"
+  }
 }
