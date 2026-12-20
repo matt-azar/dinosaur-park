@@ -1,0 +1,25 @@
+{
+  "title": "Draw the sun's shadow in one pass",
+  "goal": "Sample our own sun shadow map in the game's shaders so Compatibility stops running every shadowed surface's fragment twice on Medium and up",
+  "accept": "Draw calls in the visible pass halve with shadows on; matched before/after pictures at the parity views show the same look; quick tier passes",
+  "rank": 30,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/sun-shadow.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-sunshadow",
+  "paths": [
+    "godot/scripts/sun_shadow.gd",
+    "godot/scripts/shader_warm.gd",
+    "godot/shaders/common.gdshaderinc",
+    "godot/shaders/sun.gdshaderinc",
+    "godot/shaders/zig_model.gdshaderinc",
+    "godot/shaders/zig_model.gdshader",
+    "godot/shaders/zig_model_cutout.gdshader",
+    "godot/shaders/zig_water.gdshader",
+    "godot/shaders/zig_glass.gdshader",
+    "godot/shaders/zig_world_overlay.gdshader",
+    "godot/shaders/zig_tree_far.gdshader"
+  ],
+  "risk": "graphics"
+}
