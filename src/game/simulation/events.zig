@@ -151,6 +151,23 @@ pub const Stream = struct {
     head: usize = 0,
     len: usize = 0,
     dropped: u64 = 0,
+    /// The kind of the latest refused commands, for the console. Not saved
+    /// and never read by the simulation.
+    refusals: [8]Refusal = @splat(.{}),
+    refusal_next: u8 = 0,
+
+    pub const Refusal = struct { id: u64 = 0, action: []const u8 = "", sub: []const u8 = "" };
+
+    pub fn refuse(self: *Stream, note: Refusal) void {
+        self.refusals[self.refusal_next % self.refusals.len] = note;
+        self.refusal_next +%= 1;
+    }
+
+    pub fn refusal(self: *const Stream, id: u64) ?Refusal {
+        if (id == 0) return null;
+        for (self.refusals) |r| if (r.id == id) return r;
+        return null;
+    }
 
     /// Preserve emission order, including multiple events at the same tick.
     /// When the host falls behind, keep the latest events and count losses.

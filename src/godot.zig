@@ -85,6 +85,9 @@ var starter_buf: [1024]u8 = undefined;
 
 var fps_sample_ns: i128 = 0;
 var fps_frames: u32 = 0;
+/// The latest frame's Zig split for the console (godot/scripts/diagnostics.gd):
+/// input, simulation, drawing, static mesh rebuild, ticks stepped, autosave.
+var diag: struct { input_ns: u64 = 0, sim_ns: u64 = 0, draw_ns: u64 = 0, rebuild_ns: u64 = 0, ticks: u64 = 0 } = .{};
 var last_group_count: usize = 0;
 var last_cache_count: usize = 0;
 
@@ -203,6 +206,10 @@ fn boot(text: []const u8) !void {
     };
     sdl.window = .{ .width = @intCast(scene.width), .height = @intCast(scene.height) };
     scene.ui.at_title = true;
+    // The park's notices, refused commands, rebuilds and the herd on
+    // stderr; the frame figures come from godot/scripts/diagnostics.gd.
+    // PARK_CONSOLE=0 turns both off.
+    scene.console.enabled = if (std.c.getenv("PARK_CONSOLE")) |v| !std.mem.eql(u8, std.mem.span(v), "0") else true;
     if (c.showcase.len > 0) scene.lobby.showcase = try copyBuf(&showcase_buf, c.showcase);
     if (c.starter.len > 0) scene.lobby.starter = try copyBuf(&starter_buf, c.starter);
     scene.ui.settings = @import("ui/management/preferences.zig").Preferences.load(io_, profile) catch .{};
@@ -298,7 +305,10 @@ fn step(seconds: f64) !void {
         return;
     }
 
+    diag = .{};
+    const t_input = clockNs();
     const keep_going = try scene.events(&sdl.window, dt);
+    diag.input_ns = clockNs() -| t_input;
     if (!keep_going or close_requested) {
         if (keep_going and close_requested) scene.returning = false;
         if (scene.active and !scene.ui.at_title) {
@@ -333,7 +343,11 @@ fn step(seconds: f64) !void {
         return;
     }
 
+    const tick_before = scene.world.time.tick;
+    const t_sim = clockNs();
     if (try scene.advance(dt, elapsed, .interactive, 0)) resetFps();
+    diag.sim_ns = clockNs() -| t_sim;
+    diag.ticks = scene.world.time.tick -| tick_before;
     const now = std.Io.Clock.awake.now(io()).toNanoseconds();
     if (fps_sample_ns == 0) fps_sample_ns = now;
     if (now - fps_sample_ns >= 500_000_000) {
@@ -345,7 +359,16 @@ fn step(seconds: f64) !void {
     }
     fps_frames += 1;
     syncPolicyAndMeta();
+    scene.console.rebuild_ns = 0;
+    const t_draw = clockNs();
     try scene.draw(true);
+    diag.draw_ns = clockNs() -| t_draw;
+    diag.rebuild_ns = scene.console.rebuild_ns;
+    scene.console.periodic(scene.world, clockNs());
+}
+
+fn clockNs() u64 {
+    return @intCast(@max(0, std.Io.Clock.awake.now(io()).toNanoseconds()));
 }
 
 fn deinitModels(lib: *models.Library) void {
@@ -650,6 +673,9 @@ fn matchesAction(action: @import("ui/hud/hud.zig").Action, tag: []const u8) bool
     return false;
 }
 
+fn msOf(ns: u64) f64 {
+    return @as(f64, @floatFromInt(ns)) * 1e-6;
+}
 fn floats(n: usize) gd.PackedFloat32Array {
     var out = gd.PackedFloat32Array.init();
     out.resize(n);
@@ -1501,6 +1527,34 @@ const ParkHost = struct {
         @memcpy(f[0..raw.len], raw);
         return out;
     }
+    /// The latest frame for the console: input, simulation, drawing and
+    /// static rebuild ms, ticks stepped, tick, speed (0 when paused), at the
+    /// title, guests, dinosaurs.
+    pub fn frameReport(_: *ParkHost) gd.PackedFloat64Array {
+        var out = gd.PackedFloat64Array.init();
+        out.resize(10);
+        const f = out.itemsMut();
+        const title_open = !booted or scene.ui.at_title or !scene.active;
+        f[0..5].* = .{ msOf(diag.input_ns), msOf(diag.sim_ns), msOf(diag.draw_ns), msOf(diag.rebuild_ns), @floatFromInt(diag.ticks) };
+        f[5..10].* = @splat(0);
+        f[7] = @floatFromInt(@intFromBool(title_open));
+        if (title_open) return out;
+        const w = scene.world;
+        f[5] = @floatFromInt(w.time.tick);
+        f[6] = if (w.time.paused) 0 else @floatFromInt(w.time.speed);
+        f[8] = @floatFromInt(w.visitors.kernel.table.used);
+        if (w.population) |*p| f[9] = @floatFromInt(p.registry.count(.dinosaur));
+        return out;
+    }
+    /// "<preset> <view>" for the console, such as "Medium foot".
+    pub fn frameLabel(_: *ParkHost) gd.PackedByteArray {
+        if (!booted) return bytesOf("");
+        const st = &scene.ui.settings;
+        const preset = if (st.custom) "Custom" else @import("ui/management/preferences.zig").presets[st.quality];
+        var buf: [64]u8 = undefined;
+        const view = if (scene.ui.at_title or !scene.active) "title" else @tagName(scene.world.owner.mode);
+        return bytesOf(std.fmt.bufPrint(&buf, "{s} {s}", .{ preset, view }) catch preset);
+    }
     /// Draw calls and triangles the scene counted this frame.
     pub fn stats(_: *ParkHost) gd.PackedInt32Array {
         var out = ints(4);
@@ -1658,6 +1712,8 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "instance_data", instanceData);
         gd.registerMethod(ParkHost, n, "bones", bones);
         gd.registerMethod(ParkHost, n, "stats", stats);
+        gd.registerMethod(ParkHost, n, "frame_report", frameReport);
+        gd.registerMethod(ParkHost, n, "frame_label", frameLabel);
         gd.registerMethod(ParkHost, n, "inputdiff_begin", inputdiffBegin);
         gd.registerMethod(ParkHost, n, "inputdiff_prepare", inputdiffPrepare);
         gd.registerMethod(ParkHost, n, "inputdiff_finish", inputdiffFinish);

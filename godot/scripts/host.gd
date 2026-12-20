@@ -18,6 +18,7 @@ extends Node3D
 
 const Checks = preload("res://scripts/host_checks.gd")
 const Tex = preload("res://scripts/tex.gd")
+const DiagLib = preload("res://scripts/diagnostics.gd")
 
 const KEY_MAP := {
 	KEY_ESCAPE: 0x1b, KEY_TAB: 0x09, KEY_BACKSPACE: 0x08, KEY_ENTER: 0x0d, KEY_KP_ENTER: 0x40000058,
@@ -66,6 +67,7 @@ const BenchmarkLib = preload("res://scripts/benchmark.gd")
 const OMNI_LIGHT_SLOTS := 7
 
 var host: Object
+var diag = null # scripts/diagnostics.gd: the console's frame figures
 var shader_warm = ShaderWarmLib.new()
 var route_bench = null
 var was_at_title := true
@@ -249,6 +251,7 @@ func _ready() -> void:
 	if host.boot(config.to_utf8_buffer()) != 0:
 		_quit("The park did not open: " + host.error_text().get_string_from_utf8())
 		return
+	diag = DiagLib.new(host, _viewport())
 	model_shader = load("res://shaders/zig_model.gdshader")
 	cutout_shader = load("res://shaders/zig_model_cutout.gdshader")
 	glass_shader = load("res://shaders/zig_glass.gdshader")
@@ -478,7 +481,11 @@ func _resized() -> void:
 func _process(delta: float) -> void:
 	if host == null or args.has("shots") or args.has("inputdiff") or args.has("session_check") or args.has("flow_check") or args.has("m3_check") or args.has("rendercount"):
 		return
+	if diag != null:
+		diag.frame_start(_viewport())
 	_step(delta)
+	if diag != null:
+		diag.process_end()
 	if route_bench != null:
 		route_bench.step()
 		return
@@ -509,7 +516,10 @@ func _process(delta: float) -> void:
 
 
 func _step(delta: float) -> void:
-	if host.frame(delta) != 0:
+	var failed: bool = host.frame(delta) != 0
+	if diag != null:
+		diag.zig_done()
+	if failed:
 		_quit("The game stopped: " + host.error_text().get_string_from_utf8())
 		host = null
 		return
@@ -521,20 +531,27 @@ func _step(delta: float) -> void:
 	_pump_audio()
 	_poll_host_requests()
 	_sync_mouse_mode()
+	_lap("audio and requests")
 
 
 func _render_current(delta: float = 0.0) -> void:
 	_take_textures()
 	_take_atlas()
+	_lap("texture uploads")
 	var c: PackedFloat32Array = host.camera()
 	_place_camera(c)
 	_take_terrain()
+	_lap("terrain uploads")
 	_light(c, delta)
 	_update_lights()
+	_lap("lights")
 	_update_terrain(c)
+	_lap("terrain chunks")
 	_draw_models(c)
+	_lap("models")
 	_draw_far_trees(c)
 	_draw_overlays()
+	_lap("far trees and overlays")
 	var at_title := c.size() > 60 and c[60] > 0.5
 	if at_title:
 		if not was_at_title:
@@ -546,6 +563,12 @@ func _render_current(delta: float = 0.0) -> void:
 			was_at_title = false
 		if not args.has("shots") and not args.has("inputdiff") and not args.has("session_check"):
 			shader_warm.step(self)
+	_lap("shader warm-up")
+
+
+func _lap(part: String) -> void:
+	if diag != null:
+		diag.lap(part)
 
 
 func _report_benchmark() -> void:

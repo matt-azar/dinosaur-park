@@ -706,6 +706,7 @@ pub const Scene = struct {
     }
 
     pub fn load(self: *Scene) !void {
+        const load_start = sdl.SDL_GetTicksNS();
         self.storm = .{};
         self.flock_time = @as(f64, @floatFromInt(self.world.time.tick)) / 15;
         const m = &park.world.get().map;
@@ -744,9 +745,10 @@ pub const Scene = struct {
         try self.renderer.uploadMap(m);
         self.ui.map.cells = @intCast(m.n);
         self.graph_version = self.world.input.graph_version;
-        std.debug.print("PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}\n", .{
+        var line: [256]u8 = undefined;
+        self.console.parkBuilt(std.fmt.bufPrint(&line, "PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}", .{
             c.cells, c.water, c.paths, c.roads, c.tracks, c.bridges, c.fences, c.gates, self.world.scenery.rows.len, land.vertices.items.len / 3,
-        });
+        }) catch "PARK", sdl.SDL_GetTicksNS() -| load_start);
     }
 
     fn brushSelection(self: *Scene) Selection {
@@ -842,7 +844,7 @@ pub const Scene = struct {
                 }
             }
             if (event.kind == .rejected) {
-                std.debug.print("Command {d} at tick {d} failed with {s}\n", .{ event.id, event.tick, event.detail });
+                self.console.refused(self.world, event);
             } else if (event.kind == .hatch_failed or (event.kind == .park_closed and event.detail.len != 0)) {
                 std.debug.print("{s} at tick {d} due to {s}\n", .{ @tagName(event.kind), event.tick, event.detail });
                 if (self.tools) |*tools| tools.due = null;

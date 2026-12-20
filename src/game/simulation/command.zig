@@ -97,6 +97,7 @@ pub fn load(s: *Simulation, bytes: []const u8) !void {
 
 pub fn execute(s: *Simulation, record: Queue.Record) anyerror!void {
     apply(s, record) catch |err| {
+        s.events.refuse(describe(record.id, record.action));
         s.events.emit(.{
             .tick = s.time.tick,
             .kind = .rejected,
@@ -105,6 +106,23 @@ pub fn execute(s: *Simulation, record: Queue.Record) anyerror!void {
             .detail = @errorName(err),
         });
         return err;
+    };
+}
+
+/// The command's kind and, for a nested request, its own kind
+/// ("animal" "interact"), for the console's refused lines.
+fn describe(id: u64, action: Action) @import("events.zig").Stream.Refusal {
+    return switch (action) {
+        inline else => |payload, tag| .{ .id = id, .action = @tagName(tag), .sub = innerTag(payload) },
+    };
+}
+
+fn innerTag(payload: anytype) []const u8 {
+    const P = @TypeOf(payload);
+    return switch (@typeInfo(P)) {
+        .@"union" => |u| if (u.tag_type != null) @tagName(std.meta.activeTag(payload)) else "",
+        .@"enum" => |e| if (e.is_exhaustive) @tagName(payload) else "",
+        else => "",
     };
 }
 

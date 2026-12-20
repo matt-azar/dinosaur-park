@@ -90,12 +90,20 @@ test "submission errors spend no IDs and failed actions have a result and no edi
         .{ .tool = .raise, .x = 129, .z = 7 },
     } }));
     try t.expectEqual(1, s.input.graph_version);
-    try t.expectEqual(event.Kind.rejected, s.events.pop().?.kind);
+    const refused = s.events.pop().?;
+    try t.expectEqual(event.Kind.rejected, refused.kind);
+    // The console names the refused command (src/presentation/dev_console.zig).
+    try t.expectEqualStrings("edit", s.events.refusal(refused.id).?.action);
     try s.submit(.{ .marker = 37 });
     try t.expectEqual(2, s.events.pop().?.id);
     try t.expectEqual(37, s.events.pop().?.value);
     try t.expect(s.events.pop() == null);
     try t.expectEqual(3, s.commands.next_id);
+    // A nested request is named with its own kind.
+    try t.expectError(error.PlayableAnimalRequired, s.submit(.{ .animal = .interact }));
+    const note = s.events.refusal(s.events.pop().?.id).?;
+    try t.expectEqualStrings("animal", note.action);
+    try t.expectEqualStrings("interact", note.sub);
 }
 
 test "a slow or absent observer cannot affect scheduling or a checkpoint" {
