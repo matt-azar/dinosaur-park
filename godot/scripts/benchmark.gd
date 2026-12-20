@@ -169,7 +169,10 @@ func step() -> void:
 	var shot_idx := mini(int(_t / shot_s), SHOTS.size() - 1)
 	var draws := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	var tris := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
-	_frames.append([_pass, shot_idx, ms, draws, tris])
+	var rid: RID = host_node._viewport().get_viewport_rid()
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	var cpu := RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu()
+	_frames.append([_pass, shot_idx, ms, draws, tris, gpu, cpu])
 	_t += ms / 1000.0
 	if _t >= shot_s * SHOTS.size():
 		_next_pass()
@@ -179,12 +182,16 @@ func step() -> void:
 
 func _stats(rows: Array) -> Dictionary:
 	if rows.is_empty():
-		return {"frames": 0, "mean": 0.0, "fps": 0.0, "low1": 0.0, "p99": 0.0, "max": 0.0, "draws": 0, "tris": 0}
+		return {"frames": 0, "mean": 0.0, "fps": 0.0, "low1": 0.0, "p99": 0.0, "max": 0.0, "draws": 0, "tris": 0, "gpu": 0.0, "cpu": 0.0}
 	var vals: Array[float] = []
 	var sum := 0.0
 	var draws := 0.0
 	var tris := 0.0
+	var gpu := 0.0
+	var cpu := 0.0
 	for r: Array in rows:
+		gpu += float(r[5])
+		cpu += float(r[6])
 		var m := float(r[2])
 		vals.append(m)
 		sum += m
@@ -208,13 +215,15 @@ func _stats(rows: Array) -> Dictionary:
 		"max": vals[n - 1],
 		"draws": roundi(draws / float(n)),
 		"tris": roundi(tris / float(n) / 1000.0),
+		"gpu": gpu / float(n),
+		"cpu": cpu / float(n),
 	}
 
 
 func _line(label: String, rows: Array) -> String:
 	var s := _stats(rows)
-	return "  %-10s %6.1f fps  1%%low %5.1f  mean %5.1f ms  p99 %5.1f  max %6.1f  draws %4d  tris %4dk  (%d frames)\n" % [
-		label, s.fps, s.low1, s.mean, s.p99, s.max, s.draws, s.tris, s.frames]
+	return "  %-10s %6.1f fps  1%%low %5.1f  mean %5.1f ms  p99 %5.1f  max %6.1f  draw CPU %5.2f GPU %5.2f ms  draws %4d  tris %4dk  (%d frames)\n" % [
+		label, s.fps, s.low1, s.mean, s.p99, s.max, s.cpu, s.gpu, s.draws, s.tris, s.frames]
 
 
 func _finish() -> void:
