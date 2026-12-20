@@ -8,6 +8,7 @@ const Simulation = @import("../game/simulation/simulation.zig").Simulation;
 const bounds = @import("rendering/bounds.zig");
 const dino = @import("animation/dino_rig.zig");
 const player = @import("animation/owner_rig.zig");
+const crowd_gait = @import("animation/crowd_gait.zig");
 const Owner = @import("../game/player/owner.zig").State;
 const people = @import("people.zig");
 const places = @import("places.zig");
@@ -47,6 +48,10 @@ fn hideTint(form: Text, number: u32) data.Vec4 {
     var result: data.Vec4 = @splat(1);
     for (warmth, variants[number % variants.len], 0..) |t, v, i| result[i] = @sqrt(t * v);
     return result;
+}
+
+test {
+    _ = crowd_gait;
 }
 
 test "rigged people go to the nearest candidates" {
@@ -121,6 +126,7 @@ const Asset = struct {
     level_error_m: [draw.level_count]f32 = @splat(0),
     rig: ?*const dino.Rig = null,
     owner_rig: ?*const player.Rig = null,
+    crowd_body: ?*const crowd_gait.Body = null,
     person: people.Rig = .{},
 };
 
@@ -173,17 +179,15 @@ const Person = struct {
     distant: bool = false,
     /// Drawn with a skeleton this frame or last (`rigged_types`).
     rigged: bool = false,
-    skeleton: player.State = .{},
 };
 
 /// Crowd types with a rigged model (`people/rigged_<type>`, tools/people/crowd.py):
 /// every guest and staff type (item-195). Type 17, the old reserve owner's
 /// outfit, is worn by nobody since the owner has his own model.
-const owner_park = "assets/people/owner_park";
 const rigged_types = [_]u8{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 
-/// The nearest people of a rigged type use the owner's skeleton and clips, the
-/// rest keep the crowd's shader animation. Radius and count per preset:
+/// The nearest people of a rigged type are skinned with a human walk
+/// (`crowd_gait`), the rest keep the crowd's shader animation. Radius and count per preset:
 /// Low, Medium, High, Ultra.
 const rigged_radius = [_]f32{ 14, 20, 28, 36 };
 const rigged_cap = [_]usize{ 24, 48, 96, 128 };
@@ -572,17 +576,13 @@ pub const Library = struct {
             break :blk r;
         } else null;
         const rigged_person = is_person and std.mem.startsWith(u8, key, "people/rigged_");
-        // Rigged crowd people are the crowd's own meshes on the owner's
-        // skeleton fitted to them, with no clips (tools/people/crowd.py):
-        // they play the park owner's.
-        const owner_rig: ?*const player.Rig = if (rigged_person) blk: {
-            // Loaded first by `riggedModel` (a lookup here, not a nested load).
-            const park_owner = (self.cache.get(owner_park) orelse null) orelse return error.MissingOwnerRig;
-            const shared = park_owner.owner_rig orelse return error.MissingOwnerRig;
-            const r = try arena.create(player.Rig);
-            r.* = try player.Rig.fitted(shared, &model);
-            break :blk r;
-        } else if (std.mem.startsWith(u8, key, "assets/people/owner")) blk: {
+        const crowd_body: ?*const crowd_gait.Body = if (rigged_person) blk: {
+            // The crowd's own mesh bound as it stands (tools/people/crowd.py).
+            const b = try arena.create(crowd_gait.Body);
+            b.* = try crowd_gait.Body.init(model.bones);
+            break :blk b;
+        } else null;
+        const owner_rig = if (std.mem.startsWith(u8, key, "assets/people/owner")) blk: {
             const r = try arena.create(player.Rig);
             r.* = try player.Rig.init(&model);
             break :blk r;
@@ -600,7 +600,7 @@ pub const Library = struct {
         defer self.a.free(maps);
         for (maps, model.surfaces) |*mat, s| {
             if ((rig != null or owner_rig != null or is_person) and s.albedo == null) return error.MissingAlbedo;
-            if ((rig != null or (owner_rig != null and !rigged_person)) and (s.normal == null or s.orm == null)) return error.MissingDetail;
+            if ((rig != null or owner_rig != null) and (s.normal == null or s.orm == null)) return error.MissingDetail;
             mat.* = .{
                 .albedo = try self.sibling(key, s.albedo, if (bake) |*b| b else null),
                 .normal = try self.sibling(key, s.normal, null),
@@ -638,6 +638,7 @@ pub const Library = struct {
             .chassis = chassis,
             .rig = rig,
             .owner_rig = owner_rig,
+            .crowd_body = crowd_body,
             .person = if (is_person) people.Rig.init(&model) else .{},
         };
         if (bake == null and std.mem.startsWith(u8, key, "environment/")) {
@@ -664,10 +665,8 @@ pub const Library = struct {
         return asset;
     }
 
-    /// A rigged crowd model, after the owner's model whose rig and clips it
-    /// shares (`load`).
+    /// A crowd type's rigged model (tools/people/crowd.py).
     fn riggedModel(self: *Library, type_id: u8) !?*Asset {
-        _ = try self.get(owner_park);
         var name: [32]u8 = undefined;
         return self.get(try std.fmt.bufPrint(&name, "people/rigged_{d}", .{type_id}));
     }
@@ -938,7 +937,7 @@ pub const Library = struct {
         return true;
     }
 
-    /// Draw a person near the camera with the owner's skeleton when their type
+    /// Draw a person near the camera with a skeleton when their type
     /// has a rigged model. Standing gestures, sitting and lying down stay with
     /// the crowd's shader poses, as do passengers. Only the Godot host's
     /// shader paints a skinned person, so the SDL viewer and browser keep the crowd.
@@ -976,16 +975,12 @@ pub const Library = struct {
             p.rigged = false;
             return false;
         };
-        const rig = asset.owner_rig orelse return false;
-        // The owner's clips at the person's own pace, scaled to their height and legs,
-        // with the body facing the way the person faces.
-        const walker = Owner{ .mode = .foot, .speed = pace / (style.scale[1] * rig.lift), .input = .{ .ticks = 0, .forward = 1 } };
+        const body = asset.crowd_body orelse return false;
+        // A human walk on the crowd's own phase and stride, so the steps
+        // match the crowd's and the feet carry on through the switch.
         var palette: [data.max_bones]Mat = undefined;
-        const skin = palette[0..rig.bones.len];
-        // The whole body already faces `yaw` through the world matrix, so the
-        // rig must not add a head turn toward it when the person stands.
-        p.skeleton.heading = yaw;
-        _ = rig.sample(&p.skeleton, &walker, base, yaw, self.seconds + style.phase, .{}, null, skin);
+        const skin = palette[0..body.count];
+        body.pose(p.motion.phase, p.motion.stride, skin);
         self.rigged += 1;
         try self.batch.poseAs(.rigged_person, asset.group, .{
             .world = bounds.world(base, yaw, style.scale),

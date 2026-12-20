@@ -10,10 +10,11 @@ similar as possible before and after"). Only the skin is new.
 The owner's skeleton (assets/standalone/owner/owner_park.glb) is fitted to the crowd
 body: its bones keep their rotations and names, their lengths follow the crowd's own
 joints (hip, knee, shoulder and elbow heights from the crowd's limb data, the head to the
-top), so children get a child's legs. It is bound with the arms down as the crowd stands.
-The game plays the owner's clips on it (src/presentation/animation/owner_rig.zig, shared
-in models.zig `load`): the file carries no clips. Skin weights come from the owner's mesh
-posed the same way, kept to the limbs the crowd's own limb data names.
+top), so children get a child's legs. It is bound in the pose the crowd stands in (limbs along the crowd's), so
+with no movement the skin is the identity. The game walks it with normative human gait
+curves on the crowd's own phase and stride (src/presentation/animation/crowd_gait.zig):
+the file carries no clips. Skin weights come from the owner's mesh posed the same way,
+kept to the limbs the crowd's own limb data names.
 
 The crowd's limb data (src/viewer/shaders/model.vert posePerson): second UV x = limb
 (1, 3 = the person's left leg and arm at negative x, 2, 4 = right, 5 = head) plus a
