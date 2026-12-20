@@ -1,12 +1,15 @@
-// Billboarded far ordinary trees, ported from 0.3.1 (0ac406c5:shaders/tree.gdshader).
-// Atlas layout (assets/environment/forest_views.png & forest_normals.jpg):
-//   1024 x 4224, 8 azimuth columns x 33 rows (11 trees x 3 pitches: 0, 37.5, 75 deg).
-//   Row = tree_index * 3 + elevation.
-//   tree_index order (0ac406c5:tools/landscape/forest.py KEYS):
-//     0 conifer_a, 1 conifer_c, 2 conifer_b,
-//     3 cycad_a,   4 cycad_b,
-//     5 broadleaf_a, 6 broadleaf_c, 7 broadleaf_b,
-//     8 giant_a,   9 giant_c,   10 giant_b
+// Far ordinary trees as octahedral impostors (2026-12-20, item-183; replaces the
+// 8 x 3 view billboards ported from 0.3.1).
+// Atlas (assets/environment/forest_views.png albedo + cover, forest_normals.jpg
+// object-space normals), baked by tools/landscape/forest.py:
+//   each tree is a GRID x GRID block of views from the upper hemisphere, placed by
+//   the hemi-octahedral map; blocks sit COLS to a row in tree_index order
+//   (policy.tree_keys): 0 conifer_a, 1 conifer_c, 2 conifer_b, 3 cycad_a,
+//   4 cycad_b, 5 broadleaf_a, 6 broadleaf_c, 7 broadleaf_b, 8 giant_a, 9 giant_c,
+//   10 giant_b.
+// The quad faces the camera. Each fragment casts its view ray onto the plane of
+// the four nearest baked views and blends them, so the tree turns and tilts
+// smoothly from the ground to straight overhead.
 // far_tree_tex is RGBAF, width 1024 (512 trees per row, 2 texels per tree):
 //   texel 2*i   = (tree_index, variant_flags, sway_phase, height_m)
 //   texel 2*i+1 = (tint.r, tint.g, tint.b, alpha)
@@ -14,6 +17,8 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/common.gdshaderinc"
 
+const float GRID = 6.0;
+const float COLS = 4.0;
 uniform float tree_count = 11.0;
 uniform sampler2D views_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D normals_tex : filter_linear_mipmap, repeat_disable;
@@ -25,13 +30,32 @@ uniform vec3 ambient_bot = vec3(0.45, 0.40, 0.32);
 uniform float night_amt = 0.0;
 uniform float wind_time = 0.0;
 
-varying vec2 frame;
+varying vec3 center;
 varying vec3 axis_x;
 varying vec3 axis_z;
 varying vec3 wpos;
+varying float span;
 varying float stripped;
 varying float life;
 varying flat vec4 tree_tint;
+varying flat vec2 block;
+varying flat vec2 cell;
+varying flat vec2 blend;
+
+// Hemi-octahedral grid position (0..GRID-1) of a direction in the tree's frame.
+vec2 hemi_oct(vec3 d) {
+	d.y = max(d.y, 0.0);
+	d /= abs(d.x) + abs(d.y) + abs(d.z);
+	return (vec2(d.x + d.z, d.x - d.z) * 0.5 + 0.5) * (GRID - 1.0);
+}
+
+// Direction of the baked view at a grid point (forest.py frame_dir).
+vec3 frame_dir(vec2 g) {
+	vec2 o = g / (GRID - 1.0) * 2.0 - 1.0;
+	float ox = (o.x + o.y) * 0.5;
+	float oz = (o.x - o.y) * 0.5;
+	return normalize(vec3(ox, 1.0 - abs(ox) - abs(oz), oz));
+}
 
 void vertex() {
 	int tx = (INSTANCE_ID % 512) * 2;
@@ -42,45 +66,90 @@ void vertex() {
 	float sway_phase = meta.z;
 	float height_m = max(meta.w, 0.0);
 
-	vec3 center = MODEL_MATRIX[3].xyz;
+	center = MODEL_MATRIX[3].xyz;
 	vec2 browsed = tree_state(center.xz);
 	stripped = 1.0 - browsed.x;
 	life = browsed.y;
-	float span = max(length(MODEL_MATRIX[0].xyz), 0.001);
+	span = max(length(MODEL_MATRIX[0].xyz), 0.001);
 	axis_x = MODEL_MATRIX[0].xyz / span;
 	axis_z = MODEL_MATRIX[2].xyz / span;
 	vec3 to_eye = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : normalize(INV_VIEW_MATRIX[3].xyz - center);
 	vec3 right = cross(vec3(0.0, 1.0, 0.0), to_eye);
 	right = length(right) > 0.001 ? normalize(right) : normalize(INV_VIEW_MATRIX[0].xyz);
 	vec3 up = normalize(cross(to_eye, right));
-	float angle = atan(-dot(right, axis_z), dot(right, axis_x));
-	float column = mod(floor(angle * 8.0 / TAU + 0.5), 8.0);
-	float elevation = clamp(floor(degrees(asin(clamp(to_eye.y, -1.0, 1.0))) / 37.5 + 0.5), 0.0, 2.0);
-	frame = vec2(column, tree_index * 3.0 + elevation);
+	vec3 local_eye = vec3(dot(to_eye, axis_x), to_eye.y, dot(to_eye, axis_z));
+	vec2 g = hemi_oct(local_eye);
+	cell = clamp(floor(g), vec2(0.0), vec2(GRID - 2.0));
+	blend = clamp(g - cell, vec2(0.0), vec2(1.0));
+	block = vec2(mod(tree_index, COLS), floor(tree_index / COLS));
 	// Gentle crown sway scaled by upper half of the billboard and wind_strength.
 	float crown = clamp(VERTEX.y + 0.5, 0.0, 1.0);
 	float sway = sin(wind_time * 1.15 + sway_phase) * 0.015 * wind_strength * crown * crown * (height_m > 0.0 ? clamp(height_m / 12.0, 0.4, 1.6) : 1.0);
-	vec3 offset = right * (VERTEX.x + sway) + up * VERTEX.y;
+	// A little larger than the tree's box so the cast views are not clipped
+	// when the camera looks across the plane of a neighboring view.
+	vec3 offset = (right * (VERTEX.x + sway) + up * VERTEX.y) * 1.08;
 	wpos = center + offset * span;
 	VERTEX = vec3(dot(offset, axis_x), offset.y, dot(offset, axis_z));
 }
 
+// One baked view: where the view ray meets that view's plane, in atlas space.
+void sample_view(vec2 g, vec3 ro, vec3 rd, float w, inout vec4 color, inout vec3 normal, inout float total) {
+	vec3 d = frame_dir(g);
+	vec3 r = cross(vec3(0.0, 1.0, 0.0), d);
+	r = length(r) < 1.0e-4 ? vec3(1.0, 0.0, 0.0) : normalize(r);
+	vec3 u = cross(d, r);
+	float den = dot(rd, d);
+	float t = abs(den) > 1.0e-4 ? -dot(ro, d) / den : 0.0;
+	vec3 p = ro + rd * t;
+	vec2 uv = vec2(0.5 + dot(p, r) / span, 0.5 - dot(p, u) / span);
+	vec2 atlas_scale = 1.0 / vec2(COLS * GRID, ceil(tree_count / COLS) * GRID);
+	vec2 at = (block * GRID + g + clamp(uv, vec2(0.0), vec2(1.0))) * atlas_scale;
+	vec2 dx = dFdx(uv) * atlas_scale;
+	vec2 dy = dFdy(uv) * atlas_scale;
+	vec4 c = textureGrad(views_tex, at, dx, dy);
+	// Mipmaps average a crown's gaps into its leaves. Keep the cover as it shrinks.
+	vec2 size = vec2(textureSize(views_tex, 0));
+	float lod = max(0.0, 0.5 * log2(max(dot(dx * size, dx * size), dot(dy * size, dy * size))));
+	c.a = min(1.0, c.a * (1.0 + lod * 0.3));
+	vec3 n = textureGrad(normals_tex, at, dx, dy).rgb * 2.0 - 1.0;
+	bool inside = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
+	c.a = inside ? c.a : 0.0;
+	color += vec4(c.rgb * c.a, c.a) * w;
+	normal += n * c.a * w;
+	total += w;
+}
+
 void fragment() {
-	vec2 uv = (frame + UV) / vec2(8.0, tree_count * 3.0);
-	vec4 leaf = texture(views_tex, uv);
-	vec3 n = texture(normals_tex, uv).rgb * 2.0 - 1.0;
+	vec3 eye = PROJECTION_MATRIX[3][3] > 0.5 ? wpos + INV_VIEW_MATRIX[2].xyz * 1000.0 : CAMERA_POSITION_WORLD;
+	vec3 ray = normalize(wpos - eye);
+	vec3 rel = eye - center;
+	vec3 ro = vec3(dot(rel, axis_x), rel.y, dot(rel, axis_z));
+	vec3 rd = vec3(dot(ray, axis_x), ray.y, dot(ray, axis_z));
+	vec4 acc = vec4(0.0);
+	vec3 nacc = vec3(0.0);
+	float total = 0.0;
+	sample_view(cell, ro, rd, (1.0 - blend.x) * (1.0 - blend.y), acc, nacc, total);
+	sample_view(cell + vec2(1.0, 0.0), ro, rd, blend.x * (1.0 - blend.y), acc, nacc, total);
+	sample_view(cell + vec2(0.0, 1.0), ro, rd, (1.0 - blend.x) * blend.y, acc, nacc, total);
+	sample_view(cell + vec2(1.0, 1.0), ro, rd, blend.x * blend.y, acc, nacc, total);
+	vec3 leaf_rgb = acc.rgb / max(acc.a, 1.0e-4);
+	float cover = acc.a / max(total, 1.0e-4);
+	vec3 n = nacc / max(acc.a, 1.0e-4);
+	n = length(n) > 1.0e-3 ? normalize(n) : vec3(0.0, 1.0, 0.0);
 	vec3 normal_world = normalize(axis_x * n.x + vec3(0.0, n.y, 0.0) + axis_z * n.z);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal_world, 0.0)).xyz);
-	float alpha = leaf.a * (tree_tint.a > 0.0 ? tree_tint.a : 1.0);
-	bool green = leaf.g > max(leaf.r, leaf.b) + 0.015;
+	// Blending views halves the cover where they disagree. Sharpen it back.
+	float alpha = clamp((cover - 0.5) * 1.6 + 0.5, 0.0, 1.0) * (tree_tint.a > 0.0 ? tree_tint.a : 1.0);
+	bool green = leaf_rgb.g > max(leaf_rgb.r, leaf_rgb.b) + 0.015;
+	vec2 face_uv = vec2(dot(wpos - center, axis_x), wpos.y - center.y) / span + 0.5;
 	if (stripped > 0.01 && green) {
-		float clump = texture(noise_tex, UV * 3.0 + frame * 0.37).r;
-		if (clump < stripped * 1.35 - (1.0 - UV.y) * 0.65) {
+		float clump = texture(noise_tex, face_uv * 3.0 + block * 0.37).r;
+		if (clump < stripped * 1.35 - face_uv.y * 0.65) {
 			alpha = 0.0;
 		}
 	}
 	vec3 tint_rgb = dot(tree_tint.rgb, tree_tint.rgb) > 0.0001 ? tree_tint.rgb : vec3(1.0);
-	vec3 c = leaf.rgb * tint_rgb;
+	vec3 c = leaf_rgb * tint_rgb;
 	if (life < 0.995) {
 		float keep = 1.0;
 		c = tree_life_color(c, green, life, keep);
@@ -89,7 +158,6 @@ void fragment() {
 	ALPHA = alpha;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	ALBEDO = to_output(clamp(c, vec3(0.0), vec3(1.6))) * cloud_factor(wpos.xz);
-	// Use common hemi() driven by host.gd; fall back smoothly at night without double-dimming.
 	EMISSION = ALBEDO * hemi(normal_world);
 	ROUGHNESS = 0.86;
 	SPECULAR = 0.22;

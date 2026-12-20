@@ -28,7 +28,13 @@
     "assets/standalone/environment/conifer_b_mid.glb",
     "assets/standalone/environment/broadleaf_a.glb",
     "assets/standalone/environment/broadleaf_a.png",
-    "assets/standalone/environment/broadleaf_a_mid.glb"
+    "assets/standalone/environment/broadleaf_a_mid.glb",
+    "godot/shaders/zig_tree_far.gdshader"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Matt's verdict on the pictures; dellpc/mjapc benchmark; graphics review",
+  "checkpoint": {
+    "revision": "9248a7ef150fa5408f7d2f446844f87a4c7f876d",
+    "checks": "zig build test exit 0; tests/run_all.sh -q ENGINE PASS; godot_host --m3-only checks pass (gate FAIL only on container ALSA); shots in project files agent-shots/2026-12-20-generated-trees"
+  }
 }

@@ -541,6 +541,8 @@ fn syncGroupMeta() void {
         if (asset.close_tree) |g| gpu.frame.setGroupMeta(g, meta);
         if (asset.distant_tree) |g| gpu.frame.setGroupMeta(g, meta);
         if (asset.cluster) |g| gpu.frame.setGroupMeta(g, meta);
+        if (asset.mid_tree) |g| gpu.frame.setGroupMeta(g, meta);
+        if (asset.low_tree) |g| gpu.frame.setGroupMeta(g, meta);
     }
     if (lib.snag) |g| gpu.frame.setGroupMeta(g, .{ .role = .tree, .tree_index = null, .world_mode = 0, .extent = 2.0 });
     if (lib.beam) |g| gpu.frame.setGroupMeta(g, .{ .role = .road_bridge, .world_mode = 2, .extent = 1.0 });

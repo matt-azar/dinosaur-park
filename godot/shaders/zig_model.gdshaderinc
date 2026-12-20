@@ -436,6 +436,8 @@ void vertex() {
 	wnrm = normalize(mat3(MODEL_MATRIX) * n);
 }
 
+#include "res://shaders/tree_crown.gdshaderinc"
+
 void shade(out vec3 albedo, out float alpha, out vec3 emission, out float rough, out float metal, out float spec, out vec3 view_normal,
 		vec2 uv, vec3 view_dir, mat4 inv_view, mat4 view, vec3 vnormal, vec3 vertex) {
 	vec4 dye = has_albedo ? texture(albedo_tex, uv) : vec4(1.0);
@@ -597,6 +599,7 @@ void shade(out vec3 albedo, out float alpha, out vec3 emission, out float rough,
 	} else {
 		float occlusion = is_world_surface ? 1.0 : mix(0.35, 1.0, orm.r);
 		vec3 ambient = hemi(wn);
+		if (kind == 3 && surf_uv2.y > 0.5) crown_light(ambient, alpha, uv, wn, surf_uv2.x, green_leaf);
 		if (is_interior && OUTPUT_IS_SRGB) {
 			ambient = sqrt(ambient);
 		}

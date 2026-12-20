@@ -166,6 +166,14 @@ pub const Foliage = struct {
         return self.below(view, center, limit, was_far);
     }
 
+    /// A generated tree swaps its full mesh for the lighter mid level below
+    /// this share of the screen: about 25, 35, 50 and 70 m for a 10 m tree
+    /// at a 50 degree field of view on Low, Medium, High and Ultra.
+    pub fn middle(self: Foliage, view: *const View, center: Vec, was_far: bool) bool {
+        const limit: f32 = if (view.quality < 1) 0.46 else if (view.quality < 2) 0.33 else if (view.quality < 3) 0.23 else 0.165;
+        return self.below(view, center, limit, was_far);
+    }
+
     // At the Low scene height the merged depth layers take over when
     // the entire tree spans roughly 70 pixels. Keep each switch stable.
     pub fn clustered(self: Foliage, view: *const View, center: Vec, was_far: bool) bool {

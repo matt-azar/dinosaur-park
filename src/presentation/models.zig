@@ -104,6 +104,11 @@ const Asset = struct {
     close_tree: ?*draw.Group = null,
     distant_tree: ?*draw.Group = null,
     cluster: ?*draw.Group = null,
+    /// A generated tree's lighter levels (`<key>_mid.glb` and `<key>_low.glb`
+    /// from tools/trees: fewer, larger leaf cards). Generated trees have no
+    /// `distant_tree` bake; past `policy.treeLodDist` they are impostors.
+    mid_tree: ?*draw.Group = null,
+    low_tree: ?*draw.Group = null,
     scenery_error_m: f32 = 0,
     far_error_m: f32 = 0,
     /// Each level's simplifier error, 0 for the full mesh and missing levels.
@@ -121,6 +126,7 @@ const Fixed = struct {
     smallest: bool = false,
     far_error_m: f32 = 0,
     flat: bool = false,
+    mid: bool = false,
     instance: draw.Instance,
     sphere: bounds.Sphere,
     foliage: ?bounds.Foliage,
@@ -141,6 +147,13 @@ const Fixed = struct {
                     self.close = view.quality >= 2 and view.distance2(self.sphere.center) < limit * limit;
                     if (self.close) return near;
                 }
+            } else if (self.asset.mid_tree) |mid| {
+                if (self.asset.low_tree) |low| {
+                    self.distant = tree.distant(view, self.sphere.center, self.distant);
+                    if (self.distant) return low;
+                }
+                self.mid = tree.middle(view, self.sphere.center, self.mid);
+                if (self.mid) return mid;
             }
         }
         return self.asset.group;
@@ -493,6 +506,19 @@ pub const Library = struct {
         return distant_scenery.decode(arena, blob, model, payload);
     }
 
+    /// A generated tree's lighter level `<key><suffix>.glb`, if the pack has one.
+    fn treeLevel(self: *Library, arena: Allocator, upload: Allocator, key: Text, suffix: Text, maps: []const draw.Material) !?*draw.Group {
+        var buf: [resources.max_name]u8 = undefined;
+        const path = try std.fmt.bufPrint(&buf, "{s}{s}.glb", .{ key, suffix });
+        const blob = (try self.files(path)).get(path, .model) catch |err| switch (err) {
+            error.AssetNotFound => return null,
+            else => return err,
+        };
+        var model = try glb.parseForUpload(arena, upload, blob);
+        if (model.surfaces.len != maps.len) return error.InvalidModel;
+        return try self.batch.model(&model, maps);
+    }
+
     fn load(self: *Library, key: Text) !*Asset {
         var buf: [resources.max_name]u8 = undefined;
         const path = try std.fmt.bufPrint(&buf, "{s}.glb", .{key});
@@ -571,6 +597,10 @@ pub const Library = struct {
             .owner_rig = owner_rig,
             .person = if (is_person) people.Rig.init(&model) else .{},
         };
+        if (bake == null and std.mem.startsWith(u8, key, "environment/")) {
+            asset.mid_tree = try self.treeLevel(arena, upload.allocator(), key, "_mid", maps);
+            asset.low_tree = try self.treeLevel(arena, upload.allocator(), key, "_low", maps);
+        }
         if (bake) |*b| {
             const reduced = try self.batch.model(&b.reduced, maps);
             asset.distant_tree = reduced;
