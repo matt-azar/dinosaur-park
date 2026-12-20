@@ -289,6 +289,20 @@ fn laneOffset(m: *const Map, c: Cell, fx: i64, fz: i64, half_width: f64) ?f64 {
 
 pub const road_width = 4;
 
+// On a road with room for two lanes across, at the body's own cell. Only
+// there is the other lane for oncoming traffic, so only there is a stopped
+// vehicle in our lane one to go round. On a shared path or a single lane
+// it may face us, waiting for us to get past it.
+fn twoWay(m: *const Map, e: *const Entity, dir: Vec) bool {
+    const c = m.cellOf(e.x, e.z);
+    if (!m.isRoad(c.x, c.z)) return false;
+    const fx: i64 = if (@abs(dir.x) >= @abs(dir.z)) (if (dir.x > 0) 1 else -1) else 0;
+    const fz: i64 = if (fx == 0) (if (dir.z > 0) 1 else -1) else 0;
+    const goes_on = m.isRoad(c.x + fx, c.z + fz) and m.isRoad(c.x + 2 * fx, c.z + 2 * fz);
+    const across = sideCount(m, c, fx, fz, -fz, fx, goes_on) + sideCount(m, c, fx, fz, fz, -fx, goes_on) + 1;
+    return across >= 3 and across <= road_width + 1;
+}
+
 // A cardinal step between neighboring cells, or null for a diagonal.
 fn stepOf(m: *const Map, a: i32, b: i32) ?[2]i64 {
     const p = cellAt(m, a) orelse return null;
@@ -621,11 +635,14 @@ const Traffic = struct {
     crowd: bool = false,
     passing: Passing = .{},
 
-    fn scan(e: *const Entity, registry: *Registry, h: Handle, dir: Vec, p: Profile, limit: f64, wait: f64, goal: Vec, speed: f64, time: f64, offset: ?f64) Traffic {
+    const Parked = struct { ahead: f64, across: f64, lateral: f64, width: f64, length: f64, index: usize, role: Role };
+
+    fn scan(e: *const Entity, registry: *Registry, h: Handle, dir: Vec, p: Profile, limit: f64, wait: f64, goal: Vec, speed: f64, time: f64, offset: ?f64, lanes: bool) Traffic {
         var result: Traffic = .{ .speed = limit, .passing = .{ .offset = offset orelse 0 } };
         const half = if (e.half_width > 0) e.half_width else p.width * 0.5;
         const nose = p.length * 0.5;
         const far = nose + 5 + p.top * p.top / (2 * p.brake) + 2;
+        var parked: ?Parked = null;
         for ([_]entities.Kind{ .vehicle, .guest, .staff, .dinosaur }) |kind| {
             for (0..registry.slots(kind)) |i| {
                 if (kind == .vehicle and i == h.index) continue;
@@ -648,8 +665,14 @@ const Traffic = struct {
                     const forward = if (v > Passing.crawl) @min(1, @abs(follow) / v) else 1;
                     const across = @sqrt(1 - forward * forward);
                     const radius = op.length * 0.5;
-                    if (offset != null)
-                        result.passing.consider(ahead, lateral, nose + radius + 0.5, half + width + 0.1, follow, v, other.role, half, e.role == .bus);
+                    if (offset != null) {
+                        const across_us = result.passing.offset + lateral;
+                        if (lanes and v < 0.1 and ahead > tiny and @abs(across_us) < half + width and (parked == null or ahead < parked.?.ahead)) {
+                            // Stopped in our way. Go round it if it is parked,
+                            // after the passing loop has seen the other lane.
+                            parked = .{ .ahead = ahead, .across = across_us, .lateral = lateral, .width = width, .length = op.length, .index = i, .role = other.role };
+                        } else result.passing.consider(ahead, lateral, nose + radius + 0.5, half + width + 0.1, follow, v, other.role, half, e.role == .bus);
+                    }
                     if (ahead <= tiny or side > half + width * forward + radius * across + 0.1) continue;
                     const clearance = ahead - nose - radius * forward - width * across - 0.5;
                     result.gap = @min(result.gap, @max(0, clearance));
@@ -670,7 +693,64 @@ const Traffic = struct {
                 }
             }
         }
+        // Go round it after the loop has seen the other lane.
+        if (parked) |stopped| result.overtake(e, registry, h, dir, p, half, goal, stopped);
         return result;
+    }
+
+    // Drive.gd's `_pass`, with a look at the other lane first. A vehicle
+    // stopped with nothing in front of it is parked (a bus at its stop, a
+    // truck at a job, a breakdown): pull out to the left round it, as a
+    // driver keeps right, once nothing is coming the other way for as long
+    // as the pass takes. One held up by traffic, people or a gate is a
+    // queue: wait behind it. So does a driver whose leg ends just past it.
+    fn overtake(self: *Traffic, e: *const Entity, registry: *Registry, h: Handle, dir: Vec, p: Profile, half: f64, goal: Vec, stopped: Parked) void {
+        const reach = stopped.ahead + (stopped.length + p.length) * 0.5 + 2;
+        if (goal.delta(Vec.here(e)).len() < reach + 4) return self.queue(e, half, p.length * 0.5, stopped);
+        const other = registry.get(registry.handle(.vehicle, stopped.index) orelse return).?;
+        if (queued(registry, other, dir, stopped)) return self.queue(e, half, p.length * 0.5, stopped);
+        const shift = stopped.across - (half + stopped.width + 0.35);
+        // Time to get past at the passing speed, and how far anything
+        // coming the other way covers meanwhile.
+        const pass_time = (reach + @abs(shift)) / 5.0 + 1;
+        for (0..registry.slots(.vehicle)) |i| {
+            if (i == h.index or i == stopped.index) continue;
+            const o = registry.get(registry.handle(.vehicle, i) orelse continue).?;
+            if (!o.visible or o.role == .helicopter or o.vehicle != null or @abs(o.y - e.y) > 2.5) continue;
+            const d = Vec.here(o).delta(Vec.here(e));
+            const ahead = d.dot(dir);
+            const lateral = d.z * dir.x - d.x * dir.z;
+            const op = Profile.of(o.role);
+            const coming = @max(0, -(Vec{ .x = o.vx, .z = o.vz }).dot(dir));
+            if (ahead < -op.length or ahead > reach + coming * pass_time + op.length) continue;
+            // Anything in the strip we pull into, moving or not.
+            if (lateral > shift - half - op.width * 0.5 - 0.3 and lateral < self.passing.offset - 0.3) return self.queue(e, half, p.length * 0.5, stopped);
+        }
+        if (shift < self.passing.want) {
+            self.passing.want = shift;
+            self.passing.hold = false;
+        }
+    }
+
+    // Wait behind it, easing over within the road as before.
+    fn queue(self: *Traffic, e: *const Entity, half: f64, nose: f64, stopped: Parked) void {
+        self.passing.consider(stopped.ahead, stopped.lateral, nose + stopped.length * 0.5 + 0.5, half + stopped.width + 0.1, 0, 0, stopped.role, half, e.role == .bus);
+    }
+
+    // Something stands just in front of the stopped vehicle: it is waiting.
+    fn queued(registry: *Registry, other: *const Entity, dir: Vec, stopped: Parked) bool {
+        const front = stopped.length * 0.5;
+        for ([_]entities.Kind{ .vehicle, .guest, .staff, .dinosaur }) |kind| {
+            for (0..registry.slots(kind)) |i| {
+                const o = registry.get(registry.handle(kind, i) orelse continue).?;
+                if (o == other or !o.visible or o.role == .helicopter or o.vehicle != null or @abs(o.y - other.y) > 2.5) continue;
+                const d = Vec.here(o).delta(Vec.here(other));
+                const ahead = d.dot(dir);
+                if (ahead <= front - 0.5 or ahead > front + 4) continue;
+                if (@abs(d.z * dir.x - d.x * dir.z) < stopped.width + 1) return true;
+            }
+        }
+        return false;
     }
 };
 
@@ -683,7 +763,7 @@ pub fn apronClear(reg: *Registry, h: Handle, x: f64, z: f64, driver: *Motor) boo
     const distance = travel.len();
     if (distance < tiny) return true;
     const dt = @import("../../integration/clock.zig").TICK;
-    const scan = Traffic.scan(e, reg, h, travel.scale(1 / distance), Profile.of(e.role), 3, driver.crowd_wait, goal, driver.speed, dt, null);
+    const scan = Traffic.scan(e, reg, h, travel.scale(1 / distance), Profile.of(e.role), 3, driver.crowd_wait, goal, driver.speed, dt, null, false);
     driver.crowd_wait = if (scan.crowd) @min(4, driver.crowd_wait + dt) else 0;
     return scan.gap >= distance;
 }
@@ -862,7 +942,7 @@ pub const Motor = struct {
                 }
                 const time = @min(left, 1.0 / 15.0);
                 const limit_speed = self.limit(m, e, cells, p, route_kind, time) orelse return self.stopped(e, .blocked);
-                var traffic = Traffic.scan(e, registry, handle, dir, p, limit_speed, self.crowd_wait, goal, self.speed, time, offset);
+                var traffic = Traffic.scan(e, registry, handle, dir, p, limit_speed, self.crowd_wait, goal, self.speed, time, offset, offset != null and twoWay(m, e, dir));
                 if (offset != null and !traffic.passing.choose(m, e, right)) traffic.gap = 0;
                 // Slow while out of the lane. Rounding on a lane line
                 // between cells is not a lane change.
@@ -1239,6 +1319,60 @@ test "drivers keep to the middle of their lane on a four-cell road, not the curb
         try t.expect(checked > 10);
         // It still stops where the leg ends, at the cell's middle.
         try t.expectApproxEqAbs(@as(f64, @floatFromInt(case.x)) * 2 + 1, e.x, 1e-6);
+    }
+}
+
+// Matt: "Vehicles need smarter methods for going around parked vehicles
+// in their way." A truck parked in the lane is passed on the left once the
+// other lane is clear, and a bus coming the other way is let by first.
+test "drivers pass a vehicle parked in their lane once the other lane is clear" {
+    defer park.world.shutdown();
+    const m = try fixture();
+    for (2..30) |z| for (5..9) |x| {
+        _ = m.setCell(tile(@intCast(x), @intCast(z)), park.map.ROAD, 0, 0, 0, false);
+    };
+    for ([_]bool{ false, true }) |oncoming| {
+        var reg = Registry.init(t.allocator);
+        defer reg.deinit();
+        const stopped = reg.get(try spawn(&reg, m, tile(5, 15), .maintenance)).?;
+        stopped.x = 12;
+        const a = try spawn(&reg, m, tile(5, 3), .maintenance);
+        const b = try spawn(&reg, m, tile(8, 28), .bus);
+        if (!oncoming) reg.get(b).?.visible = false;
+        var ours: [24]i32 = undefined;
+        var theirs: [24]i32 = undefined;
+        for (&ours, &theirs, 0..) |*x, *y, i| {
+            x.* = tile(5, 4 + @as(i32, @intCast(i)));
+            y.* = tile(8, 27 - @as(i32, @intCast(i)));
+        }
+        var left = Motor{};
+        var right = Motor{};
+        const us = reg.get(a).?;
+        const bus = reg.get(b).?;
+        var pulled_out = false;
+        var bus_passed_first = !oncoming;
+        for (0..900) |_| {
+            const one = left.advance(m, &reg, a, &ours, .maintenance, tick);
+            try t.expect(one != .blocked);
+            if (oncoming) _ = right.advance(m, &reg, b, &theirs, .bus, tick);
+            if (us.x > 13.5) {
+                pulled_out = true;
+                // Never out in the other lane beside the oncoming bus.
+                if (oncoming) try t.expect(bus.z < us.z - 2 or bus_passed_first);
+            }
+            if (oncoming and bus.z + bodyLength(.bus) * 0.5 < us.z - bodyLength(.maintenance) * 0.5) bus_passed_first = true;
+            const pair = [_]*const Entity{ stopped, bus };
+            for (pair, [_]Role{ .maintenance, .bus }) |o, role| {
+                if (!o.visible) continue;
+                const clear_x = @abs(o.x - us.x) >= halfWidth(role) + halfWidth(.maintenance);
+                const clear_z = @abs(o.z - us.z) >= (bodyLength(role) + bodyLength(.maintenance)) * 0.5;
+                try t.expect(clear_x or clear_z);
+            }
+            if (one == .arrived) break;
+        } else return error.Stalled;
+        try t.expect(pulled_out);
+        try t.expect(bus_passed_first);
+        try t.expectApproxEqAbs(@as(f64, 11), us.x, 1e-6);
     }
 }
 
