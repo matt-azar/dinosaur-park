@@ -1433,7 +1433,11 @@ func _material(surface: int, d: PackedInt32Array, at: int) -> ShaderMaterial:
 	else:
 		mat.shader = model_shader
 	var p := surface * 8
-	mat.set_shader_parameter("base_color", Color(params[p], params[p + 1], params[p + 2], params[p + 3]))
+	# A Vector4, not a Color: base_color is a plain vec4, and Godot 4.7 drops
+	# a Color held for a vec4 when the material is duplicated (every slot
+	# duplicates its material), so each model drew with the default white,
+	# opaque factor: the bus and tour glass at alpha 1 instead of 0.04.
+	mat.set_shader_parameter("base_color", Vector4(params[p], params[p + 1], params[p + 2], params[p + 3]))
 	mat.set_shader_parameter("cutoff", params[p + 4])
 	mat.set_shader_parameter("normal_amount", params[p + 5])
 	mat.set_shader_parameter("orm_amount", params[p + 6])
