@@ -33,6 +33,8 @@ Pictures (Godot frontend, llvmpipe, 1280x720, T. rex Ember in the Showcase): `/m
 - `zig build test` (uidiff records the new Play buttons in `tests/fixtures/uidiff/accepted.tsv`), `tests/run_all.sh -q`.
 - Godot pictures: save with `park commands SAVE take.json 30 --save OUT` where take.json is `[{"tick":T,"action":{"animal":{"take":{"dinosaur":{"kind":"dinosaur","index":13,"generation":1}}}}}]`, then the host's `--shots` with a views entry that has no `camera` key (`[{"name":"third_person","frames":8}]`) and `--hud`.
 
+- Follow-ups of 2026-12-20 (dcdfe65a): played dinosaurs wade and swim on the AI's wet ground (`aim`/`walk` use `dino_wet`, a played swimmer keeps its region); top run is `run * PLAYED_RUN` (1.15, `src/kernels/animals.zig`), also in the rex/pig missions; the aim point is 10 m ahead so braking never caps the run; Play is a solid ochre `Canvas.featured` button; the crosshair hides in third person unless green.
+
 ## Left
 
 - The inspector's Play button was not captured in a picture (shot mode takes no clicks).
