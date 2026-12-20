@@ -1035,5 +1035,6 @@ test "drive parity cold gun waits for power, cuts off on release and stays safe 
 
 test {
     _ = @import("ride_test.zig");
+    _ = @import("key_split_test.zig");
     _ = @import("../vehicles/traffic_test.zig");
 }

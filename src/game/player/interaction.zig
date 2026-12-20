@@ -14,7 +14,10 @@ const events = @import("../simulation/events.zig");
 const HZ = @import("../../integration/clock.zig").HZ;
 const names = @import("../simulation/people_names.zig");
 const Text = []const u8;
-pub const Kind = enum { room, deck, back, balloon, enter, worker, adviser, guest, tooth, stranger, counter, sit, stand_up, shelter, closed, stop, waiting, station, ride, drive, fly };
+pub const Kind = enum { room, deck, back, balloon, enter, worker, adviser, guest, tooth, stranger, counter, sit, stand_up, shelter, closed, stop, waiting, station, drive, fly };
+/// A vehicle beside the owner while the use key points at something else.
+/// The drive key still takes it, so the prompt names it too.
+pub const Wheel = struct { label: Text, fly: bool };
 pub const Target = struct {
     kind: Kind,
     lot: u32 = 0,
@@ -23,22 +26,34 @@ pub const Target = struct {
     person: ?names.Name = null,
     action: ?rooms.Use = null,
     order: ?Text = null,
+    wheel: ?Wheel = null,
     distance: f64 = 3.01,
 
     pub fn prompt(t: Target, buf: []u8) Text {
         return t.promptKeys(buf, "F", "E");
     }
+    /// The use key acts on the target. The drive key takes the vehicle
+    /// beside the owner, whatever its kind (Matt, 2026-12-12 and 2026-12-20).
     pub fn promptKeys(t: Target, buf: []u8, use: Text, drive: Text) Text {
-        if (t.order) |item| return std.fmt.bufPrint(buf, "{s}  Order {s}    •    {s}", .{ use, item, t.label }) catch t.label;
-        if (t.person) |who| {
-            if (t.kind == .drive or t.kind == .fly) {
-                const command: Text = if (t.kind == .fly) "Fly" else "Drive";
-                return std.fmt.bufPrint(buf, "{s}  Talk to {s} {s}    •    {s}  {s} {s}", .{
-                    use, who.first, who.last, drive, command, t.label,
-                }) catch who.first;
-            }
-            return std.fmt.bufPrint(buf, "{s}   Talk to {s} {s}", .{ use, who.first, who.last }) catch who.first;
+        const main = t.usePrompt(buf, use, drive);
+        const w = t.wheel orelse return main;
+        if (main.ptr != buf.ptr) {
+            if (main.len > buf.len) return main;
+            std.mem.copyForwards(u8, buf[0..main.len], main);
         }
+        const tail = std.fmt.bufPrint(buf[main.len..], "    •    {s}  {s} {s}", .{ drive, if (w.fly) @as(Text, "Fly") else "Drive", w.label }) catch return buf[0..main.len];
+        return buf[0 .. main.len + tail.len];
+    }
+    fn usePrompt(t: Target, buf: []u8, use: Text, drive: Text) Text {
+        if (t.order) |item| return std.fmt.bufPrint(buf, "{s}  Order {s}    •    {s}", .{ use, item, t.label }) catch t.label;
+        if (t.kind == .drive or t.kind == .fly) {
+            const command: Text = if (t.kind == .fly) "Fly" else "Drive";
+            if (t.person) |who| return std.fmt.bufPrint(buf, "{s}  Talk to {s} {s}    •    {s}  {s} {s}", .{
+                use, who.first, who.last, drive, command, t.label,
+            }) catch who.first;
+            return std.fmt.bufPrint(buf, "{s}  Talk to crew    •    {s}  {s} {s}", .{ use, drive, command, t.label }) catch t.label;
+        }
+        if (t.person) |who| return std.fmt.bufPrint(buf, "{s}   Talk to {s} {s}", .{ use, who.first, who.last }) catch who.first;
         const verb: Text = switch (t.kind) {
             .room => if (t.action == .speak) "Talk to " else "",
             .enter => "Enter ",
@@ -56,11 +71,7 @@ pub const Target = struct {
             .stop => "Wait for a bus",
             .station => "Ride the safari tour",
             .waiting => return std.fmt.bufPrint(buf, "Waiting for a bus    •    Move or press {s} to cancel", .{use}) catch "Waiting for a bus",
-            .ride, .drive, .fly => return std.fmt.bufPrint(buf, "{s}  {s}    •    {s}  {s} {s}", .{
-                use,     if (t.kind == .ride) @as(Text, "Ride along") else "Talk to crew",
-                drive,   if (t.kind == .fly) @as(Text, "Fly") else "Drive",
-                t.label,
-            }) catch t.label,
+            .drive, .fly => unreachable,
         };
         return std.fmt.bufPrint(buf, "{s}   {s}{s}", .{ use, verb, t.label }) catch t.label;
     }
@@ -110,6 +121,15 @@ fn deckGuest(s: *const Sim) ?Target {
 }
 
 pub fn target(s: *const Sim) ?Target {
+    var t = pick(s) orelse return null;
+    if (t.kind != .drive and t.kind != .fly) {
+        const fleet = @import("owner_ride.zig");
+        if (fleet.nearby(s)) |v| t.wheel = .{ .label = fleet.label(v.role), .fly = v.role == .helicopter };
+    }
+    return t;
+}
+
+fn pick(s: *const Sim) ?Target {
     const p = &s.owner;
     if (!p.active() or p.dead or p.until_morning != 0 or s.catalog == null) return null;
     if (rooms.current(s)) |frame| {
@@ -211,10 +231,14 @@ pub fn target(s: *const Sim) ?Target {
         if (m.fenceBetween(a.x, a.z, b.x, b.z) != 0) continue;
         t = .{ .kind = .worker, .h = actor.duty.person, .distance = d };
     }
+    // Every vehicle answers the same two keys: use talks to its crew and
+    // drive takes the controls (Matt, 2026-12-20: one key gets into the
+    // bus and the helicopter alike). Passengers board at the bus stop or
+    // the safari station, as in 0.3.1.
     const fleet = @import("owner_ride.zig");
     if (fleet.nearby(s)) |v| {
         if (v.d <= t.distance or (t.kind == .worker and t.h == null)) {
-            t = .{ .kind = if (fleet.boardable(s, v.h)) .ride else if (v.role == .helicopter) .fly else .drive, .h = v.h, .label = fleet.label(v.role), .distance = v.d };
+            t = .{ .kind = if (v.role == .helicopter) .fly else .drive, .h = v.h, .label = fleet.label(v.role), .distance = v.d };
         }
     }
     // Resolve only the selected person. A nearby passenger stop, door
@@ -305,7 +329,6 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
         .stop => try @import("../vehicles/vehicle_passenger.zig").wait(s, t.lot, event),
         .waiting => p.lot = 0,
         .station => try @import("../vehicles/vehicle_passenger.zig").station(s, t.lot, event),
-        .ride => try @import("owner_ride.zig").enter(s, t.h.?, true, event),
         .drive, .fly => {
             const h = t.h.?;
             if (s.ops.find(h) == null) return error.NoCrew;
