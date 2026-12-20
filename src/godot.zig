@@ -420,6 +420,8 @@ fn shutdownHost() void {
         gpu.releaseForShutdown();
         return;
     }
+    // An autosave still writing finishes before the process ends.
+    @import("ui/management/filing.zig").settle(&scene);
     // Mirror Scene.pinballRecord(false) (private in src/view.zig).
     if (scene.ui.pinball.high > scene.ui.pinball.saved) {
         if (scene.profile) |dir| {
@@ -1460,6 +1462,7 @@ const ParkHost = struct {
     /// under the map view's focus, as a held terrain brush makes every 80 ms.
     pub fn sculptBench(_: *ParkHost, i: i64) i64 {
         if (!booted or !scene.active) return -1;
+        @import("view.zig").report_rebuilds = true;
         const m = &park.world.get().map;
         const cell = m.cellSize();
         const cx: i64 = @intFromFloat(@floor(scene.orbit.target[0] / cell));
@@ -1478,6 +1481,93 @@ const ParkHost = struct {
         scene.world.submit(.{ .edit = &.{action} }) catch return -3;
         std.debug.print("SCULPT submit ms={d:.1}\n", .{@as(f64, @floatFromInt(sdl.SDL_GetTicksNS() - t0)) / std.time.ns_per_ms});
         return @intCast(scene.world.input.graph_version);
+    }
+
+    /// Test only (`--edit_bench tree|fence`): the map changes the game makes
+    /// by itself, near the map view's focus. Even `i` clears a tree or breaks
+    /// a fence section (`damageFence`), odd `i` replants or mends it
+    /// (`operation_fence.mend`), each a natural edit as in play. `kind` 1
+    /// is a tree, 2 a fence, plus 10 to check each build that skipped
+    /// chunks against a full one (`--verify_chunks`).
+    pub fn editBench(_: *ParkHost, i: i64, kind: i64) i64 {
+        if (!booted or !scene.active) return -1;
+        @import("view.zig").report_rebuilds = true;
+        gpu.verify_chunks = kind >= 10;
+        const what = @mod(kind, 10);
+        const m = &park.world.get().map;
+        const s = scene.world;
+        const n: usize = @intCast(m.n);
+        const cell = m.cellSize();
+        const cx: usize = @intFromFloat(std.math.clamp(@floor(scene.orbit.target[0] / cell), 0, @as(f64, @floatFromInt(n - 1))));
+        const cz: usize = @intFromFloat(std.math.clamp(@floor(scene.orbit.target[2] / cell), 0, @as(f64, @floatFromInt(n - 1))));
+        const edit = @import("world/edit.zig");
+        const fence = @import("world/edit_fence.zig");
+        const t0 = sdl.SDL_GetTicksNS();
+        if (what == 1) {
+            const Spot = struct {
+                var cell_x: ?usize = null;
+                var cell_z: usize = 0;
+            };
+            if (Spot.cell_x == null) {
+                var best: ?[2]usize = null;
+                var r: usize = 0;
+                while (best == null and r < 40) : (r += 1) {
+                    for (cz -| r..@min(n, cz + r + 1)) |z| for (cx -| r..@min(n, cx + r + 1)) |x| {
+                        if (best == null and m.tree[z * n + x] == park.map.TREE) best = .{ x, z };
+                    };
+                }
+                const spot = best orelse return -2;
+                Spot.cell_x = spot[0];
+                Spot.cell_z = spot[1];
+            }
+            var draft = edit.Draft.init(s) catch return -3;
+            defer draft.deinit();
+            draft.paint(.{ .tool = if (@mod(i, 2) == 0) .clear else .tree, .x = @intCast(Spot.cell_x.?), .z = @intCast(Spot.cell_z) }) catch return -4;
+            draft.natural = true;
+            draft.publish(s) catch return -5;
+        } else {
+            const Spot = struct {
+                var id: ?u32 = null;
+            };
+            if (Spot.id == null) {
+                var r: usize = 0;
+                while (Spot.id == null and r < 60) : (r += 1) {
+                    for (cz -| r..@min(n, cz + r + 1)) |z| for (cx -| r..@min(n, cx + r + 1)) |x| {
+                        const e = fence.Edge{ .axis = .x, .x = x, .z = z };
+                        if (Spot.id == null and m.fence_h[e.index(n)] != park.map.FENCE_NONE) Spot.id = @intCast(e.id());
+                    };
+                }
+                if (Spot.id == null) return -2;
+            }
+            if (@mod(i, 2) == 0) {
+                edit.damageFence(s, fence.Edge.decode(Spot.id.?), 1e9) catch return -3;
+            } else {
+                _ = @import("game/staff/operation_fence.zig").mend(s, Spot.id.?) catch return -4;
+            }
+        }
+        std.debug.print("EDIT_BENCH kind={d} sim_ms={d:.1}\n", .{ what, @as(f64, @floatFromInt(sdl.SDL_GetTicksNS() - t0)) / std.time.ns_per_ms });
+        return @intCast(scene.world.input.graph_version);
+    }
+
+    /// Test only (`--autosave_bench`): the time an autosave holds the frame,
+    /// written in the frame as before (`i` even) or on the worker (odd).
+    pub fn autosaveBench(_: *ParkHost, i: i64) i64 {
+        if (!booted or !scene.active) return -1;
+
+        const t0 = sdl.SDL_GetTicksNS();
+        if (@mod(i, 2) == 0) {
+            files.save(&scene, .auto, null, "") catch return -2;
+        } else {
+            files.autosave(&scene) catch return -2;
+        }
+        const held = sdl.SDL_GetTicksNS() - t0;
+        files.settle(&scene);
+        std.debug.print("AUTOSAVE {s} frame_ms={d:.1} total_ms={d:.1}\n", .{
+            if (@mod(i, 2) == 0) "in_frame" else "worker",
+            @as(f64, @floatFromInt(held)) / std.time.ns_per_ms,
+            @as(f64, @floatFromInt(sdl.SDL_GetTicksNS() - t0)) / std.time.ns_per_ms,
+        });
+        return 1;
     }
 
     pub fn kindReport(_: *ParkHost) gd.PackedByteArray {
@@ -1725,6 +1815,8 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "benchmark_places", benchmarkPlaces);
         gd.registerMethod(ParkHost, n, "benchmark_aim", benchmarkAim);
         gd.registerMethod(ParkHost, n, "sculpt_bench", sculptBench);
+        gd.registerMethod(ParkHost, n, "edit_bench", editBench);
+        gd.registerMethod(ParkHost, n, "autosave_bench", autosaveBench);
         gd.registerMethod(ParkHost, n, "kind_report", kindReport);
         gd.registerMethod(ParkHost, n, "draws", draws);
         gd.registerMethod(ParkHost, n, "params", params);

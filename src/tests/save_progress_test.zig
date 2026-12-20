@@ -49,6 +49,8 @@ fn cross(scene: *Scene) !void {
     scene.just_loaded = false;
     const tick = scene.world.time.tick;
     _ = try scene.advance(1.0 / 30.0, 33_333_334, .interactive, 0);
+    // The autosave writes on a worker. Wait for it, as the next frame would.
+    files.settle(scene);
     try t.expectEqual(tick + 2, scene.world.time.tick);
 }
 

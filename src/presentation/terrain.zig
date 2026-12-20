@@ -79,8 +79,55 @@ pub const Cache = struct {
     tint: []const f32 = &.{},
     pending: bool = false,
     land_start: u32 = 0,
+    /// The meadow's patches (meadow.zig), kept the same way.
+    cover: ?@import("meadow.zig").Cache = null,
+    /// The map's ground inputs at the last build, to find the cells an
+    /// edit changed (`compare`).
+    last: Inputs = .{},
+    /// Cells whose ground inputs changed since the last build, or null for
+    /// all. Tiles and meadow patches far from them keep their vertices
+    /// without even computing their keys.
+    changed: ?Cells = null,
+    /// The world box of every vertex removed or added since the last build:
+    /// rebuilt tiles and patches, and changed triangles of the rest of the
+    /// static scene. Null when everything must be compared.
+    touched: ?chunks.Box = null,
+    /// Triangles of the static scene that no tile or patch makes (fences,
+    /// scenery without a model, the open sea), as of the last build.
+    rest: []Vertex = &.{},
+    /// Counts builds. `finish` marks the last one complete: one that failed
+    /// partway leaves the next to rebuild everything.
+    builds: u64 = 0,
+    finished: bool = false,
+    /// The static scene's vertex buffers, kept between builds so a rebuild
+    /// neither maps fresh memory nor grows a buffer (`borrow`, `keep`).
+    spare: [2]std.ArrayList(Vertex) = .{ .empty, .empty },
+
+    pub fn meadow(self: *Cache) *@import("meadow.zig").Cache {
+        if (self.cover == null) self.cover = .{ .allocator = self.allocator };
+        return &self.cover.?;
+    }
+
+    pub fn borrow(self: *Cache, which: usize) Mesh {
+        var mesh = Mesh.init(self.allocator);
+        mesh.vertices = self.spare[which];
+        self.spare[which] = .empty;
+        return mesh;
+    }
+
+    pub fn keep(self: *Cache, which: usize, mesh: *Mesh) void {
+        mesh.vertices.clearRetainingCapacity();
+        self.spare[which].deinit(self.allocator);
+        self.spare[which] = mesh.vertices;
+        mesh.vertices = .empty;
+        mesh.deinit();
+    }
 
     pub fn deinit(self: *Cache) void {
+        for (&self.spare) |*list| list.deinit(self.allocator);
+        if (self.cover) |*c| c.deinit();
+        self.last.deinit(self.allocator);
+        self.allocator.free(self.rest);
         for (self.tiles) |*tile| tile.deinit(self.allocator);
         self.allocator.free(self.tiles);
         self.allocator.free(self.tint);
@@ -97,6 +144,79 @@ pub const Cache = struct {
             self.tint = try makeTint(self.allocator, n);
         }
         self.land_start = @intCast(start);
+    }
+
+    /// Before a build: which cells changed since the last one.
+    pub fn compare(self: *Cache, m: *const Map, seed: u64) !void {
+        if (!self.finished) self.last.deinit(self.allocator);
+        self.finished = false;
+        self.builds += 1;
+        self.changed = try self.last.update(self.allocator, m, seed);
+        self.touched = if (self.changed == null) null else empty_box;
+    }
+
+    /// Whether the minimap and shore (`uploadMap`) read anything that
+    /// changed since the last build.
+    pub fn mapMoved(self: *const Cache) bool {
+        const c = self.changed orelse return true;
+        return self.last.fences_moved or c.x0 < c.x1;
+    }
+
+    pub fn finish(self: *Cache) void {
+        self.finished = true;
+    }
+
+    /// Whether a block of cells, read with `margin` cells around it, may
+    /// have changed since the last build.
+    pub fn near(self: *const Cache, x0: usize, z0: usize, size: usize, margin: usize) bool {
+        const c = self.changed orelse return true;
+        return c.x0 < x0 + size + margin and x0 < c.x1 + margin and c.z0 < z0 + size + margin and z0 < c.z1 + margin;
+    }
+
+    pub fn touch(self: *Cache, box: chunks.Box) void {
+        const t = &(self.touched orelse return);
+        inline for (0..3) |i| {
+            t.lo[i] = @min(t.lo[i], box.lo[i]);
+            t.hi[i] = @max(t.hi[i], box.hi[i]);
+        }
+    }
+
+    /// After a build: compare the static scene's other triangles with the
+    /// last build's, as a set, and touch the box of each one that is new or
+    /// gone. Their order within a chunk does not change the picture.
+    pub fn compareRest(self: *Cache, parts: []const []const Vertex) !void {
+        const a = self.allocator;
+        var count: usize = 0;
+        for (parts) |part| count += part.len;
+        const now = try a.alloc(Vertex, count);
+        errdefer a.free(now);
+        var at: usize = 0;
+        for (parts) |part| {
+            @memcpy(now[at..][0..part.len], part);
+            at += part.len;
+        }
+        if (self.touched != null) {
+            const before = try triangleKeys(a, self.rest);
+            defer a.free(before);
+            const after = try triangleKeys(a, now);
+            defer a.free(after);
+            var i: usize = 0;
+            var j: usize = 0;
+            while (i < before.len or j < after.len) {
+                if (j >= after.len or (i < before.len and before[i].hash < after[j].hash)) {
+                    self.touch(chunks.Box.scan(self.rest[before[i].first..][0..3]));
+                    i += 1;
+                } else if (i >= before.len or after[j].hash < before[i].hash) {
+                    self.touch(chunks.Box.scan(now[after[j].first..][0..3]));
+                    j += 1;
+                } else {
+                    i += 1;
+                    j += 1;
+                }
+            }
+        }
+        a.free(self.rest);
+        self.rest = now;
     }
 
     /// Snapshot exactly once. The title screen also replaces the static
@@ -116,6 +236,131 @@ pub const Cache = struct {
             return &.{};
         }
         return ranges;
+    }
+};
+
+pub const Cells = struct { x0: usize, z0: usize, x1: usize, z1: usize };
+
+const empty_box = chunks.Box{ .lo = @splat(std.math.inf(f32)), .hi = @splat(-std.math.inf(f32)) };
+
+const Keyed = struct {
+    hash: u64,
+    first: usize,
+    fn less(_: void, a: Keyed, b: Keyed) bool {
+        return a.hash < b.hash;
+    }
+};
+
+fn triangleKeys(a: std.mem.Allocator, vertices: []const Vertex) ![]Keyed {
+    const keys = try a.alloc(Keyed, vertices.len / 3);
+    for (keys, 0..) |*k, i| k.* = .{ .hash = std.hash.Wyhash.hash(0, std.mem.asBytes(vertices[i * 3 ..][0..3])), .first = i * 3 };
+    std.mem.sort(Keyed, keys, {}, Keyed.less);
+    return keys;
+}
+
+/// Everything a ground tile or meadow patch reads from the map, as of the
+/// last build.
+const Inputs = struct {
+    n: usize = 0,
+    cell: f64 = 0,
+    water: f64 = 0,
+    seed: u64 = 0,
+    heights: []f32 = &.{},
+    deck: []f32 = &.{},
+    bytes: []u8 = &.{},
+    /// The fence and gate planes, end to end: only the minimap reads them.
+    fences: []u8 = &.{},
+    fences_moved: bool = true,
+
+    fn deinit(self: *Inputs, a: std.mem.Allocator) void {
+        a.free(self.fences);
+        a.free(self.heights);
+        a.free(self.deck);
+        a.free(self.bytes);
+        self.* = .{};
+    }
+
+    /// The cells that differ from the last build (an empty box when none
+    /// do), or null when everything must be rebuilt. Then remember `m`.
+    fn update(self: *Inputs, a: std.mem.Allocator, m: *const Map, seed: u64) !?Cells {
+        const n: usize = @intCast(m.n);
+        const same = self.n == n and self.cell == m.cellSize() and self.water == m.water_level and self.seed == seed and
+            m.field.heights.len == (n + 1) * (n + 1);
+        if (!same) {
+            self.deinit(a);
+            self.heights = try a.dupe(f32, m.field.heights);
+            self.deck = try a.dupe(f32, m.deck);
+            self.bytes = try a.alloc(u8, 4 * n * n);
+            try self.keepFences(a, &.{ m.fence_h, m.fence_v, m.gate_h, m.gate_v });
+            self.fences_moved = true;
+            self.n = n;
+            self.cell = m.cellSize();
+            self.water = m.water_level;
+            self.seed = seed;
+            self.store(m, 0, n);
+            return null;
+        }
+        const parts = [_][]const u8{ m.fence_h, m.fence_v, m.gate_h, m.gate_v };
+        var total: usize = 0;
+        for (parts) |p| total += p.len;
+        self.fences_moved = self.fences.len != total;
+        if (!self.fences_moved) {
+            var at: usize = 0;
+            for (parts) |p| {
+                if (!std.mem.eql(u8, self.fences[at..][0..p.len], p)) self.fences_moved = true;
+                at += p.len;
+            }
+        }
+        if (self.fences_moved) try self.keepFences(a, &parts);
+        var box = Cells{ .x0 = n + 1, .z0 = n + 1, .x1 = 0, .z1 = 0 };
+        // Corner (x, z) touches cells x - 1 and x.
+        for (0..n + 1) |z| {
+            const was = self.heights[z * (n + 1) ..][0 .. n + 1];
+            const now = m.field.heights[z * (n + 1) ..][0 .. n + 1];
+            if (std.mem.eql(f32, was, now)) continue;
+            for (was, now, 0..) |p, q, x| if (p != q) widen(&box, x -| 1, z -| 1, @min(n, x + 1), @min(n, z + 1));
+            @memcpy(was, now);
+        }
+        for (0..n) |z| {
+            const row = z * n;
+            var differs = !std.mem.eql(f32, self.deck[row..][0..n], m.deck[row..][0..n]);
+            inline for (.{ m.flags, m.tree, m.hole, m.bridge }, 0..) |field, k|
+                differs = differs or !std.mem.eql(u8, self.bytes[(k * n + z) * n ..][0..n], field[row..][0..n]);
+            if (!differs) continue;
+            for (0..n) |x| {
+                var moved = self.deck[row + x] != m.deck[row + x];
+                inline for (.{ m.flags, m.tree, m.hole, m.bridge }, 0..) |field, k|
+                    moved = moved or self.bytes[(k * n + z) * n + x] != field[row + x];
+                if (moved) widen(&box, x, z, x + 1, z + 1);
+            }
+            self.store(m, z, z + 1);
+        }
+        return box;
+    }
+
+    fn keepFences(self: *Inputs, a: std.mem.Allocator, parts: []const []const u8) !void {
+        var total: usize = 0;
+        for (parts) |p| total += p.len;
+        self.fences = try a.realloc(self.fences, total);
+        var at: usize = 0;
+        for (parts) |p| {
+            @memcpy(self.fences[at..][0..p.len], p);
+            at += p.len;
+        }
+    }
+
+    fn store(self: *Inputs, m: *const Map, z0: usize, z1: usize) void {
+        const n = self.n;
+        @memcpy(self.deck[z0 * n .. z1 * n], m.deck[z0 * n .. z1 * n]);
+        inline for (.{ m.flags, m.tree, m.hole, m.bridge }, 0..) |field, k|
+            @memcpy(self.bytes[(k * n + z0) * n ..][0 .. (z1 - z0) * n], field[z0 * n .. z1 * n]);
+    }
+
+    fn widen(box: *Cells, x0: usize, z0: usize, x1: usize, z1: usize) void {
+        box.x0 = @min(box.x0, x0);
+        box.z0 = @min(box.z0, z0);
+        box.x1 = @max(box.x1, x1);
+        box.z1 = @max(box.z1, z1);
     }
 };
 
@@ -654,7 +899,9 @@ fn buildTile(mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, tint: []co
 }
 
 fn cachedTile(cache: *Cache, tile: *Tile, mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, x0: i64, z0: i64) !Counts {
-    const key = tileKey(m, @intCast(x0), @intCast(z0));
+    // tileKey reads 8 cells around the tile (one more for corner heights).
+    const far = tile.key != null and !cache.near(@intCast(x0), @intCast(z0), tile_size, 9);
+    const key = if (far) tile.key.? else tileKey(m, @intCast(x0), @intCast(z0));
     if (tile.key == key) {
         try mesh.vertices.appendSlice(mesh.allocator, tile.land.vertices);
         try lakes.vertices.appendSlice(lakes.allocator, tile.water.vertices);
@@ -666,6 +913,7 @@ fn cachedTile(cache: *Cache, tile: *Tile, mesh: *Mesh, lakes: *Mesh, m: *const M
     const land = try Layer.copy(cache.allocator, mesh.vertices.items[start..]);
     errdefer cache.allocator.free(land.vertices);
     const water = try Layer.copy(cache.allocator, lakes.vertices.items[wet..]);
+    for ([_]Layer{ tile.land, tile.water, land, water }) |layer| if (layer.vertices.len != 0) cache.touch(layer.box);
     tile.deinit(cache.allocator);
     tile.* = .{ .key = key, .land = land, .water = water, .counts = counts };
     return counts;

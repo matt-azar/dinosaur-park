@@ -15,6 +15,7 @@ const device_api = @import("../presentation/rendering/gpu.zig");
 const gpu = @import("../presentation/rendering/model_gpu.zig");
 const policy = @import("policy.zig");
 const Patch = device_api.Patch;
+const Box = @import("../presentation/rendering/terrain_chunks.zig").Box;
 const Camera = device_api.Camera;
 const Vertex = device_api.Vertex;
 const types = @import("../core/assets/model_data.zig");
@@ -687,8 +688,11 @@ fn chunkKeyOrder(a: ChunkKey, b: ChunkKey) std.math.Order {
 
 /// Sorts the static scene's triangles into 64 m chunks by layer. A chunk
 /// whose vertices are byte for byte the ones it had keeps its `rev`, so a
-/// terrain edit costs the host only the few chunks it changed.
-fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32) !void {
+/// terrain edit costs the host only the few chunks it changed. `touched`
+/// (terrain.Cache) bounds every triangle added or removed since the last
+/// build: a bounded chunk outside it with as many triangles as before is
+/// the same chunk and is not compared. Null compares every chunk.
+fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32, touched: ?Box) !void {
     const total: u32 = @intCast(verts.len);
     const layers = [_]struct { layer: u8, start: u32, end: u32 }{
         .{ .layer = 0, .start = 0, .end = @min(cover_start, total) },
@@ -778,6 +782,23 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32)
         match[i] = if (o < old.len and chunkKeyOrder(chunkKeyOf(&old[o]), key) == .eq and
             old[o].vertices.items.len == counts.items[i]) @intCast(o) else none;
     }
+    // A triangle belongs to the chunk of its centroid, which lies inside
+    // the box of its vertices, so a chunk clear of `touched` lost or gained
+    // none. Unbounded chunks are always compared.
+    const same = try alloc.alloc(bool, lists.items.len);
+    defer alloc.free(same);
+    for (same, lists.items, match) |*keep, c, m| {
+        const t = touched orelse {
+            keep.* = false;
+            continue;
+        };
+        const x0 = @as(f32, @floatFromInt(c.cx)) * policy.CHUNK_SIZE;
+        const z0 = @as(f32, @floatFromInt(c.cz)) * policy.CHUNK_SIZE;
+        const slack = 0.5;
+        const clear = t.hi[0] < x0 - slack or t.lo[0] > x0 + policy.CHUNK_SIZE + slack or
+            t.hi[2] < z0 - slack or t.lo[2] > z0 + policy.CHUNK_SIZE + slack;
+        keep.* = m != none and c.unbounded == 0 and clear;
+    }
     // Second pass: compare each triangle with the old chunk's in place.
     // Only a chunk that differs is copied, so an edit writes a few chunks,
     // not the whole map.
@@ -787,9 +808,10 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32)
     for (layers) |range| {
         var i: usize = range.start;
         while (i + 2 < range.end) : (i += 3) {
+            const c = which[i / 3];
+            if (same[c]) continue;
             var t: [3]Vertex = verts[i..][0..3].*;
             if (range.layer != 1) fixWinding(&t);
-            const c = which[i / 3];
             const at = fill[c];
             fill[c] = at + 3;
             if (match[c] != none) {
@@ -835,6 +857,24 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32)
     frame.terrain_chunks = next;
 }
 
+/// Test only: check each build that skipped chunks against a full one.
+pub var verify_chunks = false;
+
+/// Every chunk's key and its triangles in any order.
+fn chunkDigest() u64 {
+    var h = std.hash.Wyhash.init(0);
+    for (frame.terrain_chunks.items) |*c| {
+        const key = chunkKeyOf(c);
+        h.update(std.mem.asBytes(&key));
+        var sum: u64 = 0;
+        var i: usize = 0;
+        while (i + 2 < c.vertices.items.len) : (i += 3) sum +%= std.hash.Wyhash.hash(0, std.mem.asBytes(c.vertices.items[i..][0..3]));
+        h.update(std.mem.asBytes(&sum));
+        h.update(std.mem.asBytes(&c.vertices.items.len));
+    }
+    return h.final();
+}
+
 pub const Renderer = struct {
     stats: device_api.DrawStats = .{},
     device: *sdl.SDL_GPUDevice = &device,
@@ -846,6 +886,14 @@ pub const Renderer = struct {
     total: u32 = 0,
     cover_start: u32 = 0,
     water_start: u32 = 0,
+    /// Set by Scene.load before `uploadStatic` (terrain.Cache `touched`
+    /// and `builds`): see `buildTerrainChunks`.
+    touched: ?Box = null,
+    build: u64 = 0,
+    last_build: u64 = 0,
+    /// Set with `build`: whether `uploadMap` has anything new to paint.
+    map_moved: bool = true,
+    skip_map: bool = false,
 
     pub fn deinit(self: *Renderer) void {
         if (self.patches.len > 0) std.heap.page_allocator.free(self.patches);
@@ -855,6 +903,11 @@ pub const Renderer = struct {
     }
 
     pub fn uploadMap(self: *Renderer, m: *const park.map.Map) !void {
+        if (self.skip_map) {
+            self.skip_map = false;
+            self.pasture.invalidate();
+            return;
+        }
         const font = @import("../ui/font.zig");
         if (m.n <= 0 or m.n > font.max_cells) return error.InvalidMapSize;
         const n: u32 = @intCast(m.n);
@@ -882,11 +935,36 @@ pub const Renderer = struct {
     }
     pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, cover_start: u32, water_start: u32) !void {
         const total: u32 = @intCast(vertices.len);
+        // Trust `touched` only from the build right after the one these
+        // chunks came from: any other upload (the title's studio, a
+        // failed build) compares everything.
+        const trusted = self.build != 0 and self.build == self.last_build + 1;
+        const touched = if (trusted) self.touched else null;
+        self.skip_map = trusted and !self.map_moved;
+        self.last_build = self.build;
+        self.build = 0;
+        self.touched = null;
+        self.map_moved = true;
+        errdefer {
+            self.last_build = 0;
+            self.skip_map = false;
+        }
+        // Nothing added or removed anywhere: the chunks stand as they are.
+        const still = if (touched) |t| t.lo[0] > t.hi[0] and total == self.total and
+            cover_start == self.cover_start and water_start == self.water_start else false;
+        if (verify_chunks and touched != null) {
+            // Test only (`--edit_bench`): the chunks kept unseen must be the
+            // ones a full comparison gives, triangle for triangle.
+            if (!still) try buildTerrainChunks(vertices, cover_start, water_start, touched);
+            const kept = chunkDigest();
+            try buildTerrainChunks(vertices, cover_start, water_start, null);
+            std.debug.print("CHUNK_VERIFY {s}{s}\n", .{ if (kept == chunkDigest()) "PASS" else "FAIL", if (still) " unchanged" else "" });
+        } else if (still) {
+            return;
+        } else try buildTerrainChunks(vertices, cover_start, water_start, touched);
         // Cover keeps SDL's winding. Ground and water are turned to Godot's
         // while they are sorted into chunks.
         const patches = try Patch.scan(vertices, cover_start, water_start);
-        errdefer std.heap.page_allocator.free(patches);
-        try buildTerrainChunks(vertices, cover_start, water_start);
         frame.terrain_serial +%= 1;
         std.heap.page_allocator.free(self.patches);
         self.patches = patches;

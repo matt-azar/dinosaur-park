@@ -93,4 +93,4 @@ Sun shadows past their reach (G8) do not apply on Medium: at the overview camera
 
 ## Left
 
-Items 1 to 6 above, and the real-GPU check.
+Items 1 and 2 are done in [hitches.md](hitches.md) (item-175). Items 3 to 6 above, and the real-GPU check.

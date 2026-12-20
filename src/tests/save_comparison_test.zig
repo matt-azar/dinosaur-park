@@ -119,6 +119,7 @@ pub fn open(store: slots.Store, session: *Session, identity: ?browser.Browser) !
 }
 
 pub fn close(scene: *Scene) void {
+    files.settle(scene);
     files.close(scene);
     scene.ui.map.deinit();
     scene.lobby.deinit(t.allocator);
@@ -138,6 +139,7 @@ fn midnight(scene: *Scene) !void {
     scene.world.time.paused = false;
     scene.world.time.speed = 4;
     _ = try scene.advance(1.0 / 30.0, 33_333_334, .interactive, 0);
+    files.settle(scene);
     try t.expect(scene.world.time.tick >= day);
     try t.expectEqual(2, scene.world.economy.?.day);
 }

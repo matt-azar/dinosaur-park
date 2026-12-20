@@ -17,6 +17,11 @@ extends Node3D
 ##   --benchmark SECONDS        print frame times and quit
 ##   --sculpt_bench             with --benchmark: raise or lower the ground under
 ##                              the focus every 80 ms, as a held terrain brush does
+##   --edit_bench tree|fence    with --benchmark: clear and replant a tree, or break
+##                              and mend a fence, near the focus every 500 ms
+##   --verify_chunks            with --edit_bench: check every chunk kept unseen
+##   --autosave_bench           with --benchmark: autosave every second, alternately
+##                              in the frame and on the worker, and print each one's cost
 
 const Checks = preload("res://scripts/host_checks.gd")
 const Tex = preload("res://scripts/tex.gd")
@@ -172,6 +177,10 @@ var bench_warmup := 2.0
 var bench_startup_max_ms := 0.0
 var sculpt_next_us := 0
 var sculpt_count := 0
+var edit_bench_next_us := 0
+var edit_bench_count := 0
+var autosave_next_us := 0
+var autosave_count := 0
 var take_terrain_us := 0
 
 
@@ -505,6 +514,21 @@ func _process(delta: float) -> void:
 			sculpt_next_us = t_us + 80000
 			if host.sculpt_bench(sculpt_count) > 0:
 				sculpt_count += 1
+	if args.has("edit_bench") and frames > 30:
+		var e_us := Time.get_ticks_usec()
+		if e_us >= edit_bench_next_us:
+			edit_bench_next_us = e_us + 500000
+			var kind := 2 if String(args["edit_bench"]) == "fence" else 1
+			if args.has("verify_chunks"):
+				kind += 10
+			if host.edit_bench(edit_bench_count, kind) > 0:
+				edit_bench_count += 1
+	if args.has("autosave_bench") and frames > 30:
+		var a_us := Time.get_ticks_usec()
+		if a_us >= autosave_next_us:
+			autosave_next_us = a_us + 1000000
+			if host.autosave_bench(autosave_count) > 0:
+				autosave_count += 1
 	if args.has("benchmark"):
 		var now_us := Time.get_ticks_usec()
 		var wall := (now_us - bench_last_us) / 1000000.0 if bench_last_us > 0 else delta
@@ -1647,7 +1671,7 @@ func _take_terrain() -> void:
 					gone.get_parent().remove_child(gone)
 				gone.free()
 	chunk_nodes = kept
-	if args.has("verbose") or args.has("sculpt_bench"):
+	if args.has("verbose") or args.has("sculpt_bench") or args.has("edit_bench"):
 		print("TERRAIN chunks=%d rebuilt=%d ms=%.1f" % [chunk_count, built, (Time.get_ticks_usec() - t0) / 1000.0])
 
 

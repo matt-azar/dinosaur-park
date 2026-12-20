@@ -144,61 +144,141 @@ fn axis(index: usize) usize {
 }
 
 pub fn build(mesh: *geo.Mesh, m: *const cells.Map, seed: u64) !void {
+    return buildCached(null, null, mesh, m, seed);
+}
+
+/// The last meadow of each 8 x 8 patch with the key of everything it read,
+/// so a map edit rebuilds only the patches around the cells it changed.
+pub const Cache = struct {
+    allocator: std.mem.Allocator,
+    keys: []?u64 = &.{},
+    patches: [][]Vertex = &.{},
+
+    pub fn deinit(self: *Cache) void {
+        for (self.patches) |p| self.allocator.free(p);
+        self.allocator.free(self.patches);
+        self.allocator.free(self.keys);
+        self.* = .{ .allocator = self.allocator };
+    }
+
+    fn fit(self: *Cache, count: usize) !void {
+        if (self.keys.len == count) return;
+        self.deinit();
+        self.keys = try self.allocator.alloc(?u64, count);
+        @memset(self.keys, null);
+        self.patches = try self.allocator.alloc([]Vertex, count);
+        @memset(self.patches, &.{});
+    }
+};
+
+/// Everything one patch reads: its cells and a cell beyond them, the
+/// corner heights around them and the island-wide inputs.
+fn patchKey(m: *const cells.Map, seed: u64, budget: usize, bx: usize, bz: usize) u64 {
+    const n: usize = @intCast(m.n);
+    var h = std.hash.Wyhash.init(seed);
+    const cell = m.cellSize();
+    inline for (.{ n, bx, bz, budget, cell, m.water_level }) |v| h.update(std.mem.asBytes(&v));
+    const x0 = (bx * 8) -| 1;
+    const z0 = (bz * 8) -| 1;
+    for (z0..@min(n + 1, bz * 8 + 10)) |row| {
+        const heights = m.field.heights[row * (n + 1) ..][0 .. n + 1];
+        h.update(std.mem.sliceAsBytes(heights[x0..@min(n + 1, bx * 8 + 10)]));
+    }
+    for (z0..@min(n, bz * 8 + 9)) |row| {
+        const a = row * n + x0;
+        const b = row * n + @min(n, bx * 8 + 9);
+        inline for (.{ m.flags, m.tree, m.hole, m.bridge, m.deck }) |field|
+            h.update(std.mem.sliceAsBytes(field[a..b]));
+    }
+    return h.final();
+}
+
+/// `changes` (terrain.Cache, or null) says which patches may have changed
+/// since the last build, and is told the box of each patch rebuilt.
+pub fn buildCached(cache: ?*Cache, changes: anytype, mesh: *geo.Mesh, m: *const cells.Map, seed: u64) !void {
     if (m.n <= 0 or m.n > 1024) return error.InvalidMapSize;
     const n: usize = @intCast(m.n);
-    const cell = m.cellSize();
-    const margin = @min(0.33, cell * 0.25);
     // Limit each 8x8 patch independently, so a dense meadow near the
     // landing cannot exhaust the island's allowance. Step by an odd
     // number to examine each of its 64 sites once in a shuffled order.
     const side = (n + 7) / 8;
     const budget = @min(patch_budget, 1_000_000 / (side * side));
     try mesh.vertices.ensureUnusedCapacity(mesh.allocator, side * side * budget);
+    if (cache) |c| try c.fit(side * side);
     const span = std.math.ceilPowerOfTwoAssert(usize, side);
     for (0..span * span) |code| {
         const bx = axis(code);
         const bz = axis(code >> 1);
         if (bx >= side or bz >= side) continue;
-        var patch = park.rng.at(seed, bx, bz, 0x6d6561646f77);
-        const start: usize = @intCast(patch.below(64));
-        const step: usize = @intCast(patch.below(64) | 1);
-        const color = flowers[@intCast(patch.below(flowers.len))];
-        const density = patch.range(0.58, 1.0);
-        const limit = mesh.vertices.items.len + budget;
-        for (0..64) |j| {
-            if (limit - mesh.vertices.items.len < 27) break;
-            const k = (start + j * step) % 64;
-            const x = bx * 8 + k % 8;
-            const z = bz * 8 + k / 8;
-            if (x >= n or z >= n) continue;
-            const at = z * n + x;
-            if (m.flags[at] & (cells.PATH | cells.ROAD | cells.TRACK | cells.BUILT | cells.BOLLARD) != 0 or
-                m.bridge[at] != 0 or m.hole[at] != 0) continue;
-            var rng = park.rng.at(seed, x, z, 0x626c616465);
-            const wx: f32 = @floatCast(@as(f64, @floatFromInt(x)) * cell + rng.range(margin, cell - margin));
-            const wz: f32 = @floatCast(@as(f64, @floatFromInt(z)) * cell + rng.range(margin, cell - margin));
-            const ground = m.heightAt(wx, wz);
-            const shore = ground - m.water_level;
-            if (shore < -0.12 or shore > 35) continue;
-            const reed = shore < 0.40;
-            const slope = m.cellSlope(@intCast(x), @intCast(z)) / cell;
-            if (slope > 0.97) continue;
-            const steep = slope > @as(f64, if (reed) 0.32 else 0.52);
-            const wood = m.tree[at] != 0;
-            if (wood and rng.float() > 0.49) continue;
-            if (rng.float() < @as(f64, if (steep) 0.30 else if (reed or wood) 0.13 else 0.045)) {
-                const out = try mesh.vertices.addManyAsSlice(mesh.allocator, 18);
-                stone(out, m, &rng, .{ wx, @floatCast(ground), wz }, @floatCast(margin));
-                continue;
-            }
-            if (steep or (rng.float() > density and !reed)) continue;
-            const dry = rng.float() < std.math.clamp((shore - 4.0) * 0.049, 0.05, 0.8);
-            const flower: ?u32 = if (!reed and !wood and !dry and rng.float() < 0.12) color else null;
-            const need: usize = if (reed) 30 else if (flower != null) 39 else 27;
-            if (need > limit - mesh.vertices.items.len) continue;
-            const out = try mesh.vertices.addManyAsSlice(mesh.allocator, need);
-            clump(out, m, &rng, .{ wx, @floatCast(ground), wz }, reed, flower, dry);
+        const c = cache orelse {
+            try patch(mesh, m, seed, budget, bx, bz);
+            continue;
+        };
+        const at = bz * side + bx;
+        // patchKey reads one cell around the patch and the corners past it.
+        const far = c.keys[at] != null and @TypeOf(changes) != @TypeOf(null) and !changes.near(bx * 8, bz * 8, 8, 2);
+        const key = if (far) c.keys[at].? else patchKey(m, seed, budget, bx, bz);
+        if (c.keys[at] == key) {
+            mesh.vertices.appendSliceAssumeCapacity(c.patches[at]);
+            continue;
         }
+        const start = mesh.vertices.items.len;
+        try patch(mesh, m, seed, budget, bx, bz);
+        const copy = try c.allocator.dupe(Vertex, mesh.vertices.items[start..]);
+        if (@TypeOf(changes) != @TypeOf(null)) {
+            const Box = @import("rendering/terrain_chunks.zig").Box;
+            if (c.patches[at].len != 0) changes.touch(Box.scan(c.patches[at]));
+            if (copy.len != 0) changes.touch(Box.scan(copy));
+        }
+        c.allocator.free(c.patches[at]);
+        c.patches[at] = copy;
+        c.keys[at] = key;
+    }
+}
+
+fn patch(mesh: *geo.Mesh, m: *const cells.Map, seed: u64, budget: usize, bx: usize, bz: usize) !void {
+    const n: usize = @intCast(m.n);
+    const cell = m.cellSize();
+    const margin = @min(0.33, cell * 0.25);
+    var rand = park.rng.at(seed, bx, bz, 0x6d6561646f77);
+    const start: usize = @intCast(rand.below(64));
+    const step: usize = @intCast(rand.below(64) | 1);
+    const color = flowers[@intCast(rand.below(flowers.len))];
+    const density = rand.range(0.58, 1.0);
+    const limit = mesh.vertices.items.len + budget;
+    for (0..64) |j| {
+        if (limit - mesh.vertices.items.len < 27) break;
+        const k = (start + j * step) % 64;
+        const x = bx * 8 + k % 8;
+        const z = bz * 8 + k / 8;
+        if (x >= n or z >= n) continue;
+        const at = z * n + x;
+        if (m.flags[at] & (cells.PATH | cells.ROAD | cells.TRACK | cells.BUILT | cells.BOLLARD) != 0 or
+            m.bridge[at] != 0 or m.hole[at] != 0) continue;
+        var rng = park.rng.at(seed, x, z, 0x626c616465);
+        const wx: f32 = @floatCast(@as(f64, @floatFromInt(x)) * cell + rng.range(margin, cell - margin));
+        const wz: f32 = @floatCast(@as(f64, @floatFromInt(z)) * cell + rng.range(margin, cell - margin));
+        const ground = m.heightAt(wx, wz);
+        const shore = ground - m.water_level;
+        if (shore < -0.12 or shore > 35) continue;
+        const reed = shore < 0.40;
+        const slope = m.cellSlope(@intCast(x), @intCast(z)) / cell;
+        if (slope > 0.97) continue;
+        const steep = slope > @as(f64, if (reed) 0.32 else 0.52);
+        const wood = m.tree[at] != 0;
+        if (wood and rng.float() > 0.49) continue;
+        if (rng.float() < @as(f64, if (steep) 0.30 else if (reed or wood) 0.13 else 0.045)) {
+            const out = try mesh.vertices.addManyAsSlice(mesh.allocator, 18);
+            stone(out, m, &rng, .{ wx, @floatCast(ground), wz }, @floatCast(margin));
+            continue;
+        }
+        if (steep or (rng.float() > density and !reed)) continue;
+        const dry = rng.float() < std.math.clamp((shore - 4.0) * 0.049, 0.05, 0.8);
+        const flower: ?u32 = if (!reed and !wood and !dry and rng.float() < 0.12) color else null;
+        const need: usize = if (reed) 30 else if (flower != null) 39 else 27;
+        if (need > limit - mesh.vertices.items.len) continue;
+        const out = try mesh.vertices.addManyAsSlice(mesh.allocator, need);
+        clump(out, m, &rng, .{ wx, @floatCast(ground), wz }, reed, flower, dry);
     }
 }
 
@@ -238,4 +318,43 @@ test "meadow repeats at a fixed seed and leaves the paved half of an island bare
     try t.expect(stones > 0 and stones % 18 == 0);
     try build(&mesh, &m, 123);
     try t.expectEqualSlices(Vertex, mesh.vertices.items[0..count], mesh.vertices.items[count..]);
+}
+
+test "a cached meadow matches a fresh one after an edit and rebuilds only nearby patches" {
+    const t = std.testing;
+    const n = 40;
+    var m: cells.Map = undefined;
+    m.init();
+    defer m.deinit();
+    const Packed = park.storage.host.PackedFloat32Array;
+    var heights: [(n + 1) * (n + 1)]f32 = undefined;
+    for (&heights, 0..) |*h, i| h.* = 2 + @as(f32, @floatFromInt(i % 7)) * 0.05;
+    var hs = Packed.fromSlice(&heights);
+    defer hs.deinit();
+    try t.expect(m.setHeights(&hs, n, 2));
+    const empty: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    try t.expect(m.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    m.water_level = 0;
+    var cache = Cache{ .allocator = t.allocator };
+    defer cache.deinit();
+    var a = geo.Mesh.init(t.allocator);
+    defer a.deinit();
+    var b = geo.Mesh.init(t.allocator);
+    defer b.deinit();
+    try buildCached(&cache, null, &a, &m, 9);
+    try build(&b, &m, 9);
+    try t.expectEqualSlices(Vertex, b.vertices.items, a.vertices.items);
+    var old_keys: [25]?u64 = undefined;
+    @memcpy(&old_keys, cache.keys);
+    // A tree in one cell changes its own patch and none far away.
+    m.tree[12 * n + 12] = cells.TREE;
+    a.vertices.clearRetainingCapacity();
+    b.vertices.clearRetainingCapacity();
+    try buildCached(&cache, null, &a, &m, 9);
+    try build(&b, &m, 9);
+    try t.expectEqualSlices(Vertex, b.vertices.items, a.vertices.items);
+    var changed: usize = 0;
+    for (old_keys, cache.keys) |was, now| changed += @intFromBool(was != now);
+    try t.expectEqual(@as(usize, 1), changed);
 }

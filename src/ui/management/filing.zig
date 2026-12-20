@@ -9,7 +9,81 @@ const sdl = @import("../../presentation/rendering/gpu.zig").sdl;
 const Orbit = @import("../../presentation/rendering/camera.zig").Orbit;
 
 fn getStore(scene: anytype) !slots.Store {
+    // Every other use of the saves waits for an autosave still writing.
+    settle(scene);
     return .{ .alloc = scene.mesh.allocator, .io = scene.io, .dir = scene.profile orelse return error.ProfileUnavailable };
+}
+
+/// The daily autosave: the park's bytes are taken in the frame, and the
+/// rest (the scan of every save's header, reading back and checking the
+/// previous autosave, two written and synced files) runs on a worker, so
+/// the frame does not wait on the disk. One at a time, process-wide.
+const Background = struct {
+    thread: std.Thread = undefined,
+    done: std.atomic.Value(bool) = .init(false),
+    store: slots.Store,
+    park: slots.Id,
+    current: slots.Id,
+    known: slots.Generations,
+    summary: slots.Summary,
+    bytes: []u8,
+    result: anyerror!slots.Info = error.Pending,
+
+    fn run(self: *Background) void {
+        defer self.done.store(true, .release);
+        self.result = self.store.saveVisit(self.park, self.current, &self.known, .auto, self.summary, self.bytes);
+    }
+};
+var background: ?*Background = null;
+
+/// Start an autosave. A platform without threads writes it at once.
+pub fn autosave(scene: anytype) !void {
+    if (@import("builtin").single_threaded) return save(scene, .auto, null, "");
+    if (scene.world.scenario.mission() or scene.world.scenario.status == .editing) return;
+    const store = try getStore(scene);
+    const b = &scene.ui.browser;
+    const bytes = try scene.world.checkpoint(store.alloc);
+    const job = store.alloc.create(Background) catch |err| {
+        store.alloc.free(bytes);
+        return err;
+    };
+    job.* = .{ .store = store, .park = b.park, .current = b.current, .known = b.known, .summary = scene.session.summary(), .bytes = bytes };
+    job.thread = std.Thread.spawn(.{}, Background.run, .{job}) catch {
+        store.alloc.destroy(job);
+        store.alloc.free(bytes);
+        return save(scene, .auto, null, "");
+    };
+    background = job;
+    if (b.mode != .closed) close(scene);
+}
+
+/// Finish an autosave once its worker is done (each frame), with the same
+/// bookkeeping and message as a save written in the frame.
+pub fn poll(scene: anytype) void {
+    const job = background orelse return;
+    if (job.done.load(.acquire)) settle(scene);
+}
+
+/// Wait for an autosave still writing, then finish it.
+pub fn settle(scene: anytype) void {
+    const job = background orelse return;
+    background = null;
+    job.thread.join();
+    const a = job.store.alloc;
+    defer {
+        a.free(job.bytes);
+        a.destroy(job);
+    }
+    const row = job.result catch |err| return report(scene, err);
+    const b = &scene.ui.browser;
+    // Leaving the park while it wrote: only the file matters.
+    if (scene.ui.at_title or b.park != job.park) return;
+    const separate = row.park != b.park;
+    if (separate) b.known = .{};
+    b.park = row.park;
+    b.known.remember(row);
+    if (row.current == 0) b.select(null);
+    scene.ui.message(if (separate) "The original save changed. Saved as a separate park." else "Park autosaved");
 }
 
 pub fn close(scene: anytype) void {

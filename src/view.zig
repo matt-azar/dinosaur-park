@@ -48,6 +48,8 @@ const files = @import("ui/management/filing.zig");
 const Session = @import("presentation/platform/session.zig").Session;
 const title = @import("ui/management/title.zig");
 const Browser = @import("ui/management/browser.zig").Browser;
+/// Print every static rebuild's stage times (`--sculpt_bench`, `--edit_bench`).
+pub var report_rebuilds = false;
 const Mode = enum { interactive, title_test, benchmark, ui_test, check, shot, shot_list, edit_test, build_test, finance_test, visitors_test, staff_test, window_test };
 
 const Options = struct {
@@ -673,6 +675,7 @@ pub const Scene = struct {
     }
 
     pub fn leave(self: *Scene) !void {
+        files.settle(self);
         self.audio.leavePark();
         files.close(self);
         self.walk = .{};
@@ -711,17 +714,22 @@ pub const Scene = struct {
         self.flock_time = @as(f64, @floatFromInt(self.world.time.tick)) / 15;
         const m = &park.world.get().map;
         var clock = LoadClock.start();
-        var land = Mesh.init(self.mesh.allocator);
-        defer land.deinit();
+        // The desktop park keeps its static buffers between rebuilds.
+        const kept: ?*terrain.Cache = if (@import("builtin").cpu.arch.isWasm()) null else if (self.models) |lib| &lib.batch.terrain else null;
+        var land = if (kept) |c| c.borrow(0) else Mesh.init(self.mesh.allocator);
+        defer if (kept) |c| c.keep(0, &land) else land.deinit();
         const n: usize = @intCast(m.n);
         // Reserve the real terrain and the typical scenery together. Avoid a
         // reallocating copy while uploading a dense forest.
         try land.reserve(3 * n * n + self.world.scenery.rows.len * 85);
         const rails = if (self.models) |models| try models.rebuild(&land, self.world) else true;
+        // The cells changed since the last build: tiles and meadow patches
+        // away from them keep their vertices, and Godot their chunks.
+        if (land.terrain_cache) |tiles| try tiles.compare(m, self.world.input.seed);
         clock.lap(0);
         if (self.ui.at_title) try title.loading(self, 0.92, "Laying the turf");
-        var lakes = Mesh.init(self.mesh.allocator);
-        defer lakes.deinit();
+        var lakes = if (kept) |c| c.borrow(1) else Mesh.init(self.mesh.allocator);
+        defer if (kept) |c| c.keep(1, &lakes) else lakes.deinit();
         const c = try terrain.addLayers(&land, &lakes, m, rails);
         if (self.models == null) {
             if (self.world.catalog != null)
@@ -740,14 +748,27 @@ pub const Scene = struct {
         }
         clock.lap(1);
         const cover_start: u32 = @intCast(land.vertices.items.len);
-        try @import("presentation/meadow.zig").build(&land, m, self.world.input.seed);
+        const meadow = @import("presentation/meadow.zig");
+        if (land.terrain_cache) |tiles| {
+            try meadow.buildCached(tiles.meadow(), tiles, &land, m, self.world.input.seed);
+            var ground: usize = 0;
+            for (tiles.tiles) |tile| ground += tile.land.vertices.len;
+            const after = @min(cover_start, tiles.land_start + ground);
+            try tiles.compareRest(&.{ land.vertices.items[0..@min(tiles.land_start, cover_start)], land.vertices.items[after..cover_start] });
+        } else try meadow.build(&land, m, self.world.input.seed);
         clock.lap(2);
         const water_start: u32 = @intCast(land.vertices.items.len);
         try land.vertices.appendSlice(land.allocator, lakes.vertices.items);
+        if (comptime @hasField(@TypeOf(self.renderer.*), "touched")) if (land.terrain_cache) |tiles| {
+            self.renderer.touched = tiles.touched;
+            self.renderer.build = tiles.builds;
+            self.renderer.map_moved = tiles.mapMoved();
+        };
         try self.renderer.uploadStatic(land.vertices.items, cover_start, water_start);
         clock.lap(3);
         self.ui.seed = if (self.world.catalog != null) self.world.input.seed else null;
         try self.renderer.uploadMap(m);
+        if (land.terrain_cache) |tiles| tiles.finish();
         clock.lap(4);
         self.ui.map.cells = @intCast(m.n);
         self.graph_version = self.world.input.graph_version;
@@ -756,6 +777,9 @@ pub const Scene = struct {
             c.cells,     c.water,     c.paths,     c.roads,     c.tracks,    c.bridges, c.fences, c.gates, self.world.scenery.rows.len, land.vertices.items.len / 3,
             clock.ms[0], clock.ms[1], clock.ms[2], clock.ms[3], clock.ms[4],
         }) catch "PARK", sdl.SDL_GetTicksNS() -| load_start);
+        if (report_rebuilds) std.debug.print("REBUILD ms={d:.1} stages_ms=(models {d:.1} land {d:.1} cover {d:.1} upload {d:.1} map {d:.1})\n", .{
+            @as(f64, @floatFromInt(sdl.SDL_GetTicksNS() -| load_start)) / std.time.ns_per_ms, clock.ms[0], clock.ms[1], clock.ms[2], clock.ms[3], clock.ms[4],
+        });
     }
 
     fn brushSelection(self: *Scene) Selection {
@@ -3292,6 +3316,7 @@ pub const Scene = struct {
     /// Shared by the desktop loop and the browser frame callback. Reset
     /// the host clock after a load to skip time spent rebuilding the scene.
     pub fn advance(self: *Scene, dt: f32, elapsed: u64, mode: Mode, frames: usize) !bool {
+        files.poll(self);
         self.storm.advance(dt);
         if (self.active and !self.world.time.paused and self.ui.settings.effects) self.flock_time += dt;
         if (mode == .interactive and !self.just_loaded and !self.ui.performance.advised) {
@@ -3350,7 +3375,7 @@ pub const Scene = struct {
             } else if (mode == .interactive) {
                 try self.world.playerFrame(elapsed);
             } else try self.world.frame(if (mode == .window_test) sim.frameDuration(frames, 30) else elapsed);
-            if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) files.save(self, .auto, null, "") catch |err| files.report(self, err);
+            if (mode == .interactive and self.ui.settings.autosave and before / day != self.world.time.tick / day) files.autosave(self) catch |err| files.report(self, err);
         }
         return false;
     }
@@ -4807,6 +4832,8 @@ fn run(init: std.process.Init) !void {
         switch (opts.mode) {
             .title_test => unreachable,
             .interactive, .window_test => {
+                // An autosave still writing finishes before the process ends.
+                defer files.settle(&scene);
                 while (true) {
                     scene.play(window.?, opts.mode) catch |play_error| {
                         // A failed frame must not replace a good Last visit.
