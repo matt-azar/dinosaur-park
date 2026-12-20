@@ -5,6 +5,10 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 LINES = os.path.join(HERE, "lines.json")
+TALKS = os.path.join(HERE, "conversations.json")
+# Who can take a part in a guest conversation. Seniors who speak with an
+# older voice and the staff are left out, which keeps the clip count down.
+TALK_GROUPS = {"adult": ["m1", "m2", "m3", "f1", "f2", "f3"], "child": ["boy", "girl"]}
 CAST = os.path.join(ROOT, "assets", "staff")
 
 
@@ -53,10 +57,36 @@ def add_cast(data):
                     data["lines"].append({"id": "st_%s_%s" % (c["id"], nid), "group": voice, "text": text})
 
 
+def talk_line(talk, n):
+    return "cv_%s_%d" % (talk["id"], n + 1)
+
+
+def add_talks(data):
+    """Guests' conversations (conversations.json): each turn is a line
+    (`cv_<id>_<n>`) in the voices of the part that speaks it. The game
+    reads the order of the turns from the index's `talks`."""
+    if not os.path.exists(TALKS):
+        data["talks"] = []
+        return
+    with open(TALKS) as f:
+        talks = json.load(f)["talks"]
+    for kind, voices in TALK_GROUPS.items():
+        data["groups"]["talk_" + kind] = voices
+    for talk in talks:
+        for n, turn in enumerate(talk["turns"]):
+            kind = talk["roles"]["ab".index(turn["who"])]
+            line = {"id": talk_line(talk, n), "group": "talk_" + kind, "text": turn["text"]}
+            if "say" in turn:
+                line["say"] = turn["say"]
+            data["lines"].append(line)
+    data["talks"] = talks
+
+
 def load():
     with open(LINES) as f:
         data = json.load(f)
     add_cast(data)
+    add_talks(data)
     return data
 
 

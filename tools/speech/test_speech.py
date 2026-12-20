@@ -31,14 +31,14 @@ class SpeechCheck(unittest.TestCase):
         self.manifest = root / "manifest.json"
         self.clip = out / "m1/greet.ogg"
         for target, values in ((build, dict(OUT=str(out), MANIFEST=str(self.manifest))),
-                               (catalog, dict(LINES=str(lines), CAST=str(cast)))):
+                               (catalog, dict(LINES=str(lines), CAST=str(cast), TALKS=str(root / "conversations.json")))):
             patches = patch.multiple(target, **values)
             patches.start()
             self.addCleanup(patches.stop)
 
         data = {"voices": {"m1": {"model": "am_michael", "lang": "en-us", "speed": 1.0}},
                 "groups": {"guest": ["m1"]}, "lines": []}
-        index = {"voices": ["m1"], "groups": data["groups"], "lines": {}}
+        index = {"voices": ["m1"], "groups": data["groups"], "lines": {}, "talks": []}
         hashes = {}
         samples = np.random.default_rng(7).normal(0, 0.1, 22050)
         for cid, text in (("greet", "Good morning!"), ("bye", "See you soon!")):

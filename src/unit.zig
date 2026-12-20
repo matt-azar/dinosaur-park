@@ -7,5 +7,6 @@ test {
     _ = @import("integration/ui_diff_test.zig");
     _ = @import("integration/paritydiff/test.zig");
     _ = @import("game/advisers/speech.zig");
+    _ = @import("game/advisers/conversations.zig");
     _ = @import("game/openings/showcase_animals.zig");
 }

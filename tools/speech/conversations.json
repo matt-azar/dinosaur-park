@@ -1,0 +1,1761 @@
+{
+ "talks": [
+  {
+   "id": "next",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Where to next?"
+    },
+    {
+     "who": "b",
+     "text": "Let's follow the path and see where it goes."
+    },
+    {
+     "who": "a",
+     "text": "Works for me."
+    }
+   ]
+  },
+  {
+   "id": "map",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Did you bring the map?"
+    },
+    {
+     "who": "b",
+     "text": "I thought you had it."
+    },
+    {
+     "who": "a",
+     "text": "Never mind. We'll find our way."
+    }
+   ]
+  },
+  {
+   "id": "hours",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "How long have we been walking?"
+    },
+    {
+     "who": "b",
+     "text": "A couple of hours, I think."
+    },
+    {
+     "who": "a",
+     "text": "It doesn't feel like it."
+    }
+   ]
+  },
+  {
+   "id": "photo",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I need a picture of this."
+    },
+    {
+     "who": "b",
+     "text": "You've taken a hundred pictures."
+    },
+    {
+     "who": "a",
+     "text": "Then one more won't hurt."
+    }
+   ]
+  },
+  {
+   "id": "feet",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "My feet are going to hate me tomorrow."
+    },
+    {
+     "who": "b",
+     "text": "Worth it, though."
+    }
+   ]
+  },
+  {
+   "id": "fences",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Did you see the size of those fences?"
+    },
+    {
+     "who": "b",
+     "text": "I'm glad they're that big."
+    }
+   ]
+  },
+  {
+   "id": "eggs",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I read they hatch them all right here."
+    },
+    {
+     "who": "b",
+     "text": "From eggs? Like chickens?"
+    },
+    {
+     "who": "a",
+     "text": "Bigger eggs, I'd guess."
+    }
+   ]
+  },
+  {
+   "id": "next_year",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "We should come back next year."
+    },
+    {
+     "who": "b",
+     "text": "Let's finish this year first."
+    }
+   ]
+  },
+  {
+   "id": "warm",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "It's warm today."
+    },
+    {
+     "who": "b",
+     "text": "Good weather for it, at least."
+    }
+   ]
+  },
+  {
+   "id": "jump_out",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I keep expecting something to jump out at us."
+    },
+    {
+     "who": "b",
+     "text": "That's what the fences are for."
+    },
+    {
+     "who": "a",
+     "text": "I know. I still keep expecting it."
+    }
+   ]
+  },
+  {
+   "id": "paperwork",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Somebody actually runs all this."
+    },
+    {
+     "who": "b",
+     "text": "Can you imagine the paperwork?"
+    },
+    {
+     "who": "a",
+     "text": "I'd rather not."
+    }
+   ]
+  },
+  {
+   "id": "hear_that",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Did you hear that?"
+    },
+    {
+     "who": "b",
+     "text": "Hear what?"
+    },
+    {
+     "who": "a",
+     "text": "Something big. Over there."
+    },
+    {
+     "who": "b",
+     "text": "Probably just the wind."
+    }
+   ]
+  },
+  {
+   "id": "watching",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Do you think they know we're watching?"
+    },
+    {
+     "who": "b",
+     "text": "I think they stopped caring a long time ago."
+    }
+   ]
+  },
+  {
+   "id": "nicer",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "This is nicer than I expected."
+    },
+    {
+     "who": "b",
+     "text": "Me too. I thought it would be a zoo with bigger cages."
+    }
+   ]
+  },
+  {
+   "id": "island",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "How did they even get all this out to an island?"
+    },
+    {
+     "who": "b",
+     "text": "Boats. A lot of boats."
+    }
+   ]
+  },
+  {
+   "id": "smell",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "What is that smell?"
+    },
+    {
+     "who": "b",
+     "text": "Dinosaur, I think."
+    },
+    {
+     "who": "a",
+     "text": "I didn't think about that part."
+    }
+   ]
+  },
+  {
+   "id": "quick",
+   "topic": "dinos",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I thought they'd move slower."
+    },
+    {
+     "who": "b",
+     "text": "Me too. They're quick for their size."
+    }
+   ]
+  },
+  {
+   "id": "favorite",
+   "topic": "dinos",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Which one's your favorite so far?"
+    },
+    {
+     "who": "b",
+     "text": "The big ones, I think."
+    },
+    {
+     "who": "a",
+     "text": "That narrows it down."
+    }
+   ]
+  },
+  {
+   "id": "pictures",
+   "topic": "dinos",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "They don't look like the pictures I grew up with."
+    },
+    {
+     "who": "b",
+     "text": "No, my books got a lot wrong."
+    }
+   ]
+  },
+  {
+   "id": "first_hatch",
+   "topic": "dinos",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Imagine being the first person to see one of these hatch."
+    },
+    {
+     "who": "b",
+     "text": "I'd have run."
+    }
+   ]
+  },
+  {
+   "id": "eats",
+   "topic": "dinos",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "How much do you think one of those eats?"
+    },
+    {
+     "who": "b",
+     "text": "More than us. A lot more."
+    }
+   ]
+  },
+  {
+   "id": "looked",
+   "topic": "dinos",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "It looked right at me."
+    },
+    {
+     "who": "b",
+     "text": "It looked at the fence."
+    },
+    {
+     "who": "a",
+     "text": "Through the fence. At me."
+    }
+   ]
+  },
+  {
+   "id": "bird",
+   "topic": "dinos",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Did you see it tilt its head like a bird?"
+    },
+    {
+     "who": "b",
+     "text": "My chickens do that."
+    },
+    {
+     "who": "a",
+     "text": "Your chickens are a lot smaller."
+    }
+   ]
+  },
+  {
+   "id": "rex",
+   "topic": "saw_tyrannosaurus",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "That Tyrannosaurus is bigger than our house."
+    },
+    {
+     "who": "b",
+     "text": "Our house doesn't have teeth like that."
+    }
+   ]
+  },
+  {
+   "id": "trike",
+   "topic": "saw_triceratops",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "The Triceratops seemed calm enough.",
+     "say": "The try sair uh tops seemed calm enough."
+    },
+    {
+     "who": "b",
+     "text": "Until you get near the horns, I bet."
+    }
+   ]
+  },
+  {
+   "id": "brach",
+   "topic": "saw_brachiosaurus",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I had to lean back to see the Brachiosaurus.",
+     "say": "I had to lean back to see the brack ee oh sore us."
+    },
+    {
+     "who": "b",
+     "text": "My neck still hurts."
+    }
+   ]
+  },
+  {
+   "id": "steg",
+   "topic": "saw_stegosaurus",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "What are the plates on the Stegosaurus for?",
+     "say": "What are the plates on the steg oh sore us for?"
+    },
+    {
+     "who": "b",
+     "text": "Looking good, I think."
+    },
+    {
+     "who": "a",
+     "text": "Well, it's working."
+    }
+   ]
+  },
+  {
+   "id": "spino",
+   "topic": "saw_spinosaurus",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Did you know the Spinosaurus swims?",
+     "say": "Did you know the spine oh sore us swims?"
+    },
+    {
+     "who": "b",
+     "text": "I'm never going in a lake again."
+    }
+   ]
+  },
+  {
+   "id": "raptor",
+   "topic": "saw_deinonychus",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "The Deinonychus kept watching us.",
+     "say": "The die non ih kuss kept watching us."
+    },
+    {
+     "who": "b",
+     "text": "Like they were working something out."
+    },
+    {
+     "who": "a",
+     "text": "Let's keep moving."
+    }
+   ]
+  },
+  {
+   "id": "anky",
+   "topic": "saw_ankylosaurus",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "The Ankylosaurus is basically a tank.",
+     "say": "The ank ill oh sore us is basically a tank."
+    },
+    {
+     "who": "b",
+     "text": "A tank with a club on the end. I wouldn't argue with it."
+    }
+   ]
+  },
+  {
+   "id": "croc",
+   "topic": "saw_deinosuchus",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "That Deinosuchus didn't move for ten minutes.",
+     "say": "That die no soo kuss didn't move for ten minutes."
+    },
+    {
+     "who": "b",
+     "text": "Then it moved very fast."
+    }
+   ]
+  },
+  {
+   "id": "starving",
+   "topic": "hungry",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I'm starving."
+    },
+    {
+     "who": "b",
+     "text": "We passed a food stand a while back."
+    },
+    {
+     "who": "a",
+     "text": "Then let's go back."
+    }
+   ]
+  },
+  {
+   "id": "eat_soon",
+   "topic": "hungry",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Can we eat soon?"
+    },
+    {
+     "who": "b",
+     "text": "Next place we see."
+    }
+   ]
+  },
+  {
+   "id": "drink",
+   "topic": "thirsty",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I need something to drink."
+    },
+    {
+     "who": "b",
+     "text": "Me too. There must be a stand around here."
+    }
+   ]
+  },
+  {
+   "id": "cold_drink",
+   "topic": "thirsty",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I'd pay anything for a cold drink right now."
+    },
+    {
+     "who": "b",
+     "text": "Don't say that too loud. They'll hear you."
+    }
+   ]
+  },
+  {
+   "id": "sit",
+   "topic": "tired",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Can we sit down for a minute?"
+    },
+    {
+     "who": "b",
+     "text": "Look for a bench."
+    },
+    {
+     "who": "a",
+     "text": "Any bench."
+    }
+   ]
+  },
+  {
+   "id": "steam",
+   "topic": "tired",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I'm running out of steam."
+    },
+    {
+     "who": "b",
+     "text": "One more exhibit, then a break."
+    },
+    {
+     "who": "a",
+     "text": "Deal."
+    }
+   ]
+  },
+  {
+   "id": "restroom",
+   "topic": "restroom",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Do you know where the restrooms are?"
+    },
+    {
+     "who": "b",
+     "text": "There was a sign back there."
+    },
+    {
+     "who": "a",
+     "text": "I'll be quick."
+    }
+   ]
+  },
+  {
+   "id": "of_course",
+   "topic": "rain",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Of course it's raining."
+    },
+    {
+     "who": "b",
+     "text": "The dinosaurs don't seem to mind."
+    },
+    {
+     "who": "a",
+     "text": "They're not wearing white shoes."
+    }
+   ]
+  },
+  {
+   "id": "wait_out",
+   "topic": "rain",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Should we wait this out?"
+    },
+    {
+     "who": "b",
+     "text": "Let's find some cover first."
+    }
+   ]
+  },
+  {
+   "id": "too_close",
+   "topic": "scared",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "That was too close."
+    },
+    {
+     "who": "b",
+     "text": "The fence held. We're fine."
+    },
+    {
+     "who": "a",
+     "text": "I'd still like to be somewhere else."
+    }
+   ]
+  },
+  {
+   "id": "running",
+   "topic": "scared",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Why is everyone running?"
+    },
+    {
+     "who": "b",
+     "text": "I don't know. Let's head back toward the gate."
+    }
+   ]
+  },
+  {
+   "id": "start",
+   "topic": "arrived",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Where do we start?"
+    },
+    {
+     "who": "b",
+     "text": "The big ones first."
+    },
+    {
+     "who": "a",
+     "text": "Fine by me."
+    }
+   ]
+  },
+  {
+   "id": "made_it",
+   "topic": "arrived",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "We made it."
+    },
+    {
+     "who": "b",
+     "text": "Finally. Let's go see some dinosaurs."
+    }
+   ]
+  },
+  {
+   "id": "all_day",
+   "topic": "leaving",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I could have stayed all day."
+    },
+    {
+     "who": "b",
+     "text": "We did stay all day."
+    }
+   ]
+  },
+  {
+   "id": "last_look",
+   "topic": "leaving",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Ready to go?"
+    },
+    {
+     "who": "b",
+     "text": "Almost. I want one last look."
+    }
+   ]
+  },
+  {
+   "id": "dark",
+   "topic": "evening",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "It's getting dark."
+    },
+    {
+     "who": "b",
+     "text": "One more stop, then we head back."
+    }
+   ]
+  },
+  {
+   "id": "not_all",
+   "topic": "want_more",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "We still haven't seen all of them."
+    },
+    {
+     "who": "b",
+     "text": "Then let's keep going."
+    }
+   ]
+  },
+  {
+   "id": "price_drink",
+   "topic": "expensive",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Did you see what they charge for a drink?"
+    },
+    {
+     "who": "b",
+     "text": "I saw. I paid it, too."
+    }
+   ]
+  },
+  {
+   "id": "not_cheap",
+   "topic": "expensive",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "This place isn't cheap."
+    },
+    {
+     "who": "b",
+     "text": "No. But where else can you see this?"
+    }
+   ]
+  },
+  {
+   "id": "packed",
+   "topic": "crowded",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "It's packed today."
+    },
+    {
+     "who": "b",
+     "text": "Everyone had the same idea."
+    }
+   ]
+  },
+  {
+   "id": "cant_see",
+   "topic": "crowded",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I can't see a thing over these people."
+    },
+    {
+     "who": "b",
+     "text": "Give it a minute. They'll move on."
+    }
+   ]
+  },
+  {
+   "id": "trash",
+   "topic": "dirty",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Somebody should clean up around here."
+    },
+    {
+     "who": "b",
+     "text": "There's trash everywhere."
+    }
+   ]
+  },
+  {
+   "id": "caught",
+   "topic": "hunt",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Did you see that? It actually caught one."
+    },
+    {
+     "who": "b",
+     "text": "I didn't need to see that."
+    },
+    {
+     "who": "a",
+     "text": "I couldn't look away."
+    }
+   ]
+  },
+  {
+   "id": "baby",
+   "topic": "newborn",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Did you see the baby one?"
+    },
+    {
+     "who": "b",
+     "text": "It was tiny. Well, for a dinosaur."
+    }
+   ]
+  },
+  {
+   "id": "on_sale",
+   "topic": "souvenir",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "You bought another souvenir?"
+    },
+    {
+     "who": "b",
+     "text": "It was on sale."
+    },
+    {
+     "who": "a",
+     "text": "It was not."
+    }
+   ]
+  },
+  {
+   "id": "park_food",
+   "topic": "food",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "That wasn't bad, for park food."
+    },
+    {
+     "who": "b",
+     "text": "I've had worse."
+    }
+   ]
+  },
+  {
+   "id": "lock_door",
+   "topic": "staying",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I can't believe we're sleeping on an island full of dinosaurs."
+    },
+    {
+     "who": "b",
+     "text": "Lock the door tonight."
+    }
+   ]
+  },
+  {
+   "id": "pictured",
+   "topic": "let_down",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "It's not what I pictured."
+    },
+    {
+     "who": "b",
+     "text": "Me neither. They were hiding most of the time."
+    }
+   ]
+  },
+  {
+   "id": "best_day",
+   "topic": "loving",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "This is the best day I've had in years."
+    },
+    {
+     "who": "b",
+     "text": "Don't tell your boss."
+    }
+   ]
+  },
+  {
+   "id": "big_one",
+   "topic": "family",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Can we see the big one now?"
+    },
+    {
+     "who": "b",
+     "text": "After this one."
+    },
+    {
+     "who": "a",
+     "text": "You said that last time."
+    }
+   ]
+  },
+  {
+   "id": "real",
+   "topic": "family",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Are they real?"
+    },
+    {
+     "who": "b",
+     "text": "They're real."
+    },
+    {
+     "who": "a",
+     "text": "Real real?"
+    },
+    {
+     "who": "b",
+     "text": "Real real."
+    }
+   ]
+  },
+  {
+   "id": "hungry_again",
+   "topic": "family",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I'm hungry."
+    },
+    {
+     "who": "b",
+     "text": "You just ate."
+    },
+    {
+     "who": "a",
+     "text": "I'm hungry again."
+    }
+   ]
+  },
+  {
+   "id": "legs",
+   "topic": "tired",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "My legs are tired."
+    },
+    {
+     "who": "b",
+     "text": "Do you want to sit for a bit?"
+    },
+    {
+     "who": "a",
+     "text": "Yes, please."
+    }
+   ]
+  },
+  {
+   "id": "eat_car",
+   "topic": "family",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Could a T. rex eat a car?",
+     "say": "Could a tee rex eat a car?"
+    },
+    {
+     "who": "b",
+     "text": "I hope we never find out."
+    }
+   ]
+  },
+  {
+   "id": "stay_close",
+   "topic": "family",
+   "roles": [
+    "adult",
+    "child"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Stay close to me, okay?"
+    },
+    {
+     "who": "b",
+     "text": "I'm right here."
+    }
+   ]
+  },
+  {
+   "id": "grow_up",
+   "topic": "family",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "When I grow up, I want to work here."
+    },
+    {
+     "who": "b",
+     "text": "Doing what?"
+    },
+    {
+     "who": "a",
+     "text": "Feeding the big ones."
+    }
+   ]
+  },
+  {
+   "id": "toy",
+   "topic": "family",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Can I get a toy dinosaur?"
+    },
+    {
+     "who": "b",
+     "text": "Maybe on the way out."
+    },
+    {
+     "who": "a",
+     "text": "That means no."
+    }
+   ]
+  },
+  {
+   "id": "sleeping",
+   "topic": "family",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "What's it doing?"
+    },
+    {
+     "who": "b",
+     "text": "I think it's sleeping."
+    },
+    {
+     "who": "a",
+     "text": "Can we wake it up?"
+    },
+    {
+     "who": "b",
+     "text": "No."
+    }
+   ]
+  },
+  {
+   "id": "dreams",
+   "topic": "family",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Do dinosaurs have dreams?"
+    },
+    {
+     "who": "b",
+     "text": "I don't know. Maybe."
+    },
+    {
+     "who": "a",
+     "text": "I bet they dream about eating."
+    }
+   ]
+  },
+  {
+   "id": "bathroom",
+   "topic": "restroom",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I need the bathroom."
+    },
+    {
+     "who": "b",
+     "text": "Can you wait five minutes?"
+    },
+    {
+     "who": "a",
+     "text": "No."
+    }
+   ]
+  },
+  {
+   "id": "wet",
+   "topic": "rain",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "The dinosaurs are getting wet."
+    },
+    {
+     "who": "b",
+     "text": "They don't mind a bit of rain."
+    }
+   ]
+  },
+  {
+   "id": "pick_one",
+   "topic": "leaving",
+   "roles": [
+    "adult",
+    "child"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "What was your favorite?"
+    },
+    {
+     "who": "b",
+     "text": "All of them."
+    },
+    {
+     "who": "a",
+     "text": "You have to pick one."
+    },
+    {
+     "who": "b",
+     "text": "Okay. The big one."
+    }
+   ]
+  },
+  {
+   "id": "ate_other",
+   "topic": "hunt",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Did that one just eat the other one?"
+    },
+    {
+     "who": "b",
+     "text": "Let's go look at something else."
+    }
+   ]
+  },
+  {
+   "id": "cute",
+   "topic": "newborn",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Is that a baby?"
+    },
+    {
+     "who": "b",
+     "text": "Looks like it."
+    },
+    {
+     "who": "a",
+     "text": "It's so cute."
+    }
+   ]
+  },
+  {
+   "id": "scared_kid",
+   "topic": "scared",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I'm scared."
+    },
+    {
+     "who": "b",
+     "text": "It can't get out. I promise."
+    }
+   ]
+  },
+  {
+   "id": "why_tail",
+   "topic": "family",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Why do they have such big tails?"
+    },
+    {
+     "who": "b",
+     "text": "For balance, I think."
+    },
+    {
+     "who": "a",
+     "text": "Like when I stand on one foot?"
+    },
+    {
+     "who": "b",
+     "text": "Just like that."
+    }
+   ]
+  },
+  {
+   "id": "outrun",
+   "topic": "family",
+   "roles": [
+    "child",
+    "child"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "I bet I could outrun one."
+    },
+    {
+     "who": "b",
+     "text": "No, you couldn't."
+    },
+    {
+     "who": "a",
+     "text": "Could too."
+    }
+   ]
+  },
+  {
+   "id": "mine",
+   "topic": "family",
+   "roles": [
+    "child",
+    "child"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "That one's mine."
+    },
+    {
+     "who": "b",
+     "text": "You can't have a dinosaur."
+    },
+    {
+     "who": "a",
+     "text": "I can when I'm older."
+    }
+   ]
+  },
+  {
+   "id": "roar",
+   "topic": "family",
+   "roles": [
+    "child",
+    "child"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Roar!"
+    },
+    {
+     "who": "b",
+     "text": "That's not what they sound like."
+    },
+    {
+     "who": "a",
+     "text": "How do you know?"
+    }
+   ]
+  },
+  {
+   "id": "moved",
+   "topic": "dinos",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Has it moved at all?"
+    },
+    {
+     "who": "b",
+     "text": "Not since we got here."
+    }
+   ],
+   "strangers": true
+  },
+  {
+   "id": "good_spot",
+   "topic": "dinos",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Good spot. You can see the whole exhibit from here."
+    },
+    {
+     "who": "b",
+     "text": "That's why we've been here twenty minutes."
+    }
+   ],
+   "strangers": true
+  },
+  {
+   "id": "the_line",
+   "topic": "crowded",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Is this the line?"
+    },
+    {
+     "who": "b",
+     "text": "I think so. It's slow, though."
+    }
+   ],
+   "strangers": true
+  },
+  {
+   "id": "weather",
+   "topic": "rain",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Some weather, huh?"
+    },
+    {
+     "who": "b",
+     "text": "Could be worse."
+    }
+   ],
+   "strangers": true
+  },
+  {
+   "id": "bus_stop",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Do you know if the bus stops here?"
+    },
+    {
+     "who": "b",
+     "text": "I think so. We're waiting for it too."
+    }
+   ],
+   "strangers": true
+  },
+  {
+   "id": "big_ones",
+   "topic": "general",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Have you seen the big ones yet?"
+    },
+    {
+     "who": "b",
+     "text": "Not yet. We're working up to it."
+    }
+   ],
+   "strangers": true
+  },
+  {
+   "id": "exit",
+   "topic": "leaving",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "turns": [
+    {
+     "who": "a",
+     "text": "Excuse me, is this the way out?"
+    },
+    {
+     "who": "b",
+     "text": "Back down this path, I think."
+    },
+    {
+     "who": "a",
+     "text": "Thanks."
+    }
+   ],
+   "strangers": true
+  }
+ ]
+}

@@ -7,7 +7,7 @@ const Simulation = @import("../simulation/simulation.zig").Simulation;
 const files = @import("../../presentation/audio/library.zig");
 const Text = []const u8;
 const Line = struct { text: Text, voices: []const Text };
-const Script = struct { lines: std.json.ArrayHashMap(Line) };
+const Script = struct { lines: std.json.ArrayHashMap(Line), talks: []const @import("conversations.zig").Talk = &.{} };
 const names = @import("../simulation/people_names.zig");
 
 /// The interaction prompt, voice and six-second caption refer to the
@@ -203,13 +203,8 @@ pub const Index = struct {
             const member_index = party.idAt(h) orelse continue;
             const member = &party.members[member_index];
             const row = member.row(&s.visitors);
-            const variant = g.int(row[g.VARIANT]);
-            const male = variant < 4 or variant == 8 or variant == 10;
-            const voice: Text = switch (member.age) {
-                .child => if (male) "boy" else "girl",
-                .senior => if (who % 8 == 0) (if (male) "old_m" else "old_f") else adult(who, male),
-                .adult => adult(who, male),
-            };
+            const own = guestVoice(s, party, member_index);
+            const voice = own.voice;
             const age = (s.time.tick -| party.joined) / HZ;
             const n: u64 = if (remark) age / 20 else turn;
             const memory = s.visits.feedback.note(h.index);
@@ -278,17 +273,35 @@ pub const Index = struct {
             var id = options.rows[i];
             if (remark and oneOf(id, "greet arrived tourist local")) id = thought orelse return null;
             var phrase = self.pick(voice, id, who + i + n / options.count) orelse self.pick(voice, "greet", who) orelse return null;
-            const wobble = @as(f32, @floatFromInt((who / 17) % 7)) - 3;
-            phrase.pitch = @as(f32, if (member.age == .senior) 0.96 else 1) + wobble * 0.012;
+            phrase.pitch = own.pitch;
             return phrase;
         }
         return null;
     }
 };
 
+pub const Voice = struct { voice: Text, pitch: f32 };
+
+/// The recorded voice and pitch of one guest. Remarks, replies and
+/// conversations all use it, so a guest keeps one voice all day.
+pub fn guestVoice(s: *Simulation, party: *const @import("../visitors/visitor_records.zig").Party, member_index: usize) Voice {
+    const member = &party.members[member_index];
+    const pop = &s.population.?;
+    const who: u64 = (pop.registry.get(member.handle) orelse return .{ .voice = "m1", .pitch = 1 }).number;
+    const variant = g.int(member.row(&s.visitors)[g.VARIANT]);
+    const male = variant < 4 or variant == 8 or variant == 10;
+    const voice: Text = switch (member.age) {
+        .child => if (male) "boy" else "girl",
+        .senior => if (who % 8 == 0) (if (male) "old_m" else "old_f") else adult(who, male),
+        .adult => adult(who, male),
+    };
+    const wobble = @as(f32, @floatFromInt((who / 17) % 7)) - 3;
+    return .{ .voice = voice, .pitch = @as(f32, if (member.age == .senior) 0.96 else 1) + wobble * 0.012 };
+}
+
 // One herd of ten is still one species. A request for more sightings
 // needs a living species the guest has yet to see.
-fn unseenSpecies(s: *const Simulation, party: *const @import("../visitors/visitor_records.zig").Party, member: usize) bool {
+pub fn unseenSpecies(s: *const Simulation, party: *const @import("../visitors/visitor_records.zig").Party, member: usize) bool {
     const herd = &s.population.?.herd;
     for (herd.kernel.d_live, 0..) |live, i| {
         if (live == 0) continue;

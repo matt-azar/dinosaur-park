@@ -3,6 +3,7 @@
 const std = @import("std");
 const sound = @import("sound.zig");
 const speech = @import("../../game/advisers/speech.zig");
+const conversations = @import("../../game/advisers/conversations.zig");
 const files = @import("library.zig");
 const scene = @import("scene.zig");
 const mix = @import("mixer.zig");
@@ -39,6 +40,10 @@ const Context = struct {
     index_last: usize = 0,
     next_advice: f64 = 0,
     next_remark: f32 = 3,
+    chat: ?conversations.Chat = null,
+    chat_at: f64 = 0,
+    recent_talks: [24]u64 = @splat(0),
+    recent_at: usize = 0,
     turns: std.AutoHashMapUnmanaged(u64, Conversation) = .empty,
     subtitle: [128]u8 = undefined,
     next_message: [4]f64 = @splat(0),
@@ -195,8 +200,44 @@ const Context = struct {
             if (self.observer.random.random().uintLessThan(u32, n) == 0) selected = person.handle;
         };
         const h = selected orelse return;
+        // Two times in three, the guest talks with someone beside them
+        // instead of remarking alone.
+        const dice = self.observer.random.random();
+        if (dice.uintLessThan(u32, 3) != 0) {
+            if (conversations.start(index, s, h, dice.int(u64), &self.recent_talks)) |chat| {
+                self.recent_talks[self.recent_at] = conversations.hash(chat.talk.id);
+                self.recent_at = (self.recent_at + 1) % self.recent_talks.len;
+                self.chat = chat;
+                self.chat_at = self.observer.now;
+                self.next_remark = self.observer.varying(45, 90);
+                return;
+            }
+        }
         const line = index.talk(s, h, 0, true) orelse return;
-        if (self.play(.remark, line, speakerPosition(s, h), h)) self.next_remark = self.observer.varying(22, 45);
+        if (self.play(.remark, line, speakerPosition(s, h), h)) self.next_remark = self.observer.varying(25, 50);
+    }
+
+    /// Play a conversation's turns one after another, with a short pause
+    /// between speakers. Anything louder, or the owner walking away, ends it.
+    fn converse(self: *Context, s: *Simulation, where: mix.Vec, busy: bool, talking: bool) void {
+        const chat = if (self.chat) |*c| c else return;
+        const index = if (self.index) |*idx| idx else return self.endChat();
+        if (busy or self.advice_count != 0 or !self.settings.guest_remarks or !self.observer.on_foot or s.time.paused or s.time.speed > 2) return self.endChat();
+        if (talking) {
+            self.chat_at = self.observer.now + self.observer.varying(0.2, 0.55);
+            return;
+        }
+        if (self.observer.now < self.chat_at) return;
+        const said = chat.step(index) orelse return self.endChat();
+        const pos = speakerPosition(s, said.speaker.handle) orelse return self.endChat();
+        const dx = pos[0] - where[0];
+        const dz = pos[2] - where[2];
+        if (dx * dx + dz * dz > 14 * 14 or !self.play(.remark, said.phrase, pos, said.speaker.handle)) return self.endChat();
+        self.chat_at = self.observer.now + 0.5;
+    }
+
+    fn endChat(self: *Context) void {
+        self.chat = null;
     }
 
     fn leavePark(self: *Context) void {
@@ -205,6 +246,7 @@ const Context = struct {
         self.reviewed = null;
         self.next_message = @splat(0);
         self.next_remark = 3;
+        self.chat = null;
         self.next_advice = 0;
         self.advice_count = 0;
         self.hello = @splat(false);
@@ -240,7 +282,9 @@ const Context = struct {
         };
         self.follow(sim);
         const manager = mixer.speaking(.adviser);
-        const chatting = mixer.speaking(.conversation) or mixer.speaking(.remark);
+        const remarking = mixer.speaking(.remark);
+        const mixer_talking = mixer.speaking(.conversation);
+        const chatting = mixer.speaking(.conversation) or remarking;
         self.device.unlock();
         self.queue = .{};
         if (manager) self.next_advice = self.observer.now + 1.2;
@@ -250,6 +294,8 @@ const Context = struct {
             self.advice_count -= 1;
             if (self.advice_count != 0) self.advice_queue[0] = self.advice_queue[1];
             _ = self.play(.adviser, line, null, null);
+        } else if (self.chat != null) {
+            self.converse(sim.?, f.listener.pos, manager or mixer_talking, remarking);
         } else self.remark(sim.?, f.listener.pos, dt, manager or chatting);
     }
 };

@@ -828,6 +828,7 @@ test "open-operate a price follows the shop type across outlets, fair reset and 
 
 test {
     _ = @import("guest_journey_test.zig");
+    _ = @import("guest_conversation_test.zig");
 }
 
 test "open-operate a family resumes a partial sighting after reload without crediting a passing crowd" {

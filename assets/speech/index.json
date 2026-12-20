@@ -204,6 +204,18 @@
   "staff": [
    "m2",
    "f1"
+  ],
+  "talk_adult": [
+   "m1",
+   "m2",
+   "m3",
+   "f1",
+   "f2",
+   "f3"
+  ],
+  "talk_child": [
+   "boy",
+   "girl"
   ]
  },
  "lines": {
@@ -669,6 +681,2470 @@
     "old_f",
     "boy",
     "girl"
+   ]
+  },
+  "cv_all_day_1": {
+   "group": "talk_adult",
+   "text": "I could have stayed all day.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_all_day_2": {
+   "group": "talk_adult",
+   "text": "We did stay all day.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_anky_1": {
+   "group": "talk_adult",
+   "text": "The Ankylosaurus is basically a tank.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_anky_2": {
+   "group": "talk_adult",
+   "text": "A tank with a club on the end. I wouldn't argue with it.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_ate_other_1": {
+   "group": "talk_child",
+   "text": "Did that one just eat the other one?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_ate_other_2": {
+   "group": "talk_adult",
+   "text": "Let's go look at something else.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_baby_1": {
+   "group": "talk_adult",
+   "text": "Did you see the baby one?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_baby_2": {
+   "group": "talk_adult",
+   "text": "It was tiny. Well, for a dinosaur.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_bathroom_1": {
+   "group": "talk_child",
+   "text": "I need the bathroom.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_bathroom_2": {
+   "group": "talk_adult",
+   "text": "Can you wait five minutes?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_bathroom_3": {
+   "group": "talk_child",
+   "text": "No.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_best_day_1": {
+   "group": "talk_adult",
+   "text": "This is the best day I've had in years.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_best_day_2": {
+   "group": "talk_adult",
+   "text": "Don't tell your boss.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_big_one_1": {
+   "group": "talk_child",
+   "text": "Can we see the big one now?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_big_one_2": {
+   "group": "talk_adult",
+   "text": "After this one.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_big_one_3": {
+   "group": "talk_child",
+   "text": "You said that last time.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_big_ones_1": {
+   "group": "talk_adult",
+   "text": "Have you seen the big ones yet?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_big_ones_2": {
+   "group": "talk_adult",
+   "text": "Not yet. We're working up to it.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_bird_1": {
+   "group": "talk_adult",
+   "text": "Did you see it tilt its head like a bird?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_bird_2": {
+   "group": "talk_adult",
+   "text": "My chickens do that.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_bird_3": {
+   "group": "talk_adult",
+   "text": "Your chickens are a lot smaller.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_brach_1": {
+   "group": "talk_adult",
+   "text": "I had to lean back to see the Brachiosaurus.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_brach_2": {
+   "group": "talk_adult",
+   "text": "My neck still hurts.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_bus_stop_1": {
+   "group": "talk_adult",
+   "text": "Do you know if the bus stops here?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_bus_stop_2": {
+   "group": "talk_adult",
+   "text": "I think so. We're waiting for it too.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_cant_see_1": {
+   "group": "talk_adult",
+   "text": "I can't see a thing over these people.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_cant_see_2": {
+   "group": "talk_adult",
+   "text": "Give it a minute. They'll move on.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_caught_1": {
+   "group": "talk_adult",
+   "text": "Did you see that? It actually caught one.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_caught_2": {
+   "group": "talk_adult",
+   "text": "I didn't need to see that.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_caught_3": {
+   "group": "talk_adult",
+   "text": "I couldn't look away.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_cold_drink_1": {
+   "group": "talk_adult",
+   "text": "I'd pay anything for a cold drink right now.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_cold_drink_2": {
+   "group": "talk_adult",
+   "text": "Don't say that too loud. They'll hear you.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_croc_1": {
+   "group": "talk_adult",
+   "text": "That Deinosuchus didn't move for ten minutes.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_croc_2": {
+   "group": "talk_adult",
+   "text": "Then it moved very fast.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_cute_1": {
+   "group": "talk_child",
+   "text": "Is that a baby?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_cute_2": {
+   "group": "talk_adult",
+   "text": "Looks like it.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_cute_3": {
+   "group": "talk_child",
+   "text": "It's so cute.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_dark_1": {
+   "group": "talk_adult",
+   "text": "It's getting dark.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_dark_2": {
+   "group": "talk_adult",
+   "text": "One more stop, then we head back.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_dreams_1": {
+   "group": "talk_child",
+   "text": "Do dinosaurs have dreams?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_dreams_2": {
+   "group": "talk_adult",
+   "text": "I don't know. Maybe.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_dreams_3": {
+   "group": "talk_child",
+   "text": "I bet they dream about eating.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_drink_1": {
+   "group": "talk_adult",
+   "text": "I need something to drink.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_drink_2": {
+   "group": "talk_adult",
+   "text": "Me too. There must be a stand around here.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_eat_car_1": {
+   "group": "talk_child",
+   "text": "Could a T. rex eat a car?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_eat_car_2": {
+   "group": "talk_adult",
+   "text": "I hope we never find out.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_eat_soon_1": {
+   "group": "talk_adult",
+   "text": "Can we eat soon?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_eat_soon_2": {
+   "group": "talk_adult",
+   "text": "Next place we see.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_eats_1": {
+   "group": "talk_adult",
+   "text": "How much do you think one of those eats?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_eats_2": {
+   "group": "talk_adult",
+   "text": "More than us. A lot more.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_eggs_1": {
+   "group": "talk_adult",
+   "text": "I read they hatch them all right here.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_eggs_2": {
+   "group": "talk_adult",
+   "text": "From eggs? Like chickens?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_eggs_3": {
+   "group": "talk_adult",
+   "text": "Bigger eggs, I'd guess.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_exit_1": {
+   "group": "talk_adult",
+   "text": "Excuse me, is this the way out?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_exit_2": {
+   "group": "talk_adult",
+   "text": "Back down this path, I think.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_exit_3": {
+   "group": "talk_adult",
+   "text": "Thanks.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_favorite_1": {
+   "group": "talk_adult",
+   "text": "Which one's your favorite so far?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_favorite_2": {
+   "group": "talk_adult",
+   "text": "The big ones, I think.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_favorite_3": {
+   "group": "talk_adult",
+   "text": "That narrows it down.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_feet_1": {
+   "group": "talk_adult",
+   "text": "My feet are going to hate me tomorrow.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_feet_2": {
+   "group": "talk_adult",
+   "text": "Worth it, though.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_fences_1": {
+   "group": "talk_adult",
+   "text": "Did you see the size of those fences?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_fences_2": {
+   "group": "talk_adult",
+   "text": "I'm glad they're that big.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_first_hatch_1": {
+   "group": "talk_adult",
+   "text": "Imagine being the first person to see one of these hatch.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_first_hatch_2": {
+   "group": "talk_adult",
+   "text": "I'd have run.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_good_spot_1": {
+   "group": "talk_adult",
+   "text": "Good spot. You can see the whole exhibit from here.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_good_spot_2": {
+   "group": "talk_adult",
+   "text": "That's why we've been here twenty minutes.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_grow_up_1": {
+   "group": "talk_child",
+   "text": "When I grow up, I want to work here.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_grow_up_2": {
+   "group": "talk_adult",
+   "text": "Doing what?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_grow_up_3": {
+   "group": "talk_child",
+   "text": "Feeding the big ones.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_hear_that_1": {
+   "group": "talk_adult",
+   "text": "Did you hear that?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_hear_that_2": {
+   "group": "talk_adult",
+   "text": "Hear what?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_hear_that_3": {
+   "group": "talk_adult",
+   "text": "Something big. Over there.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_hear_that_4": {
+   "group": "talk_adult",
+   "text": "Probably just the wind.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_hours_1": {
+   "group": "talk_adult",
+   "text": "How long have we been walking?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_hours_2": {
+   "group": "talk_adult",
+   "text": "A couple of hours, I think.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_hours_3": {
+   "group": "talk_adult",
+   "text": "It doesn't feel like it.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_hungry_again_1": {
+   "group": "talk_child",
+   "text": "I'm hungry.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_hungry_again_2": {
+   "group": "talk_adult",
+   "text": "You just ate.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_hungry_again_3": {
+   "group": "talk_child",
+   "text": "I'm hungry again.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_island_1": {
+   "group": "talk_adult",
+   "text": "How did they even get all this out to an island?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_island_2": {
+   "group": "talk_adult",
+   "text": "Boats. A lot of boats.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_jump_out_1": {
+   "group": "talk_adult",
+   "text": "I keep expecting something to jump out at us.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_jump_out_2": {
+   "group": "talk_adult",
+   "text": "That's what the fences are for.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_jump_out_3": {
+   "group": "talk_adult",
+   "text": "I know. I still keep expecting it.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_last_look_1": {
+   "group": "talk_adult",
+   "text": "Ready to go?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_last_look_2": {
+   "group": "talk_adult",
+   "text": "Almost. I want one last look.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_legs_1": {
+   "group": "talk_child",
+   "text": "My legs are tired.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_legs_2": {
+   "group": "talk_adult",
+   "text": "Do you want to sit for a bit?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_legs_3": {
+   "group": "talk_child",
+   "text": "Yes, please.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_lock_door_1": {
+   "group": "talk_adult",
+   "text": "I can't believe we're sleeping on an island full of dinosaurs.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_lock_door_2": {
+   "group": "talk_adult",
+   "text": "Lock the door tonight.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_looked_1": {
+   "group": "talk_adult",
+   "text": "It looked right at me.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_looked_2": {
+   "group": "talk_adult",
+   "text": "It looked at the fence.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_looked_3": {
+   "group": "talk_adult",
+   "text": "Through the fence. At me.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_made_it_1": {
+   "group": "talk_adult",
+   "text": "We made it.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_made_it_2": {
+   "group": "talk_adult",
+   "text": "Finally. Let's go see some dinosaurs.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_map_1": {
+   "group": "talk_adult",
+   "text": "Did you bring the map?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_map_2": {
+   "group": "talk_adult",
+   "text": "I thought you had it.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_map_3": {
+   "group": "talk_adult",
+   "text": "Never mind. We'll find our way.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_mine_1": {
+   "group": "talk_child",
+   "text": "That one's mine.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_mine_2": {
+   "group": "talk_child",
+   "text": "You can't have a dinosaur.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_mine_3": {
+   "group": "talk_child",
+   "text": "I can when I'm older.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_moved_1": {
+   "group": "talk_adult",
+   "text": "Has it moved at all?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_moved_2": {
+   "group": "talk_adult",
+   "text": "Not since we got here.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_next_1": {
+   "group": "talk_adult",
+   "text": "Where to next?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_next_2": {
+   "group": "talk_adult",
+   "text": "Let's follow the path and see where it goes.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_next_3": {
+   "group": "talk_adult",
+   "text": "Works for me.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_next_year_1": {
+   "group": "talk_adult",
+   "text": "We should come back next year.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_next_year_2": {
+   "group": "talk_adult",
+   "text": "Let's finish this year first.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_nicer_1": {
+   "group": "talk_adult",
+   "text": "This is nicer than I expected.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_nicer_2": {
+   "group": "talk_adult",
+   "text": "Me too. I thought it would be a zoo with bigger cages.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_not_all_1": {
+   "group": "talk_adult",
+   "text": "We still haven't seen all of them.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_not_all_2": {
+   "group": "talk_adult",
+   "text": "Then let's keep going.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_not_cheap_1": {
+   "group": "talk_adult",
+   "text": "This place isn't cheap.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_not_cheap_2": {
+   "group": "talk_adult",
+   "text": "No. But where else can you see this?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_of_course_1": {
+   "group": "talk_adult",
+   "text": "Of course it's raining.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_of_course_2": {
+   "group": "talk_adult",
+   "text": "The dinosaurs don't seem to mind.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_of_course_3": {
+   "group": "talk_adult",
+   "text": "They're not wearing white shoes.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_on_sale_1": {
+   "group": "talk_adult",
+   "text": "You bought another souvenir?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_on_sale_2": {
+   "group": "talk_adult",
+   "text": "It was on sale.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_on_sale_3": {
+   "group": "talk_adult",
+   "text": "It was not.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_outrun_1": {
+   "group": "talk_child",
+   "text": "I bet I could outrun one.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_outrun_2": {
+   "group": "talk_child",
+   "text": "No, you couldn't.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_outrun_3": {
+   "group": "talk_child",
+   "text": "Could too.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_packed_1": {
+   "group": "talk_adult",
+   "text": "It's packed today.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_packed_2": {
+   "group": "talk_adult",
+   "text": "Everyone had the same idea.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_paperwork_1": {
+   "group": "talk_adult",
+   "text": "Somebody actually runs all this.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_paperwork_2": {
+   "group": "talk_adult",
+   "text": "Can you imagine the paperwork?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_paperwork_3": {
+   "group": "talk_adult",
+   "text": "I'd rather not.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_park_food_1": {
+   "group": "talk_adult",
+   "text": "That wasn't bad, for park food.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_park_food_2": {
+   "group": "talk_adult",
+   "text": "I've had worse.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_photo_1": {
+   "group": "talk_adult",
+   "text": "I need a picture of this.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_photo_2": {
+   "group": "talk_adult",
+   "text": "You've taken a hundred pictures.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_photo_3": {
+   "group": "talk_adult",
+   "text": "Then one more won't hurt.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_pick_one_1": {
+   "group": "talk_adult",
+   "text": "What was your favorite?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_pick_one_2": {
+   "group": "talk_child",
+   "text": "All of them.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_pick_one_3": {
+   "group": "talk_adult",
+   "text": "You have to pick one.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_pick_one_4": {
+   "group": "talk_child",
+   "text": "Okay. The big one.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_pictured_1": {
+   "group": "talk_adult",
+   "text": "It's not what I pictured.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_pictured_2": {
+   "group": "talk_adult",
+   "text": "Me neither. They were hiding most of the time.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_pictures_1": {
+   "group": "talk_adult",
+   "text": "They don't look like the pictures I grew up with.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_pictures_2": {
+   "group": "talk_adult",
+   "text": "No, my books got a lot wrong.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_price_drink_1": {
+   "group": "talk_adult",
+   "text": "Did you see what they charge for a drink?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_price_drink_2": {
+   "group": "talk_adult",
+   "text": "I saw. I paid it, too.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_quick_1": {
+   "group": "talk_adult",
+   "text": "I thought they'd move slower.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_quick_2": {
+   "group": "talk_adult",
+   "text": "Me too. They're quick for their size.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_raptor_1": {
+   "group": "talk_adult",
+   "text": "The Deinonychus kept watching us.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_raptor_2": {
+   "group": "talk_adult",
+   "text": "Like they were working something out.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_raptor_3": {
+   "group": "talk_adult",
+   "text": "Let's keep moving.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_real_1": {
+   "group": "talk_child",
+   "text": "Are they real?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_real_2": {
+   "group": "talk_adult",
+   "text": "They're real.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_real_3": {
+   "group": "talk_child",
+   "text": "Real real?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_real_4": {
+   "group": "talk_adult",
+   "text": "Real real.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_restroom_1": {
+   "group": "talk_adult",
+   "text": "Do you know where the restrooms are?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_restroom_2": {
+   "group": "talk_adult",
+   "text": "There was a sign back there.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_restroom_3": {
+   "group": "talk_adult",
+   "text": "I'll be quick.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_rex_1": {
+   "group": "talk_adult",
+   "text": "That Tyrannosaurus is bigger than our house.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_rex_2": {
+   "group": "talk_adult",
+   "text": "Our house doesn't have teeth like that.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_roar_1": {
+   "group": "talk_child",
+   "text": "Roar!",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_roar_2": {
+   "group": "talk_child",
+   "text": "That's not what they sound like.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_roar_3": {
+   "group": "talk_child",
+   "text": "How do you know?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_running_1": {
+   "group": "talk_adult",
+   "text": "Why is everyone running?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_running_2": {
+   "group": "talk_adult",
+   "text": "I don't know. Let's head back toward the gate.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_scared_kid_1": {
+   "group": "talk_child",
+   "text": "I'm scared.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_scared_kid_2": {
+   "group": "talk_adult",
+   "text": "It can't get out. I promise.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_sit_1": {
+   "group": "talk_adult",
+   "text": "Can we sit down for a minute?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_sit_2": {
+   "group": "talk_adult",
+   "text": "Look for a bench.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_sit_3": {
+   "group": "talk_adult",
+   "text": "Any bench.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_sleeping_1": {
+   "group": "talk_child",
+   "text": "What's it doing?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_sleeping_2": {
+   "group": "talk_adult",
+   "text": "I think it's sleeping.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_sleeping_3": {
+   "group": "talk_child",
+   "text": "Can we wake it up?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_sleeping_4": {
+   "group": "talk_adult",
+   "text": "No.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_smell_1": {
+   "group": "talk_adult",
+   "text": "What is that smell?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_smell_2": {
+   "group": "talk_adult",
+   "text": "Dinosaur, I think.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_smell_3": {
+   "group": "talk_adult",
+   "text": "I didn't think about that part.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_spino_1": {
+   "group": "talk_adult",
+   "text": "Did you know the Spinosaurus swims?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_spino_2": {
+   "group": "talk_adult",
+   "text": "I'm never going in a lake again.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_start_1": {
+   "group": "talk_adult",
+   "text": "Where do we start?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_start_2": {
+   "group": "talk_adult",
+   "text": "The big ones first.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_start_3": {
+   "group": "talk_adult",
+   "text": "Fine by me.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_starving_1": {
+   "group": "talk_adult",
+   "text": "I'm starving.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_starving_2": {
+   "group": "talk_adult",
+   "text": "We passed a food stand a while back.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_starving_3": {
+   "group": "talk_adult",
+   "text": "Then let's go back.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_stay_close_1": {
+   "group": "talk_adult",
+   "text": "Stay close to me, okay?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_stay_close_2": {
+   "group": "talk_child",
+   "text": "I'm right here.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_steam_1": {
+   "group": "talk_adult",
+   "text": "I'm running out of steam.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_steam_2": {
+   "group": "talk_adult",
+   "text": "One more exhibit, then a break.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_steam_3": {
+   "group": "talk_adult",
+   "text": "Deal.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_steg_1": {
+   "group": "talk_adult",
+   "text": "What are the plates on the Stegosaurus for?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_steg_2": {
+   "group": "talk_adult",
+   "text": "Looking good, I think.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_steg_3": {
+   "group": "talk_adult",
+   "text": "Well, it's working.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_the_line_1": {
+   "group": "talk_adult",
+   "text": "Is this the line?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_the_line_2": {
+   "group": "talk_adult",
+   "text": "I think so. It's slow, though.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_too_close_1": {
+   "group": "talk_adult",
+   "text": "That was too close.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_too_close_2": {
+   "group": "talk_adult",
+   "text": "The fence held. We're fine.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_too_close_3": {
+   "group": "talk_adult",
+   "text": "I'd still like to be somewhere else.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_toy_1": {
+   "group": "talk_child",
+   "text": "Can I get a toy dinosaur?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_toy_2": {
+   "group": "talk_adult",
+   "text": "Maybe on the way out.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_toy_3": {
+   "group": "talk_child",
+   "text": "That means no.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_trash_1": {
+   "group": "talk_adult",
+   "text": "Somebody should clean up around here.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_trash_2": {
+   "group": "talk_adult",
+   "text": "There's trash everywhere.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_trike_1": {
+   "group": "talk_adult",
+   "text": "The Triceratops seemed calm enough.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_trike_2": {
+   "group": "talk_adult",
+   "text": "Until you get near the horns, I bet.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_wait_out_1": {
+   "group": "talk_adult",
+   "text": "Should we wait this out?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_wait_out_2": {
+   "group": "talk_adult",
+   "text": "Let's find some cover first.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_warm_1": {
+   "group": "talk_adult",
+   "text": "It's warm today.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_warm_2": {
+   "group": "talk_adult",
+   "text": "Good weather for it, at least.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_watching_1": {
+   "group": "talk_adult",
+   "text": "Do you think they know we're watching?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_watching_2": {
+   "group": "talk_adult",
+   "text": "I think they stopped caring a long time ago.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_weather_1": {
+   "group": "talk_adult",
+   "text": "Some weather, huh?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_weather_2": {
+   "group": "talk_adult",
+   "text": "Could be worse.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_wet_1": {
+   "group": "talk_child",
+   "text": "The dinosaurs are getting wet.",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_wet_2": {
+   "group": "talk_adult",
+   "text": "They don't mind a bit of rain.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_why_tail_1": {
+   "group": "talk_child",
+   "text": "Why do they have such big tails?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_why_tail_2": {
+   "group": "talk_adult",
+   "text": "For balance, I think.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
+   ]
+  },
+  "cv_why_tail_3": {
+   "group": "talk_child",
+   "text": "Like when I stand on one foot?",
+   "voices": [
+    "boy",
+    "girl"
+   ]
+  },
+  "cv_why_tail_4": {
+   "group": "talk_adult",
+   "text": "Just like that.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3"
    ]
   },
   "dave_back": {
@@ -10602,6 +13078,1837 @@
    ]
   }
  },
+ "talks": [
+  {
+   "id": "next",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_next_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_next_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_next_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "map",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_map_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_map_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_map_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "hours",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_hours_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_hours_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_hours_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "photo",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_photo_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_photo_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_photo_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "feet",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_feet_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_feet_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "fences",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_fences_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_fences_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "eggs",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_eggs_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_eggs_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_eggs_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "next_year",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_next_year_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_next_year_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "warm",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_warm_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_warm_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "jump_out",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_jump_out_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_jump_out_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_jump_out_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "paperwork",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_paperwork_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_paperwork_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_paperwork_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "hear_that",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_hear_that_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_hear_that_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_hear_that_3",
+     "who": "a"
+    },
+    {
+     "line": "cv_hear_that_4",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "watching",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_watching_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_watching_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "nicer",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_nicer_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_nicer_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "island",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_island_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_island_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "smell",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_smell_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_smell_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_smell_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "quick",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "dinos",
+   "turns": [
+    {
+     "line": "cv_quick_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_quick_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "favorite",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "dinos",
+   "turns": [
+    {
+     "line": "cv_favorite_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_favorite_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_favorite_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "pictures",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "dinos",
+   "turns": [
+    {
+     "line": "cv_pictures_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_pictures_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "first_hatch",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "dinos",
+   "turns": [
+    {
+     "line": "cv_first_hatch_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_first_hatch_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "eats",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "dinos",
+   "turns": [
+    {
+     "line": "cv_eats_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_eats_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "looked",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "dinos",
+   "turns": [
+    {
+     "line": "cv_looked_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_looked_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_looked_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "bird",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "dinos",
+   "turns": [
+    {
+     "line": "cv_bird_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_bird_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_bird_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "rex",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "saw_tyrannosaurus",
+   "turns": [
+    {
+     "line": "cv_rex_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_rex_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "trike",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "saw_triceratops",
+   "turns": [
+    {
+     "line": "cv_trike_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_trike_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "brach",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "saw_brachiosaurus",
+   "turns": [
+    {
+     "line": "cv_brach_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_brach_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "steg",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "saw_stegosaurus",
+   "turns": [
+    {
+     "line": "cv_steg_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_steg_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_steg_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "spino",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "saw_spinosaurus",
+   "turns": [
+    {
+     "line": "cv_spino_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_spino_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "raptor",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "saw_deinonychus",
+   "turns": [
+    {
+     "line": "cv_raptor_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_raptor_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_raptor_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "anky",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "saw_ankylosaurus",
+   "turns": [
+    {
+     "line": "cv_anky_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_anky_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "croc",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "saw_deinosuchus",
+   "turns": [
+    {
+     "line": "cv_croc_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_croc_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "starving",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "hungry",
+   "turns": [
+    {
+     "line": "cv_starving_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_starving_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_starving_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "eat_soon",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "hungry",
+   "turns": [
+    {
+     "line": "cv_eat_soon_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_eat_soon_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "drink",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "thirsty",
+   "turns": [
+    {
+     "line": "cv_drink_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_drink_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "cold_drink",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "thirsty",
+   "turns": [
+    {
+     "line": "cv_cold_drink_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_cold_drink_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "sit",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "tired",
+   "turns": [
+    {
+     "line": "cv_sit_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_sit_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_sit_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "steam",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "tired",
+   "turns": [
+    {
+     "line": "cv_steam_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_steam_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_steam_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "restroom",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "restroom",
+   "turns": [
+    {
+     "line": "cv_restroom_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_restroom_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_restroom_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "of_course",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "rain",
+   "turns": [
+    {
+     "line": "cv_of_course_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_of_course_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_of_course_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "wait_out",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "rain",
+   "turns": [
+    {
+     "line": "cv_wait_out_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_wait_out_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "too_close",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "scared",
+   "turns": [
+    {
+     "line": "cv_too_close_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_too_close_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_too_close_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "running",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "scared",
+   "turns": [
+    {
+     "line": "cv_running_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_running_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "start",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "arrived",
+   "turns": [
+    {
+     "line": "cv_start_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_start_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_start_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "made_it",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "arrived",
+   "turns": [
+    {
+     "line": "cv_made_it_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_made_it_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "all_day",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "leaving",
+   "turns": [
+    {
+     "line": "cv_all_day_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_all_day_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "last_look",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "leaving",
+   "turns": [
+    {
+     "line": "cv_last_look_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_last_look_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "dark",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "evening",
+   "turns": [
+    {
+     "line": "cv_dark_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_dark_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "not_all",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "want_more",
+   "turns": [
+    {
+     "line": "cv_not_all_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_not_all_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "price_drink",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "expensive",
+   "turns": [
+    {
+     "line": "cv_price_drink_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_price_drink_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "not_cheap",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "expensive",
+   "turns": [
+    {
+     "line": "cv_not_cheap_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_not_cheap_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "packed",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "crowded",
+   "turns": [
+    {
+     "line": "cv_packed_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_packed_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "cant_see",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "crowded",
+   "turns": [
+    {
+     "line": "cv_cant_see_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_cant_see_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "trash",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "dirty",
+   "turns": [
+    {
+     "line": "cv_trash_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_trash_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "caught",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "hunt",
+   "turns": [
+    {
+     "line": "cv_caught_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_caught_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_caught_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "baby",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "newborn",
+   "turns": [
+    {
+     "line": "cv_baby_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_baby_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "on_sale",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "souvenir",
+   "turns": [
+    {
+     "line": "cv_on_sale_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_on_sale_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_on_sale_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "park_food",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "food",
+   "turns": [
+    {
+     "line": "cv_park_food_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_park_food_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "lock_door",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "staying",
+   "turns": [
+    {
+     "line": "cv_lock_door_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_lock_door_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "pictured",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "let_down",
+   "turns": [
+    {
+     "line": "cv_pictured_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_pictured_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "best_day",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "loving",
+   "turns": [
+    {
+     "line": "cv_best_day_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_best_day_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "big_one",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_big_one_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_big_one_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_big_one_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "real",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_real_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_real_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_real_3",
+     "who": "a"
+    },
+    {
+     "line": "cv_real_4",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "hungry_again",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_hungry_again_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_hungry_again_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_hungry_again_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "legs",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "tired",
+   "turns": [
+    {
+     "line": "cv_legs_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_legs_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_legs_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "eat_car",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_eat_car_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_eat_car_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "stay_close",
+   "roles": [
+    "adult",
+    "child"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_stay_close_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_stay_close_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "grow_up",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_grow_up_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_grow_up_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_grow_up_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "toy",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_toy_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_toy_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_toy_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "sleeping",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_sleeping_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_sleeping_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_sleeping_3",
+     "who": "a"
+    },
+    {
+     "line": "cv_sleeping_4",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "dreams",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_dreams_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_dreams_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_dreams_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "bathroom",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "restroom",
+   "turns": [
+    {
+     "line": "cv_bathroom_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_bathroom_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_bathroom_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "wet",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "rain",
+   "turns": [
+    {
+     "line": "cv_wet_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_wet_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "pick_one",
+   "roles": [
+    "adult",
+    "child"
+   ],
+   "strangers": false,
+   "topic": "leaving",
+   "turns": [
+    {
+     "line": "cv_pick_one_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_pick_one_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_pick_one_3",
+     "who": "a"
+    },
+    {
+     "line": "cv_pick_one_4",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "ate_other",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "hunt",
+   "turns": [
+    {
+     "line": "cv_ate_other_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_ate_other_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "cute",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "newborn",
+   "turns": [
+    {
+     "line": "cv_cute_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_cute_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_cute_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "scared_kid",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "scared",
+   "turns": [
+    {
+     "line": "cv_scared_kid_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_scared_kid_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "why_tail",
+   "roles": [
+    "child",
+    "adult"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_why_tail_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_why_tail_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_why_tail_3",
+     "who": "a"
+    },
+    {
+     "line": "cv_why_tail_4",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "outrun",
+   "roles": [
+    "child",
+    "child"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_outrun_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_outrun_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_outrun_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "mine",
+   "roles": [
+    "child",
+    "child"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_mine_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_mine_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_mine_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "roar",
+   "roles": [
+    "child",
+    "child"
+   ],
+   "strangers": false,
+   "topic": "family",
+   "turns": [
+    {
+     "line": "cv_roar_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_roar_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_roar_3",
+     "who": "a"
+    }
+   ]
+  },
+  {
+   "id": "moved",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": true,
+   "topic": "dinos",
+   "turns": [
+    {
+     "line": "cv_moved_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_moved_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "good_spot",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": true,
+   "topic": "dinos",
+   "turns": [
+    {
+     "line": "cv_good_spot_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_good_spot_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "the_line",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": true,
+   "topic": "crowded",
+   "turns": [
+    {
+     "line": "cv_the_line_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_the_line_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "weather",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": true,
+   "topic": "rain",
+   "turns": [
+    {
+     "line": "cv_weather_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_weather_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "bus_stop",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": true,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_bus_stop_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_bus_stop_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "big_ones",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": true,
+   "topic": "general",
+   "turns": [
+    {
+     "line": "cv_big_ones_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_big_ones_2",
+     "who": "b"
+    }
+   ]
+  },
+  {
+   "id": "exit",
+   "roles": [
+    "adult",
+    "adult"
+   ],
+   "strangers": true,
+   "topic": "leaving",
+   "turns": [
+    {
+     "line": "cv_exit_1",
+     "who": "a"
+    },
+    {
+     "line": "cv_exit_2",
+     "who": "b"
+    },
+    {
+     "line": "cv_exit_3",
+     "who": "a"
+    }
+   ]
+  }
+ ],
  "voices": [
   "boy",
   "c_agatha",

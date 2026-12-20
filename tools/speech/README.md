@@ -15,6 +15,37 @@ network.
   rebuild only makes what changed.
 - `cache/`: the model files. Not in git (see `.gitignore`).
 
+## Guest conversations
+
+Guests near the owner on foot sometimes talk with each other (Matt,
+2026-12-19: sparingly, mostly within their party, real back-and-forth
+rather than single lines). `conversations.json` holds the exchanges. Each
+has an `id`, a `topic`, the kind of each part (`roles`: `adult` or `child`,
+parts `a` and `b`), the `turns` in order (`who`, `text`, optional `say`)
+and `strangers` for the few spoken between guests of different parties.
+Each turn becomes a line `cv_<id>_<n>` in the voices of its part: adults in
+`m1`-`m3` and `f1`-`f3`, children in `boy` and `girl` (made from the `m3`
+and `f2` takes, which are then deleted). Seniors with an older voice and
+staff take no part. `index.json` lists the talks under `talks`.
+
+In the game (`src/game/advisers/conversations.zig`, played by
+`src/presentation/audio/audio.zig`), when a guest within 7 m of the owner
+would remark, two times in three a partner standing within 3.5 m is
+looked for, from the guest's own party first and from another party only
+when nobody of their own is there (or one time in eight). A topic is picked
+from what the pair is doing: hunger, thirst, tiredness, the restroom, rain,
+fear, arriving, leaving, the evening, a hotel stay, prices, crowds, litter,
+a hunt or a newborn seen, a species seen, souvenirs and food bought, how
+the day is going, children in the party. A topic that fits wins over small
+talk (`general`) three times in four. The last 24 talks heard are not
+repeated. Turns follow each other after a 0.2-0.55 s pause in each
+speaker's own voice and position. An adviser, a conversation with the
+owner, pausing, speeding up past 2x or walking more than 14 m away ends
+it. The next remark or conversation comes 45-90 s after a conversation and
+25-50 s after a single remark. The "Guests remark" sound setting turns
+both off. Topics are matched in `Context.fits`. A new topic needs a branch
+there.
+
 ## Building
 
     # once: fetch the model files (about 354 MB) into tools/speech/cache/

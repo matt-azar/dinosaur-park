@@ -189,7 +189,11 @@ def game_index(data, ids=None):
             continue
         have = [v for v in data["groups"][line["group"]] if os.path.exists(os.path.join(OUT, v, line["id"] + ".ogg"))]
         lines[line["id"]] = {"text": line["text"], "group": line["group"], "voices": have}
-    return {"voices": sorted(data["voices"]), "groups": data["groups"], "lines": lines}
+    # A conversation is played only when every turn has its clips.
+    talks = [{"id": t["id"], "topic": t["topic"], "roles": t["roles"], "strangers": bool(t.get("strangers")),
+              "turns": [{"who": turn["who"], "line": catalog.talk_line(t, n)} for n, turn in enumerate(t["turns"])]}
+             for t in data.get("talks", [])]
+    return {"voices": sorted(data["voices"]), "groups": data["groups"], "lines": lines, "talks": talks}
 
 
 def unused_clips(keys):
@@ -226,6 +230,8 @@ def check_metadata(data, selected, manifest, full):
     if full:
         if index["voices"] != expected["voices"] or index["groups"] != expected["groups"]:
             errors.append("index.json: voices or groups differ")
+        if index.get("talks") != expected["talks"]:
+            errors.append("index.json: conversations differ")
         ids = index["lines"].keys() | expected["lines"].keys()
     else:
         ids = expected["lines"]
@@ -294,10 +300,15 @@ def main():
             write_manifest(manifest)
 
     # A selected child clip also needs its matching adult take on a clean build.
+    # A line only children speak (a conversation's) keeps no adult take.
+    spoken = {(v, c) for v, c, _ in catalog.select(data, [])}
+    scratch = set()
     for voice, cid, text in todo.copy():
         source = data["voices"][voice].get("source_voice")
         if source and (source, cid, text) not in todo:
             path = os.path.join(OUT, source, cid + ".ogg")
+            if (source, cid) not in spoken:
+                scratch.add((source, cid))
             if not os.path.exists(path) or manifest.get(f"{source}/{cid}") != clip_hash(data, source, text):
                 todo.append((source, cid, text))
     todo.sort(key=lambda clip: "source_voice" in data["voices"][clip[0]])
@@ -325,6 +336,11 @@ def main():
         manifest["%s/%s" % (voice, cid)] = clip_hash(data, voice, text)
         write_manifest(manifest)
         print("made %d/%d %s/%s" % (i + 1, len(todo), voice, cid), flush=True)
+    for voice, cid in scratch:
+        Path(OUT, voice, cid + ".ogg").unlink(missing_ok=True)
+        manifest.pop(f"{voice}/{cid}", None)
+    if scratch:
+        write_manifest(manifest)
     with open(os.path.join(OUT, "index.json"), "w") as f:
         json.dump(game_index(data), f, indent=1, sort_keys=True)
         f.write("\n")
