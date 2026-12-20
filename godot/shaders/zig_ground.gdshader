@@ -113,6 +113,14 @@ void vertex() {
 		}
 	}
 	paint = rgb;
+#ifdef SOLID_GROUND
+	if (kind == -6.0) {
+		// The title backdrop is one triangle; fold it to a point here so the
+		// ground needs no discard (a discard turns off early depth testing for
+		// every pixel of the costliest shader, December 20, 2026).
+		world = vec3(0.0);
+	}
+#endif
 	VERTEX = world;
 	wpos = world;
 }
@@ -706,10 +714,12 @@ vec3 ground031(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, float
 }
 
 void fragment() {
+#ifndef SOLID_GROUND
 	if (kind == -6.0 || clutter_drop > 0.5) {
 		// Title backdrop at infinity, or clutter culled cleanly per triangle without spikes.
 		discard;
 	}
+#endif
 	vec3 n = dot(wnrm, wnrm) > 0.001 ? normalize(wnrm) : vec3(0.0, 1.0, 0.0);
 	if (kind == -7.0) {
 		// On the title stage the ground recedes smoothly into the dark backdrop.

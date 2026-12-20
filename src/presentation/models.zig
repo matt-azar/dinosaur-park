@@ -882,6 +882,9 @@ pub const Library = struct {
     pub fn owner(self: *Library, base: Vec, yaw: f32, p: *const Owner, reserve: bool, mud: f32) !bool {
         defer self.owner_frame = null;
         const sphere = bounds.Sphere{ .center = base, .radius = 3 };
+        // Load the owner's model before the view test, so turning toward him
+        // or stepping into walk mode does not load it inside a frame.
+        _ = try self.get(if (reserve) "assets/people/owner" else "assets/people/owner_park");
         if (!self.view.sees(sphere)) return true;
         _ = try self.prepareOwner(base, yaw, p, reserve, .{}) orelse return false;
         const frame = self.owner_frame.?;
@@ -1116,8 +1119,10 @@ pub const Library = struct {
         const radius: f32 = if (bird.kind == .vulture) 1.6 else 6.2;
         const sphere = bounds.Sphere{ .center = bird.position, .radius = radius * bird.scale };
         if (bird.kind == .quetzalcoatlus) self.residents[2] += 1;
-        if (!self.view.sees(sphere)) return true;
+        // Load the model while the bird is still out of view: a first load
+        // inside a frame stalls it (about 155 ms in the cloud, 2026-12-20).
         const asset = (try self.get(key)) orelse return false;
+        if (!self.view.sees(sphere)) return true;
         const palette = bird.joints();
         try self.batch.pose(asset.group, .{ .world = transform }, &palette, sphere, false);
         return true;
@@ -1207,12 +1212,14 @@ pub const Library = struct {
     pub fn livestock(self: *Library, sim: *const Simulation, i: usize, row: *const park.animals.Stock, alpha: f64) !bool {
         // stockPose uses linear interpolation, even across a relocation.
         const at = Vec{ @floatCast(std.math.lerp(row.px, row.x, alpha)), @floatCast(std.math.lerp(row.py, row.y, alpha)), @floatCast(std.math.lerp(row.pz, row.z, alpha)) };
+        const goat = row.kind == park.spatial.GOAT;
+        // Loaded before the view test, so the first goat or pig to come into
+        // view does not stall that frame.
+        const asset = (try self.get(if (goat) "environment/goat" else "environment/pig")) orelse return false;
         if (!self.view.sees(.{ .center = at, .radius = 4 })) {
             self.residents[3] += 1;
             return true;
         }
-        const goat = row.kind == park.spatial.GOAT;
-        const asset = (try self.get(if (goat) "environment/goat" else "environment/pig")) orelse return false;
         self.residents[3] += 1;
         const entry = try self.stock.getOrPut(self.a, i);
         const prev = entry.value_ptr;

@@ -267,7 +267,7 @@ func _ready() -> void:
 	ground_shader = load("res://shaders/zig_ground.gdshader")
 	ground_solid_shader = Shader.new()
 	assert("render_mode cull_disabled;" in ground_shader.code)
-	ground_solid_shader.code = ground_shader.code.replace("render_mode cull_disabled;", "render_mode cull_back;")
+	ground_solid_shader.code = ground_shader.code.replace("render_mode cull_disabled;", "render_mode cull_back;\n#define SOLID_GROUND")
 	water_shader = load("res://shaders/zig_water.gdshader")
 	hud_shader = load("res://shaders/zig_hud.gdshader")
 	overlay_shader = load("res://shaders/zig_world_overlay.gdshader")

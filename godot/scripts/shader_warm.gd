@@ -9,14 +9,8 @@ extends RefCounted
 const TexLib = preload("res://scripts/tex.gd")
 
 var _done := false
-var _parts_warmed := false
 var _frame := 0
 var _unshadowed := false
-var _saved_cover: Array[bool] = []
-var _saved_water: Array[bool] = []
-var _saved_far_visible := false
-var _saved_overlay_visible := false
-var _has_saved := false
 var _specks: Array[Node3D] = []
 var _mm_specks: Array[MultiMeshInstance3D] = []
 var _warm_omni: OmniLight3D
@@ -36,10 +30,8 @@ func is_done() -> bool:
 	return _done
 
 
-func cleanup(host_node: Node = null) -> void:
-	_restore_saved(host_node)
+func cleanup(_host_node: Node = null) -> void:
 	_free_specks()
-	_parts_warmed = false
 	_speck_mats.clear()
 	_model_speck_mesh = null
 	_ground_speck_mesh = null
@@ -51,33 +43,11 @@ func cleanup(host_node: Node = null) -> void:
 	_dummy_far = null
 
 
-func reset(host_node: Node = null, clear_parts: bool = false) -> void:
-	_restore_saved(host_node)
+func reset(_host_node: Node = null, _clear_parts: bool = false) -> void:
 	_free_specks()
-	if clear_parts:
-		_parts_warmed = false
 	_done = false
 	_frame = 0
 	_unshadowed = false
-
-
-func _restore_saved(host_node: Node) -> void:
-	if not _has_saved or host_node == null:
-		_saved_cover.clear()
-		_saved_water.clear()
-		_has_saved = false
-		return
-	for i in mini(_saved_cover.size(), host_node.cover_chunks.size()):
-		host_node.cover_chunks[i].visible = _saved_cover[i]
-	for i in mini(_saved_water.size(), host_node.water_chunks.size()):
-		host_node.water_chunks[i].visible = _saved_water[i]
-	if host_node.far_tree_inst != null:
-		host_node.far_tree_inst.visible = _saved_far_visible
-	if host_node.world_overlay != null:
-		host_node.world_overlay.visible = _saved_overlay_visible
-	_saved_cover.clear()
-	_saved_water.clear()
-	_has_saved = false
 
 
 func _free_specks() -> void:
@@ -307,11 +277,21 @@ func _place_specks(host_node: Node) -> void:
 
 
 ## Call once per frame while in an active park. Returns true while warming.
+##
+## Every shader variant the park can draw is compiled here, under the loading
+## screen, so none compiles the first time the camera meets it (a cover-shader
+## compile stalled the exhibit view 550 ms on mjapc, 2026-12-20). Godot keys a
+## variant by shadow mode and by whether point or spot lights touch the object,
+## so each shadow mode is drawn twice: once with the warm-up lights on, once
+## with them off. Cover, water, far trees and the overlay are forced on in every
+## warm frame (host.gd sets their visibility again each frame before this runs,
+## so nothing has to be put back).
 func step(host_node: Node) -> bool:
 	if _done:
 		return false
-	if not _parts_warmed:
-		_parts_warmed = true
+	if _frame <= 4:
+		# Models finish loading over the park's first frames: catch the parts
+		# that appear after the first call instead of building them mid-play.
 		host_node.warm_all_parts()
 	var sun: DirectionalLight3D = host_node.sun
 	if DisplayServer.get_name() == "headless" or sun == null:
@@ -319,49 +299,42 @@ func step(host_node: Node) -> bool:
 		_done = true
 		return false
 	_frame += 1
-	if not sun.shadow_enabled and _frame == 1:
-		_unshadowed = true
+	if _frame == 1:
+		_unshadowed = not sun.shadow_enabled
 		TexLib.warm_up()
 		_spawn_specks(host_node)
-		return true
-	if _unshadowed:
+	var last := 2 if _unshadowed else 4
+	if _frame > last:
 		_free_specks()
 		_done = true
 		return false
-	if _frame == 1:
-		TexLib.warm_up()
-		_spawn_specks(host_node)
-		_saved_cover.clear()
-		for n: MeshInstance3D in host_node.cover_chunks:
-			_saved_cover.append(n.visible)
-			n.visible = true
-		_saved_water.clear()
-		for n: MeshInstance3D in host_node.water_chunks:
-			_saved_water.append(n.visible)
-			n.visible = true
-		if host_node.far_tree_inst != null:
-			_saved_far_visible = host_node.far_tree_inst.visible
-			host_node.far_tree_inst.visible = true
-		if host_node.world_overlay != null:
-			_saved_overlay_visible = host_node.world_overlay.visible
-			host_node.world_overlay.visible = true
-		_has_saved = true
-		if host_node.shadow_walking:
-			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if host_node.shadow_level >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		else:
-			sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		return true
-	if _frame == 2:
-		# Frame 2: restore active shadow mode while keeping specks drawn for one
-		# more frame. host.gd recomputes chunk/far_tree/overlay visibility each
-		# frame before step(), so drop saved booleans instead of overwriting it.
-		host_node._apply_shadows(host_node.shadow_level, host_node.shadow_walking)
-		_saved_cover.clear()
-		_saved_water.clear()
-		_has_saved = false
-		_place_specks(host_node)
-		return true
-	# Frame 3: remove warm-up specks/lights and finish.
-	_free_specks()
-	_done = true
-	return false
+	if not _unshadowed:
+		if _frame == 1:
+			# The mode the park is not in now: walk mode's orthogonal map in
+			# orbit view, the split maps in walk mode.
+			if host_node.shadow_walking:
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if host_node.shadow_level >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			else:
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		elif _frame == 3:
+			host_node._apply_shadows(host_node.shadow_level, host_node.shadow_walking)
+	_show_all(host_node)
+	_place_specks(host_node)
+	# Odd frames with the point and spot lights, even frames without.
+	var lit := _frame % 2 == 1
+	if _warm_omni != null and is_instance_valid(_warm_omni):
+		_warm_omni.visible = lit
+	if _warm_spot != null and is_instance_valid(_warm_spot):
+		_warm_spot.visible = lit
+	return true
+
+
+func _show_all(host_node: Node) -> void:
+	for n: MeshInstance3D in host_node.cover_chunks:
+		n.visible = true
+	for n: MeshInstance3D in host_node.water_chunks:
+		n.visible = true
+	if host_node.far_tree_inst != null:
+		host_node.far_tree_inst.visible = true
+	if host_node.world_overlay != null:
+		host_node.world_overlay.visible = true

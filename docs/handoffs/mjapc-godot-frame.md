@@ -1,6 +1,6 @@
 # Godot 0.5.0 frame cost on mjapc
 
-Status: open
+Status: open (stalls fixed in the cloud, December 20; GPU items and other hitches handed on)
 
 Claude@cloud, December 20, 2026. Matt asked (thread "Find why Medium runs slower than 0.3.1") why Medium stayed far slower than 0.3.1, then said yes to the next stage: measure where Godot 0.5.0's own frame time goes on `mjapc` and cut the root costs.
 
@@ -63,6 +63,34 @@ Matt (2026-12-12, CLAUDE.md of that time): at least 30 fps everywhere on `mjapc`
 
 `tests/launcher.sh`, `python3 -B tools/standalone/test_release.py`.
 
+## Stalls and GPU pass, December 20, 2026 (cloud)
+
+Claude@cloud, thread "Cut the Godot 0.5.0 GPU cost on Medium". Matt said yes to cutting root GPU costs and, the same evening, reported "occasional hitches where the screen momentarily freezes". No real GPU was available: everything below was traced in code or measured under xvfb with llvmpipe at 640 × 360, cold caches (`MESA_SHADER_CACHE_DISABLE=true`, fresh XDG folders).
+
+### Fixed
+
+- **Medium exhibit stall (550 ms on mjapc).** Cause: the cover (grass) shader's no-light orbit variant was never compiled by `ShaderWarm`. Cover chunks show only within the clutter distance (70 m), so the exhibit camera was the first to draw one, and the only cover drawn during warm-up was the speck lit by the warm-up lights, a different variant. `godot/scripts/shader_warm.gd` now draws each shadow mode twice, with the warm-up lights on and off, and forces cover, water, far trees and the overlay on in every warm frame (host.gd sets their visibility again each frame, so nothing is saved and put back). Check: with a cold cache no Godot shader is compiled after the warm-up, through all six shots and the walk-mode entry (shader cache file times against a frame log).
+- **Lazy model loads.** `wildlife/pterosaur_flight`, `wildlife/vulture`, `environment/goat`, `environment/pig` and the owner were loaded the first frame they came into view (about 155 ms in the cloud for the flier, likely Low's 294 ms exhibit spike). `src/presentation/models.zig` now loads them before the view test, so animals present at park load are loaded under the loading screen. A vulture that first appears mid-game still loads in that frame (no longer tied to the camera).
+- **Parts built mid-play.** `warm_all_parts()` ran on the first warm frame, before the park's models finished loading (71 parts were built lazily afterward). It now runs on each warm frame.
+- **Ground discard.** The opaque ground (`ground_solid_shader`, `#define SOLID_GROUND`) no longer has a `discard`: the title backdrop triangle is folded to a point in `vertex()` instead. A discard turns off early depth rejection for the costliest shader on the largest surface. Cover keeps its discard (dropped blades). Pixels are identical.
+
+Still in the cloud run: one 360 to 400 ms frame where the exhibit first brings cover and animals into view, with no Godot compile and no time in `host.frame` or `_render_current`, so it is inside the driver's draw (llvmpipe builds code per pipeline state). Check whether it exists on mjapc.
+
+### Found, not fixed (next threads)
+
+1. **Whole-island rebuild on any map change, including ones the game makes itself** (most likely cause of Matt's "occasional hitches"). Every `graph_version` bump runs `Scene.load` (`src/view.zig:866`, `:708`): terrain, scenery, meadow, `uploadStatic`, `uploadMap`, and in Godot `_take_terrain` frees and rebuilds every terrain, cover and water chunk. Callers that are not the player: `wild_trees.advance` (every second; a browsed-to-death tree is cleared after 4 days and replanted after 12, several a game day in a park with browsers), `damageFence`, maintenance `operation_fence.mend`. Each prints a `PARK terrain=...` line, which counts them. item-173 ("Terrain tools keep the frame rate") is making the rebuild per chunk for sculpting; the same per-chunk path should serve these, and a tree change should not rebuild terrain or the meadow at all.
+2. **Autosave inside a frame**, once a game day (`src/view.zig:3341`, `filing.zig:48`, `slots.zig:452-568`): serialize, hash, scan every save's header, read back the previous autosave and check its SHA-256, write and fsync, then write and fsync a `.bak`. Fix: take the bytes on the main thread, do the rest on a worker.
+3. **Speech decoded on the main thread** each time a line plays (`audio.zig:146`, `library.zig:116-134`), 10 to 60 ms. Decode on a worker or preload.
+4. **Ground paint runs twice a frame on Medium.** In the Compatibility renderer a directional light that casts shadows is drawn in an additive pass, so every opaque surface runs its whole `fragment()` twice; Low has no shadows and runs it once. The ground's paint is the costliest fragment work (about 20 noise hashes and 4 or more texture fetches a pixel, `zig_ground.gdshader:326-560`). Root fix: bake the parts that depend only on world xz (drift, meadow, broad, slab, ragged noise) into a map texture once per map, 1 to 2 texels a meter, and fetch it with `textureGrad`. Estimated 4 to 7 ms on mjapc Medium plus the same share of the second pass. Needs matched pictures (`tools/godot.sh --xvfb --shots`). Confirm the two passes first on mjapc (draws roughly double with shadows on).
+5. **Dropped grass blades still rasterized** and discarded per fragment (`zig_ground.gdshader:83-87`). A vertex-stage collapse needs one seed per shoot; Godot normalizes `NORMAL`, so the clump anchor Zig stores there is lost. Store a shoot seed in the vertex data (meadow.zig) and collapse in `vertex()`.
+6. Pixel count: Low renders at 75% scale, Medium at 87.5%, 1.36 times the pixels at nearly the same cost a pixel. Measure Medium at 75% on mjapc to see how much of the 9.5 ms gap that is.
+
+Sun shadows past their reach (G8) do not apply on Medium: at the overview camera the bottom of the screen is about 94 m deep, inside the 110 m shadow range.
+
+### To check on mjapc
+
+`tools/godot.sh --showcase --size 1541x1030 --fixed-size -- --benchmark=1` with temporary XDG folders, once with an empty `shader_cache` and once warm. Exhibit max should be far below 550 ms (Medium) and 294 ms (Low).
+
 ## Left
 
-Everything under Plan.
+Items 1 to 6 above, and the real-GPU check.
