@@ -156,7 +156,14 @@ pub fn drive(s: *Sim, e: *Entity, i: Input) void {
     p.velocity = wanted;
 }
 const Ground = struct { y: f64, landing: bool = false, obstacle: bool = false };
+/// The helicopter treats every built cell as 9 m tall and a tree as a
+/// 10 m wall. A wing (`Glider`) flies through tree crowns and meets a
+/// building only up to its drawn roof (Matt, 2026-12-20: "trees aren't an
+/// obstacle", no invisible obstacles).
 fn ground(s: *const Sim, x: f64, z: f64) Ground {
+    return groundFor(s, x, z, false);
+}
+fn groundFor(s: *const Sim, x: f64, z: f64, wing: bool) Ground {
     const m = &park.world.get().map;
     const c = m.cellOf(x, z);
     if (!m.inBounds(c.x, c.z)) return .{ .y = m.water_level + 1 };
@@ -164,10 +171,11 @@ fn ground(s: *const Sim, x: f64, z: f64) Ground {
     if (m.isBuilt(c.x, c.z)) {
         if (s.buildings.at(s.catalog.?.data(), @intCast(c.x), @intCast(c.z))) |id| {
             if (s.buildings.get(id).?.definition(s.catalog.?.data()).kind == .helipad) return .{ .y = y + 0.3, .landing = true };
+            if (wing) return .{ .y = y + @import("owner_chase.zig").roofHeight(s, id), .obstacle = true };
         }
-        return .{ .y = y + 9, .obstacle = true };
+        if (!wing) return .{ .y = y + 9, .obstacle = true };
     }
-    if (m.tree[m.index(c.x, c.z)] != 0) return .{ .y = y + 10, .obstacle = true };
+    if (m.tree[m.index(c.x, c.z)] != 0 and !wing) return .{ .y = y + 10, .obstacle = true };
     if (m.isWater(c.x, c.z)) return .{ .y = @max(m.water_level, y) + 1 };
     return .{ .y = y, .landing = true };
 }
@@ -278,7 +286,7 @@ pub const Craft = struct {
 };
 /// The floor a flyer can come down to here and whether it may land.
 pub fn floorAt(s: *const Sim, x: f64, z: f64) struct { y: f64, landing: bool } {
-    const g = ground(s, x, z);
+    const g = groundFor(s, x, z, true);
     return .{ .y = g.y, .landing = g.landing };
 }
 /// One substep of free flight: turn, bank, airspeed, climb, the floor
@@ -390,15 +398,31 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
         const way = if (v[0] != 0) v[0] > 0 else x < edge / 2;
         v = .{ if (way) along_edge else -along_edge, v[1], 0 };
     }
-    var next = ground(s, x, z);
-    const site = ground(s, c.x, c.z);
-    if (next.obstacle and next.y > c.y + 0.6 and next.y > site.y + 1) {
-        // Into a tree or a building: it stalls against it and drops back.
-        next = site;
-        v = .{ 0, @min(v[1], 0), 0 };
-    } else {
+    const site = groundFor(s, c.x, c.z, true);
+    const pass = struct {
+        fn at(sim: *const Sim, cx: f64, cy: f64, cz: f64, from: Ground) ?Ground {
+            const here = groundFor(sim, cx, cz, true);
+            return if (here.obstacle and here.y > cy + 0.6 and here.y > from.y + 1) null else here;
+        }
+    }.at;
+    var next = site;
+    if (pass(s, x, c.y, z, site)) |open| {
+        next = open;
         c.x = x;
         c.z = z;
+    } else if (pass(s, x, c.y, c.z, site)) |open| {
+        // Against a wall it glances off and slides along it, keeping its
+        // speed, rather than stopping dead.
+        next = open;
+        c.x = x;
+        v = .{ std.math.copysign(along_edge, v[0]), v[1], 0 };
+    } else if (pass(s, c.x, c.y, z, site)) |open| {
+        next = open;
+        c.z = z;
+        v = .{ 0, v[1], std.math.copysign(along_edge, v[2]) };
+    } else {
+        // Square into a corner: it turns back.
+        v = .{ -v[0], @min(v[1], 0), -v[2] };
     }
     c.vx = v[0];
     c.vz = v[2];

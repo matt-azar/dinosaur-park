@@ -12,14 +12,18 @@ pub const flight_height = 2.2;
 pub fn roof(s: *const Sim, cell: Cell) f64 {
     const data = s.catalog.?.data();
     const lot = s.buildings.at(data, @intCast(cell.x), @intCast(cell.z)) orelse return 7;
+    if (s.buildings.get(lot).?.definition(data).kind == .helipad) return 0;
+    return @max(7, roofHeight(s, lot));
+}
+/// How tall a building's mesh stands over its ground, as drawn.
+pub fn roofHeight(s: *const Sim, lot: anytype) f64 {
+    const data = s.catalog.?.data();
     const entry = s.buildings.get(lot).?;
     const def = entry.definition(data);
-    if (def.kind == .helipad) return 0;
-    const height = if (entry.food_theme != .juniper and @import("../buildings/venue_design.zig").themed(def.id))
+    return if (entry.food_theme != .juniper and @import("../buildings/venue_design.zig").themed(def.id))
         entry.food_theme.height(def.id)
     else
         @import("content").roof_heights.juniper.get(def.id) orelse 3.6;
-    return @max(7, height);
 }
 
 fn crown(m: *const park.map.Map, cell: Cell) bool {

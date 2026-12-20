@@ -201,3 +201,30 @@ test "played flight: circling slowly in a midday thermal it climbs without flapp
     try t.expect(played.flying(s));
     try t.expect(played.body(s).?.y > start + 3);
 }
+
+// Matt (2026-12-20): near a tree its forward momentum stopped dead. A wing
+// flies through tree crowns: low over a wood it keeps its speed.
+test "played flight: low over a wood it flies on through the trees" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("quetzalcoatlus", 60, 60, false);
+    try p.census();
+    p.s.progress.mode = .sandbox;
+    wild.prepare(&p.s);
+    const s = &p.s;
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    try fly(s, .{ .lift = 1 }, 30);
+    try t.expect(played.flying(s) and height(s) < 9);
+    // A wood everywhere but the patch it took off from.
+    const m = &park.world.get().map;
+    const at = played.body(s).?;
+    const here = m.cellOf(at.x, at.z);
+    for (0..128) |z| for (0..128) |x| {
+        if (@abs(@as(i64, @intCast(x)) - here.x) + @abs(@as(i64, @intCast(z)) - here.z) > 3) m.tree[m.index(@intCast(x), @intCast(z))] = 1;
+    };
+    try fly(s, .{ .lift = 1 }, 45);
+    const on = played.body(s).?;
+    try t.expect(played.flying(s));
+    try t.expect(std.math.hypot(on.x - at.x, on.z - at.z) > 3 * 12);
+    try t.expect(on.speed > 12);
+}

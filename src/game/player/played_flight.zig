@@ -121,7 +121,7 @@ pub fn step(s: *Simulation, h: Handle, i: Input) !f64 {
             return motor.floorAt(sim, x, z).landing and map.inBounds(under.x, under.z) and map.isWalkable(under.x, under.z) and !map.isBuilt(under.x, under.z);
         }
     }.at;
-    // Down on water or treetops, where it cannot land, it flaps to stay up.
+    // Down on water, a roof or ground it cannot stand on, it flaps to stay up.
     var stick = i;
     if (c.y <= motor.floorAt(s, c.x, c.z).y + 0.3 and !settle(s, m, c.x, c.z)) stick.lift = 1;
     // A swoop dives: the stick is the swoop's, and it doesn't flap.
