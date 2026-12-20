@@ -939,10 +939,22 @@ pub const Library = struct {
         const reach = rigged_radius[level] * keep;
         const d2 = (eye[0] - base[0]) * (eye[0] - base[0]) + (eye[1] - base[1]) * (eye[1] - base[1]) + (eye[2] - base[2]) * (eye[2] - base[2]);
         const candidate = !gesture and d2 < reach * reach;
-        if (candidate) try self.rigged_near.append(self.a, d2);
+        if (!candidate) {
+            p.rigged = false;
+            return false;
+        }
+        // People out of view or under the camera are left to the crowd's
+        // own culling (and its off-screen shadows): they neither use a
+        // skeleton nor count toward the nearest.
+        const near: f32 = if (style.look[1] >= @import("occupants.zig").beside_camera) 0.36 else 0.85;
+        const dx = eye[0] - base[0];
+        const dz = eye[2] - base[2];
+        const sphere = bounds.Sphere{ .center = base, .radius = 3 };
+        if ((dx * dx + dz * dz < near * near and eye[1] >= base[1] - 0.15 and eye[1] < base[1] + 2.15 * style.scale[1]) or !self.view.sees(sphere)) return false;
+        try self.rigged_near.append(self.a, d2);
         // People are drawn in entity order, so the cap alone would go to
         // whoever comes first. Last frame's distances give the nearest.
-        p.rigged = candidate and d2 <= self.rigged_cut2 * keep * keep and self.rigged < rigged_cap[level];
+        p.rigged = d2 <= self.rigged_cut2 * keep * keep and self.rigged < rigged_cap[level];
         if (!p.rigged) return false;
         var name: [32]u8 = undefined;
         const asset = (try self.get(try std.fmt.bufPrint(&name, "people/rigged_{d}", .{style.type_id}))) orelse {
@@ -950,12 +962,6 @@ pub const Library = struct {
             return false;
         };
         const rig = asset.owner_rig orelse return false;
-        const near: f32 = if (style.look[1] >= @import("occupants.zig").beside_camera) 0.36 else 0.85;
-        const dx = eye[0] - base[0];
-        const dz = eye[2] - base[2];
-        if (dx * dx + dz * dz < near * near and eye[1] >= base[1] - 0.15 and eye[1] < base[1] + 2.15 * style.scale[1]) return true;
-        const sphere = bounds.Sphere{ .center = base, .radius = 3 };
-        if (!self.view.sees(sphere)) return true;
         // The owner's clips at the person's own pace, scaled to their height,
         // with the body facing the way the person faces.
         const walker = Owner{ .mode = .foot, .speed = pace / style.scale[1], .input = .{ .ticks = 0, .forward = 1 } };

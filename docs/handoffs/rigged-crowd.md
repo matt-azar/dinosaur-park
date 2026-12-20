@@ -11,7 +11,7 @@ Matt (16:08 UTC): "Go ahead and rig the other NPC types."
 - **15 more fal people** (`tools/environment/prompts.json` `crowd_hiker` ... `crowd_guard`, the `CROWDS` set and `CROWD` template in `generate.py`: a gender-neutral T-pose prompt that lets caps, packs and cameras stay flat on the body). Types 1-12 and 14-16 (`assets/standalone/people/rigged_<T>.*`), so every type anyone wears is rigged. Type 17 (the old reserve owner's outfit) is worn by nobody in the Zig game and was skipped. Sources and references in project files `fal-stage/crowd/`. fal spend about $6.90 (15 x $0.08 + 15 x $0.38).
 - **Masks per type** (`crowd.py` `BALD`, `NO_HAIR`, `HATS`, `DRESSES`, `SHORT`, `CHILDREN`): the shirt color is read from the front of the chest off the middle (long hair, packs and cameras), shorts and skirts from just below the waist, dresses have no pants, a child's face sits lower, bald heads and the boy (cap down to the collar) get no hair tint, and under a hat the hair is the back of the head below it and never a pixel nearer the hat's or shirt's color. Check with `view_masks.py` in project files `agent-shots/2026-12-20-rigged-crowd-all/` (front/back of albedo, shirt, pants, hair).
 - **Loaded with the park** (`Library.rebuild`): every rigged model is fetched with the park's placements on the Godot host, not when the first person walks up.
-- **Nearest first** (`Library.riggedCut`): each frame records the squared eye distance of every person who could be rigged; the next frame's cut is the `rigged_cap`-th nearest, so the skeletons go to the nearest people instead of the first in entity order. The 10% hysteresis applies to the cut too, and the cap is still a hard limit.
+- **Nearest first** (`Library.riggedCut`): each frame records the squared eye distance of every person who could be rigged; the next frame's cut is the `rigged_cap`-th nearest, so the skeletons go to the nearest people instead of the first in entity order. The 10% hysteresis applies to the cut too, and the cap is still a hard limit. People out of view or under the camera are not counted (review fix): they go to the crowd's own culling. The cut is one frame old, so a camera jump can rig the wrong few for one frame.
 
 ## Done (trial)
 
@@ -46,6 +46,9 @@ Matt (16:08 UTC): "Go ahead and rig the other NPC types."
 
 ## Review
 
+All types (subagent, 46c26493): no blocker. Fixed: people off screen used up the cut. Open, low: one-frame stale cut after a camera jump; a person drawn twice in a frame is counted twice (as before).
+
+Trial: 
 Independent review (subagent, 76dbe20f): no crash or correctness blocker. Fixed: a standing person's head turned up to 1.1 rad too far (heading now set to the person's yaw). Open, low: visible swaps between rigged and shader models near the cap (cap in entity order, not by distance), when a person stops for a gesture, and at the 10% hysteresis; the rigged model loads on first approach in a frame (the owner preloads, these do not); a rebuilt `scenery.dpz` would bake `rigged_*` LODs (skin kept, unchecked).
 
 ## Left
