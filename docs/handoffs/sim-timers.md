@@ -6,7 +6,7 @@ Matt (2026-12-20): "Are there any other places in the game where floating point 
 
 ## Done
 
-- `712ebc3c`: `src/kernels/timers.zig` (`park.timers`). Countdowns, cooldowns, ages and elapsed timers step in whole units of 1/3600 s (a tick is 240, and test steps such as 0.1, 0.25 and 1/30 s are whole units too). Each result is stored as the nearest float, so fields keep their units (seconds, days for ages) in saves, the interface and tests. Helpers: `sub`, `add`, `down` (cooldown, not below zero), `addDays` and `downDays` (ages in days of a tunable day length), `ease` and `keep` (`1 - e^(-k dt)` and `e^(-k dt)` as compile-time constants at the tick), `easeSmall` (`1 - e^(-x)` by its series for x up to 0.05).
+- `3b604874` (reviewed as `712ebc3c` before a rebase that only dropped two functions removed upstream): `src/kernels/timers.zig` (`park.timers`). Countdowns, cooldowns, ages and elapsed timers step in whole units of 1/3600 s (a tick is 240, and test steps such as 0.1, 0.25 and 1/30 s are whole units too). Each result is stored as the nearest float, so fields keep their units (seconds, days for ages) in saves, the interface and tests. Helpers: `sub`, `add`, `down` (cooldown, not below zero), `addDays` and `downDays` (ages in days of a tunable day length), `ease` and `keep` (`1 - e^(-k dt)` and `e^(-k dt)` as compile-time constants at the tick), `easeSmall` (`1 - e^(-x)` by its series for x up to 0.05).
 - About 70 sites converted: `src/kernels/animals.zig` (livestock think, scare, stuck, ages; dinosaur ages, beaten, fight, raid, prowl, shun, struck, stagger, owed, free, shy, held, pose debt), `src/kernels/guests.zig` (visit time, litter, think, curb wait, waits; `Tick.of` ease weights), and in `src/game/` the dinosaur behaviors (herd, play, companions, carrion, carcass rank, hunting, owner hunting, strike, control), wildlife (water, flight, fence, shot, impact, stock routine), research countdowns, camp sites and food ages. Marketing's reputation ease uses `easeSmall`, flight drag uses `keep`.
 - `simulation.zig` asserts at compile time that `timers.HZ` equals the clock's.
 
@@ -24,9 +24,9 @@ Matt (2026-12-20): "Are there any other places in the game where floating point 
 ## Tests
 
 - `zig build test`: 1,316 of 1,318 passed. The interface diff fails the same way on `b4b04ecd` (title "Large" vs "Medium", from item-179's island rename). `timers.zig` has its own four tests.
-- `tests/run_all.sh -q`: same, only that interface diff.
+- `tests/run_all.sh -q`: passes after rebasing on `e52b1d6a`, which fixed that interface diff.
 - Deterministic run commands as in `docs/testing-flags.md#deterministic-run`, plus `park showcase` and `park new 7 128 --mode reserve`.
-- Independent review of `712ebc3c` (fresh subagent): no correctness bugs. It noted the stock interval and water-clock shifts above, and that a day length under 1/7200 s set directly in a test would give infinite livestock ages (the data check rejects days under 1 s).
+- Independent review of `712ebc3c` (same code as `3b604874`) (fresh subagent): no correctness bugs. It noted the stock interval and water-clock shifts above, and that a day length under 1/7200 s set directly in a test would give infinite livestock ages (the data check rejects days under 1 s).
 
 ## Left
 
