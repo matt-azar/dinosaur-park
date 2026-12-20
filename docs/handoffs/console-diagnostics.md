@@ -1,6 +1,6 @@
 # Console diagnostics (item-172)
 
-Status: open (Claude@cloud-diag, 2026-12-20)
+Status: done (Claude@cloud-diag, 2026-12-20)
 
 Matt (2026-12-20 01:31 UTC): the 0.5.0 (Godot frontend) console no longer gives useful diagnostic info. The SDL viewer's `[frames]` and notice lines were gone, failed commands said only a number and an error name, and a `PARK ...` line repeated on every terrain edit.
 
@@ -18,7 +18,7 @@ Matt (2026-12-20 01:31 UTC): the 0.5.0 (Godot frontend) console no longer gives 
 
 ## Done
 
-- `godot/scripts/diagnostics.gd` (new): the frame figures. `host.gd` creates it after boot and marks laps in `_render_current` and `_step` (`_lap`).
+- `godot/scripts/diagnostics.gd` (new, 28b34112): the frame figures. `host.gd` creates it after boot and marks laps in `_render_current` and `_step` (`_lap`).
 - `src/godot.zig`: times input, simulation and drawing a frame; `frame_report()` and `frame_label()` for the script; turns the Zig console on.
 - `src/presentation/dev_console.zig`: collapsing, `refused`, `parkBuilt`, `periodic` (the SDL viewer's `frame` calls it too).
 - `src/game/simulation/events.zig` and `command.zig`: a ring of the last eight refused commands' kinds (`Stream.refusals`), not saved and never read by the simulation. `command_test.zig` checks it.
