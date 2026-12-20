@@ -1,0 +1,15 @@
+{
+  "title": "Console log useful for diagnosis",
+  "goal": "Periodic frame/CPU/GPU/tick/draw lines, hitch lines naming the cause, a startup header, notices, failed commands that name the command and animal, repeats collapsed",
+  "accept": "A park session on the Godot frontend prints the header, [frames] every 10 s, [hitch] on spikes, and collapsed [refused] lines",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/console-diagnostics.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-diag",
+  "paths": [
+    "godot/scripts/diagnostics.gd",
+    "src/godot.zig"
+  ]
+}
