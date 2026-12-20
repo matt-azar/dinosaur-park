@@ -96,6 +96,10 @@ pub const Rig = struct {
     sling_out: Vec = undefined,
     prone_lift: f32 = 0,
     prone_bend: f64 = 0,
+    /// A crowd body's hip height over the owner's (`fitted`): clip
+    /// translations and stride lengths follow it.
+    lift: f32 = 1,
+    hand_scale: f32 = 0.9,
 
     pub fn init(model: *const data.Model) !Rig {
         var r = Rig{ .bones = model.bones };
@@ -143,6 +147,25 @@ pub const Rig = struct {
         return r;
     }
 
+    /// The owner's clips on another body with the same joints
+    /// (tools/people/crowd.py): its own rest lengths and bind pose, hands
+    /// at full size, translations scaled by its hip height.
+    pub fn fitted(shared: *const Rig, model: *const data.Model) !Rig {
+        if (model.bones.len != shared.bones.len) return error.InvalidOwnerSkeleton;
+        for (model.bones, shared.bones) |b, o| {
+            if (!std.mem.eql(u8, b.name, o.name) or !std.meta.eql(b.parent, o.parent)) return error.InvalidOwnerSkeleton;
+        }
+        var r = shared.*;
+        r.bones = model.bones;
+        r.hand_scale = 1;
+        const pelvis = r.index.get(.pelvis);
+        const own = @sqrt(geo.dot(model.bones[pelvis].translation, model.bones[pelvis].translation));
+        const owner = @sqrt(geo.dot(shared.bones[pelvis].translation, shared.bones[pelvis].translation));
+        if (!(own > 0.1 and owner > 0.1)) return error.InvalidOwnerSkeleton;
+        r.lift = own / owner;
+        return r;
+    }
+
     // The two outfits have different boots. The shared crawl clip points
     // the toes down through the ground. Measure each outfit once, then
     // bend the lower legs just enough to bring the toes up to the floor.
@@ -178,8 +201,8 @@ pub const Rig = struct {
 
     fn rest(self: *const Rig, pose: []Joint) void {
         for (self.bones, pose) |b, *joint| joint.* = .{ .position = b.translation, .rotation = b.rotation };
-        pose[self.index.get(.hand_l)].scale = 0.9;
-        pose[self.index.get(.hand_r)].scale = 0.9;
+        pose[self.index.get(.hand_l)].scale = self.hand_scale;
+        pose[self.index.get(.hand_r)].scale = self.hand_scale;
     }
 
     fn layer(self: *const Rig, pose: []Joint, key: Loop, cycle: f64, low: f64, high: f64) void {
@@ -195,7 +218,7 @@ pub const Rig = struct {
             if (channel.path == .rotation) {
                 joint.rotation = motion.slerp(joint.rotation, motion.slerp(a, b, frame.weight), weight);
             } else {
-                joint.position = mix(joint.position, mix(a[0..3].*, b[0..3].*, frame.weight), weight);
+                joint.position = mix(joint.position, geo.mul(mix(a[0..3].*, b[0..3].*, frame.weight), self.lift), weight);
             }
         }
     }

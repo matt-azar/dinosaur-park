@@ -1,331 +1,325 @@
-"""Rig a fal crowd character to the owner's skeleton for the near-camera crowd (item-195).
+"""Give a crowd mesh the owner's skeleton for the near-camera crowd (item-195).
 
-    MESHOPT_LIBRARY=... uv run --with numpy --with scipy --with pillow --with xatlas \
-        python tools/people/crowd.py STAGE/crowd_polo.glb 0 assets/standalone/people
+    uv run --with numpy --with scipy python tools/people/crowd.py TYPE... [OUT_DIR]
 
-Writes people/rigged_<TYPE>.glb, its albedo and its skin mask beside the crowd meshes.
-The character comes from tools/environment/generate.py (HUMANS) in the owner's T pose.
-It takes the owner's skeleton and bind matrices unchanged from
-assets/standalone/owner/owner_park.glb and no clips: the game poses it with the owner's own
-rig and clips (src/presentation/animation/owner_rig.zig, shared in models.zig `load`),
-and its skin weights from the owner's mesh
-(warped onto his proportions first, as owner.py does with the mannequin).
+Writes people/rigged_<TYPE>.glb from people/<TYPE>.glb: the same mesh, texture, clothing
+colors, hair and skin mask as the shader crowd, so a person looks the same when the
+skeleton takes over near the camera (Matt, 2026-12-20: "their appearance has to be as
+similar as possible before and after"). Only the skin is new.
 
-The clothing masks follow the crowd's convention (src/viewer/shaders/model.frag
-paintPerson): vertex color red = shirt, green = pants, a negative second UV = hair, and
-the mask picture holds skin coverage (red) and skin shading (green). The game tints
-each guest's shirt, pants, hair and skin from those masks.
+The owner's skeleton (assets/standalone/owner/owner_park.glb) is fitted to the crowd
+body: its bones keep their rotations and names, their lengths follow the crowd's own
+joints (hip, knee, shoulder and elbow heights from the crowd's limb data, the head to the
+top), so children get a child's legs. It is bound with the arms down as the crowd stands.
+The game plays the owner's clips on it (src/presentation/animation/owner_rig.zig, shared
+in models.zig `load`): the file carries no clips. Skin weights come from the owner's mesh
+posed the same way, kept to the limbs the crowd's own limb data names.
+
+The crowd's limb data (src/viewer/shaders/model.vert posePerson): second UV x = limb
+(1, 3 = the person's left leg and arm at negative x, 2, 4 = right, 5 = head) plus a
+quarter of its weight, second UV y = knee or elbow height (negative = hair), vertex alpha
+= half the hip or shoulder height.
 """
-import io
 import json
 import struct
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
-from scipy.ndimage import distance_transform_edt
+from scipy.spatial.transform import Rotation as R
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from owner import Rig, accessor, adjacency, owner_mesh, simplify, warp, weights_for  # noqa: E402
+from owner import Rig, _weights, accessor, read_glb  # noqa: E402
 
-TRIANGLES = 2500
-TEXTURE = 512
-OWNER = Path(__file__).resolve().parents[2] / "assets/standalone/owner/owner_park.glb"
-
-# What each crowd type wears where the masks look for it (types as in people.zig, sources
-# from tools/environment/generate.py CROWDS). Bald heads get no hair mask, a hat's crown is
-# not hair (the reference comes from the back of the head under it), dresses have no
-# pants, and shorts and skirts take their color from just below the waist.
-BALD = {2, 10}
-# The boy's cap comes down to his collar at the back: his hair is not tinted either.
-NO_HAIR = BALD | {8}
-HATS = {1, 3, 4, 5, 8, 12, 14, 15, 16}
-DRESSES = {5, 9}
-SHORT = {1, 3, 4, 7, 8, 11}
-CHILDREN = {8, 9}
-# Long hair under a wide brim: the hair's reference is taken from where it hangs down the
-# back below the hat, since the back of the head under the brim is in the hat's shadow.
-HAIR_DOWN_BACK = {5}
-# Hair that reaches below the usual no-hat window (from 90% of the height): the bob's
-# lowest height, as a share of the height. Its sides are much darker than the lit crown,
-# so the back of the head gives a second reference.
-HAIR_FROM = {11: .80}
+ROOT = Path(__file__).resolve().parents[2]
+OWNER = ROOT / "assets/standalone/owner/owner_park.glb"
+PEOPLE = ROOT / "assets/standalone/people"
+FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 
 
-def smooth(lo, hi, x):
-    t = np.clip((x - lo) / (hi - lo), 0, 1)
-    return t * t * (3 - 2 * t)
+def crowd_mesh(type_id):
+    doc, blob = read_glb(PEOPLE / ("%d.glb" % type_id))
+    prim, = doc["meshes"][0]["primitives"]
+    att = prim["attributes"]
+    get = {k: accessor(doc, blob, i) for k, i in att.items()}
+    tri = accessor(doc, blob, prim["indices"]).reshape(-1, 3)
+    return doc, get, tri
 
 
-def rasterize(values, uv, tri, size):
-    """Interpolate per-vertex values over the UV atlas. Unused texels take the nearest used one."""
-    out = np.zeros((size, size, values.shape[1]), np.float32)
-    valid = np.zeros((size, size), bool)
-    px = uv * size
-    for t in tri:
-        p = px[t]
-        lo = np.maximum(np.floor(p.min(0)).astype(int), 0)
-        hi = np.minimum(np.ceil(p.max(0)).astype(int) + 1, size)
-        if (hi <= lo).any():
-            continue
-        y, x = np.mgrid[lo[1]:hi[1], lo[0]:hi[0]]
-        edges = (p[1:] - p[0]).T
-        if abs(np.linalg.det(edges)) < 1e-9:
-            continue
-        ab = (np.stack((x + .5, y + .5), -1) - p[0]) @ np.linalg.inv(edges).T
-        inside = (ab.min(-1) >= -0.02) & (ab.sum(-1) <= 1.02)
-        out[y[inside], x[inside]] = values[t[0]] + ab[inside] @ (values[t[1:]] - values[t[0]])
-        valid[y[inside], x[inside]] = True
-    near = distance_transform_edt(~valid, return_distances=False, return_indices=True)
-    return out[tuple(near)], valid
+def landmarks(v, uv2, color):
+    """Joint heights and places of a crowd body from its limb data."""
+    limb = np.floor(uv2[:, 0]).astype(int)
+    weight = (uv2[:, 0] - limb) * 4
+    legs = (limb == 1) | (limb == 2)
+    arms = (limb == 3) | (limb == 4)
+    out = dict(top=v[:, 1].max(),
+               hip=np.median(color[legs, 3]) * 2, knee=np.median(uv2[legs, 1]),
+               shoulder=np.median(color[arms, 3]) * 2, elbow=np.median(uv2[arms, 1]),
+               neck=np.median(color[limb == 5, 3]) * 2)
+    # Where each limb runs: the middle of its vertices at a height.
+    for name, sel, side in (("leg_l", limb == 1, -1), ("leg_r", limb == 2, 1),
+                            ("arm_l", limb == 3, -1), ("arm_r", limb == 4, 1)):
+        part = v[sel & (weight > 0.2)]
+        whole = v[sel]
+
+        def at(y, part=part, whole=whole):
+            for band in (0.03, 0.06, 0.12):
+                for pts in (part, whole):
+                    near = pts[np.abs(pts[:, 1] - y) < band]
+                    if len(near) >= 4:
+                        return np.median(near, 0)
+            raise ValueError("no limb vertices near %.2f m" % y)
+        out[name] = at
+        out[name + "_low"] = part[:, 1].min()
+    return out, limb, weight
 
 
-def closest_on_triangles(p, a, b, c):
-    """The closest point to each p on triangle (a, b, c), as barycentric weights (Ericson 5.1.5)."""
-    ab, ac, ap = b - a, c - a, p - a
-    d1, d2 = (ab * ap).sum(-1), (ac * ap).sum(-1)
-    bp = p - b
-    d3, d4 = (ab * bp).sum(-1), (ac * bp).sum(-1)
-    cp = p - c
-    d5, d6 = (ab * cp).sum(-1), (ac * cp).sum(-1)
-    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
-    denom = va + vb + vc
-    v = np.where(np.abs(denom) > 1e-20, vb / np.where(np.abs(denom) > 1e-20, denom, 1), 0)
-    w = np.where(np.abs(denom) > 1e-20, vc / np.where(np.abs(denom) > 1e-20, denom, 1), 0)
-    out = np.stack((1 - v - w, v, w), -1)
+def chain(rig, name):
+    """Joint indices of `name` and everything under it."""
+    start = rig.joints[rig.names.index(name)]
+    found, todo = [], [start]
+    kids = {}
+    for c, p in rig.parent.items():
+        kids.setdefault(p, []).append(c)
+    while todo:
+        i = todo.pop()
+        found.append(i)
+        todo.extend(kids.get(i, []))
+    return found
 
-    def put(mask, bary):
-        out[mask] = bary[mask] if bary.ndim == out.ndim else bary
 
-    def safe(x, y):
-        return np.clip(x / np.where(np.abs(y) > 1e-20, y, 1), 0, 1)
+def fit(rig, mark):
+    """The owner's rest nodes with bone lengths for this body (rotations unchanged)."""
+    nodes = json.loads(json.dumps(rig.nodes))
+    index = {nd.get("name"): k for k, nd in enumerate(nodes)}
+    world = {nm: rig.world(index[nm])[:3, 3] for nm in rig.names}
 
-    zero, one = np.zeros_like(d1), np.ones_like(d1)
-    # Edges, then corners, so a corner region wins over its edges.
-    t = safe(d1, d1 - d3)
-    put((vc <= 0) & (d1 >= 0) & (d3 <= 0), np.stack((1 - t, t, zero), -1))
-    t = safe(d2, d2 - d6)
-    put((vb <= 0) & (d2 >= 0) & (d6 <= 0), np.stack((1 - t, zero, t), -1))
-    t = safe(d4 - d3, (d4 - d3) + (d5 - d6))
-    put((va <= 0) & (d4 - d3 >= 0) & (d5 - d6 >= 0), np.stack((zero, 1 - t, t), -1))
-    put((d1 <= 0) & (d2 <= 0), np.stack((one, zero, zero), -1))
-    put((d3 >= 0) & (d4 <= d3), np.stack((zero, one, zero), -1))
-    put((d6 >= 0) & (d5 <= d6), np.stack((zero, zero, one), -1))
+    def scale(name, k):
+        t = nodes[index[name]].get("translation", [0, 0, 0])
+        nodes[index[name]]["translation"] = [float(x) * k for x in t]
+
+    def scale_y(name, k):
+        t = list(nodes[index[name]].get("translation", [0, 0, 0]))
+        nodes[index[name]]["translation"] = [float(t[0]), float(t[1]) * k, float(t[2])]
+
+    hip_o, knee_o = world["thigh_l"][1], world["calf_l"][1]
+    leg_k = mark["hip"] / hip_o
+    scale("pelvis", leg_k)
+    for side in "lr":
+        scale("thigh_" + side, leg_k)
+        scale("calf_" + side, (mark["hip"] - mark["knee"]) / (hip_o - knee_o))
+        lower = (mark["knee"] - leg_k * world["foot_l"][1]) / (knee_o - world["foot_l"][1])
+        scale("foot_" + side, lower)
+        for nm in ("ball_", "ball_leaf_"):
+            scale(nm + side, leg_k)
+    # The trunk from the pelvis to the shoulders, then the neck, then the head to the top.
+    pelvis_y = leg_k * world["pelvis"][1]
+    torso_k = (mark["shoulder"] - pelvis_y) / (world["upperarm_l"][1] - world["pelvis"][1])
+    for nm in ("spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r"):
+        scale(nm, torso_k)
+    scale_y("neck_01", max(mark["neck"] - (pelvis_y + torso_k * (world["spine_03"][1] - world["pelvis"][1])), 0.02)
+            / (world["neck_01"][1] - world["spine_03"][1]))
+    neck_y = mark["neck"]
+    head_k = (mark["top"] - neck_y) / (rig.v[:, 1].max() - world["neck_01"][1])
+    scale("Head", head_k)
+    # Shoulders as wide as the crowd's: upper arms where the arm hangs below them.
+    arm_x = np.mean([abs(mark[a](mark["shoulder"] - 0.10)[0]) for a in ("arm_l", "arm_r")])
+    for side in "lr":
+        scale("upperarm_" + side, max(arm_x - torso_k * abs(world["clavicle_l"][0]), 0.05)
+              / abs(world["upperarm_l"][0] - world["clavicle_l"][0]))
+        scale("lowerarm_" + side, (mark["shoulder"] - mark["elbow"]) / (world["lowerarm_l"][0] - world["upperarm_l"][0]))
+        scale("hand_" + side, (mark["shoulder"] - mark["elbow"]) / (world["lowerarm_l"][0] - world["upperarm_l"][0]))
+    for nm in rig.names:
+        if nm.startswith(FINGERS):
+            scale(nm, (mark["shoulder"] - mark["elbow"]) / (world["lowerarm_l"][0] - world["upperarm_l"][0]))
+    return nodes, leg_k
+
+
+def local(nd):
+    m = np.eye(4)
+    m[:3, :3] = R.from_quat(nd.get("rotation", [0, 0, 0, 1])).as_matrix() * np.array(nd.get("scale", [1, 1, 1]))
+    m[:3, 3] = nd.get("translation", [0, 0, 0])
+    return m
+
+
+def globals_of(rig, nodes):
+    out = {}
+
+    def g(i):
+        if i not in out:
+            out[i] = (g(rig.parent[i]) if i in rig.parent else np.eye(4)) @ local(nodes[i])
+        return out[i]
+    for i in range(len(nodes)):
+        g(i)
     return out
 
 
-def surface_uv(v, uv, tri, points, candidates=12, chunk=65536):
-    """The source UV at the point of the source surface nearest each point.
+def bind(rig, nodes, mark):
+    """World matrices of the fitted skeleton with its limbs along the crowd's limbs."""
+    G = globals_of(rig, nodes)
+    index = {nd.get("name"): k for k, nd in enumerate(nodes)}
 
-    The nearest source vertex alone smears thin details (the mechanic's stripe) into the
-    blotches of the vertices around them: the reduced surface sits off the source, and a
-    vertex's UV is one corner of several triangles."""
-    from scipy.spatial import cKDTree
-    a, b, c = v[tri[:, 0]], v[tri[:, 1]], v[tri[:, 2]]
-    # Triangles near each point: by center, with enough candidates that a long thin one is among them.
-    centers = cKDTree((a + b + c) / 3)
-    out = np.empty((len(points), 2), np.float32)
-    for lo in range(0, len(points), chunk):
-        p = points[lo:lo + chunk]
-        near = centers.query(p, k=candidates)[1]
-        pp = np.repeat(p[:, None], candidates, 1)
-        bary = closest_on_triangles(pp, a[near], b[near], c[near])
-        q = bary[..., 0:1] * a[near] + bary[..., 1:2] * b[near] + bary[..., 2:3] * c[near]
-        best = np.argmin(((q - pp) ** 2).sum(-1), 1)
-        rows = np.arange(len(p))
-        t, w = tri[near[rows, best]], bary[rows, best]
-        out[lo:lo + chunk] = (w[:, :, None] * uv[t]).sum(1)
-    return out
+    def aim(bone, child, target):
+        i, c = index[bone], index[child]
+        p = G[i][:3, 3]
+        now = G[c][:3, 3] - p
+        want = target - p
+        axis = np.cross(now, want)
+        s = np.linalg.norm(axis)
+        if s < 1e-8 or target is None:
+            return
+        q = R.from_rotvec(axis / s * np.arctan2(s, np.dot(now, want))).as_matrix()
+        x = np.eye(4)
+        x[:3, :3] = q
+        x[:3, 3] = p - q @ p
+        for j in chain(rig, bone):
+            G[j] = x @ G[j]
 
-
-def remesh(v, n, uv, tri, picture_bytes):
-    """Weld, reduce to the crowd budget, unwrap afresh and bake the color from the source.
-
-    Hunyuan atlases have thousands of islands: reduced with their seams kept the mesh stays
-    near 6,000 triangles, and reduced across them about 6% of its surface smears color from
-    the wrong island. A new atlas from xatlas, colored from the nearest point of the source
-    surface, has neither."""
-    import xatlas
-    _, first, weld = np.unique(np.round(v / 1e-5).astype(np.int64), axis=0, return_index=True, return_inverse=True)
-    weld = weld.ravel()
-    wv = v[first]
-    wn = np.zeros_like(wv)
-    np.add.at(wn, weld, n)
-    wn /= np.maximum(np.linalg.norm(wn, axis=1, keepdims=True), 1e-9)
-    wt = weld[tri]
-    wt = wt[(wt[:, 0] != wt[:, 1]) & (wt[:, 1] != wt[:, 2]) & (wt[:, 0] != wt[:, 2])]
-    small = simplify(wv, wn, np.zeros((len(wv), 2), np.float32), wt, TRIANGLES, False)
-    used, inverse = np.unique(small, return_inverse=True)
-    small = inverse.reshape(-1, 3)
-    sv = wv[used].astype(np.float32)
-    # Smooth normals of the reduced surface, by area.
-    face = np.cross(sv[small[:, 1]] - sv[small[:, 0]], sv[small[:, 2]] - sv[small[:, 0]])
-    sn = np.zeros_like(sv)
-    for k in range(3):
-        np.add.at(sn, small[:, k], face)
-    length = np.linalg.norm(sn, axis=1, keepdims=True)
-    sn = np.where(length > 1e-9, sn / np.maximum(length, 1e-9), [0.0, 1.0, 0.0])
-    atlas = xatlas.Atlas()
-    atlas.add_mesh(sv, small.astype(np.uint32))
-    pack_options = xatlas.PackOptions()
-    pack_options.resolution = TEXTURE
-    pack_options.padding = 2
-    atlas.generate(pack_options=pack_options)
-    vmap, faces, auv = atlas[0]
-    pv, pn = sv[vmap], sn[vmap]
-    # Color each texel from the point of the source surface nearest its point on the reduced one.
-    points, valid = rasterize(pv.astype(np.float32), auv, faces, TEXTURE)
-    source = np.asarray(Image.open(io.BytesIO(picture_bytes)).convert("RGB"))
-    h, w = source.shape[:2]
-    suv = surface_uv(v, uv, tri, points.reshape(-1, 3))
-    color = source[np.clip((suv[:, 1] * h).astype(int), 0, h - 1), np.clip((suv[:, 0] * w).astype(int), 0, w - 1)]
-    img = Image.fromarray(color.reshape(TEXTURE, TEXTURE, 3).astype(np.uint8))
-    out = io.BytesIO()
-    img.save(out, "PNG", optimize=True)
-    return pv, pn, auv.astype(np.float32), faces.astype(np.int64), out.getvalue()
+    # Crowd left (negative x) is the owner's right.
+    for side, arm, leg in (("r", "arm_l", "leg_l"), ("l", "arm_r", "leg_r")):
+        aim("thigh_" + side, "calf_" + side, mark[leg](mark["knee"]))
+        aim("calf_" + side, "foot_" + side, mark[leg](0.12))
+        aim("upperarm_" + side, "lowerarm_" + side, mark[arm](mark["elbow"]))
+        aim("lowerarm_" + side, "hand_" + side, mark[arm](mark[arm + "_low"] + 0.13))
+    return G
 
 
-def masks(v, uv, tri, albedo, type_id=0):
-    """Shirt, pants and hair per vertex, skin coverage and shading per texel."""
-    h = v[:, 1].max()
-    y, x = v[:, 1] / h, v[:, 0] / h
-    size = albedo.shape[0]
-    rgb = albedo.astype(np.float32) / 255
-    at = rgb[np.clip((uv[:, 1] * size).astype(int), 0, size - 1), np.clip((uv[:, 0] * size).astype(int), 0, size - 1)]
-
-    def reference(sel):
-        return np.median(at[sel], 0)
-
-    head_z = np.median(v[(y > .85), 2])
-    chest_z = np.median(v[(y > .60) & (y < .74) & (np.abs(x) < .07), 2])
-    # The front of the chest: long hair and packs hang down the back.
-    # Off the middle, where cameras and binoculars hang.
-    torso = (y > .60) & (y < .74) & (np.abs(x) < .07) & (np.abs(x) > .025) & (v[:, 2] > chest_z)
-    legs = ((y > .40) & (y < .47) if type_id in SHORT else (y > .18) & (y < .42)) & (np.abs(x) < .09)
-    crown = (y > .975)
-    hat_c = np.median(at[crown], 0)
-    if type_id in HAIR_DOWN_BACK:
-        crown = (y > .72) & (y < .80) & (np.abs(x) < .04) & (v[:, 2] < head_z - .04 * h)
-    elif type_id in HATS:
-        crown = (y > .85) & (y < .91) & (v[:, 2] < head_z - .02 * h)
-    # A child's head is a larger share of the height: the face sits lower.
-    face = ((y > .83) & (y < .88) if type_id in CHILDREN else (y > .875) & (y < .925)) & (np.abs(x) < .03) & (v[:, 2] > head_z)
-    shirt_c, pants_c, hair_c, skin_c = reference(torso), reference(legs), reference(crown), reference(face)
-    print("  shirt %s pants %s hair %s skin %s" % tuple(np.round(c * 255).astype(int) for c in (shirt_c, pants_c, hair_c, skin_c)))
-
-    def near(c, color, lo=.12, hi=.30):
-        return 1 - smooth(lo, hi, np.linalg.norm(c - color, axis=-1))
-
-    a, deg = adjacency(tri, len(v))
-    shirt = near(at, shirt_c) * smooth(.26 if type_id in DRESSES else .44, .30 if type_id in DRESSES else .48, y) * (1 - smooth(.83, .86, y))
-    pants = near(at, pants_c) * (1 - smooth(.50, .54, y)) * smooth(.04, .07, y)
-    if type_id in DRESSES:
-        pants = np.zeros_like(pants)
-    if type_id in NO_HAIR:
-        hair = np.zeros(len(v))
-    elif type_id in HATS:
-        # Hair below the hat: at the back and sides, never the crown.
-        hair = near(at, hair_c, .08, .18) * smooth(.64, .68, y) * (1 - smooth(.92, .94, y)) * smooth(-.01, .03, head_z - v[:, 2] + .03 * h)
-        # Not the hat or the collar when they are near the hair's color.
-        mine = np.linalg.norm(at - hair_c, axis=-1)
-        hair *= (mine < np.linalg.norm(at - hat_c, axis=-1)) & (mine < np.linalg.norm(at - shirt_c, axis=-1)) & (np.abs(x) < .10)
-    else:
-        low = HAIR_FROM.get(type_id, .90)
-        hair = near(at, hair_c, .08, .18)
-        if type_id in HAIR_FROM:
-            back = reference((y > .88) & (y < .95) & (v[:, 2] < head_z))
-            hair = np.maximum(hair, near(at, back, .06, .14))
-        hair *= smooth(low, low + .03, y)
-    m = np.stack((shirt, pants, hair), 1)
-    for _ in range(2):
-        m = 0.5 * m + 0.5 * (a @ m) / deg[:, None]
-    shirt, pants, hair = m.T
-
-    # Skin per texel: chroma near the face's and bright enough, away from the clothes.
-    region, _ = rasterize(np.column_stack((y, shirt, pants)), uv, tri, size)
-    light = rgb @ [.2126, .7152, .0722]
-    lum = skin_c @ [.2126, .7152, .0722]
-    chroma = rgb / np.maximum(rgb.sum(-1, keepdims=True), .01)
-    dist = np.linalg.norm(chroma - skin_c / skin_c.sum(), axis=-1)
-    cover = (1 - smooth(.035, .09, dist)) * smooth(.30, .60, light / lum)
-    cover *= 1 - np.clip(region[..., 1] + region[..., 2], 0, 1) * .8
-    cover *= 1 - smooth(.955, .975, region[..., 0])     # the crown keeps the hair
-    shade = np.clip(light / lum / 1.55, 0, 1)
-    skin = np.stack((cover, shade * (cover > .001), np.zeros_like(cover)), -1)
-    return shirt, pants, hair, Image.fromarray(np.rint(np.clip(skin, 0, 1) * 255).astype(np.uint8))
-
-
-def build(source, type_id, out_dir):
-    out_dir = Path(out_dir)
-    stem = "rigged_%d" % int(type_id)
+def build(type_id, out_dir=PEOPLE):
+    type_id = int(type_id)
+    stem = "rigged_%d" % type_id
     rig = Rig(OWNER)
-    v0, n0, uv0, tri0, pics = owner_mesh(source)
-    v, n, uv, tri, color = remesh(v0, n0, uv0, tri0, pics["color"])
-    v[:, 1] -= v[:, 1].min()
-    v[:, 0] -= (v[:, 0].min() + v[:, 0].max()) / 2
-    v[:, 2] -= np.median(v[v[:, 1] < 0.05 * v[:, 1].max()][:, 2]) - np.median(rig.v[rig.v[:, 1] < 0.1][:, 2])
-    v *= rig.v[:, 1].max() / v[:, 1].max()
-    print("%s: %d triangles, %d vertices, %.2f m tall" % (stem, len(tri), len(v), v[:, 1].max()))
-    joints, weights = weights_for(warp(v, rig), n, tri, rig)
-    albedo = np.asarray(Image.open(io.BytesIO(color)).convert("RGB"))
-    shirt, pants, hair, skin = masks(v, uv, tri, albedo, int(type_id))
-    if int(type_id) >= 12:
-        # Staff wear their uniform's own colors, as the crowd's staff meshes do (types 12-17).
-        shirt, pants = np.zeros_like(shirt), np.zeros_like(pants)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / (stem + ".png")).write_bytes(color)
-    skin.save(out_dir / (stem + "_mask.png"), optimize=True)
+    doc, att, tri = crowd_mesh(type_id)
+    v, n = att["POSITION"], att["NORMAL"]
+    mark, limb, weight = landmarks(v, att["TEXCOORD_1"], att["COLOR_0"])
+    nodes, leg_k = fit(rig, mark)
+    G = bind(rig, nodes, mark)
 
-    binary = bytearray()
-    views, accessors = [], []
+    # The owner's mesh posed as this body stands, for the weights.
+    ibm = accessor(rig.doc, rig.blob, rig.doc["skins"][0]["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
+    skin = np.stack([G[j] @ ibm[k] for k, j in enumerate(rig.joints)])
+    m = np.einsum("vj,jab->vab", rig.w, skin)
+    posed_v = np.einsum("vab,vb->va", m[:, :3, :3], rig.v) + m[:, :3, 3]
+    posed_n = np.einsum("vab,vb->va", m[:, :3, :3], rig.n)
+    posed_n /= np.maximum(np.linalg.norm(posed_n, axis=1, keepdims=True), 1e-9)
 
-    def add(data, dtype, component, shape, bounds=False):
+    class Body:
+        pass
+    body = Body()
+    body.v, body.n, body.w, body.names = posed_v, posed_n, rig.w, rig.names
+
+    # Weld seams so both sides of a UV seam move together.
+    _, first, group = np.unique(np.round(v / 1e-5).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    group = group.ravel()
+    wn = np.zeros((len(first), 3))
+    np.add.at(wn, group, n)
+    wn /= np.maximum(np.linalg.norm(wn, axis=1, keepdims=True), 1e-9)
+    joints, weights = _weights(v[first], wn, group[tri], body)
+    joints, weights = joints[group], weights[group]
+
+    # Keep each crowd limb on its own bones, as the crowd's shader moves it.
+    sides = {"l": 2, "r": 1}
+    arm_of = {s: set(chain(rig, "upperarm_" + s)) for s in "lr"}
+    leg_of = {s: set(chain(rig, "thigh_" + s)) for s in "lr"}
+    joint_id = np.array(rig.joints)
+    full = np.zeros((len(v), len(rig.joints)), np.float32)
+    for k in range(4):
+        np.add.at(full, (np.arange(len(v)), joints[:, k]), weights[:, k])
+    arm_cols = {s: np.isin(joint_id, list(arm_of[s])) for s in "lr"}
+    leg_cols = {s: np.isin(joint_id, list(leg_of[s])) for s in "lr"}
+    any_arm = arm_cols["l"] | arm_cols["r"]
+    any_leg = leg_cols["l"] | leg_cols["r"]
+    for s, crowd_leg in sides.items():
+        crowd_arm = crowd_leg + 2
+        on_arm = (limb == crowd_arm) & (weight > 0.99)
+        full[np.ix_(on_arm, ~arm_cols[s])] = 0
+        on_leg = (limb == crowd_leg) & (weight > 0.99)
+        full[np.ix_(on_leg, ~leg_cols[s])] = 0
+    # Arms by their bones' segments: the owner's posed hand does not always reach the
+    # crowd's, and the nearest owner vertices there can be his hip.
+    index = {nd.get("name"): k for k, nd in enumerate(nodes)}
+    for s, crowd_leg in sides.items():
+        sel = (limb == crowd_leg + 2) & (weight > 0.99)
+        bones = ["upperarm_" + s, "lowerarm_" + s, "hand_" + s]
+        pts = [G[index[nm]][:3, 3] for nm in bones]
+        pts.append(pts[2] + 0.4 * (pts[2] - pts[1]))
+        dist = []
+        for k in range(3):
+            seg = pts[k + 1] - pts[k]
+            t = np.clip(((v[sel] - pts[k]) @ seg) / (seg @ seg), 0, 1)
+            dist.append(np.linalg.norm(v[sel] - (pts[k] + t[:, None] * seg), axis=1))
+        dist = np.stack(dist, 1)
+        near = np.exp(-(dist - dist.min(1, keepdims=True)) / 0.015)
+        near /= near.sum(1, keepdims=True)
+        full[sel] = 0
+        for k, nm in enumerate(bones):
+            full[sel, rig.names.index(nm)] = near[:, k]
+    trunk = (limb == 0) | (limb == 5)
+    full[np.ix_(trunk, any_arm | any_leg)] = 0
+    legs = (limb == 1) | (limb == 2)
+    full[np.ix_(legs, any_arm)] = 0
+    arms = (limb == 3) | (limb == 4)
+    full[np.ix_(arms, any_leg)] = 0
+    empty = full.sum(1) < 1e-6
+    if empty.any():
+        # Fall back to the nearest joint of the vertex's own kind.
+        full[np.ix_(empty, [rig.names.index("spine_02")])] = 1
+    full /= full.sum(1, keepdims=True)
+    top = np.argsort(-full, 1)[:, :4]
+    tw = np.take_along_axis(full, top, 1)
+    tw[tw < 0.02] = 0
+    tw /= tw.sum(1, keepdims=True)
+    joints, weights = top.astype(np.uint16), tw.astype(np.float32)
+
+    # The crowd file with the skin added. Images and masks stay the crowd's own.
+    src, blob = read_glb(PEOPLE / ("%d.glb" % type_id))
+    binary = bytearray(blob)
+    out = json.loads(json.dumps(src))
+
+    def add(data, dtype, component, shape):
         arr = np.ascontiguousarray(data, dtype=dtype)
         binary.extend(bytes(-len(binary) % 4))
-        views.append(dict(buffer=0, byteOffset=len(binary), byteLength=arr.nbytes))
+        out["bufferViews"].append(dict(buffer=0, byteOffset=len(binary), byteLength=arr.nbytes))
         binary.extend(arr.tobytes())
-        item = dict(bufferView=len(views) - 1, componentType=component, count=len(arr), type=shape)
-        if bounds:
-            flat = np.atleast_2d(arr) if arr.ndim > 1 else arr[:, None]
-            item.update(min=flat.min(0).tolist(), max=flat.max(0).tolist())
-        accessors.append(item)
-        return len(accessors) - 1
+        out["accessors"].append(dict(bufferView=len(out["bufferViews"]) - 1, componentType=component,
+                                     count=len(arr), type=shape))
+        return len(out["accessors"]) - 1
 
-    colors = np.clip(np.column_stack((shirt, pants, np.zeros_like(shirt), np.ones_like(shirt))), 0, 1)
-    n = n / np.linalg.norm(n, axis=1, keepdims=True)
-    uv2 = np.column_stack((np.zeros(len(v)), np.where(hair > .5, -1.0, 1.0)))
-    attrs = dict(POSITION=add(v, "<f4", 5126, "VEC3", True), NORMAL=add(n, "<f4", 5126, "VEC3"),
-                 TEXCOORD_0=add(uv, "<f4", 5126, "VEC2"), TEXCOORD_1=add(uv2, "<f4", 5126, "VEC2"),
-                 COLOR_0=add(colors, "<f4", 5126, "VEC4"), JOINTS_0=add(joints, "<u2", 5123, "VEC4"),
-                 WEIGHTS_0=add(weights, "<f4", 5126, "VEC4"))
-    prim = dict(attributes=attrs, indices=add(tri.ravel(), "<u2", 5123, "SCALAR"), material=0)
-    material = dict(name=stem, doubleSided=True,
-                    extras=dict(palette="palette.png", skin_mask=stem + "_mask.png"),
-                    pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0.0, roughnessFactor=0.82))
-
-    # The owner's skeleton and bind matrices, byte for byte. No clips: the game takes the
-    # rig and clips from owner_park.glb itself (models.zig `load`).
-    nodes = json.loads(json.dumps(rig.nodes))
-    nodes[rig.mesh_node] = dict(name=stem, mesh=0, skin=0)
-    skin = dict(rig.doc["skins"][0])
-    skin["inverseBindMatrices"] = add(accessor(rig.doc, rig.blob, skin["inverseBindMatrices"]), "<f4", 5126, "MAT4")
-
+    prim = out["meshes"][0]["primitives"][0]
+    prim["attributes"]["JOINTS_0"] = add(joints, "<u2", 5123, "VEC4")
+    prim["attributes"]["WEIGHTS_0"] = add(weights, "<f4", 5126, "VEC4")
+    inverse = np.stack([np.linalg.inv(G[j]) for j in rig.joints]).transpose(0, 2, 1).reshape(-1, 16)
+    skin_doc = dict(rig.doc["skins"][0])
+    skin_doc["inverseBindMatrices"] = add(inverse, "<f4", 5126, "MAT4")
+    skel = json.loads(json.dumps(nodes))
+    skel[rig.mesh_node] = dict(name=stem, mesh=0, skin=0)
+    out["nodes"] = skel
+    out["skins"] = [skin_doc]
+    out["meshes"][0]["name"] = stem
+    roots = [i for i in range(len(skel)) if i not in {c for nd in skel for c in nd.get("children", [])}]
+    out["scenes"] = [dict(nodes=roots)]
+    out["scene"] = 0
+    # The crowd's own texture and masks (sibling files, shared in the pack).
+    out["materials"][0]["name"] = stem
+    out.setdefault("asset", {}).setdefault("extras", {})["credits"] = (
+        "Skeleton: Universal Animation Library 1 and 2 by Quaternius, CC0, fitted to the crowd mesh")
+    out["asset"]["generator"] = "Dinosaur Park tools/people/crowd.py"
     binary.extend(bytes(-len(binary) % 4))
-    scene_nodes = [i for i in range(len(nodes)) if i not in {c for nd in nodes for c in nd.get("children", [])}]
-    gltf = dict(asset=dict(version="2.0", generator="Dinosaur Park tools/people/crowd.py",
-                           extras=dict(credits="Skeleton: Universal Animation Library 1 and 2 by Quaternius, CC0")),
-                scene=0, scenes=[dict(nodes=scene_nodes)], nodes=nodes, meshes=[dict(name=stem, primitives=[prim])],
-                skins=[skin], materials=[material], textures=[dict(source=0)], images=[dict(uri=stem + ".png")],
-                buffers=[dict(byteLength=len(binary))], bufferViews=views, accessors=accessors)
-    text = json.dumps(gltf, separators=(",", ":")).encode()
+    out["buffers"] = [dict(byteLength=len(binary))]
+    text = json.dumps(out, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
-    path = out_dir / (stem + ".glb")
+    path = Path(out_dir) / (stem + ".glb")
     path.write_bytes(struct.pack("<4sIII4s", b"glTF", 2, 28 + len(text) + len(binary), len(text), b"JSON")
                      + text + struct.pack("<I4s", len(binary), b"BIN\0") + binary)
-    print("wrote %s, %.2f MB; shirt %.0f%%, pants %.0f%%, hair %.0f%% of vertices" % (
-        path, path.stat().st_size / 1e6, 100 * (shirt > .5).mean(), 100 * (pants > .5).mean(), 100 * (hair > .5).mean()))
+    print("%s: %d vertices, legs x%.2f, hip %.2f knee %.2f shoulder %.2f elbow %.2f top %.2f, %.0f KB" % (
+        path, len(v), leg_k, mark["hip"], mark["knee"], mark["shoulder"], mark["elbow"], mark["top"],
+        path.stat().st_size / 1e3))
+    return path
 
 
 if __name__ == "__main__":
-    build(*sys.argv[1:4])
+    args = sys.argv[1:]
+    out_dir = PEOPLE
+    if args and not args[-1].isdigit():
+        out_dir = Path(args.pop())
+    for t in args:
+        build(t, out_dir)

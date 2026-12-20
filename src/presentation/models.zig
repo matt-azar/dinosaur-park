@@ -572,14 +572,16 @@ pub const Library = struct {
             break :blk r;
         } else null;
         const rigged_person = is_person and std.mem.startsWith(u8, key, "people/rigged_");
-        // Rigged crowd people carry the owner's skeleton and bind matrices but
-        // no clips (tools/people/crowd.py): they share the park owner's rig.
+        // Rigged crowd people are the crowd's own meshes on the owner's
+        // skeleton fitted to them, with no clips (tools/people/crowd.py):
+        // they play the park owner's.
         const owner_rig: ?*const player.Rig = if (rigged_person) blk: {
             // Loaded first by `riggedModel` (a lookup here, not a nested load).
             const park_owner = (self.cache.get(owner_park) orelse null) orelse return error.MissingOwnerRig;
             const shared = park_owner.owner_rig orelse return error.MissingOwnerRig;
-            if (shared.bones.len != model.bones.len) return error.InvalidOwnerSkeleton;
-            break :blk shared;
+            const r = try arena.create(player.Rig);
+            r.* = try player.Rig.fitted(shared, &model);
+            break :blk r;
         } else if (std.mem.startsWith(u8, key, "assets/people/owner")) blk: {
             const r = try arena.create(player.Rig);
             r.* = try player.Rig.init(&model);
@@ -975,9 +977,9 @@ pub const Library = struct {
             return false;
         };
         const rig = asset.owner_rig orelse return false;
-        // The owner's clips at the person's own pace, scaled to their height,
+        // The owner's clips at the person's own pace, scaled to their height and legs,
         // with the body facing the way the person faces.
-        const walker = Owner{ .mode = .foot, .speed = pace / style.scale[1], .input = .{ .ticks = 0, .forward = 1 } };
+        const walker = Owner{ .mode = .foot, .speed = pace / (style.scale[1] * rig.lift), .input = .{ .ticks = 0, .forward = 1 } };
         var palette: [data.max_bones]Mat = undefined;
         const skin = palette[0..rig.bones.len];
         // The whole body already faces `yaw` through the world matrix, so the
