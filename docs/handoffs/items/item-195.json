@@ -76,9 +76,9 @@
     "summary": "All types and nearest-first cut: no blocker. Off-screen people counting toward the cut fixed; open low: one-frame stale cut on camera jumps, double count for a person drawn twice.",
     "revision": "408b4bbbd75d1aabc67ef54e4aff97849439328a"
   },
-  "next": "Matt's look at agent-shots/2026-12-20-rigged-crowd-all; shared clip set (32 MB of duplicated clips); dellpc/mjapc timing",
+  "next": "Matt's look at agent-shots/2026-12-20-mocap-walk; dellpc timing",
   "checkpoint": {
-    "revision": "408b4bbbd75d1aabc67ef54e4aff97849439328a",
-    "checks": "zig build, zig build godot, zig build test exit 0, tests/run_all.sh -q ENGINE PASS"
+    "revision": "cd68dd04291ca81c298260cc7d08c6ad0488fc4c",
+    "checks": "zig test crowd_gait (5 pass), tests/run_all.sh -q ENGINE PASS, zig build test-uidiff diff=0, Godot Showcase shots"
   }
 }
