@@ -14,6 +14,7 @@ const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const Orbit = @import("rendering/camera.zig").Orbit;
 const played = @import("../game/player/played_animal.zig");
 const control = @import("../game/dinosaurs/animal_control.zig");
+const strike = @import("../game/dinosaurs/strike.zig");
 const an = park.animals;
 const sp = park.spatial;
 const Text = []const u8;
@@ -25,10 +26,6 @@ const lit_ns: u64 = 400 * std.time.ns_per_ms;
 const forget_ns: u64 = std.time.ns_per_s;
 /// A hunter this close to its prey is in contact, meters.
 const contact: f64 = 14;
-/// How far the played carnivore's strike is looked for, meters.
-const strike_reach: f64 = 10;
-/// The nearest attack within this distance of the camera shows, meters.
-const camera_reach: f64 = 70;
 
 pub const Victim = struct {
     stock: bool,
@@ -178,16 +175,16 @@ pub fn observeHerd(st: *State, b: anytype, striker: ?usize, now: u64, tick: u64)
             if (d.skip >= 0 and @as(usize, @intFromFloat(d.skip)) != i) pair(st, b, i, false, @intFromFloat(d.skip), now, tick);
         }
     }
-    // The played animal's strike has no target: what is in reach. A
-    // herbivore's kick, gore or tail counts as much as a bite.
+    // The played animal's strike names no target: the one its blow is
+    // aimed at (`strike.aimed`, what the blow lands on), not every animal
+    // nearby. A herbivore's kick, gore or tail counts as much as a bite.
     if (striker) |i| {
         const d = k.dinoRow(i);
-        if (!d.has(sp.DEAD | sp.GONE | sp.CARRIED) and b.plans[i].wild.manual.action == .strike) {
-            var near = k.index.near(d.x, d.z, strike_reach);
-            while (near.next()) |entry| {
+        const manual = b.plans[i].wild.manual;
+        if (!d.has(sp.DEAD | sp.GONE | sp.CARRIED) and manual.action == .strike) {
+            if (strike.marked(b, i, false, manual, d.heading)) |entry| {
                 const stock = entry.kind() != sp.DINO;
-                if (!stock and entry.row() == i) continue;
-                pair(st, b, i, stock, entry.row(), now, tick);
+                if (stock or entry.row() != i) pair(st, b, i, stock, entry.row(), now, tick);
             }
         }
     }
@@ -227,10 +224,10 @@ pub fn observeHerd(st: *State, b: anytype, striker: ?usize, now: u64, tick: u64)
     }
 }
 
-/// Which attacks matter most: the played animal's own, then the selected
-/// animal's, then the nearest to the camera. While an animal is played only
-/// its own fights show (Matt, 2026-12-20: a bar for any attack nearby, his
-/// animal not in it, was wrong).
+/// Which attacks show: the played animal's own fights (it is hurt, or it
+/// struck), else the selected animal's. Never one only because it is near
+/// (Matt, 2026-12-20, twice: bars popped up for attacks nearby that his
+/// animal was not in). While an animal is played only its own fights show.
 pub const Focus = struct {
     played_dino: ?usize = null,
     played_stock: ?usize = null,
@@ -248,7 +245,6 @@ pub const Focus = struct {
             (self.played_dino != null and self.played_dino.? == e.attacker)) return 0;
         if (self.played_dino != null or self.played_stock != null) return null;
         if (is(self.selected_dino, v.stock, v, false) or is(self.selected_stock, v.stock, v, true)) return 1;
-        if (std.math.hypot(e.x - self.x, e.z - self.z) <= camera_reach) return 2;
         return null;
     }
 };
@@ -380,17 +376,20 @@ test "attack bar waits for contact and a drop in health, prefers the selected vi
     k.dinoRow(far).target = @floatFromInt(second);
     var st: State = .{};
     const s = std.time.ns_per_s;
-    const focus: Focus = .{ .x = k.dinoRow(near).x, .z = k.dinoRow(near).z };
+    const nearby: Focus = .{ .x = k.dinoRow(near).x, .z = k.dinoRow(near).z };
+    var focus = nearby;
+    focus.selected_stock = first;
     // Stalking in contact without harm shows nothing.
     observeHerd(&st, &b, null, s, ticks(s));
     observeHerd(&st, &b, null, 2 * s, ticks(2 * s));
     try t.expect(choose(&st, focus, 2 * s) == null);
-    // Both bitten: the nearer shows, the selected one wins.
+    // Both bitten: an attack only nearby shows nothing, a selected one does.
     k.stockRow(first).health -= 0.1;
     k.stockRow(second).health -= 0.1;
     observeHerd(&st, &b, null, 3 * s, ticks(3 * s));
+    try t.expect(choose(&st, nearby, 3 * s) == null);
     try t.expectEqual(@as(u32, @intCast(first)), choose(&st, focus, 3 * s).?.victim.row);
-    var selected = focus;
+    var selected = nearby;
     selected.selected_stock = second;
     try t.expectEqual(@as(u32, @intCast(second)), choose(&st, selected, 3 * s).?.victim.row);
     // Playing an animal, only its own fight shows: not a selected or a
@@ -443,7 +442,7 @@ test "attack bar: a playing young raptor beside a starving goat shows nothing, a
     // Play names its quarry in `target` and its playmate in `skip`.
     k.dinoRow(raptor).target = @floatFromInt(row);
     const s = std.time.ns_per_s;
-    const focus: Focus = .{ .x = k.dinoRow(raptor).x, .z = k.dinoRow(raptor).z };
+    const focus: Focus = .{ .x = k.dinoRow(raptor).x, .z = k.dinoRow(raptor).z, .selected_stock = row };
     const starving = 1 / (k.tune.Stock_STARVE_DAYS * k.tune.Game_DAY_LENGTH);
     var st: State = .{};
     observeHerd(&st, &b, null, s, ticks(s));
@@ -460,4 +459,40 @@ test "attack bar: a playing young raptor beside a starving goat shows nothing, a
     k.stockRow(row).health -= starving + 0.05;
     observeHerd(&st, &b, null, 5 * s, ticks(5 * s));
     try t.expect(choose(&st, focus, 5 * s) != null);
+}
+
+test "attack bar: a played animal's strike pairs only the animal it is aimed at, not one hurt beside it" {
+    const t = std.testing;
+    const life = @import("../game/dinosaurs/life_test.zig");
+    const stock = @import("../game/wildlife/stock_birth.zig");
+    var p = try life.Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    _ = try stock.grown(b, sp.GOAT, 30, 40);
+    const h = try p.founder("triceratops", 40, 40, false);
+    const r = try p.founder("deinonychus", 50, 40, false);
+    try p.census();
+    const k = b.kernel;
+    const d = k.dinoRow(h.index);
+    const raptor = k.dinoRow(r.index);
+    const goat = k.stockRow(0);
+    d.heading = std.math.pi / 2.0;
+    raptor.x = d.x + 3;
+    raptor.z = d.z;
+    // Behind the played animal, inside the old 10 m search.
+    goat.x = d.x - 5;
+    goat.z = d.z;
+    k.buildIndex();
+    try t.expect(try control.strike(s, h, 1, 0));
+    const sec = std.time.ns_per_s;
+    var st: State = .{};
+    observeHerd(&st, b, h.index, sec, ticks(sec));
+    goat.health -= 0.2;
+    raptor.health -= 0.2;
+    observeHerd(&st, b, h.index, 2 * sec, ticks(2 * sec));
+    const focus: Focus = .{ .x = d.x, .z = d.z, .played_dino = h.index };
+    const e = choose(&st, focus, 2 * sec).?;
+    try t.expect(!e.victim.stock and e.victim.row == r.index);
+    for (st.entries[0..st.len]) |entry| try t.expect(!entry.victim.stock);
 }

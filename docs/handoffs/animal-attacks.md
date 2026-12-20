@@ -29,6 +29,7 @@ Overlap: item-142 claims src/game, src/presentation, src/ui, src/kernels. This i
   - A guard only stands its ground at range against a hunter (`chase`); against a carnivore it charges it closes in.
 - `002c0e3c` Review fixes (see Review).
 - Matt (2026-12-20 18:25 UTC): "whenever a dinosaur attacks another animal anywhere near me a health bar pops up, even if the animal I'm controlling isn't involved." While an animal is played the bar shows only its own fights (it is hurt, or it is the attacker): the selected and nearest-within-70 m fallbacks apply only when no animal is played (`attack_bar.Focus.rank`). A played herbivore's strike (kick, gore, tail) now shows its target's bar too, not only a played carnivore's bite.
+- Matt (2026-12-20 20:42 UTC): bars for animals his animal was not attacking still popped up. The nearest-attack fallback is gone in every view: a bar shows only for the played animal's own fights, or the selected animal's when none is played. A played strike now pairs only the animal `strike.marked` aims it at (what the blow lands on), not every animal within 10 m, which had let any bite near a striking player show.
 
 ## Review
 
