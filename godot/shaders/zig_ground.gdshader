@@ -364,7 +364,9 @@ const float DETAIL_NEAR = 16.0;
 const float DETAIL_FAR = 42.0;
 
 // How strongly each layer's color multiplier shows.
-const vec4 DETAIL_GAIN = vec4(0.75, 0.8, 0.6, 0.8);
+const vec4 DETAIL_GAIN = vec4(0.75, 0.8, 0.42, 0.8);
+// How strongly each layer's relief bends the normal (rock's cracks softer).
+const vec4 DETAIL_BEND = vec4(1.0, 1.0, 0.6, 1.0);
 
 vec4 detailPlane(int layer, vec2 uv, vec2 gx, vec2 gy, out vec2 t) {
 	float k = 1.0 / DETAIL_TILE[layer];
@@ -567,7 +569,8 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 		vec4 b = max(lift - top, vec4(0.0)) * ramp;
 		b /= max(0.0001, dot(b, vec4(1.0)));
 		dmix = col[0] * b.x + col[1] * b.y + col[2] * b.z + col[3] * b.w;
-		dbend = bends[0] * b.x + bends[1] * b.y + bends[2] * b.z + bends[3] * b.w;
+		vec4 bb = b * DETAIL_BEND;
+		dbend = bends[0] * bb.x + bends[1] * bb.y + bends[2] * bb.z + bends[3] * bb.w;
 		gain = dot(b, DETAIL_GAIN);
 		// Move the painted stone and sand edges the same way.
 		float edge = 4.0 * near;
@@ -637,7 +640,8 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 		float aa = rise + 0.19 * pixel;
 		float seam = groundStroke(abs(fract(bed) - 0.5), 0.044, aa + 0.018);
 		float lip = groundStroke(abs(fract(bed - 0.083) - 0.5), 0.044, aa + 0.022);
-		float strata = (0.12 * lip - 0.26 * seam) * smoothstep(0.33, 0.69, 0.24 * meadow + 0.76 * slab);
+		// Softened by about 40% (Matt, 2026-12-20).
+		float strata = (0.075 * lip - 0.15 * seam) * smoothstep(0.33, 0.69, 0.24 * meadow + 0.76 * slab);
 		// Project the chipped faces across the cliff (triplanar).
 		vec3 axes = normal * normal;
 		axes *= axes;
