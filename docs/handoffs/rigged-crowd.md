@@ -53,6 +53,16 @@ Independent review (subagent, 76dbe20f): no crash or correctness blocker. Fixed:
 
 ## Left
 
+Next thread (coordinator, 17:29 UTC: fix all three, within Matt's ask):
+
+1. **One shared clip set.** Each `rigged_<T>.glb` copies owner_park.glb's 65-joint skeleton, bind matrices and 27 clips (`crowd.py` `build`, "byte for byte"). Make `models.zig` `load` (the `owner_rig` branch near `rigged_person`) take the rig and clips from `assets/people/owner_park` for keys starting `people/rigged_`, then drop `animations` from `crowd.py`'s output (keep the skin and inverse bind matrices, which match the owner's) and rebuild the 17 GLBs from the sources in project files `fal-stage/crowd/` (polo = type 0, ranger = 13). Expect about 0.3 MB each instead of 1.9.
+2. **Sundress (5) and cardigan (11) hair.** Their hair barely took the mask (1-2% of vertices). Sundress: under the wide brim the reference from the back of the head picks up the hat; try a reference from the hair below the brim at the back (y .70-.80, z behind the neck). Cardigan: bob hair reaches y about .82 but the no-hat window starts at .90; a per-type window (long hair) fixes it. Check with project files `agent-shots/2026-12-20-rigged-crowd-all/view_masks.py OUT.png rigged_5.glb rigged_11.glb` (needs the matching .png beside each glb).
+3. **Mechanic (14) stripe.** The ochre stripe across the chest and sleeves baked as blotches on the shoulders (nearest-source-vertex color bake in `remesh` across the reduced surface). Either bake by projecting each texel along the normal onto the source surface instead of nearest vertex, or regenerate the reference without the stripe (`prompts.json` `crowd_mechanic`, then `generate.py STAGE ref/mesh crowd_mechanic`, about $0.46).
+
+Commands: `source ~/.config/dinopark/env; uv run -q --with numpy --with scipy --with pillow --with xatlas python tools/people/crowd.py /mnt/project-files/fal-stage/crowd/crowd_<name>.glb <type> assets/standalone/people`. In-game check: `tools/models.sh /tmp/pack.dp` then `tools/godot.sh --xvfb --mute --showcase --models /tmp/pack.dp --size 1280x720 --fixed-size --shots DIR --views VIEWS.json` with camera `[215.0,4.6,110.0,7.0,0.0,0.18]` fov 28 (the Showcase main street, crowded). Godot in a cloud thread: unzip `/mnt/project-files/tool-cache/Godot_v4.7-stable_linux.x86_64.zip` and link it as `~/.local/bin/godot`. Tests: `tests/run_all.sh -q` (about 10 min) and `zig build test` (about 15 min).
+
+Earlier notes:
+
 - Matt's look at the pictures (project files `agent-shots/2026-12-20-rigged-crowd-all/`).
 - Each rigged GLB carries its own copy of the owner's 27 clips (1.9 MB each, 32 MB for the 17). Sharing one clip set needs the loader to take the rig from the owner's file.
 - The sundress and cardigan hair stays as baked (the masks found little hair); the mechanic's ochre stripe baked as blotches on the shoulders.
