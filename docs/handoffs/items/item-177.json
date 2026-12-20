@@ -1,0 +1,14 @@
+{
+  "title": "Speech never stalls a frame",
+  "goal": "Decode spoken lines off the main thread so playback never freezes a frame",
+  "accept": "No speech decode in the frame, same clips heard, quick tier passes",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/speech-decode.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-speech",
+  "paths": [
+    "docs/handoffs/speech-decode.md"
+  ]
+}
