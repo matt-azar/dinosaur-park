@@ -46,6 +46,7 @@ Frame time not measured: llvmpipe says nothing about a GPU. Needs `dellpc` (High
 
 - In a cloud thread `tools/setup.sh` stops at `zig build test-core`: the cache on `/mnt/project-files` cannot hold the build's results. Zig is installed by then. Godot came from `/mnt/project-files/tool-cache/Godot_v4.7-stable_linux.x86_64.zip`, linked as `~/.local/bin/godot`; meshoptimizer from `tool-cache/libmeshoptimizer-a225a57.so` copied to `~/.local/lib/libmeshoptimizer.so` with `~/.config/dinopark/env` exporting `MESHOPT_LIBRARY`.
 - A `COLOR_0` attribute in the tree GLB sends it down another drawing path (flat untextured crowns). The generated GLBs carry TEXCOORD_1 instead.
+- item-182 (sun shadow, d5150b6d) routes the end of `zig_tree_far.gdshader` fragment() through `sun_emission(...)`. Keep that call when editing the impostor shader; it changes nothing unless the game runs with `--own-shadow`. See `docs/handoffs/sun-shadow.md`.
 - After the first `tools/godot.sh` run (ReleaseFast build and import, about 10 minutes) a shot run takes 20 to 40 s, so iterate on shaders with it.
 
 ## Tests
