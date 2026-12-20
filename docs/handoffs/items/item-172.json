@@ -3,13 +3,12 @@
   "goal": "Periodic frame/CPU/GPU/tick/draw lines, hitch lines naming the cause, a startup header, notices, failed commands that name the command and animal, repeats collapsed",
   "accept": "A park session on the Godot frontend prints the header, [frames] every 10 s, [hitch] on spikes, and collapsed [refused] lines",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/console-diagnostics.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-diag",
-  "paths": [
-    "godot/scripts/diagnostics.gd",
-    "src/godot.zig"
-  ]
+  "checkpoint": {
+    "revision": "b3a3aee7d25de5f3c2cd026c3f2b784ac823daad",
+    "checks": "zig build test pass; tests/run_all.sh -q ENGINE PASS; Godot Showcase run under Xvfb prints system/graphics/frames/cost/hitch/notices, no script errors"
+  },
+  "completed_by": "Claude@cloud-diag"
 }
