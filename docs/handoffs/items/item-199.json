@@ -1,0 +1,16 @@
+{
+  "title": "Compile every shader on the title screen after a build",
+  "goal": "The first park load after a build compiles no shaders: every variant the game can draw for the current preset is compiled behind the title screen, a few per frame",
+  "accept": "Cold-cache cloud run: title warm then park load shows no shader compiles in park frames (MESA_SHADER_DUMP_PATH); warm-cache title warm costs little; check against runtime variant switches",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/title-shader-warm.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-fps",
+  "paths": [
+    "godot/scripts/shader_stage.gd",
+    "docs/handoffs/title-shader-warm.md"
+  ],
+  "risk": "graphics"
+}
