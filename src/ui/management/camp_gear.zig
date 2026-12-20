@@ -41,15 +41,24 @@ pub fn runner(mesh: *Mesh, models: ?*Library, s: *const Sim, at: Vec, yaw: f32) 
     try model.draw(mesh, models, pos, dir, up, model.Work.at(&s.survival.gear, s.survival.controls.weaponAlpha()), s.survival.gear.cycle >= kit.cycle_ticks - 1);
 }
 
-fn chopAngle(elapsed: ?f64) f32 {
-    const t: f32 = @floatCast(elapsed orelse return 2.7);
+/// Handle angles from straight up toward the front: raised over the
+/// shoulder, at the blow, and at rest. At the hip the axe hangs head down.
+/// In first person it rests forward and up from the lower right of the
+/// screen, so the head shows while the axe is held (Matt, 2026-12-20).
+const raised: f32 = -0.7;
+const struck: f32 = 1.75;
+const hanging: f32 = 2.7;
+const in_view: f32 = 1.35;
+
+fn chopAngle(elapsed: ?f64, rest: f32) f32 {
+    const t: f32 = @floatCast(elapsed orelse return rest);
     if (t < 0.28) {
         const k = t / 0.28;
-        return 2.7 - 3.4 * k * k * (3 - 2 * k);
+        return rest + (raised - rest) * k * k * (3 - 2 * k);
     }
-    if (t < 0.42) return -0.7 + 2.45 * (t - 0.28) / 0.14;
+    if (t < 0.42) return raised + (struck - raised) * (t - 0.28) / 0.14;
     const k = (t - 0.42) / 0.3;
-    return 1.75 + 0.95 * k * k * (3 - 2 * k);
+    return struck + (rest - struck) * k * k * (3 - 2 * k);
 }
 
 pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("../hud/hud.zig").Ui, s: *const Sim, orbit: @import("../../presentation/rendering/camera.zig").Orbit) !void {
@@ -128,9 +137,9 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("../hud/hud.zig")
                 const axe = body.axe;
                 if (try models.?.furnishing("camp/axe", frame(cross(axe.top, axe.forward), axe.top, axe.forward, axe.at))) return;
             }
-            const angle = chopAngle(s.survival.controls.chop(g.axe));
+            const angle = chopAngle(s.survival.controls.chop(g.axe), if (first) in_view else hanging);
             const along = add(mul(top, @cos(angle)), mul(dir, @sin(angle)));
-            const at = if (first) add(add(add(orbit.target, mul(left, -0.30)), mul(top, -0.42)), mul(dir, 0.45)) else geo.local(base, yaw, .{ -0.32, 0.91 + low, 0.15 });
+            const at = if (first) add(add(add(orbit.target, mul(left, -0.28)), mul(top, -0.34)), mul(dir, 0.35)) else geo.local(base, yaw, .{ -0.32, 0.91 + low, 0.15 });
             if (models) |lib| if (try lib.furnishing("camp/axe", frame(left, along, cross(left, along), at))) return;
             const head = add(at, mul(along, 0.73));
             try mesh.tube(at, head, 0.021, 0.024, 6, 0x9f7648);
@@ -142,8 +151,21 @@ pub fn draw(mesh: *Mesh, models: ?*Library, ui: *const @import("../hud/hud.zig")
 
 test "first person axe reaches the chopping angle at impact" {
     const t = std.testing;
-    try t.expectEqual(@as(f32, 2.7), chopAngle(null));
-    try t.expectApproxEqAbs(-0.7, chopAngle(0.28), 0.0001);
-    try t.expectApproxEqAbs(1.75, chopAngle(0.42), 0.0001);
-    try t.expectApproxEqAbs(2.7, chopAngle(0.72), 0.0001);
+    for ([_]f32{ hanging, in_view }) |rest| {
+        try t.expectEqual(rest, chopAngle(null, rest));
+        try t.expectApproxEqAbs(raised, chopAngle(0.28, rest), 0.0001);
+        try t.expectApproxEqAbs(struck, chopAngle(0.42, rest), 0.0001);
+        try t.expectApproxEqAbs(rest, chopAngle(0.72, rest), 0.0001);
+    }
+}
+
+test "the resting first-person axe head is on screen" {
+    // Camera space: x right, y up, z forward. The view is 70 degrees tall.
+    const grip: Vec = .{ 0.28, -0.34, 0.35 };
+    const along: Vec = .{ 0, @cos(in_view), @sin(in_view) };
+    const head = add(grip, mul(along, 0.73));
+    const half = std.math.degreesToRadians(35.0);
+    try std.testing.expect(head[2] > 0.5);
+    try std.testing.expect(@abs(std.math.atan2(head[1], head[2])) < half * 0.8);
+    try std.testing.expect(@abs(std.math.atan2(head[0], head[2])) < half);
 }
