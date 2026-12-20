@@ -3,12 +3,12 @@
   "goal": "Decode spoken lines off the main thread so playback never freezes a frame",
   "accept": "No speech decode in the frame, same clips heard, quick tier passes",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/speech-decode.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-speech",
-  "paths": [
-    "docs/handoffs/speech-decode.md"
-  ]
+  "checkpoint": {
+    "revision": "6ae882bc9bfb14e32bfc26a423eea942bc874378",
+    "checks": "zig build test 1338/1339 (ui_diff_test fails as on dev); new audio test: reply decoded on a worker, installed next frame; engine scenarios and data tests pass; zig build godot builds (code at 4b11a69e)"
+  },
+  "completed_by": "Claude@cloud-speech"
 }
