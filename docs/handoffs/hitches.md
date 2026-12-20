@@ -49,5 +49,5 @@ Not measured on `mjapc`, `omarchy` or `dellpc`.
 ## Left
 
 - A tree change still costs about 18 ms here: sorting every triangle into chunks (pass 1, about 3.5 ms) and `Patch.scan` (1 ms) in `uploadStatic`, copying the cached tiles and patches into one buffer (5 ms), the minimap and shore repaint (3.6 ms), and the simulation's own edit (4-5 ms: `Draft.init`, `Grid.restore`, `bake`, routes). Building the static scene per Godot chunk instead of as one buffer, or on a worker, would remove most of it.
-- Speech decoded on the main thread (item 3 of mjapc-godot-frame.md, 10 to 60 ms a line) is another likely source of occasional hitches.
+- Speech decoded on the main thread (item 3 of mjapc-godot-frame.md): done in [speech-decode.md](speech-decode.md) (item-177).
 - Check on Matt's machines: hitches while a park with browsers runs at 4x for a few game days.
