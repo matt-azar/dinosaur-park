@@ -3,20 +3,18 @@
   "goal": "The player can be an egg in a nest, rock it, hatch it and play the hatchling; nests and eggs use fal models",
   "accept": "Take an egg in a park and a reserve, wobble on WASD/click, hatch when due, carry on as the hatchling; nest and egg models drawn",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/played-egg.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-egg",
-  "paths": [
-    "tools/environment/",
-    "assets/standalone/camp/dino_nest.glb",
-    "assets/standalone/camp/dino_egg.glb"
-  ],
   "risk": "simulation",
   "review": {
     "by": "independent subagent review",
-    "summary": "No blocking findings; non-egg incubation unchanged. Stale input, error mapping and messages fixed in a7bf0384, played tests 59/59",
-    "revision": "5792fc1b7046546f62f06c58fc82dd021aca3071"
-  }
+    "summary": "Reviewed 8cbd2336 (was 5792fc1b before rebase): no blocking findings; fixes in c7eaf0d4 verified, played tests 59/59",
+    "revision": "1b0aa0767a547326cde631d4ca7cc87047fcda9e"
+  },
+  "checkpoint": {
+    "revision": "1b0aa0767a547326cde631d4ca7cc87047fcda9e",
+    "checks": "played tests 59/59; tests/run_all.sh -q 1341/1342 (ui_diff_test fails on windows this change does not touch, as item-173 reported); Godot shots in agent-shots/2026-12-20-play-egg"
+  },
+  "completed_by": "Claude@cloud-egg"
 }
