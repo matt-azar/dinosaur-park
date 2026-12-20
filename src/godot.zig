@@ -79,6 +79,17 @@ var booted = false;
 var quitting = false;
 var pending_close = false;
 var loading_pending = false;
+/// A park opened from the loading screen stays under it while Godot
+/// compiles its shaders (`settle`): Godot's warm-up progress, 0 to 1, as
+/// host.gd reports it each frame (`set_warm`), and the frames so far.
+var settling = false;
+var warm_progress: f32 = 1;
+var settle_frames: u32 = 0;
+var settle_first_world: u8 = 0;
+/// Where the loading bar stands once the park is built. The rest is the
+/// shader warm-up's (Matt, 2026-12-20: the bar sat at 92% through a 42 s
+/// load, nearly all of it shaders compiling after the bar).
+const built_progress: f32 = 0.45;
 var boot_threads: usize = 1;
 var boot_immediate: u8 = 0;
 var save_buf: [1024]u8 = undefined;
@@ -305,13 +316,28 @@ fn step(seconds: f64) !void {
         quitting = true;
         return;
     }
+    if (close_requested and settling) {
+        settling = false;
+        scene.cover = null;
+        quitting = true;
+        return;
+    }
     if (loading_pending) {
         loading_pending = false;
         const zone = trace.zone(@src(), "Open park");
         defer zone.end();
         try enterPending();
+        if (scene.active and !scene.ui.at_title) {
+            settling = true;
+            warm_progress = 0;
+            settle_frames = 0;
+            settle_first_world = scene.lobby.clock.first_world;
+            scene.lobby.clock.first_world = 0;
+            try settle();
+        }
         return;
     }
+    if (settling) return settle();
 
     diag = .{};
     const t_input = clockNs();
@@ -388,6 +414,37 @@ fn step(seconds: f64) !void {
     diag.draw_ns = clockNs() -| t_draw;
     diag.rebuild_ns = scene.console.rebuild_ns;
     scene.console.periodic(scene.world, clockNs());
+}
+
+/// One frame of a newly opened park under the loading screen. The park is
+/// drawn (Godot compiles its shaders behind the screen) but neither steps
+/// nor takes input. Ends once Godot's warm-up is done; the first park
+/// frames then count toward the `[loading]` line as before.
+fn settle() !void {
+    const zone = trace.zone(@src(), "Settle park");
+    defer zone.end();
+    var ev: sdl.SDL_Event = undefined;
+    while (sdl.SDL_PollEvent(&ev)) {}
+    settle_frames += 1;
+    const now = sdl.SDL_GetTicksNS();
+    if (settle_frames > 1 and warm_progress >= 1) {
+        settling = false;
+        scene.cover = null;
+        scene.lobby.clock.first_world = settle_first_world;
+        scene.lobby.clock.frame(now, "First park frames");
+        resetFps();
+        try scene.draw(true);
+        return;
+    }
+    if (settle_frames == 1) {
+        // The park's first drawing loads the models in view: a frame of its
+        // own, so the bar moves between it and building the park.
+        try title.loading(&scene, (0.25 + built_progress) * 0.5, "Laying the turf");
+        return;
+    }
+    scene.lobby.clock.frame(now, if (settle_frames == 2) "Bringing in the animals" else "Lighting the park");
+    scene.cover = built_progress + (1 - built_progress) * std.math.clamp(warm_progress, 0, 1);
+    try scene.draw(true);
 }
 
 /// Zones the Godot scripts opened and have not ended (traceBegin).
@@ -829,6 +886,14 @@ const ParkHost = struct {
     }
     pub fn shouldQuit(_: *ParkHost) i64 {
         return @intFromBool(quitting);
+    }
+    /// Godot's shader warm-up progress, 0 to 1, each frame (see `settle`).
+    pub fn setWarm(_: *ParkHost, progress: f64) void {
+        warm_progress = @floatCast(progress);
+    }
+    /// 1 while a newly opened park is still under the loading screen.
+    pub fn isSettling(_: *ParkHost) i64 {
+        return @intFromBool(settling);
     }
     pub fn atTitle(_: *ParkHost) i64 {
         return @intFromBool(booted and scene.ui.at_title);
@@ -1858,6 +1923,8 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "shutdown", shutdown);
         gd.registerMethod(ParkHost, n, "should_quit", shouldQuit);
         gd.registerMethod(ParkHost, n, "at_title", atTitle);
+        gd.registerMethod(ParkHost, n, "set_warm", setWarm);
+        gd.registerMethod(ParkHost, n, "settling", isSettling);
         gd.registerMethod(ParkHost, n, "resize", resize);
         gd.registerMethod(ParkHost, n, "input", input);
         gd.registerMethod(ParkHost, n, "captured", captured);

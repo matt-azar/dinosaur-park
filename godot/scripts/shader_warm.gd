@@ -24,6 +24,33 @@ var _ground_speck_mesh: ArrayMesh
 var _overlay_speck_mesh: ArrayMesh
 var _quad_speck_mesh: QuadMesh
 var _speck_mats: Array[Dictionary] = []
+## The warm-up's states in order: the other shadow mode first, then the
+## park's own, each with the warm-up lights on, then off (built at frame 1).
+var _states: Array[Dictionary] = []
+var _state := 0
+## How many of this state's things (`_things`) are shown so far, and how many
+## more the next frame shows (doubled after a quick frame, halved after a slow
+## one, so the bar moves several times a second even where compiles are slow).
+var _shown := 0
+var _batch := 1
+var _last_us := 0
+var _usual_ms := 0.0
+## Original visual layers of the park's nodes, put back when done.
+var _layers := {}
+## The camera and sun masks put back when done.
+var _cam_mask := -1
+var _sun_mask := -1
+
+## The specks' own visual layer, and the layer added to whatever this frame
+## shows. While warming, the camera and the sun see only these two, so the
+## park compiles a few shaders a frame instead of all in one long frame.
+const WARM_BIT := 1 << 18
+const SHOWN_BIT := 1 << 17
+## A frame quicker than this (or than three usual warm-up frames, on slow
+## hardware) shows twice as many things the next time.
+const BUDGET_MS := 120.0
+## The most new things a frame shows: one compile can take seconds.
+const MAX_BATCH := 64
 
 
 func is_done() -> bool:
@@ -43,11 +70,124 @@ func cleanup(_host_node: Node = null) -> void:
 	_dummy_far = null
 
 
-func reset(_host_node: Node = null, _clear_parts: bool = false) -> void:
+func reset(host_node: Node = null, _clear_parts: bool = false) -> void:
 	_free_specks()
+	_restore(host_node)
 	_done = false
 	_frame = 0
 	_unshadowed = false
+	_states.clear()
+
+
+## How far the warm-up has come, 0 to 1 (1 once done). The loading screen
+## stays over the park until this reaches 1 (host.gd `set_warm`).
+func progress() -> float:
+	if _done:
+		return 1.0
+	if _states.is_empty():
+		return 0.0
+	var count := maxi(1, _count)
+	return clampf((float(_state) + float(_shown) / float(count)) / float(_states.size()), 0.0, 0.99)
+
+
+var _count := 0
+
+
+## The specks, then the park's nodes and model slots, in a fixed order.
+func _things(host_node: Node) -> Array:
+	var out := []
+	# First the specks, one for each shader and shadow setting, so the
+	# park's own things mostly find their variants built. A speck goes in
+	# as [node]: shown by its visibility, on its own layer.
+	for n: Node3D in _specks:
+		out.append([n])
+	for n: Node3D in _mm_specks:
+		out.append([n])
+	for group: Array in [host_node.terrain_chunks, host_node.cover_chunks, host_node.water_chunks]:
+		for n: Node3D in group:
+			if n != null and is_instance_valid(n):
+				out.append(n)
+	for n: Node3D in [host_node.sky_dome, host_node.far_tree_inst, host_node.world_overlay]:
+		if n != null and is_instance_valid(n):
+			out.append(n)
+	var keys: Array = host_node.slots.keys()
+	keys.sort()
+	for key in keys:
+		out.append(host_node.slots[key])
+	return out
+
+
+## Shows the first `shown` things to the camera and the sun, hides the rest.
+func _show_first(host_node: Node, things: Array, shown: int) -> void:
+	var cam: Camera3D = host_node.cam
+	var sun: DirectionalLight3D = host_node.sun
+	if _cam_mask < 0 and cam != null:
+		_cam_mask = cam.cull_mask
+	if _sun_mask < 0 and sun != null:
+		_sun_mask = sun.light_cull_mask
+	if cam != null:
+		cam.cull_mask = WARM_BIT | SHOWN_BIT
+	# Own shadows keep the sun off every instance (cull mask 0).
+	if sun != null and sun.light_cull_mask != 0:
+		sun.light_cull_mask = WARM_BIT | SHOWN_BIT
+	# A light is drawn only where the camera sees its layer: the sun and
+	# the warm-up's lights join the shown layer, or nothing compiles lit.
+	for light in _lights(host_node):
+		if not _layers.has(light):
+			_layers[light] = light.layers
+		light.layers = int(_layers[light]) | SHOWN_BIT
+	var i := 0
+	for t in things:
+		var on := i < shown
+		i += 1
+		if t is Dictionary:
+			var slot: Dictionary = t
+			# A slot drawn nowhere (an own-shadow shadow-only slot) keeps 0.
+			var own_shadow_only: bool = host_node.sun_shadow.active() and slot.cast == RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			if not own_shadow_only:
+				RenderingServer.instance_set_layer_mask(slot.inst, (1 | SHOWN_BIT) if on else 1)
+		elif t is Array:
+			var speck: Node3D = (t as Array)[0]
+			if speck != null and is_instance_valid(speck):
+				speck.visible = on
+		else:
+			var n: VisualInstance3D = t
+			if not _layers.has(n):
+				_layers[n] = n.layers
+			var base: int = _layers[n]
+			n.layers = (base | SHOWN_BIT) if on else (base & ~SHOWN_BIT)
+
+
+func _lights(host_node: Node) -> Array[Light3D]:
+	var out: Array[Light3D] = []
+	for parent: Node in [host_node, host_node.scene_root]:
+		if parent == null:
+			continue
+		for ch in parent.get_children():
+			if ch is Light3D:
+				out.append(ch)
+	return out
+
+
+## Puts back the masks and layers the warm-up changed.
+func _restore(host_node: Node) -> void:
+	for n in _layers:
+		if is_instance_valid(n):
+			(n as VisualInstance3D).layers = _layers[n]
+	_layers.clear()
+	if host_node == null:
+		return
+	for key in host_node.slots:
+		host_node._slot_layers(host_node.slots[key])
+	var cam: Camera3D = host_node.cam
+	var sun: DirectionalLight3D = host_node.sun
+	if _cam_mask >= 0 and cam != null:
+		cam.cull_mask = _cam_mask
+	# _apply_shadows sets the sun's mask itself. Put back only the warm-up's.
+	if _sun_mask >= 0 and sun != null and sun.light_cull_mask == (WARM_BIT | SHOWN_BIT):
+		sun.light_cull_mask = _sun_mask
+	_cam_mask = -1
+	_sun_mask = -1
 
 
 func _free_specks() -> void:
@@ -217,6 +357,7 @@ func _spawn_specks(host_node: Node) -> void:
 		s.material_override = e.mat
 		s.cast_shadow = int(e.cast)
 		s.extra_cull_margin = 16000.0
+		s.layers = WARM_BIT
 		parent.add_child(s)
 		_specks.append(s)
 
@@ -236,6 +377,7 @@ func _spawn_specks(host_node: Node) -> void:
 		mmi.custom_aabb = big_box
 		mmi.extra_cull_margin = 16000.0
 		mmi.transform = Transform3D.IDENTITY
+		mmi.layers = WARM_BIT
 		parent.add_child(mmi)
 		_mm_specks.append(mmi)
 
@@ -282,11 +424,17 @@ func _place_specks(host_node: Node) -> void:
 ## screen, so none compiles the first time the camera meets it (a cover-shader
 ## compile stalled the exhibit view 550 ms on mjapc, 2026-12-20). Godot keys a
 ## variant by shadow mode and by whether point or spot lights touch the object,
-## so each shadow mode is drawn twice: once with the warm-up lights on, once
-## with them off. Cover, water, far trees and the overlay are forced on in every
-## warm frame (host.gd sets their visibility again each frame before this runs,
-## so nothing has to be put back).
-func step(host_node: Node) -> bool:
+## so the park and the specks are drawn in both shadow modes, once with the
+## warm-up lights on and once with them off.
+##
+## Under the loading screen (`covered`), in each of those four states the
+## park is shown a few things at a time (the specks, then the ground chunks,
+## sky, far trees, overlay and model slots), so each frame compiles a few
+## shaders and the loading bar moves while they compile, instead of the screen freezing for many seconds (Matt, 2026-12-20:
+## the bar sat at 92% through a 42 s load). Cover, water, far trees and the
+## overlay are forced on in every warm frame (host.gd sets their visibility
+## again each frame before this runs, so nothing has to be put back).
+func step(host_node: Node, covered: bool = false) -> bool:
 	if _done:
 		return false
 	if _frame <= 4:
@@ -299,34 +447,78 @@ func step(host_node: Node) -> bool:
 		_done = true
 		return false
 	_frame += 1
+	var now := Time.get_ticks_usec()
 	if _frame == 1:
 		_unshadowed = not sun.shadow_enabled
 		TexLib.warm_up()
 		_spawn_specks(host_node)
-	var last := 2 if _unshadowed else 4
-	if _frame > last:
-		_free_specks()
-		_done = true
-		return false
-	if not _unshadowed:
-		if _frame == 1:
+		_states.clear()
+		for other: bool in ([false] if _unshadowed else [true, false]):
+			for lit: bool in [true, false]:
+				_states.append({"other": other, "lit": lit})
+		_state = 0
+		_shown = 0
+		_batch = 1
+		_usual_ms = 0.0
+		_enter_state(host_node, -1)
+	else:
+		# The frame just drawn: slow when it compiled (well over a usual frame
+		# of the warm-up), so the next shows fewer new things. A usual frame
+		# grows as more of the park is shown, so it follows every frame, a
+		# compile counting only as twice a usual one.
+		var spent := (now - _last_us) / 1000.0
+		if spent > maxf(BUDGET_MS, 3.0 * _usual_ms):
+			_batch = maxi(1, _batch / 4)
+		else:
+			_batch = mini(_batch * 2, MAX_BATCH)
+		_usual_ms = spent if _usual_ms <= 0.0 else lerpf(_usual_ms, minf(spent, 2.0 * _usual_ms), 0.3)
+	_last_us = now
+	var things := _things(host_node)
+	_count = things.size()
+	if _shown >= _count:
+		_state += 1
+		_shown = 0
+		if _state >= _states.size():
+			_free_specks()
+			_restore(host_node)
+			_done = true
+			return false
+		# A new state compiles everything anew: start small again.
+		_batch = 1
+		_enter_state(host_node, _state - 1)
+	if not covered:
+		# In play (a new preset, or a park opened with no loading screen)
+		# the park stays whole: each state in one frame, as before.
+		_batch = _count
+	_shown = mini(_count, _shown + _batch)
+	_show_all(host_node)
+	_place_specks(host_node)
+	_show_first(host_node, things, _shown)
+	return true
+
+
+## Sets the sun's shadow mode and the warm-up lights for `_state`.
+func _enter_state(host_node: Node, before: int) -> void:
+	var sun: DirectionalLight3D = host_node.sun
+	var at: Dictionary = _states[_state]
+	if before < 0 or _states[before].other != at.other:
+		if at.other:
 			# The mode the park is not in now: walk mode's orthogonal map in
 			# orbit view, the split maps in walk mode.
 			if host_node.shadow_walking:
 				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if host_node.shadow_level >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			else:
 				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		elif _frame == 3:
+		elif not _unshadowed:
 			host_node._apply_shadows(host_node.shadow_level, host_node.shadow_walking)
-	_show_all(host_node)
-	_place_specks(host_node)
-	# Odd frames with the point and spot lights, even frames without.
-	var lit := _frame % 2 == 1
+	_light_specks(bool(at.lit))
+
+
+func _light_specks(lit: bool) -> void:
 	if _warm_omni != null and is_instance_valid(_warm_omni):
 		_warm_omni.visible = lit
 	if _warm_spot != null and is_instance_valid(_warm_spot):
 		_warm_spot.visible = lit
-	return true
 
 
 func _show_all(host_node: Node) -> void:

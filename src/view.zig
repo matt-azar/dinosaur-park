@@ -296,6 +296,9 @@ pub const Scene = struct {
     models: ?*Library = null,
     room_elapsed: f32 = 0,
     overlay: bool = true,
+    /// The loading screen still covers a park that is open: the Godot
+    /// frontend compiles its shaders behind it (src/godot.zig `settle`).
+    cover: ?f32 = null,
     capture: ?Shot = null,
     editor: Editor = .{},
     tools: ?Tools = null,
@@ -1062,7 +1065,9 @@ pub const Scene = struct {
         if (!sim_time.paused or self.capture != null) try @import("presentation/rain.zig").around(&self.mesh, camera, self.orbit.target);
         const hud_start: u32 = @intCast(self.mesh.vertices.items.len);
         if (!self.overlay) self.ui.used = 0;
-        if (self.overlay) {
+        if (self.cover) |progress| {
+            try title.loadingOver(self, sdl.SDL_GetTicksNS(), progress, "Lighting the park");
+        } else if (self.overlay) {
             const hud_zone = park.trace.zone(@src(), "HUD");
             defer hud_zone.end();
             try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);

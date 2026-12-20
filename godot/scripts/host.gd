@@ -561,7 +561,7 @@ func _process(delta: float) -> void:
 		var now_us := Time.get_ticks_usec()
 		var wall := (now_us - bench_last_us) / 1000000.0 if bench_last_us > 0 else delta
 		bench_last_us = now_us
-		if frames <= 2:
+		if frames <= 2 or host.settling() == 1:
 			bench_startup_max_ms = maxf(bench_startup_max_ms, wall * 1000.0)
 		elif bench_elapsed < bench_warmup or frames < 30:
 			bench_elapsed += wall
@@ -631,7 +631,11 @@ func _render_current(delta: float = 0.0) -> void:
 			shader_warm.reset(self)
 			was_at_title = false
 		if not args.has("shots") and not args.has("inputdiff") and not args.has("session_check"):
-			shader_warm.step(self)
+			shader_warm.step(self, host.settling() == 1)
+	# The loading screen stays over a newly opened park until every shader
+	# has compiled behind it (src/godot.zig `settle`).
+	var warming := not at_title and not args.has("shots") and not args.has("inputdiff") and not args.has("session_check")
+	host.set_warm(shader_warm.progress() if warming else 1.0)
 	_lap("shader warm-up")
 
 

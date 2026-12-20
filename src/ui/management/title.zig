@@ -407,6 +407,12 @@ pub fn loadingAt(scene: anytype, now: u64, progress: f32, message: Text) !void {
 /// The loading screen interface without renderer submission (used by headless tests).
 pub fn loadingInterface(scene: anytype, now: u64, progress: f32, message: Text) !void {
     scene.mesh.clear();
+    try loadingOver(scene, now, progress, message);
+}
+
+/// The loading screen drawn over what the mesh already holds: as the HUD
+/// layer over an open park while its shaders compile (src/godot.zig).
+pub fn loadingOver(scene: anytype, now: u64, progress: f32, message: Text) !void {
     const ui = &scene.ui;
     const w: f32 = @floatFromInt(scene.width);
     const h: f32 = @floatFromInt(scene.height);

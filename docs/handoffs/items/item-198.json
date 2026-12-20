@@ -1,0 +1,16 @@
+{
+  "title": "Loading bar shows real progress",
+  "goal": "The loading screen stays up while Godot compiles shaders, with the bar moving every frame and no long freeze",
+  "accept": "A cold load shows the bar advancing through the shader warm-up, longest frame well under the old 18-24 s, no compile stalls right after the screen",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/loading-progress.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-loadbar",
+  "paths": [
+    "src/godot.zig",
+    "godot/scripts/shader_warm.gd"
+  ],
+  "risk": "graphics"
+}
