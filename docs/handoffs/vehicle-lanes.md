@@ -29,7 +29,7 @@ Claims: `src/game/` is claimed by item-142 and item-163, so `work.py new` refuse
 
 - `zig test` broad filter set (`vehicle roadside traffic lane bus staff operation pass`): 280/280. New tests: "drivers keep to the middle of their lane...", "service crews park on the verge...", "drivers pass a vehicle parked in their lane once the other lane is clear".
 - Changed test timing: `operation_test.zig` garage deadline and `construction_test.zig` workshop relocation deadline 2700 to 3100 ticks, roadside repair waits for idle; reasons in comments.
-- Full `zig build test`: 1312 of 1313 after the timing fix; the one failure is `integration.ui_diff_test` (window.finances), which failed before this work.
+- Full `zig build test`: 1311 of 1313; the relocation test passes with the timing fix (re-run alone); the one failure is `integration.ui_diff_test` (window.finances), which failed before this work.
 - Scenarios (`tests/{economy,visitors,operations,construction,commands,edit,island}.sh`, `tests/park.sh`) passed on the verge commit.
 - Not run: Godot frontend (no Godot here), so the windows and lanes are unverified in the view Matt plays.
 
