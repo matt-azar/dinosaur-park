@@ -122,6 +122,9 @@ pub const State = struct {
     // A park or reserve animal the player has taken over. Written after
     // the other fields so older saves still read.
     animal: @import("played_animal.zig").State = .{},
+    // What a played flyer swoops on, carries or has dropped. Written
+    // last, only when there is one.
+    grip: @import("played_swoop.zig").Grip = .{},
     const Boost = struct { person: ?Handle = null, expires: u64 = 0 };
     /// A boost lasts until `expires`, the end of the game day
     /// (`staff_effort.dayEnd`). Talking again the same day changes nothing.
@@ -208,7 +211,7 @@ pub const State = struct {
     pub fn write(p: *const State, w: *std.Io.Writer) !void {
         if (std.meta.eql(p.*, State{})) return;
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal")) continue;
+            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal") or std.mem.eql(u8, field, "grip")) continue;
             try codec.put(w, @field(p, field));
         }
         if (p.mode == .fly) {
@@ -219,13 +222,17 @@ pub const State = struct {
             try w.writeAll("ANML");
             try codec.put(w, p.animal);
         }
+        if (p.grip.phase != .none or p.grip.flyer != null) {
+            try w.writeAll("GRIP");
+            try codec.put(w, p.grip);
+        }
     }
     pub fn restore(bytes: []const u8, s: *const Simulation) !State {
         if (bytes.len == 0) return .{};
         var reader = std.Io.Reader.fixed(bytes);
         var p = State{};
         inline for (@typeInfo(State).@"struct".field_names) |field| {
-            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal")) continue;
+            if (comptime std.mem.eql(u8, field, "rotor_wait") or std.mem.eql(u8, field, "animal") or std.mem.eql(u8, field, "grip")) continue;
             @field(p, field) = try codec.take(@TypeOf(@field(p, field)), &reader);
         }
         if (p.mode == .fly) {
@@ -244,6 +251,11 @@ pub const State = struct {
             reader.toss(4);
             p.animal = try codec.take(@TypeOf(p.animal), &reader);
             if (p.animal.kind == .none) return error.InvalidOwner;
+        }
+        if (reader.bufferedLen() >= 4 and std.mem.eql(u8, try reader.peek(4), "GRIP")) {
+            reader.toss(4);
+            p.grip = try codec.take(@TypeOf(p.grip), &reader);
+            if (!p.grip.valid() or (p.grip.phase == .none and p.grip.flyer == null)) return error.InvalidOwner;
         }
         const m = &park.world.get().map;
         const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();

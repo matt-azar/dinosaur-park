@@ -226,6 +226,22 @@ pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     else
         print(&keys, "{s}: fly", .{up}) catch "Space: fly";
     try c.text(box.x + 2, box.y - row, fly, 12, warm);
+    // Flying low, the attack swoops. Carrying, it lets go.
+    if (played.target(s)) |held| if (held == .dinosaur and played.flying(s)) {
+        const swoop = @import("../../game/player/played_swoop.zig");
+        var grab: [64]u8 = undefined;
+        const attack = c.ui.settings.label(.bite);
+        const say: ?[]const u8 = if (swoop.carrying(s) != .none)
+            print(&grab, "{s} or click: drop {s}", .{ attack, swoop.heldName(s) }) catch "Click: drop"
+        else if (swoop.canSwoop(s, held.dinosaur))
+            print(&grab, "{s} or click: swoop", .{attack}) catch "Click: swoop"
+        else
+            null;
+        if (say) |line| {
+            row += 18;
+            try c.text(box.x + 2, box.y - row, line, 12, warm);
+        }
+    };
     // A variometer, as a glider pilot has: thermals to circle in.
     const t = played.target(s) orelse return;
     if (t != .dinosaur or !played.flying(s)) return;

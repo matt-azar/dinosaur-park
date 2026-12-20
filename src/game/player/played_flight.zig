@@ -13,6 +13,7 @@ const Handle = @import("../simulation/entities.zig").Handle;
 const Input = @import("owner.zig").Input;
 const motor = @import("owner_motor.zig");
 const flight = @import("../wildlife/wild_flight.zig");
+const swoop = @import("played_swoop.zig");
 const an = park.animals;
 const sp = park.spatial;
 const DS = an.DS;
@@ -100,7 +101,7 @@ fn land(s: *Simulation, h: Handle) void {
 /// Each fixed step of a played flyer: Climb takes off from the ground,
 /// then the helicopter's substeps fly it until it settles on open ground.
 /// Returns how far it turned, for the view.
-pub fn step(s: *Simulation, h: Handle, i: Input) f64 {
+pub fn step(s: *Simulation, h: Handle, i: Input) !f64 {
     if (!flying(s, h)) {
         if (i.lift > 0 and canFly(s, h)) takeOff(s, h) else return 0;
     }
@@ -119,13 +120,25 @@ pub fn step(s: *Simulation, h: Handle, i: Input) f64 {
     // Down on water or treetops, where it cannot land, it flaps to stay up.
     var stick = i;
     if (c.y <= motor.floorAt(s, c.x, c.z).y + 0.3 and !settle(s, m, c.x, c.z)) stick.lift = 1;
+    // A swoop dives: the stick is the swoop's, and it doesn't flap.
+    const swooping = s.owner.grip.phase == .swoop;
+    if (swooping) stick = .{ .forward = 1, .yaw = i.yaw, .ticks = i.ticks };
+    const feet = swoop.feetNow(s, h);
     for (0..motor.substeps) |_| motor.glide(s, &c, stick, wings, 0, false);
+    // The swoop bends its dive onto the prey and pulls up after.
+    d.x = c.x;
+    d.y = c.y;
+    d.z = c.z;
+    d.heading = c.yaw;
+    const busy = try swoop.guide(s, h, &c, feet);
     const floor = motor.floorAt(s, c.x, c.z);
     const standing = settle(s, m, c.x, c.z);
-    if (standing and c.y <= floor.y + 0.05 and i.lift <= 0) {
+    if (!busy and standing and c.y <= floor.y + 0.05 and i.lift <= 0) {
         d.x = c.x;
         d.z = c.z;
         d.heading = c.yaw;
+        // It sets down what it carries at its feet.
+        try swoop.setDown(s);
         land(s, h);
         return park.map.wrapPi(c.yaw - old);
     }

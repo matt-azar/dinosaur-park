@@ -117,6 +117,12 @@ pub fn aloft(b: *const Batch, i: usize) bool {
     const w = &b.plans[@intCast(slot)].wild;
     return w.airborne and w.air.carry != 0 and b.kernel.stockRow(i).number == @as(f64, @floatFromInt(w.air.carry));
 }
+/// Where a flyer holds what it carries: ahead of its body and below it,
+/// in its feet. The played flyer's swoop holds its catch the same way.
+pub fn hold(d: *const an.Dino, p: *const @import("../dinosaurs/dinos.zig").Plan) struct { ahead: f64, hang: f64 } {
+    const scale = p.growth.build * (0.4 + 0.6 * d.growth);
+    return .{ .ahead = 0.8 * scale, .hang = 1.3 * scale };
+}
 fn carry(self: *Routine, land: bool) void {
     const d = self.d;
     const p = self.plan;
@@ -130,9 +136,9 @@ fn carry(self: *Routine, land: bool) void {
     } else return;
     const meat = b.kernel.stockAt(@intCast(slot)) orelse return;
     if (!aloft(b, slot)) return;
-    const scale = p.growth.build * (0.4 + 0.6 * d.growth);
+    const at = hold(d, p);
     const m = self.g.m;
-    const ahead = 0.8 * scale;
+    const ahead = at.ahead;
     const x = d.x + @sin(d.heading) * ahead;
     const z = d.z + @cos(d.heading) * ahead;
     const end = m.cellOf(x, z);
@@ -140,7 +146,7 @@ fn carry(self: *Routine, land: bool) void {
     meat.x = if (ok) x else d.x;
     meat.z = if (ok) z else d.z;
     const floor = m.roadY(meat.x, meat.z);
-    meat.y = if (land) floor else @max(floor + 0.15, d.y - 1.3 * scale);
+    meat.y = if (land) floor else @max(floor + 0.15, d.y - at.hang);
     meat.heading = d.heading;
     meat.region = @floatFromInt(self.g.regionOf(meat.x, meat.z));
     if (land) b.stock.social[slot].carrier = -1;

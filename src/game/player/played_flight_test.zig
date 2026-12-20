@@ -49,8 +49,9 @@ test "played flight: a Quetzalcoatlus takes off, flies, turns, survives a save, 
     try fly(s, .{ .lift = 1 }, 240);
     try t.expect(played.flying(s) and b.plans[h.index].wild.airborne);
     try t.expect(height(s) > 15);
-    // In the air it cannot eat or bite.
-    try t.expectError(error.AnimalBusy, s.submit(.{ .animal = .interact }));
+    // In the air it cannot eat, and high up it cannot swoop.
+    try t.expectError(error.AnimalBusy, s.submit(.{ .animal = .feed }));
+    if (height(s) > @import("played_swoop.zig").low) try t.expectError(error.TooHighToSwoop, s.submit(.{ .animal = .interact }));
 
     // Forward flies on, a turn turns the view with it.
     const before = played.body(s).?;

@@ -15,6 +15,7 @@ const sp = park.spatial;
 const breeding = @import("../dinosaurs/breeding.zig");
 const stock_birth = @import("../wildlife/stock_birth.zig");
 const egg = @import("played_egg.zig");
+const swoop = @import("played_swoop.zig");
 
 /// An egg is named by its nest: the player is the clutch's first egg.
 pub const Target = union(enum) { dinosaur: Handle, stock: u32, egg: u32 };
@@ -291,6 +292,8 @@ fn mate(s: *Simulation) !void {
 pub const Act = enum { view, feed, drink, interact, mate };
 pub fn act(s: *Simulation, what: Act) !void {
     const t = target(s) orelse return error.PlayableAnimalRequired;
+    // In the air its attack is a swoop, or lets go of what it carries.
+    if (what == .interact and flying(s)) return swoop.attack(s, t.dinosaur);
     if (what != .view and flying(s)) return error.AnimalBusy;
     // A click rocks the egg like WASD. It neither eats nor drinks.
     if (t == .egg and what != .view) return if (what == .interact) egg.push(s, t.egg) else error.AnimalBusy;
@@ -343,6 +346,9 @@ pub fn apply(s: *Simulation, action: Action) !void {
                 },
                 .stock => |n| blk: {
                     if (!control.stockControllable(s, n)) return error.AnimalUnavailable;
+                    // Not one in a flyer's feet or falling from them.
+                    const held = &s.owner.grip;
+                    if (held.held == .stock and held.stock == n and held.phase != .swoop) return error.AnimalUnavailable;
                     break :blk control.stockAt(s, n).?.heading;
                 },
                 .egg => |n| blk: {
@@ -376,6 +382,8 @@ pub fn apply(s: *Simulation, action: Action) !void {
 fn release(s: *Simulation, t: Target) void {
     switch (t) {
         .dinosaur => |h| {
+            // What it carries falls as it would if it let go.
+            swoop.letGo(s) catch {};
             flight.release(s, h);
             control.releaseControl(s, h);
         },
@@ -393,9 +401,16 @@ fn lost(s: *const Simulation, t: Target) bool {
     };
 }
 
-/// Each fixed step of a takeover. An animal that died, was put to sleep,
-/// sold or carried off hands the player back to the park view.
+/// Each fixed step of a takeover, then of what a played flyer carries or
+/// dropped (which falls on after the player leaves the animal).
 pub fn step(s: *Simulation) !void {
+    try stepAnimal(s);
+    try swoop.advance(s);
+}
+
+/// An animal that died, was put to sleep, sold or carried off hands the
+/// player back to the park view.
+fn stepAnimal(s: *Simulation) !void {
     if (mission(s)) return;
     const a = &s.owner.animal;
     const t = a.target() orelse return;
@@ -406,12 +421,13 @@ pub fn step(s: *Simulation) !void {
     }
     try hold(s);
     // The view turns with the flyer, as it does with the helicopter.
-    if (t == .dinosaur) a.input.yaw = @mod(a.input.yaw + flight.step(s, t.dinosaur, a.input), 2 * std.math.pi);
+    if (t == .dinosaur) a.input.yaw = @mod(a.input.yaw + try flight.step(s, t.dinosaur, a.input), 2 * std.math.pi);
 }
 
 /// A restored takeover must name an animal under control. One sold,
 /// removed or put to sleep while the game was paused is handed back.
 pub fn validate(s: *Simulation) !void {
+    try swoop.validate(s);
     const a = &s.owner.animal;
     if (!a.valid()) return error.InvalidOwner;
     const t = a.target() orelse return;
@@ -434,4 +450,5 @@ test {
     _ = @import("played_animal_test.zig");
     _ = @import("played_flight.zig");
     _ = @import("played_egg.zig");
+    _ = swoop;
 }

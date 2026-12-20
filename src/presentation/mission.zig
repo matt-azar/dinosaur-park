@@ -35,6 +35,11 @@ pub const Controls = struct {
         var said: [128]u8 = undefined;
         submit(s, action) catch |err| switch (err) {
             error.AnimalBusy, error.AnimalUnavailable, error.PlayableAnimalRequired, error.NoMate, error.NotReadyToMate => return,
+            error.TooHighToSwoop, error.NothingToSwoopOn => {
+                ui.message(if (err == error.TooHighToSwoop) "Fly lower to swoop" else "Nothing to grab ahead");
+                ui.remaining = 1.6;
+                return;
+            },
             error.NoFoodOrWater => {
                 self.retry_at = s.time.tick + 8 * @import("../integration/clock.zig").HZ / 5;
                 ui.message(reason(s, action));
