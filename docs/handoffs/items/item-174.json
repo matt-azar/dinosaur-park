@@ -1,0 +1,16 @@
+{
+  "title": "Halve the ground paint cost on Medium",
+  "goal": "Make the ground's xz-only value noise a texture lookup so the shadowed sun's second pass costs less",
+  "accept": "Matched before/after pictures show no visible change; quick tier passes",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/ground-hash.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-groundhash",
+  "paths": [
+    "godot/shaders/zig_ground.gdshader",
+    "src/godot/ground_hash.zig"
+  ],
+  "risk": "graphics"
+}
