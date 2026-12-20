@@ -4,18 +4,29 @@ Status: open
 
 Claude@cloud-optsweep, December 20, 2026, on branch `claude/jolly-rubin-7ebi2l` (not on `dev`: this cloud thread pushes only to its own branch). Matt: "Go through the dev branch and look for creative optimizations. Look for areas to implement cutting edge or even novel experimental approaches to solve challenges. Be creative." Base: dev `12a43ad`.
 
-Two exact changes landed here. The rest of what the sweep found is listed under Left, measured where a number is given, each with what it would change. Earlier work was read first so nothing repeats it: the [performance audit](../performance-audit.md), [integer route keys](../perf/route-keys/README.md), [hitches](hitches.md) and [Huge island](huge-island.md).
+Three exact changes landed here. The rest of what the sweep found is listed under Left, measured where a number is given, each with what it would change. Earlier work was read first so nothing repeats it: the [performance audit](../performance-audit.md), [integer route keys](../perf/route-keys/README.md), [hitches](hitches.md) and [Huge island](huge-island.md).
 
 ## Done
 
-- **The route search's open queue** (`src/kernels/route.zig`, `56e1706`). Same routes and the same count of expanded cells, 19 to 32% less time for a dinosaur on the Huge island. The method, the argument for why nothing can change, the table and the script are in [the route queue note](../perf/route-queue/README.md). This is the "faster heap select" follow-up of item-184, taken further.
+- **The route search's open queue** (`src/kernels/route.zig`, `56e1706`, and `8bbe3f1`: short searches stay on the heap, a `Route search` Tracy zone). Same routes and the same count of expanded cells, 19 to 32% less time for a long dinosaur route on the Huge island. The method, the argument for why nothing can change, the table and the script are in [the route queue note](../perf/route-queue/README.md). This is the "faster heap select" follow-up of item-184, taken further.
 - **The autosave's digest leaves the frame** (`src/saves/save.zig` `encodeOpen` and `seal`, `src/game/simulation/simulation.zig` `checkpointOpen`, `src/ui/management/filing.zig`, `7d33cad`). `save.encode` ended by hashing the whole save with SHA-256 on the main thread. The frame now takes the bytes with the digest's 32 bytes left zero, and the autosave's worker fills them in before it writes. The file is byte for byte what it was. Every other save (`checkpoint`, `encode`) is unchanged, and so is the fallback when the worker cannot start.
+- **Fixed scenery is culled eight rows a step** (`src/presentation/models.zig` `Library.begin` and `spheres`, `src/presentation/rendering/bounds.zig` `Spheres`, `View.sees8`, `coverage8`, `src/presentation/sun.zig` `Light.covers8`, `shade8`, `b852a02`). Each frame walked every `Fixed` row (192 bytes) to test one sphere. The spheres are kept again eight to a block and tested with the same arithmetic in the same order in 8-wide vectors, and only rows that are drawn or cast a shadow are visited, in the same order. Same draws, same shadows.
+- **A Tracy capture without the window** (`tools/tracy/capture.sh`, [profiling](../profiling.md#checking-it-without-the-window), `8bbe3f1`): zone timings as CSV from a cloud thread. Written by a helper of this thread and used for every Tracy figure here.
 
 ## Measured
 
 Cloud container (four Xeon threads, no GPU), ReleaseFast. Nothing here ran on `mjapc` or `dellpc`.
 
-Routes: see [the note](../perf/route-queue/README.md#measured). The longest dinosaur route found on a Huge reserve went from 22.3 ms to 13.2 ms, the 95th percentile from 3.0 ms to 2.2 ms.
+Routes: see [the note](../perf/route-queue/README.md#measured). The longest dinosaur route found on a Huge reserve went from 22.3 ms to 13.2 ms, the 95th percentile from 3.0 ms to 2.2 ms. In play on a Huge reserve left to itself no such route was asked for: 3,941 searches in 135 seconds, median 3.4 µs, longest 0.12 ms.
+
+Scenery cull, Tracy zones in the Godot frontend (llvmpipe, 941 x 1030, Medium, median milliseconds a frame, loading left out, `tools/tracy/capture.sh`):
+
+| Scene | Rows | Models begin | Scene draw | Zig frame |
+| --- | ---: | ---: | ---: | ---: |
+| Huge reserve, seed 7 | 38,072 | 1.78 to 0.55 | 2.53 to 1.17 | 3.47 to 2.16 |
+| Showcase, benchmark route (Low) | 4,196 | 0.165 to 0.129 | 0.83 to 0.85 | 1.47 to 1.51 |
+
+On the Huge reserve about 2,500 rows are drawn and 760 only cast a shadow each frame: what is left of `Models begin` is their placement. The Showcase's other zones did not change beyond the 1 to 7% spread between two runs of one build.
 
 Autosave, milliseconds inside the frame (median of seven, `docs/perf/route-queue/checkpoint.zig`). `identical=true` in every row: `checkpoint` and `seal(checkpointOpen)` give the same bytes.
 
@@ -42,11 +53,12 @@ Baseline for the rest (240 warm-up and 720 timed ticks, four workers): 1,000-gue
 ## Tests
 
 - `zig test -O ReleaseSafe src/kernels/standalone.zig`: 16 of 16, with the new "the grouped queue and the front slot give entries back in order, whatever order they come in" (random pushes, keys below the one served included, checked against a linear scan).
-- `PARK_BUILD_DIR=<dir> tools/run.sh test`: 9 of 9 steps, 1,320 of 1,320 tests on the tree rebased onto `12a43ad`.
+- `PARK_BUILD_DIR=<dir> tools/run.sh test`: 9 of 9 steps, 1,322 of 1,322 tests on the final tree (two more than before the cull: "eight spheres at a time are seen and measured exactly as one at a time" and "eight casters at a time are clipped and reach the ground exactly as one at a time", which compare the 8-wide answers with the one-sphere ones bit for bit, also built with `-O ReleaseFast` and `-mcpu x86_64`).
+- Scenery cull in the game: a scratch build ran the old one-row tests beside the new ones on every row of every frame and stopped on any difference. None over about 17 million rows: the Showcase benchmark route at Low (map and foot views) and Medium (with shadows), the Huge reserve at Low and Medium.
 - `docs/perf/route-queue/run.sh <src>` on the base and the changed tree: all 15 route hashes equal, `identical=true` for the three saves.
 - Earlier builds of the same queue were also compared at weights 1, 12 and 1,000 with 2,000 pairs and on 256-cell maps: equal hashes.
 - `zig fmt --check` on the changed Zig files.
-- Not run: `tests/run_all.sh -q`, `tests/godot_host.sh` (no Godot binary in this container at the time), any GPU or laptop run.
+- Not run: `tests/run_all.sh -q`, `tests/godot_host.sh`, any GPU or laptop run. Ultra under llvmpipe drew too few frames to count as a check.
 
 ## Left
 
@@ -58,7 +70,7 @@ In order of what they would buy. "Exact" means the output is bit for bit what it
 
 ### Exact, measured, not built
 
-2. **Cull fixed scenery eight rows at a time** (`src/presentation/models.zig` `Library.begin`). Each frame walks every `Fixed` row (192 bytes) to test one sphere. With the spheres in four columns and the same arithmetic in 8-wide vectors, 37,000 rows (a forested Huge island) went from 0.90 to 0.95 ms a frame to 0.06 ms, 6,000 rows from 34 to 9 µs, with the same visible and shadow-only sets in a model of the loop. Next in this thread.
+2. **Placing the scenery that is drawn** is now most of `Models begin` on a Huge island (about 3,300 rows a frame: `Fixed.group`, `fadeTo`, `groundContact`, `placeLevel`). A row whose level and fade did not change since the last frame could keep its place in the batch.
 3. **Loading hashes the save twice** (`Capture.parse`, then the digest check): 2 × 20 MB in software on a Huge park. One pass, or a worker, is exact.
 4. **Guest routes from a distance field rooted at the destination** (`src/game/visitors/visitor_path.zig:119` is 10% of the park tick, and `route_cache.zig:22` turns the cache off above 16,383 paved cells). A breadth-first field from each destination reproduces the forward search's paths: 112,553 random paths were identical in a model. Many guests share few destinations, so the fields would be shared.
 5. **Two-phase rig sampling on the workers** (`src/presentation/models.zig`, `batch.bones`): about 3 times on four workers, same bones.
@@ -84,4 +96,4 @@ In order of what they would buy. "Exact" means the output is bit for bit what it
 
 ### For item-184
 
-Its acceptance asks for a Tracy capture of a long route on a 768-cell park. The capture tooling for a container without a display was being set up when this was written. The numbers above say a worst-case dinosaur route on Huge was more than a frame (22 ms) and is now under one (13 ms), with routes unchanged.
+Its acceptance asks for a Tracy capture of a long cross-island route on a 768-cell park with its frame cost. What exists: a `Route search` zone, a capture of a Huge reserve in play (no long route asked for, longest search 0.12 ms, longest tick 2.8 ms), and the timing program's worst case (150,326 cells: 22.3 ms before, 13.2 ms after, routes unchanged). Not done: a capture of a route that someone sends across the island (a ranger on foot, a guided animal), which needs a scripted command on a Huge park. A 13 ms search is still most of a 60 fps frame. The exact ways left to shorten it are in [the note](../perf/route-queue/README.md#tried-and-dropped). Spreading one search over several ticks would change when the route arrives, so it is a gameplay choice.
