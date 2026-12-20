@@ -95,7 +95,10 @@ fn gauge(mesh: *geo.Mesh, face: Vec, reading: f32) !void {
     try mesh.tube(dial, geo.add(pin, geo.mul(normal, 0.005)), 0.012, 0.009, 10, 0xc9b997);
 }
 
-pub fn draw(mesh: *geo.Mesh, role: Role, chassis: Mat, steering: f32, velocity: f32) !void {
+/// `cutaway`: the cab's windows are cut open for the driver's eye (the
+/// owner at the wheel), so the pillars and headliner stand in for the cut
+/// shell. Seen from outside through the glass, only the dash and wheel.
+pub fn draw(mesh: *geo.Mesh, role: Role, chassis: Mat, steering: f32, velocity: f32, cutaway: bool) !void {
     if (role != .old_truck and role != .maintenance) return;
     const w = windows(role);
     const first = mesh.vertices.items.len;
@@ -106,6 +109,22 @@ pub fn draw(mesh: *geo.Mesh, role: Role, chassis: Mat, steering: f32, velocity: 
     // Close the bottom of the opening behind the hood.
     try mesh.box(geo.local(dash, yaw, .{ 0, -0.091, -0.12 }), .{ 1.59, 0.196, 0.38 }, yaw, trim);
     try mesh.box(geo.local(dash, yaw, .{ 0, 0.005, -0.115 }), .{ 1.59, 0.024, 0.41 }, yaw, rubber);
+    if (cutaway) try frame(mesh, w, dash, trim, rubber);
+    try speedometer(mesh, dash, role, velocity);
+    const hub = geo.local(dash, yaw, .{ 0.34, -0.048, -0.34 });
+    try mesh.tube(hub, geo.local(hub, yaw, .{ 0, -0.035, 0.09 }), 0.055, 0.044, 14, rubber);
+    var last: Vec = undefined;
+    for (0..25) |i| {
+        const at = wheelPoint(hub, i, steering);
+        if (i > 0) try mesh.tube(last, at, 0.016, 0.016, 7, rubber);
+        if (i % 8 == 0 and i < 24) try mesh.tube(hub, at, 0.024, 0.013, 6, trim);
+        last = at;
+    }
+    place(mesh, first, chassis);
+}
+
+fn frame(mesh: *geo.Mesh, w: [4]f32, dash: Vec, trim: u32, rubber: u32) !void {
+    const yaw = 0;
     for ([_]f32{ -0.728, 0.728 }) |side| {
         const height = w[1] - w[0];
         try mesh.tube(geo.local(dash, yaw, .{ side, 0, 0 }), geo.local(dash, yaw, .{ side, height, -height * 0.38 }), 0.052, 0.045, 8, trim);
@@ -121,17 +140,6 @@ pub fn draw(mesh: *geo.Mesh, role: Role, chassis: Mat, steering: f32, velocity: 
         try mesh.box(.{ sign * 0.764, w[1] - 0.014, middle }, .{ 0.060, 0.056, span }, 0, rubber);
         try mesh.box(.{ sign * 0.789, w[0] + 0.01, middle }, .{ 0.061, 0.055, span }, 0, trim);
     }
-    try speedometer(mesh, dash, role, velocity);
-    const hub = geo.local(dash, yaw, .{ 0.34, -0.048, -0.34 });
-    try mesh.tube(hub, geo.local(hub, yaw, .{ 0, -0.035, 0.09 }), 0.055, 0.044, 14, rubber);
-    var last: Vec = undefined;
-    for (0..25) |i| {
-        const at = wheelPoint(hub, i, steering);
-        if (i > 0) try mesh.tube(last, at, 0.016, 0.016, 7, rubber);
-        if (i % 8 == 0 and i < 24) try mesh.tube(hub, at, 0.024, 0.013, 6, trim);
-        last = at;
-    }
-    place(mesh, first, chassis);
 }
 
 fn place(mesh: *geo.Mesh, first: usize, chassis: Mat) void {
@@ -333,12 +341,27 @@ test "cockpit truck headliners span the cab without covering the road" {
     defer mesh.deinit();
     for ([_]Role{ .maintenance, .old_truck }) |role| {
         mesh.clear();
-        try draw(&mesh, role, (Tilt{}).matrix(@splat(0), 0), 0, 0);
+        try draw(&mesh, role, (Tilt{}).matrix(@splat(0), 0), 0, 0, true);
         const driver = eye(role, false);
         try std.testing.expect(!hitsCab(&mesh, driver, .{ 0, -0.1, 1 }));
         for ([_]f32{ -0.6, 0, 0.6 }) |x| {
             const origin: Vec = .{ x, driver[1], driver[2] };
             try std.testing.expect(hitsCab(&mesh, origin, .{ 0, 1, 0 }));
         }
+    }
+}
+
+test "cockpit seen through a truck's glass leaves out the stand-in pillars and headliner" {
+    var mesh = geo.Mesh.init(std.testing.allocator);
+    defer mesh.deinit();
+    for ([_]Role{ .maintenance, .old_truck }) |role| {
+        mesh.clear();
+        try draw(&mesh, role, (Tilt{}).matrix(@splat(0), 0), 0, 0, false);
+        const outside = mesh.vertices.items.len;
+        const driver = eye(role, false);
+        try std.testing.expect(!hitsCab(&mesh, driver, .{ 0, 1, 0 }));
+        mesh.clear();
+        try draw(&mesh, role, (Tilt{}).matrix(@splat(0), 0), 0, 0, true);
+        try std.testing.expect(outside > 0 and outside < mesh.vertices.items.len);
     }
 }

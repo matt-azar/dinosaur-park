@@ -31,6 +31,9 @@ const glb = @import("../core/assets/glb.zig");
 const Allocator = std.mem.Allocator;
 const Text = []const u8;
 const Vec = data.Vec;
+const Role = Entities.Role;
+/// Meters from the camera within which a utility truck's cab is furnished.
+const cab_reach: f32 = 40;
 const Mat = data.Mat4;
 const g = park.guests;
 const dinosaur_dir = "assets/models/";
@@ -1471,6 +1474,14 @@ pub const Library = struct {
             .spare = .{ @intFromFloat(row.number), @bitCast(swim) },
         }, sphere, false);
         return true;
+    }
+
+    /// The utility trucks have glass windows (tools/environment/glass_cut.py,
+    /// Matt, 2026-12-20). Near the camera the driver's cab is furnished
+    /// behind them as it is for the owner at the wheel.
+    pub fn furnishedCab(self: *const Library, role: Role, base: Vec) bool {
+        if (role != .maintenance and role != .old_truck) return false;
+        return self.view.distance2(base) < cab_reach * cab_reach;
     }
 
     pub fn vehicle(self: *Library, e: *const Entities.Entity, base: Vec, yaw: f32) !bool {
