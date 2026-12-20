@@ -46,6 +46,13 @@ pub const Settings = struct {
     death_compensation: u32,
     shot_hp: f64,
 
+    /// The player's name for an island of `cells` per side (Matt,
+    /// 2026-12-20: 768 cells is Huge and the older sizes each moved down
+    /// a name). Saves keep cells, never names.
+    pub fn islandName(cells: u32) []const u8 {
+        return if (cells <= 128) "Tiny" else if (cells <= 192) "Small" else if (cells <= 256) "Medium" else if (cells <= 384) "Large" else "Huge";
+    }
+
     pub fn supportsSize(self: *const Settings, n: u32) bool {
         for (self.map_sizes) |size| if (size == n) return true;
         return false;

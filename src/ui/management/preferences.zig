@@ -193,7 +193,7 @@ pub const Preferences = struct {
             return error.InvalidQuality;
         if (self.render_scale >= render_eighths.len or self.msaa > 2) return error.InvalidQuality;
         switch (self.island_size) {
-            128, 192, 256, 384 => {},
+            128, 192, 256, 384, 768 => {},
             else => return error.InvalidIslandSize,
         }
         if (!(self.scale >= 0.5 and self.scale <= 2.0)) return error.InvalidScale;

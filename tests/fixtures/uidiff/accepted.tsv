@@ -122,3 +122,7 @@ title.credits	text:"A good place to start if you're trying t"	pos	engine-changes
 title.credits	text:"Showcase park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
 title.credits	text:"game for the first time."	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
 title.credits	text:"Load park"	pos	engine-changes.md 2026-12-20 Showcase park under Load park (Matt)
+title.exercises	text:"Small island, $# to start"	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
+title.exercises	text:"Small island, $# to start"#2	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
+title.missions	text:"Medium island   Best time: none yet"	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
+title.missions	text:"Medium island   Best time: none yet"#2	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)

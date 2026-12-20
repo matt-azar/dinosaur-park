@@ -6,6 +6,7 @@ const hud = @import("../hud/hud.zig");
 const terrain = @import("../../world/generation/terrain.zig");
 const edition = @import("../../web/edition.zig");
 const Catalog = @import("../../integration/catalog.zig").Catalog;
+const Settings = @import("../../integration/settings.zig").Settings;
 const Mode = @import("../../world/island.zig").Mode;
 const modes = [_]Mode{ .park, .reserve, .sandbox };
 const Allocator = std.mem.Allocator;
@@ -19,7 +20,7 @@ pub const height = 212;
 pub const Action = union(enum) { back, start, edit, previous, next, random, dismiss, sizes, modes, preview, size: u32, mode: Mode };
 
 const Profile = struct {
-    sizes: [4]u16,
+    sizes: [5]u16,
     cell: f64,
     water: f64,
 
@@ -28,18 +29,17 @@ const Profile = struct {
     }
 
     fn sizeName(self: *const Profile, buf: []u8, i: usize) ![]const u8 {
-        const labels = [_][]const u8{ "Small", "Medium", "Large", "Huge" };
         const meters = @as(f64, @floatFromInt(self.sizes[i])) * self.cell;
         const suffix = if (edition.playable(self.sizes[i])) "" else " - " ++ edition.label;
-        return print(buf, "{s} ({d:.0} m){s}", .{ labels[i], meters, suffix });
+        return print(buf, "{s} ({d:.0} m){s}", .{ Settings.islandName(self.sizes[i]), meters, suffix });
     }
 
     fn load(a: Allocator) !Profile {
         var game = try Catalog.defaults(a);
         defer game.deinit();
         const settings = game.data().settings;
-        if (settings.map_sizes.len != 4) return error.InvalidMapSettings;
-        return .{ .sizes = settings.map_sizes[0..4].*, .cell = settings.cell, .water = settings.water_level };
+        if (settings.map_sizes.len != 5) return error.InvalidMapSettings;
+        return .{ .sizes = settings.map_sizes[0..5].*, .cell = settings.cell, .water = settings.water_level };
     }
 };
 
@@ -359,8 +359,10 @@ pub const Picker = struct {
         _ = c.area(0, 0, c.width, c.height, .{ .island = .dismiss });
         const sy = top + @as(f32, if (self.menu == .sizes) 30 else 66);
         const sw: f32 = if (edition.browser and self.menu == .sizes) 275 else 215;
-        try c.box(left, sy, sw, 122, 4, teal);
-        try c.box(left + 1, sy + 1, sw - 2, 120, 3, paper);
+        // Five sizes, or three modes and the staffed park.
+        const lines: f32 = if (self.menu == .sizes) f(p.sizes.len) else 4;
+        try c.box(left, sy, sw, lines * 30 + 2, 4, teal);
+        try c.box(left + 1, sy + 1, sw - 2, lines * 30, 3, paper);
         if (self.menu == .sizes) {
             for (p.sizes, 0..) |n, i| {
                 const label = try p.sizeName(&buf, i);

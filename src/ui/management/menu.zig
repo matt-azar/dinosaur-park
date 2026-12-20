@@ -207,12 +207,7 @@ fn game(o: *Options) !void {
     }
     if (!web) try o.button("Quit to desktop", .quit);
     if (ui.seed) |seed| {
-        const size: Text = switch (ui.map.cells) {
-            128 => "Small",
-            192 => "Medium",
-            256 => "Large",
-            else => "Huge",
-        };
+        const size: Text = @import("../../integration/settings.zig").Settings.islandName(ui.map.cells);
         try o.heading(try print(&buf, "Island seed {d} ({s})", .{ seed, size }));
     }
 }

@@ -730,6 +730,10 @@ pub const Scene = struct {
         // The cells changed since the last build: tiles and meadow patches
         // away from them keep their vertices, and Godot their chunks.
         if (land.terrain_cache) |tiles| try tiles.compare(m, self.world.input.seed);
+        // Godot sorts its own chunks: cached tiles and meadow patches are
+        // handed over where they are, not copied into one buffer.
+        const segmented = comptime @hasDecl(@TypeOf(self.renderer.*), "uploadSegments");
+        if (land.terrain_cache) |tiles| tiles.segmented = segmented and kept != null;
         clock.lap(0);
         if (self.ui.at_title) try title.loading(self, 0.92, "Laying the turf");
         var lakes = if (kept) |c| c.borrow(1) else Mesh.init(self.mesh.allocator);
@@ -754,9 +758,12 @@ pub const Scene = struct {
         const cover_start: u32 = @intCast(land.vertices.items.len);
         const meadow = @import("presentation/meadow.zig");
         if (land.terrain_cache) |tiles| {
+            tiles.meadow().segmented = tiles.segmented;
             try meadow.buildCached(tiles.meadow(), tiles, &land, m, self.world.input.seed);
             var ground: usize = 0;
-            for (tiles.tiles) |tile| ground += tile.land.vertices.len;
+            if (!tiles.segmented) for (tiles.tiles) |tile| {
+                ground += tile.land.vertices.len;
+            };
             const after = @min(cover_start, tiles.land_start + ground);
             try tiles.compareRest(&.{ land.vertices.items[0..@min(tiles.land_start, cover_start)], land.vertices.items[after..cover_start] });
         } else try meadow.build(&land, m, self.world.input.seed);
@@ -767,8 +774,10 @@ pub const Scene = struct {
             self.renderer.touched = tiles.touched;
             self.renderer.build = tiles.builds;
             self.renderer.map_moved = tiles.mapMoved();
+            if (comptime @hasField(@TypeOf(self.renderer.*), "map_cells")) self.renderer.map_cells = tiles.mapCells();
         };
-        try self.renderer.uploadStatic(land.vertices.items, cover_start, water_start);
+        const handed = if (comptime segmented) try self.uploadSegments(&land, cover_start, water_start) else false;
+        if (!handed) try self.renderer.uploadStatic(land.vertices.items, cover_start, water_start);
         clock.lap(3);
         self.ui.seed = if (self.world.catalog != null) self.world.input.seed else null;
         try self.renderer.uploadMap(m);
@@ -784,6 +793,17 @@ pub const Scene = struct {
         if (report_rebuilds) std.debug.print("REBUILD ms={d:.1} stages_ms=(models {d:.1} land {d:.1} cover {d:.1} upload {d:.1} map {d:.1})\n", .{
             @as(f64, @floatFromInt(sdl.SDL_GetTicksNS() -| load_start)) / std.time.ns_per_ms, clock.ms[0], clock.ms[1], clock.ms[2], clock.ms[3], clock.ms[4],
         });
+    }
+
+    /// The static buffers hold only what no cache keeps (scenery without a
+    /// model, fences, the open sea); the renderer takes the cached tiles
+    /// and meadow patches where they are. False when the build was not
+    /// segmented.
+    fn uploadSegments(self: *Scene, land: *const Mesh, cover_start: u32, water_start: u32) !bool {
+        const tiles = land.terrain_cache orelse return false;
+        if (!tiles.segmented) return false;
+        try self.renderer.uploadSegments(land.vertices.items, cover_start, water_start, try tiles.segments());
+        return true;
     }
 
     fn brushSelection(self: *Scene) Selection {

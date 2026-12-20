@@ -5,6 +5,17 @@ const Vertex = @import("types.zig").Vertex;
 const View = @import("bounds.zig").View;
 const Vec = [3]f32;
 
+/// A run of the static scene that stays in a cache between builds (a
+/// ground tile's land or water, a meadow patch) and is handed to a
+/// renderer that sorts its own chunks (Godot, `uploadSegments`) instead of
+/// being copied into one buffer. Same `id`, same vertices.
+pub const Segment = struct {
+    vertices: []const Vertex,
+    /// 0 ground, 1 cover, 2 water.
+    layer: u8,
+    id: u64,
+};
+
 pub const Box = struct {
     lo: Vec,
     hi: Vec,

@@ -42,7 +42,14 @@ fn color(m: *const MapType, x: i64, z: i64, fences: bool) u32 {
 
 pub fn paint(m: *const MapType, pixels: []u8) void {
     const n: usize = @intCast(m.n);
-    for (0..n) |z| for (0..n) |x| {
+    paintRect(m, pixels, 0, 0, n, n);
+}
+
+/// Repaint cells x0 <= x < x1, z0 <= z < z1 only: each reads its own cell
+/// and corners, so an edit repaints just the cells it changed.
+pub fn paintRect(m: *const MapType, pixels: []u8, x0: usize, z0: usize, x1: usize, z1: usize) void {
+    const n: usize = @intCast(m.n);
+    for (z0..z1) |z| for (x0..x1) |x| {
         const rgb = color(m, @intCast(x), @intCast(z), true);
         const j = (n * n - 1 - z * n - x) * 4;
         pixels[j..][0..4].* = rgba(rgb);

@@ -34,13 +34,25 @@ const groups = [_]Group{
     .{ .kind = .spinosaurus, .count = 2 },
     .{ .kind = .deinosuchus, .count = 3 },
 };
+/// Islands up to 384 cells get the founder groups once. Bigger ones get
+/// them once per 384 x 384 cells of map (Matt, 2026-12-20: the 768-cell
+/// Huge island would otherwise have a quarter of the density), each round
+/// at new spots.
+const round_cells = 384 * 384;
+const max_rounds = 8;
+
+fn rounds(n: i32) usize {
+    const cells: usize = @intCast(n * n);
+    return @min(max_rounds, @max(1, cells / round_cells));
+}
+
 const Land = struct {
     region: i32,
     n: i32,
     fields: []const i32,
     shore: []const i32,
     avoid: []const i32,
-    taken: [groups.len + 4]i32 = undefined,
+    taken: [(groups.len + 4) * max_rounds]i32 = undefined,
     count: usize = 0,
     rng: park.rng.Rng,
 
@@ -126,6 +138,13 @@ fn release(s: *Simulation, opts: Stocking, limit: u16) !u32 {
         .avoid = opts.avoid,
         .rng = park.rng.at(park.world.get().seed, p.registry.count(.dinosaur) + p.herd.stock.counter, s.time.tick, 0x73656564),
     };
+    var added: u32 = 0;
+    for (0..rounds(land.n)) |_| added += try releaseRound(p, data, &land, opts, @as(u32, @intCast(budget)) - added);
+    return added;
+}
+
+fn releaseRound(p: anytype, data: anytype, land: *Land, opts: Stocking, budget: u32) !u32 {
+    const m = &park.world.get().map;
     var added: u32 = 0;
     for (groups) |group| {
         const def = data.speciesById(@tagName(group.kind)) orelse continue;

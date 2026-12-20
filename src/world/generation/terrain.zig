@@ -353,10 +353,11 @@ test "new islands keep their own ground at the landing, playable slopes, freshwa
         try survey(n, 1234, 0);
         try survey(n, std.math.maxInt(u64), -2);
     }
+    try survey(768, 7, 0);
 }
 
 test "a leveled layout keeps a level landing" {
-    for ([_]usize{ 128, 192, 256, 384 }) |n| {
+    for ([_]usize{ 128, 192, 256, 384, 768 }) |n| {
         try surveyLayout(n, 3, 0, .leveled);
         try surveyLayout(n, 987, 0, .leveled);
         try surveyLayout(n, 12345, 0, .leveled);

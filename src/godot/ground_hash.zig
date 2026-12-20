@@ -12,10 +12,11 @@
 const std = @import("std");
 
 /// The lattice covers integer points origin .. origin + side - 1 on both
-/// axes. The ground's noise frequencies keep a 384-cell (768 m) map well
-/// inside it; the shader falls back to the hashes outside.
-pub const origin: i32 = -256;
-pub const side: u32 = 1024;
+/// axes. The ground's noise frequencies keep a 768-cell (1536 m) map
+/// inside it (about -400 to 970 at its corners); the shader falls back to
+/// the hashes outside. 1536 x 1536 half floats are 4.7 MB.
+pub const origin: i32 = -512;
+pub const side: u32 = 1536;
 
 fn fract(x: f32) f32 {
     return x - @floor(x);

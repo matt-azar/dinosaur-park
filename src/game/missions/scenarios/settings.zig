@@ -112,7 +112,7 @@ pub const Extras = struct {
 
     pub fn validate(self: *const Extras, id: Id) !void {
         if (self.cells) |n| switch (n) {
-            128, 192, 256, 384 => {},
+            128, 192, 256, 384, 768 => {},
             else => return error.UnsupportedIslandSize,
         };
         if (self.options) |*cfg| try cfg.validate(id, self.cells orelse id.definition().size);

@@ -140,7 +140,7 @@ fn advance(now: f64) !void {
         };
         // Protect the launch boundary too, including edited islands.
         if (!edition.playable(cells)) {
-            scene.ui.message("Large and Huge parks need the desktop version.");
+            scene.ui.message("Medium, Large and Huge parks need the desktop version.");
             scene.lobby.pending = null;
             return;
         }

@@ -16,7 +16,13 @@ const limit = ground.CHUNK * ground.CHUNK * 6;
 /// of a meter, including negative heights so filtering keeps the shore.
 pub fn shoreHeights(m: *const Map, pixels: []u8) void {
     const n: usize = @intCast(m.n);
-    for (0..n) |z| for (0..n) |x| {
+    shoreRect(m, pixels, 0, 0, n, n);
+}
+
+/// `shoreHeights` for cells x0 <= x < x1, z0 <= z < z1 only.
+pub fn shoreRect(m: *const Map, pixels: []u8, x0: usize, z0: usize, x1: usize, z1: usize) void {
+    const n: usize = @intCast(m.n);
+    for (z0..z1) |z| for (x0..x1) |x| {
         const i = z * n + x;
         const extra: f64 = if (m.flags[i] & cells.BUILT != 0) 4 else switch (m.tree[i]) {
             cells.TREE => cells.SIGHT_TREE_TOP,
@@ -102,6 +108,26 @@ pub const Cache = struct {
     /// The static scene's vertex buffers, kept between builds so a rebuild
     /// neither maps fresh memory nor grows a buffer (`borrow`, `keep`).
     spare: [2]std.ArrayList(Vertex) = .{ .empty, .empty },
+    /// Set by a build for a renderer that takes `segments`: cached tiles and
+    /// meadow patches stay in the cache instead of being copied into the
+    /// static buffers (on a 768-cell island that copy alone was 35 ms).
+    segmented: bool = false,
+    runs: std.ArrayList(chunks.Segment) = .empty,
+
+    /// The cached runs of a segmented build, in a fixed order: tile land,
+    /// meadow patches, tile water.
+    pub fn segments(self: *Cache) ![]const chunks.Segment {
+        const a = self.allocator;
+        const out = &self.runs;
+        out.clearRetainingCapacity();
+        for (self.tiles, 0..) |tile, i| if (tile.land.vertices.len != 0)
+            try out.append(a, .{ .vertices = tile.land.vertices, .layer = 0, .id = segmentId(0, i, tile.key.?) });
+        if (self.cover) |*c| for (c.patches, c.keys, 0..) |p, key, i| if (p.len != 0)
+            try out.append(a, .{ .vertices = p, .layer = 1, .id = segmentId(1, i, key.?) });
+        for (self.tiles, 0..) |tile, i| if (tile.water.vertices.len != 0)
+            try out.append(a, .{ .vertices = tile.water.vertices, .layer = 2, .id = segmentId(2, i, tile.key.?) });
+        return out.items;
+    }
 
     pub fn meadow(self: *Cache) *@import("meadow.zig").Cache {
         if (self.cover == null) self.cover = .{ .allocator = self.allocator };
@@ -125,6 +151,7 @@ pub const Cache = struct {
 
     pub fn deinit(self: *Cache) void {
         for (&self.spare) |*list| list.deinit(self.allocator);
+        self.runs.deinit(self.allocator);
         if (self.cover) |*c| c.deinit();
         self.last.deinit(self.allocator);
         self.allocator.free(self.rest);
@@ -137,7 +164,9 @@ pub const Cache = struct {
     fn prepare(self: *Cache, n: usize, start: usize) !void {
         self.pending = false;
         if (self.tint.len != (n + 1) * (n + 1)) {
+            const segmented = self.segmented;
             self.deinit();
+            self.segmented = segmented;
             const side = (n + tile_size - 1) / tile_size;
             self.tiles = try self.allocator.alloc(Tile, side * side);
             @memset(self.tiles, .{});
@@ -160,6 +189,13 @@ pub const Cache = struct {
     pub fn mapMoved(self: *const Cache) bool {
         const c = self.changed orelse return true;
         return self.last.fences_moved or c.x0 < c.x1;
+    }
+
+    /// The cells the minimap and shore must repaint, or null for all of
+    /// them (a new map, or fences moved: those are not in `changed`).
+    pub fn mapCells(self: *const Cache) ?Cells {
+        const c = self.changed orelse return null;
+        return if (self.last.fences_moved) null else c;
     }
 
     pub fn finish(self: *Cache) void {
@@ -240,6 +276,15 @@ pub const Cache = struct {
 };
 
 pub const Cells = struct { x0: usize, z0: usize, x1: usize, z1: usize };
+
+/// A cached run's identity: its kind, its place and the key of everything
+/// it was built from, so the same id always means the same vertices.
+pub fn segmentId(kind: u64, index: usize, key: u64) u64 {
+    var h = std.hash.Wyhash.init(kind);
+    h.update(std.mem.asBytes(&index));
+    h.update(std.mem.asBytes(&key));
+    return h.final();
+}
 
 const empty_box = chunks.Box{ .lo = @splat(std.math.inf(f32)), .hi = @splat(-std.math.inf(f32)) };
 
@@ -903,8 +948,10 @@ fn cachedTile(cache: *Cache, tile: *Tile, mesh: *Mesh, lakes: *Mesh, m: *const M
     const far = tile.key != null and !cache.near(@intCast(x0), @intCast(z0), tile_size, 9);
     const key = if (far) tile.key.? else tileKey(m, @intCast(x0), @intCast(z0));
     if (tile.key == key) {
-        try mesh.vertices.appendSlice(mesh.allocator, tile.land.vertices);
-        try lakes.vertices.appendSlice(lakes.allocator, tile.water.vertices);
+        if (!cache.segmented) {
+            try mesh.vertices.appendSlice(mesh.allocator, tile.land.vertices);
+            try lakes.vertices.appendSlice(lakes.allocator, tile.water.vertices);
+        }
         return tile.counts;
     }
     const start = mesh.vertices.items.len;
@@ -916,6 +963,10 @@ fn cachedTile(cache: *Cache, tile: *Tile, mesh: *Mesh, lakes: *Mesh, m: *const M
     for ([_]Layer{ tile.land, tile.water, land, water }) |layer| if (layer.vertices.len != 0) cache.touch(layer.box);
     tile.deinit(cache.allocator);
     tile.* = .{ .key = key, .land = land, .water = water, .counts = counts };
+    if (cache.segmented) {
+        mesh.vertices.shrinkRetainingCapacity(start);
+        lakes.vertices.shrinkRetainingCapacity(wet);
+    }
     return counts;
 }
 

@@ -16,6 +16,7 @@ const gpu = @import("../presentation/rendering/model_gpu.zig");
 const policy = @import("policy.zig");
 const Patch = device_api.Patch;
 const Box = @import("../presentation/rendering/terrain_chunks.zig").Box;
+const Segment = @import("../presentation/rendering/terrain_chunks.zig").Segment;
 const Camera = device_api.Camera;
 const Vertex = device_api.Vertex;
 const types = @import("../core/assets/model_data.zig");
@@ -97,6 +98,9 @@ pub const Record = struct {
     texture_sizes: std.ArrayList([2]u32) = .empty,
     new_textures: std.ArrayList(u32) = .empty,
     terrain_chunks: std.ArrayList(TerrainChunk) = .empty,
+    /// Cached runs of the static scene by id (`buildTerrainChunks`).
+    segments: std.AutoHashMapUnmanaged(u64, SegmentInfo) = .empty,
+    segment_seen: u32 = 0,
     terrain_serial: u32 = 0,
     terrain_rev: u32 = 0,
     shore: ?Image = null,
@@ -227,6 +231,7 @@ pub fn releaseForShutdown() void {
     frame.new_textures.deinit(alloc);
     frame.clearTerrainChunks();
     frame.terrain_chunks.deinit(alloc);
+    frame.segments.deinit(alloc);
     if (frame.shore) |old| alloc.free(old.pixels);
     if (frame.land_paint) |old| alloc.free(old.pixels);
     if (frame.atlas_pixels.len > 0) alloc.free(frame.atlas_pixels);
@@ -686,20 +691,84 @@ fn chunkKeyOrder(a: ChunkKey, b: ChunkKey) std.math.Order {
     return .eq;
 }
 
+/// The chunk of one triangle from `layer`. Open sea in the ground layer
+/// goes to water, and it and any triangle wider than UNBOUNDED_SPAN to the
+/// layer's unbounded chunk.
+fn triangleKey(layer: u8, t: *const [3]Vertex) ChunkKey {
+    const v0 = t[0];
+    const v1 = t[1];
+    const v2 = t[2];
+    const is_open_sea = layer == 0 and @abs(v0.color[3] - (-3.0)) < 0.1;
+    const into: u8 = if (is_open_sea) 2 else layer;
+    const min_x = @min(v0.pos[0], @min(v1.pos[0], v2.pos[0]));
+    const max_x = @max(v0.pos[0], @max(v1.pos[0], v2.pos[0]));
+    const min_z = @min(v0.pos[2], @min(v1.pos[2], v2.pos[2]));
+    const max_z = @max(v0.pos[2], @max(v1.pos[2], v2.pos[2]));
+    const span = @max(max_x - min_x, max_z - min_z);
+    if (is_open_sea or span > policy.UNBOUNDED_SPAN) return .{ .layer = into, .unbounded = 1, .cx = 0, .cz = 0 };
+    const mid_x = (v0.pos[0] + v1.pos[0] + v2.pos[0]) / 3.0;
+    const mid_z = (v0.pos[2] + v1.pos[2] + v2.pos[2]) / 3.0;
+    return .{
+        .layer = into,
+        .unbounded = 0,
+        .cx = @intFromFloat(@floor(mid_x / policy.CHUNK_SIZE)),
+        .cz = @intFromFloat(@floor(mid_z / policy.CHUNK_SIZE)),
+    };
+}
+
+/// What is known of a cached run (`Segment`) by its id: the one chunk all
+/// its triangles fall in, if they do, and its bounds for the cover counts.
+const SegmentInfo = struct {
+    key: ChunkKey,
+    whole: bool,
+    sphere: @import("../presentation/rendering/bounds.zig").Sphere,
+    seen: u32,
+
+    fn of(layer: u8, verts: []const Vertex) SegmentInfo {
+        const key = triangleKey(layer, verts[0..3]);
+        var whole = true;
+        var i: usize = 3;
+        while (i + 2 < verts.len) : (i += 3) {
+            if (!std.meta.eql(triangleKey(layer, verts[i..][0..3]), key)) {
+                whole = false;
+                break;
+            }
+        }
+        const box = Box.scan(verts);
+        const geo = @import("../presentation/rendering/mesh.zig");
+        const half = geo.mul(geo.sub(box.hi, box.lo), 0.5);
+        return .{ .key = key, .whole = whole, .seen = 0, .sphere = .{ .center = geo.add(box.lo, half), .radius = @sqrt(geo.dot(half, half)) + 0.2 } };
+    }
+};
+
 /// Sorts the static scene's triangles into 64 m chunks by layer. A chunk
 /// whose vertices are byte for byte the ones it had keeps its `rev`, so a
 /// terrain edit costs the host only the few chunks it changed. `touched`
 /// (terrain.Cache) bounds every triangle added or removed since the last
 /// build: a bounded chunk outside it with as many triangles as before is
-/// the same chunk and is not compared. Null compares every chunk.
-fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32, touched: ?Box) !void {
+/// the same chunk and is neither compared nor read. Null compares every
+/// chunk.
+///
+/// `verts` is the static buffer (ground, cover from `cover_start`, water
+/// from `water_start`), sorted triangle by triangle. `segs` are cached runs
+/// (ground tiles, meadow patches) handed over where they are: a run whose
+/// triangles all fall in one chunk, known by its id from the last builds,
+/// is placed whole without reading it, so an edit on a 768-cell island no
+/// longer walks two million triangles (item-179).
+fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32, segs: []const Segment, touched: ?Box) !void {
     const total: u32 = @intCast(verts.len);
-    const layers = [_]struct { layer: u8, start: u32, end: u32 }{
-        .{ .layer = 0, .start = 0, .end = @min(cover_start, total) },
-        .{ .layer = 1, .start = @min(cover_start, total), .end = @min(water_start, total) },
-        .{ .layer = 2, .start = @min(water_start, total), .end = total },
-    };
+    const Source = struct { verts: []const Vertex, layer: u8 };
+    const sources = try alloc.alloc(Source, 3 + segs.len);
+    defer alloc.free(sources);
+    sources[0] = .{ .verts = verts[0..@min(cover_start, total)], .layer = 0 };
+    sources[1] = .{ .verts = verts[@min(cover_start, total)..@min(water_start, total)], .layer = 1 };
+    sources[2] = .{ .verts = verts[@min(water_start, total)..total], .layer = 2 };
+    for (segs, sources[3..]) |seg, *src| src.* = .{ .verts = seg.vertices, .layer = seg.layer };
 
+    // A piece is a run of whole triangles of one source in one chunk.
+    const Piece = struct { chunk: u32, src: u32, first: u32, count: u32 };
+    var pieces: std.ArrayList(Piece) = .empty;
+    defer pieces.deinit(alloc);
     var map: std.AutoHashMapUnmanaged(ChunkKey, u32) = .empty;
     defer map.deinit(alloc);
     var lists: std.ArrayList(TerrainChunk) = .empty;
@@ -709,40 +778,27 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32,
     }
     var counts: std.ArrayList(u32) = .empty;
     defer counts.deinit(alloc);
-    // The chunk of each triangle, found once, then the chunks are sized
-    // exactly and filled in a second pass.
-    const which = try alloc.alloc(u32, total / 3);
-    defer alloc.free(which);
+    frame.segment_seen +%= 1;
+    const seen = frame.segment_seen;
 
     // Triangles come in runs from one tile, so the last chunk is a cheap
     // first guess before the hash map.
     var last_key: ?ChunkKey = null;
     var last_idx: u32 = 0;
-    for (layers) |range| {
-        var i: usize = range.start;
-        while (i + 2 < range.end) : (i += 3) {
-            const v0 = verts[i];
-            const v1 = verts[i + 1];
-            const v2 = verts[i + 2];
-            const is_open_sea = range.layer == 0 and @abs(v0.color[3] - (-3.0)) < 0.1;
-            const layer: u8 = if (is_open_sea) 2 else range.layer;
-            const min_x = @min(v0.pos[0], @min(v1.pos[0], v2.pos[0]));
-            const max_x = @max(v0.pos[0], @max(v1.pos[0], v2.pos[0]));
-            const min_z = @min(v0.pos[2], @min(v1.pos[2], v2.pos[2]));
-            const max_z = @max(v0.pos[2], @max(v1.pos[2], v2.pos[2]));
-            const span = @max(max_x - min_x, max_z - min_z);
-            const key: ChunkKey = if (is_open_sea or span > policy.UNBOUNDED_SPAN)
-                .{ .layer = layer, .unbounded = 1, .cx = 0, .cz = 0 }
-            else blk: {
-                const mid_x = (v0.pos[0] + v1.pos[0] + v2.pos[0]) / 3.0;
-                const mid_z = (v0.pos[2] + v1.pos[2] + v2.pos[2]) / 3.0;
-                break :blk .{
-                    .layer = layer,
-                    .unbounded = 0,
-                    .cx = @intFromFloat(@floor(mid_x / policy.CHUNK_SIZE)),
-                    .cz = @intFromFloat(@floor(mid_z / policy.CHUNK_SIZE)),
-                };
-            };
+    for (sources, 0..) |src, si| {
+        const whole: ?ChunkKey = if (si < 3 or src.verts.len < 3) null else blk: {
+            const id = segs[si - 3].id;
+            const got = try frame.segments.getOrPut(alloc, id);
+            if (!got.found_existing) got.value_ptr.* = SegmentInfo.of(src.layer, src.verts);
+            got.value_ptr.seen = seen;
+            break :blk if (got.value_ptr.whole) got.value_ptr.key else null;
+        };
+        var i: usize = 0;
+        while (i + 2 < src.verts.len) {
+            const key = whole orelse triangleKey(src.layer, src.verts[i..][0..3]);
+            var end = if (whole != null) src.verts.len - src.verts.len % 3 else i + 3;
+            // Extend a run of single triangles while they stay in one chunk.
+            if (whole == null) while (end + 2 < src.verts.len and std.meta.eql(triangleKey(src.layer, src.verts[end..][0..3]), key)) : (end += 3) {};
             const idx = if (last_key != null and std.meta.eql(last_key.?, key)) last_idx else blk: {
                 const got = try map.getOrPut(alloc, key);
                 if (!got.found_existing) {
@@ -754,9 +810,18 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32,
                 last_idx = got.value_ptr.*;
                 break :blk got.value_ptr.*;
             };
-            which[i / 3] = idx;
-            counts.items[idx] += 3;
+            try pieces.append(alloc, .{ .chunk = idx, .src = @intCast(si), .first = @intCast(i), .count = @intCast(end - i) });
+            counts.items[idx] += @intCast(end - i);
+            i = end;
         }
+    }
+    // Forget runs no longer in the scene.
+    if (frame.segments.count() > 2 * segs.len + 64) {
+        var stale: std.ArrayList(u64) = .empty;
+        defer stale.deinit(alloc);
+        var it = frame.segments.iterator();
+        while (it.next()) |e| if (e.value_ptr.seen != seen) try stale.append(alloc, e.key_ptr.*);
+        for (stale.items) |id| _ = frame.segments.remove(id);
     }
     // Sort the new chunks by key and line each up with the old chunk of the
     // same key and size, if there is one.
@@ -799,34 +864,49 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32,
             t.hi[2] < z0 - slack or t.lo[2] > z0 + policy.CHUNK_SIZE + slack;
         keep.* = m != none and c.unbounded == 0 and clear;
     }
-    // Second pass: compare each triangle with the old chunk's in place.
-    // Only a chunk that differs is copied, so an edit writes a few chunks,
-    // not the whole map.
-    const fill = try alloc.alloc(u32, lists.items.len);
-    defer alloc.free(fill);
-    @memset(fill, 0);
-    for (layers) |range| {
-        var i: usize = range.start;
-        while (i + 2 < range.end) : (i += 3) {
-            const c = which[i / 3];
-            if (same[c]) continue;
-            var t: [3]Vertex = verts[i..][0..3].*;
-            if (range.layer != 1) fixWinding(&t);
-            const at = fill[c];
-            fill[c] = at + 3;
-            if (match[c] != none) {
-                const before = old[match[c]].vertices.items[at..][0..3];
-                if (std.mem.eql(u8, std.mem.asBytes(before), std.mem.asBytes(&t))) continue;
-                // The first difference: copy what matched so far, then go on
-                // copying.
-                const chunk = &lists.items[c];
-                try chunk.vertices.ensureTotalCapacityPrecise(alloc, counts.items[c]);
-                chunk.vertices.appendSliceAssumeCapacity(old[match[c]].vertices.items[0..at]);
-                match[c] = none;
-            } else if (lists.items[c].vertices.capacity == 0) {
-                try lists.items[c].vertices.ensureTotalCapacityPrecise(alloc, counts.items[c]);
+    // The pieces of each chunk in scene order.
+    const begin = try alloc.alloc(u32, lists.items.len + 1);
+    defer alloc.free(begin);
+    @memset(begin, 0);
+    for (pieces.items) |pc| begin[pc.chunk + 1] += 1;
+    for (1..begin.len) |i| begin[i] += begin[i - 1];
+    const bucket = try alloc.alloc(u32, pieces.items.len);
+    defer alloc.free(bucket);
+    const fill_at = try alloc.alloc(u32, lists.items.len);
+    defer alloc.free(fill_at);
+    @memcpy(fill_at, begin[0..lists.items.len]);
+    for (pieces.items, 0..) |pc, pi| {
+        bucket[fill_at[pc.chunk]] = @intCast(pi);
+        fill_at[pc.chunk] += 1;
+    }
+    // Second pass, chunk by chunk: compare each triangle with the old
+    // chunk's in place. Only a chunk that differs is copied, so an edit
+    // writes a few chunks, not the whole map.
+    for (lists.items, 0..) |*chunk, c| {
+        if (same[c]) continue;
+        var at: u32 = 0;
+        for (bucket[begin[c]..begin[c + 1]]) |pi| {
+            const pc = pieces.items[pi];
+            const src = sources[pc.src];
+            var i: usize = pc.first;
+            while (i < pc.first + pc.count) : (i += 3) {
+                var t: [3]Vertex = src.verts[i..][0..3].*;
+                if (src.layer != 1) fixWinding(&t);
+                const here = at;
+                at += 3;
+                if (match[c] != none) {
+                    const before = old[match[c]].vertices.items[here..][0..3];
+                    if (std.mem.eql(u8, std.mem.asBytes(before), std.mem.asBytes(&t))) continue;
+                    // The first difference: copy what matched so far, then
+                    // go on copying.
+                    try chunk.vertices.ensureTotalCapacityPrecise(alloc, counts.items[c]);
+                    chunk.vertices.appendSliceAssumeCapacity(old[match[c]].vertices.items[0..here]);
+                    match[c] = none;
+                } else if (chunk.vertices.capacity == 0) {
+                    try chunk.vertices.ensureTotalCapacityPrecise(alloc, counts.items[c]);
+                }
+                chunk.vertices.appendSliceAssumeCapacity(&t);
             }
-            lists.items[c].vertices.appendSliceAssumeCapacity(&t);
         }
     }
 
@@ -894,12 +974,26 @@ pub const Renderer = struct {
     /// Set with `build`: whether `uploadMap` has anything new to paint.
     map_moved: bool = true,
     skip_map: bool = false,
+    /// Set with `map_moved`: the cells the minimap and shore must repaint,
+    /// or null for all (terrain.Cache `mapCells`). `map_rect` is it once
+    /// trusted, for the next `uploadMap`.
+    map_cells: ?@import("../presentation/terrain.zig").Cells = null,
+    map_rect: ?@import("../presentation/terrain.zig").Cells = null,
+    /// The last painted minimap (alpha 255) and shore (alpha height) of a
+    /// map whose minimap is one pixel a cell, kept to repaint only the
+    /// cells an edit changed.
+    painted: []u8 = &.{},
+    shore_painted: []u8 = &.{},
 
     pub fn deinit(self: *Renderer) void {
         if (self.patches.len > 0) std.heap.page_allocator.free(self.patches);
         self.patches = &.{};
         if (self.pasture.pixels.len > 0) std.heap.page_allocator.free(self.pasture.pixels);
         self.pasture = .{};
+        alloc.free(self.painted);
+        alloc.free(self.shore_painted);
+        self.painted = &.{};
+        self.shore_painted = &.{};
     }
 
     pub fn uploadMap(self: *Renderer, m: *const park.map.Map) !void {
@@ -912,6 +1006,9 @@ pub const Renderer = struct {
         if (m.n <= 0 or m.n > font.max_cells) return error.InvalidMapSize;
         const n: u32 = @intCast(m.n);
         const chart = @import("../ui/hud/minimap.zig");
+        const rect = self.map_rect;
+        self.map_rect = null;
+        if (chart.textureSide(n) == n) return self.repaintMap(m, rect);
         const image_data = try chart.Texture.prepare(alloc, m);
         defer alloc.free(image_data.storage);
 
@@ -933,14 +1030,93 @@ pub const Renderer = struct {
         frame.shore_serial +%= 1;
         self.pasture.invalidate();
     }
+    /// `uploadMap` for a map drawn one pixel a cell (the big islands): only
+    /// the cells in `rect` are painted again when the last paint is of the
+    /// same map, the rest is kept.
+    fn repaintMap(self: *Renderer, m: *const park.map.Map, rect: ?@import("../presentation/terrain.zig").Cells) !void {
+        const n: usize = @intCast(m.n);
+        const chart = @import("../ui/hud/minimap.zig");
+        const land = @import("../presentation/terrain.zig");
+        const len = n * n * 4;
+        const box = if (self.painted.len == len) rect else null;
+        if (self.painted.len != len) {
+            alloc.free(self.painted);
+            alloc.free(self.shore_painted);
+            self.painted = &.{};
+            self.shore_painted = &.{};
+            self.painted = try alloc.alloc(u8, len);
+            self.shore_painted = try alloc.alloc(u8, len);
+        }
+        errdefer {
+            alloc.free(self.painted);
+            alloc.free(self.shore_painted);
+            self.painted = &.{};
+            self.shore_painted = &.{};
+        }
+        if (box) |c| {
+            const x1 = @min(n, c.x1);
+            const z1 = @min(n, c.z1);
+            if (c.x0 < x1 and c.z0 < z1) {
+                chart.paintRect(m, self.painted, c.x0, c.z0, x1, z1);
+                // The shore keeps the minimap's colors with the height as alpha.
+                for (c.z0..z1) |z| {
+                    const first = (n * n - z * n - x1) * 4;
+                    const last = (n * n - z * n - c.x0) * 4;
+                    @memcpy(self.shore_painted[first..last], self.painted[first..last]);
+                }
+                land.shoreRect(m, self.shore_painted, c.x0, c.z0, x1, z1);
+            }
+        } else {
+            chart.paint(m, self.painted);
+            @memcpy(self.shore_painted, self.painted);
+            land.shoreHeights(m, self.shore_painted);
+        }
+        if (verify_chunks and box != null) {
+            // Test only (`--edit_bench --verify_chunks`): the cells kept must
+            // be the ones a full paint gives.
+            const full = try alloc.alloc(u8, 2 * len);
+            defer alloc.free(full);
+            chart.paint(m, full[0..len]);
+            @memcpy(full[len..], full[0..len]);
+            land.shoreHeights(m, full[len..]);
+            const same = std.mem.eql(u8, full[0..len], self.painted) and std.mem.eql(u8, full[len..], self.shore_painted);
+            std.debug.print("MAP_VERIFY {s}\n", .{if (same) "PASS" else "FAIL"});
+        }
+        const detail_copy = try alloc.dupe(u8, self.painted);
+        errdefer alloc.free(detail_copy);
+        const shore_copy = try alloc.dupe(u8, self.shore_painted);
+        if (frame.minimap) |old| alloc.free(old.pixels);
+        frame.minimap = .{ .width = @intCast(n), .height = @intCast(n), .pixels = detail_copy };
+        frame.minimap_y = @import("../ui/font.zig").map_y;
+        frame.minimap_serial +%= 1;
+        if (frame.shore) |old| alloc.free(old.pixels);
+        frame.shore = .{ .width = @intCast(n), .height = @intCast(n), .pixels = shore_copy };
+        frame.shore_serial +%= 1;
+        self.pasture.invalidate();
+    }
+
     pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, cover_start: u32, water_start: u32) !void {
-        const total: u32 = @intCast(vertices.len);
+        return self.uploadSegments(vertices, cover_start, water_start, &.{});
+    }
+
+    /// The static scene: `vertices` as `uploadStatic`, plus cached runs
+    /// (ground tiles, meadow patches, lake water) that the build did not
+    /// copy into it. Ranges and totals count the runs as if they followed
+    /// each layer's part of `vertices`.
+    pub fn uploadSegments(self: *Renderer, vertices: []const Vertex, cover_start: u32, water_start: u32, segs: []const Segment) !void {
+        var in_layer: [3]u32 = @splat(0);
+        for (segs) |seg| in_layer[seg.layer] += @intCast(seg.vertices.len);
+        const total: u32 = @as(u32, @intCast(vertices.len)) + in_layer[0] + in_layer[1] + in_layer[2];
+        const cover_at = cover_start + in_layer[0];
+        const water_at = water_start + in_layer[0] + in_layer[1];
         // Trust `touched` only from the build right after the one these
         // chunks came from: any other upload (the title's studio, a
         // failed build) compares everything.
         const trusted = self.build != 0 and self.build == self.last_build + 1;
         const touched = if (trusted) self.touched else null;
         self.skip_map = trusted and !self.map_moved;
+        self.map_rect = if (trusted) self.map_cells else null;
+        self.map_cells = null;
         self.last_build = self.build;
         self.build = 0;
         self.touched = null;
@@ -948,31 +1124,47 @@ pub const Renderer = struct {
         errdefer {
             self.last_build = 0;
             self.skip_map = false;
+            self.map_rect = null;
         }
         // Nothing added or removed anywhere: the chunks stand as they are.
         const still = if (touched) |t| t.lo[0] > t.hi[0] and total == self.total and
-            cover_start == self.cover_start and water_start == self.water_start else false;
+            cover_at == self.cover_start and water_at == self.water_start else false;
         if (verify_chunks and touched != null) {
             // Test only (`--edit_bench`): the chunks kept unseen must be the
             // ones a full comparison gives, triangle for triangle.
-            if (!still) try buildTerrainChunks(vertices, cover_start, water_start, touched);
+            if (!still) try buildTerrainChunks(vertices, cover_start, water_start, segs, touched);
             const kept = chunkDigest();
-            try buildTerrainChunks(vertices, cover_start, water_start, null);
+            try buildTerrainChunks(vertices, cover_start, water_start, segs, null);
             std.debug.print("CHUNK_VERIFY {s}{s}\n", .{ if (kept == chunkDigest()) "PASS" else "FAIL", if (still) " unchanged" else "" });
         } else if (still) {
             return;
-        } else try buildTerrainChunks(vertices, cover_start, water_start, touched);
+        } else try buildTerrainChunks(vertices, cover_start, water_start, segs, touched);
         // Cover keeps SDL's winding. Ground and water are turned to Godot's
-        // while they are sorted into chunks.
-        const patches = try Patch.scan(vertices, cover_start, water_start);
+        // while they are sorted into chunks. Cover patches, for the counts
+        // by kind: the buffer's in runs of 192 triangles, a cached meadow
+        // patch as one.
+        const patches = if (segs.len == 0) try Patch.scan(vertices, cover_start, water_start) else blk: {
+            var cover: usize = 0;
+            for (segs) |seg| cover += @intFromBool(seg.layer == 1);
+            const list = try std.heap.page_allocator.alloc(Patch, cover);
+            var at = cover_at + (water_start - cover_start);
+            var i: usize = 0;
+            for (segs) |seg| if (seg.layer == 1) {
+                const sphere = if (frame.segments.get(seg.id)) |info| info.sphere else SegmentInfo.of(1, seg.vertices).sphere;
+                list[i] = .{ .sphere = sphere, .first = at, .count = @intCast(seg.vertices.len) };
+                at += @intCast(seg.vertices.len);
+                i += 1;
+            };
+            break :blk list;
+        };
         frame.terrain_serial +%= 1;
         std.heap.page_allocator.free(self.patches);
         self.patches = patches;
-        self.cover_start = cover_start;
-        self.water_start = water_start;
+        self.cover_start = cover_at;
+        self.water_start = water_at;
         self.total = total;
-        frame.cover_start = cover_start;
-        frame.water_start = water_start;
+        frame.cover_start = cover_at;
+        frame.water_start = water_at;
         frame.total = self.total;
     }
     fn ground(self: *Renderer, first: u32, count: u32) void {

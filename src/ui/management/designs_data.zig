@@ -47,7 +47,7 @@ pub const Section = enum {
 
     pub fn hint(self: Section, id: Id) Text {
         return switch (self) {
-            .island => if (id.mission()) "Island width in cells and terrain seed. Use 128, 192, 256 or 384." else "Island width (128, 192, 256 or 384), seed and initial guests.",
+            .island => if (id.mission()) "Island width in cells and terrain seed. Use 128, 192, 256, 384 or 768." else "Island width (128, 192, 256, 384 or 768), seed and initial guests.",
             .opening => "Prices in dollars, research IDs or \"all\", genomes from 0 to 1.",
             .layout => "X is relative to the center column. Z is the row number from 0.",
             .objectives => "Meet every win condition for the hold time. Any loss ends play.",

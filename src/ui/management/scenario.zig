@@ -388,7 +388,7 @@ fn card(c: Canvas, b: frame.Body, y: f32, def: *const levels.Definition, practic
         var buf: [160]u8 = undefined;
         var tmp: [48]u8 = undefined;
         const ticks = c.ui.awards.record(def.id);
-        const size: Text = if (def.size <= 128) "Small" else if (def.size <= 192) "Medium" else if (def.size <= 256) "Large" else "Huge";
+        const size: Text = @import("../../integration/settings.zig").Settings.islandName(def.size);
         const data = if (variant != null) try print(&buf, "{s} island   Practice", .{size}) else if (def.id.mission()) try print(&buf, "{s} island   Best time: {s}", .{ size, if (ticks == 0) "none yet" else levels.timeText(&tmp, ticks) }) else try print(&buf, "{s} island, {s} to start", .{ size, hud.dollars(tmp[0..28], def.money) });
         const bw: f32 = if (!edition.playable(def.size)) 166 else @ceil(c.bodyWidth(if (variant != null) "Practice" else "Start", em15) + 18);
         const bx = b.x + width - 8 - bw;

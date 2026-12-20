@@ -153,6 +153,9 @@ pub const Cache = struct {
     allocator: std.mem.Allocator,
     keys: []?u64 = &.{},
     patches: [][]Vertex = &.{},
+    /// Patches stay here instead of being copied into the mesh (terrain
+    /// Cache `segmented`).
+    segmented: bool = false,
 
     pub fn deinit(self: *Cache) void {
         for (self.patches) |p| self.allocator.free(p);
@@ -163,7 +166,9 @@ pub const Cache = struct {
 
     fn fit(self: *Cache, count: usize) !void {
         if (self.keys.len == count) return;
+        const segmented = self.segmented;
         self.deinit();
+        self.segmented = segmented;
         self.keys = try self.allocator.alloc(?u64, count);
         @memset(self.keys, null);
         self.patches = try self.allocator.alloc([]Vertex, count);
@@ -219,7 +224,7 @@ pub fn buildCached(cache: ?*Cache, changes: anytype, mesh: *geo.Mesh, m: *const 
         const far = c.keys[at] != null and @TypeOf(changes) != @TypeOf(null) and !changes.near(bx * 8, bz * 8, 8, 2);
         const key = if (far) c.keys[at].? else patchKey(m, seed, budget, bx, bz);
         if (c.keys[at] == key) {
-            mesh.vertices.appendSliceAssumeCapacity(c.patches[at]);
+            if (!c.segmented) mesh.vertices.appendSliceAssumeCapacity(c.patches[at]);
             continue;
         }
         const start = mesh.vertices.items.len;
@@ -233,6 +238,7 @@ pub fn buildCached(cache: ?*Cache, changes: anytype, mesh: *geo.Mesh, m: *const 
         c.allocator.free(c.patches[at]);
         c.patches[at] = copy;
         c.keys[at] = key;
+        if (c.segmented) mesh.vertices.shrinkRetainingCapacity(start);
     }
 }
 
