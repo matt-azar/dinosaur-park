@@ -13,7 +13,22 @@
   "owner": "Claude@cloud-trees",
   "paths": [
     "tools/trees/",
-    "docs/handoffs/generated-trees.md"
+    "docs/handoffs/generated-trees.md",
+    "godot/shaders/tree_crown.gdshaderinc",
+    "godot/shaders/zig_tree_impostor.gdshader",
+    "tools/landscape/forest.py",
+    "assets/environment/forest_views.png",
+    "assets/environment/forest_normals.jpg",
+    "src/godot/policy.zig",
+    "assets/standalone/environment/conifer_a.glb",
+    "assets/standalone/environment/conifer_a.png",
+    "assets/standalone/environment/conifer_a_mid.glb",
+    "assets/standalone/environment/conifer_b.glb",
+    "assets/standalone/environment/conifer_b.png",
+    "assets/standalone/environment/conifer_b_mid.glb",
+    "assets/standalone/environment/broadleaf_a.glb",
+    "assets/standalone/environment/broadleaf_a.png",
+    "assets/standalone/environment/broadleaf_a_mid.glb"
   ],
   "risk": "graphics"
 }
