@@ -3,6 +3,7 @@
 //! involved after launch. The two kinds can overlap during a switch.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const wild = @import("wild_target.zig");
 const Sim = @import("../simulation/simulation.zig").Simulation;
 const Event = @import("../simulation/events.zig").Event;
@@ -61,7 +62,7 @@ pub const Shot = struct {
         while (left > 0) {
             // Match the short swept segments in Rifle._fly even at 15 Hz.
             const dt = @min(left, 0.02);
-            left -= dt;
+            left = tm.sub(left, dt);
             const v: Vec = b.velocity;
             const delta = mul(v, dt) + mul(gravity, 0.5 * dt * dt);
             const distance = magnitude(delta);

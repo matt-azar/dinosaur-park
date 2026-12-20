@@ -3,6 +3,7 @@
 //! simulation in the herd, which can move on reload.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const Sim = @import("../simulation/simulation.zig").Simulation;
 const clock = @import("../../integration/clock.zig");
 const ai = @import("behavior.zig");
@@ -238,7 +239,7 @@ fn circle(self: *ai.Routine, t: *Traveler, dt: f64, previous: i32) !bool {
     }
     p.wild.pursuit = fire.cell;
     t.closer(d);
-    p.think -= dt;
+    p.think = tm.sub(p.think, dt);
     if (!started and p.think > 0 and (ai.state(d) == .hunt or ai.state(d) == .watch)) return true;
     const number: u32 = @intFromFloat(d.number);
     const sign: f64 = if (number % 2 == 0) 1 else -1;
@@ -285,7 +286,7 @@ fn ambush(self: *ai.Routine, t: *Traveler, dt: f64) bool {
         self.turn.stats.hunts += 1;
         return true;
     }
-    p.timer += dt;
+    p.timer = tm.add(p.timer, dt);
     if (p.timer > 3.5) {
         water.miss(self);
         return true;
@@ -371,7 +372,7 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
             ai.pause(p, d, .watch, 1.5);
         }
         if (ai.state(d) == .watch and p.timer > 0) {
-            p.timer = @max(0, p.timer - dt);
+            p.timer = tm.down(p.timer, dt);
             self.facePoint(t.x, t.z);
             t.closer(d);
             return true;
@@ -385,7 +386,7 @@ pub fn live(self: *ai.Routine, dt: f64) !bool {
         return true;
     }
     if (tracked) p.timer = elapsed;
-    p.think -= dt;
+    p.think = tm.sub(p.think, dt);
     if (ai.state(d) == .hunt and d.skip < 0 and d.target < 0 and !p.route.empty() and (p.goal == goal or p.think > 0)) {
         t.closer(d);
         return true;

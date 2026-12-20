@@ -2,6 +2,7 @@
 //! through a herd, moves its rows and regrows the grass in every season.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const an = park.animals;
 const sp = park.spatial;
 const SF = an.SF;
@@ -43,7 +44,7 @@ pub fn defend(self: *Herd, i: usize, a: *an.Stock, rec: []const f64, dt: f64) !b
         a.scare_t = 0;
     }
     if (data.opponent < 0) return false;
-    data.rest = @max(0, data.rest - dt);
+    data.rest = tm.down(data.rest, dt);
     if (k.dinoAt(data.opponent)) |foe| {
         const dist = an.hyp(a.x - foe.x, a.z - foe.z);
         const chasing = foe.state == an.DS.DS_HUNT and !foe.has(sp.CARRIED | sp.DEAD);

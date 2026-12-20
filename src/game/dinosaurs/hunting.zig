@@ -3,6 +3,7 @@
 //! Wild herds, exhibit livestock and scavengers share the same carrion.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const dinos = @import("dinos.zig");
 const Batch = dinos.DinoBatch;
 const an = park.animals;
@@ -39,7 +40,7 @@ pub fn fallen(d: *an.Dino, p: *dinos.Plan) void {
 
 pub fn spoil(p: *dinos.Plan, dt: f64, day: f64) void {
     if (p.meat_kg <= 0) return;
-    p.dead_s += dt;
+    p.dead_s = tm.add(p.dead_s, dt);
     if (p.meat_kg <= gone or p.dead_s > 0.75 * day) p.meat_kg = 0;
 }
 
@@ -135,7 +136,7 @@ pub const Target = struct {
     /// the separate 32-second chase, and making contact restarts that
     /// clock. The stalking flag and the active clock survive saves.
     pub fn pursue(self: Target, b: *Batch, d: *an.Dino, p: *dinos.Plan, dt: f64) void {
-        p.timer += dt;
+        p.timer = tm.add(p.timer, dt);
         if (!d.has(sp.STALKING)) return;
         if (p.timer >= 45) run(d) else self.rush(d, p);
         if (!d.has(sp.STALKING)) {
@@ -272,7 +273,7 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
     const stock = &batch.stock;
     const k = batch.kernel;
     const g = Ground.now();
-    stock.acc += dt;
+    stock.acc = tm.add(stock.acc, dt);
     const updating = stock.acc >= 1;
     const elapsed = stock.acc;
     if (updating) stock.acc = 0;
@@ -398,8 +399,8 @@ pub const Herd = struct {
         const sim = self.batch.ecology.species.len != 0;
         if (sim) {
             const data = &self.batch.stock.social[id];
-            data.tussle_cool = @max(0, data.tussle_cool - dt);
-            data.pastime_cool = @max(0, data.pastime_cool - dt);
+            data.tussle_cool = tm.down(data.tussle_cool, dt);
+            data.pastime_cool = tm.down(data.pastime_cool, dt);
             if (try routines.defend(self, id, a, rec, dt)) return;
         }
         if (flags & RF.RF_HUNTER != 0) {

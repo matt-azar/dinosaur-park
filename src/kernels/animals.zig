@@ -7,6 +7,7 @@ const std = @import("std");
 const gd = @import("storage.zig").host;
 const rows = @import("rows.zig");
 const rng = @import("rng.zig");
+const tm = @import("timers.zig");
 const sp = @import("spatial.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
@@ -1244,10 +1245,10 @@ pub const Animals = struct {
             if (self.s_live[i] == 0) continue;
             const a = self.stockRow(i);
             if (bits(a.flags) & (SF.SF_DEAD | SF.SF_GONE) != 0) continue;
-            a.think -= dt;
+            a.think = tm.sub(a.think, dt);
             if (a.think > 0.0) continue;
             // All the time since the last decision.
-            const t = @min(0.5 - a.think, 5.0);
+            const t = @min(tm.sub(0.5, a.think), 5.0);
             a.think = 0.5;
             self.senseOne(i, a, t);
         }
@@ -1296,7 +1297,7 @@ pub const Animals = struct {
         const region = g.regionAt(cx, cz);
         a.region = @floatFromInt(region);
         const days = el / t.Game_DAY_LENGTH;
-        a.age += days;
+        a.age = tm.addDays(a.age, el, t.Game_DAY_LENGTH);
         if (a.age >= a.life) {
             rf |= RF.RF_OLD;
             return;
@@ -1430,7 +1431,7 @@ pub const Animals = struct {
         rec[ri(.R_CENTER_Z)] = a.center_z;
 
         // A hunt close by, or a fright, and the whole herd goes.
-        a.scare_t -= el;
+        a.scare_t = tm.sub(a.scare_t, el);
         a.mud = @max(0.0, a.mud - days * 2.0);
         a.company = company;
         a.bolter_x = bolter_x;
@@ -1737,7 +1738,7 @@ pub const Animals = struct {
             if (!found) {
                 // Cornered.
                 a.speed = moveToward(a.speed, 0.0, 12.0 * dt);
-                a.stuck += dt;
+                a.stuck = tm.add(a.stuck, dt);
                 if (a.stuck > 1.5 and !flee) {
                     self.giveUp(row, a);
                     out.push(@intCast(row));
@@ -1762,7 +1763,7 @@ pub const Animals = struct {
             go = 0.0;
         }
         if (go < a.speed * 0.25) {
-            a.stuck += dt;
+            a.stuck = tm.add(a.stuck, dt);
             if (a.stuck > 2.0) {
                 if (flee) {
                     a.side = -a.side;
@@ -2246,16 +2247,16 @@ pub const Animals = struct {
             d.thirst = @min(1.0, d.thirst + d.thirst_rate * dt * slow);
         }
         const day_dt = dt / day;
-        d.age += day_dt;
-        d.beaten = @max(0.0, d.beaten - day_dt);
-        d.fight_cool = @max(0.0, d.fight_cool - dt);
+        d.age = tm.addDays(d.age, dt, day);
+        d.beaten = tm.downDays(d.beaten, dt, day);
+        d.fight_cool = tm.down(d.fight_cool, dt);
         const desperate = self.env.reserve and d.growth > 0.3 and (d.hunger > t.Dinosaur_DESPERATE or (f & sp.CARNIVORE == 0 and d.thirst > t.Dinosaur_DESPERATE));
         d.hunt_rest = @max(0.0, d.hunt_rest - dt * (if (desperate) t.Dinosaur_DESPERATE_REST else 1.0));
-        d.raid_rest = @max(0.0, d.raid_rest - dt);
-        d.prowl_t = @max(0.0, d.prowl_t - dt);
-        d.shun_t = @max(0.0, d.shun_t - dt);
-        d.struck_t += dt;
-        d.stagger = @max(0.0, d.stagger - dt);
+        d.raid_rest = tm.down(d.raid_rest, dt);
+        d.prowl_t = tm.down(d.prowl_t, dt);
+        d.shun_t = tm.down(d.shun_t, dt);
+        d.struck_t = tm.add(d.struck_t, dt);
+        d.stagger = tm.down(d.stagger, dt);
         if (d.lame > 0.0) d.lame = @max(0.0, d.lame - dt * t.Dinosaur_LAME_HEAL / day);
         var what: i32 = 0;
         if (d.growth < 1.0) {
@@ -2319,7 +2320,7 @@ pub const Animals = struct {
             const d = self.dinoRow(i);
             const f = bits(d.flags);
             if (f & sp.GONE != 0) continue;
-            d.owed += dt;
+            d.owed = tm.add(d.owed, dt);
             const turn = tick +% @as(u64, @intFromFloat(@max(0.0, d.number)));
             d.stag = 0.0;
             if (f & sp.DEAD != 0) {
@@ -2574,7 +2575,7 @@ pub const Animals = struct {
         d.fence_seen = 1.0 + @as(f64, @floatFromInt(fences.n));
         // Over a fence already (a save from before bodies, a fence put up
         // across it): it is set down at the nearest place its body is clear.
-        d.free_t -= dt;
+        d.free_t = tm.sub(d.free_t, dt);
         if (body.len > 0 and fences.n > 0 and d.free_t <= 0.0 and g.m.depthAmong(&fences, d.x, d.z, @sin(d.heading), @cos(d.heading), body) > 0.0) {
             if (freeBody(d, g)) {
                 plan.* = .{};
@@ -2582,7 +2583,7 @@ pub const Animals = struct {
                 fencesNear(g, d, body, (@max(d.speed, d.run) + 2.0) * dt + 0.5, &fences);
             } else d.free_t = 5.0;
         }
-        d.shy_t -= dt;
+        d.shy_t = tm.sub(d.shy_t, dt);
         if (d.shy_t <= 0.0) {
             d.shy_t = 0.25;
             const v = self.dinoShy(row, d.x, d.z, d.girth, @intFromFloat(d.skip));
@@ -2671,7 +2672,7 @@ pub const Animals = struct {
                     if (d.best == 0.0 or dist < d.best - 0.5) {
                         d.best = dist;
                         d.held = 0.0;
-                    } else d.held += dt;
+                    } else d.held = tm.add(d.held, dt);
                 } else {
                     if (d.held <= 0.0) {
                         d.ox = d.x;
@@ -2683,7 +2684,7 @@ pub const Animals = struct {
                         d.held = 0.0;
                         d.best = dist;
                     } else {
-                        d.held += dt;
+                        d.held = tm.add(d.held, dt);
                         if (d.best == 0.0 or dist < d.best) d.best = dist;
                     }
                 }

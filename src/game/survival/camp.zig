@@ -2,6 +2,7 @@
 //! building lots. Only fires, field supplies and unfinished work live here.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const alloc = park.storage.host.allocator;
 const Sim = @import("../simulation/simulation.zig").Simulation;
 const Event = @import("../simulation/events.zig").Event;
@@ -224,13 +225,13 @@ pub fn tick(s: *Sim) !void {
             continue;
         }
         if (site.kind == .fire) {
-            site.remaining -= dt;
+            site.remaining = tm.sub(site.remaining, dt);
             if (site.remaining <= -240) {
                 _ = st.sites.orderedRemove(i);
                 continue;
             }
         } else if (site.full()) {
-            site.remaining -= dt;
+            site.remaining = tm.sub(site.remaining, dt);
             if (site.remaining <= -supplies.raw_keeps + 1e-9) {
                 reset(s, i);
                 s.events.emit(.{ .kind = .survival_action, .tick = s.time.tick, .detail = "snare_lost", .value = site.cell });
@@ -239,7 +240,7 @@ pub fn tick(s: *Sim) !void {
             const q = point(site.cell);
             const close = p.active() and !p.dead and dist(q.x - p.x, q.z - p.z) < scared;
             if (!close and !(fires and scareByFire(s, x, z))) {
-                site.remaining = @max(0, site.remaining - dt);
+                site.remaining = tm.down(site.remaining, dt);
                 if (site.full()) s.events.emit(.{ .kind = .survival_action, .tick = s.time.tick, .detail = "snare_caught", .value = site.cell });
             }
         }

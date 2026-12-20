@@ -1,6 +1,7 @@
 //! Pack, dropped packs and cabin lockers use the same perishable stacks.
 //! Mixing meat keeps the mean age of all its portions, including transfers.
 const std = @import("std");
+const tm = @import("park").timers;
 pub const Item = enum { wood, fiber, raw, cooked, bandage };
 pub const Transfer = struct { item: Item, count: u16 = 1 };
 
@@ -117,14 +118,14 @@ pub const Pack = struct {
     pub fn spoil(p: *Pack, dt: f64) u32 {
         var lost: u32 = 0;
         if (p.raw > 0) {
-            p.raw_age += dt;
+            p.raw_age = tm.add(p.raw_age, dt);
             if (p.raw_age >= raw_keeps - second_tolerance) {
                 lost += p.raw;
                 p.remove(.raw, p.raw);
             }
         }
         if (p.cooked > 0) {
-            p.cooked_age += dt;
+            p.cooked_age = tm.add(p.cooked_age, dt);
             if (p.cooked_age >= cooked_keeps - second_tolerance) {
                 lost += p.cooked;
                 p.remove(.cooked, p.cooked);

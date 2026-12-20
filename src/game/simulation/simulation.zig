@@ -6,6 +6,10 @@ const trace = park.trace;
 const format = @import("../../saves/format.zig");
 const world = @import("../../world/world.zig");
 const clock = @import("../../integration/clock.zig");
+
+comptime {
+    std.debug.assert(park.timers.HZ == clock.HZ);
+}
 const guests = @import("../visitors/guests.zig");
 const walks = @import("../visitors/guest_routes.zig");
 const command = @import("command.zig");

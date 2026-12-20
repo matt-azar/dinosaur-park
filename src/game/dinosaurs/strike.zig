@@ -7,6 +7,7 @@
 //! A herbivore's blow hurts but is never predation: no meal, no hunt.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const eco = @import("ecology.zig");
 const Manual = eco.Manual;
 const Weapon = eco.Weapon;
@@ -284,7 +285,7 @@ pub fn dinoTick(turn: *ai.Turn, row: usize, dt: f64) !void {
         return;
     }
     const before = a.remaining;
-    a.remaining = @max(0, before - dt);
+    a.remaining = tm.down(before, dt);
     if (atImpact(before, a.remaining, period(b, row))) try defend(turn, row);
     if (a.remaining <= 1e-8) a.* = .{};
 }
@@ -298,7 +299,7 @@ pub fn stockTick(b: *Batch, row: usize, dt: f64) !void {
         return;
     }
     const before = manual.remaining;
-    manual.remaining = @max(0, before - dt);
+    manual.remaining = tm.down(before, dt);
     if (atImpact(before, manual.remaining, stockPeriod(a))) {
         if (foe(b, row, true, a.x, a.z)) |i| {
             var herd = hunting.Herd{ .batch = b, .searches = 1 };

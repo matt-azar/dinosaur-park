@@ -2,6 +2,7 @@
 //! count. Four small packmates can outweigh a solitary larger rival.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const ai = @import("behavior.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -85,7 +86,7 @@ pub fn live(r: *ai.Routine, dt: f64, thinking: bool) !bool {
 
     const t = hunting.current(r.turn.batch, d, r.region);
     if (waiting) {
-        p.timer -= dt;
+        p.timer = tm.sub(p.timer, dt);
         if (p.timer <= 0 or t == null or t.?.living() or d.thirst > 0.85) {
             ai.pause(p, d, .idle, 0);
         } else if (d.hunger > 0.92 or (thinking and boss(r, t.?) == null)) {

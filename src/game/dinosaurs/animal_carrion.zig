@@ -2,6 +2,7 @@
 //! and the wait for birds are separate clocks. A crowded dinosaur carcass
 //! in a reserve spoils slowly while carnivores take turns at the meat.
 const park = @import("park");
+const tm = park.timers;
 const sp = park.spatial;
 const Batch = @import("dinos.zig").DinoBatch;
 const hunting = @import("hunting.zig");
@@ -20,7 +21,7 @@ fn alone(b: *Batch, x: f64, z: f64) bool {
 fn rot(kg: *f64, age: *f64, timer: *f64, lonely: bool, number: f64, dt: f64, life: f64, slow: bool, rate: f64) bool {
     age.* += dt * @as(f64, if (slow and !lonely) 0.25 else 1);
     if (lonely) {
-        timer.* += dt;
+        timer.* = tm.add(timer.*, dt);
         if (timer.* > wait(number)) kg.* = @max(0, kg.* - rate * dt);
     } else timer.* = 0;
     if (kg.* > 0.05 and age.* <= life) return false;

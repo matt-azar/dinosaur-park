@@ -2,6 +2,7 @@
 //! census supplies the herd center and identities even on widely spaced trips.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const ai = @import("behavior.zig");
 const Routine = ai.Routine;
 const companions = @import("companions.zig");
@@ -330,7 +331,7 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
         return pause(p, d, .watch, 3);
     };
     const f = b.kernel.dinoRow(i);
-    p.timer -= dt;
+    p.timer = tm.sub(p.timer, dt);
     const eggs = b.plans[i].wild.food == .eggs;
     const chase = f.state == DS.DS_HUNT and f.skip >= 0 and !f.has(sp.AFTER_STOCK);
     if (guard) {
@@ -440,7 +441,7 @@ pub fn live(self: *Routine, dt: f64, thinking: bool) !bool {
             if (self.turn.batch.kernel.env.reserve) {
                 if (p.route.empty()) pause(p, d, .idle, 0);
             } else {
-                p.timer -= dt;
+                p.timer = tm.sub(p.timer, dt);
                 if (p.timer <= 0 or p.route.empty()) pause(p, d, .watch, 2);
             }
             return true;
@@ -519,7 +520,7 @@ pub fn eatEgg(self: *Routine, dt: f64) void {
         d.state = DS.DS_EAT;
         p.timer = 3;
     }
-    p.timer -= dt;
+    p.timer = tm.sub(p.timer, dt);
     if (p.timer > 0) return;
     n.count -= 1;
     self.turn.stats.meals += 1;

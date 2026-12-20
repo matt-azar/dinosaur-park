@@ -1,6 +1,7 @@
 //! Park research follows scripts/research.gd. Work, fossils and unlocks
 //! index the catalog saved with this park. The two hosts share no state.
 const std = @import("std");
+const tm = @import("park").timers;
 const Data = @import("../../integration/catalog.zig").Data;
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 const rules = @import("content").rules;
@@ -396,7 +397,7 @@ pub fn returns(s: *Simulation) !void {
     while (i > 0) {
         i -= 1;
         const job = &r.digs[i].?;
-        job.left -= dt;
+        job.left = tm.sub(job.left, dt);
         if (job.left > 0) continue;
         try dig(s, r, s.catalog.?.data(), job.index);
         end -= 1;
@@ -408,7 +409,7 @@ pub fn returns(s: *Simulation) !void {
 fn advanceProject(s: *Simulation, r: *Record, slot: usize) void {
     const job = r.projects[slot] orelse return;
     const i = job.index;
-    r.projects[slot].?.left -= dt;
+    r.projects[slot].?.left = tm.sub(r.projects[slot].?.left, dt);
     if (r.projects[slot].?.left > 0) return;
     r.unlocked[i] = true;
     s.events.emit(.{ .tick = s.time.tick, .kind = .project_completed, .detail = s.catalog.?.data().tech[i].id });

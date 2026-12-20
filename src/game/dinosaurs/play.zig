@@ -2,6 +2,7 @@
 //! uses the ordinary route and avoidance logic, never the attack path.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const ai = @import("behavior.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -105,7 +106,7 @@ pub fn step(r: *Routine, dt: f64, thinking: bool) !void {
     const b = r.turn.batch;
     const d = r.d;
     const p = r.plan;
-    p.timer -= dt;
+    p.timer = tm.sub(p.timer, dt);
     if (p.timer <= 0 or @max(d.hunger, d.thirst) > 0.7 or b.ecology.storm) return finish(r);
     if (d.target >= 0) {
         if (!thinking) return;

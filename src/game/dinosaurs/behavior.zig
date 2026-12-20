@@ -4,6 +4,7 @@
 const std = @import("std");
 const rules = @import("content").rules;
 const park = @import("park");
+const tm = park.timers;
 const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
 const flight = @import("../wildlife/wild_flight.zig");
@@ -269,7 +270,7 @@ pub const Routine = struct {
         if (state(d) != .greet) p.reply_at = 0;
         for (&p.refused, 0..) |*goal, i| {
             if (goal.* < 0) continue;
-            p.refuse_s[i] = @max(0, p.refuse_s[i] - dt);
+            p.refuse_s[i] = tm.down(p.refuse_s[i], dt);
             if (p.refuse_s[i] == 0 or animal.hyp(d.x - p.refuse_x[i], d.z - p.refuse_z[i]) > 10) {
                 goal.* = -1;
                 p.refuse_s[i] = 0;
@@ -284,7 +285,7 @@ pub const Routine = struct {
         }
         p.wild.ease = @max(0, p.wild.ease - dt * 2 / self.turn.batch.kernel.tune.Game_DAY_LENGTH);
         if (state(d) == .sleep) {
-            p.timer -= dt;
+            p.timer = tm.sub(p.timer, dt);
             if (p.timer <= 0) pause(p, d, .idle, 0);
             return;
         }
@@ -296,7 +297,7 @@ pub const Routine = struct {
             try self.returnToBank(dt);
             return;
         }
-        p.think -= dt;
+        p.think = tm.sub(p.think, dt);
         const thinking = p.think <= 0;
         if (thinking) {
             p.think = self.rng.range(0.5, 0.9);
@@ -683,7 +684,7 @@ pub const Routine = struct {
                 self.turn.stats.meals += 1;
                 self.turn.stats.meat_meals += 1;
             }
-            p.timer -= dt;
+            p.timer = tm.sub(p.timer, dt);
             if (prey.eat(batch, d, p, dt) or p.timer <= 0) pause(p, d, .idle, 0);
             return;
         }
@@ -721,7 +722,7 @@ pub const Routine = struct {
                 p.timer = 8;
             }
             if (p.timer == 8) self.turn.stats.meals += 1;
-            p.timer -= dt;
+            p.timer = tm.sub(p.timer, dt);
             if (!try plants.eat(self.turn.batch, d, p, dt) or p.timer <= 0) pause(p, d, .idle, 0);
             return;
         }
@@ -755,7 +756,7 @@ pub const Routine = struct {
                     return;
                 }
                 if (p.timer == 8) self.turn.stats.meals += 1;
-                p.timer -= dt;
+                p.timer = tm.sub(p.timer, dt);
                 d.hunger = @max(0, d.hunger - dt / 6 * 1.5);
                 if (d.hunger <= 0.02 or p.timer <= 0) pause(p, d, .idle, 0);
             },
@@ -773,7 +774,7 @@ pub const Routine = struct {
                     return;
                 }
                 if (p.timer == 6) self.turn.stats.drinks += 1;
-                p.timer -= dt;
+                p.timer = tm.sub(p.timer, dt);
                 d.thirst = @max(0, d.thirst - dt / 4);
                 if (d.thirst <= 0.02 or p.timer <= 0) pause(p, d, .idle, 0);
             },
@@ -786,7 +787,7 @@ pub const Routine = struct {
             .to_rest => if (p.route.empty()) self.rest(),
             .watch, .doze, .investigate, .bask, .wallow => {
                 if (action == .bask or action == .wallow) p.wild.ease = @min(1, p.wild.ease + dt / 8);
-                p.timer -= dt;
+                p.timer = tm.sub(p.timer, dt);
                 if (p.timer <= 0) pause(p, d, .idle, 0);
             },
             // A fresh decision can involve another animal. Let both actors
@@ -821,7 +822,7 @@ pub const Routine = struct {
         const home = g.regionAt(@rem(p.home, g.n()), @divTrunc(p.home, g.n()));
         if (home < 0) return;
         if (p.route.empty()) {
-            p.timer = @max(0, p.timer - dt);
+            p.timer = tm.down(p.timer, dt);
             if (p.timer > 0 or self.turn.searches == 0) return;
             self.turn.searches -= 1;
             if (!try water.findExit(self, home)) {

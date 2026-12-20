@@ -2,6 +2,7 @@
 //! high fencing also test basic panels when otherwise comfortable.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const behavior = @import("../dinosaurs/behavior.zig");
 const Simulation = @import("../simulation/simulation.zig").Simulation;
 const Edge = @import("../../world/edit_fence.zig").Edge;
@@ -75,7 +76,7 @@ pub fn advance(s: *Simulation, i: usize) !void {
     const k = kind(m, e);
     if (k == park.map.FENCE_NONE) return behavior.pause(p, d, .idle, 0);
     const dt = @import("../../integration/clock.zig").TICK;
-    p.timer -= dt;
+    p.timer = tm.sub(p.timer, dt);
     if (!p.route.empty()) return;
     const x = (@as(f64, @floatFromInt(e.x)) + @as(f64, if (e.axis == .x) 0.5 else 0)) * m.cellSize();
     const z = (@as(f64, @floatFromInt(e.z)) + @as(f64, if (e.axis == .z) 0.5 else 0)) * m.cellSize();

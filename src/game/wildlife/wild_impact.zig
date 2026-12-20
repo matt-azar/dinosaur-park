@@ -2,6 +2,7 @@
 //! values, dose and timing. Reactions use ordinary herd routes and senses.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const ai = @import("../dinosaurs/behavior.zig");
 const an = park.animals;
 const sp = park.spatial;
@@ -81,7 +82,7 @@ pub fn advance(b: *Batch, i: usize, dt: f64) bool {
             a.side = 0;
         }
     }
-    if (a.charge > 0) a.charge = @max(0, a.charge - dt);
+    if (a.charge > 0) a.charge = tm.down(a.charge, dt);
     if (!p.wild.airborne) return false;
     const d = b.kernel.dinoRow(i);
     switch (ai.state(d)) {

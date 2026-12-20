@@ -2,6 +2,7 @@
 //! takes the same physical steps, and remains vulnerable to hunger and age.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const Sim = @import("../simulation/simulation.zig").Simulation;
 const Batch = @import("dinos.zig").DinoBatch;
 const Handle = @import("../simulation/entities.zig").Handle;
@@ -430,7 +431,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
         return;
     }
     const before = a.remaining;
-    a.remaining = @max(0, before - dt);
+    a.remaining = tm.down(before, dt);
     switch (a.action) {
         .none => try walk(d, p, a, if (i < b.kernel.dino_wet.len) b.kernel.dino_wet.items[i] else .{}),
         .drink => if (a.remaining <= 1e-8 and fresh(d.x, d.z)) {
@@ -484,7 +485,7 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
     // Avoid a second step from the native land-only steering pass.
     a.speed = 0;
     const before = manual.remaining;
-    manual.remaining = @max(0, before - dt);
+    manual.remaining = tm.down(before, dt);
     const head: f64 = switch (manual.action) {
         .none => 0,
         .drink => 0.88 + 0.05 * @sin(manual.remaining * 14),

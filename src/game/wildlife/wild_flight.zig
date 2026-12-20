@@ -2,6 +2,7 @@
 //! Its home cell and any kill travel with the flyer across a checkpoint.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const an = park.animals;
 const SF = an.SF;
 const behavior = @import("../dinosaurs/behavior.zig");
@@ -256,8 +257,8 @@ pub fn step(self: *Routine, dt: f64) bool {
     const w = &self.plan.wild;
     if (!w.airborne and !flies(self)) return false;
     const a = &w.air;
-    a.check = @max(0, a.check - dt);
-    a.rest = @max(0, a.rest - dt);
+    a.check = tm.down(a.check, dt);
+    a.rest = tm.down(a.rest, dt);
     if (w.foray >= 0) a.away = @min(120, a.away + dt);
     if (w.airborne) {
         fly(self, dt);
@@ -432,10 +433,10 @@ pub fn falling(b: *Batch, i: usize, dt: f64) void {
         const shift = 9.8 * 1.5 * dt;
         v[1] += std.math.clamp(-11 - v[1], -shift, shift);
     }
-    const drag = @exp(-@as(f64, if (limp) 0.35 else 0.9) * dt);
+    const drag = if (limp) tm.keep(0.35, dt) else tm.keep(0.9, dt);
     v[0] *= drag;
     v[2] *= drag;
-    a.elapsed += dt;
+    a.elapsed = tm.add(a.elapsed, dt);
     const g = an.Ground.now();
     const m = g.m;
     const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize() - 0.001;

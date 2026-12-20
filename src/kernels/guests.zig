@@ -14,6 +14,7 @@
 //! historical capture values by around 1e-12.
 const std = @import("std");
 const spatial = @import("spatial.zig");
+const tm = @import("timers.zig");
 const terrain = @import("map.zig");
 const Map = terrain.Map;
 const Cell = terrain.Cell;
@@ -352,7 +353,7 @@ pub const Tick = struct {
     traffic: *const Traffic,
 
     pub fn of(dt: f64, version: f64, traffic: *const Traffic) Tick {
-        return .{ .dt = dt, .version = version, .traffic = traffic, .w9 = 1.0 - @exp(-dt * 9.0), .w5 = 1.0 - @exp(-dt * 5.0) };
+        return .{ .dt = dt, .version = version, .traffic = traffic, .w9 = tm.ease(9.0, dt), .w5 = tm.ease(5.0, dt) };
     }
 };
 
@@ -424,7 +425,7 @@ pub fn needs(st: []f64, dt: f64, every: f64) u16 {
     var code: u16 = 0;
     const flags = int(st[FLAGS]);
     const state = int(st[STATE]);
-    st[TIME] += dt;
+    st[TIME] = tm.add(st[TIME], dt);
     // Once they have set off for the exit their visit is over as far as needs
     // go, and on a ride a minute is hours of park time: needs grow slowly aboard.
     if (state != S_LEAVE and flags & NO_NEEDS == 0) {
@@ -437,14 +438,14 @@ pub fn needs(st: []f64, dt: f64, every: f64) u16 {
         st[ENERGY] = @max(0.0, st[ENERGY] - st[TIRE] * dt * @as(f64, if (state == S_FLEE) 2.5 else 1.0));
     }
     if (st[LITTER] >= 0.0 and flags & HIDDEN == 0) {
-        st[LITTER] -= dt;
+        st[LITTER] = tm.sub(st[LITTER], dt);
         if (st[LITTER] < 0.0) code |= LITTERED;
     }
-    st[THINK] -= dt;
+    st[THINK] = tm.sub(st[THINK], dt);
     if (st[THINK] <= 0.0) {
         // All the time since the last thought, which is more than `every`
         // when a step is long.
-        st[TDT] = @min(every - st[THINK], every * 4.0);
+        st[TDT] = @min(tm.sub(every, st[THINK]), every * 4.0);
         st[THINK] = every;
         code |= THINKS;
     }
@@ -600,7 +601,7 @@ pub fn move(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
     if (flags & HURRY != 0) step *= RAIN_HURRY;
     const scale = if (t.traffic.grid.count == 0 or state == S_FLEE) 1.0 else crossingSpeed(st, map, route, t);
     if (scale == 0) {
-        st[CURB_WAIT] += t.dt;
+        st[CURB_WAIT] = tm.add(st[CURB_WAIT], t.dt);
         return 0;
     }
     if (scale == 1) st[CURB_WAIT] = 0;
@@ -642,7 +643,7 @@ pub fn stepSolo(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
                 return move(st, map, route, t);
             },
             S_USE => {
-                st[WAIT] -= t.dt;
+                st[WAIT] = tm.sub(st[WAIT], t.dt);
                 return if (st[WAIT] <= 0.0) TREATED else 0;
             },
             S_DOWN, S_RIDE => return 0,
@@ -652,7 +653,7 @@ pub fn stepSolo(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
     switch (state) {
         S_PAUSE, S_USE, S_QUEUE, S_WAIT_BUS => {
             _ = stepAside(st, map, t);
-            st[WAIT] -= t.dt;
+            st[WAIT] = tm.sub(st[WAIT], t.dt);
             return if (st[WAIT] <= 0.0) WAITED else 0;
         },
         S_RIDE => return 0,

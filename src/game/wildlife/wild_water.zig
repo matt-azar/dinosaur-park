@@ -2,6 +2,7 @@
 //! The same swept body and saved waypoint list then serve in the water.
 const std = @import("std");
 const park = @import("park");
+const tm = park.timers;
 const Behavior = @import("../dinosaurs/behavior.zig");
 const Routine = Behavior.Routine;
 const state = Behavior.state;
@@ -431,7 +432,7 @@ fn clock(self: *Routine, dt: f64, cell: i32, swimmer: bool) !bool {
     const p = self.plan;
     const d = self.d;
     const w = &p.wild.water;
-    p.timer -= dt;
+    p.timer = tm.sub(p.timer, dt);
     if (p.timer > 0) return true;
     p.timer = 2.2;
     d.thirst = @max(0, d.thirst - @as(f64, if (swimmer) 0.4 else 0.15));
@@ -534,7 +535,7 @@ fn lunge(self: *Routine, dt: f64) void {
     const w = &p.wild.water;
     const g = self.g;
     const region = g.regionAt(@rem(w.bank, g.n()), @divTrunc(w.bank, g.n()));
-    p.timer += dt;
+    p.timer = tm.add(p.timer, dt);
     if (p.timer <= 3.5) if (hunting.current(b, d, region)) |prey| {
         if (prey.living()) {
             prey.rush(d, p);
@@ -588,9 +589,9 @@ pub fn live(self: *Routine, dt: f64) !bool {
     const p = self.plan;
     const d = self.d;
     const w = &p.wild.water;
-    w.poor = @max(0, w.poor - dt);
-    w.rest = @max(0, w.rest - dt);
-    w.cooldown = @max(0, w.cooldown - dt);
+    w.poor = tm.down(w.poor, dt);
+    w.rest = tm.down(w.rest, dt);
+    w.cooldown = tm.down(w.cooldown, dt);
     const m = self.g.m;
     const here = m.cellOf(d.x, d.z);
     if (p.wild.food == .fish and (state(d) == .to_food or state(d) == .fish)) {
@@ -649,7 +650,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
     }
     const lurks = !w.wading and b.ecology.species[p.wild.species].ambush and d.growth > 0.3;
     if (lurks and d.hunger > 0.3 and w.rest <= 0) {
-        p.think -= dt;
+        p.think = tm.sub(p.think, dt);
         if (p.think <= 0) {
             p.think = 0.5;
             const region = m.regionAt(@rem(w.bank, m.n), @divTrunc(w.bank, m.n));
@@ -669,7 +670,7 @@ pub fn live(self: *Routine, dt: f64) !bool {
     } else {
         if (p.timer <= 0) p.timer = if (w.wading) self.rng.range(5, 12) else if (lurks) self.rng.range(30, 70) else self.rng.range(8, 18);
         d.thirst = @max(0, d.thirst - dt / @as(f64, if (w.wading) 5 else 6));
-        p.timer -= dt;
+        p.timer = tm.sub(p.timer, dt);
         if (p.timer <= 0 and lurks and d.hunger > 0.3 and d.hunger <= 0.8) p.timer = self.rng.range(20, 40);
         if (p.timer <= 0) try leave(self);
     }

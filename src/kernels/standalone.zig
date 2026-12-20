@@ -15,6 +15,7 @@ pub const pose_apply = @import("pose_apply.zig");
 pub const rng = @import("rng.zig");
 /// Tracy zones, off unless built with -Dtracy (docs/profiling.md).
 pub const trace = @import("trace.zig");
+pub const timers = @import("timers.zig");
 
 test "a park and a guest batch can be created and released twice with owned storage" {
     const std = @import("std");
@@ -40,4 +41,5 @@ test "a park and a guest batch can be created and released twice with owned stor
 test {
     _ = route.SearchCache;
     _ = trace;
+    _ = timers;
 }
