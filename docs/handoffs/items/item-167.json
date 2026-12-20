@@ -1,0 +1,16 @@
+{
+  "title": "Give every animal an attack and show the attacked animal's health",
+  "goal": "One shared strike mechanic: herbivores and livestock kick, gore, tail-swing or rear, for the AI's defense and the played animal; a top-center health bar when a carnivore attacks. Edits src/game, src/kernels, src/presentation, src/ui under rule 13 (Matt's direct ask), beside item-142",
+  "accept": "Played Triceratops, Brachiosaurus and goat hit with their own move; AI guards and bitten prey strike back with the same code; bar shows the attacked animal's health",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-attacks.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-attacks",
+  "paths": [
+    "godot/shaders/zig_model.gdshaderinc",
+    "src/viewer/shaders/model.vert"
+  ],
+  "risk": "simulation"
+}
