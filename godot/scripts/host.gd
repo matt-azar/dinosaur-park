@@ -945,7 +945,7 @@ func _setup_environment() -> void:
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_height = 18.0
 	env.fog_height_density = 0.0
-	env.fog_sun_scatter = 0.0
+	env.fog_sun_scatter = SUN_SCATTER_FLOOR
 	var we := WorldEnvironment.new()
 	we.environment = env
 	scene_root.add_child(we)
@@ -989,6 +989,8 @@ static func _lin(col: Color) -> Vector3:
 ## or at once while the camera turns or moves fast, when the whole picture
 ## changes anyway. The sky's sun disc and the far trees keep the true one.
 const SUN_STEP_DEG := 0.5
+## Just above Godot's 0.001 switch for the fog's sun glow (see _light).
+const SUN_SCATTER_FLOOR := 0.002
 const SUN_CAM_MOVE := 0.25 # meters a frame
 const SUN_CAM_TURN_DEG := 0.75 # degrees a frame
 
@@ -1097,7 +1099,13 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 	var thin := minf(1.0, FOG_REACH_031 / reach) if reach > FOG_REACH_031 else 1.0
 	env.fog_density = 0.35 / view * (1.0 + 4.0 * storm) * thin
 	env.fog_height_density = 0.0 if indoors else 0.005 * (1.0 + 2.0 * storm)
-	env.fog_sun_scatter = 0.0 if indoors or sun_k < 0.05 else 0.22
+	# Godot 4.7 builds every scene shader twice, with and without the fog's
+	# sun glow (USE_SUN_SCATTER, on above 0.001). Turning it off at dusk
+	# recompiled everything in view a few game seconds before each autosave
+	# (Matt, 2026-12-20: "hitching several seconds prior to the autosave
+	# every day"; 7 to 17 s a time under software GL). Fade it to a floor
+	# instead: once the sun is down it adds nothing anyway.
+	env.fog_sun_scatter = 0.0 if indoors else maxf(SUN_SCATTER_FLOOR, 0.22 * smoothstep(0.0, 0.05, sun_k))
 	wind = lerpf(wind, 0.7 + 0.8 * cloud + 2.2 * storm, minf(1.0, delta * 0.5))
 	RenderingServer.global_shader_parameter_set("wind_strength", wind)
 	var cloud_k := 0.0 if effects_q <= 0 else clampf(0.18 + 0.25 * cloud - 0.4 * storm, 0.0, 0.5)

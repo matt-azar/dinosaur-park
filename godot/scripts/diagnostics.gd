@@ -46,6 +46,8 @@ var _hitches := {}
 var _hitch_count := 0
 var _hitch_printed := {}
 var _avg_ms := 33.0
+## Frames measured since the park opened (or the view last changed).
+var _measured := 0
 var _skip := 3
 
 var _label := ""
@@ -190,6 +192,7 @@ func _close_frame(wall_ms: float, viewport: Viewport) -> void:
 	var at_title := _zig.size() >= 8 and _zig[7] > 0.5
 	if at_title or _zig.size() < 10:
 		_reset_interval()
+		_measured = 0
 		_next_report = FIRST_REPORT_S
 		return
 	# The frames right after a change of park, preset or window load
@@ -210,7 +213,10 @@ func _close_frame(wall_ms: float, viewport: Viewport) -> void:
 	for k in parts:
 		_sum[k] = _sum.get(k, 0.0) + parts[k]
 	_ticks += _zig[4]
-	if wall_ms > maxf(HITCH_MIN_MS, HITCH_FACTOR * _avg_ms) and _walls.size() > 10:
+	_measured += 1
+	# Counted across reports: the interval's own list starts empty after each
+	# one, and a stall in its first frames went unreported (2026-12-20).
+	if wall_ms > maxf(HITCH_MIN_MS, HITCH_FACTOR * _avg_ms) and _measured > 10:
 		_hitch(wall_ms, parts)
 	else:
 		_avg_ms = lerpf(_avg_ms, wall_ms, 0.05)
