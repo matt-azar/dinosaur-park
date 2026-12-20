@@ -19,7 +19,7 @@
   },
   "review": {
     "by": "Claude subagent (independent review)",
-    "summary": "No crash or save-validity bugs; helicopter numerically unchanged. Fixed in 8711cb98: flight test now collected, landing only on walkable unbuilt cells, wingbeat wrap. Kept: let go away from home it hunts up to 2 min before flying home (as AI forays).",
-    "revision": "5c9abd1113d10144cad561dd9902276820d02399"
+    "summary": "Reviewed 5c9abd11: no crash or save-validity bugs, helicopter numerically unchanged. Fixes in 7c74ba15: flight test collected, landing only on walkable unbuilt cells, wingbeat wrap. Kept: let go away from home it hunts up to 2 min before flying home, as AI forays.",
+    "revision": "7c74ba15468d4b94679903806fc2bcc62cd6e205"
   }
 }
