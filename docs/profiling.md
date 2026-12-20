@@ -31,6 +31,7 @@ A frame (one frame mark) runs from one Godot `_process` to the next, so it inclu
 | Input | Main | Events and commands (`Scene.events`) |
 | Simulation | Main | `Scene.advance`: the fixed ticks this frame stepped |
 | Sim tick | Main | One 1/15 s tick, its number as the zone's value. Inside it: Weather, owner, story; Guests; Animals; Buildings, research, books, advisers |
+| Route search | The caller's | One `route.find`, the cells it expanded as the zone's value |
 | Scene draw | Main | `Scene.draw`: Models begin, Actors and previews, HUD, Audio, Renderer submit |
 | Park mesh rebuild | Main | `Scene.load`, the whole-island rebuild after a map change |
 | Open park | Main | Loading a park or a new island |
@@ -76,4 +77,17 @@ A cloud thread cannot open the profiler window. `tools/tracy/probe.py` connects 
     ./play --tracy --xvfb --showcase --mute &
     uv run --with lz4 tools/tracy/probe.py --seconds 10
 
-It prints `TRACY PROBE PASS` when frames and zones arrived. It does not measure time: use the window for that.
+It prints `TRACY PROBE PASS` when frames and zones arrived. It does not measure time.
+
+`tools/tracy/capture.sh` does. It builds and runs the traced game from a checkout under Xvfb, records with Tracy's own `tracy-capture` and writes each zone's count, mean, median, 95th and 99th percentile and longest time to `summary.csv`:
+
+    tools/tracy/capture.sh REPO_DIR OUT_DIR SECONDS [tools/godot.sh arguments]
+    tools/tracy/capture.sh . /tmp/huge 80 --save huge.save --quality medium --size 941x1030
+    tools/tracy/capture.sh --compare OUT_A OUT_B
+
+It needs `godot` 4.7, `xvfb-run`, and `tracy-capture` and `tracy-csvexport` 0.14.1 on PATH (or in `tools/tracy/bin/`). Build the two from Tracy's `v0.14.1` tag: `cmake -B capture/build -S capture -DCMAKE_BUILD_TYPE=Release && cmake --build capture/build`, and the same for `csvexport`. Caches, the trial directory and the profile go under `$TMPDIR/dinopark-tracy` (`CAPTURE_STATE_DIR`), never the real profile. The script's header lists the other settings (`CAPTURE_SKIP_S` to leave loading out, `CAPTURE_HOST_ONLY=1` to rebuild only the host library after an edit).
+
+- Compare two builds on one `--save FILE`. `--showcase` regenerates its save from each checkout.
+- A software rasterizer draws 3 to 7 frames a second, so capture 60 seconds or more and read medians. The first park frame holds the mesh build and dominates means and maximums.
+- `--headless` cannot open a park. Xvfb is the only way to get frames without a display.
+- A `--save` path that does not exist lands on the title screen and still records frames. Check `game.log`.

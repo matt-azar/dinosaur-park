@@ -39,6 +39,7 @@
 const std = @import("std");
 const gd = @import("storage.zig").host;
 const map_zig = @import("map.zig");
+const trace = @import("trace.zig");
 const Map = map_zig.Map;
 const List = map_zig.List;
 
@@ -329,19 +330,28 @@ const Node = extern struct {
     far: u16,
 };
 
+/// How many open entries send a dinosaur's search from the heap to the
+/// grouped queue. A search of a few dozen cells, most of them in play,
+/// stays on the heap.
+const GROUP_FROM = 64;
+
 /// What one search needs to remember, kept between searches so nothing is
 /// allocated or cleared for a route. One a thread: never shared by two
 /// searches at once.
 pub const Scratch = struct {
     nodes: []Node = &.{},
     round: u32 = 0,
-    /// A dinosaur's open entries. Its steps cost one of a few amounts, so
-    /// many entries share a key.
+    /// A dinosaur's open entries once there are `GROUP_FROM` of them
+    /// (`grouping`). Its steps cost one of a few amounts, so many entries
+    /// share a key.
     queue: Queue = .{},
-    /// A vehicle's or a bus's, one heap: off the road nearly every entry
-    /// has a key of its own, and a group an entry was measured slower
+    /// Every other search's, one heap. A vehicle's or a bus's: off the road
+    /// nearly every entry has a key of its own, and a group an entry was
+    /// measured slower. A dinosaur's short search, the usual one from tick
+    /// to tick: a few entries are sifted faster than they are looked up
     /// (docs/perf/route-queue/README.md).
     heap: List(Entry) = .{},
+    grouping: bool = false,
     /// The least entry pushed since the last one taken, kept out of both
     /// (`push`).
     front: Entry = EMPTY,
@@ -423,17 +433,25 @@ pub const Scratch = struct {
             for (self.nodes) |*node| node.mark = 0;
             self.round = 1;
         }
-        self.queue.clear();
+        self.grouping = false;
         self.heap.clear();
         self.front = EMPTY;
         self.expanded = 0;
     }
     inline fn open(self: *const Scratch) bool {
-        return self.front != EMPTY or self.queue.len > 0 or self.heap.len > 0;
+        return self.front != EMPTY or self.heap.len > 0 or (self.grouping and self.queue.len > 0);
+    }
+    /// The heap's entries move to the grouped queue. The order entries
+    /// leave in does not depend on which of the two holds them.
+    fn group(self: *Scratch) void {
+        self.queue.clear();
+        for (self.heap.items()) |e| self.queue.push(e);
+        self.heap.clear();
+        self.grouping = true;
     }
     /// Over open ground the best step from a cell is the next cell taken:
     /// held here, it never goes into the queue or comes out of it.
-    /// `grouped`: a dinosaur's search (`queue`).
+    /// `grouped`: a dinosaur's search, which moves to `queue` when it grows.
     inline fn push(self: *Scratch, comptime grouped: bool, new: Entry) void {
         var e = new;
         if (e < self.front) {
@@ -441,13 +459,16 @@ pub const Scratch = struct {
             self.front = new;
             if (e == EMPTY) return;
         }
-        if (grouped) return self.queue.push(e);
+        if (grouped) {
+            if (!self.grouping and self.heap.len >= GROUP_FROM) self.group();
+            if (self.grouping) return self.queue.push(e);
+        }
         self.heap.push(e);
         rise(Entry, self.heap.buf[0..self.heap.len], e);
     }
     /// The least entry, taken. Only when `open`.
     inline fn pop(self: *Scratch, comptime grouped: bool) Entry {
-        if (grouped) {
+        if (grouped and self.grouping) {
             if (self.queue.len > 0) {
                 const top = self.queue.top();
                 if (top < self.front) {
@@ -709,6 +730,12 @@ fn floodZones(m: *Map) void {
 pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64, off_road: u32, wet: map_zig.Wet, out: *List(i32)) void {
     out.clear();
     s.expanded = 0;
+    // One search, with the cells it expanded as the zone's value.
+    const zone = trace.zone(@src(), "Route search");
+    defer {
+        zone.value(s.expanded);
+        zone.end();
+    }
     if (m.n <= 0) return;
     const n: usize = @intCast(m.n);
     const cells = n * n;
@@ -855,8 +882,7 @@ test "the grouped queue and the front slot give entries back in order, whatever 
     var want: std.ArrayList(Entry) = .empty;
     defer want.deinit(std.testing.allocator);
     for ([_]u64{ 1, 3, 40, 5000 }) |keys| {
-        s.queue.clear();
-        s.front = EMPTY;
+        s.begin(0);
         want.clearRetainingCapacity();
         var cell: usize = 0;
         for (0..6000) |turn| {
@@ -885,6 +911,8 @@ test "the grouped queue and the front slot give entries back in order, whatever 
             try std.testing.expectEqual(want.swapRemove(least), got);
         }
         try std.testing.expectEqual(0, want.items.len);
+        // The search outgrew the heap on the way.
+        try std.testing.expect(s.grouping);
         try std.testing.expectEqual(0, s.queue.len);
     }
 }

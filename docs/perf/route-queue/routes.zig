@@ -1,7 +1,8 @@
 //! Time long routes on a saved park's map (docs/perf/route-queue/README.md).
-//! Usage: routes FILE [PAIRS] [WEIGHT]. Pairs are at least a third of the
-//! map apart, in the largest walkable region. `hash` covers every route's
-//! cells and its count of expanded cells.
+//! Usage: routes FILE [PAIRS] [WEIGHT] [REACH]. Pairs are at least a third
+//! of the map apart, in the largest walkable region, or with REACH at most
+//! that many cells apart (what animals ask for from tick to tick). `hash`
+//! covers every route's cells and its count of expanded cells.
 const std = @import("std");
 const park = @import("park");
 const sim = @import("game/simulation/simulation.zig");
@@ -26,6 +27,7 @@ pub fn main(init: std.process.Init) !void {
     const n: usize = @intCast(m.n);
     const pairs: usize = if (args.len > 2) try std.fmt.parseInt(usize, args[2], 10) else 200;
     const weight: u32 = if (args.len > 3) try std.fmt.parseInt(u32, args[3], 10) else 12;
+    const reach: usize = if (args.len > 4) try std.fmt.parseInt(usize, args[4], 10) else 0;
     // The largest region's walkable cells.
     var counts = std.AutoHashMap(i32, usize).init(a);
     for (0..n * n) |i| if ((m.flags[i] & map_zig.WALK) != 0) {
@@ -53,7 +55,7 @@ pub fn main(init: std.process.Init) !void {
             t.* = cells.items[r.uintLessThan(usize, cells.items.len)];
             const dx = @abs(@as(i64, @intCast(f.* % n)) - @as(i64, @intCast(t.* % n)));
             const dz = @abs(@as(i64, @intCast(f.* / n)) - @as(i64, @intCast(t.* / n)));
-            if (@max(dx, dz) >= n / 3) break;
+            if (if (reach > 0) @max(dx, dz) <= reach and f.* != t.* else @max(dx, dz) >= n / 3) break;
         }
     }
     var scratch: route.Scratch = .{};
