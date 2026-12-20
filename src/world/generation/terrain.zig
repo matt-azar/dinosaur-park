@@ -2,6 +2,8 @@
 //! and an inland basin on opposite sides of an island. Warped gradient
 //! noise shapes their spurs and banks as well as smaller hills and bays.
 //! No shared random stream, so visiting the corners in any order is safe.
+//! Rain erosion (`erode`) then wears the whole island, its drops drawn
+//! from the seed alone.
 const std = @import("std");
 const park = @import("park");
 const erosion = park.erosion;
@@ -213,8 +215,8 @@ const Island = struct {
     }
 };
 
-/// All heights are relative to the supplied water plane. Only one scratch
-/// grid is needed, allocated before the first change to the caller's memory.
+/// All heights are relative to the supplied water plane. Every scratch
+/// buffer is allocated before the first change to the caller's memory.
 pub fn generate(allocator: std.mem.Allocator, seed: u64, n: usize, level: f64, corners: []f32) !void {
     return generateLayout(allocator, seed, n, level, corners, .generated);
 }
