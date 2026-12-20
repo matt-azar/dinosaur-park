@@ -1,0 +1,14 @@
+{
+  "title": "Talking boosts last the day and reach guests",
+  "goal": "Encouraging staff lasts until the end of the game day, and greeting a guest shows a visible satisfaction boost",
+  "accept": "Walk-mode strip shows the day-long staff boost and the guest's +5% satisfaction; zig build test passes",
+  "rank": 30,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/talk-boosts.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-talkboost",
+  "paths": [
+    "docs/handoffs/talk-boosts.md"
+  ]
+}
