@@ -345,7 +345,7 @@ test "a park founder counts for the roster and later hatchlings of its species e
     var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer data.deinit();
     defer park.world.shutdown();
-    const input = try @import("../../world/island.zig").createMode(t.allocator, &data, 3, 192, .park);
+    const input = try @import("../../world/island.zig").createMode(t.allocator, &data, 12, 256, .park);
     defer t.allocator.free(input.bytes);
     var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(input.bytes), t.allocator);
     defer s.deinit();
@@ -358,7 +358,7 @@ test "a park founder counts for the roster and later hatchlings of its species e
     try t.expectEqual(20901, profile.earned(.all_species));
     try t.expectEqual(20901, profile.earned(.triceratops));
     try t.expectEqual(0, profile.earned(.edmontosaurus));
-    _ = try @import("../dinosaurs/hatch.zig").spawn(&s.population.?, data.data(), .{ .species = "edmontosaurus", .x = 60, .z = 36 });
+    _ = try @import("../dinosaurs/hatch.zig").spawn(&s.population.?, data.data(), .{ .species = "edmontosaurus", .x = 72, .z = 60 });
     profile.survey(&s, 20902);
     try t.expectEqual(20902, profile.earned(.edmontosaurus));
     try t.expectEqual(20901, profile.earned(.all_species));
@@ -405,7 +405,7 @@ test "research-story each hatched species and operating milestone earns a distin
     var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer data.deinit();
     defer park.world.shutdown();
-    const source = try @import("../../world/island.zig").createMode(t.allocator, &data, 3, 192, .park);
+    const source = try @import("../../world/island.zig").createMode(t.allocator, &data, 12, 256, .park);
     defer t.allocator.free(source.bytes);
     var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(source.bytes), t.allocator);
     defer s.deinit();

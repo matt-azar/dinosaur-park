@@ -103,7 +103,7 @@ pub const World = struct {
         }
         var data = try @import("catalog.zig").Catalog.defaults(t.allocator);
         defer data.deinit();
-        const island = try @import("../world/island.zig").showcase(t.allocator, &data, 3, 192, .park);
+        const island = try @import("../world/island.zig").showcase(t.allocator, &data, 12, 256, .park);
         var session = Session{ .source = island.bytes, .world = try sim.Simulation.init(try Capture.parse(island.bytes), t.allocator) };
         errdefer session.deinit();
         try @import("../game/openings/showcase.zig").furnish(&session.world);

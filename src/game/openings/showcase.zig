@@ -20,7 +20,7 @@ pub fn create(init: std.process.Init, args: []const [:0]const u8, out: *std.Io.W
     const land = if (starter)
         try island.showcase(a, &catalog, 12345, 128, .sandbox)
     else
-        try island.showcase(a, &catalog, 3, 192, .park);
+        try island.showcase(a, &catalog, 12, 256, .park);
     defer a.free(land.bytes);
     var s = try Simulation.init(try Capture.parse(land.bytes), a);
     defer s.deinit();
@@ -37,7 +37,7 @@ pub fn create(init: std.process.Init, args: []const [:0]const u8, out: *std.Io.W
     });
 }
 
-/// Showcase Park on a fresh `island.showcase(.., 3, 192, .park)` island, as
+/// Showcase Park on a fresh `island.showcase(.., 12, 256, .park)` island, as
 /// the recipe saves it. The interface comparison builds it in place.
 pub fn furnish(s: *Simulation) !void {
     const data = s.catalog.?.data();

@@ -242,12 +242,12 @@ const stored_grounds = [_]struct { seed: u64, size: u32, bytes: []const u8 }{
     .{ .seed = 5, .size = 128, .bytes = @import("content").file("islands/5-128.ground") },
     .{ .seed = 8, .size = 128, .bytes = @import("content").file("islands/8-128.ground") },
     .{ .seed = 12345, .size = 128, .bytes = @import("content").file("islands/12345-128.ground") },
-    .{ .seed = 3, .size = 192, .bytes = @import("content").file("islands/3-192.ground") },
     .{ .seed = 7, .size = 192, .bytes = @import("content").file("islands/7-192.ground") },
     .{ .seed = 9, .size = 192, .bytes = @import("content").file("islands/9-192.ground") },
     .{ .seed = 21, .size = 192, .bytes = @import("content").file("islands/21-192.ground") },
     .{ .seed = 24, .size = 192, .bytes = @import("content").file("islands/24-192.ground") },
     .{ .seed = 7, .size = 256, .bytes = @import("content").file("islands/7-256.ground") },
+    .{ .seed = 12, .size = 256, .bytes = @import("content").file("islands/12-256.ground") },
 };
 
 /// Whether a built-in park's ground is stored for this seed and size.
@@ -272,6 +272,32 @@ const fixture_grounds = [_]struct { seed: u64, size: u32, layout: terrain.Layout
 fn fixtureGround(seed: u64, size: u32, layout: terrain.Layout) ?[]const u8 {
     for (fixture_grounds) |g| if (g.seed == seed and g.size == size and g.layout == layout) return g.bytes;
     return null;
+}
+
+/// A generated island in the stored ground's plain form (before zlib):
+/// "GRD1", seed, size, height corners, tree grid and scenery. `park
+/// ground-file` writes it so a built-in park can be laid out on a new
+/// seed or size and its ground frozen in `data/islands/`.
+pub fn groundPlain(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: u32) ![]u8 {
+    const settings = &catalog.data().settings;
+    if (!settings.supportsSize(size)) return error.UnsupportedIslandSize;
+    var grid = try Grid.init(alloc, size, settings.cell, settings.water_level);
+    defer grid.deinit();
+    try terrain.generateLayout(alloc, seed, size, settings.water_level, grid.heights, .generated);
+    grid.updateWater();
+    const made = try forest.generateLayout(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree, .generated);
+    defer alloc.free(made);
+    const scenery = try Scenery.encode(alloc, made);
+    defer alloc.free(scenery);
+    var out = std.Io.Writer.Allocating.init(alloc);
+    errdefer out.deinit();
+    try out.writer.writeAll("GRD1");
+    try out.writer.writeInt(u64, seed, .little);
+    try out.writer.writeInt(u32, size, .little);
+    for (grid.heights) |h| try out.writer.writeInt(u32, @bitCast(h), .little);
+    try out.writer.writeAll(grid.tree);
+    try out.writer.writeAll(scenery);
+    return out.toOwnedSlice();
 }
 
 /// Fill `grid` with a stored ground and return its scenery section.

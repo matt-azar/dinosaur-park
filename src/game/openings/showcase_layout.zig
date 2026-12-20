@@ -9,7 +9,7 @@ const site = @import("../buildings/building_site.zig");
 const records = @import("../buildings/building_records.zig");
 const construction = @import("../buildings/construction.zig");
 const Text = []const u8;
-const n = 192;
+const n = 256;
 const Structure = struct {
     fences: []const struct { axis: fence.Axis, x: u16, z: u16, length: u16, high: bool },
     gates: []const fence.Edge,
@@ -44,6 +44,9 @@ fn terrain(draft: *Draft) !void {
         const line = lines.next() orelse return error.BadShowcasePlan;
         if (line.len != n) return error.BadShowcasePlan;
         for (line, z * n..) |cell, i| {
+            // Wild ground the park left alone keeps the island's own trees,
+            // rocks and heights from its stored ground.
+            if (cell == ',') continue;
             g.tree[i] = 0;
             switch (cell) {
                 '.' => {},

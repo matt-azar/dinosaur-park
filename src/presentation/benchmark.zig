@@ -134,8 +134,8 @@ pub fn run(scene: anytype, window: *sdl.SDL_Window, options: Options, started: u
         switch (options.route) {
             .showcase => switch (index) {
                 0 => {},
-                1 => (Shot{ .camera = .{ 234, 4.19, 260, 19.8, 1.02, 0.18 } }).apply(&scene.orbit),
-                else => (Shot{ .camera = .{ 193, 4.4, 53, 27, -0.84, 0.52 } }).apply(&scene.orbit),
+                1 => (Shot{ .camera = .{ 258, 4.19, 308, 19.8, 1.02, 0.18 } }).apply(&scene.orbit),
+                else => (Shot{ .camera = .{ 217, 4.4, 101, 27, -0.84, 0.52 } }).apply(&scene.orbit),
             },
             .overview => {
                 scene.orbit.distance = 150;

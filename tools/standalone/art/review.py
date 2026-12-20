@@ -9,23 +9,23 @@ from pathlib import Path
 import struct
 
 # Live Day 13 showcase. Use the same eye and lens for every preset.
-STREET = [194, 4.55602, 81, 34.015107, -3.112189, -0.004876]
+STREET = [218, 4.55602, 129, 34.015107, -3.112189, -0.004876]
 SCENES = [
     ("eyes", "Main Street on foot", STREET, 70, "ultra"),
-    ("hide", "Bramble", [142.9, 5.45, 126.94, 10, 0.11, 0.22], 50, "ultra"),
-    ("street", "From the bridge", [193, 2.810479, 81, 56.520837, -3.105894, 0.131115], 50, "high"),
-    ("above", "The lagoon", [235, 6.429294, 255, 45.711456, -0.88848, 0.446451], 50, "ultra"),
-    ("coast", "Welcome Center", [195, 5, 19, 24, 0.14, 0.15], 50, "high"),
-    ("pen", "Waterfront trail", [107.5, 2.55, 123.31, 10, -0.52, 0.22], 50, "ultra"),
+    ("hide", "Bramble", [166.9, 5.45, 174.94, 10, 0.11, 0.22], 50, "ultra"),
+    ("street", "From the bridge", [217, 2.810479, 129, 56.520837, -3.105894, 0.131115], 50, "high"),
+    ("above", "The lagoon", [259, 6.429294, 303, 45.711456, -0.88848, 0.446451], 50, "ultra"),
+    ("coast", "Welcome Center", [219, 5, 67, 24, 0.14, 0.15], 50, "high"),
+    ("pen", "Waterfront trail", [131.5, 2.55, 171.31, 10, -0.52, 0.22], 50, "ultra"),
     ("gold", "Last light", STREET, 70, "ultra"),
-    ("lake", "The shallows", [234, 4.19, 260, 19.8, 1.02, 0.18], 50, "high"),
-    ("shops", "The plaza", [193, 4.4, 53, 27, -0.84, 0.52], 50, "ultra"),
-    ("overview", "Exhibits", [201, 7.46342, 121, 120, 3.3, 0.85], 50, "high"),
-    ("pond", "Shoreline", [234, 2.5, 260, 54, 1.28, 0.64], 50, "high"),
-    ("wide", "Island", [187, 3, 156, 268, -0.16, 1.22], 50, "ultra"),
-    ("road", "Boulevard bend", [281, 9.6, 295, 22, 0, 1.27], 42, "ultra"),
-    ("track", "Tour track", [107, 3.2, 59, 13, 0, 1.25], 42, "ultra"),
-    ("crossing", "Crosswalk", [80, 2, 118, 21, 0, 1.28], 42, "ultra"),
+    ("lake", "The shallows", [258, 4.19, 308, 19.8, 1.02, 0.18], 50, "high"),
+    ("shops", "The plaza", [217, 4.4, 101, 27, -0.84, 0.52], 50, "ultra"),
+    ("overview", "Exhibits", [225, 7.46342, 169, 120, 3.3, 0.85], 50, "high"),
+    ("pond", "Shoreline", [258, 2.5, 308, 54, 1.28, 0.64], 50, "high"),
+    ("wide", "Island", [211, 3, 204, 268, -0.16, 1.22], 50, "ultra"),
+    ("road", "Boulevard bend", [305, 9.6, 343, 22, 0, 1.27], 42, "ultra"),
+    ("track", "Tour track", [131, 3.2, 107, 13, 0, 1.25], 42, "ultra"),
+    ("crossing", "Crosswalk", [104, 2, 166, 21, 0, 1.28], 42, "ultra"),
     ("eyes", "Main Street on foot", STREET, 70, "medium"),
     ("eyes", "Main Street on foot", STREET, 70, "low"),
 ]

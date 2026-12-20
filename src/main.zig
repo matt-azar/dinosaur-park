@@ -37,6 +37,7 @@ const usage =
     \\park prices FILE
     \\park buildings FILE
     \\park cell FILE X Z
+    \\park ground-file SEED SIZE --save NEW_FILE
     \\park new SEED [SIZE] [--mode park|sandbox|reserve] [--stock normal|empty|full] [--landing natural|level] [--catalog FILE.json|PACK] --save NEW_FILE
     \\park catalog default|FILE.json|PACK [settings|TABLE ID]
     \\park pack NEW_FILE ROOT NAME...
@@ -252,6 +253,20 @@ fn showCatalog(init: std.process.Init, args: Args, out: *Writer) !void {
     });
 }
 
+/// `park ground-file SEED SIZE --save FILE`: the generated island's ground
+/// in the plain stored-ground form (see data/islands/README.md).
+fn groundFile(init: std.process.Init, args: Args, out: *Writer) !void {
+    if (args.len != 6 or !std.mem.eql(u8, args[4], "--save")) return error.InvalidArguments;
+    const seed = try int(u64, args[2]);
+    const size = try int(u32, args[3]);
+    var game = try catalog.Catalog.open(init.gpa, init.io, "default");
+    defer game.deinit();
+    const bytes = try island.groundPlain(init.gpa, &game, seed, size);
+    defer init.gpa.free(bytes);
+    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = args[5], .data = bytes });
+    try out.print("GROUND seed={d} size={d} bytes={d}\n", .{ seed, size, bytes.len });
+}
+
 fn newPark(init: std.process.Init, args: Args, out: *Writer) !void {
     const seed = try int(u64, args[2]);
     var i: usize = 3;
@@ -305,6 +320,7 @@ fn run(init: std.process.Init, out: *Writer) !void {
     if (std.mem.eql(u8, args[1], "challenge")) return @import("game/missions/scenario_cli.zig").create(init, args, out);
     if (std.mem.eql(u8, args[1], "showcase") or std.mem.eql(u8, args[1], "starter")) return @import("game/openings/showcase.zig").create(init, args, out);
     if (std.mem.eql(u8, args[1], "new")) return newPark(init, args, out);
+    if (std.mem.eql(u8, args[1], "ground-file")) return groundFile(init, args, out);
     if (std.mem.eql(u8, args[1], "catalog")) return showCatalog(init, args, out);
     if (std.mem.eql(u8, args[1], "pack")) return packAssets(init, args, out);
     if (std.mem.eql(u8, args[1], "assets")) return listAssets(init, args, out);
