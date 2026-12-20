@@ -12,5 +12,15 @@
     "src/godot.zig",
     "godot/scripts/shader_warm.gd"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Matt tries a load on his machine",
+  "checkpoint": {
+    "revision": "6ad3061b2ab885c5a61c98a4398ae9f09b69887e",
+    "checks": "zig build test pass (one flaky first run, re-run OK); tests/run_all.sh -q ENGINE PASS; cloud cold load 69-102 bar updates, longest 5.8-8.5 s (was 3 updates, 23 s)"
+  },
+  "review": {
+    "by": "independent Claude subagent",
+    "summary": "Read-only review: no significant bug; route benchmark under the cover fixed after; flow-check drain and own-shadow caster batching left as low",
+    "revision": "6ad3061b2ab885c5a61c98a4398ae9f09b69887e"
+  }
 }

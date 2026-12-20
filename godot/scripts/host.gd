@@ -534,7 +534,9 @@ func _process(delta: float) -> void:
 	if diag != null:
 		diag.process_end()
 	if route_bench != null:
-		route_bench.step()
+		# Its timers start once the park is out from under the loading screen.
+		if host.settling() == 0:
+			route_bench.step()
 		return
 	if args.has("sculpt_bench") and frames > 30:
 		var t_us := Time.get_ticks_usec()

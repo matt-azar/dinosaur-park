@@ -10,6 +10,8 @@ Measured in the cloud (llvmpipe, Showcase, `tools/godot.sh --xvfb --showcase -- 
 
 ## Done
 
+- `6ad3061b` the change below; a follow-up commit holds the route benchmark until the cover lifts.
+
 - `src/godot.zig` `settle`: a park opened from the loading screen stays under it. The park is drawn (so Godot compiles behind the screen) but neither steps nor takes input, and a close quits as on the loading screen. Bar: 25% on the click (unchanged), 35% "Laying the turf" once the park is built, then 45% to 100% "Lighting the park" as host.gd reports the warm-up (`set_warm`). `settling()` tells host.gd. The `[loading]` line now counts these frames, so "longest" names the real slowest step.
 - `src/view.zig`: `Scene.cover` draws the loading screen as the HUD layer (`title.loadingOver`, `loadingInterface` without clearing the mesh). Small edit in item-142's file.
 - `godot/scripts/shader_warm.gd`: the same four states as before (other shadow mode, park's own, each with the warm-up lights on and off), but under the loading screen each state shows the park a few things at a time: specks first, then ground, cover and water chunks, sky, far trees, overlay, model slots. The camera and the sun see only `WARM_BIT | SHOWN_BIT` while warming. The batch doubles after a quick frame (under 120 ms, or under three usual warm frames on slow machines), drops to a quarter after a slow one, at most 64, and starts at 1 in each state. Lights join the shown layer: a light whose layer the camera does not see is not drawn, so without that nothing compiled lit (found when the reveal frame alone cost 14.6 s). Outside the loading screen (a preset change in play, or `--benchmark` without `--staged_loading`) each state is still one whole frame as before.
@@ -36,4 +38,4 @@ The total is longer in the cloud: each of the 70-100 warm frames also draws the 
 
 - Matt to try a load on his own machine: does the bar move smoothly, and is the total time on the screen acceptable?
 - Entering first person for the first time still compiled 13-15 s in the cloud before and after this change (the benchmark's "First time into first person" line), in both versions at times. Worth its own look.
-- Graphics review of the verified commit.
+- Review (independent subagent, 6ad3061b): no significant bug. Fixed: the route benchmark's timers waited for nothing under the loading screen (now step only once it lifts). Left, low: `--flow_check --staged_loading` on a real GPU may lose its welcome click to the cover's event drain; own-shadow caster twins are not batched (one long covered frame); a slot made mid-state can shift the reveal order by one frame.
