@@ -89,6 +89,14 @@ fn plan(s: *Sim, path: *walk.Path, from: i32, to: i32) !bool {
     return try paths.plan(s, path, from, to, .gardening) != .blocked;
 }
 
+/// Cells walked from `from` to `to`, or null with no way on foot.
+pub fn walkLength(s: *Sim, from: i32, to: i32) !?usize {
+    var test_path = walk.Path{};
+    defer test_path.deinit(s.allocator);
+    if (!try plan(s, &test_path, from, to)) return null;
+    return test_path.cells.items.len;
+}
+
 pub fn reachable(s: *Sim, from: i32, to: i32) !bool {
     var test_path = walk.Path{};
     defer test_path.deinit(s.allocator);
@@ -103,7 +111,7 @@ pub fn leave(s: *Sim, a: *Actor, to: i32) !bool {
     const post = !e.visible or @import("../vehicles/vehicle_garage.zig").parkedAtPost(s, d.person, e);
     if (post) {
         at = if (d.post.role == .maintenance) paths.door(s, d.post.lot) else d.base;
-    } else if (!@import("../vehicles/roadside.zig").curb(m, m.cellOf(e.x, e.z), null)) {
+    } else if (!@import("../vehicles/roadside.zig").parked(m, m.cellOf(e.x, e.z))) {
         // A traffic timeout in a travel lane or at a crossing is not parking.
         return false;
     }

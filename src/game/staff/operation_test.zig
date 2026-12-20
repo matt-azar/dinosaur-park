@@ -925,7 +925,8 @@ test "a garage crew backs out, completes its job and docks nose first through tw
     const reverse = try s.checkpoint(t.allocator);
     defer t.allocator.free(reverse);
     try resumePark(s, reverse);
-    while (s.time.tick < 2700 and s.ops.find(h).?.garage.stage != .docking) try s.step();
+    // The crew parks on the verge across the road and walks farther.
+    while (s.time.tick < 3100 and s.ops.find(h).?.garage.stage != .docking) try s.step();
     try t.expectEqual(.docking, s.ops.find(h).?.garage.stage);
     try t.expectEqual(1, s.ops.stats.repaired);
     try t.expect(s.ops.find(h).?.garage.alignment == null);
@@ -2022,7 +2023,9 @@ test "roadside repair waits for the mechanic at both ends of a saved walk" {
     try t.expect(!start.from_post and start.parking != door);
     const parked = s.population.?.registry.read(h).?.*;
     const tile = m.cellOf(parked.x, parked.z);
-    try t.expect(m.isRoad(tile.x, tile.z) and !m.isPath(tile.x, tile.z));
+    // Off the road, on the verge beside it.
+    try t.expect(!m.isRoad(tile.x, tile.z) and !m.isPath(tile.x, tile.z));
+    try t.expect(@import("../vehicles/roadside.zig").verge(m, tile, null));
     try t.expectEqual(start.parking, walk.cell(m, &parked));
     for (0..30) |_| try s.step();
     const employee = s.ops.find(h).?.crew;
@@ -2060,9 +2063,11 @@ test "roadside repair waits for the mechanic at both ends of a saved walk" {
     returning.duty.job = .{};
     const back = try s.checkpoint(t.allocator);
     defer t.allocator.free(back);
-    const until = s.time.tick + 750;
-    while (s.time.tick < until) try s.step();
+    // Home again, whatever the length of the walk from the verge.
+    const limit = s.time.tick + 1500;
+    while (s.time.tick < limit and s.ops.find(h).?.duty.phase != .idle) try s.step();
     try t.expectEqual(.idle, s.ops.find(h).?.duty.phase);
+    const until = s.time.tick;
     const digest = try s.digest(t.allocator);
     for ([_][]const u8{ saved, back }) |checkpoint| {
         try resumePark(s, checkpoint);

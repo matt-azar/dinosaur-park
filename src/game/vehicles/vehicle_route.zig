@@ -357,7 +357,8 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
                 if (flags & (@as(u8, 1) << @intCast(k)) == 0) continue;
                 const next = Cell{ .x = c.x + park.route.STEP_X[k], .z = c.z + park.route.STEP_Z[k] };
                 if (leg.roads) {
-                    if (!roadside.allows(m, c, next, apron, leg.home)) continue;
+                    if (!roadside.allows(m, c, next, apron, leg.home) and
+                        !roadside.allowsVerge(m, c, next, cell(m, from), leg.parking != null)) continue;
                 } else if (!motion.pathStep(m, c, next, e.role)) continue;
                 const road = m.isRoad(next.x, next.z);
                 var cost: u32 = if (road) 10 else 15;
@@ -398,12 +399,16 @@ fn solveAround(a: Allocator, m: *const Map, e: *const entities.Entity, to: i32, 
         return true;
     }
     if (leg.parking) |stops| {
-        for (stops.ranked[0..stops.count]) |stop| {
-            const id = stop.id;
-            if (rejected == id) continue;
-            if (!clearOfGaps(m, walk.center(m, id), shape.reach() + 0.25, leg.gaps) or !try stops.available(m, id, to)) continue;
-            try rebuild(a, &seen, origin, key(id, stop.dir), path);
-            stops.actor.crew.parking = id;
+        const Clear = struct {
+            gaps: []const u32,
+            reach: f64,
+            pub fn ok(self: @This(), map: *const Map, id: i32) bool {
+                return clearOfGaps(map, walk.center(map, id), self.reach, self.gaps);
+            }
+        };
+        if (try stops.best(m, to, rejected, Clear{ .gaps = leg.gaps, .reach = shape.reach() + 0.25 })) |stop| {
+            try rebuild(a, &seen, origin, key(stop.id, stop.dir), path);
+            stops.actor.crew.parking = stop.id;
             return true;
         }
     }
@@ -542,7 +547,7 @@ test "repair, inspection and care crews drive both ways in the operations exampl
         } else {
             const stop = cell(m, a.crew.parking);
             try t.expectEqual(a.crew.parking, walk.cell(m, e));
-            try t.expect(m.isRoad(stop.x, stop.z) and !m.isPath(stop.x, stop.z));
+            try t.expect(roadside.parked(m, stop) and !m.isPath(stop.x, stop.z));
             try t.expect(try @import("../staff/crew_walk.zig").reachable(&s, a.crew.parking, to));
             a.crew.stage = .home;
         }
@@ -663,7 +668,7 @@ pub fn reconnect(s: *Simulation, a: *Actor, to: i32) !bool {
     return solve(s.allocator, &park.world.get().map, e, to, true, &a.path, max_expansions, &.{});
 }
 
-test "service crews park on the nearest connected curb and stay on roads in both directions" {
+test "service crews park on the verge nearest the job and stay on roads in both directions" {
     defer park.world.shutdown();
     const m = try emptyMap(side);
     // A disconnected street is geometrically closer to the destination.
@@ -693,7 +698,8 @@ test "service crews park on the nearest connected curb and stay on roads in both
 
     const base = 4 * side + 4;
     const to = 14 * side + 13;
-    const curb = 14 * side + 6;
+    // Off the road on the grass beside the nearest connected street.
+    const verge = 14 * side + 7;
     for ([_]entities.Role{ .maintenance, .medic, .security }) |role| {
         var e = driver(m, base);
         e.role = role;
@@ -710,13 +716,15 @@ test "service crews park on the nearest connected curb and stay on roads in both
         };
         defer a.deinit(t.allocator);
         try drive(&s, &a, to);
-        try t.expectEqual(curb, a.crew.parking);
-        try t.expectEqual(curb, walk.cell(m, reg.read(h).?));
-        for (a.path.cells.items) |id| try t.expect(m.isRoad(@mod(id, side), @divTrunc(id, side)));
+        const spot = a.crew.parking;
+        try t.expectEqual(spot, walk.cell(m, reg.read(h).?));
+        try t.expect(roadside.verge(m, cell(m, spot), null));
+        try t.expect(@abs(spot - verge) <= 2 * side);
+        for (a.path.cells.items) |id| try t.expect(m.isRoad(@mod(id, side), @divTrunc(id, side)) or @mod(id, side) == 7);
         a.crew.stage = .home;
         try drive(&s, &a, base);
         try t.expectEqual(base, walk.cell(m, reg.read(h).?));
-        for (a.path.cells.items) |id| try t.expect(m.isRoad(@mod(id, side), @divTrunc(id, side)));
+        for (a.path.cells.items) |id| try t.expect(m.isRoad(@mod(id, side), @divTrunc(id, side)) or @mod(id, side) == 7);
 
         // A second truck must leave room for a colleague en route to
         // this same curb, even before the first truck has arrived.
@@ -724,12 +732,14 @@ test "service crews park on the nearest connected curb and stay on roads in both
         defer _ = reg.remove(other);
         var duty = a.duty;
         duty.person = other;
-        try s.ops.actors.append(t.allocator, .{ .duty = duty, .crew = .{ .stage = .driving, .parking = curb } });
+        try s.ops.actors.append(t.allocator, .{ .duty = duty, .crew = .{ .stage = .driving, .parking = spot } });
         defer _ = s.ops.actors.pop();
         a.crew.stage = .driving;
         try t.expect(try plan(&s, &a, to));
-        const space = @as(f64, @floatFromInt(@abs(@divTrunc(a.crew.parking, side) - 14))) * m.cellSize();
-        try t.expectEqual(6, @mod(a.crew.parking, side));
+        const near = walk.center(m, a.crew.parking);
+        const first = walk.center(m, spot);
+        const space = @sqrt((near.x - first.x) * (near.x - first.x) + (near.z - first.z) * (near.z - first.z));
+        try t.expect(roadside.verge(m, cell(m, a.crew.parking), null));
         try t.expect(space >= motion.bodyLength(role) + 0.5);
 
         // A post on a footpath with no road access must use its walker.
