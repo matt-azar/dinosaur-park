@@ -49,14 +49,16 @@ pub fn role(w: *const Simulation) Role {
     };
 }
 
-const Row = struct { keys: []const bindings.Id, text: Text };
+/// `click`: the left mouse button does it first, the keys second.
+const Row = struct { keys: []const bindings.Id, text: Text, click: bool = false };
 fn one(comptime id: bindings.Id, comptime text: Text) Row {
     return .{ .keys = &.{id}, .text = text };
 }
 pub const move: []const bindings.Id = &.{ .forward, .left, .back, .right };
 
 const animal_rows = [_]Row{
-    one(.bite, "Attack"),
+    // Matt (2026-12-20): left click is the attack, the key the second way.
+    .{ .keys = &.{.bite}, .text = "Attack", .click = true },
     one(.eat, "Eat"),
     one(.use, "Drink"),
     one(.run, "Run"),
@@ -129,6 +131,13 @@ pub fn keyText(set: *const bindings.Set, ids: []const bindings.Id, buf: []u8) Te
     return out.buffered();
 }
 
+/// A row's keys, the left click first where the mouse does it.
+pub fn rowKeys(set: *const bindings.Set, r: Row, buf: []u8) Text {
+    if (!r.click) return keyText(set, r.keys, buf);
+    var keys: [40]u8 = undefined;
+    return std.fmt.bufPrint(buf, "Left click / {s}", .{keyText(set, r.keys, &keys)}) catch "Left click";
+}
+
 /// How far the card has slid in, 0 (out of sight) to 1.
 pub fn reveal(life: f32) f32 {
     if (life <= 0) return 0;
@@ -155,7 +164,7 @@ pub fn draw(c: Canvas, w: *const Simulation) !void {
     var label: f32 = 0;
     for (list) |r| {
         var buf: [48]u8 = undefined;
-        cap = @max(cap, c.bodyWidth(keyText(set, r.keys, &buf), size) + 14);
+        cap = @max(cap, c.bodyWidth(rowKeys(set, r, &buf), size) + 14);
         label = @max(label, c.bodyWidth(r.text, size));
     }
     const width = @ceil(12 + cap + 10 + label + 14);
@@ -165,7 +174,7 @@ pub fn draw(c: Canvas, w: *const Simulation) !void {
     try c.plate(x, y, width, height);
     for (list, 0..) |r, i| {
         var buf: [48]u8 = undefined;
-        const keys = keyText(set, r.keys, &buf);
+        const keys = rowKeys(set, r, &buf);
         const top = y + 10 + row_h * @as(f32, @floatFromInt(i));
         try c.box(x + 12, top, cap, row_h - 6, 4, teal);
         try c.centered(x + 12, top + 3, cap, keys, size, paper);
@@ -198,6 +207,7 @@ test "hints read the player's keys and join single letters" {
     var buf: [48]u8 = undefined;
     try t.expectEqualStrings("WASD", keyText(&set, move, &buf));
     try t.expectEqualStrings("G", keyText(&set, &.{.bite}, &buf));
+    try t.expectEqualStrings("Left click / G", rowKeys(&set, rows(.animal, false)[0], &buf));
     try set.bind(.bite, 'k');
     try t.expectEqualStrings("K", keyText(&set, &.{.bite}, &buf));
     try set.bind(.forward, ' ');

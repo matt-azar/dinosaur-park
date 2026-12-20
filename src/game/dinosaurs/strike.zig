@@ -207,8 +207,9 @@ fn fresh(k: *an.Animals, entry: sp.Entry) bool {
 
 /// An AI blow is defense. It lands on the carnivore the animal faces
 /// (`skip` for a dinosaur, `opponent` for livestock standing up to a
-/// hunter) or the nearest other carnivore within reach, in any direction.
-fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?usize {
+/// hunter), or the nearest other carnivore or played animal within reach,
+/// in any direction. A played animal of any kind is a foe: it attacked.
+fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?sp.Entry {
     const g = an.Ground.now();
     const k = b.kernel;
     const length = if (stock) stockReach(b, k.stockRow(row)) else reach(b, row);
@@ -217,20 +218,26 @@ fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?usize {
     const named: f64 = if (!stock) k.dinoRow(row).skip else if (k.stockRow(row).state == an.ST.ST_DEFEND) @floatFromInt(b.stock.social[row].opponent) else -1;
     var near = k.index.near(x, z, length + 9);
     var best = std.math.inf(f64);
-    var found: ?usize = null;
+    var found: ?sp.Entry = null;
     while (near.next()) |entry| {
-        if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE | sp.CARNIVORE) != sp.CARNIVORE) continue;
+        if (entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
         const i = entry.row();
-        if (!stock and i == row or !fresh(k, entry) or b.plans[i].wild.airborne) continue;
-        const other = k.dinoRow(i);
+        const dinosaur = entry.kind() == sp.DINO;
+        if (dinosaur == !stock and i == row or !fresh(k, entry)) continue;
+        if (!dinosaur) {
+            if (!k.stockRow(i).has(SF.SF_CONTROLLED)) continue;
+        } else if (entry.flags & sp.CARNIVORE == 0 and @as(u32, @intFromFloat(k.dinoRow(i).dflags)) & controlled == 0 or b.plans[i].wild.airborne) continue;
         const dist = an.hyp(entry.x - x, entry.z - z);
         // Herd.contest's contact rule or the strike's own reach.
-        const touching = dist < length + bodyRadius(b, stock, other, i) or (!stock and dist <= girth + other.girth + 2);
+        const touching = if (dinosaur)
+            dist < length + bodyRadius(b, stock, k.dinoRow(i), i) or (!stock and dist <= girth + k.dinoRow(i).girth + 2)
+        else
+            dist < length + 1.2 + girth;
         if (!touching or !g.clear(x, z, entry.x, entry.z)) continue;
-        const rank = if (named == @as(f64, @floatFromInt(i))) -1 else dist;
+        const rank = if (dinosaur and named == @as(f64, @floatFromInt(i))) -1 else dist;
         if (rank >= best) continue;
         best = rank;
-        found = i;
+        found = entry;
     }
     return found;
 }
@@ -247,18 +254,21 @@ pub fn played(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64
         const a = k.stockRow(row);
         // Another goat or pig takes the hooves or tusks too.
         if (hit.kind() != sp.DINO) {
-            _ = hunting.harm(b, i, stockStrength(a) * length, null);
+            if (!hunting.harm(b, i, stockStrength(a) * length, null)) try struck(b, hit, row, true, x, z);
             return;
         }
         var herd = hunting.Herd{ .batch = b, .searches = 1 };
-        return stock_food.gore(&herd, a, i, length);
+        try stock_food.gore(&herd, a, i, length);
+        if (!k.dinoRow(i).has(sp.DEAD)) try struck(b, hit, row, true, x, z);
+        return;
     }
     const d = k.dinoRow(row);
     if (!weapon(b, row).behind() and an.hyp(hit.x - x, hit.z - z) > 0.1) ai.orient(g, d, std.math.atan2(hit.x - x, hit.z - z));
     const carnivore = d.has(sp.CARNIVORE);
     const blow = strength(b, row) * (0.4 + 0.6 * d.growth) * length * 0.6;
     if (hit.kind() == sp.DINO) {
-        if (carnivore) _ = damage.bite(b, row, i, length * 0.6) else _ = damage.hurt(b, i, blow, row);
+        const killed = if (carnivore) damage.bite(b, row, i, length * 0.6) else damage.hurt(b, i, blow, row);
+        if (!killed) try struck(b, hit, row, false, x, z);
         return;
     }
     const target = hunting.Target{ .row = i, .x = hit.x, .z = hit.z, .cell = 0, .kind = .alive, .fleeing = false };
@@ -267,6 +277,51 @@ pub fn played(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64
         b.ecology.kills += 1;
         b.plans[row].wild.kills +|= 1;
     }
+    if (!killed) try struck(b, hit, row, false, x, z);
+}
+
+/// A dinosaur fights a played attacker up to twice its own body mass.
+pub const stand_up = 0.5;
+
+/// How an animal the player struck answers (Matt, 2026-12-20: a bitten
+/// raptor "didn't try to run away or retaliate. It just froze"). One rule
+/// for every mode. A dinosaur fit to fight (health 0.4 or more, on its
+/// feet, not swimming) and at least half its attacker's body mass, or
+/// struck by a goat or pig, turns on it: the guard's `.defend` against a
+/// played dinosaur (`herd.contest` keeps it up while the attacker stays
+/// near, up to 14 s), a blow of its own weapon against livestock. Any
+/// other dinosaur flees. A grown goat rears back. Other livestock bolt.
+pub fn struck(b: *Batch, hit: sp.Entry, attacker: usize, stock: bool, x: f64, z: f64) !void {
+    const k = b.kernel;
+    const i = hit.row();
+    if (hit.kind() != sp.DINO) {
+        const a = k.stockRow(i);
+        if (a.has(SF.SF_CONTROLLED | SF.SF_DEAD | SF.SF_GONE)) return;
+        if (a.kind == sp.GOAT and a.growth >= 1 and a.health >= 0.4) return provokeStock(b, i, x, z);
+        // The struck animal and those beside it run from the attacker.
+        k.scareNear(x, a.y, z, an.hyp(a.x - x, a.z - z) + 3, 8);
+        return;
+    }
+    const d = k.dinoRow(i);
+    const p = &b.plans[i];
+    if (@as(u32, @intFromFloat(d.dflags)) & controlled != 0 or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or p.wild.airborne) return;
+    const mass = damage.bodyMass(b, i);
+    const fights = d.health >= 0.4 and !afloat(d) and (stock or mass >= stand_up * damage.bodyMass(b, attacker));
+    if (fights and stock) {
+        _ = start(&p.wild.manual, x - d.x, z - d.z, d.heading, period(b, i));
+        return;
+    }
+    if (fights) {
+        ai.pause(p, d, .defend, 14);
+        d.skip = @floatFromInt(attacker);
+        d.fight_cool = 0;
+        return;
+    }
+    // Woken or busy, it runs.
+    ai.pause(p, d, .idle, 0);
+    var turn = ai.Turn{ .batch = b, .searches = 1 };
+    var routine = ai.Routine.init(&turn, i, an.Ground.now().regionOf(d.x, d.z), park.world.get().tick);
+    _ = try @import("herd.zig").fleeFrom(&routine, x, z);
 }
 
 /// A defending dinosaur's blow. A guard keeps Herd.contest's damage a
@@ -277,11 +332,17 @@ fn defend(turn: *ai.Turn, row: usize) !void {
     const k = b.kernel;
     const d = k.dinoRow(row);
     const p = &b.plans[row];
-    const i = foe(b, row, false, d.x, d.z) orelse return;
-    const f = k.dinoRow(i);
+    const hit = foe(b, row, false, d.x, d.z) orelse return;
+    const i = hit.row();
     const length = period(b, row);
     const guard = ai.state(d) == .defend;
     const power = @import("brood.zig").power(b, row);
+    if (hit.kind() != sp.DINO) {
+        // A played goat or pig that attacked it.
+        _ = hunting.harm(b, i, @max(power * 0.6, retaliation(b, row, 1)) * length, null);
+        return;
+    }
+    const f = k.dinoRow(i);
     const blow = if (guard) 0.6 * power * length else retaliation(b, row, f.growth) * length;
     if (damage.hurt(b, i, blow, row)) {
         if (guard) {
@@ -346,9 +407,13 @@ pub fn stockTick(b: *Batch, row: usize, dt: f64) !void {
     const before = manual.remaining;
     manual.remaining = tm.down(before, dt);
     if (atImpact(before, manual.remaining, stockPeriod(a))) {
-        if (foe(b, row, true, a.x, a.z)) |i| {
-            var herd = hunting.Herd{ .batch = b, .searches = 1 };
-            try stock_food.gore(&herd, a, i, stockPeriod(a));
+        if (foe(b, row, true, a.x, a.z)) |hit| {
+            if (hit.kind() != sp.DINO) {
+                _ = hunting.harm(b, hit.row(), stockStrength(a) * stockPeriod(a), null);
+            } else {
+                var herd = hunting.Herd{ .batch = b, .searches = 1 };
+                try stock_food.gore(&herd, a, hit.row(), stockPeriod(a));
+            }
         }
     }
     if (manual.remaining <= 1e-8) manual.* = .{};

@@ -314,3 +314,66 @@ test "strike: a played raptor's bite lands within a lunge and off its aim, and t
     b.kernel.buildIndex();
     try expect(strike.marked(b, h.index, false, .{}, std.math.pi / 2.0) == null);
 }
+
+test "strike: a raptor bitten by a played T. rex runs, a Triceratops bitten by a played raptor fights back" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const rex = try p.founder("tyrannosaurus", 40, 40, false);
+    const r = try p.founder("deinonychus", 60, 40, false);
+    const tri = try p.founder("triceratops", 80, 40, false);
+    try p.census();
+    const d = b.kernel.dinoRow(rex.index);
+    const raptor = b.kernel.dinoRow(r.index);
+    const horns = b.kernel.dinoRow(tri.index);
+    d.heading = std.math.pi / 2.0;
+    raptor.x = d.x + 4;
+    raptor.z = d.z;
+    horns.x = d.x - 30;
+    b.kernel.buildIndex();
+    try expect(try control.strike(s, rex, 1, 0));
+    try control.dinoTick(b, rex.index, strike.period(b, rex.index) * 0.7);
+    try expect(raptor.health < 1 and !raptor.has(sp.DEAD));
+    try equal(.flee, ai.state(raptor));
+    // The raptor, played now, bites the Triceratops: it turns on the raptor.
+    control.releaseControl(s, rex);
+    const raptor_h = r;
+    raptor.health = 1;
+    ai.pause(&b.plans[r.index], raptor, .idle, 0);
+    horns.x = raptor.x + 2.5;
+    horns.z = raptor.z;
+    raptor.heading = std.math.pi / 2.0;
+    b.kernel.buildIndex();
+    try expect(try control.strike(s, raptor_h, 1, 0));
+    try control.dinoTick(b, r.index, strike.period(b, r.index) * 0.7);
+    try expect(horns.health < 1);
+    try equal(.defend, ai.state(horns));
+    try equal(@as(f64, @floatFromInt(r.index)), horns.skip);
+    // Its own blow finds the played raptor, a carnivore or not.
+    const before = raptor.health;
+    var turn = ai.Turn{ .batch = b };
+    _ = strike.start(&b.plans[tri.index].wild.manual, -1, 0, horns.heading, strike.period(b, tri.index));
+    try strike.dinoTick(&turn, tri.index, strike.period(b, tri.index) * 0.7);
+    try expect(raptor.health < before);
+}
+
+test "strike: a pig a played goat butts runs from it" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const n = try stock.grown(b, sp.GOAT, 40, 40);
+    _ = try stock.grown(b, sp.PIG, 42, 40);
+    try p.census();
+    const goat = b.kernel.stockRow(0);
+    const pig = b.kernel.stockRow(1);
+    pig.x = goat.x + 1.5;
+    pig.z = goat.z;
+    pig.scare_t = 0;
+    b.kernel.buildIndex();
+    try expect(try control.strikeStock(s, n, 1, 0));
+    try control.needs(b, strike.stockPeriod(goat) * 0.7);
+    try expect(pig.health < 1);
+    try expect(pig.scare_t > 0);
+}

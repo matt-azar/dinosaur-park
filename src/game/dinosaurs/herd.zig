@@ -192,6 +192,8 @@ fn pressed(self: *Routine, i: usize, gap: f64) bool {
     const b = self.turn.batch;
     const f = b.kernel.dinoRow(i);
     if (state(f) == .flee or self.d.health < 0.4) return false;
+    // A played animal that struck it (`strike.struck`) is fought while it stays near.
+    if (@as(u32, @intFromFloat(f.dflags)) & an.DF.DF_CONTROLLED != 0 and gap < 16) return true;
     if (undersized(b, self.id, i) and gap < confrontRange(b, self.id) + 4) return true;
     return !brood.daunting(b, i, self.id) and brood.intruded(self, f.x, f.z, 6);
 }

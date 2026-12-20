@@ -79,3 +79,14 @@ Matt (2026-12-20 18:33 UTC): "Are all animals when controlled by the player able
 - The mark (`src/presentation/attack_mark.zig`, drawn from `mission.world`): an orange ring at the target's feet and an arrow over its head, from `strike.marked`, the same aim the blow uses (a blow under way keeps the aim it started with).
 - Tests: "a played goat or pig strikes other livestock", "a played raptor's bite lands within a lunge and off its aim, and the mark names the animal it hits"; the pig-tusk control test now places the dinosaur between a piglet's and a boar's vicinity.
 - My figures, unconfirmed: 1.75 x reach + 1 m, 75 degrees, the mark's color and shape. Not seen on a GPU.
+
+## Follow-up: victims of a played attack flee or fight back; left click first (2026-12-20)
+
+Matt (2026-12-20 21:19 UTC): "I attacked a deinonychus with a t-rex in park mode and the deinonychus didn't try to run away or retaliate. It just froze and allowed itself to be killed." 21:20 UTC: "In the key hints when taking over an animal, make left-click the primary for attack, not G".
+
+- Cause: a bitten carnivore never struck back (`strike.retaliation` is 0 for a carnivore with no catalog defense), and nothing told any victim it had been hit. `herd.alert` skips hunters for a grown carnivore, and the played animal is in `hunt` only during its strike, with no `skip`.
+- `strike.struck`, called whenever a played blow lands and does not kill, in every mode: a dinosaur with health 0.4 or more, not swimming, and at least half its attacker's body mass (`strike.stand_up`), or struck by a goat or pig, fights. Against a played dinosaur it takes the guard's `.defend` with `skip` = the attacker for up to 14 s (`herd.pressed` keeps it up while the played animal is within 16 m). Against livestock it strikes back once a blow. Any other dinosaur flees (`herd.fleeFrom`). A grown goat with health 0.4 or more rears back. Other livestock bolt (`scareNear` round the attacker).
+- `strike.foe` now returns an index entry and takes any played animal, dinosaur or livestock, as well as carnivores, so a herbivore's or a goat's blow can land on a played herbivore or livestock attacker.
+- Key hints: the animal card's attack row reads "Left click / G" (`key_hints.rowKeys`). The swoop line reads "Click or G". Left click already attacked whenever the pointer is captured.
+- My figures, unconfirmed: half the attacker's mass to fight, health 0.4, 16 m, 14 s.
+- Tests: "a raptor bitten by a played T. rex runs, a Triceratops bitten by a played raptor fights back", "a pig a played goat butts runs from it".

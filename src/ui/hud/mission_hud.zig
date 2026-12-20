@@ -232,9 +232,9 @@ pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
         var grab: [64]u8 = undefined;
         const attack = c.ui.settings.label(.bite);
         const say: ?[]const u8 = if (swoop.carrying(s) != .none)
-            print(&grab, "{s} or click: drop {s}", .{ attack, swoop.heldName(s) }) catch "Click: drop"
+            print(&grab, "Click or {s}: drop {s}", .{ attack, swoop.heldName(s) }) catch "Click: drop"
         else if (swoop.canSwoop(s, held.dinosaur))
-            print(&grab, "{s} or click: swoop", .{attack}) catch "Click: swoop"
+            print(&grab, "Click or {s}: swoop", .{attack}) catch "Click: swoop"
         else
             null;
         if (say) |line| {
