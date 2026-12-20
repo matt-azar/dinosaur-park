@@ -780,7 +780,11 @@ func _place_camera(c: PackedFloat32Array) -> void:
 	vp.scaling_3d_scale = clampf(c[55], 0.5, 1.0)
 	var msaa := int(c[56])
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(msaa, 0, 2)]
-	env.glow_enabled = c[57] > 0.5
+	# No glow on the title, as in 0.3.1's stage: with nothing drawn behind
+	# the animal, Godot's glow (High and Ultra) paints the bare background
+	# teal above the floor's horizon (Matt, 2026-12-20).
+	var at_title := c.size() > 60 and c[60] > 0.5
+	env.glow_enabled = c[57] > 0.5 and not at_title
 	var quality := int(c[59])
 	var sh_setting := int(c[62]) if c.size() > 62 else SHADOWS[clampi(quality, 0, 3)]
 	var walking := (c[69] > 0.5) if c.size() > 69 else false
