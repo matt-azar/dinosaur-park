@@ -21,7 +21,7 @@ usage() {
 Usage: tools/godot.sh [OPTIONS] [-- HOST_ARGS...]
 
 Builds the Zig GDExtension host library (zig build godot), prepares the
-ReleaseSafe CLI, Showcase save, model pack, and Godot import cache under
+Debug park CLI, Showcase save, model pack, and Godot import cache under
 DINOPARK_TRIAL_DIR (default: ~/.cache/dinopark/trial), then launches godot/.
 With no save or mode flag, opens the Title Screen with --showcase pointing at
 the cached Showcase park.
@@ -51,6 +51,7 @@ Options:
   --flow-check                          Run interactive title/play/save/Continue/quit check
   --m3-check                            Run M3 checks (kind_report, far trees, lights, rooms)
   --tracy                               Build the host with Tracy profiler zones (docs/profiling.md)
+  --quick                               Debug host library: builds in seconds, runs slower (docs/build-speed.md)
   --no-build                            Skip building ParkHost and park CLI
   --rebuild                             Rebuild CLI, showcase, models.dp, and import
   --verbose                             Enable periodic diagnostic output
@@ -84,6 +85,7 @@ height=720
 xvfb=0
 headless=0
 no_build=0
+quick=0
 tracy=false
 case "${DINOPARK_TRACY:-0}" in 0|false|no|off|"") ;; *) tracy=true ;; esac
 rebuild=0
@@ -126,6 +128,7 @@ while [ $# -gt 0 ]; do
 		--headless) headless=1; shift ;;
 		--no-build|--no_build) no_build=1; shift ;;
 		--tracy) tracy=true; shift ;;
+		--quick) quick=1; shift ;;
 		--rebuild) rebuild=1; shift ;;
 		--showcase) use_showcase=1; shift ;;
 		--reserve) use_reserve=1; shift ;;
@@ -262,10 +265,19 @@ fi
 if [ $no_build -eq 0 ]; then
 	# Optimized like the shipped packages (tools/godot-native.sh): a Debug
 	# library made every terrain edit and the whole Zig frame several times
-	# slower. DINOPARK_OPTIMIZE=Debug or ReleaseSafe for a checked build.
+	# slower. DINOPARK_OPTIMIZE=Debug or ReleaseSafe for a checked build;
+	# --quick is Debug (seconds to build, see docs/build-speed.md).
 	optimize="${DINOPARK_OPTIMIZE:-ReleaseFast}"
+	[ $quick -eq 0 ] || optimize=Debug
+	# Without debug info LLVM takes about a fifth less time. Tracy and
+	# DINOPARK_SYMBOLS=1 keep it (names in profiles and crash backtraces).
+	strip=true
+	case "${DINOPARK_SYMBOLS:-0}" in 0|false|no|off|"") ;; *) strip=false ;; esac
+	[ "$tracy" = false ] || strip=false
+	[ "$optimize" != Debug ] || strip=false
 	echo "tools/godot.sh: building Godot host library ($optimize)..." >&2
-	(cd "$root" && zig build godot -Doptimize="$optimize" -Dtracy="$tracy")
+	t_build=$(date +%s)
+	(cd "$root" && zig build godot -Doptimize="$optimize" -Dtracy="$tracy" -Dstrip="$strip")
 
 	need_cli=0
 	if [ $rebuild -eq 1 ] || [ ! -x "$W/bin/park" ]; then
@@ -274,9 +286,13 @@ if [ $no_build -eq 0 ]; then
 		need_cli=1
 	fi
 	if [ $need_cli -eq 1 ]; then
-		echo "tools/godot.sh: installing ReleaseSafe park CLI into $W..." >&2
-		(cd "$root" && zig build install -Doptimize=ReleaseSafe --prefix "$W")
+		# Debug: it only writes the showcase and packs models (identical
+		# files), and builds in seconds where ReleaseSafe took minutes.
+		cli_optimize="${DINOPARK_CLI_OPTIMIZE:-Debug}"
+		echo "tools/godot.sh: installing $cli_optimize park CLI into $W..." >&2
+		(cd "$root" && zig build install -Doptimize="$cli_optimize" --prefix "$W")
 	fi
+	echo "tools/godot.sh: Zig builds took $(( $(date +%s) - t_build )) s" >&2
 fi
 
 if [ $need_showcase -eq 1 ]; then

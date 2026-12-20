@@ -82,6 +82,9 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .link_libc = true,
         .pic = true,
+        // -Dstrip=true drops debug info: about a fifth less LLVM time
+        // (tools/godot.sh does it for play builds, docs/build-speed.md).
+        .strip = b.option(bool, "strip", "Build the Godot host without debug info") orelse null,
         .imports = &.{
             .{ .name = "content", .module = content },                                                                                                .{ .name = "park", .module = park },
             .{ .name = "sdl", .module = b.createModule(.{ .root_source_file = b.path("src/web/sdl.zig"), .target = target, .optimize = optimize }) },
