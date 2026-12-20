@@ -97,8 +97,9 @@ void vertex() {
 	VERTEX = vec3(dot(offset, axis_x), offset.y, dot(offset, axis_z));
 }
 
-// One baked view: where the view ray meets that view's plane, in atlas space.
-void sample_view(vec2 g, vec3 ro, vec3 rd, float w, inout vec4 color, inout vec3 normal, inout float total) {
+// Where the view ray meets the plane of the baked view at grid point g (0..1
+// across the tree's tile).
+vec2 view_uv(vec2 g, vec3 ro, vec3 rd) {
 	vec3 d = frame_dir(g);
 	vec3 r = cross(vec3(0.0, 1.0, 0.0), d);
 	r = length(r) < 1.0e-4 ? vec3(1.0, 0.0, 0.0) : normalize(r);
@@ -106,11 +107,18 @@ void sample_view(vec2 g, vec3 ro, vec3 rd, float w, inout vec4 color, inout vec3
 	float den = dot(rd, d);
 	float t = abs(den) > 1.0e-4 ? -dot(ro, d) / den : 0.0;
 	vec3 p = ro + rd * t;
-	vec2 uv = vec2(0.5 + dot(p, r) / span, 0.5 - dot(p, u) / span);
+	return vec2(0.5 + dot(p, r) / span, 0.5 - dot(p, u) / span);
+}
+
+// One baked view: where the view ray meets that view's plane, in atlas space.
+// grad_uv > 0.5 takes the texture gradients from gx, gy (the one-view path,
+// whose neighboring pixels may read different views) instead of from uv.
+void sample_view(vec2 g, vec3 ro, vec3 rd, float w, float grad_uv, vec2 gx, vec2 gy, inout vec4 color, inout vec3 normal, inout float total) {
+	vec2 uv = view_uv(g, ro, rd);
 	vec2 atlas_scale = 1.0 / vec2(COLS * GRID, ceil(tree_count / COLS) * GRID);
 	vec2 at = (block * GRID + g + clamp(uv, vec2(0.0), vec2(1.0))) * atlas_scale;
-	vec2 dx = dFdx(uv) * atlas_scale;
-	vec2 dy = dFdy(uv) * atlas_scale;
+	vec2 dx = (grad_uv > 0.5 ? gx : dFdx(uv)) * atlas_scale;
+	vec2 dy = (grad_uv > 0.5 ? gy : dFdy(uv)) * atlas_scale;
 	vec4 c = textureGrad(views_tex, at, dx, dy);
 	// Mipmaps average a crown's gaps into its leaves. Keep the cover as it shrinks.
 	vec2 size = vec2(textureSize(views_tex, 0));
@@ -134,16 +142,21 @@ void fragment() {
 	vec3 nacc = vec3(0.0);
 	float total = 0.0;
 	if (views >= 4) {
-		sample_view(cell, ro, rd, (1.0 - blend.x) * (1.0 - blend.y), acc, nacc, total);
-		sample_view(cell + vec2(1.0, 0.0), ro, rd, blend.x * (1.0 - blend.y), acc, nacc, total);
-		sample_view(cell + vec2(0.0, 1.0), ro, rd, (1.0 - blend.x) * blend.y, acc, nacc, total);
-		sample_view(cell + vec2(1.0, 1.0), ro, rd, blend.x * blend.y, acc, nacc, total);
+		sample_view(cell, ro, rd, (1.0 - blend.x) * (1.0 - blend.y), 0.0, vec2(0.0), vec2(0.0), acc, nacc, total);
+		sample_view(cell + vec2(1.0, 0.0), ro, rd, blend.x * (1.0 - blend.y), 0.0, vec2(0.0), vec2(0.0), acc, nacc, total);
+		sample_view(cell + vec2(0.0, 1.0), ro, rd, (1.0 - blend.x) * blend.y, 0.0, vec2(0.0), vec2(0.0), acc, nacc, total);
+		sample_view(cell + vec2(1.0, 1.0), ro, rd, blend.x * blend.y, 0.0, vec2(0.0), vec2(0.0), acc, nacc, total);
 	} else {
 		// Interleaved gradient noise: a steady per-pixel threshold, so a tree
 		// between two views shows a fine mix of both instead of snapping.
-		float h = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
-		vec2 pick = vec2(h < blend.x ? 1.0 : 0.0, fract(h * 7.0 + 0.37) < blend.y ? 1.0 : 0.0);
-		sample_view(cell + pick, ro, rd, 1.0, acc, nacc, total);
+		// Two independent thresholds, so each view is picked by its bilinear weight.
+		float hx = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		float hy = fract(52.9829189 * fract(dot(FRAGCOORD.xy + vec2(5.588, 5.0), vec2(0.06711056, 0.00583715))));
+		vec2 pick = vec2(hx < blend.x ? 1.0 : 0.0, hy < blend.y ? 1.0 : 0.0);
+		// Gradients from the nearest view, the same for the whole pixel quad:
+		// a neighbor on another view's plane would make them jump.
+		vec2 steady = view_uv(cell + floor(blend + 0.5), ro, rd);
+		sample_view(cell + pick, ro, rd, 1.0, 1.0, dFdx(steady), dFdy(steady), acc, nacc, total);
 	}
 	vec3 leaf_rgb = acc.rgb / max(acc.a, 1.0e-4);
 	float cover = acc.a / max(total, 1.0e-4);
