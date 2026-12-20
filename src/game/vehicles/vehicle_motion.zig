@@ -421,10 +421,15 @@ fn smooth(n: usize, from: usize, over: usize) f64 {
 }
 
 // Off the road, or along a building that fronts it (a bus stop, a depot):
-// the planner chose these cells for their clearance.
+// the planner chose these cells for their clearance. The lane line lies on
+// the edge of the next cell, so a building beyond that one counts too: on
+// the inner cell of a lane, a bus turning onto the line would clip its corner.
 fn fixedLine(m: *const Map, id: i32) bool {
     const c = cellAt(m, id) orelse return true;
-    return !m.isRoad(c.x, c.z) or m.isBuilt(c.x - 1, c.z) or m.isBuilt(c.x + 1, c.z) or m.isBuilt(c.x, c.z - 1) or m.isBuilt(c.x, c.z + 1);
+    if (!m.isRoad(c.x, c.z)) return true;
+    for ([_]i64{ 1, 2 }) |r|
+        if (m.isBuilt(c.x - r, c.z) or m.isBuilt(c.x + r, c.z) or m.isBuilt(c.x, c.z - r) or m.isBuilt(c.x, c.z + r)) return true;
+    return false;
 }
 
 // At a turn the incoming and outgoing lane lines meet. Round a curved
@@ -1320,6 +1325,37 @@ test "drivers keep to the middle of their lane on a four-cell road, not the curb
         // It still stops where the leg ends, at the cell's middle.
         try t.expectApproxEqAbs(@as(f64, @floatFromInt(case.x)) * 2 + 1, e.x, 1e-6);
     }
+}
+
+// The showcase's park bus stalled where its route stepped from the left
+// half's inner cell to the right half's inner cell beside a building past
+// the curb cell: turning onto the lane line, its nose clipped the corner.
+test "a bus turning onto its lane line keeps clear of a building past the curb cell" {
+    defer park.world.shutdown();
+    const m = try fixture();
+    // A four-cell road down x = 5..8 and one joining it from the west.
+    for (2..30) |z| for (5..9) |x| {
+        _ = m.setCell(tile(@intCast(x), @intCast(z)), park.map.ROAD, 0, 0, 0, false);
+    };
+    for (21..24) |z| for (0..5) |x| {
+        _ = m.setCell(tile(@intCast(x), @intCast(z)), park.map.ROAD, 0, 0, 0, false);
+    };
+    for ([_][2]i32{ .{ 9, 16 }, .{ 10, 16 }, .{ 11, 16 }, .{ 10, 15 }, .{ 11, 15 }, .{ 9, 19 }, .{ 9, 20 } }) |b|
+        _ = m.setCell(tile(b[0], b[1]), park.map.BUILT, 0, 0, 0, false);
+    var reg = Registry.init(t.allocator);
+    defer reg.deinit();
+    // The showcase route: along the side road, then diagonally across to the
+    // inner cell of the right half, and over to the curb cell further on.
+    const route = [_][2]i32{ .{ 1, 22 }, .{ 2, 22 }, .{ 3, 22 }, .{ 4, 22 }, .{ 5, 21 }, .{ 6, 20 }, .{ 6, 19 }, .{ 7, 18 }, .{ 7, 17 }, .{ 7, 16 }, .{ 7, 15 }, .{ 8, 14 }, .{ 8, 13 }, .{ 8, 12 }, .{ 8, 11 }, .{ 8, 10 }, .{ 8, 9 }, .{ 8, 8 }, .{ 8, 7 }, .{ 8, 6 }, .{ 8, 5 }, .{ 8, 4 } };
+    var cells: [route.len]i32 = undefined;
+    for (route, &cells) |r, *id| id.* = tile(r[0], r[1]);
+    const h = try spawn(&reg, m, tile(0, 22), .bus);
+    var motor = Motor{};
+    for (0..900) |_| {
+        const result = motor.advance(m, &reg, h, &cells, .bus, tick);
+        if (result == .arrived) break;
+        try t.expect(result != .blocked);
+    } else return error.Stalled;
 }
 
 // Matt: "Vehicles need smarter methods for going around parked vehicles
