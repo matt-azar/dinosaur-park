@@ -87,3 +87,16 @@ Stage M2 of the [0.5.0 plan](godot-return.md). Implements all remaining Godot ho
 - **M3:** Port 0.3.1's look across all material families (`surfaces.glsl` gate deck/garden beds, lagoon aqua glint, foliage crown translucency, shaded guest fill, effects/interiors/office) and move drawing policy (fixed draw ranges, far tree billboards, dinosaur screen-error LODs) to 0.3.1's.
 - **M4:** Presets/speed tuning and loading-screen shader warm-up (~31.4 s cold start).
 - **Follow-up after `item-142`:** Fold `deinitModels()` back into `model_gpu.zig` / `src/web/sdl.zig` and expose `saveOnExit` / `pinballRecord` if desired.
+
+## Zig data the host dropped (audit 2026-12-20)
+
+Matt asked why the clearer vehicle glass (c4dc14bb) never reached the game and what else had not. The glass factor was lost in `host.gd` (a Color for a vec4 dropped when the material is duplicated, fixed in ce839273). An audit of every commit since 2026-12-18 and of the Zig viewer against the Godot shaders found these, fixed in the commit after this note:
+- "Nights in a reserve" was ignored: `camera.graphics.w` (`c[35]`) now picks 0.3.1's night share (0.55, 0.78, 0.95, 1.15) and sky darkening (`host.gd` `NIGHT_SHARES`).
+- 3D resolution 125% drew at 100% (`scaling_3d_scale` was clamped to 1).
+- Far trees never showed browsing or dying: `browse_tex` was never set. The far tree data now carries each tree's stripped leaves and strain (`ParkHost.farTreeData` lane 1); `browse_tex` and `tree_state` are gone.
+- Lightning lights the cloud bank again (`sky.gdshader` `flash`), at night too.
+- Paving and decks darken in rain (global `rain_amount`, `camera.weather.y`).
+- Footprints are brown, not the contact-shadow blue-black.
+- `tools/godot.sh` repacks `models.dp` when `data/game.json`, `data/models.py` or `tools/models.sh` changed, not only `assets/`.
+
+Left on purpose: the glTF clamp flag (draw flag bit 0) is still ignored. 178 models ask for clamped textures; honoring it needs a clamped variant of every model shader (more shader compiles), and the effect is at most a thin line at texture edges. Lamp falloff exponents and the spot cone are not passed to Godot's lights, whose falloff differs anyway. Camera lanes the host recomputes the 0.3.1 way (fog, sky color, golden hour, sun strength, wind) are not read: a later Zig change to those will not reach the game. Verified with xvfb shots (showcase horizon, deep night Dark vs Very bright) and `tests/godot_host.sh --m3-only`.

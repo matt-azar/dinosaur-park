@@ -314,9 +314,11 @@ if [ $need_reserve -eq 1 ]; then
 fi
 
 if [ "$models" = "$W/models.dp" ]; then
-	# Without --no-build, repack when a source model or map is newer than the pack.
+	# Without --no-build, repack when a source model or map is newer than the
+	# pack, or what picks them (data/models.py stage reads data/game.json's
+	# species models and building index) or the packing script changed.
 	stale=0
-	if [ $no_build -eq 0 ] && [ -s "$models" ] && [ -n "$(find "$root/assets" -type f -newer "$models" -print -quit)" ]; then
+	if [ $no_build -eq 0 ] && [ -s "$models" ] && [ -n "$(find "$root/assets" "$root/data/game.json" "$root/data/models.py" "$root/tools/models.sh" -type f -newer "$models" -print -quit)" ]; then
 		stale=1
 	fi
 	if [ $rebuild -eq 1 ] || [ $stale -eq 1 ] || [ ! -s "$models" ]; then

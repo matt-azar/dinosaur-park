@@ -67,6 +67,8 @@ const VIEW_M: Array[float] = [240.0, 320.0, 560.0, 850.0]
 const FOG_VIEW_031: Array[float] = [240.0, 380.0, 560.0, 850.0]
 const CLUTTER_DIST: Array[float] = [0.0, 45.0, 70.0, 100.0] # 0.3.1's Settings.clutter_distance()
 const CLUTTER_DENSITY: Array[float] = [0.0, 1.5, 2.6, 4.0] # 0.3.1's Settings.clutter_density()
+## How bright deep night is, by "Nights in a reserve" (0.3.1 NIGHT_LIGHTS).
+const NIGHT_SHARES: Array[float] = [0.55, 0.78, 0.95, 1.15]
 const FLAG_CLAMP := 1
 const FLAG_GLASS := 2
 const FLAG_SHADOW_ONLY := 4
@@ -800,7 +802,8 @@ func _place_camera(c: PackedFloat32Array) -> void:
 		sky_dome.position = eye
 		sky_dome.scale = Vector3.ONE * cam.far * 0.9
 	var vp := _viewport()
-	vp.scaling_3d_scale = clampf(c[55], 0.5, 1.0)
+	# 50% to 125% (prefs.render_eighths): above 1 Godot supersamples.
+	vp.scaling_3d_scale = clampf(c[55], 0.5, 1.25)
 	var msaa := int(c[56])
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(msaa, 0, 2)]
 	# No glow on the title, as in 0.3.1's stage: with nothing drawn behind
@@ -1054,8 +1057,9 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 		amb_sky = amb_sky.lerp(Color(0.46, 0.56, 0.74), night * 0.8)
 		amb_ground = amb_ground.lerp(Color(0.40, 0.38, 0.46), night * 0.8)
 	if deep > 0.0:
-		# 0.3.1's Settings.night_share() default (Moonlit = 0.78).
-		amb *= lerpf(1.0, 0.78, deep)
+		# 0.3.1's Settings.night_share(): the "Nights in a reserve" setting,
+		# camera.graphics.w (Dark, Moonlit, Bright, Very bright).
+		amb *= lerpf(1.0, NIGHT_SHARES[clampi(int(c[35] + 0.5), 0, 3)], deep)
 		amb_sky = amb_sky.lerp(Color(0.42, 0.55, 0.76), deep)
 		amb_ground = amb_ground.lerp(Color(0.34, 0.38, 0.48), deep)
 	var amb_top := _lin(amb_sky) * 1.15 * amb
@@ -1102,9 +1106,11 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("cloud_offset", cloud_offset)
 	sky_mat.set_shader_parameter("sun_dir", dir)
 	sky_mat.set_shader_parameter("sun_glow", sun_k)
+	# Set each frame, ahead of the cached sky colors: a flash lasts a moment.
+	sky_mat.set_shader_parameter("flash", flash)
 	var mix := cloud * 0.6 + storm * 0.4
-	# 0.3.1's dsky = deep * (1.0 - 0.12 * night_light) with default Moonlit (1).
-	var dsky := deep * 0.88
+	# 0.3.1's dsky = deep * (1.0 - 0.12 * night_light): brighter nights, a less dark sky.
+	var dsky := deep * (1.0 - 0.12 * clampf(roundf(c[35]), 0.0, 3.0))
 	var key := Vector4(mix, golden, night, dsky)
 	if key.distance_to(sky_key) < 0.01:
 		return
@@ -1869,6 +1875,7 @@ func _update_terrain(c: PackedFloat32Array) -> void:
 		last_surface_detail = detail
 		RenderingServer.global_shader_parameter_set("surface_detail", detail)
 	RenderingServer.global_shader_parameter_set("dry_season", clampf(c[38], 0.0, 1.0))
+	RenderingServer.global_shader_parameter_set("rain_amount", clampf(c[37], 0.0, 1.0))
 	var seconds := c[54]
 	var cell_size := c[26]
 	var clutter_q := clampi(int(round(c[33])), 0, 3)

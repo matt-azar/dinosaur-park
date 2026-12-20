@@ -13,17 +13,19 @@ global uniform vec3 fill_dir;
 global uniform float surface_detail;
 // 0..1: how far into the dry season the grass has browned (Season.dryness, parks and reserves).
 global uniform float dry_season;
+// Rain falling now, 0..1 (camera.weather.y): wet paving and decks darken.
+global uniform float rain_amount;
 
 #include "res://shaders/sun.gdshaderinc"
 
-// Overgrazing (GrazeMarks): grass left per pasture patch and leaves left per
-// tree cell, 1 untouched. graze_world is the map's width in meters, 0 = none.
+// Overgrazing (GrazeMarks): grass left per pasture patch, 1 untouched (a
+// tree's browsing comes with the tree: look.xy near, far_tree_tex far).
+// graze_world is the map's width in meters, 0 = none.
 // Note: Zig's pasture texture (src/presentation/wild_cover.zig) is RG8 with
 // r = eaten (0 untouched, 1 bare) and g = cut (0 unmown, 1 mown), matching
 // `worn` in src/viewer/shaders/park.vert:62,69,118.
 global uniform float graze_world;
 global uniform sampler2D graze_tex;
-global uniform sampler2D browse_tex;
 
 // Pasture state at a place on the ground: r = eaten (0 untouched, 1 bare),
 // g = cut (0 unmown, 1 mown).
@@ -40,22 +42,6 @@ float grass_left(vec2 xz) {
 		return 1.0;
 	}
 	return 1.0 - textureLod(graze_tex, xz / graze_world, 0.0).r;
-}
-
-// The tree standing at `xz` (its root) as browsing has left it: x the leaves
-// left 0..1 (Wildlife.browse), y its life (Wildlife.life: 1 healthy, lower as
-// browsing strains it, 0 a dead snag).
-vec2 tree_state(vec2 xz) {
-	if (graze_world <= 0.0) {
-		return vec2(1.0);
-	}
-	// A texel a 2 m cell (Game.CELL).
-	float cells = graze_world * 0.5;
-	return textureLod(browse_tex, (floor(xz * 0.5) + 0.5) / cells, 0.0).rg;
-}
-
-float leaves_left(vec2 xz) {
-	return tree_state(xz).x;
 }
 
 // Fade only nearby leaves through the existing alpha cutout. A fixed screen

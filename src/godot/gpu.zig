@@ -512,6 +512,8 @@ fn record(b: *gpu.Batch) void {
                                         .world = far_world,
                                         .tree_index = tidx,
                                         .variant_flags = giant_flag | browsed_flag,
+                                        .stripped = std.math.clamp(inst.look[0], 0.0, 1.0),
+                                        .strain = std.math.clamp(inst.look[1], 0.0, 1.0),
                                         .sway_phase = std.math.atan2(inst.gait[0], inst.gait[1]),
                                         .height_m = height_m,
                                         .tint = inst.tint[0..3].*,

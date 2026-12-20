@@ -139,15 +139,15 @@ dry_season={
 "type": "float",
 "value": 0.0
 }
+rain_amount={
+"type": "float",
+"value": 0.0
+}
 graze_world={
 "type": "float",
 "value": 0.0
 }
 graze_tex={
-"type": "sampler2D",
-"value": ""
-}
-browse_tex={
 "type": "sampler2D",
 "value": ""
 }

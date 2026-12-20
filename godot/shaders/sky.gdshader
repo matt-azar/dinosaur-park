@@ -15,6 +15,9 @@ uniform vec3 sun_col : source_color = vec3(1.0, 0.941, 0.847);
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform float sun_glow = 1.0;   // 0 in the twilight at the day's change
 uniform float cover = 0.4;
+// Sheet lightning (camera.environment.w, 0..1): lights the cloud bank, at
+// night too (src/viewer/shaders/sky.glsl cloudLayer).
+uniform float flash = 0.0;
 varying vec3 dir;
 
 void vertex() {
@@ -43,6 +46,8 @@ void fragment() {
 	float base = max(lo, 0.36);
 	float shade = smoothstep(base - 0.02, base + 0.17, above);
 	vec3 cc = mix(cloud_lit, cloud_dark, shade * 0.85) + sun_c * pow(s, 8.0) * 0.35 * (1.0 - shade);
+	// The viewer adds the flash to display colors: do the same here.
+	cc = pow(pow(max(cc, vec3(0.0)), vec3(1.0 / 2.2)) + vec3(0.25, 0.28, 0.33) * flash, vec3(2.2));
 	c = mix(c, cc, cl * smoothstep(0.0, 0.18, d.y));
 	c += sun_c * smoothstep(0.9993, 0.9998, s) * (1.0 - cl) * 2.0;
 	// Below the horizon: haze fading to a darker band of the horizon color.

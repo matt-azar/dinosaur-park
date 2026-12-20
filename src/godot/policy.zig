@@ -297,6 +297,10 @@ pub const FarTree = struct {
     world: [16]f32,
     tree_index: u8,
     variant_flags: u8, // bit 0: giant, bit 1: browsed/stripped
+    /// Leaves browsed off (0 full .. 1 bare) and strain (0 healthy .. 0.85
+    /// dying), the near tree's `look.x` and `look.y` (`wild_plants.damage`).
+    stripped: f32 = 0,
+    strain: f32 = 0,
     sway_phase: f32,
     height_m: f32,
     tint: [3]f32,

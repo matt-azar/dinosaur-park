@@ -86,7 +86,8 @@ void fragment() {
 		if (opacity < 0.01) {
 			discard;
 		}
-		vec3 tint = wnrm.z > 1.5 ? vec3(0.42, 0.02, 0.02) : vec3(0.042, 0.055, 0.074);
+		// Brown footprints, red blood (0.3.1 tracks.gd and park.vert).
+		vec3 tint = wnrm.z > 1.5 ? vec3(0.42, 0.02, 0.02) : vec3(0.08, 0.06, 0.04);
 		ALBEDO = vec3(0.0);
 		EMISSION = to_output(tint);
 		ALPHA = clamp(opacity, 0.0, 1.0);

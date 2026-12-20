@@ -352,7 +352,7 @@ vec3 deckPlanks(vec3 base, vec2 p) {
 		tone += 0.27 * (grain - 0.5) * (1.0 - smoothstep(0.005, 0.020, pixel));
 	}
 	vec3 oak = base * vec3(0.94, 0.99, 1.07);
-	return oak * (1.0 + tone * (1.0 - smoothstep(0.04, 0.15, pixel)));
+	return oak * (1.0 + tone * (1.0 - smoothstep(0.04, 0.15, pixel))) * (1.0 - 0.15 * rain_amount);
 }
 
 // --- close-up detail textures (item-180) -----------------------------------
@@ -522,7 +522,8 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	vec3 paving = vec3(0.0);
 	if (coverage > 0.0) {
 		vec3 pavedNormal = normal;
-		paving = pavedGround(pigment, p, pavingKind, marks, pixel, wash, curve, arcNormal, aggregate, pavedNormal);
+		// Wet in the rain (ground.glsl damp).
+		paving = pavedGround(pigment, p, pavingKind, marks, pixel, wash, curve, arcNormal, aggregate, pavedNormal) * (1.0 - 0.15 * rain_amount);
 		normal = mix(normal, pavedNormal, coverage);
 		if (coverage >= 1.0) return paving;
 	}

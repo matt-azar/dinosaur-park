@@ -1398,7 +1398,9 @@ const ParkHost = struct {
         return out;
     }
     /// RGBAF bytes, width 1024, height max(1, ceil(count / 512)), 2 texels per tree:
-    /// texel `2*i`:   (tree_index, variant_flags, sway_phase, height_m)
+    /// texel `2*i`:   (tree_index, browse, sway_phase, height_m), browse =
+    ///   round(stripped * 255) + 256 * round(strain * 255), exact in a float
+    ///   (the far shader has no browse texture: this is its only source)
     /// texel `2*i+1`: (tint.r, tint.g, tint.b, alpha)
     pub fn farTreeData(_: *ParkHost) gd.PackedByteArray {
         const list = gpu.frame.far_trees.items;
@@ -1408,7 +1410,8 @@ const ParkHost = struct {
         const f: []f32 = @alignCast(std.mem.bytesAsSlice(f32, out.itemsMut()));
         @memset(f, 0);
         for (list, 0..) |t, i| {
-            f[i * 8 ..][0..4].* = .{ @floatFromInt(t.tree_index), @floatFromInt(t.variant_flags), t.sway_phase, t.height_m };
+            const browse = @round(t.stripped * 255) + 256 * @round(t.strain * 255);
+            f[i * 8 ..][0..4].* = .{ @floatFromInt(t.tree_index), browse, t.sway_phase, t.height_m };
             f[i * 8 + 4 ..][0..4].* = .{ t.tint[0], t.tint[1], t.tint[2], t.alpha };
         }
         return out;

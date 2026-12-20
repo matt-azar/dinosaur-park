@@ -11,7 +11,8 @@
 // the four nearest baked views and blends them, so the tree turns and tilts
 // smoothly from the ground to straight overhead.
 // far_tree_tex is RGBAF, width 1024 (512 trees per row, 2 texels per tree):
-//   texel 2*i   = (tree_index, variant_flags, sway_phase, height_m)
+//   texel 2*i   = (tree_index, browse, sway_phase, height_m), browse =
+//     round(stripped * 255) + 256 * round(strain * 255) (ParkHost.farTreeData)
 //   texel 2*i+1 = (tint.r, tint.g, tint.b, alpha)
 shader_type spatial;
 render_mode cull_disabled;
@@ -72,9 +73,12 @@ void vertex() {
 	float height_m = max(meta.w, 0.0);
 
 	center = MODEL_MATRIX[3].xyz;
-	vec2 browsed = tree_state(center.xz);
-	stripped = 1.0 - browsed.x;
-	life = browsed.y;
+	// Browsing and dying come with the tree (the near tree's look.x, look.y),
+	// not from a map texture.
+	float browse = max(meta.y, 0.0);
+	float strain = floor(browse / 256.0 + 0.001);
+	stripped = (browse - strain * 256.0) / 255.0;
+	life = 1.0 - strain / 255.0;
 	span = max(length(MODEL_MATRIX[0].xyz), 0.001);
 	axis_x = MODEL_MATRIX[0].xyz / span;
 	axis_z = MODEL_MATRIX[2].xyz / span;
