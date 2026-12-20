@@ -11,5 +11,10 @@
   "paths": [
     "docs/handoffs/sim-timers.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent-reviewer (fresh Claude subagent)",
+    "summary": "Checked every converted field's unit, sentinels, readers of remainders, day-length edge cases, precision and the ease constants. No correctness bugs; noted the stock interval and water-clock tick shifts.",
+    "revision": "712ebc3c08f1da0719fd47d60afae8068cbe1f55"
+  }
 }
