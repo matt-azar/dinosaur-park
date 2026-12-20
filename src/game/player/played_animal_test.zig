@@ -81,3 +81,31 @@ test "played animal: a takeover survives a save and ends when the animal dies" {
     for (0..3) |_| try p.s.step();
     try t.expect(!played.active(&p.s));
 }
+
+test "played animal: a dart or a sale hands the animal back, even while paused before a save" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("allosaurus", 60, 60, false);
+    const other = try p.founder("allosaurus", 70, 60, false);
+    try settle(&p, false);
+    const s = &p.s;
+    // A take that fails keeps the animal already played.
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    const b = &s.population.?.herd;
+    b.kernel.dinoRow(other.index).state = park.animals.DS.DS_SLEEP;
+    try t.expectError(error.AnimalUnavailable, s.submit(.{ .animal = .{ .take = .{ .dinosaur = other } } }));
+    try t.expect(played.isDinosaur(s, h));
+    // Asleep from a dart: it stays asleep and the player is handed back.
+    const d = b.kernel.dinoRow(h.index);
+    d.state = park.animals.DS.DS_SLEEP;
+    try s.step();
+    try t.expect(!played.active(s));
+    try t.expectEqual(park.animals.DS.DS_SLEEP, d.state);
+    try t.expect(@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_CONTROLLED == 0);
+    // Lost without a step in between, the save still opens, in the park view.
+    d.state = park.animals.DS.DS_IDLE;
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    d.state = park.animals.DS.DS_SLEEP;
+    try p.reload();
+    try t.expect(!played.active(&p.s));
+}

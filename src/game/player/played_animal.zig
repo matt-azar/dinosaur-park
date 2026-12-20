@@ -216,7 +216,6 @@ pub fn apply(s: *Simulation, action: Action) !void {
         .take => |t| {
             if (s.owner.active()) return error.LeaveWalkModeFirst;
             if (s.population == null) return error.AnimalUnavailable;
-            if (a.target()) |old| release(s, old);
             const yaw = switch (t) {
                 .dinosaur => |h| blk: {
                     if (!control.controllable(s, h)) return error.AnimalUnavailable;
@@ -227,6 +226,7 @@ pub fn apply(s: *Simulation, action: Action) !void {
                     break :blk control.stockAt(s, n).?.heading;
                 },
             };
+            if (a.target()) |old| release(s, old);
             a.* = switch (t) {
                 .dinosaur => |h| .{ .kind = .dinosaur, .subject = h },
                 .stock => |n| .{ .kind = .stock, .stock = n },
@@ -254,20 +254,20 @@ fn release(s: *Simulation, t: Target) void {
     s.owner.animal = .{};
 }
 
-/// Each fixed step of a takeover. An animal that died, was carried off or
-/// left the park hands the player back to the park view.
+fn lost(s: *const Simulation, t: Target) bool {
+    return switch (t) {
+        .dinosaur => |h| !control.controllable(s, h),
+        .stock => |n| !control.stockControllable(s, n),
+    };
+}
+
+/// Each fixed step of a takeover. An animal that died, was put to sleep,
+/// sold or carried off hands the player back to the park view.
 pub fn step(s: *Simulation) !void {
     if (mission(s)) return;
     const a = &s.owner.animal;
     const t = a.target() orelse return;
-    const gone = switch (t) {
-        .dinosaur => |h| blk: {
-            const d = row(s, h) orelse break :blk true;
-            break :blk d.has(sp.CARRIED);
-        },
-        .stock => |n| !control.stockControllable(s, n),
-    };
-    if (gone) {
+    if (lost(s, t)) {
         release(s, t);
         s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = "animal_lost" });
         return;
@@ -275,12 +275,14 @@ pub fn step(s: *Simulation) !void {
     try hold(s);
 }
 
-/// A restored takeover must still name a living animal under control.
-pub fn validate(s: *const Simulation) !void {
+/// A restored takeover must name an animal under control. One sold,
+/// removed or put to sleep while the game was paused is handed back.
+pub fn validate(s: *Simulation) !void {
     const a = &s.owner.animal;
     if (!a.valid()) return error.InvalidOwner;
     const t = a.target() orelse return;
     if (s.scenario.mission() or s.owner.active()) return error.InvalidOwner;
+    if (lost(s, t)) return release(s, t);
     switch (t) {
         .dinosaur => |h| {
             const d = row(s, h) orelse return error.InvalidOwner;

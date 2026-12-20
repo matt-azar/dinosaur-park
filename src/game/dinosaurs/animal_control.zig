@@ -458,6 +458,9 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     const a = &p.wild.manual;
     const d = b.kernel.dinoRow(i);
     const g = an.Ground.now();
+    // A dart puts a played animal to sleep. Leave it asleep until the
+    // player is handed back on the next step.
+    if (d.state == DS.DS_SLEEP) return;
     const before = a.remaining;
     a.remaining = @max(0, before - dt);
     switch (a.action) {

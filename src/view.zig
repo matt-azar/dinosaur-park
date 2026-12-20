@@ -3220,14 +3220,18 @@ pub const Scene = struct {
         if (played.active(self.world)) {
             const free = self.freePointer();
             const view = played.input(self.world);
-            try mission.steer(self.world, .{
+            mission.steer(self.world, .{
                 .forward = if (free) 0 else -dz,
                 .side = if (free) 0 else dx,
                 .yaw = view.yaw,
                 .pitch = view.pitch,
                 .ticks = 8,
                 .running = self.walk.run,
-            });
+            }) catch |err| switch (err) {
+                // Asleep, sold or carried off: the next step hands it back.
+                error.AnimalUnavailable, error.PlayableAnimalRequired => return true,
+                else => return err,
+            };
             if (!free and dx == 0 and dz == 0 and self.held(.eat))
                 try self.animal_keys.holdEat(self.world, &self.ui);
             return true;

@@ -30,7 +30,7 @@ pub const Controls = struct {
             else => return,
         };
         submit(s, action) catch |err| switch (err) {
-            error.AnimalBusy => return,
+            error.AnimalBusy, error.AnimalUnavailable, error.PlayableAnimalRequired => return,
             error.NoFoodOrWater => {
                 self.retry_at = s.time.tick + 8 * @import("../integration/clock.zig").HZ / 5;
                 ui.message(reason(s, action));
