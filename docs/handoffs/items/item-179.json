@@ -3,15 +3,18 @@
   "goal": "Add a 768-cell island, rename sizes Tiny/Small/Medium/Large/Huge, rebuild the static scene per chunk so edits on it do not hitch",
   "accept": "New island of 768 cells starts in park and reserve; old saves keep their cells; browser still offers 128/192 only; a tree or fence edit on a 768 island rebuilds only nearby chunks",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/huge-island.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-hugemap",
-  "paths": [
-    "data/source.json",
-    "data/game.json",
-    "src/godot/ground_hash.zig"
-  ],
-  "risk": "architecture"
+  "risk": "architecture",
+  "review": {
+    "by": "independent subagent reviewer",
+    "summary": "Read db6a15f8: chunk keep/order, segment lifetimes, offsets, minimap trust, stocking rounds. No serious bugs; failed-allocation buffers and title eviction fixed in HEAD.",
+    "revision": "ef73ed5fdf2e503cfe7007cb533313b4138661f2"
+  },
+  "checkpoint": {
+    "revision": "ef73ed5fdf2e503cfe7007cb533313b4138661f2",
+    "checks": "zig build test 1323/1324 (ui_diff_test fails as on dev, island names accepted); engine scenarios and park.sh pass; CHUNK_VERIFY and MAP_VERIFY PASS on 768 and Showcase; Huge tree-edit rebuild 139-146 -> 15 ms"
+  },
+  "completed_by": "Claude@cloud-hugemap"
 }

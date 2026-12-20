@@ -1,6 +1,6 @@
 # A Huge island twice the width of today's (item-179)
 
-Status: open
+Status: done
 
 Claude@cloud-hugemap, December 20, 2026. Matt (thread "Add a new Huge map size"): "make a map size that's 2x the width of the huge map currently. The new largest map size will be called huge. The current small map will be called tiny. The current medium map will be called small, and so on. Do the per chunk rebuild." Background: project memory `bigger-island-cost.md` (memory and load cost of 2x, 3x and 4x area).
 
