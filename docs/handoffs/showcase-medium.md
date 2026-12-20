@@ -11,6 +11,7 @@ Claude@cloud-t84x6x, December 20, 2026. Matt (thread "Rebuild the showcase park 
 - Ground: inside the perimeter road, within two cells of anything built and around the park's lakes the grades are the old park's own. The difference from the generated ground then fades out over 28 cells (a Laplace fill of old minus new, so no cliffs or troughs at the seam, and old sea near the Welcome Center becomes the new island's shore). Everything else is the generator's untouched ground.
 - `layout.txt` has a new symbol, `,`: wild ground the park never touched, which keeps the stored ground's own trees, rocks and heights. Elsewhere trees come from the old layout inside the park and from the generated tree grid in the blend.
 - The lone billboard on the old mountain (old cell 166,111) stands just outside the east perimeter road (157,135), since the old mountain is gone.
+- Matt (12:24 UTC): "Make the perimeter road a rectangle. Just fill in that one corner." The southeast notch is filled (south road carried to x 154, east road down to z 39) and the old inner step (x 139-142 z 43-56, z 57-60 x 139-150) is grass now.
 - `data/islands/3-192.ground` removed: only the old Showcase used it.
 - Fixed coordinates moved by (+24 m, +48 m): the viewer benchmark's lakeside and shops cameras (`src/presentation/benchmark.zig`) and the art review cameras (`tools/standalone/art/review.py`). The achievements test that hatches an Edmontosaurus uses cell 72,60.
 - New CLI command `park ground-file SEED SIZE --save FILE` (plain stored-ground form, see `data/islands/README.md`).
