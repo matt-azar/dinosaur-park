@@ -78,15 +78,45 @@ pub const World = struct {
     session: Session,
     start: []u8,
 
+    /// The park every view starts from, read from `stored`, so a change to
+    /// how the park plays (the half day `showcase.furnish` simulates) does not
+    /// move notices, books or advice here. Only interface changes do.
+    /// Remake it with the `.zig-cache/uidiff/refresh-showcase` marker when
+    /// the save format changes or the showcase is meant to change.
     pub fn init() !World {
+        const cwd = std.Io.Dir.cwd();
+        const refresh = if (cwd.access(t.io, refresh_marker, .{})) |_| true else |_| false;
+        if (!refresh) {
+            if (cwd.readFileAlloc(t.io, stored, t.allocator, .limited(256 * 1024 * 1024))) |bytes| {
+                const start = try t.allocator.dupe(u8, bytes);
+                errdefer t.allocator.free(start);
+                const session = Session.init(t.allocator, bytes) catch |err| {
+                    t.allocator.free(bytes);
+                    std.debug.print("UIDIFF cannot read {s} ({s}). Remake it: touch {s} && zig build test-uidiff\n", .{ stored, @errorName(err), refresh_marker });
+                    return err;
+                };
+                return .{ .session = session, .start = start };
+            } else |err| {
+                std.debug.print("UIDIFF cannot open {s} ({s}). Make it: touch {s} && zig build test-uidiff\n", .{ stored, @errorName(err), refresh_marker });
+                return err;
+            }
+        }
         var data = try @import("catalog.zig").Catalog.defaults(t.allocator);
         defer data.deinit();
         const island = try @import("../world/island.zig").showcase(t.allocator, &data, 3, 192, .park);
         var session = Session{ .source = island.bytes, .world = try sim.Simulation.init(try Capture.parse(island.bytes), t.allocator) };
         errdefer session.deinit();
         try @import("../game/openings/showcase.zig").furnish(&session.world);
-        return .{ .session = session, .start = try session.world.checkpoint(t.allocator) };
+        const start = try session.world.checkpoint(t.allocator);
+        errdefer t.allocator.free(start);
+        try cwd.writeFile(t.io, .{ .sub_path = stored, .data = start });
+        cwd.deleteFile(t.io, refresh_marker) catch {};
+        std.debug.print("UIDIFF wrote {s}\n", .{stored});
+        return .{ .session = session, .start = start };
     }
+
+    pub const stored = "tests/fixtures/uidiff/showcase.checkpoint";
+    pub const refresh_marker = ".zig-cache/uidiff/refresh-showcase";
 
     pub fn deinit(self: *World) void {
         t.allocator.free(self.start);

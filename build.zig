@@ -67,7 +67,10 @@ pub fn build(b: *std.Build) void {
     const keys = b.addTest(.{ .root_module = unit, .filters = &.{"input diff"} });
     b.step("test-inputdiff", "Compare every key in every player state with Godot 0.3.1").dependOn(&b.addRunArtifact(keys).step);
     const looks = b.addTest(.{ .root_module = unit, .filters = &.{"interface diff"} });
-    b.step("test-uidiff", "Compare every interface element of every view with Godot 0.3.1").dependOn(&b.addRunArtifact(looks).step);
+    // It reads its fixtures and the stored showcase at run time: run it every time.
+    const looks_run = b.addRunArtifact(looks);
+    looks_run.has_side_effects = true;
+    b.step("test-uidiff", "Compare every interface element of every view with Godot 0.3.1").dependOn(&looks_run.step);
     const parity = b.addTest(.{ .root_module = unit, .filters = &.{"parity diff"} });
     b.step("test-paritydiff", "Compare deterministic paritydiff scenarios with Godot 0.3.1").dependOn(&b.addRunArtifact(parity).step);
 

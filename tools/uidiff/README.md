@@ -6,6 +6,8 @@ Compares all 48 interface views of Zig `0.5.0-dev` against frozen Godot 0.3.1 (`
 
 - **Run the comparison gate:** `zig build test-uidiff`
   Records all 48 views through `src/ui/record.zig`, diffs them with the single numerical matcher in `src/integration/uidiff/match.zig`, writes `.zig-cache/uidiff/zig.jsonl` and `.zig-cache/uidiff/report.jsonl`, and enforces `tests/fixtures/uidiff/{known,accepted,unstable}.tsv` (fails on `DIFF`, `FIXED`, or `STALE`).
+- **Remake the stored showcase:** `touch .zig-cache/uidiff/refresh-showcase && zig build test-uidiff`
+  Every view starts from `tests/fixtures/uidiff/showcase.checkpoint`, the showcase after `showcase.furnish` simulated its half day, so changes to how the park plays no longer move notices, books or advice in this test (Matt, 2026-12-20). Remake it only when the save format changes (the test then says it cannot read the file) or when the showcase is meant to change, then read the new DIFF rows and rebaseline `known.tsv`. The same seed gives the same bytes.
 - **Capture headless Zig interface PNGs (`.rgba`):**
   Create `.zig-cache/uidiff/want-shots` before running `zig build test-uidiff` (optionally containing a target directory path; defaults to `.zig-cache/uidiff/zig-shots`), then remove the marker file afterward. Uses `src/integration/uidiff/raster.zig` over flat `#808080`.
 - **Generate contact sheets + HTML index:**
@@ -20,6 +22,8 @@ Compares all 48 interface views of Zig `0.5.0-dev` against frozen Godot 0.3.1 (`
 - **Python unit tests:** `python3 -B -m unittest discover -s tools/uidiff`
 
 ## Fixture lists (`tests/fixtures/uidiff/`)
+
+- `showcase.checkpoint`: the park every view starts from (see above).
 
 - `godot-0.3.1.jsonl`: 48-view baseline (7,938 elements).
 - `known.tsv`: real discrepancies awaiting UI fixes (`view\telement\tfield\tnote`). Removing an item after fixing it triggers `FIXED` until cleared here.
