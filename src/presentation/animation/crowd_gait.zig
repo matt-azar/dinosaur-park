@@ -2,38 +2,18 @@
 //!
 //! Each rigged crowd mesh is bound in the pose the crowd stands in, so with
 //! no movement its skin is the identity and the person looks exactly as the
-//! shader crowd draws them. Walking turns the joints of that pose by
-//! normative gait curves (hip, knee and ankle flexion over a stride, arms
-//! swinging against the legs, the pelvis bobbing and turning), driven by the
-//! crowd's own phase and stride (`people.Motion`), so the steps keep the
-//! crowd's cadence and a person who changes model mid-step keeps their feet.
+//! shader crowd draws them. Walking plays motion-captured strides
+//! (`crowd_walks.bin`, made from the CMU Graphics Lab Motion Capture Database
+//! by tools/people/walks.py) on the crowd's own phase and stride
+//! (`people.Motion`), so the steps keep the crowd's cadence and a person who
+//! changes model mid-step keeps their feet. Each person has a walker: one
+//! actor's takes from slow to brisk and a run, picked by age, build and the
+//! person's gait seed, blended by stride length.
 //! Units are meters and radians, +Y up and +Z ahead.
 const std = @import("std");
 const data = @import("../../core/assets/model_data.zig");
 const Vec = data.Vec;
 const Mat4 = data.Mat4;
-
-/// Joint angles in degrees over one stride from heel strike, ten keys
-/// (normative adult walking at about 1.3 m/s, simplified).
-const hip_curve = [10]f64{ 30, 27, 18, 8, -2, -9, -5, 10, 25, 32 };
-const knee_curve = [10]f64{ 5, 17, 12, 5, 4, 12, 38, 60, 45, 15 };
-const ankle_curve = [10]f64{ 0, -5, 2, 7, 10, 2, -15, -8, 2, 2 };
-/// The hip curve's middle: the crowd's thigh swings about the vertical.
-const hip_mid = 11;
-/// The crowd's thigh swing at a normal walk (`posePerson` `sn`).
-const walk_stride = 0.42;
-
-/// A periodic Catmull-Rom curve through ten evenly spaced keys.
-fn curve(keys: [10]f64, phase: f64) f64 {
-    const x = @mod(phase, 1) * 10;
-    const i: usize = @intFromFloat(@floor(x));
-    const t = x - @floor(x);
-    const p0 = keys[(i + 9) % 10];
-    const p1 = keys[i % 10];
-    const p2 = keys[(i + 1) % 10];
-    const p3 = keys[(i + 2) % 10];
-    return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
-}
 
 /// A rotation and translation: `p' = r * p + t`, `r` by rows.
 const Affine = struct {
@@ -56,16 +36,9 @@ const Affine = struct {
         return out;
     }
 
-    /// A turn about the axis through `at`.
-    fn about(at: Vec, axis: u2, angle: f64) Affine {
-        const c: f32 = @floatCast(@cos(angle));
-        const s: f32 = @floatCast(@sin(angle));
-        var turn: Affine = .{};
-        switch (axis) {
-            0 => turn.r = .{ .{ 1, 0, 0 }, .{ 0, c, -s }, .{ 0, s, c } },
-            1 => turn.r = .{ .{ c, 0, s }, .{ 0, 1, 0 }, .{ -s, 0, c } },
-            else => turn.r = .{ .{ c, -s, 0 }, .{ s, c, 0 }, .{ 0, 0, 1 } },
-        }
+    /// The turn `r` (by rows) about the point `at`.
+    fn about(at: Vec, r: [3]Vec) Affine {
+        var turn: Affine = .{ .r = r };
         const moved = turn.apply(at);
         turn.t = .{ at[0] - moved[0], at[1] - moved[1], at[2] - moved[2] };
         return turn;
@@ -81,19 +54,133 @@ const Affine = struct {
     }
 };
 
-/// One side's joints. The crowd's left is at negative X, the skeleton's `_r`.
-const Side = struct { thigh: u16, calf: u16, foot: u16, upperarm: u16, lowerarm: u16 };
+const Quat = @Vector(4, f32);
+
+/// The walks as tools/people/walks.py writes them (layout in its docstring).
+const Walks = struct {
+    bytes: []const u8,
+    takes: u16,
+    keys: u16,
+    joints: u16,
+    names: [max_driven][]const u8 = undefined,
+    /// Where the first take starts, and each take's size in bytes.
+    first: usize,
+    take_size: usize,
+    walker_at: [max_walkers]usize = undefined,
+    walker_count: usize = 0,
+
+    const max_driven = 32;
+    const max_walkers = 32;
+
+    fn parse(comptime bytes: []const u8) Walks {
+        @setEvalBranchQuota(100_000);
+        if (!std.mem.eql(u8, bytes[0..4], "CWK1")) @compileError("crowd_walks.bin: not CWK1");
+        var w = Walks{
+            .bytes = bytes,
+            .takes = std.mem.readInt(u16, bytes[4..6], .little),
+            .keys = std.mem.readInt(u16, bytes[6..8], .little),
+            .joints = std.mem.readInt(u16, bytes[8..10], .little),
+            .first = 0,
+            .take_size = 0,
+        };
+        const walkers = std.mem.readInt(u16, bytes[10..12], .little);
+        if (w.joints > max_driven or walkers > max_walkers) @compileError("crowd_walks.bin: too many joints or walkers");
+        var at: usize = 12;
+        for (0..w.joints) |j| {
+            const len = bytes[at];
+            w.names[j] = bytes[at + 1 .. at + 1 + len];
+            at += 1 + len;
+        }
+        w.first = at;
+        w.take_size = 4 + @as(usize, w.keys) * w.joints * 8 + @as(usize, w.keys) * 6;
+        at += w.take_size * w.takes;
+        for (0..walkers) |k| {
+            w.walker_at[k] = at;
+            at += 2 + bytes[at + 1];
+        }
+        w.walker_count = walkers;
+        if (at != bytes.len) @compileError("crowd_walks.bin: wrong length");
+        return w;
+    }
+
+    fn take(self: *const Walks, t: usize) []const u8 {
+        return self.bytes[self.first + t * self.take_size ..][0..self.take_size];
+    }
+
+    /// The stride angle (`people.Motion.stride`) whose step length the take has.
+    fn stride(self: *const Walks, t: usize) f32 {
+        return @bitCast(std.mem.readInt(u32, self.take(t)[0..4], .little));
+    }
+
+    fn quat(self: *const Walks, t: usize, key: usize, joint: usize) Quat {
+        const at = 4 + (key * self.joints + joint) * 8;
+        const b = self.take(t)[at..][0..8];
+        var q: Quat = undefined;
+        inline for (0..4) |i| q[i] = @as(f32, @floatFromInt(std.mem.readInt(i16, b[2 * i ..][0..2], .little))) / 32767.0;
+        return q;
+    }
+
+    fn pelvis(self: *const Walks, t: usize, key: usize) Vec {
+        const at = 4 + @as(usize, self.keys) * self.joints * 8 + key * 6;
+        const b = self.take(t)[at..][0..6];
+        var v: Vec = undefined;
+        inline for (0..3) |i| v[i] = @as(f32, @floatFromInt(std.mem.readInt(i16, b[2 * i ..][0..2], .little))) / 8192.0;
+        return v;
+    }
+
+    fn walker(self: *const Walks, k: usize) struct { kind: Kind, takes: []const u8 } {
+        const at = self.walker_at[k];
+        return .{ .kind = @fromBackingInt(@intCast(self.bytes[at])), .takes = self.bytes[at + 2 ..][0..self.bytes[at + 1]] };
+    }
+};
+
+const walks = Walks.parse(@embedFile("crowd_walks.bin"));
+
+/// Who walks which way (the walker groups of tools/people/walks.py).
+pub const Kind = enum(u8) { adult, senior, child, heavy };
+
+fn nlerp(a: Quat, b_in: Quat, w: f32) Quat {
+    const b = if (@reduce(.Add, a * b_in) < 0) -b_in else b_in;
+    const m = a * @as(Quat, @splat(1 - w)) + b * @as(Quat, @splat(w));
+    return m / @as(Quat, @splat(@sqrt(@reduce(.Add, m * m))));
+}
+
+/// `q` turned `k` times as far (k = 0 is no turn).
+fn power(q_in: Quat, k: f32) Quat {
+    const q = if (q_in[3] < 0) -q_in else q_in;
+    const s = @sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+    if (s < 1e-7) return .{ 0, 0, 0, 1 };
+    const half = std.math.atan2(s, q[3]) * k;
+    const f = @sin(half) / s;
+    return .{ q[0] * f, q[1] * f, q[2] * f, @cos(half) };
+}
+
+/// Rows of the rotation matrix of a unit quaternion (x, y, z, w).
+fn rows(q: Quat) [3]Vec {
+    const x = q[0];
+    const y = q[1];
+    const z = q[2];
+    const w = q[3];
+    return .{
+        .{ 1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w) },
+        .{ 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w) },
+        .{ 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y) },
+    };
+}
+
+/// The stride where a person starts to break from a walk into the run.
+const run_from = 0.48;
 
 pub const Body = struct {
     count: usize,
     parent: [data.max_bones]?u16 = @splat(null),
     /// Where each joint is in the bind pose (the crowd's standing pose).
     at: [data.max_bones]Vec = undefined,
+    /// The skeleton joint each recorded joint drives.
+    driven: [Walks.max_driven]u16 = undefined,
     pelvis: u16,
-    spine: u16,
-    neck: u16,
-    left: Side,
-    right: Side,
+    /// The hip joint's height: pelvis offsets are recorded in hip heights.
+    hip: f32,
 
     pub fn init(bones: []const data.Bone) !Body {
         if (bones.len > data.max_bones) return error.InvalidCrowdSkeleton;
@@ -103,26 +190,8 @@ pub const Body = struct {
                 return error.InvalidCrowdSkeleton;
             }
         }.f;
-        var body = Body{
-            .count = bones.len,
-            .pelvis = try find(bones, "pelvis"),
-            .spine = try find(bones, "spine_02"),
-            .neck = try find(bones, "neck_01"),
-            .left = .{
-                .thigh = try find(bones, "thigh_r"),
-                .calf = try find(bones, "calf_r"),
-                .foot = try find(bones, "foot_r"),
-                .upperarm = try find(bones, "upperarm_r"),
-                .lowerarm = try find(bones, "lowerarm_r"),
-            },
-            .right = .{
-                .thigh = try find(bones, "thigh_l"),
-                .calf = try find(bones, "calf_l"),
-                .foot = try find(bones, "foot_l"),
-                .upperarm = try find(bones, "upperarm_l"),
-                .lowerarm = try find(bones, "lowerarm_l"),
-            },
-        };
+        var body = Body{ .count = bones.len, .pelvis = try find(bones, "pelvis"), .hip = 0 };
+        for (walks.names[0..walks.joints], 0..) |name, j| body.driven[j] = try find(bones, name);
         for (bones, 0..) |b, i| {
             // Parents come first, so one pass composes the chain.
             if (b.parent) |p| if (p >= i) return error.InvalidCrowdSkeleton;
@@ -136,48 +205,85 @@ pub const Body = struct {
                 body.at[i][c] = -sum;
             }
         }
+        body.hip = @max(0.2, body.at[try find(bones, "thigh_l")][1]);
         return body;
     }
 
+    /// The walker for a person: their age group and build pick the group,
+    /// the gait seed (`look.x` bits 7-10) the actor within it.
+    pub fn walker(kind: Kind, seed: u32) usize {
+        var count: u32 = 0;
+        for (0..walks.walker_count) |k| count += @intFromBool(walks.walker(k).kind == kind);
+        if (count == 0) return 0;
+        var pick = seed % count;
+        for (0..walks.walker_count) |k| {
+            if (walks.walker(k).kind != kind) continue;
+            if (pick == 0) return k;
+            pick -= 1;
+        }
+        unreachable;
+    }
+
     /// The skin palette for a person at the crowd's leg `phase` (radians,
-    /// `people.Motion.phase`) and thigh swing `stride`.
-    pub fn pose(self: *const Body, phase: f64, stride: f64, out: []Mat4) void {
+    /// `people.Motion.phase`) and thigh swing `stride`, walking as `walker`.
+    pub fn pose(self: *const Body, walker_id: usize, phase: f64, stride_in: f64, out: []Mat4) void {
         std.debug.assert(out.len >= self.count);
         var turn: [data.max_bones]Affine = @splat(.{});
-        const sn = std.math.clamp(stride / walk_stride, 0, 1.4);
-        const deg = std.math.pi / 180.0;
-        // The crowd's left thigh is furthest forward at phase π/2, ours at
-        // about 0.9 of the stride: line the two up.
-        const left_at = phase / std.math.tau + 0.65;
-        const legs = [2]struct { side: Side, at: f64 }{
-            .{ .side = self.left, .at = left_at },
-            .{ .side = self.right, .at = left_at + 0.5 },
-        };
-        var hips: [2]f64 = undefined;
-        for (legs, 0..) |leg, k| {
-            const hip = sn * (curve(hip_curve, leg.at) - hip_mid);
-            hips[k] = hip;
-            const bend = @min(sn, 1.2);
-            const s = leg.side;
-            // Forward is a negative turn about X for the thigh, the arm
-            // and the toes; the knee folds the other way.
-            turn[s.thigh] = Affine.about(self.at[s.thigh], 0, -hip * deg);
-            turn[s.calf] = Affine.about(self.at[s.calf], 0, bend * curve(knee_curve, leg.at) * deg);
-            turn[s.foot] = Affine.about(self.at[s.foot], 0, -bend * curve(ankle_curve, leg.at) * deg);
-            // The arm swings against its own side's leg, the elbow bends a
-            // little more as it comes forward.
-            const arm = -0.6 * hip;
-            turn[s.upperarm] = Affine.about(self.at[s.upperarm], 0, -arm * deg);
-            turn[s.lowerarm] = Affine.about(self.at[s.lowerarm], 0, -(bend * 10 + 0.5 * @max(arm, 0)) * deg);
+        const stride: f32 = @floatCast(@max(stride_in, 0));
+        if (stride > 0) {
+            const set = walks.walker(@min(walker_id, walks.walker_count - 1)).takes;
+            // Two takes either side of this stride length, or the nearest
+            // one played shorter or (a little) longer.
+            var a: usize = 0;
+            var b: usize = 0;
+            var w: f32 = 0;
+            var k: f32 = 1;
+            const last = set.len - 1;
+            if (stride <= walks.stride(set[0])) {
+                k = stride / walks.stride(set[0]);
+            } else if (stride >= walks.stride(set[last])) {
+                a = last;
+                b = last;
+                k = @min(stride / walks.stride(set[last]), 1.25);
+            } else if (stride >= walks.stride(set[last - 1])) {
+                // Past the briskest walk: lengthen it, and only break into
+                // the run near the crowd's own run (`posePerson`: 0.46 to 0.6).
+                a = last - 1;
+                b = last;
+                const run = walks.stride(set[last]);
+                w = std.math.clamp((stride - run_from) / (run - run_from), 0, 1);
+                k = @min(stride / walks.stride(set[a]), 1.25) * (1 - w) + w;
+            } else {
+                b = 1;
+                while (walks.stride(set[b]) < stride) b += 1;
+                a = b - 1;
+                w = (stride - walks.stride(set[a])) / (walks.stride(set[b]) - walks.stride(set[a]));
+            }
+            // The takes start where the crowd's right thigh (at negative X)
+            // swings furthest forward: the crowd's phase π/2.
+            const u = @mod((phase - std.math.pi / 2.0) / std.math.tau, 1.0);
+            const x: f32 = @floatCast(u * @as(f64, @floatFromInt(walks.keys)));
+            const k0: usize = @min(@as(usize, @intFromFloat(@floor(x))), walks.keys - 1);
+            const k1 = (k0 + 1) % walks.keys;
+            const f = x - @floor(x);
+            const ta = set[a];
+            const tb = set[b];
+            for (0..walks.joints) |j| {
+                const qa = nlerp(walks.quat(ta, k0, j), walks.quat(ta, k1, j), f);
+                const qb = nlerp(walks.quat(tb, k0, j), walks.quat(tb, k1, j), f);
+                const q = power(nlerp(qa, qb, w), k);
+                const i = self.driven[j];
+                turn[i] = Affine.about(self.at[i], rows(q));
+            }
+            // The pelvis sways, surges and sinks to keep the feet on the ground.
+            const pa = [2]Vec{ walks.pelvis(ta, k0), walks.pelvis(ta, k1) };
+            const pb = [2]Vec{ walks.pelvis(tb, k0), walks.pelvis(tb, k1) };
+            for (0..3) |c| {
+                const from_a = pa[0][c] + (pa[1][c] - pa[0][c]) * f;
+                const from_b = pb[0][c] + (pb[1][c] - pb[0][c]) * f;
+                turn[self.pelvis].t[c] += (from_a + (from_b - from_a) * w) * k * self.hip;
+            }
         }
-        // The pelvis is lowest at each heel strike and turns with the leading
-        // leg. The chest turns back against it and the head keeps ahead.
-        const yaw = 0.12 * (hips[0] - hips[1]) * deg;
-        var pelvis = Affine.about(self.at[self.pelvis], 1, yaw);
-        pelvis.t[1] += @floatCast(-0.014 * sn * @cos(4 * std.math.pi * left_at));
-        turn[self.pelvis] = pelvis;
-        turn[self.spine] = Affine.about(self.at[self.spine], 1, -1.4 * yaw);
-        turn[self.neck] = Affine.about(self.at[self.neck], 1, 0.4 * yaw);
 
         var chain: [data.max_bones]Affine = undefined;
         for (0..self.count) |i| {
@@ -187,39 +293,87 @@ pub const Body = struct {
     }
 };
 
-test "a crowd body needs its named joints" {
+test "the walks file holds strides that grow along each walker, ending in a run" {
+    try std.testing.expect(walks.walker_count >= 4);
+    for (0..walks.walker_count) |k| {
+        const set = walks.walker(k).takes;
+        try std.testing.expect(set.len >= 2);
+        for (set[1..], set[0 .. set.len - 1]) |next, prev| try std.testing.expect(walks.stride(next) > walks.stride(prev));
+        // A walk is 0.3 to 0.5 rad of thigh swing, a run more.
+        try std.testing.expect(walks.stride(set[set.len - 1]) > 0.5);
+        for (set) |t| try std.testing.expect(t < walks.takes);
+    }
+    inline for (.{ Kind.adult, Kind.senior, Kind.child, Kind.heavy }) |kind| {
+        try std.testing.expectEqual(kind, walks.walker(Body.walker(kind, 7)).kind);
+    }
+}
+
+test "a crowd body needs the driven joints" {
     var bones: [3]data.Bone = .{
         .{ .name = "pelvis" },
         .{ .name = "thigh_l", .parent = 0, .inverse_bind = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -0.1, -0.9, 0, 1 } },
         .{ .name = "thigh_r", .parent = 0 },
     };
     try std.testing.expectError(error.InvalidCrowdSkeleton, Body.init(&bones));
-    _ = &bones;
 }
 
-test "gait curves are periodic and the stance knee stays nearly straight" {
-    try std.testing.expectApproxEqAbs(curve(hip_curve, 0), curve(hip_curve, 1), 1e-9);
-    try std.testing.expectApproxEqAbs(@as(f64, 30), curve(hip_curve, 0), 1e-9);
-    try std.testing.expect(curve(knee_curve, 0.3) < 10);
-    try std.testing.expect(curve(knee_curve, 0.7) > 55);
-}
-
-test "inverse bind positions and a zero stride give identity skins" {
-    var bones: [16]data.Bone = undefined;
-    const names = [_][]const u8{ "root", "pelvis", "spine_02", "neck_01", "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r", "upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "hand_l", "hand_r" };
-    const parents = [_]?u16{ null, 0, 1, 2, 1, 4, 5, 1, 7, 8, 2, 10, 2, 12, 11, 13 };
-    for (&bones, names, parents, 0..) |*b, name, parent, i| {
-        const y: f32 = 0.1 * @as(f32, @floatFromInt(i));
-        b.* = .{ .name = name, .parent = parent, .inverse_bind = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -y, 0, 1 } };
+test "inverse bind positions and a zero stride give identity skins, walking keeps the root" {
+    var bones: [data.max_bones]data.Bone = undefined;
+    var count: usize = 0;
+    // A chain of every driven joint under a root, each 5 cm above the last.
+    bones[0] = .{ .name = "root", .inverse_bind = data.identity };
+    count = 1;
+    for (walks.names[0..walks.joints]) |name| {
+        const y: f32 = 0.05 * @as(f32, @floatFromInt(count));
+        bones[count] = .{ .name = name, .parent = @intCast(count - 1), .inverse_bind = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -y, 0, 1 } };
+        count += 1;
     }
-    const body = try Body.init(&bones);
-    try std.testing.expectApproxEqAbs(@as(f32, 0.5), body.at[5][1], 1e-6);
-    var out: [16]Mat4 = undefined;
-    body.pose(1.0, 0, &out);
-    for (out[0..16]) |m| {
+    var has_thigh = false;
+    for (bones[0..count]) |b| has_thigh = has_thigh or std.mem.eql(u8, b.name, "thigh_l");
+    try std.testing.expect(has_thigh);
+    const body = try Body.init(bones[0..count]);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.1), body.at[2][1], 1e-6);
+    var out: [data.max_bones]Mat4 = undefined;
+    body.pose(0, 1.0, 0, out[0..count]);
+    for (out[0..count]) |m| {
         for (m, data.identity) |a, b| try std.testing.expectApproxEqAbs(b, a, 1e-5);
     }
-    // Walking moves the knee joint's children but never the root.
-    body.pose(1.0, 0.42, &out);
-    for (out[0], data.identity) |a, b| try std.testing.expectApproxEqAbs(b, a, 1e-6);
+    // Walking moves the joints but never the root.
+    for (0..walks.walker_count) |k| {
+        body.pose(k, 2.0, 0.42, out[0..count]);
+        for (out[0], data.identity) |a, b| try std.testing.expectApproxEqAbs(b, a, 1e-6);
+        var moved = false;
+        for (out[1..count]) |m| {
+            for (m, data.identity) |a, b| moved = moved or @abs(a - b) > 1e-3;
+        }
+        try std.testing.expect(moved);
+    }
+}
+
+test "the pose is continuous across the loop and between takes" {
+    var bones: [data.max_bones]data.Bone = undefined;
+    bones[0] = .{ .name = "root", .inverse_bind = data.identity };
+    var count: usize = 1;
+    for (walks.names[0..walks.joints]) |name| {
+        const y: f32 = 0.05 * @as(f32, @floatFromInt(count));
+        bones[count] = .{ .name = name, .parent = 0, .inverse_bind = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -y, 0, 1 } };
+        count += 1;
+    }
+    const body = try Body.init(bones[0..count]);
+    var a: [data.max_bones]Mat4 = undefined;
+    var b: [data.max_bones]Mat4 = undefined;
+    for (0..walks.walker_count) |k| {
+        var phase: f64 = 0;
+        var stride: f64 = 0.14;
+        body.pose(k, phase, stride, a[0..count]);
+        for (0..2000) |_| {
+            phase += 0.01;
+            stride = @min(stride + 0.0003, 0.7);
+            body.pose(k, phase, stride, b[0..count]);
+            for (a[0..count], b[0..count]) |x, y| {
+                for (x, y) |p, q| try std.testing.expect(@abs(p - q) < 0.08);
+            }
+            a = b;
+        }
+    }
 }

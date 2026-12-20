@@ -979,11 +979,19 @@ pub const Library = struct {
             return false;
         };
         const body = asset.crowd_body orelse return false;
-        // A human walk on the crowd's own phase and stride, so the steps
-        // match the crowd's and the feet carry on through the switch.
+        // A motion-captured walk on the crowd's own phase and stride, so the
+        // steps match the crowd's and the feet carry on through the switch.
+        // Children and seniors walk as their age, wide builds as heavier
+        // people, and the gait seed picks the actor.
+        const kind: crowd_gait.Kind = switch (style.type_id) {
+            8, 9 => .child,
+            10, 11 => .senior,
+            else => if (style.scale[0] > 1.12 * style.scale[1]) .heavy else .adult,
+        };
+        const seed = (@as(u32, @intFromFloat(@max(0, style.look[0]))) >> 7) & 15;
         var palette: [data.max_bones]Mat = undefined;
         const skin = palette[0..body.count];
-        body.pose(p.motion.phase, p.motion.stride, skin);
+        body.pose(crowd_gait.Body.walker(kind, seed), p.motion.phase, p.motion.stride, skin);
         self.rigged += 1;
         try self.batch.poseAs(.rigged_person, asset.group, .{
             .world = bounds.world(base, yaw, style.scale),
