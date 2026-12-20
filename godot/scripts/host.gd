@@ -82,6 +82,7 @@ var args := {}
 var cam: Camera3D
 var env: Environment
 var sun: DirectionalLight3D
+var sun_shadow: SunShadow
 ## The direction the sun's shadows are cast from, held between steps (see
 ## _shadow_dir) so the shadow map is not redrawn at a new angle every frame.
 var sun_held := Vector3.ZERO
@@ -306,6 +307,7 @@ func _ready() -> void:
 	overlay_mat.set_shader_parameter("noise_tex", noise_tex)
 	_setup_far_trees()
 	cam = Camera3D.new()
+	cam.cull_mask = SunShadow.VIEW_MASK
 	scene_root.add_child(cam)
 	cam.current = true
 	scenario = cam.get_world_3d().scenario
@@ -584,6 +586,7 @@ func _render_current(delta: float = 0.0) -> void:
 	_lap("terrain uploads")
 	_light(c, delta)
 	_update_lights()
+	sun_shadow.update(cam, sun, sun.global_basis.z, env, _viewport())
 	_lap("lights")
 	_update_terrain(c)
 	_lap("terrain chunks")
@@ -792,10 +795,19 @@ func _terrain_cast() -> GeometryInstance3D.ShadowCastingSetting:
 
 ## 0.3.1's _apply_shadows (scripts/main.gd:3697-3705).
 func _apply_shadows(sh: int, walking: bool) -> void:
-	sun.shadow_enabled = sh > 0
+	# Godot's shadowed sun, whose additive pass runs every lit surface twice,
+	# unless --own-shadow asks for our own map (SunShadow, item-182). Own
+	# shadows stay opt-in until a real GPU shows them faster: in software
+	# rendering the cascade passes cost more than the pass they save
+	# (docs/handoffs/sun-shadow.md).
+	var own := sh > 0 and args.has("own-shadow")
+	sun.shadow_enabled = sh > 0 and not own
+	sun.light_cull_mask = 0 if own else 0xFFFFF
+	sun_shadow.configure(sh if own else 0, walking, cam.get_world_3d())
 	var cast := _terrain_cast()
 	for node in terrain_chunks:
 		node.cast_shadow = cast
+		node.layers = SunShadow.layers_for(cast)
 	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(sh, 0, 3)], true)
 	if walking:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -901,6 +913,8 @@ func _setup_environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.2
 	scene_root.add_child(sun)
+	sun_shadow = SunShadow.new()
+	scene_root.add_child(sun_shadow)
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
@@ -1431,7 +1445,8 @@ func _draw_models(c: PackedFloat32Array) -> void:
 				cast = RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			elif no_shadow:
 				cast = RenderingServer.SHADOW_CASTING_SETTING_OFF
-			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, cast)
+			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, SunShadow.cast_for(cast))
+			RenderingServer.instance_set_layer_mask(slot.inst, SunShadow.layers_for(cast))
 			slots[key] = slot
 		var base_mat := _material(d[at + 5], d, at)
 		var mat: ShaderMaterial = slot.get("mat")
@@ -1699,12 +1714,15 @@ func _take_terrain() -> void:
 			if layer == 1:
 				m.surface_set_material(0, cover_mat)
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				node.layers = 1
 			elif layer == 2:
 				m.surface_set_material(0, water_mat)
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				node.layers = 1
 			else:
 				m.surface_set_material(0, ground_mat)
 				node.cast_shadow = _terrain_cast()
+				node.layers = SunShadow.layers_for(node.cast_shadow)
 			node.mesh = m
 			built += 1
 		kept[key] = [info[5], node]
@@ -1809,6 +1827,12 @@ func _rendercount() -> void:
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 		far_n, chunks])
+	var vp_rid := _viewport().get_viewport_rid()
+	print("RENDERCOUNT_PASSES visible_draws=%d shadow_draws=%d visible_primitives=%d shadow_primitives=%d" % [
+		RenderingServer.viewport_get_render_info(vp_rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+		RenderingServer.viewport_get_render_info(vp_rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME),
+		RenderingServer.viewport_get_render_info(vp_rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME),
+		RenderingServer.viewport_get_render_info(vp_rid, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)])
 	get_tree().quit(0)
 
 
@@ -1863,6 +1887,20 @@ func _shots() -> void:
 		for i in settle:
 			_step(dt)
 			await RenderingServer.frame_post_draw
+		# --shot-time N: average frame time over N frames, and the passes drawn.
+		var timed := int(args.get("shot-time", "0"))
+		if timed > 0:
+			var t0 := Time.get_ticks_usec()
+			for i in timed:
+				_step(0.0)
+				await RenderingServer.frame_post_draw
+			print("SHOTTIME %s %.1f ms" % [String(v.name), float(Time.get_ticks_usec() - t0) / 1000.0 / timed])
+			var vr := _viewport().get_viewport_rid()
+			print("SHOTPASS %s vis_draws=%d vis_prims=%d sh_draws=%d sh_prims=%d" % [String(v.name), RenderingServer.viewport_get_render_info(vr, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), RenderingServer.viewport_get_render_info(vr, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME), RenderingServer.viewport_get_render_info(vr, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), RenderingServer.viewport_get_render_info(vr, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)])
+		if args.has("shadow-maps"):
+			# --own-shadow cascades beside each shot (depth packed in RGB).
+			for ci in sun_shadow.cascades.size():
+				sun_shadow.cascades[ci].get_texture().get_image().save_png(dir.path_join("%s-cascade%d.png" % [v.name, ci]))
 		var img := _viewport().get_texture().get_image()
 		var path := dir.path_join("%s.png" % v.name)
 		img.save_png(path)

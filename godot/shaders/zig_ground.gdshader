@@ -850,6 +850,9 @@ vec3 ground031(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, float
 }
 
 void fragment() {
+	if (sun_caster_pass(CAMERA_VISIBLE_LAYERS)) {
+		ALBEDO = sun_caster_albedo(VERTEX);
+	} else {
 #ifndef SOLID_GROUND
 	if (kind == -6.0 || clutter_drop > 0.5) {
 		// Title backdrop at infinity, or clutter culled cleanly per triangle without spikes.
@@ -865,9 +868,12 @@ void fragment() {
 		vec3 floor_lin = srgb_to_lin(vec3(57.0, 66.0, 43.0) / 255.0);
 		vec3 bg_lin = srgb_to_lin(vec3(10.0, 15.0, 13.0) / 255.0);
 		vec3 shadow_lin = srgb_to_lin(vec3(0.345, 0.39, 0.54));
-		ALBEDO = floor_lin * (1.0 - fog) * (1.0 - shadow_lin);
-		EMISSION = bg_lin * fog + floor_lin * (1.0 - fog) * shadow_lin;
-		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		vec3 title_albedo = floor_lin * (1.0 - fog) * (1.0 - shadow_lin);
+		vec3 title_n = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		ALBEDO = title_albedo;
+		EMISSION = sun_emission(title_albedo, bg_lin * fog + floor_lin * (1.0 - fog) * shadow_lin, title_n, VIEW, VERTEX, 0.92, 0.0,
+				0.08 * (1.0 - fog), wpos, sun_shadow(wpos, wnrm, VERTEX.z), VIEW_MATRIX);
+		NORMAL = title_n;
 		ROUGHNESS = 0.92;
 		SPECULAR = 0.08 * (1.0 - fog);
 	} else {
@@ -897,11 +903,18 @@ void fragment() {
 		}
 		n = normalize(n);
 		vec3 c = srgb_to_lin(clamp(surface, vec3(0.0), vec3(1.6)));
-		ALBEDO = c * cloud_factor(wpos.xz);
+		vec3 ground_albedo = c * cloud_factor(wpos.xz);
+		vec3 view_n = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		float ground_rough = mix(rough, 0.45, wet);
+		float ground_spec = 0.12 + 0.3 * wet;
+		ALBEDO = ground_albedo;
 		// Exposed stone catches cool skylight even on steep, shaded faces.
-		EMISSION = ALBEDO * (hemi(n) + amb_sky * (0.42 * rocky));
-		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-		ROUGHNESS = mix(rough, 0.45, wet);
-		SPECULAR = 0.12 + 0.3 * wet;
+		vec3 ground_em = ground_albedo * (hemi(n) + amb_sky * (0.42 * rocky));
+		EMISSION = sun_emission(ground_albedo, ground_em, view_n, VIEW, VERTEX, ground_rough, 0.0, ground_spec,
+				wpos, sun_shadow(wpos, wnrm, VERTEX.z), VIEW_MATRIX);
+		NORMAL = view_n;
+		ROUGHNESS = ground_rough;
+		SPECULAR = ground_spec;
+	}
 	}
 }

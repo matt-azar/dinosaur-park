@@ -14,6 +14,8 @@ global uniform float surface_detail;
 // 0..1: how far into the dry season the grass has browned (Season.dryness, parks and reserves).
 global uniform float dry_season;
 
+#include "res://shaders/sun.gdshaderinc"
+
 // Overgrazing (GrazeMarks): grass left per pasture patch and leaves left per
 // tree cell, 1 untouched. graze_world is the map's width in meters, 0 = none.
 // Note: Zig's pasture texture (src/presentation/wild_cover.zig) is RG8 with

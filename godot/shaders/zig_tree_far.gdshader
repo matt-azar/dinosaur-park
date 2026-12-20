@@ -157,8 +157,10 @@ void fragment() {
 	}
 	ALPHA = alpha;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
-	ALBEDO = to_output(clamp(c, vec3(0.0), vec3(1.6))) * cloud_factor(wpos.xz);
-	EMISSION = ALBEDO * hemi(normal_world);
+	vec3 far_albedo = to_output(clamp(c, vec3(0.0), vec3(1.6))) * cloud_factor(wpos.xz);
+	ALBEDO = far_albedo;
+	// Far trees lie beyond the shadow's reach: the sun unshadowed (sun.gdshaderinc).
+	EMISSION = sun_emission(far_albedo, far_albedo * hemi(normal_world), NORMAL, VIEW, VERTEX, 0.86, 0.0, 0.22, wpos, 1.0, VIEW_MATRIX);
 	ROUGHNESS = 0.86;
 	SPECULAR = 0.22;
 }

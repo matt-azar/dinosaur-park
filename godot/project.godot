@@ -39,6 +39,82 @@ textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 
+sun_mode={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_light={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0.5)
+}
+sun_toward={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+sun_tone={
+"type": "vec4",
+"value": Vector4(1, 1, 0, 0)
+}
+sun_fog={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_fog2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_shadow_m0={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+sun_shadow_m1={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+sun_shadow_m2={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+sun_shadow_m3={
+"type": "mat4",
+"value": Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+}
+sun_shadow_split={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_shadow_nbias={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sun_shadow_info={
+"type": "vec4",
+"value": Vector4(1, 0, 0, 0)
+}
+sun_shadow_pcf01={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+sun_shadow_pcf23={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+sun_shadow_t0={
+"type": "sampler2D",
+"value": ""
+}
+sun_shadow_t1={
+"type": "sampler2D",
+"value": ""
+}
+sun_shadow_t2={
+"type": "sampler2D",
+"value": ""
+}
+sun_shadow_t3={
+"type": "sampler2D",
+"value": ""
+}
 wind_strength={
 "type": "float",
 "value": 1.0

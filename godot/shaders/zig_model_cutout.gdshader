@@ -43,8 +43,15 @@ void fragment() {
 	float metal;
 	float spec;
 	vec3 n;
-	vec3 face_normal = (kind == 3 || kind == 6) && !FRONT_FACING ? -NORMAL : NORMAL;
-	shade(albedo, alpha, emission, rough, metal, spec, n, UV, VIEW, INV_VIEW_MATRIX, VIEW_MATRIX, face_normal, VERTEX);
+	bool caster = sun_caster_pass(CAMERA_VISIBLE_LAYERS);
+	if (caster) {
+		// The shadow map needs only the cutout's alpha (shade()'s first lines).
+		vec4 dye0 = has_albedo ? texture(albedo_tex, UV) : vec4(1.0);
+		alpha = dye0.a * paint.a * base_color.a;
+	} else {
+		vec3 face_normal = (kind == 3 || kind == 6) && !FRONT_FACING ? -NORMAL : NORMAL;
+		shade(albedo, alpha, emission, rough, metal, spec, n, UV, VIEW, INV_VIEW_MATRIX, VIEW_MATRIX, face_normal, VERTEX);
+	}
 	if (kind == 3) {
 		vec4 dye = has_albedo ? texture(albedo_tex, UV) : vec4(1.0);
 		bool green = dye.g > max(dye.r, dye.b) + 0.01;
@@ -69,12 +76,16 @@ void fragment() {
 			}
 		}
 	}
+	ALPHA = alpha;
+	ALPHA_SCISSOR_THRESHOLD = max(cutoff, 0.001);
+	if (caster) {
+		ALBEDO = sun_caster_albedo(VERTEX);
+	} else {
 	ALBEDO = albedo;
-	EMISSION = emission;
+	EMISSION = sun_emission(albedo, emission, n, VIEW, VERTEX, rough, metal, spec, wpos, sun_shadow(wpos, wnrm, VERTEX.z), VIEW_MATRIX);
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = spec;
 	NORMAL = n;
-	ALPHA = alpha;
-	ALPHA_SCISSOR_THRESHOLD = max(cutoff, 0.001);
+	}
 }

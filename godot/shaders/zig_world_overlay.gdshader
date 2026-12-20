@@ -105,16 +105,20 @@ void fragment() {
 			discard;
 		}
 		vec3 dust = mix(vec3(143.0, 110.0, 78.0), vec3(216.0, 196.0, 154.0), smoothstep(0.31, 0.91, n + uv.y * 0.32)) / 255.0;
-		ALBEDO = to_output(dust) * cloud_factor(wpos.xz);
-		EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0));
+		vec3 dust_albedo = to_output(dust) * cloud_factor(wpos.xz);
+		ALBEDO = dust_albedo;
+		EMISSION = sun_emission(dust_albedo, dust_albedo * hemi(vec3(0.0, 1.0, 0.0)), NORMAL, VIEW, VERTEX, 1.0, 0.0, 0.5, wpos, 1.0, VIEW_MATRIX);
 		ALPHA = clamp(opacity, 0.0, 1.0);
 	} else {
 		vec3 n = dot(wnrm, wnrm) > 0.001 ? normalize(wnrm) : vec3(0.0, 1.0, 0.0);
 		vec3 c = to_output(clamp(raw_color.rgb, vec3(0.0), vec3(1.6)));
-		ALBEDO = c * cloud_factor(wpos.xz);
-		EMISSION = ALBEDO * hemi(n);
+		vec3 lit_albedo = c * cloud_factor(wpos.xz);
+		vec3 view_n = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		ALBEDO = lit_albedo;
+		// shadows_disabled: the sun without its shadow, as before.
+		EMISSION = sun_emission(lit_albedo, lit_albedo * hemi(n), view_n, VIEW, VERTEX, 0.88, 0.0, 0.12, wpos, 1.0, VIEW_MATRIX);
 		ALPHA = raw_color.a < 0.0 ? 1.0 : clamp(raw_color.a, 0.0, 1.0);
-		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		NORMAL = view_n;
 		ROUGHNESS = 0.88;
 		SPECULAR = 0.12;
 	}

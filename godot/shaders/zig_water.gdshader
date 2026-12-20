@@ -184,9 +184,12 @@ void fragment() {
 	float reflected = clamp(mirror + glance, 0.0, 1.0) * (1.0 - foam);
 	vec3 body = clamp(mix(color, cream, foam), vec3(0.0), vec3(1.0));
 	vec3 mirrored = mix(body, clamp(sky, vec3(0.0), vec3(1.0)), reflected);
-	ALBEDO = to_output(mirrored) * cloud_factor(p);
-	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0)) * 0.6;
+	vec3 water_albedo = to_output(mirrored) * cloud_factor(p);
+	float water_rough = mix(0.32, 0.50, foam);
+	ALBEDO = water_albedo;
+	EMISSION = sun_emission(water_albedo, water_albedo * hemi(vec3(0.0, 1.0, 0.0)) * 0.6, NORMAL, VIEW, VERTEX, water_rough, 0.0, 0.20,
+			wpos, sun_shadow(wpos, vec3(0.0, 1.0, 0.0), VERTEX.z), VIEW_MATRIX);
 	ALPHA = opacity;
-	ROUGHNESS = mix(0.32, 0.50, foam);
+	ROUGHNESS = water_rough;
 	SPECULAR = 0.20;
 }
