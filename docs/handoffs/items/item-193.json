@@ -13,5 +13,10 @@
     "data/islands/",
     "tools/standalone/art/review.py"
   ],
-  "risk": "saves"
+  "risk": "saves",
+  "next": "Matt's verdict on the overhead picture",
+  "checkpoint": {
+    "revision": "c260d6db93d4777a908a6484ef40518db8dc71e5",
+    "checks": "park showcase builds (161 lots, 30 animals); zig build test 1352/1353 (input diff Shift, since fixed on dev); shell scenarios pass; Godot shots in project files"
+  }
 }
