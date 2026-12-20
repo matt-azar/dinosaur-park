@@ -1284,15 +1284,6 @@ pub const Map = struct {
         return total;
     }
 
-    /// How hard a body at (x, z) facing (fx, fz) presses on the fences near
-    /// it: for every fence within `margin` of one of its shapes, how far
-    /// within, added up (0 when all are further). A body caught between two
-    /// fences (a long animal in a corner, nose on one and tail on the other)
-    /// shuffles toward less of it to get free.
-    pub fn contactAmong(self: *const Map, fences: *const Fences, x: f64, z: f64, fx: f64, fz: f64, shapes: []const Shape, margin: f64) f64 {
-        return self.weigh(fences, x, z, fx, fz, shapes, margin, true);
-    }
-
     /// The angle, radians, shape `which` of a body at (x, z) facing `heading`
     /// is drawn at (a neck, a tail): from its angle in `shapes` (clear of
     /// the fences, as `bodyStep` keeps it) as far toward `want` (where the
@@ -1604,43 +1595,6 @@ pub const Map = struct {
         if (z + 1 >= n or x >= n) return false;
         const i = z * n + x;
         return (self.flags[i] & self.flags[i + n] & WALK) != 0 and self.fence_h[(z + 1) * n + x] == FENCE_NONE;
-    }
-
-    /// ParkMap.gate_edges: every edge a gate stands on (a fence that is a
-    /// gate, `gateBetween`), in `fenceEdges`' order and form.
-    pub fn gateEdges(self: *const Map, out: *List(i32)) void {
-        const n: usize = @intCast(self.n);
-        const in: i64 = self.n;
-        for (0..n + 1) |z| {
-            for (0..n) |x| {
-                const iz: i64 = @intCast(z);
-                const ix: i64 = @intCast(x);
-                if (self.fence_h[z * n + x] != FENCE_NONE and iz > 0 and iz < in and self.gateBetween(ix, iz - 1, ix, iz)) out.push(@intCast(x | z << 12));
-            }
-        }
-        for (0..n) |z| {
-            for (0..n + 1) |x| {
-                const iz: i64 = @intCast(z);
-                const ix: i64 = @intCast(x);
-                if (self.fence_v[z * (n + 1) + x] != FENCE_NONE and ix > 0 and ix < in and self.gateBetween(ix - 1, iz, ix, iz)) out.push(@intCast(x | z << 12 | 1 << 24));
-            }
-        }
-    }
-    /// ParkMap.all_fence_edges: every edge a fence stands on, the edges of
-    /// `fence_h` row by row and then those of `fence_v`, each as
-    /// x | z << 12 | dir << 24.
-    pub fn fenceEdges(self: *const Map, out: *List(i32)) void {
-        const n: usize = @intCast(self.n);
-        for (0..n + 1) |z| {
-            for (0..n) |x| {
-                if (self.fence_h[z * n + x] != FENCE_NONE) out.push(@intCast(x | z << 12));
-            }
-        }
-        for (0..n) |z| {
-            for (0..n + 1) |x| {
-                if (self.fence_v[z * (n + 1) + x] != FENCE_NONE) out.push(@intCast(x | z << 12 | 1 << 24));
-            }
-        }
     }
 
     // --- Sight -------------------------------------------------------------------------
@@ -1979,92 +1933,6 @@ pub const Map = struct {
 
     // --- Checking the script's arrays against ours ------------------------------------
 
-    /// -1 if the cells are what the script's arrays say, otherwise which
-    /// array differs (0 water, 1 path, 2 road, 3 track, 4 track_mid,
-    /// 5 bridge, 6 tree, 7 bollard, 8 built, 9 deck) * 2^32 + the index of
-    /// its first cell that does. 10 * 2^32 if a size is wrong.
-    pub fn cellsDrift(self: *const Map, water: []const u8, path: []const u8, road: []const u8, track: []const u8, track_mid: []const u8, bridge: []const u8, tree: []const u8, bollard: []const u8, built: []const u8, deck: []const f32) i64 {
-        const nn: usize = @intCast(self.n * self.n);
-        if (water.len != nn or path.len != nn or road.len != nn or track.len != nn or track_mid.len != nn or bridge.len != nn or tree.len != nn or bollard.len != nn or built.len != nn or deck.len != nn) return 10 << 32;
-        // The bits of every cell, sixteen cells at a time (this runs every few
-        // seconds for as long as the park does).
-        const lists7 = [_][]const u8{ water, path, road, track, track_mid, bollard, built };
-        const bits7 = [_]u8{ WATER, PATH, ROAD, TRACK, TRACK_MID, BOLLARD, BUILT };
-        const V = @Vector(16, u8);
-        const zero: V = @splat(0);
-        var differ_v: V = zero;
-        var at: usize = 0;
-        while (at + 16 <= nn) : (at += 16) {
-            var want: V = zero;
-            inline for (lists7, bits7) |list, bit| {
-                const v: V = list[at..][0..16].*;
-                want |= @select(u8, v != zero, @as(V, @splat(bit)), zero);
-            }
-            const have: V = self.flags[at..][0..16].*;
-            differ_v |= want ^ (have & @as(V, @splat(~WALK)));
-        }
-        var differ: u8 = @reduce(.Or, differ_v);
-        while (at < nn) : (at += 1) {
-            var want: u8 = 0;
-            inline for (lists7, bits7) |list, bit| {
-                if (list[at] != 0) want |= bit;
-            }
-            differ |= want ^ (self.flags[at] & ~WALK);
-        }
-        if (differ != 0) {
-            // Which array, in the order the script names them (ParkMap._DRIFT_NAMES).
-            const lists = [_][]const u8{ water, path, road, track, track_mid, bollard, built };
-            const bits = [_]u8{ WATER, PATH, ROAD, TRACK, TRACK_MID, BOLLARD, BUILT };
-            const names = [_]i64{ 0, 1, 2, 3, 4, 7, 8 };
-            for (lists, bits, names) |list, bit, which| {
-                for (list, self.flags, 0..) |v, f, i| {
-                    if ((v != 0) != ((f & bit) != 0)) return (which << 32) + @as(i64, @intCast(i));
-                }
-            }
-        }
-        for (built, self.hole, 0..) |v, h, i| {
-            if ((v == 2) != (h != 0)) return (8 << 32) + @as(i64, @intCast(i));
-        }
-        if (!std.mem.eql(u8, bridge, self.bridge)) {
-            for (bridge, self.bridge, 0..) |v, m, i| if (v != m) return (5 << 32) + @as(i64, @intCast(i));
-        }
-        if (!std.mem.eql(u8, tree, self.tree)) {
-            for (tree, self.tree, 0..) |v, m, i| if (v != m) return (6 << 32) + @as(i64, @intCast(i));
-        }
-        if (!std.mem.eql(u8, std.mem.sliceAsBytes(deck), std.mem.sliceAsBytes(self.deck))) {
-            for (deck, self.deck, 0..) |v, m, i| if (v != m) return (9 << 32) + @as(i64, @intCast(i));
-        }
-        return -1;
-    }
-    /// -1 if the fence edges are what the script's arrays say, otherwise
-    /// which array (0 fence_h, 1 fence_v) * 2^32 + the edge's index; 2 * 2^32
-    /// if a size is wrong.
-    pub fn fencesDrift(self: *const Map, hp_h: []const f32, hp_v: []const f32, kind_h: []const u8, kind_v: []const u8) i64 {
-        if (hp_h.len != self.fence_h.len or kind_h.len != self.fence_h.len or hp_v.len != self.fence_v.len or kind_v.len != self.fence_v.len) return 2 << 32;
-        var differ: u8 = 0;
-        for (self.fence_h, hp_h, kind_h) |f, hp, k| differ |= @intFromBool(f != (if (hp > 0.0) k +% 1 else FENCE_NONE));
-        if (differ != 0) {
-            for (self.fence_h, hp_h, kind_h, 0..) |f, hp, k, i| {
-                if (f != (if (hp > 0.0) k +% 1 else FENCE_NONE)) return @intCast(i);
-            }
-        }
-        differ = 0;
-        for (self.fence_v, hp_v, kind_v) |f, hp, k| differ |= @intFromBool(f != (if (hp > 0.0) k +% 1 else FENCE_NONE));
-        if (differ != 0) {
-            for (self.fence_v, hp_v, kind_v, 0..) |f, hp, k, i| {
-                if (f != (if (hp > 0.0) k +% 1 else FENCE_NONE)) return (1 << 32) + @as(i64, @intCast(i));
-            }
-        }
-        return -1;
-    }
-    /// -1 if the heights are the script's, otherwise the first corner that differs.
-    pub fn heightsDrift(self: *const Map, heights: []const f32) i64 {
-        const mine = self.field.heights;
-        if (mine.len != heights.len) return 0;
-        if (mine.ptr == heights.ptr or std.mem.eql(u8, std.mem.sliceAsBytes(mine), std.mem.sliceAsBytes(heights))) return -1;
-        for (mine, heights, 0..) |a, b, i| if (a != b) return @intCast(i);
-        return -1;
-    }
 };
 
 test "empty blocks can only skip a fence query when the exact scan is empty" {

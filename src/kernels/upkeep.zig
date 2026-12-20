@@ -67,17 +67,6 @@ pub const Upkeep = struct {
         self.litter_version += 1;
     }
 
-    pub fn litterNear(self: *const Upkeep, m: *const map.Map, x: i64, z: i64) f64 {
-        if (!m.inBounds(x, z)) return 0;
-        var total: f64 = self.litter.values[m.index(x, z)];
-        for (cross[1..]) |d| {
-            const a = x + d[0];
-            const b = z + d[1];
-            if (m.inBounds(a, b)) total += @as(f64, self.litter.values[m.index(a, b)]) * 0.5;
-        }
-        return total / 3.0;
-    }
-
     pub fn sweep(self: *Upkeep, m: *const map.Map, x: i64, z: i64, amount: f64) f64 {
         // A sweep just outside the map can still reach its neighbor.
         if (x < -1 or x > m.n or z < -1 or z > m.n) return 0;
@@ -95,20 +84,6 @@ pub const Upkeep = struct {
         }
         if (got > 0) self.litter_version += 1;
         return got;
-    }
-
-    pub fn litterStats(self: *const Upkeep, flags: []const u8) gd.Vector2 {
-        var total: f64 = 0;
-        var tiles: usize = 0;
-        var dirty: usize = 0;
-        for (flags, self.litter.values) |bits, value| {
-            if (bits & map.PATH == 0) continue;
-            tiles += 1;
-            total += value;
-            if (@as(f64, value) > 0.6) dirty += 1;
-        }
-        const count: f64 = @floatFromInt(@max(1, tiles));
-        return .{ .x = @floatCast(total / count), .y = @floatCast(@as(f64, @floatFromInt(dirty)) / count) };
     }
 
     pub fn setCuts(self: *Upkeep, cuts: *const Floats, blocks: i64, size: i64, days: f64, from: f64, full: f64) bool {
@@ -129,13 +104,5 @@ pub const Upkeep = struct {
     pub fn length(self: *const Upkeep, block: i64, clock: f64) f64 {
         if (block < 0 or block >= self.cuts.values.len) return 0;
         return @min(1, @max(0, (clock - self.cuts.values[@intCast(block)]) / self.grow_days));
-    }
-
-    pub fn untidyAt(self: *const Upkeep, x: i64, z: i64, clock: f64) f64 {
-        if (self.blocks == 0) return 0;
-        const bx = @min(self.blocks - 1, @divTrunc(@max(0, x), self.block_size));
-        const bz = @min(self.blocks - 1, @divTrunc(@max(0, z), self.block_size));
-        const grass = self.length(bz * self.blocks + bx, clock);
-        return @min(1, @max(0, (grass - self.untidy_from) / (self.untidy_full - self.untidy_from)));
     }
 };

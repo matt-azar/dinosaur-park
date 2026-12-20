@@ -1038,11 +1038,6 @@ pub const Animals = struct {
         return d;
     }
 
-    pub fn watchAt(self: *Animals, id: i64) ?*Watch {
-        _ = self.dinoAt(id) orelse return null;
-        return &self.watches.items[@intCast(id)];
-    }
-
     pub fn stockAdd(self: *Animals, owner: u64) i64 {
         const i = self.stock.add();
         self.s_all = self.stock.all();
@@ -1058,19 +1053,6 @@ pub const Animals = struct {
         self.routes.items[i].clear();
         self.stockRow(i).* = defaultStock();
         return @intCast(i);
-    }
-    /// Lets row `id` go if `owner` is the object it was made for (a stale
-    /// object from another park cannot take a newcomer's row with it).
-    pub fn stockRemove(self: *Animals, id: i64, owner: u64) void {
-        if (id < 0 or @as(usize, @intCast(id)) >= self.stock.slots or owner == 0) return;
-        const i: usize = @intCast(id);
-        if (self.s_live[i] == 0 or self.stock_ids.items[i] != owner) return;
-        const a = self.stockRow(i);
-        a.put(SF.SF_GONE, true);
-        a.put(SF.SF_GOAL, false);
-        self.stock_ids.items[i] = 0;
-        self.routes.items[i].clear();
-        self.stock_freed.push(@intCast(i));
     }
     pub fn dinoAdd(self: *Animals, owner: u64) i64 {
         const i = self.dinos.add();
@@ -1093,28 +1075,6 @@ pub const Animals = struct {
         self.dino_wet.items[i] = .{};
         self.dinoRow(i).* = defaultDino();
         return @intCast(i);
-    }
-    pub fn dinoRemove(self: *Animals, id: i64, owner: u64) void {
-        if (id < 0 or @as(usize, @intCast(id)) >= self.dinos.slots or owner == 0) return;
-        const i: usize = @intCast(id);
-        if (self.d_live[i] == 0 or self.dino_ids.items[i] != owner) return;
-        const d = self.dinoRow(i);
-        d.flags = @floatFromInt(bits(d.flags) | sp.GONE);
-        self.dino_ids.items[i] = 0;
-        self.dino_freed.push(@intCast(i));
-    }
-    /// The object of row `i` is on its way out (freed at the end of the
-    /// frame) without having let its row go: it counts for nothing from now
-    /// on. The row is given back when the object does let it go.
-    pub fn stockOut(self: *Animals, i: usize) void {
-        const a = self.stockRow(i);
-        a.put(SF.SF_GONE, true);
-        a.put(SF.SF_GOAL, false);
-        self.routes.items[i].clear();
-    }
-    pub fn dinoOut(self: *Animals, i: usize) void {
-        const d = self.dinoRow(i);
-        d.flags = @floatFromInt(bits(d.flags) | sp.GONE);
     }
 
     /// Gives the rows let go since the last time back to their tables.
@@ -1291,24 +1251,6 @@ pub const Animals = struct {
             a.think = 0.5;
             self.senseOne(i, a, t);
         }
-    }
-
-    /// The same for one animal (a test stepping it by hand, or deciding at
-    /// once with `force`: then `dt` is the time since its last decision and
-    /// its timer is left alone). True if a record was left.
-    pub fn stockSenseRow(self: *Animals, row: usize, a: *Stock, dt: f64, force: bool) bool {
-        self.steps += 1;
-        self.recs.clear();
-        if (bits(a.flags) & (SF.SF_DEAD | SF.SF_GONE) != 0) return false;
-        var el = dt;
-        if (!force) {
-            a.think -= dt;
-            if (a.think > 0.0) return false;
-            el = @min(0.5 - a.think, 5.0);
-            a.think = 0.5;
-        }
-        self.senseOne(row, a, el);
-        return self.recs.len >= REC_W;
     }
 
     fn senseOne(self: *Animals, row: usize, a: *Stock, el: f64) void {
@@ -1673,13 +1615,6 @@ pub const Animals = struct {
         var ctx: Ctx = .{ .a = self, .dt = dt };
         jobs.each(&ctx, self.stock.slots, Ctx.body);
         self.said.merge(&self.plans);
-    }
-    /// The same for one animal (a test stepping it by hand): 0, or what the
-    /// script must do for it (1 plan the way round, 2 it gave up).
-    pub fn stockMoveRow(self: *Animals, row: usize, a: *Stock, dt: f64) u32 {
-        self.plans.clear();
-        self.moveRow(row, a, dt, &self.plans);
-        return if (self.plans.len >= 2) @intCast(self.plans.items[1]) else 0;
     }
     fn moveRow(self: *Animals, i: usize, a: *Stock, dt: f64, out: *List(i32)) void {
         const f = bits(a.flags);
@@ -2139,39 +2074,6 @@ pub const Animals = struct {
         return best;
     }
 
-    /// The living goats and pigs of `a`'s herd in its sight, as the kernel
-    /// counts them: rows into `out`.
-    pub fn kinOf(self: *Animals, row: usize, a: *const Stock, out: *List(i32)) void {
-        const kind: u32 = @intFromFloat(a.kind);
-        const sense2 = self.tune.Stock_SENSE * self.tune.Stock_SENSE;
-        const most: usize = @intFromFloat(@max(0.0, self.tune.Stock_HERD_SEEN));
-        if (a.band == 0.0) return;
-        var it = self.index.near(a.x, a.z, self.tune.Stock_SENSE);
-        while (it.next()) |e| {
-            if (e.kind() != kind or e.row() == row) continue;
-            const o = self.stockRow(e.row());
-            if (bits(o.flags) & (SF.SF_GONE | SF.SF_DEAD) != 0 or o.region != a.region or o.band != a.band) continue;
-            if ((o.x - a.x) * (o.x - a.x) + (o.z - a.z) * (o.z - a.z) >= sense2) continue;
-            out.push(@intCast(e.row()));
-            if (out.len >= most) return;
-        }
-    }
-
-    /// The living animals of row `a`'s kind in its region within `r` meters
-    /// (not itself), `most` at most: rows into `out`.
-    pub fn stockNear(self: *Animals, row: usize, a: *const Stock, r: f64, most: usize, out: *List(i32)) void {
-        const kind: u32 = @intFromFloat(a.kind);
-        var it = self.index.near(a.x, a.z, r);
-        while (it.next()) |e| {
-            if (e.kind() != kind or e.row() == row) continue;
-            const o = self.stockRow(e.row());
-            if (bits(o.flags) & (SF.SF_GONE | SF.SF_DEAD) != 0 or o.region != a.region) continue;
-            if ((o.x - a.x) * (o.x - a.x) + (o.z - a.z) * (o.z - a.z) >= r * r) continue;
-            out.push(@intCast(e.row()));
-            if (out.len >= most) return;
-        }
-    }
-
     /// The nearest living goat or pig in region `r` (the region under it now):
     /// its row, or -1.
     pub fn stockNearest(self: *Animals, x: f64, y: f64, z: f64, r: i32) i64 {
@@ -2230,16 +2132,6 @@ pub const Animals = struct {
             if (sp.wanted(e, kinds, need, skip | sp.GONE) and it.dist2(e) < r2) n += 1;
         }
         return n;
-    }
-
-    /// The rows of the dinosaurs of the index within `r` of (x, z) with every
-    /// bit of `need` and none of `skip`, into `out`.
-    pub fn dinosNear(self: *const Animals, x: f64, z: f64, r: f64, need: u32, skip: u32, out: *List(i32)) void {
-        var it = self.index.near(x, z, r);
-        const r2: f32 = @floatCast(r * r);
-        while (it.next()) |e| {
-            if (sp.wanted(e, 1 << sp.DINO, need, skip | sp.GONE) and it.dist2(e) < r2) out.push(@intCast(e.row()));
-        }
     }
 
     /// Dinosaur._look_out: which way a dinosaur at (x, z) gives ground to the
@@ -2387,20 +2279,6 @@ pub const Animals = struct {
         }
         if (d.health <= 0.0 or d.age > d.life) what = DE.DE_END;
         return what;
-    }
-
-    /// How closely a camera at `eye` looking along `fwd` (a unit vector)
-    /// watches a point: 0 within POSE_NEAR, 1 in view within POSE_FULL, 2 in
-    /// view further off, 3 behind it or beyond `far`.
-    pub fn watched(self: *const Animals, x: f64, y: f64, z: f64, eye: [3]f64, fwd: [3]f64, far: f64) f64 {
-        const t = &self.tune;
-        const tx = x - eye[0];
-        const ty = y - eye[1];
-        const tz = z - eye[2];
-        const d2 = tx * tx + ty * ty + tz * tz;
-        if (d2 < t.Dinosaur_POSE_NEAR * t.Dinosaur_POSE_NEAR) return 0.0;
-        if (d2 > far * far or tx * fwd[0] + ty * fwd[1] + tz * fwd[2] < 0.2 * @sqrt(d2)) return 3.0;
-        return if (d2 > t.Dinosaur_POSE_FULL * t.Dinosaur_POSE_FULL) 2.0 else 1.0;
     }
 
     /// Reserve animals near the owner (40 m) or involved in a hunt, flight,
@@ -2952,44 +2830,6 @@ pub const Animals = struct {
         return vigorBy(d.age, d.life, d.health, d.hunger, d.thirst, 0.65) * (1.0 - self.tune.Dinosaur_LAME_SLOW * d.lame);
     }
 
-    /// A frame: how closely each dinosaur is watched, the time to pose its
-    /// skeleton by, and where it is drawn between the last tick's start and
-    /// its end. Fills `d_shown` with (row, level, pose time, yaw, x, y, z)
-    /// for those in view or due a pose.
-    pub fn dinoDraw(self: *Animals, eye: [3]f64, fwd: [3]f64, far: f64, cam: bool, alpha: f64, frame: u64, dt: f64) void {
-        self.d_shown.clear();
-        var i: usize = 0;
-        while (i < self.dinos.slots) : (i += 1) {
-            if (self.d_live[i] == 0) continue;
-            const d = self.dinoRow(i);
-            if (bits(d.flags) & sp.GONE != 0) continue;
-            const lod: f64 = if (cam) self.watched(d.x, d.y, d.z, eye, fwd, far) else 0.0;
-            d.lod = lod;
-            var adt = dt;
-            if (lod >= 2.0) {
-                d.pose_owed += dt;
-                const every: u64 = if (lod >= 3.0) 30 else 3;
-                if ((frame +% @as(u64, @intFromFloat(@max(0.0, d.number)))) % every != 0) {
-                    adt = 0.0;
-                } else {
-                    adt = @min(d.pose_owed, 0.5);
-                    d.pose_owed = 0.0;
-                }
-            }
-            if (lod >= 3.0 and adt <= 0.0) continue;
-            const a = clamp(alpha, 0.0, 1.0);
-            const carried = bits(d.flags) & sp.CARRIED != 0;
-            self.d_shown.push(@floatFromInt(i));
-            self.d_shown.push(@floatCast(lod));
-            self.d_shown.push(@floatCast(adt));
-            self.d_shown.push(@floatCast(d.pheading + map_zig.wrapPi(d.heading - d.pheading) * a));
-            // A carried animal is where its carrier has it.
-            self.d_shown.push(@floatCast(if (carried) d.x else lerp(d.px, d.x, a)));
-            self.d_shown.push(@floatCast(if (carried) d.y else lerp(d.py, d.y, a)));
-            self.d_shown.push(@floatCast(if (carried) d.z else lerp(d.pz, d.z, a)));
-        }
-    }
-
     /// A fright at (x, y, z): every living goat and pig within `r` runs from it.
     pub fn scareNear(self: *Animals, x: f64, y: f64, z: f64, r: f64, time: f64) void {
         var i: usize = 0;
@@ -3005,43 +2845,6 @@ pub const Animals = struct {
 
     /// Floats an instance in a MultiMesh buffer: a 3 x 4 transform, color, custom data.
     pub const INSTANCE: usize = 20;
-
-    /// How many of `kind` are within `reach2` (squared) of the eye, drawn
-    /// between where the tick began and where it ended by `alpha`.
-    pub fn stockShown(self: *Animals, kind: u32, eye: [3]f64, reach2: f64, alpha: f64) usize {
-        var n: usize = 0;
-        var i: usize = 0;
-        while (i < self.stock.slots) : (i += 1) {
-            if (self.s_live[i] == 0) continue;
-            const a = self.stockRow(i);
-            if (a.kind != @as(f64, @floatFromInt(kind)) or a.has(SF.SF_GONE)) continue;
-            if (self.inView(a, eye, reach2, alpha)) n += 1;
-        }
-        return n;
-    }
-    inline fn inView(self: *const Animals, a: *const Stock, eye: [3]f64, reach2: f64, alpha: f64) bool {
-        _ = self;
-        const x = lerp(a.px, a.x, alpha) - eye[0];
-        const y = lerp(a.py, a.y, alpha) - eye[1];
-        const z = lerp(a.pz, a.z, alpha) - eye[2];
-        return x * x + y * y + z * z <= reach2;
-    }
-    /// Fills `out` (INSTANCE floats each) with those `stockShown` counted, and
-    /// eases each one's head and its lying down by `step` seconds.
-    pub fn stockRender(self: *Animals, kind: u32, eye: [3]f64, reach2: f64, alpha: f64, step: f64, out: []f32) usize {
-        var n: usize = 0;
-        var i: usize = 0;
-        while (i < self.stock.slots) : (i += 1) {
-            if (self.s_live[i] == 0) continue;
-            const a = self.stockRow(i);
-            if (a.kind != @as(f64, @floatFromInt(kind)) or a.has(SF.SF_GONE)) continue;
-            if (!self.inView(a, eye, reach2, alpha)) continue;
-            if ((n + 1) * INSTANCE > out.len) break;
-            self.stockPose(a, alpha, step, out[n * INSTANCE ..][0..INSTANCE]);
-            n += 1;
-        }
-        return n;
-    }
 
     /// Fill one drawing instance, easing just the head and resting pose.
     /// A viewer can pass a private copy of its row to keep rendering read-only.

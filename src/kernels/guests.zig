@@ -409,6 +409,7 @@ pub fn lerpAngle(from: f64, to: f64, weight: f64) f64 {
     const difference = @rem(to - from, TAU);
     return from + (@rem(2.0 * difference, TAU) - difference) * weight;
 }
+
 /// Godot's wrapf(value, -PI, PI).
 fn wrapPi(value: f64) f64 {
     return value - TAU * @floor((value + PI) / TAU);
@@ -932,46 +933,6 @@ pub fn stand(st: []f64, f: *const Frame, eyes: []const f32, center: ?[2]f64) u16
     return code;
 }
 
-/// One guest's frame, for one the script does not draw itself and who is not
-/// hidden: now and then their place is renewed (ASK_PLACE: near
-/// the camera only), the place drawn follows where the simulation has them
-/// (between the last two ticks by `f.alpha`), and one who stands, stands
-/// (CHOOSE_POSE as they stop).
-pub fn draw(st: []f64, id: usize, gait: *const Gait, map: *const Map, f: *const Frame, eyes: []const f32, center: ?[2]f64) u16 {
-    var code: u16 = 0;
-    var near = true;
-    if (f.has_eye) {
-        const ex = st[SX] - f.eye[0];
-        const ey = st[SY] - f.eye[1];
-        const ez = st[SZ] - f.eye[2];
-        near = ex * ex + ey * ey + ez * ez <= f.far2;
-    }
-    if (near) {
-        st[PLACE_T] -= f.dt;
-        if (st[PLACE_T] <= 0.0) {
-            st[PLACE_T] = PLACE_EVERY * (0.8 + 0.4 * @as(f64, @floatFromInt(id % 8)) / 8.0);
-            code |= ASK_PLACE;
-        }
-    }
-    var px = st[SX];
-    var py = st[SY];
-    var pz = st[SZ];
-    if (f.alpha < 1.0) {
-        const jx = px - st[PX];
-        const jz = pz - st[PZ];
-        // (A jump is not walked: off a bus, out of a building.)
-        if (jx * jx + jz * jz <= 9.0) {
-            px = st[PX] + jx * f.alpha;
-            py = st[PY] + (py - st[PY]) * f.alpha;
-            pz = st[PZ] + jz * f.alpha;
-        }
-    }
-    const answer = present(st, gait, map, f, px, py, pz);
-    if (answer & WALKED != 0) st[FLAGS] = @floatFromInt(int(st[FLAGS]) & ~POSED);
-    if (answer & STAND != 0) code |= stand(st, f, eyes, center);
-    return code;
-}
-
 /// Godot's `hash()` of an int: Thomas Wang's 64-to-32 mix (`hash_one_uint64`).
 fn godotHash(x: i64) u32 {
     var v: u64 = @bitCast(x);
@@ -982,24 +943,6 @@ fn godotHash(x: i64) u32 {
     v = v +% (v << 6);
     v = v ^ (v >> 22);
     return @truncate(v);
-}
-
-/// Crowd._frac: a fraction of the guest's park number, never the global RNG.
-fn crowdFrac(n: i64, salt: i64) f64 {
-    return @as(f64, @floatFromInt(godotHash(n *% 7919 +% salt) % 1000)) / 1000.0;
-}
-
-fn signf(x: f64) f64 {
-    if (x > 0.0) return 1.0;
-    if (x < 0.0) return -1.0;
-    return 0.0;
-}
-
-/// Crowd._plain: a path cell that is not a bridge and not a bollard.
-fn plainPath(map: *const Map, x: f64, z: f64) bool {
-    const c = map.cellOf(x, z);
-    if (!map.inBounds(c.x, c.z)) return false;
-    return map.isPath(c.x, c.z) and !map.isBridge(c.x, c.z) and !map.hasBollard(c.x, c.z);
 }
 
 /// Infrequent changes passed to the guest kernel at casting, when a party
@@ -1015,12 +958,6 @@ pub const Crowd = struct {
 };
 
 const Vec = @Vector(2, f32);
-fn scaled(v: Vec, by: f64) Vec {
-    return v * @as(Vec, @splat(@as(f32, @floatCast(by))));
-}
-fn position(st: []const f64) Vec {
-    return .{ @floatCast(st[SX]), @floatCast(st[SZ]) };
-}
 fn watched(st: []const f64, targets: []const f32) ?Vec {
     const id = idOf(st[EYED]);
     if (id < 0) return null;
@@ -1056,142 +993,6 @@ pub fn choosePose(st: []const f64, person: *Crowd, targets: []const f32) f64 {
     };
 }
 
-/// Preserve Godot's Vector2 rounding at each step along the paving.
-fn rail(st: []f64, lead: []const f64, person: Crowd, number: i64, targets: []const f32, map: *const Map) void {
-    const target = watched(st, targets) orelse watched(lead, targets) orelse return;
-    const from = position(lead);
-    var to = target - from;
-    const dist = @sqrt(to[0] * to[0] + to[1] * to[1]);
-    if (dist < 3.0 or dist > WATCH_REACH or !plainPath(map, from[0], from[1])) return;
-    to /= @as(Vec, @splat(dist));
-    var edge: f64 = 0.0;
-    while (edge < 5.0) : (edge += 0.5) {
-        const q = from + scaled(to, edge + 0.5);
-        if (!plainPath(map, q[0], q[1])) break;
-    }
-    if (edge >= 5.0) edge = 0.0;
-    const back = person.style != .child and godotHash(number *% 131 +% person.member) % 3 == 0;
-    const along = @max(edge - 0.2 - @as(f64, if (back) 0.6 else 0.0), -0.6);
-    const side: Vec = .{ -to[1], to[0] };
-    const own = (@as(f64, @floatFromInt(person.member)) - (@as(f64, @floatFromInt(person.size)) - 1.0) * 0.5) * 0.55;
-    const lat = own + (crowdFrac(number, 2) - 0.5) * 2.4;
-    const base = from + scaled(to, along);
-    var at = base + scaled(side, lat);
-    if (!plainPath(map, at[0], at[1])) {
-        at = base + scaled(side, own);
-        if (!plainPath(map, at[0], at[1])) at = base;
-    }
-    const offset = at - position(st);
-    st[PLACEX] = offset[0];
-    st[PLACEZ] = offset[1];
-}
-
-/// A line follows the current path from the stop for at most six cells.
-/// Keep the original direction order on a tie.
-fn line(st: []f64, lead: []const f64, ahead: u32, map: *const Map) void {
-    const from = position(lead);
-    const c = map.cellOf(from[0], from[1]);
-    const cell = map.cellSize();
-    const mid = scaled(.{ @as(f32, @floatFromInt(c.x)) + 0.5, @as(f32, @floatFromInt(c.z)) + 0.5 }, cell);
-    const axes = [_]Vec{ .{ 1, 0 }, .{ 0, 1 }, .{ -1, 0 }, .{ 0, -1 } };
-    var best = axes[0];
-    var most: u32 = 0;
-    for (axes) |axis| {
-        var run: u32 = 0;
-        while (run < 6) : (run += 1) {
-            const here = mid + scaled(axis, cell * @as(f64, @floatFromInt(run + 1)));
-            if (!plainPath(map, here[0], here[1])) break;
-        }
-        if (run > most) {
-            most = run;
-            best = axis;
-        }
-    }
-    const side: Vec = .{ -best[1], best[0] };
-    const per: u32 = @max(3, @as(u32, @intFromFloat((@as(f64, @floatFromInt(most)) * cell + 1.4) / 0.7)));
-    const row = @min(ahead / per, 2);
-    const start = mid - scaled(best, 0.6) + scaled(side, 0.5);
-    const at = start + scaled(best, @as(f64, @floatFromInt(ahead % per)) * 0.7) + scaled(side, @as(f64, @floatFromInt(row)) * -0.65);
-    const offset = at - position(st);
-    st[PLACEX] = offset[0];
-    st[PLACEZ] = offset[1];
-    st[FLAGS] = @floatFromInt(int(st[FLAGS]) | FIRM);
-    st[FACE] = std.math.atan2(-@as(f64, best[0]), -@as(f64, best[1]));
-}
-
-/// Place a guest in a walking lane, at a rail, or in a line.
-/// Run in row order after the draw job so a follower sees the leader's place.
-pub fn placeGuest(rows: []f64, slots: usize, id: usize, crowd: []const Crowd, targets: []const f32, map: *const Map) void {
-    const st = rows[id * ROW ..][0..ROW];
-    const person = crowd[id];
-    const number = person.number;
-    const child = person.style == .child;
-    var lead_i: usize = id;
-    const named = idOf(st[LEADER]);
-    if (named >= 0) {
-        const li: usize = @intCast(named);
-        if (li < slots and li != id and rows.len >= (li + 1) * ROW) {
-            const lf = int(rows[li * ROW + FLAGS]);
-            if (lf & IN_PARK != 0 and lf & DEAD == 0) lead_i = li;
-        }
-    }
-    const lead = rows[lead_i * ROW ..][0..ROW];
-    const lead_state = int(lead[STATE]);
-    const flags = int(st[FLAGS]);
-    const lead_flags = int(lead[FLAGS]);
-    const lead_yaw = lead[SYAW];
-    const lead_time = lead[TIME];
-    const lead_x = lead[SX];
-    const lead_z = lead[SZ];
-    const lead_px = lead[PLACEX];
-    const lead_pz = lead[PLACEZ];
-    st[FLAGS] = @floatFromInt(flags & ~FIRM);
-    st[FACE] = std.math.nan(f64);
-    st[PLACEX] = 0.0;
-    st[PLACEZ] = 0.0;
-    if (flags & DOWN != 0 or lead_flags & DOWN != 0 or st[ROTX] != 0.0 or int(st[STATE]) != lead_state) return;
-    if (lead_state == S_PAUSE) return rail(st, lead, person, crowd[lead_i].number, targets, map);
-    if (lead_state == S_QUEUE or lead_state == S_WAIT_BUS) {
-        const ahead = crowd[lead_i].ahead;
-        if (ahead >= 0) line(st, lead, @as(u32, @intCast(ahead)) + person.member, map);
-        return;
-    }
-    if (lead_state != S_WALK and lead_state != S_LEAVE) return;
-    const fx = @sin(lead_yaw);
-    const fz = @cos(lead_yaw);
-    if (lead_i != id) {
-        st[PLACEX] = lead_px;
-        st[PLACEZ] = lead_pz;
-        if (child and lead_state == S_WALK and crowdFrac(number, 3) < 0.6) {
-            const a = LANE_AHEAD * (1.0 + @sin(lead_time * 0.21 + crowdFrac(number, 4) * TAU));
-            const tx = st[PLACEX] + fx * a;
-            const tz = st[PLACEZ] + fz * a;
-            if (plainPath(map, st[SX] + tx, st[SZ] + tz)) {
-                st[PLACEX] = tx;
-                st[PLACEZ] = tz;
-            }
-        }
-        return;
-    }
-    if (!plainPath(map, lead_x, lead_z)) return;
-    const ax = @abs(fx);
-    const az = @abs(fz);
-    const rx: f64 = if (ax > az) 0.0 else -signf(fz);
-    const rz: f64 = if (ax > az) signf(fx) else 0.0;
-    const cell = map.cellSize();
-    var right: i32 = 0;
-    while (right < 3 and plainPath(map, lead_x + rx * cell * @as(f64, @floatFromInt(right + 1)), lead_z + rz * cell * @as(f64, @floatFromInt(right + 1)))) right += 1;
-    var left: i32 = 0;
-    while (left < 3 and plainPath(map, lead_x - rx * cell * @as(f64, @floatFromInt(left + 1)), lead_z - rz * cell * @as(f64, @floatFromInt(left + 1)))) left += 1;
-    const mid = @as(f64, @floatFromInt(right - left)) * LANE_HALF;
-    const w = @as(f64, @floatFromInt(right + left + 1)) * LANE_HALF;
-    const room: f64 = if (flags & GROUP != 0) LANE_ROOM_PARTY else LANE_ROOM_ALONE;
-    const t = @min(mid + w * (0.15 + 0.6 * crowdFrac(number, 1)), mid + w - room);
-    const along = @max(t, mid - w + room);
-    st[PLACEX] = rx * along;
-    st[PLACEZ] = rz * along;
-}
-
 /// Floats an instance in a MultiMesh buffer (VisitorRenderer.STRIDE) and a blob.
 pub const INSTANCE = 20;
 pub const BLOB = 12;
@@ -1202,27 +1003,6 @@ pub const View = struct {
     planes: []const f32, // normal x, y, z and d, four a plane
     margin: f64,
 };
-
-/// Whether guest `row` is sent to the shader, and where it is drawn.
-pub fn shown(row: []const f64, view: *const View, at: *[3]f32) bool {
-    const flags = int(row[FLAGS]);
-    if (flags & IN_PARK == 0) return false;
-    if (flags & HIDDEN != 0 and flags & BUS_WALK == 0) return false;
-    const o: usize = if (flags & DRAWN != 0) DX else SX;
-    const x = row[o];
-    const y = row[o + 1];
-    const z = row[o + 2];
-    const ex = x - view.cam[0];
-    const ey = y - view.cam[1];
-    const ez = z - view.cam[2];
-    if (ex * ex + ey * ey + ez * ez > view.reach2) return false;
-    var i: usize = 0;
-    while (i + 3 < view.planes.len) : (i += 4) {
-        if (@as(f64, view.planes[i]) * x + @as(f64, view.planes[i + 1]) * y + @as(f64, view.planes[i + 2]) * z - @as(f64, view.planes[i + 3]) > view.margin) return false;
-    }
-    at.* = .{ @floatCast(x), @floatCast(y), @floatCast(z) };
-    return true;
-}
 
 /// One guest's instance: the 3 x 4 transform row by row, white, and the
 /// custom data (Person.custom).
@@ -1266,19 +1046,6 @@ pub fn instance(row: []const f64, at: [3]f32, out: []f32) void {
     }
     out[18] = @floatCast(row[ZA]);
     out[19] = @floatFromInt(wa);
-}
-
-/// The soft shadow under a guest: a flat disk at the feet.
-pub fn blob(row: []const f64, at: [3]f32, out: []f32) void {
-    const flags = int(row[FLAGS]);
-    const s: f32 = @floatCast(0.45 * row[SCALE]);
-    @memset(out[0..BLOB], 0.0);
-    out[0] = s;
-    out[3] = at[0];
-    out[5] = 1.0;
-    out[7] = @floatCast(row[if (flags & DRAWN != 0) DY else SY] + 0.05);
-    out[10] = s;
-    out[11] = at[2];
 }
 
 /// The view of an exhibit from a guest's eyes. A glance that changes a

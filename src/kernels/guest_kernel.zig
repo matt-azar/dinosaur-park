@@ -166,11 +166,6 @@ pub const GuestKernel = struct {
         return gd.bytes(comptime rows.names(g.F));
     }
 
-    /// Gait's constants: LEG, WALK_SWING, RUN_SWING, WALK_PACE, RUN_PACE.
-    pub fn setGait(self: *GuestKernel, leg: f64, walk_swing: f64, run_swing: f64, walk_pace: f64, run_pace: f64) void {
-        self.gait = .{ .leg = leg, .walk_swing = walk_swing, .run_swing = run_swing, .walk_pace = walk_pace, .run_pace = run_pace };
-    }
-
     // --- Rows ----------------------------------------------------------------------
 
     /// A new guest's row, as a `Visitor` starts out.
@@ -204,10 +199,6 @@ pub const GuestKernel = struct {
         self.routes[i] = .{};
         self.table.remove(i);
     }
-    /// Rows in use.
-    pub fn count(self: *GuestKernel) i64 {
-        return @intCast(self.table.used);
-    }
 
     /// One number of guest `id`'s row (`getF` and `setF`: not `get` and `set`,
     /// which every engine object has already).
@@ -220,21 +211,6 @@ pub const GuestKernel = struct {
         const r = self.rowOf(id) orelse return;
         if (field < 0 or field >= g.ROW) return;
         r[@intCast(field)] = value;
-    }
-    /// Three fields from `field` on as a vector (draw_pos, position).
-    pub fn get3(self: *GuestKernel, id: i64, field: i64) gd.Vector3 {
-        const r = self.rowOf(id) orelse return .{};
-        if (field < 0 or field + 2 >= g.ROW) return .{};
-        const o: usize = @intCast(field);
-        return .{ .x = @floatCast(r[o]), .y = @floatCast(r[o + 1]), .z = @floatCast(r[o + 2]) };
-    }
-    pub fn set3(self: *GuestKernel, id: i64, field: i64, v: *const gd.Vector3) void {
-        const r = self.rowOf(id) orelse return;
-        if (field < 0 or field + 2 >= g.ROW) return;
-        const o: usize = @intCast(field);
-        r[o] = v.x;
-        r[o + 1] = v.y;
-        r[o + 2] = v.z;
     }
     pub fn setFlag(self: *GuestKernel, id: i64, which: i64, on: i64) void {
         const r = self.rowOf(id) orelse return;
@@ -310,70 +286,11 @@ pub const GuestKernel = struct {
         r[g.CURB_WAIT] = 0;
         r[g.ROUTE_N] = 0.0;
     }
-    /// What is left of guest `id`'s route (y is 0).
-    pub fn routeOf(self: *GuestKernel, id: i64) gd.PackedVector3Array {
-        var out = gd.PackedVector3Array.init();
-        if (self.rowOf(id) == null) return out;
-        const have = &self.routes[@intCast(id)];
-        const left = have.left();
-        if (left == 0) return out;
-        out.resize(left);
-        const pts = out.itemsMut();
-        for (0..left) |k| {
-            const at = (have.at + k) * 2;
-            pts[k] = .{ .x = have.pts[at], .y = 0.0, .z = have.pts[at + 1] };
-        }
-        return out;
-    }
 
     // --- The animals guests watch ---------------------------------------------------
 
-    /// Animal `slot` of the list guests watch (a row's EYED) is at (x, z).
-    pub fn setEye(self: *GuestKernel, slot: i64, x: f64, z: f64) void {
-        if (slot < 0 or slot >= 1 << 20) return;
-        const s: usize = @intCast(slot);
-        if (s * 2 + 1 >= self.eyes.len) self.eyes = grown(f32, self.eyes, @max(64, (s + 1) * 4), NAN);
-        self.eyes[s * 2] = @floatCast(x);
-        self.eyes[s * 2 + 1] = @floatCast(z);
-    }
-    /// It is gone (dead, or taken away): nobody turns to it.
-    pub fn clearEye(self: *GuestKernel, slot: i64) void {
-        if (slot < 0) return;
-        const s: usize = @intCast(slot);
-        if (s * 2 + 1 >= self.eyes.len) return;
-        self.eyes[s * 2] = NAN;
-        self.eyes[s * 2 + 1] = NAN;
-    }
-    pub fn clearEyes(self: *GuestKernel) void {
-        @memset(self.eyes, NAN);
-    }
-
     // --- What thoughts ask about ----------------------------------------------------
 
-    /// List `which` of places is `pts` from now on (ParkSim, once a tick: the
-    /// animals, the scenery, the shelters).
-    pub fn setPoints(self: *GuestKernel, which: i64, pts: *const gd.PackedVector3Array) void {
-        if (which < 0 or which >= SETS) return;
-        const w: usize = @intCast(which);
-        const from = pts.items();
-        if (self.points[w].len < from.len * 3) {
-            drop(f32, &self.points[w]);
-            self.points[w] = alloc.alloc(f32, @max(48, from.len * 6)) catch @trap();
-        }
-        for (from, 0..) |p, i| {
-            self.points[w][i * 3] = p.x;
-            self.points[w][i * 3 + 1] = p.y;
-            self.points[w][i * 3 + 2] = p.z;
-        }
-        if (w == 0) { // GuestDraw.ANIMALS
-            const map = &world.get().map;
-            self.exhibits.resize(@as(f64, @floatFromInt(map.n)) * map.cellSize());
-            self.exhibits.begin();
-            for (from, 0..) |p, i| self.exhibits.add(p.x, p.z, spatial.DINO, i, 0);
-            self.exhibits.build();
-        }
-        self.points_n[w] = from.len;
-    }
     /// Which places of list `which` are within `range` meters of `at`, in the
     /// list's order.
     pub fn near(self: *GuestKernel, which: i64, at: *const gd.Vector3, range: f64) gd.PackedInt32Array {
@@ -423,15 +340,6 @@ pub const GuestKernel = struct {
         out.resize(n);
         @memcpy(out.itemsMut(), found[0..n]);
         return out;
-    }
-    /// How many guests' FLAGS have, of the bits `mask`, exactly `want` set.
-    pub fn countFlags(self: *GuestKernel, mask: i64, want: i64) i64 {
-        var n: i64 = 0;
-        for (0..self.table.slots) |i| {
-            if (self.live[i] == 0) continue;
-            if (g.int(self.rowAt(i)[g.FLAGS]) & mask == want) n += 1;
-        }
-        return n;
     }
 
     // --- The tick -------------------------------------------------------------------
@@ -514,10 +422,6 @@ pub const GuestKernel = struct {
         var ctx = Ctx{ .k = self, .dt = dt, .every = every };
         jobs.eachActive(&ctx, self.table.slots, self.table.used, parallel_guests, Ctx.body);
         return self.answers(.thoughts, budget, every);
-    }
-    pub fn needsOne(self: *GuestKernel, id: i64, dt: f64, every: f64) i64 {
-        const r = self.rowOf(id) orelse return 0;
-        return g.needs(r, dt, every);
     }
 
     /// What kind of step a row takes.
@@ -630,29 +534,6 @@ pub const GuestKernel = struct {
         g.turnHead(r, &t);
         return code;
     }
-    /// `Visitor._follow`: beside the leader the row names. 1 if there is one.
-    pub fn followOne(self: *GuestKernel, id: i64, dt: f64) i64 {
-        const r = self.rowOf(id) orelse return 0;
-        r[g.PX] = r[g.SX];
-        r[g.PY] = r[g.SY];
-        r[g.PZ] = r[g.SZ];
-        const lead = self.other(r[g.LEADER]) orelse return 0;
-        const t = g.Tick.of(dt, 0.0, &self.traffic);
-        g.followRow(r, lead, &world.get().map, &t);
-        return 1;
-    }
-    /// `Visitor._stand_by`'s walking: by the one the row names. 1 if there is one.
-    pub fn standByOne(self: *GuestKernel, id: i64, dt: f64) i64 {
-        const r = self.rowOf(id) orelse return 0;
-        r[g.PX] = r[g.SX];
-        r[g.PY] = r[g.SY];
-        r[g.PZ] = r[g.SZ];
-        const down = self.other(r[g.STANDBY]) orelse return 0;
-        const t = g.Tick.of(dt, 0.0, &self.traffic);
-        g.standBy(r, down, &world.get().map, &t);
-        g.turnHead(r, &t);
-        return 1;
-    }
 
     // --- Who stands where -----------------------------------------------------------
 
@@ -743,244 +624,8 @@ pub const GuestKernel = struct {
 
     // --- The frame ------------------------------------------------------------------
 
-    fn frameOf(self: *GuestKernel, dt: f64, alpha: f64, eye: *const gd.Vector3, far2: f64) *const g.Frame {
-        if (self.frame.dt != dt) self.frame = g.Frame.of(dt);
-        self.frame.alpha = alpha;
-        // (No camera: the script passes a place that is no number.)
-        self.frame.has_eye = @abs(eye.x) < 1.0e30 and @abs(eye.y) < 1.0e30 and @abs(eye.z) < 1.0e30;
-        self.frame.eye = .{ eye.x, eye.y, eye.z };
-        self.frame.far2 = far2;
-        return &self.frame;
-    }
-
-    /// Where every guest is drawn this frame, `dt` game-seconds after the last:
-    /// `alpha` of the way from where the tick before last had them to where the
-    /// last has them. `eye`: the camera. Within `far2` (meters, squared) of it
-    /// guests periodically renew their place on the path. Beyond `reach2`
-    /// they stay at their simulated position. Only scripted guests (a seat,
-    /// deck, play or return walk) need to cross back into the script.
-    pub fn draw(self: *GuestKernel, dt: f64, alpha: f64, eye: *const gd.Vector3, far2: f64, reach2: f64, targets: *const gd.PackedFloat32Array) gd.PackedInt32Array {
-        const slots = self.table.slots;
-        // Where the drawn members of each party are: one who has stopped with
-        // nothing to look at turns to the others.
-        @memset(self.sums[0 .. slots * 3], 0.0);
-        for (0..slots) |i| {
-            const r = self.about(i) orelse continue;
-            const flags = g.int(r[g.FLAGS]);
-            if (flags & g.GROUP == 0 or flags & g.DRAWN == 0) continue;
-            const lead = g.idOf(r[g.LEADER]);
-            const key: usize = if (lead >= 0 and @as(usize, @intCast(lead)) < slots) @intCast(lead) else i;
-            self.sums[key * 3] += r[g.DX];
-            self.sums[key * 3 + 1] += r[g.DZ];
-            self.sums[key * 3 + 2] += 1.0;
-        }
-        const Ctx = struct {
-            k: *GuestKernel,
-            map: *const Map,
-            f: *const g.Frame,
-            reach2: f64,
-            slots: usize,
-            fn body(c: *@This(), _: usize, from: usize, to: usize) void {
-                const k = c.k;
-                const f = c.f;
-                for (from..to) |i| {
-                    k.codes[i] = 0;
-                    const r = k.stepped(i) orelse continue;
-                    const flags = g.int(r[g.FLAGS]);
-                    if (flags & g.BUS_WALK != 0) continue; // drawn by the bus
-                    if (flags & g.SPECIAL != 0) {
-                        // The script's own: every frame near the camera, now
-                        // and then (for all the frames between) far from it.
-                        var code: u16 = g.BY_SCRIPT;
-                        if (f.has_eye) {
-                            const ex = r[g.DX] - f.eye[0];
-                            const ey = r[g.DY] - f.eye[1];
-                            const ez = r[g.DZ] - f.eye[2];
-                            if (ex * ex + ey * ey + ez * ez > f.far2) code = if ((k.frames + i) % g.FAR_EVERY == 0) g.BY_SCRIPT | g.FAR else 0;
-                        }
-                        k.codes[i] = code;
-                        continue;
-                    }
-                    if (flags & g.HIDDEN != 0) {
-                        // Indoors or aboard: not drawn, and drawn afresh where
-                        // they are when next they are.
-                        if (flags & g.DRAWN != 0) r[g.FLAGS] = @floatFromInt(flags & ~g.DRAWN);
-                        r[g.STRIDE] = 0.0;
-                        continue;
-                    }
-                    if (f.has_eye) {
-                        const ex = r[g.SX] - f.eye[0];
-                        const ey = r[g.SY] - f.eye[1];
-                        const ez = r[g.SZ] - f.eye[2];
-                        if (ex * ex + ey * ey + ez * ez > c.reach2) {
-                            // Too far to be seen: kept where the simulation has
-                            // them, standing. (Still DRAWN: whether a guest is
-                            // on the ground must not depend on the camera.)
-                            r[g.DX] = r[g.SX];
-                            r[g.DY] = r[g.SY];
-                            r[g.DZ] = r[g.SZ];
-                            r[g.DYAW] = r[g.SYAW];
-                            r[g.WYAW] = r[g.SYAW];
-                            r[g.PLX] = 0.0;
-                            r[g.PLZ] = 0.0;
-                            r[g.PUSHX] = 0.0;
-                            r[g.PUSHZ] = 0.0;
-                            r[g.PACE] = 0.0;
-                            r[g.STRIDE] = 0.0;
-                            if (flags & g.DRAWN == 0) r[g.FLAGS] = @floatFromInt(flags | g.DRAWN);
-                            continue;
-                        }
-                    }
-                    var center: ?[2]f64 = null;
-                    if (flags & g.GROUP != 0) {
-                        const lead = g.idOf(r[g.LEADER]);
-                        const key: usize = if (lead >= 0 and @as(usize, @intCast(lead)) < c.slots) @intCast(lead) else i;
-                        const n = k.sums[key * 3 + 2];
-                        if (n > 1.0) center = .{ k.sums[key * 3] / n, k.sums[key * 3 + 1] / n };
-                    }
-                    k.codes[i] = g.draw(r, i, &k.gait, c.map, f, k.eyes, center);
-                }
-            }
-        };
-        self.frames +%= 1;
-        var ctx = Ctx{ .k = self, .map = &world.get().map, .f = self.frameOf(dt, alpha, eye, far2), .reach2 = reach2, .slots = slots };
-        jobs.each(&ctx, slots, Ctx.body);
-        // Lanes read the leader's place. Keep them in row order after the
-        // job so nobody reads a row another chunk is still writing.
-        const watched = targets.items();
-        for (self.codes[0..slots], 0..) |*code, i| {
-            if (code.* == 0 or code.* & g.BY_SCRIPT != 0) continue;
-            self.finishDraw(i, code.*, watched);
-            code.* = 0;
-        }
-        return self.answers(.none, 0, 0);
-    }
-    fn finishDraw(self: *GuestKernel, i: usize, code: u16, targets: []const f32) void {
-        if (code & g.CHOOSE_POSE != 0) {
-            const r = self.rowAt(i);
-            r[g.POSE] = g.choosePose(r, &self.crowd[i], targets);
-        }
-        if (code & g.ASK_PLACE != 0) g.placeGuest(self.d, self.table.slots, i, self.crowd, targets, &world.get().map);
-    }
-    /// Hash the park number, never the engine's instance id.
-    pub fn setCrowd(self: *GuestKernel, id: i64, number: i64, style: i64) void {
-        if (self.rowOf(id) == null) return;
-        const person = &self.crowd[@intCast(id)];
-        person.number = number;
-        person.style = switch (style) {
-            1 => .child,
-            2 => .senior,
-            3 => .camera,
-            else => .adult,
-        };
-    }
     pub fn setOpening(self: *GuestKernel, id: i64, opening: i64) void {
         if (self.rowOf(id) == null) return;
         self.crowd[@intCast(id)].opening = opening != 0;
-    }
-    pub fn setMember(self: *GuestKernel, id: i64, member: i64, size: i64) void {
-        if (self.rowOf(id) == null) return;
-        const person = &self.crowd[@intCast(id)];
-        person.member = @intCast(member);
-        person.size = @intCast(size);
-    }
-    /// The building owns boarding order. The kernel counts people, including
-    /// followers, in one pass when that order or the party size changes.
-    pub fn lineOrder(self: *GuestKernel, leaders: *const gd.PackedInt32Array) void {
-        var ahead: i32 = 0;
-        for (leaders.items()) |id| {
-            if (self.rowOf(id) == null) continue;
-            const person = &self.crowd[@intCast(id)];
-            person.ahead = ahead;
-            ahead += @intCast(person.size);
-        }
-    }
-    pub fn leaveLine(self: *GuestKernel, id: i64) void {
-        if (self.rowOf(id) == null) return;
-        self.crowd[@intCast(id)].ahead = -1;
-    }
-    /// How many frames `draw` has drawn (the phase of the far guests' turns).
-    pub fn frameCount(self: *GuestKernel) i64 {
-        return @intCast(self.frames);
-    }
-    /// One on a viewing deck or on its stairs, drawn a step nearer `goal`
-    /// (`guests.deck`: the end of `Visitor._present_deck`).
-    pub fn deckStep(self: *GuestKernel, id: i64, dt: f64, goal: *const gd.Vector3, on_way: i64, turn_to: f64, stride_k: f64) void {
-        const r = self.rowOf(id) orelse return;
-        g.deck(r, &self.gait, dt, goal.x, goal.y, goal.z, on_way != 0, turn_to, stride_k);
-    }
-    /// One guest's frame (`Visitor._present`, once the script has seen to
-    /// decks, seats and play): `party_n` drawn members of their party are
-    /// about (party_x, party_z) on average.
-    pub fn drawOne(self: *GuestKernel, id: i64, dt: f64, alpha: f64, eye: *const gd.Vector3, far2: f64, party_x: f64, party_z: f64, party_n: i64, targets: *const gd.PackedFloat32Array) void {
-        const r = self.rowOf(id) orelse return;
-        const f = self.frameOf(dt, alpha, eye, far2);
-        const center: ?[2]f64 = if (party_n > 1) .{ party_x, party_z } else null;
-        const code = g.draw(r, @intCast(id), &self.gait, &world.get().map, f, self.eyes, center);
-        self.finishDraw(@intCast(id), code, targets.items());
-    }
-
-    /// Update one guest's presentation from a simulated position.
-    pub fn present(self: *GuestKernel, id: i64, dt: f64, px: f64, py: f64, pz: f64) i64 {
-        const r = self.rowOf(id) orelse return 0;
-        if (self.frame.dt != dt) self.frame = g.Frame.of(dt);
-        return g.present(r, &self.gait, &world.get().map, &self.frame, px, py, pz);
-    }
-    /// `guests.follow` alone, likewise.
-    pub fn follow(self: *GuestKernel, id: i64, dt: f64, lead_x: f64, lead_z: f64, slot_x: f64, slot_z: f64, face: f64, top: f64, lead_yaw: f64) i64 {
-        const r = self.rowOf(id) orelse return 0;
-        return g.follow(r, &world.get().map, dt, lead_x, lead_z, slot_x, slot_z, face, top, lead_yaw);
-    }
-
-    /// Fills a buffer a body type and the blobs' for the guests in view
-    /// (within `reach` of the camera and inside the planes by `margin`).
-    /// Answers how many are shown.
-    pub fn render(self: *GuestKernel, cam: *const gd.Vector3, reach2: f64, planes: *const gd.PackedFloat32Array, margin: f64, variants: i64) i64 {
-        const nv: usize = @intCast(@max(0, @min(MAX_VARIANTS, variants)));
-        const view = g.View{ .cam = .{ cam.x, cam.y, cam.z }, .reach2 = reach2, .planes = planes.items(), .margin = margin };
-        const slots = self.table.slots;
-        var counts: [MAX_VARIANTS]usize = @splat(0);
-        var total: usize = 0;
-        var at: [3]f32 = undefined;
-        for (0..slots) |i| {
-            if (self.live[i] == 0) continue;
-            const r = self.rowAt(i);
-            if (!g.shown(r, &view, &at)) continue;
-            const v: usize = @intFromFloat(@max(0.0, @min(1000.0, r[g.VARIANT])));
-            if (v >= nv) continue;
-            counts[v] += 1;
-            total += 1;
-        }
-        var outs: [MAX_VARIANTS][]f32 = undefined;
-        for (0..MAX_VARIANTS) |v| {
-            const want = if (v < nv) counts[v] * g.INSTANCE else 0;
-            if (self.buffers[v].len() != want) self.buffers[v].resize(want);
-            outs[v] = self.buffers[v].itemsMut();
-            counts[v] = 0;
-        }
-        if (self.blobs.len() != total * g.BLOB) self.blobs.resize(total * g.BLOB);
-        const blob_out = self.blobs.itemsMut();
-        var b: usize = 0;
-        for (0..slots) |i| {
-            if (self.live[i] == 0) continue;
-            const r = self.rowAt(i);
-            if (!g.shown(r, &view, &at)) continue;
-            const v: usize = @intFromFloat(@max(0.0, @min(1000.0, r[g.VARIANT])));
-            if (v >= nv) continue;
-            g.instance(r, at, outs[v][counts[v] * g.INSTANCE ..]);
-            counts[v] += 1;
-            g.blob(r, at, blob_out[b * g.BLOB ..]);
-            b += 1;
-        }
-        return @intCast(total);
-    }
-    /// The buffer `render` filled for body type `variant` (20 floats a guest).
-    pub fn buffer(self: *GuestKernel, variant: i64) gd.PackedFloat32Array {
-        if (variant < 0 or variant >= MAX_VARIANTS) return gd.PackedFloat32Array.init();
-        return self.buffers[@intCast(variant)].share();
-    }
-    /// The blobs' buffer `render` filled (12 floats a guest).
-    pub fn blobBuffer(self: *GuestKernel) gd.PackedFloat32Array {
-        return self.blobs.share();
     }
 };
