@@ -944,7 +944,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     var birds: usize = 80;
     for (animals.d_live, 0..) |live, i| {
         if (live == 0) continue;
-        if (sim.scenario.subject != null) if (population.registry.handle(.dinosaur, i)) |h| {
+        if (sim.scenario.subject != null or sim.owner.animal.kind == .dinosaur) if (population.registry.handle(.dinosaur, i)) |h| {
             if (hidden(sim, h)) continue;
         };
         const d = animals.dinoRow(i);
@@ -975,7 +975,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
     for (animals.s_live, 0..) |live, i| {
         if (live == 0) continue;
         const row = animals.stockRow(i);
-        if (sim.scenario.stock != 0 and hiddenStock(sim, @intFromFloat(row.number))) continue;
+        if ((sim.scenario.stock != 0 or sim.owner.animal.kind == .stock) and hiddenStock(sim, @intFromFloat(row.number))) continue;
         if (row.has(park.animals.SF.SF_GONE)) continue;
         if (row.has(park.animals.SF.SF_DEAD) and herd.stock.social[i].vulture > 20) {
             const at = frame.place(row.x, row.y, row.z, row.px, row.py, row.pz);
