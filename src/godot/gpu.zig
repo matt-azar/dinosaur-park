@@ -652,9 +652,23 @@ fn record(b: *gpu.Batch) void {
     frame.instances = frame.instances_out.items;
 }
 
-/// Converts one SDL CCW triangle to Godot CW in place.
+/// Turns one triangle front side out for Godot (clockwise, culled at the
+/// back). The SDL viewer draws without culling, so the static mesh has no
+/// fixed winding and the vertex normals say which side is the front.
+///
+/// A triangle whose three normals all point up is ground, a deck or a roof:
+/// its front is its upper side, read from the face itself. On the showcase's
+/// steep mountains a smooth corner normal can lean the other way from the
+/// face, and trusting one corner turned those cells inside out, so the
+/// ground's back-face culling cut holes in the cliffs (Matt, 2026-12-20).
+/// Anything else, walls and rails, asks all three normals.
 fn fixWinding(t: *[3]Vertex) void {
-    const n = t[0].normal;
+    var n: [3]f32 = @splat(0);
+    var up = true;
+    for (t) |v| {
+        inline for (0..3) |k| n[k] += v.normal[k];
+        up = up and v.normal[1] > 0.0;
+    }
     const n2 = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
     if (n2 < 1.0e-8) return;
     const e1x = t[1].pos[0] - t[0].pos[0];
@@ -666,7 +680,12 @@ fn fixWinding(t: *[3]Vertex) void {
     const cx = e1y * e2z - e1z * e2y;
     const cy = e1z * e2x - e1x * e2z;
     const cz = e1x * e2y - e1y * e2x;
-    if (cx * n[0] + cy * n[1] + cz * n[2] > 0.0) std.mem.swap(Vertex, &t[1], &t[2]);
+    // Upward and not standing on edge (over 0.6 degrees from vertical).
+    const facing = if (up and cy * cy > 1.0e-4 * (cx * cx + cy * cy + cz * cz))
+        cy
+    else
+        cx * n[0] + cy * n[1] + cz * n[2];
+    if (facing > 0.0) std.mem.swap(Vertex, &t[1], &t[2]);
 }
 
 const ChunkKey = struct {
