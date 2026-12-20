@@ -1,6 +1,6 @@
 # Optimization sweep of dev
 
-Status: open
+Status: done
 
 Claude@cloud-optsweep, December 20, 2026, on branch `claude/jolly-rubin-7ebi2l` (not on `dev`: this cloud thread pushes only to its own branch). Matt: "Go through the dev branch and look for creative optimizations. Look for areas to implement cutting edge or even novel experimental approaches to solve challenges. Be creative." Base: dev `12a43ad`, with dev `4747e67` merged in afterward without conflicts.
 
@@ -57,6 +57,8 @@ Baseline for the rest (240 warm-up and 720 timed ticks, four workers): 1,000-gue
 - After merging dev `4747e67` into the branch: 1,337 of 1,338. The one failure is "input diff: every key in every player state does what it did in 0.3.1" (15 unexplained differences), which fails the same way on `4747e67` alone (`zig build test-inputdiff` in a clean worktree of dev).
 - Scenery cull in the game: a scratch build ran the old one-row tests beside the new ones on every row of every frame and stopped on any difference. None over about 17 million rows: the Showcase benchmark route at Low (map and foot views) and Medium (with shadows), the Huge reserve at Low and Medium.
 - `docs/perf/route-queue/run.sh <src>` on the base and the changed tree: all 15 route hashes equal, `identical=true` for the three saves.
+- **On `dev`, item-194** (Claude@cloud-fv02ya, December 20): the branch's seven commits cherry-picked onto dev `01074b3b` without conflicts (the merge commit left out). `zig build test` passes, the input diff included (3,000 cases, 0 unexplained: the Shift crouch line was dev's `18509b1f`), and `tests/run_all.sh -q` prints ENGINE PASS. The `src/` edits are small and independent inside item-142's claimed directories (AGENTS rule 13).
+- **x86-64 releases are built for `x86_64_v2`** (Matt, December 20, "Yes, include it"): `tools/godot-native.sh` passes `-mcpu x86_64_v2` for every `x86_64-*` triple (Linux, Windows, Intel macOS), and `tools/desktop/package.py` does the same for the standalone viewer. Arm and the browser build are unchanged, and so is `zig build` for the developer's own machine. Not checked here: the whole Linux library, because the cloud proxy refuses `downloads.xiph.org` (libogg). A small library built with the same flags and target used `popcnt` as expected.
 - Earlier builds of the same queue were also compared at weights 1, 12 and 1,000 with 2,000 pairs and on 256-cell maps: equal hashes.
 - `zig fmt --check` on the changed Zig files.
 - Not run: `tests/run_all.sh -q`, `tests/godot_host.sh`, any GPU or laptop run. Ultra under llvmpipe drew too few frames to count as a check.
@@ -65,9 +67,9 @@ Baseline for the rest (240 warm-up and 720 timed ticks, four workers): 1,000-gue
 
 In order of what they would buy. "Exact" means the output is bit for bit what it is now.
 
-### Needs only a decision
+### Decided
 
-1. **Ship for `x86_64_v2` instead of baseline x86-64** (`tools/godot-native.sh:117` passes no `-mcpu`). Measured: ticks are 1.18 times (park) and 1.35 times (reserve) faster with `-mcpu x86_64_v2`, and the digests are identical on every target tried. `x86_64_v2` (SSE4.2, POPCNT) is every Intel CPU since 2009 and AMD since 2011, both laptops included. `x86_64_v3` (AVX2) excludes pre-2013 CPUs. This is a packaging choice for Matt.
+1. **Done: ship for `x86_64_v2`** (Matt, December 20; see Done). Measured before the change: ticks are 1.18 times (park) and 1.35 times (reserve) faster with `-mcpu x86_64_v2`, and the digests are identical on every target tried. `x86_64_v2` (SSE4.2, POPCNT) is every Intel CPU since 2009 and AMD since 2011, both laptops included. `x86_64_v3` (AVX2) excludes pre-2013 CPUs. This is a packaging choice for Matt.
 
 ### Exact, measured, not built
 

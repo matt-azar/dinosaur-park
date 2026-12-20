@@ -12,6 +12,7 @@
 #              libdinopark_host.macos.arm64.dylib    (aarch64-macos.11.0)
 #   desktop    linux, linux-arm, windows, macos
 #
+# x86-64 libraries are built for x86_64_v2 (SSE4.2, POPCNT), not baseline.
 # Without --safe, builds -O ReleaseFast -fstrip into godot/bin/.
 # With --safe DIR, builds -O ReleaseSafe into DIR (refusing godot/bin/).
 set -euo pipefail
@@ -113,9 +114,14 @@ build_lib() {
 	if [ "$triple" = "x86_64-windows-gnu" ]; then
 		work="$stage"
 	fi
-	echo "godot-native: building $out ($triple)..."
+	# x86-64 builds need SSE4.2 and POPCNT (x86_64_v2: Intel since 2009,
+	# AMD since 2011). Matt, 2026-12-20: ticks 1.18x (park) to 1.35x
+	# (reserve) faster than baseline x86-64, same digests.
+	local cpu=()
+	case "$triple" in x86_64-*) cpu=(-mcpu x86_64_v2) ;; esac
+	echo "godot-native: building $out ($triple${cpu[*]:+, ${cpu[*]}})..."
 	(
-		cd "$work" && "$ZIG" build-lib -dynamic -fPIC "${OPT[@]}" -target "$triple" \
+		cd "$work" && "$ZIG" build-lib -dynamic -fPIC "${OPT[@]}" -target "$triple" "${cpu[@]}" \
 			"$ROOT/src/ui/clay/layout.c" "${VORBIS_ARGS[@]}" \
 			--dep content --dep park --dep sdl \
 			-Mroot="$ROOT/src/godot.zig" \
