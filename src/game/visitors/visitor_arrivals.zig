@@ -328,12 +328,19 @@ pub fn install(batch: *GuestBatch, id: usize, leader: usize, party: *const Party
 /// DIN1 retains the unscaled model measurements and catalog scale. Two
 /// species using the same rig can still have different adult sizes. Compare
 /// in catalog precision since imported scales may be stored as doubles.
+/// An animal saved before its species was rescaled keeps the old scale, so
+/// fall back to the one species that uses its rig.
 pub fn speciesIndex(data: *const Data, growth: dinos.Growth) ?u16 {
     const model = hatch.modelOf(growth) orelse return null;
+    var only: ?u16 = null;
+    var count: usize = 0;
     for (data.species, 0..) |*species, i| {
-        if (species.scale == @as(f32, @floatCast(growth.scale)) and std.mem.eql(u8, species.model, model)) return @intCast(i);
+        if (!std.mem.eql(u8, species.model, model)) continue;
+        if (species.scale == @as(f32, @floatCast(growth.scale))) return @intCast(i);
+        only = @intCast(i);
+        count += 1;
     }
-    return null;
+    return if (count == 1) only else null;
 }
 
 pub fn wow(species: *const catalog.Species, d: *const park.animals.Dino) f64 {

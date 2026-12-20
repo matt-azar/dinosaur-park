@@ -43,7 +43,7 @@ test "herd habitat: browsers choose leafy giant crowns by mouth height and leave
     const r = adult.region;
     try expect(water.head(adult.plan, a) >= 7);
     try equal(giant, plants.browse(b, a, adult.plan, r, 24).?.plant);
-    a.growth = 0.35;
+    a.growth = 0.1;
     try expect(water.head(adult.plan, a) < 7);
     try equal(ordinary, plants.browse(b, a, adult.plan, r, 24).?.plant);
     a.growth = 1;

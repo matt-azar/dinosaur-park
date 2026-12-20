@@ -152,15 +152,10 @@ pub fn sale(s: *const Simulation, h: @import("../simulation/entities.zig").Handl
     if (h.kind != .dinosaur or !s.population.?.registry.contains(h)) return error.StaleHandle;
     if (!@import("../buildings/construction.zig").exhibited(s, h.index)) return error.UnsaleableDinosaur;
     const growth = s.population.?.herd.plans[h.index].growth;
-    const model = @import("../dinosaurs/hatch.zig").modelOf(growth) orelse return error.UnknownDinoModel;
+    _ = @import("../dinosaurs/hatch.zig").modelOf(growth) orelse return error.UnknownDinoModel;
     const data = s.catalog.?.data();
-    var value: ?u32 = null;
-    for (data.species) |species| {
-        if (!std.mem.eql(u8, species.model, model) or species.scale != growth.scale) continue;
-        if (value != null) return error.AmbiguousSpecies;
-        value = species.cost;
-    }
-    return salePrice(data, value orelse return error.UnknownSpecies);
+    const index = @import("../visitors/visitor_arrivals.zig").speciesIndex(data, growth) orelse return error.UnknownSpecies;
+    return salePrice(data, data.species[index].cost);
 }
 
 pub fn salePrice(data: *const Data, cost: u32) u64 {
