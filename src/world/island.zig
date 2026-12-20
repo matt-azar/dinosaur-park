@@ -256,11 +256,33 @@ pub fn hasStoredGround(seed: u64, size: u32) bool {
     return false;
 }
 
+/// The islands the game's tests and scenario scripts build their fixed
+/// layouts on, frozen as the generator made them before rain erosion came
+/// back (2026-12-20), so the generator can change without moving every
+/// test's roads and buildings. Same file format as `stored_grounds`. Only
+/// these seeds, sizes and layouts are frozen; every other island is
+/// generated afresh.
+const fixture_grounds = [_]struct { seed: u64, size: u32, layout: terrain.Layout, bytes: []const u8 }{
+    .{ .seed = 12345, .size = 128, .layout = .generated, .bytes = @import("content").file("islands/fixtures/generated-12345-128.ground") },
+    .{ .seed = 12345, .size = 128, .layout = .leveled, .bytes = @import("content").file("islands/fixtures/leveled-12345-128.ground") },
+    .{ .seed = 987, .size = 128, .layout = .leveled, .bytes = @import("content").file("islands/fixtures/leveled-987-128.ground") },
+    .{ .seed = 1002, .size = 128, .layout = .leveled, .bytes = @import("content").file("islands/fixtures/leveled-1002-128.ground") },
+};
+
+fn fixtureGround(seed: u64, size: u32, layout: terrain.Layout) ?[]const u8 {
+    for (fixture_grounds) |g| if (g.seed == seed and g.size == size and g.layout == layout) return g.bytes;
+    return null;
+}
+
 /// Fill `grid` with a stored ground and return its scenery section.
 fn storedGround(alloc: std.mem.Allocator, seed: u64, size: u32, grid: *Grid) ![]u8 {
     const packed_bytes = for (stored_grounds) |g| {
         if (g.seed == seed and g.size == size) break g.bytes;
     } else return error.NoStoredGround;
+    return unpackGround(alloc, packed_bytes, seed, size, grid);
+}
+
+fn unpackGround(alloc: std.mem.Allocator, packed_bytes: []const u8, seed: u64, size: u32, grid: *Grid) ![]u8 {
     const plain_len = std.mem.readInt(u32, packed_bytes[0..4], .little);
     const plain = try alloc.alloc(u8, plain_len);
     defer alloc.free(plain);
@@ -290,9 +312,13 @@ fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: 
     // as every layout scripted there does.
     const stored = ground == .stored and hasStoredGround(seed, size);
     const layout: terrain.Layout = if (ground == .generated) .generated else .leveled;
+    const fixed = if (stored) null else fixtureGround(seed, size, layout);
     const scenery = if (stored) stored: {
         if (settings.cell != 2 or settings.water_level != 0) return error.StoredGroundSettings;
         break :stored try storedGround(alloc, seed, size, &grid);
+    } else if (fixed) |bytes| fixed: {
+        if (settings.cell != 2 or settings.water_level != 0) return error.StoredGroundSettings;
+        break :fixed try unpackGround(alloc, bytes, seed, size, &grid);
     } else made: {
         try terrain.generateLayout(alloc, seed, size, settings.water_level, grid.heights, layout);
         grid.updateWater();
@@ -363,6 +389,15 @@ test "every stored ground unpacks whole" {
         defer rows.deinit();
         try std.testing.expect(rows.rows.len > 500);
         try std.testing.expect(std.mem.indexOfScalar(u8, grid.tree, 0) != null);
+    }
+    for (fixture_grounds) |g| {
+        var grid = try Grid.init(a, g.size, 2, 0);
+        defer grid.deinit();
+        const scenery = try unpackGround(a, g.bytes, g.seed, g.size, &grid);
+        defer a.free(scenery);
+        var rows = try Scenery.init(a, scenery);
+        defer rows.deinit();
+        try std.testing.expect(rows.rows.len > 100);
     }
     var grid = try Grid.init(a, 128, 2, 0);
     defer grid.deinit();

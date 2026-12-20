@@ -3,6 +3,9 @@
 //! noise shapes their spurs and banks as well as smaller hills and bays.
 //! No shared random stream, so visiting the corners in any order is safe.
 const std = @import("std");
+const park = @import("park");
+const erosion = park.erosion;
+const rng = park.rng;
 
 fn mix64(value: u64) u64 {
     var v = value;
@@ -13,6 +16,12 @@ fn mix64(value: u64) u64 {
 
 fn sample(seed: u64, channel: u64) f64 {
     return @as(f64, @floatFromInt(mix64(seed +% channel *% 0x9e3779b97f4a7c15) >> 11)) * 0x1p-53;
+}
+
+/// The map's border ring sinks into the sea, and heights stay in range.
+fn seaward(n: f64, x: f64, z: f64, h: f64) f64 {
+    const border = @min(x, z, n - x, n - z);
+    return std.math.clamp(blend(-4, h, smooth(1, 6, border)), -6, 72);
 }
 
 fn sq(x: f64) f64 {
@@ -181,20 +190,26 @@ const Island = struct {
         // the map border, even on a tightly curved outer headland.
         const rim = if (radius >= 2.4) edge else @max(edge, 0.09 * (1 - smooth(1.1, 2.4, radius)) * smooth(0.04, 0.19, round));
         h = blend(-4, h, smooth(0, 0.077, rim));
+        return seaward(n, x, z, h);
+    }
 
-        // Only layouts scripted at the landing lower a calm plain and a
-        // beach there, because their roads and buildings stand on it. A
-        // new island keeps its own ground (Matt, 2026-12-13: no flat
-        // square, the player has the terrain tools). island.landing finds
-        // where the island's shore meets it.
-        if (self.layout.levels()) {
-            const safe = sq((x - n / 2) / @min(20, n * 0.17)) + sq((z - 16) / 20);
-            const landing = 1.9 + 0.042 * (z - 7) + 0.75 * ground + 0.21 * detail;
-            const beach = blend(-4, landing, smooth(0, 7, z + 0.7 * bay));
-            h = blend(beach, h, smooth(1, 3.1, safe));
-        }
-        const border = @min(x, z, n - x, n - z);
-        return std.math.clamp(blend(-4, h, smooth(1, 6, border)), -6, 72);
+    /// Only layouts scripted at the landing lower a calm plain and a
+    /// beach there, because their roads and buildings stand on it. A
+    /// new island keeps its own ground (Matt, 2026-12-13: no flat
+    /// square, the player has the terrain tools). island.landing finds
+    /// where the island's shore meets it. Laid over the eroded ground,
+    /// so a leveled island differs from its generated one only here.
+    fn level(self: Island, x: f64, z: f64, h: f64) f64 {
+        const s = self.seed;
+        const n = self.size;
+        const safe = sq((x - n / 2) / @min(20, n * 0.17)) + sq((z - 16) / 20);
+        if (safe >= 3.1) return h;
+        const ground = noise(s ^ 23, x / 33, z / 33);
+        const detail = noise(s ^ 29, (x + z * 0.5) / 11, (z - x * 0.5) / 11);
+        const bay = noise(s ^ 41, x / n * 4.7, z / n * 4.7);
+        const landing = 1.9 + 0.042 * (z - 7) + 0.75 * ground + 0.21 * detail;
+        const beach = blend(-4, landing, smooth(0, 7, z + 0.7 * bay));
+        return seaward(n, x, z, blend(beach, h, smooth(1, 3.1, safe)));
     }
 };
 
@@ -214,6 +229,17 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, level: 
     for (0..w) |z| {
         for (0..w) |x| field[z * w + x] = @floatCast(level + island.elevation(@floatFromInt(x), @floatFromInt(z)));
     }
+    const top = summit(field, level);
+    try erode(allocator, seed, n, level, field, corners);
+    if (layout.levels()) {
+        for (0..w) |z| {
+            for (0..w) |x| {
+                const at = z * w + x;
+                const h = island.level(@floatFromInt(x), @floatFromInt(z), field[at] - level);
+                field[at] = @floatCast(level + h);
+            }
+        }
+    }
 
     // Take the needles off the crests using unmodified neighbors. Leave
     // the outer ring submerged even next to a headland.
@@ -225,13 +251,23 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, level: 
         }
     }
 
+    // Rain wears the crests down most. Lift the high ground back to the
+    // summit it had, so the mountains keep their height and the valleys
+    // cut into them stay.
+    const worn = summit(corners, level);
+    const foot = @min(16, worn / 2);
+    const regain = @min(top - worn, worn * 0.3);
+    if (worn > 4 and regain > 0) {
+        for (corners) |*height| {
+            if (height.* > level + foot) height.* += @floatCast(regain * smooth(foot, worn, height.* - level));
+        }
+    }
+
     // On large islands a basin can overlap the high ridge. Restore a
     // distinct alpine zone above 35 m, leaving the valleys, beaches and
     // waterways alone. Blend the correction into the existing shoulders.
     if (n >= 256) {
-        var summit: f64 = level;
-        for (corners) |h| summit = @max(summit, h);
-        const peak = summit - level;
+        const peak = summit(corners, level);
         if (peak < 40) {
             const lift = if (peak < 32) 36 - peak else sq(40 - peak) / 16;
             for (corners) |*height| {
@@ -239,6 +275,41 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, level: 
             }
         }
     }
+}
+
+/// The highest corner, in meters above the sea.
+fn summit(heights: []const f32, level: f64) f64 {
+    var top: f64 = level;
+    for (heights) |h| top = @max(top, h);
+    return top - level;
+}
+
+/// One drop of rain for this many cells of map.
+const ERODE_CELLS = 6;
+/// Drops start only on ground this many meters above the sea.
+const ERODE_ABOVE = 8;
+
+/// Rain wears the high ground into valleys and fans (Matt, 2026-12-11:
+/// more realistic islands; 2026-12-20: back after the Zig rewrite had
+/// dropped it). Every corner may change, the landing too, since a new
+/// island has no flat landing. The drops come from the seed alone, so an
+/// island repeats. `scratch` is the caller's grid, overwritten.
+fn erode(allocator: std.mem.Allocator, seed: u64, n: usize, level: f64, field: []f32, scratch: []f32) !void {
+    const drops = n * n / ERODE_CELLS;
+    const picks = try allocator.alloc(i32, drops);
+    defer allocator.free(picks);
+    const jitter = try allocator.alloc(f32, drops * 2);
+    defer allocator.free(jitter);
+    const weight = try allocator.alloc(f32, field.len);
+    defer allocator.free(weight);
+    const starts = try allocator.alloc(u32, field.len);
+    defer allocator.free(starts);
+    @memset(weight, 1);
+    var rain = rng.at(seed, 0, 0, 0xE705);
+    for (picks) |*pick| pick.* = @bitCast(@as(u32, @truncate(rain.next())));
+    for (jitter) |*j| j.* = @floatCast(rain.float());
+    if (!erosion.run(field, n, weight, picks, jitter, level + ERODE_ABOVE, level, scratch, starts))
+        return error.InvalidMapDimensions;
 }
 
 const testing = std.testing;
@@ -340,6 +411,7 @@ fn surveyLayout(n: usize, seed: u64, level: f32, layout: Layout) !void {
     try testing.expect(near < 30);
     if (layout.levels()) try testing.expect(beach_max - beach_min > 1.5);
     try testing.expect(land > n * n * 3 / 10 and land < n * n * 95 / 100);
+    if (!(gentle > land / 3)) std.debug.print("GENTLE n={d} seed={d} level={d} gentle={d} land={d}\n", .{ n, seed, level, gentle, land });
     try testing.expect(gentle > land / 3);
     try testing.expect(fresh > n * n / 500);
     if (n >= 256) try testing.expect(peak > 35);

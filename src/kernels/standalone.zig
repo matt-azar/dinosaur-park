@@ -16,6 +16,7 @@ pub const rng = @import("rng.zig");
 /// Tracy zones, off unless built with -Dtracy (docs/profiling.md).
 pub const trace = @import("trace.zig");
 pub const timers = @import("timers.zig");
+pub const erosion = @import("erosion.zig");
 
 test "a park and a guest batch can be created and released twice with owned storage" {
     const std = @import("std");
