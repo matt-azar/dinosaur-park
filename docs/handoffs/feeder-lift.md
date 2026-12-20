@@ -12,6 +12,7 @@ Matt, 2026-12-20: "regenerate the livestock feeder to make it a cage that rises 
 - `src/godot.zig` `feeder_bench` and the `"feeder": true` key of a `--shots` view: test only, every feeder lets its next animal out within a second.
 - The feeder building is a new fal model (`tools/environment/prompts.json` `carnivore_feeder`, stage `/mnt/project-files/fal-stage-feeder/`, sources in project files `art-sources/` and `art-refs/`, about $0.46): a cream pump house with a teal door, a hazard-striped control panel, hoses into the ground and a beacon. Installed with `tools/environment/to_glb.py ... --into assets/standalone/buildings --double`, then `park_finish` set to 1 as in the other buildings and the picture cut to 512 px.
 - The build card's text says a lift cage brings the animal up.
+- Build menu picture (13b39504): photographed with a throwaway Godot scene that copies 0.3.1's `BuildIcons` camera and light, then written only into the feeder's cell of `src/viewer/atlas.rgba`. A full `hud.py` rebuild in a cloud thread changes unrelated pixels and `office.rgba`, because its font and SVG renderer versions differ from the committed ones.
 
 ## Choices made (not confirmed by Matt)
 
