@@ -104,10 +104,19 @@ OUT="$(cd "$OUT" && pwd)"
 touch "$ROOT/godot/export/.gdignore"
 
 stage_root="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-godot-desktop.XXXXXX")"
-trap 'rm -rf -- "$stage_root"' EXIT
+# The boot plate carries the full version tag (v0.5.0-dev+g<commit>) in an
+# export, the committed one only the version (tools/godot-splash.py).
+cp "$ROOT/godot/boot.png" "$stage_root/boot.committed.png"
+trap 'cp "$stage_root/boot.committed.png" "$ROOT/godot/boot.png"; rm -rf -- "$stage_root"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+if python3 -c 'import PIL' 2>/dev/null; then
+	python3 "$ROOT/tools/godot-splash.py" --commit
+else
+	uv run --with pillow python3 "$ROOT/tools/godot-splash.py" --commit
+fi
 
 if ! "$GODOT" --headless --path "$ROOT/godot" --import >"$stage_root/import.log" 2>&1; then
 	tail -n 40 "$stage_root/import.log" >&2

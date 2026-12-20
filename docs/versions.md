@@ -38,6 +38,8 @@ tools/standalone.sh version --edition Geonomos --repo /path/to/Geonomos
 
 The first command names the committed HEAD. Mention any uncommitted changes separately. In an exported source tree the command reads SOURCE.json without requiring Git. Standalone exports and build reports carry a version field and the full commit. Use the full commit for comparisons, dependency pins and rollback. For a local archive also record platform, build settings and artifact checksum.
 
+The Godot frontend's boot plate (`godot/boot.png`, made from `assets/boot.png`) shows the version under the title, where Godot's logo sat before (Matt, 2026-12-20). The committed plate says `v0.5.0-dev`. `tools/godot-desktop.sh` stamps the full tag with the commit before it exports and puts the committed plate back after. Run `python3 tools/godot-splash.py` after changing the version in `build.zig.zon`, and `--check` to compare.
+
 ## Keep the numbers separate
 
 - **Game build** identifies which code was used. A historical commit can contain both the Godot game and the early Zig build.
