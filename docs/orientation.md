@@ -32,7 +32,7 @@ Run `tools/setup.sh` on Linux and put `~/.local/bin` on PATH. For the Godot fron
 - [Clean source build](standalone-build.md), [desktop packaging](standalone-desktop.md) (Godot exports and SDL3 packages) and [web packaging](standalone-web.md)
 - [Graphics hardware](concepts/performance.md), [benchmark procedure](perf/standalone.md), [fixed cameras](perf/standalone-visual.md), [performance contracts](perf-overhaul-plan.md), [worker rules](perf/threads.md) and [the Tracy profiler](profiling.md)
 - Measurements of 0.4.0-beta.1: [frame cost and guest searches](perf/frame-cost.md), [Showcase on mjapc](perf/mjapc-showcase.md), [distant scenery](perf/mjapc-scenery.md), [frame pacing](perf/mjapc-pacing.md), [maintenance routing](perf/maintenance-routing.md)
-- Route search experiments: [integer route keys](perf/route-keys/README.md) with its [proof](perf/route-keys/Proof.md), [move masks](perf/route-keys/masks.md) and the [A\* lab](perf/route-keys/pell-lab/README.md). Standalone terrain and Geonomos comparisons are in [engine experiments](../tools/engine-experiment/README.md)
+- Route search experiments: [integer route keys](perf/route-keys/README.md) with its [proof](perf/route-keys/Proof.md), [move masks](perf/route-keys/masks.md) the [A\* lab](perf/route-keys/pell-lab/README.md) and the [open queue](perf/route-queue/README.md). Standalone terrain and Geonomos comparisons are in [engine experiments](../tools/engine-experiment/README.md)
 
 ## Coordination
 

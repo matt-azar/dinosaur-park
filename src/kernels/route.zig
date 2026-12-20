@@ -69,6 +69,8 @@ const FAR_NONE: u16 = 30000;
 /// High half: exact priority key. Low half: remaining distance in
 /// sixteenths, distance off the line, then cell number.
 const Entry = u128;
+/// No entry: above any real one, whose key stays below the u64 limit.
+const EMPTY: Entry = std.math.maxInt(Entry);
 const CELL_BITS = 20;
 /// The most cells a map may have for a search (1,024 a side).
 pub const CELLS_MOST: usize = 1 << CELL_BITS;
@@ -93,6 +95,16 @@ comptime {
         @compileError("route cost may overflow");
 }
 
+/// `i / n` as `(i * ceil(2^ROW_SHIFT / n)) >> ROW_SHIFT`. With i = q * n + r
+/// the product is off by i * e / (n * 2^ROW_SHIFT) for some e < n, which
+/// cannot carry r / n to 1 while i * e < 2^ROW_SHIFT.
+const ROW_SHIFT = 40;
+comptime {
+    const side_most = 1 << (CELL_BITS / 2);
+    if (CELLS_MOST * side_most > (1 << ROW_SHIFT) or CELLS_MOST * ((1 << ROW_SHIFT) + side_most) > std.math.maxInt(u64))
+        @compileError("a search's row of a cell may be wrong");
+}
+
 inline fn entry(f: u64, least: u64, off_line: u64, cell: usize) Entry {
     const near: u64 = @min((least * NEAR_SCALE) / Q, 0xFFFFFF);
     const off: u64 = @min(off_line, 0xFFFFF);
@@ -102,6 +114,207 @@ inline fn entry(f: u64, least: u64, off_line: u64, cell: usize) Entry {
 inline fn cellOf(e: Entry) usize {
     return @intCast(e & (CELLS_MOST - 1));
 }
+
+/// A heap with four children a cell: half the levels of a binary one.
+/// `e`, just added as the last of `h`, up to where its parent is not above it.
+inline fn rise(comptime T: type, h: []T, e: T) void {
+    var at = h.len - 1;
+    while (at > 0) {
+        const up = (at - 1) / 4;
+        if (e >= h[up]) break;
+        h[at] = h[up];
+        at = up;
+    }
+    h[at] = e;
+}
+/// `e` down from `start` to where no child is below it.
+inline fn sink(comptime T: type, h: []T, start: usize, e: T) void {
+    var at = start;
+    while (true) {
+        const first = at * 4 + 1;
+        if (first >= h.len) break;
+        var kid = first;
+        if (first + 3 < h.len) {
+            // Compare independent pairs first. Equal entries keep the leftmost child.
+            const left = first + @as(usize, @intFromBool(h[first + 1] < h[first]));
+            const right = first + 2 + @as(usize, @intFromBool(h[first + 3] < h[first + 2]));
+            kid = if (h[left] <= h[right]) left else right;
+        } else {
+            var k = first + 1;
+            while (k < h.len) : (k += 1) {
+                if (h[k] < h[kid]) kid = k;
+            }
+        }
+        if (h[kid] >= e) break;
+        h[at] = h[kid];
+        at = kid;
+    }
+    h[at] = e;
+}
+
+/// The open entries of a dinosaur's search, least first. No two entries are
+/// equal (a cell is pushed again only with a lower key), so the order they
+/// leave in is the same whatever holds them, and so are the route and
+/// `expanded`.
+///
+/// Entries of one key (the high half, the cost) wait together in a list.
+/// Only the least key's are kept as a heap, and of their low halves alone: a search
+/// has a few costs open at a time and thousands of cells, so the heap that
+/// is sifted stays small and its entries are one word. An estimate that
+/// never overestimates a step (`find`) pushes no key below the one being
+/// served, but nothing here depends on it: a lower key takes over at the
+/// next `top`.
+const Queue = struct {
+    const NIL: u32 = std.math.maxInt(u32);
+    const Link = extern struct { tail: u64, next: u32, unused: u32 = 0 };
+    const Group = extern struct { key: u64, head: u32, waiting: u32 };
+    /// `stamp == round`: this search has the key, in `groups[group]`.
+    const Slot = extern struct { key: u64, group: u32, stamp: u32 };
+
+    /// The group being served: a heap of tails (`rise`, `sink`).
+    served: List(u64) = .{},
+    served_key: u64 = 0,
+    links: List(Link) = .{},
+    groups: List(Group) = .{},
+    /// The keys of the groups that hold entries and are not served, a binary heap.
+    waiting: List(u64) = .{},
+    table: []Slot = &.{},
+    round: u32 = 0,
+    /// The group last looked up: a cell's neighbors share a few keys.
+    last_key: u64 = 0,
+    last_group: u32 = NIL,
+    len: usize = 0,
+
+    fn free(self: *Queue) void {
+        self.served.free();
+        self.links.free();
+        self.groups.free();
+        self.waiting.free();
+        if (self.table.len != 0) gd.allocator.free(self.table);
+        self.* = .{};
+    }
+    fn clear(self: *Queue) void {
+        self.served.clear();
+        self.links.clear();
+        self.groups.clear();
+        self.waiting.clear();
+        self.last_group = NIL;
+        self.len = 0;
+        self.round +%= 1;
+        if (self.round == 0 or self.table.len == 0) {
+            if (self.table.len == 0) self.table = gd.allocator.alloc(Slot, 256) catch @trap();
+            @memset(self.table, std.mem.zeroes(Slot));
+            self.round = 1;
+        }
+    }
+    inline fn slotOf(self: *const Queue, key: u64) usize {
+        return @intCast((key *% 0x9E3779B97F4A7C15) >> @intCast(64 - @ctz(self.table.len)));
+    }
+    /// The group of `key`, made if this search has none.
+    fn group(self: *Queue, key: u64) u32 {
+        if (self.last_group != NIL and self.last_key == key) return self.last_group;
+        if ((self.groups.len + 1) * 2 > self.table.len) self.grow();
+        const mask = self.table.len - 1;
+        var at = self.slotOf(key);
+        while (true) : (at = (at + 1) & mask) {
+            const slot = &self.table[at];
+            if (slot.stamp != self.round) {
+                slot.* = .{ .key = key, .group = @intCast(self.groups.len), .stamp = self.round };
+                self.groups.push(.{ .key = key, .head = NIL, .waiting = 0 });
+            } else if (slot.key != key) continue;
+            self.last_key = key;
+            self.last_group = slot.group;
+            return slot.group;
+        }
+    }
+    fn grow(self: *Queue) void {
+        gd.allocator.free(self.table);
+        self.table = gd.allocator.alloc(Slot, self.table.len * 2) catch @trap();
+        @memset(self.table, std.mem.zeroes(Slot));
+        const mask = self.table.len - 1;
+        for (self.groups.items(), 0..) |g, i| {
+            var at = self.slotOf(g.key);
+            while (self.table[at].stamp == self.round) at = (at + 1) & mask;
+            self.table[at] = .{ .key = g.key, .group = @intCast(i), .stamp = self.round };
+        }
+    }
+    /// An entry to a group that is not served.
+    fn wait(self: *Queue, key: u64, tail: u64) void {
+        const g = &self.groups.buf[self.group(key)];
+        self.links.push(.{ .tail = tail, .next = g.head });
+        g.head = @intCast(self.links.len - 1);
+        if (g.waiting != 0) return;
+        g.waiting = 1;
+        self.waiting.push(key);
+        const h = self.waiting.buf;
+        var at = self.waiting.len - 1;
+        while (at > 0) {
+            const up = (at - 1) / 2;
+            if (key >= h[up]) break;
+            h[at] = h[up];
+            at = up;
+        }
+        h[at] = key;
+    }
+    inline fn push(self: *Queue, e: Entry) void {
+        const key: u64 = @intCast(e >> 64);
+        const tail: u64 = @truncate(e);
+        self.len += 1;
+        if (self.served.len == 0 or key != self.served_key) return self.wait(key, tail);
+        self.served.push(tail);
+        rise(u64, self.served.buf[0..self.served.len], tail);
+    }
+    /// The least waiting group becomes the one served.
+    fn serve(self: *Queue) void {
+        // Entries are left only when a lower key has arrived: they wait again.
+        for (self.served.items()) |tail| self.wait(self.served_key, tail);
+        self.served.clear();
+        const keys = self.waiting.buf;
+        const key = keys[0];
+        self.waiting.len -= 1;
+        const left = self.waiting.len;
+        if (left > 0) {
+            const last = keys[left];
+            var at: usize = 0;
+            while (true) {
+                var kid = at * 2 + 1;
+                if (kid >= left) break;
+                if (kid + 1 < left and keys[kid + 1] < keys[kid]) kid += 1;
+                if (keys[kid] >= last) break;
+                keys[at] = keys[kid];
+                at = kid;
+            }
+            keys[at] = last;
+        }
+        const g = &self.groups.buf[self.group(key)];
+        var link = g.head;
+        while (link != NIL) : (link = self.links.buf[link].next) self.served.push(self.links.buf[link].tail);
+        g.head = NIL;
+        g.waiting = 0;
+        self.served_key = key;
+        // Into heap order: every parent sifted down, the last first.
+        const h = self.served.buf[0..self.served.len];
+        if (h.len > 1) {
+            var parent = (h.len - 2) / 4 + 1;
+            while (parent > 0) {
+                parent -= 1;
+                sink(u64, h, parent, h[parent]);
+            }
+        }
+    }
+    /// The least entry, still held. Only with `len > 0`.
+    inline fn top(self: *Queue) Entry {
+        if (self.served.len == 0 or (self.waiting.len > 0 and self.waiting.buf[0] < self.served_key)) self.serve();
+        return (@as(Entry, self.served_key) << 64) | self.served.buf[0];
+    }
+    /// Lets go of the entry `top` just gave.
+    inline fn drop(self: *Queue) void {
+        self.served.len -= 1;
+        self.len -= 1;
+        const left = self.served.len;
+        if (left > 0) sink(u64, self.served.buf[0..left], 0, self.served.buf[left]);
+    }
+};
 
 /// What a search knows of a cell, side by side so that a cell and its
 /// neighbors in the row are one fetch.
@@ -122,23 +335,36 @@ const Node = extern struct {
 pub const Scratch = struct {
     nodes: []Node = &.{},
     round: u32 = 0,
+    /// A dinosaur's open entries. Its steps cost one of a few amounts, so
+    /// many entries share a key.
+    queue: Queue = .{},
+    /// A vehicle's or a bus's, one heap: off the road nearly every entry
+    /// has a key of its own, and a group an entry was measured slower
+    /// (docs/perf/route-queue/README.md).
     heap: List(Entry) = .{},
+    /// The least entry pushed since the last one taken, kept out of both
+    /// (`push`).
+    front: Entry = EMPTY,
     /// The map and its `road_rev` the nodes' `far` was worked out from.
     far_of: ?*const Map = null,
     far_rev: i64 = -1,
-    /// Cells the last search took off the heap, for measuring.
+    /// Cells the last search took off the queue, for measuring.
     expanded: usize = 0,
 
     pub fn free(self: *Scratch) void {
         if (self.nodes.len != 0) gd.allocator.free(self.nodes);
+        self.queue.free();
         self.heap.free();
         self.* = .{};
     }
     fn fit(self: *Scratch, cells: usize) void {
         if (self.nodes.len == cells) return;
+        const queue = self.queue;
         const heap = self.heap;
+        self.queue = .{};
         self.heap = .{};
         self.free();
+        self.queue = queue;
         self.heap = heap;
         if (cells == 0) return;
         self.nodes = gd.allocator.alloc(Node, cells) catch @trap();
@@ -197,51 +423,49 @@ pub const Scratch = struct {
             for (self.nodes) |*node| node.mark = 0;
             self.round = 1;
         }
+        self.queue.clear();
         self.heap.clear();
+        self.front = EMPTY;
         self.expanded = 0;
     }
-    // The heap has four children a cell: half the levels of a binary one.
-    fn push(self: *Scratch, e: Entry) void {
-        self.heap.push(e);
-        const h = self.heap.buf;
-        var at = self.heap.len - 1;
-        while (at > 0) {
-            const up = (at - 1) / 4;
-            if (e >= h[up]) break;
-            h[at] = h[up];
-            at = up;
-        }
-        h[at] = e;
+    inline fn open(self: *const Scratch) bool {
+        return self.front != EMPTY or self.queue.len > 0 or self.heap.len > 0;
     }
-    fn pop(self: *Scratch) Entry {
-        const h = self.heap.buf;
-        const top = h[0];
-        self.heap.len -= 1;
-        const len = self.heap.len;
-        if (len == 0) return top;
-        const e = h[len];
-        var at: usize = 0;
-        while (true) {
-            const first = at * 4 + 1;
-            if (first >= len) break;
-            var kid = first;
-            if (first + 3 < len) {
-                // Compare independent pairs first. Equal entries keep the leftmost child.
-                const left = first + @as(usize, @intFromBool(h[first + 1] < h[first]));
-                const right = first + 2 + @as(usize, @intFromBool(h[first + 3] < h[first + 2]));
-                kid = if (h[left] <= h[right]) left else right;
-            } else {
-                var k = first + 1;
-                while (k < len) : (k += 1) {
-                    if (h[k] < h[kid]) kid = k;
+    /// Over open ground the best step from a cell is the next cell taken:
+    /// held here, it never goes into the queue or comes out of it.
+    /// `grouped`: a dinosaur's search (`queue`).
+    inline fn push(self: *Scratch, comptime grouped: bool, new: Entry) void {
+        var e = new;
+        if (e < self.front) {
+            e = self.front;
+            self.front = new;
+            if (e == EMPTY) return;
+        }
+        if (grouped) return self.queue.push(e);
+        self.heap.push(e);
+        rise(Entry, self.heap.buf[0..self.heap.len], e);
+    }
+    /// The least entry, taken. Only when `open`.
+    inline fn pop(self: *Scratch, comptime grouped: bool) Entry {
+        if (grouped) {
+            if (self.queue.len > 0) {
+                const top = self.queue.top();
+                if (top < self.front) {
+                    self.queue.drop();
+                    return top;
                 }
             }
-            if (h[kid] >= e) break;
-            h[at] = h[kid];
-            at = kid;
+        } else if (self.heap.len > 0 and self.heap.buf[0] < self.front) {
+            const h = self.heap.buf;
+            const top = h[0];
+            self.heap.len -= 1;
+            const left = self.heap.len;
+            if (left > 0) sink(Entry, h[0..left], 0, h[left]);
+            return top;
         }
-        h[at] = e;
-        return top;
+        const e = self.front;
+        self.front = EMPTY;
+        return e;
     }
 };
 
@@ -259,23 +483,24 @@ pub const BESIDE_BUILT: u32 = 2;
 /// commuter gave up and a guest was still out when the storm broke a fence.
 pub const BETWEEN_BUILT: u32 = 2;
 
-inline fn builtAt(m: *const Map, x: usize, z: usize) bool {
-    const n: usize = @intCast(m.n);
-    return x < n and z < n and (m.flags[z * n + x] & map_zig.BUILT) != 0;
-}
-
 /// What a step onto cell `j` weighs for a vehicle: 1 on a road, `heavy`
 /// off it, `heavy * BESIDE_BUILT` off it beside a building and
 /// `heavy * BETWEEN_BUILT` between two. ParkMap.wheel_weight is the same.
 inline fn weight(m: *const Map, j: usize, heavy: u32) u32 {
-    if ((m.flags[j] & map_zig.ROAD) != 0) return 1;
     const n: usize = @intCast(m.n);
-    const x = j % n;
-    const z = j / n;
-    const w = x > 0 and builtAt(m, x - 1, z);
-    const e = builtAt(m, x + 1, z);
-    const nn = z > 0 and builtAt(m, x, z - 1);
-    const s = builtAt(m, x, z + 1);
+    return weightAt(m, j, j % n, j / n, heavy);
+}
+
+/// `weight` for a search, which knows the cell's column and row (`x`, `z`):
+/// a division here would run for every step it weighs.
+inline fn weightAt(m: *const Map, j: usize, x: usize, z: usize, heavy: u32) u32 {
+    const flags = m.flags;
+    if ((flags[j] & map_zig.ROAD) != 0) return 1;
+    const n: usize = @intCast(m.n);
+    const w = x > 0 and (flags[j - 1] & map_zig.BUILT) != 0;
+    const e = x + 1 < n and (flags[j + 1] & map_zig.BUILT) != 0;
+    const nn = z > 0 and (flags[j - n] & map_zig.BUILT) != 0;
+    const s = z + 1 < n and (flags[j + n] & map_zig.BUILT) != 0;
     if ((w and e) or (nn and s)) return heavy * BETWEEN_BUILT;
     if (w or e or nn or s) return heavy * BESIDE_BUILT;
     return heavy;
@@ -513,6 +738,9 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
     const gz: i64 = @intCast(goal / n);
     const in: i64 = @intCast(n);
     const offset = [8]i64{ 1, -1, in, -in, in + 1, in - 1, 1 - in, -in - 1 };
+    // A cell's row without dividing for every cell taken: exact below
+    // CELLS_MOST (the comptime check beside ROW_SHIFT).
+    const rows: u64 = ((@as(u64, 1) << ROW_SHIFT) + n - 1) / n;
 
     s.begin(cells);
     // A vehicle's way that touches a road has at least this many steps off
@@ -527,10 +755,11 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
     nodes[start].mark = round;
     nodes[start].key = 0;
     nodes[start].via = 0;
-    s.push(entry(0, 0, 0, start));
+    const grouped = kind == .dinosaur;
+    s.push(grouped, entry(0, 0, 0, start));
     var found = false;
-    while (s.heap.len > 0) {
-        const i = cellOf(s.pop());
+    while (s.open()) {
+        const i = cellOf(s.pop(grouped));
         if ((nodes[i].via & CLOSED) != 0) continue;
         nodes[i].via |= CLOSED;
         s.expanded += 1;
@@ -538,8 +767,8 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
             found = true;
             break;
         }
-        const x = i % n;
-        const z = i / n;
+        const z: usize = @intCast((@as(u64, i) * rows) >> ROW_SHIFT);
+        const x = i - z * n;
         const steps = switch (kind) {
             .dinosaur => if (wetting) wetSteps(m, wet, x, z) else dinosaurSteps(m, x, z),
             .vehicle => vehicleSteps(m, x, z),
@@ -550,7 +779,9 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
         inline for (0..8) |d| {
             if ((steps & (@as(u8, 1) << d)) != 0) step: {
                 const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
-                const w: u32 = if (wheels) weight(m, j, heavy) else if (wetting) wetWeight(m, wet, j) else 1;
+                const jx: i64 = @as(i64, @intCast(x)) + STEP_X[d];
+                const jz: i64 = @as(i64, @intCast(z)) + STEP_Z[d];
+                const w: u32 = if (wheels) weightAt(m, j, @intCast(jx), @intCast(jz), heavy) else if (wetting) wetWeight(m, wet, j) else 1;
                 const candidate = here + w * (if (d < 4) Q else P);
                 const node = &nodes[j];
                 if (node.mark == round) {
@@ -563,8 +794,6 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
                 node.key = candidate;
                 node.via = d;
                 // The least still to go: diagonal steps while both axes are off, then straight ones.
-                const jx: i64 = @as(i64, @intCast(x)) + STEP_X[d];
-                const jz: i64 = @as(i64, @intCast(z)) + STEP_Z[d];
                 const ax: u64 = @abs(jx - gx);
                 const az: u64 = @abs(jz - gz);
                 const lo = @min(ax, az);
@@ -579,7 +808,7 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
                     least += (heavy - 1) * @min(least, off_steps * Q);
                 }
                 const off_line: u64 = @abs((jx - gx) * (sz - gz) - (sx - gx) * (jz - gz));
-                s.push(entry(candidate + least, least, off_line, j));
+                s.push(grouped, entry(candidate + least, least, off_line, j));
             }
         }
     }
@@ -614,4 +843,48 @@ pub fn cost(m: *const Map, comptime kind: Kind, route: []const i64, off_road: u3
         if (dx + dz == 2) diagonal += w else straight += w;
     }
     return value(straight, diagonal);
+}
+
+test "the grouped queue and the front slot give entries back in order, whatever order they come in" {
+    // A search never pushes a key below the one being served. This does, to
+    // check that a served group steps aside and comes back whole.
+    var prng = std.Random.DefaultPrng.init(884733);
+    const r = prng.random();
+    var s: Scratch = .{};
+    defer s.free();
+    var want: std.ArrayList(Entry) = .empty;
+    defer want.deinit(std.testing.allocator);
+    for ([_]u64{ 1, 3, 40, 5000 }) |keys| {
+        s.queue.clear();
+        s.front = EMPTY;
+        want.clearRetainingCapacity();
+        var cell: usize = 0;
+        for (0..6000) |turn| {
+            // Mostly pushes at first, then mostly pops, as a search that fills and drains.
+            const pushes = if (turn < 3000) r.uintLessThan(usize, 4) else r.uintLessThan(usize, 2);
+            for (0..pushes) |_| {
+                const e = entry(r.uintLessThan(u64, keys) * Q, r.uintLessThan(u64, 50) * Q, r.uintLessThan(u64, 9), cell);
+                cell += 1;
+                s.push(true, e);
+                try want.append(std.testing.allocator, e);
+            }
+            if (!s.open()) continue;
+            const got = s.pop(true);
+            var least: usize = 0;
+            for (want.items, 0..) |e, at| {
+                if (e < want.items[least]) least = at;
+            }
+            try std.testing.expectEqual(want.swapRemove(least), got);
+        }
+        while (s.open()) {
+            const got = s.pop(true);
+            var least: usize = 0;
+            for (want.items, 0..) |e, at| {
+                if (e < want.items[least]) least = at;
+            }
+            try std.testing.expectEqual(want.swapRemove(least), got);
+        }
+        try std.testing.expectEqual(0, want.items.len);
+        try std.testing.expectEqual(0, s.queue.len);
+    }
 }
