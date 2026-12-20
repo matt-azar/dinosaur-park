@@ -77,7 +77,8 @@ pub fn locked(grid: *const Grid, vx: usize, vz: usize) bool {
     return false;
 }
 
-pub const Guard = enum { open, dry, fixed };
+/// Fixed corners stay put (parked vehicles, walk-through gardens).
+pub const Guard = enum { open, fixed };
 
 fn infrastructure(g: *const Grid, i: usize) bool {
     const n = g.h.n;
@@ -100,13 +101,9 @@ pub fn constrain(g: *const Grid, guards: []const Guard, vx: usize, vz: usize, va
     for (vz -| 1..@min(vz + 1, n)) |cz| {
         for (vx -| 1..@min(vx + 1, n)) |cx| {
             const i = cz * n + cx;
-            const guard = guards[i];
-            if (guard == .fixed) return old;
-            if (g.water[i] != 0) {
-                if (guard == .dry) return old;
-                if (value > old and (cx == 0 or cz == 0 or cx + 1 == n or cz + 1 == n)) return old;
-            }
-            if (value >= old or (guard == .open and !infrastructure(g, i))) continue;
+            if (guards[i] == .fixed) return old;
+            if (g.water[i] != 0 and value > old and (cx == 0 or cz == 0 or cx + 1 == n or cz + 1 == n)) return old;
+            if (value >= old or !infrastructure(g, i)) continue;
             const a = cz * stride + cx;
             if (value < sea or @min(g.heights[a], g.heights[a + 1], g.heights[a + stride], g.heights[a + stride + 1]) < sea) return old;
         }

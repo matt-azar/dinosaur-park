@@ -393,7 +393,7 @@ fn excavatePond() ![]u8 {
     return s.checkpoint(t.allocator);
 }
 
-test "terrain follows a dinosaur through grading, pond excavation and filling while protecting other residents" {
+test "terrain follows every resident through grading, pond excavation and filling" {
     const saved = try excavatePond();
     defer t.allocator.free(saved);
     defer park.world.shutdown();
@@ -433,21 +433,27 @@ test "terrain follows a dinosaur through grading, pond excavation and filling wh
     for ([_]f64{ p.registry.get(worker).?.y, p.registry.get(guest).?.y, row[g.SY], row[g.PY], a.y, a.py }) |y|
         try t.expectEqual(d.y, y);
 
-    // Keep the people and livestock dry while submerging the open bank.
+    // People and livestock never stop the brush (Matt, 2026-12-20). The pond
+    // floods under them as in 0.3.1: people stand on the bed and walk out,
+    // stock and the dinosaur swim at the surface.
     for (0..8) |_| try s.submit(.{ .sculpt = .{ .mode = .pond, .x = 64.5, .z = 11.5, .size = 5 } });
-    try t.expect(!m.isWater(64, 11));
+    try t.expect(m.isWater(64, 11));
     try t.expect(m.isWater(66, 11));
-    try t.expect(d.y >= m.water_level);
-    for ([_]f64{ p.registry.get(worker).?.y, p.registry.get(guest).?.y, row[g.SY], row[g.PY], a.y, a.py }) |y|
-        try t.expectEqual(d.y, y);
+    try t.expectEqual(m.water_level, d.y);
+    for ([_]f64{ a.y, a.py }) |y| try t.expectEqual(m.water_level, y);
+    const bed = m.groundY(d.x, d.z);
+    try t.expect(bed < m.water_level);
+    for ([_]f64{ p.registry.get(worker).?.y, p.registry.get(guest).?.y, row[g.SY], row[g.PY] }) |y|
+        try t.expectEqual(bed, y);
     try p.validate(&s.visitors);
 
-    // A completely protected stroke is free and cannot publish a map.
+    // A one-cell stroke right under all of them still digs and is paid for.
     const cash = s.economy.?.cash;
     const version = s.input.graph_version;
-    try t.expectError(error.NoChange, s.submit(.{ .sculpt = .{ .mode = .pond, .x = 64.5, .z = 11.5, .size = 0 } }));
-    try t.expectEqual(cash, s.economy.?.cash);
-    try t.expectEqual(version, s.input.graph_version);
+    try s.submit(.{ .sculpt = .{ .mode = .pond, .x = 64.5, .z = 11.5, .size = 0 } });
+    try t.expect(s.economy.?.cash < cash);
+    try t.expect(s.input.graph_version > version);
+    try t.expect(m.groundY(d.x, d.z) < bed);
 }
 
 test "the grove preview marks only affordable trees and spends the same amount" {

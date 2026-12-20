@@ -236,14 +236,14 @@ pub const Draft = struct {
     home: *Simulation,
     natural: bool = false,
     // Only pure terrain strokes use per-corner protection. Mixed commands
-    // and construction retain the all-or-nothing occupancy check.
+    // and construction retain the all-or-nothing occupancy check. People
+    // and animals never hold the ground: residents follow it in reground.
     guards: ?[]const terrain.Guard = null,
 
     pub fn grading(self: *Draft, s: *Simulation) !void {
         const guards = try self.grid.arena.allocator().alloc(terrain.Guard, self.grid.water.len);
         @memset(guards, .open);
         const mask = ResidentMask{ .map = &park.world.get().map, .guards = guards };
-        try visitResidents(s, false, mask, ResidentMask.dry);
         const reg = &s.population.?.registry;
         for (0..reg.slots(.vehicle)) |i| {
             const h = reg.handle(.vehicle, i) orelse continue;
@@ -273,9 +273,6 @@ pub const Draft = struct {
         fn mark(mask: ResidentMask, x: f64, z: f64, kind: terrain.Guard) void {
             const c = mask.map.cellOf(x, z);
             if (mask.map.inBounds(c.x, c.z)) mask.guards[mask.map.index(c.x, c.z)] = kind;
-        }
-        fn dry(mask: ResidentMask, x: f64, z: f64) error{}!void {
-            mask.mark(x, z, .dry);
         }
     };
 
