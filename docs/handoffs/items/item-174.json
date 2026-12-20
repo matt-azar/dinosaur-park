@@ -3,14 +3,18 @@
   "goal": "Make the ground's xz-only value noise a texture lookup so the shadowed sun's second pass costs less",
   "accept": "Matched before/after pictures show no visible change; quick tier passes",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/ground-hash.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-groundhash",
-  "paths": [
-    "godot/shaders/zig_ground.gdshader",
-    "src/godot/ground_hash.zig"
-  ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "review": {
+    "by": "Claude subagent (independent reviewer)",
+    "summary": "Read the diff: addressing, hash order, FORMAT_RH, lattice range, GLES3 filtering all correct; caveat 8-bit filter weights (~0.002 noise), invisible in matched pictures",
+    "revision": "5079204444ea19fd2dd70f4a5b4bc96dd3990f35"
+  },
+  "checkpoint": {
+    "revision": "5079204444ea19fd2dd70f4a5b4bc96dd3990f35",
+    "checks": "10 matched before/after shots (Low/Medium/High) max 3/255 on ground; zig test ground_hash; run_all -q 1276/1277 (ui_diff_test, unrelated)"
+  },
+  "completed_by": "Claude@cloud-groundhash"
 }
