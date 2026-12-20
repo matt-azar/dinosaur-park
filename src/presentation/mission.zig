@@ -27,10 +27,14 @@ pub const Controls = struct {
             sdl.SDLK_G => .interact,
             sdl.SDLK_X => .feed,
             sdl.SDLK_F, sdl.SDLK_T => .drink,
+            sdl.SDLK_E => .mate,
             else => return,
         };
+        var name: [96]u8 = undefined;
+        const mate = if (action == .mate) played.partnerName(s, played.partner(s) orelse return, &name) else "";
+        var said: [128]u8 = undefined;
         submit(s, action) catch |err| switch (err) {
-            error.AnimalBusy, error.AnimalUnavailable, error.PlayableAnimalRequired => return,
+            error.AnimalBusy, error.AnimalUnavailable, error.PlayableAnimalRequired, error.NoMate, error.NotReadyToMate => return,
             error.NoFoodOrWater => {
                 self.retry_at = s.time.tick + 8 * @import("../integration/clock.zig").HZ / 5;
                 ui.message(reason(s, action));
@@ -40,6 +44,10 @@ pub const Controls = struct {
             else => return err,
         };
         self.retry_at = 0;
+        if (action == .mate) {
+            ui.message(std.fmt.bufPrint(&said, "Mated with {s}.", .{mate}) catch "Mated.");
+            ui.remaining = 2.5;
+        }
     }
 
     pub fn holdEat(self: *Controls, s: *Simulation, ui: *Ui) !void {
@@ -77,12 +85,14 @@ pub fn submit(s: *Simulation, action: played.Act) !void {
         .feed => .feed,
         .drink => .drink,
         .interact => .interact,
+        .mate => return error.NoMate,
     } });
     return s.submit(.{ .animal = switch (action) {
         .view => .view,
         .feed => .feed,
         .drink => .drink,
         .interact => .interact,
+        .mate => .mate,
     } });
 }
 pub fn steer(s: *Simulation, i: owner.Input) !void {

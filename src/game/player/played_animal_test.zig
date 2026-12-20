@@ -109,3 +109,82 @@ test "played animal: a dart or a sale hands the animal back, even while paused b
     try p.reload();
     try t.expect(!played.active(&p.s));
 }
+
+test "played animal: a grown fertile male mates with a ready female beside him, and she lays his clutch" {
+    for ([_]bool{ false, true }) |reserve| {
+        errdefer std.debug.print("reserve {}\n", .{reserve});
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const s = &p.s;
+        const b = &s.population.?.herd;
+        const male = try p.founder("triceratops", 60, 60, true);
+        const female = try p.founder("triceratops", 61, 60, false);
+        // In a park she lays only inside an exhibit.
+        if (!reserve) Scene.fence(40, 90);
+        try settle(&p, reserve);
+        const k = b.kernel;
+        const m = k.dinoRow(male.index);
+        const f = k.dinoRow(female.index);
+        f.x = m.x + 3;
+        f.z = m.z;
+        const hen = &b.plans[female.index].wild;
+        const every = hen.kind.profile().every;
+        // Just laid: not ready, nothing to offer.
+        hen.breed_days = 0;
+        try p.census();
+        try s.submit(.{ .animal = .{ .take = .{ .dinosaur = male } } });
+        k.buildIndex();
+        try t.expect(played.partner(s) == null);
+        try t.expectError(error.NoMate, s.submit(.{ .animal = .mate }));
+        // Rested half her interval: offered, and mating makes her ready.
+        hen.breed_days = every * 0.6;
+        hen.breeding = .ready;
+        try t.expectEqual(female.index, played.partner(s).?.dinosaur);
+        try s.submit(.{ .animal = .mate });
+        try t.expectEqual(every, hen.breed_days);
+        try t.expect(played.partner(s) == null);
+        try p.census();
+        errdefer std.debug.print("block {s} comfort {d} days {d}\n", .{ @tagName(hen.breeding), hen.comfort, hen.breed_days });
+        try t.expectEqual(1, b.ecology.nests.items.len);
+        const nest = b.ecology.nests.items[0];
+        try t.expectEqual(@as(u32, @intFromFloat(m.number)), nest.sire);
+        try t.expectEqual(@as(u32, @intFromFloat(f.number)), nest.mother);
+        // A neutered male is offered no one.
+        hen.breed_days = every * 0.6;
+        hen.breeding = .ready;
+        b.plans[male.index].wild.sterile = true;
+        try t.expect(played.partner(s) == null);
+    }
+}
+
+test "played animal: a young male cannot mate, and a played billy goat sires a litter" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const male = try p.founder("triceratops", 60, 60, true);
+    const female = try p.founder("triceratops", 61, 60, false);
+    const nanny = try stock.grown(b, sp.GOAT, 80, 60);
+    const billy = try stock.grown(b, sp.GOAT, 81, 60);
+    try settle(&p, false);
+    const k = b.kernel;
+    k.dinoRow(male.index).growth = 0.8;
+    k.dinoRow(female.index).x = k.dinoRow(male.index).x + 2;
+    b.plans[female.index].wild.breed_days = b.plans[female.index].wild.kind.profile().every * 0.6;
+    b.plans[female.index].wild.breeding = .ready;
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = male } } });
+    k.buildIndex();
+    try t.expect(played.partner(s) == null);
+
+    try t.expect(control.stockAt(s, billy).?.has(park.animals.SF.SF_MALE));
+    try s.submit(.{ .animal = .{ .take = .{ .stock = billy } } });
+    const her = control.stockRow(s, nanny).?;
+    const bio = &b.stock.social[her];
+    bio.breed_days = 1.6;
+    try t.expectEqual(her, played.partner(s).?.stock);
+    try s.submit(.{ .animal = .mate });
+    const before = stock.census(b).stock;
+    for (0..2 * @import("../../integration/clock.zig").HZ) |_| try s.step();
+    try t.expect(stock.census(b).stock > before);
+    try t.expect(played.partner(s) == null);
+}

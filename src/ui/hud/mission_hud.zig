@@ -186,6 +186,12 @@ pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     var hint: [48]u8 = undefined;
     const text = print(&hint, "{s}: leave the animal", .{c.ui.settings.label(.walk_mode)}) catch "Tab: leave the animal";
     try c.text(box.x + 2, box.y - 18, text, 12, warm);
+    // A grown, fertile male beside a female ready to mate.
+    const mate = played.partner(s) orelse return;
+    var name: [96]u8 = undefined;
+    var line: [128]u8 = undefined;
+    const ask = print(&line, "E: mate with {s}", .{played.partnerName(s, mate, &name)}) catch "E: mate";
+    try c.text(box.x + 2, box.y - 36, ask, 12, warm);
 }
 
 pub fn draw(c: Canvas, s: *const Simulation) !void {

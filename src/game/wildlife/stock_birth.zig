@@ -130,6 +130,54 @@ fn litter(s: *Sim, row: usize, room: usize) !usize {
     return count;
 }
 
+/// How near the played male must stand to court a female.
+pub const court_reach: f64 = 4;
+const litter_days: f64 = 3;
+
+fn courted(st: anytype, i: usize) bool {
+    return st.social[i].breed_days + 1e-10 >= litter_days;
+}
+
+fn adult(k: anytype, a: *const an.Stock) bool {
+    return a.growth >= 1 and a.age >= k.kinds[@intFromFloat(a.kind)].mature;
+}
+
+/// A grown, fed female (Matt, 2026-12-20): rested half her interval, or
+/// with no young of hers still growing.
+pub fn receptive(batch: *const Batch, i: usize) bool {
+    const k = batch.kernel;
+    const a = k.stockRow(i);
+    if (a.has(SF.SF_MALE | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) or !adult(k, a)) return false;
+    if (a.hunger > 0.7 or a.thirst > 0.7) return false;
+    const days = batch.stock.social[i].breed_days;
+    if (days + 1e-10 >= litter_days) return false;
+    if (days >= litter_days / 2) return true;
+    for (k.s_live, 0..) |live, j| {
+        if (live == 0) continue;
+        const o = k.stockRow(j);
+        if (o.mother == asFloat(i) and o.growth < 1 and !o.has(SF.SF_DEAD | SF.SF_GONE)) return false;
+    }
+    return true;
+}
+
+/// Whether male `m` may court female `f`: the same kind, both grown, close
+/// and on the same side of the fence.
+pub fn canCourt(batch: *const Batch, m: usize, f: usize) bool {
+    const k = batch.kernel;
+    const a = k.stockRow(m);
+    const b = k.stockRow(f);
+    if (m == f or a.kind != b.kind or a.region != b.region) return false;
+    if (!a.has(SF.SF_MALE) or a.has(SF.SF_DEAD | SF.SF_GONE) or !adult(k, a) or !receptive(batch, f)) return false;
+    return an.hyp(a.x - b.x, a.z - b.z) <= court_reach;
+}
+
+/// The two mate. She bears her litter at her next look about through
+/// `advance`, when the island has room for it.
+pub fn court(batch: *Batch, m: usize, f: usize) !void {
+    if (!canCourt(batch, m, f)) return error.NotReadyToMate;
+    batch.stock.social[f].breed_days = litter_days;
+}
+
 pub fn advance(s: *Sim) !void {
     const b = &s.population.?.herd;
     const k = b.kernel;
@@ -155,9 +203,10 @@ pub fn advance(s: *Sim) !void {
     for (0..records.len / an.REC_W) |n| {
         const rec = records[n * an.REC_W ..][0..an.REC_W];
         const flags: u32 = @intFromFloat(rec[@backingInt(an.Rec.R_FLAGS)]);
-        const need = an.RF.RF_ADULT | an.RF.RF_MATES;
-        if (flags & need != need) continue;
+        if (flags & an.RF.RF_ADULT == 0) continue;
         const i: usize = @intFromFloat(rec[@backingInt(an.Rec.R_ROW)]);
+        // A female the played male courted needs no herd mate nearby.
+        if (flags & an.RF.RF_MATES == 0 and !courted(st, i)) continue;
         const a = k.stockRow(i);
         if (a.has(SF.SF_MALE | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) or a.hunger > 0.7 or a.thirst > 0.7) continue;
         if (rate == null) {
@@ -169,7 +218,7 @@ pub fn advance(s: *Sim) !void {
         const days = rec[@backingInt(an.Rec.R_T)] / k.tune.Game_DAY_LENGTH;
         const bio = &st.social[i];
         bio.breed_days += days * rate.?;
-        if (bio.breed_days + 1e-10 < 3) continue;
+        if (bio.breed_days + 1e-10 < litter_days) continue;
         bio.breed_days = 0;
         free -= try litter(s, i, free);
     }

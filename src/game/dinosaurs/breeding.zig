@@ -300,6 +300,76 @@ fn sire(b: *const Batch, f: *const an.Dino, band: *const eco.Band) ?usize {
     return best;
 }
 
+/// How near the played male must stand to court a female, and to be
+/// taken as the father of her next clutch.
+pub const court_reach: f64 = 6;
+const suitor_reach: f64 = 14;
+
+/// A male that could father a clutch: grown, fertile and not just beaten.
+pub fn canSire(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    return d.has(sp.MALE) and !d.has(sp.DEAD | sp.CARRIED | sp.GONE) and d.growth >= 1 and d.beaten <= 0 and !b.plans[i].wild.sterile;
+}
+
+fn hasNest(b: *const Batch, number: u32) bool {
+    for (b.ecology.nests.items) |n| if (n.mother == number) return true;
+    return false;
+}
+
+/// A grown, fertile female ready to mate (Matt, 2026-12-20): at the last
+/// census nothing but the wait or a missing male kept her from laying.
+/// One rested half her interval may mate early. One with no male about
+/// may mate once her last eggs have hatched.
+pub fn receptive(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    const w = &b.plans[i].wild;
+    if (d.has(sp.MALE | sp.DEAD | sp.CARRIED | sp.GONE) or d.growth < 1 or w.sterile) return false;
+    if (d.state == DS.DS_SLEEP or w.airborne) return false;
+    const every = w.kind.profile().every;
+    if (w.breed_days + 1e-10 >= every) return false;
+    return switch (w.breeding) {
+        .ready => w.breed_days >= every * 0.5,
+        .unmated, .mate_far, .neutered => w.breed_days >= every * 0.5 or !hasNest(b, @intFromFloat(d.number)),
+        else => false,
+    };
+}
+
+/// Whether male `m` may court female `f` now: same species and side of
+/// the fence, both able, and close.
+pub fn canCourt(b: *const Batch, m: usize, f: usize) bool {
+    if (m == f or b.plans[m].wild.species != b.plans[f].wild.species) return false;
+    if (!canSire(b, m) or !receptive(b, f)) return false;
+    const a = b.kernel.dinoRow(m);
+    const d = b.kernel.dinoRow(f);
+    if (an.hyp(a.x - d.x, a.z - d.z) > court_reach) return false;
+    const map = &park.world.get().map;
+    const ca = map.cellOf(a.x, a.z);
+    const cd = map.cellOf(d.x, d.z);
+    return map.regionAt(ca.x, ca.z) == map.regionAt(cd.x, cd.z);
+}
+
+/// The two mate. She lays at the next census through `lay`, with every
+/// usual check (room, comfort, food), and he is the father while near.
+pub fn court(b: *Batch, m: usize, f: usize) !void {
+    if (!canCourt(b, m, f)) return error.NotReadyToMate;
+    const w = &b.plans[f].wild;
+    w.breed_days = w.kind.profile().every;
+}
+
+// The played male is the father of a female he stands beside.
+fn suitorFor(b: *const Batch, f: *const an.Dino, species: u8, suitor: ?usize) ?usize {
+    const m = suitor orelse return null;
+    if (b.plans[m].wild.species != species) return null;
+    const d = b.kernel.dinoRow(m);
+    const dx = d.x - f.x;
+    const dz = d.z - f.z;
+    if (dx * dx + dz * dz > suitor_reach * suitor_reach) return null;
+    const map = &park.world.get().map;
+    const cm = map.cellOf(d.x, d.z);
+    const cf = map.cellOf(f.x, f.z);
+    return if (map.regionAt(cm.x, cm.z) == map.regionAt(cf.x, cf.z)) m else null;
+}
+
 fn unavailableMate(b: *const Batch, band: *const eco.Band) eco.Block {
     var result: eco.Block = .unmated;
     var cursor = band.first;
@@ -317,7 +387,7 @@ fn roomFor(pen: *const eco.Pen, def: *const Species) usize {
     return (room -| pen.space) / def.space;
 }
 
-fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: *Island, days: f64) !eco.Block {
+fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: *Island, days: f64, suitor: ?usize) !eco.Block {
     const b = &s.population.?.herd;
     const k = b.kernel;
     const e = &b.ecology;
@@ -337,7 +407,7 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     if (d.health < 0.5) return .injured;
     if (pen != null and w.comfort < 0.35) return .comfort;
     if (hunter and profile.herd >= 4 and band.eldest != i) return .subordinate;
-    const father = sire(b, d, band) orelse return unavailableMate(b, band);
+    const father = suitorFor(b, d, w.species, suitor) orelse sire(b, d, band) orelse return unavailableMate(b, band);
     if (k.env.reserve and hunter and counts.meat < 300 * @max(counts.need, 1) and
         counts.living[w.species] >= 6 and counts.young[w.species] > 0) return .prey;
     if (counts.free == 0) return .capacity;
@@ -442,6 +512,14 @@ fn incubate(s: *Simulation, days: f64) !void {
     if (refresh) @import("../buildings/construction.zig").refreshStock(s);
 }
 
+// The dinosaur the player is playing in a park or reserve, if it could
+// father a clutch. A mission's animal keeps the mission's own rules.
+fn played(s: *const Simulation) ?usize {
+    const t = s.owner.animal.target() orelse return null;
+    if (t != .dinosaur or !s.population.?.registry.contains(t.dinosaur)) return null;
+    return if (canSire(&s.population.?.herd, t.dinosaur.index)) t.dinosaur.index else null;
+}
+
 pub fn advance(s: *Simulation) !void {
     if (s.time.tick % Hz != 0) return;
     const b = &s.population.?.herd;
@@ -451,6 +529,7 @@ pub fn advance(s: *Simulation) !void {
     try incubate(s, days);
     if (k.dinos.used == 0) return;
     var counts = try survey(s);
+    const suitor = played(s);
     for (k.d_live, 0..) |live, i| {
         if (live == 0 or k.dinoRow(i).has(sp.DEAD | sp.CARRIED)) continue;
         const w = &b.plans[i].wild;
@@ -463,7 +542,7 @@ pub fn advance(s: *Simulation) !void {
         const pen = if (k.env.reserve) null else e.pens.getPtr(regionOf(b, i));
         if (pen) |room| w.feeder_coverage = @min(1.0, float(room.feeders) * 400 / @max(1.0, room.herbivore_kg));
         w.comfort = comfort(b, i, pen);
-        w.breeding = try lay(s, i, band, pen, &counts, days);
+        w.breeding = try lay(s, i, band, pen, &counts, days, suitor);
     }
     if (k.env.reserve and s.time.tick % (2 * Hz) == 0) {
         for (k.d_live, 0..) |live, i| {

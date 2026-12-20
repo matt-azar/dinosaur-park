@@ -10,6 +10,8 @@ const Handle = @import("../simulation/entities.zig").Handle;
 const Input = @import("owner.zig").Input;
 const control = @import("../dinosaurs/animal_control.zig");
 const sp = park.spatial;
+const breeding = @import("../dinosaurs/breeding.zig");
+const stock_birth = @import("../wildlife/stock_birth.zig");
 
 pub const Target = union(enum) { dinosaur: Handle, stock: u32 };
 
@@ -47,6 +49,7 @@ pub const Action = union(enum) {
     interact,
     feed,
     drink,
+    mate,
 
     pub fn validate(action: Action) !void {
         switch (action) {
@@ -174,7 +177,83 @@ pub fn steer(s: *Simulation, i: Input) !void {
     }
 }
 
-pub const Act = enum { view, feed, drink, interact };
+/// A female the played male may mate with, by row.
+pub const Partner = union(enum) { dinosaur: usize, stock: usize };
+
+/// The nearest grown, fertile female of its kind ready to mate with the
+/// played animal, if it is a grown, fertile male (Matt, 2026-12-20). The
+/// rules are the breeding mechanic's own, in parks and reserves alike.
+pub fn partner(s: *const Simulation) ?Partner {
+    if (mission(s)) return null;
+    const t = target(s) orelse return null;
+    const b = &(s.population orelse return null).herd;
+    const k = b.kernel;
+    switch (t) {
+        .dinosaur => |h| {
+            const m = h.index;
+            if (!breeding.canSire(b, m)) return null;
+            const d = k.dinoRow(m);
+            var near = k.index.near(d.x, d.z, breeding.court_reach);
+            var best: ?usize = null;
+            var nearest: f64 = std.math.inf(f64);
+            while (near.next()) |e| {
+                if (e.kind() != sp.DINO or !breeding.canCourt(b, m, e.row())) continue;
+                const o = k.dinoRow(e.row());
+                const dist = std.math.hypot(o.x - d.x, o.z - d.z);
+                if (dist < nearest) {
+                    nearest = dist;
+                    best = e.row();
+                }
+            }
+            return .{ .dinosaur = best orelse return null };
+        },
+        .stock => |n| {
+            const m = control.stockRow(s, n) orelse return null;
+            const a = k.stockRow(m);
+            var best: ?usize = null;
+            var nearest: f64 = std.math.inf(f64);
+            for (k.s_live, 0..) |live, i| {
+                if (live == 0 or !stock_birth.canCourt(b, m, i)) continue;
+                const o = k.stockRow(i);
+                const dist = std.math.hypot(o.x - a.x, o.z - a.z);
+                if (dist < nearest) {
+                    nearest = dist;
+                    best = i;
+                }
+            }
+            return .{ .stock = best orelse return null };
+        },
+    }
+}
+
+/// The partner's name for the prompt: a named dinosaur's name, otherwise
+/// what she is.
+pub fn partnerName(s: *const Simulation, p: Partner, buf: []u8) []const u8 {
+    const b = &s.population.?.herd;
+    switch (p) {
+        .stock => |i| {
+            const pig = b.kernel.stockRow(i).kind == @as(f64, @floatFromInt(sp.PIG));
+            return if (pig) "the sow" else "the nanny goat";
+        },
+        .dinosaur => |i| {
+            const w = &b.plans[i].wild;
+            if (w.name_len != 0) return std.fmt.bufPrint(buf, "{s}", .{w.label()}) catch w.label();
+            return "the female";
+        },
+    }
+}
+
+fn mate(s: *Simulation) !void {
+    const t = target(s) orelse return error.PlayableAnimalRequired;
+    const p = partner(s) orelse return error.NoMate;
+    const b = &s.population.?.herd;
+    switch (p) {
+        .dinosaur => |f| try breeding.court(b, t.dinosaur.index, f),
+        .stock => |f| try stock_birth.court(b, control.stockRow(s, t.stock).?, f),
+    }
+}
+
+pub const Act = enum { view, feed, drink, interact, mate };
 pub fn act(s: *Simulation, what: Act) !void {
     const t = target(s) orelse return error.PlayableAnimalRequired;
     switch (what) {
@@ -187,6 +266,7 @@ pub fn act(s: *Simulation, what: Act) !void {
             };
             if (!ok) return error.NoFoodOrWater;
         },
+        .mate => try mate(s),
         .interact => {
             const yaw = input(s).yaw;
             const ok = switch (t) {
@@ -243,6 +323,7 @@ pub fn apply(s: *Simulation, action: Action) !void {
         .interact => try act(s, .interact),
         .feed => try act(s, .feed),
         .drink => try act(s, .drink),
+        .mate => try act(s, .mate),
     }
 }
 
