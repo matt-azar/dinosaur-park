@@ -1,0 +1,14 @@
+{
+  "title": "No stall before the autosave",
+  "goal": "The frame a few game seconds before each day's autosave no longer freezes",
+  "accept": "A run through dusk on the Showcase has no slow frame; quick suite passes",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/dusk-stall.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-autosave",
+  "paths": [
+    "godot/scripts/diagnostics.gd"
+  ]
+}
