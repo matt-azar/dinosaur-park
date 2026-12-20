@@ -180,7 +180,7 @@ test "field parity public venues allow walking inside and back out, including th
         count += 1;
     }
     try t.expect(desk);
-    try t.expectEqual(23, count);
+    try t.expectEqual(24, count);
 }
 
 const deck = @import("../buildings/decks.zig");

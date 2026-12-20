@@ -1,5 +1,5 @@
 //! Source-space room layouts, in meters. Collision and interaction data
-//! describe the same 20 room layouts and furniture in the viewer.
+//! describe the same 21 room layouts and furniture in the viewer.
 //! A building's stable type selects its layout, independent of the lot ID.
 const std = @import("std");
 const Text = []const u8;
@@ -75,6 +75,7 @@ pub fn find(id: Text) ?*const Layout {
     if (std.mem.eql(u8, id, "restaurant")) return &restaurant;
     if (std.mem.eql(u8, id, "restroom")) return &restroom;
     if (std.mem.eql(u8, id, "security_post")) return &guard;
+    if (std.mem.eql(u8, id, "shelter")) return &shelter;
     if (std.mem.eql(u8, id, "souvenir_shop")) return &shop;
     if (std.mem.eql(u8, id, "staff_lodge")) return &lodge;
     return null;
@@ -825,6 +826,55 @@ const shed: Layout = .{
     },
     .uses = &.{},
     .width = 5.5,
+};
+
+const shelter: Layout = .{
+    // Mesh written by tools/environment/shelter_room.py: keep the benches,
+    // shelving and crates here in step with it.
+    .key = "shelter",
+    .shirt = 0,
+    .person = 0,
+    .blocks = &.{
+        .{ -3.2, -2.17, -2.5, 1.57 },
+        .{ 2.5, -2.17, 3.2, 1.57 },
+        .{ -1.72, -2.8, 1.72, -2.16 },
+        .{ -3.2, -2.8, -1.93, -1.79 },
+        .{ 1.93, -2.8, 3.2, -1.79 },
+        .{ -1.92, 2.46, -0.73, 2.8 },
+        .{ 0.75, 2.46, 1.35, 2.8 },
+    },
+    .depth = 5.6,
+    .fixtures = &.{
+        .{ .key = "supply_crate", .xf = .{ 1, 0, 0, 0, 1, 0, 0, 0, 1, -2.65, 0, -2.4 } },
+        .{ .key = "supply_crate", .xf = .{ 1, 0, 0, 0, 1, 0, 0, 0, 1, 2.65, 0, -2.4 } },
+        .{ .key = "island_map", .xf = .{ -1, 0, 0, 0, 1, 0, 0, 0, -1, 2.3, 1.2, 2.74 } },
+    },
+    .height = 3,
+    .lights = &.{
+        .{ 0, 2.35, -1.1, 0.85 },
+        .{ 0, 2.35, 0.9, 0.85 },
+    },
+    .places = &.{
+        .{ .service = .shelter, .at = .{ -2.95, 0, -1.7 }, .yaw = 1.5708, .pose = .sit, .approach = .{ -2.3, 0, -1.7 } },
+        .{ .service = .shelter, .at = .{ -2.95, 0, -1.05 }, .yaw = 1.5708, .pose = .sit, .approach = .{ -2.3, 0, -1.05 } },
+        .{ .service = .shelter, .at = .{ -2.95, 0, -0.4 }, .yaw = 1.5708, .pose = .sit, .approach = .{ -2.3, 0, -0.4 } },
+        .{ .service = .shelter, .at = .{ -2.95, 0, 0.25 }, .yaw = 1.5708, .pose = .sit, .approach = .{ -2.3, 0, 0.25 } },
+        .{ .service = .shelter, .at = .{ -2.95, 0, 0.9 }, .yaw = 1.5708, .pose = .sit, .approach = .{ -2.3, 0, 0.9 } },
+        .{ .service = .shelter, .at = .{ 2.95, 0, -1.7 }, .yaw = -1.5708, .pose = .sit, .approach = .{ 2.3, 0, -1.7 } },
+        .{ .service = .shelter, .at = .{ 2.95, 0, -1.05 }, .yaw = -1.5708, .pose = .sit, .approach = .{ 2.3, 0, -1.05 } },
+        .{ .service = .shelter, .at = .{ 2.95, 0, -0.4 }, .yaw = -1.5708, .pose = .sit, .approach = .{ 2.3, 0, -0.4 } },
+        .{ .service = .shelter, .at = .{ 2.95, 0, 0.25 }, .yaw = -1.5708, .pose = .sit, .approach = .{ 2.3, 0, 0.25 } },
+        .{ .service = .shelter, .at = .{ 2.95, 0, 0.9 }, .yaw = -1.5708, .pose = .sit, .approach = .{ 2.3, 0, 0.9 } },
+        .{ .service = .shelter, .at = .{ -0.9, 0, -1.3 }, .yaw = 2.6, .pose = .stand, .approach = .{ -0.9, 0, -1.3 } },
+        .{ .service = .shelter, .at = .{ 0.95, 0, -1.2 }, .yaw = 3.6, .pose = .stand, .approach = .{ 0.95, 0, -1.2 } },
+        .{ .service = .shelter, .at = .{ -0.8, 0, 0.1 }, .yaw = -1.2, .pose = .stand, .approach = .{ -0.8, 0, 0.1 } },
+        .{ .service = .shelter, .at = .{ 0.85, 0, 0.3 }, .yaw = 1.4, .pose = .stand, .approach = .{ 0.85, 0, 0.3 } },
+    },
+    .posts = &.{},
+    .uses = &.{
+        .{ .action = "rest", .label = "sit down for a while", .radius = 1.3, .x = -2.3, .z = -0.4 },
+    },
+    .width = 6.4,
 };
 
 const shop: Layout = .{

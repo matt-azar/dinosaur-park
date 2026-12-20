@@ -129,8 +129,8 @@ const Plan = struct {
             try self.visit(e.*, entry, key_name);
         }
         s.input.scenery = try scenery.Scenery.encode(self.scratch, rows);
-        if (seen.count() != 23) {
-            std.debug.print("Expected 19 park rooms + 2 extra kitchen themes + 2 counters, got {d}\n", .{seen.count()});
+        if (seen.count() != 24) {
+            std.debug.print("Expected 20 park rooms + 2 extra kitchen themes + 2 counters, got {d}\n", .{seen.count()});
             return error.MissingRooms;
         }
     }

@@ -46,13 +46,6 @@ pub fn arrived(s: *Simulation, p: *Party) !void {
     const i = s.buildings.index(p.goal.lot) orelse return idle(s, p, 0);
     const load = &s.visits.loads.items[i];
     if (load.door != p.goal.cell) return idle(s, p, 0);
-    if (p.goal.service == .shelter and s.buildings.rows.items[i].definition(s.catalog.?.data()).kind == .shelter) {
-        for (p.people()) |member| {
-            const row = member.row(&s.visitors);
-            row[g.ENERGY] = @min(1, row[g.ENERGY] + 0.15);
-        }
-        return idle(s, p, 10 * HZ);
-    }
     const counter = try s.visits.venue(s.allocator, p.goal.lot);
     load.waiting += p.size;
     counter.queue_high = @max(counter.queue_high, load.waiting);
@@ -122,6 +115,8 @@ fn quote(s: *Simulation, p: *Party, e: Entry) sales.Sale {
 fn capacity(b: *const catalog.Building) u32 {
     return switch (b.kind) {
         .tour => 6,
+        // One guest for each bench seat and standing spot of the shelter's room.
+        .shelter => 14,
         .resort, .attraction => 24,
         .viewing => 6,
         .tower, .dome_entrance, .play => 15,
@@ -224,7 +219,7 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
         now + @as(u64, @intFromFloat(@ceil(HZ * duration)));
     const indoors = switch (b.kind) {
         .shop => p.goal.service == .meal or p.goal.service == .bladder or p.goal.service == .souvenir,
-        .resort, .clinic, .viewing, .dome_entrance, .tower, .attraction, .tour => true,
+        .resort, .clinic, .shelter, .viewing, .dome_entrance, .tower, .attraction, .tour => true,
         else => false,
     };
     people.mode(s, p, if (ride) g.S_RIDE else g.S_USE, @as(f64, @floatFromInt(p.due - now)) / HZ, indoors);

@@ -236,7 +236,7 @@ OPS1 follows the visit data. [Work records](../src/game/staff/operation_records.
 
 ## On the ground
 
-A room uses local coordinates for walking, the camera and interaction. The [room table](../data/rooms.zig) selects 20 floor plans for 23 building types. Three restaurant designs share a layout. Food and drinks stands serve over the counter from the path. Occupied rooms show the actual customers, and conversation and visit state stay with their park. Employee attention and indoor walking are viewer animation.
+A room uses local coordinates for walking, the camera and interaction. The [room table](../data/rooms.zig) selects 21 floor plans for 24 building types. Three restaurant designs share a layout. Food and drinks stands serve over the counter from the path. Occupied rooms show the actual customers, and conversation and visit state stay with their park. Employee attention and indoor walking are viewer animation.
 
 [Survival](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-survival.md) uses the same island, inventory, collision, equipment and encounter rules as the applicable [missions](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-scenarios.md). Record checks use the official rules and exclude edited practice victories. [Audio](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-sound.md) follows the listener through room and vehicle changes.
 

@@ -340,8 +340,15 @@ test "a storm changes demand, shelter choice and exposure without charging for r
     try f.check();
     try moveTo(s, p, door);
     try t.expect(e.covered(row));
+    // Guests wait out the storm inside the shelter's room, free of charge.
     try service.arrived(s, p);
+    try t.expectEqual(.queuing, p.phase);
+    try decisions.prepare(s);
+    try service.serve(s, p, 0);
+    try t.expectEqual(.serving, p.phase);
     try t.expectEqual(s.time.tick + 10 * HZ, p.due);
+    try t.expect(p.served & 1 != 0);
+    service.finish(s, p);
     try t.expectApproxEqAbs(0.8, row[g.ENERGY], 0.00001);
     e.clear(index);
     e.think(s, p);
