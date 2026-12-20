@@ -433,6 +433,10 @@ pub fn zoneOf(m: *Map, i: i64) i32 {
 
 fn floodZones(m: *Map) void {
     const n: usize = @intCast(m.n);
+    if (m.zone.len != n * n) {
+        if (m.zone.len != 0) gd.allocator.free(m.zone);
+        m.zone = gd.allocator.alloc(i32, n * n) catch @trap();
+    }
     @memset(m.zone, -1);
     var stack: List(i32) = .{};
     defer stack.free();

@@ -214,7 +214,7 @@ fn finish(s: *Simulation, draft: *Draft, road_banks: u64, submit: bool) !Invoice
         return .{};
     }
     if (s.economy) |*e| {
-        var original = try Grid.restore(s.allocator, s.input.map);
+        var original = try Grid.view(s.allocator, s.input.map);
         defer original.deinit();
         cost = try @import("../game/economy/economy_land.zig").invoice(&original, &draft.grid, draft.changed, &s.catalog.?.data().settings, s.scenery.rows);
         // BuildTool._road_cells excludes the new banks in the bridge plan.
@@ -233,6 +233,7 @@ pub const Draft = struct {
     grid: Grid,
     changed: []decor.Change,
     version: u64,
+    home: *Simulation,
     natural: bool = false,
     // Only pure terrain strokes use per-corner protection. Mixed commands
     // and construction retain the all-or-nothing occupancy check.
@@ -281,14 +282,15 @@ pub const Draft = struct {
     pub fn init(s: *Simulation) !Draft {
         if (s.population == null) return error.CaptureRequired;
         if (s.input.graph_version >= 1 << 53) return error.GraphVersionOverflow;
-        var g = try Grid.restore(s.allocator, s.input.map);
+        var g = try Grid.restoreInto(s.allocator, s.input.map, try takeSpare(s));
         errdefer g.deinit();
         const changed = try g.arena.allocator().alloc(decor.Change, g.water.len);
         decor.initChanges(&g, changed, s.scenery.rows);
-        return .{ .grid = g, .changed = changed, .version = s.input.graph_version };
+        return .{ .grid = g, .changed = changed, .version = s.input.graph_version, .home = s };
     }
 
     pub fn deinit(self: *Draft) void {
+        if (self.grid.takeBuffer()) |b| giveSpare(self.home, b);
         self.grid.deinit();
         self.* = undefined;
     }
@@ -331,9 +333,10 @@ pub const Draft = struct {
         const projected = if (data) |d| try lots.project(g, buildings, d, s.time.tick) else null;
         var next: Map = undefined;
         next.init();
-        errdefer next.deinit();
-        const section = try g.bake(a, &next);
+        errdefer next.releaseExcept(old);
+        const section = try g.bakeFrom(a, &next, if (patching) .{ .map = old, .bytes = s.input.map } else null);
         errdefer a.free(section);
+        if (verify) try check(a, section, &next);
         if (!breach_only and self.guards == null) try visitResidents(s, true, MapChange{ .old = old, .next = &next }, protect);
         if (data) |d| try lots.checkDoors(&next, buildings, d);
         const herd = &s.population.?.herd;
@@ -346,21 +349,27 @@ pub const Draft = struct {
         // An imported capture can have a different sample layout. The
         // comparison excludes just the probes, never the authoritative data.
         const samples = g.h.probes * @sizeOf(@import("world.zig").Probe);
-        if (std.mem.eql(u8, section[0 .. section.len - samples], s.input.map[0 .. s.input.map.len - samples]) and
-            std.mem.eql(u8, s.input.scenery, scene)) return error.NoChange;
+        const same_map = if (g.changed) |changed| !changed else std.mem.eql(u8, section[0 .. section.len - samples], s.input.map[0 .. s.input.map.len - samples]);
+        if (same_map and std.mem.eql(u8, s.input.scenery, scene)) return error.NoChange;
         // Caches may key on the address of the native map and a revision.
         // This replacement reuses the address, so all revisions must advance.
         inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
             @field(next, name) = @field(old, name) + 1;
+        next.markBaked();
         @import("../game/wildlife/wild_trees.zig").edited(s, self.changed, self.natural);
         if (self.guards != null or g.bank_grades.count() > 0) routes.reground(&s.population.?, &s.visitors, old, &next);
-        old.deinit();
+        old.releaseExcept(&next);
         old.* = next;
         s.gates.reapply(old);
         s.scenery.deinit();
         s.scenery = placements;
-        if (s.landscape) |prev| prev.deinit(a);
-        s.landscape = .{ .map = section, .scenery = scene };
+        var spare: []u8 = &.{};
+        if (s.landscape) |prev| {
+            a.free(prev.scenery);
+            if (prev.spare.len != 0) a.free(prev.spare);
+            spare = prev.map;
+        }
+        s.landscape = .{ .map = section, .scenery = scene, .spare = spare };
         s.input.map = section;
         s.input.scenery = scene;
         s.input.graph_version += 1;
@@ -368,6 +377,48 @@ pub const Draft = struct {
         routes.refresh(&s.population.?, &s.visitors, s.input.graph_version);
     }
 };
+
+/// A buffer the length of the map section for an edit to work in: the one
+/// kept from the last edit when it fits, so no fresh memory is mapped.
+fn takeSpare(s: *Simulation) ![]u8 {
+    if (s.landscape) |*l| {
+        if (l.spare.len == s.input.map.len) {
+            defer l.spare = &.{};
+            return l.spare;
+        }
+    }
+    return s.allocator.alloc(u8, s.input.map.len);
+}
+
+fn giveSpare(s: *Simulation, buffer: []u8) void {
+    if (s.landscape) |*l| {
+        if (l.spare.len == 0 and buffer.len == s.input.map.len) {
+            l.spare = buffer;
+            return;
+        }
+    }
+    s.allocator.free(buffer);
+}
+
+/// Build each edited map by patching the last one (false: from the bytes alone).
+pub var patching = true;
+
+/// Check every patched map against a whole rebuild from the same bytes (tests).
+pub var verify = @import("builtin").is_test;
+
+fn check(a: Allocator, section: []const u8, next: *Map) !void {
+    const copy = try a.dupe(u8, section);
+    defer a.free(copy);
+    var full: Map = undefined;
+    full.init();
+    defer full.deinit();
+    try @import("world.zig").finish(&full, copy, a);
+    if (!std.mem.eql(u8, copy, section)) return error.PatchedSectionDiffers;
+    if (@import("world.zig").same(&full, next)) |part| {
+        std.log.err("patched map differs from a whole rebuild in {s}", .{part});
+        return error.PatchedMapDiffers;
+    }
+}
 
 /// A brush must omit the same people, vehicles and animals protected at commit.
 pub fn visitResidents(s: *Simulation, include_dinosaurs: bool, context: anytype, comptime visit: anytype) !void {

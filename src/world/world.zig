@@ -111,7 +111,7 @@ comptime {
 
 // Inputs can be unaligned, even on a little-endian host. Inspect each value
 // before allocating the aligned arrays the map's bulk setters expect.
-fn floatGrid(in: *Reader, count: usize) ![]const u8 {
+pub fn floatGrid(in: *Reader, count: usize) ![]const u8 {
     const bytes = try in.take(count * 4);
     for (std.mem.bytesAsSlice(u32, bytes)) |bits| {
         const value: f32 = @bitCast(std.mem.littleToNative(u32, bits));
@@ -120,7 +120,7 @@ fn floatGrid(in: *Reader, count: usize) ![]const u8 {
     return bytes;
 }
 
-fn byteGrid(in: *Reader, count: usize, max: u8) ![]const u8 {
+pub fn byteGrid(in: *Reader, count: usize, max: u8) ![]const u8 {
     const bytes = try in.take(count);
     for (bytes) |value| if (value > max) return error.InvalidMapFlag;
     return bytes;
@@ -128,7 +128,7 @@ fn byteGrid(in: *Reader, count: usize, max: u8) ![]const u8 {
 
 // The two directions have different strides. Reject duplicate, out-of-order
 // and out-of-bounds gates before turning a packed edge into an array index.
-fn gates(in: *Reader, count: usize, n: i64) ![]const u8 {
+pub fn gates(in: *Reader, count: usize, n: i64) ![]const u8 {
     const bytes = try in.take(count * 8);
     var previous: i64 = -1;
     for (std.mem.bytesAsSlice(i64, bytes)) |bits| {
@@ -232,20 +232,29 @@ fn read(m: *Map, bytes: anytype, alloc: std.mem.Allocator, comptime author: bool
     }
     m.regionsStale(h.entrance, h.entrance2, try aligned(i32, a, links));
     m.settle();
+    try sample(m, h, probes[0..h.probes], bytes, author);
+    m.markBaked();
+}
 
+/// Record (`author`) or check the probes of a settled map.
+pub fn sample(m: *const Map, h: Header, probes: []const Probe, bytes: anytype, comptime author: bool) !void {
     var output = if (author) std.Io.Writer.fixed(bytes[bytes.len - h.probes * @sizeOf(Probe) ..]) else {};
-    for (probes[0..h.probes]) |p| {
+    for (probes) |p| {
         const cx = p.at % h.n;
         const cz = p.at / h.n;
         const x = (@as(f64, @floatFromInt(cx)) + 0.25) * h.cell;
         const z = (@as(f64, @floatFromInt(cz)) + 0.75) * h.cell;
-        const sample = Probe{ .at = p.at, .region = @intCast(m.regionAt(cx, cz)), .ground = m.groundY(x, z), .road = m.roadY(x, z) };
+        const got = Probe{ .at = p.at, .region = @intCast(m.regionAt(cx, cz)), .ground = m.groundY(x, z), .road = m.roadY(x, z) };
         if (author) {
-            try output.writeStruct(sample, .little);
-        } else if (!std.meta.eql(p, sample)) return error.MapProbeMismatch;
+            try output.writeStruct(got, .little);
+        } else if (!std.meta.eql(p, got)) return error.MapProbeMismatch;
     }
 }
 
+pub const patch = @import("world_patch.zig").patch;
+pub const same = @import("world_patch.zig").same;
+
 test {
     _ = @import("world_test.zig");
+    _ = @import("world_patch.zig");
 }

@@ -7,6 +7,7 @@ const Catalog = @import("../integration/catalog.zig").Catalog;
 const sim = @import("../game/simulation/simulation.zig");
 const Capture = @import("../saves/format.zig").Capture;
 const Search = @import("routes.zig").Search;
+const edit_fence = @import("edit_fence.zig");
 
 fn make() ![]u8 {
     var game = try Catalog.defaults(t.allocator);
@@ -733,4 +734,90 @@ test "construct hand planting follows open slopes, respecting the same dry groun
         try t.expectEqual(cash - 25, s.economy.?.cash);
         try t.expectEqual(park.map.TREE, m.tree[m.index(x, 64)]);
     }
+}
+
+/// Run the same random edits and ticks with patched maps and with maps
+/// rebuilt from their bytes alone. Every patched map is also compared with
+/// a whole rebuild as it is made (`edit.verify`).
+fn randomEdits(bytes: []const u8, patching: bool) ![]u8 {
+    defer park.world.shutdown();
+    const was = edit.patching;
+    edit.patching = patching;
+    defer edit.patching = was;
+    var s = try load(bytes);
+    defer s.deinit();
+    if (s.economy) |*e| e.cash = 1 << 40;
+    var rng = std.Random.DefaultPrng.init(99);
+    const r = rng.random();
+    const tools = std.enums.values(edit.Tool);
+    var done: std.ArrayList(edit.Action) = .empty;
+    defer done.deinit(t.allocator);
+    for (0..300) |step| {
+        var action: edit.Action = undefined;
+        if (done.items.len > 0 and r.uintLessThan(u8, 10) < 4) {
+            // Undo or change something already there.
+            action = done.items[r.uintLessThan(usize, done.items.len)];
+            action.tool = switch (action.tool) {
+                .tree, .giant_tree, .rock => .clear,
+                .path => if (r.boolean()) .remove_path else .bollard,
+                .road => .remove_road,
+                .track => .remove_track,
+                .bollard => .remove_bollard,
+                .bridge_foot, .bridge_road, .bridge_track => .remove_bridge,
+                .fence, .high_fence => switch (r.uintLessThan(u8, 3)) {
+                    0 => .remove_fence,
+                    1 => .gate,
+                    else => .open_gate,
+                },
+                .gate => if (r.boolean()) .ungate else .close_gate,
+                .raise => .lower,
+                .lower, .level => .smooth,
+                else => .raise,
+            };
+            // A gate spans its own width of an existing fence.
+            if (action.tool == .gate) action.length = edit_fence.gate_width;
+        } else {
+            const tool = tools[r.uintLessThan(usize, tools.len)];
+            // Work near the landing, where the land is dry and flat enough.
+            const fence_tool = switch (tool) {
+                .fence, .high_fence, .gate, .open_gate, .close_gate, .ungate, .remove_fence => true,
+                else => false,
+            };
+            const length: u16 = if (tool == .gate) edit_fence.gate_width else if (fence_tool) 1 + r.uintLessThan(u16, 6) else 1;
+            action = .{
+                .tool = tool,
+                .x = 40 + r.uintLessThan(u16, 48),
+                .z = 40 + r.uintLessThan(u16, 48),
+                .width = switch (tool) {
+                    .road => 4,
+                    .track => 2,
+                    .gate => length,
+                    else => if (fence_tool) 1 else 1 + r.uintLessThan(u16, 4),
+                },
+                .depth = if (fence_tool) 1 else 1 + r.uintLessThan(u16, 6),
+                .length = length,
+                .axis = if (r.boolean()) .x else .z,
+                .amount = 0.25 + @as(f64, @floatFromInt(r.uintLessThan(u8, 8))) * 0.25,
+            };
+        }
+        if (edit.apply(&s, &.{action})) |_| {
+            try done.append(t.allocator, action);
+        } else |err| switch (err) {
+            error.PatchedMapDiffers, error.PatchedSectionDiffers => return err,
+            else => {},
+        }
+        if (step % 8 == 0) for (0..20) |_| try s.step();
+    }
+    try t.expect(done.items.len > 90);
+    return s.checkpoint(t.allocator);
+}
+
+test "patched maps match whole rebuilds through random edits of every tool" {
+    const bytes = try make();
+    defer t.allocator.free(bytes);
+    const patched = try randomEdits(bytes, true);
+    defer t.allocator.free(patched);
+    const rebuilt = try randomEdits(bytes, false);
+    defer t.allocator.free(rebuilt);
+    try t.expectEqualSlices(u8, rebuilt, patched);
 }

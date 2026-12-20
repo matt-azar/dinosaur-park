@@ -31,11 +31,19 @@ pub const Grid = struct {
     // Draft-only record of grading included in the price of a bridge.
     // Explicit sculpting before or after it must still be billed.
     bank_grades: std.AutoHashMapUnmanaged(usize, struct { before: f32, after: f32 }) = .empty,
+    /// A copy of the section the planes are read and written in place
+    /// (`restoreInto`). `bakeFrom` hands it on as the new section when the
+    /// lists after the planes keep their lengths. Owned unless `borrowed`.
+    buffer: []u8 = &.{},
+    borrowed: bool = false,
+    /// Whether the last `bakeFrom` changed the section beyond its probes,
+    /// when the patch worked it out.
+    changed: ?bool = null,
 
     comptime {
         for (std.meta.fieldNames(Grid)) |name| {
             const T = @FieldType(Grid, name);
-            if ((T == []f32 or T == []u8) and !@hasField(@TypeOf(world.layers), name))
+            if ((T == []f32 or T == []u8) and !@hasField(@TypeOf(world.layers), name) and !std.mem.eql(u8, name, "buffer") and !std.mem.eql(u8, name, "changed"))
                 @compileError("Missing MAP1 layer " ++ name);
         }
     }
@@ -86,6 +94,62 @@ pub const Grid = struct {
         return result;
     }
 
+    /// `restore` into `buffer` (owned by the grid from now on): a copy of
+    /// `section` whose planes the grid uses in place, so the edit's bake has
+    /// no planes to write. Falls back to `restore` where the planes cannot
+    /// be used in place (a big-endian host, an odd width, a misaligned buffer).
+    pub fn restoreInto(allocator: Allocator, section: []const u8, buffer: []u8) !Grid {
+        if (!inPlace(section, buffer)) {
+            allocator.free(buffer);
+            return restore(allocator, section);
+        }
+        @memcpy(buffer, section);
+        var grid = try overlay(allocator, buffer);
+        grid.buffer = buffer;
+        return grid;
+    }
+
+    /// The planes of `section` without a copy, for reading only (a price
+    /// quote's view of the map before an edit). Falls back to `restore`.
+    pub fn view(allocator: Allocator, section: []const u8) !Grid {
+        if (!inPlace(section, section)) return restore(allocator, section);
+        var grid = try overlay(allocator, @constCast(section));
+        grid.buffer = @constCast(section);
+        grid.borrowed = true;
+        return grid;
+    }
+
+    fn inPlace(section: []const u8, buffer: []const u8) bool {
+        if (@import("builtin").cpu.arch.endian() != .little or buffer.len != section.len or section.len < @sizeOf(world.Header)) return false;
+        if (@intFromPtr(buffer.ptr) % @alignOf(f32) != 0) return false;
+        const n = std.mem.readInt(u32, section[0..4], .little);
+        return n % 2 == 0; // every f32 plane then starts on a multiple of four
+    }
+
+    fn overlay(allocator: Allocator, bytes: []u8) !Grid {
+        var in = std.Io.Reader.fixed(bytes);
+        const h = try in.takeStruct(world.Header, .little);
+        try h.check(bytes.len);
+        var result: Grid = .{ .arena = .init(allocator), .h = h };
+        errdefer result.arena.deinit();
+        const a = result.arena.allocator();
+        var at: usize = @sizeOf(world.Header);
+        inline for (world.layer_names) |name| {
+            const layer = @field(world.layers, name);
+            const E = layer.Element();
+            const len = layer.count(h) * @sizeOf(E);
+            std.debug.assert(at % @alignOf(E) == 0);
+            @field(result, name) = @alignCast(std.mem.bytesAsSlice(E, bytes[at..][0..len]));
+            at += len;
+        }
+        in.toss(at - @sizeOf(world.Header));
+        result.hand = try in.readSliceEndianAlloc(a, i64, h.hand, .little);
+        result.opened = try in.readSliceEndianAlloc(a, i64, h.opened, .little);
+        result.links = try in.readSliceEndianAlloc(a, i32, h.links, .little);
+        if (in.bufferedLen() != h.probes * @sizeOf(world.Probe)) return error.WrongMapLength;
+        return result;
+    }
+
     fn blank(allocator: Allocator, h: world.Header) !Grid {
         var grid: Grid = .{ .arena = .init(allocator), .h = h };
         errdefer grid.deinit();
@@ -99,7 +163,15 @@ pub const Grid = struct {
         return grid;
     }
 
+    /// Take back the buffer, if the grid still owns one.
+    pub fn takeBuffer(self: *Grid) ?[]u8 {
+        if (self.borrowed or self.buffer.len == 0) return null;
+        defer self.buffer = &.{};
+        return self.buffer;
+    }
+
     pub fn deinit(self: *Grid) void {
+        if (self.takeBuffer()) |b| self.arena.child_allocator.free(b);
         self.arena.deinit();
         self.* = undefined;
     }
@@ -120,17 +192,47 @@ pub const Grid = struct {
     /// Return a portable section and its settled map. The caller supplies
     /// an initialized empty destination and owns the returned bytes.
     pub fn bake(self: *const Grid, allocator: Allocator, map: *park.map.Map) ![]u8 {
+        return (try self.encode(allocator, map, null, false)).bytes;
+    }
+
+    /// `bake` an edit of `from`: its section and the live map built from
+    /// it. The new map shares the layers the edit left alone with that map
+    /// (world.zig `patch`); free it with `releaseExcept` while that map lives.
+    pub fn bakeFrom(self: *Grid, allocator: Allocator, map: *park.map.Map, from: ?Source) ![]u8 {
+        // The planes are already in place in an owned buffer of this length.
+        const in_place = !self.borrowed and self.buffer.len == self.length();
+        self.changed = null;
+        const baked = try self.encode(allocator, map, from, in_place);
+        self.changed = baked.changed;
+        // The caller owns the section now. The planes still read it.
+        if (in_place) self.buffer = &.{};
+        return baked.bytes;
+    }
+
+    fn sectionHeader(self: *const Grid) world.Header {
         var h = self.h;
-        if (self.hand.len > self.hp_h.len * 2 or self.opened.len > self.hp_h.len * 2 or
-            self.links.len > self.path.len) return error.InvalidMapHeader;
         h.hand = @intCast(self.hand.len);
         h.opened = @intCast(self.opened.len);
         h.links = @intCast(self.links.len);
-        const bytes = try allocator.alloc(u8, h.byteLength());
-        errdefer allocator.free(bytes);
+        return h;
+    }
+
+    fn length(self: *const Grid) usize {
+        if (self.hand.len > self.hp_h.len * 2 or self.opened.len > self.hp_h.len * 2 or self.links.len > self.path.len) return 0;
+        return self.sectionHeader().byteLength();
+    }
+
+    fn encode(self: *const Grid, allocator: Allocator, map: *park.map.Map, from: ?Source, in_place: bool) !struct { bytes: []u8, changed: ?bool } {
+        if (self.hand.len > self.hp_h.len * 2 or self.opened.len > self.hp_h.len * 2 or
+            self.links.len > self.path.len) return error.InvalidMapHeader;
+        const h = self.sectionHeader();
+        const bytes = if (in_place) self.buffer else try allocator.alloc(u8, h.byteLength());
+        errdefer if (!in_place) allocator.free(bytes);
         var out = std.Io.Writer.fixed(bytes);
         try out.writeStruct(h, .little);
-        inline for (world.layer_names) |name| {
+        if (in_place) {
+            out.end = h.offset(null);
+        } else inline for (world.layer_names) |name| {
             const values = @field(self, name);
             if (@TypeOf(values) == []u8)
                 try out.writeAll(values)
@@ -145,9 +247,12 @@ pub const Grid = struct {
             try out.writeStruct(world.Probe{ .at = @intCast(at), .region = 0, .ground = 0, .road = 0 }, .little);
         }
         if (out.buffered().len != bytes.len) return error.WrongMapLength;
+        if (from) |old| return .{ .bytes = bytes, .changed = try world.patch(map, old.map, old.bytes, bytes, allocator) };
         try world.finish(map, bytes, allocator);
-        return bytes;
+        return .{ .bytes = bytes, .changed = null };
     }
+
+    pub const Source = struct { map: *park.map.Map, bytes: []const u8 };
 };
 
 test "MAP1 layers retain the original wire order and fence offset" {

@@ -61,10 +61,14 @@ pub fn loadMap(input: format.Capture, alloc: Allocator) !void {
 pub const Landscape = struct {
     map: []u8,
     scenery: []u8,
+    /// The map section before the last edit, kept to copy the next edit
+    /// into without mapping fresh memory (world/edit.zig `Draft`).
+    spare: []u8 = &.{},
 
     pub fn deinit(self: Landscape, alloc: Allocator) void {
         alloc.free(self.map);
         alloc.free(self.scenery);
+        if (self.spare.len != 0) alloc.free(self.spare);
     }
 };
 

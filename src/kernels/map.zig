@@ -396,6 +396,8 @@ pub const Map = struct {
     sea: []u8, // n * n: 1 = water joined to the map's edge
     reach: []u8, // n * n: 1 = a path cell guests can walk to from the gates
     regions_dirty: bool,
+    /// The next flood keeps `sea`: an edit that changed no water (world.zig).
+    sea_known: bool = false,
     // One bit per 8x8 block. Only valid after the region flood, which
     // already depends on every change to BUILT or either fence layer.
     obstacles: [64]u64 = @splat(0),
@@ -427,6 +429,15 @@ pub const Map = struct {
     region_rev: i64,
     /// Road laid or taken up (what a vehicle's route search keeps its road distances by).
     road_rev: i64,
+    /// `ground_rev`, `cells_rev`, `tree_rev` and `fence_rev` when the map was
+    /// last built from its saved section (world.zig). While they still
+    /// match, every layer taken from the section is as the section says,
+    /// so an edit can patch the layers it changed and share the rest.
+    baked: [4]i64 = @splat(-1),
+    /// Grids an earlier map left behind for the next patched map to reuse
+    /// (`releaseExcept`, `takeSpare`), so an edit maps no fresh memory.
+    spare_u8: [4][]u8 = @splat(&.{}),
+    spare_i32: [2][]i32 = @splat(&.{}),
 
     pub fn init(self: *Map) void {
         self.* = .{
@@ -470,7 +481,72 @@ pub const Map = struct {
             .road_rev = 0,
         };
     }
+
+    pub fn markBaked(self: *Map) void {
+        self.baked = .{ self.ground_rev, self.cells_rev, self.tree_rev, self.fence_rev };
+    }
+    pub fn isBaked(self: *const Map) bool {
+        return std.mem.eql(i64, &self.baked, &.{ self.ground_rev, self.cells_rev, self.tree_rev, self.fence_rev });
+    }
+
+    /// Free what this map owns that `keep` does not share. A map patched
+    /// from another (world.zig `patch`) shares the layers an edit left alone.
+    pub fn releaseExcept(self: *Map, keep: *Map) void {
+        if (self.upkeep.litter.values.ptr != keep.upkeep.litter.values.ptr) self.upkeep.litter.data.deinit();
+        if (self.upkeep.cuts.values.ptr != keep.upkeep.cuts.values.ptr) self.upkeep.cuts.data.deinit();
+        if (self.heights.items().ptr != keep.heights.items().ptr) self.heights.deinit();
+        inline for (.{ "flags", "bridge", "tree", "deck", "hole", "fence_h", "fence_v", "gate_h", "gate_v", "open_h", "open_v", "zone", "region", "sea", "reach", "cells_flat" }) |name| {
+            const mine = @field(self, name);
+            if (mine.len != 0 and mine.ptr != @field(keep, name).ptr) {
+                if (!keep.giveSpare(mine)) alloc.free(mine);
+            }
+        }
+        inline for (.{ "infos", "shore_flat", "fresh_flat", "weak_at", "stack", "links" }) |name| {
+            if (@field(self, name).buf.ptr != @field(keep, name).buf.ptr) @field(self, name).free();
+        }
+        self.freeSpares();
+        self.* = undefined;
+    }
+
+    fn giveSpare(self: *Map, grid_: anytype) bool {
+        const bin = switch (@TypeOf(grid_)) {
+            []u8 => &self.spare_u8,
+            []i32 => &self.spare_i32,
+            else => return false,
+        };
+        for (bin) |*slot| if (slot.len == 0) {
+            slot.* = grid_;
+            return true;
+        };
+        return false;
+    }
+
+    /// A grid of `len` left by an earlier map, or a new one. Its values are
+    /// whatever they were: the caller fills it.
+    pub fn takeSpare(self: *Map, comptime T: type, len: usize) []T {
+        const bin = if (T == u8) &self.spare_u8 else &self.spare_i32;
+        for (bin) |*slot| if (slot.len == len) {
+            defer slot.* = &.{};
+            return slot.*;
+        };
+        return alloc.alloc(T, len) catch @trap();
+    }
+
+    /// Hand the spare grids to another map.
+    pub fn moveSpares(self: *Map, to: *Map) void {
+        to.spare_u8 = self.spare_u8;
+        to.spare_i32 = self.spare_i32;
+        self.spare_u8 = @splat(&.{});
+        self.spare_i32 = @splat(&.{});
+    }
+
+    fn freeSpares(self: *Map) void {
+        for (&self.spare_u8) |*g| drop(g);
+        for (&self.spare_i32) |*g| drop(g);
+    }
+
     pub fn deinit(self: *Map) void {
+        self.freeSpares();
         self.upkeep.deinit();
         self.heights.deinit();
         self.field = .{};
@@ -565,7 +641,7 @@ pub const Map = struct {
         self.gate_v = grid(u8, un * (un + 1), 0);
         self.open_h = grid(u8, (un + 1) * un, 0);
         self.open_v = grid(u8, un * (un + 1), 0);
-        self.zone = grid(i32, nn, -1);
+        self.zone = &.{}; // allocated by its first flood (route.zig)
         self.zone_rev = -1;
         self.region = grid(i32, nn, -1);
         self.sea = grid(u8, nn, 0);
@@ -574,7 +650,7 @@ pub const Map = struct {
         self.regions_dirty = true;
     }
 
-    inline fn walkBit(bits: u8, b: u8) u8 {
+    pub inline fn walkBit(bits: u8, b: u8) u8 {
         // ParkMap.is_walkable: stairs and decks are no ground (but the road
         // under a footbridge is, and a tour track bridge's deck), then dry
         // land with no building.
@@ -1698,7 +1774,7 @@ pub const Map = struct {
 
     /// ParkMap.ensure_regions: the connected areas dinosaurs can roam. A
     /// region is public if a path cell in it can be walked to from the gates.
-    fn flood(self: *Map) void {
+    pub fn flood(self: *Map) void {
         self.regions_dirty = false;
         self.infos.clear();
         self.shore_flat.clear();
@@ -1801,7 +1877,7 @@ pub const Map = struct {
         while (k + 2 < weak.len) : (k += 3) {
             if (region[@intCast(weak[k])] != region[@intCast(weak[k + 1])]) self.infos.buf[@intCast(weak[k + 2])].weak = true;
         }
-        self.markSea();
+        if (self.sea_known) self.sea_known = false else self.markSea();
         self.freshBanks();
     }
     inline fn noteWeak(self: *Map, i: usize, beyond: usize, rid: i32) void {
