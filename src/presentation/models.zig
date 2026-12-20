@@ -935,6 +935,9 @@ pub const Library = struct {
         const walker = Owner{ .mode = .foot, .speed = pace / style.scale[1], .input = .{ .ticks = 0, .forward = 1 } };
         var palette: [data.max_bones]Mat = undefined;
         const skin = palette[0..rig.bones.len];
+        // The whole body already faces `yaw` through the world matrix, so the
+        // rig must not add a head turn toward it when the person stands.
+        p.skeleton.heading = yaw;
         _ = rig.sample(&p.skeleton, &walker, base, yaw, self.seconds + style.phase, .{}, null, skin);
         self.rigged += 1;
         try self.batch.poseAs(.rigged_person, asset.group, .{
