@@ -73,9 +73,9 @@
     "summary": "No crash or correctness blocker. Head over-turn when standing fixed in 31c1280d. Open low: rigged/shader swaps near cap, on gesture and at hysteresis; lazy load hitch; LOD bake unchecked (in handoff).",
     "revision": "76dbe20ff8ce6970267349647f92d16db073f771"
   },
-  "next": "Matt's verdict on the pictures; preload + nearest-first cap; rig other 16 types if wanted",
+  "next": "Matt's look at agent-shots/2026-12-20-rigged-crowd-all; graphics review of nearest-first cut; dellpc/mjapc timing",
   "checkpoint": {
-    "revision": "31c1280d6f048bfe0fcf43e6a86502d56b3d12c5",
-    "checks": "zig build, zig build godot, zig build test 1298/1298, engine scenarios PASS, data unit tests, pictures"
+    "revision": "46c26493d7d03585631c950ff7257c5c82865662",
+    "checks": "zig build, zig build godot, zig build test exit 0, tests/run_all.sh -q ENGINE PASS, Godot Showcase street shots"
   }
 }
