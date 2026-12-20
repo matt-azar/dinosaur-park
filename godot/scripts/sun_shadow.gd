@@ -27,6 +27,9 @@ const BACK_M := 0.0
 const DEPTH_BIAS_M := 0.03
 ## Depth in the maps runs from the camera to this many meters (24 bits).
 const DEPTH_M := 4096.0
+## The shadow grid's anchor moves to the view's new look point once that is
+## this far away (each move redraws every stair-step once, while the view moves).
+const ANCHOR_M := 24.0
 
 var cascades: Array[SubViewport] = []
 var cameras: Array[Camera3D] = []
@@ -35,6 +38,8 @@ var walking := false
 var map_size := 0
 var godot_size := 0
 var caster_env: Environment
+var anchor := Vector3.INF
+var anchored := true # `--shadow-anchor 0`: snap from the origin, as Godot does
 
 
 func _ready() -> void:
@@ -100,7 +105,7 @@ func active() -> bool:
 
 
 ## Fits the cascades to the player's camera and sets the shaders' globals.
-## `toward_sun` is the held shadow direction (host._shadow_dir).
+## `toward_sun` points at the sun (the light's basis z, host._shadow_basis).
 func update(view: Camera3D, sun: DirectionalLight3D, toward_sun: Vector3, env: Environment, vp: Viewport) -> void:
 	var on := active() and sun.visible
 	# Godot tone maps in a post pass (and not in the scene shader) when
@@ -120,54 +125,43 @@ func update(view: Camera3D, sun: DirectionalLight3D, toward_sun: Vector3, env: E
 		RenderingServer.global_shader_parameter_set("sun_mode", Vector4(1.0 if active() else 0.0, 0.0, 0.0, 0.0 if post else 1.0))
 		return
 	var n := cascades.size()
-	var near := view.near
-	var max_d := minf(sun.directional_shadow_max_distance, view.far)
-	max_d = maxf(max_d, near + 0.001)
-	var rng := max_d - near
-	var dist: Array[float] = [near]
-	var offs := [sun.directional_shadow_split_1, sun.directional_shadow_split_2, sun.directional_shadow_split_3]
-	for i in n:
-		dist.append(near + (offs[i] if i < 3 else 1.0) * rng)
-	dist[n] = max_d
+	var dist := split_distances(view, sun, n)
 	var basis := Basis.looking_at(-toward_sun, Vector3.UP if absf(toward_sun.y) < 0.98 else Vector3.FORWARD).orthonormalized()
 	var xv := basis.x
 	var yv := basis.y
 	var zv := basis.z
 	var cam_xf := view.global_transform
-	var fwd := -cam_xf.basis.z.normalized()
-	var right := cam_xf.basis.x.normalized()
-	var up := cam_xf.basis.y.normalized()
-	var aspect := float(vp.get_visible_rect().size.x) / maxf(1.0, float(vp.get_visible_rect().size.y))
-	var tan_y := tan(deg_to_rad(view.fov) * 0.5)
-	if view.keep_aspect == Camera3D.KEEP_WIDTH:
-		tan_y /= aspect
+	var aspect := view_aspect(vp)
+	var tan_y := view_tan_y(view, aspect)
 	var ts := float(godot_size)
+	# The texel grid is snapped in light space measured from the anchor,
+	# a point near the view that stays put until the view moves away, not
+	# from the world's origin as Godot does. Turning the sun then moves the
+	# grid under the ground near the view only by the shadows' own motion,
+	# so their stair-steps no longer crawl (Matt, 2026-12-20).
+	var look := look_point(cam_xf, 0.5 * dist[n])
+	if not anchored:
+		anchor = Vector3.ZERO
+	elif anchor == Vector3.INF or anchor == Vector3.ZERO or anchor.distance_to(look) > ANCHOR_M:
+		anchor = look
+	var ax := xv.dot(anchor)
+	var ay := yv.dot(anchor)
 	var mats: Array[Projection] = []
 	var nbias := Vector4.ZERO
 	var splits := Vector4.ZERO
 	for i in n:
-		var pts: Array[Vector3] = []
-		for d in [dist[i], dist[i + 1]]:
-			var hh: float = d * tan_y
-			var hw: float = hh * aspect
-			var mid: Vector3 = cam_xf.origin + fwd * d
-			for sx in [-1.0, 1.0]:
-				for sy in [-1.0, 1.0]:
-					pts.append(mid + right * hw * sx + up * hh * sy)
-		var center := Vector3.ZERO
-		for p in pts:
-			center += p
-		center /= 8.0
-		var radius := 0.0
-		for p in pts:
-			radius = maxf(radius, center.distance_to(p))
-		radius *= ts / (ts - 2.0)
-		var unit := radius * 4.0 / ts
-		var x_max := snappedf(xv.dot(center) + radius, unit)
-		var x_min := snappedf(xv.dot(center) - radius, unit)
-		var y_max := snappedf(yv.dot(center) + radius, unit)
-		var y_min := snappedf(yv.dot(center) - radius, unit)
-		var half := maxf(x_max - x_min, y_max - y_min) * 0.5
+		var fit := frustum_fit(cam_xf, tan_y, aspect, dist[i], dist[i + 1], ts)
+		var center: Vector3 = fit[0]
+		var radius: float = fit[1]
+		# A map of fixed width snapped by whole texels: Godot snaps both
+		# edges by two texels each, so its width (and with it every texel)
+		# changes now and then as the sun turns, which redrew every edge.
+		var half := radius
+		var texel := 2.0 * half / float(maxi(1, map_size))
+		var x_min := ax + snappedf(xv.dot(center) - ax - half, texel)
+		var y_min := ay + snappedf(yv.dot(center) - ay - half, texel)
+		var x_max := x_min + 2.0 * half
+		var y_max := y_min + 2.0 * half
 		var z_min := zv.dot(center) - radius
 		var z_max := zv.dot(center) + radius + sun.directional_shadow_pancake_size + BACK_M
 		var c := cameras[i]
@@ -190,6 +184,66 @@ func update(view: Camera3D, sun: DirectionalLight3D, toward_sun: Vector3, env: E
 	var fade_from := fade_to * minf(sun.directional_shadow_fade_start, 0.999)
 	RenderingServer.global_shader_parameter_set("sun_shadow_info", Vector4(map_size, DEPTH_BIAS_M / DEPTH_M, fade_from, fade_to))
 	RenderingServer.global_shader_parameter_set("sun_mode", Vector4(1.0, float(n), 1.0 if level >= 2 else 0.0, 0.0 if post else 1.0))
+
+
+## Where cascade i of n begins and ends along the view (dist[i], dist[i+1]),
+## as RendererSceneCull splits the camera's range.
+static func split_distances(view: Camera3D, sun: DirectionalLight3D, n: int) -> Array[float]:
+	var near := view.near
+	var max_d := minf(sun.directional_shadow_max_distance, view.far)
+	max_d = maxf(max_d, near + 0.001)
+	var rng := max_d - near
+	var dist: Array[float] = [near]
+	var offs := [sun.directional_shadow_split_1, sun.directional_shadow_split_2, sun.directional_shadow_split_3]
+	for i in n:
+		dist.append(near + (offs[i] if i < 3 else 1.0) * rng)
+	dist[n] = max_d
+	return dist
+
+
+static func view_aspect(vp: Viewport) -> float:
+	return float(vp.get_visible_rect().size.x) / maxf(1.0, float(vp.get_visible_rect().size.y))
+
+
+static func view_tan_y(view: Camera3D, aspect: float) -> float:
+	var tan_y := tan(deg_to_rad(view.fov) * 0.5)
+	if view.keep_aspect == Camera3D.KEEP_WIDTH:
+		tan_y /= aspect
+	return tan_y
+
+
+## Godot's cascade sphere for the view between distances b and e: its
+## center and radius (one texel added on each side of a ts-texel map).
+static func frustum_fit(cam_xf: Transform3D, tan_y: float, aspect: float, b: float, e: float, ts: float) -> Array:
+	var fwd := -cam_xf.basis.z.normalized()
+	var right := cam_xf.basis.x.normalized()
+	var up := cam_xf.basis.y.normalized()
+	var pts: Array[Vector3] = []
+	for d in [b, e]:
+		var hh: float = d * tan_y
+		var hw: float = hh * aspect
+		var mid: Vector3 = cam_xf.origin + fwd * d
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				pts.append(mid + right * hw * sx + up * hh * sy)
+	var center := Vector3.ZERO
+	for p in pts:
+		center += p
+	center /= 8.0
+	var radius := 0.0
+	for p in pts:
+		radius = maxf(radius, center.distance_to(p))
+	return [center, radius * ts / (ts - 2.0)]
+
+
+## Roughly the ground the view looks at. There is no terrain query here, so
+## the view ray is taken down to sea level, between 4 m and `far` ahead.
+static func look_point(cam_xf: Transform3D, far: float) -> Vector3:
+	var fwd := -cam_xf.basis.z.normalized()
+	var d := 20.0
+	if fwd.y < -0.05:
+		d = maxf(0.0, cam_xf.origin.y) / -fwd.y
+	return cam_xf.origin + fwd * clampf(d, 4.0, maxf(4.0, far))
 
 
 ## Godot's Filmic curve before normalization (environment_storage.cpp).

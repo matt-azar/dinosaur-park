@@ -11,6 +11,8 @@ shows it slower. A real GPU has to decide.
 
 ## Done (dev)
 
+- 2026-12-20 (item-202, [smooth-shadows](smooth-shadows.md)): the maps' texel grid is snapped from an anchor near the view with a fixed width, so the turning sun no longer makes their edges crawl.
+
 - `godot/scripts/sun_shadow.gd` (`SunShadow`): one SubViewport per cascade
   (1 walking, 2 Medium/High, 4 Ultra) with an orthographic camera that sees
   only visual layer 20 (`CASTER_BIT`). The cascades are fitted exactly as Godot fits them

@@ -102,10 +102,6 @@ var cam: Camera3D
 var env: Environment
 var sun: DirectionalLight3D
 var sun_shadow: SunShadow
-## The direction the sun's shadows are cast from, held between steps (see
-## _shadow_dir) so the shadow map is not redrawn at a new angle every frame.
-var sun_held := Vector3.ZERO
-var sun_cam_last := Transform3D()
 var spot_light: SpotLight3D
 var omni_lights: Array[OmniLight3D] = []
 var sky_dome: MeshInstance3D
@@ -876,6 +872,7 @@ func _apply_shadows(sh: int, walking: bool) -> void:
 	sun.shadow_enabled = sh > 0 and not own
 	sun.light_cull_mask = 0 if own else 0xFFFFF
 	sun_shadow.configure(sh if own else 0, walking, cam.get_world_3d())
+	sun_shadow.anchored = String(args.get("shadow-anchor", "1")) != "0"
 	for key in slots:
 		_slot_layers(slots[key])
 	var cast := _terrain_cast()
@@ -1020,27 +1017,90 @@ static func _lin(col: Color) -> Vector3:
 
 
 ## Shadows flickered (Matt, 2026-12-20): the sun turns about 0.006 degrees
-## a frame at speed 1, and at every new angle the shadow map's texels fall
-## differently on the ground, so the stair-step pixels of every shadow edge
-## reshuffled each frame. The light now holds its direction and steps to the
-## true one only once it is SUN_STEP_DEG off (about every 1.3 s at speed 1),
-## or at once while the camera turns or moves fast, when the whole picture
-## changes anyway. The sky's sun disc and the far trees keep the true one.
-const SUN_STEP_DEG := 0.5
+## a frame at speed 1, and Godot snaps its shadow map's texel grid in light
+## space measured from the world's origin. Turning the light slides that
+## grid under the ground by the ground's distance from the origin along the
+## sun's rays times the angle, so the stair-steps of every shadow edge
+## crawled each frame. Holding the light and stepping it every 0.5 degrees
+## stopped the crawl but made the shadows jump (Matt, same day).
+##
+## Now the light turns every frame, but only about the axis from the world's
+## origin through the ground the view looks at (P). Such a turn leaves P's
+## place on Godot's grid exactly as it was, so near P the grid does not
+## slide at all and shadows move only as their casters' shadows really move.
+## Whatever of the sun's motion such a turn cannot follow is let fall behind,
+## up to SUN_LAG_DEG (nobody can see shadows a degree off the sun), and taken
+## up a little each frame while the view moves, when the picture changes
+## anyway. Only a view held still for long (about 10 s at speed 1) catches
+## up by sliding the grid, at a fraction of the old crawl and never in a jump.
+## `--sun-lock 0` turns the light with the sun again.
+const SUN_LAG_DEG := 1.5
 ## Just above Godot's 0.001 switch for the fog's sun glow (see _light).
 const SUN_SCATTER_FLOOR := 0.002
-const SUN_CAM_MOVE := 0.25 # meters a frame
-const SUN_CAM_TURN_DEG := 0.75 # degrees a frame
+const SUN_CATCH_DEG := 0.05 # taken up a frame while the view moves
+const SUN_CAM_MOVE := 0.05 # meters a frame
+const SUN_CAM_TURN_DEG := 0.2 # degrees a frame
+var sun_basis := Basis()
+var sun_locked := false
+var sun_cam_last := Transform3D()
 
 
-func _shadow_dir(dir: Vector3) -> Vector3:
-	var view := cam.global_transform if cam != null else Transform3D()
-	var moving := view.origin.distance_to(sun_cam_last.origin) > SUN_CAM_MOVE \
-			or (-view.basis.z).angle_to(-sun_cam_last.basis.z) > deg_to_rad(SUN_CAM_TURN_DEG)
-	sun_cam_last = view
-	if sun_held == Vector3.ZERO or moving or sun_held.angle_to(dir) > deg_to_rad(SUN_STEP_DEG):
-		sun_held = dir
-	return sun_held
+## The light's basis for the true direction toward the sun `dir`.
+func _shadow_basis(dir: Vector3) -> Basis:
+	var up := Vector3.UP if absf(dir.y) < 0.98 else Vector3.FORWARD
+	var fresh := Basis.looking_at(-dir, up).orthonormalized()
+	var lock_on := String(args.get("sun-lock", "1")) != "0"
+	if not lock_on or not sun_locked or shadow_level <= 0 or cam == null or not sun.shadow_enabled:
+		sun_locked = lock_on and shadow_level > 0 and cam != null
+		sun_basis = fresh
+		if cam != null:
+			sun_cam_last = cam.global_transform
+		return fresh
+	var xf := cam.global_transform
+	var moving := xf.origin.distance_to(sun_cam_last.origin) > SUN_CAM_MOVE \
+			or (-xf.basis.z).angle_to(-sun_cam_last.basis.z) > deg_to_rad(SUN_CAM_TURN_DEG)
+	sun_cam_last = xf
+	var n := 1 if shadow_walking else (4 if shadow_level >= 3 else 2)
+	var dist := SunShadow.split_distances(cam, sun, n)
+	var p := SunShadow.look_point(xf, 0.5 * dist[n])
+	var next := lock_turn(sun_basis, dir, p, deg_to_rad(SUN_LAG_DEG), deg_to_rad(SUN_CATCH_DEG) if moving else 0.0)
+	sun_basis = fresh if next == Basis() else next
+	return sun_basis
+
+
+## `prev` turned toward `dir` about the axis from the origin through `p`, so
+## `p` keeps its light-space x and y. The rest of the way to `dir` is left
+## behind, but by no more than `max_lag` radians, and `catch_up` radians of it
+## are taken now. Basis() after a jump of the sun (a time skip, a load).
+static func lock_turn(prev: Basis, dir: Vector3, p: Vector3, max_lag: float, catch_up: float) -> Basis:
+	var z := prev.z
+	if z.angle_to(dir) > max_lag + deg_to_rad(3.0) or p.length() < 1.0:
+		return Basis()
+	var axis := z.cross(dir)
+	var s := axis.length()
+	var out := prev
+	if s > 1e-12:
+		var want := axis / s * atan2(s, z.dot(dir))
+		var a := p.normalized()
+		var side := a.cross(z)
+		var side2 := side.length_squared()
+		if side2 > 1e-6:
+			# The turn about `a` that brings z nearest the turn wanted.
+			out = _turned(prev, a * (want.cross(z).dot(side) / side2))
+	var lag := out.z.angle_to(dir)
+	var keep := minf(max_lag, maxf(0.0, lag - catch_up))
+	if lag > keep:
+		var rest := out.z.cross(dir)
+		if rest.length() > 1e-12:
+			out = _turned(out, rest.normalized() * (lag - keep))
+	return out.orthonormalized()
+
+
+static func _turned(b: Basis, turn: Vector3) -> Basis:
+	var angle := turn.length()
+	if angle < 1e-12:
+		return b
+	return Basis(turn / angle, angle) * b
 
 
 ## 0.3.1's _update_sky (scripts/main.gd): sun energy and color through the
@@ -1082,9 +1142,7 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 	if dir.length() < 0.01:
 		dir = Vector3(-0.46, 0.82, 0.34)
 	dir = dir.normalized()
-	var held := _shadow_dir(dir)
-	var up := Vector3.UP if absf(held.y) < 0.98 else Vector3.FORWARD
-	sun.global_transform = Transform3D(Basis.looking_at(-held, up), Vector3.ZERO)
+	sun.global_transform = Transform3D(_shadow_basis(dir), Vector3.ZERO)
 	var e := sin(t * PI)
 	var golden := 1.0 - smoothstep(0.0, 0.22, t) + smoothstep(0.78, 1.0, t)
 	var dim := 1.0 - 0.3 * cloud - 0.4 * storm
