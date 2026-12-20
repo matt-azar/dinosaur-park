@@ -719,7 +719,7 @@ test "wildlife clutch inherits traits and survives a checkpoint before hatching"
         const data = s.catalog.?.data();
         const mother = try hatch.founder(p, data, .{ .species = "edmontosaurus", .x = 64, .z = 7 }, false);
         _ = try hatch.founder(p, data, .{ .species = "edmontosaurus", .x = 64, .z = 9 }, true);
-        p.herd.plans[mother.index].wild.breed_days = 5;
+        p.herd.plans[mother.index].wild.breed_days = p.herd.plans[mother.index].wild.kind.profile().every;
         for (0..clock.HZ) |_| try s.step();
         const nests = p.herd.ecology.nests.items;
         try t.expectEqual(1, nests.len);
@@ -758,7 +758,7 @@ test "wildlife stock courtship survives saving and young follow a living mother"
         for (0..clock.HZ) |_| try s.step();
         const k = b.kernel;
         try t.expect(k.stockRow(0).band > 0 and k.stockRow(0).band == k.stockRow(1).band);
-        b.stock.social[0].breed_days = 2.99999;
+        b.stock.social[0].breed_days = @import("stock_birth.zig").litter_days - 1e-5;
         break :blk try s.checkpoint(t.allocator);
     };
     defer t.allocator.free(ready);

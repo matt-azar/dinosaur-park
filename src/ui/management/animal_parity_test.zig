@@ -117,7 +117,7 @@ test "herd UI: name, follow and revisit both parents before and after a death th
     defer fixture.close(scene);
     try name(scene, mother, "Hazel");
     try name(scene, father, "Oak");
-    b.plans[mother.index].wild.breed_days = 5;
+    b.plans[mother.index].wild.breed_days = b.plans[mother.index].wild.kind.profile().every;
     for (0..hz) |_| try s.step();
     const nest = &b.ecology.nests.items[0];
     try select(scene, mother);
@@ -247,8 +247,8 @@ fn nursery(outside: bool) !Session {
     if (outside) _ = try life.founder("edmontosaurus", 68, 78, true);
     life.s.progress.mode = .park;
     Life.fence(29, 66);
-    life.s.population.?.herd.plans[0].wild.breed_days = 5;
-    life.s.population.?.herd.plans[2].wild.breed_days = 5;
+    life.s.population.?.herd.plans[0].wild.breed_days = life.s.population.?.herd.plans[0].wild.kind.profile().every;
+    life.s.population.?.herd.plans[2].wild.breed_days = life.s.population.?.herd.plans[2].wild.kind.profile().every;
     try life.census();
     return .{ .source = life.bytes, .world = life.s };
 }

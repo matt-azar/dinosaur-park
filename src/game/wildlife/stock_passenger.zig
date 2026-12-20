@@ -34,7 +34,7 @@ pub const Passenger = struct {
         if (d.post.role != .ranger or d.job.subject != null or p.number == 0 or d.job.lot != p.number) return false;
         if (p.number > s.population.?.herd.stock.counter or controls.stockRow(s, p.number) != null) return false;
         if (p.kind != park.spatial.GOAT and p.kind != park.spatial.PIG) return false;
-        if (p.age < 0 or p.age > 1e9 or p.life <= 0 or p.life > 1e9 or @abs(p.side) != 1 or p.breed_days < 0 or p.breed_days > 3.001) return false;
+        if (p.age < 0 or p.age > 1e9 or p.life <= 0 or p.life > 1e9 or @abs(p.side) != 1 or p.breed_days < 0 or p.breed_days > @import("stock_birth.zig").litter_days + 0.001) return false;
         for ([_]f64{ p.growth, p.health, p.hunger, p.thirst, p.mud }) |v| if (v < 0 or v > 1) return false;
         return true;
     }

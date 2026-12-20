@@ -327,7 +327,7 @@ test "stock family: both litters need food, nurse, resume after reload and wean 
         for (0..Hz) |_| try s.step();
         const band = b.kernel.stockRow(0).band;
         try testing.expect(band > 0 and b.kernel.stockRow(1).band == band);
-        b.stock.social[0].breed_days = 2.99999;
+        b.stock.social[0].breed_days = @import("stock_birth.zig").litter_days - 1e-5;
         for (0..Hz * 2) |_| {
             b.kernel.stockRow(0).hunger = 0.81;
             try s.step();

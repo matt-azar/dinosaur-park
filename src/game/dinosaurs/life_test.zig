@@ -151,7 +151,7 @@ test "herd life: a family survives renaming, a birth, a death and a checkpoint w
     const before = b.kernel.dinoRow(dad.index).*;
     const weight = @import("dino_damage.zig").bodyMass(b, dad.index);
     const trait = b.plans[dad.index].wild.temperament(before.number);
-    b.plans[mom.index].wild.breed_days = 5;
+    b.plans[mom.index].wild.breed_days = b.plans[mom.index].wild.kind.profile().every;
     for (0..clock.HZ) |_| try s.step();
     const nest = &b.ecology.nests.items[0];
     try expect(nest.days == 1.5 and nest.mother == 1 and nest.sire == 2);
@@ -338,7 +338,7 @@ test "herd life: a breeding decision distinguishes no mate, neutered, out of rea
     }
     try checkBlock(&p, i, .comfort);
     p.s.progress.mode = .reserve;
-    b.plans[i].wild.breed_days = 5;
+    b.plans[i].wild.breed_days = b.plans[i].wild.kind.profile().every;
     try expect(wild.sedate(&p.s, mother));
     try checkBlock(&p, i, .asleep);
     b.kernel.dinoRow(i).state = park.animals.DS.DS_IDLE;
@@ -395,8 +395,8 @@ test "herd life: move a nest without a helicopter, sell its sibling clutch exact
     _ = try p.founder("edmontosaurus", 44, 44, false);
     s.progress.mode = .park;
     Scene.fence(29, 66);
-    b.plans[0].wild.breed_days = 5;
-    b.plans[2].wild.breed_days = 5;
+    b.plans[0].wild.breed_days = b.plans[0].wild.kind.profile().every;
+    b.plans[2].wild.breed_days = b.plans[2].wild.kind.profile().every;
     try p.census();
     const nests = &b.ecology.nests;
     try equal(2, nests.items.len);
@@ -512,7 +512,7 @@ test "herd life: a sold parent leaves permanent ancestry but no stale target, es
     const loose = try p.founder("edmontosaurus", 67, 70, true);
     s.progress.mode = .park;
     Scene.fence(30, 60);
-    b.plans[0].wild.breed_days = 5;
+    b.plans[0].wild.breed_days = b.plans[0].wild.kind.profile().every;
     try p.census();
     b.ecology.nests.items[0].days = 0;
     try p.census();
@@ -551,7 +551,7 @@ test "herd life: a flooded nest finds a dry cell, loses unreachable eggs and an 
     _ = try p.founder("edmontosaurus", 45, 42, true);
     s.progress.mode = .park;
     Scene.fence(30, 86);
-    b.plans[0].wild.breed_days = 5;
+    b.plans[0].wild.breed_days = b.plans[0].wild.kind.profile().every;
     try p.census();
     const m = &park.world.get().map;
     const nests = &b.ecology.nests;

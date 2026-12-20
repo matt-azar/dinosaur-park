@@ -146,7 +146,7 @@ fn breeding(s: *const Sim, i: usize, v: Herd, buf: []u8) !Text {
     if (all.room() == 0 or (!s.isReserve() and all.stock >= 1000)) return "Will not breed: no room for more livestock.";
     const rate = if (s.isReserve()) birth.pace(all.stock) else @as(f64, 1);
     if (rate <= 0) return "Will not breed: grazing land cannot feed more young.";
-    const left = (3 - b.stock.social[i].breed_days) / rate;
+    const left = (birth.litter_days - b.stock.social[i].breed_days) / rate;
     return print(buf, "Will have {s} in about {d:.1} days.", .{ if (a.kind == park.spatial.GOAT) @as(Text, "kids") else "piglets", left });
 }
 

@@ -132,7 +132,8 @@ fn litter(s: *Sim, row: usize, room: usize) !usize {
 
 /// How near the played male must stand to court a female.
 pub const court_reach: f64 = 4;
-const litter_days: f64 = 3;
+/// Days between a female's litters (Matt, 2026-12-20: twice the old 3).
+pub const litter_days: f64 = 6;
 
 fn courted(st: anytype, i: usize) bool {
     return st.social[i].breed_days + 1e-10 >= litter_days;

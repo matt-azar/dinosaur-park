@@ -180,7 +180,7 @@ test "played animal: a young male cannot mate, and a played billy goat sires a l
     try s.submit(.{ .animal = .{ .take = .{ .stock = billy } } });
     const her = control.stockRow(s, nanny).?;
     const bio = &b.stock.social[her];
-    bio.breed_days = 1.6;
+    bio.breed_days = stock.litter_days * 0.55;
     try t.expectEqual(her, played.partner(s).?.stock);
     try s.submit(.{ .animal = .mate });
     const before = stock.census(b).stock;

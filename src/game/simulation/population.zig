@@ -74,8 +74,8 @@ pub const Population = struct {
         // life, health and meat on the host side.
         k.kinds[sp.GOAT] = .{ .walk = 1, .run = 5, .mature = 3, .alarm = 18, .eat = 0.75 };
         k.kinds[sp.PIG] = .{ .walk = 0.8, .run = 4.3, .mature = 3, .alarm = 12, .eat = 1.1, .tusks = 1 };
-        herd.stock.kinds[sp.GOAT] = .{ .meat_kg = 45, .hp = 40, .life_min = 24, .life_max = 36 };
-        herd.stock.kinds[sp.PIG] = .{ .meat_kg = 90, .hp = 70, .life_min = 15, .life_max = 20 };
+        herd.stock.kinds[sp.GOAT] = .{ .meat_kg = 45, .hp = 40, .life_min = 48, .life_max = 72 };
+        herd.stock.kinds[sp.PIG] = .{ .meat_kg = 90, .hp = 70, .life_min = 30, .life_max = 40 };
         return .{ .registry = Registry.init(alloc), .herd = herd };
     }
 
