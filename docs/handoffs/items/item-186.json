@@ -3,23 +3,18 @@
   "goal": "A tree, fence or sculpt edit updates the native map, its regions and the saved map section only where it changed, identical to a full rebuild",
   "accept": "Huge tree and fence edits well under 55 ms with a verify mode that matches a full rebuild after every edit; checksums and replays unchanged",
   "rank": 30,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/map-edits-local.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-mapedit",
-  "paths": [
-    "docs/handoffs/map-edits-local.md"
-  ],
   "risk": "simulation",
-  "next": "Independent review",
   "checkpoint": {
-    "revision": "dad9f65b8a2abf0abf9427ec6156a69eabecd225",
-    "checks": "zig build test 1300/1301 (ui_diff_test only, pre-existing); engine scenarios economy..island and park PASS; new random-edit test identical checkpoints"
+    "revision": "c07ede91248d90675087c590488ba3a5eb1272c9",
+    "checks": "Zig tests with patched-vs-rebuilt verify on every edit pass (fence, tree, build, terrain, save, edit filters; full suite 1300/1301, ui_diff_test pre-existing); engine scenarios PASS"
   },
   "review": {
     "by": "independent subagent reviewer",
-    "summary": "Compared patch with world.read layer by layer and every ownership path; no divergence or memory bug. Three low findings fixed in this commit.",
-    "revision": "8bb673c214634422a3a48cb0167bc12f00ac29fa"
-  }
+    "summary": "Reviewed dad9f65b: compared patch with world.read layer by layer and every ownership path; no divergence or memory bug. Three low findings fixed in c07ede91.",
+    "revision": "c07ede91248d90675087c590488ba3a5eb1272c9"
+  },
+  "completed_by": "Claude@cloud-mapedit"
 }
