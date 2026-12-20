@@ -226,6 +226,17 @@ pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     else
         print(&keys, "{s}: fly", .{up}) catch "Space: fly";
     try c.text(box.x + 2, box.y - row, fly, 12, warm);
+    // A variometer, as a glider pilot has: thermals to circle in.
+    const t = played.target(s) orelse return;
+    if (t != .dinosaur or !played.flying(s)) return;
+    const air = @import("../../game/player/played_flight.zig").risingAir(s, t.dinosaur);
+    if (@abs(air) < 0.3) return;
+    var vario: [48]u8 = undefined;
+    const reading = if (air > 0)
+        print(&vario, "Rising air {d:.1} m/s", .{air}) catch "Rising air"
+    else
+        print(&vario, "Sinking air {d:.1} m/s", .{-air}) catch "Sinking air";
+    try c.text(box.x + 2, box.y - row - 18, reading, 12, if (air > 0) sage else warm);
 }
 
 pub fn draw(c: Canvas, s: *const Simulation) !void {

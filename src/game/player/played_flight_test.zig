@@ -137,3 +137,54 @@ test "played flight: low over water it cannot land on, it glides on and turns" {
     try fly(s, .{ .lift = -1, .side = 1 }, 30);
     try t.expect(@abs(park.map.wrapPi(played.body(s).?.heading - on.heading)) > 0.5);
 }
+
+// Matt (2026-12-20): thermals, so it can soar as a real glider does.
+test "played flight: circling slowly in a midday thermal it climbs without flapping" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("quetzalcoatlus", 60, 60, false);
+    try p.census();
+    p.s.progress.mode = .sandbox;
+    wild.prepare(&p.s);
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const thermals = @import("../../world/thermals.zig");
+    const motor = @import("owner_motor.zig");
+    const m = &park.world.get().map;
+    // Early afternoon, and a good thermal on the small test island once it
+    // has taken off (300 ticks later).
+    while (b.ecology.day_fraction < 0.45) try s.step();
+    const later = struct {
+        fn find(sim: *Simulation, map: *const park.map.Map, ahead: f64) f64 {
+            var sky = motor.sky(sim);
+            sky.seconds += ahead;
+            return if (thermals.at(map, sky, 0, 0)) |th| th.core else 0;
+        }
+    }.find;
+    // A strong thermal ahead, and the animal on the ground and awake.
+    const control = @import("../dinosaurs/animal_control.zig");
+    while (later(s, m, 20) < 3 or later(s, m, 80) < 3 or !control.controllable(s, h)) {
+        if (b.kernel.dinoRow(h.index).state == DS.DS_SLEEP) b.kernel.dinoRow(h.index).state = DS.DS_IDLE;
+        try s.step();
+    }
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    try fly(s, .{ .lift = 1 }, 300);
+    try t.expect(played.flying(s));
+    // Into it, 40 m up, circling.
+    const th = thermals.at(m, motor.sky(s), 0, 0) orelse return error.NoThermal;
+    const d = b.kernel.dinoRow(h.index);
+    // Turning left at this bank it circles about 65 m out, around the core.
+    d.x = th.x + 65;
+    d.z = th.z;
+    d.y = m.groundY(d.x, d.z) + 40;
+    const a = &b.plans[h.index].wild.air;
+    a.x = 0;
+    a.z = -17;
+    a.top = 0;
+    d.heading = std.math.pi;
+    const start = d.y;
+    try t.expect(flight.risingAir(s, h) > 0.5);
+    try fly(s, .{ .side = -0.6, .forward = -0.6 }, 450);
+    try t.expect(played.flying(s));
+    try t.expect(played.body(s).?.y > start + 3);
+}

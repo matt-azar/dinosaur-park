@@ -19,6 +19,7 @@ item-178 claims `tools/environment/vulture.py`. This item only removed its old p
 - Follow-up (from the screen recording): a played flyer over water or other ground it cannot land on keeps its wings spread however low it flies (`played_flight.step`: span at least 1.5 s there). Before, it folded them in the air.
 - Hang fix (56ca6995): at its lowest height over trees or water it counted as grounded and hung in place. Now superseded by the glider model below, which keeps flying there (it flaps when down on water or treetops). Test: "low over water it cannot land on".
 - Glider physics (Matt, 2026-12-20: "more like a glider rather than a helicopter. Use real glider physics."): `owner_motor.Wings.glider` (`owner_motor.Glider`) selects a point-mass fixed-wing model in the shared `glide` (the helicopter passes no glider and is unchanged, drive parity 21/21). Lift and drag from airspeed (C_D0 0.028, span efficiency 0.8, aspect 10), lift tilted by the bank turns it, gravity trades height and speed. Figures for 250 kg, 10 m², 10 m span: best glide about 15:1 near 21 m/s sinking about 1 m/s, stall about 16 m/s, W dives to about 34 m/s and zooms back up, S slows to about 16 m/s, 46° bank turns 180° in about 6 s. Space leaps (6.5 m/s forward, 4.5 up) and flaps: power 8 kW in cruise, a 16 kW burst near stall that also bears up part of its weight; airborne after about 4 s, climbs about 2 m/s. C spills lift and sinks 7 to 8 m/s. It lands when it touches walkable ground without flapping. Pitch damping and pull-up in banks stand in for the animal's own corrections. At the map edge it turns along the edge.
+- Thermals (Matt said yes, 2026-12-20): `src/world/thermals.zig` is a deterministic field with no saved state. One possible thermal per 320 m square, each living 150 s, present in 55% of squares. Core 2 to 5 m/s, radius 80 to 150 m, bell-shaped (Allen's profile). They fade out below 25 m above ground and in the top 30 m under the ceiling (sea level + 140 m). Heating is zero before about 7:30 AM and after about 7 PM, less under cloud, none in rain, more in dry weather. `owner_motor.soar` flies in moving air (airspeed is taken against the updraft), so the glider climbs by circling in one. `owner_motor.sky(s)` gives the time and weather. The animal HUD shows "Rising air 2.4 m/s" in sage or "Sinking air" in warm when the air moves 0.3 m/s or more (`played_flight.risingAir`). Measured: circling 65 m out in a 2.7 m/s core at a 0.6 bank, it climbs while sinking about 1.6 to 1.9 m/s through the air. The AI flyers' routes don't use thermals.
 - `src/presentation/mission.zig`: the third-person camera frames a flying animal by twice its body length, since the spread wings are about twice as long as the body.
 - `data/rules.zig` rebuilt (`python3 -B data/export.py`): pterosaur hip 1.814 to 1.922 m.
 
@@ -37,6 +38,8 @@ item-178 claims `tools/environment/vulture.py`. This item only removed its old p
 
 ## Tests
 
+- Thermals: "played flight: circling slowly in a midday thermal it climbs without flapping" and "thermals: none at night or in rain..." (both reached through `played_flight.zig`'s test block). `zig build test` has no filter option: to run one area, add a temporary filtered `addTest` of the `root` module in build.zig and don't commit it.
+
 - `tools/models.sh` filters (model_test, wild_skin, wild_wings, dino_rig_test, ...): 36 passed, 2 skipped.
 - `zig build test`: 1,337 of 1,338. The one failure, the UI diff of the finances, notices and manager windows, fails the same on clean origin/dev (ed63d685).
 - `tests/run_all.sh -q`: as above (only the UI diff).
@@ -44,7 +47,7 @@ item-178 claims `tools/environment/vulture.py`. This item only removed its old p
 
 ## Left
 
-- Not added: thermals or ridge lift (the real way a glider gains height without flapping), a flare that slows it before touchdown (it lands at flying speed), flapping stamina.
+- Not added: ridge lift, thermals for AI flyers, a flare that slows it before touchdown (it lands at flying speed), flapping stamina.
 - `tools/models.sh --check` failed on 2026-12-20 ~12:00 UTC in "all embedded meshes and images decode" (InvalidVertex) after other threads' new embedded assets (trees item-183, nest and egg); not from this item.
 - Recordings: project files `agent-shots/2026-12-20-one-pterosaur/quetzalcoatlus_walk_fly.mp4` and `quetzalcoatlus_take2.mp4` (Godot movie mode `--write-movie` with real key presses through libXtst on the xvfb display).
 - `tools/environment/model.py`, `generate.py` and `prompts.json` still name the old `quetzalcoatlus_flight` generation. That folder is claimed by item-178, so they were left. Remove them once it is free.

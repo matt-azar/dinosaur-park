@@ -153,6 +153,14 @@ pub fn step(s: *Simulation, h: Handle, i: Input) f64 {
     return park.map.wrapPi(c.yaw - old);
 }
 
+/// Rising (or sinking) air where the played flyer is, in m/s, for the
+/// HUD's variometer: thermals it can circle in to climb.
+pub fn risingAir(s: *const Simulation, h: Handle) f64 {
+    if (!flying(s, h)) return 0;
+    const d = s.population.?.herd.kernel.dinoRow(h.index);
+    return @import("../../world/thermals.zig").rising(&park.world.get().map, motor.sky(s), d.x, d.y, d.z);
+}
+
 /// Handed back in the air, it glides down as an interrupted flight does
 /// and the AI carries on from where it lands: away from its exhibit, as
 /// on the AI's own forays, it hunts nearby for up to two minutes, then
@@ -164,4 +172,5 @@ pub fn release(s: *Simulation, h: Handle) void {
 
 test {
     _ = @import("played_flight_test.zig");
+    _ = @import("../../world/thermals.zig");
 }

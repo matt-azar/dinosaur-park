@@ -8,6 +8,7 @@ const Entity = entities.Entity;
 const Role = entities.Role;
 const motion = @import("../vehicles/vehicle_motion.zig");
 const Input = @import("owner.zig").Input;
+const thermals = @import("../../world/thermals.zig");
 pub const substeps = 4;
 pub const dt = @import("../../integration/clock.zig").TICK / substeps;
 pub const pilot_eye = @Vector(3, f64){ 0, 1.72, 1.35 };
@@ -321,8 +322,12 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
     const m = &park.world.get().map;
     c.bank = toward(c.bank, i.side * gl.max_bank, gl.roll_rate * dt);
     var v = @Vector(3, f64){ c.vx, c.climb, c.vz };
-    const speed = @max(0.5, @sqrt(@reduce(.Add, v * v)));
-    const along = v / @as(@Vector(3, f64), @splat(speed));
+    // It flies through the air, which rises in a thermal: lift and drag
+    // come from the airspeed, not the speed over the ground.
+    const updraft = thermals.rising(m, sky(s), c.x, c.y, c.z);
+    const air = v - @Vector(3, f64){ 0, updraft, 0 };
+    const speed = @max(0.5, @sqrt(@reduce(.Add, air * air)));
+    const along = air / @as(@Vector(3, f64), @splat(speed));
     const pitch = std.math.clamp(i.forward, -1, 1);
     const brake = std.math.clamp(-i.lift, 0, 1);
     var cl = if (pitch >= 0) gl.cl_trim + (gl.cl_fast - gl.cl_trim) * pitch else gl.cl_trim + (gl.cl_slow - gl.cl_trim) * -pitch;
@@ -384,6 +389,14 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
     const ceiling = m.water_level + 140;
     c.y = std.math.clamp(y, next.y, ceiling);
     c.climb = if (y <= next.y) @max(0, v[1]) else if (y >= ceiling) @min(0, v[1]) else v[1];
+}
+/// The hour, weather and clock that drive thermals (`world/thermals.zig`).
+pub fn sky(s: *const Sim) thermals.Sky {
+    return .{
+        .day_fraction = if (s.population) |p| p.herd.ecology.day_fraction else 0.5,
+        .weather = s.forecast,
+        .seconds = @as(f64, @floatFromInt(s.time.tick)) / @as(f64, @floatFromInt(@import("../../integration/clock.zig").HZ)),
+    };
 }
 pub fn fly(s: *Sim, e: *Entity, i: Input) void {
     const p = &s.owner;
