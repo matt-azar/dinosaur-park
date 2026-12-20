@@ -1,0 +1,15 @@
+{
+  "title": "Ridge Lift mission and a stocked Tables Turn",
+  "goal": "Add the Ridge Lift glider mission and stock The Tables Turn's island so the owner faces other carnivores",
+  "accept": "Ridge Lift playable from the title with markers and a time; The Tables Turn island stocked, the owner reacts to other carnivores; zig build test and run_all -q pass",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/missions-ridge-lift.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-missions",
+  "paths": [
+    "docs/handoffs/missions-ridge-lift.md"
+  ],
+  "risk": "simulation"
+}
