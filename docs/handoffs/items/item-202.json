@@ -1,0 +1,17 @@
+{
+  "title": "Shadows move smoothly with the sun",
+  "goal": "Shadows follow the sun every frame with no jumps and no stair-step crawl, in Godot's shadow and the opt-in own shadow",
+  "accept": "Frame-to-frame shadow change near the held-still view about as low as with the sun fixed, no step frames; sun_lock_test passes; quick suite passes",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/smooth-shadows.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-sunlock",
+  "paths": [
+    "godot/scripts/sun_shadow.gd",
+    "godot/scripts/sun_lock_test.gd",
+    "docs/handoffs/smooth-shadows.md"
+  ],
+  "risk": "graphics"
+}
