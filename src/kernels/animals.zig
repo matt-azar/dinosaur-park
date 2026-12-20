@@ -351,6 +351,10 @@ pub const DF = struct {
     pub const DF_CONTROLLED = 2;
 };
 /// How it walks its way (`go`).
+/// How much faster a played dinosaur's run is than its own (Matt, 2026-12-20:
+/// "slightly faster").
+pub const PLAYED_RUN: f64 = 1.15;
+
 pub const GO = struct {
     pub const GO_RUN = 1;
     pub const GO_STALK = 2; // at a stalk: slower
@@ -2759,7 +2763,10 @@ pub const Animals = struct {
             } else if (!plan.active() and wayThrough(d, g)) {
                 return blocked(d, g, what);
             } else {
-                want = if (run) d.run else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
+                // A dinosaur the player runs is a little faster than its
+                // own top speed (Matt, 2026-12-20).
+                const top = if (bits(d.dflags) & DF.DF_CONTROLLED != 0) d.run * PLAYED_RUN else d.run;
+                want = if (run) top else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
                 want *= lerp(0.6, 1.0, d.growth) * (if (bits(d.dflags) & DF.DF_SICK != 0) @as(f64, 0.6) else 1.0) * self.vigorOf(d);
                 if (d.stagger > 0.0) want *= 1.0 - t.Dinosaur_STAGGER_SLOW * clamp(d.stagger / 0.4, 0.0, 1.0);
                 // Steers round animals in its way instead of walking through

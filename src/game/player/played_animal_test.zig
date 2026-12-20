@@ -188,3 +188,62 @@ test "played animal: a young male cannot mate, and a played billy goat sires a l
     try t.expect(stock.census(b).stock > before);
     try t.expect(played.partner(s) == null);
 }
+
+// Matt (2026-12-20): entering water froze a played dinosaur. It wades and
+// swims where the AI's routes would (`wild_water.crossing`).
+test "played animal: a swimmer crosses a deep pond, a wader shallow water, and both land in their exhibit" {
+    for ([_][]const u8{ "spinosaurus", "edmontosaurus" }) |species| {
+        errdefer std.debug.print("playing {s}\n", .{species});
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const m = &park.world.get().map;
+        Scene.fence(26, 82);
+        for (27..82) |z| for (40..61) |x| {
+            _ = m.setCell(@intCast(z * 128 + x), park.map.WATER, 0, 0, 0, false);
+        };
+        const h = try p.founder(species, 34, 60, false);
+        // Over the wader's head for the swimmer, shallow for the wader.
+        m.water_level = if (std.mem.eql(u8, species, "spinosaurus")) 3 else 0.6;
+        try settle(&p, false);
+        const s = &p.s;
+        const home = m.regionOf(30, 30);
+        try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+        const d = s.population.?.herd.kernel.dinoRow(h.index);
+        var wet: usize = 0;
+        for (0..90) |_| {
+            d.hunger = 0;
+            d.thirst = 0;
+            try s.submit(.{ .animal = .{ .input = .{ .forward = 1, .yaw = std.math.pi / 2.0, .ticks = 8 } } });
+            for (0..8) |_| try s.step();
+            const c = m.cellOf(d.x, d.z);
+            if (m.isWater(c.x, c.z)) wet += 1;
+            if (c.x >= 66) break;
+        }
+        try t.expect(wet > 0);
+        try t.expect(m.cellOf(d.x, d.z).x >= 66);
+        try t.expectEqual(home, m.regionOf(m.cellOf(d.x, d.z).x, m.cellOf(d.x, d.z).z));
+        try t.expect(played.isDinosaur(s, h));
+    }
+}
+
+// Matt (2026-12-20): a played dinosaur runs slightly faster than its own top speed.
+test "played animal: a played dinosaur's run beats its own top speed" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("allosaurus", 20, 64, false);
+    try settle(&p, false);
+    const s = &p.s;
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    const d = s.population.?.herd.kernel.dinoRow(h.index);
+    d.growth = 1;
+    var fastest: f64 = 0;
+    for (0..30) |_| {
+        try s.submit(.{ .animal = .{ .input = .{ .forward = 1, .yaw = std.math.pi / 2.0, .ticks = 8, .running = true } } });
+        for (0..8) |_| {
+            try s.step();
+            fastest = @max(fastest, d.speed);
+        }
+    }
+    try t.expect(fastest > d.run * 1.05);
+    try t.expect(fastest <= d.run * park.animals.PLAYED_RUN + 0.01);
+}

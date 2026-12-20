@@ -666,6 +666,18 @@ pub const Canvas = struct {
         try c.buttonLabel(x, y, w, h, s, if (solid) paper else teal);
     }
 
+    /// A button that stands apart from its neighbors (Matt, 2026-12-20:
+    /// Play on an animal's card): solid ochre with a dark outline, lighter
+    /// under the pointer, dark while pressed.
+    pub fn featured(c: Canvas, rect_: Rect, s: Text, action: Action) !void {
+        const x, const y, const w, const h = .{ rect_.x, rect_.y, rect_.w, rect_.h };
+        const hot = c.area(x, y, w, h, action);
+        const down = hot and c.ui.pressed != null and std.meta.eql(c.ui.pressed.?, action);
+        if (c.window != null) return office.button(c, x, y, w, h, s, true, hot, down);
+        try c.outlinedBox(x, y, w, h, 3, ink, if (down) ink else if (hot) 0xe0a84a else ochre);
+        try c.buttonLabel(x, y, w, h, s, if (down) paper else ink);
+    }
+
     pub fn paragraph(c: Canvas, x: f32, y: f32, w: f32, s: Text, max_lines: usize) !void {
         var rest = s;
         for (0..max_lines) |i| {

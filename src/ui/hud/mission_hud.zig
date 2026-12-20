@@ -173,6 +173,8 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
     const point = clay.anchor(c.bounds(), 0, 0, .center, .center);
     const cx = point.x;
     const cy = point.y;
+    // Third person shows the animal itself: the dot only when a bite lands.
+    if (!played.first(s) and !interactive) return;
     try c.box(cx - 3, cy - 3, 6, 6, 3, dark);
     try c.box(cx - 2, cy - 2, 4, 4, 2, if (interactive) signal else warm);
 }

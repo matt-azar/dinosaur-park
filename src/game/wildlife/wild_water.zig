@@ -62,7 +62,11 @@ pub fn crossing(b: *const Batch, id: usize) park.map.Wet {
             const m = &park.world.get().map;
             const c = m.cellOf(d.x, d.z);
             const here = m.regionOf(c.x, c.z);
-            if (here >= 0 or moving(d) or p.route.empty() or p.goal < 0) break :region here;
+            if (here >= 0 or moving(d)) break :region here;
+            // A played animal has no goal: in the water it keeps the
+            // region the index last gave it, so it lands in its own exhibit.
+            if (@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_CONTROLLED != 0 and id < k.dino_region.len) break :region k.dino_region.items[id];
+            if (p.route.empty() or p.goal < 0) break :region here;
             break :region m.regionOf(@rem(p.goal, m.n), @divTrunc(p.goal, m.n));
         },
     };

@@ -377,7 +377,13 @@ const Inspector = struct {
             var tip_buf: [96]u8 = undefined;
             const tip = print(&tip_buf, "Play as this dinosaur. {s} hands it back.", .{self.c.ui.settings.label(.walk_mode)}) catch "Play as this dinosaur.";
             const asleep = d.state == an.DS.DS_SLEEP or w.airborne;
-            try self.control(.{ .x = px, .y = spot.y, .w = play_w, .h = 30 }, "Play", if (asleep) null else .{ .animal_action = .{ .play = h } }, if (asleep) "Wait until it is awake and on the ground." else tip, false);
+            const r: Rect = .{ .x = px, .y = spot.y, .w = play_w, .h = 30 };
+            if (asleep) {
+                try self.control(r, "Play", null, "Wait until it is awake and on the ground.", false);
+            } else {
+                try self.c.featured(r, "Play", .{ .animal_action = .{ .play = h } });
+                self.hover(r.x, r.y, r.w, r.h, tip);
+            }
         }
         if (reserve) return;
         const helicopter = s.buildings.count(data, .helipad, s.time.tick) > 0;

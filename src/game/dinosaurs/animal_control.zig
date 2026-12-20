@@ -151,12 +151,26 @@ fn direction(action: *Manual, dx: f64, dz: f64, run: bool) void {
     action.* = .{ .dx = dx / length, .dz = dz / length, .run = run };
 }
 
+/// The next point a played animal walks to, through the water it can wade
+/// or swim like the AI's routes (`g.wet`, `wild_water.crossing`). Out of
+/// its depth anyway (pushed in, a bank worn away) it may step out the way
+/// the walker lets any animal leave ground it should not stand on.
 fn aim(g: an.Ground, x: f64, z: f64, dx: f64, dz: f64) ?an.P2 {
     if (dx == 0 and dz == 0) return null;
-    for ([_]f64{ 5, 2, 1, 0.35 }) |distance| {
+    const ax = g.cellOf(x);
+    const az = g.cellOf(z);
+    const footing = g.m.wetCell(g.wet, ax, az);
+    // Far enough ahead that braking for the point never caps the run.
+    for ([_]f64{ 10, 5, 2, 1, 0.35 }) |distance| {
         const tx = x + dx * distance;
         const tz = z + dz * distance;
-        if (g.walkable(g.cellOf(tx), g.cellOf(tz)) and g.clear(x, z, tx, tz)) return .{ .x = @floatCast(tx), .z = @floatCast(tz) };
+        const bx = g.cellOf(tx);
+        const bz = g.cellOf(tz);
+        const open = if (footing)
+            g.m.wetCell(g.wet, bx, bz) and g.clear(x, z, tx, tz)
+        else
+            @abs(bx - ax) <= 1 and @abs(bz - az) <= 1 and g.mayStep(ax, az, bx, bz);
+        if (open) return .{ .x = @floatCast(tx), .z = @floatCast(tz) };
     }
     return null;
 }
@@ -177,10 +191,10 @@ pub fn steer(s: *Sim, h: Handle, dx: f64, dz: f64, run: bool) !void {
 
 /// PlayedDinosaur renews the single steering point every fixed step, even
 /// when a scripted input is held longer than one point's travel time.
-fn walk(d: *an.Dino, p: *@import("dinos.zig").Plan, a: *const Manual) !void {
+fn walk(d: *an.Dino, p: *@import("dinos.zig").Plan, a: *const Manual, wet: park.map.Wet) !void {
     p.route.clear();
     d.state = DS.DS_IDLE;
-    if (aim(an.Ground.now(), d.x, d.z, a.dx, a.dz)) |goal| {
+    if (aim(an.Ground.now().crossing(wet), d.x, d.z, a.dx, a.dz)) |goal| {
         p.route.pts.push(goal);
         if (p.route.empty()) return error.OutOfMemory;
         d.state = 1;
@@ -471,7 +485,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     const before = a.remaining;
     a.remaining = @max(0, before - dt);
     switch (a.action) {
-        .none => try walk(d, p, a),
+        .none => try walk(d, p, a, if (i < b.kernel.dino_wet.len) b.kernel.dino_wet.items[i] else .{}),
         .drink => if (a.remaining <= 1e-8 and fresh(d.x, d.z)) {
             d.thirst = 0;
         },

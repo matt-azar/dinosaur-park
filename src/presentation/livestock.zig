@@ -207,7 +207,7 @@ fn actions(x: f32, y: f32, reserve: bool, playable: bool) [3]clay.Rect {
 fn trace(c: hud.Canvas, s: *const Sim, x: f32, y: f32, n: ?u32) !void {
     const cells = actions(x, y, s.isReserve(), n != null);
     try c.control(cells[0], if (c.ui.range.following) "Stop following" else "Follow", .{ .livestock = .follow }, c.ui.range.following);
-    if (n) |number| try c.control(cells[1], "Play", .{ .livestock = .{ .play = number } }, false);
+    if (n) |number| try c.featured(cells[1], "Play", .{ .livestock = .{ .play = number } });
     if (s.isReserve()) try c.control(cells[2], "Return to reserve", .census, false);
 }
 
