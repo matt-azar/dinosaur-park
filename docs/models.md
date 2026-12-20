@@ -98,10 +98,14 @@ never accumulates. From the repository root in Bash, run
 
 ```bash
 work=$(mktemp -d) || exit 1
-git archive 96e0d7a assets/models/{hadrosaur,theropod,sauropod,raptor,thescelosaur,spinosaur,tyrannosaur,pterosaur}{.glb,_albedo.png} | tar -x -C "$work"
+git archive 96e0d7a assets/models/{hadrosaur,theropod,sauropod,raptor,thescelosaur,spinosaur,tyrannosaur}{.glb,_albedo.png} | tar -x -C "$work"
 uv run --with numpy --with scipy --with pillow python tools/rigging/hides.py "$work/assets/models" "$work/result"
 for file in "$work"/result/*.png; do cmp "$file" "assets/models/${file##*/}" || exit 1; done
 ```
+
+The Quetzalcoatlus (`pterosaur`) left this bake on 2026-12-20. Its one
+walking and flying model carries the madder crest in its own fal texture
+(see [one-pterosaur](handoffs/one-pterosaur.md)).
 
 For a new design, copy the changed result PNGs into `assets/models/` in
 place of the comparison and rebuild the pack. The bake uses `rig.raster` to find

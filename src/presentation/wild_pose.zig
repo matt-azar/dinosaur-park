@@ -79,7 +79,7 @@ fn model(s: *Sim, i: usize) !*skins.Mesh {
     const b = &s.population.?.herd;
     const bio = &b.plans[i].wild;
     const species = &s.catalog.?.data().species[bio.species];
-    return s.survival.poses.models.get(bio.kind, species.model, bio.airborne);
+    return s.survival.poses.models.get(bio.kind, species.model);
 }
 
 const Registry = @import("../game/simulation/entities.zig").Registry;
@@ -286,9 +286,13 @@ pub fn sample(s: *Sim, i: usize) !struct { mesh: *skins.Mesh, world: Mat } {
     const yaw: f32 = @floatCast(d.heading);
     const mesh = try model(s, i);
     if (b.plans[i].wild.airborne) {
+        // The same rigged model in its gliding pose (one model walks and flies).
         const bird = @import("wild_wings.zig").airborne(b, i, base, yaw, 1);
-        mesh.pose(&bird.joints());
-        return .{ .mesh = mesh, .world = bird.transform() };
+        var wings: [art.max_bones]Mat = undefined;
+        const r = &mesh.rig.?;
+        r.fly(bird.stroke, bird.open, wings[0..r.bones.len]);
+        mesh.pose(wings[0..r.bones.len]);
+        return .{ .mesh = mesh, .world = r.flightWorld(bird.transform(), @TypeOf(bird).lead) };
     }
     const actor = s.survival.poses.find(@intFromFloat(d.number));
     var state = if (actor) |a| a.current else rig.State{};

@@ -27,8 +27,7 @@ def geometry(data):
         for part in mesh["primitives"]:
             part.pop("material", None)
             # These two arrays carry no collision data. A constant allows
-            # DEFLATE to collapse them without a second mesh layout. Keep
-            # TEXCOORD_1, which gives each flight vertex its wing weight.
+            # DEFLATE to collapse them without a second mesh layout.
             for name, value in (("NORMAL", (0, 1, 0)), ("TEXCOORD_0", (0, 0))):
                 acc = meta["accessors"][part["attributes"][name]]
                 view = meta["bufferViews"][acc["bufferView"]]
@@ -47,7 +46,6 @@ def build():
     species = json.loads((HERE / "game.json").read_bytes())["species"]
     models = {s["model"] for s in species}
     paths = {m: ROOT / "assets/models" / (m + ".glb") for m in models}
-    paths["flight"] = ROOT / "assets/standalone/wildlife/pterosaur_flight.glb"
     out = bytearray(b"DPT1")
     for name in sorted(paths):
         plain = geometry(source(paths[name]))

@@ -31,22 +31,22 @@ fn scale(v: Vec, k: f32) Vec {
 
 pub const Library = struct {
     arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator),
-    models: [name_count + 1]?*Mesh = @splat(null),
+    models: [name_count]?*Mesh = @splat(null),
 
     pub fn deinit(self: *Library) void {
         self.arena.deinit();
         self.* = .{};
     }
-    pub fn get(self: *Library, kind: Id, model: []const u8, flying: bool) !*Mesh {
-        const index = if (flying) name_count else @as(usize, @backingInt(kind));
-        const key = if (flying) "flight" else model;
+    pub fn get(self: *Library, kind: Id, model: []const u8) !*Mesh {
+        const index: usize = @backingInt(kind);
+        const key = model;
         if (self.models[index]) |m| {
             if (!std.mem.eql(u8, m.name, key)) return error.MismatchedDinosaurRig;
             return m;
         }
         const a = self.arena.allocator();
         const m = try a.create(Mesh);
-        m.* = try Mesh.load(a, key, flying);
+        m.* = try Mesh.load(a, key);
         self.models[index] = m;
         return m;
     }
@@ -167,19 +167,17 @@ pub const Mesh = struct {
     faces: []const u32,
     scratch: []Vec,
 
-    fn load(a: Alloc, name: []const u8, flying: bool) !Mesh {
+    fn load(a: Alloc, name: []const u8) !Mesh {
         var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer scratch.deinit();
         const temp = scratch.allocator();
         var model = try @import("../core/assets/glb.zig").parseForUpload(a, temp, try read(temp, name));
-        const rig = if (flying) null else try Rig.init(a, &model, name);
-        if (rig) |*r| try r.fitSkin(temp, &model) else try wings.fit(temp, &model);
-        const regions: Regions = if (flying) undefined else .init(&model);
+        const rig = try Rig.init(a, &model, name);
+        try rig.fitSkin(temp, &model);
+        const regions: Regions = .init(&model);
         const vertices = try a.alloc(Vertex, model.vertices.len);
         for (vertices, model.vertices) |*v, src| {
-            const p = src.position;
-            const flight_zone: Hit.Zone = if (@abs(p[0]) > 0.45) .limb else if (p[2] > 1.4) .head else if (p[2] > 0.5) .neck else if (p[2] < -0.8) .tail else .body;
-            v.* = .{ .point = p, .weights = src.weights, .bones = undefined, .zone = if (flying) flight_zone else regions.zone(src) };
+            v.* = .{ .point = src.position, .weights = src.weights, .bones = undefined, .zone = regions.zone(src) };
             for (&v.bones, src.joints) |*id, n| id.* = @intCast(n);
         }
         return .{
@@ -235,16 +233,16 @@ pub const Mesh = struct {
     }
 };
 
-test "all original animal skins, motion clips and the flying model load headlessly" {
+test "all original animal skins and motion clips load headlessly, the flyer with its gliding pose" {
     var lib: Library = .{};
     defer lib.deinit();
     for (@import("content").rules.profiles, 0..) |profile, i| {
-        const m = try lib.get(@fromBackingInt(@intCast(i)), profile.model, false);
+        const m = try lib.get(@fromBackingInt(@intCast(i)), profile.model);
         try std.testing.expect(m.rig != null and m.faces.len >= 3000);
         var zones = std.EnumSet(Hit.Zone).init(.{});
         for (m.vertices) |v| zones.insert(v.zone);
         try std.testing.expect(zones.contains(.head) and zones.contains(.chest) and zones.contains(.neck));
     }
-    const flight = try lib.get(.quetzalcoatlus, "pterosaur", true);
-    try std.testing.expect(flight.rig == null);
+    const flyer = try lib.get(.quetzalcoatlus, "pterosaur");
+    try std.testing.expect(flyer.rig.?.glide != null);
 }

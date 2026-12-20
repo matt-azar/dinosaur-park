@@ -15,6 +15,7 @@ const math = @import("dino_math.zig");
 const motion = @import("dino_motion.zig");
 const Vec = data.Vec;
 const Joint = math.Joint;
+const Quat = shared.Quat;
 const tau = 2.0 * std.math.pi;
 
 /// Keep these rows with DinoModel.GRAZE_PITCH, GAITS and HUNT_STYLE.
@@ -283,6 +284,25 @@ pub const Rig = struct {
     run: *const data.Clip,
     tracks: shared.Rig,
     fallen: @import("dino_fall.zig").Rest,
+    /// A flyer's gliding pose (the GLB's "fly" clip), on the same mesh that
+    /// walks (Matt, 2026-12-20: one Quetzalcoatlus model for both).
+    glide: ?Glide = null,
+
+    pub const Glide = struct {
+        rotations: []const Quat, // local, per bone
+        middle: []const Quat, // halfway open: the fingers' way round
+        shoulders: [2]u16, // right, left: the wingbeat turns these
+        fingers: [2]u16,
+        tips: [2]u16,
+        arms: [4]u16, // forearms and hands
+
+        fn isFinger(g: Glide, i: usize) bool {
+            return std.mem.indexOfScalar(u16, &(g.fingers ++ g.tips), @intCast(i)) != null;
+        }
+        fn isArm(g: Glide, i: usize) bool {
+            return std.mem.indexOfScalar(u16, &(g.shoulders ++ g.arms), @intCast(i)) != null;
+        }
+    };
 
     /// As in DinoModel.build, bind by name and pair tracks by path. All
     /// references are to arena storage, never to the caller's Model variable.
@@ -444,7 +464,71 @@ pub const Rig = struct {
             .tracks = tracks,
         };
         rig.fallen = try .init(arena, &rig, model.vertices);
+        for (model.clips) |*clip| if (std.mem.eql(u8, clip.name, "fly")) {
+            const turns = try arena.alloc(Quat, bones.len);
+            const middle = try arena.alloc(Quat, bones.len);
+            @memset(turns, math.identity);
+            @memset(middle, math.identity);
+            for (clip.channels) |track| {
+                if (track.path != .rotation or track.bone >= bones.len or track.values.len != 2) return error.InvalidDinosaurClip;
+                middle[track.bone] = track.values[0];
+                turns[track.bone] = track.values[1];
+            }
+            rig.glide = .{
+                .rotations = turns,
+                .middle = middle,
+                .shoulders = .{ try boneId(bones, "thigh_front_R"), try boneId(bones, "thigh_front_L") },
+                .fingers = .{ try boneId(bones, "wing1_R"), try boneId(bones, "wing1_L") },
+                .tips = .{ try boneId(bones, "wing2_R"), try boneId(bones, "wing2_L") },
+                .arms = .{ try boneId(bones, "shin_front_R"), try boneId(bones, "shin_front_L"), try boneId(bones, "foot_front_R"), try boneId(bones, "foot_front_L") },
+            };
+        };
         return rig;
+    }
+
+    /// The gliding pose, blended from the folded rest pose by `open` (0 on
+    /// the ground, 1 in the air). `stroke` lifts the wing tips as the old
+    /// separate flight mesh did: meters at the tip of a 5 m half span.
+    pub fn fly(self: *const Rig, stroke: f32, open: f32, out: []data.Mat4) void {
+        const glide = self.glide.?;
+        var scratch: [data.max_bones]Joint = undefined;
+        const joints = scratch[0..self.bones.len];
+        const angle = std.math.asin(std.math.clamp(stroke / 4.3, -1, 1)) * open;
+        // The arms lift first and the fingers swing out after them, so the
+        // long wing tips never sweep through the ground.
+        const lift = smooth(0, 0.6, open);
+        const swing = smooth(0.35, 1, open);
+        for (self.bones, self.local, glide.rotations, glide.middle, 0..) |bone, rest, turn, half, i| {
+            var local = rest;
+            const share: f64 = if (glide.isFinger(i)) swing else if (glide.isArm(i)) lift else open;
+            // Through the halfway key, so a finger turning half a circle
+            // goes the way the rig builder chose.
+            const way = if (share < 0.5) math.slerp(math.identity, half, 2 * share) else math.slerp(half, turn, 2 * share - 1);
+            local.rotation = math.mul(rest.rotation, way);
+            for (glide.shoulders, glide.fingers, [_]f32{ -1, 1 }) |shoulder, finger, side| {
+                // Beat about the body's long axis, the finger trailing a little.
+                const beat: f32 = if (i == shoulder) side * angle else if (i == finger) side * angle * 0.3 else 0;
+                if (beat != 0) local.rotation = math.mul(.{ 0, 0, @sin(beat * 0.5), @cos(beat * 0.5) }, local.rotation);
+            }
+            joints[i] = if (bone.parent) |parent| joints[parent].child(local) else local;
+        }
+        for (self.bones, joints, out[0..self.bones.len]) |bone, j, *m| m.* = j.skin(bone.inverse_bind);
+    }
+
+    /// The model-space point a flyer turns about: at hip height, `lead`
+    /// meters ahead of the hips, between the wings of the gliding pose.
+    pub fn flightPivot(self: *const Rig, lead: f32) Vec {
+        const hip = self.local[0].position;
+        return .{ hip[0], hip[1], hip[2] + lead };
+    }
+
+    /// The world matrix of a flyer drawn by `fly`, where `transform` places
+    /// and turns the pivot (as the old flight mesh's center was placed).
+    pub fn flightWorld(self: *const Rig, transform: data.Mat4, lead: f32) data.Mat4 {
+        const p = self.flightPivot(lead);
+        var m = transform;
+        for (0..3) |r| m[12 + r] -= m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2];
+        return m;
     }
 
     /// The pterosaur's second tail joint sits among its toes. In the
@@ -607,7 +691,7 @@ pub const Rig = struct {
             // The long forward bill needs a counter-rotation as the neck
             // folds. Let the chest settle before bringing the beak down.
             const rest = smooth(0.10, 1, p.crouch);
-            p.neck1[0] += 0.56 * rest;
+            p.neck1[0] += 0.46 * rest;
             p.neck2[0] += 0.13 * rest;
             p.head[0] -= 0.95 * rest;
         }

@@ -34,6 +34,14 @@ pub const Flight = struct {
     roll: f32 = 0,
     scale: f32,
     stroke: f32,
+    /// How far a Quetzalcoatlus has opened its wings from the folded
+    /// walking pose (its one model walks and flies, Matt, 2026-12-20).
+    open: f32 = 1,
+    number: u32 = 0, // the animal's hide variant
+
+    /// A Quetzalcoatlus turns about a point this far ahead of its hips,
+    /// between its wings. The animal's own position stays at its feet.
+    pub const lead: f32 = 2.8;
 
     fn halfSpan(a: Flight) f32 {
         return if (a.kind == .vulture) 1.2 else 5;
@@ -110,6 +118,11 @@ pub const Flight = struct {
     }
 };
 
+/// Height of the Quetzalcoatlus rig's hips (body bone) above its feet in
+/// the folded rest pose, from assets/models/pterosaur.glb (tools/rigging/wings.py).
+const hip = 2.08;
+const lead_m: f64 = Flight.lead;
+
 fn smooth(t: f64) f64 {
     const w = std.math.clamp(t, 0, 1);
     return w * w * (3 - 2 * w);
@@ -126,11 +139,20 @@ pub fn airborne(b: *const Batch, i: usize, base: Vec, yaw: f32, alpha: f64) Flig
     const p = &b.plans[i];
     const d = b.kernel.dinoRow(i);
     const a = &p.wild.air;
-    const fall = &p.impact;
     const lag = (alpha - 1) * @import("../integration/clock.zig").TICK;
     const t = @max(0, a.elapsed + lag);
 
     const scale = p.growth.build * (0.4 + 0.6 * d.growth);
+    var bird = flight(b, i, base, yaw, t, lag, scale);
+    bird.number = @intFromFloat(@max(0, d.number));
+    return bird;
+}
+
+fn flight(b: *const Batch, i: usize, base: Vec, yaw: f32, t: f64, lag: f64, scale: f64) Flight {
+    const p = &b.plans[i];
+    const d = b.kernel.dinoRow(i);
+    const a = &p.wild.air;
+    const fall = &p.impact;
     if (fall.fall != .none) {
         const seconds = @max(0, fall.elapsed + lag);
         const limp = fall.fall == .drop;
@@ -160,18 +182,27 @@ fn falling(m: *const park.map.Map, base: Vec, yaw: f32, t: f64, seconds: f64, nu
     const surface = @max(m.water_level, m.roadY(base[0], base[2]));
     const height = (base[1] - surface) / scale;
     const free = smooth(height / 7.5);
-    const settle = 1 - smooth(height / 2);
-    const pitch = if (limp) 1.12 * @sin(seconds * (2.2 + @abs(r) * 0.4)) else 0.5 * (1 - @exp(-4 * seconds));
+    // Near the ground the wings fold back into the walking pose, which
+    // the animal keeps once it is down, and the hips rise to standing.
+    const open = smooth(height / 3);
+    const settle = 1 - open;
+    var pitch = if (limp) 1.12 * @sin(seconds * (2.2 + @abs(r) * 0.4)) else 0.5 * (1 - @exp(-4 * seconds));
+    // The bill and the trailing feet are each about 5 m from the pivot:
+    // pitch only as far as the height over the ground leaves room for.
+    const room = (@max(base[1], surface) - surface + hip * scale * settle - 0.4 * scale) / (5 * scale);
+    const steepest = std.math.asin(std.math.clamp(room, 0, 1));
+    pitch = std.math.clamp(free * pitch + (1 - free) * 0.1, -steepest, steepest);
     const bank = if (limp) @sin(seconds * 1.6) * @as(f64, if (r >= 0) 0.93 else -0.93) else @sin(flap * 9) * 0.12;
     return bankClearance(m, .{
         .kind = .quetzalcoatlus,
-        .position = .{ base[0], f(@max(base[1], surface) + 0.82 * scale * settle), base[2] },
+        .position = geo.local(.{ base[0], f(@max(base[1], surface)), base[2] }, yaw, .{ 0, f(hip * scale * settle), f(lead_m * scale) }),
         .yaw = yaw,
-        .pitch = f(free * pitch + (1 - free) * 0.1),
+        .pitch = f(pitch),
         .roll = f(free * bank),
         .scale = f(scale),
         .stroke = if (limp) 0 else f(0.45 + 0.35 * @sin(flap * 5)),
-    }, 1 - free);
+        .open = f(open),
+    }, 1 - free, open);
 }
 
 fn takeoff(m: *const park.map.Map, base: Vec, yaw: f32, span: f64, t: f64, number: f64, scale: f64) Flight {
@@ -179,26 +210,32 @@ fn takeoff(m: *const park.map.Map, base: Vec, yaw: f32, span: f64, t: f64, numbe
     const lift = 1 - smooth((t - 1.8) / 3) + 1 - smooth((left - 1.8) / 3);
     const effort = @min(1, lift);
     const beat = @sin(0.9 * t + 1.4 * (wingTime(t) + wingTime(span) - wingTime(left)) + @mod(number, 7));
-    // The walking GLB starts at the feet and the gliding GLB at the chest.
-    // Keep the chest at its standing height at either end of the arc. A
+    // The flight is placed at its pivot, level with the hips, which stand
+    // `hip` above the feet. Keep them at standing height at either end of the arc. A
     // downstroke near the ground must shorten without lifting the whole body.
+    // The wings open from the folded walking pose over the first second
+    // and fold again over the last (one model, Matt, 2026-12-20).
     const ground = 1 - smooth(@min(t, left) / 1.8);
+    const open = smooth(@min(t, left) / 1.1);
     const bird = Flight{
         .kind = .quetzalcoatlus,
-        .position = geo.add(base, .{ 0, f(1.814 * scale * ground), 0 }),
+        .position = geo.local(base, yaw, .{ 0, f(hip * scale * ground), f(lead_m * scale) }),
         .yaw = yaw,
-        .pitch = f(-0.25 * (1 - smooth(left / 3.6)) - 0.12 * (1 - smooth(t / 2.4))),
+        .pitch = f(open * (-0.25 * (1 - smooth(left / 3.6)) - 0.12 * (1 - smooth(t / 2.4)))),
         .scale = f(scale),
         .stroke = f(beat * (0.18 + 2.02 * effort)),
+        .open = f(open),
     };
     const y = @max(m.water_level, m.roadY(base[0], base[2]));
-    return bankClearance(m, bird, 1 - smooth(((bird.position[1] - y) / scale - 2) / 4));
+    return bankClearance(m, bird, 1 - smooth(((bird.position[1] - y) / scale - 2) / 4), open);
 }
 
 // Bank parallel to the hillside until the full span clears it. Check
 // each tip in the rolled frame so a bank on either side clips neither
 // the leading nor trailing edge. No simulation or capture state changes.
-fn bankClearance(m: *const park.map.Map, pose: Flight, near: f64) Flight {
+/// `open` scales only the banking and pitching: the folded animal stands
+/// level on its feet, as the walking pose does.
+fn bankClearance(m: *const park.map.Map, pose: Flight, near: f64, open: f64) Flight {
     var bird = pose;
     const base = bird.position;
     const yaw = bird.yaw;
@@ -208,14 +245,25 @@ fn bankClearance(m: *const park.map.Map, pose: Flight, near: f64) Flight {
     const l = geo.local(base, yaw, .{ -half, 0, -bird.scale });
     const r = geo.local(base, yaw, .{ half, 0, -bird.scale });
     const slope = (@max(m.water_level, m.roadY(r[0], r[2])) - @max(m.water_level, m.roadY(l[0], l[2]))) / (2 * half);
-    bird.roll += f(near * std.math.atan(std.math.clamp(slope, -0.48, 0.48)));
+    bird.roll += f(open * near * std.math.atan(std.math.clamp(slope, -0.48, 0.48)));
     const rear = geo.local(base, yaw, .{ 0, 0, -2.8 * bird.scale });
     const front = geo.local(base, yaw, .{ 0, 0, 2.8 * bird.scale });
     const grade = (@max(m.water_level, m.roadY(front[0], front[2])) - @max(m.water_level, m.roadY(rear[0], rear[2]))) / (5.6 * scale);
-    bird.pitch -= f(near * std.math.atan(std.math.clamp(grade, -0.48, 0.48)));
+    bird.pitch -= f(open * near * std.math.atan(std.math.clamp(grade, -0.48, 0.48)));
+    // The bill and the trailing feet reach 5 m either side of the pivot.
+    // Raise whichever end would touch the ground by pitching about it.
+    if (open > 0) for (0..3) |_| {
+        for ([_]Vec{ .{ 0, -0.68, 4.96 }, .{ 0, -0.79, -4.9 } }, [_]f32{ -1, 1 }) |end, turn| {
+            const at = bounds.point(bird.transform(), end);
+            const short = @max(m.water_level, m.roadY(at[0], at[2])) + 0.45 * scale - at[1];
+            if (short > 0) bird.pitch += turn * f(std.math.asin(std.math.clamp(short / (5 * scale), 0, 1)));
+        }
+    };
     const body = bird.transform();
     for ([_]f32{ -1, 1 }) |sign| {
-        const tip = bounds.point(body, .{ sign * bird.halfSpan(), -0.34, -1.05 });
+        // The rig's wing tip in the gliding pose, from the pivot, a little
+        // low for the arc of a half-open wing.
+        const tip = bounds.point(body, .{ sign * bird.halfSpan(), -0.5, 0.02 });
         const surface = @max(m.water_level, m.roadY(tip[0], tip[2]));
         // On a pitched approach, lowering the tip also moves it along
         // the slope. Measure that change in clearance in shoulder space.
@@ -273,14 +321,52 @@ test "a wing rotates at the shoulder, keeping its full reach and intended vertic
     }
 }
 
-test "the actual pterosaur skin clears both banks and keeps a steady chest through launch and landing" {
+/// The Quetzalcoatlus rig as the game loads it, for the clearance tests.
+const Flyer = struct {
+    model: data.Model,
+    rig: @import("animation/dino_rig.zig").Rig,
+    legs: [12]u16,
+
+    fn load(a: std.mem.Allocator) !Flyer {
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "assets/models/pterosaur.glb", a, .limited(16 * 1024 * 1024));
+        var model = try @import("../core/assets/glb.zig").parse(a, bytes);
+        const rig = try @import("animation/dino_rig.zig").Rig.init(a, &model, "pterosaur");
+        var legs: [12]u16 = undefined;
+        for (rig.legs, 0..) |leg, k| legs[3 * k ..][0..3].* = .{ leg.thigh, leg.shin, leg.foot };
+        return .{ .model = model, .rig = rig, .legs = legs };
+    }
+
+    /// The lowest point of the drawn bird over the ground. While the wings
+    /// fold on the ground (`open` < 1) the feet stand on it and are left
+    /// out. Below half open it stands as the walking animal does (feet
+    /// level, folded wings at the ground) and is not measured.
+    fn lowest(self: *const Flyer, m: *const park.map.Map, bird: Flight) f64 {
+        if (bird.open < 0.5) return 100;
+        var palette: [data.max_bones]Mat = undefined;
+        const skin = palette[0..self.rig.bones.len];
+        self.rig.fly(bird.stroke, bird.open, skin);
+        const world = self.rig.flightWorld(bird.transform(), Flight.lead);
+        var result: f64 = 100;
+        for (self.model.vertices) |v| {
+            var point: Vec = @splat(0);
+            var leg: f32 = 0;
+            for (v.joints, v.weights) |j, w| {
+                point = geo.add(point, geo.mul(bounds.point(skin[j], v.position), w));
+                if (std.mem.indexOfScalar(u16, &self.legs, j) != null) leg += w;
+            }
+            if (bird.open < 1 and leg > 0.5) continue;
+            const at = bounds.point(world, point);
+            result = @min(result, at[1] - m.roadY(at[0], at[2]));
+        }
+        return result;
+    }
+};
+
+test "the Quetzalcoatlus clears both banks and keeps a steady body through launch and landing" {
     const t = std.testing;
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
-    const bytes = try std.Io.Dir.cwd().readFileAlloc(t.io, "assets/standalone/wildlife/pterosaur_flight.glb", a, .limited(16 * 1024 * 1024));
-    var model = try @import("../core/assets/glb.zig").parse(a, bytes);
-    try fit(a, &model);
+    const flyer = try Flyer.load(arena.allocator());
     var m: park.map.Map = undefined;
     m.init();
     defer m.deinit();
@@ -304,13 +390,7 @@ test "the actual pterosaur skin clears both banks and keeps a steady chest throu
                         }
                         last = bird;
                         if (frame % 5 != 0 or altitude > 6 * scale) continue;
-                        const body = bird.transform();
-                        const joints = bird.joints();
-                        for (model.vertices) |v| {
-                            const tip = bounds.point(joints[v.joints[1]], v.position);
-                            const at = bounds.point(body, geo.add(v.position, geo.mul(geo.sub(tip, v.position), v.weights[1])));
-                            minimum = @min(minimum, at[1] - m.roadY(at[0], at[2]));
-                        }
+                        minimum = @min(minimum, flyer.lowest(&m, bird));
                     }
                 }
             }
@@ -324,10 +404,7 @@ test "interrupted flight clears the beak and both wings during a limp drop and a
     const t = std.testing;
     var arena = std.heap.ArenaAllocator.init(t.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
-    const bytes = try std.Io.Dir.cwd().readFileAlloc(t.io, "assets/standalone/wildlife/pterosaur_flight.glb", a, .limited(16 * 1024 * 1024));
-    var model = try @import("../core/assets/glb.zig").parse(a, bytes);
-    try fit(a, &model);
+    const flyer = try Flyer.load(arena.allocator());
     var m: park.map.Map = undefined;
     m.init();
     defer m.deinit();
@@ -349,15 +426,7 @@ test "interrupted flight clears the beak and both wings during a limp drop and a
                             const altitude = before * (speed - 4.9 * before);
                             if (altitude > 7 * scale) continue;
                             const base = Vec{ 32, f(altitude), 32 };
-                            const bird = falling(&m, base, yaw, 1.3, seconds, number, scale, limp);
-                            const body = bird.transform();
-                            const joints = bird.joints();
-                            var lowest: f64 = 100;
-                            for (model.vertices) |v| {
-                                const tip = bounds.point(joints[v.joints[1]], v.position);
-                                const at = bounds.point(body, geo.add(v.position, geo.mul(geo.sub(tip, v.position), v.weights[1])));
-                                lowest = @min(lowest, at[1] - m.roadY(at[0], at[2]));
-                            }
+                            const lowest = flyer.lowest(&m, falling(&m, base, yaw, 1.3, seconds, number, scale, limp));
                             frames += 1;
                             if (lowest < 0) buried += 1;
                             minimum = @min(minimum, lowest);

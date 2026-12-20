@@ -16,7 +16,7 @@ From the project root, run `tools/models.sh NEW_PACK.dp` with a fresh destinatio
 
 - `rooms/` contains the meshes of the interiors and their individual pieces of furniture. The build list in `embedded.json` includes the two alternate dining rooms. The viewer combines each room and its furniture with [the matching layout](../../data/rooms.zig), which supplies placements, lights, work posts, seating and interaction geometry.
 - `camp/` contains the held kit, snare and gate. The reserve outpost uses the same supply crate as the interiors with its outdoor material finish.
-- `wildlife/` contains the airborne Quetzalcoatlus and the vulture. Keep the wing weights in the second UV set. The collision build reads the Quetzalcoatlus directly alongside [the original rigged dinosaur GLBs](../models/).
+- `wildlife/` contains the vulture. Keep the wing weights in the second UV set. The Quetzalcoatlus flies with its rigged model in [the dinosaur GLBs](../models/) (its `fly` clip).
 
 After editing buildings or embedded art, run these from the project root before compiling the game. A building edit also needs a new main pack.
 

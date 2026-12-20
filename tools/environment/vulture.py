@@ -1,9 +1,8 @@
-"""Fit the generated vulture (or the pterosaur in flight) for the game: a few hundred triangles, a new
+"""Fit the generated vulture for the game: a few hundred triangles, a new
 picture, and in UV2.x how far out along a wing each vertex is, which
 `shaders/vulture.gdshader` flaps it by.
 
     python tools/environment/vulture.py STAGE    (STAGE/vulture.glb from generate.py)
-    python tools/environment/vulture.py STAGE pterosaur   (STAGE/quetzalcoatlus_flight.glb)
 
 The bird glides with its wings out flat. It is turned so the wings lie along
 X and the head points to +Z, and centered on its body.
@@ -25,11 +24,10 @@ SPAN = 2.4        # meters, wing tip to wing tip
 BUDGET = 900
 PIXELS = 512
 OUT = Path("assets/environment")
-# Other gliders: source name, output name, span, triangles, picture (2026-12-11: the
-# Quetzalcoatlus in flight, drawn by Dinosaur's flight with shaders/pterosaur.gdshader).
+# Gliders: source name, output name, span, triangles, picture. (The Quetzalcoatlus
+# flew as a separate glider until 2026-12-20. It now flies on its rigged model.)
 BIRDS = {
     "vulture": ("vulture", "vulture", SPAN, BUDGET, PIXELS, "vulture"),
-    "pterosaur": ("quetzalcoatlus_flight", "pterosaur_flight", 10.0, 1800, 1024, "pterosaur"),
 }
 
 

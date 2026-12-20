@@ -123,7 +123,9 @@ pub fn camera(orbit: *Orbit, s: *Simulation) void {
     orbit.vertical_fov = 58;
     orbit.pitch = std.math.clamp(pitch + 0.22, -1.3, 1.47);
     const ray = geo.local(.{ 0, 0, 0 }, yaw, .{ 0, @sin(orbit.pitch), @cos(orbit.pitch) });
-    const width = @max(3.5, as32(actor.length * 1.35));
+    // A flyer is framed by its wingspan, about twice its body length.
+    const reach: f32 = if (played.flying(s)) 2.6 else 1.35;
+    const width = @max(3.5, as32(actor.length) * reach);
     var dist: f32 = 0.2;
     while (dist <= width + 0.125) : (dist += 0.125) {
         const at = geo.add(eye, geo.mul(ray, dist));

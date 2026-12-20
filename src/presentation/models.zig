@@ -1114,7 +1114,8 @@ pub const Library = struct {
     }
 
     pub fn flight(self: *Library, bird: @import("wild_wings.zig").Flight) !bool {
-        const key: Text = if (bird.kind == .vulture) "wildlife/vulture" else "wildlife/pterosaur_flight";
+        if (bird.kind == .quetzalcoatlus) return self.flyer(bird);
+        const key: Text = "wildlife/vulture";
         const transform = bird.transform();
         const radius: f32 = if (bird.kind == .vulture) 1.6 else 6.2;
         const sphere = bounds.Sphere{ .center = bird.position, .radius = radius * bird.scale };
@@ -1125,6 +1126,30 @@ pub const Library = struct {
         if (!self.view.sees(sphere)) return true;
         const palette = bird.joints();
         try self.batch.pose(asset.group, .{ .world = transform }, &palette, sphere, false);
+        return true;
+    }
+
+    /// A Quetzalcoatlus in the air: the same rigged model that walks, its
+    /// wings opened by the rig's gliding pose (Matt, 2026-12-20).
+    fn flyer(self: *Library, bird: @import("wild_wings.zig").Flight) !bool {
+        // Loaded while out of view, as the walking animals are.
+        const asset = (try self.get(dinosaur_dir ++ "pterosaur")) orelse return false;
+        const rig = asset.rig orelse return false;
+        if (rig.glide == null) return false;
+        self.residents[2] += 1;
+        const transform = bird.transform();
+        const sphere = bounds.Sphere{ .center = bird.position, .radius = 6.2 * bird.scale };
+        if (!self.view.sees(sphere)) return true;
+        var palette: [data.max_bones]Mat = undefined;
+        const skin = palette[0..rig.bones.len];
+        rig.fly(bird.stroke, bird.open, skin);
+        const level = self.view.skinLevel(self.view.coverage(sphere), 0, 1, asset.group.triangles[2] != 0);
+        const diagonal = geo.sub(asset.extent.max, asset.extent.min);
+        try self.batch.poseLevel(asset.group, .{
+            .world = rig.flightWorld(transform, @TypeOf(bird).lead),
+            .tint = hideTint("pterosaur", bird.number),
+            .look = .{ std.math.clamp(28 * diagonal[2], 110, 500), 0, 0, 0 },
+        }, skin, sphere, level);
         return true;
     }
 

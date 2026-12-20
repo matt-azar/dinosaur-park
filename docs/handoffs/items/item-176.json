@@ -13,7 +13,13 @@
   "paths": [
     "tools/rigging/wings.py",
     "assets/models/pterosaur.glb",
-    "docs/handoffs/one-pterosaur.md"
+    "docs/handoffs/one-pterosaur.md",
+    "tools/rigging/rig.py",
+    "tools/rigging/fit.py",
+    "tools/rigging/hides.py",
+    "data/targets.py",
+    "assets/standalone/wildlife/pterosaur_flight.glb",
+    "assets/models/pterosaur_albedo.png"
   ],
   "risk": "graphics"
 }

@@ -143,6 +143,8 @@ def tyrannosaurus(z, y):
 
 
 def quetzalcoatlus(z, y):
+    # Only for the item-16 sources (96e0d7a). The one walking and flying
+    # model of 2026-12-20 paints its crest in its own texture.
     # Match the flight mesh's madder crown. Follow the brow down toward the
     # bill, fading before the eye and the pale stripe above it.
     brow = np.interp(z, [2.03, 2.27, 2.52, 2.73, 2.94, 3.04],

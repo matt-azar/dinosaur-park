@@ -27,7 +27,8 @@ SPECS = {
     "ankylosaurus": ("Ankylosaurus", 7.5),
     # 2026-12-11 (ours): a small runner, and the giant pterosaur, about 5 m tall at the head.
     "thescelosaurus": ("Thescelosaurus", 4.0, "-x"),   # came out facing -X
-    "quetzalcoatlus": ("Quetzalcoatlus", 5.2),
+    # 2026-12-20: the one model that walks and flies, wings spread, 10 m span.
+    "quetzalcoatlus": ("Quetzalcoatlus", 7.12),
 }
 TRIANGLES = 40000
 

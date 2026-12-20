@@ -16,4 +16,4 @@ The Tyrannosaurus uses the separately approved text-generated T-rex mesh; its me
 
 Deinosuchus and Ankylosaurus (2026-12-10) were generated for this game with fal (a reference picture from our own description with Nano Banana 2, then a mesh with Hunyuan 3D 3.1 Pro), reduced by `tools/rigging/fit.py` and rigged like the rest. No outside artwork was used for them.
 
-Thescelosaurus and Quetzalcoatlus (2026-12-11) were made the same way. The Quetzalcoatlus in flight (`assets/environment/pterosaur_flight.res`) is a separate fal model of it gliding, reduced by `tools/environment/vulture.py pterosaur`.
+Thescelosaurus and Quetzalcoatlus (2026-12-11) were made the same way. On 2026-12-20 the Quetzalcoatlus was replaced by one model that both walks and flies: a Nano Banana 2 edit of our own reference with its wings spread, a Hunyuan 3D 3.1 Pro mesh from it, rigged by `tools/rigging/wings.py` (wings folded for the ground, a `fly` clip spreads them). The separate flight model is gone. Sources are in the project files under `art-sources/quetzalcoatlus-one/`.
