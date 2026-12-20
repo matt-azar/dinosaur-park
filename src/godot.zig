@@ -1832,6 +1832,23 @@ const ParkHost = struct {
         return floats(0);
     }
 
+    /// Every UI hit area on screen, one line each: the action as Zig prints it,
+    /// then its center in window pixels, tab separated. For scripted play.
+    pub fn uiHits(_: *ParkHost) gd.PackedByteArray {
+        if (!booted or scene.width == 0 or scene.height == 0) return bytesOf("");
+        const sx = scene.ui.scale * @as(f32, @floatFromInt(sdl.window.width)) / @as(f32, @floatFromInt(scene.width));
+        const sy = scene.ui.scale * @as(f32, @floatFromInt(sdl.window.height)) / @as(f32, @floatFromInt(scene.height));
+        var list: std.ArrayList(u8) = .empty;
+        defer list.deinit(alloc);
+        for (scene.ui.hits[0..scene.ui.used]) |h| {
+            const r = h.rect;
+            const line = std.fmt.allocPrint(alloc, "{any}\t{d:.0}\t{d:.0}\n", .{ h.action, (r.x + r.w * 0.5) * sx, (r.y + r.h * 0.5) * sy }) catch break;
+            defer alloc.free(line);
+            list.appendSlice(alloc, line) catch break;
+        }
+        return bytesOf(list.items);
+    }
+
     fn register() void {
         const n = "ParkHost";
         gd.registerClass(ParkHost, n);
@@ -1924,6 +1941,7 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "save_world", saveWorld);
         gd.registerMethod(ParkHost, n, "session_run_step", sessionRunStep);
         gd.registerMethod(ParkHost, n, "ui_action_center", uiActionCenter);
+        gd.registerMethod(ParkHost, n, "ui_hits", uiHits);
     }
 };
 

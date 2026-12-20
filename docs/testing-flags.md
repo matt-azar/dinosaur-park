@@ -48,6 +48,10 @@ Run `zig build test` for the [slot checks](../src/saves/slot_test.zig). The paid
 
 For a downgrade rehearsal, work on copies. Keep the older executable and its compatible checkpoint together. Advance 300 ticks with the new build and record the result's hash. Run the previous build on its own copy of the original checkpoint. Confirm the new file's hash, resume it in the new build for 300 more ticks and compare with 600 uninterrupted ticks. Compare the same inputs and preserve both profile directories. See [the Linux results](https://github.com/matt-azar/dinosaur-park/blob/f1667818/docs/handoffs/save-reliability.md).
 
+## Scripted play in the Godot frontend
+
+To play the Godot game from a script and take pictures along the way, pass `--playbot FILE` after `--`, for example `tools/godot.sh --quality high --profile "$U/profile" -- --playbot play.bot --playbot_out "$out"`. Add `--reserve` before `--` to start in the reserve. The steps run in wall time while the game plays normally. They are listed in [playbot.gd](../godot/scripts/playbot.gd): `wait`, `key`, `hold`, `release`, `type`, `click`, `hit`, `hits`, `to`, `move`, `lclick`, `rmb+`, `wheel`, `shot`, `mark` and `quit`. `hits` prints every button on screen with its center, and `hit TEXT` presses the first one whose action contains TEXT, such as `hit .showcase` or `hit .id = .rex`. On a shared desktop, run the game on a spare headless output so it renders at full speed without taking the screen: `hyprctl output create headless PLAYTEST` and start it on that output's workspace.
+
 ## Viewer
 
 To check desktop startup with the full model pack, run `./view --debug --title --inputbot='0.3:mark;1:quit'` in the isolated profile. During “Preparing the collection” the window should stay responsive and the progress indicator should advance. The viewer checks the same SHA-256 digest in 512 KiB chunks, pumps window events between chunks and refreshes the loading screen at most ten times per second. On Wayland, prefix the command with `WAYLAND_DEBUG=client` and filter stderr for `xdg_wm_base` ping and pong pairs. Run `zig test src/integration/resources.zig` to check cancellation and corrupt input.

@@ -23,6 +23,7 @@ extends Node3D
 ##   --gpucost [quit]           once a park is open: the GPU cost of each part of
 ##                              the picture, one part taken away at a time
 ##                              (scripts/gpu_cost.gd); hold the view still
+##   --playbot FILE [--playbot_out DIR]  scripted play, steps in scripts/playbot.gd
 ##   --autosave_bench           with --benchmark: autosave every second, alternately
 ##                              in the frame and on the worker, and print each one's cost
 
@@ -75,9 +76,11 @@ const FLAG_HAS_ALBEDO := 32
 const ShaderWarmLib = preload("res://scripts/shader_warm.gd")
 const BenchmarkLib = preload("res://scripts/benchmark.gd")
 const GpuCostLib = preload("res://scripts/gpu_cost.gd")
+const PlaybotLib = preload("res://scripts/playbot.gd")
 const OMNI_LIGHT_SLOTS := 7
 
 var host: Object
+var playbot: RefCounted # --playbot: scripted play (scripts/playbot.gd)
 var diag = null # scripts/diagnostics.gd: the console's frame figures
 var shader_warm = ShaderWarmLib.new()
 var route_bench = null
@@ -369,6 +372,9 @@ func _ready() -> void:
 		_rendercount.call_deferred()
 	elif args.has("shots"):
 		_shots.call_deferred()
+	elif args.has("playbot"):
+		playbot = PlaybotLib.new()
+		playbot.start.call_deferred(self, String(args.playbot), String(args.get("playbot_out", "")))
 
 
 func _parse_preset(value: String) -> int:
