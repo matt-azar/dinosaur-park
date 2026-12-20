@@ -1,0 +1,17 @@
+{
+  "title": "Showcase on a Medium island",
+  "goal": "Showcase park on a generated 256-cell island with its layout unchanged",
+  "accept": "park showcase builds on seed 12/256, buildings, roads, paths, fences and animals keep their relative places, new terrain around the park, tests pass",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/showcase-medium.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-t84x6x",
+  "paths": [
+    "data/examples/showcase/",
+    "data/islands/",
+    "tools/standalone/art/review.py"
+  ],
+  "risk": "saves"
+}
