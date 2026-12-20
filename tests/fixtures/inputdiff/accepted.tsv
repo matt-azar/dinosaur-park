@@ -102,3 +102,7 @@ survival.menu	X	engine-changes 2026-12-20 item-150 (all modes): no keys behind t
 survival.menu	Z	engine-changes 2026-12-20 item-150 (all modes): no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
 survival.pack	Escape	engine-changes 2026-12-20 item-150 (all modes): Esc closes the pack first, as approved for the park windows (engine-changes 2026-12-18). 0.3.1 opened the Esc menu with the pack open.
 survival.room	F	engine-changes 2026-12-20 item-150 (all modes): F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
+walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
+reserve.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
+survival.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
+mission.summit.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
