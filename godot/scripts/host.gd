@@ -1043,6 +1043,7 @@ const SUN_CAM_TURN_DEG := 0.2 # degrees a frame
 var sun_basis := Basis()
 var sun_locked := false
 var sun_cam_last := Transform3D()
+var sun_dir_last := Vector3.ZERO
 
 
 ## The light's basis for the true direction toward the sun `dir`.
@@ -1053,6 +1054,7 @@ func _shadow_basis(dir: Vector3) -> Basis:
 	if not lock_on or not sun_locked or shadow_level <= 0 or cam == null or not sun.shadow_enabled:
 		sun_locked = lock_on and shadow_level > 0 and cam != null
 		sun_basis = fresh
+		sun_dir_last = dir
 		if cam != null:
 			sun_cam_last = cam.global_transform
 		return fresh
@@ -1063,7 +1065,9 @@ func _shadow_basis(dir: Vector3) -> Basis:
 	var n := 1 if shadow_walking else (4 if shadow_level >= 3 else 2)
 	var dist := SunShadow.split_distances(cam, sun, n)
 	var p := SunShadow.look_point(xf, 0.5 * dist[n])
-	var next := lock_turn(sun_basis, dir, p, deg_to_rad(SUN_LAG_DEG), deg_to_rad(SUN_CATCH_DEG) if moving else 0.0)
+	var step := dir.angle_to(sun_dir_last) if sun_dir_last != Vector3.ZERO else 0.0
+	sun_dir_last = dir
+	var next := lock_turn(sun_basis, dir, p, deg_to_rad(SUN_LAG_DEG), deg_to_rad(SUN_CATCH_DEG) if moving else 0.0, step)
 	sun_basis = fresh if next == Basis() else next
 	return sun_basis
 
@@ -1071,8 +1075,9 @@ func _shadow_basis(dir: Vector3) -> Basis:
 ## `prev` turned toward `dir` about the axis from the origin through `p`, so
 ## `p` keeps its light-space x and y. The rest of the way to `dir` is left
 ## behind, but by no more than `max_lag` radians, and `catch_up` radians of it
-## are taken now. Basis() after a jump of the sun (a time skip, a load).
-static func lock_turn(prev: Basis, dir: Vector3, p: Vector3, max_lag: float, catch_up: float) -> Basis:
+## are taken now. `step` is how far the sun itself turned since the last
+## frame. Basis() after a jump of the sun (a time skip, a load).
+static func lock_turn(prev: Basis, dir: Vector3, p: Vector3, max_lag: float, catch_up: float, step: float) -> Basis:
 	var z := prev.z
 	if z.angle_to(dir) > max_lag + deg_to_rad(3.0) or p.length() < 1.0:
 		return Basis()
@@ -1085,8 +1090,12 @@ static func lock_turn(prev: Basis, dir: Vector3, p: Vector3, max_lag: float, cat
 		var side := a.cross(z)
 		var side2 := side.length_squared()
 		if side2 > 1e-6:
-			# The turn about `a` that brings z nearest the turn wanted.
-			out = _turned(prev, a * (want.cross(z).dot(side) / side2))
+			# The turn about `a` that brings z nearest the turn wanted. Where
+			# `a` lies near the sun's rays it is mostly a roll about z, which
+			# keeps p but swings the grid around it, so it is held to twice
+			# the sun's own step this frame and the lag takes the rest.
+			var angle := want.cross(z).dot(side) / side2
+			out = _turned(prev, a * clampf(angle, -2.0 * step, 2.0 * step))
 	var lag := out.z.angle_to(dir)
 	var keep := minf(max_lag, maxf(0.0, lag - catch_up))
 	if lag > keep:
@@ -1115,6 +1124,7 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 		env.background_color = Color(10.0 / 255.0, 15.0 / 255.0, 13.0 / 255.0)
 		var studio_dir := Vector3(0.45, 0.78, 0.44).normalized()
 		sun.global_transform = Transform3D(Basis.looking_at(-studio_dir, Vector3.UP), Vector3.ZERO)
+		sun_locked = false
 		sun.visible = true
 		sun.light_energy = 1.0
 		sun.light_color = Color("#fff0d8")

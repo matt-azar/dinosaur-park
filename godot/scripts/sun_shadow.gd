@@ -153,9 +153,10 @@ func update(view: Camera3D, sun: DirectionalLight3D, toward_sun: Vector3, env: E
 		var fit := frustum_fit(cam_xf, tan_y, aspect, dist[i], dist[i + 1], ts)
 		var center: Vector3 = fit[0]
 		var radius: float = fit[1]
-		# A map of fixed width snapped by whole texels: Godot snaps both
-		# edges by two texels each, so its width (and with it every texel)
-		# changes now and then as the sun turns, which redrew every edge.
+		# A map of fixed width snapped by whole texels of this map. Godot's
+		# snapping unit is two of its own texels, but these maps have other
+		# sizes (S / sqrt 2 for two cascades), so snapping by Godot's unit
+		# moved the map by part of a texel now and then and redrew every edge.
 		var half := radius
 		var texel := 2.0 * half / float(maxi(1, map_size))
 		var x_min := ax + snappedf(xv.dot(center) - ax - half, texel)

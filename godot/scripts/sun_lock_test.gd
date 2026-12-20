@@ -15,20 +15,33 @@ func _init() -> void:
 		var worst_drift := 0.0
 		var worst_lag := 0.0
 		var worst_turn := 0.0
+		var worst_away := 0.0 # grid slide a frame 85 m from p, view still
+		var plain_away := 0.0 # the same with the light turned freely
+		var q: Vector3 = p + Vector3(60, 0, -60)
 		for f in range(1, frames / 2):
 			var dir := _sun(0.25 + 0.5 * float(f) / (frames / 2))
 			var moving := (f / 600) % 5 == 4 # the view moves now and then
-			var next: Basis = Host.lock_turn(b, dir, p, lag_max, deg_to_rad(0.05) if moving else 0.0)
+			var last := _sun(0.25 + 0.5 * float(f - 1) / (frames / 2))
+			var next: Basis = Host.lock_turn(b, dir, p, lag_max, deg_to_rad(0.05) if moving else 0.0, dir.angle_to(last))
 			if next == Basis():
 				fails.append("reset at frame %d for %s" % [f, p])
 				break
 			var lag := next.z.angle_to(dir)
 			worst_lag = maxf(worst_lag, lag)
 			worst_turn = maxf(worst_turn, next.z.angle_to(b.z))
+			if not moving: # catching up while the view moves may slide it more
+				worst_away = maxf(worst_away, Vector2(next.x.dot(q) - b.x.dot(q), next.y.dot(q) - b.y.dot(q)).length())
+			var free := Basis.looking_at(-dir, Vector3.UP)
+			var free_prev := Basis.looking_at(-last, Vector3.UP)
+			plain_away = maxf(plain_away, Vector2(free.x.dot(q) - free_prev.x.dot(q), free.y.dot(q) - free_prev.y.dot(q)).length())
 			if not moving and lag < lag_max - 1e-4:
 				worst_drift = maxf(worst_drift, Vector2(next.x.dot(p) - b.x.dot(p), next.y.dot(p) - b.y.dot(p)).length())
 			b = next
-		print("SUNLOCK p=%s drift %.5f m lag %.3f deg turn %.4f deg" % [p, worst_drift, rad_to_deg(worst_lag), rad_to_deg(worst_turn)])
+		print("SUNLOCK p=%s drift %.5f m lag %.3f deg turn %.4f deg slide 85 m away %.4f m (free %.4f m)" % [p, worst_drift, rad_to_deg(worst_lag), rad_to_deg(worst_turn), worst_away, plain_away])
+		# Away from p the grid may slide, but never faster than a freely
+		# turning light's (a roll about the sun's rays swung it round p).
+		if worst_away > plain_away * 1.5 + 0.002:
+			fails.append("grid slid %.4f m a frame 85 m from %s (free %.4f m)" % [worst_away, p, plain_away])
 		# While the lag is under its cap and the view is still, the grid
 		# under p must not slide (float32 bases: a fraction of a millimeter).
 		if worst_drift > 0.001:
