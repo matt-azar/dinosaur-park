@@ -159,15 +159,17 @@ fn flight(b: *const Batch, i: usize, base: Vec, yaw: f32, t: f64, lag: f64, scal
         return falling(&park.world.get().map, base, yaw, t, seconds, d.number, scale, limp);
     }
     if (a.stray == .played) {
-        // The player's free flight: the span ends where the ground is, so
-        // the legs come down and the wings beat hard near it. Climbing
-        // beats them too, and the body banks into a turn.
+        // The player's free flight, a glider's (`owner_motor.Glider`): the
+        // span ends where the ground is, so the legs come down and the
+        // wings beat hard near it. A climb means it is flapping, the nose
+        // follows the flight path and the body takes the real bank.
         var bird = takeoff(&park.world.get().map, base, yaw, a.span, t, d.number, scale);
-        const effort = std.math.clamp(a.top / 4, 0, 1);
+        const effort = std.math.clamp(a.top / 2, 0, 1);
         const beat = @sin(0.9 * t + 1.4 * wingTime(t) + @mod(d.number, 7) + 4.2 * t);
         bird.stroke += (f(beat * 2.2) - bird.stroke) * f(effort);
         // Folded on the ground it stands level, so climb and bank fade with the wings.
-        bird.pitch -= f(std.math.clamp(a.top * 0.035, -0.3, 0.25)) * bird.open;
+        const path = std.math.atan2(a.top, @max(1, std.math.hypot(a.x, a.z)));
+        bird.pitch -= f(std.math.clamp(path, -0.5, 0.35)) * bird.open;
         bird.roll += f(a.y) * bird.open;
         return bird;
     }

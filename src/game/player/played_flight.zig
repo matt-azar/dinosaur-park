@@ -1,7 +1,8 @@
 //! A played Quetzalcoatlus flies (Matt, 2026-12-20) with the helicopter's
-//! controls and its flight model (`owner_motor.glide`): W/S airspeed, A/D
-//! turn and bank, Climb (Space) takes off and climbs, Descend (C) comes
-//! down, and it lands where the helicopter could set down. In the air it
+//! controls through the shared free-flight model (`owner_motor.glide`),
+//! as a glider (`owner_motor.Glider`): W/S pitch (fast or slow), A/D bank
+//! and turn, Climb (Space) leaps off and flaps, Descend (C) spills lift,
+//! and it lands when it touches ground it can walk on. In the air it
 //! is airborne like the AI's flyers, so hunters, herds, fences and the
 //! exhibit's accounting treat it the same; its free flight is marked
 //! `Stray.played` and keeps its velocity in `Flight` (see `ecology.zig`).
@@ -16,20 +17,13 @@ const an = park.animals;
 const sp = park.spatial;
 const DS = an.DS;
 
-/// Slower and wider than the helicopter, and it cannot hover: with no
-/// input it glides on at `idle`, and full back only slows it.
-pub const wings = motor.Wings{
-    .turn = 1.1,
-    .bank = 0.45,
-    .idle = 9,
-    .fast = 24,
-    .slow = 5,
-    .accel = 6,
-    .rise = 5,
-    .sink = 8,
-    .climb_accel = 10,
-    .margin = -0.01,
-};
+/// It flies as a glider (`motor.Glider`, Matt 2026-12-20), not with the
+/// helicopter's figures: no hover, speed and height trade, banks to turn.
+pub const wings = motor.Wings{ .margin = -0.01, .glider = .{} };
+/// The leap that launches it, as azhdarchids are thought to have vaulted
+/// off all fours (Habib, 2008): meters a second forward and up. Flapping
+/// carries it on to flying speed.
+const leap = .{ 6.5, 4.5 };
 /// A takeoff needs this much growth, as the AI's flights do.
 const grown = 0.5;
 /// Seconds of flight per meter of height, for the legs and wingbeat of
@@ -77,7 +71,7 @@ fn takeOff(s: *Simulation, h: Handle) void {
     w.food = .none;
     w.food_cell = -1;
     w.airborne = true;
-    w.air = .{ .stray = .played, .goal = cell(m, d.x, d.z), .span = 1 };
+    w.air = .{ .stray = .played, .goal = cell(m, d.x, d.z), .span = 1, .x = leap[0] * @sin(d.heading), .z = leap[0] * @cos(d.heading), .top = leap[1] };
     p.route.clear();
     @import("../dinosaurs/hunting.zig").forget(d);
     d.state = DS.DS_IDLE;
@@ -114,12 +108,20 @@ pub fn step(s: *Simulation, h: Handle, i: Input) f64 {
     const a = &plan(s, h).wild.air;
     const old = d.heading;
     var c = motor.Craft{ .x = d.x, .y = d.y, .z = d.z, .vx = a.x, .vz = a.z, .yaw = d.heading, .bank = a.y, .climb = a.top };
-    for (0..motor.substeps) |_| motor.glide(s, &c, i, wings, 0, false);
     const m = &park.world.get().map;
-    const floor = motor.floorAt(s, c.x, c.z);
     // Only where it can walk from: not a helipad or another building.
-    const under = m.cellOf(c.x, c.z);
-    const standing = floor.landing and m.inBounds(under.x, under.z) and m.isWalkable(under.x, under.z) and !m.isBuilt(under.x, under.z);
+    const settle = struct {
+        fn at(sim: *const Simulation, map: *const park.map.Map, x: f64, z: f64) bool {
+            const under = map.cellOf(x, z);
+            return motor.floorAt(sim, x, z).landing and map.inBounds(under.x, under.z) and map.isWalkable(under.x, under.z) and !map.isBuilt(under.x, under.z);
+        }
+    }.at;
+    // Down on water or treetops, where it cannot land, it flaps to stay up.
+    var stick = i;
+    if (c.y <= motor.floorAt(s, c.x, c.z).y + 0.3 and !settle(s, m, c.x, c.z)) stick.lift = 1;
+    for (0..motor.substeps) |_| motor.glide(s, &c, stick, wings, 0, false);
+    const floor = motor.floorAt(s, c.x, c.z);
+    const standing = settle(s, m, c.x, c.z);
     if (standing and c.y <= floor.y + 0.05 and i.lift <= 0) {
         d.x = c.x;
         d.z = c.z;
@@ -143,9 +145,10 @@ pub fn step(s: *Simulation, h: Handle, i: Input) f64 {
     // its rates (0.9 and 5.1 radians a second, `wild_wings.airborne`).
     a.elapsed += @import("../../integration/clock.zig").TICK;
     if (a.elapsed > 5e4) a.elapsed -= 2 * std.math.pi * 10.0 / 3.0 * 1000;
-    // The drawn wings fold as the span runs out. Over water or anywhere
-    // else it cannot land, keep them spread however low it flies.
-    const least: f64 = if (standing) 0.01 else 1.5;
+    // The drawn wings fold as the span runs out, and a spent span lands
+    // it (`wild_flight`). Over ground it cannot land on, or while it flaps
+    // along the ground to take off, keep them spread however low it flies.
+    const least: f64 = if (standing and i.lift <= 0) 0.01 else 1.5;
     a.span = a.elapsed + @max(least, (c.y - floor.y) * flare);
     return park.map.wrapPi(c.yaw - old);
 }

@@ -197,6 +197,65 @@ pub const Wings = struct {
     climb_accel: f64 = 16,
     /// How far past the map's edge it may fly.
     margin: f64 = 120,
+    /// A fixed wing that cannot hover flies by `Glider` instead of the
+    /// helicopter's figures above (Matt, 2026-12-20: "real glider physics").
+    glider: ?Glider = null,
+};
+/// Fixed-wing flight of a point mass: lift and drag from airspeed, lift
+/// tilted by the bank turns it, gravity trades height for speed, and
+/// flapping is thrust limited by the animal's power. Figures are for a
+/// Quetzalcoatlus northropi of 250 kg with 10 m of span and about 10 m²
+/// of wing (estimates by Witton and Habib, 2010): best glide about 15 to 1
+/// near 22 m/s, sinking 1.5 m/s, stalling near 16 m/s.
+pub const Glider = struct {
+    mass: f64 = 250,
+    area: f64 = 10,
+    span: f64 = 10,
+    /// Lift coefficients: the most the wing gives, trimmed for best glide
+    /// with no input, full forward (nose down, fast) and full back (slow).
+    cl_max: f64 = 1.5,
+    cl_trim: f64 = 0.84,
+    cl_fast: f64 = 0.35,
+    cl_slow: f64 = 1.4,
+    /// Drag with no lift, and the span efficiency for drag due to lift.
+    cd0: f64 = 0.028,
+    efficiency: f64 = 0.8,
+    /// Descend spills lift and adds drag (wing membrane eased, legs down).
+    brake_cd: f64 = 0.1,
+    brake_cl: f64 = 0.7,
+    /// Flapping: the most thrust (newtons), the power it can keep up in
+    /// cruise and the burst it gives near stall (watts), as in its leap
+    /// off the ground. Slow, the downstroke also bears up part of its
+    /// weight: the thrust tilts up by as much as `heave` (radians).
+    thrust: f64 = 3000,
+    power: f64 = 8000,
+    burst: f64 = 16000,
+    heave: f64 = 1.0,
+    /// Bank at full stick (radians), how fast it rolls, and the most load
+    /// the wings take, in g.
+    max_bank: f64 = 0.8,
+    /// How strongly it steadies its glide path against porpoising (the
+    /// phugoid), as a flying animal or a pilot does: lift eased while
+    /// climbing, added while sinking.
+    damping: f64 = 1.2,
+    roll_rate: f64 = 1.4,
+    load: f64 = 2.5,
+
+    pub const gravity = 9.81;
+    pub const air_density = 1.225;
+    /// Lowest airspeed it can hold level flight at.
+    pub fn stall(gl: Glider) f64 {
+        return @sqrt(2 * gl.mass * gravity / (air_density * gl.area * gl.cl_max));
+    }
+    /// Sink rate and airspeed in a steady straight glide at a lift coefficient.
+    pub fn steady(gl: Glider, cl: f64) struct { speed: f64, sink: f64 } {
+        const speed = @sqrt(2 * gl.mass * gravity / (air_density * gl.area * cl));
+        return .{ .speed = speed, .sink = speed * gl.drag(cl, 0) / cl };
+    }
+    fn drag(gl: Glider, cl: f64, brake: f64) f64 {
+        const aspect = gl.span * gl.span / gl.area;
+        return gl.cd0 + brake * gl.brake_cd + cl * cl / (pi * gl.efficiency * aspect);
+    }
 };
 /// A flyer's state between steps: the vehicle's or the animal's.
 pub const Craft = struct {
@@ -217,13 +276,11 @@ pub fn floorAt(s: *const Sim, x: f64, z: f64) struct { y: f64, landing: bool } {
 /// One substep of free flight: turn, bank, airspeed, climb, the floor
 /// under it (trees, buildings, water) and the ceiling.
 pub fn glide(s: *const Sim, c: *Craft, i: Input, w: Wings, hang: f64, sling: bool) void {
+    if (w.glider) |gl| return soar(s, c, i, w, gl);
     const duration = dt;
     const m = &park.world.get().map;
     const site = ground(s, c.x, c.z);
-    // A craft that cannot hover (`idle` > 0, the played Quetzalcoatlus) is
-    // always flying here: it lands only through its owner's own check, so
-    // low over trees or water it keeps its airspeed and can still turn.
-    const air = c.y > site.y + hang + 0.4 or w.idle > 0;
+    const air = c.y > site.y + hang + 0.4;
     if (air) c.yaw = park.map.wrapPi(c.yaw - w.turn * i.side * duration);
     const bank = if (air) i.side * w.bank else 0;
     c.bank += (bank - c.bank) * 4 * duration;
@@ -254,6 +311,79 @@ pub fn glide(s: *const Sim, c: *Craft, i: Input, w: Wings, hang: f64, sling: boo
     c.y = std.math.clamp(y, floor, ceiling);
     if (y <= floor) c.climb = @max(0, c.climb);
     if (y >= ceiling) c.climb = @min(0, c.climb);
+}
+/// One substep of `Glider` flight. W/S set the lift coefficient (pitch),
+/// A/D the bank, Climb flaps, Descend spills lift. `climb` is the vertical
+/// airspeed, so the velocity (vx, climb, vz) is the whole state, and the
+/// heading follows it.
+fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
+    const g = Glider.gravity;
+    const m = &park.world.get().map;
+    c.bank = toward(c.bank, i.side * gl.max_bank, gl.roll_rate * dt);
+    var v = @Vector(3, f64){ c.vx, c.climb, c.vz };
+    const speed = @max(0.5, @sqrt(@reduce(.Add, v * v)));
+    const along = v / @as(@Vector(3, f64), @splat(speed));
+    const pitch = std.math.clamp(i.forward, -1, 1);
+    const brake = std.math.clamp(-i.lift, 0, 1);
+    var cl = if (pitch >= 0) gl.cl_trim + (gl.cl_fast - gl.cl_trim) * pitch else gl.cl_trim + (gl.cl_slow - gl.cl_trim) * -pitch;
+    const flap = std.math.clamp(i.lift, 0, 1);
+    // Flapping, it holds its wings at a high angle unless pushed fast.
+    if (flap > 0 and pitch <= 0) cl = @max(cl, gl.cl_slow);
+    // In a bank it pulls up to keep the vertical share of its lift.
+    cl /= @max(0.5, @cos(c.bank));
+    cl *= std.math.clamp(1 - gl.damping * along[1], 0.5, 1.6);
+    cl = @min(cl, gl.cl_max) * (1 - (1 - gl.brake_cl) * brake);
+    const pressure = 0.5 * Glider.air_density * speed * speed * gl.area;
+    const lift = @min(pressure * cl, gl.load * gl.mass * g);
+    const drag = pressure * gl.drag(cl, brake);
+    const slow = std.math.clamp(1 - speed / gl.stall(), 0, 1);
+    const thrust = flap * @min(gl.thrust, (gl.power + (gl.burst - gl.power) * slow) / speed);
+    const heave = gl.heave * slow;
+    // Lift is square to the airflow, tilted toward the bank. The right
+    // hand side turns the heading down, as the helicopter's stick does.
+    var up = @Vector(3, f64){ -along[1] * along[0], 1 - along[1] * along[1], -along[1] * along[2] };
+    const up_len = @sqrt(@reduce(.Add, up * up));
+    up = if (up_len > 1e-6) up / @as(@Vector(3, f64), @splat(up_len)) else .{ 0, 0, 1 };
+    const right = @Vector(3, f64){ along[1] * up[2] - along[2] * up[1], along[2] * up[0] - along[0] * up[2], along[0] * up[1] - along[1] * up[0] };
+    const lift_dir = up * @as(@Vector(3, f64), @splat(@cos(c.bank))) + right * @as(@Vector(3, f64), @splat(@sin(c.bank)));
+    const push = along * @as(@Vector(3, f64), @splat(@cos(heave))) + up * @as(@Vector(3, f64), @splat(@sin(heave)));
+    const force = lift_dir * @as(@Vector(3, f64), @splat(lift)) - along * @as(@Vector(3, f64), @splat(drag)) + push * @as(@Vector(3, f64), @splat(thrust));
+    v += (force / @as(@Vector(3, f64), @splat(gl.mass)) - @Vector(3, f64){ 0, g, 0 }) * @as(@Vector(3, f64), @splat(dt));
+    if (std.math.hypot(v[0], v[2]) > 0.5) c.yaw = std.math.atan2(v[0], v[2]);
+    const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
+    const x = std.math.clamp(c.x + dt * v[0], -w.margin, edge + w.margin);
+    const z = std.math.clamp(c.z + dt * v[2], -w.margin, edge + w.margin);
+    // At the map's edge it keeps its airspeed and turns along it, and in a
+    // corner it turns back.
+    const along_edge = std.math.hypot(v[0], v[2]);
+    const at_x = x != c.x + dt * v[0];
+    const at_z = z != c.z + dt * v[2];
+    if (at_x and at_z) {
+        v = .{ -v[0], v[1], -v[2] };
+    } else if (at_x) {
+        // Along the edge the way it was going, or away from the corner.
+        const way = if (v[2] != 0) v[2] > 0 else z < edge / 2;
+        v = .{ 0, v[1], if (way) along_edge else -along_edge };
+    } else if (at_z) {
+        const way = if (v[0] != 0) v[0] > 0 else x < edge / 2;
+        v = .{ if (way) along_edge else -along_edge, v[1], 0 };
+    }
+    var next = ground(s, x, z);
+    const site = ground(s, c.x, c.z);
+    if (next.obstacle and next.y > c.y + 0.6 and next.y > site.y + 1) {
+        // Into a tree or a building: it stalls against it and drops back.
+        next = site;
+        v = .{ 0, @min(v[1], 0), 0 };
+    } else {
+        c.x = x;
+        c.z = z;
+    }
+    c.vx = v[0];
+    c.vz = v[2];
+    const y = c.y + v[1] * dt;
+    const ceiling = m.water_level + 140;
+    c.y = std.math.clamp(y, next.y, ceiling);
+    c.climb = if (y <= next.y) @max(0, v[1]) else if (y >= ceiling) @min(0, v[1]) else v[1];
 }
 pub fn fly(s: *Sim, e: *Entity, i: Input) void {
     const p = &s.owner;
