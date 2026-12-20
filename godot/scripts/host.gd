@@ -20,6 +20,9 @@ extends Node3D
 ##   --edit_bench tree|fence    with --benchmark: clear and replant a tree, or break
 ##                              and mend a fence, near the focus every 500 ms
 ##   --verify_chunks            with --edit_bench: check every chunk kept unseen
+##   --gpucost [quit]           once a park is open: the GPU cost of each part of
+##                              the picture, one part taken away at a time
+##                              (scripts/gpu_cost.gd); hold the view still
 ##   --autosave_bench           with --benchmark: autosave every second, alternately
 ##                              in the frame and on the worker, and print each one's cost
 
@@ -71,12 +74,14 @@ const FLAG_CUTOUT := 16
 const FLAG_HAS_ALBEDO := 32
 const ShaderWarmLib = preload("res://scripts/shader_warm.gd")
 const BenchmarkLib = preload("res://scripts/benchmark.gd")
+const GpuCostLib = preload("res://scripts/gpu_cost.gd")
 const OMNI_LIGHT_SLOTS := 7
 
 var host: Object
 var diag = null # scripts/diagnostics.gd: the console's frame figures
 var shader_warm = ShaderWarmLib.new()
 var route_bench = null
+var gpu_cost = null # --gpucost: scripts/gpu_cost.gd
 var was_at_title := true
 var args := {}
 var cam: Camera3D
@@ -275,6 +280,9 @@ func _ready() -> void:
 		_quit("The park did not open: " + host.error_text().get_string_from_utf8())
 		return
 	diag = DiagLib.new(host, _viewport())
+	if args.has("gpucost"):
+		gpu_cost = GpuCostLib.new()
+		gpu_cost.setup(self, String(args.gpucost))
 	model_shader = load("res://shaders/zig_model.gdshader")
 	cutout_shader = load("res://shaders/zig_model_cutout.gdshader")
 	caster_shader = load("res://shaders/zig_model_caster.gdshader")
@@ -514,6 +522,9 @@ func _process(delta: float) -> void:
 	if diag != null:
 		diag.frame_start(_viewport())
 	_step(delta)
+	if gpu_cost != null and host != null:
+		var cam_c: PackedFloat32Array = host.camera()
+		gpu_cost.step(delta, cam_c.size() > 60 and cam_c[60] > 0.5)
 	if diag != null:
 		diag.process_end()
 	if route_bench != null:
