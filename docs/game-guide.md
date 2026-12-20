@@ -146,7 +146,7 @@ Closing the gates stops arrivals immediately. Day guests finish any service in p
 
 ## Run staff and vehicles
 
-Walk up to a bus shelter and look at the map above the left end of the bench. It is a small map of the park, with north at the top and east to the right whichever way the shelter faces, as on the minimap. It shows the ground, water, paths, roads, buildings and fences. The red pin marks your stop. Colored lines connect stops in service order, with arrows on circuits. A gold bus shows each bus live between stops. The map updates when the park or the routes change. If no lines are running, the park and the pin remain.
+Walk up to a bus shelter and look at the map above the left end of the bench. It is a small map of the park, with north at the top and east to the right whichever way the shelter faces, as on the minimap. It shows the ground, water, paths, roads, buildings and fences. The red pin marks your stop. Each stop in service has a ring in its line's color, and a gold bus shows each bus where it is now on the roads. The map updates when the park or the routes change. If no lines are running, the park, the stops and the pin remain.
 
 Start again from the fresh island above. The [operations park](../data/examples/operations.json) includes staff housing, a bus depot, two stops, a tour station and a clinic. The [dispatch example](../data/examples/dispatch.json) applies to this layout after the first 1,100 ticks. The park keeps the remaining hatchery orders.
 

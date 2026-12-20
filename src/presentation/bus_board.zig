@@ -1,7 +1,8 @@
 //! Printed park map on the left wall panel of the bus shelter: the park's
-//! ground, water, paths, roads, buildings and fences, with the bus lines,
-//! the buses where they are now and a "you are here" pin on top. North is
-//! at the top and east to the right on every wall, as on the minimap.
+//! ground, water, paths, roads, buildings and fences, with the stops ringed
+//! in their line's color, the buses where they are now on the roads and a
+//! "you are here" pin on top. North is at the top and east to the right on
+//! every wall, as on the minimap.
 const std = @import("std");
 const world = @import("park");
 const cells = world.map;
@@ -223,25 +224,6 @@ const Board = struct {
         const ring = [_]P{ .{ 1, 0 }, .{ 0.707, 0.707 }, .{ 0, 1 }, .{ -0.707, 0.707 }, .{ -1, 0 }, .{ -0.707, -0.707 }, .{ 0, -1 }, .{ 0.707, -0.707 } };
         for (ring, 0..) |v, i| try b.mesh.tri(b.at(p, layer), b.at(p + v * @as(P, @splat(r)), layer), b.at(p + ring[(i + 1) % ring.len] * @as(P, @splat(r)), layer), color);
     }
-
-    fn link(b: Board, a: P, z: P, color: u32, directed: bool) !void {
-        const d = z - a;
-        const len = @sqrt(@reduce(.Add, d * d));
-        if (len == 0) return;
-        const u = d / @as(P, @splat(len));
-        const n = P{ -u[1], u[0] };
-        const side = n * @as(P, @splat(0.013));
-        // A pale casing keeps the line clear of the printed ground.
-        const casing = n * @as(P, @splat(0.022));
-        try b.mesh.quad(b.at(a - casing, 1.7), b.at(z - casing, 1.7), b.at(z + casing, 1.7), b.at(a + casing, 1.7), paper);
-        try b.mesh.quad(b.at(a - side, 2), b.at(z - side, 2), b.at(z + side, 2), b.at(a + side, 2), color);
-        if (directed and len > 0.21) {
-            const mid = (a + z) * @as(P, @splat(0.5));
-            const tip = u * @as(P, @splat(0.043));
-            const wing = n * @as(P, @splat(0.044));
-            try b.mesh.tri(b.at(mid - tip - wing, 3), b.at(mid + tip, 3), b.at(mid - tip + wing, 3), color);
-        }
-    }
 };
 
 /// A small north arrow in the paper's top-right corner.
@@ -267,32 +249,30 @@ pub fn draw(mesh: *geo.Mesh, s: *Simulation, lot: Entry, view: *const View) !voi
     try b.rect(.{ 0, 0 }, .{ 0.62, 0.39 }, 1, paper);
     for (map.rects[0..map.len]) |r| try b.rect(r.center, r.half, 1.4, r.color);
     try northArrow(b);
-    for (s.network.lines, 0..) |line, i| {
-        const color = colors[i % colors.len];
-        for (line.stops, 0..) |id, j| {
-            if (line.stops.len == 2 and j == 1) break;
-            const next = line.stops[(j + 1) % line.stops.len];
-            try b.link(chart.project(position(s, id)), chart.project(position(s, next)), color, line.stops.len > 2);
-        }
-    }
+    // No lines between stops: drawn straight, they would cross the park
+    // instead of following its roads. A stop's ring has its line's color.
     for (s.network.stops) |stop| {
+        var ring: u32 = ink;
+        for (s.network.lines, 0..) |line, i| if (line.index(stop.id) != null) {
+            ring = colors[i % colors.len];
+            break;
+        };
         const p = chart.project(position(s, stop.id));
-        try b.dot(p, 0.043, 4, ink);
+        try b.dot(p, 0.043, 4, ring);
         try b.dot(p, 0.023, 5, paper);
     }
-    // Follow the bus along the diagram, using its current road waypoint
-    // rather than predicting arrivals from a clock while traffic is stopped.
+    // Each bus in service where it is now, on its road.
+    const cell: f32 = @floatCast(world.world.get().map.cellSize());
+    const registry = if (s.population) |*people| &people.registry else null;
     for (s.network.lines) |line| for (line.depots) |depot| {
         for (0..2) |slot| {
             const a = s.ops.at(depot, @intCast(slot)) orelse continue;
             const d = &a.duty;
             if (d.stop == 0 or line.index(d.stop) == null) continue;
-            var bus = chart.project(position(s, d.stop));
-            if (d.phase == .driving and d.next_stop != 0 and line.next(d.stop) == d.next_stop) {
-                const end = chart.project(position(s, d.next_stop));
-                const progress = @as(f32, @floatFromInt(d.motor.index)) / @as(f32, @floatFromInt(@max(1, a.path.cells.items.len)));
-                bus += (end - bus) * @as(P, @splat(progress));
-            } else if (d.phase != .calling) continue;
+            if (d.phase != .driving and d.phase != .calling) continue;
+            const e = (registry orelse continue).get(d.person) orelse continue;
+            const bus = chart.project(north(@as(f32, @floatCast(e.x)) / cell, @as(f32, @floatCast(e.z)) / cell));
+            if (@abs(bus[0]) > area[0] or @abs(bus[1]) > area[1]) continue;
             try b.rect(bus, .{ 0.037, 0.042 }, 6, ink);
             try b.rect(bus, .{ 0.028, 0.033 }, 7, 0xffbc32);
             try b.rect(bus + P{ 0, 0.009 }, .{ 0.021, 0.012 }, 8, ink);
