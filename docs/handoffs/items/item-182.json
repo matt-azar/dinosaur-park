@@ -18,8 +18,7 @@
     "godot/shaders/zig_model_cutout.gdshader",
     "godot/shaders/zig_water.gdshader",
     "godot/shaders/zig_glass.gdshader",
-    "godot/shaders/zig_world_overlay.gdshader",
-    "godot/shaders/zig_tree_far.gdshader"
+    "godot/shaders/zig_world_overlay.gdshader"
   ],
   "risk": "graphics"
 }
