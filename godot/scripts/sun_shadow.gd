@@ -37,7 +37,10 @@ var caster_env: Environment
 
 ## The visual layers of an instance that casts as `cast` (a
 ## GeometryInstance3D.ShadowCastingSetting / RenderingServer setting).
-static func layers_for(cast: int) -> int:
+## Godot's own shadow (maps off) keeps everything on layer 1 as before.
+func layers_for(cast: int) -> int:
+	if not active():
+		return 1
 	if cast == RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 		return CASTER_BIT
 	if cast == RenderingServer.SHADOW_CASTING_SETTING_OFF:

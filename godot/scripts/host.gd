@@ -807,10 +807,11 @@ func _apply_shadows(sh: int, walking: bool) -> void:
 	for key in slots:
 		var slot: Dictionary = slots[key]
 		RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, sun_shadow.cast_for(slot.cast))
+		RenderingServer.instance_set_layer_mask(slot.inst, sun_shadow.layers_for(slot.cast))
 	var cast := _terrain_cast()
 	for node in terrain_chunks:
 		node.cast_shadow = cast
-		node.layers = SunShadow.layers_for(cast)
+		node.layers = sun_shadow.layers_for(cast)
 	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(sh, 0, 3)], true)
 	if walking:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -1450,7 +1451,7 @@ func _draw_models(c: PackedFloat32Array) -> void:
 				cast = RenderingServer.SHADOW_CASTING_SETTING_OFF
 			slot.cast = cast
 			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, sun_shadow.cast_for(cast))
-			RenderingServer.instance_set_layer_mask(slot.inst, SunShadow.layers_for(cast))
+			RenderingServer.instance_set_layer_mask(slot.inst, sun_shadow.layers_for(cast))
 			slots[key] = slot
 		var base_mat := _material(d[at + 5], d, at)
 		var mat: ShaderMaterial = slot.get("mat")
@@ -1726,7 +1727,7 @@ func _take_terrain() -> void:
 			else:
 				m.surface_set_material(0, ground_mat)
 				node.cast_shadow = _terrain_cast()
-				node.layers = SunShadow.layers_for(node.cast_shadow)
+				node.layers = sun_shadow.layers_for(node.cast_shadow)
 			node.mesh = m
 			built += 1
 		kept[key] = [info[5], node]
