@@ -46,12 +46,12 @@ static func layers_for(cast: int) -> int:
 
 
 ## The casting setting to give such an instance. Godot draws a SHADOWS_ONLY
-## instance in no camera at all, the cascade cameras included, so casters
-## that only cast (Zig's offscreen casters) are ordinary geometry kept to
-## the caster layer: the player's camera does not see that layer, and
-## Godot's own shadow (--godot-shadow) still draws them.
-static func cast_for(cast: int) -> int:
-	if cast == RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+## instance in no camera at all, the cascade cameras included, so while our
+## maps are on, casters that only cast (Zig's offscreen casters) are
+## ordinary geometry kept to the caster layer, which the player's camera
+## does not see. Godot's own shadow needs them SHADOWS_ONLY.
+func cast_for(cast: int) -> int:
+	if active() and cast == RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
 		return RenderingServer.SHADOW_CASTING_SETTING_ON
 	return cast
 

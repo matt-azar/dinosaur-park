@@ -804,6 +804,9 @@ func _apply_shadows(sh: int, walking: bool) -> void:
 	sun.shadow_enabled = sh > 0 and not own
 	sun.light_cull_mask = 0 if own else 0xFFFFF
 	sun_shadow.configure(sh if own else 0, walking, cam.get_world_3d())
+	for key in slots:
+		var slot: Dictionary = slots[key]
+		RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, sun_shadow.cast_for(slot.cast))
 	var cast := _terrain_cast()
 	for node in terrain_chunks:
 		node.cast_shadow = cast
@@ -1445,7 +1448,8 @@ func _draw_models(c: PackedFloat32Array) -> void:
 				cast = RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			elif no_shadow:
 				cast = RenderingServer.SHADOW_CASTING_SETTING_OFF
-			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, SunShadow.cast_for(cast))
+			slot.cast = cast
+			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, sun_shadow.cast_for(cast))
 			RenderingServer.instance_set_layer_mask(slot.inst, SunShadow.layers_for(cast))
 			slots[key] = slot
 		var base_mat := _material(d[at + 5], d, at)
