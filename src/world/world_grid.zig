@@ -39,6 +39,8 @@ pub const Grid = struct {
     /// Whether the last `bakeFrom` changed the section beyond its probes,
     /// when the patch worked it out.
     changed: ?bool = null,
+    /// The last `bakeFrom` handed `buffer` on as the section (`giveBack`).
+    handed: bool = false,
 
     comptime {
         for (std.meta.fieldNames(Grid)) |name| {
@@ -103,6 +105,7 @@ pub const Grid = struct {
             allocator.free(buffer);
             return restore(allocator, section);
         }
+        errdefer allocator.free(buffer);
         @memcpy(buffer, section);
         var grid = try overlay(allocator, buffer);
         grid.buffer = buffer;
@@ -206,7 +209,17 @@ pub const Grid = struct {
         self.changed = baked.changed;
         // The caller owns the section now. The planes still read it.
         if (in_place) self.buffer = &.{};
+        self.handed = in_place;
         return baked.bytes;
+    }
+
+    /// Release a section from `bakeFrom` that was not installed. One that
+    /// is the grid's own buffer goes back to the grid, whose planes read it.
+    pub fn giveBack(self: *Grid, allocator: Allocator, section: []u8) void {
+        if (self.handed and self.buffer.len == 0) {
+            self.buffer = section;
+            self.handed = false;
+        } else allocator.free(section);
     }
 
     fn sectionHeader(self: *const Grid) world.Header {

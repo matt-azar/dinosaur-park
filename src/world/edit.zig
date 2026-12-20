@@ -335,7 +335,7 @@ pub const Draft = struct {
         next.init();
         errdefer next.releaseExcept(old);
         const section = try g.bakeFrom(a, &next, if (patching) .{ .map = old, .bytes = s.input.map } else null);
-        errdefer a.free(section);
+        errdefer g.giveBack(a, section);
         if (verify) try check(a, section, &next);
         if (!breach_only and self.guards == null) try visitResidents(s, true, MapChange{ .old = old, .next = &next }, protect);
         if (data) |d| try lots.checkDoors(&next, buildings, d);
@@ -518,6 +518,9 @@ pub fn damageFence(s: *Simulation, edge: fence.Edge, damage: f32) !void {
 }
 
 /// Copy borrowed checkpoint bytes before an in-place maintenance update.
+/// Such an update must leave every layer the native map takes from the section
+/// as it is (fence health above zero, grass cuts written to both): the next edit
+/// patches the live map from these bytes (world_patch.zig) and trusts that.
 pub fn writableMap(s: *Simulation) ![]u8 {
     if (s.landscape == null) {
         const bytes = try s.allocator.dupe(u8, s.input.map);

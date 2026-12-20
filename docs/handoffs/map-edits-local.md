@@ -1,6 +1,6 @@
 # Map edits touch only what changed in the simulation (item-186)
 
-Status: open
+Status: done
 
 Claude@cloud-mapedit, December 20, 2026. Matt (thread "Make the simulation's map edits per-chunk", yes to the coordinator's offer after [huge-island.md](huge-island.md)): the drawing side of a map edit was already per-chunk, but the simulation's own edit (`Draft.init` and `Draft.install` in `src/world/edit.zig`) still decoded, re-encoded and rebuilt the whole map for every tree cleared or planted, fence broken or mended and terrain stamp: 52-60 ms on the 768-cell Huge island. Rule: identical results to a whole rebuild, no change to checksums or behavior.
 
@@ -39,11 +39,14 @@ Not measured on `mjapc`, `omarchy` or `dellpc`, nor in the Godot frontend's `--e
 ## Tests
 
 - `zig build test`: all pass except `ui_diff_test`, as on dev before (1299 of 1301 with the first version of the new test, whose count threshold was too high, since fixed). New: "patched maps match whole rebuilds through random edits of every tool" (`src/world/edit_test.zig`): 300 random edits of every tool near the landing with ticks between, patched and rebuilt runs, identical checkpoints.
-- `tests/run_all.sh -q`.
+- Engine scenarios (`tests/engine.sh` after its Zig tests: economy, visitors, operations, construction, commands, edit, island, park): all PASS. `tests/run_all.sh -q` stops at `ui_diff_test` before reaching them, as on dev before.
 
 ## Left
 
 - The scenery passes (`initChanges`, `clearObstructions`, `rebuild`, `encode`: about 4.5 ms on Huge) still visit every cell or row. They run before the section diff, so making them local needs the changed cells earlier, or a dirty box from the tools.
 - The region flood on Huge fence edits (about 4.7 ms).
 - The section copy and the diff (about 4 ms on Huge together) could become local with a dirty box from the tools.
-- Independent review of this change (risk `simulation`).
+
+## Review
+
+An independent read of dad9f65b (subagent) found no case where the patched map differs from `world.finish`, and no ownership bug on the success or error paths. Fixed after it: `restoreInto` leaked its buffer if the section failed to parse; a publish refused after an in-place bake (`NoChange`, a resident in the way) freed the section while the draft's planes still read it, and lost the spare buffer (now `Grid.giveBack` returns it to the grid); `writableMap` now states the rule that in-place section writers must leave the map's layers as they are.
