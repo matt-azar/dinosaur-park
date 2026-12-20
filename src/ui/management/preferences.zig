@@ -91,8 +91,13 @@ const File = struct {
     height_unit: Height = .meters,
     stats: bool = false,
     bindings: []const keys.Legacy = &.{},
-    shortcuts: []const keys.Entry = &.{},
+    shortcuts: []const Stored = &.{},
 };
+
+// Actions are stored by name. A retired action in an older file is skipped,
+// so one changed key does not throw away the rest of the preferences.
+const Stored = struct { action: []const u8, keys: [3]u32 };
+const retired = [_][]const u8{"crouch_hold"}; // Shift joined "Crouch or stand", 2026-12-20.
 
 // The version and both binding formats need explicit migration logic.
 const settings = [_][]const u8{
@@ -233,7 +238,13 @@ pub const Preferences = struct {
         } else {
             var seen: [keys.ids.len]bool = @splat(false);
             for (file.shortcuts) |entry| {
-                const i = @backingInt(entry.action);
+                const action = std.meta.stringToEnum(keys.Id, entry.action) orelse {
+                    for (retired) |name| {
+                        if (std.mem.eql(u8, name, entry.action)) break;
+                    } else return error.UnknownAction;
+                    continue;
+                };
+                const i = @backingInt(action);
                 if (seen[i]) return error.DuplicateAction;
                 seen[i] = true;
                 result.shortcuts.entries[i] = entry.keys;
@@ -258,11 +269,11 @@ pub const Preferences = struct {
 
     pub fn save(self: *const Preferences, io: std.Io, dir: std.Io.Dir) !void {
         try self.validate();
-        var changed: [keys.ids.len]keys.Entry = undefined;
+        var changed: [keys.ids.len]Stored = undefined;
         var n: usize = 0;
         for (keys.ids, self.shortcuts.entries) |id, bindings| {
             if (!self.shortcuts.changed(id)) continue;
-            changed[n] = .{ .action = id, .keys = bindings };
+            changed[n] = .{ .action = @tagName(id), .keys = bindings };
             n += 1;
         }
         var bytes: [max_bytes]u8 = undefined;
@@ -437,6 +448,21 @@ test "version two migrates only graphics and rejects duplicate shortcuts" {
         ,
     });
     try t.expectError(error.DuplicateAction, Preferences.load(t.io, tmp.dir));
+    try tmp.dir.writeFile(t.io, .{
+        .sub_path = filename,
+        .data =
+        \\{"version":4,"scale":1,"minimap":true,"autosave":true,"labels":false,"shortcuts":[{"action":"crouch_hold","keys":[107,0,0]},{"action":"gun","keys":[59,0,0]}]}
+        ,
+    });
+    const kept = try Preferences.load(t.io, tmp.dir);
+    try t.expect(!kept.labels and kept.shortcuts.hit(.gun, ';') and kept.shortcuts.hit(.crouch, 'c'));
+    try tmp.dir.writeFile(t.io, .{
+        .sub_path = filename,
+        .data =
+        \\{"version":4,"scale":1,"minimap":true,"autosave":true,"labels":false,"shortcuts":[{"action":"no_such_key","keys":[107,0,0]}]}
+        ,
+    });
+    try t.expectError(error.UnknownAction, Preferences.load(t.io, tmp.dir));
 }
 
 test "water and effects are independent and reverting one choice rematches every preset" {

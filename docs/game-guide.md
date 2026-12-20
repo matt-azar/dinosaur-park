@@ -271,7 +271,7 @@ Click the compass to face north. Click two points with the ruler for distance, b
 
 ### On foot and in vehicles
 
-Use **Tab** to place the owner. Hold **Alt** for the pointer. **V** switches between first and third person. **F** uses a door, person, seat or counter. Check **Objectives → Story** for the next clue. **Ctrl** or **Caps Lock** toggles running. **C** crouches, **Z** lies down, **Shift** crouches while held and **Space** gets up or jumps.
+Use **Tab** to place the owner. Hold **Alt** for the pointer. **V** switches between first and third person. **F** uses a door, person, seat or counter. Check **Objectives → Story** for the next clue. **Ctrl** or **Caps Lock** toggles running. **C** or **Shift** crouches or stands, **Z** lies down or gets up, and **Space** gets up or jumps.
 
 Use **F** to talk to a worker on duty or encourage a vehicle crew when prompted. The green strip shows the employee’s name, **+30% productivity** and the time left. The boost lasts two minutes of park time. Talking again refreshes the timer. Ordering food or a drink is a separate interaction.
 

@@ -31,25 +31,19 @@ pub const Controls = struct {
     aim: bool = false,
     stance: owner.Stance = .stand,
     free: bool = false,
-    shift_crouch: bool = false,
-    shift_used: bool = false,
 
-    // Shift borrows a standing pose. A deliberate stance change takes
-    // precedence until Shift is released, including standing up to run.
-    pub fn posture(ctrl: *Controls, p: *const owner.State, shift: bool) owner.Stance {
-        if (!shift) ctrl.shift_used = false;
+    // Crouch (C or Shift) and prone (Z) are toggles: a press changes the
+    // stance and it holds until the next press, a jump or a run.
+    pub fn posture(ctrl: *Controls, p: *const owner.State) owner.Stance {
         if (p.vehicle != null or p.swimming) ctrl.stance = .stand;
-        ctrl.shift_crouch = shift and !ctrl.shift_used and ctrl.stance == .stand and p.mode == .foot and !p.swimming and p.jump <= 0;
-        return if (ctrl.shift_crouch) .crouch else ctrl.stance;
+        return ctrl.stance;
     }
 
     pub fn press(ctrl: *Controls, p: *const owner.State, action: enum { run, crouch, prone, jump }) void {
         if (p.vehicle != null) return;
         // 0.3.1 changed stance only on open ground, never in a room or on a deck.
         if (action != .run and (p.mode != .foot or p.swimming or p.jump > 0)) return;
-        const pose = if (ctrl.shift_crouch) owner.Stance.crouch else ctrl.stance;
-        if (ctrl.shift_crouch) ctrl.shift_used = true;
-        ctrl.shift_crouch = false;
+        const pose = ctrl.stance;
         switch (action) {
             .run => {
                 ctrl.run = pose != .stand or !ctrl.run;

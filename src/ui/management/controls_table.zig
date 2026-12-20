@@ -47,7 +47,7 @@ const park = [_]Group{
 };
 
 const walking = [_]Group{
-    .{ .title = "MOVE", .rows = &(keys(&.{ "forward", "back", "left", "right" }) ++ [_]Row{x("Mouse", "Look")} ++ keys(&.{ "jump", "run", "crouch_hold", "crouch", "prone" }) ++ [_]Row{x("Wheel", "Camera distance")} ++ keys(&.{ "view", "walk_mode" })) },
+    .{ .title = "MOVE", .rows = &(keys(&.{ "forward", "back", "left", "right" }) ++ [_]Row{x("Mouse", "Look")} ++ keys(&.{ "jump", "run", "crouch", "prone" }) ++ [_]Row{x("Wheel", "Camera distance")} ++ keys(&.{ "view", "walk_mode" })) },
     .{ .title = "ACT", .rows = &([_]Row{k("use")} ++ [_]Row{x("1 to 9", "Pick an answer in a conversation")} ++ keys(&.{ "drive", "free_mouse" })) },
 };
 
@@ -61,7 +61,7 @@ const helicopter = [_]Group{
 };
 
 const reserve = [_]Group{
-    .{ .title = "MOVE", .rows = &keys(&.{ "forward", "back", "left", "right", "jump", "run", "crouch_hold", "crouch", "prone", "sleep" }) },
+    .{ .title = "MOVE", .rows = &keys(&.{ "forward", "back", "left", "right", "jump", "run", "crouch", "prone", "sleep" }) },
     .{ .title = "HANDS", .rows = &(keys(&.{ "slot_1", "slot_2", "slot_3" }) ++ [_]Row{x("Wheel", "Next in hand")} ++ keys(&.{"swap"})) },
     .{ .title = "RIFLE", .rows = &([_]Row{ x("Right mouse (hold)", "Aim"), x("Left mouse", "Fire") } ++ keys(&.{ "breath", "reload" })) },
     .{ .title = "AXE AND SPEAR", .rows = &.{ x("Left mouse", "Chop, or thrust the spear"), x("Right mouse", "Throw the spear") } },

@@ -3372,7 +3372,6 @@ pub const Scene = struct {
                 self.walk.jumping = false;
                 return true;
             }
-            const shift = self.held(.crouch_hold);
             const free = self.freePointer();
             if (self.world.isReserve() and (p.mode == .foot or @import("game/survival/survival_gear.zig").lookout(self.world)) and !p.swimming and !self.world.survival.life.asleep) {
                 const steady = !free and ui.survival.aiming and self.held(.breath);
@@ -3385,7 +3384,7 @@ pub const Scene = struct {
                 .yaw = p.yaw,
                 .pitch = p.pitch,
                 .running = self.walk.run,
-                .stance = self.walk.posture(p, shift and !free),
+                .stance = self.walk.posture(p),
                 .ticks = 8,
                 .jump = self.walk.jumping,
             };

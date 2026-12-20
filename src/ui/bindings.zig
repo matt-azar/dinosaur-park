@@ -73,7 +73,6 @@ pub const Id = enum(u8) {
     descend,
     gun,
     hand_call,
-    crouch_hold,
     crouch,
     prone,
     sleep,
@@ -156,8 +155,7 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .descend = .{ .title = "Descend", .scope = fly, .defaults = .{ 'c', if (browser) 0 else ctrl, 0 } },
     .gun = .{ .title = "Arm or disarm the gun", .scope = fly, .defaults = .{ 'g', 0, 0 } },
     .hand_call = .{ .title = "Hand a call to the pilot", .scope = fly, .defaults = .{ 'h', 0, 0 } },
-    .crouch_hold = .{ .title = "Crouch (hold)", .scope = foot, .defaults = .{ shift, 0, 0 } },
-    .crouch = .{ .title = "Crouch or stand", .scope = foot, .defaults = .{ 'c', 0, 0 } },
+    .crouch = .{ .title = "Crouch or stand", .scope = foot, .defaults = .{ 'c', shift, 0 } },
     .prone = .{ .title = "Lie down or get up", .scope = foot, .defaults = .{ 'z', 0, 0 } },
     .sleep = .{ .title = "Sleep or wake", .scope = wild, .defaults = .{ 'b', 0, 0 } },
     .slot_1 = .{ .title = "Rifle", .scope = wild, .defaults = .{ '1', 0, 0 } },
@@ -283,7 +281,6 @@ fn defaults() [ids.len]Keys {
     return out;
 }
 
-pub const Entry = struct { action: Id, keys: Keys };
 pub const Legacy = struct { action: u32, key: u32 };
 
 pub const Set = struct {
