@@ -13,6 +13,7 @@ Matt (2026-12-20 01:31 UTC): the 0.5.0 (Godot frontend) console no longer gives 
 - `[rebuild]` the first static park mesh rebuild after an edit with its ms, then a count and the longest every 10 s (this replaced the repeating `PARK` lines).
 - The park's notices as `[info]`, `[warning]`, `[good]` ..., survival and owner events, `[herd]` (the longest wait at a fence).
 - `[refused] <command> <request> by <animal>: <reason>` for a command the simulation refused, for example `[refused] animal interact by Tyrannosaurus #3: AnimalBusy`. AnimalBusy is the played animal's attack key pressed while it is still busy (item-167's strike), NoFoodOrWater its eat or drink key with nothing in reach.
+- Where the camera is (Matt, 2026-12-20), at the end of `[frames]`, `[hitch]` and `[stall]`: `camera map view at 312.4, 58.0, 240.1 m (cell 156, 120) facing 045 NE, 38° down`: the view (map, foot, drive, ..., `, first person` when it is), the eye in meters and cells, the compass heading (north is +Z, east is -X, as the measure tool) and the tilt. In the map view `[frames]` adds the orbit as `--camera X,Y,Z,D,YAW,PITCH`: `./play --showcase --camera ...` (or the same save) opens that view again, fixed. The orbit comes from `camera_report()` in `src/godot.zig`; the eye and heading from Godot's camera, so every mode has them.
 - Any identical line within 10 s is printed once and then summed up: `... (repeated 11 more times, last at tick 86415)`.
 - `PARK_CONSOLE=0` turns all of it off.
 

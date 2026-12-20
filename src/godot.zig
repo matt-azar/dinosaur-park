@@ -1813,6 +1813,20 @@ const ParkHost = struct {
         const view = if (scene.ui.at_title or !scene.active) "title" else @tagName(scene.world.owner.mode);
         return bytesOf(std.fmt.bufPrint(&buf, "{s} {s}", .{ preset, view }) catch preset);
     }
+    /// Where the view is, for the console (diagnostics.gd): the map camera's
+    /// orbit as `--camera` takes it (target x, y, z, distance, yaw, pitch),
+    /// the cell size, then 1 when in first person. Empty on the title.
+    pub fn cameraReport(_: *ParkHost) gd.PackedFloat64Array {
+        var out = gd.PackedFloat64Array.init();
+        if (!booted or scene.ui.at_title or !scene.active) return out;
+        out.resize(8);
+        const f = out.itemsMut();
+        const o = scene.orbit;
+        f[0..6].* = .{ o.target[0], o.target[1], o.target[2], o.distance, o.yaw, o.pitch };
+        f[6] = park.world.get().map.cellSize();
+        f[7] = @floatFromInt(@intFromBool(scene.world.owner.first));
+        return out;
+    }
     /// Draw calls and triangles the scene counted this frame.
     pub fn stats(_: *ParkHost) gd.PackedInt32Array {
         var out = ints(4);
@@ -1996,6 +2010,7 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "stats", stats);
         gd.registerMethod(ParkHost, n, "frame_report", frameReport);
         gd.registerMethod(ParkHost, n, "frame_label", frameLabel);
+        gd.registerMethod(ParkHost, n, "camera_report", cameraReport);
         gd.registerMethod(ParkHost, n, "trace_enabled", traceEnabled);
         gd.registerMethod(ParkHost, n, "trace_frame", traceFrame);
         gd.registerMethod(ParkHost, n, "trace_begin", traceBegin);

@@ -25,6 +25,7 @@ const STALL_MS := 500.0
 var host: Object
 var enabled := true
 var vp_rid: RID
+var _viewport: Viewport
 var gpu_timer := false
 ## The host library was built with Tracy zones.
 var tracing := false
@@ -57,6 +58,7 @@ var _label_check := 0.0
 
 func _init(p_host: Object, viewport: Viewport) -> void:
 	host = p_host
+	_viewport = viewport
 	enabled = OS.get_environment("PARK_CONSOLE") != "0"
 	vp_rid = viewport.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
@@ -232,8 +234,39 @@ func _stall(wall_ms: float) -> void:
 	for k in _laps:
 		if _laps[k] >= 1.0:
 			bits.append("%s %.0f" % [k, _laps[k]])
-	print("[stall] %.0f ms frame at frame %d: script %.0f ms (%s), left for drawing %.0f ms" % [
-		wall_ms, Engine.get_frames_drawn(), _process_ms, ", ".join(bits), maxf(0.0, wall_ms - _process_ms)])
+	print("[stall] %.0f ms frame at frame %d: script %.0f ms (%s), left for drawing %.0f ms%s" % [
+		wall_ms, Engine.get_frames_drawn(), _process_ms, ", ".join(bits), maxf(0.0, wall_ms - _process_ms), _where(false)])
+
+
+const POINTS := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+## Where the camera is, for [frames], [hitch] and [stall] (Matt 2026-12-20):
+## the eye in meters and cells, the compass heading (north is +Z, east is -X,
+## as the measure tool), how far it looks up or down, the view mode, and in
+## the map view the orbit as `./play --camera X,Y,Z,D,YAW,PITCH` takes it, so
+## the same view can be opened again. Empty when there is no camera.
+func _where(full: bool) -> String:
+	var cam: Camera3D = _viewport.get_camera_3d() if _viewport != null else null
+	if cam == null or not cam.is_inside_tree():
+		return ""
+	var eye := cam.global_position
+	var fwd := -cam.global_transform.basis.z
+	var angle := rad_to_deg(atan2(-fwd.x, fwd.z))
+	var heading := posmod(roundi(angle), 360)
+	var point: String = POINTS[posmod(roundi(angle / 45.0), 8)]
+	var tilt := rad_to_deg(asin(clampf(fwd.y, -1.0, 1.0)))
+	var c: PackedFloat64Array = host.camera_report()
+	var view := _label.get_slice(" ", 1) if _label.contains(" ") else "title"
+	if c.size() >= 8 and c[7] > 0.5:
+		view += ", first person"
+	var cell := ""
+	if c.size() >= 8 and c[6] > 0.0:
+		cell = " (cell %d, %d)" % [floori(eye.x / c[6]), floori(eye.z / c[6])]
+	var text := "  |  camera %s view at %.1f, %.1f, %.1f m%s facing %03d %s, %d° %s" % [
+		view, eye.x, eye.y, eye.z, cell, heading, point, absi(roundi(tilt)), "down" if tilt < 0.0 else "up"]
+	if full and c.size() >= 8 and view == "map":
+		text += "  --camera %.1f,%.1f,%.1f,%.1f,%.3f,%.3f" % [c[0], c[1], c[2], c[3], c[4], c[5]]
+	return text
 
 
 func _sum_values(d: Dictionary, skip: Array) -> float:
@@ -262,9 +295,9 @@ func _hitch(wall_ms: float, parts: Dictionary) -> void:
 		extra += ", %d ticks stepped" % int(_zig[4])
 	if _zig[3] > 0:
 		extra += ", the park mesh was rebuilt after an edit"
-	print("[hitch] %.0f ms frame (usual %.0f ms) at tick %d, mostly %s: %s ms%s%s" % [
+	print("[hitch] %.0f ms frame (usual %.0f ms) at tick %d, mostly %s: %s ms%s%s%s" % [
 		wall_ms, _avg_ms, int(_zig[5]), cause, ", ".join(top), extra,
-		"" if gpu_timer else " (no GPU timer: \"wait\" is GPU, vsync or the system)"])
+		"" if gpu_timer else " (no GPU timer: \"wait\" is GPU, vsync or the system)", _where(false)])
 
 
 func _report() -> void:
@@ -288,9 +321,9 @@ func _report() -> void:
 			bits.append("%s x%d" % [k, _hitches[k]])
 		hitch_text = "  hitches %d (%s)" % [_hitch_count, ", ".join(bits)]
 	var speed := int(_zig[6])
-	print("[frames] %s, %dx%d  %.1f fps  %.1f ms average  1%% low %.1f fps  %.1f ms longest%s  |  tick %d %s  guests %d  dinosaurs %d" % [
+	print("[frames] %s, %dx%d  %.1f fps  %.1f ms average  1%% low %.1f fps  %.1f ms longest%s  |  tick %d %s  guests %d  dinosaurs %d%s" % [
 		_describe_label(), _size.x, _size.y, n / (total / 1000.0), avg, low_n / (low_total / 1000.0), sorted[n - 1], hitch_text,
-		int(_zig[5]), ("%dx" % speed) if speed > 0 else "paused", int(_zig[8]), int(_zig[9])])
+		int(_zig[5]), ("%dx" % speed) if speed > 0 else "paused", int(_zig[8]), int(_zig[9]), _where(true)])
 	var m := func(k: String) -> float: return _sum.get(k, 0.0) / n
 	var zig_total: float = m.call("zig input") + m.call("simulation") + m.call("zig drawing") + m.call("park mesh rebuild") + m.call("zig other")
 	var feed := 0.0
