@@ -70,12 +70,12 @@
   "risk": "graphics",
   "review": {
     "by": "Claude subagent (independent read)",
-    "summary": "No crash or correctness blocker. Head over-turn when standing fixed in 31c1280d. Open low: rigged/shader swaps near cap, on gesture and at hysteresis; lazy load hitch; LOD bake unchecked (in handoff).",
-    "revision": "76dbe20ff8ce6970267349647f92d16db073f771"
+    "summary": "All types and nearest-first cut: no blocker. Off-screen people counting toward the cut fixed; open low: one-frame stale cut on camera jumps, double count for a person drawn twice.",
+    "revision": "408b4bbbd75d1aabc67ef54e4aff97849439328a"
   },
-  "next": "Matt's look at agent-shots/2026-12-20-rigged-crowd-all; graphics review of nearest-first cut; dellpc/mjapc timing",
+  "next": "Matt's look at agent-shots/2026-12-20-rigged-crowd-all; shared clip set (32 MB of duplicated clips); dellpc/mjapc timing",
   "checkpoint": {
-    "revision": "46c26493d7d03585631c950ff7257c5c82865662",
-    "checks": "zig build, zig build godot, zig build test exit 0, tests/run_all.sh -q ENGINE PASS, Godot Showcase street shots"
+    "revision": "408b4bbbd75d1aabc67ef54e4aff97849439328a",
+    "checks": "zig build, zig build godot, zig build test exit 0, tests/run_all.sh -q ENGINE PASS"
   }
 }
