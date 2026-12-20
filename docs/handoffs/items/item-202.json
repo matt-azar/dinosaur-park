@@ -3,20 +3,18 @@
   "goal": "Shadows follow the sun every frame with no jumps and no stair-step crawl, in Godot's shadow and the opt-in own shadow",
   "accept": "Frame-to-frame shadow change near the held-still view about as low as with the sun fixed, no step frames; sun_lock_test passes; quick suite passes",
   "rank": 100,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/smooth-shadows.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-sunlock",
-  "paths": [
-    "godot/scripts/sun_shadow.gd",
-    "godot/scripts/sun_lock_test.gd",
-    "docs/handoffs/smooth-shadows.md"
-  ],
   "risk": "graphics",
   "review": {
     "by": "Claude subagent (independent read)",
-    "summary": "Unbounded roll near dawn/dusk and no reset at title found; both fixed at a6af4c0b with the test extended",
-    "revision": "3ccc1fdf3a78fb12eda2684bbd4fd123a87b3177"
-  }
+    "summary": "No bugs in the roll cap and title reset; sun_lock_test PASS",
+    "revision": "a6af4c0b8f159a338312adbcf2df25bd3fd4c6c6"
+  },
+  "checkpoint": {
+    "revision": "a6af4c0b8f159a338312adbcf2df25bd3fd4c6c6",
+    "checks": "sun_lock_test PASS; tests/run_all.sh -q ENGINE PASS; llvmpipe Showcase Medium: 1.69% -> 0.10% px/frame at speed 1, 5.70% -> 0.31% at speed 4, no step frames"
+  },
+  "completed_by": "Claude@cloud-sunlock"
 }
