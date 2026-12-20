@@ -6,11 +6,13 @@ const geo = @import("rendering/mesh.zig");
 const clock = @import("../integration/clock.zig");
 const controls = @import("../game/dinosaurs/animal_control.zig");
 const eco = @import("../game/dinosaurs/ecology.zig");
+const strike = @import("../game/dinosaurs/strike.zig");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 
 pub const View = struct {
     input: eco.Manual,
     pig: bool = false,
+    move: eco.Weapon = .bite,
     height: f64,
     length: f64,
     head: f64 = 0,
@@ -22,7 +24,14 @@ pub const View = struct {
 
     pub fn status(v: View) []const u8 {
         return switch (v.input.action) {
-            .strike => if (v.pig) "Defending" else "Biting",
+            .strike => switch (v.move) {
+                .bite => "Biting",
+                .kick => "Kicking",
+                .gore => "Goring",
+                .tail => "Swinging its tail",
+                .rear => "Rearing",
+                .tusk => "Defending",
+            },
             .drink => "Drinking",
             .eat => if (v.roots) "Rooting" else if (v.fruit) "Picking fruit" else if (v.scavenging) "Scavenging" else "Eating",
             .none => if (v.water) "Swimming" else "",
@@ -66,10 +75,11 @@ pub fn current(s: *const Sim) ?View {
         return .{
             .input = b.stock.social[i].manual,
             .pig = true,
+            .move = strike.stockWeapon(a),
             .height = 0.7,
             .length = 1.35,
             .head = a.head,
-            .bite_s = eco.Bite.pig,
+            .bite_s = strike.stockPeriod(a),
             .water = controls.swimming(a),
             .roots = a.state == park.animals.ST.ST_GRAZE,
             .fruit = a.state == park.animals.ST.ST_FORAGE,
@@ -85,6 +95,7 @@ pub fn current(s: *const Sim) ?View {
         .input = p.wild.manual,
         .height = @import("../game/wildlife/wild_water.zig").head(p, d),
         .length = (p.growth.body[3] + p.growth.body[5]) * size,
-        .bite_s = eco.Bite.period(p.wild.kind),
+        .move = strike.weapon(b, h.index),
+        .bite_s = strike.period(b, h.index),
     };
 }

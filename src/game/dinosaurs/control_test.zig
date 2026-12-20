@@ -24,8 +24,9 @@ test "herd control: a moving animal cannot drink or feed, the other action inter
     const grazer = try p.founder("edmontosaurus", 48, 48, false);
     const goat = try stock.grown(b, sp.GOAT, 41, 40);
     try p.census();
-    try expect(!try control.strike(s, grazer, 1, 0));
-    try expect(!try control.strikeStock(s, goat, 1, 0));
+    // Every animal has an attack: a grazer kicks and a goat rears.
+    try expect(try control.strike(s, grazer, 1, 0));
+    try expect(try control.strikeStock(s, goat, 1, 0));
     control.releaseControl(s, grazer);
     control.releaseStock(s, goat);
     const d = b.kernel.dinoRow(h.index);
@@ -283,12 +284,18 @@ test "herd control: a sow defends her own young, a boar covers the herd and a be
     try expect(!try routines.defend(&turn, 1, child, &rec, 0.1));
     child.mother = 0;
     try expect(try routines.defend(&turn, 0, parent, &rec, 0.1));
+    // The tusks land a third of the way into the strike (Strike.stockTick).
+    try equal(.strike, b.stock.social[0].manual.action);
+    try equal(1, d.health);
+    try control.needs(b, Bite.pig * 0.35);
     try expect(d.health < 1);
     try equal(90, d.hunt_rest);
     try equal(-1, d.target);
     try expect(ai.state(d) == .flee or ai.state(d) == .watch);
     try expect(!try routines.defend(&turn, 0, parent, &rec, 0.1));
     try equal(-1, b.stock.social[0].opponent);
+    try control.needs(b, Bite.pig);
+    try equal(.none, b.stock.social[0].manual.action);
 
     b.stock.social[0].tussle_cool = 0;
     parent.put(an.SF.SF_MALE, true);
@@ -304,10 +311,14 @@ test "herd control: a sow defends her own young, a boar covers the herd and a be
     try expect(!try routines.defend(&turn, 0, parent, &rec, 0.1));
     child.band = 1;
     try expect(try routines.defend(&turn, 0, parent, &rec, 0.1));
+    try control.needs(b, Bite.pig * 0.35);
+    try expect(d.health < 0.5);
     try equal(an.DS.DS_HUNT, d.state);
     try equal(0, d.hunt_rest);
+    try control.needs(b, Bite.pig);
     d.hunger = 0.4;
     try expect(try routines.defend(&turn, 0, parent, &rec, 0.1));
+    try control.needs(b, Bite.pig * 0.35);
     try equal(25, d.hunt_rest);
     try equal(-1, d.target);
 }

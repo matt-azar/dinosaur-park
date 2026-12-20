@@ -1,0 +1,277 @@
+//! Every animal's attack (Matt, 2026-12-20: "Every animal should have an
+//! attack, including herbivores"). One strike serves the played animal and
+//! the AI's defense: `start` sets `Manual.action = .strike` for the move's
+//! `period`, the owner's tick counts it down, and the blow lands once, at
+//! `impact` of it, through `land`. Carnivores bite. The others kick, gore,
+//! swing the tail, rear or thrust a tusk (`ecology.Weapon`, `StockWeapon`).
+//! A herbivore's blow hurts but is never predation: no meal, no hunt.
+const std = @import("std");
+const park = @import("park");
+const eco = @import("ecology.zig");
+const Manual = eco.Manual;
+const Weapon = eco.Weapon;
+const Bite = eco.Bite;
+const StockWeapon = eco.StockWeapon;
+const Batch = @import("dinos.zig").DinoBatch;
+const ai = @import("behavior.zig");
+const hunting = @import("hunting.zig");
+const damage = @import("dino_damage.zig");
+const stock_food = @import("../wildlife/stock_routine.zig");
+const an = park.animals;
+const sp = park.spatial;
+const SF = an.SF;
+const DS = an.DS;
+const controlled = an.DF.DF_CONTROLLED;
+
+/// The blow lands 34 percent into each move's own cycle.
+pub const impact: f64 = 0.34;
+
+/// A herbivore with no catalog defense hits back this much of its
+/// `Weapon.strength` when bitten, so an Edmontosaurus or a Thescelosaurus
+/// hurts a raptor without beating it.
+pub const unarmed = 0.25;
+
+pub fn weapon(b: *const Batch, i: usize) Weapon {
+    if (b.kernel.dinoRow(i).has(sp.CARNIVORE)) return .bite;
+    const w = Weapon.of(b.plans[i].wild.kind);
+    return if (w == .bite) .kick else w;
+}
+
+pub fn period(b: *const Batch, i: usize) f64 {
+    const kind = b.plans[i].wild.kind;
+    return if (weapon(b, i) == .bite) Bite.period(kind) else Weapon.period(kind);
+}
+
+pub fn stockWeapon(a: *const an.Stock) Weapon {
+    return if (a.kind == sp.GOAT) .rear else .tusk;
+}
+
+pub fn stockPeriod(a: *const an.Stock) f64 {
+    return if (a.kind == sp.GOAT) StockWeapon.goat_period else Bite.pig;
+}
+
+/// Damage a second of the strike, the catalog's unit: a goat's hooves or
+/// a pig's tusks.
+pub fn stockStrength(a: *const an.Stock) f64 {
+    return if (a.kind == sp.GOAT) StockWeapon.goat_damage else 6.0;
+}
+
+fn defense(b: *const Batch, i: usize) f64 {
+    const w = &b.plans[i].wild;
+    return if (w.species < b.ecology.species.len) b.ecology.species[w.species].defense else 0;
+}
+
+/// Damage a second of the strike for a grown dinosaur.
+pub fn strength(b: *const Batch, i: usize) f64 {
+    return Weapon.strength(b.plans[i].wild.kind, b.plans[i].attack, defense(b, i));
+}
+
+pub fn start(a: *Manual, dx: f64, dz: f64, heading: f64, length: f64) bool {
+    if (a.action == .strike) return false;
+    const l = an.hyp(dx, dz);
+    a.* = .{ .action = .strike, .remaining = length, .dx = if (l > 1e-7) dx / l else @sin(heading), .dz = if (l > 1e-7) dz / l else @cos(heading) };
+    return true;
+}
+
+pub fn atImpact(before: f64, after: f64, length: f64) bool {
+    const when = length * (1 - impact);
+    return before > when and after <= when;
+}
+
+/// The jaws' reach, scaled with the body. A sauropod's kick and a tail
+/// swing reach a little farther.
+pub fn reach(b: *const Batch, i: usize) f64 {
+    const p = &b.plans[i];
+    const base = 3.4 * p.growth.scale * p.growth.build * (0.4 + 0.6 * b.kernel.dinoRow(i).growth);
+    return switch (weapon(b, i)) {
+        .kick, .tail => base * 1.15,
+        else => base,
+    };
+}
+
+pub fn stockReach(b: *const Batch, a: *const an.Stock) f64 {
+    return 1 + 0.5 * std.math.lerp(b.kernel.tune.Stock_YOUNG_SIZE, 1.0, a.growth);
+}
+
+fn bodyRadius(b: *const Batch, stock: bool, other: *const an.Dino, row: usize) f64 {
+    if (stock) return other.girth;
+    const bulk = b.ecology.species[b.plans[row].wild.species].bulk * (0.4 + 0.6 * other.growth);
+    return 1.2 + 1.5 * bulk;
+}
+
+/// The player's aim: the nearest animal in reach, ahead of the aim (or
+/// beside and behind for a tail swing), with a clear line. A played
+/// carnivore takes livestock before dinosaurs. Stock only hits dinosaurs.
+fn aimed(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, heading: f64) ?sp.Entry {
+    const g = an.Ground.now();
+    const k = b.kernel;
+    const length = if (stock) stockReach(b, k.stockRow(row)) else reach(b, row);
+    const behind = !stock and weapon(b, row).behind();
+    const fx = if (behind) @sin(heading) else manual.dx;
+    const fz = if (behind) @cos(heading) else manual.dz;
+    var near = k.index.near(x, z, length + 7);
+    var best = std.math.inf(f64);
+    var victim: ?sp.Entry = null;
+    while (near.next()) |entry| {
+        if (entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+        const dinosaur = entry.kind() == sp.DINO;
+        if (stock and !dinosaur or !stock and dinosaur and entry.row() == row) continue;
+        const dx = entry.x - x;
+        const dz = entry.z - z;
+        const dist = an.hyp(dx, dz);
+        const priority = !stock and !dinosaur;
+        const previous = if (victim) |v| v.kind() != sp.DINO else false;
+        if (previous and !priority) continue;
+        const radius: f64 = if (dinosaur) bodyRadius(b, stock, k.dinoRow(entry.row()), entry.row()) else 1.2;
+        const ahead = dx * fx + dz * fz >= dist * 0.5;
+        if ((priority == previous and dist >= best) or dist >= length + radius or ahead == behind or !g.clear(x, z, entry.x, entry.z)) continue;
+        best = dist;
+        victim = entry;
+    }
+    return victim;
+}
+
+/// An AI blow is defense. It lands on the carnivore the animal faces
+/// (`skip` for a dinosaur, `opponent` for a pig) or the nearest other
+/// carnivore within reach, in any direction.
+fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?usize {
+    const g = an.Ground.now();
+    const k = b.kernel;
+    const length = if (stock) stockReach(b, k.stockRow(row)) else reach(b, row);
+    const girth = if (stock) 0 else k.dinoRow(row).girth;
+    // A goat's `opponent` is another goat in a bout, never a dinosaur.
+    const named: f64 = if (!stock) k.dinoRow(row).skip else if (k.stockRow(row).kind == sp.PIG) @floatFromInt(b.stock.social[row].opponent) else -1;
+    var near = k.index.near(x, z, length + 9);
+    var best = std.math.inf(f64);
+    var found: ?usize = null;
+    while (near.next()) |entry| {
+        if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE | sp.CARNIVORE) != sp.CARNIVORE) continue;
+        const i = entry.row();
+        if (!stock and i == row or b.plans[i].wild.airborne) continue;
+        const other = k.dinoRow(i);
+        const dist = an.hyp(entry.x - x, entry.z - z);
+        // Herd.contest's contact rule or the strike's own reach.
+        const touching = dist < length + bodyRadius(b, stock, other, i) or (!stock and dist <= girth + other.girth + 2);
+        if (!touching or !g.clear(x, z, entry.x, entry.z)) continue;
+        const rank = if (named == @as(f64, @floatFromInt(i))) -1 else dist;
+        if (rank >= best) continue;
+        best = rank;
+        found = i;
+    }
+    return found;
+}
+
+/// The played animal's blow, as AnimalControl resolved its bite.
+pub fn played(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, heading: f64) !void {
+    const g = an.Ground.now();
+    const k = b.kernel;
+    const hit = aimed(b, row, stock, manual, x, z, heading) orelse return;
+    const i = hit.row();
+    const length = if (stock) stockPeriod(k.stockRow(row)) else period(b, row);
+    if (stock) {
+        var herd = hunting.Herd{ .batch = b, .searches = 1 };
+        return stock_food.gore(&herd, k.stockRow(row), i, length);
+    }
+    const d = k.dinoRow(row);
+    if (!weapon(b, row).behind() and an.hyp(hit.x - x, hit.z - z) > 0.1) ai.orient(g, d, std.math.atan2(hit.x - x, hit.z - z));
+    const carnivore = d.has(sp.CARNIVORE);
+    const blow = strength(b, row) * (0.4 + 0.6 * d.growth) * length * 0.6;
+    if (hit.kind() == sp.DINO) {
+        if (carnivore) _ = damage.bite(b, row, i, length * 0.6) else _ = damage.hurt(b, i, blow, row);
+        return;
+    }
+    const target = hunting.Target{ .row = i, .x = hit.x, .z = hit.z, .cell = 0, .kind = .alive, .fleeing = false };
+    const killed = if (carnivore) target.bite(b, d, &b.plans[row], length * 0.6) else hunting.harm(b, i, blow, null);
+    if (killed and carnivore) {
+        b.ecology.kills += 1;
+        b.plans[row].wild.kills +|= 1;
+    }
+}
+
+/// A defending dinosaur's blow. A guard keeps Herd.contest's damage a
+/// second (0.6 of its brood power) and drives the hunter off. Any other
+/// bitten animal keeps DinoDamage.bite's retaliation a second.
+fn defend(turn: *ai.Turn, row: usize) !void {
+    const b = turn.batch;
+    const k = b.kernel;
+    const d = k.dinoRow(row);
+    const p = &b.plans[row];
+    const i = foe(b, row, false, d.x, d.z) orelse return;
+    const f = k.dinoRow(i);
+    const length = period(b, row);
+    const guard = ai.state(d) == .defend;
+    const power = @import("brood.zig").power(b, row);
+    const blow = if (guard) 0.6 * power * length else retaliation(b, row, f.growth) * length;
+    if (damage.hurt(b, i, blow, row)) {
+        if (guard) {
+            p.wild.wins +|= 1;
+            ai.pause(p, d, .watch, 3);
+        }
+        return;
+    }
+    if (guard) try @import("herd.zig").repel(turn, i, k.dino_region.items[row], d.x, d.z, power, b.plans[i].wild.food == .eggs);
+}
+
+/// Damage a second a bitten animal returns (DinoDamage.bite).
+pub fn retaliation(b: *const Batch, row: usize, hunter_growth: f64) f64 {
+    const d = b.kernel.dinoRow(row);
+    const armor = defense(b, row);
+    const base = if (armor > 0) armor else if (d.has(sp.CARNIVORE)) 0 else unarmed * strength(b, row);
+    return base * (0.3 + 0.7 * d.growth) * (0.4 + 0.6 * hunter_growth);
+}
+
+/// A dinosaur that is not played strikes back at `x, z`: its defense
+/// as a blow of its own weapon.
+pub fn provoke(b: *Batch, row: usize, x: f64, z: f64) void {
+    const d = b.kernel.dinoRow(row);
+    if (@as(u32, @intFromFloat(d.dflags)) & controlled != 0 or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or
+        d.state == DS.DS_SLEEP or b.plans[row].wild.airborne or retaliation(b, row, 1) <= 0) return;
+    _ = start(&b.plans[row].wild.manual, x - d.x, z - d.z, d.heading, period(b, row));
+}
+
+/// A goat that is not played rears at a hunter that bites it.
+pub fn provokeStock(b: *Batch, row: usize, x: f64, z: f64) void {
+    const a = b.kernel.stockRow(row);
+    if (a.kind != sp.GOAT or a.growth < 1 or a.has(SF.SF_CONTROLLED | SF.SF_DEAD | SF.SF_GONE)) return;
+    _ = start(&b.stock.social[row].manual, x - a.x, z - a.z, a.heading, stockPeriod(a));
+}
+
+/// The AI's strike on its own step. The animal keeps its routine. A guard
+/// already stands and faces the hunter.
+pub fn dinoTick(turn: *ai.Turn, row: usize, dt: f64) !void {
+    const b = turn.batch;
+    const a = &b.plans[row].wild.manual;
+    const d = b.kernel.dinoRow(row);
+    if (a.action != .strike) return;
+    if (d.has(sp.DEAD | sp.CARRIED | sp.GONE) or d.state == DS.DS_SLEEP or b.plans[row].wild.airborne) {
+        a.* = .{};
+        return;
+    }
+    const before = a.remaining;
+    a.remaining = @max(0, before - dt);
+    if (atImpact(before, a.remaining, period(b, row))) try defend(turn, row);
+    if (a.remaining <= 1e-8) a.* = .{};
+}
+
+pub fn stockTick(b: *Batch, row: usize, dt: f64) !void {
+    const a = b.kernel.stockRow(row);
+    const manual = &b.stock.social[row].manual;
+    if (manual.action != .strike) return;
+    if (a.has(SF.SF_DEAD | SF.SF_GONE) or @import("../wildlife/wild_flight.zig").aloft(b, row)) {
+        manual.* = .{};
+        return;
+    }
+    const before = manual.remaining;
+    manual.remaining = @max(0, before - dt);
+    if (atImpact(before, manual.remaining, stockPeriod(a))) {
+        if (foe(b, row, true, a.x, a.z)) |i| {
+            var herd = hunting.Herd{ .batch = b, .searches = 1 };
+            try stock_food.gore(&herd, a, i, stockPeriod(a));
+        }
+    }
+    if (manual.remaining <= 1e-8) manual.* = .{};
+}
+
+test {
+    _ = @import("strike_test.zig");
+}

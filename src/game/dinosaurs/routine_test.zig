@@ -19,6 +19,15 @@ const Kind = @import("ecology.zig").SpeciesId;
 const leisure = @import("leisure.zig");
 const herd = @import("herd.zig");
 
+/// A guard in reach starts a strike. Its blow lands a third of the way
+/// into the move, on the animal's own step (Strike.dinoTick).
+fn land(turn: *ai.Turn, id: usize) !void {
+    const strike = @import("strike.zig");
+    try equal(.strike, turn.batch.plans[id].wild.manual.action);
+    turn.batch.kernel.buildIndex();
+    try strike.dinoTick(turn, id, strike.period(turn.batch, id) * (strike.impact + 0.01));
+}
+
 const Pen = struct {
     b: Batch,
     data: Catalog,
@@ -471,6 +480,7 @@ test "herd routine: a hunter returns to an unattended nest, its mate stands guar
     try expect(!guard.plan.route.empty());
     father.x = raptor.x - 2;
     try expect(try herd.live(&guard, clock.TICK, true));
+    try land(&turn, dad);
     try expect(raptor.health < 1 and raptor.raid_rest == 480 and raptor.hunt_rest == 25);
     try expect(ai.state(raptor) == .flee);
     try equal(3, b.ecology.nests.items[0].count);
@@ -536,6 +546,7 @@ test "herd routine: a young grazer takes shelter, its guard intercepts the hunte
     try expect(between > child.x and between < enemy.x);
     enemy.x = mom.x + 3;
     try expect(try herd.live(&guard, clock.TICK, false));
+    try land(&turn, adult);
     try equal(.flee, ai.state(enemy));
     try expect(enemy.health < 1 and enemy.hunt_rest == 90 and enemy.skip < 0);
     try expect(try herd.live(&guard, clock.TICK, false));

@@ -141,6 +141,8 @@ pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*con
             try @import("animal_control.zig").dinoTick(batch, id, dt);
             continue;
         }
+        // A defending or bitten animal lands its blow beside its routine.
+        if (batch.plans[id].wild.manual.action == .strike) try @import("strike.zig").dinoTick(&turn, id, due[i + 1]);
         var routine = Routine.init(&turn, id, kernel.dino_region.items[id], tick);
         try routine.live(due[i + 1]);
         if (routine.plan.wild.airborne or water.moving(d) or flight.afloat(&routine)) {
@@ -853,4 +855,5 @@ test {
     _ = social;
     _ = habits;
     _ = @import("hunting.zig");
+    _ = @import("strike.zig");
 }

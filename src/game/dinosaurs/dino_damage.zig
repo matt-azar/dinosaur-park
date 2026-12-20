@@ -46,6 +46,7 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
         return false;
     }
     const p = &b.plans[i];
+    p.wild.manual = .{};
     d.flags = @floatFromInt(@as(u32, @intFromFloat(d.flags)) | sp.DEAD);
     d.dflags = 0;
     d.state = 10;
@@ -70,14 +71,12 @@ fn injure(b: *Batch, i: usize, damage: f64, by: ?usize) bool {
 
 pub fn bite(b: *Batch, predator: usize, prey: usize, dt: f64) bool {
     const a = b.kernel.dinoRow(predator);
-    const d = b.kernel.dinoRow(prey);
     const plan = &b.plans[predator];
     const strength = plan.attack * (0.4 + 0.6 * a.growth) * dt;
     if (hurt(b, prey, strength, predator)) return true;
-    if (d.state == DS.DS_SLEEP) return false;
-    const w = &b.plans[prey].wild;
-    if (w.species >= b.ecology.species.len) return false;
-    const defense = @as(f64, b.ecology.species[w.species].defense) * (0.3 + 0.7 * d.growth);
-    if (defense > 0) _ = hurt(b, predator, defense * strength / @max(1, plan.attack), prey);
+    // The bitten animal strikes back with its own weapon. Strike.retaliation
+    // keeps the old damage a second of contact. A played animal strikes
+    // only when the player does.
+    if (b.plans[prey].wild.species < b.ecology.species.len) @import("strike.zig").provoke(b, prey, a.x, a.z);
     return false;
 }

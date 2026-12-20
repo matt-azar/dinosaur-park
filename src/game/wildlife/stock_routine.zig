@@ -11,12 +11,13 @@ const ACT = an.ACT;
 const Herd = @import("../dinosaurs/hunting.zig").Herd;
 const damage = @import("../dinosaurs/dino_damage.zig");
 
-// Stock.gore counts as a defender's blow. The same tusks and retreat
-// threshold apply whether the player or the herd controls this pig.
+// Stock.gore counts as a defender's blow: a pig's tusks or a goat's front
+// hooves (Strike.stockStrength). The same retreat threshold applies
+// whether the player or the herd controls the animal.
 pub fn gore(self: *Herd, pig: *const an.Stock, foe: usize, dt: f64) !void {
     const b = self.batch;
     const d = b.kernel.dinoRow(foe);
-    const strength = 6.0;
+    const strength = @import("../dinosaurs/strike.zig").stockStrength(pig);
     if (damage.hurt(b, foe, strength * dt, null) or d.state != an.DS.DS_HUNT) return;
     var turn = @import("../dinosaurs/behavior.zig").Turn{ .batch = b, .searches = self.searches };
     const region = an.Ground.now().regionOf(d.x, d.z);
@@ -49,8 +50,10 @@ pub fn defend(self: *Herd, i: usize, a: *an.Stock, rec: []const f64, dt: f64) !b
         if (data.rest > 0 and dist * dist + (a.y - foe.y) * (a.y - foe.y) < 30 * 30 and a.health >= 0.3 and chasing) {
             a.state = ST.ST_DEFEND;
             if (dist < foe.girth + 1.5 and an.Ground.now().clear(a.x, a.z, foe.x, foe.z)) {
+                // The tusks strike on their own cadence (Strike.stockTick).
                 k.giveUp(i, a);
-                try gore(self, a, @intCast(data.opponent), dt);
+                const strike = @import("../dinosaurs/strike.zig");
+                _ = strike.start(&data.manual, foe.x - a.x, foe.z - a.z, a.heading, strike.stockPeriod(a));
             } else _ = try self.go(i, a, foe.x, foe.z, true, ST.ST_DEFEND);
             return true;
         }

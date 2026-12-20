@@ -790,7 +790,8 @@ test "wildlife control walks a dinosaur and a pig through the ordinary kernel an
     a.hunger = 0.6;
     const z = d.z;
     const pig_z = a.z;
-    try t.expect(!try strike(&s, h, 0, 1));
+    // A grazer kicks too (every animal has an attack).
+    try t.expect(try strike(&s, h, 0, 1));
     try t.expect(try strikeStock(&s, pig, 0, 1));
     for (0..2 * clock.HZ) |_| {
         try steer(&s, h, 0, 1, false);

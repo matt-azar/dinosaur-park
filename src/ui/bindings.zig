@@ -146,7 +146,7 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .tool_pond = .{ .title = "Dig pond", .scope = park, .defaults = .{ 'o', 0, 0 } },
     .tool_bulldoze = .{ .title = "Bulldoze", .scope = park, .defaults = .{ 'x', 127, 0 } },
     .tool_measure = .{ .title = "Measure", .scope = park, .defaults = .{ 'b', 0, 0 } },
-    .bite = .{ .title = "Bite or gore (also left click)", .scope = wild, .defaults = .{ 'g', 0, 0 } },
+    .bite = .{ .title = "Attack (also left click)", .scope = wild, .defaults = .{ 'g', 0, 0 } },
     .jump = .{ .title = "Jump", .scope = foot, .defaults = .{ ' ', 0, 0 } },
     .run = .{ .title = "Walk or run", .scope = foot, .defaults = .{ ctrl, scan + 57, 0 } },
     .use = .{ .title = "Use, talk, enter or get out", .scope = player, .defaults = .{ 'f', 0, 0 } },

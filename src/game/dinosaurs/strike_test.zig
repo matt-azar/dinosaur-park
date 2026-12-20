@@ -1,0 +1,213 @@
+//! Every animal's strike: the played animal's moves and the AI's defense
+//! land once, at impact, through the same code.
+const std = @import("std");
+const t = std.testing;
+const expect = t.expect;
+const equal = t.expectEqual;
+const park = @import("park");
+const sp = park.spatial;
+const an = park.animals;
+const Scene = @import("life_test.zig").Scene;
+const clock = @import("../../integration/clock.zig");
+const control = @import("animal_control.zig");
+const strike = @import("strike.zig");
+const damage = @import("dino_damage.zig");
+const hunting = @import("hunting.zig");
+const herd = @import("herd.zig");
+const ai = @import("behavior.zig");
+const stock = @import("../wildlife/stock_birth.zig");
+const StockWeapon = @import("ecology.zig").StockWeapon;
+
+fn near(expected: f64, actual: f64) !void {
+    try t.expectApproxEqAbs(expected, actual, 1e-9);
+}
+
+/// A played dinosaur strikes toward +x. The blow lands once, at impact.
+fn played(name: []const u8, move: @import("ecology.zig").Weapon, ahead: f64) !void {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const h = try p.founder(name, 40, 40, false);
+    const r = try p.founder("deinonychus", 50, 40, false);
+    try p.census();
+    const d = b.kernel.dinoRow(h.index);
+    const raptor = b.kernel.dinoRow(r.index);
+    d.heading = std.math.pi / 2.0;
+    raptor.x = d.x + ahead;
+    raptor.z = d.z;
+    b.kernel.buildIndex();
+    try equal(move, strike.weapon(b, h.index));
+    try expect(try control.strike(s, h, 1, 0));
+    try expect(!try control.strike(s, h, 1, 0));
+    const length = strike.period(b, h.index);
+    try control.dinoTick(b, h.index, length * (strike.impact - 0.001));
+    try equal(1, raptor.health);
+    try control.dinoTick(b, h.index, length * 0.002);
+    const blow = strike.strength(b, h.index) * (0.4 + 0.6 * d.growth) * length * 0.6;
+    try near(1 - blow / damage.health(b, r.index), raptor.health);
+    try expect(raptor.health < 1);
+    const after = raptor.health;
+    try control.dinoTick(b, h.index, length);
+    try equal(after, raptor.health);
+    try equal(.none, b.plans[h.index].wild.manual.action);
+}
+
+test "strike: a played Triceratops gores a raptor once, at impact" {
+    try played("triceratops", .gore, 3);
+}
+
+test "strike: a played Brachiosaurus kicks a raptor beside its chest" {
+    try played("brachiosaurus", .kick, 4);
+}
+
+test "strike: a played Ankylosaurus swings its tail at a raptor behind it, not ahead, and does not turn" {
+    for ([_]bool{ true, false }) |behind| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const s = &p.s;
+        const b = &s.population.?.herd;
+        const h = try p.founder("ankylosaurus", 40, 40, false);
+        const r = try p.founder("deinonychus", 50, 40, false);
+        try p.census();
+        const d = b.kernel.dinoRow(h.index);
+        const raptor = b.kernel.dinoRow(r.index);
+        d.heading = std.math.pi / 2.0;
+        raptor.x = if (behind) d.x - 3 else d.x + 3;
+        raptor.z = d.z;
+        b.kernel.buildIndex();
+        try equal(.tail, strike.weapon(b, h.index));
+        // Aimed straight back: the body keeps its heading.
+        try expect(try control.strike(s, h, -1, 0));
+        try control.dinoTick(b, h.index, strike.period(b, h.index) * 0.7);
+        try equal(behind, raptor.health < 1);
+        try equal(std.math.pi / 2.0, d.heading);
+    }
+}
+
+test "strike: a played goat rears and hurts a raptor with its front hooves" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const n = try stock.grown(b, sp.GOAT, 41, 40);
+    const r = try p.founder("deinonychus", 50, 40, false);
+    try p.census();
+    const goat = b.kernel.stockRow(0);
+    const raptor = b.kernel.dinoRow(r.index);
+    raptor.x = goat.x + 1.4;
+    raptor.z = goat.z;
+    b.kernel.buildIndex();
+    try expect(try control.strikeStock(s, n, 1, 0));
+    try equal(.rear, strike.stockWeapon(goat));
+    try control.needs(b, StockWeapon.goat_period * 0.33);
+    try equal(1, raptor.health);
+    try control.needs(b, StockWeapon.goat_period * 0.02);
+    try near(1 - StockWeapon.goat_damage * StockWeapon.goat_period / damage.health(b, r.index), raptor.health);
+}
+
+test "strike: a guard gores a hunter on the move's cadence and drives it off" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    const h = try p.founder("triceratops", 40, 40, false);
+    const r = try p.founder("deinonychus", 50, 40, false);
+    try p.census();
+    const g = h.index;
+    const d = b.kernel.dinoRow(g);
+    const raptor = b.kernel.dinoRow(r.index);
+    raptor.x = d.x + 3;
+    raptor.z = d.z;
+    b.kernel.buildIndex();
+    const length = strike.period(b, g);
+    const blow = 0.6 * @import("brood.zig").power(b, g) * length / damage.health(b, r.index);
+    var hits: [2]usize = undefined;
+    var landed: usize = 0;
+    var tick: usize = 0;
+    while (landed < 2 and tick < 60) : (tick += 1) {
+        if (ai.state(d) != .defend or raptor.state != an.DS.DS_HUNT) {
+            // The hunter comes back for more.
+            ai.pause(&b.plans[g], d, .defend, 14);
+            d.skip = @floatFromInt(r.index);
+            raptor.state = an.DS.DS_HUNT;
+            raptor.skip = @floatFromInt(g);
+            raptor.hunt_rest = 0;
+            raptor.x = d.x + 3;
+            raptor.z = d.z;
+            b.kernel.buildIndex();
+        }
+        const now = park.world.get().tick;
+        b.begin(now, clock.TICK);
+        var turn = ai.Turn{ .batch = b };
+        const before = raptor.health;
+        if (b.plans[g].wild.manual.action == .strike) try strike.dinoTick(&turn, g, clock.TICK);
+        if (raptor.health < before) {
+            try near(before - blow, raptor.health);
+            // Outmatched: it breaks off for a minute and a half.
+            try equal(90, raptor.hunt_rest);
+            try equal(.flee, ai.state(raptor));
+            hits[landed] = tick;
+            landed += 1;
+            continue;
+        }
+        var guard = ai.Routine.init(&turn, g, b.kernel.dino_region.items[g], now);
+        try expect(try herd.live(&guard, clock.TICK, false));
+    }
+    try equal(2, landed);
+    // The first blow comes a third of the way into the first goring. The
+    // next goring starts when that one ends.
+    try equal(@as(usize, @intFromFloat(@ceil(length * strike.impact * 15))), hits[0]);
+    try expect(hits[1] - hits[0] >= @as(usize, @intFromFloat(@floor(length * 15))));
+}
+
+test "strike: a bitten Triceratops strikes back, across a save" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    var b = &p.s.population.?.herd;
+    // Beside it from the start: the registry keeps the founders' places.
+    const h = try p.founder("triceratops", 40, 40, false);
+    const r = try p.founder("deinonychus", 42, 40, false);
+    try p.census();
+    try expect(!damage.bite(b, r.index, h.index, clock.TICK));
+    try equal(1, b.kernel.dinoRow(r.index).health);
+    try equal(.strike, b.plans[h.index].wild.manual.action);
+    try p.reload();
+    b = &p.s.population.?.herd;
+    b.kernel.buildIndex();
+    const manual = b.plans[h.index].wild.manual;
+    try equal(.strike, manual.action);
+    try equal(strike.period(b, h.index), manual.remaining);
+    var turn = ai.Turn{ .batch = b };
+    const raptor = b.kernel.dinoRow(r.index);
+    const blow = strike.retaliation(b, h.index, raptor.growth) * strike.period(b, h.index);
+    try strike.dinoTick(&turn, h.index, strike.period(b, h.index) * 0.67);
+    try near(1 - blow / damage.health(b, r.index), raptor.health);
+    try strike.dinoTick(&turn, h.index, strike.period(b, h.index));
+    try near(1 - blow / damage.health(b, r.index), raptor.health);
+    try equal(.none, b.plans[h.index].wild.manual.action);
+}
+
+test "strike: a bitten goat rears and kicks the hunter" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    _ = try stock.grown(b, sp.GOAT, 41, 40);
+    const r = try p.founder("deinonychus", 50, 40, false);
+    try p.census();
+    const goat = b.kernel.stockRow(0);
+    const raptor = b.kernel.dinoRow(r.index);
+    raptor.x = goat.x + 1.4;
+    raptor.z = goat.z;
+    b.kernel.buildIndex();
+    const prey = hunting.Target{ .row = 0, .x = goat.x, .z = goat.z, .cell = 0, .kind = .alive, .fleeing = false };
+    try expect(!prey.bite(b, raptor, &b.plans[r.index], clock.TICK));
+    try expect(goat.health < 1);
+    try equal(.strike, b.stock.social[0].manual.action);
+    try control.needs(b, StockWeapon.goat_period * 0.67);
+    try near(1 - StockWeapon.goat_damage * StockWeapon.goat_period / damage.health(b, r.index), raptor.health);
+    // A kid does not fight back.
+    goat.growth = 0.5;
+    b.stock.social[0].manual = .{};
+    _ = prey.bite(b, raptor, &b.plans[r.index], clock.TICK);
+    try equal(.none, b.stock.social[0].manual.action);
+}

@@ -276,14 +276,14 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
     }
     p.route.clear();
     self.facePoint(f.x, f.z);
-    const power = brood.power(b, self.id);
-    const strength = if (guard) 0.6 * power else rivalry.strength(b, self.id);
-    if (damage.hurt(b, i, strength * dt, self.id)) {
-        if (!guard) return rivalry.resolve(self, i);
-        p.wild.wins +|= 1;
-        return pause(p, d, .watch, 3);
+    if (guard) {
+        // The guard strikes with its own weapon on the move's cadence.
+        // Strike.defend lands the blow and drives the hunter off.
+        const strike = @import("strike.zig");
+        _ = strike.start(&p.wild.manual, f.x - d.x, f.z - d.z, d.heading, strike.period(b, self.id));
+        return;
     }
-    if (guard) try repel(self.turn, i, self.region, d.x, d.z, power, eggs);
+    if (damage.hurt(b, i, rivalry.strength(b, self.id) * dt, self.id)) return rivalry.resolve(self, i);
 }
 
 // Dinosaur._driven_off applies to defending livestock too. A hunter can

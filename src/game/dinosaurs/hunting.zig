@@ -147,15 +147,10 @@ pub const Target = struct {
     /// Dinosaur.bite and Stock.take_damage. A second hunter this tick
     /// sees the same carcass, so the meat is assigned only once.
     pub fn bite(self: Target, batch: *Batch, d: *an.Dino, p: *const dinos.Plan, dt: f64) bool {
-        const a = batch.kernel.stockRow(self.row);
-        const species = batch.stock.kinds[@intFromFloat(a.kind)];
-        a.health -= p.attack * (0.4 + 0.6 * d.growth) * dt / (species.hp * (0.4 + 0.6 * a.growth));
-        if (a.health > 0) return false;
-        const records = @import("../survival/reserve_records.zig");
-        records.prey(batch, p.wild.species, if (a.kind == sp.GOAT) records.goat else records.pig);
-        perish(batch, self.row, a, false);
-        batch.kernel.scareNear(a.x, a.y, a.z, 30, 6);
-        return true;
+        if (harm(batch, self.row, p.attack * (0.4 + 0.6 * d.growth) * dt, p.wild.species)) return true;
+        // A grown goat rears and kicks the hunter.
+        @import("strike.zig").provokeStock(batch, self.row, d.x, d.z);
+        return false;
     }
 
     /// Carcass.take: debit only the kilograms actually swallowed. The
@@ -242,6 +237,20 @@ pub fn nearest(batch: *Batch, d: *const an.Dino, p: *const dinos.Plan, region: i
     return best;
 }
 
+/// Stock.take_damage. A hunter's bite names its species for the journal.
+/// Any other blow (a herbivore's kick) is a plain death, never a meal.
+pub fn harm(batch: *Batch, row: usize, amount: f64, hunter: ?u8) bool {
+    const a = batch.kernel.stockRow(row);
+    const species = batch.stock.kinds[@intFromFloat(a.kind)];
+    a.health -= amount / (species.hp * (0.4 + 0.6 * a.growth));
+    if (a.health > 0) return false;
+    const records = @import("../survival/reserve_records.zig");
+    if (hunter) |by| records.prey(batch, by, if (a.kind == sp.GOAT) records.goat else records.pig) else records.death(batch, .killed);
+    perish(batch, row, a, false);
+    batch.kernel.scareNear(a.x, a.y, a.z, 30, 6);
+    return true;
+}
+
 pub fn perish(batch: *Batch, id: usize, a: *an.Stock, starved: bool) void {
     const species = batch.stock.kinds[@intFromFloat(a.kind)];
     const full = species.meat_kg * (0.2 + 0.8 * a.growth);
@@ -250,6 +259,7 @@ pub fn perish(batch: *Batch, id: usize, a: *an.Stock, starved: bool) void {
     extra.dead_s = 0;
     a.health = 0;
     a.speed = 0;
+    batch.stock.social[id].manual = .{};
     a.put(SF.SF_DEAD, true);
     a.put(SF.SF_HEAD_DOWN, false);
     batch.kernel.giveUp(id, a);
