@@ -41,11 +41,17 @@ test "played flight: a Quetzalcoatlus takes off, flies, turns, survives a save, 
     try t.expect(flight.canFly(s, h));
     try t.expect(!flight.canFly(s, other));
 
-    // Climb leaps off and flaps up to flying speed, then climbs.
+    // Climb leaps off and flaps up to flying speed, then climbs. Matt
+    // (2026-12-20): it fell back after the leap and could not take off;
+    // now it never touches down again and clears treetops within 4 s.
     try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
     try t.expect(played.canFly(s) and !played.flying(s));
-    try fly(s, .{ .lift = 1 }, 60);
-    try t.expect(played.flying(s) and height(s) < 4);
+    var lowest: f64 = 1e9;
+    for (0..4) |_| {
+        try fly(s, .{ .lift = 1 }, 15);
+        if (played.flying(s)) lowest = @min(lowest, height(s));
+    }
+    try t.expect(played.flying(s) and lowest > 3 and height(s) > 10);
     try fly(s, .{ .lift = 1 }, 240);
     try t.expect(played.flying(s) and b.plans[h.index].wild.airborne);
     try t.expect(height(s) > 15);
@@ -74,7 +80,8 @@ test "played flight: a Quetzalcoatlus takes off, flies, turns, survives a save, 
     try t.expect(played.flying(s) and played.body(s).?.y >= up - 0.01);
 
     // Descend lands it where it can stand, and it walks again.
-    try fly(s, .{ .forward = -1, .lift = -1 }, 300);
+    // It climbs well now, so it spirals down to stay over the small island.
+    try fly(s, .{ .forward = -1, .lift = -1, .side = 0.7 }, 600);
     try t.expect(!played.flying(s) and !p.s.population.?.herd.plans[h.index].wild.airborne);
     try t.expect(@abs(height(s)) < 0.05);
     const ground = played.body(s).?;
@@ -118,7 +125,7 @@ test "played flight: low over water it cannot land on, it glides on and turns" {
     wild.prepare(&p.s);
     const s = &p.s;
     try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
-    try fly(s, .{ .lift = 1 }, 180);
+    try fly(s, .{ .lift = 1 }, 60);
     try t.expect(played.flying(s));
     const m = &park.world.get().map;
     for (0..128) |z| for (0..128) |x| {
@@ -126,7 +133,12 @@ test "played flight: low over water it cannot land on, it glides on and turns" {
     };
     m.water_level = 0.6;
     // All the way down onto the water, and on.
-    try fly(s, .{ .lift = -1 }, 150);
+    // It spirals down, to keep clear of the small map's edges.
+    for (0..40) |_| {
+        try fly(s, .{ .lift = -1, .side = 0.7 }, 15);
+        if (played.body(s).?.y < m.water_level + 1.6) break;
+    }
+    try fly(s, .{ .lift = -1, .side = 0.7 }, 15);
     try t.expect(played.flying(s));
     const low = played.body(s).?;
     // As low as it can go: the glide keeps 1 m above water, and it flaps

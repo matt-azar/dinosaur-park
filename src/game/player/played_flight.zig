@@ -25,6 +25,10 @@ pub const wings = motor.Wings{ .margin = -0.01, .glider = .{} };
 /// off all fours (Habib, 2008): meters a second forward and up. Flapping
 /// carries it on to flying speed.
 const leap = .{ 6.5, 4.5 };
+/// Seconds after a takeoff of full burst power, and over which it then
+/// eases to cruise power: the climb-out (`motor.Glider.launch`). Holding
+/// Climb, it clears 10 m in about 40 m and never touches down again.
+const climb_out = .{ 3.0, 3.0 };
 /// A takeoff needs this much growth, as the AI's flights do.
 const grown = 0.5;
 /// Seconds of flight per meter of height, for the legs and wingbeat of
@@ -124,7 +128,9 @@ pub fn step(s: *Simulation, h: Handle, i: Input) !f64 {
     const swooping = s.owner.grip.phase == .swoop;
     if (swooping) stick = .{ .forward = 1, .yaw = i.yaw, .ticks = i.ticks };
     const feet = swoop.feetNow(s, h);
-    for (0..motor.substeps) |_| motor.glide(s, &c, stick, wings, 0, false);
+    var w = wings;
+    w.glider.?.launch = std.math.clamp(1 - (a.elapsed - climb_out[0]) / climb_out[1], 0, 1);
+    for (0..motor.substeps) |_| motor.glide(s, &c, stick, w, 0, false);
     // The swoop bends its dive onto the prey and pulls up after.
     d.x = c.x;
     d.y = c.y;

@@ -225,13 +225,20 @@ pub const Glider = struct {
     brake_cd: f64 = 0.1,
     brake_cl: f64 = 0.7,
     /// Flapping: the most thrust (newtons), the power it can keep up in
-    /// cruise and the burst it gives near stall (watts), as in its leap
-    /// off the ground. Slow, the downstroke also bears up part of its
-    /// weight: the thrust tilts up by as much as `heave` (radians).
-    thrust: f64 = 3000,
+    /// cruise and the burst it gives near stall (watts). Slow, the
+    /// downstroke also bears up part of its weight: the thrust tilts up by
+    /// as much as `heave` (radians). Power is spent over no less than
+    /// `power_floor` m/s, so it cannot hang in the air on cruise power.
+    /// Matt (2026-12-20): with 3,000 N and 16 kW it could not take off; it
+    /// fell back after the leap and needed some 90 m of open ground.
+    thrust: f64 = 5000,
     power: f64 = 8000,
-    burst: f64 = 16000,
-    heave: f64 = 1.0,
+    burst: f64 = 24000,
+    heave: f64 = 1.2,
+    power_floor: f64 = 4,
+    /// Share of the burst it has whatever its speed: 1 during the
+    /// climb-out after a takeoff, set by the flyer (`played_flight`).
+    launch: f64 = 0,
     /// Bank at full stick (radians), how fast it rolls, and the most load
     /// the wings take, in g.
     max_bank: f64 = 0.8,
@@ -332,8 +339,18 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
     const brake = std.math.clamp(-i.lift, 0, 1);
     var cl = if (pitch >= 0) gl.cl_trim + (gl.cl_fast - gl.cl_trim) * pitch else gl.cl_trim + (gl.cl_slow - gl.cl_trim) * -pitch;
     const flap = std.math.clamp(i.lift, 0, 1);
-    // Flapping, it holds its wings at a high angle unless pushed fast.
-    if (flap > 0 and pitch <= 0) cl = @max(cl, gl.cl_slow);
+    // Flapping, it holds its wings at a high angle. Pushed forward it
+    // flattens them only halfway, and not at all near stall, so forward
+    // and Climb together still climb.
+    if (flap > 0) {
+        if (pitch <= 0) {
+            cl = @max(cl, gl.cl_slow);
+        } else {
+            const low = std.math.clamp((1.3 * gl.stall() - speed) / (0.3 * gl.stall()), 0, 1);
+            const half = (gl.cl_trim + gl.cl_fast) / 2;
+            cl = @max(cl, half + (gl.cl_slow - half) * low);
+        }
+    }
     // In a bank it pulls up to keep the vertical share of its lift.
     cl /= @max(0.5, @cos(c.bank));
     cl *= std.math.clamp(1 - gl.damping * along[1], 0.5, 1.6);
@@ -342,7 +359,7 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
     const lift = @min(pressure * cl, gl.load * gl.mass * g);
     const drag = pressure * gl.drag(cl, brake);
     const slow = std.math.clamp(1 - speed / gl.stall(), 0, 1);
-    const thrust = flap * @min(gl.thrust, (gl.power + (gl.burst - gl.power) * slow) / speed);
+    const thrust = flap * @min(gl.thrust, (gl.power + (gl.burst - gl.power) * @max(slow, gl.launch)) / @max(speed, gl.power_floor));
     const heave = gl.heave * slow;
     // Lift is square to the airflow, tilted toward the bank. The right
     // hand side turns the heading down, as the helicopter's stick does.
