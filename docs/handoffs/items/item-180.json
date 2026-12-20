@@ -12,7 +12,9 @@
     "godot/shaders/zig_ground.gdshader",
     "assets/environment/ground/",
     "tools/environment/ground_detail.py",
-    "docs/handoffs/ground-detail.md"
+    "docs/handoffs/ground-detail.md",
+    "tools/godot-desktop.sh",
+    "assets/licenses/credits.txt"
   ],
   "risk": "graphics"
 }

@@ -148,6 +148,8 @@ cp "$ROOT/assets/dave/"*.bin "$shared/assets/dave/"
 cp "$ROOT/assets/staff/"*.json "$shared/assets/staff/"
 cp "$ROOT/assets/environment/forest_views.png" "$shared/assets/environment/"
 cp "$ROOT/assets/environment/forest_normals.jpg" "$shared/assets/environment/"
+mkdir -p "$shared/assets/environment/ground"
+cp "$ROOT"/assets/environment/ground/*.png "$shared/assets/environment/ground/"
 if [ -f "$ROOT/assets/licenses/credits.txt" ]; then
 	cp "$ROOT/assets/licenses/credits.txt" "$shared/LICENSES.txt"
 fi

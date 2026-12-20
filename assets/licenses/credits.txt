@@ -46,6 +46,15 @@ CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
 CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/
 CC BY-SA 3.0 · https://creativecommons.org/licenses/by-sa/3.0/
 
+## Ground textures
+
+We generated the close-up ground detail textures with fal (nano-banana-2) and made them tileable. Details in assets/environment/ground/README.md.
+
+Grass ground detail · Dinosaur Park · generated with fal nano-banana-2, 2026-12-20
+Dirt ground detail · Dinosaur Park · generated with fal nano-banana-2, 2026-12-20
+Rock ground detail · Dinosaur Park · generated with fal nano-banana-2, 2026-12-20
+Sand ground detail · Dinosaur Park · generated with fal nano-banana-2, 2026-12-20
+
 ## People
 
 Quaternius · Universal Animation Library and Universal Animation Library 2 (Standard)

@@ -22,6 +22,13 @@ uniform sampler2DArray ground_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D hash_tex : filter_linear, repeat_disable;
 uniform float hash_origin = -256.0;
 uniform float hash_side = 0.0;
+// Close-up detail (item-180, assets/environment/ground/): layers grass,
+// dirt, rock, sand. detail_tex: RGB color multiplier / 2, A height.
+// detail_nrm: tangent-space normal, +Y toward the image's top. Data, not
+// color. detail_on is 0 until host.gd has loaded both arrays.
+uniform sampler2DArray detail_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray detail_nrm : filter_linear_mipmap, repeat_enable;
+uniform float detail_on = 0.0;
 // 0 = 0.4.0 Living Paleoart procedural ground, 1 = 0.3.1 Tex.ground() layers.
 uniform int ground_style = 0;
 // 0 = Low, 1 = Medium, 2 = High/Ultra.
@@ -348,6 +355,62 @@ vec3 deckPlanks(vec3 base, vec2 p) {
 	return oak * (1.0 + tone * (1.0 - smoothstep(0.04, 0.15, pixel)));
 }
 
+// --- close-up detail textures (item-180) -----------------------------------
+
+// Meters a tile: grass, dirt, rock, sand.
+const vec4 DETAIL_TILE = vec4(1.5, 2.0, 4.0, 2.0);
+// The detail fades out between these distances (meters).
+const float DETAIL_NEAR = 16.0;
+const float DETAIL_FAR = 42.0;
+
+// How strongly each layer's color multiplier shows.
+const vec4 DETAIL_GAIN = vec4(0.75, 0.8, 0.6, 0.8);
+
+vec4 detailPlane(int layer, vec2 uv, vec2 gx, vec2 gy, out vec2 t) {
+	float k = 1.0 / DETAIL_TILE[layer];
+	vec3 at = vec3(uv * k, float(layer));
+	t = textureGrad(detail_nrm, at, gx * k, gy * k).rg * 2.0 - 1.0;
+	return textureGrad(detail_tex, at, gx * k, gy * k);
+}
+
+// One layer's color multiplier and height (rgba) and its world normal bend
+// (xz). Ground layers are projected from above. Rock is projected on the
+// planes that face the surface most (triplanar, skipping planes that hardly
+// show), so cliffs are not stretched. Gradients are passed in, so this is
+// safe inside branches.
+vec4 detailLayer(int layer, vec3 n, vec3 wdx, vec3 wdy, out vec2 bend) {
+	vec2 t;
+	if (layer != 2) {
+		vec4 c = detailPlane(layer, wpos.xz, wdx.xz, wdy.xz, t);
+		// Image right is +u (+x), image top is -v (-z).
+		bend = vec2(t.x, -t.y);
+		return c;
+	}
+	vec3 axes = n * n;
+	axes *= axes;
+	axes /= max(0.0001, dot(axes, vec3(1.0)));
+	vec4 c = vec4(0.0);
+	bend = vec2(0.0);
+	float used = 0.0;
+	if (axes.y > 0.05) {
+		c += detailPlane(2, wpos.xz, wdx.xz, wdy.xz, t) * axes.y;
+		bend += vec2(t.x, -t.y) * axes.y;
+		used += axes.y;
+	}
+	if (axes.x > 0.05) {
+		// Upright in the image is up the cliff.
+		c += detailPlane(2, vec2(wpos.z, -wpos.y), vec2(wdx.z, -wdx.y), vec2(wdy.z, -wdy.y), t) * axes.x;
+		bend.y += t.x * axes.x;
+		used += axes.x;
+	}
+	if (axes.z > 0.05) {
+		c += detailPlane(2, vec2(wpos.x, -wpos.y), vec2(wdx.x, -wdx.y), vec2(wdy.x, -wdy.y), t) * axes.z;
+		bend.x += t.x * axes.z;
+		used += axes.z;
+	}
+	return c / max(used, 0.0001);
+}
+
 // ground.glsl paintedGround. `land_` is height above water, dryness, verge
 // code and cell size. Returns the sRGB paint; `normal` (world) is bent by
 // the paving, strokes and rock faces; `rocky` gets the exposed stone.
@@ -360,6 +423,9 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	float hx = dFdx(land_.x);
 	float hy = dFdy(land_.x);
 	float pixel = max(0.001, 0.5 * max(length(dx), length(dy)));
+	// World gradients for the detail textures, taken here, outside branches.
+	vec3 wdx = dFdx(wpos);
+	vec3 wdy = dFdy(wpos);
 	float rise = max(0.001, 0.5 * (abs(hx) + abs(hy)));
 	// Broad patches of meadow break up the bare field.
 	vec2 field = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p;
@@ -469,6 +535,42 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	float sand = smoothstep(0.27, 0.73, w.y + jag);
 	float wet = 1.0 - smoothstep(-rise, 0.36 + rise, land_.x + 0.09 * wash);
 	sand = max(sand, wet);
+	// Close-up detail textures, High and up (item-180). Their heights decide
+	// the edges near the camera: stone shows through the grass in its cracks.
+	float near = 0.0;
+	vec4 dmix = vec4(0.5);
+	vec2 dbend = vec2(0.0);
+	float gain = 0.0;
+	if (quality >= 2.0 && detail_on > 0.5 && distanceM < DETAIL_FAR) {
+		near = 1.0 - smoothstep(DETAIL_NEAR, DETAIL_FAR, distanceM);
+		float trodden = smoothstep(0.30, 0.80, worn_) + smoothstep(0.24, 0.83, w.x + 0.58 * wash) * smoothstep(0.12, 0.68, w.x + jag);
+		vec4 weight = vec4(1.0, clamp(trodden, 0.0, 1.0), stone, sand);
+		weight.x = (1.0 - weight.y) * (1.0 - stone) * (1.0 - sand);
+		weight.y *= (1.0 - stone) * (1.0 - sand);
+		vec4 h = vec4(0.5);
+		vec4 col[4];
+		vec2 bends[4];
+		for (int i = 0; i < 4; i++) {
+			col[i] = vec4(0.5);
+			bends[i] = vec2(0.0);
+			if (weight[i] > 0.01) {
+				col[i] = detailLayer(i, normal, wdx, wdy, bends[i]);
+				h[i] = col[i].a;
+			}
+		}
+		// Height blend: the higher layer wins inside a narrow band.
+		vec4 lift = weight + h * 0.6 * step(0.01, weight);
+		float top = max(max(lift.x, lift.y), max(lift.z, lift.w)) - 0.18;
+		vec4 b = max(lift - top, vec4(0.0)) * step(0.01, weight);
+		b /= max(0.0001, dot(b, vec4(1.0)));
+		dmix = col[0] * b.x + col[1] * b.y + col[2] * b.z + col[3] * b.w;
+		dbend = bends[0] * b.x + bends[1] * b.y + bends[2] * b.z + bends[3] * b.w;
+		gain = dot(b, DETAIL_GAIN);
+		// Move the painted stone and sand edges the same way.
+		float edge = 4.0 * near;
+		stone = clamp(stone + (h.z - h.x) * edge * stone * (1.0 - stone), 0.0, 1.0);
+		sand = clamp(sand + (h.w - mix(h.x, h.y, weight.y)) * edge * sand * (1.0 - sand) * (1.0 - wet), 0.0, 1.0);
+	}
 	float grass = (1.0 - stone) * (1.0 - sand);
 	vec3 leaf = vec3(109.0, 143.0, 69.0) / 255.0;
 	vec3 moss = vec3(62.0, 93.0, 58.0) / 255.0;
@@ -580,6 +682,11 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	// Dark wet sand and a cooler submerged bed beneath translucent water.
 	// Godot's sun reaches the bed undimmed, so take 0.3.1's deeper
 	// blue-green tint (terrain.gdshader) for the light lost in the water.
+	if (near > 0.0) {
+		// Finer strokes and soft relief on top of the paint.
+		base *= mix(vec3(1.0), dmix.rgb * 2.0, gain * near);
+		normal.xz += dbend * (0.55 * near);
+	}
 	float depth = clamp(-land_.x * 0.7, 0.0, 1.0);
 	vec3 turf = base * brightness * (1.0 - 0.16 * wet) * mix(vec3(1.0), vec3(0.45, 0.68, 0.74), depth);
 	rocky = stone * (1.0 - coverage);

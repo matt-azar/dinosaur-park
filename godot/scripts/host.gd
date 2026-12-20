@@ -1469,6 +1469,15 @@ func _draw_models(c: PackedFloat32Array) -> void:
 # --- Far trees ----------------------------------------------------------------
 
 func _load_env_texture(filename: String) -> ImageTexture:
+	var img := _load_env_image(filename)
+	if img == null:
+		return null
+	if not img.is_compressed():
+		img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+func _load_env_image(filename: String) -> Image:
 	var base_dir := _resolve_base_dir()
 	var exe_dir := OS.get_executable_path().get_base_dir()
 	var candidates := [
@@ -1482,11 +1491,48 @@ func _load_env_texture(filename: String) -> ImageTexture:
 		if FileAccess.file_exists(path):
 			var img := Image.load_from_file(path)
 			if img != null and not img.is_empty():
-				if not img.is_compressed():
-					img.generate_mipmaps()
-				return ImageTexture.create_from_image(img)
+				return img
 	push_warning("Missing environment texture: " + filename)
 	return null
+
+
+# --- Ground detail (item-180) ---------------------------------------------------
+
+const GROUND_DETAIL := ["grass", "dirt", "rock", "sand"]
+var ground_detail_tex: Texture2DArray
+var ground_detail_nrm: Texture2DArray
+
+
+## Loads the close-up ground textures (assets/environment/ground/) into two
+## texture arrays, once, and gives them to the ground. The shader draws them
+## on High and up with Surface detail on; without them it draws as before.
+func _setup_ground_detail() -> void:
+	if ground_detail_tex == null:
+		ground_detail_tex = _load_env_array(GROUND_DETAIL, "")
+		ground_detail_nrm = _load_env_array(GROUND_DETAIL, "_n")
+	var ok := ground_detail_tex != null and ground_detail_nrm != null
+	for mat in [ground_mat, cover_mat]:
+		mat.set_shader_parameter("detail_tex", ground_detail_tex)
+		mat.set_shader_parameter("detail_nrm", ground_detail_nrm)
+		mat.set_shader_parameter("detail_on", 1.0 if ok else 0.0)
+
+
+func _load_env_array(names: Array, suffix: String) -> Texture2DArray:
+	var images: Array[Image] = []
+	for name: String in names:
+		var img := _load_env_image("ground/%s%s.png" % [name, suffix])
+		if img == null:
+			return null
+		if img.get_format() != Image.FORMAT_RGBA8:
+			img.convert(Image.FORMAT_RGBA8)
+		if not img.has_mipmaps():
+			img.generate_mipmaps()
+		images.append(img)
+	var arr := Texture2DArray.new()
+	if arr.create_from_images(images) != OK:
+		push_warning("Ground detail textures do not match in size or format")
+		return null
+	return arr
 
 
 func _setup_far_trees() -> void:
@@ -1588,6 +1634,7 @@ func _take_terrain() -> void:
 			mat.set_shader_parameter("hash_origin", float(host.ground_hash_origin()))
 			mat.set_shader_parameter("hash_side", float(side))
 		water_mat.set_shader_parameter("water_normal_tex", water_normal_tex)
+		_setup_ground_detail()
 		created = true
 		sky_key = Vector4(-1, -1, -1, -1)
 	if created or tex_changed:
