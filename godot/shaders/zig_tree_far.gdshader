@@ -29,6 +29,11 @@ uniform vec3 ambient_top = vec3(0.55, 0.62, 0.78);
 uniform vec3 ambient_bot = vec3(0.45, 0.40, 0.32);
 uniform float night_amt = 0.0;
 uniform float wind_time = 0.0;
+// 4: blend the four nearest baked views (High and up). 1: one view a pixel,
+// picked from the same four by their weights against a screen dither, a
+// quarter of the texture reads (Low and Medium; on Matt's Intel UHD laptop the
+// four-view blend cost 12 ms a frame in the map view, 2026-12-20).
+uniform int views = 4;
 
 varying vec3 center;
 varying vec3 axis_x;
@@ -128,10 +133,18 @@ void fragment() {
 	vec4 acc = vec4(0.0);
 	vec3 nacc = vec3(0.0);
 	float total = 0.0;
-	sample_view(cell, ro, rd, (1.0 - blend.x) * (1.0 - blend.y), acc, nacc, total);
-	sample_view(cell + vec2(1.0, 0.0), ro, rd, blend.x * (1.0 - blend.y), acc, nacc, total);
-	sample_view(cell + vec2(0.0, 1.0), ro, rd, (1.0 - blend.x) * blend.y, acc, nacc, total);
-	sample_view(cell + vec2(1.0, 1.0), ro, rd, blend.x * blend.y, acc, nacc, total);
+	if (views >= 4) {
+		sample_view(cell, ro, rd, (1.0 - blend.x) * (1.0 - blend.y), acc, nacc, total);
+		sample_view(cell + vec2(1.0, 0.0), ro, rd, blend.x * (1.0 - blend.y), acc, nacc, total);
+		sample_view(cell + vec2(0.0, 1.0), ro, rd, (1.0 - blend.x) * blend.y, acc, nacc, total);
+		sample_view(cell + vec2(1.0, 1.0), ro, rd, blend.x * blend.y, acc, nacc, total);
+	} else {
+		// Interleaved gradient noise: a steady per-pixel threshold, so a tree
+		// between two views shows a fine mix of both instead of snapping.
+		float h = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		vec2 pick = vec2(h < blend.x ? 1.0 : 0.0, fract(h * 7.0 + 0.37) < blend.y ? 1.0 : 0.0);
+		sample_view(cell + pick, ro, rd, 1.0, acc, nacc, total);
+	}
 	vec3 leaf_rgb = acc.rgb / max(acc.a, 1.0e-4);
 	float cover = acc.a / max(total, 1.0e-4);
 	vec3 n = nacc / max(acc.a, 1.0e-4);

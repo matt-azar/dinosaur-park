@@ -195,6 +195,12 @@ func _close_frame(wall_ms: float, viewport: Viewport) -> void:
 		_skip -= 1
 		return
 	var parts := _parts()
+	# Right after a park opens Godot's render timer can report seconds for a
+	# frame that took a fraction of that (Matt's log, 2026-12-20: "render cpu
+	# 3678.7 ms" at 112 ms a frame). No part of a frame outlasts the frame.
+	for k in ["render cpu", "gpu"]:
+		if parts.has(k):
+			parts[k] = minf(parts[k], wall_ms)
 	parts["script other"] = maxf(0.0, _process_ms - _sum_values(parts, ["gpu", "render cpu"]))
 	parts["wait"] = maxf(0.0, wall_ms - _process_ms - parts["render cpu"])
 	_walls.append(wall_ms)

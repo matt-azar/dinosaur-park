@@ -1682,6 +1682,9 @@ func _draw_far_trees(c: PackedFloat32Array) -> void:
 		far_tree_mm.instance_count = count
 	far_tree_mm.buffer = xforms
 	far_tree_mat.set_shader_parameter("wind_time", c[54])
+	# One baked view a pixel below High's surface detail (zig_tree_far.gdshader).
+	var surface_q := int(c[64]) if c.size() > 64 else int(c[59])
+	far_tree_mat.set_shader_parameter("views", 4 if surface_q >= 2 else 1)
 	far_tree_inst.visible = true
 
 
