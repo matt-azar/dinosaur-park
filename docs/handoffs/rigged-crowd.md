@@ -1,6 +1,6 @@
 # Rigged people near the camera
 
-Status: open (the polish follow-ups are done; what is left is below)
+Status: open (the walk needs motion capture, see Left)
 
 Claude@cloud-crowdrig (item-195), December 20, 2026. Matt asked what a skeleton like the owner's would cost for every NPC (estimate: https://claude.ai/artifact/K73DxD4k5k8GiDE71opbxr), then said "Yes" to a two-model trial: rig only the people nearest the camera, keep the shader crowd beyond.
 
@@ -62,6 +62,15 @@ Matt (18:13-18:15 UTC): "The skeletonized NPCs look completely deformed" and "Th
 - Posed checks: the script in project files `agent-shots/2026-12-20-rigged-crowd-own/` (`gait_view.py OUT.png rigged_<T>.glb...`: six phases of the walk from the side and one from the front, the same math as `crowd_gait.zig`; `pose_check.py` shows the old owner clips).
 
 ## Left
+
+**Next thread: motion-captured walk** (Matt, 21:08 UTC: "The new skeletonized npc walk is too stiff"). The hand-written curves in `crowd_gait.zig` move only the hips, knees, ankles, arms, pelvis bob and yaw: no lateral sway, spine flex, shoulder roll, head bob, toe roll or per-person variation, and that reads as stiff. Plan:
+
+1. Take real walk cycles from a freely usable motion-capture set (CMU Graphics Lab mocap: free for any use; record the source and license in `assets/people/CREDITS.md` and `assets/licenses/`). Pick a few walks: normal adult, slow/elderly, child, brisk, and a run for panics.
+2. Retarget offline (a tool beside `tools/people/crowd.py`): map the mocap joints to the 65-joint skeleton, express each frame as rotations relative to the crowd's bind pose (the rigged files are bound as the crowd stands, so `crowd_gait.Body` already composes deltas about bind-pose joints), loop one stride cleanly, and normalize stride length by hip height.
+3. Store the cycles as small tables (per joint, per frame, delta rotations) in `data/` or as a clip-only GLB, and sample them in `crowd_gait.Body.pose` on the crowd's phase (keep `people.Motion.phase` and `stride` as the timing, so the feet keep the crowd's cadence and the switch stays seamless), blending by speed and choosing the variant by the person's age group and gait seed (`look.x` bits 7-10).
+4. Keep standing at the exact crowd pose, and keep the swap invisible (same mesh, same texture, Matt 18:15 UTC).
+5. Check by stills at 8 phases from the side and front (`gait_view.py` in project files `agent-shots/2026-12-20-rigged-crowd-own/`) and in game, against reference video of real walking, before showing Matt.
+
 
 Commands: `uv run -q --with numpy --with scipy python tools/people/crowd.py 0 1 ... 16` (after any change to a crowd mesh `people/<T>.glb` or to the owner's skeleton). In-game check: `tools/models.sh /tmp/pack.dp` then `tools/godot.sh --xvfb --mute --showcase --models /tmp/pack.dp --size 1280x720 --fixed-size --shots DIR --views VIEWS.json` with camera `[215.0,4.6,110.0,7.0,0.0,0.18]` fov 28 (the Showcase main street, crowded). Godot in a cloud thread: unzip `/mnt/project-files/tool-cache/Godot_v4.7-stable_linux.x86_64.zip` and link it as `~/.local/bin/godot`. Tests: `tests/run_all.sh -q` (about 10 min) and `zig build test` (about 15 min).
 
