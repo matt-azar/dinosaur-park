@@ -67,3 +67,14 @@ Ran: the focused unit set (`strike herd routine nest brood guard played control 
 - Balance, as Matt said: herbivores in a mixed exhibit now drive raptors off every 20 s, and an Edmontosaurus herd guards its nests. Matt to tune.
 - A herd alarm (`signals.warnHerd`) carries only a position, so a bold herbivore can still flee a young herd member's alarm about a raptor it would charge.
 - Not watched in the viewer.
+
+## Follow-up: played attacks land in a vicinity, with a mark (2026-12-20)
+
+Matt (2026-12-20 18:33 UTC): "Are all animals when controlled by the player able to attack all other animals? ... It's extremely hard to successfully attack. You have to be way too close/accurate. The attacks should work whenever you're within a reasonable vicinity of the target, and there should be some indication of which animal your attack will hit."
+
+- Found: a played goat or pig could only hit dinosaurs, and a played blow needed the target's center within the jaws' reach (`strike.reach`, a raptor 1.5 m) plus its body radius, inside 60 degrees of the aim, measured at the moment of impact.
+- Now (`strike.aimed`): every other animal, dinosaur or livestock, except a flyer in the air, within `strike.vicinity` (reach x 1.75 + 1 m: a raptor 3.7 m, a T. rex 7.6 m, a Brachiosaurus 9.2 m) plus its body radius, inside 75 degrees of the aim (`strike.arc`), with a clear line. Of those, the one nearest the aim, distance weighed against angle. A tail swing still hits beside and behind. A played goat or pig hurts other livestock with `hunting.harm` (its weapon's strength x the move's period).
+- Played carnivores no longer take livestock before dinosaurs: they hit what they aim at, which is what the mark shows.
+- The mark (`src/presentation/attack_mark.zig`, drawn from `mission.world`): an orange ring at the target's feet and an arrow over its head, from `strike.marked`, the same aim the blow uses (a blow under way keeps the aim it started with).
+- Tests: "a played goat or pig strikes other livestock", "a played raptor's bite lands within a lunge and off its aim, and the mark names the animal it hits"; the pig-tusk control test now places the dinosaur between a piglet's and a boar's vicinity.
+- My figures, unconfirmed: 1.75 x reach + 1 m, 75 degrees, the mark's color and shape. Not seen on a GPU.

@@ -261,3 +261,56 @@ test "strike: livestock standing up to a hunter strikes that hunter before a nea
     try expect(named.health < 1);
     try equal(1, near_one.health);
 }
+
+test "strike: a played goat or pig strikes other livestock, not only dinosaurs" {
+    for ([_]u32{ sp.GOAT, sp.PIG }) |kind| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const s = &p.s;
+        const b = &s.population.?.herd;
+        const n = try stock.grown(b, kind, 40, 40);
+        _ = try stock.grown(b, sp.GOAT, 42, 40);
+        try p.census();
+        const me = b.kernel.stockRow(0);
+        const other = b.kernel.stockRow(1);
+        other.x = me.x + 1.8;
+        other.z = me.z;
+        b.kernel.buildIndex();
+        try expect(try control.strikeStock(s, n, 1, 0));
+        try control.needs(b, strike.stockPeriod(me) * 0.7);
+        try expect(other.health < 1);
+    }
+}
+
+test "strike: a played raptor's bite lands within a lunge and off its aim, and the mark names the animal it hits" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    const h = try p.founder("deinonychus", 40, 40, false);
+    _ = try stock.grown(b, sp.GOAT, 46, 40);
+    _ = try stock.grown(b, sp.GOAT, 30, 40);
+    try p.census();
+    const d = b.kernel.dinoRow(h.index);
+    const goat = b.kernel.stockRow(0);
+    const behind = b.kernel.stockRow(1);
+    d.heading = std.math.pi / 2.0;
+    // Two body lengths off, 50 degrees off the aim: the old reach missed both.
+    goat.x = d.x + 3.2 * @cos(0.87);
+    goat.z = d.z + 3.2 * @sin(0.87);
+    behind.x = d.x - 3;
+    behind.z = d.z;
+    b.kernel.buildIndex();
+    const marked = strike.marked(b, h.index, false, .{}, std.math.pi / 2.0) orelse return error.NothingMarked;
+    try equal(sp.GOAT, marked.kind());
+    try equal(@as(usize, 0), marked.row());
+    try expect(try control.strike(s, h, 1, 0));
+    try control.dinoTick(b, h.index, strike.period(b, h.index) * 0.7);
+    try expect(goat.health < 1);
+    try equal(1, behind.health);
+    // Out of the vicinity nothing is marked or hit.
+    goat.x = d.x + strike.vicinity(b, h.index, false) + 1.3;
+    goat.z = d.z;
+    b.kernel.buildIndex();
+    try expect(strike.marked(b, h.index, false, .{}, std.math.pi / 2.0) == null);
+}

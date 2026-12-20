@@ -217,6 +217,7 @@ test "mission flag fixes its hem to the seven metre pole and waves on both faces
 
 pub fn world(mesh: *geo.Mesh, s: *const Simulation, models: ?*Library, wind: f32) !void {
     const st = &s.scenario;
+    try @import("attack_mark.zig").draw(mesh, s);
     if (played.target(s)) |t| if (t == .stock and !played.first(s) and (!st.mission() or st.status == .running)) {
         const a = @import("../game/dinosaurs/animal_control.zig").stockAt(s, t.stock) orelse return;
         return @import("wild_splash.zig").swimmer(mesh, s, a);

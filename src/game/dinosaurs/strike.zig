@@ -124,40 +124,78 @@ fn bodyRadius(b: *const Batch, stock: bool, other: *const an.Dino, row: usize) f
     return 1.2 + 1.5 * bulk;
 }
 
-/// The player's aim: the nearest animal in reach, ahead of the aim (or
-/// beside and behind for a tail swing), with a clear line. A played
-/// carnivore takes livestock before dinosaurs. Stock only hits dinosaurs.
+/// How far a played animal's blow carries, from its center to the
+/// target's body (Matt, 2026-12-20: "The attacks should work whenever
+/// you're within a reasonable vicinity of the target"). Three quarters
+/// past the jaws' or hooves' own reach, plus a meter for the lunge.
+pub fn vicinity(b: *const Batch, row: usize, stock: bool) f64 {
+    const length = if (stock) stockReach(b, b.kernel.stockRow(row)) else reach(b, row);
+    return length * 1.75 + 1;
+}
+
+/// A played blow lands on anything within 75 degrees of the aim. A tail
+/// swing hits beside and behind the body instead.
+pub const arc = 0.26;
+
+/// The player's aim: of every other animal, dinosaur or livestock, within
+/// `vicinity` of the body and inside the `arc` of the aim (`fx`, `fz`: the
+/// body's heading for a tail swing), with
+/// a clear line, the one nearest the aim, distance weighed against angle.
+/// The HUD marks the same animal before the blow (`presentation/attack_mark`).
 /// The index can be a tick old when livestock strike (`AnimalControl.needs`
 /// runs before it is rebuilt), so each entry's row is checked as it is now.
-fn aimed(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, heading: f64) ?sp.Entry {
+pub fn aimed(b: *const Batch, row: usize, stock: bool, fx: f64, fz: f64, x: f64, z: f64) ?sp.Entry {
     const g = an.Ground.now();
     const k = b.kernel;
-    const length = if (stock) stockReach(b, k.stockRow(row)) else reach(b, row);
-    const behind = !stock and weapon(b, row).behind();
-    const fx = if (behind) @sin(heading) else manual.dx;
-    const fz = if (behind) @cos(heading) else manual.dz;
-    var near = k.index.near(x, z, length + 7);
+    const length = vicinity(b, row, stock);
+    const around = !stock and weapon(b, row).behind();
+    var near = k.index.near(x, z, length + 8);
     var best = std.math.inf(f64);
     var victim: ?sp.Entry = null;
     while (near.next()) |entry| {
         if (entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
         const dinosaur = entry.kind() == sp.DINO;
-        if (stock and !dinosaur or !stock and dinosaur and entry.row() == row) continue;
+        if (dinosaur == !stock and entry.row() == row) continue;
         if (!fresh(k, entry)) continue;
+        if (dinosaur and b.plans[entry.row()].wild.airborne) continue;
         const dx = entry.x - x;
         const dz = entry.z - z;
         const dist = an.hyp(dx, dz);
-        // Only jaws go for livestock first: a herbivore hits what it aims at.
-        const priority = !stock and !dinosaur and weapon(b, row) == .bite;
-        const previous = if (victim) |v| v.kind() != sp.DINO else false;
-        if (previous and !priority) continue;
-        const radius: f64 = if (dinosaur) bodyRadius(b, stock, k.dinoRow(entry.row()), entry.row()) else 1.2;
-        const ahead = dx * fx + dz * fz >= dist * 0.5;
-        if ((priority == previous and dist >= best) or dist >= length + radius or ahead == behind or !g.clear(x, z, entry.x, entry.z)) continue;
-        best = dist;
+        const radius = targetRadius(b, entry);
+        if (dist >= length + radius) continue;
+        const cos = if (dist > 1e-6) (dx * fx + dz * fz) / dist else 1;
+        if (if (around) cos >= 0.5 else cos < arc) continue;
+        // Straight ahead counts as half the distance, the arc's edge as all of it.
+        const score = @max(0, dist - radius * 0.5) * (if (around) 1 else 1.5 - 0.5 * cos);
+        if (score >= best or !g.clear(x, z, entry.x, entry.z)) continue;
+        best = score;
         victim = entry;
     }
     return victim;
+}
+
+/// How wide an animal the index names is, for the aim and the HUD's mark.
+pub fn targetRadius(b: *const Batch, entry: sp.Entry) f64 {
+    return if (entry.kind() == sp.DINO) bodyRadius(b, false, b.kernel.dinoRow(entry.row()), entry.row()) else 1.2;
+}
+
+/// The direction a played blow is aimed: the player's aim, or the body's
+/// heading for a tail swing.
+pub fn aim(b: *const Batch, row: usize, stock: bool, dx: f64, dz: f64, heading: f64) [2]f64 {
+    if (!stock and weapon(b, row).behind()) return .{ @sin(heading), @cos(heading) };
+    const l = an.hyp(dx, dz);
+    return if (l > 1e-7) .{ dx / l, dz / l } else .{ @sin(heading), @cos(heading) };
+}
+
+/// The animal a played animal's attack would hit now, for the HUD's mark.
+/// A blow already under way keeps the aim it started with.
+pub fn marked(b: *const Batch, row: usize, stock: bool, manual: Manual, yaw: f64) ?sp.Entry {
+    const k = b.kernel;
+    const x = if (stock) k.stockRow(row).x else k.dinoRow(row).x;
+    const z = if (stock) k.stockRow(row).z else k.dinoRow(row).z;
+    const heading = if (stock) k.stockRow(row).heading else k.dinoRow(row).heading;
+    const f = if (manual.action == .strike) aim(b, row, stock, manual.dx, manual.dz, heading) else aim(b, row, stock, @sin(yaw), @cos(yaw), heading);
+    return aimed(b, row, stock, f[0], f[1], x, z);
 }
 
 /// An entry whose row is still the live animal the index saw.
@@ -201,12 +239,19 @@ fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?usize {
 pub fn played(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, heading: f64) !void {
     const g = an.Ground.now();
     const k = b.kernel;
-    const hit = aimed(b, row, stock, manual, x, z, heading) orelse return;
+    const f = aim(b, row, stock, manual.dx, manual.dz, heading);
+    const hit = aimed(b, row, stock, f[0], f[1], x, z) orelse return;
     const i = hit.row();
     const length = if (stock) stockPeriod(k.stockRow(row)) else period(b, row);
     if (stock) {
+        const a = k.stockRow(row);
+        // Another goat or pig takes the hooves or tusks too.
+        if (hit.kind() != sp.DINO) {
+            _ = hunting.harm(b, i, stockStrength(a) * length, null);
+            return;
+        }
         var herd = hunting.Herd{ .batch = b, .searches = 1 };
-        return stock_food.gore(&herd, k.stockRow(row), i, length);
+        return stock_food.gore(&herd, a, i, length);
     }
     const d = k.dinoRow(row);
     if (!weapon(b, row).behind() and an.hyp(hit.x - x, hit.z - z) > 0.1) ai.orient(g, d, std.math.atan2(hit.x - x, hit.z - z));

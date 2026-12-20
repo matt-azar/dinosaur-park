@@ -111,7 +111,18 @@ test "herd control: rooting breaks on movement and pig tusks rise through one di
     try equal(.none, b.stock.social[0].manual.action);
     try expect(!pig.has(an.SF.SF_HEAD_DOWN));
     try control.steerStock(&p.s, n, 0, 0, false);
-    pig.x = d.x + d.girth + 1.4;
+    // Between where a piglet's tusks carry and where a grown boar's do.
+    pig.growth = 0;
+    const young = @import("strike.zig").vicinity(b, 0, true);
+    pig.growth = 1;
+    const grown = @import("strike.zig").vicinity(b, 0, true);
+    b.kernel.buildIndex();
+    var raptor: ?park.spatial.Entry = null;
+    var it = b.kernel.index.near(d.x, d.z, 1);
+    while (it.next()) |e| if (e.kind() == park.spatial.DINO) {
+        raptor = e;
+    };
+    pig.x = d.x + @import("strike.zig").targetRadius(b, raptor.?) + (young + grown) / 2;
     b.kernel.buildIndex();
     for (0..3) |sample| {
         pig.growth = if (sample == 1) 0 else 1;
