@@ -290,7 +290,8 @@ test "relocating the workshop during a call preserves the repair, worker, price 
         while (s.time.tick < 1800 and s.ops.orders.items[0].worker == null) try s.step();
         const h = s.ops.orders.items[0].worker.?;
         const order = s.ops.orders.items[0].id;
-        while (s.time.tick < 2700) {
+        // Room for the drive back in the lane and the walk from a verge stop.
+        while (s.time.tick < 3100) {
             const a = s.ops.find(h).?;
             if (switch (stage) {
                 .reversing => a.garage.stage == .reversing and a.garage.through >= 2,
