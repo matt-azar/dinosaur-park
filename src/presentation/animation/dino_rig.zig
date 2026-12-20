@@ -7,6 +7,7 @@ const shared = park.pose_apply;
 const Dino = park.animals.Dino;
 const Behavior = @import("../../game/dinosaurs/behavior.zig").State;
 const Bite = @import("../../game/dinosaurs/ecology.zig").Bite;
+const Weapon = @import("../../game/dinosaurs/ecology.zig").Weapon;
 const bounds = @import("../rendering/bounds.zig");
 const data = @import("../../core/assets/model_data.zig");
 const geo = @import("../rendering/mesh.zig");
@@ -51,7 +52,8 @@ pub fn sizeOf(d: *const Dino, growth: @import("../../game/dinosaurs/dinos.zig").
 }
 
 // First six values in DinoModel.Hunt order, as required by pose.Input.
-pub const Action = enum(u8) { idle, stalk, rush, bite, kill, feed, eat, drink, watch, investigate, sleep, swim, dead };
+// The last three are the herbivores' strikes (Weapon), drawn by pose.layer.
+pub const Action = enum(u8) { idle, stalk, rush, bite, kill, feed, eat, drink, watch, investigate, sleep, swim, dead, kick, gore, tail_swing };
 
 pub const Input = struct {
     dt: f64 = 0, // game seconds since the previous drawn pose
@@ -119,7 +121,7 @@ pub const Input = struct {
         return if (along < -0.5 * @sqrt(dx * dx + dz * dz)) -d.speed else d.speed;
     }
 
-    fn activity(self: Input, state: *const State, bite_s: f64) Action {
+    pub fn activity(self: Input, state: *const State, bite_s: f64) Action {
         const d = self.dino orelse return self.action;
         if (d.has(park.spatial.DEAD)) return .dead;
         if (d.has(park.spatial.CARRIED)) return .sleep;
@@ -128,6 +130,15 @@ pub const Input = struct {
         if (self.afloat) switch (action) {
             .fish, .swim, .return_bank, .ambush, .sleep, .doze, .bask, .wallow => {},
             else => return .swim,
+        };
+        // Every animal's attack, the played animal's and the AI's alike
+        // (Matt, 2026-12-20). Bites keep the hunters' jaw cycle.
+        if (self.plan) |p| if (p.wild.manual.action == .strike) return switch (Weapon.of(p.wild.kind)) {
+            .bite => .bite,
+            .kick => .kick,
+            .gore => .gore,
+            .tail => .tail_swing,
+            .rear, .tusk => .idle,
         };
         return switch (action) {
             .sleep, .doze, .bask, .wallow => .sleep,
@@ -211,7 +222,22 @@ pub const State = struct {
     bank: f32 = 0,
     slope: Vec = @splat(0), // local grades across and ahead (X, Z), blend weight (Y)
     contacts: [4]Contact = @splat(.{}),
+    /// The strike being drawn, its phase (0 to 1) and fade, and +1 when
+    /// its target is toward the model's +X.
+    strike: Action = .idle,
+    strike_t: f64 = 0,
+    strike_w: f64 = 0,
+    strike_side: f64 = 1,
 };
+
+fn moveOf(action: Action) ?pose.Move {
+    return switch (action) {
+        .kick => .kick,
+        .gore => .gore,
+        .tail_swing => .tail,
+        else => null,
+    };
+}
 
 fn boneId(bones: []const data.Bone, name: []const u8) !u16 {
     for (bones, 0..) |b, i| if (std.mem.eql(u8, name, b.name)) return @intCast(i);
@@ -580,12 +606,14 @@ pub const Rig = struct {
             p.neck2[0] += 0.13 * rest;
             p.head[0] -= 0.95 * rest;
         }
+        const reach = self.strikePose(state, in, action, &p, dt);
         bend(state, in, &p, dt + settle);
 
         @memcpy(joints, self.local);
         const walk_frame = math.Frame.at(self.walk, p.cycle);
         const run_frame = math.Frame.at(self.run, p.cycle);
         self.tracks.apply(math, joints, walk_frame, run_frame, &p, state.fence[0], state.fence[1..5].*);
+        joints[0].position[2] += @floatCast(reach.surge * self.hip);
         if (swim.weight > 0) {
             // Fold the forearms toward the ribs, with a short alternating
             // steering stroke rather than letting them follow the walk.
@@ -634,11 +662,50 @@ pub const Rig = struct {
             state.slope = @splat(0);
             state.bank = 0;
         }
+        if (reach.ahead != 0 or reach.up != 0) {
+            // The striking leg is the one on the target's side, a front
+            // leg on four feet.
+            const k: usize = @as(usize, if (self.legs.len == 4) 2 else 0) + @intFromBool(state.strike_side > 0);
+            goals[k][1] += @floatCast(reach.up * self.hip);
+            goals[k][2] += @floatCast(reach.ahead * self.hip);
+        }
         for (self.legs, 0..) |leg, k| {
             if (swim.weight > 0) self.paddle(swim, joints, k, &goals[k]);
             math.reachLimb(&joints[leg.thigh], &joints[leg.shin], &joints[leg.foot], goals[k], joints[0].rotation, k >= 2, extension[k]);
         }
         self.finish(state, in, joints, out);
+    }
+
+    /// Follow the simulation's strike (`Manual.action == .strike`): its
+    /// phase comes from the time left, advanced by the frame between
+    /// ticks but never past the next tick, so contact draws at the tick
+    /// the simulation lands it. An interrupted strike fades out.
+    fn strikePose(self: *const Rig, state: *State, in: Input, action: Action, p: *pose.Pose, dt: f64) pose.Reach {
+        if (moveOf(action) != null and in.plan == null) {
+            // A model inspected without a simulation row strikes again
+            // every 1.2 seconds.
+            if (state.strike != action) state.strike_t = 0;
+            state.strike = action;
+            state.strike_t = @mod(state.strike_t + dt / 1.2, 1.0);
+            state.strike_w = 1;
+        } else if (moveOf(action) != null) {
+            const plan = in.plan.?;
+            const period = Weapon.period(plan.wild.kind);
+            const a = &plan.wild.manual;
+            const at = std.math.clamp(1 - a.remaining / period, 0, 1);
+            if (state.strike != action or state.strike_w < 1 or at + 0.25 < state.strike_t) {
+                state.strike = action;
+                state.strike_t = at;
+                const yaw = if (a.dx != 0 or a.dz != 0) std.math.atan2(a.dx, a.dz) else in.heading;
+                state.strike_side = if (@sin(yaw - in.heading) >= 0) 1 else -1;
+            }
+            const tick = @import("../../integration/clock.zig").TICK;
+            state.strike_t = std.math.clamp(state.strike_t + dt / period, at, @min(1, at + tick / period));
+            state.strike_w = 1;
+        } else state.strike_w = @max(0, state.strike_w - dt * 6);
+        if (state.strike_w <= 0) return .{};
+        const move = moveOf(state.strike) orelse return .{};
+        return pose.layer(p, move, state.strike_t, state.strike_w, state.strike_side, self.hip, self.legs.len == 2);
     }
 
     /// Sweep back and down on the power stroke, then fold up and

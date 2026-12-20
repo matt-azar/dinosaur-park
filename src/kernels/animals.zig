@@ -3105,4 +3105,14 @@ pub const Animals = struct {
         // w: whole part the mud on it in fifteenths, fraction how far it is lying down.
         o[19] = @floatCast(@floor(clamp(a.mud, 0.0, 1.0) * 15.0) + @min(a.lie, 0.99));
     }
+
+    /// A goat rearing to strike with its front hooves (ecology.StockWeapon):
+    /// `phase` runs 0 to 1 over the strike. It goes in the instance's last
+    /// float as a negative, the mud kept in the whole part and the phase in
+    /// place of the lying down, which a rearing goat is not. The livestock
+    /// shaders (`poseLivestock`) read it back.
+    pub fn stockRear(o: *[INSTANCE]f32, phase: f64) void {
+        if (!(phase > 0)) return;
+        o[19] = -(@floor(o[19]) + @as(f32, @floatCast(@min(phase, 0.99))));
+    }
 };

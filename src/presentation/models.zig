@@ -1227,15 +1227,15 @@ pub const Library = struct {
             prev.* = Stock.start(row, self.seconds);
         var copy = row.*;
         const dead = row.has(park.animals.SF.SF_DEAD);
+        // A strike, the played animal's or the AI's: a pig's tusks, a
+        // goat rearing to strike with its front hooves.
+        const action = sim.population.?.herd.stock.social[i].manual;
+        const tick = @import("../integration/clock.zig").TICK;
+        const striking = !dead and action.action == .strike;
+        const gore: ?f64 = if (striking and !goat) @import("../game/dinosaurs/animal_control.zig").goreHead(action.remaining + (1 - alpha) * tick) else null;
         if (dead or !copy.has(park.animals.SF.SF_CONTROLLED)) {
             copy.head = prev.head;
-        } else if (!goat) {
-            const action = sim.population.?.herd.stock.social[i].manual;
-            if (action.action == .strike) {
-                const tick = @import("../integration/clock.zig").TICK;
-                copy.head = @import("../game/dinosaurs/animal_control.zig").goreHead(action.remaining + (1 - alpha) * tick);
-            }
-        }
+        } else if (gore) |head| copy.head = head;
         copy.lie = prev.lie;
         copy.phase = stockPhase(row, sim.population.?.herd.kernel.tune.Stock_YOUNG_SIZE, alpha);
         // Keep the upright basis and ground height. The vertex shader
@@ -1245,6 +1245,11 @@ pub const Library = struct {
         sim.population.?.herd.kernel.stockPose(&copy, alpha, if (dead) 0 else self.seconds - prev.last, &o);
         prev.head = copy.head;
         prev.lie = copy.lie;
+        if (gore) |head| o[18] = @floatCast(head);
+        if (striking and goat) {
+            const period = @import("../game/dinosaurs/ecology.zig").StockWeapon.goat_period;
+            park.animals.Animals.stockRear(&o, 1 - (action.remaining + (1 - alpha) * tick) / period);
+        }
         prev.advance(if (dead) 0 else o[17], dead, self.seconds);
         o[17] = prev.stride.?;
         const sphere = bounds.Sphere{ .center = .{ o[3], o[7], o[11] }, .radius = 2 };
@@ -1437,3 +1442,23 @@ pub const Exhibit = struct {
         return cam;
     }
 };
+
+test "a rearing goat's strike phase packs beside its mud, as the livestock shaders read it" {
+    const t = std.testing;
+    var o: [park.animals.Animals.INSTANCE]f32 = @splat(0);
+    o[19] = 4 + 0.25; // mud 4/15, a quarter lying down
+    var calm = o;
+    park.animals.Animals.stockRear(&calm, 0);
+    try t.expectEqual(o, calm);
+    park.animals.Animals.stockRear(&o, 0.34);
+    // poseLivestock: coded = abs(w), mud = floor(coded), rear = fract(coded).
+    try t.expect(o[19] < 0);
+    const w = @abs(o[19]);
+    try t.expectEqual(@as(f32, 4), @floor(w + 0.001));
+    try t.expectApproxEqAbs(@as(f32, 0.34), w - @floor(w), 1e-5);
+    var late: [park.animals.Animals.INSTANCE]f32 = @splat(0);
+    late[19] = 15;
+    park.animals.Animals.stockRear(&late, 1);
+    try t.expectEqual(@as(f32, 15), @floor(@abs(late[19]) + 0.001));
+    try t.expect(@abs(late[19]) - 15 < 1);
+}

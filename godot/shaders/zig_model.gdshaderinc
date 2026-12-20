@@ -245,12 +245,16 @@ void poseLivestock(inout vec3 p, inout vec3 n, inout vec3 paint_rgb, vec2 rig,
 	float side = (number & 1u) == 0u ? 1.0 : -1.0;
 	float fall = frame.w;
 	float fold = smoothstep(0.0, 0.56, fall);
-	float lie = mix(fract(motion.w), 0.70, fold);
+	// motion.w: whole part the mud, fraction how far it is lying down, or
+	// when negative how far through a rearing strike (Animals.stockRear).
+	float coded = abs(motion.w);
+	float rear = motion.w < 0.0 ? fract(coded) : 0.0;
+	float lie = mix(motion.w < 0.0 ? 0.0 : fract(coded), 0.70, fold);
 	float stride = motion.y * (1.0 - fold);
 	float stepSize = smoothstep(0.0, 0.34, stride) * (1.0 - lie);
 	float run = smoothstep(0.46, 0.73, stride);
 	float a = motion.x * 6.283185307;
-	float mud = floor(motion.w + 0.001) / 15.0 * clamp(1.15 - p.y / (hip * 2.4), 0.25, 1.0);
+	float mud = floor(coded + 0.001) / 15.0 * clamp(1.15 - p.y / (hip * 2.4), 0.25, 1.0);
 	paint_rgb = mix(paint_rgb, vec3(0.28, 0.22, 0.15), mud * 0.72);
 
 	float seed = float(number % 199u) * 2.399963;
@@ -310,6 +314,24 @@ void poseLivestock(inout vec3 p, inout vec3 n, inout vec3 paint_rgb, vec2 rig,
 	if (t > 0.0)
 		n.y = mix((n.y * hip + n.z * (reach + 4.0 * (1.0 - 2.0 * t) * bend)) / (hip + bob - lift), n.y, hoof);
 	p.x += hip * (1.0 - t) * (0.063 * stepSize * sin(a + 1.5 * chest) + 0.025 * breath * clamp(position.x / hip * 3.0, -1.0, 1.0));
+
+	if (rear > 0.0) {
+		// Up on the hind legs with the front legs folded, then down with
+		// the front hooves struck ahead at contact (0.34 of the strike).
+		float up = smoothstep(0.0, 0.22, rear) * (1.0 - smoothstep(0.24, 0.36, rear));
+		float tuck = smoothstep(0.02, 0.2, rear) * (1.0 - smoothstep(0.22, 0.32, rear));
+		float strike = smoothstep(0.22, 0.34, rear) * (1.0 - smoothstep(0.46, 0.85, rear));
+		float fore = position.z > 0.0 ? 1.0 : 0.0;
+		p.z += fore * hip * (t * (0.36 * strike - 0.30 * tuck) + 4.0 * t * (1.0 - t) * 0.16 * tuck);
+		p.y += fore * hip * t * (0.42 * tuck + 0.06 * strike);
+		// Pitch about the hind hips. The hind hooves stay planted.
+		float angle = 0.85 * up * (1.0 - (1.0 - fore) * t);
+		float c = cos(angle), s = sin(angle);
+		mat2 pitch = mat2(vec2(c, -s), vec2(s, c));
+		vec2 pivot = vec2(hip, -0.29);
+		p.yz = pivot + pitch * (p.yz - pivot);
+		n.yz = pitch * n.yz;
+	}
 
 	if (fall > 0.0) {
 		p.y -= hip * (0.14 + 0.13 * upper) * settle * 4.0 * t * (1.0 - t);

@@ -797,3 +797,68 @@ test "sedated pterosaur rests its bill above both banks while the folded wrists 
     }
     try t.expect(low >= 0 and high < 0.8);
 }
+
+test "herbivores draw their strike: kick, gore and tail swing landing at contact" {
+    const ecology = @import("../../game/dinosaurs/ecology.zig");
+    const Plan = @import("../../game/dinosaurs/dinos.zig").Plan;
+    const cases = [_]struct { model: []const u8, kind: ecology.SpeciesId, action: dino.Action }{
+        .{ .model = "sauropod", .kind = .brachiosaurus, .action = .kick },
+        .{ .model = "hadrosaur", .kind = .edmontosaurus, .action = .kick },
+        .{ .model = "thescelosaur", .kind = .thescelosaurus, .action = .kick },
+        .{ .model = "ceratopsian", .kind = .triceratops, .action = .gore },
+        .{ .model = "stegosaur", .kind = .stegosaurus, .action = .tail_swing },
+        .{ .model = "ankylosaur", .kind = .ankylosaurus, .action = .tail_swing },
+    };
+    for (cases) |case| {
+        var arena = std.heap.ArenaAllocator.init(t.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const name = try std.fmt.allocPrint(a, "assets/models/{s}.glb", .{case.model});
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(t.io, name, a, .limited(16 * 1024 * 1024));
+        var model = try @import("../../core/assets/glb.zig").parse(a, bytes);
+        const rig = try Rig.init(a, &model, case.model);
+        var scratch: [2][data.max_bones]data.Mat4 = undefined;
+        const idle = scratch[0][0..model.bones.len];
+        const struck = scratch[1][0..model.bones.len];
+
+        var row = park.animals.defaultDino();
+        row.number = 7;
+        row.walk = 2;
+        var plan: Plan = .{};
+        plan.wild.kind = case.kind;
+        const input = dino.Input{ .position = .{ 32, 0, 32 }, .dino = &row, .plan = &plan };
+        var calm: dino.State = .{};
+        try t.expectEqual(dino.Action.idle, input.activity(&calm, 0));
+        rig.sample(&calm, input, idle);
+
+        // The same animal at contact, its target off to its +X side.
+        const period = ecology.Weapon.period(case.kind);
+        plan.wild.manual = .{ .action = .strike, .remaining = period * (1 - park.pose.impact), .dx = 1, .dz = 0.2 };
+        var state: dino.State = .{};
+        try t.expectEqual(case.action, input.activity(&state, 0));
+        rig.sample(&state, input, struck);
+        try t.expectEqual(case.action, state.strike);
+        try t.expectApproxEqAbs(park.pose.impact, state.strike_t, 0.07);
+        try t.expectEqual(@as(f64, 1), state.strike_side);
+        try checkBends(&rig, struck, input);
+        var moved: f32 = 0;
+        for (idle, struck) |x, y| for (x, y) |p, q| {
+            moved = @max(moved, @abs(p - q));
+        };
+        try t.expect(moved > 0.05);
+        // The kicking foot is the one on the target's side, ahead of the other.
+        if (case.action == .kick) {
+            const k: usize = if (rig.legs.len == 4) 3 else 1;
+            const kick = point(&rig, struck, input, rig.legs[k].foot);
+            const other = point(&rig, struck, input, rig.legs[k - 1].foot);
+            try t.expect(kick[2] - other[2] > 0.1 * rig.hip);
+        }
+
+        // Once the strike is over the pose fades back to the calm one.
+        plan.wild.manual = .{};
+        var later = input;
+        later.dt = 1.0 / 60.0;
+        for (0..30) |_| rig.sample(&state, later, struck);
+        try t.expectEqual(@as(f64, 0), state.strike_w);
+    }
+}

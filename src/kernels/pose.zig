@@ -339,3 +339,95 @@ pub fn animate(s: *State, i: Input) Pose {
         .awake = awake,
     };
 }
+
+/// Every animal's attack (Matt, 2026-12-20), drawn from the strike's own
+/// phase so contact lands where the simulation applies it.
+pub const Move = enum(u8) { kick, gore, tail };
+/// animal_control.impact: the fraction of a strike where it connects.
+pub const impact = 0.34;
+
+/// What the pose cannot carry: the striking foot's ankle offset (ahead,
+/// up) and the body's shift ahead, all in hip heights.
+pub const Reach = struct {
+    ahead: f64 = 0,
+    up: f64 = 0,
+    surge: f64 = 0,
+};
+
+/// Layer a strike over a finished pose. `t` runs 0 to 1 over the strike,
+/// `weight` fades an interrupted one out, `side` is +1 when the target is
+/// toward the model's +X. Every curve is zero at both ends of the strike.
+pub fn layer(p: *Pose, move: Move, t: f64, weight: f64, side: f64, hip: f64, biped: bool) Reach {
+    var r: Reach = .{};
+    var pitch: f64 = 0;
+    var yaw: f64 = 0;
+    var roll: f64 = 0;
+    var rise: f64 = 0;
+    switch (move) {
+        .kick => if (biped) {
+            // Cock the hind leg, snap it ahead at hip height, lean back.
+            const cock = smoothstep(0, 0.2, t) * (1 - smoothstep(0.2, 0.32, t));
+            const snap = smoothstep(0.2, impact, t) * (1 - smoothstep(0.46, 0.9, t));
+            pitch = -0.12 * snap + 0.04 * cock;
+            roll = -side * 0.05 * (cock + snap);
+            r.ahead = -0.18 * cock + 0.62 * snap;
+            r.up = 0.22 * cock + 0.34 * snap;
+            r.surge = -0.04 * snap;
+            for (&p.tail, 0..) |*bone, k| bone[0] += (0.09 - 0.02 * @as(f64, @floatFromInt(k))) * snap * weight;
+        } else {
+            // Rear the forequarters with the foot lifted high, then drive
+            // it ahead and down onto the target, the weight coming after.
+            const up = smoothstep(0, 0.24, t) * (1 - smoothstep(0.26, impact + 0.04, t));
+            const stamp = smoothstep(0.22, impact, t) * (1 - smoothstep(0.5, 0.92, t));
+            pitch = -0.16 * up + 0.05 * stamp;
+            rise = 0.06 * up;
+            roll = -side * 0.04 * (up + stamp);
+            r.ahead = 0.16 * up + 0.4 * stamp;
+            r.up = 0.46 * up + 0.03 * stamp;
+            r.surge = -0.07 * up + 0.05 * stamp;
+            p.neck1[0] -= 0.14 * up * weight;
+            p.head[0] += 0.08 * up * weight;
+        },
+        .gore => {
+            // Horns lowered and aimed, a lunge, then the head tossed up
+            // through contact.
+            const aim = smoothstep(0, 0.22, t) * (1 - smoothstep(0.26, 0.4, t));
+            const toss = smoothstep(0.24, impact + 0.02, t) * (1 - smoothstep(0.46, 0.9, t));
+            const lunge = smoothstep(0.18, impact, t) * (1 - smoothstep(0.44, 0.95, t));
+            pitch = 0.09 * aim - 0.07 * toss;
+            rise = -0.05 * aim + 0.02 * toss;
+            r.surge = -0.06 * aim + 0.16 * lunge;
+            p.neck1[0] += (0.32 * aim - 0.3 * toss) * weight;
+            p.neck2[0] += (0.18 * aim - 0.16 * toss) * weight;
+            p.head[0] += (0.26 * aim - 0.36 * toss) * weight;
+            p.head[2] += side * 0.16 * toss * weight;
+            p.jaw_open *= 1 - weight * @max(aim, toss);
+        },
+        .tail => {
+            // Cock the tail away, then whip it across toward the target,
+            // the tip last, the hips twisting into the swing.
+            const s = -side; // a tail turned by +yaw swings toward -X
+            const cock = smoothstep(0, 0.2, t) * (1 - smoothstep(0.2, impact, t));
+            const sweep = smoothstep(0.16, impact, t) * (1 - smoothstep(0.42, 0.95, t));
+            yaw = s * (0.13 * sweep - 0.06 * cock);
+            roll = side * 0.04 * sweep;
+            p.neck1[1] += side * 0.12 * (cock + sweep) * weight;
+            p.head[1] += side * 0.18 * (cock + sweep) * weight;
+            var at = yaw * weight;
+            for (&p.tail, 0..) |*bone, index| {
+                const k: f64 = @floatFromInt(index);
+                const whip = smoothstep(0.14 + 0.02 * k, impact - 0.06 + 0.02 * k, t) * (1 - smoothstep(0.42 + 0.02 * k, 0.95, t));
+                const turn = s * (0.3 + 0.08 * k) * (whip - 0.6 * cock) * weight;
+                bone[1] += turn;
+                at += turn * (4 - k) / 4;
+            }
+            p.tail_at += at;
+        },
+    }
+    p.body[0] += pitch * weight;
+    p.body_pitch += pitch * weight;
+    p.body[1] += yaw * weight;
+    p.body[2] += roll * weight;
+    p.body_y += rise * hip * weight;
+    return .{ .ahead = r.ahead * weight, .up = r.up * weight, .surge = r.surge * weight };
+}
