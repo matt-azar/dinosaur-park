@@ -3,23 +3,18 @@
   "goal": "Take over any dinosaur or livestock animal in park or reserve mode with the mission animal HUD and controls, one implementation shared with the rex and pig missions",
   "accept": "Take over and release a dinosaur and a pig in a park and a reserve; steer, eat, drink, bite; save and restore while playing; rex and pig missions unchanged",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/played-animal.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-2999sb",
-  "paths": [
-    "docs/handoffs/played-animal.md"
-  ],
   "risk": "simulation",
-  "next": "finish",
   "checkpoint": {
-    "revision": "67de1745d2e36ff0f41d8b8ac59dab3cf90bec33",
-    "checks": "zig build test all pass, tests/run_all.sh -q ENGINE PASS, played animal tests 3/3, Godot shots third/first person"
+    "revision": "7de6991a5a4f16faf4dcf0b0c1bdcde43ce8d781",
+    "checks": "zig build test all pass, tests/run_all.sh -q ENGINE PASS at 67de1745"
   },
   "review": {
     "by": "independent-reviewer (Claude subagent)",
-    "summary": "Reviewed 8cd83bf8+b04a6890 for mission parity, saves, park gates, determinism, routing. Found viewer exit on darted/sold played animal, sedation undone, unloadable save after paused sale; all fixed in this commit with a test.",
-    "revision": "67de1745d2e36ff0f41d8b8ac59dab3cf90bec33"
-  }
+    "summary": "Reviewed 8cd83bf8+b04a6890; findings (viewer exit on darted/sold played animal, sedation undone, unloadable save) fixed in 67de1745 with a test. 7de6991a adds only the handoff.",
+    "revision": "7de6991a5a4f16faf4dcf0b0c1bdcde43ce8d781"
+  },
+  "completed_by": "Claude@cloud-2999sb"
 }
