@@ -1,0 +1,15 @@
+{
+  "title": "Mating when playing as an animal",
+  "goal": "A fertile adult male the player is playing can mate with a fertile adult female of its kind nearby, through the existing breeding mechanic",
+  "accept": "Played fertile male near a ready fertile female gets a mate prompt and a clutch or litter follows; sterile, young, female or unready animals get none; tests pass",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-mating.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-v81v",
+  "paths": [
+    "docs/handoffs/animal-mating.md"
+  ],
+  "risk": "simulation"
+}
