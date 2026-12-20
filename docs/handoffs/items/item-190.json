@@ -1,0 +1,15 @@
+{
+  "title": "Quetzalcoatlus swoops, carries and drops prey",
+  "goal": "A played Quetzalcoatlus flying low swoops on attack to grab a goat, pig or guest, attack again drops it, falls do damage",
+  "accept": "zig build test passes with swoop, grab, drop and fall-damage tests; tests/run_all.sh -q passes",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/quetzalcoatlus-swoop.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-swoop",
+  "paths": [
+    "docs/handoffs/quetzalcoatlus-swoop.md"
+  ],
+  "risk": "simulation"
+}
