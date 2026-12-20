@@ -28,7 +28,12 @@ Godot then rebuilds 1 chunk of 1,315 (3-5 ms). Loading a 768 park: generation 2.
 - Segments are Godot-only, so the SDL viewer's and browser's single buffer and their culling ranges are untouched.
 - A segment's id hashes its kind, index and the key of everything it was built from, so the same id always means the same vertices; ids not seen for a build are dropped from the classification table.
 - The meadow keeps its whole-island vertex budget (`meadow.zig`, 1,000,000 vertices), so cover is about a quarter as dense a patch on Huge as on Large. Raising it costs memory and first-build time; left as it was.
+- The `PARK ... static_triangles=` count of a Godot build now covers only the loose triangles (scenery without a model, fences, open sea): tiles and meadow are no longer in the buffer it counts. Figures from before this change do not compare.
 - The minimap is one pixel a cell only on Huge (`textureSide`: two on Large); smaller maps keep the full repaint.
+
+## Route keys at 768 cells
+
+The Pell route-key bound (`src/kernels/route.zig`, `docs/perf/route-keys/Proof.md`) is derived from `CELLS_MOST` = 2^20 cells (1,024 a side), checked at compile time. Its bound is 2,098,175,000 against Q = 3,166,815,962 (Q is 1.51 times it), and bound x P = 9.4e18 against the u64 limit of 1.8e19 (1.96 times). A 768-cell map has 589,824 cells, inside the 20-bit cell field; its own worst case is 1,180,415,000 (Q is 2.68 times it). Nothing in the proof changes.
 
 ## Tests
 
@@ -43,3 +48,7 @@ Godot then rebuilds 1 chunk of 1,315 (3-5 ms). Loading a 768 park: generation 2.
 - `models.rebuild` re-places all 37,000 scenery rows each edit (11 ms on Huge). A diff by cell would make it local.
 - The first edit after a load is untrusted and compares every chunk.
 - Big parks with paths, guests and buildings were not measured at 768, nor anything on Matt's machines.
+
+## Review
+
+An independent read of db6a15f8 found no serious bugs. Fixed after it: `repaintMap` could keep a half-allocated pair of buffers after an allocation failure (now both lengths are checked), and the title's upload with no segments emptied the segment table so the first park build after it reclassified every run. Noted above: the `static_triangles` count.

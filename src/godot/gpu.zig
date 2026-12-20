@@ -815,8 +815,9 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32,
             i = end;
         }
     }
-    // Forget runs no longer in the scene.
-    if (frame.segments.count() > 2 * segs.len + 64) {
+    // Forget runs no longer in the scene. A build with no runs (the title's
+    // studio) keeps them for the park that follows.
+    if (segs.len > 0 and frame.segments.count() > 2 * segs.len + 64) {
         var stale: std.ArrayList(u64) = .empty;
         defer stale.deinit(alloc);
         var it = frame.segments.iterator();
@@ -1038,20 +1039,21 @@ pub const Renderer = struct {
         const chart = @import("../ui/hud/minimap.zig");
         const land = @import("../presentation/terrain.zig");
         const len = n * n * 4;
-        const box = if (self.painted.len == len) rect else null;
-        if (self.painted.len != len) {
+        const kept = self.painted.len == len and self.shore_painted.len == len;
+        const box = if (kept) rect else null;
+        errdefer {
+            alloc.free(self.painted);
+            alloc.free(self.shore_painted);
+            self.painted = &.{};
+            self.shore_painted = &.{};
+        }
+        if (!kept) {
             alloc.free(self.painted);
             alloc.free(self.shore_painted);
             self.painted = &.{};
             self.shore_painted = &.{};
             self.painted = try alloc.alloc(u8, len);
             self.shore_painted = try alloc.alloc(u8, len);
-        }
-        errdefer {
-            alloc.free(self.painted);
-            alloc.free(self.shore_painted);
-            self.painted = &.{};
-            self.shore_painted = &.{};
         }
         if (box) |c| {
             const x1 = @min(n, c.x1);
