@@ -73,6 +73,10 @@ var args := {}
 var cam: Camera3D
 var env: Environment
 var sun: DirectionalLight3D
+## The direction the sun's shadows are cast from, held between steps (see
+## _shadow_dir) so the shadow map is not redrawn at a new angle every frame.
+var sun_held := Vector3.ZERO
+var sun_cam_last := Transform3D()
 var spot_light: SpotLight3D
 var omni_lights: Array[OmniLight3D] = []
 var sky_dome: MeshInstance3D
@@ -859,6 +863,28 @@ static func _lin(col: Color) -> Vector3:
 	return Vector3(l.r, l.g, l.b)
 
 
+## Shadows flickered (Matt, 2026-12-20): the sun turns about 0.006 degrees
+## a frame at speed 1, and at every new angle the shadow map's texels fall
+## differently on the ground, so the stair-step pixels of every shadow edge
+## reshuffled each frame. The light now holds its direction and steps to the
+## true one only once it is SUN_STEP_DEG off (about every 1.3 s at speed 1),
+## or at once while the camera turns or moves fast, when the whole picture
+## changes anyway. The sky's sun disc and the far trees keep the true one.
+const SUN_STEP_DEG := 0.5
+const SUN_CAM_MOVE := 0.25 # meters a frame
+const SUN_CAM_TURN_DEG := 0.75 # degrees a frame
+
+
+func _shadow_dir(dir: Vector3) -> Vector3:
+	var view := cam.global_transform if cam != null else Transform3D()
+	var moving := view.origin.distance_to(sun_cam_last.origin) > SUN_CAM_MOVE \
+			or (-view.basis.z).angle_to(-sun_cam_last.basis.z) > deg_to_rad(SUN_CAM_TURN_DEG)
+	sun_cam_last = view
+	if sun_held == Vector3.ZERO or moving or sun_held.angle_to(dir) > deg_to_rad(SUN_STEP_DEG):
+		sun_held = dir
+	return sun_held
+
+
 ## 0.3.1's _update_sky (scripts/main.gd): sun energy and color through the
 ## day, ambient sky and ground tints, fog and the painted sky. The sun's
 ## direction is Zig's, so shadows fall where the Zig world puts them.
@@ -898,8 +924,9 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 	if dir.length() < 0.01:
 		dir = Vector3(-0.46, 0.82, 0.34)
 	dir = dir.normalized()
-	var up := Vector3.UP if absf(dir.y) < 0.98 else Vector3.FORWARD
-	sun.global_transform = Transform3D(Basis.looking_at(-dir, up), Vector3.ZERO)
+	var held := _shadow_dir(dir)
+	var up := Vector3.UP if absf(held.y) < 0.98 else Vector3.FORWARD
+	sun.global_transform = Transform3D(Basis.looking_at(-held, up), Vector3.ZERO)
 	var e := sin(t * PI)
 	var golden := 1.0 - smoothstep(0.0, 0.22, t) + smoothstep(0.78, 1.0, t)
 	var dim := 1.0 - 0.3 * cloud - 0.4 * storm
@@ -958,7 +985,7 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("cloud_shadow", cloud_k)
 	cloud_offset += Vector2(0.004, 0.0025) * delta * (1.0 + wind)
 	RenderingServer.global_shader_parameter_set("cloud_offset", cloud_offset)
-	sky_mat.set_shader_parameter("sun_dir", sun.global_basis.z)
+	sky_mat.set_shader_parameter("sun_dir", dir)
 	sky_mat.set_shader_parameter("sun_glow", sun_k)
 	var mix := cloud * 0.6 + storm * 0.4
 	# 0.3.1's dsky = deep * (1.0 - 0.12 * night_light) with default Moonlit (1).
