@@ -126,3 +126,4 @@ title.exercises	text:"Small island, $# to start"	text	engine-changes.md item-179
 title.exercises	text:"Small island, $# to start"#2	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
 title.missions	text:"Medium island   Best time: none yet"	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
 title.missions	text:"Medium island   Best time: none yet"#2	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
+title.new	text:"Large (# m)"	text	engine-changes.md item-179 island sizes renamed (Huge is 768 cells)
