@@ -31,6 +31,7 @@ const check = @import("check.zig");
 const storage = @import("storage.zig");
 const gd = storage.host;
 const List = @import("spatial.zig").List;
+const trace = @import("trace.zig");
 
 /// Rows a chunk. Fixed, so the chunks (and their lists) do not depend on the
 /// number of threads.
@@ -249,9 +250,16 @@ const Workers = struct {
     }
 
     fn worker(i: usize) void {
+        if (trace.enabled) {
+            var name: [32:0]u8 = @splat(0);
+            _ = std.fmt.bufPrint(&name, "Job worker {d}", .{i + 1}) catch {};
+            trace.threadName(&name);
+        }
         while (true) {
             wake[i].waitUncancelable(io);
             if (stopping) return;
+            const zone = trace.zone(@src(), "Job chunks");
+            defer zone.end();
             _ = chunks_helpers.fetchAdd(Slot.assigned(i + 1), .monotonic);
             finished.post(io);
         }
@@ -260,8 +268,12 @@ const Workers = struct {
     fn dispatch(helpers: usize) void {
         wakes +%= 1;
         for (wake[0..helpers]) |*sem| sem.post(io);
+        const zone = trace.zone(@src(), "Job chunks (caller)");
         chunks_caller +%= Slot.assigned(0);
+        zone.end();
+        const wait = trace.zone(@src(), "Job wait");
         for (0..helpers) |_| finished.waitUncancelable(io);
+        wait.end();
     }
 
     fn stop() void {

@@ -1,0 +1,5 @@
+# Tracy client
+
+`tracy/` is the client part of the [Tracy profiler](https://github.com/wolfpld/tracy) **0.14.1** (BSD 3-clause, `tracy/LICENSE`), copied unchanged from the `tracy/` folder of the crates.io package `tracy-client-sys` 0.30.0 (SHA-256 of the `.crate`: `eef8a023d2b19f44e430da334f7dfb5e5db219bb83e2b4f56a09c1cb12abe915`), minus `TracyClient.F90`. Only `zig build godot -Dtracy=true` compiles it, through `client.cpp`, which puts `platform.hpp` (the C allocator, see there) in front of `TracyClient.cpp`. `tracy_rpmalloc.cpp` is kept but not compiled. The default and browser builds never do.
+
+The profiler window must be the same version (0.14.1): Tracy refuses a connection from another protocol. To move to a newer Tracy, replace this folder from the matching `tracy-client-sys` release (its README lists the pairs), check the C declarations in `src/kernels/trace.zig` against `tracy/tracy/TracyC.h`, rerun `tools/tracy/probe.py` and update the version in [profiling](../../docs/profiling.md).

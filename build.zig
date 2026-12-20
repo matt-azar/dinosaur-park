@@ -88,7 +88,23 @@ pub fn build(b: *std.Build) void {
         },
     });
     host.addCSourceFile(.{ .file = b.path("src/ui/clay/layout.c") });
+    // -Dtracy=true links the Tracy profiler client (docs/profiling.md).
+    // Desktop Godot host only: the default build has no Tracy code.
+    const tracy = b.option(bool, "tracy", "Build the Godot host with Tracy profiler zones (docs/profiling.md)") orelse false;
+    if (tracy) {
+        host.root_source_file = b.path("src/godot_traced.zig");
+        host.link_libcpp = true;
+        host.addCSourceFile(.{
+            // TracyClient.cpp behind src/trace/platform.hpp: the C allocator,
+            // so Godot can dlopen the library.
+            .file = b.path("src/trace/client.cpp"),
+            .flags = &.{ "-DTRACY_ENABLE", "-DTRACY_ON_DEMAND", "-DTRACY_MANUAL_LIFETIME", "-DTRACY_DELAYED_INIT", "-fno-sanitize=undefined", "-std=c++17" },
+        });
+    }
     const extension = b.addLibrary(.{ .name = "dinopark_host", .linkage = .dynamic, .root_module = host });
+    // A Tracy function declared in src/kernels/trace.zig but missing from the
+    // vendored client fails here, not when Godot loads the library.
+    if (tracy) extension.linker_allow_shlib_undefined = false;
     const place = b.addInstallFileWithDir(extension.getEmittedBin(), .{ .custom = "../godot/bin" }, "libdinopark_host.linux.x86_64.so");
     b.step("godot", "Build the Godot host library into godot/bin").dependOn(&place.step);
 

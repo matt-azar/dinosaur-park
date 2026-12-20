@@ -46,6 +46,10 @@ const Decode = struct {
 
     fn run(self: *Decode) void {
         defer self.done.store(true, .release);
+        const trace = @import("park").trace;
+        trace.threadName("Speech decode");
+        const zone = trace.zone(@src(), "Speech decode");
+        defer zone.end();
         self.result = self.reply.read(self.decoder);
     }
 };

@@ -11,6 +11,7 @@ const std = @import("std");
 const gd = @import("godot/gdext.zig");
 const sdl = @import("sdl");
 const park = @import("park");
+const trace = park.trace;
 const Scene = @import("view.zig").Scene;
 const Session = @import("presentation/platform/session.zig").Session;
 const sim = @import("game/simulation/simulation.zig");
@@ -26,6 +27,7 @@ const web_audio = @import("web/audio.zig");
 const types = @import("core/assets/model_data.zig");
 
 /// Read by src/presentation/rendering/host.zig and src/web/sdl.zig.
+/// src/godot_traced.zig (the -Dtracy root) repeats each root declaration.
 pub const godot_host = true;
 /// Enabled by tools/godot-native.sh when linking libogg/libvorbis.
 pub const compact_audio = @hasDecl(sdl, "park_compact_audio");
@@ -160,6 +162,7 @@ const Config = struct {
 };
 
 fn boot(text: []const u8) !void {
+    trace.startup();
     const c = try Config.parse(text);
     if (c.root.len >= root_path.len) return error.NameTooLong;
     @memcpy(root_path[0..c.root.len], c.root);
@@ -289,6 +292,8 @@ fn saveOnExit() bool {
 
 fn step(seconds: f64) !void {
     if (quitting) return;
+    const frame_zone = trace.zone(@src(), "Zig frame");
+    defer frame_zone.end();
     if (!try scene.fitWindow(&sdl.window)) return;
     const dt: f32 = @floatCast(@min(0.1, @max(0, seconds)));
     const elapsed: u64 = @intFromFloat(@min(0.25, @max(0, seconds)) * 1e9);
@@ -302,13 +307,17 @@ fn step(seconds: f64) !void {
     }
     if (loading_pending) {
         loading_pending = false;
+        const zone = trace.zone(@src(), "Open park");
+        defer zone.end();
         try enterPending();
         return;
     }
 
     diag = .{};
     const t_input = clockNs();
+    const input_zone = trace.zone(@src(), "Input");
     const keep_going = try scene.events(&sdl.window, dt);
+    input_zone.end();
     diag.input_ns = clockNs() -| t_input;
     if (!keep_going or close_requested) {
         if (keep_going and close_requested) scene.returning = false;
@@ -338,6 +347,8 @@ fn step(seconds: f64) !void {
     }
 
     if (scene.ui.at_title) {
+        const zone = trace.zone(@src(), "Title screen");
+        defer zone.end();
         scene.audio.frame(scene.ui.settings.audio, null, scene.orbit);
         syncPolicyAndMeta();
         try scene.lobby.draw(&scene, dt);
@@ -346,9 +357,12 @@ fn step(seconds: f64) !void {
 
     const tick_before = scene.world.time.tick;
     const t_sim = clockNs();
+    const sim_zone = trace.zone(@src(), "Simulation");
     if (try scene.advance(dt, elapsed, .interactive, 0)) resetFps();
+    sim_zone.end();
     diag.sim_ns = clockNs() -| t_sim;
     diag.ticks = scene.world.time.tick -| tick_before;
+    trace.plot("Ticks a frame", @floatFromInt(diag.ticks));
     const now = std.Io.Clock.awake.now(io()).toNanoseconds();
     if (fps_sample_ns == 0) fps_sample_ns = now;
     if (now - fps_sample_ns >= 500_000_000) {
@@ -362,11 +376,17 @@ fn step(seconds: f64) !void {
     syncPolicyAndMeta();
     scene.console.rebuild_ns = 0;
     const t_draw = clockNs();
+    const draw_zone = trace.zone(@src(), "Scene draw");
     try scene.draw(true);
+    draw_zone.end();
     diag.draw_ns = clockNs() -| t_draw;
     diag.rebuild_ns = scene.console.rebuild_ns;
     scene.console.periodic(scene.world, clockNs());
 }
+
+/// Zones the Godot scripts opened and have not ended (traceBegin).
+var script_zones: [16]trace.Zone = undefined;
+var script_zone_count: usize = 0;
 
 fn clockNs() u64 {
     return @intCast(@max(0, std.Io.Clock.awake.now(io()).toNanoseconds()));
@@ -413,6 +433,7 @@ fn deinitModels(lib: *models.Library) void {
 }
 
 fn shutdownHost() void {
+    defer trace.shutdown();
     inputdiff.end();
     if (!booted) {
         Part.deinit();
@@ -1193,6 +1214,8 @@ const ParkHost = struct {
     pub fn audio(_: *ParkHost, frames_wanted: i64) gd.PackedVector2Array {
         if (!booted or frames_wanted <= 0) return vec2s(0);
         const n: usize = @min(@as(usize, @intCast(frames_wanted)), 4096);
+        const zone = trace.zone(@src(), "Audio mix");
+        defer zone.end();
         const addr = web_audio.render(n);
         if (addr == 0) return vec2s(0);
         const src: [*]const f32 = @ptrFromInt(addr);
@@ -1654,6 +1677,34 @@ const ParkHost = struct {
         if (w.population) |*p| f[9] = @floatFromInt(p.registry.count(.dinosaur));
         return out;
     }
+    /// 1 when this library was built with Tracy zones (-Dtracy=true).
+    pub fn traceEnabled(_: *ParkHost) i64 {
+        return @intFromBool(trace.enabled);
+    }
+    /// The start of a Godot frame (diagnostics.gd frame_start): one frame
+    /// runs from one _process to the next, Godot's drawing included.
+    pub fn traceFrame(_: *ParkHost) void {
+        trace.frame();
+    }
+    /// A zone opened by the Godot scripts, such as their part of a frame.
+    /// Ends in reverse order with `trace_end`, on the main thread.
+    pub fn traceBegin(_: *ParkHost, name: *const gd.PackedByteArray) void {
+        if (!trace.enabled) return;
+        if (script_zone_count == script_zones.len) return;
+        script_zones[script_zone_count] = trace.zoneNamed(name.items());
+        script_zone_count += 1;
+    }
+    pub fn traceEnd(_: *ParkHost) void {
+        if (!trace.enabled or script_zone_count == 0) return;
+        script_zone_count -= 1;
+        script_zones[script_zone_count].end();
+    }
+    pub fn tracePlot(_: *ParkHost, name: *const gd.PackedByteArray, value: f64) void {
+        trace.plotNamed(name.items(), value);
+    }
+    pub fn traceMessage(_: *ParkHost, text: *const gd.PackedByteArray) void {
+        trace.message(text.items());
+    }
     /// "<preset> <view>" for the console, such as "Medium foot".
     pub fn frameLabel(_: *ParkHost) gd.PackedByteArray {
         if (!booted) return bytesOf("");
@@ -1826,6 +1877,12 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "stats", stats);
         gd.registerMethod(ParkHost, n, "frame_report", frameReport);
         gd.registerMethod(ParkHost, n, "frame_label", frameLabel);
+        gd.registerMethod(ParkHost, n, "trace_enabled", traceEnabled);
+        gd.registerMethod(ParkHost, n, "trace_frame", traceFrame);
+        gd.registerMethod(ParkHost, n, "trace_begin", traceBegin);
+        gd.registerMethod(ParkHost, n, "trace_end", traceEnd);
+        gd.registerMethod(ParkHost, n, "trace_plot", tracePlot);
+        gd.registerMethod(ParkHost, n, "trace_message", traceMessage);
         gd.registerMethod(ParkHost, n, "inputdiff_begin", inputdiffBegin);
         gd.registerMethod(ParkHost, n, "inputdiff_prepare", inputdiffPrepare);
         gd.registerMethod(ParkHost, n, "inputdiff_finish", inputdiffFinish);

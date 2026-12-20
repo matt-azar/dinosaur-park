@@ -31,6 +31,10 @@ const Background = struct {
 
     fn run(self: *Background) void {
         defer self.done.store(true, .release);
+        const trace = @import("park").trace;
+        trace.threadName("Autosave writer");
+        const zone = trace.zone(@src(), "Autosave write");
+        defer zone.end();
         self.result = self.store.saveVisit(self.park, self.current, &self.known, .auto, self.summary, self.bytes);
     }
 };
@@ -40,6 +44,8 @@ var background: ?*Background = null;
 pub fn autosave(scene: anytype) !void {
     if (@import("builtin").single_threaded) return save(scene, .auto, null, "");
     if (scene.world.scenario.mission() or scene.world.scenario.status == .editing) return;
+    const zone = @import("park").trace.zone(@src(), "Autosave checkpoint");
+    defer zone.end();
     const store = try getStore(scene);
     const b = &scene.ui.browser;
     const bytes = try scene.world.checkpoint(store.alloc);
@@ -120,6 +126,8 @@ fn refresh(scene: anytype, backups: bool) !void {
 }
 
 pub fn save(scene: anytype, kind: slots.Kind, replace: ?slots.Info, name: []const u8) !void {
+    const zone = @import("park").trace.zone(@src(), "Save in frame");
+    defer zone.end();
     const store = try getStore(scene);
     const b = &scene.ui.browser;
     if (scene.world.scenario.mission() or scene.world.scenario.status == .editing) {

@@ -10,6 +10,10 @@ extends RefCounted
 ## once per cause every 10 s; the rest are counted in `[frames]`.
 ## The park's notices, refused commands and rebuilds come from the Zig side
 ## (src/presentation/dev_console.zig). PARK_CONSOLE=0 turns this off.
+##
+## In a host built with Tracy (`./play --tracy`, docs/profiling.md) it also
+## marks this script's part of the frame and Godot's drawing as zones and
+## graphs Godot's render CPU, GPU, draws and triangles, console or not.
 
 const REPORT_S := 10.0
 const FIRST_REPORT_S := 3.0
@@ -21,6 +25,8 @@ var host: Object
 var enabled := true
 var vp_rid: RID
 var gpu_timer := false
+## The host library was built with Tracy zones.
+var tracing := false
 
 # This frame, filled in as it runs.
 var _frame_start_us := 0
@@ -51,6 +57,11 @@ func _init(p_host: Object, viewport: Viewport) -> void:
 	enabled = OS.get_environment("PARK_CONSOLE") != "0"
 	vp_rid = viewport.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+	tracing = host.trace_enabled() == 1
+	if tracing:
+		RenderingServer.frame_pre_draw.connect(_trace_begin.bind("Godot render"))
+		RenderingServer.frame_post_draw.connect(_trace_end)
+		print("[tracy] Tracy zones on: open the Tracy 0.14.1 profiler and connect to this machine (docs/profiling.md)")
 	if enabled:
 		_header(viewport)
 
@@ -99,6 +110,10 @@ func _describe_label() -> String:
 
 ## First thing in host._process: closes the previous frame.
 func frame_start(viewport: Viewport) -> void:
+	if tracing:
+		host.trace_frame()
+		_trace_plots()
+		_trace_begin("Godot scripts")
 	if not enabled:
 		return
 	var now := Time.get_ticks_usec()
@@ -128,6 +143,8 @@ func zig_done() -> void:
 
 ## Last thing in host._process.
 func process_end() -> void:
+	if tracing:
+		_trace_end()
 	if not enabled:
 		return
 	_process_ms = (Time.get_ticks_usec() - _frame_start_us) / 1000.0
@@ -300,3 +317,20 @@ func _reset_interval() -> void:
 	_hitches = {}
 	_hitch_count = 0
 	_hitch_printed = {}
+
+
+func _trace_begin(name: String) -> void:
+	host.trace_begin(name.to_utf8_buffer())
+
+
+func _trace_end() -> void:
+	host.trace_end()
+
+
+## The previous frame's figures from Godot, graphed in the profiler.
+func _trace_plots() -> void:
+	host.trace_plot("Godot render CPU ms".to_utf8_buffer(), RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu())
+	host.trace_plot("GPU ms".to_utf8_buffer(), RenderingServer.viewport_get_measured_render_time_gpu(vp_rid))
+	host.trace_plot("Draw calls".to_utf8_buffer(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	host.trace_plot("Triangles".to_utf8_buffer(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	host.trace_plot("Video memory MB".to_utf8_buffer(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0)

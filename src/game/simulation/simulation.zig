@@ -2,6 +2,7 @@
 //! A capture owns its input bytes for the lifetime of the simulation.
 const std = @import("std");
 const park = @import("park");
+const trace = park.trace;
 const format = @import("../../saves/format.zig");
 const world = @import("../../world/world.zig");
 const clock = @import("../../integration/clock.zig");
@@ -256,14 +257,19 @@ pub const Simulation = struct {
     }
 
     fn stepWithDriver(self: *Simulation, drive_rate: u8) !void {
+        const tick_zone = trace.zone(@src(), "Sim tick");
+        defer tick_zone.end();
         try self.flush();
         if (self.scenario.locked()) return;
         if (self.time.tick == std.math.maxInt(i64)) return error.TickOverflow;
         if (self.catalog != null) try operations.synchronize(self);
         const tick = try self.time.step();
         park.world.get().tick = tick;
+        tick_zone.value(@intCast(@max(0, tick)));
         if (self.population) |*p| {
             if (self.catalog != null) {
+                const z = trace.zone(@src(), "Weather, owner, story");
+                defer z.end();
                 try @import("../../world/weather.zig").advance(self);
                 self.gates.advance();
                 try @import("../player/owner.zig").advance(self, drive_rate);
@@ -271,6 +277,7 @@ pub const Simulation = struct {
                 try operations.before(self);
             }
             // The game ticks visitors first, before any of the animal decisions.
+            const guests_zone = trace.zone(@src(), "Guests");
             try p.traffic(&self.visitors);
             if (self.catalog != null) {
                 const count = self.visits.count();
@@ -283,6 +290,8 @@ pub const Simulation = struct {
                 try @import("../visitors/visitors.zig").step(self, &events)
             else
                 walks.continueWalks(&self.visitors, events.steps.items());
+            guests_zone.end();
+            const animals_zone = trace.zone(@src(), "Animals");
             @import("../wildlife/wildlife.zig").prepare(self);
             const stats = try behavior.stepWithGuests(&p.herd, tick, clock.TICK, &p.registry);
             self.guest_routes += routes;
@@ -290,7 +299,10 @@ pub const Simulation = struct {
             if (self.catalog != null) try @import("../wildlife/wildlife.zig").advance(self);
             try @import("../player/played_animal.zig").step(self);
             try p.sync(&self.visitors);
+            animals_zone.end();
 
+            const rest_zone = trace.zone(@src(), "Buildings, research, books, advisers");
+            defer rest_zone.end();
             if (stats.deaths != 0 or tick % (15 * clock.HZ) == 0) @import("../buildings/construction.zig").refreshStock(self);
             if (self.research != null) try @import("../research/research.zig").returns(self);
             try @import("../buildings/construction.zig").tick(self);

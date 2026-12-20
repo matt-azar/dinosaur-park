@@ -713,6 +713,8 @@ pub const Scene = struct {
     }
 
     pub fn load(self: *Scene) !void {
+        const zone = park.trace.zone(@src(), "Park mesh rebuild");
+        defer zone.end();
         const load_start = sdl.SDL_GetTicksNS();
         self.storm = .{};
         self.flock_time = @as(f64, @floatFromInt(self.world.time.tick)) / 15;
@@ -1013,10 +1015,13 @@ pub const Scene = struct {
             const following = self.world.owner.active() or (self.orbit.follow != null and self.orbit.tracking) or self.ui.range.following or
                 (self.inspector != null and self.inspector.?.following and self.ui.guests.page != .list) or
                 (self.roster != null and self.roster.?.following);
+            const begin_zone = park.trace.zone(@src(), "Models begin");
             try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15, following);
+            begin_zone.end();
             if (actors and indoors == null)
                 try models.shoals.draw(self.world, &models.view, &models.batch);
         }
+        const actors_zone = park.trace.zone(@src(), "Actors and previews");
         if (actors) {
             if (indoors) |frame| try walking.interior(&self.mesh, self.models, self.world, frame) else try residents.addWithModels(&self.mesh, self.world, self.models);
             if (self.models) |models| self.audio.poses(models);
@@ -1059,14 +1064,27 @@ pub const Scene = struct {
                 }
             }
         }
+        actors_zone.end();
         self.ui.has_cursor = self.cursor != null;
         try @import("presentation/wild_splash.zig").drawDust(&self.mesh, &camera);
         if (!sim_time.paused or self.capture != null) try @import("presentation/rain.zig").around(&self.mesh, camera, self.orbit.target);
         const hud_start: u32 = @intCast(self.mesh.vertices.items.len);
         if (!self.overlay) self.ui.used = 0;
-        if (self.overlay) try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);
-        self.audio.frame(settings.audio, self.world, self.orbit);
-        try self.renderer.draw(self.mesh.vertices.items, camera, hud_start, settings);
+        if (self.overlay) {
+            const hud_zone = park.trace.zone(@src(), "HUD");
+            defer hud_zone.end();
+            try hud.render(&self.ui, &self.mesh, self.width, self.height, info, self.world, self.orbit, if (self.tools) |*t| t else null);
+        }
+        {
+            const audio_zone = park.trace.zone(@src(), "Audio");
+            defer audio_zone.end();
+            self.audio.frame(settings.audio, self.world, self.orbit);
+        }
+        {
+            const submit_zone = park.trace.zone(@src(), "Renderer submit");
+            defer submit_zone.end();
+            try self.renderer.draw(self.mesh.vertices.items, camera, hud_start, settings);
+        }
         const clock = &self.lobby.clock;
         if (clock.first_world != 0) {
             clock.frame(sdl.SDL_GetTicksNS(), "First park frames");

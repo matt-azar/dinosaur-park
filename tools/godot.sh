@@ -5,6 +5,7 @@
 # Examples:
 #   tools/godot.sh                         # Open the Title Screen
 #   tools/godot.sh --showcase              # Open the cached Showcase park directly
+#   tools/godot.sh --tracy --showcase      # With Tracy profiler zones (docs/profiling.md)
 #   tools/godot.sh --quality high --noon --showcase
 #   tools/godot.sh --quality ultra --morning --benchmark 8 --warmup 2
 #   tools/godot.sh --xvfb --shots DIR --views VIEWS.json
@@ -49,6 +50,7 @@ Options:
   --session-check DIR                   Run G2b session checkpoint check in DIR
   --flow-check                          Run interactive title/play/save/Continue/quit check
   --m3-check                            Run M3 checks (kind_report, far trees, lights, rooms)
+  --tracy                               Build the host with Tracy profiler zones (docs/profiling.md)
   --no-build                            Skip building ParkHost and park CLI
   --rebuild                             Rebuild CLI, showcase, models.dp, and import
   --verbose                             Enable periodic diagnostic output
@@ -82,6 +84,8 @@ height=720
 xvfb=0
 headless=0
 no_build=0
+tracy=false
+case "${DINOPARK_TRACY:-0}" in 0|false|"") ;; *) tracy=true ;; esac
 rebuild=0
 fixed_size=0
 mute=0
@@ -121,6 +125,7 @@ while [ $# -gt 0 ]; do
 		--xvfb) xvfb=1; shift ;;
 		--headless) headless=1; shift ;;
 		--no-build|--no_build) no_build=1; shift ;;
+		--tracy) tracy=true; shift ;;
 		--rebuild) rebuild=1; shift ;;
 		--showcase) use_showcase=1; shift ;;
 		--reserve) use_reserve=1; shift ;;
@@ -260,7 +265,7 @@ if [ $no_build -eq 0 ]; then
 	# slower. DINOPARK_OPTIMIZE=Debug or ReleaseSafe for a checked build.
 	optimize="${DINOPARK_OPTIMIZE:-ReleaseFast}"
 	echo "tools/godot.sh: building Godot host library ($optimize)..." >&2
-	(cd "$root" && zig build godot -Doptimize="$optimize")
+	(cd "$root" && zig build godot -Doptimize="$optimize" -Dtracy="$tracy")
 
 	need_cli=0
 	if [ $rebuild -eq 1 ] || [ ! -x "$W/bin/park" ]; then
