@@ -13,5 +13,10 @@
     "assets/standalone/camp/dino_nest.glb",
     "assets/standalone/camp/dino_egg.glb"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent subagent review",
+    "summary": "No blocking findings; non-egg incubation unchanged. Stale input, error mapping and messages fixed in a7bf0384, played tests 59/59",
+    "revision": "5792fc1b7046546f62f06c58fc82dd021aca3071"
+  }
 }
