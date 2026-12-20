@@ -1,0 +1,17 @@
+{
+  "title": "Play as an egg and better nest and egg models",
+  "goal": "The player can be an egg in a nest, rock it, hatch it and play the hatchling; nests and eggs use fal models",
+  "accept": "Take an egg in a park and a reserve, wobble on WASD/click, hatch when due, carry on as the hatchling; nest and egg models drawn",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/played-egg.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-egg",
+  "paths": [
+    "tools/environment/",
+    "assets/standalone/camp/dino_nest.glb",
+    "assets/standalone/camp/dino_egg.glb"
+  ],
+  "risk": "simulation"
+}
