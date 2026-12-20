@@ -1,6 +1,6 @@
 # Tracy profiler in the desktop build (item-181)
 
-Status: open
+Status: done
 
 Matt approved item 2 of the open-source engine review on 2026-12-20: the Tracy profiler (BSD-3) in the desktop Godot build only, off by default and free when off, so each hitch and slow frame can be traced to its zones. How to use it: [profiling](../profiling.md).
 
@@ -48,7 +48,7 @@ Independent review of ab2625c7 (subagent): nothing blocking. Fixed after it: loc
     zig build godot && nm -D godot/bin/libdinopark_host.linux.x86_64.so | grep -ci tracy   # 0
     tests/run_all.sh -q
 
-`tests/run_all.sh -q`: ENGINE PASS at ab2625c7's parent (cloud, 2026-12-20). After rebasing onto 23a11b30 (item-179, island sizes renamed) one check fails that this item does not touch: `test-uidiff` `title.new` text, 0.3.1 "Large (512 m)" vs "Medium (512 m)". Everything else passes.
+`tests/run_all.sh -q`: ENGINE PASS at ab2625c7's parent (cloud, 2026-12-20). After rebasing onto 23a11b30 (item-179, island sizes renamed) `test-uidiff` failed once on the New park picker's size text; fccaf2ef accepted it upstream. Everything else passed.
 
 ## Left
 
