@@ -157,6 +157,21 @@ test "sound: listeners, weather and nearby animal calls do not advance simulatio
     try t.expectEqual(1, host.ctx.?.advice_count);
     const staff = s.ops.actors.items[0].duty.person;
     try t.expect(host.reply(&s, staff, "worker_fresh").?.len > 0);
+    // Spoken lines decode on a worker: the frame only starts the job, and
+    // a later frame hands the finished clip to the mixer.
+    const talk = host.ctx.?;
+    const slot = @backingInt(mix.Speech.conversation);
+    var started: usize = 0;
+    for (talk.decoding) |entry| if (entry) |job| {
+        started += 1;
+        while (!job.done.load(.acquire)) std.atomic.spinLoopHint();
+    };
+    try t.expect(started > 0);
+    host.frame(.{}, &s, orbit);
+    for (talk.decoding) |entry| try t.expectEqual(null, entry);
+    try t.expect(talk.speech_buffers[slot].samples.len > 0);
+    try t.expect(talk.device.mixer.speaking(.conversation));
+    try t.expectEqual(0, host.missing());
     const index = &host.ctx.?.index.?;
     var met: usize = 0;
     for (s.ops.actors.items) |*a| {

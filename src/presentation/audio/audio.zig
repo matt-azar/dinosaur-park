@@ -21,6 +21,35 @@ const Text = []const u8;
 const Allocator = std.mem.Allocator;
 
 const Recent = struct { base: Text, day: u64 };
+
+/// What asked for a line, so a clip that fails to decode on the worker is
+/// handled as a failed play was: a remark retries soon, a talk ends.
+const Origin = enum { plain, remark, chat };
+
+/// One spoken line decoded on a worker thread. Decoding takes 10 to 60 ms
+/// a line, so the frame only starts the job and installs the finished
+/// clip in a later frame (`collect`). The index and decoder outlive every
+/// job: `destroy` joins them first.
+const Decode = struct {
+    thread: std.Thread = undefined,
+    done: std.atomic.Value(bool) = .init(false),
+    decoder: *const files.Decoder,
+    reply: speech.Reply,
+    slot: mix.Speech,
+    pos: ?mix.Vec,
+    speaker: ?Handle,
+    origin: Origin,
+    // A newer line for the same slot, leaving the park or a hush: the
+    // clip is freed instead of played.
+    stale: bool = false,
+    result: anyerror!files.Clip = error.Pending,
+
+    fn run(self: *Decode) void {
+        defer self.done.store(true, .release);
+        self.result = self.reply.read(self.decoder);
+    }
+};
+const threaded = !builtin.single_threaded;
 const Conversation = struct { generation: u32, number: u32, turn: u32 = 0 };
 const Context = struct {
     decoder: files.Decoder,
@@ -51,6 +80,7 @@ const Context = struct {
     reviewed: ?u64 = null,
     important: [2][7]u64 = @splat(@splat(0)),
     missing: usize = 0,
+    decoding: [6]?*Decode = @splat(null),
 
     fn create(a: Allocator, io: std.Io, root: Text, play_sound: bool) !*Context {
         const self = try a.create(Context);
@@ -67,6 +97,11 @@ const Context = struct {
     }
 
     fn destroy(self: *Context) void {
+        for (&self.decoding) |*entry| if (entry.*) |job| {
+            job.thread.join();
+            self.retire(job);
+            entry.* = null;
+        };
         if (self.active) self.device.close();
         const a = self.decoder.allocator;
         if (self.index) |*index| index.deinit();
@@ -140,25 +175,100 @@ const Context = struct {
     }
 
     fn playReply(self: *Context, slot: mix.Speech, reply: speech.Reply, pos: ?mix.Vec, speaker: ?Handle) bool {
+        return self.request(slot, reply, pos, speaker, .plain);
+    }
+
+    /// Start decoding a line on a worker. A build without threads, or a
+    /// worker that cannot start, decodes in the frame as before.
+    fn request(self: *Context, slot: mix.Speech, reply: speech.Reply, pos: ?mix.Vec, speaker: ?Handle, origin: Origin) bool {
         if (!self.active or self.settings.gain(.speech) == 0) return false;
-        // Decode before taking the lock. Exchanging a slot takes constant
-        // time and frees the retired sample only after the callback lets go.
+        // The newest line for a slot wins, as when each replaced the last
+        // at once.
+        self.drop(slot);
+        if (threaded) start: {
+            const free = for (&self.decoding) |*entry| {
+                if (entry.* == null) break entry;
+            } else break :start;
+            const a = self.decoder.allocator;
+            const job = a.create(Decode) catch break :start;
+            job.* = .{ .decoder = &self.decoder, .reply = reply, .slot = slot, .pos = pos, .speaker = speaker, .origin = origin };
+            job.thread = std.Thread.spawn(.{}, Decode.run, .{job}) catch {
+                a.destroy(job);
+                break :start;
+            };
+            free.* = job;
+            return true;
+        }
         const clip = reply.read(&self.decoder) catch {
             self.missing += 1;
             return false;
         };
+        return self.install(slot, clip, pos, speaker, reply.first.pitch);
+    }
+
+    /// Exchanging a slot takes constant time and frees the retired sample
+    /// only after the callback lets go.
+    fn install(self: *Context, slot: mix.Speech, clip: files.Clip, pos: ?mix.Vec, speaker: ?Handle, pitch: f32) bool {
         const i = @backingInt(slot);
         const old = self.speech_buffers[i];
         if (!self.device.lock()) {
             clip.free(self.decoder.allocator);
             return false;
         }
-        self.device.mixer.say(slot, clip, pos, reply.first.pitch);
+        self.device.mixer.say(slot, clip, pos, pitch);
         self.device.unlock();
         self.speech_buffers[i] = clip;
         self.speakers[i] = speaker;
         old.free(self.decoder.allocator);
         return true;
+    }
+
+    /// Play the lines whose workers have finished, in the order asked.
+    fn collect(self: *Context) void {
+        for (&self.decoding) |*entry| {
+            const job = entry.* orelse continue;
+            if (!job.done.load(.acquire)) continue;
+            job.thread.join();
+            entry.* = null;
+            if (job.stale) {
+                self.retire(job);
+                continue;
+            }
+            const clip = job.result catch {
+                self.missing += 1;
+                switch (job.origin) {
+                    .plain => {},
+                    .remark => self.next_remark = 3,
+                    .chat => self.endChat(),
+                }
+                self.retire(job);
+                continue;
+            };
+            job.result = error.Pending;
+            const played = self.install(job.slot, clip, job.pos, job.speaker, job.reply.first.pitch);
+            if (!played and job.origin == .chat) self.endChat();
+            self.retire(job);
+        }
+    }
+
+    fn retire(self: *Context, job: *Decode) void {
+        if (job.result) |clip| clip.free(self.decoder.allocator) else |_| {}
+        self.decoder.allocator.destroy(job);
+    }
+
+    /// A line still decoding counts as speaking, so nothing else starts
+    /// over it.
+    fn pending(self: *const Context, slot: mix.Speech) bool {
+        for (self.decoding) |entry| if (entry) |job| {
+            if (job.slot == slot and !job.stale) return true;
+        };
+        return false;
+    }
+
+    fn drop(self: *Context, slot: ?mix.Speech) void {
+        for (self.decoding) |entry| if (entry) |job| {
+            if (slot == null or job.slot == slot.?) job.stale = true;
+        };
     }
 
     fn speakerPosition(s: *Simulation, h: Handle) ?mix.Vec {
@@ -214,7 +324,7 @@ const Context = struct {
             }
         }
         const line = index.talk(s, h, 0, true) orelse return;
-        if (self.play(.remark, line, speakerPosition(s, h), h)) self.next_remark = self.observer.varying(25, 50);
+        if (self.request(.remark, .{ .first = line }, speakerPosition(s, h), h, .remark)) self.next_remark = self.observer.varying(25, 50);
     }
 
     /// Play a conversation's turns one after another, with a short pause
@@ -232,7 +342,7 @@ const Context = struct {
         const pos = speakerPosition(s, said.speaker.handle) orelse return self.endChat();
         const dx = pos[0] - where[0];
         const dz = pos[2] - where[2];
-        if (dx * dx + dz * dz > 14 * 14 or !self.play(.remark, said.phrase, pos, said.speaker.handle)) return self.endChat();
+        if (dx * dx + dz * dz > 14 * 14 or !self.request(.remark, .{ .first = said.phrase }, pos, said.speaker.handle, .chat)) return self.endChat();
         self.chat_at = self.observer.now + 0.5;
     }
 
@@ -251,6 +361,7 @@ const Context = struct {
         self.advice_count = 0;
         self.hello = @splat(false);
         self.speakers = @splat(null);
+        self.drop(null);
         self.queue = .{};
         self.observer.leavePark();
         if (!self.active or !self.device.lock()) return;
@@ -270,6 +381,7 @@ const Context = struct {
         const now = sdl.SDL_GetTicksNS();
         const dt: f32 = if (self.previous == 0) 0 else @min(1, @as(f32, @floatFromInt(now -| self.previous)) / std.time.ns_per_s);
         self.previous = now;
+        self.collect();
         const f = self.observer.observe(&self.queue, settings, sim, orbit, dt);
         if (sim) |s| self.headlines(s);
         if (sim == null or !settings.manager_voice or settings.mute) self.advice_count = 0;
@@ -281,10 +393,10 @@ const Context = struct {
             self.observer.animals[i].roar = self.observer.now + 0.15;
         };
         self.follow(sim);
-        const manager = mixer.speaking(.adviser);
-        const remarking = mixer.speaking(.remark);
-        const mixer_talking = mixer.speaking(.conversation);
-        const chatting = mixer.speaking(.conversation) or remarking;
+        const manager = mixer.speaking(.adviser) or self.pending(.adviser);
+        const remarking = mixer.speaking(.remark) or self.pending(.remark);
+        const mixer_talking = mixer.speaking(.conversation) or self.pending(.conversation);
+        const chatting = mixer_talking or remarking;
         self.device.unlock();
         self.queue = .{};
         if (manager) self.next_advice = self.observer.now + 1.2;
@@ -437,6 +549,7 @@ pub const Audio = struct {
 
     pub fn hush(self: Audio) void {
         const ctx = self.ctx orelse return;
+        ctx.drop(.conversation);
         if (!ctx.active or !ctx.device.lock()) return;
         ctx.device.mixer.voices[@backingInt(mix.Speech.conversation)] = .{};
         ctx.speakers[@backingInt(mix.Speech.conversation)] = null;
