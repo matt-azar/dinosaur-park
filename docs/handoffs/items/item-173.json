@@ -1,0 +1,18 @@
+{
+  "title": "Terrain tools keep the frame rate",
+  "goal": "Holding raise, lower, flatten or smooth no longer rebuilds the whole park each stamp: only changed ground chunks are rebuilt in Godot and the static scene rebuild is cheap",
+  "accept": "Sculpt bench (--sculpt_bench) shows a few rebuilt chunks a stamp and the Zig rebuild well under the 80 ms stamp period; godot host checks and quick suite pass",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/terrain-edits.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-terrain",
+  "paths": [
+    "src/godot/gpu.zig",
+    "godot/scripts/host.gd",
+    "tools/godot.sh",
+    "docs/handoffs/terrain-edits.md"
+  ],
+  "risk": "graphics"
+}
