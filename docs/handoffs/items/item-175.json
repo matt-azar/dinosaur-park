@@ -1,0 +1,15 @@
+{
+  "title": "Stop the occasional frame freezes",
+  "goal": "Natural map changes (wild trees, fences) and the daily autosave no longer stall a frame. Edits land in item-142's and item-173's files as small separate changes (rule 13): meadow.zig, godot/gpu.zig, view.zig, godot.zig, filing.zig, host.gd",
+  "accept": "A tree or fence change rebuilds only what changed; autosave writes on a worker; edit bench and quick tier pass",
+  "rank": 15,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/hitches.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-hitch",
+  "paths": [
+    "docs/handoffs/hitches.md"
+  ],
+  "risk": "saves"
+}
