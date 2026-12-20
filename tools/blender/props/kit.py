@@ -73,6 +73,14 @@ def blob(name, material, center, size, yaw=0.0, rough=0.12, subdiv=3, seed=None,
     return ob
 
 
+def settle(ob):
+    """Moves an object's placement into its vertices, so paint that reads
+    object-space coordinates (radial, axis) sees the prop's own frame."""
+    ob.data.transform(ob.matrix_world)
+    ob.matrix_world = Matrix.Identity(4)
+    return ob
+
+
 def rounded_box(name, material, center, size, radius=0.03, yaw=0.0, segments=2, sag=0.0):
     """A soft box (a pack body, a strap). sag pulls the top's middle down."""
     bm = bmesh.new()

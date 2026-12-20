@@ -386,6 +386,7 @@ pub const Library = struct {
     /// the same order, for the scan in `begin`.
     spheres: std.ArrayList(bounds.Spheres) = .empty,
     snag: ?*draw.Group = null,
+    dead_tree: ?*draw.Group = null,
     bridges: @import("terrain.zig").BridgeShadows = .{},
     beam: ?*draw.Group = null,
     foot_shadow: ?*draw.Group = null,
@@ -731,6 +732,12 @@ pub const Library = struct {
     }
 
     fn landmark(self: *Library, row: scenery.Row, live: bool) !bool {
+        if (row.kind == .pad and row.variant == landmarks.construction) {
+            // The Blender frame is modeled on a unit lot (tools/blender/props).
+            const frame = (try self.get("camp/construction_frame")) orelse return false;
+            try self.permanent(frame, .{ .world = bounds.world(.{ row.x, row.y, row.z }, row.yaw, .{ row.width, row.height, row.depth }) }, null);
+            return true;
+        }
         const key = places.key(&self.index, row) orelse return false;
         const asset = (try self.get(key)) orelse return false;
         const p = places.place(row, asset.extent);
@@ -878,12 +885,16 @@ pub const Library = struct {
                 const visible = seen >> lane & 1 != 0;
                 var instance = obj.instance;
                 const group = if (obj.foliage != null and instance.look[1] == 1) blk: {
-                    if (self.snag == null) self.snag = try @import("wild_cover.zig").snag(&self.batch);
                     const size = geo.sub(obj.asset.extent.max, obj.asset.extent.min);
                     for (size, 0..) |scale, axis| {
                         for (0..3) |k| instance.world[axis * 4 + k] *= scale;
                     }
                     instance.look = @splat(0);
+                    // The Blender snag (tools/blender/props) is in the same
+                    // unit space as the code one, which stays the fallback.
+                    if (self.dead_tree == null) self.dead_tree = if (try self.get("camp/dead_snag")) |dead| dead.group else null;
+                    if (self.dead_tree) |dead| break :blk dead;
+                    if (self.snag == null) self.snag = try @import("wild_cover.zig").snag(&self.batch);
                     break :blk self.snag.?;
                 } else obj.group(&self.view);
                 if (!visible) {
@@ -1067,9 +1078,14 @@ pub const Library = struct {
     }
 
     pub fn furnishing(self: *Library, key: Text, transform: Mat) !bool {
+        return self.tinted(key, transform, @splat(1));
+    }
+
+    /// A furnishing whose paint is multiplied by `tint` (litter colors).
+    pub fn tinted(self: *Library, key: Text, transform: Mat, tint: @FieldType(draw.Instance, "tint")) !bool {
         const asset = try self.get(key) orelse return false;
         const sphere = bounds.Sphere.transformed(asset.extent, transform);
-        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{ .world = transform }, sphere, false);
+        if (self.view.sees(sphere)) try self.batch.place(asset.group, .{ .world = transform, .tint = tint }, sphere, false);
         return true;
     }
 

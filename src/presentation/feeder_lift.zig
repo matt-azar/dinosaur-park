@@ -182,9 +182,58 @@ pub fn draw(mesh: *Mesh, all: []const Lift, models: anytype, seconds: f64) !void
         if (@TypeOf(models) != @TypeOf(null)) if (models) |lib| {
             if (!lib.view.sees(.{ .center = l.center, .radius = 4 })) continue;
         };
+        if (@TypeOf(models) != @TypeOf(null)) if (models) |lib| if (try modeled(lib, l, seconds)) continue;
         try hatch(mesh, l, seconds);
         if (l.rise > 0) try cage(mesh, l);
     }
+}
+
+/// The lift as Blender models (tools/blender/props), one per moving part:
+/// the fixed rim and rails, two sliding leaves, the beacon's lamp, the cage
+/// and its four folding walls. They are modeled for a 2 m cell and scaled
+/// to this one. False when the model pack lacks them, and the code shapes
+/// below draw instead.
+fn modeled(lib: anytype, l: *const Lift, seconds: f64) !bool {
+    const bounds = @import("rendering/bounds.zig");
+    const k = l.half / 0.95;
+    const p = Frame{ .mesh = undefined, .base = l.center, .yaw = l.yaw };
+    if (!try lib.furnishing("camp/lift_hatch", bounds.world(l.center, l.yaw, @splat(k)))) return false;
+    const s = l.half;
+    const out = l.hatch * (s + 0.02);
+    for ([_]f32{ -1, 1 }) |side| {
+        const turn: f32 = if (side < 0) std.math.pi else 0;
+        _ = try lib.furnishing("camp/lift_leaf", bounds.world(p.at(.{ side * (s * 0.5 + out), 0.05, 0 }), l.yaw + turn, @splat(k)));
+    }
+    const rim = 0.12;
+    const b = -(s + rim + 0.18);
+    const lit = l.hatch > 0 and @mod(seconds * 2.5, 1.0) < 0.5;
+    const glow: f32 = if (lit) 1.6 else 0.45;
+    _ = try lib.tinted("camp/lift_beacon", bounds.world(p.at(.{ b, 0.725 * k, b }), l.yaw, @splat(k)), .{ glow, glow, glow, 1 });
+    if (l.rise <= 0) return true;
+    const base = geo.add(l.center, .{ 0, -depth * (1 - l.rise), 0 });
+    const q = Frame{ .mesh = undefined, .base = base, .yaw = l.yaw };
+    const c = (l.half - 0.03) / 0.92;
+    _ = try lib.furnishing("camp/lift_cage", bounds.world(base, l.yaw, @splat(c)));
+    const angle = l.fold * std.math.pi * 0.5 * 0.97;
+    const sides = [_][2]f32{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } };
+    for (sides, 0..) |side, w| {
+        const tilt = if (l.walls[w]) angle else 0;
+        const outward: Vec = .{ side[0], 0, side[1] };
+        const along: Vec = .{ -side[1], 0, side[0] };
+        const lean = geo.add(geo.mul(.{ 0, 1, 0 }, @cos(tilt)), geo.mul(outward, @sin(tilt)));
+        const normal = geo.cross(along, lean);
+        const hinge = geo.add(geo.mul(outward, l.half - 0.03), .{ 0, 0.03, 0 });
+        const o = q.at(hinge);
+        const axes = [_]Vec{ along, lean, normal };
+        var m: @import("../core/assets/model_data.zig").Mat4 = undefined;
+        for (axes, 0..) |v, i| {
+            const r = geo.mul(geo.local(.{ 0, 0, 0 }, l.yaw, v), c);
+            m[i * 4 ..][0..4].* = .{ r[0], r[1], r[2], 0 };
+        }
+        m[12..16].* = .{ o[0], o[1], o[2], 1 };
+        _ = try lib.furnishing("camp/lift_wall", m);
+    }
+    return true;
 }
 
 fn hatch(mesh: *Mesh, l: *const Lift, seconds: f64) !void {

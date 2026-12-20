@@ -59,15 +59,35 @@ Batch 1 (0.5.0-dev, first push after the claim): six Blender models in `assets/s
 
 The embedded camp pack (`data/camp.dpz`) grew from 2.1 MB to 4.5 MB, mostly the PNGs.
 
+Batch 2 (second thread, Claude@cloud-standins2): thirteen more models in `assets/standalone/camp/`, same builder and fallback rule.
+
+| Model | Triangles | Texture | Replaces |
+|---|---|---|---|
+| `dead_snag` | 700 | 512 px | `wild_cover.snag` (code tubes). Bleached gray wood with grain, cracks, moss at the foot, root flare, splintered top. Same unit space, so `models.zig` scales it to each stripped tree's crown as before; cached in `Library.dead_tree` |
+| `construction_frame` | 1,400 | 512 px | `landmarks.Site.frame`. Slab with formwork, posts, beams, joists, braces, scaffold plank, ladder, lumber stack, tarp-covered pallet, striped barrier on A-frame legs. Modeled on a unit lot and scaled to the lot by `Library.landmark` |
+| `litter_wrapper`, `_napkin`, `_cup`, `_can`, `_bottle`, `_box` | 70 to 130 | 128 px | `litter.Piece.emit` near shapes. Painted near white and drawn with the piece's palette color as the instance tint (`Library.tinted`, new). Far pieces keep the three-triangle code profile |
+| `lift_hatch` | 420 | 512 px | the fixed part of `feeder_lift.hatch`: shaft, striped rim, black corners, rails, end stops, beacon post |
+| `lift_leaf` | 160 | 256 px | each sliding leaf (diamond tread plate, strips, hinges). The second leaf is the same model turned half round |
+| `lift_beacon` | 90 | 128 px | the beacon lamp: tint 1.6 while it blinks on, 0.45 off |
+| `lift_cage` | 690 | 512 px | deck, under-frame, posts, roof grille, ram (`feeder_lift.cage` without walls) |
+| `lift_wall` | 190 | 256 px | each of the four folding walls, hinged at its origin; `feeder_lift.modeled` builds each wall's turned and tilted matrix |
+
+The lift models are modeled for a 2 m cell and scaled by `half / 0.95`. `data/camp.dpz` grew from 4.5 MB to 7.1 MB.
+
+Batch 1 review fix: the campfire stones read their soot from the distance to the fire's center, but each stone's paint saw its own origin, so every stone baked nearly black. `kit.settle` now moves a part's placement into its vertices; the stones are gray with soot on the inner faces.
+
 ## Measured
 
 Godot frontend, llvmpipe in a cloud container, the Medium showcase with the models placed by a temporary hook (not committed): every model loads, is textured and lit, and casts shadows on High and Low. Pictures: project files `agent-shots/2026-12-20-standins/` (Blender previews `blender-*.png`, in-game `in-game-*.png`, `fruit-close.png`). Not seen on a real GPU, and not yet seen in an actual survival camp or on a forage tree in play.
+
+Batch 2, same setup with a temporary hook (not committed) placing props and a block of full litter: snag, frame, litter (High and Low), the campfire fix, and the Showcase feeder at 123, 1.1, 225 through a release (`"feeder": true`) with hatch, leaves, beacon, cage and folding walls. Pictures: project files `agent-shots/2026-12-20-standins-batch2/`. The snag was placed by the hook, not seen on a stripped tree in a reserve. Feeder cage paint reads close to black in shade.
 
 ## Choices made (unconfirmed by Matt)
 
 - A mango-like fruit with a stalk and one leaf, two skins (red-orange and yellow-green). The leaf is a thin solid so a one-sided material shows it from below.
 - The lit fire is a teepee of five sticks so the code flames rise through it.
 - One pack model for both the full snare and the dropped pack (the code used two colors).
+- Batch 2: the construction frame no longer has the pile tinted with the building's color (one model for every lot). Litter keeps the code palette as a tint, so a can's ends and a bottle's cap take the color too.
 - Normal maps on every prop (`normalTexture`, Blender tangent space). The renderer's `normal_amount` is 0.85 for any GLB with one.
 
 ## Workarounds
@@ -81,9 +101,11 @@ Godot frontend, llvmpipe in a cloud container, the Medium showcase with the mode
     zig build test
     tests/run_all.sh -q
 
+Batch 2 (before its push): `zig build test` exit 0, `tests/run_all.sh -q` ENGINE PASS, `zig build godot` and the pictures above.
+
 ## Left
 
-Batches 2 and 3 and the rest of the table. To add a prop: a builder in `tools/blender/props/shapes.py` (parts in game coordinates through `kit.blob`, `kit.tube`, `kit.rounded_box`, `kit.sheet`, paint through `kit.material`), an entry in `PROPS` with its triangle budget, then the steps above. Keep a Library argument out of functions that unit tests call (see Workarounds).
+Batch 3 (rifle sights into the rifle GLB, truck and helicopter cockpits with wheel and needles separate, tires), then the rest of the table by rank. A look at a stripped tree in a reserve with the new snag. To add a prop: a builder in `tools/blender/props/shapes.py` (parts in game coordinates through `kit.blob`, `kit.tube`, `kit.rounded_box`, `kit.sheet`, paint through `kit.material`), an entry in `PROPS` with its triangle budget, then the steps above. Keep a Library argument out of functions that unit tests call (see Workarounds).
 
 ## Overlap
 

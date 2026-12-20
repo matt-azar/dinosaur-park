@@ -6,6 +6,7 @@ const geo = @import("rendering/mesh.zig");
 const bounds = @import("rendering/bounds.zig");
 const Vec = geo.Vec;
 const Litter = @import("../game/visitors/visitor_records.zig").Litter;
+const Library = @import("models.zig").Library;
 
 const Kind = enum {
     wrapper,
@@ -114,9 +115,25 @@ const Piece = struct {
             },
         }
     }
+
+    /// The Blender piece (tools/blender/props), tinted with the piece's
+    /// color. False when the model pack lacks it.
+    fn model(self: Piece, lib: *Library) !bool {
+        const key = switch (self.kind) {
+            inline else => |k| "camp/litter_" ++ @tagName(k),
+        };
+        var tint: @FieldType(@import("rendering/model_gpu.zig").Instance, "tint") = @splat(1);
+        // The model is painted near white where the color goes.
+        for (0..3) |i| tint[i] = srgbToLinear(@as(f32, @floatFromInt(self.rgb >> @intCast(16 - 8 * i) & 0xff)) / 255);
+        return lib.tinted(key, bounds.world(self.pos, self.turn, @splat(self.size)), tint);
+    }
 };
 
-pub fn draw(mesh: *geo.Mesh, camera: @import("rendering/types.zig").Camera, items: []const Litter) !void {
+fn srgbToLinear(c: f32) f32 {
+    return if (c <= 0.04045) c / 12.92 else std.math.pow(f32, (c + 0.055) / 1.055, 2.4);
+}
+
+pub fn draw(mesh: *geo.Mesh, models: ?*Library, camera: @import("rendering/types.zig").Camera, items: []const Litter) !void {
     if (items.len == 0) return;
     const view = bounds.View.from(camera);
     const map = &park.world.get().map;
@@ -132,6 +149,7 @@ pub fn draw(mesh: *geo.Mesh, camera: @import("rendering/types.zig").Camera, item
         for (0..item.pieces()) |i| {
             var piece = Piece.place(base, x, z, i);
             piece.pos[1] = @floatCast(map.groundY(piece.pos[0], piece.pos[2]) + 0.015);
+            if (span > 0.006) if (models) |lib| if (try piece.model(lib)) continue;
             try piece.emit(mesh, span > 0.006);
         }
     }
