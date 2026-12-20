@@ -289,7 +289,8 @@ def fly_pose(j, q):
     # Halfway: each wing finger turns nearly half a circle as it opens.
     # Of the two ways round, take the one that swings the tip up, over the
     # raised arm, so it never sweeps the ground (DinoRig.fly).
-    middle = dict(local)
+    # Every other bone turns half its way (DinoRig.fly slerps through this key).
+    middle = {name: Rotation.from_rotvec(rot.as_rotvec() / 2) for name, rot in local.items()}
     for side in ("R", "L"):
         name = "wing1_" + side
         turn = local[name].as_rotvec()

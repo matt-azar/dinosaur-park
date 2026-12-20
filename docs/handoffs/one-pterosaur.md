@@ -15,11 +15,13 @@ item-178 claims `tools/environment/vulture.py`. This item only removed its old p
 - `src/presentation/animation/dino_rig.zig`: `Rig.glide` reads the `fly` clip. `Rig.fly(stroke, open)` unfolds the wings (arms first, fingers after, through the half key so the tips never sweep the ground) and beats them. `flightWorld` places the model so the flight point sits 2.8 m ahead of the hips (`Flight.lead`).
 - `src/presentation/wild_wings.zig`: `Flight.open` (0 folded, 1 spread) eases over 1.1 s on takeoff and over the last 3 m of a landing. The bill, feet and wing tips are kept off the ground on takeoff, landing and banks.
 - `src/presentation/models.zig`, `wild_pose.zig`, `wild_skin.zig`: AI and played flyers are drawn with the one rigged model, with their hide tint. The flight mesh is removed from `data/targets.py`, `data/targets.dpt`, `data/wildlife.dpz` and `assets/standalone/embedded.json`. The vulture is unchanged.
+- Review fixes (second commit): the `fly` clip's halfway key is now a true half turn for every bone (it held the full pose for all but the fingers). The hind legs trail early (`trail = smooth(0, 0.5, open)` in `Rig.fly`) so they never hang below the half-risen hips. A played animal's climb pitch and bank fade with `open`, and a landing ends level. The clearance tests now include the legs from half open.
 - `src/presentation/mission.zig`: the third-person camera frames a flying animal by twice its body length, since the spread wings are about twice as long as the body.
 - `data/rules.zig` rebuilt (`python3 -B data/export.py`): pterosaur hip 1.814 to 1.922 m.
 
 ## Measured
 
+- Independent review (subagent) of b486bd71: no crash or determinism issues; its three findings are fixed or listed under Left.
 - Footing: hands and hind feet meet the ground within about 1 cm (`dino_rig_test`). Sleeping bill 2.5 to 11 cm above a 0.45 grade.
 - Takeoff: wing tips clear the ground by at least 0.44 cm. Interrupted flights: 0 of 1,476 frames clip, minimum 6 cm (`wild_wings` tests, with the real model).
 - Pictures (Godot frontend, llvmpipe, High, 1280x720, Showcase): project files `agent-shots/2026-12-20-one-pterosaur/`.
@@ -39,5 +41,6 @@ item-178 claims `tools/environment/vulture.py`. This item only removed its old p
 
 ## Left
 
+- `tools/environment/model.py`, `generate.py` and `prompts.json` still name the old `quetzalcoatlus_flight` generation. That folder is claimed by item-178, so they were left. Remove them once it is free.
 - Not flown by hand on a GPU.
 - `assets/models/pterosaur.hits` is an old Godot file and was not rebuilt.

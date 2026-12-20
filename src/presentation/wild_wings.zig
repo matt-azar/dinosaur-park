@@ -166,8 +166,9 @@ fn flight(b: *const Batch, i: usize, base: Vec, yaw: f32, t: f64, lag: f64, scal
         const effort = std.math.clamp(a.top / 4, 0, 1);
         const beat = @sin(0.9 * t + 1.4 * wingTime(t) + @mod(d.number, 7) + 4.2 * t);
         bird.stroke += (f(beat * 2.2) - bird.stroke) * f(effort);
-        bird.pitch -= f(std.math.clamp(a.top * 0.035, -0.3, 0.25));
-        bird.roll += f(a.y);
+        // Folded on the ground it stands level, so climb and bank fade with the wings.
+        bird.pitch -= f(std.math.clamp(a.top * 0.035, -0.3, 0.25)) * bird.open;
+        bird.roll += f(a.y) * bird.open;
         return bird;
     }
     return takeoff(&park.world.get().map, base, yaw, a.span, t, d.number, scale);
@@ -191,7 +192,7 @@ fn falling(m: *const park.map.Map, base: Vec, yaw: f32, t: f64, seconds: f64, nu
     // pitch only as far as the height over the ground leaves room for.
     const room = (@max(base[1], surface) - surface + hip * scale * settle - 0.4 * scale) / (5 * scale);
     const steepest = std.math.asin(std.math.clamp(room, 0, 1));
-    pitch = std.math.clamp(free * pitch + (1 - free) * 0.1, -steepest, steepest);
+    pitch = std.math.clamp(free * pitch + (1 - free) * 0.1 * open, -steepest, steepest);
     const bank = if (limp) @sin(seconds * 1.6) * @as(f64, if (r >= 0) 0.93 else -0.93) else @sin(flap * 9) * 0.12;
     return bankClearance(m, .{
         .kind = .quetzalcoatlus,
@@ -325,21 +326,17 @@ test "a wing rotates at the shoulder, keeping its full reach and intended vertic
 const Flyer = struct {
     model: data.Model,
     rig: @import("animation/dino_rig.zig").Rig,
-    legs: [12]u16,
 
     fn load(a: std.mem.Allocator) !Flyer {
         const bytes = try std.Io.Dir.cwd().readFileAlloc(std.testing.io, "assets/models/pterosaur.glb", a, .limited(16 * 1024 * 1024));
         var model = try @import("../core/assets/glb.zig").parse(a, bytes);
         const rig = try @import("animation/dino_rig.zig").Rig.init(a, &model, "pterosaur");
-        var legs: [12]u16 = undefined;
-        for (rig.legs, 0..) |leg, k| legs[3 * k ..][0..3].* = .{ leg.thigh, leg.shin, leg.foot };
-        return .{ .model = model, .rig = rig, .legs = legs };
+        return .{ .model = model, .rig = rig };
     }
 
-    /// The lowest point of the drawn bird over the ground. While the wings
-    /// fold on the ground (`open` < 1) the feet stand on it and are left
-    /// out. Below half open it stands as the walking animal does (feet
-    /// level, folded wings at the ground) and is not measured.
+    /// The lowest point of the drawn bird over the ground, legs included.
+    /// Below half open it stands as the walking animal does (feet level,
+    /// folded wings at the ground) and is not measured.
     fn lowest(self: *const Flyer, m: *const park.map.Map, bird: Flight) f64 {
         if (bird.open < 0.5) return 100;
         var palette: [data.max_bones]Mat = undefined;
@@ -349,12 +346,9 @@ const Flyer = struct {
         var result: f64 = 100;
         for (self.model.vertices) |v| {
             var point: Vec = @splat(0);
-            var leg: f32 = 0;
             for (v.joints, v.weights) |j, w| {
                 point = geo.add(point, geo.mul(bounds.point(skin[j], v.position), w));
-                if (std.mem.indexOfScalar(u16, &self.legs, j) != null) leg += w;
             }
-            if (bird.open < 1 and leg > 0.5) continue;
             const at = bounds.point(world, point);
             result = @min(result, at[1] - m.roadY(at[0], at[2]));
         }

@@ -295,12 +295,16 @@ pub const Rig = struct {
         fingers: [2]u16,
         tips: [2]u16,
         arms: [4]u16, // forearms and hands
+        legs: [6]u16, // hind thighs, shins and feet
 
         fn isFinger(g: Glide, i: usize) bool {
             return std.mem.indexOfScalar(u16, &(g.fingers ++ g.tips), @intCast(i)) != null;
         }
         fn isArm(g: Glide, i: usize) bool {
             return std.mem.indexOfScalar(u16, &(g.shoulders ++ g.arms), @intCast(i)) != null;
+        }
+        fn isLeg(g: Glide, i: usize) bool {
+            return std.mem.indexOfScalar(u16, &g.legs, @intCast(i)) != null;
         }
     };
 
@@ -481,6 +485,7 @@ pub const Rig = struct {
                 .fingers = .{ try boneId(bones, "wing1_R"), try boneId(bones, "wing1_L") },
                 .tips = .{ try boneId(bones, "wing2_R"), try boneId(bones, "wing2_L") },
                 .arms = .{ try boneId(bones, "shin_front_R"), try boneId(bones, "shin_front_L"), try boneId(bones, "foot_front_R"), try boneId(bones, "foot_front_L") },
+                .legs = .{ try boneId(bones, "thigh_hind_R"), try boneId(bones, "thigh_hind_L"), try boneId(bones, "shin_hind_R"), try boneId(bones, "shin_hind_L"), try boneId(bones, "foot_hind_R"), try boneId(bones, "foot_hind_L") },
             };
         };
         return rig;
@@ -498,9 +503,12 @@ pub const Rig = struct {
         // long wing tips never sweep through the ground.
         const lift = smooth(0, 0.6, open);
         const swing = smooth(0.35, 1, open);
+        // The hind legs trail back early, as the body leaves the ground,
+        // so they never hang below the half-risen hips.
+        const trail = smooth(0, 0.5, open);
         for (self.bones, self.local, glide.rotations, glide.middle, 0..) |bone, rest, turn, half, i| {
             var local = rest;
-            const share: f64 = if (glide.isFinger(i)) swing else if (glide.isArm(i)) lift else open;
+            const share: f64 = if (glide.isFinger(i)) swing else if (glide.isArm(i)) lift else if (glide.isLeg(i)) trail else open;
             // Through the halfway key, so a finger turning half a circle
             // goes the way the rig builder chose.
             const way = if (share < 0.5) math.slerp(math.identity, half, 2 * share) else math.slerp(half, turn, 2 * share - 1);
