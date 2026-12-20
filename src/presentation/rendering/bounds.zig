@@ -38,6 +38,33 @@ pub const Sphere = struct {
     }
 };
 
+/// Eight spheres side by side: `x[k]`, `y[k]`, `z[k]` and `r[k]` are sphere
+/// `k`. A scan of many rows (the fixed scenery, each frame) tests eight in
+/// a step and reads four columns instead of every row.
+pub const lanes = 8;
+pub const Lane = @Vector(lanes, f32);
+pub const Spheres = struct {
+    x: [lanes]f32 = @splat(0),
+    y: [lanes]f32 = @splat(0),
+    z: [lanes]f32 = @splat(0),
+    r: [lanes]f32 = @splat(0),
+
+    pub fn set(self: *Spheres, k: usize, s: Sphere) void {
+        self.x[k] = s.center[0];
+        self.y[k] = s.center[1];
+        self.z[k] = s.center[2];
+        self.r[k] = s.radius;
+    }
+
+    pub fn get(self: Spheres, k: usize) Sphere {
+        return .{ .center = .{ self.x[k], self.y[k], self.z[k] }, .radius = self.r[k] };
+    }
+};
+
+pub fn each(v: f32) Lane {
+    return @splat(v);
+}
+
 pub const View = struct {
     planes: [6]data.Vec4,
     eye: Vec,
@@ -117,6 +144,34 @@ pub const View = struct {
         }
         return true;
     }
+
+    /// `sees` for eight spheres, bit `k` for sphere `k`. Each lane does the
+    /// same operations in the same order as `sees`, so it gives the same
+    /// answer for every sphere.
+    pub fn sees8(self: *const View, s: Spheres) u8 {
+        const x: Lane = s.x;
+        const y: Lane = s.y;
+        const z: Lane = s.z;
+        const r: Lane = s.r;
+        const dx = x - each(self.eye[0]);
+        const dy = y - each(self.eye[1]);
+        const dz = z - each(self.eye[2]);
+        const reach = each(self.fog_end) + r;
+        var out: u8 = @bitCast(dx * dx + dy * dy + dz * dz > reach * reach);
+        for (self.planes) |p| {
+            out |= @bitCast(each(p[0]) * x + each(p[1]) * y + each(p[2]) * z + each(p[3]) < -r);
+        }
+        return ~out;
+    }
+
+    /// `coverage` for eight spheres.
+    pub fn coverage8(self: *const View, s: Spheres) [lanes]f32 {
+        const dx = @as(Lane, s.x) - each(self.eye[0]);
+        const dy = @as(Lane, s.y) - each(self.eye[1]);
+        const dz = @as(Lane, s.z) - each(self.eye[2]);
+        const depth = dx * each(self.forward[0]) + dy * each(self.forward[1]) + dz * each(self.forward[2]);
+        return @as(Lane, s.r) * each(self.focal) / @max(each(0.01), depth);
+    }
 };
 
 test "positive yaw turns +Z toward +X and preserves the local pivot" {
@@ -136,6 +191,34 @@ test "the frustum preserves spheres crossing its edges and excludes objects behi
     try std.testing.expect(!v.sees(.{ .center = .{ 10, 0, 0 }, .radius = 0.1 }));
     try std.testing.expect(v.sees(.{ .center = .{ 10, 0, 0 }, .radius = 2 }));
     try std.testing.expect(!v.sees(.{ .center = .{ 0, 0, -350 }, .radius = 1 }));
+}
+
+test "eight spheres at a time are seen and measured exactly as one at a time" {
+    var prng = std.Random.DefaultPrng.init(41);
+    const r = prng.random();
+    for ([_]f32{ 6, 40, 300 }, [_]f32{ 0.2, 0.9, -0.4 }) |distance, pitch| {
+        const orbit = @import("camera.zig").Orbit{ .target = .{ 90, 4, 120 }, .extent = 600, .distance = distance, .yaw = pitch * 3, .pitch = pitch };
+        const v = View.from(orbit.camera(1.6));
+        var seen: usize = 0;
+        for (0..4000) |_| {
+            var block: Spheres = .{};
+            for (0..lanes) |k| {
+                // Around the target at every range, some past the fog.
+                const reach = distance * 4 * r.float(f32) + 900 * r.float(f32) * r.float(f32) * r.float(f32);
+                block.set(k, .{ .center = .{ 90 + reach * (r.float(f32) * 2 - 1), 30 * r.float(f32) - 5, 120 + reach * (r.float(f32) * 2 - 1) }, .radius = 9 * r.float(f32) });
+            }
+            const mask = v.sees8(block);
+            const cover = v.coverage8(block);
+            for (0..lanes) |k| {
+                const one = v.sees(block.get(k));
+                seen += @intFromBool(one);
+                try std.testing.expectEqual(one, mask >> @intCast(k) & 1 != 0);
+                try std.testing.expectEqual(@as(u32, @bitCast(v.coverage(block.get(k)))), @as(u32, @bitCast(cover[k])));
+            }
+        }
+        // The draw covers both answers well.
+        try std.testing.expect(seen > 2000 and seen < 30000);
+    }
 }
 
 /// A close orbit can put the camera inside a tree. Fade only crowns and

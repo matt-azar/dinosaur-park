@@ -354,6 +354,9 @@ pub const Library = struct {
     cache: std.StringHashMapUnmanaged(?*Asset) = .empty,
     textures: std.StringHashMapUnmanaged(*draw.Texture) = .empty,
     fixed: std.ArrayList(Fixed) = .empty,
+    /// The bounding sphere of every `fixed` row again, eight to a block in
+    /// the same order, for the scan in `begin`.
+    spheres: std.ArrayList(bounds.Spheres) = .empty,
     snag: ?*draw.Group = null,
     bridges: @import("terrain.zig").BridgeShadows = .{},
     beam: ?*draw.Group = null,
@@ -417,6 +420,7 @@ pub const Library = struct {
         self.axles.deinit(a);
         self.bridges.shapes.deinit(a);
         self.fixed.deinit(a);
+        self.spheres.deinit(a);
         self.sliding.deinit(a);
         self.cache.deinit(a);
         self.textures.deinit(a);
@@ -635,10 +639,15 @@ pub const Library = struct {
     }
 
     fn permanent(self: *Library, asset: *Asset, instance: draw.Instance, foliage: ?bounds.Foliage) !void {
-        try self.fixed.append(self.a, .{
+        const sphere = bounds.Sphere.transformed(asset.extent, instance.world);
+        const lane = self.fixed.items.len % bounds.lanes;
+        try self.fixed.ensureUnusedCapacity(self.a, 1);
+        if (lane == 0) try self.spheres.append(self.a, .{});
+        self.spheres.items[self.spheres.items.len - 1].set(lane, sphere);
+        self.fixed.appendAssumeCapacity(.{
             .asset = asset,
             .instance = instance,
-            .sphere = bounds.Sphere.transformed(asset.extent, instance.world),
+            .sphere = sphere,
             .far_error_m = if (asset.far_error_m > 0) asset.far_error_m * distant_scenery.stretch(instance.world) else 0,
             .foliage = foliage,
         });
@@ -707,6 +716,7 @@ pub const Library = struct {
     pub fn resetPark(self: *Library) void {
         self.bridges.ready = false;
         self.fixed.clearRetainingCapacity();
+        self.spheres.clearRetainingCapacity();
         self.sliding.clearRetainingCapacity();
         self.cabins.clearRetainingCapacity();
         self.scenery_models = 0;
@@ -748,6 +758,7 @@ pub const Library = struct {
         }
         self.bridges.ready = false;
         self.fixed.clearRetainingCapacity();
+        self.spheres.clearRetainingCapacity();
         self.sliding.clearRetainingCapacity();
         self.scenery_models = 0;
         for (sim.scenery.rows) |row| {
@@ -792,41 +803,48 @@ pub const Library = struct {
         self.batch.reset(@floatCast(seconds));
         if (focus[1] < -60) return;
         if (cam.fog_start < cam.fog_end) try self.castBridges(); // Exclude the title stage.
-        for (self.fixed.items) |*obj| {
-            const visible = self.view.sees(obj.sphere);
-            if (!visible) {
-                // A crown just behind the camera can still shade the path
-                // ahead. Bound the reach toward the ground by the sun angle.
-                if (!self.batch.light.covers(obj.sphere)) continue;
-                const r = obj.sphere.radius;
-                const half = @min(48, (r + 2) / @max(0.12, direction[1]));
-                const center = geo.sub(obj.sphere.center, geo.mul(direction, half));
-                if (!self.view.sees(.{ .center = center, .radius = r + half })) continue;
-            } else if (quality < 1 and self.view.coverage(obj.sphere) < 0.002) continue;
-            var instance = obj.instance;
-            const group = if (obj.foliage != null and instance.look[1] == 1) blk: {
-                if (self.snag == null) self.snag = try @import("wild_cover.zig").snag(&self.batch);
-                const size = geo.sub(obj.asset.extent.max, obj.asset.extent.min);
-                for (size, 0..) |scale, axis| {
-                    for (0..3) |k| instance.world[axis * 4 + k] *= scale;
+        // Eight rows' spheres a step (`sees8` and the rest answer as the
+        // one-sphere tests do), then only the rows that are drawn or cast.
+        for (self.spheres.items, 0..) |block, at| {
+            const first = at * bounds.lanes;
+            const rows = self.fixed.items[first..@min(first + bounds.lanes, self.fixed.items.len)];
+            const seen = self.view.sees8(block);
+            // A crown just behind the camera can still shade the path
+            // ahead. Bound the reach toward the ground by the sun angle.
+            var cast = ~seen & self.batch.light.covers8(block);
+            if (cast != 0) cast &= self.view.sees8(@import("sun.zig").shade8(direction, block));
+            var drawn = seen;
+            if (quality < 1) drawn &= ~@as(u8, @bitCast(@as(bounds.Lane, self.view.coverage8(block)) < bounds.each(0.002)));
+            var left = (drawn | cast) & @as(u8, 0xff) >> @intCast(bounds.lanes - rows.len);
+            while (left != 0) : (left &= left - 1) {
+                const lane: u3 = @intCast(@ctz(left));
+                const obj = &rows[lane];
+                const visible = seen >> lane & 1 != 0;
+                var instance = obj.instance;
+                const group = if (obj.foliage != null and instance.look[1] == 1) blk: {
+                    if (self.snag == null) self.snag = try @import("wild_cover.zig").snag(&self.batch);
+                    const size = geo.sub(obj.asset.extent.max, obj.asset.extent.min);
+                    for (size, 0..) |scale, axis| {
+                        for (0..3) |k| instance.world[axis * 4 + k] *= scale;
+                    }
+                    instance.look = @splat(0);
+                    break :blk self.snag.?;
+                } else obj.group(&self.view);
+                if (!visible) {
+                    try group.offscreen.append(self.a, instance);
+                    continue;
                 }
-                instance.look = @splat(0);
-                break :blk self.snag.?;
-            } else obj.group(&self.view);
-            if (!visible) {
-                try group.offscreen.append(self.a, instance);
-                continue;
+                if (obj.foliage) |fo| {
+                    instance.look[3] = fo.fadeTo(cam.eye, focus, distance, tracking);
+                    const radius = std.math.clamp(fo.height * 0.105, 0.28, 1.2);
+                    try self.groundContact(fo.base, radius, 0.48 * (1 - instance.look[3]));
+                }
+                const error_m = obj.asset.scenery_error_m;
+                if (error_m > 0) obj.distant = distant_scenery.distant(&self.view, obj.sphere, error_m, obj.distant);
+                const coarse = if (group == obj.asset.cluster) obj.flat else error_m > 0 and obj.distant;
+                if (obj.far_error_m > 0) obj.smallest = distant_scenery.smallest(&self.view, obj.sphere, obj.far_error_m, obj.smallest);
+                try self.batch.placeLevel(group, instance, obj.sphere, if (obj.smallest) 2 else @intFromBool(coarse));
             }
-            if (obj.foliage) |fo| {
-                instance.look[3] = fo.fadeTo(cam.eye, focus, distance, tracking);
-                const radius = std.math.clamp(fo.height * 0.105, 0.28, 1.2);
-                try self.groundContact(fo.base, radius, 0.48 * (1 - instance.look[3]));
-            }
-            const error_m = obj.asset.scenery_error_m;
-            if (error_m > 0) obj.distant = distant_scenery.distant(&self.view, obj.sphere, error_m, obj.distant);
-            const coarse = if (group == obj.asset.cluster) obj.flat else error_m > 0 and obj.distant;
-            if (obj.far_error_m > 0) obj.smallest = distant_scenery.smallest(&self.view, obj.sphere, obj.far_error_m, obj.smallest);
-            try self.batch.placeLevel(group, instance, obj.sphere, if (obj.smallest) 2 else @intFromBool(coarse));
         }
         self.actor_start = self.batch.triangles;
     }

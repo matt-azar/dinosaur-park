@@ -4,6 +4,10 @@ const std = @import("std");
 const geo = @import("rendering/mesh.zig");
 const data = @import("../core/assets/model_data.zig");
 const Vec = data.Vec;
+const bounds = @import("rendering/bounds.zig");
+const Spheres = bounds.Spheres;
+const Lane = bounds.Lane;
+const each = bounds.each;
 /// Medium's map. 1536² is 44% fewer texels than 2048² for 0.0 to 0.3% of
 /// pixels changed (Matt, 2026-12-19, performance audit choice 1).
 const resolution = 1536;
@@ -67,6 +71,20 @@ pub fn weather(camera: *@import("rendering/types.zig").Camera, state: @import(".
     }
 }
 
+/// What a caster's shadow can cross on its way to the ground, as a sphere
+/// for each of eight casters. A crown just behind the camera can still
+/// shade the path ahead. The sun's angle bounds the reach.
+pub fn shade8(direction: Vec, s: Spheres) Spheres {
+    const r: Lane = s.r;
+    const half = @min(each(48), (r + each(2)) / each(@max(0.12, direction[1])));
+    return .{
+        .x = @as(Lane, s.x) - each(direction[0]) * half,
+        .y = @as(Lane, s.y) - each(direction[1]) * half,
+        .z = @as(Lane, s.z) - each(direction[2]) * half,
+        .r = r + half,
+    };
+}
+
 pub const Light = extern struct {
     projection: data.Mat4,
     eye: Vec,
@@ -84,6 +102,22 @@ pub const Light = extern struct {
         const z = sphere.radius * self.inv_span;
         const xy = sphere.radius * self.inv_radius;
         return @max(@abs(p[0]), @abs(p[1])) <= 1 + xy and p[2] >= -z and p[2] <= 1 + z;
+    }
+
+    /// `covers` for eight spheres, bit `k` for sphere `k`, by the same
+    /// operations in the same order.
+    pub fn covers8(self: *const Light, s: Spheres) u8 {
+        if (self.bias == 0) return 0;
+        const m = self.projection;
+        const r: Lane = s.r;
+        var p: [3]Lane = undefined;
+        for (&p, 0..) |*v, i| v.* = each(m[i]) * @as(Lane, s.x) + each(m[i + 4]) * @as(Lane, s.y) + each(m[i + 8]) * @as(Lane, s.z) + each(m[i + 12]);
+        const z = r * each(self.inv_span);
+        const xy = r * each(self.inv_radius);
+        const across: u8 = @bitCast(@max(@abs(p[0]), @abs(p[1])) <= each(1) + xy);
+        const near: u8 = @bitCast(p[2] >= -z);
+        const far: u8 = @bitCast(p[2] <= each(1) + z);
+        return across & near & far;
     }
 
     pub fn init(eye: Vec, focus: Vec, distance: f32) Light {
@@ -126,6 +160,38 @@ test "casters touching the edge of the shadow map survive clipping" {
     try std.testing.expect(light.covers(.{ .center = outside, .radius = 1.2 }));
     try std.testing.expect(!light.covers(.{ .center = outside, .radius = 0.5 }));
     try std.testing.expect(!light.covers(.{ .center = geo.add(p, geo.mul(sun, 100)), .radius = 1 }));
+}
+
+test "eight casters at a time are clipped and reach the ground exactly as one at a time" {
+    var prng = std.Random.DefaultPrng.init(43);
+    const r = prng.random();
+    for ([_]f32{ 8, 60, 400 }, [_]Vec{ sun, geo.unit(.{ 0.7, 0.05, -0.2 }), geo.unit(.{ 0.1, 0.99, 0.1 }) }) |distance, direction| {
+        const focus: Vec = .{ 200, 3, 150 };
+        const light = Light.directed(.{ 200, 3 + distance, 150 + distance }, focus, distance, direction, 2);
+        var inside: usize = 0;
+        for (0..4000) |_| {
+            var block: Spheres = .{};
+            for (0..bounds.lanes) |k| {
+                const reach = 3 * (distance + 60) * r.float(f32);
+                block.set(k, .{ .center = .{ 200 + reach * (r.float(f32) * 2 - 1), 40 * r.float(f32) - 5, 150 + reach * (r.float(f32) * 2 - 1) }, .radius = 9 * r.float(f32) });
+            }
+            const mask = light.covers8(block);
+            const shade = shade8(direction, block);
+            for (0..bounds.lanes) |k| {
+                const one = block.get(k);
+                inside += @intFromBool(light.covers(one));
+                try std.testing.expectEqual(light.covers(one), mask >> @intCast(k) & 1 != 0);
+                // As `Library.begin` worked it out for one caster.
+                const half = @min(48, (one.radius + 2) / @max(0.12, direction[1]));
+                const want: bounds.Sphere = .{ .center = geo.sub(one.center, geo.mul(direction, half)), .radius = one.radius + half };
+                try std.testing.expectEqual(@as([4]u32, @bitCast([4]f32{ want.center[0], want.center[1], want.center[2], want.radius })), @as([4]u32, @bitCast([4]f32{ shade.x[k], shade.y[k], shade.z[k], shade.r[k] })));
+            }
+        }
+        try std.testing.expect(inside > 2000 and inside < 30000);
+    }
+    var off = Light.directed(.{ 0, 9, 9 }, @splat(0), 9, sun, 0);
+    try std.testing.expectEqual(@as(f32, 0), off.bias);
+    try std.testing.expectEqual(@as(u8, 0), off.covers8(.{}));
 }
 
 test "clock changes solar direction only in full twilight" {
