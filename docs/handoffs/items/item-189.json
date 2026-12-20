@@ -11,5 +11,10 @@
   "paths": [
     "docs/handoffs/feeder-lift.md"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Matt's look in game; graphics review",
+  "checkpoint": {
+    "revision": "dc5820ca5c272738c6fe261ec9bb70caa9722596",
+    "checks": "zig build test and run_all -q: all pass but input diff (Shift crouch, fixed on dev since); Godot Showcase shots show a pig riding the cage up, walking out, cage sinking"
+  }
 }
