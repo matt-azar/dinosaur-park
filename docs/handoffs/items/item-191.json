@@ -1,0 +1,17 @@
+{
+  "title": "Upkeep that scales with customers",
+  "goal": "Shops, restaurants, hotels and attractions pay a fixed upkeep plus a realistic cost per customer; livestock feeders pay per animal released",
+  "accept": "An idle venue costs less than a busy one; per-venue books and the treasury agree; a feeder switched off costs nothing; quick tier passes",
+  "rank": 30,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/scaling-upkeep.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-upkeep",
+  "paths": [
+    "data/building.zig",
+    "data/source.json",
+    "data/game.json"
+  ],
+  "risk": "simulation"
+}
