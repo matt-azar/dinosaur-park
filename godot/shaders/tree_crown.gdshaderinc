@@ -9,15 +9,25 @@
 
 const float CROWN_MIN = 0.42;  // ambient left at the heart of a crown
 
+// Mip level of the albedo texture at `uv`. Call it in uniform control flow:
+// derivatives taken inside a branch that differs between neighboring pixels
+// are undefined. crown_alpha used to take them under `if (leaf)`, a per-texel
+// test, and Intel's driver gave the depth prepass and the color pass different
+// answers there. A leaf pixel the prepass kept and the color pass cut out left
+// a hole showing the clear color: the cream (by day) and blue-gray (evening)
+// specks Matt saw sparkle in the crowns (2026-12-20).
+float tree_lod(vec2 uv) {
+	vec2 size = vec2(textureSize(albedo_tex, 0));
+	vec2 dx = dFdx(uv * size);
+	vec2 dy = dFdy(uv * size);
+	return max(0.0, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-8)));
+}
+
 // Leaf cards are cut out at a fixed alpha. Plain mipmaps average the card's
 // gaps into its leaves, so a distant crown loses its leaves to the cutoff and
 // shows its branches, a lavender-gray skeleton. Raise alpha with the mip level
 // so the leaves keep their cover (Golus's coverage fix in the shader).
-float crown_alpha(float alpha, vec2 uv) {
-	vec2 size = vec2(textureSize(albedo_tex, 0));
-	vec2 dx = dFdx(uv * size);
-	vec2 dy = dFdy(uv * size);
-	float lod = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
+float crown_alpha(float alpha, float lod) {
 	return alpha * (1.0 + lod * 0.3);
 }
 
@@ -30,17 +40,17 @@ float crown_alpha(float alpha, vec2 uv) {
 vec4 tree_dye(vec2 uv) {
 	vec2 du = dFdx(uv);
 	vec2 dv = dFdy(uv);
-	if (surf_uv2.y <= 0.5) return texture(albedo_tex, uv);
+	float lod = tree_lod(uv);
+	if (surf_uv2.y <= 0.5) return textureGrad(albedo_tex, uv, du, dv);
 	vec2 size = vec2(textureSize(albedo_tex, 0));
-	float lod = max(0.0, 0.5 * log2(max(dot(du * size, du * size), dot(dv * size, dv * size))));
 	float h = min(0.035, (0.5 * exp2(lod) + 0.5) / size.x);
 	float lo = uv.x < 0.5 ? 0.0 : 0.5;
 	vec2 q = vec2(clamp(uv.x, lo + h, lo + 0.5 - h), uv.y);
 	return textureGrad(albedo_tex, q, du, dv);
 }
 
-void crown_light(inout vec3 ambient, inout float alpha, vec2 uv, vec3 wn, float sky, bool leaf) {
-	if (leaf) alpha = crown_alpha(alpha, uv);
+void crown_light(inout vec3 ambient, inout float alpha, float lod, vec3 wn, float sky, bool leaf) {
+	if (leaf) alpha = crown_alpha(alpha, lod);
 	sky = clamp(sky, 0.0, 1.0);
 	// Leaves are thin: shade them by where they sit in the crown, mostly upward,
 	// not by which way each little card happens to face.

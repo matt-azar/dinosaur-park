@@ -174,8 +174,11 @@ void fragment() {
 	float alpha = clamp((cover - 0.5) * 1.6 + 0.5, 0.0, 1.0) * (tree_tint.a > 0.0 ? tree_tint.a : 1.0);
 	bool green = leaf_rgb.g > max(leaf_rgb.r, leaf_rgb.b) + 0.015;
 	vec2 face_uv = vec2(dot(wpos - center, axis_x), wpos.y - center.y) / span + 0.5;
+	// Sampled outside the per-pixel `green` test: implicit derivatives inside it
+	// are undefined, and a cutoff the depth prepass and color pass decide
+	// differently leaves holes (see tree_lod in tree_crown.gdshaderinc).
+	float clump = texture(noise_tex, face_uv * 3.0 + block * 0.37).r;
 	if (stripped > 0.01 && green) {
-		float clump = texture(noise_tex, face_uv * 3.0 + block * 0.37).r;
 		if (clump < stripped * 1.35 - face_uv.y * 0.65) {
 			alpha = 0.0;
 		}
