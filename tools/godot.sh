@@ -305,7 +305,12 @@ if [ $need_reserve -eq 1 ]; then
 fi
 
 if [ "$models" = "$W/models.dp" ]; then
-	if [ $rebuild -eq 1 ] || [ ! -s "$models" ]; then
+	# Without --no-build, repack when a source model or map is newer than the pack.
+	stale=0
+	if [ $no_build -eq 0 ] && [ -s "$models" ] && [ -n "$(find "$root/assets" -type f -newer "$models" -print -quit)" ]; then
+		stale=1
+	fi
+	if [ $rebuild -eq 1 ] || [ $stale -eq 1 ] || [ ! -s "$models" ]; then
 		if [ $has_inputdiff -eq 1 ] && [ $no_build -eq 1 ] && [ ! -s "$models" ]; then
 			models=""
 		elif [ ! -x "$W/bin/park" ]; then
