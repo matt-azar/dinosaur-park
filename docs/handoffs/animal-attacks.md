@@ -1,6 +1,6 @@
 # Every animal has an attack (item-167)
 
-Status: open
+Status: done
 
 Matt (2026-12-20, second ask): "The herbivore attacks should be incorporated into their NPCs. When an undersized carnivore is nearby, they should fight back. Mothers should defend their eggs to an extent. I understand this will break the balance but we'll figure it out later."
 
