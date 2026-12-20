@@ -14,6 +14,7 @@ Claude@cloud-grounddetail, December 20, 2026. Matt picked item 3 of the O3DE rev
 ## Measured
 
 - Matt (2026-12-20 09:24 UTC) asked for slightly more subdued strata and lines: the painted strata are about 40% softer on every preset (lip 0.12 to 0.075, seam 0.26 to 0.15), the rock detail gain is 0.42 and its relief 0.6 of the others. Comparison: project files `agent-shots/2026-12-20-ground-detail/slope-softer-strata.jpg`.
+- Matt (2026-12-20 20:46 UTC) on the first grass at walking height on High: "looks pretty silly" (big painted clover and blades, yellow and orange, rows, smeared on slopes). The grass was replaced with a fine painted turf (fal nano-banana-2, candidate `e`, luminance only, no rows in a 6 x 6 tiling). Grass and dirt gains went down. Every layer is now triplanar, so slopes are not smeared (flat ground still takes one plane). Walk-height comparison, before (Matt's version) on top: project files `agent-shots/2026-12-20-ground-detail/walk/`. Medium is still pixel-identical. The dark triangle shards in his screenshot (dry season, morning) were not reproduced on the showcase in wet or forced dry season. They look like meadow blade cards or the low stones from `src/presentation/meadow.zig`, which predate this work.
 - Pictures from cloud llvmpipe at 1280 x 720 on the showcase, frozen, with matched cameras before (dev d2b7ff76) and after. They are in project files `agent-shots/2026-12-20-ground-detail/`: `*-before-after.jpg` (top is before), and `before/`, `after/`, `views.json`, `diff.py`.
   - Changed: close (lakeshore), first_person, slope (cliff), with 28 to 63% of pixels changed.
   - Barely changed: street (parity's avenue is a wooden deck), 378 pixels.
@@ -23,7 +24,7 @@ Claude@cloud-grounddetail, December 20, 2026. Matt picked item 3 of the O3DE rev
 
 ## Choices made (not yet confirmed by Matt)
 
-- Painted textures from fal instead of CC0 photos, because of the art direction. Tile sizes: grass 1.5 m, dirt 2 m, rock 4 m, sand 2 m. Fade from 16 to 42 m. Gains: grass 0.75, dirt 0.8, rock 0.42, sand 0.8. High and up only.
+- Painted textures from fal instead of CC0 photos, because of the art direction. Tile sizes: grass 2.2 m, dirt 2 m, rock 4 m, sand 2 m. Fade from 16 to 42 m. Gains: grass 0.55, dirt 0.7, rock 0.42, sand 0.7. High and up only.
 - The multiplier goes on the sRGB paint, as tuned in the pictures. That is stronger in linear light than the README's encoding suggests.
 
 ## Tests

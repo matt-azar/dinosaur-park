@@ -45,23 +45,45 @@ PAINTED = (' Hand-painted game texture in a painterly natural-history-mural styl
 PHOTO = ' Photographic texture scan, sharp, natural colors.'
 
 SUBJECTS = {
-    'grass': 'short tropical-island meadow turf: dense short grass blades and small clover-like leaves, '
-             'a little brown soil showing between them',
+    # v1 grass (candidates a-c, 2026-12-20 morning): read as big clover leaves and broad blades in game.
+    'grass_v1': 'short tropical-island meadow turf: dense short grass blades and small clover-like leaves, '
+                'a little brown soil showing between them',
+    'grass': 'short natural meadow turf: a dense, even carpet of many fine, thin, short grass blades '
+             'crossing in all directions, closely packed and evenly spread over the whole frame, very little '
+             'soil showing. No clover, no round leaves, no flowers, no pebbles, no large shapes: every blade '
+             'is small, the largest feature about one fortieth of the image width',
     'dirt': 'dry trampled bare earth path with scattered small pebbles and fine cracks',
     'rock': 'gray-tan weathered stone rock face with cracks, fissures and layered strata, like a cliff',
     'sand': 'pale fine beach sand with faint wind ripples and visible grains',
 }
+FINE = (' Fine, quiet painterly turf like the ground in a high-quality stylized game: many small thin brush '
+        'strokes, low contrast, almost uniform value, only shades of green. No rows, no stripes, no streaks, '
+        'no directional banding, no photographic noise or grain.')
 # Variant -> style. Two painted (the art direction asks for painted surfaces), one photographic.
 VARIANTS = {'a': PAINTED, 'b': PAINTED, 'c': PHOTO}
 SEEDS = {'a': 11, 'b': 23, 'c': 37}
+# Grass v2 (2026-12-20 evening): fine turf candidates d-g on nano-banana-2, h on FLUX for comparison.
+# Variants a-c of grass keep the v1 subject so they stay reproducible.
+GRASS_V2 = {'d': (MODEL, 41), 'e': (MODEL, 53), 'f': (MODEL, 67), 'g': (MODEL, 79),
+            'h': ('fal-ai/flux-pro/v1.1-ultra', 41)}
+
+
+def variants(material):
+    return list(VARIANTS) + (list(GRASS_V2) if material == 'grass' else [])
 
 # Which candidate each material uses, and the tile size in meters the README recommends.
-PICK = {'grass': 'a', 'dirt': 'a', 'rock': 'a', 'sand': 'a'}
+PICK = {'grass': 'e', 'dirt': 'a', 'rock': 'a', 'sand': 'a'}
 TILE_METERS = {'grass': 1.5, 'dirt': 2.0, 'rock': 4.0, 'sand': 2.0}
 # Height: +1 keeps bright parts high (grass blades, sand ripple crests, rock faces above cracks).
 HEIGHT_SIGN = {'grass': 1.0, 'dirt': 1.0, 'rock': 1.0, 'sand': 1.0}
 # Normal strength: slope scale applied to the 0..1 height per pixel (Sobel units).
-NORMAL_STRENGTH = {'grass': 4.0, 'dirt': 5.0, 'rock': 7.0, 'sand': 3.5}
+NORMAL_STRENGTH = {'grass': 1.5, 'dirt': 5.0, 'rock': 7.0, 'sand': 3.5}
+# High-pass blur (sigma, px) for color and height. Grass removes broad variation more strongly
+# (1/16 tile) so no patch or row pattern survives tiling.
+COLOR_HIGHPASS = {'grass': SIZE / 16, 'dirt': SIZE / 6, 'rock': SIZE / 6, 'sand': SIZE / 6}
+HEIGHT_HIGHPASS = {'grass': SIZE / 16, 'dirt': SIZE / 8, 'rock': SIZE / 8, 'sand': SIZE / 8}
+# Share of the picture's chroma kept in the multiplier (grass: pure luminance, the game recolors it).
+CHROMA = {'grass': 0.0, 'dirt': 0.4, 'rock': 0.4, 'sand': 0.4}
 # Colors the preview multiplies the detail onto (sRGB, from the palette's ground swatches).
 PREVIEW_BASE = {'grass': '#6d8f45', 'dirt': '#8f6e4e', 'rock': '#a39a88', 'sand': '#d8c49a'}
 
@@ -84,9 +106,19 @@ def call(url, body=None):
 
 
 def request_body(material, variant):
-    return {'prompt': COMMON.format(subject=SUBJECTS[material]) + VARIANTS[variant],
-            'aspect_ratio': '1:1', 'num_images': 1, 'output_format': 'png', 'resolution': '2K',
-            'seed': SEEDS[variant]}
+    """(model, body) for a candidate."""
+    if material == 'grass' and variant in GRASS_V2:
+        model, seed = GRASS_V2[variant]
+        prompt = COMMON.format(subject=SUBJECTS['grass']) + FINE
+        if model != MODEL:
+            return model, {'prompt': prompt, 'aspect_ratio': '1:1', 'num_images': 1, 'output_format': 'png',
+                           'raw': False, 'seed': seed, 'enable_safety_checker': True}
+        return model, {'prompt': prompt, 'aspect_ratio': '1:1', 'num_images': 1, 'output_format': 'png',
+                       'resolution': '2K', 'seed': seed}
+    subject = SUBJECTS['grass_v1' if material == 'grass' else material]
+    return MODEL, {'prompt': COMMON.format(subject=subject) + VARIANTS[variant],
+                   'aspect_ratio': '1:1', 'num_images': 1, 'output_format': 'png', 'resolution': '2K',
+                   'seed': SEEDS[variant]}
 
 
 def log(entry):
@@ -99,9 +131,9 @@ def fetch_one(material, variant):
     path = RAW / f'{material}_{variant}.png'
     if path.exists():
         return f'{path.name} kept'
-    body = request_body(material, variant)
-    queue = call('https://queue.fal.run/' + MODEL, body)
-    log({'event': 'submit', 'material': material, 'variant': variant, 'model': MODEL, 'body': body,
+    model, body = request_body(material, variant)
+    queue = call('https://queue.fal.run/' + model, body)
+    log({'event': 'submit', 'material': material, 'variant': variant, 'model': model, 'body': body,
          'request_id': queue.get('request_id'), 'date': time.strftime('%Y-%m-%d %H:%M:%S')})
     deadline = time.monotonic() + 600
     while True:
@@ -124,7 +156,7 @@ def fetch_one(material, variant):
 
 def fetch(materials):
     from concurrent.futures import ThreadPoolExecutor
-    jobs = [(m, v) for m in materials for v in VARIANTS]
+    jobs = [(m, v) for m in materials for v in variants(m)]
     with ThreadPoolExecutor(6) as pool:
         for line in pool.map(lambda j: fetch_one(*j), jobs):
             print(line)
@@ -220,16 +252,19 @@ def build_one(material, variant):
     lin = np.clip(lin, 1e-4, None)
 
     # Detail color: the picture over its own broad variation.
-    broad = blur(lin, SIZE / 6)
+    broad = blur(lin, COLOR_HIGHPASS[material])
     mult = lin / np.maximum(broad, 1e-4)
     gray = mult.mean(axis=2, keepdims=True)
-    mult = gray + (mult - gray) * 0.4
+    if CHROMA[material] == 0.0:  # pure luminance ratio
+        lum_c = (lin * np.array([0.2126, 0.7152, 0.0722])).sum(axis=2, keepdims=True)
+        gray = lum_c / np.maximum(blur(lum_c, COLOR_HIGHPASS[material]), 1e-4)
+    mult = gray + (mult - gray) * CHROMA[material]
     mult = np.clip(mult, 0.6, 1.6)
 
     # Height: luminance, high-passed, lightly blurred, normalized to 0..1 around 0.5.
     lum = (lin * np.array([0.2126, 0.7152, 0.0722])).sum(axis=2)
     lum = np.log(np.maximum(lum, 1e-4))  # contrast in ratios, so dark soil and bright blades weigh alike
-    h = (lum - blur(lum, SIZE / 8)) * HEIGHT_SIGN[material]
+    h = (lum - blur(lum, HEIGHT_HIGHPASS[material])) * HEIGHT_SIGN[material]
     h = blur(h, 1.2)
     h = h - h.mean()
     lo, hi = np.percentile(h, 0.5), np.percentile(h, 99.5)
@@ -289,7 +324,7 @@ def preview(results):
 def candidates_sheet(material):
     """All candidates of a material side by side, raw and 2 x 2 tiled after make_tileable."""
     ims = []
-    for v in VARIANTS:
+    for v in variants(material):
         p = RAW / f'{material}_{v}.png'
         if not p.exists():
             continue
@@ -317,7 +352,7 @@ def main(argv):
                 pick[k] = v
         else:
             materials.append(arg)
-    materials = materials or list(SUBJECTS)
+    materials = materials or list(PICK)
     if cmd == 'fetch':
         fetch(materials)
     elif cmd == 'candidates':
@@ -325,7 +360,7 @@ def main(argv):
             candidates_sheet(m)
     else:
         results = {m: build_one(m, pick[m]) for m in materials}
-        if len(results) == len(SUBJECTS):
+        if len(results) == len(PICK):
             preview(results)
 
 

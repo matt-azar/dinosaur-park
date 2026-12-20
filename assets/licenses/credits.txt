@@ -50,7 +50,7 @@ CC BY-SA 3.0 · https://creativecommons.org/licenses/by-sa/3.0/
 
 We generated the close-up ground detail textures with fal (nano-banana-2) and made them tileable. Details in assets/environment/ground/README.md.
 
-Grass ground detail · Dinosaur Park · generated with fal nano-banana-2, 2026-12-20
+Grass ground detail · Dinosaur Park · generated with fal nano-banana-2, 2026-12-20 (fine turf v2, request 01a29535-4db7-7743-9a61-a506310240cf)
 Dirt ground detail · Dinosaur Park · generated with fal nano-banana-2, 2026-12-20
 Rock ground detail · Dinosaur Park · generated with fal nano-banana-2, 2026-12-20
 Sand ground detail · Dinosaur Park · generated with fal nano-banana-2, 2026-12-20

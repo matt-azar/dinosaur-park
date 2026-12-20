@@ -358,15 +358,15 @@ vec3 deckPlanks(vec3 base, vec2 p) {
 // --- close-up detail textures (item-180) -----------------------------------
 
 // Meters a tile: grass, dirt, rock, sand.
-const vec4 DETAIL_TILE = vec4(1.5, 2.0, 4.0, 2.0);
+const vec4 DETAIL_TILE = vec4(2.2, 2.0, 4.0, 2.0);
 // The detail fades out between these distances (meters).
 const float DETAIL_NEAR = 16.0;
 const float DETAIL_FAR = 42.0;
 
 // How strongly each layer's color multiplier shows.
-const vec4 DETAIL_GAIN = vec4(0.75, 0.8, 0.42, 0.8);
+const vec4 DETAIL_GAIN = vec4(0.55, 0.7, 0.42, 0.7);
 // How strongly each layer's relief bends the normal (rock's cracks softer).
-const vec4 DETAIL_BEND = vec4(1.0, 1.0, 0.6, 1.0);
+const vec4 DETAIL_BEND = vec4(0.8, 1.0, 0.6, 1.0);
 
 vec4 detailPlane(int layer, vec2 uv, vec2 gx, vec2 gy, out vec2 t) {
 	float k = 1.0 / DETAIL_TILE[layer];
@@ -376,18 +376,12 @@ vec4 detailPlane(int layer, vec2 uv, vec2 gx, vec2 gy, out vec2 t) {
 }
 
 // One layer's color multiplier and height (rgba) and its world normal bend
-// (x, z, y). Ground layers are projected from above. Rock is projected on the
-// planes that face the surface most (triplanar, skipping planes that hardly
-// show), so cliffs are not stretched. Gradients are passed in, so this is
+// (x, z, y). Every layer is projected on the planes that face the surface
+// most (triplanar, skipping planes that hardly show), so slopes are not
+// smeared; flat ground takes one plane. Gradients are passed in, so this is
 // safe inside branches.
 vec4 detailLayer(int layer, vec3 n, vec3 wdx, vec3 wdy, out vec3 bend) {
 	vec2 t;
-	if (layer != 2) {
-		vec4 c = detailPlane(layer, wpos.xz, wdx.xz, wdy.xz, t);
-		// Image right is +u (+x), image top is -v (-z).
-		bend = vec3(t.x, -t.y, 0.0);
-		return c;
-	}
 	vec3 axes = n * n;
 	axes *= axes;
 	axes /= max(0.0001, dot(axes, vec3(1.0)));
@@ -395,19 +389,19 @@ vec4 detailLayer(int layer, vec3 n, vec3 wdx, vec3 wdy, out vec3 bend) {
 	bend = vec3(0.0);
 	float used = 0.0;
 	if (axes.y > 0.05) {
-		c += detailPlane(2, wpos.xz, wdx.xz, wdy.xz, t) * axes.y;
+		c += detailPlane(layer, wpos.xz, wdx.xz, wdy.xz, t) * axes.y;
 		bend.xy += vec2(t.x, -t.y) * axes.y;
 		used += axes.y;
 	}
 	if (axes.x > 0.05) {
 		// Upright in the image is up the cliff.
-		c += detailPlane(2, vec2(wpos.z, -wpos.y), vec2(wdx.z, -wdx.y), vec2(wdy.z, -wdy.y), t) * axes.x;
+		c += detailPlane(layer, vec2(wpos.z, -wpos.y), vec2(wdx.z, -wdx.y), vec2(wdy.z, -wdy.y), t) * axes.x;
 		bend.y += t.x * axes.x;
 		bend.z += t.y * axes.x;
 		used += axes.x;
 	}
 	if (axes.z > 0.05) {
-		c += detailPlane(2, vec2(wpos.x, -wpos.y), vec2(wdx.x, -wdx.y), vec2(wdy.x, -wdy.y), t) * axes.z;
+		c += detailPlane(layer, vec2(wpos.x, -wpos.y), vec2(wdx.x, -wdx.y), vec2(wdy.x, -wdy.y), t) * axes.z;
 		bend.x += t.x * axes.z;
 		bend.z += t.y * axes.z;
 		used += axes.z;
