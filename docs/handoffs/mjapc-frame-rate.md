@@ -42,3 +42,14 @@ mjapc runs drift by up to 6 ms when the laptop heats up after back-to-back runs 
 - The ground is now the largest part (9-12 ms on Low/Medium on mjapc). `paintedGround` in `zig_ground.gdshader` is where to look; take one feature at a time and time it with `--gpucost`.
 - The first seconds after a park opens still compile shaders on mjapc (one 2.4 s stall when the probe first turned sun shadows off; ShaderWarm covers the normal path).
 - Medium on mjapc is not a target (AGENTS.md: Low holds 30 there). dellpc not measured.
+
+## First-load freeze (cloud, 2026-12-20)
+
+Matt: "a several-second-long hitch on the first load" after a fresh build. No mjapc runs (his call); measured in the cloud with empty Godot and Mesa shader caches (`XDG_DATA_HOME` and `MESA_SHADER_CACHE_DIR` pointed at new folders, llvmpipe, 640x360, Medium, `tools/godot.sh --no-build --xvfb --mute --size 640x360 --fixed-size --quality medium --showcase -- --gpucost quit --gpucost_frames 10`; `--showcase` goes before the `--`).
+
+- `[stall]` lines (dev 8fa67771, frames of 500 ms or more, also under the loading screen) show the three park frames under the loading screen at 41, 53 and 25 s, of which 24, 16 and 25 s were drawing, that is shader compiles. With warm caches the same frames draw in 5, 7 and 9 s. The Zig time in frames 1-2 (15 and 35 s) is a cloud oddity; mjapc's models stage is about 1 s.
+- After the loading screen went away, the map view drew with no stall until the probe itself turned shadows off. So in the cloud the first-run cost sits under the loading screen, where the window cannot repaint.
+- ShaderWarm also draws the other shadow mode (walk mode's orthogonal map in map view) in frames 1-2. Skipping it (a test switch, not committed) dropped the third frame: loading 118 s to 95 s, longest gap unchanged at 61 s. The cost moves to the first walk-mode entry.
+- A title-screen warm (one speck per title frame) cost about 28 s of title stalls for 10-15 s less under the loading screen. Reverted.
+
+Open: whether Matt's hitch was the frozen loading screen or a pause after it went away. His next log will show it in `[stall]` lines. If it is the loading screen, deferring walk-mode variants to the first walk is the one lever found (his call, it trades for a one-time pause on entering walk mode).
