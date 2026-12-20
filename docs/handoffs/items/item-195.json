@@ -22,5 +22,15 @@
     "assets/standalone/people/rigged_13_mask.png",
     "assets/standalone/models.json"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "review": {
+    "by": "Claude subagent (independent read)",
+    "summary": "No crash or correctness blocker. Head over-turn when standing fixed in 31c1280d. Open low: rigged/shader swaps near cap, on gesture and at hysteresis; lazy load hitch; LOD bake unchecked (in handoff).",
+    "revision": "76dbe20ff8ce6970267349647f92d16db073f771"
+  },
+  "next": "Matt's verdict on the pictures; preload + nearest-first cap; rig other 16 types if wanted",
+  "checkpoint": {
+    "revision": "31c1280d6f048bfe0fcf43e6a86502d56b3d12c5",
+    "checks": "zig build, zig build godot, zig build test 1298/1298, engine scenarios PASS, data unit tests, pictures"
+  }
 }
