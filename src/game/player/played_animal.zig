@@ -357,7 +357,8 @@ pub fn apply(s: *Simulation, action: Action) !void {
                 .egg => |n| .{ .kind = .egg, .stock = n },
             };
             errdefer a.* = .{};
-            try steer(s, .{ .ticks = 0, .yaw = yaw });
+            // An egg starts looking down at its nest from above.
+            try steer(s, .{ .ticks = 0, .yaw = yaw, .pitch = if (t == .egg) -0.75 else 0 });
         },
         .release => {
             const t = a.target() orelse return error.PlayableAnimalRequired;

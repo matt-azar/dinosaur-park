@@ -72,7 +72,7 @@ pub fn current(s: *const Sim) ?View {
     // An egg sees from its own crown and keeps the camera close.
     if (t == .egg) {
         const body = @import("../game/player/played_animal.zig").body(s) orelse return null;
-        return .{ .input = .{}, .height = 0.9 * body.size, .length = 1.6, .bite_s = 1 };
+        return .{ .input = .{}, .height = 0.9 * body.size, .length = 4.5, .bite_s = 1 };
     }
     if (t == .stock) {
         const i = controls.stockRow(s, t.stock) orelse return null;

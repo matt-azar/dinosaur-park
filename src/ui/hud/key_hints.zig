@@ -65,7 +65,7 @@ const animal_rows = [_]Row{
 };
 // A click rocks the egg too.
 const egg_rows = [_]Row{
-    .{ .keys = move, .text = "Rock the egg, hatch when ready" },
+    .{ .keys = move, .text = "Rock or hatch" },
     one(.view, "Change view"),
     one(.walk_mode, "Leave the egg"),
 };
