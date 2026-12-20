@@ -102,8 +102,12 @@ pub fn draw(mesh: *Mesh, models: ?*Library, base: Vec, forward: Vec, up: Vec, wo
     const pose = Pose.orient(base, forward, up, work);
     const loaded = if (models) |lib| try lib.furnishing("camp/rifle_iron", pose.fitted()) else false;
     const first = mesh.vertices.items.len;
-    if (!loaded) try basic(mesh);
-    try iron(mesh);
+    // The model carries its own sights (tools/blender/props rifle_sights,
+    // merged into rifle_iron.glb on this sight line).
+    if (!loaded) {
+        try basic(mesh);
+        try iron(mesh);
+    }
     if (flash) {
         try mesh.tube(.{ 0, 0, 1.12 }, .{ 0, 0, 1.21 }, 0.018, 0.042, 7, 0xffe3a2);
         try mesh.tube(.{ 0, 0, 1.21 }, .{ 0, 0, 1.39 }, 0.042, 0.002, 7, 0xffbe62);

@@ -538,7 +538,7 @@ LIFT_S = 0.95  # half the cell's opening at the 2 m cell: feeder_lift.zig scales
 CAGE_S = 0.92  # half the cage
 CAGE_H = 1.7
 CAGE_DEPTH = CAGE_H + 0.45
-GREEN = (0x37412f, 0x46513c)
+GREEN = (0x5f6d4b, 0x72805c)  # lighter than the first 0x37412f: it read black in shade
 
 
 def lift_hatch():
@@ -612,7 +612,7 @@ def lift_cage():
     s, h = CAGE_S, CAGE_H
     post = s - 0.05
     steel = kit.material("steel", _painted_steel(GREEN), 0.55)
-    bar = kit.material("bar", _painted_steel((0x50564d, 0x5e645a), 0.62), 0.5)
+    bar = kit.material("bar", _painted_steel((0x767d70, 0x868d7f), 0.62), 0.5)
     deck = kit.material("deck", _treadplate, 0.6)
     parts = [kit.rounded_box("deck", deck, (0, -0.13, 0), (2 * s, 0.15, 2 * s), radius=0.02, segments=2),
              kit.rounded_box("under", steel, (0, -0.3, 0), (2 * s - 0.1, 0.2, 2 * s - 0.1), radius=0.02, segments=1)]
@@ -638,7 +638,7 @@ def lift_wall():
     span = (CAGE_S - 0.05) - 0.09
     top = CAGE_H - 0.1
     steel = kit.material("steel", _painted_steel(GREEN), 0.55)
-    bar = kit.material("bar", _painted_steel((0x50564d, 0x5e645a), 0.62), 0.5)
+    bar = kit.material("bar", _painted_steel((0x767d70, 0x868d7f), 0.62), 0.5)
     parts = []
     for y, r in ((0.04, 0.035), (top, 0.035), (CAGE_H * 0.5, 0.028)):
         parts.append(kit.tube(f"rail{y}", steel, (-span, y, 0), (span, y, 0), r, r, sides=6))
@@ -666,4 +666,456 @@ PROPS.update({
     "lift_leaf": {"build": lift_leaf, "tris": 160, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.4, "view": (0.8, 40)},
     "lift_cage": {"build": lift_cage, "tris": 800, "size": 512, "sharp": 50, "ray": 0.01, "ao": 0.5, "ground": False, "view": (0.9, 20)},
     "lift_wall": {"build": lift_wall, "tris": 280, "size": 256, "sharp": 50, "ray": 0.008, "ao": 0.35, "ground": False, "view": (0.9, 20)},
+})
+
+
+# ---------------------------------------------------------------- tire
+
+# vehicle_wheels.zig: a unit tire about X, inner face at -0.34, hubcap at
+# +0.41, radius 1 (the hub matrix scales by the vehicle's tire radius).
+TIRE_PROFILE = [(-0.30, 0.0), (-0.30, 0.66), (-0.345, 0.74), (-0.345, 0.84), (-0.325, 0.92), (-0.27, 0.975),
+                (-0.16, 0.995), (0.0, 1.0), (0.16, 0.995), (0.27, 0.975), (0.325, 0.92), (0.35, 0.84),
+                (0.355, 0.74), (0.335, 0.68)]
+RIM_PROFILE = [(0.335, 0.68), (0.36, 0.66), (0.35, 0.62), (0.30, 0.58), (0.30, 0.50), (0.33, 0.46),
+               (0.36, 0.25), (0.375, 0.21), (0.385, 0.19), (0.40, 0.14), (0.41, 0.09), (0.415, 0.0)]
+
+
+def _rubber(nodes, links, co):
+    """Black rubber, grayer with road dust toward the tread and low on the
+    sidewall."""
+    n = noise(nodes, links, co, 40.0, 4.0)
+    rub = ramp(nodes, links, n, [(0.3, 0x262422), (0.7, 0x34312e)])
+    r = radial_x(nodes, links, co)
+    dust = math_node(nodes, links, "MULTIPLY", _ramp01(nodes, links, r, 0.8, 1.0), noise(nodes, links, co, 6.0, 3.0))
+    return mix(nodes, links, rub, ramp(nodes, links, n, [(0.3, 0x5a5146), (0.7, 0x6b6153)]), math_node(nodes, links, "MULTIPLY", dust, 0.9))
+
+
+def _ramp01(nodes, links, v, a, b):
+    """0 at a, 1 at b, clamped."""
+    return math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "SUBTRACT", v, a), 1.0 / (b - a), clamp=True)
+
+
+def radial_x(nodes, links, co):
+    """Distance from the game X axis (Blender X): the wheel's radius."""
+    s = nodes.new("ShaderNodeSeparateXYZ")
+    links.new(co, s.inputs[0])
+    c = nodes.new("ShaderNodeCombineXYZ")
+    links.new(s.outputs[1], c.inputs[1])
+    links.new(s.outputs[2], c.inputs[2])
+    ln = nodes.new("ShaderNodeVectorMath")
+    ln.operation = "LENGTH"
+    links.new(c.outputs[0], ln.inputs[0])
+    return ln.outputs["Value"]
+
+
+def _rim(nodes, links, co):
+    """Cream painted steel wheel, road dirt toward the tire."""
+    n = noise(nodes, links, co, 25.0, 4.0)
+    paint = ramp(nodes, links, n, [(0.3, 0xc4b69a), (0.7, 0xd8ccb3)])
+    r = radial_x(nodes, links, co)
+    dirt = math_node(nodes, links, "MULTIPLY", _ramp01(nodes, links, r, 0.56, 0.68), noise(nodes, links, co, 12.0, 4.0))
+    return mix(nodes, links, paint, ramp(nodes, links, n, [(0.3, 0x8a7d68), (0.7, 0x9c8f78)]), math_node(nodes, links, "MULTIPLY", dirt, 0.8, clamp=True))
+
+
+# Fewer rings for the game mesh: the bake carries the small steps.
+TIRE_GAME = [(-0.30, 0.0), (-0.30, 0.66), (-0.345, 0.80), (-0.31, 0.935), (-0.22, 0.965), (0.0, 0.965),
+             (0.22, 0.965), (0.31, 0.935), (0.355, 0.80), (0.335, 0.68)]
+RIM_GAME = [(0.335, 0.68), (0.36, 0.66), (0.30, 0.58), (0.30, 0.50), (0.36, 0.25), (0.385, 0.19), (0.41, 0.09), (0.415, 0.0)]
+LUGS = 26
+
+
+def _lugs(rubber, rounded):
+    """Staggered, angled tread blocks standing 3.5 cm proud of the carcass,
+    their tops at radius 1 (the radius the vehicle rides on)."""
+    out = []
+    for i in range(LUGS):
+        for row, (x0, x1) in enumerate(((-0.30, -0.02), (0.02, 0.30))):
+            a = 2 * math.pi * (i + 0.5 * row) / LUGS
+            c = ((x0 + x1) / 2, 0.98 * math.cos(a), 0.98 * math.sin(a))
+            size = (x1 - x0, 0.04, 0.13)
+            if rounded:
+                lug = kit.rounded_box(f"lug{i}_{row}", rubber, (0, 0, 0), size, radius=0.01, segments=1)
+            else:
+                lug = kit.rounded_box(f"lug{i}_{row}", rubber, (0, 0, 0), size, radius=0.0, segments=1)
+            # Box x across the tread, Blender z out from the axle, y along the turn.
+            lug.matrix_world = kit.Matrix.Translation(kit.G(*c)) @ kit.Matrix.Rotation(a, 4, "X") @ kit.Matrix.Rotation(0.2 * (1 if row else -1), 4, "Z")
+            out.append(lug)
+    return out
+
+
+def _nuts(nut, sides):
+    out = []
+    for i in range(6):
+        a = 2 * math.pi * i / 6
+        out.append(kit.tube(f"nut{i}", nut, (0.355, 0.27 * math.cos(a), 0.27 * math.sin(a)), (0.39, 0.27 * math.cos(a), 0.27 * math.sin(a)), 0.026, 0.022, sides=sides))
+    return out
+
+
+def tire_game():
+    rubber = kit.material("rubber", _rubber, 0.9)
+    rim = kit.material("rim", _rim, 0.5)
+    nut = kit.material("nut", _painted_steel((0x8f897c, 0xa49d8e), 0.7), 0.4)
+    return ([kit.lathe("tire", rubber, TIRE_GAME, sides=28), kit.lathe("rim", rim, RIM_GAME, sides=28)]
+            + _lugs(rubber, False) + _nuts(nut, 6))
+
+
+def tire():
+    """A chunky off-road tire on a cream steel wheel: staggered tread lugs,
+    a sidewall bead, eight vent holes, six wheel nuts and a hubcap."""
+    rubber = kit.material("rubber", _rubber, 0.9)
+    rim = kit.material("rim", _rim, 0.5)
+    dark = kit.material("hole", kit.flat(0x161514), 0.9)
+    nut = kit.material("nut", _painted_steel((0x8f897c, 0xa49d8e), 0.7), 0.4)
+    under = [(x, min(r, 0.965) if abs(x) < 0.3 else r) for x, r in TIRE_PROFILE]
+    parts = [kit.lathe("carcass", rubber, under, sides=96), kit.lathe("wheel", rim, RIM_PROFILE, sides=96)]
+    parts.append(kit.lathe("bead", rubber, [(0.352, 0.705), (0.362, 0.715), (0.362, 0.735), (0.352, 0.745)], sides=96))
+    parts += _lugs(rubber, True)
+    for i in range(8):
+        a = 2 * math.pi * (i + 0.5) / 8
+        parts.append(kit.tube(f"vent{i}", dark, (0.29, 0.54 * math.cos(a), 0.54 * math.sin(a)), (0.31, 0.54 * math.cos(a), 0.54 * math.sin(a)), 0.03, 0.03, sides=20))
+    parts += _nuts(nut, 6)
+    return parts
+
+
+PROPS.update({
+    "tire": {"build": tire, "game": tire_game, "tris": 1700, "size": 512, "sharp": 55, "ray": 0.05, "ao": 0.35, "ground": False, "view": (0.9, 15)},
+})
+
+
+# ---------------------------------------------------------------- rifle sights
+
+# gear_model.zig draws camp/rifle_iron with its origin at sight-line
+# coordinates (-0.0156, 0.0235, 0): the sights are modeled on the sight line
+# (x 0, notch floor 28.5 mm and bead 34 mm above the bore) and shifted into
+# the rifle model's own frame. They are merged into rifle_iron.glb.
+RIFLE_ORIGIN = (-0.0156, 0.0235, 0.0)
+
+
+def _blued(nodes, links, co):
+    n = noise(nodes, links, co, 900.0, 3.0)
+    return ramp(nodes, links, n, [(0.3, 0x1d1c20), (0.7, 0x2b2a2f)])
+
+
+def _brass(nodes, links, co):
+    n = noise(nodes, links, co, 900.0, 3.0)
+    return ramp(nodes, links, n, [(0.3, 0xd9a84a), (0.7, 0xf0c66a)])
+
+
+def rifle_sights():
+    """Rear leaf with a U notch on a saddle, front blade on a ramp with a
+    brass bead inside a round hood."""
+    steel = kit.material("blued", _blued, 0.35)
+    brass = kit.material("bead", _brass, 0.3)
+    p = []
+    # Rear: saddle clamped to the barrel, the leaf, the notch.
+    p.append(kit.rounded_box("saddle", steel, (0, 0.0095, 0.667), (0.019, 0.009, 0.026), radius=0.002, segments=2))
+    p.append(kit.rounded_box("screw", steel, (0, 0.0150, 0.6555), (0.006, 0.003, 0.004), radius=0.001, segments=1))
+    for side in (-1, 1):
+        p.append(kit.rounded_box(f"ear{side}", steel, (side * 0.0058, 0.02575, 0.6665), (0.0056, 0.0245, 0.003), radius=0.0008, segments=1))
+    p.append(kit.rounded_box("leaf", steel, (0, 0.021, 0.6665), (0.0172, 0.015, 0.003), radius=0.0008, segments=1))
+    # The U: a round floor at 28.5 mm, 6 mm wide.
+    p.append(kit.tube("u", steel, (0, 0.0285 - 0.003, 0.665), (0, 0.0285 - 0.003, 0.668), 0.003, 0.003, sides=12))
+    # Front: ramp, blade, bead, hood.
+    p.append(kit.rounded_box("ramp", steel, (0, 0.0125, 1.082), (0.012, 0.01, 0.034), radius=0.0015, segments=1))
+    p.append(kit.rounded_box("blade", steel, (0, 0.02575, 1.093), (0.0028, 0.0165, 0.004), radius=0.0005, segments=1))
+    p.append(kit.blob("bead", brass, (0, 0.034, 1.0925), (0.005, 0.005, 0.005), rough=0.0, subdiv=2))
+    hood = kit.tube("hood", steel, (0, 0.0295, 1.083), (0, 0.0295, 1.102), 0.0115, 0.0115, sides=16, caps=False)
+    sol = hood.modifiers.new("solid", "SOLIDIFY")
+    sol.thickness = 0.0012
+    p.append(hood)
+    for ob in p:
+        kit.settle(ob)
+        ob.data.transform(kit.Matrix.Translation(kit.G(-RIFLE_ORIGIN[0], -RIFLE_ORIGIN[1], -RIFLE_ORIGIN[2])))
+    return p
+
+
+PROPS.update({
+    "rifle_sights": {"build": rifle_sights, "tris": 420, "size": 128, "sharp": 50, "ray": 0.0015, "ao": 0.4, "ground": False,
+                     "roughness": 0.4, "into": "rifle_iron", "view": (1.2, 20)},
+})
+
+
+# ---------------------------------------------------------------- cockpits
+
+# cockpit.zig: the gauge faces lean back toward the seat. Right, up and the
+# normal toward the driver, in game axes (+x is the driver's left).
+DIAL_R = (-1.0, 0.0, 0.0)
+DIAL_U = (0.0, 0.96, 0.28)
+DIAL_N = (0.0, 0.28, -0.96)
+
+
+def _framed(ob, origin, X, Y, Z):
+    """Places a part built in a local game frame at origin with axes X, Y, Z
+    (game vectors)."""
+    A = kit.Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
+    B = kit.Matrix(((X[0], Y[0], Z[0]), (X[1], Y[1], Z[1]), (X[2], Y[2], Z[2])))
+    m = (A @ B @ A.inverted()).to_4x4()
+    m.translation = kit.G(*origin)
+    ob.matrix_world = m @ ob.matrix_world
+    kit.settle(ob)
+    return ob
+
+
+def _box(name, mat, center, size, hi, radius=0.01):
+    return kit.rounded_box(name, mat, center, size, radius=radius if hi else 0.0, segments=2 if hi else 1)
+
+
+def _vinyl(base):
+    def paint(nodes, links, co):
+        n = noise(nodes, links, co, 60.0, 5.0)
+        grain = noise(nodes, links, co, 400.0, 2.0)
+        col = ramp(nodes, links, n, [(0.3, base[0]), (0.7, base[1])])
+        return mix(nodes, links, col, ramp(nodes, links, grain, [(0.0, base[0])]), math_node(nodes, links, "MULTIPLY", grain, 0.3))
+    return paint
+
+
+def _cloth(base):
+    def paint(nodes, links, co):
+        weave = noise(nodes, links, co, 700.0, 1.0)
+        n = noise(nodes, links, co, 20.0, 3.0)
+        col = ramp(nodes, links, n, [(0.3, base[0]), (0.7, base[1])])
+        return mix(nodes, links, col, ramp(nodes, links, weave, [(0.0, base[0])]), math_node(nodes, links, "MULTIPLY", weave, 0.4))
+    return paint
+
+
+def _dial_parts(name, mats, face, radius, hi, ticks=11, inner=None):
+    """A round instrument on the dash: housing, bezel, face and tick marks.
+    face: the face's center (game). inner: the face radius (defaults to
+    0.9 of the bezel)."""
+    housing, bezel, dial, mark = mats
+    sides = 28 if hi else 18
+    inner = inner or radius * 0.9
+    N = DIAL_N
+    def along(k):
+        return (face[0] + N[0] * k, face[1] + N[1] * k, face[2] + N[2] * k)
+    out = [kit.tube(f"{name}_house", housing, along(-0.12), along(-0.004), radius * 0.85, radius * 1.05, sides=sides),
+           kit.tube(f"{name}_bezel", bezel, along(-0.004), along(0.0), radius, radius * 0.96, sides=sides),
+           kit.tube(f"{name}_face", dial, along(0.0), along(0.002), inner, inner * 0.99, sides=sides)]
+    for i in range(ticks):
+        f = i / (ticks - 1)
+        a = (f - 0.5) * 4.2
+        major = i % 5 == 0
+        length = inner * (0.24 if major else 0.14)
+        r0 = inner * 0.9 - length / 2
+        d = [math.cos(a) * DIAL_U[k] + math.sin(a) * DIAL_R[k] for k in range(3)]
+        side = [math.cos(a) * DIAL_R[k] - math.sin(a) * DIAL_U[k] for k in range(3)]
+        c = along(0.0035)
+        c = (c[0] + d[0] * r0, c[1] + d[1] * r0, c[2] + d[2] * r0)
+        t = _box(f"{name}_tick{i}", mark, (0, 0, 0), (0.0045 if major else 0.003, length, 0.0015), False)
+        out.append(_framed(t, c, side, d, N))
+    return out
+
+
+def gauge_needle():
+    """A gauge's needle on its pivot: along +Y from the origin, +Z toward the
+    driver (cockpit.zig turns it with the reading)."""
+    return gauge_needle_game()
+
+
+def gauge_needle_game():
+    paint = kit.material("needle", kit.flat(0xe97c48), 0.4)
+    cap = kit.material("cap", _painted_steel((0xb9ab8e, 0xcfc2a7), 0.8), 0.4)
+    blade = kit.tube("blade", paint, (0, -0.012, 0.0022), (0, 0.058, 0.0022), 0.0028, 0.0009, sides=4)
+    return [blade, kit.tube("pivot", cap, (0, 0, 0.0), (0, 0, 0.006), 0.009, 0.007, sides=10)]
+
+
+def _torus(name, mat, R, r, sides, rings):
+    """A ring in the local game x/y plane about the z axis (a steering rim)."""
+    import bmesh
+    bm = bmesh.new()
+    loops = []
+    for i in range(sides):
+        a = 2 * math.pi * i / sides
+        c = (R * math.cos(a), R * math.sin(a), 0.0)
+        ring = []
+        for j in range(rings):
+            b = 2 * math.pi * j / rings
+            p = (c[0] + r * math.cos(b) * math.cos(a), c[1] + r * math.cos(b) * math.sin(a), r * math.sin(b))
+            ring.append(bm.verts.new(kit.G(*p)))
+        loops.append(ring)
+    for i in range(sides):
+        a, b = loops[i], loops[(i + 1) % sides]
+        for j in range(rings):
+            bm.faces.new((a[j], a[(j + 1) % rings], b[(j + 1) % rings], b[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return kit._object(name, bm, mat)
+
+
+def _wheel_parts(hi):
+    """The truck's steering wheel about its hub: rim radius 18 cm in the x/y
+    plane, the column along +z (into the dash). Three spokes, left, right
+    and down, as the wheel sits with the front tires straight."""
+    grip = kit.material("grip", _vinyl((0x1f1e20, 0x2c2a2b)), 0.6)
+    spoke = kit.material("spoke", _painted_steel((0x8b8676, 0xa39d8b), 0.75), 0.4)
+    horn = kit.material("horn", _vinyl((0x232224, 0x2e2c2e)), 0.5)
+    parts = [_torus("rim", grip, 0.183, 0.017 if hi else 0.016, 48 if hi else 20, 10 if hi else 6)]
+    for i, a in enumerate((0.0, math.pi, -math.pi / 2)):
+        tip = (0.172 * math.cos(a), 0.172 * math.sin(a), 0.0)
+        parts.append(kit.tube(f"spoke{i}", spoke, (0.03 * math.cos(a), 0.03 * math.sin(a), 0.012), tip, 0.013, 0.009, sides=8 if hi else 5))
+    parts.append(kit.tube("boss", horn, (0, 0, -0.012), (0, 0, 0.05), 0.05, 0.044, sides=24 if hi else 12))
+    if hi:
+        parts.append(kit.tube("emblem", spoke, (0, 0, -0.016), (0, 0, -0.012), 0.022, 0.022, sides=20))
+    return parts
+
+
+def cab_wheel():
+    return _wheel_parts(True)
+
+
+def cab_wheel_game():
+    return _wheel_parts(False)
+
+
+TRIM = (0x3f4d4d, 0x4b5958)  # between the two trucks' code colors 0x465849 and 0x435156
+
+
+def _dash_parts(hi):
+    """The utility trucks' dashboard about the dash point (0, sill, front
+    pillar foot): the panel closing the opening behind the hood, a padded
+    top, the speedometer and a fuel gauge before the driver, a radio and
+    heater block in the middle, two vents, a glovebox, and the steering
+    column down to the wheel's hub."""
+    trim = kit.material("trim", _painted_steel(TRIM, 0.72), 0.55)
+    pad = kit.material("pad", _vinyl((0x232325, 0x2f2f31)), 0.7)
+    black = kit.material("black", _vinyl((0x161617, 0x1f1f21)), 0.5)
+    bezel = kit.material("bezel", _painted_steel((0xb9ab8e, 0xcfc2a7), 0.8), 0.35)
+    dial = kit.material("dial", kit.flat(0x262c2b), 0.6)
+    mark = kit.material("mark", kit.flat(0xe7d8b4), 0.6)
+    chrome = kit.material("chrome", _painted_steel((0x9a9a94, 0xb4b3ab), 0.85), 0.3)
+    parts = [_box("panel", trim, (0, -0.091, -0.12), (1.59, 0.196, 0.38), hi, 0.02),
+             _box("top", pad, (0, 0.005, -0.115), (1.59, 0.024, 0.41), hi, 0.01)]
+    if hi:
+        kit.displace(parts[1], 0.0015, 0.03, levels=1)
+    # The instruments: speedometer (the needle is its own model) and a
+    # small fuel gauge, both under one hood.
+    speed = (0.34, 0.075, -0.168)  # cockpit.zig speedometer()
+    parts += _dial_parts("speed", (black, bezel, dial, mark), speed, 0.087, hi, inner=0.079)
+    fuel = (0.16, 0.052, -0.16)
+    parts += _dial_parts("fuel", (black, bezel, dial, mark), fuel, 0.045, hi, ticks=5, inner=0.04)
+    parts.append(_box("cowl", pad, (0.27, 0.082, -0.075), (0.36, 0.035, 0.17), hi, 0.012))
+    # The face toward the seats is at z -0.31.
+    face = -0.31
+    parts.append(_box("radio", black, (0.0, -0.075, face - 0.01), (0.26, 0.07, 0.03), hi, 0.006))
+    for i, x in enumerate((-0.09, 0.09)):
+        parts.append(kit.tube(f"knob{i}", chrome, (x, -0.075, face - 0.025), (x, -0.075, face - 0.045), 0.014, 0.012, sides=12 if hi else 8))
+    parts.append(_box("dial_win", bezel, (0.0, -0.06, face - 0.027), (0.11, 0.022, 0.004), hi, 0.002))
+    parts.append(_box("heater", black, (0.0, -0.15, face - 0.008), (0.24, 0.05, 0.02), hi, 0.005))
+    for i, x in enumerate((-0.06, 0.0, 0.06)):
+        parts.append(_box(f"slider{i}", chrome, (x, -0.15, face - 0.02), (0.012, 0.022, 0.008), hi, 0.002))
+    for i, x in enumerate((-0.56, 0.62)):
+        parts.append(_box(f"vent{i}", black, (x, -0.04, face - 0.008), (0.14, 0.06, 0.02), hi, 0.006))
+        if hi:
+            for j in range(4):
+                parts.append(_box(f"vane{i}{j}", trim, (x, -0.058 + j * 0.012, face - 0.02), (0.13, 0.004, 0.006), hi, 0.001))
+    parts.append(_box("glovebox", trim, (-0.42, -0.10, face - 0.006), (0.36, 0.12, 0.014), hi, 0.008))
+    parts.append(_box("latch", chrome, (-0.42, -0.055, face - 0.016), (0.05, 0.014, 0.008), hi, 0.002))
+    parts.append(kit.tube("key", chrome, (0.18, -0.13, face), (0.18, -0.13, face - 0.03), 0.012, 0.01, sides=10 if hi else 6))
+    # The steering column from the dash down to the wheel's hub.
+    hub = (0.34, -0.048, -0.34)
+    parts.append(kit.tube("column", black, (hub[0], hub[1] - 0.035, hub[2] + 0.09), (0.34, -0.13, -0.29), 0.045, 0.05, sides=16 if hi else 10))
+    parts.append(kit.tube("shroud", black, (0.34, -0.11, -0.30), (0.34, -0.15, -0.20), 0.065, 0.07, sides=16 if hi else 10))
+    parts.append(kit.tube("stalk", black, (0.28, -0.085, -0.255), (0.17, -0.09, -0.27), 0.007, 0.006, sides=6 if hi else 4))
+    return parts
+
+
+def cab_dash():
+    return _dash_parts(True)
+
+
+def cab_dash_game():
+    return _dash_parts(False)
+
+
+HELI_TRIM = (0x2f413c, 0x3a4c46)
+FLIGHT_DIAL = (0.0, 1.398, 2.175)
+
+
+def _heli_parts(hi):
+    """The helicopter's inner shell in the aircraft's frame (cockpit.zig
+    flight): brow, sills, bulkhead, floor, the frame round the side panes,
+    two seats, the instrument panel with three dials (the attitude face and
+    the needles are drawn on top) and a row of switches."""
+    trim = kit.material("trim", _painted_steel(HELI_TRIM, 0.75), 0.55)
+    seal = kit.material("seal", _vinyl((0x1f2524, 0x2a3130)), 0.7)
+    brass = kit.material("brass", _brass, 0.3)
+    cloth = kit.material("cloth", _cloth((0x5a4a36, 0x6c5a43)), 0.9)
+    black = kit.material("black", _vinyl((0x161617, 0x1f1f21)), 0.5)
+    bezel = kit.material("bezel", _painted_steel((0xa9a892, 0xc0bfa8), 0.8), 0.35)
+    dial = kit.material("dial", kit.flat(0x262c2b), 0.6)
+    mark = kit.material("mark", kit.flat(0xe7d8b4), 0.6)
+    face = kit.material("face", _vinyl((0x2b3232, 0x363d3d)), 0.6)
+    floor = kit.material("floor", _treadplate if hi else kit.flat(0x3a3d3a), 0.7)
+    parts = [_box("brow", trim, (0, 2.203, 1.06), (1.78, 0.10, 1.72), hi, 0.03),
+             _box("strip", seal, (0, 2.148, 1.895), (1.60, 0.034, 0.105), hi, 0.01),
+             _box("bulkhead", trim, (0, 1.39, 0.238), (1.78, 1.57, 0.08), hi, 0.02),
+             _box("floor", floor, (0, 0.62, 1.23), (1.74, 0.16, 2.04), hi, 0.02)]
+    n = 9 if hi else 6
+    for sign in (-1, 1):
+        post = (sign * 0.70, 1.035, 2.197)
+        brow = (sign * 0.73, 2.16, 1.91)
+        rear = (sign * 0.85, 1.045, 0.43)
+        ridge = (sign * 0.863, 2.16, 0.43)
+        parts.append(kit.tube(f"post{sign}", trim, post, brow, 0.048, 0.037, sides=n))
+        parts.append(kit.tube(f"postseal{sign}", seal, (post[0], post[1], post[2] - 0.027), (brow[0], brow[1], brow[2] - 0.027), 0.032, 0.028, sides=n - 2))
+        parts.append(kit.tube(f"browrail{sign}", trim, brow, ridge, 0.044, 0.058, sides=n))
+        parts.append(kit.tube(f"rearpost{sign}", seal, rear, ridge, 0.061, 0.062, sides=n))
+        parts.append(kit.tube(f"sillrail{sign}", trim, rear, post, 0.052, 0.049, sides=n))
+        parts.append(_box(f"sill{sign}", trim, (sign * 0.841, 0.838, 1.22), (0.10, 0.47, 1.91), hi, 0.02))
+        parts.append(_box(f"brassstrip{sign}", brass, (sign * 0.781, 0.955, 1.23), (0.03, 0.028, 0.25), hi, 0.006))
+        # Seats: a frame, a cushion and a back cushion with a seam.
+        parts.append(_box(f"seatbase{sign}", seal, (sign * 0.52, 0.76, 1.01), (0.42, 0.2, 0.73), hi, 0.02))
+        parts.append(_box(f"cushion{sign}", cloth, (sign * 0.52, 0.915, 1.03), (0.40, 0.11, 0.66), hi, 0.045))
+        parts.append(_box(f"back{sign}", seal, (sign * 0.52, 1.276, 0.683), (0.42, 0.82, 0.134), hi, 0.03))
+        parts.append(_box(f"backpad{sign}", cloth, (sign * 0.52, 1.30, 0.755), (0.38, 0.66, 0.05), hi, 0.022))
+        if hi:
+            kit.displace(parts[-1], 0.004, 0.08, levels=1)
+            kit.displace(parts[-3], 0.004, 0.08, levels=1)
+            parts.append(_box(f"belt{sign}", black, (sign * 0.42, 1.30, 0.785), (0.05, 0.62, 0.006), hi, 0.003))
+            parts.append(_box(f"seam{sign}", seal, (sign * 0.52, 1.30, 0.782), (0.36, 0.006, 0.004), hi, 0.002))
+    # The panel and its hood.
+    parts += [_box("panel", trim, (0, 1.198, 2.339), (0.87, 0.625, 0.214), hi, 0.02),
+              _box("lip", seal, (0, 1.514, 2.318), (0.91, 0.030, 0.238), hi, 0.012),
+              _box("face", face, (0, 1.258, 2.227), (0.84, 0.417, 0.02), hi, 0.006),
+              _box("brassline", brass, (0, 1.251, 2.213), (0.81, 0.009, 0.015), hi, 0.003)]
+    for x in (0.225, -0.225):
+        parts += _dial_parts(f"g{x}", (black, bezel, dial, mark), (FLIGHT_DIAL[0] + x, FLIGHT_DIAL[1], FLIGHT_DIAL[2]), 0.087, hi, inner=0.079)
+    # The attitude dial's housing and bezel only: the sky and earth face is
+    # drawn by cockpit.attitude over the dark bowl.
+    N = DIAL_N
+    def at(k):
+        return (FLIGHT_DIAL[0] + N[0] * k, FLIGHT_DIAL[1] + N[1] * k, FLIGHT_DIAL[2] + N[2] * k)
+    parts.append(kit.tube("att_house", black, at(-0.10), at(-0.007), 0.082, 0.103, sides=28 if hi else 18))
+    parts.append(kit.tube("att_bezel", bezel, at(-0.007), at(0.0), 0.102, 0.096, sides=28 if hi else 18))
+    parts.append(kit.tube("att_bowl", dial, at(0.0003), at(0.0012), 0.092, 0.092, sides=28 if hi else 18))
+    for i in range(6):
+        x = i * 0.124 - 0.31
+        parts.append(kit.tube(f"boss{i}", seal, (x, 1.189, 2.218), (x, 1.189, 2.194), 0.028, 0.023, sides=10 if hi else 6))
+        tip = (x, 1.209, 2.163)
+        parts.append(kit.tube(f"toggle{i}", bezel, (x, 1.189, 2.193), tip, 0.006, 0.005, sides=6 if hi else 4))
+        knob = kit.material(f"knob{i}", kit.flat(0xba4c2b if i == 0 else 0xb8bda3), 0.5)
+        parts.append(kit.tube(f"knob{i}", knob, tip, (tip[0], tip[1] + 0.006, tip[2] - 0.01), 0.011, 0.01, sides=8 if hi else 5))
+    if hi:
+        # Labels under the switches and screws in the panel's corners.
+        for i in range(6):
+            x = i * 0.124 - 0.31
+            parts.append(_box(f"label{i}", mark, (x, 1.150, 2.217), (0.05, 0.008, 0.002), hi, 0.001))
+        for sx in (-0.4, 0.4):
+            for sy in (1.07, 1.45):
+                parts.append(kit.tube(f"screw{sx}{sy}", bezel, (sx, sy, 2.218), (sx, sy, 2.214), 0.007, 0.007, sides=8))
+    return parts
+
+
+def heli_cockpit():
+    return _heli_parts(True)
+
+
+def heli_cockpit_game():
+    return _heli_parts(False)
+
+
+PROPS.update({
+    "gauge_needle": {"build": gauge_needle, "game": gauge_needle_game, "tris": 60, "size": 128, "sharp": 50, "ray": 0.004, "ao": 0.2, "ground": False, "roughness": 0.4, "view": (1.0, 30)},
+    "cab_wheel": {"build": cab_wheel, "game": cab_wheel_game, "tris": 600, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.3, "ground": False, "roughness": 0.55, "view": (0.9, 30)},
+    "cab_dash": {"build": cab_dash, "game": cab_dash_game, "tris": 1400, "size": 512, "sharp": 45, "ray": 0.008, "ao": 0.45, "ground": False, "view": (0.6, 25)},
+    "heli_cockpit": {"build": heli_cockpit, "game": heli_cockpit_game, "tris": 2600, "size": 512, "sharp": 45, "ray": 0.01, "ao": 0.45, "ground": False, "view": (0.5, 20)},
 })

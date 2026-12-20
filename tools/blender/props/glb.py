@@ -74,3 +74,68 @@ def write(lo, color, normal, out, name, double=False, roughness=0.86):
     _png(os.path.join(out, name + ".png"), color)
     _png(os.path.join(out, name + "_n.png"), normal)
     return len(idx) // 3
+
+
+def _read(path):
+    with open(path, "rb") as f:
+        b = f.read()
+    n = struct.unpack("<I", b[12:16])[0]
+    doc = json.loads(b[20:20 + n])
+    blob = b[20 + n + 8:] if len(b) > 20 + n else b""
+    return doc, bytearray(blob)
+
+
+def _write(path, doc, blob):
+    blob = bytes(blob) + b"\0" * (-len(blob) % 4)
+    doc["buffers"] = [{"byteLength": len(blob)}]
+    js = json.dumps(doc, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    body = struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(blob), 0x004E4942) + blob
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body)
+
+
+def merge(target, part, name):
+    """Appends the one-primitive GLB `part` to the first mesh of `target` as
+    its own primitive and material (sights onto the rifle). The counts before
+    the append are kept in the target's extras, so building again replaces
+    the part rather than adding a second copy."""
+    doc, blob = _read(target)
+    extras = doc.setdefault("extras", {})
+    old = extras.get("park_parts", {}).get(name)
+    if old:
+        prims = doc["meshes"][0]["primitives"]
+        doc["meshes"][0]["primitives"] = [p for p in prims if p.get("material") != old["materials"]]
+        for key in ("materials", "textures", "images", "accessors", "bufferViews", "samplers"):
+            doc[key] = doc.get(key, [])[:old[key]]
+        del blob[old["bytes"]:]
+    blob += b"\0" * (-len(blob) % 4)
+    counts = {key: len(doc.get(key, [])) for key in ("materials", "textures", "images", "accessors", "bufferViews", "samplers")}
+    counts["bytes"] = len(blob)
+    pdoc, pblob = _read(part)
+    for v in pdoc["bufferViews"]:
+        v = dict(v)
+        v["byteOffset"] = v.get("byteOffset", 0) + counts["bytes"]
+        doc["bufferViews"].append(v)
+    blob += pblob
+    for a in pdoc["accessors"]:
+        a = dict(a)
+        a["bufferView"] += counts["bufferViews"]
+        doc["accessors"].append(a)
+    doc.setdefault("samplers", []).extend(pdoc["samplers"])
+    doc.setdefault("images", []).extend(pdoc["images"])
+    for t in pdoc["textures"]:
+        doc.setdefault("textures", []).append({"sampler": t["sampler"] + counts["samplers"], "source": t["source"] + counts["images"]})
+    m = json.loads(json.dumps(pdoc["materials"][0]))
+    m["pbrMetallicRoughness"]["baseColorTexture"]["index"] += counts["textures"]
+    if "normalTexture" in m:
+        m["normalTexture"]["index"] += counts["textures"]
+    m["name"] = name
+    doc["materials"].append(m)
+    prim = json.loads(json.dumps(pdoc["meshes"][0]["primitives"][0]))
+    prim["attributes"] = {k: v + counts["accessors"] for k, v in prim["attributes"].items()}
+    prim["indices"] += counts["accessors"]
+    prim["material"] = counts["materials"]
+    doc["meshes"][0]["primitives"].append(prim)
+    extras.setdefault("park_parts", {})[name] = counts
+    _write(target, doc, blob)

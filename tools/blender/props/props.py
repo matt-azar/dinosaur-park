@@ -45,15 +45,26 @@ def main():
             names.append(args[i])
             i += 1
     todo = names or list(shapes.PROPS)
+    # A merged part changes a model it does not own: build it only by name.
+    if not names:
+        todo = [n for n in todo if "into" not in shapes.PROPS[n]]
     for name in todo:
         spec = shapes.PROPS[name]
         random.seed(name)
         kit.reset()
         hi = spec["build"]()
-        lo = kit.game_mesh(hi, spec["tris"], spec.get("sharp", 40))
+        if "game" in spec:
+            lo = kit.finish(kit.join(spec["game"]()), spec["tris"], spec.get("sharp", 40))
+        else:
+            lo = kit.game_mesh(hi, spec["tris"], spec.get("sharp", 40))
         color, normal = kit.bake(lo, hi, spec["size"], ground=spec.get("ground", True), ao=spec.get("ao", 0.55), ray=spec.get("ray", 0.02))
         tris = glb.write(lo, color, normal, out, name, double=spec.get("double", False), roughness=spec.get("roughness", 0.86))
         print(f"{name}: {tris} triangles")
+        if "into" in spec:
+            # A part of another model (the rifle's sights): its own GLB is
+            # only the step that merges it into the target.
+            glb.merge(os.path.join(out, spec["into"] + ".glb"), os.path.join(out, name + ".glb"), name)
+            os.remove(os.path.join(out, name + ".glb"))
         if preview:
             kit.preview(lo, os.path.join(out, name + ".png"), os.path.join(out, name + "_n.png"), os.path.join(preview, name + ".png"), spec.get("view", (1.0, 30)))
 

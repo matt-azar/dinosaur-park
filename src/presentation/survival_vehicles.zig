@@ -118,7 +118,7 @@ pub fn draw(mesh: *geo.Mesh, s: *const Sim, models: anytype, alpha: f64, comptim
     const inside = aboard and (s.owner.first or (models != null and models.?.in_cab));
     const furnished = inside or (models != null and models.?.furnishedCab(e.role, base));
     if (models != null and try models.?.vehicleAt(e, base, yaw, .{ .cab = inside, .pitch = tilt.pitch, .roll = tilt.roll, .handle = h, .steering = if (aboard) s.owner.steering else null })) {
-        if (furnished) try @import("cockpit.zig").draw(mesh, e.role, tilt.matrix(base, yaw), if (aboard) f(s.owner.steering) else 0, if (aboard) f(s.owner.velocity) else 0, inside);
+        if (furnished) try @import("cockpit.zig").drawModeled(mesh, models.?, e.role, tilt.matrix(base, yaw), if (aboard) f(s.owner.steering) else 0, if (aboard) f(s.owner.velocity) else 0, inside);
         return;
     }
     if (inside) return;

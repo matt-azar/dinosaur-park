@@ -1047,7 +1047,10 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
             if (inside and e.role == .helicopter) {
                 const terrain = &park.world.get().map;
                 const height = e.y - @max(terrain.water_level, terrain.groundY(e.x, e.z));
-                try @import("cockpit.zig").flight(mesh, p.base, p.yaw, tilt, f(std.math.hypot(e.vx, e.vz)), f(height));
+                if (models) |lib|
+                    try @import("cockpit.zig").flightModeled(mesh, lib, p.base, p.yaw, tilt, f(std.math.hypot(e.vx, e.vz)), f(height))
+                else
+                    try @import("cockpit.zig").flight(mesh, p.base, p.yaw, tilt, f(std.math.hypot(e.vx, e.vz)), f(height));
                 if (models) |lib| try occupants.draw(lib, sim, e, actor, p.base, p.yaw, tilt);
                 continue;
             }
@@ -1063,7 +1066,7 @@ pub fn addWithModels(mesh: *Mesh, sim: anytype, models: anytype) !void {
                     .spin = if (turning) frame.seconds else 0,
                     .doors = if (e.role == .bus) @import("../game/vehicles/bus_doors.zig").openness(sim, d) else 0,
                 })) {
-                    if (furnished) try @import("cockpit.zig").draw(mesh, e.role, tilt.matrix(p.base, p.yaw), if (aboard) f(sim.owner.steering) else 0, if (aboard) f(sim.owner.velocity) else 0, inside);
+                    if (furnished) try @import("cockpit.zig").drawModeled(mesh, lib, e.role, tilt.matrix(p.base, p.yaw), if (aboard) f(sim.owner.steering) else 0, if (aboard) f(sim.owner.velocity) else 0, inside);
                     try occupants.draw(lib, sim, e, actor, p.base, p.yaw, tilt);
                     continue;
                 }

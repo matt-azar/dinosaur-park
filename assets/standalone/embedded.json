@@ -48,6 +48,8 @@
   ],
   "camp": [
     "axe",
+    "cab_dash",
+    "cab_wheel",
     "camp_gate",
     "camp_pack",
     "camp_snare",
@@ -60,6 +62,8 @@
     "dino_nest",
     "forage_fruit_a",
     "forage_fruit_b",
+    "gauge_needle",
+    "heli_cockpit",
     "lift_beacon",
     "lift_cage",
     "lift_hatch",
@@ -73,6 +77,7 @@
     "litter_wrapper",
     "mission_cairn",
     "rifle",
-    "rifle_iron"
+    "rifle_iron",
+    "tire"
   ]
 }

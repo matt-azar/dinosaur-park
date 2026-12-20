@@ -76,11 +76,30 @@ The lift models are modeled for a 2 m cell and scaled by `half / 0.95`. `data/ca
 
 Batch 1 review fix: the campfire stones read their soot from the distance to the fire's center, but each stone's paint saw its own origin, so every stone baked nearly black. `kit.settle` now moves a part's placement into its vertices; the stones are gray with soot on the inner faces.
 
+Batch 3 (third thread, Claude@cloud-standins3): six more models in `assets/standalone/camp/`, the cage repainted, and an in-game review of batch 2.
+
+| Model | Triangles | Texture | Replaces |
+|---|---|---|---|
+| `rifle_sights` (merged into `rifle_iron.glb`) | 420 | 128 px | `gear_model.iron`: saddle and U-notch leaf at the rear, ramp, blade, brass bead and round hood at the front, on the same sight line (notch floor 28.5 mm, bead 34 mm). `glb.merge` appends it as a second primitive and records the counts in the rifle's `extras.park_parts`, so building it again replaces it. `gear_model.draw` draws the code sights only with the code rifle |
+| `tire` | 1,580 | 512 px | the near `vehicle_wheels.mesh` (about 1,300). Chunky staggered lugs as real geometry, a cream steel wheel with vents, nuts and hubcap, unit radius about X like the code tire. `Library.wheelSet` uses it for near tires; far tires keep the code lathe |
+| `cab_dash` | 920 | 512 px | `cockpit.draw`'s panel, padded top, speedometer housing and marks, plus a fuel gauge, radio, heater sliders, two vents, glovebox, key and the steering column. Dash-local, one model for both utility trucks |
+| `cab_wheel` | 330 | 256 px | the code wheel: rim, three spokes (left, right, down), horn boss. Turns three times the tires' angle about its column |
+| `gauge_needle` | 48 | 128 px | each needle (truck speedometer, the helicopter's airspeed and height) |
+| `heli_cockpit` | 1,590 | 512 px | `cockpit.flight`'s brow, sills, bulkhead, floor, window frame, seats (cloth cushions, belts), panel, three dial housings and six switches. The attitude face stays code, drawn over the model's dark bowl |
+
+`cockpit.drawModeled` and `cockpit.flightModeled` take the Library as `anytype` and fall back to `draw` and `flight`, which the unit tests keep calling. The cutaway pillars and headliner (owner at the wheel) stay code. The speedometer face sits 12 mm higher in both the model and the code, so more of its lower marks clear the padded top (the old-truck test keeps it 15 cm under the driver's eye). `data/camp.dpz` grew from 7.1 MB to 8.9 MB.
+
+Feeder cage paint: `GREEN` (cage, walls, hatch post) from 0x37412f/0x46513c to 0x5f6d4b/0x72805c and the bars from 0x50564d to 0x767d70, as it read near black in shade.
+
+Builder changes: `kit.lathe` (solids about game X), `kit.join` and `kit.finish`, a spec key `"game"` for props that model their own game mesh (the bake still comes from the detailed `build`), `"into"` for a part merged into another model (built only when named), and `rounded_box` with `radius=0` for plain boxes.
+
 ## Measured
 
 Godot frontend, llvmpipe in a cloud container, the Medium showcase with the models placed by a temporary hook (not committed): every model loads, is textured and lit, and casts shadows on High and Low. Pictures: project files `agent-shots/2026-12-20-standins/` (Blender previews `blender-*.png`, in-game `in-game-*.png`, `fruit-close.png`). Not seen on a real GPU, and not yet seen in an actual survival camp or on a forage tree in play.
 
 Batch 2, same setup with a temporary hook (not committed) placing props and a block of full litter: snag, frame, litter (High and Low), the campfire fix, and the Showcase feeder at 123, 1.1, 225 through a release (`"feeder": true`) with hatch, leaves, beacon, cage and folding walls. Pictures: project files `agent-shots/2026-12-20-standins-batch2/`. The snag was placed by the hook, not seen on a stripped tree in a reserve. Feeder cage paint reads close to black in shade.
+
+Batch 2 review (this thread, Godot frontend, llvmpipe, High and Low, current Showcase): snag, construction frame and litter read well (litter on pavement and on a deck, tints right, sits on the surface). The frame's tarp is a loud royal blue. The feeder cage read near black (fixed above). Batch 3 in the same setup with a temporary hook (not committed) calling `cockpit.drawModeled` and `flightModeled` at a fake chassis and placing tires: dash, wheel turned by steering, speedometer needle, the helicopter panel with needles and the attitude face, tires at High and Low. Pictures: project files `agent-shots/2026-12-20-standins-batch3/` (the in-game tire is the first paint, before the rim's dirt was reduced). Not seen while actually driving or flying, nor the sights in a raised rifle in play.
 
 ## Choices made (unconfirmed by Matt)
 
@@ -89,6 +108,8 @@ Batch 2, same setup with a temporary hook (not committed) placing props and a bl
 - One pack model for both the full snare and the dropped pack (the code used two colors).
 - Batch 2: the construction frame no longer has the pile tinted with the building's color (one model for every lot). Litter keeps the code palette as a tint, so a can's ends and a bottle's cap take the color too.
 - Normal maps on every prop (`normalTexture`, Blender tangent space). The renderer's `normal_amount` is 0.85 for any GLB with one.
+
+- Batch 3: an off-road lug tire on a cream steel wheel for every vehicle (the code tire was a road tire with spokes). A three-spoke truck wheel and a fuel gauge, radio and heater block that the code cab did not have. Brown cloth helicopter seats. The rifle's front sight has a round hood.
 
 ## Workarounds
 
@@ -103,10 +124,14 @@ Batch 2, same setup with a temporary hook (not committed) placing props and a bl
 
 Batch 2 (before its push): `zig build test` exit 0, `tests/run_all.sh -q` ENGINE PASS, `zig build godot` and the pictures above.
 
+Batch 3 (before its push): `tests/run_all.sh -q` ENGINE PASS (1,318 Zig tests, including a new check that the needle model's frame matches the code needle), `python3 data/models.py rebuild --check`, `zig build godot`. To look at the cab and cockpit without driving, put the hook described in Measured back in `view.zig` beside the litter draw.
+
 ## Left
 
-Batch 3 (rifle sights into the rifle GLB, truck and helicopter cockpits with wheel and needles separate, tires), then the rest of the table by rank. A look at a stripped tree in a reserve with the new snag. To add a prop: a builder in `tools/blender/props/shapes.py` (parts in game coordinates through `kit.blob`, `kit.tube`, `kit.rounded_box`, `kit.sheet`, paint through `kit.material`), an entry in `PROPS` with its triangle budget, then the steps above. Keep a Library argument out of functions that unit tests call (see Workarounds).
+The rest of the table by rank: interior contents, fence piers, bridges, dome tunnel lining, gulls, fish, the story tooth, the minigun, the balloon flame, the monitor. The cab's cutaway pillars and headliner (two sets of window figures) could become two small models. A look at the cab, cockpit and sights in actual play, and the snag on a stripped reserve tree. Graphics review of batch 3. To add a prop: a builder in `tools/blender/props/shapes.py` (parts in game coordinates through `kit.blob`, `kit.tube`, `kit.lathe`, `kit.rounded_box`, `kit.sheet`, paint through `kit.material`), an entry in `PROPS` with its triangle budget (and `"game"` if it models its own game mesh), then the steps above. Keep a Library argument out of functions that unit tests call (see Workarounds; `anytype` works).
 
 ## Overlap
 
 `src/presentation/camp_world.zig` and `src/presentation/mission.zig` are inside item-142's `src/presentation/` claim, so they are not in this item's claim. The edits there are small and independent (rule 13): each draw call tries the model first and keeps its old code as the fallback.
+
+Batch 3 also edits `src/presentation/cockpit.zig`, `gear_model.zig`, `models.zig` (`wheelSet`), `residents.zig` and `survival_vehicles.zig` (the two cab and cockpit calls) under the same rule: each tries the model and keeps the code as the fallback.

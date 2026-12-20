@@ -87,7 +87,8 @@ def rounded_box(name, material, center, size, radius=0.03, yaw=0.0, segments=2, 
     bmesh.ops.create_cube(bm, size=1.0)
     for v in bm.verts:
         v.co = Vector((v.co.x * size[0], v.co.y * size[2], v.co.z * size[1]))
-    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(radius, min(size) * 0.45), segments=segments, affect="EDGES", profile=0.5)
+    if radius > 0:
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=min(radius, min(size) * 0.45), segments=segments, affect="EDGES", profile=0.5)
     if sag:
         for v in bm.verts:
             if v.co.z > 0:
@@ -125,6 +126,29 @@ def tube(name, material, a, b, ra, rb, sides=8, rings=1, bend=None, caps=True):
     if caps:
         bm.faces.new(list(reversed(loops[0])))
         bm.faces.new(loops[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return _object(name, bm, material)
+
+
+def lathe(name, material, profile, sides=32):
+    """A solid of revolution about the game X axis (a tire, a rim). profile:
+    (x, radius) pairs in order; a radius of 0 closes that end."""
+    bm = bmesh.new()
+    rings = []
+    for x, r in profile:
+        if r <= 0:
+            rings.append([bm.verts.new(G(x, 0, 0))])
+            continue
+        rings.append([bm.verts.new(G(x, r * math.cos(2 * math.pi * s / sides), r * math.sin(2 * math.pi * s / sides)))
+                      for s in range(sides)])
+    for a, b in zip(rings, rings[1:]):
+        for s in range(sides):
+            if len(a) == 1:
+                bm.faces.new((a[0], b[(s + 1) % sides], b[s]))
+            elif len(b) == 1:
+                bm.faces.new((a[s], a[(s + 1) % sides], b[0]))
+            else:
+                bm.faces.new((a[s], a[(s + 1) % sides], b[(s + 1) % sides], b[s]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     return _object(name, bm, material)
 
@@ -282,6 +306,19 @@ def _select_only(obs):
     bpy.context.view_layer.objects.active = obs[0]
 
 
+def join(parts):
+    """Joins game parts (their modifiers applied) into one object."""
+    _select_only(parts)
+    for c in parts:
+        bpy.context.view_layer.objects.active = c
+        for m in list(c.modifiers):
+            bpy.ops.object.modifier_apply(modifier=m.name)
+    _select_only(parts)
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    return bpy.context.view_layer.objects.active
+
+
 def game_mesh(hi, tris, sharp=40):
     """Copies the detailed parts without their detail modifiers, joins and
     reduces them to about `tris` triangles, splits hard edges by angle and
@@ -303,6 +340,14 @@ def game_mesh(hi, tris, sharp=40):
     _select_only(copies)
     bpy.ops.object.join()
     lo = bpy.context.view_layer.objects.active
+    return finish(lo, tris, sharp)
+
+
+def finish(lo, tris, sharp=40):
+    """Reduces one joined game object to about `tris` triangles, splits hard
+    edges and unwraps it. A builder that models its own game mesh (spec
+    "game") passes it here directly."""
+    _select_only([lo])
     lo.name = "game"
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     now = sum(len(p.vertices) - 2 for p in lo.data.polygons)

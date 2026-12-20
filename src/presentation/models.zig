@@ -1516,6 +1516,12 @@ pub const Library = struct {
         const base = chassis[12..15].*;
         const far = self.view.coverage(.{ .center = base, .radius = fit.radius }) < 0.012;
         const tire = &self.tires[@intFromBool(far)];
+        // Near tires are the Blender tire (tools/blender/props, a unit tire
+        // about X like wheels.mesh); far ones and a missing pack keep the
+        // lathed code tire.
+        if (!far and tire.* == null) {
+            if (try self.get("camp/tire")) |asset| tire.* = asset.group;
+        }
         if (tire.* == null) {
             var upload = std.heap.ArenaAllocator.init(self.a);
             defer upload.deinit();

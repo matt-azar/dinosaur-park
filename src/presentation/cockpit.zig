@@ -71,10 +71,19 @@ fn dialPoint(center: Vec, fraction: f32, radius: f32) Vec {
     return geo.add(center, .{ -@sin(angle) * radius, height * 0.96, height * 0.28 });
 }
 
-fn speedometer(mesh: *geo.Mesh, dash: Vec, role: Role, velocity: f32) !void {
-    const face = geo.add(dash, .{ 0.34, 0.063, -0.168 });
+// Raised 12 mm so more of the lower marks clear the padded top (tools/blender/props cab_dash).
+const speedometer_face: Vec = .{ 0.34, 0.075, -0.168 };
+const dial_normal: Vec = .{ 0, 0.28, -0.96 };
+const dial_right: Vec = .{ -1, 0, 0 };
+const dial_up: Vec = .{ 0, 0.96, 0.28 };
+
+fn speedReading(role: Role, velocity: f32) f32 {
     const top: f32 = @floatCast(@import("../game/player/owner_motor.zig").Car.of(role).top);
-    try gauge(mesh, face, @abs(velocity) / top);
+    return @abs(velocity) / top;
+}
+
+fn speedometer(mesh: *geo.Mesh, dash: Vec, role: Role, velocity: f32) !void {
+    try gauge(mesh, geo.add(dash, speedometer_face), speedReading(role, velocity));
 }
 
 fn gauge(mesh: *geo.Mesh, face: Vec, reading: f32) !void {
@@ -123,6 +132,55 @@ pub fn draw(mesh: *geo.Mesh, role: Role, chassis: Mat, steering: f32, velocity: 
     place(mesh, first, chassis);
 }
 
+/// A transform in the chassis frame: origin and axes in vehicle space.
+fn frameAt(chassis: Mat, origin: Vec, x: Vec, y: Vec, z: Vec) Mat {
+    const zero = point(chassis, .{ 0, 0, 0 });
+    const o = point(chassis, origin);
+    var m: Mat = undefined;
+    for ([_]Vec{ x, y, z }, 0..) |axis, k| {
+        const v = geo.sub(point(chassis, axis), zero);
+        m[k * 4 ..][0..4].* = .{ v[0], v[1], v[2], 0 };
+    }
+    m[12..16].* = .{ o[0], o[1], o[2], 1 };
+    return m;
+}
+
+/// A gauge needle model (along +Y, +Z out of the face) at a dial's pin.
+fn needle(lib: anytype, chassis: Mat, face: Vec, fraction: f32) !void {
+    const angle = (std.math.clamp(fraction, 0, 1) - 0.5) * 4.2;
+    const c = @cos(angle);
+    const s = @sin(angle);
+    const y = geo.add(geo.mul(dial_up, c), geo.mul(dial_right, s));
+    const x = geo.sub(geo.mul(dial_right, c), geo.mul(dial_up, s));
+    _ = try lib.furnishing("camp/gauge_needle", frameAt(chassis, geo.add(face, geo.mul(dial_normal, 0.004)), x, y, dial_normal));
+}
+
+/// The Blender cab (tools/blender/props cab_dash, cab_wheel, gauge_needle)
+/// with the wheel and the needle moving on their own. Without the models,
+/// the code cab of `draw`. `lib` is the model Library (anytype keeps it out
+/// of the unit tests, see docs/handoffs/standins-audit.md).
+pub fn drawModeled(mesh: *geo.Mesh, lib: anytype, role: Role, chassis: Mat, steering: f32, velocity: f32, cutaway: bool) !void {
+    if (role != .old_truck and role != .maintenance) return;
+    const w = windows(role);
+    const dash = Vec{ 0, w[0], w[3] };
+    if (!try lib.furnishing("camp/cab_dash", frameAt(chassis, dash, .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 0, 0, 1 })))
+        return draw(mesh, role, chassis, steering, velocity, cutaway);
+    // The wheel's plane leans back toward the driver (wheelPoint); it turns
+    // three times the front tires' angle.
+    const turn = -steering * 3;
+    const across: Vec = .{ 1, 0, 0 };
+    const lean: Vec = .{ 0, 0.794, 0.608 };
+    const x = geo.add(geo.mul(across, @cos(turn)), geo.mul(lean, @sin(turn)));
+    const y = geo.sub(geo.mul(lean, @cos(turn)), geo.mul(across, @sin(turn)));
+    _ = try lib.furnishing("camp/cab_wheel", frameAt(chassis, geo.add(dash, .{ 0.34, -0.048, -0.34 }), x, y, .{ 0, -0.608, 0.794 }));
+    try needle(lib, chassis, geo.add(dash, speedometer_face), speedReading(role, velocity));
+    if (cutaway) {
+        const first = mesh.vertices.items.len;
+        try frame(mesh, w, dash, if (role == .old_truck) @as(u32, 0x465849) else 0x435156, 0x27272a);
+        place(mesh, first, chassis);
+    }
+}
+
 fn frame(mesh: *geo.Mesh, w: [4]f32, dash: Vec, trim: u32, rubber: u32) !void {
     const yaw = 0;
     for ([_]f32{ -0.728, 0.728 }) |side| {
@@ -157,11 +215,13 @@ fn instrumentPoint(position: Vec, x: f32, y: f32) Vec {
     return geo.add(position, .{ x, 0.96 * y, 0.28 * y });
 }
 
-fn attitude(mesh: *geo.Mesh, face: Vec, tilt: Tilt) !void {
+fn attitude(mesh: *geo.Mesh, face: Vec, tilt: Tilt, bezel: bool) !void {
     const normal: Vec = .{ 0, 0.28, -0.96 };
     const rim = geo.sub(face, geo.mul(normal, 0.007));
-    try mesh.tube(geo.sub(face, geo.mul(normal, 0.10)), rim, 0.082, 0.103, 24, 0x24302e);
-    try mesh.tube(rim, face, 0.102, 0.096, 24, 0xb5b49c);
+    if (bezel) {
+        try mesh.tube(geo.sub(face, geo.mul(normal, 0.10)), rim, 0.082, 0.103, 24, 0x24302e);
+        try mesh.tube(rim, face, 0.102, 0.096, 24, 0xb5b49c);
+    }
     const center = geo.add(face, geo.mul(normal, 0.002));
     const bank = std.math.clamp(tilt.roll, -0.6, 0.6);
     const shift = std.math.clamp(tilt.pitch * 0.18, -0.055, 0.055);
@@ -226,7 +286,7 @@ pub fn flight(mesh: *geo.Mesh, base: Vec, yaw: f32, tilt: Tilt, speed: f32, heig
     try mesh.box(.{ 0, 1.258, 2.227 }, .{ 0.84, 0.417, 0.02 }, 0, 0x303737);
     try mesh.box(.{ 0, 1.251, 2.213 }, .{ 0.81, 0.009, 0.015 }, 0, brass);
     try gauge(mesh, geo.add(flight_dial, .{ 0.225, 0, 0 }), speed / 32);
-    try attitude(mesh, flight_dial, tilt);
+    try attitude(mesh, flight_dial, tilt, true);
     try gauge(mesh, geo.add(flight_dial, .{ -0.225, 0, 0 }), height / 140);
     for (0..6) |i| {
         const x = @as(f32, @floatFromInt(i)) * 0.124 - 0.31;
@@ -236,6 +296,29 @@ pub fn flight(mesh: *geo.Mesh, base: Vec, yaw: f32, tilt: Tilt, speed: f32, heig
         try mesh.tube(tip, geo.add(tip, .{ 0, 0.006, -0.01 }), 0.011, 0.01, 6, if (i == 0) 0xba4c2b else 0xb8bda3);
     }
     place(mesh, first, tilt.matrix(base, yaw));
+}
+
+/// The Blender cockpit (tools/blender/props heli_cockpit) with the two
+/// needles as their own models and the attitude face drawn over it. Without
+/// the models, the code cockpit of `flight`.
+pub fn flightModeled(mesh: *geo.Mesh, lib: anytype, base: Vec, yaw: f32, tilt: Tilt, speed: f32, height: f32) !void {
+    const chassis = tilt.matrix(base, yaw);
+    if (!try lib.furnishing("camp/heli_cockpit", chassis)) return flight(mesh, base, yaw, tilt, speed, height);
+    try needle(lib, chassis, geo.add(flight_dial, .{ 0.225, 0, 0 }), speed / 32);
+    try needle(lib, chassis, geo.add(flight_dial, .{ -0.225, 0, 0 }), height / 140);
+    const first = mesh.vertices.items.len;
+    try attitude(mesh, flight_dial, tilt, false);
+    place(mesh, first, chassis);
+}
+
+test "the needle model frame matches the code needle" {
+    const t = std.testing;
+    for ([_]f32{ 0, 0.3, 0.5, 1 }) |f| {
+        const angle = (f - 0.5) * 4.2;
+        const y = geo.add(geo.mul(dial_up, @cos(angle)), geo.mul(dial_right, @sin(angle)));
+        const tip = dialPoint(@splat(0), f, 1);
+        for (0..3) |i| try t.expectApproxEqAbs(tip[i], y[i], 1e-5);
+    }
 }
 
 test "both truck eyes sit inside the windscreen opening" {
