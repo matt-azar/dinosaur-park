@@ -650,7 +650,6 @@ pub const Scene = struct {
         switch (result) {
             .current => {},
             .earlier => self.ui.message("Skipped an unreadable save. Loaded an earlier park."),
-            .backup => self.ui.message("Opened a backup as a separate park."),
         }
         const starting = request == .fresh and !request.fresh.staffed;
         // Keep a new park and a save made before the first hatch at the
@@ -4223,7 +4222,7 @@ pub const Scene = struct {
         if (!self.returning) return error.UnexpectedQuit;
         try files.save(self, .exit, null, "");
         try self.leave();
-        if (l.latest == null or l.latest.?.kind != .exit) return error.SaveFailed;
+        if (l.latest == null or l.latest.?.kind != .auto) return error.SaveFailed;
         try l.draw(self, 0);
         try self.screen(shot, "continue");
         try self.pressButton(.{ .title = .resume_park });
@@ -4441,30 +4440,22 @@ pub const Scene = struct {
         try files.save(self, .exit, null, "");
         try self.leave();
         const last = l.latest orelse return error.MissingExitSlot;
-        if (last.park != original_id or last.backup) return error.WrongExitSlot;
+        if (last.park != original_id or last.kind != .auto) return error.WrongExitSlot;
         {
             const f = try self.profile.?.openFile(self.io, &slots.filename(last.id), .{ .mode = .write_only });
             defer f.close(self.io);
             try f.writePositionalAll(self.io, &.{last.digest[31] ^ 1}, try f.length(self.io) - 1);
         }
-        try l.draw(self, 0);
-        try self.pressButton(.{ .title = .resume_park });
-        try self.enter(init, opts);
-        if (self.ui.browser.park == original_id or self.ui.browser.current != 0 or
-            !std.mem.eql(u8, &wild, &try self.world.digest(init.gpa))) return error.WrongRecovery;
-        try self.leave();
+        try l.refresh(.{ .dir = self.profile.?, .alloc = self.mesh.allocator, .io = self.io });
+        if (l.latest) |next| if (next.id == last.id) return error.DamagedContinue;
         try l.draw(self, 0);
         try self.pressButton(.{ .file = .open });
         try l.draw(self, 0);
-        try self.pressButton(.{ .file = .backups });
-        try l.draw(self, 0);
-        try self.screen(shot, "backups");
-        const row = self.ui.browser.rows[0];
-        if (!row.backup or row.id != last.id) return error.MissingBackup;
-        try self.pressButton(.{ .file = .{ .load = 0 } });
-        try self.enter(init, opts);
-        if (self.ui.browser.park == original_id or !std.mem.eql(u8, &wild, &try self.world.digest(init.gpa))) return error.BackupLost;
-        std.debug.print("PASS damaged Last visit recovered through Continue and Load as independent parks\n", .{});
+        try self.screen(shot, "load-list");
+        var automatic: usize = 0;
+        for (self.ui.browser.rows) |row| automatic += @intFromBool(row.kind == .auto or row.kind == .exit);
+        if (automatic != 1) return error.ExtraAutosaves;
+        std.debug.print("PASS leaving writes the one autosave and Continue skips it when damaged\n", .{});
     }
 
     // Reveal an offscreen row through the same inputs as the player.
@@ -4714,9 +4705,9 @@ fn distinct(pixels: []const u8) usize {
     return colors.count();
 }
 
-const LoadResult = enum { current, earlier, backup };
+const LoadResult = enum { current, earlier };
 
-test "save parity failed exit protects Last visit until another explicit choice" {
+test "save parity failed exit protects the autosave until another explicit choice" {
     try @import("tests/save_comparison_test.zig").blockedExit(startSession, LoadResult, Scene.saveOnExit);
 }
 
@@ -4734,10 +4725,10 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
         const store = slots.Store{ .io = init.io, .alloc = init.gpa, .dir = dir };
         if (should_resume) {
             var unsupported = false;
-            const rows = try store.browse(.both, &unsupported);
+            const rows = try store.browse(&unsupported);
             defer init.gpa.free(rows);
             for (rows) |row| {
-                if (request == .slot and (row.id != request.slot.id or row.backup != request.slot.backup)) continue;
+                if (request == .slot and row.id != request.slot.id) continue;
                 const bytes = store.read(if (request == .slot) request.slot else row) catch |err| {
                     if (request == .slot) return err;
                     result.* = .earlier;
@@ -4751,7 +4742,6 @@ fn startSession(init: std.process.Init, request: title.Request, profile: ?std.Io
                     continue;
                 };
                 identity.resumePark(store, row, rows);
-                if (row.backup) result.* = .backup;
                 return candidate;
             }
             if (unsupported) return error.UnsupportedSlotVersion;
@@ -4930,7 +4920,7 @@ fn run(init: std.process.Init) !void {
                 defer files.settle(&scene);
                 while (true) {
                     scene.play(window.?, opts.mode) catch |play_error| {
-                        // A failed frame must not replace a good Last visit.
+                        // A failed frame must not replace a good autosave.
                         // Keep recovery independent and report the first error.
                         if (opts.save_exit and opts.mode == .interactive) {
                             files.save(&scene, .manual, null, "Recovered visit") catch |save_error|

@@ -49,10 +49,10 @@ tools/web.sh build --output "$NEW_DIRECTORY" \
 
 Saves and settings live in this browser profile's IndexedDB for the current origin. Keep the same address and port. A different browser, private session or embedded host can have separate storage. Take a copy before clearing site data.
 
-- **F5** quick saves. **F9** asks for confirmation to load the quick save. Replacing a save keeps one previous version under **Load park → Backups**.
-- **Save as** makes a named slot. **Return to title** saves the last visit in ordinary park play. Save before closing a tab.
+- **F5** quick saves. **F9** asks for confirmation to load the quick save. Replacing a save keeps no copy of the old one.
+- **Save as** makes a named slot. **Return to title** writes the one autosave in ordinary park play. Save before closing a tab.
 - **Load park → Export** downloads a standalone `.save`. On desktop, use **Load park → Import a save** to bring it in. To send a park to the browser, export it on desktop, then import the file or drop it into the browser's Load park panel.
-- Import validates the native checkpoint before creating a new local slot. Browser slots keep the same backup and integrity checks as desktop. The database and its `.dps` slot headers stay local.
+- Import validates the native checkpoint before creating a new local slot. Browser slots keep the same integrity checks as desktop. The database and its `.dps` slot headers stay local.
 - If storage is blocked, fills up or changes in another tab, you may still be able to play and save **in this tab only**. The warning describes what happened. Opening the save in the same tab does not prove that it reached the browser database.
 - To keep a temporary park, open **Load park → Export** before closing or refreshing. Check that the download finished. For a custom mission, **Copy design** preserves its rules. Terrain edits still need working storage.
 - Dismissing the warning keeps the game accessible. It does not repair storage. The game asks the browser to warn before leaving with a pending write or a temporary park or design. A browser can suppress that prompt. Keep the downloaded copy.
@@ -63,7 +63,7 @@ Open **Developer tools → Details → Data**. Choose a [section](https://github
 
 ## Verify a trusted build
 
-The opt-in browser check needs Chromium and a recent Node.js. Set `CHROMIUM` to override the executable path. The check runs a local server with a temporary profile, opens Staffed park, samples rendered pixels, quick saves, reloads the page, uses Continue and checks that another save creates the expected backup.
+The opt-in browser check needs Chromium and a recent Node.js. Set `CHROMIUM` to override the executable path. The check runs a local server with a temporary profile, opens Staffed park, samples rendered pixels, quick saves, reloads the page, uses Continue and checks that another save succeeds.
 
 ```sh
 tools/web.sh check /tmp/dinosaur-park-web --play

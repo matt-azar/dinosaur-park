@@ -309,7 +309,7 @@ On generated islands the trading day changes the sunlight from cool twilight thr
 
 ### Save and return
 
-Open **Menu → Game**. **Save** updates the active manual slot or creates one on first use. **Save as or overwrite...** lets you name a new save or choose **Overwrite** on an existing manual save, even one from a different park. Check the name, then choose **Confirm overwrite** or **Cancel**. The slot keeps its name. **Open... → Backups** holds the previous version until that slot is saved again. If you type an existing name, **New copy** keeps both saves and adds a number to the new one.
+Open **Menu → Game**. **Save** updates the active manual slot or creates one on first use. **Save as or overwrite...** lets you name a new save or choose **Overwrite** on an existing manual save, even one from a different park. Check the name, then choose **Confirm overwrite** or **Cancel**. The slot keeps its name and the old save is gone. If you type an existing name, **New copy** keeps both saves and adds a number to the new one.
 
 **Open...** lists your parks newest first. Loading or deleting a row in the park requires a second click. A quick save, automatic end-of-day save and optional save on exit each have a separate slot per park. Loading one normally remembers its manual slot. If it predates a changed manual save, it opens as a separate park. If another visit changes your manual save or the quick, daily or exit slot you are about to use, the game saves your progress as a separate park. Both visits stay available.
 
@@ -318,9 +318,9 @@ tools/view.sh island.save --save-on-exit
 tools/view.sh --continue --save-on-exit
 ```
 
-Opening a standalone file starts a separate visit with a fresh park ID. `--continue` resumes the newest usable profile slot. `--save-on-exit` updates **Last visit** on normal exit. The original `--save NEW_FILE` still writes a new portable checkpoint. Only interactive play uses your profile. Automatic saving is configurable under **Interface**.
+Opening a standalone file starts a separate visit with a fresh park ID. `--continue` resumes the newest usable profile slot. `--save-on-exit` writes the autosave on normal exit. The original `--save NEW_FILE` still writes a new portable checkpoint. Only interactive play uses your profile. There is one autosave for every park (Matt, 2026-12-20): it is rewritten once a game day and when you leave a park, and it never replaces a named or quick save. No other save is made without you asking. Daily autosaving is configurable under **Interface**.
 
-Use **Open... → Export** to make a portable `.save` copy under the profile's `exports/` folder. Import a trusted Zig checkpoint with **Import a save** or drop it into the Load window. This creates a new park without changing the original. The CLI accepts the exported file. **Backups** shows earlier versions. Opening one creates a separate park. Files in an unsupported format stay untouched.
+Use **Open... → Export** to make a portable `.save` copy under the profile's `exports/` folder. Import a trusted Zig checkpoint with **Import a save** or drop it into the Load window. This creates a new park without changing the original. The CLI accepts the exported file. Saves keep no older copies. Files in an unsupported format stay untouched.
 
 **Returning to an older build** · Keep a copy of the whole profile before switching versions. Slots are written as `DPSLOT02`, so an older build skips them and opens the previous generation instead. Older readers also reject saves with the newer animal routines (ECO4). Use a separate profile and the last compatible save for the older build. Reopen your newer progress with the build that saved it.
 

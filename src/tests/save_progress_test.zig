@@ -26,7 +26,7 @@ fn begin(initial: island.Island) !Session {
 }
 
 fn verifyKinds(store: slots.Store, expected: []const slots.Kind) !void {
-    const rows = try store.browse(.current, null);
+    const rows = try store.browse(null);
     defer t.allocator.free(rows);
     try t.expectEqual(expected.len, rows.len);
     for (expected) |kind| {
@@ -87,9 +87,9 @@ test "save parity a reserve keeps the same day through the night and autosaves o
         try t.expectEqual(expected_day, session.summary().details.?.day);
         try t.expect(session.summary().details.?.reserve and s.research == null);
         try t.expectEqual(0, s.visits.count());
-        const saved = try store.browse(.current, null);
+        const saved = try store.browse(null);
         defer t.allocator.free(saved);
-        try t.expectEqual(if (expected_day == 1) @as(usize, 0) else 4, saved.len);
+        try t.expectEqual(if (expected_day == 1) @as(usize, 0) else 3, saved.len);
         if (saved.len != 0) {
             try t.expectEqual(.auto, saved[0].kind);
             try t.expectEqual(expected_day, saved[0].details().?.day);
@@ -101,7 +101,7 @@ test "save parity a reserve keeps the same day through the night and autosaves o
         try s.step();
         try reload(scene, expected);
         try t.expect(s.isReserve());
-        try verifyKinds(store, if (expected_day == 1) &.{ .manual, .quick, .exit } else &.{ .manual, .quick, .auto, .exit });
+        try verifyKinds(store, &.{ .manual, .quick, .auto });
     }
 }
 

@@ -56,7 +56,7 @@ pub const State = struct {
 
     pub fn refresh(self: *State, store: slots.Store) !void {
         self.latest = null;
-        const rows = try store.browse(.both, null);
+        const rows = try store.browse(null);
         defer store.alloc.free(rows);
         for (rows) |entry| if (!entry.damaged and @import("../../web/edition.zig").playable(entry.cells)) {
             // The directory header can outlive a damaged payload. Match Continue's

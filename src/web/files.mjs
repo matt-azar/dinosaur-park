@@ -1,6 +1,6 @@
 // A synchronous, single-threaded WASI tree for one game. Only profile files
 // cross the IndexedDB boundary. Assets and imports are read-only. The same
-// Zig slot code owns validation, backups, names and save envelopes on both
+// Zig slot code owns validation, names and save envelopes on both
 // targets. Each frame publishes all its file changes together.
 const enc = new TextEncoder(), dec = new TextDecoder()
 const E = { access: 2, badfd: 8, exists: 20, size: 22, invalid: 28, dir: 31, missing: 44, notDir: 54, unsupported: 58 }

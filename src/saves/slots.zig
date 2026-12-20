@@ -9,7 +9,8 @@ const titles = @import("name_order.zig");
 const Text = []const u8;
 
 pub const Id = u128;
-pub const Versions = enum { current, backups, both };
+// `exit` only names files written before 2026-12-20: leaving a park now
+// writes the one autosave (Matt: one autosave slot, no other automatic saves).
 pub const Kind = enum(u8) { manual, quick, auto, exit };
 pub const Details = struct { day: u64, cash: i64, reserve: bool };
 pub const Summary = struct { cells: u32, guests: u32, animals: u32, details: ?Details = null };
@@ -33,9 +34,6 @@ pub const Info = struct {
     guests: u32 = 0,
     animals: u32 = 0,
     damaged: bool = false,
-    // A copy is never a target for a new save. Its file has the same
-    // portable header as the original and a separate directory entry.
-    backup: bool = false,
     // Retained generations keep their original reader compatibility.
     original_format: bool = false,
 
@@ -123,7 +121,6 @@ pub const Info = struct {
 
     fn newest(_: void, a: Info, b: Info) bool {
         if (a.saved_at != b.saved_at or a.nanos != b.nanos) return a.newerThan(b);
-        if (a.backup != b.backup) return !a.backup;
         return a.id > b.id;
     }
 };
@@ -134,8 +131,14 @@ pub fn filename(id: Id) [36]u8 {
     return buf;
 }
 
+// Builds before 2026-12-20 kept the previous generation of every
+// overwritten slot beside it. Those copies are removed, never listed.
 fn backupName(id: Id) [40]u8 {
     return filename(id) ++ ".bak".*;
+}
+
+fn isAutomatic(kind: Kind) bool {
+    return kind == .auto or kind == .exit;
 }
 
 fn slotId(file: Text) ?Id {
@@ -244,7 +247,7 @@ pub fn namedSlot(rows: []const Info, raw: Text) ?usize {
     var requested = Info{ .id = 0 };
     makeName(&requested, raw, &.{}) catch return null;
     for (rows, 0..) |*row, i| {
-        if (row.kind == .manual and !row.backup and !row.damaged and
+        if (row.kind == .manual and !row.damaged and
             titles.order(row.name(), requested.name()) == .eq) return i;
     }
     return null;
@@ -312,9 +315,9 @@ pub const Store = struct {
         return id;
     }
 
-    fn open(self: Store, id: Id, backup: bool) !Io.File {
+    fn open(self: Store, id: Id) !Io.File {
         if (id == 0) return error.InvalidSlot;
-        return self.dir.openFile(self.io, if (backup) &backupName(id) else &filename(id), .{ .allow_directory = false, .follow_symlinks = false });
+        return self.dir.openFile(self.io, &filename(id), .{ .allow_directory = false, .follow_symlinks = false });
     }
 
     fn inspect(self: Store, file: Io.File, id: Id) !Info {
@@ -345,18 +348,12 @@ pub const Store = struct {
     }
 
     fn head(self: Store, id: Id) !Info {
-        return self.version(id, false);
-    }
-
-    fn version(self: Store, id: Id, backup: bool) !Info {
-        const file = try self.open(id, backup);
+        const file = try self.open(id);
         defer file.close(self.io);
-        var info = try self.inspect(file, id);
-        info.backup = backup;
-        return info;
+        return self.inspect(file, id);
     }
 
-    fn scan(self: Store, comptime order: fn (void, Info, Info) bool, versions: Versions, unsupported: ?*bool) ![]Info {
+    fn scan(self: Store, comptime order: fn (void, Info, Info) bool, unsupported: ?*bool) ![]Info {
         if (unsupported) |flag| flag.* = false;
         var rows: std.ArrayList(Info) = .empty;
         defer rows.deinit(self.alloc);
@@ -367,12 +364,10 @@ pub const Store = struct {
         var it = dir.iterate();
         while (try it.next(self.io)) |entry| {
             if (entry.kind != .file) continue;
-            const backup = std.mem.endsWith(u8, entry.name, ".bak");
-            if (versions != .both and backup != (versions == .backups)) continue;
-            const id = slotId(if (backup) entry.name[0 .. entry.name.len - 4] else entry.name) orelse continue;
+            const id = slotId(entry.name) orelse continue;
             // An unreadable neighbor cannot prevent Continue or a new
             // save. Manual overwrite and delete still recheck that file.
-            const info = self.version(id, backup) catch |err| switch (err) {
+            const info = self.head(id) catch |err| switch (err) {
                 error.FileNotFound => continue,
                 error.UnsupportedSlotVersion => {
                     if (unsupported) |flag| flag.* = true;
@@ -391,19 +386,33 @@ pub const Store = struct {
     }
 
     pub fn list(self: Store) ![]Info {
-        return self.browse(.current, null);
+        return self.browse(null);
     }
 
-    pub fn browse(self: Store, versions: Versions, unsupported: ?*bool) ![]Info {
-        return self.scan(Info.newest, versions, unsupported);
+    /// Every save, the newest first, with one automatic row at most: the
+    /// newest autosave. Older autosaves and "Last visit" files left by
+    /// earlier builds stay hidden until the next autosave removes them.
+    pub fn browse(self: Store, unsupported: ?*bool) ![]Info {
+        const rows = try self.scan(Info.newest, unsupported);
+        errdefer self.alloc.free(rows);
+        var kept: usize = 0;
+        var auto_seen = false;
+        for (rows) |row| {
+            if (!row.damaged and isAutomatic(row.kind)) {
+                if (auto_seen) continue;
+                auto_seen = true;
+            }
+            rows[kept] = row;
+            kept += 1;
+        }
+        return self.alloc.realloc(rows, kept);
     }
 
     pub fn read(self: Store, info: Info) ![]u8 {
         if (info.damaged) return error.DamagedSlot;
-        const file = try self.open(info.id, info.backup);
+        const file = try self.open(info.id);
         defer file.close(self.io);
-        var disk = try self.inspect(file, info.id);
-        disk.backup = info.backup;
+        const disk = try self.inspect(file, info.id);
         if (disk.damaged) return error.DamagedSlot;
         if (!std.meta.eql(info, disk)) return error.StaleSlot;
         const bytes = try self.alloc.alloc(u8, disk.length);
@@ -442,26 +451,33 @@ pub const Store = struct {
 
     const Title = union(enum) { typed: Text, import_path: Text, confirmed };
 
-    fn write(self: Store, park: Id, current: Id, kind: Kind, overwrite: ?Info, expected: ?*const Generations, title: Title, summary: Summary, data: Text) !Info {
+    fn write(self: Store, park: Id, current: Id, requested: Kind, overwrite: ?Info, expected: ?*const Generations, title: Title, summary: Summary, data: Text) !Info {
         if (park == 0) return error.InvalidPark;
+        // Leaving a park writes the one autosave like the daily one.
+        const kind: Kind = if (requested == .exit) .auto else requested;
         const input = try validate(data);
         const writer = try self.lock();
         defer writer.close(self.io);
         // A sorted name index avoids a full scan for each numeric suffix
         // when the player imports many files with the same name.
-        const rows = try self.scan(Info.byName, .current, null);
+        const rows = try self.scan(Info.byName, null);
         defer self.alloc.free(rows);
         var replace: ?Info = null;
         var manual: Id = 0;
         var parent: Text = "";
         if (overwrite) |old| {
             if (old.park != park and title != .confirmed) return error.WrongPark;
-            if (old.backup or old.kind != .manual or kind != .manual) return error.ProtectedSlot;
+            if (old.kind != .manual or kind != .manual) return error.ProtectedSlot;
             if (old.damaged) return error.DamagedSlot;
             if (!std.meta.eql(try self.head(old.id), old)) return error.StaleSlot;
             replace = old;
         }
+        // There is one autosave for every park: the newest readable one is
+        // rewritten and every other automatic file goes.
+        var autosave: ?Info = null;
         for (rows) |*row| {
+            if (kind == .auto and isAutomatic(row.kind) and !row.damaged and
+                (autosave == null or Info.newest({}, row.*, autosave.?))) autosave = row.*;
             if (row.park != park) continue;
             if (row.kind == .manual and row.id == current and !row.damaged) {
                 if (expected) |known| {
@@ -471,14 +487,14 @@ pub const Store = struct {
                 manual = current;
                 parent = row.name();
             }
-            if (kind != .manual and row.kind == kind and !row.damaged) {
+            if (kind == .quick and row.kind == .quick and !row.damaged) {
                 // Keep truncated slots for recovery. If a previously
                 // unreadable slot comes back, continue the newest one.
                 if (replace == null or Info.newest({}, row.*, replace.?)) replace = row.*;
             }
         }
         const separate = if (expected) |known|
-            (current != 0 and manual == 0) or (replace != null and !known.matches(replace.?))
+            (current != 0 and manual == 0) or (kind == .quick and replace != null and !known.matches(replace.?))
         else
             false;
         if (separate) {
@@ -486,17 +502,16 @@ pub const Store = struct {
             manual = 0;
             parent = "";
         }
-        // A header alone cannot tell us that a checkpoint survived. Only
-        // rotate verified bytes, and leave damaged originals in place.
-        const previous = if (replace) |old| self.read(old) catch |err| switch (err) {
-            error.CorruptPark, error.DamagedSlot, error.UnknownParkVersion => blk: {
-                if (kind == .manual) return error.DamagedSlot;
-                replace = null;
-                break :blk null;
-            },
-            else => return err,
-        } else null;
-        defer if (previous) |bytes| self.alloc.free(bytes);
+        if (kind == .auto) replace = autosave;
+        // A header alone cannot tell us that a checkpoint survived. A named
+        // save whose park no longer reads is kept for the player to delete.
+        if (kind == .manual) if (replace) |old| {
+            const previous = self.read(old) catch |err| switch (err) {
+                error.CorruptPark, error.DamagedSlot, error.UnknownParkVersion => return error.DamagedSlot,
+                else => return err,
+            };
+            self.alloc.free(previous);
+        };
         const id = if (replace) |old| old.id else self.newId();
         const now = Io.Timestamp.now(self.io, .real);
         var info = Info{
@@ -533,68 +548,48 @@ pub const Store = struct {
         info.setDetails(summary.details);
         const header = try encode(info);
         const path = filename(id);
+        // Written whole to a temporary file, synced, then renamed over the
+        // old one: a crash leaves either the old save or the new.
         var file = try self.dir.createFileAtomic(self.io, &path, .{ .replace = replace != null });
         defer file.deinit(self.io);
         try file.file.writeStreamingAll(self.io, &header);
         try file.file.writeStreamingAll(self.io, data);
         try file.file.sync(self.io);
-        if (replace) |old| {
-            try self.retain(old, previous.?);
-            try file.replace(self.io);
-        } else try file.link(self.io);
+        if (replace != null) try file.replace(self.io) else try file.link(self.io);
+        // The new save is complete. Clearing what is left over is best effort.
+        if (kind == .auto) for (rows) |row| {
+            if (row.id != id and isAutomatic(row.kind) and !row.damaged)
+                self.dir.deleteFile(self.io, &filename(row.id)) catch {};
+        };
+        self.clearBackups();
         return info;
     }
 
-    // A confirmed overwrite keeps the slot ID and label. Its previous
-    // generation still belongs to the displaced park, never the new one.
-    fn checkBackup(primary: Info, backup: Info) !void {
-        if (backup.damaged or backup.park == primary.park) return;
-        if (primary.kind == .manual and backup.kind == .manual and primary.id == backup.id and
-            std.mem.eql(u8, primary.name(), backup.name())) return;
-        return error.WrongPark;
-    }
-
-    // The new primary is already complete and synced. A failed copy or
-    // interruption on either side of this rename leaves a readable primary.
-    // Keep separate bytes so damage in place cannot spread to the other copy.
-    fn retain(self: Store, old: Info, bytes: Text) !void {
-        if (try self.prior(old.id)) |other| try checkBackup(old, other);
-        const path = backupName(old.id);
-        var copy = try self.dir.createFileAtomic(self.io, &path, .{ .replace = true });
-        defer copy.deinit(self.io);
-        try copy.file.writeStreamingAll(self.io, &try encode(old));
-        try copy.file.writeStreamingAll(self.io, bytes);
-        try copy.file.sync(self.io);
-        try copy.replace(self.io);
-    }
-
-    fn prior(self: Store, id: Id) !?Info {
-        return self.version(id, true) catch |err| switch (err) {
-            error.FileNotFound => null,
-            else => return err,
-        };
+    /// Remove the previous-generation copies earlier builds kept beside
+    /// overwritten saves. A copy from a newer build is left alone.
+    fn clearBackups(self: Store) void {
+        const dir = self.dir.openDir(self.io, ".", .{ .iterate = true }) catch return;
+        defer dir.close(self.io);
+        var stale: std.ArrayList(Id) = .empty;
+        defer stale.deinit(self.alloc);
+        var it = dir.iterate();
+        while (it.next(self.io) catch return) |entry| {
+            if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".bak")) continue;
+            const id = slotId(entry.name[0 .. entry.name.len - 4]) orelse continue;
+            const file = self.dir.openFile(self.io, &backupName(id), .{ .allow_directory = false, .follow_symlinks = false }) catch continue;
+            defer file.close(self.io);
+            _ = self.inspect(file, id) catch continue;
+            stale.append(self.alloc, id) catch return;
+        }
+        for (stale.items) |id| self.dir.deleteFile(self.io, &backupName(id)) catch {};
     }
 
     pub fn delete(self: Store, info: Info) !void {
         const writer = try self.lock();
         defer writer.close(self.io);
-        if (!std.meta.eql(info, try self.version(info.id, info.backup))) return error.StaleSlot;
-        if (info.backup) return self.dir.deleteFile(self.io, &backupName(info.id));
-        // Never erase a good backup when removing an unreadable primary.
-        // A confirmed deletion of a healthy slot must not resurrect it on Continue.
-        if (!info.damaged) {
-            if (try self.prior(info.id)) |other| {
-                try checkBackup(info, other);
-                if (self.read(info)) |data| {
-                    self.alloc.free(data);
-                    try self.dir.deleteFile(self.io, &backupName(info.id));
-                } else |err| switch (err) {
-                    error.CorruptPark, error.DamagedSlot, error.UnknownParkVersion => {},
-                    else => return err,
-                }
-            }
-        }
+        if (!std.meta.eql(info, try self.head(info.id))) return error.StaleSlot;
         try self.dir.deleteFile(self.io, &filename(info.id));
+        self.clearBackups();
     }
 };
 
@@ -698,49 +693,32 @@ test "slot names survive UTF-8 truncation and protected or stale slots cannot be
     for (usable) |row| try t.expect(row.id != again.id);
 }
 
-test "retain one verified generation and never rotate damage over it" {
+test "an overwrite keeps no copy and clears the copies older builds kept" {
     const t = std.testing;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
     const summary = Summary{ .cells = 128, .guests = 4, .animals = 3 };
-    for ([_]Kind{ .manual, .auto, .quick, .exit }) |kind| {
+    for ([_]Kind{ .manual, .auto, .quick }) |kind| {
         const id = store.newId();
         const first = try store.put(id, 0, kind, null, "Rain", summary, &fixture(1));
+        // The previous generation an earlier build kept beside the save.
+        try tmp.dir.writeFile(t.io, .{ .sub_path = &backupName(first.id), .data = &((try encode(first)) ++ fixture(1)) });
         const second = try store.put(id, 0, kind, if (kind == .manual) first else null, "Rain", summary, &fixture(2));
-        const backup = (try store.prior(first.id)).?;
-        try t.expect(backup.backup);
-        try t.expectError(error.ProtectedSlot, store.put(id, 0, .manual, backup, "Rain", summary, &fixture(3)));
-        const last = try store.put(id, 0, kind, if (kind == .manual) second else null, "Rain", summary, &fixture(3));
-        try t.expectError(error.StaleSlot, store.read(backup));
-        try t.expectError(error.StaleSlot, store.delete(backup));
-        const generations = try store.browse(.both, null);
-        defer t.allocator.free(generations);
-        try t.expectEqual(2, generations.len);
-        const prior_copy = (try store.prior(last.id)).?;
-        try t.expectEqual(2, prior_copy.tick);
-        {
-            const file = try tmp.dir.openFile(t.io, &filename(last.id), .{ .mode = .write_only });
-            defer file.close(t.io);
-            try file.writePositionalAll(t.io, "x", @sizeOf(Header) + 20);
-        }
-        try t.expectError(error.CorruptPark, store.read(last));
-        if (kind == .manual) {
-            try t.expectError(error.DamagedSlot, store.put(id, 0, kind, last, "Rain", summary, &fixture(4)));
-        } else {
-            const fresh = try store.put(id, 0, kind, null, "Rain", summary, &fixture(4));
-            try t.expect(fresh.id != last.id);
-            try store.delete(fresh);
-        }
-        try store.delete(last);
-        const saved = try store.read(prior_copy);
+        try t.expectEqual(first.id, second.id);
+        try t.expectError(error.FileNotFound, tmp.dir.openFile(t.io, &backupName(first.id), .{}));
+        const saved = try store.read(second);
         defer t.allocator.free(saved);
         try t.expectEqualSlices(u8, &fixture(2), saved);
-        try store.delete(prior_copy);
+        try t.expectError(error.StaleSlot, store.read(first));
+        try store.delete(second);
     }
+    const rows = try store.list();
+    defer t.allocator.free(rows);
+    try t.expectEqual(0, rows.len);
 }
 
-test "a failed backup or unsupported checkpoint never replaces the playable primary" {
+test "files from newer builds are never replaced or removed" {
     const t = std.testing;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -749,35 +727,25 @@ test "a failed backup or unsupported checkpoint never replaces the playable prim
     const id = store.newId();
     const first = try store.put(id, 0, .manual, null, "Island", summary, &fixture(1));
     const target = backupName(first.id);
-    // The new primary is fully staged when publishing its backup fails.
     try tmp.dir.writeFile(t.io, .{ .sub_path = &target, .data = "DPSLOT09future" });
-    try t.expectError(error.UnsupportedSlotVersion, store.put(id, 0, .manual, first, "Later", summary, &fixture(2)));
-    const saved = try store.read(first);
-    defer t.allocator.free(saved);
-    try t.expectEqualSlices(u8, &fixture(1), saved);
-    var unsupported = false;
-    const rows = try store.browse(.both, &unsupported);
-    defer t.allocator.free(rows);
-    try t.expect(unsupported);
-    try t.expectEqual(1, rows.len);
-    try tmp.dir.deleteFile(t.io, &target);
     const later = try store.put(id, 0, .manual, first, "Later", summary, &fixture(2));
     try store.delete(later);
-    try t.expectEqual(null, try store.prior(first.id));
+    var kept: [14]u8 = undefined;
+    try t.expectEqualStrings("DPSLOT09future", try tmp.dir.readFile(t.io, &target, &kept));
 
-    const automatic = try store.put(id, 0, .auto, null, "", summary, &fixture(1));
+    const automatic_row = try store.put(id, 0, .auto, null, "", summary, &fixture(1));
     {
-        const f = try tmp.dir.openFile(t.io, &filename(automatic.id), .{ .mode = .write_only });
+        const f = try tmp.dir.openFile(t.io, &filename(automatic_row.id), .{ .mode = .write_only });
         defer f.close(t.io);
         try f.writePositionalAll(t.io, "DPSAVE19", @sizeOf(Header));
     }
-    try t.expectError(error.UnsupportedSlotVersion, store.delete(automatic));
+    try t.expectError(error.UnsupportedSlotVersion, store.delete(automatic_row));
     const fresh = try store.put(id, 0, .auto, null, "", summary, &fixture(2));
-    try t.expect(automatic.id != fresh.id);
-    try t.expectError(error.UnsupportedSlotVersion, store.head(automatic.id));
+    try t.expect(automatic_row.id != fresh.id);
+    try t.expectError(error.UnsupportedSlotVersion, store.head(automatic_row.id));
 }
 
-test "saving from a stale visit preserves the other visit and its automatic saves" {
+test "saving from a stale visit preserves the other visit and its quick save" {
     const t = std.testing;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -802,12 +770,9 @@ test "saving from a stale visit preserves the other visit and its automatic save
     const automatic = try store.read(quick);
     defer t.allocator.free(automatic);
     try t.expectEqualSlices(u8, &fixture(10), automatic);
-    const previous = try store.read((try store.prior(next.id)).?);
-    defer t.allocator.free(previous);
-    try t.expectEqualSlices(u8, &fixture(1), previous);
 }
 
-test "upgrading a profile keeps the previous generation readable by the older build" {
+test "a save from the first slot format is read and rewritten in the current one" {
     const t = std.testing;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -827,37 +792,60 @@ test "upgrading a profile keeps the previous generation readable by the older bu
     const upgraded = try store.saveVisit(old.park, old.id, &Generations.from(old), .manual, summary, &fixture(2));
     try t.expectEqual(old.id, upgraded.id);
     try t.expect(!(try store.head(old.id)).original_format);
-    const backup = (try store.prior(old.id)).?;
-    try t.expect(backup.original_format);
-    const retained = try store.read(backup);
-    defer t.allocator.free(retained);
-    try t.expectEqualSlices(u8, bytes, retained);
-    for ([_]bool{ false, true }) |previous| {
-        const file = try store.open(old.id, previous);
-        defer file.close(t.io);
-        var magic: [8]u8 = undefined;
-        try t.expectEqual(magic.len, try file.readPositionalAll(t.io, &magic, 0));
-        try t.expectEqualStrings(if (previous) "DPSLOT01" else "DPSLOT02", &magic);
-    }
+    const file = try store.open(old.id);
+    defer file.close(t.io);
+    var magic: [8]u8 = undefined;
+    try t.expectEqual(magic.len, try file.readPositionalAll(t.io, &magic, 0));
+    try t.expectEqualStrings("DPSLOT02", &magic);
 }
 
-test "two visits without a manual save cannot rotate away each other's autosaves" {
+// A file as a build before 2026-12-20 wrote it: an older autosave or a
+// "Last visit" save, one of each park.
+fn legacyAutomatic(store: Store, kind: Kind, park: Id, saved_at: i64) !Info {
+    const body = fixture(5);
+    var info = Info{ .id = store.newId(), .park = park, .kind = kind, .saved_at = saved_at, .length = body.len, .digest = body[body.len - 32 ..][0..32].* };
+    try automaticName(&info, "");
+    try store.dir.writeFile(store.io, .{ .sub_path = &filename(info.id), .data = &((try encode(info)) ++ body) });
+    return info;
+}
+
+test "every park shares one autosave, written daily and on leaving" {
     const t = std.testing;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     const store = Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
     const summary = Summary{ .cells = 128, .guests = 0, .animals = 0 };
-    const id = store.newId();
-    const first = try store.saveVisit(id, 0, &.{}, .auto, summary, &fixture(1));
-    const old = Generations.from(first);
-    const a = try store.saveVisit(id, 0, &old, .auto, summary, &fixture(10));
-    const b = try store.saveVisit(id, 0, &old, .auto, summary, &fixture(3));
-    try t.expect(a.id == first.id and b.park != id and b.id != a.id);
-    const again = try store.saveVisit(b.park, 0, &Generations.from(b), .auto, summary, &fixture(4));
-    try t.expectEqual(b.id, again.id);
-    const saved = try store.read(a);
+    const first = try store.saveVisit(store.newId(), 0, &.{}, .auto, summary, &fixture(1));
+    const other = try store.saveVisit(store.newId(), 0, &.{}, .auto, summary, &fixture(2));
+    try t.expect(other.id == first.id and other.park != first.park);
+    const left = try store.saveVisit(first.park, 0, &Generations.from(first), .exit, summary, &fixture(3));
+    try t.expect(left.id == first.id and left.park == first.park and left.kind == .auto);
+    const saved = try store.read(left);
     defer t.allocator.free(saved);
-    try t.expectEqualSlices(u8, &fixture(10), saved);
+    try t.expectEqualSlices(u8, &fixture(3), saved);
+
+    // Automatic files of earlier builds: only the newest is listed, and
+    // the next autosave replaces it and removes the rest.
+    const visit = try legacyAutomatic(store, .exit, store.newId(), std.math.maxInt(i32));
+    const old = try legacyAutomatic(store, .auto, store.newId(), 1);
+    const manual = try store.put(store.newId(), 0, .manual, null, "Kept", summary, &fixture(4));
+    const quick = try store.put(manual.park, manual.id, .quick, null, "", summary, &fixture(6));
+    {
+        const rows = try store.list();
+        defer t.allocator.free(rows);
+        try t.expectEqual(3, rows.len);
+        try t.expectEqual(visit.id, rows[0].id);
+    }
+    const next = try store.saveVisit(manual.park, manual.id, &Generations.from(manual), .auto, summary, &fixture(7));
+    try t.expectEqual(visit.id, next.id);
+    try t.expectEqualStrings("Autosave: Kept", next.name());
+    try t.expectError(error.FileNotFound, store.head(old.id));
+    try t.expectError(error.FileNotFound, store.head(first.id));
+    try t.expectEqualDeep(manual, try store.head(manual.id));
+    try t.expectEqualDeep(quick, try store.head(quick.id));
+    const rows = try store.list();
+    defer t.allocator.free(rows);
+    try t.expectEqual(3, rows.len);
 }
 
 test "suggestions and save titles use My park, the first free number and stable recovery names" {
@@ -925,19 +913,17 @@ test "slot day and balance survive listing, recovery and changes by older writer
     const long = try store.put(park, 0, .manual, null, wide, summary, &fixture(1));
     try t.expectEqualStrings(wide, long.name());
     try t.expectEqual(null, long.details());
-    const first = summary.details;
     summary.details = .{ .day = 10, .cash = 1222333, .reserve = false };
     const updated = try store.put(park, row.id, .manual, row, "", summary, &fixture(2));
     try t.expectEqualStrings("Fern Bay", updated.name());
     try t.expectEqual(summary.details, (try store.head(row.id)).details());
-    try t.expectEqual(first, (try store.prior(row.id)).?.details());
     summary.details.?.reserve = true;
     const auto = try store.put(park, row.id, .auto, null, "", summary, &fixture(3));
     try t.expectEqualStrings("Autosave: Fern Bay", auto.name());
     try t.expectEqual(summary.details, (try store.head(auto.id)).details());
 }
 
-test "a confirmed manual overwrite transfers the slot, keeps the label and backs up the displaced park" {
+test "a confirmed manual overwrite transfers the slot and keeps the label" {
     const t = std.testing;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
@@ -957,12 +943,6 @@ test "a confirmed manual overwrite transfers the slot, keeps the label and backs
     try t.expectEqualDeep(other, try store.head(other.id));
     try t.expectEqualDeep(quick, try store.head(quick.id));
     try t.expectError(error.StaleSlot, store.overwriteManual(original.park, original, stats, &fixture(5)));
-    const previous = (try store.prior(next.id)).?;
-    try t.expectEqual(original.park, previous.park);
-    const old_bytes = try store.read(previous);
-    defer t.allocator.free(old_bytes);
-    try t.expectEqualSlices(u8, &fixture(1), old_bytes);
-    try t.expectError(error.ProtectedSlot, store.overwriteManual(other.park, previous, stats, &fixture(5)));
 
     // An older session in the displaced park cannot silently reclaim it.
     const stale = try store.saveVisit(original.park, original.id, &Generations.from(original), .manual, stats, &fixture(5));
@@ -970,9 +950,10 @@ test "a confirmed manual overwrite transfers the slot, keeps the label and backs
     try t.expectEqualDeep(next, try store.head(next.id));
     const saved = try store.saveVisit(next.park, next.id, &Generations.from(next), .manual, stats, &fixture(6));
     try t.expectEqual(next.id, saved.id);
-    try t.expectEqual(4, (try store.prior(saved.id)).?.tick);
 
     const final = try store.overwriteManual(original.park, saved, stats, &fixture(7));
     try store.delete(final);
-    try t.expectEqual(null, try store.prior(final.id));
+    const rows = try store.list();
+    defer t.allocator.free(rows);
+    for (rows) |row| try t.expect(row.id != final.id);
 }

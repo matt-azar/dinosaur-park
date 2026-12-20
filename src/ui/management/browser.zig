@@ -19,7 +19,6 @@ pub const Action = union(enum) {
     delete: usize,
     export_save: usize,
     import_save,
-    backups,
     next,
     previous,
 };
@@ -29,7 +28,6 @@ pub const Browser = struct {
     rows: []const slots.Info = &.{},
     first: usize = 0,
     synced: ?usize = null,
-    backups: bool = false,
     unsupported: bool = false,
     dates: Dates = .{},
     current: slots.Id = 0,
@@ -54,21 +52,20 @@ pub const Browser = struct {
         if (row) |r| @memcpy(self.title[0..self.title_len], r.name());
     }
 
-    // A recovery is a branch. Subsequent F5, automatic and exit saves
-    // must not replace later progress in the original park.
+    // Loading an older save branches: a later F5 or Save must not replace
+    // later progress in the original park.
     pub fn resumePark(self: *Browser, store: slots.Store, row: slots.Info, rows: []const slots.Info) void {
         self.select(null);
-        self.park = if (row.backup) store.newId() else row.park;
+        self.park = row.park;
         self.known = .{};
-        if (row.backup) return;
         // Rows are newest first. Only observe saves already present at load.
         for (rows) |candidate| {
-            if (candidate.park == row.park and candidate.kind != .manual and !candidate.backup and !candidate.damaged and
+            if (candidate.park == row.park and candidate.kind != .manual and !candidate.damaged and
                 self.known.seen[@backingInt(candidate.kind)] == null) self.known.remember(candidate);
         }
         if (row.current == 0) return;
         for (rows) |*parent| {
-            if (!parent.backup and !parent.damaged and parent.kind == .manual and parent.id == row.current and parent.park == row.park) {
+            if (!parent.damaged and parent.kind == .manual and parent.id == row.current and parent.park == row.park) {
                 // A quick, automatic or exit save can predate the latest
                 // manual save. Loading it must not retarget Save to that file.
                 if (!row.newerThan(parent.*) and !std.mem.eql(u8, &parent.digest, &row.digest)) {
@@ -83,8 +80,8 @@ pub const Browser = struct {
     }
 
     pub fn canOverwrite(self: *const Browser, row: *const slots.Info) bool {
-        return self.mode == .save and self.park != 0 and !self.backups and row.kind == .manual and
-            !row.backup and !row.damaged and edition.playable(row.cells);
+        return self.mode == .save and self.park != 0 and row.kind == .manual and
+            !row.damaged and edition.playable(row.cells);
     }
 
     pub fn typedSlot(self: *const Browser) ?usize {
@@ -118,7 +115,7 @@ pub fn population(buffer: []u8, row: *const slots.Info) ![]const u8 {
 fn manualName(rows: []const slots.Info, park: slots.Id, current: slots.Id) ?[]const u8 {
     if (current == 0) return null;
     for (rows) |*row| {
-        if (row.id == current and row.park == park and row.kind == .manual and !row.backup and !row.damaged) return row.name();
+        if (row.id == current and row.park == park and row.kind == .manual and !row.damaged) return row.name();
     }
     return null;
 }
@@ -207,7 +204,7 @@ fn input(c: hud.Canvas, r: clay.Rect, text: []const u8, suggestion: []const u8) 
 }
 
 fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: f32, y: f32, w: f32) !void {
-    const current = !row.backup and row.id != 0 and row.id == b.current;
+    const current = row.id != 0 and row.id == b.current;
     try c.plate(x, y, w, 56);
     var right = x + w - 8;
     // Move confirmation away from the original button so an ordinary
@@ -221,11 +218,11 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
         const warning: []const u8 = if (row.park == b.park) "Replace this save?" else "Replace a different park?";
         try c.titleLine(x + 8, y + 6, available, row.name(), 12, madder);
         try c.text(x + 8, y + 23, warning, 9, madder);
-        try c.text(x + 8, y + 38, "The old save will be in Backups.", 9, frame.dim);
+        try c.text(x + 8, y + 38, "This cannot be undone.", 9, frame.dim);
         return;
     }
     const remove = Action{ .delete = i };
-    const confirm: []const u8 = if (row.backup) "Delete this backup?" else if (row.damaged) "Delete damaged file?" else "Delete save and any backup?";
+    const confirm: []const u8 = if (row.damaged) "Delete damaged file?" else "Delete this save?";
     const remove_w: f32 = if (b.pending(remove)) 203 else 61;
     right -= remove_w;
     try c.button(right, y + 13, remove_w, 30, if (b.pending(remove)) confirm else "Delete", .{ .file = remove }, b.pending(remove));
@@ -280,21 +277,19 @@ pub fn draw(c: hud.Canvas) !void {
         var bands: [3]clay.Rect = undefined;
         clay.column(body.rect(), 8, &.{ 22, 0, 30 }, &bands);
         list = bands[1];
-        const message = if (b.backups) "Previous versions open as new parks." else if (b.unsupported) "Incompatible saves are hidden and kept intact." else try std.fmt.bufPrint(&buf, "Saved parks, the newest first  (in the park, {s} quick-saves and {s} quick-loads)", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
+        const message = if (b.unsupported) "Incompatible saves are hidden and kept intact." else try std.fmt.bufPrint(&buf, "Saved parks, the newest first  (in the park, {s} quick-saves and {s} quick-loads)", .{ c.ui.settings.label(.quick_save), c.ui.settings.label(.quick_load) });
         try c.line(body.x, body.y + 16 - em15, body.w, message, em15, frame.dim);
         if (b.rows.len == 0) {
-            try c.text(list.x, list.y + 16 - em15, if (b.backups) "No previous versions yet." else "No saved parks yet.", em15, frame.dim);
+            try c.text(list.x, list.y + 16 - em15, "No saved parks yet.", em15, frame.dim);
             const btn_y = list.y + 30;
             try c.control(.{ .x = body.x, .y = btn_y, .w = 139, .h = 30 }, "Import a save file...", .{ .file = .import_save }, false);
-            try c.control(.{ .x = body.x + 149, .y = btn_y, .w = 125, .h = 30 }, if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
-            try c.text(body.x + 284, btn_y + (30 - em15) * 0.5, "Or drop a .save file here.", em15, frame.dim);
+            try c.text(body.x + 149, btn_y + (30 - em15) * 0.5, "Or drop a .save file here.", em15, frame.dim);
             return;
         }
-        var footer: [3]clay.Rect = undefined;
-        clay.row(bands[2], 10, &.{ 139, 125, 0 }, &footer);
+        var footer: [2]clay.Rect = undefined;
+        clay.row(bands[2], 10, &.{ 139, 0 }, &footer);
         try c.control(footer[0], "Import a save file...", .{ .file = .import_save }, false);
-        try c.control(footer[1], if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
-        try c.text(footer[2].x, footer[2].y + (30 - em15) * 0.5, "Or drop a .save file here.", em15, frame.dim);
+        try c.text(footer[1].x, footer[1].y + (30 - em15) * 0.5, "Or drop a .save file here.", em15, frame.dim);
     } else {
         c.ui.used = 0;
         _ = c.area(0, 0, c.width, c.height, .block);
@@ -306,19 +301,16 @@ pub fn draw(c: hud.Canvas) !void {
         const heights = [_]f32{ 30, 30, 0, 30 };
         const start: usize = if (save) 0 else 1;
         clay.column(panel.inset(16, 16), 10, heights[start..], bands[start..]);
-        const label = if (save) "New save or overwrite" else if (b.backups) "Previous versions" else "Open park";
+        const label = if (save) "New save or overwrite" else "Open park";
         try c.title(bands[start].x, bands[start].y + 6, label, 16, teal);
         list = bands[2];
         if (save) try input(c, bands[1], b.buffer[0..b.len], b.suggestion.name());
-        var footer: [3]clay.Rect = undefined;
-        const widths = [_]f32{ 0, 125, 178 };
-        const back: usize = @intFromBool(save);
-        clay.row(bands[3], 8, if (save) &.{ 0, 178 } else &widths, footer[back..]);
-        try c.control(footer[back], "Back", .{ .file = .back }, false);
-        if (!save) try c.control(footer[1], if (b.backups) "Current saves" else "Backups", .{ .file = .backups }, b.backups);
-        try c.control(footer[2], "Import a save file…", .{ .file = .import_save }, false);
+        var footer: [2]clay.Rect = undefined;
+        clay.row(bands[3], 8, &.{ 0, 178 }, &footer);
+        try c.control(footer[0], "Back", .{ .file = .back }, false);
+        try c.control(footer[1], "Import a save file…", .{ .file = .import_save }, false);
     }
-    // Imports and changing the backup filter can reposition the selected
+    // Imports and deletions can reposition the selected
     // save. A wheel or drag otherwise owns the first visible row.
     if (b.synced != b.first) c.ui.scroll = b.first;
     const first = try c.scrollbar(list.x + list.w - 12, list.y, list.h, page_size, b.rows.len);
@@ -331,5 +323,5 @@ pub fn draw(c: hud.Canvas) !void {
     const heights: [page_size]f32 = @splat(56);
     clay.column(list, 8, &heights, &boxes);
     for (b.rows[first..end], boxes[0 .. end - first], first..) |*row, box, i| try entry(c, b, row, i, box.x, box.y, box.w);
-    if (b.rows.len == 0) try c.text(list.x, list.y + 5, if (b.backups) "No previous versions yet." else "No saved parks yet.", 11, frame.dim);
+    if (b.rows.len == 0) try c.text(list.x, list.y + 5, "No saved parks yet.", 11, frame.dim);
 }

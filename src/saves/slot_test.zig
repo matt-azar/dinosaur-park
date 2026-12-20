@@ -109,7 +109,7 @@ test "player slots resume a family walk and keep same-name parks independent" {
 }
 
 // Replace just the sync or final publish operation in this temporary store.
-// Use the real lock, checkpoint writer, backup and cleanup path throughout.
+// Use the real lock, checkpoint writer and cleanup path throughout.
 const Interrupt = struct {
     fn full(_: ?*anyopaque, _: std.Io.File) std.Io.File.SyncError!void {
         return error.NoSpaceLeft;
@@ -121,7 +121,7 @@ const Interrupt = struct {
     }
 };
 
-test "recover both paid digs after a full disk, interrupted publication and damaged primary" {
+test "recover both paid digs after a full disk and an interrupted publication" {
     var tmp = t.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const store = slots.Store{ .alloc = t.allocator, .io = t.io, .dir = tmp.dir };
@@ -158,18 +158,16 @@ test "recover both paid digs after a full disk, interrupted publication and dama
         const after_failure = try store.read(initial);
         defer t.allocator.free(after_failure);
         try t.expectEqualSlices(u8, active, after_failure);
-        try tmp.dir.writeFile(t.io, .{ .sub_path = &slots.filename(initial.id), .data = "damaged" });
         while (s.time.tick < 2999) try s.step();
         try t.expectEqual(2, s.research.?.r.completed);
         break :control try s.digest(t.allocator);
     };
 
-    const rows = try store.browse(.both, null);
+    const rows = try store.browse(null);
     defer t.allocator.free(rows);
-    try t.expectEqual(2, rows.len);
-    const backup = if (rows[0].backup) rows[0] else rows[1];
-    try t.expect(backup.backup and backup.tick == 1100);
-    const bytes = try store.read(backup);
+    try t.expectEqual(1, rows.len);
+    try t.expectEqual(1100, rows[0].tick);
+    const bytes = try store.read(rows[0]);
     defer t.allocator.free(bytes);
     defer park.world.shutdown();
     const input = try Capture.parse(bytes);
@@ -199,9 +197,6 @@ test "an older quick save cannot silently adopt a newer manual save" {
     try t.expectEqual(parent.park, visit.park);
     try t.expectEqual(parent.id, visit.current);
     try t.expect(visit.known.matches(parent));
-    quick.backup = true;
-    visit.resumePark(store, quick, &.{parent});
-    try t.expect(visit.park != parent.park and visit.current == 0);
 }
 
 test "player save exports use unique portable park names and import without changing checkpoint bytes" {

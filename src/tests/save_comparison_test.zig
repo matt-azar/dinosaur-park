@@ -178,11 +178,12 @@ pub fn roundTrip(comptime launch: anytype, comptime LoadResult: type, comptime l
         try namePark(scene, "Fern Bay");
         try t.expect(try scene.keyboard(keys.SDLK_F5));
         try t.expect(leave(scene));
-        const rows = try store.browse(.current, null);
+        const rows = try store.browse(null);
         defer t.allocator.free(rows);
         const id = scene.ui.browser.park;
-        try t.expectEqual(4, rows.len);
-        try t.expectEqualStrings("Autosave: unsaved park", (try rowIn(rows, id, .auto)).name());
+        // The midnight autosave and the one on leaving share one file.
+        try t.expectEqual(3, rows.len);
+        try t.expectEqualStrings("Autosave: Fern Bay", (try rowIn(rows, id, .auto)).name());
         try t.expectEqualStrings("Fern Bay", (try rowIn(rows, id, .manual)).name());
         try t.expectEqual(scene.ui.browser.current, (try rowIn(rows, id, .quick)).current);
         break :blk id;
@@ -226,15 +227,17 @@ pub fn roundTrip(comptime launch: anytype, comptime LoadResult: type, comptime l
         summary = session.summary();
         expected = try session.world.digest(t.allocator);
         tick = session.world.time.tick;
-        const rows = try store.browse(.current, null);
+        const rows = try store.browse(null);
         defer t.allocator.free(rows);
-        try t.expectEqual(8, rows.len);
+        // Each park's named and quick save, and one autosave for both.
+        try t.expectEqual(5, rows.len);
         try t.expectEqual(second, rows[0].park);
-        try t.expectEqual(.exit, rows[0].kind);
+        try t.expectEqual(.auto, rows[0].kind);
         try t.expectEqualStrings("Autosave: fern bay 2", (try rowIn(rows, second, .auto)).name());
         try t.expectEqual(tick, (try rowIn(rows, second, .auto)).tick);
         try t.expectEqual(1, (try rowIn(rows, second, .quick)).details().?.day);
-        try t.expectEqual(2, (try rowIn(rows, second, .exit)).details().?.day);
+        try t.expectEqual(2, (try rowIn(rows, second, .auto)).details().?.day);
+        try t.expectError(error.MissingSlot, rowIn(rows, first, .auto));
     }
     var imported: slots.Info = undefined;
     {
@@ -257,14 +260,14 @@ pub fn roundTrip(comptime launch: anytype, comptime LoadResult: type, comptime l
         const portable = try tmp.dir.realPathFileAlloc(t.io, try std.fmt.bufPrint(&buf, "exports/{s}", .{export_name}), t.allocator);
         defer t.allocator.free(portable);
         try files.importSave(scene, portable);
-        try t.expectEqual(9, b.rows.len);
+        try t.expectEqual(6, b.rows.len);
         imported = b.rows[0];
         try t.expect(imported.park != b.park and imported.park != first);
         try t.expectEqual(.manual, imported.kind);
         try t.expectEqual(second, b.park);
         try t.expectEqual(selected, b.current);
         try t.expectEqual(expected, try session.world.digest(t.allocator));
-        try t.expectEqual(imported.digest, (try rowIn(b.rows, second, .exit)).digest);
+        try t.expectEqual(imported.digest, (try rowIn(b.rows, second, .auto)).digest);
         try damage(tmp.dir, imported);
     }
     {
@@ -317,13 +320,13 @@ pub fn blockedExit(comptime launch: anytype, comptime LoadResult: type, comptime
         scene.ui.remaining = 0;
         try t.expect(!leave(scene));
         try t.expect(leave(scene));
-        const rows = try store.browse(.both, null);
+        const rows = try store.browse(null);
         defer t.allocator.free(rows);
-        try t.expectEqual(3, rows.len);
+        try t.expectEqual(2, rows.len);
         for (rows) |row| {
             const bytes = try store.read(row);
             defer t.allocator.free(bytes);
-            try t.expectEqual(@as(u64, if (row.backup or row.kind == .manual) 0 else 1), row.tick);
+            try t.expectEqual(@as(u64, if (row.kind == .manual) 0 else 1), row.tick);
         }
     }
     defer park.world.shutdown();
@@ -438,14 +441,9 @@ test "save parity unnamed copies recycle the first free suffix and deleting the 
     try files.act(scene, .save);
     try t.expectEqualStrings("My park 2", b.title[0..b.title_len]);
     try t.expect(b.current != recycled and b.current != parent);
-    try files.act(scene, .open);
-    try files.act(scene, .backups);
-    // A healthy deletion also removes its previous version. Otherwise
-    // Continue could open a park the user just explicitly deleted.
-    try t.expectEqual(0, b.rows.len);
 }
 
-test "save parity quick keys select only this park and recover a driving backup with its assigned truck" {
+test "save parity quick keys select only this park and restore a driving quick save with its assigned truck" {
     var tmp = t.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     const store = parkStore(&tmp);
@@ -469,8 +467,6 @@ test "save parity quick keys select only this park and recover a driving backup 
     const manual = b.current;
     scene.ui.menu = null;
     try t.expect(try scene.keyboard(keys.SDLK_F5));
-    const earlier = s.time.tick;
-    const expected = try s.digest(t.allocator);
     try s.step();
     try scene.ui.settings.shortcuts.bind(.quick_save, keys.SDLK_F7);
     try scene.ui.settings.shortcuts.bind(.quick_load, keys.SDLK_F8);
@@ -492,16 +488,12 @@ test "save parity quick keys select only this park and recover a driving backup 
     try t.expectEqual(manual, b.current);
     try files.act(scene, .save);
     try t.expectEqual(manual, b.current);
+    // Quick saves keep no older copy: a damaged one is not offered.
     try damage(tmp.dir, chosen);
     try t.expect(try scene.keyboard(keys.SDLK_F8));
-    try t.expect(b.backups and b.armed != null);
-    try t.expectEqual(earlier, b.rows[b.armed.?.load].tick);
-    try t.expect(try scene.keyboard(keys.SDLK_F8));
-    try t.expectEqual(earlier, s.time.tick);
-    try t.expectEqual(expected, try s.digest(t.allocator));
-    try t.expectEqual(.drive, s.owner.mode);
-    try t.expectEqualDeep(h, s.owner.vehicle.?);
-    try t.expect(b.park != id and b.current == 0);
+    try t.expect(b.armed == null);
+    try t.expectEqualStrings("No usable quick save for this park.", scene.ui.notice[0..scene.ui.notice_len]);
+    try t.expectEqual(active, s.time.tick);
 }
 
 test "save parity a replaced parent cannot take a returning driver's one-click Save" {
@@ -525,7 +517,7 @@ test "save parity a replaced parent cannot take a returning driver's one-click S
     try files.quickLoad(scene);
     try t.expectEqual(parent, b.current);
     try files.act(scene, .save);
-    const first = try store.browse(.current, null);
+    const first = try store.browse(null);
     defer t.allocator.free(first);
     const before = try rowIn(first, entrance, .manual);
     try t.expectEqual(parent, before.id);
@@ -541,7 +533,7 @@ test "save parity a replaced parent cannot take a returning driver's one-click S
     try files.act(scene, .save);
     try t.expectEqualStrings("The original save changed. Saved as a separate park.", scene.ui.notice[0..scene.ui.notice_len]);
     try t.expect(b.park != later.park and b.park != entrance and b.current != parent);
-    const rows = try store.browse(.both, null);
+    const rows = try store.browse(null);
     defer t.allocator.free(rows);
     const mine = try rowIn(rows, b.park, .manual);
     try t.expectEqual(b.current, mine.id);
@@ -550,11 +542,7 @@ test "save parity a replaced parent cannot take a returning driver's one-click S
     const saved = try other.read(later);
     defer t.allocator.free(saved);
     try t.expectEqualSlices(u8, other_input, saved);
-    const backup = try rowIn(rows, entrance, .manual);
-    try t.expect(backup.backup);
-    try t.expectEqual(before.digest, backup.digest);
-    const bytes = try store.read(backup);
-    defer t.allocator.free(bytes);
+    try t.expectError(error.MissingSlot, rowIn(rows, entrance, .manual));
 }
 
 test "save parity three pages, switched load confirmations and title single click" {
@@ -647,7 +635,7 @@ test "save parity damaged bodies, short headers, future saves and protected reco
     const parent = b.current;
     const visit = b.park;
     for ([_]slots.Kind{ .quick, .auto, .exit }) |kind| try files.save(scene, kind, null, "");
-    const healthy = try store.browse(.current, null);
+    const healthy = try store.browse(null);
     defer t.allocator.free(healthy);
     for (healthy) |row| if (row.kind != .manual) {
         try t.expectError(error.ProtectedSlot, store.overwriteManual(visit, row, session.summary(), session.source));

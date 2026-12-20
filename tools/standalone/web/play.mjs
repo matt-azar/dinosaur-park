@@ -104,8 +104,8 @@ try {
     await visit(titleRow(1, 7), '.dps')
     await send('Page.reload')
     await wait(400)
-    await visit(titleRow(0, 8), '.dps.bak')
-    console.log('PASS browser rendered the example park, saved, continued after reload and backed up its first save.')
+    await visit(titleRow(0, 8), '.dps')
+    console.log('PASS browser rendered the example park, saved, continued after reload and saved again.')
   }
 } finally {
   if (chrome.pid && chrome.exitCode === null) {
