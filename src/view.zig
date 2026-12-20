@@ -1507,9 +1507,11 @@ pub const Scene = struct {
         var i: usize = 0;
         while (i < @min(stream.len, 32)) : (i += 1) {
             const e = stream.rows[(stream.head + stream.len - 1 - i) % stream.rows.len];
-            if (e.kind != .owner) continue;
+            if (e.kind != .owner or !std.mem.startsWith(u8, e.detail, "egg_")) continue;
             if (std.mem.eql(u8, e.detail, "egg_hatchery")) return "Your egg hatched. The hatchling went to the hatchery.";
-            if (std.mem.eql(u8, e.detail, "egg_lost")) return "Your egg was lost.";
+            if (std.mem.eql(u8, e.detail, "egg_failed")) return "Your egg failed to hatch.";
+            if (std.mem.eql(u8, e.detail, "egg_released")) return "Your egg hatched.";
+            return "Your egg was lost.";
         }
         return "Your egg was lost.";
     }

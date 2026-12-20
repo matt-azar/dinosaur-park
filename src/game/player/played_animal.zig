@@ -177,8 +177,13 @@ pub fn steer(s: *Simulation, i: Input) !void {
     const x = (@sin(i.yaw) * i.forward - @cos(i.yaw) * i.side) / length;
     const z = (@cos(i.yaw) * i.forward + @sin(i.yaw) * i.side) / length;
     switch (t) {
-        // WASD rocks the egg, and breaks it open once it is due.
-        .egg => |n| if (i.forward != 0 or i.side != 0) try egg.push(s, n),
+        // WASD rocks the egg, and breaks it open once it is due. A hatched
+        // egg's input is not handed to the hatchling or an empty role.
+        .egg => |n| {
+            if (i.forward != 0 or i.side != 0) try egg.push(s, n);
+            if (s.owner.animal.egg() == n) inputOf(s).* = i;
+            return;
+        },
         .stock => |n| try control.steerStock(s, n, x, z, i.running),
         // A flyer in the air, or taking off, steers as the helicopter
         // does on its next step (`played_flight.step`).

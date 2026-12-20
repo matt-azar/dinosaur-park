@@ -81,24 +81,28 @@ pub fn title(s: *const Simulation, id: u32, buf: []u8) []const u8 {
 /// the view draws. Once due the clutch hatches and the player is its
 /// first hatchling, in the same view (first or third person).
 pub fn push(s: *Simulation, id: u32) anyerror!void {
-    const p = &(s.population orelse return error.MissingNest);
-    const i = p.herd.ecology.index(id) orelse return error.MissingNest;
+    const p = &(s.population orelse return error.AnimalUnavailable);
+    // Sold or eaten earlier in the same frame: the next step hands back.
+    const i = p.herd.ecology.index(id) orelse return error.AnimalUnavailable;
     if (p.herd.ecology.nests.items[i].days > 1e-10) return;
     const a = &s.owner.animal;
     const first = a.first;
     const yaw = a.input.yaw;
     const n = p.herd.ecology.nests.orderedRemove(i);
     a.* = .{};
-    const born = try breeding.hatchClutch(s, n);
+    const born = breeding.hatchClutch(s, n) catch |err| {
+        s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = "egg_lost" });
+        return err;
+    };
     @import("../buildings/construction.zig").refreshStock(s);
     const h = born orelse {
-        // No room to hatch here: the eggs went to the hatchery.
-        s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = "egg_hatchery" });
+        // No room to hatch here: in a park the eggs wait at the hatchery.
+        s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = if (s.isReserve()) "egg_failed" else "egg_hatchery" });
         return;
     };
     const played = @import("played_animal.zig");
     played.apply(s, .{ .take = .{ .dinosaur = h } }) catch {
-        s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = "egg_hatchery" });
+        s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = "egg_released" });
         return;
     };
     a.first = first;

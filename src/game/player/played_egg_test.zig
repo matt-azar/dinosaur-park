@@ -61,6 +61,9 @@ test "played egg: rocks until due, waits for the player, then hatches the clutch
     try t.expect(@as(u32, @intFromFloat(d.dflags)) & park.animals.DF.DF_CONTROLLED != 0);
     // The view carries over from the egg.
     try t.expect(played.first(s));
+    // The egg's push is not handed on as the hatchling's movement.
+    try t.expect(s.owner.animal.valid());
+    try t.expectEqual(0, played.input(s).ticks);
     try steps(s, 8);
 }
 
