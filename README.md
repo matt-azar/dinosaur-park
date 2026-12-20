@@ -20,9 +20,9 @@ export PATH="$HOME/.local/bin:$PATH"
 Put Godot 4.7 on PATH as `godot`, then run
 
 ```sh
-tools/godot.sh              # title screen
-tools/godot.sh --showcase   # straight into the Showcase park
-tools/godot.sh --help       # presets, light, saves, benchmark and checks
+./play                      # title screen (dinopark on PATH, same as tools/godot.sh)
+./play --showcase           # straight into the Showcase park
+./play --help               # presets, light, saves, benchmark and checks
 ```
 
 The script builds the GDExtension into `godot/bin/` with `zig build godot`, prepares the simulator, the Showcase save, the model pack and Godot's import cache under `~/.cache/dinopark/trial` (`DINOPARK_TRIAL_DIR`), then opens `godot/` with the GL Compatibility renderer. The first run builds everything and can take a while. [Desktop packaging](docs/standalone-desktop.md#godot-desktop-packages) covers the Linux, Windows and macOS exports.
@@ -30,7 +30,7 @@ The script builds the GDExtension into `godot/bin/` with `zig build godot`, prep
 ### Standalone SDL3 viewer
 
 ```sh
-./play
+./view                      # dinopark-view on PATH
 ```
 
 This needs a Vulkan-capable desktop. The first launch prepares the viewer SDK, compiles the game and builds the local art pack and two starter parks. See the [play guide](docs/game-guide.md#start-at-the-title) for controls, graphics, saving and missions.

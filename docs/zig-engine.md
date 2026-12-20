@@ -34,7 +34,7 @@ From the repository root run `zig build test-core` to compile the isolated root.
 | [tools/](../tools) | Local launchers, offline import, asset preparation, packaging and automation |
 | [tests/](../tests) | End-to-end scenarios, headless suite and fixtures. Internal Zig tests and viewer instrumentation live with their modules in src and data. |
 
-Run `zig build`, `zig build test-core` or `zig build test` here. The [launcher](../play) prepares the desktop SDK and assets. See the [play guide](game-guide.md) and [build guide](standalone-build.md).
+Run `zig build`, `zig build test-core` or `zig build test` here. The [launcher](../view) prepares the desktop SDK and assets. See the [play guide](game-guide.md) and [build guide](standalone-build.md).
 
 The simulator and hosts import `park` from [src/kernels/standalone.zig](../src/kernels/standalone.zig) and `content` from [data/root.zig](../data/root.zig). The latter provides the shared catalog types and embeds approved inputs from its own module directory. The game defines settings validation in [integration](../src/integration/settings.zig) because it depends on the simulation clock. The kernel and core modules stay independent of the hosts.
 

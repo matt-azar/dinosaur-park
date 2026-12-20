@@ -14,7 +14,7 @@ python3 tools/import_park.py --helper "$work/bin/import-park" assets/parks/showc
 
 Use the Python entry point for JSON. The helper reads a private intermediate document. A raw output uses a new filename and needs a filesystem supporting hard links. Slot mode uses the normal native slot writer and a fresh park identity. The title screen's **Load park** reads that profile. Original JSON files remain untouched. Zig recognizes DPSAVE01, DPSAVE02 and DPSAVE03 envelopes, subject to section and catalog validation.
 
-To inspect the converted slot without changing your usual profile, run `tools/godot.sh --profile "$work/profile"` (or `PARK_PROFILE="$work/profile" ./play` for the SDL3 viewer) and choose **Load park**. For the raw file run `tools/run.sh verify "$work/demo.save"`.
+To inspect the converted slot without changing your usual profile, run `tools/godot.sh --profile "$work/profile"` (or `PARK_PROFILE="$work/profile" ./view` for the SDL3 viewer) and choose **Load park**. For the raw file run `tools/run.sh verify "$work/demo.save"`.
 
 ## What changes
 

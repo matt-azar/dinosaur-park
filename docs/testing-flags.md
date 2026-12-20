@@ -50,23 +50,23 @@ For a downgrade rehearsal, work on copies. Keep the older executable and its com
 
 ## Viewer
 
-To check desktop startup with the full model pack, run `./play --debug --title --inputbot='0.3:mark;1:quit'` in the isolated profile. During “Preparing the collection” the window should stay responsive and the progress indicator should advance. The viewer checks the same SHA-256 digest in 512 KiB chunks, pumps window events between chunks and refreshes the loading screen at most ten times per second. On Wayland, prefix the command with `WAYLAND_DEBUG=client` and filter stderr for `xdg_wm_base` ping and pong pairs. Run `zig test src/integration/resources.zig` to check cancellation and corrupt input.
+To check desktop startup with the full model pack, run `./view --debug --title --inputbot='0.3:mark;1:quit'` in the isolated profile. During “Preparing the collection” the window should stay responsive and the progress indicator should advance. The viewer checks the same SHA-256 digest in 512 KiB chunks, pumps window events between chunks and refreshes the loading screen at most ten times per second. On Wayland, prefix the command with `WAYLAND_DEBUG=client` and filter stderr for `xdg_wm_base` ping and pong pairs. Run `zig test src/integration/resources.zig` to check cancellation and corrupt input.
 
-Use the same isolated environment. `./play` opens the title. To exercise a saved park and take a repeatable picture, run
+Use the same isolated environment. `./view` opens the title. To exercise a saved park and take a repeatable picture, run
 
 ```bash
 lock="$HOME/.cache/dinopark-agents/gpu.lock"
-timeout 20m flock "$lock" ./play --check "$out/four.save"
-timeout 20m flock "$lock" ./play --shot "$out/four.save" --output "$out/island.png" --size 1440x810 --ticks 0 --frames 5
+timeout 20m flock "$lock" ./view --check "$out/four.save"
+timeout 20m flock "$lock" ./view --shot "$out/four.save" --output "$out/island.png" --size 1440x810 --ticks 0 --frames 5
 ```
 
 To replay controls in an interactive window, quote a sequence of elapsed seconds and actions. For example, in the same isolated profile run
 
 ```bash
-timeout 2m flock "$lock" ./play "$out/four.save" --size 1024x640 --mute \
+timeout 2m flock "$lock" ./view "$out/four.save" --size 1024x640 --mute \
   '--inputbot=0.5:F3;1:mark;1.3:W+;2.6:W-;2.9:mark;3:to=500,350;3.5:lmb+;3.8:move=70,-40;4.2:lmb-;4.4:mark;5:quit'
 ```
 
 Omit the save to start at the title. The clock starts after the first picture and pauses for loading. A key or mouse button taps once. Append `+` to hold and `-` to release. Use `to=x,y` for a position, `move=dx,dy` for a relative move, and `wheel=1` or `wheel=-1` for zoom. `mark` prints the current window, camera, pointer, simulation and rendering counters. Allow time between actions for a slow machine to draw each state. This uses wall time like the original input bot. Use tick-based tests to compare exact simulation digests.
 
-For a real playthrough use `./play --play-test --threads 4 --size 1280x720 --output "$out/opening"` under the same lock. For performance follow the [benchmark recipe](perf/standalone.md). Use High on the dellpc gaming laptop and repeat at Ultra with identical settings. Compare [fixed cameras](perf/standalone-visual.md). Record version, hardware, preset, window size and scene. Software rendering checks correctness only. See [viewer checks](game-guide.md#regression-checks).
+For a real playthrough use `./view --play-test --threads 4 --size 1280x720 --output "$out/opening"` under the same lock. For performance follow the [benchmark recipe](perf/standalone.md). Use High on the dellpc gaming laptop and repeat at Ultra with identical settings. Compare [fixed cameras](perf/standalone-visual.md). Record version, hardware, preset, window size and scene. Software rendering checks correctness only. See [viewer checks](game-guide.md#regression-checks).

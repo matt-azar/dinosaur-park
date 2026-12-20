@@ -24,7 +24,7 @@ For embedded art run `python3 data/models.py rebuild`. For a fresh main pack cho
 out=$(mktemp -d)
 tools/models.sh "$out/review.dp"
 tools/godot.sh --models "$out/review.dp"
-PARK_MODELS="$out/review.dp" ./play
+PARK_MODELS="$out/review.dp" ./view
 ```
 
 The first command opens the Godot frontend and the second the standalone SDL3 viewer.

@@ -31,5 +31,5 @@ All 0.5.0 work runs on `dev` in one phase. The standalone Zig SDL3 viewer (`src/
 
 ## Standalone Zig viewer and Geonomos
 
-- **Standalone Zig viewer:** Kept on `dev` as a long-term native backend (`./play`, `zig build viewer`). Keep it compiling across shared presentation changes; pause dedicated SDL renderer optimization and packaging items (`77, 84, 97, 119, 148, 149`) while 0.5.0 ships.
+- **Standalone Zig viewer:** Kept on `dev` as a long-term native backend (`./view`, `zig build viewer`). Keep it compiling across shared presentation changes; pause dedicated SDL renderer optimization and packaging items (`77, 84, 97, 119, 148, 149`) while 0.5.0 ships.
 - **Geonomos:** The [integration ledger](handoffs/geonomos.md) tracks the local core, candidate revisions, tests and license review. Per Matt's 2026-12-18 decision, Geonomos (`item-100`) is paused with no agent time until Dinosaur Park 0.5.0 ships. Keep production code local until Matt approves any dependency change.

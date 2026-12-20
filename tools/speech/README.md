@@ -63,7 +63,7 @@ there.
 
 `--force` rebuilds even unchanged clips. A full build also removes unused
 clips and their manifest entries. After rebuilding, run `tools/run.sh test`
-and play the revised lines in the game (`tools/godot.sh` or `./play`). Check the clip selection, speaker
+and play the revised lines in the game (`tools/godot.sh` or `./view`). Check the clip selection, speaker
 and subtitle together.
 
 It runs on the CPU: about 550 MB of memory and 2 to 3 seconds a clip on an

@@ -12,7 +12,7 @@ The full hardware candidate is `845ace43`. `adbba72f` isolates the palette and s
 
 ```sh
 timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
-    ./play --release-fast --benchmark "$work/$island.save" --models "$work/models.dp" \
+    ./view --release-fast --benchmark "$work/$island.save" --models "$work/models.dp" \
     --threads 4 --speed 4 --quality "$quality" --size 932x1005 --route "$route" \
     --warmup 4 --seconds 12 --output "$name.csv" >"$name.log" 2>&1
 ```

@@ -26,10 +26,10 @@ The camera survey (item-116, December 17, 2026) reviews a change against the sam
 
 ```sh
 python3 -B tools/standalone/art/review.py views.json
-./play --shot-list "$PARK_SHOWCASE" --views views.json --threads 4 --size 1440x810 --frames 2 --output after --mute
+./view --shot-list "$PARK_SHOWCASE" --views views.json --threads 4 --size 1440x810 --frames 2 --output after --mute
 python3 -B tools/standalone/art/review.py compare.html --compare before after
 python3 -B tools/standalone/art/review.py gait.json --gait
-./play --shot-list "$PARK_SHOWCASE" --views gait.json --threads 4 --size 1280x720 --output stride --mute
+./view --shot-list "$PARK_SHOWCASE" --views gait.json --threads 4 --size 1280x720 --output stride --mute
 python3 -B tools/standalone/art/review.py walk.html --gait --compare old-stride stride
 tools/models.sh --footing "$PARK_SHOWCASE"
 ```

@@ -80,7 +80,7 @@ PARK_MODELS="$work/models.dp" tools/models.sh --footing "$work/showcase.save" > 
 timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" tools/godot.sh --save "$work/showcase.save" --models "$work/models.dp" --quality high
 ```
 
-`tools/godot.sh` opens the Godot 0.5.0 frontend, the game players see. Use `./play` with the same save, `--models` and `--quality` flags to check the standalone SDL viewer as well.
+`tools/godot.sh` opens the Godot 0.5.0 frontend, the game players see. Use `./view` with the same save, `--models` and `--quality` flags to check the standalone SDL viewer as well.
 
 Inspect walk, run, turning, idle and grazing poses. Watch near feet on a slope, crease lines at knees, skin movement at UV seams and silhouettes at the detail transition. Compare [fixed views](perf/standalone-visual.md) before and after. Follow the [animation review](handoffs/animation-overhaul.md) for open checks.
 

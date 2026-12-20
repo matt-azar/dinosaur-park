@@ -77,7 +77,8 @@ if [[ $(zig version 2>/dev/null || true) != "$ZIG_VERSION" ]]; then
     export PATH="$HOME/.local/bin:$PATH"
 fi
 [[ $(zig version) == "$ZIG_VERSION" ]]
-[[ -e "$HOME/.local/bin/dinopark" ]] || ln -sf "$ROOT/play" "$HOME/.local/bin/dinopark"
+ln -sf "$ROOT/play" "$HOME/.local/bin/dinopark"
+ln -sf "$ROOT/view" "$HOME/.local/bin/dinopark-view"
 say "Checking the standalone catalog and Zig compiler"
 python3 -B data/export.py --check
 (zig build test-core --cache-dir "$CACHE/core-cache")

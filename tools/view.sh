@@ -21,8 +21,8 @@ done
 set -- "${viewer_args[@]}"
 if [[ ${1:-} == --help ]]; then
     echo 'Run tools/view.sh with no arguments for the title, or --title-test [--output PREFIX] for a temporary visit.'
-    echo 'Use dinopark --debug or ./play --debug for quicker rebuilds. The game may run slower.'
-    echo 'dinopark --release-fast or ./play --release-fast builds with ReleaseFast. The default is ReleaseSafe.'
+    echo 'Use dinopark-view --debug or ./view --debug for quicker rebuilds. The game may run slower.'
+    echo 'dinopark-view --release-fast or ./view --release-fast builds with ReleaseFast. The default is ReleaseSafe.'
     echo 'Usage: tools/view.sh [--title | --title-test | --play-test | --challenge-test]'
     echo '       tools/view.sh [--benchmark | --ui-test | --shot | --shot-list | --check | --edit-test | --build-test | --finance-test | --visitors-test | --staff-test | --window-test] PARK|--continue [--mute] [--save-on-exit] [--size WxH] [--threads N] [--save NEW_FILE] [--models PACK|none] [--quality low|medium|high|ultra]'
     echo 'Use --shot with --output NEW.png [--hud] [--camera X,Y,Z,DIST,YAW,PITCH] [--fov DEG] [--light-time DAY_FRACTION] [--ticks N] [--size WxH] [--frames N].'

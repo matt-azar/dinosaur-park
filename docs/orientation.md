@@ -9,14 +9,14 @@ Dinosaur Park 0.5.0-dev is one Zig game with three frontends (Matt, 2026-12-18).
 | Frontend | Entry point | Run it |
 |---|---|---|
 | **Godot 4.7, primary desktop** | [src/godot.zig](../src/godot.zig) and [src/godot/](../src/godot) build a GDExtension (`zig build godot`, into `godot/bin/`). The Godot project in [godot/](../godot) draws it with GL Compatibility: [host.gd](../godot/scripts/host.gd), presets and benchmark route in [benchmark.gd](../godot/scripts/benchmark.gd), shader warm-up in [shader_warm.gd](../godot/scripts/shader_warm.gd), materials in [godot/shaders/](../godot/shaders) | `tools/godot.sh` (`--help` lists presets, light, saves, `--benchmark all\|0..3`, checks). Gates: `tests/godot_host.sh` |
-| Standalone SDL3 viewer, long-term native backend | [src/view.zig](../src/view.zig), [src/viewer/](../src/viewer) | `./play`, which picks the GPU and calls [view.sh](../tools/view.sh). `zig build viewer` |
+| Standalone SDL3 viewer, long-term native backend | [src/view.zig](../src/view.zig), [src/viewer/](../src/viewer) | `./view`, which picks the GPU and calls [view.sh](../tools/view.sh). `zig build viewer` |
 | Browser, until desktop 0.5.0 ships | [src/web.zig](../src/web.zig), [src/web/](../src/web) | `tools/web.sh build` |
 
 The Godot and browser hosts replace the same two modules (`src/web/sdl.zig` for input and windowing, a GPU device for drawing), so the simulation, interface, input bindings, saves and animation are shared. [main.zig](../src/main.zig) is the command-line simulator (`zig build`, `tools/run.sh`).
 
 ## First run
 
-Run `tools/setup.sh` on Linux and put `~/.local/bin` on PATH. For the Godot frontend also put Godot 4.7 on PATH as `godot` and run `tools/godot.sh`. For the SDL3 viewer run `./play`. The [game guide](game-guide.md) covers the title, running a park, commands and controls. For agent runs start with the [isolated profile](testing-flags.md). Cache and profile paths are independent of source control.
+Run `tools/setup.sh` on Linux and put `~/.local/bin` on PATH. For the Godot frontend also put Godot 4.7 on PATH as `godot` and run `tools/godot.sh`. For the SDL3 viewer run `./view`. The [game guide](game-guide.md) covers the title, running a park, commands and controls. For agent runs start with the [isolated profile](testing-flags.md). Cache and profile paths are independent of source control.
 
 ## Follow a change
 

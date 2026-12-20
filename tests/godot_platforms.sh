@@ -14,7 +14,7 @@
 #    NO checkout flags (proving auto-discovery, New Park, play, save, quit,
 #    relaunch, Continue, digest match, zero errors/leaks).
 # 4. Verifies cross-frontend save portability: the save written by the packaged
-#    Linux Godot app passes `park verify` and `./play --check`.
+#    Linux Godot app passes `park verify` and `./view --check`.
 set -euo pipefail
 
 export PATH="$HOME/.local/bin:$PATH"
@@ -213,7 +213,7 @@ if grep -E '^(ERROR:|SCRIPT ERROR:)|ObjectDB instances leaked|resources still in
 fi
 echo "G5.4 PASS (packaged Linux app outside repo, zero errors/leaks)"
 
-echo "==> G5.5: verifying save portability across packaged Godot, park CLI, and ./play --check"
+echo "==> G5.5: verifying save portability across packaged Godot, park CLI, and ./view --check"
 DPS_FILE="$(find "$RUN_DIR/profile" -name '*.dps' -type f | head -n 1 || true)"
 if [ -z "$DPS_FILE" ] || [ ! -s "$DPS_FILE" ]; then
 	echo "FAIL: no .dps save slot produced in $RUN_DIR/profile during --flow_check" >&2
@@ -267,12 +267,12 @@ else
 	env -u __NV_PRIME_RENDER_OFFLOAD -u __NV_PRIME_RENDER_OFFLOAD_PROVIDER \
 		-u __GLX_VENDOR_LIBRARY_NAME -u __VK_LAYER_NV_optimus -u LIBGL_ALWAYS_SOFTWARE \
 		PARK_BUILD_DIR="$ENGINE_DIR" PARK_PROFILE="$RUN_DIR/sdl-profile" TMPDIR="$RUN_DIR/tmp" DINOPARK_GPU=integrated \
-		timeout 300 bash "$ROOT/play" --check "$SAVE_FILE" --models "$W/models.dp" --mute --save "$RUN_DIR/sdl-roundtrip.save"
+		timeout 300 bash "$ROOT/view" --check "$SAVE_FILE" --models "$W/models.dp" --mute --save "$RUN_DIR/sdl-roundtrip.save"
 fi
 if [ -x "$W/bin/park" ]; then
 	"$W/bin/park" verify "$RUN_DIR/sdl-roundtrip.save"
 else
 	zig build run -- verify "$RUN_DIR/sdl-roundtrip.save"
 fi
-echo "G5.5 PASS (save moves cleanly between packaged Godot, park verify, and ./play --check)"
+echo "G5.5 PASS (save moves cleanly between packaged Godot, park verify, and ./view --check)"
 echo "G5 ALL CHECKS PASSED"

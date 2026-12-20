@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Start the game from any working directory or a symlink on PATH.
+# Start Dinosaur Park 0.5.0 (the Godot frontend) from any working directory or
+# a symlink on PATH. All arguments go to tools/godot.sh (see --help there).
+# The standalone SDL3 viewer is ./view (dinopark-view).
 set -euo pipefail
 root=$(dirname "$(readlink -f "$0")")
-source "$root/tools/desktop/pick_gpu.sh"
-exec "$root/tools/view.sh" "$@"
+exec "$root/tools/godot.sh" "$@"

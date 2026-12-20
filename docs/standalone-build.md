@@ -2,13 +2,13 @@
 
 This covers the simulator, the standalone SDL3 viewer and the browser build. The Godot frontend is built by `zig build godot` and packaged by `tools/godot-desktop.sh` (see [desktop packaging](standalone-desktop.md#godot-desktop-packages)). `tools/standalone.sh` does not build it yet.
 
-For a normal local game run `./play` or `tools/godot.sh` from a checkout. For independent builds use [`tools/standalone.sh`](../tools/standalone.sh). It builds the committed revision of the game in a new directory. It never uploads a package, changes an existing output directory or opens a player's profile.
+For a normal local game run `./play` (the Godot frontend, same as `tools/godot.sh`) from a checkout. `./view` opens the standalone SDL3 viewer. For independent builds use [`tools/standalone.sh`](../tools/standalone.sh). It builds the committed revision of the game in a new directory. It never uploads a package, changes an existing output directory or opens a player's profile.
 
 ## Faster development builds
 
-Use `./play --debug` or `dinopark --debug` while editing. This builds the viewer and any required starter generator in Zig Debug mode with runtime checks. To open an existing save and build only the viewer, run `./play --debug "My Park.save"`. Zig caches unchanged builds. The first launch can also spend time preparing shaders and models.
+Use `./view --debug` or `dinopark-view --debug` while editing. This builds the viewer and any required starter generator in Zig Debug mode with runtime checks. To open an existing save and build only the viewer, run `./view --debug "My Park.save"`. Zig caches unchanged builds. The first launch can also spend time preparing shaders and models.
 
-Debug can lower frame rates. Use plain `./play` for ReleaseSafe or `./play --release-fast` for ReleaseFast when measuring performance. Each mode installs separate executables. They share the same saves and settings, so use an [isolated profile](testing-flags.md) for tests.
+Debug can lower frame rates. Use plain `./view` for ReleaseSafe or `./view --release-fast` for ReleaseFast when measuring performance. Each mode installs separate executables. They share the same saves and settings, so use an [isolated profile](testing-flags.md) for tests.
 
 ## Local package
 

@@ -62,7 +62,7 @@ Use the [isolated profile](testing-flags.md) and the [deterministic run](testing
 2. **Broken inputs fail to compile.** In a disposable copy, swap two equal-size fields, duplicate a key or tag, drop a list entry or widen a field and confirm the build fails at the intended check.
 3. **Old and new readers agree** on the same malformed inputs (truncations, duplicate, reordered and unknown sections, bad lengths), with recalculated checksums.
 4. **Browser.** `node tests/web_input.mjs "$(src/viewer/setup.sh)"` and `node tests/web_renderer.mjs "$(src/viewer/setup.sh)"`, then compile with the [web build flags](../tools/standalone/web/package.py) and validate the module with Node's `WebAssembly.validate`.
-5. **Pictures.** For drawing changes compare `./play --shot-list` captures at High and Ultra byte for byte between the two builds (see [Viewer](testing-flags.md#viewer)), and the Godot frontend where it draws the same thing.
+5. **Pictures.** For drawing changes compare `./view --shot-list` captures at High and Ultra byte for byte between the two builds (see [Viewer](testing-flags.md#viewer)), and the Godot frontend where it draws the same thing.
 6. `zig build test-core`, `zig build test` and `tests/run_all.sh`.
 
 ## Original findings

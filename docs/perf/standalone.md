@@ -14,7 +14,7 @@ Medium is the [initial graphics preset](../../src/ui/management/preferences.zig)
 Dinosaur Park 0.5.0 has two desktop renderers over the same Zig simulation. Always name the one you measured.
 
 - **Godot frontend** (`godot/`, GL Compatibility, through `src/godot.zig`): the primary 0.5.0 desktop game. `tools/godot.sh --benchmark all` runs the six-shot route ported from 0.3.1 (`overview`, `exhibit`, `sweep`, `low`, `horizon`, `walk`) on Low, Medium, High and Ultra in one process, with 4 s of warm-up and 12 s a shot, vsync off and no frame cap. `--benchmark 0` to `3` runs one preset, `--benchmark current` the saved one and `--benchmark-quick` a short smoke run. The [benchmark script](../../godot/scripts/benchmark.gd) writes `.txt` and `.csv` reports (frame time, draws, triangles) to `benchmarks/` in the Godot user folder and prints the time to enter first person separately. `--rendercount` prints draws and triangles by kind. On mjapc Matt runs `tools/godot.sh --benchmark 0 -- --nohud`.
-- **Standalone SDL3 viewer** (`./play`, `src/view.zig`, Vulkan): kept compiling as a long-term native backend. **Every procedure and figure below, and in the other files in this folder, is for this viewer or the 0.4.0-beta.1 Linux package built from it, unless it says otherwise.** They do not describe the Godot frontend's frame rate.
+- **Standalone SDL3 viewer** (`./view`, `src/view.zig`, Vulkan): kept compiling as a long-term native backend. **Every procedure and figure below, and in the other files in this folder, is for this viewer or the 0.4.0-beta.1 Linux package built from it, unless it says otherwise.** They do not describe the Godot frontend's frame rate.
 - **Headless simulator** (`src/tests/benchmark.zig`, `tools/run.sh`): tick times without drawing. These apply to both renderers.
 
 The other reports here: [mjapc Showcase profile and Low shaders](mjapc-showcase.md), [distant scenery and terrain chunks](mjapc-scenery.md), [frame pacing](mjapc-pacing.md), [maintenance truck routing](maintenance-routing.md), [guest searches and CPU changes](frame-cost.md), [worker rules](threads.md) and the [route key proof](route-keys/README.md).
@@ -38,7 +38,7 @@ The desktop viewer with models enabled partitions the park into 16 × 16 cells. 
 
 On a map refresh, check the inputs to each chunk, including adjacent heights and the eight cells that can affect road markings. Reuse unchanged mesh data. When the new static mesh fits the buffer, copy only changed or moved ranges and the unpartitioned sections to the GPU. A larger mesh needs a fresh buffer. The `PARK static_triangles` count still describes the entire upload. The [Showcase Park measurements](mjapc-scenery.md) count the triangles actually drawn.
 
-The `[frames]` line from `./play --release-fast` averages `model_triangles` and `model_calls` over the same frames as the timing. As in the benchmark, triangles count visible models in the color pass and calls include model shadow draws. The `PARK static_triangles` line counts a separate mesh. The window size includes the native-resolution HUD. The final `scene` field shows the last 3D target size. Low uses 75% of the window width and height, so 1365 × 1030 becomes 1024 × 773. Use 50% only as an explicit Custom setting. Medium keeps the native size. To isolate the effect of model detail, hold the 3D resolution fixed in the Graphics menu.
+The `[frames]` line from `./view --release-fast` averages `model_triangles` and `model_calls` over the same frames as the timing. As in the benchmark, triangles count visible models in the color pass and calls include model shadow draws. The `PARK static_triangles` line counts a separate mesh. The window size includes the native-resolution HUD. The final `scene` field shows the last 3D target size. Low uses 75% of the window width and height, so 1365 × 1030 becomes 1024 × 773. Use 50% only as an explicit Custom setting. Medium keeps the native size. To isolate the effect of model detail, hold the 3D resolution fixed in the Graphics menu.
 
 ## Regenerating scenery meshes
 
@@ -95,7 +95,7 @@ On mjapc use a single run with `results-low --quality low` when authorized. The 
 
 ## Reproduce a run
 
-Use a clean profile and the full model pack. Keep a common shader cache and window size. Run on an idle machine. The following commands use the `work` directory above. A release build can substitute its `park-view` executable for `./play`.
+Use a clean profile and the full model pack. Keep a common shader cache and window size. Run on an idle machine. The following commands use the `work` directory above. A release build can substitute its `park-view` executable for `./view`.
 
 ```sh
 tools/models.sh "$work/models.dp"
@@ -117,7 +117,7 @@ for island in park reserve; do
     for route in overview walk; do
         name="$result/$island-$route"
         timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
-            ./play --benchmark "$work/$island.save" --threads 4 \
+            ./view --benchmark "$work/$island.save" --threads 4 \
             --size 1280x720 --quality "$quality" --models "$work/models.dp" --speed 4 \
             --route "$route" --warmup 4 --seconds 12 --output "$name.csv" \
             >"$name.log" 2>&1 || { cat "$name.log"; exit 1; }
@@ -202,11 +202,11 @@ The two executables produced byte-identical PNGs at the near camera. The overhea
 
 ```sh
 timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
-    ./play --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
+    ./view --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
     --threads 4 --size 932x1005 --frames 2 --camera 295,3.5,287,11,1.1,0.65 \
     --output "$work/near.png"
 timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" \
-    ./play --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
+    ./view --shot "$work/reserve.save" --models "$work/models.dp" --quality medium \
     --threads 4 --size 932x1005 --frames 2 --camera 218,23.277067,193,150,0.7,0.95 \
     --ticks 540 --output "$work/overview.png"
 ```

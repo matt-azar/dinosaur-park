@@ -182,8 +182,8 @@ fi
 
 if [[ $run_g2b -eq 1 ]]; then
 	echo "==> G2b: SDL vs Godot deterministic session checkpoint hashes"
-	if [[ ! -x "$root/play" ]]; then
-		echo "G2B FAIL: missing executable $root/play" >&2
+	if [[ ! -x "$root/view" ]]; then
+		echo "G2B FAIL: missing executable $root/view" >&2
 		exit 1
 	fi
 	if ! command -v xvfb-run >/dev/null 2>&1; then
@@ -195,14 +195,14 @@ if [[ $run_g2b -eq 1 ]]; then
 		"HOME=$WORK/home" "XDG_CONFIG_HOME=$WORK/config" "XDG_DATA_HOME=$WORK/data" \
 		"XDG_CACHE_HOME=$CACHE_HOME" "PARK_BUILD_DIR=$ENGINE_DIR" \
 		"PARK_PROFILE=$WORK/sdl-check-profile" "TMPDIR=$WORK/tmp" "DINOPARK_GPU=integrated" \
-		"$root/play" --check "$SAVE" --models "$MODELS" --mute --save "$WORK/sdl-check.save"
+		"$root/view" --check "$SAVE" --models "$MODELS" --mute --save "$WORK/sdl-check.save"
 
 	env "${prime_unset[@]}" \
 		"HOME=$WORK/home" "XDG_CONFIG_HOME=$WORK/config" "XDG_DATA_HOME=$WORK/data" \
 		"XDG_CACHE_HOME=$CACHE_HOME" "PARK_BUILD_DIR=$ENGINE_DIR" \
 		"PARK_PROFILE=$WORK/sdl-window-profile" "TMPDIR=$WORK/tmp" "DINOPARK_GPU=integrated" \
 		xvfb-run -a -s "-screen 0 1280x720x24" \
-		"$root/play" --window-test "$SAVE" --models "$MODELS" --mute --save "$WORK/sdl-window.save"
+		"$root/view" --window-test "$SAVE" --models "$MODELS" --mute --save "$WORK/sdl-window.save"
 
 	if [[ ! -s "$WORK/sdl-check.save" ]]; then
 		echo "G2B FAIL: missing $WORK/sdl-check.save" >&2

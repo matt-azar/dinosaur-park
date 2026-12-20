@@ -511,7 +511,7 @@ def main():
         print("Unlinked:", *missing)
     if opts.drift:
         changed = git("diff", "--name-only", result["zig"], "--", "src", "data", "assets",
-                      "build.zig", "build.zig.zon", "play", "tests/*.sh", "tests/*.mjs",
+                      "build.zig", "build.zig.zon", "play", "view", "tests/*.sh", "tests/*.mjs",
                       "tools/view.sh", "tools/standalone/web", "tools/standalone/release.py").decode()
         if changed:
             print("Recheck pinned inventory against changed files:\n" + changed)

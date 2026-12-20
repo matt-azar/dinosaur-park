@@ -6,11 +6,11 @@ work=$(mktemp -d)
 work=$(cd "$work" && pwd)
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work"/{bin,game/tools/desktop,game/src/viewer}
-cp play "$work/game/"
+cp view "$work/game/"
 cp tools/view.sh "$work/game/tools/"
 cp tools/desktop/pick_gpu.sh "$work/game/tools/desktop/"
 cd "$work/game"
-ln -s "$PWD/play" "$work/bin/dinopark"
+ln -s "$PWD/view" "$work/bin/dinopark-view"
 out="$work/test build"
 
 # Report build and launch arguments one per line to catch quoting errors.
@@ -39,26 +39,26 @@ check_launch() {
     diff -u - "$work/actual"
 }
 
-check_launch ReleaseSafe ./play <<EOF
+check_launch ReleaseSafe ./view <<EOF
 $out/bin/park
 $out/bin/park-view
 EOF
-check_launch Debug ./play --debug <<EOF
+check_launch Debug ./view --debug <<EOF
 $out/Debug/bin/park
 $out/Debug/bin/park-view
 EOF
-check_launch Debug dinopark 'My Park.save' --debug --mute <<EOF
+check_launch Debug dinopark-view 'My Park.save' --debug --mute <<EOF
 $out/Debug/bin/park-view
 My Park.save
 --mute
 EOF
-if ./play --debug --release-fast --help 2>"$work/error"; then exit 1; fi
+if ./view --debug --release-fast --help 2>"$work/error"; then exit 1; fi
 grep -q -- '--debug or --release-fast' "$work/error"
-check_launch ReleaseFast dinopark --release-fast <<EOF
+check_launch ReleaseFast dinopark-view --release-fast <<EOF
 $out/ReleaseFast/bin/park
 $out/ReleaseFast/bin/park-view
 EOF
-check_launch ReleaseFast ./play --benchmark 'My Park.save' --release-fast --quality high <<EOF
+check_launch ReleaseFast ./view --benchmark 'My Park.save' --release-fast --quality high <<EOF
 $out/ReleaseFast/bin/park-view
 --benchmark
 My Park.save
@@ -74,12 +74,12 @@ touch "$1"
 EOF
 chmod +x tools/models.sh
 env -i PATH="$work/bin:$PATH" HOME="$work" DINOPARK_GPU=integrated \
-    PARK_BUILD_DIR="$out" PARK_CREDITS=none ./play --debug >/dev/null
+    PARK_BUILD_DIR="$out" PARK_CREDITS=none ./view --debug >/dev/null
 grep -Fxq "$out/Debug/bin/park" "$work/writer"
 [[ -f $out/models-shelter.dp ]]
 
 cd "$work"
-check_launch ReleaseSafe dinopark --title <<EOF
+check_launch ReleaseSafe dinopark-view --title <<EOF
 $out/bin/park
 $out/bin/park-view
 --title

@@ -1,6 +1,6 @@
 # Dinosaur Park play and command guide
 
-The game is a Zig simulation (`src/`) with one 15 Hz clock and one save format. For [0.5.0](versions.md) Godot (`godot/`) draws it through a GDExtension host (`src/godot.zig`) as the main desktop frontend. The headless CLI (`tools/run.sh`), the standalone SDL3 viewer (`./play`, `tools/view.sh`) and the Zig browser build share the same world, interface and saves. Everything builds with Zig 0.17.1. Run `tools/standalone.sh version` to identify the revision. Use the [offline importer](import-saves.md) to convert copies of Godot 0.3.1 saves. See [what runs in Zig](zig-engine.md) and the [clean build and packaging guide](standalone-build.md).
+The game is a Zig simulation (`src/`) with one 15 Hz clock and one save format. For [0.5.0](versions.md) Godot (`godot/`) draws it through a GDExtension host (`src/godot.zig`) as the main desktop frontend. The headless CLI (`tools/run.sh`), the standalone SDL3 viewer (`./view`, `tools/view.sh`) and the Zig browser build share the same world, interface and saves. Everything builds with Zig 0.17.1. Run `tools/standalone.sh version` to identify the revision. Use the [offline importer](import-saves.md) to convert copies of Godot 0.3.1 saves. See [what runs in Zig](zig-engine.md) and the [clean build and packaging guide](standalone-build.md).
 
 ## Play in Godot
 
@@ -10,7 +10,7 @@ tools/godot.sh --showcase           # open the Showcase park directly
 tools/godot.sh --reserve --quality high
 ```
 
-`tools/godot.sh` builds the host library (`zig build godot`), the CLI, a Showcase save and a model pack under `DINOPARK_TRIAL_DIR` (default `~/.cache/dinopark/trial`), then starts `godot/`. Use `--profile DIR` for a separate profile (the default is `profile/` in that folder), `--save FILE` for another park and `--help` for the rest. The Zig interface runs inside Godot, so the menus, panels and keys below apply unchanged. Sections that name `tools/view.sh` or `./play` describe the SDL3 viewer.
+`tools/godot.sh` builds the host library (`zig build godot`), the CLI, a Showcase save and a model pack under `DINOPARK_TRIAL_DIR` (default `~/.cache/dinopark/trial`), then starts `godot/`. Use `--profile DIR` for a separate profile (the default is `profile/` in that folder), `--save FILE` for another park and `--help` for the rest. The Zig interface runs inside Godot, so the menus, panels and keys below apply unchanged. Sections that name `tools/view.sh` or `./view` describe the SDL3 viewer.
 
 ## Start an island
 
@@ -219,7 +219,7 @@ Ground coordinates are meters. Route endpoints are cell IDs in row order (`z * n
 
 ## Start at the title
 
-Run `./play` or `tools/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. Choose **Park**, **Sandbox** or **Reserve**. **Start park** begins at tick zero. Listen to Dave and Paula, then decide where to build. A reserve waits for your choice of population. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
+Run `./view` or `tools/view.sh --title --threads 4`. Drag the animal to turn it. Use the arrows to choose another. **New park** shows the real terrain without trees. Pick a size, click the seed to type or paste a number, or try **Previous**, **Next** and **Random**. The red dot marks the landing where the camera starts. Choose **Park**, **Sandbox** or **Reserve**. **Start park** begins at tick zero. Listen to Dave and Paula, then decide where to build. A reserve waits for your choice of population. **Staffed park** opens a playable example at tick 3,320 with guests, staff and seven dinosaurs. The first visit has no Continue button.
 
 Both parks inherit the [shipping catalog](../data/game.json) prices. The [staffed park setup](../data/examples/operations.json) leaves prices alone and pays for its extra facilities with two $100,000 sandbox grants and one $10,000 grant. It starts debt-free. Saved parks keep the prices the player set.
 
@@ -346,14 +346,14 @@ The headless `--footing` check follows the current dinosaurs for eight seconds a
 
 ### Measure live frame rates
 
-Create a fresh showcase with `tools/run.sh showcase --save showcase.save`, then run `./play --benchmark showcase.save --threads 4 --quality high` from the repository root. See the [performance guide](perf/standalone.md) for 4× tests with a busy park and a full reserve. This opens a real Vulkan window. Leave the window visible and at the same size throughout. Esc cancels. The two close cameras are specific to the showcase layout. In Godot, `tools/godot.sh --quality high --benchmark 8 --warmup 2` prints frame times and quits, and `--shots DIR --views FILE` writes one picture per view.
+Create a fresh showcase with `tools/run.sh showcase --save showcase.save`, then run `./view --benchmark showcase.save --threads 4 --quality high` from the repository root. See the [performance guide](perf/standalone.md) for 4× tests with a busy park and a full reserve. This opens a real Vulkan window. Leave the window visible and at the same size throughout. Esc cancels. The two close cameras are specific to the showcase layout. In Godot, `tools/godot.sh --quality high --benchmark 8 --warmup 2` prints frame times and quits, and `--shots DIR --views FILE` writes one picture per view.
 
 Each of three views warms for two seconds, then pans through 0.6 radians for five seconds at 1× simulation speed. The HUD, residents, model animation and shadows stay on. The report prints the actual pixel size, presentation mode, tick count, frames per second including the final GPU drain, frame interval percentiles and worst interval in microseconds, and count over 33 ms. Intervals are measured between submissions, not GPU-only timings. Compare like sizes and presentation modes. Vsync can cap the result if neither immediate nor mailbox presentation is available.
 
 ### Take a picture at a fixed tick
 
 ```bash
-./play --shot showcase.save --models models.dp --output horns.png \
+./view --shot showcase.save --models models.dp --output horns.png \
   --camera 107.5,2.55,123.31,10,-0.52,0.22 --size 1440x810 --ticks 0 --frames 5
 ```
 

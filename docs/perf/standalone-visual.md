@@ -1,6 +1,6 @@
 # Dinosaur Park visual comparisons
 
-The commands and stills here use the **standalone SDL3 viewer** (`./play --shot`, `--shot-list`). For the Godot 0.5.0 frontend use `tools/godot.sh --shots DIR --views VIEWS.json` with `--camera`, `--fov` and `--light-time`, and compare it with the same save, camera and light.
+The commands and stills here use the **standalone SDL3 viewer** (`./view --shot`, `--shot-list`). For the Godot 0.5.0 frontend use `tools/godot.sh --shots DIR --views VIEWS.json` with `--camera`, `--fov` and `--light-time`, and compare it with the same save, camera and light.
 
 ## Reference views
 
@@ -12,7 +12,7 @@ Start with the [isolated profile](../testing-flags.md). On dellpc take the High 
 work=$(mktemp -d)
 tools/run.sh showcase --save "$work/showcase.save"
 tools/models.sh "$work/models.dp"
-timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" ./play --shot "$work/showcase.save" --models "$work/models.dp" \
+timeout 20m flock "$HOME/.cache/dinopark-agents/gpu.lock" ./view --shot "$work/showcase.save" --models "$work/models.dp" \
     --threads 4 --quality high --frames 2 --size 932x1005 --ticks 0 \
     --camera 194,4.55602,81,34.015107,-3.112189,-0.004876 \
     --fov 70 --light-time 0.30 --output "$work/fp-street.png"

@@ -232,3 +232,15 @@ VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json SDL_VIDEODRIVER=offscreen L
 ```
 
 Each entry in `views.json` has `name`, `quality` (0 to 2), `camera`, `fov`, `light_time` 0.3, `freeze` true and `frames` 6. `tools/view.sh --shot` fetches its software driver from a Debian mirror. Where that host is blocked, build the viewer against a system SDL as above.
+
+## Medium on mjapc, December 20, 2026
+
+Matt's slow Medium logs (`[frames] ... model_triangles=`) came from the SDL viewer, which `./play` opened until this date. The Godot frontend had never run on `mjapc`. Showcase, Medium, the six-shot benchmark of each frontend, dev `b04a6890`, Intel UHD (CML GT2), Mesa 26.3.1, Godot 4.7, all at 1896 × 1030 (the compositor stretched the 0.3.1 and viewer windows to that size):
+
+| Frontend | fps | 1% low | Mean | Draws | Triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Godot 0.3.1 (`0ac406c5`) | 22.3 | 8.4 | 44.8 ms (GPU 43.5) | 405 | 1.60M |
+| Godot 0.5.0 (`tools/godot.sh --benchmark 1`) | 21.1 | 10.9 | 47.4 ms | 270 | 538k |
+| SDL viewer (`--benchmark --route showcase`, 3 views, about 212 guests) | about 10.9 | | 91.4 ms | 108 to 300 | 268k to 884k |
+
+0.5.0 is within 5% of 0.3.1 with a better 1% low. Medium on this laptop is GPU-bound in both. Since then `./play` and `dinopark` open the Godot frontend and the viewer is `./view` (`dinopark-view`).

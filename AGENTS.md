@@ -34,7 +34,7 @@ Matt can assign an outcome directly to a parent agent. That agent owns the resul
 
 ## Setting up and running
 
-On Linux run `tools/setup.sh`, ensure `~/.local/bin` is on PATH and check `zig version`. Use `zig build godot` to build the Godot 0.5.0 host library into `godot/bin/`, `tools/godot.sh` to build and open the Godot frontend (Godot 4.7 on PATH as `godot`), `./play` for the standalone SDL3 viewer, `tools/run.sh --help` for the simulator and `tools/standalone.sh version` for the revision. Follow the [isolated profile instructions](docs/testing-flags.md) during development. See [orientation](docs/orientation.md) for the source tree and build guides.
+On Linux run `tools/setup.sh`, ensure `~/.local/bin` is on PATH and check `zig version`. Use `zig build godot` to build the Godot 0.5.0 host library into `godot/bin/`, `./play` (`dinopark`, which runs `tools/godot.sh`) to build and open the Godot frontend (Godot 4.7 on PATH as `godot`), `./view` (`dinopark-view`) for the standalone SDL3 viewer, `tools/run.sh --help` for the simulator and `tools/standalone.sh version` for the revision. Follow the [isolated profile instructions](docs/testing-flags.md) during development. See [orientation](docs/orientation.md) for the source tree and build guides.
 
 ## Testing
 
