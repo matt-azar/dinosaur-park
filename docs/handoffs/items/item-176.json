@@ -1,0 +1,19 @@
+{
+  "title": "One Quetzalcoatlus model that walks and flies",
+  "goal": "Matt 2026-12-20: the Quetzalcoatlus uses one model for walking and flying (played and AI), no separate flight mesh",
+  "accept": "pterosaur.glb is the only Quetzalcoatlus mesh; ground poses fold its wings, flight spreads and beats them; pterosaur_flight no longer drawn; tests pass",
+  "rank": 100,
+  "state": "claimed",
+  "needs": [
+    "fal"
+  ],
+  "handoff": "docs/handoffs/one-pterosaur.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-quetz",
+  "paths": [
+    "tools/rigging/wings.py",
+    "assets/models/pterosaur.glb",
+    "docs/handoffs/one-pterosaur.md"
+  ],
+  "risk": "graphics"
+}
