@@ -311,15 +311,10 @@ pub fn canSire(b: *const Batch, i: usize) bool {
     return d.has(sp.MALE) and !d.has(sp.DEAD | sp.CARRIED | sp.GONE) and d.growth >= 1 and d.beaten <= 0 and !b.plans[i].wild.sterile;
 }
 
-fn hasNest(b: *const Batch, number: u32) bool {
-    for (b.ecology.nests.items) |n| if (n.mother == number) return true;
-    return false;
-}
-
 /// A grown, fertile female ready to mate (Matt, 2026-12-20): at the last
 /// census nothing but the wait or a missing male kept her from laying.
-/// One rested half her interval may mate early. One with no male about
-/// may mate once her last eggs have hatched.
+/// She must have rested at least half her interval since her last clutch,
+/// so the player can at most double her rate.
 pub fn receptive(b: *const Batch, i: usize) bool {
     const d = b.kernel.dinoRow(i);
     const w = &b.plans[i].wild;
@@ -329,7 +324,7 @@ pub fn receptive(b: *const Batch, i: usize) bool {
     if (w.breed_days + 1e-10 >= every) return false;
     return switch (w.breeding) {
         .ready => w.breed_days >= every * 0.5,
-        .unmated, .mate_far, .neutered => w.breed_days >= every * 0.5 or !hasNest(b, @intFromFloat(d.number)),
+        .unmated, .mate_far, .neutered => w.breed_days >= every * 0.5,
         else => false,
     };
 }
@@ -407,7 +402,12 @@ fn lay(s: *Simulation, i: usize, band: *const eco.Band, pen: ?*eco.Pen, counts: 
     if (d.health < 0.5) return .injured;
     if (pen != null and w.comfort < 0.35) return .comfort;
     if (hunter and profile.herd >= 4 and band.eldest != i) return .subordinate;
-    const father = suitorFor(b, d, w.species, suitor) orelse sire(b, d, band) orelse return unavailableMate(b, band);
+    const father = suitorFor(b, d, w.species, suitor) orelse sire(b, d, band) orelse {
+        // With no male about her rest still counts, up to the half a
+        // played male needs to court her (Matt, 2026-12-20).
+        w.breed_days = @max(w.breed_days, @min(profile.every * 0.5, w.breed_days + days));
+        return unavailableMate(b, band);
+    };
     if (k.env.reserve and hunter and counts.meat < 300 * @max(counts.need, 1) and
         counts.living[w.species] >= 6 and counts.young[w.species] > 0) return .prey;
     if (counts.free == 0) return .capacity;
@@ -513,7 +513,7 @@ fn incubate(s: *Simulation, days: f64) !void {
 }
 
 // The dinosaur the player is playing in a park or reserve, if it could
-// father a clutch. A mission's animal keeps the mission's own rules.
+// father a clutch. Only takeovers: a mission's animal is in the scenario.
 fn played(s: *const Simulation) ?usize {
     const t = s.owner.animal.target() orelse return null;
     if (t != .dinosaur or !s.population.?.registry.contains(t.dinosaur)) return null;

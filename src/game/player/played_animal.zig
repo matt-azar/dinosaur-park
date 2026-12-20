@@ -207,16 +207,17 @@ pub fn partner(s: *const Simulation) ?Partner {
             const m = h.index;
             if (!breeding.canSire(b, m)) return null;
             const d = k.dinoRow(m);
-            var near = k.index.near(d.x, d.z, breeding.court_reach);
+            // A plain scan of saved rows: the spatial index is rebuilt at
+            // other moments after a load, and a command must not depend on it.
             var best: ?usize = null;
             var nearest: f64 = std.math.inf(f64);
-            while (near.next()) |e| {
-                if (e.kind() != sp.DINO or !breeding.canCourt(b, m, e.row())) continue;
-                const o = k.dinoRow(e.row());
+            for (k.d_live, 0..) |live, i| {
+                if (live == 0 or !breeding.canCourt(b, m, i)) continue;
+                const o = k.dinoRow(i);
                 const dist = std.math.hypot(o.x - d.x, o.z - d.z);
                 if (dist < nearest) {
                     nearest = dist;
-                    best = e.row();
+                    best = i;
                 }
             }
             return .{ .dinosaur = best orelse return null };

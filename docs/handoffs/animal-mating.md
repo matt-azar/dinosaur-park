@@ -1,6 +1,6 @@
 # Mating when playing as an animal (item-166)
 
-Status: in progress
+Status: done
 
 Matt (2026-12-20): "If you're playing as a fertile adult male animal there should be an action for mating with adult female fertile animals when you approach them."
 
@@ -13,12 +13,14 @@ Overlap: item-142 claims `src/game/`, `src/presentation/`, `src/ui/`. As item-16
   - Goats and pigs, `src/game/wildlife/stock_birth.zig`: `receptive`, `canCourt`, `court`. A courted female (breed days at 3) bears her litter at her next look about even if no male of her herd is near.
   - `src/game/player/played_animal.zig`: `partner` (the nearest female he may court, 6 m for dinosaurs, 4 m for livestock), `partnerName`, command `.animal = .mate`, `Act.mate`.
   - UI: `E: mate with <name>` above the leave hint on the animal plate (`mission_hud.animalOnly`), E sends it (`presentation/mission.zig` Controls, beside G/X/F), and "Mated with <name>." shows.
+- Independent review (subagent, at 0b65316d) found: repeat mating by walking out of reach and back (no-male females had no rest rule), courting stock at zero rest, and the partner search using the spatial index (rebuilt at other moments after a load, so a command could differ after reload). All three fixed: the half-rest rule always applies, lone rest counts up to it, and the partner search scans the saved rows.
 - Test: `src/game/player/played_animal_test.zig`, two new tests (park and reserve dinosaur clutch fathered by the player, not offered when unready or neutered or young, goat litter).
 
 ## Choices made (not confirmed by Matt)
 
 - He must be grown, unneutered and not just beaten in a rivalry. She must be grown, unspayed, awake, and at the last census held back only by the wait or by having no male (blocks `ready`, `unmated`, `mate_far`, `neutered`).
-- To stop it being repeated at will: she must have rested half her breeding interval, or, with no male about, have no eggs of hers still in a nest. Goats and pigs: half their 3-day interval, or no young of hers still growing.
+- To stop it being repeated at will: she must have rested at least half her breeding interval since her last clutch or litter (goats and pigs: half of 3 days), so the player can at most double her rate. A female with no male about used to stop her clock. Now her rest counts up to that half (dinosaurs in `lay`, livestock in `stock_birth.advance`), so a lone female can be courted. An AI male arriving later therefore finds her a little further on than before (at most half an interval). This is the one change to AI breeding.
+- A courted goat or pig skips the reserve's density pacing for that litter. Pacing at zero (a full island) still blocks it.
 - Mating does not skip the other rules: if the exhibit has no room, she is too hungry or uncomfortable, or the reserve's hunters are short of prey, no eggs come and her card says why.
 - Nothing is shown of the act itself: a short message only. The key is E, fixed like the plate's other animal keys (G, X, F).
 - Not in the rex and pig missions.

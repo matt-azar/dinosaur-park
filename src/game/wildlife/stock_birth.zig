@@ -142,8 +142,8 @@ fn adult(k: anytype, a: *const an.Stock) bool {
     return a.growth >= 1 and a.age >= k.kinds[@intFromFloat(a.kind)].mature;
 }
 
-/// A grown, fed female (Matt, 2026-12-20): rested half her interval, or
-/// with no young of hers still growing.
+/// A grown, fed female (Matt, 2026-12-20) rested at least half her
+/// interval since her last litter.
 pub fn receptive(batch: *const Batch, i: usize) bool {
     const k = batch.kernel;
     const a = k.stockRow(i);
@@ -151,13 +151,7 @@ pub fn receptive(batch: *const Batch, i: usize) bool {
     if (a.hunger > 0.7 or a.thirst > 0.7) return false;
     const days = batch.stock.social[i].breed_days;
     if (days + 1e-10 >= litter_days) return false;
-    if (days >= litter_days / 2) return true;
-    for (k.s_live, 0..) |live, j| {
-        if (live == 0) continue;
-        const o = k.stockRow(j);
-        if (o.mother == asFloat(i) and o.growth < 1 and !o.has(SF.SF_DEAD | SF.SF_GONE)) return false;
-    }
-    return true;
+    return days >= litter_days / 2;
 }
 
 /// Whether male `m` may court female `f`: the same kind, both grown, close
@@ -206,7 +200,15 @@ pub fn advance(s: *Sim) !void {
         if (flags & an.RF.RF_ADULT == 0) continue;
         const i: usize = @intFromFloat(rec[@backingInt(an.Rec.R_ROW)]);
         // A female the played male courted needs no herd mate nearby.
-        if (flags & an.RF.RF_MATES == 0 and !courted(st, i)) continue;
+        if (flags & an.RF.RF_MATES == 0 and !courted(st, i)) {
+            // Alone, her rest counts up to the half a played male needs.
+            const a = k.stockRow(i);
+            if (!a.has(SF.SF_MALE | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) and a.hunger <= 0.7 and a.thirst <= 0.7) {
+                const bio = &st.social[i];
+                bio.breed_days = @max(bio.breed_days, @min(litter_days / 2, bio.breed_days + rec[@backingInt(an.Rec.R_T)] / k.tune.Game_DAY_LENGTH));
+            }
+            continue;
+        }
         const a = k.stockRow(i);
         if (a.has(SF.SF_MALE | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) or a.hunger > 0.7 or a.thirst > 0.7) continue;
         if (rate == null) {
