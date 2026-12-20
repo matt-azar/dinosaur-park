@@ -35,6 +35,8 @@ Pictures (Godot frontend, llvmpipe, 1280x720, T. rex Ember in the Showcase): `/m
 
 - Follow-ups of 2026-12-20 (dcdfe65a): played dinosaurs wade and swim on the AI's wet ground (`aim`/`walk` use `dino_wet`, a played swimmer keeps its region); top run is `run * PLAYED_RUN` (1.15, `src/kernels/animals.zig`), also in the rex/pig missions; the aim point is 10 m ahead so braking never caps the run; Play is a solid ochre `Canvas.featured` button; the crosshair hides in third person unless green.
 
+- 2026-12-20 (Matt): a taken animal starts running (`Scene.playAnimal` sets `walk.run = true`), and the first run toggle (Ctrl/Caps Lock) puts it back to walking.
+
 ## Left
 
 - The inspector's Play button was not captured in a picture (shot mode takes no clicks).

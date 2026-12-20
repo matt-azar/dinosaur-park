@@ -1491,7 +1491,9 @@ pub const Scene = struct {
             self.ui.message(@import("ui/management/development.zig").reason(err));
             return;
         };
-        self.walk.run = false;
+        // Matt (2026-12-20): a taken animal starts running, and the first
+        // run toggle puts it back to walking.
+        self.walk.run = true;
         self.played_leaving = false;
         self.animal_keys = .{};
         var buf: [64]u8 = undefined;
