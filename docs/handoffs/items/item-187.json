@@ -1,0 +1,14 @@
+{
+  "title": "Rain erosion on new islands",
+  "goal": "Generated islands get droplet erosion again (src/kernels/erosion.zig wired into src/world/generation/terrain.zig), evenly over the whole island, deterministic per seed; built-in parks and saves unchanged. Small edit beside item-142's broad src/world claim (rule 13).",
+  "accept": "terrain tests pass on all sizes incl. 768; generation time measured; matched before/after pictures; engine-changes logged",
+  "rank": 30,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/island-erosion.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-erosion",
+  "paths": [
+    "docs/handoffs/island-erosion.md"
+  ]
+}
