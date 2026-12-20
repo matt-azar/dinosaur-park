@@ -1,0 +1,18 @@
+{
+  "title": "Replace code-built stand-in models with Blender models",
+  "goal": "Remake the props still built from code primitives (fruit, campfire, dropped pack, mission cairn, then the rest of the audit) as textured Blender models",
+  "accept": "Each remade prop draws from a GLB in game, close up and far, within the mjapc Low triangle budget; the code shape stays only as the fallback",
+  "rank": 40,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/standins-audit.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-standins",
+  "paths": [
+    "docs/handoffs/standins-audit.md",
+    "tools/blender/props/",
+    "assets/standalone/embedded.json",
+    "data/camp.dpz"
+  ],
+  "risk": "graphics"
+}
