@@ -211,3 +211,53 @@ test "strike: a bitten goat rears and kicks the hunter" {
     _ = prey.bite(b, raptor, &b.plans[r.index], clock.TICK);
     try equal(.none, b.stock.social[0].manual.action);
 }
+
+test "strike: a played Triceratops gores the raptor it aims at, not a goat beside it" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    _ = try stock.grown(b, sp.GOAT, 45, 40);
+    const h = try p.founder("triceratops", 40, 40, false);
+    const r = try p.founder("deinonychus", 50, 40, false);
+    try p.census();
+    const d = b.kernel.dinoRow(h.index);
+    const raptor = b.kernel.dinoRow(r.index);
+    const goat = b.kernel.stockRow(0);
+    d.heading = std.math.pi / 2.0;
+    raptor.x = d.x + 3;
+    raptor.z = d.z;
+    goat.x = d.x + 3.4;
+    goat.z = d.z + 0.6;
+    b.kernel.buildIndex();
+    try expect(an.hyp(goat.x - d.x, goat.z - d.z) < strike.reach(b, h.index) + 1.2);
+    try expect(try control.strike(s, h, 1, 0));
+    try control.dinoTick(b, h.index, strike.period(b, h.index) * 0.7);
+    try expect(raptor.health < 1);
+    try equal(1, goat.health);
+}
+
+test "strike: livestock standing up to a hunter strikes that hunter before a nearer carnivore" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    _ = try stock.grown(b, sp.GOAT, 41, 40);
+    const first = try p.founder("deinonychus", 50, 40, false);
+    const second = try p.founder("deinonychus", 50, 44, false);
+    try p.census();
+    const goat = b.kernel.stockRow(0);
+    const near_one = b.kernel.dinoRow(first.index);
+    const named = b.kernel.dinoRow(second.index);
+    near_one.x = goat.x + 1.0;
+    near_one.z = goat.z;
+    named.x = goat.x - 1.3;
+    named.z = goat.z;
+    goat.state = an.ST.ST_DEFEND;
+    b.stock.social[0].opponent = @intCast(second.index);
+    b.kernel.buildIndex();
+    strike.provokeStock(b, 0, named.x, named.z);
+    try equal(.strike, b.stock.social[0].manual.action);
+    try control.needs(b, StockWeapon.goat_period * 0.67);
+    try expect(named.health < 1);
+    try equal(1, near_one.health);
+}

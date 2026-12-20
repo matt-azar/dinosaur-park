@@ -195,6 +195,14 @@ fn pressed(self: *Routine, i: usize, gap: f64) bool {
     return !brood.daunting(b, i, self.id) and brood.intruded(self, f.x, f.z, 6);
 }
 
+/// A threat this animal would charge rather than flee: undersized, or a
+/// carnivore at its nest it is not daunted by.
+fn chargeable(self: *Routine, i: usize) bool {
+    const b = self.turn.batch;
+    const f = b.kernel.dinoRow(i);
+    return undersized(b, self.id, i) or (!brood.daunting(b, i, self.id) and brood.intruded(self, f.x, f.z, 0));
+}
+
 fn alert(self: *Routine) !bool {
     const d = self.d;
     const b = self.turn.batch;
@@ -260,8 +268,10 @@ fn alert(self: *Routine) !bool {
             }
         }
         if (raiding or (d.has(sp.CARNIVORE) and !(victim == self.id and d.growth < 0.6))) continue;
-        if (!guard and undersized(b, self.id, fi)) {
-            // It never flees a carnivore half its size: it stands and watches.
+        if (!guard and ready and undersized(b, self.id, fi)) {
+            // It never flees a carnivore a quarter its size while it is fit
+            // to fight: it stands and watches. Hurt or resting from a
+            // defense, it flees as from any other hunter.
             if (gap < radius and gap < stand_gap) {
                 stand = fi;
                 stand_gap = gap;
@@ -278,7 +288,10 @@ fn alert(self: *Routine) !bool {
                 (distance(d, q) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number))));
         };
     }
-    if (!defend) if (rush) |i| {
+    // A charge never replaces flight from a bigger hunter: it is taken
+    // only when nothing else threatens, or when the nearest threat is
+    // itself one it would take on.
+    if (!defend) if (rush) |i| if (nearest == null or chargeable(self, nearest.?)) {
         nearest = i;
         defend = true;
     };
@@ -310,10 +323,14 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
     const d = self.d;
     const p = self.plan;
     const b = self.turn.batch;
-    const i = target(self) orelse return pause(p, d, .watch, 3);
+    const guard = state(d) == .defend;
+    const i = target(self) orelse {
+        // A guard that lost its target rests from taking the initiative.
+        if (guard) d.fight_cool = @max(d.fight_cool, cool);
+        return pause(p, d, .watch, 3);
+    };
     const f = b.kernel.dinoRow(i);
     p.timer -= dt;
-    const guard = state(d) == .defend;
     const eggs = b.plans[i].wild.food == .eggs;
     const chase = f.state == DS.DS_HUNT and f.skip >= 0 and !f.has(sp.AFTER_STOCK);
     if (guard) {
@@ -364,7 +381,7 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
         // The guard strikes with its own weapon on the move's cadence.
         // Strike.defend lands the blow and drives the hunter off.
         const strike = @import("strike.zig");
-        _ = strike.start(&p.wild.manual, f.x - d.x, f.z - d.z, d.heading, strike.period(b, self.id));
+        if (!strike.afloat(d)) _ = strike.start(&p.wild.manual, f.x - d.x, f.z - d.z, d.heading, strike.period(b, self.id));
         return;
     }
     if (damage.hurt(b, i, rivalry.strength(b, self.id) * dt, self.id)) return rivalry.resolve(self, i);

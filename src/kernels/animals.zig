@@ -2404,7 +2404,7 @@ pub const Animals = struct {
     }
 
     /// Reserve animals near the owner (40 m) or involved in a hunt, flight,
-    /// fight or swim need a decision every tick. Idle animals may update
+    /// fight, defense or swim need a decision every tick. Idle animals may update
     /// every third tick.
     fn reserveBusy(self: *const Animals, d: *const Dino) bool {
         if (bits(d.dflags) & DF.DF_CONTROLLED != 0) return true;
@@ -2413,7 +2413,7 @@ pub const Animals = struct {
         if (st == DS.DS_HUNT or st == DS.DS_AMBUSH) return true;
         // A carnivore eating is at a kill. A herbivore's meal is not a hunt.
         if (st == DS.DS_EAT and d.has(sp.CARNIVORE)) return true;
-        if (st == DS.DS_FLEE or st == DS.DS_FIGHT) return true;
+        if (st == DS.DS_FLEE or st == DS.DS_FIGHT or st == DS.DS_DEFEND) return true;
         if (st == DS.DS_SWIM or st == DS.DS_RETURN_BANK) return true;
         if (!self.env.player_on) return false;
         return hyp(d.x - self.env.player_x, d.z - self.env.player_z) <= near;

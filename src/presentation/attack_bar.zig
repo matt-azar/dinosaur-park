@@ -2,7 +2,9 @@
 //! screen and centered like Moby's bar in The Chase (Matt, 2026-12-20).
 //! Presentation only: it compares the rows' health from frame to frame
 //! and keeps nothing in the simulation or the save. A hunter that is still
-//! stalking or rushing shows nothing until its prey's health drops.
+//! stalking or rushing shows nothing until its prey's health drops. Only a
+//! hunt (or a fight or defense between dinosaurs) pairs two animals, and
+//! only a drop faster than hunger, thirst and illness can cause is a hit.
 const std = @import("std");
 const park = @import("park");
 const hud = @import("../ui/hud/hud.zig");
@@ -47,6 +49,8 @@ const Entry = struct {
     species: u8 = 0,
     contact_ns: u64 = 0,
     hit_ns: ?u64 = null,
+    // The simulation tick `health` was read at.
+    tick: u64 = 0,
     touched: bool = false,
     x: f64 = 0,
     z: f64 = 0,
@@ -65,7 +69,26 @@ pub const State = struct {
     showing: bool = false,
 };
 
-const Reading = struct { health: f64, dead: bool, number: f64, x: f64, z: f64 };
+const Reading = struct { health: f64, dead: bool, number: f64, x: f64, z: f64, needs: f64 };
+
+/// Health a game second the animal can lose to hunger, thirst and illness
+/// as `Animals` and `AnimalControl.needs` take it, at most.
+fn needsRate(k: *an.Animals, stock: bool, row: usize) f64 {
+    if (stock) {
+        const a = k.stockRow(row);
+        const t = &k.tune;
+        var days: f64 = 0;
+        if (a.thirst >= 1) days += 1 / t.Stock_PARCH_DAYS;
+        if (a.hunger >= 1) days += 1 / t.Stock_STARVE_DAYS;
+        return days / t.Game_DAY_LENGTH;
+    }
+    const d = k.dinoRow(row);
+    var rate: f64 = 0;
+    if (d.hunger >= 1) rate += 1 / @max(1, @min(90, d.starve));
+    if (d.thirst >= 1) rate += 1.0 / 90.0;
+    if (@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_SICK != 0) rate += 1.0 / 420.0;
+    return rate;
+}
 
 fn read(k: *an.Animals, stock: bool, row: usize) ?Reading {
     if (stock) {
@@ -73,13 +96,13 @@ fn read(k: *an.Animals, stock: bool, row: usize) ?Reading {
         const a = k.stockRow(row);
         if (a.has(an.SF.SF_GONE)) return null;
         const dead = a.has(an.SF.SF_DEAD);
-        return .{ .health = if (dead) 0 else @max(0, a.health), .dead = dead, .number = a.number, .x = a.x, .z = a.z };
+        return .{ .health = if (dead) 0 else @max(0, a.health), .dead = dead, .number = a.number, .x = a.x, .z = a.z, .needs = needsRate(k, true, row) };
     }
     if (row >= k.d_live.len or k.d_live[row] == 0) return null;
     const d = k.dinoRow(row);
     if (d.has(sp.GONE)) return null;
     const dead = d.has(sp.DEAD);
-    return .{ .health = if (dead) 0 else @max(0, d.health), .dead = dead, .number = d.number, .x = d.x, .z = d.z };
+    return .{ .health = if (dead) 0 else @max(0, d.health), .dead = dead, .number = d.number, .x = d.x, .z = d.z, .needs = needsRate(k, false, row) };
 }
 
 fn find(st: *State, v: Victim) ?*Entry {
@@ -93,7 +116,7 @@ fn remove(st: *State, i: usize) void {
 }
 
 /// A carnivore at `attacker` is after the animal at `row`.
-fn pair(st: *State, b: anytype, attacker: usize, stock: bool, row: usize, now: u64) void {
+fn pair(st: *State, b: anytype, attacker: usize, stock: bool, row: usize, now: u64, tick: u64) void {
     const k = b.kernel;
     const d = k.dinoRow(attacker);
     const r = read(k, stock, row) orelse return;
@@ -111,7 +134,7 @@ fn pair(st: *State, b: anytype, attacker: usize, stock: bool, row: usize, now: u
             if (st.entries[oldest].recent(now)) return;
             remove(st, oldest);
         }
-        st.entries[st.len] = .{ .victim = v, .health = r.health, .dead = r.dead };
+        st.entries[st.len] = .{ .victim = v, .health = r.health, .dead = r.dead, .tick = tick };
         st.len += 1;
         break :blk &st.entries[st.len - 1];
     };
@@ -132,11 +155,11 @@ pub fn observe(st: *State, s: *const Sim, now: u64) void {
     if (played.target(s)) |t| if (t == .dinosaur and p.registry.contains(t.dinosaur)) {
         striker = t.dinosaur.index;
     };
-    observeHerd(st, &p.herd, striker, now);
+    observeHerd(st, &p.herd, striker, now, s.time.tick);
 }
 
-/// `striker`: the played dinosaur's row.
-pub fn observeHerd(st: *State, b: anytype, striker: ?usize, now: u64) void {
+/// `striker`: the played dinosaur's row. `tick`: the simulation's tick.
+pub fn observeHerd(st: *State, b: anytype, striker: ?usize, now: u64, tick: u64) void {
     for (st.entries[0..st.len]) |*e| e.touched = false;
     const k = b.kernel;
     for (k.d_live, 0..) |live, i| {
@@ -144,9 +167,16 @@ pub fn observeHerd(st: *State, b: anytype, striker: ?usize, now: u64) void {
         const d = k.dinoRow(i);
         if (!d.has(sp.CARNIVORE) or d.has(sp.DEAD | sp.GONE | sp.CARRIED)) continue;
         // Stock uses target and a dinosaur uses skip (hunting.zig `choose`).
-        if (d.target >= 0) {
-            pair(st, b, i, true, @intFromFloat(d.target), now);
-        } else if (d.skip >= 0 and @as(usize, @intFromFloat(d.skip)) != i) pair(st, b, i, false, @intFromFloat(d.skip), now);
+        // Only a hunt names its prey there: `skip` is also a playmate, a
+        // mother or a rival, and `target` a young one's play quarry. A
+        // fight or a defense names the dinosaur it strikes.
+        const mode = d.state;
+        const hunt = mode == an.DS.DS_HUNT or mode == an.DS.DS_AMBUSH;
+        if (hunt and d.has(sp.AFTER_STOCK)) {
+            if (d.target >= 0) pair(st, b, i, true, @intFromFloat(d.target), now, tick);
+        } else if (hunt or mode == an.DS.DS_FIGHT or mode == an.DS.DS_DEFEND) {
+            if (d.skip >= 0 and @as(usize, @intFromFloat(d.skip)) != i) pair(st, b, i, false, @intFromFloat(d.skip), now, tick);
+        }
     }
     // The played carnivore's strike has no target: what is in reach.
     if (striker) |i| {
@@ -156,7 +186,7 @@ pub fn observeHerd(st: *State, b: anytype, striker: ?usize, now: u64) void {
             while (near.next()) |entry| {
                 const stock = entry.kind() != sp.DINO;
                 if (!stock and entry.row() == i) continue;
-                pair(st, b, i, stock, entry.row(), now);
+                pair(st, b, i, stock, entry.row(), now, tick);
             }
         }
     }
@@ -169,8 +199,13 @@ pub fn observeHerd(st: *State, b: anytype, striker: ?usize, now: u64) void {
                 remove(st, i);
                 continue;
             }
-            if (!e.dead and r.health < e.health and (e.touched or recent)) e.hit_ns = now;
+            // Hunger, thirst and illness wear health down too: a hit is a
+            // drop faster than they can make it since the last reading.
+            const seconds = @as(f64, @floatFromInt(tick -| e.tick)) * @import("../integration/clock.zig").TICK;
+            const worn = r.needs * seconds * 1.25 + 1e-9;
+            if (!e.dead and e.health - r.health > worn and (e.touched or recent)) e.hit_ns = now;
             e.health = r.health;
+            e.tick = tick;
             e.dead = r.dead;
             e.x = r.x;
             e.z = r.z;
@@ -303,6 +338,10 @@ pub fn draw(c: Canvas, s: *const Sim, orbit: Orbit) !void {
     });
 }
 
+fn ticks(ns: u64) u64 {
+    return ns * @import("../integration/clock.zig").HZ / std.time.ns_per_s;
+}
+
 test "attack bar waits for contact and a drop in health, prefers the selected victim and holds three seconds" {
     const t = std.testing;
     const fixture = @import("../game/dinosaurs/behavior_test.zig");
@@ -313,7 +352,9 @@ test "attack bar waits for contact and a drop in health, prefers the selected vi
     const k = b.kernel;
     var hunter = fixture.at(4, 4);
     hunter.number = 1;
-    hunter.flags = sp.CARNIVORE;
+    // Hunting livestock (hunting.zig `choose`).
+    hunter.flags = @floatFromInt(sp.CARNIVORE | sp.AFTER_STOCK);
+    hunter.state = an.DS.DS_HUNT;
     const near = try b.add(hunter, .{});
     hunter.number = 2;
     const far_hunter = fixture.at(20, 4);
@@ -336,13 +377,13 @@ test "attack bar waits for contact and a drop in health, prefers the selected vi
     const s = std.time.ns_per_s;
     const focus: Focus = .{ .x = k.dinoRow(near).x, .z = k.dinoRow(near).z };
     // Stalking in contact without harm shows nothing.
-    observeHerd(&st, &b, null, s);
-    observeHerd(&st, &b, null, 2 * s);
+    observeHerd(&st, &b, null, s, ticks(s));
+    observeHerd(&st, &b, null, 2 * s, ticks(2 * s));
     try t.expect(choose(&st, focus, 2 * s) == null);
     // Both bitten: the nearer shows, the selected one wins.
     k.stockRow(first).health -= 0.1;
     k.stockRow(second).health -= 0.1;
-    observeHerd(&st, &b, null, 3 * s);
+    observeHerd(&st, &b, null, 3 * s, ticks(3 * s));
     try t.expectEqual(@as(u32, @intCast(first)), choose(&st, focus, 3 * s).?.victim.row);
     var selected = focus;
     selected.selected_stock = second;
@@ -351,17 +392,60 @@ test "attack bar waits for contact and a drop in health, prefers the selected vi
     try t.expect(choose(&st, focus, 5 * s) != null);
     try t.expect(choose(&st, focus, 6 * s + 1) == null);
     @import("../game/dinosaurs/hunting.zig").perish(&b, first, k.stockRow(first), false);
-    observeHerd(&st, &b, null, 7 * s);
+    observeHerd(&st, &b, null, 7 * s, ticks(7 * s));
     const kill = choose(&st, focus, 7 * s).?;
     try t.expect(kill.dead and kill.health == 0);
-    observeHerd(&st, &b, null, 9 * s);
+    observeHerd(&st, &b, null, 9 * s, ticks(9 * s));
     try t.expect(choose(&st, focus, 9 * s) != null);
-    observeHerd(&st, &b, null, 10 * s + 1);
+    observeHerd(&st, &b, null, 10 * s + 1, ticks(10 * s + 1));
     try t.expect(choose(&st, focus, 10 * s + 1) == null);
     // Out of contact, a later loss of health is no attack.
     k.dinoRow(far).x += 40;
-    observeHerd(&st, &b, null, 11 * s);
+    observeHerd(&st, &b, null, 11 * s, ticks(11 * s));
     k.stockRow(second).health -= 0.1;
-    observeHerd(&st, &b, null, 12 * s);
+    observeHerd(&st, &b, null, 12 * s, ticks(12 * s));
     try t.expect(choose(&st, selected, 12 * s) == null);
+}
+
+test "attack bar: a playing young raptor beside a starving goat shows nothing, a hunter's bite does" {
+    const t = std.testing;
+    const fixture = @import("../game/dinosaurs/behavior_test.zig");
+    defer park.world.shutdown();
+    _ = try fixture.exhibit();
+    var b = try @import("../game/dinosaurs/dinos.zig").DinoBatch.empty(&.{});
+    defer b.deinit();
+    const k = b.kernel;
+    var young = fixture.at(4, 4);
+    young.number = 1;
+    young.growth = 0.3;
+    young.flags = @floatFromInt(sp.CARNIVORE);
+    young.state = an.DS.DS_PLAY;
+    const raptor = try b.add(young, .{});
+    var goat = an.defaultStock();
+    goat.life = 30;
+    goat.number = 7;
+    goat.hunger = 1;
+    goat.x = k.dinoRow(raptor).x + 2;
+    goat.z = k.dinoRow(raptor).z;
+    const row = try b.stock.add(goat, .{});
+    // Play names its quarry in `target` and its playmate in `skip`.
+    k.dinoRow(raptor).target = @floatFromInt(row);
+    const s = std.time.ns_per_s;
+    const focus: Focus = .{ .x = k.dinoRow(raptor).x, .z = k.dinoRow(raptor).z };
+    const starving = 1 / (k.tune.Stock_STARVE_DAYS * k.tune.Game_DAY_LENGTH);
+    var st: State = .{};
+    observeHerd(&st, &b, null, s, ticks(s));
+    k.stockRow(row).health -= starving;
+    observeHerd(&st, &b, null, 2 * s, ticks(2 * s));
+    try t.expect(choose(&st, focus, 2 * s) == null);
+    // Hunting it, starvation alone is still no attack. A bite is.
+    k.dinoRow(raptor).state = an.DS.DS_HUNT;
+    k.dinoRow(raptor).flags = @floatFromInt(sp.CARNIVORE | sp.AFTER_STOCK);
+    observeHerd(&st, &b, null, 3 * s, ticks(3 * s));
+    k.stockRow(row).health -= starving;
+    observeHerd(&st, &b, null, 4 * s, ticks(4 * s));
+    try t.expect(choose(&st, focus, 4 * s) == null);
+    k.stockRow(row).health -= starving + 0.05;
+    observeHerd(&st, &b, null, 5 * s, ticks(5 * s));
+    try t.expect(choose(&st, focus, 5 * s) != null);
 }

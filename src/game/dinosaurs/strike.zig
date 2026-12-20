@@ -32,14 +32,38 @@ pub const impact: f64 = 0.34;
 pub const unarmed = 0.25;
 
 pub fn weapon(b: *const Batch, i: usize) Weapon {
-    if (b.kernel.dinoRow(i).has(sp.CARNIVORE)) return .bite;
-    const w = Weapon.of(b.plans[i].wild.kind);
-    return if (w == .bite) .kick else w;
+    return weaponOf(b.kernel.dinoRow(i).has(sp.CARNIVORE), b.plans[i].wild.kind);
 }
 
 pub fn period(b: *const Batch, i: usize) f64 {
-    const kind = b.plans[i].wild.kind;
-    return if (weapon(b, i) == .bite) Bite.period(kind) else Weapon.period(kind);
+    return periodOf(b.kernel.dinoRow(i).has(sp.CARNIVORE), b.plans[i].wild.kind);
+}
+
+/// The move a dinosaur strikes with: a carnivore bites, any other animal
+/// uses its kind's weapon, kicking where the catalog gives it jaws. The
+/// rig draws the same move (`dino_rig`).
+pub fn weaponOf(carnivore: bool, kind: eco.SpeciesId) Weapon {
+    if (carnivore) return .bite;
+    const w = Weapon.of(kind);
+    return if (w == .bite) .kick else w;
+}
+
+pub fn periodOf(carnivore: bool, kind: eco.SpeciesId) f64 {
+    return if (weaponOf(carnivore, kind) == .bite) Bite.period(kind) else Weapon.period(kind);
+}
+
+/// Swimming or afloat: the AI strikes only on the ground, where its
+/// pose can show the move.
+pub fn afloat(d: *const an.Dino) bool {
+    switch (ai.state(d)) {
+        .swim, .return_bank, .fish, .ambush => return true,
+        else => {},
+    }
+    const m = &park.world.get().map;
+    if (m.n <= 0) return false;
+    const c = m.cellOf(d.x, d.z);
+    if (!m.inBounds(c.x, c.z) or !m.isWater(c.x, c.z) or m.isBridge(c.x, c.z)) return false;
+    return d.y > m.roadY(d.x, d.z) + 0.05;
 }
 
 pub fn stockWeapon(a: *const an.Stock) Weapon {
@@ -102,6 +126,8 @@ fn bodyRadius(b: *const Batch, stock: bool, other: *const an.Dino, row: usize) f
 /// The player's aim: the nearest animal in reach, ahead of the aim (or
 /// beside and behind for a tail swing), with a clear line. A played
 /// carnivore takes livestock before dinosaurs. Stock only hits dinosaurs.
+/// The index can be a tick old when livestock strike (`AnimalControl.needs`
+/// runs before it is rebuilt), so each entry's row is checked as it is now.
 fn aimed(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, heading: f64) ?sp.Entry {
     const g = an.Ground.now();
     const k = b.kernel;
@@ -116,10 +142,12 @@ fn aimed(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, hea
         if (entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
         const dinosaur = entry.kind() == sp.DINO;
         if (stock and !dinosaur or !stock and dinosaur and entry.row() == row) continue;
+        if (!fresh(k, entry)) continue;
         const dx = entry.x - x;
         const dz = entry.z - z;
         const dist = an.hyp(dx, dz);
-        const priority = !stock and !dinosaur;
+        // Only jaws go for livestock first: a herbivore hits what it aims at.
+        const priority = !stock and !dinosaur and weapon(b, row) == .bite;
         const previous = if (victim) |v| v.kind() != sp.DINO else false;
         if (previous and !priority) continue;
         const radius: f64 = if (dinosaur) bodyRadius(b, stock, k.dinoRow(entry.row()), entry.row()) else 1.2;
@@ -131,23 +159,30 @@ fn aimed(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, hea
     return victim;
 }
 
+/// An entry whose row is still the live animal the index saw.
+fn fresh(k: *an.Animals, entry: sp.Entry) bool {
+    const i = entry.row();
+    if (entry.kind() == sp.DINO) return i < k.d_live.len and k.d_live[i] != 0 and !k.dinoRow(i).has(sp.DEAD | sp.CARRIED | sp.GONE);
+    return i < k.s_live.len and k.s_live[i] != 0 and !k.stockRow(i).has(SF.SF_DEAD | SF.SF_GONE);
+}
+
 /// An AI blow is defense. It lands on the carnivore the animal faces
-/// (`skip` for a dinosaur, `opponent` for a pig) or the nearest other
-/// carnivore within reach, in any direction.
+/// (`skip` for a dinosaur, `opponent` for livestock standing up to a
+/// hunter) or the nearest other carnivore within reach, in any direction.
 fn foe(b: *Batch, row: usize, stock: bool, x: f64, z: f64) ?usize {
     const g = an.Ground.now();
     const k = b.kernel;
     const length = if (stock) stockReach(b, k.stockRow(row)) else reach(b, row);
     const girth = if (stock) 0 else k.dinoRow(row).girth;
-    // A goat's `opponent` is another goat in a bout, never a dinosaur.
-    const named: f64 = if (!stock) k.dinoRow(row).skip else if (k.stockRow(row).kind == sp.PIG) @floatFromInt(b.stock.social[row].opponent) else -1;
+    // Outside ST_DEFEND a goat's `opponent` is another goat in a bout.
+    const named: f64 = if (!stock) k.dinoRow(row).skip else if (k.stockRow(row).state == an.ST.ST_DEFEND) @floatFromInt(b.stock.social[row].opponent) else -1;
     var near = k.index.near(x, z, length + 9);
     var best = std.math.inf(f64);
     var found: ?usize = null;
     while (near.next()) |entry| {
         if (entry.kind() != sp.DINO or entry.flags & (sp.DEAD | sp.CARRIED | sp.GONE | sp.CARNIVORE) != sp.CARNIVORE) continue;
         const i = entry.row();
-        if (!stock and i == row or b.plans[i].wild.airborne) continue;
+        if (!stock and i == row or !fresh(k, entry) or b.plans[i].wild.airborne) continue;
         const other = k.dinoRow(i);
         const dist = an.hyp(entry.x - x, entry.z - z);
         // Herd.contest's contact rule or the strike's own reach.
@@ -205,6 +240,7 @@ fn defend(turn: *ai.Turn, row: usize) !void {
     if (damage.hurt(b, i, blow, row)) {
         if (guard) {
             p.wild.wins +|= 1;
+            d.fight_cool = @max(d.fight_cool, @import("herd.zig").cool);
             ai.pause(p, d, .watch, 3);
         }
         return;
@@ -225,7 +261,7 @@ pub fn retaliation(b: *const Batch, row: usize, hunter_growth: f64) f64 {
 pub fn provoke(b: *Batch, row: usize, x: f64, z: f64) void {
     const d = b.kernel.dinoRow(row);
     if (@as(u32, @intFromFloat(d.dflags)) & controlled != 0 or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or
-        d.state == DS.DS_SLEEP or b.plans[row].wild.airborne or retaliation(b, row, 1) <= 0) return;
+        d.state == DS.DS_SLEEP or b.plans[row].wild.airborne or afloat(d) or retaliation(b, row, 1) <= 0) return;
     _ = start(&b.plans[row].wild.manual, x - d.x, z - d.z, d.heading, period(b, row));
 }
 

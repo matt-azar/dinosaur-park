@@ -573,6 +573,76 @@ test "herd routine: a big carnivore is still fled or faced as before, never char
     try equal(.flee, ai.state(edmonto));
 }
 
+test "herd routine: a herbivore hunted by a big carnivore flees it, never charging a small one nearby" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const grazer = try pen.add(.edmontosaurus, 8, 25);
+    const small = try pen.add(.deinonychus, 8, 22);
+    const tyrant = try pen.add(.tyrannosaurus, 14, 25);
+    const b = &pen.b;
+    const edmonto = b.kernel.dinoRow(grazer);
+    const raptor = b.kernel.dinoRow(small);
+    const rex = b.kernel.dinoRow(tyrant);
+    raptor.growth = 0.5;
+    raptor.x = edmonto.x;
+    raptor.z = edmonto.z - 6;
+    rex.x = edmonto.x + 10;
+    rex.z = edmonto.z;
+    rex.state = an.DS.DS_HUNT;
+    rex.skip = @floatFromInt(grazer);
+    try expect(herd.undersized(b, grazer, small) and !herd.undersized(b, grazer, tyrant));
+    var turn: ai.Turn = undefined;
+    try expect(try decide(&pen, &turn, grazer));
+    try equal(.flee, ai.state(edmonto));
+    // With the tyrannosaur gone, the raptor alone is charged.
+    rex.state = an.DS.DS_IDLE;
+    rex.skip = -1;
+    rex.x = edmonto.x + 60;
+    ai.pause(&b.plans[grazer], edmonto, .idle, 0);
+    edmonto.x = raptor.x;
+    try expect(try decide(&pen, &turn, grazer));
+    try equal(.defend, ai.state(edmonto));
+}
+
+test "herd routine: a hurt or resting herbivore flees a small hunter instead of standing" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const grazer = try pen.add(.edmontosaurus, 8, 25);
+    const small = try pen.add(.deinonychus, 14, 25);
+    const b = &pen.b;
+    const edmonto = b.kernel.dinoRow(grazer);
+    const raptor = b.kernel.dinoRow(small);
+    raptor.x = edmonto.x + 11;
+    raptor.z = edmonto.z;
+    raptor.state = an.DS.DS_HUNT;
+    raptor.skip = @floatFromInt(grazer);
+    try expect(herd.undersized(b, grazer, small));
+    var turn: ai.Turn = undefined;
+    // Fit and rested: it stands and watches.
+    try expect(try decide(&pen, &turn, grazer));
+    try equal(.watch, ai.state(edmonto));
+    // Crippled: it runs.
+    ai.pause(&b.plans[grazer], edmonto, .idle, 0);
+    raptor.state = an.DS.DS_HUNT;
+    raptor.skip = @floatFromInt(grazer);
+    edmonto.health = 0.3;
+    raptor.x = edmonto.x + 7;
+    try expect(try decide(&pen, &turn, grazer));
+    try equal(.flee, ai.state(edmonto));
+    // Resting from a defense: it runs too.
+    ai.pause(&b.plans[grazer], edmonto, .idle, 0);
+    raptor.state = an.DS.DS_HUNT;
+    raptor.skip = @floatFromInt(grazer);
+    edmonto.health = 1;
+    edmonto.fight_cool = herd.cool;
+    try expect(try decide(&pen, &turn, grazer));
+    try equal(.flee, ai.state(edmonto));
+}
+
 test "herd routine: a mother rushes a carnivore at her nest up to two and a half times her mass, and only threatens a bigger one" {
     defer park.world.shutdown();
     _ = try fixture.habitat(41);

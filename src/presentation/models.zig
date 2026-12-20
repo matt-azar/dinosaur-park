@@ -1166,6 +1166,7 @@ pub const Library = struct {
         const near = shared != null or (range2 < 70 * 70 and !(self.view.quality < 1 and diameter < 0.1));
         var input = @import("wild_pose.zig").inputs(sim, i, base, yaw, elapsed, near);
         input.swim_seconds = self.seconds;
+        input.alpha = alpha;
         input.distant = !near and range2 > 160 * 160;
         var palette: [data.max_bones]Mat = undefined;
         const due = if (input.distant and population.herd.plans[i].impact.flinch == 0)

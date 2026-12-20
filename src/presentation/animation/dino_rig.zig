@@ -7,7 +7,7 @@ const shared = park.pose_apply;
 const Dino = park.animals.Dino;
 const Behavior = @import("../../game/dinosaurs/behavior.zig").State;
 const Bite = @import("../../game/dinosaurs/ecology.zig").Bite;
-const Weapon = @import("../../game/dinosaurs/ecology.zig").Weapon;
+const strike = @import("../../game/dinosaurs/strike.zig");
 const bounds = @import("../rendering/bounds.zig");
 const data = @import("../../core/assets/model_data.zig");
 const geo = @import("../rendering/mesh.zig");
@@ -74,6 +74,10 @@ pub const Input = struct {
     speed: f64 = 0,
     walk: f64 = 1,
     action: Action = .idle,
+    /// The frame's place between the previous tick and the latest one,
+    /// as positions are interpolated. A strike is drawn on the same
+    /// clock, so contact shows when the simulation lands it.
+    alpha: f64 = 1,
 
     /// Both the viewer and headless interaction poses can first see a hit
     /// halfway through. Seed from the row before pose.animate subtracts dt,
@@ -133,7 +137,8 @@ pub const Input = struct {
         };
         // Every animal's attack, the played animal's and the AI's alike
         // (Matt, 2026-12-20). Bites keep the hunters' jaw cycle.
-        if (self.plan) |p| if (p.wild.manual.action == .strike) return switch (Weapon.of(p.wild.kind)) {
+        // The move is the simulation's own (`strike.weaponOf`).
+        if (self.plan) |p| if (p.wild.manual.action == .strike) return switch (strike.weaponOf(d.has(park.spatial.CARNIVORE), p.wild.kind)) {
             .bite => .bite,
             .kick => .kick,
             .gore => .gore,
@@ -677,9 +682,11 @@ pub const Rig = struct {
     }
 
     /// Follow the simulation's strike (`Manual.action == .strike`): its
-    /// phase comes from the time left, advanced by the frame between
-    /// ticks but never past the next tick, so contact draws at the tick
-    /// the simulation lands it. An interrupted strike fades out.
+    /// phase comes from the time left, interpolated with the frame's
+    /// `alpha` between the previous tick and the latest like a position
+    /// (the goat's rear in `models.zig` does the same), so contact draws
+    /// at the tick the simulation lands it. An interrupted strike fades
+    /// out.
     fn strikePose(self: *const Rig, state: *State, in: Input, action: Action, p: *pose.Pose, dt: f64) pose.Reach {
         if (moveOf(action) != null and in.plan == null) {
             // A model inspected without a simulation row strikes again
@@ -690,17 +697,18 @@ pub const Rig = struct {
             state.strike_w = 1;
         } else if (moveOf(action) != null) {
             const plan = in.plan.?;
-            const period = Weapon.period(plan.wild.kind);
+            const carnivore = if (in.dino) |d| d.has(park.spatial.CARNIVORE) else false;
+            const period = strike.periodOf(carnivore, plan.wild.kind);
             const a = &plan.wild.manual;
-            const at = std.math.clamp(1 - a.remaining / period, 0, 1);
+            const tick = @import("../../integration/clock.zig").TICK;
+            const behind = (1 - std.math.clamp(in.alpha, 0, 1)) * tick;
+            const at = std.math.clamp(1 - (a.remaining + behind) / period, 0, 1);
             if (state.strike != action or state.strike_w < 1 or at + 0.25 < state.strike_t) {
                 state.strike = action;
-                state.strike_t = at;
                 const yaw = if (a.dx != 0 or a.dz != 0) std.math.atan2(a.dx, a.dz) else in.heading;
                 state.strike_side = if (@sin(yaw - in.heading) >= 0) 1 else -1;
             }
-            const tick = @import("../../integration/clock.zig").TICK;
-            state.strike_t = std.math.clamp(state.strike_t + dt / period, at, @min(1, at + tick / period));
+            state.strike_t = at;
             state.strike_w = 1;
         } else state.strike_w = @max(0, state.strike_w - dt * 6);
         if (state.strike_w <= 0) return .{};
