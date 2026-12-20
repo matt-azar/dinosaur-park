@@ -91,14 +91,6 @@ sun_shadow_info={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 0)
 }
-sun_shadow_pcf01={
-"type": "vec4",
-"value": Vector4(1, 1, 1, 1)
-}
-sun_shadow_pcf23={
-"type": "vec4",
-"value": Vector4(1, 1, 1, 1)
-}
 sun_shadow_t0={
 "type": "sampler2D",
 "value": ""

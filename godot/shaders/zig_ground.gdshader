@@ -850,9 +850,6 @@ vec3 ground031(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, float
 }
 
 void fragment() {
-	if (sun_caster_pass(CAMERA_VISIBLE_LAYERS)) {
-		ALBEDO = sun_caster_albedo(VERTEX);
-	} else {
 #ifndef SOLID_GROUND
 	if (kind == -6.0 || clutter_drop > 0.5) {
 		// Title backdrop at infinity, or clutter culled cleanly per triangle without spikes.
@@ -915,6 +912,5 @@ void fragment() {
 		NORMAL = view_n;
 		ROUGHNESS = ground_rough;
 		SPECULAR = ground_spec;
-	}
 	}
 }

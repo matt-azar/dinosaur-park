@@ -139,6 +139,9 @@ var file_dialog: FileDialog
 var textures := {} # Zig texture id -> ImageTexture
 var parts := {} # "mesh:first:count" -> ArrayMesh
 var materials := {} # surface id -> ShaderMaterial
+var caster_shader: Shader
+var ground_caster_mat: ShaderMaterial
+var caster_cutout_shader: Shader
 var slots := {} # part key and shadow flag -> {mm, inst, n}
 var model_uploads := 0 # multimesh buffers sent in the last frame
 var params := PackedFloat32Array()
@@ -274,6 +277,10 @@ func _ready() -> void:
 	diag = DiagLib.new(host, _viewport())
 	model_shader = load("res://shaders/zig_model.gdshader")
 	cutout_shader = load("res://shaders/zig_model_cutout.gdshader")
+	caster_shader = load("res://shaders/zig_model_caster.gdshader")
+	ground_caster_mat = ShaderMaterial.new()
+	ground_caster_mat.shader = load("res://shaders/zig_ground_caster.gdshader")
+	caster_cutout_shader = load("res://shaders/zig_model_caster_cutout.gdshader")
 	glass_shader = load("res://shaders/zig_glass.gdshader")
 	far_tree_shader = load("res://shaders/zig_tree_far.gdshader")
 	ground_shader = load("res://shaders/zig_ground.gdshader")
@@ -408,6 +415,8 @@ func _exit_tree() -> void:
 	for slot in slots.values():
 		if slot.has("inst"):
 			RenderingServer.free_rid(slot.inst)
+		if slot.has("cinst"):
+			RenderingServer.free_rid(slot.cinst)
 		if slot.has("mm"):
 			RenderingServer.free_rid(slot.mm)
 	slots.clear()
@@ -805,13 +814,11 @@ func _apply_shadows(sh: int, walking: bool) -> void:
 	sun.light_cull_mask = 0 if own else 0xFFFFF
 	sun_shadow.configure(sh if own else 0, walking, cam.get_world_3d())
 	for key in slots:
-		var slot: Dictionary = slots[key]
-		RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, sun_shadow.cast_for(slot.cast))
-		RenderingServer.instance_set_layer_mask(slot.inst, sun_shadow.layers_for(slot.cast))
+		_slot_layers(slots[key])
 	var cast := _terrain_cast()
 	for node in terrain_chunks:
 		node.cast_shadow = cast
-		node.layers = sun_shadow.layers_for(cast)
+		_terrain_layers(node)
 	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(sh, 0, 3)], true)
 	if walking:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -1164,6 +1171,8 @@ func _take_textures() -> void:
 				var slot: Dictionary = slots[key]
 				if slot.has("inst"):
 					RenderingServer.free_rid(slot.inst)
+				if slot.has("cinst"):
+					RenderingServer.free_rid(slot.cinst)
 				if slot.has("mm"):
 					RenderingServer.free_rid(slot.mm)
 				slots.erase(key)
@@ -1360,6 +1369,37 @@ func _part(mesh: int, first: int, count: int) -> ArrayMesh:
 	return m
 
 
+## A ground chunk's visual layers. With our own sun shadow a casting chunk
+## gets a caster twin (a child drawing the same mesh with the depth-only
+## zig_ground_caster.gdshader on the caster layer).
+func _terrain_layers(node: MeshInstance3D) -> void:
+	node.layers = 1
+	var casts := sun_shadow.active() and node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var twin: MeshInstance3D = node.get_meta("caster") if node.has_meta("caster") else null
+	if twin == null and casts:
+		twin = MeshInstance3D.new()
+		twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		twin.material_override = ground_caster_mat
+		twin.custom_aabb = node.custom_aabb
+		twin.extra_cull_margin = node.extra_cull_margin
+		node.add_child(twin)
+		node.set_meta("caster", twin)
+	if twin != null:
+		twin.mesh = node.mesh
+		twin.layers = SunShadow.CASTER_BIT if casts else 0
+		twin.visible = casts
+
+
+## A model slot's visual layers: with our own sun shadow its caster twin
+## draws on the caster layer and a shadow-only slot shows nowhere else.
+func _slot_layers(slot: Dictionary) -> void:
+	var own := sun_shadow.active()
+	var shadow_only: bool = slot.cast == RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	RenderingServer.instance_set_layer_mask(slot.inst, 0 if own and shadow_only else 1)
+	if slot.has("cinst"):
+		RenderingServer.instance_set_layer_mask(slot.cinst, SunShadow.CASTER_BIT if own else 0)
+
+
 func _material(surface: int, d: PackedInt32Array, at: int) -> ShaderMaterial:
 	var flags := d[at + 9]
 	var style_bits := flags & (FLAG_GLASS | FLAG_CUTOUT | FLAG_HAS_ALBEDO | (3 << 8) | (3 << 10))
@@ -1416,6 +1456,8 @@ func _draw_models(c: PackedFloat32Array) -> void:
 		for key in slots:
 			if slots[key].get("shown", false):
 				RenderingServer.instance_set_visible(slots[key].inst, false)
+			if slots[key].has("cinst"):
+				RenderingServer.instance_set_visible(slots[key].cinst, false)
 				slots[key].shown = false
 		return
 	var d: PackedInt32Array = host.draws()
@@ -1450,8 +1492,15 @@ func _draw_models(c: PackedFloat32Array) -> void:
 			elif no_shadow:
 				cast = RenderingServer.SHADOW_CASTING_SETTING_OFF
 			slot.cast = cast
-			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, sun_shadow.cast_for(cast))
-			RenderingServer.instance_set_layer_mask(slot.inst, sun_shadow.layers_for(cast))
+			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, cast)
+			if cast != RenderingServer.SHADOW_CASTING_SETTING_OFF:
+				# The caster twin draws the same rows into our sun shadow maps
+				# with a depth-only shader (--own-shadow, SunShadow).
+				slot.cinst = RenderingServer.instance_create()
+				RenderingServer.instance_set_base(slot.cinst, slot.mm)
+				RenderingServer.instance_set_scenario(slot.cinst, scenario)
+				RenderingServer.instance_geometry_set_cast_shadows_setting(slot.cinst, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+			_slot_layers(slot)
 			slots[key] = slot
 		var base_mat := _material(d[at + 5], d, at)
 		var mat: ShaderMaterial = slot.get("mat")
@@ -1461,6 +1510,11 @@ func _draw_models(c: PackedFloat32Array) -> void:
 			slot.base_mat = base_mat
 			slot.start = -1
 			RenderingServer.instance_geometry_set_material_override(slot.inst, mat.get_rid())
+			if slot.has("cinst"):
+				var cmat: ShaderMaterial = mat.duplicate()
+				cmat.shader = caster_cutout_shader if mat.shader == cutout_shader else caster_shader
+				slot.cmat = cmat
+				RenderingServer.instance_geometry_set_material_override(slot.cinst, cmat.get_rid())
 		if slot.n != count:
 			RenderingServer.multimesh_allocate_data(slot.mm, count, RenderingServer.MULTIMESH_TRANSFORM_3D, false, false)
 			slot.n = count
@@ -1475,14 +1529,20 @@ func _draw_models(c: PackedFloat32Array) -> void:
 			model_uploads += 1
 		if slot.get("start", -1) != start:
 			mat.set_shader_parameter("draw_start", start)
+			if slot.has("cmat"):
+				slot.cmat.set_shader_parameter("draw_start", start)
 			slot.start = start
 		if not slot.get("shown", false):
 			RenderingServer.instance_set_visible(slot.inst, true)
+			if slot.has("cinst"):
+				RenderingServer.instance_set_visible(slot.cinst, true)
 			slot.shown = true
 		used[key] = true
 	for key in slots:
 		if not used.has(key) and slots[key].get("shown", false):
 			RenderingServer.instance_set_visible(slots[key].inst, false)
+			if slots[key].has("cinst"):
+				RenderingServer.instance_set_visible(slots[key].cinst, false)
 			slots[key].shown = false
 
 
@@ -1719,16 +1779,14 @@ func _take_terrain() -> void:
 			if layer == 1:
 				m.surface_set_material(0, cover_mat)
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				node.layers = 1
 			elif layer == 2:
 				m.surface_set_material(0, water_mat)
 				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				node.layers = 1
 			else:
 				m.surface_set_material(0, ground_mat)
 				node.cast_shadow = _terrain_cast()
-				node.layers = sun_shadow.layers_for(node.cast_shadow)
 			node.mesh = m
+			_terrain_layers(node)
 			built += 1
 		kept[key] = [info[5], node]
 		if layer == 1:
@@ -1901,6 +1959,12 @@ func _shots() -> void:
 				await RenderingServer.frame_post_draw
 			print("SHOTTIME %s %.1f ms" % [String(v.name), float(Time.get_ticks_usec() - t0) / 1000.0 / timed])
 			var vr := _viewport().get_viewport_rid()
+			var own_draws := 0
+			var own_prims := 0
+			for cv in sun_shadow.cascades:
+				own_draws += RenderingServer.viewport_get_render_info(cv.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)
+				own_prims += RenderingServer.viewport_get_render_info(cv.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
+			print("SHOTPASS %s own_shadow_draws=%d own_shadow_prims=%d" % [String(v.name), own_draws, own_prims])
 			print("SHOTPASS %s vis_draws=%d vis_prims=%d sh_draws=%d sh_prims=%d" % [String(v.name), RenderingServer.viewport_get_render_info(vr, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), RenderingServer.viewport_get_render_info(vr, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME), RenderingServer.viewport_get_render_info(vr, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME), RenderingServer.viewport_get_render_info(vr, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)])
 		if args.has("shadow-maps"):
 			# --own-shadow cascades beside each shot (depth packed in RGB).

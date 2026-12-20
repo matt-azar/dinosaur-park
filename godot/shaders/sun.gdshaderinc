@@ -39,22 +39,10 @@ global uniform vec4 sun_shadow_nbias;
 // x: map size in texels, y: depth bias (normalized depth),
 // z, w: fade from and to (view depth).
 global uniform vec4 sun_shadow_info;
-// PCF tap offset in texels for each cascade (u in xy, v in zw: cascades 0,1
-// and 2,3 share the vec4 as pairs: m0 u, m0 v, m1 u, m1 v).
-global uniform vec4 sun_shadow_pcf01;
-global uniform vec4 sun_shadow_pcf23;
 global uniform sampler2D sun_shadow_t0;
 global uniform sampler2D sun_shadow_t1;
 global uniform sampler2D sun_shadow_t2;
 global uniform sampler2D sun_shadow_t3;
-
-// Visual layer 20 (bit 19) marks the shadow casters, and only the cascade
-// cameras see it (SunShadow.CASTER_BIT).
-const uint SUN_CASTER_BIT = 524288u;
-
-bool sun_caster_pass(uint camera_layers) {
-	return (camera_layers & SUN_CASTER_BIT) != 0u;
-}
 
 // Godot Compatibility's own conversions (drivers/gles3/shaders/tonemap_inc.glsl).
 vec3 sun_g_s2l(vec3 c) {
@@ -163,36 +151,42 @@ float sun_depth_at(sampler2D t, ivec2 p) {
 	return (b.r * 65536.0 + b.g * 256.0 + b.b) / 16777215.0;
 }
 
-// One bilinear depth-compare tap, as hardware PCF on a sampler2DShadow.
-float sun_tap(sampler2D t, vec2 uv, float depth) {
-	float size = sun_shadow_info.x;
-	vec2 st = uv * size - 0.5;
-	vec2 base = floor(st);
-	vec2 f = st - base;
-	ivec2 p = ivec2(base);
-	int last = int(size) - 1;
-	ivec2 p0 = clamp(p, ivec2(0), ivec2(last));
-	ivec2 p1 = clamp(p + ivec2(1), ivec2(0), ivec2(last));
-	float bias = sun_shadow_info.y;
-	float a = step(depth - bias, sun_depth_at(t, ivec2(p0.x, p0.y)));
-	float b = step(depth - bias, sun_depth_at(t, ivec2(p1.x, p0.y)));
-	float c = step(depth - bias, sun_depth_at(t, ivec2(p0.x, p1.y)));
-	float d = step(depth - bias, sun_depth_at(t, ivec2(p1.x, p1.y)));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+// 1 where the map at texel p (clamped to the map) is not nearer the sun.
+float sun_lit_at(sampler2D t, ivec2 p, float depth) {
+	int last = int(sun_shadow_info.x) - 1;
+	return step(depth - sun_shadow_info.y, sun_depth_at(t, clamp(p, ivec2(0), ivec2(last))));
 }
 
-float sun_sample(sampler2D t, vec3 c, vec2 pcf) {
+// One bilinear depth-compare tap (as hardware PCF on a sampler2DShadow) or,
+// on High and up, five of them one texel apart as Godot's PCF_5, from the
+// 12 texels the five share rather than 20 fetches.
+float sun_sample(sampler2D t, vec3 c) {
 	if (c.z >= 1.0 || any(lessThan(c.xy, vec2(0.0))) || any(greaterThan(c.xy, vec2(1.0)))) {
 		return 1.0;
 	}
-	float s = sun_tap(t, c.xy, c.z);
+	vec2 st = c.xy * sun_shadow_info.x - 0.5;
+	vec2 base = floor(st);
+	vec2 f = st - base;
+	ivec2 p = ivec2(base);
+	float d = c.z;
+	float a00 = sun_lit_at(t, p, d);
+	float a10 = sun_lit_at(t, p + ivec2(1, 0), d);
+	float a01 = sun_lit_at(t, p + ivec2(0, 1), d);
+	float a11 = sun_lit_at(t, p + ivec2(1, 1), d);
+	float s = mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y);
 	if (sun_mode.z > 0.5) {
-		vec2 du = vec2(pcf.x, 0.0) / sun_shadow_info.x;
-		vec2 dv = vec2(0.0, pcf.y) / sun_shadow_info.x;
-		s += sun_tap(t, c.xy + du, c.z);
-		s += sun_tap(t, c.xy - du, c.z);
-		s += sun_tap(t, c.xy + dv, c.z);
-		s += sun_tap(t, c.xy - dv, c.z);
+		float l0 = sun_lit_at(t, p + ivec2(-1, 0), d);
+		float l1 = sun_lit_at(t, p + ivec2(-1, 1), d);
+		float r0 = sun_lit_at(t, p + ivec2(2, 0), d);
+		float r1 = sun_lit_at(t, p + ivec2(2, 1), d);
+		float b0 = sun_lit_at(t, p + ivec2(0, -1), d);
+		float b1 = sun_lit_at(t, p + ivec2(1, -1), d);
+		float u0 = sun_lit_at(t, p + ivec2(0, 2), d);
+		float u1 = sun_lit_at(t, p + ivec2(1, 2), d);
+		s += mix(mix(l0, a00, f.x), mix(l1, a01, f.x), f.y);
+		s += mix(mix(a10, r0, f.x), mix(a11, r1, f.x), f.y);
+		s += mix(mix(b0, b1, f.x), mix(a00, a10, f.x), f.y);
+		s += mix(mix(a01, a11, f.x), mix(u0, u1, f.x), f.y);
 		s *= 0.2;
 	}
 	return s;
@@ -212,19 +206,19 @@ float sun_shadow(vec3 world, vec3 geo_n, float view_z) {
 	float s = 1.0;
 	if (cascades == 1) {
 		vec4 c = sun_shadow_m0 * vec4(world + offset * sun_shadow_nbias.x, 1.0);
-		s = sun_sample(sun_shadow_t0, c.xyz, sun_shadow_pcf01.xy);
+		s = sun_sample(sun_shadow_t0, c.xyz);
 	} else if (depth < sun_shadow_split.x) {
 		vec4 c = sun_shadow_m0 * vec4(world + offset * sun_shadow_nbias.x, 1.0);
-		s = sun_sample(sun_shadow_t0, c.xyz, sun_shadow_pcf01.xy);
+		s = sun_sample(sun_shadow_t0, c.xyz);
 	} else if (depth < sun_shadow_split.y) {
 		vec4 c = sun_shadow_m1 * vec4(world + offset * sun_shadow_nbias.y, 1.0);
-		s = sun_sample(sun_shadow_t1, c.xyz, sun_shadow_pcf01.zw);
+		s = sun_sample(sun_shadow_t1, c.xyz);
 	} else if (cascades > 2 && depth < sun_shadow_split.z) {
 		vec4 c = sun_shadow_m2 * vec4(world + offset * sun_shadow_nbias.z, 1.0);
-		s = sun_sample(sun_shadow_t2, c.xyz, sun_shadow_pcf23.xy);
+		s = sun_sample(sun_shadow_t2, c.xyz);
 	} else if (cascades > 2 && depth < sun_shadow_split.w) {
 		vec4 c = sun_shadow_m3 * vec4(world + offset * sun_shadow_nbias.w, 1.0);
-		s = sun_sample(sun_shadow_t3, c.xyz, sun_shadow_pcf23.zw);
+		s = sun_sample(sun_shadow_t3, c.xyz);
 	}
 	// Godot fades the shadow out over the last fifth of its reach.
 	return mix(s, 1.0, smoothstep(sun_shadow_info.z, sun_shadow_info.w, depth));

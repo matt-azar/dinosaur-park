@@ -11,7 +11,9 @@ extends Node
 ## (RendererSceneCull::_light_instance_setup_directional_shadow), and the
 ## shaders sample those maps and add the sunlight themselves.
 
-## Visual layer 20 marks shadow casters. Only the cascade cameras see it.
+## Visual layer 20 holds the caster twins (models and ground drawn again
+## with depth-only shaders, host._slot_layers / _terrain_layers). Only the
+## cascade cameras see it.
 const CASTER_BIT := 1 << 19
 ## What the player's camera sees: every layer but the casters-only one.
 const VIEW_MASK := 0xFFFFF & ~CASTER_BIT
@@ -33,30 +35,6 @@ var walking := false
 var map_size := 0
 var godot_size := 0
 var caster_env: Environment
-
-
-## The visual layers of an instance that casts as `cast` (a
-## GeometryInstance3D.ShadowCastingSetting / RenderingServer setting).
-## Godot's own shadow (maps off) keeps everything on layer 1 as before.
-func layers_for(cast: int) -> int:
-	if not active():
-		return 1
-	if cast == RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
-		return CASTER_BIT
-	if cast == RenderingServer.SHADOW_CASTING_SETTING_OFF:
-		return 1
-	return 1 | CASTER_BIT
-
-
-## The casting setting to give such an instance. Godot draws a SHADOWS_ONLY
-## instance in no camera at all, the cascade cameras included, so while our
-## maps are on, casters that only cast (Zig's offscreen casters) are
-## ordinary geometry kept to the caster layer, which the player's camera
-## does not see. Godot's own shadow needs them SHADOWS_ONLY.
-func cast_for(cast: int) -> int:
-	if active() and cast == RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
-		return RenderingServer.SHADOW_CASTING_SETTING_ON
-	return cast
 
 
 func _ready() -> void:
@@ -81,8 +59,9 @@ func configure(sh: int, walk: bool, world: World3D) -> void:
 	if sh > 0:
 		count = 1 if walk else (4 if sh >= 3 else 2)
 	# Godot's split texture: the whole atlas when orthogonal, S x S/2 for two
-	# splits (drawn here square at S, the finer axis), S/2 x S/2 for four.
-	map_size = godot_size / 2 if count == 4 else godot_size
+	# splits, S/2 x S/2 for four. Two splits are drawn square with the same
+	# number of texels (S / sqrt 2): every texel costs a caster fragment.
+	map_size = godot_size / 2 if count == 4 else (int(godot_size * 0.70710678) if count == 2 else godot_size)
 	while cascades.size() > count:
 		var vp: SubViewport = cascades.pop_back()
 		cameras.pop_back()
@@ -210,9 +189,6 @@ func update(view: Camera3D, sun: DirectionalLight3D, toward_sun: Vector3, env: E
 	var fade_to := dist[n]
 	var fade_from := fade_to * minf(sun.directional_shadow_fade_start, 0.999)
 	RenderingServer.global_shader_parameter_set("sun_shadow_info", Vector4(map_size, DEPTH_BIAS_M / DEPTH_M, fade_from, fade_to))
-	var pcf := Vector2(1.0, 2.0) if n == 2 else Vector2(1.0, 1.0)
-	RenderingServer.global_shader_parameter_set("sun_shadow_pcf01", Vector4(pcf.x, pcf.y, pcf.x, pcf.y))
-	RenderingServer.global_shader_parameter_set("sun_shadow_pcf23", Vector4(pcf.x, pcf.y, pcf.x, pcf.y))
 	RenderingServer.global_shader_parameter_set("sun_mode", Vector4(1.0, float(n), 1.0 if level >= 2 else 0.0, 0.0 if post else 1.0))
 
 

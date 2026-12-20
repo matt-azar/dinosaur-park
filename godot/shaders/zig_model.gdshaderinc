@@ -438,6 +438,39 @@ void vertex() {
 
 #include "res://shaders/tree_crown.gdshaderinc"
 
+float _leaf_hash(vec2 p) {
+	vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+float _leaf_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 t = fract(p);
+	t *= t * (3.0 - 2.0 * t);
+	return mix(
+			mix(_leaf_hash(i), _leaf_hash(i + vec2(1.0, 0.0)), t.x),
+			mix(_leaf_hash(i + vec2(0.0, 1.0)), _leaf_hash(i + vec2(1.0, 1.0)), t.x),
+			t.y);
+}
+
+// A tree's leaf alpha after browsing and dying (shared by the cutout pass
+// and its sun shadow caster).
+float leaf_alpha(float alpha, bool green) {
+	// Browsing mask: stripped leaves disappear lower half first (browse.glsl:18-26).
+	if (look.x > 0.01 && green) {
+		float up = clamp(mask.y * look.z, 0.0, 1.0);
+		if (_leaf_noise(mask.xz * 2.85 + mask.y * vec2(2.2, -1.3)) < look.x * 1.35 - up * 0.65) {
+			alpha = 0.0;
+		}
+	}
+	// Dead snag loses green leaves.
+	if (look.y > 0.005 && green && (1.0 - smoothstep(0.03, 0.12, 1.0 - look.y)) > 0.5) {
+		alpha = 0.0;
+	}
+	return alpha;
+}
+
 void shade(out vec3 albedo, out float alpha, out vec3 emission, out float rough, out float metal, out float spec, out vec3 view_normal,
 		vec2 uv, vec3 view_dir, mat4 inv_view, mat4 view, vec3 vnormal, vec3 vertex) {
 	vec4 dye = has_albedo ? texture(albedo_tex, uv) : vec4(1.0);

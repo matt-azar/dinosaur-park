@@ -20,16 +20,18 @@ shows it slower. A real GPU has to decide.
 - `godot/shaders/sun.gdshaderinc` (included by `common.gdshaderinc`):
   - In a cascade pass, the caster writes its linear depth from the cascade
     camera (/4096 m) as 24 bits in RGB. ALBEDO is chosen so Godot's own
-    sRGB round trip lands on exact bytes.
+    sRGB round trip lands on exact bytes (`sun_caster_albedo`).
   - Receivers use a 4-texel bilinear compare (Medium) or 5 of them (High+),
     normal offset and fade as Godot.
   - `sun_radiance` is Godot's light_compute: **Lambert** diffuse (Godot
     4.7's default, not Burley) and Schlick-GGX.
   - `sun_compose` rebuilds what base pass + additive pass wrote. The sum is
     formed in sRGB after fog, exposure and (scene-mode) tonemap.
-- Shaders with a caster branch and the sun term: model, model cutout,
-  ground (incl. the title stage), water, glass, world overlay. Far trees and
-  overlays get the sun term only.
+- The sun term (`sun_emission`) is in model, model cutout, ground (incl.
+  the title stage), water, glass, world overlay and far trees.
+- Casters are twins drawn on layer 20 with depth-only shaders:
+  `zig_model_caster`, `zig_model_caster_cutout`, `zig_ground_caster`. A
+  new model or ground material that should cast needs a twin, not a branch.
 - `host.gd`:
   - `--own-shadow` turns it on. The sun then casts nothing and lights
     nothing (cull mask 0), and the main camera skips layer 20.
@@ -63,23 +65,34 @@ shows it slower. A real GPU has to decide.
   Pictures (Godot left, own right) are in project files
   `agent-shots/2026-12-20-sun-shadow/`. In a test scene the lighting math
   matches Godot to within 1 level.
-- **Time (avenue Medium):**
+- **Time.** All runs are `--shot-time 10`, ms per frame, Godot shadow vs own.
 
-  | Setup | ms per frame |
-  |---|---|
-  | Godot shadow | 307 |
-  | Godot, no shadow | 220 |
-  | Own | 538 |
-  | Own with empty cascades | 229 |
-  | Own, no sampling | 515 |
-  | Own with maps at 1/16 size | 461 |
+  | View | Godot | Own, first version | Own, now |
+  |---|---|---|---|
+  | avenue Medium | 362 | 538 | 336 |
+  | woodland Medium | 192 | 335 | 223-249 (noisy) |
+  | avenue High | 1433 | 2645 | 1649 |
+  | avenue Ultra | 2673 | 5088 | 3082 |
 
-  - So in software the cost is the cascade passes, mostly per-vertex and
-    varying work. Godot's shadow pass uses a stripped depth-only shader
-    variant, while the cascade viewports run the full color variant.
-  - Primitives are similar (383 K Godot vs 465 K own).
-  - High avenue is 1380 vs 2645 ms. Ultra is 2691 vs 5088 ms.
-  - Receiver sampling costs about 25 ms, which is cheap.
+- **Why the first version was slow** (Matt asked, 2026-12-20). The
+  cascade passes drew every caster with the full game shader. In a color
+  pass Godot keeps all of the vertex outputs and the fragment code. Godot's
+  own shadow pass uses a stripped depth-only variant. Empty cascades cost
+  9 ms, and maps at 1/16 size saved only 80 ms. So the cost was per vertex
+  and per caster, not per pixel.
+- **Fixes:**
+  - Casters are now separate twin instances with depth-only shaders:
+    `zig_model_caster.gdshader`, `zig_model_caster_cutout.gdshader` and
+    `zig_ground_caster.gdshader` (`host._slot_layers`, `_terrain_layers`).
+  - Two-split maps have Godot's texel count (S/sqrt 2 square, not S).
+  - The High+ 5-tap filter reads the 12 texels it shares instead of 20. It
+    cost about 415 ms on High in software.
+- **What is still extra:** casters. Own avenue High draws 1.12 M caster
+  primitives vs Godot's 0.89 M. Ultra is 4.68 M vs 2.83 M. Godot also
+  culls casters against the camera frustum extruded toward the sun. A
+  SubViewport camera can only cull to its own box, and the model slots are
+  island-wide multimeshes.
+- The look is unchanged by the fixes: means vs Godot of 0.7 to 1.1 levels.
 
 ## Choices made
 
@@ -87,8 +100,12 @@ shows it slower. A real GPU has to decide.
   is cheap and the saved second fragment pass over the screen may win.
   That is unmeasured.
 - Linear depth (not the projection's), BACK_M 0 (Godot clips casters
-  beyond the pancake), square maps at Godot's atlas size (Godot's two-split
-  rect is S x S/2), 3 cm depth bias.
+  beyond the pancake), square maps with Godot's texel count (Godot's
+  two-split rect is S x S/2), 3 cm depth bias.
+- The High+ filter taps are 1 texel apart on both axes. Godot's two-split
+  rect makes its taps 1 x 2 of its own texels.
+- Caster cutouts keep browsing and dying leaves (`leaf_alpha`, shared
+  with the cutout pass) but not the camera-based leaf fades.
 
 ## Left
 
@@ -96,10 +113,9 @@ shows it slower. A real GPU has to decide.
    if reachable, mjapc (Medium). Use the same `--shots --views` set with
    `-- --shot-time 10`, or the benchmark. Only make it the default if it is
    faster there.
-2. If it must get cheaper: give casters their own instances with a minimal
-   material (model vertex code, empty fragment) instead of a branch in the
-   full shader. Or skip varyings in `vertex()` when
-   `CAMERA_VISIBLE_LAYERS` has the caster bit.
+2. If it must get cheaper still: cull casters per cascade the way Godot
+   does (camera frustum extruded toward the sun). That needs per-cascade
+   caster layers and finer slots, or Zig choosing the casters per cascade.
 3. Not checked: walking view (orthogonal map) pictures, indoor rooms,
    ShaderWarm warming the caster variants (`shader_warm.gd` untouched).
 4. The world overlay's rain/tint branches (ALBEDO 0) miss Godot's small

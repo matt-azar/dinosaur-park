@@ -4,9 +4,6 @@ render_mode cull_disabled;
 #include "res://shaders/zig_model.gdshaderinc"
 
 void fragment() {
-	if (sun_caster_pass(CAMERA_VISIBLE_LAYERS)) {
-		ALBEDO = sun_caster_albedo(VERTEX);
-	} else {
 	vec3 albedo;
 	float alpha;
 	vec3 emission;
@@ -22,5 +19,4 @@ void fragment() {
 	METALLIC = metal;
 	SPECULAR = spec;
 	NORMAL = n;
-	}
 }
