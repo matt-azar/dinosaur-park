@@ -165,6 +165,7 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
         const status = view.status();
         if (status.len > 0) try c.centered(header[1].x, header[1].y + 3, header[1].w, status, 12, if (view.water) 0x8fd1ef else sage);
     }
+    if (played.target(s)) |t| if (t == .egg) return egg(c, s, t.egg, rows[1..]);
     const values = [_]f64{ d.health, 1 - d.hunger, 1 - d.thirst };
     const names = [_]Text{ "Health", "Food", "Water" };
     const colors = [_]u32{ 0xe45644, 0xf09e42, 0x53c7e8 };
@@ -179,6 +180,24 @@ fn animal(c: Canvas, s: *const Simulation, d: play.Body) !void {
     try c.box(cx - 2, cy - 2, 4, 4, 2, if (interactive) signal else warm);
 }
 
+/// An egg's plate: how long until it can hatch, then how to break out.
+fn egg(c: Canvas, s: *const Simulation, nest: u32, rows: []const Rect) !void {
+    const hatch = @import("../../game/player/played_egg.zig");
+    var line: [96]u8 = undefined;
+    if (hatch.due(s, nest)) {
+        try c.text(rows[0].x, rows[0].y + 2, "Ready to hatch", 12, signal);
+        var buf: [48]u8 = undefined;
+        const hints = @import("key_hints.zig");
+        const keys = print(&line, "{s} or click to break out", .{hints.keyText(&c.ui.settings.shortcuts, hints.move, &buf)}) catch "Move or click to break out";
+        try c.text(rows[1].x, rows[1].y + 2, keys, 12, warm);
+        return;
+    }
+    const days = hatch.days(s, nest);
+    const when = if (days < 1) "Hatching in under a day" else print(&line, "Hatching in {d:.1} days", .{days}) catch "Hatching soon";
+    try c.text(rows[0].x, rows[0].y + 2, when, 12, sage);
+    try c.text(rows[1].x, rows[1].y + 2, "Move or click to rock the egg", 12, warm);
+}
+
 /// A park or reserve takeover: the animal's plate and crosshair, with the
 /// key that hands the player back to the park.
 pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
@@ -186,7 +205,8 @@ pub fn animalOnly(c: Canvas, s: *const Simulation) !void {
     try animal(c, s, d);
     const box = clay.anchor(c.bounds().inset(12, 12), 240, 109, .start, .end);
     var hint: [48]u8 = undefined;
-    const text = print(&hint, "{s}: leave the animal", .{c.ui.settings.label(.walk_mode)}) catch "Tab: leave the animal";
+    const egg_now = if (played.target(s)) |t| t == .egg else false;
+    const text = print(&hint, "{s}: leave the {s}", .{ c.ui.settings.label(.walk_mode), if (egg_now) "egg" else "animal" }) catch "Tab: leave the animal";
     try c.text(box.x + 2, box.y - 18, text, 12, warm);
     var row: f32 = 36;
     // A grown, fertile male beside a female ready to mate.

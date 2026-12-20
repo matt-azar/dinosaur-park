@@ -599,7 +599,7 @@ pub fn read(batch: *@import("dinos.zig").DinoBatch, in: *Reader) !void {
         var nest: Nest = undefined;
         try decode(in, &nest);
         if (nest.id <= last or nest.id >= wild.next_nest or nest.cell >= limit or nest.count == 0 or nest.count > 5 or
-            nest.days <= 0 or nest.days > 2 or !nest.genes[0].valid() or !nest.genes[1].valid()) return error.InvalidNest;
+            nest.days < 0 or nest.days > 2 or !nest.genes[0].valid() or !nest.genes[1].valid()) return error.InvalidNest;
         wild.nests.appendAssumeCapacity(nest);
         last = nest.id;
     }

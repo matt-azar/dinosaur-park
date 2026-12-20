@@ -69,6 +69,11 @@ fn smooth(start: f64, end: f64, t: f64) f64 {
 pub fn current(s: *const Sim) ?View {
     const t = @import("../game/player/played_animal.zig").target(s) orelse return null;
     const b = &s.population.?.herd;
+    // An egg sees from its own crown and keeps the camera close.
+    if (t == .egg) {
+        const body = @import("../game/player/played_animal.zig").body(s) orelse return null;
+        return .{ .input = .{}, .height = 0.9 * body.size, .length = 1.6, .bite_s = 1 };
+    }
     if (t == .stock) {
         const i = controls.stockRow(s, t.stock) orelse return null;
         const a = b.kernel.stockRow(i);

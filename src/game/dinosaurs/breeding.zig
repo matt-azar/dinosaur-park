@@ -474,42 +474,54 @@ fn birth(s: *Simulation, nest: eco.Nest, home: park.map.Cell, genome: f64) !?@im
 }
 
 fn incubate(s: *Simulation, days: f64) !void {
-    const m = &park.world.get().map;
-    const b = &s.population.?.herd;
-    const nests = &b.ecology.nests;
-    const data = s.catalog.?.data();
+    const nests = &s.population.?.herd.ecology.nests;
+    // An egg the player is waits for the player to break out (Matt,
+    // 2026-12-20). Its clutch hatches with it, as real clutches hatch
+    // together once the first chick calls.
+    const held = s.owner.animal.egg();
     var refresh = false;
     var i: usize = 0;
     while (i < nests.items.len) {
-        nests.items[i].days -= days;
-        if (nests.items[i].days > 1e-10) {
+        nests.items[i].days = @max(0, nests.items[i].days - days);
+        if (nests.items[i].days > 1e-10 or held == nests.items[i].id) {
             i += 1;
             continue;
         }
-        const n = nests.orderedRemove(i);
-        const home = m.nearestWalkable(@rem(n.cell, m.n), @divTrunc(n.cell, m.n), 12);
-        const genome = if (s.research) |*r| r.r.species[n.species].genome else 1;
-        var born: u8 = 0;
-        var last: ?@import("../simulation/entities.zig").Handle = null;
-        if (m.inBounds(home.x, home.z)) {
-            for (0..n.count) |_| {
-                const h = try birth(s, n, home, genome) orelse break;
-                last = h;
-                born += 1;
-                refresh = true;
-            }
-        }
-        const id = data.species[n.species].id;
-        @import("../survival/reserve_records.zig").birth(b, born);
-        if (born > 0) s.events.emit(.{ .kind = .nest_hatched, .tick = s.time.tick, .subject = last, .value = born, .detail = id });
-        if (born == n.count) continue;
-        if (!s.isReserve() and m.inBounds(home.x, home.z)) {
-            const waiting = &s.buildings.waiting[n.species];
-            waiting.* = try std.math.add(u64, waiting.*, n.count - born);
-            s.events.emit(.{ .kind = .hatchling_ready, .tick = s.time.tick, .value = n.count - born, .detail = id });
-        } else s.events.emit(.{ .kind = .hatch_failed, .tick = s.time.tick, .value = n.count - born, .detail = id });
+        if (try hatchClutch(s, nests.orderedRemove(i)) != null) refresh = true;
     }
     if (refresh) @import("../buildings/construction.zig").refreshStock(s);
+}
+
+/// Hatches a clutch that has left the nest list. Returns the first
+/// hatchling, the one the player becomes when the clutch was theirs.
+/// Eggs with no room in a park wait at the hatchery.
+pub fn hatchClutch(s: *Simulation, n: eco.Nest) !?@import("../simulation/entities.zig").Handle {
+    const m = &park.world.get().map;
+    const b = &s.population.?.herd;
+    const data = s.catalog.?.data();
+    const home = m.nearestWalkable(@rem(n.cell, m.n), @divTrunc(n.cell, m.n), 12);
+    const genome = if (s.research) |*r| r.r.species[n.species].genome else 1;
+    var born: u8 = 0;
+    var first: ?@import("../simulation/entities.zig").Handle = null;
+    var last: ?@import("../simulation/entities.zig").Handle = null;
+    if (m.inBounds(home.x, home.z)) {
+        for (0..n.count) |_| {
+            const h = try birth(s, n, home, genome) orelse break;
+            if (first == null) first = h;
+            last = h;
+            born += 1;
+        }
+    }
+    const id = data.species[n.species].id;
+    @import("../survival/reserve_records.zig").birth(b, born);
+    if (born > 0) s.events.emit(.{ .kind = .nest_hatched, .tick = s.time.tick, .subject = last, .value = born, .detail = id });
+    if (born == n.count) return first;
+    if (!s.isReserve() and m.inBounds(home.x, home.z)) {
+        const waiting = &s.buildings.waiting[n.species];
+        waiting.* = try std.math.add(u64, waiting.*, n.count - born);
+        s.events.emit(.{ .kind = .hatchling_ready, .tick = s.time.tick, .value = n.count - born, .detail = id });
+    } else s.events.emit(.{ .kind = .hatch_failed, .tick = s.time.tick, .value = n.count - born, .detail = id });
+    return first;
 }
 
 // The dinosaur the player is playing in a park or reserve, if it could

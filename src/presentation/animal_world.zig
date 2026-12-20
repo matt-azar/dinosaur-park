@@ -1,11 +1,16 @@
 //! Visual consequences of the live wildlife records. A clutch is drawn at
 //! the same terrain point that is used for picking and for relocation.
+//! The nest and each egg are fal models (`camp/dino_nest`, `camp/dino_egg`,
+//! 2026-12-20), with the code-built clutch as the fallback. The egg the
+//! player is (`played_egg.zig`) is the clutch's first and rocks on input.
 const std = @import("std");
 const park = @import("park");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
 const Nest = @import("../game/dinosaurs/ecology.zig").Nest;
 const bounds = @import("rendering/bounds.zig");
 const Camera = @import("rendering/types.zig").Camera;
+const Library = @import("models.zig").Library;
+const Mat = @import("../core/assets/model_data.zig").Mat4;
 const geo = @import("rendering/mesh.zig");
 const Mesh = geo.Mesh;
 const Vec = geo.Vec;
@@ -115,6 +120,34 @@ const Clutch = struct {
         }
     }
 
+    /// The fal nest, scaled to the clutch, and its eggs, each standing on
+    /// the nest's floor with a small lean. Returns false without the
+    /// models, so the code-built clutch is drawn instead.
+    fn model(c: Clutch, lib: *Library, count: u8, egg_view: Egg) !bool {
+        const spin = c.noise(999) * tau;
+        const nest = bounds.world(c.base, spin, @splat(2.1 * c.size));
+        if (!try lib.furnishing("camp/dino_nest", nest)) return false;
+        for (0..count) |i| {
+            const n = c.noise(175 + i);
+            const a = spin + (f(i) + 0.075 * n) * tau / f(count);
+            const radius: f32 = if (count == 1) 0.048 else 0.28 + 0.065 * c.noise(195 + i);
+            // On the model nest's floor, about a tenth of its size up.
+            const pos = c.atAngle(a, 0.09, radius);
+            const height = c.size * (0.43 + 0.065 * n);
+            // A resting lean away from the nest's center, more for eggs
+            // further out. The player's egg rocks about its base.
+            var lean = 0.12 * radius / 0.34 + 0.05 * (n - 0.5);
+            var dir = a;
+            if (i == 0 and egg_view.rocking()) {
+                if (egg_view.hidden) continue;
+                lean += egg_view.rock;
+                dir = egg_view.yaw;
+            }
+            _ = try lib.furnishing("camp/dino_egg", tilted(pos, a, dir, lean, height));
+        }
+        return true;
+    }
+
     fn draw(c: Clutch, mesh: *Mesh, count: u8, level: Level) !void {
         const spin = c.noise(999) * tau;
         const sides: usize = switch (level) {
@@ -156,7 +189,41 @@ pub fn pick(s: *const Sim, x: f64, z: f64) ?u32 {
     return best;
 }
 
-pub fn draw(mesh: *Mesh, s: *const Sim, camera: Camera) !void {
+/// The egg the player is: how far it leans this frame and toward where.
+/// Hidden in first person, where the view is from inside it.
+pub const Egg = struct {
+    nest: u32 = 0,
+    rock: f32 = 0,
+    yaw: f32 = 0,
+    hidden: bool = false,
+    fn rocking(e: Egg) bool {
+        return e.nest != 0;
+    }
+};
+
+/// An egg of the given height standing at `pos`, turned by `spin` about
+/// its axis and leaning `lean` radians toward the compass angle `dir`.
+fn tilted(pos: Vec, spin: f32, dir: f32, lean: f32, height: f32) Mat {
+    const toward = Vec{ @sin(dir), 0, @cos(dir) };
+    const side = Vec{ toward[2], 0, -toward[0] };
+    // Rotate the up axis toward `toward` about `side`.
+    const up = geo.add(geo.mul(.{ 0, 1, 0 }, @cos(lean)), geo.mul(toward, @sin(lean)));
+    const fwd = geo.sub(geo.mul(toward, @cos(lean)), geo.mul(.{ 0, 1, 0 }, @sin(lean)));
+    // Spin the shell about its own axis so speckles differ egg to egg.
+    const cs = @cos(spin);
+    const sn = @sin(spin);
+    const x = geo.add(geo.mul(side, cs), geo.mul(fwd, -sn));
+    const z = geo.add(geo.mul(side, sn), geo.mul(fwd, cs));
+    const w = height;
+    return .{
+        x[0] * w,       x[1] * w,       x[2] * w,       0,
+        up[0] * height, up[1] * height, up[2] * height, 0,
+        z[0] * w,       z[1] * w,       z[2] * w,       0,
+        pos[0],         pos[1],         pos[2],         1,
+    };
+}
+
+pub fn draw(mesh: *Mesh, models: ?*Library, s: *const Sim, camera: Camera, egg: Egg) !void {
     const eggs = s.population.?.herd.ecology.nests.items;
     if (eggs.len == 0) return;
     const view = bounds.View.from(camera);
@@ -166,6 +233,8 @@ pub fn draw(mesh: *Mesh, s: *const Sim, camera: Camera) !void {
         if (!view.sees(sphere)) continue;
         const coverage = view.coverage(sphere);
         const level: Clutch.Level = if (!mesh.effects or coverage < 0.034) .far else if (coverage < 0.117) .medium else .close;
+        const mine: Egg = if (egg.nest == n.id) egg else .{};
+        if (models) |lib| if (try c.model(lib, n.count, mine)) continue;
         try c.draw(mesh, n.count, level);
     }
 }

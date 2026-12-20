@@ -49,6 +49,9 @@ SIZE = {
     "camp_spear": ("x", 2.0, 500, 256, 0),
     "camp_snare": ("y", 1.0, 900, 256, 0),
     "supply_crate": ("x", 1.0, 1500, 512, 0),
+    # Dinosaur nest and egg (2026-12-20): unit sizes, the game scales them to the species.
+    "dino_nest": ("x", 1.0, 1800, 512, 0),
+    "dino_egg": ("y", 1.0, 500, 256, 0),
     # Sliding fence gate leaves (Gates, 2026-12-13): fitted by width, the game sets the height.
     "gate_slide": ("x", 1.9, 1200, 512, 0),
     "gate_slide_high": ("x", 1.9, 1600, 512, 0),

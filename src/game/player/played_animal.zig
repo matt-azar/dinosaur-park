@@ -1,6 +1,7 @@
 //! The player inside an animal's body. One role serves the rex and pig
 //! missions and taking over any dinosaur or livestock animal in a park or
-//! a reserve (Matt, 2026-12-19). The animal stays a row of the herd: the
+//! a reserve (Matt, 2026-12-19), or an egg in a nest until it hatches
+//! (2026-12-20, `played_egg.zig`). The animal stays a row of the herd: the
 //! same steps, needs, bites and meals as the AI's, with input in place of
 //! its decisions (`animal_control.zig`).
 const std = @import("std");
@@ -13,14 +14,17 @@ const flight = @import("played_flight.zig");
 const sp = park.spatial;
 const breeding = @import("../dinosaurs/breeding.zig");
 const stock_birth = @import("../wildlife/stock_birth.zig");
+const egg = @import("played_egg.zig");
 
-pub const Target = union(enum) { dinosaur: Handle, stock: u32 };
+/// An egg is named by its nest: the player is the clutch's first egg.
+pub const Target = union(enum) { dinosaur: Handle, stock: u32, egg: u32 };
 
 /// A park or reserve takeover. Missions keep their role in the scenario.
 /// Saved with the owner, after its own fields (`owner.State.write`).
 pub const State = struct {
-    kind: enum { none, dinosaur, stock } = .none,
+    kind: enum { none, dinosaur, stock, egg } = .none,
     subject: ?Handle = null,
+    /// The livestock number, or the nest's id for an egg.
     stock: u32 = 0,
     first: bool = false,
     input: Input = .{ .ticks = 0 },
@@ -30,14 +34,19 @@ pub const State = struct {
             .none => null,
             .dinosaur => .{ .dinosaur = self.subject orelse return null },
             .stock => .{ .stock = self.stock },
+            .egg => .{ .egg = self.stock },
         };
+    }
+    /// The nest whose egg the player is, if any.
+    pub fn egg(self: *const State) ?u32 {
+        return if (self.kind == .egg) self.stock else null;
     }
     pub fn valid(self: *const State) bool {
         if (!self.input.valid()) return false;
         return switch (self.kind) {
             .none => self.subject == null and self.stock == 0 and !self.first and self.input.ticks == 0,
             .dinosaur => self.stock == 0 and self.subject != null and self.subject.?.kind == .dinosaur and self.subject.?.generation != 0,
-            .stock => self.subject == null and self.stock != 0,
+            .stock, .egg => self.subject == null and self.stock != 0,
         };
     }
 };
@@ -57,6 +66,7 @@ pub const Action = union(enum) {
             .take => |t| switch (t) {
                 .dinosaur => |h| if (h.kind != .dinosaur or h.generation == 0) return error.InvalidHandle,
                 .stock => |n| if (n == 0) return error.InvalidStockId,
+                .egg => |n| if (n == 0) return error.MissingNest,
             },
             .input => |i| if (!i.valid()) return error.InvalidOwnerMotion,
             else => {},
@@ -131,6 +141,7 @@ pub fn body(s: *const Simulation) ?Body {
 pub fn bodyOf(s: *const Simulation, t: Target) ?Body {
     switch (t) {
         .stock => |n| return rowBody(control.stockAt(s, n) orelse return null, 0.7),
+        .egg => |n| return egg.body(s, n),
         .dinosaur => |h| {
             const d = row(s, h) orelse return null;
             const g = s.population.?.herd.plans[h.index].growth;
@@ -143,6 +154,7 @@ pub fn bodyOf(s: *const Simulation, t: Target) ?Body {
 pub fn title(s: *const Simulation, buf: []u8) []const u8 {
     if (mission(s)) return if (s.scenario.id == .pig) "Feral pig" else "Tyrannosaurus";
     switch (target(s) orelse return "") {
+        .egg => |n| return egg.title(s, n, buf),
         .stock => |n| {
             const a = control.stockAt(s, n) orelse return "";
             const pig = a.kind == @as(f64, @floatFromInt(sp.PIG));
@@ -165,6 +177,8 @@ pub fn steer(s: *Simulation, i: Input) !void {
     const x = (@sin(i.yaw) * i.forward - @cos(i.yaw) * i.side) / length;
     const z = (@cos(i.yaw) * i.forward + @sin(i.yaw) * i.side) / length;
     switch (t) {
+        // WASD rocks the egg, and breaks it open once it is due.
+        .egg => |n| if (i.forward != 0 or i.side != 0) try egg.push(s, n),
         .stock => |n| try control.steerStock(s, n, x, z, i.running),
         // A flyer in the air, or taking off, steers as the helicopter
         // does on its next step (`played_flight.step`).
@@ -203,6 +217,7 @@ pub fn partner(s: *const Simulation) ?Partner {
     const b = &(s.population orelse return null).herd;
     const k = b.kernel;
     switch (t) {
+        .egg => return null,
         .dinosaur => |h| {
             const m = h.index;
             if (!breeding.canSire(b, m)) return null;
@@ -272,6 +287,8 @@ pub const Act = enum { view, feed, drink, interact, mate };
 pub fn act(s: *Simulation, what: Act) !void {
     const t = target(s) orelse return error.PlayableAnimalRequired;
     if (what != .view and flying(s)) return error.AnimalBusy;
+    // A click rocks the egg like WASD. It neither eats nor drinks.
+    if (t == .egg and what != .view) return if (what == .interact) egg.push(s, t.egg) else error.AnimalBusy;
     switch (what) {
         .view => firstOf(s).* = !firstOf(s).*,
         .feed, .drink => {
@@ -279,6 +296,7 @@ pub fn act(s: *Simulation, what: Act) !void {
             const ok = switch (t) {
                 .stock => |n| if (feed) try control.feedStock(s, n) else try control.drinkStock(s, n),
                 .dinosaur => |h| if (feed) try control.feed(s, h) else try control.drink(s, h),
+                .egg => unreachable,
             };
             if (!ok) return error.NoFoodOrWater;
         },
@@ -288,6 +306,7 @@ pub fn act(s: *Simulation, what: Act) !void {
             const ok = switch (t) {
                 .stock => |n| try control.strikeStock(s, n, @sin(yaw), @cos(yaw)),
                 .dinosaur => |h| try control.strike(s, h, @sin(yaw), @cos(yaw)),
+                .egg => unreachable,
             };
             if (!ok) return error.AnimalBusy;
         },
@@ -321,11 +340,16 @@ pub fn apply(s: *Simulation, action: Action) !void {
                     if (!control.stockControllable(s, n)) return error.AnimalUnavailable;
                     break :blk control.stockAt(s, n).?.heading;
                 },
+                .egg => |n| blk: {
+                    if (!egg.exists(s, n)) return error.MissingNest;
+                    break :blk egg.heading(s, n);
+                },
             };
             if (a.target()) |old| release(s, old);
             a.* = switch (t) {
                 .dinosaur => |h| .{ .kind = .dinosaur, .subject = h },
                 .stock => |n| .{ .kind = .stock, .stock = n },
+                .egg => |n| .{ .kind = .egg, .stock = n },
             };
             errdefer a.* = .{};
             try steer(s, .{ .ticks = 0, .yaw = yaw });
@@ -350,6 +374,7 @@ fn release(s: *Simulation, t: Target) void {
             control.releaseControl(s, h);
         },
         .stock => |n| control.releaseStock(s, n),
+        .egg => {},
     }
     s.owner.animal = .{};
 }
@@ -358,6 +383,7 @@ fn lost(s: *const Simulation, t: Target) bool {
     return switch (t) {
         .dinosaur => |h| !control.controllable(s, h),
         .stock => |n| !control.stockControllable(s, n),
+        .egg => |n| !egg.exists(s, n),
     };
 }
 
@@ -369,7 +395,7 @@ pub fn step(s: *Simulation) !void {
     const t = a.target() orelse return;
     if (lost(s, t)) {
         release(s, t);
-        s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = "animal_lost" });
+        s.events.emit(.{ .tick = s.time.tick, .kind = .owner, .detail = if (t == .egg) "egg_lost" else "animal_lost" });
         return;
     }
     try hold(s);
@@ -394,10 +420,12 @@ pub fn validate(s: *Simulation) !void {
             const r = control.stockAt(s, n) orelse return error.InvalidOwner;
             if (!r.has(park.animals.SF.SF_CONTROLLED)) return error.InvalidOwner;
         },
+        .egg => {},
     }
 }
 
 test {
     _ = @import("played_animal_test.zig");
     _ = @import("played_flight.zig");
+    _ = @import("played_egg.zig");
 }

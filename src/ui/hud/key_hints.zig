@@ -11,7 +11,7 @@ const Simulation = @import("../../game/simulation/simulation.zig").Simulation;
 const played = @import("../../game/player/played_animal.zig");
 const Text = []const u8;
 
-pub const Role = enum { none, animal, walk, reserve, drive, fly };
+pub const Role = enum { none, animal, egg, walk, reserve, drive, fly };
 
 /// How long a card stays, and how long it takes to slide in and out.
 pub const shown: f32 = 8;
@@ -39,7 +39,7 @@ pub const State = struct {
 };
 
 pub fn role(w: *const Simulation) Role {
-    if (played.active(w)) return .animal;
+    if (played.target(w)) |t| return if (t == .egg) .egg else .animal;
     if (w.scenario.mission()) return .none;
     return switch (w.owner.mode) {
         .foot => if (w.isReserve()) .reserve else .walk,
@@ -53,7 +53,7 @@ const Row = struct { keys: []const bindings.Id, text: Text };
 fn one(comptime id: bindings.Id, comptime text: Text) Row {
     return .{ .keys = &.{id}, .text = text };
 }
-const move: []const bindings.Id = &.{ .forward, .left, .back, .right };
+pub const move: []const bindings.Id = &.{ .forward, .left, .back, .right };
 
 const animal_rows = [_]Row{
     one(.bite, "Attack"),
@@ -62,6 +62,12 @@ const animal_rows = [_]Row{
     one(.run, "Run"),
     one(.view, "Change view"),
     one(.walk_mode, "Leave the animal"),
+};
+// A click rocks the egg too.
+const egg_rows = [_]Row{
+    .{ .keys = move, .text = "Rock the egg, hatch when ready" },
+    one(.view, "Change view"),
+    one(.walk_mode, "Leave the egg"),
 };
 // Park walk mode's welcome lines already name the use, drive and walk
 // keys, so its card lists the others.
@@ -102,6 +108,7 @@ pub fn rows(r: Role, mission: bool) []const Row {
     return switch (r) {
         .none => &.{},
         .animal => if (mission) animal_rows[0 .. animal_rows.len - 1] else &animal_rows,
+        .egg => &egg_rows,
         .walk => &walk_rows,
         .reserve => &reserve_rows,
         .drive => &drive_rows,

@@ -290,7 +290,7 @@ pub fn apply(s: *Simulation, record: Queue.Record) !void {
             event.detail = @tagName(req);
             if (req == .take) event.subject = switch (req.take) {
                 .dinosaur => |h| h,
-                .stock => null,
+                .stock, .egg => null,
             };
         },
         .marketing => |req| {

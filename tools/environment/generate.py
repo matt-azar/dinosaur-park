@@ -128,6 +128,14 @@ OLD = ("Single isolated 3D game asset reference render of {subject}. Three-quart
  "Weathered and dusty but intact, faded sage and cream with patches of rust, no plants. " + LOOK)
 OLDS = {'old_truck'}
 RUIN_PROPS = {'supply_crate'}  # fitted by office_props.py like the furniture
+# Dinosaur nests and eggs (Matt, 2026-12-20: "Generate a better model for a nest and eggs"):
+# natural objects, no outpost materials. The nest is drawn empty and its eggs are placed
+# one by one, so an egg can rock and hatch on its own.
+NATURE = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
+ "camera above eye level looking down at about thirty degrees, the whole object in frame with margin, centered, "
+ "on a plain flat light-gray studio background, no ground beyond the object's own base, no people, no animals, "
+ "no lettering or readable text. " + LOOK)
+NATURALS = {'dino_nest', 'dino_egg'}  # fitted by office_props.py like the furniture
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
@@ -283,7 +291,7 @@ def fetch(url, path):
 
 
 def ref_request(name, prompts):
-    return ('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
+    return ('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else NATURE if name in NATURALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'})
 
 

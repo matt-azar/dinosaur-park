@@ -250,6 +250,7 @@ fn subjectText(s: *const Sim, action: []const u8, e: Event, buf: []u8) []const u
     const animal_command = std.mem.eql(u8, action, "animal") or std.mem.eql(u8, action, "scenario");
     const h = if (animal_command) switch (played.target(s) orelse return "") {
         .stock => |n| return std.fmt.bufPrint(buf, "livestock {d}", .{n}) catch "",
+        .egg => |n| return std.fmt.bufPrint(buf, "egg in nest {d}", .{n}) catch "",
         .dinosaur => |d| d,
     } else e.subject orelse return "";
     if (h.kind != .dinosaur) return std.fmt.bufPrint(buf, "{s} {d}", .{ @tagName(h.kind), h.index }) catch "";

@@ -41,6 +41,8 @@ pub const Sale = union(enum) { animal: Handle, nest: u32 };
 pub const Action = union(enum) {
     follow: Handle,
     play: Handle,
+    /// Be the first egg of a clutch until it hatches.
+    play_egg: u32,
     rename: Handle,
     name_field,
     confirm_name,
@@ -116,6 +118,12 @@ pub fn click(ui: *hud.Ui, s: *const Sim, action: Action) !Effect {
             if (s.owner.active()) return error.LeaveWalkModeFirst;
             a.list = false;
             return .{ .play = .{ .dinosaur = h } };
+        },
+        .play_egg => |id| {
+            if (e.index(id) == null) return error.MissingNest;
+            if (s.owner.active()) return error.LeaveWalkModeFirst;
+            a.list = false;
+            return .{ .play = .{ .egg = id } };
         },
         .rename => |h| {
             _ = try living(s, h);
@@ -285,15 +293,16 @@ pub fn nests(c: Canvas, s: *const Sim) !bool {
         if (nest.id == a.selected or i % 2 == 0) try c.box(row.x, row.y, row.w, row.h, 5, if (nest.id == a.selected) dev.sand else dev.tan);
         var bands: [2]Rect = undefined;
         clay.column(row.inset(7, 5), 4, &.{ 0, 28 }, &bands);
-        var top: [3]Rect = undefined;
-        clay.row(bands[0], 8, &.{ 0, 186, 145 }, &top);
+        var top: [4]Rect = undefined;
+        clay.row(bands[0], 8, &.{ 0, 166, 145, 64 }, &top);
         const nursery = !s.isReserve() and !m.isExhibit(m.regionOf(x, z));
         const name = try print(&buf, "{s}   •   {d} {s}", .{ def.name, nest.count, if (nest.count == 1) @as(Text, "egg") else "eggs" });
         try dev.line(c, top[0].x, top[0].y + if (nursery) @as(f32, 0) else (top[0].h - 13) / 2, top[0].w, name, 13, dev.teal);
         if (nursery) try dev.line(c, top[0].x, top[0].y + 16, top[0].w, "Young will go to the hatchery", 10.5, dev.red);
-        const when = if (nest.days < 1) @as(Text, "Hatching in under a day") else try print(&buf, "Hatching in {d:.1} days", .{nest.days});
+        const when = if (nest.days <= 1e-10) @as(Text, "Ready to hatch") else if (nest.days < 1) @as(Text, "Hatching in under a day") else try print(&buf, "Hatching in {d:.1} days", .{nest.days});
         try c.centered(top[1].x, top[1].y + (top[1].h - 12) / 2, top[1].w, when, 12, dev.ink);
         try c.control(top[2], try print(&buf, "Locate   {d}, {d}", .{ x, z }), .{ .animal_action = .{ .locate = nest.id } }, false);
+        try c.featured(top[3], "Play", .{ .animal_action = .{ .play_egg = nest.id } });
         var actions: [4]Rect = undefined;
         const count: usize = if (s.isReserve()) 2 else 4;
         clay.row(bands[1], 6, (&[_]f32{ 0, 0, 142, 166 })[0..count], actions[0..count]);
@@ -320,7 +329,7 @@ pub fn pick(s: *const Sim, x: f64, z: f64) ?u32 {
     return @import("animal_world.zig").pick(s, x, z);
 }
 
-pub fn world(mesh: *@import("rendering/mesh.zig").Mesh, s: *const Sim, camera: @import("rendering/types.zig").Camera) !void {
+pub fn world(mesh: *@import("rendering/mesh.zig").Mesh, models: ?*@import("models.zig").Library, s: *const Sim, camera: @import("rendering/types.zig").Camera, egg: @import("animal_world.zig").Egg) !void {
     if (s.population == null or s.catalog == null) return;
-    try @import("animal_world.zig").draw(mesh, s, camera);
+    try @import("animal_world.zig").draw(mesh, models, s, camera, egg);
 }

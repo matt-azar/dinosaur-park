@@ -275,6 +275,10 @@ pub const Scene = struct {
     // The park or reserve animal the player is, to notice its loss.
     played_last: ?played.Target = null,
     played_leaving: bool = false,
+    // How hard the player's egg is rocking (seconds of push left) and the
+    // rock's phase. Drawing only: the egg stays put in the simulation.
+    egg_push: f32 = 0,
+    egg_phase: f32 = 0,
     down: u8 = 0,
     touch: gestures.Gesture = .{},
     bot: ?InputBot = null,
@@ -918,7 +922,11 @@ pub const Scene = struct {
         camp_ui.sight(&self.ui, self.world, &self.orbit);
         if (played.active(self.world)) {
             mission.camera(&self.orbit, self.world);
-            if (!self.world.scenario.mission()) self.played_last = played.target(self.world);
+            if (!self.world.scenario.mission()) {
+                const now = played.target(self.world);
+                if (self.played_last) |last| if (last == .egg and now.? != .egg) self.ui.message("You hatched!");
+                self.played_last = now;
+            }
         } else if (self.played_last) |last| self.leftAnimal(last);
         const indoors = @import("game/buildings/rooms.zig").current(self.world);
         if (self.ui.at_desk and indoors != null) {
@@ -999,7 +1007,7 @@ pub const Scene = struct {
                 try @import("presentation/seabirds.zig").draw(&self.mesh, camera, self.world.input.seed, self.orbit.extent, clock);
             }
             if (self.world.scenario.mission() or @import("game/player/played_animal.zig").active(self.world)) try mission.world(&self.mesh, self.world, self.models, camera.environment[2]);
-            if (indoors == null and self.world.catalog != null) try @import("presentation/animal.zig").world(&self.mesh, self.world, camera);
+            if (indoors == null and self.world.catalog != null) try @import("presentation/animal.zig").world(&self.mesh, self.models, self.world, camera, self.eggView());
             if (indoors == null and self.world.isReserve() and !played.active(self.world)) try camp_ui.world(&self.mesh, self.models, &self.ui, self.world, self.orbit);
             try walking.draw(&self.mesh, self.models, self.world, self.orbit);
             if (self.world.owner.mode == .fly) try @import("presentation/story_gun.zig").world(&self.mesh, self.world, self.orbit);
@@ -1450,6 +1458,26 @@ pub const Scene = struct {
         self.ui.message(std.fmt.bufPrint(&buf, "You are the animal now. {s} to leave.", .{self.ui.settings.label(.walk_mode)}) catch "You are the animal now.");
     }
 
+    /// The player's egg as drawn: a quick rock that dies away after the
+    /// last push, toward the way the player faces.
+    fn eggView(self: *const Scene) @import("presentation/animal_world.zig").Egg {
+        const t = played.target(self.world) orelse return .{};
+        if (t != .egg) return .{};
+        const push = std.math.clamp(self.egg_push / 0.35, 0, 1);
+        return .{
+            .nest = t.egg,
+            .rock = 0.2 * push * @sin(self.egg_phase),
+            .yaw = @floatCast(played.input(self.world).yaw),
+            .hidden = played.first(self.world),
+        };
+    }
+
+    /// WASD or a click while the player is an egg.
+    fn rockEgg(self: *Scene, seconds: f32) void {
+        const t = played.target(self.world) orelse return;
+        if (t == .egg) self.egg_push = @max(self.egg_push, seconds);
+    }
+
     /// Back to the park view above where the animal was.
     fn leftAnimal(self: *Scene, last: played.Target) void {
         self.played_last = null;
@@ -1468,8 +1496,22 @@ pub const Scene = struct {
                 const a = @import("game/dinosaurs/animal_control.zig").stockAt(self.world, n) orelse break :blk true;
                 break :blk a.has(park.animals.SF.SF_DEAD);
             },
+            .egg => return self.ui.message(eggNews(self.world)),
         };
         self.ui.message(if (dead) "Your animal died." else "Your animal was taken away.");
+    }
+
+    /// Why the player is no longer an egg: the latest egg event.
+    fn eggNews(w: *const sim.Simulation) []const u8 {
+        const stream = &w.events;
+        var i: usize = 0;
+        while (i < @min(stream.len, 32)) : (i += 1) {
+            const e = stream.rows[(stream.head + stream.len - 1 - i) % stream.rows.len];
+            if (e.kind != .owner) continue;
+            if (std.mem.eql(u8, e.detail, "egg_hatchery")) return "Your egg hatched. The hatchling went to the hatchery.";
+            if (std.mem.eql(u8, e.detail, "egg_lost")) return "Your egg was lost.";
+        }
+        return "Your egg was lost.";
     }
 
     fn overviewMode(self: *Scene) void {
@@ -3102,7 +3144,10 @@ pub const Scene = struct {
                     if (ev.button.which == sdl.SDL_TOUCH_MOUSEID) continue;
                     if (!self.freePointer()) {
                         if (played.active(self.world)) {
-                            if (ev.button.button == sdl.SDL_BUTTON_LEFT) _ = try self.missionKey(sdl.SDLK_G);
+                            if (ev.button.button == sdl.SDL_BUTTON_LEFT) {
+                                self.rockEgg(0.6);
+                                _ = try self.missionKey(sdl.SDLK_G);
+                            }
                         } else if (ev.button.button == sdl.SDL_BUTTON_LEFT or ev.button.button == sdl.SDL_BUTTON_RIGHT) {
                             self.campCommand(camp_ui.use(ui, self.world, ev.button.button == sdl.SDL_BUTTON_RIGHT));
                         }
@@ -3268,6 +3313,7 @@ pub const Scene = struct {
                 error.AnimalUnavailable, error.PlayableAnimalRequired => return true,
                 else => return err,
             };
+            if (!free and (dx != 0 or dz != 0)) self.rockEgg(0.35);
             if (!free and dx == 0 and dz == 0 and self.held(.eat))
                 try self.animal_keys.holdEat(self.world, &self.ui);
             return true;
@@ -3319,6 +3365,8 @@ pub const Scene = struct {
         files.poll(self);
         self.storm.advance(dt);
         if (self.active and !self.world.time.paused and self.ui.settings.effects) self.flock_time += dt;
+        self.egg_push = @max(0, self.egg_push - dt);
+        self.egg_phase = @mod(self.egg_phase + dt * 13, 2 * std.math.pi);
         if (mode == .interactive and !self.just_loaded and !self.ui.performance.advised) {
             const focused = if (self.window) |window| sdl.SDL_GetWindowFlags(window) & sdl.SDL_WINDOW_INPUT_FOCUS != 0 else false;
             // The first picture can spend seconds uploading scenery. Don't

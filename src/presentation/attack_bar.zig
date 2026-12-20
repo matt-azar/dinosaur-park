@@ -283,6 +283,7 @@ fn focusOf(c: Canvas, s: *const Sim, orbit: Orbit) Focus {
     if (played.target(s)) |t| switch (t) {
         .dinosaur => |h| f.played_dino = h.index,
         .stock => |n| f.played_stock = control.stockRow(s, n),
+        .egg => {},
     };
     if (played.body(s)) |b| {
         f.x = b.x;

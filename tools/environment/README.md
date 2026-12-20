@@ -18,7 +18,7 @@ The original coordinate system is converted to +Z forward. Dimensions in `prepar
 
 ## Integrate and verify
 
-For embedded art run `python3 data/models.py rebuild`. For a fresh main pack choose a new destination and launch with that pack explicitly to avoid an old cached model.
+A small prop fitted by `office_props.py` becomes an embedded GLB with `python3 tools/environment/to_glb.py STAGE NAME` (into `assets/standalone/camp/`, `--into` for another collection, `--double` for open shapes). List it in `assets/standalone/embedded.json`. For embedded art run `python3 data/models.py rebuild`. For a fresh main pack choose a new destination and launch with that pack explicitly to avoid an old cached model.
 
 ```sh
 out=$(mktemp -d)
