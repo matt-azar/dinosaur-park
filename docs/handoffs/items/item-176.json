@@ -21,5 +21,10 @@
     "assets/standalone/wildlife/pterosaur_flight.glb",
     "assets/models/pterosaur_albedo.png"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "review": {
+    "by": "Claude subagent (independent read)",
+    "summary": "No crash or determinism issues. Halfway key, played pitch/roll and leftover generator references found; first two fixed in 929a9bc3, third left (item-178 folder).",
+    "revision": "b486bd717cb488ea1fa79bc563ba6992ef894368"
+  }
 }
