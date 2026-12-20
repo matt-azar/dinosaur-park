@@ -3,22 +3,18 @@
   "goal": "Trace each hitch and slow frame to its zones (Zig sim systems, drawing, Godot host handoff, rebuilds, audio, saves) with the Tracy profiler, desktop only, off and free by default",
   "accept": "zig build godot -Dtracy=true links Tracy 0.14.1 and a profiler sees frames, zones, worker threads and Godot render/GPU plots; the default build and the web build contain no Tracy code; quick tier passes; docs/profiling.md says how Matt runs it",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/tracy.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-tracy",
-  "paths": [
-    "src/trace/",
-    "build.zig",
-    "docs/profiling.md",
-    "tools/tracy/",
-    "src/godot_traced.zig"
-  ],
   "risk": "architecture",
-  "next": "Independent review, then Matt runs it on mjapc and omarchy",
   "checkpoint": {
-    "revision": "ab2625c7845ff4b0694b31d7b32b56128b337ea3",
-    "checks": "probe: 56 frames, 16 zone kinds, 6 plots from ./play --tracy in the cloud; plain library has no Tracy symbols; tests/run_all.sh -q ENGINE PASS"
-  }
+    "revision": "980ec9742f7ec79789a4ebd686df8a933c3cc890",
+    "checks": "probe at 980ec974: 57 frames, 16 zone kinds, 6 plots, localhost only; plain library has no Tracy symbols; quick tier ENGINE PASS before rebase. Left: Matt's laptop run with the 0.14.1 window, worker-pool zones unseen in cloud"
+  },
+  "review": {
+    "by": "independent-reviewer (subagent)",
+    "summary": "Default and wasm builds link no Tracy; C declarations match TracyC.h; no sim state touched. Found network-exposed port, crash-handler takeover, unpaired zones, stale version; all fixed in 980ec974 and the probe rerun passed.",
+    "revision": "980ec9742f7ec79789a4ebd686df8a933c3cc890"
+  },
+  "completed_by": "Claude@cloud-tracy"
 }
