@@ -96,8 +96,8 @@ fn input(c: Canvas, rect: Rect, action: edit.Action, text: Text, lines: usize) !
 
 fn briefing(c: Canvas, body: Rect) !void {
     const spec = &c.ui.challenge.form.draft.spec;
-    var lines: [8]Rect = undefined;
-    clay.column(body, 5, &.{ 16, 31, 25, 62, 16, 0, 16, 31 }, &lines);
+    var lines: [6]Rect = undefined;
+    clay.column(body, 5, &.{ 16, 31, 25, 62, 16, 0 }, &lines);
     try c.text(body.x, lines[0].y + 2, "Title", 12, teal);
     try input(c, lines[1], .{ .field = .title }, spec.text(.title), 1);
     try c.text(body.x, lines[2].y + 6, "Objective", 12, teal);
@@ -105,8 +105,6 @@ fn briefing(c: Canvas, body: Rect) !void {
     try input(c, lines[3], .{ .field = .goal }, spec.text(.goal), 3);
     try c.text(body.x, lines[4].y + 2, "Briefing", 12, teal);
     try input(c, lines[5], .{ .field = .brief }, spec.text(.brief), 8);
-    try c.text(body.x, lines[6].y + 2, "Lesson or subtitle", 12, teal);
-    try input(c, lines[7], .{ .field = .lesson }, spec.text(.lesson), 1);
 }
 
 fn rules(c: Canvas, body: Rect) !void {
@@ -122,10 +120,6 @@ fn rules(c: Canvas, body: Rect) !void {
         clay.row(item, 5, &.{ 0, 115, 32, 96, 32 }, &boxes);
         const range = r.range();
         try c.line(body.x, item.y + 9, boxes[0].w, r.label(), 12, ink);
-        if (form.draft.spec.overridden(r)) {
-            try button(c, clay.anchor(item, 170, 30, .end, .center), "Edit in Data", .{ .section = .objectives }, false);
-            continue;
-        }
         try c.centered(boxes[1].x, item.y + 10, boxes[1].w, try print(&buf, "{d} – {d}", .{ range.min, range.max }), 10, amber);
         try button(c, boxes[2], "-", .{ .bump = .{ .rule = r, .up = false } }, false);
         try input(c, boxes[3], .{ .number = r }, try print(&buf, "{d}", .{form.draft.spec.rules.get(r)}), 1);
@@ -133,18 +127,16 @@ fn rules(c: Canvas, body: Rect) !void {
     }
     const top = rows[list.len].y + 3;
     try c.rect(body.x, top, body.w, 1, edge);
-    const note: Text = if (id == .pig) "Set zero for the original challenge of surviving a full day." else if (id.mission()) "A time limit of zero lets you finish at your own pace." else "Set a debt, death or escape limit to zero to switch it off.";
+    const note: Text = if (id == .pig) "Set zero for the original challenge of surviving a full day." else "A time limit of zero lets you finish at your own pace.";
     try c.line(body.x, top + 11, body.w, note, 12, teal);
     try wrap(c, body.x, top + 37, body.w, try form.draft.spec.summary(id, &buf), 2, 16, 12, ink);
-    if (id.mission()) {
-        const hint: Text = switch (id) {
-            .summit => "Use Edit island to move the start or the summit flag.",
-            .stray => "Use Edit island to move the start or the stray's hiding place.",
-            .cull => "Use Edit island to change the herds on the reserve.",
-            else => "Use Edit island to change the starting point and animal population.",
-        };
-        try wrap(c, body.x, top + 85, body.w, hint, 2, 17, 12, teal);
-    }
+    const hint: Text = switch (id) {
+        .summit => "Use Edit island to move the start or the summit flag.",
+        .stray => "Use Edit island to move the start or the stray's hiding place.",
+        .cull => "Use Edit island to change the herds on the reserve.",
+        else => "Use Edit island to change the starting point and animal population.",
+    };
+    try wrap(c, body.x, top + 85, body.w, hint, 2, 17, 12, teal);
 }
 
 fn notes(c: Canvas, body: Rect) !void {
@@ -300,16 +292,12 @@ fn structured(c: Canvas, body: Rect) !void {
         var island: [2]Rect = undefined;
         clay.row(bands[4], 10, &.{ 150, 0 }, &island);
         try button(c, island[0], if (kept) "Use saved island" else "Build from data", .use_island, kept);
-        try wrap(c, island[1].x, island[1].y + 2, island[1].w, if (kept) "Using the saved terrain. Switch to rebuild from the seed and layout." else "Using the seed and layout. The saved island stays on disk until you save another.", 2, 15, 11, teal);
+        try wrap(c, island[1].x, island[1].y + 2, island[1].w, if (kept) "Using the saved terrain. Switch to rebuild from the seed." else "Using the seed. The saved island stays on disk until you save another.", 2, 15, 11, teal);
     } else {
         const help: Text = switch (sec) {
-            .layout => "Steps include kit, flat, entrance, path, road, fence, gap, pond, b and dino. Use Edit island to place things on the map.",
-            .objectives => "Win with money, profit, rating, bus_riders, day, secure, contained or fences_whole. Lose on deaths, debt, loose_time or species_loose.",
-            .opening => "Use IDs such as food_stand, sanitation or triceratops. Put an empty list in unlock to start without research.",
             .mission => "Use [x, z] for a cell or [] for automatic placement. Use Edit island to set the positions on the map.",
             .herd => "A new roster replaces the starting herd. Save as new to leave the original practice untouched.",
-            .storms => "Use [] for no storms. Add up to 16 storms. The first day is 1 and midday falls at 0.5.",
-            .island => "Save as new to try another seed. Author a custom layout in Data or choose Edit island to work directly on the terrain.",
+            .island => "Save as new to try another seed. Choose Edit island to work directly on the terrain.",
         };
         try wrap(c, x + 2, bands[4].y + 2, w - 4, help, 2, 15, 11, teal);
     }
@@ -354,7 +342,7 @@ test "Clay challenge editor keeps fields, tabs and save actions distinct" {
     const index = &ui.challenge.library;
     const form = &ui.challenge.form;
     index.refresh(tmp.dir, t.io);
-    _ = try form.action(index, tmp.dir, t.io, .{ .select = .{ .id = .storm_season } });
+    _ = try form.action(index, tmp.dir, t.io, .{ .select = .{ .id = .stray } });
     for (std.enums.values(@TypeOf(form.tab))) |tab| {
         _ = try form.action(index, tmp.dir, t.io, .{ .tab = tab });
         mesh.clear();
@@ -370,7 +358,7 @@ test "Clay challenge editor keeps fields, tabs and save actions distinct" {
             if (hit.action.challenge.design == .number) numbers += 1;
             if (hit.action.challenge.design == .save) saved = true;
         }
-        if (tab == .rules) try t.expectEqual(custom.Rule.fields(.storm_season).len, numbers);
+        if (tab == .rules) try t.expectEqual(custom.Rule.fields(.stray).len, numbers);
         try t.expect(saved);
     }
 }

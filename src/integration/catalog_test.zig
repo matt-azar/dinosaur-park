@@ -24,7 +24,7 @@ test "canonical game tables retain research order, services, rules and timing" {
     try t.expectEqual(24, d.buildingById("food_stand").?.price);
     try t.expect(d.buildingById("absent") == null);
     try t.expect(d.has(.park, "guests") and !d.has(.reserve, "guests"));
-    try t.expect(d.has(.reserve, "survival") and !d.has(.exercise, "survival"));
+    try t.expect(d.has(.reserve, "survival") and !d.has(.park, "survival"));
     try t.expect(!d.has(.park, "absent"));
     try t.expect(d.settings.supportsSize(192) and !d.settings.supportsSize(193));
     try t.expectEqual(480, d.settings.day_length);

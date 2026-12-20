@@ -26,10 +26,6 @@ test "scenario starts, briefings and restrictions" {
             try t.expectEqual(44 + 146 * 192, s.scenario.goal);
             try t.expectApproxEqAbs(@as(f64, 58.43619), scene.marker(&s).?.y, 0.001);
             try t.expectApproxEqAbs(@as(f64, 267.23553), s.population.?.herd.kernel.dinoRow(0).x, 0.001);
-        } else if (!def.id.mission()) {
-            try t.expectEqual(def.money, s.economy.?.cash);
-            try t.expectEqual(def.fee, s.economy.?.prices.fee);
-            try t.expectEqual(def.id == .breakout, @import("exercise.zig").progress(&s).loose > 0);
         }
         try s.step();
         try t.expectEqual(0, s.time.tick);
@@ -38,16 +34,15 @@ test "scenario starts, briefings and restrictions" {
         try s.step();
         try t.expectEqual(1, s.scenario.elapsed);
         try t.expectEqual(.running, s.scenario.status);
-        if (def.id.mission() and !s.scenario.playingAnimal()) try t.expect(s.owner.first);
+        if (!s.scenario.playingAnimal()) try t.expect(s.owner.first);
         var line: [180]u8 = undefined;
         try t.expect(scene.line(&s, &line).len > 0);
-        try t.expectEqual(def.id.mission() and def.id != .pig, scene.marker(&s) != null);
+        try t.expectEqual(def.id != .pig, scene.marker(&s) != null);
     }
 }
 
 const HZ = @import("../../integration/clock.zig").HZ;
 const mission = @import("mission.zig");
-const exercise = @import("exercise.zig");
 const owner = @import("../player/owner.zig");
 
 pub const Fixture = struct {
@@ -79,29 +74,26 @@ pub const Fixture = struct {
 };
 
 test "scenario editor preserves the controlled animals and runs only on Begin" {
-    for ([_]scene.Id{ .rex, .pig, .cull, .stray, .summit, .apex }) |id| {
+    for ([_]scene.Id{ .rex, .pig, .cull, .stray, .summit }) |id| {
         var game = try Fixture.init(id, true);
         defer game.deinit();
         const s = &game.s;
         try s.step();
         try t.expectEqual(0, s.time.tick);
-        if (id.mission()) {
-            if (s.scenario.subject) |h| try t.expectError(error.MissionAnimalRequired, s.submit(.{ .remove = h }));
-            if (id == .pig) try t.expectError(error.MissionAnimalRequired, s.submit(.{ .scenario = .{ .remove_stock = s.scenario.stock } }));
-            if (id == .cull) {
-                try s.submit(.{ .remove = mission.hunters(s).nearest.? });
-                try t.expectEqual(11, mission.hunters(s).count);
-            }
-            try s.submit(.{ .scenario = .clear });
-            const n = @import("../wildlife/stock_birth.zig").census(&s.population.?.herd);
-            try t.expectEqual(@as(usize, if (id == .summit or id == .cull) 0 else 1), n.dinosaurs + n.stock);
-            try s.submit(.{ .scenario = .{ .spawn = s.scenario.spawn } });
-            if (id == .summit or id == .stray) try s.submit(.{ .scenario = .{ .goal = s.scenario.goal } });
-        } else try t.expectEqual(10_000_000, s.economy.?.cash);
+        if (s.scenario.subject) |h| try t.expectError(error.MissionAnimalRequired, s.submit(.{ .remove = h }));
+        if (id == .pig) try t.expectError(error.MissionAnimalRequired, s.submit(.{ .scenario = .{ .remove_stock = s.scenario.stock } }));
+        if (id == .cull) {
+            try s.submit(.{ .remove = mission.hunters(s).nearest.? });
+            try t.expectEqual(11, mission.hunters(s).count);
+        }
+        try s.submit(.{ .scenario = .clear });
+        const n = @import("../wildlife/stock_birth.zig").census(&s.population.?.herd);
+        try t.expectEqual(@as(usize, if (id == .summit or id == .cull) 0 else 1), n.dinosaurs + n.stock);
+        try s.submit(.{ .scenario = .{ .spawn = s.scenario.spawn } });
+        if (id == .summit or id == .stray) try s.submit(.{ .scenario = .{ .goal = s.scenario.goal } });
         try game.restart();
         try s.submit(.{ .scenario = .playtest });
         try t.expect(s.scenario.practice);
-        if (!id.mission()) try t.expectEqual(id.definition().money, s.economy.?.cash);
         try s.submit(.{ .scenario = .begin });
         try s.step();
         try t.expectEqual(1, s.scenario.elapsed);
@@ -211,70 +203,6 @@ test "scenario rex turning away during a bite leaves the runner free" {
     try t.expectEqual(.none, s.population.?.herd.plans[row].wild.manual.action);
 }
 
-test "scenario exercises use the actual fences, forecasts, balance sheet and visitor lifetimes" {
-    for (scene.list) |def| {
-        if (def.id.mission()) continue;
-        var game = try Fixture.init(def.id, false);
-        defer game.deinit();
-        const s = &game.s;
-        try s.submit(.{ .scenario = .begin });
-        try exercise.evaluate(s);
-        try t.expectEqual(.running, s.scenario.status);
-        switch (def.id) {
-            .turnaround => {
-                var totals = @import("../economy/finance.zig").Totals{};
-                totals.record(.{ .category = .tickets, .amount = 5400 });
-                totals.record(.{ .category = .upkeep, .amount = 400 });
-                s.economy.?.history.append(.{ .day = 1, .cash = 14_000, .debt = 0, .fee = def.fee, .peak = 25, .totals = totals });
-                s.economy.?.day = 2;
-            },
-            .breakout => {
-                try t.expectEqual(8, exercise.progress(s).gaps);
-                for (s.ops.fences.gaps.items) |id| try t.expect(try @import("../staff/operation_fence.zig").mend(s, id));
-            },
-            .transit => {
-                for (0..39) |i| s.scenario.rider(.{ .kind = .guest, .index = @intCast(i), .generation = 1 });
-                try game.restart();
-                s.scenario.rider(.{ .kind = .guest, .index = 0, .generation = 1 });
-                try t.expectEqual(39, s.scenario.riders);
-                s.scenario.rider(.{ .kind = .guest, .index = 0, .generation = 2 });
-            },
-            .storm_season, .five_star => {
-                const ticks = @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
-                for (def.storms) |storm| {
-                    const start = (storm.day - 1) * ticks + (ticks * storm.pct + 99) / 100;
-                    try t.expect(scene.forecast(s, start - HZ, 0).warning != null);
-                    try t.expectApproxEqAbs(storm.intensity, scene.forecast(s, start + 9 * HZ, 0).rain, 0.0001);
-                }
-                s.economy.?.day = 3;
-                s.visits.stats.recent_rating = @as(f64, @floatFromInt(def.stars)) / 5;
-                s.visits.stats.recent_count = def.reviews - 1;
-                try t.expect(!exercise.progress(s).met(s));
-                s.visits.stats.recent_count += 1;
-            },
-            .apex => {
-                _ = try @import("../dinosaurs/hatch.zig").spawn(&s.population.?, s.catalog.?.data(), .{ .species = "tyrannosaurus", .x = 84, .z = 32 });
-                try t.expectEqual(.weak, exercise.progress(s).security);
-                try s.submit(.{ .edit = &.{
-                    .{ .tool = .high_fence, .x = 78, .z = 18, .axis = .x, .length = 16 },
-                    .{ .tool = .high_fence, .x = 78, .z = 38, .axis = .x, .length = 16 },
-                    .{ .tool = .high_fence, .x = 78, .z = 18, .axis = .z, .length = 20 },
-                    .{ .tool = .high_fence, .x = 94, .z = 18, .axis = .z, .length = 20 },
-                } });
-                try t.expectEqual(.secure, exercise.progress(s).security);
-            },
-            else => unreachable,
-        }
-        for (0..@max(1, def.hold)) |_| {
-            try t.expectEqual(.running, s.scenario.status);
-            s.scenario.elapsed += HZ;
-            try exercise.evaluate(s);
-        }
-        try t.expectEqual(.won, s.scenario.status);
-        try t.expect(!s.scenario.locked());
-    }
-}
-
 // Set only the test camera from the visible skull. A real shot still
 // has to clear the terrain and intersect the pose using the game controls.
 pub fn head(s: *Simulation, i: usize) ![3]f64 {
@@ -351,77 +279,6 @@ test "scenario collar rescue lasts six seconds to settle and two minutes with th
     try t.expectEqual(126 * HZ, s.time.tick);
     try game.restart();
     try t.expect(scene.marker(s) == null and s.scenario.locked());
-}
-
-test "scenario failure is reported once and a finished exercise remains playable" {
-    var game = try Fixture.init(.breakout, false);
-    defer game.deinit();
-    const s = &game.s;
-    try s.submit(.{ .scenario = .begin });
-    s.ops.services.totals.lost = 3;
-    for (0..2 * HZ) |_| try s.step();
-    try t.expectEqual(.deaths, s.scenario.reason);
-    try t.expectEqual(HZ, s.scenario.elapsed);
-    try t.expectEqual(2 * HZ, s.time.tick);
-    var results: u32 = 0;
-    while (s.events.pop()) |e| if (e.kind == .scenario_lost) {
-        try t.expectEqual(HZ, e.value);
-        try t.expectEqualStrings("breakout", e.detail);
-        results += 1;
-    };
-    try t.expectEqual(1, results);
-}
-
-test "custom exercise keeps its roster, opening prices, sponsor and compound goal through reload" {
-    const settings = @import("scenarios/settings.zig");
-    const criteria = @import("scenarios/criteria.zig");
-    var a = std.heap.ArenaAllocator.init(t.allocator);
-    defer a.deinit();
-    const json = struct {
-        fn parse(alloc: std.mem.Allocator, bytes: []const u8) !std.json.Value {
-            return std.json.parseFromSliceLeaky(std.json.Value, alloc, bytes, .{});
-        }
-    }.parse;
-    const alloc = a.allocator();
-    var spec = scene.custom.Spec.init(.turnaround);
-    spec.extra.seed = 7;
-    spec.extra.guests = 22;
-    spec.extra.opening = try settings.Opening.parse(try json(alloc,
-        \\{"prices":{"food_stand":24},"genome":{"spinosaurus":0.75,"triceratops":0.8},"unlock":["engineering"]}
-    ));
-    spec.extra.win = try criteria.Conditions.parse(try json(alloc,
-        \\[["contained"],["fences_whole"],["money",8000],["bus_riders",1]]
-    ), false);
-    spec.extra.lose = try criteria.Conditions.parse(try json(alloc,
-        \\[["debt",1000],["species_loose","stegosaurus"]]
-    ), true);
-    spec.extra.hold = 2;
-    spec.extra.storms = try settings.Storms.parse(try json(alloc, "[[1,0.25,0.94,65]]"));
-    var book = try Catalog.defaults(t.allocator);
-    defer book.deinit();
-    const island = try scene.startVariant(t.allocator, &book, .turnaround, false, 1, spec);
-    var game = Fixture{ .bytes = island.bytes, .s = try Simulation.init(try Capture.parse(island.bytes), t.allocator) };
-    defer game.deinit();
-    const s = &game.s;
-    try t.expect(s.scenario.practice and s.visits.count() >= 22);
-    try t.expectEqual(7, s.input.seed);
-    const data = s.catalog.?.data();
-    const stand = try @import("../buildings/building_records.zig").typeIndex(data, "food_stand");
-    try t.expectEqual(24, s.economy.?.prices.price(data, @intCast(stand)));
-    try s.research.?.canHatch(data, try @import("../dinosaurs/hatch.zig").speciesIndex(data, "spinosaurus"));
-    try s.research.?.canHatch(data, try @import("../dinosaurs/hatch.zig").speciesIndex(data, "triceratops"));
-    try t.expectError(error.InsufficientGenome, s.research.?.canHatch(data, try @import("../dinosaurs/hatch.zig").speciesIndex(data, "tyrannosaurus")));
-    try s.submit(.{ .scenario = .begin });
-    try t.expect(scene.forecast(s, 1800 - HZ, 0).warning != null);
-    s.scenario.rider(.{ .kind = .guest, .index = 0, .generation = 1 });
-    for (0..HZ) |_| try s.step();
-    try t.expectEqual(.running, s.scenario.status);
-    try game.restart();
-    try t.expectEqual(1, s.scenario.riders);
-    for (0..HZ) |_| try s.step();
-    try t.expectEqual(.won, s.scenario.status);
-    try t.expectError(error.InvalidConditionList, criteria.Conditions.parse(try json(alloc, "[[\"deaths\",1]]"), false));
-    try t.expectError(error.InvalidStorm, settings.Storms.parse(try json(alloc, "[[1,1.5,0.9,10]]")));
 }
 
 test "developer missions use the selected herd, subject, supplies and cells" {
@@ -508,21 +365,6 @@ test "developer missions use the selected herd, subject, supplies and cells" {
         try s.step();
         try scene.validate(&s);
     }
-}
-
-test "developer blank exercise starts paused with room for a new entrance" {
-    defer park.world.shutdown();
-    var c = try Catalog.defaults(t.allocator);
-    defer c.deinit();
-    const def = scene.custom.Spec.init(.turnaround);
-    const island = try scene.startLayout(t.allocator, &c, .turnaround, true, 2, def, &.{});
-    defer t.allocator.free(island.bytes);
-    var s = try Simulation.init(try Capture.parse(island.bytes), t.allocator);
-    defer s.deinit();
-    try t.expectEqual(.editing, s.scenario.status);
-    try t.expectEqual(0, s.visits.count());
-    try t.expect(!s.buildings.open);
-    try t.expectEqual(0, s.buildings.rows.items.len);
 }
 
 test "rifle reload starts during the bolt cycle, survives a checkpoint and charges one round" {

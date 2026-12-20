@@ -23,7 +23,7 @@ For saves predating seed storage, use the shipping default of -1 represented as 
 - Older ticket multipliers and pre-research grants follow the [shipping rules](versions.md). Retired lots expand backward and sideways where clear. A blocked small lot keeps its type in this park's private catalog, which can expose it for future building. Existing road and bridge widths remain. Touching foundations share a grade.
 - Cash is reconciled as an opening grant or construction adjustment. Financial history starts over. Admission totals, recent scores, mascot, reputation and recognized feedback survive. Missing reviewer age, distance and spending use defaults. Live visitors, staff assignments, campaign timers, vehicle schedules and current player position restart.
 - Dinosaur numbers are repacked, with parent links remapped among survivors. Dead animals are omitted. Routine targets reset. Livestock are recreated as adults on nearby legal cells. The reserve restores ruins and radio part locations but restarts survival equipment and most outpost progress. Personal profile awards remain separate.
-- No exercise or mission transfer. Unsupported identifiers, broken fence records, inaccessible animal release sites or inconsistent state can cause refusal. Do not discard the source.
+- No mission transfer. Unsupported identifiers, broken fence records, inaccessible animal release sites or inconsistent state can cause refusal. Do not discard the source.
 
 ## Evidence and limits
 

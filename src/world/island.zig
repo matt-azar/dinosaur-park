@@ -219,7 +219,7 @@ const Ground = enum { stored, generated, leveled };
 
 fn layoutFor(mode: Mode) Ground {
     return switch (mode) {
-        .mission, .exercise => .stored,
+        .mission => .stored,
         else => .generated,
     };
 }
@@ -233,20 +233,14 @@ pub fn showcase(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, si
     return generate(alloc, catalog, seed, size, mode, 0, .stored);
 }
 
-/// The ground of the built-in parks (starter, showcase base, missions and
-/// exercises), saved once from the island shape they were made on. Each
+/// The ground of the built-in parks (starter, showcase base and missions),
+/// saved once from the island shape they were made on. Each
 /// file is a u32 plain length and a zlib stream of "GRD1", seed u64,
 /// size u32, the height corners as f32, the tree grid and the scenery.
 const stored_grounds = [_]struct { seed: u64, size: u32, bytes: []const u8 }{
-    .{ .seed = 3, .size = 128, .bytes = @import("content").file("islands/3-128.ground") },
-    .{ .seed = 5, .size = 128, .bytes = @import("content").file("islands/5-128.ground") },
     .{ .seed = 8, .size = 128, .bytes = @import("content").file("islands/8-128.ground") },
     .{ .seed = 12345, .size = 128, .bytes = @import("content").file("islands/12345-128.ground") },
-    .{ .seed = 7, .size = 192, .bytes = @import("content").file("islands/7-192.ground") },
-    .{ .seed = 9, .size = 192, .bytes = @import("content").file("islands/9-192.ground") },
-    .{ .seed = 21, .size = 192, .bytes = @import("content").file("islands/21-192.ground") },
     .{ .seed = 24, .size = 192, .bytes = @import("content").file("islands/24-192.ground") },
-    .{ .seed = 7, .size = 256, .bytes = @import("content").file("islands/7-256.ground") },
     .{ .seed = 12, .size = 256, .bytes = @import("content").file("islands/12-256.ground") },
 };
 
@@ -333,8 +327,8 @@ fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: 
     if (world.map.n != 0) return error.MapNotEmpty;
     var grid = try Grid.init(alloc, size, settings.cell, settings.water_level);
     defer grid.deinit();
-    // The built-in parks keep the ground they were made on. A mission or
-    // exercise given another seed or size levels its landing instead,
+    // The built-in parks keep the ground they were made on. A mission
+    // given another seed or size levels its landing instead,
     // as every layout scripted there does.
     const stored = ground == .stored and hasStoredGround(seed, size);
     const layout: terrain.Layout = if (ground == .generated) .generated else .leveled;
@@ -371,7 +365,7 @@ fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: 
 
     var research = std.Io.Writer.Allocating.init(alloc);
     defer research.deinit();
-    if (mode == .park or mode == .exercise) {
+    if (mode == .park) {
         var state = try @import("../game/research/research.zig").State.init(alloc, catalog.data(), seed, &.{});
         defer state.deinit();
         try state.write(&research.writer);

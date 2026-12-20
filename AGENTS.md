@@ -19,7 +19,7 @@ This is the shared rulebook for every agent. Before starting, read the [design p
 ## Conventions
 
 - Run the simulation at 15 fixed ticks per game second. Apply commands in deterministic order and keep simulation RNG streams seeded and separate from drawing. Use stable row ordering and deterministic merges across worker counts. Rendering reads snapshots and interpolates. Camera motion and UI timing stay independent of simulation speed.
-- Share one implementation per mechanic across park, reserve, survival, exercises and missions. Start with existing behavior and parameterize differences. Document any exception under [principle 7](docs/principles.md). Keep persistent state in the owning system and cover serialization, validation, restart and deterministic replay when relevant.
+- Share one implementation per mechanic across park, reserve, survival and missions. Start with existing behavior and parameterize differences. Document any exception under [principle 7](docs/principles.md). Keep persistent state in the owning system and cover serialization, validation, restart and deterministic replay when relevant.
 - Keep park rules in `src/game/`, terrain and edits in `src/world/`, and batch algorithms in [kernels](docs/kernels.md). Use `@import("park")` outside that module. Maintain editable data in `data/source.json` and rebuild its generated outputs. Follow `zig fmt` on changed Zig code.
 - Keep controls rebindable and derive prompts from the active bindings. Respect contextual actions and scroll-wheel behavior. Keep the in-world office computer separate from management windows.
 

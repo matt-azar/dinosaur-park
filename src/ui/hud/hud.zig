@@ -1243,7 +1243,6 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         try management(c, w, info);
     } else {
         try park_hud.status(c, info, world);
-        if (world) |w| if (info.finances == null and info.roster == null and info.visitors == null) try @import("../management/scenario.zig").objective(c, w);
         if (world) |w| if (w.scenario.status == .editing and ui.panel == .none and info.visitors == null and info.roster == null and info.finances == null) try @import("../management/mission_editor.zig").draw(c, w, orbit);
         try park_hud.dock(c, info, world);
         if (world) |w| {

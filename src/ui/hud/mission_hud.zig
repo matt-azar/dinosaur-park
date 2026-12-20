@@ -283,7 +283,6 @@ test "Clay mission compass, objective and timer fit beside the menu at compact a
     for ([_]f32{ 640, 800, 900, 1440 }) |width| {
         const c = Canvas{ .ui = &ui, .mesh = &mesh, .width = width, .height = 580 };
         for (scenario.list) |definition| {
-            if (!definition.id.mission()) continue;
             s.scenario.id = definition.id;
             try t.expect(c.bodyWidth(definition.title, 14) <= clockWidth(c, &s.scenario) - 85);
         }

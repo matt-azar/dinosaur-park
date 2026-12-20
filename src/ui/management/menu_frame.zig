@@ -15,7 +15,7 @@ const font = @import("../font.zig");
 const Rect = clay.Rect;
 pub const height = 450;
 
-pub const Tab = enum { game, load, exercises, missions, graphics, settings, sound, controls, sandbox, achievements, credits, developer };
+pub const Tab = enum { game, load, missions, graphics, settings, sound, controls, sandbox, achievements, credits, developer };
 pub const Choice = enum { autosave, quality, view_range, model_detail, shadow, clutter, surface, water, effects, glow, night, msaa, render_scale, scale, dist_unit, height_unit, stats, labels, minimap, mute, music, manager_voice, guest_remarks, licenses };
 pub const Action = union(enum) { open: Choice, cancel, confirm_quit };
 
@@ -58,7 +58,7 @@ pub const Body = struct {
     }
 };
 
-const title_tabs = [_]Tab{ .load, .exercises, .missions, .graphics, .settings, .sound, .controls, .achievements, .credits, .developer };
+const title_tabs = [_]Tab{ .load, .missions, .graphics, .settings, .sound, .controls, .achievements, .credits, .developer };
 const game_tabs = [_]Tab{ .game, .graphics, .settings, .sound, .controls, .sandbox, .achievements };
 const reserve_tabs = [_]Tab{ .game, .graphics, .settings, .sound, .controls, .achievements };
 
@@ -66,7 +66,6 @@ fn tabTitle(t: Tab) Text {
     return switch (t) {
         .game => "Game",
         .load => "Load",
-        .exercises => "Exercises",
         .missions => "Missions",
         .graphics => "Graphics",
         .settings => "Interface",
@@ -83,7 +82,7 @@ fn tabAction(t: Tab) hud.Action {
     return switch (t) {
         .load => .{ .file = .open },
         .credits => .{ .title = .credits },
-        inline .exercises, .missions, .achievements, .developer => |tag| .{ .challenge = .{ .browse = @field(@import("scenario.zig").Page, @tagName(tag)) } },
+        inline .missions, .achievements, .developer => |tag| .{ .challenge = .{ .browse = @field(@import("scenario.zig").Page, @tagName(tag)) } },
         inline else => |tag| .{ .page = @field(hud.Page, @tagName(tag)) },
     };
 }

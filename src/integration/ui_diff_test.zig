@@ -68,7 +68,6 @@ pub const views = [_]Text{
     "title",
     "title.new",
     "title.load",
-    "title.exercises",
     "title.missions",
     "title.settings",
     "title.credits",
@@ -246,10 +245,6 @@ pub fn enter(scene: *Scene, name: Text) !bool {
             if (eq(u8, sub, "load")) {
                 try act(scene, .{ .file = .open });
                 return ui.browser.mode == .open;
-            }
-            if (eq(u8, sub, "exercises")) {
-                try act(scene, .{ .challenge = .{ .browse = .exercises } });
-                return scene.lobby.page == .challenge;
             }
             if (eq(u8, sub, "missions")) {
                 try act(scene, .{ .challenge = .{ .browse = .missions } });
@@ -621,11 +616,6 @@ test "title menu tab switching clears sibling title modals" {
         try t.expectEqual(.open, scene.ui.browser.mode);
         try t.expectEqual(@as(?hud.Page, null), scene.ui.menu);
         try t.expectEqual(.home, scene.lobby.page);
-
-        _ = try scene.activate(.{ .challenge = .{ .browse = .exercises } });
-        try t.expectEqual(.closed, scene.ui.browser.mode);
-        try t.expectEqual(@as(?hud.Page, null), scene.ui.menu);
-        try t.expectEqual(.challenge, scene.lobby.page);
 
         _ = try scene.activate(.{ .challenge = .{ .browse = .missions } });
         try t.expectEqual(.closed, scene.ui.browser.mode);

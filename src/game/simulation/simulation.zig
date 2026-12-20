@@ -158,12 +158,11 @@ pub const Simulation = struct {
         };
         errdefer instance.commands.deinit(alloc);
         instance.progress = progress;
-        // Scenario grants and mission equipment limits must be known
-        // before validating the research records and inventory.
+        // Mission equipment limits must be known before validating the
+        // inventory.
         instance.scenario = try @import("../missions/scenario.zig").State.restore(input.scenario);
         if (input.research.len != 0) {
-            const opening = if (progress.mode == .exercise) instance.scenario.opening() else null;
-            instance.research = try @import("../research/research.zig").State.initWithGrants(alloc, instance.catalog.?.data(), input.seed, input.research, opening);
+            instance.research = try @import("../research/research.zig").State.init(alloc, instance.catalog.?.data(), input.seed, input.research);
         }
         errdefer if (instance.research) |*state| state.deinit();
         if (input.operations.len != 0) {
@@ -184,9 +183,6 @@ pub const Simulation = struct {
         try @import("../wildlife/wildlife.zig").validate(&instance);
         try @import("../missions/scenario.zig").validate(&instance);
         try @import("../player/played_animal.zig").validate(&instance);
-        if (instance.research) |*state| {
-            if (state.r.sponsored != null and instance.scenario.id != .apex) return error.InvalidSponsoredStudy;
-        }
         instance.events.log = try @import("park_log.zig").Log.restore(input.park_log, input.tick);
         try instance.gates.restore(alloc, input.gates);
         return instance;

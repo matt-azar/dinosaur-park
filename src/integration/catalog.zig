@@ -13,7 +13,7 @@ pub const Settings = @import("settings.zig").Settings;
 pub const Species = @import("content").species.Species;
 pub const Building = @import("content").building.Building;
 pub const Service = @import("content").building.Service;
-pub const Mode = enum(u8) { park = 1, exercise = 2, reserve = 4, mission = 8 };
+pub const Mode = enum(u8) { park = 1, reserve = 4, mission = 8 };
 pub const Table = enum { species, building, site, paleo, tech, objective, rule };
 
 pub const Data = struct {

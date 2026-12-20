@@ -408,7 +408,6 @@ pub const Scene = struct {
             },
             .next, .previous => ui.challenge.shift(a == .next),
             .design => |act| try ui.challenge.design(self.profile, self.io, act),
-            .conditions => |page| ui.challenge.conditions = page,
             .launch => |req| self.lobby.pending = .{ .challenge = req },
             .begin => {
                 try self.world.submit(.{ .scenario = .begin });
@@ -418,18 +417,9 @@ pub const Scene = struct {
                 self.just_loaded = true;
                 self.overlay = true;
             },
-            .summary => {
-                ui.challenge.detail = true;
-                self.overlay = true;
-            },
-            .keep_playing => {
-                ui.challenge.detail = false;
-                ui.challenge.dismissed = self.world.scenario.status == .won or self.world.scenario.status == .lost;
-                self.just_loaded = true;
-            },
             .choose, .retry => {
                 const st = &self.world.scenario;
-                if (a == .retry) self.lobby.pending = .{ .challenge = .{ .id = st.id, .custom = st.practice, .variant = st.variant } } else self.return_page = if (st.practice) .developer else if (st.mission()) .missions else .exercises;
+                if (a == .retry) self.lobby.pending = .{ .challenge = .{ .id = st.id, .custom = st.practice, .variant = st.variant } } else self.return_page = if (st.practice) .developer else .missions;
                 self.returning = true;
                 return false;
             },
@@ -2583,11 +2573,8 @@ pub const Scene = struct {
             }
         }
         if (ui.menu == null and ui.challenge.modal(self.world)) {
-            if (physical == sdl.SDLK_RETURN or physical == sdl.SDLK_KP_ENTER) return self.challengeAction(if (st.status == .ready) .begin else if (st.mission()) .retry else .keep_playing);
-            if (physical == sdl.SDLK_ESCAPE) {
-                if (ui.challenge.detail) return self.challengeAction(.keep_playing);
-                return self.activate(.menu);
-            }
+            if (physical == sdl.SDLK_RETURN or physical == sdl.SDLK_KP_ENTER) return self.challengeAction(if (st.status == .ready) .begin else .retry);
+            if (physical == sdl.SDLK_ESCAPE) return self.activate(.menu);
             return true;
         }
         // A desk game's physical shortcuts take precedence over any remap
@@ -3924,42 +3911,38 @@ pub const Scene = struct {
         const l = &self.lobby;
         const original = if (l.latest) |save| save.id else 0;
         const saved = self.ui.awards;
-        for (@import("game/missions/scenario.zig").list, 0..) |def, i| {
+        for (@import("game/missions/scenario.zig").list, 0..) |def, index| {
             const id = def.id;
-            const is_mission = id.mission();
             try l.draw(self, 0);
-            try self.pressButton(.{ .challenge = .{ .browse = if (is_mission) .missions else .exercises } });
-            const index = if (is_mission) i - 6 else i;
+            try self.pressButton(.{ .challenge = .{ .browse = .missions } });
             try l.draw(self, 0);
-            if (index == 0) try self.screen(shot, if (is_mission) "missions" else "exercises");
+            if (index == 0) try self.screen(shot, "missions");
             try self.pressTitleItem(.{ .challenge = .{ .launch = .{ .id = id } } });
             try self.enter(init, opts);
             if (self.world.scenario.id != id or self.world.scenario.status != .ready) return error.WrongScenario;
             try self.draw(true);
-            if (index == 0) try self.screen(shot, if (is_mission) "brief-mission" else "brief-exercise");
+            if (index == 0) try self.screen(shot, "brief-mission");
             try self.pressButton(.{ .challenge = .begin });
             if (self.world.scenario.status != .running) return error.BeginFailed;
-            if (is_mission) {
-                files.save(self, .quick, null, "") catch |err| if (err != error.ScenarioSaveDisabled) return err;
-                if (played.active(self.world)) {
-                    try self.world.submit(.{ .scenario = .{ .input = .{ .forward = 1, .ticks = 6, .yaw = self.world.scenario.input.yaw } } });
-                    _ = try self.keyboard(sdl.SDLK_V);
-                    if (!self.world.scenario.first) return error.CouldNotUseAnimal;
+            files.save(self, .quick, null, "") catch |err| if (err != error.ScenarioSaveDisabled) return err;
+            if (played.active(self.world)) {
+                try self.world.submit(.{ .scenario = .{ .input = .{ .forward = 1, .ticks = 6, .yaw = self.world.scenario.input.yaw } } });
+                _ = try self.keyboard(sdl.SDLK_V);
+                if (!self.world.scenario.first) return error.CouldNotUseAnimal;
+                try self.draw(true);
+                _ = try self.keyboard(sdl.SDLK_V);
+            } else {
+                _ = try self.keyboard(sdl.SDLK_2);
+                if (self.ui.survival.held != .timber) return error.MissingMissionAxe;
+                _ = try self.keyboard(sdl.SDLK_1);
+                if (self.ui.survival.held != .rifle) return error.MissingMissionRifle;
+                if (id == .stray) {
+                    _ = try self.keyboard(sdl.SDLK_4);
+                    if (self.ui.survival.held != .darts or self.world.scenario.attempts != 4) return error.MissingMissionDarts;
+                    _ = try self.keyboard(sdl.SDLK_E);
                     try self.draw(true);
-                    _ = try self.keyboard(sdl.SDLK_V);
-                } else {
-                    _ = try self.keyboard(sdl.SDLK_2);
-                    if (self.ui.survival.held != .timber) return error.MissingMissionAxe;
-                    _ = try self.keyboard(sdl.SDLK_1);
-                    if (self.ui.survival.held != .rifle) return error.MissingMissionRifle;
-                    if (id == .stray) {
-                        _ = try self.keyboard(sdl.SDLK_4);
-                        if (self.ui.survival.held != .darts or self.world.scenario.attempts != 4) return error.MissingMissionDarts;
-                        _ = try self.keyboard(sdl.SDLK_E);
-                        try self.draw(true);
-                        try self.screen(shot, "kit");
-                        _ = try self.keyboard(sdl.SDLK_E);
-                    }
+                    try self.screen(shot, "kit");
+                    _ = try self.keyboard(sdl.SDLK_E);
                 }
             }
             for (0..8) |_| try self.world.step();
@@ -3975,12 +3958,12 @@ pub const Scene = struct {
                 try self.enter(init, opts);
                 if (self.world.scenario.id != id or self.world.scenario.status != .ready or self.world.time.tick != 0) return error.BadRetry;
             }
-            if (is_mission) try files.save(self, .exit, null, "");
+            try files.save(self, .exit, null, "");
             try self.leave();
             if ((if (l.latest) |save| save.id else 0) != original) return error.MissionWrotePark;
         }
         try l.draw(self, 0);
-        try self.pressButton(.{ .challenge = .{ .browse = .exercises } });
+        try self.pressButton(.{ .challenge = .{ .browse = .missions } });
         try l.draw(self, 0);
         try self.pressTitleItem(.{ .challenge = .{ .browse = .achievements } });
         try l.draw(self, 0);
@@ -4004,7 +3987,7 @@ pub const Scene = struct {
         const fresh = try @import("game/progression/achievements.zig").State.load(init.gpa, init.io, self.profile.?);
         if (!std.meta.eql(fresh, saved)) return error.AwardFromPractice;
         try l.draw(self, 0);
-        try self.pressButton(.{ .challenge = .{ .browse = .exercises } });
+        try self.pressButton(.{ .challenge = .{ .browse = .missions } });
         try l.draw(self, 0);
         try self.pressTitleItem(.{ .challenge = .{ .browse = .developer } });
         try l.draw(self, 0);
@@ -4013,7 +3996,7 @@ pub const Scene = struct {
         if (!self.world.scenario.practice or self.world.scenario.status != .ready) return error.DevLoadFailed;
         try self.leave();
         try l.draw(self, 0);
-        try self.pressButton(.{ .challenge = .{ .browse = .exercises } });
+        try self.pressButton(.{ .challenge = .{ .browse = .missions } });
         try l.draw(self, 0);
         try self.pressTitleItem(.{ .challenge = .{ .browse = .developer } });
         try l.draw(self, 0);
@@ -4045,7 +4028,7 @@ pub const Scene = struct {
         if (!practice.practice or practice.variant != 1 or practice.options().summit_least != 35 or !std.mem.eql(u8, practice.definition().title, "Summit practice")) return error.DevCopyFailed;
         try self.leave();
         try l.draw(self, 0);
-        try self.pressButton(.{ .challenge = .{ .browse = .exercises } });
+        try self.pressButton(.{ .challenge = .{ .browse = .missions } });
         try l.draw(self, 0);
         try self.pressTitleItem(.{ .challenge = .{ .browse = .developer } });
         try l.draw(self, 0);
@@ -4055,7 +4038,7 @@ pub const Scene = struct {
         try l.draw(self, 0);
         try self.pressButton(.{ .challenge = .{ .design = .confirm } });
         if (self.ui.challenge.library.find(.{ .id = .summit, .variant = 1 }) != null or self.ui.challenge.library.find(.{ .id = .summit }) == null) return error.DevDeleteFailed;
-        std.debug.print("PASS six exercises, five missions, playable animal views, retry, edited summit, practice copies and record boundaries\n", .{});
+        std.debug.print("PASS five missions, playable animal views, retry, edited summit, practice copies and record boundaries\n", .{});
     }
 
     fn titleTest(self: *Scene, init: std.process.Init, opts: Options) !void {

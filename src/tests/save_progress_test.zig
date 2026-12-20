@@ -123,10 +123,11 @@ test "save parity autosave off leaves a named or unnamed park untouched at the d
     }
 }
 
-test "save parity exercises keep manual and quick progress while active missions and editors preserve prior parks" {
+test "save parity active missions and editors preserve prior parks" {
     var catalog = try Catalog.defaults(t.allocator);
     defer catalog.deinit();
-    for ([_]scenario.Id{ .turnaround, .cull }) |id| {
+    {
+        const id = scenario.Id.cull;
         for ([_]bool{ false, true }) |edit| {
             var tmp = t.tmpDir(.{ .iterate = true });
             defer tmp.cleanup();
@@ -142,44 +143,16 @@ test "save parity exercises keep manual and quick progress while active missions
             defer session.deinit();
             const scene = try fixture.open(store, &session, null);
             defer fixture.close(scene);
-            const s = scene.world;
             scene.syncChallenge();
             if (!edit) try t.expect(try scene.activate(.{ .challenge = .begin }));
             scene.just_loaded = false;
-            if (id.mission() or edit) {
-                try t.expectError(error.ScenarioSaveDisabled, files.act(scene, .save));
-                try t.expect(try scene.keyboard(keys.SDLK_F5));
-                try t.expect(try scene.keyboard(keys.SDLK_F9));
-                try t.expectEqual(.closed, scene.ui.browser.mode);
-                try files.save(scene, .auto, null, "");
-                try files.save(scene, .exit, null, "");
-                try verifyKinds(store, &.{.manual});
-            } else {
-                scene.ui.settings.autosave = true;
-                const day = economy.dayTicks(s.catalog.?.data());
-                while (s.time.tick < day - 1) {
-                    try s.step();
-                    while (s.events.pop() != null) {}
-                }
-                try cross(scene);
-                try t.expectEqual(2, session.summary().details.?.day);
-                try files.act(scene, .save);
-                try t.expect(try scene.keyboard(keys.SDLK_F5));
-                const expected = try s.digest(t.allocator);
-                try s.step();
-                try reload(scene, expected);
-                try t.expectEqual(id, s.scenario.id);
-                try t.expectEqual(.running, s.scenario.status);
-                try files.save(scene, .exit, null, "");
-                const rows = try store.browse(.current, null);
-                defer t.allocator.free(rows);
-                try t.expectEqual(5, rows.len);
-                for (rows) |row| if (row.park != protected.park) {
-                    const bytes = try store.read(row);
-                    defer t.allocator.free(bytes);
-                    try t.expectEqual(session.world.time.tick, row.tick);
-                };
-            }
+            try t.expectError(error.ScenarioSaveDisabled, files.act(scene, .save));
+            try t.expect(try scene.keyboard(keys.SDLK_F5));
+            try t.expect(try scene.keyboard(keys.SDLK_F9));
+            try t.expectEqual(.closed, scene.ui.browser.mode);
+            try files.save(scene, .auto, null, "");
+            try files.save(scene, .exit, null, "");
+            try verifyKinds(store, &.{.manual});
             const bytes = try store.read(protected);
             defer t.allocator.free(bytes);
             try t.expectEqual(778, (try Capture.parse(bytes)).seed);
@@ -245,7 +218,7 @@ test "save parity park awards and mission record survive an earlier save, sandbo
         try t.expectEqual(20800, medals.earned(.hq));
         medals.survey(s, 20801);
         const won = scenario.State{ .id = .cull, .status = .won, .elapsed = 1210 };
-        medals.finish(&won, 20801);
+        medals.finish(&won);
         try medals.save(t.allocator, t.io, tmp.dir);
         try enter(scene, empty);
         try t.expectEqual(blank, try s.digest(t.allocator));

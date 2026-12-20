@@ -193,9 +193,11 @@ pub fn validate(
     for (objectives) |goal| {
         if (!validText(goal.text) or goal.reward > std.math.maxInt(i32)) return error.InvalidObjective;
     }
-    // PARK, EXERCISE, RESERVE, MISSION are bits 0..3.
+    // PARK, RESERVE and MISSION are bits 0, 2 and 3. Bit 1 was the
+    // exercises mode, removed on 2026-12-20. Catalogs embedded in older
+    // saves still carry it, so it is accepted and never read.
     for (rules) |rule| {
-        if (rule.modes == 0 or rule.modes > 15) return error.InvalidRuleModes;
+        if (rule.modes == 0 or rule.modes & ~@as(u8, 15) != 0) return error.InvalidRuleModes;
     }
 }
 
@@ -215,7 +217,7 @@ const Example = struct {
         .{ .id = "tours", .name = "Tours", .desc = "Access", .cost = 3, .days = 2, .needs = &.{"roads"}, .unlocks = &.{"station"} },
     },
     goal: Objective = .{ .id = "open", .text = "Open", .reward = 0 },
-    rule: Rule = .{ .id = "money", .modes = 3 },
+    rule: Rule = .{ .id = "money", .modes = 1 },
 
     fn check(self: *const Example) !void {
         return validate(&self.sites, &self.paleo, &self.tech, &.{self.goal}, &.{self.rule}, &.{ "first", "next", "last" }, &.{"station"});

@@ -32,7 +32,7 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(buildings["ranger_station"]["garage"]["bays"][0], [-2.985, 0.25])
         rules = {row["id"]: row["modes"] for row in game["rules"]}
         self.assertEqual(rules["survival"], 4 | 8)
-        self.assertEqual(rules["saving"], 1 | 2 | 4)
+        self.assertEqual(rules["saving"], 1 | 4)
 
     def test_prices_and_compiled_constants_are_independent(self):
         data = json.loads(SOURCE)

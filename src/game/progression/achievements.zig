@@ -9,7 +9,7 @@ const eq = std.mem.eql;
 const path = "achievements.json";
 const mirror = path ++ ".bak";
 const HZ = @import("../../integration/clock.zig").HZ;
-pub const Id = enum { hq, exhibit, open, edmontosaurus, deinonychus, thescelosaurus, deinosuchus, stegosaurus, allosaurus, ankylosaurus, triceratops, quetzalcoatlus, brachiosaurus, spinosaurus, tyrannosaurus, all_species, guests100, guests300, guests600, profit10, profit50, profit200, rating4, rating45, day30, day100, goals, exercise, pilot, moby };
+pub const Id = enum { hq, exhibit, open, edmontosaurus, deinonychus, thescelosaurus, deinosuchus, stegosaurus, allosaurus, ankylosaurus, triceratops, quetzalcoatlus, brachiosaurus, spinosaurus, tyrannosaurus, all_species, guests100, guests300, guests600, profit10, profit50, profit200, rating4, rating45, day30, day100, goals, pilot, moby };
 pub const Medal = struct { id: Id, title: Text, text: Text, hatch: bool = false };
 pub const catalog = [_]Medal{
     .{ .id = .hq, .title = "Breaking Ground", .text = "Build the Park Headquarters." },
@@ -39,7 +39,6 @@ pub const catalog = [_]Medal{
     .{ .id = .day30, .title = "A Month on the Island", .text = "Keep a park running to day 30." },
     .{ .id = .day100, .title = "Here to Stay", .text = "Keep a park running to day 100." },
     .{ .id = .goals, .title = "Everything on the List", .text = "Complete every objective in the Goals window." },
-    .{ .id = .exercise, .title = "Passed with Honors", .text = "Win an exercise." },
     .{ .id = .pilot, .title = "Taking the Controls", .text = "Fly the helicopter yourself." },
     .{ .id = .moby, .title = "The White Whale", .text = "Bring Moby down with the helicopter's gun." },
 };
@@ -79,22 +78,20 @@ pub const State = struct {
         return n;
     }
     pub fn record(self: *const State, key: scenario.Id) u64 {
-        return if (!key.mission()) 0 else self.best[@backingInt(key) - 1];
+        return if (key == .none) 0 else self.best[@backingInt(key) - 1];
     }
     fn mark(self: *State, id: Id, day: u32) void {
         const slot = &self.days[@backingInt(id)];
         if (slot.* == 0) slot.* = day;
     }
-    pub fn finish(self: *State, st: *const scenario.State, day: u32) void {
+    pub fn finish(self: *State, st: *const scenario.State) void {
         if (st.status != .won or st.practice or st.id == .none) return;
-        if (st.mission()) {
-            const slot = &self.best[@backingInt(st.id) - 1];
-            if (st.elapsed != 0 and (slot.* == 0 or st.elapsed < slot.*)) slot.* = st.elapsed;
-        } else self.mark(.exercise, day);
+        const slot = &self.best[@backingInt(st.id) - 1];
+        if (st.elapsed != 0 and (slot.* == 0 or st.elapsed < slot.*)) slot.* = st.elapsed;
     }
     pub fn survey(self: *State, s: *const Sim, day: u32) void {
         if (s.catalog == null or s.economy == null) return;
-        if (s.scenario.id != .none) return self.finish(&s.scenario, day);
+        if (s.scenario.id != .none) return self.finish(&s.scenario);
         if (s.progress.mode != .park) return;
         const data = s.catalog.?.data();
         const book = &s.economy.?;
@@ -195,13 +192,16 @@ pub const State = struct {
         defer doc.deinit();
         var book: State = .{};
         for (doc.value.awards) |r| {
+            // The exercises and their award were removed on 2026-12-20.
+            // A profile that earned it keeps its other awards.
+            if (std.mem.eql(u8, r.key, "exercise")) continue;
             const id = std.meta.stringToEnum(Id, r.key) orelse return error.UnknownAward;
             if (book.earned(id) != 0 or r.value == 0 or r.value > 2932896) return error.InvalidAward;
             book.mark(id, @intCast(r.value));
         }
         for (doc.value.times) |r| {
             const id = std.meta.stringToEnum(scenario.Id, r.key) orelse return error.UnknownMission;
-            if (!id.mission() or book.record(id) != 0 or r.value == 0 or r.value > HZ * 86400 * 365) return error.InvalidBestTime;
+            if (id == .none or book.record(id) != 0 or r.value == 0 or r.value > HZ * 86400 * 365) return error.InvalidBestTime;
             book.best[@backingInt(id) - 1] = r.value;
         }
         return book;
@@ -239,31 +239,39 @@ pub const State = struct {
     }
 };
 
-test "one exercise award and fastest official mission survive a new player session" {
+test "the fastest official mission time survives a new player session" {
     const t = std.testing;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     var state = try State.load(t.allocator, t.io, tmp.dir);
-    var st = scenario.State{ .id = .transit, .status = .won, .elapsed = 877, .practice = true };
-    state.finish(&st, 20900);
-    try t.expectEqual(0, state.count());
+    var st = scenario.State{ .id = .summit, .status = .won, .elapsed = 877, .practice = true };
+    state.finish(&st);
+    try t.expectEqual(0, state.record(.summit));
     st.practice = false;
-    state.finish(&st, 20901);
-    state.finish(&st, 20902);
-    st.id = .summit;
-    state.finish(&st, 20903);
+    state.finish(&st);
     st.elapsed = 980;
-    state.finish(&st, 20904);
+    state.finish(&st);
     st.elapsed = 562;
-    state.finish(&st, 20905);
+    state.finish(&st);
     st.practice = true;
     st.elapsed = 192;
-    state.finish(&st, 20905);
+    state.finish(&st);
     try state.save(t.allocator, t.io, tmp.dir);
     const again = try State.load(t.allocator, t.io, tmp.dir);
-    try t.expectEqual(1, again.count());
-    try t.expectEqual(20901, again.earned(.exercise));
+    try t.expectEqual(0, again.count());
     try t.expectEqual(562, again.record(.summit));
+}
+
+test "a profile that earned the removed exercise award keeps its other awards" {
+    const t = std.testing;
+    var tmp = t.tmpDir(.{});
+    defer tmp.cleanup();
+    const old = "{\"awards\":[{\"key\":\"hq\",\"value\":20900},{\"key\":\"exercise\",\"value\":20901}],\"times\":[{\"key\":\"summit\",\"value\":562}]}";
+    try tmp.dir.writeFile(t.io, .{ .sub_path = path, .data = old });
+    const book = try State.load(t.allocator, t.io, tmp.dir);
+    try t.expectEqual(1, book.count());
+    try t.expectEqual(20900, book.earned(.hq));
+    try t.expectEqual(562, book.record(.summit));
 }
 
 test "two open profiles retain first awards and fastest times after an interrupted write" {
@@ -275,8 +283,8 @@ test "two open profiles retain first awards and fastest times after an interrupt
     first.mark(.open, 20100);
     second.mark(.open, 20103);
     second.mark(.hq, 20101);
-    first.finish(&.{ .id = .summit, .status = .won, .elapsed = 310 }, 20101);
-    second.finish(&.{ .id = .summit, .status = .won, .elapsed = 500 }, 20103);
+    first.finish(&.{ .id = .summit, .status = .won, .elapsed = 310 });
+    second.finish(&.{ .id = .summit, .status = .won, .elapsed = 500 });
     try first.save(t.allocator, t.io, tmp.dir);
     try second.save(t.allocator, t.io, tmp.dir);
     try t.expectEqual(20100, second.earned(.open));
@@ -316,7 +324,7 @@ test "the secret covers both endings but excludes a wounded visitor, sandbox and
     profile = .{};
     s.story.moby = .{ .mode = .final, .health = 0, .day = 3 };
     s.story.flags.beaten = true;
-    s.scenario = .{ .id = .apex, .status = .running };
+    s.scenario = .{ .id = .summit, .status = .running };
     profile.survey(&s, 20903);
     try t.expectEqual(0, profile.count());
     s.scenario = .{};
@@ -479,9 +487,6 @@ test "research-story each hatched species and operating milestone earns a distin
     profile.survey(&s, 21021);
     try t.expectEqual(21021, profile.earned(.goals));
     try t.expectEqual(21021, profile.earned(.pilot));
-    s.scenario = .{ .id = .apex, .status = .won };
-    profile.survey(&s, 21022);
-    try t.expectEqual(21022, profile.earned(.exercise));
     try t.expectEqual(catalog.len - 1, profile.count());
     try t.expectEqual(0, profile.earned(.moby));
 }

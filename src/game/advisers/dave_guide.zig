@@ -59,7 +59,7 @@ const scenarios = @import("../missions/scenarios/list.zig");
 /// needs of a pig in a park should not turn into the mission guide.
 pub fn missionId(q: Text, a: *const Analysis) scenarios.Id {
     for (&scenarios.all) |*def| {
-        if (def.id.mission() and std.ascii.findIgnoreCase(q, def.title) != null) return def.id;
+        if (std.ascii.findIgnoreCase(q, def.title) != null) return def.id;
     }
     if (a.any("summit mountaintop") or (a.has("flag") and a.any("mountain mission"))) return .summit;
     if (a.any("jessica") or (a.has("stray") and a.any("find mission dart collar"))) return .stray;
@@ -105,7 +105,6 @@ fn missions(s: *const Sim, q: advice.Ask, a: *const Analysis, e: *Exchange) void
     e.add("Under Missions on the title screen, choose ", .{});
     var first = true;
     for (&scenarios.all) |*def| {
-        if (!def.id.mission()) continue;
         if (!first) e.add(", ", .{});
         e.add("{s}", .{def.title});
         first = false;

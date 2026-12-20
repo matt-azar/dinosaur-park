@@ -259,7 +259,7 @@ pub const Table = struct {
                 e.site.rotation >= 4 or e.started > now or e.ready > std.math.maxInt(i64)) return error.InvalidBuilding;
             const b = e.definition(data);
             const w, const d = e.size(data);
-            const scenario = mode == .exercise or mode == .mission;
+            const scenario = mode == .mission;
             const camp = (mode == .reserve or mode == .survival or mode == .mission) and (b.kind == .hut or b.kind == .lookout);
             // Only the island generator installs the station. No player
             // construction or relocation path may create one of these rows.

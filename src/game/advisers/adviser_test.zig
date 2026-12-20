@@ -215,7 +215,6 @@ test "research-story Dave gives the goal for each mission and distinguishes rese
     var p = try Park.init();
     defer p.deinit();
     for (&@import("../missions/scenarios/list.zig").all) |*def| {
-        if (!def.id.mission()) continue;
         var q: [96]u8 = undefined;
         const e = try p.ask(try std.fmt.bufPrint(&q, "How do I play {s}?", .{def.title}));
         try contains(e.answer.text(), def.goal);
@@ -412,8 +411,6 @@ test "research-story Dave shows three outstanding objectives and reports the act
     s.forecast = weather.at(12345, 2040 * HZ, 0, 480 * HZ);
     try contains((try p.ask(storm)).answer.text(), "soaked");
     try contains((try p.ask(storm)).answer.text(), "55%");
-    s.scenario = .{ .id = .transit, .status = .running };
-    try contains((try p.ask("What are my objectives?")).answer.text(), "40");
 }
 
 test "research-story Paula reports departures, working labs, DNA and moving egg counts" {

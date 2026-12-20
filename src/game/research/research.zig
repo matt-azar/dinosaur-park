@@ -55,48 +55,13 @@ fn prerequisites(rows: anytype, done: []const bool, i: usize) !void {
     for (rows[i].needs) |id| if (!done[try index(rows, id)]) return error.ResearchPrerequisite;
 }
 
-// Only the studies supplied by a custom exercise can omit their
-// prerequisites. The save already carries the design and its own catalog.
-const Opening = @import("../missions/scenarios/settings.zig").Opening;
-const Grants = struct {
-    unlock_all: bool = false,
-    genome: [256]?f64 = @splat(null),
-
-    fn read(a: Allocator, data: *const Data, opening: ?*const Opening) !Grants {
-        const src = opening orelse return .{};
-        var arena = std.heap.ArenaAllocator.init(a);
-        defer arena.deinit();
-        const fields = (try src.read(arena.allocator())).object;
-        var grants = Grants{};
-        if (fields.get("unlock")) |tech| {
-            for (tech.array.items) |id| if (std.mem.eql(u8, id.string, "all")) {
-                grants.unlock_all = true;
-            };
-        }
-        if (fields.get("genome")) |values| {
-            var it = values.object.iterator();
-            while (it.next()) |row| {
-                const i = try index(data.species, row.key_ptr.*);
-                grants.genome[i] = try @import("../missions/scenarios/criteria.zig").number(row.value_ptr.*);
-            }
-        }
-        return grants;
-    }
-
-    fn supplies(g: *const Grants, data: *const Data, i: usize) !bool {
-        if (g.unlock_all) return true;
-        const id = data.paleo[i].species orelse return false;
-        return (g.genome[try index(data.species, id)] orelse 0) >= data.settings.hatch_genome;
-    }
-};
-
 const Record = struct {
     stream: u64,
     completed: u64 = 0,
     species: []Species,
     studied: []bool,
-    // Apex Exhibit supplies this one completed embryo study with its genome.
-    // The supplied study does not unlock its prerequisites or other species.
+    // Only the removed exercises (2026-12-20) set this. Park saves still
+    // carry it as null, so it stays in the record and must stay null.
     sponsored: ?u16 = null,
     unlocked: []bool,
     digs: []?Job,
@@ -120,7 +85,7 @@ const Record = struct {
     }
 
     fn studyNeeds(r: *const Record, data: *const Data, i: usize) !void {
-        if (r.sponsored == null or r.sponsored.? != i) try prerequisites(data.paleo, r.studied, i);
+        try prerequisites(data.paleo, r.studied, i);
         if (data.paleo[i].species) |id| {
             if (r.species[try index(data.species, id)].genome < data.settings.hatch_genome)
                 return error.InsufficientGenome;
@@ -144,16 +109,14 @@ const Record = struct {
             return error.InvalidResearchJob;
     }
 
-    fn validate(r: *const Record, data: *const Data, grants: *const Grants) !void {
+    fn validate(r: *const Record, data: *const Data) !void {
         if (r.species.len != data.species.len or r.studied.len != data.paleo.len or
             r.unlocked.len != data.tech.len or r.digs.len != maxTeams(data) or
-            !(r.lab_progress >= 0 and r.lab_progress < 1) or r.species[0].genome < (grants.genome[0] orelse 1))
+            !(r.lab_progress >= 0 and r.lab_progress < 1) or r.species[0].genome < 1)
             return error.InvalidResearch;
-        for (r.species, 0..) |sp, i| if (!(sp.genome >= (grants.genome[i] orelse 0) and sp.genome <= 1)) return error.InvalidGenome;
-        if (r.sponsored) |i| {
-            if (i >= r.studied.len or !r.studied[i] or !std.mem.eql(u8, data.paleo[i].id, "embryo_tyrannosaurus") or !std.mem.eql(u8, data.paleo[i].species orelse "", "tyrannosaurus")) return error.InvalidSponsoredStudy;
-        }
-        for (r.studied, 0..) |done, i| if (done and !try grants.supplies(data, i)) try r.studyNeeds(data, i);
+        for (r.species) |sp| if (!(sp.genome >= 0 and sp.genome <= 1)) return error.InvalidGenome;
+        if (r.sponsored != null) return error.InvalidSponsoredStudy;
+        for (r.studied, 0..) |done, i| if (done) try r.studyNeeds(data, i);
         for (r.unlocked, 0..) |done, i| if (done) try prerequisites(data.tech, r.unlocked, i);
         const capacity = r.teams(data);
         for (r.digs, 0..) |maybe, i| {
@@ -198,18 +161,13 @@ pub const State = struct {
     r: Record,
 
     pub fn init(a: Allocator, data: *const Data, seed: u64, saved: []const u8) !State {
-        return initWithGrants(a, data, seed, saved, null);
-    }
-
-    pub fn initWithGrants(a: Allocator, data: *const Data, seed: u64, saved: []const u8, opening: ?*const Opening) !State {
         var arena = std.heap.ArenaAllocator.init(a);
         errdefer arena.deinit();
         const alloc = arena.allocator();
         if (saved.len != 0) {
             if (saved.len > 4 * 1024 * 1024) return error.InvalidResearch;
             const r = try std.json.parseFromSliceLeaky(Record, alloc, saved, .{ .allocate = .alloc_always });
-            const grants = try Grants.read(a, data, opening);
-            try r.validate(data, &grants);
+            try r.validate(data);
             return .{ .arena = arena, .r = r };
         }
         const r = Record{

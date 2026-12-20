@@ -42,7 +42,7 @@ pub fn draw(c: anytype, report: finance.Report, world: ?*Simulation) !void {
     const accounts = if (world) |w| &w.economy.? else null;
     const days: []const book.Day = if (accounts) |a| a.history.rows() else &.{};
     switch (page) {
-        .overview => try overview(c, x, y, report, if (world) |w| economy.projected(w) else .{}, days.len > 0, world == null or world.?.scenario.canBorrow()),
+        .overview => try overview(c, x, y, report, if (world) |w| economy.projected(w) else .{}, days.len > 0, world == null or world.?.scenario.id == .none),
         .ledger => try ledger(c, x, y, report.view.period, accounts, days),
         .history => try history(c, x, y, report.view.pair, days),
         else => unreachable,
@@ -91,10 +91,9 @@ fn overview(c: hud.Canvas, x: f32, y: f32, r: finance.Report, bill: Bill, has_pr
     try controls(c, x + 424, y, r, credit);
 }
 
-const fixed_budget = "Loans are unavailable in scored exercises.";
+const fixed_budget = "Loans are unavailable in missions.";
 
 fn rejection(reason: Text) Text {
-    if (std.mem.eql(u8, reason, "FixedExerciseBudget")) return fixed_budget;
     if (std.mem.eql(u8, reason, "NoDebt")) return "The loan is already paid off.";
     if (std.mem.eql(u8, reason, "CreditLimit")) return "The bank won’t lend above the limit.";
     if (std.mem.eql(u8, reason, "InsufficientFunds")) return "You need more cash to repay the loan.";
@@ -610,7 +609,7 @@ fn siteTable(c: Canvas, b: *dev.Sheet, sites: []const Site) !void {
 fn bankSection(c: Canvas, b: *dev.Sheet, s: *const Simulation, r: finance.Report) !void {
     var buf: [144]u8 = undefined;
     var money: [28]u8 = undefined;
-    const credit = s.scenario.canBorrow();
+    const credit = s.scenario.id == .none;
     if (b.take(26)) |y| _ = try kit.section(c, 24, y, b.w, "Loans", false, teal);
     if (b.take(34)) |y| {
         var slots: [3]clay.Rect = undefined;

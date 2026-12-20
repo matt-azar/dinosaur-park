@@ -295,11 +295,11 @@ In missions and survival, the short bar under the ammunition count shows progres
 
 **1** selects the rifle and **2** the axe. Hold the right button to aim, hold **Ctrl** to steady, click left to fire and press **R** to reload. **E** or **I** opens the pack. Craft a spear with two wood and one fiber. With the pack closed, **3** equips it. Throw with right-click and retrieve with **F**. For a building project, use **3–8** inside the pack and right-click to place it. At the cabin, right-click a supply stack or transfer everything that fits. See [survival](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-survival.md) and [the reserve](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-reserve.md).
 
-### Exercises, missions and records
+### Missions and records
 
-Choose an exercise or mission at the title and read its objectives before starting the clock. Human missions use the same equipment as survival. In **Bring Home the Stray**, **4** selects the four darts. Wait for the chamber to cycle and keep clear of Jessica while the dart takes effect. As the rex or pig, click or press **G** to attack, stop and hold **X** to eat, and drink with **F** or **T**. **V** changes view.
+Choose a mission at the title and read its objectives before starting the clock. Human missions use the same equipment as survival. In **Bring Home the Stray**, **4** selects the four darts. Wait for the chamber to cycle and keep clear of Jessica while the dart takes effect. As the rex or pig, click or press **G** to attack, stop and hold **X** to eat, and drink with **F** or **T**. **V** changes view.
 
-Exercises can be saved. Missions restart from the briefing and do not create park saves. Developer tools can edit the island and make a practice copy. The profile keeps achievements and the fastest times on official missions. [Exercise and mission guide](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-scenarios.md) · [Records](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-achievements.md).
+Missions restart from the briefing and do not create park saves. Developer tools can edit the island and make a practice copy. The profile keeps achievements and the fastest times on official missions. [Mission guide](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-scenarios.md) · [Records](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/handoffs/engine-achievements.md).
 
 ### Graphics
 

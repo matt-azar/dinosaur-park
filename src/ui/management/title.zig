@@ -229,11 +229,10 @@ pub const State = struct {
             try about(c, x + width - 14, box.y + 37, if (alt) "Shift-click for a smaller park." else showcase_line2);
             at += 1;
         }
-        try row(c, x, stack[at].y, width, "Exercises", .{ .challenge = .{ .browse = .exercises } });
-        try row(c, x, stack[at + 1].y, width, "Missions", .{ .challenge = .{ .browse = .missions } });
-        try row(c, x, stack[at + 2].y, width, "Settings", .{ .title = .settings });
-        try row(c, x, stack[at + 3].y, width, "Credits", .{ .title = .credits });
-        if (!web) try row(c, x, stack[at + 4].y, width, "Quit", .quit);
+        try row(c, x, stack[at].y, width, "Missions", .{ .challenge = .{ .browse = .missions } });
+        try row(c, x, stack[at + 1].y, width, "Settings", .{ .title = .settings });
+        try row(c, x, stack[at + 2].y, width, "Credits", .{ .title = .credits });
+        if (!web) try row(c, x, stack[at + 3].y, width, "Quit", .quit);
         // Drop-downs and tooltips can overlap later rows.
         if (expanded) try self.picker.draw(c, picker.x, picker.y, self.time);
     }
@@ -250,9 +249,9 @@ fn frontWidth(c: hud.Canvas, latest: bool, example: bool, example_label: Text, e
 
 // Match 0.3.1's vertically centered left column at x=110 (scaled for narrow windows).
 // Shrink gap and clamp top when both Continue and the expanded picker are open on short heights.
-fn frontLayout(w: f32, h: f32, latest: bool, example: bool, expanded: bool, web: bool) [10]clay.Rect {
-    const count = @as(usize, if (web) 6 else 7) + @as(usize, @intFromBool(latest)) + @as(usize, @intFromBool(example)) + @as(usize, @intFromBool(expanded));
-    var heights: [10]f32 = @splat(46);
+fn frontLayout(w: f32, h: f32, latest: bool, example: bool, expanded: bool, web: bool) [9]clay.Rect {
+    const count = @as(usize, if (web) 5 else 6) + @as(usize, @intFromBool(latest)) + @as(usize, @intFromBool(example)) + @as(usize, @intFromBool(expanded));
+    var heights: [9]f32 = @splat(46);
     if (expanded) heights[if (latest) 2 else 1] = islands.height;
     var occupied: f32 = 0;
     for (heights[0..count]) |height| occupied += height;
@@ -268,7 +267,7 @@ fn frontLayout(w: f32, h: f32, latest: bool, example: bool, expanded: bool, web:
     const avail_h = if (expanded and latest and header_h + natural_stack > h) h - btn_y - 6 else natural_stack;
     const gap: u16 = @intFromFloat(std.math.clamp(@floor((avail_h - occupied) / @as(f32, @floatFromInt(count - 1))), 0, default_gap));
     const parent: clay.Rect = .{ .x = @round(@min(110.0, w * 0.085)), .y = btn_y, .w = islands.width, .h = @max(avail_h, occupied) };
-    var boxes: [10]clay.Rect = undefined;
+    var boxes: [9]clay.Rect = undefined;
     clay.flow(parent, true, .start, .center, gap, heights[0..count], -1, boxes[0..count]);
     return boxes;
 }
@@ -278,9 +277,9 @@ test "title choices fit the smallest design with an expanded island picker" {
         const stack = frontLayout(1300, 900, true, true, true, web);
         try std.testing.expect(stack[0].y >= 232);
         try std.testing.expectEqual(islands.height, stack[2].h);
-        const last = stack[if (web) 8 else 9];
+        const last = stack[if (web) 7 else 8];
         try std.testing.expect(last.y + last.h <= 894);
-        for (1..9) |i| try std.testing.expect(stack[i].y > stack[i - 1].y + stack[i - 1].h);
+        for (1..8) |i| try std.testing.expect(stack[i].y > stack[i - 1].y + stack[i - 1].h);
     }
 }
 

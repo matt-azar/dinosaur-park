@@ -506,7 +506,7 @@ pub fn advance(s: *Simulation) !void {
     if (elapsed < 4 * HZ) return;
     // Closing a working park doesn't put its advisers back into setup.
     // A placed entrance remains established while its gates are closed.
-    if (elapsed < 45 * HZ and (s.progress.mode == .exercise or s.isReserve() or
+    if (elapsed < 45 * HZ and (s.isReserve() or
         park.world.get().map.gate[0] >= 0 or @import("../progression/progress.zig").hasEntrance(s))) return;
     review(s);
 }

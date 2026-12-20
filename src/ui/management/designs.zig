@@ -47,14 +47,13 @@ pub const Key = struct {
 };
 
 // Notes belong to the author's document only. They never enter a player's
-// pause screen, exercise save, or simulation state.
+// pause screen, save, or simulation state.
 pub const Draft = struct {
     spec: custom.Spec,
     notes: [400]u8 = @splat(0),
     // Set aside the last saved island without deleting it. Saving a
     // replacement map makes that the active island again.
     use_island: bool = true,
-    layout: [16384]u8 = @splat(0),
 
     pub fn init(id: levels.Id) Draft {
         return .{ .spec = custom.Spec.init(id) };
@@ -62,14 +61,12 @@ pub const Draft = struct {
 
     pub fn serialize(self: *const Draft, a: std.mem.Allocator, key: Key) !Text {
         try self.spec.validate(key.id);
-        try data.validate(a, self, key.id);
         const doc = Document{
             .base = key.id,
             .variant = key.variant,
             .title = self.spec.text(.title),
             .goal = self.spec.text(.goal),
             .brief = self.spec.text(.brief),
-            .lesson = self.spec.text(.lesson),
             .notes = custom.read(&self.notes),
             .rules = self.spec.rules,
             .use_island = self.use_island,
@@ -95,7 +92,6 @@ const Document = struct {
     title: Text,
     goal: Text,
     brief: Text,
-    lesson: Text = "",
     notes: Text = "",
     rules: custom.Rules,
     use_island: bool = true,
@@ -110,7 +106,7 @@ const Document = struct {
         // Zig's generic reader also accepts arrays as strings, and strings
         // as numbers. External design files follow the same strict types
         // as the form so those coercions never become scenario data.
-        const json = try std.json.parseFromSliceLeaky(std.json.Value, a, source, .{});
+        var json = try std.json.parseFromSliceLeaky(std.json.Value, a, source, .{});
         if (json != .object) return error.WrongDesign;
         for ([_]Text{ "base", "title", "goal", "brief", "lesson", "notes" }) |field| {
             if (json.object.get(field)) |v| if (v != .string) return error.ExpectedString;
@@ -122,16 +118,32 @@ const Document = struct {
         if (rules_node != .object) return error.ExpectedObject;
         var it = rules_node.object.iterator();
         while (it.next()) |row| if (row.value_ptr.* != .integer) return error.ExpectedInteger;
+        legacy(&json);
         const doc = try std.json.parseFromValueLeaky(Document, a, json, .{});
         if (doc.version != 1 or doc.base != key.id or doc.variant != key.variant) return error.WrongDesign;
         var draft = Draft{ .spec = .{ .rules = doc.rules }, .use_island = doc.use_island };
         inline for (std.enums.values(custom.Field)) |f| try custom.assign(draft.spec.bytes(f), @field(doc, @tagName(f)));
         try custom.assign(&draft.notes, doc.notes);
-        try doc.data.read(a, &draft, key.id);
+        try doc.data.read(&draft, key.id);
         try draft.spec.validate(key.id);
         return draft;
     }
 };
+
+// Mission designs written before the exercises were removed (2026-12-20)
+// carry an empty lesson and zero exercise rules. Drop exactly those so the
+// document still reads. Any other value is still an unknown field.
+fn legacy(json: *std.json.Value) void {
+    if (json.object.get("lesson")) |v| if (v.string.len == 0) {
+        _ = json.object.orderedRemove("lesson");
+    };
+    const rules = json.object.getPtr("rules") orelse return;
+    for ([_]Text{ "money", "fee", "days", "profit", "riders", "hold", "stars", "reviews", "debt", "deaths", "loose" }) |key| {
+        if (rules.object.get(key)) |v| if (v.integer == 0) {
+            _ = rules.object.orderedRemove(key);
+        };
+    }
+}
 
 fn atomic(folder: Dir, io: Io, key: Key, ext: Ext, bytes: Text, replace: bool) !void {
     var buf: Path = undefined;
@@ -151,23 +163,20 @@ pub fn store(dir: Dir, io: Io, w: *Sim) !void {
     const file = try key.exists(folder, io, .json);
     if (key.variant != 0 and !file) return error.WrongDesign;
     var draft = if (file) try Document.read(folder, io, key) else Draft.init(key.id);
-    const update = st.mission() or !draft.use_island;
     draft.use_island = true;
     // Mirror the map markers in the readable design. Clearing either cell
     // in Data later asks the mission to choose it on the same terrain.
-    if (st.mission()) {
-        const n: i32 = @intCast(st.definition().size);
-        var cfg = st.options();
-        cfg.start_cell = .{ @intCast(@rem(st.spawn, n)), @intCast(@divTrunc(st.spawn, n)) };
-        if (st.goal >= 0) cfg.goal_cell = .{ @intCast(@rem(st.goal, n)), @intCast(@divTrunc(st.goal, n)) };
-        draft.spec.extra.options = cfg;
-        try draft.spec.validate(key.id);
-        st.spec = draft.spec;
-    }
+    const n: i32 = @intCast(st.definition().size);
+    var cfg = st.options();
+    cfg.start_cell = .{ @intCast(@rem(st.spawn, n)), @intCast(@divTrunc(st.spawn, n)) };
+    if (st.goal >= 0) cfg.goal_cell = .{ @intCast(@rem(st.goal, n)), @intCast(@divTrunc(st.goal, n)) };
+    draft.spec.extra.options = cfg;
+    try draft.spec.validate(key.id);
+    st.spec = draft.spec;
     const bytes = try w.checkpoint(w.allocator);
     defer w.allocator.free(bytes);
     try atomic(folder, io, key, .island, bytes, true);
-    if (update) try draft.write(folder, io, key, true);
+    try draft.write(folder, io, key, true);
 }
 
 pub fn draftFor(dir: Dir, io: Io, key: Key) !Draft {
@@ -220,19 +229,18 @@ pub fn revert(dir: Dir, io: Io, key: Key) !void {
 }
 
 // The chooser keeps only the lines and values it can show. An author
-// can keep dozens of exercises here without copying their data buffers.
+// can keep dozens of missions here without copying their data buffers.
 const Summary = struct {
     title: @FieldType(custom.Spec, "title"),
     goal: @FieldType(custom.Spec, "goal"),
     brief: @FieldType(custom.Spec, "brief"),
-    lesson: @FieldType(custom.Spec, "lesson"),
     rules: custom.Rules,
     size: u32,
     options: ?@import("../../game/missions/scenarios/expedition.zig").Options,
     custom_herd: bool,
 
     fn of(id: levels.Id, source: *const custom.Spec) Summary {
-        return .{ .title = source.title, .goal = source.goal, .brief = source.brief, .lesson = source.lesson, .rules = source.rules, .size = source.definition(id).size, .options = source.extra.options, .custom_herd = source.extra.herd != null };
+        return .{ .title = source.title, .goal = source.goal, .brief = source.brief, .rules = source.rules, .size = source.definition(id).size, .options = source.extra.options, .custom_herd = source.extra.herd != null };
     }
     fn init(id: levels.Id) Summary {
         return of(id, &custom.Spec.init(id));
@@ -275,7 +283,7 @@ pub const Entry = struct {
 };
 
 // Read once on entry and after edits. A single invalid file cannot hide
-// neighboring exercises, disable the original cards or crash the title.
+// neighboring missions, disable the original cards or crash the title.
 pub const Index = struct {
     pub const base = levels.list.len;
     rows: [base + 48]Entry = undefined,
@@ -330,14 +338,11 @@ pub fn openVariant(a: std.mem.Allocator, dir: Dir, io: Io, id: levels.Id, edit: 
     const folder = try dir.openDir(io, "designs", .{});
     defer folder.close(io);
     const draft = try draftFor(dir, io, key);
-    var arena = std.heap.ArenaAllocator.init(a);
-    defer arena.deinit();
-    try data.validate(arena.allocator(), &draft, id);
     if (!draft.use_island or !try key.exists(folder, io, .island)) {
         if (!try key.exists(folder, io, .json)) return error.FileNotFound;
         var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(a);
         defer catalog.deinit();
-        const land = try levels.startLayout(a, &catalog, id, edit, variant, draft.spec, try data.steps(arena.allocator(), &draft, id));
+        const land = try levels.startVariant(a, &catalog, id, edit, variant, draft.spec);
         errdefer a.free(land.bytes);
         return .{ .source = land.bytes, .world = try Sim.init(try @import("../../saves/format.zig").Capture.parse(land.bytes), a) };
     }
@@ -354,15 +359,13 @@ pub fn openVariant(a: std.mem.Allocator, dir: Dir, io: Io, id: levels.Id, edit: 
     // Rules and text always come from the selected version's latest brief.
     if (s.scenario.definition().size != draft.spec.definition(id).size) return error.IslandSizeConflict;
     s.scenario.variant = variant;
-    if (id.mission()) {
-        try @import("../../game/missions/mission_editor.zig").revise(s, draft.spec);
-    } else s.scenario.spec = draft.spec;
+    try @import("../../game/missions/mission_editor.zig").revise(s, draft.spec);
     s.scenario.practice = true;
     if (!edit) try s.submit(.{ .scenario = .playtest });
     return session;
 }
 
-test "saved practice copies its island and rebalances the opening day after an edit" {
+test "saved practice copies its island and keeps its edited rules" {
     const t = std.testing;
     const park = @import("park");
     const io = t.io;
@@ -371,10 +374,10 @@ test "saved practice copies its island and rebalances the opening day after an e
     var index = Index{};
     index.refresh(tmp.dir, io);
     try t.expectEqual(levels.list.len, index.count);
-    const original = Key{ .id = .transit };
+    const original = Key{ .id = .summit };
     var draft = try draftFor(tmp.dir, io, original);
-    try custom.assign(&draft.spec.title, "Park shuttle");
-    try custom.assign(&draft.notes, "Check the stop at the north gate.");
+    try custom.assign(&draft.spec.title, "Summit at dusk");
+    try custom.assign(&draft.notes, "Check the ridge path.");
     try save(tmp.dir, io, original, &draft);
     try t.expect(available(tmp.dir, io, original.id));
     {
@@ -384,10 +387,9 @@ test "saved practice copies its island and rebalances the opening day after an e
         try t.expectEqual(.editing, editor.world.scenario.status);
         try store(tmp.dir, io, &editor.world);
     }
-    try custom.assign(&draft.spec.title, "Bus only");
-    draft.spec.rules.riders = 65;
-    draft.spec.rules.money = 12345;
-    draft.spec.rules.fee = 540;
+    draft = try draftFor(tmp.dir, io, original);
+    try custom.assign(&draft.spec.title, "Wide flag");
+    draft.spec.rules.radius = 12;
     const key = try copy(tmp.dir, io, original, &draft);
     try t.expectEqual(1, key.variant);
     try revert(tmp.dir, io, original);
@@ -398,26 +400,13 @@ test "saved practice copies its island and rebalances the opening day after an e
     const read = try draftFor(tmp.dir, io, key);
     try t.expectEqualStrings(custom.read(&draft.notes), custom.read(&read.notes));
     defer park.world.shutdown();
-    const bytes = load: {
-        var session = try openVariant(t.allocator, tmp.dir, io, key.id, false, key.variant);
-        defer session.deinit();
-        const s = &session.world;
-        try t.expectEqual(.ready, s.scenario.status);
-        try t.expect(s.scenario.practice);
-        try t.expectEqual(12345, s.economy.?.cash);
-        try t.expectEqual(540, s.economy.?.prices.fee);
-        try t.expectEqual(0, s.economy.?.lifetime.net());
-        try s.submit(.{ .scenario = .begin });
-        try s.step();
-        break :load try s.checkpoint(t.allocator);
-    };
-    defer t.allocator.free(bytes);
-    // Verify the same budget and conditions after a normal exercise load.
-    var again = try Sim.init(try @import("../../saves/format.zig").Capture.parse(bytes), t.allocator);
-    defer again.deinit();
-    try t.expectEqual(12345, again.catalog.?.data().settings.start_money);
-    try t.expectEqual(65, again.scenario.definition().riders);
-    try t.expectEqualStrings("Bus only", again.scenario.definition().title);
+    var session = try openVariant(t.allocator, tmp.dir, io, key.id, false, key.variant);
+    defer session.deinit();
+    const s = &session.world;
+    try t.expectEqual(.ready, s.scenario.status);
+    try t.expect(s.scenario.practice);
+    try t.expectEqual(12, s.scenario.rules().radius);
+    try t.expectEqualStrings("Wide flag", s.scenario.definition().title);
     try revert(tmp.dir, io, key);
     index.refresh(tmp.dir, io);
     try t.expectEqual(null, index.find(key));
@@ -455,7 +444,7 @@ test "a rules-only practice can expire and never changes official time trials" {
 
 test "developer sections round trip typed arrays, large seeds and bad external inputs" {
     const t = std.testing;
-    var original = Draft.init(.turnaround);
+    var original = Draft.init(.summit);
     var buffer: [data.raw_limit]u8 = undefined;
     for (levels.list) |d| {
         var draft = Draft.init(d.id);
@@ -465,97 +454,50 @@ test "developer sections round trip typed arrays, large seeds and bad external i
         }
         try draft.spec.validate(d.id);
     }
-    try data.accept(&original, .turnaround, .island,
-        \\{"seed":18446744073709551615,"guests":0,"cells":128}
+    try data.accept(&original, .summit, .island,
+        \\{"seed":18446744073709551615,"cells":192}
     );
     try t.expectEqual(std.math.maxInt(u64), original.spec.extra.seed.?);
-    try t.expectError(error.UnsupportedIslandSize, data.accept(&original, .turnaround, .island,
+    try t.expectError(error.UnsupportedIslandSize, data.accept(&original, .summit, .island,
         \\{"cells":214}
     ));
-    try t.expectError(error.InvalidSeed, data.accept(&original, .turnaround, .island,
+    try t.expectError(error.InvalidSeed, data.accept(&original, .summit, .island,
         \\{"seed":"42"}
     ));
-    try t.expectError(error.InvalidSeed, data.accept(&original, .turnaround, .island,
+    try t.expectError(error.InvalidSeed, data.accept(&original, .summit, .island,
         \\{"seed":18446744073709551616}
     ));
-    try t.expectError(error.ExpectedNumber, data.accept(&original, .turnaround, .storms,
-        \\[[1,0.3,1e999,30]]
+    try t.expectError(error.UnknownDesignField, data.accept(&original, .summit, .island,
+        \\{"guests":3}
     ));
-    try t.expectError(error.InvalidConditionList, data.accept(&original, .turnaround, .objectives,
-        \\{"win":[]}
-    ));
-    try t.expectError(error.ExpectedArray, data.accept(&original, .turnaround, .layout,
-        \\["entrance"]
-    ));
-    try t.expectError(error.LayoutOutsideIsland, data.accept(&original, .turnaround, .layout,
-        \\[["pond",0,0,3]]
-    ));
-    try t.expectError(error.ScenarioTextTooLong, data.accept(&original, .turnaround, .opening, &@as([data.raw_limit + 1]u8, @splat(32))));
+    try t.expectError(error.ScenarioTextTooLong, data.accept(&original, .summit, .mission, &@as([data.raw_limit + 1]u8, @splat(32))));
     try t.expectEqual(std.math.maxInt(u64), original.spec.extra.seed.?);
     const io = t.io;
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
-    const key = Key{ .id = .turnaround };
+    const key = Key{ .id = .summit };
     try save(tmp.dir, io, key, &original);
     const loaded = try draftFor(tmp.dir, io, key);
     try t.expectEqual(std.math.maxInt(u64), loaded.spec.extra.seed.?);
     const folder = try tmp.dir.openDir(io, "designs", .{});
     defer folder.close(io);
     try atomic(folder, io, key, .json,
-        \\{"base":"turnaround","variant":0,"rules":{"money":"20000"}}
+        \\{"base":"summit","variant":0,"rules":{"radius":"20"}}
     , true);
     try t.expectError(error.ExpectedInteger, draftFor(tmp.dir, io, key));
+    // A design saved before the exercises were removed still reads.
+    try atomic(folder, io, key, .json,
+        \\{"version":1,"base":"summit","variant":0,"title":"Old summit","goal":"Climb.","brief":"Go.","lesson":"","notes":"",
+        \\ "rules":{"money":0,"fee":0,"days":0,"profit":0,"riders":0,"hold":0,"stars":0,"reviews":0,"debt":0,"deaths":0,"loose":0,"deadline":0,"survive":0,"radius":6,"pickup":0}}
+    , true);
+    try t.expectEqual(6, (try draftFor(tmp.dir, io, key)).spec.rules.radius);
+    try atomic(folder, io, key, .json,
+        \\{"version":1,"base":"summit","variant":0,"title":"Old summit","goal":"Climb.","brief":"Go.",
+        \\ "rules":{"money":5,"deadline":0,"survive":0,"radius":6,"pickup":0}}
+    , true);
+    try t.expectError(error.UnknownField, draftFor(tmp.dir, io, key));
     try atomic(folder, io, key, .json, &@as([data.file_limit + 1]u8, @splat(32)), true);
     try t.expectError(error.StreamTooLong, draftFor(tmp.dir, io, key));
-}
-
-test "developer plans play a custom exercise with road, young residents, rules and a retained island" {
-    const t = std.testing;
-    const park = @import("park");
-    const io = t.io;
-    var tmp = t.tmpDir(.{});
-    defer tmp.cleanup();
-    var d = Draft.init(.turnaround);
-    try data.accept(&d, .turnaround, .island,
-        \\{"seed":3,"cells":128,"guests":3}
-    );
-    try data.accept(&d, .turnaround, .opening,
-        \\{"genome":{"triceratops":0.8},"prices":{"food_stand":42},"unlock":["guest_services"]}
-    );
-    try data.accept(&d, .turnaround, .layout,
-        \\[["kit","street"],["fence",-18,18,-2,38],["road",3,15,15,15],
-        \\ ["pond",-11,23,3.5],["dino","triceratops",-9,31,2,0.65,0.35]]
-    );
-    try data.accept(&d, .turnaround, .objectives,
-        \\{"win":[["money",7000],["fences_whole"]],"lose":[["deaths",1]],"hold":1}
-    );
-    try data.accept(&d, .turnaround, .storms,
-        \\[[1,0.34,0.5,45]]
-    );
-    const key = try copy(tmp.dir, io, .{ .id = .turnaround }, &d);
-    const read = try draftFor(tmp.dir, io, key);
-    try t.expectEqualStrings(custom.read(&d.layout), custom.read(&read.layout));
-    {
-        defer park.world.shutdown();
-        var editor = try openVariant(t.allocator, tmp.dir, io, key.id, true, key.variant);
-        defer editor.deinit();
-        const s = &editor.world;
-        try t.expect(s.visits.count() >= 3);
-        const first = s.population.?.herd.kernel.dinoRow(0);
-        try t.expectEqual(0.65, first.growth);
-        try t.expectEqual(0.35, first.hunger);
-        try t.expectEqual(1, s.buildings.rows.items.len);
-        try store(tmp.dir, io, s);
-    }
-    defer park.world.shutdown();
-    var game = try openVariant(t.allocator, tmp.dir, io, key.id, false, key.variant);
-    defer game.deinit();
-    const s = &game.world;
-    try t.expectEqual(1, s.scenario.definition().storms.len);
-    try t.expectEqual(2, s.scenario.criteria(false).count);
-    try s.submit(.{ .scenario = .begin });
-    for (0..@import("../../integration/clock.zig").HZ) |_| try s.step();
-    try t.expectEqual(.won, s.scenario.status);
 }
 
 test "developer mission copies apply new animals and a typed start to the saved terrain" {

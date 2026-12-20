@@ -2038,69 +2038,6 @@ title.load	button:"Back"	missing	ref=8.0,555.0 640.0x30.0 zig=-
 title.load	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8
 title.load	box#5	extra	ref=- zig=8.0,585.0 640.0x30.0
 title.load	button:file#4	extra	ref=- zig=8.0,585.0 640.0x30.0
-title.exercises	box:ColorRect	rect	ref=-712.0,-153.0 1600.0x900.0 zig=-712.0,-138.0 1600.0x900.0
-title.exercises	text:"DINOSAUR"	font	ref=-400 zig=SourceSans3-500
-title.exercises	plate:PanelContainer	rect	ref=0.0,0.0 656.0x593.0 zig=0.0,0.0 656.0x623.0
-title.exercises	window	rect	ref=712.0,153.0 656.0x593.0 zig=712.0,138.0 656.0x623.0
-title.exercises	button:file	extra	ref=- zig=16.0,47.0 50.0x30.0
-title.exercises	button:challenge	extra	ref=- zig=66.0,47.0 76.0x30.0
-title.exercises	button:challenge#2	extra	ref=- zig=142.0,47.0 73.0x30.0
-title.exercises	button:page	extra	ref=- zig=215.0,47.0 74.0x30.0
-title.exercises	button:page#2	extra	ref=- zig=289.0,47.0 75.0x30.0
-title.exercises	button:page#3	extra	ref=- zig=364.0,47.0 60.0x30.0
-title.exercises	button:page#4	extra	ref=- zig=424.0,47.0 73.0x30.0
-title.exercises	button:challenge#3	extra	ref=- zig=497.0,47.0 108.0x30.0
-title.exercises	box:TabContainer	rect	ref=8.0,47.0 640.0x500.0 zig=8.0,47.0 640.0x530.0
-title.exercises	box:TabBar	missing	ref=16.0,47.0 64.0x30.0 zig=-
-title.exercises	box:TabBar#2	missing	ref=16.0,47.0 83.0x30.0 zig=-
-title.exercises	text:"Credits"	pos	ref=25.0,67.0 zig=25.5,96.8
-title.exercises	text:"Developer"	pos	ref=25.0,67.0 zig=89.0,96.8
-title.exercises	box	extra	ref=- zig=16.0,77.0 64.0x30.0
-title.exercises	button:title	extra	ref=- zig=16.0,77.0 64.0x30.0
-title.exercises	box#2	extra	ref=- zig=80.0,77.0 83.0x30.0
-title.exercises	button:challenge#4	extra	ref=- zig=80.0,77.0 83.0x30.0
-title.exercises	text:"PARK"	font	ref=-400 zig=SourceSans3-500
-title.exercises	text:"Exercises are ready-made parks, each wit"	pos	ref=18.0,103.0 zig=18.0,133.0
-title.exercises	box#3	extra	ref=- zig=626.0,117.0 12.0x450.0
-title.exercises	box#4	extra	ref=- zig=626.0,117.0 12.0x162.0
-title.exercises	button:scroll	extra	ref=- zig=626.0,117.0 12.0x162.0
-title.exercises	plate:PanelContainer#2	rect	ref=18.0,117.0 608.0x200.0 zig=18.0,147.0 608.0x200.0
-title.exercises	text:"Red Ink"	pos	ref=26.0,143.0 zig=26.0,173.0
-title.exercises	text:"Finances, prices and running costs"	pos	ref=401.0,141.0 zig=401.5,171.0
-title.exercises	text:"Goal: Make a daily operating profit of $"	pos	ref=26.0,168.0 zig=26.0,198.0
-title.exercises	text:"The previous owners built big and priced"	pos	ref=26.0,194.0 zig=26.0,223.0
-title.exercises	text:"far more than guests think fair, the sta"	pos	ref=26.0,219.0 zig=26.0,248.0
-title.exercises	text:"than they bring in: two labs and two hat"	pos	ref=26.0,244.0 zig=26.0,273.0
-title.exercises	text:"for a herd of herbivores. The bank wants"	pos	ref=26.0,269.0 zig=26.0,298.0
-title.exercises	button:scroll#2	extra	ref=- zig=626.0,279.0 12.0x288.0
-title.exercises	box:Button	missing	ref=569.0,279.0 49.0x30.0 zig=-
-title.exercises	button:"Start"	missing	ref=569.0,279.0 49.0x30.0 zig=-
-title.exercises	text:"Small island, $# to start"	pos	ref=384.0,299.0 zig=382.1,328.8
-title.exercises	text:"Start"	pos	ref=578.0,299.0 zig=578.0,328.8
-title.exercises	box#5	extra	ref=- zig=569.0,309.0 49.0x30.0
-title.exercises	button:challenge#5	extra	ref=- zig=569.0,309.0 49.0x30.0
-title.exercises	plate:PanelContainer#3	rect	ref=18.0,325.0 608.0x200.0 zig=18.0,355.0 608.0x200.0
-title.exercises	text:"Fence Down"	pos	ref=26.0,351.0 zig=26.0,381.0
-title.exercises	text:"Rangers, fences and escapes"	pos	ref=438.0,349.0 zig=438.3,379.0
-title.exercises	text:"Goal: Get every dinosaur back behind a w"	pos	ref=26.0,376.0 zig=26.0,406.0
-title.exercises	text:"Goal: Get every dinosaur back behind a w"	text	ref=Goal: Get every dinosaur back behind a whole fence (and keep it so for 20 seconds) before zig=Goal: Get every dinosaur back behind a whole fence (and keep it so for 20 seconds) before day
-title.exercises	text:"day #."	missing	ref=day 2. zig=-
-title.exercises	text:"#."	extra	ref=- zig=2.
-title.exercises	text:"A truck has flattened the side of the pr"	pos	ref=26.0,427.0 zig=26.0,456.0
-title.exercises	text:"hungry Allosaurus behind them. One Range"	pos	ref=26.0,452.0 zig=26.0,481.0
-title.exercises	text:"animal back in, and keep the guests aliv"	pos	ref=26.0,477.0 zig=26.0,506.0
-title.exercises	box:Button#2	missing	ref=569.0,487.0 49.0x30.0 zig=-
-title.exercises	button:"Start"#2	missing	ref=569.0,487.0 49.0x30.0 zig=-
-title.exercises	text:"Small island, $# to start"#2	pos	ref=376.0,507.0 zig=374.6,536.8
-title.exercises	text:"Start"#2	pos	ref=578.0,507.0 zig=578.0,536.8
-title.exercises	box#6	extra	ref=- zig=569.0,517.0 49.0x30.0
-title.exercises	button:challenge#6	extra	ref=- zig=569.0,517.0 49.0x30.0
-title.exercises	plate:PanelContainer	missing	ref=730.0,686.0 608.0x175.0 zig=-
-title.exercises	box:Button#3	missing	ref=8.0,555.0 640.0x30.0 zig=-
-title.exercises	button:"Back"	missing	ref=8.0,555.0 640.0x30.0 zig=-
-title.exercises	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8
-title.exercises	box#7	extra	ref=- zig=8.0,585.0 640.0x30.0
-title.exercises	button:challenge#7	extra	ref=- zig=8.0,585.0 640.0x30.0
 title.missions	box:ColorRect	rect	ref=-712.0,-153.0 1600.0x900.0 zig=-712.0,-138.0 1600.0x900.0
 title.missions	text:"DINOSAUR"	font	ref=-400 zig=SourceSans3-500
 title.missions	plate:PanelContainer	rect	ref=0.0,0.0 656.0x593.0 zig=0.0,0.0 656.0x623.0
@@ -2267,20 +2204,17 @@ title.credits	box:TabBar	border_width	ref=0.0 zig=1.0
 title.credits	box:TabBar	fill	ref=#1e4a48 zig=#e9dcc0
 title.credits	box:TabBar#6	rect	ref=479.0,47.0 64.0x30.0 zig=497.0,47.0 108.0x30.0
 title.credits	text:"Developer"	pos	ref=25.0,67.0 zig=89.0,96.8
-title.credits	text:"Exercises"	pos	ref=25.0,67.0 zig=75.1,66.8
 title.credits	text:"Missions"	pos	ref=25.0,67.0 zig=151.4,66.8
 title.credits	text:"Graphics"	pos	ref=98.0,67.0 zig=224.1,66.8
 title.credits	text:"Interface"	pos	ref=172.0,67.0 zig=298.4,66.8
 title.credits	text:"Sound"	pos	ref=247.0,67.0 zig=373.4,66.8
 title.credits	text:"Controls"	pos	ref=307.0,67.0 zig=433.5,66.8
 title.credits	text:"Achievements"	pos	ref=380.0,67.0 zig=506.4,66.8
-title.credits	text:"Credits"	missing	ref=Credits zig=-
 title.credits	box#2	extra	ref=- zig=16.0,77.0 64.0x30.0
 title.credits	button:title	extra	ref=- zig=16.0,77.0 64.0x30.0
 title.credits	box#3	extra	ref=- zig=80.0,77.0 83.0x30.0
 title.credits	button:challenge#4	extra	ref=- zig=80.0,77.0 83.0x30.0
 title.credits	text:"PARK"	font	ref=-400 zig=SourceSans3-500
-title.credits	text:"Credits"	extra	ref=- zig=Credits
 title.credits	box:OptionButton	missing	ref=120.0,87.0 518.0x30.0 zig=-
 title.credits	button:"Dinosaur Park"	missing	ref=120.0,87.0 518.0x30.0 zig=-
 title.credits	text:"Licenses"	pos	ref=18.0,110.0 zig=18.0,140.0

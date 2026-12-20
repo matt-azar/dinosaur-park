@@ -174,7 +174,7 @@ fn game(o: *Options) !void {
     const level = &ui.challenge;
     var buf: [180]u8 = undefined;
     var pair: [2]Rect = undefined;
-    if (level.id.mission() or level.editing) {
+    if (level.id != .none or level.editing) {
         const heading = o.next(label_height);
         try c.text(heading.x, heading.y + 16 - em15, level.id.definition().title, em15, dim);
         clay.row(o.next(control_height), 4, &.{ 0, 0 }, &pair);
@@ -197,7 +197,6 @@ fn game(o: *Options) !void {
         try c.control(pair[0], "Save as...", .{ .file = .save_as }, false);
         try c.control(pair[1], "Open...", .{ .file = .open }, false);
         try o.toggle("Autosave at the end of each day", .autosave, ui.settings.autosave);
-        if (level.id != .none) try o.button("Restart exercise", .{ .challenge = .retry });
     }
     if (level.editing) {
         try o.button("Developer tools", .{ .editor = .exit });

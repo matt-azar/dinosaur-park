@@ -2,7 +2,7 @@
 //! independent of player controls, saved terrain and live wildlife rows.
 const std = @import("std");
 const list = @import("list.zig");
-const read = @import("criteria.zig");
+const read = @import("read.zig");
 const Species = read.Species;
 const Id = list.Id;
 const Text = []const u8;
@@ -111,7 +111,7 @@ pub const Options = struct {
     }
 
     pub fn validate(self: *const Options, id: Id, size: u32) !void {
-        if (!id.mission()) return error.InvalidScenario;
+        if (id == .none) return error.InvalidScenario;
         if (self.island == .summit and (id != .summit or size != 192)) return error.SummitNeedsMediumIsland;
         if (self.goal_cell != null and id != .summit and id != .stray) return error.FlagMissionRequired;
         for ([_]?Cell{ self.start_cell, self.goal_cell }) |opt| if (opt) |c| {

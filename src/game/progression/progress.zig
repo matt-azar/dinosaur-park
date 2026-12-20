@@ -9,7 +9,7 @@ const Writer = std.Io.Writer;
 const HZ = @import("../../integration/clock.zig").HZ;
 const Line = @import("../economy/finance.zig").Line;
 
-pub const Mode = enum { park, sandbox, reserve, survival, exercise, mission };
+pub const Mode = enum { park, sandbox, reserve, survival, mission };
 pub const Goal = enum { open, first_dino, guests30, guests100, expedition, tech1, species3, species6, species_all, rating3, rating45, profit5k };
 const mask = flags.mask(Goal, u16);
 
@@ -24,7 +24,7 @@ pub const State = struct {
         defer parsed.deinit();
         const result = parsed.value;
         if (result.completed > mask or (result.mode != .park and result.completed != 0) or
-            (result.mode == .park or result.mode == .exercise) != research) return error.InvalidProgress;
+            (result.mode == .park) != research) return error.InvalidProgress;
         return result;
     }
 

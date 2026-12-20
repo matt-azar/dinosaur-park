@@ -94,7 +94,7 @@ Six original headless checks passed during the pilot. Repeat each with a fresh d
 | `--demo --treetest` | Recheck planting, cost, slope rejection, brush edge and all three giant silhouettes at close range. |
 | `--reserve --speed=4 --rifletest` | Follow a noisy shot through herd response, injury and foraging. Then compare thirst, fresh and salt water, death and return to the park. |
 
-Run `zig build test` for the portable suite, which now includes the [eleven scenario tests](../src/game/missions/scenario_test.zig). On a Linux viewer checkout run [tools/standalone/art/sound.sh](../tools/standalone/art/sound.sh) to exercise the SDL dummy device and the real cues. Check `--title-test`, `--play-test` and `--challenge-test` on the extracted Linux build. These cover play paths that can succeed even with the wrong sounds or camera. Keep those observations separate.
+Run `zig build test` for the portable suite, which now includes the [scenario tests](../src/game/missions/scenario_test.zig). On a Linux viewer checkout run [tools/standalone/art/sound.sh](../tools/standalone/art/sound.sh) to exercise the SDL dummy device and the real cues. Check `--title-test`, `--play-test` and `--challenge-test` on the extracted Linux build. These cover play paths that can succeed even with the wrong sounds or camera. Keep those observations separate.
 
 ## What to compare
 
@@ -104,7 +104,7 @@ Run `zig build test` for the portable suite, which now includes the [eleven scen
 | P0 · construct | Check preview against built footprint, price, refund, undo, blocked reasons, connection, slope, fence and gate. Plant all giant variants with one brush. |
 | P0 · drive-ride | Compare time to speed, turning radius, braking, reverse, gates, slopes, wheel contact, engine transitions and exits at pause, 1×, 2× and 4×. Look around as passenger and driver. |
 | P0 · hunt-survive | Compare the reticle to impacts, iron sights, reload, reserve count, axe reach, obstruction, chopping, injury and kill cues. Include survival and a human mission. |
-| P0 · win-retry | Fail, retry and finish each exercise and mission. Compare objectives, supplies, restrictions, scoring, records and return to the prior park. |
+| P0 · win-retry | Fail, retry and finish each mission (the exercises were removed on 2026-12-20). Compare objectives, supplies, restrictions, scoring, records and return to the prior park. |
 | P1 · herd | Review each rig through turns, acceleration, feeding, sleep, combat and collapse on a bank. Check weight, knee and elbow direction, sliding, support and stillness. Include juveniles, livestock and airborne or swimming movement. |
 | P1 · camera-hud | Try follow, map drag, top view, zoom, custom keys, narrow windows, stacked notices, whole dollar amounts across the million mark, tooltip and keyboard focus. |
 | P1 · living-paleoart | Inspect silhouettes, painted surfaces, distant tree coverage, transitions, shore depth and reflections at foot, cab and map height. Include water in motion, rain, interiors, sunset and night. Listen for sustained tones and buried cues. |

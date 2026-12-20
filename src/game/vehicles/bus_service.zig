@@ -257,7 +257,6 @@ fn seat(s: *Simulation, ride: *Trip, a: *Actor) void {
     ride.from = s.time.tick;
     if (ride.commuter == null) {
         const p = s.visits.party(ride.party).?;
-        for (p.members[0..p.size]) |passenger| s.scenario.rider(passenger.handle);
         @import("../visitors/visitor_service.zig").waited(s, p);
         people.mode(s, p, g.S_RIDE, 0, true);
     } else {

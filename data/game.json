@@ -2316,35 +2316,35 @@
   "rules": [
     {
       "id": "money",
-      "modes": 3
+      "modes": 1
     },
     {
       "id": "guests",
-      "modes": 3
+      "modes": 1
     },
     {
       "id": "staff",
-      "modes": 3
+      "modes": 1
     },
     {
       "id": "park_events",
-      "modes": 3
+      "modes": 1
     },
     {
       "id": "advisers",
-      "modes": 3
+      "modes": 1
     },
     {
       "id": "marketing",
-      "modes": 3
+      "modes": 1
     },
     {
       "id": "staff_talk",
-      "modes": 3
+      "modes": 1
     },
     {
       "id": "achievements",
-      "modes": 3
+      "modes": 1
     },
     {
       "id": "story",
@@ -2356,7 +2356,7 @@
     },
     {
       "id": "saving",
-      "modes": 7
+      "modes": 5
     },
     {
       "id": "survival",

@@ -10,7 +10,7 @@ const Section = data.Section;
 const Key = designs.Key;
 const Rule = custom.Rule;
 const Text = []const u8;
-const Field = enum { title, goal, brief, lesson, notes };
+const Field = enum { title, goal, brief, notes };
 const Target = union(enum) { field: Field, number: Rule, json };
 const Tab = enum { briefing, rules, data, notes };
 const Question = enum { discard, revert };
@@ -146,12 +146,8 @@ pub const Form = struct {
         const id = self.key.?.id;
         if (spec.rules.get(r) == amount) return;
         const auto = spec.autoGoal(id);
-        if (spec.overridden(r)) return error.RuleFromData;
         try spec.rules.set(id, r, amount);
-        if (auto) switch (r) {
-            .money, .fee, .debt, .loose, .deaths, .deadline => {},
-            else => try self.generate(),
-        };
+        if (auto and r != .deadline) try self.generate();
         self.changed = true;
     }
 
@@ -177,8 +173,8 @@ pub const Form = struct {
                     return err;
                 };
                 const after = self.draft.spec.definition(self.key.?.id);
-                if (self.island and (before.size != after.size or before.seed != after.seed or before.guests != after.guests or self.section == .layout)) self.draft.use_island = false;
-                if (auto and (self.section == .objectives or self.section == .mission)) try self.generate();
+                if (self.island and (before.size != after.size or before.seed != after.seed)) self.draft.use_island = false;
+                if (auto and self.section == .mission) try self.generate();
                 self.dirty = false;
                 self.changed = true;
             },
@@ -304,8 +300,7 @@ pub const Form = struct {
                     .field => |f| self.select(.{ .field = switch (f) {
                         .title => .goal,
                         .goal => .brief,
-                        .brief => .lesson,
-                        .lesson => .title,
+                        .brief => .title,
                         .notes => .notes,
                     } }),
                     .json => {
@@ -336,7 +331,6 @@ pub const Form = struct {
     pub fn report(self: *Form, err: anyerror) void {
         self.notice = switch (err) {
             error.InvalidScenarioRule => "Enter a value in the range shown.",
-            error.RuleFromData => "Use Data and select Goals to change this condition.",
             error.ImpossibleDeadline => "Allow more than the ranger wait plus six seconds.",
             error.ScenarioTextRequired => "Give this practice a title and an objective.",
             error.ProfileUnavailable => "A local player profile is needed to edit challenges.",
@@ -345,16 +339,14 @@ pub const Form = struct {
             error.SyntaxError, error.UnexpectedEndOfInput, error.DuplicateField => std.fmt.bufPrint(&self.reported, "Check the JSON on line {d}. Your previous data is still saved.", .{self.error_line}) catch "Check the JSON.",
             error.UnsupportedIslandSize => "Choose 128, 192, 256, 384 or 768 cells.",
             error.SummitNeedsMediumIsland => "Use 192 cells for Summit terrain, or set island to generated first.",
-            error.TooManyGuests => "Start with at most 1,500 guests.",
             error.TooManyDarts => "Choose 0 to 32 darts.",
             error.BadStrayName => "Enter a name of 1 to 24 characters.",
             error.BadStrayDistance => "Set the maximum distance at or above the minimum.",
             error.UnknownSpecies => "Use a dinosaur ID such as edmontosaurus or triceratops.",
             error.UnknownLivestock => "Choose pig or goat.",
-            error.InvalidHunger, error.InvalidGenome => "Use values between 0 and 1.",
-            error.UnknownMissionField, error.UnknownOpeningField, error.UnknownDesignField => "Check field names. Reset shows the original keys.",
-            error.LayoutOutsideIsland, error.InvalidScenarioCell => "A coordinate is outside this island.",
-            error.LayoutTooLong => "The compact layout exceeds 16 KiB.",
+            error.InvalidHunger => "Use values between 0 and 1.",
+            error.UnknownMissionField, error.UnknownDesignField => "Check field names. Reset shows the original keys.",
+            error.InvalidScenarioCell => "A coordinate is outside this island.",
             error.ExpectedString => "Enter a string in double quotes.",
             error.ExpectedInteger => "Enter a whole number in range.",
             error.ExpectedBoolean => "Enter true or false without quotes.",
@@ -422,8 +414,8 @@ pub const Form = struct {
             .reset => {
                 const auto = self.draft.spec.autoGoal(key.id);
                 self.section.reset(&self.draft);
-                if (auto and (self.section == .objectives or self.section == .mission)) try self.generate();
-                if (self.island and (self.section == .island or self.section == .layout)) self.draft.use_island = false;
+                if (auto and self.section == .mission) try self.generate();
+                if (self.island and self.section == .island) self.draft.use_island = false;
                 self.changed = true;
                 try self.show(self.section);
                 return null;
@@ -480,7 +472,7 @@ test "design form accepts an active field, updates the goal and confirms deletio
     var index = designs.Index{};
     index.refresh(tmp.dir, t.io);
     var form = Form{};
-    _ = try form.action(&index, tmp.dir, t.io, .{ .select = .{ .id = .transit } });
+    _ = try form.action(&index, tmp.dir, t.io, .{ .select = .{ .id = .summit } });
     _ = try form.action(&index, tmp.dir, t.io, .{ .field = .title });
     form.paste(" Park\r\ncafé ");
     _ = try form.action(&index, tmp.dir, t.io, .back);
@@ -489,17 +481,17 @@ test "design form accepts an active field, updates the goal and confirms deletio
     try t.expect(form.typing());
     _ = form.keypress(8);
     form.insert("é route");
-    _ = try form.action(&index, tmp.dir, t.io, .{ .number = .riders });
+    _ = try form.action(&index, tmp.dir, t.io, .{ .number = .radius });
     form.insert("999");
     try t.expectError(error.InvalidScenarioRule, form.action(&index, tmp.dir, t.io, .copy));
     _ = form.keypress(27);
-    _ = try form.action(&index, tmp.dir, t.io, .{ .bump = .{ .rule = .riders, .up = true } });
+    _ = try form.action(&index, tmp.dir, t.io, .{ .bump = .{ .rule = .radius, .up = true } });
     const key = (try form.action(&index, tmp.dir, t.io, .copy)).?;
     index.refresh(tmp.dir, t.io);
     const row = &index.rows[index.find(key).?];
     try t.expectEqualStrings("Park café route", row.spec.text(.title));
-    try t.expectEqual(45, row.spec.rules.riders);
-    try t.expect(std.mem.find(u8, row.spec.text(.goal), "45") != null);
+    try t.expectEqual(5, row.spec.rules.radius);
+    try t.expect(std.mem.find(u8, row.spec.text(.goal), "within 5 m") != null);
     _ = try form.action(&index, tmp.dir, t.io, .{ .select = key });
     _ = try form.action(&index, tmp.dir, t.io, .revert);
     _ = try form.action(&index, tmp.dir, t.io, .cancel);

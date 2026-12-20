@@ -311,15 +311,12 @@ test "research-story hatcheries free both slots after thirty seconds and charge 
     try t.expectEqual(239200, s.economy.?.cash);
 }
 
-test "research-story park, Apex Exhibit, sandbox and reserve grants persist before tick one" {
+test "research-story park, sandbox and reserve grants persist before tick one" {
     var catalog = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
     defer catalog.deinit();
     const modes = @import("../progression/progress.zig");
-    for ([_]modes.Mode{ .park, .exercise, .sandbox, .reserve }) |mode| {
-        const source = if (mode == .exercise)
-            try @import("../missions/scenario.zig").start(t.allocator, &catalog, .apex, false)
-        else
-            try @import("../../world/island.zig").createMode(t.allocator, &catalog, 12345, 128, mode);
+    for ([_]modes.Mode{ .park, .sandbox, .reserve }) |mode| {
+        const source = try @import("../../world/island.zig").createMode(t.allocator, &catalog, 12345, 128, mode);
         var p = Park{ .bytes = source.bytes, .sim = try Simulation.init(try capture.parse(source.bytes), t.allocator) };
         defer p.deinit();
         const s = &p.sim;
@@ -336,25 +333,15 @@ test "research-story park, Apex Exhibit, sandbox and reserve grants persist befo
             }
             const data = s.catalog.?.data();
             const r = &s.research.?.r;
-            try t.expectEqual(if (mode == .exercise) @as(i64, 62000) else 250000, s.economy.?.cash);
+            try t.expectEqual(250000, s.economy.?.cash);
             try t.expectEqual(2, r.teams(data));
             for (data.dig_sites, 0..) |row, i| try t.expectEqual(i == 0, r.siteOpen(data, row.id));
-            for (data.species, r.species, 0..) |spec, state, i| {
-                const known = i == 0 or (mode == .exercise and std.mem.eql(u8, spec.id, "tyrannosaurus"));
+            for (r.species, 0..) |state, i| {
+                const known = i == 0;
                 try t.expectEqual(@as(f64, @floatFromInt(@intFromBool(known))), state.genome);
                 if (known) try s.research.?.canHatch(data, i) else try t.expectError(error.InsufficientGenome, s.research.?.canHatch(data, i));
             }
-            for (data.tech, r.unlocked) |project, done| {
-                const given = std.mem.eql(u8, project.id, "guest_services") or std.mem.eql(u8, project.id, "engineering") or std.mem.eql(u8, project.id, "security");
-                try t.expectEqual(mode == .exercise and given, done);
-            }
-        }
-        if (mode == .exercise) {
-            try s.submit(.{ .scenario = .begin });
-            s.buildings.waiting[0] = 1;
-            try s.submit(.{ .sell_hatchling = egg });
-            try t.expectEqual(62600, s.economy.?.cash);
-            try t.expectEqual(600, s.economy.?.today.get(.sales));
+            for (r.unlocked) |done| try t.expect(!done);
         }
     }
 }

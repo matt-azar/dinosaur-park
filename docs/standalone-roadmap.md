@@ -9,7 +9,7 @@
 | 1 · Park economy | Open a paying park, fund research, process fossils and release an animal. | [Opening](../tests/park.sh) and [research](../tests/research.sh) |
 | 2 · Living park | Check visitor decisions, staff, services, animals, infrastructure and finances through a year. | [Full year](../tests/year.sh) |
 | 3 · Desktop play | Start at the title, build and manage a park, save, quit and continue using the interface. | [Play guide](game-guide.md#start-at-the-title) and [viewer checks](testing-flags.md#viewer) |
-| 4 · Modes and missions | Check the owner, vehicles, interiors, reserve, survival, story, exercises, missions and achievements. | [Feature coverage](engine-parity.md#animals-owner-and-modes) |
+| 4 · Modes and missions | Check the owner, vehicles, interiors, reserve, survival, story, missions and achievements. | [Feature coverage](engine-parity.md#animals-owner-and-modes) |
 | 5 · Saved progress | Checkpoint a busy park, restart with different worker counts and check interrupted writes and recovery. | [Save guide](game-guide.md#save-and-return) and [restart test](testing-flags.md) |
 
 These milestones remain intact in 0.5.0 because Zig continues to own simulation, world, terrain tools, kernels, saves, UI, input bindings, animation and asset loading. [Legacy conversion](import-saves.md) remains an offline convenience.

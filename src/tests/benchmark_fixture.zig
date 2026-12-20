@@ -98,7 +98,7 @@ fn layout(s: *Simulation) !void {
         var n: u16 = 0;
         for (pens[i % pens.len]) |group| for (0..group.count) |_| {
             const handle = try @import("../game/dinosaurs/hatch.zig").spawn(p, s.catalog.?.data(), .{ .species = group.name, .x = x + 3 + (n % 7) * 3, .z = z + 5 + n / 7 * 3 });
-            // Match the grown residents in the exercise starting layouts.
+            // Grown residents, as in a settled park.
             const d = p.herd.kernel.dinoRow(handle.index);
             d.age = d.grow;
             d.growth = 1;
