@@ -410,3 +410,71 @@ title.credits	box#13	extra	engine-changes.md 2026-12-20 Exercises removed from t
 title.credits	box:Button#9	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
 title.credits	button:"Quit"	missing	engine-changes.md 2026-12-20 Exercises removed from the title menu
 title.credits	text:"Quit"	pos	engine-changes.md 2026-12-20 Exercises removed from the title menu
+menu.controls	box#10	extra	engine-changes.md row-links striped label rows
+menu.controls	box#11	extra	engine-changes.md row-links striped label rows
+menu.controls	box#12	extra	engine-changes.md row-links striped label rows
+menu.controls	box#6	extra	engine-changes.md row-links striped label rows
+menu.controls	box#7	extra	engine-changes.md row-links striped label rows
+menu.controls	box#8	extra	engine-changes.md row-links striped label rows
+menu.controls	box#9	extra	engine-changes.md row-links striped label rows
+menu.controls	button:"A or Left"	rect	engine-changes.md row-links striped label rows
+menu.controls	button:"S or Down"	rect	engine-changes.md row-links striped label rows
+menu.controls	button:"W or Up"	rect	engine-changes.md row-links striped label rows
+menu.game	box#4	extra	engine-changes.md row-links striped label rows
+menu.game	button:menu_action	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#4	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#5	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#6	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#7	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#8	extra	engine-changes.md row-links striped label rows
+menu.graphics	box#9	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#10	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#11	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#12	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#2	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#3	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#4	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#5	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#6	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#7	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#8	extra	engine-changes.md row-links striped label rows
+menu.graphics	button:menu_action#9	extra	engine-changes.md row-links striped label rows
+menu.interface	box#5	extra	engine-changes.md row-links striped label rows
+menu.interface	box#6	extra	engine-changes.md row-links striped label rows
+menu.interface	box#7	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#2	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#3	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#4	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#5	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#6	extra	engine-changes.md row-links striped label rows
+menu.interface	button:menu_action#7	extra	engine-changes.md row-links striped label rows
+menu.sound	box#22	extra	engine-changes.md row-links striped label rows
+menu.sound	box#23	extra	engine-changes.md row-links striped label rows
+menu.sound	box#24	extra	engine-changes.md row-links striped label rows
+menu.sound	box#25	extra	engine-changes.md row-links striped label rows
+menu.sound	box#26	extra	engine-changes.md row-links striped label rows
+menu.sound	button:menu_action	extra	engine-changes.md row-links striped label rows
+menu.sound	button:menu_action#2	extra	engine-changes.md row-links striped label rows
+menu.sound	button:menu_action#3	extra	engine-changes.md row-links striped label rows
+menu.sound	button:menu_action#4	extra	engine-changes.md row-links striped label rows
+title.settings	box#12	extra	engine-changes.md row-links striped label rows
+title.settings	box#13	extra	engine-changes.md row-links striped label rows
+title.settings	box#14	extra	engine-changes.md row-links striped label rows
+title.settings	box#15	extra	engine-changes.md row-links striped label rows
+title.settings	box#16	extra	engine-changes.md row-links striped label rows
+title.settings	box#17	extra	engine-changes.md row-links striped label rows
+title.settings	button:"Back"	rect	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#10	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#11	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#12	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#2	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#3	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#4	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#5	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#6	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#7	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#8	extra	engine-changes.md row-links striped label rows
+title.settings	button:menu_action#9	extra	engine-changes.md row-links striped label rows
+window.park	box#14	extra	engine-changes.md row-links striped label rows
+window.park	box#15	extra	engine-changes.md row-links striped label rows

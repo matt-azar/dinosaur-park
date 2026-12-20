@@ -2174,7 +2174,6 @@ title.settings	text:"#%"	pos	ref=577.0,525.0 zig=573.0,554.8
 title.settings	box#3	extra	ref=- zig=564.0,535.0 74.0x30.0
 title.settings	button:menu_action	extra	ref=- zig=564.0,535.0 74.0x30.0
 title.settings	box:Button	missing	ref=8.0,555.0 640.0x30.0 zig=-
-title.settings	button:"Back"	missing	ref=8.0,555.0 640.0x30.0 zig=-
 title.settings	text:"Back"	pos	ref=312.0,575.0 zig=312.5,604.8
 title.settings	box#4	extra	ref=- zig=8.0,585.0 640.0x30.0
 title.settings	button:close	extra	ref=- zig=8.0,585.0 640.0x30.0

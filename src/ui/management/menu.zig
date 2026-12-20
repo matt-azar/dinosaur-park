@@ -9,6 +9,7 @@ const table = @import("controls_table.zig");
 const web = @import("../../web/edition.zig").browser;
 const hud = @import("../hud/hud.zig");
 const frame = @import("menu_frame.zig");
+const kit = @import("kit.zig");
 const Canvas = hud.Canvas;
 const Choice = frame.Choice;
 const teal = frame.teal;
@@ -72,6 +73,8 @@ const Options = struct {
     c: Canvas,
     body: frame.Body,
     y: f32,
+    /// Rows drawn so far on this tab, for the striping.
+    index: usize = 0,
     open: ?struct { box: Rect, key: Choice, names: []const Text, selected: usize } = null,
 
     fn init(c: Canvas, body: frame.Body) Options {
@@ -82,6 +85,15 @@ const Options = struct {
         const box = Rect{ .x = o.body.x, .y = o.y, .w = o.body.w, .h = h };
         o.y += h + 8;
         return box;
+    }
+
+    /// The striped band behind a label-and-control row (kit.pair). It
+    /// covers the 8 px gaps too, so the bands meet, and reaches 6 px past
+    /// the text at each side. Returns whether the row is lit.
+    fn band(o: *Options, r: Rect, action: ?hud.Action) !bool {
+        const c = o.c;
+        defer o.index += 1;
+        return kit.pair(c, r.x - 6, r.y - 4, r.w + 12, r.h + 8, o.index, action, c.ui.menu_nav.popup != null);
     }
 
     /// A dim note that wraps across the tab like 0.3.1's _heading.
@@ -106,8 +118,12 @@ const Options = struct {
         const w = optionWidth(names);
         const box = Rect{ .x = r.x + r.w - w, .y = r.y, .w = w, .h = r.h };
         const open = c.ui.menu_nav.popup == key;
+        const action: hud.Action = .{ .menu_action = .{ .open = key } };
+        // Clicking anywhere on the row opens its list, and pointing at the
+        // label lights the list's box as well.
+        const lit = try o.band(r, action);
         try c.line(r.x, middle(r.y, r.h), box.x - r.x - 4, label, em15, ink);
-        try frame.selectBox(c, box.x, box.y, box.w, names[selected], .{ .menu_action = .{ .open = key } }, open);
+        try frame.selectBox(c, box.x, box.y, box.w, names[selected], action, open or lit);
         if (open) o.open = .{ .box = box, .key = key, .names = names, .selected = selected };
     }
 
@@ -190,6 +206,7 @@ fn game(o: *Options) !void {
         const browser = &ui.browser;
         const status = if (browser.current == 0) "This park has not been saved yet." else try print(&buf, "Saving to {s}", .{browser.title[0..browser.title_len]});
         const r = o.next(control_height);
+        _ = try o.band(r, null);
         const save_w = fitted(c, "Save");
         try c.line(r.x, middle(r.y, r.h), r.w - save_w - 4, status, em15, ink);
         try c.button(r.x + r.w - save_w, r.y, save_w, r.h, "Save", .{ .file = .save }, false);
@@ -288,11 +305,18 @@ fn controls(o: *Options) !void {
             y += 18 + 6;
         }
         index += 1;
-        for (g.rows) |row| {
+        for (g.rows, 0..) |row, in_group| {
             defer index += 1;
             if (index < first) continue;
             if (y + 24 > bottom) break;
             const text_top = y + 17 - em15;
+            // The whole row is striped and lit, and clicking its action
+            // rebinds the key, so the key and its action read as one line.
+            const action: ?hud.Action = switch (row) {
+                .key => |id| .{ .rebind = id },
+                .fixed => null,
+            };
+            const lit = try kit.pair(c, o.body.x - 6, y - 1.5, o.body.w - 8, 27, in_group, action, false);
             switch (row) {
                 .fixed => |fixed| {
                     try c.shade(o.body.x, y, key_w, 24, 4, ink, 0.05);
@@ -303,7 +327,7 @@ fn controls(o: *Options) !void {
                     const waiting = ui.rebinding == id;
                     const changed = shortcuts.changed(id);
                     const clash = shortcuts.clash(id);
-                    const hot = c.area(o.body.x, y, key_w, 24, .{ .rebind = id });
+                    const hot = lit;
                     if (waiting) try c.box(o.body.x, y, key_w, 24, 4, sand) else if (hot) try c.shade(o.body.x, y, key_w, 24, 4, 0xc68a2e, 0.18) else try c.shade(o.body.x, y, key_w, 24, 4, teal, 0.09);
                     var key: [56]u8 = undefined;
                     const name = if (waiting) "Press a key..." else shortcuts.names(id, &key);
@@ -345,6 +369,7 @@ fn slider(o: *Options, label: Text, tag: hud.Level, saved: u8) !void {
             held.volume.value = value;
         }
     }
+    _ = try o.band(r, null);
     const top = r.y + 16 - em15;
     try c.line(r.x, top, track.x - r.x - 4, label, em15, ink);
     try c.box(track.x, track.y + 4, track.w, 8, 4, sand);

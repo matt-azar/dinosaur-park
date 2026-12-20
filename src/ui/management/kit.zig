@@ -141,6 +141,29 @@ pub fn row(c: Canvas, x: f32, y: f32, w: f32, h: f32, index: usize, hot: bool, m
     if (mark) |rgb| try c.rect(x + 3, y + 2, 3, h - 4, rgb);
 }
 
+/// Whether the pointer is over a box given in the canvas's coordinates.
+pub fn pointing(c: Canvas, x: f32, y: f32, w: f32, h: f32) bool {
+    const r = Rect{ .x = x + c.inset, .y = y, .w = w, .h = h };
+    return r.contains(c.ui.mouse[0], c.ui.mouse[1]);
+}
+
+/// A label at the left with its control or value at the far right, as in
+/// the settings tabs and the books (Matt, 2026-12-20: the eye lost which
+/// control belonged to which label). Every other row is shaded like a
+/// table row and the row under the pointer lights up from edge to edge.
+/// With an action the whole row acts, so clicking the label works like
+/// clicking its control (register the control afterward so it wins).
+/// Without one the hover is fainter. Draw it before the row's contents.
+/// Returns whether the pointer is over the row.
+pub fn pair(c: Canvas, x: f32, y: f32, w: f32, h: f32, index: usize, action: ?hud.Action, quiet: bool) !bool {
+    const over = if (action) |a| c.area(x, y, w, h, a) else pointing(c, x, y, w, h);
+    const hot = over and !quiet;
+    if (hot) {
+        try c.shade(x, y, w, h, 4, ochre, if (action != null) 0.18 else 0.11);
+    } else if (index % 2 == 0) try c.shade(x, y, w, h, 4, text, 0.07);
+    return hot;
+}
+
 /// The cells of a row, as `cells` places them after the row's mark.
 pub fn rowCells(x: f32, w: f32, cols: []const Col, out: []Rect) void {
     cells(x, w, cols, 12, out);

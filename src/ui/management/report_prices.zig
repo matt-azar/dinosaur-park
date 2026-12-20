@@ -72,6 +72,7 @@ pub fn tickets(b: *Body, w: *const Sim) !void {
         const quote = choice.quote(data, book);
         const ctrl_x = b.x + @min(124, b.w * 0.3);
         const ctrl_w: f32 = if (i == 0) 121 else 207;
+        _ = try kit.pair(c, b.x - 4, b.y - 2, b.w + 8, 34, i, null, false);
         try @import("development.zig").line(c, b.x, b.y + 20 - em15, ctrl_x - b.x - 6, label, em15, ink);
         try stepper(c, w, .{ .x = ctrl_x, .y = b.y, .w = @min(ctrl_w, b.x + b.w - ctrl_x), .h = 30 }, choice, quote, ink);
     }
