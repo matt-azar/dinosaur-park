@@ -1,0 +1,17 @@
+{
+  "title": "Tracy profiler in the desktop build",
+  "goal": "Trace each hitch and slow frame to its zones (Zig sim systems, drawing, Godot host handoff, rebuilds, audio, saves) with the Tracy profiler, desktop only, off and free by default",
+  "accept": "zig build godot -Dtracy=true links Tracy 0.15.0 and a profiler sees frames, zones, worker threads and Godot render/GPU plots; the default build and the web build contain no Tracy code; quick tier passes; docs/profiling.md says how Matt runs it",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/tracy.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-tracy",
+  "paths": [
+    "src/trace/",
+    "build.zig",
+    "docs/profiling.md"
+  ],
+  "risk": "architecture"
+}
