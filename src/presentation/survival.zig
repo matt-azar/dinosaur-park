@@ -659,11 +659,12 @@ fn spread(q: *const Ui, s: *const Sim) f32 {
 
 pub fn reticle(c: Canvas, s: *const Sim) !void {
     const q = &c.ui.survival;
-    if (q.free_pointer or s.owner.dead or s.survival.life.asleep or s.survival.outpost.card != null) return;
+    // No crosshair in third person (Matt, 2026-12-20).
+    if (!s.owner.first or q.free_pointer or s.owner.dead or s.survival.life.asleep or s.survival.outpost.card != null) return;
     if (hip(q, s)) {
         const gap = if (q.hip_gap > 0) q.hip_gap else spread(q, s);
         try @import("walk.zig").crosshair(c, @max(6, gap * c.height));
-    } else if (s.owner.first and q.fx.trigger() != .sights) try @import("walk.zig").crosshair(c, 0);
+    } else if (q.fx.trigger() != .sights) try @import("walk.zig").crosshair(c, 0);
 }
 
 fn rounds(buf: []u8, g: *const play.gear.State) !Text {
@@ -762,7 +763,7 @@ test "survival elapsed time matches full daylight and night hours" {
     try std.testing.expectEqualStrings("2 days 1 hour", try span(&buf, 49 * 450));
 }
 
-test "Clay centers the rifle reticle, preserves the light keyline and eases movement and bolt spread" {
+test "Clay centers the rifle reticle, preserves the light keyline, eases movement and bolt spread and hides it in third person" {
     const t = std.testing;
     var s = Sim{ .allocator = t.allocator, .input = undefined, .time = undefined, .visitors = undefined, .population = null, .scenery = undefined };
     s.progress.mode = .survival;
@@ -832,6 +833,9 @@ test "Clay centers the rifle reticle, preserves the light keyline and eases move
     try reticle(c, &s);
     try t.expectEqual(0, mesh.vertices.items.len);
     q.free_pointer = false;
+    try reticle(c, &s);
+    try t.expectEqual(0, mesh.vertices.items.len);
+    s.owner.first = true;
     try reticle(c, &s);
     try t.expectEqual(60, mesh.vertices.items.len);
     mesh.clear();
