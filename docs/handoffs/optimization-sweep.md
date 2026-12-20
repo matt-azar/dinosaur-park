@@ -2,7 +2,7 @@
 
 Status: open
 
-Claude@cloud-optsweep, December 20, 2026, on branch `claude/jolly-rubin-7ebi2l` (not on `dev`: this cloud thread pushes only to its own branch). Matt: "Go through the dev branch and look for creative optimizations. Look for areas to implement cutting edge or even novel experimental approaches to solve challenges. Be creative." Base: dev `12a43ad`.
+Claude@cloud-optsweep, December 20, 2026, on branch `claude/jolly-rubin-7ebi2l` (not on `dev`: this cloud thread pushes only to its own branch). Matt: "Go through the dev branch and look for creative optimizations. Look for areas to implement cutting edge or even novel experimental approaches to solve challenges. Be creative." Base: dev `12a43ad`, with dev `4747e67` merged in afterward without conflicts.
 
 Three exact changes landed here. The rest of what the sweep found is listed under Left, measured where a number is given, each with what it would change. Earlier work was read first so nothing repeats it: the [performance audit](../performance-audit.md), [integer route keys](../perf/route-keys/README.md), [hitches](hitches.md) and [Huge island](huge-island.md).
 
@@ -54,6 +54,7 @@ Baseline for the rest (240 warm-up and 720 timed ticks, four workers): 1,000-gue
 
 - `zig test -O ReleaseSafe src/kernels/standalone.zig`: 16 of 16, with the new "the grouped queue and the front slot give entries back in order, whatever order they come in" (random pushes, keys below the one served included, checked against a linear scan).
 - `PARK_BUILD_DIR=<dir> tools/run.sh test`: 9 of 9 steps, 1,322 of 1,322 tests on the final tree (two more than before the cull: "eight spheres at a time are seen and measured exactly as one at a time" and "eight casters at a time are clipped and reach the ground exactly as one at a time", which compare the 8-wide answers with the one-sphere ones bit for bit, also built with `-O ReleaseFast` and `-mcpu x86_64`).
+- After merging dev `4747e67` into the branch: 1,337 of 1,338. The one failure is "input diff: every key in every player state does what it did in 0.3.1" (15 unexplained differences), which fails the same way on `4747e67` alone (`zig build test-inputdiff` in a clean worktree of dev).
 - Scenery cull in the game: a scratch build ran the old one-row tests beside the new ones on every row of every frame and stopped on any difference. None over about 17 million rows: the Showcase benchmark route at Low (map and foot views) and Medium (with shadows), the Huge reserve at Low and Medium.
 - `docs/perf/route-queue/run.sh <src>` on the base and the changed tree: all 15 route hashes equal, `identical=true` for the three saves.
 - Earlier builds of the same queue were also compared at weights 1, 12 and 1,000 with 2,000 pairs and on 256-cell maps: equal hashes.
