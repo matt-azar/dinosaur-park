@@ -20,6 +20,22 @@ Claude@cloud, December 20, 2026. Matt asked (thread "Find why Medium runs slower
 
 Both Godot versions are GPU-bound on this laptop. Triangles and draws are already a third and two thirds of 0.3.1's, so the remaining cost is per pixel, not geometry.
 
+### Capture on mjapc, December 20, 2026 (00:40 to 00:50 UTC)
+
+Claude on `mjapc`, dev `b04a6890` plus a local copy of the draw CPU and GPU columns (same calls as `85b09cce`), Showcase, `--size 1541x1030 --fixed-size`, temporary XDG folders, one run at a time. Reports: [low](mjapc-godot-frame/low.txt), [medium](mjapc-godot-frame/medium.txt), [medium with `--ground 031`](mjapc-godot-frame/medium-ground031.txt).
+
+| Run | all fps | 1% low | GPU ms | draw CPU ms | overview | sweep | walk |
+|---|---|---|---|---|---|---|---|
+| Low | 41.2 | 19.8 | 22.7 | 2.9 | 37.2 | 35.2 | 53.4 |
+| Medium | 29.5 | 11.1 | 32.2 | 4.1 | 27.7 | 23.4 | 40.0 |
+| Medium, ground 031 | 31.6 | 15.1 | 30.0 | 3.9 | 30.0 | 24.6 | 41.8 |
+
+- GPU time is 93 to 95% of every frame. CPU is not the limit.
+- Low already passes 30 fps on every shot (worst: sweep 35.2). Medium misses on overview, exhibit, sweep (worst 23.4, GPU 41.5 ms, 655k tris, 343 draws).
+- The 0.4.0 ground paint costs about 2 ms GPU on Medium against `--ground 031`.
+- Spikes: Medium exhibit max 550 ms (1% low 4.2) and Low exhibit max 294 ms, likely a load or shader compile when the camera reaches the animal. Worth chasing.
+- Not measured (no time): grass, two-sided models, shadows, color grade toggles.
+
 ## Targets
 
 Matt (2026-12-12, CLAUDE.md of that time): at least 30 fps everywhere on `mjapc` including Low, 60 on mid-range, mainly first person. AGENTS.md today: 30 fps Low goal on `mjapc`, Medium is a comparison preset, High and Ultra measured on `dellpc`. No 0.5.0 Low run on `mjapc` exists yet. Measure Low first.
