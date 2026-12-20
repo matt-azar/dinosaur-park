@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt
 
-KEYS = ("conifer_a", "conifer_c", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_c", "broadleaf_b", "giant_a", "giant_c", "giant_b")
+KEYS = ("conifer_a", "conifer_c", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b", "giant_a", "giant_c", "giant_b")
 TILE, GRID, COLS = 96, 6, 4
 SPAN = 1.035  # the far quad is the bounds' diagonal x SPAN wide (src/godot/gpu.zig)
 MODELS = Path("assets/standalone/environment")

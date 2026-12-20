@@ -52,7 +52,7 @@ const Family = struct { kind: scenery.Kind, tint: u32, variants: []const [3]f32 
 const families = [_]Family{
     .{ .kind = .conifer, .tint = 0x3e5d3a, .variants = &.{ .{ 4.8, 6.5, 4.3 }, .{ 1.8, 6.5, 1.8 }, .{ 4.4, 6.1, 4.45 } } },
     .{ .kind = .cycad, .tint = 0x6d8f45, .variants = &.{ .{ 3.4, 3, 3.4 }, .{ 3.74, 3.1, 2.64 } } },
-    .{ .kind = .broadleaf, .tint = 0x3f7f6d, .variants = &.{ .{ 6.43, 6.3, 5.37 }, .{ 4.8, 5.8, 4.6 }, .{ 3.88, 5.7, 4.49 } } },
+    .{ .kind = .broadleaf, .tint = 0x3f7f6d, .variants = &scenery.broadleaf_sizes },
     .{ .kind = .giant, .tint = 0x1e4a48, .variants = &.{ .{ 9.2, 16, 8.9 }, .{ 8.4, 18.3, 7.9 }, .{ 4.55, 19, 4.6 } } },
 };
 comptime {
@@ -115,7 +115,9 @@ pub fn treeRow(seed: u64, n: usize, cell: f64, corners: []const f32, index: usiz
     const shade = rng.float();
     const tint = color(family.tint, 0x6d8f45, shade * 0.4, 0.88 + 0.12 * shade);
     const grow: f32 = @floatCast(if (giant) 0.92 + r * 0.2 else 0.8 + r * 0.6);
-    return place(.{ .n = @intCast(n), .cell = cell, .heights = corners }, x, z, &rng, kind, variant, tint, family.variants[variant], grow);
+    // The willow's draw stays in the stream so every other tree keeps its
+    // place, turn and tint; it grows as a fig or magnolia instead.
+    return scenery.withoutWillow(place(.{ .n = @intCast(n), .cell = cell, .heights = corners }, x, z, &rng, kind, variant, tint, family.variants[variant], grow));
 }
 
 /// Rocks.shape_of and Rocks.size_of are zero-based. Width grows by 40%

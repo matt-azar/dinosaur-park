@@ -87,7 +87,9 @@ pub fn key(index: *const Index, row: Row) ?Text {
     const names: []const Text = switch (row.kind) {
         .conifer => &.{ "environment/conifer_a", "environment/conifer_c", "environment/conifer_b" },
         .cycad => &.{ "environment/cycad_a", "environment/cycad_b" },
-        .broadleaf => &.{ "environment/broadleaf_a", "environment/broadleaf_c", "environment/broadleaf_b" },
+        // Variant 1, the removed willow, is replaced when rows load or grow
+        // (`scenery.withoutWillow`); a stray one draws as the magnolia.
+        .broadleaf => &.{ "environment/broadleaf_a", "environment/broadleaf_b", "environment/broadleaf_b" },
         .giant => &.{ "environment/giant_a", "environment/giant_c", "environment/giant_b" },
         .rock => &.{ "environment/rock_0", "environment/rock_1", "environment/rock_2", "environment/rock_3", "environment/rock_4" },
         else => return index.find(row),

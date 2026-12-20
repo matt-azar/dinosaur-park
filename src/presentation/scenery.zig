@@ -53,6 +53,28 @@ comptime {
     std.debug.assert(@sizeOf(Row) == 36);
 }
 
+/// Unscaled meters of the broadleaf silhouettes: fig, the removed weeping
+/// willow, magnolia (`forest.families`).
+pub const broadleaf_sizes = [_][3]f32{ .{ 6.43, 6.3, 5.37 }, .{ 4.8, 5.8, 4.6 }, .{ 3.88, 5.7, 4.49 } };
+const willow: u8 = 1;
+
+/// Matt (2026-12-20) removed the weeping willow. A row that still carries it,
+/// from an older save or stored ground, becomes a fig or a magnolia (half
+/// each, by position) grown as much as the willow was.
+pub fn withoutWillow(row: Row) Row {
+    if (row.kind != .broadleaf or row.variant != willow) return row;
+    const spot = [2]f32{ row.x, row.z };
+    const pick: u8 = if (std.hash.Wyhash.hash(0x77696c6c6f77, std.mem.asBytes(&spot)) & 1 == 0) 0 else 2;
+    const grow = row.height / broadleaf_sizes[willow][1];
+    const size = broadleaf_sizes[pick];
+    var out = row;
+    out.variant = pick;
+    out.width = size[0] * grow;
+    out.height = size[1] * grow;
+    out.depth = size[2] * grow;
+    return out;
+}
+
 pub const Scenery = struct {
     allocator: Allocator,
     rows: []const Row,
@@ -69,6 +91,7 @@ pub const Scenery = struct {
             if (std.enums.fromInt(Kind, try in.peekByte()) == null) return error.InvalidSceneryRow;
             row.* = try in.takeStruct(Row, .little);
             if (!row.valid()) return error.InvalidSceneryRow;
+            row.* = withoutWillow(row.*);
         }
         return .{ .allocator = allocator, .rows = rows };
     }
@@ -122,6 +145,24 @@ test "an unaligned placement retains its color, orientation and dimensions after
         .depth = 14,
         .yaw = 1.25,
     }, s.rows[0]);
+}
+
+test "a stored weeping willow loads as a fig or magnolia of the same growth" {
+    const t = std.testing;
+    var seen = [_]usize{ 0, 0, 0 };
+    var rows: [64]Row = undefined;
+    for (&rows, 0..) |*row, i| row.* = .{ .kind = .broadleaf, .variant = 1, .rgb = 0x3f7f6d, .x = 10 + @as(f32, @floatFromInt(i)) * 2.1, .y = 1, .z = 30, .width = 4.8 * 1.2, .height = 5.8 * 1.2, .depth = 4.6 * 1.2, .yaw = 0.5 };
+    const bytes = try Scenery.encode(t.allocator, &rows);
+    defer t.allocator.free(bytes);
+    var s = try Scenery.init(t.allocator, bytes);
+    defer s.deinit();
+    for (s.rows, rows) |row, old| {
+        seen[row.variant] += 1;
+        try t.expectEqual(old.x, row.x);
+        try t.expectApproxEqAbs(broadleaf_sizes[row.variant][1] * 1.2, row.height, 1e-4);
+    }
+    try t.expectEqual(0, seen[1]);
+    try t.expect(seen[0] > 16 and seen[2] > 16);
 }
 
 test "reject wrong counts, trailing data and malformed placements" {

@@ -5,8 +5,8 @@
 //   each tree is a GRID x GRID block of views from the upper hemisphere, placed by
 //   the hemi-octahedral map; blocks sit COLS to a row in tree_index order
 //   (policy.tree_keys): 0 conifer_a, 1 conifer_c, 2 conifer_b, 3 cycad_a,
-//   4 cycad_b, 5 broadleaf_a, 6 broadleaf_c, 7 broadleaf_b, 8 giant_a, 9 giant_c,
-//   10 giant_b.
+//   4 cycad_b, 5 broadleaf_a, 6 broadleaf_b, 7 giant_a, 8 giant_c, 9 giant_b
+//   (the weeping willow, broadleaf_c, was removed on 2026-12-20).
 // The quad faces the camera. Each fragment casts its view ray onto the plane of
 // the four nearest baked views and blends them, so the tree turns and tilts
 // smoothly from the ground to straight overhead.
@@ -20,7 +20,7 @@ render_mode cull_disabled;
 
 const float GRID = 6.0;
 const float COLS = 4.0;
-uniform float tree_count = 11.0;
+uniform float tree_count = 10.0;
 uniform sampler2D views_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D normals_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D far_tree_tex : filter_nearest, repeat_disable;

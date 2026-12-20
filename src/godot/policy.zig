@@ -159,7 +159,8 @@ pub const GroupMeta = struct {
     level_error_m: [level_count]f32 = @splat(0),
 };
 
-/// Exact row order of `assets/environment/forest_views.png` (11 × 3 rows, 8 views/row).
+/// Exact block order of `assets/environment/forest_views.png` (`tools/landscape/forest.py` KEYS).
+/// The weeping willow (broadleaf_c) was removed on 2026-12-20.
 /// Matches 0.3.1 `ParkVisuals.TREE_KEYS` and `tools/landscape/forest.py`.
 pub const tree_keys = [_][]const u8{
     "environment/conifer_a", // 0
@@ -168,14 +169,13 @@ pub const tree_keys = [_][]const u8{
     "environment/cycad_a", // 3
     "environment/cycad_b", // 4
     "environment/broadleaf_a", // 5
-    "environment/broadleaf_c", // 6
-    "environment/broadleaf_b", // 7
-    "environment/giant_a", // 8
-    "environment/giant_c", // 9
-    "environment/giant_b", // 10
+    "environment/broadleaf_b", // 6
+    "environment/giant_a", // 7
+    "environment/giant_c", // 8
+    "environment/giant_b", // 9
 };
 
-pub const merged_tree_kinds: u8 = 8;
+pub const merged_tree_kinds: u8 = 7;
 
 pub fn treeIndex(key: []const u8) ?u8 {
     for (tree_keys, 0..) |name, i| {

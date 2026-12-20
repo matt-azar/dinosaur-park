@@ -347,7 +347,9 @@ pub const Draft = struct {
         // comparison excludes just the probes, never the authoritative data.
         const samples = g.h.probes * @sizeOf(@import("world.zig").Probe);
         const same_map = if (g.changed) |changed| !changed else std.mem.eql(u8, section[0 .. section.len - samples], s.input.map[0 .. s.input.map.len - samples]);
-        if (same_map and std.mem.eql(u8, s.input.scenery, scene)) return error.NoChange;
+        // Rows, not the stored bytes: loading replaces a removed tree kind
+        // (`scenery.withoutWillow`), which alone is no edit.
+        if (same_map and std.mem.eql(u8, std.mem.sliceAsBytes(s.scenery.rows), std.mem.sliceAsBytes(placements.rows))) return error.NoChange;
         // Caches may key on the address of the native map and a revision.
         // This replacement reuses the address, so all revisions must advance.
         inline for (.{ "rev", "ground_rev", "cells_rev", "tree_rev", "fence_rev", "region_rev", "road_rev" }) |name|
