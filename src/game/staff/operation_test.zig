@@ -86,7 +86,12 @@ test "operations maintenance reserves the building and charges finished work eve
     try t.expect(s.ops.orders.items[0].helped);
     const till = s.economy.?.cash;
     s.economy.?.cash = 99;
-    while (s.ops.orders.items.len != 0 and s.time.tick < 2450) try s.step();
+    // Guest income can arrive during the job. Keep the park at $99 so
+    // the charge is the only thing that takes it below zero.
+    while (s.ops.orders.items.len != 0 and s.time.tick < 2450) {
+        s.economy.?.cash = 99;
+        try s.step();
+    }
     try t.expectEqual(-1, s.economy.?.cash);
     s.economy.?.cash += till - 99;
     try t.expectEqual(1, s.ops.stats.repaired);
@@ -233,11 +238,14 @@ test "a workshop closes a breach before a shop repair, across a save, and bills 
     try t.expectEqual(1, s.ops.fences.gaps.items.len);
     const edge = s.ops.fences.gaps.items[0];
     // Ranger calls can accompany a breach. The workshop still gives
-    // the missing fence priority over an ordinary venue repair.
+    // the missing fence priority over an ordinary venue repair. Hold the
+    // truck until the breach is reported, so both jobs are waiting.
     while (s.time.tick < 1700) {
         for (s.ops.orders.items) |o| {
             if (o.work.task == .mend) break;
         } else {
+            const truck = s.ops.at(30, 0).?;
+            if (truck.duty.phase == .idle) truck.duty.until = s.time.tick + 2;
             try s.step();
             continue;
         }

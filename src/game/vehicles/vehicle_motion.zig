@@ -235,6 +235,253 @@ fn center(m: *const Map, id: i32, kind: Role) ?Vec {
     return .{ .x = (@as(f64, @floatFromInt(c.x)) + 0.5) * w, .z = (@as(f64, @floatFromInt(c.z)) + 0.5) * w };
 }
 
+// Drive._lane_cell: `n`, the next cell across the road from `prev`, is part
+// of this road's width. A cross street, a stub past a fence or a shoulder
+// a fence closes off is not, so a lane is never put against that fence.
+fn laneCell(m: *const Map, prev: Cell, n: Cell, fx: i64, fz: i64, ox: i64, oz: i64, goes_on: bool) bool {
+    if (!m.isRoad(n.x, n.z) or m.fenceBetween(prev.x, prev.z, n.x, n.z) != 0) return false;
+    if (m.fenceBetween(n.x, n.z, n.x + ox, n.z + oz) != 0) return false;
+    return !goes_on or (m.isRoad(n.x + fx, n.z + fz) and m.isRoad(n.x + 2 * fx, n.z + 2 * fz));
+}
+
+fn sideCount(m: *const Map, c: Cell, fx: i64, fz: i64, ox: i64, oz: i64, goes_on: bool) i64 {
+    var k: i64 = 0;
+    while (k < 3) : (k += 1) {
+        const at = Cell{ .x = c.x + ox * k, .z = c.z + oz * k };
+        if (!laneCell(m, at, .{ .x = at.x + ox, .z = at.z + oz }, fx, fz, ox, oz, goes_on)) break;
+    }
+    return k;
+}
+
+/// Drive._lane_for: meters right of the cell center where the middle of
+/// the lane runs, for travel along (fx, fz). The Road tool lays four cells,
+/// two a lane, so the middle of a lane is the line between two cells,
+/// whichever of them the route uses. Routes keep right. 0 off the road,
+/// on a single width and in the left half. null where the width across
+/// is unclear: a junction or a paved area wider than a road.
+fn laneOffset(m: *const Map, c: Cell, fx: i64, fz: i64, half_width: f64) ?f64 {
+    if (!m.isRoad(c.x, c.z)) return 0;
+    const rx = -fz;
+    const rz = fx;
+    const goes_on = m.isRoad(c.x + fx, c.z + fz) and m.isRoad(c.x + 2 * fx, c.z + 2 * fz);
+    const r = sideCount(m, c, fx, fz, rx, rz, goes_on);
+    const l = sideCount(m, c, fx, fz, -rx, -rz, goes_on);
+    if (r + l == 0) return 0;
+    if (r + l + 1 > road_width) return null;
+    const w = m.cellSize();
+    const middle = @as(f64, @floatFromInt(r - l)) * w * 0.5;
+    const half = @as(f64, @floatFromInt(r + l + 1)) * w * 0.5;
+    // A cell in the left half was chosen on purpose: a stop, a bay or a
+    // way round something on that side. Keep the planner's line there.
+    if (r > l) return 0;
+    // Kept inside the tarmac. A fence along the edge is not tarmac the
+    // body may hang over.
+    const edge_cell = Cell{ .x = c.x + rx * r, .z = c.z + rz * r };
+    const fenced = m.fenceBetween(edge_cell.x, edge_cell.z, edge_cell.x + rx, edge_cell.z + rz) != 0;
+    const margin: f64 = if (fenced) 1.05 else 0.35;
+    var want = @max(half * 0.5, half_width + 0.2);
+    const room = half - half_width - margin;
+    if (room > 0.2) {
+        want = @min(want, room);
+    } else if (fenced) want = @min(want, @max(room, 0));
+    return middle + want;
+}
+
+pub const road_width = 4;
+
+// A cardinal step between neighboring cells, or null for a diagonal.
+fn stepOf(m: *const Map, a: i32, b: i32) ?[2]i64 {
+    const p = cellAt(m, a) orelse return null;
+    const q = cellAt(m, b) orelse return null;
+    const dx = q.x - p.x;
+    const dz = q.z - p.z;
+    if (@abs(dx) + @abs(dz) != 1) return null;
+    return .{ dx, dz };
+}
+
+fn rightOf(d: [2]i64) Vec {
+    return .{ .x = @floatFromInt(-d[1]), .z = @floatFromInt(d[0]) };
+}
+
+fn same(a: ?[2]i64, b: ?[2]i64) bool {
+    const x = a orelse return false;
+    const y = b orelse return false;
+    return x[0] == y[0] and x[1] == y[1];
+}
+
+// Inside a junction the width across is the cross street. Keep the line
+// of the straight run before or after it on this same row of cells.
+fn laneAlong(m: *const Map, cells: []const i32, i: usize, d: [2]i64, half_width: f64) f64 {
+    const c = cellAt(m, cells[i]) orelse return 0;
+    if (laneOffset(m, c, d[0], d[1], half_width)) |v| return v;
+    var j = i;
+    var k: usize = 0;
+    while (j > 0 and k < 6) : (k += 1) {
+        if (!same(stepOf(m, cells[j - 1], cells[j]), d)) break;
+        j -= 1;
+        if (laneOffset(m, cellAt(m, cells[j]).?, d[0], d[1], half_width)) |v| return v;
+    }
+    j = i;
+    k = 0;
+    while (j + 1 < cells.len and k < 6) : (k += 1) {
+        if (!same(stepOf(m, cells[j], cells[j + 1]), d)) break;
+        j += 1;
+        if (laneOffset(m, cellAt(m, cells[j]).?, d[0], d[1], half_width)) |v| return v;
+    }
+    return 0;
+}
+
+/// ParkMap.bend_center: the middle of the circle a curved road corner
+/// follows. Its centerline is BEND_MID cells out, the lanes one cell
+/// either side of that.
+fn bendCenter(m: *const Map, c: Cell) ?Vec {
+    if (!m.isRoad(c.x, c.z)) return null;
+    const code = park.ground.bendCode(m, c.x, c.z);
+    if (code < 1 or code >= 201) return null;
+    const b = code - 1;
+    const sx: i64 = if (@divTrunc(b, 36) & 1 != 0) -1 else 1;
+    const sz: i64 = if (@divTrunc(b, 36) & 2 != 0) -1 else 1;
+    const gx = c.x - @divTrunc(@mod(b, 36), 6) * sx + @as(i64, @intFromBool(sx < 0));
+    const gz = c.z - @mod(b, 6) * sz + @as(i64, @intFromBool(sz < 0));
+    const w = m.cellSize();
+    return .{ .x = @as(f64, @floatFromInt(gx)) * w, .z = @as(f64, @floatFromInt(gz)) * w };
+}
+
+const bend_mid = 3.0;
+
+/// Where the driver aims for route cell `i`: the middle of its lane on a
+/// road, the cell center elsewhere. A pure function of the route and the
+/// leg's starting point, so the same cell gives the same point as the next
+/// sample, the bend's corner and the last stop. A leg starts where the
+/// vehicle stands and moves into its lane over the first cells. Next to a
+/// driveway, a gate, open ground or a building fronting the road the
+/// planner chose the cell for its clearance, so the lane eases back to the
+/// cell centers there.
+fn lanePoint(m: *const Map, cells: []const i32, i: usize, start: Vec, kind: Role) ?Vec {
+    const p = center(m, cells[i], kind) orelse return null;
+    if (kind == .tour) return p;
+    const first: ?i32 = blk: {
+        const c = m.cellOf(start.x, start.z);
+        if (!m.inBounds(c.x, c.z)) break :blk null;
+        break :blk @as(i32, @intCast(m.index(c.x, c.z)));
+    };
+    // Straight again before the nose or tail reaches what the line is kept for.
+    const hold: usize = 2 + @as(usize, @intFromFloat(@ceil(bodyLength(kind) * 0.5 / m.cellSize())));
+    var near: usize = lane_ease + hold;
+    for (0..lane_ease + hold) |k| {
+        const back = if (k <= i) fixedLine(m, cells[i - k]) else k == i + 1 and (if (first) |f| fixedLine(m, f) else true);
+        if (back or (i + k < cells.len and fixedLine(m, cells[i + k]))) {
+            near = k;
+            break;
+        }
+    }
+    // A leg ends where the driver chose to stop: the middle of a cell, at a
+    // bus stop, a curb or a bay. Ease out of the lane gently before it and
+    // arrive straight along the last step.
+    const left = cells.len - 1 - i;
+    const ease = @min(smooth(near, hold, lane_ease), smooth(left, 1, lane_end));
+    if (ease <= 0) return p;
+    var shift = laneShift(m, cells, i, start, kind, p);
+    const begin = smooth(i, 0, lane_ease);
+    if (begin < 1) {
+        var own = Vec{ .x = 0, .z = 0 };
+        const f = first orelse cells[0];
+        const d = stepOf(m, f, cells[0]);
+        if (same(d, stepOf(m, if (i > 0) cells[i - 1] else f, cells[i]))) {
+            const r = rightOf(d.?);
+            own = r.scale(r.dot(start.delta(center(m, f, kind) orelse start)));
+        }
+        shift = shift.scale(begin).add(own.scale(1 - begin));
+    }
+    return p.add(shift.scale(ease));
+}
+
+const lane_ease = 4;
+const lane_end = 6;
+
+// 0 up to `from` cells, 1 from `from + over`, an S curve between so the
+// wheels are straight again at both ends of the move.
+fn smooth(n: usize, from: usize, over: usize) f64 {
+    const x = std.math.clamp((@as(f64, @floatFromInt(n)) - @as(f64, @floatFromInt(from))) / @as(f64, @floatFromInt(over)), 0, 1);
+    return x * x * (3 - 2 * x);
+}
+
+// Off the road, or along a building that fronts it (a bus stop, a depot):
+// the planner chose these cells for their clearance.
+fn fixedLine(m: *const Map, id: i32) bool {
+    const c = cellAt(m, id) orelse return true;
+    return !m.isRoad(c.x, c.z) or m.isBuilt(c.x - 1, c.z) or m.isBuilt(c.x + 1, c.z) or m.isBuilt(c.x, c.z - 1) or m.isBuilt(c.x, c.z + 1);
+}
+
+// At a turn the incoming and outgoing lane lines meet. Round a curved
+// corner the lane is a circle about the bend's middle.
+fn laneShift(m: *const Map, cells: []const i32, i: usize, start: Vec, kind: Role, p: Vec) Vec {
+    const none = Vec{ .x = 0, .z = 0 };
+    const c = cellAt(m, cells[i]).?;
+    if (!m.isRoad(c.x, c.z)) return none;
+    const half_width = halfWidth(kind);
+    const before = if (i > 0) cells[i - 1] else blk: {
+        const s = m.cellOf(start.x, start.z);
+        if (!m.inBounds(s.x, s.z)) break :blk cells[i];
+        break :blk @as(i32, @intCast(m.index(s.x, s.z)));
+    };
+    const after: ?i32 = if (i + 1 < cells.len) cells[i + 1] else null;
+    if (bendCenter(m, c)) |mid| {
+        const from = center(m, before, kind) orelse p;
+        const to = if (after) |n| center(m, n, kind) orelse p else p;
+        var dir = to.delta(from);
+        if (dir.len() < tiny) dir = p.delta(from);
+        const out = p.delta(mid);
+        const d = out.len();
+        if (d < tiny or dir.len() < tiny) return none;
+        const tang = Vec{ .x = -out.z / d, .z = out.x / d };
+        const side: f64 = if (tang.dot(dir) < 0) 1 else -1;
+        const lane = @max(@as(f64, road_width) * m.cellSize() * 0.25, half_width + 0.2);
+        return mid.add(out.scale((bend_mid * m.cellSize() + side * lane) / d)).delta(p);
+    }
+    var in = stepOf(m, before, cells[i]);
+    var out = if (after) |n| stepOf(m, cells[i], n) else null;
+    // A diagonal step changes cells within the lane. Use the other one.
+    if (in == null) in = out;
+    if (out == null) out = in;
+    var shift = none;
+    if (in) |d| shift = shift.add(rightOf(d).scale(laneKeep(m, cells, i, d, half_width)));
+    if (out) |d| {
+        const parallel = if (in) |e| d[0] * e[0] + d[1] * e[1] != 0 else false;
+        if (!parallel) shift = shift.add(rightOf(d).scale(laneKeep(m, cells, i, d, half_width)));
+    }
+    return shift;
+}
+
+// Across the road, where the lane of route cell `j` runs. null off the road.
+fn laneLine(m: *const Map, cells: []const i32, j: usize, d: [2]i64, half_width: f64) ?f64 {
+    const c = cellAt(m, cells[j]) orelse return null;
+    if (!m.isRoad(c.x, c.z)) return null;
+    const w = m.cellSize();
+    const at = Vec{ .x = (@as(f64, @floatFromInt(c.x)) + 0.5) * w, .z = (@as(f64, @floatFromInt(c.z)) + 0.5) * w };
+    return rightOf(d).dot(at) + laneAlong(m, cells, j, d, half_width);
+}
+
+// A cell where the route moves from one lane to the other keeps its
+// center, so a lane change is spread over the cells it crosses instead
+// of jumping a whole lane in one step.
+fn laneKeep(m: *const Map, cells: []const i32, i: usize, d: [2]i64, half_width: f64) f64 {
+    const shift = laneAlong(m, cells, i, d, half_width);
+    if (shift == 0) return 0;
+    const here = laneLine(m, cells, i, d, half_width) orelse return 0;
+    const c = cellAt(m, cells[i]).?;
+    for ([_]isize{ -1, 1 }) |k| {
+        const j = @as(isize, @intCast(i)) + k;
+        if (j < 0 or j >= cells.len) continue;
+        const n = cellAt(m, cells[@intCast(j)]) orelse continue;
+        // Only a step forward or back along d. A turn moves across it.
+        if ((n.x - c.x) * d[0] + (n.z - c.z) * d[1] == 0) continue;
+        const there = laneLine(m, cells, @intCast(j), d, half_width) orelse continue;
+        if (@abs(there - here) > 0.5) return 0;
+    }
+    return shift;
+}
+
 const Aim = struct {
     at: Vec,
     axis: ?Vec = null,
@@ -280,6 +527,7 @@ const Passing = struct {
     // mirrors on two adjacent paths while staying inside their cells.
     const nudge = 0.18;
     const crawl = 1.5;
+    const off_line = 0.01;
 
     fn consider(self: *Passing, ahead: f64, side: f64, clearance: f64, width: f64, follow: f64, speed: f64, other: Role, half: f64, bus: bool) void {
         // Hold the lane until both tails have cleared. Keep a neighbor
@@ -458,18 +706,18 @@ pub const Motor = struct {
     fn aim(self: *const Motor, m: *const Map, cells: []const i32, kind: Role) ?Aim {
         const i = self.index;
         const goal = cellAt(m, cells[i]) orelse return null;
-        const mid = center(m, cells[i], kind) orelse return null;
+        const mid = lanePoint(m, cells, i, self.start, kind) orelse return null;
         var prev = self.start;
         if (i != 0) {
             const last = cellAt(m, cells[i - 1]) orelse return null;
             if (!edge(m, last, goal, kind)) return null;
-            prev = center(m, cells[i - 1], kind) orelse return null;
+            prev = lanePoint(m, cells, i - 1, self.start, kind) orelse return null;
         } else if (kind != .tour) {
             const last = m.cellOf(prev.x, prev.z);
             if (!m.inBounds(last.x, last.z) or !edge(m, last, goal, kind)) return null;
         } else if (mid.delta(prev).len() > m.cellSize() * 3) return null;
         if (i + 1 < cells.len) {
-            const next = center(m, cells[i + 1], kind) orelse return null;
+            const next = lanePoint(m, cells, i + 1, self.start, kind) orelse return null;
             var point = curve(m, prev, mid, next, self.stage);
             if (kind == .maintenance or kind == .ranger or cart(kind) or (kind == .bus and point.last and self.stage == 0)) {
                 const from = if (self.stage == 0) prev else curve(m, prev, mid, next, self.stage - 1).at;
@@ -505,9 +753,8 @@ pub const Motor = struct {
         var prev = Vec.here(e);
         var d: f64 = 0;
         var dir: Vec = .{ .x = 0, .z = 0 };
-        for (cells[self.index..], self.index..) |id, i| {
-            const cell = cellAt(m, id) orelse return null;
-            const at = Vec{ .x = (@as(f64, @floatFromInt(cell.x)) + 0.5) * m.cellSize(), .z = (@as(f64, @floatFromInt(cell.z)) + 0.5) * m.cellSize() };
+        for (self.index..cells.len) |i| {
+            const at = lanePoint(m, cells, i, self.start, kind) orelse return null;
             const diff = at.delta(prev);
             const length = diff.len();
             if (length > tiny) {
@@ -521,8 +768,7 @@ pub const Motor = struct {
                 d += length;
             }
             if (i == cells.len - 1) {
-                const stop = center(m, id, kind) orelse return null;
-                const remain = if (i == self.index) stop.delta(Vec.here(e)).len() else d;
+                const remain = if (i == self.index) at.delta(Vec.here(e)).len() else d;
                 return @min(speed, approach(remain, self.speed, p.brake, time));
             }
             if (d > 12 or i >= self.index + 8) break;
@@ -556,7 +802,7 @@ pub const Motor = struct {
     /// Vehicle._tour. A fence on the approach still blocks the journey.
     fn curb(self: *Motor, m: *const Map, e: *Entity, cells: []const i32, kind: Role, shape: park.map.Shape) bool {
         if (self.index + @as(u32, if (kind == .bus) 3 else 2) < cells.len) return false;
-        const goal = center(m, cells[cells.len - 1], kind) orelse return false;
+        const goal = lanePoint(m, cells, cells.len - 1, self.start, kind) orelse return false;
         const reach = if (kind == .tour) 1.0 else shape.front + 0.1;
         if (goal.delta(Vec.here(e)).len() > reach) return false;
         const mode: u64 = if (kind == .bus) park.map.BODY_ALL else park.map.BODY_GATES;
@@ -590,7 +836,8 @@ pub const Motor = struct {
             !std.math.isFinite(e.x) or !std.math.isFinite(e.z) or !m.inBounds(m.cellOf(e.x, e.z).x, m.cellOf(e.x, e.z).z)) return self.stopped(e, .blocked);
         if (self.index == cells.len) return self.stopped(e, .arrived);
         if (dt == 0) return .waiting;
-        const goal = center(m, cells[cells.len - 1], route_kind) orelse return self.stopped(e, .blocked);
+        if (!self.oriented) self.start = Vec.here(e);
+        const goal = lanePoint(m, cells, cells.len - 1, self.start, route_kind) orelse return self.stopped(e, .blocked);
         const p = Profile.of(kind);
         const shape = p.shape();
         const mode: u64 = park.map.BODY_WALLS | if (kind == .bus) park.map.BODY_ALL else park.map.BODY_GATES;
@@ -617,7 +864,9 @@ pub const Motor = struct {
                 const limit_speed = self.limit(m, e, cells, p, route_kind, time) orelse return self.stopped(e, .blocked);
                 var traffic = Traffic.scan(e, registry, handle, dir, p, limit_speed, self.crowd_wait, goal, self.speed, time, offset);
                 if (offset != null and !traffic.passing.choose(m, e, right)) traffic.gap = 0;
-                if (@abs(traffic.passing.want) > tiny or @abs(traffic.passing.offset) > tiny)
+                // Slow while out of the lane. Rounding on a lane line
+                // between cells is not a lane change.
+                if (@abs(traffic.passing.want) > Passing.off_line or @abs(traffic.passing.offset) > Passing.off_line)
                     traffic.speed = @min(traffic.speed, 5);
                 const speed = std.math.clamp(traffic.speed, @max(0, self.speed - p.brake * time), self.speed + p.accel * time);
                 const distance = @min(length, traffic.gap, (self.speed + speed) * time * 0.5);
@@ -954,6 +1203,43 @@ test "zero time, empty and stale routes, invalid progress and removed handles ar
     try t.expect(!(Motor{ .yaw = 7 }).valid(2));
     try t.expect(reg.remove(h));
     try t.expectEqual(.blocked, motor.advance(m, &reg, h, &path, .security, tick));
+}
+
+test "drivers keep to the middle of their lane on a four-cell road, not the curb cells" {
+    defer park.world.shutdown();
+    const m = try fixture();
+    for (2..30) |z| for (5..9) |x| {
+        _ = m.setCell(tile(@intCast(x), @intCast(z)), park.map.ROAD, 0, 0, 0, false);
+    };
+    // The route runs down the curb cells. The lane's middle is the line
+    // between the two cells of each half: 12 m going +z, 16 m going -z.
+    for ([_]struct { kind: Role, x: i32, line: f64, dz: i32 }{
+        .{ .kind = .maintenance, .x = 5, .line = 12, .dz = 1 },
+        .{ .kind = .bus, .x = 8, .line = 16, .dz = -1 },
+    }) |case| {
+        var reg = Registry.init(t.allocator);
+        defer reg.deinit();
+        var cells: [24]i32 = undefined;
+        const z0: i32 = if (case.dz > 0) 3 else 28;
+        for (&cells, 0..) |*id, i| id.* = tile(case.x, z0 + case.dz * @as(i32, @intCast(i + 1)));
+        const h = try spawn(&reg, m, tile(case.x, z0), case.kind);
+        const e = reg.get(h).?;
+        var motor = Motor{};
+        var checked: usize = 0;
+        for (0..600) |_| {
+            const result = motor.advance(m, &reg, h, &cells, case.kind, tick);
+            if (result == .arrived) break;
+            try t.expectEqual(.moving, result);
+            // Away from both ends of the leg, the whole body is on the line.
+            if (motor.index >= 8 and motor.index + 8 < cells.len) {
+                try t.expectApproxEqAbs(case.line, e.x, 0.02);
+                checked += 1;
+            }
+        } else return error.Stalled;
+        try t.expect(checked > 10);
+        // It still stops where the leg ends, at the cell's middle.
+        try t.expectApproxEqAbs(@as(f64, @floatFromInt(case.x)) * 2 + 1, e.x, 1e-6);
+    }
 }
 
 test "lane change near a platform eases steering to keep the tail clear" {
