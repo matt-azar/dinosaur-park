@@ -19,6 +19,7 @@ Overlap: item-142 (Grok Build) claims all of `src/game/`, `src/presentation/`, `
 
 - Play is offered for any living dinosaur that is awake and on the ground, and any living goat or pig, in parks (sandbox and normal) and reserves. Not in missions or exercises other than through their own rules.
 - The walk key (Tab) leaves the animal. Taking over needs the owner in the park view.
+- Matt (2026-12-20): with a dinosaur selected (the camera following it) or a goat or pig tracked, the walk key (Tab) takes it over, the same action as its Play button, instead of starting walk mode. With nothing selected Tab places the owner as before (`Scene.selectedAnimal` in `src/view.zig`, test "herd UI: the walk key takes over the selected dinosaur").
 - A played animal in a park can leave its exhibit only where the AI could (same walkable ground and fence checks).
 - The plate shows a named dinosaur's name, otherwise its species. Livestock shows Goat, Pig (park) or Feral pig (reserve).
 - The park's top bar stays on screen while playing, as in walk mode.

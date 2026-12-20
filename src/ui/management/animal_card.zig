@@ -375,7 +375,7 @@ const Inspector = struct {
             const spot = if (reserve) lines[0] else lines[1];
             const px = if (reserve) spot.x + follow_w + 4 else spot.x + spot.w - play_w;
             var tip_buf: [96]u8 = undefined;
-            const tip = print(&tip_buf, "Play as this dinosaur. {s} hands it back.", .{self.c.ui.settings.label(.walk_mode)}) catch "Play as this dinosaur.";
+            const tip = print(&tip_buf, "Play as this dinosaur ({0s}). {0s} hands it back.", .{self.c.ui.settings.label(.walk_mode)}) catch "Play as this dinosaur.";
             const asleep = d.state == an.DS.DS_SLEEP or w.airborne;
             const r: Rect = .{ .x = px, .y = spot.y, .w = play_w, .h = 30 };
             if (asleep) {

@@ -1490,6 +1490,18 @@ pub const Scene = struct {
         self.ui.message(std.fmt.bufPrint(&buf, "You are the animal now. {s} to leave.", .{self.ui.settings.label(.walk_mode)}) catch "You are the animal now.");
     }
 
+    /// The Play button of the animal the player has selected, if any: a
+    /// dinosaur the camera follows or a goat or pig being tracked.
+    fn selectedAnimal(self: *const Scene) ?hud.Action {
+        if (self.ui.placing_owner or played.active(self.world)) return null;
+        if (self.ui.range.tracking) |n| return .{ .livestock = .{ .play = n } };
+        const i = self.orbit.follow orelse return null;
+        const p = if (self.world.population) |*pop| pop else return null;
+        const h = p.registry.handle(.dinosaur, i) orelse return null;
+        if (h.generation != self.orbit.generation) return null;
+        return .{ .animal_action = .{ .play = h } };
+    }
+
     /// The player's egg as drawn: a quick rock that dies away after the
     /// last push, toward the way the player faces.
     fn eggView(self: *const Scene) @import("presentation/animal_world.zig").Egg {
@@ -2635,6 +2647,9 @@ pub const Scene = struct {
             if (code == sdl.SDLK_M) return self.activate(.minimap);
             if (code == sdl.SDLK_TAB) {
                 if (self.finances != null or self.roster != null or self.inspector != null) return self.key(code);
+                // Matt (2026-12-20): with an animal selected, the walk key
+                // takes it over, as its Play button does.
+                if (self.selectedAnimal()) |action| return self.activate(action);
                 return self.activate(.walk);
             }
         }

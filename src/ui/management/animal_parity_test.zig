@@ -521,3 +521,29 @@ test "dead dinosaur carcass opens the 0.3.1 popup with cause of death and meat l
     try animal.draw(c, info, s, orbit);
     try labels.expectText(&mesh, "Dead: killed by");
 }
+
+test "herd UI: the walk key takes over the selected dinosaur, hands it back, and walks with nothing selected" {
+    var tmp = t.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    defer park.world.shutdown();
+    const life = try Life.init(false);
+    var session = Session{ .source = life.bytes, .world = life.s };
+    defer session.deinit();
+    const s = &session.world;
+    const played = @import("../../game/player/played_animal.zig");
+    const hatch = @import("../../game/dinosaurs/hatch.zig");
+    const h = try hatch.founder(&s.population.?, s.catalog.?.data(), .{ .species = "edmontosaurus", .x = 64, .z = 7 }, false);
+    const scene = try open(&tmp, &session);
+    defer fixture.close(scene);
+    try select(scene, h);
+    _ = try scene.keyboard(keys.SDLK_TAB);
+    try expect(played.isDinosaur(s, h));
+    try expect(!s.owner.active());
+    _ = try scene.keyboard(keys.SDLK_TAB);
+    for (0..4) |_| try s.step();
+    try expect(!played.active(s));
+    try expect(scene.orbit.follow == null);
+    _ = try scene.keyboard(keys.SDLK_TAB);
+    try expect(scene.ui.placing_owner);
+    try expect(!played.active(s));
+}
