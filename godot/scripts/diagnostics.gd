@@ -20,6 +20,7 @@ const FIRST_REPORT_S := 3.0
 ## A hitch is a frame over both this and HITCH_FACTOR times the average.
 const HITCH_MIN_MS := 50.0
 const HITCH_FACTOR := 2.5
+const STALL_MS := 500.0
 
 var host: Object
 var enabled := true
@@ -172,6 +173,8 @@ func _parts() -> Dictionary:
 
 
 func _close_frame(wall_ms: float, viewport: Viewport) -> void:
+	if wall_ms >= STALL_MS:
+		_stall(wall_ms)
 	var dt := wall_ms / 1000.0
 	_since += dt
 	_label_check += dt
@@ -213,6 +216,18 @@ func _close_frame(wall_ms: float, viewport: Viewport) -> void:
 		_avg_ms = lerpf(_avg_ms, wall_ms, 0.05)
 	if _since >= _next_report and _walls.size() >= 10:
 		_report()
+
+
+## A frame of STALL_MS or more, also under the loading screen and on the title,
+## where the frame figures are not kept: what the script spent and what was
+## left for Godot's drawing (shader compiles land there on a first run).
+func _stall(wall_ms: float) -> void:
+	var bits := PackedStringArray()
+	for k in _laps:
+		if _laps[k] >= 1.0:
+			bits.append("%s %.0f" % [k, _laps[k]])
+	print("[stall] %.0f ms frame at frame %d: script %.0f ms (%s), left for drawing %.0f ms" % [
+		wall_ms, Engine.get_frames_drawn(), _process_ms, ", ".join(bits), maxf(0.0, wall_ms - _process_ms)])
 
 
 func _sum_values(d: Dictionary, skip: Array) -> float:
