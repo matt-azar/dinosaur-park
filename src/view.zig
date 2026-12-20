@@ -2979,6 +2979,7 @@ pub const Scene = struct {
             ui.intro = @max(0, ui.intro - seconds);
             ui.walk_tips = @max(0, ui.walk_tips - seconds);
         }
+        if (!ui.at_title) ui.key_hints.frame(@import("ui/hud/key_hints.zig").role(self.world), seconds, ui.menu == null and !ui.welcome and self.world.story.talk == null);
         camp_ui.frame(ui, self.world, seconds);
         if (self.asking() or self.naming() or ui.browser.mode == .save or (ui.at_title and self.lobby.page == .challenge and ui.challenge.typing()) or (ui.at_title and self.lobby.page == .islands and self.lobby.picker.editing)) {
             if (!sdl.SDL_TextInputActive(window)) _ = sdl.SDL_StartTextInput(window);

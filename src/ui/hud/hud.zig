@@ -250,6 +250,7 @@ pub const Ui = struct {
     remaining: f32 = 0,
     intro: f32 = 0,
     walk_tips: f32 = 0,
+    key_hints: @import("key_hints.zig").State = .{},
     encouragement: @import("../../presentation/walk.zig").Encouragement = .{},
 
     pub fn dragScroll(self: *Ui) void {
@@ -1282,6 +1283,9 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
             !ui.challenge.modal(w) and info.can_build and !w.owner.active() and !@import("../../game/player/played_animal.zig").active(w))
             try @import("adviser_cards.zig").draw(c, w);
     }
+    if (world) |w| if (!menu and !ui.welcome and ui.panel == .none and w.story.talk == null and !ui.challenge.modal(w) and
+        (!w.scenario.mission() or w.scenario.status == .running))
+        try @import("key_hints.zig").draw(c, w);
     if (ui.welcome) if (world) |w| try @import("../management/welcome.zig").draw(c, w);
     if (ui.remaining > 0 and ui.attendant != null and ui.panel == .none and ui.menu == null) {
         try replyCaption(c);
