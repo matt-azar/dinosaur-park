@@ -3,16 +3,13 @@
   "goal": "Remake the props still built from code primitives (fruit, campfire, dropped pack, mission cairn, then the rest of the audit) as textured Blender models",
   "accept": "Each remade prop draws from a GLB in game, close up and far, within the mjapc Low triangle budget; the code shape stays only as the fallback",
   "rank": 40,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/standins-audit.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-standins",
-  "paths": [
-    "docs/handoffs/standins-audit.md",
-    "tools/blender/props/",
-    "assets/standalone/embedded.json",
-    "data/camp.dpz"
-  ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Batch 2 in a fresh thread: dead-tree snag, construction frame, litter (instanced), feeder hatch and cage as separate moving parts. Graphics review of batch 1 still owed.",
+  "checkpoint": {
+    "revision": "edf52bb8ef36afcd294d8659d7a55d15b72f2846",
+    "checks": "Batch 1 (6 props) drawn in the Godot frontend on llvmpipe; zig build test exit 0; tests/run_all.sh -q ENGINE PASS"
+  }
 }
