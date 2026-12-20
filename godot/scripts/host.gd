@@ -155,6 +155,8 @@ var water_mat: ShaderMaterial
 var ground_style := 0 # 0 = 0.4.0, 1 = 0.3.1
 var last_surface_detail := -1.0
 var land_tex: ImageTexture
+# The ground noise lattice (item-174), the same for every park.
+var ground_hash_tex: ImageTexture
 var shore_tex: ImageTexture
 var shadow_level := -1
 var shadow_walking := false
@@ -1552,6 +1554,15 @@ func _take_terrain() -> void:
 		cover_mat.set_shader_parameter("ground_tex", ground_tex)
 		ground_mat.set_shader_parameter("ground_style", ground_style)
 		cover_mat.set_shader_parameter("ground_style", ground_style)
+		# The ground noise's hash lattice (item-174): one filtered fetch in
+		# place of four hashes, paid in both of Medium's passes.
+		var side: int = host.ground_hash_side()
+		if ground_hash_tex == null:
+			ground_hash_tex = ImageTexture.create_from_image(Image.create_from_data(side, side, false, Image.FORMAT_RH, host.ground_hash()))
+		for mat in [ground_mat, cover_mat]:
+			mat.set_shader_parameter("hash_tex", ground_hash_tex)
+			mat.set_shader_parameter("hash_origin", float(host.ground_hash_origin()))
+			mat.set_shader_parameter("hash_side", float(side))
 		water_mat.set_shader_parameter("water_normal_tex", water_normal_tex)
 		created = true
 		sky_key = Vector4(-1, -1, -1, -1)

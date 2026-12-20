@@ -21,6 +21,7 @@ const models = @import("presentation/models.zig");
 const gpu = @import("godot/gpu.zig");
 const policy = @import("godot/policy.zig");
 const inputdiff = @import("godot/inputdiff.zig");
+const ground_hash = @import("godot/ground_hash.zig");
 const web_audio = @import("web/audio.zig");
 const types = @import("core/assets/model_data.zig");
 
@@ -1073,6 +1074,20 @@ const ParkHost = struct {
     pub fn landPaint(_: *ParkHost) gd.PackedByteArray {
         return bytesOf(if (gpu.frame.land_paint) |p| p.pixels else &.{});
     }
+    /// The ground's noise lattice: side x side half floats
+    /// (src/godot/ground_hash.zig).
+    pub fn groundHash(_: *ParkHost) gd.PackedByteArray {
+        var out = gd.PackedByteArray.init();
+        out.resize(ground_hash.side * ground_hash.side * 2);
+        ground_hash.fill(out.itemsMut());
+        return out;
+    }
+    pub fn groundHashOrigin(_: *ParkHost) i64 {
+        return ground_hash.origin;
+    }
+    pub fn groundHashSide(_: *ParkHost) i64 {
+        return ground_hash.side;
+    }
     /// [atlas_serial, atlas_width, atlas_height, minimap_serial, minimap_y, minimap_side, pasture_serial, pasture_side]
     pub fn atlasInfo(_: *ParkHost) gd.PackedInt32Array {
         const f = &gpu.frame;
@@ -1687,6 +1702,9 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "terrain_chunk_colors", terrainChunkColors);
         gd.registerMethod(ParkHost, n, "shore_pixels", shorePixels);
         gd.registerMethod(ParkHost, n, "land_paint", landPaint);
+        gd.registerMethod(ParkHost, n, "ground_hash", groundHash);
+        gd.registerMethod(ParkHost, n, "ground_hash_origin", groundHashOrigin);
+        gd.registerMethod(ParkHost, n, "ground_hash_side", groundHashSide);
         gd.registerMethod(ParkHost, n, "atlas_info", atlasInfo);
         gd.registerMethod(ParkHost, n, "atlas_pixels", atlasPixels);
         gd.registerMethod(ParkHost, n, "minimap_pixels", minimapPixels);

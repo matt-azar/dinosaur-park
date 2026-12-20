@@ -17,6 +17,11 @@ render_mode cull_disabled;
 uniform sampler2D land_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D shore_tex : filter_linear, repeat_disable;
 uniform sampler2DArray ground_tex : filter_linear_mipmap, repeat_enable;
+// hashPoint at each integer point from hash_origin, hash_side wide
+// (src/godot/ground_hash.zig). 0: no texture, latticeNoise hashes instead.
+uniform sampler2D hash_tex : filter_linear, repeat_disable;
+uniform float hash_origin = -256.0;
+uniform float hash_side = 0.0;
 // 0 = 0.4.0 Living Paleoart procedural ground, 1 = 0.3.1 Tex.ground() layers.
 uniform int ground_style = 0;
 // 0 = Low, 1 = Medium, 2 = High/Ultra.
@@ -139,6 +144,21 @@ float cloudNoise(vec2 p) {
 	t *= t * (3.0 - 2.0 * t);
 	return mix(mix(hashPoint(i), hashPoint(i + vec2(1.0, 0.0)), t.x),
 			mix(hashPoint(i + vec2(0.0, 1.0)), hashPoint(i + vec2(1.0, 1.0)), t.x), t.y);
+}
+
+// cloudNoise as one filtered fetch of the hash lattice: bilinear filtering
+// at the smoothstep-shifted coordinate is the same four-corner blend. The
+// shadowed sun runs the whole fragment a second time in Compatibility, so
+// the hashes cost twice (item-174, December 20, 2026). No mipmaps, so the
+// fetch is safe in branches.
+float latticeNoise(vec2 p) {
+	vec2 c = floor(p) - hash_origin;
+	if (hash_side > 0.0 && min(c.x, c.y) >= 0.0 && max(c.x, c.y) < hash_side - 1.0) {
+		vec2 t = fract(p);
+		t *= t * (3.0 - 2.0 * t);
+		return textureLod(hash_tex, (c + t + 0.5) / hash_side, 0.0).r;
+	}
+	return cloudNoise(p);
 }
 
 // --- ground.glsl ---------------------------------------------------------------
@@ -343,8 +363,8 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	float rise = max(0.001, 0.5 * (abs(hx) + abs(hy)));
 	// Broad patches of meadow break up the bare field.
 	vec2 field = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p;
-	vec2 drift = vec2(cloudNoise(p * 0.17), cloudNoise(p.yx * 0.11 + 9.0)) - 0.5;
-	float meadow = cloudNoise(field * vec2(0.139, 0.177) + drift * 0.49);
+	vec2 drift = vec2(latticeNoise(p * 0.17), latticeNoise(p.yx * 0.11 + 9.0)) - 0.5;
+	float meadow = latticeNoise(field * vec2(0.139, 0.177) + drift * 0.49);
 	float broad = smoothstep(0.24, 0.76, meadow) - 0.5;
 	// Mipmapped strokes at the two grass scales.
 	mat2 sweep = mat2(vec2(0.171, 0.083), vec2(-0.083, 0.171));
@@ -474,7 +494,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	}
 	// GrazeMarks: thin grass first, then break through to trampled soil (ground.glsl:341-348).
 	if (worn_ > 0.02 && grass > 0.0) {
-		float ragged = meadow * 0.6 + 0.4 * cloudNoise(field * 0.43);
+		float ragged = meadow * 0.6 + 0.4 * latticeNoise(field * 0.43);
 		float bare = smoothstep(0.42, 0.78, worn_ + (ragged - 0.5) * 0.8);
 		vec3 dirt = earth * (0.91 + wash * 0.13 + 0.41 * aggregate.y);
 		vec3 thin = mix(base, mix(straw, dirt, 0.12), smoothstep(0.05, 0.55, worn_) * 0.7);
@@ -505,9 +525,9 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	if (stone > 0.0) {
 		// Strata tilted through the hillside in three dimensions.
 		float bed = 0.74 * (land_.x + dot(p, vec2(0.12, -0.07))) + 0.80 * broad + 0.12 * stroke;
-		float slab = cloudNoise(vec2(p.x * 0.37 + p.y * 0.26, bed * 1.23));
+		float slab = latticeNoise(vec2(p.x * 0.37 + p.y * 0.26, bed * 1.23));
 		if (quality >= 1.0) {
-			bed += 0.64 * (cloudNoise(vec2(p.x * 0.17 - p.y * 0.23, bed * 0.43)) - 0.5);
+			bed += 0.64 * (latticeNoise(vec2(p.x * 0.17 - p.y * 0.23, bed * 0.43)) - 0.5);
 		}
 		float aa = rise + 0.19 * pixel;
 		float seam = groundStroke(abs(fract(bed) - 0.5), 0.044, aa + 0.018);
