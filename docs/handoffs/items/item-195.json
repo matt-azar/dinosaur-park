@@ -76,9 +76,9 @@
     "summary": "All types and nearest-first cut: no blocker. Off-screen people counting toward the cut fixed; open low: one-frame stale cut on camera jumps, double count for a person drawn twice.",
     "revision": "408b4bbbd75d1aabc67ef54e4aff97849439328a"
   },
-  "next": "Matt's look at agent-shots/2026-12-20-mocap-walk; dellpc timing",
+  "next": "Matt's verdict on the reworked walk",
   "checkpoint": {
-    "revision": "cd68dd04291ca81c298260cc7d08c6ad0488fc4c",
-    "checks": "zig test crowd_gait (5 pass), tests/run_all.sh -q ENGINE PASS, zig build test-uidiff diff=0, Godot Showcase shots"
+    "revision": "b5b8dd7594369247e7552d16a43df07d13df9f5b",
+    "checks": "crowd_gait unit tests 5/5; tests/run_all.sh -q ENGINE PASS before rebase; zig build godot after rebase; watched all 17 types (treadmill recording) and a Showcase street sequence"
   }
 }
