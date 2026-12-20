@@ -12,5 +12,10 @@
     "godot/shaders/zig_model.gdshaderinc",
     "src/viewer/shaders/model.vert"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "independent subagent reviewer",
+    "summary": "9 findings (2 high: a charge at a small raptor replaced flight from a hunting T. rex, a hurt herbivore never fled small hunters), all fixed in 002c0e3c with tests that fail when reverted",
+    "revision": "efaac1ccf181923e2526d892ce501864d2e0412b"
+  }
 }
