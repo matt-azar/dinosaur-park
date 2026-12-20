@@ -93,6 +93,17 @@ HUMAN = ("Single isolated 3D game character reference render of {subject}. Seen 
  "Simple facial features and clean clothes in khaki, cream, deep teal, slate blue or charcoal. " + LOOK)
 # Crowd people rigged like the owner (Matt, 2026-12-20: the two-model trial, tools/people/crowd.py).
 HUMANS = {'owner', 'owner_park', 'crowd_polo', 'crowd_ranger'}
+# The other crowd types (Matt, 2026-12-20: "rig the other NPC types"): women and children too, and
+# the small things that tell the types apart (caps, packs, cameras) kept flat against the body.
+CROWD = ("Single isolated 3D game character reference render of {subject}. Seen straight from the front, camera at chest height, "
+ "full body from head to shoes in frame with margin, centered, on a plain flat light-gray studio background, no ground, "
+ "nothing in the hands, no weapons, no lettering. "
+ "The person stands in a strict T pose: legs straight and slightly apart, feet flat, both arms held straight out to the sides perfectly level at shoulder height, "
+ "palms down, fingers together, head level looking straight ahead, mouth closed. Clothes fit close to the body, sleeves end clear of the wrists, "
+ "anything carried sits flat against the body. Simple facial features and clean clothes. " + LOOK)
+CROWDS = {'crowd_hiker', 'crowd_photographer', 'crowd_birder', 'crowd_backpacker', 'crowd_sundress', 'crowd_day_visitor',
+ 'crowd_shoulder_bag', 'crowd_boy', 'crowd_girl', 'crowd_flat_cap', 'crowd_cardigan', 'crowd_cleaner', 'crowd_mechanic',
+ 'crowd_driver', 'crowd_guard'}
 PROPS = {'rifle', 'rifle_iron', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
 # The owner's office (Matt, 2026-12-11: "an office in the headquarters", "make sure it looks nice"):
 # furniture seen as the buildings are, but in the office's own materials.
@@ -292,13 +303,13 @@ def fetch(url, path):
 
 
 def ref_request(name, prompts):
-    return ('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else NATURE if name in NATURALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
+    return ('fal-ai/nano-banana-2', {'prompt': (GATE if name in GATES else RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else CROWD if name in CROWDS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else NATURE if name in NATURALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TALL_TREES or name == 'gate_slide_high' else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'})
 
 
 def mesh_request(name, url):
     body = {'input_image_url': url, 'generate_type': 'Normal'}
-    if name in DINOS or name in HUMANS:
+    if name in DINOS or name in HUMANS or name in CROWDS:
         body['enable_pbr'] = True
     return 'fal-ai/hunyuan-3d/v3.1/pro/image-to-3d', body
 

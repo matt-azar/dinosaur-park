@@ -49,6 +49,12 @@ fn hideTint(form: Text, number: u32) data.Vec4 {
     return result;
 }
 
+test "rigged people go to the nearest candidates" {
+    var near = [_]f32{ 49, 4, 400, 1, 100, 9 };
+    try std.testing.expectEqual(std.math.inf(f32), Library.riggedCut(near[0..], 6));
+    try std.testing.expectEqual(@as(f32, 9), Library.riggedCut(near[0..], 3));
+}
+
 test "herd painting follows animal number independently of the camera" {
     const t = std.testing;
     const plain = hideTint("raptor", 0);
@@ -171,8 +177,9 @@ const Person = struct {
 };
 
 /// Crowd types with a rigged model (`people/rigged_<type>`, tools/people/crowd.py):
-/// the two-model trial of item-195, a guest in a polo shirt and the ranger uniform.
-const rigged_types = [_]u8{ 0, 13 };
+/// every guest and staff type (item-195). Type 17, the old reserve owner's
+/// outfit, is worn by nobody since the owner has his own model.
+const rigged_types = [_]u8{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 
 /// The nearest people of a rigged type use the owner's skeleton and clips, the
 /// rest keep the crowd's shader animation. Radius and count per preset:
@@ -397,6 +404,10 @@ pub const Library = struct {
     residents: [5]usize = @splat(0),
     /// People drawn with a skeleton this frame (`rigged_cap`).
     rigged: usize = 0,
+    /// Squared eye distances of last frame's people who could be rigged, and
+    /// the cut that keeps the skeletons for the nearest `rigged_cap` of them.
+    rigged_near: std.ArrayList(f32) = .empty,
+    rigged_cut2: f32 = std.math.inf(f32),
 
     const Leaf = struct { asset: *Asset, x: u16, z: u16, vertical: bool, shut: Mat, raised: Mat };
 
@@ -431,6 +442,7 @@ pub const Library = struct {
         self.clearHerd();
         self.herd.deinit(a);
         self.crowd.deinit(a);
+        self.rigged_near.deinit(a);
         self.cabins.deinit(a);
         self.axles.deinit(a);
         self.bridges.shapes.deinit(a);
@@ -784,6 +796,13 @@ pub const Library = struct {
                 try landmarks.addPark(mesh, &.{row});
             } else try landmarks.add(mesh, &.{row});
         }
+        // Load the rigged people with the park, not as the first one walks up.
+        if (@import("rendering/host.zig").godot) {
+            for (rigged_types) |type_id| {
+                var name: [32]u8 = undefined;
+                _ = try self.get(try std.fmt.bufPrint(&name, "people/rigged_{d}", .{type_id}));
+            }
+        }
         for (places.fence_keys) |key| {
             if (try self.get(key) == null) return true;
         }
@@ -817,6 +836,8 @@ pub const Library = struct {
         self.view = bounds.View.from(cam);
         self.residents = @splat(0);
         self.rigged = 0;
+        self.rigged_cut2 = riggedCut(self.rigged_near.items, rigged_cap[@intFromFloat(std.math.clamp(cam.details[1], 0, 3))]);
+        self.rigged_near.clearRetainingCapacity();
         self.batch.reset(@floatCast(seconds));
         if (focus[1] < -60) return;
         if (cam.fog_start < cam.fog_end) try self.castBridges(); // Exclude the title stage.
@@ -914,9 +935,14 @@ pub const Library = struct {
         const pose = (@as(u32, @intFromFloat(@max(0, style.look[1]))) >> 6) & 15;
         const gesture = pose != 0 and pace < 0.3;
         const eye = self.view.eye;
-        const reach = rigged_radius[level] * if (p.rigged) @as(f32, 1.1) else 1;
+        const keep: f32 = if (p.rigged) 1.1 else 1;
+        const reach = rigged_radius[level] * keep;
         const d2 = (eye[0] - base[0]) * (eye[0] - base[0]) + (eye[1] - base[1]) * (eye[1] - base[1]) + (eye[2] - base[2]) * (eye[2] - base[2]);
-        p.rigged = !gesture and d2 < reach * reach and self.rigged < rigged_cap[level];
+        const candidate = !gesture and d2 < reach * reach;
+        if (candidate) try self.rigged_near.append(self.a, d2);
+        // People are drawn in entity order, so the cap alone would go to
+        // whoever comes first. Last frame's distances give the nearest.
+        p.rigged = candidate and d2 <= self.rigged_cut2 * keep * keep and self.rigged < rigged_cap[level];
         if (!p.rigged) return false;
         var name: [32]u8 = undefined;
         const asset = (try self.get(try std.fmt.bufPrint(&name, "people/rigged_{d}", .{style.type_id}))) orelse {
@@ -945,6 +971,14 @@ pub const Library = struct {
             .look = style.look,
         }, skin, sphere, 0);
         return true;
+    }
+
+    /// The squared distance of the `cap`-th nearest candidate, or infinity
+    /// when all of them fit. Reorders `near`.
+    fn riggedCut(near: []f32, cap: usize) f32 {
+        if (near.len <= cap) return std.math.inf(f32);
+        std.mem.sortUnstable(f32, near, {}, std.sort.asc(f32));
+        return near[cap - 1];
     }
 
     fn placePerson(self: *Library, asset: *const Asset, style: people.Style, base: Vec, transform: Mat, gait: data.Vec4, distant: ?*bool) !void {

@@ -1,10 +1,19 @@
-# Rigged people near the camera (two-model trial)
+# Rigged people near the camera
 
 Status: open
 
 Claude@cloud-crowdrig (item-195), December 20, 2026. Matt asked what a skeleton like the owner's would cost for every NPC (estimate: https://claude.ai/artifact/K73DxD4k5k8GiDE71opbxr), then said "Yes" to a two-model trial: rig only the people nearest the camera, keep the shader crowd beyond.
 
-## Done
+## Done (all types, 2026-12-20 afternoon)
+
+Matt (16:08 UTC): "Go ahead and rig the other NPC types."
+
+- **15 more fal people** (`tools/environment/prompts.json` `crowd_hiker` ... `crowd_guard`, the `CROWDS` set and `CROWD` template in `generate.py`: a gender-neutral T-pose prompt that lets caps, packs and cameras stay flat on the body). Types 1-12 and 14-16 (`assets/standalone/people/rigged_<T>.*`), so every type anyone wears is rigged. Type 17 (the old reserve owner's outfit) is worn by nobody in the Zig game and was skipped. Sources and references in project files `fal-stage/crowd/`. fal spend about $6.90 (15 x $0.08 + 15 x $0.38).
+- **Masks per type** (`crowd.py` `BALD`, `NO_HAIR`, `HATS`, `DRESSES`, `SHORT`, `CHILDREN`): the shirt color is read from the front of the chest off the middle (long hair, packs and cameras), shorts and skirts from just below the waist, dresses have no pants, a child's face sits lower, bald heads and the boy (cap down to the collar) get no hair tint, and under a hat the hair is the back of the head below it and never a pixel nearer the hat's or shirt's color. Check with `view_masks.py` in project files `agent-shots/2026-12-20-rigged-crowd-all/` (front/back of albedo, shirt, pants, hair).
+- **Loaded with the park** (`Library.rebuild`): every rigged model is fetched with the park's placements on the Godot host, not when the first person walks up.
+- **Nearest first** (`Library.riggedCut`): each frame records the squared eye distance of every person who could be rigged; the next frame's cut is the `rigged_cap`-th nearest, so the skeletons go to the nearest people instead of the first in entity order. The 10% hysteresis applies to the cut too, and the cap is still a hard limit.
+
+## Done (trial)
 
 - **Two fal people** (`tools/environment/prompts.json` `crowd_polo`, `crowd_ranger`, listed in `HUMANS` in `tools/environment/generate.py`): a guest in a red polo and jeans (crowd type 0) and a ranger in olive shirt and khaki trousers (type 13, gardeners and rangers). Sources in project files `fal-stage/crowd/`. fal spend about $0.92.
 - **`tools/people/crowd.py`** rigs a fal person to the owner's skeleton with `owner.py`'s fit (`warp`, `weights_for`): welds and simplifies the mesh to 2,500 triangles, unwraps a new 512 px atlas with xatlas and bakes the colors into it, writes the crowd's tint masks (shirt COLOR.r, pants COLOR.g, hair UV2.y < 0, skin coverage and shade in `rigged_<T>_mask.png`), and copies owner_park.glb's skeleton and all 27 clips (shared accessors keep the JSON under `data/models.py`'s 512 KiB). Staff get no shirt or pants mask (uniforms are not tinted, as in the crowd). Command at the top of the file. Outputs `assets/standalone/people/rigged_0.*`, `rigged_13.*`, listed in `assets/standalone/models.json`.
@@ -31,7 +40,8 @@ Claude@cloud-crowdrig (item-195), December 20, 2026. Matt asked what a skeleton 
 
 ## Tests
 
-- `zig build`, `zig build godot`, `zig build test` (1,298 of 1,298; one earlier run had a park test binary fail under load with seed 0x2d38cb69 and its output was lost, a full rerun of that binary passed), the `tests/engine.sh` scenarios (ENGINE PASS), `data/` unit tests, `tools/agents/status.sh --check-claims`. `tests/godot_host.sh` not run.
+- All types (2026-12-20 afternoon): `zig build`, `zig build godot`, `zig build test` (exit 0; the log shows one "failed command" line for a park test binary as in the trial, the build still passed), `tests/run_all.sh -q` (ENGINE PASS), Godot Showcase shots of the main street at 1280 x 720 (`--views` with cameras `[215.0,4.6,110.0,7.0,0.0,0.18]` fov 28 and `[215.0,4.6,100.0,7.0,3.14,0.18]` fov 30).
+- Trial: `zig build`, `zig build godot`, `zig build test` (1,298 of 1,298; one earlier run had a park test binary fail under load with seed 0x2d38cb69 and its output was lost, a full rerun of that binary passed), the `tests/engine.sh` scenarios (ENGINE PASS), `data/` unit tests, `tools/agents/status.sh --check-claims`. `tests/godot_host.sh` not run.
 - Pictures: `tools/models.sh PACK`, then `tools/godot.sh --xvfb --mute --showcase --models PACK --size 640x360 --fixed-size --shots DIR --views VIEWS.json` with cameras such as `[225.3,4.6,109.0,4.5,-1.57,0.15]` (a ranger's path in the Showcase).
 
 ## Review
@@ -40,8 +50,10 @@ Independent review (subagent, 76dbe20f): no crash or correctness blocker. Fixed:
 
 ## Left
 
-- Preload the rigged models with the owner's, and give the cap to the nearest people (sort or keep slots) to stop swaps.
-- Matt's look at the pictures and a yes before rigging the other 16 types (about $0.45 of fal each).
+- Matt's look at the pictures (project files `agent-shots/2026-12-20-rigged-crowd-all/`).
+- Each rigged GLB carries its own copy of the owner's 27 clips (1.9 MB each, 32 MB for the 17). Sharing one clip set needs the loader to take the rig from the owner's file.
+- The sundress and cardigan hair stays as baked (the masks found little hair); the mechanic's ochre stripe baked as blotches on the shoulders.
+
 - Gestures, sitting and passengers on the skeleton (needs clips: the owner has sit and wave but the crowd has seven gestures).
 - Foot IK on slopes and stairs (the owner has it, the crowd does not use it).
 - A shared body-only skeleton or a baked bone-pose texture if the cap is raised.

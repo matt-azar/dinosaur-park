@@ -32,6 +32,18 @@ TRIANGLES = 2500
 TEXTURE = 512
 OWNER = Path(__file__).resolve().parents[2] / "assets/standalone/owner/owner_park.glb"
 
+# What each crowd type wears where the masks look for it (types as in people.zig, sources
+# from tools/environment/generate.py CROWDS). Bald heads get no hair mask, a hat's crown is
+# not hair (the reference comes from the back of the head under it), dresses have no
+# pants, and shorts and skirts take their color from just below the waist.
+BALD = {2, 10}
+# The boy's cap comes down to his collar at the back: his hair is not tinted either.
+NO_HAIR = BALD | {8}
+HATS = {1, 3, 4, 5, 8, 12, 14, 15, 16}
+DRESSES = {5, 9}
+SHORT = {1, 3, 4, 7, 8, 11}
+CHILDREN = {8, 9}
+
 
 def smooth(lo, hi, x):
     t = np.clip((x - lo) / (hi - lo), 0, 1)
@@ -109,7 +121,7 @@ def remesh(v, n, uv, tri, picture_bytes):
     return pv, pn, auv.astype(np.float32), faces.astype(np.int64), out.getvalue()
 
 
-def masks(v, uv, tri, albedo):
+def masks(v, uv, tri, albedo, type_id=0):
     """Shirt, pants and hair per vertex, skin coverage and shading per texel."""
     h = v[:, 1].max()
     y, x = v[:, 1] / h, v[:, 0] / h
@@ -120,10 +132,18 @@ def masks(v, uv, tri, albedo):
     def reference(sel):
         return np.median(at[sel], 0)
 
-    torso = (y > .60) & (y < .74) & (np.abs(x) < .07)
-    legs = (y > .18) & (y < .42) & (np.abs(x) < .09)
+    head_z = np.median(v[(y > .85), 2])
+    chest_z = np.median(v[(y > .60) & (y < .74) & (np.abs(x) < .07), 2])
+    # The front of the chest: long hair and packs hang down the back.
+    # Off the middle, where cameras and binoculars hang.
+    torso = (y > .60) & (y < .74) & (np.abs(x) < .07) & (np.abs(x) > .025) & (v[:, 2] > chest_z)
+    legs = ((y > .40) & (y < .47) if type_id in SHORT else (y > .18) & (y < .42)) & (np.abs(x) < .09)
     crown = (y > .975)
-    face = (y > .875) & (y < .925) & (np.abs(x) < .03) & (v[:, 2] > np.median(v[(y > .85), 2]))
+    hat_c = np.median(at[crown], 0)
+    if type_id in HATS:
+        crown = (y > .85) & (y < .91) & (v[:, 2] < head_z - .02 * h)
+    # A child's head is a larger share of the height: the face sits lower.
+    face = ((y > .83) & (y < .88) if type_id in CHILDREN else (y > .875) & (y < .925)) & (np.abs(x) < .03) & (v[:, 2] > head_z)
     shirt_c, pants_c, hair_c, skin_c = reference(torso), reference(legs), reference(crown), reference(face)
     print("  shirt %s pants %s hair %s skin %s" % tuple(np.round(c * 255).astype(int) for c in (shirt_c, pants_c, hair_c, skin_c)))
 
@@ -131,9 +151,20 @@ def masks(v, uv, tri, albedo):
         return 1 - smooth(lo, hi, np.linalg.norm(c - color, axis=-1))
 
     a, deg = adjacency(tri, len(v))
-    shirt = near(at, shirt_c) * smooth(.44, .48, y) * (1 - smooth(.83, .86, y))
+    shirt = near(at, shirt_c) * smooth(.26 if type_id in DRESSES else .44, .30 if type_id in DRESSES else .48, y) * (1 - smooth(.83, .86, y))
     pants = near(at, pants_c) * (1 - smooth(.50, .54, y)) * smooth(.04, .07, y)
-    hair = near(at, hair_c, .08, .18) * smooth(.90, .93, y)
+    if type_id in DRESSES:
+        pants = np.zeros_like(pants)
+    if type_id in NO_HAIR:
+        hair = np.zeros(len(v))
+    elif type_id in HATS:
+        # Hair below the hat: at the back and sides, never the crown.
+        hair = near(at, hair_c, .08, .18) * smooth(.64, .68, y) * (1 - smooth(.92, .94, y)) * smooth(-.01, .03, head_z - v[:, 2] + .03 * h)
+        # Not the hat or the collar when they are near the hair's color.
+        mine = np.linalg.norm(at - hair_c, axis=-1)
+        hair *= (mine < np.linalg.norm(at - hat_c, axis=-1)) & (mine < np.linalg.norm(at - shirt_c, axis=-1)) & (np.abs(x) < .10)
+    else:
+        hair = near(at, hair_c, .08, .18) * smooth(.90, .93, y)
     m = np.stack((shirt, pants, hair), 1)
     for _ in range(2):
         m = 0.5 * m + 0.5 * (a @ m) / deg[:, None]
@@ -166,7 +197,7 @@ def build(source, type_id, out_dir):
     print("%s: %d triangles, %d vertices, %.2f m tall" % (stem, len(tri), len(v), v[:, 1].max()))
     joints, weights = weights_for(warp(v, rig), n, tri, rig)
     albedo = np.asarray(Image.open(io.BytesIO(color)).convert("RGB"))
-    shirt, pants, hair, skin = masks(v, uv, tri, albedo)
+    shirt, pants, hair, skin = masks(v, uv, tri, albedo, int(type_id))
     if int(type_id) >= 12:
         # Staff wear their uniform's own colors, as the crowd's staff meshes do (types 12-17).
         shirt, pants = np.zeros_like(shirt), np.zeros_like(pants)
