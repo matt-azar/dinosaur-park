@@ -11,5 +11,15 @@
   "paths": [
     "docs/handoffs/played-animal.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "finish",
+  "checkpoint": {
+    "revision": "67de1745d2e36ff0f41d8b8ac59dab3cf90bec33",
+    "checks": "zig build test all pass, tests/run_all.sh -q ENGINE PASS, played animal tests 3/3, Godot shots third/first person"
+  },
+  "review": {
+    "by": "independent-reviewer (Claude subagent)",
+    "summary": "Reviewed 8cd83bf8+b04a6890 for mission parity, saves, park gates, determinism, routing. Found viewer exit on darted/sold played animal, sedation undone, unloadable save after paused sale; all fixed in this commit with a test.",
+    "revision": "67de1745d2e36ff0f41d8b8ac59dab3cf90bec33"
+  }
 }
