@@ -220,7 +220,10 @@ pub fn glide(s: *const Sim, c: *Craft, i: Input, w: Wings, hang: f64, sling: boo
     const duration = dt;
     const m = &park.world.get().map;
     const site = ground(s, c.x, c.z);
-    const air = c.y > site.y + hang + 0.4;
+    // A craft that cannot hover (`idle` > 0, the played Quetzalcoatlus) is
+    // always flying here: it lands only through its owner's own check, so
+    // low over trees or water it keeps its airspeed and can still turn.
+    const air = c.y > site.y + hang + 0.4 or w.idle > 0;
     if (air) c.yaw = park.map.wrapPi(c.yaw - w.turn * i.side * duration);
     const bank = if (air) i.side * w.bank else 0;
     c.bank += (bank - c.bank) * 4 * duration;

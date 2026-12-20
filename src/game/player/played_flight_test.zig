@@ -99,3 +99,35 @@ test "played flight: a Quetzalcoatlus takes off, flies, turns, survives a save, 
     try t.expect(!played.active(s));
     try t.expect(plan.impact.fall == .drop);
 }
+
+// Seen in a recording (2026-12-20): held low where it could not land, it
+// lost its airspeed and hung in place. It cannot hover, so it glides on
+// and still turns until it finds ground to land on.
+test "played flight: low over water it cannot land on, it glides on and turns" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("quetzalcoatlus", 60, 60, false);
+    try p.census();
+    p.s.progress.mode = .sandbox;
+    wild.prepare(&p.s);
+    const s = &p.s;
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    try fly(s, .{ .lift = 1 }, 45);
+    try t.expect(played.flying(s));
+    const m = &park.world.get().map;
+    for (0..128) |z| for (0..128) |x| {
+        _ = m.setCell(@intCast(z * 128 + x), park.map.WATER, 0, 0, 0, false);
+    };
+    m.water_level = 0.6;
+    // All the way down onto the water, and on.
+    try fly(s, .{ .lift = -1 }, 150);
+    try t.expect(played.flying(s));
+    const low = played.body(s).?;
+    // As low as it can go: the glide keeps 1 m above water.
+    try t.expect(low.y < m.water_level + 1.2);
+    try fly(s, .{ .lift = -1 }, 30);
+    const on = played.body(s).?;
+    try t.expect(std.math.hypot(on.x - low.x, on.z - low.z) > 0.8 * 9 * 2);
+    try fly(s, .{ .lift = -1, .side = 1 }, 30);
+    try t.expect(@abs(park.map.wrapPi(played.body(s).?.heading - on.heading)) > 0.5);
+}
