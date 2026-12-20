@@ -578,7 +578,7 @@ fn record(b: *gpu.Batch) void {
                 } else {
                     if (meta.world_mode == 3) no_shadow = !shadows_on or inst.kind == .contact;
                 }
-                const needs_cutout = inst.kind == .cab or (inst.kind == .person and inst_dist < 1.25) or (inst.kind == .tree and inst.look[3] > 0.005);
+                const needs_cutout = inst.kind == .cab or ((inst.kind == .person or inst.kind == .rigged_person) and inst_dist < 1.25) or (inst.kind == .tree and inst.look[3] > 0.005);
                 const cab_idx: usize = @intFromBool(needs_cutout);
                 frame.buckets[target_lod][@intFromBool(no_shadow)][cab_idx].append(alloc, inst) catch return;
             }

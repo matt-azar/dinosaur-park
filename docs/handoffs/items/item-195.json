@@ -12,9 +12,15 @@
   "owner": "Claude@cloud-crowdrig",
   "paths": [
     "tools/people/crowd.py",
-    "assets/standalone/people/rigged/",
     "tools/environment/prompts.json",
-    "tools/environment/generate.py"
+    "tools/environment/generate.py",
+    "assets/standalone/people/rigged_0.glb",
+    "assets/standalone/people/rigged_0.png",
+    "assets/standalone/people/rigged_0_mask.png",
+    "assets/standalone/people/rigged_13.glb",
+    "assets/standalone/people/rigged_13.png",
+    "assets/standalone/people/rigged_13_mask.png",
+    "assets/standalone/models.json"
   ],
   "risk": "graphics"
 }

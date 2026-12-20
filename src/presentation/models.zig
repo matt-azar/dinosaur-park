@@ -165,7 +165,20 @@ const Person = struct {
     base: Vec,
     motion: people.Motion = .{},
     distant: bool = false,
+    /// Drawn with a skeleton this frame or last (`rigged_types`).
+    rigged: bool = false,
+    skeleton: player.State = .{},
 };
+
+/// Crowd types with a rigged model (`people/rigged_<type>`, tools/people/crowd.py):
+/// the two-model trial of item-195, a guest in a polo shirt and the ranger uniform.
+const rigged_types = [_]u8{ 0, 13 };
+
+/// The nearest people of a rigged type use the owner's skeleton and clips, the
+/// rest keep the crowd's shader animation. Radius and count per preset:
+/// Low, Medium, High, Ultra.
+const rigged_radius = [_]f32{ 14, 20, 28, 36 };
+const rigged_cap = [_]usize{ 24, 48, 96, 128 };
 // The original engine refreshed distant skeletons every third frame.
 // Limit tiny silhouettes by elapsed simulation time and stagger by animal.
 // Translation and yaw are still evaluated every frame. Large silhouettes,
@@ -382,6 +395,8 @@ pub const Library = struct {
     actor_start: u64 = 0,
     scenery_models: usize = 0,
     residents: [5]usize = @splat(0),
+    /// People drawn with a skeleton this frame (`rigged_cap`).
+    rigged: usize = 0,
 
     const Leaf = struct { asset: *Asset, x: u16, z: u16, vertical: bool, shut: Mat, raised: Mat };
 
@@ -543,7 +558,8 @@ pub const Library = struct {
             try r.fitSkin(upload.allocator(), &model);
             break :blk r;
         } else null;
-        const owner_rig = if (std.mem.startsWith(u8, key, "assets/people/owner")) blk: {
+        const rigged_person = is_person and std.mem.startsWith(u8, key, "people/rigged_");
+        const owner_rig = if (std.mem.startsWith(u8, key, "assets/people/owner") or rigged_person) blk: {
             const r = try arena.create(player.Rig);
             r.* = try player.Rig.init(&model);
             break :blk r;
@@ -561,7 +577,7 @@ pub const Library = struct {
         defer self.a.free(maps);
         for (maps, model.surfaces) |*mat, s| {
             if ((rig != null or owner_rig != null or is_person) and s.albedo == null) return error.MissingAlbedo;
-            if ((rig != null or owner_rig != null) and (s.normal == null or s.orm == null)) return error.MissingDetail;
+            if ((rig != null or (owner_rig != null and !rigged_person)) and (s.normal == null or s.orm == null)) return error.MissingDetail;
             mat.* = .{
                 .albedo = try self.sibling(key, s.albedo, if (bake) |*b| b else null),
                 .normal = try self.sibling(key, s.normal, null),
@@ -800,6 +816,7 @@ pub const Library = struct {
         self.owner_frame = null;
         self.view = bounds.View.from(cam);
         self.residents = @splat(0);
+        self.rigged = 0;
         self.batch.reset(@floatCast(seconds));
         if (focus[1] < -60) return;
         if (cam.fog_start < cam.fog_end) try self.castBridges(); // Exclude the title stage.
@@ -879,7 +896,51 @@ pub const Library = struct {
         if (fixed or self.seconds - p.motion.last_s > 0.5) p.motion = .{};
         const gait = p.motion.gait(asset.person, style, speed, if (fixed) 0 else moved, @floatCast(self.seconds));
         p.base = base;
+        if (try self.riggedPerson(p, style, base, yaw, fixed)) return true;
         try self.placePerson(asset, style, base, bounds.world(base, yaw, style.scale), gait, &p.distant);
+        return true;
+    }
+
+    /// Draw a person near the camera with the owner's skeleton when their type
+    /// has a rigged model. Standing gestures, sitting and lying down stay with
+    /// the crowd's shader poses, as do passengers. Only the Godot host's
+    /// shader paints a skinned person, so the SDL viewer and browser keep the crowd.
+    fn riggedPerson(self: *Library, p: *Person, style: people.Style, base: Vec, yaw: f32, fixed: bool) !bool {
+        p.rigged = p.rigged and !fixed;
+        if (!@import("rendering/host.zig").godot or fixed) return false;
+        if (std.mem.indexOfScalar(u8, &rigged_types, style.type_id) == null) return false;
+        const level: usize = @intFromFloat(std.math.clamp(self.view.quality, 0, 3));
+        const pace = p.motion.pace;
+        const pose = (@as(u32, @intFromFloat(@max(0, style.look[1]))) >> 6) & 15;
+        const gesture = pose != 0 and pace < 0.3;
+        const eye = self.view.eye;
+        const reach = rigged_radius[level] * if (p.rigged) @as(f32, 1.1) else 1;
+        const d2 = (eye[0] - base[0]) * (eye[0] - base[0]) + (eye[1] - base[1]) * (eye[1] - base[1]) + (eye[2] - base[2]) * (eye[2] - base[2]);
+        p.rigged = !gesture and d2 < reach * reach and self.rigged < rigged_cap[level];
+        if (!p.rigged) return false;
+        var name: [32]u8 = undefined;
+        const asset = (try self.get(try std.fmt.bufPrint(&name, "people/rigged_{d}", .{style.type_id}))) orelse {
+            p.rigged = false;
+            return false;
+        };
+        const rig = asset.owner_rig orelse return false;
+        const near: f32 = if (style.look[1] >= @import("occupants.zig").beside_camera) 0.36 else 0.85;
+        const dx = eye[0] - base[0];
+        const dz = eye[2] - base[2];
+        if (dx * dx + dz * dz < near * near and eye[1] >= base[1] - 0.15 and eye[1] < base[1] + 2.15 * style.scale[1]) return true;
+        const sphere = bounds.Sphere{ .center = base, .radius = 3 };
+        if (!self.view.sees(sphere)) return true;
+        // The owner's clips at the person's own pace, scaled to their height,
+        // with the body facing the way the person faces.
+        const walker = Owner{ .mode = .foot, .speed = pace / style.scale[1], .input = .{ .ticks = 0, .forward = 1 } };
+        var palette: [data.max_bones]Mat = undefined;
+        const skin = palette[0..rig.bones.len];
+        _ = rig.sample(&p.skeleton, &walker, base, yaw, self.seconds + style.phase, .{}, null, skin);
+        self.rigged += 1;
+        try self.batch.poseAs(.rigged_person, asset.group, .{
+            .world = bounds.world(base, yaw, style.scale),
+            .look = style.look,
+        }, skin, sphere, 0);
         return true;
     }
 

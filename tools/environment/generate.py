@@ -91,7 +91,8 @@ HUMAN = ("Single isolated 3D game character reference render of {subject}. Seen 
  "He stands in a strict T pose: legs straight and slightly apart, feet flat, both arms held straight out to the sides perfectly level at shoulder height, "
  "palms down, fingers together, head level looking straight ahead, mouth closed. Clothes fit close to the body, sleeves end clear of the wrists. "
  "Simple facial features and clean clothes in khaki, cream, deep teal, slate blue or charcoal. " + LOOK)
-HUMANS = {'owner', 'owner_park'}
+# Crowd people rigged like the owner (Matt, 2026-12-20: the two-model trial, tools/people/crowd.py).
+HUMANS = {'owner', 'owner_park', 'crowd_polo', 'crowd_ranger'}
 PROPS = {'rifle', 'rifle_iron', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
 # The owner's office (Matt, 2026-12-11: "an office in the headquarters", "make sure it looks nice"):
 # furniture seen as the buildings are, but in the office's own materials.

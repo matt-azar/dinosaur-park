@@ -26,7 +26,7 @@ const Pipeline = sdl.SDL_GPUGraphicsPipeline;
 const Commands = sdl.SDL_GPUCommandBuffer;
 pub const Texture = sdl.SDL_GPUTexture;
 
-pub const Kind = enum(u32) { rigid, dinosaur, person, tree, livestock, contact, fish, cab };
+pub const Kind = enum(u32) { rigid, dinosaur, person, tree, livestock, contact, fish, cab, rigged_person };
 pub const Instance = extern struct {
     world: Mat4,
     tint: Vec4 = @splat(1),
@@ -501,8 +501,14 @@ pub const Batch = struct {
     }
 
     pub fn poseLevel(self: *Batch, g: *Group, item: Instance, skin: []const Mat4, sphere: bounds.Sphere, level: Lod) !void {
+        return self.poseAs(.dinosaur, g, item, skin, sphere, level);
+    }
+
+    /// A skinned instance of the given kind: `.dinosaur` for animals and the
+    /// owner, `.rigged_person` for a guest or worker painted like the crowd.
+    pub fn poseAs(self: *Batch, kind: Kind, g: *Group, item: Instance, skin: []const Mat4, sphere: bounds.Sphere, level: Lod) !void {
         var skinned = item;
-        skinned.kind = .dinosaur;
+        skinned.kind = kind;
         skinned.first_joint = @intCast(self.bones.items.len);
         try palette.append(&self.bones, self.allocator, skin);
         try self.placeLevel(g, skinned, sphere, level);

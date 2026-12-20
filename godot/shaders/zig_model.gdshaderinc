@@ -387,7 +387,7 @@ void vertex() {
 	vec3 n = NORMAL;
 	paint = tint * COLOR;
 	mask = vec3(0.0);
-	if (kind == 1) {
+	if (kind == 1 || kind == 8) {
 		// Skinning, as the browser does: the palette is Zig's.
 		ivec4 j = ivec4(CUSTOM0 + 0.5) + ivec4(first_joint);
 		vec4 w = CUSTOM1;
@@ -397,7 +397,14 @@ void vertex() {
 		vec4 h = vec4(p, 1.0);
 		p = vec3(dot(r0, h), dot(r1, h), dot(r2, h));
 		n = vec3(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
-		if (look.y > 0.0) mask.x = VERTEX.y;
+		if (kind == 8) {
+			// A rigged guest or worker (item-195): painted and lit as the crowd.
+			kind = 2;
+			paint = tint;
+			mask = vec3(COLOR.rg, float(UV2.y < 0.0));
+		} else if (look.y > 0.0) {
+			mask.x = VERTEX.y;
+		}
 	} else if (kind == 2) {
 		paint = tint;
 		mask = vec3(COLOR.rg, float(UV2.y < 0.0));
