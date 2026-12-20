@@ -3,13 +3,18 @@
   "goal": "Natural map changes (wild trees, fences) and the daily autosave no longer stall a frame. Edits land in item-142's and item-173's files as small separate changes (rule 13): meadow.zig, godot/gpu.zig, view.zig, godot.zig, filing.zig, host.gd",
   "accept": "A tree or fence change rebuilds only what changed; autosave writes on a worker; edit bench and quick tier pass",
   "rank": 15,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/hitches.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-hitch",
-  "paths": [
-    "docs/handoffs/hitches.md"
-  ],
-  "risk": "saves"
+  "risk": "saves",
+  "checkpoint": {
+    "revision": "59132bc42ccb45a89f21dc45c52c0e072103ad6f",
+    "checks": "Tree 30->18 ms, fence 30->10 ms, autosave 7-11->3 ms in the frame (cloud); verify PASS"
+  },
+  "review": {
+    "by": "independent-reviewer (Claude subagent)",
+    "summary": "Static diff coverage, chunk-skip proof, trust logic, autosave thread safety and wait paths. Five findings (gate planes, pasture, finish order, double free, SDL exit wait), all fixed before this commit.",
+    "revision": "59132bc42ccb45a89f21dc45c52c0e072103ad6f"
+  },
+  "completed_by": "Claude@cloud-hitch"
 }
