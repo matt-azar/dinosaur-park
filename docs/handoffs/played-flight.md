@@ -23,7 +23,7 @@ Overlap: item-142 claims `src/game/`, `src/presentation/`, `src/ui/` and `src/vi
 ## Tests
 
 - `zig test --dep content --dep park -Mroot=src/main.zig -Mcontent=data/root.zig -Mpark=src/kernels/standalone.zig --test-filter "played" --cache-dir .zig-cache` (`src/game/player/played_flight_test.zig`: take off, fly, turn with the view, save and reload in the air, land and walk, hand back in the air and glide down, dart in the air).
-- `zig build test`, `tests/run_all.sh -q`.
+- `zig build test` (1,268 of 1,268 when its binary is run alone), `tests/run_all.sh -q` (passed on 8b0bf252. On 8711cb98 only the UI diff failed: 48 finances-window entries listed as accepted are now fixed by other work pulled in, unrelated to this item).
 
 ## Left
 
