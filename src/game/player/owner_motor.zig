@@ -229,9 +229,18 @@ pub const Glider = struct {
     /// Drag with no lift, and the span efficiency for drag due to lift.
     cd0: f64 = 0.028,
     efficiency: f64 = 0.8,
-    /// Descend spills lift and adds drag (wing membrane eased, legs down).
-    brake_cd: f64 = 0.1,
-    brake_cl: f64 = 0.7,
+    /// Descend folds the wings: most of the lift goes and drag rises
+    /// (membrane slack, legs down), so it drops at about 16 m/s, steeply.
+    /// Matt (2026-12-20): C descends fast, not just a nose-down glide (it
+    /// spilled only 30% of its lift and sank 4 to 7 m/s).
+    brake_cd: f64 = 1.2,
+    brake_cl: f64 = 0.2,
+    /// Near the floor, Descend lets it sink no faster than this much plus
+    /// `flare_rate` per meter of height left: it beats its wings against
+    /// the drop and comes down softly. The most it brakes, in g.
+    flare_floor: f64 = 2,
+    flare_rate: f64 = 1.2,
+    flare_g: f64 = 2,
     /// Flapping: the most thrust (newtons), the power it can keep up in
     /// cruise and the burst it gives near stall (watts). Slow, the
     /// downstroke also bears up part of its weight: the thrust tilts up by
@@ -379,6 +388,11 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
     const push = along * @as(@Vector(3, f64), @splat(@cos(heave))) + up * @as(@Vector(3, f64), @splat(@sin(heave)));
     const force = lift_dir * @as(@Vector(3, f64), @splat(lift)) - along * @as(@Vector(3, f64), @splat(drag)) + push * @as(@Vector(3, f64), @splat(thrust));
     v += (force / @as(@Vector(3, f64), @splat(gl.mass)) - @Vector(3, f64){ 0, g, 0 }) * @as(@Vector(3, f64), @splat(dt));
+    if (brake > 0) {
+        const left = @max(0, c.y - groundFor(s, c.x, c.z, true).y);
+        const most = gl.flare_floor + gl.flare_rate * left;
+        if (v[1] < -most) v[1] = @min(-most, v[1] + gl.flare_g * g * dt);
+    }
     if (std.math.hypot(v[0], v[2]) > 0.5) c.yaw = std.math.atan2(v[0], v[2]);
     const edge = @as(f64, @floatFromInt(m.n)) * m.cellSize();
     const x = std.math.clamp(c.x + dt * v[0], -w.margin, edge + w.margin);

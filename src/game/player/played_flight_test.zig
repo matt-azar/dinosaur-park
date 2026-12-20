@@ -228,3 +228,32 @@ test "played flight: low over a wood it flies on through the trees" {
     try t.expect(std.math.hypot(on.x - at.x, on.z - at.z) > 3 * 12);
     try t.expect(on.speed > 12);
 }
+
+// Matt (2026-12-20): C should bring it down fast, not just nose it down.
+// It drops steeply, then beats its wings near the ground and lands softly.
+test "played flight: Descend drops it fast and it lands softly" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("quetzalcoatlus", 60, 60, false);
+    try p.census();
+    p.s.progress.mode = .sandbox;
+    wild.prepare(&p.s);
+    const s = &p.s;
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    // Up in circles, to stay over the small island.
+    try fly(s, .{ .lift = 1, .side = 0.6 }, 300);
+    const top = height(s);
+    try t.expect(played.flying(s) and top > 40);
+    try fly(s, .{ .lift = -1, .side = 0.3 }, 45);
+    // It used to sink 4 to 7 m/s: about 12 m in these 3 s.
+    try t.expect(top - height(s) > 20);
+    var hardest: f64 = 0;
+    for (0..300) |_| {
+        if (!played.flying(s)) break;
+        const sink = -p.s.population.?.herd.plans[h.index].wild.air.top;
+        if (height(s) < 1.5) hardest = @max(hardest, sink);
+        try fly(s, .{ .lift = -1, .side = 0.3 }, 1);
+    }
+    try t.expect(!played.flying(s));
+    try t.expect(hardest < 5);
+}
