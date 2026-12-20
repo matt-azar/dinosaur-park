@@ -3,15 +3,18 @@
   "goal": "Shops, restaurants, hotels and attractions pay a fixed upkeep plus a realistic cost per customer; livestock feeders pay per animal released",
   "accept": "An idle venue costs less than a busy one; per-venue books and the treasury agree; a feeder switched off costs nothing; quick tier passes",
   "rank": 30,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/scaling-upkeep.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-upkeep",
-  "paths": [
-    "data/building.zig",
-    "data/source.json",
-    "data/game.json"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "Claude subagent (fresh context)",
+    "summary": "No correctness bugs: treasury and venue books agree (same-tick order, per-lot rounding), SUP1 placement and validation sound, reserve skipped, feeder counter paid on the tick. Minor: an unresolved feeder lot releases for free.",
+    "revision": "39033ae77af736ddcfcb3681aa26808f9354ff7f"
+  },
+  "checkpoint": {
+    "revision": "39033ae77af736ddcfcb3681aa26808f9354ff7f",
+    "checks": "zig build test 1352/1353 (input_diff fails on dev before this); economy visitors operations construction commands edit island + park.sh PASS; mid-day save across the close matches an unbroken run"
+  },
+  "completed_by": "Claude@cloud-upkeep"
 }
