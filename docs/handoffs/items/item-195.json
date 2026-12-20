@@ -65,7 +65,10 @@
     "assets/standalone/people/rigged_15_mask.png",
     "assets/standalone/people/rigged_16.glb",
     "assets/standalone/people/rigged_16.png",
-    "assets/standalone/people/rigged_16_mask.png"
+    "assets/standalone/people/rigged_16_mask.png",
+    "tools/people/walks.py",
+    "tools/people/bvh.py",
+    "assets/people/CREDITS.md"
   ],
   "risk": "graphics",
   "review": {
