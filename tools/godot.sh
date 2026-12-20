@@ -255,8 +255,12 @@ if [ $no_build -eq 0 ] && ! command -v zig >/dev/null 2>&1; then
 fi
 
 if [ $no_build -eq 0 ]; then
-	echo "tools/godot.sh: building Godot host library..." >&2
-	(cd "$root" && zig build godot)
+	# Optimized like the shipped packages (tools/godot-native.sh): a Debug
+	# library made every terrain edit and the whole Zig frame several times
+	# slower. DINOPARK_OPTIMIZE=Debug or ReleaseSafe for a checked build.
+	optimize="${DINOPARK_OPTIMIZE:-ReleaseFast}"
+	echo "tools/godot.sh: building Godot host library ($optimize)..." >&2
+	(cd "$root" && zig build godot -Doptimize="$optimize")
 
 	need_cli=0
 	if [ $rebuild -eq 1 ] || [ ! -x "$W/bin/park" ]; then
@@ -318,7 +322,10 @@ if [ "$models" = "$W/models.dp" ]; then
 			exit 1
 		else
 			echo "tools/godot.sh: packing models.dp..." >&2
-			(cd "$root" && PARK_EXE="$W/bin/park" "$root/tools/models.sh" "$models")
+			# The pack writer refuses an existing file: write a new one, then swap.
+			rm -f "$models.new"
+			(cd "$root" && PARK_EXE="$W/bin/park" "$root/tools/models.sh" "$models.new")
+			mv -f "$models.new" "$models"
 		fi
 	fi
 fi

@@ -758,13 +758,6 @@ fn colors(n: usize) gd.PackedColorArray {
 /// Which attribute of a part or of the terrain a call returns.
 const Attribute = enum(i64) { position, normal, uv, uv2, color, joints, weights };
 
-fn terrainSlice(first: i64, count: i64) []const @import("presentation/rendering/types.zig").Vertex {
-    const all = gpu.frame.terrain.items;
-    const a: usize = @intCast(std.math.clamp(first, 0, @as(i64, @intCast(all.len))));
-    const b: usize = @intCast(std.math.clamp(first + count, @as(i64, @intCast(a)), @as(i64, @intCast(all.len))));
-    return all[a..b];
-}
-
 fn worldOverlaySlice() []const @import("presentation/rendering/types.zig").Vertex {
     const all = gpu.frame.overlay.items;
     const end = @min(@as(usize, gpu.frame.hud_start), all.len);
@@ -1020,24 +1013,6 @@ const ParkHost = struct {
     pub fn terrainSerial(_: *ParkHost) i64 {
         return gpu.frame.terrain_serial;
     }
-    /// Positions or normals of a run of terrain vertices.
-    pub fn terrainVec3(_: *ParkHost, first: i64, count: i64, what: i64) gd.PackedVector3Array {
-        const vs = terrainSlice(first, count);
-        var out = vec3s(vs.len);
-        for (out.itemsMut(), vs) |*o, v| {
-            const p = if (what == @backingInt(Attribute.normal)) v.normal else v.pos;
-            o.* = .{ .x = p[0], .y = p[1], .z = p[2] };
-        }
-        return out;
-    }
-    /// The raw color lanes: sRGB, or packed terrain data and tags.
-    pub fn terrainColors(_: *ParkHost, first: i64, count: i64) gd.PackedFloat32Array {
-        const vs = terrainSlice(first, count);
-        var out = floats(vs.len * 4);
-        const o = out.itemsMut();
-        for (vs, 0..) |v, i| o[i * 4 ..][0..4].* = v.color;
-        return out;
-    }
     /// Cover start, water start, total, shore side, shore serial, land paint side.
     pub fn terrainRanges(_: *ParkHost) gd.PackedInt32Array {
         var out = ints(6);
@@ -1055,16 +1030,20 @@ const ParkHost = struct {
     pub fn terrainChunkCount(_: *ParkHost) i64 {
         return @intCast(gpu.frame.terrain_chunks.items.len);
     }
-    /// `[layer, vertex_count, unbounded]` for chunk `idx`.
+    /// `[layer, vertex_count, unbounded, cx, cz, rev]` for chunk `idx`.
+    /// `rev` changes only when the chunk's vertices change.
     pub fn terrainChunkInfo(_: *ParkHost, idx: i64) gd.PackedInt32Array {
         const list = gpu.frame.terrain_chunks.items;
         if (idx < 0 or @as(usize, @intCast(idx)) >= list.len) return ints(0);
         const chunk = &list[@intCast(idx)];
-        var out = ints(3);
-        out.itemsMut()[0..3].* = .{
+        var out = ints(6);
+        out.itemsMut()[0..6].* = .{
             @intCast(chunk.layer),
             @intCast(chunk.vertices.items.len),
             @intCast(chunk.unbounded),
+            chunk.cx,
+            chunk.cz,
+            @bitCast(chunk.rev),
         };
         return out;
     }
@@ -1462,6 +1441,30 @@ const ParkHost = struct {
         }
     }
 
+    /// Test only (`--sculpt_bench`): one raise or lower stamp, 4 x 4 cells,
+    /// under the map view's focus, as a held terrain brush makes every 80 ms.
+    pub fn sculptBench(_: *ParkHost, i: i64) i64 {
+        if (!booted or !scene.active) return -1;
+        const m = &park.world.get().map;
+        const cell = m.cellSize();
+        const cx: i64 = @intFromFloat(@floor(scene.orbit.target[0] / cell));
+        const cz: i64 = @intFromFloat(@floor(scene.orbit.target[2] / cell));
+        if (cx < 4 or cz < 4 or cx + 8 > m.n or cz + 8 > m.n) return -2;
+        const edit = @import("world/edit.zig");
+        const action = edit.Action{
+            .tool = if (@mod(i, 2) == 0) .raise else .lower,
+            .x = @intCast(cx),
+            .z = @intCast(cz),
+            .width = 4,
+            .depth = 4,
+            .amount = 0.25,
+        };
+        const t0 = sdl.SDL_GetTicksNS();
+        scene.world.submit(.{ .edit = &.{action} }) catch return -3;
+        std.debug.print("SCULPT submit ms={d:.1}\n", .{@as(f64, @floatFromInt(sdl.SDL_GetTicksNS() - t0)) / std.time.ns_per_ms});
+        return @intCast(scene.world.input.graph_version);
+    }
+
     pub fn kindReport(_: *ParkHost) gd.PackedByteArray {
         gpu.frame.kind_counts.writeJson(alloc, &gpu.frame.kind_json) catch |err| {
             _ = fail(err);
@@ -1677,8 +1680,6 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "new_textures", newTextures);
         gd.registerMethod(ParkHost, n, "texture_pixels", texturePixels);
         gd.registerMethod(ParkHost, n, "terrain_serial", terrainSerial);
-        gd.registerMethod(ParkHost, n, "terrain_vec3", terrainVec3);
-        gd.registerMethod(ParkHost, n, "terrain_colors", terrainColors);
         gd.registerMethod(ParkHost, n, "terrain_ranges", terrainRanges);
         gd.registerMethod(ParkHost, n, "terrain_chunk_count", terrainChunkCount);
         gd.registerMethod(ParkHost, n, "terrain_chunk_info", terrainChunkInfo);
@@ -1705,6 +1706,7 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "enter_room", enterRoom);
         gd.registerMethod(ParkHost, n, "benchmark_places", benchmarkPlaces);
         gd.registerMethod(ParkHost, n, "benchmark_aim", benchmarkAim);
+        gd.registerMethod(ParkHost, n, "sculpt_bench", sculptBench);
         gd.registerMethod(ParkHost, n, "kind_report", kindReport);
         gd.registerMethod(ParkHost, n, "draws", draws);
         gd.registerMethod(ParkHost, n, "params", params);

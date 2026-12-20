@@ -15,6 +15,8 @@ extends Node3D
 ##   --quality 0..3   Low, Medium, High, Ultra (default: the profile's)
 ##   --shots DIR --views FILE   write one PNG per view and quit
 ##   --benchmark SECONDS        print frame times and quit
+##   --sculpt_bench             with --benchmark: raise or lower the ground under
+##                              the focus every 80 ms, as a held terrain brush does
 
 const Checks = preload("res://scripts/host_checks.gd")
 const Tex = preload("res://scripts/tex.gd")
@@ -143,6 +145,9 @@ var shore_serial := -1
 var terrain_chunks: Array[MeshInstance3D] = []
 var cover_chunks: Array[MeshInstance3D] = []
 var cover_chunk_aabbs: Array[AABB] = []
+## Every ground, cover and water chunk by (layer, unbounded, cx, cz):
+## [rev, MeshInstance3D].
+var chunk_nodes := {}
 var water_chunks: Array[MeshInstance3D] = []
 var ground_mat: ShaderMaterial
 var cover_mat: ShaderMaterial
@@ -163,6 +168,9 @@ var bench_last_us := 0
 var bench_elapsed := 0.0
 var bench_warmup := 2.0
 var bench_startup_max_ms := 0.0
+var sculpt_next_us := 0
+var sculpt_count := 0
+var take_terrain_us := 0
 
 
 func _viewport() -> Viewport:
@@ -489,6 +497,12 @@ func _process(delta: float) -> void:
 	if route_bench != null:
 		route_bench.step()
 		return
+	if args.has("sculpt_bench") and frames > 30:
+		var t_us := Time.get_ticks_usec()
+		if t_us >= sculpt_next_us:
+			sculpt_next_us = t_us + 80000
+			if host.sculpt_bench(sculpt_count) > 0:
+				sculpt_count += 1
 	if args.has("benchmark"):
 		var now_us := Time.get_ticks_usec()
 		var wall := (now_us - bench_last_us) / 1000000.0 if bench_last_us > 0 else delta
@@ -1510,6 +1524,7 @@ func _clear_terrain_chunks() -> void:
 				node.free()
 		arr.clear()
 	cover_chunk_aabbs.clear()
+	chunk_nodes.clear()
 
 
 func _take_terrain() -> void:
@@ -1548,48 +1563,81 @@ func _take_terrain() -> void:
 	if serial == terrain_serial:
 		return
 	terrain_serial = serial
-	_clear_terrain_chunks()
+	var t0 := Time.get_ticks_usec()
+	# Keep every chunk whose vertices did not change (same key, same rev):
+	# a terrain edit rebuilds only the few chunks it touched.
+	var kept := {}
+	var built := 0
+	terrain_chunks.clear()
+	cover_chunks.clear()
+	cover_chunk_aabbs.clear()
+	water_chunks.clear()
 	var chunk_count: int = host.terrain_chunk_count()
 	var attr_flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	for i in chunk_count:
 		var info: PackedInt32Array = host.terrain_chunk_info(i)
-		if info.size() < 3 or info[1] <= 0:
+		if info.size() < 6 or info[1] <= 0:
 			continue
 		var layer := info[0]
 		var unbounded := info[2] == 1
-		var verts: PackedVector3Array = host.terrain_chunk_vec3(i, 0)
-		if verts.is_empty():
-			continue
-		var normals: PackedVector3Array = host.terrain_chunk_vec3(i, 1)
-		var colors: PackedFloat32Array = host.terrain_chunk_colors(i)
-		if normals.size() != verts.size() or colors.size() != verts.size() * 4:
-			continue
-		var m := ArrayMesh.new()
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = verts
-		arrays[Mesh.ARRAY_NORMAL] = normals
-		arrays[Mesh.ARRAY_CUSTOM0] = colors
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, attr_flags)
-		var node := MeshInstance3D.new()
+		var key := Vector4i(layer, info[2], info[3], info[4])
+		var node: MeshInstance3D = null
+		var old: Array = chunk_nodes.get(key, [])
+		if not old.is_empty() and old[0] == info[5] and is_instance_valid(old[1]):
+			node = old[1]
+		else:
+			var verts: PackedVector3Array = host.terrain_chunk_vec3(i, 0)
+			if verts.is_empty():
+				continue
+			var normals: PackedVector3Array = host.terrain_chunk_vec3(i, 1)
+			var colors: PackedFloat32Array = host.terrain_chunk_colors(i)
+			if normals.size() != verts.size() or colors.size() != verts.size() * 4:
+				continue
+			var m := ArrayMesh.new()
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = verts
+			arrays[Mesh.ARRAY_NORMAL] = normals
+			arrays[Mesh.ARRAY_CUSTOM0] = colors
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, attr_flags)
+			if not old.is_empty() and is_instance_valid(old[1]):
+				node = old[1]
+			else:
+				node = MeshInstance3D.new()
+				if unbounded:
+					node.custom_aabb = AABB(Vector3(-8000.0, -500.0, -8000.0), Vector3(16000.0, 1000.0, 16000.0))
+					node.extra_cull_margin = 16000.0
+				scene_root.add_child(node)
+			if layer == 1:
+				m.surface_set_material(0, cover_mat)
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif layer == 2:
+				m.surface_set_material(0, water_mat)
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			else:
+				m.surface_set_material(0, ground_mat)
+				node.cast_shadow = _terrain_cast()
+			node.mesh = m
+			built += 1
+		kept[key] = [info[5], node]
 		if layer == 1:
-			m.surface_set_material(0, cover_mat)
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cover_chunks.append(node)
-			cover_chunk_aabbs.append(m.get_aabb())
+			cover_chunk_aabbs.append(node.mesh.get_aabb())
 		elif layer == 2:
-			m.surface_set_material(0, water_mat)
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			water_chunks.append(node)
 		else:
-			m.surface_set_material(0, ground_mat)
-			node.cast_shadow = _terrain_cast()
 			terrain_chunks.append(node)
-		node.mesh = m
-		if unbounded:
-			node.custom_aabb = AABB(Vector3(-8000.0, -500.0, -8000.0), Vector3(16000.0, 1000.0, 16000.0))
-			node.extra_cull_margin = 16000.0
-		scene_root.add_child(node)
+	for key in chunk_nodes:
+		if not kept.has(key):
+			var gone: MeshInstance3D = chunk_nodes[key][1]
+			if is_instance_valid(gone):
+				gone.mesh = null
+				if gone.get_parent() != null:
+					gone.get_parent().remove_child(gone)
+				gone.free()
+	chunk_nodes = kept
+	if args.has("verbose") or args.has("sculpt_bench"):
+		print("TERRAIN chunks=%d rebuilt=%d ms=%.1f" % [chunk_count, built, (Time.get_ticks_usec() - t0) / 1000.0])
 
 
 func _update_terrain(c: PackedFloat32Array) -> void:
@@ -1716,6 +1764,10 @@ func _shots() -> void:
 			host.set_light_time(float(v.light_time))
 		if v.has("key"):
 			press_key(String(v.key))
+		# Test only: raise the ground under the focus this many stamps.
+		for k in int(v.get("sculpt", 0)):
+			host.sculpt_bench(0)
+			_step(1.0 / 60.0)
 		var settle := int(v.get("frames", 4))
 		var dt := 0.0 if v.get("freeze", false) else 1.0 / 60.0
 		for i in settle:

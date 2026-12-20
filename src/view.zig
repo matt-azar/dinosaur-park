@@ -710,6 +710,7 @@ pub const Scene = struct {
         self.storm = .{};
         self.flock_time = @as(f64, @floatFromInt(self.world.time.tick)) / 15;
         const m = &park.world.get().map;
+        var clock = LoadClock.start();
         var land = Mesh.init(self.mesh.allocator);
         defer land.deinit();
         const n: usize = @intCast(m.n);
@@ -717,6 +718,7 @@ pub const Scene = struct {
         // reallocating copy while uploading a dense forest.
         try land.reserve(3 * n * n + self.world.scenery.rows.len * 85);
         const rails = if (self.models) |models| try models.rebuild(&land, self.world) else true;
+        clock.lap(0);
         if (self.ui.at_title) try title.loading(self, 0.92, "Laying the turf");
         var lakes = Mesh.init(self.mesh.allocator);
         defer lakes.deinit();
@@ -736,18 +738,23 @@ pub const Scene = struct {
                 .color = .{ @floatCast(m.water_level), 0, 0, -2 },
             });
         }
+        clock.lap(1);
         const cover_start: u32 = @intCast(land.vertices.items.len);
         try @import("presentation/meadow.zig").build(&land, m, self.world.input.seed);
+        clock.lap(2);
         const water_start: u32 = @intCast(land.vertices.items.len);
         try land.vertices.appendSlice(land.allocator, lakes.vertices.items);
         try self.renderer.uploadStatic(land.vertices.items, cover_start, water_start);
+        clock.lap(3);
         self.ui.seed = if (self.world.catalog != null) self.world.input.seed else null;
         try self.renderer.uploadMap(m);
+        clock.lap(4);
         self.ui.map.cells = @intCast(m.n);
         self.graph_version = self.world.input.graph_version;
-        var line: [256]u8 = undefined;
-        self.console.parkBuilt(std.fmt.bufPrint(&line, "PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d}", .{
-            c.cells, c.water, c.paths, c.roads, c.tracks, c.bridges, c.fences, c.gates, self.world.scenery.rows.len, land.vertices.items.len / 3,
+        var line: [320]u8 = undefined;
+        self.console.parkBuilt(std.fmt.bufPrint(&line, "PARK terrain={d} water={d} paths={d} roads={d} tracks={d} bridges={d} fences={d} gates={d} scenery={d} static_triangles={d} stages_ms=(models {d:.1} land {d:.1} cover {d:.1} upload {d:.1} map {d:.1})", .{
+            c.cells,     c.water,     c.paths,     c.roads,     c.tracks,    c.bridges, c.fences, c.gates, self.world.scenery.rows.len, land.vertices.items.len / 3,
+            clock.ms[0], clock.ms[1], clock.ms[2], clock.ms[3], clock.ms[4],
         }) catch "PARK", sdl.SDL_GetTicksNS() -| load_start);
     }
 
@@ -4871,3 +4878,18 @@ pub fn main(init: std.process.Init) u8 {
     };
     return 0;
 }
+
+/// Milliseconds spent in each stage of `Scene.load`, for the PARK line.
+const LoadClock = struct {
+    last: u64,
+    ms: [5]f64 = @splat(0),
+
+    fn start() LoadClock {
+        return .{ .last = sdl.SDL_GetTicksNS() };
+    }
+    fn lap(self: *LoadClock, stage: usize) void {
+        const now = sdl.SDL_GetTicksNS();
+        self.ms[stage] = @as(f64, @floatFromInt(now - self.last)) / std.time.ns_per_ms;
+        self.last = now;
+    }
+};

@@ -61,6 +61,11 @@ pub const Image = struct {
 pub const TerrainChunk = struct {
     layer: u8, // 0 = terrain, 1 = cover, 2 = water
     unbounded: u8, // 1 if triangle XZ span > 96.0 m
+    cx: i32 = 0,
+    cz: i32 = 0,
+    /// Changes only when this chunk's vertices change, so the host rebuilds
+    /// only the chunks an edit touched (`buildTerrainChunks`).
+    rev: u32 = 0,
     vertices: std.ArrayList(Vertex) = .empty,
 
     fn deinit(self: *TerrainChunk) void {
@@ -90,9 +95,9 @@ pub const Record = struct {
     textures: std.ArrayList(?Image) = .empty,
     texture_sizes: std.ArrayList([2]u32) = .empty,
     new_textures: std.ArrayList(u32) = .empty,
-    terrain: std.ArrayList(Vertex) = .empty,
     terrain_chunks: std.ArrayList(TerrainChunk) = .empty,
     terrain_serial: u32 = 0,
+    terrain_rev: u32 = 0,
     shore: ?Image = null,
     shore_serial: u32 = 0,
     land_paint: ?Image = null,
@@ -219,7 +224,6 @@ pub fn releaseForShutdown() void {
     frame.textures.deinit(alloc);
     frame.texture_sizes.deinit(alloc);
     frame.new_textures.deinit(alloc);
-    frame.terrain.deinit(alloc);
     frame.clearTerrainChunks();
     frame.terrain_chunks.deinit(alloc);
     if (frame.shore) |old| alloc.free(old.pixels);
@@ -640,32 +644,21 @@ fn record(b: *gpu.Batch) void {
     frame.instances = frame.instances_out.items;
 }
 
-fn fixWindingRange(verts: []Vertex, start: u32, end: u32) void {
-    const a: usize = @min(@as(usize, start), verts.len);
-    const b: usize = @min(@as(usize, end), verts.len);
-    var i: usize = a;
-    while (i + 2 < b) : (i += 3) {
-        const v0 = verts[i];
-        const v1 = verts[i + 1];
-        const v2 = verts[i + 2];
-        const n = v0.normal;
-        const n2 = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
-        if (n2 < 1.0e-8) continue;
-        const e1x = v1.pos[0] - v0.pos[0];
-        const e1y = v1.pos[1] - v0.pos[1];
-        const e1z = v1.pos[2] - v0.pos[2];
-        const e2x = v2.pos[0] - v0.pos[0];
-        const e2y = v2.pos[1] - v0.pos[1];
-        const e2z = v2.pos[2] - v0.pos[2];
-        const cx = e1y * e2z - e1z * e2y;
-        const cy = e1z * e2x - e1x * e2z;
-        const cz = e1x * e2y - e1y * e2x;
-        // Convert SDL CCW (dot > 0) to Godot CW (dot < 0).
-        if (cx * n[0] + cy * n[1] + cz * n[2] > 0.0) {
-            verts[i + 1] = v2;
-            verts[i + 2] = v1;
-        }
-    }
+/// Converts one SDL CCW triangle to Godot CW in place.
+fn fixWinding(t: *[3]Vertex) void {
+    const n = t[0].normal;
+    const n2 = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+    if (n2 < 1.0e-8) return;
+    const e1x = t[1].pos[0] - t[0].pos[0];
+    const e1y = t[1].pos[1] - t[0].pos[1];
+    const e1z = t[1].pos[2] - t[0].pos[2];
+    const e2x = t[2].pos[0] - t[0].pos[0];
+    const e2y = t[2].pos[1] - t[0].pos[1];
+    const e2z = t[2].pos[2] - t[0].pos[2];
+    const cx = e1y * e2z - e1z * e2y;
+    const cy = e1z * e2x - e1x * e2z;
+    const cz = e1x * e2y - e1y * e2x;
+    if (cx * n[0] + cy * n[1] + cz * n[2] > 0.0) std.mem.swap(Vertex, &t[1], &t[2]);
 }
 
 const ChunkKey = struct {
@@ -682,8 +675,20 @@ fn chunkKeyLess(_: void, a: ChunkKey, b: ChunkKey) bool {
     return a.cz < b.cz;
 }
 
+fn chunkKeyOf(c: *const TerrainChunk) ChunkKey {
+    return .{ .layer = c.layer, .unbounded = c.unbounded, .cx = c.cx, .cz = c.cz };
+}
+
+fn chunkKeyOrder(a: ChunkKey, b: ChunkKey) std.math.Order {
+    if (chunkKeyLess({}, a, b)) return .lt;
+    if (chunkKeyLess({}, b, a)) return .gt;
+    return .eq;
+}
+
+/// Sorts the static scene's triangles into 64 m chunks by layer. A chunk
+/// whose vertices are byte for byte the ones it had keeps its `rev`, so a
+/// terrain edit costs the host only the few chunks it changed.
 fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32) !void {
-    frame.clearTerrainChunks();
     const total: u32 = @intCast(verts.len);
     const layers = [_]struct { layer: u8, start: u32, end: u32 }{
         .{ .layer = 0, .start = 0, .end = @min(cover_start, total) },
@@ -691,16 +696,24 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32)
         .{ .layer = 2, .start = @min(water_start, total), .end = total },
     };
 
-    var map: std.AutoHashMapUnmanaged(ChunkKey, usize) = .empty;
+    var map: std.AutoHashMapUnmanaged(ChunkKey, u32) = .empty;
     defer map.deinit(alloc);
-    var keys: std.ArrayList(ChunkKey) = .empty;
-    defer keys.deinit(alloc);
     var lists: std.ArrayList(TerrainChunk) = .empty;
-    errdefer {
+    defer {
         for (lists.items) |*c| c.deinit();
         lists.deinit(alloc);
     }
+    var counts: std.ArrayList(u32) = .empty;
+    defer counts.deinit(alloc);
+    // The chunk of each triangle, found once, then the chunks are sized
+    // exactly and filled in a second pass.
+    const which = try alloc.alloc(u32, total / 3);
+    defer alloc.free(which);
 
+    // Triangles come in runs from one tile, so the last chunk is a cheap
+    // first guess before the hash map.
+    var last_key: ?ChunkKey = null;
+    var last_idx: u32 = 0;
     for (layers) |range| {
         var i: usize = range.start;
         while (i + 2 < range.end) : (i += 3) {
@@ -726,23 +739,100 @@ fn buildTerrainChunks(verts: []const Vertex, cover_start: u32, water_start: u32)
                     .cz = @intFromFloat(@floor(mid_z / policy.CHUNK_SIZE)),
                 };
             };
-            const got = try map.getOrPut(alloc, key);
-            if (!got.found_existing) {
-                got.value_ptr.* = lists.items.len;
-                try lists.append(alloc, .{ .layer = key.layer, .unbounded = key.unbounded });
-                try keys.append(alloc, key);
+            const idx = if (last_key != null and std.meta.eql(last_key.?, key)) last_idx else blk: {
+                const got = try map.getOrPut(alloc, key);
+                if (!got.found_existing) {
+                    got.value_ptr.* = @intCast(lists.items.len);
+                    try lists.append(alloc, .{ .layer = key.layer, .unbounded = key.unbounded, .cx = key.cx, .cz = key.cz });
+                    try counts.append(alloc, 0);
+                }
+                last_key = key;
+                last_idx = got.value_ptr.*;
+                break :blk got.value_ptr.*;
+            };
+            which[i / 3] = idx;
+            counts.items[idx] += 3;
+        }
+    }
+    // Sort the new chunks by key and line each up with the old chunk of the
+    // same key and size, if there is one.
+    const order = try alloc.alloc(u32, lists.items.len);
+    defer alloc.free(order);
+    for (order, 0..) |*o, i| o.* = @intCast(i);
+    const Order = struct {
+        chunks: []const TerrainChunk,
+        fn less(ctx: @This(), a: u32, b: u32) bool {
+            return chunkKeyLess({}, chunkKeyOf(&ctx.chunks[a]), chunkKeyOf(&ctx.chunks[b]));
+        }
+    };
+    std.mem.sort(u32, order, Order{ .chunks = lists.items }, Order.less);
+    const old = frame.terrain_chunks.items;
+    // `match[i]` is the old chunk that new chunk `i` may equal, or none.
+    const none = std.math.maxInt(u32);
+    const match = try alloc.alloc(u32, lists.items.len);
+    defer alloc.free(match);
+    var o: usize = 0;
+    for (order) |i| {
+        const key = chunkKeyOf(&lists.items[i]);
+        while (o < old.len and chunkKeyOrder(chunkKeyOf(&old[o]), key) == .lt) : (o += 1) {}
+        match[i] = if (o < old.len and chunkKeyOrder(chunkKeyOf(&old[o]), key) == .eq and
+            old[o].vertices.items.len == counts.items[i]) @intCast(o) else none;
+    }
+    // Second pass: compare each triangle with the old chunk's in place.
+    // Only a chunk that differs is copied, so an edit writes a few chunks,
+    // not the whole map.
+    const fill = try alloc.alloc(u32, lists.items.len);
+    defer alloc.free(fill);
+    @memset(fill, 0);
+    for (layers) |range| {
+        var i: usize = range.start;
+        while (i + 2 < range.end) : (i += 3) {
+            var t: [3]Vertex = verts[i..][0..3].*;
+            if (range.layer != 1) fixWinding(&t);
+            const c = which[i / 3];
+            const at = fill[c];
+            fill[c] = at + 3;
+            if (match[c] != none) {
+                const before = old[match[c]].vertices.items[at..][0..3];
+                if (std.mem.eql(u8, std.mem.asBytes(before), std.mem.asBytes(&t))) continue;
+                // The first difference: copy what matched so far, then go on
+                // copying.
+                const chunk = &lists.items[c];
+                try chunk.vertices.ensureTotalCapacityPrecise(alloc, counts.items[c]);
+                chunk.vertices.appendSliceAssumeCapacity(old[match[c]].vertices.items[0..at]);
+                match[c] = none;
+            } else if (lists.items[c].vertices.capacity == 0) {
+                try lists.items[c].vertices.ensureTotalCapacityPrecise(alloc, counts.items[c]);
             }
-            try lists.items[got.value_ptr.*].vertices.appendSlice(alloc, &.{ v0, v1, v2 });
+            lists.items[c].vertices.appendSliceAssumeCapacity(&t);
         }
     }
 
-    std.mem.sort(ChunkKey, keys.items, {}, chunkKeyLess);
-    try frame.terrain_chunks.ensureTotalCapacity(alloc, keys.items.len);
-    for (keys.items) |k| {
-        const idx = map.get(k).?;
-        frame.terrain_chunks.appendAssumeCapacity(lists.items[idx]);
+    var next: std.ArrayList(TerrainChunk) = .empty;
+    errdefer {
+        for (next.items) |*c| c.deinit();
+        next.deinit(alloc);
     }
-    lists.deinit(alloc);
+    try next.ensureTotalCapacity(alloc, lists.items.len);
+    for (order) |i| {
+        const fresh = &lists.items[i];
+        if (match[i] != none) {
+            // Unchanged: take over the old chunk's vertices and rev.
+            const was = &old[match[i]];
+            fresh.vertices.deinit(alloc);
+            fresh.vertices = was.vertices;
+            fresh.rev = was.rev;
+            was.vertices = .empty;
+        } else {
+            frame.terrain_rev +%= 1;
+            fresh.rev = frame.terrain_rev;
+        }
+        next.appendAssumeCapacity(fresh.*);
+        fresh.* = .{ .layer = 0, .unbounded = 0 };
+    }
+    frame.clearTerrainChunks();
+    frame.terrain_chunks.deinit(alloc);
+    frame.terrain_chunks = next;
 }
 
 pub const Renderer = struct {
@@ -791,16 +881,12 @@ pub const Renderer = struct {
         self.pasture.invalidate();
     }
     pub fn uploadStatic(self: *Renderer, vertices: []const Vertex, cover_start: u32, water_start: u32) !void {
-        frame.terrain.clearRetainingCapacity();
-        try frame.terrain.appendSlice(alloc, vertices);
-        const total: u32 = @intCast(frame.terrain.items.len);
-        // Normalize SDL CCW triangles (mesh.zig) to Godot CW on terrain and water.
-        // Leave cover [cover_start..water_start] untouched.
-        fixWindingRange(frame.terrain.items, 0, cover_start);
-        fixWindingRange(frame.terrain.items, water_start, total);
-        const patches = try Patch.scan(frame.terrain.items, cover_start, water_start);
+        const total: u32 = @intCast(vertices.len);
+        // Cover keeps SDL's winding. Ground and water are turned to Godot's
+        // while they are sorted into chunks.
+        const patches = try Patch.scan(vertices, cover_start, water_start);
         errdefer std.heap.page_allocator.free(patches);
-        try buildTerrainChunks(frame.terrain.items, cover_start, water_start);
+        try buildTerrainChunks(vertices, cover_start, water_start);
         frame.terrain_serial +%= 1;
         std.heap.page_allocator.free(self.patches);
         self.patches = patches;
