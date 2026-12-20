@@ -21,6 +21,24 @@ float crown_alpha(float alpha, vec2 uv) {
 	return alpha * (1.0 + lod * 0.3);
 }
 
+// A generated tree's texture holds the leaf card in its left half and bark in
+// its right (tools/trees/glb.py), and the sampler repeats. At the coarse mip
+// levels of a distant crown, bilinear filtering at a card's edge reached across
+// the seam (or wrapped round) into bark, which passed the cutoff as thin brown
+// lines along the cards. Keep each sample half a coarse texel inside its own
+// half. The card's own margin is transparent, so nothing of the leaf is lost.
+vec4 tree_dye(vec2 uv) {
+	vec2 du = dFdx(uv);
+	vec2 dv = dFdy(uv);
+	if (surf_uv2.y <= 0.5) return texture(albedo_tex, uv);
+	vec2 size = vec2(textureSize(albedo_tex, 0));
+	float lod = max(0.0, 0.5 * log2(max(dot(du * size, du * size), dot(dv * size, dv * size))));
+	float h = min(0.035, (0.5 * exp2(lod) + 0.5) / size.x);
+	float lo = uv.x < 0.5 ? 0.0 : 0.5;
+	vec2 q = vec2(clamp(uv.x, lo + h, lo + 0.5 - h), uv.y);
+	return textureGrad(albedo_tex, q, du, dv);
+}
+
 void crown_light(inout vec3 ambient, inout float alpha, vec2 uv, vec3 wn, float sky, bool leaf) {
 	if (leaf) alpha = crown_alpha(alpha, uv);
 	sky = clamp(sky, 0.0, 1.0);

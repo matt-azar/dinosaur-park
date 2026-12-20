@@ -480,7 +480,7 @@ float leaf_alpha(float alpha, bool green) {
 
 void shade(out vec3 albedo, out float alpha, out vec3 emission, out float rough, out float metal, out float spec, out vec3 view_normal,
 		vec2 uv, vec3 view_dir, mat4 inv_view, mat4 view, vec3 vnormal, vec3 vertex) {
-	vec4 dye = has_albedo ? texture(albedo_tex, uv) : vec4(1.0);
+	vec4 dye = has_albedo ? (kind == 3 ? tree_dye(uv) : texture(albedo_tex, uv)) : vec4(1.0);
 	vec3 orm = mix(vec3(1.0, 0.84, 0.0), texture(orm_tex, uv).rgb, orm_amount);
 	alpha = dye.a * paint.a * base_color.a;
 	spec = 0.3;

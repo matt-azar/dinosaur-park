@@ -7,7 +7,7 @@ render_mode cull_disabled, unshaded;
 #include "res://shaders/zig_model.gdshaderinc"
 
 void fragment() {
-	vec4 dye = has_albedo ? texture(albedo_tex, UV) : vec4(1.0);
+	vec4 dye = has_albedo ? (kind == 3 ? tree_dye(UV) : texture(albedo_tex, UV)) : vec4(1.0);
 	float alpha = dye.a * paint.a * base_color.a;
 	if (kind == 3) {
 		alpha = leaf_alpha(alpha, dye.g > max(dye.r, dye.b) + 0.01);

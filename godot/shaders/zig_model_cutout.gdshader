@@ -30,7 +30,7 @@ void fragment() {
 	vec3 face_normal = (kind == 3 || kind == 6) && !FRONT_FACING ? -NORMAL : NORMAL;
 	shade(albedo, alpha, emission, rough, metal, spec, n, UV, VIEW, INV_VIEW_MATRIX, VIEW_MATRIX, face_normal, VERTEX);
 	if (kind == 3) {
-		vec4 dye = has_albedo ? texture(albedo_tex, UV) : vec4(1.0);
+		vec4 dye = has_albedo ? tree_dye(UV) : vec4(1.0);
 		bool green = dye.g > max(dye.r, dye.b) + 0.01;
 		alpha = leaf_alpha(alpha, green);
 		// First-person close leaf fade + look.w foreground fade via screen dither.
