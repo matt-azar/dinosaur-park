@@ -4,6 +4,7 @@ test {
     _ = @import("../ui/management/paleo.zig");
     _ = @import("../ui/management/counsel.zig");
     _ = @import("../presentation/story.zig");
+    _ = @import("../presentation/attack_bar.zig");
     _ = @import("../game/buildings/rooms.zig");
     _ = @import("../game/player/conversation.zig");
     _ = @import("../game/progression/achievements.zig");

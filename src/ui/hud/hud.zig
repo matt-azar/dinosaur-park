@@ -207,6 +207,7 @@ pub const Ui = struct {
     animal: @import("../../presentation/animal.zig").Ui = .{},
     relocating: ?@import("../../presentation/animal.zig").Choice = null,
     story_ui: @import("../../presentation/story.zig").Ui = .{},
+    attack: @import("../../presentation/attack_bar.zig").State = .{},
     counsel: @import("../management/counsel.zig").Ui = .{},
     reserve: @import("../../presentation/reserve.zig").Ui = .{},
     range: @import("../management/range.zig").State = .{},
@@ -1197,6 +1198,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     ui.scroll_area = null;
     ui.scroll_travel = 0;
     ui.tip_len = 0;
+    ui.attack.showing = false;
     if (width < 160 or height < 90) return;
     const menu = ui.show_awards or ui.menu != null;
     // 1:1 at 0.3.1's 1600x900 viewport, larger only on taller screens.
@@ -1280,7 +1282,10 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
         if (w.story.talk != null) {
             _ = c.area(0, 0, c.width, c.height, .block);
             try @import("../../presentation/story.zig").dialog(c, w);
-        } else try @import("../../presentation/story.zig").encounter(c, w);
+        } else {
+            try @import("../../presentation/story.zig").encounter(c, w);
+            try @import("../../presentation/attack_bar.zig").draw(c, w, orbit);
+        }
     };
     const use_feed = world != null and ui.usesFeed(world.?);
     if (ui.fresh_notice) {
@@ -1302,7 +1307,7 @@ pub fn render(ui: *Ui, mesh: *geo.Mesh, width: u32, height: u32, info: Info, wor
     if (ui.remaining > 0 and ui.attendant != null and ui.panel == .none and ui.menu == null) {
         try replyCaption(c);
     } else if (ui.remaining > 0 and ui.attendant == null and (!use_feed or ui.menu != null or ui.show_awards)) {
-        const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and world.?.story.moby.active()) @as(f32, 157) else 85;
+        const y = if (ui.menu != null) c.height - 39 else if (ui.panel != .none) c.height - 101 else if (world != null and (world.?.story.moby.active() or ui.attack.showing)) @as(f32, 157) else 85;
         // Keep the minimap and the reports' scroll tracks clear.
         const x = clay.anchor(c.bounds(), 400, 34, .center, .start).x;
         try c.box(x, y, 400, 34, 8, teal);

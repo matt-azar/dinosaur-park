@@ -498,32 +498,58 @@ pub fn encounter(c: Canvas, s: *const Sim) !void {
         .dying => "Moby has fallen. The park is safe for now.",
         else => return,
     };
-    const panel = clay.anchor(c.bounds().inset(12, 68), @min(c.width - 24, 490), 86, .center, .start);
+    const max = @import("../game/missions/moby.zig").max_health;
+    var time: [32]u8 = undefined;
+    try healthBar(c, .{
+        .title = nearest,
+        .clock = if (m.mode == .rage) try print(&time, "{d}:{d:0>2} left", .{ secs / 60, secs % 60 }) else null,
+        .fraction = @floatCast(m.health / max),
+        .lit = gun.last == .giant and gun.marked > s.time.tick,
+        .floor = @floatCast(m.floor() / max),
+        .detail = detail,
+    });
+}
+
+/// One animal's health at the top of the screen, centered: Moby in The
+/// Chase and any animal a carnivore attacks (`attack_bar.zig`).
+pub const Bar = struct {
+    title: Text,
+    clock: ?Text = null,
+    fraction: f32,
+    // A recent hit brightens the bar.
+    lit: bool = false,
+    // A white mark across the bar, 0 for none.
+    floor: f32 = 0,
+    detail: Text,
+};
+
+/// Where `healthBar` draws, for what must stay clear of it.
+pub fn barPanel(c: Canvas) Rect {
+    return clay.anchor(c.bounds().inset(12, 68), @min(c.width - 24, 490), 86, .center, .start);
+}
+
+pub fn healthBar(c: Canvas, bar: Bar) !void {
+    const panel = barPanel(c);
     try c.box(panel.x, panel.y, panel.w, panel.h, 8, 0x221e19);
     var parts: [3]Rect = undefined;
     clay.column(panel.inset(12, 10), 6, &.{ 18, 16, 0 }, &parts);
     var header: [2]Rect = undefined;
-    const count: usize = if (m.mode == .rage) 2 else 1;
+    const count: usize = if (bar.clock != null) 2 else 1;
     clay.row(parts[0], 8, (&[_]f32{ 0, 90 })[0..count], header[0..count]);
-    try dev.line(c, header[0].x, header[0].y + 1, header[0].w, nearest, 14, paper);
-    if (m.mode == .rage) {
-        var time: [32]u8 = undefined;
-        const clock = try print(&time, "{d}:{d:0>2} left", .{ secs / 60, secs % 60 });
-        try c.centered(header[1].x, header[1].y + 2, header[1].w, clock, 13, 0xffde90);
-    }
+    try dev.line(c, header[0].x, header[0].y + 1, header[0].w, bar.title, 14, paper);
+    if (bar.clock) |clock| try c.centered(header[1].x, header[1].y + 2, header[1].w, clock, 13, 0xffde90);
     const left = parts[1].x;
     const w = parts[1].w;
     const y = parts[1].y;
+    const fraction = std.math.clamp(bar.fraction, 0, 1);
     try c.rect(left, y, w, 16, 0x42120f);
-    const fraction: f32 = @floatCast(m.health / @import("../game/missions/moby.zig").max_health);
-    const lit = gun.last == .giant and gun.marked > s.time.tick;
-    if (lit and fraction < 1) try c.rect(left, y, @min(w, w * fraction + 4), 16, 0xeacc8f);
+    if (bar.lit and fraction < 1) try c.rect(left, y, @min(w, w * fraction + 4), 16, 0xeacc8f);
     if (fraction > 0) {
-        try c.rect(left, y, w * fraction, 16, if (lit) 0xf75b38 else 0xc22d1b);
-        try c.rect(left, y, w * fraction, 5, if (lit) 0xff9568 else 0xde5642);
+        try c.rect(left, y, w * fraction, 16, if (bar.lit) 0xf75b38 else 0xc22d1b);
+        try c.rect(left, y, w * fraction, 5, if (bar.lit) 0xff9568 else 0xde5642);
     }
-    if (m.floor() > 0) try c.rect(left + w * @as(f32, @floatCast(m.floor() / @import("../game/missions/moby.zig").max_health)) - 1, y - 2, 2, 20, paper);
-    try c.centered(parts[2].x, parts[2].y + 3, parts[2].w, detail, 12, paper);
+    if (bar.floor > 0) try c.rect(left + w * bar.floor - 1, y - 2, 2, 20, paper);
+    try c.centered(parts[2].x, parts[2].y + 3, parts[2].w, bar.detail, 12, paper);
 }
 
 test "research-story hunt confirmation expires after four real seconds at pause and fourfold speed" {
