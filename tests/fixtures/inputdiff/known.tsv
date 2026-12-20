@@ -100,27 +100,13 @@ overview.walk_tool	N	Windows and tools: opening the window drops the build tool.
 overview.menu	F5	Quick save still works behind the Esc menu. 0.3.1 ignored F5 and F9 there. The save round trip in src/tests/save_comparison_test.zig presses F5 with the menu open after Save As, so change both together.
 deck	E	E on a deck says "Stand beside a vehicle to take the controls." 0.3.1 was silent. The hint names the wrong thing.
 deck	F	F on a deck steps off it. 0.3.1 ignored F on a deck (leaving is E or the stairs).
-desk	Escape	Ask Matt: Esc at the desk closes the desk. 0.3.1 opened the Esc menu. Like the approved "Esc closes the open window first" (engine-changes 2026-12-18), which does not name the desk.
 desk	F1	At the desk F1, F3 and V do nothing. 0.3.1 hid the interface, showed the stats and went to first person there.
 desk	F3	At the desk F1, F3 and V do nothing. 0.3.1 hid the interface, showed the stats and went to first person there.
 desk	V	At the desk F1, F3 and V do nothing. 0.3.1 hid the interface, showed the stats and went to first person there.
-mission.rex.first	F	Ask Matt: F as the animal says "Move closer to fresh water". 0.3.1 was silent.
 mission.rex.first	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.rex.first	T	Ask Matt: T as the animal says "Move closer to fresh water". 0.3.1 was silent.
-mission.rex.first	X	Ask Matt: X as the animal says "Move closer to a carcass". 0.3.1 was silent.
 mission.rex.menu	F5	F5 behind the Esc menu in a mission says "Mission runs restart from the beginning." 0.3.1 ignored F5 there.
-mission.rex.third	F	Ask Matt: F as the animal says "Move closer to fresh water". 0.3.1 was silent.
 mission.rex.third	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.rex.third	T	Ask Matt: T as the animal says "Move closer to fresh water". 0.3.1 was silent.
-mission.rex.third	X	Ask Matt: X as the animal says "Move closer to a carcass". 0.3.1 was silent.
-mission.summit.menu	B	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-mission.summit.menu	C	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
 mission.summit.menu	F5	F5 behind the Esc menu in a mission says "Mission runs restart from the beginning." 0.3.1 ignored F5 there.
-mission.summit.menu	H	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-mission.summit.menu	L	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-mission.summit.menu	T	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-mission.summit.menu	X	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-mission.summit.menu	Z	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
 mission.summit.pack	1	With the pack open the key closes it. 0.3.1 kept the pack open.
 mission.summit.pack	2	With the pack open the key closes it. 0.3.1 kept the pack open.
 mission.summit.pack	3	With the pack open the key closes it. 0.3.1 kept the pack open.
@@ -128,59 +114,38 @@ mission.summit.pack	4	With the pack open the key closes it. 0.3.1 kept the pack 
 mission.summit.pack	5	With the pack open the key closes it. 0.3.1 kept the pack open.
 mission.summit.pack	B	B with the pack open closes it and shows the raw error "MissionRestricted". 0.3.1 kept the pack open and said Not tired enough to sleep.
 mission.summit.pack	C	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-mission.summit.pack	Escape	Ask Matt: Esc closes the pack first, as approved for the park windows (engine-changes 2026-12-18). 0.3.1 opened the Esc menu with the pack open.
 mission.summit.pack	F1	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 mission.summit.pack	F3	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 mission.summit.pack	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.pack	M	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 mission.summit.pack	Q	With the pack open the key closes it. 0.3.1 kept the pack open.
-mission.summit.pack	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 mission.summit.pack	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
 mission.summit.pack	Tab	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 mission.summit.pack	V	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 mission.summit.pack	Z	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 mission.summit.walk.crouch	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
-mission.summit.walk.crouch	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 mission.summit.walk.crouch	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.walk.crouch	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.summit.walk.crouch	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 mission.summit.walk.crouch	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
 mission.summit.walk.crouch	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
 mission.summit.walk.first	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
-mission.summit.walk.first	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 mission.summit.walk.first	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.walk.first	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.summit.walk.first	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 mission.summit.walk.first	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
 mission.summit.walk.first	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
 mission.summit.walk.prone	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
-mission.summit.walk.prone	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 mission.summit.walk.prone	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.walk.prone	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.summit.walk.prone	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 mission.summit.walk.prone	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
 mission.summit.walk.prone	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
 mission.summit.walk.third	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
-mission.summit.walk.third	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 mission.summit.walk.third	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.walk.third	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.summit.walk.third	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 mission.summit.walk.third	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
 mission.summit.walk.third	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
-reserve.overview	Y	Ask Matt: Next animal (item-109, approved for the park view as overview*) also answers in the reserve view, with a hint when nothing is visible.
-reserve.overview.menu	B	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-reserve.overview.menu	Delete	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
 reserve.overview.menu	F5	Quick save still works behind the Esc menu, as overview.menu F5 (the test has no profile, so it shows Profile unavailable). 0.3.1 ignored F5 there.
-reserve.overview.menu	G	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-reserve.overview.menu	J	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-reserve.overview.menu	L	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-reserve.overview.menu	O	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-reserve.overview.menu	T	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-reserve.overview.menu	U	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-reserve.overview.menu	X	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
 reserve.overview.window	B	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
 reserve.overview.window	Delete	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
-reserve.overview.window	Escape	Ask Matt: Esc closes the Reserve window first, as approved for the park windows (engine-changes 2026-12-18). 0.3.1 opened the Esc menu.
 reserve.overview.window	G	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
 reserve.overview.window	I	The key closes the Reserve window. 0.3.1 kept it open.
 reserve.overview.window	J	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
@@ -198,45 +163,25 @@ reserve.pack	4	With the pack open the key closes it. 0.3.1 kept the pack open.
 reserve.pack	5	With the pack open the key closes it. 0.3.1 kept the pack open.
 reserve.pack	B	B with the pack open closes it. 0.3.1 kept the pack open.
 reserve.pack	C	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-reserve.pack	Escape	Ask Matt: Esc closes the pack first, as approved for the park windows (engine-changes 2026-12-18). 0.3.1 opened the Esc menu with the pack open.
 reserve.pack	F1	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 reserve.pack	F3	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 reserve.pack	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 reserve.pack	Q	With the pack open the key closes it. 0.3.1 kept the pack open.
-reserve.pack	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 reserve.pack	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
 reserve.pack	Tab	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 reserve.pack	V	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 reserve.pack	Z	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-reserve.swim	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 reserve.swim	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.swim	R	Ask Matt: R while swimming says "Come ashore first." 0.3.1 was silent.
 reserve.swim	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-reserve.walk.crouch	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 reserve.walk.crouch	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.walk.crouch	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 reserve.walk.crouch	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-reserve.walk.first	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 reserve.walk.first	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.walk.first	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 reserve.walk.first	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-reserve.walk.prone	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 reserve.walk.prone	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.walk.prone	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 reserve.walk.prone	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-reserve.walk.third	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 reserve.walk.third	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.walk.third	R	Ask Matt: R with a full rifle says "Your rifle is already full." 0.3.1 was silent.
 reserve.walk.third	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-survival.menu	B	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-survival.menu	C	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-survival.menu	F	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
 survival.menu	F5	Quick save still works behind the Esc menu, as overview.menu F5 (the test has no profile, so it shows Profile unavailable). 0.3.1 ignored F5 there.
-survival.menu	H	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-survival.menu	L	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-survival.menu	T	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-survival.menu	X	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
-survival.menu	Z	Ask Matt: no keys behind the Esc menu was approved for the park (engine-changes 2026-12-18). Behind the menu in this mode 0.3.1 still did what the key does.
 survival.pack	1	With the pack open the key closes it. 0.3.1 kept the pack open.
 survival.pack	2	With the pack open the key closes it. 0.3.1 kept the pack open.
 survival.pack	3	With the pack open the key closes it. 0.3.1 kept the pack open.
@@ -244,7 +189,6 @@ survival.pack	4	With the pack open the key closes it. 0.3.1 kept the pack open.
 survival.pack	5	With the pack open the key closes it. 0.3.1 kept the pack open.
 survival.pack	B	B with the pack open closes it and lies down but does not go to the rest view at speed 4. 0.3.1 slept: You sleep in the open.
 survival.pack	C	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-survival.pack	Escape	Ask Matt: Esc closes the pack first, as approved for the park windows (engine-changes 2026-12-18). 0.3.1 opened the Esc menu with the pack open.
 survival.pack	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
 survival.pack	F1	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 survival.pack	F3	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
@@ -257,7 +201,6 @@ survival.pack	X	X does not eat. 0.3.1 ate cooked meat from the pack.
 survival.pack	Z	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 survival.room	2	Speed 2 and 3 do nothing inside the cabin. 0.3.1 changed the speed.
 survival.room	3	Speed 2 and 3 do nothing inside the cabin. 0.3.1 changed the speed.
-survival.room	F	Ask Matt: F with nothing near gives a hint. 0.3.1 was silent. The approved hint change (engine-changes 2026-12-18) names park states only.
 survival.room	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 survival.walk.crouch	B	B sleeps in the open without the rest view at speed 4 (or does nothing while prone). 0.3.1: You sleep in the open.
 survival.walk.crouch	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.

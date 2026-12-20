@@ -52,7 +52,7 @@ Stage Wave 0 (PD-1, PD-2, PD-3) of [parity-program.md](parity-program.md), incor
 | `park.guests` | mean / p50 | 384.5 [344..402] / 387 | 313.4 / 313.5 | −18.5% / −19.0% |
 
   The same causes as the 5-day books in [paritydiff-g6.md](paritydiff-g6.md) 1b (resort tried far less often in Zig, so fewer overnight guests and less food). `fin_hotel` mean and final are also −83% but sit inside 0.3.1's wide seed range, so they read MATCH; `fin_souvenirs` (−35 to −42%), `fin_rides` (−22 to −44%) and `fin_profit` (−22 to −31%) also read MATCH for the same reason. Matching closely: `visitors_total` (−0.2 to −0.7%), `rating` (−2 to −4%), `fin_tickets` (−3 to +9%), `livestock`, `dinosaurs`. `fin_upkeep`, `litter_tiles` and `litter_total` are 0 in every sample on both sides: inert in this scenario (upkeep is charged at the day's end; litter needs a check of the getters before it counts as covered).
-- **Reserve census** (seeds 987, 718, 12345, 24 days, both versions): see [paritydiff-g6.md](paritydiff-g6.md) section 1. G6 bar not met: 0.3.1 kills 6–32 a day on every Day 16–24, all six Zig runs have zero-kill days.
+- **Reserve census** (seeds 987, 718, 12345, 24 days, both versions): see [paritydiff-g6.md](paritydiff-g6.md) section 1. Large gap against 0.3.1 (Matt set no release bar): 0.3.1 kills 6–32 a day on every Day 16–24, all six Zig runs have zero-kill days.
 
 ## Choices made
 

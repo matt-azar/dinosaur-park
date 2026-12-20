@@ -217,6 +217,9 @@ pub const State = struct {
         at += 1;
         const picker = stack[at];
         if (expanded) at += 1;
+        // Matt (2026-12-20): Showcase park sits under Load park.
+        try row(c, x, stack[at].y, width, "Load park", .{ .file = .open });
+        at += 1;
         if (example) {
             const box = stack[at];
             const both = self.showcase != null and self.starter != null;
@@ -226,12 +229,11 @@ pub const State = struct {
             try about(c, x + width - 14, box.y + 37, if (alt) "Shift-click for a smaller park." else showcase_line2);
             at += 1;
         }
-        try row(c, x, stack[at].y, width, "Load park", .{ .file = .open });
-        try row(c, x, stack[at + 1].y, width, "Exercises", .{ .challenge = .{ .browse = .exercises } });
-        try row(c, x, stack[at + 2].y, width, "Missions", .{ .challenge = .{ .browse = .missions } });
-        try row(c, x, stack[at + 3].y, width, "Settings", .{ .title = .settings });
-        try row(c, x, stack[at + 4].y, width, "Credits", .{ .title = .credits });
-        if (!web) try row(c, x, stack[at + 5].y, width, "Quit", .quit);
+        try row(c, x, stack[at].y, width, "Exercises", .{ .challenge = .{ .browse = .exercises } });
+        try row(c, x, stack[at + 1].y, width, "Missions", .{ .challenge = .{ .browse = .missions } });
+        try row(c, x, stack[at + 2].y, width, "Settings", .{ .title = .settings });
+        try row(c, x, stack[at + 3].y, width, "Credits", .{ .title = .credits });
+        if (!web) try row(c, x, stack[at + 4].y, width, "Quit", .quit);
         // Drop-downs and tooltips can overlap later rows.
         if (expanded) try self.picker.draw(c, picker.x, picker.y, self.time);
     }

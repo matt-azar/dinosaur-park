@@ -2,7 +2,9 @@
 
 Status: open
 
-M6 audit of the G6 simulation parity bar from [godot-return.md](godot-return.md#milestones) against the frozen Godot 0.3.1 reference (`shipping/godot`, `0ac406c5`, tag `v0.3.1`), plus Wave 1 deterministic `tools/paritydiff/` scenarios.
+> Matt (2026-12-20): there is no release bar. He never set one. The "G6" checks below were a proposal. They measure gaps against 0.3.1 for Matt to judge, not a gate.
+
+M6 audit against 0.3.1, using the checks once proposed as a G6 bar in [godot-return.md](godot-return.md#milestones) against the frozen Godot 0.3.1 reference (`shipping/godot`, `0ac406c5`, tag `v0.3.1`), plus Wave 1 deterministic `tools/paritydiff/` scenarios.
 
 ## Done
 
@@ -107,13 +109,13 @@ seed 12345
 | 23 | 234/107/49/17 | 295/138/89/0 | 266/93/57/0 |
 | 24 | 258/115/59/13 | 286/137/88/2 | 277/93/53/0 |
 
-Findings against the G6 bar (*Day-24 census on seeds 987, 718 and 12345 inside 0.3.1's spread, with hunting never stopping while hunters and prey live*):
+Findings against the proposed checks (*Day-24 census on seeds 987, 718 and 12345 inside 0.3.1's spread, with hunting never stopping while hunters and prey live*):
 - **Hunting stops in Zig and never stops in 0.3.1.** 0.3.1 kills 6 to 32 animals on every day from Day 16 to 24 in all three seeds. All six Zig runs have zero-kill days (1 to 7 of the 9 days) with 93 to 137 carnivores, 277 to 449 herbivores and 43 to 89 livestock alive.
 - **Carnivores end too low.** 5 of 6 Zig runs end below 0.3.1's lowest Day-24 carnivore count (115). Herbivores end inside 0.3.1's wide range (193–533) in all six.
 - **Livestock is the tell.** 0.3.1 hunters eat the goats and pigs down to 4–59 by Day 24 (from 35). Zig `reserve.save` keeps more livestock early (98–157 by Days 11–14) and ends at 55–89, two runs above 0.3.1's range.
 - **Herbivores grow too slowly early from `reserve.save`.** Zig `reserve.save` has 59–60 herbivores on Day 3 in all three seeds, where 0.3.1 has 81–104; the fresh `new7` start does not (98–107).
 - Zig mortality shifts from kills to `old_age`, `starved` and `thirst` (Days 18–24: Zig killed 1–16 against 0.3.1's 118–156).
-- Verdict: **G6 reserve bar not met** on all three seeds (hunting stops, carnivores low).
+- Result: **large gap against 0.3.1** on all three seeds (hunting stops, carnivores low).
 
 Exact repro (Zig at 1b62ed01, 0.3.1 at 0ac406c5):
 ```sh
@@ -125,7 +127,7 @@ python3 tools/test/reserve_runs.py --days 24 --seeds 718,12345,987 -j 1 --island
 ```
 
 **Root-cause diagnosis (read-only against `item-142` paths):**
-- **G6 blocker (confirmed against 0.3.1 Days 16–24 on all three seeds):** Hunting collapses to `0–9` kills/day (mean `0.1–2.3`) across Days 18–24 in Zig while `93–137` carnivores, `277–449` herbivores and `43–89` livestock remain alive. During the same window `old_age` and `starved` deaths produce fresh carcasses every day (Zig at 1b62ed01: Days 18–24 old age 65–117, starved 38–127). The figures in this bullet's first version came from the earlier dev build.
+- **Main gap (confirmed against 0.3.1 Days 16–24 on all three seeds):** Hunting collapses to `0–9` kills/day (mean `0.1–2.3`) across Days 18–24 in Zig while `93–137` carnivores, `277–449` herbivores and `43–89` livestock remain alive. During the same window `old_age` and `starved` deaths produce fresh carcasses every day (Zig at 1b62ed01: Days 18–24 old age 65–117, starved 38–127). The figures in this bullet's first version came from the earlier dev build.
   - `src/game/dinosaurs/hunting_select.zig:248,263-266` ranks **all** carcasses (`rank 0` dino, `rank 1` stock) strictly ahead of **all** living prey (`rank 2/3`) within `70 m` (`140 m` when `hunger > 0.8`).
   - `src/game/dinosaurs/behavior.zig:599` returns `false` if `routeTo(prey.cell, .to_food)` fails for the single winning carcass, rather than falling through to livestock carcasses or live prey as 0.3.1 `scripts/entities/dinosaur.gd:1997-2025` does.
   - `src/game/dinosaurs/carcass_rank.zig:27-77` and `hunting_select.zig:264` cause weaker carnivores driven off a carcass (`shun_t = 30`) to cycle onto other carcasses in high-mortality weeks instead of hunting.
@@ -137,7 +139,7 @@ Exact repro:
 /tmp/m6-park/bin/park reserve /tmp/m6-g6/zig-rsave-s987.save
 ```
 
-### 1b. G6 Check 2: books (`±10%` bar)
+### 1b. Check 2: books (`±10%` of 0.3.1)
 
 **Starter, 1 year (24 days, `starter.save`)** — the opening is nearly empty (1 ranger, 0 animals, 9 buildings). It earns almost nothing, so it only tests expenses and cash. Revenue, rating and guests were also tested on `showcase.save`.
 
@@ -146,7 +148,7 @@ Exact repro:
 | 101 | 154,486 | 153,625 | −0.6% | 12 | 9 |
 | 102..104 | not yet recorded | 152,950 / 153,175 / 149,150 | — | — | 7 / 8 / 11 |
 
-Upkeep, salaries and transport are identical to the dollar (`-2000 -500 -150` a day), so the starter cash is within 10%. `starter.save` is a poor G6 test because there is no revenue to compare.
+Upkeep, salaries and transport are identical to the dollar (`-2000 -500 -150` a day), so the starter cash is within 10%. `starter.save` is a poor test because there is no revenue to compare.
 
 **Showcase, 5 days from day 13 (`books_showcase_5d.json`, seed 101)**: **fails the 10% bar.**
 
@@ -247,7 +249,7 @@ Pending coordinator build/verify:
 
 ## Left
 
-1. ~~Day-24 reserve census~~ done 2026-12-19 (section 1): G6 reserve bar not met on all three seeds. The fix belongs to item-142 (hunting and carcass choice, root-cause bullets above); re-run the six Zig runs after it.
-2. Run 1-year standard opening books (`starter.save` across `101..104`) plus multi-day revenue-generating `showcase.save` comparison against 0.3.1 (`±10%` G6 bar).
+1. ~~Day-24 reserve census~~ done 2026-12-19 (section 1): large gap against 0.3.1 on all three seeds. The fix belongs to item-142 (hunting and carcass choice, root-cause bullets above); re-run the six Zig runs after it.
+2. Run 1-year standard opening books (`starter.save` across `101..104`) plus multi-day revenue-generating `showcase.save` comparison against 0.3.1 (`±10%`).
 3. Complete Critics Week rating gap root-cause audit (live breakdown of `win-retry` unattended `3.220` vs `1.897`).
 4. Verify `zig build test-paritydiff` for the 4 new Wave 1 scenarios and finalize `/tmp/m6-g6/known.tsv`.

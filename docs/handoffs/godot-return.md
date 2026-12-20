@@ -73,7 +73,7 @@ Costs are rough agent-days. Each milestone ends at a gate. Gates marked Matt nee
 | M3 | 0.3.1's look on everything | Split by material family across 2 or 3 agents: ground, water and sky; rigid scenery, buildings, fences, roads and bridges; foliage; skinned creatures and people; effects, rain, litter and lamps; interiors and the office. Drawing policy to 0.3.1's. Ground choice by side-by-side pictures | **G3 (Matt)**: the 7 views in `tests/fixtures/parity.json`, plus morning, evening, a reserve, an interior and night, approved by him. The count by kind shows no kind missing. Triangles per matched view at most 10% above 0.3.1's | 10 to 15 |
 | M4 | Presets and speed | Presets mapped to 0.3.1's values (shadow distance, splits and atlas, render distance, level-of-detail pixels, clutter, detail, render scale), far zoom with fixed ranges, shader warm-up under the loading screen | **G4 (Matt, mjapc needs his go)**: 0.3.1's benchmark route on mjapc Low averages at least 30 fps with a 1% low of at least 25. dellpc High gives at least 60 fps in first person. No stall over 100 ms entering walk mode | 3 to 5 |
 | M5 | Platforms | Linux, Windows (cross-built, Wine plus a real machine if Matt has one), macOS (built, tested only on a Mac), the browser per Matt's choice. Retire the SDL viewer and its GLSL once Linux and Windows pass | **G5**: install, launch, play, save, load and quit on each platform. Saves move between platforms | 5 to 7 |
-| M6 | Simulation parity (in parallel from M0) | item-142 continues: the 647 comparison cases, the reserve ecology, the year's books | **G6**: 0 regressed, blocked or unexamined cases, and every partial case fixed or accepted by Matt in `docs/engine-changes.md`. Day-24 reserve census on seeds 987, 718 and 12345 inside 0.3.1's spread, with hunting never stopping while hunters and prey live. A year's books on the standard opening within 10% of 0.3.1. The Critics Week rating gap fixed or accepted | 5 to 10 |
+| M6 | Simulation parity (in parallel from M0) | item-142 continues: the 647 comparison cases, the reserve ecology, the year's books | None. Matt (2026-12-20): there is no release bar. He never set one. The comparisons report gaps against 0.3.1 for Matt to judge | 5 to 10 |
 | MU | Interface in 0.3.1's look (in parallel, can start now) | Build the [interface comparison](#interface-comparison), then fix what it finds, window by window | **GU (Matt)**: no unexplained difference in any recorded view, and he approves the contact sheets of the main windows | 6.5 to 8 for the tool, then about 1 to 2 weeks of fixes (counted after the first run) |
 | M7 | Release 0.5.0 | Every suite, Matt's playtest on both laptops, packages, a devlog entry | **G7 (Matt)**: his approval. Uploads only at his word | 3 to 5 |
 
@@ -82,7 +82,7 @@ Costs are rough agent-days. Each milestone ends at a gate. Gates marked Matt nee
 ## How the comparisons gate the work
 
 - **Key comparison (item-150).** It joins the gates at M2: run through the Godot host, it must match the headless Zig result case for case. From then on it runs nightly. A new difference fails unless `tests/fixtures/inputdiff/accepted.tsv` lists it with Matt's approval. This guards the one place the frontend could change behavior: input reaching the game.
-- **Simulation comparisons (item-142 and the journeys).** The frontend cannot change the simulation, and G2b proves it with checkpoint hashes. So these comparisons gate only the release (G6), not the frontend milestones, and run headless as they do now.
+- **Simulation comparisons (item-142 and the journeys).** The frontend cannot change the simulation, and G2b proves it with checkpoint hashes. So these comparisons gate no milestone (Matt set no release bar), and run headless as they do now.
 - **Picture and count comparisons.** The matched views come from `tests/fixtures/parity.json` and the render comparison's camera list. The counts come from 0.3.1's `--rendercount` and the host's tally by kind. They gate G1 and G3.
 - **Interface comparison (MU).** Every element of every recorded window and HUD state against 0.3.1, numerically. See [Interface comparison](#interface-comparison). It gates GU and then runs in `zig build test` so nothing drifts back.
 - **Speed.** G1 and G4 use 0.3.1's benchmark route on both laptops. mjapc runs need Matt's go.
@@ -208,7 +208,7 @@ It also saves a picture of the interface alone: the 3D world hidden and a flat g
 - The seam is the GPU calls, not a rebuild of 0.3.1's GDScript drawing code against Zig state. That rebuild would mean rewriting tens of thousands of lines tied to 0.3.1's game objects.
 - Zig keeps loading assets. Godot does not import the models.
 - The interface stays Zig's and is brought to 0.3.1's look (Matt, 23:01 UTC). The [interface comparison](#interface-comparison)'s tolerances, views and order are mine.
-- The release bar in G6, and the 10% triangle and frame-time margins in G1 and G3.
+- The 10% triangle and frame-time margins in G1 and G3.
 
 ## Matt's decisions (2026-12-18, 20:24 UTC)
 
@@ -219,7 +219,7 @@ Settled in the Claude project's main channel. The list he answered had six items
 3. **No pass bar for the trial.** Matt changed this one: the trial (M1) has no pass-or-fail bar and no automatic fallback to a full 0.3.1 return. Run it, report, and Matt decides the next step. The G1 numbers above are kept only as measurements to report.
 4. **Zoom:** keep 0.4.0's far zoom with fixed draw distances.
 5. **Browser:** keep today's Zig browser build until the desktop version ships.
-6. **The simulation release bar (G6):** not decided yet.
+6. **The simulation release bar (G6):** none. Matt (2026-12-20): there is no release bar. He never set one.
 7. **Geonomos:** no agent time until 0.5.0 ships.
 
 ### Additional decisions (2026-12-18, 22:06 UTC)
@@ -237,7 +237,7 @@ Settled in the Claude project's main channel. The list he answered had six items
 3. **The spike's bar (G1):** it looks like 0.3.1 to you, and runs no slower than 0.3.1 on both laptops. Fall back to a full return if it fails.
 4. **Zoom:** keep 0.4.0's far zoom with fixed draw ranges and far stand-ins (recommended), or go back to 0.3.1's 260 m.
 5. **Browser for 0.5.0:** keep the current Zig browser build until the desktop ships (recommended), or move the browser to Godot from the start.
-6. **The simulation release bar (G6)** as proposed, or your own.
+6. ~~The simulation release bar (G6)~~ dropped: Matt set none (2026-12-20).
 7. **Geonomos:** no agent time until 0.5.0 ships (recommended).
 
 ## Fallback: full return to 0.3.1
@@ -314,4 +314,4 @@ sed -n 1,30p src/web/gpu.zig                                                    
 1. M0 is complete on `dev` and folded into [standalone-roadmap.md](../standalone-roadmap.md) (tags pushed, `godot-showcase-trial` merged, version set to `0.5.0-dev`, items `77, 84, 97, 100, 119, 148, 149` paused, docs updated).
 2. Finish M1 on `dev` (see [godot-trial.md](godot-trial.md)) and report screenshots and laptop timings to Matt.
 3. Build the [interface comparison](#interface-comparison) (MU, in its own thread), then fix what it finds.
-4. Confirm the G6 simulation release bar with Matt, proceed through M2–M7, and delete this handoff when 0.5.0 ships.
+4. Proceed through M2–M7 (no simulation release bar, Matt 2026-12-20), and delete this handoff when 0.5.0 ships.
