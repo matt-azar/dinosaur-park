@@ -47,6 +47,8 @@ const EV_FOCUS_LOST := 6
 const EV_WINDOW_CLOSE := 11
 const SHADOWS: Array[int] = [0, 1, 2, 3] # 0.3.1's Shadows setting by preset
 # 0.3.1's Settings.VIEW_M, with Normal between Short and Far (Matt, 2026-12-19).
+## The farthest 0.3.1's strategy camera went from what it looked at (CameraRig.zoom_by).
+const FOG_REACH_031 := 260.0
 const VIEW_M: Array[float] = [240.0, 320.0, 560.0, 850.0]
 const CLUTTER_DIST: Array[float] = [0.0, 45.0, 70.0, 100.0] # 0.3.1's Settings.clutter_distance()
 const CLUTTER_DENSITY: Array[float] = [0.0, 1.5, 2.6, 4.0] # 0.3.1's Settings.clutter_density()
@@ -934,7 +936,17 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 		far_tree_mat.set_shader_parameter("night_amt", 0.0 if indoors else night)
 	# 0.3.1's density is 0.35 / view distance (Settings.VIEW_M).
 	var view := VIEW_M[vr_setting]
-	env.fog_density = 0.35 / view * (1.0 + 4.0 * storm)
+	# 0.3.1's camera stopped at 260 m, so its fog never covered the park more
+	# thickly than that. Zoomed out farther (0.5.0's far zoom), thin the fog
+	# so the ground looked at gets no more haze than at 260 m. Otherwise the
+	# whole island washes out in fog color, most of all in the warm light of
+	# morning and evening.
+	var fwd := Vector3(c[44], c[45], c[46])
+	var reach := 0.0
+	if fwd.y < -0.05:
+		reach = maxf(0.0, c[17]) / -fwd.y
+	var thin := minf(1.0, FOG_REACH_031 / reach) if reach > FOG_REACH_031 else 1.0
+	env.fog_density = 0.35 / view * (1.0 + 4.0 * storm) * thin
 	env.fog_height_density = 0.0 if indoors else 0.005 * (1.0 + 2.0 * storm)
 	env.fog_sun_scatter = 0.0 if indoors or sun_k < 0.05 else 0.22
 	wind = lerpf(wind, 0.7 + 0.8 * cloud + 2.2 * storm, minf(1.0, delta * 0.5))
