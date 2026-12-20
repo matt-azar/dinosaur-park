@@ -199,16 +199,6 @@ pub fn advance(s: *Sim) !void {
         const flags: u32 = @intFromFloat(rec[@backingInt(an.Rec.R_FLAGS)]);
         if (flags & an.RF.RF_ADULT == 0) continue;
         const i: usize = @intFromFloat(rec[@backingInt(an.Rec.R_ROW)]);
-        // A female the played male courted needs no herd mate nearby.
-        if (flags & an.RF.RF_MATES == 0 and !courted(st, i)) {
-            // Alone, her rest counts up to the half a played male needs.
-            const a = k.stockRow(i);
-            if (!a.has(SF.SF_MALE | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) and a.hunger <= 0.7 and a.thirst <= 0.7) {
-                const bio = &st.social[i];
-                bio.breed_days = @max(bio.breed_days, @min(litter_days / 2, bio.breed_days + rec[@backingInt(an.Rec.R_T)] / k.tune.Game_DAY_LENGTH));
-            }
-            continue;
-        }
         const a = k.stockRow(i);
         if (a.has(SF.SF_MALE | SF.SF_DEAD | SF.SF_GONE | SF.SF_CONTROLLED) or a.hunger > 0.7 or a.thirst > 0.7) continue;
         if (rate == null) {
@@ -219,6 +209,12 @@ pub fn advance(s: *Sim) !void {
         if (free == 0 or rate.? == 0) break;
         const days = rec[@backingInt(an.Rec.R_T)] / k.tune.Game_DAY_LENGTH;
         const bio = &st.social[i];
+        // A female the played male courted needs no herd mate nearby.
+        // Alone, her rest counts up to the half a played male needs.
+        if (flags & an.RF.RF_MATES == 0 and !courted(st, i)) {
+            bio.breed_days = @max(bio.breed_days, @min(litter_days / 2, bio.breed_days + days * rate.?));
+            continue;
+        }
         bio.breed_days += days * rate.?;
         if (bio.breed_days + 1e-10 < litter_days) continue;
         bio.breed_days = 0;
