@@ -862,10 +862,14 @@ void fragment() {
 		vec3 to_eye = CAMERA_POSITION_WORLD - wpos;
 		float tilt = to_eye.y / max(0.001, length(to_eye.xz));
 		float fog = exp(-11.0 * max(0.0, tilt - 0.05));
-		vec3 floor_lin = srgb_to_lin(vec3(57.0, 66.0, 43.0) / 255.0);
+		// Three times the floor color under the studio's unit-energy sun reads
+		// as 0.3.1's dim stage after the filmic tone map; at 1x the toe
+		// crushed it into the backdrop and hid the animal's shadow
+		// (Matt, 2026-12-20). The shadow side keeps a quarter of its tint.
+		vec3 floor_lin = srgb_to_lin(vec3(57.0, 66.0, 43.0) / 255.0) * 3.0;
 		vec3 bg_lin = srgb_to_lin(vec3(10.0, 15.0, 13.0) / 255.0);
-		vec3 shadow_lin = srgb_to_lin(vec3(0.345, 0.39, 0.54));
-		vec3 title_albedo = floor_lin * (1.0 - fog) * (1.0 - shadow_lin);
+		vec3 shadow_lin = vec3(0.345, 0.39, 0.54) * 0.25;
+		vec3 title_albedo = floor_lin * (1.0 - fog);
 		vec3 title_n = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		ALBEDO = title_albedo;
 		EMISSION = sun_emission(title_albedo, bg_lin * fog + floor_lin * (1.0 - fog) * shadow_lin, title_n, VIEW, VERTEX, 0.92, 0.0,
