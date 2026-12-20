@@ -1,6 +1,6 @@
 # Rigged people near the camera
 
-Status: open
+Status: open (the polish follow-ups are done; what is left is below)
 
 Claude@cloud-crowdrig (item-195), December 20, 2026. Matt asked what a skeleton like the owner's would cost for every NPC (estimate: https://claude.ai/artifact/K73DxD4k5k8GiDE71opbxr), then said "Yes" to a two-model trial: rig only the people nearest the camera, keep the shader crowd beyond.
 
@@ -51,21 +51,22 @@ All types (subagent, 46c26493): no blocker. Fixed: people off screen used up the
 Trial: 
 Independent review (subagent, 76dbe20f): no crash or correctness blocker. Fixed: a standing person's head turned up to 1.1 rad too far (heading now set to the person's yaw). Open, low: visible swaps between rigged and shader models near the cap (cap in entity order, not by distance), when a person stops for a gesture, and at the 10% hysteresis; the rigged model loads on first approach in a frame (the owner preloads, these do not); a rebuilt `scenery.dpz` would bake `rigged_*` LODs (skin kept, unchecked).
 
+## Done (polish, 2026-12-20 evening)
+
+Coordinator (17:29 UTC): the three follow-ups below, within Matt's ask.
+
+- **One shared clip set.** `rigged_<T>.glb` keeps the owner's skeleton and inverse bind matrices but no clips: `models.zig` `load` gives every `people/rigged_` model the rig of `assets/people/owner_park` (`riggedModel` loads the owner first; `load` only looks it up, so `get` does not recurse, and checks the bone count). `crowd.py` writes no `animations`. The 17 files went from 31.7 MB to 3.8 MB.
+- **Closest-point texture bake.** `crowd.py` `surface_uv` colors each texel from the nearest point of the source triangles (UV interpolated), not the nearest source vertex. All 17 rebuilt from project files `fal-stage/crowd/` (textures change by 1-2 levels on average; masks re-derived). The mechanic's stripe was already sharp in the texture: the "blotches" came from `view_masks.py`, which colors each triangle by its corners. Use `tex_view.py` (per-pixel, project files `agent-shots/2026-12-20-rigged-crowd-polish/`, imports `view_masks.py` from the `-all` folder) to look at a texture.
+- **Hair.** Sundress (5, `HAIR_DOWN_BACK`): the reference is the hair hanging down the back below the brim; 1% to 19% of vertices. Cardigan (11, `HAIR_FROM`): the window starts at 80% of the height and the back of the head gives a second, darker reference; 2% to 7%.
+- In-game: Showcase main street (`street.png` in the folder above), rigged people walk with the shared clips, no load warnings.
+
 ## Left
-
-Next thread (coordinator, 17:29 UTC: fix all three, within Matt's ask):
-
-1. **One shared clip set.** Each `rigged_<T>.glb` copies owner_park.glb's 65-joint skeleton, bind matrices and 27 clips (`crowd.py` `build`, "byte for byte"). Make `models.zig` `load` (the `owner_rig` branch near `rigged_person`) take the rig and clips from `assets/people/owner_park` for keys starting `people/rigged_`, then drop `animations` from `crowd.py`'s output (keep the skin and inverse bind matrices, which match the owner's) and rebuild the 17 GLBs from the sources in project files `fal-stage/crowd/` (polo = type 0, ranger = 13). Expect about 0.3 MB each instead of 1.9.
-2. **Sundress (5) and cardigan (11) hair.** Their hair barely took the mask (1-2% of vertices). Sundress: under the wide brim the reference from the back of the head picks up the hat; try a reference from the hair below the brim at the back (y .70-.80, z behind the neck). Cardigan: bob hair reaches y about .82 but the no-hat window starts at .90; a per-type window (long hair) fixes it. Check with project files `agent-shots/2026-12-20-rigged-crowd-all/view_masks.py OUT.png rigged_5.glb rigged_11.glb` (needs the matching .png beside each glb).
-3. **Mechanic (14) stripe.** The ochre stripe across the chest and sleeves baked as blotches on the shoulders (nearest-source-vertex color bake in `remesh` across the reduced surface). Either bake by projecting each texel along the normal onto the source surface instead of nearest vertex, or regenerate the reference without the stripe (`prompts.json` `crowd_mechanic`, then `generate.py STAGE ref/mesh crowd_mechanic`, about $0.46).
 
 Commands: `source ~/.config/dinopark/env; uv run -q --with numpy --with scipy --with pillow --with xatlas python tools/people/crowd.py /mnt/project-files/fal-stage/crowd/crowd_<name>.glb <type> assets/standalone/people`. In-game check: `tools/models.sh /tmp/pack.dp` then `tools/godot.sh --xvfb --mute --showcase --models /tmp/pack.dp --size 1280x720 --fixed-size --shots DIR --views VIEWS.json` with camera `[215.0,4.6,110.0,7.0,0.0,0.18]` fov 28 (the Showcase main street, crowded). Godot in a cloud thread: unzip `/mnt/project-files/tool-cache/Godot_v4.7-stable_linux.x86_64.zip` and link it as `~/.local/bin/godot`. Tests: `tests/run_all.sh -q` (about 10 min) and `zig build test` (about 15 min).
 
 Earlier notes:
 
 - Matt's look at the pictures (project files `agent-shots/2026-12-20-rigged-crowd-all/`).
-- Each rigged GLB carries its own copy of the owner's 27 clips (1.9 MB each, 32 MB for the 17). Sharing one clip set needs the loader to take the rig from the owner's file.
-- The sundress and cardigan hair stays as baked (the masks found little hair); the mechanic's ochre stripe baked as blotches on the shoulders.
 
 - Gestures, sitting and passengers on the skeleton (needs clips: the owner has sit and wave but the crowd has seven gestures).
 - Foot IK on slopes and stairs (the owner has it, the crowd does not use it).

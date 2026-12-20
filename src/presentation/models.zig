@@ -179,6 +179,7 @@ const Person = struct {
 /// Crowd types with a rigged model (`people/rigged_<type>`, tools/people/crowd.py):
 /// every guest and staff type (item-195). Type 17, the old reserve owner's
 /// outfit, is worn by nobody since the owner has his own model.
+const owner_park = "assets/people/owner_park";
 const rigged_types = [_]u8{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 
 /// The nearest people of a rigged type use the owner's skeleton and clips, the
@@ -571,7 +572,15 @@ pub const Library = struct {
             break :blk r;
         } else null;
         const rigged_person = is_person and std.mem.startsWith(u8, key, "people/rigged_");
-        const owner_rig = if (std.mem.startsWith(u8, key, "assets/people/owner") or rigged_person) blk: {
+        // Rigged crowd people carry the owner's skeleton and bind matrices but
+        // no clips (tools/people/crowd.py): they share the park owner's rig.
+        const owner_rig: ?*const player.Rig = if (rigged_person) blk: {
+            // Loaded first by `riggedModel` (a lookup here, not a nested load).
+            const park_owner = (self.cache.get(owner_park) orelse null) orelse return error.MissingOwnerRig;
+            const shared = park_owner.owner_rig orelse return error.MissingOwnerRig;
+            if (shared.bones.len != model.bones.len) return error.InvalidOwnerSkeleton;
+            break :blk shared;
+        } else if (std.mem.startsWith(u8, key, "assets/people/owner")) blk: {
             const r = try arena.create(player.Rig);
             r.* = try player.Rig.init(&model);
             break :blk r;
@@ -651,6 +660,14 @@ pub const Library = struct {
             }
         }
         return asset;
+    }
+
+    /// A rigged crowd model, after the owner's model whose rig and clips it
+    /// shares (`load`).
+    fn riggedModel(self: *Library, type_id: u8) !?*Asset {
+        _ = try self.get(owner_park);
+        var name: [32]u8 = undefined;
+        return self.get(try std.fmt.bufPrint(&name, "people/rigged_{d}", .{type_id}));
     }
 
     fn get(self: *Library, key: Text) !?*Asset {
@@ -798,10 +815,7 @@ pub const Library = struct {
         }
         // Load the rigged people with the park, not as the first one walks up.
         if (@import("rendering/host.zig").godot) {
-            for (rigged_types) |type_id| {
-                var name: [32]u8 = undefined;
-                _ = try self.get(try std.fmt.bufPrint(&name, "people/rigged_{d}", .{type_id}));
-            }
+            for (rigged_types) |type_id| _ = try self.riggedModel(type_id);
         }
         for (places.fence_keys) |key| {
             if (try self.get(key) == null) return true;
@@ -956,8 +970,7 @@ pub const Library = struct {
         // whoever comes first. Last frame's distances give the nearest.
         p.rigged = d2 <= self.rigged_cut2 * keep * keep and self.rigged < rigged_cap[level];
         if (!p.rigged) return false;
-        var name: [32]u8 = undefined;
-        const asset = (try self.get(try std.fmt.bufPrint(&name, "people/rigged_{d}", .{style.type_id}))) orelse {
+        const asset = (try self.riggedModel(style.type_id)) orelse {
             p.rigged = false;
             return false;
         };

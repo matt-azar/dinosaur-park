@@ -5,9 +5,10 @@
 
 Writes people/rigged_<TYPE>.glb, its albedo and its skin mask beside the crowd meshes.
 The character comes from tools/environment/generate.py (HUMANS) in the owner's T pose.
-It takes the owner's skeleton, bind matrices and clips unchanged from
-assets/standalone/owner/owner_park.glb, so the game poses it with the owner's own rig
-(src/presentation/animation/owner_rig.zig), and its skin weights from the owner's mesh
+It takes the owner's skeleton and bind matrices unchanged from
+assets/standalone/owner/owner_park.glb and no clips: the game poses it with the owner's own
+rig and clips (src/presentation/animation/owner_rig.zig, shared in models.zig `load`),
+and its skin weights from the owner's mesh
 (warped onto his proportions first, as owner.py does with the mannequin).
 
 The clothing masks follow the crowd's convention (src/viewer/shaders/model.frag
@@ -43,6 +44,13 @@ HATS = {1, 3, 4, 5, 8, 12, 14, 15, 16}
 DRESSES = {5, 9}
 SHORT = {1, 3, 4, 7, 8, 11}
 CHILDREN = {8, 9}
+# Long hair under a wide brim: the hair's reference is taken from where it hangs down the
+# back below the hat, since the back of the head under the brim is in the hat's shadow.
+HAIR_DOWN_BACK = {5}
+# Hair that reaches below the usual no-hat window (from 90% of the height): the bob's
+# lowest height, as a share of the height. Its sides are much darker than the lit crown,
+# so the back of the head gives a second reference.
+HAIR_FROM = {11: .80}
 
 
 def smooth(lo, hi, x):
@@ -73,14 +81,72 @@ def rasterize(values, uv, tri, size):
     return out[tuple(near)], valid
 
 
+def closest_on_triangles(p, a, b, c):
+    """The closest point to each p on triangle (a, b, c), as barycentric weights (Ericson 5.1.5)."""
+    ab, ac, ap = b - a, c - a, p - a
+    d1, d2 = (ab * ap).sum(-1), (ac * ap).sum(-1)
+    bp = p - b
+    d3, d4 = (ab * bp).sum(-1), (ac * bp).sum(-1)
+    cp = p - c
+    d5, d6 = (ab * cp).sum(-1), (ac * cp).sum(-1)
+    va, vb, vc = d3 * d6 - d5 * d4, d5 * d2 - d1 * d6, d1 * d4 - d3 * d2
+    denom = va + vb + vc
+    v = np.where(np.abs(denom) > 1e-20, vb / np.where(np.abs(denom) > 1e-20, denom, 1), 0)
+    w = np.where(np.abs(denom) > 1e-20, vc / np.where(np.abs(denom) > 1e-20, denom, 1), 0)
+    out = np.stack((1 - v - w, v, w), -1)
+
+    def put(mask, bary):
+        out[mask] = bary[mask] if bary.ndim == out.ndim else bary
+
+    def safe(x, y):
+        return np.clip(x / np.where(np.abs(y) > 1e-20, y, 1), 0, 1)
+
+    zero, one = np.zeros_like(d1), np.ones_like(d1)
+    # Edges, then corners, so a corner region wins over its edges.
+    t = safe(d1, d1 - d3)
+    put((vc <= 0) & (d1 >= 0) & (d3 <= 0), np.stack((1 - t, t, zero), -1))
+    t = safe(d2, d2 - d6)
+    put((vb <= 0) & (d2 >= 0) & (d6 <= 0), np.stack((1 - t, zero, t), -1))
+    t = safe(d4 - d3, (d4 - d3) + (d5 - d6))
+    put((va <= 0) & (d4 - d3 >= 0) & (d5 - d6 >= 0), np.stack((zero, 1 - t, t), -1))
+    put((d1 <= 0) & (d2 <= 0), np.stack((one, zero, zero), -1))
+    put((d3 >= 0) & (d4 <= d3), np.stack((zero, one, zero), -1))
+    put((d6 >= 0) & (d5 <= d6), np.stack((zero, zero, one), -1))
+    return out
+
+
+def surface_uv(v, uv, tri, points, candidates=12, chunk=65536):
+    """The source UV at the point of the source surface nearest each point.
+
+    The nearest source vertex alone smears thin details (the mechanic's stripe) into the
+    blotches of the vertices around them: the reduced surface sits off the source, and a
+    vertex's UV is one corner of several triangles."""
+    from scipy.spatial import cKDTree
+    a, b, c = v[tri[:, 0]], v[tri[:, 1]], v[tri[:, 2]]
+    # Triangles near each point: by center, with enough candidates that a long thin one is among them.
+    centers = cKDTree((a + b + c) / 3)
+    out = np.empty((len(points), 2), np.float32)
+    for lo in range(0, len(points), chunk):
+        p = points[lo:lo + chunk]
+        near = centers.query(p, k=candidates)[1]
+        pp = np.repeat(p[:, None], candidates, 1)
+        bary = closest_on_triangles(pp, a[near], b[near], c[near])
+        q = bary[..., 0:1] * a[near] + bary[..., 1:2] * b[near] + bary[..., 2:3] * c[near]
+        best = np.argmin(((q - pp) ** 2).sum(-1), 1)
+        rows = np.arange(len(p))
+        t, w = tri[near[rows, best]], bary[rows, best]
+        out[lo:lo + chunk] = (w[:, :, None] * uv[t]).sum(1)
+    return out
+
+
 def remesh(v, n, uv, tri, picture_bytes):
     """Weld, reduce to the crowd budget, unwrap afresh and bake the color from the source.
 
     Hunyuan atlases have thousands of islands: reduced with their seams kept the mesh stays
     near 6,000 triangles, and reduced across them about 6% of its surface smears color from
-    the wrong island. A new atlas from xatlas, colored from the nearest source vertex, has neither."""
+    the wrong island. A new atlas from xatlas, colored from the nearest point of the source
+    surface, has neither."""
     import xatlas
-    from scipy.spatial import cKDTree
     _, first, weld = np.unique(np.round(v / 1e-5).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     weld = weld.ravel()
     wv = v[first]
@@ -108,12 +174,11 @@ def remesh(v, n, uv, tri, picture_bytes):
     atlas.generate(pack_options=pack_options)
     vmap, faces, auv = atlas[0]
     pv, pn = sv[vmap], sn[vmap]
-    # Color each texel from the source vertex nearest its point on the reduced surface.
+    # Color each texel from the point of the source surface nearest its point on the reduced one.
     points, valid = rasterize(pv.astype(np.float32), auv, faces, TEXTURE)
     source = np.asarray(Image.open(io.BytesIO(picture_bytes)).convert("RGB"))
     h, w = source.shape[:2]
-    near = cKDTree(v).query(points.reshape(-1, 3), k=1)[1]
-    suv = uv[near]
+    suv = surface_uv(v, uv, tri, points.reshape(-1, 3))
     color = source[np.clip((suv[:, 1] * h).astype(int), 0, h - 1), np.clip((suv[:, 0] * w).astype(int), 0, w - 1)]
     img = Image.fromarray(color.reshape(TEXTURE, TEXTURE, 3).astype(np.uint8))
     out = io.BytesIO()
@@ -140,7 +205,9 @@ def masks(v, uv, tri, albedo, type_id=0):
     legs = ((y > .40) & (y < .47) if type_id in SHORT else (y > .18) & (y < .42)) & (np.abs(x) < .09)
     crown = (y > .975)
     hat_c = np.median(at[crown], 0)
-    if type_id in HATS:
+    if type_id in HAIR_DOWN_BACK:
+        crown = (y > .72) & (y < .80) & (np.abs(x) < .04) & (v[:, 2] < head_z - .04 * h)
+    elif type_id in HATS:
         crown = (y > .85) & (y < .91) & (v[:, 2] < head_z - .02 * h)
     # A child's head is a larger share of the height: the face sits lower.
     face = ((y > .83) & (y < .88) if type_id in CHILDREN else (y > .875) & (y < .925)) & (np.abs(x) < .03) & (v[:, 2] > head_z)
@@ -164,7 +231,12 @@ def masks(v, uv, tri, albedo, type_id=0):
         mine = np.linalg.norm(at - hair_c, axis=-1)
         hair *= (mine < np.linalg.norm(at - hat_c, axis=-1)) & (mine < np.linalg.norm(at - shirt_c, axis=-1)) & (np.abs(x) < .10)
     else:
-        hair = near(at, hair_c, .08, .18) * smooth(.90, .93, y)
+        low = HAIR_FROM.get(type_id, .90)
+        hair = near(at, hair_c, .08, .18)
+        if type_id in HAIR_FROM:
+            back = reference((y > .88) & (y < .95) & (v[:, 2] < head_z))
+            hair = np.maximum(hair, near(at, back, .06, .14))
+        hair *= smooth(low, low + .03, y)
     m = np.stack((shirt, pants, hair), 1)
     for _ in range(2):
         m = 0.5 * m + 0.5 * (a @ m) / deg[:, None]
@@ -232,38 +304,20 @@ def build(source, type_id, out_dir):
                     extras=dict(palette="palette.png", skin_mask=stem + "_mask.png"),
                     pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0.0, roughnessFactor=0.82))
 
-    # The owner's skeleton, bind matrices and clips, byte for byte.
+    # The owner's skeleton and bind matrices, byte for byte. No clips: the game takes the
+    # rig and clips from owner_park.glb itself (models.zig `load`).
     nodes = json.loads(json.dumps(rig.nodes))
     nodes[rig.mesh_node] = dict(name=stem, mesh=0, skin=0)
     skin = dict(rig.doc["skins"][0])
     skin["inverseBindMatrices"] = add(accessor(rig.doc, rig.blob, skin["inverseBindMatrices"]), "<f4", 5126, "MAT4")
-    animations = []
-    copied = {}
-
-    def copy(index, bounds=False):
-        # Shared key times stay shared: the viewer reads at most 512 KiB of glTF JSON.
-        if index not in copied:
-            val = accessor(rig.doc, rig.blob, index)
-            if val.shape[1] == 1:
-                copied[index] = add(val.ravel(), "<f4", 5126, "SCALAR", bounds)
-            else:
-                copied[index] = add(val, "<f4", 5126, {3: "VEC3", 4: "VEC4"}[val.shape[1]])
-        return copied[index]
-
-    for anim in rig.doc["animations"]:
-        samplers = []
-        for s in anim["samplers"]:
-            samplers.append(dict(input=copy(s["input"], True), output=copy(s["output"]),
-                                 interpolation=s.get("interpolation", "LINEAR")))
-        animations.append(dict(name=anim["name"], channels=anim["channels"], samplers=samplers))
 
     binary.extend(bytes(-len(binary) % 4))
     scene_nodes = [i for i in range(len(nodes)) if i not in {c for nd in nodes for c in nd.get("children", [])}]
     gltf = dict(asset=dict(version="2.0", generator="Dinosaur Park tools/people/crowd.py",
-                           extras=dict(credits="Skeleton and clips: Universal Animation Library 1 and 2 by Quaternius, CC0")),
+                           extras=dict(credits="Skeleton: Universal Animation Library 1 and 2 by Quaternius, CC0")),
                 scene=0, scenes=[dict(nodes=scene_nodes)], nodes=nodes, meshes=[dict(name=stem, primitives=[prim])],
                 skins=[skin], materials=[material], textures=[dict(source=0)], images=[dict(uri=stem + ".png")],
-                animations=animations, buffers=[dict(byteLength=len(binary))], bufferViews=views, accessors=accessors)
+                buffers=[dict(byteLength=len(binary))], bufferViews=views, accessors=accessors)
     text = json.dumps(gltf, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
     path = out_dir / (stem + ".glb")
