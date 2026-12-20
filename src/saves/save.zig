@@ -26,6 +26,23 @@ fn putState(buffer: *Writer.Allocating, tag: *const [4]u8, table: anytype) !void
 
 /// Map and scenery are the most recently published landscape sections.
 pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, entities: anytype, guests: anytype, dinosaurs: anytype) ![]u8 {
+    const bytes = try encodeOpen(allocator, input, time, entities, guests, dinosaurs);
+    seal(bytes);
+    return bytes;
+}
+
+/// The digest of everything before it, into the last bytes of a checkpoint
+/// from `encodeOpen`. It reads no simulation state, so any thread may do it.
+pub fn seal(bytes: []u8) void {
+    const body = bytes.len - Sha256.digest_length;
+    Sha256.hash(bytes[0..body], bytes[body..][0..Sha256.digest_length], .{});
+}
+
+/// `encode` with room for the digest and no digest yet: not a checkpoint
+/// until `seal`. Hashing is nearly all of what `encode` costs (the sections
+/// are copies), and the autosave takes its bytes inside a frame, so it seals
+/// them on its worker (`filing.autosave`).
+pub fn encodeOpen(allocator: std.mem.Allocator, input: format.Capture, time: Clock, entities: anytype, guests: anytype, dinosaurs: anytype) ![]u8 {
     if (input.kind == .legacy) return error.CaptureRequired;
     if (time.tick > std.math.maxInt(i64)) return error.TickOverflow;
     try time.validate();
@@ -57,9 +74,7 @@ pub fn encode(allocator: std.mem.Allocator, input: format.Capture, time: Clock, 
     }
     if (buffer.written().len > format.max_bytes - Sha256.digest_length) return error.InvalidSectionSize;
 
-    var digest: [Sha256.digest_length]u8 = undefined;
-    Sha256.hash(buffer.written(), &digest, .{});
-    try w.writeAll(&digest);
+    try w.splatByteAll(0, Sha256.digest_length);
     return buffer.toOwnedSlice();
 }
 

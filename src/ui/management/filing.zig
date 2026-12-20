@@ -15,9 +15,10 @@ fn getStore(scene: anytype) !slots.Store {
 }
 
 /// The daily autosave: the park's bytes are taken in the frame, and the
-/// rest (the scan of every save's header, reading back and checking the
-/// previous autosave, two written and synced files) runs on a worker, so
-/// the frame does not wait on the disk. One at a time, process-wide.
+/// rest (their digest, the scan of every save's header, reading back and
+/// checking the previous autosave, two written and synced files) runs on a
+/// worker, so the frame waits on neither the hash nor the disk. One at a
+/// time, process-wide.
 const Background = struct {
     thread: std.Thread = undefined,
     done: std.atomic.Value(bool) = .init(false),
@@ -35,6 +36,7 @@ const Background = struct {
         trace.threadName("Autosave writer");
         const zone = trace.zone(@src(), "Autosave write");
         defer zone.end();
+        @import("../../saves/save.zig").seal(self.bytes);
         self.result = self.store.saveVisit(self.park, self.current, &self.known, .auto, self.summary, self.bytes);
     }
 };
@@ -48,7 +50,8 @@ pub fn autosave(scene: anytype) !void {
     defer zone.end();
     const store = try getStore(scene);
     const b = &scene.ui.browser;
-    const bytes = try scene.world.checkpoint(store.alloc);
+    // Sealed by the worker: the digest is most of a checkpoint's cost.
+    const bytes = try scene.world.checkpointOpen(store.alloc);
     const job = store.alloc.create(Background) catch |err| {
         store.alloc.free(bytes);
         return err;

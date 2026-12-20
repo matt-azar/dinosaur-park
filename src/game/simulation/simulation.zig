@@ -372,6 +372,14 @@ pub const Simulation = struct {
     }
 
     pub fn checkpoint(self: *Simulation, alloc: Allocator) ![]u8 {
+        const bytes = try self.checkpointOpen(alloc);
+        save.seal(bytes);
+        return bytes;
+    }
+
+    /// `checkpoint` without its digest, for a caller that seals the bytes
+    /// off the main thread (`save.seal`). Nothing else may read them first.
+    pub fn checkpointOpen(self: *Simulation, alloc: Allocator) ![]u8 {
         const p = if (self.population) |*p| p else return error.CaptureRequired;
         try p.validate(&self.visitors);
         var input = self.input;
@@ -445,7 +453,7 @@ pub const Simulation = struct {
             try self.ops.writeState(&staff_out.writer);
             input.operations = staff_out.written();
         }
-        return save.encode(alloc, input, self.time, &p.registry, &self.visitors, &p.herd);
+        return save.encodeOpen(alloc, input, self.time, &p.registry, &self.visitors, &p.herd);
     }
 
     pub fn saveTo(self: *Simulation, alloc: Allocator, io: std.Io, path: []const u8) !void {
