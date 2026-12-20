@@ -50,6 +50,9 @@ const SHADOWS: Array[int] = [0, 1, 2, 3] # 0.3.1's Shadows setting by preset
 ## The farthest 0.3.1's strategy camera went from what it looked at (CameraRig.zoom_by).
 const FOG_REACH_031 := 260.0
 const VIEW_M: Array[float] = [240.0, 320.0, 560.0, 850.0]
+## 0.3.1's view distances, which its fog was tuned to. The fog keeps them so a
+## shorter draw range (Normal is 320 m since 2026-12-19, for speed) is no hazier.
+const FOG_VIEW_031: Array[float] = [240.0, 380.0, 560.0, 850.0]
 const CLUTTER_DIST: Array[float] = [0.0, 45.0, 70.0, 100.0] # 0.3.1's Settings.clutter_distance()
 const CLUTTER_DENSITY: Array[float] = [0.0, 1.5, 2.6, 4.0] # 0.3.1's Settings.clutter_density()
 const FLAG_CLAMP := 1
@@ -935,7 +938,7 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 		far_tree_mat.set_shader_parameter("ambient_bot", amb_bot)
 		far_tree_mat.set_shader_parameter("night_amt", 0.0 if indoors else night)
 	# 0.3.1's density is 0.35 / view distance (Settings.VIEW_M).
-	var view := VIEW_M[vr_setting]
+	var view := FOG_VIEW_031[vr_setting]
 	# 0.3.1's camera stopped at 260 m, so its fog never covered the park more
 	# thickly than that. Zoomed out farther (0.5.0's far zoom), thin the fog
 	# so the ground looked at gets no more haze than at 260 m. Otherwise the
