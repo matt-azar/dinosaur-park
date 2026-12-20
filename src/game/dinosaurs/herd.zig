@@ -11,6 +11,7 @@ const damage = @import("dino_damage.zig");
 const an = park.animals;
 const sp = park.spatial;
 const DS = an.DS;
+const Batch = @import("dinos.zig").DinoBatch;
 const state = ai.state;
 const pause = ai.pause;
 
@@ -158,6 +159,42 @@ pub fn critical(b: *const @import("dinos.zig").DinoBatch, d: *const an.Dino) boo
     return d.growth > 0.3 and (d.hunger > limit or (!d.has(sp.CARNIVORE) and d.thirst > limit));
 }
 
+/// Matt, 2026-12-20: "When an undersized carnivore is nearby, they should
+/// fight back." A herbivore grown past 0.6 with a body of a tonne or more
+/// takes on a carnivore under a tonne and at most a quarter of its own
+/// body mass instead of fleeing: a raptor, a grounded Quetzalcoatlus, a
+/// young Allosaurus. A grown Allosaurus, Spinosaurus or tyrannosaur is
+/// never undersized.
+pub const bold_mass = 1000;
+/// Seconds after a defense before an animal takes the initiative again.
+pub const cool = 20;
+
+pub fn bold(b: *const Batch, i: usize) bool {
+    const d = b.kernel.dinoRow(i);
+    return !d.has(sp.CARNIVORE) and d.growth > 0.6 and damage.bodyMass(b, i) >= bold_mass;
+}
+
+pub fn undersized(b: *const Batch, i: usize, foe: usize) bool {
+    const mass = damage.bodyMass(b, foe);
+    return bold(b, i) and mass < bold_mass and mass <= 0.25 * damage.bodyMass(b, i);
+}
+
+/// How near an undersized carnivore must come before it is charged:
+/// 8 m, up to 12 m for a body of ten tonnes or more.
+pub fn confrontRange(b: *const Batch, i: usize) f64 {
+    return 8 + 4 * std.math.clamp(damage.bodyMass(b, i) / 10000, 0, 1);
+}
+
+/// Whether a defender keeps after a carnivore that is not hunting: an
+/// undersized one still near, or an intruder still near its nest.
+fn pressed(self: *Routine, i: usize, gap: f64) bool {
+    const b = self.turn.batch;
+    const f = b.kernel.dinoRow(i);
+    if (state(f) == .flee or self.d.health < 0.4) return false;
+    if (undersized(b, self.id, i) and gap < confrontRange(b, self.id) + 4) return true;
+    return !brood.daunting(b, i, self.id) and brood.intruded(self, f.x, f.z, 6);
+}
+
 fn alert(self: *Routine) !bool {
     const d = self.d;
     const b = self.turn.batch;
@@ -178,6 +215,14 @@ fn alert(self: *Routine) !bool {
     var nearest: ?usize = null;
     var best = radius;
     var defend = false;
+    // A carnivore it charges, one at its nest it can only threaten, and
+    // the nearest undersized threat it watches instead of fleeing.
+    var rush: ?usize = null;
+    var rush_gap = std.math.inf(f64);
+    var stand: ?usize = null;
+    var stand_gap = std.math.inf(f64);
+    const ready = d.fight_cool <= 0 and d.health >= 0.4;
+    const reach_bold = confrontRange(b, self.id);
     while (near.next()) |entry| {
         if (entry.kind() != sp.DINO or entry.row() == self.id or entry.flags & (sp.CARNIVORE | sp.DEAD | sp.CARRIED) != sp.CARNIVORE) continue;
         const fi = entry.row();
@@ -187,9 +232,25 @@ fn alert(self: *Routine) !bool {
         // Godot 0.3.1 still flees a nearby patrol when thirsty. Nerve only
         // shortens the sight radius. A chase or nest raid stays a threat.
         const prowl = reserve and state(f) == .patrol and f.growth > 0.5;
-        if (!raiding and !prowl and state(f) != .hunt) continue;
+        const threat = raiding or prowl or state(f) == .hunt;
         if (f.has(sp.DEAD | sp.CARRIED | sp.GONE) or other.wild.airborne or self.g.regionOf(f.x, f.z) != self.region) continue;
         const gap = distance(d, f);
+        if (ready and w.species != other.wild.species and state(f) != .sleep and gap < rush_gap) {
+            const small = undersized(b, self.id, fi);
+            if (brood.intruded(self, f.x, f.z, 0)) {
+                if (!brood.daunting(b, fi, self.id)) {
+                    rush = fi;
+                    rush_gap = gap;
+                } else if (gap < stand_gap) {
+                    stand = fi;
+                    stand_gap = gap;
+                }
+            } else if (small and gap < reach_bold) {
+                rush = fi;
+                rush_gap = gap;
+            }
+        }
+        if (!threat) continue;
         const victim: ?usize = if (state(f) == .hunt and f.skip >= 0 and !f.has(sp.AFTER_STOCK)) @intFromFloat(f.skip) else null;
         if (raiding or (victim != null and !guard)) {
             if (w.species != other.wild.species and gap <= brood_range and brood.protects(self, fi, victim)) {
@@ -199,6 +260,14 @@ fn alert(self: *Routine) !bool {
             }
         }
         if (raiding or (d.has(sp.CARNIVORE) and !(victim == self.id and d.growth < 0.6))) continue;
+        if (!guard and undersized(b, self.id, fi)) {
+            // It never flees a carnivore half its size: it stands and watches.
+            if (gap < radius and gap < stand_gap) {
+                stand = fi;
+                stand_gap = gap;
+            }
+            continue;
+        }
         if (gap >= best or gap >= radius * (if (prowl) @as(f64, 0.6) else notice(self, f))) continue;
         nearest = fi;
         best = gap;
@@ -209,7 +278,16 @@ fn alert(self: *Routine) !bool {
                 (distance(d, q) < 24 or b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number))));
         };
     }
-    const foe = nearest orelse return false;
+    if (!defend) if (rush) |i| {
+        nearest = i;
+        defend = true;
+    };
+    const foe = nearest orelse {
+        const i = stand orelse return false;
+        const f = b.kernel.dinoRow(i);
+        watchAt(self, f.x, f.z);
+        return true;
+    };
     const f = b.kernel.dinoRow(foe);
     if (defend) {
         pause(self.plan, d, .defend, 14);
@@ -237,9 +315,15 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
     p.timer -= dt;
     const guard = state(d) == .defend;
     const eggs = b.plans[i].wild.food == .eggs;
+    const chase = f.state == DS.DS_HUNT and f.skip >= 0 and !f.has(sp.AFTER_STOCK);
     if (guard) {
-        if ((!eggs and (f.state != DS.DS_HUNT or f.skip < 0 or f.has(sp.AFTER_STOCK))) or p.timer <= 0 or
-            d.health < 0.3) return pause(p, d, .watch, 3);
+        // A guard keeps on while the hunter hunts, a raider raids, or a
+        // carnivore it took on stays near (`pressed`). Then it rests from
+        // taking the initiative for `cool` seconds.
+        if ((!eggs and !chase and !pressed(self, i, distance(d, f))) or p.timer <= 0 or d.health < 0.3) {
+            d.fight_cool = @max(d.fight_cool, cool);
+            return pause(p, d, .watch, 3);
+        }
     } else {
         if (f.state != d.state or f.skip != @as(f64, @floatFromInt(self.id))) return pause(p, d, .watch, 3);
         if (p.timer <= 0 or (state(d) == .fight and (@min(d.health, f.health) < 0.3 or @abs(d.health - f.health) > 0.22)))
@@ -253,7 +337,7 @@ fn contest(self: *Routine, dt: f64, thinking: bool) !void {
     if (gap > d.girth + f.girth + 2 or !self.g.clear(d.x, d.z, f.x, f.z)) {
         var x = f.x;
         var z = f.z;
-        if (guard and !eggs and gap > 14) {
+        if (guard and !eggs and chase and gap > 14) {
             // A threatened adult stands its ground. A guard protecting
             // another animal runs to intercept between it and the hunter.
             if (f.skip < 0 or f.skip == @as(f64, @floatFromInt(self.id))) {
@@ -501,7 +585,6 @@ pub fn gunfire(s: *@import("../simulation/simulation.zig").Simulation, at: [3]f6
 
 test "a pair answers across a checkpoint and remembers permanent hatch numbers" {
     const t = std.testing;
-    const Batch = @import("dinos.zig").DinoBatch;
     const exhibit = @import("behavior_test.zig");
     defer park.world.shutdown();
     _ = try exhibit.exhibit();

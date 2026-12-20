@@ -4,6 +4,7 @@ const park = @import("park");
 const ai = @import("behavior.zig");
 const damage = @import("dino_damage.zig");
 const Nest = @import("ecology.zig").Nest;
+const Weapon = @import("ecology.zig").Weapon;
 const Batch = @import("dinos.zig").DinoBatch;
 const sp = park.spatial;
 const an = park.animals;
@@ -30,10 +31,40 @@ pub fn shareMeal(r: *const ai.Routine) void {
     }
 }
 
+/// Damage a second a defender deals. A herbivore with neither attack nor
+/// defense in the catalog uses its weapon's own strength
+/// (`ecology.Weapon.strength`), so every mother can defend (Matt,
+/// 2026-12-20: "Mothers should defend their eggs to an extent").
 pub fn power(b: *const Batch, i: usize) f64 {
     const p = &b.plans[i];
     if (p.wild.species >= b.ecology.species.len) return 0;
-    return @max(@as(f64, b.ecology.species[p.wild.species].defense), 0.6 * p.attack);
+    const defense: f64 = b.ecology.species[p.wild.species].defense;
+    const armed = @max(defense, 0.6 * p.attack);
+    return if (armed > 0) armed else Weapon.strength(p.wild.kind, p.attack, defense);
+}
+
+/// A parent takes on a carnivore near its nest or young of up to two and
+/// a half times its own body mass. A bigger one is only threatened.
+pub fn daunting(b: *const Batch, foe: usize, i: usize) bool {
+    return damage.bodyMass(b, foe) > 2.5 * damage.bodyMass(b, i);
+}
+
+/// Meters from the clutch within which any carnivore is an intruder.
+pub const nest_reach = 12;
+
+/// Whether the point lies within `nest_reach + margin` of a nest that
+/// this grown parent is tending (within its watch of the clutch).
+pub fn intruded(r: *ai.Routine, x: f64, z: f64, margin: f64) bool {
+    const d = r.d;
+    const b = r.turn.batch;
+    if (d.growth < 1 or power(b, r.id) <= 0) return false;
+    for (b.ecology.nests.items) |*n| {
+        if (n.species != r.plan.wild.species or !parent(d, n) or r.g.m.region[n.cell] != r.region) continue;
+        const at = r.center(@intCast(n.cell));
+        if (an.hyp(d.x - at.x, d.z - at.z) >= watch(d) + 8) continue;
+        if (an.hyp(x - at.x, z - at.z) < nest_reach + margin) return true;
+    }
+    return false;
 }
 
 fn parent(d: *const an.Dino, n: *const Nest) bool {
@@ -81,7 +112,7 @@ pub fn tend(r: *ai.Routine) !bool {
 pub fn protects(r: *ai.Routine, foe: usize, victim: ?usize) bool {
     const d = r.d;
     const b = r.turn.batch;
-    if (d.growth < 1 or d.health < 0.4 or power(b, r.id) <= 0 or damage.bodyMass(b, foe) > 2.5 * damage.bodyMass(b, r.id)) return false;
+    if (d.growth < 1 or d.health < 0.4 or power(b, r.id) <= 0 or daunting(b, foe, r.id)) return false;
     if (victim) |i| {
         const q = b.kernel.dinoRow(i);
         return !d.has(sp.MALE) and b.plans[i].wild.mother == @as(u32, @intFromFloat(d.number)) and

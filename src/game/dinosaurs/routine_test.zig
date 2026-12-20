@@ -487,15 +487,155 @@ test "herd routine: a hunter returns to an unattended nest, its mate stands guar
     try expect(!try herd.raid(&raider));
 }
 
+/// One deciding step of the herd routine for `id`.
+fn decide(pen: *Pen, turn: *ai.Turn, id: usize) !bool {
+    var r = pen.actor(turn, id);
+    return herd.live(&r, clock.TICK, true);
+}
+
+test "herd routine: a grown herbivore charges a small carnivore instead of fleeing, drives it off and rests" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const big = try pen.add(.triceratops, 8, 15);
+    const grazer = try pen.add(.edmontosaurus, 8, 25);
+    const small = try pen.add(.deinonychus, 12, 15);
+    const b = &pen.b;
+    const trike = b.kernel.dinoRow(big);
+    const edmonto = b.kernel.dinoRow(grazer);
+    const raptor = b.kernel.dinoRow(small);
+    raptor.growth = 0.5;
+    try expect(herd.undersized(b, big, small) and herd.undersized(b, grazer, small));
+    var turn: ai.Turn = undefined;
+    // A young raptor 8 m away, only passing: the Triceratops goes for it.
+    try expect(try decide(&pen, &turn, big));
+    try equal(.defend, ai.state(trike));
+    try equal(@as(f64, @floatFromInt(small)), trike.skip);
+    raptor.x = trike.x + 3;
+    try expect(try decide(&pen, &turn, big));
+    try land(&turn, big);
+    try expect(raptor.health < 1 and raptor.hunt_rest == 90);
+    try equal(.flee, ai.state(raptor));
+    // Driven off: the Triceratops lets it go and rests before charging again.
+    try expect(try decide(&pen, &turn, big));
+    try equal(.watch, ai.state(trike));
+    try equal(herd.cool, trike.fight_cool);
+    ai.pause(&b.plans[small], raptor, .idle, 0);
+    try expect(!try decide(&pen, &turn, big));
+    try expect(ai.state(trike) != .defend);
+
+    // An unarmed Edmontosaurus hunted by the raptor from 16 m stands and
+    // watches instead of fleeing, then charges once it is close.
+    raptor.x = edmonto.x + 16;
+    raptor.z = edmonto.z;
+    raptor.state = an.DS.DS_HUNT;
+    raptor.skip = @floatFromInt(grazer);
+    try expect(try decide(&pen, &turn, grazer));
+    try equal(.watch, ai.state(edmonto));
+    raptor.x = edmonto.x + 6;
+    try expect(try decide(&pen, &turn, grazer));
+    try equal(.defend, ai.state(edmonto));
+    // A herbivore that is not grown runs as before.
+    ai.pause(&b.plans[grazer], edmonto, .idle, 0);
+    edmonto.growth = 0.5;
+    try expect(try decide(&pen, &turn, grazer));
+    try equal(.flee, ai.state(edmonto));
+}
+
+test "herd routine: a big carnivore is still fled or faced as before, never charged" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const big = try pen.add(.triceratops, 8, 15);
+    const grazer = try pen.add(.edmontosaurus, 8, 25);
+    const tyrant = try pen.add(.tyrannosaurus, 12, 15);
+    const b = &pen.b;
+    const trike = b.kernel.dinoRow(big);
+    const edmonto = b.kernel.dinoRow(grazer);
+    const rex = b.kernel.dinoRow(tyrant);
+    try expect(!herd.undersized(b, big, tyrant) and !herd.undersized(b, grazer, tyrant));
+    var turn: ai.Turn = undefined;
+    // Passing by, 8 m away: no charge.
+    try expect(!try decide(&pen, &turn, big));
+    try expect(ai.state(trike) != .defend);
+    // Hunting the Triceratops: the guard stands and defends itself.
+    rex.state = an.DS.DS_HUNT;
+    rex.skip = @floatFromInt(big);
+    try expect(try decide(&pen, &turn, big));
+    try equal(.defend, ai.state(trike));
+    // Hunting the Edmontosaurus: it flees.
+    rex.skip = @floatFromInt(grazer);
+    rex.x = edmonto.x + 10;
+    rex.z = edmonto.z;
+    try expect(try decide(&pen, &turn, grazer));
+    try equal(.flee, ai.state(edmonto));
+}
+
+test "herd routine: a mother rushes a carnivore at her nest up to two and a half times her mass, and only threatens a bigger one" {
+    defer park.world.shutdown();
+    _ = try fixture.habitat(41);
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const mom = try pen.add(.thescelosaurus, 10, 15);
+    const thief = try pen.add(.deinonychus, 16, 15);
+    const tyrant = try pen.add(.tyrannosaurus, 30, 30);
+    const b = &pen.b;
+    const mother = b.kernel.dinoRow(mom);
+    const raptor = b.kernel.dinoRow(thief);
+    const rex = b.kernel.dinoRow(tyrant);
+    // Thescelosaurus is too small to take the initiative away from her nest.
+    try expect(!herd.bold(b, mom));
+    try clutch(&pen, mom, 15 * 41 + 12);
+    var turn: ai.Turn = undefined;
+    // A raptor walking 8 m from the clutch: she goes for it.
+    try expect(try decide(&pen, &turn, mom));
+    try equal(.defend, ai.state(mother));
+    try equal(@as(f64, @floatFromInt(thief)), mother.skip);
+    raptor.x = mother.x + 2;
+    try expect(try decide(&pen, &turn, mom));
+    try land(&turn, mom);
+    try expect(raptor.health < 1);
+    // It leaves the nest: she gives up and rests.
+    raptor.x = 26 * 2 + 1;
+    try expect(try decide(&pen, &turn, mom));
+    try equal(.watch, ai.state(mother));
+    try equal(herd.cool, mother.fight_cool);
+    // Back at the nest within her rest: she only watches it.
+    ai.pause(&b.plans[thief], raptor, .idle, 0);
+    raptor.x = mother.x + 6;
+    _ = try decide(&pen, &turn, mom);
+    try expect(ai.state(mother) != .defend);
+    mother.fight_cool = 0;
+    // Wounded below 40 percent she does not charge.
+    mother.health = 0.35;
+    _ = try decide(&pen, &turn, mom);
+    try expect(ai.state(mother) != .defend);
+    mother.health = 1;
+    // A tyrannosaur at the nest: far more than two and a half times her
+    // mass, so she stands and threatens it instead.
+    raptor.x = 2 * 38 + 1;
+    raptor.z = 2 * 38 + 1;
+    rex.x = mother.x + 6;
+    rex.z = mother.z;
+    ai.pause(&b.plans[mom], mother, .idle, 0);
+    try expect(try decide(&pen, &turn, mom));
+    try equal(.watch, ai.state(mother));
+}
+
 test "herd routine: an unattended nest loses a single egg after three seconds, including a checkpoint" {
     defer park.world.shutdown();
     _ = try fixture.exhibit();
     var pen = try Pen.init();
     defer pen.deinit();
-    // An unarmed parent cannot drive off a thief.
-    const mom = try pen.add(.edmontosaurus, 7, 7);
+    // Since 2026-12-20 every mother drives off a raptor at her nest, and
+    // a grown Edmontosaurus charges one nearby. This clutch's mother is
+    // gone and the herd member is far off: the nest is unattended.
+    const mom = try pen.add(.edmontosaurus, 0, 16);
     const thief = try pen.add(.deinonychus, 9, 7);
     try clutch(&pen, mom, 7 * side + 9);
+    pen.b.ecology.nests.items[0].mother = 99;
     var turn: ai.Turn = undefined;
     var r = pen.actor(&turn, thief);
     r.d.hunger = 0.8;
