@@ -12,20 +12,25 @@ phase and stride.
 For each take: the straight, steady strides are found (one stride runs from one maximum of the
 right thigh's forward swing to the next), each is turned to face +Z, resampled to KEYS keys and
 the strides are averaged, then the loop is closed. Each crowd bone is turned so it points where
-the actor's bone points (the actor's T-pose is mapped onto the crowd's standing pose), the legs
-and arms keep the crowd's own spread, and the pelvis carries the actor's sway and surge. The
-pelvis height is set so the lowest foot stays on the ground on the reference body (rigged_0).
+the actor's bone points. The crowd's bodies stand with straight legs and their arms hanging
+straight down, whatever their fitted joints say (clothes and packs pull the joint estimates
+several degrees off), so the actor's T-pose legs and arms are mapped onto straight-down limbs.
+The forearms hang about 15 degrees forward of that (the game straightens them). The legs are set as far apart as the actor's, the arms hang at least a little clear of the
+body, the trunk keeps only the actor's movement about their mean posture, and the pelvis
+carries the actor's sway and surge. The game stands each body's legs upright first (the crowd
+stands with its feet apart) and keeps the lowest foot on the ground itself.
 
 Stored per take: the stride angle the crowd would use for that step length (`people.Motion.stride`:
 a stride covers 4 sin(stride) leg lengths), and per key the turn of each driven joint relative
 to its parent (the same rule as `crowd_gait.Body`) and the pelvis offset in hip heights.
 Walkers (one person's set of takes, slow to fast, ending in a run) group the takes by age and build.
 
-Binary layout (little endian): "CWK1", u16 takes, u16 keys, u16 joints, u16 walkers; per joint
+Binary layout (little endian): "CWK2", u16 takes, u16 keys, u16 joints, u16 walkers; per joint
 u8 length + name; per take f32 stride, keys x joints x 4 i16 quaternion (x, y, z, w; / 32767),
-keys x 3 i16 pelvis offset (/ 8192 hip heights); per walker u8 kind (0 adult, 1 senior,
+keys x 3 i16 pelvis offset (/ 8192 hip heights, y unused); per walker u8 kind (0 adult, 1 senior,
 2 child, 3 heavy), u8 count, count x u8 take.
 """
+import math
 import struct
 import sys
 import urllib.request
@@ -51,9 +56,7 @@ TAKES = {
     "08_04": None, "08_02": None,                  # subject 8: slow walk, walk
     "16_15": None, "16_47": None,                  # subject 16: walks
     "35_28": None, "35_03": None, "35_17": None,   # subject 35: walks, run
-    "91_29": None, "91_27": None, "91_21": None,   # subject 91: normal, slow, aching walk
-    "82_12": None,                                 # subject 82: happy, quick walk
-    "17_08": None,                                 # subject 17: heavyset walk
+    "91_29": None, "91_27": None,                  # subject 91: normal, slow walk
     "02_01": None, "02_03": None,                  # subject 2: walk, run
 }
 # Slow to fast, a run last.
@@ -63,11 +66,11 @@ WALKERS = [
     (0, ["16_15", "16_47", "02_03"]),
     (0, ["35_28", "35_03", "35_17"]),
     (0, ["02_01", "91_29", "02_03"]),
-    (1, ["91_21", "91_27", "08_04", "02_03"]),
-    (1, ["91_21", "07_03", "02_03"]),
-    (2, ["82_12", "07_12", "35_17"]),
-    (2, ["91_29", "82_12", "02_03"]),
-    (3, ["17_08", "16_47", "02_03"]),
+    (1, ["91_27", "08_04", "02_03"]),
+    (1, ["91_27", "07_03", "02_03"]),
+    (2, ["16_15", "07_12", "35_17"]),
+    (2, ["02_01", "08_02", "02_03"]),
+    (3, ["91_27", "16_47", "02_03"]),
 ]
 
 # Crowd joint: (actor joint, actor joint it points to or None to follow the actor's turn).
@@ -96,9 +99,12 @@ for side in "lr":
     TOWARD.update({"clavicle_" + side: "upperarm_" + side, "upperarm_" + side: "lowerarm_" + side,
                    "lowerarm_" + side: "hand_" + side, "thigh_" + side: "calf_" + side,
                    "calf_" + side: "foot_" + side, "foot_" + side: "ball_" + side})
-# Limbs keep the crowd's own spread: the whole chain turns about the body's forward axis.
-LIMBS = {"thigh_l": ("thigh_l", "calf_l", "foot_l", "ball_l"), "thigh_r": ("thigh_r", "calf_r", "foot_r", "ball_r"),
-         "upperarm_l": ("upperarm_l", "lowerarm_l"), "upperarm_r": ("upperarm_r", "lowerarm_r")}
+# Limbs the crowd holds straight down as it stands.
+DOWN = [b + s for s in "lr" for b in ("thigh_", "calf_", "upperarm_", "lowerarm_")]
+# The least mean distance between the ankles, in leg lengths.
+STEP_WIDTH = 0.14
+# The least mean lean of the upper arms away from the body, radians.
+ARM_CLEAR = math.radians(5)
 
 
 def fetch(take, cache):
@@ -216,15 +222,17 @@ def retarget(take, path, body):
         if toward is None:
             fit[name] = np.eye(3)
         else:
-            fit[name] = between(pos[0, ix[toward]] - pos[0, ix[src]],
-                                body.at[body.ix[TOWARD[name]]] - body.at[body.ix[name]])
-    keys_g, keys_root, lengths = [], [], []
+            down = np.array([0.0, -1, 0]) if name in DOWN else body.at[body.ix[TOWARD[name]]] - body.at[body.ix[name]]
+            fit[name] = between(pos[0, ix[toward]] - pos[0, ix[src]], down)
+    keys_g, keys_root, lengths, widths = [], [], [], []
     for a, b in found:
         a, b = a + 1, b + 1
         hips = pos[a:b + 1, ix["Hips"]]
         ahead = hips[-1] - hips[0]
         ahead[1] = 0
         lengths.append(np.linalg.norm(ahead) / leg)
+        across = np.cross([0.0, 1, 0], ahead / np.linalg.norm(ahead))
+        widths.append(((pos[a:b, ix["LeftFoot"]] - pos[a:b, ix["RightFoot"]]) @ across).mean() / leg)
         face = between(ahead, np.array([0.0, 0, 1]))
         t = np.linspace(0, 1, KEYS + 1)
         frame = a + t * (b - a)
@@ -255,15 +263,27 @@ def retarget(take, path, body):
     for name in TRUNK:
         mean = R.from_matrix(glob[name]).mean().as_matrix()
         glob[name] = glob[name] @ mean.T
-    # Limbs keep the crowd's spread: compare the mean sideways lean of each limb's first bone.
-    for top, members in LIMBS.items():
-        toward = body.at[body.ix[TOWARD[top]]] - body.at[body.ix[top]]
-        bind_lean = np.arctan2(toward[0], -toward[1])
-        dirs = np.einsum("kab,b->ka", glob[top], toward)
-        lean = np.arctan2(dirs[:, 0], -dirs[:, 1]).mean()
-        spread = R.from_rotvec([0, 0, bind_lean - lean]).as_matrix()
-        for m in members:
-            glob[m] = spread @ glob[m]
+    # Arms hang a little clear of the body on average, so hands do not brush through hips.
+    for side, sign in (("l", 1.0), ("r", -1.0)):
+        dirs = glob["upperarm_" + side][:, :, 1] * -1
+        lean = sign * np.arctan2(dirs[:, 0], -dirs[:, 1]).mean()
+        if lean < ARM_CLEAR:
+            clear = R.from_rotvec([0, 0, sign * (ARM_CLEAR - lean)]).as_matrix()
+            for m in ("upperarm_", "lowerarm_"):
+                glob[m + side] = clear @ glob[m + side]
+    # Step width: the crowd's hips are narrower than most actors', so the same leg angles
+    # would cross the feet. Each leg turns about the hip until the ankles are as far apart
+    # (in leg lengths) as the actor's, and never closer than a shoe's width.
+    hip_h = body.at[body.ix["thigh_l"]][1]
+    half = max(float(np.mean(widths)), STEP_WIDTH) / 2 * hip_h
+    for side, sign in (("l", 1.0), ("r", -1.0)):
+        hip, knee, ankle = (body.at[body.ix[n + side]] for n in ("thigh_", "calf_", "foot_"))
+        upper, lower = np.linalg.norm(knee - hip), np.linalg.norm(ankle - knee)
+        reach = -upper * glob["thigh_" + side][:, :, 1] - lower * glob["calf_" + side][:, :, 1]
+        angle = (sign * half - hip[0] - reach[:, 0].mean()) / (upper + lower)
+        widen = R.from_rotvec([0, 0, angle]).as_matrix()
+        for m in ("thigh_", "calf_", "foot_", "ball_"):
+            glob[m + side] = widen @ glob[m + side]
     # Local turns, as crowd_gait composes them.
     count = len(body.names)
     turns = np.broadcast_to(np.eye(3), (KEYS + 1, count, 3, 3)).copy()
@@ -281,19 +301,14 @@ def retarget(take, path, body):
         for k in range(KEYS + 1):
             turns[k, i] = R.from_rotvec(gap * k / KEYS).as_matrix() @ turns[k, i]
     root = root - np.outer(np.linspace(0, 1, KEYS + 1), root[-1] - root[0])
-    # Feet on the ground: the pelvis sinks so the lowest point of the reference body meets it.
-    hip_h = body.at[body.ix["thigh_l"]][1]
     move = root * hip_h
     move[:, 1] = 0
-    floor = body.v[:, 1].min()
-    for k in range(KEYS):
-        move[k, 1] = floor - body.lowest(body.chain(turns[k], move[k]))
     offsets = move[:KEYS] / hip_h
     d = float(np.median(lengths))
     stride = float(np.arcsin(min(d / 4, 0.99)))
     quats = np.array([[R.from_matrix(turns[k, i]).as_quat() for i in driven] for k in range(KEYS)])
-    print("%s: %d strides, %.2f leg lengths a stride, stride angle %.3f, pelvis %.3f to %.3f hip heights"
-          % (take, len(found), d, stride, offsets[:, 1].min(), offsets[:, 1].max()))
+    print("%s: %d strides, %.2f leg lengths a stride, stride angle %.3f, ankles %.2f leg lengths apart"
+          % (take, len(found), d, stride, float(np.mean(widths))))
     return stride, quats, offsets
 
 
@@ -304,7 +319,7 @@ def main():
     names = list(MAP)
     order = list(TAKES)
     baked = [retarget(t, fetch(t, cache), body) for t in order]
-    out = bytearray(b"CWK1")
+    out = bytearray(b"CWK2")
     out += struct.pack("<4H", len(order), KEYS, len(names), len(WALKERS))
     for n in names:
         out += struct.pack("<B", len(n)) + n.encode()

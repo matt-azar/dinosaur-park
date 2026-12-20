@@ -74,7 +74,7 @@ const Walks = struct {
 
     fn parse(comptime bytes: []const u8) Walks {
         @setEvalBranchQuota(100_000);
-        if (!std.mem.eql(u8, bytes[0..4], "CWK1")) @compileError("crowd_walks.bin: not CWK1");
+        if (!std.mem.eql(u8, bytes[0..4], "CWK2")) @compileError("crowd_walks.bin: not CWK2");
         var w = Walks{
             .bytes = bytes,
             .takes = std.mem.readInt(u16, bytes[4..6], .little),
@@ -155,6 +155,38 @@ fn power(q_in: Quat, k: f32) Quat {
     return .{ q[0] * f, q[1] * f, q[2] * f, @cos(half) };
 }
 
+/// The turn `b` and then the turn `a`.
+fn mul(a: Quat, b: Quat) Quat {
+    return .{
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+    };
+}
+
+fn conj(q: Quat) Quat {
+    return .{ -q[0], -q[1], -q[2], q[3] };
+}
+
+/// The smallest turn taking direction `from` to direction `to`.
+fn between(from: Vec, to: Vec) Quat {
+    const fl = @sqrt(from[0] * from[0] + from[1] * from[1] + from[2] * from[2]);
+    const tl = @sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+    if (fl < 1e-6 or tl < 1e-6) return .{ 0, 0, 0, 1 };
+    const a = Vec{ from[0] / fl, from[1] / fl, from[2] / fl };
+    const b = Vec{ to[0] / tl, to[1] / tl, to[2] / tl };
+    const q = Quat{
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+        1 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+    };
+    const n = @sqrt(@reduce(.Add, q * q));
+    if (n < 1e-6) return .{ 0, 0, 0, 1 };
+    return q / @as(Quat, @splat(n));
+}
+
 /// Rows of the rotation matrix of a unit quaternion (x, y, z, w).
 fn rows(q: Quat) [3]Vec {
     const x = q[0];
@@ -170,6 +202,9 @@ fn rows(q: Quat) [3]Vec {
 
 /// The stride where a person starts to break from a walk into the run.
 const run_from = 0.48;
+/// How far the hips may lengthen the briskest take's stride.
+const longest = 1.3;
+const forearm_lean = 0.26;
 
 pub const Body = struct {
     count: usize,
@@ -178,6 +213,17 @@ pub const Body = struct {
     at: [data.max_bones]Vec = undefined,
     /// The skeleton joint each recorded joint drives.
     driven: [Walks.max_driven]u16 = undefined,
+    /// The turn that stands this body's leg upright as seen from the front
+    /// (the crowd stands with its feet apart, each body by its own amount)
+    /// or hangs its forearm straight down: the takes are recorded from
+    /// upright legs and hanging arms. And the recorded joint that is its
+    /// parent, if one is.
+    onto: [Walks.max_driven]Quat = @splat(.{ 0, 0, 0, 1 }),
+    above: [Walks.max_driven]?u8 = @splat(null),
+    /// Ankles and balls of the feet: the lowest stays on the ground.
+    soles: [4]u16,
+    /// Joints that rise and sink with the pelvis.
+    carried: [data.max_bones]bool = @splat(false),
     pelvis: u16,
     /// The hip joint's height: pelvis offsets are recorded in hip heights.
     hip: f32,
@@ -190,7 +236,12 @@ pub const Body = struct {
                 return error.InvalidCrowdSkeleton;
             }
         }.f;
-        var body = Body{ .count = bones.len, .pelvis = try find(bones, "pelvis"), .hip = 0 };
+        var body = Body{
+            .count = bones.len,
+            .pelvis = try find(bones, "pelvis"),
+            .hip = 0,
+            .soles = .{ try find(bones, "foot_l"), try find(bones, "foot_r"), try find(bones, "ball_l"), try find(bones, "ball_r") },
+        };
         for (walks.names[0..walks.joints], 0..) |name, j| body.driven[j] = try find(bones, name);
         for (bones, 0..) |b, i| {
             // Parents come first, so one pass composes the chain.
@@ -206,6 +257,31 @@ pub const Body = struct {
             }
         }
         body.hip = @max(0.2, body.at[try find(bones, "thigh_l")][1]);
+        for (0..walks.joints) |j| {
+            // Thigh and calf turn as one: from the hip to the ankle. The
+            // joints' depth is not trusted (packs and skirts shift it).
+            inline for (.{ "l", "r" }) |side| {
+                const name = walks.names[j];
+                if (std.mem.eql(u8, name, "thigh_" ++ side) or std.mem.eql(u8, name, "calf_" ++ side)) {
+                    const hip = body.at[try find(bones, "thigh_" ++ side)];
+                    const ankle = body.at[try find(bones, "foot_" ++ side)];
+                    body.onto[j] = between(.{ ankle[0] - hip[0], ankle[1] - hip[1], 0 }, .{ 0, -1, 0 });
+                }
+                // The crowd's forearms hang about 15 degrees forward of straight
+                // down. One figure for all: the joints are too rough to measure it.
+                if (std.mem.eql(u8, name, "lowerarm_" ++ side)) {
+                    body.onto[j] = between(.{ 0, -@cos(forearm_lean), @sin(forearm_lean) }, .{ 0, -1, 0 });
+                }
+            }
+            if (bones[body.driven[j]].parent) |p| {
+                for (body.driven[0..walks.joints], 0..) |d, k| {
+                    if (d == p) body.above[j] = @intCast(k);
+                }
+            }
+        }
+        for (0..bones.len) |i| {
+            body.carried[i] = i == body.pelvis or if (body.parent[i]) |p| body.carried[p] else false;
+        }
         return body;
     }
 
@@ -244,7 +320,7 @@ pub const Body = struct {
             } else if (stride >= walks.stride(set[last])) {
                 a = last;
                 b = last;
-                k = @min(stride / walks.stride(set[last]), 1.25);
+                k = @min(stride / walks.stride(set[last]), longest);
             } else if (stride >= walks.stride(set[last - 1])) {
                 // Past the briskest walk: lengthen it, and only break into
                 // the run near the crowd's own run (`posePerson`: 0.46 to 0.6).
@@ -252,7 +328,7 @@ pub const Body = struct {
                 b = last;
                 const run = walks.stride(set[last]);
                 w = std.math.clamp((stride - run_from) / (run - run_from), 0, 1);
-                k = @min(stride / walks.stride(set[a]), 1.25) * (1 - w) + w;
+                k = @min(stride / walks.stride(set[a]), longest) * (1 - w) + w;
             } else {
                 b = 1;
                 while (walks.stride(set[b]) < stride) b += 1;
@@ -271,11 +347,17 @@ pub const Body = struct {
             for (0..walks.joints) |j| {
                 const qa = nlerp(walks.quat(ta, k0, j), walks.quat(ta, k1, j), f);
                 const qb = nlerp(walks.quat(tb, k0, j), walks.quat(tb, k1, j), f);
-                const q = power(nlerp(qa, qb, w), k);
+                // The actor's turn is from upright legs and hanging arms:
+                // bring this body's limb (and its parent's) there first.
+                var q = mul(nlerp(qa, qb, w), self.onto[j]);
+                if (self.above[j]) |p| q = mul(conj(self.onto[p]), q);
+                // A stride longer than the take's comes from the hips alone:
+                // more knee and arm would turn the walk into a march.
+                q = power(q, if (k < 1 or std.mem.startsWith(u8, walks.names[j], "thigh_")) k else 1);
                 const i = self.driven[j];
                 turn[i] = Affine.about(self.at[i], rows(q));
             }
-            // The pelvis sways, surges and sinks to keep the feet on the ground.
+            // The pelvis sways and surges with the actor's.
             const pa = [2]Vec{ walks.pelvis(ta, k0), walks.pelvis(ta, k1) };
             const pb = [2]Vec{ walks.pelvis(tb, k0), walks.pelvis(tb, k1) };
             for (0..3) |c| {
@@ -288,6 +370,13 @@ pub const Body = struct {
         var chain: [data.max_bones]Affine = undefined;
         for (0..self.count) |i| {
             chain[i] = if (self.parent[i]) |p| chain[p].then(turn[i]) else turn[i];
+        }
+        // The body sinks or rises so its lowest ankle or ball of the foot
+        // is as high as it stands: the feet stay on the ground.
+        var low: f32 = std.math.inf(f32);
+        for (self.soles) |i| low = @min(low, chain[i].apply(self.at[i])[1] - self.at[i][1]);
+        for (0..self.count) |i| {
+            if (stride > 0 and self.carried[i]) chain[i].t[1] -= low;
             out[i] = chain[i].mat4();
         }
     }
@@ -323,7 +412,7 @@ test "inverse bind positions and a zero stride give identity skins, walking keep
     // A chain of every driven joint under a root, each 5 cm above the last.
     bones[0] = .{ .name = "root", .inverse_bind = data.identity };
     count = 1;
-    for (walks.names[0..walks.joints]) |name| {
+    for (walks.names[0..walks.joints] ++ [_][]const u8{ "hand_l", "hand_r" }) |name| {
         const y: f32 = 0.05 * @as(f32, @floatFromInt(count));
         bones[count] = .{ .name = name, .parent = @intCast(count - 1), .inverse_bind = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -y, 0, 1 } };
         count += 1;
@@ -351,13 +440,22 @@ test "inverse bind positions and a zero stride give identity skins, walking keep
 }
 
 test "the pose is continuous across the loop and between takes" {
+    // Every recorded joint under a root, the legs leaning out as the crowd stands.
     var bones: [data.max_bones]data.Bone = undefined;
+    var place: [data.max_bones]Vec = @splat(.{ 0, 1, 0 });
+    const names = walks.names[0..walks.joints] ++ [_][]const u8{ "hand_l", "hand_r" };
     bones[0] = .{ .name = "root", .inverse_bind = data.identity };
-    var count: usize = 1;
-    for (walks.names[0..walks.joints]) |name| {
-        const y: f32 = 0.05 * @as(f32, @floatFromInt(count));
-        bones[count] = .{ .name = name, .parent = 0, .inverse_bind = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -y, 0, 1 } };
-        count += 1;
+    const count = names.len + 1;
+    for (names, 0..) |name, k| {
+        const x: f32 = if (name[name.len - 1] == 'l') 1 else -1;
+        if (std.mem.startsWith(u8, name, "thigh_")) place[k] = .{ 0.085 * x, 0.9, 0 };
+        if (std.mem.startsWith(u8, name, "calf_")) place[k] = .{ 0.13 * x, 0.5, 0 };
+        if (std.mem.startsWith(u8, name, "foot_")) place[k] = .{ 0.17 * x, 0.1, 0 };
+        if (std.mem.startsWith(u8, name, "ball_")) place[k] = .{ 0.17 * x, 0.04, 0.15 };
+    }
+    for (names, 0..) |name, k| {
+        const at = place[k];
+        bones[k + 1] = .{ .name = name, .parent = 0, .inverse_bind = .{ 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -at[0], -at[1], -at[2], 1 } };
     }
     const body = try Body.init(bones[0..count]);
     var a: [data.max_bones]Mat4 = undefined;

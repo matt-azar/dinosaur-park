@@ -176,8 +176,18 @@ def bind(rig, nodes, mark):
         for j in chain(rig, bone):
             G[j] = x @ G[j]
 
+    def over(bone, target):
+        # The owner's shoulders and hips sit where his own body has them front to back. A
+        # crowd body with a pack or a belly has its limbs elsewhere, and a joint 15 cm behind
+        # its limb swings the limb about the wrong point (and takes the wrong skin).
+        shift = target[2] - G[index[bone]][2, 3]
+        for j in chain(rig, bone):
+            G[j][2, 3] += shift
+
     # Crowd left (negative x) is the owner's right.
     for side, arm, leg in (("r", "arm_l", "leg_l"), ("l", "arm_r", "leg_r")):
+        over("thigh_" + side, mark[leg](mark["knee"]))
+        over("upperarm_" + side, mark[arm](mark["elbow"]))
         aim("thigh_" + side, "calf_" + side, mark[leg](mark["knee"]))
         aim("calf_" + side, "foot_" + side, mark[leg](0.12))
         aim("upperarm_" + side, "lowerarm_" + side, mark[arm](mark["elbow"]))
