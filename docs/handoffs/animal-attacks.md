@@ -28,6 +28,7 @@ Overlap: item-142 claims src/game, src/presentation, src/ui, src/kernels. This i
   - `herd.alert` picks the charge; `herd.contest` keeps a `.defend` going while the hunter hunts, the raider raids, or the carnivore it took on stays pressed (`herd.pressed`: undersized and within the charge range + 4 m, or still within the nest reach + 6 m), not fleeing, and the defender keeps 40% health. The `.defend` timer (14 s) caps it. On every guard exit the defender gets `fight_cool = herd.cool` (20 s) and does not take the initiative again until it runs out. The blow is `strike.defend`; a carnivore that survives is driven off by `herd.repel` as a beaten hunter.
   - A guard only stands its ground at range against a hunter (`chase`); against a carnivore it charges it closes in.
 - `002c0e3c` Review fixes (see Review).
+- Matt (2026-12-20 18:25 UTC): "whenever a dinosaur attacks another animal anywhere near me a health bar pops up, even if the animal I'm controlling isn't involved." While an animal is played the bar shows only its own fights (it is hurt, or it is the attacker): the selected and nearest-within-70 m fallbacks apply only when no animal is played (`attack_bar.Focus.rank`). A played herbivore's strike (kick, gore, tail) now shows its target's bar too, not only a played carnivore's bite.
 
 ## Review
 

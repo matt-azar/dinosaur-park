@@ -178,10 +178,11 @@ pub fn observeHerd(st: *State, b: anytype, striker: ?usize, now: u64, tick: u64)
             if (d.skip >= 0 and @as(usize, @intFromFloat(d.skip)) != i) pair(st, b, i, false, @intFromFloat(d.skip), now, tick);
         }
     }
-    // The played carnivore's strike has no target: what is in reach.
+    // The played animal's strike has no target: what is in reach. A
+    // herbivore's kick, gore or tail counts as much as a bite.
     if (striker) |i| {
         const d = k.dinoRow(i);
-        if (d.has(sp.CARNIVORE) and b.plans[i].wild.manual.action == .strike) {
+        if (!d.has(sp.DEAD | sp.GONE | sp.CARRIED) and b.plans[i].wild.manual.action == .strike) {
             var near = k.index.near(d.x, d.z, strike_reach);
             while (near.next()) |entry| {
                 const stock = entry.kind() != sp.DINO;
@@ -227,7 +228,9 @@ pub fn observeHerd(st: *State, b: anytype, striker: ?usize, now: u64, tick: u64)
 }
 
 /// Which attacks matter most: the played animal's own, then the selected
-/// animal's, then the nearest to the camera.
+/// animal's, then the nearest to the camera. While an animal is played only
+/// its own fights show (Matt, 2026-12-20: a bar for any attack nearby, his
+/// animal not in it, was wrong).
 pub const Focus = struct {
     played_dino: ?usize = null,
     played_stock: ?usize = null,
@@ -243,6 +246,7 @@ pub const Focus = struct {
         const v = e.victim;
         if (is(self.played_dino, v.stock, v, false) or is(self.played_stock, v.stock, v, true) or
             (self.played_dino != null and self.played_dino.? == e.attacker)) return 0;
+        if (self.played_dino != null or self.played_stock != null) return null;
         if (is(self.selected_dino, v.stock, v, false) or is(self.selected_stock, v.stock, v, true)) return 1;
         if (std.math.hypot(e.x - self.x, e.z - self.z) <= camera_reach) return 2;
         return null;
@@ -343,7 +347,7 @@ fn ticks(ns: u64) u64 {
     return ns * @import("../integration/clock.zig").HZ / std.time.ns_per_s;
 }
 
-test "attack bar waits for contact and a drop in health, prefers the selected victim and holds three seconds" {
+test "attack bar waits for contact and a drop in health, prefers the selected victim, shows only a played animal's own fight and holds three seconds" {
     const t = std.testing;
     const fixture = @import("../game/dinosaurs/behavior_test.zig");
     defer park.world.shutdown();
@@ -389,6 +393,13 @@ test "attack bar waits for contact and a drop in health, prefers the selected vi
     var selected = focus;
     selected.selected_stock = second;
     try t.expectEqual(@as(u32, @intCast(second)), choose(&st, selected, 3 * s).?.victim.row);
+    // Playing an animal, only its own fight shows: not a selected or a
+    // nearby one it is not in.
+    var playing = selected;
+    playing.played_dino = 99;
+    try t.expect(choose(&st, playing, 3 * s) == null);
+    playing.played_dino = near;
+    try t.expectEqual(@as(u32, @intCast(first)), choose(&st, playing, 3 * s).?.victim.row);
     // The bar holds three seconds after the last bite, then the kill.
     try t.expect(choose(&st, focus, 5 * s) != null);
     try t.expect(choose(&st, focus, 6 * s + 1) == null);
