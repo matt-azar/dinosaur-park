@@ -15,6 +15,8 @@ extends Node3D
 ##   --quality 0..3   Low, Medium, High, Ultra (default: the profile's)
 ##   --shots DIR --views FILE   write one PNG per view and quit
 ##   --benchmark SECONDS        print frame times and quit
+##   --no_title_warm  skip compiling every shader on the title (shader_stage.gd)
+##   --title_warm_quit          quit once the title's shader warm-up is done
 ##   --sculpt_bench             with --benchmark: raise or lower the ground under
 ##                              the focus every 80 ms, as a held terrain brush does
 ##   --edit_bench tree|fence    with --benchmark: clear and replant a tree, or break
@@ -76,6 +78,8 @@ const FLAG_NO_SHADOW := 8
 const FLAG_CUTOUT := 16
 const FLAG_HAS_ALBEDO := 32
 const ShaderWarmLib = preload("res://scripts/shader_warm.gd")
+const ShaderStageLib = preload("res://scripts/shader_stage.gd")
+const CompileWatchLib = preload("res://scripts/compile_watch.gd")
 const BenchmarkLib = preload("res://scripts/benchmark.gd")
 const GpuCostLib = preload("res://scripts/gpu_cost.gd")
 const PlaybotLib = preload("res://scripts/playbot.gd")
@@ -85,6 +89,11 @@ var host: Object
 var playbot: RefCounted # --playbot: scripted play (scripts/playbot.gd)
 var diag = null # scripts/diagnostics.gd: the console's frame figures
 var shader_warm = ShaderWarmLib.new()
+## The title's warm-up of every shader variant (scripts/shader_stage.gd),
+## off with --no_title_warm and in the test modes that open a park at once.
+var shader_stage = null
+## Prints a `[compile]` line for any shader compiled in play (compile_watch.gd).
+var compile_watch = null
 var route_bench = null
 var gpu_cost = null # --gpucost: scripts/gpu_cost.gd
 var was_at_title := true
@@ -288,6 +297,10 @@ func _ready() -> void:
 	if args.has("gpucost"):
 		gpu_cost = GpuCostLib.new()
 		gpu_cost.setup(self, String(args.gpucost))
+	if immediate == 0 and not args.has("no_title_warm"):
+		shader_stage = ShaderStageLib.new()
+	if DisplayServer.get_name() != "headless":
+		compile_watch = CompileWatchLib.new()
 	model_shader = load("res://shaders/zig_model.gdshader")
 	cutout_shader = load("res://shaders/zig_model_cutout.gdshader")
 	caster_shader = load("res://shaders/zig_model_caster.gdshader")
@@ -630,12 +643,32 @@ func _render_current(delta: float = 0.0) -> void:
 		if not was_at_title:
 			shader_warm.reset(self, true)
 		was_at_title = true
+		if compile_watch != null:
+			compile_watch.disarm()
+		# The title proper, not a park loading behind the loading screen
+		# (c[60] covers both): the park's own warm-up takes over there.
+		if shader_stage != null and host.at_title() == 1:
+			if not shader_stage.step(self, c) and shader_stage.is_done() and args.has("title_warm_quit"):
+				get_tree().quit(0)
+		elif shader_stage != null:
+			shader_stage.stop()
+		if args.has("title_warm_quit") and shader_stage == null:
+			_quit("--title_warm_quit needs the title's warm-up (not with --no_title_warm or a test mode)")
 	else:
 		if was_at_title:
 			shader_warm.reset(self)
 			was_at_title = false
+			if shader_stage != null:
+				shader_stage.stop()
 		if not args.has("shots") and not args.has("inputdiff") and not args.has("session_check"):
 			shader_warm.step(self, host.settling() == 1)
+		if compile_watch != null:
+			if shader_warm.is_done() and host.settling() != 1:
+				if not compile_watch.armed():
+					compile_watch.arm()
+				compile_watch.step(delta, c)
+			else:
+				compile_watch.disarm()
 	# The loading screen stays over a newly opened park until every shader
 	# has compiled behind it (src/godot.zig `settle`).
 	var warming := not at_title and not args.has("shots") and not args.has("inputdiff") and not args.has("session_check")
@@ -856,8 +889,13 @@ func _apply_shadows(sh: int, walking: bool) -> void:
 	else:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if sh >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = [110.0, 110.0, 170.0, 260.0][clampi(sh, 0, 3)]
-	RenderingServer.directional_soft_shadow_filter_set_quality(
-		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(sh, 0, 3)])
+	RenderingServer.directional_soft_shadow_filter_set_quality(shadow_filter(sh))
+
+
+## The sun's soft-shadow filter by shadow level (also a shader variant
+## switch, so the title's warm-up sets the same, shader_stage.gd).
+func shadow_filter(sh: int) -> RenderingServer.ShadowQuality:
+	return [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(sh, 0, 3)]
 
 
 func _setup_lights() -> void:

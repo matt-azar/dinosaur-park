@@ -333,33 +333,40 @@ func _ensure_dummy_resources(host_node: Node) -> void:
 		_speck_mats.append({"mat": fm, "mesh": _quad_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF})
 
 
-func _spawn_specks(host_node: Node) -> void:
-	_free_specks()
-	var cam: Camera3D = host_node.cam
-	var parent: Node = host_node.scene_root
-	if cam == null or parent == null:
-		return
+## The specks: one small triangle for each shader and shadow-cast setting the
+## park draws, with the park's vertex formats and MultiMesh use, on `layer`.
+## Not yet in a tree. Shared by this warm-up and the title's (ShaderStage).
+## The ground, cover and water materials appear with the first terrain, so
+## before that the specks carry their own materials of the same shaders: a
+## variant belongs to the shader, not to the material.
+func make_specks(host_node: Node, layer: int) -> Array[GeometryInstance3D]:
 	_ensure_dummy_resources(host_node)
-
-	# Single-mesh terrain/water/overlay specks matching exact vertex formats.
+	var out: Array[GeometryInstance3D] = []
+	# Single-mesh terrain/water/overlay/sky specks matching exact vertex formats.
 	var single_entries: Array[Dictionary] = []
-	if host_node.ground_mat != null:
-		single_entries.append({"mat": host_node.ground_mat, "mesh": _ground_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_ON})
-	if host_node.cover_mat != null:
-		single_entries.append({"mat": host_node.cover_mat, "mesh": _ground_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF})
-	if host_node.water_mat != null:
-		single_entries.append({"mat": host_node.water_mat, "mesh": _ground_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF})
+	var ground: Material = host_node.ground_mat if host_node.ground_mat != null else _own_mat(host_node.ground_solid_shader)
+	var cover: Material = host_node.cover_mat if host_node.cover_mat != null else _own_mat(host_node.ground_shader)
+	var water: Material = host_node.water_mat if host_node.water_mat != null else _own_mat(host_node.water_shader)
+	if ground != null:
+		single_entries.append({"mat": ground, "mesh": _ground_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_ON})
+		# Medium and below: the ground casts no sun shadow (host._terrain_cast).
+		single_entries.append({"mat": ground, "mesh": _ground_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF})
+	if cover != null:
+		single_entries.append({"mat": cover, "mesh": _ground_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF})
+	if water != null:
+		single_entries.append({"mat": water, "mesh": _ground_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF})
 	if host_node.overlay_mat != null:
 		single_entries.append({"mat": host_node.overlay_mat, "mesh": _overlay_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF})
+	if host_node.sky_mat != null:
+		single_entries.append({"mat": host_node.sky_mat, "mesh": _ground_speck_mesh, "cast": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF})
 	for e: Dictionary in single_entries:
 		var s := MeshInstance3D.new()
 		s.mesh = e.mesh
 		s.material_override = e.mat
 		s.cast_shadow = int(e.cast)
 		s.extra_cull_margin = 16000.0
-		s.layers = WARM_BIT
-		parent.add_child(s)
-		_specks.append(s)
+		s.layers = layer
+		out.append(s)
 
 	# MultiMesh specks matching _draw_models() and _draw_far_trees() specialization keys.
 	var big_box := AABB(Vector3(-8000.0, -8000.0, -8000.0), Vector3(16000.0, 16000.0, 16000.0))
@@ -377,9 +384,31 @@ func _spawn_specks(host_node: Node) -> void:
 		mmi.custom_aabb = big_box
 		mmi.extra_cull_margin = 16000.0
 		mmi.transform = Transform3D.IDENTITY
-		mmi.layers = WARM_BIT
-		parent.add_child(mmi)
-		_mm_specks.append(mmi)
+		mmi.layers = layer
+		out.append(mmi)
+	return out
+
+
+func _own_mat(sh: Shader) -> ShaderMaterial:
+	if sh == null:
+		return null
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
+
+
+func _spawn_specks(host_node: Node) -> void:
+	_free_specks()
+	var cam: Camera3D = host_node.cam
+	var parent: Node = host_node.scene_root
+	if cam == null or parent == null:
+		return
+	for s: GeometryInstance3D in make_specks(host_node, WARM_BIT):
+		parent.add_child(s)
+		if s is MultiMeshInstance3D:
+			_mm_specks.append(s)
+		else:
+			_specks.append(s)
 
 	# Tiny Omni/Spot lights at the specks to pre-compile forward-light variants.
 	_warm_omni = OmniLight3D.new()
