@@ -3,18 +3,9 @@
   "goal": "Tiled grass, dirt, rock and sand detail textures with relief, blended by height rules over the painted ground, fading with distance, High and up",
   "accept": "Matched before/after pictures (close, street, first person, overview); Low and Medium unchanged; tests/run_all.sh -q passes",
   "rank": 30,
-  "state": "claimed",
+  "state": "waiting",
   "needs": [],
   "handoff": "docs/handoffs/ground-detail.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-grounddetail",
-  "paths": [
-    "godot/shaders/zig_ground.gdshader",
-    "assets/environment/ground/",
-    "tools/environment/ground_detail.py",
-    "docs/handoffs/ground-detail.md",
-    "tools/godot-desktop.sh",
-    "assets/licenses/credits.txt"
-  ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "Measure High on dellpc (close, first person, slope) and get Matt's look check"
 }
