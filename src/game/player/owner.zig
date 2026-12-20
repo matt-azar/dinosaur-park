@@ -123,7 +123,9 @@ pub const State = struct {
     // the other fields so older saves still read.
     animal: @import("played_animal.zig").State = .{},
     const Boost = struct { person: ?Handle = null, expires: u64 = 0 };
-    pub fn encourage(p: *State, h: Handle, now: u64) void {
+    /// A boost lasts until `expires`, the end of the game day
+    /// (`staff_effort.dayEnd`). Talking again the same day changes nothing.
+    pub fn encourage(p: *State, h: Handle, expires: u64) void {
         var chosen: usize = 0;
         for (&p.buffs, 0..) |*slot, i| {
             if (slot.person != null and slot.person.?.eql(h)) {
@@ -132,7 +134,7 @@ pub const State = struct {
             }
             if (slot.expires < p.buffs[chosen].expires) chosen = i;
         }
-        p.buffs[chosen] = .{ .person = h, .expires = now + 120 * clock.HZ };
+        p.buffs[chosen] = .{ .person = h, .expires = expires };
     }
     pub fn boosted(p: *const State, h: Handle, now: u64) bool {
         for (&p.buffs) |*slot| if (slot.expires > now and slot.person != null and slot.person.?.eql(h)) return true;

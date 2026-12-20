@@ -184,7 +184,7 @@ fn detail(b: *Body, s: *const Sim, r: staff.Report, a: *const rec.Actor) !void {
     try ro.cell(b.*, x, y + 54, w, live, 11.5, tone);
     const bonus = @import("../../game/staff/staff_effort.zig").remaining(s, h);
     var boost_text: [52]u8 = undefined;
-    const boosted = if (bonus > 0) try print(&boost_text, "    •    +30% for {d}:{d:0>2}", .{ bonus / 60, bonus % 60 }) else "";
+    const boosted = if (bonus > 0) try print(&boost_text, "    •    +30% today, {d}:{d:0>2} left", .{ bonus / 60, bonus % 60 }) else "";
     const timing = if (d.post.rotates())
         try print(&text, "{s} shift    •    {s}    •    {s}", .{
             if ((d.shift ^ @as(u8, @intFromBool(r.commuter != null))) == 0) "Early" else "Late",

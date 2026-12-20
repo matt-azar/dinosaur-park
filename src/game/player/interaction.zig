@@ -263,7 +263,7 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
             if (t.h.?.kind == .vehicle) {
                 event.detail = if (fresh) "crew_fresh" else "crew_talk";
             } else if (fresh) event.detail = "worker_fresh";
-            p.encourage(t.h.?, s.time.tick);
+            p.encourage(t.h.?, @import("../staff/staff_effort.zig").dayEnd(s));
             p.spoken +|= 1;
         },
         .sit => {
@@ -310,7 +310,7 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
             const h = t.h.?;
             if (s.ops.find(h) == null) return error.NoCrew;
             event.detail = if (p.boosted(h, s.time.tick)) "crew_talk" else "crew_fresh";
-            p.encourage(h, s.time.tick);
+            p.encourage(h, @import("../staff/staff_effort.zig").dayEnd(s));
             p.spoken +|= 1;
         },
     }

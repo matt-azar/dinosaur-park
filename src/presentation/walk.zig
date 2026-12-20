@@ -280,9 +280,11 @@ pub fn moveKey(code: u32) bool {
 const Handle = @import("../game/simulation/entities.zig").Handle;
 const effort = @import("../game/staff/staff_effort.zig");
 
-/// Keep the confirmation visible when a worker moves out of reach during
-/// their reply. Only this grace period runs in real time. The displayed
-/// work bonus always comes from the same simulation clock as the roster.
+/// Keep the confirmation visible when a worker or guest moves out of reach
+/// during their reply. Only this grace period runs in real time. The
+/// displayed work bonus always comes from the same simulation clock as the
+/// roster. A worker's boost lasts until the end of the game day. A guest's
+/// lifts the whole party's rating for the rest of the visit.
 pub const Encouragement = struct {
     recent: ?Handle = null,
     life: f32 = 0,
@@ -295,9 +297,10 @@ pub const Encouragement = struct {
         const crew = eq(u8, event.detail, "crew_fresh") or eq(u8, event.detail, "crew_talk");
         if (h.kind == .vehicle and !crew) return null;
         const worker = eq(u8, event.detail, "worker_fresh") or eq(u8, event.detail, "worker");
+        const guest = eq(u8, event.detail, "guest_first") or eq(u8, event.detail, "guest");
         self.* = .{};
-        if ((crew or worker) and w.owner.boosted(h, w.time.tick)) {
-            self.* = .{ .recent = h, .life = 6, .refreshed = eq(u8, event.detail, "worker") or eq(u8, event.detail, "crew_talk") };
+        if (((crew or worker) and w.owner.boosted(h, w.time.tick)) or (guest and metOwner(w, h))) {
+            self.* = .{ .recent = h, .life = 6, .refreshed = eq(u8, event.detail, "worker") or eq(u8, event.detail, "crew_talk") or eq(u8, event.detail, "guest") };
         }
         return h;
     }
@@ -305,20 +308,36 @@ pub const Encouragement = struct {
     fn label(self: Encouragement, w: *const Simulation, target: ?interaction.Target, buf: []u8) ?[]const u8 {
         const recent = if (self.life > 0) self.recent else null;
         const focused = if (target) |t| switch (t.kind) {
-            .worker, .drive, .fly => t.h,
+            .worker, .drive, .fly, .guest => t.h,
             else => null,
         } else null;
         const h = recent orelse focused orelse return null;
+        if (h.kind == .guest) {
+            if (!metOwner(w, h)) return null;
+            const name = @import("../game/simulation/people_names.zig").visitor(w, h) orelse return null;
+            const percent = @as(u32, @intFromFloat(@round(mood.Mood.met_owner_bonus * 100)));
+            const again: []const u8 = if (recent != null and self.refreshed) "    •    Already met you" else "";
+            return std.fmt.bufPrint(buf, "{s} {s}    •    +{d}% satisfaction this visit{s}", .{
+                name.first, name.last, percent, again,
+            }) catch null;
+        }
         const left = effort.remaining(w, h);
         if (left == 0) return null;
         const name = @import("../game/simulation/people_names.zig").staff(w, h) orelse return null;
         const percent = @as(u32, @intFromFloat(@round((effort.bonus - 1) * 100)));
-        const refresh: []const u8 = if (recent != null and self.refreshed) "    •    Boost refreshed" else "";
-        return std.fmt.bufPrint(buf, "{s} {s}    •    +{d}% productivity    •    {d}:{d:0>2} left{s}", .{
-            name.first, name.last, percent, left / 60, left % 60, refresh,
+        const again: []const u8 = if (recent != null and self.refreshed) "    •    Already encouraged today" else "";
+        return std.fmt.bufPrint(buf, "{s} {s}    •    +{d}% productivity today    •    {d}:{d:0>2} left{s}", .{
+            name.first, name.last, percent, left / 60, left % 60, again,
         }) catch null;
     }
 };
+
+const mood = @import("../game/visitors/visitor_mood.zig");
+
+fn metOwner(w: *const Simulation, h: Handle) bool {
+    if (h.kind != .guest or w.population == null or !w.population.?.registry.contains(h)) return false;
+    return w.visits.feedback.note(h.index).saw(.met_owner);
+}
 
 pub fn panel(c: hud.Canvas, w: *Simulation) !void {
     const p = &w.owner;
@@ -689,7 +708,7 @@ test "Walk mode shows encouragement with a spoken reply, on refresh and when ref
     try owner.apply(&w, .use, 1, &event);
     try t.expect(note.speaker(&w, event).?.eql(worker));
     ui.message("Thanks, boss!");
-    try t.expect(std.mem.find(u8, note.label(&w, null, &buf).?, "+30% productivity    •    2:00 left") != null);
+    try t.expect(std.mem.find(u8, note.label(&w, null, &buf).?, "+30% productivity today    •    8:00 left") != null);
     var mesh = geo.Mesh.init(t.allocator);
     defer mesh.deinit();
     const c = hud.Canvas{ .ui = &ui, .mesh = &mesh, .width = 900, .height = 580 };
@@ -702,14 +721,14 @@ test "Walk mode shows encouragement with a spoken reply, on refresh and when ref
     try panel(c, &w);
     try t.expect(mesh.vertices.items.len < confirmed);
     w.time.tick = 67 * hz;
-    try t.expect(std.mem.find(u8, note.label(&w, target, &buf).?, "0:53 left") != null);
+    try t.expect(std.mem.find(u8, note.label(&w, target, &buf).?, "6:53 left") != null);
     registry.get(worker).?.x -= 12;
     try owner.apply(&w, .use, 2, &event);
     try t.expect(note.speaker(&w, event).?.eql(worker));
-    try t.expect(std.mem.find(u8, note.label(&w, target, &buf).?, "2:00 left    •    Boost refreshed") != null);
+    try t.expect(std.mem.find(u8, note.label(&w, target, &buf).?, "6:53 left    •    Already encouraged today") != null);
 
     const crew = try registry.create(.vehicle, .{ .role = .maintenance, .number = 18 });
-    w.owner.encourage(crew, w.time.tick);
+    w.owner.encourage(crew, effort.dayEnd(&w));
     event.subject = crew;
     event.detail = "crew_fresh";
     try t.expect(note.speaker(&w, event).?.eql(crew));
@@ -720,7 +739,9 @@ test "Walk mode shows encouragement with a spoken reply, on refresh and when ref
     for ([_]interaction.Kind{ .drive, .fly, .worker }) |kind| {
         try t.expect(note.label(&w, .{ .kind = kind, .h = crew }, &buf) != null);
     }
-    w.time.tick += 120 * hz;
+    w.time.tick = 480 * hz - 1;
+    try t.expect(note.label(&w, .{ .kind = .drive, .h = crew }, &buf) != null);
+    w.time.tick += 1;
     try t.expect(note.label(&w, .{ .kind = .drive, .h = crew }, &buf) == null);
     event.detail = "drive";
     try t.expect(note.speaker(&w, event) == null);
@@ -735,6 +756,41 @@ test "Walk mode shows encouragement with a spoken reply, on refresh and when ref
     event.subject = .{ .kind = .guest, .index = 0, .generation = 1 };
     event.detail = "guest_first";
     try t.expect(note.speaker(&w, event).?.kind == .guest and note.recent == null);
+}
+
+test "Walk mode shows a met guest's satisfaction boost, on greeting and when refocusing" {
+    const t = std.testing;
+    var p = try @import("../game/missions/story_comparison_test.zig").opened();
+    defer p.deinit();
+    const s = &p.sim;
+    const h = s.visits.parties.items[0].leader();
+    const e = s.population.?.registry.get(h).?;
+    const pos = park.world.get().map.cellCenter(50, 28);
+    e.visible = true;
+    e.x = pos.x;
+    e.z = pos.z;
+    s.owner = .{ .mode = .foot, .x = e.x, .z = e.z + 0.3 };
+    var ui = hud.Ui{};
+    const note = &ui.encouragement;
+    var buf: [180]u8 = undefined;
+    const target = interaction.target(s).?;
+    try t.expectEqual(.guest, target.kind);
+    try t.expect(note.label(s, target, &buf) == null);
+    const before = @import("../game/visitors/visitor_people.zig").opinion(s, &s.visits.parties.items[0], &s.visits.parties.items[0].members[0]).rating;
+    var event = @import("../game/simulation/events.zig").Event{ .tick = s.time.tick, .kind = .owner };
+    try owner.apply(s, .use, 1, &event);
+    try t.expectEqualStrings("guest_first", event.detail);
+    try t.expect(note.speaker(s, event).?.eql(h) and !note.refreshed);
+    const who = target.person.?;
+    var expected: [120]u8 = undefined;
+    try t.expectEqualStrings(try std.fmt.bufPrint(&expected, "{s} {s}    •    +5% satisfaction this visit", .{ who.first, who.last }), note.label(s, null, &buf).?);
+    const after = @import("../game/visitors/visitor_people.zig").opinion(s, &s.visits.parties.items[0], &s.visits.parties.items[0].members[0]).rating;
+    try t.expect(after > before);
+    try owner.apply(s, .use, 2, &event);
+    try t.expect(note.speaker(s, event).?.eql(h) and note.refreshed);
+    try t.expect(std.mem.endsWith(u8, note.label(s, null, &buf).?, "Already met you"));
+    note.life = 0;
+    try t.expect(std.mem.endsWith(u8, note.label(s, target, &buf).?, "this visit"));
 }
 
 test "drive parity cockpit readout wraps service actions and leaves healthy instruments clear" {

@@ -9,7 +9,7 @@ const security = @import("staff_security.zig");
 const clock = @import("../../integration/clock.zig");
 const hz = clock.HZ;
 
-test "staff response: encouragement refreshes one worker without stacking or changing a second crew" {
+test "staff response: encouragement lasts until the end of the day for one worker without changing a second crew" {
     var f = try fixture.Park.init();
     defer f.deinit();
     const s = &f.s;
@@ -17,31 +17,32 @@ test "staff response: encouragement refreshes one worker without stacking or cha
     var first = s.ops.at(26, 0).?.duty;
     var second = s.ops.at(27, 0).?.duty;
     const start = s.time.tick;
-    const end = start + 250 * hz;
+    const day = @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
+    const expires = (start / day + 1) * day;
+    try equal(expires, effort.dayEnd(s));
+    const end = expires + day;
     first.phase = .working;
     second.phase = .working;
     first.until = end;
     second.until = end;
-    const refresh = start + 55 * hz;
-    s.owner.encourage(first.person, start);
-    while (s.time.tick < refresh + 120 * hz) : (s.time.tick += 1) {
+    const again = start + 55 * hz;
+    s.owner.encourage(first.person, effort.dayEnd(s));
+    while (s.time.tick < expires + 30 * hz) : (s.time.tick += 1) {
         const now = s.time.tick;
-        if (now == refresh) {
-            try equal(65, effort.remaining(s, first.person));
-            s.owner.encourage(first.person, now);
-        }
-        const expires = if (now >= refresh) refresh + 120 * hz else start + 120 * hz;
-        try equal((expires - now + hz - 1) / hz, effort.remaining(s, first.person));
+        // Talking again the same day neither extends nor stacks the boost.
+        if (now == again) s.owner.encourage(first.person, effort.dayEnd(s));
+        const left = if (now < expires) (expires - now + hz - 1) / hz else 0;
+        try equal(left, effort.remaining(s, first.person));
         try equal(0, effort.remaining(s, second.person));
-        try t.expectApproxEqAbs(1.3 * clock.TICK, effort.tick(s, first.person), 1e-10);
+        try t.expectApproxEqAbs(if (now < expires) 1.3 * clock.TICK else clock.TICK, effort.tick(s, first.person), 1e-10);
         try equal(clock.TICK, effort.tick(s, second.person));
         effort.work(s, &first);
         effort.work(s, &second);
     }
     try equal(0, effort.remaining(s, first.person));
-    try equal(clock.TICK, effort.tick(s, first.person));
     try equal(end, second.until);
-    try expect(@abs(10 * @as(i64, @intCast(end - first.until)) - 3 * 175 * @as(i64, hz)) < 10);
+    const boosted: i64 = @intCast(expires - start);
+    try expect(@abs(10 * @as(i64, @intCast(end - first.until)) - 3 * boosted) < 10);
 }
 
 test "staff response: theft at 69, 70 and 71 cells updates the guard tally, unread log and money exactly once" {

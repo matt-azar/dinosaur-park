@@ -273,7 +273,7 @@ Click the compass to face north. Click two points with the ruler for distance, b
 
 Use **Tab** to place the owner. Hold **Alt** for the pointer. **V** switches between first and third person. **F** uses a door, person, seat or counter. Check **Objectives → Story** for the next clue. **Ctrl** or **Caps Lock** toggles running. **C** or **Shift** crouches or stands, **Z** lies down or gets up, and **Space** gets up or jumps.
 
-Use **F** to talk to a worker on duty or encourage a vehicle crew when prompted. The green strip shows the employee’s name, **+30% productivity** and the time left. The boost lasts two minutes of park time. Talking again refreshes the timer. Ordering food or a drink is a separate interaction.
+Use **F** to talk to a worker on duty or encourage a vehicle crew when prompted. The green strip shows the employee’s name, **+30% productivity** and the time left. The boost lasts until the end of the game day. Talking again the same day changes nothing. Greeting a guest raises the whole party’s rating by **+5% satisfaction** (a quarter star) for the rest of their visit, once a visit. The same strip shows it after a greeting and whenever you face a guest you have met. Ordering food or a drink is a separate interaction.
 
 Most buildings with a door open with **F**. Food and drinks stands serve from the path. Face the employee and press **F** to order. Restaurants have dining rooms. Walk back to the door and press **F** to go out. In a hotel you can sleep through to morning.
 

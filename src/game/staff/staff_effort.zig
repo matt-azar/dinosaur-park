@@ -1,5 +1,6 @@
 //! Player.work_boost gives a crew thirty percent more work per game
-//! second. Only the crew's own clock runs faster. Dispatch deadlines,
+//! second until the end of the game day it was given (Matt, 2026-12-20:
+//! it was two minutes). Only the crew's own clock runs faster. Dispatch deadlines,
 //! shifts, traffic holds, the owner at the wheel and other crews keep
 //! their ordinary game time.
 const clock = @import("../../integration/clock.zig");
@@ -18,6 +19,18 @@ pub fn work(s: *const Sim, d: *records.Duty) void {
     const now = s.time.tick;
     if (d.phase == .idle or d.until <= now or now % 10 * 3 % 10 >= 3) return;
     if (s.owner.boosted(d.person, now)) d.until -= 1;
+}
+
+/// The first tick of the next game day: where the day counter turns
+/// over in parks (`command.zig`) and after the night in a reserve.
+pub fn dayEnd(s: *const Sim) u64 {
+    const day: u64 = if (s.catalog == null)
+        @intFromFloat(480.0 * clock.HZ)
+    else if (s.isReserve())
+        @import("../survival/reserve.zig").dayTicks(s)
+    else
+        @import("../economy/economy.zig").dayTicks(s.catalog.?.data());
+    return (s.time.tick / day + 1) * day;
 }
 
 pub fn remaining(s: *const Sim, h: records.Handle) u64 {

@@ -1254,7 +1254,7 @@ test "owner manual safari loads the live queue and rejoins the track on a handba
     try ops.validate(s);
 }
 
-test "owner encouragement accelerates a responding crew for two minutes through a save" {
+test "owner encouragement accelerates a responding crew until the end of the day through a save" {
     var f = try Park.init();
     defer f.deinit();
     const s = &f.s;
@@ -1285,19 +1285,21 @@ test "owner encouragement accelerates a responding crew for two minutes through 
     try t.expectEqualStrings("crew_fresh", event.detail);
     try owner.apply(s, .use, 2, &event);
     try t.expectEqualStrings("crew_talk", event.detail);
-    try t.expectEqual(120, effort.remaining(s, h));
+    const expires = effort.dayEnd(s);
+    try t.expect(expires > start + 120 * clock.HZ);
+    try t.expectEqual((expires - s.time.tick + clock.HZ - 1) / clock.HZ, effort.remaining(s, h));
     try t.expectApproxEqAbs(1.3 * clock.TICK, effort.tick(s, h), 1e-10);
     try owner.apply(s, .map, 3, &event);
     for (0..30) |_| try s.step();
     const saved = try s.checkpoint(t.allocator);
     defer t.allocator.free(saved);
     try resumePark(s, saved);
-    try t.expectEqual(118, effort.remaining(s, h));
+    try t.expectEqual((expires - s.time.tick + clock.HZ - 1) / clock.HZ, effort.remaining(s, h));
     while (s.ops.stats.repaired == 0 and s.time.tick < start + 100) try s.step();
     const elapsed = s.time.tick - start;
     try t.expect(elapsed >= 69 and elapsed <= 70);
-    try t.expect(s.owner.boosted(h, start + 120 * clock.HZ - 1));
-    try t.expect(!s.owner.boosted(h, start + 120 * clock.HZ));
+    try t.expect(s.owner.boosted(h, expires - 1));
+    try t.expect(!s.owner.boosted(h, expires));
     try ops.validate(s);
 }
 

@@ -205,6 +205,10 @@ pub const Mood = struct {
         self.refused |= bit(which);
     }
 
+    /// Talking to the owner lifts the whole party's rating for the rest
+    /// of the visit. Walk mode shows it as "+5% satisfaction".
+    pub const met_owner_bonus = 0.05;
+
     pub fn rate(self: *Mood, input: Input) f64 {
         const e = @min(1, self.excitement);
         const tour = self.used(.tour);
@@ -236,7 +240,7 @@ pub const Mood = struct {
             r.reasons |= flag(.played);
         }
         if (n.saw(.met_owner)) {
-            r.score += 0.05;
+            r.score += met_owner_bonus;
             r.reasons |= flag(.met_owner);
         }
         parts.amenities = r.score - 0.4 - parts.dinosaurs;
