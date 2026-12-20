@@ -1,0 +1,15 @@
+{
+  "title": "Map edits touch only what changed in the simulation",
+  "goal": "A tree, fence or sculpt edit updates the native map, its regions and the saved map section only where it changed, identical to a full rebuild",
+  "accept": "Huge tree and fence edits well under 55 ms with a verify mode that matches a full rebuild after every edit; checksums and replays unchanged",
+  "rank": 30,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/map-edits-local.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-mapedit",
+  "paths": [
+    "docs/handoffs/map-edits-local.md"
+  ],
+  "risk": "simulation"
+}
