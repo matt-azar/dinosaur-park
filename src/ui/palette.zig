@@ -173,7 +173,12 @@ fn card(c: anytype, x: f32, y: f32, world: anytype, tools: ?*const Tools, info: 
             }
             const cost = if (choice.isGate(t, d)) if (choice.second) d.settings.second_entrance_cost else 0 else economy.buildCost(d, &world.buildings, t.choices[i]);
             const dims = @import("../game/buildings/building_site.zig").dimensions(b, if (i == t.index) t.turn else 0);
-            price = try print(&row, "${d}   •   ${d}/day   •   {d} × {d} cells", .{ cost, upkeep, dims[0], dims[1] });
+            var per: [40]u8 = undefined;
+            const trade = if (choice.second) null else try @import("../game/visitors/visitor_books.zig").tradeCost(b, &per);
+            price = if (trade) |t2| (if (upkeep == 0)
+                try print(&row, "${d}   •   {s}   •   {d} × {d} cells", .{ cost, t2, dims[0], dims[1] })
+            else
+                try print(&row, "${d}   •   ${d}/day + {s}   •   {d} × {d} cells", .{ cost, upkeep, t2, dims[0], dims[1] })) else try print(&row, "${d}   •   ${d}/day   •   {d} × {d} cells", .{ cost, upkeep, dims[0], dims[1] });
             detail = if (choice.second) "A second Welcome Center brings twice as many guests." else b.desc;
         }
     } else {

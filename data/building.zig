@@ -60,12 +60,15 @@ pub const Item = struct {
     id: []const u8,
     name: []const u8,
     price: u32,
+    /// What one sale costs the shop at the fair price: stock and the
+    /// extra till time. Charged per item sold, whatever the player charges.
+    cost: f32 = 0,
     age: [3]f32,
     tourist: f32 = 0,
     taste: Taste = .{},
 
     fn valid(self: Item) bool {
-        if (!validId(self.id) or !label(self.name, 128) or self.price == 0 or self.price > 1_000_000) return false;
+        if (!validId(self.id) or !label(self.name, 128) or self.price == 0 or self.price > 1_000_000 or !bounded(self.cost, 0, 1_000_000)) return false;
         for (self.age) |weight| if (!bounded(weight, 0, 100)) return false;
         inline for (@typeInfo(Taste).@"struct".field_names) |f| if (!bounded(@field(self.taste, f), 0, 100)) return false;
         return bounded(self.tourist, 0, 100);
@@ -109,10 +112,16 @@ pub const Building = struct {
     size: [2]u16,
     color: [3]f32,
     cost: u32 = 0,
+    /// The fixed part of running a building for a day, open or idle.
     upkeep: u32 = 0,
     salaries: u32 = 0,
     price: u32 = 0,
     meal_price: u32 = 0,
+    /// The cost that scales with trade, in dollars with cents: per
+    /// customer of the main service, per room night at a resort, per
+    /// animal a livestock feeder releases. Items carry their own cost.
+    unit_cost: f32 = 0,
+    meal_cost: f32 = 0,
     serves: ?Service = null,
     also: []const Service = &.{},
     items: []const Item = &.{},
@@ -167,7 +176,9 @@ pub const Building = struct {
         for (self.size) |n| if (n == 0 or n > 128) return error.InvalidBuilding;
         for (self.color) |v| if (!bounded(v, 0, 1)) return error.InvalidBuilding;
         if (@max(self.cost, self.upkeep, self.salaries) > 100_000_000 or
-            @max(self.price, self.meal_price) > 1_000_000) return error.InvalidBuildingPrice;
+            @max(self.price, self.meal_price) > 1_000_000 or
+            !bounded(self.unit_cost, 0, 1_000_000) or !bounded(self.meal_cost, 0, 1_000_000)) return error.InvalidBuildingPrice;
+        if (self.meal_cost > 0 and self.meal_price == 0) return error.InvalidBuildingPrice;
 
         if (!self.validService() or (self.price > 0 and self.serves == null)) return error.InvalidBuildingService;
         for (self.also, 0..) |service, i| {

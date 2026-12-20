@@ -260,6 +260,7 @@ pub const Visits = struct {
     litter: std.ArrayList(Litter) = .empty,
     venues: std.ArrayList(Venue) = .empty,
     books: books.State = .{},
+    supplies: books.Supplies = .{},
     graph: Graph = .{},
     loads: std.ArrayList(Load) = .empty,
     reachable: std.ArrayList(i32) = .empty,
@@ -279,12 +280,13 @@ pub const Visits = struct {
         self.litter.deinit(a);
         self.venues.deinit(a);
         self.books.deinit(a);
+        self.supplies.deinit(a);
         self.loads.deinit(a);
         self.reachable.deinit(a);
         self.* = .{};
     }
     pub fn modified(self: *const Visits) bool {
-        return self.transit.samples.items.len != 0 or self.transit.last.items.len != 0 or self.forecast != null or self.exhibits.rows.items.len != 0 or self.market.known or self.stats.sequence != 0 or self.stats.credit != 0 or self.venues.items.len != 0;
+        return self.transit.samples.items.len != 0 or self.transit.last.items.len != 0 or self.forecast != null or self.exhibits.rows.items.len != 0 or self.market.known or self.stats.sequence != 0 or self.stats.credit != 0 or self.venues.items.len != 0 or self.supplies.rows.items.len != 0;
     }
     pub fn party(self: *const Visits, id: u32) ?*Party {
         var lo: usize = 0;
@@ -368,6 +370,7 @@ pub const Visits = struct {
         try self.transit.write(w);
         try self.passing.write(w, self.parties.items);
         try self.glances.write(w, self.parties.items);
+        try self.supplies.write(w);
         try self.exposure.write(w);
     }
 
@@ -447,6 +450,7 @@ pub const Visits = struct {
         try result.transit.read(a, &r, now, table.next_id);
         try result.passing.read(a, &r, result.parties.items, table, now);
         try result.glances.read(a, &r, result.parties.items, data.species.len);
+        try result.supplies.read(a, &r, table.next_id);
         try result.exposure.read(a, &r, used);
         // Earlier checkpoints hid the whole party, including companions
         // waiting outside. Only repair an active sale after validating all

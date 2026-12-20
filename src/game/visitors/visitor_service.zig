@@ -179,6 +179,8 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
     const counter = try v.venue(s.allocator, e.id);
     if (sale.amount != 0 or sale.booking != null) try v.purchases.grow(s.allocator, s.visitors.slots);
     try v.books.record(s.allocator, counter, &sale);
+    // One family room a party, so a booking costs its nights.
+    if (!s.isReserve()) try v.supplies.add(s.allocator, e.id, @import("visitor_books.zig").saleCost(b, p.goal.service, &sale, 1));
     for (p.people(), 0..) |*m, j| {
         if (sale.browsed & bit(j) != 0) m.bought_souvenir = true;
         if ((sale.refused | sale.overpriced) & bit(j) != 0) m.mood.refuse(p.goal.service);

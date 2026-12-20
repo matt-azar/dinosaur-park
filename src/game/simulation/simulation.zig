@@ -304,6 +304,7 @@ pub const Simulation = struct {
             const stats = try behavior.stepWithGuests(&p.herd, tick, clock.TICK, &p.registry);
             self.guest_routes += routes;
             self.dinosaur_stats.add(stats);
+            if (self.catalog != null) try books.payFeeders(self);
             if (self.catalog != null) try @import("../wildlife/wildlife.zig").advance(self);
             try @import("../player/played_animal.zig").step(self);
             try p.sync(&self.visitors);

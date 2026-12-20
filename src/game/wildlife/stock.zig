@@ -62,6 +62,9 @@ pub const Feeder = struct {
     on: bool = true,
     paused: bool = false,
     left_s: f64 = 0,
+    /// Animals released since the treasury last paid for them, always
+    /// within the same tick, so never saved.
+    released: u32 = 0,
 
     fn check(f: Feeder) !void {
         const n = park.world.get().map.n;

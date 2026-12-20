@@ -184,6 +184,7 @@ pub fn arrive(s: *Simulation, a: *Actor, e: *Entity) !void {
     }, .amount = price };
     try ledger.check(line);
     const venue = try s.visits.venue(s.allocator, lot.id);
+    try s.visits.supplies.add(s.allocator, lot.id, @import("../visitors/visitor_books.zig").toCents(b.unit_cost));
     ledger.record(line, &s.events, now, 0);
     s.visits.stats.spent += price;
     s.visits.stats.purchases += 1;

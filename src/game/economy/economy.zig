@@ -171,7 +171,24 @@ pub fn projected(s: *const Simulation) payroll.Bill {
     }
     var bill = payroll.estimateWith(s.catalog.?.data(), s.buildings.rows.items, s.time.tick, live, s.visits.rooms(), s.ops.vacancies);
     bill.upkeep -= @import("../visitors/visitor_books.zig").kitchen(s, 0).rebate;
+    // Today's stock, room nights and livestock so far.
+    bill.upkeep += s.visits.supplies.total();
     return bill;
+}
+
+/// A livestock feeder costs only the animals it releases (Matt,
+/// 2026-12-20): switched off or paused, it costs nothing.
+pub fn payFeeders(s: *Simulation) !void {
+    const feeders = s.population.?.herd.stock.feeders;
+    const data = s.catalog.?.data();
+    for (feeders) |*f| {
+        if (f.released == 0) continue;
+        defer f.released = 0;
+        if (s.isReserve()) continue;
+        const e = s.buildings.get(f.lot) orelse continue;
+        const each = @import("../visitors/visitor_books.zig").toCents(e.definition(data).unit_cost);
+        try s.visits.supplies.add(s.allocator, f.lot, each * f.released);
+    }
 }
 
 pub fn advance(s: *Simulation) !void {

@@ -640,7 +640,7 @@ test "open-operate restaurant rebates close once, split across kitchens and stop
         try t.expectEqual(0, books.kitchen(s, 0).rebate);
     }
     gun.shot_today = 1000;
-    try t.expectEqual(2400, books.kitchen(s, 0).rebate);
+    try t.expectEqual(1600, books.kitchen(s, 0).rebate);
 }
 
 test "open-operate soft guest cap and increasing billboard draw use the reference curve" {

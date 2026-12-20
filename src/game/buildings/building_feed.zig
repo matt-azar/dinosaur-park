@@ -399,6 +399,7 @@ test "livestock gates keep clocks by building id, open on completion and respect
         refreshStock(m, herd, data, &[_]TestRow{off}, 30);
         try t.expect(!f.on and f.cell == -1);
         try t.expectEqual(0, try @import("../dinosaurs/hunting.zig").supply(herd, 30, 12));
+        try t.expectEqual(0, f.released); // switched off: nothing to pay for
         refreshStock(m, herd, data, rows[1..], 30);
         try t.expectEqual(8, f.left_s);
         try t.expect(f.on);
@@ -415,6 +416,8 @@ test "livestock gates keep clocks by building id, open on completion and respect
         try t.expectEqual(4, f.low);
         f.left_s = 1;
         try t.expectEqual(1, try @import("../dinosaurs/hunting.zig").supply(herd, 45, 1));
+        try t.expectEqual(1, f.released);
+        f.released = 0;
         try t.expectEqual(120, f.left_s);
         try Update.validate(m, herd, data, rows[1..], 45);
         for (46..78) |tick| _ = try @import("../dinosaurs/behavior.zig").step(herd, tick, @import("../../integration/clock.zig").TICK);

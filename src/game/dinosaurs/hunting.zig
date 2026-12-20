@@ -335,6 +335,7 @@ pub fn supply(batch: *Batch, tick: u64, dt: f64) !u64 {
         stock.social[id].source_lot = f.lot;
         try regions.put(alloc, r, n + 1);
         f.left_s = k.tune.Game_DAY_LENGTH * 0.25;
+        f.released += 1;
         living += 1;
         released += 1;
     }

@@ -527,7 +527,8 @@
       "serves": "hunger",
       "price": 24,
       "cost": 2500,
-      "upkeep": 300,
+      "upkeep": 150,
+      "unit_cost": 12.0,
       "size": [
         2,
         2
@@ -546,7 +547,8 @@
       "serves": "bladder",
       "price": 0,
       "cost": 1500,
-      "upkeep": 200,
+      "upkeep": 120,
+      "unit_cost": 0.4,
       "size": [
         2,
         2
@@ -601,7 +603,7 @@
       "kind": "shop",
       "serves": "souvenir",
       "cost": 3500,
-      "upkeep": 480,
+      "upkeep": 220,
       "size": [
         2,
         2
@@ -617,6 +619,7 @@
           "id": "postcards",
           "name": "Postcards",
           "price": 8,
+          "cost": 2.0,
           "age": [
             0.3,
             0.8,
@@ -632,6 +635,7 @@
           "id": "keychain",
           "name": "Key chain",
           "price": 18,
+          "cost": 6.0,
           "age": [
             0.9,
             0.7,
@@ -645,6 +649,7 @@
           "id": "tshirt",
           "name": "T-shirt",
           "price": 55,
+          "cost": 22.0,
           "age": [
             0.5,
             1.0,
@@ -659,6 +664,7 @@
           "id": "plush",
           "name": "Plush dinosaur",
           "price": 50,
+          "cost": 22.0,
           "age": [
             2.0,
             0.3,
@@ -672,6 +678,7 @@
           "id": "guide",
           "name": "Field guide",
           "price": 40,
+          "cost": 16.0,
           "age": [
             0.3,
             0.6,
@@ -686,6 +693,7 @@
           "id": "fossil",
           "name": "Fossil cast",
           "price": 100,
+          "cost": 55.0,
           "age": [
             0.3,
             0.5,
@@ -706,7 +714,8 @@
       "serves": "thirst",
       "price": 12,
       "cost": 1800,
-      "upkeep": 180,
+      "upkeep": 100,
+      "unit_cost": 4.0,
       "size": [
         1,
         1
@@ -728,7 +737,8 @@
         "bladder"
       ],
       "cost": 7000,
-      "upkeep": 1200,
+      "upkeep": 800,
+      "unit_cost": 39.0,
       "size": [
         3,
         2
@@ -926,7 +936,8 @@
       "price": 0,
       "play": "dig_pit",
       "cost": 1800,
-      "upkeep": 60,
+      "upkeep": 40,
+      "unit_cost": 0.5,
       "size": [
         3,
         3
@@ -965,7 +976,8 @@
       "serves": "museum",
       "price": 30,
       "cost": 12000,
-      "upkeep": 450,
+      "upkeep": 400,
+      "unit_cost": 3.0,
       "size": [
         3,
         3
@@ -991,7 +1003,9 @@
       ],
       "meal_price": 60,
       "cost": 90000,
-      "upkeep": 6000,
+      "upkeep": 3500,
+      "unit_cost": 70.0,
+      "meal_cost": 39.0,
       "salaries": 2000,
       "size": [
         8,
@@ -1111,7 +1125,8 @@
       "serves": "tour",
       "price": 50,
       "cost": 5000,
-      "upkeep": 500,
+      "upkeep": 400,
+      "unit_cost": 8.0,
       "size": [
         2,
         2
@@ -1141,6 +1156,7 @@
       },
       "cost": 14000,
       "upkeep": 220,
+      "unit_cost": 15.0,
       "salaries": 500,
       "size": [
         4,
@@ -1177,7 +1193,8 @@
       "kind": "feeder",
       "diet": "carnivore",
       "cost": 2500,
-      "upkeep": 500,
+      "upkeep": 0,
+      "unit_cost": 200.0,
       "size": [
         2,
         2

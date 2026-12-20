@@ -138,7 +138,7 @@ test "one price schedule, refunds for interrupted incubation and a day boundary"
     try t.expectEqual(1, e.history.len);
     try t.expectEqual(360, e.history.rows()[0].fee);
     try t.expect(e.today.empty());
-    try t.expectEqual(-2890 - 500 - 150 + 240, e.lastProfit());
+    try t.expectEqual(-2320 - 500 - 150 + 240, e.lastProfit());
     try t.expectEqual(@as(i64, c.data().settings.start_money) + e.lifetime.net(), e.cash);
 }
 

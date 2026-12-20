@@ -72,7 +72,7 @@ fn stats(b: *Body, s: *const Sim, e: Entry, v: *const books.Venue, bill: *const 
             if (priced) {
                 if (c.area(slots[0].x, b.y, slots[0].w, 42, .block)) dev.hint(c, if (def.items.len > 0) try print(&buf, "{d} looked around without buying. {d} were put off by the prices.", .{ today.looked, today.refused }) else try print(&buf, "{d} turned away by the price today.", .{today.refused}));
                 if (c.area(slots[1].x, b.y, slots[1].w, 42, .block)) dev.hint(c, "Takings since the morning.");
-                if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try print(&buf, "Upkeep ${d} each day plus ${d} in wages.", .{ books.upkeep(s, e), daily -| books.upkeep(s, e) }));
+                if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try print(&buf, "Upkeep ${d} a day, ${d} in stock today, ${d} in wages.", .{ books.upkeep(s, e), s.visits.supplies.of(e.id), daily -| books.upkeep(s, e) -| s.visits.supplies.of(e.id) }));
                 if (n == 4 and c.area(slots[3].x, b.y, slots[3].w, 42, .block)) dev.hint(c, "Income less running cost, yesterday.");
             } else if (staff_role) |role| {
                 if (c.area(slots[1].x, b.y, slots[1].w, 42, .{ .key = 'j' })) dev.hint(c, try print(&buf, "{s} cost ${d} each a day. Click to manage staff.", .{ @import("roster.zig").title(role), role.wage(data) }));
