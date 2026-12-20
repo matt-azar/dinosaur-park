@@ -3,15 +3,18 @@
   "goal": "The Storm Shelter has a walk-in room the owner can enter, and sheltering guests wait inside it",
   "accept": "Enter a shelter in the Godot frontend, see a furnished room, leave by the door; guests sent to a shelter in a storm show inside it",
   "rank": 30,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/shelter-interior.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-shelter",
-  "paths": [
-    "data/rooms.dpz",
-    "assets/standalone/rooms/room_shelter.glb",
-    "tools/environment/shelter_room.py"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "Claude subagent (independent read-only review at 8f1a6edd)",
+    "summary": "No blockers. Medium: full shelter's 30 s line timeout looped parties back via refuge(); fixed at e1e937ca (shelter lines wait 300 s), zig build test pass. Low left: shared queue complaint text, inspector shows shelter busy.",
+    "revision": "e1e937cad6e39466b34fd10b9fc7870c11d5e3cd"
+  },
+  "checkpoint": {
+    "revision": "e1e937cad6e39466b34fd10b9fc7870c11d5e3cd",
+    "checks": "zig build test exit 0 (8f1a6edd and e1e937ca); tests/run_all.sh -q ENGINE PASS; Godot Showcase shot inside a shelter (agent-shots/2026-12-20-shelter-interior)"
+  },
+  "completed_by": "Claude@cloud-shelter"
 }
