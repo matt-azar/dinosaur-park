@@ -11,7 +11,7 @@ All are tileable 1024 x 1024 PNG RGBA8.
 | `grass.png`, `dirt.png`, `rock.png`, `sand.png` | detail color multiplier / 2 (128 = x1.0, range about 0.6 to 1.6) | height, 0..1, mean 0.5 |
 | `grass_n.png`, `dirt_n.png`, `rock_n.png`, `sand_n.png` | tangent-space normal, n * 0.5 + 0.5 | 255 |
 
-The multiplier is linear (it was computed on linear-light color). Sample the texture without sRGB conversion and use `rgb * 2.0` as the factor on the linear base color. It holds mostly brightness: its chroma is kept at 40% of the picture's deviation from gray.
+The multiplier was computed on linear-light color. Sample the texture without sRGB conversion and use `rgb * 2.0` as the factor. The ground shader applies it to its sRGB paint, which roughly doubles the contrast in linear light; its per-layer gains (`DETAIL_GAIN`) were tuned that way. It holds mostly brightness: its chroma is kept at 40% of the picture's deviation from gray.
 
 Height is the picture's luminance in log space, high-passed (minus a blur of sigma 128 px), blurred by 1.2 px and scaled so the 0.5th and 99.5th percentiles fit 0..1 around 0.5. Bright parts are high: grass blades, pebbles, rock faces (cracks are low), ripple crests.
 

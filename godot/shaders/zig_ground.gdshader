@@ -374,38 +374,40 @@ vec4 detailPlane(int layer, vec2 uv, vec2 gx, vec2 gy, out vec2 t) {
 }
 
 // One layer's color multiplier and height (rgba) and its world normal bend
-// (xz). Ground layers are projected from above. Rock is projected on the
+// (x, z, y). Ground layers are projected from above. Rock is projected on the
 // planes that face the surface most (triplanar, skipping planes that hardly
 // show), so cliffs are not stretched. Gradients are passed in, so this is
 // safe inside branches.
-vec4 detailLayer(int layer, vec3 n, vec3 wdx, vec3 wdy, out vec2 bend) {
+vec4 detailLayer(int layer, vec3 n, vec3 wdx, vec3 wdy, out vec3 bend) {
 	vec2 t;
 	if (layer != 2) {
 		vec4 c = detailPlane(layer, wpos.xz, wdx.xz, wdy.xz, t);
 		// Image right is +u (+x), image top is -v (-z).
-		bend = vec2(t.x, -t.y);
+		bend = vec3(t.x, -t.y, 0.0);
 		return c;
 	}
 	vec3 axes = n * n;
 	axes *= axes;
 	axes /= max(0.0001, dot(axes, vec3(1.0)));
 	vec4 c = vec4(0.0);
-	bend = vec2(0.0);
+	bend = vec3(0.0);
 	float used = 0.0;
 	if (axes.y > 0.05) {
 		c += detailPlane(2, wpos.xz, wdx.xz, wdy.xz, t) * axes.y;
-		bend += vec2(t.x, -t.y) * axes.y;
+		bend.xy += vec2(t.x, -t.y) * axes.y;
 		used += axes.y;
 	}
 	if (axes.x > 0.05) {
 		// Upright in the image is up the cliff.
 		c += detailPlane(2, vec2(wpos.z, -wpos.y), vec2(wdx.z, -wdx.y), vec2(wdy.z, -wdy.y), t) * axes.x;
 		bend.y += t.x * axes.x;
+		bend.z += t.y * axes.x;
 		used += axes.x;
 	}
 	if (axes.z > 0.05) {
 		c += detailPlane(2, vec2(wpos.x, -wpos.y), vec2(wdx.x, -wdx.y), vec2(wdy.x, -wdy.y), t) * axes.z;
 		bend.x += t.x * axes.z;
+		bend.z += t.y * axes.z;
 		used += axes.z;
 	}
 	return c / max(used, 0.0001);
@@ -539,7 +541,7 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	// the edges near the camera: stone shows through the grass in its cracks.
 	float near = 0.0;
 	vec4 dmix = vec4(0.5);
-	vec2 dbend = vec2(0.0);
+	vec3 dbend = vec3(0.0);
 	float gain = 0.0;
 	if (quality >= 2.0 && detail_on > 0.5 && distanceM < DETAIL_FAR) {
 		near = 1.0 - smoothstep(DETAIL_NEAR, DETAIL_FAR, distanceM);
@@ -549,19 +551,20 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 		weight.y *= (1.0 - stone) * (1.0 - sand);
 		vec4 h = vec4(0.5);
 		vec4 col[4];
-		vec2 bends[4];
+		vec3 bends[4];
 		for (int i = 0; i < 4; i++) {
 			col[i] = vec4(0.5);
-			bends[i] = vec2(0.0);
+			bends[i] = vec3(0.0);
 			if (weight[i] > 0.01) {
 				col[i] = detailLayer(i, normal, wdx, wdy, bends[i]);
 				h[i] = col[i].a;
 			}
 		}
 		// Height blend: the higher layer wins inside a narrow band.
-		vec4 lift = weight + h * 0.6 * step(0.01, weight);
+		vec4 ramp = smoothstep(vec4(0.01), vec4(0.12), weight);
+		vec4 lift = weight + h * 0.6 * ramp;
 		float top = max(max(lift.x, lift.y), max(lift.z, lift.w)) - 0.18;
-		vec4 b = max(lift - top, vec4(0.0)) * step(0.01, weight);
+		vec4 b = max(lift - top, vec4(0.0)) * ramp;
 		b /= max(0.0001, dot(b, vec4(1.0)));
 		dmix = col[0] * b.x + col[1] * b.y + col[2] * b.z + col[3] * b.w;
 		dbend = bends[0] * b.x + bends[1] * b.y + bends[2] * b.z + bends[3] * b.w;
@@ -683,9 +686,11 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	// Godot's sun reaches the bed undimmed, so take 0.3.1's deeper
 	// blue-green tint (terrain.gdshader) for the light lost in the water.
 	if (near > 0.0) {
-		// Finer strokes and soft relief on top of the paint.
+		// Finer strokes and soft relief on top of the paint. The multiplier
+		// goes on the sRGB paint, which roughly doubles its contrast in
+		// linear light: the gains were tuned that way (item-180).
 		base *= mix(vec3(1.0), dmix.rgb * 2.0, gain * near);
-		normal.xz += dbend * (0.55 * near);
+		normal += dbend.xzy * (0.55 * near);
 	}
 	float depth = clamp(-land_.x * 0.7, 0.0, 1.0);
 	vec3 turf = base * brightness * (1.0 - 0.16 * wet) * mix(vec3(1.0), vec3(0.45, 0.68, 0.74), depth);

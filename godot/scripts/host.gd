@@ -1501,13 +1501,19 @@ func _load_env_image(filename: String) -> Image:
 const GROUND_DETAIL := ["grass", "dirt", "rock", "sand"]
 var ground_detail_tex: Texture2DArray
 var ground_detail_nrm: Texture2DArray
+var ground_detail_tried := false
 
 
 ## Loads the close-up ground textures (assets/environment/ground/) into two
-## texture arrays, once, and gives them to the ground. The shader draws them
-## on High and up with Surface detail on; without them it draws as before.
-func _setup_ground_detail() -> void:
-	if ground_detail_tex == null:
+## texture arrays, once, the first time the ground is drawn at High or up
+## (`fetch`), and gives them to the ground. The shader draws them on High and
+## up with Surface detail on; without them it draws as before, so Low and
+## Medium never pay for the load or the memory (about 22 MB).
+func _setup_ground_detail(fetch: bool) -> void:
+	if ground_mat == null:
+		return
+	if fetch and not ground_detail_tried:
+		ground_detail_tried = true
 		ground_detail_tex = _load_env_array(GROUND_DETAIL, "")
 		ground_detail_nrm = _load_env_array(GROUND_DETAIL, "_n")
 	var ok := ground_detail_tex != null and ground_detail_nrm != null
@@ -1634,7 +1640,7 @@ func _take_terrain() -> void:
 			mat.set_shader_parameter("hash_origin", float(host.ground_hash_origin()))
 			mat.set_shader_parameter("hash_side", float(side))
 		water_mat.set_shader_parameter("water_normal_tex", water_normal_tex)
-		_setup_ground_detail()
+		_setup_ground_detail(false)
 		created = true
 		sky_key = Vector4(-1, -1, -1, -1)
 	if created or tex_changed:
@@ -1755,6 +1761,8 @@ func _update_terrain(c: PackedFloat32Array) -> void:
 	var clutter_share: float = CLUTTER_DENSITY[clutter_q] / 4.0
 	var blade_limit := maxf(1.0, clutter_dist)
 	var gq := clampi(surface_q, 0, 2)
+	if gq >= 2 and detail > 0.5 and not ground_detail_tried:
+		_setup_ground_detail(true)
 	# Ripples from Medium, the reflected bank from High (Matt, 2026-12-19).
 	var wd := clampi(water_q, 0, 2)
 	for mat in [ground_mat, cover_mat, water_mat]:
