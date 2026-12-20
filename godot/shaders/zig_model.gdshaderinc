@@ -511,6 +511,18 @@ void shade(out vec3 albedo, out float alpha, out vec3 emission, out float rough,
 	int layer = int(layer_f);
 	vec3 c = to_output(clamp(raw_base * raw_pigment, vec3(0.0), vec3(1.0)));
 	vec3 n = normalize(vnormal);
+	if (kind == 3) {
+		// Thin twigs: a triangle of a twig's tube (and more so of the mid and
+		// low levels' flattened twigs) can have vertex normals that point
+		// apart, so the interpolated normal shrinks to nothing inside it.
+		// Normalizing that gave stray bright pixels in the crowns on Intel
+		// (Matt, 2026-12-20, "a weird sparkle"). Fall back to the face there.
+		vec3 face = cross(dFdx(vertex), dFdy(vertex));
+		face *= dot(face, view_dir) < 0.0 ? -1.0 : 1.0;
+		float keep_n = smoothstep(0.25, 0.6, length(wnrm));
+		vec3 safe = keep_n > 0.0 && length(vnormal) > 0.5 ? n : vec3(0.0);
+		n = normalize(mix(normalize(face + vec3(0.0, 0.0, 1e-6)), safe, keep_n));
+	}
 	vec3 glow = vec3(0.0);
 	rough = layer == 4 ? 0.46 : max(0.2, orm.g);
 	metal = orm.b;
