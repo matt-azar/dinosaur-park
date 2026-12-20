@@ -11,5 +11,10 @@
   "paths": [
     "docs/handoffs/played-flight.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "independent review of the flight commit",
+  "checkpoint": {
+    "revision": "8b0bf2527766496d353d0b867930e7db919578dc",
+    "checks": "zig build test 1268/1268 (rerun alone), played tests 48/48, tests/run_all.sh -q ENGINE PASS, zig build godot"
+  }
 }
