@@ -399,4 +399,5 @@ pub fn validate(s: *Simulation) !void {
 
 test {
     _ = @import("played_animal_test.zig");
+    _ = @import("played_flight.zig");
 }

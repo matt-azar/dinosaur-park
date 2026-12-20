@@ -117,7 +117,10 @@ pub fn step(s: *Simulation, h: Handle, i: Input) f64 {
     for (0..motor.substeps) |_| motor.glide(s, &c, i, wings, 0, false);
     const m = &park.world.get().map;
     const floor = motor.floorAt(s, c.x, c.z);
-    if (floor.landing and c.y <= floor.y + 0.05 and i.lift <= 0) {
+    // Only where it can walk from: not a helipad or another building.
+    const under = m.cellOf(c.x, c.z);
+    const standing = floor.landing and m.inBounds(under.x, under.z) and m.isWalkable(under.x, under.z) and !m.isBuilt(under.x, under.z);
+    if (standing and c.y <= floor.y + 0.05 and i.lift <= 0) {
         d.x = c.x;
         d.z = c.z;
         d.heading = c.yaw;
@@ -136,20 +139,20 @@ pub fn step(s: *Simulation, h: Handle, i: Input) f64 {
     a.y = c.bank;
     a.top = c.climb;
     a.goal = cell(m, d.x, d.z);
-    // Keep the wingbeat's phase when the clock wraps (0.9 rad a second).
+    // Keep the wingbeat's phase when the clock wraps: whole turns of both
+    // its rates (0.9 and 5.1 radians a second, `wild_wings.airborne`).
     a.elapsed += @import("../../integration/clock.zig").TICK;
-    if (a.elapsed > 5e4) a.elapsed -= 2 * std.math.pi / 0.9 * 1000;
+    if (a.elapsed > 5e4) a.elapsed -= 2 * std.math.pi * 10.0 / 3.0 * 1000;
     a.span = a.elapsed + @max(0.01, (c.y - floor.y) * flare);
     return park.map.wrapPi(c.yaw - old);
 }
 
 /// Handed back in the air, it glides down as an interrupted flight does
-/// and the AI carries on from where it lands.
+/// and the AI carries on from where it lands: away from its exhibit, as
+/// on the AI's own forays, it hunts nearby for up to two minutes, then
+/// flies home.
 pub fn release(s: *Simulation, h: Handle) void {
     if (!flying(s, h)) return;
-    const w = &plan(s, h).wild;
-    // Away from its exhibit, it flies home once down.
-    if (w.foray >= 0) w.air.away = 120;
     flight.comeDown(row(s, h), plan(s, h), false);
 }
 
