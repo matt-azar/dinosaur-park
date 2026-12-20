@@ -98,7 +98,13 @@ pub fn build(b: *std.Build) void {
             // TracyClient.cpp behind src/trace/platform.hpp: the C allocator,
             // so Godot can dlopen the library.
             .file = b.path("src/trace/client.cpp"),
-            .flags = &.{ "-DTRACY_ENABLE", "-DTRACY_ON_DEMAND", "-DTRACY_MANUAL_LIFETIME", "-DTRACY_DELAYED_INIT", "-fno-sanitize=undefined", "-std=c++17" },
+            .flags = &.{
+                "-DTRACY_ENABLE",         "-DTRACY_ON_DEMAND",    "-DTRACY_MANUAL_LIFETIME",  "-DTRACY_DELAYED_INIT",
+                // Listen on this computer only, never announce the game on
+                // the network, and leave crash handling to Godot.
+                "-DTRACY_ONLY_LOCALHOST", "-DTRACY_NO_BROADCAST", "-DTRACY_NO_CRASH_HANDLER", "-fno-sanitize=undefined",
+                "-std=c++17",
+            },
         });
     }
     const extension = b.addLibrary(.{ .name = "dinopark_host", .linkage = .dynamic, .root_module = host });

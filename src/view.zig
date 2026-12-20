@@ -1015,9 +1015,11 @@ pub const Scene = struct {
             const following = self.world.owner.active() or (self.orbit.follow != null and self.orbit.tracking) or self.ui.range.following or
                 (self.inspector != null and self.inspector.?.following and self.ui.guests.page != .list) or
                 (self.roster != null and self.roster.?.following);
-            const begin_zone = park.trace.zone(@src(), "Models begin");
-            try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15, following);
-            begin_zone.end();
+            {
+                const begin_zone = park.trace.zone(@src(), "Models begin");
+                defer begin_zone.end();
+                try models.begin(camera, self.orbit.target, self.orbit.distance, (@as(f64, @floatFromInt(time.tick)) + time.alpha()) / 15, following);
+            }
             if (actors and indoors == null)
                 try models.shoals.draw(self.world, &models.view, &models.batch);
         }

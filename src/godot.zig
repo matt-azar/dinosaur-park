@@ -315,9 +315,11 @@ fn step(seconds: f64) !void {
 
     diag = .{};
     const t_input = clockNs();
-    const input_zone = trace.zone(@src(), "Input");
-    const keep_going = try scene.events(&sdl.window, dt);
-    input_zone.end();
+    const keep_going = blk: {
+        const input_zone = trace.zone(@src(), "Input");
+        defer input_zone.end();
+        break :blk try scene.events(&sdl.window, dt);
+    };
     diag.input_ns = clockNs() -| t_input;
     if (!keep_going or close_requested) {
         if (keep_going and close_requested) scene.returning = false;
@@ -357,9 +359,11 @@ fn step(seconds: f64) !void {
 
     const tick_before = scene.world.time.tick;
     const t_sim = clockNs();
-    const sim_zone = trace.zone(@src(), "Simulation");
-    if (try scene.advance(dt, elapsed, .interactive, 0)) resetFps();
-    sim_zone.end();
+    {
+        const sim_zone = trace.zone(@src(), "Simulation");
+        defer sim_zone.end();
+        if (try scene.advance(dt, elapsed, .interactive, 0)) resetFps();
+    }
     diag.sim_ns = clockNs() -| t_sim;
     diag.ticks = scene.world.time.tick -| tick_before;
     trace.plot("Ticks a frame", @floatFromInt(diag.ticks));
@@ -376,9 +380,11 @@ fn step(seconds: f64) !void {
     syncPolicyAndMeta();
     scene.console.rebuild_ns = 0;
     const t_draw = clockNs();
-    const draw_zone = trace.zone(@src(), "Scene draw");
-    try scene.draw(true);
-    draw_zone.end();
+    {
+        const draw_zone = trace.zone(@src(), "Scene draw");
+        defer draw_zone.end();
+        try scene.draw(true);
+    }
     diag.draw_ns = clockNs() -| t_draw;
     diag.rebuild_ns = scene.console.rebuild_ns;
     scene.console.periodic(scene.world, clockNs());
@@ -1690,14 +1696,18 @@ const ParkHost = struct {
     /// Ends in reverse order with `trace_end`, on the main thread.
     pub fn traceBegin(_: *ParkHost, name: *const gd.PackedByteArray) void {
         if (!trace.enabled) return;
-        if (script_zone_count == script_zones.len) return;
+        if (script_zone_count >= script_zones.len) {
+            // Too deep: count it so its end is skipped too.
+            script_zone_count += 1;
+            return;
+        }
         script_zones[script_zone_count] = trace.zoneNamed(name.items());
         script_zone_count += 1;
     }
     pub fn traceEnd(_: *ParkHost) void {
         if (!trace.enabled or script_zone_count == 0) return;
         script_zone_count -= 1;
-        script_zones[script_zone_count].end();
+        if (script_zone_count < script_zones.len) script_zones[script_zone_count].end();
     }
     pub fn tracePlot(_: *ParkHost, name: *const gd.PackedByteArray, value: f64) void {
         trace.plotNamed(name.items(), value);

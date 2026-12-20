@@ -4,7 +4,7 @@
 //! `zig build godot -Dtracy=true` does (src/godot_traced.zig, desktop Godot
 //! host). When off every function here is an empty inline body, so a zone
 //! costs nothing and no Tracy code is linked. When on, the client in
-//! src/trace/tracy/ (Tracy 0.15.0, BSD-3) is built with TRACY_ON_DEMAND:
+//! src/trace/tracy/ (Tracy 0.14.1, BSD-3) is built with TRACY_ON_DEMAND:
 //! nothing is collected or buffered until a profiler connects.
 //!
 //!     const trace = @import("park").trace; // inside park: @import("trace.zig")
@@ -110,7 +110,7 @@ pub fn threadName(name: [:0]const u8) void {
 }
 
 /// Starts the client, once, from the main thread before any zone. It then
-/// listens for a profiler on TCP port 8086 (TRACY_PORT changes it).
+/// listens for a profiler on 127.0.0.1, TCP port 8086 (TRACY_PORT changes it).
 pub fn startup() void {
     if (!enabled) return;
     if (running.load(.acquire)) return;

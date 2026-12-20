@@ -1,7 +1,7 @@
 {
   "title": "Tracy profiler in the desktop build",
   "goal": "Trace each hitch and slow frame to its zones (Zig sim systems, drawing, Godot host handoff, rebuilds, audio, saves) with the Tracy profiler, desktop only, off and free by default",
-  "accept": "zig build godot -Dtracy=true links Tracy 0.15.0 and a profiler sees frames, zones, worker threads and Godot render/GPU plots; the default build and the web build contain no Tracy code; quick tier passes; docs/profiling.md says how Matt runs it",
+  "accept": "zig build godot -Dtracy=true links Tracy 0.14.1 and a profiler sees frames, zones, worker threads and Godot render/GPU plots; the default build and the web build contain no Tracy code; quick tier passes; docs/profiling.md says how Matt runs it",
   "rank": 20,
   "state": "claimed",
   "needs": [],
@@ -15,5 +15,10 @@
     "tools/tracy/",
     "src/godot_traced.zig"
   ],
-  "risk": "architecture"
+  "risk": "architecture",
+  "next": "Independent review, then Matt runs it on mjapc and omarchy",
+  "checkpoint": {
+    "revision": "ab2625c7845ff4b0694b31d7b32b56128b337ea3",
+    "checks": "probe: 56 frames, 16 zone kinds, 6 plots from ./play --tracy in the cloud; plain library has no Tracy symbols; tests/run_all.sh -q ENGINE PASS"
+  }
 }

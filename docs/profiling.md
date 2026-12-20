@@ -11,8 +11,10 @@ Matt approved it on 2026-12-20 (item 2 of the open-source engine review). It is 
    - From source: `git clone --branch v0.14.1 --depth 1 https://github.com/wolfpld/tracy`, then `cmake -B tracy/profiler/build -S tracy/profiler -DCMAKE_BUILD_TYPE=Release && cmake --build tracy/profiler/build -j6`. It needs CMake, a C++ compiler and the freetype, dbus, Wayland or X11 and EGL development packages, and downloads its other libraries while configuring. The program is `tracy/profiler/build/tracy-profiler`.
    - A distribution's `tracy` package works only if it is 0.14.1.
 2. **Start the game with zones:** `./play --tracy` (any other `tools/godot.sh` flags work beside it, such as `./play --tracy --showcase --quality low`). The first build takes a few minutes longer. The console prints `[tracy] Tracy zones on`. A plain `./play` builds the ordinary library again.
-3. **Connect:** in the profiler window choose Connect (address `127.0.0.1`, or the laptop's address when the window runs on another computer on the same network; port 8086). The game collects nothing until the window connects, so connect before doing what hitches.
+3. **Connect:** in the profiler window choose Connect, address `127.0.0.1`, port 8086. The game listens on its own computer only (nothing on the network can connect or read files through it). To watch from another computer, forward the port over SSH: `ssh -L 8086:127.0.0.1:8086 LAPTOP` there, then connect to `127.0.0.1`. The game collects nothing until the window connects, so connect before doing what hitches.
 4. **Read it:** the frame bar on top shows each frame's length. Click a tall one to see its zones. Statistics (the sigma button) lists every zone's total, mean and longest time. Find Zone shows every occurrence of one zone. Save the trace (`.tracy`) to send it or compare runs.
+
+Each spoken line and each autosave runs on a short-lived thread of its own, so a long session lists many Speech decode and Autosave writer rows.
 
 Optional: Tracy also samples call stacks (Godot's own C++ included) and shows thread switches when allowed to read kernel events. Run `sudo sysctl kernel.perf_event_paranoid=-1` before starting the game for one session to allow it. Without it the zones still work.
 
@@ -62,7 +64,7 @@ From the Godot scripts: `host.trace_begin("name".to_utf8_buffer())` and `host.tr
 ## How it is built
 
 - `src/kernels/trace.zig` declares the few Tracy C functions it uses. It is enabled only when the build's root declares `trace_enabled = true`.
-- `zig build godot -Dtracy=true` builds the host from `src/godot_traced.zig` (which sets that flag and repeats `src/godot.zig`'s root declarations) and compiles the client through `src/trace/client.cpp` with `TRACY_ON_DEMAND`, `TRACY_MANUAL_LIFETIME` and `TRACY_DELAYED_INIT`. The client starts in `boot` and stops in `shutdownHost`. A Tracy function that `trace.zig` declares but the client lacks fails the link.
+- `zig build godot -Dtracy=true` builds the host from `src/godot_traced.zig` (which sets that flag and repeats `src/godot.zig`'s root declarations) and compiles the client through `src/trace/client.cpp` with `TRACY_ON_DEMAND`, `TRACY_MANUAL_LIFETIME`, `TRACY_DELAYED_INIT`, `TRACY_ONLY_LOCALHOST`, `TRACY_NO_BROADCAST` (the profiler can read any file the game can, so it must not be reachable from the network) and `TRACY_NO_CRASH_HANDLER` (Godot keeps its crash backtraces). The client starts in `boot` and stops in `shutdownHost`. A Tracy function that `trace.zig` declares but the client lacks fails the link.
 - `src/trace/platform.hpp` gives Tracy the C allocator (64-byte aligned) instead of its own. Tracy's allocator keeps an initial-exec thread-local, which made Godot refuse the library ("cannot allocate memory in static TLS block"). `godot/bin/libdinopark_host...so` must not carry the `STATIC_TLS` flag (`readelf -d`).
 - `src/trace/tracy/` is the vendored client (see its [README](../src/trace/README.md) for the version and how to update it).
 - Tracing never reads or writes simulation state, so seeded runs and checkpoints are identical with or without it.
