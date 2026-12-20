@@ -97,6 +97,71 @@ pub const Bite = struct {
     }
 };
 
+/// Every animal's attack (Matt, 2026-12-20: "Every animal should have an
+/// attack, including herbivores"). One strike mechanic serves the played
+/// animal and the AI's defense alike: `Manual.action == .strike` runs for
+/// `Weapon.period` seconds, lands at `animal_control.impact` of it, and the
+/// drawn pose follows the move. Carnivores bite with their `attack`. The
+/// others hit back with `defense`, or `strength` where the catalog gives
+/// them none, so their weapon never makes them hunters.
+pub const Weapon = enum(u8) {
+    bite, // jaws, the carnivores
+    kick, // a leg strikes forward: Brachiosaurus, Edmontosaurus, Thescelosaurus
+    gore, // head down, horns driven up: Triceratops
+    tail, // a sideways tail swing that hits beside and behind: Stegosaurus, Ankylosaurus
+    rear, // up on the hind legs, front hooves strike down: goats
+    tusk, // a tusk thrust upward: pigs
+
+    pub fn of(kind: SpeciesId) Weapon {
+        return switch (kind) {
+            .brachiosaurus, .edmontosaurus, .thescelosaurus => .kick,
+            .triceratops => .gore,
+            .stegosaurus, .ankylosaurus => .tail,
+            .other => .kick,
+            else => .bite,
+        };
+    }
+
+    /// Seconds per strike. Bites keep each model's own jaw cycle.
+    pub fn period(kind: SpeciesId) f64 {
+        return switch (of(kind)) {
+            .bite => Bite.period(kind),
+            .kick => switch (kind) {
+                .brachiosaurus => 1.5,
+                .edmontosaurus => 1.0,
+                else => 0.7,
+            },
+            .gore => 1.1,
+            .tail => if (kind == .ankylosaurus) 1.2 else 1.3,
+            .rear, .tusk => unreachable,
+        };
+    }
+
+    /// Damage a second of contact, the same unit as the catalog's attack
+    /// and defense. Only species with neither take a figure from here.
+    pub fn strength(kind: SpeciesId, attack: f64, defense: f64) f64 {
+        if (of(kind) == .bite) return attack;
+        if (defense > 0) return defense;
+        return switch (kind) {
+            .edmontosaurus => 12,
+            .thescelosaurus => 5,
+            else => 5,
+        };
+    }
+
+    /// Hits beside and behind instead of ahead.
+    pub fn behind(self: Weapon) bool {
+        return self == .tail;
+    }
+};
+
+/// Livestock strikes. A pig's tusk keeps Bite.pig. A goat rears and kicks
+/// with its front hooves.
+pub const StockWeapon = struct {
+    pub const goat_period = 0.9;
+    pub const goat_damage = 4.0; // per second of the strike, like the pig's 6
+};
+
 pub const Manual = struct {
     action: enum(u8) { none, eat, drink, strike } = .none,
     remaining: f64 = 0,
