@@ -14,12 +14,12 @@
   ],
   "next": "Matt judges the look, then dellpc frame time",
   "checkpoint": {
-    "revision": "8c6f6c517abf16fd646ca6ac24cf69aebbadfa39",
+    "revision": "9acb13c408c12a319eb3328300b3a7a7951b1e78",
     "checks": "run_all.sh -q passed before the last rebase, 1,357 of 1,357 unit tests. After it both builds and the 20 generation tests pass. Godot pictures on High in software rendering"
   },
   "review": {
     "by": "independent subagent, read-only",
     "summary": "Reviewed the first stage. Found beaches moving the waterline (lakes breached on 2 of 250 seeds at 192) and imported 0.3 parks keeping an unrelated climate. Both fixed: the test 'beaches move no waterline' covers the failing seeds and an imported showcase holds no CLM1. The fixes were tested, not reviewed again.",
-    "revision": "8c6f6c517abf16fd646ca6ac24cf69aebbadfa39"
+    "revision": "9acb13c408c12a319eb3328300b3a7a7951b1e78"
   }
 }
