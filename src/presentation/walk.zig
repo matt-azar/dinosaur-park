@@ -222,7 +222,7 @@ pub fn interior(mesh: *geo.Mesh, models: ?*Library, w: *Simulation, f: rooms.Fra
     if (std.mem.eql(u8, f.layout.key, "hq")) try @import("../ui/office/workstation.zig").hardware(mesh, w, furnished);
     if (furnished) {
         const contents = try @import("room_displays.zig").Contents.read(w, f.layout.key, w.owner.lot);
-        try contents.draw(mesh, f.layout.key, origin);
+        try contents.drawWith(mesh, models.?, f.layout.key, origin);
         return;
     }
     // Diagnostic rendering without the full art pack. Walls, props and
@@ -674,6 +674,8 @@ fn clues(mesh: *geo.Mesh, models: ?*Library, w: *const Simulation) !void {
     if (tale.tooth(w)) |pos| {
         var at = point(.{ pos[0], m.groundY(pos[0], pos[1]) - 0.15, pos[1] });
         const yaw = @as(f32, @floatFromInt(@mod(w.story.fang *% 7919, 628))) / 100;
+        // The Blender tooth follows the same five lengths (tools/blender/props).
+        if (models) |lib| if (try lib.furnishing("camp/tooth", @import("rendering/bounds.zig").world(at, yaw, @splat(1)))) return;
         var radius: f32 = 0.2;
         for (0..5) |k| {
             const i: f32 = @floatFromInt(k);

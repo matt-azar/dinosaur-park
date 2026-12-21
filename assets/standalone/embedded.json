@@ -60,10 +60,17 @@
     "dead_snag",
     "dino_egg",
     "dino_nest",
+    "fence_pier",
+    "fence_pier_collar",
     "forage_fruit_a",
     "forage_fruit_b",
+    "fossil_tray_a",
+    "fossil_tray_b",
     "gauge_needle",
+    "hatchling",
     "heli_cockpit",
+    "incubator_egg",
+    "journal",
     "lift_beacon",
     "lift_cage",
     "lift_hatch",
@@ -78,6 +85,8 @@
     "mission_cairn",
     "rifle",
     "rifle_iron",
-    "tire"
+    "tire",
+    "tooth",
+    "tooth_stand"
   ]
 }

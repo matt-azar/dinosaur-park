@@ -5,6 +5,7 @@ const std = @import("std");
 const geo = @import("rendering/mesh.zig");
 const data = @import("../core/assets/model_data.zig");
 const Sim = @import("../game/simulation/simulation.zig").Simulation;
+const bounds = @import("rendering/bounds.zig");
 const Vec = geo.Vec;
 const eq = std.mem.eql;
 
@@ -112,8 +113,17 @@ pub const Contents = struct {
     }
 
     pub fn draw(c: Contents, mesh: *geo.Mesh, key: []const u8, origin: Vec) !void {
+        return c.drawWith(mesh, null, key, origin);
+    }
+
+    /// Draws the contents with the Blender models in `lib` (a model Library,
+    /// or null for the code shapes). Each piece keeps its code shape as the
+    /// fallback when its model is missing. `anytype` keeps the Library out
+    /// of the unit tests that call `draw`.
+    pub fn drawWith(c: Contents, mesh: *geo.Mesh, lib: anytype, key: []const u8, origin: Vec) !void {
         for (0..c.trays) |i| {
             const p = geo.add(origin, .{ -3.47, 0.14 + f(i / 2) * 0.47, -1.5 + f(i % 2) * 1.3 });
+            if (try placed(lib, if (i % 3 == 1) "camp/fossil_tray_b" else "camp/fossil_tray_a", bounds.world(p, 0, @splat(1)))) continue;
             try mesh.box(geo.add(p, .{ 0, 0.04, 0 }), .{ 0.36, 0.06, 0.8 }, 0, 0x8c7251);
             const a = geo.add(p, .{ 0, 0.1, -0.25 });
             const b = geo.add(p, .{ 0.05, 0.1, 0.2 });
@@ -126,25 +136,34 @@ pub const Contents = struct {
                 // The three empty incubators already have dark indicators.
                 if (i == 0 or i < c.eggs) try mesh.box(geo.add(p, .{ -0.3, 0.62, 0.414 }), .{ 0.30, 0.14, 0.01 }, 0, if (i < c.eggs) 0x3fcc72 else 0x3f4c47);
                 if (i >= c.eggs) continue;
-                try mesh.ellipsoid(geo.add(p, .{ 0, 1.17, 0 }), .{ 0.34, 0.46, 0.34 }, 0, 14, 9, 0xe5ddbc);
+                if (!try placed(lib, "camp/incubator_egg", bounds.world(p, 0, @splat(1))))
+                    try mesh.ellipsoid(geo.add(p, .{ 0, 1.17, 0 }), .{ 0.34, 0.46, 0.34 }, 0, 14, 9, 0xe5ddbc);
                 try mesh.box(geo.add(p, .{ 0, 1.48, 0 }), .{ 0.30, 0.02, 0.20 }, 0, 0xffe6a0);
             }
             for (0..c.young) |i| {
                 const p = geo.add(origin, .{ -2.95 + 0.5 * f(i), 0.08, 1.2 + 0.4 * f(i % 2) });
-                try hatchling(mesh, p, 0.32 * (f(i) - 1));
+                const yaw = 0.32 * (f(i) - 1);
+                if (!try placed(lib, "camp/hatchling", bounds.world(p, yaw, @splat(1)))) try hatchling(mesh, p, yaw);
             }
         }
         if (eq(u8, key, "hq")) {
             const book = geo.add(origin, .{ 4.55, 0.791, -0.52 });
             const thick = 0.025 + f(c.pages) * 0.002;
-            try mesh.box(geo.add(book, .{ 0, thick * 0.5, 0 }), .{ 0.24, thick, 0.32 }, 0, 0x512d19);
-            try mesh.box(geo.add(book, .{ 0, thick + 0.004, 0 }), .{ 0.2, 0.008, 0.29 }, 0, 0xedeadb);
-            try mesh.box(geo.add(book, .{ 0.02, thick + 0.009, 0 }), .{ 0.006, 0.004, 0.26 }, 0, 0x991e19);
+            // The model is 3.4 cm to the top page: the block grows with the pages.
+            if (!try placed(lib, "camp/journal", bounds.world(book, 0, .{ 1, (thick + 0.008) / 0.034, 1 }))) {
+                try mesh.box(geo.add(book, .{ 0, thick * 0.5, 0 }), .{ 0.24, thick, 0.32 }, 0, 0x512d19);
+                try mesh.box(geo.add(book, .{ 0, thick + 0.004, 0 }), .{ 0.2, 0.008, 0.29 }, 0, 0xedeadb);
+                try mesh.box(geo.add(book, .{ 0.02, thick + 0.009, 0 }), .{ 0.006, 0.004, 0.26 }, 0, 0x991e19);
+            }
             if (c.tooth) {
                 const stand = geo.add(origin, .{ 4.15, 0.791, -0.75 });
-                try mesh.box(geo.add(stand, .{ 0, 0.02, 0 }), .{ 0.12, 0.04, 0.34 }, 0, 0x563724);
-                try mesh.box(geo.add(stand, .{ 0, 0.06, 0 }), @splat(0.05), 0, 0x9e804c);
-                try mesh.tube(geo.add(stand, .{ 0, 0.085, 0 }), geo.add(stand, .{ 0, 0.385, 0.055 }), 0.04, 0.004, 10, 0xe5e0cc);
+                if (try placed(lib, "camp/tooth_stand", bounds.world(stand, 0, @splat(1)))) {
+                    _ = try placed(lib, "camp/tooth", standing(geo.add(stand, .{ 0, 0.085, 0 })));
+                } else {
+                    try mesh.box(geo.add(stand, .{ 0, 0.02, 0 }), .{ 0.12, 0.04, 0.34 }, 0, 0x563724);
+                    try mesh.box(geo.add(stand, .{ 0, 0.06, 0 }), @splat(0.05), 0, 0x9e804c);
+                    try mesh.tube(geo.add(stand, .{ 0, 0.085, 0 }), geo.add(stand, .{ 0, 0.385, 0.055 }), 0.04, 0.004, 10, 0xe5e0cc);
+                }
             }
         }
         for (0..c.stops) |i| {
@@ -153,6 +172,20 @@ pub const Contents = struct {
         }
     }
 };
+
+fn placed(lib: anytype, key: []const u8, m: data.Mat4) !bool {
+    if (@TypeOf(lib) == @TypeOf(null)) return false;
+    return lib.furnishing(key, m);
+}
+
+/// The tooth model is the story clue's (1.5 m along its curve, leaning
+/// toward +z from the root). On the office stand it is a fifth of that,
+/// tipped back so its point is over the plinth as the code tooth was.
+fn standing(at: Vec) data.Mat4 {
+    const s = 0.2;
+    const a = -0.49;
+    return .{ s, 0, 0, 0, 0, s * @cos(a), s * @sin(a), 0, 0, -s * @sin(a), s * @cos(a), 0, at[0], at[1], at[2], 1 };
+}
 
 fn f(v: usize) f32 {
     return @floatFromInt(v);

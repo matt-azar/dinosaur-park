@@ -1119,3 +1119,340 @@ PROPS.update({
     "cab_dash": {"build": cab_dash, "game": cab_dash_game, "tris": 1400, "size": 512, "sharp": 45, "ray": 0.008, "ao": 0.45, "ground": False, "view": (0.6, 25)},
     "heli_cockpit": {"build": heli_cockpit, "game": heli_cockpit_game, "tris": 2600, "size": 512, "sharp": 45, "ray": 0.01, "ao": 0.45, "ground": False, "view": (0.5, 20)},
 })
+
+
+# ---------------------------------------------------------------- batch 4: room contents
+
+def _fossil(nodes, links, co):
+    """Fossil bone: tan mineral with darker mottling and fine cracks."""
+    n = noise(nodes, links, co, 22.0, 6.0, 0.62)
+    col = ramp(nodes, links, n, [(0.3, 0x8a6f4c), (0.5, 0xb0946a), (0.7, 0xcdb68c)])
+    crack = math_node(nodes, links, "LESS_THAN", noise(nodes, links, co, 70.0, 3.0, 0.5, 1.5), 0.32)
+    col = mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x4a3825)]), math_node(nodes, links, "MULTIPLY", crack, 0.7))
+    stain = noise(nodes, links, co, 9.0, 3.0)
+    return mix(nodes, links, col, ramp(nodes, links, stain, [(0.3, 0x6a4e32), (0.7, 0x7c5c3a)]), math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", stain, 0.62), 0.5))
+
+
+def _matrix(nodes, links, co):
+    """The rock and sand the bone is still set in."""
+    n = noise(nodes, links, co, 40.0, 6.0, 0.65)
+    col = ramp(nodes, links, n, [(0.3, 0x9a8a6c), (0.55, 0xb8a684), (0.8, 0xcfc09c)])
+    grit = math_node(nodes, links, "GREATER_THAN", noise(nodes, links, co, 260.0, 1.0), 0.66)
+    return mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x6f6450)]), math_node(nodes, links, "MULTIPLY", grit, 0.6))
+
+
+def _tray_wood(nodes, links, co):
+    grain = _scaled(nodes, links, co, (8.0, 60.0, 8.0))
+    n = noise(nodes, links, grain, 1.0, 5.0, 0.6)
+    return ramp(nodes, links, n, [(0.3, 0x6e5234), (0.55, 0x8c6a45), (0.75, 0xa07c52)])
+
+
+def _label(nodes, links, co):
+    lines = math_node(nodes, links, "SINE", math_node(nodes, links, "MULTIPLY", axis(nodes, links, co, 0), 900.0))
+    ink = math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", lines, 0.7),
+                    math_node(nodes, links, "GREATER_THAN", noise(nodes, links, co, 300.0, 2.0), 0.45))
+    return mix(nodes, links, ramp(nodes, links, noise(nodes, links, co, 30.0), [(0.3, 0xe6dcc0), (0.7, 0xf2ead2)]), ramp(nodes, links, lines, [(0.0, 0x34383f)]), ink)
+
+
+def _tray(parts, wood, sand):
+    """The shallow tray of the lab shelves (room_displays.zig): 0.36 by 0.8
+    on the shelf at the origin, rims to 7 cm, a bed of matrix inside."""
+    parts.append(kit.rounded_box("base", wood, (0, 0.016, 0), (0.36, 0.012, 0.8), radius=0.003, segments=1))
+    for k in (-1, 1):
+        parts.append(kit.rounded_box(f"rimx{k}", wood, (0, 0.042, k * 0.392), (0.36, 0.056, 0.016), radius=0.003, segments=1))
+        parts.append(kit.rounded_box(f"rimz{k}", wood, (k * 0.172, 0.042, 0), (0.016, 0.056, 0.77), radius=0.003, segments=1))
+    bed = kit.rounded_box("bed", sand, (0, 0.04, 0), (0.33, 0.035, 0.77), radius=0.01, segments=2)
+    kit.displace(bed, 0.005, 0.04)
+    parts.append(bed)
+    parts.append(kit.rounded_box("tag", kit.material("tag", _label, 0.8), (0.12, 0.058, 0.4), (0.07, 0.03, 0.004), radius=0.001, segments=1))
+
+
+def fossil_tray_a():
+    """A femur half freed from its matrix, as the code bone lay: along z,
+    the knuckle at the back."""
+    parts = []
+    wood = kit.material("wood", _tray_wood, 0.8)
+    sand = kit.material("matrix", _matrix, 0.95)
+    _tray(parts, wood, sand)
+    bone = kit.material("bone", _fossil, 0.7)
+    shaft = kit.tube("shaft", bone, (0, 0.085, -0.22), (0.04, 0.085, 0.18), 0.045, 0.036, sides=10, rings=6,
+                     bend=lambda t: (0.012 * math.sin(t * math.pi), 0.006 * math.sin(t * 6), 0))
+    kit.displace(shaft, 0.004, 0.02, levels=1)
+    parts.append(shaft)
+    for i, (c, s) in enumerate((((-0.025, 0.09, -0.25), (0.09, 0.09, 0.1)), ((0.03, 0.088, -0.27), (0.075, 0.08, 0.085)),
+                                 ((0.047, 0.084, 0.21), (0.11, 0.075, 0.075)), ((0.06, 0.1, 0.19), (0.05, 0.05, 0.05)))):
+        k = kit.blob(f"knuckle{i}", bone, c, s, rough=0.08, subdiv=2, seed=i)
+        kit.displace(k, 0.004, 0.02, levels=1)
+        parts.append(k)
+    # Loose fragments and a brush.
+    for i in range(4):
+        parts.append(kit.blob(f"chip{i}", bone, (-0.11 + 0.03 * i, 0.062, 0.25 - 0.09 * i), (0.03, 0.018, 0.025), rough=0.2, subdiv=1, seed=10 + i, facets=3))
+    parts.append(kit.tube("brush", wood, (-0.12, 0.066, -0.32), (-0.08, 0.066, -0.12), 0.007, 0.007, sides=6))
+    parts.append(kit.rounded_box("bristle", kit.material("bristle", _flat_noise(0x2a2420, 0x3c342c, 60.0), 0.9), (-0.125, 0.066, -0.345), (0.02, 0.012, 0.04), radius=0.004, segments=1))
+    return parts
+
+
+def fossil_tray_b():
+    """Three vertebrae in a row and a rib, for the trays between femurs."""
+    parts = []
+    wood = kit.material("wood", _tray_wood, 0.8)
+    sand = kit.material("matrix", _matrix, 0.95)
+    _tray(parts, wood, sand)
+    bone = kit.material("bone", _fossil, 0.7)
+    for i in range(3):
+        z = -0.2 + 0.15 * i
+        body = kit.tube(f"centrum{i}", bone, (0, 0.08, z - 0.05), (0, 0.08, z + 0.05), 0.045, 0.043, sides=10, rings=2,
+                        bend=lambda t: (0, 0.008 * math.sin(t * math.pi), 0))
+        kit.displace(body, 0.003, 0.02, levels=1)
+        parts.append(body)
+        parts.append(kit.tube(f"spine{i}", bone, (0, 0.12, z), (0.005, 0.2, z - 0.035), 0.022, 0.008, sides=6))
+        for s in (-1, 1):
+            parts.append(kit.tube(f"wing{i}{s}", bone, (0, 0.11, z), (s * 0.09, 0.118, z - 0.01), 0.014, 0.008, sides=5))
+    rib = kit.tube("rib", bone, (0.1, 0.064, -0.3), (0.06, 0.064, 0.34), 0.016, 0.008, sides=7, rings=8,
+                   bend=lambda t: (0.06 * math.sin(t * math.pi), 0.004, 0))
+    parts.append(rib)
+    return parts
+
+
+def _shell(nodes, links, co):
+    """Cream eggshell with small brown speckles, denser toward the top."""
+    base = ramp(nodes, links, noise(nodes, links, co, 14.0, 3.0), [(0.3, 0xddd3ae), (0.7, 0xece4c4)])
+    spots = noise(nodes, links, co, 38.0, 1.0)
+    up = math_node(nodes, links, "MULTIPLY_ADD", axis(nodes, links, co, 2), 1.6, -1.2, clamp=True)
+    cut = math_node(nodes, links, "SUBTRACT", 0.7, math_node(nodes, links, "MULTIPLY", up, 0.08))
+    speck = math_node(nodes, links, "GREATER_THAN", spots, cut)
+    return mix(nodes, links, base, ramp(nodes, links, spots, [(0.5, 0x7a5a3a), (0.8, 0x5a4028)]), math_node(nodes, links, "MULTIPLY", speck, 0.85))
+
+
+def incubator_egg():
+    """One egg in an incubator cradle (room_displays.zig: centered 1.17 m up,
+    34 cm wide, 46 cm tall). The heat lamp above stays code."""
+    egg = kit.blob("egg", kit.material("shell", _shell, 0.45), (0, 1.17, 0), (0.34, 0.46, 0.34), rough=0.0, subdiv=4,
+                   squash=lambda g: 1.0 - 0.09 * g.y - 0.03 * g.y * g.y)
+    kit.settle(egg)
+    kit.displace(egg, 0.0015, 0.02, levels=1)
+    return [egg]
+
+
+def _hide(olive, cream):
+    """Olive hide with dark blotches on the back and a cream underside."""
+    def paint(nodes, links, co):
+        n = noise(nodes, links, co, 30.0, 5.0)
+        col = ramp(nodes, links, n, [(0.3, olive[0]), (0.7, olive[1])])
+        blotch = math_node(nodes, links, "GREATER_THAN", noise(nodes, links, co, 16.0, 3.0), 0.6)
+        col = mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x3f3f26)]), math_node(nodes, links, "MULTIPLY", blotch, 0.55))
+        belly = math_node(nodes, links, "MULTIPLY_ADD", axis(nodes, links, co, 2), -22.0, 3.1, clamp=True)
+        scales = noise(nodes, links, co, 400.0, 2.0)
+        col = mix(nodes, links, col, ramp(nodes, links, scales, [(0.3, cream[0]), (0.7, cream[1])]), belly)
+        return mix(nodes, links, col, ramp(nodes, links, scales, [(0.0, 0x2e2d1c)]), math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", scales, 0.66), 0.25))
+    return paint
+
+
+def hatchling():
+    """A young sauropod for the nursery pen, about 66 cm nose to tail,
+    facing +z (room_displays.zig hatchling)."""
+    skin = kit.material("skin", _hide((0x5f5e38, 0x767446), (0xa89d78, 0xbcb18c)), 0.65)
+    eye = kit.material("eye", _flat_noise(0x17120e, 0x2b231d, 80.0), 0.15)
+    parts = []
+    body = kit.blob("body", skin, (0, 0.16, -0.01), (0.25, 0.22, 0.34), rough=0.03, subdiv=3, seed=1,
+                    squash=lambda g: 1.0 + 0.08 * g.y - 0.05 * max(0.0, -g.y))
+    parts.append(body)
+    neck = kit.tube("neck", skin, (0, 0.2, 0.1), (0, 0.38, 0.2), 0.068, 0.04, sides=10, rings=5,
+                    bend=lambda t: (0, 0, -0.02 * math.sin(t * math.pi)))
+    parts.append(neck)
+    head = kit.blob("head", skin, (0, 0.395, 0.235), (0.1, 0.09, 0.15), rough=0.02, subdiv=3, seed=2,
+                    squash=lambda g: 1.0 - 0.18 * max(0.0, g.z) * max(0.0, -g.y))
+    parts.append(head)
+    tail = kit.tube("tail", skin, (0, 0.17, -0.14), (0, 0.06, -0.42), 0.075, 0.008, sides=10, rings=8,
+                    bend=lambda t: (0.04 * math.sin(t * 2.6), 0.03 * math.sin(t * math.pi), 0))
+    parts.append(tail)
+    for side in (-1, 1):
+        for z, r in ((0.09, 0.042), (-0.09, 0.048)):
+            hip = (side * 0.085, 0.15, z)
+            foot = (side * 0.095, 0.02, z + 0.01)
+            parts.append(kit.tube(f"leg{side}{z}", skin, hip, foot, r, r * 0.9, sides=8, rings=3,
+                                  bend=lambda t: (0, 0, 0.012 * math.sin(t * math.pi))))
+            parts.append(kit.blob(f"foot{side}{z}", skin, (side * 0.095, 0.014, z + 0.025), (r * 2.1, 0.03, r * 2.4), rough=0.02, subdiv=2, seed=3))
+        parts.append(kit.blob(f"eye{side}", eye, (side * 0.042, 0.41, 0.25), (0.024, 0.024, 0.024), rough=0.0, subdiv=2))
+        parts.append(kit.blob(f"nostril{side}", eye, (side * 0.015, 0.405, 0.305), (0.008, 0.005, 0.008), rough=0.0, subdiv=1))
+    for p in parts:
+        kit.settle(p)
+    for p in (body, neck, head, tail):
+        kit.displace(p, 0.0025, 0.012, levels=1)
+    return parts
+
+
+def _leather_cover(nodes, links, co):
+    n = noise(nodes, links, co, 60.0, 6.0)
+    col = ramp(nodes, links, n, [(0.3, 0x3e2213), (0.6, 0x55301b), (0.8, 0x6a3e24)])
+    scuff = math_node(nodes, links, "GREATER_THAN", noise(nodes, links, co, 25.0, 4.0), 0.66)
+    return mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x7a5a40)]), math_node(nodes, links, "MULTIPLY", scuff, 0.4))
+
+
+def _written(nodes, links, co):
+    """Cream pages ruled with lines of faded handwriting."""
+    paper = ramp(nodes, links, noise(nodes, links, co, 20.0, 3.0), [(0.3, 0xe4dcc4), (0.7, 0xf1ead6)])
+    rows = math_node(nodes, links, "SINE", math_node(nodes, links, "MULTIPLY", axis(nodes, links, co, 1), 260.0))
+    row = math_node(nodes, links, "GREATER_THAN", rows, 0.8)
+    words = math_node(nodes, links, "GREATER_THAN", noise(nodes, links, _scaled(nodes, links, co, (160.0, 40.0, 40.0)), 1.0, 3.0), 0.5)
+    ink = math_node(nodes, links, "MULTIPLY", row, words)
+    return mix(nodes, links, paper, ramp(nodes, links, rows, [(0.0, 0x4a4e62)]), math_node(nodes, links, "MULTIPLY", ink, 0.5))
+
+
+def journal():
+    """The owner's journal lying open on the desk, spine along z (room
+    displays: 24 by 32 cm). Modeled 4 cm thick; the game scales its height
+    with the pages written."""
+    cover = kit.material("cover", _leather_cover, 0.6)
+    page = kit.material("page", _written, 0.9)
+    edge = kit.material("edge", _flat_noise(0xcfc4a6, 0xddd3b8, 300.0), 0.9)
+    parts = [kit.rounded_box("board", cover, (0, 0.003, 0), (0.25, 0.006, 0.325), radius=0.002, segments=1)]
+    for side in (-1, 1):
+        x = side * 0.059
+        # A page block that curls up toward the spine.
+        block = kit.rounded_box(f"block{side}", edge, (x, 0.017, 0), (0.112, 0.022, 0.3), radius=0.004, segments=1)
+        parts.append(block)
+        top = kit.rounded_box(f"page{side}", page, (x, 0.03, 0), (0.11, 0.004, 0.298), radius=0.001, segments=1, sag=0.0)
+        for v in top.data.vertices:
+            gx = v.co.x + x
+            v.co.z += 0.007 * max(0.0, 1 - abs(gx) / 0.03) - 0.003 * (abs(gx) / 0.12)
+        parts.append(top)
+    parts.append(kit.rounded_box("spine", cover, (0, 0.012, 0), (0.016, 0.02, 0.325), radius=0.004, segments=1))
+    ribbon = kit.material("ribbon", _flat_noise(0x7d1714, 0x9e231c, 60.0), 0.6)
+    parts.append(kit.rounded_box("ribbon", ribbon, (0.02, 0.035, 0.02), (0.006, 0.002, 0.3), radius=0.0, segments=1))
+    parts.append(kit.rounded_box("tail", ribbon, (0.024, 0.008, 0.178), (0.006, 0.014, 0.04), radius=0.0, segments=1))
+    for p in parts:
+        kit.settle(p)
+    return parts
+
+
+TOOTH_LEANS = (0.35, 0.51, 0.67, 0.83, 0.99)
+
+
+def _enamel(nodes, links, co):
+    """Old enamel: ivory with fine streaks along the tooth, a stained root."""
+    n = noise(nodes, links, _scaled(nodes, links, co, (12.0, 12.0, 40.0)), 1.0, 5.0)
+    col = ramp(nodes, links, n, [(0.3, 0xcfc4a2), (0.55, 0xe3d9bb), (0.8, 0xf0e8cf)])
+    root = math_node(nodes, links, "MULTIPLY_ADD", axis(nodes, links, co, 2), -5.0, 1.15, clamp=True)
+    dirt = ramp(nodes, links, noise(nodes, links, co, 18.0, 4.0), [(0.3, 0x5c4630), (0.7, 0x7d6244)])
+    col = mix(nodes, links, col, dirt, root)
+    chip = math_node(nodes, links, "GREATER_THAN", noise(nodes, links, co, 50.0, 3.0), 0.7)
+    return mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x9a8a68)]), math_node(nodes, links, "MULTIPLY", chip, 0.4))
+
+
+def tooth():
+    """The giant's curved tooth at the story clue's size (walk.zig clues:
+    five 30 cm lengths from a 20 cm root, leaning further toward +z each
+    length). Cross-section is a blade: narrower across x, with keeled front
+    and back edges."""
+    pts = [(0.0, 0.0, 0.0)]
+    for lean in TOOTH_LEANS:
+        x, y, z = pts[-1]
+        pts.append((0.0, y + 0.3 * math.cos(lean), z + 0.3 * math.sin(lean)))
+    # Smooth the joints: sample a Catmull-Rom path, 4 steps a length.
+    def at(t):
+        i = min(int(t), len(pts) - 2)
+        u = t - i
+        p0, p1, p2 = pts[max(i - 1, 0)], pts[i], pts[i + 1]
+        p3 = pts[min(i + 2, len(pts) - 1)]
+        return tuple(0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * u + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * u * u
+                            + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * u * u * u) for k in range(3))
+    steps = 20
+    bm = kit.bmesh.new()
+    rings = []
+    sides = 12
+    for s in range(steps + 1):
+        t = 5.0 * s / steps
+        c = kit.G(*at(t))
+        d = kit.G(*at(min(t + 0.05, 5.0))) - kit.G(*at(max(t - 0.05, 0.0)))
+        d.normalize()
+        side = kit.Vector((1, 0, 0))
+        nrm = d.cross(side).normalized()
+        r = 0.2 * (0.78 ** t) * (1 - (t / 5.0) ** 3 * 0.85)
+        if s == steps:
+            rings.append([bm.verts.new(c + d * 0.01)])
+            continue
+        ring = []
+        for k in range(sides):
+            a = 2 * math.pi * k / sides
+            ca, sa = math.cos(a), math.sin(a)
+            # A blade: 0.72 as wide across x, pinched to a keel front and back.
+            keel = 1.0 + 0.08 * (abs(ca) ** 6)
+            ring.append(bm.verts.new(c + side * (sa * r * 0.72) + nrm * (ca * r * keel)))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for k in range(sides):
+            if len(b) == 1:
+                bm.faces.new((a[k], a[(k + 1) % sides], b[0]))
+            else:
+                bm.faces.new((a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]))
+    bm.faces.new(list(reversed(rings[0])))
+    kit.bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    ob = kit._object("tooth", bm, kit.material("enamel", _enamel, 0.4))
+    kit.displace(ob, 0.004, 0.06, levels=1)
+    return [ob]
+
+
+def tooth_stand():
+    """The small plinth the tooth stands on in the office (room displays:
+    12 by 34 cm, a brass block in the middle, a brass plate at the front)."""
+    wood = kit.material("plinth", _flat_noise(0x4a2e1d, 0x62402a, 40.0), 0.55)
+    brass = kit.material("brass", _brass, 0.3)
+    parts = [kit.rounded_box("plinth", wood, (0, 0.02, 0), (0.12, 0.04, 0.34), radius=0.006, segments=2),
+             kit.rounded_box("block", brass, (0, 0.06, 0), (0.05, 0.05, 0.05), radius=0.004, segments=1),
+             kit.rounded_box("plate", brass, (0, 0.022, 0.155), (0.08, 0.02, 0.004), radius=0.001, segments=1)]
+    return parts
+
+
+# ---------------------------------------------------------------- batch 4: fence piers
+
+def _pier_concrete(nodes, links, co):
+    """Cast concrete with rain streaks down the faces and a little moss low."""
+    n = noise(nodes, links, co, 18.0, 6.0, 0.6)
+    col = ramp(nodes, links, n, [(0.3, 0x8a877c), (0.55, 0x9f9c90), (0.8, 0xb1ada0)])
+    streak = noise(nodes, links, _scaled(nodes, links, co, (40.0, 40.0, 2.0)), 1.0, 3.0)
+    col = mix(nodes, links, col, ramp(nodes, links, streak, [(0.0, 0x6c6a60)]), math_node(nodes, links, "MULTIPLY", math_node(nodes, links, "GREATER_THAN", streak, 0.6), 0.45))
+    pits = math_node(nodes, links, "GREATER_THAN", noise(nodes, links, co, 160.0, 1.0), 0.7)
+    col = mix(nodes, links, col, ramp(nodes, links, n, [(0.0, 0x5f5c53)]), math_node(nodes, links, "MULTIPLY", pits, 0.5))
+    low = math_node(nodes, links, "MULTIPLY_ADD", axis(nodes, links, co, 2), -4.0, 1.4, clamp=True)
+    moss = ramp(nodes, links, noise(nodes, links, co, 30.0, 4.0), [(0.35, 0x45502e), (0.65, 0x5d6a3a)])
+    return mix(nodes, links, col, moss, math_node(nodes, links, "MULTIPLY", low, math_node(nodes, links, "GREATER_THAN", noise(nodes, links, co, 9.0, 3.0), 0.45)))
+
+
+def fence_pier():
+    """A concrete pier under a fence post on a slope (places.zig), modeled
+    38 cm square and 1 m tall from its foot: the game stretches the height
+    from 20 cm under the ground to 15 cm over the panel's foot."""
+    body = kit.rounded_box("pier", kit.material("concrete", _pier_concrete, 0.95), (0, 0.5, 0), (0.38, 1.0, 0.38), radius=0.018, segments=2)
+    kit.settle(body)
+    kit.displace(body, 0.002, 0.03, levels=1)
+    return [body]
+
+
+def fence_pier_collar():
+    """The olive steel sleeve where the post meets the pier, origin at the
+    pier's top (from 44 to 10 cm under it), 41 cm square, with bolt heads."""
+    steel = kit.material("sleeve", _painted_steel((0x3e4833, 0x4d583f), 0.68), 0.5)
+    parts = [kit.rounded_box("sleeve", steel, (0, -0.27, 0), (0.41, 0.34, 0.41), radius=0.01, segments=2)]
+    for k in range(4):
+        a = k * math.pi / 2
+        s, c = math.sin(a), math.cos(a)
+        for dx in (-0.12, 0.12):
+            for y in (-0.36, -0.18):
+                p = (c * 0.207 + s * dx, y, s * 0.207 - c * dx)
+                q = (c * 0.219 + s * dx, y, s * 0.219 - c * dx)
+                parts.append(kit.tube(f"bolt{k}{dx}{y}", steel, p, q, 0.014, 0.012, sides=6))
+    return parts
+
+
+PROPS.update({
+    "fossil_tray_a": {"build": fossil_tray_a, "tris": 520, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.45, "view": (0.9, 40)},
+    "fossil_tray_b": {"build": fossil_tray_b, "tris": 520, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.45, "view": (0.9, 40)},
+    "incubator_egg": {"build": incubator_egg, "tris": 240, "size": 512, "sharp": 80, "ray": 0.004, "ao": 0.2, "ground": False, "roughness": 0.45, "view": (0.6, 15)},
+    "hatchling": {"build": hatchling, "tris": 900, "size": 256, "sharp": 70, "ray": 0.006, "ao": 0.4, "roughness": 0.65, "view": (0.9, 25)},
+    "journal": {"build": journal, "tris": 220, "size": 256, "sharp": 50, "ray": 0.003, "ao": 0.35, "view": (0.9, 50)},
+    "tooth": {"build": tooth, "tris": 300, "size": 256, "sharp": 70, "ray": 0.01, "ao": 0.3, "ground": False, "roughness": 0.4, "view": (0.9, 10)},
+    "tooth_stand": {"build": tooth_stand, "tris": 120, "size": 128, "sharp": 50, "ray": 0.003, "ao": 0.4, "view": (0.9, 30)},
+    "fence_pier": {"build": fence_pier, "tris": 120, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.2, "ground": False, "view": (0.6, 15)},
+    "fence_pier_collar": {"build": fence_pier_collar, "tris": 360, "size": 256, "sharp": 50, "ray": 0.006, "ao": 0.4, "ground": False, "roughness": 0.5, "view": (0.9, 20)},
+})

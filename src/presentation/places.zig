@@ -279,6 +279,21 @@ fn bollards(m: *const Map, x: i64, z: i64, context: anytype) !void {
     }
 }
 
+/// The Blender pier (tools/blender/props: 38 cm square, 1 m from its foot)
+/// stretched from 20 cm under the bed to the top, and its steel collar
+/// (41 cm square, origin at the top). False when the context has no
+/// models: the code boxes stand in.
+fn pier(context: anytype, p: Vec, bed: f32, top: f32, width: f32) !bool {
+    if (!@hasDecl(@TypeOf(context.*), "placeFixed")) return false;
+    const k = width / 0.38;
+    const foot = bed - 0.2;
+    const shaft: Mat4 = .{ k, 0, 0, 0, 0, top - foot, 0, 0, 0, 0, k, 0, p[0], foot, p[2], 1 };
+    if (!try context.placeFixed("camp/fence_pier", shaft)) return false;
+    const c = (width + 0.03) / 0.41;
+    _ = try context.placeFixed("camp/fence_pier_collar", .{ c, 0, 0, 0, 0, 1, 0, 0, 0, 0, c, 0, p[0], top, p[2], 1 });
+    return true;
+}
+
 /// Visit each corner once, including the far boundary. Adjacent panels share
 /// one upright. A gate run has no posts between the sliding sections.
 pub fn fences(m: *const Map, context: anytype, mesh: *geo.Mesh) !void {
@@ -316,8 +331,10 @@ pub fn fences(m: *const Map, context: anytype, mesh: *geo.Mesh) !void {
                 // One concrete pier per shared corner, even at a gate end.
                 const width: f32 = if (post == cells.FENCE_HIGH) 0.5 else 0.38;
                 const top = p[1] + 0.15;
-                try mesh.box(.{ p[0], (bed + top) * 0.5 - 0.10, p[2] }, .{ width, top - bed + 0.20, width }, 0, 0x99968a);
-                try mesh.box(.{ p[0], p[1] - 0.12, p[2] }, .{ width + 0.03, 0.34, width + 0.03 }, 0, 0x454f38);
+                if (!try pier(context, p, bed, top, width)) {
+                    try mesh.box(.{ p[0], (bed + top) * 0.5 - 0.10, p[2] }, .{ width, top - bed + 0.20, width }, 0, 0x99968a);
+                    try mesh.box(.{ p[0], p[1] - 0.12, p[2] }, .{ width + 0.03, 0.34, width + 0.03 }, 0, 0x454f38);
+                }
                 p[1] = top;
             }
             const world = transform(.{ 1, 0, 0 }, up, .{ 0, 0, 1 }, p);

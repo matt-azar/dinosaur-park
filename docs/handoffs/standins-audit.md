@@ -93,6 +93,21 @@ Feeder cage paint: `GREEN` (cage, walls, hatch post) from 0x37412f/0x46513c to 0
 
 Builder changes: `kit.lathe` (solids about game X), `kit.join` and `kit.finish`, a spec key `"game"` for props that model their own game mesh (the bake still comes from the detailed `build`), `"into"` for a part merged into another model (built only when named), and `rounded_box` with `radius=0` for plain boxes.
 
+Batch 4 (fourth thread, Claude@cloud-standins4): nine more models in `assets/standalone/camp/`, same builder and fallback rule.
+
+| Model | Triangles | Texture | Replaces |
+|---|---|---|---|
+| `fossil_tray_a`, `fossil_tray_b` | 520 each | 256 px | `room_displays` lab trays (box, tube and ellipsoid): a wooden tray with a bed of matrix, a paper tag, and a femur with chips and a brush (a) or three vertebrae and a rib (b). Every third tray from the second is a `b` |
+| `incubator_egg` | 240 | 512 px | the hatchery egg ellipsoid: speckled cream shell, a little narrower at the top. The heat lamp and the indicator stay code |
+| `hatchling` | 900 | 256 px | `room_displays.hatchling` (13 ellipsoids and tubes): a young sauropod with an olive blotched back, a cream belly, eyes and nostrils |
+| `journal` | 220 | 256 px | the office journal boxes: lying open on a leather board, ruled pages with faded writing, a red ribbon. Modeled 3.4 cm to the top page and stretched in height with the pages written, as the code book grew |
+| `tooth` | 300 | 256 px | the story clue (`walk.clues`, five tubes): one curved, keeled tooth following the same five lengths at the clue's size, with a stained root. The office tooth is the same model at a fifth, tipped back 0.49 rad on its stand (`room_displays.standing`) |
+| `tooth_stand` | 120 | 128 px | the office plinth: dark wood, brass block and plate |
+| `fence_pier` | 108 | 256 px | the concrete pier box under fence posts on slopes (`places.fences`): rain streaks, pits, a little moss low down. Modeled 38 cm square and 1 m tall, stretched from 20 cm under the bed to the top |
+| `fence_pier_collar` | 360 | 256 px | the olive collar box: a painted steel sleeve with bolt heads, origin at the pier's top |
+
+`Contents.drawWith(mesh, lib, key, origin)` takes the Library as `anytype` (null draws the code shapes, so `Contents.draw` and the interiors tests are unchanged). `places.pier` places the pier and collar through `Library.placeFixed` (new: a fixed instance that returns false when the model is missing) only when the context has it, so `places_test` still counts the code piers. `data/camp.dpz` grew from 8.9 MB to 10.0 MB.
+
 ## Measured
 
 Godot frontend, llvmpipe in a cloud container, the Medium showcase with the models placed by a temporary hook (not committed): every model loads, is textured and lit, and casts shadows on High and Low. Pictures: project files `agent-shots/2026-12-20-standins/` (Blender previews `blender-*.png`, in-game `in-game-*.png`, `fruit-close.png`). Not seen on a real GPU, and not yet seen in an actual survival camp or on a forage tree in play.
@@ -100,6 +115,8 @@ Godot frontend, llvmpipe in a cloud container, the Medium showcase with the mode
 Batch 2, same setup with a temporary hook (not committed) placing props and a block of full litter: snag, frame, litter (High and Low), the campfire fix, and the Showcase feeder at 123, 1.1, 225 through a release (`"feeder": true`) with hatch, leaves, beacon, cage and folding walls. Pictures: project files `agent-shots/2026-12-20-standins-batch2/`. The snag was placed by the hook, not seen on a stripped tree in a reserve. Feeder cage paint reads close to black in shade.
 
 Batch 2 review (this thread, Godot frontend, llvmpipe, High and Low, current Showcase): snag, construction frame and litter read well (litter on pavement and on a deck, tints right, sits on the surface). The frame's tarp is a loud royal blue. The feeder cage read near black (fixed above). Batch 3 in the same setup with a temporary hook (not committed) calling `cockpit.drawModeled` and `flightModeled` at a fake chassis and placing tires: dash, wheel turned by steering, speedometer needle, the helicopter panel with needles and the attitude face, tires at High and Low. Pictures: project files `agent-shots/2026-12-20-standins-batch3/` (the in-game tire is the first paint, before the rim's dirt was reduced). Not seen while actually driving or flying, nor the sights in a raised rifle in play.
+
+Batch 4 (Godot frontend, llvmpipe, High, noon, Showcase): the nine models placed by the `DP_PROPS` hook (see Review hooks) all load, are textured and lit and cast shadows: trays, eggs, young, open journal, tooth on its stand, the clue tooth, pier and collar. In play in the reserve: the forage fruit on the trees, and the rifle raised in first person, where the batch 3 sights (rear notch, hooded front blade and bead) sit on the line of sight; the rifle itself reads near black in the shade of trees. On the Showcase the sloped-fence piers are along the lake fence at x 184, z 248 to 262 (seen only from the bridge beside it). In the shots `pier_a/b` from there it was not possible to tell the piers apart from the bridge. Pictures: project files `agent-shots/2026-12-21-standins-batch4/`.
 
 ## Choices made (unconfirmed by Matt)
 
@@ -110,6 +127,8 @@ Batch 2 review (this thread, Godot frontend, llvmpipe, High and Low, current Sho
 - Normal maps on every prop (`normalTexture`, Blender tangent space). The renderer's `normal_amount` is 0.85 for any GLB with one.
 
 - Batch 3: an off-road lug tire on a cream steel wheel for every vehicle (the code tire was a road tire with spokes). A three-spoke truck wheel and a fuel gauge, radio and heater block that the code cab did not have. Brown cloth helicopter seats. The rifle's front sight has a round hood.
+
+- Batch 4: an open journal with ruled, written pages (the code book showed a page on top), two fossil trays (femur, vertebrae and rib), a curved keeled tooth with a stained root for both the clue and the office (the code office tooth was straight), and a bolted steel sleeve for the pier's collar.
 
 ## Workarounds
 
@@ -126,12 +145,23 @@ Batch 2 (before its push): `zig build test` exit 0, `tests/run_all.sh -q` ENGINE
 
 Batch 3 (before its push): `tests/run_all.sh -q` ENGINE PASS (1,318 Zig tests, including a new check that the needle model's frame matches the code needle), `python3 data/models.py rebuild --check`, `zig build godot`. To look at the cab and cockpit without driving, put the hook described in Measured back in `view.zig` beside the litter draw.
 
+Batch 4 (before its push): `python3 data/models.py rebuild --check`, `tests/run_all.sh -q` ENGINE PASS (8 min 50 s on 4 cores), `zig build godot`, the Godot pictures above.
+
 ## Left
 
-The rest of the table by rank: interior contents, fence piers, bridges, dome tunnel lining, gulls, fish, the story tooth, the minigun, the balloon flame, the monitor. The cab's cutaway pillars and headliner (two sets of window figures) could become two small models. A look at the cab, cockpit and sights in actual play, and the snag on a stripped reserve tree. Graphics review of batch 3. To add a prop: a builder in `tools/blender/props/shapes.py` (parts in game coordinates through `kit.blob`, `kit.tube`, `kit.lathe`, `kit.rounded_box`, `kit.sheet`, paint through `kit.material`), an entry in `PROPS` with its triangle budget (and `"game"` if it models its own game mesh), then the steps above. Keep a Library argument out of functions that unit tests call (see Workarounds; `anytype` works).
+- **Bridges (next).** A plan, not started (batch 4 read it from `terrain.zig`): model 11 parts under `camp/` (`timber_post` 0.1 x 0.96 x 0.1, `timber_pile` 1 m tall stretched in y with `pile_weed` at the water line, `timber_crossbeam` and `timber_brace`, `stair_tread` and `stair_riser`, `highway_post` 0.1 x 0.84 x 0.1, `pier_cap` 1.8 x 0.4 x 0.6, `pier_column` stretched to the bed, `pier_weed`). Deck, beam, rail and curb strips, the drain tube and the abutment stay code: they are sheared at the banks and already use the ground shader's textures. Placement: add a third `BridgeDraw` mode `.place` that records each part's matrix, run from `Library.rebuild` after `places.fences` (all parts load or none), and give `bridge()` a `modeled` flag so `.paint` and `.shade` skip the modeled parts. The terrain tiles are built without the Library: carry the flag on the terrain cache (`mesh.terrain_cache`, set before `terrain.addLayers` in `view.zig`) and make `Cache.compare` drop every tile key when it changes, as `tileKey` hashes only map fields. Keep the pile weed's `!over and bed < water - 0.25` gate. `terrain.zig` tests at the bridge vertex counts and `places_test` call sites need the new argument.
+- The rest of the table by rank after bridges: dome tunnel lining, gulls, fishery fish, fish in a jaw, the minigun, the balloon flame, the monitor. The cab's cutaway pillars and headliner (two sets of window figures) could become two small models.
+- Seen in play by batch 4: the forage fruit on reserve trees (walk mode). Not yet seen in play: the batch 4 props in their own rooms (the Showcase's rooms are empty), a utility truck's cab while driving (no Showcase maintenance truck was free to take in about a minute of play; the security buggy has its own code cab), the helicopter cockpit while flying (the Showcase has no helipad), the snag on a stripped reserve tree, the pier on a real sloped fence. Graphics review of batches 2-4 on a real GPU.
+- To add a prop: a builder in `tools/blender/props/shapes.py` (parts in game coordinates through `kit.blob`, `kit.tube`, `kit.lathe`, `kit.rounded_box`, `kit.sheet`, paint through `kit.material`), an entry in `PROPS` with its triangle budget (and `"game"` if it models its own game mesh), then the steps above. Keep a Library argument out of functions that unit tests call (see Workarounds; `anytype` works).
+
+## Review hooks
+
+Batch 4 used two temporary hooks in `view.zig` beside the litter draw (not committed). `DP_PROPS=1` draws `Contents.drawWith` for the office (with the tooth), lab (four trays) and hatchery (four eggs, three young), the clue tooth and a pier near 287, 147 on the Showcase, for `--shots` views such as `{"name":"desk","camera":[287.0,4.0,147.0,1.2,0.8,0.6]}`. `DP_DRIVE=m` (or `h`, `r`) teleports the walking owner beside the first takeable vehicle of that role and calls `owner_ride.enter`; start walking with a playbot (`key Tab`, `lclick 640 360`). `tools/godot.sh --quick` builds the host in Debug in seconds instead of about 5 minutes. In the reserve, `key V` before `key 1` and `rmb+` raises the rifle in first person. The Showcase's rooms are empty (no fossils, eggs or story), which is why the props were placed by hand.
 
 ## Overlap
 
 `src/presentation/camp_world.zig` and `src/presentation/mission.zig` are inside item-142's `src/presentation/` claim, so they are not in this item's claim. The edits there are small and independent (rule 13): each draw call tries the model first and keeps its old code as the fallback.
+
+Batch 4 edits `src/presentation/room_displays.zig`, `walk.zig`, `places.zig` and `models.zig` (`placeFixed`) under the same rule.
 
 Batch 3 also edits `src/presentation/cockpit.zig`, `gear_model.zig`, `models.zig` (`wheelSet`), `residents.zig` and `survival_vehicles.zig` (the two cab and cockpit calls) under the same rule: each tries the model and keeps the code as the fallback.

@@ -722,6 +722,14 @@ pub const Library = struct {
         try self.permanent(asset, .{ .world = transform }, null);
     }
 
+    /// A fixed model that the caller draws in code when it is missing
+    /// (fence piers, places.zig).
+    pub fn placeFixed(self: *Library, key: Text, transform: Mat) !bool {
+        const asset = (try self.get(key)) orelse return false;
+        try self.permanent(asset, .{ .world = transform }, null);
+        return true;
+    }
+
     pub fn previewLot(self: *Library, row: scenery.Row) !void {
         const key = places.key(&self.index, row) orelse return;
         const asset = try self.get(key) orelse return;
