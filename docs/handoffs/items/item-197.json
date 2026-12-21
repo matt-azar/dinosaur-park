@@ -3,20 +3,13 @@
   "goal": "Remake the props still built from code primitives (fruit, campfire, dropped pack, mission cairn, then the rest of the audit) as textured Blender models",
   "accept": "Each remade prop draws from a GLB in game, close up and far, within the mjapc Low triangle budget; the code shape stays only as the fallback",
   "rank": 40,
-  "state": "claimed",
+  "state": "open",
   "needs": [],
   "handoff": "docs/handoffs/standins-audit.md",
   "risk": "graphics",
-  "next": "Next thread: the rest of the audit table by rank (interior contents, fence piers, bridges, ...). Look at the cab, cockpit and rifle sights in actual play. Graphics review of batches 2-3 on a real GPU.",
+  "next": "Bridges by the plan in docs/handoffs/standins-audit.md (Left), then the rest of the table by rank. Look at the cab while driving and the cockpit while flying. Graphics review of batches 2-4 on a real GPU.",
   "checkpoint": {
-    "revision": "19441dbf89549438d89f28e3889afb5ba7d3b72d",
-    "checks": "Batch 3 (6 models, cage repaint) drawn in the Godot frontend on llvmpipe through a temporary hook; batch 2 reviewed in game; tests/run_all.sh -q ENGINE PASS (1318 Zig tests)"
-  },
-  "mode": "manual",
-  "owner": "Claude@cloud-standins4",
-  "paths": [
-    "tools/blender/props/",
-    "assets/standalone/camp/",
-    "docs/handoffs/standins-audit.md"
-  ]
+    "revision": "b3a5d543528035fbf80e835e575af29160bcd351",
+    "checks": "Batch 4 (9 models) drawn in the Godot frontend on llvmpipe through a temporary hook; rifle sights seen raised in first person in the reserve; tests/run_all.sh -q ENGINE PASS"
+  }
 }
