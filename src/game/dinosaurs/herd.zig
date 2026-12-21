@@ -534,13 +534,21 @@ pub fn leisure(self: *Routine) !bool {
 }
 
 /// What one egg feeds, in kilograms.
-const egg_kg = 4;
+pub const egg_kg = 4;
 /// Seconds to eat one egg.
 pub const egg_time = 3;
 /// A carnivore needing this much food at a meal does not bother with eggs.
 const egg_appetite = 60;
 /// Raiders are at least this grown.
-const raid_growth = 0.5;
+pub const raid_growth = 0.5;
+
+/// Wild raiders leave the nests of a species with fewer than ten living
+/// animals alone, the number at which hunters spare it too
+/// (`hunting_select.takes`), so eggs eaten never finish a species off
+/// (Matt, 2026-12-21).
+pub fn rare(b: *const Batch, species: u8) bool {
+    return b.ecology.totals[species] < 10;
+}
 
 fn stomach(p: *const Plan, d: *const an.Dino) f64 {
     return p.food_kg * (0.25 + 0.75 * d.growth) * d.meal;
@@ -555,27 +563,33 @@ pub fn eatsEggs(b: *const Batch, i: usize) bool {
     return def.food * (0.25 + 0.75 * raid_growth) * def.meal < egg_appetite;
 }
 
-/// The distance to a nest it can eat from where it stands, or null.
-fn nestGap(d: *const an.Dino, cell: i64) ?f64 {
+/// The distance from `x, z` to a nest within `reach`, or null.
+fn nestGap(x: f64, z: f64, reach: f64, cell: i64) ?f64 {
     const g = an.Ground.now();
     const at = g.m.cellCenter(@rem(cell, g.m.n), @divTrunc(cell, g.m.n));
-    const gap = an.hyp(at.x - d.x, at.z - d.z);
-    return if (gap <= d.head_front + 2 and g.clear(at.x, at.z, d.x, d.z)) gap else null;
+    const gap = an.hyp(at.x - x, at.z - z);
+    return if (gap <= reach and g.clear(at.x, at.z, x, z)) gap else null;
+}
+
+/// The nearest nest within `reach`, leaving out one species' own.
+pub fn nestNear(b: *const Batch, x: f64, z: f64, reach: f64, own: ?u8) ?usize {
+    var best: ?usize = null;
+    var nearest = std.math.inf(f64);
+    for (b.ecology.nests.items, 0..) |n, i| {
+        if (own != null and n.species == own.?) continue;
+        const gap = nestGap(x, z, reach, n.cell) orelse continue;
+        if (gap >= nearest) continue;
+        nearest = gap;
+        best = i;
+    }
+    return best;
 }
 
 /// The nearest nest of another species a played egg eater can reach.
 pub fn eggsInReach(b: *const Batch, i: usize) ?Nest {
     if (!eatsEggs(b, i)) return null;
-    var best: ?Nest = null;
-    var nearest = std.math.inf(f64);
-    for (b.ecology.nests.items) |n| {
-        if (n.species == b.plans[i].wild.species) continue;
-        const gap = nestGap(b.kernel.dinoRow(i), n.cell) orelse continue;
-        if (gap >= nearest) continue;
-        nearest = gap;
-        best = n;
-    }
-    return best;
+    const d = b.kernel.dinoRow(i);
+    return b.ecology.nests.items[nestNear(b, d.x, d.z, d.head_front + 2, b.plans[i].wild.species) orelse return null];
 }
 
 /// The nest it is raiding, while the clutch is still there and in reach.
@@ -584,14 +598,20 @@ pub fn raided(b: *const Batch, i: usize) ?usize {
     if (w.food != .eggs) return null;
     const at = b.ecology.index(w.raid) orelse return null;
     const cell = b.ecology.nests.items[at].cell;
-    return if (cell == w.food_cell and nestGap(b.kernel.dinoRow(i), cell) != null) at else null;
+    const d = b.kernel.dinoRow(i);
+    return if (cell == w.food_cell and nestGap(d.x, d.z, d.head_front + 2, cell) != null) at else null;
 }
 
-/// Eats one egg of the nest at `at`. An emptied nest is removed.
+/// A dinosaur eats one egg of the nest at `at`.
 pub fn swallowEgg(b: *Batch, i: usize, at: usize) void {
-    const e = &b.ecology;
     const d = b.kernel.dinoRow(i);
     d.hunger = @max(0, d.hunger - egg_kg / stomach(&b.plans[i], d));
+    loseEgg(b, at);
+}
+
+/// Takes one egg out of a nest. An emptied nest is removed.
+pub fn loseEgg(b: *Batch, at: usize) void {
+    const e = &b.ecology;
     e.nests.items[at].count -= 1;
     if (e.nests.items[at].count == 0) _ = e.nests.orderedRemove(at);
 }
@@ -609,7 +629,7 @@ pub fn raid(self: *Routine) !bool {
         if (n.species == p.wild.species or g.m.region[n.cell] != self.region) continue;
         const at = self.center(@intCast(n.cell));
         const gap = an.hyp(at.x - d.x, at.z - d.z);
-        if (gap >= reach or brood.guarded(self, &n)) continue;
+        if (gap >= reach or rare(b, n.species) or brood.guarded(b, &n, self.id)) continue;
         reach = gap;
         best = i;
     }

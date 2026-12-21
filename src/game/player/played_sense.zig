@@ -398,8 +398,11 @@ fn dinosaurToStock(s: *const Simulation, me: Me, i: usize, c: *Card) void {
 fn nest(s: *const Simulation, me: Me, n: *const eco.Nest, c: *Card) void {
     c.describe("{d} {s} egg{s}", .{ n.count, speciesName(s, n.species), if (n.count == 1) "" else "s" });
     c.title = "Another animal's nest";
-    if (me.stock) return;
     const b = me.b;
+    if (me.stock) {
+        if (b.kernel.stockRow(me.row).kind == sp.PIG) c.note("Good to eat");
+        return;
+    }
     const d = b.kernel.dinoRow(me.row);
     const mine = &b.plans[me.row].wild;
     if (n.species != mine.species) {

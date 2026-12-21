@@ -96,7 +96,7 @@ fn activity(a: *const an.Stock) Text {
         ST.ST_WATER => "Going to water",
         ST.ST_DRINK => "Drinking",
         ST.ST_FORAGE => "Looking for better grazing",
-        ST.ST_SCAVENGE => "Eating a carcass",
+        ST.ST_SCAVENGE => "Scavenging",
         ST.ST_WATCH => "Keeping watch for the herd",
         ST.ST_WALLOW => "Wallowing in the mud",
         ST.ST_BUTT => "Butting heads with a rival",

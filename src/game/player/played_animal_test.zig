@@ -308,3 +308,47 @@ test "played animal: a species that raids nests eats eggs one at a time in a par
         try t.expectError(error.NoFoodOrWater, s.submit(.{ .animal = .feed }));
     }
 }
+
+test "played animal: a pig eats eggs in a park and a reserve, a goat does not, and the mother beside the nest strikes" {
+    for ([_]bool{ false, true }) |reserve| {
+        errdefer std.debug.print("reserve {}\n", .{reserve});
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const s = &p.s;
+        const b = &s.population.?.herd;
+        const hen = try p.founder("edmontosaurus", 90, 90, false);
+        const pig = try stock.grown(b, sp.PIG, 60, 60);
+        const goat = try stock.grown(b, sp.GOAT, 60, 61);
+        try settle(&p, reserve);
+        const m = &park.world.get().map;
+        const cell: u32 = @intCast(m.index(60, 60));
+        const d = b.kernel.dinoRow(hen.index);
+        const id = b.ecology.next_nest;
+        b.ecology.next_nest += 1;
+        try b.ecology.nests.append(s.allocator, .{ .id = id, .cell = cell, .species = b.plans[hen.index].wild.species, .count = 3, .days = 1.5, .band = 0, .mother = @intFromFloat(d.number), .sire = 0, .genes = .{ .{}, .{} } });
+        for ([_]u32{ goat, pig }) |n| {
+            try s.submit(.{ .animal = .{ .take = .{ .stock = n } } });
+            const a = control.stockAt(s, n).?;
+            const at = m.cellCenter(60, 60);
+            a.x, a.z = .{ at.x, at.z };
+            a.hunger = 0.9;
+            s.submit(.{ .animal = .feed }) catch |err| if (err != error.NoFoodOrWater or n == pig) return err;
+            for (0..15 * 4) |_| try s.step();
+            try t.expectEqual(@as(u8, if (n == pig) 2 else 3), b.ecology.nests.items[b.ecology.index(id).?].count);
+        }
+        const a = control.stockAt(s, pig).?;
+        try t.expect(a.hunger < 0.5);
+        const card = @import("played_sense.zig").read(s, .{ .egg = id }).?;
+        try t.expectEqualStrings("Good to eat", card.notes()[0]);
+        // With the mother standing over it, eating costs a blow.
+        d.x, d.z = .{ a.x + d.girth, a.z };
+        d.y = a.y;
+        b.kernel.buildIndex();
+        a.hunger = 0.9;
+        const health = a.health;
+        try s.submit(.{ .animal = .feed });
+        try t.expectEqual(.strike, b.plans[hen.index].wild.manual.action);
+        for (0..15 * 2) |_| try s.step();
+        try t.expect(control.stockAt(s, pig) == null or control.stockAt(s, pig).?.health < health);
+    }
+}

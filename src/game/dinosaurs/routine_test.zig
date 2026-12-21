@@ -469,6 +469,8 @@ fn clutch(pen: *Pen, mom: usize, cell: u32) !void {
     });
     pen.b.ecology.next_nest = 2;
     pen.b.kernel.env.reserve = true;
+    // Enough of its kind alive that raiders do not spare it (`herd.rare`).
+    pen.b.ecology.totals[pen.b.plans[mom].wild.species] = 10;
 }
 
 test "herd routine: a hunter returns to an unattended nest, its mate stands guard and drives off a raider" {
@@ -747,6 +749,11 @@ test "herd routine: an unattended nest loses a single egg after three seconds, i
     var r = pen.actor(&turn, thief);
     r.d.hunger = 0.8;
     r.d.meal = 4;
+    // Too few of its kind left alive: the clutch is spared.
+    const kind = pen.b.plans[mom].wild.species;
+    pen.b.ecology.totals[kind] = 9;
+    try expect(!try herd.raid(&r));
+    pen.b.ecology.totals[kind] = 10;
     try expect(try herd.raid(&r));
     _ = try run(&pen.b, 25);
     try equal(.eat, ai.state(r.d));

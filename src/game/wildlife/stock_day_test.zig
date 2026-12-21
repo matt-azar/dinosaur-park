@@ -202,3 +202,29 @@ test "stock day: grazing males challenge each other without a scripted contest" 
     try check.expectEqual(@as(u32, 1), actors[0].wins + actors[1].wins);
     for (actors) |s| try check.expect(s.tussle_cool > 0 and s.opponent < 0);
 }
+
+test "stock day: a hungry pig eats one egg of an unwatched nest, spares a rare species and keeps off a watched one" {
+    for ([_]enum { open, rare, watched, park, goat }{ .open, .rare, .watched, .park, .goat }) |why| {
+        errdefer std.debug.print("{t}\n", .{why});
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const s = &p.s;
+        const hen = try p.founder("edmontosaurus", 90, 90, false);
+        const a = try animal(&p, if (why == .goat) sp.GOAT else sp.PIG, 44, 44);
+        const b = &s.population.?.herd;
+        a.hunger = 0.9;
+        const species = b.plans[hen.index].wild.species;
+        const d = b.kernel.dinoRow(hen.index);
+        b.ecology.next_nest = 2;
+        try b.ecology.nests.append(park.storage.host.allocator, .{ .id = 1, .cell = 44 * 128 + 48, .species = species, .count = 2, .days = 1, .band = 1, .mother = @intFromFloat(d.number), .sire = 0, .genes = @splat(.{}) });
+        if (why == .watched) {
+            const at = park.world.get().map.cellCenter(53, 44);
+            d.x, d.z = .{ at.x, at.z };
+        }
+        if (why == .park) b.kernel.env.reserve = false;
+        b.ecology.totals[species] = if (why == .rare) 9 else 10;
+        time(&p, 0.30);
+        for (0..90 * Hz) |_| try step(&p);
+        try check.expectEqual(@as(u8, if (why == .open) 1 else 2), b.ecology.nests.items[0].count);
+    }
+}

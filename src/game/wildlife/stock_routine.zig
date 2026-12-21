@@ -11,6 +11,7 @@ const RF = an.RF;
 const ACT = an.ACT;
 const Herd = @import("../dinosaurs/hunting.zig").Herd;
 const damage = @import("../dinosaurs/dino_damage.zig");
+const herd = @import("../dinosaurs/herd.zig");
 
 // Stock.gore counts as a defender's blow: a pig's tusks or a goat's front
 // hooves (Strike.stockStrength). The same retreat threshold applies
@@ -117,11 +118,67 @@ pub fn carrion(b: *Batch, a: *const an.Stock, player: bool) ?Target {
     return found;
 }
 
+/// A pig's full stomach, in kilograms of meat or eggs.
+const pig_stomach = 8;
+/// How near a pig stands to a nest to eat from it.
+const egg_reach = 2;
+/// How far off a pig smells a nest.
+const egg_smell = 12;
+/// Rooting feeds a pig well below this, so only a hungry one raids, and one
+/// egg leaves it content.
+const egg_hunger = 0.5;
+
+/// The nest a pig can eat from where it stands (Matt, 2026-12-21).
+pub fn eggs(b: *const Batch, a: *const an.Stock) ?usize {
+    return if (a.kind == sp.PIG) herd.nestNear(b, a.x, a.z, egg_reach, null) else null;
+}
+
+pub fn swallowEgg(b: *Batch, a: *an.Stock, nest: usize) void {
+    a.hunger = @max(0, a.hunger - herd.egg_kg / @as(f64, pig_stomach));
+    herd.loseEgg(b, nest);
+}
+
+/// A reserve's hungry pigs eat the eggs of an unwatched nest within smell.
+/// The rules for which nests are safe are the raiding dinosaurs' own.
+fn raid(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
+    const b = self.batch;
+    const k = b.kernel;
+    if (!k.env.reserve or a.growth < herd.raid_growth or a.hunger <= egg_hunger) return false;
+    const g = an.Ground.now();
+    const data = &b.stock.social[i];
+    var best: ?usize = null;
+    var reach: f64 = egg_smell;
+    for (b.ecology.nests.items, 0..) |*n, at| {
+        const q = g.m.cellCenter(@rem(@as(i64, n.cell), g.m.n), @divTrunc(@as(i64, n.cell), g.m.n));
+        const gap = an.hyp(q.x - a.x, q.z - a.z);
+        if (gap >= reach or herd.rare(b, n.species) or @as(f64, @floatFromInt(g.m.region[n.cell])) != a.region or
+            @import("../dinosaurs/brood.zig").guarded(b, n, null)) continue;
+        reach = gap;
+        best = at;
+    }
+    const nest = best orelse return false;
+    const at = g.m.cellCenter(@rem(@as(i64, b.ecology.nests.items[nest].cell), g.m.n), @divTrunc(@as(i64, b.ecology.nests.items[nest].cell), g.m.n));
+    const eating = a.state == ST.ST_SCAVENGE and a.has(SF.SF_HEAD_DOWN) and !a.has(SF.SF_GOAL);
+    if (reach > egg_reach or !g.clear(a.x, a.z, at.x, at.z)) {
+        a.put(SF.SF_HEAD_DOWN, false);
+        return self.go(i, a, at.x, at.z, false, ST.ST_SCAVENGE);
+    }
+    k.giveUp(i, a);
+    a.put(SF.SF_HEAD_DOWN, true);
+    a.state = ST.ST_SCAVENGE;
+    // `rest` is the current activity's clock.
+    data.rest = if (eating) tm.down(data.rest, dt) else herd.egg_time;
+    if (data.rest > 0) return true;
+    swallowEgg(b, a, nest);
+    data.rest = herd.egg_time;
+    return true;
+}
+
 pub fn takeMeat(b: *Batch, a: *an.Stock, target: Target, dt: f64) void {
     const meat = if (target.kind == .dinosaur) &b.plans[target.row].meat_kg else &b.stock.extra[target.row].meat_kg;
-    const kg = @min(meat.*, @min(a.hunger, dt / b.kernel.tune.Game_DAY_LENGTH / b.kernel.tune.Stock_MEAL_DAYS) * 8);
+    const kg = @min(meat.*, @min(a.hunger, dt / b.kernel.tune.Game_DAY_LENGTH / b.kernel.tune.Stock_MEAL_DAYS) * pig_stomach);
     meat.* -= kg;
-    a.hunger = @max(0, a.hunger - kg / 8);
+    a.hunger = @max(0, a.hunger - kg / pig_stomach);
 }
 
 fn scavenge(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
@@ -137,7 +194,8 @@ fn scavenge(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
 
 pub fn rejoin(self: *Herd, i: usize, a: *an.Stock, flags: u32, dt: f64) !bool {
     const k = self.batch.kernel;
-    if (a.kind == sp.PIG and a.mother < 0 and (a.hunger > 0.3 or a.state == ST.ST_SCAVENGE) and try scavenge(self, i, a, dt)) return true;
+    if (a.kind == sp.PIG and a.mother < 0 and (a.hunger > 0.3 or a.state == ST.ST_SCAVENGE) and
+        (try scavenge(self, i, a, dt) or try raid(self, i, a, dt))) return true;
     if (a.has(SF.SF_GOAL) or a.hunger > 0.75 or a.thirst > 0.55) return false;
     if (a.herd <= 1 and a.band != 0 and a.state != ST.ST_REJOIN) {
         const act = k.rejoin(i, a, 80);

@@ -76,19 +76,35 @@ fn watch(d: *const an.Dino) f64 {
     return if (d.has(sp.CARNIVORE)) 45 else 16;
 }
 
-pub fn guarded(r: *ai.Routine, n: *const Nest) bool {
-    const b = r.turn.batch;
-    const at = r.center(@intCast(n.cell));
+/// Whether a grown parent other than dinosaur row `except` watches the nest.
+pub fn guarded(b: *const Batch, n: *const Nest, except: ?usize) bool {
+    const g = an.Ground.now();
+    const region = g.m.region[n.cell];
+    const at = g.m.cellCenter(@rem(@as(i64, n.cell), g.m.n), @divTrunc(@as(i64, n.cell), g.m.n));
     var near = b.kernel.index.near(at.x, at.z, 45);
     while (near.next()) |entry| {
-        if (entry.kind() != sp.DINO or entry.row() == r.id) continue;
+        if (entry.kind() != sp.DINO or entry.row() == except) continue;
         const i = entry.row();
         if (b.plans[i].wild.species != n.species or b.plans[i].wild.airborne) continue;
         const d = b.kernel.dinoRow(i);
         if (!parent(d, n) or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or d.growth < 1 or power(b, i) <= 0) continue;
-        if (an.hyp(d.x - at.x, d.z - at.z) < watch(d) and r.g.regionOf(d.x, d.z) == r.region) return true;
+        if (an.hyp(d.x - at.x, d.z - at.z) < watch(d) and g.regionOf(d.x, d.z) == region) return true;
     }
     return false;
+}
+
+/// A parent beside the nest strikes at a played goat or pig in it. The
+/// herd's own watch (`herd.alert`) answers a raiding dinosaur.
+pub fn strikeThief(b: *Batch, n: *const Nest, x: f64, z: f64) void {
+    const strike = @import("strike.zig");
+    var near = b.kernel.index.near(x, z, 24);
+    while (near.next()) |entry| {
+        if (entry.kind() != sp.DINO) continue;
+        const i = entry.row();
+        const d = b.kernel.dinoRow(i);
+        if (b.plans[i].wild.species != n.species or !parent(d, n) or d.growth < 1) continue;
+        if (an.hyp(d.x - x, d.z - z) < strike.reach(b, i) + d.girth + 1.2) strike.provoke(b, i, x, z);
+    }
 }
 
 // A well-fed hunter returns when its mate has stepped away. Carrion
@@ -101,7 +117,7 @@ pub fn tend(r: *ai.Routine) !bool {
         if (n.species != r.plan.wild.species or !parent(d, n) or r.g.m.region[n.cell] != r.region) continue;
         if (ai.state(d) == .patrol and r.plan.goal == n.cell and !r.plan.route.empty()) return true;
         const at = r.center(@intCast(n.cell));
-        if (an.hyp(d.x - at.x, d.z - at.z) < 16 or guarded(r, n)) return false;
+        if (an.hyp(d.x - at.x, d.z - at.z) < 16 or guarded(b, n, r.id)) return false;
         if (!try r.routeTo(@intCast(n.cell), .patrol)) return false;
         d.prowl_t = 20;
         return true;

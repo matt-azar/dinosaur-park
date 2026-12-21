@@ -416,6 +416,7 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
     const cz = g.cellOf(a.z);
     if (swimming(a)) return false;
     var state: u32 = ST.ST_GRAZE;
+    var time: f64 = mouthful;
     if (a.kind == sp.PIG) {
         const yaw = if (@import("../player/played_animal.zig").isStock(s, n)) @import("../player/played_animal.zig").input(s).yaw else a.heading;
         if (forage.tree(a.x, a.z, yaw)) |cell| {
@@ -426,11 +427,17 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
         }
         if (state == ST.ST_GRAZE) {
             b.kernel.buildIndex();
-            if (stock_food.carrion(b, a, true) != null) state = ST.ST_SCAVENGE;
+            if (stock_food.carrion(b, a, true) != null) {
+                state = ST.ST_SCAVENGE;
+            } else if (stock_food.eggs(b, a)) |nest| {
+                state = ST.ST_SCAVENGE;
+                time = herd.egg_time;
+                @import("brood.zig").strikeThief(b, &b.ecology.nests.items[nest], a.x, a.z);
+            }
         }
     }
     if (state == ST.ST_GRAZE and b.kernel.grass().at(g, cx, cz) <= 0.001) return false;
-    action.* = .{ .action = .eat, .remaining = mouthful };
+    action.* = .{ .action = .eat, .remaining = time };
     a.state = @floatFromInt(state);
     return true;
 }
@@ -710,7 +717,11 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
         .eat => {
             a.put(SF.SF_HEAD_DOWN, true);
             if (a.state == ST.ST_SCAVENGE) {
-                if (stock_food.carrion(b, a, true)) |meal| stock_food.takeMeat(b, a, meal, dt) else manual.remaining = 0;
+                if (stock_food.carrion(b, a, true)) |meal| {
+                    stock_food.takeMeat(b, a, meal, dt);
+                } else if (stock_food.eggs(b, a)) |nest| {
+                    if (manual.remaining <= 1e-8) stock_food.swallowEgg(b, a, nest);
+                } else manual.remaining = 0;
             } else if (a.state == ST.ST_GRAZE and k.eat(a, dt / k.tune.Game_DAY_LENGTH) >= 2) manual.remaining = 0;
         },
         .strike => {
