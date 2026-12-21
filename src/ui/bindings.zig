@@ -160,7 +160,7 @@ pub const catalog = std.enums.EnumArray(Id, Definition).init(.{
     .hand_call = .{ .title = "Hand a call to the pilot", .scope = fly, .defaults = .{ 'h', 0, 0 } },
     .crouch = .{ .title = "Crouch or stand", .scope = foot, .defaults = .{ 'c', shift, 0 } },
     .prone = .{ .title = "Lie down or get up", .scope = foot, .defaults = .{ 'z', 0, 0 } },
-    .sleep = .{ .title = "Sleep or wake", .scope = wild, .defaults = .{ 'b', 0, 0 } },
+    .sleep = .{ .title = "Sleep or wake", .scope = wild | beast, .defaults = .{ 'b', 0, 0 } },
     .slot_1 = .{ .title = "Rifle", .scope = wild, .defaults = .{ '1', 0, 0 } },
     .slot_2 = .{ .title = "Axe", .scope = wild, .defaults = .{ '2', 0, 0 } },
     .slot_3 = .{ .title = "Spear (once made)", .scope = wild, .defaults = .{ '3', 0, 0 } },

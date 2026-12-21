@@ -17,8 +17,9 @@ Overlap: item-142 claims `src/game/`, `src/kernels/`, `src/presentation/` and `s
 
 ## Measured
 
-- Reserve, 256-cell islands, 30 days, 12 seeds, before the breath and getting-up stages: dinosaurs 4,911 to 4,539 (-8%), hunters 1,005 to 900 (-10%), Triceratops 413 to 225 (-45%), Edmontosaurus 1,205 to 1,021, Thescelosaurus 2,287 to 2,295, Stegosaurus 223 to 248, Ankylosaurus 142 to 120, Allosaurus 371 to 330, Tyrannosaurus 127 to 98, Deinosuchus 244 to 243. Share of samples winded: 22-35% to 8-18%. Harsher versions cost far more Triceratops (163 to 44 over 6 seeds).
-- Quetzalcoatlus holding Climb: about 90 s of flapping from fresh. Reaching the 140 m ceiling takes about 70 s and just over half of its energy.
+- Reserve, 256-cell islands, 30 days, 6 paired seeds, d4b08847 against ff94a460: dinosaurs 3,214 to 2,286 (-29%), hunters 484 to 459 (-5%), Triceratops 228 to 164 (-28%), Edmontosaurus 609 to 496, Stegosaurus 146 to 120, Ankylosaurus 82 to 65, Allosaurus 171 to 130, Tyrannosaurus 50 to 62, Deinosuchus 141 to 152. Thescelosaurus, 1,641 to 964, is three quarters of the whole drop and comes from the two seeds where it ran away. At day 15 the totals are about 9% lower. Share of samples winded: 22-35% to 10-18%.
+- An earlier 12-seed run, before the breath and getting-up stages: dinosaurs -8%, hunters -10%, Triceratops -45%. Seeds differ a lot, so read single species loosely.
+- Quetzalcoatlus holding Climb: about 90 s of flapping from fresh. It reaches the 140 m ceiling after 64 s with 72% of its energy spent. The takeoff and first 8 s take a fifth.
 
 ## Choices made (not confirmed by Matt)
 

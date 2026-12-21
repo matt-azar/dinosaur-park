@@ -247,3 +247,11 @@ test "the card slides in at the right edge and stays clear of the left plates" {
     try draw(c, &w);
     try t.expectEqual(0, mesh.vertices.items.len);
 }
+
+test "key hints: every key on a played animal's card works while playing it" {
+    const keys = bindings.Set{};
+    for ([_][]const Row{ &dinosaur_rows, &stock_rows }) |list| for (list) |row| for (row.keys) |id| {
+        const code = keys.entries[@backingInt(id)][0];
+        try std.testing.expectEqual(code, keys.codeFor(.animal, code, false));
+    };
+}
