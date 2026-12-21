@@ -241,11 +241,12 @@ pub fn world(mesh: *geo.Mesh, s: *const Simulation, models: ?*Library, wind: f32
         const base: geo.Vec = .{ as32(at.x), as32(m.groundY(at.x, at.z)), as32(at.z) };
         return pole(mesh, try cairn(models, base), base, 0, wind);
     }
-    if (st.id != .rex and st.id != .summit) return;
+    if (st.id != .rex and st.id != .summit and st.id != .ridge) return;
     const target = scenario.marker(s) orelse return;
     const at = geo.Vec{ as32(target.x), as32(target.y), as32(target.z) };
     const t = (@as(f64, @floatFromInt(st.elapsed)) + s.time.alpha()) / @import("../integration/clock.zig").HZ;
-    if (st.id == .summit) return pole(mesh, try cairn(models, at), at, as32(t), wind);
+    // Ridge Lift's markers are the same flag, on the slope under the pass.
+    if (st.id == .summit or st.id == .ridge) return pole(mesh, try cairn(models, at), at, as32(t), wind);
     if (st.runner.caught) return;
     const r = &st.runner;
     const person = owner.State{ .mode = .foot, .stance = if (r.speed > 0) .stand else .crouch, .x = r.x, .y = target.y, .z = r.z, .yaw = r.yaw, .stride = t * 11, .speed = r.speed };

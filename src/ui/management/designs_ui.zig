@@ -133,6 +133,7 @@ fn rules(c: Canvas, body: Rect) !void {
     const hint: Text = switch (id) {
         .summit => "Use Edit island to move the start or the summit flag.",
         .stray => "Use Edit island to move the start or the stray's hiding place.",
+        .ridge => "Use Edit island to move the start. The markers stay on the ridges.",
         .cull => "Use Edit island to change the herds on the reserve.",
         else => "Use Edit island to change the starting point and animal population.",
     };

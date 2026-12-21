@@ -88,7 +88,7 @@ pub const Options = struct {
 
     pub fn init(def: list.Definition) Options {
         const standard = def.seed == def.id.definition().seed and def.size == def.id.definition().size;
-        const authored = def.id == .summit and standard;
+        const authored = (def.id == .summit or def.id == .ridge) and standard;
         var result = Options{
             // 0.3.1 placed the player at the waterline on the original
             // search island. Keep generated and edited starts independent.
@@ -112,7 +112,7 @@ pub const Options = struct {
 
     pub fn validate(self: *const Options, id: Id, size: u32) !void {
         if (id == .none) return error.InvalidScenario;
-        if (self.island == .summit and (id != .summit or size != 192)) return error.SummitNeedsMediumIsland;
+        if (self.island == .summit and ((id != .summit and id != .ridge) or size != 192)) return error.SummitNeedsMediumIsland;
         if (self.goal_cell != null and id != .summit and id != .stray) return error.FlagMissionRequired;
         for ([_]?Cell{ self.start_cell, self.goal_cell }) |opt| if (opt) |c| {
             if (c[0] >= size or c[1] >= size) return error.InvalidScenarioCell;
@@ -145,7 +145,7 @@ pub const Options = struct {
                 result.start_cell = try cell(v);
             } else if ((id == .summit or id == .stray) and is(u8, k, "goal_cell")) {
                 result.goal_cell = try cell(v);
-            } else if ((id == .summit or id == .stray) and is(u8, k, "stock")) {
+            } else if ((id == .summit or id == .stray or id == .rex) and is(u8, k, "stock")) {
                 result.stock = try read.boolean(v);
             } else if (id == .summit and is(u8, k, "island")) {
                 result.island = std.meta.stringToEnum(@TypeOf(result.island), try read.text(v)) orelse return error.InvalidIslandSource;
@@ -194,6 +194,8 @@ pub const Options = struct {
             if (self.id == .summit or self.id == .stray) {
                 try js.objectField("goal_cell");
                 if (cfg.goal_cell) |at| try js.write(at) else try js.write(&[_]u16{});
+            }
+            if (self.id == .summit or self.id == .stray or self.id == .rex) {
                 try js.objectField("stock");
                 try js.write(cfg.stock);
             }
@@ -225,6 +227,8 @@ pub const Options = struct {
                     try js.objectField("hunger");
                     try js.write(cfg.hunger);
                 },
+                // Ridge Lift's course and wind are fixed: only the start moves.
+                .ridge => {},
                 else => unreachable,
             }
             try js.endObject();

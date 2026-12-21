@@ -29,6 +29,8 @@ pub const Reason = enum {
     animal_died,
     stray_died,
     stray_shot,
+    runner_taken,
+    grounded,
     pub fn label(reason: Reason) Text {
         return switch (reason) {
             .none => "",
@@ -37,6 +39,8 @@ pub const Reason = enum {
             .animal_died => "Your animal died.",
             .stray_died => "Jessica died.",
             .stray_shot => "You shot Jessica.",
+            .runner_taken => "Another carnivore got the owner first.",
+            .grounded => "Your wings gave out before the beach.",
         };
     }
 };
@@ -90,6 +94,10 @@ pub const State = struct {
     radius: f64 = 0,
     next: u64 = 0, // Next collar fix or hunter heading decision.
     runner: Runner = .{},
+    // Ridge Lift: the marker flown to next (the last is the landing) and
+    // the ticks of flapping left.
+    gate: u8 = 0,
+    flap: u32 = 0,
 
     pub const Runner = struct {
         x: f64 = 0,
@@ -153,7 +161,7 @@ pub const State = struct {
     }
 
     pub fn playingAnimal(self: *const State) bool {
-        return (self.id == .rex or self.id == .pig) and self.status != .editing;
+        return (self.id == .rex or self.id == .pig or self.id == .ridge) and self.status != .editing;
     }
     pub fn locked(self: *const State) bool {
         return self.id != .none and self.status != .running;
@@ -180,12 +188,17 @@ pub fn validate(s: *Simulation) !void {
     if (s.catalog == null or s.population == null or s.progress.mode != .mission or st.elapsed > s.time.tick) return error.InvalidScenario;
     const map = &park.world.get().map;
     if (map.n != st.definition().size or st.spawn < 0 or st.spawn >= map.n * map.n) return error.InvalidScenario;
-    if ((st.id == .summit or st.id == .stray) and (st.goal < 0 or st.goal >= map.n * map.n)) return error.InvalidScenarioCell;
-    if (st.id != .summit and st.id != .stray and st.goal != -1) return error.InvalidScenarioCell;
+    const flag = st.id == .summit or st.id == .stray or st.id == .ridge;
+    if (flag and (st.goal < 0 or st.goal >= map.n * map.n)) return error.InvalidScenarioCell;
+    if (!flag and st.goal != -1) return error.InvalidScenarioCell;
+    const course = st.definition().course;
+    if (st.id == .ridge) {
+        if (course.len == 0 or st.gate >= course.len or st.flap > @as(u32, st.definition().flaps) * HZ) return error.InvalidScenario;
+    } else if (st.gate != 0 or st.flap != 0) return error.InvalidScenario;
     if ((st.status == .ready or st.status == .editing) and (st.elapsed != 0 or s.time.tick != 0)) return error.InvalidScenario;
     if (st.status == .editing and !st.practice) return error.InvalidScenario;
     if (st.elapsed != s.time.tick) return error.InvalidScenario;
-    if ((st.id == .stray or st.id == .rex) != (st.subject != null) or
+    if ((st.id == .stray or st.id == .rex or st.id == .ridge) != (st.subject != null) or
         (st.id == .pig) != (st.stock != 0) or
         (st.first and !st.playingAnimal()) or
         (!st.playingAnimal() and st.input.ticks != 0)) return error.InvalidScenario;
@@ -196,7 +209,7 @@ pub fn validate(s: *Simulation) !void {
             if (!p.registry.contains(h)) return error.MissingMissionAnimal;
             const i = p.herd.plans[h.index].wild.species;
             const cfg = st.options();
-            const wanted: Text = @tagName(if (st.id == .stray) cfg.stray else cfg.animal);
+            const wanted: Text = if (st.id == .ridge) "quetzalcoatlus" else @tagName(if (st.id == .stray) cfg.stray else cfg.animal);
             if (!std.mem.eql(u8, wanted, s.catalog.?.data().species[i].id)) return error.MissingMissionAnimal;
         }
     }

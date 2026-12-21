@@ -6,8 +6,7 @@ const wildlife = @import("../wildlife/wildlife.zig");
 const layout = @import("mission_layout.zig");
 
 pub fn stock(s: *Simulation) !void {
-    const st = &s.scenario;
-    const count = try wildlife.stockIsland(s, .{ .avoid = &.{ st.spawn, st.goal } });
+    const count = try layout.stock(s);
     if (count == 0) return error.AnimalLimit;
     try s.population.?.sync(&s.visitors);
 }

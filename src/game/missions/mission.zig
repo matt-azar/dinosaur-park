@@ -58,7 +58,7 @@ pub fn setup(s: *Simulation) !void {
 
 pub fn prepare(s: *Simulation) !void {
     const st = &s.scenario;
-    if (st.id == .stray or st.id == .rex) {
+    if (st.id == .stray or st.id == .rex or st.id == .ridge) {
         const h = st.subject orelse return error.MissingMissionAnimal;
         if (subject(s, h) == null) return error.MissingMissionAnimal;
     }
@@ -72,13 +72,22 @@ pub fn prepare(s: *Simulation) !void {
     st.next = 0;
     st.attempts = if (st.id == .stray) st.darts() else 4;
     st.more_doses = null;
+    st.gate = 0;
+    st.flap = if (st.id == .ridge) @as(u32, st.definition().flaps) * HZ else 0;
+    if (st.id == .ridge) st.goal = try @import("mission_layout.zig").marker(st.definition().course, 0);
 }
 
 pub fn enter(s: *Simulation) !void {
     const st = &s.scenario;
     if (st.playingAnimal()) {
         const animal = body(s) orelse return error.MissingMissionAnimal;
-        return move(s, .{ .ticks = 0, .yaw = if (st.id == .rex) std.math.atan2(st.runner.x - animal.x, st.runner.z - animal.z) else animal.heading });
+        const toward: ?park.map.Point = if (st.id == .rex) .{ .x = st.runner.x, .y = 0, .z = st.runner.z } else if (st.id == .ridge) center(st.goal) else null;
+        const yaw = if (toward) |p| std.math.atan2(p.x - animal.x, p.z - animal.z) else animal.heading;
+        // The flyer faces the first marker, as the rex faces its quarry.
+        if (st.id == .ridge) if (subject(s, st.subject.?)) |d| {
+            d.heading = yaw;
+        };
+        return move(s, .{ .ticks = 0, .yaw = yaw });
     }
     if (st.id == .cull) s.survival.gear.spare = st.options().spare_rounds;
     const start = center(st.spawn);
@@ -179,12 +188,43 @@ fn stray(s: *Simulation) void {
     }
 }
 
+/// Ridge Lift: fly the played Quetzalcoatlus (`played_flight`) on the
+/// mission's flapping budget, pass each marker in the air, then land by
+/// the last. Out of strength on the ground or the water, it is over.
+fn ridge(s: *Simulation) !void {
+    const st = &s.scenario;
+    const h = st.subject.?;
+    const d = subject(s, h) orelse return finish(s, .animal_died);
+    const flight = @import("../player/played_flight.zig");
+    try played.hold(s);
+    const course = st.definition().course;
+    const radius: f64 = @floatFromInt(st.rules().radius);
+    const was = flight.flying(s, h);
+    if (was and st.input.lift > 0) st.flap -|= 1;
+    st.input.yaw = @mod(st.input.yaw + try flight.stepWith(s, h, st.input, st.flap > 0), std.math.tau);
+    const flying = flight.flying(s, h);
+    const target = center(st.goal);
+    const near = distance(d, target) <= radius;
+    if (st.gate + 1 < course.len) {
+        if (flying and near) {
+            st.gate += 1;
+            st.goal = try @import("mission_layout.zig").marker(course, st.gate);
+            s.events.emit(.{ .kind = .survival_action, .tick = s.time.tick, .subject = h, .detail = "marker" });
+        }
+    } else if (!flying and near) return finish(s, .none);
+    // Out of wing time it can still glide on, and touch down by the beach.
+    if (st.flap != 0 or (near and st.gate + 1 == course.len)) return;
+    const floor = @import("../player/owner_motor.zig").floorAt(s, d.x, d.z);
+    if (!flying or d.y <= floor.y + 0.3) finish(s, .grounded);
+}
+
 pub fn step(s: *Simulation) !void {
     const st = &s.scenario;
     if (!st.playingAnimal() and (s.owner.dead or s.owner.health <= 0)) return finish(s, .owner_died);
     switch (st.id) {
         .summit => if (s.owner.mode == .foot and distance(&s.owner, center(st.goal)) <= @as(f64, @floatFromInt(st.rules().radius))) finish(s, .none),
         .stray => stray(s),
+        .ridge => try ridge(s),
         .cull => if (hunters(s).count == 0) finish(s, .none),
         .pig, .rex => {
             if (st.id == .pig) {
@@ -192,9 +232,11 @@ pub fn step(s: *Simulation) !void {
                 if (st.elapsed >= st.survivalTicks(s)) return finish(s, .none);
             } else {
                 const d = subject(s, st.subject.?) orelse return finish(s, .animal_died);
-                st.runner.caught = s.population.?.herd.ecology.traveler.caught;
+                const traveler = &s.population.?.herd.ecology.traveler;
+                st.runner.caught = traveler.caught;
                 if (st.runner.caught) return finish(s, .none);
-                evade(s, d);
+                if (traveler.taken) return finish(s, .runner_taken);
+                evade(s, d, threat(s, d));
             }
             try played.hold(s);
         },
@@ -202,9 +244,31 @@ pub fn step(s: *Simulation) !void {
     }
 }
 
+/// On a stocked island the owner minds whichever carnivore is closest
+/// within 40 m, the played rex or another (Matt, 2026-12-20: "so that the
+/// owner can't just focus on you"). Those in the air are left alone.
+fn threat(s: *const Simulation, rex: *const park.animals.Dino) *const park.animals.Dino {
+    const r = &s.scenario.runner;
+    const k = s.population.?.herd.kernel;
+    var best = rex;
+    var closest = distance(r, rex);
+    var near = k.index.near(r.x, r.z, 40);
+    while (near.next()) |e| {
+        if (e.kind() != sp.DINO or e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or e.flags & sp.CARNIVORE == 0) continue;
+        const d = k.dinoRow(e.row());
+        if (d == rex or d.growth < 0.4 or s.population.?.herd.plans[e.row()].wild.airborne) continue;
+        const gap = distance(r, d);
+        if (gap >= closest) continue;
+        best = d;
+        closest = gap;
+    }
+    return best;
+}
+
 // MissionOwner alternates between watching from cover and running.
 // A miss or an intervening animal now counts against the owner's ammunition.
-fn evade(s: *Simulation, d: *const park.animals.Dino) void {
+// He watches, shoots at and runs from the nearest threat (`threat`).
+fn evade(s: *Simulation, rex: *const park.animals.Dino, d: *const park.animals.Dino) void {
     const r = &s.scenario.runner;
     const m = &park.world.get().map;
     const flat = distance(r, d);
@@ -212,10 +276,13 @@ fn evade(s: *Simulation, d: *const park.animals.Dino) void {
     const direct = std.math.atan2(r.x - d.x, r.z - d.z);
     r.pressure = @max(0, r.pressure - @as(f64, 1) / HZ);
     r.speed = 0;
-    if (gap >= 18 and (r.pressure == 0 or gap >= 34)) {
+    // Another carnivore at close range is faster than he is: he stands
+    // and shoots it rather than run. From the rex he still runs.
+    const stand = d != rex and gap < 18 and s.survival.gear.loaded > 0;
+    if (stand or (gap >= 18 and (r.pressure == 0 or gap >= 34))) {
         s.scenario.next = 0;
         r.yaw = direct + std.math.pi;
-        if (gap < 40 and r.pressure == 0) {
+        if ((stand or gap < 40) and r.pressure == 0) {
             const clear = m.sight(.{ .x = @floatCast(r.x), .y = @floatCast(m.groundY(r.x, r.z) + 1), .z = @floatCast(r.z) }, .{ .x = @floatCast(d.x), .y = @floatCast(d.y + 2), .z = @floatCast(d.z) });
             if (clear > 0.1) {
                 const who: @import("../player/owner.zig").State = .{
@@ -231,7 +298,7 @@ fn evade(s: *Simulation, d: *const park.animals.Dino) void {
                 // is still reloading. Give the rex the same escape window.
                 _ = @import("../survival/survival_gear.zig").evade(s, &who);
                 r.pressure = 2.5;
-                if (d.has(sp.DEAD)) finish(s, .animal_died);
+                if (rex.has(sp.DEAD)) finish(s, .animal_died);
             }
         }
         return;
@@ -316,6 +383,7 @@ pub fn marker(s: *const Simulation) ?Mark {
     const st = &s.scenario;
     switch (st.id) {
         .summit => return Mark.at(s, "Flag", center(st.goal)),
+        .ridge => return Mark.at(s, if (st.gate + 1 < st.definition().course.len) "Marker" else "Beach", center(st.goal)),
         .stray => {
             if (st.status == .won) return null;
             const d = subject(s, st.subject orelse return null) orelse return null;
@@ -389,6 +457,14 @@ pub fn line(s: *const Simulation, buf: []u8) []const u8 {
         .cull => return std.fmt.bufPrint(buf, "{d} left", .{hunters(s).count}) catch "",
         .pig => return std.fmt.bufPrint(buf, "{s} left", .{timeText(&tmp, st.survivalTicks(s) -| st.elapsed)}) catch "",
         .rex => if (st.status == .won) return "Caught",
+        .ridge => {
+            if (st.status == .won) return "Landed";
+            const mark = marker(s) orelse return "";
+            const n = st.definition().course.len;
+            const wings = timeText(&tmp, st.flap);
+            if (st.gate + 1 < n) return std.fmt.bufPrint(buf, "Marker {d} of {d}, {d:.0} m. Wings {s}", .{ st.gate + 1, n - 1, mark.meters, wings }) catch "";
+            return std.fmt.bufPrint(buf, "Land at the beach, {d:.0} m. Wings {s}", .{ mark.meters, wings }) catch "";
+        },
         .stray => {
             if (st.status == .won) return std.fmt.bufPrint(buf, "{s} is home", .{st.strayName()}) catch "The stray is home";
             if (st.phase == .waiting) return std.fmt.bufPrint(buf, "Rangers in {s}", .{timeText(&tmp, st.remaining)}) catch "";

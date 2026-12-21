@@ -106,6 +106,14 @@ fn land(s: *Simulation, h: Handle) void {
 /// then the helicopter's substeps fly it until it settles on open ground.
 /// Returns how far it turned, for the view.
 pub fn step(s: *Simulation, h: Handle, i: Input) !f64 {
+    return stepWith(s, h, i, true);
+}
+
+/// `step` with a limit on flapping (Ridge Lift's budget): with `flaps`
+/// false it can neither take off nor beat its wings, even low over water.
+pub fn stepWith(s: *Simulation, h: Handle, given: Input, flaps: bool) !f64 {
+    var i = given;
+    if (!flaps) i.lift = @min(i.lift, 0);
     if (!flying(s, h)) {
         if (i.lift > 0 and canFly(s, h)) takeOff(s, h) else return 0;
     }
@@ -123,7 +131,7 @@ pub fn step(s: *Simulation, h: Handle, i: Input) !f64 {
     }.at;
     // Down on water, a roof or ground it cannot stand on, it flaps to stay up.
     var stick = i;
-    if (c.y <= motor.floorAt(s, c.x, c.z).y + 0.3 and !settle(s, m, c.x, c.z)) stick.lift = 1;
+    if (flaps and c.y <= motor.floorAt(s, c.x, c.z).y + 0.3 and !settle(s, m, c.x, c.z)) stick.lift = 1;
     // A swoop dives: the stick is the swoop's, and it doesn't flap.
     const swooping = s.owner.grip.phase == .swoop;
     if (swooping) stick = .{ .forward = 1, .yaw = i.yaw, .ticks = i.ticks };

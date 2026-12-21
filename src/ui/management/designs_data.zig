@@ -20,7 +20,7 @@ pub const Section = enum {
     herd,
 
     pub fn listFor(id: Id) []const Section {
-        if (id == .summit or id == .stray) return &.{ .island, .mission };
+        if (id == .summit or id == .stray or id == .ridge) return &.{ .island, .mission };
         return &.{ .island, .mission, .herd };
     }
 
@@ -38,6 +38,7 @@ pub const Section = enum {
             .mission => switch (id) {
                 .summit => "Use summit or generated terrain. Empty cells choose a start or peak.",
                 .stray => "Choose a species, name, collar range, darts (0 to 32) and cells.",
+                .ridge => "Choose the start cell. Use [] for the slope below the peak.",
                 .pig => "Play as pig or goat. Hunger sets the predators' minimum, 0 to 1.",
                 .cull => "Spare rounds (0 to 255) beyond the five loaded. Hunger is 0 to 1.",
                 else => "Set the animal species and start cell. Use [] for the landing.",

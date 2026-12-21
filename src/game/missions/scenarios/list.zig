@@ -5,6 +5,7 @@ const format = @import("std").fmt.comptimePrint;
 pub const Id = enum {
     none,
     summit,
+    ridge,
     stray,
     cull,
     rex,
@@ -26,6 +27,13 @@ pub const Definition = struct {
     goal_cell: ?[2]u16 = null,
     herd: []const Herd = &.{},
     stock: bool = false,
+    /// A steady wind: radians toward which it blows (as a heading, north
+    /// is +z) and its strength, 0 to 1 (`hunting_owner.wind`).
+    wind: ?[2]f64 = null,
+    /// Ridge Lift: the markers in order, then the cell to land on.
+    course: []const [2]u16 = &.{},
+    /// Seconds of flapping the played flyer has, or 0 for no limit.
+    flaps: u16 = 0,
 };
 // Keep the editor's defaults readable. The viewer fills in bindings, wait
 // times and the actual herd once an edited island is available.
@@ -55,6 +63,21 @@ pub const all = [_]Definition{
         .goal_cell = .{ 44, 146 },
     },
     .{
+        .id = .ridge,
+        .title = "Ridge Lift",
+        .goal = "Glide through every marker in order, then land on the beach.",
+        .brief = "You are a Quetzalcoatlus on the slopes below Summit Run's peak, and a steady south wind is blowing. Air rises where the wind meets a slope, so keep to the south-facing sides of the ridges to climb and stay up. Flapping tires you: you have ten seconds of it. Pass each marker in order, then land by the beach flag.",
+        .seed = 24,
+        .size = 192,
+        .stock = true,
+        .spawn = .{ 58, 100 },
+        .wind = .{ 0, 0.8 },
+        // Flown in a port of the glider with an autopilot (2026-12-21): about
+        // 95 s and 10 s of flapping. mission_play_test checks the order.
+        .course = &.{ .{ 44, 146 }, .{ 22, 142 }, .{ 88, 132 }, .{ 20, 116 }, .{ 110, 97 }, .{ 40, 30 }, .{ 132, 38 } },
+        .flaps = 10,
+    },
+    .{
         .id = .stray,
         .title = "Bring Home the Stray",
         .goal = "Find the stray by its collar, dart it and keep her alive until the rangers come.",
@@ -76,9 +99,10 @@ pub const all = [_]Definition{
         .id = .rex,
         .title = "The Tables Turn",
         .goal = "Catch the owner before he brings you down.",
-        .brief = "You are a Tyrannosaurus. The owner has a rifle and knows where to hide. Look for his ring on the map.",
+        .brief = "You are a Tyrannosaurus. The owner has a rifle and knows where to hide. The island is fully stocked, and he shoots at whatever comes for him. Look for his ring on the map.",
         .seed = 8,
         .size = 128,
+        .stock = true,
         .spawn = .{ 64, 32 },
         .herd = &.{.{ .species = "thescelosaurus", .count = 3 }},
     },

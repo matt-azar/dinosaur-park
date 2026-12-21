@@ -57,6 +57,20 @@ pub const Fixture = struct {
         const s = try Simulation.init(try Capture.parse(island.bytes), t.allocator);
         return .{ .bytes = island.bytes, .s = s };
     }
+    /// The mission with its island unstocked: only the mission's own
+    /// animals, for duels that other hunters would interrupt.
+    pub fn unstocked(id: scene.Id) !Fixture {
+        var catalog = try Catalog.defaults(t.allocator);
+        defer catalog.deinit();
+        var spec = scene.custom.Spec.init(id);
+        var options = @import("scenarios/expedition.zig").Options.init(spec.definition(id));
+        options.stock = false;
+        spec.extra.options = options;
+        const island = try scene.startVariant(t.allocator, &catalog, id, false, 1, spec);
+        errdefer t.allocator.free(island.bytes);
+        const s = try Simulation.init(try Capture.parse(island.bytes), t.allocator);
+        return .{ .bytes = island.bytes, .s = s };
+    }
     pub fn deinit(self: *Fixture) void {
         if (self.loaded) self.s.deinit();
         t.allocator.free(self.bytes);
@@ -74,7 +88,7 @@ pub const Fixture = struct {
 };
 
 test "scenario editor preserves the controlled animals and runs only on Begin" {
-    for ([_]scene.Id{ .rex, .pig, .cull, .stray, .summit }) |id| {
+    for ([_]scene.Id{ .rex, .pig, .cull, .stray, .summit, .ridge }) |id| {
         var game = try Fixture.init(id, true);
         defer game.deinit();
         const s = &game.s;
@@ -296,7 +310,7 @@ test "developer missions use the selected herd, subject, supplies and cells" {
         \\{"deinonychus":33}
         },
         .{ .id = .rex, .options =
-        \\{"animal":"allosaurus","start_cell":[64,32]}
+        \\{"animal":"allosaurus","start_cell":[64,32],"stock":false}
         , .herd =
         \\{"triceratops":2}
         },

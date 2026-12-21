@@ -22,6 +22,9 @@ const f = struct {
 
 pub const Wind = struct { x: f64, z: f64, strength: f64 };
 pub fn wind(s: *const Sim) Wind {
+    // A mission can hold a steady wind (Ridge Lift): radians toward which
+    // it blows, as the compass, and its strength.
+    if (s.scenario.id != .none) if (s.scenario.definition().wind) |w| return .{ .x = @sin(w[0]), .z = @cos(w[0]), .strength = w[1] };
     const days = 1 + f(s.time.tick) / f(@import("../survival/reserve.zig").dayTicks(s));
     const t = days * std.math.tau / 0.9;
     const a = f(s.input.seed % 997) * 0.37;
@@ -44,6 +47,9 @@ pub const Traveler = struct {
     // runner is evaluated only when this row's jaws actually close.
     runner_for: ?usize = null,
     caught: bool = false,
+    // The runner is another animal's prey too on a stocked island. A
+    // hunter that reaches him ends The Tables Turn for the played rex.
+    taken: bool = false,
     fire: ?struct { cell: i32, x: f64, z: f64 } = null,
     seen: f64 = 1,
     breeze: Wind = .{ .x = 0, .z = 0, .strength = 0 },
@@ -109,7 +115,20 @@ pub fn prepare(s: *Sim) void {
     const m = &park.world.get().map;
     if (s.scenario.id == .rex) {
         const h = s.scenario.subject orelse return;
-        t.* = .{ .runner_for = h.index, .x = s.scenario.runner.x, .z = s.scenario.runner.z };
+        const r = &s.scenario.runner;
+        t.* = .{ .runner_for = h.index, .x = r.x, .z = r.z };
+        // On a stocked island the other carnivores see, smell and hunt
+        // him as they would the owner on foot. The played rex is excluded
+        // as a controlled animal (`interested`).
+        if (!s.scenario.options().stock or s.scenario.status != .running) return;
+        const at = m.cellOf(r.x, r.z);
+        if (!m.inBounds(at.x, at.z)) return;
+        t.active = true;
+        t.cell = @intCast(m.index(at.x, at.z));
+        t.region = m.regionOf(at.x, at.z);
+        t.moving = r.speed >= 0.05;
+        t.eye = m.groundY(r.x, r.z) + 1.6;
+        t.breeze = wind(s);
         return;
     }
     // On land, normal livestock selection applies. In water only the
@@ -405,7 +424,7 @@ pub fn contact(s: *Sim) void {
     const b = &s.population.?.herd;
     const t = &b.ecology.traveler;
     if (!t.active) return;
-    if (s.isReserve() and t.stock == null) {
+    if (s.isReserve() and t.stock == null and t.runner_for == null) {
         const l = &s.survival.life;
         if (t.hunter != 0) {
             l.hunter = t.hunter;
@@ -433,6 +452,11 @@ pub fn contact(s: *Sim) void {
                 return;
             }
             continue;
+        }
+        if (t.runner_for != null) {
+            t.taken = true;
+            d.hunt_rest = 5;
+            return;
         }
         const duration: f64 = if (strike) 2.5 else clock.TICK;
         @import("../survival/survival_health.zig").bite(s, i, p.attack * (0.4 + 0.6 * d.growth) * duration / 60);

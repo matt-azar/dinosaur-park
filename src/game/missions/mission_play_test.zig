@@ -190,7 +190,7 @@ test "win-retry a flyer wakes afloat after reload and flies to a dry bank withou
 test "win-retry the hidden owner waits through an empty bolt and can fire a second magazine" {
     const layout = @import("mission_layout.zig");
     for ([_]bool{ false, true }) |frames| {
-        var game = try Fixture.init(.rex, false);
+        var game = try Fixture.unstocked(.rex);
         defer game.deinit();
         const s = &game.s;
         try s.submit(.{ .scenario = .begin });
@@ -340,7 +340,7 @@ fn animal(s: *Simulation, name: []const u8) !usize {
 }
 
 test "win-retry a Thescelosaurus crossing the owner's bullet shields the rex" {
-    var game = try Fixture.init(.rex, false);
+    var game = try Fixture.unstocked(.rex);
     defer game.deinit();
     const s = &game.s;
     try s.submit(.{ .scenario = .begin });
@@ -481,4 +481,109 @@ test "win-retry pig and rex can steer, rest, eat and interrupt a meal in role" {
         try t.expect(mission.body(s).?.hunger >= fed.hunger);
         try t.expectEqual(.running, st.status);
     }
+}
+
+fn ridgePut(d: *park.animals.Dino, c: [2]u16, above: f64) void {
+    const m = &park.world.get().map;
+    const p = m.cellCenter(c[0], c[1]);
+    d.x = p.x;
+    d.z = p.z;
+    d.y = @max(m.water_level, m.groundY(p.x, p.z)) + above;
+}
+
+fn ridgeClimb(s: *Simulation, ticks: usize) !void {
+    const yaw = s.scenario.input.yaw;
+    for (0..ticks) |n| {
+        if (n % 8 == 0) try s.submit(.{ .scenario = .{ .input = .{ .lift = 1, .yaw = yaw, .ticks = 9 } } });
+        try s.step();
+    }
+}
+
+// Ridge Lift (Matt, 2026-12-20): the markers count only in order and in
+// the air, and landing by the beach wins.
+test "win-retry Ridge Lift passes markers in order and wins on the beach" {
+    const layout = @import("mission_layout.zig");
+    const flight = @import("../player/played_flight.zig");
+    const thermals = @import("../../world/thermals.zig");
+    const motor = @import("../player/owner_motor.zig");
+    var game = try Fixture.init(.ridge, false);
+    defer game.deinit();
+    const s = &game.s;
+    const st = &s.scenario;
+    const course = st.definition().course;
+    const budget = @as(u32, st.definition().flaps) * HZ;
+    try s.submit(.{ .scenario = .begin });
+    const h = st.subject.?;
+    try t.expect(flight.canFly(s, h));
+    try t.expectEqual(0, st.gate);
+    try t.expectEqual(try layout.marker(course, 0), st.goal);
+    try t.expectEqual(budget, st.flap);
+    const m = &park.world.get().map;
+
+    // The south wind lifts air up the south face of the first marker's
+    // peak and sinks it on the north face.
+    const sky = motor.sky(s);
+    try t.expect(sky.wind_z > 5 and @abs(sky.wind_x) < 0.01);
+    const peak = m.cellCenter(course[0][0], course[0][1]);
+    var up: f64 = 0;
+    var down: f64 = 0;
+    for (1..20) |n| {
+        const r: f64 = @floatFromInt(n * 4);
+        up = @max(up, thermals.ridge(m, sky, peak.x, m.groundY(peak.x, peak.z - r) + 10, peak.z - r));
+        down = @min(down, thermals.ridge(m, sky, peak.x, m.groundY(peak.x, peak.z + r) + 10, peak.z + r));
+    }
+    try t.expect(up > 2 and down < 0);
+
+    // Climbing spends wing time only while it flaps in the air.
+    try ridgeClimb(s, 45);
+    try t.expect(flight.flying(s, h));
+    try t.expect(st.flap < budget and st.flap > budget - 45);
+
+    // The second marker does not count before the first.
+    const d = s.population.?.herd.kernel.dinoRow(h.index);
+    ridgePut(d, course[1], 30);
+    try s.step();
+    try t.expectEqual(0, st.gate);
+    for (0..course.len - 1) |i| {
+        ridgePut(d, course[i], 30);
+        try s.step();
+        try t.expectEqual(i + 1, st.gate);
+    }
+    try t.expectEqual(.running, st.status);
+
+    // Out of wing time over the beach, Descend sets it down and wins.
+    st.flap = 0;
+    ridgePut(d, course[course.len - 1], 1);
+    // Slowed to a stall over it, as a player brings it in.
+    const air = &s.population.?.herd.plans[h.index].wild.air;
+    air.x = 0;
+    air.z = 0;
+    air.top = 0;
+    for (0..HZ * 20) |n| {
+        if (n % 8 == 0) try s.submit(.{ .scenario = .{ .input = .{ .lift = -1, .yaw = st.input.yaw, .ticks = 9 } } });
+        try s.step();
+        if (st.status != .running) break;
+    }
+    try t.expectEqual(.won, st.status);
+}
+
+test "win-retry Ridge Lift ends when a flyer out of wing time touches down short of the beach" {
+    var game = try Fixture.init(.ridge, false);
+    defer game.deinit();
+    const s = &game.s;
+    const st = &s.scenario;
+    try s.submit(.{ .scenario = .begin });
+    try ridgeClimb(s, 45);
+    // No wing time left: Climb no longer flaps, and the glide ends on the
+    // ground well short of the beach.
+    st.flap = 0;
+    const d = s.population.?.herd.kernel.dinoRow(st.subject.?.index);
+    ridgePut(d, st.definition().course[2], 0.02);
+    for (0..HZ * 60) |n| {
+        if (n % 8 == 0) try s.submit(.{ .scenario = .{ .input = .{ .lift = 1, .yaw = st.input.yaw, .ticks = 9 } } });
+        try s.step();
+        if (st.status != .running) break;
+    }
+    try t.expectEqual(.lost, st.status);
+    try t.expectEqual(.grounded, st.reason);
 }

@@ -12,6 +12,13 @@
 //! Thermals need land in sunshine: none over water, weak in the early
 //! morning and evening, fewer under cloud and none in rain, stronger in
 //! the dry season. They weaken close to the ground and under the ceiling.
+//!
+//! Ridge lift: wind that meets a slope is pushed up it, and a glider can
+//! hold height along the windward face of a hill (Matt, 2026-12-20: the
+//! Ridge Lift mission). The updraft is the wind speed times the sine of
+//! the slope it climbs, measured a little upwind, strongest near the
+//! ground and fading over `ridge_depth` meters above it. On the lee side
+//! the air sinks at half that rate.
 const std = @import("std");
 const park = @import("park");
 const Weather = @import("weather.zig").State;
@@ -29,6 +36,11 @@ const radius = .{ 80.0, 150.0 };
 const base = 25.0;
 const top = 30.0;
 pub const ceiling = 140.0;
+/// Wind speed (m/s) at full strength, how far above the ground ridge lift
+/// fades by e, and the run (m) over which the slope is measured.
+pub const wind_speed = 9.0;
+const ridge_depth = 35.0;
+const ridge_run = 10.0;
 
 pub const Sky = struct {
     /// 0 at dawn to 1 at the end of the day, as `ecology.day_fraction`.
@@ -36,6 +48,9 @@ pub const Sky = struct {
     weather: ?Weather = null,
     /// Game seconds since the park began.
     seconds: f64,
+    /// The wind, in m/s toward +x and +z: it gives ridge lift.
+    wind_x: f64 = 0,
+    wind_z: f64 = 0,
 };
 
 /// How strongly the sun drives thermals now, 0 to 1.
@@ -82,9 +97,33 @@ pub fn at(m: *const park.map.Map, sky: Sky, gx: i64, gz: i64) ?Thermal {
     };
 }
 
-/// Vertical air speed (m/s, up positive) at a point.
+fn floor(m: *const park.map.Map, x: f64, z: f64) f64 {
+    return @max(m.water_level, m.groundY(x, z));
+}
+
+/// Air pushed up (or down, in the lee) by the wind meeting the ground.
+pub fn ridge(m: *const park.map.Map, sky: Sky, x: f64, y: f64, z: f64) f64 {
+    const speed = std.math.hypot(sky.wind_x, sky.wind_z);
+    if (speed < 0.01) return 0;
+    const ux = sky.wind_x / speed;
+    const uz = sky.wind_z / speed;
+    // The air starts to rise before it reaches the slope.
+    const cx = x - ux * ridge_run;
+    const cz = z - uz * ridge_run;
+    const grade = (floor(m, cx + ux * ridge_run, cz + uz * ridge_run) - floor(m, cx - ux * ridge_run, cz - uz * ridge_run)) / (2 * ridge_run);
+    const sine = grade / @sqrt(1 + grade * grade);
+    const above = @max(0, y - floor(m, x, z));
+    const high = std.math.clamp((m.water_level + ceiling - y) / top, 0, 1);
+    return speed * sine * @as(f64, if (sine < 0) 0.5 else 1) * @exp(-above / ridge_depth) * high;
+}
+
+/// Vertical air speed (m/s, up positive) at a point: thermals and ridge lift.
 pub fn rising(m: *const park.map.Map, sky: Sky, x: f64, y: f64, z: f64) f64 {
-    const ground = @max(m.water_level, m.groundY(x, z));
+    return thermal(m, sky, x, y, z) + ridge(m, sky, x, y, z);
+}
+
+fn thermal(m: *const park.map.Map, sky: Sky, x: f64, y: f64, z: f64) f64 {
+    const ground = floor(m, x, z);
     const low = std.math.clamp((y - ground) / base, 0, 1);
     const high = std.math.clamp((m.water_level + ceiling - y) / top, 0, 1);
     const fade = low * high;

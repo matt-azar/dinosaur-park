@@ -153,7 +153,11 @@ pub fn bodyOf(s: *const Simulation, t: Target) ?Body {
 
 /// The plate's title: a named animal by its name, otherwise its kind.
 pub fn title(s: *const Simulation, buf: []u8) []const u8 {
-    if (mission(s)) return if (s.scenario.id == .pig) "Feral pig" else "Tyrannosaurus";
+    if (mission(s)) return switch (s.scenario.id) {
+        .pig => "Feral pig",
+        .ridge => "Quetzalcoatlus",
+        else => "Tyrannosaurus",
+    };
     switch (target(s) orelse return "") {
         .egg => |n| return egg.title(s, n, buf),
         .stock => |n| {

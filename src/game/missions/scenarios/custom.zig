@@ -32,7 +32,7 @@ pub const Rule = enum {
 
     pub fn fields(id: Id) []const Rule {
         return switch (id) {
-            .summit => &.{ .deadline, .radius },
+            .summit, .ridge => &.{ .deadline, .radius },
             .stray => &.{ .deadline, .pickup },
             .cull, .rex => &.{.deadline},
             .pig => &.{.survive},
@@ -54,6 +54,8 @@ pub const Rules = struct {
     pub fn init(id: Id) Rules {
         var r = Rules{};
         if (id == .summit) r.radius = 4;
+        // A marker counts within this many meters of its pole, in the air.
+        if (id == .ridge) r.radius = 20;
         if (id == .stray) r.pickup = 120;
         return r;
     }

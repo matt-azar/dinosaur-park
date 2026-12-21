@@ -200,15 +200,38 @@ pub fn install(s: *Simulation) !void {
     try place(s, !authored);
 }
 
+/// Ridge Lift's marker `i` as a cell: the markers stand in the air over
+/// the slopes, so they need no open ground. The last is the landing.
+pub fn marker(course: []const [2]u16, i: usize) !i32 {
+    const m = &park.world.get().map;
+    if (i >= course.len) return error.InvalidScenarioCell;
+    const c = course[i];
+    if (!m.inBounds(c[0], c[1])) return error.InvalidScenarioCell;
+    return @intCast(m.index(c[0], c[1]));
+}
+
 pub fn goal(s: *Simulation) !i32 {
     const st = &s.scenario;
     const cfg = st.options();
     if (cfg.goal_cell) |c| return openCell(c);
+    if (st.id == .ridge) return marker(st.definition().course, 0);
     if (st.id == .summit) return summit(s, cfg.summit_least);
     if (st.id != .stray) return -1;
     const m = &park.world.get().map;
     const land = m.regionInfo(m.regionOf(@rem(st.spawn, m.n), @divTrunc(st.spawn, m.n))) orelse return error.FindOpenGround;
     return findStray(land, st.spawn, cfg.stray_from, cfg.stray_to);
+}
+
+/// Stock the island as a reserve is, clear of the start and the goal, or
+/// in The Tables Turn of the owner's first hiding place.
+pub fn stock(s: *Simulation) !u32 {
+    const st = &s.scenario;
+    const m = &park.world.get().map;
+    const other: i32 = if (st.goal >= 0) st.goal else if (st.id == .rex) hidden: {
+        const c = m.cellOf(st.runner.x, st.runner.z);
+        break :hidden @intCast(m.index(c.x, c.z));
+    } else st.spawn;
+    return wildlife.stockIsland(s, .{ .avoid = &.{ st.spawn, other } });
 }
 
 pub fn place(s: *Simulation, populate: bool) !void {
@@ -224,7 +247,8 @@ pub fn place(s: *Simulation, populate: bool) !void {
         st.subject = try founder(s, @tagName(cfg.animal), st.spawn, true);
         st.runner = try hide(s, st.spawn);
     }
-    if (populate and cfg.stock) _ = try wildlife.stockIsland(s, .{ .avoid = &.{ st.spawn, st.goal } });
+    if (st.id == .ridge) st.subject = try founder(s, "quetzalcoatlus", st.spawn, false);
+    if (populate and cfg.stock) _ = try stock(s);
     if (st.id == .stray) {
         const h = try founder(s, @tagName(cfg.stray), st.goal, false);
         const b = &s.population.?.herd;

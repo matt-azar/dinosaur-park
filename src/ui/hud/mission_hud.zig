@@ -23,7 +23,7 @@ const flag = 0xff6451;
 fn color(id: scenario.Id) u32 {
     return switch (id) {
         .stray => signal,
-        .summit => flag,
+        .summit, .ridge => flag,
         else => gold,
     };
 }
@@ -148,7 +148,7 @@ fn map(c: Canvas, s: *const Simulation, d: play.Body, target: ?play.Mark) !void 
     const sheet = @import("overlay_shapes.zig").Sheet.viewport(c, x, y, side, orbit.extent, @splat(0), 1);
     const p = sheet.at(f32of(mark.map_x), f32of(mark.map_z));
     const rgb = color(s.scenario.id);
-    if (s.scenario.id == .summit) return sheet.flag(p, rgb);
+    if (s.scenario.id == .summit or s.scenario.id == .ridge) return sheet.flag(p, rgb);
     try sheet.goal(p, f32of(mark.radius) * sheet.unit, rgb);
 }
 
@@ -304,7 +304,7 @@ test "Clay mission compass keeps live human and animal markers clear of the mete
     defer data.deinit();
     var mesh = @import("../../presentation/rendering/mesh.zig").Mesh.init(t.allocator);
     defer mesh.deinit();
-    for ([_]scenario.Id{ .stray, .cull, .summit, .pig, .rex }) |id| {
+    for ([_]scenario.Id{ .stray, .cull, .summit, .ridge, .pig, .rex }) |id| {
         defer park.world.shutdown();
         const bytes = (try scenario.start(t.allocator, &data, id, false)).bytes;
         defer t.allocator.free(bytes);

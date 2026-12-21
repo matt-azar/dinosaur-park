@@ -507,6 +507,9 @@ test "developer mission copies apply new animals and a typed start to the saved 
     var tmp = t.tmpDir(.{});
     defer tmp.cleanup();
     var d = Draft.init(.rex);
+    try data.accept(&d, .rex, .mission,
+        \\{"stock":false}
+    );
     try data.accept(&d, .rex, .herd,
         \\{"thescelosaurus":2}
     );
@@ -520,7 +523,7 @@ test "developer mission copies apply new animals and a typed start to the saved 
     d = try draftFor(tmp.dir, io, key);
     try t.expectEqual([2]u16{ 64, 32 }, d.spec.extra.options.?.start_cell.?);
     try data.accept(&d, .rex, .mission,
-        \\{"animal":"allosaurus","start_cell":[62,24]}
+        \\{"animal":"allosaurus","start_cell":[62,24],"stock":false}
     );
     try data.accept(&d, .rex, .herd,
         \\{"triceratops":4}

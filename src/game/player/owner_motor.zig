@@ -446,11 +446,15 @@ fn soar(s: *const Sim, c: *Craft, i: Input, w: Wings, gl: Glider) void {
     c.climb = if (y <= next.y) @max(0, v[1]) else if (y >= ceiling) @min(0, v[1]) else v[1];
 }
 /// The hour, weather and clock that drive thermals (`world/thermals.zig`).
+/// The wind is the one the animals smell by (`hunting_owner.wind`).
 pub fn sky(s: *const Sim) thermals.Sky {
+    const w = @import("../dinosaurs/hunting_owner.zig").wind(s);
     return .{
         .day_fraction = if (s.population) |p| p.herd.ecology.day_fraction else 0.5,
         .weather = s.forecast,
         .seconds = @as(f64, @floatFromInt(s.time.tick)) / @as(f64, @floatFromInt(@import("../../integration/clock.zig").HZ)),
+        .wind_x = w.x * w.strength * thermals.wind_speed,
+        .wind_z = w.z * w.strength * thermals.wind_speed,
     };
 }
 pub fn fly(s: *Sim, e: *Entity, i: Input) void {
