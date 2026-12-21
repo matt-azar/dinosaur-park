@@ -1,0 +1,15 @@
+{
+  "title": "Deinosuchus played from the water",
+  "goal": "A played Deinosuchus hides, lunges, drags prey under and fishes",
+  "accept": "Careless script survives four days in at most 3 of 12 reserves, hiding script in at least 9 of 12, and Matt plays it",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/deinosuchus-play.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-croc",
+  "paths": [
+    "docs/handoffs/deinosuchus-play.md"
+  ],
+  "risk": "simulation"
+}
