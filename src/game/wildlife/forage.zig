@@ -14,10 +14,13 @@ const Text = []const u8;
 
 pub const Water = enum { dry, sea, fresh };
 const Spot = struct { kind: Water, heading: ?f64 = null };
-fn waterSpot(x: f64, z: f64) Spot {
+/// `toward` picks the fresh water nearest that heading, so an animal turns
+/// no farther than it must.
+fn waterSpot(x: f64, z: f64, toward: f64) Spot {
     const m = &park.world.get().map;
     const c = m.cellOf(x, z);
     var result = Spot{ .kind = .dry };
+    var least = std.math.inf(f64);
     for (0..3) |j| for (0..3) |i| {
         const cx = c.x + @as(i64, @intCast(i)) - 1;
         const cz = c.z + @as(i64, @intCast(j)) - 1;
@@ -25,19 +28,24 @@ fn waterSpot(x: f64, z: f64) Spot {
         if (!m.isSea(cx, cz)) {
             if (cx == c.x and cz == c.z) return .{ .kind = .fresh };
             const center = m.cellCenter(cx, cz);
-            return .{ .kind = .fresh, .heading = std.math.atan2(center.x - x, center.z - z) };
-        }
-        result.kind = .sea;
+            const heading = std.math.atan2(center.x - x, center.z - z);
+            const turn = @abs(park.map.wrapPi(heading - toward));
+            if (turn < least) {
+                least = turn;
+                result = .{ .kind = .fresh, .heading = heading };
+            }
+        } else if (result.kind == .dry) result.kind = .sea;
     };
     return result;
 }
 
 pub fn water(x: f64, z: f64) Water {
-    return waterSpot(x, z).kind;
+    return waterSpot(x, z, 0).kind;
 }
 
-pub fn waterHeading(x: f64, z: f64) ?f64 {
-    return waterSpot(x, z).heading;
+/// The way to face the fresh water beside this spot, null when standing in it.
+pub fn waterHeading(x: f64, z: f64, toward: f64) ?f64 {
+    return waterSpot(x, z, toward).heading;
 }
 
 /// Shared by harvesting, hand picking and player-controlled pigs.

@@ -15,6 +15,8 @@ Overlap: item-142 (Grok Build) claims all of `src/game/`, `src/presentation/`, `
 - `b04a6890`: the played body is hidden in first person outside missions, and the park's advice cards are hidden while playing.
 - Review fixes (independent review of the two commits): a darted, sold or slung played animal no longer stops the viewer (steer errors are caught, `played.step` releases any animal that is no longer controllable, a sleeping controlled dinosaur stays asleep), a save made while paused after such a loss opens in the park view, and a failed take keeps the current animal.
 
+- 2026-12-21, Matt: "the dinosaur will often instantaneously pivot its body to drink." `animal_control.approach` now stops the animal, turns it with `behavior.turnTo` (the walker's `turnCap` and `steerRate`, at the run pace) and lowers its head and starts the drink timer once it faces within 0.35 rad. Eating a carcass uses the same path. Goats and pigs turn at 3.2 rad/s. `forage.waterHeading` picks the fresh water nearest the current heading instead of the first cell in map order. Moving cancels the turn. A fence in the way lets it drink from where it stands. AI animals still snap on arrival at water, feeders and trees (`Routine.face` in `behavior.zig`), left alone because it changes the simulation for every animal. Tests: `zig build test`, "herd control: a played animal turns round to the water at its own pace before it drinks".
+
 ## Choices made (not confirmed by Matt)
 
 - Play is offered for any living dinosaur that is awake and on the ground, and any living goat or pig, in parks (sandbox and normal) and reserves. Not in missions or exercises other than through their own rules.

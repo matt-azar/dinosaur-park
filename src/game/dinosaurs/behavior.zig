@@ -201,6 +201,26 @@ pub fn orient(g: Ground, d: *animal.Dino, heading: f64) void {
     _ = Animals.bodyTo(g, d, body, &fences, d.x, d.z, heading);
 }
 
+/// Close enough to `heading` for the neck to do the rest.
+pub fn facing(from: f64, heading: f64) bool {
+    return @abs(park.map.wrapPi(heading - from)) < 0.35;
+}
+
+/// Turns a standing animal toward `heading` at the walker's own turning
+/// pace, hurried as at a run. False once a fence stops the turn. The caller
+/// holds the walk lease back, because the walker would reset the turn rate.
+pub fn turnTo(g: Ground, d: *animal.Dino, heading: f64, dt: f64) bool {
+    const diff = park.map.wrapPi(heading - d.heading);
+    d.turn = Animals.steerRate(d, diff, Animals.turnCap(d, true, 0), dt);
+    const before = d.heading;
+    const want = d.turn * dt;
+    orient(g, d, before + want);
+    const made = park.map.wrapPi(d.heading - before);
+    if (@abs(want) < 1e-6 or @abs(made) >= 0.1 * @abs(want)) return true;
+    d.turn = 0;
+    return false;
+}
+
 pub fn pause(p: *dinos.Plan, d: *animal.Dino, next: State, seconds: f64) void {
     hunting.forget(d);
     // A challenge or defense can interrupt a neighbor after it already

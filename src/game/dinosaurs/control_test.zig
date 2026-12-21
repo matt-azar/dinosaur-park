@@ -11,6 +11,7 @@ const control = @import("animal_control.zig");
 const stock = @import("../wildlife/stock_birth.zig");
 const Bite = @import("ecology.zig").Bite;
 const ai = @import("behavior.zig");
+const clock = @import("../../integration/clock.zig");
 const side = 128;
 
 test "herd control: a moving animal cannot drink or feed, the other action interrupts and meat stops when a carcass disappears" {
@@ -35,6 +36,7 @@ test "herd control: a moving animal cannot drink or feed, the other action inter
     b.stock.extra[0].meat_kg = 40;
     d.hunger = 0.75;
     d.thirst = 0.6;
+    d.heading = -std.math.pi / 2.0; // the water lies west, the carcass east
     try control.steer(s, h, 0, 1, false);
     try expect(!try control.drink(s, h) and !try control.feed(s, h));
     try control.steer(s, h, 0, 0, false);
@@ -47,13 +49,23 @@ test "herd control: a moving animal cannot drink or feed, the other action inter
     try control.steer(s, h, 0, 0, false);
     try expect(try control.drink(s, h));
     try expect(try control.feed(s, h));
+    try equal(.idle, ai.state(d));
+    for (0..150) |_| {
+        try control.dinoTick(b, h.index, clock.TICK);
+        if (ai.state(d) == .eat) break;
+        try equal(0.75, d.hunger);
+    }
     try control.dinoTick(b, h.index, 0.2);
     try expect(d.hunger < 0.75 and b.stock.extra[0].meat_kg < 40);
+    try control.steer(s, h, 0, 1, false);
+    try control.steer(s, h, 0, 0, false);
+    d.heading = -std.math.pi / 2.0;
     try expect(try control.drink(s, h));
     try equal(-1, d.target);
     try control.dinoTick(b, h.index, control.drink_time);
     try equal(0, d.thirst);
     try expect(try control.feed(s, h));
+    d.heading = std.math.pi / 2.0;
     const hunger = d.hunger;
     b.stock.extra[0].meat_kg = 0;
     try control.dinoTick(b, h.index, 0.1);
@@ -61,6 +73,70 @@ test "herd control: a moving animal cannot drink or feed, the other action inter
     try equal(.idle, ai.state(d));
     control.releaseControl(s, h);
     try expect(@as(u32, @intFromFloat(d.dflags)) & an.DF.DF_CONTROLLED == 0);
+}
+
+test "herd control: a played animal turns round to the water at its own pace before it drinks" {
+    // West is behind it, so it turns all the way round. North-west and west
+    // are both water in the second round, and it takes the shorter turn.
+    for ([_][]const u8{ "tyrannosaurus", "deinonychus", "brachiosaurus" }) |name| {
+        for ([_]f64{ std.math.pi / 2.0, -0.6 }) |start| {
+            var p = try Scene.init(true);
+            defer p.deinit();
+            const s = &p.s;
+            const m = &park.world.get().map;
+            for (39..42) |z| _ = m.setCell(@intCast(z * side + 39), park.map.WATER, 0, 0, 0, false);
+            const h = try p.founder(name, 40, 40, false);
+            try p.census();
+            try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+            const d = s.population.?.herd.kernel.dinoRow(h.index);
+            d.heading = start;
+            d.pheading = start;
+            d.thirst = 0.6;
+            const cap = an.Animals.turnCap(d, true, 0) * clock.TICK;
+            try s.submit(.{ .animal = .drink });
+            var last = d.heading;
+            var turned: f64 = 0;
+            var rate: f64 = 0;
+            var ticks: usize = 0;
+            while (d.thirst > 0.1) : (ticks += 1) {
+                try expect(ticks < 200);
+                try s.step();
+                const by = park.map.wrapPi(d.heading - last);
+                last = d.heading;
+                // Never faster than its cap, gathering pace over several ticks.
+                try expect(@abs(by) <= cap + 1e-9);
+                try expect(@abs(by - rate) <= cap * 0.35 or @abs(by) < 1e-9);
+                rate = by;
+                turned += @abs(by);
+                const left = @abs(park.map.wrapPi(@import("../wildlife/forage.zig").waterHeading(d.x, d.z, d.heading).? - d.heading));
+                if (ai.state(d) == .drink) try expect(left < 0.36);
+            }
+            try expect(turned < std.math.pi);
+            if (start < 0) try expect(turned < 0.6);
+            if (start > 0) try expect(turned > 1);
+        }
+    }
+}
+
+test "herd control: a goat turns to the water over several ticks" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const b = &p.s.population.?.herd;
+    _ = park.world.get().map.setCell(40 * side + 39, park.map.WATER, 0, 0, 0, false);
+    const n = try stock.grown(b, sp.GOAT, 40, 40);
+    try p.census();
+    const goat = b.kernel.stockRow(0);
+    goat.heading = std.math.pi / 2.0;
+    goat.thirst = 0.6;
+    try expect(try control.drinkStock(&p.s, n));
+    var ticks: usize = 0;
+    while (goat.thirst > 0.1) : (ticks += 1) {
+        try expect(ticks < 60);
+        const before = goat.heading;
+        try control.needs(b, clock.TICK);
+        try expect(@abs(park.map.wrapPi(goat.heading - before)) <= 3.2 * clock.TICK + 1e-9);
+    }
+    try expect(@abs(park.map.wrapPi(goat.heading + std.math.pi / 2.0)) < 0.35);
 }
 
 test "herd control: jaws resolve a fresh target at 34 percent, miss behind a fence and do not double hit" {

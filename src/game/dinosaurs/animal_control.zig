@@ -8,7 +8,8 @@ const Batch = @import("dinos.zig").DinoBatch;
 const Handle = @import("../simulation/entities.zig").Handle;
 const Manual = @import("ecology.zig").Manual;
 const Bite = @import("ecology.zig").Bite;
-const orient = @import("behavior.zig").orient;
+const behavior = @import("behavior.zig");
+const orient = behavior.orient;
 const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
 const plants = @import("../wildlife/wild_plants.zig");
@@ -20,6 +21,7 @@ const SF = an.SF;
 const DS = an.DS;
 const ST = an.ST;
 const controlled = an.DF.DF_CONTROLLED;
+const drinking: f64 = @backingInt(behavior.State.drink);
 pub const drink_time: f64 = 1.2;
 pub const mouthful: f64 = 2.0;
 pub const impact = strike_move.impact;
@@ -282,8 +284,9 @@ pub fn drink(s: *Sim, h: Handle) !bool {
     hunting.forget(d);
     wild.food = .none;
     wild.food_cell = -1;
-    if (forage.waterHeading(d.x, d.z)) |yaw| orient(an.Ground.now(), d, yaw);
-    d.state = 5;
+    // It turns to the water first (`approach`), then puts its head down.
+    const yaw = forage.waterHeading(d.x, d.z, d.heading);
+    d.state = if (yaw == null or behavior.facing(d.heading, yaw.?)) drinking else DS.DS_IDLE;
     return true;
 }
 pub fn drinkStock(s: *Sim, n: u32) !bool {
@@ -292,8 +295,8 @@ pub fn drinkStock(s: *Sim, n: u32) !bool {
     const a = b.kernel.stockRow(i);
     if (!beginDrink(&b.stock.social[i].manual, a.x, a.z)) return false;
     a.put(SF.SF_HEAD_DOWN, false);
-    if (forage.waterHeading(a.x, a.z)) |yaw| a.heading = yaw;
-    a.state = ST.ST_DRINK;
+    const yaw = forage.waterHeading(a.x, a.z, a.heading);
+    a.state = if (yaw == null or behavior.facing(a.heading, yaw.?)) ST.ST_DRINK else ST.ST_WATCH;
     return true;
 }
 
@@ -312,7 +315,6 @@ pub fn feed(s: *Sim, h: Handle) !bool {
         const food = hunting.nearest(b, d, p, r) orelse return false;
         if (food.mealGap(b, d) == null) return false;
         food.choose(d, p);
-        if (food.distance(d) > 0.1) orient(g, d, std.math.atan2(food.x - d.x, food.z - d.z));
     } else {
         const cx = g.cellOf(d.x);
         const cz = g.cellOf(d.z);
@@ -327,7 +329,8 @@ pub fn feed(s: *Sim, h: Handle) !bool {
         }
     }
     w.manual = .{ .action = .eat, .remaining = mouthful };
-    d.state = DS.DS_EAT;
+    const yaw = actionHeading(b, d, .eat);
+    d.state = if (yaw == null or behavior.facing(d.heading, yaw.?)) DS.DS_EAT else DS.DS_IDLE;
     return true;
 }
 pub fn feedStock(s: *Sim, n: u32) !bool {
@@ -425,6 +428,35 @@ fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, h
     try strike_move.played(b, row, stock, manual, x, z, heading);
 }
 
+/// The way a played dinosaur faces to drink or to eat a carcass. Null when
+/// it has no need to turn.
+fn actionHeading(b: *Batch, d: *const an.Dino, action: @FieldType(Manual, "action")) ?f64 {
+    switch (action) {
+        .drink => return forage.waterHeading(d.x, d.z, d.heading),
+        .eat => {
+            if (!d.has(sp.CARNIVORE)) return null;
+            const meal = hunting.current(b, d, an.Ground.now().regionOf(d.x, d.z)) orelse return null;
+            return if (meal.distance(d) > 0.1) std.math.atan2(meal.x - d.x, meal.z - d.z) else null;
+        },
+        .none, .strike => return null,
+    }
+}
+
+const Approach = enum { ready, turning, wait };
+/// It pulls up, turns to its water or carcass at its own pace and only then
+/// lowers its head (Matt, 2026-12-21: the body snapped round to drink).
+/// It eases through the last of the turn with its head already going down.
+fn approach(b: *Batch, d: *an.Dino, action: @FieldType(Manual, "action"), dt: f64) Approach {
+    const yaw = actionHeading(b, d, action) orelse return .ready;
+    const faced = behavior.facing(d.heading, yaw);
+    if (d.speed > 0.01) return if (faced) .ready else .wait;
+    if (@abs(park.map.wrapPi(yaw - d.heading)) < 0.01) return .ready;
+    // Against a fence it drinks or eats from where it stands.
+    const free = behavior.turnTo(an.Ground.now(), d, yaw, dt);
+    if (!free) return .ready;
+    return if (faced) .turning else .wait;
+}
+
 pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     const p = &b.plans[i];
     const a = &p.wild.manual;
@@ -438,6 +470,15 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     if (p.wild.airborne) {
         d.lease = 0;
         return;
+    }
+    const near = approach(b, d, a.action, dt);
+    if (a.action == .drink or a.action == .eat) {
+        d.state = if (near == .wait) DS.DS_IDLE else if (a.action == .drink) drinking else DS.DS_EAT;
+        if (near == .wait) {
+            // Still pulling up, it needs the walker to slow it down.
+            if (d.speed > 0.01) b.go(i, 0) else d.lease = 0;
+            return;
+        }
     }
     const before = a.remaining;
     a.remaining = tm.down(before, dt);
@@ -471,6 +512,10 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
         d.state = DS.DS_IDLE;
     }
     if (d.has(sp.DEAD)) return;
+    if (near == .turning) {
+        d.lease = 0;
+        return;
+    }
     b.go(i, if (a.run) an.GO.GO_RUN else 0);
 }
 
@@ -493,6 +538,13 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
     const manual = &b.stock.social[i].manual;
     // Avoid a second step from the native land-only steering pass.
     a.speed = 0;
+    if (manual.action == .drink) if (forage.waterHeading(a.x, a.z, a.heading)) |yaw| {
+        // The herd's own turning pace on the spot.
+        const faced = behavior.facing(a.heading, yaw);
+        a.heading = park.map.wrapPi(a.heading + std.math.clamp(park.map.wrapPi(yaw - a.heading), -3.2 * dt, 3.2 * dt));
+        a.state = if (faced) ST.ST_DRINK else ST.ST_WATCH;
+        if (!faced) return;
+    };
     const before = manual.remaining;
     manual.remaining = tm.down(before, dt);
     const head: f64 = switch (manual.action) {
