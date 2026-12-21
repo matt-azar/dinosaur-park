@@ -843,6 +843,8 @@ func _place_camera(c: PackedFloat32Array) -> void:
 	var quality := int(c[59])
 	var sh_setting := int(c[62]) if c.size() > 62 else SHADOWS[clampi(quality, 0, 3)]
 	var walking := (c[69] > 0.5) if c.size() > 69 else false
+	if args.has("shadow-walk"): # test only: walk mode's shadows in any view
+		walking = true
 	var level: int = 0 if c[32] < 0.5 else clampi(sh_setting, 0, 3)
 	if level != shadow_level or walking != shadow_walking:
 		var quality_changed := shadow_level != -1 and level != shadow_level
@@ -859,6 +861,22 @@ func _terrain_cast() -> GeometryInstance3D.ShadowCastingSetting:
 	if shadow_level == 1:
 		return GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+## Walk mode's shadows were one orthogonal map, as 0.3.1's, of 11 to 22 cm
+## texels over the whole range. On foot, shadows of thin things close by (a
+## Viewing Tower's lattice, fences, rails) were one or two texels wide, and as
+## the sun turned their stair-steps changed every frame (Matt, 2026-12-20,
+## "Shadows still flicker too much"). Walk mode now splits off a near map for
+## the first WALK_SPLIT of the range (6 to 11 m), about ten times as sharp.
+const WALK_SPLIT := 0.12
+
+
+## Godot's directional shadow layout for shadow setting `sh`.
+func shadow_mode(sh: int, walking: bool) -> DirectionalLight3D.ShadowMode:
+	if sh >= 3 and not walking:
+		return DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	return DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 
 ## 0.3.1's _apply_shadows (scripts/main.gd:3697-3705).
@@ -880,12 +898,13 @@ func _apply_shadows(sh: int, walking: bool) -> void:
 		node.cast_shadow = cast
 		_terrain_layers(node)
 	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(sh, 0, 3)], true)
+	sun.directional_shadow_mode = shadow_mode(sh, walking)
 	if walking:
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		sun.directional_shadow_max_distance = [50.0, 50.0, 70.0, 90.0][clampi(sh, 0, 3)]
+		sun.directional_shadow_split_1 = WALK_SPLIT
 	else:
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if sh >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = [110.0, 110.0, 170.0, 260.0][clampi(sh, 0, 3)]
+		sun.directional_shadow_split_1 = 0.1
 	RenderingServer.directional_soft_shadow_filter_set_quality(shadow_filter(sh))
 
 
@@ -1024,34 +1043,40 @@ static func _lin(col: Color) -> Vector3:
 ## crawled each frame. Holding the light and stepping it every 0.5 degrees
 ## stopped the crawl but made the shadows jump (Matt, same day).
 ##
-## Now the light turns every frame, but only about the axis from the world's
-## origin through the ground the view looks at (P). Such a turn leaves P's
-## place on Godot's grid exactly as it was, so near P the grid does not
-## slide at all and shadows move only as their casters' shadows really move.
-## Whatever of the sun's motion such a turn cannot follow is let fall behind,
-## up to SUN_LAG_DEG (nobody can see shadows a degree off the sun), and taken
-## up a little each frame while the view moves, when the picture changes
-## anyway. Only a view held still for long (about 10 s at speed 1) catches
-## up by sliding the grid, at a fraction of the old crawl and never in a jump.
-## `--sun-lock 0` turns the light with the sun again.
-const SUN_LAG_DEG := 1.5
+## The locked turn of item-202 still flickered on Matt's laptop beside the
+## Viewing Tower (2026-12-20, recording): the dappled shadows of a lattice
+## close to the eye shift with any turn of the light, about any axis. So the
+## light also holds still while the view does, letting the sun get ahead by
+## up to SUN_LAG_DEG (about 5 s at speed 1: the 480 s day turns the sun about
+## 0.375 degrees a second), and takes that up at SUN_CATCH_DEG_S while the
+## view moves, when the picture changes anyway. Past the lag it follows the
+## sun every frame without steps, turning about the axis from the world's
+## origin through the ground the view looks at (P) where it can: such a turn
+## leaves P's place on Godot's texel grid, which is snapped from the origin,
+## exactly as it was, so the stair-steps near P do not crawl. Near the
+## horizon the lag shrinks to nothing, so the held light never sets before
+## the sun's disc. Walk mode's sharp near map (WALK_SPLIT) does the rest.
+## `--sun-lock 0` turns the light with the sun every frame.
+const SUN_LAG_DEG := 2.0
 ## Just above Godot's 0.001 switch for the fog's sun glow (see _light).
 const SUN_SCATTER_FLOOR := 0.002
-const SUN_CATCH_DEG := 0.05 # taken up a frame while the view moves
-const SUN_CAM_MOVE := 0.05 # meters a frame
-const SUN_CAM_TURN_DEG := 0.2 # degrees a frame
+const SUN_CATCH_DEG_S := 1.0 # taken up a second while the view moves
+const SUN_CAM_MOVE := 0.3 # meters a second
+const SUN_CAM_TURN_DEG := 3.0 # degrees a second
 var sun_basis := Basis()
 var sun_locked := false
 var sun_cam_last := Transform3D()
 var sun_dir_last := Vector3.ZERO
+var ground_at := Vector2.INF
+var ground_y := 0.0
 
 
 ## The light's basis for the true direction toward the sun `dir`.
-func _shadow_basis(dir: Vector3) -> Basis:
+func _shadow_basis(dir: Vector3, delta: float) -> Basis:
 	var up := Vector3.UP if absf(dir.y) < 0.98 else Vector3.FORWARD
 	var fresh := Basis.looking_at(-dir, up).orthonormalized()
 	var lock_on := String(args.get("sun-lock", "1")) != "0"
-	if not lock_on or not sun_locked or shadow_level <= 0 or cam == null or not sun.shadow_enabled:
+	if not lock_on or not sun_locked or shadow_level <= 0 or cam == null:
 		sun_locked = lock_on and shadow_level > 0 and cam != null
 		sun_basis = fresh
 		sun_dir_last = dir
@@ -1059,28 +1084,34 @@ func _shadow_basis(dir: Vector3) -> Basis:
 			sun_cam_last = cam.global_transform
 		return fresh
 	var xf := cam.global_transform
-	var moving := xf.origin.distance_to(sun_cam_last.origin) > SUN_CAM_MOVE \
-			or (-xf.basis.z).angle_to(-sun_cam_last.basis.z) > deg_to_rad(SUN_CAM_TURN_DEG)
+	var dt := maxf(delta, 1.0 / 240.0)
+	var moving := xf.origin.distance_to(sun_cam_last.origin) > SUN_CAM_MOVE * dt \
+			or (-xf.basis.z).angle_to(-sun_cam_last.basis.z) > deg_to_rad(SUN_CAM_TURN_DEG) * dt
 	sun_cam_last = xf
-	var n := 1 if shadow_walking else (4 if shadow_level >= 3 else 2)
+	var n := sun_shadow.cascades.size() if sun_shadow.active() else (4 if shadow_mode(shadow_level, shadow_walking) == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS else 2)
 	var dist := SunShadow.split_distances(cam, sun, n)
-	var p := SunShadow.look_point(xf, 0.5 * dist[n])
+	var p := SunShadow.look_point(xf, 0.5 * dist[n], _ground_under(xf.origin))
 	var step := dir.angle_to(sun_dir_last) if sun_dir_last != Vector3.ZERO else 0.0
 	sun_dir_last = dir
-	var next := lock_turn(sun_basis, dir, p, deg_to_rad(SUN_LAG_DEG), deg_to_rad(SUN_CATCH_DEG) if moving else 0.0, step)
+	# No lag with the sun within 4 degrees of the horizon.
+	var lag := deg_to_rad(SUN_LAG_DEG) * clampf((dir.y - 0.02) / 0.05, 0.0, 1.0)
+	var next := lock_turn(sun_basis, dir, p, lag, deg_to_rad(SUN_CATCH_DEG_S) * dt if moving else 0.0, step)
 	sun_basis = fresh if next == Basis() else next
 	return sun_basis
 
 
-## `prev` turned toward `dir` about the axis from the origin through `p`, so
-## `p` keeps its light-space x and y. The rest of the way to `dir` is left
-## behind, but by no more than `max_lag` radians, and `catch_up` radians of it
-## are taken now. `step` is how far the sun itself turned since the last
+## `prev` as it is while it is no more than `max_lag` radians from `dir` and
+## nothing is to be caught up. Otherwise turned toward `dir` about the axis
+## from the origin through `p`, so `p` keeps its light-space x and y, and
+## then straight toward `dir` until it is `catch_up` radians nearer but no
+## more than `max_lag` behind. `step` is how far the sun itself turned since the last
 ## frame. Basis() after a jump of the sun (a time skip, a load).
 static func lock_turn(prev: Basis, dir: Vector3, p: Vector3, max_lag: float, catch_up: float, step: float) -> Basis:
 	var z := prev.z
 	if z.angle_to(dir) > max_lag + deg_to_rad(3.0) or p.length() < 1.0:
 		return Basis()
+	if catch_up <= 0.0 and z.angle_to(dir) <= max_lag:
+		return prev
 	var axis := z.cross(dir)
 	var s := axis.length()
 	var out := prev
@@ -1103,6 +1134,27 @@ static func lock_turn(prev: Basis, dir: Vector3, p: Vector3, max_lag: float, cat
 		if rest.length() > 1e-12:
 			out = _turned(out, rest.normalized() * (lag - keep))
 	return out.orthonormalized()
+
+
+## The lowest ground of the smallest terrain chunk under `at` (0 if none):
+## a rough floor for the view's look point. Kept until the eye moves 8 m or
+## the terrain changes.
+func _ground_under(at: Vector3) -> float:
+	var xz := Vector2(at.x, at.z)
+	if xz.distance_to(ground_at) < 8.0:
+		return ground_y
+	ground_at = xz
+	ground_y = 0.0
+	var best := INF
+	for node in terrain_chunks:
+		if not is_instance_valid(node) or node.mesh == null:
+			continue
+		var box := node.global_transform * node.mesh.get_aabb()
+		var area := box.size.x * box.size.z
+		if area < best and at.x >= box.position.x and at.x <= box.end.x and at.z >= box.position.z and at.z <= box.end.z:
+			best = area
+			ground_y = box.position.y
+	return ground_y
 
 
 static func _turned(b: Basis, turn: Vector3) -> Basis:
@@ -1152,7 +1204,7 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 	if dir.length() < 0.01:
 		dir = Vector3(-0.46, 0.82, 0.34)
 	dir = dir.normalized()
-	sun.global_transform = Transform3D(_shadow_basis(dir), Vector3.ZERO)
+	sun.global_transform = Transform3D(_shadow_basis(dir, delta), Vector3.ZERO)
 	var e := sin(t * PI)
 	var golden := 1.0 - smoothstep(0.0, 0.22, t) + smoothstep(0.78, 1.0, t)
 	var dim := 1.0 - 0.3 * cloud - 0.4 * storm
@@ -1827,6 +1879,7 @@ func _draw_far_trees(c: PackedFloat32Array) -> void:
 # --- Terrain ------------------------------------------------------------------
 
 func _clear_terrain_chunks() -> void:
+	ground_at = Vector2.INF
 	for arr in [terrain_chunks, cover_chunks, water_chunks]:
 		for node: MeshInstance3D in arr:
 			if node != null and is_instance_valid(node):
@@ -1885,6 +1938,7 @@ func _take_terrain() -> void:
 	if serial == terrain_serial:
 		return
 	terrain_serial = serial
+	ground_at = Vector2.INF
 	var t0 := Time.get_ticks_usec()
 	# Keep every chunk whose vertices did not change (same key, same rev):
 	# a terrain edit rebuilds only the few chunks it touched.

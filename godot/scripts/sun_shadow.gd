@@ -55,14 +55,15 @@ func _ready() -> void:
 
 
 ## Godot's shadow setup for a preset (host._apply_shadows): level 0 = none,
-## walking = one orthogonal map, otherwise 2 cascades (4 on Ultra).
+## 2 cascades (walk mode with a sharp near one, host.WALK_SPLIT), 4 on Ultra
+## outside walk mode.
 func configure(sh: int, walk: bool, world: World3D) -> void:
 	level = sh
 	walking = walk
 	var count := 0
 	godot_size = [1024, 1024, 2048, 4096][clampi(sh, 0, 3)]
 	if sh > 0:
-		count = 1 if walk else (4 if sh >= 3 else 2)
+		count = 4 if sh >= 3 and not walk else 2
 	# Godot's split texture: the whole atlas when orthogonal, S x S/2 for two
 	# splits, S/2 x S/2 for four. Two splits are drawn square with the same
 	# number of texels (S / sqrt 2): every texel costs a caster fragment.
@@ -237,13 +238,13 @@ static func frustum_fit(cam_xf: Transform3D, tan_y: float, aspect: float, b: flo
 	return [center, radius * ts / (ts - 2.0)]
 
 
-## Roughly the ground the view looks at. There is no terrain query here, so
-## the view ray is taken down to sea level, between 4 m and `far` ahead.
-static func look_point(cam_xf: Transform3D, far: float) -> Vector3:
+## Roughly the ground the view looks at: the view ray taken down to the
+## height `ground`, between 4 m and `far` ahead (20 m looking level).
+static func look_point(cam_xf: Transform3D, far: float, ground := 0.0) -> Vector3:
 	var fwd := -cam_xf.basis.z.normalized()
 	var d := 20.0
 	if fwd.y < -0.05:
-		d = maxf(0.0, cam_xf.origin.y) / -fwd.y
+		d = maxf(0.0, cam_xf.origin.y - ground) / -fwd.y
 	return cam_xf.origin + fwd * clampf(d, 4.0, maxf(4.0, far))
 
 

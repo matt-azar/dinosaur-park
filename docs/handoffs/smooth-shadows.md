@@ -1,8 +1,19 @@
 # Shadows move smoothly with the sun (item-202)
 
-Status: done
+Status: done (follow-up 2026-12-21 below)
 
 Matt, 2026-12-20: "Shadows seem to jump across the ground instead of moving smoothly." The flicker fix of the same day (df7b7988, [godot-look](godot-look.md)) held the light and stepped it every 0.5°, so shadows jumped about every 1.3 s at speed 1.
+
+## Follow-up 2026-12-21: still flickered beside the Viewing Tower
+
+Matt (2026-12-20 23:45 UTC, screen recording on his laptop, walk mode beside the Viewing Tower, view still, 25 fps): "Shadows still flicker too much." The dappled shadows of the tower's lattice on the tower and its ground changed every frame.
+
+- Reproduced in the cloud at the Showcase's tower (camera `253,8,149,7,0,0.12`, High, world frozen, sun stepped as at 25 fps): 4.92% of pixels changed a frame with the sun turning freely, 2.22% with the locked turn. Close to the eye a dense lattice's shadows shift with any turn of the light, about any axis, and the look point was 75 m off (the view ray was taken to sea level, the ground there is 6 m up).
+- Fix 1: `lock_turn` returns the light unchanged while the view is still and the sun is no more than `SUN_LAG_DEG` (2°) ahead. The 480 s day turns the sun about 0.375° a second, so that holds about 5 s at speed 1. While the view moves (over 0.3 m or 3° a second) it takes up `SUN_CATCH_DEG_S` (1°) a second. Past the lag it follows every frame as before (locked turn where it can, never a step). Within 4° of the horizon the lag shrinks to nothing so the held light never sets before the sun's disc. The own shadow holds the same way. `look_point` takes the view ray down to the lowest ground of the terrain chunk under the eye (`host._ground_under`, cached until the eye moves 8 m).
+- Fix 2: walk mode's shadows were one orthogonal map (0.3.1's) of 11 to 22 cm texels over 50 to 90 m. The tower's beams cast shadows one or two texels wide. Walk mode now uses two splits with the near map over the first `WALK_SPLIT` (12%, 6 to 11 m), about ten times as sharp (`host.shadow_mode`, also used by both shader warm-ups, `shader_warm.gd` and the title's `shader_stage.gd`, which no longer compiles the unused orthogonal variant). The own shadow has the same two maps on foot. Costs one more shadow pass of the near casters on foot.
+- Measured at the tower, High, world frozen: still view held 0.000% a frame (sun fixed is 0.000%). Past the lag (sun stepped fast): orbit view 3.58% locked against 4.91% free. Walk-mode shadows (`--shadow-walk`, camera `253,7.2,151,5,0,0.06`): 1.33% with the near map against 2.96% with the single map.
+- Review (Claude subagents, uncommitted diff): the hold lasted seconds, not minutes (comment corrected), per-frame motion thresholds (now per second), the held light could set before the sun's disc (no lag near the horizon), the title warm-up's orthogonal map, the look point's split count on foot, the own shadow's walk maps and a stale ground cache after terrain edits: all fixed.
+- Left: Matt's look on his laptop, and the cost of the walk-mode near pass on `mjapc` (Medium) and `dellpc`. Softer filtering (`SOFT_HIGH`, 13 taps) would cut what remains past the lag but costs GPU time on Intel UHD.
 
 ## Cause
 

@@ -532,12 +532,9 @@ func _enter_state(host_node: Node, before: int) -> void:
 	var at: Dictionary = _states[_state]
 	if before < 0 or _states[before].other != at.other:
 		if at.other:
-			# The mode the park is not in now: walk mode's orthogonal map in
-			# orbit view, the split maps in walk mode.
-			if host_node.shadow_walking:
-				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if host_node.shadow_level >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-			else:
-				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+			# The mode the park is not in now: walk mode's maps in orbit
+			# view, the orbit view's in walk mode.
+			sun.directional_shadow_mode = host_node.shadow_mode(host_node.shadow_level, not host_node.shadow_walking)
 		elif not _unshadowed:
 			host_node._apply_shadows(host_node.shadow_level, host_node.shadow_walking)
 	_light_specks(bool(at.lit))

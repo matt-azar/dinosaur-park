@@ -181,12 +181,12 @@ func _build(host_node: Node, c: PackedFloat32Array) -> void:
 		else:
 			s.transform = at
 		s.visible = false
-	# The states the park can be in at this preset. Shadow maps: walk mode's
-	# orthogonal one and orbit view's splits (host._apply_shadows); none on
-	# Low. Outdoors the fog always has some sun scatter, day and night
+	# The states the park can be in at this preset. Shadow maps: two splits
+	# (walk mode, and orbit view below Ultra) and four (orbit view on Ultra,
+	# host.shadow_mode); none on Low. Outdoors the fog always has some sun scatter, day and night
 	# (host.SUN_SCATTER_FLOOR); indoors there is no sun and no scatter. Each
 	# with no warm-up light, the point light, the spot light and both.
-	var maps: Array = [-1] if _level <= 0 else [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if _level >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS]
+	var maps: Array = [-1] if _level <= 0 else ([DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS] if _level >= 3 else [DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS])
 	var skies: Array[Dictionary] = []
 	for m in maps:
 		skies.append({"sun": true, "map": m, "scatter": true})
@@ -214,7 +214,7 @@ func _enter(i: int) -> void:
 	_sun.shadow_enabled = st.map >= 0
 	if st.map >= 0:
 		_sun.directional_shadow_mode = st.map
-		var walking: bool = st.map == DirectionalLight3D.SHADOW_ORTHOGONAL
+		var walking: bool = _level >= 3 and st.map == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		_sun.directional_shadow_max_distance = ([50.0, 50.0, 70.0, 90.0] if walking else [110.0, 110.0, 170.0, 260.0])[_level]
 	# host._light: at least SUN_SCATTER_FLOOR outdoors, 0 indoors.
 	_env.fog_sun_scatter = 0.22 if st.scatter else 0.0
