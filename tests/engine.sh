@@ -11,6 +11,8 @@ tools/resources.sh --check
 for scenario in economy visitors operations construction commands edit island; do
     "tests/$scenario.sh"
 done
+# The frozen benchmark parks still load with their content (docs/profiling.md).
+tools/bench/convert.sh --check "$PARK_EXE"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 tests/park.sh "$work/opening"

@@ -12,6 +12,7 @@
     "tools/bench/",
     "tests/bench/",
     "godot/scripts/benchmark.gd",
-    "docs/profiling.md"
+    "docs/profiling.md",
+    "tests/engine.sh"
   ]
 }

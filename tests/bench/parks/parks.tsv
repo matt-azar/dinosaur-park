@@ -1,0 +1,4 @@
+# name	tick guests dinosaurs staff vehicles livestock (park run FILE 0)	what it is
+small	3674 1000 174 41 5 35	Small island (192 cells), 25 exhibits, 1,000 guests: src/tests/benchmark_fixture.zig park, dev 6945477
+medium	90226 211 30 65 13 10	The Showcase (256 cells) as `park showcase` wrote it on dev 6945477
+huge	900 0 1104 0 1 396	Huge reserve (768 cells, seed 7), full stock, after 900 ticks: park new 7 768 --mode reserve --stock full, dev 6945477

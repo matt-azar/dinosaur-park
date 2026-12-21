@@ -40,6 +40,8 @@ Options:
   --light-time T                        Fix light at day fraction T (0..1)
   --size WxH                            Window resolution (default: 1280x720)
   --fixed-size                          Lock the window to --size
+  --fixed-fps N                         Godot steps every frame by 1/N s, however long
+                                        it took (the fixed benchmark, docs/profiling.md)
   --save FILE                           Park save to open (default: Title Screen)
   --models FILE                         Model pack to load (default: trial models.dp)
   --profile DIR                         Profile directory (default: the game's own,
@@ -107,6 +109,7 @@ models=""
 profile=""
 temp_profile=""
 host_args=()
+godot_args=()
 after_dash=0
 
 cleanup() {
@@ -146,6 +149,8 @@ while [ $# -gt 0 ]; do
 			need_arg "$@"; host_args+=(--room "$2"); shift 2 ;;
 		--office) host_args+=(--office); shift ;;
 		--fixed-size|--fixed_size) fixed_size=1; shift ;;
+		--fixed-fps|--fixed_fps)
+			need_arg "$@"; godot_args+=(--fixed-fps "$2"); shift 2 ;;
 		--mute) mute=1; host_args+=(--mute); shift ;;
 		--verbose) host_args+=(--verbose); shift ;;
 		--morning) host_args+=(--light_time 0.08); shift ;;
@@ -373,13 +378,13 @@ if [ $fixed_size -eq 1 ]; then
 fi
 
 if [ $headless -eq 1 ]; then
-	cmd=(env "${prime_unset[@]}" godot --headless --path "$root/godot" --
+	cmd=(env "${prime_unset[@]}" godot --headless --path "$root/godot" "${godot_args[@]}" --
 		--root "$root" --save "$save" --models "$models" "${profile_args[@]}" "${host_args[@]}")
 elif [ $xvfb -eq 1 ]; then
-	cmd=(env "${prime_unset[@]}" godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" --
+	cmd=(env "${prime_unset[@]}" godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" "${godot_args[@]}" --
 		--root "$root" --save "$save" --models "$models" "${profile_args[@]}" "${host_args[@]}")
 else
-	cmd=(godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" --
+	cmd=(godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" "${godot_args[@]}" --
 		--root "$root" --save "$save" --models "$models" "${profile_args[@]}" "${host_args[@]}")
 fi
 

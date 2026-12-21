@@ -91,3 +91,30 @@ It needs `godot` 4.7, `xvfb-run`, and `tracy-capture` and `tracy-csvexport` 0.14
 - A software rasterizer draws 3 to 7 frames a second, so capture 60 seconds or more and read medians. The first park frame holds the mesh build and dominates means and maximums.
 - `--headless` cannot open a park. Xvfb is the only way to get frames without a display.
 - A `--save` path that does not exist lands on the title screen and still records frames. Check `game.log`.
+
+## Fixed benchmark: two commits on frozen parks
+
+To tell whether a change made the game faster or slower, compare it with the commit before it on the same machine, on parks and camera paths that never change. `tools/bench/compare.sh` does that in one command (item-213, Matt, 2026-12-21):
+
+    tools/bench/compare.sh origin/dev HEAD                  # High, all three parks, two runs each
+    tools/bench/compare.sh --quality low --parks medium origin/dev .   # "." is this checkout with its uncommitted edits
+
+It checks out each commit in a worktree of its own under `~/.cache/dinopark-bench` (`BENCH_STATE_DIR`), builds it (ReleaseFast, as `./play` does), and runs the six-shot benchmark route of [benchmark.gd](../godot/scripts/benchmark.gd) for both builds, alternating A B then B A, on each frozen park. It prints a table per park and preset: average fps, slowest 1%, mean, median, 95th and 99th percentile and longest frame, GPU and render CPU ms, the Zig simulation and drawing ms, draws and triangles, the change in percent, the mean frame of each shot, and the spread between the repeats of one build. The summary and every frame (`report.csv`) stay in the results folder it names.
+
+Three things keep the target still:
+
+1. **Frozen parks** in [tests/bench/parks](../tests/bench/parks): `small` (192 cells, 25 exhibits, 1,000 guests, the [fixture writer](../src/tests/benchmark_fixture.zig)'s park), `medium` (the Showcase as of December 21, 2026) and `huge` (a 768-cell reserve fully stocked, 1,104 dinosaurs and 396 livestock). They are ordinary saves, gzipped, with their contents in `parks.tsv`. Each carries its own catalog, so later data changes don't reach them. Never edit or regenerate them: a new park is a new name.
+2. **The same frames.** Godot runs with `--fixed-fps 60` and the route with `--bench_fixed`: every frame moves the game and the camera by 1/60 s, however long it took. So frame N of either build shows the same moment from the same place, and only the time it took differs. The camera places come from `<park>.route.json` beside the save, not from the park, so a change in how the game picks them moves nothing. A slower build simply takes longer to finish the same frames. Each report ends with the park's tick, guests and dinosaurs, and the table says whether both builds ended in the same state. They differ only when the new commit changes what the game does.
+3. **Same machine, same session.** Both builds run back to back, each twice by default, with its own Godot user folder (shader cache), and one untimed priming run each first. Windowed runs wait for the shared GPU lock (`~/.cache/dinopark-agents/gpu.lock`). Figures from different days or machines are not compared.
+
+Read it like this: a change smaller than the spread between one build's own runs is noise. Use `--repeat 3` or more when the spread is near the change. Leave the computer alone during the run, and let a laptop cool between long runs. The defaults (High, 1280 x 720, 4 s warm-up, 12 s a shot) take about 2 minutes a run on `dellpc`, so about 20 minutes for all three parks, builds and priming included. On `mjapc` add `--quality low` (only with Matt's say). `--xvfb` runs under software GL: fine to check that the command works, worthless as GPU figures.
+
+Both commits must have the fixed benchmark (dev `item-213`, December 21, 2026, or later). For an older commit use the plain `--benchmark` route with one `--save` for both, as the `park-benchmark` skill says.
+
+**When the save format changes.** Each build reads its own tree's copy of the frozen parks, so a commit that changes the format converts them in the same commit, with the build that can still read the old files:
+
+    tools/bench/convert.sh
+
+It loads each park and writes it again after zero ticks (`park run FILE 0 --save NEW`, which writes the same bytes when nothing changed), checks that tick, guests, dinosaurs, staff, vehicles and livestock still match `parks.tsv`, and replaces the `.save.gz`. The park itself does not change, only how it is written. `tests/engine.sh` (part of `tests/run_all.sh`) runs `convert.sh --check`, which fails as soon as a frozen park no longer loads or reads differently.
+
+The benchmark flags work on their own too, after `--` of `tools/godot.sh`: `--bench_fixed` (with `tools/godot.sh --fixed-fps 60`), `--bench_route FILE`, `--bench_shot S`, `--bench_warm S` and `--bench_out DIR` (writes `report.txt`, `report.csv` and the `route.json` it used). For a Tracy view of the same frames, `tools/tracy/capture.sh` takes the same arguments.
