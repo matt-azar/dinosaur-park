@@ -1,6 +1,6 @@
 # Staff vehicles drive long detours on Huge
 
-Status: open
+Status: done
 
 Claude@cloud-p0912t, December 21, 2026. Item-209. Matt (December 21): "Fix long routes in huge", after [item-184](item-184.md) found that a ranger whose job lies behind a long fence with a far gate gave up and walked.
 
@@ -28,7 +28,7 @@ Planning happens once per dispatch, not per frame, so a detour this long costs a
 
 ## Choices made
 
-- Searches that succeeded before take the same route: the budget only grows, the order of the search does not depend on it, and the guide is identical wherever the old 65,536-cell queue did not fill (any map of 256 cells or fewer). Large and Huge saves where the old guide gave up can now drive a different, guided way, so their replays can differ from before.
+- Searches that succeeded before take the same route: the budget only grows, and the guide is identical wherever the old 65,536-cell queue did not fill (any map of 256 cells or fewer). Strictly, the larger penalty for unreached cells could reorder the search only if a guide distance passed about 59,000 steps on a 256 map, which takes a fence maze over the whole island. Large and Huge saves where the old guide gave up can now drive a different, guided way, so their replays can differ from before.
 - Road legs (parking, driving home) still have no guide. Their 4,096-expansion budget was not changed.
 
 ## Tests
@@ -38,6 +38,6 @@ Planning happens once per dispatch, not per frame, so a detour this long costs a
 
 ## Left
 
-- Independent read-only review (Claude subagent) of the first version: it found that skipping the guide when the goal has no zone made the result depend on whether zones were flooded yet (a goal on a footbridge or water cell), and asked for a ceiling on the raised budget. Both are fixed as described above.
+- Independent read-only review (Claude subagent) of the first version: it found that skipping the guide when the goal has no zone made the result depend on whether zones were flooded yet (a goal on a footbridge or water cell), and asked for a ceiling on the raised budget. Both are fixed as described above. A second read-only review of `5e87526` found no bugs ("ok with notes": the penalty note above, and that maintenance, medic and security legs on Huge can still pay the full flood when zones are not flooded yet and no way exists).
 - Not measured on Matt's machines or on a built-up Huge park.
 - Head-on standoffs on a narrow path are item-210, a separate thread.

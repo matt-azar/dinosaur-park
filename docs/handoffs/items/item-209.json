@@ -11,5 +11,10 @@
   "paths": [
     "docs/handoffs/vehicle-long-detours.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "Claude subagent (independent read-only review)",
+    "summary": "ok with notes; first-pass zone-skip determinism bug and missing budget ceiling fixed in 5e87526",
+    "revision": "5e87526e4fa0f1a6c39b2d6ea208118755c961c1"
+  }
 }
