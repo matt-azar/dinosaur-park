@@ -1,0 +1,14 @@
+{
+  "title": "Played animals inspect what is around them",
+  "goal": "E as a played animal tells what it would know of the animal, carcass or nest in reach, one neutral ring marks it",
+  "accept": "A played dinosaur in reach of its mother opens a card that says so, in parks, reserves and missions",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-inspect.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-sense",
+  "paths": [
+    "docs/handoffs/animal-inspect.md"
+  ]
+}
