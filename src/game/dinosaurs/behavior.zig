@@ -672,7 +672,7 @@ pub const Routine = struct {
         const d = self.d;
         const p = self.plan;
         const batch = self.turn.batch;
-        const prey = hunting.current(batch, d, self.region) orelse return pause(p, d, .idle, 0);
+        var prey = hunting.current(batch, d, self.region) orelse return pause(p, d, .idle, 0);
         if (state(d) == .hunt and !prey.living()) {
             // A packmate caught it. End the rush and its alarm even if
             // the walker's current route still leads to the right cell.
@@ -682,12 +682,13 @@ pub const Routine = struct {
         }
         if (prey.living()) {
             if (state(d) != .hunt or p.attack <= 0) return pause(p, d, .idle, 0);
-            const creeping = d.has(sp.STALKING);
-            prey.pursue(batch, d, p, dt);
-            if (creeping and !d.has(sp.STALKING) and stalking.hopeless(self, prey)) {
+            if (thinking) prey = stalking.nearer(self, prey);
+            // Before the rush starts, so the pack is not sent after it.
+            if (stalking.hopeless(self, prey, dt)) {
                 d.hunt_rest = stalking.regroup_s;
                 return pause(p, d, .watch, 3);
             }
+            prey.pursue(batch, d, p, dt);
             if (prey.canTouch(d, p)) {
                 p.timer = 0;
                 p.route.clear();

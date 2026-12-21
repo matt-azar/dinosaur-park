@@ -140,6 +140,52 @@ test "an Allosaurus freezes while its prey watches it and creeps on when the pre
     try expect(s.gap() < still - 1);
 }
 
+test "a pack that is spotted from far off gives up together" {
+    defer park.world.shutdown();
+    var s = try Stage.init(17);
+    defer s.b.deinit();
+    const lead = s.b.kernel.dinoRow(s.hunter);
+    var second = lead.*;
+    second.number = 15;
+    second.x += 6;
+    const mate = s.b.kernel.dinoRow(try s.b.add(second, s.b.plans[s.hunter]));
+    const d = s.b.kernel.dinoRow(s.hunter);
+    try s.hold(false, 10);
+    try expect(d.has(sp.STALKING) and mate.has(sp.STALKING) and s.gap() > 30);
+    const a = s.b.kernel.stockRow(s.prey);
+    a.state = an.ST.ST_FLEE;
+    // Both think within a second, and neither ever runs.
+    for (0..15) |_| {
+        a.state = an.ST.ST_FLEE;
+        _ = try run(&s.b, 1);
+        try expect(d.go != an.GO.GO_RUN and mate.go != an.GO.GO_RUN);
+    }
+    try expect(!d.has(sp.STALKING) and !mate.has(sp.STALKING));
+    try expect(d.hunt_rest > 0 and d.hunt_rest <= 15 and mate.hunt_rest > 0 and mate.hunt_rest <= 15);
+}
+
+test "a nearer animal turning up late in a stalk gets a full rush" {
+    defer park.world.shutdown();
+    var s = try Stage.init(17);
+    defer s.b.deinit();
+    const d = s.b.kernel.dinoRow(s.hunter);
+    try s.hold(false, 10);
+    try expect(d.has(sp.STALKING));
+    s.b.plans[s.hunter].timer = 60;
+    var close = s.b.kernel.stockRow(s.prey).*;
+    close.number = 18;
+    close.x = d.x;
+    close.z = d.z + 9;
+    close.heading = 0;
+    const other = try s.b.stock.add(close, .{});
+    for (0..20) |_| {
+        _ = try run(&s.b, 1);
+        if (!d.has(sp.STALKING)) break;
+    }
+    try equal(@as(f64, @floatFromInt(other)), d.target);
+    try expect(d.state == an.DS.DS_HUNT and s.b.plans[s.hunter].timer < 2 and d.hunt_rest == 0);
+}
+
 test "a stalk resumes identically from a checkpoint" {
     defer park.world.shutdown();
     var saved = std.Io.Writer.Allocating.init(testing.allocator);

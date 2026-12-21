@@ -16,20 +16,24 @@ Overlap: item-142 claims `src/`. This item edits there under rule 13. Item-215 (
 
 ## Measured
 
-24 new reserves of 256 cells, 90,000 ticks (12.5 game days), same seeds, ReleaseSafe in the cloud. Before is dev `ff94a460`, with item-215's rest and tiredness. After is that plus this item:
+24 reserves of 256 cells, 90,000 ticks (12.5 game days), same seeds, ReleaseSafe in the cloud. Before is dev `ff94a460`, with item-215's rest and tiredness. After is that plus this item:
 
 | | Before | After |
 | --- | --- | --- |
-| Allosaurus stalks that reach a rush | 21% of 381 | 62% of 407 |
-| Allosaurus kills of living prey | 323 | 338 |
-| All kills in the reserve records | 745 | 796 |
-| Starved | 52 | 57 |
-| Died of thirst | 111 | 101 |
-| Carnivores, herbivores, livestock left | 806, 2977, 1054 | 806, 2961, 977 |
-| Tyrannosaurus stalks that reach a rush | 27% of 316 (130 kills) | 17% of 287 (117 kills) |
-| Quetzalcoatlus kills | 76 | 117 |
+| Allosaurus stalks that reach a rush | 21% of 381 | 63% of 428 |
+| Allosaurus kills of living prey | 323 | 333 |
+| All kills in the reserve records | 745 | 767 |
+| Starved | 52 | 60 |
+| Died of thirst | 111 | 105 |
+| Carnivores, herbivores, livestock left | 806, 2977, 1054 | 817, 3007, 973 |
+| Tyrannosaurus stalks that reach a rush | 27% of 316 (130 kills) | 18% of 296 (116 kills) |
+| Quetzalcoatlus kills | 76 | 100 |
 
-The same comparison before item-215 landed gave 20% and 62%, with 51 and 49 starved, so the starvation difference is within the noise between runs. About half of the successful Allosaurus stalks are charges started because the prey looked at it from under 20 m. The rest came within its ordinary rush distance unseen. An early figure of 32% before the change came from only 4 reserves. Tick cost: 45,000 ticks of one reserve took 2.20 to 2.21 s before and 2.20 to 2.24 s after on one thread.
+The same comparison before item-215 landed gave 20% and 62%, with 51 and 49 starved, so the starvation difference (52 to 60 over 24 reserves) looks like noise between runs, but it is worth watching in the next stage. About half of the successful Allosaurus stalks are charges started because the prey looked at it from under 20 m. The rest came within its ordinary rush distance unseen. An early figure of 32% before the change came from only 4 reserves. Tick cost: 45,000 ticks of one reserve took 2.20 to 2.21 s before and 2.20 to 2.24 s after on one thread.
+
+## Review
+
+An independent review of `51c0c65c` found three hunting bugs, all fixed in the next commit with tests: switching to a nearer animal kept the old stalk's clock and could end the rush at once, a stalk that was given up still sent the pack charging, and the first route after a switch led to the old animal. Two limits it named are under Left.
 
 ## Choices made
 
@@ -46,3 +50,5 @@ Not confirmed by Matt: the 0.75 look-up threshold, scent at 85% of the sight rad
 - Then, as separate stages: a wary stage for livestock and tuning for all prey, stalking for the other hunters that suit it (Tyrannosaurus is spotted more often now), the player on foot, played dinosaurs. `herd.alert` still ignores a played animal because it is not in the hunt or patrol state. The played-dinosaur plan needs it to count as a threat by how it moves and shows. `lurker.exposure` (item-221) is the visibility factor for a played ambusher: pass it as `Hunter.seen`.
 - `calls.hears` (item-219) can use `park.senses.soundRange` when it wants more than plain distance.
 - Rain does not hide sound yet.
+- Livestock use the same senses but not yet the extra hiding an Allosaurus gets from creeping low, freezing and standing among trees (`herd.notice`). That comes with stage 2.
+- Scent and sound are only searched out to the sight radius / 0.75, so a hunter running flat out can be audible farther than any animal looks for one.

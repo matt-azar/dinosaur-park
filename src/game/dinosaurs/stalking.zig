@@ -21,8 +21,11 @@ pub const lost_m = 30.0;
 /// Seconds before it looks for prey again.
 pub const regroup_s = 15.0;
 
-pub fn hopeless(self: *const Routine, prey: hunting.Target) bool {
-    return self.plan.wild.kind.profile().stalks and prey.distance(self.d) > lost_m;
+/// This stalk is over too far from the prey for a rush to be worth it.
+pub fn hopeless(self: *const Routine, prey: hunting.Target, dt: f64) bool {
+    const kind = self.plan.wild.kind;
+    if (!self.d.has(sp.STALKING) or !kind.profile().stalks) return false;
+    return (prey.fleeing or self.plan.timer + dt >= patience(kind)) and prey.distance(self.d) > lost_m;
 }
 
 /// Inside this distance it goes straight in.
@@ -71,16 +74,10 @@ fn look(self: *const Routine, prey: hunting.Target) Prey {
 }
 
 /// One step of the approach. False leaves the ordinary route to the prey.
-pub fn approach(self: *Routine, target: hunting.Target, thinking: bool) !bool {
+pub fn approach(self: *Routine, prey: hunting.Target, thinking: bool) !bool {
     const d = self.d;
     const p = self.plan;
     if (!p.wild.kind.profile().stalks) return false;
-    var prey = target;
-    if (thinking) if (nearer(self, target)) |other| {
-        prey = other;
-        prey.choose(d, p);
-        if (!d.has(sp.STALKING)) return false;
-    };
     const gap = prey.distance(d);
     const eye = look(self, prey);
     if (watched(self, prey, eye)) {
@@ -111,12 +108,18 @@ pub fn approach(self: *Routine, target: hunting.Target, thinking: bool) !bool {
     return true;
 }
 
-/// Another member of the herd stands closer than the one it picked, and
-/// would see it first. It goes for that one instead.
-fn nearer(self: *Routine, prey: hunting.Target) ?hunting.Target {
-    const gap = prey.distance(self.d);
-    const other = hunting.nearest(self.turn.batch, self.d, self.plan, self.region) orelse return null;
-    if (!other.living() or other.fleeing or (other.kind == prey.kind and other.row == prey.row) or other.distance(self.d) > gap - 4) return null;
+/// Another member of the herd can stand closer than the one it picked, and
+/// would see it first. It goes for that one instead, at once if it already
+/// is within reach of a rush.
+pub fn nearer(self: *Routine, prey: hunting.Target) hunting.Target {
+    const d = self.d;
+    const p = self.plan;
+    if (!d.has(sp.STALKING) or !p.wild.kind.profile().stalks) return prey;
+    const other = hunting.nearest(self.turn.batch, d, p, self.region) orelse return prey;
+    if (!other.living() or other.fleeing or (other.kind == prey.kind and other.row == prey.row) or
+        other.distance(d) > prey.distance(d) - 4) return prey;
+    other.choose(d, p);
+    if (!d.has(sp.STALKING)) other.spring(self.turn.batch, d, p);
     return other;
 }
 
