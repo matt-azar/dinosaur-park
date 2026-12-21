@@ -11,5 +11,15 @@
   "paths": [
     "docs/handoffs/animal-habitat.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "next": "none",
+  "checkpoint": {
+    "revision": "ec88746d88c3db98a8c605a5f1c58d72e6ee05a7",
+    "checks": "zig build test 1372/1372 before the last rebase (animations and docs only), 9 and 30 day reserves on the new islands, same save on 1 and 4 threads with a restart"
+  },
+  "review": {
+    "by": "two read-only review subagents",
+    "summary": "Two independent reviews. All findings above low severity fixed. The last fix (30 cells of room before ground counts when stocking) follows the second reviewer's suggestion and is covered by the Jessica start check, but was not reviewed again.",
+    "revision": "ec88746d88c3db98a8c605a5f1c58d72e6ee05a7"
+  }
 }

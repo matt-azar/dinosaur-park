@@ -1,8 +1,8 @@
 # Animals favor their natural habitat
 
-Status: open
+Status: done
 
-Matt, 2026-12-21: "Make animals prefer the area that best suits their strengths and weaknesses (which should match their ecological niche)". Item-220, `Claude@cloud-niche`.
+Matt, 2026-12-21: "Make animals prefer the area that best suits their strengths and weaknesses (which should match their ecological niche)". Item-220, `Claude@cloud-niche`, commit `ec88746d`.
 
 ## Done
 
