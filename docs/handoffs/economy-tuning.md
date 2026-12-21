@@ -1,6 +1,6 @@
 # Economy tuning
 
-Status: open
+Status: done
 
 Matt (2026-12-21 17:06 UTC): "I want it to be a challenge that feels interesting and rewarding to create a profitable park. There shouldn't be a simple easy strategy nor a single dominant strategy." At 17:34 UTC he approved the whole staged plan and said the Showcase does not matter (it goes away with 1.0).
 
@@ -59,6 +59,7 @@ Not yet confirmed by Matt.
 ## Tests
 
 - `tests/run_all.sh -q` (stage 1 passed at ef019cf, stage 2 at a1281da).
+- Stage 3 and billboards: every step of `tests/run_all.sh` passed at the final code (d8dbc571 plus the review fixes, before the last rebase). After the rebase the engine and importer were rebuilt, and importing `assets/parks/showcase.json` gives 159 lots without billboards. No screen was looked at.
 - Harness: `tools/economy/README.md`. `python3 tools/economy/fresh.py` (12 strategies on a fresh park) and `python3 tools/economy/variants.py` (one-change variants on the Showcase and starter).
 
 ## Left
