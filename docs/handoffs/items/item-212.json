@@ -10,7 +10,8 @@
   "owner": "Claude@cloud-drawslots",
   "paths": [
     "src/godot/model_slots.zig",
-    "godot/scripts/gpu_cost.gd"
+    "godot/scripts/gpu_cost.gd",
+    "build.zig"
   ],
   "risk": "graphics"
 }

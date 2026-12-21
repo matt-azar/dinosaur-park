@@ -23,6 +23,7 @@ const gpu = @import("godot/gpu.zig");
 const policy = @import("godot/policy.zig");
 const inputdiff = @import("godot/inputdiff.zig");
 const ground_hash = @import("godot/ground_hash.zig");
+const ModelSlots = @import("godot/model_slots.zig");
 const web_audio = @import("web/audio.zig");
 const types = @import("core/assets/model_data.zig");
 
@@ -902,6 +903,10 @@ fn matchesAction(action: @import("ui/hud/hud.zig").Action, tag: []const u8) bool
 fn msOf(ns: u64) f64 {
     return @as(f64, @floatFromInt(ns)) * 1e-6;
 }
+/// The model draw slots' own record (item-212) and this frame's rows for it.
+var model_slots: ModelSlots.Slots = .{ .gpa = alloc };
+var model_rows: std.ArrayList(f32) = .empty;
+
 fn floats(n: usize) gd.PackedFloat32Array {
     var out = gd.PackedFloat32Array.init();
     out.resize(n);
@@ -1000,7 +1005,11 @@ const ParkHost = struct {
     pub const VERSION: i64 = 1;
     unused: u8 = 0,
 
-    pub fn init(_: *ParkHost) void {}
+    pub fn init(_: *ParkHost) void {
+        // A new host script starts with no slots of its own.
+        model_slots.deinit();
+        model_slots = .{ .gpa = alloc };
+    }
     pub fn deinit(_: *ParkHost) void {}
 
     /// 0 when the park or title is open. Otherwise `error_text()` names the failure.
@@ -1839,6 +1848,52 @@ const ParkHost = struct {
         @memcpy(out.itemsMut(), raw);
         return out;
     }
+    /// The model draw slots that changed this frame, three lanes each:
+    /// slot id, op bits, draw index (src/godot/model_slots.zig, item-212).
+    pub fn modelSlots(_: *ParkHost) gd.PackedInt32Array {
+        const list = gpu.frame.instances;
+        model_rows.resize(alloc, list.len * ModelSlots.row_floats) catch |err| {
+            _ = fail(err);
+            return ints(0);
+        };
+        const o = model_rows.items;
+        for (list, 0..) |inst, i| {
+            const w = inst.world;
+            o[i * 12 ..][0..12].* = .{ w[0], w[4], w[8], w[12], w[1], w[5], w[9], w[13], w[2], w[6], w[10], w[14] };
+        }
+        const lanes: []const [10]u32 = @ptrCast(gpu.frame.draws.items);
+        const ops = model_slots.update(lanes, o) catch |err| {
+            _ = fail(err);
+            return ints(0);
+        };
+        var out = ints(ops.len);
+        @memcpy(out.itemsMut(), ops);
+        return out;
+    }
+    /// Models off: the slot ids that were shown, now counted as hidden.
+    pub fn modelSlotsHideAll(_: *ParkHost) gd.PackedInt32Array {
+        const ids = model_slots.hideAll() catch |err| {
+            _ = fail(err);
+            return ints(0);
+        };
+        var out = ints(ids.len);
+        @memcpy(out.itemsMut(), ids);
+        return out;
+    }
+    /// The script hid slot `id` itself: show it when next drawn.
+    pub fn modelSlotUnshown(_: *ParkHost, id: i64) void {
+        if (id >= 0) model_slots.unshown(@intCast(id));
+    }
+    /// Materials dropped: every slot's first row (and material) again.
+    pub fn modelSlotsDirty(_: *ParkHost) void {
+        model_slots.dirty();
+    }
+    /// The script freed slot `id`.
+    pub fn modelSlotDrop(_: *ParkHost, id: i64) void {
+        if (id >= 0) model_slots.drop(@intCast(id)) catch |err| {
+            _ = fail(err);
+        };
+    }
     /// Eight floats per surface id: base color, cutoff, normal and ORM
     /// amounts, finish (as its bits).
     pub fn params(_: *ParkHost) gd.PackedFloat32Array {
@@ -2140,6 +2195,11 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "autosave_bench", autosaveBench);
         gd.registerMethod(ParkHost, n, "kind_report", kindReport);
         gd.registerMethod(ParkHost, n, "draws", draws);
+        gd.registerMethod(ParkHost, n, "model_slots", modelSlots);
+        gd.registerMethod(ParkHost, n, "model_slots_hide_all", modelSlotsHideAll);
+        gd.registerMethod(ParkHost, n, "model_slot_unshown", modelSlotUnshown);
+        gd.registerMethod(ParkHost, n, "model_slots_dirty", modelSlotsDirty);
+        gd.registerMethod(ParkHost, n, "model_slot_drop", modelSlotDrop);
         gd.registerMethod(ParkHost, n, "params", params);
         gd.registerMethod(ParkHost, n, "instances", instances);
         gd.registerMethod(ParkHost, n, "instance_data", instanceData);

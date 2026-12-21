@@ -61,7 +61,9 @@ pub fn build(b: *std.Build) void {
         .{ "inputdiff_accepted", "tests/fixtures/inputdiff/accepted.tsv" },
         .{ "inputdiff_known", "tests/fixtures/inputdiff/known.tsv" },
     }) |pair| unit.addAnonymousImport(pair[0], .{ .root_source_file = b.path(pair[1]) });
-    for ([_]*std.Build.Module{ park, content, unit }) |mod| {
+    // The Godot host's slot table (src/godot/model_slots.zig) needs nothing but std.
+    const slots = b.createModule(.{ .root_source_file = b.path("src/godot/model_slots.zig"), .target = target, .optimize = optimize });
+    for ([_]*std.Build.Module{ park, content, unit, slots }) |mod| {
         const artifact = b.addTest(.{ .root_module = mod });
         tests.dependOn(&b.addRunArtifact(artifact).step);
     }

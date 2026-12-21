@@ -158,7 +158,14 @@ var materials := {} # surface id -> ShaderMaterial
 var caster_shader: Shader
 var ground_caster_mat: ShaderMaterial
 var caster_cutout_shader: Shader
-var slots := {} # part key and shadow flag -> {mm, inst, n}
+var slots := {} # part key and shadow flag -> {id, mm, inst, cinst, mat}
+var slot_by_id := [] # the same slots by their id in src/godot/model_slots.zig
+const SLOT_NEW := 1
+const SLOT_ALLOC := 2
+const SLOT_ROWS := 4
+const SLOT_START := 8
+const SLOT_SHOW := 16
+const SLOT_HIDE := 32
 var model_uploads := 0 # multimesh buffers sent in the last frame
 var params := PackedFloat32Array()
 var inst_tex := ImageTexture.new()
@@ -625,6 +632,7 @@ func _exit_tree() -> void:
 		if slot.has("mm"):
 			RenderingServer.free_rid(slot.mm)
 	slots.clear()
+	slot_by_id.clear()
 	_clear_terrain_chunks()
 	if far_tree_inst != null and is_instance_valid(far_tree_inst):
 		far_tree_inst.multimesh = null
@@ -1547,16 +1555,17 @@ func _take_textures() -> void:
 		for key in parts.keys():
 			if key.begins_with(prefix):
 				parts.erase(key)
-		for key in slots.keys():
-			if key.begins_with(prefix):
-				var slot: Dictionary = slots[key]
+		for slot in slot_by_id:
+			if slot != null and slot.mesh == id:
 				if slot.has("inst"):
 					RenderingServer.free_rid(slot.inst)
 				if slot.has("cinst"):
 					RenderingServer.free_rid(slot.cinst)
 				if slot.has("mm"):
 					RenderingServer.free_rid(slot.mm)
-				slots.erase(key)
+				slots.erase(slot.key)
+				slot_by_id[slot.id] = null
+				host.model_slot_drop(slot.id)
 
 
 func _take_atlas() -> void:
@@ -1841,12 +1850,8 @@ func _upload_float_image(tex: ImageTexture, width: int, bytes: PackedByteArray, 
 
 func _draw_models(c: PackedFloat32Array) -> void:
 	if c[58] < 0.5:
-		for key in slots:
-			if slots[key].get("shown", false):
-				RenderingServer.instance_set_visible(slots[key].inst, false)
-			if slots[key].has("cinst"):
-				RenderingServer.instance_set_visible(slots[key].cinst, false)
-				slots[key].shown = false
+		for id in host.model_slots_hide_all():
+			_set_slot_shown(slot_by_id[id], false)
 		return
 	var d: PackedInt32Array = host.draws()
 	var inst: PackedFloat32Array = host.instances()
@@ -1854,84 +1859,103 @@ func _draw_models(c: PackedFloat32Array) -> void:
 	bones_size = _upload_float_image(bones_tex, 768, host.bones(), bones_size)
 	RenderingServer.global_shader_parameter_set("model_seconds", c[54])
 	model_uploads = 0
-	var used := {}
-	for at in range(0, d.size(), 10):
-		var count := d[at + 4]
-		if count <= 0:
+	# Only the slots that changed this frame (src/godot/model_slots.zig).
+	var ops: PackedInt32Array = host.model_slots()
+	for i in range(0, ops.size(), 3):
+		var id := ops[i]
+		var bits := ops[i + 1]
+		var at := ops[i + 2] * 10
+		if (bits & SLOT_NEW) != 0:
+			_new_slot(id, d, at)
+		var slot: Dictionary = slot_by_id[id]
+		if slot.empty:
 			continue
-		var flags := d[at + 9]
-		var part := _part(d[at], d[at + 1], d[at + 2])
-		if part.get_surface_count() == 0:
+		if (bits & SLOT_HIDE) != 0:
+			_set_slot_shown(slot, false)
 			continue
-		var shadow_only := (flags & FLAG_SHADOW_ONLY) != 0
-		var no_shadow := (flags & FLAG_NO_SHADOW) != 0 or (flags & FLAG_GLASS) != 0
-		var shadow_tag := 2 if shadow_only else (1 if no_shadow else 0)
-		var style_bits := flags & (FLAG_GLASS | FLAG_CUTOUT | FLAG_HAS_ALBEDO | (3 << 8) | (3 << 10))
-		var key := "%d:%d:%d:%d:%d:%d" % [d[at], d[at + 1], d[at + 2], d[at + 5], shadow_tag, style_bits]
-		var slot: Dictionary = slots.get(key, {})
-		if slot.is_empty():
-			slot = {mm = RenderingServer.multimesh_create(), inst = RenderingServer.instance_create(), n = -1}
-			RenderingServer.multimesh_set_mesh(slot.mm, part.get_rid())
-			RenderingServer.instance_set_base(slot.inst, slot.mm)
-			RenderingServer.instance_set_scenario(slot.inst, scenario)
-			var cast := RenderingServer.SHADOW_CASTING_SETTING_ON
-			if shadow_only:
-				cast = RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-			elif no_shadow:
-				cast = RenderingServer.SHADOW_CASTING_SETTING_OFF
-			slot.cast = cast
-			RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, cast)
-			if cast != RenderingServer.SHADOW_CASTING_SETTING_OFF:
-				# The caster twin draws the same rows into our sun shadow maps
-				# with a depth-only shader (--own-shadow, SunShadow).
-				slot.cinst = RenderingServer.instance_create()
-				RenderingServer.instance_set_base(slot.cinst, slot.mm)
-				RenderingServer.instance_set_scenario(slot.cinst, scenario)
-				RenderingServer.instance_geometry_set_cast_shadows_setting(slot.cinst, RenderingServer.SHADOW_CASTING_SETTING_OFF)
-			_slot_layers(slot)
-			slots[key] = slot
-		var base_mat := _material(d[at + 5], d, at)
+		var start := d[at + 3]
 		var mat: ShaderMaterial = slot.get("mat")
-		if mat == null or slot.get("base_mat") != base_mat:
-			mat = base_mat.duplicate()
+		if mat == null:
+			# A new slot, or the materials were dropped (model_slots_dirty
+			# then sends every slot's first row again).
+			mat = _material(d[at + 5], d, at).duplicate()
 			slot.mat = mat
-			slot.base_mat = base_mat
-			slot.start = -1
 			RenderingServer.instance_geometry_set_material_override(slot.inst, mat.get_rid())
 			if slot.has("cinst"):
 				var cmat: ShaderMaterial = mat.duplicate()
 				cmat.shader = caster_cutout_shader if mat.shader == cutout_shader else caster_shader
 				slot.cmat = cmat
 				RenderingServer.instance_geometry_set_material_override(slot.cinst, cmat.get_rid())
-		if slot.n != count:
-			RenderingServer.multimesh_allocate_data(slot.mm, count, RenderingServer.MULTIMESH_TRANSFORM_3D, false, false)
-			slot.n = count
-			slot.erase("rows")
-		var start := d[at + 3]
-		# Fixed scenery keeps its rows while the camera rests. Comparing them
-		# is cheaper than a buffer upload per slot per frame.
-		var rows := inst.slice(start * 12, (start + count) * 12)
-		if slot.get("rows") != rows:
-			RenderingServer.multimesh_set_buffer(slot.mm, rows)
-			slot.rows = rows
+		if (bits & SLOT_ALLOC) != 0:
+			RenderingServer.multimesh_allocate_data(slot.mm, d[at + 4], RenderingServer.MULTIMESH_TRANSFORM_3D, false, false)
+		if (bits & SLOT_ROWS) != 0:
+			RenderingServer.multimesh_set_buffer(slot.mm, inst.slice(start * 12, (start + d[at + 4]) * 12))
 			model_uploads += 1
-		if slot.get("start", -1) != start:
+		if (bits & SLOT_START) != 0:
 			mat.set_shader_parameter("draw_start", start)
 			if slot.has("cmat"):
 				slot.cmat.set_shader_parameter("draw_start", start)
-			slot.start = start
-		if not slot.get("shown", false):
-			RenderingServer.instance_set_visible(slot.inst, true)
-			if slot.has("cinst"):
-				RenderingServer.instance_set_visible(slot.cinst, true)
-			slot.shown = true
-		used[key] = true
-	for key in slots:
-		if not used.has(key) and slots[key].get("shown", false):
-			RenderingServer.instance_set_visible(slots[key].inst, false)
-			if slots[key].has("cinst"):
-				RenderingServer.instance_set_visible(slots[key].cinst, false)
-			slots[key].shown = false
+		if (bits & SLOT_SHOW) != 0:
+			_set_slot_shown(slot, true)
+
+
+
+## A model slot for draw `at` (its MultiMesh, instance and caster twin),
+## known to the script by its key and to Zig by `id`. A part with no
+## surfaces gets an empty slot that never draws.
+func _new_slot(id: int, d: PackedInt32Array, at: int) -> void:
+	var flags := d[at + 9]
+	var shadow_only := (flags & FLAG_SHADOW_ONLY) != 0
+	var no_shadow := (flags & FLAG_NO_SHADOW) != 0 or (flags & FLAG_GLASS) != 0
+	var shadow_tag := 2 if shadow_only else (1 if no_shadow else 0)
+	var style_bits := flags & (FLAG_GLASS | FLAG_CUTOUT | FLAG_HAS_ALBEDO | (3 << 8) | (3 << 10))
+	var key := "%d:%d:%d:%d:%d:%d" % [d[at], d[at + 1], d[at + 2], d[at + 5], shadow_tag, style_bits]
+	var slot := {id = id, key = key, mesh = d[at], empty = true}
+	if id >= slot_by_id.size():
+		slot_by_id.resize(id + 1)
+	slot_by_id[id] = slot
+	var part := _part(d[at], d[at + 1], d[at + 2])
+	if part.get_surface_count() == 0:
+		return
+	slot.empty = false
+	slot.mm = RenderingServer.multimesh_create()
+	slot.inst = RenderingServer.instance_create()
+	RenderingServer.multimesh_set_mesh(slot.mm, part.get_rid())
+	RenderingServer.instance_set_base(slot.inst, slot.mm)
+	RenderingServer.instance_set_scenario(slot.inst, scenario)
+	var cast := RenderingServer.SHADOW_CASTING_SETTING_ON
+	if shadow_only:
+		cast = RenderingServer.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	elif no_shadow:
+		cast = RenderingServer.SHADOW_CASTING_SETTING_OFF
+	slot.cast = cast
+	RenderingServer.instance_geometry_set_cast_shadows_setting(slot.inst, cast)
+	if cast != RenderingServer.SHADOW_CASTING_SETTING_OFF:
+		# The caster twin draws the same rows into our sun shadow maps
+		# with a depth-only shader (--own-shadow, SunShadow).
+		slot.cinst = RenderingServer.instance_create()
+		RenderingServer.instance_set_base(slot.cinst, slot.mm)
+		RenderingServer.instance_set_scenario(slot.cinst, scenario)
+		RenderingServer.instance_geometry_set_cast_shadows_setting(slot.cinst, RenderingServer.SHADOW_CASTING_SETTING_OFF)
+	_slot_layers(slot)
+	slots[key] = slot
+
+
+func _set_slot_shown(slot, on: bool) -> void:
+	if slot == null or slot.empty:
+		return
+	RenderingServer.instance_set_visible(slot.inst, on)
+	if slot.has("cinst"):
+		RenderingServer.instance_set_visible(slot.cinst, on)
+	slot.shown = on
+
+
+## Hides a slot outside the draw loop (gpu_cost.gd): Zig shows it again
+## when it is next drawn.
+func hide_slot(slot: Dictionary) -> void:
+	RenderingServer.instance_set_visible(slot.inst, false)
+	slot.shown = false
+	host.model_slot_unshown(slot.id)
 
 
 # --- Far trees ----------------------------------------------------------------
@@ -2311,8 +2335,7 @@ func _shots() -> void:
 			materials.clear()
 			for slot in slots.values():
 				slot.erase("mat")
-				slot.erase("base_mat")
-				slot.erase("start")
+			host.model_slots_dirty()
 		if v.get("office", false):
 			host.set_view(PackedFloat32Array())
 			var rc: int = host.enter_room("park_hq".to_utf8_buffer(), 1)

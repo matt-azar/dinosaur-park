@@ -146,8 +146,7 @@ func _apply(name: String) -> void:
 			var mat: ShaderMaterial = slot.get("mat")
 			var cutout: bool = mat != null and mat.shader == h.cutout_shader
 			if everything or cutout == want_cutout:
-				RenderingServer.instance_set_visible(slot.inst, false)
-				slot.shown = false
+				h.hide_slot(slot)
 	if (name == "far_trees" or everything) and h.far_tree_inst != null:
 		h.far_tree_inst.visible = false
 	if (name == "sky" or everything) and h.sky_dome != null:
