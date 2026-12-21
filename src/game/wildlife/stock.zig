@@ -34,7 +34,10 @@ pub const Social = struct {
     /// Wild founders and offspring have no feeder of origin.
     source_lot: u32 = 0,
     pub fn check(self: Social) !void {
-        if (self.vulture < 0 or self.vulture > 1e12 or !self.manual.valid() or self.manual.action == .rest or !(self.breed_days >= 0 and self.breed_days <= @import("stock_birth.zig").litter_days + 0.001 and self.rest >= 0 and self.rest < 1e6 and
+        if (self.vulture < 0 or self.vulture > 1e12 or !self.manual.valid() or switch (self.manual.action) {
+            .rest, .lunge, .grip, .fish => true,
+            else => false,
+        } or !(self.breed_days >= 0 and self.breed_days <= @import("stock_birth.zig").litter_days + 0.001 and self.rest >= 0 and self.rest < 1e6 and
             self.tussle_cool >= 0 and self.tussle_cool < 1e6 and self.pastime_cool >= 0 and self.pastime_cool < 1e6 and
             self.carrier >= -1 and self.carrier < max_slots and self.opponent >= -1 and self.opponent < max_slots)) return error.InvalidStockField;
     }

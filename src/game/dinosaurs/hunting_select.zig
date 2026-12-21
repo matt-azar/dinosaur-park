@@ -218,7 +218,7 @@ pub fn ambush(b: *Batch, d: *const an.Dino, p: *const dinos.Plan, home: i32) ?Ta
         const stock = entry.kind() != sp.DINO;
         if (!stock and (livestock_only or k.dinoRow(entry.row()) == d)) continue;
         const target = hunting.lookup(b, entry.row(), stock, home) orelse continue;
-        if (!target.living()) continue;
+        if (!target.living() or @import("../wildlife/lurker.zig").taken(b, entry.row(), stock)) continue;
         const dy = (if (stock) k.stockRow(entry.row()).y else k.dinoRow(entry.row()).y) - d.y;
         const dx = target.x - d.x;
         const dz = target.z - d.z;

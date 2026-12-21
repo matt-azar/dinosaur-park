@@ -540,12 +540,14 @@ pub fn lunge(self: *Routine, dt: f64) !void {
     const g = self.g;
     const region = g.regionAt(@rem(w.bank, g.n()), @divTrunc(w.bank, g.n()));
     p.timer = tm.add(p.timer, dt);
-    if (p.timer <= 3.5) if (hunting.current(b, d, region)) |prey| {
-        if (prey.living()) {
+    // A played one takes prey in the shallows too, where no region is.
+    const role = lurker.isPlayed(d);
+    if (p.timer <= 3.5) if (hunting.current(b, d, if (role) hunting.any else region)) |prey| {
+        if (prey.living() and !lurker.taken(b, prey.row, prey.kind != .quarry)) {
             prey.rush(d, p);
             const speed = 1.6 * d.run * (0.6 + 0.4 * d.growth);
             const moved = stride(self, prey.x, prey.z, speed, dt);
-            const landed = g.regionOf(d.x, d.z) == region;
+            const landed = if (role) !lurker.inWater(d) else g.regionOf(d.x, d.z) == region;
             const grips = lurker.fits(b, self.id);
             if (grips) {
                 const gap = prey.distance(d) - lurker.grasp(b, self.id);

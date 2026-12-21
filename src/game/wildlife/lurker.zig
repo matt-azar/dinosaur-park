@@ -225,7 +225,7 @@ pub fn aimed(b: *const Batch, i: usize, fx: f64, fz: f64) ?sp.Entry {
     var found: ?sp.Entry = null;
     while (near.next()) |e| {
         const dino = e.kind() == sp.DINO;
-        if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or dino and e.row() == i or !strike.fresh(k, e)) continue;
+        if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0 or dino and e.row() == i or !strike.fresh(k, e) or taken(b, e.row(), !dino)) continue;
         if (if (dino) b.plans[e.row()].wild.airborne else @import("wild_flight.zig").aloft(b, e.row())) continue;
         const gap = an.hyp(e.x - d.x, e.z - d.z);
         const cos = if (gap > 1e-6) ((e.x - d.x) * fx + (e.z - d.z) * fz) / gap else 1;
@@ -251,6 +251,8 @@ pub fn spring(b: *Batch, i: usize, fx: f64, fz: f64) bool {
     p.timer = 0;
     hunting.forget(d);
     d.state = DS.DS_AMBUSH;
+    // As it stands now, the same before and after a save.
+    b.kernel.buildIndex();
     p.wild.water.wading = false;
     const l = @max(1e-7, an.hyp(fx, fz));
     p.wild.manual = .{ .action = .lunge, .remaining = 3.5, .dx = fx / l, .dz = fz / l };
@@ -353,6 +355,11 @@ pub fn holds(ratio: f64) f64 {
     return std.math.clamp(1.5 + 6.5 * (1 - ratio) / 0.88, 1.5, 8);
 }
 
+/// Whether it already hangs in another one's jaws.
+pub fn taken(b: *const Batch, row: usize, stock: bool) bool {
+    return (if (stock) b.stock.social[row].manual.action else b.plans[row].wild.manual.action) == .held;
+}
+
 /// Whether the prey a lunge reached can be gripped. A played animal is only
 /// bitten for now: being dragged under needs clues of its own first.
 pub fn fits(b: *const Batch, i: usize) bool {
@@ -391,7 +398,8 @@ pub fn seize(b: *Batch, i: usize, blow: f64) bool {
         b.kernel.scareNear(a.x, a.y, a.z, 30, 6);
     } else {
         const o = b.kernel.dinoRow(q.row);
-        ai.pause(&b.plans[q.row], o, .idle, 0);
+        // One that is sedated sleeps through it.
+        if (o.state != DS.DS_SLEEP) ai.pause(&b.plans[q.row], o, .idle, 0);
     }
     manualOf(b, q).* = .{ .action = .held, .remaining = 0.5 };
     return true;
@@ -407,7 +415,7 @@ pub fn hold(turn: *ai.Turn, i: usize, dx: f64, dz: f64, dt: f64) !bool {
         p.wild.manual = .{};
         return false;
     };
-    // Put to sleep, carried off or let go of meanwhile: nothing to hold.
+    // The hunter sedated, the prey carried off or let go: nothing to hold.
     if (manualOf(b, q).action != .held or d.state == DS.DS_SLEEP) {
         p.wild.manual = .{};
         return false;
@@ -588,6 +596,7 @@ pub fn letGo(turn: *ai.Turn, i: usize) !void {
 fn freed(b: *Batch, i: usize, q: Prey) !void {
     const d = b.kernel.dinoRow(i);
     manualOf(b, q).* = .{};
+    if (!q.stock and b.kernel.dinoRow(q.row).state == DS.DS_SLEEP) return;
     if (!q.wet()) return strike.answer(b, q.row, q.stock, i, false, d.x, d.z);
     if (q.stock) {
         _ = drown(b, i, q, 2);

@@ -409,8 +409,10 @@ pub const Herd = struct {
         const dt = rec[@backingInt(an.Rec.R_T)];
         const k = self.batch.kernel;
         const a = k.stockRow(id);
-        if (self.batch.stock.social[id].manual.action == .held) return;
-        if (flags & RF.RF_OFF_MAP != 0) {
+        // One in a Deinosuchus's jaws can still die of thirst there.
+        const held = self.batch.stock.social[id].manual.action == .held;
+        if (held and flags & (RF.RF_OLD | RF.RF_DIED) == 0) return;
+        if (flags & RF.RF_OFF_MAP != 0 and !held) {
             // The land herd cannot navigate water. A played pig can swim.
             if (a.has(SF.SF_CONTROLLED) and @import("animal_control.zig").swimming(a)) return;
             // Retire it on the next index rebuild. No meat off the map.

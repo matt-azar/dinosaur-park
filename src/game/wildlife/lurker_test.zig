@@ -278,3 +278,47 @@ test "lurker: the AI grips from its own ambush, takes the prey under and eats it
     }
     try expect(gripped and ate and lurker.inWater(d));
 }
+
+test "lurker: prey in the shallows is caught, and one already in another's jaws is left alone" {
+    var w: Pond = undefined;
+    try w.init();
+    defer w.p.deinit();
+    const b = w.batch();
+    const m = &park.world.get().map;
+    _ = try stock.grown(b, sp.PIG, 46, 43);
+    try w.play(38);
+    const pig = b.kernel.stockRow(0);
+    const at = m.cellCenter(43, 43);
+    pig.x, pig.z = .{ at.x, at.z };
+    pig.px, pig.pz = .{ at.x, at.z };
+    b.stock.social[0].manual = .{ .action = .held, .remaining = 0.5 };
+    b.kernel.buildIndex();
+    try expect(lurker.aimed(b, w.croc.index, 1, 0) == null);
+    b.stock.social[0].manual = .{};
+    try w.p.s.submit(.{ .animal = .interact });
+    var ticks: usize = 0;
+    while (w.action() == .lunge or ticks == 0) : (ticks += 1) {
+        try expect(ticks < 60);
+        try w.steps(1);
+    }
+    try equal(.grip, w.action());
+    // Dying of thirst in the jaws it is a body like any other, and saves.
+    pig.thirst, pig.health = .{ 1, 1e-6 };
+    try w.steps(20);
+    try expect(pig.has(an.SF.SF_DEAD) and pig.health >= 0);
+}
+
+test "lurker: a lunge aims at where the prey stands now, not where the last step left it" {
+    var w: Pond = undefined;
+    try w.init();
+    defer w.p.deinit();
+    const b = w.batch();
+    _ = try stock.grown(b, sp.GOAT, 60, 60);
+    try w.play(41);
+    b.kernel.buildIndex();
+    const goat = b.kernel.stockRow(0);
+    const at = park.world.get().map.cellCenter(46, 43);
+    goat.x, goat.z = .{ at.x, at.z };
+    try w.p.s.submit(.{ .animal = .interact });
+    try equal(0, w.row().target);
+}
