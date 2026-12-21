@@ -732,6 +732,12 @@ pub const Library = struct {
         return true;
     }
 
+    /// A model's render group, for a system that places its own instances
+    /// (the fishery's fish). Null when the model is missing.
+    pub fn groupOf(self: *Library, key: Text) !?*draw.Group {
+        return if (try self.get(key)) |asset| asset.group else null;
+    }
+
     /// The Blender bridge parts (terrain.BridgePart), all or none: false
     /// leaves the terrain drawing them in code.
     fn bridgeModels(self: *Library, m: anytype) !bool {

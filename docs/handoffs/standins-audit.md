@@ -108,6 +108,29 @@ Batch 4 (fourth thread, Claude@cloud-standins4): nine more models in `assets/sta
 
 `Contents.drawWith(mesh, lib, key, origin)` takes the Library as `anytype` (null draws the code shapes, so `Contents.draw` and the interiors tests are unchanged). `places.pier` places the pier and collar through `Library.placeFixed` (new: a fixed instance that returns false when the model is missing) only when the context has it, so `places_test` still counts the code piers. `data/camp.dpz` grew from 8.9 MB to 10.0 MB.
 
+Batch 5 (fifth thread, Claude@cloud-standins5, with two subagents): 21 more models in `assets/standalone/camp/` and the nest fix.
+
+| Model | Triangles | Texture | Replaces |
+|---|---|---|---|
+| `bridge_post` | 120 | 128 px | the timber rail post box (`terrain.zig` `Span.timber`): tarred wood, bolt heads at both rails |
+| `bridge_pile`, `bridge_brace` | 96, 60 | 128 px | the pile and sway brace tubes: round timber 1 m up +Y, stretched along it |
+| `bridge_pile_weed` | 160 | 128 px | the weed tube at the water line: a ragged slime collar with clumps |
+| `bridge_crossbeam` | 140 | 256 px | the cap beam box, with a bolt plate at each pile |
+| `stair_tread`, `stair_riser` | 180, 24 | 256, 128 px | the footbridge stair boxes: two worn boards with nail heads, a riser board |
+| `highway_post` | 160 | 128 px | the steel post box: a galvanized square tube with base plate, cap and bolts |
+| `pier_cap`, `pier_column`, `pier_weed` | 150, 68, 220 | 256 px | the highway pier boxes: board-formed concrete, a wall with half-round ends, a weed band the same shape |
+| `gull_body`, `gull_arm`, `gull_hand` | 200, 40, 40 | 256, 128 px | `seabirds.zig` code gull. Five pieces a bird through `lib.furnishing`, the arm and hand turned by the code's flap angles (`Wing`) |
+| `fishery_fish` | 214 | 256 px | the `shoals.zig` code fish (still `.kind = .fish`, so swim, leap and darkening are unchanged) and the fish in a jaw (`wild_splash`: caught fish are listed and drawn by `heldFish` after the herd) |
+| `minigun_mount`, `minigun_body`, `minigun_barrels` | 144, 284, 272 | 128, 256 px | `story_gun.zig` tubes: the mount turns to the heading, the body aims, the barrels aim and spin. Tracers and flash stay code |
+| `monitor_vents` | 36 | 128 px | the office monitor's 11 vent boxes and power light (`workstation.hardware`) |
+| `cab_frame_maintenance`, `cab_frame_old_truck` | 256 each | 512 px | `cockpit.frame`, the cutaway pillars and headliner, one model per truck's window figures |
+
+Bridges: `terrain.BridgePart` names the modeled parts and their modeled sizes. `BridgeDraw` has a third mode `.place` that records each part's matrix (`terrain.bridgeParts`), and `Span.part` / `Span.rod` draw the code shape only when `modeled` is false. `Library.rebuild` loads all eleven parts or none (`bridgeModels`), places them as fixed models and sets `Mesh.bridge_models`, which `buildTile` passes to `bridge()`. The terrain cache keeps the flag (`Cache.bridge_models`), mixes it into each tile's key and rebuilds every tile when it changes. With the models the shadow proxies (`BridgeShadows`) skip the modeled parts, which cast their own. Deck, beam, rail and curb strips, the drain and the abutments stay code. `Library.groupOf(key)` (new) gives a model's render group to the fishery.
+
+Nest (`camp/dino_nest`, a fal model): 112 vertices had zero normals, so the loader refused it (`glb.zig` `InvalidVertex`) and the code nest drew. `tools/environment/office_props.py` summed the normals of coincident vertices, which cancel on thin shells: it now keeps the vertex's own normal there. The shipped GLB was patched in place with face normals for those 112 (the fal source is not in the repository).
+
+Not remade: the balloon burner (`environment/balloon.glb` already has a burner frame, only the code flame is drawn over it) and the dome tunnel lining.
+
 ## Measured
 
 Godot frontend, llvmpipe in a cloud container, the Medium showcase with the models placed by a temporary hook (not committed): every model loads, is textured and lit, and casts shadows on High and Low. Pictures: project files `agent-shots/2026-12-20-standins/` (Blender previews `blender-*.png`, in-game `in-game-*.png`, `fruit-close.png`). Not seen on a real GPU, and not yet seen in an actual survival camp or on a forage tree in play.
@@ -117,6 +140,8 @@ Batch 2, same setup with a temporary hook (not committed) placing props and a bl
 Batch 2 review (this thread, Godot frontend, llvmpipe, High and Low, current Showcase): snag, construction frame and litter read well (litter on pavement and on a deck, tints right, sits on the surface). The frame's tarp is a loud royal blue. The feeder cage read near black (fixed above). Batch 3 in the same setup with a temporary hook (not committed) calling `cockpit.drawModeled` and `flightModeled` at a fake chassis and placing tires: dash, wheel turned by steering, speedometer needle, the helicopter panel with needles and the attitude face, tires at High and Low. Pictures: project files `agent-shots/2026-12-20-standins-batch3/` (the in-game tire is the first paint, before the rim's dirt was reduced). Not seen while actually driving or flying, nor the sights in a raised rifle in play.
 
 Batch 4 (Godot frontend, llvmpipe, High, noon, Showcase): the nine models placed by the `DP_PROPS` hook (see Review hooks) all load, are textured and lit and cast shadows: trays, eggs, young, open journal, tooth on its stand, the clue tooth, pier and collar. In play in the reserve: the forage fruit on the trees, and the rifle raised in first person, where the batch 3 sights (rear notch, hooded front blade and bead) sit on the line of sight; the rifle itself reads near black in the shade of trees. On the Showcase the sloped-fence piers are along the lake fence at x 184, z 248 to 262 (seen only from the bridge beside it). In the shots `pier_a/b` from there it was not possible to tell the piers apart from the bridge. Pictures: project files `agent-shots/2026-12-21-standins-batch4/`.
+
+Batch 5 (Godot frontend, llvmpipe, High, noon, Showcase): the lake footbridge (cells 93-94, 123-133) and the footbridge over the road (107-109, 37-44) with the modeled posts, piles and stairs in place and the code strips meeting them. Pictures: project files `agent-shots/2026-12-21-standins-batch5/` (`in-game-bridges.jpg`, `blender-previews.jpg`). The Showcase has no highway bridge, so the highway post and pier parts were seen only in Blender. The gull, fish, minigun, monitor strip and cab frames were seen only in Blender. The nest was not looked at in game after the fix.
 
 ## Choices made (unconfirmed by Matt)
 
@@ -129,6 +154,8 @@ Batch 4 (Godot frontend, llvmpipe, High, noon, Showcase): the nine models placed
 - Batch 3: an off-road lug tire on a cream steel wheel for every vehicle (the code tire was a road tire with spokes). A three-spoke truck wheel and a fuel gauge, radio and heater block that the code cab did not have. Brown cloth helicopter seats. The rifle's front sight has a round hood.
 
 - Batch 4: an open journal with ruled, written pages (the code book showed a page on top), two fossil trays (femur, vertebrae and rib), a curved keeled tooth with a stained root for both the clue and the office (the code office tooth was straight), and a bolted steel sleeve for the pier's collar.
+
+- Batch 5: tarred dark timber for the bridge parts, close to the code rails' colors. A square galvanized highway post. The pier wall has half-round ends (the code box was square). A trout-like fishery fish, also for the fish in a jaw (the code jaw fish was gray-teal). The gull's head and beak are drawn at every distance (the code dropped them past 65 m). Cab visors folded flat and no mirror, to keep the road in view. The monitor strip's beige is a guess, not sampled from the computer's texture.
 
 ## Workarounds
 
@@ -145,12 +172,14 @@ Batch 2 (before its push): `zig build test` exit 0, `tests/run_all.sh -q` ENGINE
 
 Batch 3 (before its push): `tests/run_all.sh -q` ENGINE PASS (1,318 Zig tests, including a new check that the needle model's frame matches the code needle), `python3 data/models.py rebuild --check`, `zig build godot`. To look at the cab and cockpit without driving, put the hook described in Measured back in `view.zig` beside the litter draw.
 
+Batch 5 (before its push): `python3 data/models.py rebuild --check`, `tests/run_all.sh -q` (result in the item record), `zig build godot -Doptimize=Debug`, the Godot pictures above. A new check in `terrain.zig`'s bridge test: with models the paint pass adds no post vertices and `.place` records them.
+
 Batch 4 (before its push): `python3 data/models.py rebuild --check`, `tests/run_all.sh -q` ENGINE PASS (8 min 50 s on 4 cores), `zig build godot`, the Godot pictures above.
 
 ## Left
 
-- **Bridges (next).** A plan, not started (batch 4 read it from `terrain.zig`): model 11 parts under `camp/` (`timber_post` 0.1 x 0.96 x 0.1, `timber_pile` 1 m tall stretched in y with `pile_weed` at the water line, `timber_crossbeam` and `timber_brace`, `stair_tread` and `stair_riser`, `highway_post` 0.1 x 0.84 x 0.1, `pier_cap` 1.8 x 0.4 x 0.6, `pier_column` stretched to the bed, `pier_weed`). Deck, beam, rail and curb strips, the drain tube and the abutment stay code: they are sheared at the banks and already use the ground shader's textures. Placement: add a third `BridgeDraw` mode `.place` that records each part's matrix, run from `Library.rebuild` after `places.fences` (all parts load or none), and give `bridge()` a `modeled` flag so `.paint` and `.shade` skip the modeled parts. The terrain tiles are built without the Library: carry the flag on the terrain cache (`mesh.terrain_cache`, set before `terrain.addLayers` in `view.zig`) and make `Cache.compare` drop every tile key when it changes, as `tileKey` hashes only map fields. Keep the pile weed's `!over and bed < water - 0.25` gate. `terrain.zig` tests at the bridge vertex counts and `places_test` call sites need the new argument.
-- The rest of the table by rank after bridges: dome tunnel lining, gulls, fishery fish, fish in a jaw, the minigun, the balloon flame, the monitor. The cab's cutaway pillars and headliner (two sets of window figures) could become two small models.
+- Look in game at what batch 5 never saw there: a highway bridge with piers over water (build one), the gulls overhead, fish in fished water and in a jaw, the minigun in The Chase (mount and body orientation and spin direction were worked out by hand), the monitor strip in the furnished office (it may sink in or stand proud), the cab frames with the owner at the wheel, the nest in a park.
+- The dome tunnel lining (row 17) is the only table row not remade.
 - Seen in play by batch 4: the forage fruit on reserve trees (walk mode). Not yet seen in play: the batch 4 props in their own rooms (the Showcase's rooms are empty), a utility truck's cab while driving (no Showcase maintenance truck was free to take in about a minute of play; the security buggy has its own code cab), the helicopter cockpit while flying (the Showcase has no helipad), the snag on a stripped reserve tree, the pier on a real sloped fence. Graphics review of batches 2-4 on a real GPU.
 - To add a prop: a builder in `tools/blender/props/shapes.py` (parts in game coordinates through `kit.blob`, `kit.tube`, `kit.lathe`, `kit.rounded_box`, `kit.sheet`, paint through `kit.material`), an entry in `PROPS` with its triangle budget (and `"game"` if it models its own game mesh), then the steps above. Keep a Library argument out of functions that unit tests call (see Workarounds; `anytype` works).
 
@@ -161,6 +190,8 @@ Batch 4 used two temporary hooks in `view.zig` beside the litter draw (not commi
 ## Overlap
 
 `src/presentation/camp_world.zig` and `src/presentation/mission.zig` are inside item-142's `src/presentation/` claim, so they are not in this item's claim. The edits there are small and independent (rule 13): each draw call tries the model first and keeps its old code as the fallback.
+
+Batch 5 edits `src/presentation/terrain.zig`, `models.zig`, `rendering/mesh.zig`, `seabirds.zig`, `shoals.zig`, `wild_splash.zig`, `residents.zig`, `story_gun.zig`, `cockpit.zig`, `walk.zig`, `src/ui/office/workstation.zig` and two call sites in `view.zig` under the same rule.
 
 Batch 4 edits `src/presentation/room_displays.zig`, `walk.zig`, `places.zig` and `models.zig` (`placeFixed`) under the same rule.
 

@@ -151,9 +151,7 @@ pub const fish_key = "camp/fishery_fish";
 /// an empty transform far out of sight, which places nothing.
 fn modeledFish(lib: anytype) !?*gpu.Group {
     if (@TypeOf(lib) == @TypeOf(null)) return null;
-    if (lib.cache.get(fish_key) == null) _ = try lib.furnishing(fish_key, bounds.world(.{ 0, -1e7, 0 }, 0, @splat(0)));
-    const asset = lib.cache.get(fish_key) orelse return null;
-    return if (asset) |a| a.group else null;
+    return lib.groupOf(fish_key);
 }
 
 // The shipping Fishery's painted cross sections, in meters, snout to tail.

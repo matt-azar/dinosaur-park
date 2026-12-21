@@ -1206,7 +1206,18 @@ test "bridge markings meet between lanes on either axis, rails stay on the outsi
             const code = roadMark(m, x, z, along_z);
             try t.expectEqual(if (!along_z and mark != 15) mark * 4 else mark, code >> 4);
             mesh.clear();
-            try bridge(.{ .paint = &mesh }, m, x, z, kind);
+            // With the Blender parts the terrain keeps only the strips, and
+            // the posts go to the model library.
+            try bridge(.{ .paint = &mesh }, m, x, z, kind, true);
+            const strips = mesh.vertices.items.len;
+            var placed: std.ArrayList(BridgePlaced) = .empty;
+            defer placed.deinit(t.allocator);
+            try bridge(.{ .place = .{ .a = t.allocator, .out = &placed } }, m, x, z, kind, true);
+            try t.expectEqual(strips, mesh.vertices.items.len);
+            try t.expect(placed.items.len >= 1);
+            mesh.clear();
+            try bridge(.{ .paint = &mesh }, m, x, z, kind, false);
+            try t.expect(mesh.vertices.items.len > strips);
             var high = false;
             var marked: usize = 0;
             for (mesh.vertices.items) |v| {
@@ -1247,7 +1258,7 @@ test "bridge casters follow a sloping deck and clear on demolition" {
             var ways = empty;
             for ([_]usize{ i - step, i, i + step }) |slot| ways[slot] = 1;
             try t.expect(m.setCells(n, &empty, if (kind == cells.BRIDGE_FOOT) &ways else &empty, if (kind == cells.BRIDGE_ROAD) &ways else &empty, if (kind == cells.BRIDGE_TRACK) &ways else &empty, &empty, &spans, &empty, &empty, &empty, &deck));
-            try cache.rebuild(t.allocator, m);
+            try cache.rebuild(t.allocator, m, false);
             try t.expect(cache.ready);
             var middle: usize = 0;
             const axis: usize = if (along_z) 2 else 0;
@@ -1268,7 +1279,7 @@ test "bridge casters follow a sloping deck and clear on demolition" {
             }
             try t.expectEqual(2, middle);
             try t.expect(m.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
-            try cache.rebuild(t.allocator, m);
+            try cache.rebuild(t.allocator, m, false);
             try t.expectEqual(0, cache.shapes.items.len);
         }
     }
