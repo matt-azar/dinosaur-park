@@ -123,8 +123,9 @@ func _begin(i: int) -> void:
 	_last_us = Time.get_ticks_usec()
 
 
-## Takes one part away for this frame. The host shows everything again at the
-## start of each frame, so this runs after its drawing is placed.
+## Takes one part away for this frame, after the host placed its drawing.
+## The host sets chunk and overlay visibility only on change, so _restore
+## asks it to set them all again.
 func _apply(name: String) -> void:
 	var h := host_node
 	var everything := name == "everything"
@@ -167,6 +168,9 @@ func _restore() -> void:
 		h.sky_dome.visible = true
 	if h.world_overlay != null:
 		h.world_overlay.visible = true
+	h.terrain_vis_mode = -1
+	h.cover_boxes_dirty = true
+	h.host.overlay_dirty()
 
 
 func _finish() -> void:

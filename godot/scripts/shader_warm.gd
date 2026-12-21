@@ -177,6 +177,12 @@ func _restore(host_node: Node) -> void:
 	_layers.clear()
 	if host_node == null:
 		return
+	# _show_all showed every chunk and the overlay. The host sets their
+	# visibility only on change (item-214): have it set them all again.
+	host_node.terrain_vis_mode = -1
+	host_node.cover_boxes_dirty = true
+	if host_node.host != null:
+		host_node.host.overlay_dirty()
 	for key in host_node.slots:
 		host_node._slot_layers(host_node.slots[key])
 	var cam: Camera3D = host_node.cam

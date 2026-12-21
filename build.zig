@@ -63,7 +63,10 @@ pub fn build(b: *std.Build) void {
     }) |pair| unit.addAnonymousImport(pair[0], .{ .root_source_file = b.path(pair[1]) });
     // The Godot host's slot table (src/godot/model_slots.zig) needs nothing but std.
     const slots = b.createModule(.{ .root_source_file = b.path("src/godot/model_slots.zig"), .target = target, .optimize = optimize });
-    for ([_]*std.Build.Module{ park, content, unit, slots }) |mod| {
+    // So do its ground cover visibility and its overlay pieces.
+    const cover = b.createModule(.{ .root_source_file = b.path("src/godot/terrain_vis.zig"), .target = target, .optimize = optimize });
+    const pieces = b.createModule(.{ .root_source_file = b.path("src/godot/overlay_pieces.zig"), .target = target, .optimize = optimize });
+    for ([_]*std.Build.Module{ park, content, unit, slots, cover, pieces }) |mod| {
         const artifact = b.addTest(.{ .root_module = mod });
         tests.dependOn(&b.addRunArtifact(artifact).step);
     }

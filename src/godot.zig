@@ -24,6 +24,8 @@ const policy = @import("godot/policy.zig");
 const inputdiff = @import("godot/inputdiff.zig");
 const ground_hash = @import("godot/ground_hash.zig");
 const ModelSlots = @import("godot/model_slots.zig");
+const TerrainVis = @import("godot/terrain_vis.zig");
+const Overlay = @import("godot/overlay_pieces.zig");
 const web_audio = @import("web/audio.zig");
 const types = @import("core/assets/model_data.zig");
 
@@ -906,6 +908,13 @@ fn msOf(ns: u64) f64 {
 /// The model draw slots' own record (item-212) and this frame's rows for it.
 var model_slots: ModelSlots.Slots = .{ .gpa = alloc };
 var model_rows: std.ArrayList(f32) = .empty;
+/// The ground cover chunks' visibility record (item-214).
+var cover_vis: TerrainVis.Vis = .{ .gpa = alloc };
+/// The world overlay and HUD vertices the script last built (item-214).
+var world_pieces: Overlay.Pieces = .{ .gpa = alloc };
+var hud_pieces: Overlay.Pieces = .{ .gpa = alloc };
+/// HUD vertices in one mesh: whole triangles, about 256 quads.
+const HUD_PIECE = 1536;
 
 fn floats(n: usize) gd.PackedFloat32Array {
     var out = gd.PackedFloat32Array.init();
@@ -986,6 +995,10 @@ fn colors(n: usize) gd.PackedColorArray {
     return out;
 }
 
+fn hudPiece(piece: i64) []const @import("presentation/rendering/types.zig").Vertex {
+    return Overlay.cut(hudOverlaySlice(), @intCast(@max(0, piece)), HUD_PIECE);
+}
+
 /// Which attribute of a part or of the terrain a call returns.
 const Attribute = enum(i64) { position, normal, uv, uv2, color, joints, weights };
 
@@ -1009,6 +1022,12 @@ const ParkHost = struct {
         // A new host script starts with no slots of its own.
         model_slots.deinit();
         model_slots = .{ .gpa = alloc };
+        cover_vis.deinit();
+        cover_vis = .{ .gpa = alloc };
+        world_pieces.deinit();
+        world_pieces = .{ .gpa = alloc };
+        hud_pieces.deinit();
+        hud_pieces = .{ .gpa = alloc };
     }
     pub fn deinit(_: *ParkHost) void {}
 
@@ -1363,6 +1382,29 @@ const ParkHost = struct {
         out.itemsMut()[0..2].* = .{ @intCast(hud_start), @intCast(total) };
         return out;
     }
+    /// What to build again this frame: 1 when the world overlay changed,
+    /// then the changed HUD pieces (src/godot/overlay_pieces.zig).
+    pub fn overlayChanges(_: *ParkHost) gd.PackedInt32Array {
+        const world = world_pieces.update(std.mem.sliceAsBytes(worldOverlaySlice()), std.math.maxInt(u32)) catch |err| {
+            _ = fail(err);
+            return ints(0);
+        };
+        const size = HUD_PIECE * @sizeOf(@import("presentation/rendering/types.zig").Vertex);
+        const hud = hud_pieces.update(std.mem.sliceAsBytes(hudOverlaySlice()), size) catch |err| {
+            _ = fail(err);
+            return ints(0);
+        };
+        var out = ints(1 + hud.len);
+        const o = out.itemsMut();
+        o[0] = @intFromBool(world.len > 0);
+        @memcpy(o[1..], hud);
+        return out;
+    }
+    /// The script changed the meshes or the HUD's size: send everything.
+    pub fn overlayDirty(_: *ParkHost) void {
+        world_pieces.dirty();
+        hud_pieces.dirty();
+    }
     pub fn worldOverlayVec3(_: *ParkHost, what: i64) gd.PackedVector3Array {
         const vs = worldOverlaySlice();
         var out = vec3s(vs.len);
@@ -1387,8 +1429,8 @@ const ParkHost = struct {
         for (vs, 0..) |v, i| o[i * 4 ..][0..4].* = .{ v.normal[0], v.normal[1], v.normal[2], 0.0 };
         return out;
     }
-    pub fn hudVertices(_: *ParkHost, vp_w: f64, vp_h: f64) gd.PackedVector2Array {
-        const vs = hudOverlaySlice();
+    pub fn hudVertices(_: *ParkHost, piece: i64, vp_w: f64, vp_h: f64) gd.PackedVector2Array {
+        const vs = hudPiece(piece);
         const w: f32 = @floatCast(vp_w);
         const h: f32 = @floatCast(vp_h);
         var out = vec2s(vs.len);
@@ -1404,8 +1446,8 @@ const ParkHost = struct {
     /// - UV.x == -2.0: solid/shade (coverage in COLOR.a)
     /// - UV.x in [0, 1]: premultiplied atlas art
     /// - UV.x >= 1.5: text glyphs (subtract 2.0 in shader)
-    pub fn hudUvs(_: *ParkHost) gd.PackedVector2Array {
-        const vs = hudOverlaySlice();
+    pub fn hudUvs(_: *ParkHost, piece: i64) gd.PackedVector2Array {
+        const vs = hudPiece(piece);
         var out = vec2s(vs.len);
         for (out.itemsMut(), vs) |*o, v| {
             if (v.normal[2] == -1.0) {
@@ -1420,8 +1462,8 @@ const ParkHost = struct {
         }
         return out;
     }
-    pub fn hudColors(_: *ParkHost) gd.PackedColorArray {
-        const vs = hudOverlaySlice();
+    pub fn hudColors(_: *ParkHost, piece: i64) gd.PackedColorArray {
+        const vs = hudPiece(piece);
         var out = colors(vs.len);
         for (out.itemsMut(), vs) |*o, v| {
             const a: f32 = if (v.normal[2] == -1.0) std.math.clamp(v.normal[0], 0.0, 1.0) else 1.0;
@@ -1448,10 +1490,12 @@ const ParkHost = struct {
     /// forward 3, up 3, vertical fov in degrees, near, far, day phase,
     /// simulation seconds, render scale, msaa, glow, has_models, quality,
     /// at_title/loading flag, pasture scale, then 0.3.1 policy lanes:
-    /// shadow, view_range, surface, water, effects, night, deep_night, walking.
+    /// shadow, view_range, surface, water, effects, night, deep_night, walking,
+    /// then the view range in meters and the ground cover reach (item-214:
+    /// policy.zig is their only copy).
     pub fn camera(_: *ParkHost) gd.PackedFloat32Array {
         const c = gpu.frame.camera;
-        var out = floats(70);
+        var out = floats(72);
         const o = out.itemsMut();
         const head: *const [44]f32 = @ptrCast(&c);
         @memcpy(o[0..44], head);
@@ -1499,6 +1543,8 @@ const ParkHost = struct {
         o[67] = nf.night;
         o[68] = nf.deep;
         o[69] = if (isWalking()) 1.0 else 0.0;
+        o[70] = policy.viewDistance(s.view_range);
+        o[71] = policy.clutterDistance(c.graphics[1]);
         return out;
     }
     /// 12 floats per light: `[kind, px, py, pz, dx, dy, dz, r, g, b, energy, range]`.
@@ -1870,6 +1916,26 @@ const ParkHost = struct {
         @memcpy(out.itemsMut(), ops);
         return out;
     }
+    /// The cover chunks' boxes, six floats each (min, max), after the
+    /// script rebuilt its chunk list: every chunk is sent again.
+    pub fn coverVisBoxes(_: *ParkHost, boxes: *const gd.PackedFloat32Array) void {
+        cover_vis.setBoxes(boxes.items()) catch |err| {
+            _ = fail(err);
+        };
+    }
+    /// Cover chunks whose visibility changed, `index * 2 + shown` each
+    /// (src/godot/terrain_vis.zig). `args`: eye x, y, z, reach, show.
+    pub fn coverVis(_: *ParkHost, args: *const gd.PackedFloat32Array) gd.PackedInt32Array {
+        const a = args.items();
+        if (a.len < 5) return ints(0);
+        const ops = cover_vis.update(a[0..3].*, a[3], a[4] > 0.5) catch |err| {
+            _ = fail(err);
+            return ints(0);
+        };
+        var out = ints(ops.len);
+        @memcpy(out.itemsMut(), ops);
+        return out;
+    }
     /// Models off: the slot ids that were shown, now counted as hidden.
     pub fn modelSlotsHideAll(_: *ParkHost) gd.PackedInt32Array {
         const ids = model_slots.hideAll() catch |err| {
@@ -2175,6 +2241,8 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "minimap_pixels", minimapPixels);
         gd.registerMethod(ParkHost, n, "pasture_pixels", pasturePixels);
         gd.registerMethod(ParkHost, n, "overlay_counts", overlayCounts);
+        gd.registerMethod(ParkHost, n, "overlay_changes", overlayChanges);
+        gd.registerMethod(ParkHost, n, "overlay_dirty", overlayDirty);
         gd.registerMethod(ParkHost, n, "world_overlay_vec3", worldOverlayVec3);
         gd.registerMethod(ParkHost, n, "world_overlay_colors", worldOverlayColors);
         gd.registerMethod(ParkHost, n, "world_overlay_normals4", worldOverlayNormals4);
@@ -2197,6 +2265,8 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "draws", draws);
         gd.registerMethod(ParkHost, n, "model_slots", modelSlots);
         gd.registerMethod(ParkHost, n, "model_slots_hide_all", modelSlotsHideAll);
+        gd.registerMethod(ParkHost, n, "cover_vis_boxes", coverVisBoxes);
+        gd.registerMethod(ParkHost, n, "cover_vis", coverVis);
         gd.registerMethod(ParkHost, n, "model_slot_unshown", modelSlotUnshown);
         gd.registerMethod(ParkHost, n, "model_slots_dirty", modelSlotsDirty);
         gd.registerMethod(ParkHost, n, "model_slot_drop", modelSlotDrop);

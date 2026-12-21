@@ -77,6 +77,14 @@ pub const CHUNK_SIZE: f32 = 64.0;
 /// Triangles spanning more than this in XZ go into an unbounded chunk.
 pub const UNBOUNDED_SPAN: f32 = 96.0;
 
+/// Ground cover reach by the Clutter setting, from the camera's
+/// `graphics[1]` (0.3.1 `Settings.clutter_distance()`). Off draws none.
+pub const CLUTTER_DIST = [4]f32{ 0.0, 45.0, 70.0, 100.0 };
+
+pub fn clutterDistance(clutter: f32) f32 {
+    return CLUTTER_DIST[@intFromFloat(std.math.clamp(@round(clutter), 0.0, 3.0))];
+}
+
 pub fn viewDistance(view_range: u8) f32 {
     return VIEW_M[@min(view_range, 3)];
 }

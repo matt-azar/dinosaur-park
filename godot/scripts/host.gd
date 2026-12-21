@@ -61,14 +61,11 @@ const EV_WHEEL := 5
 const EV_FOCUS_LOST := 6
 const EV_WINDOW_CLOSE := 11
 const SHADOWS: Array[int] = [0, 1, 2, 3] # 0.3.1's Shadows setting by preset
-# 0.3.1's Settings.VIEW_M, with Normal between Short and Far (Matt, 2026-12-19).
 ## The farthest 0.3.1's strategy camera went from what it looked at (CameraRig.zoom_by).
 const FOG_REACH_031 := 260.0
-const VIEW_M: Array[float] = [240.0, 320.0, 560.0, 850.0]
 ## 0.3.1's view distances, which its fog was tuned to. The fog keeps them so a
 ## shorter draw range (Normal is 320 m since 2026-12-19, for speed) is no hazier.
 const FOG_VIEW_031: Array[float] = [240.0, 380.0, 560.0, 850.0]
-const CLUTTER_DIST: Array[float] = [0.0, 45.0, 70.0, 100.0] # 0.3.1's Settings.clutter_distance()
 const CLUTTER_DENSITY: Array[float] = [0.0, 1.5, 2.6, 4.0] # 0.3.1's Settings.clutter_density()
 ## How bright deep night is, by "Nights in a reserve" (0.3.1 NIGHT_LIGHTS).
 const NIGHT_SHARES: Array[float] = [0.55, 0.78, 0.95, 1.15]
@@ -139,7 +136,7 @@ var fixed_vpc: SubViewportContainer
 var fixed_vp: SubViewport
 var scene_root: Node
 var hud_layer: CanvasLayer
-var hud_node: MeshInstance2D
+var hud_pieces: Array[MeshInstance2D] = []
 var hud_mat: ShaderMaterial
 var atlas_serial := -1
 var minimap_serial := -1
@@ -186,6 +183,16 @@ var cover_mat: ShaderMaterial
 var water_mat: ShaderMaterial
 var ground_style := 0 # 0 = 0.4.0, 1 = 0.3.1
 var last_surface_detail := -1.0
+## What _update_terrain last showed of ground and water: -1 not yet (new
+## chunks), 0 the title, 1 the park. Visibility is set only when it changes.
+var terrain_vis_mode := -1
+## The cover chunk boxes still to be sent to Zig (src/godot/terrain_vis.zig).
+var cover_boxes_dirty := true
+## The terrain shader settings last set: set again only when one changes.
+var terrain_param_key: Array = []
+var last_graze_scale := NAN
+## The view size the HUD was last built for.
+var hud_size := Vector2.ZERO
 var land_tex: ImageTexture
 # The ground noise lattice (item-174), the same for every park.
 var ground_hash_tex: ImageTexture
@@ -513,11 +520,9 @@ func _ready() -> void:
 	hud_layer.layer = 10
 	hud_layer.visible = not args.has("nohud") and (not args.has("shots") or args.has("hud"))
 	scene_root.add_child(hud_layer)
-	hud_node = MeshInstance2D.new()
+	hud_pieces.clear()
 	hud_mat = ShaderMaterial.new()
 	hud_mat.shader = hud_shader
-	hud_node.material = hud_mat
-	hud_layer.add_child(hud_node)
 	_setup_audio()
 	noise_tex = _clouds()
 	overlay_mat.set_shader_parameter("noise_tex", noise_tex)
@@ -669,6 +674,7 @@ func _exit_tree() -> void:
 	cover_mat = null
 	water_mat = null
 	sky_mat = null
+	hud_pieces.clear()
 	hud_mat = null
 	overlay_mat = null
 	surface_tex = null
@@ -1014,8 +1020,8 @@ func _place_camera(c: PackedFloat32Array) -> void:
 	cam.global_transform = Transform3D(Basis(right, up, -fwd), eye)
 	cam.fov = c[50]
 	cam.near = maxf(0.05, c[51])
-	var vr_setting := clampi(int(c[63]), 0, 3) if c.size() > 63 else clampi(int(c[59]), 0, 3)
-	var vd := VIEW_M[vr_setting]
+	# The view range in meters (policy.zig VIEW_M, its only copy).
+	var vd := c[70]
 	cam.far = maxf(cam.near + 1.0, maxf(c[52], vd * 2.0 + 300.0))
 	if sky_dome != null:
 		sky_dome.position = eye
@@ -1216,10 +1222,6 @@ func _setup_environment() -> void:
 	scene_root.add_child(sky_dome)
 
 
-static func night_at(t: float) -> float:
-	return 1.0 - smoothstep(0.005, 0.022, t) + smoothstep(0.978, 0.995, t)
-
-
 static func _lin(col: Color) -> Vector3:
 	var l := col.srgb_to_linear()
 	return Vector3(l.r, l.g, l.b)
@@ -1378,8 +1380,9 @@ func _light(c: PackedFloat32Array, delta: float) -> void:
 		sky_key = Vector4(-1, -1, -1, -1)
 		return
 	var t := clampf(c[53], 0.0, 1.0)
-	var deep := clampf(c[68], 0.0, 1.0) if c.size() > 68 else (1.0 if c[53] > 1.0 else 0.0)
-	var night_in := clampf(c[67], 0.0, 1.0) if c.size() > 67 else night_at(t)
+	var deep := clampf(c[68], 0.0, 1.0)
+	# Twilight and deep night come from Zig (policy.zig nightAt, its only copy).
+	var night_in := clampf(c[67], 0.0, 1.0)
 	var cloud := clampf(c[36], 0.0, 1.0)
 	var storm := clampf(c[37], 0.0, 1.0)
 	var flash := clampf(c[43], 0.0, 1.0)
@@ -1615,12 +1618,24 @@ func _take_atlas() -> void:
 			RenderingServer.global_shader_parameter_set("graze_tex", pasture_tex)
 
 
+## Builds only what changed (item-214): Zig compares the vertices with the
+## last frame's. The HUD is cut into pieces, because the minimap moves every
+## frame and the rest of it rarely does.
 func _draw_overlays() -> void:
-	var counts: PackedInt32Array = host.overlay_counts()
-	if counts.size() < 2:
+	var vp_size := _viewport().get_visible_rect().size
+	if vp_size != hud_size:
+		hud_size = vp_size
+		host.overlay_dirty()
+	var changes: PackedInt32Array = host.overlay_changes()
+	if changes.is_empty():
 		return
-	var hud_start := counts[0]
-	var total := counts[1]
+	if changes[0] != 0:
+		_build_world_overlay(host.overlay_counts()[0])
+	for i in range(1, changes.size()):
+		_build_hud_piece(changes[i])
+
+
+func _build_world_overlay(hud_start: int) -> void:
 	if hud_start > 0:
 		var wv: PackedVector3Array = host.world_overlay_vec3(0)
 		var wn: PackedVector3Array = host.world_overlay_vec3(1)
@@ -1645,27 +1660,29 @@ func _draw_overlays() -> void:
 	else:
 		world_overlay.mesh = null
 		world_overlay.visible = false
-	if total > hud_start:
-		var vp_size := _viewport().get_visible_rect().size
-		var hv: PackedVector2Array = host.hud_vertices(vp_size.x, vp_size.y)
-		var hu: PackedVector2Array = host.hud_uvs()
-		var hc: PackedColorArray = host.hud_colors()
-		if hv.size() > 0 and hu.size() == hv.size() and hc.size() == hv.size():
-			var hm := ArrayMesh.new()
-			var harr := []
-			harr.resize(Mesh.ARRAY_MAX)
-			harr[Mesh.ARRAY_VERTEX] = hv
-			harr[Mesh.ARRAY_TEX_UV] = hu
-			harr[Mesh.ARRAY_COLOR] = hc
-			hm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, harr)
-			hud_node.mesh = hm
-			hud_node.visible = true
-		else:
-			hud_node.mesh = null
-			hud_node.visible = false
-	else:
-		hud_node.mesh = null
-		hud_node.visible = false
+
+
+func _build_hud_piece(piece: int) -> void:
+	# Tree order is drawing order, so the pieces stack as one mesh did.
+	while hud_pieces.size() <= piece:
+		var node := MeshInstance2D.new()
+		node.material = hud_mat
+		hud_layer.add_child(node)
+		hud_pieces.append(node)
+	var hv: PackedVector2Array = host.hud_vertices(piece, hud_size.x, hud_size.y)
+	var hu: PackedVector2Array = host.hud_uvs(piece)
+	var hc: PackedColorArray = host.hud_colors(piece)
+	var hm: ArrayMesh = null
+	if hv.size() > 0 and hu.size() == hv.size() and hc.size() == hv.size():
+		hm = ArrayMesh.new()
+		var harr := []
+		harr.resize(Mesh.ARRAY_MAX)
+		harr[Mesh.ARRAY_VERTEX] = hv
+		harr[Mesh.ARRAY_TEX_UV] = hu
+		harr[Mesh.ARRAY_COLOR] = hc
+		hm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, harr)
+	hud_pieces[piece].mesh = hm
+	hud_pieces[piece].visible = hm != null
 
 
 func _setup_audio() -> void:
@@ -2099,6 +2116,8 @@ func _clear_terrain_chunks() -> void:
 		arr.clear()
 	cover_chunk_aabbs.clear()
 	chunk_nodes.clear()
+	terrain_vis_mode = -1
+	cover_boxes_dirty = true
 
 
 func _take_terrain() -> void:
@@ -2138,6 +2157,8 @@ func _take_terrain() -> void:
 		water_mat.set_shader_parameter("water_normal_tex", water_normal_tex)
 		_setup_ground_detail(false)
 		created = true
+		terrain_param_key = []
+		last_surface_detail = -1.0
 		sky_key = Vector4(-1, -1, -1, -1)
 	if created or tex_changed:
 		for mat in [ground_mat, cover_mat, water_mat]:
@@ -2222,6 +2243,8 @@ func _take_terrain() -> void:
 					gone.get_parent().remove_child(gone)
 				gone.free()
 	chunk_nodes = kept
+	terrain_vis_mode = -1
+	cover_boxes_dirty = true
 	if args.has("verbose") or args.has("sculpt_bench") or args.has("edit_bench"):
 		print("TERRAIN chunks=%d rebuilt=%d ms=%.1f" % [chunk_count, built, (Time.get_ticks_usec() - t0) / 1000.0])
 
@@ -2229,43 +2252,52 @@ func _take_terrain() -> void:
 func _update_terrain(c: PackedFloat32Array) -> void:
 	if ground_mat == null:
 		return
-	var graze_scale := c[61] if c.size() > 61 else 0.0
-	RenderingServer.global_shader_parameter_set("graze_world", (1.0 / graze_scale) if graze_scale > 0.0 else 0.0)
-	var at_title := c.size() > 60 and c[60] > 0.5
-	if at_title:
-		# Keep terrain visible so the title studio floor (color.a == -7.0) draws.
+	# Each node's visibility, and each setting below but the clock, is set
+	# only when it changes (item-214): Huge has about 1,300 chunks.
+	var graze_scale := c[61]
+	if graze_scale != last_graze_scale:
+		last_graze_scale = graze_scale
+		RenderingServer.global_shader_parameter_set("graze_world", (1.0 / graze_scale) if graze_scale > 0.0 else 0.0)
+	var at_title := c[60] > 0.5
+	var mode := 0 if at_title else 1
+	if mode != terrain_vis_mode:
+		terrain_vis_mode = mode
+		# At the title keep the ground so the studio floor (color.a == -7.0) draws.
 		for node in terrain_chunks:
 			node.visible = true
-		for node in cover_chunks:
-			node.visible = false
 		for node in water_chunks:
-			node.visible = false
-		return
-	for node in terrain_chunks:
-		node.visible = true
-	for node in water_chunks:
-		node.visible = true
-	var surface_q := int(c[64]) if c.size() > 64 else int(c[59])
-	var water_q := int(c[65]) if c.size() > 65 else int(c[59])
+			node.visible = not at_title
+	var surface_q := int(c[64])
+	var water_q := int(c[65])
 	var detail := 0.0 if surface_q <= 0 else 1.0
+	var clutter_q := clampi(int(round(c[33])), 0, 3)
+	# The cover's reach (policy.zig CLUTTER_DIST, its only copy).
+	var clutter_dist := c[71]
+	var show_cover := not at_title and clutter_q > 0 and clutter_dist > 0.0
+	_update_cover(c, clutter_dist, show_cover)
+	if at_title:
+		return
+	var clutter_share: float = CLUTTER_DENSITY[clutter_q] / 4.0
+	var gq := clampi(surface_q, 0, 2)
+	# Ripples from Medium, the reflected bank from High (Matt, 2026-12-19).
+	var wd := clampi(water_q, 0, 2)
+	var key := [detail, clampf(c[38], 0.0, 1.0), clampf(c[37], 0.0, 1.0), c[26], clutter_dist, clutter_share, gq, ground_style, wd]
+	if gq >= 2 and detail > 0.5 and not ground_detail_tried:
+		_setup_ground_detail(true)
+	var seconds := c[54]
+	for mat in [ground_mat, cover_mat, water_mat]:
+		mat.set_shader_parameter("seconds", seconds)
+	if key == terrain_param_key:
+		return
+	terrain_param_key = key
 	if detail != last_surface_detail:
 		last_surface_detail = detail
 		RenderingServer.global_shader_parameter_set("surface_detail", detail)
-	RenderingServer.global_shader_parameter_set("dry_season", clampf(c[38], 0.0, 1.0))
-	RenderingServer.global_shader_parameter_set("rain_amount", clampf(c[37], 0.0, 1.0))
-	var seconds := c[54]
+	RenderingServer.global_shader_parameter_set("dry_season", key[1])
+	RenderingServer.global_shader_parameter_set("rain_amount", key[2])
 	var cell_size := c[26]
-	var clutter_q := clampi(int(round(c[33])), 0, 3)
-	var clutter_dist: float = CLUTTER_DIST[clutter_q]
-	var clutter_share: float = CLUTTER_DENSITY[clutter_q] / 4.0
 	var blade_limit := maxf(1.0, clutter_dist)
-	var gq := clampi(surface_q, 0, 2)
-	if gq >= 2 and detail > 0.5 and not ground_detail_tried:
-		_setup_ground_detail(true)
-	# Ripples from Medium, the reflected bank from High (Matt, 2026-12-19).
-	var wd := clampi(water_q, 0, 2)
 	for mat in [ground_mat, cover_mat, water_mat]:
-		mat.set_shader_parameter("seconds", seconds)
 		mat.set_shader_parameter("cell_size", cell_size)
 	for mat in [ground_mat, cover_mat]:
 		mat.set_shader_parameter("blade_limit", blade_limit)
@@ -2274,22 +2306,31 @@ func _update_terrain(c: PackedFloat32Array) -> void:
 		mat.set_shader_parameter("ground_quality", gq)
 		mat.set_shader_parameter("ground_style", ground_style)
 	water_mat.set_shader_parameter("water_detail", wd)
-	var show_cover := clutter_q > 0 and clutter_dist > 0.0
-	var eye := cam.global_position if cam != null else Vector3(c[16], c[17], c[18])
-	var max_d2 := clutter_dist * clutter_dist
-	for i in cover_chunks.size():
-		var node := cover_chunks[i]
-		if not show_cover:
-			node.visible = false
-		elif i < cover_chunk_aabbs.size():
+
+
+## Shows the cover chunks within the clutter reach of the eye. Zig keeps
+## each chunk's box and last state and returns only the chunks that changed.
+func _update_cover(c: PackedFloat32Array, reach: float, show: bool) -> void:
+	if cover_boxes_dirty:
+		cover_boxes_dirty = false
+		var boxes := PackedFloat32Array()
+		boxes.resize(cover_chunk_aabbs.size() * 6)
+		for i in cover_chunk_aabbs.size():
 			var box: AABB = cover_chunk_aabbs[i]
-			var closest := Vector3(
-				clampf(eye.x, box.position.x, box.end.x),
-				clampf(eye.y, box.position.y, box.end.y),
-				clampf(eye.z, box.position.z, box.end.z))
-			node.visible = closest.distance_squared_to(eye) <= max_d2
-		else:
-			node.visible = true
+			var e := box.end
+			boxes[i * 6] = box.position.x
+			boxes[i * 6 + 1] = box.position.y
+			boxes[i * 6 + 2] = box.position.z
+			boxes[i * 6 + 3] = e.x
+			boxes[i * 6 + 4] = e.y
+			boxes[i * 6 + 5] = e.z
+		host.cover_vis_boxes(boxes)
+	var eye := cam.global_position if cam != null else Vector3(c[16], c[17], c[18])
+	var ops: PackedInt32Array = host.cover_vis(PackedFloat32Array([eye.x, eye.y, eye.z, reach, 1.0 if show else 0.0]))
+	for op in ops:
+		var i := op >> 1
+		if i < cover_chunks.size():
+			cover_chunks[i].visible = (op & 1) == 1
 
 
 # --- Render count report ------------------------------------------------------

@@ -1238,9 +1238,7 @@ pub const Renderer = struct {
         if (self.cover_start > 0) frame.kind_counts.add(.terrain, 1, self.cover_start / 3);
         if (camera.graphics[1] > 0) {
             var view = @import("../presentation/rendering/bounds.zig").View.from(camera);
-            const clutter_dists = [_]f32{ 0.0, 45.0, 70.0, 100.0 };
-            const clutter_q: usize = @intFromFloat(std.math.clamp(@round(camera.graphics[1]), 0.0, 3.0));
-            view.fog_end = clutter_dists[clutter_q];
+            view.fog_end = policy.clutterDistance(camera.graphics[1]);
             var first: u32 = 0;
             var count: u32 = 0;
             for (self.patches) |patch| {
