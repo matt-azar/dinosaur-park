@@ -49,12 +49,12 @@ Not yet confirmed by Matt.
 - Campaign price x max(1, yesterday's tickets / $20,000).
 - Kept 0.3.1's ticket rating penalty cap (0.0625). Raising it to 0.12 broke 11 parity cases and hurt dull parks at fair prices.
 - Stage 3 figures: the draw curve, the review factor on the guest limit, half a purse a night, the 240 s room window, resort upkeep $2,000.
-- Older saves keep their billboards as inert props: no effect, can be demolished, cannot be built. No refund. The 0.3 importer leaves them out.
+- Older saves keep their billboards as props with no effect and no upkeep (`Catalog.parse`). They can be demolished for the usual refund and cannot be built. Those saves also keep their own resort upkeep of $3,500. The 0.3 importer leaves them out.
 - Dave's training questions still mention billboards (`tools/dave/`), as removing them means retraining his model. He answers them as marketing or building questions.
 
 ## Workarounds
 
-- `construction_test.zig` "relocating the workshop during a call" now catches the truck 0.25 m into docking instead of 1 m. With the new guest timing the docking stops at 0.36 m and ends, which fits the existing 12 s blocked-apron fallback in `vehicle_dock.zig` (inferred, not traced).
+- `construction_test.zig` "relocating the workshop during a call" now catches the truck 0.25 m into docking instead of 1 m. The review traced why: the truck and a staff bus stop nose to nose, and after 12 s the fallback in `vehicle_dock.zig` places the truck in its bay, a visible jump of about 8.6 m.
 
 ## Tests
 
@@ -63,5 +63,6 @@ Not yet confirmed by Matt.
 
 ## Left
 
+- A docking truck and a bus can block each other for 12 s. `vehicle_yield.zig` skips vehicles that are docking, so the standoff handling of item-210 does not cover it. Older than this work, not fixed here.
 - Matt's verdict on the figures in play.
 - Accept targets not met: the Showcase keeps about 45% of its income, above the 15-25% goal, and a balanced new park loses money for its first 12 days or so (Edmontosaurus only turns a profit by day 5).

@@ -660,6 +660,14 @@ test "open-operate soft guest cap uses the reference curve and billboards are go
     s.time.tick += HZ - s.time.tick % HZ;
     try market.advance(s);
     try t.expectEqual(50, s.visits.market.target);
+    // Reputation drifts toward the target from either side.
+    for ([_]f64{ 60, 40 }) |from| {
+        s.visits.market.reputation = from;
+        s.time.tick += HZ;
+        try market.advance(s);
+        const now = s.visits.market.reputation;
+        try t.expect(@abs(now - 50) < 10 and (now > 50) == (from > 50));
+    }
 }
 
 test "open-operate an unready launch disappoints arriving families, a completed launch rewards them" {

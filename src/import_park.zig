@@ -260,6 +260,7 @@ fn progress(s: *Simulation, in: Input) !void {
     market.known = in.known;
     if (in.mascot.len > 0) market.mascot = @intCast(try find(data.species, in.mascot));
     for (in.opened) |id| {
+        if (std.mem.eql(u8, id, "billboard")) continue; // removed, see dropRetired
         const i = try find(data.buildings, id);
         market.opened[i / 64] |= @as(u64, 1) << @intCast(i % 64);
     }

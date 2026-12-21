@@ -593,15 +593,15 @@ test "open-operate company splits and variety change comfort advice and marginal
     try checkWelfare(s, 0.8, 0);
     const animal = try placeAdult(s, "stegosaurus", 56, 49);
     try checkPen(try measurePen(s, true), 29, 1, 1, 0.925, 8.5, .showing);
-    try t.expectApproxEqAbs(13.550262029219, people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(12.3184200266 * (1 + rules.variety_bonus), people.report(s).attraction, 0.0001);
     const d = herd.kernel.dinoRow(animal);
     d.growth = 0.1;
     _ = try measurePen(s, true);
-    try t.expectApproxEqAbs(12.8443524187, people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(11.6766840170 * (1 + rules.variety_bonus), people.report(s).attraction, 0.0001);
     d.growth = 1;
     d.dflags = @floatFromInt(park.animals.DF.DF_SICK);
     _ = try measurePen(s, true);
-    try t.expectApproxEqAbs(12.5698320146, people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(11.4271200133 * (1 + rules.variety_bonus), people.report(s).attraction, 0.0001);
 }
 
 test "open-operate all visitor compositions keep their family names speech appearance and leader after reload" {

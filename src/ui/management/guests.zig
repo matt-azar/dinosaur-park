@@ -473,7 +473,7 @@ fn inspectorBody(b: *Body, s: *Sim, o: Selection, thoughts: bool) !void {
         try inspection.chipAt(c, slots[0], "Stars", try print(&buf, "{d:.1}", .{stars}), star_color);
         if (active) try c.shade(slots[0].x, b.y, slots[0].w, 42, 4, kit.head, 0.09);
         try inspection.chipAt(c, slots[1], "Cash", hud.dollars(&amount, p.purse), kit.text);
-        if (c.area(slots[1].x, b.y, slots[1].w, 42, .block)) dev.hint(c, try print(&buf, "${d} left of ${d} brought.", .{ p.purse, p.budget }));
+        if (c.area(slots[1].x, b.y, slots[1].w, 42, .block)) dev.hint(c, try print(&buf, "${d} left of ${d} to spend.", .{ p.purse, p.budget }));
         try inspection.chipAt(c, slots[2], "Spent", hud.dollars(&amount, @as(i64, m.ticket) + m.spent), kit.text);
         if (c.area(slots[2].x, b.y, slots[2].w, 42, .block)) dev.hint(c, try spending(s, m, &buf));
         try inspection.chipAt(c, slots[3], "Leaves in", try duration(s, p, &buf), kit.text);

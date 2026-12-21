@@ -131,7 +131,7 @@ pub fn show(b: *Body, s: *const Sim, forecast: *const Forecast) !void {
     }
     try note(b, "What affects arrivals", teal);
     try note(b, try print(&buf, "Reviews ×{d:.2}{s}    •    Ticket ×{d:.2}    •    Weather ×{d:.2}", .{ d.review_factor, if (s.visits.rating() == null) @as(Text, " (no rating yet)") else "", d.price_factor, d.storm_factor }), ink);
-    try note(b, try print(&buf, "Marketing multiplies both the number of guests drawn and the arrival rate by {d:.2}.", .{d.market_factor}), dim);
+    try note(b, try print(&buf, "Marketing multiplies both the number of guests drawn and the arrival rate by {d:.2}. Good reviews and a fair ticket also raise the guest limit.", .{d.market_factor}), dim);
     if (b.visible(b.y, 30)) {
         const width = (b.w - 18) / 4;
         const c = b.c.?;

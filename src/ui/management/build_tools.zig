@@ -528,7 +528,9 @@ test "an older catalog with billboards still loads and the build menu leaves the
     var book = try catalog.Catalog.parse(a, old);
     defer book.deinit();
     const data = book.data();
-    try std.testing.expect(data.buildingById("billboard") != null);
+    const board = data.buildingById("billboard").?;
+    try std.testing.expectEqual(0, board.upkeep);
+    try std.testing.expect(std.mem.indexOf(u8, board.desc, "no longer") != null);
     const tools = Tools.init(data);
     for (tools.choices[0..tools.count]) |i| try std.testing.expect(data.buildings[i].kind != .billboard);
 }

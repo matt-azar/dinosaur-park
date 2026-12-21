@@ -98,6 +98,13 @@ pub const Catalog = struct {
         const parsed = try std.json.parseFromSlice(Data, allocator, bytes, .{ .allocate = .alloc_always, .max_value_len = 8192 });
         errdefer parsed.deinit();
         try parsed.value.validate();
+        // Older saves carry their own catalog. The billboards Matt removed on
+        // 2026-12-21 stand there as props that cost and do nothing.
+        for (parsed.value.buildings) |*b| if (b.kind == .billboard) {
+            const old = @constCast(b); // the arena above owns every row
+            old.upkeep = 0;
+            old.desc = "An old billboard. It no longer brings guests.";
+        };
         var sha: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(bytes, &sha, .{});
         return .{ .parsed = parsed, .digest = sha, .document = try parsed.arena.allocator().dupe(u8, bytes) };
