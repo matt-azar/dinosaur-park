@@ -151,7 +151,7 @@ pub fn ashore(b: *const Batch, i: usize) f64 {
 /// Triceratops that stands its ground on the plain wins.
 pub fn footing(b: *const Batch, i: usize) f64 {
     const d = b.kernel.dinoRow(i);
-    return if (ashore(b, i) < 1 and !inWater(d)) 0.35 else 1;
+    return if (ashore(b, i) < 1 and !inWater(d)) 0.25 else 1;
 }
 
 /// How much faster than the AI's a played ambusher's food runs out in a
