@@ -115,7 +115,7 @@ test "stock traffic: forward and reversing trucks trigger the correct sidestep a
         try p.reload();
         var actors = try Registry.restore(bytes.written(), testing.allocator);
         defer actors.deinit();
-        _ = try behavior.stepWithGuests(b, 1, dt, &actors);
+        _ = try behavior.stepWithGuests(b, 1, dt, &actors, &.{});
         const a = b.kernel.stockRow(0);
         if (@abs(speed) < 2) {
             try testing.expect(a.state != ST.ST_TRAFFIC);

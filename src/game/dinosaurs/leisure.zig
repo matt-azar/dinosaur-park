@@ -28,6 +28,7 @@ pub fn choose(r: *Routine) !bool {
             .easygoing => 0.12,
         };
         if (chance > 0 and r.rng.float() < chance and try crowd(r)) return true;
+        if (chance > 0 and r.turn.domes.len != 0 and r.rng.float() < chance * dome_share and try dome(r)) return true;
     }
     return false;
 }
@@ -198,17 +199,57 @@ fn crowd(r: *Routine) !bool {
         closest = e;
     }
     const guest = closest orelse return false;
+    return approach(r, guest.x, guest.z, @sqrt(best), 1);
+}
+
+// Mild interest: half as likely as a walker at the fence, a stop well
+// short of the glass, and only where the floor is in sight. The dome
+// sits inside the exhibit, so the walk can end anywhere around it.
+const dome_share = 0.5;
+const dome_reach = 32;
+const dome_standoff = 7;
+
+fn dome(r: *Routine) !bool {
+    const d = r.d;
+    if ((d.has(sp.CARNIVORE) and d.hunger < 0.3) or !r.g.isExhibit(r.region)) return false;
+    const map = &park.world.get().map;
+    const eye = d.y + @import("../wildlife/wild_water.zig").head(r.plan, d);
+    const point = @import("../visitors/visitor_viewing.zig").point;
+    var closest: ?@import("../buildings/dome_guests.zig").Spot = null;
+    var best: f64 = dome_reach;
+    for (r.turn.domes) |spot| {
+        const gap = park.animals.hyp(spot.x - d.x, spot.z - d.z);
+        if (gap >= best or map.sight(point(d.x, eye, d.z), point(spot.x, spot.y, spot.z)) < 0.5) continue;
+        best = gap;
+        closest = spot;
+    }
+    const spot = closest orelse return false;
+    if (best <= dome_standoff) {
+        const m = r.g.m;
+        const c = m.cellOf(spot.x, spot.z);
+        if (!m.inBounds(c.x, c.z)) return false;
+        stop(r, .crowd, @intCast(m.index(c.x, c.z)));
+        return true;
+    }
+    return approach(r, spot.x, spot.z, best, (best - dome_standoff) / best);
+}
+
+/// Walk toward the point and watch it, covering `share` of the way or
+/// stopping at the fence. Stay in the region and keep to cells the body
+/// can stand on facing forward.
+fn approach(r: *Routine, x: f64, z: f64, gap: f64, share: f64) !bool {
+    const d = r.d;
     const m = r.g.m;
-    const target = m.cellOf(guest.x, guest.z);
+    const target = m.cellOf(x, z);
     if (!m.inBounds(target.x, target.z)) return false;
     const at: i32 = @intCast(m.index(target.x, target.z));
     const here = m.cellOf(d.x, d.z);
     var last = here;
     var dest = here;
-    const steps: usize = @max(1, @as(usize, @intFromFloat(@ceil(@sqrt(best) * 1.5 / r.g.cell()))));
+    const steps: usize = @max(1, @as(usize, @intFromFloat(@ceil(gap * share * 1.5 / r.g.cell()))));
     for (1..steps + 1) |i| {
-        const t = @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(steps));
-        const c = m.cellOf(std.math.lerp(d.x, guest.x, t), std.math.lerp(d.z, guest.z, t));
+        const t = share * @as(f64, @floatFromInt(i)) / @as(f64, @floatFromInt(steps));
+        const c = m.cellOf(std.math.lerp(d.x, x, t), std.math.lerp(d.z, z, t));
         if (last.eql(c)) continue;
         if (m.regionOf(c.x, c.z) != r.region or !m.canStep(last.x, last.z, c.x, c.z)) break;
         last = c;

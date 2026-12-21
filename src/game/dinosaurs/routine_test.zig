@@ -209,6 +209,43 @@ test "herd routine: a curious grazer comes to the guests but stays inside the fe
     try equal(.crowd, a.plan.routine.errand);
 }
 
+test "herd routine: a curious grazer takes a mild look at guests in a viewing dome" {
+    defer park.world.shutdown();
+    const m = try fixture.habitat(31);
+    for (0..31) |z| try expect(m.setEdge(1, @intCast(z * 32 + 13), park.map.FENCE_HIGH));
+    var reg = @import("../simulation/entities.zig").Registry.init(t.allocator);
+    defer reg.deinit();
+    // The dome hides its guests from the rows. Only the dome spot shows them.
+    _ = try reg.create(.guest, .{ .x = 25, .z = 11, .visible = false });
+    const domes = [_]@import("../buildings/dome_guests.zig").Spot{.{ .x = 25, .y = 1.8, .z = 11, .dome = 1 }};
+    var pen = try Pen.init();
+    defer pen.deinit();
+    const i = try pen.add(.edmontosaurus, 1, 5);
+    var turn: ai.Turn = undefined;
+    var a = pen.actor(&turn, i);
+    turn.guests = &reg;
+    turn.domes = &domes;
+    while (a.plan.wild.temperament(a.d.number) != .watchful) a.d.number += 1;
+    for (0..64) |_| {
+        _ = try leisure.choose(&a);
+        try expect(a.plan.routine.errand != .crowd);
+        ai.pause(a.plan, a.d, .idle, 0);
+    }
+    while (a.plan.wild.temperament(a.d.number) != .curious) a.d.number += 1;
+    var tries: usize = 0;
+    while (a.plan.routine.errand != .crowd and tries < 200) : (tries += 1) {
+        _ = try leisure.choose(&a);
+        if (a.plan.routine.errand != .crowd) ai.pause(a.plan, a.d, .idle, 0);
+    }
+    try equal(.crowd, a.plan.routine.errand);
+    try equal(5 * 31 + 12, a.plan.routine.focus);
+    _ = try run(&pen.b, 240);
+    try equal(ai.State.watch, ai.state(a.d));
+    // Partway over, well short of the glass.
+    const gap = an.hyp(a.d.x - 25, a.d.z - 11);
+    try expect(gap > 5 and gap < 10);
+}
+
 test "herd routine: a ranger patient steps back once and waits until released" {
     defer park.world.shutdown();
     const m = try fixture.exhibit();

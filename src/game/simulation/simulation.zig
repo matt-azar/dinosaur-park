@@ -105,6 +105,8 @@ pub const Simulation = struct {
     network: @import("../vehicles/bus_map.zig").Network = .{},
     dinosaur_stats: behavior.Stats = .{},
     guest_routes: u64 = 0,
+    // Derived each tick before the animals decide. Never saved.
+    dome_guests: @import("../buildings/dome_guests.zig").Watchers = .{},
     forecast: ?@import("../../world/weather.zig").State = null,
 
     pub fn init(input: format.Capture, alloc: Allocator) !Simulation {
@@ -297,7 +299,8 @@ pub const Simulation = struct {
             guests_zone.end();
             const animals_zone = trace.zone(@src(), "Animals");
             @import("../wildlife/wildlife.zig").prepare(self);
-            const stats = try behavior.stepWithGuests(&p.herd, tick, clock.TICK, &p.registry);
+            @import("../buildings/dome_guests.zig").refresh(self);
+            const stats = try behavior.stepWithGuests(&p.herd, tick, clock.TICK, &p.registry, self.dome_guests.items());
             self.guest_routes += routes;
             self.dinosaur_stats.add(stats);
             if (self.catalog != null) try books.payFeeders(self);

@@ -86,6 +86,8 @@ pub const Stats = struct {
 pub const Turn = struct {
     batch: *dinos.DinoBatch,
     guests: ?*const Registry = null,
+    // Guests seen through a viewing dome's glass, hidden from `guests`.
+    domes: []const @import("../buildings/dome_guests.zig").Spot = &.{},
     stats: Stats = .{},
     // Spread a simultaneous release over several ticks. The animals whose
     // searches wait keep walking and look again on their next decision.
@@ -94,11 +96,11 @@ pub const Turn = struct {
 
 /// Needs, decisions, then movement for the entire herd, as in Dinosaur.Herd.
 pub fn step(batch: *dinos.DinoBatch, tick: u64, dt: f64) !Stats {
-    return stepWithGuests(batch, tick, dt, null);
+    return stepWithGuests(batch, tick, dt, null, &.{});
 }
 
-pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*const Registry) !Stats {
-    var turn: Turn = .{ .batch = batch, .guests = guests };
+pub fn stepWithGuests(batch: *dinos.DinoBatch, tick: u64, dt: f64, guests: ?*const Registry, domes: []const @import("../buildings/dome_guests.zig").Spot) !Stats {
+    var turn: Turn = .{ .batch = batch, .guests = guests, .domes = domes };
     const kernel = batch.kernel;
     turn.stats.releases = try hunting.supply(batch, tick, dt);
     try @import("animal_control.zig").needs(batch, dt);

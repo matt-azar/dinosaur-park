@@ -92,7 +92,9 @@ fn eyes(e: anytype, height: f64) art.Vec {
 /// Dinosaur._interest prioritizes overhead flight, the owner on foot,
 /// traffic and walkers. Bound guest work even in a full park. Sample the
 /// same cohort throughout a glance, without touching the simulation RNG.
-fn interest(reg: *const Registry, at: art.Vec, player: ?art.Vec, seed: usize) ?art.Vec {
+/// Guests in a viewing dome come last, through the glass, when no walker
+/// is nearer and the floor is in sight.
+fn interest(reg: *const Registry, at: art.Vec, player: ?art.Vec, seed: usize, domes: []const Spot) ?art.Vec {
     var best = player;
     var limit: f32 = 45 * 45;
     for (0..reg.slots(.vehicle)) |i| {
@@ -120,8 +122,24 @@ fn interest(reg: *const Registry, at: art.Vec, player: ?art.Vec, seed: usize) ?a
             best = eyes(e, 1.6);
         }
     }
+    var glass: ?art.Vec = null;
+    for (domes) |spot| {
+        const eye: art.Vec = .{ @floatCast(spot.x), @floatCast(spot.y), @floatCast(spot.z) };
+        const gap = geo.sub(eye, at);
+        const d = gap[0] * gap[0] + gap[2] * gap[2];
+        if (d >= limit) continue;
+        limit = d;
+        glass = eye;
+    }
+    if (glass) |eye| {
+        const point = @import("../game/visitors/visitor_viewing.zig").point;
+        const m = &park.world.get().map;
+        if (m.sight(point(at[0], at[1] + 2, at[2]), point(eye[0], eye[1], eye[2])) >= 0.5) return eye;
+    }
     return best;
 }
+
+const Spot = @import("../game/buildings/dome_guests.zig").Spot;
 
 fn focus(s: *const Sim, i: usize, base: art.Vec, near: bool) ?art.Vec {
     const pop = &s.population.?;
@@ -157,7 +175,7 @@ fn focus(s: *const Sim, i: usize, base: art.Vec, near: bool) ?art.Vec {
     if (seed % 4 == 0) return null;
     const gap = geo.sub(eyes(p, 0), base);
     const player = if (p.mode == .foot and !p.dead and geo.dot(gap, gap) < 28 * 28) eyes(p, 1.6) else null;
-    return interest(&pop.registry, base, player, seed);
+    return interest(&pop.registry, base, player, seed, s.dome_guests.items());
 }
 
 // A captured swimmer's return route uses the ordinary waypoints. It
@@ -313,11 +331,16 @@ test "target pose follows an aircraft, owner, moving vehicle then visible visito
     const truck = try reg.create(.vehicle, .{ .x = 12, .role = .maintenance, .vx = 4 });
     const heli = try reg.create(.vehicle, .{ .x = 80, .y = 18, .role = .helicopter });
     const player: art.Vec = .{ 8, 1.6, 0 };
-    try t.expectEqual(@as(f32, 80), interest(&reg, @splat(0), player, 4).?[0]);
+    try t.expectEqual(@as(f32, 80), interest(&reg, @splat(0), player, 4, &.{}).?[0]);
     reg.get(heli).?.y = 0;
-    try t.expectEqual(player, interest(&reg, @splat(0), player, 4).?);
-    try t.expectEqual(@as(f32, 12), interest(&reg, @splat(0), null, 4).?[0]);
+    try t.expectEqual(player, interest(&reg, @splat(0), player, 4, &.{}).?);
+    try t.expectEqual(@as(f32, 12), interest(&reg, @splat(0), null, 4, &.{}).?[0]);
     reg.get(truck).?.vx = 0;
-    try t.expectEqual(@as(f32, 5), interest(&reg, @splat(0), null, 4).?[0]);
-    try t.expectEqual(null, interest(&reg, @splat(100), null, 4));
+    try t.expectEqual(@as(f32, 5), interest(&reg, @splat(0), null, 4, &.{}).?[0]);
+    try t.expectEqual(null, interest(&reg, @splat(100), null, 4, &.{}));
+    // A dome guest draws the eye only when nearer than any walker.
+    const domes = [_]Spot{.{ .x = 2, .y = 1.8, .z = 0, .dome = 1 }};
+    try t.expectEqual(@as(f32, 2), interest(&reg, @splat(0), null, 4, &domes).?[0]);
+    try t.expectEqual(@as(f32, 5), interest(&reg, .{ 9, 0, 0 }, null, 4, &domes).?[0]);
+    try t.expectEqual(null, interest(&reg, @splat(100), null, 4, &domes));
 }
