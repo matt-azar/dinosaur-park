@@ -104,12 +104,16 @@ You can now take control of any dinosaur, goat or pig in a park or a nature rese
 - Rows in Settings and Controls light up under the pointer, and clicking a label works the control beside it.
 - The version number shows on the start screen.
 
+### Saves
+
+- Parks saved in 0.3 open in 0.5.0. On the title screen, Load park offers to bring them over.
+- Missions do not carry over. Guests, staff and the money history start fresh in a converted park.
+
 ### Removed
 
 - The Exercises mode is gone. Missions remain.
 - Save backups and the "Last visit" slot are gone. All parks share one autosave.
 - The weeping willow tree is gone.
-- Saves from 0.3 do not open in 0.5.0.
 
 ### Technical addendum: the new engine
 
