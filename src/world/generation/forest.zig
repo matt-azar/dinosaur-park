@@ -75,10 +75,10 @@ const stones = [_][3]f32{
     .{ 1, 0.46, 0.91 }, .{ 1, 0.67, 0.79 },
 };
 pub const rock_shapes = stones.len;
-/// New islands pick among the first seven shapes, as 0.5.0 did: the five
-/// code-built rocks, the scanned rock_07 and the fallen log. Shapes added
-/// later stay out so every seed keeps its island.
-const generated_shapes = 7;
+/// New islands scatter only the Poly Haven rocks the Rocks brush offers
+/// (`edit_scenery.Rock.menu`), no fallen logs (Matt, 2026-12-21). 0.5.0
+/// drew from shapes 0-6.
+pub const generated_shapes = [_]u8{ 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 
 /// The nominal width of a rock before its silhouette stretches the mesh.
 pub fn rockWidth(row: Row) f64 {
@@ -222,7 +222,7 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, cell: f
         if (tree.* == rock) {
             tree.* = 0;
             var rng = random(seed, x, z, .shape);
-            const shape: u8 = @intCast(rng.below(generated_shapes));
+            const shape = generated_shapes[@intCast(rng.below(generated_shapes.len))];
             const size: u8 = @intFromFloat(8 * rng.float() * rng.float());
             rows[used] = rockRow(seed, n, cell, corners, i, shape, size);
         } else {

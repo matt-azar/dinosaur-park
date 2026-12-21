@@ -21,8 +21,8 @@ pub const Change = struct {
 };
 
 pub const Rock = struct {
-    /// Shapes 0-4 are the code-built rocks. The build menu no longer offers
-    /// them, but saves and island generation still place them. The rest are
+    /// Shapes 0-4 are the code-built rocks. Neither the build menu nor
+    /// island generation places them any more, but saves still hold them. The rest are
     /// Poly Haven scans (CC0, docs/handoffs/polyhaven-rocks.md). Append new
     /// shapes: saves store the number.
     pub const names = [_][]const u8{
@@ -41,6 +41,7 @@ pub const Rock = struct {
     comptime {
         std.debug.assert(names.len == forest.rock_shapes);
         for (menu) |shape| std.debug.assert(shape < names.len and shape != log);
+        std.debug.assert(std.mem.eql(u8, &menu, &forest.generated_shapes));
     }
 
     /// The Rocks brush's R key: step through `menu`, then "mixed".

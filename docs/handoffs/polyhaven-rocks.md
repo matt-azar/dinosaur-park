@@ -20,7 +20,7 @@ Matt (2026-12-21, after the [rock trial](polyhaven-trial.md)): "Add the rest of 
 
 - `convert.py` gained `--mesh N` (one rock of a set) and `--texture NAME` (the rocks of one set share one color and normal map, `rock_moss_set_01.png` and `rock_moss_set_02.png`). Sets that ship a plain roughness map instead of an ARM map get no occlusion bake and take roughness from its red channel.
 - The Rocks brush (G) offers only the scanned rocks. R steps through `Rock.menu` (shapes 5 and 7-16) and then Mixed, the default. Mixed picks among the same list (`Rock.shapeAt`). The separate Scanned Rock brush is gone because rock_07 is now one of the Rocks shapes. Fallen Log keeps its own brush.
-- The five code-built rocks (shapes 0-4) keep their models, names and sizes, so saves and imported 0.3 parks still draw them.
+- The five code-built rocks (shapes 0-4) are no longer placed by the menu or new islands. They keep their models, names and sizes, so saves and imported 0.3 parks still draw them.
 - `economy_land.sameRocks` matched only shapes 0-4, so an already-placed trial rock or log could be charged again. It now accepts every shape.
 
 ## Choices made (unconfirmed by Matt)
@@ -28,7 +28,7 @@ Matt (2026-12-21, after the [rock trial](polyhaven-trial.md)): "Add the rest of 
 - rock_face_01 and rock_face_02 are left out. Both are open shells (a cliff skin with no back or base, 66-71 open edges after the cut), so a free-standing one shows a hole from behind. They only work pressed into a slope.
 - Moon rocks, the coast sets (1-3 million triangles, whole shorelines) and the namaqualand cliffs and pebble sets are left out.
 - Photo textures are kept as in the trial. 1024 color, 512 normal. The new files add about 15 MB to `assets/`.
-- Island generation is unchanged: `forest.zig` picks among the first seven shapes as 0.5.0 did (`generated_shapes`). 0.5.0 already scattered rock_07 and fallen logs on new islands, because the trial lengthened the shape table that generation drew from. Asked Matt whether islands should switch to the scanned rocks.
+- 0.5.0 already scattered rock_07 and fallen logs on new islands, because the trial lengthened the shape table that generation drew from. Matt picked "Scanned rocks only" (2026-12-21 16:33 UTC): new islands now scatter the eleven scans in `forest.generated_shapes`, which a comptime check keeps equal to `Rock.menu`. No fallen logs, no code-built rocks. Terrain and trees per seed are unchanged. Rock shapes and sizes differ from 0.5.0.
 
 ## Workarounds
 
@@ -52,4 +52,4 @@ Godot frontend, llvmpipe in a cloud container: the Showcase with the eleven scan
 
 ## Left
 
-Matt's look in game, and his call on island generation. If they read too dark, skip the tint for shapes 5 and up or lighten the color maps.
+Matt's look in game. If they read too dark, skip the tint for shapes 5 and up or lighten the color maps.
