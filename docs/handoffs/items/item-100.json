@@ -3,16 +3,13 @@
   "goal": "Keep the core buildable and testable without game code. Check import direction and audit third-party libraries, fonts, shaders, models and sounds. Keep game content separate.",
   "accept": "Document boundaries, test results, rollback and licenses in the ledger. No publication, production switch or local code removal without Matt’s direction.",
   "rank": 50,
-  "state": "claimed",
+  "state": "waiting",
   "handoff": "docs/handoffs/geonomos.md",
   "suits": "Codex",
   "risk": "architecture",
-  "next": "Matt said yes (2026-12-21) to re-checking the comparison on today's dev and a boundary and license audit, no switch",
-  "mode": "manual",
-  "owner": "Claude@cloud-l018",
-  "paths": [
-    "docs/handoffs/geonomos.md",
-    "tools/engine-experiment/",
-    "docs/handoffs/geonomos/"
-  ]
+  "next": "Matt's go on step 3 (switch random streams to a pinned Geonomos) or on publishing; license fixes are separate game work",
+  "checkpoint": {
+    "revision": "ed14afe649c6fcd7578c1266f1e6831346974d73",
+    "checks": "compare-layout.sh on game 2e715583 x Geonomos 7fd71a98: all stages and full year match; compare.zig (3 Geonomos revs) and compare-systems (2 revs) pass"
+  }
 }
