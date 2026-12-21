@@ -24,7 +24,7 @@ Skipping the rebuild when nothing changed almost never applies: the minimap's vi
 | Huge (frozen bench park) | 0.42-0.45 ms | 0.02-0.03 ms |
 | Showcase | 0.09 ms | 0.04 ms |
 
-`tools/bench/compare.sh --xvfb --parks medium,huge --quality low --size 320x180 --shot 2 --warm 2 e04288c 0d06e648`: whole frames are within noise (medium +0.3%, huge -2.5%), same end state in every run. Software rendering takes 125-184 ms a frame there, so a 0.4 ms saving cannot show. The huge figure is also flattered: the last old-build run overlapped the start of a test run. That comparison ran on `0d06e648`, which still had the overlay pieces. The terrain part is the same in the final commit. Not measured on `dellpc` or `mjapc`.
+`tools/bench/compare.sh --xvfb --parks medium,huge --quality low --size 320x180 --shot 2 --warm 2 e04288c d03a6fc7`: whole frames are within noise (medium +0.3%, huge -2.5%), same end state in every run. Software rendering takes 125-184 ms a frame there, so a 0.4 ms saving cannot show. The huge figure is also flattered: the last old-build run overlapped the start of a test run. That comparison ran on `d03a6fc7`, which still had the overlay pieces. The terrain part is the same in the final commit. Not measured on `dellpc` or `mjapc`.
 
 Look: 27 `--shots --hud` views before and after (Showcase in all four presets, dawn, dusk and night, and the Huge reserve on Medium and High) are pixel-identical.
 
@@ -32,7 +32,7 @@ Look: 27 `--shots --hud` views before and after (Showcase in all four presets, d
 
 - `zig build test`, `tests/run_all.sh -q` (ENGINE PASS): on the version with the overlay pieces. After taking them out: `zig test src/godot/terrain_vis.zig`, `zig build test-core`, `zig build godot`.
 - `tests/godot_host.sh --skip-build --m3-only` and `--flow-only`: both checks PASS. The scripts still print FAIL for the container's missing ALSA device only.
-- Independent Claude review of `0d06e648`: no real bugs. Its points on the camera length check and a stale comment are fixed. One is left: after a shader warm-up in play, all cover chunks stay submitted for one extra frame, which the ground shader hides.
+- Independent Claude review of `d03a6fc7`: no real bugs. Its points on the camera length check and a stale comment are fixed. One is left: after a shader warm-up in play, all cover chunks stay submitted for one extra frame, which the ground shader hides.
 
 ## Left
 
