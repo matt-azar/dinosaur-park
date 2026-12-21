@@ -4,7 +4,9 @@
 pub const browser = @import("builtin").cpu.arch.isWasm();
 /// The Zig page, whose JavaScript provides the "browser" imports.
 pub const page = browser and !@hasDecl(@import("root"), "godot_host");
-pub const largest = 192;
+/// Medium (256 cells) and smaller, which includes the showcase. The
+/// sizes were renamed after Matt chose "Small and Medium" (2026-12-13).
+pub const largest = 256;
 pub const label = "Desktop version only";
 
 pub fn playable(cells: u32) bool {

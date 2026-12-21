@@ -451,7 +451,7 @@ pub fn report(scene: anytype, err: anyerror) void {
         error.UnknownParkVersion, error.UnsupportedSlotVersion => "Unsupported save version. File left unchanged.",
         error.NoUsableSaves => "No readable saves. Check Load.",
         error.ScenarioSaveDisabled => "Missions and the editor cannot save progress.",
-        error.DesktopIsland => "Medium, Large and Huge parks need the desktop version.",
+        error.DesktopIsland => "Large and Huge parks need the desktop version.",
         error.StaleSlot => "Save changed. Reopen the list.",
         error.ProtectedSlot => "Choose a different save name.",
         error.CorruptPark, error.DamagedSlot => "Damaged save. Try another in Load.",

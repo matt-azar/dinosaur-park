@@ -253,7 +253,7 @@ fn entry(c: hud.Canvas, b: *const Browser, row: *const slots.Info, i: usize, x: 
     if (row.damaged) {
         try c.text(x + 8, y + 33, "Damaged save", 9, madder);
     } else if (!edition.playable(row.cells)) {
-        try c.line(x + 8, y + 33, room, "Medium, Large and Huge parks need the desktop version.", 9, madder);
+        try c.line(x + 8, y + 33, room, "Large and Huge parks need the desktop version.", 9, madder);
     } else {
         var stamp: [48]u8 = undefined;
         var counts: [128]u8 = undefined;
