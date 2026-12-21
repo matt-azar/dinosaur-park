@@ -1,7 +1,7 @@
 # Geonomos integration ledger · item 100
 Status: open
 
-**Live Geonomos dependencies — zero.** Production uses the [local kernels](../kernels.md). Matt authorized isolated comparisons only. A successful comparison leaves dependency adoption, removal of local code and publication subject to separate approval.
+**Live Geonomos dependencies — zero** (re-checked December 21, 2026). Production uses the [local kernels](../kernels.md). Matt authorized isolated comparisons only. A successful comparison leaves dependency adoption, removal of local code and publication subject to separate approval.
 
 ## Choices made
 
@@ -25,7 +25,29 @@ Keep this ledger on [Dinosaur Park dev](https://github.com/matt-azar/dinosaur-pa
 | Simulation and saves | Clock, entities, events and serialization primitives | Game tick order, schema and migrations | Untested here | Restore and replay old parks |
 | Presentation | Rendering, input, UI framework and audio | Layout, assets, controls and content | Untested here | Separate interface and performance pass |
 
+On December 21, 2026 the RNG, jobs, storage, spatial, routes, terrain and the full simulator comparison passed again against game `2e715583`. See Measured.
+
 ## Measured
+
+### DP-Zig v0.5.1-dev+g2e715583 × Geonomos v2026.12.17+g7fd71a98
+
+December 21, 2026 · Claude@cloud-l018 · Linux x86-64 (4 cores, cloud) · Zig 0.17.1 · ReleaseSafe · Matt approved this re-check and the audits, not a switch
+
+- Game `2e7155831bcce55c5ffcd1861ce639e27f7352d2` (dev after 0.5.0 shipped, simulation identical to `45fcb9f9`). Candidate `7fd71a989d9c5758fee665644a66f7946366cf73`, the same pin as December 17. `src/kernels/rng.zig` is unchanged (SHA-256 `55ccf67d…`).
+- `tools/engine-experiment/compare-layout.sh /path/to/Geonomos 2e7155831bcce55c5ffcd1861ce639e27f7352d2` first failed to compile. Since December 17 the game added `Stream.refuse` and `Stream.refusal` (unsaved console notes), `jobs.eachActive` and `jobs.inOrder` (a threshold below which sparse tables stay on the calling thread) and `Event.history_only`. The generic Geonomos stream serialized that new field, so the first event log differed while every checkpoint matched. The adapter now keeps all three in the game: refusals live beside the Geonomos stream, the wake threshold wraps Geonomos chunks, and the game's fixed field list writes the log. The driver changes stay in the disposable copy.
+- With those adaptations everything passed: the gate test, pack and listing, new island, pacing at 3 and 59 FPS, both cross-implementation restarts, the 1,581-event opening (log `5b87b683…`, checkpoint `308e85bb…`), verification, the 1,025-animal herd (6,178 events, helper threads did work in both builds), the six example schedules and the full year (10,172 events after opening, log `ee788407…`, checkpoint `c37811cf…`) with all five reports. Wall time 2 min 53 s.
+- Fixtures against today's `src/kernels/`: Geonomos `tools/compare.zig` (65,536 keys, four draw kinds) passed for `7fd71a98`, master `34a040d6` and dev `cdb2a7d`. `tools/compare-systems.sh` passed six of six for `7fd71a98` and `34a040d6` after two disposable changes: copy every kernel file (the game added `route_cache.zig`, `trace.zig`, `timers.zig`) and pass the new `wet` argument of `route.find` as `.{}` (dry land, the old behavior).
+- Not run: Geonomos master's `tools/compare-park.sh`, which still expects the pre-move `engine/` and `native/src/` layout, the viewer, models and any timing. Geonomos master is three commits past the pin (0.7 management systems, first-person camera, physics on dev). Its standalone driver changed, so a full-year comparison against it needs its own adapter.
+
+### Boundary and licenses · December 21, 2026
+
+Full reports: [boundary](geonomos/boundary.md) and [licenses](geonomos/licenses.md). Both are read-only audits of Geonomos master `34a040d6` (plus dev `cdb2a7d`) and game `2e715583`.
+
+- **Import direction is clean.** Geonomos `src/` imports only `std`, `builtin` and its own files and encodes no Dinosaur Park rules. Its optional comparison tools download and compile game source and name the private repository. `build.zig.zon` packages `tools/`, so they would ship with a release.
+- **First candidates to share**, cleanest first: `png`, `rng` (flagged file), `clock`, `commands` (Geonomos must accept the game's CMD1 encoding), resource packs (configurable file identifier) and terrain height sampling. The game's `timers.zig` and `route_cache.zig` depend only on `std` and could move upstream. `jobs`, `events`, `route` and `glb` have diverged most since December 17.
+- **Never moves to Geonomos:** species and behavior, guests, staff, advisers and speech, catalog and prices, research, missions and story, save schemas and the 0.3 importer, route rules per travel kind, island recipe, Living Paleoart assets, the Godot host and UI, stream keys and tick order.
+- **Geonomos licenses:** MIT. Its only third-party material is OFL Liberation glyphs with the license text and a dev-only Apache-2.0 `playwright-core`. Before any publication remove or mark maintainer-only the game comparison tools and `docs/separation.md`, rename the Dinosaur Park RNG test, and decide on the author email in history. Dinosaur Park has no LICENSE file, so the MIT relicensing of extracted code rests on Matt owning it.
+- **Game licenses needing action:** Godot's MIT notice is missing from the shipped credits. CMU motion capture walks are credited only in `assets/people/CREDITS.md`. Five dinosaur models adapt CC BY-SA art and must stay BY-SA. fal and Hunyuan 3D output terms, the T-rex generator, the Riff instruments behind `music_menu.ogg` and per-file sources for about 470 `assets/standalone/` files are unrecorded. Poly Haven rocks are CC0 but recorded only in handoffs. `tools/standalone/notices.py` lists ten chapters and omits Ground textures (not run). Fonts (OFL), shaders and speech (Kokoro, Apache-2.0) are in order.
 
 ### DP-Zig v2026.12.17+g50d13b87 × Geonomos v2026.12.17+g7fd71a98
 
@@ -111,3 +133,7 @@ For the additional systems checks use clean checkouts at the two revisions above
 ## Left
 
 Coordinate any dependency change with Matt and Geonomos first. Pin both revisions, repeat the candidate comparison and exercise the target hosts before switching. For the old two-host and observer experiments use the historical revisions named above.
+
+- Matt holds step 3 (switching one part, random streams first). Nothing in the game uses Geonomos.
+- A full-year comparison against Geonomos master `34a040d6` needs an adapter for its newer driver and the `src/` layout.
+- The license fixes above are game work, separate from Geonomos. The Godot notice and CMU credit are small and worth doing before the next public build.

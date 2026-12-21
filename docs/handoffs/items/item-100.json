@@ -12,6 +12,7 @@
   "owner": "Claude@cloud-l018",
   "paths": [
     "docs/handoffs/geonomos.md",
-    "tools/engine-experiment/"
+    "tools/engine-experiment/",
+    "docs/handoffs/geonomos/"
   ]
 }

@@ -55,8 +55,68 @@ stream = """pub const Stream = struct {
     pub fn pop(self: *Stream) ?Event { return self.pending.pop(); }
     pub fn write(self: *Stream, out: *Writer) Writer.Error!void { try self.pending.write(out); }
     pub fn clear(self: *Stream) void { self.pending = .{}; }
-};"""
+"""
+# After December 17 the game began keeping the latest refused commands for its
+# console. That state is unsaved game presentation, so it stays game-owned.
+if (driver.parents[2] / "game/src/game/simulation/events.zig").is_file() and \
+        "pub fn refuse(" in (driver.parents[2] / "game/src/game/simulation/events.zig").read_text():
+    stream = stream.replace("= .{},\n\n", """= .{},
+    refusals: [8]Refusal = @splat(.{}),
+    refusal_next: u8 = 0,
+
+""", 1)
+    stream += """    pub const Refusal = struct { id: u64 = 0, action: []const u8 = "", sub: []const u8 = "" };
+    pub fn refuse(self: *Stream, note: Refusal) void {
+        self.refusals[self.refusal_next % self.refusals.len] = note;
+        self.refusal_next +%= 1;
+    }
+    pub fn refusal(self: *const Stream, id: u64) ?Refusal {
+        if (id == 0) return null;
+        for (self.refusals) |r| if (r.id == id) return r;
+        return null;
+    }
+"""
+# Events later gained presentation-only fields such as history_only. The
+# game writes a fixed field list, so the wire format stays game-owned too.
+if "history_only" in (driver.parents[2] / "game/src/game/simulation/events.zig").read_text():
+    generic = "    pub fn write(self: *Stream, out: *Writer) Writer.Error!void { try self.pending.write(out); }\n"
+    assert stream.count(generic) == 1
+    stream = stream.replace(generic, """    pub fn write(self: *Stream, out: *Writer) Writer.Error!void {
+        if (self.pending.dropped != 0) {
+            try std.json.Stringify.value(.{ .kind = "overflow", .dropped = self.pending.dropped }, .{}, out);
+            try out.writeAll("\\\\n");
+            self.pending.dropped = 0;
+        }
+        while (self.pending.pop()) |e| {
+            try std.json.Stringify.value(.{ .tick = e.tick, .kind = e.kind, .id = e.id, .subject = e.subject, .value = e.value, .detail = e.detail }, .{}, out);
+            try out.writeAll("\\\\n");
+        }
+    }
+""")
+stream += "};"
 code = code.replace(old, stream.replace("\n", "\\n"))
+# The game later added a threshold below which sparse tables run on the
+# calling thread. That wake policy is the game's. Chunks still come from
+# Geonomos, so both paths visit the same 256-row chunks in the same order.
+jobs = driver.with_name("park_jobs.zig")
+if "pub fn eachActive(" not in jobs.read_text():
+    jobs.write_text(jobs.read_text() + """
+pub fn eachActive(ctx: anytype, slots: usize, active: usize, minimum: usize, comptime body: fn (@TypeOf(ctx), usize, usize, usize) void) void {
+    std.debug.assert(active <= slots);
+    if (active < minimum) return inOrder(ctx, slots, body);
+    each(ctx, slots, body);
+}
+
+pub fn inOrder(ctx: anytype, n: usize, comptime body: fn (@TypeOf(ctx), usize, usize, usize) void) void {
+    var chunk: usize = 0;
+    var from: usize = 0;
+    while (from < n) : (chunk += 1) {
+        const to = @min(n, from + CHUNK);
+        body(ctx, chunk, from, to);
+        from = to;
+    }
+}
+""")
 # The focused test needs the package root to reach imports outside world/.
 code = code.replace('-Mroot={root}/engine/park_gates.zig', '-Mroot={root}/engine/check_gate.zig')
 code = code.replace('"engine/park_gates.zig"', '"engine/src/world/park_gates.zig"')
