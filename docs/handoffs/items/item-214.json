@@ -3,14 +3,18 @@
   "goal": "Godot frontend touches terrain chunks and the overlay mesh only when they change; Zig is the one copy of the night curve, clutter distances and view range",
   "accept": "Huge reserve: terrain chunks lap well under 0.8 ms; overlay rebuild skipped when unchanged; shots identical; bench compare no slower",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/godot-feed-followups.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-feedfollow",
-  "paths": [
-    "src/godot/terrain_vis.zig",
-    "docs/handoffs/godot-feed-followups.md"
-  ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "review": {
+    "by": "Claude@cloud-feedfollow-review",
+    "summary": "No real bugs in the terrain visibility, settings and camera lanes; camera length check and stale comment fixed; overlay pieces since removed",
+    "revision": "b8d942d8795a218c55c61b60d6250048919f8d70"
+  },
+  "checkpoint": {
+    "revision": "b8d942d8795a218c55c61b60d6250048919f8d70",
+    "checks": "27 shots with HUD identical; godot_host m3/flow PASS (ALSA only); zig build test and run_all -q PASS before the overlay removal; Huge _update_terrain 0.43 -> 0.03 ms cloud"
+  },
+  "completed_by": "Claude@cloud-feedfollow"
 }
