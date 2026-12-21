@@ -16,6 +16,9 @@ const mask = flags.mask(Goal, u16);
 pub const State = struct {
     mode: Mode = .sandbox,
     completed: u16 = 0,
+    // Achievements this park can never earn, as bits of achievements.Id.
+    // The title's example parks start with every award they already meet.
+    waived: ?u32 = null,
 
     pub fn restore(a: std.mem.Allocator, bytes: []const u8, research: bool) !State {
         if (bytes.len == 0) return .{ .mode = if (research) .park else .sandbox };
@@ -25,12 +28,13 @@ pub const State = struct {
         const result = parsed.value;
         if (result.completed > mask or (result.mode != .park and result.completed != 0) or
             (result.mode == .park) != research) return error.InvalidProgress;
+        if ((result.waived orelse 0) >> @intCast(@import("achievements.zig").catalog.len) != 0) return error.InvalidProgress;
         return result;
     }
 
     pub fn write(self: State, out: *Writer) !void {
-        if (self.mode == .sandbox and self.completed == 0) return;
-        try std.json.Stringify.value(self, .{}, out);
+        if (self.mode == .sandbox and self.completed == 0 and self.waived == null) return;
+        try std.json.Stringify.value(self, .{ .emit_null_optional_fields = false }, out);
     }
 
     pub fn done(self: State, goal: Goal) bool {

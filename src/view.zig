@@ -260,6 +260,9 @@ pub const Scene = struct {
     returning: bool = false,
     return_page: ?challenge.Page = null,
     records_active: bool = false,
+    // Set by the title's example parks: whatever awards they already meet
+    // on opening stay closed to them for good (Matt, 2026-12-21).
+    example_park: bool = false,
     last_survey: ?u64 = null,
     // Only the same immediate choice while the warning is on screen
     // confirms leaving unsaved. Resuming play or loading disarms it.
@@ -476,8 +479,12 @@ pub const Scene = struct {
             .new => {
                 l.toggleNew(self.randomSeed(), self.ui.settings.island_size);
             },
-            .starter => l.pending = if (l.starter) |path| .{ .path = path } else .{ .fresh = .{ .seed = 12345, .size = 128, .staffed = true, .mode = .sandbox } },
+            .starter => {
+                self.example_park = true;
+                l.pending = if (l.starter) |path| .{ .path = path } else .{ .fresh = .{ .seed = 12345, .size = 128, .staffed = true, .mode = .sandbox } };
+            },
             .showcase => if (l.showcase) |path| {
+                self.example_park = true;
                 const alternate = self.modifiers() & sdl.SDL_KMOD_SHIFT != 0;
                 l.pending = .{ .path = if (alternate) l.starter orelse path else path };
             },
@@ -626,6 +633,8 @@ pub const Scene = struct {
     pub fn enter(self: *Scene, init: std.process.Init, opts: Options) !void {
         const request = self.lobby.pending.?;
         self.lobby.pending = null;
+        const example = self.example_park;
+        self.example_park = false;
         const staged = self.ui.at_title or opts.mode == .interactive;
         var identity = Browser{};
         var result: LoadResult = .current;
@@ -636,6 +645,10 @@ pub const Scene = struct {
         if (request == .fresh and request.fresh.staffed) {
             try self.staffIsland();
             self.world.events.log.clear();
+        }
+        if (example and self.world.catalog != null) {
+            const p = &self.world.progress;
+            p.waived = (p.waived orelse 0) | @import("game/progression/achievements.zig").State.met(self.world);
         }
         if (opts.mode == .shot or opts.mode == .shot_list or opts.mode == .ui_test) for (0..opts.shot.ticks) |_| try self.world.step();
         const m = &park.world.get().map;

@@ -89,7 +89,23 @@ pub const State = struct {
         const slot = &self.best[@backingInt(st.id) - 1];
         if (st.elapsed != 0 and (slot.* == 0 or st.elapsed < slot.*)) slot.* = st.elapsed;
     }
+    /// The awards a park already meets, as bits for progress.waived.
+    pub fn met(s: *const Sim) u32 {
+        var probe = State{};
+        probe.scan(s, 1);
+        var bits: u32 = 0;
+        for (probe.days, 0..) |d, i| bits |= @as(u32, @intFromBool(d != 0)) << @intCast(i);
+        return bits;
+    }
     pub fn survey(self: *State, s: *const Sim, day: u32) void {
+        const waived = s.progress.waived orelse return self.scan(s, day);
+        const before = self.days;
+        self.scan(s, day);
+        for (&self.days, before, 0..) |*d, old, i| {
+            if (waived >> @intCast(i) & 1 != 0) d.* = old;
+        }
+    }
+    fn scan(self: *State, s: *const Sim, day: u32) void {
         if (s.catalog == null or s.economy == null) return;
         if (s.scenario.id != .none) return self.finish(&s.scenario);
         if (s.progress.mode != .park) return;
@@ -489,4 +505,39 @@ test "research-story each hatched species and operating milestone earns a distin
     try t.expectEqual(21021, profile.earned(.pilot));
     try t.expectEqual(catalog.len - 1, profile.count());
     try t.expectEqual(0, profile.earned(.moby));
+}
+
+test "an example park never earns the awards it meets on opening" {
+    const t = std.testing;
+    var data = try @import("../../integration/catalog.zig").Catalog.defaults(t.allocator);
+    defer data.deinit();
+    defer park.world.shutdown();
+    const input = try @import("../../world/island.zig").createMode(t.allocator, &data, 12, 256, .park);
+    defer t.allocator.free(input.bytes);
+    var s = try Sim.init(try @import("../../saves/format.zig").Capture.parse(input.bytes), t.allocator);
+    defer s.deinit();
+    s.time.tick = 12 * @import("../economy/economy.zig").dayTicks(data.data());
+    park.world.get().tick = s.time.tick;
+    try @import("../openings/showcase_layout.zig").publish(&s);
+    try @import("../openings/showcase_animals.zig").install(&s, 3826);
+    s.progress.waived = State.met(&s);
+    try t.expect(s.progress.waived.? >> @backingInt(Id.all_species) & 1 != 0);
+    var profile = State{};
+    profile.survey(&s, 20901);
+    try t.expectEqual(0, profile.count());
+
+    // Later awards are still open, and the waiver survives a save.
+    _ = try @import("../dinosaurs/hatch.zig").spawn(&s.population.?, data.data(), .{ .species = "edmontosaurus", .x = 72, .z = 60 });
+    profile.survey(&s, 20902);
+    try t.expectEqual(20902, profile.earned(.edmontosaurus));
+    try t.expectEqual(1, profile.count());
+    var out = std.Io.Writer.Allocating.init(t.allocator);
+    defer out.deinit();
+    try s.progress.write(&out.writer);
+    const back = try @import("progress.zig").State.restore(t.allocator, out.written(), true);
+    try t.expectEqual(s.progress.waived, back.waived);
+}
+
+comptime {
+    if (catalog.len > 32) @compileError("progress.waived holds one bit per medal");
 }
