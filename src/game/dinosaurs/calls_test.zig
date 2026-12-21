@@ -242,3 +242,65 @@ test "animal calls: goats answer a goat, and an animal cannot call from the egg"
     }
     try t.expect(goats >= 3);
 }
+
+test "animal calls: a starving rival keeps its meal, and a fence keeps a roar from clearing one" {
+    for ([_][]const u8{ "allosaurus", "tyrannosaurus" }, [_]bool{ false, true }) |kind, fenced| {
+        errdefer std.debug.print("fenced {}\n", .{fenced});
+        var p = try Scene.init(true);
+        defer p.deinit();
+        if (fenced) Scene.fence(53, 72);
+        const me = try p.founder(kind, 50, 60, true);
+        const eater = try p.founder("allosaurus", 56, 60, true);
+        const meat = try p.founder("edmontosaurus", 59, 60, true);
+        try p.census();
+        const b = &p.s.population.?.herd;
+        _ = @import("dino_damage.zig").hurt(b, meat.index, 1e6, null);
+        const d = dino(&p, eater);
+        ai.pause(&b.plans[eater.index], d, .eat, 50);
+        d.skip = @floatFromInt(meat.index);
+        d.health = 0.5;
+        d.hunger = if (fenced) 0.6 else 0.99;
+        d.thirst = 0;
+        b.plans[eater.index].think = 60;
+        const g = park.animals.Ground.now();
+        try t.expectEqual(fenced, g.regionOf(d.x, d.z) != g.regionOf(dino(&p, me).x, dino(&p, me).z));
+        try play(&p, me);
+        try call(&p);
+        for (0..calls.window + 1) |_| {
+            try p.s.step();
+            try t.expect(state(&p, eater) != .yield and state(&p, eater) != .flee);
+        }
+    }
+}
+
+test "animal calls: a hatchling hunter scares nobody, and a calf's call about a prowler brings its mother to it" {
+    {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const me = try p.founder("tyrannosaurus", 50, 60, true);
+        const small = try p.founder("thescelosaurus", 54, 60, false);
+        try p.census();
+        dino(&p, me).growth = 0.05;
+        calm(&p, small);
+        try play(&p, me);
+        try call(&p);
+        try t.expect(!try reaches(&p, small, .flee));
+    }
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const me = try p.founder("triceratops", 50, 60, false);
+    const mother = try p.founder("triceratops", 64, 60, false);
+    const hunter = try p.founder("allosaurus", 38, 60, true);
+    try p.census();
+    const b = &p.s.population.?.herd;
+    dino(&p, me).growth = 0.2;
+    b.plans[me.index].wild.mother = @intFromFloat(dino(&p, mother).number);
+    calm(&p, mother);
+    calm(&p, hunter);
+    ai.pause(&b.plans[hunter.index], dino(&p, hunter), .patrol, 60);
+    dino(&p, mother).fight_cool = 0;
+    try play(&p, me);
+    try call(&p);
+    try t.expect(try reaches(&p, mother, .follow));
+    try t.expect(dino(&p, mother).fight_cool <= 0);
+}

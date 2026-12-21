@@ -100,6 +100,12 @@ const Caller = struct {
     kind: f64 = -1,
 };
 
+/// A carnivore old enough that its call is a roar, as it is drawn and heard
+/// (`dino_rig.zig`). A younger one only calls for company.
+fn roars(from: *const Caller) bool {
+    return from.carnivore and from.growth >= 0.4;
+}
+
 fn number(d: *const an.Dino) u32 {
     return @intFromFloat(d.number);
 }
@@ -200,9 +206,9 @@ fn sound(b: *Batch, c: *Call, from: Caller) void {
     c.z = from.z;
     const full: f64 = if (from.stock) stock_carries else carries(b.plans[from.row].wild.kind);
     c.reach = full * (0.5 + 0.5 * from.growth);
-    c.meaning = if (from.carnivore) .roar else .contact;
+    c.meaning = if (roars(&from)) .roar else .contact;
+    if (c.meaning == .roar) return;
     if (from.growth < 0.5 and from.mother != 0 and rowOf(b, from.mother) != null) c.meaning = .distress;
-    if (from.carnivore and from.growth >= 0.5) return;
     if (threat(b, &from)) |foe| {
         c.foe = number(b.kernel.dinoRow(foe));
         if (c.meaning != .distress) c.meaning = .alarm;
@@ -268,7 +274,7 @@ fn dinosaur(turn: *ai.Turn, c: *const Call, from: *const Caller, i: usize, age: 
     if (age == at.answer) {
         // A hunter on the prowl keeps quiet, and so does an animal running
         // for its life.
-        if (!same or !canStartle(d)) return;
+        if (!same or !canStartle(d) or ai.state(d) == .doze) return;
         const own = kin(b, from, i);
         if (d.has(sp.CARNIVORE)) {
             if (own) p.wild.called = park.world.get().tick;
@@ -287,10 +293,14 @@ fn dinosaur(turn: *ai.Turn, c: *const Call, from: *const Caller, i: usize, age: 
         return look(&r, c.x, c.z);
     }
     if (d.has(sp.CARNIVORE)) {
-        if (from.carnivore and from.growth >= 0.5) return competitor(&r, c, from, at.chance, gap);
+        if (roars(from)) {
+            // Behind a fence it is only noise.
+            if (!near) return look(&r, c.x, c.z);
+            return competitor(&r, c, from, at.chance, gap);
+        }
         return drawn(&r, c, at.chance, gap);
     }
-    if (from.carnivore) return prey(&r, c, from, gap);
+    if (roars(from)) return prey(&r, c, from, gap);
     // Other kinds know an alarm when they hear one.
     if (c.meaning == .alarm and gap < danger) look(&r, c.x, c.z);
 }
@@ -333,7 +343,9 @@ fn company(r: *ai.Routine, c: *const Call, from: *const Caller, chance: f64, gap
     if (foe) |i| {
         const f = b.kernel.dinoRow(i);
         const able = d.growth > 0.7 and d.health >= 0.4;
-        if (gap < danger and able and ((mother and !brood.daunting(b, i, r.id)) or (d.armed != 0 and hunts(f, from))))
+        // Guards stand down when a hunter only prowls (`herd.contest`), so
+        // until it attacks the mother goes to her young instead.
+        if (gap < danger and able and hunts(f, from) and (d.armed != 0 or (mother and !brood.daunting(b, i, r.id))))
             return guard(r, i);
         if (mother) return come(r, c, gap);
         if (gap < danger and try herd.warned(r, f.x, f.z)) {
@@ -372,8 +384,8 @@ fn side(b: *const Batch, i: usize, comptime measure: fn (*const Batch, usize) f6
     return total;
 }
 
-/// Nerves on the day. The same pair keeps its verdict for half a minute,
-/// so roaring again and again does not roll the dice again.
+/// Nerves on the day, drawn anew only each half minute, so roaring again
+/// and again does not roll the dice again.
 fn nerve(d: *const an.Dino) f64 {
     var rng = park.rng.at(park.world.get().seed, number(d), park.world.get().tick / (30 * hz), 0x626c7566);
     return rng.range(0.85, 1.15);
@@ -384,16 +396,28 @@ fn nerve(d: *const an.Dino) f64 {
 fn defy(r: *ai.Routine, from: *const Caller, gap: f64, charge: bool) void {
     const d = r.d;
     r.plan.wild.called = park.world.get().tick;
-    if (charge and gap < 14 and d.growth >= 1 and d.health > 0.5 and d.fight_cool <= 0) return guard(r, from.row);
+    if (charge and !r.turn.batch.plans[from.row].wild.airborne and gap < 14 and d.growth >= 1 and d.health > 0.5 and d.fight_cool <= 0) return guard(r, from.row);
     look(r, from.x, from.z);
+}
+
+fn feeding(r: *const ai.Routine) bool {
+    return ai.state(r.d) == .eat or ai.state(r.d) == .to_food;
+}
+
+/// At a carcass it gives up its place to a stronger hunter, or stays and
+/// answers. A starving one never leaves its meal.
+fn keepOrYield(r: *ai.Routine, from: *const Caller, gap: f64, outmatched: bool) !void {
+    if (gap >= table) return;
+    if (outmatched and try rank.yieldTo(r, r.turn.batch.kernel.dinoRow(from.row))) return;
+    r.plan.wild.called = park.world.get().tick;
 }
 
 /// Another of the caller's kind, but not of its band.
 fn rival(r: *ai.Routine, c: *const Call, from: *const Caller, gap: f64) !void {
     const b = r.turn.batch;
-    if (from.growth < 0.5 or gap >= quarrel) return look(r, c.x, c.z);
+    if (!roars(from) or gap >= quarrel) return look(r, c.x, c.z);
     const odds = might(b, from.row) * nerve(r.d) / @max(1e-6, might(b, r.id));
-    if (odds > 1.1 and gap < table and try rank.yieldTo(r, b.kernel.dinoRow(from.row))) return;
+    if (feeding(r)) return keepOrYield(r, from, gap, odds > 1.1);
     if (odds <= 1) return defy(r, from, gap, true);
     if (odds > 1.4) {
         if (try herd.fleeFrom(r, from.x, from.z)) r.d.lease = 0;
@@ -407,13 +431,7 @@ fn rival(r: *ai.Routine, c: *const Call, from: *const Caller, gap: f64) !void {
 fn competitor(r: *ai.Routine, c: *const Call, from: *const Caller, chance: f64, gap: f64) !void {
     const b = r.turn.batch;
     const odds = side(b, from.row, might) * nerve(r.d) / @max(1e-6, side(b, r.id, might));
-    const eating = ai.state(r.d) == .eat or ai.state(r.d) == .to_food;
-    if (eating) {
-        if (gap >= table) return;
-        if (odds > 1.2 and try rank.yieldTo(r, b.kernel.dinoRow(from.row))) return;
-        r.plan.wild.called = park.world.get().tick;
-        return;
-    }
+    if (feeding(r)) return keepOrYield(r, from, gap, odds > 1.2);
     if (gap < quarrel and odds > 1.8) {
         if (try herd.fleeFrom(r, from.x, from.z)) r.d.lease = 0;
         return;
@@ -490,7 +508,7 @@ fn livestock(s: *Sim, flock: *hunting.Herd, c: *const Call, from: *const Caller,
         return;
     }
     if (@as(i32, @intFromFloat(a.region)) != from.region) return;
-    if (from.carnivore and from.growth > 0.4) {
+    if (roars(from)) {
         if (gap < 0.3 * c.reach) fright(a, c.x, c.z, 3);
         return;
     }
