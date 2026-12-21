@@ -1,0 +1,15 @@
+{
+  "title": "Prey and livestock senses by species",
+  "goal": "Each prey species, goats and pigs notice hunters with their own best sense and react in their own way",
+  "accept": "24 paired reserves: kills within 25% of the baseline, starvation not clearly higher, Allosaurus stalks still work, and tests for each species' sense and response",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/prey-senses.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-prey",
+  "paths": [
+    "docs/handoffs/prey-senses.md"
+  ],
+  "risk": "simulation"
+}
