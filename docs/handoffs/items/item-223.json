@@ -9,7 +9,14 @@
   "mode": "manual",
   "owner": "Claude@cloud-animals",
   "paths": [
-    "docs/handoffs/animal-models.md"
+    "docs/handoffs/animal-models.md",
+    "tools/rigging/",
+    "assets/models/",
+    "data/scenery.dpz",
+    "assets/standalone/environment/goat.glb",
+    "assets/standalone/environment/goat.png",
+    "assets/standalone/environment/pig.glb",
+    "assets/standalone/environment/pig.png"
   ],
   "risk": "graphics"
 }
