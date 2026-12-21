@@ -79,9 +79,10 @@ test "herd habitat: ambush ignores carrion, respects the 18 m cut-off, hits once
             try equal(25, r.plan.wild.water.rest);
             try expect(r.plan.timer >= 6 and r.plan.timer <= 12);
         } else {
-            try expect(r.d.x >= 90 and pig.health < 1);
-            try equal(16, r.plan.wild.water.cooldown);
-            try expect(ai.state(r.d) == .to_food or ai.state(r.d) == .hunt);
+            // It bites once as it lands and keeps hold (`lurker.zig`).
+            try expect(pig.x - r.d.x <= @import("../wildlife/lurker.zig").grasp(b, croc.index) + 1 and pig.health < 1);
+            try equal(.grip, r.plan.wild.manual.action);
+            try equal(.held, b.stock.social[1].manual.action);
         }
         try equal(12, b.stock.extra[0].meat_kg);
     }
