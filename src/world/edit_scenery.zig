@@ -21,7 +21,11 @@ pub const Change = struct {
 };
 
 pub const Rock = struct {
-    pub const names = [_][]const u8{ "Boulder", "Slab", "Standing stone", "Outcrop", "Crag" };
+    /// The last two are Poly Haven scans on trial (docs/handoffs/polyhaven-trial.md),
+    /// placed by their own Terrain brushes and never picked by "mixed".
+    pub const names = [_][]const u8{ "Boulder", "Slab", "Standing stone", "Outcrop", "Crag", "Scanned rock", "Fallen log" };
+    pub const scan = 5;
+    pub const log = 6;
     pub const mixed = names.len;
     pub const sizes = 8;
 
@@ -175,7 +179,7 @@ test "rocks and trees need separate cells and an explicit clear permits replanti
     try t.expectError(error.SceneryBlocked, apply(&g, &changes, .tree, 3, 3, 1, 1, 0, 0));
     try t.expectError(error.SceneryBlocked, apply(&g, &changes, .rock, 3, 3, 1, 1, 1, 0));
     try t.expectEqual(0, g.tree[3 * 16 + 3]);
-    try t.expectError(error.InvalidRock, apply(&g, &changes, .rock, 3, 3, 1, 1, 5, 0));
+    try t.expectError(error.InvalidRock, apply(&g, &changes, .rock, 3, 3, 1, 1, Rock.names.len, 0));
     g.water[0] = 1;
     try t.expectError(error.SceneryBlocked, apply(&g, &changes, .tree, 0, 0, 1, 1, 0, 0));
     try apply(&g, &changes, .rock, 0, 0, 1, 1, 3, 7);

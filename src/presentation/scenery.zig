@@ -43,7 +43,7 @@ pub const Row = extern struct {
         return switch (self.kind) {
             .conifer, .broadleaf, .giant => self.variant < 3,
             .cycad => self.variant < 2,
-            .rock => self.variant < 5,
+            .rock => self.variant < 7,
             else => true,
         };
     }

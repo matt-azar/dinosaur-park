@@ -478,3 +478,15 @@ title.settings	button:menu_action#8	extra	engine-changes.md row-links striped la
 title.settings	button:menu_action#9	extra	engine-changes.md row-links striped label rows
 window.park	box#14	extra	engine-changes.md row-links striped label rows
 window.park	box#15	extra	engine-changes.md row-links striped label rows
+build.terrain	plate:PanelContainer#3	rect	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	window	rect	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	button:select	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	button:select#2	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	icon:rock	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	icon:rock#2	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	text:"Scanned Rock"	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	text:"Fallen Log"	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	text:"$#"	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	text:"$#"#2	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	box#9	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log
+build.terrain	box#10	extra	engine-changes.md item-205 Poly Haven trial brushes Scanned Rock and Fallen Log

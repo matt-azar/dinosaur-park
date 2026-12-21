@@ -134,6 +134,8 @@ fn toolName(scene: *Scene) Text {
             .pond => "pond",
             .bulldoze => "bulldoze",
             .grass => "grass",
+            .scan_rock => "scan_rock",
+            .log => "log",
             .regular => switch (b.tool) {
                 .level => "flatten",
                 .high_fence => "high",

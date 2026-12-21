@@ -66,7 +66,9 @@ comptime {
     }
 }
 const stones = [_][3]f32{
-    .{ 1, 0.6, 0.88 }, .{ 1.22, 0.2, 0.82 }, .{ 0.43, 1.27, 0.36 }, .{ 1.08, 0.52, 0.8 }, .{ 0.81, 0.87, 0.65 },
+    .{ 1, 0.6, 0.88 },  .{ 1.22, 0.2, 0.82 }, .{ 0.43, 1.27, 0.36 }, .{ 1.08, 0.52, 0.8 }, .{ 0.81, 0.87, 0.65 },
+    // Poly Haven trial: rock_07 and dead_tree_trunk as cut by tools/polyhaven.
+    .{ 0.52, 0.44, 1 }, .{ 2.2, 0.21, 0.2 },
 };
 
 /// The nominal width of a rock before its silhouette stretches the mesh.

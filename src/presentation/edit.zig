@@ -11,7 +11,7 @@ const Map = park.map.Map;
 const Rock = @import("../world/edit_scenery.zig").Rock;
 const tree_brush = @import("tree_brush.zig");
 
-pub const Extra = enum { regular, pond, grass, bulldoze };
+pub const Extra = enum { regular, pond, grass, bulldoze, scan_rock, log };
 const Brush = struct {
     extra: Extra = .regular,
     tool: @FieldType(Action, "tool"),
@@ -79,6 +79,8 @@ pub const brushes = [_]Brush{
     .{ .tool = .level, .extra = .pond, .title = "DIG POND" },
     .{ .tool = .clear, .extra = .grass, .title = "NEW GRASS" },
     .{ .tool = .clear, .extra = .bulldoze, .title = "BULLDOZE" },
+    .{ .tool = .rock, .extra = .scan_rock, .title = "SCANNED ROCK" },
+    .{ .tool = .rock, .extra = .log, .title = "FALLEN LOG" },
 };
 
 pub const Feedback = union(enum) { ready, applied, rejected: []const u8 };
@@ -212,7 +214,11 @@ pub const Selection = struct {
         switch (b.tool) {
             .rock => {
                 a.size = s.size;
-                a.shape = Rock.shapeAt(s.shape, a.x, a.z);
+                a.shape = switch (b.extra) {
+                    .scan_rock => Rock.scan,
+                    .log => Rock.log,
+                    else => Rock.shapeAt(s.shape, a.x, a.z),
+                };
             },
             .raise, .lower => a.amount = @as(f64, @floatFromInt(s.quarters)) / 4,
             .smooth => a.amount = @as(f64, @floatFromInt(s.strength)) / 4,
@@ -516,6 +522,7 @@ pub const Editor = struct {
 
     pub fn variant(self: *Editor, by: i8) void {
         const s = &self.settings;
+        if (brushes[self.index].extra != .regular) return;
         switch (brushes[self.index].tool) {
             .rock => s.shape = @intCast(@mod(@as(i16, s.shape) + by, @as(i16, Rock.mixed + 1))),
             .bridge_foot => adjustStep(&s.lanes, by, 1, 4),
@@ -829,7 +836,11 @@ test "every landscape action is reachable and drags use the press, width and map
             .remove_fence => try t.expect(a.length == 127 and a.axis == .x and a.x == 1 and a.z == 9),
             .gate => try t.expect(!anchor.draggable() and click.x == 126 and click.length == 2),
             .level => try t.expect(a.width == 127 and a.depth == 19 and a.amount == 8.5),
-            .rock => try t.expect(a.shape == 4 and a.size == 7),
+            .rock => try t.expect(a.size == 7 and a.shape == @as(u8, switch (b.extra) {
+                .scan_rock => Rock.scan,
+                .log => Rock.log,
+                else => Rock.mixed - 1,
+            })),
             .raise, .lower => try t.expect(a.amount == 0.75),
             else => {},
         }
