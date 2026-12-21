@@ -163,7 +163,8 @@ pub fn start(s: *Sim, t: Target) !void {
         },
         .dinosaur => |h| {
             if (!control.controllable(s, h)) return error.AnimalUnavailable;
-            if (b.plans[h.index].wild.manual.action == .strike) return error.AnimalBusy;
+            // Asleep, it does not call.
+            if (b.plans[h.index].wild.manual.action == .strike or ai.state(b.kernel.dinoRow(h.index)) == .doze) return error.AnimalBusy;
             c.* = .{ .tick = s.time.tick + 1, .number = number(b.kernel.dinoRow(h.index)) };
         },
     }
