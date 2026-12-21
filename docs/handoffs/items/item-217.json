@@ -3,12 +3,12 @@
   "goal": "E as a played animal tells what it would know of the animal, carcass or nest in reach, one neutral ring marks it",
   "accept": "A played dinosaur in reach of its mother opens a card that says so, in parks, reserves and missions",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/animal-inspect.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-sense",
-  "paths": [
-    "docs/handoffs/animal-inspect.md"
-  ]
+  "checkpoint": {
+    "revision": "0ae2fedb8e19b8a87f4e02498c2cef636ab77e4e",
+    "checks": "zig unit tests (all shards), dino rig tests with models, economy/visitors/operations/construction/commands/edit/island/park scenarios, bench convert, zig build godot, Showcase in the Godot frontend on software GL"
+  },
+  "completed_by": "Claude@cloud-sense"
 }
