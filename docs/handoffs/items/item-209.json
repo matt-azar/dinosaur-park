@@ -1,0 +1,15 @@
+{
+  "title": "Staff vehicles drive long detours on Huge",
+  "goal": "Rangers and other staff vehicles find long off-road detours to far gates on Large and Huge islands instead of giving up after 4,096 expansions and walking (Matt, 2026-12-21: 'Fix long routes in huge')",
+  "accept": "A detour of about 1,400 cells on a 768 map is found; routes the old search found are unchanged; vehicle tests and the quick tier pass; independent simulation review",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/vehicle-long-detours.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-p0912t",
+  "paths": [
+    "docs/handoffs/vehicle-long-detours.md"
+  ],
+  "risk": "simulation"
+}

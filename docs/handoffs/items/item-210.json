@@ -1,0 +1,10 @@
+{
+  "title": "Head-on vehicles on a narrow path: one backs up",
+  "goal": "When two vehicles meet head-on on a narrow path with no shoulder and no other street, the one with the shorter way back reverses to the nearest spot where it can pull aside, instead of both giving up after 12 seconds (Matt, 2026-12-21: 'Yes add')",
+  "accept": "A test with two vehicles meeting on a one-lane bridge or path: one reverses to a pull-aside spot, both reach their goals, no overlap; existing traffic tests pass; independent simulation review",
+  "rank": 20,
+  "state": "open",
+  "needs": [],
+  "handoff": "docs/handoffs/item-210.md",
+  "risk": "simulation"
+}
