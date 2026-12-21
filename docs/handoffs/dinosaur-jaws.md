@@ -8,6 +8,7 @@ Overlap: item-142 claims `src/presentation/` and `src/game/`. This item edits `d
 
 ## Done
 
+- Commits 3151bb5f, 1bdeedcf, 9ce5640b.
 - **Cause of the jaws.** `rig.py` weights vertices by distance to the bones, which blended jaw and head over the whole head on all twelve models. `tools/rigging/mouth.py` now makes both rigid and moves the joint to the hinge. Nine closed mouths are cut along the lip line and lined.
 - **`ajar`** in `dino_rig.zig`: meshes sculpted with an open mouth rest closed. Bite gapes were raised to match a jaw that opens for real.
 - **New Allosaurus and Deinonychus** (Matt picked "Replace both" on the card). `SPINES` and `FEET` in `rig.py` follow the new meshes. Hip heights in `data/rules.zig` and head heights in `visitor_viewing.zig` too.
@@ -22,7 +23,7 @@ Overlap: item-142 claims `src/presentation/` and `src/game/`. This item edits `d
 - Triangles that cross a texture seam, by area, near / far level: Triceratops 2.8% / 6.7% before, 0 after. Edmontosaurus 1.9% / 5.8% before, 0 after. Deinonychus 8.1% / 18.6% before, 0 after. Third level 25.2%, 18.6%, 43.5% before, about 1.9%, 2.3%, 15.2% after. Counts at the near level are unchanged except the Quetzalcoatlus (10,674 against 8,000).
 - All twelve models in eleven poses (idle, roar, stalk, rush, bite, feed, drink, eat, sleep, swim, dead): no other mesh breakage.
 - fal: about $0.91.
-- Independent review of 7730951c (subagent): weights, indices, heights and levels fine. Its findings (old menu pictures, repeated `mouth.py` runs, dead gape, fish position) are fixed. Known and harmless today: `ajar` comes off before `strikePose`, which only matters if an animal with an open-mouthed mesh ever gores.
+- Independent review of the main commit (subagent): weights, indices, heights and levels fine. Its findings (old menu pictures, repeated `mouth.py` runs, dead gape, fish position) are fixed. Known and harmless today: `ajar` comes off before `strikePose`, which only matters if an animal with an open-mouthed mesh ever gores.
 
 ## Choices made (not confirmed by Matt)
 

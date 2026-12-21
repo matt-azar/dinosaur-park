@@ -3,18 +3,18 @@
   "goal": "Roaring, biting and calling dinosaurs open a real mouth instead of stretching the head",
   "accept": "All twelve models open their mouths by the roar angle with a rigid skull, a rigid lower jaw and a mouth inside",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/dinosaur-jaws.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-jaws",
-  "paths": [
-    "tools/rigging/",
-    "assets/models/",
-    "data/scenery.dpz",
-    "tools/environment/simplify.py",
-    "tools/standalone/art/scenery_lods.py",
-    "data/models.py"
-  ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "checkpoint": {
+    "revision": "9ce5640b1d01575d2069631a85e15f595ebfc72a",
+    "checks": "tests/run_all.sh passes on 9ce5640b"
+  },
+  "review": {
+    "by": "Subagent reviewer",
+    "summary": "Reviewed the main commit before its last rebases: weights, indices, heights and detail levels fine. Its findings (old menu pictures, repeated mouth.py runs, dead gape, fish position) are fixed in 1bdeedcf, which was tested but not reviewed again.",
+    "revision": "9ce5640b1d01575d2069631a85e15f595ebfc72a"
+  },
+  "completed_by": "Claude@cloud-jaws"
 }
