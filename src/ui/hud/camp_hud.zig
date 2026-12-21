@@ -46,7 +46,7 @@ pub fn missionMap(c: Canvas) Rect {
 }
 
 pub fn rightEdge(c: Canvas, s: *const Sim) f32 {
-    if (s.scenario.mission()) return missionMap(c).x - 12;
+    if (s.scenario.mission() and c.ui.settings.minimap) return missionMap(c).x - 12;
     if (c.ui.settings.minimap) return @min(c.width - 250, @import("overlay.zig").bounds(c, false).left - 12);
     return c.width - 250;
 }

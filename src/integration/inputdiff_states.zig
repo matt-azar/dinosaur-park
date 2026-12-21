@@ -83,7 +83,8 @@ pub fn snap(scene: *Scene) Snap {
     // Playing the animal, 0.3.1's rig followed the animal: view `animal`.
     const animal = w.scenario.playingAnimal();
     const active = p.mode != .map or animal;
-    const v: Text = if (animal) "animal" else switch (p.mode) {
+    // Asleep, 0.3.1's player was busy "camp": the rest view.
+    const v: Text = if (animal) "animal" else if (w.survival.life.asleep) "rest" else switch (p.mode) {
         .map => "overview",
         .foot => if (p.swimming) "swim" else "foot",
         .room => "room",
@@ -107,7 +108,9 @@ pub fn snap(scene: *Scene) Snap {
         window,
         if (active) "-" else toolName(scene),
         // The Esc menu holds the world still, as 0.3.1's pause did.
-        switch (if (w.time.paused or ui.menu != null) 0 else w.time.speed) {
+        // Asleep the reserve runs at 4x without changing the chosen speed
+        // (Simulation.playerFrame), as 0.3.1's SLEEP_SPEED.
+        switch (if (w.time.paused or ui.menu != null) 0 else if (w.isReserve() and w.survival.life.asleep) 4 else w.time.speed) {
             0 => "0",
             1 => "1",
             2 => "2",

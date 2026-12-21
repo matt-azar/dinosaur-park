@@ -211,7 +211,7 @@ pub fn handles(ui: *const hud.Ui, s: *const Sim, code: u32) bool {
         sdl.SDLK_3 => s.owner.exposed() and (ui.panel == .inventory or s.survival.gear.spear == .carried),
         sdl.SDLK_4 => s.owner.exposed() and (ui.panel == .inventory or s.scenario.darts() != 0),
         sdl.SDLK_5, sdl.SDLK_6, sdl.SDLK_7, sdl.SDLK_8 => ui.panel == .inventory and s.owner.exposed(),
-        sdl.SDLK_F => ui.panel == .none and s.owner.mode == .foot and (priority(forage.target(s)) or contact.target(s) == null) and play.actionAt(s) != null,
+        sdl.SDLK_F => (ui.panel == .none or ui.panel == .inventory) and s.owner.mode == .foot and (priority(forage.target(s)) or contact.target(s) == null) and play.actionAt(s) != null,
         else => false,
     };
 }
@@ -396,7 +396,16 @@ pub fn applied(ui: *hud.Ui, s: *const Sim, action: play.Action) void {
             } else station.feedback(ui, s);
         },
         .throw_spear => _ = ready(ui, s),
-        .respawn, .wake, .rest => ui.panel = .none,
+        .respawn => ui.panel = .none,
+        // 0.3.1's lines on lying down and getting up.
+        .rest => {
+            ui.panel = .none;
+            ui.message(if (s.owner.mode == .room) "You sleep in your cabin." else "You sleep in the open.");
+        },
+        .wake => {
+            ui.panel = .none;
+            ui.message("You get up.");
+        },
         // 0.3.1's own lines after a sip, a meal and the torch.
         .sip => {
             var buf: [48]u8 = undefined;

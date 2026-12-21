@@ -176,6 +176,14 @@ pub fn roundTrip(comptime launch: anytype, comptime LoadResult: type, comptime l
         scene.ui.settings.autosave = true;
         try midnight(scene);
         try namePark(scene, "Fern Bay");
+        // Quick save is ignored behind the Esc menu, as in 0.3.1.
+        try t.expect(try scene.keyboard(keys.SDLK_F5));
+        {
+            const rows = try store.browse(null);
+            defer t.allocator.free(rows);
+            try t.expectError(error.MissingSlot, rowIn(rows, scene.ui.browser.park, .quick));
+        }
+        scene.ui.menu = null;
         try t.expect(try scene.keyboard(keys.SDLK_F5));
         try t.expect(leave(scene));
         const rows = try store.browse(null);
@@ -214,6 +222,7 @@ pub fn roundTrip(comptime launch: anytype, comptime LoadResult: type, comptime l
         try files.act(scene, .{ .new_copy = collision });
         try t.expectEqualStrings("fern bay 2", b.title[0..b.title_len]);
         selected = b.current;
+        scene.ui.menu = null;
         try t.expect(try scene.keyboard(keys.SDLK_F5));
         scene.ui.settings.autosave = true;
         try midnight(scene);

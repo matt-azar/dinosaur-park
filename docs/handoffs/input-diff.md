@@ -74,38 +74,33 @@ the stack (not changed here: `src/godot.zig` is not in this item).
 
 ## Left
 
-1. Windows and build tools, now item-151 (96 `known.tsv` lines). In
+1. Windows and build tools, item-151 (fixed on dev 6f1a6572). In
    0.3.1 a dock window (Finances, Staff, Dinosaurs, Paleontology, Manager)
    stayed open while a tool key picked a tool, and opening a window kept the
    tool. The engine treats them as exclusive (`overviewMode` closes both), and
    Finances, Staff and the inspector send every key to the legacy `Scene.key`
    layer, where F, G and J switch windows. Fix: let windows and the editor
    coexist, route tool keys, Tab, F1 and N past those windows.
-2. Quick save behind the Esc menu (1 line): 0.3.1 ignored F5 and F9 there. The
-   save round trip test presses F5 with the menu open, so change both.
-3. Reserve, camp and missions (181 `known.tsv` lines at 8545b28d, 38 on 2026-12-21). On
-   2026-12-21 ([backlog triage](backlog-triage.md)) the pack, survival-key,
-   camp-fire and mission Tab/B lines were fixed: with the pack open the keys
-   work and the pack stays open, T, L, X and F at a fire say what happened,
-   and Tab and B answer in a mission. Ranked, what remains:
-   1. Sleep (5): B in the open lies down but there is no rest view and the
-      speed stays 1 (prone: nothing).
-   2. Missions (7): M does not toggle the minimap (the mission map ignores
-      the setting).
-   3. The cabin: T and X drink and eat there, 0.3.1 ignored them (2, Ask Matt).
-   4. The Reserve window (12): tool keys, I and Y close it (item-151, as the
-      park's windows).
-   5. Desk and deck (5): F1, F3 and V do nothing at the desk. F steps off a
-      deck and E there says "Stand beside a vehicle".
-   6. Speed 2 and 3 do nothing inside the camp cabin (2).
-   7. F5 behind the Esc menu (4): quick save in the reserve and camp (as
-      item 2), "Mission runs restart from the beginning." in missions.
-   8. Ask Matt (57): approved park changes reaching the new modes. Keys
-       behind the Esc menu in the reserve, camp and summit (24), hints where
-       0.3.1 was silent (F, R, and the animal's F, T and X: 27), Esc closing
-       the pack, the Reserve window and the desk first (5), Next animal (Y)
-       in the reserve view (1). Each needs Matt's yes before it can move to
-       `accepted.tsv` with an `engine-changes.md` line, or a fix.
+2. Quick save behind the Esc menu: fixed 2026-12-21 (below).
+3. Reserve, camp and missions. On 2026-12-21 ([backlog triage](backlog-triage.md))
+   the pack, survival-key, camp-fire and mission Tab/B lines were fixed. Later
+   the same day ("Fix the remaining key differences") the rest went too:
+   - Sleep: B lies down to the rest view at 4x with 0.3.1's lines ("You sleep
+     in the open.", "You sleep in your cabin.", "You get up."). The test reads
+     asleep as view `rest` and the borrowed 4x as speed 4
+     (`Simulation.playerFrame`). F at the fire works with the pack open.
+   - Missions: M hides and shows the mission map (`mission_hud.draw`).
+   - F5 and F9 do nothing behind the Esc menu in every mode, as 0.3.1. The
+     save round trip (`src/tests/save_comparison_test.zig`) and the viewer's
+     UI tour close the menu before F5, and the round trip checks that F5
+     behind the menu wrote no quick save.
+   - In the camp cabin 2 and 3 set the speed (nothing is in hand indoors).
+   - At the office desk F1, F3 and V work. On a deck F only talks to the guest
+     in front and E is silent: he leaves by the stairs (the hidden "Return to
+     the path" target is gone).
+   Left for item-150: three "Ask Matt" lines for the cabin. The engine sleeps
+   (B), drinks (T) and eats (X) there, 0.3.1 ignored all three indoors. These
+   are the only lines left in `known.tsv` (item-151 fixed the window lines).
    Still not recorded: the bus and balloon (not stageable in either park),
    conversations and the inspector.
 4. Mouse buttons and held keys (camera, movement) are not compared yet.

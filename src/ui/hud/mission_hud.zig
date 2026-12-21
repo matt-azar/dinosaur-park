@@ -258,7 +258,7 @@ pub fn draw(c: Canvas, s: *const Simulation) !void {
     const mark = scenario.marker(s);
     try clock(c, s, d, mark);
     try compass(c, s, d, mark);
-    try map(c, s, d, mark);
+    if (c.ui.settings.minimap) try map(c, s, d, mark);
     if (s.scenario.playingAnimal()) return animal(c, s, d);
     const ui = @import("../../presentation/survival.zig");
     try ui.status(c, s);

@@ -14,7 +14,7 @@ const events = @import("../simulation/events.zig");
 const HZ = @import("../../integration/clock.zig").HZ;
 const names = @import("../simulation/people_names.zig");
 const Text = []const u8;
-pub const Kind = enum { room, deck, back, balloon, enter, worker, adviser, guest, tooth, stranger, counter, sit, stand_up, shelter, closed, stop, waiting, station, drive, fly };
+pub const Kind = enum { room, deck, balloon, enter, worker, adviser, guest, tooth, stranger, counter, sit, stand_up, shelter, closed, stop, waiting, station, drive, fly };
 /// A vehicle beside the owner while the use key points at something else.
 /// The drive key still takes it, so the prompt names it too.
 pub const Wheel = struct { label: Text, fly: bool };
@@ -69,7 +69,6 @@ pub const Target = struct {
             .shelter => "Take shelter",
             .closed => "Closed for repairs at ",
             .tooth => "Examine the tooth",
-            .back => "Return to the path",
             .stop => "Wait for a bus",
             .station => "Ride the safari tour",
             .waiting => return std.fmt.bufPrint(buf, "Waiting for a bus    •    Move or press {s} to cancel", .{use}) catch "Waiting for a bus",
@@ -139,7 +138,9 @@ fn pick(s: *const Sim) ?Target {
         return .{ .kind = .room, .label = t.label, .action = t.use, .lot = p.lot };
     }
     if (p.mode == .sitting) return .{ .kind = .stand_up };
-    if (p.mode == .deck) return deckGuest(s) orelse .{ .kind = .back };
+    // On a deck 0.3.1's F only talked to the guest in front. He leaves
+    // by the stairs.
+    if (p.mode == .deck) return deckGuest(s);
     if (p.mode != .foot) return null;
     if (p.lot != 0) return .{ .kind = .waiting, .lot = p.lot };
     if (story.nearTooth(s)) return .{ .kind = .tooth };
@@ -269,7 +270,6 @@ pub fn apply(s: *Sim, id: u64, event: *events.Event) !void {
     switch (t.kind) {
         .enter => try rooms.enter(s, t.lot),
         .deck => try owner.enterDeck(s, t.lot),
-        .back => owner.leaveLot(s),
         .room => unreachable,
         .guest => {
             for (s.visits.parties.items) |*party| {

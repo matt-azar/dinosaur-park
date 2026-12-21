@@ -444,6 +444,8 @@ pub const Scene = struct {
             sdl.SDLK_ESCAPE => return self.activate(.menu),
             sdl.SDLK_F1 => self.overlay = !self.overlay,
             sdl.SDLK_F3 => return self.activate(.stats),
+            // 0.3.1 hid and showed the mission's map with the minimap key.
+            sdl.SDLK_M => return self.activate(.minimap),
             sdl.SDLK_V => if (played.active(w)) {
                 try mission.submit(w, .view);
             } else {
@@ -1780,7 +1782,7 @@ pub const Scene = struct {
             self.leaveDesk();
             return true;
         }
-        if (code == sdl.SDLK_M and !self.world.scenario.mission()) return self.activate(.minimap);
+        if (code == sdl.SDLK_M) return self.activate(.minimap);
         if (!self.world.isReserve()) {
             if (code >= sdl.SDLK_1 and code <= sdl.SDLK_3)
                 return self.key(if (code == sdl.SDLK_3) sdl.SDLK_4 else code);
@@ -1807,12 +1809,15 @@ pub const Scene = struct {
             if (code == sdl.SDLK_ESCAPE) return self.activate(.close);
             // The pack sits beside the world. 0.3.1 still crouched, lay
             // down, ran, jumped, switched the view, hid the interface and
-            // showed the stats or the park view with it open.
-            if (self.ui.panel != .inventory) return true;
-            switch (code) {
-                sdl.SDLK_F1, sdl.SDLK_F3, sdl.SDLK_TAB, sdl.SDLK_V, sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE, sdl.SDLK_LCTRL, sdl.SDLK_RCTRL, sdl.SDLK_CAPSLOCK => {},
-                else => return true,
-            }
+            // showed the stats or the park view with it open. At the office
+            // desk it still hid the interface, showed the stats and switched
+            // the view.
+            const passes: []const u32 = switch (self.ui.panel) {
+                .inventory => &.{ sdl.SDLK_F1, sdl.SDLK_F3, sdl.SDLK_TAB, sdl.SDLK_V, sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE, sdl.SDLK_LCTRL, sdl.SDLK_RCTRL, sdl.SDLK_CAPSLOCK },
+                .office => &.{ sdl.SDLK_F1, sdl.SDLK_F3, sdl.SDLK_V },
+                else => &.{},
+            };
+            if (std.mem.indexOfScalar(u32, passes, code) == null) return true;
         }
         const p = &self.world.owner;
         switch (code) {
@@ -1821,8 +1826,14 @@ pub const Scene = struct {
             sdl.SDLK_F3 => return self.activate(.stats),
             sdl.SDLK_TAB => return self.activate(.walk),
             sdl.SDLK_V => return self.activate(.walk_view),
-            sdl.SDLK_F => _ = self.issueOwner(.use),
-            sdl.SDLK_E => _ = self.issueOwner(.drive),
+            // On a deck 0.3.1 answered F only with a guest in front and
+            // ignored E: he leaves by the stairs.
+            sdl.SDLK_F => if (p.mode != .deck or @import("game/player/interaction.zig").target(self.world) != null) {
+                _ = self.issueOwner(.use);
+            },
+            sdl.SDLK_E => if (p.mode != .deck) {
+                _ = self.issueOwner(.drive);
+            },
             sdl.SDLK_G => if (p.mode == .fly) return self.activate(.{ .story = .gun }),
             sdl.SDLK_H => if (p.mode == .fly) {
                 _ = self.issueOwner(.pilot);
@@ -1832,6 +1843,9 @@ pub const Scene = struct {
             sdl.SDLK_Z => self.walk.press(p, .prone),
             sdl.SDLK_SPACE => self.walk.press(p, .jump),
             sdl.SDLK_1 => try self.world.time.setSpeed(1),
+            // Indoors nothing is in hand, so 0.3.1's 2 and 3 set the speed.
+            sdl.SDLK_2 => if (p.mode == .room) try self.world.time.setSpeed(2),
+            sdl.SDLK_3 => if (p.mode == .room) try self.world.time.setSpeed(4),
             else => {},
         }
         return true;
@@ -2700,6 +2714,8 @@ pub const Scene = struct {
                     return self.activate(.{ .cards = a });
             }
         }
+        // 0.3.1 ignored quick save and quick load behind the Esc menu.
+        if (ui.menu != null and ui.browser.mode == .closed and (code == sdl.SDLK_F5 or code == sdl.SDLK_F9)) return true;
         if ((st.mission() or st.status == .editing) and (code == sdl.SDLK_F5 or code == sdl.SDLK_F9)) {
             ui.message(if (st.status == .editing) "Save the island from Developer tools." else "Mission runs restart from the beginning.");
             return true;
@@ -4678,6 +4694,8 @@ pub const Scene = struct {
         for (steps) |step| {
             if (step.action == .menu) before = try self.world.digest(alloc);
             if (step.action == .quicksave) {
+                // Quick save is ignored behind the Esc menu, as in 0.3.1.
+                self.ui.menu = null;
                 _ = try self.keyboard(sdl.SDLK_F5);
             } else if (step.action == .key and step.action.key == 'g') {
                 _ = try self.keyboard(sdl.SDLK_F8);

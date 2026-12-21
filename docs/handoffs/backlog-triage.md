@@ -15,7 +15,7 @@ Matt (2026-12-21): "Start working on backlog items that are still relevant." Thi
 Still relevant, no decision needed (each a thread of its own):
 
 1. item-151 Dock windows and build tools together as in 0.3.1 (110 `known.tsv` lines, `src/view.zig`). The largest remaining key gap.
-2. item-150 rest: sleep in the open (B: rest view and speed 4, 5 lines), M in missions (7, the mission map ignores the minimap setting), F5 behind the Esc menu (4, the save round-trip test presses F5 there and must change too), speed keys in the cabin (2), desk and deck (5).
+2. item-150 rest: done 2026-12-21 except three "Ask Matt" cabin lines (B, T, X indoors), see [input-diff](input-diff.md).
 3. item-184 Long routes on the Huge island: profile, then the A* follow-ups only if they hitch.
 4. item-197 Stand-in models: batch 5 models still to be seen in game, then batch 6.
 

@@ -271,11 +271,12 @@ test "field parity the deck prompt and greeting follow a named visitor at the ra
     try t.expect(std.mem.indexOf(u8, prompt, target.person.?.first) != null and std.mem.indexOf(u8, prompt, target.person.?.last) != null);
     try s.submit(.{ .owner = .use });
     try t.expect(p.mode == .deck and s.visits.feedback.note(h.index).saw(.met_owner));
+    // Facing away, or with the guest gone, F has nothing on a deck (0.3.1).
     p.yaw += std.math.pi;
-    try t.expectEqual(.back, interaction.target(s).?.kind);
+    try t.expectEqual(null, interaction.target(s));
     k.setF(h.index, g.FLAGS, g.USED | g.HIDDEN | g.DEAD);
     p.yaw -= std.math.pi;
-    try t.expectEqual(.back, interaction.target(s).?.kind);
+    try t.expectEqual(null, interaction.target(s));
 }
 
 fn walkTicks(s: *Sim, yaw: f64, count: u16) !void {
