@@ -40,6 +40,8 @@ Pictures (Godot frontend, llvmpipe, 1280x720, T. rex Ember in the Showcase): `/m
 
 - 2026-12-20 (Matt): a taken animal starts running (`Scene.playAnimal` sets `walk.run = true`), and the first run toggle (Ctrl/Caps Lock) puts it back to walking.
 
+- 2026-12-21, Matt: "Make sure the player's animal can eat eggs if his species can do so." The eat key raids a nest in reach when no carcass is (`animal_control.feed`, one egg per 3 s action). Which species qualify, the reach and what an egg feeds are shared with the AI's raid in `herd.zig` (`eatsEggs`, `nestGap`, `swallowEgg`), so the AI's raids did not change. Choices, not confirmed by Matt: Deinonychus, Quetzalcoatlus and Allosaurus qualify at any age (the AI raids only from half grown, and a full-grown Allosaurus no longer bothers), never its own species' eggs, also in parks where the AI does not raid. Goats, pigs, herbivores and the larger carnivores still cannot. Inspecting such a nest (E) says "Good to eat" (`played_sense.nest`).
+
 ## Left
 
 - The inspector's Play button was not captured in a picture (shot mode takes no clicks).

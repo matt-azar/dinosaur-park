@@ -13,6 +13,8 @@ const an = park.animals;
 const sp = park.spatial;
 const DS = an.DS;
 const Batch = @import("dinos.zig").DinoBatch;
+const Plan = @import("dinos.zig").Plan;
+const Nest = @import("ecology.zig").Nest;
 const state = ai.state;
 const pause = ai.pause;
 
@@ -484,12 +486,75 @@ pub fn leisure(self: *Routine) !bool {
     return companions.choose(self);
 }
 
+/// What one egg feeds, in kilograms.
+const egg_kg = 4;
+/// Seconds to eat one egg.
+pub const egg_time = 3;
+/// A carnivore needing this much food at a meal does not bother with eggs.
+const egg_appetite = 60;
+/// Raiders are at least this grown.
+const raid_growth = 0.5;
+
+fn stomach(p: *const Plan, d: *const an.Dino) f64 {
+    return p.food_kg * (0.25 + 0.75 * d.growth) * d.meal;
+}
+
+/// Whether a species raids nests at any age. The player's animal may eat
+/// eggs whenever its species does, whatever its own age.
+pub fn eatsEggs(b: *const Batch, i: usize) bool {
+    const species = b.plans[i].wild.species;
+    if (!b.kernel.dinoRow(i).has(sp.CARNIVORE) or species >= b.ecology.species.len) return false;
+    const def = &b.ecology.species[species];
+    return def.food * (0.25 + 0.75 * raid_growth) * def.meal < egg_appetite;
+}
+
+/// The distance to a nest it can eat from where it stands, or null.
+fn nestGap(d: *const an.Dino, cell: i64) ?f64 {
+    const g = an.Ground.now();
+    const at = g.m.cellCenter(@rem(cell, g.m.n), @divTrunc(cell, g.m.n));
+    const gap = an.hyp(at.x - d.x, at.z - d.z);
+    return if (gap <= d.head_front + 2 and g.clear(at.x, at.z, d.x, d.z)) gap else null;
+}
+
+/// The nearest nest of another species a played egg eater can reach.
+pub fn eggsInReach(b: *const Batch, i: usize) ?Nest {
+    if (!eatsEggs(b, i)) return null;
+    var best: ?Nest = null;
+    var nearest = std.math.inf(f64);
+    for (b.ecology.nests.items) |n| {
+        if (n.species == b.plans[i].wild.species) continue;
+        const gap = nestGap(b.kernel.dinoRow(i), n.cell) orelse continue;
+        if (gap >= nearest) continue;
+        nearest = gap;
+        best = n;
+    }
+    return best;
+}
+
+/// The nest it is raiding, while the clutch is still there and in reach.
+pub fn raided(b: *const Batch, i: usize) ?usize {
+    const w = &b.plans[i].wild;
+    if (w.food != .eggs) return null;
+    const at = b.ecology.index(w.raid) orelse return null;
+    const cell = b.ecology.nests.items[at].cell;
+    return if (cell == w.food_cell and nestGap(b.kernel.dinoRow(i), cell) != null) at else null;
+}
+
+/// Eats one egg of the nest at `at`. An emptied nest is removed.
+pub fn swallowEgg(b: *Batch, i: usize, at: usize) void {
+    const e = &b.ecology;
+    const d = b.kernel.dinoRow(i);
+    d.hunger = @max(0, d.hunger - egg_kg / stomach(&b.plans[i], d));
+    e.nests.items[at].count -= 1;
+    if (e.nests.items[at].count == 0) _ = e.nests.orderedRemove(at);
+}
+
 pub fn raid(self: *Routine) !bool {
     const b = self.turn.batch;
     const d = self.d;
     const p = self.plan;
-    if (!b.kernel.env.reserve or d.raid_rest > 0 or d.hunger <= 0.25 or d.growth < 0.5 or
-        p.food_kg * (0.25 + 0.75 * d.growth) * d.meal >= 60) return false;
+    if (!b.kernel.env.reserve or d.raid_rest > 0 or d.hunger <= 0.25 or d.growth < raid_growth or
+        stomach(p, d) >= egg_appetite) return false;
     var reach: f64 = if (d.hunger > 0.5) 70 else 30;
     var best: ?usize = null;
     const g = self.g;
@@ -511,29 +576,23 @@ pub fn raid(self: *Routine) !bool {
 pub fn eatEgg(self: *Routine, dt: f64) void {
     const p = self.plan;
     const d = self.d;
-    const e = &self.turn.batch.ecology;
-    const i = e.index(p.wild.raid) orelse return pause(p, d, .idle, 0);
-    const n = &e.nests.items[i];
-    if (n.cell != p.wild.food_cell) return pause(p, d, .idle, 0);
+    const b = self.turn.batch;
+    const n = b.ecology.index(p.wild.raid) orelse return pause(p, d, .idle, 0);
+    if (b.ecology.nests.items[n].cell != p.wild.food_cell) return pause(p, d, .idle, 0);
     if (!p.route.empty()) return;
-    const at = self.center(p.wild.food_cell);
-    if (an.hyp(at.x - d.x, at.z - d.z) > d.head_front + 2 or !self.g.clear(at.x, at.z, d.x, d.z)) return pause(p, d, .idle, 0);
+    const at = raided(b, self.id) orelse return pause(p, d, .idle, 0);
     if (state(d) != .eat) {
         d.state = DS.DS_EAT;
-        p.timer = 3;
+        p.timer = egg_time;
     }
     p.timer = tm.sub(p.timer, dt);
     if (p.timer > 0) return;
-    n.count -= 1;
+    const last = b.ecology.nests.items[at].count == 1;
+    swallowEgg(b, self.id, at);
     self.turn.stats.meals += 1;
     self.turn.stats.meat_meals += 1;
-    d.hunger = @max(0, d.hunger - 4 / (p.food_kg * (0.25 + 0.75 * d.growth) * d.meal));
-    if (n.count == 0) {
-        _ = e.nests.orderedRemove(i);
-        return pause(p, d, .idle, 0);
-    }
-    if (d.hunger <= 0.05) return pause(p, d, .idle, 0);
-    p.timer = 3;
+    if (last or d.hunger <= 0.05) return pause(p, d, .idle, 0);
+    p.timer = egg_time;
 }
 
 /// Animals.gunfire and Dinosaur.heard_shot. Work directly from the

@@ -402,7 +402,10 @@ fn nest(s: *const Simulation, me: Me, n: *const eco.Nest, c: *Card) void {
     const b = me.b;
     const d = b.kernel.dinoRow(me.row);
     const mine = &b.plans[me.row].wild;
-    if (n.species != mine.species) return;
+    if (n.species != mine.species) {
+        if (@import("../dinosaurs/herd.zig").eatsEggs(b, me.row)) c.note("Good to eat");
+        return;
+    }
     c.tone = .kin;
     const own = n.mother == number(d) or n.sire == number(d);
     const herd_nest = if (b.kernel.env.reserve) n.band != 0 and n.band == mine.band else true;

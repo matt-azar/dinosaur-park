@@ -247,3 +247,64 @@ test "played animal: a played dinosaur's run beats its own top speed" {
     try t.expect(fastest > d.run * 1.05);
     try t.expect(fastest <= d.run * park.animals.PLAYED_RUN + 0.01);
 }
+
+test "played animal: a species that raids nests eats eggs one at a time in a park and a reserve, and others cannot" {
+    for ([_]bool{ false, true }) |reserve| {
+        errdefer std.debug.print("reserve {}\n", .{reserve});
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const s = &p.s;
+        const raptor = try p.founder("deinonychus", 60, 60, false);
+        const rex = try p.founder("tyrannosaurus", 61, 61, false);
+        const grazer = try p.founder("edmontosaurus", 90, 90, false);
+        try settle(&p, reserve);
+        const id = blk: {
+            const b = &s.population.?.herd;
+            const id = b.ecology.next_nest;
+            b.ecology.next_nest += 1;
+            const cell: u32 = @intCast(park.world.get().map.index(61, 60));
+            try b.ecology.nests.append(s.allocator, .{ .id = id, .cell = cell, .species = b.plans[raptor.index].wild.species, .count = 3, .days = 1.5, .band = 0, .mother = 0, .sire = 0, .genes = .{ .{}, .{} } });
+            // A big carnivore's species leaves eggs alone.
+            try s.submit(.{ .animal = .{ .take = .{ .dinosaur = rex } } });
+            b.kernel.dinoRow(rex.index).hunger = 0.9;
+            try t.expectError(error.NoFoodOrWater, s.submit(.{ .animal = .feed }));
+            // Fed, so that it does not hunt the raptor once handed back.
+            b.kernel.dinoRow(rex.index).hunger = 0;
+            // No animal eats its own kind's eggs.
+            try s.submit(.{ .animal = .{ .take = .{ .dinosaur = raptor } } });
+            b.kernel.dinoRow(raptor.index).hunger = 0.9;
+            try t.expectError(error.NoFoodOrWater, s.submit(.{ .animal = .feed }));
+            b.ecology.nests.items[0].species = b.plans[grazer.index].wild.species;
+            // Inspecting the nest says so.
+            const card = @import("played_sense.zig").read(s, .{ .egg = id }).?;
+            try t.expectEqualStrings("Good to eat", card.notes()[0]);
+            // Moving off before the egg is eaten leaves it.
+            try s.submit(.{ .animal = .feed });
+            try t.expectEqual(.eggs, b.plans[raptor.index].wild.food);
+            try s.submit(.{ .animal = .{ .input = .{ .side = 1, .ticks = 1 } } });
+            try t.expectEqual(.none, b.plans[raptor.index].wild.food);
+            try t.expectEqual(3, b.ecology.nests.items[0].count);
+            break :blk id;
+        };
+        for (0..15) |_| try s.step();
+        var left: u8 = 3;
+        while (left > 0) {
+            left -= 1;
+            s.population.?.herd.kernel.dinoRow(raptor.index).hunger = 0.9;
+            try s.submit(.{ .animal = .feed });
+            for (0..15) |_| try s.step();
+            // A save made during the meal carries on with it.
+            if (left == 1) try p.reload();
+            for (0..15 * 6) |_| {
+                if (s.population.?.herd.plans[raptor.index].wild.manual.action == .none) break;
+                try s.step();
+            }
+            const b = &s.population.?.herd;
+            try t.expect(b.kernel.dinoRow(raptor.index).hunger < 0.7);
+            const nest = b.ecology.index(id);
+            try t.expectEqual(left, if (nest) |at| b.ecology.nests.items[at].count else 0);
+            try t.expectEqual(left == 0, nest == null);
+        }
+        try t.expectError(error.NoFoodOrWater, s.submit(.{ .animal = .feed }));
+    }
+}

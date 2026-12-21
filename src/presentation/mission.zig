@@ -88,8 +88,9 @@ pub const Controls = struct {
         if (!v.pig) {
             const t = played.target(s) orelse return "Animal unavailable";
             const p = &s.population.?.herd;
-            const meat = p.kernel.dinoRow(t.dinosaur.index).has(park.spatial.CARNIVORE);
-            return if (meat) "Move closer to a carcass" else "Nothing to eat here. Find grass or trees.";
+            const i = t.dinosaur.index;
+            if (@import("../game/dinosaurs/herd.zig").eatsEggs(p, i)) return "Move closer to a carcass or another species' nest";
+            return if (p.kernel.dinoRow(i).has(park.spatial.CARNIVORE)) "Move closer to a carcass" else "Nothing to eat here. Find grass or trees.";
         }
         return if (v.water) "Go ashore to eat" else "Bare ground. Find fresh grass.";
     }

@@ -12,6 +12,7 @@ const behavior = @import("behavior.zig");
 const orient = behavior.orient;
 const hunting = @import("hunting.zig");
 const damage = @import("dino_damage.zig");
+const herd = @import("herd.zig");
 const plants = @import("../wildlife/wild_plants.zig");
 const forage = @import("../wildlife/forage.zig");
 const stock_food = @import("../wildlife/stock_routine.zig");
@@ -312,9 +313,19 @@ pub fn feed(s: *Sim, h: Handle) !bool {
     if (r < 0) return false;
     if (d.has(sp.CARNIVORE)) {
         k.buildIndex();
-        const food = hunting.nearest(b, d, p, r) orelse return false;
-        if (food.mealGap(b, d) == null) return false;
-        food.choose(d, p);
+        const food = hunting.nearest(b, d, p, r);
+        if (food != null and food.?.mealGap(b, d) != null) {
+            food.?.choose(d, p);
+            w.food = .none;
+            w.food_cell = -1;
+        } else {
+            // With no carcass in reach it raids a nest, as its species does.
+            const nest = herd.eggsInReach(b, h.index) orelse return false;
+            hunting.forget(d);
+            w.food = .eggs;
+            w.food_cell = @intCast(nest.cell);
+            w.raid = nest.id;
+        }
     } else {
         const cx = g.cellOf(d.x);
         const cz = g.cellOf(d.z);
@@ -328,8 +339,8 @@ pub fn feed(s: *Sim, h: Handle) !bool {
             w.food_cell = @intCast(g.m.index(cx, cz));
         }
     }
-    w.manual = .{ .action = .eat, .remaining = mouthful };
-    const yaw = actionHeading(b, d, .eat);
+    w.manual = .{ .action = .eat, .remaining = if (w.food == .eggs) herd.egg_time else mouthful };
+    const yaw = actionHeading(b, h.index, .eat);
     d.state = if (yaw == null or behavior.facing(d.heading, yaw.?)) DS.DS_EAT else DS.DS_IDLE;
     return true;
 }
@@ -428,13 +439,20 @@ fn contact(b: *Batch, row: usize, stock: bool, manual: Manual, x: f64, z: f64, h
     try strike_move.played(b, row, stock, manual, x, z, heading);
 }
 
-/// The way a played dinosaur faces to drink or to eat a carcass. Null when
+/// The way a played dinosaur faces to drink or to eat a carcass or eggs. Null when
 /// it has no need to turn.
-fn actionHeading(b: *Batch, d: *const an.Dino, action: @FieldType(Manual, "action")) ?f64 {
+fn actionHeading(b: *Batch, i: usize, action: @FieldType(Manual, "action")) ?f64 {
+    const d = b.kernel.dinoRow(i);
     switch (action) {
         .drink => return forage.waterHeading(d.x, d.z, d.heading),
         .eat => {
             if (!d.has(sp.CARNIVORE)) return null;
+            if (herd.raided(b, i)) |n| {
+                const m = &park.world.get().map;
+                const cell: i64 = b.ecology.nests.items[n].cell;
+                const at = m.cellCenter(@rem(cell, m.n), @divTrunc(cell, m.n));
+                return if (an.hyp(at.x - d.x, at.z - d.z) > 0.1) std.math.atan2(at.x - d.x, at.z - d.z) else null;
+            }
             const meal = hunting.current(b, d, an.Ground.now().regionOf(d.x, d.z)) orelse return null;
             return if (meal.distance(d) > 0.1) std.math.atan2(meal.x - d.x, meal.z - d.z) else null;
         },
@@ -443,11 +461,12 @@ fn actionHeading(b: *Batch, d: *const an.Dino, action: @FieldType(Manual, "actio
 }
 
 const Approach = enum { ready, turning, wait };
-/// It pulls up, turns to its water or carcass at its own pace and only then
+/// It pulls up, turns to its water, carcass or nest at its own pace and only then
 /// lowers its head (Matt, 2026-12-21: the body snapped round to drink).
 /// It eases through the last of the turn with its head already going down.
-fn approach(b: *Batch, d: *an.Dino, action: @FieldType(Manual, "action"), dt: f64) Approach {
-    const yaw = actionHeading(b, d, action) orelse return .ready;
+fn approach(b: *Batch, i: usize, action: @FieldType(Manual, "action"), dt: f64) Approach {
+    const d = b.kernel.dinoRow(i);
+    const yaw = actionHeading(b, i, action) orelse return .ready;
     const faced = behavior.facing(d.heading, yaw);
     if (d.speed > 0.01) return if (faced) .ready else .wait;
     if (@abs(park.map.wrapPi(yaw - d.heading)) < 0.01) return .ready;
@@ -471,7 +490,7 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
         d.lease = 0;
         return;
     }
-    const near = approach(b, d, a.action, dt);
+    const near = approach(b, i, a.action, dt);
     if (a.action == .drink or a.action == .eat) {
         d.state = if (near == .wait) DS.DS_IDLE else if (a.action == .drink) drinking else DS.DS_EAT;
         if (near == .wait) {
@@ -488,7 +507,12 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
             d.thirst = 0;
         },
         .eat => {
-            if (d.has(sp.CARNIVORE)) {
+            if (p.wild.food == .eggs) {
+                // One egg an action, swallowed at its end.
+                if (herd.raided(b, i)) |nest| {
+                    if (a.remaining <= 1e-8) herd.swallowEgg(b, i, nest);
+                } else a.remaining = 0;
+            } else if (d.has(sp.CARNIVORE)) {
                 if (hunting.current(b, d, g.regionOf(d.x, d.z))) |meal| {
                     if (meal.mealGap(b, d) == null or meal.eat(b, d, p, dt)) a.remaining = 0;
                 } else a.remaining = 0;
