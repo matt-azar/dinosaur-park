@@ -196,9 +196,15 @@ fn patchKey(m: *const cells.Map, seed: u64, budget: usize, bx: usize, bz: usize,
         inline for (.{ m.flags, m.tree, m.hole, m.bridge, m.deck }) |field|
             h.update(std.mem.sliceAsBytes(field[a..b]));
     }
-    // The trees that decide how dry its soil is (soil.zig).
-    if (soiled) for ((bz * 8) -| soil.reach..@min(n, bz * 8 + 8 + soil.reach)) |row|
-        h.update(m.tree[row * n + ((bx * 8) -| soil.reach) .. row * n + @min(n, bx * 8 + 8 + soil.reach)]);
+    // The trees and water that decide how dry its soil is (soil.zig).
+    if (soiled) for ((bz * 8) -| soil.reach..@min(n, bz * 8 + 8 + soil.reach)) |row| {
+        const a = row * n + ((bx * 8) -| soil.reach);
+        const b = row * n + @min(n, bx * 8 + 8 + soil.reach);
+        h.update(m.tree[a..b]);
+        var wet: u32 = 0;
+        for (m.flags[a..b]) |flags| wet = wet << 1 | @intFromBool(flags & cells.WATER != 0);
+        h.update(std.mem.asBytes(&wet));
+    };
     return h.final();
 }
 

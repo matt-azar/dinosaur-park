@@ -40,7 +40,7 @@ Built 2026-12-21 in the commits titled "(item-207)" on `dev`. Matt asked for var
 - `src/world/generation/climate.zig`: a dampness survey every 4 cells, made once for a generated island and stored as the optional last section `CLM1`. The driest 30% of samples are savanna and the dampest 45% forest, by rank, so every island gets both.
 - `src/world/generation/forest.zig`: canopy, understory, meadow, savanna and coastal layers propose trees, then the tallest claim room first and crowded ones make way.
 - `src/world/generation/terrain.zig`: beaches up to 7.5 cells wide with shallows. `keepWaterline` keeps every cell as wet or dry as it was.
-- `src/presentation/soil.zig`, `terrain.zig`, `meadow.zig`: ground color, rock, leaf litter and tufts read the live heights and trees. Planting greens a savanna, felling dries it, raising a mountain bares its rock.
+- `src/presentation/soil.zig` (with the shared tree cover in `src/world/land.zig`), `terrain.zig`, `meadow.zig`: ground color, rock, leaf litter and tufts read the live heights and trees. Planting greens a savanna, felling dries it, raising a mountain bares its rock.
 - Imported 0.3 parks, old saves, built-in parks and frozen test islands have no `CLM1` and keep their ground and trees.
 
 ## Measured
@@ -71,5 +71,4 @@ Pictures: project files `agent-shots/2026-12-21-biomes/`.
 
 - Matt's verdict on the look.
 - Frame time on `dellpc` (High) and the standalone SDL viewer's look, which shares the meshes but not the paler savanna shading.
-- Use the shared live tree cover from item-220 (`src/world/land.zig`) in `soil.zig` once it is on `dev`.
 - Reserve balance with fewer trees. Prey now hide from hunters behind trees (item-216).
