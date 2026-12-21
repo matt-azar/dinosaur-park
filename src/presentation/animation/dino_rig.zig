@@ -28,6 +28,9 @@ const Profile = struct {
     gait: Vec,
     hunt: [4]f32 = @splat(0),
     grip: f64 = 0,
+    /// How far the mesh's own mouth stands open, in radians. The jaw rests
+    /// closed by turning up this much, and every gape counts from there.
+    ajar: f64 = 0,
     aquatic: bool = false,
     feet: enum { standard, broad, rear_toes, splayed_toes } = .standard,
 };
@@ -36,17 +39,17 @@ const models = @import("content").model_index;
 const rig_index = models.order(profiles, "name", &.{});
 const profiles = [_]Profile{
     .{ .name = "hadrosaur", .feet = .broad, .graze = 0.6, .gait = .{ 0.88, 0.012, 0.014 } },
-    .{ .name = "raptor", .feet = .splayed_toes, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ Bite.raptor, 0.15, 0.18, 0.22 } },
+    .{ .name = "raptor", .feet = .splayed_toes, .graze = 0.75, .gait = .{ 1.01, 0, 0.012 }, .hunt = .{ Bite.raptor, 0.55, 0.18, 0.22 }, .grip = 0.10, .ajar = 0.38 },
     .{ .name = "thescelosaur", .graze = 0.65, .gait = .{ 0.98, 0.005, 0.016 } },
-    .{ .name = "crocodilian", .aquatic = true, .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ Bite.crocodilian, 0.12, 0.28, 0.035 } },
+    .{ .name = "crocodilian", .aquatic = true, .graze = 0.12, .gait = .{ 0.84, 0.025, 0.025 }, .hunt = .{ Bite.crocodilian, 0.45, 0.28, 0.035 } },
     .{ .name = "stegosaur", .graze = 0.25, .gait = .{ 0.78, 0.018, 0.016 } },
-    .{ .name = "theropod", .graze = 0.75, .gait = .{ 0.99, 0.010, 0.018 }, .hunt = .{ Bite.theropod, 0.16, 0.15, 0.19 } },
+    .{ .name = "theropod", .graze = 0.75, .gait = .{ 0.99, 0.010, 0.018 }, .hunt = .{ Bite.theropod, 0.60, 0.15, 0.19 }, .grip = 0.10, .ajar = 0.50 },
     .{ .name = "ankylosaur", .graze = 0.2, .gait = .{ 0.86, 0.022, 0.018 } },
     .{ .name = "ceratopsian", .graze = 0.3, .gait = .{ 0.90, 0.016, 0.013 } },
-    .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ Bite.pterosaur, 0.09, 0.07, 0.26 } },
-    .{ .name = "sauropod", .graze = 0.25, .gait = .{ 0.87, 0.014, 0.012 } },
-    .{ .name = "spinosaur", .aquatic = true, .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.31, 0.15, 0.14 }, .grip = -0.18 },
-    .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ Bite.tyrannosaur, 0.44, 0.12, 0.17 }, .grip = -0.18 },
+    .{ .name = "pterosaur", .feet = .rear_toes, .graze = 0.7, .gait = .{ 0.92, 0.008, 0.014 }, .hunt = .{ Bite.pterosaur, 0.24, 0.07, 0.26 } },
+    .{ .name = "sauropod", .graze = 0.25, .gait = .{ 0.87, 0.014, 0.012 }, .ajar = 0.36 },
+    .{ .name = "spinosaur", .aquatic = true, .graze = 0.6, .gait = .{ 0.98, 0.012, 0.021 }, .hunt = .{ Bite.spinosaur, 0.50, 0.15, 0.14 }, .grip = 0.06, .ajar = 0.20 },
+    .{ .name = "tyrannosaur", .graze = 0.7, .gait = .{ 1, 0.015, 0.023 }, .hunt = .{ Bite.tyrannosaur, 0.62, 0.12, 0.17 }, .grip = 0.10, .ajar = 0.36 },
 };
 
 pub fn sizeOf(d: *const Dino, growth: @import("../../game/dinosaurs/dinos.zig").Growth) f64 {
@@ -815,6 +818,7 @@ pub const Rig = struct {
             p.neck2[0] += 0.13 * rest;
             p.head[0] -= 0.95 * rest;
         }
+        p.jaw_open -= self.profile.ajar;
         const reach = self.strikePose(state, in, action, &p, dt);
         bend(state, in, &p, dt + settle);
 

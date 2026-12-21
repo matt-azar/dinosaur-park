@@ -29,6 +29,10 @@ SPECS = {
     "thescelosaurus": ("Thescelosaurus", 4.0, "-x"),   # came out facing -X
     # 2026-12-20: the one model that walks and flies, wings spread, 10 m span.
     "quetzalcoatlus": ("Quetzalcoatlus", 7.12),
+    # 2026-12-21 (item-218): hunters whose first models had no mouth or a neck bent aside.
+    # Fitted like the models they replace: the raptor before rig.py scales it up.
+    "deinonychus": ("Deinonychus", 3.69),
+    "allosaurus": ("Allosaurus", 10.26),
 }
 TRIANGLES = 40000
 

@@ -294,6 +294,11 @@ def building_rows(catalog, manifest, files=None):
         yield row
 
 
+# Gone from the catalog, still standing in older parks. Their saves check
+# each building against its roof.
+RETIRED = ("billboard",)
+
+
 def roof_table():
     """The same local heights for scenery when the simulation has no art pack."""
     manifest = json.loads(source(ART / "models.json"))
@@ -302,6 +307,8 @@ def roof_table():
     for row in building_rows(catalog, manifest):
         group = row.get("theme", "juniper")
         heights.setdefault(group, []).append((row["id"], row["height"]))
+    for name in RETIRED:
+        heights["juniper"].append((name, roof(source(ART / "buildings" / f"{name}.glb"))))
     lines = [
         "//! Generated from the building meshes by python3 data/models.py rebuild.",
         'const Heights = @import("std").StaticStringMap(f32);',

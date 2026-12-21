@@ -7,8 +7,11 @@ import os
 import numpy as np
 
 
-def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None, rig=None, prune_small=False, skin=None, reached=None):
-    """`reached`, a list, receives the error the simplifier reached."""
+def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, max_error=None, rig=None, prune_small=False, skin=None, reached=None, uv_weight=0.12, keep_seams=False):
+    """`reached`, a list, receives the error the simplifier reached. With
+    `skin`, `keep_seams` never merges vertices across a border between UV
+    islands, whose triangles would stretch over unrelated texture, and
+    `uv_weight` is what such a merge costs where seams may give way."""
     lib = ct.CDLL(
         os.environ.get("MESHOPT_LIBRARY")
         or ctypes.util.find_library("meshoptimizer")
@@ -49,7 +52,14 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, m
         if rig is not None or skin.shape[1] + 5 > 32 or max_error is None:
             raise ValueError("Expected at most 27 skin joints and an error budget")
         attributes = np.ascontiguousarray(np.column_stack((attributes, skin)), dtype=np.float32)
-        weights = np.array([0.025] * 3 + [0.12] * (2 + skin.shape[1]), np.float32)
+        weights = np.array([0.025] * 3 + [uv_weight] * 2 + [0.12] * skin.shape[1], np.float32)
+    locks = None
+    if keep_seams:
+        # meshopt_SimplifyVertex_Protect on every position with several UVs.
+        _, place = np.unique(pos, axis=0, return_inverse=True)
+        place = place.ravel()
+        corners = np.unique(np.column_stack((place, uv)), axis=0)[:, 0].astype(int)
+        locks = np.where(np.bincount(corners)[place] > 1, 1 << 1, 0).astype(np.uint8)
     out = np.empty_like(indices)
     error = ct.c_float(0)
     # meshopt_SimplifyErrorAbsolute, Prune and Permissive respectively.
@@ -72,7 +82,7 @@ def simplify(positions, normals, uv, indices, target, preserve_parts=False, *, m
         attributes.strides[0],
         weights.ctypes.data,
         len(weights),
-        None,
+        None if locks is None else locks.ctypes.data,
         min(3 * target, len(indices)),
         1 if max_error is None else max_error,
         options,

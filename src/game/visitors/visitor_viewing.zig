@@ -103,11 +103,11 @@ const heads = std.StaticStringMap(f64).initComptime(.{
     .{ "crocodilian", 1.5707508 },
     .{ "hadrosaur", 2.7215036 },
     .{ "pterosaur", 4.4419405 },
-    .{ "raptor", 2.7399199 },
+    .{ "raptor", 3.1793426 },
     .{ "sauropod", 9.5153465 },
     .{ "spinosaur", 3.5548766 },
     .{ "stegosaur", 1.8966897 },
-    .{ "theropod", 2.5439743 },
+    .{ "theropod", 3.5245377 },
     .{ "thescelosaur", 1.8566835 },
     .{ "tyrannosaur", 4.315084 },
 });

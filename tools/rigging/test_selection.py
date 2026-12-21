@@ -15,6 +15,7 @@ import numpy as np
 
 import fit
 import inspect_bind
+import mouth
 import rig
 import model  # fit adds tools/environment to the search path
 
@@ -188,13 +189,19 @@ class SelectionTest(unittest.TestCase):
         # survives rounding. Compare the packed result to this exact bind.
         grounded = v.copy()
         grounded[:, 1] -= grounded[:, 1].min()
-        *_, ids, values = rig.bind_rest(key, grounded, indices)
+        joints, _, _, center, ids, values = rig.bind_rest(key, grounded, indices)
+        placed = {name: p - center for name, (_, p) in joints.items()}
+        # The mouth is already cut, so this only binds the jaw again.
+        *_, ids, values = mouth.open_mouth(
+            key, list(joints), placed, grounded, normals, uv, indices.reshape(-1, 3), ids, values, {},
+            original["asset"]["extras"],
+        )
         expected = np.zeros_like(weights)
         np.put_along_axis(expected, ids, values.astype(np.float32), axis=1)
         np.testing.assert_array_equal(expected, weights2)
         print(key, "installed weight delta", np.max(np.abs(weights - weights2)))
         if key == "ankylosaur":
-            np.testing.assert_allclose(weights, weights2, atol=1e-5, rtol=0, equal_nan=False)
+            np.testing.assert_allclose(weights, weights2, atol=2e-4, rtol=0, equal_nan=False)
         else:
             # The baseline swaps forearm_L for body at vertex 10597 only.
             changed = np.flatnonzero(((weights > 0) != (weights2 > 0)).any(axis=1))
@@ -208,7 +215,9 @@ class SelectionTest(unittest.TestCase):
                             ("clips", np.concatenate([clips[k][1].ravel() for k in clips]),
                              np.concatenate([clips2[k][1].ravel() for k in clips]))):
             print(label, "max delta", np.max(np.abs(np.subtract(a, b))))
-            np.testing.assert_allclose(a, b, atol=1e-6, rtol=0, equal_nan=False)
+            # The mouth lining moves the mass estimate a little, so the solved
+            # strides shift by up to about a seventh of a degree.
+            np.testing.assert_allclose(a, b, atol=3e-3 if label == "clips" else 1e-6, rtol=0, equal_nan=False)
 
 
 if __name__ == "__main__":

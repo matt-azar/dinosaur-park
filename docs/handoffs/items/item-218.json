@@ -11,7 +11,10 @@
   "paths": [
     "tools/rigging/",
     "assets/models/",
-    "data/scenery.dpz"
+    "data/scenery.dpz",
+    "tools/environment/simplify.py",
+    "tools/standalone/art/scenery_lods.py",
+    "data/models.py"
   ],
   "risk": "graphics"
 }

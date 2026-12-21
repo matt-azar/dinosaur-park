@@ -14,6 +14,8 @@ literal dictionaries so the wrapper can read them without NumPy installed.
 | ankylosaurus | Ankylosaurus.glb | ankylosaur |
 | thescelosaurus | Thescelosaurus.glb | thescelosaur |
 | quetzalcoatlus | Quetzalcoatlus.glb | pterosaur |
+| deinonychus | Deinonychus.glb | raptor |
+| allosaurus | Allosaurus.glb | theropod |
 
 From the project root with meshoptimizer configured and a dense
 `ankylosaurus.glb` in the stage, run the first command. Check the landmarks
@@ -34,6 +36,16 @@ Ankylosaurus and Thescelosaurus. The comparison covers every walk and run
 keyframe and every vertex weight by joint. See the review for
 [Ankylosaurus tolerances](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/tooling-review.md#2-make-a-single-dinosaur-fit-lead-to-a-single-usable-rig)
 and the [biped comparison](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/tooling-review.md#3-show-what-moves-on-the-skin-during-a-pose).
+
+## Mouths
+
+[`mouth.py`](../tools/rigging/mouth.py) gives every model a real jaw (item-218). `rig.py` calls it, so a bind or rerig already includes it. Distance-based weights blend the jaw bone into the snout and throat, so a roar used to bend the whole head. The step makes the skull and lower jaw rigid, puts the jaw joint at the hinge and lets only the mouth corner and throat stretch. A mesh with closed lips is cut along its lip line once and lined with a palate and floor (`asset.extras.mouth` marks it). `MOUTHS` holds each model's hinge and lip line in GLB meters.
+
+```sh
+uv run --with numpy --with scipy --with pillow python tools/rigging/mouth.py assets/models [names...]
+```
+
+To change a lip line or the lining's colors, first restore the uncut GLB and maps from Git. A mesh sculpted with its mouth open sets `ajar` in its `dino_rig.zig` profile, the angle that closes it at rest. Rebuild the pack, `data/models.py rebuild`, `data/export.py` and the detail levels afterward.
 
 ## Reviewing the rest binding
 
@@ -122,7 +134,7 @@ python3 -B tools/standalone/art/scenery_lods.py
 python3 -B tools/standalone/art/scenery_lods.py --check
 ```
 
-The intermediate target is 8,000 triangles. Distant targets range from 3,600 to 6,500 based on animated outline checks. The simplifier compares influence per bone, UVs and normals and limits absolute error to 0.13% and 0.25% of the longest rest dimension. Both lists reuse the full vertex stream, hide materials, pose palette and skinned shader. The model pack must match both SHA-256 digests. A changed or missing pair uses the existing runtime clustering path, including packs built with a different source triangle order.
+The intermediate target is 8,000 triangles. Distant targets range from 3,600 to 6,500 based on animated outline checks. The simplifier compares influence per bone, UVs and normals and limits absolute error to 0.13% and 0.25% of the longest rest dimension. These two levels never merge vertices across a UV seam (item-218), since a triangle that spans two texture islands shows as a pale torn patch. The Ankylosaurus, Deinosuchus, Quetzalcoatlus, Deinonychus and Tyrannosaurus keep up to half again as many triangles as their targets for it. The two distance levels below them are too coarse for that and use a UV weight instead. Both lists reuse the full vertex stream, hide materials, pose palette and skinned shader. The model pack must match both SHA-256 digests. A changed or missing pair uses the existing runtime clustering path, including packs built with a different source triangle order.
 
 In the SDL viewer and the browser build, [projected diameter](../src/presentation/rendering/bounds.zig) selects intermediate detail below 18% of screen height (16% on Ultra), with 8% relative hysteresis on approach. The existing distant threshold still follows quality and herd size. A close animal keeps the original surface. Each shadow uses the same level as its color pass. Keep the distant skin on the normal material pipeline even on Low.
 

@@ -55,9 +55,9 @@ pub const juniper = Heights.initComptime([_]struct { []const u8, f32 }{
     .{ "ruin_shed", 2.559770107269287 },
     .{ "ruin_garage", 4.095016956329346 },
     .{ "camp_tower", 12.5 },
-    .{ "billboard", 3.674504041671753 },
     .{ "staff_lodge", 9.845317840576172 },
     .{ "park_hq", 6.75 },
+    .{ "billboard", 3.674504041671753 },
 });
 
 pub const tidewater = Heights.initComptime([_]struct { []const u8, f32 }{

@@ -10,7 +10,7 @@ Matt chose [Living Paleoart](../art-direction.md) on December 14, 2026. The styl
 
 ### fal spend
 
-Matt added $50 for the art identity on December 14. **Estimated total through item-178 is $25.65 of $50.** Log each new charge here. The agent recording the charge tells Matt when the running total passes $25. The per-item limit is $25 and the project limit is $50 without further approval. Mesh estimates use $0.375 each because the estimator gave no quote for this endpoint.
+Matt added $50 for the art identity on December 14. **Estimated total through item-218 is $26.56 of $50.** Matt added another $50 on December 21. Log each new charge here. The agent recording the charge tells Matt when the running total passes $25. The per-item limit is $25 and the project limit is $50 without further approval. Mesh estimates use $0.375 each because the estimator gave no quote for this endpoint.
 
 | Local date in 2026 | Work | Charge | Running estimate |
 |---|---|---:|---:|
@@ -20,6 +20,7 @@ Matt added $50 for the art identity on December 14. **Estimated total through it
 | Dec 15 | codex-26 cypress and willow, three references and up to four meshes including an interrupted request | ≈$1.74 | $24.69 |
 | Dec 15 | item-35 [boot painting](https://github.com/matt-azar/dinosaur-park/blob/93ae749e1835c9d57ad621c0739e02d06dc22a46/docs/main-menu.md#boot-screen) | ≈$0.05 | $24.74 |
 | Dec 20 | item-178 dinosaur nest and egg, two references and two meshes | ≈$0.91 | $25.65 |
+| Dec 21 | item-218 Deinonychus and Allosaurus, two references and two meshes | ≈$0.91 | $26.56 |
 
 The room work and items 13, 16, 17, 19, 42 and 51 used existing assets. Matt confirmed key setup on dellpc on December 14 at 20:11 UTC. If the key does not reach a run, check the exported `FAL_KEY` in `~/.config/dinopark/agents.env` (mode 600). Each run loads the file.
 

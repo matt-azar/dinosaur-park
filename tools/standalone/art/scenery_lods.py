@@ -102,14 +102,15 @@ def shaft(positions, order, tolerance):
     return tri[keep].ravel(), reached
 
 
-def bake(blob, error_m, *, person=False, far=False, panel=False, post=False, skin_target=None, measured=False, target=None):
+def bake(blob, error_m, *, person=False, far=False, panel=False, post=False, skin_target=None, measured=False, target=None, uv_weight=None):
     """With `measured`, the payload records twice the error the simplifier
     reached instead of the `error_m` budget it was given. The near and far
     dinosaur budgets sit about twice above what they reach, so every level
     switches in with the same margin. `panel` with `measured` bakes a panel's
     `sheet`, and `post` a post's `shaft`, recording the depth they flattened
     or the parts they dropped. `target` sets the triangle count of each
-    simplified surface."""
+    simplified surface. A dinosaur keeps its texture seams whole unless
+    `uv_weight` says what crossing one costs."""
     budget = error_m
     meta, binary = models.glb(blob)
     reached = []
@@ -148,7 +149,8 @@ def bake(blob, error_m, *, person=False, far=False, panel=False, post=False, ski
             skin = np.zeros((len(positions), len(meta["skins"][0]["joints"])), dtype=np.float32)
             np.add.at(skin, (np.arange(len(positions))[:, None], joints), weights)
             active = np.any(skin[order.ravel()] > 0, axis=0)
-            order = simplify(positions, normals, uv, order, skin_target, max_error=error_m, skin=skin, reached=reached)
+            order = simplify(positions, normals, uv, order, skin_target, max_error=error_m, skin=skin, reached=reached,
+                             keep_seams=uv_weight is None, uv_weight=uv_weight or 0.12)
             if not np.array_equal(active, np.any(skin[order.ravel()] > 0, axis=0)):
                 raise ValueError("Missing bone influence in reduced dinosaur")
         elif post and len(order) >= 36 and material.get("alphaMode", "OPAQUE") == "OPAQUE":
@@ -257,10 +259,13 @@ def build(park, check):
             # meshes kept halving. The Godot host picks the coarsest level
             # whose projected error stays under the preset's pixel limit.
             # Their targets bind first, so they record the error reached.
-            levels = (("", 8000, 0.0013, False), ("far", far_target, 0.0025, False),
-                      ("far2", far_target // 3, 0.05, True), ("far3", far_target // 8, 0.05, True))
-            for prefix, target, fraction, measured in levels:
-                payload, full, reduced = bake(blob, span * fraction, skin_target=target, measured=measured)
+            # They are too coarse to keep every texture seam. The weights
+            # hold most of them, at little cost to the outline.
+            levels = (("", 8000, 0.0013, None), ("far", far_target, 0.0025, None),
+                      ("far2", far_target // 3, 0.05, 2), ("far3", far_target // 8, 0.05, 0.5))
+            for prefix, target, fraction, uv_weight in levels:
+                payload, full, reduced = bake(blob, span * fraction, skin_target=target,
+                                              measured=uv_weight is not None, uv_weight=uv_weight)
                 if reduced >= full:
                     raise ValueError(f"No reduction for {path.name}")
                 dest = stage / prefix / "assets/models" / path.stem

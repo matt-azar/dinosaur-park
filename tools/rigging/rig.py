@@ -25,6 +25,8 @@ import numpy as np
 from PIL import Image
 from scipy.spatial.transform import Rotation
 
+import mouth
+
 FILES = {
     "hadrosaur": "Edmontosaurus",
     "tyrannosaur": "T-rex",
@@ -135,13 +137,13 @@ SPINES = {
         (1, 0.46),
     ],
     "raptor": [
-        (0.55, 0.72),
-        (0.71, 0.67),
-        (0.84, 0.64),
-        (0.90, 0.71),
-        (0.95, 0.83),
-        (0.965, 0.81),
-        (0.98, 0.88),
+        (0.56, 0.62),
+        (0.66, 0.64),
+        (0.81, 0.67),
+        (0.855, 0.80),
+        (0.885, 0.92),
+        (0.895, 0.89),
+        (1, 0.91),
     ],
     "sauropod": [
         (0.32, 0.25),
@@ -153,13 +155,13 @@ SPINES = {
         (1, 0.94),
     ],
     "theropod": [
-        (0.41, 0.74),
-        (0.60, 0.69),
-        (0.73, 0.68),
-        (0.78, 0.75),
-        (0.83, 0.84),
-        (0.86, 0.76),
-        (1, 0.77),
+        (0.50, 0.68),
+        (0.595, 0.68),
+        (0.76, 0.70),
+        (0.82, 0.79),
+        (0.875, 0.90),
+        (0.885, 0.87),
+        (1, 0.87),
     ],
     "spinosaur": [
         (0.43, 0.41),
@@ -215,9 +217,9 @@ FEET = {
     "tyrannosaur": [(0.21, 0.50), (0.80, 0.36)],
     "ceratopsian": [(0.18, 0.39), (0.81, 0.38), (0.20, 0.62), (0.81, 0.61)],
     "stegosaur": [(0.18, 0.55), (0.86, 0.54), (0.26, 0.77), (0.79, 0.69)],
-    "raptor": [(0.13, 0.76), (0.34, 0.77)],
+    "raptor": [(0.19, 0.66), (0.81, 0.66)],
     "sauropod": [(0.22, 0.36), (0.76, 0.45), (0.34, 0.59), (0.71, 0.68)],
-    "theropod": [(0.26, 0.66), (0.73, 0.50)],
+    "theropod": [(0.18, 0.59), (0.82, 0.59)],
     "spinosaur": [(0.27, 0.51), (0.73, 0.58)],
     "crocodilian": [(0.14, 0.565), (0.86, 0.565), (0.14, 0.775), (0.86, 0.775)],
     "ankylosaur": [(0.22, 0.515), (0.78, 0.515), (0.23, 0.775), (0.77, 0.775)],
@@ -238,7 +240,6 @@ def skeleton(model, v):
     segments = []
 
     def point(z, y, x=None):
-        # The feathered raptor turns its head and tail out of the sagittal plane.
         if x is None:
             near = (abs(unit[:, 2] - z) < 0.035) & (abs(unit[:, 1] - y) < 0.13)
             x = np.median(unit[near, 0]) if near.any() else 0.5
@@ -258,11 +259,7 @@ def skeleton(model, v):
         joints[name] = (parent, start)
         segments.append((start, end))
 
-    # The raptor's neck and head are turned aside: follow the mesh there.
-    straight = 3 if model == "raptor" else 7
-    root, hip, chest, neck, skull, hinge, nose = [
-        (spine if i < straight else point)(*p) for i, p in enumerate(SPINES[model])
-    ]
+    root, hip, chest, neck, skull, hinge, nose = [spine(*p) for p in SPINES[model]]
     bone("body", None, hip, chest)
     tail = [root]
     for f in [0.68, 0.41, 0.19, 0.014]:
@@ -613,6 +610,16 @@ def write_model(model, path, output, rigged=False):
         v -= center
     else:
         joints, segments, legs, center, ids, weights = bind_rest(model, v, indices)
+    if model in mouth.MOUTHS:
+        # Joints are in source coordinates here, the mesh is centered.
+        placed = {name: p - center for name, (_, p) in joints.items()}
+        v, normals, uv, faces, ids, weights = mouth.open_mouth(
+            model, list(joints), placed, v, normals, uv, indices.reshape(-1, 3), ids, weights, textures, marks
+        )
+        indices = faces.reshape(-1, 1)
+        joints["jaw"] = ("head", placed["jaw"] + center)
+        for suffix, img in textures.items():
+            img.save(output / f"{model}_{suffix}.png")
     names = list(joints)
     binary = bytearray()
     views, accessors = [], []

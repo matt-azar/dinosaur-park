@@ -2,7 +2,7 @@
 
 Uses Godot Engine for rendering, (c) Godot Engine contributors, MIT license (godotengine.org/license). Includes Zig/musl (MIT) and Ogg Vorbis (BSD).
 
-Dinosaur models adapted from illustrations by Connor Ashbridge, Fred Wierum, Levi bernardo and Paleo lazo yt (CC BY / CC BY-SA, Wikimedia Commons).
+Dinosaur models adapted from illustrations by Connor Ashbridge, Fred Wierum and Levi bernardo (CC BY / CC BY-SA, Wikimedia Commons).
 
 Crowd motion: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu).
 

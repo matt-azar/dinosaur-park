@@ -235,14 +235,18 @@ pub fn head(s: *Simulation, i: usize) ![3]f64 {
 
 pub fn placeForShot(s: *Simulation, i: usize) !void {
     const d = s.population.?.herd.kernel.dinoRow(i);
-    const point = try head(s, i);
     const p = &s.owner;
-    p.x = point[0] + @cos(d.heading) * 3;
-    p.z = point[2] - @sin(d.heading) * 3;
     const m = &park.world.get().map;
-    p.y = @max(m.groundY(p.x, p.z), d.y, m.water_level);
-    p.yaw = std.math.atan2(point[0] - p.x, point[2] - p.z);
-    p.pitch = std.math.atan2(point[1] - p.y - p.eye(), 3.0);
+    // The animal turns its head to a person this close. Step up to it
+    // first, then aim at the head where it is now.
+    for (0..2) |_| {
+        const point = try head(s, i);
+        p.x = point[0] + @cos(d.heading) * 3;
+        p.z = point[2] - @sin(d.heading) * 3;
+        p.y = @max(m.groundY(p.x, p.z), d.y, m.water_level);
+        p.yaw = std.math.atan2(point[0] - p.x, point[2] - p.z);
+        p.pitch = std.math.atan2(point[1] - p.y - p.eye(), 3.0);
+    }
 }
 
 test "scenario collar rescue lasts six seconds to settle and two minutes with the rangers" {

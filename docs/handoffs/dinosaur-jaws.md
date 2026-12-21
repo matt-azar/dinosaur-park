@@ -1,0 +1,40 @@
+# Dinosaur jaws, two new models and torn skin patches (item-218)
+
+Status: open
+
+Matt (2026-12-21): "some carnivores jaws get very distorted when they roar", and "look for any necessary model improvements" around the new animal behaviors. Animations for those behaviors belong to their own threads.
+
+Overlap: item-142 claims `src/presentation/` and `src/game/`. This item edits `dino_rig.zig`, the heads table in `visitor_viewing.zig` and one test helper there under rule 13 (Matt's direct ask).
+
+## Done
+
+- **Cause of the jaws.** `rig.py` weights vertices by distance to the bones, which blended jaw and head over the whole head on all twelve models. `tools/rigging/mouth.py` now makes both rigid and moves the joint to the hinge. Nine closed mouths are cut along the lip line and lined.
+- **`ajar`** in `dino_rig.zig`: meshes sculpted with an open mouth rest closed. Bite gapes were raised to match a jaw that opens for real.
+- **New Allosaurus and Deinonychus** (Matt picked "Replace both" on the card). `SPINES` and `FEET` in `rig.py` follow the new meshes. Hip heights in `data/rules.zig` and head heights in `visitor_viewing.zig` too.
+- **Pale torn skin patches** (reported by the animal inspection thread on Triceratops and Edmontosaurus): the detail-level bake merged vertices across texture seams, on every setting. `simplify.py` has `keep_seams` and `uv_weight`, `scenery_lods.py` uses them.
+- `data/models.py` keeps the roof height of retired buildings (`RETIRED`). A plain rebuild dropped the billboard's after item-211, and then every save with a billboard failed to load.
+- `scenario_test.placeForShot` steps up to the animal before it aims. An animal bends its head toward a person that close, so the dart only hit by luck.
+
+## Measured
+
+- Triangles that cross a texture seam, by area, near / far level: Triceratops 2.8% / 6.7% before, 0 after. Edmontosaurus 1.9% / 5.8% before, 0 after. Deinonychus 8.1% / 18.6% before, 0 after. Third level 25.2%, 18.6%, 43.5% before, about 1.9%, 2.3%, 15.2% after. Counts at the near level are unchanged except the Quetzalcoatlus (10,674 against 8,000).
+- All twelve models in eleven poses (idle, roar, stalk, rush, bite, feed, drink, eat, sleep, swim, dead): no other mesh breakage.
+- fal: about $0.91.
+
+## Choices made (not confirmed by Matt)
+
+- Gapes in `dino_rig.zig`: Tyrannosaurus 0.62, Allosaurus 0.60, Deinonychus 0.55, Spinosaurus 0.50, Deinosuchus 0.45, Quetzalcoatlus 0.24 radians.
+- Mouth colors (`THROAT`, `GUM`, `TOOTH` in `mouth.py`). Only the Deinosuchus gets added teeth.
+
+## Tests
+
+- `python tools/rigging/test_selection.py` with the uv packages of `docs/models.md`
+- `tools/models.sh --check`, `tools/standalone/art/scenery_lods.py --check`, `python3 -B data/models.py rebuild --check`
+- `tests/run_all.sh -q`
+
+## Left
+
+- The simulation body of the Deinonychus still allows for the old sideways neck (`head_half` 3.85 in `data/source.json`, capped at 0.75 m in the world, about 0.3 m would fit). `hatch.modelOf` finds a saved animal's species by those exact numbers, so changing them needs a step for older saves.
+- When they drink, the big animals' heads stop well above the water. That is animation, for the behavior threads.
+- Building, vehicle and people levels still use the permissive simplifier. No tearing was seen on them.
+- Not seen on real graphics hardware, only in software rendering at Low and High.
