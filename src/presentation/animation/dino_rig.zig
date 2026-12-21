@@ -118,6 +118,21 @@ pub const Input = struct {
         };
     }
 
+    /// A species built to stalk goes right down. The others only duck.
+    /// Two animals sizing each other up share the stalk's head but not
+    /// its low body.
+    fn creep(self: Input) f64 {
+        const d = self.dino orelse return 1;
+        if (!d.has(park.spatial.STALKING)) return 0;
+        const plan = self.plan orelse return 1;
+        return if (plan.wild.kind.profile().stalks) 1 else 0.35;
+    }
+
+    fn wary(self: Input) f64 {
+        const d = self.dino orelse return 1;
+        return if (d.has(park.spatial.CARNIVORE)) 0 else 1;
+    }
+
     fn travel(self: Input) f64 {
         const d = self.dino orelse return self.speed;
         // Dinosaur._pose_speed distinguishes backing up from sidestepping,
@@ -751,6 +766,8 @@ pub const Rig = struct {
             .lie_pitch = if (self.lie == null) 0.8 * self.profile.graze else 0,
             // The pterosaur's wrists stay where they are.
             .kneel = if (self.lie == null) 0 else if (self.legs.len == 2) 0.09 else 0.17,
+            .creep = if (action == .stalk) in.creep() else 0,
+            .wary = if (action == .watch) in.wary() else 0,
         });
         var swim: motion.Swim = .{};
         if (action == .swim) {
@@ -842,6 +859,8 @@ pub const Rig = struct {
         for (self.legs, 0..) |leg, k| {
             goals[k] = joints[leg.foot].position;
             goals[k][1] += (leg.sole - goals[k][1]) * tuck;
+            // Creeping lowers the body onto bent legs, not the feet.
+            goals[k][1] += @floatCast(pose.creep_drop * self.hip * state.clock.creep);
         }
 
         // Fade through the near-range boundary, retaining the terrain

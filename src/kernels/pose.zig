@@ -30,6 +30,8 @@ pub const State = extern struct {
     tail_lag_x: f64 = 0,
     tail_lag_y: f64 = 0,
     lie: f64 = 0, // how far through lying down it is, 0 standing
+    creep: f64 = 0,
+    wary: f64 = 0,
 };
 
 /// Seconds an animal this tall at the hip takes to lie down, or to stand.
@@ -74,7 +76,15 @@ pub const Input = extern struct {
     drop: f64, // how far the body sinks to lie down, as `hip`
     lie_pitch: f64, // the sleeping head's pitch
     kneel: f64, // how far the chest dips on the way down and up, radians
+    /// 0 to 1: how low this hunter carries itself on a stalk.
+    creep: f64 = 0,
+    /// Prey with its head up, sure that something is out there.
+    wary: f64 = 0,
 };
+
+/// How far a full creep lowers the body, in hip heights. The feet stay on
+/// the ground (`dino_rig` puts them back), so the legs fold instead.
+pub const creep_drop = 0.17;
 
 pub const Pose = struct {
     cycle: f64,
@@ -268,6 +278,12 @@ pub fn animate(s: *State, i: Input) Pose {
     s.crouch = smoothstep(if (biped) 0 else 0.12, 1, s.lie);
     const kneel = smoothstep(0, 0.42, s.lie) * (1 - smoothstep(0.42, 1, s.lie));
     const awake = 1 - s.crouch;
+    // Down onto bent legs over about a second, and up again much faster
+    // when the rush starts.
+    s.creep = lerp(s.creep, i.creep, @min(1, dt * @as(f64, if (i.creep > s.creep) 2.2 else 6)));
+    s.wary = lerp(s.wary, i.wary, @min(1, dt * 5));
+    // A creeping hunter and a wary animal both hold themselves still.
+    const still = 1 - @max(0.92 * s.creep, 0.75 * s.wary);
     const lean: f64 = if (biped) 0.07 else 0.03;
     // Settle onto the haunches and carry more weight over the supporting
     // leg. Ease through direction changes without resetting a planted step.
@@ -290,9 +306,9 @@ pub fn animate(s: *State, i: Input) Pose {
     const pace = clamp(speed, 0, 1.5);
     const bob_speed = clamp(speed, 0, 2);
     const hitch = if (moving) @max(0, swing) * i.limp * pace else 0;
-    var bob = (@abs(swing) - 0.6) * 0.07 * bob_speed * (i.hip / 2.6);
+    var bob = (@abs(swing) - 0.6) * 0.07 * bob_speed * (i.hip / 2.6) * (1 - 0.7 * s.creep);
     bob -= 0.06 * hitch * (i.hip / 2.6);
-    const idle = (1 - clamp(speed * 3, 0, 1)) * awake;
+    const idle = (1 - clamp(speed * 3, 0, 1)) * awake * still;
     const shift = @sin(s.time * 0.37) * 0.6 + @sin(s.time * 0.23 + 1) * 0.4;
     const sway = swing * i.gait_z * i.hip * (pace + 0.35 * s.backing) + shift * 0.025 * idle * (i.hip / 2.6);
     const breath = @sin(s.time * lerp(1.5, 0.8, s.crouch) * @sqrt(2.6 / @max(i.hip, 1.5)));
@@ -310,6 +326,9 @@ pub fn animate(s: *State, i: Input) Pose {
         roaring = smoothstep(0, 0.35, t) * (1 - smoothstep(1.3, 1.8, t));
     }
     aimHead(s, i, attention, pitch, roll, roaring, jolt);
+    // Creeping, the neck reaches out low and the head stays level on the
+    // prey. Wary, the neck comes up tall under a level head.
+    const reach = 0.3 * s.creep - 0.2 * s.wary;
 
     // A turn reaches the shoulders before the tail. The extra pitch dies
     // away as soon as the pace settles, even at a sustained run.
@@ -329,7 +348,7 @@ pub fn animate(s: *State, i: Input) Pose {
     // A wave from hips to tip, countering the sway and lifting with speed.
     // Asleep, the tail stirs now and then.
     const stir = s.crouch * smoothstep(0.8, 1, @sin(s.time * 0.19));
-    const wag = (0.07 + 0.06 * bob_speed) * awake + 0.05 * stir;
+    const wag = (0.07 + 0.06 * bob_speed) * awake * still + 0.05 * stir;
     const tail_turn: f64 = if (biped) 0.05 else 0.035;
     var tail_at = hips_yaw;
     var tail: [4][3]f64 = undefined;
@@ -356,14 +375,14 @@ pub fn animate(s: *State, i: Input) Pose {
         .time = s.time,
         .breathe = 1 + breath * lerp(0.009, 0.018, s.crouch),
         .sway = sway,
-        .body_y = -i.drop * s.crouch + bob + breath * 0.01,
+        .body_y = -i.drop * s.crouch - i.hip * creep_drop * s.creep + bob + breath * 0.01 * still,
         .jaw_open = s.jaw_open,
         .neck_at = hips_yaw + y1 + y2 * i.neck_w_y + y3 * i.neck_w_z,
         .tail_at = tail_at,
         .body = .{ pitch, hips_yaw, roll },
-        .neck1 = .{ s.head_pitch * 0.45 + s.curl + s.neck_lag_x, y1, 0 },
-        .neck2 = .{ s.head_pitch * 0.35, y2, 0 },
-        .head = .{ s.head_pitch * 0.2 - s.curl - s.neck_lag_x, y3, s.tilt },
+        .neck1 = .{ s.head_pitch * 0.45 + s.curl + s.neck_lag_x + reach, y1, 0 },
+        .neck2 = .{ s.head_pitch * 0.35 + reach * 0.4, y2, 0 },
+        .head = .{ s.head_pitch * (0.2 - 0.9 * s.creep) - s.curl - s.neck_lag_x - reach * 1.4, y3, s.tilt },
         .tail = tail,
         .arm_stride = -swing * 0.12 * pace,
         .arm_idle = s.time * 0.9,

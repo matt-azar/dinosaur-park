@@ -20,7 +20,7 @@ const f = struct {
     }
 }.asFloat;
 
-pub const Wind = struct { x: f64, z: f64, strength: f64 };
+pub const Wind = park.senses.Wind;
 pub fn wind(s: *const Sim) Wind {
     // A mission can hold a steady wind (Ridge Lift): radians toward which
     // it blows, as the compass, and its strength.
@@ -71,8 +71,7 @@ pub const Traveler = struct {
     pub fn noticesAt(t: *const Traveler, x: f64, eye: f64, z: f64, reach: f64) bool {
         const r = an.hyp(x - t.x, z - t.z);
         if (r <= 0.1) return true;
-        const wind_cos = ((x - t.x) * t.breeze.x + (z - t.z) * t.breeze.z) / r;
-        if (r <= reach * 0.85 * @max(0, wind_cos * 2 - 1) * t.breeze.strength) return true;
+        if (r <= park.senses.scentRange(t.breeze, x - t.x, z - t.z, r, reach)) return true;
         const range = reach * t.seen;
         if (r > range) return false;
         if (r <= range * 0.3 or t.breeze.strength == 0) return true;

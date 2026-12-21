@@ -132,17 +132,21 @@ pub const Target = struct {
         }
     }
 
-    /// The stalk can take up to 45 seconds. Its time does not consume
+    /// Ends the stalk and starts the rush.
+    pub fn spring(self: Target, b: *Batch, d: *an.Dino, p: *dinos.Plan) void {
+        run(d);
+        p.timer = 0;
+        self.rally(b, d);
+    }
+
+    /// The stalk lasts up to `stalking.patience`. Its time does not consume
     /// the separate 32-second chase, and making contact restarts that
     /// clock. The stalking flag and the active clock survive saves.
     pub fn pursue(self: Target, b: *Batch, d: *an.Dino, p: *dinos.Plan, dt: f64) void {
         p.timer = tm.add(p.timer, dt);
         if (!d.has(sp.STALKING)) return;
-        if (p.timer >= 45) run(d) else self.rush(d, p);
-        if (!d.has(sp.STALKING)) {
-            p.timer = 0;
-            self.rally(b, d);
-        }
+        if (p.timer >= @import("stalking.zig").patience(p.wild.kind)) run(d) else self.rush(d, p);
+        if (!d.has(sp.STALKING)) self.spring(b, d, p);
     }
 
     /// Dinosaur.bite and Stock.take_damage. A second hunter this tick
@@ -514,4 +518,5 @@ pub fn move(batch: *Batch, tick: u64, dt: f64) !void {
 
 test {
     _ = @import("hunting_test.zig");
+    _ = @import("stalking_test.zig");
 }

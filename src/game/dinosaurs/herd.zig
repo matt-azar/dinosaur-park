@@ -141,19 +141,36 @@ pub fn fireGuards(b: *const @import("dinos.zig").DinoBatch, i: usize, lit: bool)
     return lit and b.kernel.dinoRow(i).hunger < 0.9 and !(b.kernel.env.dark and b.plans[i].wild.kind == .deinonychus);
 }
 
-fn notice(r: *Routine, hunter: *const an.Dino) f64 {
-    if (!hunter.has(sp.STALKING)) return 1;
-    var k = r.turn.batch.kernel.tune.Dinosaur_STALK_SEEN;
-    if (state(r.d) == .watch or r.plan.wild.temperament(r.d.number) == .watchful) {
-        k *= 1.6;
-    } else switch (state(r.d)) {
-        .eat, .drink, .doze, .wallow, .bask, .spar => k *= 0.7,
-        else => {},
+/// How clearly this animal notices a hunter (`senses.exposure`). `sight` is
+/// its sight radius now, `nose` the one its scent keeps at night.
+fn notice(r: *Routine, fi: usize, prowl: bool, sight: f64, nose: f64) f64 {
+    const m = r.g.m;
+    const hunter = r.turn.batch.kernel.dinoRow(fi);
+    var seen: f64 = 1;
+    if (prowl) {
+        seen = 0.6;
+    } else if (hunter.has(sp.STALKING)) {
+        seen = r.turn.batch.kernel.tune.Dinosaur_STALK_SEEN;
+        // One on the watch already looks farther (`alert`).
+        switch (state(r.d)) {
+            .eat, .drink, .doze, .wallow, .bask, .spar => seen *= 0.7,
+            else => {},
+        }
+        if (r.turn.batch.plans[fi].wild.kind.profile().stalks) seen *= @import("stalking.zig").low_seen;
+        if (hunter.speed < 0.05) seen *= still_seen;
+        const c = m.cellOf(hunter.x, hunter.z);
+        if (m.treeFraction(c.x, c.z, 1) > 0.3) seen *= 0.75;
     }
-    const c = r.g.m.cellOf(hunter.x, hunter.z);
-    if (r.g.m.treeFraction(c.x, c.z, 1) > 0.3) k *= 0.75;
-    return @min(1, k);
+    const d = r.d;
+    return park.senses.exposure(m, r.turn.batch.kernel.env.wind, .{
+        .x = d.x,
+        .eye = d.y + @import("../wildlife/wild_water.zig").head(r.plan, d),
+        .z = d.z,
+        .heading = d.heading,
+    }, an.hunterOf(hunter, @min(1, seen)), sight, nose);
 }
+/// A stalker that freezes shows at this share of its creeping distance.
+const still_seen = 0.6;
 
 pub fn critical(b: *const @import("dinos.zig").DinoBatch, d: *const an.Dino) bool {
     const limit = b.kernel.tune.Dinosaur_DESPERATE;
@@ -224,9 +241,14 @@ fn alert(self: *Routine) !bool {
     // A parent can see a raider farther than an ordinary prowler. Keep
     // the wide query for grown animals when an actual clutch is present.
     const brood_range: f64 = if (d.growth >= 1 and b.ecology.nests.items.len != 0) 53 else 24;
-    var near = b.kernel.index.near(d.x, d.z, @max(radius, brood_range));
+    // Notice carries past the sight radius: from `uneasy` an animal looks up.
+    const far = radius / park.senses.uneasy;
+    var near = b.kernel.index.near(d.x, d.z, @max(far, brood_range));
     var nearest: ?usize = null;
-    var best = radius;
+    var best = far;
+    // The clearest hint of a hunter that is not yet alarming.
+    var hint: ?usize = null;
+    var hint_level: f64 = park.senses.uneasy;
     var defend = false;
     // A carnivore it charges, one at its nest it can only threaten, and
     // the nearest undersized threat it watches instead of fleeing.
@@ -283,7 +305,15 @@ fn alert(self: *Routine) !bool {
             }
             continue;
         }
-        if (gap >= best or gap >= radius * (if (prowl) @as(f64, 0.6) else notice(self, f))) continue;
+        if (gap >= best) continue;
+        const level = notice(self, fi, prowl, radius, reach * nerve);
+        if (level < 1) {
+            if (level >= hint_level) {
+                hint = fi;
+                hint_level = level;
+            }
+            continue;
+        }
         nearest = fi;
         best = gap;
         defend = false;
@@ -301,7 +331,7 @@ fn alert(self: *Routine) !bool {
         defend = true;
     };
     const foe = nearest orelse {
-        const i = stand orelse return false;
+        const i = stand orelse if (desperate or d.has(sp.CARNIVORE)) return false else hint orelse return false;
         const f = b.kernel.dinoRow(i);
         watchAt(self, f.x, f.z);
         return true;

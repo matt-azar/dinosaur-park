@@ -54,6 +54,7 @@ pub fn prepare(s: *Simulation) void {
     const b = &s.population.?.herd;
     b.kernel.env.reserve = ecosystem(s);
     b.kernel.env.dark = dark(s);
+    b.kernel.env.wind = @import("../dinosaurs/hunting_owner.zig").wind(s);
     const day = economy.dayTicks(s.catalog.?.data());
     const cycle = if (b.kernel.env.reserve) day + 240 * clock.HZ else day;
     b.ecology.day = 1 + s.time.tick / cycle;

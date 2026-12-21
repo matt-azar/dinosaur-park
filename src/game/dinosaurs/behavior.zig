@@ -7,6 +7,7 @@ const park = @import("park");
 const tm = park.timers;
 const dinos = @import("dinos.zig");
 const hunting = @import("hunting.zig");
+const stalking = @import("stalking.zig");
 const flight = @import("../wildlife/wild_flight.zig");
 const water = @import("../wildlife/wild_water.zig");
 const habits = @import("habits.zig");
@@ -672,7 +673,12 @@ pub const Routine = struct {
         }
         if (prey.living()) {
             if (state(d) != .hunt or p.attack <= 0) return pause(p, d, .idle, 0);
+            const creeping = d.has(sp.STALKING);
             prey.pursue(batch, d, p, dt);
+            if (creeping and !d.has(sp.STALKING) and stalking.hopeless(self, prey)) {
+                d.hunt_rest = stalking.regroup_s;
+                return pause(p, d, .watch, 3);
+            }
             if (prey.canTouch(d, p)) {
                 p.timer = 0;
                 p.route.clear();
@@ -694,6 +700,7 @@ pub const Routine = struct {
                 d.hunt_rest = rules.hunt_rest;
                 return pause(p, d, .idle, 0);
             }
+            if (d.has(sp.STALKING) and try stalking.approach(self, prey, thinking)) return;
         } else if (prey.canTouch(d, p)) {
             if (prey.kind == .livestock and p.wild.foray >= 0) return flight.retrieve(self, prey);
             p.route.clear();

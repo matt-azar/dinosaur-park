@@ -9,6 +9,7 @@ const rows = @import("rows.zig");
 const rng = @import("rng.zig");
 const tm = @import("timers.zig");
 const sp = @import("spatial.zig");
+const senses = @import("senses.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
 const body_route = @import("body_route.zig");
@@ -570,6 +571,7 @@ pub const Env = struct {
     player_on: bool = false, // the owner on foot where animals can reach
     player_x: f64 = 0,
     player_z: f64 = 0,
+    wind: senses.Wind = .{},
 };
 
 // --- The ground -----------------------------------------------------------------
@@ -889,6 +891,12 @@ pub const Route = struct {
 };
 
 const Hunt = struct { row: u32, d2: f64, seen: f64, x: f64, z: f64 };
+
+/// What a hunter shows and how loud it treads. `seen` is its share of the
+/// open-ground sight radius.
+pub fn hunterOf(d: *const Dino, seen: f64) senses.Hunter {
+    return .{ .x = d.x, .y = d.y + d.girth, .z = d.z, .seen = seen, .sound = senses.soundRange(d.speed / d.run, d.girth) };
+}
 
 // --- The part of the world ------------------------------------------------------
 
@@ -1443,11 +1451,11 @@ pub const Animals = struct {
         // grass, and the one keeping watch further still.
         const look: f64 = if (a.state == ST.ST_WATCH) 1.6 else if (a.has(SF.SF_HEAD_DOWN)) 0.85 else 1.3;
         const sight = kd.alarm * look * company;
+        const eye: senses.Observer = .{ .x = a.x, .eye = a.y + 0.8, .z = a.z, .heading = a.heading };
         var hunter: ?Hunt = null;
         var best_d = sight * sight;
         for (self.hunt.slice()) |h| {
-            const far = sight * h.seen;
-            if (h.d2 < best_d and h.d2 < far * far) {
+            if (h.d2 < best_d and senses.exposure(Ground.now().m, self.env.wind, eye, hunterOf(self.dinoRow(h.row), h.seen), sight, sight) >= 1) {
                 best_d = h.d2;
                 hunter = h;
             }

@@ -1,0 +1,168 @@
+//! Senses on real ground, and an Allosaurus stalking real prey rows.
+const std = @import("std");
+const park = @import("park");
+const dinos = @import("dinos.zig");
+const Batch = dinos.DinoBatch;
+const an = park.animals;
+const sp = park.spatial;
+const map = park.map;
+const senses = park.senses;
+const testing = std.testing;
+const expect = testing.expect;
+const equal = testing.expectEqual;
+const fixture = @import("behavior_test.zig");
+const run = fixture.run;
+const side = 48;
+const line = 24;
+
+const eye = senses.Observer{ .x = 49, .eye = 3, .z = 49, .heading = 0 };
+const none = senses.Wind{};
+
+fn level(m: *const map.Map, wind: senses.Wind, h: senses.Hunter) f64 {
+    return senses.exposure(m, wind, eye, h, 30, 40);
+}
+
+test "an animal notices a hunter less behind it, behind trees and behind a hill" {
+    defer park.world.shutdown();
+    const m = try fixture.habitat(side);
+    const ahead = senses.Hunter{ .x = 49, .y = 2, .z = 79 };
+    const behind = senses.Hunter{ .x = 49, .y = 2, .z = 31 };
+    try testing.expectApproxEqAbs(1, level(m, none, ahead), 1e-9);
+    try testing.expectApproxEqAbs(0.5 * 30.0 / 18.0, level(m, none, behind), 1e-9);
+    try expect(level(m, none, .{ .x = 49, .y = 2, .z = 79, .seen = 0.5 }) < senses.uneasy);
+
+    const wood = line + 5;
+    _ = m.setCell(@intCast(wood * side + line), 0, 0, map.TREE, 0, false);
+    const among = level(m, none, ahead);
+    try expect(among > 0 and among < 1);
+
+    var heights = park.storage.host.PackedFloat32Array.init();
+    defer heights.deinit();
+    heights.resize((side + 1) * (side + 1));
+    for (0..side + 1) |x| {
+        heights.itemsMut()[(line + 8) * (side + 1) + x] = 12;
+        heights.itemsMut()[(line + 9) * (side + 1) + x] = 12;
+    }
+    try expect(m.setHeights(&heights, side, 2));
+    try equal(0, level(m, none, ahead));
+    // Sound and scent still cross the hill.
+    try expect(level(m, none, .{ .x = 49, .y = 2, .z = 79, .sound = 30 }) >= 1);
+    try expect(level(m, .{ .z = -1, .strength = 1 }, ahead) >= 1);
+}
+
+test "scent carries only downwind and a soft tread stays quiet" {
+    try equal(0, senses.scentRange(.{ .x = 1, .strength = 1 }, -20, 0, 20, 40));
+    try equal(0, senses.scentRange(.{ .x = 1, .strength = 1 }, 0, 20, 20, 40));
+    try testing.expectApproxEqAbs(40 * senses.scent_share, senses.scentRange(.{ .x = 1, .strength = 1 }, 20, 0, 20, 40), 1e-9);
+    try equal(0, senses.soundRange(0, 2));
+    try expect(senses.soundRange(0.2, 1) < 5);
+    try expect(senses.soundRange(1, 1) > 30);
+}
+
+const Stage = struct {
+    b: Batch,
+    hunter: usize,
+    prey: usize,
+
+    /// A hungry Allosaurus `cells` behind a grazing goat.
+    fn init(cells: i32) !Stage {
+        _ = try fixture.habitat(side);
+        var b = try Batch.empty(&.{});
+        errdefer b.deinit();
+        tune(&b);
+        var d = fixture.at(line, line - cells);
+        d.flags = sp.CARNIVORE;
+        d.hunger = 0.8;
+        d.walk = 2;
+        d.run = 8;
+        d.thirst_rate = 0;
+        const hunter = try b.add(d, .{ .attack = 80, .food_kg = 100, .wild = .{ .kind = .allosaurus } });
+        const at = fixture.at(line, line);
+        var a = an.defaultStock();
+        a.number = 17;
+        a.life = 30;
+        a.x = at.x;
+        a.z = at.z;
+        a.region = @floatFromInt(an.Ground.now().regionOf(a.x, a.z));
+        const prey = try b.stock.add(a, .{});
+        return .{ .b = b, .hunter = hunter, .prey = prey };
+    }
+
+    fn tune(b: *Batch) void {
+        const t = &b.kernel.tune;
+        t.Stock_WATER_REACH = 240;
+        t.Stock_DRINK_TIME = 8;
+        t.Stock_ROUTE_MOST = 64;
+        t.Stock_YOUNG_SIZE = 0.4;
+        t.Dinosaur_STALK_PACE = 0.85;
+        t.Dinosaur_STALK_SEEN = 0.55;
+        b.kernel.kinds[sp.GOAT] = .{ .walk = 1, .run = 3.5, .mature = 3, .alarm = 14 };
+    }
+
+    /// Advance with the goat held grazing with its back turned, or
+    /// watching the hunter.
+    fn hold(s: *Stage, watching: bool, ticks: usize) !void {
+        const d = s.b.kernel.dinoRow(s.hunter);
+        const a = s.b.kernel.stockRow(s.prey);
+        for (0..ticks) |_| {
+            const toward = std.math.atan2(d.x - a.x, d.z - a.z);
+            a.heading = if (watching) toward else toward + std.math.pi;
+            a.state = if (watching) an.ST.ST_WATCH else an.ST.ST_GRAZE;
+            _ = try run(&s.b, 1);
+        }
+    }
+
+    fn gap(s: *Stage) f64 {
+        const d = s.b.kernel.dinoRow(s.hunter);
+        const a = s.b.kernel.stockRow(s.prey);
+        return an.hyp(d.x - a.x, d.z - a.z);
+    }
+};
+
+test "an Allosaurus freezes while its prey watches it and creeps on when the prey looks away" {
+    defer park.world.shutdown();
+    var s = try Stage.init(17);
+    defer s.b.deinit();
+    const d = s.b.kernel.dinoRow(s.hunter);
+    try s.hold(false, 40);
+    try expect(d.has(sp.STALKING));
+    try expect(s.gap() < 33);
+
+    try s.hold(true, 8);
+    const x = d.x;
+    const z = d.z;
+    try s.hold(true, 45);
+    try expect(d.has(sp.STALKING));
+    try testing.expectApproxEqAbs(0, an.hyp(d.x - x, d.z - z), 0.05);
+
+    const still = s.gap();
+    try s.hold(false, 60);
+    try expect(s.gap() < still - 1);
+}
+
+test "a stalk resumes identically from a checkpoint" {
+    defer park.world.shutdown();
+    var saved = std.Io.Writer.Allocating.init(testing.allocator);
+    defer saved.deinit();
+    var expected = std.Io.Writer.Allocating.init(testing.allocator);
+    defer expected.deinit();
+    const first = 40;
+    const rest = 300;
+    {
+        var s = try Stage.init(17);
+        defer s.b.deinit();
+        _ = try run(&s.b, first);
+        try expect(s.b.kernel.dinoRow(s.hunter).has(sp.STALKING));
+        try s.b.writeState(&saved.writer);
+        _ = try run(&s.b, rest);
+        try s.b.writeState(&expected.writer);
+    }
+    park.world.get().tick = first;
+    var b = try Batch.restore(saved.written());
+    defer b.deinit();
+    _ = try run(&b, rest);
+    var actual = std.Io.Writer.Allocating.init(testing.allocator);
+    defer actual.deinit();
+    try b.writeState(&actual.writer);
+    try testing.expectEqualSlices(u8, expected.written(), actual.written());
+}
