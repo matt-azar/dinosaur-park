@@ -220,10 +220,83 @@ func _web_sync(delta: float) -> void:
 	if web_sync_left > 0.0:
 		return
 	web_sync_left = WEB_SYNC_S
+	_web_downloads()
 	var stamp := FileAccess.open("user://.profile-sync", FileAccess.WRITE)
 	if stamp != null:
 		stamp.store_64(Time.get_ticks_msec())
 		stamp.close()
+
+
+## Load park -> Export writes the park to the profile's exports folder (the
+## desktop's fallback when it has no file picker). The browser hands each
+## new export to the player as a download and removes it.
+func _web_downloads() -> void:
+	var folder := "user://profile/exports"
+	var names := DirAccess.get_files_at(folder)
+	for file_name: String in names:
+		var path := folder.path_join(file_name)
+		var bytes := FileAccess.get_file_as_bytes(path)
+		if bytes.size() > 0:
+			JavaScriptBridge.download_buffer(bytes, file_name, "application/octet-stream")
+		DirAccess.remove_absolute(path)
+
+
+## Import a save in the browser: the page's own file picker, then the chosen
+## file goes to user://imports and on to the game like a dropped file.
+var web_pick_callback: JavaScriptObject = null
+
+
+func _web_open_file() -> void:
+	if web_pick_callback == null:
+		web_pick_callback = JavaScriptBridge.create_callback(_web_file_chosen)
+	var window := JavaScriptBridge.get_interface("window")
+	window.dinoparkPicked = web_pick_callback
+	JavaScriptBridge.eval("""
+		(function () {
+			const input = document.createElement('input');
+			input.type = 'file';
+			input.accept = '.save';
+			input.onchange = () => {
+				const file = input.files[0];
+				if (!file) return;
+				file.arrayBuffer().then((buffer) => {
+					const bytes = new Uint8Array(buffer);
+					let text = '';
+					for (let i = 0; i < bytes.length; i += 32768) {
+						text += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+					}
+					window.dinoparkPicked(file.name, btoa(text));
+				});
+			};
+			input.click();
+		})();
+	""", true)
+
+
+## A save dropped on the page. The engine removes its copy after this call,
+## and the game reads the file a frame later, so it is copied first.
+func _web_files_dropped(files: PackedStringArray) -> void:
+	for path: String in files:
+		_web_import(path.get_file(), FileAccess.get_file_as_bytes(path))
+
+
+func _web_file_chosen(picked: Array) -> void:
+	if picked.size() < 2:
+		return
+	_web_import(String(picked[0]).get_file(), Marshalls.base64_to_raw(String(picked[1])))
+
+
+func _web_import(file_name: String, bytes: PackedByteArray) -> void:
+	if host == null or bytes.is_empty():
+		return
+	DirAccess.make_dir_recursive_absolute("user://imports")
+	var path := "user://imports".path_join(file_name if file_name.ends_with(".save") else file_name + ".save")
+	var out := FileAccess.open(path, FileAccess.WRITE)
+	if out == null:
+		return
+	out.store_buffer(bytes)
+	out.close()
+	host.drop_file(ProjectSettings.globalize_path(path).to_utf8_buffer())
 
 
 func _resolve_base_dir() -> String:
@@ -314,6 +387,8 @@ func _ready() -> void:
 		_quit("The park did not open: " + host.error_text().get_string_from_utf8())
 		return
 	diag = DiagLib.new(host, _viewport())
+	if OS.has_feature("web"):
+		get_window().files_dropped.connect(_web_files_dropped)
 	if args.has("gpucost"):
 		gpu_cost = GpuCostLib.new()
 		gpu_cost.setup(self, String(args.gpucost))
@@ -1542,7 +1617,10 @@ func _poll_host_requests() -> void:
 	if url.size() > 0 and not headless:
 		OS.shell_open(url.get_string_from_utf8())
 	if host.take_choose_file() != 0 and not headless:
-		_open_file_dialog()
+		if OS.has_feature("web"):
+			_web_open_file()
+		else:
+			_open_file_dialog()
 
 
 func _open_file_dialog() -> void:

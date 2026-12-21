@@ -128,22 +128,40 @@ fn io() std.Io {
     return web_io.wrap(base);
 }
 
-/// Zig's std.Io has no directory reading for Emscripten, the browser's C
-/// library. Its getdents fills Linux's dirent64 layout, so this reads
-/// directories the way std reads them on Linux. The rest is std's.
+/// Two gaps in Zig's std.Io over Emscripten, the browser's C library:
+/// it has no directory reading, and the browser's file system has no hard
+/// links, which std's rename-without-replacing uses (saves are written to a
+/// temporary name and then linked into place). getdents fills Linux's
+/// dirent64 layout, so directories are read the way std reads them on
+/// Linux. Rename-without-replacing checks for the name, then renames: one
+/// game in one tab writes its profile. The rest is std's.
 const web_io = if (!browser) struct {} else struct {
     var vtable: std.Io.VTable = undefined;
     var ready = false;
     extern fn getdents(fd: c_int, buf: [*]u8, len: usize) c_int;
     extern fn lseek(fd: c_int, offset: i64, whence: c_int) i64;
+    extern fn faccessat(fd: c_int, path: [*:0]const u8, mode: c_int, flags: c_int) c_int;
 
     fn wrap(base: std.Io) std.Io {
         if (!ready) {
             vtable = base.vtable.*;
             vtable.dirRead = dirRead;
+            vtable.dirRenamePreserve = renamePreserve;
             ready = true;
         }
         return .{ .userdata = base.userdata, .vtable = &vtable };
+    }
+
+    fn renamePreserve(userdata: ?*anyopaque, old_dir: std.Io.Dir, old_sub_path: []const u8, new_dir: std.Io.Dir, new_sub_path: []const u8) std.Io.Dir.RenamePreserveError!void {
+        var name: [std.fs.max_path_bytes:0]u8 = undefined;
+        if (new_sub_path.len >= name.len) return error.NameTooLong;
+        @memcpy(name[0..new_sub_path.len], new_sub_path);
+        name[new_sub_path.len] = 0;
+        if (faccessat(new_dir.handle, &name, 0, 0) == 0) return error.PathAlreadyExists;
+        std.Io.Threaded.global_single_threaded.io().vtable.dirRename(userdata, old_dir, old_sub_path, new_dir, new_sub_path) catch |err| return switch (err) {
+            error.IsDir, error.NotDir, error.DirNotEmpty => error.Unexpected,
+            else => |e| e,
+        };
     }
 
     const Dirent = extern struct { ino: u64 align(1), off: i64 align(1), reclen: u16 align(1), kind: u8, name: [1]u8 };
