@@ -81,7 +81,9 @@ ln -sf "$ROOT/play" "$HOME/.local/bin/dinopark"
 ln -sf "$ROOT/view" "$HOME/.local/bin/dinopark-view"
 say "Checking the standalone catalog and Zig compiler"
 python3 -B data/export.py --check
-(zig build test-core --cache-dir "$CACHE/core-cache")
+# Build caches stay on local disk: the shared project folder cannot run
+# the configure step Zig builds there (AccessDenied).
+(zig build test-core --cache-dir "$HOME/.cache/dinopark/core-cache")
 # --- meshoptimizer ----------------------------------------------------------
 if [ $MESHOPT = 1 ]; then
 	lib=$CACHE/libmeshoptimizer-$MESHOPT_COMMIT.so
