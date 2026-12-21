@@ -11,5 +11,10 @@
   "owner": "Claude@cloud-windows",
   "paths": [
     "tests/fixtures/inputdiff/known.tsv"
-  ]
+  ],
+  "next": "Matt's look in game",
+  "checkpoint": {
+    "revision": "e5562a233394d3bbeb546a229f76b9c8945d4d7a",
+    "checks": "zig build test-inputdiff 3000 cases 0 unexplained; tests/run_all.sh -q ENGINE PASS; Godot playbot: path built with Finances open, window kept"
+  }
 }
