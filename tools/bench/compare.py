@@ -84,12 +84,14 @@ def fmt(v):
     return f"{v:.2f}" if abs(v) < 100 else f"{v:.1f}"
 
 
-def change(name, a, b):
+def change(name, a, b, noise=0.0):
     if a == 0:
         return ""
     pct = (b - a) / a * 100.0
     if name in NO_VERDICT or abs(pct) < 0.05:
         return f"{pct:+.1f}%"
+    if abs(pct) <= noise:
+        return f"{pct:+.1f}% (within noise)"
     better = (pct > 0) == (name in HIGHER_BETTER)
     return f"{pct:+.1f}% {'better' if better else 'worse'}"
 
@@ -114,7 +116,7 @@ def main():
     a_label, b_label = labels
     meta = open(os.path.join(out, "meta.txt")).read() if os.path.exists(os.path.join(out, "meta.txt")) else ""
     print(meta.rstrip())
-    print(f"A = {a_label}\nB = {b_label}\n")
+    print(f"{a_label}\n{b_label}\n")
     parks = []
     for p, _, _, _ in runs:
         if p not in parks:
@@ -148,21 +150,26 @@ def main():
             if sa is None or sb is None:
                 print("  no frames for one of the builds\n")
                 continue
+            spreads = {}
+            for label, name in ((a_label, "A"), (b_label, "B")):
+                means = [m for p2, m in per_run_mean[label] if p2 == pr]
+                if len(means) > 1:
+                    spreads[name] = (len(means), (max(means) - min(means)) / (sum(means) / len(means)) * 100)
+            # Frame-time figures within the larger spread of one build's own runs are noise.
+            noise = max([v[1] for v in spreads.values()], default=0.0)
             print(f"  {'':22} {'A':>10} {'B':>10}  change")
             for k in sa:
-                print(f"  {k:22} {fmt(sa[k]):>10} {fmt(sb[k]):>10}  {change(k, sa[k], sb[k])}")
+                nz = noise if k.startswith("Frame ms") or k.endswith("fps") else 0.0
+                print(f"  {k:22} {fmt(sa[k]):>10} {fmt(sb[k]):>10}  {change(k, sa[k], sb[k], nz)}")
             print(f"\n  Frame ms by shot (mean)")
             for shot in SHOTS:
                 xa = [float(r["ms"]) for r in ra if r["shot"] == shot]
                 xb = [float(r["ms"]) for r in rb if r["shot"] == shot]
                 if xa and xb:
                     ma, mb = sum(xa) / len(xa), sum(xb) / len(xb)
-                    print(f"  {shot:22} {fmt(ma):>10} {fmt(mb):>10}  {change('Frame ms, mean', ma, mb)}")
-            for label, name in ((a_label, "A"), (b_label, "B")):
-                means = [m for p2, m in per_run_mean[label] if p2 == pr]
-                if len(means) > 1:
-                    avg = sum(means) / len(means)
-                    print(f"  Spread between {name}'s {len(means)} runs: {(max(means) - min(means)) / avg * 100:.1f}%")
+                    print(f"  {shot:22} {fmt(ma):>10} {fmt(mb):>10}  {change('Frame ms, mean', ma, mb, noise)}")
+            for name, (n, spread) in spreads.items():
+                print(f"  Spread between {name}'s {n} runs: {spread:.1f}%")
             print()
         if firsts[a_label] and firsts[b_label]:
             fa, fb = max(firsts[a_label]), max(firsts[b_label])

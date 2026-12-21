@@ -13,6 +13,7 @@
     "tests/bench/",
     "godot/scripts/benchmark.gd",
     "docs/profiling.md",
-    "tests/engine.sh"
+    "tests/engine.sh",
+    ".claude/skills/park-benchmark/SKILL.md"
   ]
 }
