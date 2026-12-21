@@ -547,15 +547,7 @@ fn mascot(b: *Body, s: *const Sim) !void {
     const data = s.catalog.?.data();
     const m = &s.visits.market;
     var buf: [320]u8 = undefined;
-    var money: [28]u8 = undefined;
-    try b.text("Billboards and the mascot", teal);
-    const n = s.buildings.count(data, .billboard, s.time.tick);
-    try b.text(try print(&buf, "{d} billboard{s} bring {d:.0}% more guests. Each one adds less. Build them from Operations.", .{ n, if (n == 1) @as(Text, "") else "s", market.billboardDraw(n) * 100 }), 0x554b3f);
-    if (@import("../../game/buildings/building_records.zig").typeIndex(data, "billboard")) |kind| {
-        const cost = @import("../../game/economy/economy.zig").buildCost(data, &s.buildings, kind);
-        try b.button(0, b.y, 200, try print(&buf, "Build a billboard ({s})", .{hud.dollars(&money, @intCast(cost))}), .{ .build = kind }, false);
-        b.y += 36;
-    } else |_| {}
+    try b.text("The mascot", teal);
     if (m.mascot) |sp| {
         try b.text(try print(&buf, "{s} is the mascot. Its pull is {d:.0}% of the most watched species. Guests buy more souvenirs and spread the word.", .{ data.species[sp].name, m.mascotPull() * 100 }), ink);
     } else try b.text("No mascot. Souvenirs of one species sell best when it is the one guests watch most.", 0x554b3f);
@@ -590,7 +582,7 @@ fn promotion(b: *Body, s: *const Sim) !void {
     }
     b.y += 26;
     try b.text(try print(&buf, "{s}. Marketing brings {d:.0}% {s} guests than none would.", .{ m.ratingWord(), @abs(factor - 1) * 100, if (factor >= 1) @as(Text, "more") else "fewer" }), 0x554b3f);
-    try b.text(try print(&buf, "It drifts toward {d:.0}, from the rating, the species on show and billboards. Bad news pulls it down at once. Campaigns win it back.", .{m.target}), 0x554b3f);
+    try b.text(try print(&buf, "It drifts toward {d:.0}, from the rating and the species on show. Bad news pulls it down at once. Campaigns win it back.", .{m.target}), 0x554b3f);
     b.y += 27;
     try b.text("In the papers", teal);
     var printed: usize = 0;

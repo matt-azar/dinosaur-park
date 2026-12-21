@@ -9,7 +9,7 @@ test "canonical game tables retain research order, services, rules and timing" {
     defer game.deinit();
     const d = game.data();
     try t.expectEqual(12, d.species.len);
-    try t.expectEqual(56, d.buildings.len);
+    try t.expectEqual(55, d.buildings.len);
     try t.expectEqual(7, d.dig_sites.len);
     try t.expectEqual(18, d.paleo.len);
     try t.expectEqual(13, d.tech.len);
@@ -41,7 +41,7 @@ test "all records can be inspected by ID and missing records fail" {
         for (rows) |row| try d.describe(table, row.id, &bytes.writer);
         try t.expectError(error.UnknownCatalogId, d.describe(table, "missing", &bytes.writer));
     }
-    try t.expectEqual(139, std.mem.countScalar(u8, bytes.written(), '\n'));
+    try t.expectEqual(138, std.mem.countScalar(u8, bytes.written(), '\n'));
 }
 
 fn invalid(needle: []const u8, replacement: []const u8, expected: anyerror) !void {

@@ -5,6 +5,9 @@ const validId = @import("research.zig").validId;
 
 pub const Kind = enum {
     attraction,
+    /// Removed from the game on 2026-12-21 (Matt). Kept so older saves,
+    /// whose catalogs still list billboards, load. They have no effect,
+    /// can't be built and can be demolished.
     billboard,
     bus_depot,
     bus_stop,

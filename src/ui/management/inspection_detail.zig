@@ -377,12 +377,6 @@ pub fn show(b: *Body, s: *Sim, e: Entry, v: *const Venue, bill: *const payroll.B
             };
             if (inspector.live(b)) try button(b, "Dinosaurs", .dinosaurs) else try button(b, "Open hatchery", .hatch);
         },
-        .billboard => {
-            const n = s.buildings.count(data, .billboard, s.time.tick);
-            const gain = @import("../../game/economy/marketing.zig").billboardDraw(n);
-            try line(b, try print(&buf, "{d} billboards increase demand by {d:.1}%.", .{ n, 100 * gain }), teal);
-            try button(b, "Marketing", .marketing);
-        },
         else => {},
     }
     try workers(b, s, e, bill);

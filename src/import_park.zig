@@ -828,12 +828,36 @@ pub fn convert(gpa: std.mem.Allocator, json: []const u8) !Converted {
     const doc = try normalize(a, source);
     const name = try gpa.dupe(u8, savedName(source));
     errdefer gpa.free(name);
-    const in = std.json.parseFromValueLeaky(Input, a, doc, .{}) catch |err| {
+    var in = std.json.parseFromValueLeaky(Input, a, doc, .{}) catch |err| {
         std.log.warn("0.3 import: {s}", .{@errorName(err)});
         return error.InvalidSave;
     };
+    try dropRetired(a, &in);
     const built = try build(gpa, a, in);
     return .{ .bytes = built.bytes, .name = name, .summary = built.summary };
+}
+
+/// Matt removed billboards on 2026-12-21. A 0.3 park's billboards are
+/// left out quietly, and the outpost sites keep pointing at their lots.
+fn dropRetired(a: std.mem.Allocator, in: *Input) !void {
+    var kept: std.ArrayList(layout.Lot) = .empty;
+    const ids = try a.alloc(u32, in.lots.len + 1);
+    ids[0] = 0;
+    for (in.lots, 1..) |lot, id| {
+        if (std.mem.eql(u8, lot.kind, "billboard")) {
+            ids[id] = 0;
+            continue;
+        }
+        try kept.append(a, lot);
+        ids[id] = @intCast(kept.items.len);
+    }
+    if (kept.items.len == in.lots.len) return;
+    for (in.sites) |*site| {
+        if (site.lot == 0) continue;
+        if (site.lot > in.lots.len or ids[site.lot] == 0) return error.InvalidOutpostLot;
+        site.lot = ids[site.lot];
+    }
+    in.lots = kept.items;
 }
 
 const Built = struct { bytes: []u8, summary: @import("saves/slots.zig").Summary };

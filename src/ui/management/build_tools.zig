@@ -112,7 +112,7 @@ pub fn request(b: *const catalog.Building, site: Site, dome: u32, door: ?Site, f
 }
 
 fn selectable(b: *const catalog.Building) bool {
-    return !b.hidden and b.kind != .dome_entrance;
+    return !b.hidden and b.kind != .dome_entrance and b.kind != .billboard;
 }
 
 pub const Tools = struct {
@@ -512,4 +512,23 @@ test "garden wheel selects only the two fountains and refreshes their footprints
     }
     tools.mode = .move;
     try t.expect(!tools.sizeGarden(data, true));
+}
+
+test "an older catalog with billboards still loads and the build menu leaves them out" {
+    const a = std.testing.allocator;
+    const marker = "\"buildings\": [";
+    const at = (std.mem.indexOf(u8, catalog.source, marker) orelse return error.TestUnexpectedResult) + marker.len;
+    const old = try std.mem.concat(a, u8, &.{
+        catalog.source[0..at],
+        \\{"id": "billboard", "name": "Billboard", "kind": "billboard", "cost": 6000, "upkeep": 120, "size": [2, 1], "color": [0.45, 0.35, 0.25], "desc": "A painted ad for the park."},
+        ,
+        catalog.source[at..],
+    });
+    defer a.free(old);
+    var book = try catalog.Catalog.parse(a, old);
+    defer book.deinit();
+    const data = book.data();
+    try std.testing.expect(data.buildingById("billboard") != null);
+    const tools = Tools.init(data);
+    for (tools.choices[0..tools.count]) |i| try std.testing.expect(data.buildings[i].kind != .billboard);
 }

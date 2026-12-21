@@ -531,6 +531,13 @@ pub fn priceFactor(data: *const Data, prices: *const Prices, fair_fee: f64) f64 
     return std.math.clamp(1 + 1.25 * (1 - ratio), 0.1, 1.2);
 }
 
+/// Guest limit from the public rating: 0.9 at a poor 0.5, 1 at 0.75 and
+/// 1.1 at a perfect score. A park without reviews keeps its limit.
+pub fn standing(rating: ?f64) f64 {
+    const score = rating orelse return 1;
+    return 0.7 + 0.4 * std.math.clamp(score, 0, 1);
+}
+
 /// ParkSim.report applies marketing once before the same soft cap for both
 /// capacity and arrival rate. An extra entrance multiplies the eased result.
 pub fn scale(data: *const Data, prices: *const Prices, gates: u8, rating: ?f64, market: f64, base: Demand) Demand {
@@ -546,8 +553,10 @@ pub fn scale(data: *const Data, prices: *const Prices, gates: u8, rating: ?f64, 
     result.market_factor = market;
     result.review_factor = reviews;
     // The ticket turns guests away at a full park too, so a park at its
-    // limit cannot raise the price for free (economy tuning, 2026-12-21).
-    result.cap = @intFromFloat(eased * entrances * result.price_factor);
+    // limit cannot raise the price for free, and good reviews let a full
+    // park hold more guests, so amenities, scenery and care pay there too
+    // (economy tuning, 2026-12-21).
+    result.cap = @intFromFloat(eased * entrances * result.price_factor * standing(rating));
     result.rate = (rules.base_rate + result.attraction * rules.rate_per_wow) * market * result.ease * entrances * reviews * result.price_factor;
     return result;
 }

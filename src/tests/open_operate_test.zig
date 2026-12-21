@@ -644,7 +644,7 @@ test "open-operate restaurant rebates close once, split across kitchens and stop
     try t.expectEqual(1600, books.kitchen(s, 0).rebate);
 }
 
-test "open-operate soft guest cap and increasing billboard draw use the reference curve" {
+test "open-operate soft guest cap uses the reference curve and billboards are gone" {
     var p = try Park.init();
     defer p.deinit();
     const s = &p.sim;
@@ -653,24 +653,13 @@ test "open-operate soft guest cap and increasing billboard draw use the referenc
         const d = arrival.scale(data, &s.economy.?.prices, 1, null, 1, .{ .attraction = (plain - rules.base_cap) / rules.cap_per_wow });
         try t.expectApproxEqAbs(eased, d.ease * d.plain, 0.0001);
     }
-    var prior: f64 = 1;
-    for (0..6) |i| {
-        try p.place("billboard");
-        const add = market.billboardDraw(i + 1) - market.billboardDraw(i);
-        try t.expect(add > 0 and add < prior);
-        prior = add;
-        s.time.tick += HZ - s.time.tick % HZ;
-        try market.advance(s);
-        try t.expectEqual(50 + @as(f64, @floatFromInt(@min(i + 1, 5))), s.visits.market.target);
-    }
-    try t.expectApproxEqAbs(0.11571912079833, market.billboardDraw(10), 0.000001);
-    try t.expect(s.visits.market.reputation > 50 and s.visits.market.reputation < 55);
-    const last = s.visits.market.reputation;
-    s.buildings.rows.clearRetainingCapacity();
-    s.time.tick += HZ;
+    // Matt removed billboards on 2026-12-21. Buildings no longer move the
+    // reputation target.
+    try t.expectEqual(null, data.buildingById("billboard"));
+    try p.place("statue");
+    s.time.tick += HZ - s.time.tick % HZ;
     try market.advance(s);
     try t.expectEqual(50, s.visits.market.target);
-    try t.expect(s.visits.market.reputation > 50 and s.visits.market.reputation < last);
 }
 
 test "open-operate an unready launch disappoints arriving families, a completed launch rewards them" {

@@ -201,6 +201,12 @@ pub fn serve(s: *Simulation, p: *Party, index: usize) !void {
     if (sale.nights > 0) {
         p.lodging = e.id;
         p.through += economy.dayTicks(data) * sale.nights;
+        // Holiday money: each night brings another day of meals, drinks
+        // and outings, so lodgers keep spending in the park (economy
+        // tuning, 2026-12-21; before, the rooms used up a single day's purse).
+        const extra = lodgerAllowance(p.budget, sale.nights);
+        p.budget += extra;
+        p.purse += extra;
         v.stats.stays += 1;
         load.rooms += p.rooms();
     }
@@ -281,4 +287,16 @@ pub fn finishAt(s: *Simulation, p: *Party, table: *const @import("../buildings/b
         p.avoid_until = s.time.tick + 25 * HZ;
     }
     idle(s, p, 1);
+}
+
+/// Spending money a lodging party adds for its extra days: half its
+/// arrival purse a night, as the rooms are already paid.
+pub fn lodgerAllowance(budget: u32, nights: u8) u32 {
+    const total = @as(u64, budget / 2) * nights;
+    return @intCast(@min(total, 1_000_000 -| @as(u64, budget)));
+}
+
+test "lodgers bring spending money for each night" {
+    try std.testing.expectEqual(@as(u32, 1500), lodgerAllowance(1000, 3));
+    try std.testing.expectEqual(@as(u32, 0), lodgerAllowance(1_000_000, 2));
 }

@@ -41,12 +41,6 @@ fn marketing(s: *const Sim, a: *const Analysis, e: *Exchange) void {
         linkPromotion(s, e, .mascot, null);
         return;
     }
-    if (a.any("billboard billboards sign signs")) {
-        const n = s.buildings.count(data, .billboard, tick);
-        const board = data.buildingById("billboard") orelse return e.add("This park has no billboards available.", .{});
-        e.add("Our {d} billboards add {d:.1}% to demand. The next one costs ${d} and would raise the total to {d:.1}%. Each one adds less.", .{ n, 100 * market.billboardDraw(n), board.cost, 100 * market.billboardDraw(n + 1) });
-        return;
-    }
     if (a.any("launch launches announce announcement")) {
         if (m.launch) |l| e.add("{s} has a launch on day {d}. {s}", .{ l.item.name(data), l.day, if (l.item.ready(s)) @as(Text, "It's ready.") else "It still needs to be on display by that morning." }) else e.add("Announce a new attraction or species {d} days ahead for ${d}. Have it ready by launch morning for 50% more visitors and favorable press. A missed launch costs 10 reputation points.", .{ market.launch_lead, market.launch_cost });
         linkPromotion(s, e, .launch, null);

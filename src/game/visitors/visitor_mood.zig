@@ -232,7 +232,10 @@ pub const Mood = struct {
             .thought = if (e > 0) .dinosaurs else .welcome,
         };
         const room: f64 = if (family) 0.25 else 0.2;
-        r.score += @min(room, self.amenity * bonus + scenery_gain[@min(4, @popCount(n.scenery))] * decor);
+        // Scenery counts beside the services, so gardens and statues still
+        // lift reviews in a park whose guests are well fed (economy tuning,
+        // 2026-12-21; 0.3.1 shared one cap and decorations added nothing).
+        r.score += @min(room, self.amenity * bonus) + scenery_gain[@min(4, @popCount(n.scenery))] * decor;
         if (n.scenery != 0) r.reasons |= flag(.scenery);
         if (self.used(.play)) {
             const kinds: f64 = @floatFromInt(@max(1, @popCount(n.play)));

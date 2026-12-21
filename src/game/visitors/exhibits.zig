@@ -55,10 +55,14 @@ pub const Card = struct {
     watched: bool = false,
     on_display: bool = false,
 
+    /// Guest draw of the exhibit's animals: half at mark 0, 0.84 at 7,
+    /// about the same as before at 8.5 and half again at 10. The curve
+    /// steepens near the top, so the last improvements to a good exhibit
+    /// pay most (economy tuning, 2026-12-21; 0.3.1 used 0.7 to 1.25).
     pub fn draw(self: *const Card) f64 {
         if (!self.on_display) return 0;
-        if (self.mark < 8) return 0.7 + 0.3 * self.mark / 8;
-        return 1 + 0.25 * (self.mark - 8) / 2;
+        const share = std.math.clamp(self.mark / 10, 0, 1);
+        return 0.5 + share * share * share;
     }
 
     pub fn weakest(self: *const Card) Score {

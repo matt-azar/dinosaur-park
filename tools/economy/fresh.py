@@ -27,11 +27,12 @@ SITES={x['id']:x for x in json.load(open(os.path.join(ROOT,'data/source.json')))
 EMB=["embryo_deinonychus","embryo_thescelosaurus","embryo_deinosuchus","embryo_stegosaurus","embryo_allosaurus","embryo_ankylosaurus","embryo_triceratops","embryo_quetzalcoatlus","embryo_brachiosaurus","embryo_spinosaurus","embryo_tyrannosaurus"]
 SURV=["survey_kestrel","survey_saltmarsh","survey_cypressbend","survey_redmesa","field_camp","survey_amberdelta","survey_coldwater"]
 class Strat:
-    def __init__(s,name,plan,research=True,fee=None,lodge=False,techs=(),extras=(),reserve=15000,mkt=None,svc=None,carn=True,surveys=False,lean=False):
-        s.name=name;s.plan=plan;s.research=research;s.fee=fee;s.lodge=lodge;s.techs=list(techs);s.extras=list(extras);s.reserve=reserve;s.mkt=mkt;s.svc=svc;s.carn=carn;s.surveys=surveys;s.lean=lean
+    def __init__(s,name,plan,research=True,fee=None,lodge=False,techs=(),extras=(),reserve=15000,mkt=None,svc=None,carn=True,surveys=False,lean=False,nodecks=False):
+        s.nodecks=nodecks;s.name=name;s.plan=plan;s.research=research;s.fee=fee;s.lodge=lodge;s.techs=list(techs);s.extras=list(extras);s.reserve=reserve;s.mkt=mkt;s.svc=svc;s.carn=carn;s.surveys=surveys;s.lean=lean
     def setup(s,t):
         a=skeleton(t,s.carn,s.lodge,s.research)
         if s.lean: a=[x for x in a if x['action'].get('build',{}).get('type') not in ('maintenance','cleaning_hut','viewing_platform','picnic_area') and 'project' not in x['action']]
+        if s.nodecks: a=[x for x in a if x['action'].get('build',{}).get('type')!='viewing_platform']
         if s.fee: a.append(A(t,{"price":{"key":"entrance","value":s.fee}}))
         if s.research: a+= [A(t+60,{"expedition":"ashfall"})]
         for sp,n,_ in s.plan[:1]:
@@ -69,6 +70,7 @@ class Strat:
                 cash-=next(x['cost'] for x in SPECIES if x['id']==sp)
         return a
 H='H';C='C'
+DECOR=[('garden',56,30),('flower_garden',64,22),('topiary',72,30),('statue',52,26),('fossil_display',66,31)]
 balanced=[('edmontosaurus',4,H),('thescelosaurus',4,H),('deinonychus',3,C),('stegosaurus',3,H),('ankylosaurus',2,H),('triceratops',2,H),('allosaurus',2,C),('brachiosaurus',2,H)]
 S=[Strat('edmo_lean',[('edmontosaurus',8,H)],research=False,carn=False,lean=True),
    Strat('edmo_only',[('edmontosaurus',8,H)],research=False,carn=False),
@@ -82,6 +84,10 @@ S=[Strat('edmo_lean',[('edmontosaurus',8,H)],research=False,carn=False,lean=True
    Strat('balanced_mkt',balanced,mkt='families'),
    Strat('balanced_svc',balanced,svc=[('food_stand',30),('drinks_stand',15)]),
    Strat('balanced_svcmax',balanced,svc=[('food_stand',96),('drinks_stand',48)]),
+   # Stage 3 amenities: the same park with decorations, without viewing
+   # platforms. The resort is measured on the Showcase (variants.py).
+   Strat('balanced_decor',balanced,techs=('guest_services',),extras=[(6,[{"build":{"type":t,"x":x,"z":z,"rotation":0}} for t,x,z in DECOR])]),
+   Strat('balanced_nodecks',balanced,nodecks=True),
 ]
 if __name__=='__main__':
     DAYS=int(sys.argv[1]); pick=sys.argv[2:]

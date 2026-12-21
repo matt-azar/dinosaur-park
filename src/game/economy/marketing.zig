@@ -285,16 +285,11 @@ pub const State = struct {
     }
 };
 
-pub fn billboardDraw(n: usize) f64 {
-    return 0.12 * (1 - @exp(-@as(f64, @floatFromInt(n)) / 3));
-}
-
 pub fn drawFactor(s: *const Simulation) f64 {
     if (s.isReserve()) return 1;
     const data = s.catalog.?.data();
     const m = &s.visits.market;
-    const billboards = billboardDraw(s.buildings.count(data, .billboard, s.time.tick));
-    return (1 + m.campaignDraw(s.time.tick, economy.dayTicks(data)) + billboards) * m.repFactor() * m.launchFactor();
+    return (1 + m.campaignDraw(s.time.tick, economy.dayTicks(data))) * m.repFactor() * m.launchFactor();
 }
 
 pub const Quote = struct { cost: u32, id: Text, item: ?Item = null };
@@ -415,10 +410,8 @@ fn watch(s: *Simulation) void {
         if (@import("../visitors/visitor_viewing.zig").mark(&m.shown, species)) headline(s, .species, .{ .kind = .species, .index = species });
     }
     for (m.displayed) |word| n += @popCount(word);
-    var boards: usize = 0;
     for (s.buildings.rows.items) |lot| {
         if (lot.ready > s.time.tick) continue;
-        if (lot.definition(data).kind == .billboard) boards += 1;
         if (!launchable(data, lot.kind)) continue;
         const mask = @as(u64, 1) << @intCast(lot.kind % 64);
         const word = &m.opened[lot.kind / 64];
@@ -428,7 +421,7 @@ fn watch(s: *Simulation) void {
     }
     // Guest opinions enter as the same normalized 0..1 quantity as demand.
     const reviews = if (s.visits.stats.recent_count > 0) 6 * (5 * s.visits.stats.recent_rating - 3) else 0;
-    m.target = std.math.clamp(50 + reviews + 1.5 * @as(f64, @floatFromInt(@min(10, n))) + @as(f64, @floatFromInt(@min(5, boards))), 10, 90);
+    m.target = std.math.clamp(50 + reviews + 1.5 * @as(f64, @floatFromInt(@min(10, n))), 10, 90);
     m.known = true;
 }
 
@@ -460,8 +453,8 @@ pub fn inspect(s: *const Simulation, d: arrivals.Demand, out: *std.Io.Writer) !v
     try out.print("DEMAND attraction={d:.3} plain={d:.2} ease={d:.4} price={d:.4} fair={d:.0} reviews={d:.4} marketing={d:.4} weather={d:.4}\n", .{
         d.attraction, d.plain, d.ease, d.price_factor, d.fair_fee, d.review_factor, d.market_factor, d.storm_factor,
     });
-    try out.print("MARKETING reputation={d:.2} target={d:.2} rating={s} daily={d} campaigns={d:.3} billboards={d:.3} launch={d:.3} mascot={s} pull={d:.3}\n", .{
-        m.reputation,                                             m.target,       m.ratingWord(), m.cost(now, reach(s)), m.campaignDraw(now, day), billboardDraw(s.buildings.count(data, .billboard, now)), m.launchFactor(),
+    try out.print("MARKETING reputation={d:.2} target={d:.2} rating={s} daily={d} campaigns={d:.3} launch={d:.3} mascot={s} pull={d:.3}\n", .{
+        m.reputation,                                             m.target,       m.ratingWord(), m.cost(now, reach(s)), m.campaignDraw(now, day), m.launchFactor(),
         if (m.mascot) |index| data.species[index].id else "none", m.mascotPull(),
     });
     for (m.campaigns, audiences) |maybe, a| if (maybe) |c| {

@@ -26,7 +26,7 @@ def svc(mult,skip=('entrance','child','senior')):
     return [P(k,round(v*mult)) for k,v in fair.items() if k not in skip and v>0]
 V={
  'base':[],'noise1':[P('entrance',300)],'noise2':[P('senior',0.75)],'noise3':[P('child',0.5),P('entrance',300)],
- 'fee375':[P('entrance',375)],'fee450':[P('entrance',450)],'fee600':[P('entrance',600)],'fee1000':[P('entrance',1000)],'fee200':[P('entrance',200)],
+ 'fee375':[P('entrance',375)],'fee425':[P('entrance',425)],'fee450':[P('entrance',450)],'fee600':[P('entrance',600)],'fee1000':[P('entrance',1000)],'fee200':[P('entrance',200)],
  'svc125':svc(1.25),'svc150':svc(1.5),'svc400':svc(4.0),
  'no_concessions':[P('child',1.0),P('senior',1.0)],
  'no_resort':dem('resort'),
@@ -37,13 +37,16 @@ V={
  'no_platforms':dem('viewing_platform'),
  'no_towers_dome':dem('viewing_tower','viewing_dome','dome_entrance'),
  'no_museum_tour':dem('fossil_museum','tour_station'),
- 'no_billboards':dem('billboard'),
  'sell_edmo':sell('edmontosaurus'),'sell_trike':sell('triceratops'),'sell_trex':sell('tyrannosaurus'),
  'sell_carn_big':sell('tyrannosaurus')+sell('spinosaurus')+sell('allosaurus'),
  'mkt_all':[A(t0,{"marketing":{"campaign":{"audience":a,"days":14}}}) for a in ('families','thrill','seniors','wealthy')],
  'mkt_wealthy':[A(t0,{"marketing":{"campaign":{"audience":"wealthy","days":14}}})],
 }
 pick=sys.argv[4:] or list(V)
+# "a+b" runs two changes together, for example fee425+no_decor.
+for k in pick:
+    if '+' in k and k not in V: V[k]=[x for part in k.split('+') for x in V[part]]
+
 def go(k):
     sc=f'{WORK}/late/{tag}_{k}.json'; sv=f'{WORK}/late/{tag}_{k}.save'
     os.makedirs(f'{WORK}/late',exist_ok=True)

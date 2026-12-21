@@ -585,23 +585,23 @@ test "open-operate company splits and variety change comfort advice and marginal
     try checkWelfare(s, 0.8, 0);
     for ([_][2]u16{ .{ 47, 48 }, .{ 53, 48 }, .{ 48, 51 }, .{ 52, 52 }, .{ 67, 48 }, .{ 73, 48 }, .{ 69, 51 }, .{ 72, 52 } }) |cell| _ = try placeAdult(s, "edmontosaurus", cell[0], cell[1]);
     try checkPen(try measurePen(s, true), 36, 1, 1, 1, 8.65, .showing);
-    try t.expectApproxEqAbs(9.9366875, people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(10.5429024037, people.report(s).attraction, 0.0001);
     try s.submit(.{ .edit = &.{.{ .tool = .fence, .x = 60, .z = 42, .axis = .z, .length = 18 }} });
     try checkPen(try measurePen(s, true), 26, 1, 1, 0.85, 8.35, .showing);
-    try t.expectApproxEqAbs(10.2, people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(10.376109375, people.report(s).attraction, 0.0001);
     try checkWelfare(s, 0.25, 2);
     try checkWelfare(s, 0.8, 0);
     const animal = try placeAdult(s, "stegosaurus", 56, 49);
     try checkPen(try measurePen(s, true), 29, 1, 1, 0.925, 8.5, .showing);
-    try t.expectApproxEqAbs(11.99375 * (1 + rules.variety_bonus), people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(13.550262029219, people.report(s).attraction, 0.0001);
     const d = herd.kernel.dinoRow(animal);
     d.growth = 0.1;
     _ = try measurePen(s, true);
-    try t.expectApproxEqAbs(11.38175 * (1 + rules.variety_bonus), people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(12.8443524187, people.report(s).attraction, 0.0001);
     d.growth = 1;
     d.dflags = @floatFromInt(park.animals.DF.DF_SICK);
     _ = try measurePen(s, true);
-    try t.expectApproxEqAbs(11.14375 * (1 + rules.variety_bonus), people.report(s).attraction, 0.0001);
+    try t.expectApproxEqAbs(12.5698320146, people.report(s).attraction, 0.0001);
 }
 
 test "open-operate all visitor compositions keep their family names speech appearance and leader after reload" {

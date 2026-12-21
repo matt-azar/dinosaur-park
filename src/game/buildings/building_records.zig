@@ -392,7 +392,7 @@ test "stable IDs, rotated footprint, timed construction and incubation survive g
     const bytes = out.written();
     // Original writer: two lots with a gap, rotated site and both egg forms.
     const hex = "04000000000200" ++
-        "010000003700060020000000000000000000002d000000000000000000000000" ++
+        "010000003600060020000000000000000000002d000000000000000000000000" ++
         "0300000020000b001e000200000000000000001e000000000000000000000002" ++
         "03001900170026020000000000000100ffffffff2602000000000000";
     var expected: [hex.len / 2]u8 = undefined;

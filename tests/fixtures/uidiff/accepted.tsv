@@ -498,3 +498,14 @@ title.credits	text:"We created the park scenery, the owner's"	text	engine-change
 title.credits	text:"Word list for Ask Dave: wordfreq by Roby"	extra	engine-changes.md required-credits
 title.credits	text:"Source Sans # (SIL OFL #)."	extra	engine-changes.md required-credits
 title.credits	text:"Full license notices are in LICENSES.txt"	extra	engine-changes.md required-credits
+build.operations	plate:PanelContainer#3	rect	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	window	rect	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	box:Button#3	rect	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	button:"Billboard $#"	rect	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	box:Button	missing	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	button:"Park Headquarters"	missing	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	icon:billboard	missing	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	icon:park_hq	rect	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	text:"Billboard"	missing	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	text:"Park Headquarters"	pos	engine-changes.md billboards removed (Matt, 2026-12-21)
+build.operations	text:"$#"	missing	engine-changes.md billboards removed (Matt, 2026-12-21)

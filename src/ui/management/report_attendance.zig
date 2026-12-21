@@ -116,7 +116,7 @@ pub fn show(b: *Body, s: *const Sim, forecast: *const Forecast) !void {
     }
     if (r.entrances > 0) {
         try note(b, try print(&buf, "Each entrance draws {d:.1} day guests plus {d:.1} per point of attraction. Resort guests come on top.", .{ rules.base_cap, rules.cap_per_wow }), dim);
-        if (d.ease < 0.995) try note(b, try print(&buf, "Above {d:.0} day guests per entrance the draw slows. This park attracts {d} of the {d:.0} guests the full sum would give.", .{ rules.ease_from, d.cap, d.plain }), dim);
+        if (d.ease < 0.995) try note(b, try print(&buf, "Above {d:.0} day guests per entrance the draw slows. This park attracts {d:.0} of the {d:.0} guests the full sum would give.", .{ rules.ease_from, d.plain * d.ease, d.plain }), dim);
         if (r.entrances == 1 and s.buildings.count(data, .entrance, @import("../../game/buildings/building_records.zig").never) == 1) {
             var cost: [28]u8 = undefined;
             var upkeep: [28]u8 = undefined;

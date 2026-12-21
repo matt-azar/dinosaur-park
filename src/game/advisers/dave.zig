@@ -153,7 +153,7 @@ pub fn answer(s: *const Simulation, q: advice.Ask) !Exchange {
     if (a.has("advice") and a.any("me give") or (a.has("emergency") and a.has("have"))) e.intent = .urgent;
     if (a.any("make earn") and a.any("million dollars money") and !a.any("today yesterday sales") and e.topics[0] == null) e.intent = .how_money;
     if (a.has("pasture") and a.any("seasons year grow")) e.intent = .seasons;
-    if (a.any("campaign campaigns mascot billboards billboard publicity marketing headlines launch announcement")) e.intent = .marketing;
+    if (a.any("campaign campaigns mascot publicity marketing headlines launch announcement")) e.intent = .marketing;
     if (a.any("guests visitors") and a.any("see hidden viewing") and a.any("animals dinosaurs dinos")) e.intent = .how_excite;
     if (a.has("reserve") and a.any("nature animals stocking pond census")) e.intent = .reserve;
     if (a.has("survival") or a.any("canteen campfire")) e.intent = .survival;

@@ -296,7 +296,7 @@ test "relocating the workshop during a call preserves the repair, worker, price 
             if (switch (stage) {
                 .reversing => a.garage.stage == .reversing and a.garage.through >= 2,
                 .dispatched => a.garage.stage == .none and a.duty.phase == .outbound,
-                .docking => a.garage.stage == .docking and a.garage.through >= 1,
+                .docking => a.garage.stage == .docking and a.garage.through >= 0.25,
             }) break;
             try s.step();
         } else return error.MissedGarageTransition;

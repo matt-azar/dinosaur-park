@@ -1015,7 +1015,7 @@
       ],
       "meal_price": 60,
       "cost": 90000,
-      "upkeep": 3500,
+      "upkeep": 2000,
       "unit_cost": 70.0,
       "meal_cost": 39.0,
       "salaries": 2000,
@@ -1658,23 +1658,6 @@
         0.3
       ],
       "desc": "A lookout tower you built from felled trees. Climb it to see far and shoot from the rail. Nothing can reach you up there."
-    },
-    {
-      "id": "billboard",
-      "name": "Billboard",
-      "kind": "billboard",
-      "cost": 6000,
-      "upkeep": 120,
-      "size": [
-        2,
-        1
-      ],
-      "color": [
-        0.45,
-        0.35,
-        0.25
-      ],
-      "desc": "A painted ad for the park. Each billboard brings a few more guests and lifts the park's reputation a little. Every extra one adds less than the last. Needs no path."
     },
     {
       "id": "staff_lodge",

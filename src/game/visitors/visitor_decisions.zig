@@ -180,8 +180,11 @@ fn attraction(s: *Simulation, p: *Party, n: Needs, plan: Plan, i: usize) f64 {
         .souvenir => return if (!leader.bought_souvenir and m.excitement > 0.3) (1.4 + m.excitement) * (1 + 0.6 * s.visits.market.mascotPull()) else 0,
         .room => {
             if (p.lodging == plan.lot) return if (n.tired > 0.68) 7 else 0;
+            // Parties weigh a room over the last 240 seconds of their day
+            // (0.3.1: 160), so more happy guests find the hotel before
+            // leaving (economy tuning, 2026-12-21).
             if (p.lodging != 0 or s.visits.loads.items[i].rooms >= b.rooms or leader.rating <= 0.52 or
-                p.through -| s.time.tick > 160 * HZ or m.used(.room)) return 0;
+                p.through -| s.time.tick > 240 * HZ or m.used(.room)) return 0;
             return if (s.visits.feedback.note(p.leader().index).tourist(p)) 4 else 2;
         },
         else => return 0,

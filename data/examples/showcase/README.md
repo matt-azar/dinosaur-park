@@ -6,7 +6,7 @@ Since 2026-12-20 (Matt: "Regenerate the showcase park on a medium size island") 
 
 - `grades.csv` gives the 257 × 257 corner heights in meters. Each line is a row along x, starting at z = 0. Each cell spans two meters. Recalculate water from the grades.
 - `layout.txt` has 256 rows of 256 cells. `,` keeps the stored ground's own trees, rocks and heights (wild ground the park never touched). The same orientation applies to all the files.
-- `buildings.json` records the 161 lots in their original order. Coordinates are the low corner of the rotated footprint. Turns count quarter turns. Use the catalog for footprint sizes, the matching paved or occupied code and entrances. Pair the viewing dome with the nearby hut.
+- `buildings.json` records the 159 lots in their original order. Coordinates are the low corner of the rotated footprint. Turns count quarter turns. Use the catalog for footprint sizes, the matching paved or occupied code and entrances. Pair the viewing dome with the nearby hut.
 - `structures.json` lists contiguous fences along x or z, individual manual gate edges, bridge deck levels, rocks and the five stop cells in route order. Derive automatic gates from the track. Openings for passing vehicles belong to the live game.
 - `residents.json` has 30 animals of 12 species in the four exhibits. Positions are meters, homes are cell pairs, headings are radians and age and life are park days. The new simulation owns their IDs, social groups, routes and decisions. `hatched` records whether a species medal applies. The three surviving young from the initial groups (last Triceratops, Brachiosaurus and Stegosaurus) and six subsequent births qualify. Adult founders count toward the full collection.
 
