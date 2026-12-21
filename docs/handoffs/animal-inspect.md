@@ -1,6 +1,6 @@
 # Played animals inspect what is around them (item-217)
 
-Status: open
+Status: done
 
 Matt (2026-12-21): "Allow animals to inspect things in their environment with the E key (if available). For example, when a dinosaur approaches another dinosaur in its herd, it should be able to inspect it. The information should be what the dinosaur would actually "know", such as the other dinosaur's relation to itself (e.g., mother). Use the red circle that appears around an animal when it's in attacking range as a general purpose indicator for an inspectable/attackable animal. Make the color more neutral (maybe light blue or gray? use your judgement) and remove the floating downward cone."
 
@@ -8,7 +8,7 @@ Overlap: item-142 claims `src/game/`, `src/presentation/` and `src/ui/`. This it
 
 Matt (2026-12-21): "Along the way, improve animations around the new behaviors, and look for any necessary model improvements."
 
-## Done
+## Done (`3297bb6`)
 
 - **What it knows**: `src/game/player/played_sense.zig`. `focus` is what E inspects: the living animal the player looks at (`strike.faced`, the blow's own reach and arc), else a carcass, else a nest, else the animal behind that a tail would hit. `read` makes the card. One code path for parks, reserves and missions, dinosaurs and livestock.
   - Family by hatch number: mother, father, son, daughter, brother, sister, mate (eggs or living young together). A mother, her young and littermates know each other anywhere. A father and a mate only while they share the herd (`breeding.together`).
@@ -30,6 +30,7 @@ Matt (2026-12-21): "Along the way, improve animations around the new behaviors, 
 ## Tests
 
 - `played_sense_test.zig` ("played sense"), `sense_card.zig` ("inspect key"), `bindings.zig` and `dino_rig_test.zig` (sniff).
+- All unit tests (444 in the last group, exit 0), the economy, visitors, operations, construction, commands, edit, island and park scenarios, and `zig build godot` pass.
 - Pictures: Godot frontend, software OpenGL, Showcase slot 14 (Allosaurus) beside slot 13, `--playbot` pressing E: project files `agent-shots/2026-12-21-animal-inspect/`.
 
 ## Left
