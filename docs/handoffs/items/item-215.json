@@ -11,5 +11,10 @@
   "paths": [
     "docs/handoffs/dinosaur-rest.md"
   ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "read-only review subagent",
+    "summary": "Reviewed 08e16560 by reading, no critical or high findings. Six of seven findings fixed in bcf61047 with a test for the two sleep and hunt ones, checked by the parent and not re-reviewed. Left: release and retake gets a dropped animal up early.",
+    "revision": "bcf6104750bc7414005c4a4809d0348d2093f6a1"
+  }
 }

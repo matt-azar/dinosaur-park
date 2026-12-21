@@ -1,6 +1,6 @@
 # Dinosaurs need rest (item-215)
 
-Status: open
+Status: done
 
 Matt (2026-12-21): "Make dinosaurs require rest, similarly to how the player requires rest in walk mode or survival mode." Then: "Along the way, improve animations around the new behaviors, and look for any necessary model improvements." Then: "Make the Quetzalcoatlus expend energy while flying and give it a realistic amount of energy that regenerates quickly while on the ground."
 
@@ -17,7 +17,7 @@ Overlap: item-142 claims `src/game/`, `src/kernels/`, `src/presentation/` and `s
 
 ## Measured
 
-- Reserve, 256-cell islands, 30 days, 6 paired seeds, d4b08847 against ff94a460: dinosaurs 3,214 to 2,286 (-29%), hunters 484 to 459 (-5%), Triceratops 228 to 164 (-28%), Edmontosaurus 609 to 496, Stegosaurus 146 to 120, Ankylosaurus 82 to 65, Allosaurus 171 to 130, Tyrannosaurus 50 to 62, Deinosuchus 141 to 152. Thescelosaurus, 1,641 to 964, is three quarters of the whole drop and comes from the two seeds where it ran away. At day 15 the totals are about 9% lower. Share of samples winded: 22-35% to 10-18%.
+- Reserve, 256-cell islands, 30 days, 6 paired seeds, d4b08847 against the final build: dinosaurs 3,214 to 2,220 (-31%), hunters 484 to 462 (-5%). Thescelosaurus 1,641 to 1,011 is most of the drop, Edmontosaurus 609 to 409, Triceratops 228 to 130 (-43%), Stegosaurus 146 to 130, Ankylosaurus 82 to 65, Allosaurus 171 to 141, Tyrannosaurus 50 to 58, Deinosuchus 141 to 145, Deinonychus 14 to 26. At day 15 the totals are about 12% lower. As many species survive. Share of samples winded: 22-35% to 9-20%.
 - An earlier 12-seed run, before the breath and getting-up stages: dinosaurs -8%, hunters -10%, Triceratops -45%. Seeds differ a lot, so read single species loosely.
 - Quetzalcoatlus holding Climb: about 90 s of flapping from fresh. It reaches the 140 m ceiling after 64 s with 72% of its energy spent. The takeoff and first 8 s take a fifth.
 
