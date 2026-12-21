@@ -316,7 +316,8 @@ test "played animal: a pig eats eggs in a park and a reserve, a goat does not, a
         defer p.deinit();
         const s = &p.s;
         const b = &s.population.?.herd;
-        const hen = try p.founder("edmontosaurus", 90, 90, false);
+        // A herbivore mother, and a carnivore with no defense of its own.
+        const hen = try p.founder(if (reserve) "tyrannosaurus" else "edmontosaurus", 90, 90, false);
         const pig = try stock.grown(b, sp.PIG, 60, 60);
         const goat = try stock.grown(b, sp.GOAT, 60, 61);
         try settle(&p, reserve);

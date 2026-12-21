@@ -156,7 +156,14 @@ fn raid(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
         reach = gap;
         best = at;
     }
-    const nest = best orelse return false;
+    const nest = best orelse {
+        // Its parent is back, or the food is gone: stop walking to it.
+        if (a.state == ST.ST_SCAVENGE) {
+            k.giveUp(i, a);
+            a.state = ST.ST_GRAZE;
+        }
+        return false;
+    };
     const at = g.m.cellCenter(@rem(@as(i64, b.ecology.nests.items[nest].cell), g.m.n), @divTrunc(@as(i64, b.ecology.nests.items[nest].cell), g.m.n));
     const eating = a.state == ST.ST_SCAVENGE and a.has(SF.SF_HEAD_DOWN) and !a.has(SF.SF_GOAL);
     if (reach > egg_reach or !g.clear(a.x, a.z, at.x, at.z)) {
@@ -188,6 +195,8 @@ fn scavenge(self: *Herd, i: usize, a: *an.Stock, dt: f64) !bool {
     self.batch.kernel.giveUp(i, a);
     a.put(SF.SF_HEAD_DOWN, true);
     a.state = ST.ST_SCAVENGE;
+    // A nest beside the carcass starts its own meal afterwards.
+    self.batch.stock.social[i].rest = herd.egg_time;
     takeMeat(self.batch, a, target, dt);
     return true;
 }

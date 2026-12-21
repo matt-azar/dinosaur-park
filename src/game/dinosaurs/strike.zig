@@ -397,9 +397,14 @@ pub fn retaliation(b: *const Batch, row: usize, hunter_growth: f64) f64 {
 /// A dinosaur that is not played strikes back at `x, z`: its defense
 /// as a blow of its own weapon.
 pub fn provoke(b: *Batch, row: usize, x: f64, z: f64) void {
+    if (retaliation(b, row, 1) > 0) swing(b, row, x, z);
+}
+
+/// The AI starts a blow of its own weapon toward `x, z`.
+pub fn swing(b: *Batch, row: usize, x: f64, z: f64) void {
     const d = b.kernel.dinoRow(row);
     if (@as(u32, @intFromFloat(d.dflags)) & controlled != 0 or d.has(sp.DEAD | sp.CARRIED | sp.GONE) or
-        d.state == DS.DS_SLEEP or b.plans[row].wild.airborne or afloat(d) or retaliation(b, row, 1) <= 0) return;
+        d.state == DS.DS_SLEEP or b.plans[row].wild.airborne or afloat(d)) return;
     _ = start(&b.plans[row].wild.manual, x - d.x, z - d.z, d.heading, period(b, row));
 }
 

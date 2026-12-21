@@ -102,8 +102,8 @@ pub fn strikeThief(b: *Batch, n: *const Nest, x: f64, z: f64) void {
         if (entry.kind() != sp.DINO) continue;
         const i = entry.row();
         const d = b.kernel.dinoRow(i);
-        if (b.plans[i].wild.species != n.species or !parent(d, n) or d.growth < 1) continue;
-        if (an.hyp(d.x - x, d.z - z) < strike.reach(b, i) + d.girth + 1.2) strike.provoke(b, i, x, z);
+        if (b.plans[i].wild.species != n.species or !parent(d, n) or d.growth < 1 or ai.state(d) == .doze or power(b, i) <= 0) continue;
+        if (an.hyp(d.x - x, d.z - z) < strike.reach(b, i) + d.girth + 1.2) strike.swing(b, i, x, z);
     }
 }
 

@@ -225,6 +225,33 @@ test "stock day: a hungry pig eats one egg of an unwatched nest, spares a rare s
         b.ecology.totals[species] = if (why == .rare) 9 else 10;
         time(&p, 0.30);
         for (0..90 * Hz) |_| try step(&p);
+        if (why == .watched) try check.expect(!a.has(SF.SF_GOAL) or a.state != ST.ST_SCAVENGE);
         try check.expectEqual(@as(u8, if (why == .open) 1 else 2), b.ecology.nests.items[0].count);
     }
+}
+
+test "stock day: a pig's egg meal goes on the same after a save" {
+    var left: [2]f64 = undefined;
+    for (&left, 0..) |*hunger, again| {
+        var p = try Scene.init(true);
+        defer p.deinit();
+        const hen = try p.founder("edmontosaurus", 90, 90, false);
+        _ = try p.founder("edmontosaurus", 94, 90, true);
+        for (0..9) |i| _ = try p.founder("edmontosaurus", @intCast(84 + i), 96, true);
+        try p.census();
+        const a = try animal(&p, sp.PIG, 48, 44);
+        a.hunger = 0.9;
+        const b = &p.s.population.?.herd;
+        b.ecology.next_nest = 2;
+        try b.ecology.nests.append(park.storage.host.allocator, .{ .id = 1, .cell = 44 * 128 + 48, .species = b.plans[hen.index].wild.species, .count = 2, .days = 1.5, .band = 0, .mother = 0, .sire = 0, .genes = @splat(.{}) });
+        for (0..2 * Hz) |_| try p.s.step();
+        try check.expectEqual(ST.ST_SCAVENGE, a.state);
+        try check.expectEqual(2, b.ecology.nests.items[0].count);
+        if (again == 1) try p.reload();
+        for (0..4 * Hz) |_| try p.s.step();
+        const herd = &p.s.population.?.herd;
+        try check.expectEqual(1, herd.ecology.nests.items[0].count);
+        hunger.* = herd.kernel.stockRow(0).hunger;
+    }
+    try check.expectEqual(left[0], left[1]);
 }

@@ -438,6 +438,9 @@ pub fn feedStock(s: *Sim, n: u32) !bool {
     }
     if (state == ST.ST_GRAZE and b.kernel.grass().at(g, cx, cz) <= 0.001) return false;
     action.* = .{ .action = .eat, .remaining = time };
+    // A played animal has no other use for this clock. It marks a meal of
+    // eggs, so a carcass that runs out is not finished with an egg.
+    b.stock.social[i].rest = if (time == herd.egg_time) herd.egg_time else 0;
     a.state = @floatFromInt(state);
     return true;
 }
@@ -717,10 +720,12 @@ fn stockTick(b: *Batch, i: usize, dt: f64) !void {
         .eat => {
             a.put(SF.SF_HEAD_DOWN, true);
             if (a.state == ST.ST_SCAVENGE) {
-                if (stock_food.carrion(b, a, true)) |meal| {
+                if (b.stock.social[i].rest > 0) {
+                    if (stock_food.eggs(b, a)) |nest| {
+                        if (manual.remaining <= 1e-8) stock_food.swallowEgg(b, a, nest);
+                    } else manual.remaining = 0;
+                } else if (stock_food.carrion(b, a, true)) |meal| {
                     stock_food.takeMeat(b, a, meal, dt);
-                } else if (stock_food.eggs(b, a)) |nest| {
-                    if (manual.remaining <= 1e-8) stock_food.swallowEgg(b, a, nest);
                 } else manual.remaining = 0;
             } else if (a.state == ST.ST_GRAZE and k.eat(a, dt / k.tune.Game_DAY_LENGTH) >= 2) manual.remaining = 0;
         },
