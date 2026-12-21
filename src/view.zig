@@ -745,7 +745,8 @@ pub const Scene = struct {
         const rails = if (self.models) |models| try models.rebuild(&land, self.world) else true;
         // The cells changed since the last build: tiles and meadow patches
         // away from them keep their vertices, and Godot their chunks.
-        if (land.terrain_cache) |tiles| try tiles.compare(m, self.world.input.seed);
+        land.climate = self.world.climate();
+        if (land.terrain_cache) |tiles| try tiles.compare(m, self.world.input.seed ^ land.climate.id());
         // Godot sorts its own chunks: cached tiles and meadow patches are
         // handed over where they are, not copied into one buffer.
         const segmented = comptime @hasDecl(@TypeOf(self.renderer.*), "uploadSegments");

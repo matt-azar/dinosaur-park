@@ -6,6 +6,7 @@ const geo = @import("rendering/mesh.zig");
 const Vertex = @import("rendering/types.zig").Vertex;
 const Vec = geo.Vec;
 const cells = park.map;
+const soil = @import("soil.zig");
 const Rng = park.rng.Rng;
 const tau = 2 * std.math.pi;
 const patch_budget = 1152;
@@ -35,14 +36,14 @@ fn bloom(out: []Vertex, center: Vec, yaw: f32, rgb: u32) void {
     }
 }
 
-fn clump(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, reed: bool, flower: ?u32, dry: bool) void {
+fn clump(out: []Vertex, m: *const cells.Map, rng: *Rng, pos: Vec, reed: bool, flower: ?u32, dry: bool, tall: f32) void {
     // On open grass, trade the second arch for two more blades. Group
     // three of the seven into a shorter offset shoot. Each site still
     // costs nine triangles, with no extra draws or per-frame simulation.
     const pair = !reed and flower == null and rng.float() < 0.86;
     const blades: usize = if (pair) 7 else if (reed) 6 else 5;
     const yaw: f32 = @floatCast(rng.float() * tau);
-    const height: f32 = @floatCast(if (reed) rng.range(0.52, 0.90) else rng.range(0.30, 0.54));
+    const height = tall * @as(f32, @floatCast(if (reed) rng.range(0.52, 0.90) else rng.range(0.30, 0.54)));
     const cell: f32 = @floatCast(m.cellSize());
     const size = @min(1, cell * 0.69);
     var origin = pos;
@@ -178,7 +179,7 @@ pub const Cache = struct {
 
 /// Everything one patch reads: its cells and a cell beyond them, the
 /// corner heights around them and the island-wide inputs.
-fn patchKey(m: *const cells.Map, seed: u64, budget: usize, bx: usize, bz: usize) u64 {
+fn patchKey(m: *const cells.Map, seed: u64, budget: usize, bx: usize, bz: usize, soiled: bool) u64 {
     const n: usize = @intCast(m.n);
     var h = std.hash.Wyhash.init(seed);
     const cell = m.cellSize();
@@ -195,6 +196,9 @@ fn patchKey(m: *const cells.Map, seed: u64, budget: usize, bx: usize, bz: usize)
         inline for (.{ m.flags, m.tree, m.hole, m.bridge, m.deck }) |field|
             h.update(std.mem.sliceAsBytes(field[a..b]));
     }
+    // The trees that decide how dry its soil is (soil.zig).
+    if (soiled) for ((bz * 8) -| soil.reach..@min(n, bz * 8 + 8 + soil.reach)) |row|
+        h.update(m.tree[row * n + ((bx * 8) -| soil.reach) .. row * n + @min(n, bx * 8 + 8 + soil.reach)]);
     return h.final();
 }
 
@@ -210,6 +214,7 @@ pub fn buildCached(cache: ?*Cache, changes: anytype, mesh: *geo.Mesh, m: *const 
     const budget = @min(patch_budget, 1_000_000 / (side * side));
     try mesh.vertices.ensureUnusedCapacity(mesh.allocator, side * side * budget);
     if (cache) |c| try c.fit(side * side);
+    const climate = mesh.climate.id();
     const span = std.math.ceilPowerOfTwoAssert(usize, side);
     for (0..span * span) |code| {
         const bx = axis(code);
@@ -220,9 +225,10 @@ pub fn buildCached(cache: ?*Cache, changes: anytype, mesh: *geo.Mesh, m: *const 
             continue;
         };
         const at = bz * side + bx;
-        // patchKey reads one cell around the patch and the corners past it.
-        const far = c.keys[at] != null and @TypeOf(changes) != @TypeOf(null) and !changes.near(bx * 8, bz * 8, 8, 2);
-        const key = if (far) c.keys[at].? else patchKey(m, seed, budget, bx, bz);
+        // patchKey reads one cell around the patch and the corners past it,
+        // and trees further out on an island with a climate.
+        const far = c.keys[at] != null and @TypeOf(changes) != @TypeOf(null) and !changes.near(bx * 8, bz * 8, 8, if (climate != 0) soil.reach + 1 else 2);
+        const key = if (far) c.keys[at].? else patchKey(m, seed ^ climate, budget, bx, bz, climate != 0);
         if (c.keys[at] == key) {
             if (!c.segmented) mesh.vertices.appendSliceAssumeCapacity(c.patches[at]);
             continue;
@@ -240,6 +246,11 @@ pub fn buildCached(cache: ?*Cache, changes: anytype, mesh: *geo.Mesh, m: *const 
         c.keys[at] = key;
         if (c.segmented) mesh.vertices.shrinkRetainingCapacity(start);
     }
+}
+
+/// The middle of a cell, in cells.
+fn middle(at: usize) f64 {
+    return @as(f64, @floatFromInt(at)) + 0.5;
 }
 
 fn patch(mesh: *geo.Mesh, m: *const cells.Map, seed: u64, budget: usize, bx: usize, bz: usize) !void {
@@ -268,8 +279,12 @@ fn patch(mesh: *geo.Mesh, m: *const cells.Map, seed: u64, budget: usize, bx: usi
         const shore = ground - m.water_level;
         if (shore < -0.12 or shore > 35) continue;
         const reed = shore < 0.40;
+        const climate = mesh.climate;
+        const here = if (climate.known()) soil.at(m, climate, middle(x), middle(z)) else soil.Soil{ .parched = 0, .shaded = 0 };
         const slope = m.cellSlope(@intCast(x), @intCast(z)) / cell;
         if (slope > 0.97) continue;
+        // A beach is open sand, with a rare tuft.
+        if (climate.known() and shore < 0.8 and slope < 0.16 and rng.float() < 0.985) continue;
         const steep = slope > @as(f64, if (reed) 0.32 else 0.52);
         const wood = m.tree[at] != 0;
         if (wood and rng.float() > 0.49) continue;
@@ -279,12 +294,14 @@ fn patch(mesh: *geo.Mesh, m: *const cells.Map, seed: u64, budget: usize, bx: usi
             continue;
         }
         if (steep or (rng.float() > density and !reed)) continue;
-        const dry = rng.float() < std.math.clamp((shore - 4.0) * 0.049, 0.05, 0.8);
+        var parched = std.math.clamp((shore - 4.0) * 0.049, 0.05, 0.8);
+        if (climate.known()) parched = std.math.lerp(parched * (1 - 0.85 * here.shaded), 0.96, here.parched);
+        const dry = rng.float() < parched;
         const flower: ?u32 = if (!reed and !wood and !dry and rng.float() < 0.12) color else null;
         const need: usize = if (reed) 30 else if (flower != null) 39 else 27;
         if (need > limit - mesh.vertices.items.len) continue;
         const out = try mesh.vertices.addManyAsSlice(mesh.allocator, need);
-        clump(out, m, &rng, .{ wx, @floatCast(ground), wz }, reed, flower, dry);
+        clump(out, m, &rng, .{ wx, @floatCast(ground), wz }, reed, flower, dry, @floatCast(1 + 0.7 * here.parched));
     }
 }
 

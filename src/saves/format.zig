@@ -27,6 +27,7 @@ pub const optional_tags = .{
     .story = "STY1",
     .owner = "OWN1",
     .advisers = "ADV1",
+    .climate = "CLM1",
 };
 pub const optional_fields = std.meta.fieldNames(@TypeOf(optional_tags));
 
@@ -56,6 +57,8 @@ pub const Capture = struct {
     story: []const u8 = &.{},
     owner: []const u8 = &.{},
     advisers: []const u8 = &.{},
+    /// How dry or lush the island's ground was made (generation/climate.zig).
+    climate: []const u8 = &.{},
     time: Clock,
 
     /// Every section borrows the file buffer. Check the envelope before any

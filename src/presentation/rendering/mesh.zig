@@ -98,6 +98,8 @@ pub const Mesh = struct {
     // Optional outdoor details on the dynamic mesh. Keep gameplay markers.
     effects: bool = true,
     terrain_cache: ?*@import("../terrain.zig").Cache = null,
+    /// The island's dry and lush ground, for the terrain and meadow.
+    climate: @import("../../world/generation/climate.zig").Climate = .{},
     /// Bridge posts, piles and piers are placed as models (`terrain.bridgeParts`):
     /// the terrain leaves them out.
     bridge_models: bool = false,

@@ -61,12 +61,18 @@ test "optional sections retain their original tags and order after the catalog" 
     input.catalog = "catalog";
     input.commands = "commands";
     inline for (format.optional_fields) |field| @field(input, field) = field;
-    const bytes = try checkpoint(input, input.time);
-    defer t.allocator.free(bytes);
 
     // Recorded with the separate writer, so changing both loops cannot hide a format change.
-    const digest = bytes[bytes.len - 32 ..][0..32].*;
+    // It predates CLM1, which comes last and leaves the others where they were.
+    input.climate = "";
+    const earlier = try checkpoint(input, input.time);
+    defer t.allocator.free(earlier);
+    const digest = earlier[earlier.len - 32 ..][0..32].*;
     try t.expectEqualStrings("6498711b7f9917ea38d65f93d69ad2d7f7d61f839a184177c256fbcd093178fb", &std.fmt.bytesToHex(digest, .lower));
+    input.climate = "climate";
+    const bytes = try checkpoint(input, input.time);
+    defer t.allocator.free(bytes);
+    try t.expect(std.mem.endsWith(u8, bytes[0 .. bytes.len - 32], "climate"));
     const loaded = try format.Capture.parse(bytes);
     try t.expectEqualStrings("trees", loaded.scenery);
     inline for (format.optional_fields) |field| try t.expectEqualStrings(field, @field(loaded, field));

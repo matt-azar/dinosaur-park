@@ -787,7 +787,7 @@ fn syncPolicyAndMeta() void {
 }
 
 const digest_fields = [_][]const u8{
-    "buildings", "finance", "visits", "operations", "research", "progress", "advisers", "owner", "story", "survival", "scenario", "park_log", "gates",
+    "buildings", "finance", "visits", "operations", "research", "progress", "advisers", "owner", "story", "survival", "scenario", "park_log", "gates", "climate",
 };
 comptime {
     if (digest_fields.len != format.optional_fields.len) @compileError("incomplete digest");

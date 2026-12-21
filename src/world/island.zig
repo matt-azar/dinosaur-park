@@ -5,6 +5,7 @@ const park = @import("park");
 const Grid = @import("world_grid.zig").Grid;
 const terrain = @import("generation/terrain.zig");
 const forest = @import("generation/forest.zig");
+const climate = @import("generation/climate.zig");
 const Scenery = @import("../presentation/scenery.zig").Scenery;
 const Population = @import("../game/simulation/population.zig").Population;
 const GuestBatch = @import("../game/visitors/guests.zig").GuestBatch;
@@ -279,7 +280,9 @@ pub fn groundPlain(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64,
     defer grid.deinit();
     try terrain.generateLayout(alloc, seed, size, settings.water_level, grid.heights, .generated);
     grid.updateWater();
-    const made = try forest.generateLayout(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree, .generated);
+    const samples = try climate.survey(alloc, seed, size, settings.water_level, grid.heights, grid.water);
+    defer alloc.free(samples);
+    const made = try forest.generate(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree, try .read(samples, size), .generated);
     defer alloc.free(made);
     const scenery = try Scenery.encode(alloc, made);
     defer alloc.free(scenery);
@@ -333,6 +336,9 @@ fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: 
     const stored = ground == .stored and hasStoredGround(seed, size);
     const layout: terrain.Layout = if (ground == .generated) .generated else .leveled;
     const fixed = if (stored) null else fixtureGround(seed, size, layout);
+    // Only a freshly made island has a climate. Stored ground keeps its look.
+    var samples: []u8 = &.{};
+    defer alloc.free(samples);
     const scenery = if (stored) stored: {
         if (settings.cell != 2 or settings.water_level != 0) return error.StoredGroundSettings;
         break :stored try storedGround(alloc, seed, size, &grid);
@@ -342,7 +348,8 @@ fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: 
     } else made: {
         try terrain.generateLayout(alloc, seed, size, settings.water_level, grid.heights, layout);
         grid.updateWater();
-        const made = try forest.generateLayout(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree, layout);
+        samples = try climate.survey(alloc, seed, size, settings.water_level, grid.heights, grid.water);
+        const made = try forest.generate(alloc, seed, size, settings.cell, settings.water_level, grid.heights, grid.water, grid.tree, try .read(samples, size), layout);
         defer alloc.free(made);
         break :made try Scenery.encode(alloc, made);
     };
@@ -384,6 +391,7 @@ fn generate(alloc: std.mem.Allocator, catalog: *const Catalog, seed: u64, size: 
         .routes = &.{},
         .guests = &.{},
         .scenery = scenery,
+        .climate = samples,
         .catalog = catalog.document,
         .time = .{ .tick = tick },
     };

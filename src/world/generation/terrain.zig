@@ -7,6 +7,7 @@
 const std = @import("std");
 const park = @import("park");
 const erosion = park.erosion;
+const climate = @import("climate.zig");
 const rng = park.rng;
 
 fn mix64(value: u64) u64 {
@@ -233,6 +234,7 @@ pub fn generateLayout(allocator: std.mem.Allocator, seed: u64, n: usize, level: 
     }
     const top = summit(field, level);
     try erode(allocator, seed, n, level, field, corners);
+    try beaches(allocator, island, level, field);
     if (layout.levels()) {
         for (0..w) |z| {
             for (0..w) |x| {
@@ -312,6 +314,59 @@ fn erode(allocator: std.mem.Allocator, seed: u64, n: usize, level: f64, field: [
     for (jitter) |*j| j.* = @floatCast(rain.float());
     if (!erosion.run(field, n, weight, picks, jitter, level + ERODE_ABOVE, level, scratch, starts))
         return error.InvalidMapDimensions;
+}
+
+/// The widest beach, in cells from the sea to the last sand.
+const beach_cells = 7.5;
+/// Where the sand meets the grass, in meters (`ground.build` paints sand
+/// below 0.75 m).
+const beach_top = 0.78;
+
+/// Lay broad, gentle beaches along parts of the coast, with shallows in
+/// front and a rise behind (Matt, 2026-12-21: "I want the beaches to look
+/// more like beaches"). The coast between them keeps the banks and cliffs
+/// it had. Dry corners stay dry and wet ones wet, so the coastline, lakes
+/// and landing are where they were.
+fn beaches(allocator: std.mem.Allocator, island: Island, level: f64, field: []f32) !void {
+    const n: usize = @intFromFloat(island.size);
+    const w = n + 1;
+    const sea = try allocator.alloc(u8, field.len);
+    defer allocator.free(sea);
+    const off = try allocator.alloc(f32, field.len);
+    defer allocator.free(off);
+    const land = try allocator.alloc(f32, field.len);
+    defer allocator.free(land);
+    for (sea, field) |*wet, h| wet.* = @intFromBool(h < level);
+    // Shallows reach out from any dry corner, islets too.
+    for (sea) |*wet| wet.* ^= 1;
+    climate.distances(sea, w, land);
+    for (sea) |*wet| wet.* ^= 1;
+    try climate.seaOnly(allocator, sea, w);
+    climate.distances(sea, w, off);
+    for (field, 0..) |*corner, i| {
+        const near = if (sea[i] != 0) land[i] else off[i];
+        if (near > beach_cells * 3.2) continue;
+        const x: f64 = @floatFromInt(i % w);
+        const z: f64 = @floatFromInt(i / w);
+        const h = corner.* - level;
+        // Bays and spits hold sand over some 60 m of shore at a time.
+        const drift = noise(island.seed ^ 61, x / 27, z / 27) + 0.35 * noise(island.seed ^ 67, x / 9, z / 9);
+        const sandy = smooth(-0.06, 0.24, drift);
+        if (sandy == 0) continue;
+        // High ground right behind the water stays a rocky shore.
+        const width = beach_cells * sandy;
+        if (sea[i] != 0) {
+            const shelf = -(0.1 + 0.16 * near);
+            const lifted = @max(h, shelf);
+            const kept = blend(lifted, h, smooth(width * 0.7, width * 1.6 + 1, near));
+            corner.* = @floatCast(level + @min(-0.02, seaward(island.size, x, z, kept)));
+        } else if (h > 0) {
+            const t = near / @max(1, width);
+            const sand = beach_top * @sqrt(@min(1, t)) * (0.94 + 0.06 * noise(island.seed ^ 71, x / 5, z / 5));
+            const behind = smooth(1, 3.2, t);
+            corner.* = @floatCast(level + blend(@min(h, sand), h, behind));
+        }
+    }
 }
 
 const testing = std.testing;

@@ -582,7 +582,9 @@ vec3 paintedGround(vec3 base, vec2 p, float material, vec3 cover_, vec4 land_, f
 	float leafTone = 0.50 + 0.39 * broad + 0.40 * stroke + 0.59 * bristle;
 	base = mix(moss, leaf, smoothstep(0.00, 0.68, leafTone));
 	base = mix(base, mix(leaf, straw, 0.54), smoothstep(0.58, 1.0, leafTone));
-	base = mix(base, straw * (base.g / leaf.g), dry);
+	// Savanna is evenly pale. Its moss is only a shade darker than its tips.
+	float parched = smoothstep(0.80, 1.0, land_.y);
+	base = mix(base, straw * mix(base.g / leaf.g, 1.08, 0.65 * parched), dry);
 	vec3 tint = vec3(0.13, 0.14, 0.11) * broad + vec3(0.10, 0.14, 0.12) * stroke + 0.19 * bristle;
 	normal.xz += (0.12 * coarse.rg + 0.07 * small.rg) * (1.0 - stone);
 	float detail = (1.0 - smoothstep(0.017, 0.075, pixel)) * (1.0 - smoothstep(34.0, 82.0, distanceM));

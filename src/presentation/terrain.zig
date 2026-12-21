@@ -9,6 +9,7 @@ const gd = park.storage.host;
 const geo = @import("rendering/mesh.zig");
 const Mesh = geo.Mesh;
 const Vec = geo.Vec;
+const Climate = @import("../world/generation/climate.zig").Climate;
 const limit = ground.CHUNK * ground.CHUNK * 6;
 
 /// After the HUD upload, reuse the minimap's pigments for low-detail
@@ -45,6 +46,7 @@ pub const Counts = struct {
     gates: usize = 0,
 };
 
+const soil = @import("soil.zig");
 const chunks = @import("rendering/terrain_chunks.zig");
 const Vertex = @import("rendering/types.zig").Vertex;
 const tile_size = 16;
@@ -83,6 +85,8 @@ pub const Cache = struct {
     allocator: std.mem.Allocator,
     tiles: []Tile = &.{},
     tint: []const f32 = &.{},
+    /// `Climate.id` of the island the tiles were made for.
+    climate: u64 = 0,
     pending: bool = false,
     /// Whether the tiles were built with the bridge parts left to the
     /// models (`Mesh.bridge_models`). A change rebuilds every tile.
@@ -164,9 +168,9 @@ pub const Cache = struct {
         self.* = .{ .allocator = self.allocator };
     }
 
-    fn prepare(self: *Cache, n: usize, start: usize) !void {
+    fn prepare(self: *Cache, n: usize, start: usize, climate: Climate) !void {
         self.pending = false;
-        if (self.tint.len != (n + 1) * (n + 1)) {
+        if (self.tint.len != (n + 1) * (n + 1) or self.climate != climate.id()) {
             const segmented = self.segmented;
             self.deinit();
             self.segmented = segmented;
@@ -174,6 +178,7 @@ pub const Cache = struct {
             self.tiles = try self.allocator.alloc(Tile, side * side);
             @memset(self.tiles, .{});
             self.tint = try makeTint(self.allocator, n);
+            self.climate = climate.id();
         }
         self.land_start = @intCast(start);
     }
@@ -439,6 +444,8 @@ const Chunk = struct {
     colors: [limit]gd.Color = undefined,
     weights: [limit]gd.Vector2 = undefined,
     codes: [limit]gd.Vector2 = undefined,
+    /// `weather`'s soil at each corner of the tile.
+    soils: [(ground.CHUNK + 1) * (ground.CHUNK + 1)]?soil.Soil = undefined,
 
     fn slice(self: *Chunk, len: usize) ground.Out {
         return .{
@@ -1011,6 +1018,61 @@ fn makeTint(a: std.mem.Allocator, n: usize) ![]const f32 {
     return tint;
 }
 
+/// Meters above the water where a mountain starts to show bare rock between
+/// its scrub, and where little else is left.
+const rock_from = 10.0;
+const rock_full = 27.0;
+
+/// On an island with a climate, dry out the savanna, lay rock and scree over
+/// the high ground and sand up to the crest of the beach, all from the land
+/// as it stands now. `ground.build` alone shows rock only on the steepest
+/// faces. Paved cells carry no cover and stay as they are.
+fn weather(chunk: *Chunk, m: *const Map, climate: Climate, tint: []const f32, count: usize) void {
+    const stride: usize = @intCast(m.n + 1);
+    // Six triangle corners share most places, so look at each place once.
+    @memset(&chunk.soils, null);
+    const x0 = chunk.positions[0].x / m.cellSize();
+    const z0 = chunk.positions[0].z / m.cellSize();
+    for (chunk.positions[0..count], chunk.weights[0..count], chunk.codes[0..count], chunk.colors[0..count], 0..) |p, *cover, *code, *color, k| {
+        const first = chunk.positions[k - k % 6];
+        const at = m.cellOf(first.x + 0.01, first.z + 0.01);
+        switch (ground.surface(m, at.x, at.z)) {
+            ground.SURFACE_NONE, ground.SURFACE_TREES, ground.SURFACE_WORN => {},
+            else => continue,
+        }
+        const x = p.x / m.cellSize();
+        const z = p.z / m.cellSize();
+        const h = p.y - m.water_level;
+        if (h > rock_from - 4) {
+            const corner = @as(usize, @intFromFloat(@round(z))) * stride + @as(usize, @intFromFloat(@round(x)));
+            const patchy: f64 = 5 * @as(f64, tint[corner]);
+            const bare = std.math.clamp((h + patchy - rock_from) / (rock_full - rock_from), 0, 1);
+            code.x = @max(code.x, @as(f32, @floatCast(0.95 * bare)));
+        }
+        // A diagonal track's ribbon keeps a signed line in place of its tree
+        // weight (`curveTag`).
+        const ribbon = @as(u32, @intFromFloat(code.y)) >> 4 & 15 != 0;
+        // Dry sand up to the crest of a beach, where it breaks up into grass.
+        if (!ribbon) {
+            const crest = std.math.clamp((1.0 - h) / 0.35, 0, 1);
+            cover.y = @max(cover.y, @as(f32, @floatCast(crest)));
+        }
+        const memo = &chunk.soils[@as(usize, @intFromFloat(@round(z - z0))) * (ground.CHUNK + 1) + @as(usize, @intFromFloat(@round(x - x0)))];
+        if (memo.* == null) memo.* = soil.at(m, climate, x, z);
+        const here = memo.*.?;
+        // Red over blue carries the dryness, 0 to 0.16 (`ground.build`).
+        const was: f64 = std.math.clamp((color.r - color.b) / 0.16, 0, 1);
+        const dry = std.math.clamp(was * (1 - 0.8 * here.shaded) + 1.05 * here.parched, 0, 1);
+        const change: f32 = @floatCast(dry - was);
+        color.r += 0.19 * change;
+        color.g += 0.05 * change;
+        color.b += 0.03 * change;
+        // Litter gathers under a wood, not under a lone tree.
+        if (!ribbon)
+            cover.x = @min(0.88, cover.x * @as(f32, @floatCast(1 + 1.2 * here.shaded)));
+    }
+}
+
 fn buildTile(mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, tint: []const f32, x0: i64, z0: i64, size: i64) !Counts {
     const n = m.n;
     const width = @min(n - x0, size);
@@ -1019,6 +1081,7 @@ fn buildTile(mesh: *Mesh, lakes: *Mesh, m: *const Map, chunk: *Chunk, tint: []co
     const out = chunk.slice(@intCast(width * depth * 6));
     if (!ground.build(m, &chunk.scratch, n, m.cellSize(), x0, z0, width, depth, tint, m.water_level, ground.USE_SURFACE | ground.USE_BENDS, out))
         return error.TerrainBuild;
+    if (mesh.climate.known()) weather(chunk, m, mesh.climate, tint, @intCast(width * depth * 6));
     for (0..@intCast(width * depth)) |at| {
         const w: usize = @intCast(width);
         const x = x0 + @as(i64, @intCast(at % w));
@@ -1073,7 +1136,7 @@ pub fn addLayers(mesh: *Mesh, lakes: *Mesh, m: *const Map, draw_fences: bool) !C
     chunk.* = .{};
     if (m.field.n != n) return error.TerrainBuild;
     const cache = if (mesh != lakes) mesh.terrain_cache else null;
-    if (cache) |c| try c.prepare(@intCast(n), mesh.vertices.items.len);
+    if (cache) |c| try c.prepare(@intCast(n), mesh.vertices.items.len, mesh.climate);
     if (cache) |c| if (c.bridge_models != mesh.bridge_models) {
         c.bridge_models = mesh.bridge_models;
         c.changed = null;
@@ -1414,4 +1477,62 @@ test "terrain chunks rebuild edited borders and match a cold shoreline and bridg
     const old_key = cache.tiles[8].key;
     m.water_level = 2;
     try t.expect(old_key.? != tileKey(m, 2 * e, 2 * e));
+}
+
+test "a raised mountain turns to rock and a planted wood greens the savanna on the next build" {
+    const t = std.testing;
+    const n = 64;
+    const m = try t.allocator.create(Map);
+    defer t.allocator.destroy(m);
+    m.init();
+    defer m.deinit();
+    const Packed = park.storage.host.PackedFloat32Array;
+    var heights: [(n + 1) * (n + 1)]f32 = @splat(4);
+    var low = Packed.fromSlice(&heights);
+    defer low.deinit();
+    try t.expect(m.setHeights(&low, n, 2));
+    const empty: [n * n]u8 = @splat(0);
+    const deck: [n * n]f32 = @splat(0);
+    try t.expect(m.setCells(n, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &empty, &deck));
+    m.water_level = 0;
+    const dry: [17 * 17]u8 = @splat(0);
+    var cache = Cache{ .allocator = t.allocator };
+    defer cache.deinit();
+    const look = struct {
+        fn at(c: *Cache, map: *Map, climate: Climate) ![2]u32 {
+            var land = Mesh.init(t.allocator);
+            defer land.deinit();
+            var lakes = Mesh.init(t.allocator);
+            defer lakes.deinit();
+            land.terrain_cache = c;
+            land.climate = climate;
+            try c.compare(map, 1 ^ climate.id());
+            _ = try addLayers(&land, &lakes, map, false);
+            c.finish();
+            // The first corner of cell (32, 32): dryness in percent, rock.
+            for (land.vertices.items) |v| if (v.pos[0] == 64 and v.pos[2] == 64 and v.color[3] >= 2) {
+                const data = @as(u32, @intFromFloat(v.color[3])) - 2;
+                return .{ @intFromFloat(@round(v.color[0] * 100)), (data >> 14) & 63 };
+            };
+            return error.MissingGround;
+        }
+    }.at;
+    const soft = try Climate.read(&dry, n);
+    const plain = try look(&cache, m, .{});
+    try t.expect(plain[0] < 60);
+    const savanna = try look(&cache, m, soft);
+    try t.expect(savanna[0] > 95 and savanna[1] == 0);
+    // Trees no closer than four cells, in the neighboring tiles too.
+    for (24..42) |z| for (24..42) |x| {
+        if (@max(x, 33) - @min(x, 32) > 4 and (x + z) % 2 == 0) m.tree[z * n + x] = cells.TREE;
+    };
+    const wood = try look(&cache, m, soft);
+    try t.expect(wood[0] < 40);
+    @memset(m.tree, 0);
+    @memset(&heights, 40);
+    var high = Packed.fromSlice(&heights);
+    defer high.deinit();
+    try t.expect(m.setHeights(&high, n, 2));
+    const mountain = try look(&cache, m, soft);
+    try t.expect(mountain[1] > 50);
 }

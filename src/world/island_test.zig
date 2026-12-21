@@ -55,6 +55,10 @@ test "Zig-only island has water, dry routes, scenery, reproducible seed and full
     const uninterrupted = try run(a.bytes, 100);
     defer t.allocator.free(uninterrupted);
     try t.expectEqualSlices(u8, uninterrupted, later);
+    // The soil it was made with stays with the save.
+    const soil = (try Capture.parse(a.bytes)).climate;
+    try t.expectEqual(33 * 33, soil.len);
+    try t.expectEqualSlices(u8, soil, (try Capture.parse(later)).climate);
 }
 
 test "unsupported sizes fail without changing the world and custom settings follow a save" {
@@ -82,7 +86,8 @@ test "standalone islands reject incompatible or missing definitions even with a 
     const a = try make(&game, 37, 128);
     defer t.allocator.free(a.bytes);
     const end = a.bytes.len - 32;
-    const tag = end - game.document.len - 8;
+    const climate = (try Capture.parse(a.bytes)).climate;
+    const tag = end - (climate.len + 8) - game.document.len - 8;
     const sha = std.crypto.hash.sha2.Sha256;
     try t.expectEqualStrings("CAT1", a.bytes[tag..][0..4]);
     const at = std.mem.find(u8, a.bytes, "\"day_length\": 480.0").? + "\"day_length\": ".len;

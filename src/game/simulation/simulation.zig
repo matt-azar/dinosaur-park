@@ -3,6 +3,7 @@
 const std = @import("std");
 const park = @import("park");
 const trace = park.trace;
+const Climate = @import("../../world/generation/climate.zig").Climate;
 const format = @import("../../saves/format.zig");
 const world = @import("../../world/world.zig");
 const clock = @import("../../integration/clock.zig");
@@ -109,7 +110,14 @@ pub const Simulation = struct {
     dome_guests: @import("../buildings/dome_guests.zig").Watchers = .{},
     forecast: ?@import("../../world/weather.zig").State = null,
 
+    /// How dry or lush the island was made. Unknown on one from before
+    /// 2026-12-21. `init` checked the section.
+    pub fn climate(self: *const Simulation) Climate {
+        return Climate.read(self.input.climate, @intCast(park.world.get().map.n)) catch unreachable;
+    }
+
     pub fn init(input: format.Capture, alloc: Allocator) !Simulation {
+        _ = try Climate.read(input.climate, @intCast(park.world.get().map.n));
         var visitors = if (input.kind == .save)
             try guests.GuestBatch.restore(input.guests)
         else
@@ -506,7 +514,7 @@ pub const Simulation = struct {
 
 // Save order differs after progress. Digest order is part of replay identity.
 const digest_fields = [_][]const u8{
-    "buildings", "finance", "visits", "operations", "research", "progress", "advisers", "owner", "story", "survival", "scenario", "park_log", "gates",
+    "buildings", "finance", "visits", "operations", "research", "progress", "advisers", "owner", "story", "survival", "scenario", "park_log", "gates", "climate",
 };
 comptime {
     if (digest_fields.len != format.optional_fields.len) @compileError("incomplete digest");
@@ -524,6 +532,8 @@ fn digestOptional(hash: *Sha256, snapshot: *const format.Capture) void {
 test "populated optional sections retain the historical replay digest" {
     var snapshot: format.Capture = undefined;
     inline for (format.optional_fields) |field| @field(snapshot, field) = field;
+    // An island from before 2026-12-21 has none.
+    snapshot.climate = "";
     var hash = Sha256.init(.{});
     digestOptional(&hash, &snapshot);
     var bytes: [32]u8 = undefined;
