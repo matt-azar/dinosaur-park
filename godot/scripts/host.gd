@@ -232,6 +232,8 @@ func _web_sync(delta: float) -> void:
 ## new export to the player as a download and removes it.
 func _web_downloads() -> void:
 	var folder := "user://profile/exports"
+	if not DirAccess.dir_exists_absolute(folder):
+		return
 	var names := DirAccess.get_files_at(folder)
 	for file_name: String in names:
 		var path := folder.path_join(file_name)
