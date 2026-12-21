@@ -110,3 +110,6 @@ mission.summit.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggl
 reserve.pack	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt), also with the pack open, where 0.3.1 still crouched on C.
 survival.pack	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt), also with the pack open, where 0.3.1 still crouched on C.
 mission.summit.pack	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt), also with the pack open, where 0.3.1 still crouched on C.
+survival.room	B	engine-changes 2026-12-21 cabin-keys: in the camp cabin B sleeps (Matt), 0.3.1 ignored the key indoors.
+survival.room	T	engine-changes 2026-12-21 cabin-keys: in the camp cabin T drinks (Matt), 0.3.1 ignored the key indoors.
+survival.room	X	engine-changes 2026-12-21 cabin-keys: in the camp cabin X eats (Matt), 0.3.1 ignored the key indoors.

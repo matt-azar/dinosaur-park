@@ -1,6 +1,3 @@
 # Differences from Godot 0.3.1 still to fix. Columns: state, key, note.
 # Remove a line in the commit that fixes it: the test fails on a line that no
 # longer differs. See tools/inputdiff/README.md.
-survival.room	B	Ask Matt: B in the cabin sleeps there ("You sleep in your cabin.", 4x). 0.3.1 ignored B indoors and slept in the hut with E at its door. Keep the engine's B or ignore it as 0.3.1 did.
-survival.room	T	Ask Matt: the engine drinks from the canteen in the cabin. 0.3.1 ignored T indoors.
-survival.room	X	Ask Matt: the engine eats from the pack in the cabin. 0.3.1 ignored X indoors.

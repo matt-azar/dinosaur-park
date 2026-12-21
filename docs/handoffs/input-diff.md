@@ -98,9 +98,8 @@ the stack (not changed here: `src/godot.zig` is not in this item).
    - At the office desk F1, F3 and V work. On a deck F only talks to the guest
      in front and E is silent: he leaves by the stairs (the hidden "Return to
      the path" target is gone).
-   Left for item-150: three "Ask Matt" lines for the cabin. The engine sleeps
-   (B), drinks (T) and eats (X) there, 0.3.1 ignored all three indoors. These
-   are the only lines left in `known.tsv` (item-151 fixed the window lines).
+   Matt (2026-12-21, card) kept B, T and X in the cabin (`accepted.tsv`,
+   engine-changes cabin-keys). `known.tsv` is now empty.
    Still not recorded: the bus and balloon (not stageable in either park),
    conversations and the inspector.
 4. Mouse buttons and held keys (camera, movement) are not compared yet.
