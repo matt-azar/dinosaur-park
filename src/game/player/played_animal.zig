@@ -311,7 +311,10 @@ fn mate(s: *Simulation) !void {
     const p = partner(s) orelse return error.NoMate;
     const b = &s.population.?.herd;
     switch (p) {
-        .dinosaur => |f| try breeding.court(b, t.dinosaur.index, f),
+        .dinosaur => |f| {
+            if (b.plans[t.dinosaur.index].wild.manual.action == .rest) return error.AnimalBusy;
+            try breeding.court(b, t.dinosaur.index, f);
+        },
         .stock => |f| try stock_birth.court(b, control.stockRow(s, t.stock).?, f),
     }
 }

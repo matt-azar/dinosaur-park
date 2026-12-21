@@ -25,7 +25,8 @@ Overlap: item-142 claims `src/game/`, `src/kernels/`, `src/presentation/` and `s
 
 - Winded at 0.85 (the owner cannot run below 15% energy either). A nap ends at 0.24 or later. 85 game seconds of sleep from spent to rested.
 - A played animal tires at a third of the AI's unscaled rate: about 5 minutes of running or 10 of walking. The AI's rate is 0.75 of the old one.
-- Livestock and mission animals do not tire.
+- Livestock and the animal played in a mission do not tire.
+- A hunter too tired to run beds down instead of starting a hunt, but still walks to a carcass. A played sleeper wakes when hunger or thirst starts to cost health.
 - Flapping budget 600 kJ for a grown animal: 75 s at cruise power, 25 s at a full burst (anaerobic bursts of a minute or two, after Witton and Habib, 2010). 30 s standing restores it, 60 s walking.
 
 ## Tests

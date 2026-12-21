@@ -50,7 +50,7 @@ pub fn canFly(s: *const Simulation, h: Handle) bool {
     const defs = b.ecology.species;
     const w = &b.plans[h.index].wild;
     const d = b.kernel.dinoRow(h.index);
-    return defs.len != 0 and w.species < defs.len and defs[w.species].flies and d.growth >= grown and !tired.isWinded(d);
+    return defs.len != 0 and w.species < defs.len and defs[w.species].flies and d.growth >= grown and !tired.isWinded(d) and w.manual.action != .rest;
 }
 pub fn flying(s: *const Simulation, h: Handle) bool {
     const w = &(s.population orelse return false).herd.plans[h.index].wild;

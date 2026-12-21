@@ -175,3 +175,32 @@ test "rest: a played dinosaur tires, slows to a walk, sleeps on B, drops when sp
     try expect(!@import("dino_damage.zig").hurt(b, h.index, 1, null));
     try expect(!played.resting(&p.s));
 }
+
+test "rest: a winded hunter sleeps before it hunts, and a parched sleeper wakes" {
+    var p = try Scene.init(true);
+    defer p.deinit();
+    const h = try p.founder("allosaurus", 60, 60, false);
+    _ = try p.founder("thescelosaurus", 72, 60, false);
+    try p.census();
+    const s = &p.s;
+    const b = &s.population.?.herd;
+    b.ecology.day_fraction = 0.15;
+    const plan = &b.plans[h.index];
+    const d = b.kernel.dinoRow(h.index);
+    d.hunger = 0.75;
+    d.thirst = 0.1;
+    plan.fatigue = 0.9;
+    plan.think = 0;
+    _ = try run(b, 2);
+    try expect(ai.state(d) == .doze or ai.state(d) == .to_rest);
+
+    s.progress.mode = .sandbox;
+    try s.submit(.{ .animal = .{ .take = .{ .dinosaur = h } } });
+    plan.fatigue = 0.8;
+    try s.submit(.{ .animal = .rest });
+    try s.step();
+    try expect(played.resting(s));
+    d.thirst = 1;
+    for (0..3 * HZ) |_| try s.step();
+    try expect(!played.resting(s) and plan.wild.manual.action == .none);
+}

@@ -554,11 +554,12 @@ pub fn dinoTick(b: *Batch, i: usize, dt: f64) !void {
     a.remaining = tm.down(before, dt);
     switch (a.action) {
         // Like the owner it sleeps until rested, and on until morning.
+        // It does not sleep through starving or parching.
         .rest => {
             const env = b.kernel.env;
             const night = env.reserve and env.dark and !p.wild.kind.profile().night;
             if (d.state == DS.DS_DOZE) {
-                if (p.fatigue == 0 and !night) getUp(d, a);
+                if ((p.fatigue == 0 and !night) or ((d.hunger >= 1 or d.thirst >= 1) and !tired.dropped(d, p))) getUp(d, a);
             } else if (a.remaining <= 1e-8) a.* = .{ .dx = a.dx, .dz = a.dz, .run = a.run };
         },
         .none => try walk(d, p, a, if (i < b.kernel.dino_wet.len) b.kernel.dino_wet.items[i] else .{}),

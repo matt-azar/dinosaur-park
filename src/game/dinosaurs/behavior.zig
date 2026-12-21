@@ -331,8 +331,9 @@ pub const Routine = struct {
         if (thinking) {
             const lay = tired.lying(d);
             try self.decide();
-            // It gets to its feet, then decides again where to go.
-            if (lay and !tired.lying(d)) return tired.rise(d, p);
+            // It gets to its feet, then decides again where to go. A
+            // breakout or a takeoff goes ahead at once.
+            if (lay and !tired.lying(d) and !p.wild.airborne and state(d) != .rampage) return tired.rise(d, p);
         }
         if (self.plan.wild.airborne or state(d) == .to_swim or self.plan.wild.food == .fish) return;
         try self.act(dt, thinking);
@@ -367,6 +368,7 @@ pub const Routine = struct {
         if (hungry) {
             if (d.has(sp.CARNIVORE)) {
                 if (try water.meal(self) or try self.goHunt() or flight.venture(self) or try social.raid(self)) return;
+                if (self.tooTiredToHunt()) return habits.seekBed(self);
             } else if (try self.goPlants()) return;
         }
         if (dry and !first and try self.goDrink(-1)) return;
@@ -640,6 +642,12 @@ pub const Routine = struct {
         return self.g.drinkEdge(self.g.cellOf(d.x), self.g.cellOf(d.z), self.turn.batch.kernel.env.reserve, straightBody(d, &shapes));
     }
 
+    /// It cannot run anything down, so it sleeps first unless it is
+    /// desperate. A carcass it still walks to.
+    fn tooTiredToHunt(self: *const Routine) bool {
+        return tired.isWinded(self.d) and !social.critical(self.turn.batch, self.d);
+    }
+
     fn goHunt(self: *Routine) !bool {
         const choice = hunting.nearest(self.turn.batch, self.d, self.plan, self.region);
         if (choice == null or choice.?.living()) {
@@ -647,6 +655,7 @@ pub const Routine = struct {
             if (try water.lurk(self)) |started| return started;
         }
         const prey = choice orelse return false;
+        if (prey.living() and self.tooTiredToHunt()) return false;
         // A peckish raptor follows a distant Thescelosaurus before it
         // settles for livestock. A carcass or a local dinosaur still wins.
         if (prey.kind == .alive and self.d.hunger <= 0.5 and try @import("hunting_select.zig").prowl(self)) return true;
