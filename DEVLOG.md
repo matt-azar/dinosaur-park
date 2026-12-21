@@ -14,115 +14,54 @@ This entry covers the work of 14 to 21 December, from 0.3.0 to 0.5.0.
 
 You can now take control of any dinosaur, goat or pig in a park or a nature reserve at any time.
 
-- Select a living animal and press Play on its card, or press Tab. Tab hands the animal back.
-- A played animal gets hungry and thirsty. It eats, drinks, bites, wades and swims.
-- A played animal can be seen in first or third person.
-- A grown male next to a ready female of his species can mate with E. The clutch or litter follows as usual.
-- You can play as an egg in a nest. Rock it until it hatches, and then carry on as the hatchling. Nests and eggs have new models.
-- A played Quetzalcoatlus flies. It rides thermals, folds its wings to dive and lands softly.
-- A Quetzalcoatlus flying low can grab a goat, a pig or a guest, carry it off and drop it. The fall does damage.
-- The Quetzalcoatlus has one model for walking and flying.
-- A short list of keys appears when you take over an animal, start walking, drive or fly.
+- Select an animal and press Play on its card, or press Tab. Tab hands it back.
+- A played animal gets hungry and thirsty. It eats, drinks, attacks, wades and swims.
+- A grown male can mate with a ready female of his species.
+- You can play as an egg in a nest and carry on as the hatchling.
+- A played Quetzalcoatlus flies. Flying low, it can grab a goat, a pig or a guest and drop it.
 
 ![A played Quetzalcoatlus over the park](docs/devlog/quetzalcoatlus-flying.jpg)
 
-![A nest with eggs](docs/devlog/nest-eggs.jpg)
-
 ### Animals
 
-- Every animal has an attack. Dinosaurs bite, kick, gore or swing their tails, and pigs use their tusks. An animal that is struck flees or fights back.
-- When a carnivore attacks an animal, or the owner shoots or hits one, the animal's health bar shows at the top of the screen.
-- Herbivores of a tonne or more charge small carnivores, and parents defend their nests.
-- Every dinosaur is now as large as the biggest published estimates for its species. Brachiosaurus weighs 46.9 tonnes and is 22 meters long. Animals already in a park keep their size.
-- Animals live twice as long and breed half as often. Each animal has its own lifespan, so animals released together no longer die together.
-- Dinosaurs turn smoothly with momentum. Tails bend around fences.
-- Dinosaurs plant their feet on slopes, and their necks and tails trail behind a turn.
-- Carnivores have their own animations for stalking, rushing, biting and feeding.
-- Animals cross shallow water on their way. Deinosuchus and Spinosaurus swim across deep water.
-- Brachiosaurus feeds over the fence line and no longer starves beside it.
-- The notice for a dead dinosaur has a button that takes you to the body.
+- Every animal has an attack. An animal that is struck flees or fights back, and its health bar shows at the top of the screen.
+- Large herbivores charge small carnivores, and parents defend their nests.
+- Every dinosaur is now as large as the biggest published estimates for its species.
+- Animals live twice as long and breed half as often.
+- Dinosaurs turn smoothly, plant their feet on slopes and have new hunting animations.
 
-### Guests and staff
+### Guests, staff and vehicles
 
-- Guests near the owner hold short spoken conversations, mostly within their party.
-- Encouraging a worker raises their work rate by 30% for the rest of the day. Greeting a guest shows how much happier it made them.
-- Mechanics, security and medics park by the road and walk the last stretch.
-- Vehicles keep to their lane, drive around parked vehicles, stop for people and wait at gates. Guests wait for traffic at crossings.
-- Roads are four cells wide, with two cells for each lane.
-- In a storm, guests wait on benches inside the Storm Shelter. The shelter has a room with storm supplies.
-- The guest list can be filtered, and each guest's card explains their rating.
-- Bus drivers can let everyone off at the next stop.
-- A high ticket price mainly lowers the number of arriving guests. An overpriced ticket costs at most about a third of a star.
-- Dave answers questions from the state of the park. He can find a given animal, explain how to build things and list the keys of a played animal.
+- Guests near the owner hold short spoken conversations.
+- Vehicles keep to their lane, stop for people and park by the road. Roads are four cells wide.
+- Guests shelter inside the Storm Shelter during storms.
+- Next to any vehicle, F talks to the crew and E takes the wheel. You can take over a helicopter in flight.
 
-![Inside the Storm Shelter](docs/devlog/storm-shelter.jpg)
+### Islands and missions
 
-### The owner and vehicles
+- The new Huge island is 768 cells (about 1.5 km) across, twice the width of the largest island before.
+- Rain erosion carves valleys over the whole of a new island.
+- Terrain tools work while people and animals stand on the ground.
+- There are three new missions: Last Patrol, The Tables Turn and A Day in the Reeds.
 
-- Next to any vehicle, F talks to the crew and E takes the wheel. This works for buses, jeeps, trucks, the buggy and the helicopter.
-- You can click a helicopter in flight and choose to fly it yourself. H hands it back to the pilot.
-- Shift crouches, as C does.
-- The axe shows in your hands in first person.
-- Vehicle windows are see-through.
-- F, E and H show a message when they can't be used.
-- The office computer has Solitaire and a pinball table.
+### Graphics and interface
 
-### Islands and building
-
-- The new Huge island is 768 cells (about 1.5 km) across, twice the width of the largest island before. The sizes are now Tiny, Small, Medium, Large and Huge. A saved park keeps its size.
-- Rain erosion carves valleys over the whole of a new island. Islands have varied ridges, freshwater basins and forested valleys.
-- Terrain tools work while people and animals stand on the ground. Animals swim in a pond you flood.
-- A new park can borrow up to $250,000 at 1% a day.
-- Buildings assemble on site over a few seconds.
-- Building upkeep rises with trade. Each building has a smaller fixed cost plus a cost for each sale or room night.
-
-### Missions
-
-- Last Patrol: survive on foot with 60 rounds until every carnivore is dead.
-- The Tables Turn: play a Tyrannosaurus and catch the owner.
-- A Day in the Reeds: play a wild pig and survive one day.
-- Missions played as an animal start in third person.
-
-### Graphics
-
-- The game has a painted look with one color palette. Shadows are teal and violet, and the distance fades into haze.
-- The sun sits lower, sunlight scatters through the fog, and clouds have warm tops and violet bases.
-- Mountain faces show painted rock layers. Guest paths are paved with broad limestone slabs, and roads have cream lane markings.
-- There are six new kinds of ordinary tree, a giant sequoia, and cypresses in the woods.
-- Most buildings were repainted or refitted and have new build-menu pictures. The Viewing Tower and Viewing Platform have proper stairs and handrails.
-- Walk-in rooms are furnished and lit.
-- Dinosaurs have new hide markings, and guests have painted faces.
-- Shadows follow the sun smoothly.
+- The game has a painted look with one color palette, a lower sun and haze in the distance.
+- There are seven new kinds of tree, and most buildings were repainted.
 - The camera can zoom out much further.
-- On a laptop with Intel UHD integrated graphics, the Low preset stays above 30 fps on every shot of the built-in benchmark and averages 41 fps.
-
-### Interface
-
-- The interface takes less room. The dock is a strip of icons, windows fit their contents, and panels are see-through with rounded corners.
-- F1 hides the whole interface.
-- Esc closes the open window first.
-- Rows in Settings and Controls light up under the pointer, and clicking a label works the control beside it.
-- The version number shows on the start screen.
-
-### Saves
-
-- Parks saved in 0.3 open in 0.5.0. On the title screen, Load park offers to bring them over.
-- Missions do not carry over. Guests, staff and the money history start fresh in a converted park.
+- The interface takes less room, and F1 hides it.
 
 ### Removed
 
 - The Exercises mode is gone. Missions remain.
-- Save backups and the "Last visit" slot are gone. All parks share one autosave.
-- The weeping willow tree is gone.
 
 ### Technical addendum: the new engine
 
 - Almost all of the game is now written in Zig. This covers the simulation, the terrain and its tools, saves, the interface, key bindings, animation, procedural meshes, sound mixing and asset loading. It is about 196,000 lines.
 - The simulation steps on one fixed clock at 15 ticks a second. A park plays the same at any frame rate, and the same seed gives the same result.
-- Godot 4.7 is the front end. It draws the game with its Compatibility (OpenGL) renderer through a small native extension, using the shaders, sky, fog, lighting and graphics presets from 0.3.1. The Godot side is about 5,500 lines of GDScript and 2,800 lines of shaders.
+- Godot 4.7 is the front end. It draws the game with its Compatibility (OpenGL) renderer through a small native extension, using the shaders, sky, fog, lighting and graphics presets from 0.3.1.
 - Version 0.4.0, a test build, drew the game with its own renderer on SDL3. It was slower on integrated graphics and lost 0.3.1's lighting, so 0.5.0 went back to Godot for drawing and kept the Zig game.
-- Speech, autosaves and shader compiling run off the main thread or ahead of time, so they do not stall frames.
-- Desktop builds are made for Linux, Windows and macOS.
+- On a laptop with Intel UHD integrated graphics, the Low preset stays above 30 fps on every shot of the built-in benchmark and averages 41 fps.
 
 ## Devlog 3: Survival, missions, breeding and a faster game
 
