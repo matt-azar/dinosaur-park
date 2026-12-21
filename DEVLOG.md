@@ -8,7 +8,7 @@ Newest entry first. Each entry is also posted on itch.io with its build.
 
 This entry covers the work of 14 to 21 December, from 0.3.0 to 0.5.0.
 
-![Playing as a dinosaur in its exhibit](docs/devlog/play-animal.jpg)
+![Playing as a Tyrannosaurus in its exhibit](docs/devlog/050-played-rex.jpg)
 
 ### Play as any animal
 
@@ -20,7 +20,9 @@ You can now take control of any dinosaur, goat or pig in a park or a nature rese
 - You can play as an egg in a nest and carry on as the hatchling.
 - A played Quetzalcoatlus flies. Flying low, it can grab a goat, a pig or a guest and drop it.
 
-![A played Quetzalcoatlus over the park](docs/devlog/quetzalcoatlus-flying.jpg)
+![A played Quetzalcoatlus over the park](docs/devlog/050-quetzalcoatlus-flight.jpg)
+
+![The interface while playing an Allosaurus](docs/devlog/050-playing-interface.jpg)
 
 ### Animals
 
@@ -44,12 +46,16 @@ You can now take control of any dinosaur, goat or pig in a park or a nature rese
 - Terrain tools work while people and animals stand on the ground.
 - There are three new missions: Last Patrol, The Tables Turn and A Day in the Reeds.
 
+![A new Huge island](docs/devlog/050-huge-island.jpg)
+
 ### Graphics and interface
 
 - The game has a painted look with one color palette, a lower sun and haze in the distance.
 - There are seven new kinds of tree, and most buildings were repainted.
 - The camera can zoom out much further.
 - The interface takes less room, and F1 hides it.
+
+![The showcase park](docs/devlog/050-park-wide.jpg)
 
 ### Removed
 
