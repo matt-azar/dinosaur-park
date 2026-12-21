@@ -1,0 +1,15 @@
+{
+  "title": "Animals favor their natural habitat",
+  "goal": "Each species settles, roams, grazes and beds on the ground that suits its strengths",
+  "accept": "In paired reserves each species spends clearly more time on its own kind of ground, with kills, starvation and survivors measured before and after, and park exhibits no harder to see",
+  "rank": 20,
+  "state": "claimed",
+  "needs": [],
+  "handoff": "docs/handoffs/animal-habitat.md",
+  "mode": "manual",
+  "owner": "Claude@cloud-niche",
+  "paths": [
+    "docs/handoffs/animal-habitat.md"
+  ],
+  "risk": "simulation"
+}
