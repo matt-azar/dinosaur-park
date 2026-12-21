@@ -3,13 +3,18 @@
   "goal": "When two vehicles meet head-on on a narrow path with no shoulder and no other street, the one with the shorter way back reverses to the nearest spot where it can pull aside, instead of both giving up after 12 seconds (Matt, 2026-12-21: 'Yes add')",
   "accept": "A test with two vehicles meeting on a one-lane bridge or path: one reverses to a pull-aside spot, both reach their goals, no overlap; existing traffic tests pass; independent simulation review",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/item-210.md",
   "risk": "simulation",
-  "mode": "manual",
-  "owner": "Claude@cloud-standoff",
-  "paths": [
-    "docs/handoffs/item-210.md"
-  ]
+  "review": {
+    "by": "Claude subagent (independent read-only review)",
+    "summary": "code reviewed: d2afd3f changes needed (livelock, stale reverse on replan, buses, validation); acb92ba ok with notes, all fixed, replay/reload identical; 3990058 applies its bystander note; HEAD adds the handoff only",
+    "revision": "2f2eaa0af920b1ca5e680091740fb688759a53fa"
+  },
+  "checkpoint": {
+    "revision": "2f2eaa0af920b1ca5e680091740fb688759a53fa",
+    "checks": "vehicle tests 115/115 incl. standoff with mid-reverse reload and jammed give-up; tests/run_all.sh -q ENGINE PASS at d2afd3f and acb92ba"
+  },
+  "completed_by": "Claude@cloud-standoff"
 }
