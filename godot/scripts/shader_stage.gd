@@ -192,8 +192,8 @@ func _build(host_node: Node, c: PackedFloat32Array) -> void:
 	# host.shadow_mode); none on Low. Outdoors the fog always has some sun scatter, day and night
 	# (host.SUN_SCATTER_FLOOR); indoors there is no sun and no scatter. Each
 	# with no warm-up light, the point light, the spot light and both.
-	# The browser cannot keep compiled programs between visits, so it compiles
-	# only the outdoor states with no extra light or both lights here; the
+	# The game cannot save compiled programs in the browser (only Chromium's
+	# own cache helps, on later visits), so it compiles only the outdoor states with no extra light or both lights here; the
 	# rest compile the first time play needs them (a one-off hitch).
 	var browser := OS.has_feature("web")
 	var maps: Array = [-1] if _level <= 0 else ([DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS] if _level >= 3 else [DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS])

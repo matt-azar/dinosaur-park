@@ -482,7 +482,7 @@ func step(host_node: Node, covered: bool = false) -> bool:
 		TexLib.warm_up()
 		_spawn_specks(host_node)
 		_states.clear()
-		# The browser compiles every visit (no program cache): only the
+		# The game cannot save compiled programs in the browser: only the
 		# park's own shadow mode here, the other one on first use.
 		for other: bool in ([false] if _unshadowed or OS.has_feature("web") else [true, false]):
 			for lit: bool in [true, false]:
