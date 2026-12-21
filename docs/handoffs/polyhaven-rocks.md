@@ -36,7 +36,7 @@ Matt (2026-12-21, after the [rock trial](polyhaven-trial.md)): "Add the rest of 
 
 ## Measured
 
-See Tests.
+Godot frontend, llvmpipe in a cloud container: the Showcase with the eleven scans and one old boulder (shape 0) placed by `park edit` at cells 160-170, 120-124 (world about 331, 12.6, 245). All draw textured, lit and shadowed on High and Low. They look darker than Poly Haven's previews, the mossy ones nearly black, because the per-rock tint (`forest.rockRow`, 0xa39a88-0xd3c4a2) multiplies the photo color. Pictures: project files `agent-shots/2026-12-21-polyhaven-rocks/`. Not seen on a real GPU.
 
 ## Tests
 
@@ -52,4 +52,4 @@ See Tests.
 
 ## Left
 
-Matt's look in game, and his call on island generation.
+Matt's look in game, and his call on island generation. If they read too dark, skip the tint for shapes 5 and up or lighten the color maps.

@@ -34,5 +34,10 @@
     "assets/standalone/environment/rock_moss_set_01_n.png",
     "assets/standalone/environment/rock_moss_set_02.png",
     "assets/standalone/environment/rock_moss_set_02_n.png"
-  ]
+  ],
+  "next": "Matt's look in game and his call on island generation",
+  "checkpoint": {
+    "revision": "dd12289ea94a4dbc61d5685fe33f85ca3c8bc5dd",
+    "checks": "zig build test exit 0; tests/run_all.sh -q ENGINE PASS; Godot Showcase shots High and Low show all eleven scans textured and shadowed"
+  }
 }
