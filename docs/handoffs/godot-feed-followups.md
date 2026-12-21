@@ -1,28 +1,40 @@
 # Godot feed follow-ups after item-212
 
-Status: open
+Status: done
 
-Starter note from Claude@cloud-drawslots, December 21, 2026. Matt said "yes" (20:41 UTC) to the next two items after [item-212](item-212.md) (model draw slots in Zig), plus one source for three rules. Nothing below is started.
+Claude@cloud-feedfollow, December 21, 2026. Item-214. Matt said "yes" (20:41 UTC) to the two items after [item-212](item-212.md): terrain chunk visibility on Huge, and the overlay mesh rebuild. One source for three duplicated rules came with them.
 
-## The work
+## Done
 
-1. **Terrain chunk visibility on Huge.** `host.gd` `_update_terrain` (around line 2229) sets visibility on every terrain, water and cover chunk each frame, and runs a distance-to-box test per cover chunk, plus about 20 shader parameters. Huge has about 1,300 chunks. Cloud `[cost]` lap "terrain chunks" on a full Huge reserve (`park new 7 768 --mode reserve --stock full`): 0.7-0.9 ms. The item-212 pattern applies: Zig decides and returns only the chunks whose visibility changed (`src/godot/model_slots.zig` shows the shape, ops as a PackedInt32Array). Set node visibility only on change. The materials and global shader parameters stay in Godot. Check whether the 20 parameter sets also change only on change.
-2. **Overlay mesh rebuilt every frame.** `host.gd` `_draw_overlays` (around line 1618) builds a new mesh from Zig's overlay arrays every frame: lap "far trees and overlays" 0.4-0.7 ms in cloud (Showcase and Huge). Have Zig hand out a change counter (or a hash of the overlay vertices) and skip the rebuild when it is the same.
-3. **One source for three rules.** These are written in both languages. Make Zig the only copy and send the values (for example in `host.camera()`, or a small call read when the preset changes):
-   - `CLUTTER_DIST` (`host.gd:71`) and `clutter_dists` (`src/godot/gpu.zig:1241`)
-   - `VIEW_M` (`host.gd:67`) and `policy.VIEW_M` (`src/godot/policy.zig:11`)
-   - `night_at` (`host.gd`, about line 1219) and `policy.nightAt` (`policy.zig:120`). **They already differ**: Zig wraps the phase and clamps, GDScript does neither. Find which callers can pass a phase outside 0..1 and say in the handoff whether anything on screen changes. If it does, it is a fix, and it needs before-and-after pictures at dusk and dawn.
+- **Terrain chunks.** `src/godot/terrain_vis.zig` (new, std only) keeps each ground cover chunk's box and last visibility and returns only the chunks that changed (`cover_vis_boxes`, `cover_vis`). `host.gd` `_update_terrain` sets ground and water visibility only when the title, the park or the chunk list changes, and the shader settings only when one changes. The water and grass clock is still set every frame.
+- **Rule for other scripts:** the host no longer shows every chunk again each frame. A script that hides or shows chunks itself must set `terrain_vis_mode = -1` and `cover_boxes_dirty = true` when done, as `shader_warm.gd` and `gpu_cost.gd` now do.
+- **One source.** `policy.zig` holds the only copy of the view range (`VIEW_M`), the clutter reach (`CLUTTER_DIST`) and the night curve (`nightAt`). `host.camera()` sends the first two in lanes 70 and 71 (72 floats now). Night was already in lanes 67 and 68.
+- **Night curve: Zig's wins, and nothing on screen changes.** The script's copy was a fallback for a camera array shorter than 68 floats, and the array has always been longer. It never ran, so there was no visible mismatch to fix.
 
-The look must not change (except a confirmed fix in 3). Prove it with `--shots` before and after, compared pixel by pixel, as item-212 did, and time it with Matt's new fixed benchmark `tools/bench/compare.sh BASE .` (docs/profiling.md "Fixed benchmark"; `--xvfb` in the cloud gives CPU figures only).
+## Tried and taken out: the overlay rebuild
 
-## Claims
+Skipping the rebuild when nothing changed almost never applies: the minimap's view wedge and animal dots move every frame, so the HUD's vertices differ every frame. Cutting the HUD into meshes of 1,536 vertices and building only the changed ones gave 0.23 to 0.19 ms on the Showcase, but 0.32 to 0.37 ms on Huge, where dots fill most pieces. Pieces of 768 to 6,144 vertices were no better on Huge. It was not worth the code, so the overlay path is as before. What would help is drawing the minimap's moving marks apart from the rest of the HUD (its own vertex range and mesh), so the rest can be skipped. The most that can save is about 0.2 ms a frame.
 
-`host.gd` is claimed by item-173 and `src/godot.zig` by item-198. item-212 made small edits outside their changes under rule 13. Do the same, or coordinate. `src/godot/gpu.zig` is item-173's too.
+## Measured
 
-## Cloud setup that worked
+`0.5.0-dev`, cloud VM (llvmpipe), Low, 320x180, median of 80 frames, each build run twice, alternating:
 
-- Zig: `pip install /mnt/project-files/tool-cache/ziglang-0.17.1-*.whl`, symlink its `zig` into `~/.local/bin`. Godot: unzip `/mnt/project-files/tool-cache/Godot_v4.7-stable_linux.x86_64.zip`, link it as `~/.local/bin/godot`.
-- `DINOPARK_CACHE=~/.cache/dinopark`, `MESA_SHADER_CACHE_DISABLE=true`, own `XDG_DATA_HOME` and `XDG_CONFIG_HOME`.
-- `zig build godot -Doptimize=ReleaseFast -Dstrip=true` takes about 4 minutes. Then `tools/godot.sh --xvfb --mute --no-build --showcase --size 640x360 --fixed-size --quality medium --benchmark 40 --warmup 8` prints a `[cost]` line every 10 s with the laps.
-- `tests/godot_host.sh --skip-build --m3-only` and `--flow-only` print FAIL in the container for the missing ALSA device only. Read the PASS lines.
-- `zig build test` takes about 15 minutes. The `park` module failed once under load and passed on a rerun.
+| `_update_terrain` | Before | After |
+| --- | --- | --- |
+| Huge (frozen bench park) | 0.42-0.45 ms | 0.02-0.03 ms |
+| Showcase | 0.09 ms | 0.04 ms |
+
+`tools/bench/compare.sh --xvfb --parks medium,huge --quality low --size 320x180 --shot 2 --warm 2 e04288c 0d06e648`: whole frames are within noise (medium +0.3%, huge -2.5%), same end state in every run. Software rendering takes 125-184 ms a frame there, so a 0.4 ms saving cannot show. The huge figure is also flattered: the last old-build run overlapped the start of a test run. That comparison ran on `0d06e648`, which still had the overlay pieces. The terrain part is the same in the final commit. Not measured on `dellpc` or `mjapc`.
+
+Look: 27 `--shots --hud` views before and after (Showcase in all four presets, dawn, dusk and night, and the Huge reserve on Medium and High) are pixel-identical.
+
+## Tests
+
+- `zig build test`, `tests/run_all.sh -q` (ENGINE PASS): on the version with the overlay pieces. After taking them out: `zig test src/godot/terrain_vis.zig`, `zig build test-core`, `zig build godot`.
+- `tests/godot_host.sh --skip-build --m3-only` and `--flow-only`: both checks PASS. The scripts still print FAIL for the container's missing ALSA device only.
+- Independent Claude review of `0d06e648`: no real bugs. Its points on the camera length check and a stale comment are fixed. One is left: after a shader warm-up in play, all cover chunks stay submitted for one extra frame, which the ground shader hides.
+
+## Left
+
+- Optional: the minimap's own mesh (above).
+- Timing on Matt's machines.

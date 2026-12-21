@@ -244,8 +244,8 @@ static func run_flow_check(node: Node3D) -> void:
 static func run_m3_check(node: Node3D) -> void:
 	await _pump(node, 4)
 	var cam: PackedFloat32Array = node.host.camera()
-	if cam.size() < 70:
-		node._quit("M3_CHECK FAIL camera() returned %d floats, expected >= 70" % cam.size())
+	if cam.size() < 72:
+		node._quit("M3_CHECK FAIL camera() returned %d floats, expected >= 72" % cam.size())
 		return
 	var chunk_count: int = node.host.terrain_chunk_count()
 	if chunk_count <= 0:

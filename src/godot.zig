@@ -25,7 +25,6 @@ const inputdiff = @import("godot/inputdiff.zig");
 const ground_hash = @import("godot/ground_hash.zig");
 const ModelSlots = @import("godot/model_slots.zig");
 const TerrainVis = @import("godot/terrain_vis.zig");
-const Overlay = @import("godot/overlay_pieces.zig");
 const web_audio = @import("web/audio.zig");
 const types = @import("core/assets/model_data.zig");
 
@@ -910,11 +909,6 @@ var model_slots: ModelSlots.Slots = .{ .gpa = alloc };
 var model_rows: std.ArrayList(f32) = .empty;
 /// The ground cover chunks' visibility record (item-214).
 var cover_vis: TerrainVis.Vis = .{ .gpa = alloc };
-/// The world overlay and HUD vertices the script last built (item-214).
-var world_pieces: Overlay.Pieces = .{ .gpa = alloc };
-var hud_pieces: Overlay.Pieces = .{ .gpa = alloc };
-/// HUD vertices in one mesh: whole triangles, about 256 quads.
-const HUD_PIECE = 1536;
 
 fn floats(n: usize) gd.PackedFloat32Array {
     var out = gd.PackedFloat32Array.init();
@@ -995,10 +989,6 @@ fn colors(n: usize) gd.PackedColorArray {
     return out;
 }
 
-fn hudPiece(piece: i64) []const @import("presentation/rendering/types.zig").Vertex {
-    return Overlay.cut(hudOverlaySlice(), @intCast(@max(0, piece)), HUD_PIECE);
-}
-
 /// Which attribute of a part or of the terrain a call returns.
 const Attribute = enum(i64) { position, normal, uv, uv2, color, joints, weights };
 
@@ -1024,10 +1014,6 @@ const ParkHost = struct {
         model_slots = .{ .gpa = alloc };
         cover_vis.deinit();
         cover_vis = .{ .gpa = alloc };
-        world_pieces.deinit();
-        world_pieces = .{ .gpa = alloc };
-        hud_pieces.deinit();
-        hud_pieces = .{ .gpa = alloc };
     }
     pub fn deinit(_: *ParkHost) void {}
 
@@ -1382,29 +1368,6 @@ const ParkHost = struct {
         out.itemsMut()[0..2].* = .{ @intCast(hud_start), @intCast(total) };
         return out;
     }
-    /// What to build again this frame: 1 when the world overlay changed,
-    /// then the changed HUD pieces (src/godot/overlay_pieces.zig).
-    pub fn overlayChanges(_: *ParkHost) gd.PackedInt32Array {
-        const world = world_pieces.update(std.mem.sliceAsBytes(worldOverlaySlice()), std.math.maxInt(u32)) catch |err| {
-            _ = fail(err);
-            return ints(0);
-        };
-        const size = HUD_PIECE * @sizeOf(@import("presentation/rendering/types.zig").Vertex);
-        const hud = hud_pieces.update(std.mem.sliceAsBytes(hudOverlaySlice()), size) catch |err| {
-            _ = fail(err);
-            return ints(0);
-        };
-        var out = ints(1 + hud.len);
-        const o = out.itemsMut();
-        o[0] = @intFromBool(world.len > 0);
-        @memcpy(o[1..], hud);
-        return out;
-    }
-    /// The script changed the meshes or the HUD's size: send everything.
-    pub fn overlayDirty(_: *ParkHost) void {
-        world_pieces.dirty();
-        hud_pieces.dirty();
-    }
     pub fn worldOverlayVec3(_: *ParkHost, what: i64) gd.PackedVector3Array {
         const vs = worldOverlaySlice();
         var out = vec3s(vs.len);
@@ -1429,8 +1392,8 @@ const ParkHost = struct {
         for (vs, 0..) |v, i| o[i * 4 ..][0..4].* = .{ v.normal[0], v.normal[1], v.normal[2], 0.0 };
         return out;
     }
-    pub fn hudVertices(_: *ParkHost, piece: i64, vp_w: f64, vp_h: f64) gd.PackedVector2Array {
-        const vs = hudPiece(piece);
+    pub fn hudVertices(_: *ParkHost, vp_w: f64, vp_h: f64) gd.PackedVector2Array {
+        const vs = hudOverlaySlice();
         const w: f32 = @floatCast(vp_w);
         const h: f32 = @floatCast(vp_h);
         var out = vec2s(vs.len);
@@ -1446,8 +1409,8 @@ const ParkHost = struct {
     /// - UV.x == -2.0: solid/shade (coverage in COLOR.a)
     /// - UV.x in [0, 1]: premultiplied atlas art
     /// - UV.x >= 1.5: text glyphs (subtract 2.0 in shader)
-    pub fn hudUvs(_: *ParkHost, piece: i64) gd.PackedVector2Array {
-        const vs = hudPiece(piece);
+    pub fn hudUvs(_: *ParkHost) gd.PackedVector2Array {
+        const vs = hudOverlaySlice();
         var out = vec2s(vs.len);
         for (out.itemsMut(), vs) |*o, v| {
             if (v.normal[2] == -1.0) {
@@ -1462,8 +1425,8 @@ const ParkHost = struct {
         }
         return out;
     }
-    pub fn hudColors(_: *ParkHost, piece: i64) gd.PackedColorArray {
-        const vs = hudPiece(piece);
+    pub fn hudColors(_: *ParkHost) gd.PackedColorArray {
+        const vs = hudOverlaySlice();
         var out = colors(vs.len);
         for (out.itemsMut(), vs) |*o, v| {
             const a: f32 = if (v.normal[2] == -1.0) std.math.clamp(v.normal[0], 0.0, 1.0) else 1.0;
@@ -2241,8 +2204,6 @@ const ParkHost = struct {
         gd.registerMethod(ParkHost, n, "minimap_pixels", minimapPixels);
         gd.registerMethod(ParkHost, n, "pasture_pixels", pasturePixels);
         gd.registerMethod(ParkHost, n, "overlay_counts", overlayCounts);
-        gd.registerMethod(ParkHost, n, "overlay_changes", overlayChanges);
-        gd.registerMethod(ParkHost, n, "overlay_dirty", overlayDirty);
         gd.registerMethod(ParkHost, n, "world_overlay_vec3", worldOverlayVec3);
         gd.registerMethod(ParkHost, n, "world_overlay_colors", worldOverlayColors);
         gd.registerMethod(ParkHost, n, "world_overlay_normals4", worldOverlayNormals4);

@@ -136,7 +136,7 @@ var fixed_vpc: SubViewportContainer
 var fixed_vp: SubViewport
 var scene_root: Node
 var hud_layer: CanvasLayer
-var hud_pieces: Array[MeshInstance2D] = []
+var hud_node: MeshInstance2D
 var hud_mat: ShaderMaterial
 var atlas_serial := -1
 var minimap_serial := -1
@@ -191,8 +191,6 @@ var cover_boxes_dirty := true
 ## The terrain shader settings last set: set again only when one changes.
 var terrain_param_key: Array = []
 var last_graze_scale := NAN
-## The view size the HUD was last built for.
-var hud_size := Vector2.ZERO
 var land_tex: ImageTexture
 # The ground noise lattice (item-174), the same for every park.
 var ground_hash_tex: ImageTexture
@@ -520,9 +518,11 @@ func _ready() -> void:
 	hud_layer.layer = 10
 	hud_layer.visible = not args.has("nohud") and (not args.has("shots") or args.has("hud"))
 	scene_root.add_child(hud_layer)
-	hud_pieces.clear()
+	hud_node = MeshInstance2D.new()
 	hud_mat = ShaderMaterial.new()
 	hud_mat.shader = hud_shader
+	hud_node.material = hud_mat
+	hud_layer.add_child(hud_node)
 	_setup_audio()
 	noise_tex = _clouds()
 	overlay_mat.set_shader_parameter("noise_tex", noise_tex)
@@ -674,7 +674,6 @@ func _exit_tree() -> void:
 	cover_mat = null
 	water_mat = null
 	sky_mat = null
-	hud_pieces.clear()
 	hud_mat = null
 	overlay_mat = null
 	surface_tex = null
@@ -1618,24 +1617,12 @@ func _take_atlas() -> void:
 			RenderingServer.global_shader_parameter_set("graze_tex", pasture_tex)
 
 
-## Builds only what changed (item-214): Zig compares the vertices with the
-## last frame's. The HUD is cut into pieces, because the minimap moves every
-## frame and the rest of it rarely does.
 func _draw_overlays() -> void:
-	var vp_size := _viewport().get_visible_rect().size
-	if vp_size != hud_size:
-		hud_size = vp_size
-		host.overlay_dirty()
-	var changes: PackedInt32Array = host.overlay_changes()
-	if changes.is_empty():
+	var counts: PackedInt32Array = host.overlay_counts()
+	if counts.size() < 2:
 		return
-	if changes[0] != 0:
-		_build_world_overlay(host.overlay_counts()[0])
-	for i in range(1, changes.size()):
-		_build_hud_piece(changes[i])
-
-
-func _build_world_overlay(hud_start: int) -> void:
+	var hud_start := counts[0]
+	var total := counts[1]
 	if hud_start > 0:
 		var wv: PackedVector3Array = host.world_overlay_vec3(0)
 		var wn: PackedVector3Array = host.world_overlay_vec3(1)
@@ -1660,29 +1647,27 @@ func _build_world_overlay(hud_start: int) -> void:
 	else:
 		world_overlay.mesh = null
 		world_overlay.visible = false
-
-
-func _build_hud_piece(piece: int) -> void:
-	# Tree order is drawing order, so the pieces stack as one mesh did.
-	while hud_pieces.size() <= piece:
-		var node := MeshInstance2D.new()
-		node.material = hud_mat
-		hud_layer.add_child(node)
-		hud_pieces.append(node)
-	var hv: PackedVector2Array = host.hud_vertices(piece, hud_size.x, hud_size.y)
-	var hu: PackedVector2Array = host.hud_uvs(piece)
-	var hc: PackedColorArray = host.hud_colors(piece)
-	var hm: ArrayMesh = null
-	if hv.size() > 0 and hu.size() == hv.size() and hc.size() == hv.size():
-		hm = ArrayMesh.new()
-		var harr := []
-		harr.resize(Mesh.ARRAY_MAX)
-		harr[Mesh.ARRAY_VERTEX] = hv
-		harr[Mesh.ARRAY_TEX_UV] = hu
-		harr[Mesh.ARRAY_COLOR] = hc
-		hm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, harr)
-	hud_pieces[piece].mesh = hm
-	hud_pieces[piece].visible = hm != null
+	if total > hud_start:
+		var vp_size := _viewport().get_visible_rect().size
+		var hv: PackedVector2Array = host.hud_vertices(vp_size.x, vp_size.y)
+		var hu: PackedVector2Array = host.hud_uvs()
+		var hc: PackedColorArray = host.hud_colors()
+		if hv.size() > 0 and hu.size() == hv.size() and hc.size() == hv.size():
+			var hm := ArrayMesh.new()
+			var harr := []
+			harr.resize(Mesh.ARRAY_MAX)
+			harr[Mesh.ARRAY_VERTEX] = hv
+			harr[Mesh.ARRAY_TEX_UV] = hu
+			harr[Mesh.ARRAY_COLOR] = hc
+			hm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, harr)
+			hud_node.mesh = hm
+			hud_node.visible = true
+		else:
+			hud_node.mesh = null
+			hud_node.visible = false
+	else:
+		hud_node.mesh = null
+		hud_node.visible = false
 
 
 func _setup_audio() -> void:
