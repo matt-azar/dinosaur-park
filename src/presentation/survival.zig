@@ -112,7 +112,8 @@ pub fn click(ui: *hud.Ui, s: *Sim, action: Action) !?play.Action {
             return chamber(ui, s);
         },
         .command => |command| {
-            if (command == .rest or command == .wake or command == .respawn) ui.panel = .none;
+            // A refused rest leaves the pack open (0.3.1). `applied` closes it.
+            if (command == .wake or command == .respawn) ui.panel = .none;
             return command;
         },
     }
@@ -219,6 +220,12 @@ pub fn key(ui: *hud.Ui, s: *Sim, code: u32) !?play.Action {
     if (!handles(ui, s, code)) return null;
     if (s.owner.dead) return if (s.progress.mode == .mission) null else .respawn;
     if (s.survival.life.asleep) return .wake;
+    // 0.3.1 kept the pack open while a tool or project key changed what
+    // is in hand. Only E, I and Esc close it from the keyboard.
+    const open = ui.panel == .inventory;
+    defer if (open and code != sdl.SDLK_ESCAPE and code != sdl.SDLK_E and code != sdl.SDLK_I and code != sdl.SDLK_B) {
+        ui.panel = .inventory;
+    };
     return switch (code) {
         sdl.SDLK_ESCAPE => click(ui, s, .close),
         sdl.SDLK_E, sdl.SDLK_I => click(ui, s, .inventory),
@@ -389,7 +396,20 @@ pub fn applied(ui: *hud.Ui, s: *const Sim, action: play.Action) void {
             } else station.feedback(ui, s);
         },
         .throw_spear => _ = ready(ui, s),
-        .respawn, .wake => ui.panel = .none,
+        .respawn, .wake, .rest => ui.panel = .none,
+        // 0.3.1's own lines after a sip, a meal and the torch.
+        .sip => {
+            var buf: [48]u8 = undefined;
+            const left = s.survival.life.water;
+            ui.message(std.fmt.bufPrint(&buf, "Drank from the canteen. {d} sip{s} left.", .{ left, if (left == 1) "" else "s" }) catch unreachable);
+        },
+        .eat, .eat_raw => {
+            const stream = &s.events;
+            if (stream.len == 0) return;
+            const event = stream.rows[(stream.head + stream.len - 1) % stream.rows.len];
+            ui.message(if (std.mem.eql(u8, event.detail, "raw_meal")) "Ate raw meat." else "Ate cooked meat.");
+        },
+        .light => if (s.survival.life.torch and !@import("../game/wildlife/wildlife.zig").dark(s)) ui.message("Torch on. Animals see it."),
         else => {},
     }
 }
@@ -923,8 +943,8 @@ test "field parity inventory key, wheel, project selection, note binding and qui
     s.survival.outpost.count = 1;
     try t.expect(!handles(&ui, &s, sdl.SDLK_J));
     _ = try key(&ui, &s, sdl.SDLK_7);
-    try t.expect(q.held == .build and q.build == .tower and ui.panel == .none);
-    _ = try click(&ui, &s, .inventory);
+    // A project key keeps the pack open, as 0.3.1 did. A click closes it.
+    try t.expect(q.held == .build and q.build == .tower and ui.panel == .inventory);
     _ = try click(&ui, &s, .{ .select = .cabin });
     try t.expect(q.build == .cabin and ui.panel == .none);
     _ = try click(&ui, &s, .{ .equip = .rifle });

@@ -190,6 +190,11 @@ pub fn feedback(ui: *@import("../ui/hud/hud.zig").Ui, s: *const Sim) void {
         ui.message("Rust and leaves. Nothing left to recover here.");
     } else if (eq(u8, e.detail, "coast_station")) {
         ui.message("Coast station heard your call. Wait by the mast.");
+    } else if (eq(u8, e.detail, "cook")) {
+        // 0.3.1's lines at a burning fire.
+        ui.message(print(&buf, "Cooked {d} meat.", .{e.value}) catch "Cooked the meat.");
+    } else if (eq(u8, e.detail, "fuel")) {
+        ui.message("Wood on the fire.");
     }
 }
 

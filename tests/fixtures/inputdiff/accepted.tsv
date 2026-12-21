@@ -106,3 +106,6 @@ walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like 
 reserve.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
 survival.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
 mission.summit.walk.*	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt). 0.3.1 crouched only while Shift was held.
+reserve.pack	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt), also with the pack open, where 0.3.1 still crouched on C.
+survival.pack	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt), also with the pack open, where 0.3.1 still crouched on C.
+mission.summit.pack	Shift	engine-changes 2026-12-20 crouch-toggle: Shift toggles crouch like C (Matt), also with the pack open, where 0.3.1 still crouched on C.

@@ -107,42 +107,11 @@ mission.rex.first	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
 mission.rex.menu	F5	F5 behind the Esc menu in a mission says "Mission runs restart from the beginning." 0.3.1 ignored F5 there.
 mission.rex.third	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
 mission.summit.menu	F5	F5 behind the Esc menu in a mission says "Mission runs restart from the beginning." 0.3.1 ignored F5 there.
-mission.summit.pack	1	With the pack open the key closes it. 0.3.1 kept the pack open.
-mission.summit.pack	2	With the pack open the key closes it. 0.3.1 kept the pack open.
-mission.summit.pack	3	With the pack open the key closes it. 0.3.1 kept the pack open.
-mission.summit.pack	4	With the pack open the key closes it. 0.3.1 kept the pack open.
-mission.summit.pack	5	With the pack open the key closes it. 0.3.1 kept the pack open.
-mission.summit.pack	B	B with the pack open closes it and shows the raw error "MissionRestricted". 0.3.1 kept the pack open and said Not tired enough to sleep.
-mission.summit.pack	C	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-mission.summit.pack	F1	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-mission.summit.pack	F3	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-mission.summit.pack	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.pack	M	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-mission.summit.pack	Q	With the pack open the key closes it. 0.3.1 kept the pack open.
-mission.summit.pack	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-mission.summit.pack	Tab	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-mission.summit.pack	V	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-mission.summit.pack	Z	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-mission.summit.walk.crouch	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
-mission.summit.walk.crouch	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.walk.crouch	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.summit.walk.crouch	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-mission.summit.walk.crouch	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
-mission.summit.walk.first	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
-mission.summit.walk.first	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.walk.first	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.summit.walk.first	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-mission.summit.walk.first	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
-mission.summit.walk.prone	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
-mission.summit.walk.prone	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.walk.prone	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.summit.walk.prone	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-mission.summit.walk.prone	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
-mission.summit.walk.third	B	B (sleep) is silent in a mission. 0.3.1 said Not tired enough to sleep.
-mission.summit.walk.third	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 mission.summit.walk.third	M	M does not hide the minimap in a mission. 0.3.1 toggled it.
-mission.summit.walk.third	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-mission.summit.walk.third	Tab	Tab is silent in a mission. 0.3.1 said No park view in a mission. Reach the flag.
 reserve.overview.menu	F5	Quick save still works behind the Esc menu, as overview.menu F5 (the test has no profile, so it shows Profile unavailable). 0.3.1 ignored F5 there.
 reserve.overview.window	B	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
 reserve.overview.window	Delete	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
@@ -156,69 +125,14 @@ reserve.overview.window	Tab	Windows and tools (item-151): a tool key closes the 
 reserve.overview.window	U	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
 reserve.overview.window	X	Windows and tools (item-151): a tool key closes the Reserve window. 0.3.1 kept the window open and picked the tool.
 reserve.overview.window	Y	The key closes the Reserve window. 0.3.1 kept it open.
-reserve.pack	1	With the pack open the key closes it. 0.3.1 kept the pack open.
-reserve.pack	2	With the pack open the key closes it. 0.3.1 kept the pack open.
-reserve.pack	3	With the pack open the key closes it. 0.3.1 kept the pack open.
-reserve.pack	4	With the pack open the key closes it. 0.3.1 kept the pack open.
-reserve.pack	5	With the pack open the key closes it. 0.3.1 kept the pack open.
-reserve.pack	B	B with the pack open closes it. 0.3.1 kept the pack open.
-reserve.pack	C	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-reserve.pack	F1	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-reserve.pack	F3	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-reserve.pack	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.pack	Q	With the pack open the key closes it. 0.3.1 kept the pack open.
-reserve.pack	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-reserve.pack	Tab	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-reserve.pack	V	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-reserve.pack	Z	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-reserve.swim	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.swim	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-reserve.walk.crouch	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.walk.crouch	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-reserve.walk.first	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.walk.first	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-reserve.walk.prone	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.walk.prone	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-reserve.walk.third	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-reserve.walk.third	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
 survival.menu	F5	Quick save still works behind the Esc menu, as overview.menu F5 (the test has no profile, so it shows Profile unavailable). 0.3.1 ignored F5 there.
-survival.pack	1	With the pack open the key closes it. 0.3.1 kept the pack open.
-survival.pack	2	With the pack open the key closes it. 0.3.1 kept the pack open.
-survival.pack	3	With the pack open the key closes it. 0.3.1 kept the pack open.
-survival.pack	4	With the pack open the key closes it. 0.3.1 kept the pack open.
-survival.pack	5	With the pack open the key closes it. 0.3.1 kept the pack open.
 survival.pack	B	B with the pack open closes it and lies down but does not go to the rest view at speed 4. 0.3.1 slept: You sleep in the open.
-survival.pack	C	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 survival.pack	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
-survival.pack	F1	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-survival.pack	F3	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-survival.pack	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-survival.pack	Q	With the pack open the key closes it. 0.3.1 kept the pack open.
-survival.pack	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-survival.pack	Tab	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-survival.pack	V	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
-survival.pack	X	X does not eat. 0.3.1 ate cooked meat from the pack.
-survival.pack	Z	With the pack open the key does nothing. 0.3.1 still crouched, went prone, switched the view, hid the interface or map, showed the stats or went to the park view.
 survival.room	2	Speed 2 and 3 do nothing inside the cabin. 0.3.1 changed the speed.
 survival.room	3	Speed 2 and 3 do nothing inside the cabin. 0.3.1 changed the speed.
-survival.room	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
 survival.walk.crouch	B	B sleeps in the open without the rest view at speed 4 (or does nothing while prone). 0.3.1: You sleep in the open.
-survival.walk.crouch	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
-survival.walk.crouch	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-survival.walk.crouch	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-survival.walk.crouch	X	X does not eat. 0.3.1 ate cooked meat from the pack.
 survival.walk.first	B	B sleeps in the open without the rest view at speed 4 (or does nothing while prone). 0.3.1: You sleep in the open.
-survival.walk.first	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
-survival.walk.first	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-survival.walk.first	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-survival.walk.first	X	X does not eat. 0.3.1 ate cooked meat from the pack.
 survival.walk.prone	B	B sleeps in the open without the rest view at speed 4 (or does nothing while prone). 0.3.1: You sleep in the open.
-survival.walk.prone	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
-survival.walk.prone	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-survival.walk.prone	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-survival.walk.prone	X	X does not eat. 0.3.1 ate cooked meat from the pack.
 survival.walk.third	B	B sleeps in the open without the rest view at speed 4 (or does nothing while prone). 0.3.1: You sleep in the open.
-survival.walk.third	F	F beside the camp fire does nothing. 0.3.1 put wood on the fire or cooked the raw meat.
-survival.walk.third	L	L does not light the torch. 0.3.1: Torch on. Animals see it.
-survival.walk.third	T	T does not drink from the canteen. 0.3.1 drank from it or said Not thirsty.
-survival.walk.third	X	X does not eat. 0.3.1 ate cooked meat from the pack.
+survival.room	T	Ask Matt: the engine drinks from the canteen in the cabin. 0.3.1 ignored T indoors.
+survival.room	X	Ask Matt: the engine eats from the pack in the cabin. 0.3.1 ignored X indoors.

@@ -434,8 +434,12 @@ pub const Scene = struct {
 
     fn missionKey(self: *Scene, code: u32) !bool {
         const w = self.world;
-        if (!played.active(w) and (self.ui.panel == .inventory or
-            (code != sdl.SDLK_B and (code == sdl.SDLK_F or camp_ui.handles(&self.ui, w, code))))) return self.ownerKey(code);
+        if (!played.active(w) and code != sdl.SDLK_B and (code == sdl.SDLK_F or camp_ui.handles(&self.ui, w, code))) return self.ownerKey(code);
+        // 0.3.1 answered both keys on foot in a mission.
+        if (!played.active(w) and (code == sdl.SDLK_TAB or code == sdl.SDLK_B)) {
+            self.ui.message(if (code == sdl.SDLK_TAB) "No park view in a mission. Reach the flag." else if (w.owner.energy > 0.75) camp_ui.problem(error.NotTired) else "There is no time to sleep in a mission.");
+            return true;
+        }
         switch (code) {
             sdl.SDLK_ESCAPE => return self.activate(.menu),
             sdl.SDLK_F1 => self.overlay = !self.overlay,
@@ -1720,7 +1724,14 @@ pub const Scene = struct {
         }
         if (self.ui.panel != .none) {
             if (code == sdl.SDLK_ESCAPE) return self.activate(.close);
-            return true;
+            // The pack sits beside the world. 0.3.1 still crouched, lay
+            // down, ran, jumped, switched the view, hid the interface and
+            // showed the stats or the park view with it open.
+            if (self.ui.panel != .inventory) return true;
+            switch (code) {
+                sdl.SDLK_F1, sdl.SDLK_F3, sdl.SDLK_TAB, sdl.SDLK_V, sdl.SDLK_C, sdl.SDLK_Z, sdl.SDLK_SPACE, sdl.SDLK_LCTRL, sdl.SDLK_RCTRL, sdl.SDLK_CAPSLOCK => {},
+                else => return true,
+            }
         }
         const p = &self.world.owner;
         switch (code) {
