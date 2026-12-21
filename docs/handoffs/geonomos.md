@@ -136,4 +136,4 @@ Coordinate any dependency change with Matt and Geonomos first. Pin both revision
 
 - Matt holds step 3 (switching one part, random streams first). Nothing in the game uses Geonomos.
 - A full-year comparison against Geonomos master `34a040d6` needs an adapter for its newer driver and the `src/` layout.
-- The license fixes above are game work, separate from Geonomos. The Godot notice and CMU credit are small and worth doing before the next public build.
+- The Godot notice, CMU credit and notices.py chapter list were fixed on dev `ebc2b30` (December 21, with the empty title Credits page). Still unrecorded: fal and Hunyuan 3D terms, the T-rex generator, the Riff instruments, per-file sources in `assets/standalone/` and Poly Haven in the shipped credits.
