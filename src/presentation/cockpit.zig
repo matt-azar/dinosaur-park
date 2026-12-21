@@ -132,6 +132,28 @@ pub fn draw(mesh: *geo.Mesh, role: Role, chassis: Mat, steering: f32, velocity: 
     place(mesh, first, chassis);
 }
 
+/// Where the Blender cab sits in a vehicle: the dash model's origin in
+/// vehicle space and its width against the trucks' (the wheel and the
+/// speedometer move with it). The utility trucks' dash meets their window
+/// sills. The carts, the ranger jeep and the tour truck had a static wheel
+/// and dash in their shells, cut out by tools/environment/cab_cut.py
+/// (Matt, 2026-12-21), and take the same dash fitted to their cowls.
+pub const Cab = struct { dash: Vec, width: f32 = 1 };
+
+pub fn cab(role: Role) ?Cab {
+    return switch (role) {
+        .old_truck, .maintenance => {
+            const w = windows(role);
+            return .{ .dash = .{ 0, w[0], w[3] } };
+        },
+        .security => .{ .dash = .{ 0, 1.02, 0.72 }, .width = 0.82 },
+        .medic => .{ .dash = .{ 0, 0.98, 0.72 }, .width = 0.82 },
+        .ranger => .{ .dash = .{ 0, 1.30, 0.62 }, .width = 1.1 },
+        .tour => .{ .dash = .{ 0, 1.48, 1.1 }, .width = 1.3 },
+        else => null,
+    };
+}
+
 /// A transform in the chassis frame: origin and axes in vehicle space.
 fn frameAt(chassis: Mat, origin: Vec, x: Vec, y: Vec, z: Vec) Mat {
     const zero = point(chassis, .{ 0, 0, 0 });
@@ -161,10 +183,9 @@ fn needle(lib: anytype, chassis: Mat, face: Vec, fraction: f32) !void {
 /// the code cab of `draw`. `lib` is the model Library (anytype keeps it out
 /// of the unit tests, see docs/handoffs/standins-audit.md).
 pub fn drawModeled(mesh: *geo.Mesh, lib: anytype, role: Role, chassis: Mat, steering: f32, velocity: f32, cutaway: bool) !void {
-    if (role != .old_truck and role != .maintenance) return;
-    const w = windows(role);
-    const dash = Vec{ 0, w[0], w[3] };
-    const at = frameAt(chassis, dash, .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 0, 0, 1 });
+    const c = cab(role) orelse return;
+    const dash = c.dash;
+    const at = frameAt(chassis, dash, .{ c.width, 0, 0 }, .{ 0, 1, 0 }, .{ 0, 0, 1 });
     if (!try lib.furnishing("camp/cab_dash", at))
         return draw(mesh, role, chassis, steering, velocity, cutaway);
     // The wheel's plane leans back toward the driver (wheelPoint); it turns
@@ -174,8 +195,10 @@ pub fn drawModeled(mesh: *geo.Mesh, lib: anytype, role: Role, chassis: Mat, stee
     const lean: Vec = .{ 0, 0.794, 0.608 };
     const x = geo.add(geo.mul(across, @cos(turn)), geo.mul(lean, @sin(turn)));
     const y = geo.sub(geo.mul(lean, @cos(turn)), geo.mul(across, @sin(turn)));
-    _ = try lib.furnishing("camp/cab_wheel", frameAt(chassis, geo.add(dash, .{ 0.34, -0.048, -0.34 }), x, y, .{ 0, -0.608, 0.794 }));
-    try needle(lib, chassis, geo.add(dash, speedometer_face), speedReading(role, velocity));
+    _ = try lib.furnishing("camp/cab_wheel", frameAt(chassis, geo.add(dash, .{ 0.34 * c.width, -0.048, -0.34 }), x, y, .{ 0, -0.608, 0.794 }));
+    try needle(lib, chassis, geo.add(dash, .{ speedometer_face[0] * c.width, speedometer_face[1], speedometer_face[2] }), speedReading(role, velocity));
+    if (role != .old_truck and role != .maintenance) return;
+    const w = windows(role);
     // The pillars and headliner of each truck's window figures
     // (tools/blender/props/shapes_gear.py cab_frame_*), or the code frame.
     const shell = if (role == .old_truck) "camp/cab_frame_old_truck" else "camp/cab_frame_maintenance";

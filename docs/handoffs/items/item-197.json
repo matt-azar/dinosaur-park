@@ -16,6 +16,11 @@
   "owner": "Claude@cloud-standins6",
   "paths": [
     "tools/blender/props/",
-    "assets/standalone/camp/"
+    "assets/standalone/camp/",
+    "tools/environment/cab_cut.py",
+    "assets/standalone/environment/security_cart.glb",
+    "assets/standalone/environment/medic_buggy.glb",
+    "assets/standalone/environment/ranger.glb",
+    "assets/standalone/environment/tour.glb"
   ]
 }

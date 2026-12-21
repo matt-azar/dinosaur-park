@@ -1533,10 +1533,11 @@ pub const Library = struct {
     }
 
     /// The utility trucks have glass windows (tools/environment/glass_cut.py,
-    /// Matt, 2026-12-20). Near the camera the driver's cab is furnished
-    /// behind them as it is for the owner at the wheel.
+    /// Matt, 2026-12-20) and the carts, ranger jeep and tour truck are open.
+    /// Near the camera the driver's cab is furnished as it is for the owner
+    /// at the wheel (cockpit.cab).
     pub fn furnishedCab(self: *const Library, role: Role, base: Vec) bool {
-        if (role != .maintenance and role != .old_truck) return false;
+        if (@import("cockpit.zig").cab(role) == null) return false;
         return self.view.distance2(base) < cab_reach * cab_reach;
     }
 
