@@ -3,13 +3,18 @@
   "goal": "F makes the played animal call or roar, and animals that hear it react",
   "accept": "Herd members answer, rivals leave a carcass or back down, prey flees, hungry hunters come to look, in parks, reserves and animal missions",
   "rank": 20,
-  "state": "claimed",
+  "state": "done",
   "needs": [],
   "handoff": "docs/handoffs/animal-calls.md",
-  "mode": "manual",
-  "owner": "Claude@cloud-calls",
-  "paths": [
-    "docs/handoffs/animal-calls.md"
-  ],
-  "risk": "simulation"
+  "risk": "simulation",
+  "review": {
+    "by": "Claude reviewer (independent subagent)",
+    "summary": "Two focused reviews of calls.zig and its callers. Eight findings fixed, tests for the main ones. Save, replay and determinism sound. The last fix and the refusal to call while asleep came after the reviews and are covered by the suite.",
+    "revision": "ce3e7e6ea0a62b5516bc61c0eb46a8df285e0ae6"
+  },
+  "checkpoint": {
+    "revision": "ce3e7e6ea0a62b5516bc61c0eb46a8df285e0ae6",
+    "checks": "Full suite on the merged code (1381 unit tests, all scenarios), Godot pictures before the last merges"
+  },
+  "completed_by": "Claude@cloud-calls"
 }
