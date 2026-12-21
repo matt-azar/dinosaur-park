@@ -11,7 +11,8 @@ extends Node3D
 ##   --root DIR       the repository (assets, speech)
 ##   --save FILE      the park to open (tools/godot.sh builds the Showcase)
 ##   --models FILE    the model pack (tools/models.sh)
-##   --profile DIR    preferences and saves for this trial
+##   --profile DIR    preferences and saves (default: <user data>/profile, see
+##                    docs/saves-folder.md)
 ##   --quality 0..3   Low, Medium, High, Ultra (default: the profile's)
 ##   --shots DIR --views FILE   write one PNG per view and quit
 ##   --benchmark SECONDS        print frame times and quit
@@ -316,6 +317,79 @@ func _resolve_base_dir() -> String:
 	return ProjectSettings.globalize_path("res://..")
 
 
+## Where 0.5.0 builds before 2026-12-21 kept the player's saves: ./play's
+## trial profile, then the SDL viewer's (the same .dps slots). Newest first,
+## so its preferences win.
+func _older_profiles() -> PackedStringArray:
+	var found := PackedStringArray()
+	var home := OS.get_environment("HOME")
+	var trial := OS.get_environment("DINOPARK_TRIAL_DIR")
+	if trial.is_empty():
+		var cache := OS.get_environment("XDG_CACHE_HOME")
+		if cache.is_empty() and not home.is_empty():
+			cache = home.path_join(".cache")
+		if not cache.is_empty():
+			trial = cache.path_join("dinopark/trial")
+	if not trial.is_empty():
+		found.append(trial.path_join("profile"))
+	var viewer := OS.get_environment("PARK_PROFILE")
+	if viewer.is_empty():
+		match OS.get_name():
+			"Windows":
+				viewer = OS.get_environment("APPDATA").path_join("dinosaur-park-zig")
+			"macOS":
+				viewer = home.path_join("Library/Application Support/dinosaur-park-zig")
+			_:
+				var data := OS.get_environment("XDG_DATA_HOME")
+				if data.is_empty() and not home.is_empty():
+					data = home.path_join(".local/share")
+				viewer = data.path_join("dinosaur-park-zig")
+	found.append(viewer)
+	return found
+
+
+## The first time the game runs with its own profile, copy in every save from
+## the older profiles. The old folders are only read, a file already in the
+## profile is never replaced, and a note in the profile keeps it from running
+## again (docs/saves-folder.md).
+const BROUGHT_OVER := "brought-over.txt"
+const PROFILE_FILES := ["preferences.json", "achievements.json", "imported-0.3.txt"]
+
+
+func _bring_over_profiles(profile_dir: String) -> void:
+	var note_path := profile_dir.path_join(BROUGHT_OVER)
+	if FileAccess.file_exists(note_path):
+		return
+	DirAccess.make_dir_recursive_absolute(profile_dir)
+	var lines := PackedStringArray()
+	var here := profile_dir.simplify_path()
+	for src: String in _older_profiles():
+		if src.is_empty() or src.simplify_path() == here or not DirAccess.dir_exists_absolute(src):
+			continue
+		var copied := 0
+		for file_name: String in DirAccess.get_files_at(src):
+			if not (file_name.ends_with(".dps") or file_name in PROFILE_FILES):
+				continue
+			var to := profile_dir.path_join(file_name)
+			# The game reads achievements.json and its .bak mirror and keeps
+			# every award in either, so a second profile's awards go there.
+			if file_name == "achievements.json" and FileAccess.file_exists(to):
+				to += ".bak"
+			if FileAccess.file_exists(to):
+				continue
+			if DirAccess.copy_absolute(src.path_join(file_name), to) == OK:
+				copied += 1
+			else:
+				push_warning("Could not copy %s from %s" % [file_name, src])
+		lines.append("%s: %d files" % [src, copied])
+		if copied > 0:
+			print("[saves] brought over %d files from %s" % [copied, src])
+	var note := FileAccess.open(note_path, FileAccess.WRITE)
+	if note != null:
+		note.store_string("Copied once from older profiles (the originals are untouched):\n" + "\n".join(lines) + "\n")
+		note.close()
+
+
 func _ready() -> void:
 	args = _parse(OS.get_cmdline_user_args())
 	get_tree().set_auto_accept_quit(false)
@@ -364,9 +438,14 @@ func _ready() -> void:
 	var starter_path := String(args.get("starter", ""))
 	if starter_path.is_empty() and FileAccess.file_exists(base_dir.path_join("starter.save")):
 		starter_path = base_dir.path_join("starter.save")
+	var profile_dir := String(args.get("profile", OS.get_user_data_dir().path_join("profile")))
+	if not OS.has_feature("web"):
+		DirAccess.make_dir_recursive_absolute(profile_dir)
+		if not args.has("profile") and immediate == 0:
+			_bring_over_profiles(profile_dir)
 	var config := "root=%s\nprofile=%s\nsave=%s\nmodels=%s\nwidth=%d\nheight=%d\nthreads=%d\nmute=%d\nimmediate=%d\nutc_offset=%d\n" % [
 		base_dir,
-		args.get("profile", OS.get_user_data_dir() + "/profile"),
+		profile_dir,
 		args.get("save", ""),
 		models_path,
 		int(size.x),

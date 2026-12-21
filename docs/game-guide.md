@@ -267,7 +267,7 @@ Click **Rating** to open Guest Feedback. The number and the dot at the right sho
 
 Click the compass to face north. Click two points with the ruler for distance, bearing and height change. Right click to put it away. Enlarge the map from its top edge. The calendar runs from 06:00 to 22:00 each day. Each 24-day year begins with 12 wet days followed by 12 dry days. Storms affect admissions, shelter, animal illness and fence damage.
 
-**Menu** pauses play. Settings include scale, units, minimap, labels, automatic saving, sound levels, music and speech. Controls groups bindings by activity. You can assign different keys to actions that share a default, cancel with Escape or reset a binding. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder. These paths are the SDL3 viewer's. Godot keeps its profile where `--profile` points.
+**Menu** pauses play. Settings include scale, units, minimap, labels, automatic saving, sound levels, music and speech. Controls groups bindings by activity. You can assign different keys to actions that share a default, cancel with Escape or reset a binding. Small windows cap the scale so panels fit. Preferences live under `$XDG_DATA_HOME/dinosaur-park-zig` (by default `~/.local/share/dinosaur-park-zig`). Set `PARK_PROFILE` to use a separate folder. These paths are the SDL3 viewer's. The Godot game keeps its profile in its own user data folder (see [saves-folder.md](saves-folder.md)).
 
 ### On foot and in vehicles
 

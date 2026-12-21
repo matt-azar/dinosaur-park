@@ -42,7 +42,8 @@ Options:
   --fixed-size                          Lock the window to --size
   --save FILE                           Park save to open (default: Title Screen)
   --models FILE                         Model pack to load (default: trial models.dp)
-  --profile DIR                         Profile directory (default: trial profile)
+  --profile DIR                         Profile directory (default: the game's own,
+                                        <Godot user data>/profile, as a player's copy)
   --xvfb                                Run under Xvfb with software OpenGL
   --headless                            Run with godot --headless (no X11/Xvfb)
   --mute                                Silence audio output
@@ -230,15 +231,18 @@ if [ $need_showcase -eq 1 ]; then
 fi
 
 [ -n "$models" ] || models="$W/models.dp"
-if [ -z "$profile" ]; then
-	if [ $has_flow_check -eq 1 ]; then
-		temp_profile="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-flow-profile.XXXXXX")"
-		profile="$temp_profile"
-	else
-		profile="$W/profile"
-	fi
+# Without --profile the game keeps saves where a player's copy does, in
+# Godot's user data folder (host.gd), and copies in saves from the older
+# trial and viewer profiles the first time (docs/saves-folder.md).
+if [ -z "$profile" ] && [ $has_flow_check -eq 1 ]; then
+	temp_profile="$(mktemp -d "${TMPDIR:-/tmp}/dinopark-flow-profile.XXXXXX")"
+	profile="$temp_profile"
 fi
-mkdir -p "$profile"
+profile_args=()
+if [ -n "$profile" ]; then
+	mkdir -p "$profile"
+	profile_args=(--profile "$profile")
+fi
 
 # Strip caller-exported PRIME/software-GL overrides for --xvfb and --headless
 # so they cannot break headless startup or force NVIDIA GL under Xvfb.
@@ -370,13 +374,13 @@ fi
 
 if [ $headless -eq 1 ]; then
 	cmd=(env "${prime_unset[@]}" godot --headless --path "$root/godot" --
-		--root "$root" --save "$save" --models "$models" --profile "$profile" "${host_args[@]}")
+		--root "$root" --save "$save" --models "$models" "${profile_args[@]}" "${host_args[@]}")
 elif [ $xvfb -eq 1 ]; then
 	cmd=(env "${prime_unset[@]}" godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" --
-		--root "$root" --save "$save" --models "$models" --profile "$profile" "${host_args[@]}")
+		--root "$root" --save "$save" --models "$models" "${profile_args[@]}" "${host_args[@]}")
 else
 	cmd=(godot --path "$root/godot" --rendering-driver opengl3 --resolution "${width}x${height}" --
-		--root "$root" --save "$save" --models "$models" --profile "$profile" "${host_args[@]}")
+		--root "$root" --save "$save" --models "$models" "${profile_args[@]}" "${host_args[@]}")
 fi
 
 if [ -n "$temp_profile" ]; then
