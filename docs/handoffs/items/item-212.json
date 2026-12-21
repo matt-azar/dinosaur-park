@@ -13,5 +13,10 @@
     "godot/scripts/gpu_cost.gd",
     "build.zig"
   ],
-  "risk": "graphics"
+  "risk": "graphics",
+  "next": "graphics review; timing on Matt's machines",
+  "checkpoint": {
+    "revision": "b4eaf78fbb1ac70b1c559152201d92d174928d7c",
+    "checks": "zig build test (park flake passed on rerun); tests/run_all.sh -q ENGINE PASS; godot_host m3/flow PASS lines (ALSA only); shots identical; Showcase _draw_models 2.3-2.5 -> 0.7 ms cloud"
+  }
 }
